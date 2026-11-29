@@ -53,20 +53,25 @@
 
 /* The stage: the 3D view with the driver's desk across its bottom. */
 .subway-canvas { background: #05060a; }
+/* The desk is a 3:1 drawing: the brake lever stands in its lower left corner and
+   two buttons in its lower right, so the numbers keep to the top and the middle. */
 .subway-desk {
-  position: absolute; inset: auto 0 0; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; align-items: end; gap: 6px 14px;
-  padding: 26px 16px 12px; background: linear-gradient(180deg, rgba(20, 22, 28, 0) 0, #171a20 22px, #1d2129 100%) center bottom / cover no-repeat;
+  position: absolute; inset: auto 0 0; aspect-ratio: 3 / 1; box-sizing: border-box;
+  display: grid; grid-template-columns: auto 1fr; grid-template-rows: 1fr auto; align-items: center; gap: 0 14px;
+  padding: 3.5% 5% 5.5% 19%;
+  /* The drawing's rounded corners are clear: a dark base fills the lower ones. */
+  background: var(--subway-cab, linear-gradient(180deg, #2a2d36, #1d2129)) center / 100% 100% no-repeat, linear-gradient(180deg, transparent 60%, #1c1a21 60%);
   color: #f4f1ea; pointer-events: none; transition: opacity var(--dur-l) var(--ease-out), translate var(--dur-l) var(--ease-out);
 }
 /* The outside view after the stop has no desk in the way. */
 .subway-desk.is-away { opacity: 0; translate: 0 24px; }
 .subway-gauge { display: flex; align-items: baseline; gap: 4px; }
-.subway-gauge b { font-size: 38px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.subway-gauge b { font-size: 36px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
 .subway-gauge small { opacity: .7; font-size: 12px; }
 .subway-gauge.is-wide { flex-direction: column; align-items: flex-end; gap: 2px; }
 .subway-gauge.is-wide span { display: flex; align-items: baseline; gap: 4px; }
-.subway-gauge.is-wide b { min-width: 4ch; color: #ffe14d; font-size: 30px; text-align: right; }
-.subway-pressure { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+.subway-gauge.is-wide b { min-width: 4ch; color: #ffe14d; font-size: 28px; text-align: right; }
+.subway-pressure { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin-right: 20%; }
 .subway-pressure small { opacity: .7; font-size: 11px; }
 .subway-pressure span { overflow: hidden; flex: 1; height: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); }
 .subway-pressure i { display: block; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ffd866, #ff8a73); transform: scaleX(0); transform-origin: left center; }

@@ -2,9 +2,9 @@
 
 운전실에서 지하철을 몰다가 역이 보이면 제동 핸들만으로 **정지선에 맞춰 세우는** 게임. 점수는 없고, 정지선에서 얼마나 떨어져 섰는지에 따라 골드만 받는다.
 
-> 상태: 구현 완료(2026-11-29). 그림은 아직 없다: 자리는 모두 비워 두었고([이미지 프롬프트](subway-image-prompts.md)), 3D 장면은 코드로 칠한 면이 대신 나온다.
+> 상태: 구현 완료(2026-11-30). 그림 10장도 같은 날 받아 넣었다([이미지 프롬프트](subway-image-prompts.md), [출처 기록](asset-provenance.md)). 그림을 불러오지 못하면 3D 장면은 코드로 칠한 면이 대신 나온다.
 
-## 1. 확정된 결정 (2026-11-29)
+## 1. 확정된 결정 (2026-11-30)
 
 | 항목 | 결정 |
 | --- | --- |
@@ -97,9 +97,18 @@
 | `migrations/0038_subway.sql` | 표 하나 |
 | `worker/subway.ts` | 상태·출발·기록·홈 요약 |
 | `src/screens/Subway.tsx` | 첫 화면, 전체 화면 운행, 결과 |
-| `src/subway/` | `scene.ts`(3D) · `controller.ts`(시계·핸들·그리기) · `sound.ts` · `preview.ts`(서버 없는 미리보기) · `summary.ts` · `art.ts`(그림 자리) · `subway.css` |
+| `src/subway/` | `scene.ts`(3D) · `controller.ts`(시계·핸들·그리기) · `sound.ts` · `preview.ts`(서버 없는 미리보기) · `summary.ts` · `art.ts`(그림 경로) · `subway.css` |
+| `public/subway/`, `scripts/prepare-subway-art.py` | 그림 10장과 변환 스크립트 |
 | `tests/subway-engine.test.ts`, `tests/subway-integration.test.ts`, `tests/e2e/subway.spec.ts` | 엔진, 서버, 브라우저 |
 
-## 7. 그림이 오면
+## 7. 그림
 
-`public/subway/`에 WebP로 넣고 `src/subway/art.ts`의 해당 값에 경로를 적는다. 화면과 3D 장면이 그 값만 보고 그림을 끼운다. 받은 날짜는 [출처 기록](asset-provenance.md)에 남긴다.
+| 파일 (`public/subway/`) | 쓰이는 곳 |
+| --- | --- |
+| `tile.webp` | 홈 **혼자 하기** 타일, 첫 화면의 큰 그림 |
+| `result-perfect.webp` · `result-good.webp` · `result-oops.webp` | 결과 창과 첫 화면의 지난 기록: 10cm 이내 · 3m 이내 · 그 밖과 무정차 통과 |
+| `cab.webp` | 운전실 화면 아래의 운전대(3:1). 왼쪽 아래 레버와 오른쪽 아래 버튼을 피해 숫자를 올린다 |
+| `train-front.webp` · `train-side.webp` | 멈춘 뒤 바깥에서 본 열차의 앞면과 옆면(세 칸에 같은 그림) |
+| `ad-1.webp` ~ `ad-3.webp` | 역 벽의 광고판 |
+
+`scripts/prepare-subway-art.py`가 원본 PNG를 WebP로 바꾸고, 경로는 `src/subway/art.ts`에 있다. 그림 속 열차는 하늘색 띠 하나라서, 바깥 화면의 열차 띠는 그 시간의 노선 색과 다를 수 있다(역의 띠와 표지판은 노선 색을 따른다).

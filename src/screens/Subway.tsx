@@ -308,7 +308,7 @@ function SubwayPlay({ course, onStop, onFinish, onQuit }: {
         <small>{outcome.kind === "pass" ? "역을 지나쳤어요" : outcome.kind === "late" ? "비상제동으로 정차" : "정차"}</small>
         <strong>{outcome.kind === "pass" ? "무정차 통과" : `정지위치 ${subwayErrorLabel(outcome.errorCm)}`}</strong>
       </div>}
-      <div className={`subway-desk ${ended && outcome?.kind !== "pass" ? "is-away" : ""}`} style={SUBWAY_ART.cab ? { backgroundImage: `url(${SUBWAY_ART.cab})` } as CSSProperties : undefined}>
+      <div className={`subway-desk ${ended && outcome?.kind !== "pass" ? "is-away" : ""}`} style={SUBWAY_ART.cab ? { "--subway-cab": `url(${SUBWAY_ART.cab})` } as CSSProperties : undefined}>
         <div className="subway-gauge"><b ref={speed}>{course.speedKmh}</b><small>km/h</small></div>
         <div className="subway-gauge is-wide"><small ref={distanceLabel}>정지위치까지</small><span><b ref={distance}>{course.distance}</b><small>m</small></span></div>
         <div className="subway-pressure" aria-hidden="true"><small>제동</small><span><i ref={brake} /></span></div>

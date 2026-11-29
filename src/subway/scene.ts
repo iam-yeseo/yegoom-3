@@ -49,6 +49,9 @@ export class SubwayScene {
   private camera = new PerspectiveCamera(66, STAGE.width / STAGE.height, 0.1, 700);
   private train = new Group();
   private disposables: { dispose(): void }[] = [];
+  private disposed = false;
+  /** A drawing arrived after a frame was painted: paint again (a standing train does not animate). */
+  onPicture: (() => void) | null = null;
   private mark: number;
   private line: Color;
   private look = new Vector3();
@@ -98,11 +101,12 @@ export class SubwayScene {
     this.train.visible = true;
     this.train.position.z = -x;
     this.camera.fov = 52;
-    // Aimed between the front of the train and the mark, however far apart they are.
-    const error = Math.max(-12, Math.min(12, x - this.course.distance));
-    const middle = -x + error / 2, back = 5.5 + Math.abs(error) * 0.55;
-    this.camera.position.set(-2.25 + ease * 0.25, 4.2 - ease * 2.3, middle - back - (1 - ease) * 5);
-    this.look.set(0.2, 1.5, middle + 2.5);
+    // From up by the wall ahead of the train, looking back at its front. The
+    // view leans toward the mark while it is near enough to share the frame.
+    const error = Math.max(-7, Math.min(3, x - this.course.distance));
+    const aim = -x + error / 2, back = 9 + Math.max(0, -error) * 0.7;
+    this.camera.position.set(-2.3 + ease * 0.15, 5.2 - ease * 1.9, aim - back - (1 - ease) * 6);
+    this.look.set(0.25, 1.7, aim + 1.5);
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(this.look);
     this.camera.updateProjectionMatrix();
@@ -110,6 +114,7 @@ export class SubwayScene {
   }
 
   dispose() {
+    this.disposed = true;
     for (const item of this.disposables) item.dispose();
     this.renderer.dispose();
   }
@@ -133,11 +138,18 @@ export class SubwayScene {
     texture.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     return texture;
   }
-  /** A drawing from public/subway, shown as soon as it has loaded. */
-  private picture(path: string): Texture {
-    const texture = this.keep(new TextureLoader().load(path));
+  /** A surface showing a drawing from public/subway. Until it has loaded, and
+   * if it never does, the surface is plainly `fallback`. */
+  private pictured(path: string, fallback: number | Color): MeshBasicMaterial {
+    const material = this.flat(fallback);
+    const texture = this.keep(new TextureLoader().load(path, loaded => {
+      if (this.disposed) return;
+      loaded.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+      material.map = loaded; material.color.set(0xffffff); material.needsUpdate = true;
+      this.onPicture?.();
+    }));
     texture.colorSpace = SRGBColorSpace;
-    return texture;
+    return material;
   }
   private box(width: number, height: number, depth: number, material: Material, x: number, y: number, z: number, parent: Group | Scene = this.scene): Mesh {
     const mesh = new Mesh(this.keep(new BoxGeometry(width, height, depth)), material);
@@ -271,7 +283,7 @@ export class SubwayScene {
       if (slot % 2) { this.panel(3.6, 0.9, name, -TUNNEL.half + 0.05, 2.9, z, Math.PI / 2); continue; }
       const art = SUBWAY_ART.ads[(slot / 2) % SUBWAY_ART.ads.length];
       this.box(0.06, 2.1, 4.1, this.flat(0x3a3d44), -TUNNEL.half + 0.04, 2.5, z);
-      this.panel(3.9, 1.9, art ? this.flat(0xffffff, { map: this.picture(art) }) : blank, -TUNNEL.half + 0.08, 2.5, z, Math.PI / 2);
+      this.panel(3.9, 1.9, art ? this.pictured(art, 0xfbf8f2) : blank, -TUNNEL.half + 0.08, 2.5, z, Math.PI / 2);
     }
     for (let z = near - 20; z > far + 6; z -= 40) this.panel(3.6, 0.9, name, back - 0.03, 3.1, z, -Math.PI / 2);
   }
@@ -313,7 +325,7 @@ export class SubwayScene {
       ctx.font = `800 ${text.length > 2 ? 30 : 36}px ${FONT}`; ctx.fillText(text, 0, 3);
     }));
     this.panel(1.1, 1.1, this.flat(0xffffff, { map: board("정지", "#ffd23d", "#1c1c1f"), cutout: true, fog: false }), -TUNNEL.half + 0.7, 2.2, mark);
-    this.panel(1.1, 1.1, this.flat(0x55585e), -TUNNEL.half + 0.7, 2.2, mark - 0.01, Math.PI).scale.set(0.72, 0.72, 1);
+    this.panel(1.1, 1.1, this.flat(0xffffff, { map: board("", "#7d8087", "#55585e"), cutout: true }), -TUNNEL.half + 0.7, 2.2, mark - 0.01, Math.PI);
     this.box(0.06, 0.06, 0.7, this.flat(0x55585e), -TUNNEL.half + 0.35, 2.2, mark - 0.02).rotation.y = Math.PI / 2;
     // Distance boards on the way in.
     for (const distance of [300, 200, 100, 50]) {
@@ -327,13 +339,15 @@ export class SubwayScene {
   private buildTrain() {
     const { half, floor, roof, car, gap, cars } = TRAIN;
     const height = roof - floor, middle = (roof + floor) / 2;
-    const body = this.flat(0xf1eee8), dark = this.flat(0x23262b), band = this.flat(this.line), glass = this.flat(0x2b3440), door = this.flat(0xdcd8d0);
-    const side = SUBWAY_ART.trainSide ? this.flat(0xffffff, { map: this.picture(SUBWAY_ART.trainSide) }) : null;
+    // The drawn train is cream; the plain one is white with the line's colour.
+    const drawnBody = 0xf5d9bf;
+    const body = this.flat(SUBWAY_ART.trainSide ? drawnBody : 0xf1eee8), dark = this.flat(0x3b343c), band = this.flat(this.line), glass = this.flat(0x2b3440), door = this.flat(0xdcd8d0);
+    const side = SUBWAY_ART.trainSide ? this.pictured(SUBWAY_ART.trainSide, drawnBody) : null;
     for (let index = 0; index < cars; index++) {
       const z = index * (car + gap) + car / 2;
       this.box(half * 2, height, car, body, 0, middle, z, this.train);
       this.box(half * 2 - 0.3, floor - 0.25, car - 1.2, dark, 0, (floor + 0.25) / 2, z, this.train);
-      this.box(half * 2 - 0.5, 0.25, car - 0.6, this.flat(0xc9c5bd), 0, roof + 0.12, z, this.train);
+      this.box(half * 2 - 0.5, 0.25, car - 0.6, this.flat(0xa9a1a6), 0, roof + 0.12, z, this.train);
       for (const sign of [-1, 1]) {
         const x = sign * (half + 0.012);
         if (side) { this.panel(car, height, side, x, middle, z, sign * Math.PI / 2, this.train); continue; }
@@ -342,7 +356,7 @@ export class SubwayScene {
         for (let d = 0; d < 4; d++) this.box(0.03, height - 0.5, 1.3, door, x, middle - 0.1, z - car / 2 + 2.6 + d * 4.77, this.train);
       }
     }
-    if (SUBWAY_ART.trainFront) { this.panel(half * 2, height, this.flat(0xffffff, { map: this.picture(SUBWAY_ART.trainFront) }), 0, middle, -0.012, Math.PI, this.train); }
+    if (SUBWAY_ART.trainFront) this.panel(half * 2, height, this.pictured(SUBWAY_ART.trainFront, drawnBody), 0, middle, -0.012, Math.PI, this.train);
     else {
       const face = this.texture(drawn(256, 256, ctx => {
         ctx.fillStyle = "#f1eee8"; ctx.fillRect(0, 0, 256, 256);

@@ -56,6 +56,7 @@ export class SubwayController {
 
   constructor(private canvas: HTMLCanvasElement, private course: SubwayCourse, private sound: SubwaySound, private callbacks: SubwayCallbacks) {
     this.scene = new SubwayScene(canvas, course);
+    this.scene.onPicture = () => { if (!this.destroyed && (this.paused || this.mode === "idle" || this.mode === "done")) this.paint(performance.now()); };
     this.state = subwayStart(course);
     if (typeof ResizeObserver !== "undefined") {
       this.observer = new ResizeObserver(() => { if (this.scene.resize()) this.paint(performance.now()); });

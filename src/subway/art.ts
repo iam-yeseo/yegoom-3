@@ -1,7 +1,7 @@
-// Pictures for 초속 0cm. Every slot is empty (null) until its drawing arrives
-// (docs/subway-image-prompts.md): the screens then leave the spot blank and the
-// 3D scene paints a plain surface instead. To fill a slot, put the file under
-// public/subway/ and write its path here.
+// Pictures for 초속 0cm, made by scripts/prepare-subway-art.py from the drawings
+// (docs/subway-image-prompts.md, docs/asset-provenance.md). A slot may be null:
+// the screens then leave the spot blank and the 3D scene paints a plain surface
+// instead, as it also does when a picture fails to load.
 export const SUBWAY_ART: {
   /** Home tile icon and the lobby picture. */
   tile: string | null;
@@ -14,9 +14,9 @@ export const SUBWAY_ART: {
   /** Lit advertising panels on the wall across the track. */
   ads: readonly (string | null)[];
 } = {
-  tile: null,
-  resultPerfect: null, resultGood: null, resultOops: null,
-  cab: null,
-  trainFront: null, trainSide: null,
-  ads: [null, null, null],
+  tile: "/subway/tile.webp",
+  resultPerfect: "/subway/result-perfect.webp", resultGood: "/subway/result-good.webp", resultOops: "/subway/result-oops.webp",
+  cab: "/subway/cab.webp",
+  trainFront: "/subway/train-front.webp", trainSide: "/subway/train-side.webp",
+  ads: ["/subway/ad-1.webp", "/subway/ad-2.webp", "/subway/ad-3.webp"],
 };

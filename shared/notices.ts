@@ -17,8 +17,8 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
-    id: '2026-11-29-subway',
-    date: '2026-11-29',
+    id: '2026-11-30-subway',
+    date: '2026-11-30',
     title: '새 게임 〈초속 0cm〉가 열렸어요',
     summary: '지하철을 몰아 정지선에 딱 맞춰 세우는 게임이에요. 한 시간에 한 번, 골드만 받아요.',
     items: [
