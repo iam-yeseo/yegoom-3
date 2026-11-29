@@ -1,0 +1,110 @@
+.subway-page { padding-bottom: 28px; }
+.subway-run, .subway-today, .subway-sync, .subway-guide { width: calc(100% - 32px); margin: 0 auto 12px; }
+.subway-run { display: grid; gap: 12px; padding: 16px; }
+.subway-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.subway-head strong { flex-shrink: 0; font-size: 18px; font-weight: 800; white-space: nowrap; }
+.subway-head small { color: var(--muted); font-size: 12px; text-align: right; word-break: keep-all; }
+.subway-head.is-done strong { color: #2f6e9e; font-size: 22px; font-variant-numeric: tabular-nums; }
+/* Picture slots stay blank until the drawings arrive (src/subway/art.ts). */
+.subway-hero { width: 120px; height: 120px; margin: -4px auto 0; border-radius: 28px; background: #e8f1f8; }
+.subway-hero img, .subway-done-art img { display: block; width: 100%; height: 100%; }
+.subway-hero:has(img), .subway-done-art:has(img) { background: none; }
+.subway-course { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.subway-course div { display: grid; gap: 2px; border-radius: 14px; padding: 10px 12px; background: #f6f1eb; }
+.subway-course dt { color: var(--muted); font-size: 11px; }
+.subway-course dd { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.subway-course dd i, .subway-line { display: grid; place-items: center; flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%; color: #fff; font-size: 12px; font-style: normal; font-weight: 800; }
+.subway-done { display: flex; align-items: center; gap: 12px; }
+.subway-done-art { width: 84px; height: 84px; flex-shrink: 0; border-radius: 22px; background: #e8f1f8; }
+.subway-done .subway-head { flex: 1; flex-direction: column; align-items: flex-start; gap: 4px; }
+.subway-done .subway-head small { text-align: left; }
+.subway-note { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; word-break: keep-all; }
+.subway-warn { color: var(--muted); font-size: 12px; text-align: center; word-break: keep-all; }
+.subway-start { width: 100%; }
+.subway-next { color: var(--muted); font-size: 13px; font-weight: 700; }
+.subway-sync { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 12px 16px; color: var(--muted); font-size: 13px; text-align: center; word-break: keep-all; }
+.subway-sync[role="alert"] { color: #d9604c; }
+.subway-today { padding: 16px; }
+.subway-today h2 { margin: 0 0 10px; font-size: 15px; font-weight: 800; }
+.subway-today ol { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.subway-today li { display: flex; align-items: center; gap: 10px; }
+.subway-today li.is-me .subway-today-name strong { color: #2f6e9e; }
+.subway-today-name { display: grid; flex: 1; min-width: 0; }
+.subway-today-name strong { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.subway-today-name small { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.subway-today li > b { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.subway-guide { padding: 14px 16px; font-size: 13px; line-height: 1.6; }
+.subway-guide summary { font-weight: 800; cursor: pointer; }
+.subway-guide ol { margin: 10px 0 8px; padding-left: 18px; }
+.subway-guide p { margin: 0; color: var(--muted); word-break: keep-all; }
+.subway-rewards { width: 100%; margin: 4px 0 10px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.subway-rewards th, .subway-rewards td { padding: 6px 2px; border-bottom: 1px solid #efe8e0; font-size: 13px; }
+.subway-rewards th { font-weight: 500; text-align: left; }
+.subway-rewards td { font-weight: 800; text-align: right; }
+.subway-rewards tr:last-child th, .subway-rewards tr:last-child td { border-bottom: 0; }
+
+/* Play view: the top bar. */
+.subway-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.subway-top strong { overflow: hidden; flex: 1; min-width: 0; font-size: 16px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+.subway-clock { display: flex; align-items: baseline; gap: 6px; flex-shrink: 0; }
+.subway-clock small { opacity: .7; font-size: 11px; }
+.subway-clock b { min-width: 3.2ch; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; transition: color var(--dur-s) var(--ease-out); }
+.subway-clock b.is-low { color: #ff8a73; }
+
+/* The stage: the 3D view with the driver's desk across its bottom. */
+.subway-canvas { background: #05060a; }
+.subway-desk {
+  position: absolute; inset: auto 0 0; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; align-items: end; gap: 6px 14px;
+  padding: 26px 16px 12px; background: linear-gradient(180deg, rgba(20, 22, 28, 0) 0, #171a20 22px, #1d2129 100%) center bottom / cover no-repeat;
+  color: #f4f1ea; pointer-events: none; transition: opacity var(--dur-l) var(--ease-out), translate var(--dur-l) var(--ease-out);
+}
+/* The outside view after the stop has no desk in the way. */
+.subway-desk.is-away { opacity: 0; translate: 0 24px; }
+.subway-gauge { display: flex; align-items: baseline; gap: 4px; }
+.subway-gauge b { font-size: 38px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.subway-gauge small { opacity: .7; font-size: 12px; }
+.subway-gauge.is-wide { flex-direction: column; align-items: flex-end; gap: 2px; }
+.subway-gauge.is-wide span { display: flex; align-items: baseline; gap: 4px; }
+.subway-gauge.is-wide b { min-width: 4ch; color: #ffe14d; font-size: 30px; text-align: right; }
+.subway-pressure { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+.subway-pressure small { opacity: .7; font-size: 11px; }
+.subway-pressure span { overflow: hidden; flex: 1; height: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); }
+.subway-pressure i { display: block; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ffd866, #ff8a73); transform: scaleX(0); transform-origin: left center; }
+.subway-banner { position: absolute; left: 50%; top: 34%; translate: -50% -50%; display: grid; justify-items: center; gap: 6px; width: 88%; pointer-events: none; text-align: center; animation: subway-pop 420ms var(--ease-out) both; }
+.subway-banner small { border-radius: 999px; padding: 4px 12px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 12px; }
+.subway-banner strong { max-width: 100%; border-radius: 16px; padding: 10px 22px; background: #fff; color: #2c2730; font-size: 24px; font-weight: 800; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+.subway-banner span { border-radius: 999px; padding: 4px 12px; background: rgba(0, 0, 0, 0.55); color: #ffe14d; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+@keyframes subway-pop { from { transform: scale(.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.subway-alarm { position: absolute; left: 50%; top: 12px; translate: -50% 0; border-radius: 999px; padding: 6px 14px; background: #e0473a; color: #fff; font-size: 13px; font-weight: 800; white-space: nowrap; animation: subway-blink 500ms steps(2, jump-none) infinite; }
+@keyframes subway-blink { from { opacity: 1; } to { opacity: .55; } }
+.subway-verdict { position: absolute; left: 50%; top: 14%; translate: -50% 0; display: grid; justify-items: center; gap: 6px; pointer-events: none; text-align: center; animation: subway-pop 420ms var(--ease-out) both; }
+.subway-verdict small { border-radius: 999px; padding: 4px 12px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 12px; }
+.subway-verdict strong { border-radius: 999px; padding: 9px 20px; background: rgba(255, 255, 255, 0.95); color: #2c2730; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); }
+.subway-verdict.is-good strong { background: #ffe14d; }
+.subway-play-error { position: absolute; inset: auto 12px 12px; margin: 0; border-radius: 12px; padding: 8px 12px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 13px; }
+
+/* The brake handle: every notch as a key, and one-step buttons under them. */
+.subway-controls { display: grid; gap: 8px; }
+.subway-notches { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; }
+.subway-notch {
+  min-height: 46px; padding: 0; border: 0; border-radius: 12px; background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.78);
+  font: inherit; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; touch-action: manipulation;
+  transition: background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out), scale var(--dur-press) var(--ease-out);
+}
+.subway-notch.is-below { background: rgba(255, 216, 102, 0.42); color: #fff; }
+.subway-notch.is-current { background: #ffd866; color: #2c2730; scale: 1.06; }
+.subway-notch.is-n.is-current { background: #6fd6ac; }
+.subway-notch.is-eb { color: #ff9c8c; }
+.subway-notch.is-eb.is-current { background: #e0473a; color: #fff; }
+.subway-steps { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; }
+.subway-step {
+  min-height: 58px; border: 0; border-radius: 18px; background: rgba(255, 255, 255, 0.16); color: #fff;
+  font: inherit; font-size: 18px; font-weight: 800; touch-action: manipulation;
+  transition: scale var(--dur-press) var(--ease-out), opacity var(--dur-s) var(--ease-out);
+}
+.subway-step.is-brake { background: #ffd866; color: #2c2730; }
+.subway-step:active:not(:disabled), .subway-notch:active:not(:disabled) { scale: .96; }
+.subway-step:disabled, .subway-notch:disabled { opacity: .45; }
+.subway-notch.is-current:disabled { opacity: .8; }
+@media (hover: hover) { .subway-step:not(:disabled), .subway-notch:not(:disabled) { cursor: pointer; } }
+@media (prefers-reduced-motion: reduce) { .subway-banner, .subway-verdict, .subway-alarm { animation: none; } }

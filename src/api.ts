@@ -13,6 +13,7 @@ import type {
   ClawResponse, ClawPlayInput, ClawCoinInput, FreeThrowSetInput, FreeThrowFinishInput, FreeThrowFinishResponse, FreeThrowState,
   ArcadeFinishInput, ArcadeFinishResponse, ArcadeStartInput, ArcadeState, BingoAction, BingoCreateInput, BingoInput, BingoPollResponse, BingoResponse, ToiletAction, ToiletPollResponse, ToiletPushInput, ToiletResponse,
   SantaFinishInput, SantaFinishResponse, SantaRunInput, SantaState,
+  SubwayFinishInput, SubwayFinishResponse, SubwayRunInput, SubwayState,
   LaunchGiftResponse, LuckPhotoResponse, PasswordChangeInput, RankingResponse, TagDrawInput, TagEvolveInput, TagResponse, NotificationsResponse, NotificationSummary,
   AchievementsResponse, AchievementClaimInput, AchievementEventInput } from "../shared/types";
 import type { NoticesReadResponse } from "../shared/notices";
@@ -133,6 +134,9 @@ export const api = {
   santa: () => request<SantaState>("/santa"),
   startSantaRun: (input: SantaRunInput) => request<SantaState>("/santa/runs", { method: "POST", body: JSON.stringify(input) }),
   finishSantaRun: (input: SantaFinishInput) => request<SantaFinishResponse>("/santa/finish", { method: "POST", body: JSON.stringify(input) }),
+  subway: () => request<SubwayState>("/subway"),
+  startSubwayRun: (input: SubwayRunInput) => request<SubwayState>("/subway/runs", { method: "POST", body: JSON.stringify(input) }),
+  finishSubwayRun: (input: SubwayFinishInput) => request<SubwayFinishResponse>("/subway/finish", { method: "POST", body: JSON.stringify(input) }),
   bingo: (since?: number) => request<BingoPollResponse>(`/bingo${since === undefined ? "" : `?since=${since}`}`),
   bingoCreate,
   bingoAction: (action: BingoAction, input: BingoInput) => request<BingoResponse>(`/bingo/${action}`, { method: "POST", body: JSON.stringify(input) }),

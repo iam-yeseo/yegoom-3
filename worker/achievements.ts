@@ -18,9 +18,9 @@ interface Unlock { key: string; periodKey: string }
  * the lotto. `ACHIEVEMENT_SCOPES` (everything) is the achievements screen's
  * full re-check and the default. */
 export type AchievementScope = 'profile' | 'prediction' | 'catchmind' | 'attendance' | 'kuji' | 'lotto' | 'speetto' | 'slot' | 'tag'
-  | 'claw' | 'freethrow' | 'ranking' | 'stock-trade' | 'stock-market';
+  | 'claw' | 'freethrow' | 'subway' | 'ranking' | 'stock-trade' | 'stock-market';
 export const ACHIEVEMENT_SCOPES: readonly AchievementScope[] = ['profile', 'prediction', 'catchmind', 'attendance', 'kuji', 'lotto', 'speetto',
-  'slot', 'tag', 'claw', 'freethrow', 'ranking', 'stock-trade', 'stock-market'];
+  'slot', 'tag', 'claw', 'freethrow', 'subway', 'ranking', 'stock-trade', 'stock-market'];
 
 /** Everything the rules can ask about one player. A sync reads only the facts
  * its scopes need, so every field may be missing; a missing fact unlocks
@@ -37,6 +37,7 @@ export interface Facts {
   claw_first: number; claw_clear: number; rank_month: number;
   rank_weeks: string; games: string; lotto_zero: string; slots: string; catchmind: string;
   freethrow_join: number; freethrow_zero: number; freethrow: string;
+  subway_join: number; subway_10: number; subway_0: number; subway_overrun: number; subway_pass: number;
   stock_buy: number; stock_sell: number; stock_delisted: number;
   /** Best and worst realized gold on a single sell (null without a sell). */
   stock_best: number | null; stock_worst: number | null;
@@ -139,6 +140,12 @@ const FACTS: readonly FactDefinition[] = [
   { name: 'freethrow', scope: 'freethrow', binds: context => [context.since], periodic: ACHIEVEMENT_RULES.freethrow.goals.map(goals => `freethrow_${goals}`),
     sql: `(SELECT json_group_array(json_object('d', date, 'm', made)) FROM freethrow_sets
       WHERE user_id = u.id AND date >= ? AND made >= ${ACHIEVEMENT_RULES.freethrow.goals[0]})` },
+  // 초속 0cm: a run row exists once the train has left; the rest need a recorded stop.
+  exists('subway_join', 'subway', 'subway_runs WHERE user_id = u.id'),
+  exists('subway_10', 'subway', `subway_runs WHERE user_id = u.id AND kind IN ('stop', 'late') AND ABS(error_cm) <= ${ACHIEVEMENT_RULES.subway.near}`),
+  exists('subway_0', 'subway', "subway_runs WHERE user_id = u.id AND kind IN ('stop', 'late') AND error_cm = 0"),
+  exists('subway_overrun', 'subway', `subway_runs WHERE user_id = u.id AND kind IN ('stop', 'late') AND error_cm > ${ACHIEVEMENT_RULES.subway.overrun}`),
+  exists('subway_pass', 'subway', "subway_runs WHERE user_id = u.id AND kind = 'pass'"),
   // Trades. None of these walks the player's trade history: the first buy is
   // their first index entry, and sells and delistings have their own partial
   // indexes (migration 0031), which also give the best and worst sell at once.
@@ -181,6 +188,8 @@ export function unlockedAchievements(facts: Partial<Facts>, events: ReadonlySet<
     ...once('tag_evolve_success', facts.tag_evolve_success), ...once('tag_evolve_fail', facts.tag_evolve_fail),
     ...once('tag_evolve_lost', facts.tag_evolve_lost), ...once('tag_evolve_s', facts.tag_evolve_s),
     ...once('freethrow_join', facts.freethrow_join), ...once('freethrow_zero', facts.freethrow_zero),
+    ...once('subway_join', facts.subway_join), ...once('subway_10', facts.subway_10), ...once('subway_0', facts.subway_0),
+    ...once('subway_overrun', facts.subway_overrun), ...once('subway_pass', facts.subway_pass),
     ...once('claw_first', facts.claw_first), ...once('claw_clear', facts.claw_clear), ...once('rank_month', facts.rank_month),
     ...once('stock_buy', facts.stock_buy), ...once('stock_sell', facts.stock_sell), ...once('stock_delisted', facts.stock_delisted),
     ...once('stock_limit_up', facts.stock_limit_up), ...once('stock_limit_down', facts.stock_limit_down),
@@ -318,7 +327,7 @@ export function achievementScopesFor(pathname: string): readonly AchievementScop
   if (exact[pathname]) return exact[pathname];
   const prefixes: [string, readonly AchievementScope[]][] = [
     ['/api/games/', ['prediction']], ['/api/catchmind/', ['catchmind']], ['/api/claw/', ['claw']],
-    ['/api/freethrow/', ['freethrow']], ['/api/santa/', []], ['/api/arcade/', []], ['/api/bingo', []], ['/api/toilet', []],
+    ['/api/freethrow/', ['freethrow']], ['/api/subway/', ['subway']], ['/api/santa/', []], ['/api/arcade/', []], ['/api/bingo', []], ['/api/toilet', []],
   ];
   return prefixes.find(([prefix]) => pathname.startsWith(prefix))?.[1] ?? ACHIEVEMENT_SCOPES;
 }

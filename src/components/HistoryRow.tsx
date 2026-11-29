@@ -16,6 +16,7 @@ export function reasonIcon(reason: string): ArtKey {
   if (reason.includes("뽑기")) return "cat";
   if (reason.includes("자유투")) return "bunny";
   if (reason.includes("산타")) return "drop";
+  if (reason.includes("초속 0cm")) return "manta";
   return "axolotl";
 }
 
