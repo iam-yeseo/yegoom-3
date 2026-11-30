@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FEATURES, MYSTERY_RULES } from "../../shared/balance";
+import { FEATURES, MYSTERY_RULES, mysteryRewardGold, mysteryStars } from "../../shared/balance";
 import { totalsOf } from "../../shared/mystery/engine";
 import { NO_PROGRESS, SCENE_ORDER, type BoardEntry, type Ending, type EpisodeProgress, type MysteryAction, type MysteryView, type SceneId } from "../../shared/mystery/types";
 import { api } from "../api";
@@ -7,7 +7,7 @@ import { PlayShell } from "../components/PlayShell";
 import { Avatar, Toolbar, useDisplayNameLookup } from "../components/UI";
 import { formatDateTime, formatTime } from "../format";
 import { LaunchDialog } from "../launch-gift";
-import { CoverArt, EndingArt, ItemIcon, type SceneState } from "../mystery/art";
+import { CoverArt, EndingArt, ItemIcon, MYSTERY_ART } from "../mystery/art";
 import type { LoadResult, MysteryClient } from "../mystery/client";
 import { DeductionPanel } from "../mystery/DeductionPanel";
 import { MysteryDialog } from "../mystery/Dialog";
@@ -37,7 +37,8 @@ const at = (time: number) => formatDateTime(new Date(time).toISOString());
 const ENDING_NAME: Record<Ending, string> = { normal: "일반 탈출", true: "트루 탈출" };
 const STORAGE_NOTE = "현재 기기에 저장되지 않아요. 화면을 닫으면 진행이 사라져요.";
 const messageOf = (error: unknown, fallback: string) => (error instanceof Error && error.message ? error.message : fallback);
-const rewardGold = MYSTERY_RULES.firstClearGold[EP01.episodeId] ?? 0;
+const stars = mysteryStars(EP01.episodeId), rewardGold = mysteryRewardGold(EP01.episodeId);
+const gold = (amount: number) => `${amount.toLocaleString("ko-KR")}G`;
 
 /** 예굼탐정단: lobby → play → ending. Signed in, the Worker judges and keeps the
  * run; the preview judges and saves in this browser. `ownerKey` keeps each
@@ -166,8 +167,10 @@ function Lobby({ loaded, progress, board, me, persistent, canPlay, demo, error, 
         <h2>{EP01.title}</h2>
         <p>{EP01.tagline}</p>
       </div>
-      <dl className="mystery-facts">
-        <div><dt>인원</dt><dd>1인</dd></div><div><dt>예상 시간</dt><dd>{EP01.estimate}</dd></div><div><dt>난이도</dt><dd>쉬움~보통</dd></div>
+      <dl className="mystery-facts is-four">
+        <div><dt>인원</dt><dd>1인</dd></div><div><dt>예상 시간</dt><dd>{EP01.estimate}</dd></div>
+        <div><dt>난이도</dt><dd aria-label={`별 ${MYSTERY_RULES.maxStars}개 중 ${stars}개`}><span className="mystery-stars" aria-hidden="true">{"★".repeat(stars)}<i>{"★".repeat(MYSTERY_RULES.maxStars - stars)}</i></span></dd></div>
+        <div><dt>첫 클리어 보상</dt><dd>{demo ? "미리보기는 없음" : gold(rewardGold)}</dd></div>
       </dl>
       {error && <p className="form-message error" role="alert">{error} <button type="button" className="mystery-inline-button" onClick={onRetry}>다시 불러오기</button></p>}
       {!loaded ? !error && <p className="mystery-lobby-note" role="status">진행 기록을 불러오는 중…</p>
@@ -201,8 +204,9 @@ function Lobby({ loaded, progress, board, me, persistent, canPlay, demo, error, 
       {EP01.intro[1]!.lines.map(line => <li key={line}>{line}</li>)}
       <li>시간 제한도, 게임 오버도 없어요. 틀려도 다시 시도할 수 있어요.</li>
       <li>진행은 조사할 때마다 자동으로 저장돼요. 화면 위의 [저장]을 눌러 직접 저장할 수도 있어요. 게임을 꺼도 저장한 곳에서 이어서 할 수 있어요.</li>
-      <li>처음 클리어한 기록만 리더보드에 올라가요{rewardGold > 0 ? `. 그때 ${rewardGold.toLocaleString("ko-KR")}G를 한 번 받아요` : ""}. 클리어한 뒤에도 다시 플레이할 수 있지만 기록과 보상은 바뀌지 않아요.</li>
-      {demo && <li>미리보기에서는 진행과 기록이 이 기기에만 남아요.</li>}
+      <li>처음 클리어한 기록만 리더보드에 올라가요. 클리어한 뒤에도 다시 플레이할 수 있지만 기록과 보상은 바뀌지 않아요.</li>
+      <li>처음 클리어하면 난이도 별 하나에 {gold(MYSTERY_RULES.goldPerStar)}씩 한 번 받아요. 이 에피소드는 별 {stars}개라 {gold(rewardGold)}예요.</li>
+      {demo && <li>미리보기에서는 진행과 기록이 이 기기에만 남고 보상은 없어요.</li>}
     </ol></details>
   </>;
 }
@@ -238,7 +242,7 @@ function EndingView({ view, progress, onAgain, onLobby }: { view: MysteryView; p
       <div><dt>오답</dt><dd>{totals.wrongAttempts}번</dd></div>
     </dl>
     {registered && first ? <p className="mystery-registered" role="status"><strong>리더보드에 등록됐어요</strong>
-      처음 시작부터 클리어까지 {spanText(first.elapsedMs)}{first.rewardGold > 0 && ` · 보상 +${first.rewardGold.toLocaleString("ko-KR")}G`}</p>
+      처음 시작부터 클리어까지 {spanText(first.elapsedMs)}{first.rewardGold > 0 && ` · 보상 +${gold(first.rewardGold)}`}</p>
       : <p className="mystery-registered is-replay" role="status"><strong>다시 플레이한 기록이에요</strong>리더보드와 보상에는 반영되지 않아요. 처음 클리어한 기록이 그대로 남아 있어요.</p>}
     <div className="mystery-ending-records">
       <h3>얻은 기록 {totals.evidence}개</h3>
@@ -353,6 +357,8 @@ function Play({ client, view, intro, replayed, persistent, onView, onConflict, o
     setSaving(false);
     setStatus(saved ? client.persistent() ? `저장했어요 · ${formatTime(new Date().toISOString())}` : STORAGE_NOTE : "저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.");
   }
+  // The other three walls are fetched up front, so turning the room never waits for a picture.
+  useEffect(() => { for (const src of Object.values(MYSTERY_ART.rooms)) if (src) new Image().src = src; }, []);
   const modalOpen = !!modal;
   useEffect(() => {
     if (modalOpen) return;
@@ -392,8 +398,6 @@ function Play({ client, view, intro, replayed, persistent, onView, onConflict, o
   const hotspots = EP01.hotspots.filter(hotspot => hotspot.sceneId === sceneId);
   const solved = (id: "p1" | "p2" | "p4" | "p5") => run.solvedPuzzleIds.includes(id);
   const panelOpen = !view.missing.p5.includes("usedKeys");
-  const state: SceneState = { drawerOpen: solved("p1"), safeOpen: solved("p2"), panelOpen, doorOpen: solved("p5"),
-    cardTaken: run.inspectedIds.includes("north_case"), torchTaken: run.inspectedIds.includes("east_underdesk"), noteTaken: run.inspectedIds.includes("south_sofa") };
   const badges: Record<string, string | undefined> = { east_drawer: solved("p1") ? "열림" : undefined, west_safe: solved("p2") ? "열림" : undefined,
     north_door: solved("p5") ? "잠금 해제" : panelOpen ? "패널 열림" : undefined };
   const unread = run.evidenceIds.filter(id => !run.readClueIds.includes(id)).length;
@@ -410,7 +414,7 @@ function Play({ client, view, intro, replayed, persistent, onView, onConflict, o
     right={<>{!persistent && <span className="mystery-top-chip" title={STORAGE_NOTE}>저장 안 됨</span>}
       <button type="button" className="mystery-save" disabled={saving} onClick={() => void save()}>{saving ? "저장 중…" : "저장"}</button></>}
     stage={{ width: 400, height: 300, content: <RoomScene sceneId={sceneId} name={scene.name} hotspots={hotspots} badges={badges} reveal={reveal}
-      clock={EP01.clock} state={state} usingItem={selected?.name ?? null} onPick={id => void pick(id)} /> }}
+      clock={EP01.clock} usingItem={selected?.name ?? null} onPick={id => void pick(id)} /> }}
     bottom={<div className="mystery-bottom">
       <div className="mystery-nav" role="group" aria-label="방향 이동">
         <button type="button" onClick={() => turn(-1)} aria-label={`왼쪽으로 돌기: ${before.name}`}><span aria-hidden="true">◀</span> {before.name}</button>

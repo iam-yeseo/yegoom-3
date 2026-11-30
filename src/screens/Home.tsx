@@ -322,9 +322,7 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, m
         </button>
         {mystery && <button className="card solo-tile" onClick={() => go("/play/mystery")}>
           <span className="solo-icon" style={{ background: "#F6E7CB" }}>
-            <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#7A5238" strokeWidth="3.2" strokeLinecap="round" aria-hidden="true">
-              <circle cx="14" cy="14" r="8.5" fill="#FFF9EE" /><path d="M20.5 20.5 28 28" />
-            </svg>
+            <img className="character" src="/mystery/tile.webp" alt="" />
           </span>
           <span className="solo-text">
             <strong>예굼탐정단</strong>

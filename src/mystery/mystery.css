@@ -3,13 +3,17 @@
 /* ── Lobby and ending (ordinary pages in the app column) ── */
 .mystery-page { padding-bottom: 28px; }
 .mystery-page > .card { margin: 0 16px 12px; padding: 18px; }
-.mystery-cover, .mystery-ending-art { margin: -4px -4px 14px; border-radius: 20px; overflow: hidden; background: #4a3527; }
-.mystery-ending-art { background: transparent; }
-.mystery-cover-image, .mystery-ending-image { display: block; width: 100%; height: auto; }
+/* Both pictures are 16:9; the box keeps that shape while one loads. */
+.mystery-cover, .mystery-ending-art { margin: -4px -4px 14px; border-radius: 20px; overflow: hidden; background: #4a3527; aspect-ratio: 16 / 9; }
+.mystery-ending-art { background: #f6e7cb; }
+.mystery-cover-image, .mystery-ending-image { display: block; width: 100%; height: 100%; object-fit: cover; }
 .mystery-lobby-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .mystery-lobby-head h2 { flex-basis: 100%; margin-top: 6px; font-size: 22px; font-weight: 800; line-height: 1.35; }
 .mystery-lobby-head p { flex-basis: 100%; font-size: 14px; line-height: 1.6; color: var(--muted); }
 .mystery-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 14px 0; }
+.mystery-facts.is-four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mystery-stars { color: #f2a93b; letter-spacing: 1px; }
+.mystery-stars i { font-style: normal; color: #e6dccd; }
 .mystery-facts div { padding: 10px 6px; border-radius: 16px; background: #fbf4e6; text-align: center; }
 .mystery-facts dt { font-size: 12px; color: var(--muted); }
 .mystery-facts dd { margin: 2px 0 0; font-size: 14px; font-weight: 800; }
@@ -60,7 +64,13 @@
 
 /* The picture and its hotspots share this one box, so they resize together. */
 .mystery-scene { position: absolute; inset: 0; background: #f6e7cb; }
-.mystery-scene-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+.mystery-scene-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; display: block; }
+/* The clock's hands, laid over the picture's blank clock face (a square, placed by RoomScene). */
+.mystery-scene-clock { position: absolute; aspect-ratio: 1; height: auto; pointer-events: none; }
+/* No picture: every hotspot is a labelled box on a plain wall and floor. */
+.mystery-scene.is-plain { background: linear-gradient(#f6e7cb 0 76%, #e6cfa3 76% 79%, #b98a5e 79%); }
+.mystery-scene.is-plain .mystery-hotspot { background: rgba(255, 250, 240, 0.72); box-shadow: inset 0 0 0 2px #7a5238; }
+.mystery-scene.is-plain .mystery-hotspot-label { display: block; top: 50%; translate: -50% -50%; background: #7a5238; }
 .mystery-hotspot {
   position: absolute; padding: 0; border-radius: 12px; background: transparent; color: inherit; cursor: pointer;
   outline-offset: -3px;
@@ -70,8 +80,8 @@
 .mystery-scene.is-revealed .mystery-hotspot { background: rgba(255, 216, 102, 0.22); box-shadow: inset 0 0 0 2px #e0644e; }
 .mystery-scene.is-using .mystery-hotspot { box-shadow: inset 0 0 0 2px #7556c4; background: rgba(185, 163, 240, 0.2); }
 .mystery-hotspot-label {
-  position: absolute; left: 50%; top: 4px; translate: -50% 0; display: none; max-width: calc(100% - 8px);
-  padding: 2px 8px; border-radius: 999px; background: #3a3340; color: #fff; font-size: 11px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  position: absolute; left: 50%; top: 4px; translate: -50% 0; display: none;
+  padding: 2px 8px; border-radius: 999px; background: #3a3340; color: #fff; font-size: 11px; font-weight: 800; white-space: nowrap;
 }
 .mystery-scene.is-revealed .mystery-hotspot-label, .mystery-hotspot:focus-visible .mystery-hotspot-label { display: block; }
 .mystery-hotspot-badge {
@@ -129,7 +139,9 @@
 .mystery-symbols svg { display: block; }
 .mystery-suspects, .mystery-gains, .mystery-records, .mystery-items, .mystery-hints ul, .mystery-locked-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .mystery-suspects li { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 16px; background: #fff; }
-.mystery-suspects svg, .mystery-suspect-image { flex-shrink: 0; width: 48px; height: 48px; border-radius: 50%; }
+.mystery-suspects svg { flex-shrink: 0; width: 48px; height: 48px; border-radius: 50%; }
+.mystery-suspect-image { flex-shrink: 0; object-fit: contain; }
+.mystery-suspects .mystery-suspect-image { width: 56px; height: 56px; }
 .mystery-suspects div { display: grid; gap: 4px; min-width: 0; justify-items: start; }
 .mystery-suspects small { font-size: 12px; color: var(--muted); }
 .mystery-suspects q { font-size: 14px; line-height: 1.6; }
@@ -139,7 +151,7 @@
 .mystery-gains small { font-size: 12px; color: #2e8c6e; }
 .mystery-gains .mystery-chip-button { background: #fff; color: #2e8c6e; }
 .mystery-gain-doc { flex-shrink: 0; width: 26px; height: 32px; border-radius: 4px; background: linear-gradient(#fff 0 0) 5px 8px / 16px 2px no-repeat, linear-gradient(#fff 0 0) 5px 14px / 16px 2px no-repeat, linear-gradient(#fff 0 0) 5px 20px / 10px 2px no-repeat, #e0b96a; }
-.mystery-item-image { width: 44px; height: 44px; object-fit: contain; }
+.mystery-item-image { flex-shrink: 0; object-fit: contain; }
 
 .mystery-code { display: flex; justify-content: center; gap: 8px; }
 .mystery-code span { display: grid; place-items: center; flex: 0 1 46px; min-width: 0; height: 54px; border-radius: 14px; background: #fff; box-shadow: inset 0 0 0 2px #e6dccd; font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }

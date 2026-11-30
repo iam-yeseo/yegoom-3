@@ -1,7 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
+import { EP01 } from '../../src/mystery/episodes/ep01.public';
 import { begin as start, close, deduce, dialog, enter, face, hearEveryone, look, openDrawer, openSafe, target, tool, useFromBag } from './mystery-steps';
 
 // 예굼탐정단 runs entirely in the serverless preview: no sign-in, saves in this browser.
+// The service worker is kept out so a test can make the pictures fail to load.
+test.use({ serviceWorkers: 'block' });
 const ROUTE = '/#/preview/play/mystery';
 const begin = (page: Page) => start(page, ROUTE);
 const saved = (page: Page) => page.evaluate(() => {
@@ -238,10 +241,20 @@ test('예굼탐정단: keyboard, focus and every screen width', async ({ page })
       return { ratio: frame.width / frame.height, left: (door.left - frame.left) / frame.width, width: door.width / frame.width, top: (door.top - frame.top) / frame.height,
         frameRight: frame.right, toolsBottom: tools.bottom, toolsRight: tools.right, viewport: [innerWidth, innerHeight] };
     });
+    const door = EP01.hotspots.find(hotspot => hotspot.id === 'north_door')!.rect;
     expect(shape.ratio, `${size.width}px ratio`).toBeCloseTo(4 / 3, 1);
-    expect(shape.left).toBeCloseTo(0.4, 2);
-    expect(shape.width).toBeCloseTo(0.2, 2);
-    expect(shape.top).toBeCloseTo(0.22, 2);
+    expect(shape.left).toBeCloseTo(door.x, 2);
+    expect(shape.width).toBeCloseTo(door.width, 2);
+    expect(shape.top).toBeCloseTo(door.y, 2);
+    // The clock's hands sit on the picture's blank clock face at every size.
+    const clock = await page.evaluate(() => {
+      const frame = document.querySelector('.mystery-scene')!.getBoundingClientRect(), hands = document.querySelector('.mystery-scene-clock')!.getBoundingClientRect();
+      return { cx: (hands.left + hands.width / 2 - frame.left) / frame.width, cy: (hands.top + hands.height / 2 - frame.top) / frame.height, r: hands.width / 2 / frame.width, square: hands.width / hands.height };
+    });
+    expect(clock.cx).toBeCloseTo(EP01.clock.cx, 2);
+    expect(clock.cy).toBeCloseTo(EP01.clock.cy, 2);
+    expect(clock.r).toBeCloseTo(EP01.clock.r, 2);
+    expect(clock.square).toBeCloseTo(1, 1);
     expect(shape.frameRight).toBeLessThanOrEqual(size.width + 0.5);
     expect(shape.toolsRight).toBeLessThanOrEqual(size.width + 0.5);
     // Every target is reachable from the list even when the picture is tiny.
@@ -336,4 +349,35 @@ test('예굼탐정단: only the first clear is recorded; a replay changes nothin
   await page.getByRole('button', { name: '목록으로' }).click();
   await expect(page.locator('.mystery-board li')).toHaveCount(1);
   await expect(page.locator('.mystery-board li')).toHaveClass(/is-me/);
+});
+
+test('예굼탐정단: pictures load, and the game plays on with labelled boxes when they do not', async ({ page }) => {
+  await begin(page);
+  for (const scene of ['북쪽', '동쪽', '남쪽', '서쪽'] as const) {
+    await face(page, scene);
+    await expect.poll(() => page.locator('.mystery-scene-image').evaluate(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0), { message: `${scene} picture` }).toBe(true);
+    await expect(page.locator('.mystery-hotspot')).toHaveCount(3);
+  }
+  // Every hotspot stays inside the picture and none overlaps another.
+  for (const sceneId of ['north', 'east', 'south', 'west'] as const) {
+    const rects = EP01.hotspots.filter(hotspot => hotspot.sceneId === sceneId).map(hotspot => hotspot.rect);
+    for (const [index, a] of rects.entries()) {
+      expect(a.x >= 0 && a.y >= 0 && a.x + a.width <= 1 && a.y + a.height <= 1).toBe(true);
+      for (const b of rects.slice(index + 1)) expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y, `${sceneId} overlap`).toBe(true);
+    }
+  }
+  // Now every picture fails: the walls become plain, the hotspots labelled boxes, and nothing blocks play.
+  await page.route('**/mystery/**/*.webp', route => route.abort());
+  await page.reload();
+  await page.getByRole('button', { name: '이어하기' }).click();
+  await expect(page.locator('.mystery-scene.is-plain')).toBeVisible();
+  await expect(page.locator('.mystery-hotspot-label').first()).toBeVisible();
+  await face(page, '북쪽');
+  await page.getByRole('button', { name: '멈춘 시계 조사' }).click();
+  await expect(dialog(page)).toContainText('09:15');
+  await close(page);
+  await openSafe(page);
+  await tool(page, '가방').click();
+  await expect(dialog(page).locator('.mystery-items svg')).toHaveCount(2);
+  await expect(dialog(page).locator('.mystery-items img')).toHaveCount(0);
 });

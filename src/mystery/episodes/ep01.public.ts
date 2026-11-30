@@ -40,18 +40,19 @@ export const EP01 = {
     west: { name: "서쪽", caption: "책장 쪽" },
   } satisfies Record<SceneId, { name: string; caption: string }>,
   hotspots: [
-    { id: "north_door", sceneId: "north", label: "출입문", rect: { x: 0.4, y: 0.22, width: 0.2, height: 0.58 }, actionId: "door" },
-    { id: "north_clock", sceneId: "north", label: "멈춘 시계", rect: { x: 0.12, y: 0.12, width: 0.16, height: 0.22 }, actionId: "clock" },
-    { id: "north_case", sceneId: "north", label: "빈 전시함", rect: { x: 0.68, y: 0.42, width: 0.22, height: 0.38 }, actionId: "case" },
-    { id: "east_note", sceneId: "east", label: "책상 메모", rect: { x: 0.3, y: 0.36, width: 0.18, height: 0.2 }, actionId: "note" },
-    { id: "east_drawer", sceneId: "east", label: "잠긴 서랍", rect: { x: 0.52, y: 0.52, width: 0.26, height: 0.2 }, actionId: "drawer" },
-    { id: "east_underdesk", sceneId: "east", label: "책상 아래", rect: { x: 0.16, y: 0.62, width: 0.3, height: 0.26 }, actionId: "underdesk" },
-    { id: "south_sofa", sceneId: "south", label: "소파", rect: { x: 0.08, y: 0.5, width: 0.46, height: 0.36 }, actionId: "sofa" },
-    { id: "south_suspects", sceneId: "south", label: "인물 카드", rect: { x: 0.58, y: 0.12, width: 0.32, height: 0.32 }, actionId: "suspects" },
-    { id: "south_photo", sceneId: "south", label: "사진과 배송표", rect: { x: 0.12, y: 0.1, width: 0.3, height: 0.28 }, actionId: "photo" },
-    { id: "west_books", sceneId: "west", label: "기호 책", rect: { x: 0.08, y: 0.14, width: 0.34, height: 0.44 }, actionId: "books" },
-    { id: "west_note", sceneId: "west", label: "벽 쪽 메모", rect: { x: 0.48, y: 0.16, width: 0.18, height: 0.2 }, actionId: "wallnote" },
-    { id: "west_safe", sceneId: "west", label: "금고", rect: { x: 0.62, y: 0.48, width: 0.28, height: 0.36 }, actionId: "safe" },
+    // Measured on the room pictures (public/mystery/ep01/room-*.webp). The door's box takes in the control box beside it.
+    { id: "north_door", sceneId: "north", label: "출입문", rect: { x: 0.31, y: 0.21, width: 0.36, height: 0.59 }, actionId: "door" },
+    { id: "north_clock", sceneId: "north", label: "멈춘 시계", rect: { x: 0.06, y: 0.12, width: 0.215, height: 0.3 }, actionId: "clock" },
+    { id: "north_case", sceneId: "north", label: "빈 전시함", rect: { x: 0.72, y: 0.3, width: 0.22, height: 0.51 }, actionId: "case" },
+    { id: "east_note", sceneId: "east", label: "책상 메모", rect: { x: 0.275, y: 0.28, width: 0.215, height: 0.22 }, actionId: "note" },
+    { id: "east_drawer", sceneId: "east", label: "잠긴 서랍", rect: { x: 0.5, y: 0.54, width: 0.38, height: 0.21 }, actionId: "drawer" },
+    { id: "east_underdesk", sceneId: "east", label: "책상 아래", rect: { x: 0.14, y: 0.56, width: 0.35, height: 0.25 }, actionId: "underdesk" },
+    { id: "south_sofa", sceneId: "south", label: "소파", rect: { x: 0.05, y: 0.5, width: 0.49, height: 0.33 }, actionId: "sofa" },
+    { id: "south_suspects", sceneId: "south", label: "인물 카드", rect: { x: 0.56, y: 0.13, width: 0.35, height: 0.33 }, actionId: "suspects" },
+    { id: "south_photo", sceneId: "south", label: "사진과 배송표", rect: { x: 0.14, y: 0.13, width: 0.27, height: 0.35 }, actionId: "photo" },
+    { id: "west_books", sceneId: "west", label: "기호 책", rect: { x: 0.115, y: 0.17, width: 0.28, height: 0.64 }, actionId: "books" },
+    { id: "west_note", sceneId: "west", label: "벽 쪽 메모", rect: { x: 0.485, y: 0.16, width: 0.18, height: 0.28 }, actionId: "wallnote" },
+    { id: "west_safe", sceneId: "west", label: "금고", rect: { x: 0.64, y: 0.48, width: 0.25, height: 0.34 }, actionId: "safe" },
   ] satisfies (Hotspot & { actionId: HotspotView })[] as readonly (Hotspot & { actionId: HotspotView })[],
   hotspotText: {
     north_door: { title: "출입문", lines: ["자동잠금 장치가 걸려 꿈쩍도 하지 않는다.", "손잡이 옆에 덮개 달린 패널이 있다. 덮개에는 작은 열쇠 구멍이 보인다."],
@@ -72,8 +73,10 @@ export const EP01 = {
     west_note: { title: "벽 쪽 메모", lines: ["벽에 메모 한 장이 붙어 있다."], quote: "별 → 달 → 하트 순서로 잠근다." },
     west_safe: { title: "금고", lines: ["세 자리 숫자를 누르는 금고. 문에 별, 달, 하트 스티커가 나란히 붙어 있다."], after: ["금고가 열려 있다. 안에 있던 것은 모두 챙겼다."] },
   } as Record<string, HotspotText>,
-  /** The stopped clock, drawn exactly by code (never read from a picture). */
-  clock: { hour: 9, minute: 15, label: "09:15" },
+  /** The stopped clock, drawn exactly by code (never read from a picture). In the
+   * north picture its blank face is centred at (cx, cy) with radius r, as fractions
+   * of the frame's width (cy of its height); the hands are laid over it there. */
+  clock: { hour: 9, minute: 15, label: "09:15", sceneId: "north" as SceneId, cx: 0.1671, cy: 0.2758, r: 0.0739 },
   /** The spines of the three books: symbol, its name and the number beside it. */
   symbols: [
     { glyph: "star", name: "별", value: 4 },

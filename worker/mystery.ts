@@ -1,4 +1,4 @@
-import { MYSTERY_RULES } from '../shared/balance';
+import { MYSTERY_RULES, mysteryRewardGold } from '../shared/balance';
 import { createRun, parseAction, parseRun, totalsOf, transition } from '../shared/mystery/engine';
 import { EPISODES } from '../shared/mystery/ep01';
 import { SCENE_ORDER, type BoardEntry, type Ending, type EpisodeProgress, type MysteryRun, type MysteryState, type MysteryView, type MysteryWriteResponse, type Outcome, type SceneId } from '../shared/mystery/types';
@@ -156,7 +156,7 @@ export async function actMystery(db: D1Database, user: Actor, input: Record<stri
   const completed = stored.status === 'playing' && next.status === 'completed' && next.ending;
   if (completed) {
     const progress = await readProgress(db, user.id, episodeId);
-    const totals = totalsOf(next), token = crypto.randomUUID(), gold = MYSTERY_RULES.firstClearGold[episodeId] ?? 0;
+    const totals = totalsOf(next), token = crypto.randomUUID(), gold = mysteryRewardGold(episodeId);
     const firstStartedAt = progress ? Date.parse(progress.first_started_at) : Date.parse(row.started_at);
     // Each of these applies only if the run update above was this request's.
     const mine = 'EXISTS (SELECT 1 FROM mystery_runs r WHERE r.user_id = ? AND r.run_id = ? AND r.revision = ? AND r.last_request_id = ?)';

@@ -1,7 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { Miniflare } from 'miniflare';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { MYSTERY_RULES } from '../shared/balance';
+import { MYSTERY_RULES, mysteryRewardGold } from '../shared/balance';
 import { EP01_RULES as rules } from '../shared/mystery/ep01';
 import type { MysteryAction, MysteryActInput, MysteryRun, MysteryWriteResponse } from '../shared/mystery/types';
 import { createServerMysteryClient, type MysteryApi } from '../src/mystery/server-client';
@@ -13,7 +13,9 @@ const admin = { id: 'admin', role: 'admin' as const };
 // 2026-12-01 09:30 KST.
 const START = Date.parse('2026-12-01T09:30:00+09:00');
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
-const gold = MYSTERY_RULES.firstClearGold as Record<string, number>;
+/** Difficulty stars decide the reward; most tests play an episode that pays nothing. */
+const stars = MYSTERY_RULES.stars as Record<string, number>;
+const RELEASED_STARS = stars.ep01!;
 
 let mf: Miniflare; let db: Database;
 const d1 = () => db as unknown as D1Database;
@@ -94,8 +96,9 @@ beforeEach(async () => {
   [min, siwon, yeseo] = ['min', 'siwon', 'yeseo'].map(name => `${name}-${suffix}`) as [string, string, string];
   for (const [id, role] of [[min, 'player'], [siwon, 'player'], [yeseo, 'player'], ['admin', 'admin']] as const)
     await db.prepare('INSERT OR IGNORE INTO users (id, username, display_name, password_hash, role) VALUES (?, ?, ?, ?, ?)').bind(id, id, `${id}님`, 'x', role).run();
+  stars.ep01 = 0;
 });
-afterEach(() => { gold.ep01 = 0; });
+afterEach(() => { stars.ep01 = RELEASED_STARS; });
 
 describe('예굼탐정단 server: runs are judged and kept by the server', () => {
   it('starts a run, returns the same one for a retried start and nothing the run has not earned', async () => {
@@ -236,15 +239,23 @@ describe('예굼탐정단 server: the first clear is the record', () => {
     expect(frozen.view.run).toEqual(done.view.run);
     expect(await me.state(cleared + HOUR)).toMatchObject({ status: 'ready', view: { ending: { id: 'normal' } }, progress: { firstClear: first } });
   });
+  it('pays 500G for every difficulty star', () => {
+    expect(RELEASED_STARS).toBe(2);
+    stars.ep01 = RELEASED_STARS;
+    expect(mysteryRewardGold('ep01')).toBe(1000);
+    stars.ep01 = 5;
+    expect(mysteryRewardGold('ep01')).toBe(2500);
+    expect(mysteryRewardGold('ep99')).toBe(0);
+  });
   it('lets a cleared episode be played again without touching the board, the record or the reward', async () => {
-    gold.ep01 = 700;
+    stars.ep01 = 2;
     const me = session(min);
     await me.start(START);
     const first = await me.play(NORMAL, START + 30 * MINUTE);
-    expect(first.progress!.firstClear).toMatchObject({ ending: 'normal', elapsedMs: 30 * MINUTE, rewardGold: 700 });
-    const paid = [{ user_id: min, currency: 'gold', amount: 700, reason: '예굼탐정단 EP.01 첫 해결', reference: `mystery:ep01:first-clear:${min}`, week_start: null }];
+    expect(first.progress!.firstClear).toMatchObject({ ending: 'normal', elapsedMs: 30 * MINUTE, rewardGold: 1000 });
+    const paid = [{ user_id: min, currency: 'gold', amount: 1000, reason: '예굼탐정단 EP.01 첫 해결', reference: `mystery:ep01:first-clear:${min}`, week_start: null }];
     expect(await ledger()).toEqual(paid);
-    expect(await db.prepare('SELECT gold FROM user_balances WHERE user_id = ?').bind(min).first()).toEqual({ gold: 700 });
+    expect(await db.prepare('SELECT gold FROM user_balances WHERE user_id = ?').bind(min).first()).toEqual({ gold: 1000 });
     const record = first.progress!.firstClear;
     // A quicker replay to the other ending.
     await me.start(START + HOUR);
@@ -253,7 +264,7 @@ describe('예굼탐정단 server: the first clear is the record', () => {
     expect(again.progress).toEqual({ firstStartedAt: START, firstClear: record, endingsSeen: ['normal', 'true'] });
     expect(again.board).toEqual(first.board);
     expect(await ledger()).toEqual(paid);
-    expect(await db.prepare('SELECT gold FROM user_balances WHERE user_id = ?').bind(min).first()).toEqual({ gold: 700 });
+    expect(await db.prepare('SELECT gold FROM user_balances WHERE user_id = ?').bind(min).first()).toEqual({ gold: 1000 });
     // And once more: still one row, one payment.
     await me.start(START + 2 * HOUR);
     await me.play(NORMAL, START + 2 * HOUR + MINUTE);
@@ -261,7 +272,7 @@ describe('예굼탐정단 server: the first clear is the record', () => {
     expect(await ledger()).toEqual(paid);
   });
   it('pays the reward once even when the finishing request is sent twice or races itself', async () => {
-    gold.ep01 = 500;
+    stars.ep01 = 5;
     const me = session(min);
     await me.start(START);
     await me.play(NORMAL.slice(0, -1), START + MINUTE);
@@ -271,8 +282,8 @@ describe('예굼탐정단 server: the first clear is the record', () => {
     const replay = await actMystery(d1(), player(min), input, START + 9 * MINUTE).catch(() => null);
     if (replay) expect(replay.progress!.firstClear).toMatchObject({ clearedAt: START + 2 * MINUTE });
     expect(await ledger()).toHaveLength(1);
-    expect(await db.prepare('SELECT gold FROM user_balances WHERE user_id = ?').bind(min).first()).toEqual({ gold: 500 });
-    expect((await me.state(START + HOUR)).progress.firstClear).toMatchObject({ elapsedMs: 2 * MINUTE, rewardGold: 500 });
+    expect(await db.prepare('SELECT gold FROM user_balances WHERE user_id = ?').bind(min).first()).toEqual({ gold: 2500 });
+    expect((await me.state(START + HOUR)).progress.firstClear).toMatchObject({ elapsedMs: 2 * MINUTE, rewardGold: 2500 });
   });
   it('lists every player\'s first clear fastest first, and hides players who are no longer active', async () => {
     const a = session(min), b = session(siwon), c = session(yeseo);
