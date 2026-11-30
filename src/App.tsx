@@ -90,6 +90,7 @@ const Penalty = lazy(() => import("./screens/Penalty").then(module => ({ default
 const FreeThrow = lazy(() => import("./screens/FreeThrow").then(module => ({ default: module.FreeThrow })));
 const Santa = lazy(() => import("./screens/Santa").then(module => ({ default: module.Santa })));
 const Subway = lazy(() => import("./screens/Subway").then(module => ({ default: module.Subway })));
+const Mystery = lazy(() => import("./screens/Mystery").then(module => ({ default: module.Mystery })));
 const StockMarket = lazy(() => import("./screens/Stock").then(module => ({ default: module.StockMarket })));
 const StockDetail = lazy(() => import("./screens/Stock").then(module => ({ default: module.StockDetail })));
 const StockNews = lazy(() => import("./screens/Stock").then(module => ({ default: module.StockNews })));
@@ -529,15 +530,17 @@ export default function App() {
   // The serverless preview can always open the market (sample seeds, no server).
   const stockBlocked = !FEATURES.stock && !demo && /^\/stock(?:\/|$)/.test(requestedPath);
   const adminBlocked = /^\/admin(?:\/|$)/.test(requestedPath) && !adminAllowed && !loading && !!data;
-  const path = stockBlocked || adminBlocked ? "/" : requestedPath;
+  // The mystery prototype is preview-only until its flag is turned on.
+  const mysteryBlocked = !FEATURES.mystery && !demo && requestedPath === "/play/mystery";
+  const path = stockBlocked || adminBlocked || mysteryBlocked ? "/" : requestedPath;
   const noticeUserId = demo ? adminDemo ? "preview-admin" : previewUser.id : data?.user.id;
   const noticeDrawDate = demo ? adminDemo ? null : previewShop.lottoNotice?.drawDate : data?.lottoNotice?.drawDate;
   useEffect(() => {
     if (path === "/shop/lotto" && noticeUserId && noticeDrawDate) markLottoSeen(noticeUserId, noticeDrawDate);
   }, [path, noticeUserId, noticeDrawDate]);
   useEffect(() => {
-    if (adminBlocked) window.location.replace("#/");
-  }, [adminBlocked]);
+    if (adminBlocked || mysteryBlocked) window.location.replace("#/");
+  }, [adminBlocked, mysteryBlocked]);
   const reloadAdmin = useCallback(async () => {
     if (!adminOwner || demo) return;
     const generation = ++adminGeneration.current;
@@ -567,8 +570,8 @@ export default function App() {
   }, [stockBlocked, demo, route]);
   const gameId = path.match(/^\/game\/(wake|offwork|luck)$/)?.[1] as
     GameId | undefined;
-  const play = path.match(/^\/play\/(catchmind|kuji|claw|freethrow|santa|subway|curling|penalty|bingo|toilet)$/)?.[1] as
-    "catchmind" | "kuji" | "claw" | "freethrow" | "santa" | "subway" | "curling" | "penalty" | "bingo" | "toilet" | undefined;
+  const play = path.match(/^\/play\/(catchmind|kuji|claw|freethrow|santa|subway|curling|penalty|bingo|toilet|mystery)$/)?.[1] as
+    "catchmind" | "kuji" | "claw" | "freethrow" | "santa" | "subway" | "curling" | "penalty" | "bingo" | "toilet" | "mystery" | undefined;
   const stockId = path.match(/^\/stock\/([A-Z]{4})$/)?.[1];
   const go = (to: string) => {
     if (!FEATURES.stock && !demo && /^\/stock(?:\/|$)/.test(to)) { setStockNoticeOpen(true); return; }
@@ -883,6 +886,8 @@ export default function App() {
   else if (play === "subway") content = <Subway user={me} demo={demo} onBack={home} transact={transactFreeThrow} onRevealed={() => void refresh()}
     onSummary={subway => setData(current => current ? { ...current, subway } : current)}
     onPreviewChange={(summary, gold, ledger) => setPreviewSubway({ summary, gold, ledger })} />;
+  // Saves are kept per player, and the preview's apart from them all.
+  else if (play === "mystery") content = <Mystery key={demo ? "preview" : me.id} ownerKey={demo ? "preview" : me.id} onBack={home} />;
   else if (play === "bingo") content = <Bingo user={me} demo={demo} onBack={home} onScored={() => void refresh()}
     onSummary={bingo => setData(current => current ? { ...current, bingo } : current)}
     onPreviewChange={(summary, score, ledger) => setPreviewBingoState({ summary, score, ledger })} />;
@@ -971,7 +976,7 @@ export default function App() {
           ? <Achievements key={demo ? "preview" : me.id} viewerId={me.id} client={demo ? previewAchievements : serverAchievements} />
           : <div className="screen-body stack">
             <TodayGames data={view} go={go} />
-            <SoloGames go={go} claw={view.claw} freethrow={view.freethrow} santa={view.santa} subway={view.subway} arcade={view.arcade} stock={view.stock} />
+            <SoloGames go={go} claw={view.claw} freethrow={view.freethrow} santa={view.santa} subway={view.subway} arcade={view.arcade} stock={view.stock} mystery={FEATURES.mystery || demo} />
           </div>}
       </div>
     );
@@ -1071,7 +1076,7 @@ export default function App() {
   else if (path === "/shop/tag" || path === "/shop/tag/inventory")
     content = <NicknameTagShop key={path} username={view.username} displayName={view.displayName} inventory={path === "/shop/tag/inventory"}
       onBack={() => go(path === "/shop/tag/inventory" ? "/profile" : "/shop")} />;
-  else content = <Home data={view} go={go} unreadNotices={unreadNoticeCount(noticesRead)} />;
+  else content = <Home data={view} go={go} unreadNotices={unreadNoticeCount(noticesRead)} mystery={FEATURES.mystery || demo} />;
   // Sub-pages have their own back button instead of the tab bar.
   const subPage =
  !!play || !!gameId || !!stockId ||
