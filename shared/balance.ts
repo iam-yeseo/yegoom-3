@@ -8,11 +8,11 @@ export const FEATURES = { stock: true, mystery: true };
 /** 예굼탐정단: each episode has a difficulty of 1 to 5 stars, and a player's first
  * clear of it pays `goldPerStar` for every star, once. Replays pay nothing and
  * are not put on the board. `released` says which episodes signed-in players
- * can start; the rest play only in the serverless preview until their pictures are in. */
+ * can start; the rest play only in the serverless preview (all six are out). */
 export const MYSTERY_RULES = {
   goldPerStar: 500, maxStars: 5, boardLimit: 50,
   stars: { ep01: 2, ep02: 2, ep03: 3, ep04: 3, ep05: 4, ep06: 5 } as Record<string, number>,
-  released: { ep01: true, ep02: false, ep03: false, ep04: false, ep05: false, ep06: false } as Record<string, boolean>,
+  released: { ep01: true, ep02: true, ep03: true, ep04: true, ep05: true, ep06: true } as Record<string, boolean>,
 } as const;
 export const mysteryStars = (episodeId: string): number => MYSTERY_RULES.stars[episodeId] ?? 0;
 export const mysteryReleased = (episodeId: string): boolean => MYSTERY_RULES.released[episodeId] === true;

@@ -1,5 +1,6 @@
 // 예굼탐정단 — pictures (public/mystery, made by scripts/prepare-mystery-art.py
-// from the drawings in docs/mystery-image-prompts.md; docs/asset-provenance.md).
+// from the drawings in docs/mystery-image-prompts.md and
+// docs/mystery-season-image-prompts.md; docs/asset-provenance.md).
 // A slot may be null, and a picture may fail to load: the screens then draw the
 // plain stand-ins below and the game plays on. Anything a puzzle depends on (the
 // clock's hands, the symbols, numbers, written words) is always drawn by code,
@@ -15,6 +16,12 @@ export interface EpisodeArt {
   rooms: Record<SceneId, string | null>;
   endings: Record<Ending, string | null>;
 }
+/** The usual file names in an episode's folder. */
+const episodeArt = (folder: string): EpisodeArt => ({
+  cover: `${folder}/cover.webp`,
+  rooms: { north: `${folder}/room-north.webp`, east: `${folder}/room-east.webp`, south: `${folder}/room-south.webp`, west: `${folder}/room-west.webp` },
+  endings: { normal: `${folder}/ending-normal.webp`, true: `${folder}/ending-true.webp` },
+});
 /** An episode whose pictures have not arrived: every wall is drawn as labelled boxes. */
 const NO_ART: EpisodeArt = { cover: null, rooms: { north: null, east: null, south: null, west: null }, endings: { normal: null, true: null } };
 export const MYSTERY_ART: {
@@ -29,9 +36,13 @@ export const MYSTERY_ART: {
       rooms: { north: `${EP}/room-north.webp`, east: `${EP}/room-east.webp`, south: `${EP}/room-south.webp`, west: `${EP}/room-west.webp` },
       endings: { normal: `${EP}/ending-normal.webp`, true: `${EP}/ending-true.webp` },
     },
+    ...Object.fromEntries(["ep02", "ep03", "ep04", "ep05", "ep06"].map(id => [id, episodeArt(`/mystery/${id}`)])),
   },
   items: { battery: `${EP}/item-battery.webp`, "uv-off": `${EP}/item-uv-off.webp`, "uv-on": `${EP}/item-uv-on.webp`, key: `${EP}/item-key.webp`, kuji: `${EP}/item-kuji.webp` },
-  suspects: { suspect_momo: `${EP}/suspect-momo.webp`, suspect_bori: `${EP}/suspect-bori.webp`, suspect_dudu: `${EP}/suspect-dudu.webp` },
+  suspects: {
+    suspect_momo: `${EP}/suspect-momo.webp`, suspect_bori: `${EP}/suspect-bori.webp`, suspect_dudu: `${EP}/suspect-dudu.webp`,
+    ...Object.fromEntries(["naru", "sora", "santa", "tori", "yeoul", "gaon"].map(id => [id, `/mystery/people/${id}.webp`])),
+  },
 };
 export const artOf = (episodeId: string): EpisodeArt => MYSTERY_ART.episodes[episodeId] ?? NO_ART;
 

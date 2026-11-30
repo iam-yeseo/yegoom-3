@@ -1,5 +1,7 @@
 # 예굼탐정단 EP.02~06 — 이미지 프롬프트
 
+> 41장을 모두 2026-12-01에 받아서 반영했습니다([출처 기록](asset-provenance.md)).
+
 > ⚠️ **뒤쪽은 스포일러입니다.** 이 문서도 [EP.01 프롬프트](mystery-image-prompts.md)처럼 두 부분으로 나뉩니다.
 >
 > - **A 묶음**: 게임을 켜면 바로 보이는 것만 그립니다(새 인물 여섯 명, 편마다 표지 1장과 방 네 방향). 플레이 전에 만들어도 됩니다.
@@ -474,8 +476,10 @@ Cute 3D clay toy render, wide landscape illustration, full-bleed (no transparenc
 
 ## 그림을 받은 뒤 할 일 (개발 메모)
 
-- `scripts/prepare-mystery-art.py`는 지금 EP.01 파일 이름만 안다. 편 번호를 받도록 넓혀서 `public/mystery/epNN/`(방 `room-*.webp`, 표지 `cover.webp`, 결말 `ending-*.webp`)와 `public/mystery/people/`(새 인물)로 변환한다. 방 그림은 4:3이 아니면 거부한다.
-- `src/mystery/art.tsx`의 `MYSTERY_ART.episodes`에 편을 추가하고, 인물은 `suspects`에 `naru`·`sora`·`santa`·`tori`·`yeoul`·`gaon`으로 추가한다.
-- `src/mystery/episodes/epNN.public.ts`의 조사 지점 좌표를 그림 속 실제 물건 위치로 다시 잰다. 지금은 `places()`가 깔아 준 기본 상자 세 개(왼쪽·가운데·오른쪽)다. 벽마다 물건 순서는 이 문서의 1·2·3번 순서와 같다.
-- 그 편의 `MYSTERY_RULES.released`를 켜고, 출처를 `docs/asset-provenance.md`에 적고, 공지에 한 줄 더한다.
+2026-12-01에 받은 41장은 아래대로 처리했다. 그림을 다시 받으면 같은 순서로 한다.
+
+- `python3 scripts/prepare-mystery-art.py --season <폴더>`로 `public/mystery/epNN/`(방 `room-*.webp`, 표지 `cover.webp`, 결말 `ending-*.webp`)와 `public/mystery/people/`(새 인물)로 변환한다. 하위 폴더(A·B)에 나뉘어 있어도 된다. 방 그림은 4:3이 아니면 거부한다.
+- 경로는 `src/mystery/art.tsx`의 `MYSTERY_ART`에 있다(편 폴더와 인물 `naru`·`sora`·`santa`·`tori`·`yeoul`·`gaon`).
+- 그림이 바뀌면 `src/mystery/episodes/epNN.public.ts`의 `BOXES`(조사 지점 좌표, 그림에 대한 %)를 실제 물건 위치로 다시 잰다. 벽마다 물건 순서는 이 문서의 1·2·3번 순서와 같다.
+- 공개 여부는 `MYSTERY_RULES.released`(여섯 편 모두 켬). 출처는 `docs/asset-provenance.md`.
 - 새 인물 여섯 명의 생김새(하늘색 펭귄, 크림색 고양이, 코랄색 여우, 꿀색 다람쥐, 연분홍 토끼, 회청색 부엉이)는 이 문서에서 새로 정한 임시안이다. 기존 캐릭터 8종과는 연결하지 않았다.

@@ -77,14 +77,18 @@ const SCENE_NAMES: Record<SceneId, string> = { north: "북쪽", east: "동쪽", 
 export const scenes = (captions: Record<SceneId, string>) =>
   Object.fromEntries((Object.keys(SCENE_NAMES) as SceneId[]).map(id => [id, { name: SCENE_NAMES[id], caption: captions[id] }])) as EpisodePublic["scenes"];
 
-/** Until an episode's pictures arrive its three places per wall stand side by side as labelled boxes. */
+/** Where each thing sits in its wall's picture: [left, top, right, bottom] in % of the picture, in the order the wall lists them. */
+export type Boxes = Record<SceneId, readonly (readonly [left: number, top: number, right: number, bottom: number])[]>;
+/** Without measured boxes the three places of a wall stand side by side. */
 const TRIO = [0.06, 0.37, 0.68].map(x => ({ x, y: 0.2, width: 0.26, height: 0.5 }));
+const rectOf = ([left, top, right, bottom]: Boxes[SceneId][number]) => ({ x: left / 100, y: top / 100, width: (right - left) / 100, height: (bottom - top) / 100 });
 /** Builds an episode's hotspots and their views from one list per wall. */
-export function places(prefix: string, walls: Record<SceneId, readonly [id: string, label: string, view: Omit<HotspotView, "title"> & { title?: string }][]>) {
+export function places(prefix: string, walls: Record<SceneId, readonly [id: string, label: string, view: Omit<HotspotView, "title"> & { title?: string }][]>, boxes?: Boxes) {
   const hotspots: Hotspot[] = [], views: Record<string, HotspotView> = {};
   for (const sceneId of Object.keys(walls) as SceneId[]) walls[sceneId].forEach(([name, label, view], index) => {
     const id = `${prefix}_${sceneId}_${name}`;
-    hotspots.push({ id, sceneId, label, rect: TRIO[index]!, actionId: view.widget?.kind ?? "text" });
+    const box = boxes?.[sceneId][index];
+    hotspots.push({ id, sceneId, label, rect: box ? rectOf(box) : TRIO[index]!, actionId: view.widget?.kind ?? "text" });
     views[id] = { title: label, ...view };
   });
   return { hotspots, views };

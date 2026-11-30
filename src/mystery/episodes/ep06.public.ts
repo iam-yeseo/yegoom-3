@@ -1,5 +1,13 @@
 // EP.06 — what the screens show (docs/plan-mystery-season1.md §9).
-import { person, places, scenes, type EpisodePublic } from "./types";
+import { person, places, scenes, type Boxes, type EpisodePublic } from "./types";
+
+/** Where the three things of each wall sit in its picture: left, top, right, bottom, in % of the picture. */
+const BOXES: Boxes = {
+  north: [[4.5, 26, 42.5, 60.3], [47.8, 28, 62, 66.7], [68, 32.4, 95, 66.7]],
+  east: [[7, 22.7, 27.8, 74.7], [32.2, 32.7, 66, 74.7], [70.2, 28.3, 94.8, 74.7]],
+  south: [[4.5, 27.7, 35.5, 59.3], [39.2, 32.7, 64.5, 74.7], [68.8, 29.3, 94.5, 74.7]],
+  west: [[4.5, 28.7, 38.7, 62.4], [42.8, 28, 59.7, 60.9], [63.2, 28.7, 96.5, 62.7]],
+};
 
 export const EP06: EpisodePublic = {
   episodeId: "ep06",
@@ -53,7 +61,7 @@ export const EP06: EpisodePublic = {
         table: { caption: "파일 목록", head: ["제목", "길이"], rows: [["테스트", "00:08"], ["환영 본편", "00:24"], ["리허설 실수", "00:31"]] } }],
       ["invitation", "환영 물품 소개", { lines: ["여섯 가지 환영 물품이 소개되어 있다.", "환영 쿠지, 길안내 카드, 수프 쿠폰, 이름표, 방문 기록 노트, 다음 초대장."] }],
     ],
-  }),
+  }, BOXES),
   suspects: [
     person("gaon", "404호 제외 설정을 쓴 건 나야. 원본 대조가 끝나기 전에 완료를 눌렀어."),
     person("yeoul", "404 원본과 인계표는 여기 있어. 오늘 아침 수량도 각 협력처가 확인했어."),

@@ -1,5 +1,13 @@
 // EP.02 — what the screens show (docs/plan-mystery-season1.md §5).
-import { person, places, scenes, type EpisodePublic } from "./types";
+import { person, places, scenes, type Boxes, type EpisodePublic } from "./types";
+
+/** Where the three things of each wall sit in its picture: left, top, right, bottom, in % of the picture. */
+const BOXES: Boxes = {
+  north: [[6, 29.3, 38.8, 78.7], [42.8, 34.9, 70.2, 60.3], [78.2, 38.7, 92.2, 59.7]],
+  east: [[7.8, 36.8, 33.6, 58.4], [42, 28.7, 58.2, 62.7], [70, 33.3, 91, 62.7]],
+  south: [[7.5, 34.4, 29, 62], [35.7, 34.1, 61.2, 60], [67.5, 37.3, 93.8, 62]],
+  west: [[9.5, 30, 32, 69.1], [42.8, 33.1, 59.2, 62.7], [69, 37.3, 90.3, 61.1]],
+};
 
 const LEAVE = "아직 조사하지 않은 흔적이 있어요. 지금 나가도 사건 해결은 완료돼요.";
 export const EP02: EpisodePublic = {
@@ -41,7 +49,7 @@ export const EP02: EpisodePublic = {
       ["tag", "보관 안내", { lines: ["보관함 문에 안내가 붙어 있다."], quotes: ["접수 역의 구역 문자와 칸 번호를 선택"] }],
       ["notice", "접수증", { lines: ["모모에게서 받은 접수증을 다시 펼쳐 본다.", "봉투 겉면의 여섯 칸짜리 별 표시가 눈에 들어온다."], quotes: ["접수 역: 예굼 / 보관물 W-06 / 최종 확인 23:40"] }],
     ],
-  }),
+  }, BOXES),
   suspects: [
     person("naru", "기준 시각 23:40에 내가 소포를 보관함으로 옮겼어. 접수표도 썼고."),
     person("suspect_bori", "22:50에 빈 포장 상자를 역에 맡겼어. 접수 번호는 B-02였어."),

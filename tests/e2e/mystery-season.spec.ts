@@ -19,6 +19,11 @@ const cleared = (page: Page, upTo: number) => page.addInitScript(count => {
     firstClear: { runId: `seed-${number}`, ending: 'true', clearedAt: 61000, elapsedMs: 60000, activeMs: 60000, hintSteps: 0, wrongAttempts: 0, rewardGold: 0 },
   }));
 }, upTo);
+/** Every picture on the page has loaded (none fell back to its drawn stand-in for want of a file). */
+async function picturesLoaded(page: Page, atLeast: number) {
+  await expect.poll(() => page.evaluate(() => [...document.images].filter(image => image.complete && image.naturalWidth > 0).length)).toBeGreaterThanOrEqual(atLeast);
+  expect(await page.evaluate(() => [...document.images].filter(image => image.complete && image.naturalWidth === 0).map(image => image.src))).toEqual([]);
+}
 const solvedMark = (page: Page) => expect(dialog(page).locator('.mystery-solved-mark')).toBeVisible();
 const press = (page: Page, name: string) => dialog(page).getByRole('button', { name, exact: true }).click();
 /** The ending screen of a first clear with the hidden record read. */
@@ -26,6 +31,7 @@ async function ended(page: Page, episodeId: string) {
   await expect(page.locator('.mystery-ending')).toBeVisible();
   expect(await saved(page, episodeId)).toMatchObject({ status: 'completed', ending: 'true' });
   await expect(page.locator('.mystery-registered')).toContainText('리더보드에 등록됐어요');
+  await picturesLoaded(page, 1);
   expect(await noOverflow(page)).toBe(true);
 }
 async function next(page: Page, title: string) {
@@ -45,6 +51,8 @@ test('예굼탐정단 시즌: a new detective sees six episodes and can open onl
   }
   await expect(page.locator('.mystery-gallery')).toContainText('0/6');
   await expect(page.locator('.mystery-gallery.is-open')).toHaveCount(0);
+  // Every episode shows its cover.
+  await picturesLoaded(page, 6);
   expect(await noOverflow(page)).toBe(true);
 });
 
@@ -54,6 +62,11 @@ test('예굼탐정단 시즌: EP.02 to EP.06 along the documented route, each to
   page.on('pageerror', error => errors.push(error.message));
   await cleared(page, 1);
   await begin(page, ROUTE, '마지막 지하철');
+  // The room is a picture, and the new people have their portraits.
+  await expect(page.locator('.mystery-scene.is-plain')).toHaveCount(0);
+  await open(page, '남쪽', '진술 카드');
+  await picturesLoaded(page, 4);
+  await close(page);
 
   // EP.02 — a code, a two-field choice, two pieces that make a record.
   await look(page, '동쪽', '객실 시계');

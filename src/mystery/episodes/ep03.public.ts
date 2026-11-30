@@ -1,5 +1,13 @@
 // EP.03 — what the screens show (docs/plan-mystery-season1.md §6).
-import { person, places, scenes, type EpisodePublic } from "./types";
+import { person, places, scenes, type Boxes, type EpisodePublic } from "./types";
+
+/** Where the three things of each wall sit in its picture: left, top, right, bottom, in % of the picture. */
+const BOXES: Boxes = {
+  north: [[5.5, 22, 36, 75.7], [39.3, 24.7, 69, 77.3], [74.2, 21.7, 93, 60.3]],
+  east: [[3.2, 40.7, 30.8, 75.7], [34.3, 31.7, 65.3, 54.9], [69.2, 41.1, 96.5, 75.7]],
+  south: [[5, 29.3, 30.8, 78], [35.7, 27.3, 66, 55.7], [71.5, 35.7, 94, 54.9]],
+  west: [[7.8, 22.9, 29.2, 73.3], [34, 46.7, 64.5, 74.4], [69.5, 30.1, 93.3, 72.3]],
+};
 
 export const EP03: EpisodePublic = {
   episodeId: "ep03",
@@ -43,7 +51,7 @@ export const EP03: EpisodePublic = {
       ["terminal", "조회 단말", { lines: ["영수증 조회 단말. 쿠폰을 대면 번호가 일치하는 결제 기록을 찾아 준다.", "직원 단말이라 소라가 허락해야 쓸 수 있다."],
         afterWhen: { solved: "p3" }, after: ["단말에 결제 기록이 떠 있다. 수첩에서 다시 읽을 수 있다."] }],
     ],
-  }),
+  }, BOXES),
   suspects: [
     person("sora", "S-03은 수취인을 확인할 수 없어 직원 보관으로 돌렸어. 내 서명도 있어."),
     person("suspect_dudu", "내가 받아 간 건 D-11 간식 꾸러미야. S-03은 손대지 않았어."),

@@ -98,10 +98,10 @@ test('예굼탐정단 signed in: the first clear goes on everyone\'s board; a re
   // Another player sees it without having played.
   const yeseo = await device(browser, 'yeseo', '192.0.2.64');
   await yeseo.goto(ROUTE);
-  // The later episodes are not out yet: they are listed, and cannot be opened.
+  // The later episodes are listed, and stay shut until the one before them is cleared.
   await expect(yeseo.locator('.mystery-episode')).toHaveCount(6);
   await expect(yeseo.locator('.mystery-episode').nth(1)).toBeDisabled();
-  await expect(yeseo.locator('.mystery-episode').nth(1)).toContainText('준비 중');
+  await expect(yeseo.locator('.mystery-episode').nth(1)).toContainText('잠김');
   await yeseo.locator('.mystery-episode').first().click();
   await expect(yeseo.locator('.mystery-board li')).toHaveCount((await state(yeseo)).board.length);
   await expect(yeseo.locator('.mystery-board li').filter({ hasText: 'min' })).toBeVisible();
@@ -109,9 +109,10 @@ test('예굼탐정단 signed in: the first clear goes on everyone\'s board; a re
   // Which ending someone reached is not on the board.
   expect(JSON.stringify((await state(yeseo)).board)).not.toMatch(/normal|ending/);
 
-  // A started-but-unreleased episode cannot be forced through the API either.
-  const forced = await min.request.post('/api/mystery/runs', { headers: { Origin: 'http://localhost:8788' }, data: { episodeId: 'ep02', requestId: 'forced-start-0123456789abcdef' } });
+  // EP.02 is open to this player now; EP.03 is still locked, and cannot be forced open through the API.
+  const forced = await min.request.post('/api/mystery/runs', { headers: { Origin: 'http://localhost:8788' }, data: { episodeId: 'ep03', requestId: 'forced-start-0123456789abcdef' } });
   expect(forced.status()).toBe(403);
+  expect(await forced.json()).toMatchObject({ error: { code: 'EPISODE_LOCKED' } });
   // Playing again is allowed and changes neither the record nor the gold.
   await min.getByRole('button', { name: '다시 조사하기' }).click();
   await dialog(min).getByRole('button', { name: '건너뛰기' }).click();

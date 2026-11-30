@@ -1,5 +1,13 @@
 // EP.04 — what the screens show (docs/plan-mystery-season1.md §7).
-import { person, places, scenes, type EpisodePublic } from "./types";
+import { person, places, scenes, type Boxes, type EpisodePublic } from "./types";
+
+/** Where the three things of each wall sit in its picture: left, top, right, bottom, in % of the picture. */
+const BOXES: Boxes = {
+  north: [[5.2, 24.4, 33.5, 74], [37.6, 27.7, 61.2, 61.6], [65.2, 41.3, 96.8, 74.7]],
+  east: [[6.2, 34.4, 33.8, 74.7], [40, 27.7, 60.2, 61.6], [68.5, 33.6, 92.5, 74.9]],
+  south: [[6.2, 33.3, 33.5, 60.3], [39, 34, 61, 66], [66, 32.4, 95.2, 74.4]],
+  west: [[6.2, 42.4, 32.2, 63.7], [37.2, 39.3, 65, 66], [71.2, 40, 94.5, 64.3]],
+};
 
 const DESTINATIONS = [{ id: "room", label: "예굼방" }, { id: "station", label: "예굼역" }, { id: "store", label: "새벽 편의점" }];
 export const EP04: EpisodePublic = {
@@ -44,7 +52,7 @@ export const EP04: EpisodePublic = {
       ["pass", "출고 안내", { lines: ["출고 안내판. 상자 분류를 바로잡으면 출고 확인 카드가 발급된다."], afterWhen: { solved: "p1" },
         after: ["출고 확인 카드가 발급됐다. 수첩에서 읽을 수 있다."] }],
     ],
-  }),
+  }, BOXES),
   suspects: [
     person("santa", "최종 수령지 표는 내가 썼어. 우편 거점 표는 다른 종이야."),
     person("tori", "라벨은 내가 한 번에 출력했어. 화면에 제일 먼저 보이는 주소 열을 골랐지."),

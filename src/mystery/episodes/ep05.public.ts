@@ -1,5 +1,13 @@
 // EP.05 — what the screens show (docs/plan-mystery-season1.md §8).
-import { person, places, scenes, type EpisodePublic } from "./types";
+import { person, places, scenes, type Boxes, type EpisodePublic } from "./types";
+
+/** Where the three things of each wall sit in its picture: left, top, right, bottom, in % of the picture. */
+const BOXES: Boxes = {
+  north: [[4.2, 21.3, 36.8, 78.9], [41.5, 28, 61.8, 54.7], [68.2, 34.9, 96, 56.7]],
+  east: [[4.2, 42.4, 35.5, 79.7], [39.7, 30.7, 64.8, 57.1], [70, 44.3, 94.8, 79.7]],
+  south: [[6.5, 30, 31.2, 58], [36.6, 30, 64.7, 58], [71.2, 21.3, 93, 79.7]],
+  west: [[5.5, 38.9, 40.8, 55.7], [46.2, 33.3, 60, 55.7], [66.5, 36.3, 94.2, 54.7]],
+};
 
 export const EP05: EpisodePublic = {
   episodeId: "ep05",
@@ -47,7 +55,7 @@ export const EP05: EpisodePublic = {
       ["transfer", "이관 작업 카드", { lines: ["상자 옆에 작업 카드가 꽂혀 있다. 세 카드는 모두 같은 해의 기록이다."], quotes: ["11월 5일 / 행사 자료 이관 / 새 명부 발행."] }],
       ["player", "메시지 보관 안내", { lines: ["‘남겨 둔 메시지는 봉한 채로 보관합니다.’", "안내판 아래에 작은 종이칼이 놓여 있다."], after: ["‘남겨 둔 메시지는 봉한 채로 보관합니다.’ 종이칼은 챙겼다."] }],
     ],
-  }),
+  }, BOXES),
   suspects: [
     person("yeoul", "하루가 가려 달라고 한 것은 연락처야. 이름과 기획 내용은 원본에 남겼어."),
     person("gaon", "404호 묶음을 새 명부로 가져오지 않았어. 닫힌 방의 자료라 끝난 일인 줄 알았지."),
