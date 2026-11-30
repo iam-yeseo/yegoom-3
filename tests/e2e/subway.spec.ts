@@ -1,0 +1,106 @@
+import { mkdir } from 'node:fs/promises';
+import { expect, test, type Page } from '@playwright/test';
+
+// 초속 0cm: the lobby, the 3D play view with its brake handle, and a run from
+// departure to the recorded stop.
+test.use({ serviceWorkers: 'block' });
+test.setTimeout(90_000);
+const shell = (page: Page) => page.getByRole('region', { name: '초속 0cm' });
+const notch = (page: Page, label: string) => page.locator('.subway-notch', { hasText: new RegExp(`^${label}$`) });
+async function login(page: Page, ip: string) {
+  await page.setExtraHTTPHeaders({ 'CF-Connecting-IP': ip });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const response = await page.request.post('/api/auth/login', {
+    headers: { Origin: 'http://localhost:8788', 'CF-Connecting-IP': ip },
+    data: { username: 'siwon', password: 'e2e-only-password-2026' },
+  });
+  expect(response.status()).toBe(200);
+}
+
+test('subway preview: the cab view and the brake handle fit any screen, and the handle answers buttons and the up and down arrow keys', async ({ page }) => {
+  await page.route('**/api/**', route => route.abort());
+  // The preview keeps time by the device's clock. Held at 09:20 KST, the run
+  // cannot cross into the next hour (which opens a new train) and the course is always the same.
+  await page.clock.setFixedTime(new Date('2026-10-30T00:20:00Z'));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/preview');
+  const tile = page.locator('.solo-tile', { hasText: '초속 0cm' });
+  await expect(tile).toContainText('지금 운행할 수 있어요');
+  await tile.click();
+  await expect(page).toHaveURL(/#\/preview\/play\/subway$/);
+  await expect(page.locator('.subway-course')).toContainText('km/h');
+  await mkdir('docs/screenshots', { recursive: true });
+  await page.screenshot({ path: 'docs/screenshots/subway-lobby-390.png', fullPage: true });
+  await page.getByRole('button', { name: /출발하기/ }).click();
+  await expect(shell(page)).toBeVisible();
+  await expect(page.locator('.subway-banner')).toContainText('이번 역은');
+  // The handle is locked until the roll-in ends, then starts in N.
+  await expect(notch(page, 'N')).toBeEnabled({ timeout: 6000 });
+  await expect(notch(page, 'N')).toHaveAttribute('aria-pressed', 'true');
+  const controls = page.locator('.subway-controls');
+  for (const [width, height] of [[390, 844], [390, 600], [1280, 720]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(150);
+    const view = (await page.locator('.subway-canvas').boundingBox())!;
+    expect(view.width / view.height).toBeCloseTo(360 / 540, 2);
+    expect(view.y + view.height).toBeLessThanOrEqual(height);
+    const box = (await controls.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(height);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  // Arrow keys: ↑ brakes one notch harder, ↓ eases one. Left and right do nothing.
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await expect(notch(page, 'B2')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowLeft');
+  await expect(notch(page, 'B2')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('ArrowDown');
+  await expect(notch(page, 'B1')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('ArrowDown');
+  await expect(notch(page, 'N')).toHaveAttribute('aria-pressed', 'true');
+  // Buttons: one step at a time, or straight to a notch.
+  await page.getByRole('button', { name: '제동 한 단 강하게' }).dispatchEvent('pointerdown', { button: 0, isPrimary: true });
+  await expect(notch(page, 'B1')).toHaveAttribute('aria-pressed', 'true');
+  await notch(page, 'B4').dispatchEvent('pointerdown', { button: 0, isPrimary: true });
+  await expect(notch(page, 'B4')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: '제동 한 단 풀기' }).dispatchEvent('pointerdown', { button: 0, isPrimary: true });
+  await expect(notch(page, 'B3')).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: 'docs/screenshots/subway-play-390.png' });
+  // The emergency brake (space bar) stops the train well short; the outside view and the result follow.
+  await page.keyboard.press('Space');
+  await expect(notch(page, 'EB')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.subway-verdict')).toContainText('정지위치', { timeout: 40_000 });
+  const result = page.locator('.play-result-dialog');
+  await expect(result).toContainText('+50G', { timeout: 10_000 });
+  await expect(result).toContainText('기록했어요');
+  await page.screenshot({ path: 'docs/screenshots/subway-result-390.png' });
+  await result.getByRole('button', { name: '확인' }).click();
+  await expect(shell(page)).toHaveCount(0);
+  await expect(page.locator('.subway-run')).toContainText('정지위치');
+  await expect(page.locator('.subway-run')).toContainText('다음 열차');
+  await expect(page.getByRole('button', { name: /출발하기/ })).toHaveCount(0);
+});
+
+test('a subway run is recorded by the server once the train stands, pays gold only and credits the first-run achievement', async ({ page }) => {
+  await login(page, '192.0.2.81');
+  const before = (await (await page.request.get('/api/bootstrap')).json()).user;
+  await page.goto('/#/play/subway');
+  await page.getByRole('button', { name: /출발하기/ }).click();
+  await expect(notch(page, 'N')).toBeEnabled({ timeout: 6000 });
+  await notch(page, 'EB').dispatchEvent('pointerdown', { button: 0, isPrimary: true });
+  const result = page.locator('.play-result-dialog');
+  await expect(result).toContainText('기록했어요', { timeout: 50_000 });
+  await expect(result).toContainText('+50G');
+  await result.getByRole('button', { name: '확인' }).click();
+  const state = await (await page.request.get('/api/subway')).json();
+  expect(state).toMatchObject({ available: false, played: true, completed: true, kind: 'stop', gold: 50 });
+  expect(state.errorCm).toBeLessThan(-300);
+  expect(state.today).toEqual([expect.objectContaining({ username: 'siwon', kind: 'stop', gold: 50, errorCm: state.errorCm })]);
+  const after = (await (await page.request.get('/api/bootstrap')).json()).user;
+  expect(after.gold - before.gold).toBe(50);
+  expect(after.weeklyScore).toBe(before.weeklyScore);
+  const achievements = await (await page.request.get('/api/achievements')).json();
+  expect(achievements.progress.map((row: { key: string }) => row.key)).toContain('subway_join');
+});

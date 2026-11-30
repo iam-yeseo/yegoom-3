@@ -205,6 +205,31 @@ export const santaDeadline = (slot: number): number => santaSlotStart(slot + 1) 
 export const santaOpen = (now: number): boolean => now < SANTA_RULES.endsAt;
 /** "오전" or "오후" for a slot. */
 export const santaHalf = (slot: number): '오전' | '오후' => (slot % 2 === 0 ? '오전' : '오후');
+/** 초속 0cm (docs/plan-subway.md): bring a subway train to rest on the stop mark
+ * with the brake handle. One run every hour (KST 정각), no score: only gold, by
+ * how far from the mark the train stands in whole centimetres (`tiers`, first
+ * match wins). Anything further, or a train that ran through the station, pays
+ * otherGold. A run started near the end of its hour may finish within graceMs
+ * after it. engine is stored with each run; bump it whenever
+ * shared/subway-engine.ts changes outcomes. */
+export const SUBWAY_RULES = {
+  slotMs: 60 * 60 * 1000, graceMs: 10 * 60 * 1000,
+  tiers: [
+    { maxCm: 0, gold: 3000 }, { maxCm: 10, gold: 1500 }, { maxCm: 30, gold: 1000 },
+    { maxCm: 100, gold: 500 }, { maxCm: 300, gold: 100 },
+  ],
+  otherGold: 50, engine: 1,
+} as const;
+/** KST is a whole number of hours from UTC, so hour slots start on the KST hour. */
+export const subwaySlot = (now: number): number => Math.floor(now / SUBWAY_RULES.slotMs);
+export const subwaySlotStart = (slot: number): number => slot * SUBWAY_RULES.slotMs;
+export const subwayDeadline = (slot: number): number => subwaySlotStart(slot + 1) + SUBWAY_RULES.graceMs;
+/** Gold for a recorded run: `errorCm` is the signed distance from the stop mark. */
+export function subwayGold(kind: 'stop' | 'late' | 'pass', errorCm: number): number {
+  if (kind === 'pass') return SUBWAY_RULES.otherGold;
+  const off = Math.abs(errorCm);
+  return SUBWAY_RULES.tiers.find(tier => off <= tier.maxCm)?.gold ?? SUBWAY_RULES.otherGold;
+}
 /** Shop prices, odds and rewards are shared by the Worker and every screen. */
 export const KUJI_RULES = {
   size: 100, basePrice: 300, higherPrice: 400, basePriceCount: 5, lastOneGold: 1000, historyLimit: 20,

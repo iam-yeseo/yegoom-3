@@ -99,6 +99,7 @@ export interface BootstrapResponse {
   claw: ClawSummary;
   freethrow: FreeThrowSummary;
   santa: SantaSummary;
+  subway: SubwaySummary;
   /** Curling and penalty home tiles. */
   arcade: { curling: ArcadeSummary; penalty: ArcadeSummary };
   bingo: BingoSummary;
@@ -492,6 +493,48 @@ export interface SantaFinishInput { runId: string; releases: number[] }
 export interface SantaFinishResponse extends SantaState {
   /** The run just recorded (it may already be the previous half day's). */
   run: SantaRun;
+  replayed: boolean;
+}
+
+/** 초속 0cm (docs/plan-subway.md). A run is driven on the device and recorded
+ * in one request once the train stands; a run started but never recorded (the
+ * player left) ends unfinished. Times are epoch ms. */
+export type SubwayKind = 'stop' | 'late' | 'pass';
+export interface SubwaySummary {
+  /** A new run can start now. */
+  available: boolean;
+  /** This hour's run was started. */
+  played: boolean;
+  /** This hour's run was recorded. */
+  completed: boolean;
+  /** This hour's recorded run: how it ended and how far from the stop mark (cm, + past it). */
+  kind: SubwayKind | null; errorCm: number | null;
+  gold: number;
+  nextSlotAt: number; serverNow: number; isAdmin: boolean;
+}
+export interface SubwayRun {
+  id: string; requestId: string; slot: number; slotStart: number;
+  /** The run can be recorded until this time (slot end plus grace). */
+  deadline: number; engine: number;
+  completed: boolean;
+  /** Completed, or past the deadline. */
+  finished: boolean;
+  kind: SubwayKind | null; errorCm: number | null; gold: number;
+}
+export interface SubwayBoardEntry { username: string; slot: number; slotStart: number; kind: SubwayKind; errorCm: number; gold: number }
+export interface SubwayState extends SubwaySummary {
+  date: string; slot: number; slotStart: number;
+  /** This hour's run, or the previous hour's while it can still be recorded. */
+  current: SubwayRun | null;
+  /** Every active player's recorded runs that started on this KST date, oldest first. */
+  today: SubwayBoardEntry[];
+}
+export interface SubwayRunInput { requestId: string }
+/** Handle moves as [tick, notch] pairs (shared/subway-engine.ts). */
+export interface SubwayFinishInput { runId: string; inputs: [number, number][] }
+export interface SubwayFinishResponse extends SubwayState {
+  /** The run just recorded (it may already be the previous hour's). */
+  run: SubwayRun;
   replayed: boolean;
 }
 

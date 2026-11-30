@@ -4,8 +4,10 @@ import { usePlayClosed } from "../play-window";
 import { ticketCount, useShop } from "../shop";
 import { formatTime, formatTimeSeconds } from "../format";
 import { arcadeTileText } from "../arcade/summary";
-import type { ArcadeSummary, BingoSummary, CatchmindSummary, ToiletSummary, ClawSummary, FreeThrowSummary, GameState, KujiSummary, LottoNotice, SantaSummary } from "../../shared/types";
+import type { ArcadeSummary, BingoSummary, CatchmindSummary, ToiletSummary, ClawSummary, FreeThrowSummary, GameState, KujiSummary, LottoNotice, SantaSummary, SubwaySummary } from "../../shared/types";
 import { santaTileText, santaTileVisible } from "../santa/summary";
+import { SUBWAY_ART } from "../subway/art";
+import { subwayTileText } from "../subway/summary";
 import type { StockHomeSummary } from "../../shared/stock-types";
 import { STOCKS } from "../../shared/stocks";
 import { advanceNoticeOffset, hasSeenLotto, lottoSeenKey, markLottoSeen, nextKstMidnight, noticeDate } from "../lotto-notice";
@@ -61,6 +63,7 @@ export interface HomeData {
   claw: ClawSummary;
   freethrow: FreeThrowSummary;
   santa: SantaSummary;
+  subway: SubwaySummary;
   arcade: { curling: ArcadeSummary; penalty: ArcadeSummary };
   bingo: BingoSummary;
   toilet: ToiletSummary;
@@ -287,7 +290,7 @@ export function freeThrowTileText(summary: FreeThrowSummary): string {
   const next = `다음 세트 ${String(new Date(summary.nextSlotAt + 9 * 3_600_000).getUTCHours()).padStart(2, "0")}시`;
   return summary.completed ? `이번 세트 ${summary.made}골 · ${next}` : next;
 }
-export function SoloGames({ go, claw, freethrow, santa, arcade, stock }: { go: Go; claw: ClawSummary; freethrow: FreeThrowSummary; santa: SantaSummary; arcade: { curling: ArcadeSummary; penalty: ArcadeSummary }; stock: StockHomeSummary | null }) {
+export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock }: { go: Go; claw: ClawSummary; freethrow: FreeThrowSummary; santa: SantaSummary; subway: SubwaySummary; arcade: { curling: ArcadeSummary; penalty: ArcadeSummary }; stock: StockHomeSummary | null }) {
   const nextGrant = formatTime(new Date(claw.nextGrantAt).toISOString());
   const open = !!stock?.open;
   const pnl = stock ? stock.value - stock.cost : 0;
@@ -306,6 +309,15 @@ export function SoloGames({ go, claw, freethrow, santa, arcade, stock }: { go: G
           </span>
           {santa.available && <span className="santa-tile-badge">이벤트</span>}
         </button>}
+        <button className="card solo-tile" onClick={() => go("/play/subway")}>
+          <span className="solo-icon" style={{ background: "#DCE9F7" }}>
+            {SUBWAY_ART.tile && <img className="character" src={SUBWAY_ART.tile} alt="" />}
+          </span>
+          <span className="solo-text">
+            <strong>초속 0cm</strong>
+            <small>{subwayTileText(subway)}</small>
+          </span>
+        </button>
         <button className="card solo-tile" onClick={() => go("/play/claw")}>
           <span className="solo-icon" style={{ background: "#FFF4CC" }}>
             <img className="character" src={artSrc("cat")} alt="" />
@@ -696,7 +708,7 @@ export function Home({ data, go, unreadNotices = 0 }: { data: HomeData; go: Go;
         />
         <LottoNoticeCard data={data} go={go} />
         <TodayGames data={data} go={go} />
-        <SoloGames go={go} claw={data.claw} freethrow={data.freethrow} santa={data.santa} arcade={data.arcade} stock={data.stock} />
+        <SoloGames go={go} claw={data.claw} freethrow={data.freethrow} santa={data.santa} subway={data.subway} arcade={data.arcade} stock={data.stock} />
         <SectionTitle title="상점" right="전체" onClick={() => go("/shop")} />
         <ShopCards go={go} />
         <SectionTitle title="이번 주 랭킹" right={settleText()} />

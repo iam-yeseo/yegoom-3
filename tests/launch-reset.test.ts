@@ -37,8 +37,8 @@ const preserved = ['users', 'sessions', 'd1_migrations', 'claw_config', 'user_ph
   'santa_runs', 'santa_drops',
   // Curling and penalty sets (0034) and bingo (0035) are newer still.
   'arcade_sets', 'bingo_games', 'bingo_boards', 'bingo_state',
-  // 변기 폭파 rounds (0037) as well.
-  'toilet_rounds'];
+  // 변기 폭파 rounds (0037) and 초속 0cm runs (0038) as well.
+  'toilet_rounds', 'subway_runs'];
 const appendOnly = ['ledger_no_update', 'ledger_no_delete', 'inventory_no_update', 'inventory_no_delete'];
 const now = Date.parse('2026-11-02T00:00:00Z');
 const token = 'ca'.repeat(32);
@@ -140,6 +140,7 @@ describe('launch reset in an isolated local D1', () => {
       db.prepare("INSERT INTO freethrow_sets (id, user_id, request_id, slot, date, engine, shots, made, created_at) VALUES ('00000000-0000-4000-8000-000000000001', 'min', 'retained-freethrow-request', 164703, '2026-11-07', 1, 1, 0, '2026-11-07T03:00:00Z')"),
       db.prepare("INSERT INTO santa_runs (id, user_id, request_id, slot, date, engine, drops, hits, created_at) VALUES ('00000000-0000-4000-8000-000000000002', 'min', 'retained-santa-request', 41231, '2026-11-10', 1, 1, 0, '2026-11-10T03:00:00Z')"),
       db.prepare("INSERT INTO santa_drops (id, run_id, house_index, release_ms, hit, kind, created_at) VALUES ('retained-drop', '00000000-0000-4000-8000-000000000002', 0, -1, 0, 'pass', '2026-11-10T03:00:01Z')"),
+      db.prepare("INSERT INTO subway_runs (id, user_id, request_id, slot, date, engine, created_at) VALUES ('00000000-0000-4000-8000-000000000004', 'min', 'retained-subway-request', 495800, '2026-11-29', 1, '2026-11-29T03:00:00Z')"),
       db.prepare("INSERT INTO arcade_sets (id, user_id, game, request_id, slot, date, engine, created_at) VALUES ('00000000-0000-4000-8000-000000000003', 'min', 'curling', 'retained-curling-request', 165000, '2026-11-20', 1, '2026-11-20T03:00:00Z')"),
       db.prepare("INSERT INTO bingo_games (id, number, leader_id, request_id, topic, lines, words_json, source, status, created_at) VALUES ('retained-bingo', 1, 'min', 'retained-bingo-request', '과일', 3, '[]', 'manual', 'filling', '2026-11-20T03:00:00Z')"),
       db.prepare("INSERT INTO bingo_boards (game_id, user_id, cells_json, submitted_at) VALUES ('retained-bingo', 'min', '[]', '2026-11-20T03:00:01Z')"),
