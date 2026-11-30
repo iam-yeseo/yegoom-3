@@ -1,7 +1,7 @@
-import { MYSTERY_RULES, mysteryRewardGold } from '../shared/balance';
+import { MYSTERY_RULES, mysteryReleased, mysteryRewardGold } from '../shared/balance';
 import { createRun, parseAction, parseRun, totalsOf, transition } from '../shared/mystery/engine';
-import { EPISODES } from '../shared/mystery/ep01';
-import { SCENE_ORDER, type BoardEntry, type Ending, type EpisodeProgress, type MysteryRun, type MysteryState, type MysteryView, type MysteryWriteResponse, type Outcome, type SceneId } from '../shared/mystery/types';
+import { EPISODES } from '../shared/mystery/episodes';
+import { EPISODE_IDS, SCENE_ORDER, type BoardEntry, type Ending, type EpisodeProgress, type MysteryRun, type MysteryState, type MysteryView, type MysteryWriteResponse, type Outcome, type SceneId, type SeasonState } from '../shared/mystery/types';
 import { viewOf } from '../shared/mystery/view';
 
 // 예굼탐정단 (docs/plan-mystery.md §11). Every action is judged here with the
@@ -86,10 +86,35 @@ export async function getMysteryState(db: D1Database, user: Actor, episodeId: un
   return { status: 'ready', view: viewFor(parsed.run, id), ...base };
 }
 
+/** Where every episode stands for this player: one indexed read of each of the player's two tables. */
+export async function getMysterySeason(db: D1Database, user: Actor): Promise<SeasonState> {
+  const player = user.role === 'player';
+  const [runs, progress] = player ? await Promise.all([
+    db.prepare('SELECT episode_id, state_json FROM mystery_runs WHERE user_id = ?').bind(user.id).all<{ episode_id: string; state_json: string }>(),
+    db.prepare(`SELECT episode_id, ${PROGRESS_COLUMNS} FROM mystery_progress WHERE user_id = ?`).bind(user.id).all<ProgressRow & { episode_id: string }>(),
+  ]) : [{ results: [] }, { results: [] }];
+  const episodes: SeasonState['episodes'] = [];
+  for (const [index, episodeId] of EPISODE_IDS.entries()) {
+    const row = runs.results.find(entry => entry.episode_id === episodeId);
+    const parsed = row ? parseRun(row.state_json, EPISODES[episodeId]!.rules, user.id) : null;
+    episodes.push({
+      episodeId, released: mysteryReleased(episodeId),
+      // Any ending of the episode before opens this one; a true ending is never needed.
+      unlocked: index === 0 || !!episodes[index - 1]!.progress.firstClear,
+      run: parsed?.ok ? parsed.run.status === 'completed' ? 'completed' : 'playing' : 'none',
+      progress: progressOf(progress.results.find(entry => entry.episode_id === episodeId) ?? null),
+    });
+  }
+  return { episodes, canPlay: player };
+}
+
 export async function startMysteryRun(db: D1Database, user: Actor, input: Record<string, unknown>, now = Date.now()): Promise<MysteryState> {
   if (user.role !== 'player') throw new MysteryError(403, 'CANNOT_PLAY', '플레이어만 조사를 시작할 수 있어요.');
   const { rules } = episodeOf(input.episodeId), id = rules.episodeId;
   if (!requestIdValid(input.requestId)) throw new MysteryError(400, 'INVALID_REQUEST', '요청 번호가 올바르지 않아요.');
+  if (!mysteryReleased(id)) throw new MysteryError(403, 'NOT_RELEASED', '아직 열리지 않은 에피소드예요.');
+  const before = EPISODE_IDS[EPISODE_IDS.indexOf(id as typeof EPISODE_IDS[number]) - 1];
+  if (before && !(await readProgress(db, user.id, before))?.cleared_at) throw new MysteryError(403, 'EPISODE_LOCKED', '앞 에피소드를 먼저 클리어해 주세요.');
   // A retried start returns the run it already opened; it never opens a second one.
   const existing = await readRun(db, user.id, id);
   if (existing?.start_request_id === input.requestId) return getMysteryState(db, user, id, now);

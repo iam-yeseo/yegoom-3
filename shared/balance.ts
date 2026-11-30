@@ -7,10 +7,15 @@ export const ANNOUNCEMENT_RULES = { recentMs: 10 * 60_000, limit: 5, displayMs: 
 export const FEATURES = { stock: true, mystery: true };
 /** 예굼탐정단: each episode has a difficulty of 1 to 5 stars, and a player's first
  * clear of it pays `goldPerStar` for every star, once. Replays pay nothing and
- * are not put on the board. */
-export const MYSTERY_RULES = { goldPerStar: 500, maxStars: 5, stars: { ep01: 2 } as Record<string, number>, boardLimit: 50 } as const;
+ * are not put on the board. `released` says which episodes signed-in players
+ * can start; the rest play only in the serverless preview until their pictures are in. */
+export const MYSTERY_RULES = {
+  goldPerStar: 500, maxStars: 5, boardLimit: 50,
+  stars: { ep01: 2, ep02: 2, ep03: 3, ep04: 3, ep05: 4, ep06: 5 } as Record<string, number>,
+  released: { ep01: true, ep02: false, ep03: false, ep04: false, ep05: false, ep06: false } as Record<string, boolean>,
+} as const;
 export const mysteryStars = (episodeId: string): number => MYSTERY_RULES.stars[episodeId] ?? 0;
-/** Gold for the first clear of an episode: 500G a star (5 stars pay 2,500G). */
+export const mysteryReleased = (episodeId: string): boolean => MYSTERY_RULES.released[episodeId] === true;
 export const mysteryRewardGold = (episodeId: string): number => mysteryStars(episodeId) * MYSTERY_RULES.goldPerStar;
 /** AI stock news (docs/plan-stock.md §8). Prices per million tokens for Claude
  * Opus 5.5 ($4 input, $20 output, $5 cache write, $0.20 cache read), checked

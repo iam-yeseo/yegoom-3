@@ -1,14 +1,13 @@
 import { useEffect, useState } from "react";
 import { Segmented } from "../components/UI";
 import { SuspectFace } from "./art";
-import { EP01 } from "./episodes/ep01.public";
 import { GainList } from "./InspectDialog";
-import { gainsOf, useGuard, type Gains, type Modal, type PlayApi } from "./play";
+import { gainsOf, itemName, useGuard, type Gains, type Modal, type PlayApi } from "./play";
 
 /** Records found and statements heard, to read again. Kept apart from the bag. */
 export function EvidenceNotebook({ modal, api }: { modal: Extract<Modal, { kind: "notebook" }>; api: PlayApi }) {
   const { run, clues } = api.view;
-  const heard = EP01.suspects.map((suspect, index) => ({ suspect, index })).filter(entry => run.readStatementIds.includes(entry.suspect.id));
+  const heard = api.episode.suspects.map((suspect, index) => ({ suspect, index })).filter(entry => run.readStatementIds.includes(entry.suspect.id));
   return <div className="mystery-notebook">
     <Segmented label="수첩 보기" value={modal.tab} options={[{ value: "clues", label: `기록 ${run.evidenceIds.length}` }, { value: "statements", label: `진술 ${heard.length}` }]}
       onChange={tab => api.open({ kind: "notebook", tab })} />
@@ -51,7 +50,7 @@ export function ClueDialog({ modal, api }: { modal: Extract<Modal, { kind: "clue
     {clue.note && <p className="mystery-note">{clue.note}</p>}
     {feedback && <p className="mystery-note" role="status">{feedback}</p>}
     <GainList gains={gains} api={api} back={modal.back} />
-    {item && <button type="button" className="primary-button" onClick={() => void use()}>{EP01.items[item]!.name} 사용하기</button>}
+    {item && <button type="button" className="primary-button" onClick={() => void use()}>{itemName(api.view, item)} 사용하기</button>}
     {modal.back ? <button type="button" className="secondary-button cancel-button" onClick={() => api.open(modal.back!)}>돌아가기</button>
       : <button type="button" className="secondary-button cancel-button" onClick={api.close}>닫기</button>}
   </div>;

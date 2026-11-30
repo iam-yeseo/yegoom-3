@@ -79,14 +79,15 @@ describe('예굼탐정단 save: continue', () => {
   it('shows only what the run has earned', async () => {
     const target = client(new MemoryStorage());
     const start = await target.start();
-    expect(start).toMatchObject({ clues: {}, hints: {}, solvedNotes: {}, ending: null, leaveNotice: false });
+    expect(start).toMatchObject({ clues: {}, items: {}, hints: {}, solvedNotes: {}, ending: null, bridge: null, leaveNotice: null });
     expect(start.missing.p5).toEqual(expect.arrayContaining(['solved', 'readClues', 'usedKeys']));
     const view = await act(target, ...P1.slice(0, 3), inspect('south_sofa'), { type: 'requestHint', puzzleId: 'p2', level: 1 });
     expect(Object.keys(view.clues).sort()).toEqual(['clue_exit_order', 'clue_wrapping_note']);
     expect(view.hints).toEqual({ p2: [rules.hints.p2[0]] });
     expect(Object.keys(view.solvedNotes)).toEqual(['p1']);
-    expect(view.leaveNotice).toBe(true);
-    expect((await act(target, ...P3.slice(0, 1), ...P3.slice(2))).leaveNotice).toBe(false);
+    expect(view.leaveNotice).toBe('trace');
+    expect(Object.keys(view.items)).toEqual(['item_battery']);
+    expect((await act(target, ...P3.slice(0, 1), ...P3.slice(2))).leaveNotice).toBeNull();
   });
   it('answers a repeated request once', async () => {
     const storage = new MemoryStorage(), target = client(storage);
@@ -193,7 +194,7 @@ describe('예굼탐정단 save: damage and conflicts', () => {
       { ...run, hintLevels: { p1: 4 } }, { ...run, hintLevels: { p9: 1 } }, { ...run, wrongAttempts: { p1: -1 } }, { ...run, wrongAttempts: { p1: 1.5 } },
       { ...run, elapsedActiveMs: '12' }, { ...run, elapsedActiveMs: -1 }, { ...run, updatedAt: null }, { ...run, runId: '' }, { ...run, readClueIds: ['clue_transfer'] },
       { ...run, usedItemTargetKeys: ['item_battery>hotspot:north_door'] }, { ...run, ending: 'true' }, { ...run, status: 'completed', ending: 'normal' },
-      { ...run, status: 'completed', ending: null }, { ...run, inspectedIds: undefined }];
+      { ...run, status: 'completed', ending: null }, { ...run, inspectedIds: undefined }, { ...run, marks: undefined }, { ...run, marks: ['p5:publish'] }];
     for (const value of damaged) {
       const raw = typeof value === 'string' ? value : JSON.stringify(value);
       storage.map.set(saveKey('user-a'), raw);
@@ -222,7 +223,7 @@ describe('예굼탐정단 save: damage and conflicts', () => {
     // The stored field disagrees with the current content.
     storage.map.set(saveKey('user-a'), JSON.stringify({ ...run, contentVersion: 'old' }));
     expect(await client(storage).load()).toEqual({ status: 'outdated' });
-    expect(parseRun(JSON.stringify({ ...run, schemaVersion: 2 }), rules, 'user-a')).toEqual({ ok: false, reason: 'version' });
+    expect(parseRun(JSON.stringify({ ...run, schemaVersion: 1 }), rules, 'user-a')).toEqual({ ok: false, reason: 'version' });
     // A save left under an older version's key.
     storage.map.delete(saveKey('user-a'));
     storage.map.set('yegoom:mystery:v1:user-a:ep01:2026-01-01.1', JSON.stringify({ ...run, contentVersion: '2026-01-01.1' }));

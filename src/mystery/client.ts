@@ -1,7 +1,7 @@
 // 예굼탐정단 — the one interface the screens use to play. Two clients implement
 // it: the preview's (local-client.ts: judges in the browser, saves on this
 // device) and the signed-in one (server-client.ts: the Worker judges and saves).
-import type { BoardEntry, Bookkeeping, EpisodeProgress, MysteryAction, MysteryView, Outcome } from "../../shared/mystery/types";
+import type { BoardEntry, Bookkeeping, EpisodeProgress, MysteryAction, MysteryView, Outcome, SeasonState } from "../../shared/mystery/types";
 
 export type LoadResult =
   | { status: "empty" }
@@ -38,4 +38,11 @@ export interface MysteryClient {
   changedElsewhere(): boolean;
   /** False for an account that may only look (an administrator). */
   canPlay(): boolean;
+}
+
+/** The whole season: where each episode stands, and a client for playing one of them. */
+export interface MysterySeason {
+  season(): Promise<SeasonState>;
+  /** The same client every time for the same episode, so a run kept only in memory survives going back to the list. */
+  episode(episodeId: string): MysteryClient;
 }

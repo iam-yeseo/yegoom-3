@@ -15,7 +15,7 @@ import { CatchmindError, catchmindRoute, readCatchmindGallery, readCatchmindImag
 import { FreeThrowError, finishFreeThrowSet, getFreeThrowState, getFreeThrowSummary, startFreeThrowSet } from './freethrow';
 import { SantaError, finishSantaRun, getSantaState, getSantaSummary, startSantaRun } from './santa';
 import { SubwayError, finishSubwayRun, getSubwayState, getSubwaySummary, startSubwayRun } from './subway';
-import { MysteryError, actMystery, getMysteryState, keepMystery, startMysteryRun } from './mystery';
+import { MysteryError, actMystery, getMysterySeason, getMysteryState, keepMystery, startMysteryRun } from './mystery';
 import { ArcadeError, finishArcadeSet, getArcadeState, getArcadeSummaries, startArcadeSet } from './arcade';
 import { BingoError, bingoRoute, readBingoSummary } from './bingo';
 import { openaiBingoWords } from './bingo-ai';
@@ -811,9 +811,9 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
   if (url.pathname === '/api/mystery' || url.pathname.startsWith('/api/mystery/')) {
     // Closed until the game is released: the preview plays without the server.
     if (!FEATURES.mystery) throw new HttpError(404, 'NOT_FOUND', '아직 열리지 않은 게임이에요.');
-    if (url.pathname === '/api/mystery') {
+    if (url.pathname === '/api/mystery' || url.pathname === '/api/mystery/season') {
       if (request.method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
-      return json(await getMysteryState(env.DB, user, url.searchParams.get('episode'), now.getTime()));
+      return json(url.pathname.endsWith('/season') ? await getMysterySeason(env.DB, user) : await getMysteryState(env.DB, user, url.searchParams.get('episode'), now.getTime()));
     }
     const write = { '/api/mystery/runs': startMysteryRun, '/api/mystery/actions': actMystery, '/api/mystery/keep': keepMystery }[url.pathname];
     if (write) {

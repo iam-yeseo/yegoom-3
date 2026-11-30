@@ -6,13 +6,69 @@ export const dialog = (page: Page) => page.locator('dialog.mystery-dialog[open]'
 export const target = (page: Page, label: string) => page.locator('.mystery-targets li button').filter({ hasText: label });
 export const tool = (page: Page, name: string) => page.locator('.mystery-tools button').filter({ hasText: name });
 
-/** Opens the game at `route`, starts a new investigation and reads the intro. */
-export async function begin(page: Page, route: string) {
-  await page.goto(route);
+/** From an episode lobby: starts a new investigation and reads the intro. */
+export async function startRun(page: Page) {
   await page.getByRole('button', { name: '조사 시작' }).click();
-  await dialog(page).getByRole('button', { name: '다음' }).click();
+  await expect(dialog(page)).toBeVisible();
+  while (await dialog(page).getByRole('button', { name: '다음' }).count()) await dialog(page).getByRole('button', { name: '다음' }).click();
   await dialog(page).getByRole('button', { name: '조사 시작' }).click();
   await expect(dialog(page)).toHaveCount(0);
+}
+/** Opens the game at `route`, picks an episode from the season list, starts a new investigation and reads the intro. */
+export async function begin(page: Page, route: string, title = '사라진 황금 쿠지') {
+  await page.goto(route);
+  await page.locator('.mystery-episode').filter({ hasText: title }).click();
+  await startRun(page);
+}
+/** Opens a thing from the target list and leaves its dialog open. */
+export async function open(page: Page, scene: '북쪽' | '동쪽' | '남쪽' | '서쪽', label: string) {
+  await face(page, scene);
+  await target(page, label).click();
+  await expect(dialog(page)).toBeVisible();
+}
+/** Picks one option of a named field in the open dialog. */
+export async function choose(page: Page, field: string, option: string) {
+  await dialog(page).locator('.mystery-field').filter({ hasText: field }).getByRole('radio', { name: option, exact: true }).click();
+}
+/** Puts the cards of an order puzzle into the given order with the up buttons, then confirms. */
+export async function arrange(page: Page, labels: string[]) {
+  for (const [index, label] of labels.entries()) {
+    const at = async () => (await dialog(page).locator('.mystery-order li strong').allTextContents()).indexOf(label);
+    for (let position = await at(); position > index; position = await at()) await dialog(page).getByRole('button', { name: `${label} 위로` }).click();
+  }
+  await dialog(page).getByRole('button', { name: '순서 확인' }).click();
+}
+/** Reads every record in the notebook that has not been read yet. */
+export async function readAll(page: Page) {
+  await tool(page, '수첩').click();
+  while (await dialog(page).locator('.mystery-records li').filter({ hasText: '안 읽음' }).count()) {
+    await dialog(page).locator('.mystery-records li').filter({ hasText: '안 읽음' }).first().getByRole('button').click();
+    await dialog(page).getByRole('button', { name: '돌아가기' }).click();
+  }
+  await close(page);
+}
+/** Hears all three statements at the statements card of the south wall. */
+export async function hearAll(page: Page) {
+  await open(page, '남쪽', '진술 카드');
+  for (let heard = 0; heard < 3; heard++) await dialog(page).getByRole('button', { name: '진술 듣기' }).first().click();
+  await expect(dialog(page).locator('q')).toHaveCount(3);
+  await close(page);
+}
+/** Combines two bag items, starting from the first. */
+export async function combine(page: Page, first: string, second: string) {
+  await tool(page, '가방').click();
+  const item = (name: string) => dialog(page).locator('.mystery-items button').filter({ hasText: name });
+  await item(first).click();
+  await dialog(page).getByRole('button', { name: '조합', exact: true }).click();
+  await item(second).click();
+}
+/** Fills in the final deduction and submits it. */
+export async function accuse(page: Page, person: string, records: string[], reason?: string) {
+  await tool(page, '추리').click();
+  await dialog(page).getByRole('radio', { name: person }).click();
+  for (const record of records) await dialog(page).getByRole('checkbox', { name: record }).click();
+  if (reason) await dialog(page).getByRole('radio', { name: reason, exact: true }).click();
+  await dialog(page).getByRole('button', { name: '추리 제출' }).click();
 }
 export async function face(page: Page, scene: '북쪽' | '동쪽' | '남쪽' | '서쪽') {
   for (let turns = 0; turns < 4 && (await page.locator('.mystery-nav strong').textContent()) !== scene; turns++)

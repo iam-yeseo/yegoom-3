@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { ItemIcon } from "./art";
-import { EP01 } from "./episodes/ep01.public";
-import { useGuard, type PlayApi } from "./play";
+import { itemName, useGuard, type PlayApi } from "./play";
 
 /** The bag: look at an item, choose it for use on something in the room, or
  * combine two. Nothing is dragged: an item is chosen, then its target is pressed. */
@@ -13,6 +12,7 @@ export function Inventory({ api }: { api: PlayApi }) {
   const guard = useGuard();
   const focused = focusId && items.includes(focusId) ? focusId : null;
 
+  const names = Object.fromEntries(items.map(id => [id, itemName(api.view, id)]));
   const press = (id: string) => guard(async () => {
     if (!combineFrom || combineFrom === id) { setFocusId(id); if (combineFrom === id) { setCombineFrom(null); setFeedback(""); } return; }
     const from = combineFrom;
@@ -23,7 +23,11 @@ export function Inventory({ api }: { api: PlayApi }) {
       const made = result.outcome.gainedItems[0] ?? null;
       if (api.selectedItemId && result.outcome.lostItems.includes(api.selectedItemId)) api.selectItem(null);
       setFocusId(made);
-      setFeedback(made ? `${EP01.items[from]!.name} + ${EP01.items[id]!.name} → ${EP01.items[made]!.name}` : "");
+      // The two pieces are gone from the bag by now, so their names come from before the combination.
+      const record = result.outcome.gainedEvidence[0];
+      setFeedback(made ? `${names[from]} + ${names[id]} → ${itemName(result.view, made)}` : "");
+      // What the two pieces made is a record: it opens to be read at once.
+      if (record) api.open({ kind: "clue", clueId: record, back: null });
     } else { setFocusId(id); setFeedback("이 둘은 조합할 수 없어요. 아이템은 그대로 있어요."); }
   });
 
@@ -33,15 +37,15 @@ export function Inventory({ api }: { api: PlayApi }) {
     <ul className="mystery-items" aria-label="소지품">
       {items.map(id => <li key={id}><button type="button" aria-pressed={id === focused} className={`${id === api.selectedItemId ? "is-chosen" : ""}${id === combineFrom ? " is-combining" : ""}`}
         onClick={() => void press(id)}>
-        <ItemIcon glyph={EP01.items[id]!.glyph} /><span>{EP01.items[id]!.name}</span>
+        <ItemIcon glyph={api.view.items[id]?.glyph ?? "paper"} /><span>{names[id]}</span>
         {id === api.selectedItemId && <em>선택 중</em>}
       </button></li>)}
     </ul>
-    {combineFrom ? <p className="mystery-note" role="status">조합할 다른 아이템을 골라 주세요. (고른 것: {EP01.items[combineFrom]!.name})</p>
+    {combineFrom ? <p className="mystery-note" role="status">조합할 다른 아이템을 골라 주세요. (고른 것: {names[combineFrom]})</p>
       : feedback && <p className="mystery-note" role="status">{feedback}</p>}
     {focused && !combineFrom && <section className="mystery-item-detail" aria-label="아이템 설명">
-      <strong>{EP01.items[focused]!.name}</strong>
-      <p>{EP01.items[focused]!.description}</p>
+      <strong>{names[focused]}</strong>
+      <p>{api.view.items[focused]?.description}</p>
       <div className="mystery-actions">
         {api.selectedItemId === focused
           ? <button type="button" className="secondary-button cancel-button" onClick={() => api.selectItem(null)}>선택 해제</button>
