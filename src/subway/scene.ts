@@ -83,13 +83,14 @@ export class SubwayScene {
   }
 
   /** The driver's view with the train's front at `x`. `brake` (m/s²) dips the
-   * nose a little and `sway` (0–1) adds the rocking of a moving train. */
+   * nose a little and `sway` (0–1) adds a slow, slight rocking: enough to feel
+   * the train move, never enough to make the stop mark hard to read. */
   drawCab(x: number, brake: number, sway: number) {
     this.train.visible = false;
-    const rock = Math.sin(x * 0.9) * 0.012 * sway, bob = Math.sin(x * 2.3) * 0.008 * sway;
+    const rock = Math.sin(x * 0.22) * 0.004 * sway, bob = Math.sin(x * 0.5) * 0.0025 * sway;
     this.camera.fov = 66;
     this.camera.position.set(EYE.x + rock, EYE.y + bob, -x + EYE.back);
-    this.camera.rotation.set(-0.05 - brake * 0.012, 0, rock * 0.4);
+    this.camera.rotation.set(-0.05 - brake * 0.006, 0, rock * 0.25);
     this.camera.updateProjectionMatrix();
     this.renderer.render(this.scene, this.camera);
   }

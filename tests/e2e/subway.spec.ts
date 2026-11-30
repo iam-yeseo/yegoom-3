@@ -17,7 +17,7 @@ async function login(page: Page, ip: string) {
   expect(response.status()).toBe(200);
 }
 
-test('subway preview: the cab view and the brake handle fit any screen, and the handle answers buttons and arrow keys', async ({ page }) => {
+test('subway preview: the cab view and the brake handle fit any screen, and the handle answers buttons and the up and down arrow keys', async ({ page }) => {
   await page.route('**/api/**', route => route.abort());
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#/preview');
@@ -45,13 +45,16 @@ test('subway preview: the cab view and the brake handle fit any screen, and the 
     expect(box.y + box.height).toBeLessThanOrEqual(height);
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  // Arrow keys: ↓ and → brake one notch harder, ↑ and ← ease one.
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowRight');
-  await expect(notch(page, 'B2')).toHaveAttribute('aria-pressed', 'true');
+  // Arrow keys: ↑ brakes one notch harder, ↓ eases one. Left and right do nothing.
   await page.keyboard.press('ArrowUp');
-  await expect(notch(page, 'B1')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('ArrowUp');
+  await expect(notch(page, 'B2')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowLeft');
+  await expect(notch(page, 'B2')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('ArrowDown');
+  await expect(notch(page, 'B1')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('ArrowDown');
   await expect(notch(page, 'N')).toHaveAttribute('aria-pressed', 'true');
   // Buttons: one step at a time, or straight to a notch.
   await page.getByRole('button', { name: '제동 한 단 강하게' }).dispatchEvent('pointerdown', { button: 0, isPrimary: true });

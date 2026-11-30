@@ -176,7 +176,7 @@ export function Subway({ user, onBack, demo = false, transact, onSummary, onPrev
     <details className="subway-guide card"><summary>게임 방법 &amp; 보상</summary><ol>
       <li>[출발하기]를 누르면 열차가 터널을 달리다가 역이 보여요. 운전실에서 제동 핸들만 조작해요.</li>
       <li>제동은 N(풀림) → B1 ~ B7 → EB(비상제동) 순서로 강해져요. 아래 단수를 바로 누르거나 [풀기]·[제동] 버튼으로 한 단씩 움직여요.</li>
-      <li>PC에서는 방향키로도 돼요. →·↓는 제동을 한 단 강하게, ←·↑는 한 단 풀기, 스페이스 바는 비상제동이에요.</li>
+      <li>PC에서는 방향키로도 돼요. ↑는 제동을 한 단 강하게, ↓는 한 단 풀기, 스페이스 바는 비상제동이에요.</li>
       <li>제동은 핸들을 움직인 뒤 조금 늦게 따라와요. 내리막에서는 덜 듣고 오르막에서는 더 잘 들어요.</li>
       <li>열차 앞머리를 노란 정지선에 맞춰 세워요. 다시 출발할 수는 없으니, 서는 순간이 곧 기록이에요.</li>
       <li>제한 시간이 지나면 비상제동이 자동으로 걸려요. 느릿느릿 기어가는 건 승객들이 싫어해요.</li>
@@ -261,7 +261,8 @@ function SubwayPlay({ course, onStop, onFinish, onQuit }: {
     document.addEventListener("visibilitychange", visibility);
     const key = (event: KeyboardEvent) => {
       if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
-      const delta = event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 0;
+      // ↑ pushes the handle toward the emergency brake, ↓ pulls it back toward N.
+      const delta = event.key === "ArrowUp" ? 1 : event.key === "ArrowDown" ? -1 : 0;
       const emergency = event.code === "Space" && !(event.target instanceof HTMLButtonElement);
       if (!delta && !emergency) return;
       event.preventDefault();
