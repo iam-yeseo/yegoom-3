@@ -290,7 +290,9 @@ export function freeThrowTileText(summary: FreeThrowSummary): string {
   const next = `다음 세트 ${String(new Date(summary.nextSlotAt + 9 * 3_600_000).getUTCHours()).padStart(2, "0")}시`;
   return summary.completed ? `이번 세트 ${summary.made}골 · ${next}` : next;
 }
-export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock }: { go: Go; claw: ClawSummary; freethrow: FreeThrowSummary; santa: SantaSummary; subway: SubwaySummary; arcade: { curling: ArcadeSummary; penalty: ArcadeSummary }; stock: StockHomeSummary | null }) {
+export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, mystery = false }: { go: Go; claw: ClawSummary; freethrow: FreeThrowSummary; santa: SantaSummary; subway: SubwaySummary; arcade: { curling: ArcadeSummary; penalty: ArcadeSummary }; stock: StockHomeSummary | null;
+  /** Shows the 예굼탐정단 prototype tile (the preview, or once FEATURES.mystery is on). */
+  mystery?: boolean }) {
   const nextGrant = formatTime(new Date(claw.nextGrantAt).toISOString());
   const open = !!stock?.open;
   const pnl = stock ? stock.value - stock.cost : 0;
@@ -318,6 +320,15 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock }:
             <small>{subwayTileText(subway)}</small>
           </span>
         </button>
+        {mystery && <button className="card solo-tile" onClick={() => go("/play/mystery")}>
+          <span className="solo-icon" style={{ background: "#F6E7CB" }}>
+            <img className="character" src="/mystery/tile.webp" alt="" />
+          </span>
+          <span className="solo-text">
+            <strong>예굼탐정단</strong>
+            <small>EP.01 · 추리 방탈출</small>
+          </span>
+        </button>}
         <button className="card solo-tile" onClick={() => go("/play/claw")}>
           <span className="solo-icon" style={{ background: "#FFF4CC" }}>
             <img className="character" src={artSrc("cat")} alt="" />
@@ -652,9 +663,9 @@ function Room({ data, gold, evening, jumpRequest, onJumpDone, go, unreadNotices 
   );
 }
 
-export function Home({ data, go, unreadNotices = 0 }: { data: HomeData; go: Go;
+export function Home({ data, go, unreadNotices = 0, mystery = false }: { data: HomeData; go: Go;
   /** 공지 not opened yet: they keep the bell's badge on until each one is read. */
-  unreadNotices?: number }) {
+  unreadNotices?: number; mystery?: boolean }) {
   const displayNameOf = useDisplayNameLookup();
   const evening = isEvening();
   const [jumpRequest, setJumpRequest] = useState(0);
@@ -708,7 +719,7 @@ export function Home({ data, go, unreadNotices = 0 }: { data: HomeData; go: Go;
         />
         <LottoNoticeCard data={data} go={go} />
         <TodayGames data={data} go={go} />
-        <SoloGames go={go} claw={data.claw} freethrow={data.freethrow} santa={data.santa} subway={data.subway} arcade={data.arcade} stock={data.stock} />
+        <SoloGames go={go} claw={data.claw} freethrow={data.freethrow} santa={data.santa} subway={data.subway} arcade={data.arcade} stock={data.stock} mystery={mystery} />
         <SectionTitle title="상점" right="전체" onClick={() => go("/shop")} />
         <ShopCards go={go} />
         <SectionTitle title="이번 주 랭킹" right={settleText()} />

@@ -15,6 +15,7 @@ import { CatchmindError, catchmindRoute, readCatchmindGallery, readCatchmindImag
 import { FreeThrowError, finishFreeThrowSet, getFreeThrowState, getFreeThrowSummary, startFreeThrowSet } from './freethrow';
 import { SantaError, finishSantaRun, getSantaState, getSantaSummary, startSantaRun } from './santa';
 import { SubwayError, finishSubwayRun, getSubwayState, getSubwaySummary, startSubwayRun } from './subway';
+import { MysteryError, actMystery, getMysteryState, keepMystery, startMysteryRun } from './mystery';
 import { ArcadeError, finishArcadeSet, getArcadeState, getArcadeSummaries, startArcadeSet } from './arcade';
 import { BingoError, bingoRoute, readBingoSummary } from './bingo';
 import { openaiBingoWords } from './bingo-ai';
@@ -807,6 +808,19 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
       ? startSubwayRun(env.DB, user, input, now.getTime())
       : finishSubwayRun(env.DB, user, input, now.getTime())));
   }
+  if (url.pathname === '/api/mystery' || url.pathname.startsWith('/api/mystery/')) {
+    // Closed until the game is released: the preview plays without the server.
+    if (!FEATURES.mystery) throw new HttpError(404, 'NOT_FOUND', '아직 열리지 않은 게임이에요.');
+    if (url.pathname === '/api/mystery') {
+      if (request.method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+      return json(await getMysteryState(env.DB, user, url.searchParams.get('episode'), now.getTime()));
+    }
+    const write = { '/api/mystery/runs': startMysteryRun, '/api/mystery/actions': actMystery, '/api/mystery/keep': keepMystery }[url.pathname];
+    if (write) {
+      if (request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+      return json(await write(env.DB, user, await body(request), now.getTime()));
+    }
+  }
   const arcadeMatch = /^\/api\/arcade\/([a-z]+)(?:\/(sets|finish))?$/.exec(url.pathname);
   if (arcadeMatch && isArcadeGame(arcadeMatch[1])) {
     const game = arcadeMatch[1];
@@ -1028,7 +1042,7 @@ export default {
     if (path !== '/api' && !path.startsWith('/api/')) return env.ASSETS.fetch(request);
     try { return await api(request, env, context); }
     catch (error) {
-      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof ArcadeError || error instanceof BingoError || error instanceof ToiletError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': '900' } : undefined);
+      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof ArcadeError || error instanceof BingoError || error instanceof ToiletError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': '900' } : undefined);
       console.error('API request failed', error instanceof Error ? error.name : 'UnknownError');
       return json({ error: { code: 'INTERNAL_ERROR', message: '잠시 문제가 생겼어요. 다시 시도해 주세요.' } }, 500);
     }

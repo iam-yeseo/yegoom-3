@@ -166,3 +166,35 @@ python3 scripts/prepare-toilet-art.py /path/to/toilet-images
 ```sh
 python3 scripts/prepare-subway-art.py /path/to/subway-images
 ```
+
+## 예굼탐정단 EP.01 그림
+
+- `public/mystery/tile.webp`와 `public/mystery/ep01/` 아래 15장(방 네 방향, 표지, 엔딩 2장, 인물 3장, 아이템 5장)은 사용자가 2026-11-30에 제공한 이미지다. 사용자가 [이미지 프롬프트](mystery-image-prompts.md)로 이미지 생성기(ChatGPT)에서 만들어 `yegoom-mystery-ep01-images.zip`으로 전달했다.
+- `scripts/prepare-mystery-art.py`가 원본 PNG를 읽기만 하고 다듬는다. 방 그림 네 장은 4:3 그대로 크기만 줄인다(quality 82). 핫스팟 좌표가 이 그림의 비율로 적혀 있어서 자르지 않는다.
+- 표지와 엔딩 두 장은 가운데를 16:9로 잘라 줄인다(quality 82). 받은 그림이 거의 16:9라 잘리는 부분은 몇 픽셀이다.
+- 타일·인물·아이템은 알파 24 이하의 옅은 잡티를 지우고 투명 여백을 자른 뒤 정사각형 가운데에 둔다(RGB quality 85, 알파 무손실에 가깝게).
+- 그림에는 글자·숫자·시곗바늘이 없다. 북쪽 그림의 빈 시계 면 위에는 게임이 코드로 그린 눈금과 바늘을 겹쳐 올린다(`src/mystery/RoomScene.tsx`, 위치는 `ep01.public.ts`의 `clock`).
+
+| 파일 | 원본 | WebP 바이트 | 크기 |
+| --- | --- | ---: | --- |
+| mystery/ep01/room-north | mystery-room-north.png 1448×1086 | 21,272 | 1200×900 |
+| mystery/ep01/room-east | mystery-room-east.png 1448×1086 | 21,984 | 1200×900 |
+| mystery/ep01/room-south | mystery-room-south.png 1448×1086 | 36,284 | 1200×900 |
+| mystery/ep01/room-west | mystery-room-west.png 1448×1086 | 20,046 | 1200×900 |
+| mystery/ep01/cover | mystery-cover.png 1664×936 | 29,092 | 960×540 |
+| mystery/ep01/ending-normal | mystery-ending-normal.png 1672×941 | 27,196 | 960×540 |
+| mystery/ep01/ending-true | mystery-ending-true.png 1672×941 | 34,472 | 960×540 |
+| mystery/tile | mystery-tile.png 1254×1254 | 6,718 | 210×210 |
+| mystery/ep01/suspect-momo | mystery-suspect-momo.png 724×724 | 9,424 | 192×192 |
+| mystery/ep01/suspect-bori | mystery-suspect-bori.png 724×724 | 8,538 | 192×192 |
+| mystery/ep01/suspect-dudu | mystery-suspect-dudu.png 724×724 | 9,308 | 192×192 |
+| mystery/ep01/item-battery | mystery-item-battery.png 1254×1254 | 6,348 | 192×192 |
+| mystery/ep01/item-uv-off | mystery-item-uv-off.png 1254×1254 | 6,036 | 192×192 |
+| mystery/ep01/item-uv-on | mystery-item-uv-on.png 1254×1254 | 6,400 | 192×192 |
+| mystery/ep01/item-key | mystery-item-key.png 1254×1254 | 9,956 | 192×192 |
+| mystery/ep01/item-kuji | mystery-item-kuji.png 1254×1254 | 11,238 | 192×192 |
+
+```sh
+python3 scripts/prepare-mystery-art.py /path/to/mystery-images
+```
+

@@ -22,6 +22,7 @@ import type { RankingPeriod } from "../shared/ranking-periods";
 import type { RankResult, RankResultKey } from "../shared/ranking-rewards";
 import type { StockDetailView, StockMarketView, StockNewsPage, StockTradeInput, StockTradeResponse, StockUnchanged } from "../shared/stock-types";
 import type { ArtKey } from "../shared/characters";
+import type { MysteryActInput, MysteryKeepInput, MysteryStartInput, MysteryState, MysteryWriteResponse } from "../shared/mystery/types";
 import type { AdminState, AdminClawConfig, PredictionRules } from "../shared/admin";
 
 export class ApiFailure extends Error {
@@ -137,6 +138,10 @@ export const api = {
   subway: () => request<SubwayState>("/subway"),
   startSubwayRun: (input: SubwayRunInput) => request<SubwayState>("/subway/runs", { method: "POST", body: JSON.stringify(input) }),
   finishSubwayRun: (input: SubwayFinishInput) => request<SubwayFinishResponse>("/subway/finish", { method: "POST", body: JSON.stringify(input) }),
+  mystery: (episodeId: string) => request<MysteryState>(`/mystery?episode=${encodeURIComponent(episodeId)}`),
+  startMysteryRun: (input: MysteryStartInput) => request<MysteryState>("/mystery/runs", { method: "POST", body: JSON.stringify(input) }),
+  actMystery: (input: MysteryActInput) => request<MysteryWriteResponse>("/mystery/actions", { method: "POST", body: JSON.stringify(input) }),
+  keepMystery: (input: MysteryKeepInput) => request<MysteryWriteResponse>("/mystery/keep", { method: "POST", body: JSON.stringify(input) }),
   bingo: (since?: number) => request<BingoPollResponse>(`/bingo${since === undefined ? "" : `?since=${since}`}`),
   bingoCreate,
   bingoAction: (action: BingoAction, input: BingoInput) => request<BingoResponse>(`/bingo/${action}`, { method: "POST", body: JSON.stringify(input) }),
