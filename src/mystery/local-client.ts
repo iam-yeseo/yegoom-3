@@ -1,58 +1,12 @@
-// 예굼탐정단 — the preview's client: judges with the fixture and keeps the run in
-// this browser. The screens talk only to `MysteryClient`, so a server-backed
-// client can replace this one later without touching them. No DOM here: the
-// storage and the clock are handed in.
-import { createRun, missingOf, parseRun, totalsOf, transition } from "../../shared/mystery/engine";
-import { PUZZLE_IDS, type Ending, type EpisodeRules, type MysteryAction, type MysteryRun, type Outcome, type PuzzleId, type RequirementKind, type SceneId } from "../../shared/mystery/types";
-import { EP01_RULES, EP01_SECRETS, type ClueContent } from "./episodes/ep01.fixture";
-
-export type { ClueContent };
-/** A run plus everything it has earned the right to read. */
-export interface MysteryView {
-  run: MysteryRun;
-  /** Text of the clues held. */
-  clues: Record<string, ClueContent>;
-  /** Hint texts opened so far, by puzzle. */
-  hints: Partial<Record<PuzzleId, string[]>>;
-  solvedNotes: Partial<Record<PuzzleId, string>>;
-  /** What each unsolved puzzle still lacks before an answer can be judged. */
-  missing: Record<PuzzleId, RequirementKind[]>;
-  /** Leaving now would skip something half-found. */
-  leaveNotice: boolean;
-  ending: { id: Ending; title: string; text: string } | null;
-}
-export interface EndingRecord { firstAt: number; clears: number; bestMs: number; hintSteps: number; wrongAttempts: number }
-/** Finished runs, kept apart from the run in progress and across content versions. */
-export interface EpisodeRecord { endings: Partial<Record<Ending, EndingRecord>> }
-
-export type LoadResult =
-  | { status: "empty" }
-  | { status: "ready"; view: MysteryView }
-  /** A save exists but cannot be read; it is left untouched until a new run is started. */
-  | { status: "corrupt" }
-  /** A save from older content: it cannot be continued. */
-  | { status: "outdated" };
-export type ActResult =
-  | { status: "ok"; view: MysteryView; outcome: Outcome }
-  /** The save changed in another tab: nothing was written. */
-  | { status: "conflict" }
-  | { status: "no_run" };
-export type KeepResult = { status: "ok"; view: MysteryView } | { status: "conflict" } | { status: "no_run" };
-
-export interface MysteryClient {
-  load(): Promise<LoadResult>;
-  /** Starts a new run, replacing any run in progress. Records are kept. */
-  start(): Promise<MysteryView>;
-  /** Judges one action. A repeated requestId returns the first answer again. */
-  act(action: MysteryAction, requestId: string): Promise<ActResult>;
-  /** Viewer bookkeeping that is not a game action: the scene in view and active play time. */
-  keep(patch: { sceneId?: SceneId; addActiveMs?: number }): Promise<KeepResult>;
-  records(): Promise<EpisodeRecord>;
-  /** False when this device cannot store the run (it then lives in memory only). */
-  persistent(): boolean;
-  /** True when the stored run is no longer the one this client last wrote. */
-  changedElsewhere(): boolean;
-}
+// 예굼탐정단 — the preview's client: judges in the browser with the episode's
+// rules and keeps the run on this device. No DOM here: the storage and the
+// clock are handed in. The signed-in screens use server-client.ts instead and
+// never load this file (it carries the answers).
+import { createRun, parseRun, totalsOf, transition } from "../../shared/mystery/engine";
+import { EP01_RULES, EP01_SECRETS } from "../../shared/mystery/ep01";
+import { NO_PROGRESS, type BoardEntry, type Ending, type EpisodeProgress, type EpisodeRules, type FirstClear, type MysteryRun } from "../../shared/mystery/types";
+import { viewOf as buildView } from "../../shared/mystery/view";
+import type { ActResult, MysteryClient } from "./client";
 
 export interface StorageLike {
   readonly length: number;
@@ -65,36 +19,25 @@ export interface StorageLike {
 const prefix = (ownerKey: string, rules: EpisodeRules) => `yegoom:mystery:v1:${encodeURIComponent(ownerKey)}:${rules.episodeId}:`;
 export const saveKey = (ownerKey: string, rules: EpisodeRules = EP01_RULES) => `${prefix(ownerKey, rules)}${rules.contentVersion}`;
 export const recordKey = (ownerKey: string, rules: EpisodeRules = EP01_RULES) => `${prefix(ownerKey, rules)}records`;
+export const viewOf = (run: MysteryRun, rules: EpisodeRules = EP01_RULES) => buildView(run, rules, EP01_SECRETS);
 
-export function viewOf(run: MysteryRun, rules: EpisodeRules = EP01_RULES): MysteryView {
-  const pick = <T,>(ids: readonly string[], from: Record<string, T>) => Object.fromEntries(ids.filter(id => from[id]).map(id => [id, from[id]!]));
-  const hints: MysteryView["hints"] = {};
-  for (const id of PUZZLE_IDS) if (run.hintLevels[id]) hints[id] = rules.hints[id].slice(0, run.hintLevels[id]);
-  const missing = Object.fromEntries(PUZZLE_IDS.map(id => [id, run.solvedPuzzleIds.includes(id) ? [] : missingOf(run, rules.puzzles[id].requires)])) as MysteryView["missing"];
-  return {
-    run, hints, missing,
-    clues: pick(run.evidenceIds, EP01_SECRETS.clues),
-    solvedNotes: pick(run.solvedPuzzleIds, EP01_SECRETS.solvedNotes as Record<string, string>),
-    leaveNotice: run.evidenceIds.includes(EP01_SECRETS.unfinishedTraceClueId) && !run.evidenceIds.includes(rules.ending.trueEvidenceId),
-    ending: run.status === "completed" && run.ending ? { id: run.ending, ...EP01_SECRETS.endings[run.ending] } : null,
-  };
-}
-
-function readRecord(raw: string | null): EpisodeRecord {
-  const empty: EpisodeRecord = { endings: {} };
-  if (!raw) return empty;
+const time = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
+const isEnding = (value: unknown): value is Ending => value === "normal" || value === "true";
+/** Reads the stored record leniently: whatever cannot be trusted is dropped. */
+function readProgress(raw: string | null): EpisodeProgress {
+  if (!raw) return { ...NO_PROGRESS, endingsSeen: [] };
   try {
-    const value = JSON.parse(raw) as { endings?: unknown };
-    if (typeof value?.endings !== "object" || value.endings === null) return empty;
-    const record: EpisodeRecord = { endings: {} };
-    for (const ending of ["normal", "true"] as const) {
-      const entry = (value.endings as Record<string, Record<string, unknown> | undefined>)[ending];
-      const fields = ["firstAt", "clears", "bestMs", "hintSteps", "wrongAttempts"] as const;
-      if (entry && fields.every(field => typeof entry[field] === "number" && Number.isFinite(entry[field]) && (entry[field] as number) >= 0))
-        record.endings[ending] = Object.fromEntries(fields.map(field => [field, entry[field]])) as unknown as EndingRecord;
-    }
-    return record;
-  } catch { return empty; }
+    const value = JSON.parse(raw) as Record<string, unknown> | null;
+    if (typeof value !== "object" || value === null) return { ...NO_PROGRESS, endingsSeen: [] };
+    const clear = value.firstClear as Record<string, unknown> | null | undefined;
+    const numbers = ["clearedAt", "elapsedMs", "activeMs", "hintSteps", "wrongAttempts", "rewardGold"] as const;
+    const firstClear = clear && typeof clear.runId === "string" && isEnding(clear.ending) && numbers.every(field => time(clear[field])) ? clear as unknown as FirstClear : null;
+    return {
+      firstStartedAt: time(value.firstStartedAt) ? value.firstStartedAt : firstClear ? firstClear.clearedAt - firstClear.elapsedMs : null,
+      firstClear,
+      endingsSeen: Array.isArray(value.endingsSeen) ? [...new Set(value.endingsSeen.filter(isEnding))] : firstClear ? [firstClear.ending] : [],
+    };
+  } catch { return { ...NO_PROGRESS, endingsSeen: [] }; }
 }
 
 export function createLocalMysteryClient(options: {
@@ -103,16 +46,19 @@ export function createLocalMysteryClient(options: {
   storage: StorageLike | null;
   now: () => number;
   newId: () => string;
+  /** Whose name the preview's board shows for a first clear on this device. */
+  viewer?: { username: string; displayName: string };
   rules?: EpisodeRules;
 }): MysteryClient {
   const { ownerKey, now, newId } = options;
   const rules = options.rules ?? EP01_RULES;
+  const viewer = options.viewer ?? { username: ownerKey, displayName: ownerKey };
   const key = saveKey(ownerKey, rules), recordsAt = recordKey(ownerKey, rules);
   let storage = options.storage;
   let run: MysteryRun | null = null;
   /** The exact text this client believes is stored: anything else means another tab wrote. */
   let lastRaw: string | null = null;
-  let memoryRecord: EpisodeRecord = { endings: {} };
+  let memoryProgress: EpisodeProgress = { ...NO_PROGRESS, endingsSeen: [] };
   let lastRequest: { id: string; result: ActResult } | null = null;
 
   const read = (at: string): string | null => {
@@ -143,20 +89,31 @@ export function createLocalMysteryClient(options: {
     // A read that just failed switched this client to memory-only play: no conflict.
     return !!storage && stored !== lastRaw;
   };
-  const records = (): EpisodeRecord => (storage ? readRecord(read(recordsAt)) : memoryRecord);
+  const progress = (): EpisodeProgress => (storage ? readProgress(read(recordsAt)) : memoryProgress);
+  const saveProgress = (next: EpisodeProgress) => {
+    memoryProgress = next;
+    if (!storage) return;
+    try { storage.setItem(recordsAt, JSON.stringify(next)); } catch { storage = null; }
+  };
+  /** The first clear is recorded once; a later play-through only adds its ending to the list seen. */
   const remember = (finished: MysteryRun) => {
     if (!finished.ending) return;
-    const record = records(), totals = totalsOf(finished), before = record.endings[finished.ending];
-    // The best record is the fastest clear of that ending.
-    const better = !before || totals.elapsedActiveMs < before.bestMs;
-    record.endings[finished.ending] = {
-      firstAt: before?.firstAt ?? finished.updatedAt, clears: (before?.clears ?? 0) + 1,
-      bestMs: better ? totals.elapsedActiveMs : before!.bestMs,
-      hintSteps: better ? totals.hintSteps : before!.hintSteps, wrongAttempts: better ? totals.wrongAttempts : before!.wrongAttempts,
-    };
-    memoryRecord = record;
-    if (!storage) return;
-    try { storage.setItem(recordsAt, JSON.stringify(record)); } catch { storage = null; }
+    const before = progress(), totals = totalsOf(finished);
+    const firstStartedAt = before.firstStartedAt ?? finished.updatedAt;
+    saveProgress({
+      firstStartedAt,
+      firstClear: before.firstClear ?? {
+        runId: finished.runId, ending: finished.ending, clearedAt: finished.updatedAt, elapsedMs: Math.max(0, finished.updatedAt - firstStartedAt),
+        activeMs: totals.elapsedActiveMs, hintSteps: totals.hintSteps, wrongAttempts: totals.wrongAttempts, rewardGold: 0,
+      },
+      endingsSeen: before.endingsSeen.includes(finished.ending) ? before.endingsSeen : [...before.endingsSeen, finished.ending],
+    });
+  };
+  /** Scene and play time ride along with a save; a finished run is a record and takes neither. */
+  const withBookkeeping = (current: MysteryRun, extra: { sceneId?: MysteryRun["sceneId"]; addActiveMs?: number } | undefined): MysteryRun => {
+    if (current.status !== "playing") return current;
+    const sceneId = extra?.sceneId ?? current.sceneId, add = Math.max(0, Math.round(extra?.addActiveMs ?? 0));
+    return sceneId === current.sceneId && add === 0 ? current : { ...current, sceneId, elapsedActiveMs: current.elapsedActiveMs + add };
   };
 
   return {
@@ -176,13 +133,17 @@ export function createLocalMysteryClient(options: {
       lastRequest = null;
       const fresh = createRun(rules, { runId: newId(), ownerKey, now: now() });
       write(fresh);
+      // The clock of the record starts with the very first run and is never reset by a later one.
+      const before = progress();
+      if (before.firstStartedAt === null) saveProgress({ ...before, firstStartedAt: fresh.updatedAt });
       return viewOf(fresh, rules);
     },
-    async act(action, requestId) {
+    async act(action, requestId, extra) {
       if (lastRequest?.id === requestId) return lastRequest.result;
       if (!run) return { status: "no_run" };
       if (changedElsewhere()) return { status: "conflict" };
-      const { state, outcome } = transition(run, action, rules);
+      const before = withBookkeeping(run, extra);
+      const { state, outcome } = transition(before, action, rules);
       let current = run;
       if (state !== run) {
         current = { ...state, updatedAt: now() };
@@ -196,20 +157,21 @@ export function createLocalMysteryClient(options: {
     async keep(patch) {
       if (!run) return { status: "no_run" };
       if (changedElsewhere()) return { status: "conflict" };
-      // A finished run is a record: neither its clock nor its scene moves again.
-      let current = run;
-      if (current.status === "playing") {
-        const sceneId = patch.sceneId ?? current.sceneId;
-        const add = Math.max(0, Math.round(patch.addActiveMs ?? 0));
-        if (sceneId !== current.sceneId || add > 0) {
-          current = { ...current, sceneId, elapsedActiveMs: current.elapsedActiveMs + add, updatedAt: now() };
-          write(current);
-        }
+      let current = withBookkeeping(run, patch);
+      if (current !== run || patch.force && current.status === "playing") {
+        current = { ...current, updatedAt: now() };
+        write(current);
       }
       return { status: "ok", view: viewOf(current, rules) };
     },
-    async records() { return records(); },
+    progress,
+    board(): BoardEntry[] {
+      const { firstClear } = progress();
+      return firstClear ? [{ ...viewer, startedAt: firstClear.clearedAt - firstClear.elapsedMs, clearedAt: firstClear.clearedAt, elapsedMs: firstClear.elapsedMs,
+        hintSteps: firstClear.hintSteps, wrongAttempts: firstClear.wrongAttempts }] : [];
+    },
     persistent: () => !!storage,
     changedElsewhere,
+    canPlay: () => true,
   };
 }

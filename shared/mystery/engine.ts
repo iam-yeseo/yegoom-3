@@ -157,11 +157,49 @@ export function transition(state: MysteryRun, action: MysteryAction, rules: Epis
   }
 }
 
+// ── Untrusted input ────────────────────────────────────────────────────────
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 64;
+/** Shapes an action that arrived over the network. Anything that is not exactly
+ * one of the eight actions is null; ids are judged later by `transition`. */
+export function parseAction(value: unknown): MysteryAction | null {
+  if (!isRecord(value)) return null;
+  switch (value.type) {
+    case 'inspect': return text(value.hotspotId) ? { type: 'inspect', hotspotId: value.hotspotId } : null;
+    case 'readClue': return text(value.clueId) ? { type: 'readClue', clueId: value.clueId } : null;
+    case 'readStatement': return text(value.suspectId) ? { type: 'readStatement', suspectId: value.suspectId } : null;
+    case 'combine': {
+      const ids = value.itemIds;
+      return Array.isArray(ids) && ids.length === 2 && text(ids[0]) && text(ids[1]) ? { type: 'combine', itemIds: [ids[0], ids[1]] } : null;
+    }
+    case 'useItem': {
+      const target = value.target;
+      if (!text(value.itemId) || !isRecord(target) || target.kind !== 'hotspot' && target.kind !== 'clue' || !text(target.id)) return null;
+      return { type: 'useItem', itemId: value.itemId, target: { kind: target.kind, id: target.id } };
+    }
+    case 'submitPuzzle': {
+      const answer = value.answer;
+      if (!(PUZZLE_IDS as readonly unknown[]).includes(value.puzzleId) || !isRecord(answer)) return null;
+      const puzzleId = value.puzzleId as PuzzleId;
+      if (typeof answer.code === 'string') return answer.code.length <= 16 ? { type: 'submitPuzzle', puzzleId, answer: { code: answer.code } } : null;
+      const clueIds = answer.clueIds;
+      if (!text(answer.suspectId) || !Array.isArray(clueIds) || clueIds.length > 16 || !clueIds.every(text)) return null;
+      return { type: 'submitPuzzle', puzzleId, answer: { suspectId: answer.suspectId, clueIds: [...clueIds] } };
+    }
+    case 'requestHint':
+      return (PUZZLE_IDS as readonly unknown[]).includes(value.puzzleId) && (value.level === 1 || value.level === 2 || value.level === 3)
+        ? { type: 'requestHint', puzzleId: value.puzzleId as PuzzleId, level: value.level } : null;
+    case 'finish': return { type: 'finish' };
+    default: return null;
+  }
+}
+
 // ── Saved runs ─────────────────────────────────────────────────────────────
 
 export type ParsedRun = { ok: true; run: MysteryRun } | { ok: false; reason: 'corrupt' | 'version' };
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const uniqueOf = (value: unknown, allowed: readonly string[]): value is string[] =>
   Array.isArray(value) && value.every(id => typeof id === 'string' && allowed.includes(id)) && new Set(value).size === value.length;
 const count = (value: unknown) => typeof value === 'number' && Number.isInteger(value) && value >= 0;

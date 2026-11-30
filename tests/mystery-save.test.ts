@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { parseRun } from '../shared/mystery/engine';
-import type { MysteryAction, MysteryRun } from '../shared/mystery/types';
-import { EP01_RULES as rules } from '../src/mystery/episodes/ep01.fixture';
-import { createLocalMysteryClient, recordKey, saveKey, type MysteryClient, type MysteryView, type StorageLike } from '../src/mystery/local-client';
+import { EP01_RULES as rules } from '../shared/mystery/ep01';
+import type { MysteryAction, MysteryRun, MysteryView } from '../shared/mystery/types';
+import type { MysteryClient } from '../src/mystery/client';
+import { createLocalMysteryClient, recordKey, saveKey, type StorageLike } from '../src/mystery/local-client';
 
 /** A localStorage stand-in that can be made to fail. */
 class MemoryStorage implements StorageLike {
@@ -16,7 +17,7 @@ class MemoryStorage implements StorageLike {
 }
 function client(storage: StorageLike | null, ownerKey = 'user-a', clock = { now: 1000 }) {
   let id = 0;
-  return createLocalMysteryClient({ ownerKey, storage, now: () => clock.now, newId: () => `run-${ownerKey}-${++id}` });
+  return createLocalMysteryClient({ ownerKey, storage, now: () => clock.now, newId: () => `run-${ownerKey}-${++id}`, viewer: { username: ownerKey, displayName: `${ownerKey}님` } });
 }
 let request = 0;
 async function act(target: MysteryClient, ...actions: MysteryAction[]): Promise<MysteryView> {
@@ -97,40 +98,84 @@ describe('예굼탐정단 save: continue', () => {
   });
 });
 
-describe('예굼탐정단 save: new runs and records', () => {
-  it('keeps past endings when a new run replaces a finished one', async () => {
+describe('예굼탐정단 save: the first clear is the record', () => {
+  it('records the first clear once, from the very first start, and never changes it on a replay', async () => {
     const storage = new MemoryStorage(), clock = { now: 5000 }, target = client(storage, 'user-a', clock);
+    expect(target.progress()).toEqual({ firstStartedAt: null, firstClear: null, endingsSeen: [] });
+    expect(target.board()).toEqual([]);
     const first = await target.start();
+    expect(target.progress()).toEqual({ firstStartedAt: 5000, firstClear: null, endingsSeen: [] });
     await target.keep({ addActiveMs: 90_000 });
-    await act(target, ...P1, ...P2, ...P4, ...P5);
-    expect(await target.records()).toEqual({ endings: { normal: { firstAt: 5000, clears: 1, bestMs: 90_000, hintSteps: 0, wrongAttempts: 0 } } });
-    clock.now = 9000;
+    // Clearing an hour later: the record counts the whole hour, time away included.
+    clock.now = 5000 + 3_600_000;
+    await act(target, { type: 'requestHint', puzzleId: 'p3', level: 1 }, ...P1, ...P2, ...P4, ...P5);
+    const record = { runId: first.run.runId, ending: 'normal', clearedAt: 3_605_000, elapsedMs: 3_600_000, activeMs: 90_000, hintSteps: 1, wrongAttempts: 0, rewardGold: 0 };
+    expect(target.progress()).toEqual({ firstStartedAt: 5000, firstClear: record, endingsSeen: ['normal'] });
+    expect(target.board()).toEqual([{ username: 'user-a', displayName: 'user-a님', startedAt: 5000, clearedAt: 3_605_000, elapsedMs: 3_600_000, hintSteps: 1, wrongAttempts: 0 }]);
+
+    // A faster, better replay is allowed but is not the record.
+    clock.now = 9_000_000;
     const second = await target.start();
     expect(second.run.runId).not.toBe(first.run.runId);
     expect(second.run).toMatchObject({ status: 'playing', solvedPuzzleIds: [], inventoryIds: [], elapsedActiveMs: 0 });
-    await target.keep({ addActiveMs: 30_000 });
-    await act(target, { type: 'requestHint', puzzleId: 'p3', level: 1 }, ...P1, ...P2, ...P4, ...P3, ...P5);
-    await target.start(); await target.keep({ addActiveMs: 200_000 });
-    await act(target, ...P1, ...P2, ...P4, ...P5);
-    // The slower normal clear raises the count but not the best time.
-    expect(await client(storage).records()).toEqual({ endings: {
-      normal: { firstAt: 5000, clears: 2, bestMs: 90_000, hintSteps: 0, wrongAttempts: 0 },
-      true: { firstAt: 9000, clears: 1, bestMs: 30_000, hintSteps: 1, wrongAttempts: 0 } } });
+    clock.now = 9_010_000;
+    expect((await act(target, ...P1, ...P2, ...P4, ...P3, ...P5)).ending?.id).toBe('true');
+    const reopened = client(storage, 'user-a', clock);
+    expect(reopened.progress()).toEqual({ firstStartedAt: 5000, firstClear: record, endingsSeen: ['normal', 'true'] });
+    expect(reopened.board()).toHaveLength(1);
+    expect(reopened.board()[0]).toMatchObject({ elapsedMs: 3_600_000 });
     expect(storage.map.has(recordKey('user-a'))).toBe(true);
+  });
+  it('keeps the first start time when the player starts over before clearing', async () => {
+    const storage = new MemoryStorage(), clock = { now: 1000 }, target = client(storage, 'user-a', clock);
+    await target.start(); await act(target, ...P1);
+    clock.now = 500_000;
+    await target.start();
+    expect(target.progress().firstStartedAt).toBe(1000);
+    clock.now = 600_000;
+    await act(target, ...P1, ...P2, ...P4, ...P5);
+    expect(target.progress().firstClear).toMatchObject({ elapsedMs: 599_000, clearedAt: 600_000 });
   });
   it('does not change a finished run when its ending could no longer be earned differently', async () => {
     const storage = new MemoryStorage(), target = client(storage);
     await target.start(); await act(target, ...P1, ...P2, ...P4, inspect('east_underdesk'), inspect('south_sofa'), ...P5);
     const kept = storage.map.get(saveKey('user-a'));
-    await target.act(P3[2]!, 'after-1'); await target.act(P3[3]!, 'after-2'); await target.keep({ sceneId: 'west', addActiveMs: 5000 });
+    await target.act(P3[2]!, 'after-1'); await target.act(P3[3]!, 'after-2'); await target.keep({ sceneId: 'west', addActiveMs: 5000, force: true });
     expect(storage.map.get(saveKey('user-a'))).toBe(kept);
     expect((await client(storage).load())).toMatchObject({ status: 'ready', view: { ending: { id: 'normal' } } });
+    expect(target.progress().endingsSeen).toEqual(['normal']);
   });
-  it('remembers the scene and adds up active time only while playing', async () => {
-    const storage = new MemoryStorage(), target = client(storage);
+});
+
+describe('예굼탐정단 save: automatic and manual saves', () => {
+  it('saves after every action, with the scene in view and the play time riding along', async () => {
+    const storage = new MemoryStorage(), clock = { now: 1000 }, target = client(storage, 'user-a', clock);
     await target.start();
+    clock.now = 2000;
+    await target.act(inspect('south_sofa'), 'a1', { sceneId: 'south', addActiveMs: 1500 });
+    expect(stored(storage)).toMatchObject({ sceneId: 'south', elapsedActiveMs: 1500, evidenceIds: ['clue_wrapping_note'], updatedAt: 2000 });
+    // An action that changes nothing still saves the time that came with it.
+    clock.now = 3000;
+    await target.act(inspect('south_sofa'), 'a2', { addActiveMs: 500 });
+    expect(stored(storage)).toMatchObject({ elapsedActiveMs: 2000, updatedAt: 3000 });
+    // And one refused for missing clues saves it too, without counting a wrong answer.
+    await target.act(code('p1', '0915'), 'a3', { sceneId: 'east', addActiveMs: 250 });
+    expect(stored(storage)).toMatchObject({ sceneId: 'east', elapsedActiveMs: 2250, wrongAttempts: {}, solvedPuzzleIds: [] });
+  });
+  it('saves on request even when nothing changed, and only writes a timed save when there is something to keep', async () => {
+    const storage = new MemoryStorage(), clock = { now: 1000 }, target = client(storage, 'user-a', clock);
+    await target.start();
+    clock.now = 5000;
+    await target.keep({});
+    expect(stored(storage).updatedAt).toBe(1000);
+    const manual = await target.keep({ force: true });
+    expect(manual).toMatchObject({ status: 'ok', view: { run: { updatedAt: 5000 } } });
+    expect(stored(storage).updatedAt).toBe(5000);
     await target.keep({ sceneId: 'south' }); await target.keep({ addActiveMs: 1500 }); await target.keep({ addActiveMs: 2500.4 }); await target.keep({ addActiveMs: -99 });
     expect(stored(storage)).toMatchObject({ sceneId: 'south', elapsedActiveMs: 4000 });
+    // Closing the game and coming back: the run is exactly where the last save left it.
+    const later = client(storage, 'user-a', clock);
+    expect(await later.load()).toMatchObject({ status: 'ready', view: { run: { sceneId: 'south', elapsedActiveMs: 4000, status: 'playing' } } });
   });
 });
 
@@ -171,7 +216,8 @@ describe('예굼탐정단 save: damage and conflicts', () => {
   });
   it('asks for a new start when the save belongs to other content, and keeps the records', async () => {
     const { storage, run } = await valid();
-    const records = JSON.stringify({ endings: { true: { firstAt: 1, clears: 2, bestMs: 3, hintSteps: 4, wrongAttempts: 5 } } });
+    const first = { runId: 'old-run', ending: 'true', clearedAt: 900, elapsedMs: 800, activeMs: 300, hintSteps: 4, wrongAttempts: 5, rewardGold: 0 };
+    const records = JSON.stringify({ firstStartedAt: 100, firstClear: first, endingsSeen: ['true'] });
     storage.map.set(recordKey('user-a'), records);
     // The stored field disagrees with the current content.
     storage.map.set(saveKey('user-a'), JSON.stringify({ ...run, contentVersion: 'old' }));
@@ -187,7 +233,9 @@ describe('예굼탐정단 save: damage and conflicts', () => {
     await target.start();
     expect([...storage.map.keys()].sort()).toEqual(['yegoom:mystery:v1:user-b:ep01:2026-01-01.1', recordKey('user-a'), saveKey('user-a')].sort());
     expect(storage.map.get(recordKey('user-a'))).toBe(records);
-    expect(await target.records()).toMatchObject({ endings: { true: { clears: 2 } } });
+    // The new run neither resets the first start nor touches the recorded clear.
+    expect(storage.map.get(recordKey('user-a'))).toBe(records);
+    expect(target.progress()).toEqual({ firstStartedAt: 100, firstClear: first, endingsSeen: ['true'] });
   });
   it('keeps playing in memory when the device cannot store', async () => {
     for (const storage of [null, Object.assign(new MemoryStorage(), { failWrites: true }), Object.assign(new MemoryStorage(), { failReads: true })]) {
@@ -199,7 +247,8 @@ describe('예굼탐정단 save: damage and conflicts', () => {
       expect(target.persistent()).toBe(false);
       expect(target.changedElsewhere()).toBe(false);
       expect(await target.load()).toMatchObject({ status: 'ready', view: { run: { status: 'completed' } } });
-      expect(await target.records()).toMatchObject({ endings: { normal: { clears: 1 } } });
+      expect(target.progress()).toMatchObject({ firstClear: { ending: 'normal' }, endingsSeen: ['normal'] });
+      expect(target.board()).toHaveLength(1);
     }
     const working = client(new MemoryStorage());
     await working.start();

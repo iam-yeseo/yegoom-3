@@ -1,7 +1,6 @@
 // 예굼탐정단 — what the play view's parts share. UI state only: none of this is saved.
 import { useRef } from "react";
-import type { MysteryAction, Outcome } from "../../shared/mystery/types";
-import type { MysteryView } from "./local-client";
+import type { MysteryAction, MysteryView, Outcome } from "../../shared/mystery/types";
 
 export interface Gains { items: string[]; evidence: string[] }
 export const gainsOf = (outcome: Outcome): Gains => (outcome.ok ? { items: outcome.gainedItems, evidence: outcome.gainedEvidence } : { items: [], evidence: [] });

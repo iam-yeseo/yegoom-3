@@ -2,9 +2,12 @@ import type { GameId, Inventory } from './types';
 
 export const ANNOUNCEMENT_RULES = { recentMs: 10 * 60_000, limit: 5, displayMs: 4000, lottoRanks: [1, 2, 3] as const } as const;
 
-/** `mystery` (예굼탐정단) is a prototype: while false it opens only in the serverless
- * preview (#/preview/play/mystery) and is absent from signed-in players' game lists. */
+/** `mystery` (예굼탐정단): while false it opens only in the serverless preview
+ * (#/preview/play/mystery); signed-in players do not see it and /api/mystery answers 404. */
 export const FEATURES = { stock: true, mystery: false };
+/** 예굼탐정단: gold paid once, for a player's first clear of each episode. Replays
+ * pay nothing and are not put on the board. 0 until the amount is decided. */
+export const MYSTERY_RULES = { firstClearGold: { ep01: 0 } as Record<string, number>, boardLimit: 50 } as const;
 /** AI stock news (docs/plan-stock.md §8). Prices per million tokens for Claude
  * Opus 5.5 ($4 input, $20 output, $5 cache write, $0.20 cache read), checked
  * 2026-11-05 against the Claude API reference; when a server-side fallback model

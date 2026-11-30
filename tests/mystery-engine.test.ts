@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createRun, endingOf, totalsOf, transition, useKey } from '../shared/mystery/engine';
+import { createRun, endingOf, parseAction, totalsOf, transition, useKey } from '../shared/mystery/engine';
 import type { MysteryAction, MysteryRun, Outcome } from '../shared/mystery/types';
-import { EP01_RULES as rules } from '../src/mystery/episodes/ep01.fixture';
+import { EP01_RULES as rules } from '../shared/mystery/ep01';
 import { EP01 } from '../src/mystery/episodes/ep01.public';
 
 const fresh = () => createRun(rules, { runId: 'run-1', ownerKey: 'tester', now: 1 });
@@ -235,5 +235,22 @@ describe('예굼탐정단 engine: hints and totals', () => {
     for (const action of [code('p1', '0915'), code('p1', '0000'), inspect('north_case'), { type: 'requestHint', puzzleId: 'p1', level: 1 } as MysteryAction])
       transition(run, action, rules);
     expect(JSON.stringify(run)).toBe(frozen);
+  });
+});
+
+describe('예굼탐정단 engine: actions from the network', () => {
+  it('keeps exactly the eight actions and drops any field it does not know', () => {
+    const valid: MysteryAction[] = [inspect('north_door'), { type: 'readClue', clueId: 'clue_transfer' }, statements[0]!, P3[2]!, P3[3]!, code('p1', '0915'),
+      deduce('suspect_bori', ['clue_inventory', 'clue_transfer']), { type: 'requestHint', puzzleId: 'p4', level: 2 }, FINISH];
+    for (const action of valid) expect(parseAction(JSON.parse(JSON.stringify({ ...action, extra: 'x', state: { status: 'completed' } })))).toEqual(action);
+  });
+  it('refuses anything of another shape instead of handing it to the engine', () => {
+    const bad: unknown[] = [null, 'finish', [], {}, { type: 'win' }, { type: 'inspect' }, { type: 'inspect', hotspotId: 7 }, { type: 'inspect', hotspotId: 'x'.repeat(65) },
+      { type: 'combine', itemIds: 'item_battery' }, { type: 'combine', itemIds: ['a'] }, { type: 'combine', itemIds: ['a', 'b', 'c'] },
+      { type: 'useItem', itemId: 'a', target: { kind: 'room', id: 'x' } }, { type: 'useItem', itemId: 'a', target: null },
+      { type: 'submitPuzzle', puzzleId: 'p9', answer: { code: '1' } }, { type: 'submitPuzzle', puzzleId: 'p1' }, { type: 'submitPuzzle', puzzleId: 'p1', answer: { code: 915 } },
+      { type: 'submitPuzzle', puzzleId: 'p4', answer: { suspectId: 'a', clueIds: 'b' } }, { type: 'submitPuzzle', puzzleId: 'p4', answer: { suspectId: 'a', clueIds: [1] } },
+      { type: 'requestHint', puzzleId: 'p1', level: 0 }, { type: 'requestHint', puzzleId: 'p1', level: '1' }];
+    for (const value of bad) expect(parseAction(value), JSON.stringify(value)).toBeNull();
   });
 });

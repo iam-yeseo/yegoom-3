@@ -142,3 +142,85 @@ export interface Transition { state: MysteryRun; outcome: Outcome }
 
 /** Totals shown on the record screen. */
 export interface RunTotals { hintSteps: number; wrongAttempts: number; evidence: number; elapsedActiveMs: number }
+
+// ── What a player gets to read ─────────────────────────────────────────────
+
+export interface ClueContent { name: string; lines: readonly string[]; note?: string }
+/** Text that is handed out only once a run has earned it. */
+export interface EpisodeSecrets {
+  clues: Record<string, ClueContent>;
+  solvedNotes: Partial<Record<PuzzleId, string>>;
+  endings: Record<Ending, { title: string; text: string }>;
+  /** The leave notice is shown while this clue is held and the true-ending one is not. */
+  unfinishedTraceClueId: string;
+}
+/** A run plus everything it has earned the right to read. */
+export interface MysteryView {
+  run: MysteryRun;
+  /** Text of the clues held. */
+  clues: Record<string, ClueContent>;
+  /** Hint texts opened so far, by puzzle. */
+  hints: Partial<Record<PuzzleId, string[]>>;
+  solvedNotes: Partial<Record<PuzzleId, string>>;
+  /** What each unsolved puzzle still lacks before an answer can be judged. */
+  missing: Record<PuzzleId, RequirementKind[]>;
+  /** Leaving now would skip something half-found. */
+  leaveNotice: boolean;
+  ending: { id: Ending; title: string; text: string } | null;
+}
+
+// ── Records: the first clear only ──────────────────────────────────────────
+
+/** A player's first clear of an episode: the one that is put on the board and
+ * rewarded. Later play-throughs never change it. */
+export interface FirstClear {
+  runId: string;
+  ending: Ending;
+  clearedAt: number;
+  /** From the very first start of the episode to this clear, time away included. */
+  elapsedMs: number;
+  /** Time actually spent with the game open, for reference. */
+  activeMs: number;
+  hintSteps: number;
+  wrongAttempts: number;
+  rewardGold: number;
+}
+export interface EpisodeProgress {
+  /** When the player first started the episode; a new start never moves it. */
+  firstStartedAt: number | null;
+  firstClear: FirstClear | null;
+  /** Endings reached in any play-through. */
+  endingsSeen: Ending[];
+}
+export const NO_PROGRESS: EpisodeProgress = { firstStartedAt: null, firstClear: null, endingsSeen: [] };
+/** One row of the episode's board: who cleared it and how long it took them. */
+export interface BoardEntry { username: string; displayName: string; startedAt: number; clearedAt: number; elapsedMs: number; hintSteps: number; wrongAttempts: number }
+
+// ── Server API (signed-in play) ────────────────────────────────────────────
+
+/** Viewer bookkeeping sent along with a request; never a game action. */
+export interface Bookkeeping { sceneId?: SceneId; addActiveMs?: number }
+export interface MysteryState {
+  /** `outdated`: the stored run belongs to older content and cannot be continued. */
+  status: 'empty' | 'ready' | 'outdated';
+  view: MysteryView | null;
+  /** Grows with every write to the run; a request carrying an older one is refused. */
+  revision: number;
+  progress: EpisodeProgress;
+  board: BoardEntry[];
+  /** Whether this account may play (players only). */
+  canPlay: boolean;
+  serverNow: number;
+}
+export interface MysteryStartInput { episodeId: string; requestId: string }
+export interface MysteryActInput extends Bookkeeping { runId: string; revision: number; requestId: string; action: MysteryAction }
+export interface MysteryKeepInput extends Bookkeeping { runId: string; revision: number }
+export interface MysteryWriteResponse {
+  view: MysteryView;
+  revision: number;
+  /** Present for an action; absent for bookkeeping. */
+  outcome?: Outcome;
+  /** Sent when the run has just been completed. */
+  progress?: EpisodeProgress;
+  board?: BoardEntry[];
+}

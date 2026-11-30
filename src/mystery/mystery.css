@@ -16,6 +16,23 @@
 .mystery-lobby-note { margin: 0 0 12px; font-size: 13px; line-height: 1.6; color: var(--muted); }
 .mystery-lobby-note.is-warning { margin: 12px 0 0; padding: 10px 12px; border-radius: 14px; background: #fff4cc; color: #94700a; font-weight: 700; }
 .mystery-lobby-actions { display: grid; gap: 8px; }
+.mystery-lobby-note.is-after { margin: 12px 0 0; }
+.mystery-inline-button { padding: 0; background: none; color: inherit; font: inherit; font-weight: 800; text-decoration: underline; }
+/* Leaderboard: first clears only, fastest first. */
+.mystery-board h2 { margin-bottom: 4px; font-size: var(--fs-card-title); font-weight: 800; }
+.mystery-board-note { margin-bottom: 12px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.mystery-board ol { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.mystery-board li { display: flex; align-items: center; gap: 10px; }
+.mystery-board-rank { flex-shrink: 0; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #f3eee8; color: var(--muted); font-size: 12px; font-weight: 800; }
+.mystery-board li:first-child .mystery-board-rank { background: #fff4cc; color: #94700a; }
+.mystery-board-name { display: grid; flex: 1; min-width: 0; }
+.mystery-board-name strong { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.mystery-board li.is-me .mystery-board-name strong { color: #c9533e; }
+.mystery-board-name small { color: var(--muted); font-size: 11px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.mystery-board li > b { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mystery-registered { display: grid; gap: 2px; margin: 0 0 12px; padding: 12px 14px; border-radius: 16px; background: #e3f6ee; color: #2e8c6e; font-size: 13px; line-height: 1.6; }
+.mystery-registered strong { font-size: 15px; font-weight: 800; }
+.mystery-registered.is-replay { background: #f3eee8; color: var(--muted); }
 .mystery-page .form-message { margin-bottom: 12px; }
 .mystery-endings h2, .mystery-ending-records h3 { margin-bottom: 10px; font-size: var(--fs-card-title); font-weight: 800; }
 .mystery-endings ul, .mystery-ending-records ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -36,6 +53,9 @@
 .mystery-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .mystery-top strong { font-size: 17px; font-weight: 800; }
 .mystery-top small { font-size: 12px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mystery-save { min-height: 40px; padding: 0 16px; border-radius: 999px; background: var(--play-button); color: inherit; font-size: 14px; font-weight: 800; white-space: nowrap; }
+.mystery-save:focus-visible { outline: 3px solid #ffd866; outline-offset: 2px; }
+.mystery-save:disabled { opacity: .6; }
 .mystery-top-chip { padding: 5px 10px; border-radius: 999px; background: #ffd866; color: #5c4400; font-size: 12px; font-weight: 800; white-space: nowrap; }
 
 /* The picture and its hotspots share this one box, so they resize together. */
@@ -173,6 +193,9 @@
   .mystery-actions, .mystery-facts { grid-template-columns: minmax(0, 1fr); }
   .mystery-keys button { font-size: 17px; }
   .mystery-keys button.is-action { font-size: 12px; }
+  .mystery-top { flex-direction: column; align-items: flex-start; gap: 0; }
+  .mystery-save { padding: 0 10px; font-size: 12px; }
+  .mystery-board li > b { font-size: 13px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .mystery-hotspot { transition: background-color var(--dur-s) var(--ease-out), box-shadow var(--dur-s) var(--ease-out); }

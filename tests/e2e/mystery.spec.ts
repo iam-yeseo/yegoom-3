@@ -1,79 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
+import { begin as start, close, deduce, dialog, enter, face, hearEveryone, look, openDrawer, openSafe, target, tool, useFromBag } from './mystery-steps';
 
 // 예굼탐정단 runs entirely in the serverless preview: no sign-in, saves in this browser.
 const ROUTE = '/#/preview/play/mystery';
-const dialog = (page: Page) => page.locator('dialog.mystery-dialog[open]');
-const target = (page: Page, label: string) => page.locator('.mystery-targets li button').filter({ hasText: label });
-const tool = (page: Page, name: string) => page.locator('.mystery-tools button').filter({ hasText: name });
-
-async function begin(page: Page) {
-  await page.goto(ROUTE);
-  await page.getByRole('button', { name: '조사 시작' }).click();
-  await dialog(page).getByRole('button', { name: '다음' }).click();
-  await dialog(page).getByRole('button', { name: '조사 시작' }).click();
-  await expect(dialog(page)).toHaveCount(0);
-}
-async function face(page: Page, scene: '북쪽' | '동쪽' | '남쪽' | '서쪽') {
-  for (let turns = 0; turns < 4 && (await page.locator('.mystery-nav strong').textContent()) !== scene; turns++)
-    await page.getByRole('button', { name: /오른쪽으로 돌기/ }).click();
-  await expect(page.locator('.mystery-nav strong')).toHaveText(scene);
-}
-async function close(page: Page) {
-  await dialog(page).getByRole('button', { name: /^(닫기|계속 조사하기)$/ }).last().click();
-  await expect(dialog(page)).toHaveCount(0);
-}
-/** Opens a thing from the target list and closes it again. */
-async function look(page: Page, scene: Parameters<typeof face>[1], label: string) {
-  await face(page, scene);
-  await target(page, label).click();
-  await expect(dialog(page)).toBeVisible();
-  await close(page);
-}
-async function enter(page: Page, code: string) {
-  for (const digit of code) await dialog(page).locator('.mystery-keys').getByRole('button', { name: digit, exact: true }).click();
-  await dialog(page).getByRole('button', { name: '확인' }).click();
-}
-async function hearEveryone(page: Page) {
-  await face(page, '남쪽');
-  await target(page, '인물 카드').click();
-  for (let heard = 0; heard < 3; heard++) await dialog(page).getByRole('button', { name: '진술 듣기' }).first().click();
-  await expect(dialog(page).locator('q')).toHaveCount(3);
-  await close(page);
-}
-async function openDrawer(page: Page) {
-  await look(page, '북쪽', '멈춘 시계');
-  await look(page, '동쪽', '책상 메모');
-  await target(page, '잠긴 서랍').click();
-  await enter(page, '0915');
-  await expect(dialog(page).locator('.mystery-gains li')).toHaveCount(2);
-  await dialog(page).getByRole('button', { name: '읽기' }).click();
-  await expect(dialog(page).locator('.mystery-paper')).toContainText('북 3 / 동 1 / 남 4 / 서 2');
-  await dialog(page).getByRole('button', { name: '돌아가기' }).click();
-  await close(page);
-}
-async function openSafe(page: Page) {
-  await look(page, '서쪽', '기호 책');
-  await look(page, '서쪽', '벽 쪽 메모');
-  await target(page, '금고').click();
-  await enter(page, '427');
-  await expect(dialog(page).locator('.mystery-gains li')).toHaveCount(3);
-  await close(page);
-}
-async function deduce(page: Page, person: string, records: string[]) {
-  await tool(page, '추리').click();
-  await dialog(page).getByRole('radio', { name: person }).click();
-  for (const record of records) await dialog(page).getByRole('checkbox', { name: record }).click();
-  await dialog(page).getByRole('button', { name: '추리 제출' }).click();
-}
-async function useFromBag(page: Page, item: string) {
-  await tool(page, '가방').click();
-  await dialog(page).locator('.mystery-items button').filter({ hasText: item }).click();
-  await dialog(page).getByRole('button', { name: '이 아이템 사용하기' }).click();
-  await expect(page.locator('.mystery-using')).toContainText(item);
-}
+const begin = (page: Page) => start(page, ROUTE);
 const saved = (page: Page) => page.evaluate(() => {
   const key = Object.keys(localStorage).find(name => name.startsWith('yegoom:mystery:v1:preview:ep01:') && !name.endsWith(':records'));
-  return key ? JSON.parse(localStorage.getItem(key)!) as { solvedPuzzleIds: string[]; wrongAttempts: Record<string, number>; inventoryIds: string[]; evidenceIds: string[]; status: string; ending: string | null } : null;
+  return key ? JSON.parse(localStorage.getItem(key)!) as { runId: string; sceneId: string; solvedPuzzleIds: string[]; wrongAttempts: Record<string, number>; inventoryIds: string[]; evidenceIds: string[]; status: string; ending: string | null } : null;
 });
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
@@ -112,8 +45,19 @@ test('예굼탐정단: the documented route reaches the normal ending, through r
 
   // Reload after the first puzzle: the lobby offers to continue where it stopped.
   await page.reload();
+  await expect(page.locator('.mystery-lobby')).toContainText('마지막 저장');
   await page.getByRole('button', { name: '이어하기' }).click();
   await expect(page.locator('.mystery-nav strong')).toHaveText('동쪽');
+  // Turning the room is not an action; a manual save keeps where the player stands.
+  await face(page, '서쪽');
+  expect((await saved(page))!.sceneId).toBe('east');
+  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(page.locator('.mystery-status')).toContainText('저장했어요');
+  expect((await saved(page))!.sceneId).toBe('west');
+  await page.reload();
+  await page.getByRole('button', { name: '이어하기' }).click();
+  await expect(page.locator('.mystery-nav strong')).toHaveText('서쪽');
+  await face(page, '동쪽');
   await expect(target(page, '잠긴 서랍')).toContainText('열림');
   await expect(tool(page, '가방')).toContainText('1');
 
@@ -147,6 +91,8 @@ test('예굼탐정단: the documented route reaches the normal ending, through r
   await expect(page.locator('.mystery-ending')).toContainText('일반 탈출');
   await expect(page.locator('.mystery-ending')).toContainText('황금 쿠지 회수 완료');
   await expect(page.locator('.mystery-ending')).toContainText('오답2번');
+  // The first clear goes on the board.
+  await expect(page.locator('.mystery-registered')).toContainText('리더보드에 등록됐어요');
   expect(await noOverflow(page)).toBe(true);
 
   // Coming back later shows the same ending; nothing about the finished run changes.
@@ -154,8 +100,12 @@ test('예굼탐정단: the documented route reaches the normal ending, through r
   expect(finished).toMatchObject({ status: 'completed', ending: 'normal' });
   await page.reload();
   await expect(page.locator('.mystery-endings li.is-done')).toHaveCount(1);
+  await expect(page.locator('.mystery-board li')).toHaveCount(1);
+  const boardRow = await page.locator('.mystery-board li').textContent();
+  await expect(page.locator('.mystery-lobby')).toContainText('리더보드와 보상에는 반영되지 않아요');
   await page.getByRole('button', { name: '결과 보기' }).click();
   await expect(page.locator('.mystery-ending')).toContainText('일반 탈출');
+  await expect(page.locator('.mystery-registered')).toContainText('리더보드에 등록됐어요');
   expect(await saved(page)).toEqual(finished);
 
   // A new investigation starts clean and keeps the record of the old one.
@@ -164,6 +114,8 @@ test('예굼탐정단: the documented route reaches the normal ending, through r
   expect(await saved(page)).toMatchObject({ status: 'playing', solvedPuzzleIds: [], inventoryIds: [] });
   await page.getByRole('button', { name: '나가기', exact: true }).click();
   await expect(page.locator('.mystery-endings li.is-done')).toHaveCount(1);
+  // Playing again never changes the board entry of the first clear.
+  await expect(page.locator('.mystery-board li')).toHaveText(boardRow!);
   expect(errors).toEqual([]);
 });
 
@@ -326,7 +278,7 @@ test('예굼탐정단: another tab is never overwritten, and a damaged save is r
 
   // A damaged save is reported, left as it is, and replaced only by a new start.
   await page.evaluate(() => {
-    const key = Object.keys(localStorage).find(name => name.startsWith('yegoom:mystery:v1:preview:ep01:'))!;
+    const key = Object.keys(localStorage).find(name => name.startsWith('yegoom:mystery:v1:preview:ep01:') && !name.endsWith(':records'))!;
     localStorage.setItem(key, '{"schemaVersion":1,"broken":');
   });
   await page.reload();
@@ -345,4 +297,43 @@ test('예굼탐정단: a device that cannot store still plays, and says so', asy
   await expect(page.locator('.mystery-top-chip')).toHaveText('저장 안 됨');
   await look(page, '북쪽', '빈 전시함');
   await expect(tool(page, '수첩')).toContainText('1');
+});
+
+test('예굼탐정단: only the first clear is recorded; a replay changes nothing on the board', async ({ page }) => {
+  test.setTimeout(90000);
+  await begin(page);
+  await expect(page.locator('.mystery-top')).toContainText('자동 저장');
+  await page.getByRole('button', { name: '나가기', exact: true }).click();
+  await expect(page.locator('.mystery-board')).toContainText('아직 클리어한 탐정이 없어요');
+  await expect(page.locator('.mystery-lobby')).toContainText('처음 시작');
+  await page.getByRole('button', { name: '이어하기' }).click();
+  const route = async () => {
+    await openSafe(page);
+    await openDrawer(page);
+    await look(page, '북쪽', '빈 전시함');
+    await hearEveryone(page);
+    await deduce(page, '보리', ['재고 카드', '이동표']);
+    await close(page);
+    await face(page, '북쪽');
+    await useFromBag(page, '비상키');
+    await target(page, '출입문').click();
+    await enter(page, '3142');
+  };
+  await route();
+  await expect(page.locator('.mystery-registered')).toContainText('리더보드에 등록됐어요');
+  const first = (await saved(page))!;
+  const record = await page.evaluate(() => localStorage.getItem(Object.keys(localStorage).find(name => name.endsWith(':ep01:records'))!));
+  expect(JSON.parse(record!)).toMatchObject({ firstClear: { runId: first.runId, ending: 'normal' }, endingsSeen: ['normal'] });
+
+  // Second play-through: allowed, shown as a replay, and the record stays as it was.
+  await page.getByRole('button', { name: '다시 조사하기' }).click();
+  await dialog(page).getByRole('button', { name: '건너뛰기' }).click();
+  await route();
+  await expect(page.locator('.mystery-registered')).toContainText('다시 플레이한 기록이에요');
+  await expect(page.locator('.mystery-registered')).toContainText('리더보드와 보상에는 반영되지 않아요');
+  expect((await saved(page))!.runId).not.toBe(first.runId);
+  expect(await page.evaluate(() => localStorage.getItem(Object.keys(localStorage).find(name => name.endsWith(':ep01:records'))!))).toBe(record);
+  await page.getByRole('button', { name: '목록으로' }).click();
+  await expect(page.locator('.mystery-board li')).toHaveCount(1);
+  await expect(page.locator('.mystery-board li')).toHaveClass(/is-me/);
 });

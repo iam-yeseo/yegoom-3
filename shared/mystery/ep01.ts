@@ -1,9 +1,9 @@
 // EP.01 — the judging side: answers, prerequisites, rewards and everything a
-// player only gets to read after earning it. PROTOTYPE FIXTURE (docs/plan-mystery.md):
-// only the local preview client imports this. With a server it moves to
-// worker/mystery/ and leaves the client bundle.
-import { useKey } from "../../../shared/mystery/engine";
-import type { Ending, EpisodeRules, PuzzleId } from "../../../shared/mystery/types";
+// player only gets to read after earning it (docs/plan-mystery.md). The Worker
+// judges signed-in runs with it. In the browser only the serverless preview's
+// client loads it, as a chunk of its own; the signed-in screens never import it.
+import { useKey } from "./engine";
+import type { EpisodeRules, EpisodeSecrets } from "./types";
 
 export const EP01_RULES: EpisodeRules = {
   episodeId: "ep01",
@@ -54,15 +54,8 @@ export const EP01_RULES: EpisodeRules = {
   ending: { requires: ["p1", "p2", "p4", "p5"], trueEvidenceId: "clue_surprise" },
 };
 
-export interface ClueContent { name: string; lines: readonly string[]; note?: string }
 /** Handed to the screens only for what a run has earned. */
-export const EP01_SECRETS: {
-  clues: Record<string, ClueContent>;
-  solvedNotes: Partial<Record<PuzzleId, string>>;
-  endings: Record<Ending, { title: string; text: string }>;
-  /** The leave notice is shown while this clue is held and the true-ending one is not. */
-  unfinishedTraceClueId: string;
-} = {
+export const EP01_SECRETS: EpisodeSecrets = {
   clues: {
     clue_inventory: { name: "재고 카드", lines: ["21:00 확인. 상자 G-01의 내용물: 황금 쿠지 1장. 봉인 번호 K-17."] },
     clue_transfer: { name: "이동표", lines: ["21:10. G-01, 봉인 K-17 미개봉 상태로 금고 이동. 담당: 보리."] },
@@ -83,4 +76,9 @@ export const EP01_SECRETS: {
     true: { title: "트루 탈출", text: "황금 쿠지는 도난품이 아니라 서프라이즈 준비물이었다. 문제는 설명을 생략한 담당자." },
   },
   unfinishedTraceClueId: "clue_wrapping_note",
+};
+
+/** Every episode the server can judge. */
+export const EPISODES: Readonly<Record<string, { rules: EpisodeRules; secrets: EpisodeSecrets }>> = {
+  ep01: { rules: EP01_RULES, secrets: EP01_SECRETS },
 };

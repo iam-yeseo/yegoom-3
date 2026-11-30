@@ -1,0 +1,91 @@
+// 예굼탐정단 — the signed-in client: the Worker judges every action and keeps the
+// run, so it can be picked up again on any device. This file holds no answers.
+import { NO_PROGRESS, type BoardEntry, type EpisodeProgress, type MysteryActInput, type MysteryKeepInput, type MysteryStartInput, type MysteryState, type MysteryView, type MysteryWriteResponse } from "../../shared/mystery/types";
+import type { ActResult, MysteryClient } from "./client";
+
+/** The four requests, as src/api.ts makes them. A failure carries the HTTP status and the server's code. */
+export interface MysteryApi {
+  state(episodeId: string): Promise<MysteryState>;
+  start(input: MysteryStartInput): Promise<MysteryState>;
+  act(input: MysteryActInput): Promise<MysteryWriteResponse>;
+  keep(input: MysteryKeepInput): Promise<MysteryWriteResponse>;
+}
+interface Failure { status?: number; code?: string }
+/** Answers that mean "this run is no longer what you think it is": load the latest. */
+const stale = (error: unknown) => {
+  const { status, code } = (error ?? {}) as Failure;
+  return status === 409 || status === 404 && code === "RUN_NOT_FOUND";
+};
+/** The request may or may not have arrived (no answer came back). */
+const unanswered = (error: unknown) => ((error ?? {}) as Failure).status === 0 && ((error ?? {}) as Failure).code !== "OFFLINE";
+
+export function createServerMysteryClient(options: { api: MysteryApi; episodeId: string; newId: () => string }): MysteryClient {
+  const { api, episodeId, newId } = options;
+  let view: MysteryView | null = null;
+  let revision = 0;
+  let progress: EpisodeProgress = { ...NO_PROGRESS, endingsSeen: [] };
+  let board: BoardEntry[] = [];
+  let canPlay = true;
+  let lastRequest: { id: string; result: ActResult } | null = null;
+
+  const take = (state: MysteryState) => {
+    view = state.status === "ready" ? state.view : null;
+    revision = state.revision; progress = state.progress; board = state.board; canPlay = state.canPlay;
+  };
+  const wrote = (response: MysteryWriteResponse) => {
+    view = response.view; revision = response.revision;
+    if (response.progress) progress = response.progress;
+    if (response.board) board = response.board;
+  };
+  /** A lost answer is asked for once more under the same request id, which the server replays. */
+  async function twice<T>(send: () => Promise<T>): Promise<T> {
+    try { return await send(); } catch (error) {
+      if (!unanswered(error)) throw error;
+      return send();
+    }
+  }
+
+  return {
+    async load() {
+      const state = await api.state(episodeId);
+      take(state);
+      return state.status === "ready" && state.view ? { status: "ready", view: state.view } : { status: state.status === "outdated" ? "outdated" : "empty" };
+    },
+    async start() {
+      const input = { episodeId, requestId: newId() };
+      const state = await twice(() => api.start(input));
+      take(state); lastRequest = null;
+      if (!state.view) throw new Error("새 조사를 시작하지 못했어요.");
+      return state.view;
+    },
+    async act(action, requestId, extra) {
+      if (lastRequest?.id === requestId) return lastRequest.result;
+      if (!view) return { status: "no_run" };
+      const input: MysteryActInput = { runId: view.run.runId, revision, requestId, action, ...extra };
+      let response: MysteryWriteResponse;
+      try { response = await twice(() => api.act(input)); } catch (error) {
+        if (stale(error)) return { status: "conflict" };
+        throw error;
+      }
+      wrote(response);
+      const result: ActResult = { status: "ok", view: response.view, outcome: response.outcome! };
+      lastRequest = { id: requestId, result };
+      return result;
+    },
+    async keep(patch) {
+      if (!view) return { status: "no_run" };
+      // A finished run takes no more bookkeeping, and an unchanged one needs no request.
+      if (view.run.status !== "playing" || !patch.force && !patch.addActiveMs && (patch.sceneId ?? view.run.sceneId) === view.run.sceneId) return { status: "ok", view };
+      try { wrote(await api.keep({ runId: view.run.runId, revision, sceneId: patch.sceneId, addActiveMs: patch.addActiveMs })); } catch (error) {
+        if (stale(error)) return { status: "conflict" };
+        throw error;
+      }
+      return { status: "ok", view: view! };
+    },
+    progress: () => progress,
+    board: () => board,
+    persistent: () => true,
+    changedElsewhere: () => false,
+    canPlay: () => canPlay,
+  };
+}
