@@ -2,7 +2,8 @@ import { simulateRun, type SubwayCourse, type SubwayInput, type SubwayResult } f
 
 /** A brake plan for tests: B5 at the last tick that still stops short of the
  * mark, then one notch eased near the end to roll the remaining distance.
- * Returns the plan that stops closest to the mark. */
+ * Returns the first plan found that stops within a centimetre of the mark, or
+ * else the closest one. */
 export function planStop(course: SubwayCourse): { inputs: SubwayInput[]; result: SubwayResult } {
   let low = 0, high = course.limitTicks;
   while (low < high) {
@@ -10,7 +11,9 @@ export function planStop(course: SubwayCourse): { inputs: SubwayInput[]; result:
     if (result.kind !== 'pass' && result.errorCm <= 0) low = middle; else high = middle - 1;
   }
   let best: { inputs: SubwayInput[]; result: SubwayResult } = { inputs: [[low, 5]], result: simulateRun(course, [[low, 5]]) };
-  for (let ease = low + 1; ease < best.result.ticks && best.result.errorCm !== 0; ease++) {
+  // The train is at most one tick's travel short (about 20cm), so easing in
+  // its last seconds is enough: searched backwards from the stop.
+  for (let ease = best.result.ticks - 1; ease > low && ease > best.result.ticks - 400 && Math.abs(best.result.errorCm) > 1; ease--) {
     for (const notch of [4, 3, 2]) {
       const inputs: SubwayInput[] = [[low, 5], [ease, notch]], result = simulateRun(course, inputs);
       if (result.kind === 'stop' && Math.abs(result.errorCm) < Math.abs(best.result.errorCm)) best = { inputs, result };
