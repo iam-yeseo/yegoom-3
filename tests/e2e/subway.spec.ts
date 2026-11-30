@@ -19,6 +19,9 @@ async function login(page: Page, ip: string) {
 
 test('subway preview: the cab view and the brake handle fit any screen, and the handle answers buttons and the up and down arrow keys', async ({ page }) => {
   await page.route('**/api/**', route => route.abort());
+  // The preview keeps time by the device's clock. Held at 09:20 KST, the run
+  // cannot cross into the next hour (which opens a new train) and the course is always the same.
+  await page.clock.setFixedTime(new Date('2026-10-30T00:20:00Z'));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#/preview');
   const tile = page.locator('.solo-tile', { hasText: '초속 0cm' });
