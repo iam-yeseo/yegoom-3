@@ -3,7 +3,7 @@ import { SuspectFace } from "./art";
 import { useGuard, type PlayApi } from "./play-model";
 
 const NEEDED = 2;
-/** The final deduction: one person, exactly two records and, where the case asks for it, a reason. */
+/** The final deduction: one person (or, in a case that proves what happened, one conclusion), exactly two records and, where the case asks for it, a reason. */
 export function DeductionPanel({ api }: { api: PlayApi }) {
   const { view, episode } = api, { run } = view, { deduction } = episode;
   const [suspectId, setSuspectId] = useState<string | null>(null);
@@ -28,19 +28,24 @@ export function DeductionPanel({ api }: { api: PlayApi }) {
     <p className="mystery-locked" role="status">아직 추리를 시작할 수 없어요.</p>{close}
   </div>;
   const toggle = (id: string) => { setFeedback(""); setClueIds(current => current.includes(id) ? current.filter(other => other !== id) : current.length < NEEDED ? [...current, id] : current); };
+  const claims = deduction.claims;
   const ready = !!suspectId && clueIds.length === NEEDED && (!deduction.reasons || !!reasonId);
   const submit = () => guard(async () => {
     if (!suspectId || !ready) return;
-    const result = await api.act({ type: "submitPuzzle", puzzleId: "p4", answer: { suspectId, clueIds, ...(deduction.reasons && reasonId ? { reasonId } : {}) } });
+    const answer = claims ? { claimId: suspectId, clueIds } : { suspectId, clueIds, ...(deduction.reasons && reasonId ? { reasonId } : {}) };
+    const result = await api.act({ type: "submitPuzzle", puzzleId: "p4", answer });
     if (!result || result.outcome.ok) return;
     setFeedback(result.outcome.reason === "wrong" ? result.outcome.note ?? deduction.wrong : "아직 추리를 제출할 수 없어요.");
   });
   return <div className="mystery-deduction">
     <p className="mystery-question">{deduction.question}</p>
-    <div className="mystery-choice-group" role="radiogroup" aria-label="사람">
+    {claims ? <div className="mystery-choice-group is-column" role="radiogroup" aria-label="결론">
+      {claims.map(claim => <button key={claim.id} type="button" role="radio" aria-checked={suspectId === claim.id}
+        onClick={() => { setSuspectId(claim.id); setFeedback(""); }}>{claim.label}</button>)}
+    </div> : <div className="mystery-choice-group" role="radiogroup" aria-label="사람">
       {episode.suspects.map((suspect, index) => <button key={suspect.id} type="button" role="radio" aria-checked={suspectId === suspect.id}
         onClick={() => { setSuspectId(suspect.id); setFeedback(""); }}><SuspectFace id={suspect.id} index={index} size={40} /><span>{suspect.name}</span></button>)}
-    </div>
+    </div>}
     <p className="mystery-question">근거가 되는 기록 두 개는? <small>{clueIds.length}/{NEEDED}</small></p>
     <div className="mystery-choice-group is-list" role="group" aria-label="근거 기록">
       {run.evidenceIds.map(id => <button key={id} type="button" role="checkbox" aria-checked={clueIds.includes(id)}
@@ -55,7 +60,7 @@ export function DeductionPanel({ api }: { api: PlayApi }) {
     </>}
     {feedback && <p className="form-message error" role="alert">{feedback}</p>}
     <button type="button" className="primary-button" disabled={!ready} onClick={() => void submit()}>추리 제출</button>
-    {!ready && <p className="mystery-keypad-note">사람 한 명과 기록 두 개{deduction.reasons ? ", 그리고 하나를 더" : "를"} 골라 주세요.</p>}
+    {!ready && <p className="mystery-keypad-note">{claims ? "결론 하나와 기록 두 개를" : `사람 한 명과 기록 두 개${deduction.reasons ? ", 그리고 하나를 더" : "를"}`} 골라 주세요.</p>}
     {close}
   </div>;
 }

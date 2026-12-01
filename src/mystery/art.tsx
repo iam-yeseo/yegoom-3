@@ -36,14 +36,24 @@ export const MYSTERY_ART: {
       rooms: { north: `${EP}/room-north.webp`, east: `${EP}/room-east.webp`, south: `${EP}/room-south.webp`, west: `${EP}/room-west.webp` },
       endings: { normal: `${EP}/ending-normal.webp`, true: `${EP}/ending-true.webp` },
     },
-    ...Object.fromEntries(["ep02", "ep03", "ep04", "ep05", "ep06"].map(id => [id, episodeArt(`/mystery/${id}`)])),
+    ...Object.fromEntries(["ep02", "ep03", "ep04", "ep05", "ep06", "ep07", "ep08", "ep09", "ep10", "ep11", "ep12"].map(id => [id, episodeArt(`/mystery/${id}`)])),
   },
   items: { battery: `${EP}/item-battery.webp`, "uv-off": `${EP}/item-uv-off.webp`, "uv-on": `${EP}/item-uv-on.webp`, key: `${EP}/item-key.webp`, kuji: `${EP}/item-kuji.webp` },
   suspects: {
     suspect_momo: `${EP}/suspect-momo.webp`, suspect_bori: `${EP}/suspect-bori.webp`, suspect_dudu: `${EP}/suspect-dudu.webp`,
-    ...Object.fromEntries(["naru", "sora", "santa", "tori", "yeoul", "gaon"].map(id => [id, `/mystery/people/${id}.webp`])),
+    ...Object.fromEntries(["naru", "sora", "santa", "tori", "yeoul", "gaon", "guest", "danchu", "photo_owner", "bakery_owner", "old_viewer", "stationer", "laundry_owner", "laundry_daughter"]
+      .map(id => [id, `/mystery/people/${id}.webp`])),
   },
 };
+/** The five 조사 방법 pictures, one per line of HOW_TO (docs/mystery-images-all.md, B). */
+export const HOW_TO_ART: readonly (string | null)[] = [1, 2, 3, 4, 5].map(step => `/mystery/howto/step-${step}.webp`);
+/** One how-to line, with its small picture when there is one. */
+export function HowToLine({ index, text }: { index: number; text: string }) {
+  const src = HOW_TO_ART[index] ?? null;
+  if (!src) return <>{text}</>;
+  // The text comes first so the list number lines up with it; CSS shows the picture on the left.
+  return <span className="mystery-howto-row"><span>{text}</span><Art src={src} className="mystery-howto-art">{null}</Art></span>;
+}
 export const artOf = (episodeId: string): EpisodeArt => MYSTERY_ART.episodes[episodeId] ?? NO_ART;
 
 /** A picture when there is one and it loads; the drawn stand-in otherwise. */

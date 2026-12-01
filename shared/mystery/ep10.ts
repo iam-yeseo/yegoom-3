@@ -1,0 +1,90 @@
+// EP.10 — the judging side (docs/plan-mystery-season2.md, EP.10). Spoilers.
+import type { EpisodeRules, EpisodeSecrets } from "./types";
+
+const H = (name: string) => `ep10_${name}`;
+export const EP10_RULES: EpisodeRules = {
+  episodeId: "ep10",
+  contentVersion: "2026-12-01.1",
+  startScene: "north",
+  hotspots: {
+    [H("north_window")]: { sceneId: "north" },
+    [H("north_rehearsal")]: { sceneId: "north" },
+    [H("north_cue")]: { sceneId: "north" },
+    [H("east_rail")]: { sceneId: "east" },
+    [H("east_tags")]: { sceneId: "east" },
+    [H("east_sorter")]: { sceneId: "east" },
+    [H("south_statements")]: { sceneId: "south" },
+    [H("south_seats")]: { sceneId: "south", grants: { evidence: ["ep10_c3"] } },
+    [H("south_fish")]: { sceneId: "south" },
+    [H("west_proof")]: { sceneId: "west" },
+    [H("west_cuffs")]: { sceneId: "west" },
+    [H("west_pocket")]: { sceneId: "west" },
+  },
+  itemIds: [],
+  clueIds: ["ep10_c1", "ep10_c2", "ep10_c3", "ep10_t"],
+  suspectIds: ["laundry_owner", "laundry_daughter", "danchu"],
+  claimIds: ["fan", "mother", "stagehand"],
+  statementRequires: { inspected: [H("south_statements")] },
+  puzzles: {
+    p1: { kind: "choice", answers: { star: "sky", reed: "stream", brick: "wall", line: "low" },
+      requires: { inspected: [H("east_rail"), H("east_tags"), H("north_window")] }, grants: { evidence: ["ep10_c1"] },
+      feedback: [{ when: { star: "sky", reed: "stream", brick: "wall" }, text: "천의 용도는 맞았어. 어느 줄이었는지는 남은 집게 자국까지 맞춰 봐." }] },
+    p2: { kind: "choice", answers: { spot: "handle", sleeve: "flower" }, requires: { inspected: [H("west_cuffs")] }, grants: { evidence: ["ep10_c2"] },
+      feedback: [{ when: { spot: "handle" }, text: "손잡이는 제대로 짚었어. 꽃의 잎 하나만 나중에 덧기운 흔적이 있어." }] },
+    p3: { kind: "choice", answers: { fish: "middle" }, requires: { inspected: [H("south_fish")] }, grants: { evidence: ["ep10_t"] } },
+    p4: { kind: "claim", claimId: "mother", clueIds: ["ep10_c1", "ep10_c2"],
+      requires: { solved: ["p1", "p2"], readClues: ["ep10_c1", "ep10_c2", "ep10_c3"], readStatements: ["laundry_owner", "laundry_daughter", "danchu"] }, grants: {},
+      feedback: [
+        { clueId: "ep10_c3", text: "객석 사진만으로는 빈자리밖에 알 수 없어. 어디서 개울을 움직였는지와 누가 손잡이를 잡았는지를 한 장씩 골라 줘." },
+        { claimId: "stagehand", text: "단추 말대로, 인형을 든 손으로 큰 천까지 당기기는 어려워. 손목의 무늬를 다시 보자." },
+      ] },
+    p5: { kind: "choice", answers: { view: "inside", cloth: "reed", touch: "pull", across: "release" },
+      requires: { solved: ["p1", "p2", "p4"], inspected: [H("north_cue")] }, grants: {},
+      feedback: [
+        { wrongField: "view", text: "여기서는 창 안쪽 손잡이가 보이지 않아. 어머니가 서 있던 자리로 가 보자." },
+        { wrongField: "cloth", text: "그 천은 낮은 창줄의 집게 자국과 맞지 않아." },
+        { wrongField: "touch", text: "토끼가 물가에 닿았는데 개울이 잠잠해. 토끼가 물에 빠질 것 같아." },
+        { wrongField: "across", text: "토끼가 다 건넜는데도 물결이 계속 출렁여." },
+      ] },
+  },
+  combines: [],
+  uses: [],
+  hints: {
+    p1: ["세탁표와 천 꾸러미를 앞뒤로 살펴봐.", "갈대 천에는 고리와 세 자국이 있어. 낮은 창줄에도 집게가 셋이야.", "별은 밤하늘, 갈대는 개울, 벽돌은 집 벽. 개울은 낮은 창줄."],
+    p2: ["인화지에 가게 안쪽 손잡이까지 찍혔어.", "한 잎에 빗금이 있는 꽃은 누구 소매인지 대조해.", "창손잡이 확대 → 한 잎 빗금 꽃."],
+    p3: ["딸의 그림과 천 주머니의 물고기를 비교해.", "접힌 꼬리의 위아래와 배지느러미 수를 함께 봐.", "가운데 물고기 → 덧천 열기 → 기록 읽기."],
+    p4: ["빈자리가 설명하지 못하는 두 가지를 찾아.", "작동하는 천의 위치와 손목 무늬가 한 쌍이야.", "어머니가 가게 안 창에서 개울 천 고리를 당겼다 + 낮은 창의 개울 천 + 창손잡이를 잡은 소매."],
+    p5: ["2막 연습 카드에서 손잡이 동작을 다시 봐.", "토끼가 들어갈 때 물결을 만들고 건너가면 가라앉혀.", "가게 안쪽 · 갈대 천 · 물가에서 당기기 · 건너면 놓기."],
+  },
+  ending: { requires: ["p1", "p2", "p4", "p5"], trueEvidenceId: "ep10_t", trueNeedsRead: true },
+};
+
+export const EP10_SECRETS: EpisodeSecrets = {
+  clues: {
+    ep10_c1: { name: "낮은 창의 개울 천", lines: ["갈대 문양 천의 세 집게 자국은 좁게 한 번, 넓게 한 번 벌어져 낮은 창줄과 맞는다.", "천 오른쪽 안감의 고리는 가게 안쪽에서 잡는다. 끝을 당기면 가로주름이 포개진다."] },
+    ep10_c2: { name: "창손잡이를 잡은 소매", lines: ["2막 인화지의 오른쪽 창틀 안. 천 고리를 잡은 손목에 네 잎 꽃, 그중 한 잎에 빗금 덧기움.", "어머니가 당시 입었던 소매 견본과 같다."] },
+    ep10_c3: { name: "객석 사진", lines: ["딸의 왼편 의자는 비었고 체크무늬 등받이가 드러나 있다."],
+      note: "딸의 말이 사실임을 뒷받침한다. 어머니가 어디서 무엇을 했는지는 알 수 없다." },
+    ep10_t: { name: "딸이 그린 물고기", lines: ["“저 끝을 살짝 들어 주면 물고기가 먼저 인사함. 우리 애가 그려 준 꼬리라 거꾸로 달면 금방 알아볼 거야.”", "— 어머니가 재봉할 때 남긴 메모"] },
+  },
+  items: {},
+  solvedNotes: {
+    p1: "별 천은 밤하늘, 갈대 천은 개울, 벽돌 천은 집 벽. 갈대 천의 집게 자국이 낮은 창줄과 꼭 맞는다.",
+    p2: "창손잡이를 잡은 손목에 한 잎만 빗금으로 덧기운 네 잎 꽃. 어머니의 소매다.",
+    p3: "꼬리 윗조각이 접히고 배지느러미가 하나. 가운데 물고기의 덧천을 들추자 접힌 메모가 나왔다.",
+    p4: "어머니는 가게를 지키면서 창 안쪽에서 개울 천의 고리를 당겼다. 천의 자리와 손목의 무늬가 한 쌍으로 그걸 보여 준다.",
+    p5: "가게 안쪽에서 갈대 천을 낮은 창에 걸었다. 토끼가 물가에 닿자 당기고, 맞은편에 닿자 놓았다. 얕은 주름이 한꺼번에 밀려 올라왔다가 가라앉는다.",
+  },
+  endings: {
+    normal: { title: "창 안쪽의 개울", text: "객석에 없던 어머니는 가게 창 안쪽에서 둘째 막의 개울을 움직였다.",
+      scene: ["고리를 당기자 얕은 주름이 한꺼번에 밀려 올라온다. 단추의 토끼가 한 걸음에 건너자 딸이 반대편 창에서 손뼉을 친다.",
+        "딸: “엄마 자리가 비어 있던 건 맞네. 내가 의자만 보고 있었어.”", "어머니: “날 봤으면 토끼가 물에 빠지는 걸 놓쳤지.”",
+        "이번에는 딸이 안쪽에서 고리를 잡고, 어머니가 창밖에서 토끼를 본다."] },
+    true: { title: "지느러미 하나", text: "객석에 없던 어머니는 가게 창 안쪽에서 둘째 막의 개울을 움직였다. 그 개울에는 딸이 그린 물고기도 있었다.",
+      scene: ["딸: “엄마, 아까 그거 한 번만 더.” 딸이 가운데 물고기가 보일 만큼 천을 살짝 들어 올린다.",
+        "어머니가 물고기를 먼저 알아보고 손을 흔든다. “지느러미 하나. 네 거 맞네.”", "딸은 어릴 적 그려 준 낙서가 공연에 출연했다는 걸 처음 안다."] },
+  },
+  bridge: { title: "여기부터는 창밖",
+    lines: ["어머니가 같은 날의 연속 인화 사진이 든 봉투를 내민다. “여기부터는 창밖이야. 어디로 갔는지는 너희 눈이 더 낫겠다.”",
+      "첫 장 아래에 바퀴 끝이 조금 걸려 있다."] },
+};

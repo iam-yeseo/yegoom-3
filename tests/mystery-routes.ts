@@ -13,6 +13,8 @@ const pick = (puzzleId: PuzzleId, choices: Record<string, string>) => answer(puz
 const combine = (a: string, b: string): MysteryAction => ({ type: 'combine', itemIds: [a, b] });
 const use = (itemId: string, kind: 'hotspot' | 'clue', id: string): MysteryAction => ({ type: 'useItem', itemId, target: { kind, id } });
 const deduce = (suspectId: string, clueIds: string[], reasonId?: string) => answer('p4', reasonId ? { suspectId, clueIds, reasonId } : { suspectId, clueIds });
+const prove = (claimId: string, clueIds: string[]) => answer('p4', { claimId, clueIds });
+const order = (puzzleId: PuzzleId, ids: string[]) => answer(puzzleId, { order: ids });
 
 /** Everything a part does before its (first) answer. */
 export const upTo = (part: readonly MysteryAction[]) => part.slice(0, part.findIndex(action => action.type === 'submitPuzzle'));
@@ -61,5 +63,47 @@ export const MYSTERY_ROUTES: Record<string, Route> = {
     p3: [...look('ep06_west_message'), pick('p3', { file: 'welcome' }), ...read('ep06_t')],
     p4: [...look('ep06_south_archive', 'ep06_south_statements'), ...read('ep06_summary'), ...hear('gaon', 'yeoul', 'tori'), deduce('gaon', ['ep06_c1', 'ep06_c2'], 'unchecked')],
     p5: [answer('p5', { step: 'include' }), answer('p5', { step: 'recount' }), answer('p5', { step: 'publish' })],
+  },
+  ep07: {
+    p1: [...look('ep07_north_strip', 'ep07_south_badge', 'ep07_south_shutter'), pick('p1', { from: '3', to: '4', change: 'mirror' }), ...read('ep07_c1')],
+    p2: [...look('ep07_east_window', 'ep07_east_sampler', 'ep07_north_strip'), pick('p2', { doll: 'rabbit', stitch: 'moon2' }), ...read('ep07_c2')],
+    p3: [...look('ep07_north_counter'), pick('p3', { envelope: 'photo' }), ...read('ep07_t')],
+    p4: [...look('ep07_south_bench', 'ep07_west_statements'), ...read('ep07_c3'), ...hear('guest', 'suspect_dudu', 'photo_owner'), prove('mirror', ['ep07_c1', 'ep07_c2'])],
+    p5: [pick('p5', { latch: 'middle', signal: 'rabbit' })],
+  },
+  ep08: {
+    p1: [...look('ep08_north_poster', 'ep08_north_tags'), order('p1', ['fern', 'vine', 'tree']), ...read('ep08_c1')],
+    p2: [...look('ep08_north_poster', 'ep08_east_window', 'ep08_east_sign'), pick('p2', { marks: 'both', origin: 'bakery' }), ...read('ep08_c2')],
+    p3: [...look('ep08_west_seat'), pick('p3', { half: 'head' }), ...read('ep08_t')],
+    p4: [...look('ep08_west_box', 'ep08_south_notes'), ...read('ep08_c3'), ...hear('danchu', 'bakery_owner', 'old_viewer'), prove('sign', ['ep08_c1', 'ep08_c2'])],
+    p5: [...look('ep08_south_view'), pick('p5', { eye: 'low', direction: 'right' })],
+  },
+  ep09: {
+    p1: [...look('ep09_north_tray', 'ep09_east_sample'), order('p1', ['c', 'a', 'b']), ...read('ep09_c1')],
+    p2: [...look('ep09_north_tray', 'ep09_east_legend'), pick('p2', { a: '2', b: '3', c: '1' }), ...read('ep09_c2')],
+    p3: [...look('ep09_south_pocket', 'ep09_west_postcards'), pick('p3', { postcard: 'umbrella' }), ...read('ep09_t')],
+    p4: [...look('ep09_north_envelope', 'ep09_south_witness'), ...read('ep09_c3'), ...hear('stationer', 'suspect_bori', 'danchu'), prove('one', ['ep09_c1', 'ep09_c2'])],
+    p5: [...look('ep09_west_counter'), order('p5', ['rabbit', 'ripple', 'lamp'])],
+  },
+  ep10: {
+    p1: [...look('ep10_east_rail', 'ep10_east_tags', 'ep10_north_window'), pick('p1', { star: 'sky', reed: 'stream', brick: 'wall', line: 'low' }), ...read('ep10_c1')],
+    p2: [...look('ep10_west_cuffs'), pick('p2', { spot: 'handle', sleeve: 'flower' }), ...read('ep10_c2')],
+    p3: [...look('ep10_south_fish'), pick('p3', { fish: 'middle' }), ...read('ep10_t')],
+    p4: [...look('ep10_south_seats', 'ep10_south_statements'), ...read('ep10_c3'), ...hear('laundry_owner', 'laundry_daughter', 'danchu'), prove('mother', ['ep10_c1', 'ep10_c2'])],
+    p5: [...look('ep10_north_cue'), pick('p5', { view: 'inside', cloth: 'reed', touch: 'pull', across: 'release' })],
+  },
+  ep11: {
+    p1: [...look('ep11_east_photos'), answer('p1', { picks: ['knot', 'groove'] }), ...read('ep11_c1')],
+    p2: [...look('ep11_east_marks', 'ep11_south_prints'), order('p2', ['a', 'x', 'b', 'y', 'c']), ...read('ep11_c2')],
+    p3: [...look('ep11_west_step'), pick('p3', { turn: 'keep', place: 'below' }), ...read('ep11_t')],
+    p4: [...look('ep11_north_back', 'ep11_south_voices'), ...read('ep11_c3'), ...hear('photo_owner', 'laundry_owner', 'bakery_owner'), prove('cart', ['ep11_c1', 'ep11_c2'])],
+    p5: [...look('ep11_north_poster', 'ep11_east_photos'), pick('p5', { studio: 'bag', laundry: 'stream', bakery: 'window' })],
+  },
+  ep12: {
+    p1: [...look('ep12_north_map', 'ep12_east_viewfinder', 'ep12_east_rope'), pick('p1', { height: 'child', place: 'yard' }), ...read('ep12_c1')],
+    p2: [...look('ep12_north_map', 'ep12_south_poster8'), pick('p2', { direction: 'bakery' }), ...read('ep12_c2')],
+    p3: [...look('ep12_west_card'), pick('p3', { first: 'lay', second: 'dim' }), ...read('ep12_t')],
+    p4: [...look('ep12_north_poster', 'ep12_south_notes'), ...read('ep12_c3'), ...hear('danchu', 'guest', 'bakery_owner'), prove('yard_bakery', ['ep12_c1', 'ep12_c2'])],
+    p5: [pick('p5', { place: 'yard', direction: 'bakery', check: 'child' })],
   },
 };

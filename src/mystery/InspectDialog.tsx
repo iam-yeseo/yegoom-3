@@ -35,6 +35,7 @@ export function InspectDialog({ modal, api }: { modal: Extract<Modal, { kind: "i
   const [code, setCode] = useState("");
   const [choices, setChoices] = useState<Record<string, string>>({});
   const [order, setOrder] = useState<string[]>(widget?.kind === "order" ? widget.cards.map(card => card.id) : []);
+  const [picks, setPicks] = useState<string[]>([]);
   const [feedback, setFeedback] = useState("");
   const [gains, setGains] = useState<Gains>(modal.gains);
   const [justSolved, setJustSolved] = useState(false);
@@ -59,8 +60,8 @@ export function InspectDialog({ modal, api }: { modal: Extract<Modal, { kind: "i
       if (outcome.gainedItems.length || outcome.gainedEvidence.length) setGains(gainsOf(outcome));
       if (outcome.solved.includes(puzzleId)) {
         setJustSolved(true);
-        // The exit is the way out: once it accepts the answer, leaving starts at once.
-        if (exit) api.leave();
+        // The exit is the way out: once it accepts the answer, leaving starts at once (unless the player is asked to confirm first).
+        if (exit && !exit.confirm) api.leave();
       }
     } else if (outcome.reason === "wrong") {
       setFeedback(outcome.note ?? (widget && "wrong" in widget && widget.wrong || (widget?.kind === "code" ? "번호가 맞지 않아요. 다시 시도해 보세요." : "맞지 않아요. 다시 살펴보세요.")));
@@ -75,7 +76,10 @@ export function InspectDialog({ modal, api }: { modal: Extract<Modal, { kind: "i
     [next[index], next[to]] = [next[to]!, next[index]!];
     return next;
   }); };
+  const togglePick = (id: string, count: number) => { setFeedback(""); setPicks(current => current.includes(id) ? current.filter(other => other !== id) : current.length < count ? [...current, id] : current); };
   const open = !solved && panelOpen;
+  const preview = widget?.kind === "choice" && widget.preview && widget.preview.fields.every(field => choices[field])
+    ? { label: widget.preview.label, text: widget.preview.frames[widget.preview.fields.map(field => choices[field]).join("|")] } : null;
   const showQuotes = !(exit && (solved || exit.needsUse && panelOpen));
 
   return <div className="mystery-inspect">
@@ -125,18 +129,29 @@ export function InspectDialog({ modal, api }: { modal: Extract<Modal, { kind: "i
           {chosen?.note && <p className="mystery-keypad-note" role="status">{chosen.note}</p>}
         </div>;
       })}
+      {widget.preview && <p className="mystery-preview" role="status"><strong>{widget.preview.label}</strong>
+        {preview?.text ?? "위의 선택을 모두 고르면 어떻게 보이는지 미리 볼 수 있어요."}</p>}
       <button type="button" className="primary-button" disabled={widget.fields.some(field => !choices[field.id])} onClick={() => void submit({ choices })}>{widget.submit}</button>
     </div>}
     {widget?.kind === "order" && open && <div className="mystery-choice">
       <ol className="mystery-order" aria-label="순서대로 놓을 카드">
         {order.map((id, index) => {
           const label = widget.cards.find(card => card.id === id)!.label;
-          return <li key={id}><span className="mystery-order-rank">{index + 1}</span><strong>{label}</strong>
+          return <li key={id}><span className={`mystery-order-rank${widget.slots ? " is-slot" : ""}`}>{widget.slots?.[index] ?? index + 1}</span><strong>{label}</strong>
             <button type="button" aria-label={`${label} 위로`} disabled={index === 0} onClick={() => move(index, -1)}>▲</button>
             <button type="button" aria-label={`${label} 아래로`} disabled={index === order.length - 1} onClick={() => move(index, 1)}>▼</button></li>;
         })}
       </ol>
-      <button type="button" className="primary-button" onClick={() => void submit({ order })}>순서 확인</button>
+      <button type="button" className="primary-button" onClick={() => void submit({ order })}>{widget.submit ?? "순서 확인"}</button>
+    </div>}
+    {widget?.kind === "pick" && open && <div className="mystery-choice">
+      <p className="mystery-question">{widget.count}개를 골라 주세요 <small>{picks.length}/{widget.count}</small></p>
+      <div className="mystery-choice-group is-list" role="group" aria-label="고를 것">
+        {widget.options.map(option => <button key={option.id} type="button" role="checkbox" aria-checked={picks.includes(option.id)}
+          aria-disabled={!picks.includes(option.id) && picks.length >= widget.count} onClick={() => togglePick(option.id, widget.count)}>{option.label}</button>)}
+      </div>
+      {widget.options.filter(option => option.note && picks.includes(option.id)).map(option => <p key={option.id} className="mystery-keypad-note" role="status">{option.note}</p>)}
+      <button type="button" className="primary-button" disabled={picks.length !== widget.count} onClick={() => void submit({ picks })}>{widget.submit}</button>
     </div>}
     {widget?.kind === "steps" && <ol className="mystery-steps">
       {widget.steps.map((step, index) => {
@@ -151,7 +166,7 @@ export function InspectDialog({ modal, api }: { modal: Extract<Modal, { kind: "i
     </ol>}
     {widget?.kind === "steps" && !solved && locked && <p className="mystery-locked" role="status">{locked}</p>}
     {feedback && <p className="form-message error" role="alert">{feedback}</p>}
-    {exit && solved && <button type="button" className="primary-button" onClick={api.leave}>나가기</button>}
+    {exit && solved && <button type="button" className="primary-button" onClick={api.leave}>{exit.confirm ?? "나가기"}</button>}
     <button type="button" className={exit && solved ? "text-button" : "secondary-button cancel-button"} onClick={api.close}>{exit && solved ? "계속 조사하기" : "닫기"}</button>
   </div>;
 }

@@ -11,8 +11,9 @@ export const FEATURES = { stock: true, mystery: true };
  * can start; the rest play only in the serverless preview (all six are out). */
 export const MYSTERY_RULES = {
   goldPerStar: 500, maxStars: 5, boardLimit: 50,
-  stars: { ep01: 2, ep02: 2, ep03: 3, ep04: 3, ep05: 4, ep06: 5 } as Record<string, number>,
-  released: { ep01: true, ep02: true, ep03: true, ep04: true, ep05: true, ep06: true } as Record<string, boolean>,
+  stars: { ep01: 2, ep02: 2, ep03: 3, ep04: 3, ep05: 4, ep06: 5, ep07: 3, ep08: 3, ep09: 3, ep10: 4, ep11: 4, ep12: 5 } as Record<string, number>,
+  /** An episode opens once its cover and four room pictures are in (docs/mystery-images-all.md); season 2's arrived 2026-12-02. */
+  released: { ep01: true, ep02: true, ep03: true, ep04: true, ep05: true, ep06: true, ep07: true, ep08: true, ep09: true, ep10: true, ep11: true, ep12: true } as Record<string, boolean>,
 } as const;
 export const mysteryStars = (episodeId: string): number => MYSTERY_RULES.stars[episodeId] ?? 0;
 export const mysteryReleased = (episodeId: string): boolean => MYSTERY_RULES.released[episodeId] === true;

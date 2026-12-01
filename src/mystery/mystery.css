@@ -2,7 +2,8 @@
 
 /* ── Lobby and ending (ordinary pages in the app column) ── */
 .mystery-page { padding-bottom: 28px; }
-.mystery-page > .card { margin: 0 16px 12px; padding: 18px; }
+.mystery-page > .card, .mystery-season-block > .card { margin: 0 16px 12px; padding: 18px; }
+.mystery-season-block + .mystery-season-block { margin-top: 24px; }
 /* Both pictures are 16:9; the box keeps that shape while one loads. */
 .mystery-cover, .mystery-ending-art { margin: -4px -4px 14px; border-radius: 20px; overflow: hidden; background: #4a3527; aspect-ratio: 16 / 9; }
 .mystery-ending-art { background: #f6e7cb; }
@@ -126,6 +127,8 @@
 .launch-dialog.mystery-dialog .mystery-locked { padding: 10px 12px; border-radius: 14px; background: #fff4cc; color: #94700a; font-weight: 800; text-align: center; }
 .launch-dialog.mystery-dialog .mystery-keypad-note { font-size: 12px; color: var(--muted); text-align: center; }
 .mystery-paper { margin: 0; padding: 14px 16px; border-radius: 6px 16px 16px 6px; border-left: 5px solid #e6cfa3; background: #fff; box-shadow: var(--card-shadow); font-size: 15px; font-weight: 700; line-height: 1.75; }
+.mystery-howto-row { display: inline-flex; flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: 10px; width: 100%; vertical-align: middle; }
+.mystery-howto-art { flex-shrink: 0; width: 88px; height: 66px; border-radius: 10px; object-fit: cover; }
 .mystery-howto { display: grid; gap: 8px; margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.65; }
 .mystery-clock { display: grid; justify-items: center; gap: 8px; margin: 0; }
 .mystery-clock svg { width: min(200px, 60%); height: auto; }
@@ -271,6 +274,9 @@
 .mystery-order li { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; border-radius: 14px; background: #fff; }
 .mystery-order strong { flex: 1; min-width: 0; font-size: 14px; }
 .mystery-order-rank { flex-shrink: 0; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #fff4cc; color: #94700a; font-size: 12px; font-weight: 800; }
+.mystery-order-rank.is-slot { width: auto; min-width: 24px; padding: 0 8px; border-radius: 12px; white-space: nowrap; }
+.mystery-preview { display: grid; gap: 4px; margin: 0; padding: 10px 12px; border-radius: 14px; border: 2px dashed #d8c8f4; background: #faf7ff; font-size: 13px; line-height: 1.6; }
+.mystery-preview strong { color: #6a4fb8; font-size: 12px; }
 .mystery-order button { flex-shrink: 0; width: 44px; height: 44px; border-radius: 12px; background: #eee8fc; color: #6a4fb8; font-size: 14px; }
 .mystery-order button:disabled { opacity: .35; }
 .mystery-steps li { display: grid; gap: 6px; justify-items: start; padding: 12px 14px; border-radius: 14px; background: #fff; font-size: 14px; line-height: 1.6; }

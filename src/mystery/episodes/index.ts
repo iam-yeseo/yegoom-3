@@ -1,12 +1,33 @@
-// Season 1, in order. Display data only: no answers live in these files.
+// Both seasons, in order. Display data only: no answers live in these files.
 import { EP01 } from "./ep01.public";
 import { EP02 } from "./ep02.public";
 import { EP03 } from "./ep03.public";
 import { EP04 } from "./ep04.public";
 import { EP05 } from "./ep05.public";
 import { EP06 } from "./ep06.public";
+import { EP07 } from "./ep07.public";
+import { EP08 } from "./ep08.public";
+import { EP09 } from "./ep09.public";
+import { EP10 } from "./ep10.public";
+import { EP11 } from "./ep11.public";
+import { EP12 } from "./ep12.public";
 import type { EpisodePublic } from "./types";
 
-export const SEASON = { title: "시즌 1", subtitle: "빈칸에 남겨진 초대장" };
-export const EPISODES_PUBLIC: readonly EpisodePublic[] = [EP01, EP02, EP03, EP04, EP05, EP06];
+export interface Season {
+  id: string;
+  title: string;
+  subtitle: string;
+  about: string;
+  episodes: readonly EpisodePublic[];
+  /** Season 1 only: the photo that opens once every hidden ending of the season is found. */
+  gallery: boolean;
+}
+export const SEASONS: readonly Season[] = [
+  { id: "s1", title: "시즌 1", subtitle: "빈칸에 남겨진 초대장", gallery: true, episodes: [EP01, EP02, EP03, EP04, EP05, EP06],
+    about: "방을 조사해 사건을 풀어 가는 여섯 편의 이야기예요. 앞 편을 클리어하면 다음 편이 열려요." },
+  { id: "s2", title: "시즌 2", subtitle: "오늘 저녁, 골목극장", gallery: false, episodes: [EP07, EP08, EP09, EP10, EP11, EP12],
+    about: "환영 행사 일주일 뒤, 사진 한 장으로 시작하는 시장 골목의 여섯 편이에요. 시즌 1 마지막 편을 클리어하면 열려요." },
+];
+export const EPISODES_PUBLIC: readonly EpisodePublic[] = SEASONS.flatMap(season => season.episodes);
 export const episodePublic = (id: string) => EPISODES_PUBLIC.find(episode => episode.episodeId === id);
+export const seasonOf = (id: string) => SEASONS.find(season => season.episodes.some(episode => episode.episodeId === id))!;

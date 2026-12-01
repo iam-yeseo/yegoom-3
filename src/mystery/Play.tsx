@@ -3,7 +3,7 @@ import { stepMark } from "../../shared/mystery/engine";
 import { SCENE_ORDER, type MysteryAction, type MysteryView, type PuzzleId, type SceneId } from "../../shared/mystery/types";
 import { PlayShell } from "../components/PlayShell";
 import { formatTime } from "../format";
-import { ItemIcon, artOf } from "./art";
+import { HowToLine, ItemIcon, artOf } from "./art";
 import type { MysteryClient } from "./client";
 import { DeductionPanel } from "./DeductionPanel";
 import { MysteryDialog } from "./Dialog";
@@ -235,7 +235,7 @@ export function Play({ episode, client, view, intro, replayed, persistent, onVie
     </div>}>
     {modal && <MysteryDialog title={title} viewKey={viewKey} onClose={close}>
       {modal.kind === "intro" && introPage && <div className="mystery-inspect">
-        {introPage.list ? <ol className="mystery-howto">{introPage.lines.map(line => <li key={line}>{line}</li>)}</ol> : introPage.lines.map(line => <p key={line}>{line}</p>)}
+        {introPage.list ? <ol className="mystery-howto">{introPage.lines.map((line, index) => <li key={line}><HowToLine index={index} text={line} /></li>)}</ol> : introPage.lines.map(line => <p key={line}>{line}</p>)}
         {introPage.quote && <blockquote className="mystery-paper">{introPage.quote}</blockquote>}
         {modal.page < episode.intro.length - 1
           ? <button type="button" className="primary-button" onClick={() => setModal({ kind: "intro", page: modal.page + 1 })}>다음</button>

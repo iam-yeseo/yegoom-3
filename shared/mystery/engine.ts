@@ -2,7 +2,7 @@
 // code judges a run in the browser preview and in the Worker.
 import {
   PUZZLE_IDS, SCENE_ORDER,
-  type Accepted, type Ending, type EpisodeRules, type Grant, type MysteryAction, type MysteryRun, type Outcome, type PuzzleAnswer, type PuzzleId, type PuzzleRule,
+  type Accepted, type Ending, type EpisodeRules, type Feedback, type Grant, type MysteryAction, type MysteryRun, type Outcome, type PuzzleAnswer, type PuzzleId, type PuzzleRule,
   type Rejected, type Requirement, type RequirementKind, type RunTotals, type SceneId, type Transition, type UseTarget,
 } from './types';
 
@@ -87,6 +87,16 @@ function judge(rule: PuzzleRule, answer: PuzzleAnswer, state: MysteryRun, rules:
       if (answer.clueIds.some(id => !state.evidenceIds.includes(id))) return 'not_owned';
       return answer.suspectId === rule.suspectId && sameSet(answer.clueIds, rule.clueIds) && answer.reasonId === rule.reasonId ? 'correct' : 'wrong';
     }
+    case 'claim': {
+      if (!('claimId' in answer) || typeof answer.claimId !== 'string' || !strings(answer.clueIds)) return 'invalid';
+      if (!(rules.claimIds ?? []).includes(answer.claimId) || answer.clueIds.some(id => !rules.clueIds.includes(id))) return 'unknown';
+      if (answer.clueIds.some(id => !state.evidenceIds.includes(id))) return 'not_owned';
+      return answer.claimId === rule.claimId && sameSet(answer.clueIds, rule.clueIds) ? 'correct' : 'wrong';
+    }
+    case 'pick':
+      if (!('picks' in answer) || !strings(answer.picks) || new Set(answer.picks).size !== answer.picks.length || answer.picks.length !== rule.answer.length) return 'invalid';
+      if (answer.picks.some(id => !rule.options.includes(id))) return 'unknown';
+      return sameSet(answer.picks, rule.answer) ? 'correct' : 'wrong';
     case 'choice': {
       if (!('choices' in answer) || typeof answer.choices !== 'object' || answer.choices === null) return 'invalid';
       const fields = Object.keys(rule.answers), given = answer.choices;
@@ -99,6 +109,21 @@ function judge(rule: PuzzleRule, answer: PuzzleAnswer, state: MysteryRun, rules:
     default:
       return 'invalid';
   }
+}
+
+/** Whether a feedback entry describes this (wrong) answer: every condition it names has to hold. */
+function fits(entry: Feedback, answer: PuzzleAnswer, rule: PuzzleRule): boolean {
+  const choices = 'choices' in answer ? answer.choices : undefined, order = 'order' in answer ? answer.order : undefined;
+  const checks: boolean[] = [];
+  if (entry.code !== undefined) checks.push('code' in answer && answer.code === entry.code);
+  if (entry.suspectId !== undefined) checks.push('suspectId' in answer && answer.suspectId === entry.suspectId);
+  if (entry.claimId !== undefined) checks.push('claimId' in answer && answer.claimId === entry.claimId);
+  if (entry.clueId !== undefined) checks.push('clueIds' in answer && answer.clueIds.includes(entry.clueId));
+  if (entry.when !== undefined) checks.push(!!choices && Object.entries(entry.when).every(([field, option]) => choices[field] === option));
+  if (entry.wrongField !== undefined) checks.push(!!choices && rule.kind === 'choice' && choices[entry.wrongField] !== rule.answers[entry.wrongField]);
+  if (entry.wrongAt !== undefined) checks.push(!!order && rule.kind === 'order' && order[entry.wrongAt] !== rule.sequence[entry.wrongAt]);
+  if (entry.picked !== undefined) checks.push('picks' in answer && answer.picks.includes(entry.picked));
+  return checks.length > 0 && checks.every(Boolean);
 }
 
 /** Applies one action. The input run is never mutated; a refused action
@@ -177,7 +202,7 @@ export function transition(state: MysteryRun, action: MysteryAction, rules: Epis
       if (missing.length) return reject(state, 'unmet', missing);
       if (verdict === 'wrong') {
         const wrongAttempts = { ...state.wrongAttempts, [puzzleId]: (state.wrongAttempts[puzzleId] ?? 0) + 1 };
-        const note = rule.feedback?.find(entry => 'code' in answer && entry.code === answer.code || 'suspectId' in answer && entry.suspectId === answer.suspectId)?.text;
+        const note = rule.feedback?.find(entry => fits(entry, answer, rule))?.text;
         return { state: { ...state, wrongAttempts }, outcome: note ? { ok: false, reason: 'wrong', note } : { ok: false, reason: 'wrong' } };
       }
       return done(solve(state, puzzleId, rule.grants, outcome));
@@ -213,6 +238,8 @@ function parseAnswer(answer: unknown): PuzzleAnswer | null {
   if (typeof answer.code === 'string') return answer.code.length <= 16 ? { code: answer.code } : null;
   if (text(answer.step)) return { step: answer.step };
   if (texts(answer.order)) return { order: [...answer.order] };
+  if (texts(answer.picks)) return { picks: [...answer.picks] };
+  if (text(answer.claimId)) return texts(answer.clueIds) ? { claimId: answer.claimId, clueIds: [...answer.clueIds] } : null;
   if (isRecord(answer.choices)) {
     const entries = Object.entries(answer.choices);
     return entries.length <= 16 && entries.every(([field, option]) => text(field) && text(option)) ? { choices: Object.fromEntries(entries) as Record<string, string> } : null;

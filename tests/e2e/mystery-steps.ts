@@ -31,12 +31,12 @@ export async function choose(page: Page, field: string, option: string) {
   await dialog(page).locator('.mystery-field').filter({ hasText: field }).getByRole('radio', { name: option, exact: true }).click();
 }
 /** Puts the cards of an order puzzle into the given order with the up buttons, then confirms. */
-export async function arrange(page: Page, labels: string[]) {
+export async function arrange(page: Page, labels: string[], submit = '순서 확인') {
   for (const [index, label] of labels.entries()) {
     const at = async () => (await dialog(page).locator('.mystery-order li strong').allTextContents()).indexOf(label);
     for (let position = await at(); position > index; position = await at()) await dialog(page).getByRole('button', { name: `${label} 위로` }).click();
   }
-  await dialog(page).getByRole('button', { name: '순서 확인' }).click();
+  await dialog(page).getByRole('button', { name: submit }).click();
 }
 /** Reads every record in the notebook that has not been read yet. */
 export async function readAll(page: Page) {

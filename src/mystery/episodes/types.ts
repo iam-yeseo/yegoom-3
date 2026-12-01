@@ -4,7 +4,8 @@
 import type { Hotspot, PuzzleId, SceneId } from "../../../shared/mystery/types";
 
 export type SymbolGlyph = "star" | "moon" | "heart";
-export interface ChoiceField { id: string; label: string; options: readonly { id: string; label: string; note?: string }[] }
+export interface ChoiceOption { id: string; label: string; note?: string }
+export interface ChoiceField { id: string; label: string; options: readonly ChoiceOption[] }
 /** What a hotspot's dialog offers besides its text. Each is one of a fixed set of views. */
 export type Widget =
   | { kind: "clock"; hour: number; minute: number; label: string }
@@ -12,8 +13,13 @@ export type Widget =
   | { kind: "statements" }
   | { kind: "code"; puzzleId: PuzzleId; length: number }
   /** One option per field. `pieces` are items whose text is laid out here once held. */
-  | { kind: "choice"; puzzleId: PuzzleId; fields: readonly ChoiceField[]; submit: string; wrong?: string; pieces?: readonly string[] }
-  | { kind: "order"; puzzleId: PuzzleId; cards: readonly { id: string; label: string }[]; wrong?: string }
+  | { kind: "choice"; puzzleId: PuzzleId; fields: readonly ChoiceField[]; submit: string; wrong?: string; pieces?: readonly string[];
+      /** What the player would see with these fields set, before submitting: `frames` is keyed by the chosen option ids joined with "|". */
+      preview?: { fields: readonly string[]; label: string; frames: Readonly<Record<string, string>> } }
+  /** `slots` names the places instead of 1, 2, 3. */
+  | { kind: "order"; puzzleId: PuzzleId; cards: readonly { id: string; label: string }[]; wrong?: string; slots?: readonly string[]; submit?: string }
+  /** Exactly `count` of the options, in any order. */
+  | { kind: "pick"; puzzleId: PuzzleId; options: readonly ChoiceOption[]; count: number; submit: string; wrong?: string }
   | { kind: "steps"; puzzleId: PuzzleId; steps: readonly { id: string; label: string; done: string }[] };
 export interface HotspotView {
   title: string;
@@ -26,8 +32,9 @@ export interface HotspotView {
   quotes?: readonly string[];
   table?: { caption: string; head?: readonly string[]; rows: readonly (readonly string[])[] };
   widget?: Widget;
-  /** This hotspot is the way out (its widget is the last puzzle). `needsUse`: an item has to be used on it first. */
-  exit?: { needsUse?: boolean; panel?: readonly string[]; unlocked: readonly string[] };
+  /** This hotspot is the way out (its widget is the last puzzle). `needsUse`: an item has to be used on it first.
+   * `confirm`: solving it does not leave at once; the player reads the result and leaves with this button. */
+  exit?: { needsUse?: boolean; panel?: readonly string[]; unlocked: readonly string[]; confirm?: string };
 }
 /** Where a wall clock's blank face sits in its scene's picture: centre and
  * radius as fractions of the frame's width (cy of its height). */
@@ -47,7 +54,8 @@ export interface EpisodePublic {
   views: Record<string, HotspotView>;
   clock?: ClockSpot;
   suspects: readonly { id: string; name: string; role: string; statement: string }[];
-  deduction: { question: string; wrong: string; reasonLabel?: string; reasons?: readonly { id: string; label: string }[] };
+  /** `claims`: the case proves what happened, so a conclusion is chosen instead of a person. */
+  deduction: { question: string; wrong: string; reasonLabel?: string; reasons?: readonly { id: string; label: string }[]; claims?: readonly { id: string; label: string }[] };
   exitLocked: string;
   leaveNotice: string;
   hintTopics: Record<PuzzleId, string>;
@@ -71,8 +79,17 @@ export const PEOPLE = {
   tori: { name: "토리", role: "포장 담당" },
   yeoul: { name: "여울", role: "기록 담당" },
   gaon: { name: "가온", role: "행사 총괄" },
+  guest: { name: "손님", role: "두 번째로 온 손님" },
+  danchu: { name: "단추", role: "시장 인형극 단장" },
+  photo_owner: { name: "사진관 주인", role: "시장 사진관" },
+  bakery_owner: { name: "빵집 주인", role: "시장 빵집" },
+  old_viewer: { name: "옛 관객", role: "첫 공연을 본 사람" },
+  stationer: { name: "문방구 주인", role: "시장 문방구" },
+  laundry_owner: { name: "세탁소 주인", role: "시장 세탁소" },
+  laundry_daughter: { name: "세탁소 딸", role: "세탁소 주인의 딸" },
 } as const;
-export const person = (id: keyof typeof PEOPLE, statement: string) => ({ id, ...PEOPLE[id], statement });
+/** One person's card. `role` replaces the usual one where an episode sees the person differently. */
+export const person = (id: keyof typeof PEOPLE, statement: string, role?: string) => ({ id, ...PEOPLE[id], ...(role ? { role } : {}), statement });
 const SCENE_NAMES: Record<SceneId, string> = { north: "북쪽", east: "동쪽", south: "남쪽", west: "서쪽" };
 export const scenes = (captions: Record<SceneId, string>) =>
   Object.fromEntries((Object.keys(SCENE_NAMES) as SceneId[]).map(id => [id, { name: SCENE_NAMES[id], caption: captions[id] }])) as EpisodePublic["scenes"];
