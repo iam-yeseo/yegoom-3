@@ -2852,3 +2852,26 @@ em.ring::after {
 .achievement-reward { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 800; color: var(--muted); white-space: nowrap; }
 .achievement-reward.claimed { color: #2e8c6e; }
 .achievement-row.locked .achievement-reward .coin { filter: grayscale(1); opacity: .6; }
+
+/* The bottom-sheet dialog that hosts .kuji-sheet. Shared by the kuji, the shop's
+   purchase confirm (PurchaseConfirm.tsx) and stock trades, so it lives in the
+   stylesheet every screen loads, not with one lazily loaded screen. */
+.kuji-modal {
+  position: fixed;
+  top: auto;
+  bottom: 0;
+  margin: 0 auto;
+  padding: 0;
+  width: min(100%, var(--app-width));
+  max-width: 100%;
+  max-height: calc(100% - 24px);
+  border: 0;
+  border-radius: 28px 28px 0 0;
+  color: #3a3340;
+  background: transparent;
+  overflow: auto;
+}
+.kuji-modal::backdrop { background: rgba(58, 51, 64, .28); }
+.kuji-modal .kuji-sheet { width: 100%; }
+.kuji-modal h2 { font-size: var(--fs-sheet-title); margin: 0; }
+.kuji-modal .primary-button { width: 100%; }
