@@ -1947,13 +1947,14 @@ test('catchmind image URLs decode once, stay out of polls and reuse private HTTP
   });
   await freezeBrowserClock(page);
   const loaded = page.waitForResponse(response => response.url() === imageUrl);
+  const picture = page.locator('.pg-picture img');
   await page.goto('/#/play/catchmind');
+  await revealPausedScreen(page, picture);
   const response = await loaded;
   expect(response.headers()['content-type']).toMatch(/^image\/(png|webp)/);
   expect(response.headers()['cache-control']).toContain('private');
   expect(response.headers()['cache-control']).toContain('immutable');
   expect(response.headers()['vary']).toContain('Cookie');
-  const picture = page.locator('.pg-picture img');
   await expect(picture).toHaveAttribute('src', imagePath);
   await expect.poll(() => picture.evaluate(element => {
     const image = element as HTMLImageElement;
@@ -1976,9 +1977,10 @@ test('catchmind image URLs decode once, stay out of polls and reuse private HTTP
     expect(transfers).toHaveLength(1);
   }
   await page.goto('/#/profile');
-  await expect(page.locator('.profile-summary')).toBeVisible();
+  await revealPausedScreen(page, page.locator('.profile-summary'));
   await expect(picture).toHaveCount(0);
   await page.goto('/#/play/catchmind');
+  await revealPausedScreen(page, picture);
   await expect.poll(() => picture.evaluate(element => {
     const image = element as HTMLImageElement;
     return image.complete && image.naturalWidth > 0 && image.naturalWidth === image.naturalHeight;
@@ -2010,7 +2012,9 @@ test('touch feedback appears above native dialogs without intercepting focus or 
   const requests: string[] = [];
   await page.route('**/api/**', route => { requests.push(route.request().url()); return route.abort(); });
   await page.goto('/#/preview/play/kuji');
-  await page.getByRole('button', { name: 'A상 보상 보기', exact: true }).click();
+  const showPrize = page.getByRole('button', { name: 'A상 보상 보기', exact: true });
+  await revealPausedScreen(page, showPrize);
+  await showPrize.click();
   const dialog = page.getByRole('dialog', { name: 'A상 보상', exact: true });
   const heading = dialog.getByRole('heading', { name: 'A상 보상', exact: true });
   await heading.click({ trial: true });
