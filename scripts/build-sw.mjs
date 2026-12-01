@@ -10,17 +10,32 @@ async function walk(path) {
 }
 
 const manifest = JSON.parse(await readFile(join(dir, '.vite/manifest.json'), 'utf8'));
-const visited = new Set();
-const shell = new Set(['/', '/splash.js', '/register-sw.js', '/manifest.webmanifest']);
-function addModule(key) {
-  if (visited.has(key)) return;
-  visited.add(key);
-  const chunk = manifest[key];
-  shell.add('/' + chunk.file);
-  for (const css of chunk.css ?? []) shell.add('/' + css);
-  for (const dependency of chunk.imports ?? []) addModule(dependency);
+// A screen's new entry and static dependencies are enough to reopen it. Optional dynamic imports
+// are restored separately when that code was actually loaded before the update.
+function moduleFiles(entry) {
+  const files = new Set();
+  function visit(key) {
+    const chunk = manifest[key];
+    const file = '/' + chunk.file;
+    if (files.has(file)) return;
+    files.add(file);
+    for (const asset of [...chunk.css ?? [], ...chunk.assets ?? []]) files.add('/' + asset);
+    for (const dependency of chunk.imports ?? []) visit(dependency);
+  }
+  visit(entry);
+  return [...files];
 }
-addModule('index.html');
+const shell = new Set(['/', '/splash.js', '/register-sw.js', '/manifest.webmanifest', ...moduleFiles('index.html')]);
+const entries = {}, entryFiles = {};
+const chunks = Object.entries(manifest).filter(([, chunk]) => chunk.isEntry || chunk.isDynamicEntry);
+for (const [key, chunk] of chunks) {
+  // Shared Rollup chunks can represent a dynamic entry without a facade source (e.g. Mystery).
+  // Its unique logical name survives content hashing. Ambiguous names cannot identify a prior route.
+  const id = chunk.src ?? (chunk.name && chunks.filter(([, other]) => other.name === chunk.name).length === 1 ? 'chunk:' + chunk.name : null);
+  if (!id) continue;
+  entries['/' + chunk.file] = id;
+  entryFiles[id] = moduleFiles(key);
+}
 const revisions = {};
 for (const file of (await walk(dir)).sort()) {
   const path = relative(dir, file);
@@ -33,19 +48,28 @@ for (const file of (await walk(dir)).sort()) {
 const worker = `
 const FILES = ${JSON.stringify([...shell])};
 const revisions = ${JSON.stringify(revisions)};
+const entries = ${JSON.stringify(entries)};
+const entryFiles = ${JSON.stringify(entryFiles)};
 const revisionPath = '/.yegoom-cache-revisions';
 const known = path => Object.hasOwn(revisions, path);
 async function install() {
   const cache = await caches.open(CACHE);
-  const oldName = (await caches.keys()).filter(key => key.startsWith('yegoom3-') && key !== CACHE).at(-1);
-  const previous = oldName ? await caches.open(oldName) : null;
-  const revisionList = await previous?.match(revisionPath);
-  const old = revisionList ? await revisionList.json() : {};
+  // A failed installation can leave a partially populated cache, so use a completed revision index.
+  let previous, metadata;
+  for (const name of (await caches.keys()).reverse()) {
+    if (!name.startsWith('yegoom3-') || name === CACHE) continue;
+    const candidate = await caches.open(name), marker = await candidate.match(revisionPath);
+    if (marker) { previous = candidate; metadata = await marker.json(); break; }
+  }
+  const old = metadata?.revisions ?? metadata ?? {};
   const paths = new Set(FILES);
-  if (revisionList) {
+  if (previous) {
     for (const request of await previous.keys()) {
       const path = new URL(request.url).pathname;
-      if (known(path) && old[path] === revisions[path]) paths.add(path);
+      // Preserve access to a visited asset after activation, including its new contents when its URL is stable.
+      if (known(path)) paths.add(path);
+      const priorEntry = metadata.entries?.[path];
+      for (const file of entryFiles[priorEntry] ?? []) paths.add(file);
     }
   }
   await Promise.all([...paths].map(async path => {
@@ -55,7 +79,7 @@ async function install() {
     }
     await cache.add(new Request(path, { cache: 'reload' }));
   }));
-  await cache.put(revisionPath, new Response(JSON.stringify(revisions)));
+  await cache.put(revisionPath, new Response(JSON.stringify({ revisions, entries })));
 }
 self.addEventListener('install', event => event.waitUntil(install()));
 self.addEventListener('activate', event => {
