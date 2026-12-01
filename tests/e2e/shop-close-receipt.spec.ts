@@ -70,7 +70,7 @@ test('a slot spin stored at 23:49:59 is shown when its request is retried after 
   expect((await clock.get<SlotResponse>('/api/shop/slot')).slot.recent.map(spin => spin.id)).toEqual([stored[0]!.id]);
   // Past midnight the same request is still only that one spin.
   await clock.moveTo(NEXT_DAY);
-  const again = await page.request.post(`${clock.origin}/api/shop/slot`, { headers: { Origin: clock.origin }, data: spins.sent[0] });
+  const again = await page.request.post(`${clock.origin}/api/shop/slot`, { headers: { Origin: clock.origin, 'X-Expected-User-Id': 'e2e-min' }, data: spins.sent[0] });
   expect(((await again.json()) as SlotResponse).spin).toMatchObject({ id: stored[0]!.id, requestId: spins.sent[0]!.requestId });
   expect((await clock.get<SlotResponse>('/api/shop/slot')).slot.recent.map(spin => spin.id)).toEqual([stored[0]!.id]);
 });

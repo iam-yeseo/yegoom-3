@@ -1,5 +1,7 @@
+import { ADMIN_GRANT_SQL, grantBindings, AdminAccessError, type AdminGrant } from './admin-grant';
 import Anthropic from '@anthropic-ai/sdk';
 import OpenAI from 'openai';
+import { reserveAiCall, settleAiCall } from './ai-budget';
 import { AI_RULES } from '../shared/balance';
 import { STOCKS, stockInfo, type Ticker } from '../shared/stocks';
 import { kstTimestamp, tradesOn } from '../shared/market-calendar';
@@ -11,7 +13,7 @@ import { PHASES } from '../shared/stock-lifecycle';
  * only writes its headline and body. Anything missing, refused, malformed, over
  * budget or switched off falls back to the template article. */
 export interface AiUsage { input: number; output: number; cacheWrite: number; cacheRead: number }
-export interface AiResult { text: string | null; refused: boolean; fallback: boolean; usage: AiUsage }
+export interface AiResult { text: string | null; refused: boolean; fallback: boolean; usage: AiUsage | null }
 export type AiWriter = (request: { system: string; prompt: string; schema: Record<string, unknown> }) => Promise<AiResult>;
 /** The engine the administrator picked: Claude (Anthropic) or OpenAI. */
 export type AiProvider = 'anthropic' | 'openai';
@@ -24,7 +26,7 @@ export function aiWriters(keys: { anthropic?: string; openai?: string }): AiWrit
 /** OpenAI writer: Chat Completions with a strict JSON schema, medium reasoning
  * effort and automatic prompt caching (the stable system prompt comes first). */
 export function openaiWriter(apiKey: string): AiWriter {
-  const client = new OpenAI({ apiKey, timeout: AI_RULES.timeoutMs, maxRetries: 1 });
+  const client = new OpenAI({ apiKey, timeout: AI_RULES.timeoutMs, maxRetries: 0 });
   return async ({ system, prompt, schema }) => {
     const response = await client.chat.completions.create({
       model: AI_RULES.openai.model,
@@ -34,7 +36,7 @@ export function openaiWriter(apiKey: string): AiWriter {
       response_format: { type: 'json_schema', json_schema: { name: 'stock_news', strict: true, schema } },
     });
     const cached = response.usage?.prompt_tokens_details?.cached_tokens ?? 0;
-    const usage: AiUsage = { input: (response.usage?.prompt_tokens ?? 0) - cached, output: response.usage?.completion_tokens ?? 0, cacheWrite: 0, cacheRead: cached };
+    const usage: AiUsage | null = response.usage ? { input: response.usage.prompt_tokens - cached, output: response.usage.completion_tokens, cacheWrite: 0, cacheRead: cached } : null;
     const message = response.choices[0]?.message;
     if (!message || message.refusal) return { text: null, refused: true, fallback: false, usage };
     return { text: message.content, refused: false, fallback: false, usage };
@@ -44,7 +46,7 @@ export function openaiWriter(apiKey: string): AiWriter {
 /** The real writer: Claude Opus 5.5, medium effort, structured JSON output, the
  * server-side refusal fallback, and a cached stable system prompt. */
 export function anthropicWriter(apiKey: string): AiWriter {
-  const client = new Anthropic({ apiKey, timeout: AI_RULES.timeoutMs, maxRetries: 1 });
+  const client = new Anthropic({ apiKey, timeout: AI_RULES.timeoutMs, maxRetries: 0 });
   return async ({ system, prompt, schema }) => {
     const response = await client.beta.messages.create({
       model: AI_RULES.model,
@@ -70,11 +72,11 @@ export function costMicroUsd(usage: AiUsage, fallback = false, provider: AiProvi
   const price = priceOf(provider, fallback);
   return Math.ceil(usage.input * price.input + usage.output * price.output + usage.cacheWrite * price.cacheWrite + usage.cacheRead * price.cacheRead);
 }
-/** Worst case before a call: every prompt character an uncached (or cache-written)
- * token, plus the full output allowance (for Claude at the fallback rates). */
-export function estimateMicroUsd(system: string, prompt: string, provider: AiProvider = 'anthropic'): number {
+/** Bound input tokens by UTF-8 bytes including structured output and request framing. */
+export function estimateMicroUsd(system: string, prompt: string, provider: AiProvider = 'anthropic', schema?: Record<string, unknown>, maxOutput: number = AI_RULES.maxTokens): number {
   const price = priceOf(provider, true);
-  return Math.ceil((system.length + prompt.length) * Math.max(price.input, price.cacheWrite) + AI_RULES.maxTokens * price.output);
+  const bytes = new TextEncoder().encode(system + prompt + (schema ? JSON.stringify(schema) : '')).byteLength;
+  return Math.ceil((bytes + 256) * Math.max(price.input, price.cacheWrite) + maxOutput * price.output);
 }
 
 export interface AiStatus {
@@ -98,15 +100,15 @@ export async function readAiStatus(db: D1Database, date: string, keys: Record<Ai
     month: month!.results[0] as AiStatus['month'] };
 }
 /** Administrator AI settings: the switch and/or the engine. */
-export async function saveAiSettings(db: D1Database, userId: string, input: { enabled?: boolean; provider?: AiProvider }, now: number): Promise<void> {
-  const write = (key: string, value: string) => db.prepare(`INSERT INTO stock_settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
+export async function saveAiSettings(db: D1Database, admin: AdminGrant, input: { enabled?: boolean; provider?: AiProvider }, now: number): Promise<void> {
+  const write = (key: string, value: string) => db.prepare(`INSERT INTO stock_settings (key, value, updated_by, updated_at) SELECT ?, ?, ?, ? WHERE ${ADMIN_GRANT_SQL}
     ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`)
-    .bind(key, value, userId, new Date(now).toISOString());
+    .bind(key, value, admin.id, new Date(now).toISOString(), ...grantBindings(admin));
   const statements = [
     ...(input.enabled === undefined ? [] : [write('ai_enabled', input.enabled ? '1' : '0')]),
     ...(input.provider === undefined ? [] : [write('ai_provider', input.provider)]),
   ];
-  if (statements.length) await db.batch(statements);
+  if (statements.length && !(await db.batch(statements))[0]!.meta.changes) throw new AdminAccessError();
 }
 
 const BANNED = ['사세요', '파세요', '사라', '팔아라', '매수하세요', '매도하세요', '매수 추천', '매도 추천', '투자하세요', '추천 종목', '씨발', '시발', '병신', '좆', '개새', '지랄'];
@@ -188,20 +190,15 @@ async function callAi(db: D1Database, writers: AiWriters, date: string, system: 
   const writer = writers[settings.provider];
   // Off, or the chosen engine has no key: templates (never silently switch engines).
   if (!settings.enabled || !writer) return null;
-  const spent = await db.prepare('SELECT cost_micro_usd FROM ai_usage WHERE date = ?').bind(date).first<number>('cost_micro_usd') ?? 0;
-  if (spent + estimateMicroUsd(system, prompt, settings.provider) > AI_RULES.dailyCapMicroUsd) return null;
+  const id = crypto.randomUUID();
+  if (!await reserveAiCall(db, id, date, estimateMicroUsd(system, prompt, settings.provider, schema))) return null;
   let result: AiResult;
   try { result = await writer({ system, prompt, schema }); }
   catch (error) {
     console.error('AI news call failed', error instanceof Error ? error.name : 'UnknownError');
     return null;
   }
-  const cost = costMicroUsd(result.usage, result.fallback, settings.provider);
-  await db.prepare(`INSERT INTO ai_usage (date, calls, input_tokens, output_tokens, cache_write_tokens, cache_read_tokens, cost_micro_usd)
-    VALUES (?, 1, ?, ?, ?, ?, ?) ON CONFLICT (date) DO UPDATE SET calls = calls + 1, input_tokens = input_tokens + excluded.input_tokens,
-      output_tokens = output_tokens + excluded.output_tokens, cache_write_tokens = cache_write_tokens + excluded.cache_write_tokens,
-      cache_read_tokens = cache_read_tokens + excluded.cache_read_tokens, cost_micro_usd = cost_micro_usd + excluded.cost_micro_usd`)
-    .bind(date, result.usage.input, result.usage.output, result.usage.cacheWrite, result.usage.cacheRead, cost).run();
+  if (result.usage) await settleAiCall(db, id, result.usage, costMicroUsd(result.usage, result.fallback, settings.provider));
   if (result.refused || !result.text) return null;
   try { return JSON.parse(result.text) as unknown; } catch { return null; }
 }

@@ -1,5 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
-import { Miniflare } from 'miniflare';
+import type { Miniflare } from 'miniflare';
+import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { TOILET_RULES } from '../shared/balance';
 import { scoreSource } from '../shared/ranking-periods';
@@ -45,7 +46,7 @@ const scores = (roundId: string) => db.prepare('SELECT user_id, amount, reason, 
   .all<{ user_id: string; amount: number; reason: string; reference: string }>().then(result => result.results);
 
 beforeAll(async () => {
-  mf = new Miniflare({ modules: true, script: 'export default { fetch() { return new Response("") } }', compatibilityDate: '2026-08-06', d1Databases: ['DB'] });
+  mf = createLocalD1();
   db = await mf.getD1Database('DB');
   await migrate(db);
 });
@@ -71,6 +72,21 @@ describe('변기 폭파 server', () => {
     // The 오전 round started one seat earlier.
     const morning = await read('min', Date.parse('2026-11-23T01:00:00Z'));
     expect(morning.toilet.current!.order.map(person => person.id)).toEqual([round.order[2]!.id, round.order[0]!.id, round.order[1]!.id]);
+  });
+
+  it('acknowledges a completed push after the next player has already taken their turn', async () => {
+    const db = d1();
+    const round = (await read()).toilet.current!;
+    const interleaved = {
+      prepare: (sql: string) => db.prepare(sql),
+      batch: async (statements: D1PreparedStatement[]) => {
+        const result = await db.batch(statements);
+        await pushTurn();
+        return result;
+      },
+    } as D1Database;
+    const response = await toiletRoute(interleaved, player(round.turn!.id), 'push', 'POST', { roundId: round.id, pushes: 0 }, new Date(NOW), undefined, SAFE) as ToiletResponse;
+    expect(response.toilet.current!.pushes).toHaveLength(2);
   });
 
   it('takes turns, raises the chance, and never lets the wrong player or a stale screen push', async () => {

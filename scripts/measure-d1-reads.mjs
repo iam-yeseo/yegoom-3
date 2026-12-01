@@ -10,7 +10,7 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import { Miniflare } from 'miniflare';
+import { createLocalD1 } from './local-d1.mjs';
 
 const SECRET = 'measure-only-stock-seed-secret-2026';
 const kst = (date, time) => Date.parse(`${date}T${time}:00+09:00`);
@@ -31,7 +31,7 @@ rmSync(bundlePath, { force: true });
 const migrations = readdirSync('migrations').filter(file => file.endsWith('.sql')).sort();
 
 async function database() {
-  const instance = new Miniflare({ modules: true, script: 'export default { fetch() { return new Response("ok"); } };', compatibilityDate: '2026-08-06', d1Databases: ['DB'] });
+  const instance = createLocalD1();
   const db = await instance.getD1Database('DB');
   for (const file of migrations) {
     let statement = '';

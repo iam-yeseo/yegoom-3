@@ -2,16 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { Inventory, KujiPurchaseInput, KujiResponse, KujiState, LedgerEntry, LottoNotice, LottoPurchaseInput, LottoResponse, LottoState, ShopKind, ShopState, SpeettoPurchaseInput, SpeettoResponse, SpeettoState, SlotResponse, SlotSpinInput, SlotState, NicknameTagState, NicknameTagView, TagDrawInput, TagEvolveInput, TagResponse } from "../shared/types";
 import { LOTTO_RULES } from "../shared/balance";
 import { noticeDate } from "./lotto-notice";
-import { api, refusedByServer } from "./api";
+import { api, ApiFailure, refusedByServer } from "./api";
 import { createShopPreview } from "./shop-preview";
-import { createRequestGate } from "./shop-requests";
+import { createRequestGate, savedPending, type PendingPurchase } from "./shop-requests";
 
-export type PendingPurchase =
-  | { kind: "kuji"; input: KujiPurchaseInput }
-  | { kind: "lotto"; input: LottoPurchaseInput }
-  | { kind: "speetto"; input: SpeettoPurchaseInput }
-  | { kind: "slot"; input: SlotSpinInput }
-  | { kind: "tag"; input: TagDrawInput };
 type ShopResponse = ShopState | KujiResponse | LottoResponse | SpeettoResponse | SlotResponse | TagResponse;
 type ReadKind = ShopKind | "shop";
 /** Whether a write's answer already holds what a read of `kind` would fetch. */
@@ -49,18 +43,6 @@ export function useShop(): ShopContextValue {
   if (!value) throw new Error("ShopProvider is missing");
   return value;
 }
-function savedPending(key: string): PendingPurchase | null {
-  try {
-    const value = JSON.parse(sessionStorage.getItem(key) ?? "null") as PendingPurchase | null;
-    if (!value || typeof value.input?.requestId !== "string") return null;
-    if (value.kind === "kuji") return Number.isSafeInteger(value.input.boardId) && Array.isArray(value.input.positions) ? value : null;
-    if (value.kind === "lotto") return Array.isArray(value.input.numbers) && ["gold", "ticket"].includes(value.input.payment) ? value : null;
-    if (value.kind === "speetto") return ["gold", "ticket"].includes(value.input.payment) ? value : null;
-    if (value.kind === "slot" || value.kind === "tag") return value;
-    return null;
-  } catch { return null; }
-}
-
 /** The same screens consume server state or an isolated, serverless preview. */
 export function ShopProvider({ children, preview, accountKey, initial, previewGoldBonus, previewGameGold, previewAttendanceDate, transact, onPreviewChange, onServerRead }: {
   children: ReactNode;
@@ -151,7 +133,7 @@ export function ShopProvider({ children, preview, accountKey, initial, previewGo
     try {
       const engine = syncPreview();
       const next = engine ? engine.read(kind)
-        : await (kind ? api[kind]() : api.shop());
+        : await (kind ? api[kind](accountKey) : api.shop(accountKey));
       // An answer overtaken by a newer read or a write never replaces their state.
       if (!mounted.current || !read.current()) return;
       apply(next);
@@ -162,7 +144,7 @@ export function ShopProvider({ children, preview, accountKey, initial, previewGo
     } finally {
       read.end();
     }
-  }, [apply, syncPreview, gate]);
+  }, [accountKey, apply, syncPreview, gate]);
   /** One write at a time (callers check first). It overtakes any read in
    * flight; that read, or one asked for meanwhile, runs again afterwards unless
    * this write's answer already carries it (always, after a failure). */
@@ -198,31 +180,31 @@ export function ShopProvider({ children, preview, accountKey, initial, previewGo
       // the 23:50 close, for one, is checked after the receipt, so "closed" means
       // nothing was bought. A session that ended proves nothing (the purchase
       // may be stored), so the request waits for the next sign-in.
-      if (preview || refusedByServer(e)) remember(null);
+      if (preview || refusedByServer(e) && !(e instanceof ApiFailure && e.code === "ACCOUNT_CHANGED")) remember(null);
       if (mounted.current) setError(e instanceof Error ? e.message : "구매 결과를 확인하지 못했어요. 다시 확인해 주세요.");
       throw e;
     }
   }, [preview, remember, write, gate]);
   const buyKuji = useCallback((input: KujiPurchaseInput) => purchase({ kind: "kuji", input }, async () => {
     const engine = syncPreview();
-    return engine ? engine.buyKuji(input) : api.buyKuji(input);
-  }), [purchase, syncPreview]);
+    return engine ? engine.buyKuji(input) : api.buyKuji(input, accountKey);
+  }), [accountKey, purchase, syncPreview]);
   const buyLotto = useCallback((input: LottoPurchaseInput) => purchase({ kind: "lotto", input }, async () => {
     const engine = syncPreview();
-    return engine ? engine.buyLotto(input) : api.buyLotto(input);
-  }), [purchase, syncPreview]);
+    return engine ? engine.buyLotto(input) : api.buyLotto(input, accountKey);
+  }), [accountKey, purchase, syncPreview]);
   const buySpeetto = useCallback((input: SpeettoPurchaseInput) => purchase({ kind: "speetto", input }, async () => {
     const engine = syncPreview();
-    return engine ? engine.buySpeetto(input) : api.buySpeetto(input);
-  }), [purchase, syncPreview]);
+    return engine ? engine.buySpeetto(input) : api.buySpeetto(input, accountKey);
+  }), [accountKey, purchase, syncPreview]);
   const spinSlot = useCallback((input: SlotSpinInput) => purchase({ kind: "slot", input }, async () => {
     const engine = syncPreview();
-    return engine ? engine.spinSlot(input) : api.spinSlot(input);
-  }), [purchase, syncPreview]);
+    return engine ? engine.spinSlot(input) : api.spinSlot(input, accountKey);
+  }), [accountKey, purchase, syncPreview]);
   const drawTag = useCallback((input: TagDrawInput) => purchase({ kind: "tag", input }, async () => {
     const engine = syncPreview();
-    return engine ? engine.drawTag(input) : api.drawTag(input);
-  }), [purchase, syncPreview]);
+    return engine ? engine.drawTag(input) : api.drawTag(input, accountKey);
+  }), [accountKey, purchase, syncPreview]);
   /** Wearing, discarding and evolving are writes like a purchase (they end
    * through the same gate) but keep no pending request: their own screens ask
    * again. `failure` is the provider-level message, where one is shown. */
@@ -238,24 +220,24 @@ export function ShopProvider({ children, preview, accountKey, initial, previewGo
   }, [write, gate]);
   const equipTag = useCallback((tagId: string | null) => changeTags(async () => {
     const engine = syncPreview();
-    return engine ? engine.equipTag(tagId) : api.equipTag(tagId);
-  }, "별명 태그를 바꾸지 못했어요."), [changeTags, syncPreview]);
+    return engine ? engine.equipTag(tagId) : api.equipTag(tagId, accountKey);
+  }, "별명 태그를 바꾸지 못했어요."), [accountKey, changeTags, syncPreview]);
   const discardTag = useCallback((tagId: string) => changeTags(async () => {
     const engine = syncPreview();
-    return engine ? engine.discardTag(tagId) : api.discardTag(tagId);
-  }, "별명 태그를 버리지 못했어요."), [changeTags, syncPreview]);
+    return engine ? engine.discardTag(tagId) : api.discardTag(tagId, accountKey);
+  }, "별명 태그를 버리지 못했어요."), [accountKey, changeTags, syncPreview]);
   const evolveTag = useCallback((input: TagEvolveInput) => changeTags(async () => {
     const engine = syncPreview();
-    return engine ? engine.evolveTag(input) : api.evolveTag(input);
-  }), [changeTags, syncPreview]);
+    return engine ? engine.evolveTag(input) : api.evolveTag(input, accountKey);
+  }), [accountKey, changeTags, syncPreview]);
   const revealSpeetto = useCallback(async (ticketId: string) => {
     // Shown as scratched at once; the server copy only matters to other devices
     // and later visits, so a failed save is retried by the next reveal or read.
     setSpeetto(current => current && { tickets: current.tickets.map(ticket => ticket.id === ticketId ? { ...ticket, revealed: true } : ticket) });
     const engine = syncPreview();
     if (engine) { engine.revealSpeetto(ticketId); return; }
-    await api.revealSpeetto(ticketId).catch(() => {});
-  }, [syncPreview]);
+    await api.revealSpeetto(ticketId, accountKey).catch(() => {});
+  }, [accountKey, syncPreview]);
   const claimPreviewLaunchGift = useCallback(() => {
     const engine = syncPreview();
     if (!engine) throw new Error("미리보기에서만 사용할 수 있어요.");

@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { Miniflare } from 'miniflare';
+import type { Miniflare } from 'miniflare';
+import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ATTENDANCE_RULES, CLAW_RULES, KUJI_RULES } from '../shared/balance';
 import { defaultPredictionRules } from '../shared/game-settings';
@@ -28,7 +29,7 @@ const preserved = ['users', 'sessions', 'd1_migrations', 'claw_config', 'user_ph
   // and so is the achievements' limit-day watermark (0031).
   'notifications', 'achievements', 'achievement_scans',
   // The stock market (0015) starts after launch; a launch reset never touches it.
-  'stock_state', 'stock_ticks', 'stock_daily', 'stock_events', 'stock_news', 'stock_holdings', 'stock_trades', 'market_holidays', 'ai_usage', 'stock_settings',
+  'stock_state', 'stock_ticks', 'stock_daily', 'stock_events', 'stock_news', 'stock_holdings', 'stock_trades', 'market_holidays', 'ai_usage', 'ai_reservations', 'stock_settings',
   // Free-throw official sets (0026) are newer than the launch-era reset.
   'freethrow_sets',
   // Ranking result snapshots (0027) sit beside their settlement markers.
@@ -40,7 +41,7 @@ const preserved = ['users', 'sessions', 'd1_migrations', 'claw_config', 'user_ph
   // 변기 폭파 rounds (0037) and 초속 0cm runs (0038) as well.
   'toilet_rounds', 'subway_runs',
   // 예굼탐정단 runs and first-clear records (0039).
-  'mystery_runs', 'mystery_progress'];
+  'mystery_runs', 'mystery_progress', 'mystery_start_receipts'];
 const appendOnly = ['ledger_no_update', 'ledger_no_delete', 'inventory_no_update', 'inventory_no_delete'];
 const now = Date.parse('2026-11-02T00:00:00Z');
 const token = 'ca'.repeat(32);
@@ -83,7 +84,7 @@ describe('launch reset in an isolated local D1', () => {
 
   beforeEach(async () => {
     await worker?.dispose();
-    worker = new Miniflare({ modules: true, script, compatibilityDate: '2026-08-06', d1Databases: ['DB'] });
+    worker = createLocalD1({ script });
     db = await worker.getD1Database('DB');
     for (const migration of migrations) await db.batch(statements(migration.sql).map(sql => db.prepare(sql)));
     await db.prepare('CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)').run();
@@ -282,7 +283,7 @@ describe('launch profile additive migration', () => {
   });
   beforeEach(async () => {
     await instance?.dispose();
-    instance = new Miniflare({ modules: true, script: 'export default { fetch() { return new Response("schema test"); } };', compatibilityDate: '2026-08-06', d1Databases: ['DB'] });
+    instance = createLocalD1();
     database = await instance.getD1Database('DB');
     for (const sql of oldMigrations) await database.batch(statements(sql).map(statement => database.prepare(statement)));
     await database.prepare(`INSERT INTO users (id, username, display_name, password_hash, role)

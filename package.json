@@ -30,7 +30,7 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261030.1",
+    "@cloudflare/workers-types": "^5.20261129.1",
     "@playwright/test": "^1.56.1",
     "@types/node": "^24.10.0",
     "@types/react": "^19.2.0",
@@ -38,11 +38,11 @@
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^5.0.4",
     "concurrently": "^9.2.1",
-    "esbuild": "^0.27.0",
-    "miniflare": "^4.20260730.0",
+    "esbuild": "^0.28.2",
+    "miniflare": "^5.20261127.1-beta",
     "typescript": "^5.9.3",
     "vite": "^7.1.12",
-    "vitest": "^3.2.4",
-    "wrangler": "^4.45.0"
+    "vitest": "^4.1.12",
+    "wrangler": "^4.169.1"
   }
 }

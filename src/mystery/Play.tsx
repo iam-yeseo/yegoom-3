@@ -12,7 +12,7 @@ import { ClueDialog, EvidenceNotebook } from "./EvidenceNotebook";
 import { HintPanel } from "./HintPanel";
 import { InspectDialog } from "./InspectDialog";
 import { Inventory } from "./Inventory";
-import { gainsOf, itemName, type Modal, type PlayApi } from "./play";
+import { gainsOf, itemName, type Modal, type PlayApi } from "./play-model";
 import { RoomScene } from "./RoomScene";
 
 export const STORAGE_NOTE = "현재 기기에 저장되지 않아요. 화면을 닫으면 진행이 사라져요.";
@@ -33,6 +33,7 @@ export function Play({ episode, client, view, intro, replayed, persistent, onVie
   const [status, setStatus] = useState("");
   const handlers = useRef({ onView, onConflict, onFinished }); handlers.current = { onView, onConflict, onFinished };
   const viewRef = useRef(view); viewRef.current = view;
+  const live = useRef(true);
 
   // ── Active play time: counted while the page is visible, saved in batches.
   const clock = useRef({ last: performance.now(), pending: 0, sinceSave: 0, hidden: document.hidden });
@@ -47,22 +48,34 @@ export function Play({ episode, client, view, intro, replayed, persistent, onVie
   const sceneRef = useRef(sceneId);
   /** Play time not yet saved, handed to whichever save goes out next. */
   const takeTime = () => { const ms = clock.current.pending; clock.current.pending = 0; clock.current.sinceSave = 0; return ms; };
+  // Saves and actions share the same revision. Read the latest revision only after the preceding write finishes.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const enqueue = useCallback(<T,>(work: () => Promise<T>): Promise<T> => {
+    const next = queue.current.then(work);
+    queue.current = next.catch(() => undefined);
+    return next;
+  }, []);
   /** Saves the scene in view and the play time so far. Returns false when it could not be saved. */
-  const flush = useCallback(async (force = false): Promise<boolean> => {
+  const flush = useCallback((force = false): Promise<boolean> => enqueue(async () => {
     const addActiveMs = takeTime(), sceneId = sceneRef.current;
     if (!force && !addActiveMs && sceneId === viewRef.current.run.sceneId) return true;
     try {
-      const result = await client.keep({ sceneId, addActiveMs, force });
-      if (result.status === "ok") handlers.current.onView(result.view);
-      else if (result.status === "conflict") handlers.current.onConflict();
+      const result = await client.keep({ sceneId, addActiveMs, force }, run.runId);
+      if (result.status === "ok") {
+        if (live.current) handlers.current.onView(result.view);
+      } else {
+        clock.current.pending += addActiveMs;
+        if (live.current && result.status === "conflict") handlers.current.onConflict();
+      }
       return result.status === "ok";
     } catch {
       // Not saved (no connection): the time is kept for the next save.
       clock.current.pending += addActiveMs;
       return false;
     }
-  }, [client]);
+  }), [client, enqueue, run.runId]);
   useEffect(() => {
+    live.current = true;
     clock.current.last = performance.now(); clock.current.hidden = document.hidden;
     // Turning the room and the passing of time are saved together once a minute; every action saves at once.
     const timer = window.setInterval(() => { collect(); if (clock.current.sinceSave >= 60_000) void flush(); }, 1000);
@@ -70,19 +83,24 @@ export function Play({ episode, client, view, intro, replayed, persistent, onVie
     const visibility = () => { collect(); if (document.hidden) void flush(); };
     document.addEventListener("visibilitychange", visibility);
     window.addEventListener("pagehide", visibility);
-    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", visibility); window.removeEventListener("pagehide", visibility); collect(); void flush(); };
+    return () => { live.current = false; clearInterval(timer); document.removeEventListener("visibilitychange", visibility); window.removeEventListener("pagehide", visibility); collect(); void flush(); };
   }, [collect, flush]);
 
   /** Actions run one after another, so a quick second press never overtakes the first. */
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
   const act = useCallback<PlayApi["act"]>((action: MysteryAction) => {
-    const next = queue.current.then(async () => {
+    return enqueue(async () => {
       collect();
       const addActiveMs = takeTime();
       try {
-        const result = await client.act(action, crypto.randomUUID(), { sceneId: sceneRef.current, addActiveMs });
-        if (result.status !== "ok") { if (result.status === "conflict") handlers.current.onConflict(); return null; }
-        if (result.view.ending) handlers.current.onFinished(result.view); else handlers.current.onView(result.view);
+        const result = await client.act(action, crypto.randomUUID(), { sceneId: sceneRef.current, addActiveMs }, run.runId);
+        if (result.status !== "ok") {
+          clock.current.pending += addActiveMs;
+          if (live.current && result.status === "conflict") handlers.current.onConflict();
+          return null;
+        }
+        if (live.current) {
+          if (result.view.ending) handlers.current.onFinished(result.view); else handlers.current.onView(result.view);
+        }
         return { outcome: result.outcome, view: result.view };
       } catch (failure) {
         clock.current.pending += addActiveMs;
@@ -90,9 +108,7 @@ export function Play({ episode, client, view, intro, replayed, persistent, onVie
         return null;
       }
     });
-    queue.current = next.catch(() => null);
-    return next;
-  }, [client, collect]);
+  }, [client, collect, enqueue, run.runId]);
 
   const close = useCallback(() => setModal(null), []);
   const leave = useCallback(() => { if (viewRef.current.leaveNotice) setModal({ kind: "leave" }); else void act({ type: "finish" }); }, [act]);
@@ -108,7 +124,11 @@ export function Play({ episode, client, view, intro, replayed, persistent, onVie
     setSceneId(next); setStatus("");
   }, []);
   /** Leaving mid-run loses nothing: where the player stands and the time so far are saved first. */
-  const quit = () => { collect(); void flush().then(onQuit); };
+  const quit = async () => {
+    collect();
+    if (await flush()) onQuit();
+    else setStatus("진행을 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.");
+  };
   const [saving, setSaving] = useState(false);
   /** A save the player asked for. Every action is saved anyway; this also saves the scene and the time, and says so. */
   async function save() {

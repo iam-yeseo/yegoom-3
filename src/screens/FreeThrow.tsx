@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FREETHROW_RULES } from "../../shared/balance";
 import type { ShotInput, ShotResult } from "../../shared/freethrow-physics";
 import type { FreeThrowFinishInput, FreeThrowFinishResponse, FreeThrowSet, FreeThrowSetInput, FreeThrowShotInput, FreeThrowState, FreeThrowSummary, LedgerEntry, User } from "../../shared/types";
+import { pendingStart } from "../arcade/pending-start";
 import { api, ApiFailure } from "../api";
 import { PlayShell, QuitDialog, ResultDialog, type RecordStatus } from "../components/PlayShell";
 import { Avatar, Toolbar, useDisplayNameLookup } from "../components/UI";
@@ -10,7 +11,7 @@ import { anim, reduced } from "../motion";
 import { FreeThrowController, type ThrowMode } from "../freethrow/controller";
 import { STAGE } from "../freethrow/render";
 import { createFreeThrowSound, type FreeThrowSound } from "../freethrow/sound";
-import { SoundIcon } from "./Santa";
+import { SoundIcon } from "../components/SoundIcon";
 import "../freethrow/freethrow.css";
 
 const { durationMs, reloadMs, goalScore, goalGold, graceMs } = FREETHROW_RULES;
@@ -68,9 +69,12 @@ export function FreeThrow({ user, onBack, demo = false, transact, onSummary, onP
 }) {
   const [official, setOfficial] = useState<FreeThrowState | null>(null);
   const [loadError, setLoadError] = useState("");
+  const startReceipt = useMemo(() => pendingStart("freethrow", user.id, demo), [demo, user.id]);
   const [starting, setStarting] = useState(false);
   /** The set (or practice) being played right now, held only in memory. */
   const [playing, setPlaying] = useState<Playing | null>(null);
+  const openedRequest = playing?.mode === "official" ? playing.set.requestId : null;
+  useEffect(() => { if (openedRequest) startReceipt.clear(openedRequest); }, [openedRequest, startReceipt]);
   const [result, setResult] = useState<Result | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState("");
@@ -148,15 +152,20 @@ export function FreeThrow({ user, onBack, demo = false, transact, onSummary, onP
   }, [official, load, playing]);
 
   async function startSet() {
-    if (starting) return;
+    if (starting || !official) return;
+    const attempt = startReceipt.begin(official);
     setStarting(true); setLoadError(""); setSyncError("");
     try {
-      const state = await source.start({ requestId: crypto.randomUUID() });
+      const state = await source.start(attempt);
       apply(state);
       const set = state.current;
-      if (set && !set.completed && !set.finished) setPlaying({ mode: "official", set });
-    } catch (failure) { setLoadError(failure instanceof Error ? failure.message : "세트를 시작하지 못했어요."); void load(); }
-    finally { setStarting(false); }
+      if (set?.requestId === attempt.requestId && set.slot === attempt.expectedSlot && !set.completed && !set.finished) setPlaying({ mode: "official", set });
+      else startReceipt.clear(attempt.requestId);
+    } catch (failure) {
+      if (finalRefusal(failure)) startReceipt.clear(attempt.requestId);
+      setLoadError(failure instanceof Error ? failure.message : "세트를 시작하지 못했어요.");
+      void load();
+    } finally { setStarting(false); }
   }
   function finished(setId: string, shots: FreeThrowShotInput[], made: number) {
     setResult({ setId, made, points: made * goalScore, gold: made * goalGold, status: "saving", message: "" });
@@ -173,7 +182,7 @@ export function FreeThrow({ user, onBack, demo = false, transact, onSummary, onP
       <div><strong>연습 모드</strong><small>마음껏 던지며 감을 익혀요 · 보상 없음</small></div>
       <button type="button" className="secondary-button freethrow-practice" onClick={() => setPlaying({ mode: "practice" })}>연습하기</button>
     </section>
-    <OfficialPanel official={official} admin={admin} unfinished={unfinished} starting={starting} error={loadError} onStart={() => void startSet()} myBest={myBest} />
+    <OfficialPanel recovering={startReceipt.recoverable(official)} official={official} admin={admin} unfinished={unfinished} starting={starting} error={loadError} onStart={() => void startSet()} myBest={myBest} />
     {(syncing || syncError) && <div className="freethrow-sync card" role={syncError ? "alert" : "status"}>
       {syncError ? <><span>{syncError}</span>{pending.current && <button type="button" className="text-button" onClick={() => pending.current && void send(pending.current)}>다시 보내기</button>}</> : <span>세트 기록을 보내는 중…</span>}
     </div>}
@@ -224,7 +233,8 @@ function FreeThrowPlay({ mode, onFinish, onQuit }: { mode: "practice" | "officia
   const [muted, setMuted] = useState(false);
   const [thrown, setThrown] = useState(0);
   const [running, setRunning] = useState(false);
-  const [left, setLeft] = useState<number>(durationMs);
+  const [seconds, setSeconds] = useState(SECONDS);
+  const clockBar = useRef<HTMLElement>(null);
   const [visible, setVisible] = useState(!document.hidden);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
@@ -266,12 +276,19 @@ function FreeThrowPlay({ mode, onFinish, onQuit }: { mode: "practice" | "officia
   // The clock: it runs on from the first ball whatever else happens on screen.
   useEffect(() => {
     if (!running) return;
-    const tick = () => setLeft(Math.max(0, durationMs - (performance.now() - (startedAt.current ?? performance.now()))));
+    let timer = 0;
+    const tick = () => {
+      const left = Math.max(0, durationMs - (performance.now() - startedAt.current!));
+      const next = Math.ceil(left / 1000);
+      setSeconds(next);
+      if (next) timer = window.setTimeout(tick, Math.max(1, left - (next - 1) * 1000));
+    };
+    const remaining = Math.max(0, durationMs - (performance.now() - startedAt.current!));
+    const bar = clockBar.current?.animate([{ transform: `scaleX(${remaining / durationMs})` }, { transform: "scaleX(0)" }], { duration: remaining, fill: "forwards" });
     tick();
-    const timer = window.setInterval(tick, 100);
-    return () => clearInterval(timer);
+    return () => { clearTimeout(timer); bar?.cancel(); };
   }, [running]);
-  const timeUp = official && left <= 0;
+  const timeUp = official && seconds === 0;
   const throwable = visible && !confirming && !timeUp;
   useEffect(() => { controller.current?.setEnabled(throwable); }, [throwable]);
   // Time is up and the last ball has landed: hand the set over, once.
@@ -289,10 +306,9 @@ function FreeThrowPlay({ mode, onFinish, onQuit }: { mode: "practice" | "officia
   function toggleSound() { const next = !muted; sound.current?.setMuted(next); setMuted(next); }
   const copy = last ? shotCopy(last.result) : null;
   const rate = stats.shots ? Math.round((stats.made / stats.shots) * 100) : 0;
-  const seconds = Math.ceil(left / 1000);
   return <PlayShell label={official ? "자유투 공식 도전" : "자유투 연습"} theme={{ background: "#eee8fc", text: "#3a3340", tone: "light" }} onClose={askQuit}
     top={official ? <div className={`freethrow-clock${running && seconds <= 5 ? " is-ending" : ""}`} role="timer" aria-label={`남은 시간 ${seconds}초, ${stats.made}골`}>
-        <span className="freethrow-clock-bar"><i style={{ width: `${(left / durationMs) * 100}%` }} /></span>
+        <span className="freethrow-clock-bar"><i ref={clockBar} /></span>
         <b className="freethrow-clock-time">{seconds}<span>초</span></b>
         <b className="freethrow-clock-goals">{stats.made}<span>골</span></b>
       </div>
@@ -326,17 +342,17 @@ function BallRow({ results }: { results: boolean[] }) {
     {results.map((made, i) => <i key={i} className={made ? "is-made" : "is-miss"} />)}</span>;
 }
 
-function OfficialPanel({ official, admin, unfinished, starting, error, onStart, myBest }: {
-  official: FreeThrowState | null; admin: boolean; unfinished: boolean; starting: boolean; error: string; onStart(): void; myBest: number;
+function OfficialPanel({ recovering, official, admin, unfinished, starting, error, onStart, myBest }: {
+  recovering: boolean; official: FreeThrowState | null; admin: boolean; unfinished: boolean; starting: boolean; error: string; onStart(): void; myBest: number;
 }) {
   const set = official?.current ?? null;
   const next = official && <div className="freethrow-official-next"><span>다음 세트 {kstHour(official.nextSlotAt)}</span></div>;
   let body;
   if (!official) body = <p className="freethrow-official-note">{error || "공식 도전 기록을 불러오는 중…"}</p>;
   else if (admin) body = <p className="freethrow-official-note">운영자는 공식 도전에 참여하지 않아요. 친구들의 오늘 기록만 볼 수 있어요.</p>;
-  else if (official.available) body = <>
+  else if (recovering || official.available) body = <>
     <div className="freethrow-official-head"><strong>{kstHour(official.slotStart)} 세트</strong><small>{SECONDS}초 · 1골마다 {goalScore}점 + {goalGold}G</small></div>
-    <button type="button" className="primary-button freethrow-start" onClick={onStart} disabled={starting}>{starting ? "준비 중…" : "세트 시작하기"}</button>
+    <button type="button" className="primary-button freethrow-start" onClick={onStart} disabled={starting}>{starting ? "준비 중…" : recovering ? "시작한 게임 열기" : "세트 시작하기"}</button>
     <small className="freethrow-official-warn">시작하면 이번 시간의 기회를 써요. {SECONDS}초를 끝까지 던져야 기록돼요!</small>
   </>;
   else if (set && set.completed) body = <>

@@ -71,6 +71,7 @@ export async function getArcadeState(db: D1Database, game: ArcadeGame, user: Act
 
 export async function startArcadeSet(db: D1Database, game: ArcadeGame, user: Actor, input: Record<string, unknown>, now = Date.now()): Promise<ArcadeState> {
   if (user.role !== 'player') throw new ArcadeError(403, 'CANNOT_PLAY', '플레이어만 공식 도전을 할 수 있어요. 연습 모드는 누구나 할 수 있어요.');
+  if (input.expectedUserId !== undefined && input.expectedUserId !== user.id) throw new ArcadeError(409, 'ACCOUNT_CHANGED', '로그인한 계정이 바뀌었어요. 새로고침해 주세요.');
   if (!requestIdValid(input.requestId)) throw new ArcadeError(400, 'INVALID_SET', '요청 번호가 올바르지 않아요.');
   const prior = () => db.prepare('SELECT game FROM arcade_sets WHERE user_id = ? AND request_id = ?').bind(user.id, input.requestId).first<{ game: string }>();
   // A retried start returns the same set; it never opens a second one.
@@ -79,6 +80,7 @@ export async function startArcadeSet(db: D1Database, game: ArcadeGame, user: Act
     if (before.game !== game) throw new ArcadeError(409, 'REQUEST_CONFLICT', '이미 다른 게임에 사용한 요청 번호예요.');
     return getArcadeState(db, game, user, now);
   }
+  if (input.expectedSlot !== undefined && input.expectedSlot !== arcadeSlot(game, now)) throw new ArcadeError(409, 'SLOT_CHANGED', '도전 시간이 바뀌었어요. 새 기록을 확인해 주세요.');
   if (playClosed(now)) throw new ArcadeError(409, 'PLAY_CLOSED', PLAY_RULES.closedMessage);
   // UNIQUE(user_id, game, slot) settles concurrent starts.
   await db.prepare(`INSERT OR IGNORE INTO arcade_sets (id, user_id, game, request_id, slot, date, engine, created_at)

@@ -7,6 +7,7 @@ export function createSubwaySound() {
   let master: GainNode | null = null;
   /** The rolling noise of the train: filtered noise that follows the speed. */
   let rumble: { gain: GainNode; filter: BiquadFilterNode; source: AudioBufferSourceNode } | null = null;
+  let rumbleUpdateAt = -Infinity;
   let muted = false;
   let disposed = false;
   try { muted = localStorage.getItem(STORAGE_KEY) === "1"; } catch { /* Storage is optional. */ }
@@ -53,7 +54,7 @@ export function createSubwaySound() {
     if (!rumble) return;
     try { rumble.source.stop(); } catch { /* Already stopped. */ }
     rumble.gain.disconnect();
-    rumble = null;
+    rumble = null; rumbleUpdateAt = -Infinity;
   }
   const vibrate = (pattern: VibratePattern) => { if (!muted && !disposed) try { navigator.vibrate?.(pattern); } catch { /* Unsupported. */ } };
   return {
@@ -71,11 +72,13 @@ export function createSubwaySound() {
       if (muted || disposed) return;
       if (!rumble) startRumble();
       if (!rumble || !ctx) return;
+      if (ctx.currentTime - rumbleUpdateAt < 0.05) return;
+      rumbleUpdateAt = ctx.currentTime;
       const level = Math.min(1, speed / 22);
       rumble.gain.gain.setTargetAtTime(.02 + level * .11 + Math.min(.05, brake * .04), ctx.currentTime, .08);
       rumble.filter.frequency.setTargetAtTime(90 + level * 520 + brake * 160, ctx.currentTime, .08);
     },
-    quiet() { if (rumble && ctx) rumble.gain.gain.setTargetAtTime(0, ctx.currentTime, .15); },
+    quiet() { rumbleUpdateAt = -Infinity; if (rumble && ctx) rumble.gain.gain.setTargetAtTime(0, ctx.currentTime, .15); },
     /** One step of the brake handle; higher notches click lower. */
     notch(notch: number, emergency: boolean) {
       if (emergency) { tone(180, { duration: .3, type: "sawtooth", gain: .05, to: 90 }); vibrate([20, 30, 20]); return; }

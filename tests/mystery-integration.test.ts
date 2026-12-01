@@ -1,5 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
-import { Miniflare } from 'miniflare';
+import type { Miniflare } from 'miniflare';
+import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MYSTERY_RULES, mysteryRewardGold } from '../shared/balance';
 import { EP01_RULES as rules } from '../shared/mystery/ep01';
@@ -58,7 +59,7 @@ function session(user: string, episodeId = 'ep01') {
   let runId = '', revision = 0;
   return {
     async start(now: number, requestId = rid('start')) {
-      const state = await startMysteryRun(d1(), player(user), { episodeId, requestId }, now);
+      const state = await startMysteryRun(d1(), player(user), { episodeId, requestId, previousRunId: runId || null, previousRevision: revision }, now);
       runId = state.view!.run.runId; revision = state.revision;
       return state;
     },
@@ -85,7 +86,7 @@ const stored = async (user: string) => {
 };
 
 beforeAll(async () => {
-  mf = new Miniflare({ modules: true, script: 'export default { fetch() { return new Response("") } }', compatibilityDate: '2026-08-06', d1Databases: ['DB'] });
+  mf = createLocalD1();
   db = await mf.getD1Database('DB');
   await migrate(db);
 });
@@ -118,6 +119,30 @@ describe('예굼탐정단 server: runs are judged and kept by the server', () =>
     expect(Object.keys(found.view.clues)).toEqual(['clue_inventory']);
     expect(JSON.stringify(found)).not.toContain('3142');
     expect(found).not.toHaveProperty('progress');
+  });
+  it('serializes competing starts and delayed restart receipts without erasing a newer run', async () => {
+    const start = { episodeId: 'ep01', requestId: rid(), previousRunId: null, previousRevision: 0 };
+    const send = (input: typeof start | { episodeId: string; requestId: string; previousRunId: string; previousRevision: number }) =>
+      startMysteryRun(d1(), player(min), input, START);
+    const [first, duplicate] = await Promise.all([send(start), send(start)]);
+    expect(duplicate.runId).toBe(first.runId);
+    await rejects(send({ ...start, requestId: rid() }), 409, 'REVISION');
+    const restart = { ...start, previousRunId: first.runId!, requestId: rid() };
+    const competing = await Promise.allSettled([send(restart), send({ ...restart, requestId: rid() })]);
+    expect(competing.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    const newest = await getMysteryState(d1(), player(min), 'ep01', START);
+    expect(newest.runId).not.toBe(first.runId);
+    await rejects(send(start), 409, 'REVISION');
+    await rejects(send({ ...start, previousRunId: newest.runId! }), 409, 'REVISION');
+    expect((await getMysteryState(d1(), player(min), 'ep01', START)).runId).toBe(newest.runId);
+  });
+  it('recovers the same manual save after a lost answer without counting play time twice', async () => {
+    const me = session(min);
+    await me.start(START);
+    const keep = { runId: me.runId, revision: 0, requestId: rid(), sceneId: 'east', addActiveMs: 2500 };
+    const saved = await keepMystery(d1(), player(min), keep, START + MINUTE);
+    expect(await keepMystery(d1(), player(min), keep, START + 2 * MINUTE)).toEqual(saved);
+    expect((await stored(min))!.run.elapsedActiveMs).toBe(2500);
   });
   it('refuses to be told what happened: every step is checked against the stored run', async () => {
     const me = session(min);
@@ -155,7 +180,8 @@ describe('예굼탐정단 server: runs are judged and kept by the server', () =>
     expect((await stored(min))!.revision).toBe(first.revision);
     // Starting again replaces the run: the old one is gone for good.
     const old = me.runId;
-    await me.start(START + 4 * MINUTE);
+    await rejects(me.start(START + 4 * MINUTE), 409, 'REVISION');
+    await startMysteryRun(d1(), player(min), { episodeId: 'ep01', requestId: rid(), previousRunId: old, previousRevision: first.revision }, START + 4 * MINUTE);
     await rejects(actMystery(d1(), player(min), { runId: old, revision: first.revision, requestId: rid(), action: inspect('north_door') }, START + 5 * MINUTE), 404, 'RUN_NOT_FOUND');
   });
   it('keeps each player to their own run, and administrators out of play', async () => {

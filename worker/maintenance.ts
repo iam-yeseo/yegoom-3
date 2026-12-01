@@ -5,15 +5,19 @@ import { kstDate } from './rules';
 
 export const MAINTENANCE_RULES = { requestRetentionDays: 30, deleteLimit: 500, stockTickDeleteLimit: 2000 } as const;
 
+export function expiredLoginAttempts(db: D1Database, now: Date) {
+  return db.prepare(`DELETE FROM login_attempts WHERE bucket IN (
+    SELECT bucket FROM login_attempts WHERE expires_at <= ? ORDER BY expires_at LIMIT ?
+  )`).bind(now.getTime(), MAINTENANCE_RULES.deleteLimit);
+}
+
 export async function maintainDatabase(db: D1Database, now: Date): Promise<void> {
   const cutoff = new Date(now.getTime() - MAINTENANCE_RULES.requestRetentionDays * 86_400_000).toISOString();
   await db.batch([
     db.prepare(`DELETE FROM sessions WHERE token_hash IN (
       SELECT token_hash FROM sessions WHERE expires_at <= ? ORDER BY expires_at LIMIT ?
     )`).bind(now.getTime(), MAINTENANCE_RULES.deleteLimit),
-    db.prepare(`DELETE FROM login_attempts WHERE bucket IN (
-      SELECT bucket FROM login_attempts WHERE expires_at <= ? ORDER BY expires_at LIMIT ?
-    )`).bind(now.getTime(), MAINTENANCE_RULES.deleteLimit),
+    expiredLoginAttempts(db, now),
     // Guesses reference their request IDs, so keep those receipts permanently.
     // Current/draft/open rounds also retain replay protection even after 30 days.
     db.prepare(`DELETE FROM catchmind_requests WHERE id IN (

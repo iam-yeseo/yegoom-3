@@ -57,7 +57,8 @@ export function Mystery({ ownerKey, demo, viewer, onBack, onRewarded }: {
   useEffect(() => {
     let live = true;
     if (!demo) setSeason(createServerSeason({ newId: () => crypto.randomUUID(),
-      api: { season: api.mysterySeason, state: api.mystery, start: api.startMysteryRun, act: api.actMystery, keep: api.keepMystery } }));
+      api: { season: () => api.mysterySeason(ownerKey), state: id => api.mystery(id, ownerKey),
+        start: input => api.startMysteryRun(input, ownerKey), act: input => api.actMystery(input, ownerKey), keep: input => api.keepMystery(input, ownerKey) } }));
     else void import("../mystery/local-client").then(module => {
       let storage: Storage | null = null;
       // Private mode or blocked storage: play goes on in memory.
@@ -149,6 +150,7 @@ function Episode({ episode, client, demo, viewer, next, last, onChanged, onRewar
   const [persistent, setPersistent] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const starting = useRef(false);
   const phaseRef = useRef(phase); phaseRef.current = phase;
 
   const sync = useCallback(() => { setProgress(client.progress()); setBoard(client.board()); setPersistent(client.persistent()); }, [client]);
@@ -175,14 +177,14 @@ function Episode({ episode, client, demo, viewer, next, last, onChanged, onRewar
   }, [client, demo, reload]);
 
   async function begin() {
-    if (busy) return;
-    setConfirmNew(false); setBusy(true);
+    if (starting.current) return;
+    starting.current = true; setConfirmNew(false); setBusy(true);
     try {
       const started = await client.start();
       setView(started); setLoaded({ status: "ready", view: started }); sync(); setError("");
       setIntro(true); setPhase("play");
     } catch (failure) { setError(messageOf(failure, "새 조사를 시작하지 못했어요.")); setPhase("lobby"); }
-    finally { setBusy(false); }
+    finally { starting.current = false; setBusy(false); }
   }
   async function loadLatest() {
     setConflict(false);

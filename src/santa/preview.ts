@@ -60,6 +60,7 @@ export function createSantaPreview(username: string, admin = false) {
       const now = Date.now();
       if (admin) throw new ApiFailure(403, "플레이어만 선물을 배달할 수 있어요.");
       if (runs.some(run => run.requestId === input.requestId)) return state(now);
+      if (input.expectedSlot !== undefined && input.expectedSlot !== santaSlot(now)) throw new ApiFailure(409, "도전 시간이 바뀌었어요. 새 기록을 확인해 주세요.", "SLOT_CHANGED");
       if (!santaOpen(now)) throw new ApiFailure(409, "크리스마스 선물 배달은 12월 25일까지였어요.");
       if (recent(now).thisSlot) throw new ApiFailure(409, "이번 배달은 이미 출발했어요. 다음 배달을 기다려 주세요.");
       runs.push({ id: crypto.randomUUID(), requestId: input.requestId, slot: santaSlot(now), drops: [] });

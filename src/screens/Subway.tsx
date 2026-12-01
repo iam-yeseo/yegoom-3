@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { SUBWAY_RULES, subwayGold } from "../../shared/balance";
 import { EB_NOTCH, SUBWAY_NOTCHES, SUBWAY_TICK_MS, subwayCourse, subwayErrorLabel, type SubwayCourse, type SubwayInput, type SubwayResult } from "../../shared/subway-engine";
-import type { LedgerEntry, SubwayFinishInput, SubwayFinishResponse, SubwayKind, SubwayRun, SubwayRunInput, SubwayState, SubwaySummary, User } from "../../shared/types";
+import type { LedgerEntry, SubwayFinishInput, SubwayFinishResponse, SubwayKind, SubwayRunInput, SubwayState, SubwaySummary, User } from "../../shared/types";
+import { pendingStart } from "../arcade/pending-start";
 import { api, ApiFailure } from "../api";
 import { PlayShell, QuitDialog, ResultDialog, type RecordStatus } from "../components/PlayShell";
 import { Avatar, Toolbar, useDisplayNameLookup } from "../components/UI";
-import { SUBWAY_ART } from "../subway/art";
-import { SubwayController, type SubwayHud, type SubwayMode } from "../subway/controller";
+import { SUBWAY_ART, LINE_COLORS, STAGE } from "../subway/art";
+import type { SubwayController, SubwayHud, SubwayMode } from "../subway/controller";
 import { previewSubwayEngine } from "../subway/preview";
-import { LINE_COLORS, STAGE, webglAvailable } from "../subway/scene";
 import { createSubwaySound, type SubwaySound } from "../subway/sound";
 import { subwayHour, subwayStopLabel } from "../subway/summary";
-import { SoundIcon } from "./Santa";
+import { SoundIcon } from "../components/SoundIcon";
 import "../subway/subway.css";
 
 const { tiers, otherGold, graceMs } = SUBWAY_RULES;
@@ -61,9 +61,11 @@ export function Subway({ user, onBack, demo = false, transact, onSummary, onPrev
 }) {
   const [state, setState] = useState<SubwayState | null>(null);
   const [loadError, setLoadError] = useState("");
+  const startReceipt = useMemo(() => pendingStart("subway", user.id, demo), [demo, user.id]);
   const [starting, setStarting] = useState(false);
   /** The run being driven right now, held only in memory. */
-  const [playing, setPlaying] = useState<{ run: SubwayRun; course: SubwayCourse } | null>(null);
+  const [playing, setPlaying] = useState<{ attempt: ReturnType<typeof startReceipt.begin>; course: SubwayCourse } | null>(null);
+  const confirmedRun = useRef<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   /** The outside view has played: the result may be shown. */
   const [revealed, setRevealed] = useState(false);
@@ -121,7 +123,7 @@ export function Subway({ user, onBack, demo = false, transact, onSummary, onPrev
     if (pending.current) return;
     try {
       const next = await sourceRef.current.load();
-      apply(next); setLoadError("");
+      apply(next);
       // A run finished just before a reload is sent before anything else.
       const saved = readPending(user.id);
       if (saved && next.current && saved.runId === next.current.id && !next.current.completed && !next.current.finished) void send(saved);
@@ -144,31 +146,38 @@ export function Subway({ user, onBack, demo = false, transact, onSummary, onPrev
     return () => clearTimeout(timer);
   }, [state, load, playing]);
 
-  async function start() {
-    if (starting) return;
-    // Checked before the hour's chance is used: without 3D there is nothing to drive by.
-    if (!webglAvailable()) { setLoadError("이 기기에서는 3D 화면을 표시할 수 없어서 출발하지 못했어요."); return; }
-    setStarting(true); setLoadError(""); setSyncError("");
-    try {
-      const next = await source.start({ requestId: crypto.randomUUID() });
-      apply(next);
-      const run = next.current;
-      if (run && !run.completed && !run.finished) { setRevealed(false); setPlaying({ run, course: subwayCourse(run.slot) }); }
-    } catch (failure) { setLoadError(failure instanceof Error ? failure.message : "출발하지 못했어요."); void load(); }
-    finally { setStarting(false); }
+  function start() {
+    if (starting || !state) return;
+    const attempt = startReceipt.begin(state);
+    setStarting(true); setLoadError(""); setSyncError(""); setRevealed(false);
+    confirmedRun.current = null;
+    setPlaying({ attempt, course: subwayCourse(attempt.expectedSlot) });
+  }
+  async function confirmStart(attempt: ReturnType<typeof startReceipt.begin>) {
+    let next: SubwayState;
+    try { next = await source.start(attempt); } catch (error) {
+      if (finalRefusal(error)) startReceipt.clear(attempt.requestId);
+      throw error;
+    }
+    const run = next.current;
+    if (!run || run.requestId !== attempt.requestId || run.slot !== attempt.expectedSlot || run.completed || run.finished) {
+      startReceipt.clear(attempt.requestId);
+      throw new Error("이번 운행을 시작할 수 없어요. 최신 기록을 확인해 주세요.");
+    }
+    return { state: next, runId: run.id };
   }
   function stopped(runId: string, outcome: SubwayResult, inputs: SubwayInput[]) {
     setResult({ runId, kind: outcome.kind, errorCm: outcome.errorCm, gold: subwayGold(outcome.kind, outcome.errorCm), status: "saving", message: "" });
     void send({ runId, inputs });
   }
-  function quit() { setPlaying(null); void load(); }
+  function quit() { setStarting(false); setPlaying(null); void load(); }
 
   const run = state?.current ?? null;
   const unfinished = !!run && !run.completed && !pending.current && !playing;
   const copy = result ? stopCopy(result.kind, result.errorCm) : null;
   return <section className="subway-page">
     <Toolbar title="초속 0cm" onBack={onBack} gold={user.gold} />
-    <RunPanel state={state} admin={admin} unfinished={unfinished} starting={starting} error={loadError} onStart={() => void start()} />
+    <RunPanel recovering={startReceipt.recoverable(state)} state={state} admin={admin} unfinished={unfinished} starting={starting} error={loadError} onStart={() => void start()} />
     {(syncing || syncError) && <div className="subway-sync card" role={syncError ? "alert" : "status"}>
       {syncError ? <><span>{syncError}</span>{pending.current && <button type="button" className="text-button" onClick={() => pending.current && void send(pending.current)}>다시 보내기</button>}</> : <span>운행 기록을 보내는 중…</span>}
     </div>}
@@ -183,8 +192,14 @@ export function Subway({ user, onBack, demo = false, transact, onSummary, onPrev
     </ol>
     <RewardTable />
     <p>연습 모드는 없어요. 한국 시간으로 매시 정각에 열차가 한 대씩 와요. 출발하면 그 시간의 기회를 쓴 거예요. 역·진입 속도·거리·경사는 시간마다 바뀌고, 같은 시간에는 모두 같은 구간을 달려요. 이 게임은 점수 없이 골드만 받아요. <strong>중간에 나가면 그 운행은 미완료로 끝나고</strong> 골드를 받지 못해요. 다른 앱을 잠깐 봤다 오는 건 괜찮아요(멈춘 자리에서 다시 달려요). 늦게 출발했다면 시간이 끝난 뒤 {graceMs / 60_000}분 안에 마치면 돼요. 밤 11시 50분부터 자정까지는 출발할 수 없어요.</p></details>
-    {playing && <SubwayPlay key={playing.run.id} course={playing.course}
-      onStop={(outcome, inputs) => stopped(playing.run.id, outcome, inputs)} onFinish={() => setRevealed(true)} onQuit={quit} />}
+    {playing && <SubwayPlay key={playing.attempt.requestId} course={playing.course}
+      onReady={() => confirmStart(playing.attempt)}
+      onStarted={receipt => {
+        apply(receipt.state); confirmedRun.current = receipt.runId;
+        startReceipt.clear(playing.attempt.requestId); setStarting(false);
+      }}
+      onStartError={message => { setPlaying(null); setStarting(false); setLoadError(message); }}
+      onStop={(outcome, inputs) => { if (confirmedRun.current) stopped(confirmedRun.current, outcome, inputs); }} onFinish={() => setRevealed(true)} onQuit={quit} />}
     {result && revealed && copy && <ResultDialog title={copy.title} art={stopArt(result.kind, result.errorCm) ?? undefined}
       lines={<>
         <strong>{result.kind === "pass" ? "" : `정지위치 ${subwayErrorLabel(result.errorCm)} · `}+{result.gold.toLocaleString("ko-KR")}G</strong>
@@ -212,7 +227,9 @@ function distanceText(remaining: number): string {
 
 /** The full-screen run: the driver's view, the desk and the brake handle below.
  * Nothing leaves the device until the train stands; then the whole record is handed over. */
-function SubwayPlay({ course, onStop, onFinish, onQuit }: {
+function SubwayPlay({ course, onReady, onStarted, onStartError, onStop, onFinish, onQuit }: {
+  onReady: () => Promise<{ state: SubwayState; runId: string }>;
+  onStarted: (receipt: { state: SubwayState; runId: string }) => void; onStartError: (message: string) => void;
   course: SubwayCourse; onStop: (result: SubwayResult, inputs: SubwayInput[]) => void; onFinish: () => void; onQuit: () => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -220,6 +237,7 @@ function SubwayPlay({ course, onStop, onFinish, onQuit }: {
   const sound = useRef<SubwaySound | null>(null);
   const speed = useRef<HTMLElement>(null), distance = useRef<HTMLElement>(null), distanceLabel = useRef<HTMLElement>(null);
   const time = useRef<HTMLElement>(null), brake = useRef<HTMLElement>(null);
+  const startCallbacks = useRef({ onReady, onStarted, onStartError }); startCallbacks.current = { onReady, onStarted, onStartError };
   const stopRef = useRef(onStop); stopRef.current = onStop;
   const finishRef = useRef(onFinish); finishRef.current = onFinish;
   const [mode, setMode] = useState<SubwayMode>("idle");
@@ -229,34 +247,57 @@ function SubwayPlay({ course, onStop, onFinish, onQuit }: {
   const [outcome, setOutcome] = useState<SubwayResult | null>(null);
   const [muted, setMuted] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [error, setError] = useState("");
   const confirmingRef = useRef(confirming); confirmingRef.current = confirming;
 
   useEffect(() => {
     const effects = createSubwaySound();
     sound.current = effects; setMuted(effects.muted);
-    const hud = (next: SubwayHud) => {
-      if (speed.current) speed.current.textContent = String(Math.round(next.speedKmh));
-      if (distance.current) distance.current.textContent = distanceText(next.remaining);
-      if (distanceLabel.current) distanceLabel.current.textContent = next.remaining < -0.05 ? "정지위치 지남" : "정지위치까지";
-      if (time.current) { time.current.textContent = next.timeLeft.toFixed(1); time.current.classList.toggle("is-low", next.timeLeft < 5); }
-      if (brake.current) brake.current.style.transform = `scaleX(${Math.max(0, Math.min(1, next.brake)).toFixed(3)})`;
+    const write = (element: HTMLElement | null, text: string) => {
+      if (element && element.textContent !== text) element.textContent = text;
     };
-    let runtime: SubwayController;
-    try {
-      runtime = new SubwayController(canvas.current!, course, effects, {
-        onState: next => { setMode(next.mode); setNotch(next.forced ? EB_NOTCH : next.notch); setForced(next.forced); },
-        onHud: hud,
-        onStop: (result, inputs) => { setOutcome(result); stopRef.current(result, inputs); },
-        onFinish: () => finishRef.current(),
-      });
-    } catch (failure) { setError(failure instanceof Error ? failure.message : "3D 화면을 표시하지 못했어요."); return; }
-    controller.current = runtime;
-    runtime.run();
+    const hud = (next: SubwayHud) => {
+      write(speed.current, String(Math.round(next.speedKmh)));
+      write(distance.current, distanceText(next.remaining));
+      write(distanceLabel.current, next.remaining < -0.05 ? "정지위치 지남" : "정지위치까지");
+      write(time.current, next.timeLeft.toFixed(1));
+      if (time.current && time.current.classList.contains("is-low") !== (next.timeLeft < 5))
+        time.current.classList.toggle("is-low", next.timeLeft < 5);
+      const pressure = `scaleX(${Number(Math.max(0, Math.min(1, next.brake)).toFixed(3))})`;
+      if (brake.current && brake.current.style.transform !== pressure) brake.current.style.transform = pressure;
+    };
+    let live = true;
+    let runtime: SubwayController | undefined;
+    async function prepare() {
+      try {
+        const { SubwayController } = await import("../subway/controller");
+        if (!live) return;
+        runtime = new SubwayController(canvas.current!, course, effects, {
+          onState: next => { setMode(next.mode); setNotch(next.forced ? EB_NOTCH : next.notch); setForced(next.forced); },
+          onHud: hud,
+          onStop: (result, inputs) => { setOutcome(result); stopRef.current(result, inputs); },
+          onFinish: () => finishRef.current(),
+        });
+      } catch {
+        if (live) startCallbacks.current.onStartError("이 기기에서는 3D 화면을 표시할 수 없어서 출발하지 못했어요.");
+        return;
+      }
+      controller.current = runtime;
+      try {
+        const receipt = await startCallbacks.current.onReady();
+        if (!live) return;
+        startCallbacks.current.onStarted(receipt);
+      } catch (failure) {
+        if (live) startCallbacks.current.onStartError(failure instanceof Error ? failure.message : "출발하지 못했어요.");
+        return;
+      }
+      runtime.run();
+      if (document.hidden) runtime.pause();
+    }
+    void prepare();
     // Another app for a moment: the train freezes, then rolls on from the same spot.
     const visibility = () => {
-      if (document.hidden) runtime.pause();
-      else if (!confirmingRef.current) { setResumed(true); runtime.resume(); }
+      if (document.hidden) runtime?.pause();
+      else if (!confirmingRef.current) { setResumed(true); runtime?.resume(); }
     };
     document.addEventListener("visibilitychange", visibility);
     const key = (event: KeyboardEvent) => {
@@ -266,12 +307,13 @@ function SubwayPlay({ course, onStop, onFinish, onQuit }: {
       const emergency = event.code === "Space" && !(event.target instanceof HTMLButtonElement);
       if (!delta && !emergency) return;
       event.preventDefault();
-      if (emergency) runtime.setNotch(EB_NOTCH, event.timeStamp); else runtime.stepNotch(delta, event.timeStamp);
+      if (emergency) runtime?.setNotch(EB_NOTCH, event.timeStamp); else runtime?.stepNotch(delta, event.timeStamp);
     };
     window.addEventListener("keydown", key);
-    return () => { runtime.destroy(); effects.dispose(); controller.current = null; document.removeEventListener("visibilitychange", visibility); window.removeEventListener("keydown", key); };
+    return () => { live = false; runtime?.destroy(); effects.dispose(); controller.current = null; document.removeEventListener("visibilitychange", visibility); window.removeEventListener("keydown", key); };
   }, [course]);
   function askQuit() {
+    if (mode === "idle") { onQuit(); return; }
     // Once the train stands its record is on the way: leaving just shows the result.
     if (controller.current?.current === "stopped" || controller.current?.current === "done") { finishRef.current(); return; }
     if (!controller.current) { onQuit(); return; }
@@ -314,7 +356,7 @@ function SubwayPlay({ course, onStop, onFinish, onQuit }: {
         <div className="subway-gauge is-wide"><small ref={distanceLabel}>정지위치까지</small><span><b ref={distance}>{course.distance}</b><small>m</small></span></div>
         <div className="subway-pressure" aria-hidden="true"><small>제동</small><span><i ref={brake} /></span></div>
       </div>
-      {error && <p className="subway-play-error" role="alert">{error}</p>}
+      {mode === "idle" && <div className="subway-banner" role="status">열차 준비 중…</div>}
     </> }}
     bottom={<div className="subway-controls">
       <div className="subway-notches" role="group" aria-label="제동 단수">
@@ -332,14 +374,14 @@ function SubwayPlay({ course, onStop, onFinish, onQuit }: {
   </PlayShell>;
 }
 
-function RunPanel({ state, admin, unfinished, starting, error, onStart }: {
-  state: SubwayState | null; admin: boolean; unfinished: boolean; starting: boolean; error: string; onStart(): void;
+function RunPanel({ recovering, state, admin, unfinished, starting, error, onStart }: {
+  recovering: boolean; state: SubwayState | null; admin: boolean; unfinished: boolean; starting: boolean; error: string; onStart(): void;
 }) {
   const run = state?.current ?? null;
   let body;
   if (!state) body = <p className="subway-note">{error || "운행 기록을 불러오는 중…"}</p>;
   else if (admin) body = <p className="subway-note">운영자는 열차를 운행하지 않아요. 친구들의 오늘 기록만 볼 수 있어요.</p>;
-  else if (state.available) {
+  else if (state.available || recovering) {
     const course = subwayCourse(state.slot);
     body = <>
       <div className="subway-head"><strong>{subwayHour(state.slotStart)} 열차</strong><small>정지선에 가까울수록 최대 {tiers[0].gold.toLocaleString("ko-KR")}G</small></div>
@@ -350,7 +392,7 @@ function RunPanel({ state, admin, unfinished, starting, error, onStart }: {
         <div><dt>정지선까지</dt><dd>{course.distance}m</dd></div>
         <div><dt>선로</dt><dd>{gradeText(course.grade)}</dd></div>
       </dl>
-      <button type="button" className="primary-button subway-start" onClick={onStart} disabled={starting}>{starting ? "열차 준비 중…" : "🚇 출발하기"}</button>
+      <button type="button" className="primary-button subway-start" onClick={onStart} disabled={starting}>{starting ? "열차 준비 중…" : recovering ? "시작한 게임 열기" : "🚇 출발하기"}</button>
       <small className="subway-warn">출발하면 이번 시간의 기회를 써요. 열차를 세워야 기록돼요!</small>
     </>;
   }

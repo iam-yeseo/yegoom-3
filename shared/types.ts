@@ -85,6 +85,8 @@ export interface LedgerEntry {
   reason: string;
   createdAt: string;
 }
+export type BootstrapSummary = Omit<BootstrapResponse, 'dailyScores' | 'ledger'> & { ledger?: never; dailyScores?: never };
+
 export interface BootstrapResponse {
   user: User;
   players: Player[];
@@ -303,7 +305,7 @@ export interface FreeThrowState extends FreeThrowSummary {
   /** Every active player's recorded sets that started on this KST date, oldest first. */
   today: FreeThrowBoardEntry[];
 }
-export interface FreeThrowSetInput { requestId: string }
+export interface FreeThrowSetInput { requestId: string; expectedUserId?: string; expectedSlot?: number }
 export interface FreeThrowFinishInput { setId: string; shots: FreeThrowShotInput[] }
 export interface FreeThrowFinishResponse extends FreeThrowState {
   /** The set just recorded (it may already be the previous slot's). */
@@ -446,7 +448,7 @@ export interface ArcadeState extends ArcadeSummary {
   /** Every active player's recorded sets that started on this KST date, oldest first. */
   today: ArcadeBoardEntry[];
 }
-export interface ArcadeStartInput { requestId: string }
+export interface ArcadeStartInput { requestId: string; expectedUserId?: string; expectedSlot?: number }
 export interface ArcadeFinishInput { setId: string; inputs: unknown[] }
 export interface ArcadeFinishResponse extends ArcadeState {
   set: ArcadeSet;
@@ -488,7 +490,7 @@ export interface SantaState extends SantaSummary {
   /** Every active player's recorded runs that started on this KST date, oldest first. */
   today: SantaBoardEntry[];
 }
-export interface SantaRunInput { requestId: string }
+export interface SantaRunInput { requestId: string; expectedUserId?: string; expectedSlot?: number }
 export interface SantaFinishInput { runId: string; releases: number[] }
 export interface SantaFinishResponse extends SantaState {
   /** The run just recorded (it may already be the previous half day's). */
@@ -529,7 +531,7 @@ export interface SubwayState extends SubwaySummary {
   /** Every active player's recorded runs that started on this KST date, oldest first. */
   today: SubwayBoardEntry[];
 }
-export interface SubwayRunInput { requestId: string }
+export interface SubwayRunInput { requestId: string; expectedUserId?: string; expectedSlot?: number }
 /** Handle moves as [tick, notch] pairs (shared/subway-engine.ts). */
 export interface SubwayFinishInput { runId: string; inputs: [number, number][] }
 export interface SubwayFinishResponse extends SubwayState {

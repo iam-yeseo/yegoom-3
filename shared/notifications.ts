@@ -126,3 +126,8 @@ export function isToastWorthy(notification: AppNotification, viewerId: string, s
   if (!TOAST_KINDS.has(kind) || age < 0 || age >= NOTIFICATION_RULES.toastMs) return false;
   return kind === 'achievement' ? notification.actorId === viewerId : notification.actorId !== viewerId;
 }
+
+/** Shown next to the bell; the cap keeps a long absence readable. */
+export function unreadLabel(unread: number): string {
+  return unread > NOTIFICATION_RULES.unreadCap ? `${NOTIFICATION_RULES.unreadCap}+` : String(unread);
+}

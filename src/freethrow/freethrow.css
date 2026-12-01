@@ -35,7 +35,7 @@
 .freethrow-official-count { color: var(--muted); font-size: 12px; }
 .freethrow-clock { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
 .freethrow-clock-bar { flex: 1; height: 10px; overflow: hidden; border-radius: 999px; background: rgba(58, 51, 64, 0.12); }
-.freethrow-clock-bar i { display: block; height: 100%; border-radius: inherit; background: #f47c66; transition: width 100ms linear; }
+.freethrow-clock-bar i { display: block; height: 100%; border-radius: inherit; background: #f47c66; transform-origin: left center; }
 .freethrow-clock b { font-size: 17px; font-weight: 800; white-space: nowrap; }
 .freethrow-clock b span { margin-left: 1px; font-size: 12px; font-weight: 700; opacity: .7; }
 .freethrow-clock-time { min-width: 38px; text-align: right; }

@@ -1,5 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
-import { Miniflare } from 'miniflare';
+import type { Miniflare } from 'miniflare';
+import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { SUBWAY_RULES, subwayDeadline, subwaySlot, subwaySlotStart } from '../shared/balance';
 import { simulateRun, subwayCourse, type SubwayInput } from '../shared/subway-engine';
@@ -48,7 +49,7 @@ const ledger = async (...runIds: string[]) => (await db.prepare('SELECT currency
   .bind(JSON.stringify(runIds.map(id => `subway:run:${id}:gold`))).all<{ currency: string; amount: number; reason: string; reference: string; week_start: string | null }>()).results;
 
 beforeAll(async () => {
-  mf = new Miniflare({ modules: true, script: 'export default { fetch() { return new Response("") } }', compatibilityDate: '2026-08-06', d1Databases: ['DB'] });
+  mf = createLocalD1();
   db = await mf.getD1Database('DB');
   await migrate(db);
 });

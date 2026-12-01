@@ -54,6 +54,7 @@ export function createSubwayPreview(username: string, admin = false) {
       const now = Date.now();
       if (admin) throw new ApiFailure(403, "플레이어만 열차를 운행할 수 있어요.");
       if (runs.some(run => run.requestId === input.requestId)) return state(now);
+      if (input.expectedSlot !== undefined && input.expectedSlot !== subwaySlot(now)) throw new ApiFailure(409, "도전 시간이 바뀌었어요. 새 기록을 확인해 주세요.", "SLOT_CHANGED");
       if (recent(now).thisSlot) throw new ApiFailure(409, "이번 시간의 열차는 이미 출발했어요. 다음 열차를 기다려 주세요.");
       runs.push({ id: crypto.randomUUID(), requestId: input.requestId, slot: subwaySlot(now), inputs: null, kind: null, errorCm: null, gold: 0 });
       return state(now);

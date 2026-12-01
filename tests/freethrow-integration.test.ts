@@ -1,5 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
-import { Miniflare } from 'miniflare';
+import type { Miniflare } from 'miniflare';
+import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { FREETHROW_MAX_SHOTS, FREETHROW_RULES, freeThrowDeadline, freeThrowSlot, freeThrowSlotStart } from '../shared/balance';
 import { simulateShot } from '../shared/freethrow-physics';
@@ -49,7 +50,7 @@ const ledger = (setId: string) => db.prepare("SELECT currency, amount, reason, r
   .bind(`freethrow:set:${setId}:`.length, `freethrow:set:${setId}:`).all<{ currency: string; amount: number; reason: string; reference: string; week_start: string | null }>().then(result => result.results);
 
 beforeAll(async () => {
-  mf = new Miniflare({ modules: true, script: 'export default { fetch() { return new Response("") } }', compatibilityDate: '2026-08-06', d1Databases: ['DB'] });
+  mf = createLocalD1();
   db = await mf.getD1Database('DB');
   await migrate(db);
 });
@@ -60,6 +61,14 @@ beforeEach(async () => {
   for (const [id, role] of [['min', 'player'], ['siwon', 'player'], ['yeseo', 'player'], ['admin', 'admin']] as const) {
     await db.prepare('INSERT OR IGNORE INTO users (id, username, display_name, password_hash, role) VALUES (?, ?, ?, ?, ?)').bind(id, id, id, 'x', role).run();
   }
+});
+
+it('refuses a changed account and an expired unsent start without spending either slot', async () => {
+  const hour = freeThrowSlot(NOON);
+  const request = { requestId: rid('account-slot'), expectedSlot: hour, expectedUserId: 'min' };
+  await rejects(startFreeThrowSet(db as unknown as D1Database, player('siwon'), request, NOON), 409, 'ACCOUNT_CHANGED');
+  await rejects(startFreeThrowSet(db as unknown as D1Database, player('min'), { ...request, expectedSlot: hour - 1 }, NOON), 409, 'SLOT_CHANGED');
+  expect((await db.prepare('SELECT COUNT(*) AS n FROM freethrow_sets').first<{ n: number }>())?.n).toBe(0);
 });
 
 describe('free-throw official sets', () => {

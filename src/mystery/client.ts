@@ -24,10 +24,10 @@ export interface MysteryClient {
   /** Judges one action and saves the result. A repeated requestId returns the
    * first answer again. `extra` rides along so one request also saves the
    * scene in view and the play time since the last save. */
-  act(action: MysteryAction, requestId: string, extra?: Bookkeeping): Promise<ActResult>;
+  act(action: MysteryAction, requestId: string, extra?: Bookkeeping, expectedRunId?: string): Promise<ActResult>;
   /** Saves viewer bookkeeping that is not a game action. `force` saves even
    * when nothing changed (a manual save). */
-  keep(patch: Bookkeeping & { force?: boolean }): Promise<KeepResult>;
+  keep(patch: Bookkeeping & { force?: boolean }, expectedRunId?: string): Promise<KeepResult>;
   /** This player's record, as of the last answer from `load`, `start` or `act`. */
   progress(): EpisodeProgress;
   /** Everyone's first clears, fastest first, as of the last `load` or completed run. */

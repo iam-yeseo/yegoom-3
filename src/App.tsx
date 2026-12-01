@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazyScreen, ScreenLoadBoundary } from "./components/ScreenLoadBoundary";
 import type {
   BootstrapResponse,
   AttendanceState,
@@ -50,24 +51,15 @@ import {
   previewScores,
   previewViewer,
 } from "./sample";
-import { Attendance } from "./screens/Attendance";
 import { Home, SoloGames, TodayGames, type HomeData } from "./screens/Home";
-import { Profile } from "./screens/Profile";
-import { Ranking } from "./screens/Ranking";
-import { Lotto, ShopMain, Speetto } from "./screens/Shop";
-import { Slot } from "./screens/Slot";
-import { NicknameTagShop } from "./screens/NicknameTagShop";
-import { Kuji } from "./screens/Kuji";
 import { ShopProvider } from "./shop";
 import { CatchmindProvider } from "./catchmind";
-import { Catchmind } from "./screens/Catchmind";
-import { CatchmindGallery } from "./screens/CatchmindGallery";
 import { LaunchGiftProvider, StockNotice } from "./launch-gift";
 import { RankResultDialog } from "./rank-result";
 import type { RankResult } from "../shared/ranking-rewards";
 import { createPreviewStockClient, previewStockHome, resetPreviewStock, type StockClient } from "./stock-preview";
 import { previewStockOrders, stockOrders } from "./stock-orders";
-import { Achievements, type AchievementClient } from "./screens/Achievements";
+import type { AchievementClient } from "./screens/Achievements";
 import { createPreviewAchievements } from "./achievements-preview";
 import { ACHIEVEMENTS_PATH } from "../shared/achievements";
 import { Gold, Segmented } from "./components/UI";
@@ -80,20 +72,32 @@ const serverStock: StockClient = {
   trade: (input) => api.tradeStock(input),
 };
 
-const Admin = lazy(() => import("./screens/Admin").then(module => ({ default: module.Admin })));
-const Notifications = lazy(() => import("./screens/Notifications").then(module => ({ default: module.Notifications })));
-const Claw = lazy(() => import("./screens/Claw").then(module => ({ default: module.Claw })));
-const Bingo = lazy(() => import("./screens/Bingo").then(module => ({ default: module.Bingo })));
-const Toilet = lazy(() => import("./screens/Toilet").then(module => ({ default: module.Toilet })));
-const Curling = lazy(() => import("./screens/Curling").then(module => ({ default: module.Curling })));
-const Penalty = lazy(() => import("./screens/Penalty").then(module => ({ default: module.Penalty })));
-const FreeThrow = lazy(() => import("./screens/FreeThrow").then(module => ({ default: module.FreeThrow })));
-const Santa = lazy(() => import("./screens/Santa").then(module => ({ default: module.Santa })));
-const Subway = lazy(() => import("./screens/Subway").then(module => ({ default: module.Subway })));
-const Mystery = lazy(() => import("./screens/Mystery").then(module => ({ default: module.Mystery })));
-const StockMarket = lazy(() => import("./screens/Stock").then(module => ({ default: module.StockMarket })));
-const StockDetail = lazy(() => import("./screens/Stock").then(module => ({ default: module.StockDetail })));
-const StockNews = lazy(() => import("./screens/Stock").then(module => ({ default: module.StockNews })));
+const Attendance = lazyScreen(() => import("./screens/Attendance").then(module => ({ default: module.Attendance })));
+const Profile = lazyScreen(() => import("./screens/Profile").then(module => ({ default: module.Profile })));
+const Ranking = lazyScreen(() => import("./screens/Ranking").then(module => ({ default: module.Ranking })));
+const Lotto = lazyScreen(() => import("./screens/Shop").then(module => ({ default: module.Lotto })));
+const ShopMain = lazyScreen(() => import("./screens/Shop").then(module => ({ default: module.ShopMain })));
+const Speetto = lazyScreen(() => import("./screens/Shop").then(module => ({ default: module.Speetto })));
+const Slot = lazyScreen(() => import("./screens/Slot").then(module => ({ default: module.Slot })));
+const NicknameTagShop = lazyScreen(() => import("./screens/NicknameTagShop").then(module => ({ default: module.NicknameTagShop })));
+const Kuji = lazyScreen(() => import("./screens/Kuji").then(module => ({ default: module.Kuji })));
+const Catchmind = lazyScreen(() => import("./screens/Catchmind").then(module => ({ default: module.Catchmind })));
+const CatchmindGallery = lazyScreen(() => import("./screens/CatchmindGallery").then(module => ({ default: module.CatchmindGallery })));
+const Achievements = lazyScreen(() => import("./screens/Achievements").then(module => ({ default: module.Achievements })));
+const Admin = lazyScreen(() => import("./screens/Admin").then(module => ({ default: module.Admin })));
+const Notifications = lazyScreen(() => import("./screens/Notifications").then(module => ({ default: module.Notifications })));
+const Claw = lazyScreen(() => import("./screens/Claw").then(module => ({ default: module.Claw })));
+const Bingo = lazyScreen(() => import("./screens/Bingo").then(module => ({ default: module.Bingo })));
+const Toilet = lazyScreen(() => import("./screens/Toilet").then(module => ({ default: module.Toilet })));
+const Curling = lazyScreen(() => import("./screens/Curling").then(module => ({ default: module.Curling })));
+const Penalty = lazyScreen(() => import("./screens/Penalty").then(module => ({ default: module.Penalty })));
+const FreeThrow = lazyScreen(() => import("./screens/FreeThrow").then(module => ({ default: module.FreeThrow })));
+const Santa = lazyScreen(() => import("./screens/Santa").then(module => ({ default: module.Santa })));
+const Subway = lazyScreen(() => import("./screens/Subway").then(module => ({ default: module.Subway })));
+const Mystery = lazyScreen(() => import("./screens/Mystery").then(module => ({ default: module.Mystery })));
+const StockMarket = lazyScreen(() => import("./screens/Stock").then(module => ({ default: module.StockMarket })));
+const StockDetail = lazyScreen(() => import("./screens/Stock").then(module => ({ default: module.StockDetail })));
+const StockNews = lazyScreen(() => import("./screens/Stock").then(module => ({ default: module.StockNews })));
 
 function navigate(path: string) {
   window.location.hash = path;
@@ -457,14 +461,26 @@ export default function App() {
   // Only the current generation can pause polling. An invalidated request may
   // remain on the network after a mutation or account switch.
   const pendingBootstrap = useRef<number | null>(null);
-  const refresh = useCallback(async () => {
+  const latestData = useRef(data);
+  latestData.current = data;
+  const latestRoute = useRef(route);
+  latestRoute.current = route;
+  const historyNeedsRefresh = useRef(false);
+  const refresh = useCallback(async (summaryFor?: BootstrapResponse) => {
     if (pendingMutations.current) return null;
     const generation = ++requestGeneration.current;
     const current = () => generation === requestGeneration.current;
     pendingBootstrap.current = generation;
     try {
-      const next = await api.bootstrap();
+      const response = summaryFor ? await api.bootstrapSummary(summaryFor.user.id) : await api.bootstrap();
       if (!current()) return null;
+      const partial = response.ledger === undefined;
+      const useSummary = partial && summaryFor?.user.id === response.user.id && latestRoute.current !== "/profile";
+      const next: BootstrapResponse = response.ledger !== undefined ? response : useSummary && summaryFor
+        ? { ...response, ledger: summaryFor.ledger, dailyScores: summaryFor.dailyScores }
+        : await api.bootstrap();
+      if (!current()) return null;
+      historyNeedsRefresh.current = useSummary;
       lastBootstrapSuccessAt.current = Date.now();
       serverClockOffset.current = Date.parse(next.serverTime) - Date.now();
       activeUserId.current = next.user.id;
@@ -509,13 +525,16 @@ export default function App() {
     };
   }, [refresh, demo]);
   useEffect(() => {
+    if (!demo && route === "/profile" && historyNeedsRefresh.current) void refresh();
+  }, [demo, route, refresh]);
+  useEffect(() => {
     // The claw screen owns event-driven reads; it must never poll.
     if (!data || demo || route.endsWith("/play/claw")) return;
     const poll = () => {
       // A poll re-renders the whole app: never in the middle of a full-screen run.
       if (document.visibilityState === "visible" && navigator.onLine && !document.documentElement.dataset.playOpen
         && pendingBootstrap.current !== requestGeneration.current && Date.now() - lastBootstrapSuccessAt.current >= 10000)
-        void refresh();
+        void refresh(route === "/profile" ? undefined : latestData.current ?? undefined);
     };
     const timer = window.setInterval(poll, route === "/" || route === "/ranking" ? 30000 : 60000);
     // Rapid tab switches and a still-pending read must not create extra requests.
@@ -984,7 +1003,7 @@ export default function App() {
   }
   else if (path === "/ranking")
     content = (
-      <Ranking
+      <Ranking key={demo ? "preview" : me.id}
         me={view.displayName}
         viewerId={me.id}
         gold={me.gold}
@@ -1169,7 +1188,9 @@ export default function App() {
         <NotificationToast notifications={data?.notifications.recent ?? []} userId={data?.user.id ?? null} preview={demo} go={go}
           serverTime={new Date(Date.now() + (demo ? 0 : serverClockOffset.current)).toISOString()} />
         <div className="screen" ref={screenRef}>
-          <Suspense fallback={<Skeleton />}>{content}</Suspense>
+          <ScreenLoadBoundary route={route} online={online} onHome={home}>
+            <Suspense fallback={<Skeleton />}>{content}</Suspense>
+          </ScreenLoadBoundary>
         </div>
         {/* Stays mounted while signed in, so returning from a sub-page never
             re-inserts (and visibly shifts) the bar; sub-pages only hide it. */}

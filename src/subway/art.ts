@@ -20,3 +20,7 @@ export const SUBWAY_ART: {
   trainFront: "/subway/train-front.webp", trainSide: "/subway/train-side.webp",
   ads: ["/subway/ad-1.webp", "/subway/ad-2.webp", "/subway/ad-3.webp"],
 };
+
+/** Logical stage size; the canvas keeps this shape. */
+export const STAGE = { width: 360, height: 540 } as const;
+export const LINE_COLORS = ["#4f8fd6", "#3aa76d", "#f08a3c", "#8b6fd1", "#e0644e", "#c9a227"] as const;

@@ -14,7 +14,7 @@ import { viewOf } from '../shared/mystery/view';
 interface Actor { id: string; role: 'player' | 'admin' }
 interface RunRow {
   run_id: string; content_version: string; state_json: string; revision: number;
-  start_request_id: string; last_request_id: string | null; last_outcome_json: string | null; started_at: string; updated_at: string;
+  start_request_id: string; last_request_id: string | null; last_keep_request_id: string | null; last_outcome_json: string | null; started_at: string; updated_at: string;
 }
 interface ProgressRow {
   first_started_at: string; cleared_at: string | null; clear_run_id: string | null; ending: Ending | null;
@@ -28,7 +28,7 @@ export class MysteryError extends Error {
 }
 const requestIdValid = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9_-]{16,80}$/.test(value);
 const runIdValid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value);
-const RUN_COLUMNS = 'run_id, content_version, state_json, revision, start_request_id, last_request_id, last_outcome_json, started_at, updated_at';
+const RUN_COLUMNS = 'run_id, content_version, state_json, revision, start_request_id, last_request_id, last_keep_request_id, last_outcome_json, started_at, updated_at';
 const PROGRESS_COLUMNS = 'first_started_at, cleared_at, clear_run_id, ending, elapsed_ms, active_ms, hint_steps, wrong_attempts, reward_gold, seen_normal_at, seen_true_at';
 const ACTIVE_PLAYER = "EXISTS (SELECT 1 FROM users WHERE id = ? AND role = 'player' AND active = 1)";
 
@@ -78,7 +78,7 @@ export async function getMysteryState(db: D1Database, user: Actor, episodeId: un
   const { rules } = episodeOf(episodeId), id = rules.episodeId;
   const player = user.role === 'player';
   const [row, progress, board] = await Promise.all([player ? readRun(db, user.id, id) : null, player ? readProgress(db, user.id, id) : null, readBoard(db, id)]);
-  const base = { revision: row?.revision ?? 0, progress: progressOf(progress), board, canPlay: player, serverNow: now };
+  const base = { runId: row?.run_id ?? null, revision: row?.revision ?? 0, progress: progressOf(progress), board, canPlay: player, serverNow: now };
   if (!row) return { status: 'empty', view: null, ...base };
   const parsed = parseRun(row.state_json, rules, user.id);
   // A run from other content (or one that cannot be read) is never continued; only a new start replaces it.
@@ -115,24 +115,36 @@ export async function startMysteryRun(db: D1Database, user: Actor, input: Record
   if (!mysteryReleased(id)) throw new MysteryError(403, 'NOT_RELEASED', '아직 열리지 않은 에피소드예요.');
   const before = EPISODE_IDS[EPISODE_IDS.indexOf(id as typeof EPISODE_IDS[number]) - 1];
   if (before && !(await readProgress(db, user.id, before))?.cleared_at) throw new MysteryError(403, 'EPISODE_LOCKED', '앞 에피소드를 먼저 클리어해 주세요.');
-  // A retried start returns the run it already opened; it never opens a second one.
-  const existing = await readRun(db, user.id, id);
-  if (existing?.start_request_id === input.requestId) return getMysteryState(db, user, id, now);
+  // Omitting the prior run allows old clients to open an empty slot, never to replace an unseen run.
+  const previous = input.previousRunId ?? null, previousRevision = input.previousRevision ?? 0;
+  if (previous !== null && !runIdValid(previous) || typeof previousRevision !== 'number' || !Number.isSafeInteger(previousRevision) || previousRevision < 0) {
+    throw new MysteryError(400, 'INVALID_REQUEST', '이전 조사 상태를 확인해 주세요.');
+  }
   const iso = new Date(now).toISOString();
   const run = createRun(rules, { runId: crypto.randomUUID(), ownerKey: user.id, now });
-  await db.batch([
-    // The record's clock starts with the very first run and is never reset by a later one.
-    db.prepare(`INSERT OR IGNORE INTO mystery_progress (user_id, episode_id, first_started_at)
-      SELECT u.id, ?, ? FROM users u WHERE u.id = ? AND u.role = 'player' AND u.active = 1`).bind(id, iso, user.id),
+  const [write] = await db.batch([
     db.prepare(`INSERT INTO mystery_runs (user_id, episode_id, run_id, content_version, state_json, revision, start_request_id, started_at, updated_at)
       SELECT u.id, ?, ?, ?, ?, 0, ?, ?, ? FROM users u WHERE u.id = ? AND u.role = 'player' AND u.active = 1
+        AND NOT EXISTS (SELECT 1 FROM mystery_start_receipts WHERE user_id = u.id AND episode_id = ? AND request_id = ?)
+        AND (? IS NULL OR EXISTS (SELECT 1 FROM mystery_runs WHERE user_id = u.id AND episode_id = ? AND run_id = ? AND revision = ?))
       ON CONFLICT (user_id, episode_id) DO UPDATE SET run_id = excluded.run_id, content_version = excluded.content_version, state_json = excluded.state_json,
-        revision = 0, start_request_id = excluded.start_request_id, last_request_id = NULL, last_outcome_json = NULL, started_at = excluded.started_at, updated_at = excluded.updated_at`)
-      .bind(id, run.runId, rules.contentVersion, JSON.stringify(run), input.requestId, iso, iso, user.id),
+        revision = 0, start_request_id = excluded.start_request_id, last_request_id = NULL, last_keep_request_id = NULL, last_outcome_json = NULL, started_at = excluded.started_at, updated_at = excluded.updated_at
+        WHERE mystery_runs.run_id = ? AND mystery_runs.revision = ?`)
+      .bind(id, run.runId, rules.contentVersion, JSON.stringify(run), input.requestId, iso, iso, user.id, id, input.requestId, previous, id, previous, previousRevision, previous, previousRevision),
+    db.prepare(`INSERT INTO mystery_start_receipts (user_id, episode_id, request_id, run_id)
+      SELECT user_id, episode_id, start_request_id, run_id FROM mystery_runs WHERE user_id = ? AND episode_id = ? AND run_id = ?`)
+      .bind(user.id, id, run.runId),
+    db.prepare(`INSERT OR IGNORE INTO mystery_progress (user_id, episode_id, first_started_at)
+      SELECT user_id, episode_id, started_at FROM mystery_runs WHERE user_id = ? AND episode_id = ? AND run_id = ?`).bind(user.id, id, run.runId),
   ]);
   const state = await getMysteryState(db, user, id, now);
-  // Nothing was written for an account that is no longer an active player, whatever run it had before.
-  if (state.view?.run.runId !== run.runId) throw new MysteryError(403, 'CANNOT_PLAY', '활성 플레이어만 조사를 시작할 수 있어요.');
+  if (!write!.meta.changes) {
+    const active = await db.prepare("SELECT 1 FROM users WHERE id = ? AND role = 'player' AND active = 1").bind(user.id).first();
+    if (!active) throw new MysteryError(403, 'CANNOT_PLAY', '활성 플레이어만 조사를 시작할 수 있어요.');
+    const receipt = await db.prepare('SELECT run_id FROM mystery_start_receipts WHERE user_id = ? AND episode_id = ? AND request_id = ?')
+      .bind(user.id, id, input.requestId).first<{ run_id: string }>();
+    if (!receipt || receipt.run_id !== state.runId) throw staleRevision();
+  } else if (state.runId !== run.runId) throw staleRevision();
   return state;
 }
 
@@ -212,12 +224,19 @@ export async function actMystery(db: D1Database, user: Actor, input: Record<stri
 /** Saves the scene in view and play time without judging anything (a timed, leaving or manual save). */
 export async function keepMystery(db: D1Database, user: Actor, input: Record<string, unknown>, now = Date.now()): Promise<MysteryWriteResponse> {
   const row = await currentRun(db, user, input), episodeId = row.episode_id;
+  const requestId = input.requestId;
+  if (requestId !== undefined && !requestIdValid(requestId)) throw new MysteryError(400, 'INVALID_REQUEST', '요청 번호가 올바르지 않아요.');
+  if (requestId && requestId === row.last_keep_request_id) return { view: viewFor(runOf(row, user.id, episodeId), episodeId), revision: row.revision };
   if (input.revision !== row.revision) throw staleRevision();
   const stored = runOf(row, user.id, episodeId);
   if (stored.status !== 'playing') return { view: viewFor(stored, episodeId), revision: row.revision };
   const next = { ...bookkeep(stored, row, input, now), updatedAt: now }, revision = row.revision + 1;
-  const result = await db.prepare(`UPDATE mystery_runs SET state_json = ?, revision = ?, updated_at = ? WHERE user_id = ? AND run_id = ? AND revision = ? AND ${ACTIVE_PLAYER}`)
-    .bind(JSON.stringify(next), revision, new Date(now).toISOString(), user.id, row.run_id, row.revision, user.id).run();
-  if (!result.meta.changes) throw staleRevision();
+  const result = await db.prepare(`UPDATE mystery_runs SET state_json = ?, revision = ?, updated_at = ?, last_keep_request_id = ? WHERE user_id = ? AND run_id = ? AND revision = ? AND ${ACTIVE_PLAYER}`)
+    .bind(JSON.stringify(next), revision, new Date(now).toISOString(), requestId ?? null, user.id, row.run_id, row.revision, user.id).run();
+  if (!result.meta.changes) {
+    const latest = requestId && await currentRun(db, user, input);
+    if (latest && latest.last_keep_request_id === requestId) return { view: viewFor(runOf(latest, user.id, episodeId), episodeId), revision: latest.revision };
+    throw staleRevision();
+  }
   return { view: viewFor(next, episodeId), revision };
 }

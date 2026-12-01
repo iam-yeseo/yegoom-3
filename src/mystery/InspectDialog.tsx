@@ -4,7 +4,7 @@ import type { Outcome, PuzzleAnswer, RequirementKind } from "../../shared/myster
 import { ClockFace, ItemIcon, SuspectFace, SymbolIcon } from "./art";
 import { Keypad } from "./Dialog";
 import type { EpisodePublic, Widget } from "./episodes/types";
-import { gainsOf, itemName, useGuard, type Gains, type Modal, type PlayApi } from "./play";
+import { gainsOf, itemName, useGuard, type Gains, type Modal, type PlayApi } from "./play-model";
 
 /** What was just picked up. A record can be read straight away. */
 export function GainList({ gains, api, back }: { gains: Gains; api: PlayApi; back: Modal | null }) {

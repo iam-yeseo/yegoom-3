@@ -265,6 +265,8 @@ export interface MysteryState {
   /** `outdated`: the stored run belongs to older content and cannot be continued. */
   status: 'empty' | 'ready' | 'outdated';
   view: MysteryView | null;
+  /** Also identifies an outdated run that the player explicitly chooses to replace. */
+  runId?: string | null;
   /** Grows with every write to the run; a request carrying an older one is refused. */
   revision: number;
   progress: EpisodeProgress;
@@ -273,9 +275,9 @@ export interface MysteryState {
   canPlay: boolean;
   serverNow: number;
 }
-export interface MysteryStartInput { episodeId: string; requestId: string }
+export interface MysteryStartInput { episodeId: string; requestId: string; previousRunId: string | null; previousRevision: number }
 export interface MysteryActInput extends Bookkeeping { runId: string; revision: number; requestId: string; action: MysteryAction }
-export interface MysteryKeepInput extends Bookkeeping { runId: string; revision: number }
+export interface MysteryKeepInput extends Bookkeeping { runId: string; revision: number; requestId?: string }
 export interface MysteryWriteResponse {
   view: MysteryView;
   revision: number;

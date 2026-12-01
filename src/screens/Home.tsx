@@ -44,7 +44,7 @@ import {
   useOnChange,
 } from "../motion";
 import { rankSummary, standings, type RankingPlayer } from "../ranking";
-import { unreadLabel } from "./Notifications";
+import { unreadLabel } from "../../shared/notifications";
 import { NOTICES_PATH } from "./notices-path";
 
 export type HomePlayer = RankingPlayer;

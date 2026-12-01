@@ -327,12 +327,27 @@ test('PWA caches the app shell and previews offline but never caches authenticat
   expect(manifest.icons.some((icon: { purpose: string }) => icon.purpose === 'maskable')).toBe(true);
   const cached = await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async name => (await (await caches.open(name)).keys()).map(r => r.url)))).flat());
   expect(cached.some(url => new URL(url).pathname.startsWith('/api'))).toBe(false);
+  expect(cached.some(url => /\/assets\/local-client-[^/]+\.js$/.test(new URL(url).pathname))).toBe(false);
+  await page.goto('/#/preview/attendance');
+  await expect(page.getByRole('heading', { name: '출석 체크', exact: true })).toBeVisible();
   await context.setOffline(true);
+  await page.goto('/#/preview');
   await page.reload();
   await expect(page.getByRole('status')).toContainText('오프라인');
   await expect(page.locator('.room-name').filter({ hasText: 'yeseo님' })).toBeVisible();
   await page.goto('/#/preview/game/wake');
   await expect(page.getByRole('heading', { name: 'min님은 몇 시에 일어날까?' })).toBeVisible();
+  await page.goto('/#/preview/attendance');
+  await expect(page.getByRole('heading', { name: '출석 체크', exact: true })).toBeVisible();
+  await page.goto('/#/preview/play/subway');
+  const recovery = page.getByRole('region', { name: '화면 불러오기' });
+  await expect(recovery.getByRole('button', { name: '다시 시도' })).toBeDisabled();
+  await recovery.getByRole('button', { name: '홈으로' }).click();
+  await expect(page.locator('.room-name')).toContainText('yeseo님');
+  await page.goto('/#/preview/play/subway');
+  await context.setOffline(false);
+  await recovery.getByRole('button', { name: '다시 시도' }).click();
+  await expect(page.getByRole('heading', { name: '초속 0cm', exact: true })).toBeVisible();
 });
 
 test('a delayed bootstrap cannot restore the previous user after logout', async ({ page }) => {
@@ -584,14 +599,14 @@ async function useUpLottoTickets(page: Page, goldSelector = '.game-toolbar .gold
 }
 /** Signed-in only: spends every 이용권 held through the API, as another client
  * would, so the next purchase on screen is a gold one. Returns the last state. */
-async function drainTickets<T extends ShopState>(page: Page, kind: 'lotto' | 'speetto'): Promise<T> {
+async function drainTickets<T extends ShopState>(page: Page, kind: 'lotto' | 'speetto', owner: string): Promise<T> {
   let state = await shopSnapshot<T>(page, kind);
   const held = () => (state.free?.[kind] ?? 0) + (kind === 'lotto' ? state.inventory.lottoTickets : state.inventory.speettoTickets);
   for (let spent = 0; held() > 0; spent++) {
     expect(spent, `${kind} 이용권 never ran out`).toBeLessThan(40);
     const response = await page.request.post(`/api/shop/${kind}`, {
       data: { requestId: crypto.randomUUID(), payment: 'ticket', ...(kind === 'lotto' ? { numbers: [21, 22, 23, 24, 25] } : {}) },
-      headers: { Origin: new URL(page.url()).origin },
+      headers: { Origin: new URL(page.url()).origin, 'X-Expected-User-Id': owner },
     });
     expect(response.status()).toBe(200);
     state = await response.json();
@@ -824,7 +839,7 @@ test('daily lotto shows past winnings and retries a lost purchase response once 
   await expect(page.getByRole('button', { name: /^골드로 사기/ })).toHaveCount(0);
   await expect(page.locator('.shop-buy-bar .shop-purchase-actions button')).toHaveCount(1);
   // Spend the rest elsewhere; this screen then offers gold instead.
-  const drained = await drainTickets<LottoResponse>(page, 'lotto');
+  const drained = await drainTickets<LottoResponse>(page, 'lotto', 'e2e-yeseo');
   expect(drained.gold).toBe(before.gold);
   expect(drained.inventory.lottoTickets).toBe(0);
   expect(drained.free?.lotto).toBe(0);
@@ -913,7 +928,7 @@ test('speetto pays at purchase, restores owned tickets after leaving and scratch
   await expect(resultDialog).toHaveCount(0);
 
   // With no 이용권 left the pay button is the gold one.
-  const drained = await drainTickets<SpeettoResponse>(page, 'speetto');
+  const drained = await drainTickets<SpeettoResponse>(page, 'speetto', 'e2e-siwon');
   expect(drained.inventory.speettoTickets).toBe(0);
   expect(drained.free?.speetto).toBe(0);
   const beforePaid = (await snapshot(page)).user.gold;
@@ -923,7 +938,7 @@ test('speetto pays at purchase, restores owned tickets after leaving and scratch
   const elsewhere = drained.speetto.tickets.filter(entry => !entry.revealed);
   expect(elsewhere).toHaveLength(drained.speetto.tickets.length - 1);
   for (const entry of elsewhere) {
-    const scratched = await page.request.post('/api/shop/speetto/reveal', { data: { ticketId: entry.id }, headers: { Origin: new URL(page.url()).origin } });
+    const scratched = await page.request.post('/api/shop/speetto/reveal', { data: { ticketId: entry.id }, headers: { Origin: new URL(page.url()).origin, 'X-Expected-User-Id': 'e2e-siwon' } });
     expect(scratched.status()).toBe(200);
   }
   expect((await snapshot(page)).user.gold).toBe(beforePaid);
@@ -995,7 +1010,7 @@ test('administrators cannot purchase any shop item through UI or API', async ({ 
     ['lotto', { numbers: [1, 2, 3, 4, 5], payment: 'gold' }],
     ['speetto', { payment: 'gold' }],
   ] as const) {
-    const response = await page.request.post(`/api/shop/${kind}`, { data: { requestId: crypto.randomUUID(), ...input }, headers: { Origin: new URL(page.url()).origin } });
+    const response = await page.request.post(`/api/shop/${kind}`, { data: { requestId: crypto.randomUUID(), ...input }, headers: { Origin: new URL(page.url()).origin, 'X-Expected-User-Id': before.user.id } });
     expect(response.status()).toBe(403);
   }
   const after = await snapshot(page);
@@ -1034,7 +1049,7 @@ for (const outcome of ['success', 'conflict'] as const) {
         // original purchase is in flight. Its later response is a real 409.
         const competitor = await page.request.post('/api/shop/kuji', {
           data: { requestId: crypto.randomUUID(), boardId: board.kuji.boardId, positions: [position] },
-          headers: { Origin: new URL(page.url()).origin },
+          headers: { Origin: new URL(page.url()).origin, 'X-Expected-User-Id': 'e2e-min' },
         });
         expect(competitor.status()).toBe(200);
       }
@@ -1055,7 +1070,7 @@ test('a shop read refreshes home and profile after a purchase by another HTTP cl
   await expectGold(page, before.user.gold);
   const external = await page.request.post('/api/shop/lotto', {
     data: { requestId: crypto.randomUUID(), numbers: [16, 17, 18, 19, 20], payment: 'gold' },
-    headers: { Origin: new URL(page.url()).origin },
+    headers: { Origin: new URL(page.url()).origin, 'X-Expected-User-Id': before.user.id },
   });
   expect(external.status()).toBe(200);
   const receipt = await external.json() as LottoResponse;

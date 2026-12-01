@@ -104,3 +104,20 @@ test('a subway run is recorded by the server once the train stands, pays gold on
   const achievements = await (await page.request.get('/api/achievements')).json();
   expect(achievements.progress.map((row: { key: string }) => row.key)).toContain('subway_join');
 });
+
+test('a failed 3D renderer leaves the hour available for a retry', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-10-30T00:20:00Z'));
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, options?: object) {
+      if (type === 'webgl2') return null;
+      return Reflect.apply(getContext, this, [type, options]);
+    } as typeof getContext;
+  });
+  await page.goto('/#/preview/play/subway');
+  await page.getByRole('button', { name: /출발하기/ }).click();
+  await expect(page.getByRole('alert')).toContainText('3D 화면');
+  await expect(page.getByRole('button', { name: /출발하기/ })).toBeEnabled();
+  await page.reload();
+  await expect(page.getByRole('button', { name: /출발하기/ })).toBeEnabled();
+});

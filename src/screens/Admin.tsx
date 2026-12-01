@@ -318,6 +318,7 @@ function StockNewsCard({ state, disabled, onSetAi, onHide }: { state: AdminState
         <div><dt>오늘</dt><dd>{ai.today.calls}회 · {dollars(ai.today.costMicroUsd)}</dd></div>
         <div><dt>이번 달</dt><dd>{ai.month.calls}회 · {dollars(ai.month.costMicroUsd)}</dd></div>
       </dl>
+      <p>빙고와 주식 뉴스의 합계예요. 사용량을 확인 중인 호출은 예상 최대 비용으로 계산해요.</p>
       <div className="admin-ai-engine">
         <Segmented label="AI 엔진" options={[{ value: "openai", label: "OpenAI" }, { value: "anthropic", label: "Claude" }]} value={ai.provider}
           onChange={provider => { if (!disabled && !busy && provider !== ai.provider) void run(() => onSetAi({ provider })); }} />

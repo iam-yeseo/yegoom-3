@@ -317,6 +317,7 @@ export async function syncAchievementsFor(db: D1Database, userIds: Iterable<stri
 export function achievementScopesFor(pathname: string): readonly AchievementScope[] {
   const exact: Record<string, readonly AchievementScope[]> = {
     '/api/me/password': [], '/api/me/profile': ['profile'], '/api/me/photo': ['profile'], '/api/me/character': ['profile'],
+    '/api/mystery/runs': [], '/api/mystery/keep': [], '/api/mystery/actions': [],
     '/api/me/attendance': ['attendance'],
     '/api/me/nickname-tag': ['tag'], '/api/me/nickname-tag/discard': ['tag'], '/api/me/nickname-tag/evolve': ['tag'], '/api/shop/tag': ['tag'],
     '/api/shop/kuji': ['kuji'], '/api/shop/lotto': ['lotto'], '/api/shop/speetto': ['speetto'], '/api/shop/speetto/reveal': [], '/api/shop/slot': ['slot'],

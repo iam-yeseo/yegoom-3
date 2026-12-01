@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ARCADE_RULES, type ArcadeGame } from "../../shared/balance";
 import type { ArcadeFinishInput, ArcadeFinishResponse, ArcadeSet, ArcadeStartInput, ArcadeState, ArcadeSummary, LedgerEntry, User } from "../../shared/types";
+import { pendingStart } from "./pending-start";
 import { api, ApiFailure } from "../api";
 import { ResultDialog, type RecordStatus } from "../components/PlayShell";
 import { Avatar, Toolbar, useDisplayNameLookup } from "../components/UI";
@@ -78,9 +79,12 @@ export function ArcadeScreen({ game, copy, play, user, onBack, demo = false, tra
   const rules = ARCADE_RULES[game];
   const [official, setOfficial] = useState<ArcadeState | null>(null);
   const [loadError, setLoadError] = useState("");
+  const startReceipt = useMemo(() => pendingStart(game, user.id, demo), [demo, game, user.id]);
   const [starting, setStarting] = useState(false);
   /** The set (or practice) being played right now, held only in memory. */
   const [playing, setPlaying] = useState<Playing | null>(null);
+  const openedRequest = playing?.mode === "official" ? playing.set.requestId : null;
+  useEffect(() => { if (openedRequest) startReceipt.clear(openedRequest); }, [openedRequest, startReceipt]);
   const [result, setResult] = useState<Result | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState("");
@@ -158,15 +162,20 @@ export function ArcadeScreen({ game, copy, play, user, onBack, demo = false, tra
   }, [official, load, playing]);
 
   async function startSet() {
-    if (starting) return;
+    if (starting || !official) return;
+    const attempt = startReceipt.begin(official);
     setStarting(true); setLoadError(""); setSyncError("");
     try {
-      const state = await source.start({ requestId: crypto.randomUUID() });
+      const state = await source.start(attempt);
       apply(state);
       const set = state.current;
-      if (set && !set.completed && !set.finished && !set.tries.length) setPlaying({ mode: "official", set });
-    } catch (failure) { setLoadError(failure instanceof Error ? failure.message : "세트를 시작하지 못했어요."); void load(); }
-    finally { setStarting(false); }
+      if (set?.requestId === attempt.requestId && set.slot === attempt.expectedSlot && !set.completed && !set.finished && !set.tries.length) setPlaying({ mode: "official", set });
+      else startReceipt.clear(attempt.requestId);
+    } catch (failure) {
+      if (finalRefusal(failure)) startReceipt.clear(attempt.requestId);
+      setLoadError(failure instanceof Error ? failure.message : "세트를 시작하지 못했어요.");
+      void load();
+    } finally { setStarting(false); }
   }
   function finished(setId: string, inputs: unknown[], made: number, points = made * rules.score) {
     setResult({ setId, made, points, gold: made * rules.gold, status: "saving", message: "" });
@@ -180,12 +189,13 @@ export function ArcadeScreen({ game, copy, play, user, onBack, demo = false, tra
   const rankUnit = copy.rankUnit ?? copy.unit;
   const myBest = official ? Math.max(0, ...official.today.filter(entry => entry.username === user.username).map(ranked)) : 0;
   const next = official && <div className="arcade-official-next"><span>다음 세트 {kstHour(official.nextSlotAt)}</span></div>;
+  const recovering = startReceipt.recoverable(official);
   let body;
   if (!official) body = <p className="arcade-official-note">{loadError || "공식 도전 기록을 불러오는 중…"}</p>;
   else if (admin) body = <p className="arcade-official-note">운영자는 공식 도전에 참여하지 않아요. 친구들의 오늘 기록만 볼 수 있어요.</p>;
-  else if (official.available) body = <>
+  else if (recovering || official.available) body = <>
     <div className="arcade-official-head"><strong>{kstHour(official.slotStart)} 세트</strong><small>{copy.tries} · {copy.pay}</small></div>
-    <button type="button" className="primary-button arcade-start" onClick={() => void startSet()} disabled={starting}>{starting ? "준비 중…" : copy.startLabel}</button>
+    <button type="button" className="primary-button arcade-start" onClick={() => void startSet()} disabled={starting}>{starting ? "준비 중…" : recovering ? "시작한 게임 열기" : copy.startLabel}</button>
     <small className="arcade-official-warn">시작하면 이번 시간의 기회를 써요. 끝까지 해야 기록돼요!</small>
   </>;
   else if (set && set.completed) body = <>

@@ -1,5 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
-import { Miniflare } from 'miniflare';
+import type { Miniflare } from 'miniflare';
+import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getFreeThrowState } from '../worker/freethrow';
 
@@ -22,7 +23,7 @@ async function apply(database: Database, names: string[]) {
 }
 let mf: Miniflare; let db: Database;
 beforeAll(async () => {
-  mf = new Miniflare({ modules: true, script: 'export default { fetch() { return new Response("") } }', compatibilityDate: '2026-08-06', d1Databases: ['DB'] });
+  mf = createLocalD1();
   db = await mf.getD1Database('DB');
   const all = (await readdir(new URL('../migrations/', import.meta.url))).filter(file => file.endsWith('.sql')).sort();
   await apply(db, all.filter(name => name < MIGRATION));

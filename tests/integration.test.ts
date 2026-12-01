@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { Miniflare } from 'miniflare';
+import type { Miniflare } from 'miniflare';
+import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { NOTICES } from '../shared/notices';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { hashPassword, hashToken, verifyPassword } from '../worker/crypto';
@@ -186,13 +187,7 @@ function workerWithPasswordMetrics(script: string): string {
 }
 
 function runtime(script: string, persistence?: string) {
-  return new Miniflare({
-    modules: true,
-    script,
-    compatibilityDate: '2026-08-06',
-    d1Databases: ['DB'],
-    ...(persistence ? { d1Persist: persistence } : {}),
-  });
+  return createLocalD1({ script, persistence });
 }
 
 async function applyMigration(db: Database, migration: string) {
@@ -326,16 +321,23 @@ describe('Worker and D1 integration', () => {
   let script: string;
   let noFreeScript: string;
 
+  // A fixture account is captured by login(), just as the UI captures its displayed user.
+  const fixtureActors = new Map<string, string>();
   async function request(path: string, options: {
     method?: string;
     body?: unknown;
     cookie?: string;
     origin?: string | null;
+    expectedUserId?: string | null;
     instance?: Miniflare;
   } = {}) {
     const method = options.method ?? 'GET';
     const headers: Record<string, string> = {};
     if (options.cookie) headers.cookie = options.cookie;
+    const fixtureActor = method !== 'GET' && (/^\/api\/(?:shop\/|me\/nickname-tag|mystery\/runs$)/.test(path)) && options.cookie
+      ? fixtureActors.get(options.cookie) : undefined;
+    const owner = options.expectedUserId === undefined ? fixtureActor : options.expectedUserId;
+    if (owner != null) headers['X-Expected-User-Id'] = owner;
     if (options.body !== undefined) headers['content-type'] = 'application/json';
     if (method !== 'GET' && options.origin !== null) headers.origin = options.origin ?? ORIGIN;
     const payload = path.startsWith('/api/games/') && options.body && typeof options.body === 'object'
@@ -357,6 +359,7 @@ describe('Worker and D1 integration', () => {
     expect(setCookie).toBeTruthy();
     const cookie = setCookie!.split(';')[0]!;
     const { user } = await response.json() as { user: User };
+    fixtureActors.set(cookie, user.id);
     return { cookie, setCookie: setCookie!, user };
   }
 
@@ -387,6 +390,7 @@ describe('Worker and D1 integration', () => {
   }
 
   beforeEach(async () => {
+    fixtureActors.clear();
     // Use a fresh database; production ledger triggers forbid clearing payout history.
     await worker?.dispose();
     worker = runtime(script);
@@ -410,6 +414,30 @@ describe('Worker and D1 integration', () => {
   // Also covers every existing primary-database payout, concurrent debit,
   // idempotent retry and forced rollback test, rather than only synthetic writes.
   afterEach(async () => { if (db) await expectBalanced(); });
+
+  it('requires the displayed account for shop writes and detective starts, including older clients', async () => {
+    const { cookie, user } = await login('min');
+    const start = { episodeId: 'ep01', requestId: 'account-bound-start-012345' };
+    const purchase = { numbers: [1, 2, 3, 4, 5], requestId: 'account-bound-purchase-012345', payment: 'free' };
+    const writes = [
+      ...['kuji', 'lotto', 'speetto', 'speetto/reveal', 'slot', 'tag'].map(kind => [`/api/shop/${kind}`, 'POST']),
+      ['/api/me/nickname-tag', 'PUT'], ['/api/me/nickname-tag/discard', 'POST'], ['/api/me/nickname-tag/evolve', 'POST'],
+      ['/api/mystery/runs', 'POST'],
+    ];
+    for (const [path, method] of writes) {
+      for (const expectedUserId of [null, 'siwon']) {
+        const response = await request(path, { method, cookie, expectedUserId, body: path.endsWith('/runs') ? start : purchase });
+        expect(response.status, path).toBe(409);
+        expect(await response.json()).toMatchObject({ error: { code: 'ACCOUNT_CHANGED' } });
+      }
+    }
+    expect((await request('/api/shop', { cookie, expectedUserId: 'siwon' })).status).toBe(409);
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM shop_purchases').first('n')).toBe(0);
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM mystery_runs').first('n')).toBe(0);
+    expect((await request('/api/shop/lotto', { method: 'POST', cookie, expectedUserId: user.id, body: purchase })).status).toBe(200);
+    expect((await request('/api/me/nickname-tag', { method: 'PUT', cookie, expectedUserId: user.id, body: { tagId: null } })).status).toBe(200);
+    expect((await request('/api/mystery/runs', { method: 'POST', cookie, expectedUserId: user.id, body: start })).status).toBe(200);
+  });
 
   describe('derived ledger balances', () => {
     it('backfills existing gold and both ticket balances without including scores', async () => {
@@ -541,6 +569,40 @@ describe('Worker and D1 integration', () => {
   });
 
   describe('free-plan request budgets', () => {
+    it('omits private history on same-account bootstrap polls and bounds additional ranking pages', async () => {
+      const instance = runtime(workerWithD1Metrics(script));
+      try {
+        const database = await instance.getD1Database('DB');
+        await provision(database, migration, passwordHash);
+        await database.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at, week_start)
+          SELECT printf('perf-%04d', value), 'min', 'score', 1, '테스트 점수', printf('claw:perf:%04d', value),
+            ?, '2026-10-26' FROM json_each(?)`).bind(`${TODAY}T00:00:00.000Z`, JSON.stringify(Array.from({ length: 1000 }, (_, i) => i))).run();
+        const { cookie } = await login('min', instance);
+        const read = async (path: string, extra: Record<string, string> = {}) => {
+          const res = await instance.dispatchFetch(ORIGIN + path, { headers: { cookie, ...extra } });
+          expect(res.status).toBe(200);
+          const body = await res.text();
+          return { data: JSON.parse(body), queries: Number(res.headers.get('X-Test-D1-Queries')),
+            rows: Number(res.headers.get('X-Test-D1-Rows-Read')), bytes: new TextEncoder().encode(body).length };
+        };
+        const full = await read('/api/bootstrap');
+        const poll = await read('/api/bootstrap', { 'X-Bootstrap-Summary-For': 'min' });
+        expect(full.data.ledger).toHaveLength(50);
+        expect(poll.data).not.toHaveProperty('ledger');
+        expect(poll.data).not.toHaveProperty('dailyScores');
+        expect(poll.queries).toBeLessThan(full.queries);
+        expect((await read('/api/bootstrap', { 'X-Bootstrap-Summary-For': 'siwon' })).data.ledger).toEqual(full.data.ledger);
+        const first = await read('/api/ranking?period=week');
+        const url = '/api/ranking?period=week&before=' + encodeURIComponent(first.data.nextBefore);
+        const legacy = await read(url);
+        const page = await read(url + '&view=history');
+        expect(page.data).toEqual({ history: legacy.data.history, nextBefore: legacy.data.nextBefore });
+        expect(page.rows).toBeLessThan(legacy.rows);
+        console.info('Audit fixture (1000 scores)', JSON.stringify(Object.fromEntries(
+          Object.entries({ full, poll, legacy, page }).map(([name, { rows, bytes, queries }]) => [name, { rows, bytes, queries }]))));
+      } finally { await instance.dispose(); }
+    });
+
     it('uses current-week bootstrap scores for shared home ranks without extra queries or writes', async () => {
       const instance = runtime(workerWithD1Metrics(script));
       try {
@@ -647,6 +709,10 @@ describe('Worker and D1 integration', () => {
             expect(Number(response.headers.get('X-Test-D1-Rows-Written')), path).toBe(0);
           }
         }
+        // A network denial happens before admitting a per-account attempt.
+        const denied = await request('/api/auth/login', { method: 'POST', body: { username: 'siwon', password: PASSWORD }, instance });
+        expect(denied.status).toBe(429);
+        expect(await database.prepare('SELECT attempts FROM login_attempts WHERE bucket = ?').bind(await hashToken('user:siwon')).first('attempts')).toBeNull();
         expect((await database.prepare('SELECT attempts FROM login_attempts ORDER BY attempts').all()).results.map(row => row.attempts)).toEqual([11, 11, 31]);
         await database.prepare('UPDATE login_attempts SET expires_at = ?').bind(now).run();
         const reset = await request('/api/auth/login', { method: 'POST', body: { username: 'min', password: 'wrong-password' }, instance });
@@ -1990,6 +2056,12 @@ describe('Worker and D1 integration', () => {
       expect(month.standings.map(entry => [entry.username, entry.score])).toEqual([['yeseo', 30], ['min', 20], ['siwon', 13]]);
       expect(month.buckets.map(bucket => bucket.label)).toEqual(['1주차', '2주차', '3주차', '4주차', '5주차']);
       expect(month.history.some(entry => entry.id === 'r-sept')).toBe(false);
+      for (const expected of [day, week, month]) {
+        const first = expected.history[0]!;
+        const cursor = encodeURIComponent(first.createdAt + '|' + first.id);
+        const page = await (await request(`/api/ranking?period=${expected.period}&view=history&before=${cursor}`, { cookie })).json();
+        expect(page).toEqual({ history: expected.history.slice(1), nextBefore: null });
+      }
     });
     it('pages history, validates input and lets administrators read', async () => {
       for (let index = 0; index < 25; index++) {
@@ -2000,6 +2072,8 @@ describe('Worker and D1 integration', () => {
       expect(first.history).toHaveLength(20);
       expect(first.nextBefore).toMatch(/^2026-10-30T0\d:00:00\.000Z\|p-\d{2}$/);
       const second = await (await request(`/api/ranking?period=day&before=${encodeURIComponent(first.nextBefore!)}`, { cookie })).json() as RankingResponse;
+      const history = await (await request(`/api/ranking?period=day&view=history&before=${encodeURIComponent(first.nextBefore!)}`, { cookie })).json();
+      expect(history).toEqual({ history: second.history, nextBefore: second.nextBefore });
       expect(second.history).toHaveLength(5);
       expect(second.nextBefore).toBeNull();
       expect(new Set([...first.history, ...second.history].map(entry => entry.id)).size).toBe(25);

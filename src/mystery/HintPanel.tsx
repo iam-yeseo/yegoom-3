@@ -1,6 +1,6 @@
 import { PUZZLE_IDS, type PuzzleId } from "../../shared/mystery/types";
 import { HINT_LEVELS } from "./episodes/types";
-import { useGuard, type PlayApi } from "./play";
+import { useGuard, type PlayApi } from "./play-model";
 
 /** Three free hints per puzzle, opened one level at a time. Reading one again costs nothing. */
 export function HintPanel({ api }: { api: PlayApi }) {

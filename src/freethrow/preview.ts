@@ -54,6 +54,7 @@ export function createFreeThrowPreview(username: string, admin = false) {
       const now = Date.now();
       if (admin) throw new ApiFailure(403, "플레이어만 공식 도전을 할 수 있어요. 연습 모드는 누구나 던질 수 있어요.");
       if (sets.some(set => set.requestId === input.requestId)) return state(now);
+      if (input.expectedSlot !== undefined && input.expectedSlot !== freeThrowSlot(now)) throw new ApiFailure(409, "도전 시간이 바뀌었어요. 새 기록을 확인해 주세요.", "SLOT_CHANGED");
       if (recent(now).thisSlot) throw new ApiFailure(409, "이번 시간의 공식 도전은 이미 시작했어요. 다음 세트를 기다려 주세요.");
       sets.push({ id: crypto.randomUUID(), requestId: input.requestId, slot: freeThrowSlot(now), shots: [], inputs: null });
       return state(now);
