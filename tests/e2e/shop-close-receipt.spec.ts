@@ -30,12 +30,15 @@ async function login(page: Page, username: string) {
 const open = (page: Page, path: string) => page.evaluate(value => { location.hash = value; }, path);
 /** The purchase reaches the Worker and is stored; while `lose` is on, its answer never comes back. */
 async function loseAnswers<T extends { requestId: string }>(page: Page, clock: ServerClock, path: string) {
-  const state = { lose: true, sent: [] as T[] };
+  // `stored` counts lost purchases the Worker has finished storing. The screen shows the
+  // pending notice as soon as a purchase starts, before its request has reached the Worker.
+  const state = { lose: true, sent: [] as T[], stored: 0 };
   await page.route(`${servers.origins[0]}${path}`, async route => {
     if (route.request().method() !== 'POST') return route.fallback();
     state.sent.push(route.request().postDataJSON() as T);
     if (!state.lose) return route.fallback();
     await clock.fetch(route);
+    state.stored++;
     await route.abort('connectionreset');
   });
   return state;
@@ -50,6 +53,7 @@ test('a slot spin stored at 23:49:59 is shown when its request is retried after 
   const retry = page.getByRole('button', { name: '같은 요청으로 다시 확인', exact: true });
   await expect(retry).toBeEnabled();
   await expect(page.locator('.slot-result')).toHaveText('결과 확인 중');
+  await expect.poll(() => spins.stored).toBe(1);
   const stored = (await clock.get<SlotResponse>('/api/shop/slot')).slot.recent;
   expect(stored.map(spin => spin.requestId)).toEqual([spins.sent[0]!.requestId]);
 
@@ -70,7 +74,7 @@ test('a slot spin stored at 23:49:59 is shown when its request is retried after 
   expect((await clock.get<SlotResponse>('/api/shop/slot')).slot.recent.map(spin => spin.id)).toEqual([stored[0]!.id]);
   // Past midnight the same request is still only that one spin.
   await clock.moveTo(NEXT_DAY);
-  const again = await page.request.post(`${clock.origin}/api/shop/slot`, { headers: { Origin: clock.origin }, data: spins.sent[0] });
+  const again = await page.request.post(`${clock.origin}/api/shop/slot`, { headers: { Origin: clock.origin, 'X-Expected-User-Id': 'e2e-min' }, data: spins.sent[0] });
   expect(((await again.json()) as SlotResponse).spin).toMatchObject({ id: stored[0]!.id, requestId: spins.sent[0]!.requestId });
   expect((await clock.get<SlotResponse>('/api/shop/slot')).slot.recent.map(spin => spin.id)).toEqual([stored[0]!.id]);
 });
@@ -84,6 +88,7 @@ test('a speetto bought at 23:49:59 is confirmed after midnight with its stored r
   await pay.click();
   await page.getByRole('dialog', { name: '구매 확인', exact: true }).getByRole('button', { name: '구매하기' }).click();
   await expect(page.getByText('아직 확인하지 못한 구매가 있어요.')).toBeVisible();
+  await expect.poll(() => purchases.stored).toBe(1);
   const before = await clock.get<SpeettoResponse>('/api/shop/speetto');
   const ticket = before.speetto.tickets.find(entry => entry.requestId === purchases.sent[0]!.requestId)!;
   expect(ticket).toBeTruthy();

@@ -139,8 +139,8 @@ async function board(db: D1Database): Promise<{ turn: TurnRow; round: (RoundRow 
     r.status, r.image IS NOT NULL AS has_image, r.round_date, r.published_at, r.ended_at, r.wrong_count, r.winner_id, r.end_reason,
     t.drawer_id AS next_drawer_id, t.round_id AS current_round_id, t.version,
     EXISTS (SELECT 1 FROM users WHERE id = t.drawer_id AND active = 1 AND role = 'player') AS turn_active,
-    EXISTS (SELECT 1 FROM users WHERE id = r.drawer_id AND active = 1 AND role = 'player') AS drawer_active,
-    ${nextPlayerSql('r.drawer_id')} AS successor_id
+    CASE WHEN r.status = 'draft' THEN EXISTS (SELECT 1 FROM users WHERE id = r.drawer_id AND active = 1 AND role = 'player') ELSE 0 END AS drawer_active,
+    CASE WHEN r.status IN ('draft', 'open') THEN ${nextPlayerSql('r.drawer_id')} END AS successor_id
     FROM catchmind_turn t LEFT JOIN catchmind_rounds r ON r.id = t.round_id WHERE t.id = 1`)
     .first<RoundRow & { next_drawer_id: string | null; current_round_id: string | null; version: number; turn_active: number; drawer_active: number; successor_id: string | null }>();
   if (row?.current_round_id && !row.turn_active) {

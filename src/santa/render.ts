@@ -9,6 +9,17 @@ import { SANTA_ART } from "./art";
 
 export const STAGE = SANTA_STAGE;
 const W = STAGE.width, H = STAGE.height, GROUND = SANTA_WORLD.ground;
+// sin(x + shift) uses two cached coefficients at each fixed mesh vertex.
+function wave(step: number, frequency: number, phase = 0) {
+  return Array.from({ length: Math.floor(W / step) + 1 }, (_, index) => {
+    const angle = index * step * frequency + phase;
+    return { sin: Math.sin(angle), cos: Math.cos(angle) };
+  });
+}
+function hills(frequency: number) {
+  return { frequency, first: wave(8, frequency), second: wave(8, frequency * 2.3, 1) };
+}
+const FAR_HILLS = hills(0.011), NEAR_HILLS = hills(0.017), GROUND_WAVE = wave(6, 0.035);
 /** Houses sit a little into the snow. */
 const HOUSE_BOTTOM = GROUND + 8;
 const { chimney: CHIMNEY, sleigh: SLEIGH, giftSize: GIFT_SIZE } = SANTA_ART;
@@ -149,9 +160,9 @@ export class SantaRenderer {
     ctx.drawImage(this.backdrop, 0, 0);
     ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
     if (!scene.calm) this.drawStars(scene);
-    this.drawHills(scene.distance * 0.18, 446, "#7a69a8", 30, 0.011);
+    this.drawHills(scene.distance * 0.18, 446, "#7a69a8", 30, FAR_HILLS);
     this.drawFarHouses(scene.distance * 0.34);
-    this.drawHills(scene.distance * 0.42, 478, "#9584bf", 20, 0.017);
+    this.drawHills(scene.distance * 0.42, 478, "#9584bf", 20, NEAR_HILLS);
     if (scene.leaving) this.drawHouse(scene.leaving.house, scene.leaving.x, scene.glow);
     if (scene.house) this.drawHouse(scene.house.house, scene.house.x, scene.glow);
     this.drawGround(scene.distance);
@@ -185,13 +196,15 @@ export class SantaRenderer {
     }
     ctx.globalAlpha = 1;
   }
-  private drawHills(shift: number, base: number, color: string, height: number, frequency: number) {
+  private drawHills(shift: number, base: number, color: string, height: number, shape: ReturnType<typeof hills>) {
     const ctx = this.ctx;
     ctx.fillStyle = color;
     ctx.beginPath(); ctx.moveTo(0, H);
-    for (let x = 0; x <= W; x += 8) {
-      const u = x + shift;
-      ctx.lineTo(x, base - height * (0.5 + 0.3 * Math.sin(u * frequency) + 0.2 * Math.sin(u * frequency * 2.3 + 1)));
+    const phase = shift * shape.frequency, s1 = Math.sin(phase), c1 = Math.cos(phase);
+    const s2 = Math.sin(phase * 2.3), c2 = Math.cos(phase * 2.3);
+    for (let i = 0; i < shape.first.length; i++) {
+      const a = shape.first[i]!, b = shape.second[i]!;
+      ctx.lineTo(i * 8, base - height * (0.5 + 0.3 * (a.sin * c1 + a.cos * s1) + 0.2 * (b.sin * c2 + b.cos * s2)));
     }
     ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
   }
@@ -212,7 +225,11 @@ export class SantaRenderer {
     const ctx = this.ctx;
     ctx.fillStyle = "#fbf7ff";
     ctx.beginPath(); ctx.moveTo(0, H);
-    for (let x = 0; x <= W; x += 6) ctx.lineTo(x, GROUND - 3 * Math.sin((x + distance) * 0.035));
+    const phase = distance * 0.035, s = Math.sin(phase), c = Math.cos(phase);
+    for (let i = 0; i < GROUND_WAVE.length; i++) {
+      const point = GROUND_WAVE[i]!;
+      ctx.lineTo(i * 6, GROUND - 3 * (point.sin * c + point.cos * s));
+    }
     ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
     ctx.fillStyle = "#e6def3";
     const spacing = 46, offset = distance % spacing;

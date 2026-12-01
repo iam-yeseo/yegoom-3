@@ -1,11 +1,15 @@
 import { readFile, readdir, rm } from 'node:fs/promises';
-import { Miniflare } from 'miniflare';
+import type { Miniflare } from 'miniflare';
+import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { kstTimestamp, tickTimes } from '../shared/market-calendar';
+import { addTradingDays, kstDateOf, kstTimestamp, tickTimes } from '../shared/market-calendar';
 import { dayItems } from '../shared/stock-market';
-import { advanceStocks, daySeeds } from '../worker/stocks';
+import { sendAdminNotification } from '../worker/notifications';
+import { addMarketHoliday, advanceStocks, daySeeds, removeMarketHoliday, setStockNewsHidden } from '../worker/stocks';
+import { reserveAiCall, settleAiCall } from '../worker/ai-budget';
 import { costMicroUsd, estimateMicroUsd, readAiStatus, saveAiSettings, SYSTEM_PROMPT, validArticle, writeCloseNews, writeMorningNews, type AiResult, type AiWriter } from '../worker/stock-ai';
 
+const admin = { id: 'admin', sessionHash: 'admin-unit-session' };
 const SECRET = 'test-only-stock-seed-secret-2026';
 const kst = (date: string, time: string) => kstTimestamp(date, time);
 type Database = Awaited<ReturnType<Miniflare['getD1Database']>>;
@@ -30,12 +34,13 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   persist = `.test-build/stock-ai-${crypto.randomUUID()}`;
-  worker = new Miniflare({ modules: true, script: 'export default { fetch() { return new Response("") } }', compatibilityDate: '2026-08-06', d1Databases: ['DB'], d1Persist: persist });
+  worker = createLocalD1({ persistence: persist });
   const database = await worker.getD1Database('DB');
   await applyMigration(database, migration);
   for (const [id, role] of [['min', 'player'], ['siwon', 'player'], ['admin', 'admin']]) {
     await database.prepare("INSERT INTO users (id, username, display_name, password_hash, role) VALUES (?, ?, ?, 'x', ?)").bind(id, id, id === 'min' ? '민' : id, role).run();
   }
+  await database.prepare('INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, 0)').bind(admin.sessionHash, admin.id, Date.now() + 86400000).run();
   await database.prepare('UPDATE stock_state SET last_tick_at = ?').bind(kst('2026-11-05', '18:00')).run();
   db = database as unknown as D1Database;
 });
@@ -119,8 +124,9 @@ describe('AI morning news', () => {
       expect(writer.calls).toHaveLength(1);
     }
     const calls = await db.prepare('SELECT date, calls FROM ai_usage ORDER BY date').all();
-    // Malformed and refused calls are billed and recorded; a thrown error has no usage.
-    expect(calls.results).toEqual([{ date, calls: 1 }, { date: '2026-11-09', calls: 1 }, { date: '2026-11-10', calls: 1 }]);
+    // Refusals settle normally. A timeout keeps its original estimate reserved.
+    expect(calls.results).toEqual([{ date, calls: 1 }, { date: '2026-11-09', calls: 1 }, { date: '2026-11-10', calls: 1 }, { date: '2026-11-11', calls: 1 }]);
+    expect(await db.prepare("SELECT estimate FROM ai_reservations WHERE date = '2026-11-11' AND actual IS NULL").first('estimate')).toBeGreaterThan(0);
     const noKey = (await advanceStocks(db, SECRET, kst('2026-11-12', '08:50'))).rows;
     expect(await writeMorningNews(db, {}, (await daySeeds(SECRET, ['2026-11-12'])).get('2026-11-12')!, '2026-11-12', noKey, kst('2026-11-12', '08:50'))).toBe(0);
   });
@@ -143,10 +149,57 @@ describe('AI morning news', () => {
   it('prices usage per million tokens: $4 in, $20 out, $5 cache write, $0.20 cache read', () => {
     expect(costMicroUsd({ input: 1000, output: 2000, cacheWrite: 3000, cacheRead: 10000 })).toBe(4000 + 40000 + 15000 + 2000);
     expect(costMicroUsd({ input: 1000, output: 0, cacheWrite: 0, cacheRead: 0 }, true)).toBe(5000);
-    expect(estimateMicroUsd('a'.repeat(1000), 'b'.repeat(1000))).toBe(2000 * 6.25 + 16000 * 25);
+    expect(estimateMicroUsd('a'.repeat(1000), 'b'.repeat(1000))).toBe((2000 + 256) * 6.25 + 16000 * 25);
     // OpenAI gpt-6.1-sol: $2 input, $0.20 cached input, $10 output.
     expect(costMicroUsd({ input: 1000, output: 2000, cacheWrite: 0, cacheRead: 10000 }, false, 'openai')).toBe(2000 + 20000 + 2000);
-    expect(estimateMicroUsd('a'.repeat(1000), 'b'.repeat(1000), 'openai')).toBe(2000 * 2 + 16000 * 10);
+    expect(estimateMicroUsd('a'.repeat(1000), 'b'.repeat(1000), 'openai')).toBe((2000 + 256) * 2 + 16000 * 10);
+  });
+});
+
+describe('shared AI reservations and administrator writes', () => {
+  it('requires the admitted administrator session when each mutation commits', async () => {
+    const now = Date.now();
+    const tomorrow = addTradingDays(kstDateOf(now), 1);
+    const next = addTradingDays(tomorrow, 1);
+    await addMarketHoliday(db, admin, { date: tomorrow, reason: '휴장' }, now);
+    await db.prepare("INSERT INTO stock_news (id, kind, publish_at, headline, body, created_at) VALUES ('notice', 'news', 0, '기사', '본문', ?)").bind(new Date(now).toISOString()).run();
+    await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(admin.sessionHash).run();
+    for (const write of [
+      () => saveAiSettings(db, admin, { enabled: false, provider: 'anthropic' }, now),
+      () => sendAdminNotification(db, admin, { title: '공지' }, new Date(now)),
+      () => setStockNewsHidden(db, admin, 'notice', true, now),
+      () => addMarketHoliday(db, admin, { date: next, reason: '휴장' }, now),
+      () => removeMarketHoliday(db, admin, tomorrow, now),
+    ]) await expect(write()).rejects.toMatchObject({ status: 403, code: 'ADMIN_ONLY' });
+    expect(await db.prepare("SELECT value FROM stock_settings WHERE key = 'ai_enabled'").first('value')).toBe('1');
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE kind = 'admin'").first('n')).toBe(0);
+    expect(await db.prepare("SELECT hidden FROM stock_news WHERE id = 'notice'").first('hidden')).toBe(0);
+    expect((await db.prepare("SELECT date FROM market_holidays WHERE date IN (?, ?)").bind(tomorrow, next).all()).results).toEqual([{ date: tomorrow }]);
+  });
+
+  it('admits only one call into the remaining budget and settles a receipt once', async () => {
+    await db.prepare('INSERT INTO ai_usage (date, cost_micro_usd) VALUES (?, 700000)').bind(date).run();
+    const ids = ['bingo:unit', 'stock:unit'];
+    const admitted = await Promise.all(ids.map(id => reserveAiCall(db, id, date, 90000)));
+    expect(admitted.filter(Boolean)).toHaveLength(1);
+    const id = ids[admitted.indexOf(true)]!;
+    expect(await reserveAiCall(db, id, date, 1000)).toBe(false);
+    const status = () => readAiStatus(db, date, { anthropic: false, openai: true });
+    expect((await status()).today).toEqual({ calls: 1, costMicroUsd: 790000 });
+    await settleAiCall(db, id, usage, 1000);
+    await settleAiCall(db, id, usage, 1000);
+    expect((await status()).today).toEqual({ calls: 1, costMicroUsd: 701000 });
+    expect(await db.prepare('SELECT input_tokens FROM ai_usage WHERE date = ?').bind(date).first('input_tokens')).toBe(usage.input);
+  });
+
+  it('keeps the estimate for a response without metering and admits the next day independently', async () => {
+    const writer = fake(() => ({ usage: null, text: '{"items":[]}' }));
+    await writeMorningNews(db, { openai: writer }, await seed(), date, await rows(), morning);
+    expect(writer.calls).toHaveLength(1);
+    const held = await db.prepare('SELECT estimate, actual FROM ai_reservations WHERE date = ?').bind(date).first<{ estimate: number; actual: number | null }>();
+    expect(held?.actual).toBeNull();
+    expect((await readAiStatus(db, date, { anthropic: false, openai: true })).today.costMicroUsd).toBe(held!.estimate);
+    expect(await reserveAiCall(db, 'next-day', '2026-11-07', 800000)).toBe(true);
   });
 });
 
@@ -158,7 +211,7 @@ describe('AI engine choice', () => {
     // Default engine: OpenAI.
     await writeMorningNews(db, { openai, anthropic }, await seed(), date, stocks, morning);
     expect([openai.calls.length, anthropic.calls.length]).toEqual([1, 0]);
-    await saveAiSettings(db, 'admin', { provider: 'anthropic' }, morning);
+    await saveAiSettings(db, admin, { provider: 'anthropic' }, morning);
     const monday = kst('2026-11-09', '08:50');
     const mondayRows = (await advanceStocks(db, SECRET, monday)).rows;
     await writeMorningNews(db, { openai, anthropic }, (await daySeeds(SECRET, ['2026-11-09'])).get('2026-11-09')!, '2026-11-09', mondayRows, monday);
@@ -169,7 +222,7 @@ describe('AI engine choice', () => {
     expect(await writeMorningNews(db, { openai }, (await daySeeds(SECRET, ['2026-11-10'])).get('2026-11-10')!, '2026-11-10', tuesdayRows, tuesday)).toBe(0);
     expect(openai.calls).toHaveLength(1);
     expect(await readAiStatus(db, '2026-11-10', { anthropic: false, openai: true })).toMatchObject({ enabled: true, provider: 'anthropic', keyConfigured: false });
-    await saveAiSettings(db, 'admin', { enabled: false, provider: 'openai' }, tuesday);
+    await saveAiSettings(db, admin, { enabled: false, provider: 'openai' }, tuesday);
     expect(await readAiStatus(db, '2026-11-10', { anthropic: false, openai: true })).toMatchObject({ enabled: false, provider: 'openai', keyConfigured: true });
   });
 });

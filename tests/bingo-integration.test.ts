@@ -1,5 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
-import { Miniflare } from 'miniflare';
+import type { Miniflare } from 'miniflare';
+import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { BINGO_RULES } from '../shared/balance';
 import { scoreSource } from '../shared/ranking-periods';
@@ -61,14 +62,14 @@ async function callAll(gameId: string, words: string[], now = NOW) {
 const scores = (gameId: string) => db.prepare("SELECT user_id, amount, reason, week_start FROM ledger WHERE reference LIKE ? ORDER BY amount DESC").bind(`bingo:${gameId}:%`).all<{ user_id: string; amount: number; reason: string; week_start: string }>().then(result => result.results);
 
 beforeAll(async () => {
-  mf = new Miniflare({ modules: true, script: 'export default { fetch() { return new Response("") } }', compatibilityDate: '2026-08-06', d1Databases: ['DB'] });
+  mf = createLocalD1();
   db = await mf.getD1Database('DB');
   await migrate(db);
 });
 afterAll(async () => { await mf.dispose(); });
 beforeEach(async () => {
   made.length = 0;
-  await db.prepare('UPDATE bingo_state SET leader_id = NULL, game_id = NULL, waiting_since = NULL, token = NULL WHERE id = 1').run();
+  await db.prepare('UPDATE bingo_state SET leader_id = NULL, game_id = NULL, waiting_since = NULL, token = NULL, ai_claim = NULL, ai_request = NULL, ai_claim_until = NULL WHERE id = 1').run();
   for (const table of ['bingo_boards', 'bingo_games']) await db.prepare(`DELETE FROM ${table}`).run();
   await db.prepare("DELETE FROM notifications").run().catch(() => {});
   await db.prepare('DELETE FROM users').run().catch(() => {});
@@ -101,6 +102,30 @@ describe('bingo: opening a game', () => {
     expect(await readBingoSummary(d1(), player('min'))).toMatchObject({ status: 'filling', topic: '분식집 메뉴', leader: { username: 'siwon' }, joined: false, players: 0 });
   });
 
+  it('uses one word-generation slot for overlapping creates, then replays the saved board', async () => {
+    let started!: () => void, release!: () => void;
+    const waiting = new Promise<void>(resolve => { started = resolve; });
+    const finish = new Promise<void>(resolve => { release = resolve; });
+    let calls = 0;
+    const generate: BingoWordMaker = async () => {
+      calls++;
+      started();
+      await finish;
+      return WORDS;
+    };
+    const input = { requestId: rid('one-board'), topic: '과일', lines: 3 };
+    const first = act('min', 'create', input, NOW, generate);
+    await waiting;
+    const duplicate = act('min', 'create', input, NOW, generate);
+    try {
+      await rejects(act('siwon', 'create', { ...input, requestId: rid('other-board') }, NOW, generate), 409, 'CHANGED');
+    } finally { release(); }
+    const game = (await first).bingo.game;
+    expect((await duplicate).bingo.game?.id).toBe(game?.id);
+    expect((await act('min', 'create', input, NOW, generate)).bingo.game?.id).toBe(game?.id);
+    expect(calls).toBe(1);
+  });
+
   it('checks the topic and the line count, and falls back to the leader\'s own words when the AI cannot answer', async () => {
     await rejects(act('min', 'create', { requestId: rid('a'), topic: '  ', lines: 3 }), 400, 'INVALID_TOPIC');
     await rejects(act('min', 'create', { requestId: rid('b'), topic: '과일', lines: 4 }), 400, 'INVALID_LINES');
@@ -109,6 +134,21 @@ describe('bingo: opening a game', () => {
     await rejects(act('min', 'create', { requestId: rid('d'), topic: '과일', lines: 3, words: WORDS.slice(0, 49) }, NOW, noAi), 400, 'INVALID_WORDS');
     const manual = await act('min', 'create', { requestId: rid('e'), topic: '과일', lines: 3, words: WORDS.map(word => ` ${word} `) }, NOW, noAi);
     expect(manual.bingo.game).toMatchObject({ source: 'manual', words: WORDS, lines: 3 });
+  });
+
+  it('acknowledges a saved board when the next player joins before the response', async () => {
+    const db = d1();
+    const gameId = (await create()).bingo.game!.id;
+    const interleaved = {
+      prepare: (sql: string) => db.prepare(sql),
+      batch: async (statements: D1PreparedStatement[]) => {
+        const result = await db.batch(statements);
+        await act('siwon', 'board', { gameId, cells: board(1) });
+        return result;
+      },
+    } as D1Database;
+    const response = await bingoRoute(interleaved, player('min'), 'board', 'POST', { gameId, cells: board() }, new Date(NOW), noAi) as BingoResponse;
+    expect(response.bingo.game!.seats.map(seat => seat.player.id).sort()).toEqual(['min', 'siwon']);
   });
 
   it('lets the leader call the game off while boards are being filled, passing the lead on', async () => {

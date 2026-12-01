@@ -24,6 +24,7 @@ export function createServerMysteryClient(options: { api: MysteryApi; episodeId:
   const { api, episodeId, newId } = options;
   let view: MysteryView | null = null;
   let revision = 0;
+  let currentRunId: string | null = null;
   let progress: EpisodeProgress = { ...NO_PROGRESS, endingsSeen: [] };
   let board: BoardEntry[] = [];
   let canPlay = true;
@@ -31,6 +32,7 @@ export function createServerMysteryClient(options: { api: MysteryApi; episodeId:
 
   const take = (state: MysteryState) => {
     view = state.status === "ready" ? state.view : null;
+    currentRunId = state.runId ?? view?.run.runId ?? null;
     revision = state.revision; progress = state.progress; board = state.board; canPlay = state.canPlay;
   };
   const wrote = (response: MysteryWriteResponse) => {
@@ -53,13 +55,14 @@ export function createServerMysteryClient(options: { api: MysteryApi; episodeId:
       return state.status === "ready" && state.view ? { status: "ready", view: state.view } : { status: state.status === "outdated" ? "outdated" : "empty" };
     },
     async start() {
-      const input = { episodeId, requestId: newId() };
+      const input = { episodeId, requestId: newId(), previousRunId: currentRunId, previousRevision: revision };
       const state = await twice(() => api.start(input));
       take(state); lastRequest = null;
       if (!state.view) throw new Error("새 조사를 시작하지 못했어요.");
       return state.view;
     },
-    async act(action, requestId, extra) {
+    async act(action, requestId, extra, expectedRunId) {
+      if (expectedRunId && view?.run?.runId !== expectedRunId) return { status: "conflict" };
       if (lastRequest?.id === requestId) return lastRequest.result;
       if (!view) return { status: "no_run" };
       const input: MysteryActInput = { runId: view.run.runId, revision, requestId, action, ...extra };
@@ -73,11 +76,13 @@ export function createServerMysteryClient(options: { api: MysteryApi; episodeId:
       lastRequest = { id: requestId, result };
       return result;
     },
-    async keep(patch) {
+    async keep(patch, expectedRunId) {
+      if (expectedRunId && view?.run?.runId !== expectedRunId) return { status: "conflict" };
       if (!view) return { status: "no_run" };
       // A finished run takes no more bookkeeping, and an unchanged one needs no request.
       if (view.run.status !== "playing" || !patch.force && !patch.addActiveMs && (patch.sceneId ?? view.run.sceneId) === view.run.sceneId) return { status: "ok", view };
-      try { wrote(await api.keep({ runId: view.run.runId, revision, sceneId: patch.sceneId, addActiveMs: patch.addActiveMs })); } catch (error) {
+      const input = { runId: view.run.runId, revision, requestId: newId(), sceneId: patch.sceneId, addActiveMs: patch.addActiveMs };
+      try { wrote(await twice(() => api.keep(input))); } catch (error) {
         if (stale(error)) return { status: "conflict" };
         throw error;
       }

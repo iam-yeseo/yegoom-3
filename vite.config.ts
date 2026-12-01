@@ -36,5 +36,5 @@ export default defineConfig({
       },
     },
   },
-  build: { outDir: 'dist', sourcemap: false },
+  build: { outDir: 'dist', manifest: true, sourcemap: false },
 });

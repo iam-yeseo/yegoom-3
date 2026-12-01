@@ -125,17 +125,40 @@ export async function readBingoSummary(db: D1Database, user: Actor): Promise<Bin
 
 /** Applies `statements` only if the board is still at `version` and the player is
  * still active. `guard` is the SQL every statement must carry in its WHERE. */
-async function commit(db: D1Database, user: Actor, version: number, statements: (guard: string, token: string) => D1PreparedStatement[]): Promise<void> {
+async function commit(db: D1Database, user: Actor, version: number, statements: (guard: string, token: string) => D1PreparedStatement[], createClaim?: string | null): Promise<void> {
   const token = crypto.randomUUID();
-  await db.batch([
-    db.prepare(`UPDATE bingo_state SET version = version + 1, token = ? WHERE id = 1 AND version = ?
-      AND EXISTS (SELECT 1 FROM users WHERE id = ? AND role = 'player' AND active = 1)`).bind(token, version, user.id),
+  const claimGuard = createClaim === undefined ? '' : createClaim === null
+    ? "AND (ai_claim IS NULL OR ai_claim_until <= unixepoch('now') * 1000)" : 'AND ai_claim = ?';
+  const [applied] = await db.batch([
+    db.prepare(`UPDATE bingo_state SET version = version + 1, token = ?, ai_claim = NULL, ai_request = NULL, ai_claim_until = NULL WHERE id = 1 AND version = ? ${claimGuard}
+      AND EXISTS (SELECT 1 FROM users WHERE id = ? AND role = 'player' AND active = 1)`).bind(token, version, ...(createClaim ? [createClaim] : []), user.id),
     ...statements('EXISTS (SELECT 1 FROM bingo_state WHERE id = 1 AND token = ?)', token),
   ]);
-  if (await db.prepare('SELECT token FROM bingo_state WHERE id = 1').first<string>('token') === token) return;
+  if (applied!.meta.changes === 1) return;
   const still = await db.prepare("SELECT 1 FROM users WHERE id = ? AND role = 'player' AND active = 1").bind(user.id).first();
   if (!still) throw new BingoError(403, 'CANNOT_PLAY', '활성 플레이어만 빙고에 참여할 수 있어요.');
   throw changed();
+}
+const aiUnavailable = () => new BingoError(503, 'AI_UNAVAILABLE', `AI가 단어를 만들지 못했어요. 단어 ${BINGO_RULES.words}개를 직접 적어서 열 수 있어요.`);
+
+/** A retransmission of a still-running create waits for that receipt. A different
+ * request can immediately refresh the shared board. Only duplicates poll. */
+async function awaitCreatingGame(db: D1Database, userId: string, requestId: string, key: string): Promise<void> {
+  let joined = false;
+  const timeout = BINGO_RULES.ai.timeoutMs * 2;
+  let waited = 0;
+  for (let delay = 500; waited < timeout; delay = Math.min(delay * 2, 6000)) {
+    const state = await db.prepare(`SELECT ai_request, ai_claim_until > unixepoch('now') * 1000 AS live,
+      EXISTS (SELECT 1 FROM bingo_games WHERE leader_id = ? AND request_id = ?) AS done
+      FROM bingo_state WHERE id = 1`).bind(userId, requestId).first<{ ai_request: string | null; live: number; done: number }>();
+    if (state?.done) return;
+    if (!state?.live || state.ai_request !== key) throw joined ? aiUnavailable() : changed();
+    joined = true;
+    const pause = Math.min(delay, timeout - waited);
+    await new Promise(resolve => setTimeout(resolve, pause));
+    waited += pause;
+  }
+  throw aiUnavailable();
 }
 const notify = (db: D1Database, guard: string, token: string, userId: string, game: 'bingo' | 'bingo-lead', reference: string, at: string) =>
   db.prepare(`INSERT OR IGNORE INTO notifications (kind, audience, user_id, actor_id, payload_json, created_at, reference)
@@ -174,23 +197,40 @@ async function mutate(db: D1Database, user: Actor, action: BingoAction, input: R
     const leader = waitingLeader(loaded);
     if (leader && leader !== user.id) throw new BingoError(403, 'NOT_LEADER', '이번 판의 리더만 주제를 정할 수 있어요.');
     const topic = cleanBingoTopic(input.topic as string);
-    let words: string[], source: 'ai' | 'manual';
-    if (input.words !== undefined) {
-      const wordsProblem = bingoWordsProblem(input.words);
-      if (wordsProblem) throw new BingoError(400, 'INVALID_WORDS', wordsProblem);
-      words = (input.words as string[]).map(cleanBingoWord); source = 'manual';
-    } else {
-      const made = await makeWords(topic);
-      if (!made || bingoWordsProblem(made)) throw new BingoError(503, 'AI_UNAVAILABLE', `AI가 단어를 만들지 못했어요. 단어 ${BINGO_RULES.words}개를 직접 적어서 열 수 있어요.`);
-      words = made; source = 'ai';
+    const requestId = input.requestId;
+    let claim: string | null = null;
+    let words: string[];
+    try {
+      if (input.words !== undefined) {
+        const wordsProblem = bingoWordsProblem(input.words);
+        if (wordsProblem) throw new BingoError(400, 'INVALID_WORDS', wordsProblem);
+        words = (input.words as string[]).map(cleanBingoWord);
+      } else {
+        // One generation per board at a time, even if two tabs use different request IDs.
+        // A stopped Worker releases its lease implicitly. The provider reservation also
+        // deduplicates the original request if it is retried after that lease expires.
+        const token = crypto.randomUUID(), key = `bingo:${user.id}:${requestId}`;
+        const held = await db.prepare(`UPDATE bingo_state SET ai_claim = ?, ai_request = ?, ai_claim_until = unixepoch('now') * 1000 + ?
+          WHERE id = 1 AND version = ? AND (ai_claim IS NULL OR ai_claim_until <= unixepoch('now') * 1000)
+            AND EXISTS (SELECT 1 FROM users WHERE id = ? AND role = 'player' AND active = 1)`)
+          .bind(token, key, BINGO_RULES.ai.timeoutMs * 2, state.version, user.id).run();
+        if (!held.meta.changes) return awaitCreatingGame(db, user.id, requestId, key);
+        claim = token;
+        const made = await makeWords(topic, undefined, key);
+        if (!made || bingoWordsProblem(made)) throw aiUnavailable();
+        words = made;
+      }
+      const id = crypto.randomUUID();
+      await commit(db, user, state.version, (guard, token) => [
+        db.prepare(`INSERT INTO bingo_games (id, number, leader_id, request_id, topic, lines, words_json, source, status, created_at)
+          SELECT ?, COALESCE((SELECT MAX(number) FROM bingo_games), 0) + 1, ?, ?, ?, ?, ?, ?, 'filling', ? WHERE ${guard}`)
+          .bind(id, user.id, requestId, topic, input.lines, JSON.stringify(words), claim ? 'ai' : 'manual', at, token),
+        db.prepare(`UPDATE bingo_state SET leader_id = ?, game_id = ?, waiting_since = NULL WHERE id = 1 AND ${guard}`).bind(user.id, id, token),
+      ], claim);
+    } catch (error) {
+      if (claim) await db.prepare('UPDATE bingo_state SET ai_claim = NULL, ai_request = NULL, ai_claim_until = NULL WHERE id = 1 AND ai_claim = ?').bind(claim).run();
+      throw error;
     }
-    const id = crypto.randomUUID();
-    await commit(db, user, state.version, (guard, token) => [
-      db.prepare(`INSERT INTO bingo_games (id, number, leader_id, request_id, topic, lines, words_json, source, status, created_at)
-        SELECT ?, COALESCE((SELECT MAX(number) FROM bingo_games), 0) + 1, ?, ?, ?, ?, ?, ?, 'filling', ? WHERE ${guard}`)
-        .bind(id, user.id, input.requestId, topic, input.lines, JSON.stringify(words), source, at, token),
-      db.prepare(`UPDATE bingo_state SET leader_id = ?, game_id = ?, waiting_since = NULL WHERE id = 1 AND ${guard}`).bind(user.id, id, token),
-    ]);
     return;
   }
   if (action === 'skip' && !active(loaded.game)) {

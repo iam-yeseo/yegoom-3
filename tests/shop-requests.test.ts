@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { createRequestGate } from '../src/shop-requests';
+import { describe, expect, it, vi } from 'vitest';
+import { createRequestGate, savedPending } from '../src/shop-requests';
 
 type Kind = 'shop' | 'tag' | 'lotto';
 /** The provider's wiring in miniature: answers arrive when the test releases
@@ -110,5 +110,14 @@ describe('shop request gate', () => {
     shop.pendingReads[2]!.answer('dropped');
     expect(shop.applied).toEqual(['newer', 'done']);
     expect(shop.isLoading()).toBe(false);
+  });
+});
+
+describe('account-bound shop recovery', () => {
+  it.each(['lotto', 'speetto'])('restores a legacy free %s purchase with its original receipt payload', kind => {
+    const input = { requestId: 'legacy-free-0123456789', payment: 'free', ...(kind === 'lotto' ? { numbers: [1, 2, 3, 4, 5, 6] } : {}) };
+    const stored = { kind, input };
+    vi.stubGlobal('sessionStorage', { getItem: () => JSON.stringify(stored) });
+    try { expect(savedPending('pending-user')).toEqual(stored); } finally { vi.unstubAllGlobals(); }
   });
 });

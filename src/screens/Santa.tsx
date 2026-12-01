@@ -1,7 +1,9 @@
+import { SoundIcon } from "../components/SoundIcon";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SANTA_RULES, santaHalf } from "../../shared/balance";
 import { santaCourse, type DropResult, type SantaHouse } from "../../shared/santa-engine";
 import type { LedgerEntry, SantaFinishInput, SantaFinishResponse, SantaRun, SantaRunInput, SantaState, SantaSummary, User } from "../../shared/types";
+import { pendingStart } from "../arcade/pending-start";
 import { api, ApiFailure } from "../api";
 import { PlayProgress, PlayShell, QuitDialog, ResultDialog, type RecordStatus } from "../components/PlayShell";
 import { Avatar, Toolbar, useDisplayNameLookup } from "../components/UI";
@@ -63,9 +65,12 @@ export function Santa({ user, onBack, demo = false, transact, onSummary, onPrevi
 }) {
   const [state, setState] = useState<SantaState | null>(null);
   const [loadError, setLoadError] = useState("");
+  const startReceipt = useMemo(() => pendingStart("santa", user.id, demo), [demo, user.id]);
   const [starting, setStarting] = useState(false);
   /** The run being played right now, held only in memory. */
   const [playing, setPlaying] = useState<{ run: SantaRun; course: SantaHouse[] } | null>(null);
+  const openedRequest = playing?.run.requestId;
+  useEffect(() => { if (openedRequest) startReceipt.clear(openedRequest); }, [openedRequest, startReceipt]);
   const [result, setResult] = useState<Result | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState("");
@@ -144,15 +149,20 @@ export function Santa({ user, onBack, demo = false, transact, onSummary, onPrevi
   }, [state, load, playing]);
 
   async function start() {
-    if (starting) return;
+    if (starting || !state) return;
+    const attempt = startReceipt.begin(state);
     setStarting(true); setLoadError(""); setSyncError("");
     try {
-      const next = await source.start({ requestId: crypto.randomUUID() });
+      const next = await source.start(attempt);
       apply(next);
       const run = next.current;
-      if (run && !run.completed && !run.finished && !run.drops.length) setPlaying({ run, course: santaCourse(run.slot, houses) });
-    } catch (failure) { setLoadError(failure instanceof Error ? failure.message : "출발하지 못했어요."); void load(); }
-    finally { setStarting(false); }
+      if (run?.requestId === attempt.requestId && run.slot === attempt.expectedSlot && !run.completed && !run.finished && !run.drops.length) setPlaying({ run, course: santaCourse(run.slot, houses) });
+      else startReceipt.clear(attempt.requestId);
+    } catch (failure) {
+      if (finalRefusal(failure)) startReceipt.clear(attempt.requestId);
+      setLoadError(failure instanceof Error ? failure.message : "출발하지 못했어요.");
+      void load();
+    } finally { setStarting(false); }
   }
   function finished(runId: string, releases: number[], hits: number) {
     setResult({ runId, hits, points: pointsOf(hits), status: "saving", message: "" });
@@ -168,7 +178,7 @@ export function Santa({ user, onBack, demo = false, transact, onSummary, onPrevi
       <strong>🎄 크리스마스 한정</strong>
       <small>12월 25일까지 · 오전·오후 1번씩</small>
     </section>
-    <RunPanel state={state} admin={admin} unfinished={unfinished} starting={starting} error={loadError} onStart={() => void start()} />
+    <RunPanel recovering={startReceipt.recoverable(state)} state={state} admin={admin} unfinished={unfinished} starting={starting} error={loadError} onStart={() => void start()} />
     {(syncing || syncError) && <div className="santa-sync card" role={syncError ? "alert" : "status"}>
       {syncError ? <><span>{syncError}</span>{pending.current && <button type="button" className="text-button" onClick={() => pending.current && void send(pending.current)}>다시 보내기</button>}</> : <span>배달 기록을 보내는 중…</span>}
     </div>}
@@ -279,24 +289,19 @@ function SantaPlay({ course, onFinish, onQuit }: { course: SantaHouse[]; onFinis
       stay="계속 배달하기" onStay={stay} onQuit={() => { setConfirming(false); onQuit(); }} />}
   </PlayShell>;
 }
-export function SoundIcon({ muted }: { muted: boolean }) {
-  return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M4 9v6h4l5 4V5L8 9H4Z" fill="currentColor" />
-    {muted ? <path d="m17 9 5 6m0-6-5 6" /> : <path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" />}
-  </svg>;
-}
 
-function RunPanel({ state, admin, unfinished, starting, error, onStart }: {
-  state: SantaState | null; admin: boolean; unfinished: boolean; starting: boolean; error: string; onStart(): void;
+
+function RunPanel({ recovering, state, admin, unfinished, starting, error, onStart }: {
+  recovering: boolean; state: SantaState | null; admin: boolean; unfinished: boolean; starting: boolean; error: string; onStart(): void;
 }) {
   const run = state?.current ?? null;
   let body;
   if (!state) body = <p className="santa-note">{error || "배달 기록을 불러오는 중…"}</p>;
   else if (admin) body = <p className="santa-note">운영자는 배달에 참여하지 않아요. 친구들의 오늘 기록만 볼 수 있어요.</p>;
-  else if (state.available) body = <>
+  else if (recovering || state.available) body = <>
     <div className="santa-head"><strong>{santaHalf(state.slot)} 배달</strong><small>굴뚝 1곳 {hitScore}점 · 모두 성공 +{perfectBonus}점 · 완료 {clearGold}G</small></div>
     <img className="santa-hero" src="/santa/tile.webp" alt="" />
-    <button type="button" className="primary-button santa-start" onClick={onStart} disabled={starting}>{starting ? "썰매 준비 중…" : "🛷 산타 출발!"}</button>
+    <button type="button" className="primary-button santa-start" onClick={onStart} disabled={starting}>{starting ? "썰매 준비 중…" : recovering ? "시작한 게임 열기" : "🛷 산타 출발!"}</button>
     <small className="santa-warn">출발하면 이번 시간의 기회를 써요. 끝까지 배달해야 기록돼요!</small>
   </>;
   else if (run && run.completed) {

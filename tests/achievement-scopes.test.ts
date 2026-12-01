@@ -1,5 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
-import { Miniflare } from 'miniflare';
+import type { Miniflare } from 'miniflare';
+import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ACHIEVEMENT_RULES } from '../shared/achievements';
 import { ACHIEVEMENT_SCOPES, achievementScopesFor, syncAchievements, syncAchievementsFor, syncMarketAchievements, unlockedAchievements, type AchievementScope, type Facts } from '../worker/achievements';
@@ -29,7 +30,7 @@ beforeAll(async () => {
   migration = (await Promise.all(files.map(file => readFile(new URL(`../migrations/${file}`, import.meta.url), 'utf8')))).join('\n');
 });
 beforeEach(async () => {
-  worker = new Miniflare({ modules: true, script: 'export default { fetch() { return new Response("ok"); } };', compatibilityDate: '2026-08-06', d1Databases: ['DB'] });
+  worker = createLocalD1();
   db = await worker.getD1Database('DB');
   await applyMigration(db, migration);
   for (const [id, role] of [['min', 'player'], ['siwon', 'player'], ['yeseo', 'player'], ['admin', 'admin']]) {
@@ -371,6 +372,7 @@ describe('achievement checks by activity', () => {
     expect(achievementScopesFor('/api/freethrow/finish')).toEqual(['freethrow']);
     expect(achievementScopesFor('/api/stock/trade')).toEqual(['stock-trade', 'stock-market']);
     expect(achievementScopesFor('/api/santa/finish')).toEqual([]);
+    for (const action of ['runs', 'actions', 'keep']) expect(achievementScopesFor('/api/mystery/' + action)).toEqual([]);
     // Only the trade and the unknown path can reach the stock facts.
     for (const path of ['/api/me/attendance', '/api/me/profile', '/api/me/photo', '/api/me/character', '/api/shop/kuji', '/api/shop/lotto', '/api/shop/speetto', '/api/shop/slot',
       '/api/shop/tag', '/api/games/luck/answer', '/api/catchmind/publish', '/api/claw/coins', '/api/freethrow/sets']) {

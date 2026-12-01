@@ -7,7 +7,7 @@ import { PlayProgress, PlayShell, QuitDialog } from "../components/PlayShell";
 import { CurlingController, type SheetMode } from "../curling/controller";
 import { STAGE } from "../curling/render";
 import { anim, reduced } from "../motion";
-import { SoundIcon } from "./Santa";
+import { SoundIcon } from "../components/SoundIcon";
 
 const { tries, gold } = ARCADE_RULES.curling;
 const TOP = CURLING_ZONES[0].points;

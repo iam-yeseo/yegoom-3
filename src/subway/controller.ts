@@ -56,13 +56,19 @@ export class SubwayController {
 
   constructor(private canvas: HTMLCanvasElement, private course: SubwayCourse, private sound: SubwaySound, private callbacks: SubwayCallbacks) {
     this.scene = new SubwayScene(canvas, course);
-    this.scene.onPicture = () => { if (!this.destroyed && (this.paused || this.mode === "idle" || this.mode === "done")) this.paint(performance.now()); };
-    this.state = subwayStart(course);
-    if (typeof ResizeObserver !== "undefined") {
-      this.observer = new ResizeObserver(() => { if (this.scene.resize()) this.paint(performance.now()); });
-      this.observer.observe(canvas);
+    try {
+      this.scene.onPicture = () => { if (!this.destroyed && (this.paused || this.mode === "idle" || this.mode === "done")) this.paint(performance.now()); };
+      this.state = subwayStart(course);
+      if (typeof ResizeObserver !== "undefined") {
+        this.observer = new ResizeObserver(() => { if (this.scene.resize()) this.paint(performance.now()); });
+        this.observer.observe(canvas);
+      }
+      this.paint(performance.now());
+    } catch (failure) {
+      this.observer?.disconnect();
+      this.scene.dispose();
+      throw failure;
     }
-    this.paint(performance.now());
   }
   get current() { return this.mode; }
   get notch() { return this.state.notch; }

@@ -48,6 +48,7 @@ const DIVE_LEAN = 0.75;
 export class PenaltyRenderer {
   private ctx: CanvasRenderingContext2D;
   private backdrop: HTMLCanvasElement | null = null;
+  private restingNet: Path2D | null = null;
   private ratio = 1;
   /** Pictures as they finish loading; anything missing is drawn with shapes instead. */
   private art: Partial<Record<keyof typeof ART, HTMLImageElement>> = {};
@@ -138,9 +139,20 @@ export class PenaltyRenderer {
     ctx.fillStyle = "rgba(255, 255, 255, 0.18)"; ctx.fillRect(left, top, right - left, GROUND - top);
     ctx.strokeStyle = "rgba(255, 255, 255, 0.55)"; ctx.lineWidth = 1;
     const bulge = scene.netAge !== null && scene.netAt ? Math.max(0, 1 - scene.netAge / 0.9) * Math.cos(scene.netAge * 14) : 0;
+    if (!bulge || !scene.netAt) {
+      if (!this.restingNet) {
+        const grid = new Path2D();
+        for (let x = left + 10; x < right; x += 10) { grid.moveTo(x, top); grid.lineTo(x, GROUND); }
+        for (let y = top + 10; y < GROUND; y += 10) { grid.moveTo(left, y); grid.lineTo(right, y); }
+        this.restingNet = grid;
+      }
+      ctx.stroke(this.restingNet);
+      ctx.restore();
+      return;
+    }
+    const impact = scene.netAt;
     const push = (x: number, y: number) => {
-      if (!bulge || !scene.netAt) return { x, y };
-      const dx = x - scene.netAt.x, dy = y - scene.netAt.y, near = Math.max(0, 1 - Math.hypot(dx, dy) / 70);
+      const dx = x - impact.x, dy = y - impact.y, near = Math.max(0, 1 - Math.hypot(dx, dy) / 70);
       return { x: x + dx * 0.12 * near * bulge, y: y - 7 * near * bulge };
     };
     ctx.beginPath();

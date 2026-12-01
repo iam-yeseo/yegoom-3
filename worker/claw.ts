@@ -1,3 +1,4 @@
+import { ADMIN_GRANT_SQL, grantBindings, type AdminGrant } from './admin-grant';
 import { CLAW_RULES, PLAY_RULES, playClosed } from '../shared/balance';
 import { ADMIN_LIMITS, type AdminClawConfig } from '../shared/admin';
 import { CLAW, MACHINE, createBoard, simulateAttempt, type Board } from '../shared/claw-physics';
@@ -28,7 +29,7 @@ export async function readAdminClawConfig(db: D1Database): Promise<AdminClawConf
   return { payoutEvery: row.payout_every, weakPickup: row.weak_pickup / 100, weakCarry: row.weak_carry / 100 };
 }
 
-export async function saveAdminClawConfig(db: D1Database, user: Actor, input: Record<string, unknown>, now: Date | number = Date.now()): Promise<AdminClawConfig> {
+export async function saveAdminClawConfig(db: D1Database, user: Actor & AdminGrant, input: Record<string, unknown>, now: Date | number = Date.now()): Promise<AdminClawConfig> {
   if (user.role !== 'admin') throw new ClawError(403, 'ADMIN_ONLY', '운영자만 집게 힘을 바꿀 수 있어요.');
   const { payoutEvery, weakPickup, weakCarry } = input;
   const wholePercent = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
@@ -44,9 +45,9 @@ export async function saveAdminClawConfig(db: D1Database, user: Actor, input: Re
   // settings saves each leave an accurate audit entry, and either write rolls back.
   const result = await db.batch([
     db.prepare(`INSERT INTO admin_changes (id, admin_id, target, before_json, after_json, effective_from, created_at)
-      SELECT ?, u.id, 'claw', json_object('payoutEvery', c.payout_every, 'weakPickup', c.weak_pickup / 100.0, 'weakCarry', c.weak_carry / 100.0), ?, ?, ?
-      FROM claw_config c JOIN users u ON u.id = ? AND u.role = 'admin' AND u.active = 1 WHERE c.id = 1`)
-      .bind(id, JSON.stringify(next), createdAt, createdAt, user.id),
+      SELECT ?, ?, 'claw', json_object('payoutEvery', c.payout_every, 'weakPickup', c.weak_pickup / 100.0, 'weakCarry', c.weak_carry / 100.0), ?, ?, ?
+      FROM claw_config c WHERE c.id = 1 AND ${ADMIN_GRANT_SQL}`)
+      .bind(id, user.id, JSON.stringify(next), createdAt, createdAt, ...grantBindings(user)),
     db.prepare(`UPDATE claw_config SET payout_every = ?, weak_pickup = ?, weak_carry = ?, updated_at = ?
       WHERE id = 1 AND EXISTS (SELECT 1 FROM admin_changes WHERE id = ?)`)
       .bind(next.payoutEvery, Math.round(next.weakPickup * 100), Math.round(next.weakCarry * 100), createdAt, id),

@@ -1,3 +1,4 @@
+import { workerStartupTimeout } from './fixture-timeouts';
 import { DAILY_FREE } from '../../shared/balance';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createWriteStream, type WriteStream } from 'node:fs';
@@ -34,7 +35,7 @@ async function stopServer() {
   serverLog?.end();
 }
 test.beforeAll(async ({}, info) => {
-  info.setTimeout(120000);
+  info.setTimeout(workerStartupTimeout + 30_000);
   // Existing tests keep their October 30 server and fixtures. This separate
   // process compiles the same Worker at launch time into its own fresh D1.
   serverLog = createWriteStream(`/tmp/yegoom-launch-worker-${process.pid}.log`);
@@ -49,7 +50,7 @@ test.beforeAll(async ({}, info) => {
     await expect.poll(async () => {
       if (server!.exitCode !== null) throw new Error(`Launch fixture exited with ${server!.exitCode}`);
       try { return (await fetch(`${LAUNCH_ORIGIN}/api/health`)).ok; } catch { return false; }
-    }, { timeout: 90000, intervals: [200, 500] }).toBe(true);
+    }, { timeout: workerStartupTimeout, intervals: [200, 500] }).toBe(true);
   } catch (error) { await stopServer(); throw error; }
 });
 test.afterAll(stopServer);

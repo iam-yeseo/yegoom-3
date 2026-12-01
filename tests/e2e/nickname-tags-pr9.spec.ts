@@ -211,6 +211,6 @@ test('a signed-in player draws and wears a tag that other players then see', asy
   await expect(page.locator('ul.tag-collection button[aria-pressed="true"]')).toHaveCount(0);
   await navigate(page, '/');
   await expect(page.locator('.room-name .nick-tag')).toHaveCount(0);
-  const off = await page.request.put('/api/me/nickname-tag', { headers: { Origin: ORIGIN }, data: { tagId: null } });
+  const off = await page.request.put('/api/me/nickname-tag', { headers: { Origin: ORIGIN, 'X-Expected-User-Id': 'e2e-yeseo' }, data: { tagId: null } });
   expect(off.status()).toBe(200);
 });

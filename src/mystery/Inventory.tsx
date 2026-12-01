@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ItemIcon } from "./art";
-import { itemName, useGuard, type PlayApi } from "./play";
+import { itemName, useGuard, type PlayApi } from "./play-model";
 
 /** The bag: look at an item, choose it for use on something in the room, or
  * combine two. Nothing is dragged: an item is chosen, then its target is pressed. */

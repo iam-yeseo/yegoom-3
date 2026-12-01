@@ -7,7 +7,7 @@ import { PlayProgress, PlayShell, QuitDialog } from "../components/PlayShell";
 import { anim, reduced } from "../motion";
 import { PenaltyController, type KickMode } from "../penalty/controller";
 import { STAGE } from "../penalty/render";
-import { SoundIcon } from "./Santa";
+import { SoundIcon } from "../components/SoundIcon";
 
 const { tries, score, gold } = ARCADE_RULES.penalty;
 

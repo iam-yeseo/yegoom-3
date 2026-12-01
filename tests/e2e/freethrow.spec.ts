@@ -179,7 +179,22 @@ test('an official set on the server is recorded once at the end, even across a l
   await page.goto('/#/play/freethrow');
   const finishes: string[] = [];
   page.on('request', request => { if (request.url().includes('/api/freethrow/finish')) finishes.push(request.url()); });
+  // The first POST commits but the tab never receives the response. Reloading
+  // must offer just that start again, under its original account and slot.
+  const starts: string[] = [];
+  await page.route('**/api/freethrow/sets', async route => {
+    starts.push(route.request().postDataJSON().requestId);
+    if (starts.length !== 1) return route.continue();
+    const response = await route.fetch();
+    expect(response.status()).toBe(200);
+    return route.abort();
+  });
   await page.getByRole('button', { name: '세트 시작하기' }).click();
+  await expect(page.getByRole('button', { name: '시작한 게임 열기' })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: '시작한 게임 열기' }).click();
+  await expect(page.getByRole('region', { name: '자유투 공식 도전' })).toBeVisible();
+  expect(starts).toEqual([starts[0], starts[0]]);
   // Gentle throws fall short: the record changes, the shared fixture balances do not.
   // Nothing is sent while the set is being thrown.
   await page.route('**/api/freethrow/finish', route => route.abort());

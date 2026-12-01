@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { SuspectFace } from "./art";
-import { useGuard, type PlayApi } from "./play";
+import { useGuard, type PlayApi } from "./play-model";
 
 const NEEDED = 2;
 /** The final deduction: one person, exactly two records and, where the case asks for it, a reason. */

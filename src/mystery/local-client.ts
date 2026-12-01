@@ -87,7 +87,7 @@ export function createLocalMysteryClient(options: {
     } catch { storage = null; return []; }
   };
   const changedElsewhere = () => {
-    if (!storage || !run) return false;
+    if (!storage) return false;
     const stored = read(key);
     // A read that just failed switched this client to memory-only play: no conflict.
     return !!storage && stored !== lastRaw;
@@ -131,6 +131,7 @@ export function createLocalMysteryClient(options: {
       return { status: "ready", view: viewOf(run) };
     },
     async start() {
+      if (changedElsewhere()) throw new Error("다른 곳에서 진행이 바뀌었어요. 최신 상태를 불러와 주세요.");
       if (options.locked?.()) throw new Error("앞 에피소드를 먼저 클리어해 주세요.");
       const stale = outdatedKeys();
       if (storage) try { for (const name of stale) storage.removeItem(name); } catch { storage = null; }
@@ -142,7 +143,8 @@ export function createLocalMysteryClient(options: {
       if (before.firstStartedAt === null) saveProgress({ ...before, firstStartedAt: fresh.updatedAt });
       return viewOf(fresh);
     },
-    async act(action, requestId, extra) {
+    async act(action, requestId, extra, expectedRunId) {
+      if (expectedRunId && run?.runId !== expectedRunId) return { status: "conflict" };
       if (lastRequest?.id === requestId) return lastRequest.result;
       if (!run) return { status: "no_run" };
       if (changedElsewhere()) return { status: "conflict" };
@@ -158,7 +160,8 @@ export function createLocalMysteryClient(options: {
       lastRequest = { id: requestId, result };
       return result;
     },
-    async keep(patch) {
+    async keep(patch, expectedRunId) {
+      if (expectedRunId && run?.runId !== expectedRunId) return { status: "conflict" };
       if (!run) return { status: "no_run" };
       if (changedElsewhere()) return { status: "conflict" };
       let current = withBookkeeping(run, patch);

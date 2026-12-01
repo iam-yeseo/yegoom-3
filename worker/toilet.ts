@@ -157,7 +157,7 @@ async function push(db: D1Database, user: Actor, action: ToiletAction, input: Re
     db.prepare(`INSERT OR IGNORE INTO notifications (kind, audience, user_id, actor_id, payload_json, created_at, reference)
       SELECT 'game', 'user', ?, ?, ?, ?, ? WHERE ${guard}`).bind(userId, actorId, JSON.stringify(payload), at, reference, window.id, token);
   const nextId = nextSeat === null ? null : round.order[nextSeat]!;
-  await db.batch([
+  const [applied] = await db.batch([
     write,
     ...(results ?? []).flatMap(entry => [
       db.prepare(`INSERT OR IGNORE INTO ledger (id, user_id, currency, amount, reason, reference, created_at, week_start)
@@ -168,7 +168,7 @@ async function push(db: D1Database, user: Actor, action: ToiletAction, input: Re
     ]),
     ...(nextId && nextId !== user.id ? [notify(nextId, nextId, { kind: 'turn', game: 'toilet' }, `notification:toilet:turn:${window.id}:${pushes.length}`)] : []),
   ]);
-  if (await db.prepare('SELECT token FROM toilet_rounds WHERE id = ?').bind(window.id).first<string>('token') === token) return;
+  if (applied!.meta.changes === 1) return;
   if (!await db.prepare("SELECT 1 FROM users WHERE id = ? AND role = 'player' AND active = 1").bind(user.id).first()) throw new ToiletError(403, 'CANNOT_PLAY', '활성 플레이어만 변기 폭파에 참여할 수 있어요.');
   throw changed();
 }

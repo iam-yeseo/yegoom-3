@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { Miniflare } from 'miniflare';
+import type { Miniflare } from 'miniflare';
+import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ATTENDANCE_RULES, CLAW_RULES, KUJI_RULES } from '../shared/balance';
 import { defaultPredictionRules } from '../shared/game-settings';
@@ -28,7 +29,7 @@ const preserved = ['users', 'sessions', 'd1_migrations', 'claw_config', 'user_ph
   // and so is the achievements' limit-day watermark (0031).
   'notifications', 'achievements', 'achievement_scans',
   // The stock market (0015) starts after launch; a launch reset never touches it.
-  'stock_state', 'stock_ticks', 'stock_daily', 'stock_events', 'stock_news', 'stock_holdings', 'stock_trades', 'market_holidays', 'ai_usage', 'stock_settings',
+  'stock_state', 'stock_ticks', 'stock_daily', 'stock_events', 'stock_news', 'stock_holdings', 'stock_trades', 'market_holidays', 'ai_usage', 'ai_reservations', 'stock_settings',
   // Free-throw official sets (0026) are newer than the launch-era reset.
   'freethrow_sets',
   // Ranking result snapshots (0027) sit beside their settlement markers.
@@ -40,7 +41,7 @@ const preserved = ['users', 'sessions', 'd1_migrations', 'claw_config', 'user_ph
   // 변기 폭파 rounds (0037) and 초속 0cm runs (0038) as well.
   'toilet_rounds', 'subway_runs',
   // 예굼탐정단 runs and first-clear records (0039).
-  'mystery_runs', 'mystery_progress'];
+  'mystery_runs', 'mystery_progress', 'mystery_start_receipts'];
 const appendOnly = ['ledger_no_update', 'ledger_no_delete', 'inventory_no_update', 'inventory_no_delete'];
 const now = Date.parse('2026-11-02T00:00:00Z');
 const token = 'ca'.repeat(32);
@@ -83,7 +84,7 @@ describe('launch reset in an isolated local D1', () => {
 
   beforeEach(async () => {
     await worker?.dispose();
-    worker = new Miniflare({ modules: true, script, compatibilityDate: '2026-08-06', d1Databases: ['DB'] });
+    worker = createLocalD1({ script });
     db = await worker.getD1Database('DB');
     for (const migration of migrations) await db.batch(statements(migration.sql).map(sql => db.prepare(sql)));
     await db.prepare('CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)').run();
@@ -139,6 +140,7 @@ describe('launch reset in an isolated local D1', () => {
       db.prepare("INSERT INTO stock_trades (id, user_id, request_id, ticker, side, quantity, price, fee, total, date, created_at) VALUES ('retained-trade', 'min', 'retained-trade', 'YEGM', 'buy', 1, 500, 5, 505, '2026-11-05', 'x')"),
       db.prepare("INSERT INTO market_holidays (date, reason, created_by, created_at) VALUES ('2026-12-03', '선거', 'admin', 'x')"),
       db.prepare("INSERT INTO ai_usage (date, calls, cost_micro_usd) VALUES ('2026-11-05', 1, 1000)"),
+      db.prepare("INSERT INTO ai_reservations (id, date, estimate) VALUES ('retained-ai-reservation', '2026-11-05', 30000)"),
       db.prepare("INSERT INTO freethrow_sets (id, user_id, request_id, slot, date, engine, shots, made, created_at) VALUES ('00000000-0000-4000-8000-000000000001', 'min', 'retained-freethrow-request', 164703, '2026-11-07', 1, 1, 0, '2026-11-07T03:00:00Z')"),
       db.prepare("INSERT INTO santa_runs (id, user_id, request_id, slot, date, engine, drops, hits, created_at) VALUES ('00000000-0000-4000-8000-000000000002', 'min', 'retained-santa-request', 41231, '2026-11-10', 1, 1, 0, '2026-11-10T03:00:00Z')"),
       db.prepare("INSERT INTO santa_drops (id, run_id, house_index, release_ms, hit, kind, created_at) VALUES ('retained-drop', '00000000-0000-4000-8000-000000000002', 0, -1, 0, 'pass', '2026-11-10T03:00:01Z')"),
@@ -148,6 +150,7 @@ describe('launch reset in an isolated local D1', () => {
       db.prepare("INSERT INTO bingo_boards (game_id, user_id, cells_json, submitted_at) VALUES ('retained-bingo', 'min', '[]', '2026-11-20T03:00:01Z')"),
       db.prepare("INSERT INTO toilet_rounds (id, round_date, half, order_json, slots, pushes_json, push_count, turn, turn_started_at, status, token, created_at) VALUES ('2026-11-23:pm', '2026-11-23', 'pm', '[\"min\"]', 3, '[]', 1, 0, '2026-11-23T04:00:00Z', 'playing', 'retained-toilet', '2026-11-23T04:00:00Z')"),
       db.prepare("INSERT INTO mystery_runs (user_id, episode_id, run_id, content_version, state_json, start_request_id, started_at, updated_at) VALUES ('min', 'ep01', '00000000-0000-4000-8000-000000000005', '2026-11-30.1', '{}', 'retained-mystery-request', '2026-11-30T03:00:00Z', '2026-11-30T03:00:00Z')"),
+      db.prepare("INSERT INTO mystery_start_receipts (user_id, episode_id, request_id, run_id) SELECT user_id, episode_id, start_request_id, run_id FROM mystery_runs"),
       db.prepare("INSERT INTO mystery_progress (user_id, episode_id, first_started_at) VALUES ('min', 'ep01', '2026-11-30T03:00:00Z')"),
     ]);
   });
@@ -282,7 +285,7 @@ describe('launch profile additive migration', () => {
   });
   beforeEach(async () => {
     await instance?.dispose();
-    instance = new Miniflare({ modules: true, script: 'export default { fetch() { return new Response("schema test"); } };', compatibilityDate: '2026-08-06', d1Databases: ['DB'] });
+    instance = createLocalD1();
     database = await instance.getD1Database('DB');
     for (const sql of oldMigrations) await database.batch(statements(sql).map(statement => database.prepare(statement)));
     await database.prepare(`INSERT INTO users (id, username, display_name, password_hash, role)

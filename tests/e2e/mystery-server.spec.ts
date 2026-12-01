@@ -110,7 +110,7 @@ test('예굼탐정단 signed in: the first clear goes on everyone\'s board; a re
   expect(JSON.stringify((await state(yeseo)).board)).not.toMatch(/normal|ending/);
 
   // EP.02 is open to this player now; EP.03 is still locked, and cannot be forced open through the API.
-  const forced = await min.request.post('/api/mystery/runs', { headers: { Origin: 'http://localhost:8788' }, data: { episodeId: 'ep03', requestId: 'forced-start-0123456789abcdef' } });
+  const forced = await min.request.post('/api/mystery/runs', { headers: { Origin: 'http://localhost:8788', 'X-Expected-User-Id': 'e2e-min' }, data: { episodeId: 'ep03', requestId: 'forced-start-0123456789abcdef' } });
   expect(forced.status()).toBe(403);
   expect(await forced.json()).toMatchObject({ error: { code: 'EPISODE_LOCKED' } });
   // Playing again is allowed and changes neither the record nor the gold.
@@ -134,6 +134,6 @@ test('예굼탐정단 signed in: administrators watch the board but do not play'
   await admin.locator('.mystery-episode').first().click();
   await expect(admin.locator('.mystery-lobby')).toContainText('운영자는 조사하지 않아요');
   await expect(admin.getByRole('button', { name: '조사 시작' })).toHaveCount(0);
-  const refused = await admin.request.post('/api/mystery/runs', { headers: { Origin: 'http://localhost:8788' }, data: { episodeId: 'ep01', requestId: 'admin-start-0123456789abcdef' } });
+  const refused = await admin.request.post('/api/mystery/runs', { headers: { Origin: 'http://localhost:8788', 'X-Expected-User-Id': 'e2e-admin' }, data: { episodeId: 'ep01', requestId: 'admin-start-0123456789abcdef' } });
   expect(refused.status()).toBe(403);
 });

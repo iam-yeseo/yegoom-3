@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Segmented } from "../components/UI";
 import { SuspectFace } from "./art";
 import { GainList } from "./InspectDialog";
-import { gainsOf, itemName, useGuard, type Gains, type Modal, type PlayApi } from "./play";
+import { gainsOf, itemName, useGuard, type Gains, type Modal, type PlayApi } from "./play-model";
 
 /** Records found and statements heard, to read again. Kept apart from the bag. */
 export function EvidenceNotebook({ modal, api }: { modal: Extract<Modal, { kind: "notebook" }>; api: PlayApi }) {

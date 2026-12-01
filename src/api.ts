@@ -1,7 +1,7 @@
 import type {
   ApiError,
   AuthResponse,
-  BootstrapResponse,
+  BootstrapResponse, BootstrapSummary,
   GameId,
   GameResponse,
   HistoryResponse,
@@ -109,6 +109,10 @@ async function bingoCreate(input: BingoCreateInput, onProgress: (words: number, 
   if (!done) throw new ApiFailure(0, "응답이 끊겼어요. 빙고판을 다시 확인해 주세요.", "NETWORK");
   return done;
 }
+/** Bind the operation to the account whose screen supplied its data. Browser cookies may have changed in another tab. */
+function accountRequest<T>(expectedUserId: string, path: string, init?: RequestInit): Promise<T> {
+  return request<T>(path, { ...init, headers: { "X-Expected-User-Id": expectedUserId } });
+}
 export const api = {
   admin: () => request<AdminState>("/admin"),
   saveGameSettings: (id: GameId, rules: PredictionRules, effectiveFrom: string, expectedUserId: string) => request<AdminState>(`/admin/games/${id}`, {
@@ -138,11 +142,11 @@ export const api = {
   subway: () => request<SubwayState>("/subway"),
   startSubwayRun: (input: SubwayRunInput) => request<SubwayState>("/subway/runs", { method: "POST", body: JSON.stringify(input) }),
   finishSubwayRun: (input: SubwayFinishInput) => request<SubwayFinishResponse>("/subway/finish", { method: "POST", body: JSON.stringify(input) }),
-  mysterySeason: () => request<SeasonState>("/mystery/season"),
-  mystery: (episodeId: string) => request<MysteryState>(`/mystery?episode=${encodeURIComponent(episodeId)}`),
-  startMysteryRun: (input: MysteryStartInput) => request<MysteryState>("/mystery/runs", { method: "POST", body: JSON.stringify(input) }),
-  actMystery: (input: MysteryActInput) => request<MysteryWriteResponse>("/mystery/actions", { method: "POST", body: JSON.stringify(input) }),
-  keepMystery: (input: MysteryKeepInput) => request<MysteryWriteResponse>("/mystery/keep", { method: "POST", body: JSON.stringify(input) }),
+  mysterySeason: (expectedUserId: string) => accountRequest<SeasonState>(expectedUserId, "/mystery/season"),
+  mystery: (episodeId: string, expectedUserId: string) => accountRequest<MysteryState>(expectedUserId, `/mystery?episode=${encodeURIComponent(episodeId)}`),
+  startMysteryRun: (input: MysteryStartInput, expectedUserId: string) => accountRequest<MysteryState>(expectedUserId, "/mystery/runs", { method: "POST", body: JSON.stringify(input) }),
+  actMystery: (input: MysteryActInput, expectedUserId: string) => accountRequest<MysteryWriteResponse>(expectedUserId, "/mystery/actions", { method: "POST", body: JSON.stringify(input) }),
+  keepMystery: (input: MysteryKeepInput, expectedUserId: string) => accountRequest<MysteryWriteResponse>(expectedUserId, "/mystery/keep", { method: "POST", body: JSON.stringify(input) }),
   bingo: (since?: number) => request<BingoPollResponse>(`/bingo${since === undefined ? "" : `?since=${since}`}`),
   bingoCreate,
   bingoAction: (action: BingoAction, input: BingoInput) => request<BingoResponse>(`/bingo/${action}`, { method: "POST", body: JSON.stringify(input) }),
@@ -156,21 +160,21 @@ export const api = {
   character: (character: ArtKey, migrate = false, expectedUserId?: string) => request<AuthResponse>("/me/character", {
     method: "PUT", body: JSON.stringify({ character, migrate, ...(migrate ? { expectedUserId } : {}) }),
   }),
-  shop: () => request<ShopState>("/shop"),
-  kuji: () => request<KujiResponse>("/shop/kuji"),
-  lotto: () => request<LottoResponse>("/shop/lotto"),
-  speetto: () => request<SpeettoResponse>("/shop/speetto"),
-  slot: () => request<SlotResponse>("/shop/slot"),
-  tag: () => request<TagResponse>("/shop/tag"),
-  buyKuji: (input: KujiPurchaseInput) => request<KujiResponse>("/shop/kuji", { method: "POST", body: JSON.stringify(input) }),
-  buyLotto: (input: LottoPurchaseInput) => request<LottoResponse>("/shop/lotto", { method: "POST", body: JSON.stringify(input) }),
-  buySpeetto: (input: SpeettoPurchaseInput) => request<SpeettoResponse>("/shop/speetto", { method: "POST", body: JSON.stringify(input) }),
-  spinSlot: (input: SlotSpinInput) => request<SlotResponse>("/shop/slot", { method: "POST", body: JSON.stringify(input) }),
-  drawTag: (input: TagDrawInput) => request<TagResponse>("/shop/tag", { method: "POST", body: JSON.stringify(input) }),
-  equipTag: (tagId: string | null) => request<TagResponse>("/me/nickname-tag", { method: "PUT", body: JSON.stringify({ tagId }) }),
-  discardTag: (tagId: string) => request<TagResponse>("/me/nickname-tag/discard", { method: "POST", body: JSON.stringify({ tagId }) }),
-  evolveTag: (input: TagEvolveInput) => request<TagResponse>("/me/nickname-tag/evolve", { method: "POST", body: JSON.stringify(input) }),
-  revealSpeetto: (ticketId: string) => request<SpeettoResponse>("/shop/speetto/reveal", { method: "POST", body: JSON.stringify({ ticketId }) }),
+  shop: (expectedUserId: string) => accountRequest<ShopState>(expectedUserId, "/shop"),
+  kuji: (expectedUserId: string) => accountRequest<KujiResponse>(expectedUserId, "/shop/kuji"),
+  lotto: (expectedUserId: string) => accountRequest<LottoResponse>(expectedUserId, "/shop/lotto"),
+  speetto: (expectedUserId: string) => accountRequest<SpeettoResponse>(expectedUserId, "/shop/speetto"),
+  slot: (expectedUserId: string) => accountRequest<SlotResponse>(expectedUserId, "/shop/slot"),
+  tag: (expectedUserId: string) => accountRequest<TagResponse>(expectedUserId, "/shop/tag"),
+  buyKuji: (input: KujiPurchaseInput, expectedUserId: string) => accountRequest<KujiResponse>(expectedUserId, "/shop/kuji", { method: "POST", body: JSON.stringify(input) }),
+  buyLotto: (input: LottoPurchaseInput, expectedUserId: string) => accountRequest<LottoResponse>(expectedUserId, "/shop/lotto", { method: "POST", body: JSON.stringify(input) }),
+  buySpeetto: (input: SpeettoPurchaseInput, expectedUserId: string) => accountRequest<SpeettoResponse>(expectedUserId, "/shop/speetto", { method: "POST", body: JSON.stringify(input) }),
+  spinSlot: (input: SlotSpinInput, expectedUserId: string) => accountRequest<SlotResponse>(expectedUserId, "/shop/slot", { method: "POST", body: JSON.stringify(input) }),
+  drawTag: (input: TagDrawInput, expectedUserId: string) => accountRequest<TagResponse>(expectedUserId, "/shop/tag", { method: "POST", body: JSON.stringify(input) }),
+  equipTag: (tagId: string | null, expectedUserId: string) => accountRequest<TagResponse>(expectedUserId, "/me/nickname-tag", { method: "PUT", body: JSON.stringify({ tagId }) }),
+  discardTag: (tagId: string, expectedUserId: string) => accountRequest<TagResponse>(expectedUserId, "/me/nickname-tag/discard", { method: "POST", body: JSON.stringify({ tagId }) }),
+  evolveTag: (input: TagEvolveInput, expectedUserId: string) => accountRequest<TagResponse>(expectedUserId, "/me/nickname-tag/evolve", { method: "POST", body: JSON.stringify(input) }),
+  revealSpeetto: (ticketId: string, expectedUserId: string) => accountRequest<SpeettoResponse>(expectedUserId, "/shop/speetto/reveal", { method: "POST", body: JSON.stringify({ ticketId }) }),
   stock: (since?: string) => request<StockMarketView | StockUnchanged>(`/stock${since ? `?since=${encodeURIComponent(since)}` : ""}`),
   stockDetail: (ticker: string) => request<StockDetailView>(`/stock/${ticker}`),
   stockNews: (before?: string) => request<StockNewsPage>(`/stock/news${before ? `?before=${encodeURIComponent(before)}` : ""}`),
@@ -186,6 +190,7 @@ export const api = {
     method: "POST",
     body: JSON.stringify({ roundDate }),
   }),
+  bootstrapSummary: (owner: string) => request<BootstrapSummary | BootstrapResponse>("/bootstrap", { headers: { "X-Bootstrap-Summary-For": owner } }),
   bootstrap: () => request<BootstrapResponse>("/bootstrap"),
   achievements: () => request<AchievementsResponse>("/achievements"),
   claimAchievement: (input: AchievementClaimInput) => request<AchievementsResponse>("/achievements/claim", { method: "POST", body: JSON.stringify(input) }),
@@ -194,7 +199,9 @@ export const api = {
     request<NoticesReadResponse>("/notices/read", { method: "POST", body: JSON.stringify({ ids }) }),
   notifications: (before?: string) =>
     request<NotificationsResponse>(`/notifications${before ? `?before=${encodeURIComponent(before)}` : ""}`),
-  ranking: (period: RankingPeriod, before?: string) => request<RankingResponse>(`/ranking?period=${period}${before ? `&before=${encodeURIComponent(before)}` : ""}`),
+  ranking: (period: RankingPeriod, owner: string) => accountRequest<RankingResponse>(owner, `/ranking?period=${period}`),
+  rankingHistory: (period: RankingPeriod, before: string, owner: string) =>
+    accountRequest<Pick<RankingResponse, "history" | "nextBefore">>(owner, `/ranking?period=${period}&before=${encodeURIComponent(before)}&view=history`),
   changePassword: (input: PasswordChangeInput) => request<{ ok: true }>("/me/password", {
     method: "PUT", body: JSON.stringify(input),
   }),

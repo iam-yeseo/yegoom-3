@@ -4,16 +4,13 @@ import {
   WebGLRenderer, type Material,
 } from "three";
 import { SUBWAY_WORLD, type SubwayCourse } from "../../shared/subway-engine";
-import { SUBWAY_ART } from "./art";
+import { SUBWAY_ART, STAGE, LINE_COLORS } from "./art";
 
 // The world in metres. The train runs toward −Z: its front at position x (m
 // from the start) is at z = −x, and the stop mark at z = −course.distance.
 // Everything is unlit (plain colours and drawn textures); the fog alone makes
 // the tunnel dark ahead and lets the lit station appear out of it.
 
-/** Logical stage size; the canvas keeps this shape. */
-export const STAGE = { width: 360, height: 540 } as const;
-export const LINE_COLORS = ["#4f8fd6", "#3aa76d", "#f08a3c", "#8b6fd1", "#e0644e", "#c9a227"] as const;
 const FONT = '"TmoneyRoundWind", "Pretendard Variable", Pretendard, system-ui, sans-serif';
 const TUNNEL = { half: 2.7, height: 5, behind: 140, beyond: 260 } as const;
 const PLATFORM = { edge: 1.72, top: 1.15, width: 5, ceiling: 4.4 } as const;
@@ -21,14 +18,6 @@ const TRAIN = { half: 1.45, floor: 1.2, roof: 3.95, car: 19.5, gap: 0.5, cars: 3
 /** Driver's eye: left of centre, this far behind the front of the train. */
 const EYE = { x: -0.45, y: 2.75, back: 1.2 } as const;
 const FOG = 0x05060a;
-
-/** True when this device can draw the scene at all (checked before a run starts). */
-export function webglAvailable(): boolean {
-  try {
-    const canvas = document.createElement("canvas");
-    return !!(canvas.getContext("webgl2") ?? canvas.getContext("webgl"));
-  } catch { return false; }
-}
 
 /** A fixed sequence for speckles, so every device draws the same textures. */
 function speckle(seed: number) {
@@ -62,11 +51,16 @@ export class SubwayScene {
     this.scene.fog = new FogExp2(FOG, 0.0075);
     this.mark = -course.distance;
     this.line = new Color(LINE_COLORS[course.line % LINE_COLORS.length]!);
-    this.buildTunnel();
-    this.buildStation();
-    this.buildMarkers();
-    this.buildTrain();
-    this.resize();
+    try {
+      this.buildTunnel();
+      this.buildStation();
+      this.buildMarkers();
+      this.buildTrain();
+      this.resize();
+    } catch (failure) {
+      this.dispose();
+      throw failure;
+    }
   }
 
   /** Matches the drawing buffer to the canvas' size on screen; true when it changed. */
@@ -88,10 +82,9 @@ export class SubwayScene {
   drawCab(x: number, brake: number, sway: number) {
     this.train.visible = false;
     const rock = Math.sin(x * 0.22) * 0.004 * sway, bob = Math.sin(x * 0.5) * 0.0025 * sway;
-    this.camera.fov = 66;
+    this.setFov(66);
     this.camera.position.set(EYE.x + rock, EYE.y + bob, -x + EYE.back);
     this.camera.rotation.set(-0.05 - brake * 0.006, 0, rock * 0.25);
-    this.camera.updateProjectionMatrix();
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -101,7 +94,7 @@ export class SubwayScene {
     const ease = 1 - (1 - progress) * (1 - progress) * (1 - progress);
     this.train.visible = true;
     this.train.position.z = -x;
-    this.camera.fov = 52;
+    this.setFov(52);
     // From up by the wall ahead of the train, looking back at its front. The
     // view leans toward the mark while it is near enough to share the frame.
     const error = Math.max(-7, Math.min(3, x - this.course.distance));
@@ -110,14 +103,20 @@ export class SubwayScene {
     this.look.set(0.25, 1.7, aim + 1.5);
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(this.look);
-    this.camera.updateProjectionMatrix();
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private setFov(fov: number) {
+    if (this.camera.fov === fov) return;
+    this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
   }
 
   dispose() {
     this.disposed = true;
     for (const item of this.disposables) item.dispose();
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
   }
 
   // ── Building blocks ─────────────────────────────────────────────────────

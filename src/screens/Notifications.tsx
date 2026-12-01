@@ -118,8 +118,3 @@ export function Notifications({ demo, viewerId, onBack, go, tab, noticesRead, on
     </div>}
   </div>;
 }
-
-/** Shown next to the bell; the cap keeps a long absence readable. */
-export function unreadLabel(unread: number): string {
-  return unread > NOTIFICATION_RULES.unreadCap ? `${NOTIFICATION_RULES.unreadCap}+` : String(unread);
-}
