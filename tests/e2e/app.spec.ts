@@ -46,6 +46,8 @@ test('mobile and desktop previews render all game screens without errors or over
     for (const route of ['/preview','/preview/games','/preview/ranking','/preview/attendance','/preview/profile','/preview/game/wake','/preview/game/luck','/preview/game/offwork','/preview/play/catchmind','/preview/play/kuji','/preview/play/claw','/preview/stock','/preview/stock/YEGM','/preview/stock/EEVA','/preview/stock/news','/preview/shop','/preview/shop/lotto','/preview/shop/speetto','/preview/shop/slot']) {
       await page.goto(`/#${route}`);
       await expect(page.locator('main')).toBeVisible();
+      // Screens load on demand: check the screen itself, not its loading placeholder.
+      await expect(page.locator('.skeleton-page')).toHaveCount(0);
       await expect(page.locator('main')).not.toContainText('NaN');
       if (width === 1440) {
         const appWidth = await page.locator('.app-shell').evaluate(element => element.getBoundingClientRect().width);
@@ -59,9 +61,12 @@ test('mobile and desktop previews render all game screens without errors or over
       }
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
       expect(overflow, `${width}px ${route}`).toBe(false);
-      // Evidence thumbnails intentionally load lazily below the author form.
-      for (const image of await page.locator('img[loading=lazy]').all()) await image.scrollIntoViewIfNeeded();
-      await expect.poll(() => page.locator('img').evaluateAll(images => images.every(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0)), { message: `${width}px ${route} images decode` }).toBe(true);
+      // Evidence thumbnails intentionally load lazily below the author form. Scroll whatever
+      // images are attached on each attempt, so a re-rendered screen cannot leave a stale handle.
+      await expect.poll(() => page.locator('img').evaluateAll(images => {
+        for (const image of images as HTMLImageElement[]) if (image.loading === 'lazy' && !image.complete) image.scrollIntoView({ block: 'nearest' });
+        return images.every(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0);
+      }), { message: `${width}px ${route} images decode` }).toBe(true);
     }
   }
   expect(errors).toEqual([]);

@@ -189,7 +189,11 @@ test('a held previous-account read cannot block polling after logout and login',
     await (await stale).finished();
     await openPausedRoute(page, '/profile', page.locator('.profile-summary h1'));
     await expect(page.locator('.profile-summary h1')).toHaveText(`${user.displayName}님`);
-  } finally { release(); }
+  } finally {
+    release();
+    // Opening the profile asks for its full history; that read may still be in flight here.
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  }
 });
 
 test('preview loads admin and machine modules on entry, keeps its wallet, and makes no API calls', async ({ page }, info) => {
