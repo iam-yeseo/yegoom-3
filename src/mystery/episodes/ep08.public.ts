@@ -1,5 +1,13 @@
 // EP.08 — what the screens show (docs/plan-mystery-season2.md, EP.08).
-import { person, places, scenes, type EpisodePublic } from "./types";
+import { person, places, scenes, type Boxes, type EpisodePublic } from "./types";
+
+/** Where the three things of each wall sit in its picture: left, top, right, bottom, in % of the picture. */
+const BOXES: Boxes = {
+  north: [[6, 17, 29, 59], [34, 26, 66, 56], [72, 27, 94, 60]],
+  east: [[5, 19, 41, 59], [46, 32, 65, 61], [71, 33, 96, 57]],
+  south: [[6, 22, 31, 60], [36, 44, 61, 61], [65, 27, 94, 59]],
+  west: [[7, 21, 34, 61], [41, 27, 52, 61], [66, 29, 96, 61]],
+};
 
 const EYE = { low: "낮은 관람구", high: "위쪽 안내선", back: "무대 뒤(단추 자리)" } as const;
 const DIRECTION = { left: "왼쪽", front: "정면", right: "오른쪽" } as const;
@@ -64,7 +72,7 @@ export const EP08: EpisodePublic = {
         widget: { kind: "choice", puzzleId: "p3", submit: "맞대 보기", wrong: "반쪽 그림에 머리핀이 남아 있어. 맞은편 선도 이어질까?", pieces: ["ep08_item_firstline"], fields: [
           { id: "half", label: "첫 줄에 이어 붙일 뒷문장", options: [{ id: "head", label: "내 뒤통수를 봤다" }, { id: "poster", label: "포스터를 접었다" }, { id: "rabbit", label: "토끼를 옮겼다" }] }] } }],
     ],
-  }),
+  }, BOXES),
   suspects: [
     person("danchu", "무대판 세 장 모두 상자 속 제 모양 홈에 꽂혀 있었어요. 달을 걸었을 실이나 고리는 못 찾았고요."),
     person("bakery_owner", "간판 아래쪽 한 귀퉁이가 오래전에 깨졌어. 테를 고쳐 달 때는 오른쪽에 짧은 이음새를 남겼지."),

@@ -127,7 +127,7 @@
 .launch-dialog.mystery-dialog .mystery-locked { padding: 10px 12px; border-radius: 14px; background: #fff4cc; color: #94700a; font-weight: 800; text-align: center; }
 .launch-dialog.mystery-dialog .mystery-keypad-note { font-size: 12px; color: var(--muted); text-align: center; }
 .mystery-paper { margin: 0; padding: 14px 16px; border-radius: 6px 16px 16px 6px; border-left: 5px solid #e6cfa3; background: #fff; box-shadow: var(--card-shadow); font-size: 15px; font-weight: 700; line-height: 1.75; }
-.mystery-howto-row { display: flex; align-items: center; gap: 10px; }
+.mystery-howto-row { display: inline-flex; flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: 10px; width: 100%; vertical-align: middle; }
 .mystery-howto-art { flex-shrink: 0; width: 88px; height: 66px; border-radius: 10px; object-fit: cover; }
 .mystery-howto { display: grid; gap: 8px; margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.65; }
 .mystery-clock { display: grid; justify-items: center; gap: 8px; margin: 0; }

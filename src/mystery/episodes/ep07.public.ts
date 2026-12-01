@@ -1,5 +1,13 @@
 // EP.07 — what the screens show (docs/plan-mystery-season2.md, EP.07).
-import { person, places, scenes, type EpisodePublic } from "./types";
+import { person, places, scenes, type Boxes, type EpisodePublic } from "./types";
+
+/** Where the three things of each wall sit in its picture: left, top, right, bottom, in % of the picture. */
+const BOXES: Boxes = {
+  north: [[11, 17, 28, 78], [38, 25, 56, 79], [64, 36, 93, 78]],
+  east: [[6, 28, 33, 64], [37, 30, 65, 60], [69, 34, 96, 62]],
+  south: [[6, 26, 32, 70], [37, 26, 65, 70], [71, 24, 91, 68]],
+  west: [[7, 28, 34, 58], [39, 34, 56, 70], [60, 33, 94, 56]],
+};
 
 const FRAMES = [{ id: "1", label: "①" }, { id: "2", label: "②" }, { id: "3", label: "③" }, { id: "4", label: "④" }];
 const LATCH = { folded: "덧문을 접은 걸쇠", middle: "가운데 걸쇠", wall: "벽 쪽 걸쇠" } as const;
@@ -78,7 +86,7 @@ export const EP07: EpisodePublic = {
         widget: { kind: "choice", puzzleId: "p3", submit: "봉투에 넣고 펼쳐 보기", wrong: "종이 폭과 봉투 표기가 맞지 않아.", pieces: ["ep07_item_paper"], fields: [
           { id: "envelope", label: "여분 인화지를 넣을 봉투", options: [{ id: "poster", label: "다음 공연 포스터" }, { id: "photo", label: "오늘 함께 찍은 사진" }, { id: "order", label: "인화 주문" }] }] } }],
     ],
-  }),
+  }, BOXES),
   suspects: [
     person("guest", "셋째 컷까지 우리 뒤는 나무색이었어요. 마지막 사진에서만 우리 사이에 조그만 테두리가 생겼어요."),
     person("suspect_dudu", "호빵을 반으로 갈라 보여 준 게 셋째 컷. 넷째 컷은 두 손으로 반쪽씩 들고 있어. 증거는 팥이랑 야채야."),

@@ -1,5 +1,13 @@
 // EP.09 — what the screens show (docs/plan-mystery-season2.md, EP.09).
-import { person, places, scenes, type EpisodePublic } from "./types";
+import { person, places, scenes, type Boxes, type EpisodePublic } from "./types";
+
+/** Where the three things of each wall sit in its picture: left, top, right, bottom, in % of the picture. */
+const BOXES: Boxes = {
+  north: [[8, 42, 30, 63], [34, 42, 65, 63], [69, 41, 94, 63]],
+  east: [[6, 40, 33, 64], [38, 36, 61, 63], [67, 38, 92, 64]],
+  south: [[8, 38, 36, 62], [43, 37, 63, 62], [74, 39, 87, 62]],
+  west: [[10, 35, 29, 65], [37, 33, 61, 65], [68, 36, 90, 60]],
+};
 
 const ACTS = [{ id: "1", label: "1막" }, { id: "2", label: "2막" }, { id: "3", label: "3막" }];
 export const EP09: EpisodePublic = {
@@ -53,7 +61,7 @@ export const EP09: EpisodePublic = {
         exit: { confirm: "단추에게 건네기", unlocked: ["견본이 접혀 있다. 단추에게 건네면 조사가 끝난다."] } }],
       ["counter", "완성본 안내", { lines: ["문방구 주인이 쓰는 완성본 안내문."], quotes: ["표를 펼치면 집을 나서고, 개울을 건너고, 집에 닿습니다. 바깥쪽에는 표지를 세우세요."] }],
     ],
-  }),
+  }, BOXES),
   suspects: [
     person("stationer", "언제 받은 건지 기억해. 아이가 연필 한 자루도 같이 맡겼는데 세 장 사이에 끼워 뒀더라고."),
     person("suspect_bori", "같은 날 인쇄한 종이는 색이 같을 수 있어. 하지만 손으로 뜯은 자리가 한 별을 두 조각으로 나눈 건 맞춰 봐야 알지."),

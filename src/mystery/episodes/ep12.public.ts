@@ -1,5 +1,13 @@
 // EP.12 — what the screens show (docs/plan-mystery-season2.md, EP.12).
-import { person, places, scenes, type EpisodePublic } from "./types";
+import { person, places, scenes, type Boxes, type EpisodePublic } from "./types";
+
+/** Where the three things of each wall sit in its picture: left, top, right, bottom, in % of the picture. */
+const BOXES: Boxes = {
+  north: [[8, 27, 33, 77], [40, 28, 64, 78], [72, 31, 91, 78]],
+  east: [[8, 33, 30, 72], [37, 39, 61, 72], [65, 49, 95, 72]],
+  south: [[8, 37, 34, 70], [40, 29, 59, 75], [66, 37, 93, 62]],
+  west: [[7, 39, 36, 64], [42, 38, 59, 64], [69, 39, 90, 67]],
+};
 
 const PLACES = [{ id: "side", label: "빵집 옆" }, { id: "corner", label: "세탁소 모퉁이" }, { id: "yard", label: "골목 건너 작은 마당" }];
 const DIRECTIONS = [{ id: "bakery", label: "빵집 쪽" }, { id: "studio", label: "사진관 쪽" }, { id: "laundry", label: "세탁소 쪽" }];
@@ -76,7 +84,7 @@ export const EP12: EpisodePublic = {
       ["card", "빵집의 양면 카드", { lines: ["작은 집 뒤에 놓인 양면 카드. 뒤집어서 양쪽을 읽었다."], quotes: ["앞면: 빵집 문을 닫을 때", "뒷면: 작은 무대의 마지막 배우가 누우면 불을 꺼 주세요"] }],
       ["book", "연출 수첩", { lines: ["올해 마지막 장면의 배치를 적고 증거 두 개를 붙이는 수첩. 아래 [추리] 버튼으로 연다."] }],
     ],
-  }),
+  }, BOXES),
   suspects: [
     person("danchu", "여기 세 군데 다 수레는 들어가. 그런데 앞줄 친구가 토끼의 양발하고 달의 둥근 테두리를 함께 볼 수 있어야 해. 둘 중 하나만 보이면 마지막 장면이 달라져."),
     person("guest", "서서 보면 화단 너머로 귀가 보여요. 첫 줄에 앉아서 보니 토끼가 걸어가는 발이 꽃에 가려져요. 이 친구 자리에 한 번 앉아 보세요.", "카메라를 든 손님"),

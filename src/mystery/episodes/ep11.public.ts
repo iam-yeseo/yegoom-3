@@ -1,5 +1,13 @@
 // EP.11 — what the screens show (docs/plan-mystery-season2.md, EP.11).
-import { person, places, scenes, type EpisodePublic } from "./types";
+import { person, places, scenes, type Boxes, type EpisodePublic } from "./types";
+
+/** Where the three things of each wall sit in its picture: left, top, right, bottom, in % of the picture. */
+const BOXES: Boxes = {
+  north: [[7, 21, 33, 69], [40, 34, 62, 70], [70, 27, 92, 70]],
+  east: [[4, 39, 34, 58], [35, 24, 64, 67], [65, 39, 96, 57]],
+  south: [[5, 39, 28, 61], [31, 40, 70, 66], [72, 37, 94, 61]],
+  west: [[10, 40, 28, 69], [35, 44, 63, 69], [69, 34, 92, 69]],
+};
 
 const MARKS = [{ id: "bag", label: "가방 멘 토끼" }, { id: "stream", label: "천 개울" }, { id: "window", label: "지붕 창" }];
 export const EP11: EpisodePublic = {
@@ -57,7 +65,7 @@ export const EP11: EpisodePublic = {
           { id: "place", label: "붙일 자리", options: [{ id: "above", label: "위쪽 사진 위에" }, { id: "below", label: "위쪽 사진 밑에" }, { id: "side", label: "위쪽 사진 옆에" }] }] } }],
       ["board", "사건 수첩 받침", { lines: ["‘몇 대가 어떻게 이동했지?’ 가설 하나와 증거 두 장을 내는 자리. 아래 [추리] 버튼으로 연다."] }],
     ],
-  }),
+  }, BOXES),
   suspects: [
     person("photo_owner", "첫 컷을 내가 찍었지. 셔터를 누르니까 토끼가 가방을 멨어. 아이들이 사진도 안 찾아가고 토끼 뒤를 따라갔어."),
     person("laundry_owner", "파란 천을 출렁일 때, 저쪽에서 줄무늬 차양 그림자가 먼저 지나갔어. 그다음이 아이들 그림자였지."),

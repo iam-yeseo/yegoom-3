@@ -1,5 +1,13 @@
 // EP.10 — what the screens show (docs/plan-mystery-season2.md, EP.10).
-import { person, places, scenes, type EpisodePublic } from "./types";
+import { person, places, scenes, type Boxes, type EpisodePublic } from "./types";
+
+/** Where the three things of each wall sit in its picture: left, top, right, bottom, in % of the picture. */
+const BOXES: Boxes = {
+  north: [[6, 25, 32, 59], [36, 30, 65, 79], [69, 29, 94, 57]],
+  east: [[5, 34, 33, 58], [38, 33, 61, 56], [64, 35, 95, 61]],
+  south: [[6, 30, 33, 57], [39, 32, 61, 55], [68, 31, 94, 56]],
+  west: [[7, 29, 32, 57], [36, 31, 64, 58], [70, 26, 90, 59]],
+};
 
 const USES = [{ id: "sky", label: "밤하늘" }, { id: "stream", label: "개울" }, { id: "wall", label: "집 벽" }];
 const HAND = [{ id: "pull", label: "당기기" }, { id: "release", label: "놓기" }, { id: "hold", label: "가만히 두기" }];
@@ -62,7 +70,7 @@ export const EP10: EpisodePublic = {
         widget: { kind: "choice", puzzleId: "p3", submit: "덧천 들춰 보기", wrong: "그 물고기는 그림과 달라. 실밥도 천도 그대로니 다시 골라 보자.", fields: [
           { id: "fish", label: "그림과 같은 물고기", options: [{ id: "left", label: "왼쪽 물고기" }, { id: "middle", label: "가운데 물고기" }, { id: "right", label: "오른쪽 물고기" }] }] } }],
     ],
-  }),
+  }, BOXES),
   suspects: [
     person("laundry_owner", "세 벌은 공연 전날 빨았어. 공연 날에도 가게를 비우지는 않았지. 한 발은 늘 계산대 쪽을 향하고 있었어.", "첫 공연 날 가게를 지킨 어머니"),
     person("laundry_daughter", "엄마 옆에 앉고 싶어서 내 왼편을 비워 뒀어요. 사진 속 등받이의 체크무늬가 끝까지 그대로 보여요."),

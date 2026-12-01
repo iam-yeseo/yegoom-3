@@ -336,7 +336,8 @@ test('예굼탐정단 시즌 2: EP.07 — a preview before the shutter, a conclu
   page.on('pageerror', error => errors.push(error.message));
   await cleared(page, 6);
   await begin(page, ROUTE, '네 번째 컷의 손님');
-  // No pictures yet: the walls are labelled boxes and every place is still in the list.
+  // The room is a picture, every place is still in the list, and the new people have their portraits.
+  await expect(page.locator('.mystery-scene.is-plain')).toHaveCount(0);
   await expect(page.locator('.mystery-targets li')).toHaveCount(3);
 
   await look(page, '남쪽', '작업 앞치마');
@@ -373,6 +374,9 @@ test('예굼탐정단 시즌 2: EP.07 — a preview before the shutter, a conclu
   await close(page);
 
   await look(page, '남쪽', '촬영 의자');
+  await open(page, '서쪽', '진술 카드');
+  await picturesLoaded(page, 4);
+  await close(page);
   await hearAt(page, '서쪽', '진술 카드');
   await readAll(page);
   // A conclusion with the record that only clears Dudu is told why it falls short.

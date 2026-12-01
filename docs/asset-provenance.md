@@ -254,3 +254,70 @@ python3 scripts/prepare-mystery-art.py /path/to/mystery-images
 python3 scripts/prepare-mystery-art.py --season /path/to/season-images
 ```
 
+
+
+## 예굼탐정단 EP.07~12 · 튜토리얼 그림
+
+- `public/mystery/ep07/` ~ `ep12/` 아래 편마다 7장(방 네 방향, 표지, 엔딩 2장), `public/mystery/people/` 아래 시즌 2 인물 8장, `public/mystery/howto/` 아래 조사 방법 그림 5장, 모두 55장은 사용자가 2026-12-02에 제공한 이미지다. 사용자가 [그림 전체 정리](mystery-images-all.md)의 프롬프트로 이미지 생성기(ChatGPT)에서 만들어 저장소의 `incoming/mystery-season2/`, `incoming/mystery-howto/`에 올렸다(커밋 `d24678f`). 같은 묶음의 기준 그림 `mystery-s2-reference.png`는 그림체 맞추기용이라 게임에 넣지 않았다. 원본은 변환한 뒤 저장소에서 지웠다(이력에만 남아 있다).
+- 처리: `python3 scripts/prepare-mystery-art.py --season2 <폴더>`와 `--howto <폴더>`. 방 그림은 4:3 그대로 줄였고, 표지와 엔딩은 16:9로 줄였다. 인물은 투명 여백을 잘라 정사각형 가운데에 두었다(파일 이름의 `-`는 `_`로 바꿨다). 조사 방법 그림은 4:3, 640×480으로 줄였다.
+- 그림에는 표·메모·카드의 글자가 없다. 추리에 쓰는 생김새(바느질, 매듭, 달의 홈, 검표 구멍)는 그림이 아니라 조사 창의 글로 판독한다.
+- 조사 지점 좌표는 그림 속 물건 위치를 재서 각 편의 `src/mystery/episodes/epNN.public.ts`의 `BOXES`에 적었다.
+- WebP 합계 1,789,490바이트.
+
+| 파일 | 원본 | WebP 바이트 | 크기 |
+| --- | --- | ---: | --- |
+| mystery/ep07/room-north | mystery-ep07-room-north.png 1448×1086 | 27,456 | 1200×900 |
+| mystery/ep07/room-east | mystery-ep07-room-east.png 1448×1086 | 31,466 | 1200×900 |
+| mystery/ep07/room-south | mystery-ep07-room-south.png 1448×1086 | 27,438 | 1200×900 |
+| mystery/ep07/room-west | mystery-ep07-room-west.png 1448×1086 | 27,688 | 1200×900 |
+| mystery/ep07/cover | mystery-ep07-cover.png 1672×941 | 37,268 | 960×540 |
+| mystery/ep07/ending-normal | mystery-ep07-ending-normal.png 1672×941 | 45,092 | 960×540 |
+| mystery/ep07/ending-true | mystery-ep07-ending-true.png 1672×941 | 50,650 | 960×540 |
+| mystery/ep08/room-north | mystery-ep08-room-north.png 1448×1086 | 30,144 | 1200×900 |
+| mystery/ep08/room-east | mystery-ep08-room-east.png 1448×1086 | 43,814 | 1200×900 |
+| mystery/ep08/room-south | mystery-ep08-room-south.png 1448×1086 | 34,530 | 1200×900 |
+| mystery/ep08/room-west | mystery-ep08-room-west.png 1448×1086 | 33,958 | 1200×900 |
+| mystery/ep08/cover | mystery-ep08-cover.png 1672×941 | 31,022 | 960×540 |
+| mystery/ep08/ending-normal | mystery-ep08-ending-normal.png 1672×941 | 34,030 | 960×540 |
+| mystery/ep08/ending-true | mystery-ep08-ending-true.png 1672×941 | 32,078 | 960×540 |
+| mystery/ep09/room-north | mystery-ep09-room-north.png 1448×1086 | 34,108 | 1200×900 |
+| mystery/ep09/room-east | mystery-ep09-room-east.png 1448×1086 | 38,772 | 1200×900 |
+| mystery/ep09/room-south | mystery-ep09-room-south.png 1448×1086 | 36,910 | 1200×900 |
+| mystery/ep09/room-west | mystery-ep09-room-west.png 1448×1086 | 37,404 | 1200×900 |
+| mystery/ep09/cover | mystery-ep09-cover.png 1672×941 | 31,974 | 960×540 |
+| mystery/ep09/ending-normal | mystery-ep09-ending-normal.png 1671×941 | 32,850 | 960×540 |
+| mystery/ep09/ending-true | mystery-ep09-ending-true.png 1671×941 | 39,840 | 960×540 |
+| mystery/ep10/room-north | mystery-ep10-room-north.png 1448×1086 | 36,280 | 1200×900 |
+| mystery/ep10/room-east | mystery-ep10-room-east.png 1448×1086 | 32,786 | 1200×900 |
+| mystery/ep10/room-south | mystery-ep10-room-south.png 1448×1086 | 30,580 | 1200×900 |
+| mystery/ep10/room-west | mystery-ep10-room-west.png 1448×1086 | 29,034 | 1200×900 |
+| mystery/ep10/cover | mystery-ep10-cover.png 1672×941 | 42,336 | 960×540 |
+| mystery/ep10/ending-normal | mystery-ep10-ending-normal.png 1672×941 | 41,246 | 960×540 |
+| mystery/ep10/ending-true | mystery-ep10-ending-true.png 1671×941 | 43,014 | 960×540 |
+| mystery/ep11/room-north | mystery-ep11-room-north.png 1448×1086 | 30,650 | 1200×900 |
+| mystery/ep11/room-east | mystery-ep11-room-east.png 1448×1086 | 40,394 | 1200×900 |
+| mystery/ep11/room-south | mystery-ep11-room-south.png 1448×1086 | 31,872 | 1200×900 |
+| mystery/ep11/room-west | mystery-ep11-room-west.png 1448×1086 | 28,722 | 1200×900 |
+| mystery/ep11/cover | mystery-ep11-cover.png 1672×941 | 29,820 | 960×540 |
+| mystery/ep11/ending-normal | mystery-ep11-ending-normal.png 1672×941 | 61,040 | 960×540 |
+| mystery/ep11/ending-true | mystery-ep11-ending-true.png 1672×941 | 48,998 | 960×540 |
+| mystery/ep12/room-north | mystery-ep12-room-north.png 1448×1086 | 60,114 | 1200×900 |
+| mystery/ep12/room-east | mystery-ep12-room-east.png 1448×1086 | 62,464 | 1200×900 |
+| mystery/ep12/room-south | mystery-ep12-room-south.png 1448×1086 | 62,278 | 1200×900 |
+| mystery/ep12/room-west | mystery-ep12-room-west.png 1448×1086 | 58,436 | 1200×900 |
+| mystery/ep12/cover | mystery-ep12-cover.png 1672×941 | 54,410 | 960×540 |
+| mystery/ep12/ending-normal | mystery-ep12-ending-normal.png 1672×941 | 65,038 | 960×540 |
+| mystery/ep12/ending-true | mystery-ep12-ending-true.png 1672×941 | 45,546 | 960×540 |
+| mystery/people/danchu | mystery-person-danchu.png 1254×1254 | 8,016 | 192×192 |
+| mystery/people/guest | mystery-person-guest.png 1254×1254 | 8,346 | 192×192 |
+| mystery/people/photo_owner | mystery-person-photo-owner.png 1254×1254 | 9,534 | 192×192 |
+| mystery/people/bakery_owner | mystery-person-bakery-owner.png 1254×1254 | 9,640 | 192×192 |
+| mystery/people/old_viewer | mystery-person-old-viewer.png 1254×1254 | 10,204 | 192×192 |
+| mystery/people/stationer | mystery-person-stationer.png 1254×1254 | 9,420 | 192×192 |
+| mystery/people/laundry_owner | mystery-person-laundry-owner.png 1254×1254 | 8,906 | 192×192 |
+| mystery/people/laundry_daughter | mystery-person-laundry-daughter.png 1254×1254 | 9,068 | 192×192 |
+| mystery/howto/step-1 | mystery-howto-1.png 1448×1086 | 9,832 | 640×480 |
+| mystery/howto/step-2 | mystery-howto-2.png 1448×1086 | 10,898 | 640×480 |
+| mystery/howto/step-3 | mystery-howto-3.png 1448×1086 | 9,050 | 640×480 |
+| mystery/howto/step-4 | mystery-howto-4.png 1448×1086 | 7,568 | 640×480 |
+| mystery/howto/step-5 | mystery-howto-5.png 1448×1086 | 5,458 | 640×480 |

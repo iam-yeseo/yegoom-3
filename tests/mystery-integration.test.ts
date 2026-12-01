@@ -436,10 +436,10 @@ describe('예굼탐정단 server: two seasons of six episodes', () => {
     expect(before.slice(6).map(entry => entry.unlocked)).toEqual([true, false, false, false, false, false]);
     expect((await session(min, 'ep07').start(START + HOUR)).status).toBe('ready');
     await rejects(startMysteryRun(d1(), player(min), { episodeId: 'ep08', requestId: rid() }, START), 403, 'EPISODE_LOCKED');
-    // Season 2 is shipped closed until its pictures arrive.
+    // Season 2 is out (its pictures arrived), and still needs EP.06 cleared first.
     Object.assign(released, RELEASED);
-    expect(EPISODE_IDS.slice(6).every(id => !released[id])).toBe(true);
-    await rejects(startMysteryRun(d1(), player(siwon), { episodeId: 'ep07', requestId: rid() }, START), 403, 'NOT_RELEASED');
+    expect(EPISODE_IDS.every(id => released[id])).toBe(true);
+    await rejects(startMysteryRun(d1(), player(siwon), { episodeId: 'ep07', requestId: rid() }, START), 403, 'EPISODE_LOCKED');
   });
   it('keeps an episode that is not out yet closed, whatever has been cleared', async () => {
     released.ep02 = false;

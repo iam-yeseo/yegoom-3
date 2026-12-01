@@ -12,8 +12,8 @@ export const FEATURES = { stock: true, mystery: true };
 export const MYSTERY_RULES = {
   goldPerStar: 500, maxStars: 5, boardLimit: 50,
   stars: { ep01: 2, ep02: 2, ep03: 3, ep04: 3, ep05: 4, ep06: 5, ep07: 3, ep08: 3, ep09: 3, ep10: 4, ep11: 4, ep12: 5 } as Record<string, number>,
-  /** Season 2 (EP.07~12) opens once its pictures arrive (docs/mystery-images-all.md); until then it plays only in the preview. */
-  released: { ep01: true, ep02: true, ep03: true, ep04: true, ep05: true, ep06: true, ep07: false, ep08: false, ep09: false, ep10: false, ep11: false, ep12: false } as Record<string, boolean>,
+  /** An episode opens once its cover and four room pictures are in (docs/mystery-images-all.md); season 2's arrived 2026-12-02. */
+  released: { ep01: true, ep02: true, ep03: true, ep04: true, ep05: true, ep06: true, ep07: true, ep08: true, ep09: true, ep10: true, ep11: true, ep12: true } as Record<string, boolean>,
 } as const;
 export const mysteryStars = (episodeId: string): number => MYSTERY_RULES.stars[episodeId] ?? 0;
 export const mysteryReleased = (episodeId: string): boolean => MYSTERY_RULES.released[episodeId] === true;
