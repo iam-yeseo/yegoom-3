@@ -14,7 +14,7 @@ const saved = (page: Page, episodeId: string) => page.evaluate(id => {
 const cleared = (page: Page, upTo: number) => page.addInitScript(count => {
   if (localStorage.getItem('yegoom:mystery:test-seeded')) return;
   localStorage.setItem('yegoom:mystery:test-seeded', '1');
-  for (let number = 1; number <= count; number++) localStorage.setItem(`yegoom:mystery:v1:preview:ep0${number}:records`, JSON.stringify({
+  for (let number = 1; number <= count; number++) localStorage.setItem(`yegoom:mystery:v1:preview:ep${String(number).padStart(2, '0')}:records`, JSON.stringify({
     firstStartedAt: 1000, endingsSeen: ['true'],
     firstClear: { runId: `seed-${number}`, ending: 'true', clearedAt: 61000, elapsedMs: 60000, activeMs: 60000, hintSteps: 0, wrongAttempts: 0, rewardGold: 0 },
   }));
@@ -41,11 +41,13 @@ async function next(page: Page, title: string) {
   await startRun(page);
 }
 
-test('예굼탐정단 시즌: a new detective sees six episodes and can open only the first', async ({ page }) => {
+test('예굼탐정단 시즌: a new detective sees both seasons and can open only the first episode', async ({ page }) => {
   await page.goto(ROUTE);
-  await expect(page.locator('.mystery-episode')).toHaveCount(6);
+  await expect(page.locator('.mystery-season-block')).toHaveCount(2);
+  await expect(page.locator('.mystery-season-block').nth(1)).toContainText('오늘 저녁, 골목극장');
+  await expect(page.locator('.mystery-episode')).toHaveCount(12);
   await expect(page.locator('.mystery-episode').first()).toBeEnabled();
-  for (let index = 1; index < 6; index++) {
+  for (let index = 1; index < 12; index++) {
     await expect(page.locator('.mystery-episode').nth(index)).toBeDisabled();
     await expect(page.locator('.mystery-episode').nth(index)).toContainText('잠김');
   }
@@ -271,15 +273,19 @@ test('예굼탐정단 시즌: EP.02 to EP.06 along the documented route, each to
   await expect(dialog(page).locator('.mystery-steps li.is-done')).toHaveCount(2);
   await dialog(page).getByRole('button', { name: '진행' }).first().click();
   await ended(page, 'ep06');
-  await expect(page.locator('.mystery-bridge.is-finale')).toBeVisible();
-  await expect(page.getByRole('button', { name: /다음 사건/ })).toHaveCount(0);
+  // Season 1 ends here, and its last scene leads straight into season 2.
+  await expect(page.locator('.mystery-bridge.is-finale')).toContainText('시즌 1');
+  await expect(page.locator('.mystery-bridge').first()).toContainText('손님의 두 번째 방문');
+  await expect(page.getByRole('button', { name: /다음 사건: EP\.07/ })).toBeVisible();
 
-  // All six hidden stories found: the season list opens its gallery.
+  // All six hidden stories of season 1 found: the season list opens its gallery, and season 2 opens.
   await page.getByRole('button', { name: '에피소드 로비로' }).click();
   await page.getByRole('button', { name: '뒤로 가기' }).click();
-  await expect(page.locator('.mystery-episode')).toHaveCount(6);
+  await expect(page.locator('.mystery-episode')).toHaveCount(12);
   await expect(page.locator('.mystery-episode-state.is-done')).toHaveCount(6);
   await expect(page.locator('.mystery-gallery.is-open')).toBeVisible();
+  await expect(page.locator('.mystery-episode').nth(6)).toBeEnabled();
+  await expect(page.locator('.mystery-episode').nth(7)).toBeDisabled();
   expect(await noOverflow(page)).toBe(true);
   expect(errors).toEqual([]);
 });
@@ -314,4 +320,149 @@ test('예굼탐정단 시즌: leaving with the hidden record unread asks first, 
   expect(await saved(page, 'ep02')).toMatchObject({ status: 'completed', ending: 'normal' });
   // The next episode opens after either ending.
   await expect(page.getByRole('button', { name: /다음 사건: .*새벽 3시의 편의점/ })).toBeVisible();
+});
+
+/** Hears all three statements at a named place. */
+async function hearAt(page: Page, scene: '북쪽' | '동쪽' | '남쪽' | '서쪽', label: string) {
+  await open(page, scene, label);
+  for (let heard = 0; heard < 3; heard++) await dialog(page).getByRole('button', { name: '진술 듣기' }).first().click();
+  await expect(dialog(page).locator('q')).toHaveCount(3);
+  await close(page);
+}
+
+test('예굼탐정단 시즌 2: EP.07 — a preview before the shutter, a conclusion instead of a person, and a print to hand over', async ({ page }) => {
+  test.setTimeout(120000);
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await cleared(page, 6);
+  await begin(page, ROUTE, '네 번째 컷의 손님');
+  // No pictures yet: the walls are labelled boxes and every place is still in the list.
+  await expect(page.locator('.mystery-targets li')).toHaveCount(3);
+
+  await look(page, '남쪽', '작업 앞치마');
+  await look(page, '남쪽', '덧문 걸쇠');
+  await open(page, '북쪽', '네 컷 원본');
+  await choose(page, '앞 컷', '②');
+  await choose(page, '바로 다음 컷', '③');
+  await choose(page, '달라진 것', '호빵의 크기');
+  await press(page, '비교 결과 적기');
+  await expect(dialog(page).getByRole('alert')).toContainText('글씨가 나타나');
+  await choose(page, '앞 컷', '③');
+  await choose(page, '바로 다음 컷', '④');
+  await choose(page, '달라진 것', '거울 속 뒤집힌 글씨');
+  await press(page, '비교 결과 적기');
+  await expect(dialog(page).locator('.mystery-gains li')).toHaveCount(1);
+  await close(page);
+
+  await look(page, '동쪽', '골목 건너 인형극 창');
+  await look(page, '동쪽', '수선 견본 카드');
+  await open(page, '동쪽', '손 대조판');
+  await choose(page, '손의 주인', '토끼');
+  await choose(page, '손목 수선 흔적', '반달 · 두 매듭');
+  await press(page, '대조 결과 적기');
+  await close(page);
+
+  await look(page, '북쪽', '출력대');
+  await open(page, '서쪽', '작은 전달구');
+  await expect(dialog(page).locator('.mystery-pieces')).toContainText('여분 인화지');
+  await choose(page, '봉투', '다음 공연 포스터');
+  await press(page, '봉투에 넣고 펼쳐 보기');
+  await expect(dialog(page).getByRole('alert')).toContainText('포스터 봉투');
+  await choose(page, '봉투', '오늘 함께 찍은 사진');
+  await press(page, '봉투에 넣고 펼쳐 보기');
+  await close(page);
+
+  await look(page, '남쪽', '촬영 의자');
+  await hearAt(page, '서쪽', '진술 카드');
+  await readAll(page);
+  // A conclusion with the record that only clears Dudu is told why it falls short.
+  await accuse(page, '맞은편 토끼 인형이 덧문 거울에 비쳤다', ['수선 견본 대조', '두 사람의 자리']);
+  await expect(dialog(page).getByRole('alert')).toContainText('경로');
+  await close(page);
+  await accuse(page, '맞은편 토끼 인형이 덧문 거울에 비쳤다', ['덧문이 움직인 두 컷', '수선 견본 대조']);
+  await solvedMark(page);
+  await close(page);
+
+  await open(page, '북쪽', '네 컷 카메라');
+  await choose(page, '걸쇠', '벽 쪽 걸쇠');
+  await choose(page, '신호', '토끼 브이');
+  await expect(dialog(page).locator('.mystery-preview')).toContainText('천장');
+  await press(page, '셔터 누르기');
+  await expect(dialog(page).getByRole('alert')).toContainText('천장');
+  await choose(page, '걸쇠', '가운데 걸쇠');
+  await expect(dialog(page).locator('.mystery-preview')).toContainText('매듭 둘');
+  await press(page, '셔터 누르기');
+  // The last puzzle waits for the player to hand the print over.
+  await expect(dialog(page)).toContainText('재현 성공');
+  expect(await saved(page, 'ep07')).toMatchObject({ status: 'playing', solvedPuzzleIds: expect.arrayContaining(['p5']) });
+  expect(await noOverflow(page)).toBe(true);
+  await press(page, '사진 인쇄해서 건네기');
+  await expect(page.locator('.mystery-ending')).toBeVisible();
+  expect(await saved(page, 'ep07')).toMatchObject({ status: 'completed', ending: 'true', wrongAttempts: { p1: 1, p3: 1, p4: 1, p5: 1 } });
+  await expect(page.locator('.mystery-bridge')).toContainText('달이 없어졌거든요');
+  expect(errors).toEqual([]);
+});
+
+test('예굼탐정단 시즌 2: EP.11 — two features picked at once, five prints in order, and the last episode of the season', async ({ page }) => {
+  test.setTimeout(120000);
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await cleared(page, 10);
+  await begin(page, ROUTE, '한쪽 바퀴의 서명');
+
+  await look(page, '동쪽', '정차 사진 세 장');
+  await open(page, '동쪽', '바퀴 확대대');
+  await dialog(page).getByRole('checkbox', { name: '달 모양 포스터' }).click();
+  await dialog(page).getByRole('checkbox', { name: '왼쪽 바퀴의 반달 홈' }).click();
+  // Only two can be picked.
+  await expect(dialog(page).getByRole('checkbox', { name: '각 상점의 차양' })).toHaveAttribute('aria-disabled', 'true');
+  await press(page, '같은 수레인지 확인');
+  await expect(dialog(page).getByRole('alert')).toContainText('무대 아래');
+  await dialog(page).getByRole('checkbox', { name: '달 모양 포스터' }).click();
+  await dialog(page).getByRole('checkbox', { name: '왼쪽 차축 매듭의 두 갈래 짧은 끝' }).click();
+  await press(page, '같은 수레인지 확인');
+  await expect(dialog(page).locator('.mystery-gains li')).toHaveCount(1);
+  await close(page);
+
+  await look(page, '동쪽', '가게 표식 견본');
+  await look(page, '남쪽', '분류되지 않은 인화지');
+  await open(page, '남쪽', '필름 맞춤대');
+  await arrange(page, ['A · 가방 멘 토끼와 사진관', 'X · 사진관·세탁소를 함께 지난 수레', 'B · 천 개울과 세탁소', 'Y · 세탁소·빵집 사이 수레', 'C · 지붕 창과 빵집'], '필름 순서 맞추기');
+  await expect(dialog(page).locator('.mystery-gains li')).toHaveCount(1);
+  await close(page);
+
+  await look(page, '서쪽', '작은 발판 사진');
+  await open(page, '서쪽', '사진을 감싼 종이');
+  await choose(page, '아래 절반을', '반 바퀴 돌린다');
+  await choose(page, '붙일 자리', '위쪽 사진 밑에');
+  await press(page, '모서리 이어 보기');
+  await expect(dialog(page).getByRole('alert')).toContainText('빗금');
+  await choose(page, '아래 절반을', '그대로 둔다');
+  await press(page, '모서리 이어 보기');
+  await close(page);
+
+  await look(page, '북쪽', '마지막 사진 뒷면');
+  await hearAt(page, '남쪽', '세 가게의 음성엽서');
+  await readAll(page);
+  await accuse(page, '세 가게 앞을 순회한 수레 한 대와 그 뒤를 따라간 관객', ['세 정차 사진의 같은 수레', '이어진 이동 인화지']);
+  await solvedMark(page);
+  await close(page);
+
+  await look(page, '북쪽', '낡은 포스터');
+  await open(page, '북쪽', '접이식 표지판');
+  await choose(page, '사진관 칸', '천 개울');
+  await choose(page, '세탁소 칸', '가방 멘 토끼');
+  await choose(page, '빵집 칸', '지붕 창');
+  await press(page, '표식 끼우기');
+  await expect(dialog(page).getByRole('alert')).toContainText('메고 나온');
+  await choose(page, '사진관 칸', '가방 멘 토끼');
+  await choose(page, '세탁소 칸', '천 개울');
+  await press(page, '표식 끼우기');
+  await press(page, '펼쳐서 단추에게 건네기');
+  await expect(page.locator('.mystery-ending')).toBeVisible();
+  expect(await saved(page, 'ep11')).toMatchObject({ status: 'completed', ending: 'true' });
+  await page.getByRole('button', { name: /다음 사건: EP\.12/ }).click();
+  await expect(page.locator('.mystery-lobby')).toContainText('달토끼가 집에 가는 길');
+  expect(await noOverflow(page)).toBe(true);
+  expect(errors).toEqual([]);
 });

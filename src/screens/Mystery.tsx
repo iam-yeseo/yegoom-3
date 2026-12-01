@@ -8,7 +8,7 @@ import { formatDateTime } from "../format";
 import { LaunchDialog } from "../launch-gift";
 import { CoverArt, EndingArt } from "../mystery/art";
 import type { LoadResult, MysteryClient, MysterySeason } from "../mystery/client";
-import { EPISODES_PUBLIC, SEASON } from "../mystery/episodes";
+import { EPISODES_PUBLIC, SEASONS, seasonOf } from "../mystery/episodes";
 import { HOW_TO, type EpisodePublic } from "../mystery/episodes/types";
 import { Play, STORAGE_NOTE } from "../mystery/Play";
 import { createServerSeason } from "../mystery/server-client";
@@ -82,47 +82,52 @@ export function Mystery({ ownerKey, demo, viewer, onBack, onRewarded }: {
   const open = (status: EpisodeStatus | undefined) => !!status && status.unlocked && (demo || status.released);
   // A remembered episode is shown only once the season says it may be opened (never a locked or unreleased one).
   if (season && episode && state && (open(statusOf(episode.episodeId)) || !state.canPlay && (demo || !!statusOf(episode.episodeId)?.released))) return <Episode key={episode.episodeId} episode={episode} client={season.episode(episode.episodeId)} demo={demo} viewer={viewer}
-    next={next && open(statusOf(next.episodeId)) ? next : undefined} last={!next}
+    next={next && open(statusOf(next.episodeId)) ? next : undefined} last={seasonOf(episode.episodeId).episodes.at(-1) === episode}
     onChanged={() => void reload()} onRewarded={onRewarded} onNext={id => setEpisodeId(id)} onBack={() => { setEpisodeId(null); void reload(); }} />;
 
-  const trueCount = state?.episodes.filter(entry => entry.progress.endingsSeen.includes("true")).length ?? 0;
+  /** Season 1's photo opens once that season's hidden endings are all found; later seasons never change it. */
+  const firstSeason = SEASONS[0]!;
+  const trueCount = state?.episodes.filter(entry => firstSeason.episodes.some(episode => episode.episodeId === entry.episodeId) && entry.progress.endingsSeen.includes("true")).length ?? 0;
+  const galleryOpen = trueCount === firstSeason.episodes.length;
   return <section className="mystery-page">
     <Toolbar title="예굼탐정단" onBack={onBack} />
-    <header className="mystery-season card">
-      <span className="pill yellow">{SEASON.title}</span>
-      <h2>{SEASON.subtitle}</h2>
-      <p>방을 조사해 사건을 풀어 가는 여섯 편의 이야기예요. 앞 편을 클리어하면 다음 편이 열려요.</p>
-    </header>
     {error && <p className="form-message error mystery-page-message" role="alert">{error} <button type="button" className="mystery-inline-button" onClick={() => void reload()}>다시 불러오기</button></p>}
     {!state && !error && <p className="mystery-lobby-note mystery-page-message" role="status">에피소드 목록을 불러오는 중…</p>}
     {state && !state.canPlay && <p className="mystery-lobby-note mystery-page-message" role="status">운영자는 조사하지 않아요. 에피소드를 열어 친구들의 리더보드를 볼 수 있어요.</p>}
-    {state && <ol className="mystery-episodes" aria-label="에피소드">
-      {EPISODES_PUBLIC.map(entry => {
-        const status = statusOf(entry.episodeId)!, canOpen = open(status) || !state.canPlay && (demo || status.released);
-        const { firstClear } = status.progress;
-        const label = !demo && !status.released ? "준비 중" : !status.unlocked && state.canPlay ? "잠김" : firstClear ? "클리어" : status.run === "playing" ? "조사 중" : "새 사건";
-        return <li key={entry.episodeId}>
-          <button type="button" className={`card mystery-episode${canOpen ? "" : " is-locked"}`} disabled={!canOpen} onClick={() => setEpisodeId(entry.episodeId)}>
-            <span className="mystery-episode-cover"><CoverArt episodeId={entry.episodeId} /></span>
-            <span className="mystery-episode-text">
-              <small>{entry.number} · <Stars episodeId={entry.episodeId} /></small>
-              <strong>{entry.title}</strong>
-              <span>{!demo && !status.released ? "그림이 준비되는 대로 열려요." : !status.unlocked && state.canPlay ? "앞 에피소드를 클리어하면 열려요."
-                : firstClear ? `처음 시작부터 ${spanText(firstClear.elapsedMs)} · 엔딩 ${status.progress.endingsSeen.length}/2` : `${entry.estimate} · 첫 클리어 ${demo ? "기록" : gold(mysteryRewardGold(entry.episodeId))}`}</span>
-            </span>
-            <em className={`mystery-episode-state is-${label === "클리어" ? "done" : label === "조사 중" ? "playing" : canOpen ? "new" : "locked"}`}>{label}</em>
-          </button>
-        </li>;
-      })}
-    </ol>}
-    {state && <section className={`mystery-gallery card${trueCount === EPISODES_PUBLIC.length ? " is-open" : ""}`} aria-label="시즌 갤러리">
-      <h2>함께 찍은 사진</h2>
-      {trueCount === EPISODES_PUBLIC.length
-        ? <><div className="mystery-photo" role="img" aria-label={`여섯 사건을 함께한 사람들의 사진. 가운데 이름표에 ${viewer.displayName}라고 적혀 있다.`}>
-          <span aria-hidden="true">모모 · 보리 · 두두 · 나루 · 소라 · 산타 · 토리 · 여울 · 가온</span><b>{viewer.displayName}</b></div>
-          <p className="mystery-lobby-note">여섯 편의 숨은 이야기를 모두 찾았어요. 이름표의 빈칸에는 탐정의 이름을 적었어요.</p></>
-        : <p className="mystery-lobby-note">여섯 편의 숨은 이야기를 모두 찾으면 열려요. ({trueCount}/{EPISODES_PUBLIC.length})</p>}
-    </section>}
+    {SEASONS.map(season => <section key={season.id} className="mystery-season-block" aria-label={`${season.title} ${season.subtitle}`}>
+      <header className="mystery-season card">
+        <span className="pill yellow">{season.title}</span>
+        <h2>{season.subtitle}</h2>
+        <p>{season.about}</p>
+      </header>
+      {state && <ol className="mystery-episodes" aria-label={`${season.title} 에피소드`}>
+        {season.episodes.map(entry => {
+          const status = statusOf(entry.episodeId)!, canOpen = open(status) || !state.canPlay && (demo || status.released);
+          const { firstClear } = status.progress;
+          const label = !demo && !status.released ? "준비 중" : !status.unlocked && state.canPlay ? "잠김" : firstClear ? "클리어" : status.run === "playing" ? "조사 중" : "새 사건";
+          return <li key={entry.episodeId}>
+            <button type="button" className={`card mystery-episode${canOpen ? "" : " is-locked"}`} disabled={!canOpen} onClick={() => setEpisodeId(entry.episodeId)}>
+              <span className="mystery-episode-cover"><CoverArt episodeId={entry.episodeId} /></span>
+              <span className="mystery-episode-text">
+                <small>{entry.number} · <Stars episodeId={entry.episodeId} /></small>
+                <strong>{entry.title}</strong>
+                <span>{!demo && !status.released ? "그림이 준비되는 대로 열려요." : !status.unlocked && state.canPlay ? "앞 에피소드를 클리어하면 열려요."
+                  : firstClear ? `처음 시작부터 ${spanText(firstClear.elapsedMs)} · 엔딩 ${status.progress.endingsSeen.length}/2` : `${entry.estimate} · 첫 클리어 ${demo ? "기록" : gold(mysteryRewardGold(entry.episodeId))}`}</span>
+              </span>
+              <em className={`mystery-episode-state is-${label === "클리어" ? "done" : label === "조사 중" ? "playing" : canOpen ? "new" : "locked"}`}>{label}</em>
+            </button>
+          </li>;
+        })}
+      </ol>}
+      {state && season.gallery && <section className={`mystery-gallery card${galleryOpen ? " is-open" : ""}`} aria-label={`${season.title} 갤러리`}>
+        <h2>함께 찍은 사진</h2>
+        {galleryOpen
+          ? <><div className="mystery-photo" role="img" aria-label={`여섯 사건을 함께한 사람들의 사진. 가운데 이름표에 ${viewer.displayName}라고 적혀 있다.`}>
+            <span aria-hidden="true">모모 · 보리 · 두두 · 나루 · 소라 · 산타 · 토리 · 여울 · 가온</span><b>{viewer.displayName}</b></div>
+            <p className="mystery-lobby-note">{season.title}의 숨은 이야기를 모두 찾았어요. 이름표의 빈칸에는 탐정의 이름을 적었어요.</p></>
+          : <p className="mystery-lobby-note">{season.title} 여섯 편의 숨은 이야기를 모두 찾으면 열려요. ({trueCount}/{season.episodes.length})</p>}
+      </section>}
+    </section>)}
     <details className="mystery-guide card"><summary>게임 방법</summary><ol>
       {HOW_TO.map(line => <li key={line}>{line}</li>)}
       <li>시간 제한도, 게임 오버도 없어요. 틀려도 다시 시도할 수 있어요.</li>
@@ -331,8 +336,8 @@ function EndingView({ episode, view, progress, player, next, last, onAgain, onLo
     </section>}
     {last && <section className="mystery-bridge card is-finale" aria-label="시즌 종료">
       <span className="pill yellow">사건 해결</span>
-      <h2>예굼탐정단 {SEASON.title}</h2>
-      <p>{SEASON.subtitle}</p>
+      <h2>예굼탐정단 {seasonOf(episode.episodeId).title}</h2>
+      <p>{seasonOf(episode.episodeId).subtitle}</p>
     </section>}
     <div className="mystery-lobby-actions mystery-ending-actions">
       {next && <button type="button" className="primary-button" onClick={() => onNext(next.episodeId)}>다음 사건: {next.number} {next.title}</button>}

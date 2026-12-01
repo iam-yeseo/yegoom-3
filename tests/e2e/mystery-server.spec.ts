@@ -48,7 +48,7 @@ test('예굼탐정단 signed in: the run is kept by the server and picked up on 
   await phone.goto('/#/games');
   await phone.locator('.solo-tile', { hasText: '예굼탐정단' }).click();
   await expect(phone).toHaveURL(/#\/play\/mystery$/);
-  await expect(phone.locator('.mystery-episode')).toHaveCount(6);
+  await expect(phone.locator('.mystery-episode')).toHaveCount(12);
   await begin(phone, ROUTE);
   // What the server sends holds nothing the run has not earned yet.
   const fresh = await state(phone);
@@ -99,7 +99,7 @@ test('예굼탐정단 signed in: the first clear goes on everyone\'s board; a re
   const yeseo = await device(browser, 'yeseo', '192.0.2.64');
   await yeseo.goto(ROUTE);
   // The later episodes are listed, and stay shut until the one before them is cleared.
-  await expect(yeseo.locator('.mystery-episode')).toHaveCount(6);
+  await expect(yeseo.locator('.mystery-episode')).toHaveCount(12);
   await expect(yeseo.locator('.mystery-episode').nth(1)).toBeDisabled();
   await expect(yeseo.locator('.mystery-episode').nth(1)).toContainText('잠김');
   await yeseo.locator('.mystery-episode').first().click();

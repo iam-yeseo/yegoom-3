@@ -10,8 +10,8 @@ export type PuzzleId = 'p1' | 'p2' | 'p3' | 'p4' | 'p5';
 export const PUZZLE_IDS: readonly PuzzleId[] = ['p1', 'p2', 'p3', 'p4', 'p5'];
 export type Ending = 'normal' | 'true';
 export type HintLevel = 0 | 1 | 2 | 3;
-/** Season 1, in the order the episodes open. */
-export const EPISODE_IDS = ['ep01', 'ep02', 'ep03', 'ep04', 'ep05', 'ep06'] as const;
+/** Seasons 1 and 2, in the order the episodes open: each one opens once the one before it is cleared. */
+export const EPISODE_IDS = ['ep01', 'ep02', 'ep03', 'ep04', 'ep05', 'ep06', 'ep07', 'ep08', 'ep09', 'ep10', 'ep11', 'ep12'] as const;
 
 /** One play-through. Everything here is progress shared by whoever plays the
  * run; what a single viewer is looking at (open dialog, chosen item, typed
@@ -56,7 +56,11 @@ export type UseTarget = { kind: 'hotspot' | 'clue'; id: string };
 export type PuzzleAnswer =
   | { code: string }
   | { suspectId: string; clueIds: string[]; reasonId?: string }
+  /** A conclusion (not a person) and the two records that prove it. */
+  | { claimId: string; clueIds: string[] }
   | { choices: Record<string, string> }
+  /** Several options picked at once, in no particular order. */
+  | { picks: string[] }
   | { order: string[] }
   | { step: string };
 
@@ -86,15 +90,36 @@ export type RequirementKind = keyof Requirement;
 
 export interface Grant { items?: readonly string[]; evidence?: readonly string[] }
 
+/** A particular wrong answer that deserves its own explanation. Every condition
+ * given must hold; the first entry that fits is told. */
+export interface Feedback {
+  code?: string;
+  suspectId?: string;
+  claimId?: string;
+  /** The answer used this record. */
+  clueId?: string;
+  /** These choices were made exactly so. */
+  when?: Readonly<Record<string, string>>;
+  /** This choice field is not the right one. */
+  wrongField?: string;
+  /** The card at this place of an order is not the right one. */
+  wrongAt?: number;
+  /** This option was among the picks. */
+  picked?: string;
+  text: string;
+}
 interface PuzzleBase {
   requires: Requirement;
   grants: Grant;
-  /** A particular wrong answer that deserves its own explanation. */
-  feedback?: readonly { code?: string; suspectId?: string; text: string }[];
+  feedback?: readonly Feedback[];
 }
 export type PuzzleRule =
   | (PuzzleBase & { kind: 'code'; answer: string })
   | (PuzzleBase & { kind: 'deduction'; suspectId: string; clueIds: readonly string[]; reasonId?: string })
+  /** The final deduction of a case that proves what happened rather than who did it. */
+  | (PuzzleBase & { kind: 'claim'; claimId: string; clueIds: readonly string[] })
+  /** Exactly the listed options picked out of `options`, in any order. */
+  | (PuzzleBase & { kind: 'pick'; options: readonly string[]; answer: readonly string[] })
   /** One option chosen for each named field. */
   | (PuzzleBase & { kind: 'choice'; answers: Readonly<Record<string, string>> })
   /** Cards put into one particular order. */
@@ -125,6 +150,8 @@ export interface EpisodeRules {
   itemIds: readonly string[];
   clueIds: readonly string[];
   suspectIds: readonly string[];
+  /** The conclusions offered by a `claim` deduction. */
+  claimIds?: readonly string[];
   /** Statements can be read once this is satisfied. */
   statementRequires: Requirement;
   puzzles: Readonly<Record<PuzzleId, PuzzleRule>>;

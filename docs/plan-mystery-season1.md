@@ -6,6 +6,7 @@
 > 상태: 여섯 편 모두 구현 완료(2026-11-30), 그림 41장을 받아 여섯 편 모두 공개(2026-12-01). 미리보기(`/#/preview/play/mystery`)에서도 여섯 편을 모두 플레이할 수 있다.
 > 본문이 말하는 **‘부록 A’**(EP.01 기초 개발 지시서 v0.1 원문)는 이 파일에 싣지 않았다. 같은 내용이 [plan-mystery.md](plan-mystery.md)에 구현 기록과 함께 있다.
 > EP.01의 기초 기획안과 1단계 구현 기록은 [plan-mystery.md](plan-mystery.md), 그림 프롬프트는 [EP.01](mystery-image-prompts.md) · [EP.02~06](mystery-season-image-prompts.md).
+> 이어지는 시즌 2(EP.07~12)는 [plan-mystery-season2.md](plan-mystery-season2.md), 두 시즌과 튜토리얼에 필요한 그림 전체는 [mystery-images-all.md](mystery-images-all.md). 이 문서의 시즌 1 내용은 『시즌 1·2 통합 기획서』(2026-12-01)의 시즌 1 부분과 같다.
 
 > **EP.01–06 통합 확장안 · v0.2 · 2026-11-30**  
 > 시즌 부제: **빈칸에 남겨진 초대장**  

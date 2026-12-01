@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createRun, endingOf, parseRun, stepsDone, transition, useKey } from '../shared/mystery/engine';
+import { createRun, endingOf, parseAction, parseRun, stepsDone, transition, useKey } from '../shared/mystery/engine';
 import { EPISODES } from '../shared/mystery/episodes';
 import { EPISODE_IDS, PUZZLE_IDS, type MysteryAction, type MysteryRun, type Outcome, type PuzzleAnswer, type PuzzleId } from '../shared/mystery/types';
 import { viewOf } from '../shared/mystery/view';
@@ -25,7 +25,7 @@ const FINISH: MysteryAction = { type: 'finish' };
 const full = (route: Route, order: readonly ('p1' | 'p2' | 'p3' | 'p4' | 'p5')[]) => order.flatMap(id => route[id]);
 
 describe('예굼탐정단 season: every episode can be finished both ways', () => {
-  it('has six episodes with twelve places, three statements and five puzzles each', () => {
+  it('has twelve episodes with twelve places, three statements and five puzzles each', () => {
     expect(Object.keys(EPISODES)).toEqual([...EPISODE_IDS]);
     for (const id of EPISODE_IDS) {
       const { rules, secrets } = EPISODES[id]!;
@@ -49,8 +49,8 @@ describe('예굼탐정단 season: every episode can be finished both ways', () =
     expect(run).toMatchObject({ status: 'completed', ending: 'normal', solvedPuzzleIds: ['p1', 'p2', 'p4', 'p5'] });
     const view = viewOf(run, EPISODES[id]!.rules, EPISODES[id]!.secrets);
     expect(view.ending).toMatchObject({ id: 'normal' });
-    // Only the last episode has nothing leading on.
-    expect(view.bridge === null).toBe(id === 'ep06');
+    // Only the very last episode has nothing leading on; the end of season 1 leads into season 2.
+    expect(view.bridge === null).toBe(id === 'ep12');
   });
   it.each(EPISODE_IDS)('%s: the optional puzzle, with its record read, gives the true ending', id => {
     const route = MYSTERY_ROUTES[id]!, { rules } = EPISODES[id]!;
@@ -104,11 +104,16 @@ describe('예굼탐정단 season: every episode can be finished both ways', () =
     const route = MYSTERY_ROUTES[id]!, { rules } = EPISODES[id]!;
     let run = play(id, fresh(id), full(route, ['p1', 'p2']));
     const correct = answerOf(route.p4);
-    const answer = correct.answer as { suspectId: string; clueIds: string[]; reasonId?: string };
     run = play(id, run, upTo(route.p4));
-    const others = rules.suspectIds.filter(suspect => suspect !== answer.suspectId);
-    // The right person with only one record, a wrong person with the right records.
-    const tries: PuzzleAnswer[] = [{ ...answer, clueIds: [answer.clueIds[0]!] }, ...others.map(suspectId => ({ ...answer, suspectId }))];
+    // The right person (or conclusion) with only one record, a wrong one with the right records.
+    let tries: PuzzleAnswer[];
+    if ('claimId' in correct.answer) {
+      const answer = correct.answer;
+      tries = [{ ...answer, clueIds: [answer.clueIds[0]!] }, ...rules.claimIds!.filter(claim => claim !== answer.claimId).map(claimId => ({ ...answer, claimId }))];
+    } else {
+      const answer = correct.answer as { suspectId: string; clueIds: string[]; reasonId?: string };
+      tries = [{ ...answer, clueIds: [answer.clueIds[0]!] }, ...rules.suspectIds.filter(suspect => suspect !== answer.suspectId).map(suspectId => ({ ...answer, suspectId }))];
+    }
     for (const attempt of tries) {
       const next = transition(run, submit('p4', attempt), rules);
       expect(next.outcome, JSON.stringify(attempt)).toMatchObject({ ok: false, reason: 'wrong' });
@@ -271,6 +276,88 @@ describe('예굼탐정단 season: what each case turns on', () => {
   });
 });
 
+describe('예굼탐정단 season 2: proving what happened, and wrong answers that say why', () => {
+  const at = (id: string, ...parts: ('p1' | 'p2' | 'p3' | 'p4' | 'p5')[]) => play(id, fresh(id), full(MYSTERY_ROUTES[id]!, parts));
+  const ready = (id: string, puzzle: 'p1' | 'p2' | 'p3' | 'p4' | 'p5', ...before: ('p1' | 'p2' | 'p3' | 'p4' | 'p5')[]) => play(id, at(id, ...before), upTo(MYSTERY_ROUTES[id]![puzzle]));
+  const prove = (claimId: string, clueIds: string[]) => submit('p4', { claimId, clueIds });
+
+  it('a conclusion is judged with exactly its two records, and the record that is not enough is named', () => {
+    const deduce = ready('ep09', 'p4', 'p1', 'p2');
+    expect(refused('ep09', deduce, prove('one', ['ep09_c1', 'ep09_c3']))).toEqual({ ok: false, reason: 'wrong', note: '봉투만으로는 사용 방식을 알 수 없어.' });
+    expect(refused('ep09', deduce, prove('one', ['ep09_c1', 'ep09_c2', 'ep09_c3'])).reason).toBe('wrong');
+    expect(refused('ep09', deduce, prove('nobody', ['ep09_c1', 'ep09_c2'])).reason).toBe('unknown');
+    // A person is not a conclusion: the case asks for a claim.
+    expect(refused('ep09', deduce, submit('p4', { suspectId: 'stationer', clueIds: ['ep09_c1', 'ep09_c2'] })).reason).toBe('invalid');
+    expect(play('ep09', deduce, [prove('one', ['ep09_c2', 'ep09_c1'])]).solvedPuzzleIds).toContain('p4');
+    // And a person case does not take a conclusion.
+    expect(refused('ep02', ready('ep02', 'p4', 'p1', 'p2'), prove('one', ['ep02_c1', 'ep02_c2'])).reason).toBe('invalid');
+  });
+  it('EP.07: a test shot says what the camera caught, and the poster envelope is not the photo one', () => {
+    const camera = ready('ep07', 'p5', 'p1', 'p2', 'p4');
+    expect(refused('ep07', camera, submit('p5', { choices: { latch: 'wall', signal: 'rabbit' } })).note).toContain('천장');
+    expect(refused('ep07', camera, submit('p5', { choices: { latch: 'folded', signal: 'rabbit' } })).note).toContain('나무판');
+    expect(refused('ep07', camera, submit('p5', { choices: { latch: 'middle', signal: 'fox' } })).note).toContain('매듭이 하나');
+    expect(refused('ep07', camera, submit('p5', { choices: { latch: 'middle', signal: 'empty' } })).note).toContain('비어');
+    const gift = play('ep07', fresh('ep07'), [{ type: 'inspect', hotspotId: 'ep07_north_counter' }]);
+    expect(refused('ep07', gift, submit('p3', { choices: { envelope: 'poster' } })).note).toContain('포스터 봉투');
+    // Without the spare paper there is nothing to put in an envelope.
+    expect(refused('ep07', fresh('ep07'), submit('p3', { choices: { envelope: 'photo' } }))).toMatchObject({ reason: 'unmet', missing: ['items'] });
+    // Two people in the chairs rule out Dudu but cannot prove the path.
+    expect(refused('ep07', ready('ep07', 'p4', 'p1', 'p2'), prove('mirror', ['ep07_c2', 'ep07_c3'])).note).toContain('경로');
+  });
+  it('EP.08 and EP.09: boards and pieces go in one order only, named by their places', () => {
+    const boards = ready('ep08', 'p1');
+    expect(refused('ep08', boards, submit('p1', { order: ['vine', 'fern', 'tree'] })).reason).toBe('wrong');
+    expect(refused('ep08', boards, submit('p1', { order: ['fern', 'fern', 'tree'] })).reason).toBe('invalid');
+    const press = ready('ep09', 'p5', 'p1', 'p2', 'p4');
+    expect(refused('ep09', press, submit('p5', { order: ['lamp', 'ripple', 'rabbit'] })).note).toContain('집을 나서');
+    expect(refused('ep09', press, submit('p5', { order: ['rabbit', 'lamp', 'ripple'] }))).toEqual({ ok: false, reason: 'wrong' });
+    // Printed ink is not a punch hole.
+    expect(refused('ep09', ready('ep09', 'p2'), submit('p2', { choices: { a: '1', b: '2', c: '3' } })).reason).toBe('wrong');
+  });
+  it('EP.10: right labels keep their place and only the line is pointed out; each wrong cut of the rehearsal is named', () => {
+    const sorter = ready('ep10', 'p1');
+    expect(refused('ep10', sorter, submit('p1', { choices: { star: 'sky', reed: 'stream', brick: 'wall', line: 'ceiling' } })).note).toContain('집게 자국');
+    expect(refused('ep10', sorter, submit('p1', { choices: { star: 'stream', reed: 'sky', brick: 'wall', line: 'low' } }))).toEqual({ ok: false, reason: 'wrong' });
+    const stage = ready('ep10', 'p5', 'p1', 'p2', 'p4');
+    const right = { view: 'inside', cloth: 'reed', touch: 'pull', across: 'release' };
+    expect(refused('ep10', stage, submit('p5', { choices: { ...right, view: 'seats' } })).note).toContain('어머니가 서 있던');
+    expect(refused('ep10', stage, submit('p5', { choices: { ...right, touch: 'release' } })).note).toContain('물가');
+    expect(refused('ep10', stage, submit('p5', { choices: { ...right, across: 'hold' } })).note).toContain('건넜는데도');
+  });
+  it('EP.11: two features are picked in any order, and the film has to start at the opening', () => {
+    const wheel = ready('ep11', 'p1');
+    expect(refused('ep11', wheel, submit('p1', { picks: ['groove', 'poster'] })).note).toContain('무대 아래');
+    expect(refused('ep11', wheel, submit('p1', { picks: ['awning', 'knot'] })).note).toContain('차양');
+    expect(refused('ep11', wheel, submit('p1', { picks: ['groove'] })).reason).toBe('invalid');
+    expect(refused('ep11', wheel, submit('p1', { picks: ['groove', 'groove'] })).reason).toBe('invalid');
+    expect(refused('ep11', wheel, submit('p1', { picks: ['groove', 'moon'] })).reason).toBe('unknown');
+    expect(play('ep11', wheel, [submit('p1', { picks: ['groove', 'knot'] })]).evidenceIds).toContain('ep11_c1');
+    const film = ready('ep11', 'p2');
+    expect(refused('ep11', film, submit('p2', { order: ['c', 'y', 'b', 'x', 'a'] })).note).toContain('개막');
+    expect(refused('ep11', film, submit('p2', { order: ['a', 'b', 'x', 'y', 'c'] }))).toEqual({ ok: false, reason: 'wrong' });
+    expect(refused('ep11', ready('ep11', 'p3'), submit('p3', { choices: { turn: 'half', place: 'below' } })).note).toContain('빗금');
+    const sign = ready('ep11', 'p5', 'p1', 'p2', 'p4');
+    expect(refused('ep11', sign, submit('p5', { choices: { studio: 'stream', laundry: 'bag', bakery: 'window' } })).note).toContain('메고');
+  });
+  it('EP.12: the height, the place and the window are each told apart, and the rehearsal order matters', () => {
+    expect(refused('ep12', ready('ep12', 'p1'), submit('p1', { choices: { height: 'adult', place: 'yard' } })).note).toContain('첫 줄');
+    const last = ready('ep12', 'p5', 'p1', 'p2', 'p4');
+    expect(refused('ep12', last, submit('p5', { choices: { place: 'corner', direction: 'bakery', check: 'child' } })).note).toContain('정차지');
+    expect(refused('ep12', last, submit('p5', { choices: { place: 'yard', direction: 'studio', check: 'child' } })).note).toContain('창 방향');
+    expect(refused('ep12', last, submit('p5', { choices: { place: 'yard', direction: 'bakery', check: 'adult' } })).note).toContain('첫 줄');
+    expect(refused('ep12', ready('ep12', 'p3'), submit('p3', { choices: { first: 'dim', second: 'lay' } })).note).toContain('불이 먼저');
+    expect(refused('ep12', ready('ep12', 'p4', 'p1', 'p2'), prove('yard_bakery', ['ep12_c1', 'ep12_c3'])).note).toContain('옛 지도');
+  });
+  it('season 2 answers arrive over the network in the same shapes', () => {
+    expect(parseAction({ type: 'submitPuzzle', puzzleId: 'p4', answer: { claimId: 'one', clueIds: ['ep09_c1', 'ep09_c2'] } }))
+      .toEqual({ type: 'submitPuzzle', puzzleId: 'p4', answer: { claimId: 'one', clueIds: ['ep09_c1', 'ep09_c2'] } });
+    expect(parseAction({ type: 'submitPuzzle', puzzleId: 'p1', answer: { picks: ['groove', 'knot'] } })).toEqual({ type: 'submitPuzzle', puzzleId: 'p1', answer: { picks: ['groove', 'knot'] } });
+    expect(parseAction({ type: 'submitPuzzle', puzzleId: 'p4', answer: { claimId: 'one' } })).toBeNull();
+    expect(parseAction({ type: 'submitPuzzle', puzzleId: 'p1', answer: { picks: 'groove' } })).toBeNull();
+  });
+});
+
 describe('예굼탐정단 season: the screens and the rules describe the same episodes', () => {
   it.each(EPISODES_PUBLIC.map(episode => [episode.episodeId, episode] as const))('%s: places, people and every puzzle view match what is judged', (id, episode) => {
     const { rules } = EPISODES[id]!;
@@ -284,7 +371,7 @@ describe('예굼탐정단 season: the screens and the rules describe the same ep
     const widgets = Object.values(episode.views).flatMap(view => (view.widget && 'puzzleId' in view.widget ? [{ widget: view.widget, exit: !!view.exit }] : []));
     for (const puzzleId of PUZZLE_IDS) {
       const rule = rules.puzzles[puzzleId], found = widgets.filter(entry => entry.widget.puzzleId === puzzleId);
-      if (rule.kind === 'use' || rule.kind === 'deduction') { expect(found, `${id} ${puzzleId}`).toHaveLength(0); continue; }
+      if (rule.kind === 'use' || rule.kind === 'deduction' || rule.kind === 'claim') { expect(found, `${id} ${puzzleId}`).toHaveLength(0); continue; }
       expect(found, `${id} ${puzzleId}`).toHaveLength(1);
       const { widget, exit } = found[0]!;
       expect(widget.kind).toBe(rule.kind);
@@ -304,8 +391,20 @@ describe('예굼탐정단 season: the screens and the rules describe the same ep
         expect(widget.cards.map(card => card.id)).not.toEqual(rule.sequence);
       }
       if (widget.kind === 'steps' && rule.kind === 'steps') expect(widget.steps.map(step => step.id)).toEqual(rule.steps);
+      if (widget.kind === 'order' && widget.slots) expect(widget.slots).toHaveLength(widget.cards.length);
+      if (widget.kind === 'pick' && rule.kind === 'pick') {
+        expect(widget.options.map(option => option.id)).toEqual(rule.options);
+        expect(widget.count).toBe(rule.answer.length);
+      }
+      // A preview has a frame for every combination of the fields it follows.
+      if (widget.kind === 'choice' && widget.preview) {
+        const combos = widget.preview.fields.reduce<string[]>((keys, fieldId) => keys.flatMap(key => widget.fields.find(field => field.id === fieldId)!.options.map(option => (key ? `${key}|${option.id}` : option.id))), ['']);
+        expect(Object.keys(widget.preview.frames).sort()).toEqual(combos.sort());
+      }
     }
     const deduction = rules.puzzles.p4;
+    // A case that proves what happened offers conclusions instead of people, and the screens list the same ones.
+    expect(episode.deduction.claims?.map(claim => claim.id)).toEqual(deduction.kind === 'claim' ? rules.claimIds : undefined);
     if (deduction.kind === 'deduction') {
       expect(!!episode.deduction.reasons).toBe(deduction.reasonId !== undefined);
       if (deduction.reasonId) expect(episode.deduction.reasons!.map(reason => reason.id)).toContain(deduction.reasonId);

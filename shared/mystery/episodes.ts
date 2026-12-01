@@ -6,6 +6,12 @@ import { EP03_RULES, EP03_SECRETS } from "./ep03";
 import { EP04_RULES, EP04_SECRETS } from "./ep04";
 import { EP05_RULES, EP05_SECRETS } from "./ep05";
 import { EP06_RULES, EP06_SECRETS } from "./ep06";
+import { EP07_RULES, EP07_SECRETS } from "./ep07";
+import { EP08_RULES, EP08_SECRETS } from "./ep08";
+import { EP09_RULES, EP09_SECRETS } from "./ep09";
+import { EP10_RULES, EP10_SECRETS } from "./ep10";
+import { EP11_RULES, EP11_SECRETS } from "./ep11";
+import { EP12_RULES, EP12_SECRETS } from "./ep12";
 import type { EpisodeRules, EpisodeSecrets } from "./types";
 
 export interface EpisodeData { rules: EpisodeRules; secrets: EpisodeSecrets }
@@ -16,5 +22,11 @@ export const EPISODES: Readonly<Record<string, EpisodeData>> = {
   ep04: { rules: EP04_RULES, secrets: EP04_SECRETS },
   ep05: { rules: EP05_RULES, secrets: EP05_SECRETS },
   ep06: { rules: EP06_RULES, secrets: EP06_SECRETS },
+  ep07: { rules: EP07_RULES, secrets: EP07_SECRETS },
+  ep08: { rules: EP08_RULES, secrets: EP08_SECRETS },
+  ep09: { rules: EP09_RULES, secrets: EP09_SECRETS },
+  ep10: { rules: EP10_RULES, secrets: EP10_SECRETS },
+  ep11: { rules: EP11_RULES, secrets: EP11_SECRETS },
+  ep12: { rules: EP12_RULES, secrets: EP12_SECRETS },
 };
 export const episodeOf = (id: unknown): EpisodeData | undefined => (typeof id === "string" && Object.hasOwn(EPISODES, id) ? EPISODES[id] : undefined);
