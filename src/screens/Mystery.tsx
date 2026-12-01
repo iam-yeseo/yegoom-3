@@ -6,7 +6,7 @@ import { api } from "../api";
 import { Avatar, Toolbar, useDisplayNameLookup } from "../components/UI";
 import { formatDateTime } from "../format";
 import { LaunchDialog } from "../launch-gift";
-import { CoverArt, EndingArt } from "../mystery/art";
+import { CoverArt, EndingArt, HowToLine } from "../mystery/art";
 import type { LoadResult, MysteryClient, MysterySeason } from "../mystery/client";
 import { EPISODES_PUBLIC, SEASONS, seasonOf } from "../mystery/episodes";
 import { HOW_TO, type EpisodePublic } from "../mystery/episodes/types";
@@ -129,7 +129,7 @@ export function Mystery({ ownerKey, demo, viewer, onBack, onRewarded }: {
       </section>}
     </section>)}
     <details className="mystery-guide card"><summary>게임 방법</summary><ol>
-      {HOW_TO.map(line => <li key={line}>{line}</li>)}
+      {HOW_TO.map((line, index) => <li key={line}><HowToLine index={index} text={line} /></li>)}
       <li>시간 제한도, 게임 오버도 없어요. 틀려도 다시 시도할 수 있어요.</li>
       <li>진행은 조사할 때마다 자동으로 저장돼요. 화면 위의 [저장]을 눌러 직접 저장할 수도 있어요. 게임을 꺼도 저장한 곳에서 이어서 할 수 있어요.</li>
       <li>에피소드마다 처음 클리어한 기록만 리더보드에 올라가요. 클리어한 뒤에도 다시 플레이할 수 있지만 기록과 보상은 바뀌지 않아요.</li>

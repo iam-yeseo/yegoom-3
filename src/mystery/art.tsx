@@ -44,6 +44,14 @@ export const MYSTERY_ART: {
     ...Object.fromEntries(["naru", "sora", "santa", "tori", "yeoul", "gaon"].map(id => [id, `/mystery/people/${id}.webp`])),
   },
 };
+/** The five 조사 방법 pictures, one per line of HOW_TO (docs/mystery-images-all.md, B). Null until they arrive. */
+export const HOW_TO_ART: readonly (string | null)[] = [null, null, null, null, null];
+/** One how-to line, with its small picture when there is one. */
+export function HowToLine({ index, text }: { index: number; text: string }) {
+  const src = HOW_TO_ART[index] ?? null;
+  if (!src) return <>{text}</>;
+  return <span className="mystery-howto-row"><Art src={src} className="mystery-howto-art">{null}</Art><span>{text}</span></span>;
+}
 export const artOf = (episodeId: string): EpisodeArt => MYSTERY_ART.episodes[episodeId] ?? NO_ART;
 
 /** A picture when there is one and it loads; the drawn stand-in otherwise. */
