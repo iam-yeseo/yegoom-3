@@ -140,6 +140,7 @@ describe('launch reset in an isolated local D1', () => {
       db.prepare("INSERT INTO stock_trades (id, user_id, request_id, ticker, side, quantity, price, fee, total, date, created_at) VALUES ('retained-trade', 'min', 'retained-trade', 'YEGM', 'buy', 1, 500, 5, 505, '2026-11-05', 'x')"),
       db.prepare("INSERT INTO market_holidays (date, reason, created_by, created_at) VALUES ('2026-12-03', '선거', 'admin', 'x')"),
       db.prepare("INSERT INTO ai_usage (date, calls, cost_micro_usd) VALUES ('2026-11-05', 1, 1000)"),
+      db.prepare("INSERT INTO ai_reservations (id, date, estimate) VALUES ('retained-ai-reservation', '2026-11-05', 30000)"),
       db.prepare("INSERT INTO freethrow_sets (id, user_id, request_id, slot, date, engine, shots, made, created_at) VALUES ('00000000-0000-4000-8000-000000000001', 'min', 'retained-freethrow-request', 164703, '2026-11-07', 1, 1, 0, '2026-11-07T03:00:00Z')"),
       db.prepare("INSERT INTO santa_runs (id, user_id, request_id, slot, date, engine, drops, hits, created_at) VALUES ('00000000-0000-4000-8000-000000000002', 'min', 'retained-santa-request', 41231, '2026-11-10', 1, 1, 0, '2026-11-10T03:00:00Z')"),
       db.prepare("INSERT INTO santa_drops (id, run_id, house_index, release_ms, hit, kind, created_at) VALUES ('retained-drop', '00000000-0000-4000-8000-000000000002', 0, -1, 0, 'pass', '2026-11-10T03:00:01Z')"),
@@ -149,6 +150,7 @@ describe('launch reset in an isolated local D1', () => {
       db.prepare("INSERT INTO bingo_boards (game_id, user_id, cells_json, submitted_at) VALUES ('retained-bingo', 'min', '[]', '2026-11-20T03:00:01Z')"),
       db.prepare("INSERT INTO toilet_rounds (id, round_date, half, order_json, slots, pushes_json, push_count, turn, turn_started_at, status, token, created_at) VALUES ('2026-11-23:pm', '2026-11-23', 'pm', '[\"min\"]', 3, '[]', 1, 0, '2026-11-23T04:00:00Z', 'playing', 'retained-toilet', '2026-11-23T04:00:00Z')"),
       db.prepare("INSERT INTO mystery_runs (user_id, episode_id, run_id, content_version, state_json, start_request_id, started_at, updated_at) VALUES ('min', 'ep01', '00000000-0000-4000-8000-000000000005', '2026-11-30.1', '{}', 'retained-mystery-request', '2026-11-30T03:00:00Z', '2026-11-30T03:00:00Z')"),
+      db.prepare("INSERT INTO mystery_start_receipts (user_id, episode_id, request_id, run_id) SELECT user_id, episode_id, start_request_id, run_id FROM mystery_runs"),
       db.prepare("INSERT INTO mystery_progress (user_id, episode_id, first_started_at) VALUES ('min', 'ep01', '2026-11-30T03:00:00Z')"),
     ]);
   });
