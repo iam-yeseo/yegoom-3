@@ -48,7 +48,7 @@ test('예굼탐정단 signed in: the run is kept by the server and picked up on 
   await phone.goto('/#/games');
   await phone.locator('.solo-tile', { hasText: '예굼탐정단' }).click();
   await expect(phone).toHaveURL(/#\/play\/mystery$/);
-  await expect(phone.locator('.mystery-board')).toBeVisible();
+  await expect(phone.locator('.mystery-episode')).toHaveCount(6);
   await begin(phone, ROUTE);
   // What the server sends holds nothing the run has not earned yet.
   const fresh = await state(phone);
@@ -64,6 +64,8 @@ test('예굼탐정단 signed in: the run is kept by the server and picked up on 
   // The game is closed and opened on another device: the same run, in the same place.
   const laptop = await device(browser, 'siwon', '192.0.2.62');
   await laptop.goto(ROUTE);
+  await expect(laptop.locator('.mystery-episode').first()).toContainText('조사 중');
+  await laptop.locator('.mystery-episode').first().click();
   await expect(laptop.locator('.mystery-lobby')).toContainText('마지막 저장');
   await laptop.getByRole('button', { name: '이어하기' }).click();
   await expect(laptop.locator('.mystery-nav strong')).toHaveText('서쪽');
@@ -96,12 +98,21 @@ test('예굼탐정단 signed in: the first clear goes on everyone\'s board; a re
   // Another player sees it without having played.
   const yeseo = await device(browser, 'yeseo', '192.0.2.64');
   await yeseo.goto(ROUTE);
+  // The later episodes are listed, and stay shut until the one before them is cleared.
+  await expect(yeseo.locator('.mystery-episode')).toHaveCount(6);
+  await expect(yeseo.locator('.mystery-episode').nth(1)).toBeDisabled();
+  await expect(yeseo.locator('.mystery-episode').nth(1)).toContainText('잠김');
+  await yeseo.locator('.mystery-episode').first().click();
   await expect(yeseo.locator('.mystery-board li')).toHaveCount((await state(yeseo)).board.length);
   await expect(yeseo.locator('.mystery-board li').filter({ hasText: 'min' })).toBeVisible();
   await expect(yeseo.getByRole('button', { name: '조사 시작' })).toBeVisible();
   // Which ending someone reached is not on the board.
   expect(JSON.stringify((await state(yeseo)).board)).not.toMatch(/normal|ending/);
 
+  // EP.02 is open to this player now; EP.03 is still locked, and cannot be forced open through the API.
+  const forced = await min.request.post('/api/mystery/runs', { headers: { Origin: 'http://localhost:8788' }, data: { episodeId: 'ep03', requestId: 'forced-start-0123456789abcdef' } });
+  expect(forced.status()).toBe(403);
+  expect(await forced.json()).toMatchObject({ error: { code: 'EPISODE_LOCKED' } });
   // Playing again is allowed and changes neither the record nor the gold.
   await min.getByRole('button', { name: '다시 조사하기' }).click();
   await dialog(min).getByRole('button', { name: '건너뛰기' }).click();
@@ -111,7 +122,7 @@ test('예굼탐정단 signed in: the first clear goes on everyone\'s board; a re
   expect(after.progress.firstClear).toEqual(first);
   expect(after.board.filter(entry => entry.username === 'min')).toHaveLength(1);
   expect(await gold(min)).toBe(before + first.rewardGold);
-  await min.getByRole('button', { name: '목록으로' }).click();
+  await min.getByRole('button', { name: '에피소드 로비로' }).click();
   await expect(min.locator('.mystery-lobby')).toContainText('리더보드와 보상에는 반영되지 않아요');
   await expect(min.locator('.mystery-board li.is-me')).toHaveCount(1);
 });
@@ -119,6 +130,8 @@ test('예굼탐정단 signed in: the first clear goes on everyone\'s board; a re
 test('예굼탐정단 signed in: administrators watch the board but do not play', async ({ browser }) => {
   const admin = await device(browser, 'admin', '192.0.2.65');
   await admin.goto(ROUTE);
+  await expect(admin.locator('.mystery-page')).toContainText('운영자는 조사하지 않아요');
+  await admin.locator('.mystery-episode').first().click();
   await expect(admin.locator('.mystery-lobby')).toContainText('운영자는 조사하지 않아요');
   await expect(admin.getByRole('button', { name: '조사 시작' })).toHaveCount(0);
   const refused = await admin.request.post('/api/mystery/runs', { headers: { Origin: 'http://localhost:8788' }, data: { episodeId: 'ep01', requestId: 'admin-start-0123456789abcdef' } });

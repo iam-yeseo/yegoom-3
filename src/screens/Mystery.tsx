@@ -1,24 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FEATURES, MYSTERY_RULES, mysteryRewardGold, mysteryStars } from "../../shared/balance";
+import { MYSTERY_RULES, mysteryRewardGold, mysteryStars } from "../../shared/balance";
 import { totalsOf } from "../../shared/mystery/engine";
-import { NO_PROGRESS, SCENE_ORDER, type BoardEntry, type Ending, type EpisodeProgress, type MysteryAction, type MysteryView, type SceneId } from "../../shared/mystery/types";
+import { NO_PROGRESS, type BoardEntry, type Ending, type EpisodeProgress, type EpisodeStatus, type MysteryView, type SeasonState } from "../../shared/mystery/types";
 import { api } from "../api";
-import { PlayShell } from "../components/PlayShell";
 import { Avatar, Toolbar, useDisplayNameLookup } from "../components/UI";
-import { formatDateTime, formatTime } from "../format";
+import { formatDateTime } from "../format";
 import { LaunchDialog } from "../launch-gift";
-import { CoverArt, EndingArt, ItemIcon, MYSTERY_ART } from "../mystery/art";
-import type { LoadResult, MysteryClient } from "../mystery/client";
-import { DeductionPanel } from "../mystery/DeductionPanel";
-import { MysteryDialog } from "../mystery/Dialog";
-import { EP01 } from "../mystery/episodes/ep01.public";
-import { ClueDialog, EvidenceNotebook } from "../mystery/EvidenceNotebook";
-import { HintPanel } from "../mystery/HintPanel";
-import { InspectDialog } from "../mystery/InspectDialog";
-import { Inventory } from "../mystery/Inventory";
-import { gainsOf, type Modal, type PlayApi } from "../mystery/play";
-import { RoomScene } from "../mystery/RoomScene";
-import { createServerMysteryClient } from "../mystery/server-client";
+import { CoverArt, EndingArt } from "../mystery/art";
+import type { LoadResult, MysteryClient, MysterySeason } from "../mystery/client";
+import { EPISODES_PUBLIC, SEASON } from "../mystery/episodes";
+import { HOW_TO, type EpisodePublic } from "../mystery/episodes/types";
+import { Play, STORAGE_NOTE } from "../mystery/Play";
+import { createServerSeason } from "../mystery/server-client";
 import "../mystery/mystery.css";
 
 /** Play time: minutes and seconds. */
@@ -34,21 +27,117 @@ export function spanText(ms: number): string {
   return `${minutes}분 ${String(seconds % 60).padStart(2, "0")}초`;
 }
 const at = (time: number) => formatDateTime(new Date(time).toISOString());
-const ENDING_NAME: Record<Ending, string> = { normal: "일반 탈출", true: "트루 탈출" };
-const STORAGE_NOTE = "현재 기기에 저장되지 않아요. 화면을 닫으면 진행이 사라져요.";
 const messageOf = (error: unknown, fallback: string) => (error instanceof Error && error.message ? error.message : fallback);
-const stars = mysteryStars(EP01.episodeId), rewardGold = mysteryRewardGold(EP01.episodeId);
 const gold = (amount: number) => `${amount.toLocaleString("ko-KR")}G`;
+function Stars({ episodeId }: { episodeId: string }) {
+  const stars = mysteryStars(episodeId);
+  return <span className="mystery-stars" role="img" aria-label={`난이도 별 ${MYSTERY_RULES.maxStars}개 중 ${stars}개`}>{"★".repeat(stars)}<i>{"★".repeat(MYSTERY_RULES.maxStars - stars)}</i></span>;
+}
+interface Viewer { username: string; displayName: string }
+const OPEN_KEY = "yegoom:mystery:open-episode";
 
-/** 예굼탐정단: lobby → play → ending. Signed in, the Worker judges and keeps the
- * run; the preview judges and saves in this browser. `ownerKey` keeps each
- * player's run (and the preview's) apart; the parent remounts this screen when it changes. */
+/** 예굼탐정단: the season's list of episodes, and one episode at a time (lobby →
+ * play → ending). Signed in, the Worker judges and keeps every run; the preview
+ * judges and saves in this browser. `ownerKey` keeps each player's runs (and
+ * the preview's) apart; the parent remounts this screen when it changes. */
 export function Mystery({ ownerKey, demo, viewer, onBack, onRewarded }: {
-  ownerKey: string; demo: boolean; viewer: { username: string; displayName: string }; onBack: () => void;
+  ownerKey: string; demo: boolean; viewer: Viewer; onBack: () => void;
   /** Gold was paid for a first clear: read the balance again (signed in only). */
   onRewarded?: () => void;
 }) {
-  const [client, setClient] = useState<MysteryClient | null>(null);
+  const [season, setSeason] = useState<MysterySeason | null>(null);
+  const [state, setState] = useState<SeasonState | null>(null);
+  // The episode in view is remembered for this tab, so a reload comes back to it rather than to the list.
+  const [episodeId, setEpisodeId] = useState<string | null>(() => { try { return sessionStorage.getItem(OPEN_KEY); } catch { return null; } });
+  const [error, setError] = useState("");
+  const viewerRef = useRef(viewer); viewerRef.current = viewer;
+  useEffect(() => { try { if (episodeId) sessionStorage.setItem(OPEN_KEY, episodeId); else sessionStorage.removeItem(OPEN_KEY); } catch { /* the list is shown next time */ } }, [episodeId]);
+
+  // The preview's client carries the answers, so it is fetched only for the preview.
+  useEffect(() => {
+    let live = true;
+    if (!demo) setSeason(createServerSeason({ newId: () => crypto.randomUUID(),
+      api: { season: api.mysterySeason, state: api.mystery, start: api.startMysteryRun, act: api.actMystery, keep: api.keepMystery } }));
+    else void import("../mystery/local-client").then(module => {
+      let storage: Storage | null = null;
+      // Private mode or blocked storage: play goes on in memory.
+      try { storage = window.localStorage; } catch { /* stays null */ }
+      if (live) setSeason(module.createLocalSeason({ ownerKey, storage, now: () => Date.now(), newId: () => crypto.randomUUID(), viewer: viewerRef.current }));
+    }, () => { if (live) setError("게임을 불러오지 못했어요. 연결을 확인해 주세요."); });
+    return () => { live = false; };
+  }, [demo, ownerKey]);
+
+  const reload = useCallback(async () => {
+    if (!season) return;
+    try { setState(await season.season()); setError(""); }
+    catch (failure) { setError(messageOf(failure, "에피소드 목록을 불러오지 못했어요.")); }
+  }, [season]);
+  useEffect(() => { void reload(); }, [reload]);
+
+  const episode = EPISODES_PUBLIC.find(entry => entry.episodeId === episodeId);
+  const next = episode ? EPISODES_PUBLIC[EPISODES_PUBLIC.indexOf(episode) + 1] : undefined;
+  const statusOf = (id: string) => state?.episodes.find(entry => entry.episodeId === id);
+  /** An episode can be opened when it is unlocked and, for signed-in players, released. */
+  const open = (status: EpisodeStatus | undefined) => !!status && status.unlocked && (demo || status.released);
+  // A remembered episode is shown only once the season says it may be opened (never a locked or unreleased one).
+  if (season && episode && state && (open(statusOf(episode.episodeId)) || !state.canPlay && (demo || !!statusOf(episode.episodeId)?.released))) return <Episode key={episode.episodeId} episode={episode} client={season.episode(episode.episodeId)} demo={demo} viewer={viewer}
+    next={next && open(statusOf(next.episodeId)) ? next : undefined} last={!next}
+    onChanged={() => void reload()} onRewarded={onRewarded} onNext={id => setEpisodeId(id)} onBack={() => { setEpisodeId(null); void reload(); }} />;
+
+  const trueCount = state?.episodes.filter(entry => entry.progress.endingsSeen.includes("true")).length ?? 0;
+  return <section className="mystery-page">
+    <Toolbar title="예굼탐정단" onBack={onBack} />
+    <header className="mystery-season card">
+      <span className="pill yellow">{SEASON.title}</span>
+      <h2>{SEASON.subtitle}</h2>
+      <p>방을 조사해 사건을 풀어 가는 여섯 편의 이야기예요. 앞 편을 클리어하면 다음 편이 열려요.</p>
+    </header>
+    {error && <p className="form-message error mystery-page-message" role="alert">{error} <button type="button" className="mystery-inline-button" onClick={() => void reload()}>다시 불러오기</button></p>}
+    {!state && !error && <p className="mystery-lobby-note mystery-page-message" role="status">에피소드 목록을 불러오는 중…</p>}
+    {state && !state.canPlay && <p className="mystery-lobby-note mystery-page-message" role="status">운영자는 조사하지 않아요. 에피소드를 열어 친구들의 리더보드를 볼 수 있어요.</p>}
+    {state && <ol className="mystery-episodes" aria-label="에피소드">
+      {EPISODES_PUBLIC.map(entry => {
+        const status = statusOf(entry.episodeId)!, canOpen = open(status) || !state.canPlay && (demo || status.released);
+        const { firstClear } = status.progress;
+        const label = !demo && !status.released ? "준비 중" : !status.unlocked && state.canPlay ? "잠김" : firstClear ? "클리어" : status.run === "playing" ? "조사 중" : "새 사건";
+        return <li key={entry.episodeId}>
+          <button type="button" className={`card mystery-episode${canOpen ? "" : " is-locked"}`} disabled={!canOpen} onClick={() => setEpisodeId(entry.episodeId)}>
+            <span className="mystery-episode-cover"><CoverArt episodeId={entry.episodeId} /></span>
+            <span className="mystery-episode-text">
+              <small>{entry.number} · <Stars episodeId={entry.episodeId} /></small>
+              <strong>{entry.title}</strong>
+              <span>{!demo && !status.released ? "그림이 준비되는 대로 열려요." : !status.unlocked && state.canPlay ? "앞 에피소드를 클리어하면 열려요."
+                : firstClear ? `처음 시작부터 ${spanText(firstClear.elapsedMs)} · 엔딩 ${status.progress.endingsSeen.length}/2` : `${entry.estimate} · 첫 클리어 ${demo ? "기록" : gold(mysteryRewardGold(entry.episodeId))}`}</span>
+            </span>
+            <em className={`mystery-episode-state is-${label === "클리어" ? "done" : label === "조사 중" ? "playing" : canOpen ? "new" : "locked"}`}>{label}</em>
+          </button>
+        </li>;
+      })}
+    </ol>}
+    {state && <section className={`mystery-gallery card${trueCount === EPISODES_PUBLIC.length ? " is-open" : ""}`} aria-label="시즌 갤러리">
+      <h2>함께 찍은 사진</h2>
+      {trueCount === EPISODES_PUBLIC.length
+        ? <><div className="mystery-photo" role="img" aria-label={`여섯 사건을 함께한 사람들의 사진. 가운데 이름표에 ${viewer.displayName}라고 적혀 있다.`}>
+          <span aria-hidden="true">모모 · 보리 · 두두 · 나루 · 소라 · 산타 · 토리 · 여울 · 가온</span><b>{viewer.displayName}</b></div>
+          <p className="mystery-lobby-note">여섯 편의 숨은 이야기를 모두 찾았어요. 이름표의 빈칸에는 탐정의 이름을 적었어요.</p></>
+        : <p className="mystery-lobby-note">여섯 편의 숨은 이야기를 모두 찾으면 열려요. ({trueCount}/{EPISODES_PUBLIC.length})</p>}
+    </section>}
+    <details className="mystery-guide card"><summary>게임 방법</summary><ol>
+      {HOW_TO.map(line => <li key={line}>{line}</li>)}
+      <li>시간 제한도, 게임 오버도 없어요. 틀려도 다시 시도할 수 있어요.</li>
+      <li>진행은 조사할 때마다 자동으로 저장돼요. 화면 위의 [저장]을 눌러 직접 저장할 수도 있어요. 게임을 꺼도 저장한 곳에서 이어서 할 수 있어요.</li>
+      <li>에피소드마다 처음 클리어한 기록만 리더보드에 올라가요. 클리어한 뒤에도 다시 플레이할 수 있지만 기록과 보상은 바뀌지 않아요.</li>
+      <li>처음 클리어하면 난이도 별 하나에 {gold(MYSTERY_RULES.goldPerStar)}씩 한 번 받아요.</li>
+      {demo && <li>미리보기에서는 진행과 기록이 이 기기에만 남고 보상은 없어요.</li>}
+    </ol></details>
+  </section>;
+}
+
+/** One episode: its lobby with the board, the play view and the ending. */
+function Episode({ episode, client, demo, viewer, next, last, onChanged, onRewarded, onNext, onBack }: {
+  episode: EpisodePublic; client: MysteryClient; demo: boolean; viewer: Viewer; next?: EpisodePublic; last: boolean;
+  onChanged: () => void; onRewarded?: () => void; onNext: (episodeId: string) => void; onBack: () => void;
+}) {
   const [loaded, setLoaded] = useState<LoadResult | null>(null);
   const [progress, setProgress] = useState<EpisodeProgress>(NO_PROGRESS);
   const [board, setBoard] = useState<BoardEntry[]>([]);
@@ -61,60 +150,44 @@ export function Mystery({ ownerKey, demo, viewer, onBack, onRewarded }: {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const phaseRef = useRef(phase); phaseRef.current = phase;
-  const viewerRef = useRef(viewer); viewerRef.current = viewer;
 
-  // The preview's client carries the answers, so it is fetched only for the preview.
-  useEffect(() => {
-    let live = true;
-    if (!demo) setClient(createServerMysteryClient({ episodeId: EP01.episodeId, newId: () => crypto.randomUUID(),
-      api: { state: api.mystery, start: api.startMysteryRun, act: api.actMystery, keep: api.keepMystery } }));
-    else void import("../mystery/local-client").then(module => {
-      let storage: Storage | null = null;
-      // Private mode or blocked storage: play goes on in memory.
-      try { storage = window.localStorage; } catch { /* stays null */ }
-      if (live) setClient(module.createLocalMysteryClient({ ownerKey, storage, now: () => Date.now(), newId: () => crypto.randomUUID(), viewer: viewerRef.current }));
-    }, () => { if (live) setError("게임을 불러오지 못했어요. 연결을 확인해 주세요."); });
-    return () => { live = false; };
-  }, [demo, ownerKey]);
-
-  const sync = useCallback((from: MysteryClient) => { setProgress(from.progress()); setBoard(from.board()); setPersistent(from.persistent()); }, []);
+  const sync = useCallback(() => { setProgress(client.progress()); setBoard(client.board()); setPersistent(client.persistent()); }, [client]);
   const reload = useCallback(async (): Promise<LoadResult | null> => {
-    if (!client) return null;
     try {
-      const next = await client.load();
-      setLoaded(next); sync(client); setError("");
-      setView(next.status === "ready" ? next.view : null);
-      return next;
+      const result = await client.load();
+      setLoaded(result); sync(); setError("");
+      setView(result.status === "ready" ? result.view : null);
+      return result;
     } catch (failure) { setError(messageOf(failure, "진행 기록을 불러오지 못했어요.")); return null; }
   }, [client, sync]);
   useEffect(() => { void reload(); }, [reload]);
   // The preview's save lives in this browser: another tab may write it. Never
   // overwrite that; while playing, ask to load the latest instead.
   useEffect(() => {
-    if (!demo || !client) return;
+    if (!demo) return;
     const changed = (event: StorageEvent) => {
       if (event.key !== null && !event.key.startsWith("yegoom:mystery:v1:")) return;
       if (phaseRef.current === "play") { if (client.changedElsewhere()) setConflict(true); }
-      else void reload().then(next => { if (phaseRef.current === "ending" && !(next?.status === "ready" && next.view.ending)) setPhase("lobby"); });
+      else void reload().then(result => { if (phaseRef.current === "ending" && !(result?.status === "ready" && result.view.ending)) setPhase("lobby"); });
     };
     window.addEventListener("storage", changed);
     return () => window.removeEventListener("storage", changed);
   }, [client, demo, reload]);
 
   async function begin() {
-    if (!client || busy) return;
+    if (busy) return;
     setConfirmNew(false); setBusy(true);
     try {
-      const next = await client.start();
-      setView(next); setLoaded({ status: "ready", view: next }); sync(client); setError("");
+      const started = await client.start();
+      setView(started); setLoaded({ status: "ready", view: started }); sync(); setError("");
       setIntro(true); setPhase("play");
     } catch (failure) { setError(messageOf(failure, "새 조사를 시작하지 못했어요.")); setPhase("lobby"); }
     finally { setBusy(false); }
   }
   async function loadLatest() {
     setConflict(false);
-    const next = await reload();
-    if (!(next?.status === "ready" && next.view.run.status === "playing")) setPhase(next?.status === "ready" && next.view.ending ? "ending" : "lobby");
+    const result = await reload();
+    if (!(result?.status === "ready" && result.view.run.status === "playing")) setPhase(result?.status === "ready" && result.view.ending ? "ending" : "lobby");
   }
   const toLobby = () => { setPhase("lobby"); void reload(); };
   const replayed = progress.endingsSeen.length > 0;
@@ -122,19 +195,19 @@ export function Mystery({ ownerKey, demo, viewer, onBack, onRewarded }: {
   const current: LoadResult | null = loaded?.status === "ready" && view ? { status: "ready", view } : loaded;
 
   return <section className="mystery-page">
-    <Toolbar title="예굼탐정단" onBack={phase === "ending" ? toLobby : onBack} />
+    <Toolbar title={`${episode.number} ${episode.title}`} onBack={phase === "ending" ? toLobby : onBack} />
     {phase === "ending" && view?.ending
-      ? <EndingView view={view} progress={progress} onAgain={() => void begin()} onLobby={toLobby} />
-      : <Lobby loaded={current} progress={progress} board={board} me={viewer.username} persistent={persistent} canPlay={client?.canPlay() ?? true} demo={demo}
+      ? <EndingView episode={episode} view={view} progress={progress} player={viewer.displayName} next={next} last={last} onAgain={() => void begin()} onLobby={toLobby} onNext={onNext} />
+      : <Lobby episode={episode} loaded={current} progress={progress} board={board} me={viewer.username} persistent={persistent} canPlay={client.canPlay()} demo={demo}
         error={error} busy={busy} onRetry={() => void reload()}
         onContinue={() => { setIntro(false); setPhase("play"); }} onResult={() => setPhase("ending")}
         onNew={() => (current?.status === "ready" && current.view.run.status === "playing" ? setConfirmNew(true) : void begin())} />}
-    {phase === "play" && client && view && view.run.status === "playing" && <Play key={view.run.runId} client={client} view={view} intro={intro} replayed={replayed} persistent={persistent}
-      onView={next => { setView(next); setPersistent(client.persistent()); }} onConflict={() => setConflict(true)}
-      onFinished={next => {
-        setView(next); setPhase("ending"); sync(client);
+    {phase === "play" && view && view.run.status === "playing" && <Play key={view.run.runId} episode={episode} client={client} view={view} intro={intro} replayed={replayed} persistent={persistent}
+      onView={updated => { setView(updated); setPersistent(client.persistent()); }} onConflict={() => setConflict(true)}
+      onFinished={finished => {
+        setView(finished); setPhase("ending"); sync(); onChanged();
         const first = client.progress().firstClear;
-        if (first?.runId === next.run.runId && first.rewardGold > 0) onRewarded?.();
+        if (first?.runId === finished.run.runId && first.rewardGold > 0) onRewarded?.();
       }} onQuit={toLobby}>
       {conflict && <ConflictDialog onLoad={() => void loadLatest()} />}
     </Play>}
@@ -153,24 +226,24 @@ function ConflictDialog({ onLoad }: { onLoad: () => void }) {
   </LaunchDialog>;
 }
 
-function Lobby({ loaded, progress, board, me, persistent, canPlay, demo, error, busy, onRetry, onContinue, onNew, onResult }: {
-  loaded: LoadResult | null; progress: EpisodeProgress; board: BoardEntry[]; me: string; persistent: boolean; canPlay: boolean; demo: boolean;
+function Lobby({ episode, loaded, progress, board, me, persistent, canPlay, demo, error, busy, onRetry, onContinue, onNew, onResult }: {
+  episode: EpisodePublic; loaded: LoadResult | null; progress: EpisodeProgress; board: BoardEntry[]; me: string; persistent: boolean; canPlay: boolean; demo: boolean;
   error: string; busy: boolean; onRetry: () => void; onContinue: () => void; onNew: () => void; onResult: () => void;
 }) {
   const run = loaded?.status === "ready" ? loaded.view.run : null;
   const { firstClear, firstStartedAt } = progress;
   return <>
     <section className="mystery-lobby card" aria-label="에피소드">
-      <div className="mystery-cover"><CoverArt /></div>
+      <div className="mystery-cover"><CoverArt episodeId={episode.episodeId} /></div>
       <div className="mystery-lobby-head">
-        <span className="pill yellow">{EP01.number}</span>{!FEATURES.mystery && <span className="pill muted">시제품</span>}
-        <h2>{EP01.title}</h2>
-        <p>{EP01.tagline}</p>
+        <span className="pill yellow">{episode.number}</span>
+        <h2>{episode.title}</h2>
+        <p>{episode.tagline}</p>
       </div>
       <dl className="mystery-facts is-four">
-        <div><dt>인원</dt><dd>1인</dd></div><div><dt>예상 시간</dt><dd>{EP01.estimate}</dd></div>
-        <div><dt>난이도</dt><dd aria-label={`별 ${MYSTERY_RULES.maxStars}개 중 ${stars}개`}><span className="mystery-stars" aria-hidden="true">{"★".repeat(stars)}<i>{"★".repeat(MYSTERY_RULES.maxStars - stars)}</i></span></dd></div>
-        <div><dt>첫 클리어 보상</dt><dd>{demo ? "미리보기는 없음" : gold(rewardGold)}</dd></div>
+        <div><dt>인원</dt><dd>1인</dd></div><div><dt>예상 시간</dt><dd>{episode.estimate}</dd></div>
+        <div><dt>난이도</dt><dd><Stars episodeId={episode.episodeId} /></dd></div>
+        <div><dt>첫 클리어 보상</dt><dd>{demo ? "미리보기는 없음" : gold(mysteryRewardGold(episode.episodeId))}</dd></div>
       </dl>
       {error && <p className="form-message error" role="alert">{error} <button type="button" className="mystery-inline-button" onClick={onRetry}>다시 불러오기</button></p>}
       {!loaded ? !error && <p className="mystery-lobby-note" role="status">진행 기록을 불러오는 중…</p>
@@ -178,7 +251,7 @@ function Lobby({ loaded, progress, board, me, persistent, canPlay, demo, error, 
         : loaded.status === "corrupt" ? <p className="form-message error" role="alert">진행을 읽지 못했어요. 새로 시작할 수 있어요.</p>
         : loaded.status === "outdated" ? <p className="mystery-lobby-note" role="status">게임 내용이 바뀌어서 이전 진행은 이어갈 수 없어요. 새로 시작해 주세요. 이미 본 엔딩과 리더보드 기록은 그대로예요.</p>
         : run?.status === "playing" ? <p className="mystery-lobby-note" role="status">조사 중 · 플레이 시간 {clockText(run.elapsedActiveMs)} · 기록 {run.evidenceIds.length}개<br />마지막 저장 {at(run.updatedAt)}</p>
-        : run ? <p className="mystery-lobby-note" role="status">지난 조사를 마쳤어요 · {ENDING_NAME[run.ending!]}</p> : null}
+        : run ? <p className="mystery-lobby-note" role="status">지난 조사를 마쳤어요.</p> : null}
       {loaded && canPlay && <div className="mystery-lobby-actions">
         {run?.status === "playing" && <button type="button" className="primary-button" onClick={onContinue}>이어하기</button>}
         {run?.status === "completed" && <button type="button" className="primary-button" onClick={onResult}>결과 보기</button>}
@@ -192,22 +265,14 @@ function Lobby({ loaded, progress, board, me, persistent, canPlay, demo, error, 
     <Board board={board} me={me} demo={demo} />
     <section className="mystery-endings card" aria-label="완료한 엔딩">
       <h2>완료한 엔딩</h2>
-      <ul>{(["normal", "true"] as const).map(ending => {
+      <ul>{(["normal", "true"] as const).map((ending: Ending, index) => {
         const done = progress.endingsSeen.includes(ending);
         return <li key={ending} className={done ? "is-done" : ""}>
-          <strong>{done ? ENDING_NAME[ending] : "???"}</strong>
+          <strong>{done ? `엔딩 ${index + 1}` : "???"}</strong>
           <small>{done ? firstClear?.ending === ending ? "처음 클리어한 엔딩" : "다시 플레이해서 본 엔딩" : "아직 보지 못한 엔딩"}</small>
         </li>;
       })}</ul>
     </section>
-    <details className="mystery-guide card"><summary>게임 방법</summary><ol>
-      {EP01.intro[1]!.lines.map(line => <li key={line}>{line}</li>)}
-      <li>시간 제한도, 게임 오버도 없어요. 틀려도 다시 시도할 수 있어요.</li>
-      <li>진행은 조사할 때마다 자동으로 저장돼요. 화면 위의 [저장]을 눌러 직접 저장할 수도 있어요. 게임을 꺼도 저장한 곳에서 이어서 할 수 있어요.</li>
-      <li>처음 클리어한 기록만 리더보드에 올라가요. 클리어한 뒤에도 다시 플레이할 수 있지만 기록과 보상은 바뀌지 않아요.</li>
-      <li>처음 클리어하면 난이도 별 하나에 {gold(MYSTERY_RULES.goldPerStar)}씩 한 번 받아요. 이 에피소드는 별 {stars}개라 {gold(rewardGold)}예요.</li>
-      {demo && <li>미리보기에서는 진행과 기록이 이 기기에만 남고 보상은 없어요.</li>}
-    </ol></details>
   </>;
 }
 
@@ -228,240 +293,49 @@ function Board({ board, me, demo }: { board: BoardEntry[]; me: string; demo: boo
   </section>;
 }
 
-function EndingView({ view, progress, onAgain, onLobby }: { view: MysteryView; progress: EpisodeProgress; onAgain: () => void; onLobby: () => void }) {
+function EndingView({ episode, view, progress, player, next, last, onAgain, onLobby, onNext }: {
+  episode: EpisodePublic; view: MysteryView; progress: EpisodeProgress; player: string; next?: EpisodePublic; last: boolean;
+  onAgain: () => void; onLobby: () => void; onNext: (episodeId: string) => void;
+}) {
   const ending = view.ending!, totals = totalsOf(view.run);
   const first = progress.firstClear, registered = first?.runId === view.run.runId;
-  return <section className="mystery-ending card" aria-label="조사 결과">
-    <div className="mystery-ending-art"><EndingArt ending={ending.id} /></div>
-    <span className={`pill ${ending.id === "true" ? "yellow" : "peach"}`}>{ending.title}</span>
-    <h2>사건 종료</h2>
-    <p className="mystery-ending-text">{ending.text}</p>
-    <dl className="mystery-facts">
-      <div><dt>플레이 시간</dt><dd>{clockText(totals.elapsedActiveMs)}</dd></div>
-      <div><dt>힌트</dt><dd>{totals.hintSteps}단계</dd></div>
-      <div><dt>오답</dt><dd>{totals.wrongAttempts}번</dd></div>
-    </dl>
-    {registered && first ? <p className="mystery-registered" role="status"><strong>리더보드에 등록됐어요</strong>
-      처음 시작부터 클리어까지 {spanText(first.elapsedMs)}{first.rewardGold > 0 && ` · 보상 +${gold(first.rewardGold)}`}</p>
-      : <p className="mystery-registered is-replay" role="status"><strong>다시 플레이한 기록이에요</strong>리더보드와 보상에는 반영되지 않아요. 처음 클리어한 기록이 그대로 남아 있어요.</p>}
-    <div className="mystery-ending-records">
-      <h3>얻은 기록 {totals.evidence}개</h3>
-      <ul>{view.run.evidenceIds.map(id => <li key={id}>{view.clues[id]?.name ?? id}</li>)}</ul>
+  const named = (line: string) => line.replaceAll("{player}", player);
+  return <>
+    <section className="mystery-ending card" aria-label="조사 결과">
+      <div className="mystery-ending-art"><EndingArt episodeId={episode.episodeId} ending={ending.id} /></div>
+      <span className={`pill ${ending.id === "true" ? "yellow" : "peach"}`}>{ending.title}</span>
+      <h2>사건 종료</h2>
+      <p className="mystery-ending-text">{ending.text}</p>
+      {ending.scene.length > 0 && <div className="mystery-scene-lines">{ending.scene.map(line => <p key={line}>{named(line)}</p>)}</div>}
+      <dl className="mystery-facts">
+        <div><dt>플레이 시간</dt><dd>{clockText(totals.elapsedActiveMs)}</dd></div>
+        <div><dt>힌트</dt><dd>{totals.hintSteps}단계</dd></div>
+        <div><dt>오답</dt><dd>{totals.wrongAttempts}번</dd></div>
+      </dl>
+      {registered && first ? <p className="mystery-registered" role="status"><strong>리더보드에 등록됐어요</strong>
+        처음 시작부터 클리어까지 {spanText(first.elapsedMs)}{first.rewardGold > 0 && ` · 보상 +${gold(first.rewardGold)}`}</p>
+        : <p className="mystery-registered is-replay" role="status"><strong>다시 플레이한 기록이에요</strong>리더보드와 보상에는 반영되지 않아요. 처음 클리어한 기록이 그대로 남아 있어요.</p>}
+      <div className="mystery-ending-records">
+        <h3>얻은 기록 {totals.evidence}개</h3>
+        <ul>{view.run.evidenceIds.map(id => <li key={id}>{view.clues[id]?.name ?? id}</li>)}</ul>
+      </div>
+      <p className="mystery-lobby-note">지금까지 본 엔딩 {progress.endingsSeen.length}/2</p>
+    </section>
+    {view.bridge && <section className="mystery-bridge card" aria-label="다음 사건으로">
+      <span className="pill lavender">이어지는 이야기</span>
+      <h2>{view.bridge.title}</h2>
+      {view.bridge.quote && <blockquote className="mystery-paper">{view.bridge.quote}</blockquote>}
+      {view.bridge.lines.map(line => <p key={line}>{named(line)}</p>)}
+    </section>}
+    {last && <section className="mystery-bridge card is-finale" aria-label="시즌 종료">
+      <span className="pill yellow">사건 해결</span>
+      <h2>예굼탐정단 {SEASON.title}</h2>
+      <p>{SEASON.subtitle}</p>
+    </section>}
+    <div className="mystery-lobby-actions mystery-ending-actions">
+      {next && <button type="button" className="primary-button" onClick={() => onNext(next.episodeId)}>다음 사건: {next.number} {next.title}</button>}
+      <button type="button" className={next ? "secondary-button" : "primary-button"} onClick={onAgain}>다시 조사하기</button>
+      <button type="button" className="secondary-button cancel-button" onClick={onLobby}>에피소드 로비로</button>
     </div>
-    <p className="mystery-lobby-note">지금까지 본 엔딩 {progress.endingsSeen.length}/2</p>
-    <div className="mystery-lobby-actions">
-      <button type="button" className="primary-button" onClick={onAgain}>다시 조사하기</button>
-      <button type="button" className="secondary-button cancel-button" onClick={onLobby}>목록으로</button>
-    </div>
-  </section>;
-}
-
-const TITLE: Partial<Record<Modal["kind"], string>> = { inventory: "가방", notebook: "수첩", deduction: "최종 추리", hint: "힌트", leave: "지금 나갈까요?" };
-
-/** The full-screen investigation. Progress is saved by the client after every
- * accepted action; active play time is added in batches, never while hidden. */
-function Play({ client, view, intro, replayed, persistent, onView, onConflict, onFinished, onQuit, children }: {
-  client: MysteryClient; view: MysteryView; intro: boolean; replayed: boolean; persistent: boolean;
-  onView: (view: MysteryView) => void; onConflict: () => void; onFinished: (view: MysteryView) => void; onQuit: () => void; children?: React.ReactNode;
-}) {
-  const { run } = view;
-  const [sceneId, setSceneId] = useState<SceneId>(run.sceneId);
-  const [modal, setModal] = useState<Modal | null>(intro ? { kind: "intro", page: 0 } : null);
-  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
-  const [reveal, setReveal] = useState(false);
-  const [status, setStatus] = useState("");
-  const handlers = useRef({ onView, onConflict, onFinished }); handlers.current = { onView, onConflict, onFinished };
-  const viewRef = useRef(view); viewRef.current = view;
-
-  // ── Active play time: counted while the page is visible, saved in batches.
-  const clock = useRef({ last: performance.now(), pending: 0, sinceSave: 0, hidden: document.hidden });
-  /** Adds the time since the last call, unless the page was hidden for it. */
-  const collect = useCallback(() => {
-    const state = clock.current, now = performance.now(), delta = now - state.last;
-    state.last = now;
-    // A long gap means the device slept or the tab was throttled: not play time.
-    if (!state.hidden && delta > 0 && delta <= 5000) { state.pending += delta; state.sinceSave += delta; }
-    state.hidden = document.hidden;
-  }, []);
-  const sceneRef = useRef(sceneId);
-  /** Play time not yet saved, handed to whichever save goes out next. */
-  const takeTime = () => { const ms = clock.current.pending; clock.current.pending = 0; clock.current.sinceSave = 0; return ms; };
-  /** Saves the scene in view and the play time so far. Returns false when it could not be saved. */
-  const flush = useCallback(async (force = false): Promise<boolean> => {
-    const addActiveMs = takeTime(), sceneId = sceneRef.current;
-    if (!force && !addActiveMs && sceneId === viewRef.current.run.sceneId) return true;
-    try {
-      const result = await client.keep({ sceneId, addActiveMs, force });
-      if (result.status === "ok") handlers.current.onView(result.view);
-      else if (result.status === "conflict") handlers.current.onConflict();
-      return result.status === "ok";
-    } catch {
-      // Not saved (no connection): the time is kept for the next save.
-      clock.current.pending += addActiveMs;
-      return false;
-    }
-  }, [client]);
-  useEffect(() => {
-    clock.current.last = performance.now(); clock.current.hidden = document.hidden;
-    // Turning the room and the passing of time are saved together once a minute; every action saves at once.
-    const timer = window.setInterval(() => { collect(); if (clock.current.sinceSave >= 60_000) void flush(); }, 1000);
-    // Leaving the page: count up to this moment, save, and count nothing until it is back.
-    const visibility = () => { collect(); if (document.hidden) void flush(); };
-    document.addEventListener("visibilitychange", visibility);
-    window.addEventListener("pagehide", visibility);
-    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", visibility); window.removeEventListener("pagehide", visibility); collect(); void flush(); };
-  }, [collect, flush]);
-
-  /** Actions run one after another, so a quick second press never overtakes the first. */
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const act = useCallback<PlayApi["act"]>((action: MysteryAction) => {
-    const next = queue.current.then(async () => {
-      collect();
-      const addActiveMs = takeTime();
-      try {
-        const result = await client.act(action, crypto.randomUUID(), { sceneId: sceneRef.current, addActiveMs });
-        if (result.status !== "ok") { if (result.status === "conflict") handlers.current.onConflict(); return null; }
-        if (result.view.ending) handlers.current.onFinished(result.view); else handlers.current.onView(result.view);
-        return { outcome: result.outcome, view: result.view };
-      } catch (failure) {
-        clock.current.pending += addActiveMs;
-        setStatus(messageOf(failure, "연결하지 못했어요. 잠시 후 다시 시도해 주세요."));
-        return null;
-      }
-    });
-    queue.current = next.catch(() => null);
-    return next;
-  }, [client, collect]);
-
-  const close = useCallback(() => setModal(null), []);
-  const leave = useCallback(() => { if (viewRef.current.leaveNotice) setModal({ kind: "leave" }); else void act({ type: "finish" }); }, [act]);
-  const selectItem = useCallback((id: string | null) => {
-    setSelectedItemId(id);
-    setStatus(id ? `${EP01.items[id]!.name} 선택됨. 사용할 대상을 눌러 주세요.` : "");
-  }, []);
-  const api: PlayApi = { view, act, open: setModal, close, selectedItemId, selectItem, leave };
-
-  const turn = useCallback((delta: number) => {
-    const next = SCENE_ORDER[(SCENE_ORDER.indexOf(sceneRef.current) + delta + SCENE_ORDER.length) % SCENE_ORDER.length]!;
-    sceneRef.current = next;
-    setSceneId(next); setStatus("");
-  }, []);
-  /** Leaving mid-run loses nothing: where the player stands and the time so far are saved first. */
-  const quit = () => { collect(); void flush().then(onQuit); };
-  const [saving, setSaving] = useState(false);
-  /** A save the player asked for. Every action is saved anyway; this also saves the scene and the time, and says so. */
-  async function save() {
-    if (saving) return;
-    setSaving(true); collect();
-    const saved = await flush(true);
-    setSaving(false);
-    setStatus(saved ? client.persistent() ? `저장했어요 · ${formatTime(new Date().toISOString())}` : STORAGE_NOTE : "저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.");
-  }
-  // The other three walls are fetched up front, so turning the room never waits for a picture.
-  useEffect(() => { for (const src of Object.values(MYSTERY_ART.rooms)) if (src) new Image().src = src; }, []);
-  const modalOpen = !!modal;
-  useEffect(() => {
-    if (modalOpen) return;
-    const key = (event: KeyboardEvent) => {
-      if (event.altKey || event.ctrlKey || event.metaKey || document.querySelector("dialog[open]")) return;
-      if (event.key === "ArrowLeft") { event.preventDefault(); turn(-1); }
-      else if (event.key === "ArrowRight") { event.preventDefault(); turn(1); }
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [modalOpen, turn]);
-
-  async function pick(hotspotId: string) {
-    const hotspot = EP01.hotspots.find(entry => entry.id === hotspotId)!;
-    const revisit = viewRef.current.run.inspectedIds.includes(hotspotId);
-    if (!selectedItemId) {
-      const result = await act({ type: "inspect", hotspotId });
-      if (result) { setStatus(""); setModal({ kind: "inspect", hotspotId, revisit, gains: gainsOf(result.outcome) }); }
-      return;
-    }
-    const itemName = EP01.items[selectedItemId]!.name;
-    const used = await act({ type: "useItem", itemId: selectedItemId, target: { kind: "hotspot", id: hotspotId } });
-    if (!used) return;
-    if (!used.outcome.ok) {
-      setStatus(used.outcome.reason === "unmet" ? `${hotspot.label}: 아직은 이 아이템을 쓸 수 없어요.` : `${hotspot.label}: 이 아이템은 여기에 쓸 수 없어요.`);
-      return;
-    }
-    const looked = await act({ type: "inspect", hotspotId });
-    const gains = gainsOf(used.outcome), more = looked ? gainsOf(looked.outcome) : { items: [], evidence: [] };
-    setSelectedItemId(null); setStatus("");
-    const note = used.outcome.solved.map(id => used.view.solvedNotes[id]).filter(Boolean).join(" ") || (used.outcome.changed ? `사용한 아이템: ${itemName}` : undefined);
-    setModal({ kind: "inspect", hotspotId, revisit, gains: { items: [...gains.items, ...more.items], evidence: [...gains.evidence, ...more.evidence] }, note });
-  }
-
-  const scene = EP01.scenes[sceneId], index = SCENE_ORDER.indexOf(sceneId);
-  const before = EP01.scenes[SCENE_ORDER[(index + 3) % 4]!], after = EP01.scenes[SCENE_ORDER[(index + 1) % 4]!];
-  const hotspots = EP01.hotspots.filter(hotspot => hotspot.sceneId === sceneId);
-  const solved = (id: "p1" | "p2" | "p4" | "p5") => run.solvedPuzzleIds.includes(id);
-  const panelOpen = !view.missing.p5.includes("usedKeys");
-  const badges: Record<string, string | undefined> = { east_drawer: solved("p1") ? "열림" : undefined, west_safe: solved("p2") ? "열림" : undefined,
-    north_door: solved("p5") ? "잠금 해제" : panelOpen ? "패널 열림" : undefined };
-  const unread = run.evidenceIds.filter(id => !run.readClueIds.includes(id)).length;
-  const selected = selectedItemId ? EP01.items[selectedItemId] : null;
-  const introPage = modal?.kind === "intro" ? EP01.intro[modal.page]! : null;
-  const title = !modal ? "" : modal.kind === "intro" ? introPage!.title : modal.kind === "inspect" ? EP01.hotspotText[modal.hotspotId]!.title
-    : modal.kind === "clue" ? view.clues[modal.clueId]?.name ?? "기록" : TITLE[modal.kind]!;
-  const viewKey = !modal ? "" : modal.kind === "inspect" ? `inspect:${modal.hotspotId}` : modal.kind === "clue" ? `clue:${modal.clueId}` : modal.kind === "intro" ? `intro:${modal.page}`
-    : modal.kind === "notebook" ? "notebook" : modal.kind;
-
-  return <PlayShell label="예굼탐정단" theme={{ background: "linear-gradient(180deg, #33241b 0%, #4a3527 100%)" }} onClose={quit}
-    top={<div className="mystery-top"><strong>{scene.name}</strong>
-      <small>{persistent ? <>자동 저장 <time dateTime={new Date(run.updatedAt).toISOString()}>{formatTime(new Date(run.updatedAt).toISOString())}</time></> : scene.caption}</small></div>}
-    right={<>{!persistent && <span className="mystery-top-chip" title={STORAGE_NOTE}>저장 안 됨</span>}
-      <button type="button" className="mystery-save" disabled={saving} onClick={() => void save()}>{saving ? "저장 중…" : "저장"}</button></>}
-    stage={{ width: 400, height: 300, content: <RoomScene sceneId={sceneId} name={scene.name} hotspots={hotspots} badges={badges} reveal={reveal}
-      clock={EP01.clock} usingItem={selected?.name ?? null} onPick={id => void pick(id)} /> }}
-    bottom={<div className="mystery-bottom">
-      <div className="mystery-nav" role="group" aria-label="방향 이동">
-        <button type="button" onClick={() => turn(-1)} aria-label={`왼쪽으로 돌기: ${before.name}`}><span aria-hidden="true">◀</span> {before.name}</button>
-        <strong aria-live="polite">{scene.name}</strong>
-        <button type="button" onClick={() => turn(1)} aria-label={`오른쪽으로 돌기: ${after.name}`}>{after.name} <span aria-hidden="true">▶</span></button>
-      </div>
-      <div className="mystery-targets">
-        <div className="mystery-targets-head"><span id="mystery-targets-title">조사 대상</span>
-          <button type="button" className="mystery-toggle" aria-pressed={reveal} onClick={() => setReveal(value => !value)}>조사할 곳 표시</button></div>
-        <ul aria-labelledby="mystery-targets-title">
-          {hotspots.map(hotspot => <li key={hotspot.id}><button type="button" onClick={() => void pick(hotspot.id)}>
-            {hotspot.label}{badges[hotspot.id] && <em>{badges[hotspot.id]}</em>}</button></li>)}
-        </ul>
-      </div>
-      {selected && selectedItemId && <div className="mystery-using">
-        <ItemIcon glyph={selected.glyph} size={28} /><span>사용할 아이템 <strong>{selected.name}</strong></span>
-        <button type="button" onClick={() => selectItem(null)}>해제</button>
-      </div>}
-      <p className="mystery-status" role="status">{status || (!persistent ? STORAGE_NOTE : "")}</p>
-      <div className="mystery-tools" role="group" aria-label="도구">
-        <button type="button" onClick={() => setModal({ kind: "inventory" })}>가방<em>{run.inventoryIds.length}</em></button>
-        <button type="button" onClick={() => setModal({ kind: "notebook", tab: "clues" })}>수첩{unread > 0 && <em className="is-new" aria-label={`안 읽은 기록 ${unread}개`}>{unread}</em>}</button>
-        <button type="button" onClick={() => setModal({ kind: "deduction" })}>추리{solved("p4") && <em>해결</em>}</button>
-        <button type="button" onClick={() => setModal({ kind: "hint" })}>힌트</button>
-      </div>
-    </div>}>
-    {modal && <MysteryDialog title={title} viewKey={viewKey} onClose={close}>
-      {modal.kind === "intro" && introPage && <div className="mystery-inspect">
-        {modal.page === 0 ? introPage.lines.map(line => <p key={line}>{line}</p>) : <ol className="mystery-howto">{introPage.lines.map(line => <li key={line}>{line}</li>)}</ol>}
-        {"quote" in introPage && introPage.quote && <blockquote className="mystery-paper">{introPage.quote}</blockquote>}
-        {modal.page < EP01.intro.length - 1
-          ? <button type="button" className="primary-button" onClick={() => setModal({ kind: "intro", page: modal.page + 1 })}>다음</button>
-          : <button type="button" className="primary-button" onClick={close}>조사 시작</button>}
-        {replayed && modal.page < EP01.intro.length - 1 && <button type="button" className="text-button" onClick={close}>건너뛰기</button>}
-      </div>}
-      {modal.kind === "inspect" && <InspectDialog key={viewKey} modal={modal} api={api} />}
-      {modal.kind === "inventory" && <Inventory api={api} />}
-      {modal.kind === "notebook" && <EvidenceNotebook modal={modal} api={api} />}
-      {modal.kind === "clue" && <ClueDialog key={viewKey} modal={modal} api={api} />}
-      {modal.kind === "deduction" && <DeductionPanel api={api} />}
-      {modal.kind === "hint" && <HintPanel api={api} />}
-      {modal.kind === "leave" && <div className="mystery-inspect">
-        <p>{EP01.door.leaveNotice}</p>
-        <button type="button" className="primary-button" onClick={close}>계속 조사</button>
-        <button type="button" className="text-button" onClick={() => void act({ type: "finish" })}>나가기</button>
-      </div>}
-    </MysteryDialog>}
-    {children}
-  </PlayShell>;
+  </>;
 }

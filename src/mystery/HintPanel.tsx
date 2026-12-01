@@ -1,5 +1,5 @@
 import { PUZZLE_IDS, type PuzzleId } from "../../shared/mystery/types";
-import { EP01 } from "./episodes/ep01.public";
+import { HINT_LEVELS } from "./episodes/types";
 import { useGuard, type PlayApi } from "./play";
 
 /** Three free hints per puzzle, opened one level at a time. Reading one again costs nothing. */
@@ -14,10 +14,10 @@ export function HintPanel({ api }: { api: PlayApi }) {
       {PUZZLE_IDS.map(id => {
         const texts = view.hints[id] ?? [], solved = run.solvedPuzzleIds.includes(id), next = (texts.length + 1) as 1 | 2 | 3;
         return <li key={id}>
-          <h3>{EP01.hintTopics[id]}{solved && <em>해결</em>}</h3>
-          {texts.map((text, index) => <p key={index} className="mystery-hint-text"><small>{index + 1}단계 · {EP01.hintLevels[index]}</small>{text}</p>)}
+          <h3>{api.episode.hintTopics[id]}{solved && <em>해결</em>}</h3>
+          {texts.map((text, index) => <p key={index} className="mystery-hint-text"><small>{index + 1}단계 · {HINT_LEVELS[index]}</small>{text}</p>)}
           {!solved && texts.length < 3 && <button type="button" className="mystery-chip-button" onClick={() => void open(id, next)}>
-            {next}단계 열기 · {EP01.hintLevels[next - 1]}</button>}
+            {next}단계 열기 · {HINT_LEVELS[next - 1]}</button>}
         </li>;
       })}
     </ul>

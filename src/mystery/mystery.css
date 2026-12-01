@@ -212,3 +212,67 @@
 @media (prefers-reduced-motion: no-preference) {
   .mystery-hotspot { transition: background-color var(--dur-s) var(--ease-out), box-shadow var(--dur-s) var(--ease-out); }
 }
+
+/* ── Season list ── */
+.mystery-page-message { margin: 0 16px 12px; }
+.mystery-season h2 { margin: 8px 0 4px; font-size: 22px; font-weight: 800; line-height: 1.35; }
+.mystery-season p { font-size: 14px; line-height: 1.6; color: var(--muted); }
+.mystery-episodes { display: grid; gap: 12px; margin: 0 16px 12px; padding: 0; list-style: none; }
+.mystery-episode { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; padding: 12px; color: inherit; text-align: left; }
+.mystery-episode.is-locked { box-shadow: none; background: #f6f1ea; }
+.mystery-episode.is-locked .mystery-episode-cover, .mystery-episode.is-locked strong { opacity: .55; }
+.mystery-episode-cover { display: block; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #4a3527; }
+.mystery-episode-cover .mystery-cover-image { width: 100%; height: 100%; object-fit: cover; }
+.mystery-episode-text { display: grid; gap: 2px; min-width: 0; }
+.mystery-episode-text small { font-size: 12px; color: var(--muted); }
+.mystery-episode-text strong { font-size: 16px; font-weight: 800; line-height: 1.35; }
+.mystery-episode-text > span { font-size: 12px; line-height: 1.5; color: var(--muted); }
+.mystery-episode-state { padding: 4px 10px; border-radius: 999px; font-style: normal; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.mystery-episode-state.is-new { background: #ffe6df; color: #c9533e; }
+.mystery-episode-state.is-playing { background: #eee8fc; color: #6a4fb8; }
+.mystery-episode-state.is-done { background: #e3f6ee; color: #2e8c6e; }
+.mystery-episode-state.is-locked { background: #ece6de; color: var(--muted); }
+.mystery-gallery h2 { margin-bottom: 8px; font-size: var(--fs-card-title); font-weight: 800; }
+.mystery-gallery .mystery-lobby-note { margin: 0; }
+.mystery-photo { display: grid; gap: 10px; justify-items: center; margin-bottom: 10px; padding: 22px 14px; border-radius: 16px; background: #fff4cc; text-align: center; }
+.mystery-photo span { font-size: 12px; line-height: 1.6; color: #94700a; }
+.mystery-photo b { padding: 6px 18px; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 2px #e6cfa3; font-size: 16px; font-weight: 800; }
+@media (max-width: 359px) {
+  .mystery-episode { grid-template-columns: 64px minmax(0, 1fr); }
+  .mystery-episode-state { grid-column: 1 / -1; justify-self: start; }
+}
+
+/* ── Ending: the scene, and what leads on ── */
+.mystery-scene-lines { display: grid; gap: 6px; margin: 12px 0; padding: 14px; border-radius: 16px; background: #fbf4e6; text-align: left; font-size: 14px; line-height: 1.7; }
+.mystery-bridge h2 { margin: 8px 0 10px; font-size: var(--fs-card-title); font-weight: 800; }
+.mystery-bridge p { margin-top: 8px; font-size: 14px; line-height: 1.7; }
+.mystery-bridge.is-finale { text-align: center; background: #fff4cc; }
+.mystery-bridge.is-finale h2 { font-size: 20px; }
+.mystery-ending-actions { margin: 0 16px 12px; }
+
+/* ── Play view: goal line and the new kinds of puzzle ── */
+.mystery-goal { display: flex; gap: 8px; align-items: baseline; margin: 0; font-size: 13px; line-height: 1.5; color: #ffe9a8; }
+.mystery-goal span { flex-shrink: 0; padding: 1px 8px; border-radius: 999px; background: rgba(255, 233, 168, 0.18); font-size: 11px; font-weight: 800; }
+.mystery-table { width: 100%; border-collapse: separate; border-spacing: 0 4px; font-size: 14px; }
+.mystery-table caption { margin-bottom: 4px; font-size: 12px; color: var(--muted); text-align: left; }
+.mystery-table th, .mystery-table td { padding: 8px 10px; background: #fff; text-align: left; vertical-align: middle; font-variant-numeric: tabular-nums; }
+.mystery-table thead th { background: transparent; padding: 0 10px 2px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.mystery-table tbody th { font-weight: 800; }
+.mystery-table tbody tr > :first-child { border-radius: 12px 0 0 12px; }
+.mystery-table tbody tr > :last-child { border-radius: 0 12px 12px 0; }
+.mystery-choice, .mystery-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.mystery-field { gap: 6px; }
+.mystery-choice-group.is-column { grid-template-columns: minmax(0, 1fr); }
+.mystery-choice-group.is-column button { justify-items: start; padding: 12px 14px; text-align: left; line-height: 1.5; }
+.mystery-pieces { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.mystery-pieces li { display: grid; gap: 2px; padding: 10px 12px; border-radius: 6px 14px 14px 6px; border-left: 5px solid #e6cfa3; background: #fff; font-size: 13px; line-height: 1.6; }
+.mystery-pieces li.is-empty { border-left-style: dashed; background: #f6f1ea; color: var(--muted); }
+.mystery-order, .mystery-steps { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.mystery-order li { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; border-radius: 14px; background: #fff; }
+.mystery-order strong { flex: 1; min-width: 0; font-size: 14px; }
+.mystery-order-rank { flex-shrink: 0; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #fff4cc; color: #94700a; font-size: 12px; font-weight: 800; }
+.mystery-order button { flex-shrink: 0; width: 44px; height: 44px; border-radius: 12px; background: #eee8fc; color: #6a4fb8; font-size: 14px; }
+.mystery-order button:disabled { opacity: .35; }
+.mystery-steps li { display: grid; gap: 6px; justify-items: start; padding: 12px 14px; border-radius: 14px; background: #fff; font-size: 14px; line-height: 1.6; }
+.mystery-steps li.is-done { background: #e3f6ee; color: #2e8c6e; }
+.mystery-steps .mystery-chip-button:disabled { opacity: .45; }

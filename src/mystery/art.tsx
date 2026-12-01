@@ -1,28 +1,50 @@
 // 예굼탐정단 — pictures (public/mystery, made by scripts/prepare-mystery-art.py
-// from the drawings in docs/mystery-image-prompts.md; docs/asset-provenance.md).
+// from the drawings in docs/mystery-image-prompts.md and
+// docs/mystery-season-image-prompts.md; docs/asset-provenance.md).
 // A slot may be null, and a picture may fail to load: the screens then draw the
 // plain stand-ins below and the game plays on. Anything a puzzle depends on (the
 // clock's hands, the symbols, numbers, written words) is always drawn by code,
 // never read from a picture: the drawings leave those surfaces blank.
 import { useState, type ReactNode } from "react";
 import type { Ending, SceneId } from "../../shared/mystery/types";
-import type { ItemGlyph, SymbolGlyph } from "./episodes/ep01.public";
+import type { SymbolGlyph } from "./episodes/types";
 
 const EP = "/mystery/ep01";
-export const MYSTERY_ART: {
+export interface EpisodeArt {
   cover: string | null;
   /** 4:3 backgrounds, one per wall. Hotspots are fractions of these pictures. */
   rooms: Record<SceneId, string | null>;
-  items: Record<ItemGlyph, string | null>;
-  suspects: Record<string, string | null>;
   endings: Record<Ending, string | null>;
+}
+/** The usual file names in an episode's folder. */
+const episodeArt = (folder: string): EpisodeArt => ({
+  cover: `${folder}/cover.webp`,
+  rooms: { north: `${folder}/room-north.webp`, east: `${folder}/room-east.webp`, south: `${folder}/room-south.webp`, west: `${folder}/room-west.webp` },
+  endings: { normal: `${folder}/ending-normal.webp`, true: `${folder}/ending-true.webp` },
+});
+/** An episode whose pictures have not arrived: every wall is drawn as labelled boxes. */
+const NO_ART: EpisodeArt = { cover: null, rooms: { north: null, east: null, south: null, west: null }, endings: { normal: null, true: null } };
+export const MYSTERY_ART: {
+  episodes: Record<string, EpisodeArt>;
+  /** Bag icons by glyph; a glyph without a picture is drawn. */
+  items: Record<string, string | null>;
+  suspects: Record<string, string | null>;
 } = {
-  cover: `${EP}/cover.webp`,
-  rooms: { north: `${EP}/room-north.webp`, east: `${EP}/room-east.webp`, south: `${EP}/room-south.webp`, west: `${EP}/room-west.webp` },
+  episodes: {
+    ep01: {
+      cover: `${EP}/cover.webp`,
+      rooms: { north: `${EP}/room-north.webp`, east: `${EP}/room-east.webp`, south: `${EP}/room-south.webp`, west: `${EP}/room-west.webp` },
+      endings: { normal: `${EP}/ending-normal.webp`, true: `${EP}/ending-true.webp` },
+    },
+    ...Object.fromEntries(["ep02", "ep03", "ep04", "ep05", "ep06"].map(id => [id, episodeArt(`/mystery/${id}`)])),
+  },
   items: { battery: `${EP}/item-battery.webp`, "uv-off": `${EP}/item-uv-off.webp`, "uv-on": `${EP}/item-uv-on.webp`, key: `${EP}/item-key.webp`, kuji: `${EP}/item-kuji.webp` },
-  suspects: { suspect_momo: `${EP}/suspect-momo.webp`, suspect_bori: `${EP}/suspect-bori.webp`, suspect_dudu: `${EP}/suspect-dudu.webp` },
-  endings: { normal: `${EP}/ending-normal.webp`, true: `${EP}/ending-true.webp` },
+  suspects: {
+    suspect_momo: `${EP}/suspect-momo.webp`, suspect_bori: `${EP}/suspect-bori.webp`, suspect_dudu: `${EP}/suspect-dudu.webp`,
+    ...Object.fromEntries(["naru", "sora", "santa", "tori", "yeoul", "gaon"].map(id => [id, `/mystery/people/${id}.webp`])),
+  },
 };
+export const artOf = (episodeId: string): EpisodeArt => MYSTERY_ART.episodes[episodeId] ?? NO_ART;
 
 /** A picture when there is one and it loads; the drawn stand-in otherwise. */
 export function Art({ src, className, size, children }: { src: string | null; className?: string; size?: number; children: ReactNode }) {
@@ -68,19 +90,26 @@ export function SymbolIcon({ glyph, size = 28 }: { glyph: SymbolGlyph; size?: nu
   return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><path d={SYMBOL_PATH[glyph]} fill={INK} /></svg>;
 }
 
-/** Bag icons, with a simple drawn stand-in each. */
-export function ItemIcon({ glyph, size = 44 }: { glyph: ItemGlyph; size?: number }) {
-  return <Art src={MYSTERY_ART.items[glyph]} className="mystery-item-image" size={size}>
+/** Bag icons. A glyph with a picture shows it; the rest are drawn simply. */
+export function ItemIcon({ glyph, size = 44 }: { glyph: string; size?: number }) {
+  const paper = <><path d="M12 8h18l6 6v26H12z" fill={PAPER} stroke={INK} strokeWidth="2.5" strokeLinejoin="round" /><path d="M17 20h14M17 26h14M17 32h9" stroke="#b9a58c" strokeWidth="2.5" strokeLinecap="round" /></>;
+  return <Art src={MYSTERY_ART.items[glyph] ?? null} className="mystery-item-image" size={size}>
     <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
-      {glyph === "battery" && <><rect x="10" y="16" width="26" height="16" rx="4" fill="#8fd9c0" stroke={INK} strokeWidth="2.5" /><rect x="36" y="20" width="4" height="8" rx="1.5" fill={INK} /></>}
-      {(glyph === "uv-off" || glyph === "uv-on") && <>
-        {glyph === "uv-on" && <path d="M34 14l10-8v36l-10-8z" fill="#b9a3f0" opacity="0.7" />}
-        <rect x="6" y="19" width="22" height="10" rx="3" fill="#6b5aa8" stroke={INK} strokeWidth="2.5" />
-        <path d="M28 15h6v18h-6z" fill={glyph === "uv-on" ? "#d9ccff" : "#c9c0c8"} stroke={INK} strokeWidth="2.5" strokeLinejoin="round" />
-      </>}
-      {glyph === "key" && <><circle cx="15" cy="24" r="8" fill={GOLD} stroke={INK} strokeWidth="2.5" /><circle cx="15" cy="24" r="2.5" fill={PAPER} stroke={INK} strokeWidth="1.5" />
-        <path d="M23 24h19M35 24v6M40 24v5" stroke={INK} strokeWidth="2.5" strokeLinecap="round" /></>}
-      {glyph === "kuji" && <><rect x="8" y="12" width="32" height="24" rx="4" fill={GOLD} stroke={INK} strokeWidth="2.5" /><path d="M24 17l2.2 4.5 5 .7-3.6 3.5.9 4.9L24 28.3l-4.5 2.3.9-4.9-3.6-3.5 5-.7z" fill={PAPER} stroke={INK} strokeWidth="1.5" strokeLinejoin="round" /></>}
+      {glyph === "battery" ? <><rect x="10" y="16" width="26" height="16" rx="4" fill="#8fd9c0" stroke={INK} strokeWidth="2.5" /><rect x="36" y="20" width="4" height="8" rx="1.5" fill={INK} /></>
+        : glyph === "uv-off" || glyph === "uv-on" ? <>
+          {glyph === "uv-on" && <path d="M34 14l10-8v36l-10-8z" fill="#b9a3f0" opacity="0.7" />}
+          <rect x="6" y="19" width="22" height="10" rx="3" fill="#6b5aa8" stroke={INK} strokeWidth="2.5" />
+          <path d="M28 15h6v18h-6z" fill={glyph === "uv-on" ? "#d9ccff" : "#c9c0c8"} stroke={INK} strokeWidth="2.5" strokeLinejoin="round" /></>
+        : glyph === "key" ? <><circle cx="15" cy="24" r="8" fill={GOLD} stroke={INK} strokeWidth="2.5" /><circle cx="15" cy="24" r="2.5" fill={PAPER} stroke={INK} strokeWidth="1.5" />
+          <path d="M23 24h19M35 24v6M40 24v5" stroke={INK} strokeWidth="2.5" strokeLinecap="round" /></>
+        : glyph === "kuji" || glyph === "ticket" ? <><rect x="8" y="12" width="32" height="24" rx="4" fill={glyph === "kuji" ? GOLD : "#ffd9cf"} stroke={INK} strokeWidth="2.5" />
+          <path d="M30 13v22" stroke={INK} strokeWidth="2" strokeDasharray="2 3" />{glyph === "kuji" && <circle cx="19" cy="24" r="5" fill={PAPER} stroke={INK} strokeWidth="1.5" />}</>
+        : glyph === "tag" ? <><rect x="9" y="12" width="30" height="24" rx="5" fill="#e3f1fc" stroke={INK} strokeWidth="2.5" /><rect x="15" y="19" width="18" height="10" rx="2" fill={PAPER} stroke={INK} strokeWidth="1.5" /></>
+        : glyph === "tool" ? <><path d="M10 38l18-18" stroke={WOOD} strokeWidth="6" strokeLinecap="round" /><path d="M26 22l12-12 2 6-10 10z" fill="#c9c0c8" stroke={INK} strokeWidth="2.5" strokeLinejoin="round" /></>
+        : glyph === "tape" ? <><circle cx="24" cy="24" r="14" fill="#ffd866" stroke={INK} strokeWidth="2.5" /><circle cx="24" cy="24" r="6" fill={PAPER} stroke={INK} strokeWidth="2.5" /></>
+        : glyph === "envelope" || glyph === "envelope-sealed" ? <><rect x="7" y="13" width="34" height="23" rx="3" fill={PAPER} stroke={INK} strokeWidth="2.5" /><path d="M8 15l16 12 16-12" fill="none" stroke={INK} strokeWidth="2.5" strokeLinejoin="round" />
+          {glyph === "envelope-sealed" && <rect x="19" y="24" width="10" height="8" rx="2" fill="#ef6b5b" stroke={INK} strokeWidth="1.5" />}</>
+        : paper}
     </svg>
   </Art>;
 }
@@ -96,8 +125,8 @@ export function SuspectFace({ id, index, size = 48 }: { id: string; index: numbe
   </Art>;
 }
 
-export function CoverArt() {
-  return <Art src={MYSTERY_ART.cover} className="mystery-cover-image">
+export function CoverArt({ episodeId }: { episodeId: string }) {
+  return <Art src={artOf(episodeId).cover} className="mystery-cover-image">
     <svg className="mystery-cover-image" viewBox="0 0 320 180" aria-hidden="true">
       <rect width="320" height="180" fill="#4a3527" />
       <circle cx="160" cy="90" r="60" fill="#ffd866" opacity="0.18" />
@@ -106,8 +135,8 @@ export function CoverArt() {
   </Art>;
 }
 
-export function EndingArt({ ending }: { ending: Ending }) {
-  return <Art src={MYSTERY_ART.endings[ending]} className="mystery-ending-image">
+export function EndingArt({ episodeId, ending }: { episodeId: string; ending: Ending }) {
+  return <Art src={artOf(episodeId).endings[ending]} className="mystery-ending-image">
     <svg className="mystery-ending-image" viewBox="0 0 320 180" aria-hidden="true">
       <rect width="320" height="180" fill={ending === "true" ? "#fff4cc" : "#ffe6df"} />
       <rect x="128" y="44" width="64" height="88" rx="4" fill={WOOD} /><rect x="134" y="50" width="52" height="82" rx="2" fill="#ffe9a8" />

@@ -3,10 +3,10 @@
 // clock are handed in. The signed-in screens use server-client.ts instead and
 // never load this file (it carries the answers).
 import { createRun, parseRun, totalsOf, transition } from "../../shared/mystery/engine";
-import { EP01_RULES, EP01_SECRETS } from "../../shared/mystery/ep01";
-import { NO_PROGRESS, type BoardEntry, type Ending, type EpisodeProgress, type EpisodeRules, type FirstClear, type MysteryRun } from "../../shared/mystery/types";
+import { EPISODES } from "../../shared/mystery/episodes";
+import { EPISODE_IDS, NO_PROGRESS, type BoardEntry, type Ending, type EpisodeProgress, type FirstClear, type MysteryRun, type SeasonState } from "../../shared/mystery/types";
 import { viewOf as buildView } from "../../shared/mystery/view";
-import type { ActResult, MysteryClient } from "./client";
+import type { ActResult, MysteryClient, MysterySeason } from "./client";
 
 export interface StorageLike {
   readonly length: number;
@@ -16,10 +16,9 @@ export interface StorageLike {
   removeItem(key: string): void;
 }
 
-const prefix = (ownerKey: string, rules: EpisodeRules) => `yegoom:mystery:v1:${encodeURIComponent(ownerKey)}:${rules.episodeId}:`;
-export const saveKey = (ownerKey: string, rules: EpisodeRules = EP01_RULES) => `${prefix(ownerKey, rules)}${rules.contentVersion}`;
-export const recordKey = (ownerKey: string, rules: EpisodeRules = EP01_RULES) => `${prefix(ownerKey, rules)}records`;
-export const viewOf = (run: MysteryRun, rules: EpisodeRules = EP01_RULES) => buildView(run, rules, EP01_SECRETS);
+const prefix = (ownerKey: string, episodeId: string) => `yegoom:mystery:v1:${encodeURIComponent(ownerKey)}:${episodeId}:`;
+export const saveKey = (ownerKey: string, episodeId = "ep01") => `${prefix(ownerKey, episodeId)}${EPISODES[episodeId]!.rules.contentVersion}`;
+export const recordKey = (ownerKey: string, episodeId = "ep01") => `${prefix(ownerKey, episodeId)}records`;
 
 const time = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
 const isEnding = (value: unknown): value is Ending => value === "normal" || value === "true";
@@ -48,12 +47,16 @@ export function createLocalMysteryClient(options: {
   newId: () => string;
   /** Whose name the preview's board shows for a first clear on this device. */
   viewer?: { username: string; displayName: string };
-  rules?: EpisodeRules;
+  episodeId?: string;
+  /** True while the episode before this one has not been cleared: a new run cannot start. */
+  locked?: () => boolean;
 }): MysteryClient {
   const { ownerKey, now, newId } = options;
-  const rules = options.rules ?? EP01_RULES;
+  const episodeId = options.episodeId ?? "ep01";
+  const { rules, secrets } = EPISODES[episodeId]!;
+  const viewOf = (run: MysteryRun) => buildView(run, rules, secrets);
   const viewer = options.viewer ?? { username: ownerKey, displayName: ownerKey };
-  const key = saveKey(ownerKey, rules), recordsAt = recordKey(ownerKey, rules);
+  const key = saveKey(ownerKey, episodeId), recordsAt = recordKey(ownerKey, episodeId);
   let storage = options.storage;
   let run: MysteryRun | null = null;
   /** The exact text this client believes is stored: anything else means another tab wrote. */
@@ -78,7 +81,7 @@ export function createLocalMysteryClient(options: {
       const found: string[] = [];
       for (let index = 0; index < storage.length; index++) {
         const name = storage.key(index);
-        if (name && name.startsWith(prefix(ownerKey, rules)) && name !== key && name !== recordsAt) found.push(name);
+        if (name && name.startsWith(prefix(ownerKey, episodeId)) && name !== key && name !== recordsAt) found.push(name);
       }
       return found;
     } catch { storage = null; return []; }
@@ -119,15 +122,16 @@ export function createLocalMysteryClient(options: {
   return {
     async load() {
       const raw = read(key);
-      if (!storage) return run ? { status: "ready", view: viewOf(run, rules) } : { status: "empty" };
+      if (!storage) return run ? { status: "ready", view: viewOf(run) } : { status: "empty" };
       lastRaw = raw;
       if (raw === null) { run = null; return outdatedKeys().length ? { status: "outdated" } : { status: "empty" }; }
       const parsed = parseRun(raw, rules, ownerKey);
       if (!parsed.ok) { run = null; return { status: parsed.reason === "version" ? "outdated" : "corrupt" }; }
       run = parsed.run;
-      return { status: "ready", view: viewOf(run, rules) };
+      return { status: "ready", view: viewOf(run) };
     },
     async start() {
+      if (options.locked?.()) throw new Error("앞 에피소드를 먼저 클리어해 주세요.");
       const stale = outdatedKeys();
       if (storage) try { for (const name of stale) storage.removeItem(name); } catch { storage = null; }
       lastRequest = null;
@@ -136,7 +140,7 @@ export function createLocalMysteryClient(options: {
       // The clock of the record starts with the very first run and is never reset by a later one.
       const before = progress();
       if (before.firstStartedAt === null) saveProgress({ ...before, firstStartedAt: fresh.updatedAt });
-      return viewOf(fresh, rules);
+      return viewOf(fresh);
     },
     async act(action, requestId, extra) {
       if (lastRequest?.id === requestId) return lastRequest.result;
@@ -150,7 +154,7 @@ export function createLocalMysteryClient(options: {
         write(current);
         if (current.status === "completed") remember(current);
       }
-      const result: ActResult = { status: "ok", view: viewOf(current, rules), outcome };
+      const result: ActResult = { status: "ok", view: viewOf(current), outcome };
       lastRequest = { id: requestId, result };
       return result;
     },
@@ -162,7 +166,7 @@ export function createLocalMysteryClient(options: {
         current = { ...current, updatedAt: now() };
         write(current);
       }
-      return { status: "ok", view: viewOf(current, rules) };
+      return { status: "ok", view: viewOf(current) };
     },
     progress,
     board(): BoardEntry[] {
@@ -173,5 +177,32 @@ export function createLocalMysteryClient(options: {
     persistent: () => !!storage,
     changedElsewhere,
     canPlay: () => true,
+  };
+}
+
+/** The preview's season: every episode plays on this device, each with its own save and record.
+ * An episode opens once the one before it has been cleared with any ending. */
+export function createLocalSeason(options: Omit<Parameters<typeof createLocalMysteryClient>[0], "episodeId" | "locked">): MysterySeason {
+  const clients = new Map<string, MysteryClient>();
+  const episode = (episodeId: string): MysteryClient => {
+    let client = clients.get(episodeId);
+    if (!client) {
+      const before = EPISODE_IDS[EPISODE_IDS.indexOf(episodeId as typeof EPISODE_IDS[number]) - 1];
+      client = createLocalMysteryClient({ ...options, episodeId, locked: () => !!before && !episode(before).progress().firstClear });
+      clients.set(episodeId, client);
+    }
+    return client;
+  };
+  return {
+    episode,
+    async season(): Promise<SeasonState> {
+      const episodes: SeasonState["episodes"] = [];
+      for (const [index, episodeId] of EPISODE_IDS.entries()) {
+        const client = episode(episodeId), loaded = await client.load(), progress = client.progress();
+        episodes.push({ episodeId, released: true, unlocked: index === 0 || !!episodes[index - 1]!.progress.firstClear, progress,
+          run: loaded.status === "ready" ? loaded.view.run.status === "completed" ? "completed" : "playing" : "none" });
+      }
+      return { episodes, canPlay: true };
+    },
   };
 }

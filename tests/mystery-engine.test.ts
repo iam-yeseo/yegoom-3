@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { createRun, endingOf, parseAction, totalsOf, transition, useKey } from '../shared/mystery/engine';
 import type { MysteryAction, MysteryRun, Outcome } from '../shared/mystery/types';
 import { EP01_RULES as rules } from '../shared/mystery/ep01';
-import { EP01 } from '../src/mystery/episodes/ep01.public';
 
 const fresh = () => createRun(rules, { runId: 'run-1', ownerKey: 'tester', now: 1 });
 /** Applies actions in order, expecting each one to be accepted. */
@@ -63,17 +62,6 @@ describe('예굼탐정단 engine: routes', () => {
     const later = play(unlocked, P3[2]!, P3[3]!);
     expect(endingOf(later, rules)).toBe('true');
     expect(play(later, FINISH).ending).toBe('true');
-  });
-  it('has a rule for every hotspot, item and suspect the screens show', () => {
-    expect(EP01.hotspots.map(hotspot => hotspot.id).sort()).toEqual(Object.keys(rules.hotspots).sort());
-    expect(EP01.hotspots).toHaveLength(12);
-    for (const hotspot of EP01.hotspots) expect(rules.hotspots[hotspot.id]!.sceneId).toBe(hotspot.sceneId);
-    expect(Object.keys(EP01.items).sort()).toEqual([...rules.itemIds].sort());
-    expect(EP01.suspects.map(suspect => suspect.id)).toEqual(rules.suspectIds);
-    for (const [id, length] of Object.entries(EP01.codeLength)) {
-      const puzzle = rules.puzzles[id as 'p1'];
-      expect(puzzle.kind === 'code' && puzzle.answer.length).toBe(length);
-    }
   });
 });
 

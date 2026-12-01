@@ -251,9 +251,9 @@ test('예굼탐정단: keyboard, focus and every screen width', async ({ page })
       const frame = document.querySelector('.mystery-scene')!.getBoundingClientRect(), hands = document.querySelector('.mystery-scene-clock')!.getBoundingClientRect();
       return { cx: (hands.left + hands.width / 2 - frame.left) / frame.width, cy: (hands.top + hands.height / 2 - frame.top) / frame.height, r: hands.width / 2 / frame.width, square: hands.width / hands.height };
     });
-    expect(clock.cx).toBeCloseTo(EP01.clock.cx, 2);
-    expect(clock.cy).toBeCloseTo(EP01.clock.cy, 2);
-    expect(clock.r).toBeCloseTo(EP01.clock.r, 2);
+    expect(clock.cx).toBeCloseTo(EP01.clock!.cx, 2);
+    expect(clock.cy).toBeCloseTo(EP01.clock!.cy, 2);
+    expect(clock.r).toBeCloseTo(EP01.clock!.r, 2);
     expect(clock.square).toBeCloseTo(1, 1);
     expect(shape.frameRight).toBeLessThanOrEqual(size.width + 0.5);
     expect(shape.toolsRight).toBeLessThanOrEqual(size.width + 0.5);
@@ -280,6 +280,7 @@ test('예굼탐정단: another tab is never overwritten, and a damaged save is r
   // The same save, advanced in a second tab.
   const other = await context.newPage();
   await other.goto(ROUTE);
+  await other.locator('.mystery-episode').filter({ hasText: '사라진 황금 쿠지' }).click();
   await other.getByRole('button', { name: '이어하기' }).click();
   await look(other, '남쪽', '소파');
   const theirs = await saved(other);
@@ -346,7 +347,7 @@ test('예굼탐정단: only the first clear is recorded; a replay changes nothin
   await expect(page.locator('.mystery-registered')).toContainText('리더보드와 보상에는 반영되지 않아요');
   expect((await saved(page))!.runId).not.toBe(first.runId);
   expect(await page.evaluate(() => localStorage.getItem(Object.keys(localStorage).find(name => name.endsWith(':ep01:records'))!))).toBe(record);
-  await page.getByRole('button', { name: '목록으로' }).click();
+  await page.getByRole('button', { name: '에피소드 로비로' }).click();
   await expect(page.locator('.mystery-board li')).toHaveCount(1);
   await expect(page.locator('.mystery-board li')).toHaveClass(/is-me/);
 });

@@ -3,9 +3,10 @@ import { Miniflare } from 'miniflare';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MYSTERY_RULES, mysteryRewardGold } from '../shared/balance';
 import { EP01_RULES as rules } from '../shared/mystery/ep01';
-import type { MysteryAction, MysteryActInput, MysteryRun, MysteryWriteResponse } from '../shared/mystery/types';
+import { EPISODE_IDS, type MysteryAction, type MysteryActInput, type MysteryRun, type MysteryWriteResponse } from '../shared/mystery/types';
 import { createServerMysteryClient, type MysteryApi } from '../src/mystery/server-client';
-import { MysteryError, actMystery, getMysteryState, keepMystery, startMysteryRun } from '../worker/mystery';
+import { MYSTERY_ROUTES } from './mystery-routes';
+import { MysteryError, actMystery, getMysterySeason, getMysteryState, keepMystery, startMysteryRun } from '../worker/mystery';
 
 type Database = Awaited<ReturnType<Miniflare['getD1Database']>>;
 const player = (id: string) => ({ id, role: 'player' as const });
@@ -16,6 +17,8 @@ const MINUTE = 60_000, HOUR = 60 * MINUTE;
 /** Difficulty stars decide the reward; most tests play an episode that pays nothing. */
 const stars = MYSTERY_RULES.stars as Record<string, number>;
 const RELEASED_STARS = stars.ep01!;
+const released = MYSTERY_RULES.released as Record<string, boolean>;
+const RELEASED = { ...released }, STARS = { ...stars };
 
 let mf: Miniflare; let db: Database;
 const d1 = () => db as unknown as D1Database;
@@ -51,11 +54,11 @@ const P5: MysteryAction[] = [{ type: 'useItem', itemId: 'item_exit_key', target:
 const NORMAL = [...P1, ...P2, ...P4, ...P5], TRUE = [...P1, ...P2, ...P4, ...P3, ...P5];
 
 /** One player's session against the server functions: it tracks the run id and revision as a browser would. */
-function session(user: string) {
+function session(user: string, episodeId = 'ep01') {
   let runId = '', revision = 0;
   return {
     async start(now: number, requestId = rid('start')) {
-      const state = await startMysteryRun(d1(), player(user), { episodeId: 'ep01', requestId }, now);
+      const state = await startMysteryRun(d1(), player(user), { episodeId, requestId }, now);
       runId = state.view!.run.runId; revision = state.revision;
       return state;
     },
@@ -70,7 +73,7 @@ function session(user: string) {
       return last;
     },
     get runId() { return runId; }, get revision() { return revision; },
-    state: (now: number) => getMysteryState(d1(), player(user), 'ep01', now),
+    state: (now: number) => getMysteryState(d1(), player(user), episodeId, now),
   };
 }
 /** The ledger is append-only, so each test reads only the rows of its own players. */
@@ -98,7 +101,7 @@ beforeEach(async () => {
     await db.prepare('INSERT OR IGNORE INTO users (id, username, display_name, password_hash, role) VALUES (?, ?, ?, ?, ?)').bind(id, id, `${id}님`, 'x', role).run();
   stars.ep01 = 0;
 });
-afterEach(() => { stars.ep01 = RELEASED_STARS; });
+afterEach(() => { Object.assign(stars, STARS); Object.assign(released, RELEASED); });
 
 describe('예굼탐정단 server: runs are judged and kept by the server', () => {
   it('starts a run, returns the same one for a retried start and nothing the run has not earned', async () => {
@@ -310,6 +313,7 @@ describe('예굼탐정단 server: the signed-in client', () => {
       }
     };
     return {
+      season: () => fail(() => getMysterySeason(d1(), player(user))),
       state: episodeId => fail(() => getMysteryState(d1(), player(user), episodeId, clock.now)),
       start: input => fail(() => startMysteryRun(d1(), player(user), { ...input }, clock.now)),
       keep: input => fail(() => keepMystery(d1(), player(user), { ...input }, clock.now)),
@@ -371,5 +375,109 @@ describe('예굼탐정단 server: the signed-in client', () => {
     await there.load(); await there.start();
     expect(await here.keep({})).toMatchObject({ status: 'ok' });
     expect(await here.act(inspect('north_door'), rid('ui'))).toEqual({ status: 'conflict' });
+  });
+});
+
+describe('예굼탐정단 server: a season of six episodes', () => {
+  const route = (id: string, ...parts: ('p1' | 'p2' | 'p3' | 'p4' | 'p5')[]) => [...parts.flatMap(part => MYSTERY_ROUTES[id]![part]), { type: 'finish' } as MysteryAction];
+  const season = async (user: string) => (await getMysterySeason(d1(), player(user))).episodes.map(entry => [entry.episodeId, entry.unlocked, entry.run, entry.progress.endingsSeen.join('+')]);
+  beforeEach(() => { for (const id of EPISODE_IDS) { released[id] = true; stars[id] = 0; } });
+
+  it('opens each episode once the one before it is cleared with any ending, and never before', async () => {
+    expect(await season(min)).toEqual([['ep01', true, 'none', ''], ...EPISODE_IDS.slice(1).map(id => [id, false, 'none', ''])]);
+    for (const id of EPISODE_IDS.slice(1)) await rejects(startMysteryRun(d1(), player(min), { episodeId: id, requestId: rid() }, START), 403, 'EPISODE_LOCKED');
+    // Playing the first one is not enough; it has to be cleared.
+    const first = session(min, 'ep01');
+    await first.start(START);
+    await first.play(MYSTERY_ROUTES.ep01!.p1, START);
+    await rejects(startMysteryRun(d1(), player(min), { episodeId: 'ep02', requestId: rid() }, START), 403, 'EPISODE_LOCKED');
+    await first.play([...MYSTERY_ROUTES.ep01!.p2, ...MYSTERY_ROUTES.ep01!.p4, ...MYSTERY_ROUTES.ep01!.p5, { type: 'finish' }], START + MINUTE);
+    expect((await season(min)).slice(0, 3)).toEqual([['ep01', true, 'completed', 'normal'], ['ep02', true, 'none', ''], ['ep03', false, 'none', '']]);
+    // Someone else's clear opens nothing for this player.
+    await rejects(startMysteryRun(d1(), player(siwon), { episodeId: 'ep02', requestId: rid() }, START), 403, 'EPISODE_LOCKED');
+    const second = session(min, 'ep02');
+    await second.start(START + 2 * MINUTE);
+    expect((await season(min))[1]).toEqual(['ep02', true, 'playing', '']);
+    // Replaying the first episode does not close the second.
+    await first.start(START + 3 * MINUTE);
+    expect((await season(min)).slice(0, 2)).toEqual([['ep01', true, 'playing', 'normal'], ['ep02', true, 'playing', '']]);
+    expect((await getMysterySeason(d1(), admin))).toMatchObject({ canPlay: false });
+  });
+  it('keeps an episode that is not out yet closed, whatever has been cleared', async () => {
+    released.ep02 = false;
+    const first = session(min, 'ep01');
+    await first.start(START);
+    await first.play(route('ep01', 'p1', 'p2', 'p4', 'p5'), START);
+    expect((await getMysterySeason(d1(), player(min))).episodes[1]).toMatchObject({ episodeId: 'ep02', released: false, unlocked: true });
+    await rejects(startMysteryRun(d1(), player(min), { episodeId: 'ep02', requestId: rid() }, START), 403, 'NOT_RELEASED');
+    released.ep02 = true;
+    expect((await session(min, 'ep02').start(START + MINUTE)).status).toBe('ready');
+  });
+  it('plays the whole season: normal endings all the way still reach the last true ending, each episode with its own board and reward', async () => {
+    Object.assign(stars, STARS);
+    let now = START, paid = 0;
+    for (const [index, id] of EPISODE_IDS.entries()) {
+      const run = session(min, id);
+      await run.start(now);
+      now += 10 * MINUTE;
+      // Only the last episode's optional puzzle is done: nothing earlier is needed for it.
+      const done = await run.play(route(id, ...(id === 'ep06' ? ['p1', 'p2', 'p3', 'p4', 'p5'] as const : ['p1', 'p2', 'p4', 'p5'] as const)), now);
+      expect(done.view.ending?.id, id).toBe(id === 'ep06' ? 'true' : 'normal');
+      expect(done.view.bridge === null).toBe(id === 'ep06');
+      paid += STARS[id]! * 500;
+      expect(done.progress!.firstClear).toMatchObject({ elapsedMs: 10 * MINUTE, rewardGold: STARS[id]! * 500 });
+      expect(done.board).toEqual([expect.objectContaining({ username: min, elapsedMs: 10 * MINUTE })]);
+      expect(await ledger()).toHaveLength(index + 1);
+      now += MINUTE;
+    }
+    expect(paid).toBe(9500);
+    expect(await db.prepare('SELECT gold FROM user_balances WHERE user_id = ?').bind(min).first()).toEqual({ gold: paid });
+    expect((await ledger()).map(row => row.reference)).toEqual(EPISODE_IDS.map(id => `mystery:${id}:first-clear:${min}`));
+    expect(await season(min)).toEqual(EPISODE_IDS.map(id => [id, true, 'completed', id === 'ep06' ? 'true' : 'normal']));
+    // Another player's board for an episode they have not reached shows who cleared it, without touching their own lock.
+    const other = await getMysteryState(d1(), player(siwon), 'ep06', now);
+    expect(other).toMatchObject({ status: 'empty', board: [{ username: min }], progress: { firstClear: null } });
+  });
+  it('keeps the three correction steps of the last episode across reads, and judges a wrong recording once', async () => {
+    for (const id of EPISODE_IDS.slice(0, 5)) { const run = session(min, id); await run.start(START); await run.play(route(id, 'p1', 'p2', 'p4', 'p5'), START); }
+    const last = session(min, 'ep06'), parts = MYSTERY_ROUTES.ep06!;
+    await last.start(START + HOUR);
+    await last.play([...parts.p1, ...parts.p2, ...parts.p4], START + HOUR);
+    const step = (name: string): MysteryAction => ({ type: 'submitPuzzle', puzzleId: 'p5', answer: { step: name } });
+    expect((await last.act(step('recount'), START + HOUR)).outcome).toMatchObject({ ok: false, reason: 'invalid' });
+    await last.play([step('include')], START + HOUR);
+    // As after a reload: the first step is still done, the second is next.
+    expect((await last.state(START + 2 * HOUR)).view!.run.marks).toEqual(['p5:include']);
+    await last.play([step('recount')], START + 2 * HOUR);
+    expect((await last.state(START + 2 * HOUR)).view!.run).toMatchObject({ marks: ['p5:include', 'p5:recount'], solvedPuzzleIds: ['p1', 'p2', 'p4'] });
+    expect((await last.act({ type: 'finish' }, START + 2 * HOUR)).outcome).toMatchObject({ ok: false, reason: 'unmet' });
+    // Back for the optional recording before the last step.
+    expect((await last.act({ type: 'submitPuzzle', puzzleId: 'p3', answer: { choices: { file: 'test' } } }, START + 2 * HOUR)).outcome).toMatchObject({ ok: false, reason: 'unmet' });
+    await last.play([parts.p3[0]!], START + 2 * HOUR);
+    expect((await last.act({ type: 'submitPuzzle', puzzleId: 'p3', answer: { choices: { file: 'test' } } }, START + 2 * HOUR)).outcome).toMatchObject({ ok: false, reason: 'wrong' });
+    const done = await last.play([...parts.p3.slice(1), step('publish'), { type: 'finish' }], START + 3 * HOUR);
+    expect(done.view).toMatchObject({ ending: { id: 'true' }, bridge: null, run: { wrongAttempts: { p3: 1 } } });
+    expect(done.view.solvedNotes.p5).toContain('정정 이력으로 보존');
+  });
+  it('sends only what a run has earned, in every episode', async () => {
+    for (const id of EPISODE_IDS) {
+      const run = session(min, id), { rules } = (await import('../shared/mystery/episodes')).EPISODES[id]!;
+      const fresh = await run.start(START);
+      expect(fresh.view).toMatchObject({ clues: {}, items: {}, hints: {}, solvedNotes: {}, ending: null, bridge: null });
+      // Ids and times are random digits, where a short code can turn up by chance: they are left out of the search.
+      const sent = JSON.stringify(fresh, (key, value: unknown) => (/Id$|At$|Ms$|^revision$/.test(key) && key !== 'episodeId' ? undefined : value));
+      for (const puzzle of Object.values(rules.puzzles)) if (puzzle.kind === 'code') expect(sent.includes(puzzle.answer), `${id} leaks a code`).toBe(false);
+      expect(sent).not.toContain(rules.hints.p4[2]);
+      await run.play(route(id, 'p1', 'p2', 'p4', 'p5'), START);
+    }
+  });
+  it('gives the signed-in client the season as the server sees it', async () => {
+    const clock = { now: START };
+    const api = { season: () => getMysterySeason(d1(), player(min)) } as unknown as MysteryApi;
+    const { createServerSeason } = await import('../src/mystery/server-client');
+    const client = createServerSeason({ api, newId: () => rid('client') });
+    expect((await client.season()).episodes.map(entry => entry.unlocked)).toEqual([true, false, false, false, false, false]);
+    expect(client.episode('ep02')).toBe(client.episode('ep02'));
+    expect(clock.now).toBe(START);
   });
 });

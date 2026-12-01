@@ -1,21 +1,25 @@
 // 예굼탐정단 (image point-and-click mystery) — types shared by the pure engine,
-// the local preview client and, later, the Worker. Kept apart from shared/types.ts:
+// the local preview client and the Worker. Kept apart from shared/types.ts:
 // `GameId` there belongs to the prediction games.
 
 export type SceneId = 'north' | 'east' | 'south' | 'west';
 export const SCENE_ORDER: readonly SceneId[] = ['north', 'east', 'south', 'west'];
+/** Every episode has the same five puzzle slots: two main ones, an optional
+ * one (p3), the final deduction (p4) and the way out (p5). */
 export type PuzzleId = 'p1' | 'p2' | 'p3' | 'p4' | 'p5';
 export const PUZZLE_IDS: readonly PuzzleId[] = ['p1', 'p2', 'p3', 'p4', 'p5'];
 export type Ending = 'normal' | 'true';
 export type HintLevel = 0 | 1 | 2 | 3;
+/** Season 1, in the order the episodes open. */
+export const EPISODE_IDS = ['ep01', 'ep02', 'ep03', 'ep04', 'ep05', 'ep06'] as const;
 
 /** One play-through. Everything here is progress shared by whoever plays the
  * run; what a single viewer is looking at (open dialog, chosen item, typed
  * digits) is UI state and is never stored. `sceneId` is the one exception: it
  * only remembers where a solo player left off. */
 export interface MysteryRun {
-  schemaVersion: 1;
-  episodeId: 'ep01';
+  schemaVersion: 2;
+  episodeId: string;
   contentVersion: string;
   runId: string;
   /** Separates the preview's save from each signed-in player's. */
@@ -29,6 +33,8 @@ export interface MysteryRun {
   readClueIds: string[];
   solvedPuzzleIds: PuzzleId[];
   usedItemTargetKeys: string[];
+  /** Steps of a multi-step puzzle done so far, as `puzzle:step`. */
+  marks: string[];
   hintLevels: Partial<Record<PuzzleId, HintLevel>>;
   wrongAttempts: Partial<Record<PuzzleId, number>>;
   elapsedActiveMs: number;
@@ -42,12 +48,17 @@ export interface Hotspot {
   label: string;
   /** Position inside the 4:3 scene frame, 0..1. */
   rect: { x: number; y: number; width: number; height: number };
-  /** Names a predefined action (never code). */
+  /** Names a predefined kind of view (never code). */
   actionId: string;
 }
 
 export type UseTarget = { kind: 'hotspot' | 'clue'; id: string };
-export type PuzzleAnswer = { code: string } | { suspectId: string; clueIds: string[] };
+export type PuzzleAnswer =
+  | { code: string }
+  | { suspectId: string; clueIds: string[]; reasonId?: string }
+  | { choices: Record<string, string> }
+  | { order: string[] }
+  | { step: string };
 
 /** The only inputs the engine accepts. Moving between scenes, opening dialogs
  * and the play clock are local UI matters and are not actions. */
@@ -75,14 +86,27 @@ export type RequirementKind = keyof Requirement;
 
 export interface Grant { items?: readonly string[]; evidence?: readonly string[] }
 
-interface PuzzleBase { requires: Requirement; grants: Grant }
+interface PuzzleBase {
+  requires: Requirement;
+  grants: Grant;
+  /** A particular wrong answer that deserves its own explanation. */
+  feedback?: readonly { code?: string; suspectId?: string; text: string }[];
+}
 export type PuzzleRule =
   | (PuzzleBase & { kind: 'code'; answer: string })
-  | (PuzzleBase & { kind: 'deduction'; suspectId: string; clueIds: readonly string[] })
-  /** Solved by using an item, never by submitting an answer. */
+  | (PuzzleBase & { kind: 'deduction'; suspectId: string; clueIds: readonly string[]; reasonId?: string })
+  /** One option chosen for each named field. */
+  | (PuzzleBase & { kind: 'choice'; answers: Readonly<Record<string, string>> })
+  /** Cards put into one particular order. */
+  | (PuzzleBase & { kind: 'order'; sequence: readonly string[] })
+  /** Steps carried out one after another, each kept once done. */
+  | (PuzzleBase & { kind: 'steps'; steps: readonly string[] })
+  /** Solved by using or combining items, never by submitting an answer. */
   | (PuzzleBase & { kind: 'use' });
 
-export interface CombineRule { inputs: readonly [string, string]; output: string }
+/** Two items put together. They are used up; what comes of it is a new item,
+ * a record, a solved puzzle or any mix of those. */
+export interface CombineRule { inputs: readonly [string, string]; output?: string; grants?: Grant; solves?: PuzzleId }
 export interface UseRule {
   itemId: string;
   targets: readonly UseTarget[];
@@ -91,10 +115,10 @@ export interface UseRule {
   solves?: PuzzleId;
 }
 
-/** The judging side of an episode: answers, prerequisites and rewards. In the
- * preview it ships with the local client; with a server it stays on the server. */
+/** The judging side of an episode: answers, prerequisites and rewards. The
+ * Worker judges with it; in the browser only the preview's client loads it. */
 export interface EpisodeRules {
-  episodeId: 'ep01';
+  episodeId: string;
   contentVersion: string;
   startScene: SceneId;
   hotspots: Readonly<Record<string, { sceneId: SceneId; grants?: Grant }>>;
@@ -107,7 +131,14 @@ export interface EpisodeRules {
   combines: readonly CombineRule[];
   uses: readonly UseRule[];
   hints: Readonly<Record<PuzzleId, readonly [string, string, string]>>;
-  ending: { requires: readonly PuzzleId[]; trueEvidenceId: string };
+  ending: {
+    requires: readonly PuzzleId[];
+    trueEvidenceId: string;
+    /** The true ending needs that record read, not just held. */
+    trueNeedsRead: boolean;
+    /** When set, the "something is half-found" notice appears only once this record is held. */
+    traceEvidenceId?: string;
+  };
 }
 
 export type RejectReason =
@@ -115,7 +146,7 @@ export type RejectReason =
   | 'unknown'          // an id the episode does not define
   | 'not_owned'        // an item or clue the run does not hold
   | 'unmet'            // prerequisites are missing (never counted as a wrong answer)
-  | 'invalid'          // an answer of the wrong shape
+  | 'invalid'          // an answer of the wrong shape, or a step out of turn
   | 'wrong'            // judged and wrong: the only refusal that changes the run
   | 'no_effect'        // a combination or use that does nothing
   | 'hint_order';      // asked for a hint level beyond the next one
@@ -136,6 +167,8 @@ export interface Rejected {
   reason: RejectReason;
   /** For `unmet`: which kinds of prerequisite are missing. */
   missing?: RequirementKind[];
+  /** For `wrong`: what this particular wrong answer gets told. */
+  note?: string;
 }
 export type Outcome = Accepted | Rejected;
 export interface Transition { state: MysteryRun; outcome: Outcome }
@@ -145,28 +178,40 @@ export interface RunTotals { hintSteps: number; wrongAttempts: number; evidence:
 
 // ── What a player gets to read ─────────────────────────────────────────────
 
-export interface ClueContent { name: string; lines: readonly string[]; note?: string }
+export interface ClueContent {
+  name: string;
+  lines: readonly string[];
+  note?: string;
+  /** Lines added to the record once a puzzle is solved. */
+  more?: { solved: PuzzleId; lines: readonly string[] };
+}
+export interface ItemContent { name: string; description: string; glyph: string }
+export interface EndingContent { title: string; text: string; scene: readonly string[] }
 /** Text that is handed out only once a run has earned it. */
 export interface EpisodeSecrets {
   clues: Record<string, ClueContent>;
+  items: Record<string, ItemContent>;
   solvedNotes: Partial<Record<PuzzleId, string>>;
-  endings: Record<Ending, { title: string; text: string }>;
-  /** The leave notice is shown while this clue is held and the true-ending one is not. */
-  unfinishedTraceClueId: string;
+  endings: Record<Ending, EndingContent>;
+  /** Shown after either ending: what leads on to the next episode. */
+  bridge: { title: string; lines: readonly string[]; quote?: string } | null;
 }
 /** A run plus everything it has earned the right to read. */
 export interface MysteryView {
   run: MysteryRun;
   /** Text of the clues held. */
   clues: Record<string, ClueContent>;
+  /** Names and descriptions of the items held. */
+  items: Record<string, ItemContent>;
   /** Hint texts opened so far, by puzzle. */
   hints: Partial<Record<PuzzleId, string[]>>;
   solvedNotes: Partial<Record<PuzzleId, string>>;
   /** What each unsolved puzzle still lacks before an answer can be judged. */
   missing: Record<PuzzleId, RequirementKind[]>;
-  /** Leaving now would skip something half-found. */
-  leaveNotice: boolean;
-  ending: { id: Ending; title: string; text: string } | null;
+  /** Leaving now would miss something: a trace not followed up, or a record held but not read. */
+  leaveNotice: 'trace' | 'unread' | null;
+  ending: ({ id: Ending } & EndingContent) | null;
+  bridge: EpisodeSecrets['bridge'];
 }
 
 // ── Records: the first clear only ──────────────────────────────────────────
@@ -195,6 +240,22 @@ export interface EpisodeProgress {
 export const NO_PROGRESS: EpisodeProgress = { firstStartedAt: null, firstClear: null, endingsSeen: [] };
 /** One row of the episode's board: who cleared it and how long it took them. */
 export interface BoardEntry { username: string; displayName: string; startedAt: number; clearedAt: number; elapsedMs: number; hintSteps: number; wrongAttempts: number }
+
+/** Where one episode stands for a player. An episode opens once the one before
+ * it has been cleared with any ending; a true ending is never required. */
+export interface EpisodeStatus {
+  episodeId: string;
+  /** False while the episode is not out yet (it then plays only in the preview). */
+  released: boolean;
+  unlocked: boolean;
+  run: 'none' | 'playing' | 'completed';
+  progress: EpisodeProgress;
+}
+export interface SeasonState {
+  episodes: EpisodeStatus[];
+  /** Whether this account may play (players only). */
+  canPlay: boolean;
+}
 
 // ── Server API (signed-in play) ────────────────────────────────────────────
 

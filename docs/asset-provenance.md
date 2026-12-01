@@ -198,3 +198,59 @@ python3 scripts/prepare-subway-art.py /path/to/subway-images
 python3 scripts/prepare-mystery-art.py /path/to/mystery-images
 ```
 
+## 예굼탐정단 EP.02~06 그림
+
+- `public/mystery/ep02/` ~ `ep06/` 아래 편마다 7장(방 네 방향, 표지, 엔딩 2장)과 `public/mystery/people/` 아래 인물 6장, 모두 41장은 사용자가 2026-12-01에 제공한 이미지다. 사용자가 [이미지 프롬프트](mystery-season-image-prompts.md)로 만들어 `yegoom-mystery-ep02-06-images.zip`(A·B 폴더)으로 저장소에 올렸다. 원본 묶음은 변환한 뒤 저장소에서 지웠다(브랜치 이력에만 남아 있다).
+- 처리는 EP.01과 같다: `python3 scripts/prepare-mystery-art.py --season <폴더>`. 방 그림은 모두 4:3이라 자르지 않고 줄이기만 했고, 표지와 엔딩은 16:9 그대로 줄였다. 인물은 투명 여백을 잘라 정사각형 가운데에 두었다.
+- 그림에는 글자·숫자가 없다. 표·메모·화면·자물쇠의 내용은 게임이 코드로 그린다.
+- 조사 지점 좌표는 그림 속 물건 위치를 재서 각 편의 `src/mystery/episodes/epNN.public.ts`의 `BOXES`에 적었다(그림 너비·높이에 대한 %).
+- WebP 합계 1,010,130바이트.
+
+| 파일 | 원본 | WebP 바이트 | 크기 |
+| --- | --- | ---: | --- |
+| mystery/ep02/room-north | mystery-ep02-room-north.png 1448×1086 | 35,876 | 1200×900 |
+| mystery/ep02/room-east | mystery-ep02-room-east.png 1448×1086 | 32,842 | 1200×900 |
+| mystery/ep02/room-south | mystery-ep02-room-south.png 1448×1086 | 42,330 | 1200×900 |
+| mystery/ep02/room-west | mystery-ep02-room-west.png 1448×1086 | 35,118 | 1200×900 |
+| mystery/ep03/room-north | mystery-ep03-room-north.png 1448×1086 | 23,704 | 1200×900 |
+| mystery/ep03/room-east | mystery-ep03-room-east.png 1448×1086 | 24,460 | 1200×900 |
+| mystery/ep03/room-south | mystery-ep03-room-south.png 1448×1086 | 25,234 | 1200×900 |
+| mystery/ep03/room-west | mystery-ep03-room-west.png 1448×1086 | 20,594 | 1200×900 |
+| mystery/ep04/room-north | mystery-ep04-room-north.png 1448×1086 | 19,446 | 1200×900 |
+| mystery/ep04/room-east | mystery-ep04-room-east.png 1448×1086 | 21,298 | 1200×900 |
+| mystery/ep04/room-south | mystery-ep04-room-south.png 1448×1086 | 26,210 | 1200×900 |
+| mystery/ep04/room-west | mystery-ep04-room-west.png 1448×1086 | 24,488 | 1200×900 |
+| mystery/ep05/room-north | mystery-ep05-room-north.png 1448×1086 | 18,172 | 1200×900 |
+| mystery/ep05/room-east | mystery-ep05-room-east.png 1448×1086 | 23,006 | 1200×900 |
+| mystery/ep05/room-south | mystery-ep05-room-south.png 1448×1086 | 30,150 | 1200×900 |
+| mystery/ep05/room-west | mystery-ep05-room-west.png 1448×1086 | 16,586 | 1200×900 |
+| mystery/ep06/room-north | mystery-ep06-room-north.png 1448×1086 | 17,002 | 1200×900 |
+| mystery/ep06/room-east | mystery-ep06-room-east.png 1448×1086 | 21,682 | 1200×900 |
+| mystery/ep06/room-south | mystery-ep06-room-south.png 1448×1086 | 25,124 | 1200×900 |
+| mystery/ep06/room-west | mystery-ep06-room-west.png 1448×1086 | 26,328 | 1200×900 |
+| mystery/ep02/cover | mystery-ep02-cover.png 1672×941 | 40,020 | 960×540 |
+| mystery/ep02/ending-normal | mystery-ep02-ending-normal.png 1672×941 | 44,624 | 960×540 |
+| mystery/ep02/ending-true | mystery-ep02-ending-true.png 1672×941 | 19,938 | 960×540 |
+| mystery/ep03/cover | mystery-ep03-cover.png 1672×941 | 30,600 | 960×540 |
+| mystery/ep03/ending-normal | mystery-ep03-ending-normal.png 1672×941 | 25,310 | 960×540 |
+| mystery/ep03/ending-true | mystery-ep03-ending-true.png 1672×941 | 25,794 | 960×540 |
+| mystery/ep04/cover | mystery-ep04-cover.png 1672×941 | 26,912 | 960×540 |
+| mystery/ep04/ending-normal | mystery-ep04-ending-normal.png 1672×941 | 32,586 | 960×540 |
+| mystery/ep04/ending-true | mystery-ep04-ending-true.png 1672×941 | 17,690 | 960×540 |
+| mystery/ep05/cover | mystery-ep05-cover.png 1672×941 | 29,600 | 960×540 |
+| mystery/ep05/ending-normal | mystery-ep05-ending-normal.png 1672×941 | 23,916 | 960×540 |
+| mystery/ep05/ending-true | mystery-ep05-ending-true.png 1672×941 | 23,804 | 960×540 |
+| mystery/ep06/cover | mystery-ep06-cover.png 1672×941 | 28,482 | 960×540 |
+| mystery/ep06/ending-normal | mystery-ep06-ending-normal.png 1672×941 | 36,356 | 960×540 |
+| mystery/ep06/ending-true | mystery-ep06-ending-true.png 1672×941 | 40,998 | 960×540 |
+| mystery/people/naru | mystery-person-naru.png 1254×1254 | 7,748 | 192×192 |
+| mystery/people/sora | mystery-person-sora.png 1254×1254 | 8,966 | 192×192 |
+| mystery/people/santa | mystery-person-santa.png 1254×1254 | 9,250 | 192×192 |
+| mystery/people/tori | mystery-person-tori.png 1254×1254 | 9,404 | 192×192 |
+| mystery/people/yeoul | mystery-person-yeoul.png 1254×1254 | 9,268 | 192×192 |
+| mystery/people/gaon | mystery-person-gaon.png 1254×1254 | 9,214 | 192×192 |
+
+```sh
+python3 scripts/prepare-mystery-art.py --season /path/to/season-images
+```
+

@@ -1,10 +1,11 @@
 // 예굼탐정단 — the signed-in client: the Worker judges every action and keeps the
 // run, so it can be picked up again on any device. This file holds no answers.
-import { NO_PROGRESS, type BoardEntry, type EpisodeProgress, type MysteryActInput, type MysteryKeepInput, type MysteryStartInput, type MysteryState, type MysteryView, type MysteryWriteResponse } from "../../shared/mystery/types";
-import type { ActResult, MysteryClient } from "./client";
+import { NO_PROGRESS, type BoardEntry, type EpisodeProgress, type MysteryActInput, type MysteryKeepInput, type MysteryStartInput, type MysteryState, type MysteryView, type MysteryWriteResponse, type SeasonState } from "../../shared/mystery/types";
+import type { ActResult, MysteryClient, MysterySeason } from "./client";
 
 /** The four requests, as src/api.ts makes them. A failure carries the HTTP status and the server's code. */
 export interface MysteryApi {
+  season(): Promise<SeasonState>;
   state(episodeId: string): Promise<MysteryState>;
   start(input: MysteryStartInput): Promise<MysteryState>;
   act(input: MysteryActInput): Promise<MysteryWriteResponse>;
@@ -87,5 +88,18 @@ export function createServerMysteryClient(options: { api: MysteryApi; episodeId:
     persistent: () => true,
     changedElsewhere: () => false,
     canPlay: () => canPlay,
+  };
+}
+
+/** The signed-in season: the Worker says where each episode stands. */
+export function createServerSeason(options: { api: MysteryApi; newId: () => string }): MysterySeason {
+  const clients = new Map<string, MysteryClient>();
+  return {
+    season: () => options.api.season(),
+    episode(episodeId) {
+      let client = clients.get(episodeId);
+      if (!client) { client = createServerMysteryClient({ ...options, episodeId }); clients.set(episodeId, client); }
+      return client;
+    },
   };
 }
