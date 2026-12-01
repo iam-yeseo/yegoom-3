@@ -1,4 +1,5 @@
-.claw-page { padding-bottom: 28px; }
+/* preview.css (.preview-game, .preview-game button) can load after this file: scope these overrides so they win in any order. */
+.preview-game.claw-page { padding-bottom: 28px; }
 .claw-wallet, .claw-error, .claw-guide { width: calc(100% - 32px); margin: 0 auto 16px; }
 .claw-wallet { padding: 16px; }
 .claw-wallet-heading { display: flex; align-items: center; gap: 9px; }
@@ -10,8 +11,8 @@
 .claw-wallet-detail > span { display: block; font-size: 12px; font-weight: 800; margin-bottom: 6px; }
 .claw-wallet-detail small { font-variant-numeric: tabular-nums; line-height: 1.5; }
 .claw-coin-purchases { display: flex; gap: 8px; margin-top: 14px; }
-.claw-coin-purchases button { flex: 1; min-height: 42px; padding: 8px 5px; border: 0; border-radius: 13px; color: #7556c4; background: #eee8fc; font-size: 12px; font-weight: 800; word-break: keep-all; }
-.claw-coin-purchases button:disabled { opacity: .45; }
+.claw-page .claw-coin-purchases button { flex: 1; min-height: 42px; padding: 8px 5px; border: 0; border-radius: 13px; color: #7556c4; background: #eee8fc; font-size: 12px; font-weight: 800; word-break: keep-all; }
+.claw-page .claw-coin-purchases button:disabled { opacity: .45; }
 .claw-wallet > .text-button { display: block; margin: 8px auto 0; }
 .claw-error { text-align: center; }
 .claw-cabinet.pg-machine { padding: 12px 10px 0; overflow: hidden; }
@@ -53,7 +54,7 @@
 .claw-key-hint { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 16px 18px; }
 .claw-key-hint p { margin: 0; font-size: 11px; line-height: 1.6; color: var(--muted); text-align: center; }
 .claw-key-hint kbd { padding: 1px 3px; border-radius: 4px; background: #f3eee8; font-family: inherit; }
-.claw-sound { display: inline-flex; gap: 6px; align-items: center; border: 0; border-radius: 999px; padding: 8px 12px; color: #7c7383; background: #fff; font-size: 12px; }
+.claw-page .claw-sound { display: inline-flex; gap: 6px; align-items: center; border: 0; border-radius: 999px; padding: 8px 12px; color: #7c7383; background: #fff; font-size: 12px; }
 .claw-guide { padding: 16px; }
 .claw-guide summary { cursor: pointer; font-size: 14px; font-weight: 800; }
 .claw-guide ol { margin: 16px 0; padding-left: 19px; }
@@ -84,7 +85,7 @@
   .claw-wallet { padding: 12px; margin-bottom: 12px; }
   .claw-wallet-heading strong { font-size: 25px; }
   .claw-coin-purchases { margin-top: 10px; }
-  .claw-coin-purchases button { min-height: 36px; padding-top: 6px; padding-bottom: 6px; }
+  .claw-page .claw-coin-purchases button { min-height: 36px; padding-top: 6px; padding-bottom: 6px; }
   .claw-marquee { padding-bottom: 10px; }
   .claw-sign { padding-top: 8px; padding-bottom: 8px; }
   .claw-sign strong { font-size: 20px; }
