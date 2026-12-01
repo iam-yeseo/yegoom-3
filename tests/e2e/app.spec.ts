@@ -1,3 +1,4 @@
+import { revealPausedScreen } from './paused-clock';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import type { BootstrapResponse, CatchmindResponse, KujiResponse, LottoPurchaseInput, LottoResponse, ShopState, SpeettoResponse } from '../../shared/types';
@@ -1600,8 +1601,10 @@ test('ended catchmind polls every ten visible seconds with version checks and st
   });
   const initial = page.waitForResponse(response => new URL(response.url()).pathname === '/api/catchmind' && response.request().method() === 'GET');
   await page.goto('/#/play/catchmind');
-  await initial;
-  await expect(page.locator('.cm-round-label')).toBeVisible();
+  await Promise.all([initial, revealPausedScreen(page, page.locator('.cm-round-label'))]);
+  const firstPoll = page.waitForResponse(response => new URL(response.url()).pathname === '/api/catchmind');
+  await page.clock.fastForward(10000);
+  await (await firstPoll).finished();
   const first = requests;
   await page.clock.runFor(9999);
   expect(requests).toBe(first);
@@ -1625,7 +1628,7 @@ test('ended catchmind polls every ten visible seconds with version checks and st
   await resumed;
   expect(requests).toBe(first + 2);
   await page.goto('/#/profile');
-  await expect(page.locator('.profile-summary')).toBeVisible();
+  await revealPausedScreen(page, page.locator('.profile-summary'));
   await page.clock.runFor(10000);
   expect(requests).toBe(first + 2);
 });
