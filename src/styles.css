@@ -229,17 +229,21 @@ button svg {
   transform: rotate(-8deg);
 }
 /* The slot holds the toolbar's place in the page; the bar itself lies over it
-   and becomes fixed once the page has scrolled past (Toolbar in UI.tsx). */
+   and becomes fixed once the page has scrolled past (Toolbar in UI.tsx).
+   At rest the bar's row sits exactly where the stuck bar's row does (10px below
+   the status bar), so the title and back button never move when the page
+   scrolls; only the background and shadow appear. The extra 8px under the row
+   is breathing room before the first card. */
 .game-toolbar-slot {
   position: relative;
   z-index: 20;
-  height: var(--toolbar-height, 98px);
+  height: calc(68px + env(safe-area-inset-top));
 }
 .game-toolbar {
   position: absolute;
   inset: 0 0 auto;
   height: 100%;
-  padding: var(--toolbar-pad-top, 28px) 12px var(--toolbar-pad-bottom, 18px);
+  padding: calc(10px + env(safe-area-inset-top)) 12px 18px;
   display: grid;
   grid-template-columns: 86px minmax(0, 1fr) 86px;
   align-items: center;

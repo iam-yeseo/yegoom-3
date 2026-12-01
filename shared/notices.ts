@@ -17,6 +17,16 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: '2026-12-02-top-bar',
+    date: '2026-12-02',
+    title: '화면 위쪽 제목 줄이 움직이지 않아요',
+    summary: '게임 화면 맨 위의 뒤로 가기 버튼과 제목이 스크롤해도 같은 자리에 있어요.',
+    items: [
+      { title: '제목 줄 위치 고정',
+        body: '전에는 화면을 내리면 제목 줄이 위로 올라붙었어요. 이제 처음부터 그 자리에 있고, 내렸을 때는 배경만 깔려요.' },
+    ],
+  },
+  {
     id: '2026-12-01-mystery-season',
     date: '2026-12-01',
     title: '〈예굼탐정단〉 시즌 1의 여섯 사건이 모두 열렸어요',
