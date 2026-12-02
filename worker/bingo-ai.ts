@@ -7,11 +7,11 @@ import { costMicroUsd, estimateMicroUsd, type AiUsage } from './stock-ai';
 /** Makes a game's word pool from the leader's topic; null when it cannot (no
  * key, over today's budget, refused, or too few usable words). The leader can
  * always write the words by hand instead. */
-export type BingoWordMaker = (topic: string, onProgress?: (words: number) => void, reservationId?: string) => Promise<string[] | null>;
+export type BingoWordMaker = (topic: string, count: number, onProgress?: (words: number) => void, reservationId?: string) => Promise<string[] | null>;
 
-const SYSTEM = `너는 친구들끼리 하는 빙고 게임의 단어 출제자다. 주제를 받으면 그 주제에 속하는 서로 다른 한국어 단어나 짧은 이름을 만든다.
+const system = (count: number) => `너는 친구들끼리 하는 빙고 게임의 단어 출제자다. 주제를 받으면 그 주제에 속하는 서로 다른 한국어 단어나 짧은 이름을 만든다.
 규칙:
-- 정확히 ${BINGO_RULES.words + 6}개를 만든다.
+- 정확히 ${count + 6}개를 만든다.
 - 각 항목은 띄어쓰기를 포함해 ${BINGO_RULES.maxWordLength - 2}글자 이하로 짧게 쓴다. 번호, 설명, 따옴표, 괄호는 붙이지 않는다.
 - 누구나 아는 것 위주로 고르고, 같은 것을 표기만 바꿔 두 번 넣지 않는다.
 - 주제가 너무 좁아 다 채울 수 없으면 주제와 가장 가까운 것으로 채운다.
@@ -20,9 +20,9 @@ const SCHEMA = { type: 'object', additionalProperties: false, required: ['words'
 /** OpenAI word maker. It shares the day's AI budget with the stock news
  * (ai_usage): a call that could pass the cap is not made. */
 export function openaiBingoWords(db: D1Database, apiKey: string | undefined, date: string): BingoWordMaker {
-  return async (topic, onProgress, reservationId = crypto.randomUUID()) => {
+  return async (topic, count, onProgress, reservationId = crypto.randomUUID()) => {
     if (!apiKey) return null;
-    const prompt = `주제: ${topic}`;
+    const prompt = `주제: ${topic}`, SYSTEM = system(count);
     if (!await reserveAiCall(db, reservationId, date, estimateMicroUsd(SYSTEM, prompt, 'openai', SCHEMA, BINGO_RULES.ai.maxTokens))) return null;
     const client = new OpenAI({ apiKey, timeout: BINGO_RULES.ai.timeoutMs, maxRetries: 0 });
     let text = '', refused = false;
@@ -43,7 +43,7 @@ export function openaiBingoWords(db: D1Database, apiKey: string | undefined, dat
         if (delta?.refusal) refused = true;
         if (delta?.content) {
           text += delta.content;
-          const words = Math.min(BINGO_RULES.words, countStreamedWords(text));
+          const words = Math.min(count, countStreamedWords(text));
           if (words > shown) { shown = words; onProgress?.(words); }
         }
         if (chunk.usage) {
@@ -57,7 +57,7 @@ export function openaiBingoWords(db: D1Database, apiKey: string | undefined, dat
     } finally {
       if (usage) await settleAiCall(db, reservationId, usage, costMicroUsd(usage, false, 'openai'));
     }
-    return refused ? null : wordsFromAnswer(text);
+    return refused ? null : wordsFromAnswer(text, count);
   };
 }
 /** How many words of the answer have arrived in full: closed strings inside the
@@ -67,13 +67,13 @@ export function countStreamedWords(partial: string): number {
   if (open < 0) return 0;
   return partial.slice(open + 1).match(/"(?:[^"\\]|\\.)*"\s*(?=[,\]])/g)?.length ?? 0;
 }
-/** The first BINGO_RULES.words usable words of an answer, or null when there are not enough. */
-export function wordsFromAnswer(text: string | null): string[] | null {
+/** The first `count` usable words of an answer, or null when there are not enough. */
+export function wordsFromAnswer(text: string | null, count: number = BINGO_RULES.words): string[] | null {
   if (!text) return null;
   let parsed: unknown;
   try { parsed = JSON.parse(text); } catch { return null; }
   const list = (parsed as { words?: unknown } | null)?.words;
   if (!Array.isArray(list)) return null;
   const words = usableBingoWords(list);
-  return words.length >= BINGO_RULES.words ? words.slice(0, BINGO_RULES.words) : null;
+  return words.length >= count ? words.slice(0, count) : null;
 }

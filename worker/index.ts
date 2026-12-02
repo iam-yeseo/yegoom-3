@@ -18,7 +18,7 @@ import { SantaError, finishSantaRun, getSantaState, getSantaSummary, startSantaR
 import { SubwayError, finishSubwayRun, getSubwayState, getSubwaySummary, startSubwayRun } from './subway';
 import { MysteryError, actMystery, getMysterySeason, getMysteryState, keepMystery, startMysteryRun } from './mystery';
 import { ArcadeError, finishArcadeSet, getArcadeState, getArcadeSummaries, startArcadeSet } from './arcade';
-import { BingoError, bingoRoute, readBingoSummary } from './bingo';
+import { BingoError, bingoRoute, readAdminBingoConfig, readBingoSummary, saveAdminBingoConfig } from './bingo';
 import { openaiBingoWords } from './bingo-ai';
 import { ToiletError, readToiletSummary, toiletRoute } from './toilet';
 import { ClawError, getClawState, getClawSummary, purchaseClawCoins, playClaw, readAdminClawConfig, saveAdminClawConfig } from './claw';
@@ -637,9 +637,9 @@ async function mutateGame(request: Request, env: Env, user: UserRow, id: GameId,
 }
 async function adminState(env: Env, now: Date): Promise<AdminState> {
   const db = env.DB;
-  const [games, claw, changes, marketHolidays, ai, stockNews] = await Promise.all([readAdminGames(db, now), readAdminClawConfig(db), readAdminChanges(db),
+  const [games, claw, bingo, changes, marketHolidays, ai, stockNews] = await Promise.all([readAdminGames(db, now), readAdminClawConfig(db), readAdminBingoConfig(db), readAdminChanges(db),
     readMarketHolidays(db, now.getTime()), readAiStatus(db, kstDate(now), { anthropic: !!env.ANTHROPIC_API_KEY, openai: !!env.OPENAI_API_KEY }), readAdminStockNews(db, now.getTime())]);
-  return { today: kstDate(now), tomorrow: kstDate(new Date(now.getTime() + 86_400_000)), games, claw, changes, marketHolidays,
+  return { today: kstDate(now), tomorrow: kstDate(new Date(now.getTime() + 86_400_000)), games, claw, bingo, changes, marketHolidays,
     stock: { ai, news: stockNews }, serverTime: now.toISOString() };
 }
 async function api(request: Request, env: Env, context: ExecutionContext): Promise<Response> {
@@ -692,6 +692,13 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
       const input = await body(request);
       if (input.expectedUserId !== undefined && input.expectedUserId !== user.id) throw new HttpError(409, 'ACCOUNT_CHANGED', '로그인한 계정이 바뀌었어요. 화면을 새로고침해 주세요.');
       await saveAdminClawConfig(env.DB, admin, input, new Date());
+      return json(await adminState(env, new Date()));
+    }
+    if (url.pathname === '/api/admin/bingo') {
+      if (request.method !== 'PUT') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+      const input = await body(request);
+      if (input.expectedUserId !== undefined && input.expectedUserId !== user.id) throw new HttpError(409, 'ACCOUNT_CHANGED', '로그인한 계정이 바뀌었어요. 화면을 새로고침해 주세요.');
+      await saveAdminBingoConfig(env.DB, admin, input, new Date());
       return json(await adminState(env, new Date()));
     }
     if (url.pathname === '/api/admin/notifications') {
@@ -863,9 +870,11 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
       const writer = writable.getWriter(), encoder = new TextEncoder();
       const send = (line: unknown) => writer.write(encoder.encode(`${JSON.stringify(line)}\n`)).catch(() => undefined);
       void (async () => {
-        void send({ progress: 0, of: BINGO_RULES.words });
         try {
-          await send({ done: await bingoRoute(env.DB, user, 'create', 'POST', input, now, (topic, _, reservationId) => makeWords(topic, words => { void send({ progress: words, of: BINGO_RULES.words }); }, reservationId)) });
+          await send({ done: await bingoRoute(env.DB, user, 'create', 'POST', input, now, (topic, count, _, reservationId) => {
+            void send({ progress: 0, of: count });
+            return makeWords(topic, count, words => { void send({ progress: words, of: count }); }, reservationId);
+          }) });
         } catch (error) {
           if (error instanceof BingoError) await send({ error: { status: error.status, code: error.code, message: error.message } });
           else {
