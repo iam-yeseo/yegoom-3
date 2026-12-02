@@ -1,0 +1,52 @@
+<svg width="512" height="512" viewBox="0 0 400 400" role="img" aria-labelledby="rabbit-270-title" xmlns="http://www.w3.org/2000/svg">
+  <title id="rabbit-270-title">여유 넘치는 토끼 · 오른쪽 옆 (270°)</title>
+  <g id="rabbit-270" transform="translate(200 -72)" stroke="#401F23" stroke-width="7.5" stroke-linejoin="round" stroke-linecap="round">
+    <g id="rabbit-270-body-pose" transform="scale(-1 1)">
+      <g id="rabbit-270-tail">
+        <ellipse cx="69" cy="399" rx="22" ry="21" fill="#FFF7FA" stroke="#401F23" stroke-width="5.5" />
+      </g>
+      <g id="rabbit-270-body">
+        <g id="rabbit-270-torso">
+          <path d="M-48 326 C-68 350 -82 400 -58 428 C-51 444 -34 444 0 444 C30 444 45 443 51 430 C70 411 67 363 48 326 Z" fill="#FFDCE7" stroke="none" stroke-width="0" />
+          <path d="M-48 326 C-68 350 -82 400 -58 428 C-51 444 -34 444 0 444 C30 444 45 443 51 430 C70 411 67 363 48 326 Z" fill="none" stroke="#401F23" stroke-width="7.5" />
+        </g>
+        <g id="rabbit-270-arm-near">
+          <path d="M-21 372 C-23 394 -17 406 2 406 C20 406 26 394 24 372" fill="#FFDCE7" stroke="#401F23" stroke-width="6.4" />
+        </g>
+      </g>
+    </g>
+    <g id="rabbit-270-head">
+      <g id="rabbit-270-ear-right">
+        <path d="M-35 216 C-48 157 -28 120.6 -1 120.6 C30 120.6 55 147 55 174 C55 194 44 203 28 203 C20 203 13 200 8 195 L3 214 Z" fill="#FFDCE7" />
+      </g>
+      <g id="rabbit-270-skull" transform="scale(-1 1)">
+        <path d="M0 184 C69 184 111 226 111 275 C111 330 73 352.9 0 352.9 C-71 352.9 -110 333 -110 281 C-110 226 -66 184 0 184 Z" fill="#FFDCE7" />
+      </g>
+      <g id="rabbit-270-ear-left">
+        <path d="M-36 198 C-48 162 -51 102.5 -17 102.5 C14 102.5 24 147 19 194 L19 212 L-33 213 Z" fill="#FFDCE7" stroke="none" />
+        <path d="M-36 198 C-48 162 -51 102.5 -17 102.5 C14 102.5 24 147 19 194" fill="none" />
+      </g>
+      <g id="rabbit-270-face" transform="scale(-1 1)">
+        <g id="rabbit-270-brows">
+          <g id="rabbit-270-brow-left">
+            <path d="M-77 228.5 C-72.5 223.8 -64.5 224 -61 230.6" fill="none" stroke="#32191D" stroke-width="4.4" />
+          </g>
+        </g>
+        <g id="rabbit-270-cheeks">
+          <g id="rabbit-270-cheek-left">
+            <ellipse cx="-36" cy="298.6" rx="16.6" ry="10.5" fill="#FF80A4" stroke="none" />
+          </g>
+        </g>
+        <g id="rabbit-270-eyes">
+          <g id="rabbit-270-eye-left">
+            <path d="M-83.9 273.6 H-64.1 V278.3 C-64.1 293.5 -83.9 293.5 -83.9 278.3 Z" fill="#32191D" stroke="none" />
+            <path d="M-88 273.6 H-46" fill="none" stroke="#32191D" stroke-width="6.7" />
+          </g>
+        </g>
+        <g id="rabbit-270-mouth">
+          <path d="M-105.1 293 C-100 300.6 -92.8 300.1 -91.7 291.4" fill="none" stroke="#32191D" stroke-width="4.6" />
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

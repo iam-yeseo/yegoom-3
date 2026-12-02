@@ -1,0 +1,36 @@
+<svg width="512" height="512" viewBox="0 0 400 400" role="img" aria-labelledby="rabbit-135-title" xmlns="http://www.w3.org/2000/svg">
+  <title id="rabbit-135-title">여유 넘치는 토끼 · 왼쪽 뒤 (135°)</title>
+  <g id="rabbit-135" transform="translate(200 -72)" stroke="#401F23" stroke-width="7.5" stroke-linejoin="round" stroke-linecap="round">
+    <g id="rabbit-135-body-pose">
+      <g id="rabbit-135-body" transform="scale(-1 1)">
+        <g id="rabbit-135-arm-far">
+          <path d="M-47 329 C-67 336 -98 365 -87 389 Q-80 403 -60 396 L-35 355Z" fill="#FFDCE7" stroke="#401F23" stroke-width="7.5" />
+        </g>
+        <g id="rabbit-135-torso">
+          <path d="M-55 326 C-75 352 -84 397 -70 428 C-64 444 -47 444 -33 444 Q-11 444 -5 435 C4 444 16 444 37 444 C75 444 81 423 71 377 L57 326 Z" fill="#FFDCE7" stroke="none" stroke-width="0" />
+          <path d="M-55 326 C-75 352 -84 397 -70 428 C-64 444 -47 444 -33 444 Q-11 444 -5 435 C4 444 16 444 37 444 C75 444 81 423 71 377 L57 326 Z" fill="none" stroke="#401F23" stroke-width="7.5" />
+        </g>
+        <g id="rabbit-135-arm-near">
+          <path d="M58 331 C83 344 96 375 84 395 C78 405 62 407 52 398 C44 391 41 382 39 375 L29 333 Z" fill="#FFDCE7" stroke="none" stroke-width="0" />
+          <path d="M58 331 C83 344 96 375 84 395 C78 405 62 407 52 398 C44 391 41 382 39 375" fill="none" stroke="#401F23" stroke-width="6.8" />
+        </g>
+      </g>
+      <g id="rabbit-135-tail">
+        <ellipse cx="39" cy="399" rx="22" ry="21" fill="#FFF7FA" stroke="#401F23" stroke-width="5.5" />
+      </g>
+    </g>
+    <g id="rabbit-135-head">
+      <g id="rabbit-135-ear-left">
+        <path d="M5 216 C8 184 0 169 2 145 C3 121 16 102.5 34 102.5 C63 102.5 81 129 80 158 Q80 189 67 216 Z" fill="#FFDCE7" />
+      </g>
+      <g id="rabbit-135-skull">
+        <path d="M0 184 C70 184 120 223 120 279 C120 332 78 352.9 0 352.9 C-81 352.9 -121 333 -121 281 C-121 230 -76 184 0 184 Z" fill="#FFDCE7" />
+      </g>
+      <g id="rabbit-135-ear-right">
+        <path d="M7 195 C7 150 -9 120.6 -36 120.6 C-65 120.6 -101 148 -101 172 C-101 194 -81 200 -65 194 L-61 216 L6 213 Z" fill="#FFDCE7" stroke="none" />
+        <path d="M7 195 C7 150 -9 120.6 -36 120.6 C-65 120.6 -101 148 -101 172 C-101 194 -81 200 -65 194" fill="none" />
+        <path d="M-64 205 Q-68 187 -61 173" fill="none" />
+      </g>
+    </g>
+  </g>
+</svg>

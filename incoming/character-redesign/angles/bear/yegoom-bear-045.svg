@@ -1,0 +1,70 @@
+<svg width="512" height="512" viewBox="0 0 400 400" role="img" aria-labelledby="bear-045-title" xmlns="http://www.w3.org/2000/svg">
+  <title id="bear-045-title">흉폭한 곰돌이 · 왼쪽 앞 (45°)</title>
+  <g id="bear-045" transform="translate(200 -72)" stroke="#401F23" stroke-width="7.5" stroke-linejoin="round" stroke-linecap="round">
+    <g id="bear-045-body-pose">
+      <g id="bear-045-body">
+        <g id="bear-045-arm-far">
+          <path d="M-47 329 C-67 336 -98 365 -87 389 Q-80 403 -60 396 L-35 355Z" fill="#E59755" stroke="#401F23" stroke-width="7.5" />
+        </g>
+        <g id="bear-045-torso">
+          <path d="M-55 326 C-75 352 -84 397 -70 428 C-64 444 -47 444 -33 444 Q-11 444 -5 435 C4 444 16 444 37 444 C75 444 81 423 71 377 L57 326 Z" fill="#E59755" stroke="none" stroke-width="0" />
+          <g id="bear-045-belly">
+            <ellipse cx="-31" cy="389" rx="31" ry="33" fill="#FFEAC5" stroke="none" stroke-width="0" />
+          </g>
+          <path d="M-55 326 C-75 352 -84 397 -70 428 C-64 444 -47 444 -33 444 Q-11 444 -5 435 C4 444 16 444 37 444 C75 444 81 423 71 377 L57 326 Z" fill="none" stroke="#401F23" stroke-width="7.5" />
+          <path d="M-5 435 Q-8 430 -12 429 Q-19 430 -26 429" fill="none" stroke="#401F23" stroke-width="4.5" />
+        </g>
+        <g id="bear-045-arm-near">
+          <path d="M58 331 C83 344 96 375 84 395 C78 405 62 407 52 398 C44 391 41 382 39 375 L29 333 Z" fill="#E59755" stroke="none" stroke-width="0" />
+          <path d="M58 331 C83 344 96 375 84 395 C78 405 62 407 52 398 C44 391 41 382 39 375" fill="none" stroke="#401F23" stroke-width="6.8" />
+        </g>
+      </g>
+    </g>
+    <g id="bear-045-head">
+      <g id="bear-045-ear-far">
+        <path d="M-94 218 C-113 197 -111 171 -93 155 C-72 135 -42 141 -26 162 L-24 195 Z" fill="#E59755" stroke="#401F23" stroke-width="8" />
+        <path d="M-86 195 C-91 177 -76 161 -56 172" fill="none" stroke="#401F23" stroke-width="4.8" />
+      </g>
+      <g id="bear-045-skull">
+        <path d="M-125 276 C-124 225 -77 156 -5 156 C72 156 125 211 125 274 C125 333 77 352 0 352 C-74 352 -126 336 -125 276 Z" fill="#E59755" stroke="#401F23" stroke-width="8" />
+      </g>
+      <g id="bear-045-ear-near">
+        <path d="M14 168 C18 143 48 128 75 139 C100 149 116 182 95 210 L37 206 Z" fill="#E59755" stroke="none" stroke-width="0" />
+        <path d="M14 168 C18 143 48 128 75 139 C100 149 116 182 95 210" fill="none" stroke="#401F23" stroke-width="8" />
+        <path d="M42 174 C55 157 83 170 75 193" fill="none" stroke="#401F23" stroke-width="4.8" />
+      </g>
+      <g id="bear-045-face">
+        <g id="bear-045-cheek-far">
+          <ellipse cx="-105" cy="298" rx="11.5" ry="11" fill="#FF9CB5" stroke="none" />
+        </g>
+        <g id="bear-045-cheek-near">
+          <ellipse cx="28" cy="298" rx="18" ry="11" fill="#FF9CB5" stroke="none" />
+        </g>
+        <g id="bear-045-eye-far">
+          <ellipse cx="-77" cy="278" rx="7.1" ry="9" fill="#32191D" stroke="none" />
+        </g>
+        <g id="bear-045-eye-near">
+          <ellipse cx="-14" cy="278" rx="9" ry="9" fill="#32191D" stroke="none" />
+        </g>
+        <g id="bear-045-brow-far">
+          <path d="M-93 255 L-71 272" fill="none" stroke="#32191D" stroke-width="6.6" />
+        </g>
+        <g id="bear-045-brow-near">
+          <path d="M10 254 L-22 272" fill="none" stroke="#32191D" stroke-width="6.6" />
+        </g>
+        <g id="bear-045-muzzle">
+          <ellipse cx="-47" cy="289" rx="23" ry="12" fill="#FFEAC5" stroke="none" />
+        </g>
+        <g id="bear-045-nose">
+          <ellipse cx="-52" cy="280" rx="11" ry="7" fill="#32191D" stroke="none" />
+        </g>
+        <g id="bear-045-mouth">
+          <g id="bear-045-fang">
+            <path d="M-40 299 L-33 311 Q-31 315 -29 310 L-24 299 Z" fill="#FFFFFF" stroke="#32191D" stroke-width="3.6" />
+          </g>
+          <path d="M-69 300 Q-53 297 -23 299" fill="none" stroke="#32191D" stroke-width="4.8" />
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

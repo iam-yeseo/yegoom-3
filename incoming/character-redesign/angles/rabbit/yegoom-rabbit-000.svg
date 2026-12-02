@@ -1,0 +1,58 @@
+<svg width="512" height="512" viewBox="0 0 400 400" role="img" aria-labelledby="rabbit-000-title" xmlns="http://www.w3.org/2000/svg">
+  <title id="rabbit-000-title">여유 넘치는 토끼 · 정면 (0°)</title>
+  <g id="rabbit-000" transform="translate(200 -72)" stroke="#401F23" stroke-width="7.5" stroke-linejoin="round" stroke-linecap="round">
+    <g id="rabbit-000-body">
+      <g id="rabbit-000-arm-left">
+        <path d="M-50 321 C-76 327 -103 350 -103 375 C-103 394 -85 404 -66 395 L-43 370 Z" fill="#FFDCE7" stroke="#401F23" stroke-width="7.5" />
+      </g>
+      <g id="rabbit-000-arm-right" transform="scale(-1 1)">
+        <path d="M-50 321 C-76 327 -103 350 -103 375 C-103 394 -85 404 -66 395 L-43 370 Z" fill="#FFDCE7" stroke="#401F23" stroke-width="7.5" />
+      </g>
+      <g id="rabbit-000-torso">
+        <path d="M-66 323 Q0 300 66 323 L67 376 C87 418 79 444 39 444 C18 444 7 443 0 431 C-7 443 -18 444 -39 444 C-79 444 -87 418 -67 376 Z" fill="#FFDCE7" stroke="none" stroke-width="0" />
+        <path d="M-67 376 C-87 418 -79 444 -39 444 C-18 444 -7 443 0 431 C7 443 18 444 39 444 C79 444 87 418 67 376" fill="none" stroke="#401F23" stroke-width="7.5" />
+      </g>
+    </g>
+    <g transform="translate(-510 0)">
+      <g id="rabbit-000-head">
+        <g id="rabbit-000-skull">
+          <path fill="#FFDCE7" d="M431.6 200.6 C451 188.2 479 184 510 184 C539.6 184 560.5 186.9 577.8 194.4 C613.6 210.9 634.7 245.8 634.7 280.2 C634.7 333 594.1 352.9 509.9 352.9 C426.7 352.9 383.3 334.8 383.3 281 C383.3 249.3 401.4 219.9 431.6 200.6 Z" />
+        </g>
+        <g id="rabbit-000-ear-left">
+          <path fill="#FFDCE7" stroke="none" d="M431.6 200.6 C422.9 184.6 419.4 172.5 420.2 154.7 C421.5 124 443 102.5 468.5 102.5 C494.8 102.5 510.3 123.2 501.8 161.1 L502 203 L434.5 212 Z" />
+          <path fill="none" d="M431.6 200.6 C422.9 184.6 419.4 172.5 420.2 154.7 C421.5 124 443 102.5 468.5 102.5 C494.8 102.5 510.3 123.2 501.8 161.1 Q499 172.3 498 181.9" />
+          <path fill="#FF80A4" stroke="none" d="M454.8 192.8 C447.4 175.8 445.1 156.2 452.2 143 C456.1 135.7 461.7 130.9 468.3 130.9 C481.9 130.9 485.7 143.4 483.8 161.2 L479.8 186.9 Q467.6 189 454.8 192.8 Z" />
+        </g>
+        <g id="rabbit-000-ear-right">
+          <path fill="#FFDCE7" stroke="none" d="M498 181.9 C499.1 147.7 520.9 120.6 550.6 120.6 C581.8 120.6 613.5 145.5 613.5 170.9 C613.5 186.9 602.8 195.4 587.1 195.4 Q580.8 195.4 574 193.3 L578 206 L496 204 Z" />
+          <path fill="#FF80A4" stroke="none" d="M521.5 185.3 C521.1 171.8 529.3 155.7 538.7 155.7 Q543.1 169.9 552.3 180.8 L548.2 188.7 Q535.8 186.2 521.5 185.3 Z" />
+          <path fill="none" d="M498 181.9 C499.1 147.7 520.9 120.6 550.6 120.6 C581.8 120.6 613.5 145.5 613.5 170.9 C613.5 186.9 602.8 195.4 587.1 195.4 C575.5 195.4 564.8 189.8 555.6 181.4" />
+          <path fill="#401F23" stroke="none" d="M553.1 184.2 C544.3 176.2 539.2 165.1 538.5 158.3 Q538.4 155.4 540.1 158.2 C546.8 168.1 552.3 173.3 558.1 178.6 Z" />
+        </g>
+        <g id="rabbit-000-face">
+          <g id="rabbit-000-brows" fill="none" stroke="#32191D" stroke-width="4.4">
+            <path id="rabbit-000-brow-left" d="M457.5 231 C462 224.1 471.2 223.7 476.4 228.5" />
+            <path id="rabbit-000-brow-right" d="M548.3 228.5 C553.5 223.7 562.7 224.1 567.2 231" />
+          </g>
+          <g id="rabbit-000-cheeks" fill="#FF80A4" stroke="none">
+            <ellipse id="rabbit-000-cheek-left" cx="429.4" cy="298.6" rx="16.6" ry="10.5" />
+            <ellipse id="rabbit-000-cheek-right" cx="596.3" cy="298.6" rx="16.6" ry="10.5" />
+          </g>
+          <g id="rabbit-000-eyes" fill="#32191D" stroke="none">
+            <g id="rabbit-000-eye-left">
+              <path d="M458 273.6 H481.2 V278.3 C481.2 293.5 458 293.5 458 278.3 Z" />
+              <path stroke="#32191D" stroke-width="6.7" d="M435 273.6 H484.7" />
+            </g>
+            <g id="rabbit-000-eye-right">
+              <path d="M549.3 273.6 H572.5 V278.3 C572.5 293.5 549.3 293.5 549.3 278.3 Z" />
+              <path stroke="#32191D" stroke-width="6.7" d="M543.4 273.6 H592" />
+            </g>
+          </g>
+          <g id="rabbit-000-mouth">
+            <path fill="none" stroke="#32191D" stroke-width="4.6" d="M493.2 291.3 C493.4 301.2 509.2 301.9 514.1 291.4 C518.9 301.9 534.6 301.2 535 291.3" />
+          </g>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

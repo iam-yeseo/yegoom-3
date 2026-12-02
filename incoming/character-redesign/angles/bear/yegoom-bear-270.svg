@@ -1,0 +1,53 @@
+<svg width="512" height="512" viewBox="0 0 400 400" role="img" aria-labelledby="bear-270-title" xmlns="http://www.w3.org/2000/svg">
+  <title id="bear-270-title">흉폭한 곰돌이 · 오른쪽 옆 (270°)</title>
+  <g id="bear-270" transform="translate(200 -72)" stroke="#401F23" stroke-width="7.5" stroke-linejoin="round" stroke-linecap="round">
+    <g id="bear-270-body-pose" transform="scale(-1 1)">
+      <g id="bear-270-tail">
+        <ellipse cx="69" cy="399" rx="17" ry="16" fill="#E59755" stroke="#401F23" stroke-width="5.5" />
+      </g>
+      <g id="bear-270-body">
+        <g id="bear-270-torso">
+          <path d="M-48 326 C-68 350 -82 400 -58 428 C-51 444 -34 444 0 444 C30 444 45 443 51 430 C70 411 67 363 48 326 Z" fill="#E59755" stroke="none" stroke-width="0" />
+          <g id="bear-270-belly">
+            <path d="M-63 357 C-45 370 -46 400 -64 416 Q-76 390 -63 357Z" fill="#FFEAC5" stroke="none" stroke-width="0" />
+          </g>
+          <path d="M-48 326 C-68 350 -82 400 -58 428 C-51 444 -34 444 0 444 C30 444 45 443 51 430 C70 411 67 363 48 326 Z" fill="none" stroke="#401F23" stroke-width="7.5" />
+        </g>
+        <g id="bear-270-arm-near">
+          <path d="M-21 372 C-23 394 -17 406 2 406 C20 406 26 394 24 372" fill="#E59755" stroke="#401F23" stroke-width="6.4" />
+        </g>
+      </g>
+    </g>
+    <g id="bear-270-head">
+      <g transform="scale(-1 1)">
+        <g id="bear-270-skull">
+          <path d="M-110 276 C-110 211 -63 156 0 156 C65 156 111 202 111 264 C111 325 73 352 0 352 C-64 352 -103 342 -111 300 Q-118 300 -118 295 C-119 286 -117 279 -110 276 Z" fill="#E59755" stroke="#401F23" stroke-width="8" />
+        </g>
+        <g id="bear-270-ear-near">
+          <path d="M-10 191 C-23 158 -3 135 19 135 C48 135 72 174 51 205 Z" fill="#E59755" stroke="none" stroke-width="0" />
+          <path d="M-10 191 C-23 158 -3 135 19 135 C48 135 72 174 51 205" fill="none" stroke="#401F23" stroke-width="8" />
+        </g>
+        <g id="bear-270-face">
+          <g id="bear-270-cheek-near">
+            <ellipse cx="-47" cy="298" rx="18" ry="11" fill="#FF9CB5" stroke="none" />
+          </g>
+          <g id="bear-270-eye-near">
+            <ellipse cx="-86" cy="278" rx="8.7" ry="9" fill="#32191D" stroke="none" />
+          </g>
+          <g id="bear-270-brow-near">
+            <path d="M-62 254 L-94 272" fill="none" stroke="#32191D" stroke-width="6.6" />
+          </g>
+          <g id="bear-270-muzzle">
+            <path d="M-112 279 C-98 277 -90 286 -96 299 L-114 297 Q-115 287 -112 279 Z" fill="#FFEAC5" stroke="none" stroke-width="0" />
+          </g>
+          <g id="bear-270-nose">
+            <ellipse cx="-117" cy="280" rx="10" ry="7" fill="#32191D" stroke="none" />
+          </g>
+          <g id="bear-270-mouth">
+            <path d="M-113 300 Q-105 299 -94 299" fill="none" stroke="#32191D" stroke-width="4.8" />
+          </g>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

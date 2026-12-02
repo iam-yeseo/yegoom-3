@@ -1,0 +1,33 @@
+<svg width="512" height="512" viewBox="0 0 400 400" role="img" aria-labelledby="bear-180-title" xmlns="http://www.w3.org/2000/svg">
+  <title id="bear-180-title">흉폭한 곰돌이 · 뒷면 (180°)</title>
+  <g id="bear-180" transform="translate(200 -72)" stroke="#401F23" stroke-width="7.5" stroke-linejoin="round" stroke-linecap="round">
+    <g id="bear-180-body">
+      <g id="bear-180-arm-left">
+        <path d="M-50 321 C-76 327 -103 350 -103 375 C-103 394 -85 404 -66 395 L-43 370 Z" fill="#E59755" stroke="#401F23" stroke-width="7.5" />
+      </g>
+      <g id="bear-180-arm-right" transform="scale(-1 1)">
+        <path d="M-50 321 C-76 327 -103 350 -103 375 C-103 394 -85 404 -66 395 L-43 370 Z" fill="#E59755" stroke="#401F23" stroke-width="7.5" />
+      </g>
+      <g id="bear-180-torso">
+        <path d="M-66 323 Q0 300 66 323 L67 376 C87 418 79 444 39 444 C18 444 7 443 0 431 C-7 443 -18 444 -39 444 C-79 444 -87 418 -67 376 Z" fill="#E59755" stroke="none" stroke-width="0" />
+        <path d="M-67 376 C-87 418 -79 444 -39 444 C-18 444 -7 443 0 431 C7 443 18 444 39 444 C79 444 87 418 67 376" fill="none" stroke="#401F23" stroke-width="7.5" />
+      </g>
+    </g>
+    <g id="bear-180-tail">
+      <ellipse cx="0" cy="399" rx="17" ry="16" fill="#E59755" stroke="#401F23" stroke-width="5.5" />
+    </g>
+    <g id="bear-180-head">
+      <g id="bear-180-ear-left">
+        <path d="M-97 216 C-125 210 -134 173 -111 150 C-88 127 -52 133 -36 160 L-24 189 Z" fill="#E59755" stroke="#401F23" stroke-width="8" />
+      </g>
+      <g id="bear-180-ear-right" transform="scale(-1 1)">
+        <path d="M-97 216 C-125 210 -134 173 -111 150 C-88 127 -52 133 -36 160 L-24 189 Z" fill="#E59755" stroke="#401F23" stroke-width="8" />
+      </g>
+      <g id="bear-180-skull">
+        <path d="M-108 207 C-131 231 -141 265 -132 298 C-120 339 -78 352 0 352 C78 352 120 339 132 298 C141 265 131 231 108 207 L36 161 Q0 151 -36 161 Z" fill="#E59755" stroke="none" stroke-width="0" />
+        <path d="M-108 207 C-131 231 -141 265 -132 298 C-120 339 -78 352 0 352 C78 352 120 339 132 298 C141 265 131 231 108 207" fill="none" stroke="#401F23" stroke-width="8" />
+        <path d="M-36 161 Q0 151 36 161" fill="none" stroke="#401F23" stroke-width="8" />
+      </g>
+    </g>
+  </g>
+</svg>
