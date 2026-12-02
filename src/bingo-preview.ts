@@ -100,7 +100,7 @@ export function createBingoPreview(viewer: CatchmindPlayer, admin = false) {
         canCall: !admin && game?.status === "playing" && game.turnId === viewer.id,
         canSkip: !admin && skipAt !== null && now >= skipAt && (game?.status === "playing" ? !!mine && game.turnId !== viewer.id : !live() && leaderId !== viewer.id),
         canCancel: !admin && game?.status === "filling" && game.leaderId === viewer.id,
-        startAvailableAt: iso(startAt), skipAvailableAt: iso(skipAt),
+        startAvailableAt: iso(startAt), skipAvailableAt: iso(skipAt), wordCount: BINGO_RULES.words,
       },
     };
   }

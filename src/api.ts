@@ -23,7 +23,7 @@ import type { RankResult, RankResultKey } from "../shared/ranking-rewards";
 import type { StockDetailView, StockMarketView, StockNewsPage, StockTradeInput, StockTradeResponse, StockUnchanged } from "../shared/stock-types";
 import type { ArtKey } from "../shared/characters";
 import type { MysteryActInput, MysteryKeepInput, MysteryStartInput, MysteryState, MysteryWriteResponse, SeasonState } from "../shared/mystery/types";
-import type { AdminState, AdminClawConfig, PredictionRules } from "../shared/admin";
+import type { AdminState, AdminBingoConfig, AdminClawConfig, PredictionRules } from "../shared/admin";
 
 export class ApiFailure extends Error {
   constructor(
@@ -119,6 +119,9 @@ export const api = {
     method: "PUT", body: JSON.stringify({ rules, effectiveFrom, expectedUserId }),
   }),
   saveClawSettings: (config: AdminClawConfig, expectedUserId: string) => request<AdminState>("/admin/claw", {
+    method: "PUT", body: JSON.stringify({ ...config, expectedUserId }),
+  }),
+  saveBingoSettings: (config: AdminBingoConfig, expectedUserId: string) => request<AdminState>("/admin/bingo", {
     method: "PUT", body: JSON.stringify({ ...config, expectedUserId }),
   }),
   updateProfile: (displayName: string, expectedUserId: string) => request<AuthResponse>("/me/profile", { method: "PUT", body: JSON.stringify({ displayName, expectedUserId }) }),

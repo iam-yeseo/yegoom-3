@@ -29,13 +29,13 @@ export function usableBingoWords(values: readonly unknown[]): string[] {
   }
   return words;
 }
-/** Why this list cannot be a game's word pool, or null when it can. */
-export function bingoWordsProblem(values: unknown): string | null {
-  if (!Array.isArray(values)) return `단어 ${BINGO_RULES.words}개가 필요해요.`;
+/** Why this list cannot be a game's word pool of `count` words, or null when it can. */
+export function bingoWordsProblem(values: unknown, count: number = BINGO_RULES.words): string | null {
+  if (!Array.isArray(values)) return `단어 ${count}개가 필요해요.`;
   if (values.some(value => typeof value !== 'string' || Array.from(cleanBingoWord(value)).length > BINGO_RULES.maxWordLength)) return `단어는 ${BINGO_RULES.maxWordLength}글자까지 적을 수 있어요.`;
   const usable = usableBingoWords(values);
   if (usable.length !== values.length) return '빈 칸이나 겹치는 단어가 있어요.';
-  if (usable.length !== BINGO_RULES.words) return `단어가 정확히 ${BINGO_RULES.words}개여야 해요. 지금은 ${usable.length}개예요.`;
+  if (usable.length !== count) return `단어가 정확히 ${count}개여야 해요. 지금은 ${usable.length}개예요.`;
   return null;
 }
 /** Why these 25 cells cannot be a board for this pool, or null when they can. */

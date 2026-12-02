@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { BINGO_RULES } from '../shared/balance';
 import { scoreSource } from '../shared/ranking-periods';
 import type { BingoResponse } from '../shared/types';
-import { BingoError, bingoRoute, readBingoSummary } from '../worker/bingo';
+import { BingoError, bingoRoute, readAdminBingoConfig, readBingoSummary, saveAdminBingoConfig } from '../worker/bingo';
 import type { BingoWordMaker } from '../worker/bingo-ai';
 
 type Database = Awaited<ReturnType<Miniflare['getD1Database']>>;
@@ -16,7 +16,8 @@ const NOW = Date.parse('2026-11-07T04:30:00Z');
 const MIN = 60_000;
 const WORDS = Array.from({ length: BINGO_RULES.words }, (_, i) => `단어${i + 1}`);
 const made: string[] = [];
-const maker: BingoWordMaker = async topic => { made.push(topic); return WORDS; };
+const asked: number[] = [];
+const maker: BingoWordMaker = async (topic, count) => { made.push(topic); asked.push(count); return count === WORDS.length ? WORDS : Array.from({ length: count }, (_, i) => `단어${i + 1}`); };
 const noAi: BingoWordMaker = async () => null;
 /** A board whose top three rows are the first fifteen words; the rest starts `shift` words further on. */
 const board = (shift = 0) => [...WORDS.slice(0, 15), ...Array.from({ length: 10 }, (_, i) => WORDS[15 + (i + shift) % 15]!)];
@@ -68,8 +69,8 @@ beforeAll(async () => {
 });
 afterAll(async () => { await mf.dispose(); });
 beforeEach(async () => {
-  made.length = 0;
-  await db.prepare('UPDATE bingo_state SET leader_id = NULL, game_id = NULL, waiting_since = NULL, token = NULL, ai_claim = NULL, ai_request = NULL, ai_claim_until = NULL WHERE id = 1').run();
+  made.length = 0; asked.length = 0;
+  await db.prepare('UPDATE bingo_state SET word_count = 50, leader_id = NULL, game_id = NULL, waiting_since = NULL, token = NULL, ai_claim = NULL, ai_request = NULL, ai_claim_until = NULL WHERE id = 1').run();
   for (const table of ['bingo_boards', 'bingo_games']) await db.prepare(`DELETE FROM ${table}`).run();
   await db.prepare("DELETE FROM notifications").run().catch(() => {});
   await db.prepare('DELETE FROM users').run().catch(() => {});
@@ -347,5 +348,38 @@ describe('bingo: between games', () => {
     await db.prepare("UPDATE users SET active = 0 WHERE id = 'siwon'").run();
     expect((await read('yeseo')).bingo).toMatchObject({ leader: null, canCreate: true });
     expect((await create('yeseo', 5, NOW, 'open')).bingo.game).toMatchObject({ number: 2, leader: { id: 'yeseo' }, lines: 5 });
+  });
+});
+
+describe('bingo: word count set by administrators', () => {
+  const grant = { id: 'admin', role: 'admin' as const, sessionHash: 'bingo-admin-session' };
+  beforeEach(async () => {
+    await db.prepare('INSERT OR REPLACE INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, 0)').bind(grant.sessionHash, grant.id, Date.now() + 86_400_000).run();
+  });
+
+  it('starts at the default, and a new count reaches the next game, the AI and the leader\'s own list', async () => {
+    expect(await readAdminBingoConfig(d1())).toEqual({ wordCount: BINGO_RULES.words });
+    const before = await read();
+    expect(before.bingo.wordCount).toBe(BINGO_RULES.words);
+    expect(await saveAdminBingoConfig(d1(), grant, { wordCount: 30 }, NOW)).toEqual({ wordCount: 30 });
+    const after = await read();
+    // Open screens see the change on their next poll.
+    expect(after.version).toBeGreaterThan(before.version);
+    expect(after.bingo.wordCount).toBe(30);
+    const opened = await create('min');
+    expect(asked).toEqual([30]);
+    expect(opened.bingo.game!.words).toHaveLength(30);
+    const change = await db.prepare("SELECT before_json, after_json FROM admin_changes WHERE target = 'bingo' ORDER BY rowid DESC LIMIT 1").first<{ before_json: string; after_json: string }>();
+    expect([JSON.parse(change!.before_json), JSON.parse(change!.after_json)]).toEqual([{ wordCount: 50 }, { wordCount: 30 }]);
+    await act('min', 'cancel', { gameId: opened.bingo.game!.id });
+    await rejects(act('siwon', 'create', { requestId: rid('manual-30'), topic: '과일', lines: 3, words: WORDS }), 400, 'INVALID_WORDS');
+    expect((await act('siwon', 'create', { requestId: rid('manual-30b'), topic: '과일', lines: 3, words: WORDS.slice(0, 30) })).bingo.game!.words).toHaveLength(30);
+  });
+
+  it('accepts only whole counts in range, and only from a signed-in administrator', async () => {
+    for (const wordCount of [24, 101, 30.5, '40', undefined]) await rejects(saveAdminBingoConfig(d1(), grant, { wordCount }, NOW), 400, 'INVALID_BINGO_CONFIG');
+    await rejects(saveAdminBingoConfig(d1(), { ...grant, role: 'player' as never }, { wordCount: 40 }, NOW), 403, 'ADMIN_ONLY');
+    await rejects(saveAdminBingoConfig(d1(), { ...grant, sessionHash: 'missing' }, { wordCount: 40 }, NOW), 403, 'ADMIN_ONLY');
+    expect(await readAdminBingoConfig(d1())).toEqual({ wordCount: 50 });
   });
 });
