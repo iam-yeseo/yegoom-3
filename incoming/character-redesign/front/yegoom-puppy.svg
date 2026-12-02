@@ -1,0 +1,51 @@
+<svg width="512" height="512" viewBox="0 0 400 400" role="img" aria-labelledby="puppy-title" xmlns="http://www.w3.org/2000/svg">
+  <title id="puppy-title">졸린 강아지</title>
+  <g id="puppy" transform="translate(200 -72)" stroke="#401F23" stroke-width="7.5" stroke-linejoin="round" stroke-linecap="round">
+    <g id="puppy-body">
+      <g id="puppy-arm-left">
+        <path d="M-50 321 C-76 327 -103 350 -103 375 C-103 394 -85 404 -66 395 L-43 370 Z" fill="#FFF1D5" stroke="#401F23" stroke-width="7.5" />
+      </g>
+      <g id="puppy-arm-right" transform="scale(-1 1)">
+        <path d="M-50 321 C-76 327 -103 350 -103 375 C-103 394 -85 404 -66 395 L-43 370 Z" fill="#FFF1D5" stroke="#401F23" stroke-width="7.5" />
+      </g>
+      <g id="puppy-torso">
+        <path d="M-66 323 Q0 300 66 323 L67 376 C87 418 79 444 39 444 C18 444 7 443 0 431 C-7 443 -18 444 -39 444 C-79 444 -87 418 -67 376 Z" fill="#FFF1D5" stroke="none" stroke-width="0" />
+        <path d="M-67 376 C-87 418 -79 444 -39 444 C-18 444 -7 443 0 431 C7 443 18 444 39 444 C79 444 87 418 67 376" fill="none" stroke="#401F23" stroke-width="7.5" />
+      </g>
+    </g>
+    <g id="puppy-head">
+      <g id="puppy-skull">
+        <path d="M-102 229 C-93 177 -47 160 0 160 C47 160 93 177 102 229 C111 276 108 311 90 330 C72 351 39 352 0 352 C-39 352 -72 351 -90 330 C-108 311 -111 276 -102 229 Z" fill="#FFF1D5" stroke="none" stroke-width="0" />
+        <g id="puppy-patch">
+          <path d="M23 162 C-3 192 2 241 29 269 Q54 289 101 275 L100 228 Q92 174 23 162 Z" fill="#FFC771" stroke="none" stroke-width="0" />
+        </g>
+        <path d="M-102 229 C-93 177 -47 160 0 160 C47 160 93 177 102 229 C111 276 108 311 90 330 C72 351 39 352 0 352 C-39 352 -72 351 -90 330 C-108 311 -111 276 -102 229 Z" fill="none" stroke="#401F23" stroke-width="8" />
+      </g>
+      <g id="puppy-ear-left">
+        <path d="M-65 178 C-94 181 -133 227 -151 277 C-166 318 -157 342 -131 345 C-101 348 -92 326 -91 295 C-90 257 -87 232 -77 211 Q-67 187 -65 178 Z" fill="#FFC771" stroke="none" stroke-width="0" />
+        <path d="M-65 178 C-94 181 -133 227 -151 277 C-166 318 -157 342 -131 345 C-101 348 -92 326 -91 295 C-90 257 -87 232 -77 211" fill="none" stroke="#401F23" stroke-width="7.5" />
+      </g>
+      <g id="puppy-ear-right" transform="scale(-1 1)">
+        <path d="M-65 178 C-94 181 -133 227 -151 277 C-166 318 -157 342 -131 345 C-101 348 -92 326 -91 295 C-90 257 -87 232 -77 211 Q-67 187 -65 178 Z" fill="#FFC771" stroke="none" stroke-width="0" />
+        <path d="M-65 178 C-94 181 -133 227 -151 277 C-166 318 -157 342 -131 345 C-101 348 -92 326 -91 295 C-90 257 -87 232 -77 211" fill="none" stroke="#401F23" stroke-width="7.5" />
+      </g>
+      <g id="puppy-face">
+        <g id="puppy-cheek-left">
+          <ellipse cx="-69" cy="302" rx="15" ry="10" fill="#FF9CB5" stroke="none" />
+        </g>
+        <g id="puppy-cheek-right" transform="scale(-1 1)">
+          <ellipse cx="-69" cy="302" rx="15" ry="10" fill="#FF9CB5" stroke="none" />
+        </g>
+        <g id="puppy-eye-left">
+          <path d="M-64 283 Q-43 287 -31 271" fill="none" stroke="#32191D" stroke-width="7" />
+        </g>
+        <g id="puppy-eye-right" transform="scale(-1 1)">
+          <path d="M-64 283 Q-43 287 -31 271" fill="none" stroke="#32191D" stroke-width="7" />
+        </g>
+        <g id="puppy-nose">
+          <ellipse cx="0" cy="284" rx="15" ry="9" fill="#32191D" stroke="none" />
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>
