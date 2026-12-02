@@ -1,5 +1,7 @@
 # 예굼방 캐릭터 8방향
 
+[정면 Lottie 5종과 GIF 미리보기](lottie/) · [부위별 움직임 예시](rigged/yegoom-motion.gif)
+
 ![캐릭터 5종의 8방향 비교](turnarounds/all-angles.png)
 
 [부위별 편집용 SVG 40개와 포즈 편집기](rigged/)에서 양팔과 양다리를 따로 움직일 수 있습니다. 아래의 `angles/`는 기존 정지 이미지입니다.
