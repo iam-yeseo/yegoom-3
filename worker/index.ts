@@ -41,7 +41,7 @@ export interface Env { DB: D1Database; ASSETS: Fetcher; STOCK_SEED_SECRET?: stri
 interface UserRow { id: string; username: string; display_name: string; password_hash: string; role: 'player' | 'admin'; active: number; shop_mascot: ShopMascot | null; character: ArtKey | null; photo_version: number | null; notices_read_json?: string | null }
 interface RoundRow { answer: string | null; hint: string; reveal_at: number | null; revealed_at: number | null; settings_json: string | null }
 interface PredictionRow { player_id: string; username: string; display_name: string; value: string; character: ArtKey | null; photo_version: number | null }
-interface ProfileRow { id: string; username: string; display_name: string; role: 'player' | 'admin'; active: number; character: ArtKey | null; photo_version: number | null }
+interface ProfileRow { id: string; username: string; display_name: string; shop_mascot: ShopMascot | null; role: 'player' | 'admin'; active: number; character: ArtKey | null; photo_version: number | null }
 interface BootstrapProfile extends ProfileRow { gold: number; weeklyScore: number; lottoTickets: number; speettoTickets: number; tagTickets: number; tag_grade: NicknameTagGrade | null; tag_text: string | null }
 interface UnsettledRound extends RoundRow { game_id: GameId; round_date: string }
 class HttpError extends Error {
@@ -337,7 +337,7 @@ async function readGames(db: D1Database, user: UserRow, ids: readonly GameId[], 
       FROM predictions p JOIN users u ON u.id = p.player_id LEFT JOIN user_photos photo ON photo.user_id = u.id
       WHERE p.game_id IN (${ids.map(() => '?').join(', ')}) AND p.round_date = ? ORDER BY p.updated_at, p.player_id`)
       .bind(...ids, date).all<PredictionRow & { game_id: GameId; role: 'player' | 'admin' }>(),
-    sharedProfiles ?? db.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.active, u.character,
+    sharedProfiles ?? db.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.active, u.character, u.shop_mascot,
         CASE WHEN p.user_id IS NOT NULL THEN u.photo_version ELSE NULL END AS photo_version
       FROM users u LEFT JOIN user_photos p ON p.user_id = u.id
       WHERE (u.active = 1 AND u.role = 'player') OR u.username IN (${ids.map(() => '?').join(', ')})
@@ -345,6 +345,7 @@ async function readGames(db: D1Database, user: UserRow, ids: readonly GameId[], 
   ]);
   return ids.map(id => {
     const identity = GAME_RULES[id];
+    const authorProfile = profiles.find(player => player.username.toLowerCase() === identity.author);
     const round = rounds.results.find(row => row.game_id === id)!;
     const rules = JSON.parse(round.settings_json!) as PredictionRules;
     const revealed = round.answer != null && (round.revealed_at != null || (round.reveal_at != null && round.reveal_at <= now.getTime()));
@@ -359,7 +360,8 @@ async function readGames(db: D1Database, user: UserRow, ids: readonly GameId[], 
         .map(player => ({ playerId: player.id, username: player.username, displayName: player.display_name,
           photoVersion: player.photo_version, submitted: submitted.has(player.id) })),
       id, title: identity.title, authorUsername: identity.author,
-      authorDisplayName: profiles.find(player => player.username.toLowerCase() === identity.author)?.display_name ?? identity.author,
+      authorDisplayName: authorProfile?.display_name ?? identity.author,
+      authorMascot: resolveShopMascot(authorProfile?.shop_mascot, authorProfile?.character),
       rules, photo: id === 'luck' && (revealed || author) && round.luck_photo_version != null
         ? { url: luckPhotoUrl(date, round.luck_photo_version), version: round.luck_photo_version } : null,
       deadline: rules.deadline, roundDate: date,
@@ -483,7 +485,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
   await settleDueLotto(env.DB, now);
   // Keep inactive authors' names available while excluding them from current
   // participants/standings. Historical result participants are read separately.
-  const profiles = env.DB.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.active, u.character,
+  const profiles = env.DB.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.active, u.character, u.shop_mascot,
       CASE WHEN p.user_id IS NOT NULL THEN u.photo_version ELSE NULL END AS photo_version,
       COALESCE(b.gold, 0) AS gold, COALESCE(b.lotto_tickets, 0) AS lottoTickets, COALESCE(b.speetto_tickets, 0) AS speettoTickets,
       COALESCE(b.tag_tickets, 0) AS tagTickets,

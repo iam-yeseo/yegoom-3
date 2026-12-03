@@ -10,7 +10,7 @@ declare const lottie: {
   loadAnimation(options: {
     container: Element;
     renderer: 'svg';
-    loop: false;
+    loop: boolean;
     autoplay: false;
     animationData: unknown;
   }): Animation;

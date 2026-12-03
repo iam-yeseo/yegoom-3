@@ -72,45 +72,16 @@ test('mobile and desktop previews render all game screens without errors or over
   expect(errors).toEqual([]);
 });
 
-test('preview heroes greet only before the answer is revealed', async ({ page }, testInfo) => {
-  type HeroHistory = { states: string[]; startedAt: number };
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.addInitScript(() => {
-    const observed = window as typeof window & { heroHistory: HeroHistory };
-    observed.heroHistory = { states: [], startedAt: 0 };
-    new MutationObserver(() => {
-      const state = document.querySelector('.hero-character')?.getAttribute('data-state');
-      const history = observed.heroHistory;
-      if (state && state !== history.states.at(-1)) {
-        if (!history.states.length) history.startedAt = performance.now();
-        history.states.push(state);
-      }
-    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-state'] });
-  });
-  const states = () => page.evaluate(() =>
-    (window as typeof window & { heroHistory: HeroHistory }).heroHistory.states,
-  );
-
-  await page.goto('/#/preview/game/offwork');
-  await page.locator('.hero-character').waitFor({ state: 'attached' });
-  await expect.poll(() => page.evaluate(() => {
-    const history = (window as typeof window & { heroHistory: HeroHistory }).heroHistory;
-    return history.states.length ? performance.now() - history.startedAt : 0;
-  }), { timeout: 2000, intervals: [50] }).toBeGreaterThanOrEqual(1500);
-  expect(await states()).not.toContain('greet');
-  await expect.poll(states, { timeout: 2500, intervals: [50] }).toEqual(['idle', 'jump', 'idle']);
-  const offwork = await states();
-
-  // A full navigation gives the open round its own observer and history.
-  await page.goto('about:blank');
-  await page.goto('/#/preview/game/wake');
-  await page.locator('.hero-character').waitFor({ state: 'attached' });
-  await expect.poll(states, { timeout: 1500, intervals: [50] }).toContain('greet');
-  await expect.poll(states, { timeout: 4000, intervals: [50] }).toEqual(['idle', 'greet', 'idle']);
-  await testInfo.attach('hero-state-history', {
-    body: JSON.stringify({ offwork, wake: await states() }, null, 2),
-    contentType: 'application/json',
-  });
+test('preview prediction scenes use the current round state', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const [id, action] of [['offwork', 'commute'], ['wake', 'sleep'], ['luck', 'sleep']]) {
+    await page.goto(`/#/preview/game/${id}`);
+    const hero = page.locator('.prediction-hero .prediction-mascot');
+    const poster = hero.locator('.game-motion-still');
+    await expect(poster).toHaveAttribute('src', new RegExp(`/motions/stills/daily-${action}-(bear|rabbit|fox|cat|puppy)\\.svg$`));
+    await expect.poll(() => poster.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await expect(hero.locator('svg')).toHaveCount(0);
+  }
 });
 
 async function fillTime(page: Page, hour: string, minute: string, second: string) {
@@ -184,8 +155,7 @@ test('preview seconds, history and help work without API access at both target w
   await page.getByText('게임 방법', { exact: true }).click();
   await expect(help.getByRole('row', { name: '10점 차이 이내 2점' })).toBeVisible();
   await expect(help.getByRole('row', { name: '정확히 일치 15점' })).toBeVisible();
-  // Reduced motion has no indefinitely repeating sprite animations.
-  expect(await page.locator('.hero-character').evaluate(element => element.getAnimations().some(animation => animation.effect?.getTiming().iterations === Infinity))).toBe(false);
+  await expect(page.locator('.prediction-hero .prediction-mascot .game-motion-stage svg')).toHaveCount(0);
   for (const route of ['/preview', '/preview/ranking']) {
     await page.goto(`/#${route}`);
     await expect(page.locator('.reward-chip')).toHaveCount(0);
@@ -263,6 +233,12 @@ test('wake author confirms once, shows the server clock and cannot undo the reve
   await expect(page.locator('.author-date')).toContainText('2026년 10월 30일');
   await expect(page.locator('.wake-clock')).toHaveText(/09시 00분 \d{2}초/);
   await expect(page.getByRole('spinbutton')).toHaveCount(0);
+  const hero = page.locator('.prediction-hero .prediction-mascot');
+  const poster = hero.locator('.game-motion-still');
+  const mascot = (await snapshot(page)).games.find(game => game.id === 'wake')!.authorMascot;
+  const sleeping = `/motions/stills/daily-sleep-${mascot}.svg`;
+  const awake = `/motions/stills/daily-wake-${mascot}.svg`;
+  await expect(poster).toHaveAttribute('src', sleeping);
   await captureWidths(page, 'authenticated-wake-author', info);
   await page.getByRole('button', { name: '기상했어요', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '기상 시각을 공개할까요?' });
@@ -271,11 +247,21 @@ test('wake author confirms once, shows the server clock and cannot undo the reve
   expect((await snapshot(page)).games.find(game => game.id === 'wake')?.answer).toBeNull();
   await dialog.getByRole('button', { name: '취소', exact: true }).click();
   await expect(dialog).not.toBeVisible();
+  await expect(poster).toHaveAttribute('src', sleeping);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.getByRole('button', { name: '기상했어요', exact: true }).click();
   await dialog.getByRole('button', { name: '기상 시각 확정', exact: true }).click();
   await expect(page.locator('.answer-number')).toHaveText('09시 00분 00초');
   await expect(page.getByRole('button', { name: '기상했어요', exact: true })).toHaveCount(0);
+  await expect(poster).toHaveAttribute('src', awake);
+  await hero.scrollIntoViewIfNeeded();
+  await expect(hero.locator('.game-motion-stage[data-ready] svg')).toBeVisible();
   await page.reload();
+  await expect(poster).toHaveAttribute('src', awake);
+  await hero.scrollIntoViewIfNeeded();
+  await expect.poll(() => poster.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect(poster).toHaveCSS('opacity', '1');
+  await expect(hero.locator('svg')).toHaveCount(0);
   await expect(page.locator('.answer-number')).toHaveText('09시 00분 00초');
   await expect(page.getByRole('button', { name: '기상했어요', exact: true })).toHaveCount(0);
 });

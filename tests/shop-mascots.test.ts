@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
+import { previewGame } from '../src/sample';
 import { ART_KEYS } from '../shared/characters';
 import { isShopMascot, resolveShopMascot, SHOP_MASCOTS } from '../shared/shop-mascots';
 
@@ -22,6 +23,14 @@ describe('shop mascot selection', () => {
     for (const avatar of [...ART_KEYS.filter(key => key !== 'bunny' && key !== 'cat'), null]) {
       expect(resolveShopMascot(undefined, avatar)).toBe('bear');
     }
+  });
+
+  it('shows the prediction author’s choice to a preview player with another mascot', () => {
+    const mascots = { min: 'puppy', siwon: 'fox', yeseo: 'rabbit' } as const;
+    expect(previewGame('wake', undefined, mascots).authorMascot).toBe('puppy');
+    expect(previewGame('offwork', undefined, mascots).authorMascot).toBe('fox');
+    expect(previewGame('luck', undefined, mascots).authorMascot).toBe('rabbit');
+    expect(previewGame('offwork', undefined, { yeseo: 'fox' }).authorMascot).toBe('cat');
   });
 
   it('migrates existing accounts and stores the five choices independently of their avatars', () => {

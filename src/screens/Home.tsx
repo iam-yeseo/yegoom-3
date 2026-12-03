@@ -1,3 +1,5 @@
+import { predictionScene } from "../prediction-scene";
+import { DEFAULT_SHOP_MASCOT } from "../../shared/shop-mascots";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ATTENDANCE_RULES, attendanceRewardLabel, CATCHMIND_RULES, KUJI_RULES, LOTTO_RULES, NICKNAME_TAG_RULES, PLAY_RULES, SLOT_RULES } from "../../shared/balance";
 import { usePlayClosed } from "../play-window";
@@ -116,12 +118,15 @@ function left(deadline: string, roundDate: string) {
   return h ? `${h}시간 ${minutes % 60}분 남음` : `${minutes}분 남음`;
 }
 function predictionRow(game: GameState, me: string): GameRow {
+  const mascot = game.authorMascot ?? DEFAULT_SHOP_MASCOT;
+  const { action } = predictionScene(game.id, Boolean(game.dayOff) || !game.rules.enabled, game.phase === "revealed", game.answerEntered);
   const unit = (value: string | null) =>
     value === null ? "" : game.id === "luck" ? `${value}점` : formatTimeSeconds(value);
   const row = {
     path: `/game/${game.id}`,
     name: game.title,
     icon: icons[game.id],
+    image: { src: `/motions/stills/daily-${action}-${mascot}.svg`, tint: art[icons[game.id]].tint },
   };
   if (game.dayOff) return { ...row, chip: "rest", sub: "월요일에 다시 열려요", right: "" };
   if (!game.rules.enabled) return { ...row, chip: "off", sub: "오늘은 이 게임을 쉬어요", right: "" };

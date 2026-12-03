@@ -33,7 +33,6 @@
 }
 .kuji-ticket-motion { display: block; }
 .kuji-ticket-motion > .game-motion { width: 100%; }
-.game-motion.prediction-reaction { width: 64px; aspect-ratio: 400 / 288; }
 .pg-result-picture > .catchmind-answer-chip {
   max-width: calc(100% - 16px);
   min-height: 48px;

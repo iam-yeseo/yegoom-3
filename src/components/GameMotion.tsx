@@ -1,12 +1,13 @@
 import { useEffect, useRef } from 'react';
 import './game-motion.css';
 
-/** Decorative, one-shot game feedback. Remount with a new key to replay for a new event. */
-export function GameMotion({ name, className = '' }: { name: string; className?: string }) {
+/** One-shot reactions hold their last pose. Ambient scenes can loop while visible. */
+type GameMotionProps = { name: string; className?: string; loop?: boolean; still?: boolean };
+export function GameMotion({ name, className = '', loop = false, still = false }: GameMotionProps) {
   const stage = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const container = stage.current;
-    if (!container) return;
+    if (!container || still) return;
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
     const onScreen = 'IntersectionObserver' in window;
     let visible = !onScreen;
@@ -40,7 +41,7 @@ export function GameMotion({ name, className = '' }: { name: string; className?:
       });
       Promise.all([import('../vendor/lottie-light.js'), data]).then(([{ default: player }, json]) => {
         if (controller.signal.aborted) return;
-        animation = player.loadAnimation({ container: container!, renderer: 'svg', loop: false, autoplay: false, animationData: json });
+        animation = player.loadAnimation({ container: container!, renderer: 'svg', loop, autoplay: false, animationData: json });
         const ready = () => {
           if (controller.signal.aborted) return;
           container!.setAttribute('data-ready', '');
@@ -72,7 +73,7 @@ export function GameMotion({ name, className = '' }: { name: string; className?:
       document.removeEventListener('visibilitychange', update);
       reset();
     };
-  }, [name]);
+  }, [name, loop, still]);
 
   return <span className={`game-motion ${className}`} aria-hidden="true">
     <span className="game-motion-stage" ref={stage} />

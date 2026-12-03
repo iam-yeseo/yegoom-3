@@ -64,6 +64,8 @@ export interface GameState {
   title: string;
   authorUsername: string;
   authorDisplayName: string;
+  /** Mascot chosen by the round's author, shared by every viewer. */
+  authorMascot: ShopMascot;
   photo: PhotoMetadata | null;
   deadline: string;
   roundDate: string;

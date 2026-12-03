@@ -266,7 +266,7 @@ export function Profile({
         </section>
         <section className="card shop-mascot-picker" aria-label="상점 캐릭터" aria-busy={mascotBusy}>
           <h2>상점 캐릭터</h2>
-          <p>상점에서 복권을 뽑고 슬롯을 돌릴 때 함께할 친구를 골라 주세요.</p>
+          <p>상점과 내가 출제하는 기상·퇴근·행운점수 게임에 등장할 친구를 골라 주세요.</p>
           <div className="shop-mascot-options">
             {SHOP_MASCOTS.map(choice => (
               <button key={choice} type="button" aria-pressed={choice === shopMascot} disabled={mascotBusy}

@@ -751,6 +751,38 @@ describe('Worker and D1 integration', () => {
     });
 
 
+    it('returns each prediction author’s selected mascot independently of the viewer on every read', async () => {
+      const min = await login('min');
+      const siwon = await login('siwon');
+      const yeseo = await login('yeseo');
+      const select = async (cookie: string, expectedUserId: string, shopMascot: string) => {
+        const response = await request('/api/me/shop-mascot', { cookie, method: 'PUT', body: { expectedUserId, shopMascot } });
+        expect(response.status).toBe(200);
+      };
+      await select(min.cookie, 'min', 'puppy');
+      await select(yeseo.cookie, 'yeseo', 'rabbit');
+      const legacy = await request('/api/me/character', { cookie: siwon.cookie, method: 'PUT', body: { character: 'cat' } });
+      expect(legacy.status).toBe(200);
+      const expected = { wake: 'puppy', offwork: 'cat', luck: 'rabbit' };
+      for (const [id, cookie] of [['min', min.cookie], ['yeseo', yeseo.cookie]]) {
+        const full = await bootstrap(cookie);
+        const poll = await worker.dispatchFetch(ORIGIN + '/api/bootstrap', { headers: { cookie, 'X-Bootstrap-Summary-For': id } });
+        expect(poll.status).toBe(200);
+        const summary = await poll.json() as BootstrapResponse;
+        expect(summary).not.toHaveProperty('ledger');
+        expect(summary.games).toEqual(full.games);
+        expect(Object.fromEntries(full.games.map(game => [game.id, game.authorMascot]))).toEqual(expected);
+        for (const game of full.games) {
+          const single = await request('/api/games/' + game.id, { cookie });
+          expect(single.status).toBe(200);
+          expect((await single.json() as GameResponse).game.authorMascot).toBe(expected[game.id]);
+        }
+      }
+      await select(yeseo.cookie, 'yeseo', 'fox');
+      const { games } = await bootstrap(yeseo.cookie);
+      expect(Object.fromEntries(games.map(game => [game.id, game.authorMascot]))).toEqual({ ...expected, luck: 'fox' });
+    });
+
     it('bounds authenticated polling queries and rows as historical ledgers grow', async () => {
       const measurements: { clockKst: string; historicalRowsPerLedger: number; route: string; prepares: number; queries: number; bindingCalls: number; rowsRead: number; rowsWritten: number }[] = [];
       const previous = JSON.parse(readFileSync(new URL('../docs/free-plan-measurements.json', import.meta.url), 'utf8')) as { after: typeof measurements };
