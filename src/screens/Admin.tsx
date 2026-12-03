@@ -242,7 +242,7 @@ function BingoCard({ config, disabled, onSave }: { config: AdminBingoConfig; dis
   }
   return <section className="card admin-claw-card" aria-label="빙고 운영 설정">
     <button className="admin-card-toggle" type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(value => !value)}>
-      <span className="admin-card-art"><Character artKey="axolotl" /></span><span className="admin-card-title"><strong>빙고</strong><span>AI가 만드는 단어 수 {config.wordCount}개</span></span><span className="admin-card-chevron" aria-hidden="true">{open ? "−" : "+"}</span>
+      <span className="admin-card-art"><img src="/art/tiles/bingo.svg" alt="" width="54" height="54" /></span><span className="admin-card-title"><strong>빙고</strong><span>AI가 만드는 단어 수 {config.wordCount}개</span></span><span className="admin-card-chevron" aria-hidden="true">{open ? "−" : "+"}</span>
     </button>
     <div className="admin-card-badges"><span className="pill peach">다음 판부터 적용</span></div>
     <div id={panel} hidden={!open}>

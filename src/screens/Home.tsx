@@ -25,7 +25,6 @@ import {
   Coin,
   SectionTitle,
   art,
-  artSrc,
   useRepresentativeMascot,
   useDisplayNameLookup,
   type ArtKey,
@@ -92,7 +91,7 @@ interface GameRow {
   name: string;
   icon: ArtKey;
   /** A picture of its own instead of a character, with the colour behind it. */
-  image?: { src: string; tint: string };
+  image: { src: string; tint: string };
   chip: ChipKind;
   sub: string;
   right: string;
@@ -266,9 +265,8 @@ function GameRowButton({ row, go }: { row: GameRow; go: Go }) {
   useOnChange(label, () => flip(chip.current));
   return (
           <button className="card game-row" onClick={() => go(row.path)}>
-            <span className="game-row-icon" style={{ background: row.image?.tint ?? art[row.icon].tint }}>
-              <img className="character" src={row.image?.src ?? artSrc(row.icon)} alt=""
-                onError={event => { const fallback = artSrc(row.icon); if (row.image && !event.currentTarget.src.endsWith(fallback)) event.currentTarget.src = fallback; }} />
+            <span className="game-row-icon" style={{ background: row.image.tint }}>
+              <img className="character" src={row.image.src} alt="" />
             </span>
             <span className="game-row-text">
               <strong>{row.name}</strong>
