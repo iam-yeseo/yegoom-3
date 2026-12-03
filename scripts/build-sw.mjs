@@ -43,7 +43,7 @@ for (const file of (await walk(dir)).sort()) {
   const url = path === 'index.html' ? '/' : '/' + path;
   revisions[url] = createHash('sha256').update(await readFile(file)).digest('hex').slice(0, 16);
   const loginPoster = /^\/motions\/stills\/login-wait-[^/]+\.svg$/.test(url);
-  const clawDoll = /^\/claw\/dolls\/doll-\d+\.svg$/.test(url);
+  const clawDoll = /^\/claw\/dolls\/doll-\d+\.webp$/.test(url);
   if (loginPoster || clawDoll || url.startsWith('/icons/') || /^\/characters\/sprites\/[^/]+-idle\.webp$/.test(url)) shell.add(url);
 }
 

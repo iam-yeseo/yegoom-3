@@ -9,7 +9,7 @@ export interface RenderScene {
   board: Board | null;
   prizeFlashUntil: number;
 }
-export const dollSrc = (type: number) => `/claw/dolls/doll-${type}.svg`;
+export const dollSrc = (type: number) => `/claw/dolls/doll-${type}.webp`;
 
 /** Original cabinet geometry and doll layering, drawn with the app palette. */
 export function createRenderer(canvas: HTMLCanvasElement, onInvalidate: () => void = () => {}) {

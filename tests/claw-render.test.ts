@@ -98,7 +98,13 @@ describe('claw renderer caches only reusable artwork and calculations', () => {
     expect(copied(resized[3]).slice(1, 5)).toEqual([0, 0, 1000, 37]);
   });
 
-  it('reuses flat sprites across repeated frames and changed doll objects', async () => {
+  it('loads the original WebP dolls for every prize type', async () => {
+    await mount();
+    const urls = sprites.map(sprite => sprite.src).filter(url => url.startsWith('/claw/dolls/'));
+    expect(urls).toEqual(Array.from({ length: physics.DOLL_TYPES }, (_, i) => `/claw/dolls/doll-${i + 1}.webp`));
+  });
+
+  it('reuses doll sprites across repeated frames and changed doll objects', async () => {
     const { node } = await mount(), current = scene();
     renderer!.draw(0, current);
     const allocated = surfaces.length;
