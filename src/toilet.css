@@ -17,7 +17,7 @@
 
 /* The scene: the toilet, a poop dropping in, a flush swirl, the burst. */
 .toilet-scene { position: relative; display: grid; place-items: end center; height: 290px; overflow: hidden; border-radius: 20px; background: #eaf3fa; }
-/* Every toilet frame is cut to the same anchor (scripts/prepare-toilet-art.py), so at one width they line up. */
+/* Every toilet frame is cut to the same anchor, so at one width they line up. */
 .toilet-art { display: block; width: 190px; height: auto; }
 .toilet-art.is-small { width: 120px; height: 120px; margin: 0 auto; }
 .toilet-emoji { display: grid; place-items: end center; font-size: 132px; line-height: 1; }
