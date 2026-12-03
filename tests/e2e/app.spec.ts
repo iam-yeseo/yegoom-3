@@ -83,7 +83,9 @@ test('mobile and desktop previews render all game screens without errors or over
         const appWidth = await page.locator('.app-shell').evaluate(element => element.getBoundingClientRect().width);
         expect(appWidth).toBe(560);
         if (route === '/preview/play/claw') {
-          expect(await page.locator('.pg-machine').evaluate(element => element.getBoundingClientRect().width)).toBe(appWidth - 32);
+          // Inside the shell's side borders, less the machine's 16px margins.
+          const innerWidth = await page.locator('.app-shell').evaluate(element => element.clientWidth);
+          expect(await page.locator('.pg-machine').evaluate(element => element.getBoundingClientRect().width)).toBe(innerWidth - 32);
         }
         if (await page.locator('.tabbar:not([hidden])').count()) {
           expect(await page.locator('.tabbar:not([hidden])').evaluate(element => element.getBoundingClientRect().width)).toBe(appWidth);

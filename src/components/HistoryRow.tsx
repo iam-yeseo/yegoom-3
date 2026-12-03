@@ -38,7 +38,7 @@ export function HistoryRow({ icon, leading, title, detail, amount, unit }: {
 }) {
   return <div className="history-row">
     {leading ?? (icon && <span className="history-icon">
-      <img src={icon} alt="" width={34} height={34} loading="lazy" />
+      <img src={icon} alt="" width={34} height={34} />
     </span>)}
     <span className="history-text">
       <strong>{title}</strong>
