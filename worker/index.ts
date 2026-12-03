@@ -521,7 +521,8 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
   const players = roster.filter(player => player.role === 'player' && player.active === 1)
     .sort((left, right) => right.weeklyScore - left.weeklyScore)
     .map(player => ({ id: player.id, username: player.username, displayName: player.display_name,
-      character: player.character ?? defaultCharacter(player.username), photoVersion: player.photo_version, weeklyScore: player.weeklyScore, tag: tagOf(player) }));
+      character: player.character ?? defaultCharacter(player.username), shopMascot: resolveShopMascot(player.shop_mascot, player.character),
+      photoVersion: player.photo_version, weeklyScore: player.weeklyScore, tag: tagOf(player) }));
   const summary: BootstrapSummary = { user: userView(user, viewer), players, games, attendance,
     inventory: { lottoTickets: viewer?.lottoTickets ?? 0, speettoTickets: viewer?.speettoTickets ?? 0, tagTickets: viewer?.tagTickets ?? 0 }, dailyFree,
     kuji, lottoNotice, catchmind, claw, freethrow, santa, subway, arcade, bingo, toilet, launchGift, notifications, noticesRead: parseNoticesRead(user.notices_read_json),
@@ -897,7 +898,7 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     if (request.method !== 'PUT') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
     const input = await body(request);
     if (input.expectedUserId !== user.id) throw new HttpError(409, 'ACCOUNT_CHANGED', '로그인한 계정이 바뀌었어요. 화면을 새로고침해 주세요.');
-    if (!isShopMascot(input.shopMascot)) throw new HttpError(400, 'INVALID_SHOP_MASCOT', '상점 캐릭터를 다시 골라 주세요.');
+    if (!isShopMascot(input.shopMascot)) throw new HttpError(400, 'INVALID_SHOP_MASCOT', '대표 캐릭터를 다시 골라 주세요.');
     const updated = await env.DB.prepare('UPDATE users SET shop_mascot = ? WHERE id = ? AND active = 1 RETURNING *')
       .bind(input.shopMascot, user.id).first<UserRow>();
     if (!updated) throw new HttpError(401, 'UNAUTHENTICATED', '다시 로그인해 주세요.');

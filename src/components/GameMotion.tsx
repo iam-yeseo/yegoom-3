@@ -2,9 +2,17 @@ import { useEffect, useRef } from 'react';
 import './game-motion.css';
 
 /** One-shot reactions hold their last pose. Ambient scenes can loop while visible. */
-type GameMotionProps = { name: string; className?: string; loop?: boolean; still?: boolean };
-export function GameMotion({ name, className = '', loop = false, still = false }: GameMotionProps) {
+type GameMotionProps = {
+  name: string;
+  className?: string;
+  loop?: boolean;
+  still?: boolean;
+  onDone?: () => void;
+};
+export function GameMotion({ name, className = '', loop = false, still = false, onDone }: GameMotionProps) {
   const stage = useRef<HTMLSpanElement>(null);
+  const onDoneRef = useRef(onDone);
+  useEffect(() => { onDoneRef.current = onDone; }, [onDone]);
   useEffect(() => {
     const container = stage.current;
     if (!container || still) return;
@@ -14,6 +22,19 @@ export function GameMotion({ name, className = '', loop = false, still = false }
     let request: AbortController | undefined;
     let animation: ReturnType<typeof import('../vendor/lottie-light.js')['default']['loadAnimation']> | undefined;
 
+    let finished = false;
+    let posterTimer: number | undefined;
+    function finish() {
+      if (finished) return;
+      finished = true;
+      onDoneRef.current?.();
+    }
+    function showPoster() {
+      reset();
+      if (!loop && onDoneRef.current && posterTimer === undefined) {
+        posterTimer = window.setTimeout(finish, 250);
+      }
+    }
     function reset() {
       request?.abort();
       request = undefined;
@@ -24,10 +45,12 @@ export function GameMotion({ name, className = '', loop = false, still = false }
 
     function update() {
       if (preference.matches) {
-        reset();
+        showPoster();
         return;
       }
-      if (!visible || document.hidden) {
+      window.clearTimeout(posterTimer);
+      posterTimer = undefined;
+      if (finished || !visible || document.hidden) {
         animation?.pause();
         return;
       }
@@ -48,14 +71,15 @@ export function GameMotion({ name, className = '', loop = false, still = false }
           if (visible && !document.hidden) animation?.play();
         };
         const failed = () => {
-          if (!controller.signal.aborted) reset();
+          if (!controller.signal.aborted) showPoster();
         };
+        if (!loop && onDoneRef.current) animation.addEventListener('complete', finish);
         animation.addEventListener('DOMLoaded', ready);
         animation.addEventListener('data_failed', failed);
         animation.addEventListener('error', failed);
         if (animation.isLoaded) ready();
       }).catch(() => {
-        if (!controller.signal.aborted) reset();
+        if (!controller.signal.aborted) showPoster();
       });
     }
 
@@ -68,6 +92,8 @@ export function GameMotion({ name, className = '', loop = false, still = false }
     document.addEventListener('visibilitychange', update);
     update();
     return () => {
+      finished = true;
+      window.clearTimeout(posterTimer);
       observer?.disconnect();
       preference.removeEventListener('change', update);
       document.removeEventListener('visibilitychange', update);
@@ -75,7 +101,7 @@ export function GameMotion({ name, className = '', loop = false, still = false }
     };
   }, [name, loop, still]);
 
-  return <span className={`game-motion ${className}`} aria-hidden="true">
+  return <span className={`game-motion ${className}`} aria-hidden="true" data-motion={name}>
     <span className="game-motion-stage" ref={stage} />
     <img className="game-motion-still" src={`/motions/stills/${name}.svg`} alt="" draggable={false} />
   </span>;

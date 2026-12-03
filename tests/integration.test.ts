@@ -760,10 +760,12 @@ describe('Worker and D1 integration', () => {
         expect(response.status).toBe(200);
       };
       await select(min.cookie, 'min', 'puppy');
+      expect(await db.prepare("SELECT COUNT(*) FROM achievements WHERE user_id = 'min' AND key = 'character'").first('COUNT(*)')).toBe(1);
       await select(yeseo.cookie, 'yeseo', 'rabbit');
       const legacy = await request('/api/me/character', { cookie: siwon.cookie, method: 'PUT', body: { character: 'cat' } });
       expect(legacy.status).toBe(200);
       const expected = { wake: 'puppy', offwork: 'cat', luck: 'rabbit' };
+      const expectedPlayers = { min: 'puppy', siwon: 'cat', yeseo: 'rabbit' };
       for (const [id, cookie] of [['min', min.cookie], ['yeseo', yeseo.cookie]]) {
         const full = await bootstrap(cookie);
         const poll = await worker.dispatchFetch(ORIGIN + '/api/bootstrap', { headers: { cookie, 'X-Bootstrap-Summary-For': id } });
@@ -771,6 +773,10 @@ describe('Worker and D1 integration', () => {
         const summary = await poll.json() as BootstrapResponse;
         expect(summary).not.toHaveProperty('ledger');
         expect(summary.games).toEqual(full.games);
+        expect(summary.players).toEqual(full.players);
+        expect(Object.fromEntries(full.players.map(player => [player.username, player.shopMascot]))).toEqual(expectedPlayers);
+        const ranking = await (await request('/api/ranking?period=week', { cookie })).json() as RankingResponse;
+        expect(Object.fromEntries(ranking.standings.map(player => [player.username, player.shopMascot]))).toEqual(expectedPlayers);
         expect(Object.fromEntries(full.games.map(game => [game.id, game.authorMascot]))).toEqual(expected);
         for (const game of full.games) {
           const single = await request('/api/games/' + game.id, { cookie });
@@ -779,7 +785,8 @@ describe('Worker and D1 integration', () => {
         }
       }
       await select(yeseo.cookie, 'yeseo', 'fox');
-      const { games } = await bootstrap(yeseo.cookie);
+      const { games, players } = await bootstrap(min.cookie);
+      expect(players.find(player => player.id === 'yeseo')?.shopMascot).toBe('fox');
       expect(Object.fromEntries(games.map(game => [game.id, game.authorMascot]))).toEqual({ ...expected, luck: 'fox' });
     });
 
@@ -2063,6 +2070,8 @@ describe('Worker and D1 integration', () => {
       await seed(db);
       await db.prepare(`INSERT INTO users (id, username, display_name, password_hash, role, active) VALUES ('gone', 'gone', '떠난 사람', ?, 'player', 0)`).bind(passwordHash).run();
       await score(db, 'r-gone', 'gone', 7, 'claw:doll:p2:score', `${TODAY}T04:00:00.000Z`, '2026-10-26');
+      await db.prepare("UPDATE users SET shop_mascot = 'fox' WHERE id = 'gone'").run();
+      await db.prepare("UPDATE users SET character = 'bunny' WHERE id = 'yeseo'").run();
       const { cookie } = await login('yeseo');
       const read = async (period: string) => {
         const response = await request(`/api/ranking?period=${period}`, { cookie });
@@ -2070,7 +2079,10 @@ describe('Worker and D1 integration', () => {
         expect(response.headers.get('cache-control')).toBe('no-store');
         return response.json() as Promise<RankingResponse>;
       };
+      await uploadProfile(cookie);
       const day = await read('day');
+      expect(day.history.find(entry => entry.userId === 'gone')).toMatchObject({ shopMascot: 'fox', photoVersion: null });
+      expect(day.history.find(entry => entry.userId === 'yeseo')).toMatchObject({ shopMascot: 'rabbit', photoVersion: 1 });
       expect(day.range).toEqual({ start: TODAY, end: TODAY });
       expect(day.standings.map(entry => [entry.username, entry.score])).toEqual([['yeseo', 30], ['min', 0], ['siwon', 0]]);
       expect(day.buckets.map(bucket => [bucket.key, bucket.score])).toEqual([['wake', 25], ['claw', 5]]);

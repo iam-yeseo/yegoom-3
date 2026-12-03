@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ART_KEYS, defaultCharacter, isArtKey, type ArtKey } from "../../shared/characters";
+import { resolveShopMascot, type ShopMascot } from "../../shared/shop-mascots";
 import { anim, useOnChange } from "../motion";
 import "../profile-photo.css";
 import "../nickname-tags.css";
@@ -14,6 +15,8 @@ export interface ProfileDirectoryEntry {
   username: string;
   displayName: string;
   photoVersion: number | null;
+  shopMascot?: ShopMascot;
+  character?: ArtKey | null;
   /** Only preview stores local data URLs; signed-in photos use versioned URLs. */
   photoUrl?: string | null;
   /** The equipped nickname tag, shown before the nickname everywhere. */
@@ -25,6 +28,12 @@ export function ProfileDirectoryProvider({ profiles, preview, children }: { prof
 }
 export function useProfile(username: string) {
   return useContext(ProfileDirectory).profiles.find(profile => profile.username === username);
+}
+/** The roster updates immediately when the account changes its choice. Entries
+ * outside the active roster (such as a former player's score) carry their own. */
+export function useRepresentativeMascot(username: string, fallback?: ShopMascot): ShopMascot {
+  const profile = useProfile(username);
+  return resolveShopMascot(profile?.shopMascot ?? fallback, profile?.character);
 }
 /** Text form of a player's name: the equipped tag phrase, a space, then the nickname
  * ("반짝이는 시원"). Tags are adjectives, so sentences read naturally with "님" appended.
@@ -346,6 +355,8 @@ export function Avatar({
   userId,
   photoVersion,
   nameFormat = "honorific",
+  representative = false,
+  mascot,
   size = 40,
   radius = "50%",
 }: {
@@ -354,6 +365,8 @@ export function Avatar({
   userId?: string;
   photoVersion?: number | null;
   nameFormat?: "honorific" | "plain";
+  representative?: boolean;
+  mascot?: ShopMascot;
   size?: number;
   radius?: string;
 }) {
@@ -361,6 +374,7 @@ export function Avatar({
   const key = artKey ?? chosen;
   const directory = useContext(ProfileDirectory);
   const profile = directory.profiles.find(person => person.username === username || person.id === userId);
+  const selected = resolveShopMascot(profile?.shopMascot ?? mascot, profile?.character ?? artKey);
   const id = profile?.id ?? userId;
   const version = profile ? profile.photoVersion : photoVersion;
   const source = directory.preview ? profile?.photoUrl : id && version ? `/api/users/${encodeURIComponent(id)}/photo?v=${version}` : null;
@@ -368,16 +382,17 @@ export function Avatar({
   return (
     <span
       className="avatar"
-      data-character={key}
+      data-character={representative ? selected : key}
       style={{
         width: size,
         height: size,
         borderRadius: radius,
-        background: art[key].tint,
+        background: representative ? "var(--surface, #fff)" : art[key].tint,
       }}
     >
       {source && source !== failedSource
         ? <img className="avatar-photo" src={source} alt={profile ? `${(nameFormat === 'plain' ? plainName : honorific)(profile.displayName)} 프로필 사진` : "프로필 사진"} onError={() => setFailedSource(source)} />
+        : representative ? <img src={`/motions/portraits/${selected}.svg`} alt="" width={size} height={size} draggable={false} />
         : <Character artKey={key} />}
     </span>
   );

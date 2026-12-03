@@ -31,7 +31,7 @@ import { ApiFailure, api } from "./api";
 import { markLottoSeen, markViewedLottoDraw } from "./lotto-notice";
 import { anim } from "./motion";
 import { isShopMascot, resolveShopMascot, type ShopMascot } from "../shared/shop-mascots";
-import { ProfileDirectoryProvider, CharacterProvider, CharacterSprite, TabBar, tabs, readLegacyCharacter, clearLegacyCharacter, choosePreviewCharacter, useExplicitPreviewCharacter } from "./components/UI";
+import { ProfileDirectoryProvider, CharacterProvider, CharacterSprite, TabBar, tabs, readLegacyCharacter, clearLegacyCharacter, useExplicitPreviewCharacter } from "./components/UI";
 import { AttendanceProvider, clearLegacyAttendance, usePreviewAttendance } from "./attendance";
 import { defaultCharacter, type ArtKey } from "../shared/characters";
 import { PredictionGame } from "./components/PredictionGame";
@@ -127,7 +127,17 @@ const previewUser: User = {
   character: null,
   tag: null,
 };
-const previewShopMascotKey = `yegoom.preview.shop-mascot:${previewUser.username}`;
+const previewShopMascotKey = (username: string) => `yegoom.preview.shop-mascot:${username}`;
+function storedPreviewMascots(): Record<string, ShopMascot> {
+  const choices: Record<string, ShopMascot> = {};
+  try {
+    for (const username of [previewUser.username, "preview-admin"]) {
+      const choice = localStorage.getItem(previewShopMascotKey(username));
+      if (isShopMascot(choice)) choices[username] = choice;
+    }
+  } catch { /* The preview also works with storage disabled. */ }
+  return choices;
+}
 const gameIds: GameId[] = ["wake", "offwork", "luck"];
 const emptyCatchmind: CatchmindSummary = { roundId: null, status: "idle", drawer: null, turn: null, wrongCount: 0, winner: null, winnerScored: false, answer: null };
 function previewHome(mascots: Readonly<Partial<Record<string, ShopMascot>>>): HomeData {
@@ -140,6 +150,7 @@ function previewHome(mascots: Readonly<Partial<Record<string, ShopMascot>>>): Ho
     players: Object.entries(previewScores).map(([username, weeklyScore]) => ({
       username,
       displayName: username,
+      shopMascot: resolveShopMascot(mascots[username], defaultCharacter(username)),
       weeklyScore,
     })),
     games: gameIds.map((id) => previewGame(id, undefined, mascots)),
@@ -426,12 +437,7 @@ export default function App() {
   }));
   const demo = route.startsWith("/preview");
   const previewAvatar = useExplicitPreviewCharacter(previewUser.username, demo);
-  const [previewShopMascot, setPreviewShopMascot] = useState<ShopMascot | null>(() => {
-    try {
-      const choice = localStorage.getItem(previewShopMascotKey);
-      return isShopMascot(choice) ? choice : null;
-    } catch { return null; }
-  });
+  const [previewChoices, setPreviewChoices] = useState(storedPreviewMascots);
   const adminDemo = demo && (previewAdmin || route.startsWith("/preview/admin"));
   const adminAllowed = adminDemo || !demo && data?.user.role === "admin";
   const adminOwner = !demo && data?.user.role === "admin" ? data.user.id : null;
@@ -696,7 +702,8 @@ export default function App() {
       setData(current => current && current.user.id === owner ? { ...current, user: result.user,
         games: current.games.map(game => game.authorUsername === result.user.username ? { ...game,
           authorMascot: resolveShopMascot(result.user.shopMascot, result.user.character) } : game),
-        players: current.players.map(player => player.id === owner ? { ...player, displayName: result.user.displayName, photoVersion: result.user.photoVersion } : player) } : current);
+        players: current.players.map(player => player.id === owner ? { ...player, displayName: result.user.displayName, photoVersion: result.user.photoVersion,
+          shopMascot: resolveShopMascot(result.user.shopMascot, result.user.character) } : player) } : current);
     });
     // The saved profile is applied even when a later refresh is unavailable.
     await refresh();
@@ -834,7 +841,8 @@ export default function App() {
   const previewExtras = ARCADE_GAMES.map(game => previewArcade[game]);
   const previewExtraGold = previewExtras.reduce((sum, extra) => sum + extra.gold, 0), previewExtraScore = previewExtras.reduce((sum, extra) => sum + extra.score, 0) + previewBingoState.score + previewToiletState.score;
   const previewArcadeView = { curling: previewArcade.curling.summary, penalty: previewArcade.penalty.summary };
-  const previewMascots = { [previewUser.username]: resolveShopMascot(previewShopMascot, previewAvatar) };
+  const previewUsername = adminDemo ? "preview-admin" : previewUser.username;
+  const previewMascots = { ...previewChoices, [previewUser.username]: resolveShopMascot(previewChoices[previewUser.username], previewAvatar) };
   const view = demo ? { ...previewHome(previewMascots), displayName: previewProfile.displayName, gold: previewShop.gold + previewAttendance.goldBonus + previewCatchmind.gold + previewClaw.gold + previewFreeThrow.gold + previewSanta.gold + previewSubway.gold + previewExtraGold + previewStock.gold + previewAchievementGold,
     catchmind: previewCatchmind.summary, claw: previewClaw.summary, freethrow: previewFreeThrow.summary, santa: previewSanta.summary, subway: previewSubway.summary, arcade: previewArcadeView, bingo: previewBingoState.summary, toilet: previewToiletState.summary, lottoNotice: previewShop.lottoNotice, stock: previewStockHome(),
     ...(adminDemo ? { userId: "preview-admin", username: "preview-admin", displayName: "운영 미리보기", lottoNotice: null,
@@ -845,16 +853,17 @@ export default function App() {
       subway: { ...previewSubway.summary, available: false, played: false, completed: false, isAdmin: true },
       arcade: { curling: { ...previewArcadeView.curling, available: false, played: false, completed: false, isAdmin: true }, penalty: { ...previewArcadeView.penalty, available: false, played: false, completed: false, isAdmin: true } } } : {}),
     players: previewHome(previewMascots).players.map(player => player.username === previewUser.username ? { ...player, displayName: previewProfile.displayName, weeklyScore: player.weeklyScore + previewShop.score + previewCatchmind.score + previewClaw.score + previewFreeThrow.score + previewSanta.score + previewExtraScore } : player) } : data ? homeData(data) : null;
-  const me = demo ? { ...previewUser, shopMascot: previewMascots[previewUser.username], displayName: previewProfile.displayName, photoVersion: previewProfile.photoVersion, gold: previewShop.gold + previewAttendance.goldBonus + previewCatchmind.gold + previewClaw.gold + previewFreeThrow.gold + previewSanta.gold + previewSubway.gold + previewExtraGold + previewStock.gold + previewAchievementGold, weeklyScore: previewUser.weeklyScore + previewShop.score + previewCatchmind.score + previewClaw.score + previewFreeThrow.score + previewSanta.score + previewExtraScore,
+  const me = demo ? { ...previewUser, shopMascot: resolveShopMascot(previewMascots[previewUsername], null), displayName: previewProfile.displayName, photoVersion: previewProfile.photoVersion, gold: previewShop.gold + previewAttendance.goldBonus + previewCatchmind.gold + previewClaw.gold + previewFreeThrow.gold + previewSanta.gold + previewSubway.gold + previewExtraGold + previewStock.gold + previewAchievementGold, weeklyScore: previewUser.weeklyScore + previewShop.score + previewCatchmind.score + previewClaw.score + previewFreeThrow.score + previewSanta.score + previewExtraScore,
     ...(adminDemo ? { id: "preview-admin", username: "preview-admin", displayName: "운영 미리보기", role: "admin" as const, photoVersion: null, weeklyScore: 0 } : {}) } : data?.user;
   if (demo) { previewGoldRef.current = me?.gold ?? 0; previewAdminRef.current = adminDemo; }
   const stockClient = demo ? previewStockClient : serverStock;
   const profileDirectory = demo
-    ? Object.keys(previewScores).map(username => ({ id: username === previewUser.username ? previewUser.id : username, username,
+    ? [...Object.keys(previewScores).map(username => ({ id: username === previewUser.username ? previewUser.id : username, username,
+      shopMascot: resolveShopMascot(previewMascots[username], defaultCharacter(username)),
       displayName: username === previewUser.username ? previewProfile.displayName : username,
       photoVersion: username === previewUser.username ? previewProfile.photoVersion : null,
       photoUrl: username === previewUser.username ? previewProfile.photoUrl : null,
-      tag: username === previewUser.username ? previewShop.tag : null }))
+      tag: username === previewUser.username ? previewShop.tag : null })), ...(adminDemo && me ? [me] : [])]
     : data ? [...data.players.filter(player => player.id !== data.user.id), data.user] : [];
   const tab = tabs.find((t) => t.path === path)?.path ?? (path === ACHIEVEMENTS_PATH ? "/games" : undefined);
   /** Claims go through mutate so a concurrent poll cannot overwrite the new balance. */
@@ -1017,7 +1026,7 @@ export default function App() {
   else if (path === "/ranking")
     content = (
       <Ranking key={demo ? "preview" : me.id}
-        me={view.displayName}
+        me={view.username}
         viewerId={me.id}
         gold={me.gold}
         players={view.players}
@@ -1043,7 +1052,6 @@ export default function App() {
         gold={me.gold}
         weeklyScore={me.weeklyScore}
         ledger={demo ? [...previewShop.ledger, ...previewCatchmind.ledger, ...previewClaw.ledger, ...previewFreeThrow.ledger, ...previewSanta.ledger, ...previewSubway.ledger, ...previewExtras.flatMap(extra => extra.ledger), ...previewBingoState.ledger, ...previewToiletState.ledger, ...previewStock.ledger, ...previewLedger(previewAttendance.attendance)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : (data?.ledger ?? [])}
-        others={view.players.map((p) => p.username).filter((u) => u !== view.username)}
         tagShopHref={demo ? "#/preview/shop/tag/inventory" : "#/shop/tag/inventory"}
         onBack={home}
         onDisplayNameChange={async displayName => {
@@ -1072,17 +1080,9 @@ export default function App() {
         shopMascot={resolveShopMascot(me.shopMascot, me.character)}
         onShopMascotChange={async mascot => {
           if (!demo) { await changeProfile(owner => api.updateShopMascot(mascot, owner)); return; }
-          setPreviewShopMascot(mascot);
-          try { localStorage.setItem(previewShopMascotKey, mascot); }
+          setPreviewChoices(current => ({ ...current, [previewUsername]: mascot }));
+          try { localStorage.setItem(previewShopMascotKey(previewUsername), mascot); }
           catch { /* Keep the selection available for this visit. */ }
-        }}
-        onCharacterChange={async (character) => {
-          if (demo) { choosePreviewCharacter(view.username, character); return; }
-          await mutate(async () => {
-            await api.character(character);
-            clearLegacyCharacter(view.username);
-            return api.bootstrap();
-          }, applyBootstrap);
         }}
         onFontSizeChange={demo ? undefined : () => { void api.achievementEvent({ event: "font_size" }).then(() => refresh(), () => undefined); }}
         onLogin={demo ? () => navigate("/login") : undefined}

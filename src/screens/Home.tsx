@@ -1,5 +1,6 @@
+import { RepresentativeMascot } from "../components/RepresentativeMascot";
 import { predictionScene } from "../prediction-scene";
-import { DEFAULT_SHOP_MASCOT } from "../../shared/shop-mascots";
+import { DEFAULT_SHOP_MASCOT, SHOP_MASCOT_NAMES } from "../../shared/shop-mascots";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ATTENDANCE_RULES, attendanceRewardLabel, CATCHMIND_RULES, KUJI_RULES, LOTTO_RULES, NICKNAME_TAG_RULES, PLAY_RULES, SLOT_RULES } from "../../shared/balance";
 import { usePlayClosed } from "../play-window";
@@ -21,17 +22,14 @@ import {
   PersonName,
   honorific,
   plainName,
-  CharacterSprite,
   Chevron,
   Coin,
   SectionTitle,
   art,
   artSrc,
-  preloadSprites,
-  useCharacter,
+  useRepresentativeMascot,
   useDisplayNameLookup,
   type ArtKey,
-  type CharState,
 } from "../components/UI";
 import {
   kstDateText,
@@ -525,7 +523,7 @@ function AttendanceCard({ data, go, onClaimed }: {
         if (!mounted.current) return;
         toast(`+${attendanceRewardLabel(result.attendance.reward, result.attendance.today)} 받았어요`);
         await onClaimed();
-        await waitForAttendanceEffects(card.current?.closest(".home") ?? null);
+        if (mounted.current && !document.hidden) await waitForAttendanceEffects(card.current?.closest(".home") ?? null);
       } else toast("오늘 출석은 이미 완료했어요");
       if (mounted.current) setExpanded(false);
     } catch (e) {
@@ -576,17 +574,17 @@ function AttendanceCard({ data, go, onClaimed }: {
   </section>;
 }
 
-function Room({ data, gold, evening, jumpRequest, onJumpDone, go, unreadNotices }: {
+function Room({ data, evening, jumpRequest, onJumpDone, go, unreadNotices }: {
   unreadNotices: number;
   data: HomeData;
-  gold: number;
   go: Go;
   evening: boolean;
   jumpRequest: number;
   onJumpDone: () => void;
 }) {
-  const chosen = useCharacter(data.username);
-  const [oneShot, setOneShot] = useState<CharState | null>(null);
+  const self = data.players.find(player => player.username === data.username);
+  const chosen = useRepresentativeMascot(data.username, self?.shopMascot);
+  const [oneShot, setOneShot] = useState<"greet" | "jump" | null>(null);
   const playJump = useCallback(() => {
     setOneShot((state) => state === "jump" ? state : "jump");
   }, []);
@@ -595,7 +593,6 @@ function Room({ data, gold, evening, jumpRequest, onJumpDone, go, unreadNotices 
     setOneShot(null);
   }, [oneShot, onJumpDone]);
   useEffect(() => {
-    void preloadSprites(chosen, ["greet", "jump", "sleepy"]);
     // A server character refresh can interrupt a claim celebration. Release
     // its completion promise when this effect cancels the active jump.
     if (oneShot === "jump") onJumpDone();
@@ -606,13 +603,26 @@ function Room({ data, gold, evening, jumpRequest, onJumpDone, go, unreadNotices 
     // Reset only when the character or time-of-day scene changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chosen, evening, onJumpDone]);
+  useEffect(() => {
+    if (!oneShot) return;
+    if (document.hidden) { finish(); return; }
+    // Both one-shots last under 1.7 s. A paused player or stalled download
+    // must eventually release the attendance celebration and restore idle.
+    const timeout = window.setTimeout(finish, 2400);
+    const whenHidden = () => { if (document.hidden) finish(); };
+    document.addEventListener("visibilitychange", whenHidden);
+    return () => {
+      window.clearTimeout(timeout);
+      document.removeEventListener("visibilitychange", whenHidden);
+    };
+  }, [oneShot, finish]);
   useOnChange(jumpRequest, playJump);
   const unread = data.unreadNotifications + unreadNotices;
   return (
     <div className={`room ${evening ? "evening" : ""}`}>
       <div className="room-top">
         <span className="room-identity">
-          <Avatar username={data.username} size={32} />
+          <Avatar representative username={data.username} userId={data.userId} photoVersion={self?.photoVersion} mascot={chosen} size={32} />
           <span className="room-identity-text">
             <span className="room-name"><PersonName username={data.username} fallback={data.displayName} /></span>
           </span>
@@ -636,7 +646,10 @@ function Room({ data, gold, evening, jumpRequest, onJumpDone, go, unreadNotices 
         </div>
       </div>
       <div className="room-frame" aria-hidden="true">
-        <img src={artSrc("moon")} alt="" />
+        <svg viewBox="0 0 48 48" width="44" height="44" fill="none">
+          <path d="M30 8a16 16 0 1 0 9 24c-8 1-15-4-16-12-.5-5 2-9 7-12Z" fill="#e8bc60" />
+          <path d="m36 10 1.4 4.5L42 16l-4.6 1.5L36 22l-1.5-4.5L30 16l4.5-1.5Z" fill="#b592bd" />
+        </svg>
       </div>
       <div className="room-plant" aria-hidden="true">
         <div>
@@ -650,13 +663,13 @@ function Room({ data, gold, evening, jumpRequest, onJumpDone, go, unreadNotices 
       <div className="room-rug" />
       <button
         className="room-character-button"
-        aria-label="내 캐릭터"
+        aria-label={`${SHOP_MASCOT_NAMES[chosen]} 점프`}
         data-nopress
         onClick={playJump}
       >
         <span className="room-character-wrap">
-          <CharacterSprite
-            username={data.username}
+          <RepresentativeMascot
+            mascot={chosen}
             state={oneShot ?? (evening ? "sleepy" : "idle")}
             className={`room-character ${evening ? "sleepy" : ""}`}
             onDone={finish}
@@ -695,7 +708,7 @@ export function Home({ data, go, unreadNotices = 0, mystery = false }: { data: H
   const playClosed = usePlayClosed();
   return (
     <div className={`home ${evening ? "evening" : ""}`}>
-      <Room data={data} gold={data.gold} evening={evening} jumpRequest={jumpRequest} onJumpDone={finishJump} go={go} unreadNotices={unreadNotices} />
+      <Room data={data} evening={evening} jumpRequest={jumpRequest} onJumpDone={finishJump} go={go} unreadNotices={unreadNotices} />
       <div className="home-score">
         <div className="home-score-row">
           <div>
@@ -735,7 +748,7 @@ export function Home({ data, go, unreadNotices = 0, mystery = false }: { data: H
                 <span className="rank-dot" style={{ background: badgeBg, color: badgeFg }}>
                   {player.rank}
                 </span>
-                <Avatar username={player.username} size={46} nameFormat="plain" />
+                <Avatar representative username={player.username} userId={player.id} photoVersion={player.photoVersion} mascot={player.shopMascot} size={46} nameFormat="plain" />
                 <span className="ranking-preview-main">
                   <span>
                     <strong><PersonName username={player.username} fallback={player.displayName} honorific={false} /></strong>

@@ -555,11 +555,6 @@
   justify-content: center;
   overflow: hidden;
 }
-.room-frame img {
-  width: 72px;
-  height: 72px;
-  opacity: 0.9;
-}
 .room-plant {
   position: absolute;
   right: 26px;
@@ -635,7 +630,7 @@
   padding: 0;
   background: none;
 }
-.room-character {
+.room-character-button .room-character {
   width: 100%;
   height: 100%;
   transform-origin: 50% 100%;
@@ -1157,23 +1152,26 @@
   align-items: center;
   min-width: 0;
 }
+.podium-place:only-child {
+  grid-column: 2;
+}
 .podium-character {
-  width: 110px;
-  height: 110px;
-  margin-bottom: -14px;
+  display: block;
+  width: min(100%, 110px);
+  aspect-ratio: 1;
+  margin-bottom: -8px;
   position: relative;
   z-index: 1;
 }
-.podium-character:not(.landed) {
-  --sprite-play-state: paused;
+.podium-place[data-rank="1"] .podium-character {
+  width: min(100%, 140px);
 }
-.podium-place:nth-child(1) .podium-character {
-  width: 120px;
-  height: 120px;
+.podium-place[data-rank="2"] .podium-character {
+  width: min(100%, 120px);
 }
-.podium-place:nth-child(2) .podium-character {
-  width: 140px;
-  height: 140px;
+.podium-character > .game-motion {
+  display: block;
+  width: 100%;
 }
 .podium-block {
   width: 100%;
@@ -1515,8 +1513,13 @@
 
 /* 내 정보 */
 .profile-hero {
+  background: #f5e5ce;
   transition: background-color 0.4s var(--ease-in-out);
 }
+.profile-hero[data-mascot="rabbit"] { background: #fae8ed; }
+.profile-hero[data-mascot="fox"] { background: #fbe4d3; }
+.profile-hero[data-mascot="cat"] { background: #faedc8; }
+.profile-hero[data-mascot="puppy"] { background: #e2edf0; }
 .profile-stage {
   position: relative;
   height: 190px;
@@ -1539,6 +1542,7 @@
   height: 180px;
   margin-left: -90px;
 }
+.profile-character > * { display: block; width: 100%; height: 100%; }
 .profile-summary {
   padding: 6px 20px 18px;
   display: flex;
@@ -1575,67 +1579,6 @@
 .stats strong {
   font-size: 18px;
   font-weight: 800;
-}
-.character-picker {
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.character-picker h2 {
-  font-size: var(--fs-card-title);
-  font-weight: 800;
-  padding: 0 2px;
-}
-.character-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-}
-.character-grid button {
-  position: relative;
-  aspect-ratio: 1;
-  border-radius: 20px;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 3px solid transparent;
-  transition: border-color 0.15s;
-}
-.character-grid button[aria-pressed="true"] {
-  border-color: #f47c66;
-}
-.character-grid img {
-  width: 96px;
-  height: 96px;
-  max-width: 125%;
-}
-.character-grid .owner {
-  position: absolute;
-  left: 6px;
-  bottom: 6px;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.9);
-  font-size: 11px;
-  font-weight: 700;
-  color: #7c7383;
-  display: flex;
-  align-items: center;
-}
-.character-grid .check {
-  position: absolute;
-  right: 6px;
-  top: 6px;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: #f47c66;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 .history {
   padding: 14px 16px 6px;

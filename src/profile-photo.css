@@ -33,14 +33,17 @@
 /* A wider touch area than the drawn button (44px), without moving anything. */
 .photo-crop-close::after { content: ''; position: absolute; inset: -6px; }
 
-.shop-mascot-picker h2 { margin: 0 0 6px; }
-.shop-mascot-picker > p { margin: 0 0 14px; }
-.shop-mascot-options {
+.mascot-picker { padding: 20px; }
+.mascot-picker h2 { margin: 0 0 6px; font-size: 18px; }
+.mascot-picker h2 + p { margin: 0 0 14px; font-size: 13px; line-height: 1.5; color: var(--muted); word-break: keep-all; }
+.mascot-picker [role="status"], .mascot-picker [role="alert"] { margin: 10px 0 0; }
+.mascot-options {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
-.shop-mascot-options button {
+.mascot-options button {
+  position: relative;
   display: grid;
   justify-items: center;
   align-content: start;
@@ -56,6 +59,10 @@
   font-weight: 700;
   word-break: keep-all;
 }
-.shop-mascot-options button[aria-pressed="true"] { border-color: #825535; background: #fff0cb; }
-.shop-mascot-options button:focus-visible { outline: 2px solid #563d72; outline-offset: 2px; }
-.shop-mascot-options img { display: block; width: 100%; max-width: 96px; height: auto; aspect-ratio: 1; object-fit: contain; }
+.mascot-options button[aria-pressed="true"] { border-color: #825535; background: #fff0cb; }
+.mascot-options button:focus-visible { outline: 2px solid #563d72; outline-offset: 2px; }
+.mascot-options img { display: block; width: 100%; max-width: 96px; height: auto; aspect-ratio: 1; object-fit: contain; }
+.mascot-check { position: absolute; top: 5px; right: 5px; width: 18px; height: 18px; color: #825535; }
+@media (min-width: 500px) {
+  .mascot-options { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}

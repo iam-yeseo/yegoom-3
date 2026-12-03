@@ -11,7 +11,7 @@ async function expectScene(page: Page, name: string) {
 
 async function chooseViewerMascot(page: Page) {
   await page.goto('/#/preview/profile');
-  const picker = page.getByRole('region', { name: '상점 캐릭터', exact: true });
+  const picker = page.getByRole('region', { name: '대표 캐릭터', exact: true });
   const puppy = picker.getByRole('button', { name: '졸린 강아지', exact: true });
   await puppy.click();
   await expect(puppy).toHaveAttribute('aria-pressed', 'true');

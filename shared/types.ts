@@ -36,6 +36,7 @@ export interface Player {
   photoVersion: number | null;
   weeklyScore: number;
   character: ArtKey;
+  shopMascot?: ShopMascot;
   tag: NicknameTagView | null;
 }
 export interface NicknameTagView { grade: NicknameTagGrade; text: string }
@@ -570,13 +571,13 @@ export interface ClawResponse extends ClawState {
 
 export interface RankingStanding {
   userId: string; username: string; displayName: string;
-  photoVersion: number | null; character: ArtKey; score: number;
+  photoVersion: number | null; character: ArtKey; shopMascot?: ShopMascot; score: number;
 }
 /** The viewer's own points, grouped by weekday (week), week of month (month) or game (day). */
 export interface RankingBucket { key: string; label: string; score: number; current: boolean; future: boolean }
 export interface RankingHistoryEntry {
   id: string; userId: string; username: string; displayName: string; game: ScoreGame; label: string;
-  amount: number; createdAt: string; gameDate: string;
+  amount: number; createdAt: string; gameDate: string; shopMascot?: ShopMascot; photoVersion?: number | null;
 }
 export interface RankingResponse {
   period: RankingPeriod;

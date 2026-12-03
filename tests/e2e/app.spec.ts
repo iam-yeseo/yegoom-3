@@ -380,7 +380,7 @@ test('seventh attendance claim waits for the celebration, collapses and loads pa
   await card.getByRole('button', { name: '받기', exact: true }).click();
   await expect(page.locator('.fx-coin').first()).toBeVisible();
   await expect(card.locator('.week-path')).toBeVisible();
-  await expect(page.locator('.room-character')).toHaveAttribute('data-state', 'jump');
+  await expect(page.locator('.room-character')).toHaveAttribute('data-motion', /^representative-jump-/);
   await expect(card.locator('.week-path')).toBeVisible();
   const toggle = card.getByRole('button', { name: '오늘 출석 완료 · 7일째', exact: true });
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -440,6 +440,17 @@ test('legacy attendance is discarded and a reduced-motion claim pays only the se
   expect((await snapshot(page)).user.gold).toBe(after.user.gold);
 });
 
+test('a stalled room motion still completes the attendance celebration', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 960 });
+  await page.route('**/motions/representative-jump-*.json', () => { /* Simulate a stalled download. */ });
+  await page.goto('/#/preview');
+  const card = page.locator('.attendance-card');
+  await card.getByRole('button', { name: '받기', exact: true }).click();
+  await expect(page.locator('.room-character')).toHaveAttribute('data-motion', /^representative-jump-/);
+  await expect(card.getByRole('button', { name: /오늘 출석 완료/ })).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.room-character')).toHaveAttribute('data-motion', /^representative-idle-/);
+});
+
 test('administrators cannot claim attendance through the screen or the API', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await login(page, 'admin');
@@ -456,7 +467,7 @@ test('administrators cannot claim attendance through the screen or the API', asy
   expect((await snapshot(page)).user.gold).toBe(before.user.gold);
 });
 
-test('character import runs only for a null server choice and selected characters persist across contexts', async ({ page, browser }, info) => {
+test('legacy character import runs only once and the representative selection persists across contexts', async ({ page, browser }, info) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/#/preview');
   await page.evaluate(() => localStorage.setItem('yegoom3:character:siwon', 'moon'));
@@ -472,11 +483,11 @@ test('character import runs only for a null server choice and selected character
   await expect(page.locator('.room-name').filter({ hasText: 'siwon님' })).toBeVisible();
   expect(imports).toHaveLength(1);
   await page.goto('/#/profile');
-  const bread = page.getByRole('button', { name: /^빵빵/ });
-  await bread.click();
-  await expect(bread).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.profile-character [data-character="bread"]')).toBeVisible();
-  expect((await snapshot(page)).user.character).toBe('bread');
+  const fox = page.getByRole('button', { name: '바보 같은 여우', exact: true });
+  await fox.click();
+  await expect(fox).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.profile-character [data-motion="representative-idle-fox"]')).toBeVisible();
+  expect((await snapshot(page)).user).toMatchObject({ character: 'moon', shopMascot: 'fox' });
   await captureWidths(page, 'authenticated-profile', info, 2);
   const other = await browser.newContext({ reducedMotion: 'reduce' });
   try {
@@ -489,22 +500,23 @@ test('character import runs only for a null server choice and selected character
     });
     await login(anotherDevice, 'siwon');
     await anotherDevice.goto('/#/profile');
-    await expect(anotherDevice.getByRole('button', { name: /^빵빵/ })).toHaveAttribute('aria-pressed', 'true');
-    expect((await snapshot(anotherDevice)).user.character).toBe('bread');
+    await expect(anotherDevice.getByRole('button', { name: '바보 같은 여우', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    expect((await snapshot(anotherDevice)).user).toMatchObject({ character: 'moon', shopMascot: 'fox' });
     expect(await anotherDevice.evaluate(() => localStorage.getItem('yegoom3:character:siwon'))).toBeNull();
     expect(unwantedImport).toBe(false);
     await anotherDevice.getByRole('button', { name: '로그아웃', exact: true }).click();
     await login(anotherDevice, 'min');
     const data = await snapshot(anotherDevice);
-    expect(data.players.find(player => player.username === 'siwon')?.character).toBe('bread');
+    expect(data.players.find(player => player.username === 'siwon')).toMatchObject({ character: 'moon', shopMascot: 'fox' });
+    await expect(anotherDevice.locator('.ranking-preview-row').filter({ hasText: 'siwon' }).locator('img[src="/motions/portraits/fox.svg"]')).toBeVisible();
     await anotherDevice.goto('/#/game/luck');
     const row = anotherDevice.getByRole('region', { name: '최근 결과 기록' }).locator('.history-result').filter({ hasText: 'siwon' }).first();
-    await expect(row.locator('[data-character="bread"]')).toBeVisible();
-    // Duplicate choices are permitted; ownership labels are informational.
+    await expect(row.locator('[data-character="moon"]').first()).toBeVisible();
+    // Different players may choose the same representative.
     await anotherDevice.goto('/#/profile');
-    await anotherDevice.getByRole('button', { name: /^빵빵/ }).click();
-    await expect(anotherDevice.getByRole('button', { name: /^빵빵/ })).toHaveAttribute('aria-pressed', 'true');
-    expect((await snapshot(anotherDevice)).user.character).toBe('bread');
+    await anotherDevice.getByRole('button', { name: '바보 같은 여우', exact: true }).click();
+    await expect(anotherDevice.getByRole('button', { name: '바보 같은 여우', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    expect((await snapshot(anotherDevice)).user.shopMascot).toBe('fox');
   } finally { await other.close(); }
 });
 
@@ -531,12 +543,14 @@ test('preview attendance and character choices stay local at both target widths'
   await expect(page.locator('.claim-big')).toContainText('500');
   await captureWidths(page, 'preview-attendance', info, 2);
   await page.goto('/#/preview/profile');
-  const moon = page.getByRole('button', { name: /^달빛/ });
-  await moon.click();
-  await expect(moon).toHaveAttribute('aria-pressed', 'true');
+  const rabbit = page.getByRole('button', { name: '여유 넘치는 토끼', exact: true });
+  await rabbit.click();
+  await expect(rabbit).toHaveAttribute('aria-pressed', 'true');
   await captureWidths(page, 'preview-profile', info, 2);
   await page.reload();
-  await expect(page.getByRole('button', { name: /^달빛/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(rabbit).toHaveAttribute('aria-pressed', 'true');
+  await page.goto('/#/preview');
+  await expect(page.locator('.room-character')).toHaveAttribute('data-motion', /^representative-\w+-rabbit$/);
   expect(await page.evaluate(() => localStorage.getItem('yegoom3:character:yeseo'))).toBeNull();
   expect(requests).toEqual([]);
 });
