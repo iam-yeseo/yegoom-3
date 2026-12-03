@@ -571,9 +571,7 @@ export function installPressFeedback() {
       const el = (e.target as Element | null)?.closest<HTMLElement>(selector);
       if (!el || (el as HTMLButtonElement).disabled || el.closest("[data-nopress]")) return;
       const scale = el.offsetWidth > 220 ? 0.975 : 0.96;
-      const shadow = getComputedStyle(el).boxShadow;
       const pressed: Keyframe = { scale: String(scale) };
-      if (shadow && shadow !== "none") pressed.boxShadow = "0 2px 8px rgba(120,90,60,.10)";
       const down = reduced()
         ? el.animate([{ opacity: 1 }, { opacity: 0.82 }], { duration: 80, fill: "forwards" })
         : el.animate([{ scale: "1" }, pressed], { duration: dur.press, easing: ease.out, fill: "forwards" });

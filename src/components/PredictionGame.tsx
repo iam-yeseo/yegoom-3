@@ -1,3 +1,4 @@
+import { GameMotion } from "./GameMotion";
 import { useServerOffset } from "../clock";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GameHistoryRound, GameId, GameResult, GameState, PhotoMetadata, User } from "../../shared/types";
@@ -496,7 +497,6 @@ function ActivePredictionGame({ game, user, serverTime, demo, onBack, onSave, on
     <div className="prediction-hero">
       <Toolbar title={game.title} onBack={onBack} gold={user.gold} />
       <div className="character-stage">
-        <div className="character-shadow" />
         <button type="button" className="hero-character-button" aria-label={`${honorific(authorName)}의 캐릭터`} data-nopress onClick={playJump}>
           <span className="hero-character-wrap"><CharacterSprite username={game.authorUsername} state={oneShot ?? "idle"} className="hero-character" onDone={finish} /></span>
         </button>
@@ -509,6 +509,7 @@ function ActivePredictionGame({ game, user, serverTime, demo, onBack, onSave, on
         <strong ref={revealed ? answerRef : countdownRef} className={revealed ? "answer-number" : urgent ? "urgent" : ""}>{revealed ? predictionLabel(game.id, answer) : clock(left)}</strong>
       </div>
       <div className="deadline-block">
+        {revealed && <GameMotion className="prediction-reaction" key={`${game.id}-${game.roundDate}`} name={`prediction-${game.id}`} />}
         <span className={`pill ${revealed ? "yellow" : "mint"}`}>{revealed ? "결과 공개" : `${formatTime(rules.deadline)} 마감`}</span>
         {game.id === "luck" && !revealed && <small>{formatTime(rules.revealTime ?? "")} 공개</small>}
       </div>

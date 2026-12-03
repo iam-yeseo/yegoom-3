@@ -56,9 +56,7 @@ export function ScratchTicket({ ticket, revealed: savedRevealed = false, onRevea
       node!.width = pixels.width; node!.height = pixels.height;
       context!.setTransform(pixels.width / bounds.width, 0, 0, pixels.height / bounds.height, 0, 0);
       context!.globalCompositeOperation = "source-over";
-      const gradient = context!.createLinearGradient(0, 0, bounds.width, bounds.height);
-      gradient.addColorStop(0, "#D8CCF7"); gradient.addColorStop(1, "#C4DFF5");
-      context!.fillStyle = gradient;
+      context!.fillStyle = "#D8CCF7";
       context!.fillRect(0, 0, bounds.width, bounds.height);
       context!.fillStyle = "rgba(255,255,255,.35)";
       for (let i = 0; i < 60; i++) {

@@ -1,3 +1,4 @@
+import { GameMotion } from "../components/GameMotion";
 import { memo, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { CATCHMIND_RULES, PLAY_RULES } from "../../shared/balance";
 import { kstDateOf } from "../../shared/ranking-periods";
@@ -72,7 +73,7 @@ const Picture = memo(function Picture({ round, result = false, demo }: { round: 
       <span className="pg-chip coral">{CATCHMIND_RULES.score}점 · {CATCHMIND_RULES.gold}G</span>
     </div>}
     <div className="pg-picture">{round.image ? <img src={round.image} decoding="async" alt={`${honorific(displayNameOf(round.drawer.username, round.drawer.displayName))}이 그린 그림`} /> : <p className="pg-muted">공개된 그림이 없어요.</p>}</div>
-    {result && <span>{round.word}</span>}
+    {result && <span className="catchmind-answer-chip"><GameMotion key={round.id} name="catchmind-sketch" /><strong>{round.word}</strong></span>}
   </div>;
 }, (before, after) => before.demo === after.demo && before.result === after.result
   && before.round.id === after.round.id && before.round.image === after.round.image

@@ -1,3 +1,4 @@
+import { GameMotion } from "../components/GameMotion";
 import { SoundIcon } from "../components/SoundIcon";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SANTA_RULES, santaHalf } from "../../shared/balance";
@@ -194,7 +195,7 @@ export function Santa({ user, onBack, demo = false, transact, onSummary, onPrevi
     {playing && <SantaPlay key={playing.run.id} course={playing.course}
       onFinish={(releases, hits) => finished(playing.run.id, releases, hits)} onQuit={quit} />}
     {result && <ResultDialog title={result.hits === houses ? "완벽한 배달!" : `${result.hits}곳 배달 성공!`}
-      art={result.hits >= houses / 2 ? "/santa/result.webp" : "/santa/oops.webp"}
+      art={<GameMotion key={result.runId} name={result.hits >= houses / 2 ? "santa-deliver" : "santa-miss"} className="play-result-motion" />}
       lines={<>
         <strong>{result.points ? `+${result.points}점 · ` : ""}+{clearGold}G</strong>
         <span>{result.hits === houses ? `${houses}곳 모두 성공해서 보너스 ${perfectBonus}점까지! 루돌프가 코로 박수를 쳐요.` : result.hits ? "수고했어요, 산타! 굴뚝을 놓친 집은 다음 배달에 챙겨요." : "선물은 마음이 중요한 거래요. 완료 골드는 챙겼어요!"}</span>
@@ -267,7 +268,7 @@ function SantaPlay({ course, onFinish, onQuit }: { course: SantaHouse[]; onFinis
   function toggleSound() { const next = !muted; sound.current?.setMuted(next); setMuted(next); }
   const copy = last ? dropCopy(last.index, last.result) : null;
   const running = mode === "countdown" || mode === "flying" || mode === "waiting";
-  return <PlayShell label="산타 선물 배달" theme={{ background: "linear-gradient(180deg, #1c2150 0%, #3c3772 60%, #6b5c9a 100%)" }} onClose={askQuit}
+  return <PlayShell label="산타 선물 배달" theme={{ background: "#292755" }} onClose={askQuit}
     top={<PlayProgress marks={marks} total={houses} current={running ? index : null} label="배달한 집" />}
     right={<button type="button" className="play-icon-button" aria-pressed={!muted} aria-label={muted ? "소리 켜기" : "소리 끄기"} onClick={toggleSound}>
       <SoundIcon muted={muted} />

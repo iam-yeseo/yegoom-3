@@ -77,7 +77,6 @@ export function createRenderer(canvas: HTMLCanvasElement, onInvalidate: () => vo
     target.fillText('PRIZE OUT', 61, H - 26);
     target.fillStyle = '#F47C66'; target.beginPath(); target.moveTo(53, H - 49); target.lineTo(69, H - 49); target.lineTo(61, H - 39); target.closePath(); target.fill();
     roundRect(target, 114, H - MACHINE.dividerHeight, 9, MACHINE.dividerHeight, 3, '#8FD9C0', '#3A3340', 2);
-    target.fillStyle = '#B9A3F0'; target.beginPath(); target.ellipse(358, H - 7, 217, 8, 0, 0, Math.PI * 2); target.fill();
   }
   function track(target: CanvasRenderingContext2D) {
     roundRect(target, 14, 4, W - 28, 14, 4, '#C9DDF0', '#3A3340', 3);
@@ -141,16 +140,11 @@ export function createRenderer(canvas: HTMLCanvasElement, onInvalidate: () => vo
       const size = radius * 2.3;
       const dw = ratio >= 1 ? size : size * ratio;
       const dh = ratio >= 1 ? size / ratio : size;
-      // The old five-pixel shadow is baked once at the current display scale.
-      // Padding keeps its blur from clipping at every sprite's rectangle edge.
-      const padding = 14 / resolution;
-      const width = dw + padding * 2, height = dh + padding * 2;
-      surface.width = Math.max(1, Math.ceil(width * resolution));
-      surface.height = Math.max(1, Math.ceil(height * resolution));
+      surface.width = Math.max(1, Math.ceil(dw * resolution));
+      surface.height = Math.max(1, Math.ceil(dh * resolution));
       const target = surface.getContext("2d")!;
       target.setTransform(resolution, 0, 0, resolution, surface.width / 2, surface.height / 2);
       if (sprite?.complete && sprite.naturalWidth) {
-        target.shadowColor = 'rgba(58,51,64,.16)'; target.shadowBlur = 5; target.shadowOffsetY = 4;
         target.drawImage(sprite, -dw / 2, -dh / 2, dw, dh);
       } else {
         target.font = `${radius * 1.65}px system-ui`; target.textAlign = 'center'; target.textBaseline = 'middle'; target.fillText('🧸', 0, 0);

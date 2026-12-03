@@ -173,12 +173,19 @@ export function clearLegacyCharacter(username: string): void {
   try { localStorage.removeItem(legacyStorageKey(username)); }
   catch { /* A blocked storage area cannot be migrated on this visit. */ }
 }
-function readPreviewCharacter(username: string): ArtKey {
+function explicitPreviewCharacter(username: string): ArtKey | null {
   try {
     const value = localStorage.getItem(previewStorageKey(username));
     if (isArtKey(value)) return value;
   } catch { /* Keep the preview usable when storage is unavailable. */ }
-  return previewChoices.get(username) ?? defaultCharacter(username);
+  return previewChoices.get(username) ?? null;
+}
+function readPreviewCharacter(username: string): ArtKey {
+  return explicitPreviewCharacter(username) ?? defaultCharacter(username);
+}
+export function useExplicitPreviewCharacter(username: string, preview: boolean): ArtKey | null {
+  useSyncExternalStore(preview ? subscribePreview : subscribeNothing, () => preview ? previewRevision : 0, () => 0);
+  return preview ? explicitPreviewCharacter(username) : null;
 }
 export function choosePreviewCharacter(username: string, key: ArtKey): void {
   previewChoices.set(username, key);

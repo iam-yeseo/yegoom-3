@@ -171,8 +171,6 @@ export class PenaltyRenderer {
     const { ctx } = this, { left, right, top } = this.goalBox();
     ctx.save();
     ctx.lineWidth = POST; ctx.lineJoin = "round"; ctx.lineCap = "round";
-    ctx.strokeStyle = "rgba(58, 51, 64, 0.18)";
-    ctx.beginPath(); ctx.moveTo(left + 1.5, GROUND); ctx.lineTo(left + 1.5, top + 1.5); ctx.lineTo(right + 1.5, top + 1.5); ctx.lineTo(right + 1.5, GROUND); ctx.stroke();
     ctx.strokeStyle = "#ffffff";
     ctx.beginPath(); ctx.moveTo(left, GROUND); ctx.lineTo(left, top); ctx.lineTo(right, top); ctx.lineTo(right, GROUND); ctx.stroke();
     ctx.restore();
@@ -181,9 +179,6 @@ export class PenaltyRenderer {
     const { ctx } = this, unit = SCALE;
     const feet = toScreen(pose.x, pose.lift);
     ctx.save();
-    // Shadow stays on the grass under the keeper.
-    ctx.fillStyle = "rgba(58, 51, 64, 0.18)";
-    ctx.beginPath(); ctx.ellipse(feet.x, GROUND + 3, 20 - Math.min(8, pose.lift * 8), 5, 0, 0, Math.PI * 2); ctx.fill();
     const lean = Math.abs(pose.lean), { ready, dive, jump } = this.art;
     if (dive && lean > DIVE_LEAN) {
       // Flying sideways: the picture dives to the right and is mirrored for the left.

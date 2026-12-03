@@ -13,7 +13,7 @@
 .profile-nickname-row button { flex: 0 0 auto; width: auto; padding: 12px 14px; min-height: 44px; border-radius: 12px; font-size: 13px; }
 .profile-editor .profile-nickname-help { color: var(--muted); margin: 8px 0 0; font-size: 12px; line-height: 1.6; word-break: keep-all; }
 .profile-editor .profile-edit-success { color: #2e8c6e; font-size: 13px; margin-bottom: 0; }
-.photo-crop-dialog { width: min(400px, calc(100% - 32px)); max-height: calc(100% - 24px); overflow: auto; padding: 28px 22px 22px; border: 0; border-radius: 26px; background: var(--cream); color: var(--text); box-shadow: var(--card-shadow); text-align: center; }
+.photo-crop-dialog { width: min(400px, calc(100% - 32px)); max-height: calc(100% - 24px); overflow: auto; padding: 28px 22px 22px; border: 1px solid var(--surface-line); border-radius: 26px; background: var(--cream); color: var(--text); text-align: center; }
 .photo-crop-dialog::backdrop { background: rgba(58,51,64,.28); }
 .photo-crop-dialog h2 { font-size: 21px; margin: 6px 0 12px; }
 .photo-crop-dialog p { font-size: 13px; line-height: 1.7; color: var(--muted); }
@@ -32,3 +32,30 @@
 
 /* A wider touch area than the drawn button (44px), without moving anything. */
 .photo-crop-close::after { content: ''; position: absolute; inset: -6px; }
+
+.shop-mascot-picker h2 { margin: 0 0 6px; }
+.shop-mascot-picker > p { margin: 0 0 14px; }
+.shop-mascot-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.shop-mascot-options button {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 3px;
+  background: #faf5ed;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  color: #493b3e;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  word-break: keep-all;
+}
+.shop-mascot-options button[aria-pressed="true"] { border-color: #825535; background: #fff0cb; }
+.shop-mascot-options button:focus-visible { outline: 2px solid #563d72; outline-offset: 2px; }
+.shop-mascot-options img { display: block; width: 100%; max-width: 96px; height: auto; aspect-ratio: 1; object-fit: contain; }

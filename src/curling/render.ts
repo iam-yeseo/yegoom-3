@@ -139,8 +139,6 @@ export class CurlingRenderer {
   }
   private stone(x: number, y: number, latest: boolean, held: boolean) {
     const { ctx } = this, r = STONE_RADIUS;
-    ctx.fillStyle = "rgba(58, 51, 64, 0.16)";
-    ctx.beginPath(); ctx.ellipse(x + 1.5, y + 3, r, r * 0.92, 0, 0, Math.PI * 2); ctx.fill();
     if (latest) { ctx.beginPath(); ctx.arc(x, y, r + 3, 0, Math.PI * 2); ctx.fillStyle = held ? "rgba(255, 216, 102, 0.95)" : "rgba(255, 216, 102, 0.7)"; ctx.fill(); }
     // The picture is a stone seen from straight above, its handle pointing up the sheet.
     if (this.sprite) { ctx.drawImage(this.sprite, x - r, y - r, r * 2, r * 2); return; }

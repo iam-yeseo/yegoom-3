@@ -48,7 +48,7 @@
   --muted: #7c7383;
   --faint: #ada4b3;
   --coral: #f47c66;
-  --card-shadow: 0 6px 24px rgba(120, 90, 60, 0.06);
+  --surface-line: #e9e0d7;
   /* Shared scale: every card title, control and corner reads from here, so a
      screen added later lands on the same sizes as the rest. */
   --fs-caption: calc(12px * var(--font-scale, 1));
@@ -232,7 +232,7 @@ button svg {
    and becomes fixed once the page has scrolled past (Toolbar in UI.tsx).
    At rest the bar's row sits exactly where the stuck bar's row does (10px below
    the status bar), so the title and back button never move when the page
-   scrolls; only the background and shadow appear. The extra 8px under the row
+   scrolls; only the background and bottom edge appear. The extra 8px under the row
    is breathing room before the first card. */
 .game-toolbar-slot {
   position: relative;
@@ -248,7 +248,7 @@ button svg {
   grid-template-columns: 86px minmax(0, 1fr) 86px;
   align-items: center;
   gap: 0;
-  transition: padding var(--dur-s) var(--ease-out), box-shadow var(--dur-s) var(--ease-out);
+  transition: padding var(--dur-s) var(--ease-out);
 }
 /* Fixed like the tab bar: centred without a transform, inside the app column.
    Its colour follows the top of the screen (--top-color, set in App.tsx), so
@@ -264,7 +264,7 @@ button svg {
   height: calc(60px + env(safe-area-inset-top));
   padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
   background: var(--top-color, #fff9ee);
-  box-shadow: 0 6px 18px rgba(58, 51, 64, 0.08);
+  border-bottom: 1px solid var(--surface-line);
 }
 .game-toolbar h1 {
   font-size: 17px;
@@ -330,7 +330,6 @@ details:not(.shop-history-group) > summary::after {
   padding: 0 11px 0 5px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.85);
-  box-shadow: 0 4px 14px rgba(120, 90, 60, 0.08);
   font-size: 14px;
   font-weight: 800;
   white-space: nowrap;
@@ -339,7 +338,7 @@ details:not(.shop-history-group) > summary::after {
   width: 21px;
   height: 21px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #fff1b8, #ffd45c 60%, #f2b83a);
+  background: #ffda73;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -351,7 +350,7 @@ details:not(.shop-history-group) > summary::after {
 .card {
   background: #fff;
   border-radius: var(--radius-card);
-  box-shadow: var(--card-shadow);
+  border: 1px solid var(--surface-line);
 }
 .screen-body {
   padding: 0 16px;
@@ -404,7 +403,6 @@ details:not(.shop-history-group) > summary::after {
   color: #fff;
   font-size: 17px;
   font-weight: 800;
-  box-shadow: 0 8px 20px rgba(244, 124, 102, 0.3);
   transition:
     background-color 0.15s,
     transform 0.15s;
@@ -412,12 +410,10 @@ details:not(.shop-history-group) > summary::after {
 .primary-button:disabled {
   color: #ada4b3;
   background: #f1ece6;
-  box-shadow: none;
 }
 .primary-button.saved {
   background: #e3f6ee;
   color: #2e8c6e;
-  box-shadow: none;
   font-size: 14px;
 }
 /* Secondary actions are lavender, not coral: coral reads as "cancel/danger"
@@ -425,7 +421,6 @@ details:not(.shop-history-group) > summary::after {
 .secondary-button {
   background: #eee8fc;
   color: #6a4fb8;
-  box-shadow: none;
   font-size: 15px;
 }
 .secondary-button:disabled {
@@ -538,7 +533,7 @@ details:not(.shop-history-group) > summary::after {
 /* Entry */
 .login-page {
   min-height: 100dvh;
-  background: linear-gradient(180deg, #eee8fc 0%, #fff0e4 44%, #fff9ee 72%);
+  background: #fff9ee;
   padding: 36px 24px 24px;
 }
 .login-hero {
@@ -652,37 +647,21 @@ details:not(.shop-history-group) > summary::after {
   background: #fff9ee;
 }
 .prediction-hero {
-  background: linear-gradient(180deg, #ddf0fb 0%, #e9f6ef 60%, #fff9ee 100%);
+  background: #ddf0fb;
   padding-bottom: 4px;
 }
 .luck .prediction-hero {
-  background: linear-gradient(180deg, #fff1c2 0%, #f6edfb 60%, #fff9ee 100%);
+  background: #fff1c2;
 }
 .offwork {
   background: #fbf1ee;
 }
 .offwork .prediction-hero {
-  background: linear-gradient(180deg, #dcd3f5 0%, #f6dcd6 60%, #fbf1ee 100%);
+  background: #e6def5;
 }
 .character-stage {
   height: 200px;
   position: relative;
-}
-.character-shadow {
-  position: absolute;
-  left: 50%;
-  bottom: 18px;
-  width: 200px;
-  height: 40px;
-  margin-left: -100px;
-  border-radius: 50%;
-  background: #dcefe6;
-}
-.luck .character-shadow {
-  background: #eae0f6;
-}
-.offwork .character-shadow {
-  background: #ebd3cf;
 }
 .hero-character-button {
   position: absolute;
@@ -981,7 +960,6 @@ details:not(.shop-history-group) > summary::after {
   margin-top: -11px;
   border-radius: 50%;
   background: #fff;
-  box-shadow: 0 4px 12px rgba(117, 86, 196, 0.28);
 }
 .luck-slider::-moz-range-thumb {
   border: 0;
@@ -989,7 +967,6 @@ details:not(.shop-history-group) > summary::after {
   height: 32px;
   border-radius: 50%;
   background: #fff;
-  box-shadow: 0 4px 12px rgba(117, 86, 196, 0.28);
 }
 .range-labels {
   display: flex;
@@ -1143,7 +1120,7 @@ details:not(.shop-history-group) > summary::after {
     margin: 32px auto;
     min-height: calc(100dvh - 64px);
     border-radius: 28px;
-    box-shadow: 0 8px 32px rgba(120, 90, 60, 0.1);
+    border-inline: 1px solid var(--surface-line);
   }
   .login-page,
   .prediction-page {
@@ -1255,7 +1232,7 @@ details:not(.shop-history-group) > summary::after {
 .wake-author { display: flex; flex-direction: column; gap: 16px; padding: 24px 20px; text-align: center; }
 .wake-author h2, .prediction-history h2 { font-size: var(--fs-card-title); }
 .wake-clock { font-size: clamp(24px, 7vw, 36px); font-variant-numeric: tabular-nums; word-break: keep-all; }
-.wake-confirmation { padding: 26px; width: min(400px, calc(100% - 32px)); border: 0; border-radius: 24px; color: var(--text); background: var(--cream); box-shadow: var(--card-shadow); }
+.wake-confirmation { padding: 26px; width: min(400px, calc(100% - 32px)); border: 1px solid var(--surface-line); border-radius: 24px; color: var(--text); background: var(--cream); }
 .wake-confirmation::backdrop { background: rgba(58, 51, 64, .4); }
 .wake-confirmation h2 { font-size: var(--fs-sheet-title); margin-bottom: 12px; }
 .wake-confirmation p { line-height: 1.7; margin-bottom: 20px; }
@@ -1308,5 +1285,5 @@ details:not(.shop-history-group) > summary::after {
 .history-result-name small { font-size: 12px; color: var(--muted); }
 .history-result-value { font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .history-result-score { font-size: 13px; font-weight: 800; color: #c9533e; white-space: nowrap; min-width: 40px; text-align: right; }
-.history-result.me { background: linear-gradient(90deg, transparent, #fff9ee 20%, #fff9ee 80%, transparent); }
+.history-result.me { background: #fff9ee; }
 .empty-state.compact { padding: 18px; font-size: 13px; }

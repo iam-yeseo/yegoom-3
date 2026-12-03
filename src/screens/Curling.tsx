@@ -1,3 +1,4 @@
+import { GameMotion } from "../components/GameMotion";
 import { useEffect, useRef, useState } from "react";
 import { ARCADE_RULES } from "../../shared/balance";
 import { CURLING_ZONES, inHouse, sheetPoints, stonePoints, type StoneInput, type StonePosition, type ThrowResult } from "../../shared/curling-physics";
@@ -31,12 +32,14 @@ export function stoneCopy(result: ThrowResult, points = 0): { title: string; det
 }
 const aimLabel = (aim: number) => (aim === 0 ? "가운데" : `${aim < 0 ? "왼쪽" : "오른쪽"} ${Math.abs(aim)}`);
 
+const stoneMotion = (scored: boolean) => scored ? "curling-slide" : "curling-wide";
+
 const COPY: ArcadeCopy = {
   title: "컬링", unit: "개", tries: `스톤 ${tries}개`, pay: `스톤마다 최대 ${TOP}점 + ${gold}G`,
   rank: "points", rankUnit: "점",
   doneTitle: set => `${set.tries.reduce((sum, entry) => sum + (entry.points ?? 0), 0)}점 · 스톤 ${set.made}개 안착`,
   practice: "마음껏 밀며 얼음 감을 익혀요 · 보상 없음", startLabel: "엔드 시작하기",
-  art: "/curling/result.webp",
+  resultMotion: stoneMotion,
   nothing: "하우스에 남은 스톤이 없었어요.",
   resultTitle: (made, points) => (points === tries * TOP ? "퍼펙트 엔드!" : made ? `${points ? `${points}점 · ` : ""}스톤 ${made}개 안착!` : "스톤 0개 안착"),
   resultLine: (made, points) => (points >= tries * 6 ? "얼음을 읽는 눈이 생겼어요. 오늘의 기록판을 확인해 보세요!" : made ? "다음 엔드에서는 한 칸 더 가운데로! 연습 모드로 힘 조절을 다듬어 보세요." : "스톤들이 전부 산책을 나갔어요. 다음 엔드에서 만회해요!"),
@@ -152,7 +155,10 @@ function CurlingPlay({ mode, onFinish, onQuit }: ArcadePlayProps) {
       {error && <p className="arcade-play-error" role="alert">{error}</p>}
     </div> }}
     bottom={<>
-      <p className="arcade-status" role="status" aria-live="polite">{sheetMode === "sliding" ? "미끄러지는 동안 얼음을 문지르면 조금 더 멀리 가요." : hint || (copy ? copy.detail : "얼음을 눌러 방향을 정한 뒤, 스톤을 잡고 위로 쓸어 올리면서 손을 떼요.")}</p>
+      <div className={official ? undefined : "play-practice-feedback"}>
+        {!official && copy && last?.kind !== "long" && last?.kind !== "out" && <GameMotion key={thrown} name={stoneMotion(copy.good)} />}
+        <p className="arcade-status" role="status" aria-live="polite">{sheetMode === "sliding" ? "미끄러지는 동안 얼음을 문지르면 조금 더 멀리 가요." : hint || (copy ? copy.detail : "얼음을 눌러 방향을 정한 뒤, 스톤을 잡고 위로 쓸어 올리면서 손을 떼요.")}</p>
+      </div>
       <div className="arcade-readout-row">
         <button type="button" className="arcade-nudge" aria-label="방향을 왼쪽으로" disabled={!waiting || over} onClick={() => nudge(-3)}>◀</button>
         <div className="arcade-readout" aria-label="방향과 방금 민 세기">

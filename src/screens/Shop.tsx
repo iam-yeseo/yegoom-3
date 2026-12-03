@@ -5,6 +5,7 @@ import { Gold, SectionTitle, Toolbar, art, artSrc } from "../components/UI";
 import { BuyBar, ResultDialog } from "../components/BuyBar";
 import { usePurchaseConfirm } from "../components/PurchaseConfirm";
 import { ScratchTicket } from "../components/ScratchTicket";
+import { ShopMotion } from "../components/ShopMotion";
 import { anim, confetti, reduced, shake, toast, tween, useCountUp } from "../motion";
 import { ticketCount, useShop } from "../shop";
 import { formatDate, formatTime } from "../format";
@@ -130,6 +131,7 @@ function DrawDialog({ date, numbers, tickets, onClose }: { date: string; numbers
   return <ResultDialog label="데일리 로또 당첨 번호" className="lotto-draw-dialog" onClose={onClose}>
     <small className="result-dialog-eyebrow">{formatDate(date)} 추첨</small>
     <h2>당첨 번호를 공개해요</h2>
+    <ShopMotion key={date} name="lotto" />
     <div className="draw"><DrawBalls numbers={numbers} animate onDone={() => setDone(true)} /></div>
     <div className="lotto-draw-summary" ref={summary} role="status" style={{ visibility: done ? "visible" : "hidden" }}>
       {!mine.length ? <p>이번 추첨에 산 표가 없어요.</p>
@@ -315,6 +317,7 @@ function SpeettoResultDialog({ ticket, onClose }: { ticket: SpeettoTicket; onClo
   }, [ticket.won, ticket.prize]);
   return <ResultDialog label="스피또 결과" className={`speetto-result-dialog ${ticket.won ? "won" : "lost"}`} onClose={onClose}>
     <small className="result-dialog-eyebrow">예굼 스피또 · No. {ticket.id.slice(-8)}</small>
+    <ShopMotion key={ticket.id} name="speetto" />
     <div className="speetto-result-symbols" ref={symbols}>{ticket.cells.map((key, i) => <span key={i} style={{ background: art[key].tint }}><img className="character" src={artSrc(key)} alt={art[key].name} /></span>)}</div>
     <h2 role="status">{ticket.won ? `당첨! +${prize.toLocaleString("ko-KR")}G` : "아쉽지만 낙첨이에요"}</h2>
     <p>{ticket.won ? "같은 캐릭터 3개! 당첨금은 구매할 때 이미 지갑에 들어갔어요." : "같은 캐릭터 3개가 모이지 않았어요. 다음 장을 긁어 봐요."}</p>

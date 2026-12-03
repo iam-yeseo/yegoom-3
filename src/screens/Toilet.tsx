@@ -1,3 +1,4 @@
+import { GameMotion } from "../components/GameMotion";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TOILET_RULES } from "../../shared/balance";
 import type { CatchmindPlayer, LedgerEntry, ToiletAction, ToiletPollResponse, ToiletRoundView, ToiletState, ToiletSummary, User } from "../../shared/types";
@@ -151,7 +152,7 @@ function Stage({ round, state, me, admin, busy, now, scene, act }: {
       <span className="toilet-chip">{over ? (burst ? "펑!" : "무효") : `${clock(round.endsAt)}까지`}</span></div>
     <div className={`toilet-scene is-${mood} scene-${scene}`}>
       {mood === "boom"
-        ? <Art key="boom" className="toilet-art is-boom" src="/toilet/boom.webp" fallback="💥" />
+        ? <GameMotion className="toilet-burst-motion" key={round.id} name="toilet-splash" />
         : <Art key={mood} className="toilet-art" src={`/toilet/${mood}.webp`} fallback="🚽" />}
       {scene === "drop" && <Art className="toilet-poop" src="/toilet/poop.webp" fallback="💩" />}
       {scene === "flush" && <span className="toilet-swirl" aria-hidden="true" />}

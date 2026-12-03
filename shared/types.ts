@@ -1,5 +1,6 @@
 import type { StockHomeSummary } from './stock-types';
 import type { ArtKey } from './characters';
+import type { ShopMascot } from './shop-mascots';
 import type { KUJI_RULES, SPEETTO_RULES, SLOT_RULES } from './balance';
 import type { Board, Doll, AttemptResult } from './claw-physics';
 import type { PredictionRules } from './admin';
@@ -24,6 +25,7 @@ export interface User {
   gold: number;
   weeklyScore: number;
   character: ArtKey | null;
+  shopMascot?: ShopMascot;
   /** The nickname tag the user is wearing, shown before the nickname everywhere. */
   tag: NicknameTagView | null;
 }

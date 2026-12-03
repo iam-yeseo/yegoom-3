@@ -5,6 +5,7 @@ import type { NicknameTag, TagDrawInput, TagEvolution, TagEvolveInput } from "..
 import { refusedByServer } from "../api";
 import { NickTag, Segmented, Toolbar, honorific, useNameParts } from "../components/UI";
 import { BuyBar, ResultDialog } from "../components/BuyBar";
+import { ShopMotion } from "../components/ShopMotion";
 import { confetti, flipY, openSheet, reduced, toast, useCountUp } from "../motion";
 import { ticketCount, useShop } from "../shop";
 import { usePurchaseConfirm } from "../components/PurchaseConfirm";
@@ -32,6 +33,7 @@ function DrawResult({ tag, name, drawsToday, busy, duplicate, onEquip, onDiscard
     <div className={`tag-draw-sheet ${gradeClass(tag.grade)}`}>
       <span className="sheet-handle" aria-hidden="true" />
       <h2 id="tag-draw-title" className="sr-only">새 별명 태그를 뽑았어요</h2>
+      <ShopMotion key={tag.id} name="nickname-tag" />
       <small className="tag-draw-grade">{gradeLabel(tag.grade)}</small>
       <div className="tag-draw-card" ref={chip}><NickTag tag={tag} /><strong>{name}</strong></div>
       <p className="tag-draw-meta">{tag.payment === "free" || tag.payment === "ticket" ? "뽑기권 1장" : `-${NICKNAME_TAG_RULES.price.toLocaleString("ko-KR")}G`} · 오늘 {drawsToday}/{NICKNAME_TAG_RULES.dailyLimit}회</p>

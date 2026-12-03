@@ -1,3 +1,4 @@
+import { ShopMotion } from "../components/ShopMotion";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { KUJI_RULES, kujiCost } from "../../shared/balance";
 import type { KujiDraw, KujiGrade, KujiPurchase } from "../../shared/types";
@@ -64,7 +65,10 @@ function PurchaseSheet({ purchase, onClose }: { purchase: KujiPurchase; onClose:
     } else if (gradeIndex(best.grade) <= 2) sparkle(ticket);
   }, [done, purchase]);
   return <Sheet title="뽑은 쿠지" onClose={onClose}>
-    <p className="kuji-sheet-note">제{purchase.boardId}판 · {purchase.cells.length}장 · {purchase.cost.toLocaleString("ko-KR")}G 사용</p>
+    <div className="round-reaction-row">
+      <span className="kuji-ticket-motion">{done && <ShopMotion key={purchase.requestId} name="kuji-ticket" />}</span>
+      <p className="kuji-sheet-note">제{purchase.boardId}판 · {purchase.cells.length}장 · {purchase.cost.toLocaleString("ko-KR")}G 사용</p>
+    </div>
     <div className="kuji-tickets" ref={tickets}>
       {purchase.cells.map((cell, index) => <span key={cell.position} data-position={cell.position}
         aria-label={index < shown ? `${cell.position + 1}번 쿠지 ${cell.grade}상` : "쿠지 공개 중"}

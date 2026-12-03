@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { SHOP_MASCOTS, SHOP_MASCOT_NAMES, type ShopMascot } from "../../shared/shop-mascots";
 import type { LedgerEntry } from "../../shared/types";
 import { NICKNAME_MAX, normalizeNickname } from "../../shared/profile";
 import { useAttendance } from "../attendance";
@@ -50,6 +51,8 @@ export function Profile({
   onLogout,
   onFontSizeChange,
   onCharacterChange,
+  shopMascot,
+  onShopMascotChange,
   onDisplayNameChange,
   onPhotoChange,
   onPhotoDelete,
@@ -70,6 +73,8 @@ export function Profile({
   /** Told once the size actually changes, for the matching achievement. */
   onFontSizeChange?: (size: FontSize) => void;
   onCharacterChange: (character: ArtKey) => Promise<void>;
+  shopMascot: ShopMascot;
+  onShopMascotChange: (choice: ShopMascot) => Promise<void>;
   onDisplayNameChange: (displayName: string) => Promise<void>;
   onPhotoChange: (photo: string) => Promise<void>;
   onPhotoDelete: () => Promise<void>;
@@ -162,6 +167,16 @@ export function Profile({
     const key = characterOf(name);
     owners.set(key, [...(owners.get(key) ?? []), honorific(displayNameOf(name))]);
   }
+  const [mascotBusy, setMascotBusy] = useState(false);
+  const [mascotError, setMascotError] = useState("");
+  async function pickShopMascot(choice: ShopMascot) {
+    if (mascotBusy) return;
+    setMascotBusy(true);
+    setMascotError("");
+    try { await onShopMascotChange(choice); }
+    catch (e) { setMascotError(e instanceof Error ? e.message : "상점 캐릭터를 저장하지 못했어요. 다시 골라 주세요."); }
+    finally { setMascotBusy(false); }
+  }
   const rows = ledger.filter((entry) => entry.currency === currency);
   let lastDate = "";
   return (
@@ -248,6 +263,21 @@ export function Profile({
           </div>
           {characterBusy && <p className="subtle-note" role="status">캐릭터를 저장하는 중…</p>}
           {characterError && <p className="form-message error" role="alert">{characterError}</p>}
+        </section>
+        <section className="card shop-mascot-picker" aria-label="상점 캐릭터" aria-busy={mascotBusy}>
+          <h2>상점 캐릭터</h2>
+          <p>상점에서 복권을 뽑고 슬롯을 돌릴 때 함께할 친구를 골라 주세요.</p>
+          <div className="shop-mascot-options">
+            {SHOP_MASCOTS.map(choice => (
+              <button key={choice} type="button" aria-pressed={choice === shopMascot} disabled={mascotBusy}
+                onClick={() => void pickShopMascot(choice)}>
+                <img src={`/motions/portraits/${choice}.svg`} alt="" width="96" height="96" loading="lazy" />
+                <span>{SHOP_MASCOT_NAMES[choice]}</span>
+              </button>
+            ))}
+          </div>
+          {mascotBusy && <p className="subtle-note" role="status">상점 캐릭터를 저장하는 중…</p>}
+          {mascotError && <p className="form-message error" role="alert">{mascotError}</p>}
         </section>
         <section className="card history">
           <Segmented

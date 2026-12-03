@@ -1,3 +1,4 @@
+import { GameMotion } from "../components/GameMotion";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ARCADE_RULES, type ArcadeGame } from "../../shared/balance";
 import type { ArcadeFinishInput, ArcadeFinishResponse, ArcadeSet, ArcadeStartInput, ArcadeState, ArcadeSummary, LedgerEntry, User } from "../../shared/types";
@@ -30,7 +31,7 @@ export interface ArcadeCopy {
   nothing: string;
   resultTitle(made: number, points: number): string;
   resultLine(made: number, points: number): string;
-  art?: string;
+  resultMotion(scored: boolean): string;
   guide: ReactNode;
 }
 export interface ArcadeScreenProps {
@@ -244,7 +245,8 @@ export function ArcadeScreen({ game, copy, play, user, onBack, demo = false, tra
       mode: playing.mode, slot: playing.mode === "official" ? playing.set.slot : 0,
       onFinish: (inputs, made, points) => { if (playing.mode === "official") finished(playing.set.id, inputs, made, points); }, onQuit: quit,
     })}
-    {result && <ResultDialog title={copy.resultTitle(result.made, result.points)} art={copy.art}
+    {result && <ResultDialog title={copy.resultTitle(result.made, result.points)}
+      art={<GameMotion key={result.setId} name={copy.resultMotion(result.made > 0)} className="play-result-motion" />}
       lines={<>
         <strong>{result.made ? `${result.points ? `+${result.points}점 · ` : ""}+${result.gold}G` : copy.nothing}</strong>
         <span>{copy.resultLine(result.made, result.points)}</span>

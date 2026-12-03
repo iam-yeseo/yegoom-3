@@ -93,8 +93,8 @@
 .shop-buy-bar {
   position: fixed; z-index: 9; left: 0; right: 0; bottom: 0; margin: 0 auto; width: min(100%, var(--app-width));
   padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); box-sizing: border-box;
-  background: rgba(255, 249, 238, .94); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-  border-radius: 24px 24px 0 0; box-shadow: 0 -6px 24px rgba(120, 90, 60, .08);
+  background: var(--cream);
+  border-radius: 24px 24px 0 0; border-top: 1px solid var(--surface-line);
 }
 .shop-buy-bar .shop-purchase-actions { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .shop-buy-bar .shop-purchase-actions > p { text-align: center; font-size: 13px; }
@@ -114,7 +114,8 @@
 .result-dialog p { margin: 0; }
 .result-dialog p strong { color: var(--text); font-size: 16px; }
 .result-dialog-eyebrow { font-size: 12px; font-weight: 700; color: #ada4b3; }
-.lotto-draw-dialog { overflow: hidden; }
+.lotto-draw-dialog, .speetto-result-dialog { --game-motion-width: clamp(100px, 23dvh, 188px); }
+.lotto-draw-dialog { overflow-x: hidden; overflow-y: auto; }
 .lotto-draw-dialog .draw { padding: 6px 0 4px; width: 100%; }
 .lotto-draw-dialog .draw > div { gap: 6px; width: 100%; justify-content: center; }
 .lotto-draw-dialog .draw i { width: min(52px, 17%); height: auto; aspect-ratio: 1; flex-shrink: 0; }
@@ -137,7 +138,6 @@ details.shop-history-group > summary .shop-history-heading h3 { font-size: 14px;
 details.shop-history-group + details.shop-history-group { padding-top: 8px; }
 .speetto-history .shop-history-heading h2 { margin: 0; font-size: var(--fs-card-title); }
 .speetto-history .shop-history-heading { margin: 0; }
-.balls button[aria-pressed="true"] { box-shadow: 0 4px 10px rgba(120, 90, 60, .22); }
 
 /* Prediction games rest on weekends. */
 .prediction-dayoff { display: flex; flex-direction: column; align-items: center; gap: 10px; }

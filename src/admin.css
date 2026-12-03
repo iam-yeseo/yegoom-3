@@ -1,4 +1,4 @@
-.admin-page { min-height: 100%; background: linear-gradient(180deg, #eee8fc 0, var(--cream) 240px); padding-bottom: 24px; }
+.admin-page { min-height: 100%; background: var(--cream); padding-bottom: 24px; }
 .admin-heading { padding: 26px 24px 22px; }
 .admin-heading h1 { margin: 12px 0 8px; font-size: 30px; }
 .admin-heading p { margin: 0; font-size: 14px; line-height: 1.7; color: var(--muted); word-break: keep-all; }

@@ -658,7 +658,6 @@ function Room({ data, gold, evening, jumpRequest, onJumpDone, go, unreadNotices 
           />
         </span>
       </button>
-      <div className="room-fade" />
     </div>
   );
 }

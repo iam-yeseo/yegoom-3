@@ -3,7 +3,7 @@
 .toilet-card, .toilet-note, .toilet-error, .toilet-rules { width: calc(100% - 32px); margin: 0 auto 12px; }
 .toilet-card { display: grid; gap: 12px; padding: 16px; }
 .toilet-card h2 { margin: 0; font-size: 16px; font-weight: 800; }
-.toilet-card.is-my-turn { box-shadow: 0 0 0 2px #f47c66, 0 8px 20px rgba(244, 124, 102, 0.16); }
+.toilet-card.is-my-turn { border: 2px solid #f47c66; }
 .toilet-note, .toilet-error { padding: 14px 16px; color: var(--muted); font-size: 13px; line-height: 1.6; word-break: keep-all; }
 .toilet-error { color: #d9604c; }
 .toilet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -16,7 +16,7 @@
 .toilet-push { font-size: 16px; }
 
 /* The scene: the toilet, a poop dropping in, a flush swirl, the burst. */
-.toilet-scene { position: relative; display: grid; place-items: end center; height: 290px; overflow: hidden; border-radius: 20px; background: linear-gradient(#f4f9fd, #e6f1fa); }
+.toilet-scene { position: relative; display: grid; place-items: end center; height: 290px; overflow: hidden; border-radius: 20px; background: #eaf3fa; }
 /* Every toilet frame is cut to the same anchor (scripts/prepare-toilet-art.py), so at one width they line up. */
 .toilet-art { display: block; width: 190px; height: auto; }
 .toilet-art.is-small { width: 120px; height: 120px; margin: 0 auto; }

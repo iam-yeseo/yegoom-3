@@ -98,18 +98,16 @@ describe('claw renderer caches only reusable artwork and calculations', () => {
     expect(copied(resized[3]).slice(1, 5)).toEqual([0, 0, 1000, 37]);
   });
 
-  it('reuses static layers and baked shadows across repeated frames and changed doll objects', async () => {
+  it('reuses flat sprites across repeated frames and changed doll objects', async () => {
     const { node } = await mount(), current = scene();
     renderer!.draw(0, current);
     const allocated = surfaces.length;
     const shadowWrites = () => surfaces.flatMap(surface => surface.writes).filter(([property]) => property === 'shadowBlur').length;
-    const shadows = shadowWrites();
-    expect(shadows).toBe(2); // Two type/size pairs among three dolls.
     for (let index = 1; index <= 10; index++) renderer!.draw(index * 16, current);
     current.view.dolls = current.view.dolls.map(doll => ({ ...doll, x: doll.x + 1 }));
     renderer!.draw(180, current);
     expect(surfaces.length).toBe(allocated);
-    expect(shadowWrites()).toBe(shadows);
+    expect(shadowWrites()).toBe(0);
     expect(node.writes.filter(([property]) => property === 'shadowBlur')).toEqual([]);
   });
 

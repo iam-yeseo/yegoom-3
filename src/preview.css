@@ -29,7 +29,7 @@
 .pg-card {
   background: #fff;
   border-radius: 24px;
-  box-shadow: 0 6px 24px rgba(120, 90, 60, 0.06);
+  border: 1px solid var(--surface-line);
 }
 .pg-muted {
   font-size: 12px;
@@ -134,7 +134,7 @@
   font-size: 16px;
 }
 .pg-fail-nodes > span.next {
-  box-shadow: 0 0 0 4px #ffe6df;
+  border: 4px solid #ffe6df;
 }
 .pg-hint {
   display: flex;
@@ -193,7 +193,7 @@
   height: 56px;
   border-radius: 20px;
   background: #fff;
-  box-shadow: 0 6px 24px rgba(120, 90, 60, 0.08);
+  border: 1px solid var(--surface-line);
   display: flex;
   align-items: center;
   padding: 0 6px 0 18px;
@@ -242,7 +242,6 @@
   padding: 0 22px;
   border-radius: 999px;
   background: #fff;
-  box-shadow: 0 8px 24px rgba(120, 90, 60, 0.14);
   display: flex;
   align-items: center;
   font-size: 22px;
@@ -326,7 +325,6 @@
   padding: 0 18px;
   border-radius: 999px;
   background: #fff;
-  box-shadow: 0 4px 14px rgba(120, 90, 60, 0.08);
   font-size: 20px;
   font-weight: 800;
   display: flex;
@@ -353,10 +351,9 @@
 .pg-full:disabled {
   background: #f1ece6;
   color: #ada4b3;
-  box-shadow: none;
 }
 .pg-kuji {
-  background: linear-gradient(180deg, #ffe6df 0%, #fff9ee 210px);
+  background: #fff2ec;
 }
 .pg-kuji-heading {
   padding: 0 20px 14px;
@@ -402,11 +399,10 @@
 .pg-kuji-board button {
   aspect-ratio: 1;
   min-width: 0;
-  border: 0;
+  border: 1px solid #f3eadf;
   border-radius: 8px;
   background: #fff9ee;
   color: #fff;
-  box-shadow: inset 0 0 0 1px #f3eadf;
   font-size: 12px;
   font-weight: 800;
   display: flex;
@@ -417,12 +413,12 @@
 .pg-kuji-board button:disabled {
   background: #f3eee8;
   color: #cfc6ce;
-  box-shadow: none;
+  border-color: transparent;
   font-size: 11px;
 }
 .pg-kuji-board button.selected {
   background: #f47c66;
-  box-shadow: 0 3px 8px rgba(244, 124, 102, 0.35);
+  border-color: #d9604a;
 }
 .pg-kuji-legend {
   display: grid;
@@ -433,7 +429,7 @@
   height: 44px;
   border-radius: 14px;
   background: #fff;
-  box-shadow: 0 4px 14px rgba(120, 90, 60, 0.05);
+  border: 1px solid var(--surface-line);
   display: flex;
   align-items: center;
   gap: 7px;
@@ -488,7 +484,7 @@
 }
 
 .pg-claw {
-  background: linear-gradient(180deg, #e3f1fc 0%, #fff9ee 55%);
+  background: #ecf5fc;
 }
 
 .pg-machine {
@@ -499,7 +495,6 @@
   border-radius: 32px;
   background: #ffb9a6;
   padding: 12px;
-  box-shadow: 0 10px 30px rgba(224, 100, 78, 0.18);
 }
 
 /* The rope overshoots on the way down; the arms snap shut with a spring. */
@@ -514,7 +509,7 @@
 }
 
 .pg-claw.won {
-  background: linear-gradient(180deg, #fff1c2 0%, #fff9ee 60%);
+  background: #fff4d5;
 }
 
 @keyframes pg-bob {
@@ -596,10 +591,9 @@
 /* The server-backed kuji keeps the original board and bottom-sheet design. */
 .kuji-legend-buttons > button {
   min-height: 44px;
-  border: 0;
+  border: 1px solid var(--surface-line);
   border-radius: 14px;
   background: #fff;
-  box-shadow: 0 4px 14px rgba(120, 90, 60, .05);
   display: flex;
   align-items: center;
   gap: 7px;
@@ -671,7 +665,7 @@
 .cm-gallery-intro, .cm-gallery-empty { color: #7c7383; font-size: 14px; line-height: 1.7; }
 .cm-gallery-empty { padding: 20px 4px; text-align: center; }
 .cm-gallery-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.cm-gallery-tile { position: relative; aspect-ratio: 1; padding: 0; overflow: hidden; border-radius: 16px; background: #fff; box-shadow: 0 6px 24px rgba(120,90,60,.06); }
+.cm-gallery-tile { position: relative; aspect-ratio: 1; padding: 0; overflow: hidden; border-radius: 16px; background: #fff; border: 1px solid var(--surface-line); }
 .cm-gallery-tile img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .cm-gallery-number { position: absolute; top: 6px; left: 6px; padding: 3px 6px; background: #fff4cc; border-radius: 8px; font-size: 11px; font-weight: 800; }
 .cm-gallery-outcome { position: absolute; right: 5px; bottom: 5px; padding: 3px 6px; border-radius: 8px; font-size: 10px; }
@@ -692,7 +686,7 @@
 .cm-pending { padding: 18px; display: flex; flex-direction: column; gap: 12px; font-size: 13px; line-height: 1.6; }
 .cm-error { text-align: center; }
 .cm-end-button { align-self: center; }
-.cm-confirmation { width: min(400px, calc(100% - 32px)); padding: 26px; border: 0; border-radius: 24px; color: #3a3340; background: #fff9ee; box-shadow: 0 6px 24px rgba(120,90,60,.06); }
+.cm-confirmation { width: min(400px, calc(100% - 32px)); padding: 26px; border: 1px solid var(--surface-line); border-radius: 24px; color: #3a3340; background: #fff9ee; }
 .cm-confirmation::backdrop { background: rgba(58,51,64,.28); }
 .cm-confirmation h2 { font-size: var(--fs-sheet-title); margin-bottom: 12px; }
 .cm-confirmation p { font-size: 14px; line-height: 1.7; margin-bottom: 20px; }
@@ -714,20 +708,19 @@
 .kuji-recent-more { display: block; width: 100%; padding: 8px; }
 .kuji-recent-empty { margin: 4px 0 8px; font-size: 13px; line-height: 1.6; color: #7c7383; text-align: center; }
 /* Wrong answers: each filled slot shows who answered; tap or hover shows the answer. */
-.pg-fail-nodes > span.who { background: #ffe6df; box-shadow: 0 0 0 1.5px #ff8e7a; overflow: visible; }
+.pg-fail-nodes > span.who { background: #ffe6df; border: 1.5px solid #ff8e7a; overflow: visible; }
 .pg-fail-nodes > span.who > button {
   width: 100%; height: 100%; padding: 0; border: 0; border-radius: 50%; background: none;
   display: flex; align-items: center; justify-content: center;
 }
 .pg-fail-nodes > span.who > button:focus-visible { outline: 3px solid #7556c4; outline-offset: 2px; }
 .pg-fail-nodes > span.who .avatar { width: 100% !important; height: 100% !important; max-width: 100%; }
-.pg-fail-nodes > span.who.next { box-shadow: 0 0 0 1.5px #ff8e7a; }
+.pg-fail-nodes > span.who.next { border: 1.5px solid #ff8e7a; }
 .pg-fail-tip {
   display: none; position: absolute; z-index: 5; top: calc(100% + 8px); left: 50%; transform: translateX(-50%);
   max-width: 180px; width: max-content; padding: 6px 10px; border-radius: 10px;
   background: #3a3340; color: #fff; font-style: normal; font-size: 12px; font-weight: 700; line-height: 1.35;
   white-space: normal; overflow-wrap: anywhere; text-align: center; pointer-events: none;
-  box-shadow: 0 4px 14px rgba(58, 51, 64, 0.18);
 }
 .pg-fail-tip:before {
   content: ""; position: absolute; top: -4px; left: 50%; width: 8px; height: 8px; background: inherit;

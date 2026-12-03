@@ -5,6 +5,7 @@ import { defaultPredictionRules, predictionPointsForRules } from '../shared/game
 import type { AdminState, PredictionRules } from '../shared/admin';
 import { AdminSettingsError, readAdminGames, readAdminChanges, saveGameSettings, readGameRules, rulesForRound, roundSnapshotWrites } from './game-settings';
 import { defaultCharacter, isArtKey, type ArtKey } from '../shared/characters';
+import { isShopMascot, resolveShopMascot, type ShopMascot } from '../shared/shop-mascots';
 import { DUMMY_HASH, hashPassword, hashToken, randomToken, verifyPassword } from './crypto';
 import { PASSWORD_RULES, validNewPassword } from '../shared/password';
 import { GAME_IDS, GAME_RULES, isGameId, kstDate, kstTime, kstTimestamp, TIME_ZONE, validValue, valueDifference, weekStart } from './rules';
@@ -37,7 +38,7 @@ import { aiWriters, isAiProvider, readAiStatus, saveAiSettings } from './stock-a
 import { BINGO_RULES, FEATURES, PLAY_RULES, isArcadeGame, nextPredictionOpenAt, playClosed, predictionDayOff, scoreCounts } from '../shared/balance';
 
 export interface Env { DB: D1Database; ASSETS: Fetcher; STOCK_SEED_SECRET?: string; ANTHROPIC_API_KEY?: string; OPENAI_API_KEY?: string }
-interface UserRow { id: string; username: string; display_name: string; password_hash: string; role: 'player' | 'admin'; active: number; character: ArtKey | null; photo_version: number | null; notices_read_json?: string | null }
+interface UserRow { id: string; username: string; display_name: string; password_hash: string; role: 'player' | 'admin'; active: number; shop_mascot: ShopMascot | null; character: ArtKey | null; photo_version: number | null; notices_read_json?: string | null }
 interface RoundRow { answer: string | null; hint: string; reveal_at: number | null; revealed_at: number | null; settings_json: string | null }
 interface PredictionRow { player_id: string; username: string; display_name: string; value: string; character: ArtKey | null; photo_version: number | null }
 interface ProfileRow { id: string; username: string; display_name: string; role: 'player' | 'admin'; active: number; character: ArtKey | null; photo_version: number | null }
@@ -107,7 +108,7 @@ const tagOf = (row: { tag_grade: NicknameTagGrade | null; tag_text: string | nul
 const EQUIPPED_TAG_JOIN = 'LEFT JOIN nickname_tags t ON t.user_id = u.id AND t.equipped = 1';
 function userView(user: UserRow, balance: { gold: number; weeklyScore: number; photo_version: number | null; tag_grade: NicknameTagGrade | null; tag_text: string | null } | null | undefined): User {
   return { id: user.id, username: user.username, displayName: user.display_name, role: user.role,
-    gold: balance?.gold ?? 0, weeklyScore: balance?.weeklyScore ?? 0, character: user.character,
+    gold: balance?.gold ?? 0, weeklyScore: balance?.weeklyScore ?? 0, character: user.character, shopMascot: resolveShopMascot(user.shop_mascot, user.character),
     photoVersion: balance?.photo_version ?? null, tag: tagOf(balance) };
 }
 async function publicUser(db: D1Database, user: UserRow, now: Date): Promise<User> {
@@ -889,6 +890,16 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     if (request.method === 'GET') return json({ attendance: await readAttendance(env.DB, user, now, url.searchParams.get('month') ?? undefined) });
     if (request.method === 'POST') return claimAttendance(request, env, user, now);
     throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+  }
+  if (url.pathname === '/api/me/shop-mascot') {
+    if (request.method !== 'PUT') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+    const input = await body(request);
+    if (input.expectedUserId !== user.id) throw new HttpError(409, 'ACCOUNT_CHANGED', '로그인한 계정이 바뀌었어요. 화면을 새로고침해 주세요.');
+    if (!isShopMascot(input.shopMascot)) throw new HttpError(400, 'INVALID_SHOP_MASCOT', '상점 캐릭터를 다시 골라 주세요.');
+    const updated = await env.DB.prepare('UPDATE users SET shop_mascot = ? WHERE id = ? AND active = 1 RETURNING *')
+      .bind(input.shopMascot, user.id).first<UserRow>();
+    if (!updated) throw new HttpError(401, 'UNAUTHENTICATED', '다시 로그인해 주세요.');
+    return json({ user: await publicUser(env.DB, updated, now) });
   }
   if (url.pathname === '/api/me/character') {
     if (request.method === 'PUT') return updateCharacter(request, env, user, now);
