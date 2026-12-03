@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <title>골드 동전</title>
+  <g stroke="#604147" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+    <path fill="#ECA359" d="M5 29q0-4 10-4t10 4v7q0 4-10 4T5 36z"/>
+    <ellipse cx="15" cy="29" rx="10" ry="4" fill="#F9D77E"/>
+    <path stroke="#AD7046" d="M9 34v2m5-1v2"/>
+    <circle cx="29" cy="21" r="15" fill="#F1AC58"/>
+    <circle cx="29" cy="20" r="12" fill="#FFDD84" stroke="#BC824C" stroke-width="1.5"/>
+    <path fill="#FFF0AF" stroke="#AD7747" stroke-width="1.8" d="m29 13 2.5 4.5 5 .9-3.5 3.6.5 5-4.5-2-4.5 2 .5-5-3.5-3.6 5-.9z"/>
+  </g>
+</svg>

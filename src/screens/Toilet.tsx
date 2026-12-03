@@ -192,7 +192,7 @@ function Seats({ round, me }: { round: ToiletRoundView; me: string }) {
       const result = round.results.find(entry => entry.player.id === player.id);
       return <li key={player.id} className={`${player.id === me ? "is-me" : ""} ${round.turn?.id === player.id ? "is-turn" : ""} ${round.loser?.id === player.id ? "is-loser" : ""}`}>
         <span className="toilet-seat-number">{index + 1}</span>
-        <Avatar username={player.username} size={34} nameFormat="plain" />
+        <Avatar username={player.username} userId={player.id} photoVersion={player.photoVersion} mascot={player.shopMascot} size={34} nameFormat="plain" />
         <span className="toilet-seat-name"><strong>{name(player.username, player.displayName)}</strong>
           <small>{round.loser?.id === player.id ? "여기서 펑!" : `${counts.get(player.id) ?? 0}번 무사히 내림`}</small></span>
         {result ? <b className={result.points < 0 ? "toilet-lose" : "toilet-gain"}>{result.points > 0 ? `+${result.points}` : result.points}점</b>

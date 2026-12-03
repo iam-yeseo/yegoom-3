@@ -102,7 +102,7 @@ function KujiRecent({ draws }: { draws: KujiDraw[] }) {
         // The tag shows as its chip (as everywhere else) and the whole name
         // stays visible; the drawn grades sit on the line below it.
         return <div className="kuji-recent-row" key={draw.id}>
-          <Avatar userId={draw.userId} username={username ?? nameOf(draw.userId, "")} size={28} nameFormat="plain" />
+          <Avatar userId={draw.userId} photoVersion={draw.photoVersion} mascot={draw.shopMascot} username={username ?? nameOf(draw.userId, "")} size={28} nameFormat="plain" />
           <span className="kuji-recent-who">
             <span className="kuji-recent-name">{username ? <PersonName username={username} /> : honorific(nameOf(draw.userId, "")) || "누군가"}</span>
             <span className="kuji-recent-grades" aria-label={grades.map(([grade, n]) => `${grade}상 ${n}장`).join(", ")}>

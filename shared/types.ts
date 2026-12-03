@@ -46,6 +46,7 @@ export interface GameResult {
   displayName: string;
   photoVersion: number | null;
   character: ArtKey;
+  shopMascot?: ShopMascot;
   value: string;
   difference: number;
   score: number;
@@ -169,7 +170,7 @@ export interface KujiCell { position: number; grade: KujiGrade | null; buyerId: 
 /** Read-only card summary. No board yet: null/100; sold out awaiting creation: id/0. */
 export interface KujiSummary { boardId: number | null; remaining: number }
 /** One purchase on the board, newest first: who drew which grades. */
-export interface KujiDraw { id: string; userId: string; createdAt: string; cells: { position: number; grade: KujiGrade }[]; lastOne: boolean }
+export interface KujiDraw { id: string; userId: string; shopMascot?: ShopMascot; photoVersion?: number | null; createdAt: string; cells: { position: number; grade: KujiGrade }[]; lastOne: boolean }
 export interface KujiState {
   boardId: number;
   cells: KujiCell[];
@@ -220,7 +221,7 @@ export interface SlotSpin {
 export interface SlotState { recent: SlotSpin[] }
 export interface SlotResponse extends ShopState { slot: SlotState; spin?: SlotSpin }
 
-export interface CatchmindPlayer { id: string; username: string; displayName: string; photoVersion: number | null; character: ArtKey }
+export interface CatchmindPlayer { id: string; username: string; displayName: string; photoVersion: number | null; character: ArtKey; shopMascot?: ShopMascot }
 export interface CatchmindGuess { id: string; player: CatchmindPlayer; answer: string; correct: boolean; createdAt: string }
 export interface CatchmindRound {
   id: string; number: number; status: 'draft' | 'open' | 'ended';

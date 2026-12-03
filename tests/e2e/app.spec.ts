@@ -541,7 +541,7 @@ test('legacy character import runs only once and the representative selection pe
     await expect(anotherDevice.locator('.ranking-preview-row').filter({ hasText: 'siwon' }).locator('img[src="/motions/portraits/fox.svg"]')).toBeVisible();
     await anotherDevice.goto('/#/game/luck');
     const row = anotherDevice.getByRole('region', { name: '최근 결과 기록' }).locator('.history-result').filter({ hasText: 'siwon' }).first();
-    await expect(row.locator('[data-character="moon"]').first()).toBeVisible();
+    await expect(row.locator('img[src="/motions/portraits/fox.svg"]').first()).toBeVisible();
     // Different players may choose the same representative.
     await anotherDevice.goto('/#/profile');
     await anotherDevice.getByRole('button', { name: '바보 같은 여우', exact: true }).click();
@@ -1206,8 +1206,8 @@ test('catchmind preview keeps hints, rewards, drawing tools and color selection 
   await guessCatchmind(page, '선 인 장');
   await expect(page.locator('.pg-winner')).toContainText('3점');
   await expect(page.locator('.pg-winner')).toContainText('5G');
-  await expect(page.locator('.pg-winner [data-character="cat"]')).toBeVisible();
-  await expect(page.locator('.pg-next-player [data-character="cat"]')).toBeVisible();
+  await expect(page.locator('.pg-winner img[src="/motions/portraits/cat.svg"]')).toBeVisible();
+  await expect(page.locator('.pg-next-player img[src="/motions/portraits/cat.svg"]')).toBeVisible();
   await expect(page.locator('.game-toolbar .gold')).toContainText((beforeGold + 5).toLocaleString('ko-KR'));
   await captureWidths(page, 'preview-result', info, 4);
   await page.goto('/#/preview');

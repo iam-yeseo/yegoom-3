@@ -733,7 +733,7 @@ describe('Worker and D1 integration', () => {
       await seedRound({ game: 'luck', answer: '50', revealedAt: Date.parse(`${TODAY}T00:00:00Z`), predictions: [['min', '50'], ['siwon', '55']] });
       const frozenRules = { ...defaultPredictionRules('luck'), firstGold: 29 };
       await db.prepare("UPDATE game_rounds SET settings_json = ? WHERE game_id = 'luck'").bind(JSON.stringify(frozenRules)).run();
-      await db.prepare("UPDATE users SET active = 0, display_name = '쉬는시원' WHERE id = 'siwon'").run();
+      await db.prepare("UPDATE users SET active = 0, display_name = '쉬는시원', shop_mascot = 'fox' WHERE id = 'siwon'").run();
       for (const viewer of [min, yeseo]) {
         const snapshot = await bootstrap(viewer.cookie);
         for (const game of snapshot.games) {
@@ -743,7 +743,7 @@ describe('Worker and D1 integration', () => {
         expect(snapshot.players.some(player => player.id === 'siwon')).toBe(false);
         expect(snapshot.games.find(game => game.id === 'offwork')!.authorDisplayName).toBe('쉬는시원');
         expect(snapshot.games.find(game => game.id === 'luck')!.results.find(result => result.playerId === 'siwon'))
-          .toMatchObject({ displayName: '쉬는시원', photoVersion: 1, value: '55' });
+          .toMatchObject({ displayName: '쉬는시원', photoVersion: 1, shopMascot: 'fox', value: '55' });
         expect(snapshot.games.find(game => game.id === 'luck')!.rules.firstGold).toBe(29);
       }
       expect((await bootstrap(min.cookie)).games.find(game => game.id === 'wake')!.answer).toBe('08:00:00');
@@ -3018,7 +3018,7 @@ describe('Worker and D1 integration', () => {
       expect(bought.status).toBe(200);
       const board = (await bought.json() as KujiResponse).kuji;
       expect(board.recent).toHaveLength(1);
-      expect(board.recent[0]).toMatchObject({ userId: 'min', lastOne: false, cells: [{ position: 0, grade: 'A' }, { position: 1, grade: 'B' }] });
+      expect(board.recent[0]).toMatchObject({ userId: 'min', shopMascot: 'bear', photoVersion: null, lastOne: false, cells: [{ position: 0, grade: 'A' }, { position: 1, grade: 'B' }] });
       const afterKuji = await achievements(min.cookie);
       expect(status(afterKuji, 'kuji_first')).toBe('unlocked');
       expect(status(afterKuji, 'kuji_a')).toBe('unlocked');
@@ -4755,7 +4755,7 @@ describe('Worker and D1 integration', () => {
       const { cookie } = await login('min');
       await seedGallery(db, 21);
       await db.prepare("UPDATE users SET display_name = '그리는 민', character = 'moon' WHERE id = 'min'").run();
-      await db.prepare("UPDATE users SET display_name = '맞힌 시원' WHERE id = 'siwon'").run();
+      await db.prepare("UPDATE users SET display_name = '맞힌 시원', shop_mascot = 'puppy', active = 0 WHERE id = 'siwon'").run();
       expect((await request('/api/me/photo', { method: 'PUT', cookie, body: { photo: PROFILE_WEBP, expectedUserId: 'min' } })).status).toBe(200);
       for (const [number, status] of [[22, 'draft'], [23, 'open']] as const) {
         await db.prepare(`INSERT INTO catchmind_rounds (id, number, drawer_id, word, normalized_word, word_history, status, created_at)
@@ -4770,8 +4770,8 @@ describe('Worker and D1 integration', () => {
       expect(page1.rounds.map(round => round.number)).toEqual([21, 20, 19, 18, 17, 16, 15, 14, 13]);
       expect(page1.nextBefore).toBe(13);
       expect(page1.rounds[0]).toEqual({ id: 'gallery-21', number: 21, answer: '그림 21', image: catchmindImagePath('gallery-21'), endReason: 'correct', endedAt: `${TODAY}T00:00:00Z`,
-        drawer: { id: 'min', username: 'min', displayName: '그리는 민', photoVersion: 1, character: 'moon' },
-        winner: { id: 'siwon', username: 'siwon', displayName: '맞힌 시원', photoVersion: null, character: 'cat' } });
+        drawer: { id: 'min', username: 'min', displayName: '그리는 민', photoVersion: 1, character: 'moon', shopMascot: 'bear' },
+        winner: { id: 'siwon', username: 'siwon', displayName: '맞힌 시원', photoVersion: null, character: 'cat', shopMascot: 'puppy' } });
       expect(page1.rounds[1]).toMatchObject({ winner: null, endReason: 'manual' });
       expect(page1.rounds[2]).toMatchObject({ winner: null, endReason: 'misses' });
       await seedGallery(db, 1, 24); // A new finish cannot shift an existing cursor.

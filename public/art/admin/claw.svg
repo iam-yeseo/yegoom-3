@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>아케이드 집게 기계</title>
+  <ellipse cx="48" cy="83" rx="32" ry="4" fill="#EBCF9F"/>
+  <g stroke="#514047" stroke-width="3">
+    <path d="M24 18h48v59a4 4 0 0 1-4 4H28a4 4 0 0 1-4-4Z" fill="#E88C79"/>
+    <rect x="28" y="23" width="40" height="38" rx="3" fill="#BCE3DC"/>
+    <path d="m31 41 10-13m-8 20 4-5" stroke="#EDF8EE" stroke-width="3.5"/>
+    <path d="M48 24v11" stroke-width="3.5"/>
+    <path d="m46 37-9 9 3 8 5-2m5-15 9 9-3 8-5-2" fill="#FFEFCA"/>
+    <circle cx="48" cy="37" r="4" fill="#F1B863"/>
+    <rect x="20" y="13" width="56" height="13" rx="5" fill="#F5A59A"/>
+    <path d="M33 19.5h30" stroke="#FFF3CD"/>
+    <path d="M24 60h48l4 11H20Z" fill="#F7BB90"/>
+    <path d="M34 65v-7"/>
+    <circle cx="34" cy="57" r="3.5" fill="#E98C7E" stroke-width="2.4"/>
+    <path d="M56 65h7" stroke="#64998E" stroke-width="4"/>
+    <rect x="43" y="74" width="14" height="4" rx="2" fill="#72595A" stroke="none"/>
+  </g>
+</svg>

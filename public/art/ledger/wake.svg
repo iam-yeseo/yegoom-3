@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <title>기상 알람 시계</title>
+  <g stroke="#59414B" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+    <path d="m15.5 36.5-3 6M33 36.5l3 6" fill="none" stroke-width="3"/>
+    <path fill="#E99D90" d="M6 13.8q-1-4.5 3.2-7.3t8 .7L7.6 15zm24-6.3q4.5-3.8 8.6-1t3.3 7.5l-1.6 1.3z"/>
+    <circle cx="24" cy="25" r="16.3" fill="#F1B16F"/>
+    <circle cx="24" cy="24" r="12" fill="#FFF0CF" stroke-width="1.7"/>
+    <path d="M24 16v8l5.2 3" fill="none" stroke-width="2.8"/>
+    <circle cx="24" cy="24" r="1.5" fill="#59414B"/>
+  </g>
+</svg>

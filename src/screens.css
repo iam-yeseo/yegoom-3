@@ -1587,6 +1587,7 @@
   padding: 9px 0;
 }
 .history-icon {
+  background: #faf3e9;
   width: 38px;
   height: 38px;
   flex: none;
@@ -1597,8 +1598,7 @@
   justify-content: center;
 }
 .history-icon img {
-  width: 46px;
-  height: 46px;
+  object-fit: contain;
 }
 .history-text {
   flex: 1;

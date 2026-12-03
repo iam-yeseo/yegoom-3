@@ -355,7 +355,6 @@ export function Avatar({
   userId,
   photoVersion,
   nameFormat = "honorific",
-  representative = false,
   mascot,
   size = 40,
   radius = "50%",
@@ -365,13 +364,10 @@ export function Avatar({
   userId?: string;
   photoVersion?: number | null;
   nameFormat?: "honorific" | "plain";
-  representative?: boolean;
   mascot?: ShopMascot;
   size?: number;
   radius?: string;
 }) {
-  const chosen = useCharacter(username ?? "");
-  const key = artKey ?? chosen;
   const directory = useContext(ProfileDirectory);
   const profile = directory.profiles.find(person => person.username === username || person.id === userId);
   const selected = resolveShopMascot(profile?.shopMascot ?? mascot, profile?.character ?? artKey);
@@ -382,18 +378,17 @@ export function Avatar({
   return (
     <span
       className="avatar"
-      data-character={representative ? selected : key}
+      data-character={selected}
       style={{
         width: size,
         height: size,
         borderRadius: radius,
-        background: representative ? "var(--surface, #fff)" : art[key].tint,
+        background: "var(--surface, #fff)",
       }}
     >
       {source && source !== failedSource
         ? <img className="avatar-photo" src={source} alt={profile ? `${(nameFormat === 'plain' ? plainName : honorific)(profile.displayName)} 프로필 사진` : "프로필 사진"} onError={() => setFailedSource(source)} />
-        : representative ? <img src={`/motions/portraits/${selected}.svg`} alt="" width={size} height={size} draggable={false} />
-        : <Character artKey={key} />}
+        : <img className="avatar-portrait" src={`/motions/portraits/${selected}.svg`} alt="" draggable={false} />}
     </span>
   );
 }
