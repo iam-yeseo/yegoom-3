@@ -197,7 +197,7 @@ test('real profile crop respects EXIF, shares nickname and photo, and deletes ba
   expect(image.cache).toBe('private, max-age=31536000, immutable');
   await info.attach('profile-photo-metadata', { body: JSON.stringify(image), contentType: 'application/json' });
   expect(image.top[0]).toBeGreaterThan(image.top[2] + 60); expect(image.bottom[2]).toBeGreaterThan(image.bottom[0] + 60);
-  await expect(page.locator('.profile-character [data-character]')).toHaveCount(1);
+  await expect(page.locator('.profile-character [data-motion^="representative-idle-"]')).toHaveCount(1);
   for (const width of [390, 560]) await capture(page, 'authenticated', 'profile', width, info);
   const other = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 900 } });
   try {
@@ -207,7 +207,7 @@ test('real profile crop respects EXIF, shares nickname and photo, and deletes ba
     await expect(row.locator('img.avatar-photo')).toHaveAttribute('src', url);
     for (const width of [390, 560]) await capture(viewer, 'authenticated', 'ranking', width, info);
     await navigate(viewer, '/ranking'); await expect(viewer.locator('.podium-name').filter({ hasText: '해피민' })).toHaveText('해피민');
-    // The podium stacks the photo above the tag + nickname; the large character stays a sprite.
+    // The podium stacks the photo above the tag + nickname; the large character shows the representative animation.
     await expect(viewer.locator('.podium-place').filter({ hasText: '해피민' }).locator('img.avatar-photo')).toHaveAttribute('src', url);
     await expect(viewer.locator('.podium-character img.avatar-photo')).toHaveCount(0);
     await navigate(viewer, '/game/wake'); await expect(viewer.locator('.prediction-hero')).toContainText('해피민님');
@@ -219,15 +219,18 @@ test('real profile crop respects EXIF, shares nickname and photo, and deletes ba
     const result = page.locator('.result-list .result-card').filter({ hasText: '해피민님' });
     await expect(result.locator('img.avatar-photo')).toHaveAttribute('src', url);
     for (const width of [390, 560]) await capture(page, 'authenticated', 'result', width, info);
+    const representative = (await snapshot(page)).user.shopMascot;
+    await result.locator('img.avatar-photo').dispatchEvent('error');
+    await expect(result.locator('.avatar-portrait')).toHaveAttribute('src', `/motions/portraits/${representative}.svg`);
     expect(JSON.stringify(await snapshot(page))).not.toContain('data:image/');
     await noApiCache(page);
     const anonymous = await browser.newContext();
     try { expect((await anonymous.request.get(`${ORIGIN}${url}`)).status()).toBe(401); } finally { await anonymous.close(); }
     await navigate(page, '/profile'); await page.getByRole('button', { name: '사진 삭제', exact: true }).click();
     await expect(page.locator('.profile-editor img.avatar-photo')).toHaveCount(0);
-    await expect(page.locator('.profile-editor [data-character]')).toHaveCount(1);
+    await expect(page.locator('.profile-editor img[src^="/motions/portraits/"]')).toHaveCount(1);
     await viewer.goto(`${ORIGIN}/`); await viewer.reload(); await dismissAnnouncements(viewer);
-    await expect(row.locator('img.avatar-photo')).toHaveCount(0); await expect(row.locator('[data-character]')).toHaveCount(1);
+    await expect(row.locator('img.avatar-photo')).toHaveCount(0); await expect(row.locator('img[src^="/motions/portraits/"]')).toHaveCount(1);
     const second = await beginCrop(page); await second.getByRole('button', { name: '이 부분으로 저장', exact: true }).click();
     await expect(avatar).toHaveAttribute('src', /\?v=3$/);
     expect((await snapshot(page)).user.username).toBe('min');
@@ -292,7 +295,7 @@ test('preview profile supports drag, pinch and keyboard zoom without API calls a
       await capture(page, 'preview', 'result', width, info);
       await navigate(page, '/preview/profile'); await page.getByRole('button', { name: '사진 삭제', exact: true }).click();
       await expect(page.locator('.profile-editor img.avatar-photo')).toHaveCount(0);
-      await expect(page.locator('.profile-editor [data-character]')).toHaveCount(1);
+      await expect(page.locator('.profile-editor img[src^="/motions/portraits/"]')).toHaveCount(1);
       const cancelled = await beginCrop(page); await page.keyboard.press('Escape'); await expect(cancelled).toHaveCount(0);
       await expect(page.locator('.announcement-banner')).toHaveCount(0); expect(requests).toEqual([]);
     } finally { await context.close(); }

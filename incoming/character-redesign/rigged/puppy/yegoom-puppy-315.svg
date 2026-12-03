@@ -1,0 +1,62 @@
+<svg width="512" height="512" viewBox="0 0 400 400" role="img" aria-labelledby="rig-puppy-315-title" xmlns="http://www.w3.org/2000/svg">
+  <title id="rig-puppy-315-title">졸린 강아지 · 315°</title>
+  <g transform="translate(200 -72)" stroke="#401F23" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round">
+    <g id="rig-puppy-315-body" data-part="body" data-pivot="0 394">
+      <g transform="scale(-1 1)">
+        <g id="rig-puppy-315-arm-L" data-part="arm-L" data-pivot="-55 343">
+          <path d="M-47 329 C-67 336 -98 365 -87 389 Q-80 403 -60 396 L-35 355Z" fill="#FFF1D5" stroke="#401F23" stroke-width="7.5" />
+        </g>
+        <g id="rig-puppy-315-torso" data-part="torso" data-pivot="0 383">
+          <path d="M-75 406 C-76 381 -60 324 -44 318 Q0 302 44 318 C60 324 76 381 75 406 C74 432 35 425 0 430 C-35 425 -74 432 -75 406 Z" fill="#FFF1D5" stroke="#401F23" stroke-width="7.5" />
+        </g>
+        <g id="rig-puppy-315-leg-L" data-part="leg-L" data-pivot="-37 404">
+          <path d="M-75 405 C-81 432 -66 444 -38 444 C-13 444 -7 442 1 432 L12 406 Q-36 387 -75 405 Z" fill="#FFF1D5" stroke="none" stroke-width="0" />
+          <path d="M-75 405 C-81 432 -66 444 -38 444 C-13 444 -7 442 1 432" fill="none" stroke="#401F23" stroke-width="7.5" />
+        </g>
+        <g id="rig-puppy-315-leg-R" data-part="leg-R" data-pivot="37 404">
+          <g transform="scale(-1 1)">
+            <path d="M-75 405 C-81 432 -66 444 -38 444 C-13 444 -7 442 1 432 L12 406 Q-36 387 -75 405 Z" fill="#FFF1D5" stroke="none" stroke-width="0" />
+            <path d="M-75 405 C-81 432 -66 444 -38 444 C-13 444 -7 442 1 432" fill="none" stroke="#401F23" stroke-width="7.5" />
+          </g>
+        </g>
+        <g id="rig-puppy-315-arm-R" data-part="arm-R" data-pivot="50 344">
+          <path d="M58 331 C83 344 96 375 84 395 C78 405 62 407 52 398 C44 391 41 382 39 375 L29 333 Z" fill="#FFF1D5" stroke="none" stroke-width="0" />
+          <path d="M58 331 C83 344 96 375 84 395 C78 405 62 407 52 398 C44 391 41 382 39 375" fill="none" stroke="#401F23" stroke-width="6.8" />
+        </g>
+      </g>
+    </g>
+    <g id="rig-puppy-315-head" data-part="head" data-pivot="0 340">
+      <g id="rig-puppy-315-ear-L" data-part="ear-L" data-pivot="50 176">
+        <path d="M50 176 C78 177 116 221 130 278 C141 322 126 341 102 343 C72 346 63 317 63 291 L27 191 Z" fill="#FFC771" stroke="#401F23" stroke-width="7.5" />
+      </g>
+      <g id="rig-puppy-315-skull" data-part="skull" data-pivot="0 256">
+        <path d="M0 160 C-67 160 -108 202 -111 264 C-115 325 -78 352 -2 352 C79 352 114 331 113 272 C112 210 70 160 0 160 Z" fill="#FFF1D5" stroke="none" stroke-width="0" />
+        <g id="rig-puppy-315-patch" data-part="patch" data-pivot="90 230">
+          <path d="M24 162 C71 184 63 242 81 268 Q91 280 113 281 C116 223 79 170 24 162 Z" fill="#FFC771" stroke="none" stroke-width="0" />
+        </g>
+        <path d="M0 160 C-67 160 -108 202 -111 264 C-115 325 -78 352 -2 352 C79 352 114 331 113 272 C112 210 70 160 0 160 Z" fill="none" stroke="#401F23" stroke-width="8" />
+      </g>
+      <g id="rig-puppy-315-face" data-part="face" data-pivot="62 284">
+        <g id="rig-puppy-315-eye-L" data-part="eye-L" data-pivot="90 278">
+          <path d="M99 282 Q88 285 81 271" fill="none" stroke="#32191D" stroke-width="6.6" />
+        </g>
+        <g id="rig-puppy-315-eye-R" data-part="eye-R" data-pivot="16 278">
+          <path d="M33 271 Q21 287 0 283" fill="none" stroke="#32191D" stroke-width="7" />
+        </g>
+        <g id="rig-puppy-315-cheek-R" data-part="cheek-R" data-pivot="-7 302">
+          <ellipse cx="-7" cy="302" rx="15" ry="10" fill="#FF9CB5" stroke="none" />
+        </g>
+        <g id="rig-puppy-315-cheek-L" data-part="cheek-L" data-pivot="98 300">
+          <ellipse cx="98" cy="300" rx="6" ry="9" fill="#FF9CB5" stroke="none" />
+        </g>
+        <g id="rig-puppy-315-nose" data-part="nose" data-pivot="62 284">
+          <ellipse cx="62" cy="284" rx="13.5" ry="9" fill="#32191D" stroke="none" />
+        </g>
+      </g>
+      <g id="rig-puppy-315-ear-R" data-part="ear-R" data-pivot="-57 174">
+        <path d="M-57 174 C-94 181 -130 233 -139 284 C-146 322 -129 345 -97 345 C-64 345 -53 322 -52 296 C-51 260 -46 233 -36 209 Q-40 186 -57 174 Z" fill="#FFC771" stroke="none" stroke-width="0" />
+        <path d="M-57 174 C-94 181 -130 233 -139 284 C-146 322 -129 345 -97 345 C-64 345 -53 322 -52 296 C-51 260 -46 233 -36 209" fill="none" stroke="#401F23" stroke-width="7.5" />
+      </g>
+    </g>
+  </g>
+</svg>

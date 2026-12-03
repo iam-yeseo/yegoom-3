@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <g id="composition" transform="translate(-33.28 -33.28) scale(1.26 1.26)">
+    <g id="evolution-working">
+      <g id="orbital-spark-0" transform="translate(59 91) scale(0.65 0.65)">
+        <path d="M0 -6 Q0.96 -1.2000000000000002 6 0 Q0.96 1.2000000000000002 0 6 Q-0.96 1.2000000000000002 -6 0 Q-0.96 -1.2000000000000002 0 -6Z" fill="#F4C86D" />
+      </g>
+      <g id="orbital-spark-1" transform="translate(190 102) scale(0.92 0.92)">
+        <path d="M0 -8 Q1.28 -1.6 8 0 Q1.28 1.6 0 8 Q-1.28 1.6 -8 0 Q-1.28 -1.6 0 -8Z" fill="#AEDDC6" />
+      </g>
+      <g id="orbital-spark-2" transform="translate(133 52) scale(0.43 0.43)">
+        <path d="M0 -5 Q0.8 -1.0 5 0 Q0.8 1.0 0 5 Q-0.8 1.0 -5 0 Q-0.8 -1.0 0 -5Z" fill="#EEAEC9" />
+      </g>
+      <g id="orbital-spark-3" transform="translate(75 131) scale(0.99 0.99)">
+        <path d="M0 -4 Q0.64 -0.8 4 0 Q0.64 0.8 0 4 Q-0.64 0.8 -4 0 Q-0.64 -0.8 0 -4Z" fill="#B9D8EC" />
+      </g>
+      <g id="magic-pot" transform="translate(128 163)">
+        <g id="back-handles">
+          <path d="M-49 -6 Q-62 -15 -66 -6 Q-69 5 -51 11 M49 -6 Q62 -15 66 -6 Q69 5 51 11" fill="none" stroke="#513944" stroke-width="7.6" stroke-linejoin="round" stroke-linecap="round" />
+          <path d="M-49 -6 Q-62 -15 -66 -6 Q-69 5 -51 11 M49 -6 Q62 -15 66 -6 Q69 5 51 11" fill="none" stroke="#CEAEE2" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round" />
+        </g>
+        <g id="little-feet">
+          <path d="M-37 28 Q-40 36 -33 39 Q-25 42 -22 32 M37 28 Q40 36 33 39 Q25 42 22 32" fill="#C8ADE4" stroke="#513944" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
+        </g>
+        <g id="bowl">
+          <path d="M-49 -8 Q-63 11 -46 28 Q-31 43 0 43 Q32 43 47 28 Q62 12 49 -8Z" fill="#C8ADE4" stroke="#513944" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round" />
+        </g>
+        <g id="bowl-inlay" transform="translate(0 5)">
+          <path d="M-42 11 Q-41 25 -24 30" fill="none" stroke="#F0DFF5" stroke-width="4.2" stroke-linejoin="round" stroke-linecap="round" />
+          <path d="M0 -7 Q1.12 -1.4000000000000001 7 0 Q1.12 1.4000000000000001 0 7 Q-1.12 1.4000000000000001 -7 0 Q-1.12 -1.4000000000000001 0 -7Z" fill="#FFDEA0" stroke="#513944" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" />
+        </g>
+        <g id="rim">
+          <path d="M53 -10 C53 -2.8202949999999998 29.271105000000002 3 0 3 C-29.271105000000002 3 -53 -2.8202949999999998 -53 -10 C-53 -17.179705 -29.271105000000002 -23 0 -23 C29.271105000000002 -23 53 -17.179705 53 -10Z" fill="#E5C7ED" stroke="#513944" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round" />
+          <path d="M43 -11 C43 -7.5206045 23.748255 -4.7 0 -4.7 C-23.748255 -4.7 -43 -7.5206045 -43 -11 C-43 -14.479395499999999 -23.748255 -17.3 0 -17.3 C23.748255 -17.3 43 -14.479395499999999 43 -11Z" fill="#9F84AF" stroke="#513944" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" />
+          <path d="M-32 -11 Q-8 -17 12 -12" fill="none" stroke="#F6DCE7" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+        </g>
+      </g>
+      <g id="pastel-vortex" transform="translate(128 111) scale(0.98 1.0)">
+        <g id="ribbon-0">
+          <path d="M-26 36 Q-7 44 20 34" fill="none" stroke="#EEAEC9" stroke-width="5.6" stroke-linejoin="round" stroke-linecap="round" />
+        </g>
+        <g id="ribbon-1">
+          <path d="M24 33 Q41 23 19 18" fill="none" stroke="#F4C86D" stroke-width="5.6" stroke-linejoin="round" stroke-linecap="round" />
+        </g>
+        <g id="ribbon-2">
+          <path d="M16 18 Q-22 14 -31 6" fill="none" stroke="#AEDDC6" stroke-width="5.6" stroke-linejoin="round" stroke-linecap="round" />
+        </g>
+        <g id="ribbon-3">
+          <path d="M-31 4 Q-35 -8 -16 -12" fill="none" stroke="#B9D8EC" stroke-width="5.6" stroke-linejoin="round" stroke-linecap="round" />
+        </g>
+        <g id="ribbon-4">
+          <path d="M-12 -13 Q13 -15 22 -23" fill="none" stroke="#C8ADE4" stroke-width="5.6" stroke-linejoin="round" stroke-linecap="round" />
+        </g>
+      </g>
+      <g id="cream-label" transform="translate(91 94) rotate(-20) scale(0.62 0.62)">
+        <g id="cream-label-enamel">
+          <path d="M-29 -21 H32 Q41 -21 41 -12 V12 Q41 21 32 21 H-29 Q-32 21 -34 18 L-45 4 Q-48 0 -45 -4 L-34 -18 Q-32 -21 -29 -21Z" fill="#FFF5DD" />
+        </g>
+        <g id="cream-label-outline">
+          <path d="M-29 -21 H32 Q41 -21 41 -12 V12 Q41 21 32 21 H-29 Q-32 21 -34 18 L-45 4 Q-48 0 -45 -4 L-34 -18 Q-32 -21 -29 -21Z" fill="none" stroke="#513944" stroke-width="3.1" stroke-linejoin="round" stroke-linecap="round" />
+        </g>
+        <g id="cream-label-eyelet">
+          <path d="M-26.8 0 C-26.8 1.7673120000000002 -28.232688 3.2 -30 3.2 C-31.767312 3.2 -33.2 1.7673120000000002 -33.2 0 C-33.2 -1.7673120000000002 -31.767312 -3.2 -30 -3.2 C-28.232688 -3.2 -26.8 -1.7673120000000002 -26.8 0Z" fill="#FDFBF4" stroke="#513944" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" />
+        </g>
+      </g>
+      <g id="silver-label" transform="translate(161 77) rotate(15) scale(0.62 0.62)">
+        <g id="silver-label-enamel">
+          <path d="M-29 -21 H32 Q41 -21 41 -12 V12 Q41 21 32 21 H-29 Q-32 21 -34 18 L-45 4 Q-48 0 -45 -4 L-34 -18 Q-32 -21 -29 -21Z" fill="#E6E7EF" />
+        </g>
+        <g id="silver-label-outline">
+          <path d="M-29 -21 H32 Q41 -21 41 -12 V12 Q41 21 32 21 H-29 Q-32 21 -34 18 L-45 4 Q-48 0 -45 -4 L-34 -18 Q-32 -21 -29 -21Z" fill="none" stroke="#513944" stroke-width="3.1" stroke-linejoin="round" stroke-linecap="round" />
+        </g>
+        <g id="silver-label-eyelet">
+          <path d="M-26.8 0 C-26.8 1.7673120000000002 -28.232688 3.2 -30 3.2 C-31.767312 3.2 -33.2 1.7673120000000002 -33.2 0 C-33.2 -1.7673120000000002 -31.767312 -3.2 -30 -3.2 C-28.232688 -3.2 -26.8 -1.7673120000000002 -26.8 0Z" fill="#FDFBF4" stroke="#513944" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" />
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

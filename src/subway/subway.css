@@ -77,14 +77,14 @@
 .subway-pressure i { display: block; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ffd866, #ff8a73); transform: scaleX(0); transform-origin: left center; }
 .subway-banner { position: absolute; left: 50%; top: 34%; translate: -50% -50%; display: grid; justify-items: center; gap: 6px; width: 88%; pointer-events: none; text-align: center; animation: subway-pop 420ms var(--ease-out) both; }
 .subway-banner small { border-radius: 999px; padding: 4px 12px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 12px; }
-.subway-banner strong { max-width: 100%; border-radius: 16px; padding: 10px 22px; background: #fff; color: #2c2730; font-size: 24px; font-weight: 800; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+.subway-banner strong { max-width: 100%; border-radius: 16px; padding: 10px 22px; background: #fff; color: #2c2730; font-size: 24px; font-weight: 800; }
 .subway-banner span { border-radius: 999px; padding: 4px 12px; background: rgba(0, 0, 0, 0.55); color: #ffe14d; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 @keyframes subway-pop { from { transform: scale(.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 .subway-alarm { position: absolute; left: 50%; top: 12px; translate: -50% 0; border-radius: 999px; padding: 6px 14px; background: #e0473a; color: #fff; font-size: 13px; font-weight: 800; white-space: nowrap; animation: subway-blink 500ms steps(2, jump-none) infinite; }
 @keyframes subway-blink { from { opacity: 1; } to { opacity: .55; } }
 .subway-verdict { position: absolute; left: 50%; top: 14%; translate: -50% 0; display: grid; justify-items: center; gap: 6px; pointer-events: none; text-align: center; animation: subway-pop 420ms var(--ease-out) both; }
 .subway-verdict small { border-radius: 999px; padding: 4px 12px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 12px; }
-.subway-verdict strong { border-radius: 999px; padding: 9px 20px; background: rgba(255, 255, 255, 0.95); color: #2c2730; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); }
+.subway-verdict strong { border-radius: 999px; padding: 9px 20px; background: rgba(255, 255, 255, 0.95); color: #2c2730; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .subway-verdict.is-good strong { background: #ffe14d; }
 .subway-play-error { position: absolute; inset: auto 12px 12px; margin: 0; border-radius: 12px; padding: 8px 12px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 13px; }
 

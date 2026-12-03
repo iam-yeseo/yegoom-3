@@ -1,0 +1,36 @@
+<svg width="512" height="512" viewBox="0 0 400 400" role="img" aria-labelledby="rabbit-180-title" xmlns="http://www.w3.org/2000/svg">
+  <title id="rabbit-180-title">여유 넘치는 토끼 · 뒷면 (180°)</title>
+  <g id="rabbit-180" transform="translate(200 -72)" stroke="#401F23" stroke-width="7.5" stroke-linejoin="round" stroke-linecap="round">
+    <g id="rabbit-180-body">
+      <g id="rabbit-180-arm-left">
+        <path d="M-50 321 C-76 327 -103 350 -103 375 C-103 394 -85 404 -66 395 L-43 370 Z" fill="#FFDCE7" stroke="#401F23" stroke-width="7.5" />
+      </g>
+      <g id="rabbit-180-arm-right" transform="scale(-1 1)">
+        <path d="M-50 321 C-76 327 -103 350 -103 375 C-103 394 -85 404 -66 395 L-43 370 Z" fill="#FFDCE7" stroke="#401F23" stroke-width="7.5" />
+      </g>
+      <g id="rabbit-180-torso">
+        <path d="M-66 323 Q0 300 66 323 L67 376 C87 418 79 444 39 444 C18 444 7 443 0 431 C-7 443 -18 444 -39 444 C-79 444 -87 418 -67 376 Z" fill="#FFDCE7" stroke="none" stroke-width="0" />
+        <path d="M-67 376 C-87 418 -79 444 -39 444 C-18 444 -7 443 0 431 C7 443 18 444 39 444 C79 444 87 418 67 376" fill="none" stroke="#401F23" stroke-width="7.5" />
+      </g>
+    </g>
+    <g id="rabbit-180-tail">
+      <ellipse cx="0" cy="399" rx="22" ry="21" fill="#FFF7FA" stroke="#401F23" stroke-width="5.5" />
+    </g>
+    <g id="rabbit-180-head">
+      <g transform="translate(510 0) scale(-1 1)">
+        <g id="rabbit-180-skull">
+          <path fill="#FFDCE7" d="M431.6 200.6 C451 188.2 479 184 510 184 C539.6 184 560.5 186.9 577.8 194.4 C613.6 210.9 634.7 245.8 634.7 280.2 C634.7 333 594.1 352.9 509.9 352.9 C426.7 352.9 383.3 334.8 383.3 281 C383.3 249.3 401.4 219.9 431.6 200.6 Z" />
+        </g>
+        <g id="rabbit-180-ear-left">
+          <path fill="#FFDCE7" stroke="none" d="M431.6 200.6 C422.9 184.6 419.4 172.5 420.2 154.7 C421.5 124 443 102.5 468.5 102.5 C494.8 102.5 510.3 123.2 501.8 161.1 L502 203 L434.5 212 Z" />
+          <path fill="none" d="M431.6 200.6 C422.9 184.6 419.4 172.5 420.2 154.7 C421.5 124 443 102.5 468.5 102.5 C494.8 102.5 510.3 123.2 501.8 161.1 Q499 172.3 498 181.9" />
+        </g>
+        <g id="rabbit-180-ear-right">
+          <path fill="#FFDCE7" stroke="none" d="M498 181.9 C499.1 147.7 520.9 120.6 550.6 120.6 C581.8 120.6 613.5 145.5 613.5 170.9 C613.5 186.9 602.8 195.4 587.1 195.4 Q580.8 195.4 574 193.3 L578 206 L496 204 Z" />
+          <path d="M498 181.9 C499.1 147.7 520.9 120.6 550.6 120.6 C581.8 120.6 613.5 145.5 613.5 170.9 C613.5 186.9 602.8 195.4 587.1 195.4 Q581 195.4 574 193.3" fill="none" />
+          <path d="M574 193.3 Q575.2 182 570 172" fill="none" />
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

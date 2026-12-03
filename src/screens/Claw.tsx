@@ -1,10 +1,11 @@
+import { GameMotion } from "../components/GameMotion";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { CLAW_RULES } from "../../shared/balance";
 import { DOLL_COUNT, DOLL_TYPES } from "../../shared/claw-physics";
 import type { ClawResult, User } from "../../shared/types";
 import { useClaw } from "../claw-state";
-import { Avatar, Coin, Toolbar } from "../components/UI";
-import { anim, openSheet, reduced, toast } from "../motion";
+import { Coin, Toolbar } from "../components/UI";
+import { openSheet, toast } from "../motion";
 import { ClawController, initialView } from "../claw/controller";
 import { dollSrc } from "../claw/render";
 import "../preview.css";
@@ -78,29 +79,20 @@ function resultCopy(result: ClawResult, admin: boolean) {
       : "집게가 인형을 제대로 감싸지 못했어요. 옆 인형에 집게발이 걸리지 않는 자리를 노려 보세요.",
   };
 }
-function ResultDialog({ result, message, user, demo, onClose }: { result: ClawResult; message: string; user: User; demo: boolean; onClose: () => void }) {
+function ResultDialog({ result, message, user, onClose }: { result: ClawResult; message: string; user: User; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const particles = useRef<HTMLDivElement>(null);
   const admin = user.role === "admin";
   const copy = resultCopy(result, admin);
   const won = result.prizes.length > 0;
+  const motion = won ? "claw-lift" : result.reason === "miss" ? "claw-empty" : "claw-slip";
   useEffect(() => {
-    const node = dialog.current!;
-    const closeSheet = openSheet(node);
-    // Particles stay inside this native dialog's top layer.
-    const effects = !reduced() ? Array.from(particles.current?.children ?? []).map((particle, i) => {
-      const angle = (Math.PI * 2 * i) / 12;
-      return anim(particle, [{ transform: "translate(0,0) scale(.4)", opacity: 1 },
-        { transform: `translate(${Math.cos(angle) * 100}px,${Math.sin(angle) * 70 - 25}px) rotate(${i * 30}deg) scale(1)`, opacity: 1, offset: .45 },
-        { transform: `translate(${Math.cos(angle) * 115}px,${Math.sin(angle) * 70 + 55}px) rotate(${i * 50}deg) scale(.8)`, opacity: 0 }], { dur: 1100 });
-    }) : [];
-    return () => { effects.forEach(effect => effect?.cancel()); closeSheet(); };
+    return openSheet(dialog.current!);
   }, []);
   return <dialog className="claw-result" ref={dialog} aria-labelledby="claw-result-title" aria-describedby="claw-result-description" onCancel={event => event.preventDefault()}>
-    <div className={`claw-result-art ${result.prizes.length > 1 ? "is-many" : ""}`}>
-      {won ? result.prizes.slice(0, 3).map(doll => <img key={doll.id} src={dollSrc(doll.type)} alt={`뽑은 인형 ${doll.type}번`} />)
-        : <Avatar username={user.username} artKey={demo ? undefined : user.character ?? undefined} size={116} />}
-      {won && !reduced() && <div className="claw-result-confetti" ref={particles} aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <i key={i} />)}</div>}
+    <div className={won ? "claw-result-scene" : "claw-result-scene claw-result-art"}>
+      <GameMotion name={motion} />
+      {won && <div className="claw-prize-row claw-result-art">{result.prizes.slice(0, 3).map(doll =>
+        <img key={doll.id} src={dollSrc(doll.type)} alt={`뽑은 인형 ${doll.type}번`} />)}</div>}
     </div>
     <small className="claw-result-eyebrow">{copy.eyebrow}</small>
     <h2 id="claw-result-title">{copy.title}</h2>
@@ -221,6 +213,6 @@ export function Claw({ user, onBack, demo = false }: { user: User; onBack: () =>
       <li>인형 가운데를 깊숙이 감싸야 잘 잡혀요. 옆 인형에 집게발이 걸리지 않는 자리를 노려 보세요.</li>
       <li>집게 힘은 판마다 달라요. 크고 무거운 인형은 더 잘 미끄러져요. 떨어진 인형은 그 자리에 남아요.</li>
     </ol>{admin ? <p>운영자 전용 기계로 무제한 테스트할 수 있어요. 보상과 당첨 소식은 생기지 않으며, 인형을 모두 뽑으면 새 기계가 준비돼요.</p> : <><p>무료 코인은 한국 시간 {refillHours}시마다 {CLAW_RULES.freeCoins}개로 채워져요. 남은 코인은 이월되지 않아요. 구매 코인은 계속 보관하고 무료 코인부터 사용해요.</p><p>인형 1개마다 {CLAW_RULES.dollScore}점 + {CLAW_RULES.dollGold}G! 한 번에 여러 개가 굴러 들어가면 모두 보상받아요. {DOLL_TYPES}종 중 무작위로 채운 {DOLL_COUNT}개를 모두 뽑으면 추가 {CLAW_RULES.clearScore}점 + {CLAW_RULES.clearGold}G와 새 기계가 준비돼요.</p></>}</details>
-    {view.result && <ResultDialog key={view.result.requestId} result={view.result} message={view.replayMessage} user={user} demo={demo} onClose={() => controller.current?.finish()} />}
+    {view.result && <ResultDialog key={view.result.requestId} result={view.result} message={view.replayMessage} user={user} onClose={() => controller.current?.finish()} />}
   </section>;
 }

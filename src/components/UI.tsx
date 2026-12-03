@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { ART_KEYS, defaultCharacter, isArtKey, type ArtKey } from "../../shared/characters";
+import { defaultCharacter, isArtKey, type ArtKey } from "../../shared/characters";
+import { resolveShopMascot, type ShopMascot } from "../../shared/shop-mascots";
 import { anim, useOnChange } from "../motion";
 import "../profile-photo.css";
 import "../nickname-tags.css";
@@ -14,6 +15,8 @@ export interface ProfileDirectoryEntry {
   username: string;
   displayName: string;
   photoVersion: number | null;
+  shopMascot?: ShopMascot;
+  character?: ArtKey | null;
   /** Only preview stores local data URLs; signed-in photos use versioned URLs. */
   photoUrl?: string | null;
   /** The equipped nickname tag, shown before the nickname everywhere. */
@@ -25,6 +28,12 @@ export function ProfileDirectoryProvider({ profiles, preview, children }: { prof
 }
 export function useProfile(username: string) {
   return useContext(ProfileDirectory).profiles.find(profile => profile.username === username);
+}
+/** The roster updates immediately when the account changes its choice. Entries
+ * outside the active roster (such as a former player's score) carry their own. */
+export function useRepresentativeMascot(username: string, fallback?: ShopMascot): ShopMascot {
+  const profile = useProfile(username);
+  return resolveShopMascot(profile?.shopMascot ?? fallback, profile?.character);
 }
 /** Text form of a player's name: the equipped tag phrase, a space, then the nickname
  * ("반짝이는 시원"). Tags are adjectives, so sentences read naturally with "님" appended.
@@ -83,70 +92,6 @@ export const art = {
   monkey: { tint: "#FFF4CC", name: "별숭이" },
 } as const satisfies Record<ArtKey, { tint: string; name: string }>;
 export type { ArtKey } from "../../shared/characters";
-export const artKeys = ART_KEYS;
-export const artSrc = (key: ArtKey) => `/characters/${key}.png`;
-
-export const charStates = ["idle", "happy", "sleepy", "greet", "jump"] as const;
-export type CharState = (typeof charStates)[number];
-export const spritePlayback = {
-  idle: { duration: 1800, loop: true },
-  happy: { duration: 1200, loop: true },
-  sleepy: { duration: 2400, loop: true },
-  greet: { duration: 900, loop: false },
-  jump: { duration: 680, loop: false },
-} as const satisfies Record<CharState, { duration: number; loop: boolean }>;
-export const spriteSrc = (key: ArtKey, state: CharState) =>
-  `/characters/sprites/${key}-${state}.webp`;
-
-// The reviewed 40 sheets contain PASS/FLAG results only. Record future FAIL
-// states here before publishing assets, so they never request a broken strip.
-const failedSprites: Partial<Record<ArtKey, readonly CharState[]>> = {};
-interface SpriteLoad {
-  ready: boolean;
-  promise: Promise<boolean>;
-}
-const spriteLoads = new Map<string, SpriteLoad>();
-function loadSprite(key: ArtKey, state: CharState): Promise<boolean> {
-  if (failedSprites[key]?.includes(state) || typeof Image === "undefined")
-    return Promise.resolve(false);
-  const src = spriteSrc(key, state);
-  const cached = spriteLoads.get(src);
-  if (cached) return cached.promise;
-  const entry: SpriteLoad = { ready: false, promise: Promise.resolve(false) };
-  spriteLoads.set(src, entry);
-  entry.promise = new Promise((resolve) => {
-    const image = new Image();
-    const failed = () => {
-      // A later visit/preload can retry after a temporary offline failure.
-      if (spriteLoads.get(src) === entry) spriteLoads.delete(src);
-      resolve(false);
-    };
-    image.onload = async () => {
-      try {
-        if (typeof image.decode === "function") await image.decode();
-        entry.ready = true;
-        resolve(true);
-      } catch {
-        failed();
-      }
-    };
-    image.onerror = failed;
-    image.src = src;
-  });
-  return entry.promise;
-}
-export const preloadSprites = (key: ArtKey, states: readonly CharState[]) =>
-  Promise.all(states.map((state) => loadSprite(key, state)));
-
-const spriteReducedMotion = typeof window === "undefined"
-  ? null
-  : window.matchMedia("(prefers-reduced-motion: reduce)");
-function subscribeSpriteMotion(listener: () => void) {
-  spriteReducedMotion?.addEventListener("change", listener);
-  return () => spriteReducedMotion?.removeEventListener("change", listener);
-}
-const spriteMotionSnapshot = () => spriteReducedMotion?.matches ?? false;
-
 export const playerColor: Record<string, string> = {
   min: "#2E8C6E",
   siwon: "#94700A",
@@ -173,12 +118,19 @@ export function clearLegacyCharacter(username: string): void {
   try { localStorage.removeItem(legacyStorageKey(username)); }
   catch { /* A blocked storage area cannot be migrated on this visit. */ }
 }
-function readPreviewCharacter(username: string): ArtKey {
+function explicitPreviewCharacter(username: string): ArtKey | null {
   try {
     const value = localStorage.getItem(previewStorageKey(username));
     if (isArtKey(value)) return value;
   } catch { /* Keep the preview usable when storage is unavailable. */ }
-  return previewChoices.get(username) ?? defaultCharacter(username);
+  return previewChoices.get(username) ?? null;
+}
+function readPreviewCharacter(username: string): ArtKey {
+  return explicitPreviewCharacter(username) ?? defaultCharacter(username);
+}
+export function useExplicitPreviewCharacter(username: string, preview: boolean): ArtKey | null {
+  useSyncExternalStore(preview ? subscribePreview : subscribeNothing, () => preview ? previewRevision : 0, () => 0);
+  return preview ? explicitPreviewCharacter(username) : null;
 }
 export function choosePreviewCharacter(username: string, key: ArtKey): void {
   previewChoices.set(username, key);
@@ -221,124 +173,13 @@ export function useCharacter(username: string): ArtKey {
   return useCharacterLookup()(username);
 }
 
-export function Character({
-  username,
-  artKey,
-  className = "",
-  alt = "",
-}: {
-  username?: string;
-  artKey?: ArtKey;
-  className?: string;
-  alt?: string;
-}) {
-  const chosen = useCharacter(username ?? "");
-  const key = artKey ?? chosen;
-  return (
-    <img
-      className={`character ${className}`}
-      src={artSrc(key)}
-      alt={alt}
-      draggable={false}
-    />
-  );
-}
-
-/** One sheet playback; remounting this renderer cancels the previous state. */
-function SpriteFrames({
-  artKey,
-  state,
-  className,
-  onDone,
-}: {
-  artKey: ArtKey;
-  state: CharState;
-  className: string;
-  onDone?: () => void;
-}) {
-  const reducedMotion = useSyncExternalStore(subscribeSpriteMotion, spriteMotionSnapshot, () => false);
-  const src = spriteSrc(artKey, state);
-  const blocked = failedSprites[artKey]?.includes(state) ?? false;
-  const [status, setStatus] = useState<"loading" | "ready" | "failed">(() =>
-    blocked ? "failed" : spriteLoads.get(src)?.ready ? "ready" : "loading",
-  );
-  const callback = useRef(onDone);
-  callback.current = onDone;
-  const finished = useRef(false);
-  const finish = useCallback(() => {
-    if (!spritePlayback[state].loop && !finished.current) {
-      finished.current = true;
-      callback.current?.();
-    }
-  }, [state]);
-
-  useEffect(() => {
-    if (blocked || reducedMotion) return;
-    let active = true;
-    void loadSprite(artKey, state).then((ready) => {
-      if (active) setStatus(ready ? "ready" : "failed");
-    });
-    return () => { active = false; };
-  }, [artKey, state, blocked, reducedMotion]);
-  useEffect(() => {
-    if (reducedMotion || status === "failed") finish();
-  }, [reducedMotion, status, finish]);
-
-  const playing = status === "ready" && !reducedMotion && !blocked;
-  const playback = spritePlayback[state];
-  return (
-    <span
-      key={playing ? "sprite" : "still"}
-      className={`character character-sprite${playing ? " is-playing" : ""} ${className}`}
-      aria-hidden="true"
-      data-character={artKey}
-      data-state={state}
-      data-ready={status === "ready"}
-      style={{
-        backgroundImage: `url("${playing ? src : artSrc(artKey)}")`,
-        backgroundSize: playing ? "600% 100%" : "contain",
-        animationDuration: `${playback.duration}ms`,
-        animationIterationCount: playback.loop ? "infinite" : "1",
-      }}
-      onAnimationEnd={(event) => {
-        if (event.target === event.currentTarget && event.animationName === "character-frames") finish();
-      }}
-    />
-  );
-}
-
-export function CharacterSprite({
-  username,
-  artKey,
-  state,
-  className = "",
-  onDone,
-}: {
-  username?: string;
-  artKey?: ArtKey;
-  state: CharState;
-  className?: string;
-  onDone?: () => void;
-}) {
-  const chosen = useCharacter(username ?? "");
-  const key = artKey ?? chosen;
-  return (
-    <SpriteFrames
-      key={`${key}:${state}`}
-      artKey={key}
-      state={state}
-      className={className}
-      onDone={onDone}
-    />
-  );
-}
-
 export function Avatar({
   username,
   artKey,
   userId,
   photoVersion,
   nameFormat = "honorific",
+  mascot,
   size = 40,
   radius = "50%",
 }: {
@@ -347,13 +188,13 @@ export function Avatar({
   userId?: string;
   photoVersion?: number | null;
   nameFormat?: "honorific" | "plain";
+  mascot?: ShopMascot;
   size?: number;
   radius?: string;
 }) {
-  const chosen = useCharacter(username ?? "");
-  const key = artKey ?? chosen;
   const directory = useContext(ProfileDirectory);
   const profile = directory.profiles.find(person => person.username === username || person.id === userId);
+  const selected = resolveShopMascot(profile?.shopMascot ?? mascot, profile?.character ?? artKey);
   const id = profile?.id ?? userId;
   const version = profile ? profile.photoVersion : photoVersion;
   const source = directory.preview ? profile?.photoUrl : id && version ? `/api/users/${encodeURIComponent(id)}/photo?v=${version}` : null;
@@ -361,17 +202,17 @@ export function Avatar({
   return (
     <span
       className="avatar"
-      data-character={key}
+      data-character={selected}
       style={{
         width: size,
         height: size,
         borderRadius: radius,
-        background: art[key].tint,
+        background: "var(--surface, #fff)",
       }}
     >
       {source && source !== failedSource
         ? <img className="avatar-photo" src={source} alt={profile ? `${(nameFormat === 'plain' ? plainName : honorific)(profile.displayName)} 프로필 사진` : "프로필 사진"} onError={() => setFailedSource(source)} />
-        : <Character artKey={key} />}
+        : <img className="avatar-portrait" src={`/motions/portraits/${selected}.svg`} alt="" draggable={false} />}
     </span>
   );
 }

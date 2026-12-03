@@ -1,5 +1,6 @@
 import type { StockHomeSummary } from './stock-types';
 import type { ArtKey } from './characters';
+import type { ShopMascot } from './shop-mascots';
 import type { KUJI_RULES, SPEETTO_RULES, SLOT_RULES } from './balance';
 import type { Board, Doll, AttemptResult } from './claw-physics';
 import type { PredictionRules } from './admin';
@@ -24,6 +25,7 @@ export interface User {
   gold: number;
   weeklyScore: number;
   character: ArtKey | null;
+  shopMascot?: ShopMascot;
   /** The nickname tag the user is wearing, shown before the nickname everywhere. */
   tag: NicknameTagView | null;
 }
@@ -34,6 +36,7 @@ export interface Player {
   photoVersion: number | null;
   weeklyScore: number;
   character: ArtKey;
+  shopMascot?: ShopMascot;
   tag: NicknameTagView | null;
 }
 export interface NicknameTagView { grade: NicknameTagGrade; text: string }
@@ -43,6 +46,7 @@ export interface GameResult {
   displayName: string;
   photoVersion: number | null;
   character: ArtKey;
+  shopMascot?: ShopMascot;
   value: string;
   difference: number;
   score: number;
@@ -62,6 +66,8 @@ export interface GameState {
   title: string;
   authorUsername: string;
   authorDisplayName: string;
+  /** Mascot chosen by the round's author, shared by every viewer. */
+  authorMascot: ShopMascot;
   photo: PhotoMetadata | null;
   deadline: string;
   roundDate: string;
@@ -164,7 +170,7 @@ export interface KujiCell { position: number; grade: KujiGrade | null; buyerId: 
 /** Read-only card summary. No board yet: null/100; sold out awaiting creation: id/0. */
 export interface KujiSummary { boardId: number | null; remaining: number }
 /** One purchase on the board, newest first: who drew which grades. */
-export interface KujiDraw { id: string; userId: string; createdAt: string; cells: { position: number; grade: KujiGrade }[]; lastOne: boolean }
+export interface KujiDraw { id: string; userId: string; shopMascot?: ShopMascot; photoVersion?: number | null; createdAt: string; cells: { position: number; grade: KujiGrade }[]; lastOne: boolean }
 export interface KujiState {
   boardId: number;
   cells: KujiCell[];
@@ -215,7 +221,7 @@ export interface SlotSpin {
 export interface SlotState { recent: SlotSpin[] }
 export interface SlotResponse extends ShopState { slot: SlotState; spin?: SlotSpin }
 
-export interface CatchmindPlayer { id: string; username: string; displayName: string; photoVersion: number | null; character: ArtKey }
+export interface CatchmindPlayer { id: string; username: string; displayName: string; photoVersion: number | null; character: ArtKey; shopMascot?: ShopMascot }
 export interface CatchmindGuess { id: string; player: CatchmindPlayer; answer: string; correct: boolean; createdAt: string }
 export interface CatchmindRound {
   id: string; number: number; status: 'draft' | 'open' | 'ended';
@@ -568,13 +574,13 @@ export interface ClawResponse extends ClawState {
 
 export interface RankingStanding {
   userId: string; username: string; displayName: string;
-  photoVersion: number | null; character: ArtKey; score: number;
+  photoVersion: number | null; character: ArtKey; shopMascot?: ShopMascot; score: number;
 }
 /** The viewer's own points, grouped by weekday (week), week of month (month) or game (day). */
 export interface RankingBucket { key: string; label: string; score: number; current: boolean; future: boolean }
 export interface RankingHistoryEntry {
   id: string; userId: string; username: string; displayName: string; game: ScoreGame; label: string;
-  amount: number; createdAt: string; gameDate: string;
+  amount: number; createdAt: string; gameDate: string; shopMascot?: ShopMascot; photoVersion?: number | null;
 }
 export interface RankingResponse {
   period: RankingPeriod;

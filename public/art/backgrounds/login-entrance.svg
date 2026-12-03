@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="272" viewBox="0 0 480 272" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>예굼방 오락실 입구</title>
+  <g id="facade">
+    <path fill="#FFF0D8" d="M0 0h480v41H0z"/>
+    <path fill="#CDBDA8" d="M0 37h480v11H0z"/>
+    <path fill="#F8EDDB" d="M0 62h480v5H0z"/>
+    <g stroke="#B7BAA9" stroke-width="2" opacity=".75">
+      <path d="M14 86h30m8-1h8m63 36h13m216-42h19m70 42h20M4 182h21m106-15h13m192 12h16"/>
+    </g>
+    <path fill="#B4C4B4" d="M0 183h480v20H0z"/>
+    <path stroke="#839F90" stroke-width="2.5" d="M0 184h480m-480 17h480"/>
+  </g>
+  <g id="arched-entrance" stroke="#87978A" stroke-width="3">
+    <path fill="#CFD5BD" d="M149 204V113c0-53 39-84 92-84s91 31 91 84v91z"/>
+    <path fill="#FAE9C8" d="M157 204v-90c0-49 35-77 84-77s83 29 83 77v90z"/>
+    <path fill="#E6D6B5" stroke="#AAAB93" d="M168 201v-91c0-39 30-63 73-63s72 24 72 63v91"/>
+    <path fill="#F3E6CA" stroke="#B8B59B" stroke-width="2" d="M175 199v-87c0-35 26-56 66-56 39 0 65 21 65 56v87z"/>
+    <path fill="#D9E7D9" stroke="#AFBCAA" stroke-width="2" d="M186 119v-5c0-31 20-50 55-50s54 19 54 50v5z"/>
+    <path stroke="#FAF5E5" stroke-width="4" d="M205 96l15-14m-12 20 8-8m57-6 6-6"/>
+    <path stroke="#C5C2A5" stroke-width="2" d="M186 135h108v54H186z"/>
+    <path fill="#9DAF97" stroke="#849780" stroke-width="2" d="M286 137h3q3 0 3 3v12q0 3-3 3h-3q-3 0-3-3v-12q0-3 3-3z"/>
+    <path fill="#D4CFB8" d="M151 200h179l7 8H144z"/>
+  </g>
+  <g id="ticket-board" transform="rotate(-2 87 120)" stroke="#868B79" stroke-width="2.5">
+    <path d="m64 90 19-20q3-3 6 0l24 20"/>
+    <circle cx="86" cy="69" r="3.3" fill="#E6B383"/>
+    <rect x="48" y="88" width="76" height="61" rx="6" fill="#B7C0AB"/>
+    <rect x="46" y="85" width="76" height="61" rx="6" fill="#EAC89A"/>
+    <rect x="52" y="91" width="64" height="49" rx="3" fill="#BCAA8B" stroke="#A08E74" stroke-width="1.8"/>
+    <g transform="rotate(-7 75 113)">
+      <path fill="#F8E5AC" stroke="#978A73" stroke-width="1.5" d="M59 99h30v21a3 3 0 0 0 0 6v5H59v-5a3 3 0 0 0 0-6z"/>
+      <path fill="#EDA981" stroke="none" d="m74 103 2.8 5.3 6 .8-4.4 4.3 1 6-5.4-2.9-5.4 2.9 1-6-4.4-4.3 6-.8z"/>
+      <path stroke="#B6A481" stroke-width="1.5" stroke-dasharray="2 3" d="M62 124h24"/>
+    </g>
+    <g transform="rotate(9 100 117)">
+      <path fill="#F8EEDF" stroke="#A5947B" stroke-width="1.5" d="M91 104h19v25H91z"/>
+      <path fill="#ACC6B7" stroke="none" d="m100.5 109 5 5-5 5-5-5z"/>
+      <path stroke="#B7AB97" stroke-width="1.5" d="M96 123h8"/>
+    </g>
+  </g>
+  <g id="canopy">
+    <path fill="#CFBCA7" d="M0 17h480v26q-20 15-40 1-20 14-40 0-20 14-40 0-20 14-40 0-20 14-40 0-20 14-40 0-20 14-40 0-20 14-40 0-20 14-40 0-20 14-40 0-20 14-40 0-20 14-40 0z"/>
+    <path fill="#F8E7CC" d="M0 0h480v36q-20 15-40 1-20 14-40 0-20 14-40 0-20 14-40 0-20 14-40 0-20 14-40 0-20 14-40 0-20 14-40 0-20 14-40 0-20 14-40 0-20 14-40 0-20 14-40 0z"/>
+    <path fill="#E9A794" d="M6 0h38l-4 24v13Q20 51 0 37V24zm77 0h39l-2 24v13q-20 14-40 0V24zm79 0h39l-1 24v13q-20 14-40 0V24zm78 0h39l1 24v13q-20 14-40 0V24zm79 0h38l3 24v13q-20 14-40 0V24zm78 0h38l5 24v13q-20 14-40 0V24z"/>
+    <path stroke="#AA8E78" stroke-width="2.5" d="M0 25h480M0 37q20 14 40 0 20 14 40 0 20 14 40 0 20 14 40 0 20 14 40 0 20 14 40 0 20 14 40 0 20 14 40 0 20 14 40 0 20 14 40 0 20 14 40 0 20 14 40 0"/>
+  </g>
+  <g id="pavement">
+    <path fill="#E2D8BF" d="M0 203h480v69H0z"/>
+    <path fill="#EFE4CB" d="M0 204h480v16H0z"/>
+    <path stroke="#C8C6AD" stroke-width="2" d="M0 221h480M0 250h480m-418-46-18 17m97 0-21 29m-91 0L7 272m310-68 4 17m24 29 9 22m87-51 26 29"/>
+    <path fill="#AEAD97" d="m180 219 122 1 21 25q1 2-2 2H160q-3 0-1-3z"/>
+    <path fill="#D7AC85" stroke="#AA977B" stroke-width="2" d="m178 216 123 1 21 25q1 2-2 2H159q-3 0-1-3z"/>
+    <path stroke="#B79575" stroke-width="2" d="m178 227-10 11m16-12-10 13m124-13 10 13m-4-13 10 13"/>
+  </g>
+  <g id="potted-plant" stroke="#778D7C" stroke-width="2.5">
+    <ellipse cx="388" cy="211" rx="37" ry="5" fill="#CEC9AE" stroke="none"/>
+    <path d="M386 171q-4-26 7-47m-9 41q-11-22-26-29m28 30q9-17 25-22"/>
+    <path fill="#96BCA4" d="M383 148q-4-28 16-40 1 26-16 40z"/>
+    <path fill="#AEC9A5" d="M375 151q-23 0-29-23 23 2 29 23z"/>
+    <path fill="#A3C4AB" d="M389 159q5-25 30-27-8 23-30 27z"/>
+    <path fill="#B6CEAA" d="M380 167q-23 1-31-14 21-5 31 14z"/>
+    <path fill="#C79378" stroke="#A48673" d="m362 170 7 34q1 6 9 6h19q7 0 8-6l7-34z"/>
+    <path fill="#E1B196" stroke="#A48673" d="M360 166h52q3 0 3 3v6q0 3-3 3h-52q-3 0-3-3v-6q0-3 3-3z"/>
+    <path stroke="#E6BBA0" d="m372 183 3 17"/>
+  </g>
+</svg>

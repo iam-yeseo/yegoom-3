@@ -1,3 +1,4 @@
+import { GameMotion } from "../components/GameMotion";
 import { SoundIcon } from "../components/SoundIcon";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SANTA_RULES, santaHalf } from "../../shared/balance";
@@ -194,7 +195,7 @@ export function Santa({ user, onBack, demo = false, transact, onSummary, onPrevi
     {playing && <SantaPlay key={playing.run.id} course={playing.course}
       onFinish={(releases, hits) => finished(playing.run.id, releases, hits)} onQuit={quit} />}
     {result && <ResultDialog title={result.hits === houses ? "완벽한 배달!" : `${result.hits}곳 배달 성공!`}
-      art={result.hits >= houses / 2 ? "/santa/result.webp" : "/santa/oops.webp"}
+      art={<GameMotion key={result.runId} name={result.hits >= houses / 2 ? "santa-deliver" : "santa-miss"} className="play-result-motion" />}
       lines={<>
         <strong>{result.points ? `+${result.points}점 · ` : ""}+{clearGold}G</strong>
         <span>{result.hits === houses ? `${houses}곳 모두 성공해서 보너스 ${perfectBonus}점까지! 루돌프가 코로 박수를 쳐요.` : result.hits ? "수고했어요, 산타! 굴뚝을 놓친 집은 다음 배달에 챙겨요." : "선물은 마음이 중요한 거래요. 완료 골드는 챙겼어요!"}</span>
@@ -267,7 +268,7 @@ function SantaPlay({ course, onFinish, onQuit }: { course: SantaHouse[]; onFinis
   function toggleSound() { const next = !muted; sound.current?.setMuted(next); setMuted(next); }
   const copy = last ? dropCopy(last.index, last.result) : null;
   const running = mode === "countdown" || mode === "flying" || mode === "waiting";
-  return <PlayShell label="산타 선물 배달" theme={{ background: "linear-gradient(180deg, #1c2150 0%, #3c3772 60%, #6b5c9a 100%)" }} onClose={askQuit}
+  return <PlayShell label="산타 선물 배달" theme={{ background: "#292755" }} onClose={askQuit}
     top={<PlayProgress marks={marks} total={houses} current={running ? index : null} label="배달한 집" />}
     right={<button type="button" className="play-icon-button" aria-pressed={!muted} aria-label={muted ? "소리 켜기" : "소리 끄기"} onClick={toggleSound}>
       <SoundIcon muted={muted} />
@@ -300,7 +301,7 @@ function RunPanel({ recovering, state, admin, unfinished, starting, error, onSta
   else if (admin) body = <p className="santa-note">운영자는 배달에 참여하지 않아요. 친구들의 오늘 기록만 볼 수 있어요.</p>;
   else if (recovering || state.available) body = <>
     <div className="santa-head"><strong>{santaHalf(state.slot)} 배달</strong><small>굴뚝 1곳 {hitScore}점 · 모두 성공 +{perfectBonus}점 · 완료 {clearGold}G</small></div>
-    <img className="santa-hero" src="/santa/tile.webp" alt="" />
+    <img className="santa-hero" src="/art/tiles/santa.svg" alt="" />
     <button type="button" className="primary-button santa-start" onClick={onStart} disabled={starting}>{starting ? "썰매 준비 중…" : recovering ? "시작한 게임 열기" : "🛷 산타 출발!"}</button>
     <small className="santa-warn">출발하면 이번 시간의 기회를 써요. 끝까지 배달해야 기록돼요!</small>
   </>;
@@ -308,7 +309,7 @@ function RunPanel({ recovering, state, admin, unfinished, starting, error, onSta
     const perfect = run.hits === houses;
     body = <>
       <div className="santa-done">
-        <img src={run.hits >= houses / 2 ? "/santa/result.webp" : "/santa/oops.webp"} alt="" />
+        <img src={run.hits >= houses / 2 ? "/art/santa/result.svg" : "/art/santa/oops.svg"} alt="" />
         <div className="santa-head is-done"><strong>{perfect ? "완벽한 배달!" : `${run.hits}곳 배달 성공`}</strong>
           <small>{`${run.points ? `+${run.points}점 · ` : ""}+${run.gold}G 받았어요`}</small></div>
       </div>

@@ -1,0 +1,86 @@
+<svg width="512" height="512" viewBox="11.5 29.25 377 377" role="img" aria-labelledby="rig-bear-000-title" xmlns="http://www.w3.org/2000/svg">
+  <title id="rig-bear-000-title">흉폭한 곰돌이 · 0°</title>
+  <g transform="translate(200 -72)" stroke="#401F23" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round">
+    <g id="rig-bear-000-body" data-part="body" data-pivot="0 394">
+      <g id="rig-bear-000-torso" data-part="torso" data-pivot="0 383">
+        <path d="M-75 406 C-76 381 -60 324 -44 318 Q0 302 44 318 C60 324 76 381 75 406 C74 432 35 425 0 430 C-35 425 -74 432 -75 406 Z" fill="#E59755" stroke="#401F23" stroke-width="7.5" />
+      </g>
+      <g id="rig-bear-000-leg-R" data-part="leg-R" data-pivot="-37 404">
+        <path d="M-75 405 C-81 432 -66 444 -38 444 C-13 444 -7 442 1 432 L12 406 Q-36 387 -75 405 Z" fill="#E59755" stroke="none" stroke-width="0" />
+        <path d="M-75 405 C-81 432 -66 444 -38 444 C-13 444 -7 442 1 432" fill="none" stroke="#401F23" stroke-width="7.5" />
+      </g>
+      <g id="rig-bear-000-leg-L" data-part="leg-L" data-pivot="37 404">
+        <g transform="scale(-1 1)">
+          <path d="M-75 405 C-81 432 -66 444 -38 444 C-13 444 -7 442 1 432 L12 406 Q-36 387 -75 405 Z" fill="#E59755" stroke="none" stroke-width="0" />
+          <path d="M-75 405 C-81 432 -66 444 -38 444 C-13 444 -7 442 1 432" fill="none" stroke="#401F23" stroke-width="7.5" />
+        </g>
+      </g>
+      <g id="rig-bear-000-belly" data-part="belly" data-pivot="0 389">
+        <ellipse cx="0" cy="389" rx="38" ry="33" fill="#FFEAC5" stroke="none" stroke-width="0" />
+      </g>
+      <g id="rig-bear-000-arm-R" data-part="arm-R" data-pivot="-60 344">
+        <path d="M-50 321 C-76 327 -103 350 -103 375 C-103 394 -88 401 -74 397 Q-72 388 -66 376 L-39 364 L-42 332 Z" fill="#E59755" stroke="none" stroke-width="0" />
+        <path d="M-50 321 C-76 327 -103 350 -103 375 C-103 394 -88 401 -74 397 Q-72 388 -66 376" fill="none" stroke="#401F23" stroke-width="7.3" />
+      </g>
+      <g id="rig-bear-000-arm-L" data-part="arm-L" data-pivot="60 344">
+        <g transform="scale(-1 1)">
+          <path d="M-50 321 C-76 327 -103 350 -103 375 C-103 394 -88 401 -74 397 Q-72 388 -66 376 L-39 364 L-42 332 Z" fill="#E59755" stroke="none" stroke-width="0" />
+          <path d="M-50 321 C-76 327 -103 350 -103 375 C-103 394 -88 401 -74 397 Q-72 388 -66 376" fill="none" stroke="#401F23" stroke-width="7.3" />
+        </g>
+      </g>
+    </g>
+    <g id="rig-bear-000-head" data-part="head" data-pivot="0 340">
+      <g id="rig-bear-000-skull" data-part="skull" data-pivot="0 262">
+        <path d="M-108 207 C-131 231 -141 265 -132 298 C-120 339 -78 352 0 352 C78 352 120 339 132 298 C141 265 131 231 108 207 Q74 171 36 161 Q0 151 -36 161 Q-74 171 -108 207 Z" fill="#E59755" stroke="#401F23" stroke-width="8" />
+      </g>
+      <g id="rig-bear-000-ear-R" data-part="ear-R" data-pivot="-71 186">
+        <path d="M-106 212 C-127 201 -131 170 -111 150 C-88 127 -52 133 -36 160 L-34 165 L-41 195 L-76 222 Z" fill="#E59755" stroke="none" stroke-width="8" />
+        <path d="M-106 212 C-127 201 -131 170 -111 150 C-88 127 -52 133 -36 160 L-34 165" stroke-width="8" stroke="#401F23" fill="none" />
+        <g id="rig-bear-000-inner-ear-R" data-part="inner-ear-R" data-pivot="-76 176">
+          <path d="M-95 192 C-107 170 -75 151 -58 172" fill="none" stroke="#401F23" stroke-width="4.8" />
+        </g>
+      </g>
+      <g id="rig-bear-000-ear-L" data-part="ear-L" data-pivot="71 186">
+        <path d="M106 212 C127 201 131 170 111 150 C88 127 52 133 36 160 L34 165 L41 195 L76 222 Z" fill="#E59755" stroke="none" stroke-width="8" />
+        <path d="M106 212 C127 201 131 170 111 150 C88 127 52 133 36 160 L34 165" stroke-width="8" stroke="#401F23" fill="none" />
+        <g id="rig-bear-000-inner-ear-L" data-part="inner-ear-L" data-pivot="76 176">
+          <path d="M95 192 C107 170 75 151 58 172" fill="none" stroke="#401F23" stroke-width="4.8" />
+        </g>
+      </g>
+      <g id="rig-bear-000-face" data-part="face" data-pivot="0 282">
+        <g id="rig-bear-000-cheek-R" data-part="cheek-R" data-pivot="-82 298">
+          <ellipse cx="-82" cy="298" rx="18" ry="11" fill="#FF9CB5" stroke="none" />
+        </g>
+        <g id="rig-bear-000-cheek-L" data-part="cheek-L" data-pivot="82 298">
+          <ellipse cx="82" cy="298" rx="18" ry="11" fill="#FF9CB5" stroke="none" />
+        </g>
+        <g id="rig-bear-000-eye-R" data-part="eye-R" data-pivot="-37 278">
+          <ellipse cx="-37" cy="278" rx="9" ry="9" fill="#32191D" stroke="none" />
+        </g>
+        <g id="rig-bear-000-eye-L" data-part="eye-L" data-pivot="37 278">
+          <ellipse cx="37" cy="278" rx="9" ry="9" fill="#32191D" stroke="none" />
+        </g>
+        <g id="rig-bear-000-brow-R" data-part="brow-R" data-pivot="-45 263">
+          <path d="M-61 254 L-29 272" fill="none" stroke="#32191D" stroke-width="6.6" />
+        </g>
+        <g id="rig-bear-000-brow-L" data-part="brow-L" data-pivot="45 263">
+          <path d="M61 254 L29 272" fill="none" stroke="#32191D" stroke-width="6.6" />
+        </g>
+        <g id="rig-bear-000-muzzle" data-part="muzzle" data-pivot="0 289">
+          <ellipse cx="0" cy="289" rx="25" ry="12" fill="#FFEAC5" stroke="none" />
+        </g>
+        <g id="rig-bear-000-nose" data-part="nose" data-pivot="0 280">
+          <ellipse cx="0" cy="280" rx="12" ry="7" fill="#32191D" stroke="none" />
+        </g>
+        <g id="rig-bear-000-mouth" data-part="mouth" data-pivot="0 299">
+          <g id="rig-bear-000-fang" data-part="fang" data-pivot="17 299">
+            <path d="M9 299 L16 311 Q18 315 20 310 L25 299 Z" fill="#FFFFFF" stroke="#32191D" stroke-width="3.6" />
+          </g>
+          <g id="rig-bear-000-mouth-line" data-part="mouth-line" data-pivot="0 299">
+            <path d="M-24 300 Q-7 297 26 299" fill="none" stroke="#32191D" stroke-width="4.8" />
+          </g>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

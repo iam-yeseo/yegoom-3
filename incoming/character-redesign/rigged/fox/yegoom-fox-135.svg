@@ -1,0 +1,54 @@
+<svg width="512" height="512" viewBox="0 0 400 400" role="img" aria-labelledby="rig-fox-135-title" xmlns="http://www.w3.org/2000/svg">
+  <title id="rig-fox-135-title">바보 같은 여우 · 135°</title>
+  <g transform="translate(200 -72)" stroke="#401F23" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round">
+    <g id="rig-fox-135-body" data-part="body" data-pivot="0 394">
+      <g transform="scale(-1 1)">
+        <g id="rig-fox-135-arm-R" data-part="arm-R" data-pivot="-55 343">
+          <path d="M-47 329 C-67 336 -98 365 -87 389 Q-80 403 -60 396 L-35 355Z" fill="#FF9943" stroke="#401F23" stroke-width="7.5" />
+        </g>
+        <g id="rig-fox-135-torso" data-part="torso" data-pivot="0 383">
+          <path d="M-75 406 C-76 381 -60 324 -44 318 Q0 302 44 318 C60 324 76 381 75 406 C74 432 35 425 0 430 C-35 425 -74 432 -75 406 Z" fill="#FF9943" stroke="#401F23" stroke-width="7.5" />
+        </g>
+        <g id="rig-fox-135-leg-R" data-part="leg-R" data-pivot="-37 404">
+          <path d="M-75 405 C-81 432 -66 444 -38 444 C-13 444 -7 442 1 432 L12 406 Q-36 387 -75 405 Z" fill="#FF9943" stroke="none" stroke-width="0" />
+          <path d="M-75 405 C-81 432 -66 444 -38 444 C-13 444 -7 442 1 432" fill="none" stroke="#401F23" stroke-width="7.5" />
+        </g>
+        <g id="rig-fox-135-leg-L" data-part="leg-L" data-pivot="37 404">
+          <g transform="scale(-1 1)">
+            <path d="M-75 405 C-81 432 -66 444 -38 444 C-13 444 -7 442 1 432 L12 406 Q-36 387 -75 405 Z" fill="#FF9943" stroke="none" stroke-width="0" />
+            <path d="M-75 405 C-81 432 -66 444 -38 444 C-13 444 -7 442 1 432" fill="none" stroke="#401F23" stroke-width="7.5" />
+          </g>
+        </g>
+        <g id="rig-fox-135-arm-L" data-part="arm-L" data-pivot="50 344">
+          <path d="M58 331 C83 344 96 375 84 395 C78 405 62 407 52 398 C44 391 41 382 39 375 L29 333 Z" fill="#FF9943" stroke="none" stroke-width="0" />
+          <path d="M58 331 C83 344 96 375 84 395 C78 405 62 407 52 398 C44 391 41 382 39 375" fill="none" stroke="#401F23" stroke-width="6.8" />
+        </g>
+      </g>
+      <g id="rig-fox-135-tail" data-part="tail" data-pivot="38 414">
+        <g transform="translate(6 65) scale(.85 .85)">
+          <path d="M41 430 C17 431 -4 410 4 383 C11 360 32 358 39 346 Q41 343 44 346 C77 366 82 390 70 413 Q62 428 41 430 Z" fill="#FF9943" stroke="none" stroke-width="0" />
+          <g id="rig-fox-135-tail-tip" data-part="tail-tip" data-pivot="47 374">
+            <path d="M5 380 Q12 365 41 345 Q66 363 72 381 L60 377 L56 396 L42 383 L30 398 L23 380 L9 390 Z" fill="#FFF5E5" stroke="none" stroke-width="0" />
+          </g>
+          <path d="M41 430 C17 431 -4 410 4 383 C11 360 32 358 39 346 Q41 343 44 346 C77 366 82 390 70 413 Q62 428 41 430 Z" fill="none" stroke="#401F23" stroke-width="6.4" />
+        </g>
+      </g>
+    </g>
+    <g id="rig-fox-135-head" data-part="head" data-pivot="0 340">
+      <g id="rig-fox-135-ear-R" data-part="ear-R" data-pivot="62 198">
+        <path fill="#FF9943" stroke="#401F23" stroke-width="7.5" d="M101 225 C104 189 96 148 80 128 Q72 118 62 125 Q42 137 24 172 L34 207 Z" />
+      </g>
+      <g id="rig-fox-135-skull" data-part="skull" data-pivot="0 265">
+        <path fill="#FF9943" stroke="none" d="M-126 275 C-124 220 -73 167 3 169 C86 168 124 228 126 274 C127 330 86 353 5 353 C-46 353 -81 345 -101 330 L-115 329 L-111 317 L-133 311 L-122 296 L-140 284 Z" />
+        <g id="rig-fox-135-cheek-fur-L" data-part="cheek-fur-L" data-pivot="-105 300">
+          <path fill="#FFF5E5" stroke="none" d="M-126 275 Q-105 271 -83 282 L-93 293 L-72 305 L-89 314 L-79 324 L-101 330 L-115 329 L-111 317 L-133 311 L-122 296 L-140 284 Z" />
+        </g>
+        <path fill="none" stroke="#401F23" stroke-width="7.5" d="M-126 275 C-124 220 -73 167 3 169 C86 168 124 228 126 274 C127 330 86 353 5 353 C-46 353 -81 345 -101 330 L-115 329 L-111 317 L-133 311 L-122 296 L-140 284 Z" />
+      </g>
+      <g id="rig-fox-135-ear-L" data-part="ear-L" data-pivot="-51 200">
+        <path fill="#FF9943" stroke="none" d="M-5 174 C-18 149 -49 125 -66 120 Q-78 115 -85 128 C-98 151 -102 188 -97 219 L-84 232 L-8 200 Z" />
+        <path fill="none" stroke="#401F23" stroke-width="7.5" d="M-5 174 C-18 149 -49 125 -66 120 Q-78 115 -85 128 C-98 151 -102 188 -97 219" />
+      </g>
+    </g>
+  </g>
+</svg>

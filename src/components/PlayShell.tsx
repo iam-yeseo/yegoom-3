@@ -74,10 +74,10 @@ export function QuitDialog({ title, detail, stay, onStay, onQuit }: { title: str
  * a record still on its way is kept on the device and re-sent. */
 export type RecordStatus = "saving" | "saved" | "retry" | "refused";
 export function ResultDialog({ title, art, lines, status, message, onRetry, onClose }: {
-  title: string; art?: string; lines: ReactNode; status: RecordStatus; message?: string; onRetry: () => void; onClose: () => void;
+  title: string; art?: ReactNode; lines: ReactNode; status: RecordStatus; message?: string; onRetry: () => void; onClose: () => void;
 }) {
   return <LaunchDialog title={title} onClose={onClose} className="play-result-dialog">
-    {art && <img className="play-result-art" src={art} alt="" />}
+    {typeof art === "string" ? <img className="play-result-art" src={art} alt="" /> : art}
     <div className="play-result-lines">{lines}</div>
     <p className={`play-result-status is-${status}`} role="status">
       {status === "saving" ? "기록하는 중…" : status === "saved" ? "기록했어요" : status === "retry" ? "기록을 보내지 못했어요." : message || "기록하지 못했어요."}

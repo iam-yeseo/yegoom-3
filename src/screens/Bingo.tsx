@@ -1,3 +1,4 @@
+import { GameMotion } from "../components/GameMotion";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BINGO_RULES } from "../../shared/balance";
 import { CELLS, bingoWordsProblem, completedLines, BINGO_LINES, usableBingoWords } from "../../shared/bingo";
@@ -148,7 +149,7 @@ function Lead({ state, me, admin, busy, now, act, attempt }: {
     const leader = state.leader;
     return <section className="bingo-card card" aria-label="다음 빙고">
       <h2>다음 빙고를 기다리는 중</h2>
-      {leader && <div className="bingo-who"><Avatar username={leader.username} size={38} nameFormat="plain" />
+      {leader && <div className="bingo-who"><Avatar username={leader.username} userId={leader.id} photoVersion={leader.photoVersion} mascot={leader.shopMascot} size={38} nameFormat="plain" />
         <p><b>{honorific(name(leader.username, leader.displayName))}</b>이 이번 리더예요. 주제를 정하면 판이 열려요.</p></div>}
       {leader && leader.id !== me && (state.canSkip || now >= skipAt
         ? <button type="button" className="secondary-button" disabled={busy} onClick={() => attempt("skip", { gameId: null, expectedTurnId: leader.id })}>리더 차례 넘기기</button>
@@ -209,7 +210,7 @@ function MakingProgress({ making }: { making: { words: number; of: number; since
 function Seats({ game, me, turn }: { game: BingoGameView; me: string; turn?: string | null }) {
   const name = useDisplayNameLookup();
   return <ol className="bingo-seats">{game.seats.map(seat => <li key={seat.player.id} className={`${seat.player.id === me ? "is-me" : ""} ${seat.player.id === turn ? "is-turn" : ""}`}>
-    <Avatar username={seat.player.username} size={34} nameFormat="plain" />
+    <Avatar username={seat.player.username} userId={seat.player.id} photoVersion={seat.player.photoVersion} mascot={seat.player.shopMascot} size={34} nameFormat="plain" />
     <span className="bingo-seat-name"><strong>{name(seat.player.username, seat.player.displayName)}</strong>
       <small>{game.status === "filling" ? "판 제출 완료" : `${seat.lines}줄 · ${seat.marked}칸 지움`}</small></span>
     {seat.rank ? <b className="bingo-rank">{seat.rank}등{seat.points ? <span>+{seat.points}점</span> : null}</b>
@@ -300,7 +301,7 @@ function Playing({ game, state, me, busy, closed, now, attempt }: {
   return <>
     <section className={`bingo-card card ${myTurn ? "is-my-turn" : ""}`} aria-label="진행 상황">
       <div className="bingo-head"><strong>「{game.topic}」</strong><span className="bingo-chip">{game.lines}줄 빙고</span></div>
-      {turn && <div className="bingo-who"><Avatar username={turn.username} size={38} nameFormat="plain" />
+      {turn && <div className="bingo-who"><Avatar username={turn.username} userId={turn.id} photoVersion={turn.photoVersion} mascot={turn.shopMascot} size={38} nameFormat="plain" />
         <p role="status" aria-live="polite">{myTurn ? <b>내 차례예요! 지울 단어를 고르고 확정을 눌러 주세요.</b> : <><b>{honorific(name(turn.username, turn.displayName))}</b>이 지울 단어를 고르는 중이에요.</>}</p></div>}
       {last && <p className="bingo-last">방금 {caller ? honorific(name(caller.username, caller.displayName)) : "누군가"}이 <b>「{last.word}」</b>를 지웠어요.</p>}
       {closed && <p className="bingo-hint">밤 11시 50분부터 자정까지는 단어를 지울 수 없어요. 자정에 이어서 해요.</p>}
@@ -329,8 +330,8 @@ function Result({ game, me }: { game: BingoGameView; me: string }) {
   const mine = game.seats.find(seat => seat.player.id === me);
   return <section className="bingo-card card" aria-label="지난 빙고 결과">
     <div className="bingo-head"><strong>{game.number}번째 빙고 「{game.topic}」</strong><span className="bingo-chip">{game.lines}줄 빙고</span></div>
-    {mine?.rank === 1 && <img className="bingo-result-art" src="/bingo/result.webp" alt="" />}
-    <p className="bingo-hint">{mine?.rank ? `${mine.rank}등으로 마쳤어요${mine.points ? ` · +${mine.points}점` : ""}.` : "이번 판 결과예요."} 단어 {game.calls.length}개가 지워졌어요.</p>
+    <div className="round-reaction-row"><GameMotion key={game.id} name="bingo-line" />
+      <p className="bingo-hint">{mine?.rank ? `${mine.rank}등으로 마쳤어요${mine.points ? ` · +${mine.points}점` : ""}.` : "이번 판 결과예요."} 단어 {game.calls.length}개가 지워졌어요.</p></div>
     <Seats game={game} me={me} />
     <details className="bingo-reveal"><summary>모두의 빙고판 보기</summary>
       {game.seats.map(seat => seat.cells && <div key={seat.player.id} className="bingo-reveal-board">

@@ -1,8 +1,9 @@
+import { ShopMotion } from "../components/ShopMotion";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { KUJI_RULES, kujiCost } from "../../shared/balance";
 import type { KujiDraw, KujiGrade, KujiPurchase } from "../../shared/types";
 import { refusedByServer } from "../api";
-import { Avatar, PersonName, Toolbar, artSrc, honorific, useDisplayNameByIdLookup, useUsernameByIdLookup } from "../components/UI";
+import { Avatar, PersonName, Toolbar, honorific, useDisplayNameByIdLookup, useUsernameByIdLookup } from "../components/UI";
 import { formatTime } from "../format";
 import { anim, confetti, flipY, hop, openSheet, pop, reduced, sparkle } from "../motion";
 import { useShop } from "../shop";
@@ -64,7 +65,10 @@ function PurchaseSheet({ purchase, onClose }: { purchase: KujiPurchase; onClose:
     } else if (gradeIndex(best.grade) <= 2) sparkle(ticket);
   }, [done, purchase]);
   return <Sheet title="뽑은 쿠지" onClose={onClose}>
-    <p className="kuji-sheet-note">제{purchase.boardId}판 · {purchase.cells.length}장 · {purchase.cost.toLocaleString("ko-KR")}G 사용</p>
+    <div className={`round-reaction-row kuji-result-counter${done && purchase.lastOne ? " kuji-result-last" : ""}`}>
+      <span className="kuji-ticket-motion">{done && <ShopMotion key={purchase.requestId} name="kuji-ticket" />}</span>
+      <p className="kuji-sheet-note">제{purchase.boardId}판 · {purchase.cells.length}장 · {purchase.cost.toLocaleString("ko-KR")}G 사용</p>
+    </div>
     <div className="kuji-tickets" ref={tickets}>
       {purchase.cells.map((cell, index) => <span key={cell.position} data-position={cell.position}
         aria-label={index < shown ? `${cell.position + 1}번 쿠지 ${cell.grade}상` : "쿠지 공개 중"}
@@ -98,7 +102,7 @@ function KujiRecent({ draws }: { draws: KujiDraw[] }) {
         // The tag shows as its chip (as everywhere else) and the whole name
         // stays visible; the drawn grades sit on the line below it.
         return <div className="kuji-recent-row" key={draw.id}>
-          <Avatar userId={draw.userId} username={username ?? nameOf(draw.userId, "")} size={28} nameFormat="plain" />
+          <Avatar userId={draw.userId} photoVersion={draw.photoVersion} mascot={draw.shopMascot} username={username ?? nameOf(draw.userId, "")} size={28} nameFormat="plain" />
           <span className="kuji-recent-who">
             <span className="kuji-recent-name">{username ? <PersonName username={username} /> : honorific(nameOf(draw.userId, "")) || "누군가"}</span>
             <span className="kuji-recent-grades" aria-label={grades.map(([grade, n]) => `${grade}상 ${n}장`).join(", ")}>
@@ -166,7 +170,7 @@ export function Kuji({ onBack }: { onBack: () => void }) {
     </div> : <>
       <div className="pg-kuji-heading">
         <div><span>제{kuji.boardId}판 · 남은 쿠지</span><strong>{kuji.remaining}<small>/ {KUJI_RULES.size}</small></strong></div>
-        <img src={artSrc("drop")} alt="" />
+        <img src="/art/decor/kuji-drop.svg" alt="" />
       </div>
       <div className="pg-stack">
         <div className="pg-card pg-kuji-board" role="group" aria-label={`쿠지판 ${KUJI_RULES.size}장`}>

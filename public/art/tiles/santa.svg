@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>선물을 품은 배달 썰매</title>
+<g id="trail" stroke="#D18F79" stroke-width="2.6"><path d="M15 46h9m-8 8h6"/></g>
+<g transform="rotate(-9 49 51)" stroke="#4E3A42" stroke-width="3">
+  <g id="parcel">
+    <rect x="31" y="29" width="26" height="23" rx="2.5" fill="#89C4A1"/>
+    <rect x="29" y="27" width="30" height="7" rx="2" fill="#A8D5A7"/>
+    <path d="M42 27h6v22h-6Z" fill="#F8CE73" stroke-width="1.8"/>
+    <path d="M45 27q-10 1-11-4 0-5 6-3l5 7q2-9 7-9 6 2 1 6l-8 3Z" fill="#F9CD76" stroke-width="2"/>
+  </g>
+  <g id="sleigh">
+    <path d="M26 42q8 9 23 9h9q7-1 8-9 0-5 5-5t5 5q0 16-14 20H37q-10-2-10-10Z" fill="#DC7368"/>
+    <path d="M31 49q9 7 25 6" stroke="#F7AE8D" stroke-width="2.4"/>
+    <path d="m38 63-2 6m22-6-2 6" stroke="#83594E" stroke-width="3.8"/>
+    <path d="M23 69h40q8 0 12-6" stroke-width="6.6"/>
+    <path d="M23 69h40q8 0 12-6" stroke="#FBD28B" stroke-width="3.4"/>
+  </g>
+</g>
+</svg>

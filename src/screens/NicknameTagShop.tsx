@@ -5,6 +5,8 @@ import type { NicknameTag, TagDrawInput, TagEvolution, TagEvolveInput } from "..
 import { refusedByServer } from "../api";
 import { NickTag, Segmented, Toolbar, honorific, useNameParts } from "../components/UI";
 import { BuyBar, ResultDialog } from "../components/BuyBar";
+import { ShopMotion } from "../components/ShopMotion";
+import { GameMotion } from "../components/GameMotion";
 import { confetti, flipY, openSheet, reduced, toast, useCountUp } from "../motion";
 import { ticketCount, useShop } from "../shop";
 import { usePurchaseConfirm } from "../components/PurchaseConfirm";
@@ -32,6 +34,10 @@ function DrawResult({ tag, name, drawsToday, busy, duplicate, onEquip, onDiscard
     <div className={`tag-draw-sheet ${gradeClass(tag.grade)}`}>
       <span className="sheet-handle" aria-hidden="true" />
       <h2 id="tag-draw-title" className="sr-only">새 별명 태그를 뽑았어요</h2>
+      <div className="tag-result-art" aria-hidden="true">
+        <img className="tag-result-decoration" src={`/motions/props/tag-grade-${tag.grade.toLowerCase()}.svg`} alt="" draggable={false} />
+        <ShopMotion key={tag.id} name="nickname-tag" />
+      </div>
       <small className="tag-draw-grade">{gradeLabel(tag.grade)}</small>
       <div className="tag-draw-card" ref={chip}><NickTag tag={tag} /><strong>{name}</strong></div>
       <p className="tag-draw-meta">{tag.payment === "free" || tag.payment === "ticket" ? "뽑기권 1장" : `-${NICKNAME_TAG_RULES.price.toLocaleString("ko-KR")}G`} · 오늘 {drawsToday}/{NICKNAME_TAG_RULES.dailyLimit}회</p>
@@ -128,10 +134,8 @@ function EvolvingOverlay({ tag }: { tag: NicknameTag }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => openSheet(dialog.current!), []);
   return <dialog ref={dialog} className="launch-dialog result-dialog tag-evolving" aria-label="별명 태그 진화 중" onCancel={event => event.preventDefault()}>
-    <div className="tag-evolving-stage" aria-hidden="true">
-      <span className="tag-evolving-ring" /><span className="tag-evolving-ring second" />
-      {Array.from({ length: 6 }, (_, index) => <b key={index} style={{ "--i": index } as React.CSSProperties} />)}
-      <img className="tag-evolving-art" src="/tags/evolve-working.webp" alt="" width="150" height="150" />
+    <div className="tag-evolution-stage" aria-hidden="true">
+      <GameMotion name="tag-evolve-working" loop className="tag-evolving-art" />
     </div>
     <div className="tag-evolving-chip"><NickTag tag={tag} /></div>
     <h2 role="status">진화 중…</h2>
@@ -147,7 +151,9 @@ function EvolutionResult({ result, onClose }: { result: TagEvolution; onClose: (
     confetti(chip.current, { n: 36, spread: 150 });
   }, [result.success]);
   return <ResultDialog label="별명 태그 진화 결과" className={`tag-evolve-result ${result.success ? "won" : "lost"} ${gradeClass(result.tag.grade)}`} onClose={onClose}>
-    <img className="tag-evolve-result-art" src={`/tags/evolve-${result.success ? "success" : result.materialLost ? "lost" : "fail"}.webp`} alt="" width="150" height="150" />
+    <div className="tag-evolution-stage" aria-hidden="true">
+      <GameMotion name={`tag-evolve-${result.success ? "success" : result.materialLost ? "lost" : "fail"}`} className="tag-evolve-result-art" />
+    </div>
     <h2 role="status">{result.success ? "진화 성공!" : "진화 실패…"}</h2>
     <div className="tag-draw-card" ref={chip}><NickTag tag={result.tag} /></div>
     <p>{result.success
@@ -193,7 +199,7 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
   /** One 뽑기권 count: today's free draws (used first) plus owned tickets, then
    * gold — the order the server decides on its own. */
   const tickets = ticketCount("tag", shop);
-  const canDraw = Boolean(tags) && shop.canPurchase && !busy && !shop.loading && (!shop.pending || Boolean(pending))
+  const canDraw = Boolean(tags) && shop.canPurchase && !busy && !result && !shop.loading && (!shop.pending || Boolean(pending))
     && (Boolean(pending) || (left > 0 && (tickets > 0 || shop.gold >= NICKNAME_TAG_RULES.price)));
   const groups = useMemo(() => TAG_GRADES.map(rule => ({ ...rule, tags: list.filter(tag => tag.grade === rule.grade) })), [list]);
   const opened = list.find(tag => tag.id === openId) ?? null;
@@ -202,14 +208,18 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
     if (!canDraw) return;
     if (!pending && !(await ask({ title: "별명 태그를 뽑을까요?", cost: tickets > 0 ? "뽑기권 1장" : `골드 ${NICKNAME_TAG_RULES.price.toLocaleString("ko-KR")}G`,
       detail: `오늘 ${drawsToday + 1}/${NICKNAME_TAG_RULES.dailyLimit}번째 뽑기예요.`, confirmLabel: "뽑기" }))) return;
+    if (!mounted.current) return;
     setBusy(true);
     setError("");
     try {
       const next = await shop.drawTag(pending ?? { requestId: crypto.randomUUID() });
-      if (next.draw) setResult(next.draw);
+      if (!mounted.current) return;
+      if (!next.draw) throw new Error("뽑기 결과를 확인하지 못했어요.");
+      setResult(next.draw);
     } catch (cause) {
+      if (!mounted.current) return;
       setError(cause instanceof Error ? cause.message : "별명 태그를 뽑지 못했어요. 같은 버튼으로 다시 확인해 주세요.");
-    } finally { setBusy(false); }
+    } finally { if (mounted.current) setBusy(false); }
   }
   async function discard(tag: NicknameTag): Promise<boolean> {
     setEquipping(true);
@@ -268,9 +278,12 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
         onChange={next => { setView(next); setError(""); }} />
       {view === "draw" ? <>
         <section className="card tag-shop-hero">
-          <div className="tag-shop-sample" aria-hidden="true">
-            <NickTag tag={{ grade: "S", text: "전설적인" }} /><NickTag tag={{ grade: "A", text: "반짝이는" }} />
-            <NickTag tag={{ grade: "B", text: "느긋한" }} /><NickTag tag={{ grade: "C", text: "배가 고픈" }} />
+          <div className="tag-shop-machine" aria-hidden="true">
+            <img src="/motions/props/tag-draw-machine.svg" alt="" draggable={false} />
+            <div className="tag-shop-sample">
+              <NickTag tag={{ grade: "S", text: "전설적인" }} /><NickTag tag={{ grade: "A", text: "반짝이는" }} />
+              <NickTag tag={{ grade: "B", text: "느긋한" }} /><NickTag tag={{ grade: "C", text: "배가 고픈" }} />
+            </div>
           </div>
           <p>뽑은 태그는 인벤토리에 모여요. 인벤토리에서 골라 달면 앱 어디서든 내 닉네임 앞에 보여요.<br />같은 별명을 또 뽑으면 한 등급 위로 진화에 도전할 수 있어요.</p>
           <div className="tag-shop-odds" aria-label="등급별 확률">

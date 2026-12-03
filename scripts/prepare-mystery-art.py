@@ -14,10 +14,9 @@ WebP files are written under public/mystery.
   are only resized, never cropped (a picture that is not 4:3 is refused).
 - The cover and the two ending pictures are centre-cropped to 16:9 and resized.
 - The how-to pictures are centre-cropped to 4:3 and made small (they sit in a dialog).
-- The home tile, the three portraits and the five bag items are cut-outs: faint
-  specks (alpha 24 or less) are cleared, the transparent margin is cropped and
-  the picture is centred on a square (RGB quality 85, lossless alpha). The tile
-  keeps a margin because the home tile shows its icon a little larger than its box.
+- The three portraits and the five bag items are cut-outs: faint specks (alpha
+  24 or less) are cleared, the transparent margin is cropped and the picture is
+  centred on a square (RGB quality 85, lossless alpha).
 Requires Pillow with WebP support.
 """
 
@@ -56,7 +55,6 @@ def jobs(mode: str):
             "mystery-ending-true": "public/mystery/ep01/ending-true.webp",
         }
         squares = {
-            "mystery-tile": ("public/mystery/tile.webp", 210, 0.12),
             **{f"mystery-suspect-{name}": (f"public/mystery/ep01/suspect-{name}.webp", 192, 0.02) for name in ("momo", "bori", "dudu")},
             **{f"mystery-item-{name}": (f"public/mystery/ep01/item-{name}.webp", 192, 0.04) for name in ("battery", "uv-off", "uv-on", "key", "kuji")},
         }

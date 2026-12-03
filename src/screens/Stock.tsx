@@ -1,5 +1,6 @@
+import { GameMotion } from "../components/GameMotion";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Character, Coin, Segmented, Toolbar } from "../components/UI";
+import { Coin, Segmented, Toolbar } from "../components/UI";
 import { anim, openSheet, pop, toast, useCountUp, useMountMotion, useOnChange } from "../motion";
 import { formatDate, formatDateTime, formatTime } from "../format";
 import { STOCK_RULES, stockInfo, tradeFee, type StockInfo } from "../../shared/stocks";
@@ -64,13 +65,14 @@ function Badge({ stock, big }: { stock: StockQuote; big?: boolean }) {
   if (!tag) return null;
   return <em ref={ref} className={`${tag.className} ${big ? "big" : ""}`}>{tag.label}</em>;
 }
-/** The company logo (public/stocks/<ticker>.webp) on its pastel circle. If the
+/** The flat company mark on its pastel circle. If the
  * image cannot load, the ticker's two letters stay visible instead. */
 export function StockBadge({ stock, size = "row", gray }: { stock: StockInfo; size?: "row" | "detail" | "small"; gray?: boolean }) {
-  const [failed, setFailed] = useState(false);
+  const [failedTicker, setFailedTicker] = useState<StockInfo["ticker"] | null>(null);
+  const failed = failedTicker === stock.ticker;
   return (
     <span className={`stock-badge ${size} ${gray ? "gray" : ""} ${failed ? "" : "logo"}`} style={gray ? undefined : { background: stock.tint, color: stock.ink }} aria-hidden="true">
-      {failed ? stock.badge : <img src={`/stocks/${stock.ticker}.webp`} alt="" draggable={false} decoding="async" onError={() => setFailed(true)} />}
+      {failed ? stock.badge : <img src={`/art/stocks/${stock.ticker}.svg`} alt="" draggable={false} decoding="async" onError={() => setFailedTicker(stock.ticker)} />}
     </span>
   );
 }
@@ -367,7 +369,7 @@ export function StockMarket({ client, orders, account, gold, onBack, go, onTrade
       <div className="stock closed">
         <div className="stock-hero closed">
           <Toolbar title="주식 시장" onBack={onBack} gold={view.gold} />
-          <div className="closed-moon"><Character artKey="moon" className="bob-slow" /></div>
+          <div className="closed-moon"><img src="/art/decor/sleeping-moon.svg" className="bob-slow" alt="" /></div>
           <div className="closed-copy">
             <h2>{closedLabel(market, view.serverTime)}</h2>
             <p>{market.nextTickAt ? `${formatDateTime(market.nextTickAt)} 개장` : `평일 ${formatTime("09:00")} 개장`}</p>
@@ -519,6 +521,7 @@ export function StockDetail({ client, orders, account, ticker, onBack, onTraded,
   onTraded: (result: StockTradeResponse) => void; onAccountChanged?: () => void;
 }) {
   const [detail, setDetail] = useState<StockDetailView | null>(null);
+  const [filledTrade, setFilledTrade] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [qty, setQty] = useState(1);
@@ -547,7 +550,10 @@ export function StockDetail({ client, orders, account, ticker, onBack, onTraded,
     if (outcome.status === "unknown") return;
     if (outcome.status === "filled") {
       const result = outcome.result;
-      if (result.trade.ticker === ticker) setDetail((current) => current && { ...current, stock: result.stock, gold: result.gold, trades: [result.trade, ...current.trades.filter((trade) => trade.id !== result.trade.id)].slice(0, 10) });
+      if (result.trade.ticker === ticker) {
+        setFilledTrade(result.trade.id);
+        setDetail((current) => current && { ...current, stock: result.stock, gold: result.gold, trades: [result.trade, ...current.trades.filter((trade) => trade.id !== result.trade.id)].slice(0, 10) });
+      }
       onTraded(result);
       if (result.trade.ticker === ticker) return;
     }
@@ -646,7 +652,7 @@ export function StockDetail({ client, orders, account, ticker, onBack, onTraded,
             <Badge stock={stock} />
           </span>
         </div>
-        <StockBadge stock={company} size="detail" />
+        {filledTrade ? <GameMotion className="stock-receipt-motion" key={filledTrade} name="stock-receipt" /> : <StockBadge stock={company} size="detail" />}
       </div>
       <div className="screen-body stack">
         {order.pending && !busy && <PendingOrderNotice order={order.pending} checking={order.checking} notice={order.notice} onRecheck={() => void order.recheck()} />}

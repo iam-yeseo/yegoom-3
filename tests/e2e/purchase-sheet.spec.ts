@@ -7,6 +7,8 @@ import { expect, test } from '@playwright/test';
 test.use({ serviceWorkers: 'block' });
 
 test('the lotto purchase sheet keeps its bottom-sheet frame when the shop is the first screen opened', async ({ page }) => {
+  // Noon KST, before the 17:30 draw: after it the preview opens today's numbers over the picker.
+  await page.clock.setFixedTime(new Date('2026-10-30T03:00:00Z'));
   await page.goto('/#/preview/shop/lotto');
   await expect(page.getByRole('heading', { name: '데일리 로또', exact: true })).toBeVisible();
   for (const number of [2, 10, 12, 17, 23]) await page.getByRole('button', { name: `번호 ${number}`, exact: true }).click();

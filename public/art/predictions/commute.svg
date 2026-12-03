@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="238" viewBox="0 0 560 238" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>저녁 노을이 내린 퇴근길</title>
+<g id="skyline">
+    <path fill="#F4CCB7" d="M0 0h560v238H0z"/><path fill="#F8DAB6" d="M0 81h560v68H0z"/>
+    <circle cx="436" cy="51" r="23" fill="#FFEBB5"/>
+    <path d="M55 42h73q-2-8-14-8-7-13-20-10-9 1-14 9-16-3-25 9Zm179 13h53q-6-7-15-5-14-15-24-1-9-1-14 6Z" fill="#F7DFCA"/>
+    <path d="M0 111q46-38 79-31 27 4 54 21 55-32 90-21 31 7 64 1 51-14 90 3 45 14 85-8 35-14 98 13v52H0Z" fill="#B7B7B2"/>
+    <path d="M0 103h24V79h28v19h8V68h22v41h14V90h27v21h34V87h31v13h22v21h39V94h27v14h24V91h47v13h20v16h31V85h12V70h20v38h22V91h28v19h16V81h24v20h40v40H0Z" fill="#A6A3AD"/>
+    <path d="M32 87h6v4h-6zm34-12h6v5h-6zm98 21h6v4h-6zm242-13h5v4h-5zm10 0h5v4h-5zm91 7h6v4h-6z" fill="#F2D7AD"/>
+  </g>
+  <g id="streetscape">
+    <path fill="#919EA0" d="M0 136h560v30H0z"/><path fill="#C6BBB8" d="M0 159h560v79H0z"/>
+    <path d="M0 164h560" stroke="#8A9393" stroke-width="3"/><path d="M0 191h560m-478-24-17 24m145 0-18 46m202-71 12 25m75 0 22 47" stroke="#B4ABA9" stroke-width="2"/>
+    <g stroke="#8B8F99" stroke-width="3.6">
+      <path d="M0 118h560M0 131h560"/><path d="M24 113v45m86-45v45m88-45v45m86-45v45m87-45v45m87-45v45m80-45v45"/>
+    </g>
+  </g>
+  <g id="park-bench" stroke="#8E817D" stroke-width="3">
+    <path d="m43 138-5 29m76-29 6 29" stroke-width="4"/>
+    <rect x="33" y="116" width="92" height="10" rx="3.5" fill="#C39E86"/><rect x="34" y="129" width="90" height="8" rx="3" fill="#CEAD92"/>
+    <rect x="28" y="139" width="102" height="8" rx="3" fill="#D4B193"/>
+  </g>
+  <g id="street-lamp" stroke="#878990" stroke-width="3.5">
+    <path d="M479 172V58q0-13 13-13h12"/><path d="M501 45q11 0 14 11h-28q3-10 14-11Z" fill="#AAA49F"/>
+    <path d="M492 58q9 16 18 0" fill="#FFE5AC" stroke-width="2.3"/><path d="M473 173h12" stroke-width="5"/>
+  </g>
+  <g id="leaf-pile" stroke="#AD9687" stroke-width="1.2">
+    <path d="M49 190q9-8 16-3-5 8-16 3Z" fill="#D2A586"/><path d="M475 209q7-7 14-4-3 8-14 4Z" fill="#CEA47F"/><path d="M493 205q3-9 9-10 1 9-9 10Z" fill="#D7AE83"/>
+  </g>
+</svg>

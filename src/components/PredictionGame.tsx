@@ -1,5 +1,8 @@
+import { DEFAULT_SHOP_MASCOT } from "../../shared/shop-mascots";
+import { predictionScene } from "../prediction-scene";
+import { GameMotion } from "./GameMotion";
 import { useServerOffset } from "../clock";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { GameHistoryRound, GameId, GameResult, GameState, PhotoMetadata, User } from "../../shared/types";
 import type { PredictionRules } from "../../shared/admin";
 import { predictionPointsForRules, scoreThresholdLabel, durationLabel } from "../../shared/game-settings";
@@ -21,16 +24,12 @@ import {
 } from "../motion";
 import {
   Avatar,
-  CharacterSprite,
   Coin,
   Toolbar,
   honorific,
   PersonName,
   playerColor,
-  preloadSprites,
-  useCharacter,
   useDisplayNameLookup,
-  type CharState,
 } from "./UI";
 
 type Props = {
@@ -261,7 +260,7 @@ function ResultCards({ id, results, username, demo }: { id: GameId; results: Gam
     return <article className="card result-card" key={result.playerId}>
       <div className="result-player">
         <span className={`rank-badge ${result.isFirst ? "first" : ""}`}>{rank}</span>
-        <Avatar username={result.username} userId={result.playerId} photoVersion={result.photoVersion} artKey={demo ? undefined : result.character} size={46} />
+        <Avatar username={result.username} userId={result.playerId} photoVersion={result.photoVersion} mascot={result.shopMascot} artKey={demo ? undefined : result.character} size={46} />
         <div className="result-name">
           <strong><PersonName username={result.username} fallback={result.displayName} />{result.username === username ? " (나)" : ""}</strong>
           <span>{differenceText(id, result.difference)}</span>
@@ -286,7 +285,7 @@ function HistoryRound({ id, round, username, demo }: { id: GameId; round: GameHi
         const rank = rankOf(round.results, result);
         return <div className={`history-result${result.username === username ? " me" : ""}`} key={result.playerId}>
           <span className={`rank-badge ${result.isFirst ? "first" : ""}`}>{rank}</span>
-          <Avatar username={result.username} userId={result.playerId} photoVersion={result.photoVersion} artKey={demo ? undefined : result.character} size={32} />
+          <Avatar username={result.username} userId={result.playerId} photoVersion={result.photoVersion} mascot={result.shopMascot} artKey={demo ? undefined : result.character} size={32} />
           <span className="history-result-name">
             <strong><PersonName username={result.username} fallback={result.displayName} honorific={false} />{result.username === username ? " (나)" : ""}</strong>
             <small>{differenceText(id, result.difference)}</small>
@@ -338,6 +337,25 @@ function GameHelp({ id, authorName, rules }: { id: GameId; authorName: string; r
     </div>
   </details></div>;
 }
+function PredictionHero({ game, gold, onBack, revealed = false, entered = game.answerEntered }: {
+  game: GameState; gold: number; onBack: () => void; revealed?: boolean; entered?: boolean;
+}) {
+  const displayName = useDisplayNameLookup();
+  const authorName = honorific(displayName(game.authorUsername, game.authorDisplayName));
+  const mascot = game.authorMascot ?? DEFAULT_SHOP_MASCOT;
+  const scene = predictionScene(game.id, Boolean(game.dayOff) || !game.rules.enabled, revealed, entered);
+  const openedRevealed = useRef(revealed);
+  return <div className="prediction-hero">
+    <Toolbar title={game.title} onBack={onBack} gold={gold} />
+    <div className="character-stage">
+      <div className="prediction-backdrop" style={{ backgroundImage: `url("/art/predictions/${scene.action}.svg")` }}>
+        <GameMotion className="prediction-mascot" name={`daily-${scene.action}-${mascot}`}
+          loop={scene.loop} still={scene.action === "wake" && openedRevealed.current} />
+      </div>
+      <span className="author-pill" style={{ color: playerColor[game.authorUsername] }}>출제 {authorName}</span>
+    </div>
+  </div>;
+}
 /** A rest day (weekend): no round today, only the time left until the next one. */
 function DayOffGame({ game, user, serverTime, onBack }: Props) {
   const offset = useServerOffset(serverTime);
@@ -351,7 +369,7 @@ function DayOffGame({ game, user, serverTime, onBack }: Props) {
   const left = Math.max(0, Math.ceil((opensAt - now) / 1000));
   const days = Math.floor(left / 86_400);
   return <div className={`prediction-page ${game.id}`}>
-    <Toolbar title={game.title} onBack={onBack} gold={user.gold} />
+    <PredictionHero game={game} gold={user.gold} onBack={onBack} />
     <div className="screen-body"><section className="card empty-state prediction-off prediction-dayoff" aria-label="휴무">
       <span className="dayoff-chip">휴무</span>
       <h2>주말에는 이 게임을 쉬어요</h2>
@@ -364,7 +382,7 @@ function DayOffGame({ game, user, serverTime, onBack }: Props) {
 export function PredictionGame(props: Props) {
   if (props.game.dayOff) return <DayOffGame {...props} />;
   if (!props.game.rules.enabled) return <div className={`prediction-page ${props.game.id}`}>
-    <Toolbar title={props.game.title} onBack={props.onBack} gold={props.user.gold} />
+    <PredictionHero game={props.game} gold={props.user.gold} onBack={props.onBack} />
     <div className="screen-body"><section className="card empty-state prediction-off" aria-label="오늘은 쉬어요">
       <h2>오늘은 이 게임을 쉬어요</h2>
     </section></div>
@@ -416,10 +434,6 @@ function ActivePredictionGame({ game, user, serverTime, demo, onBack, onSave, on
   const urgent = !revealed && left > 0 && left < 600;
   const countdownRef = useRef<HTMLElement>(null);
   const luckNumber = useRef<HTMLLabelElement>(null);
-  const heroKey = useCharacter(game.authorUsername);
-  const [oneShot, setOneShot] = useState<CharState | null>(null);
-  const playJump = useCallback(() => { setOneShot(state => state === "jump" ? state : "jump"); }, []);
-  const finish = useCallback(() => setOneShot(null), []);
   const results = useRef<HTMLDivElement>(null);
   const answerRef = useRef<HTMLElement>(null);
   useOnChange(left, () => {
@@ -428,15 +442,6 @@ function ActivePredictionGame({ game, user, serverTime, demo, onBack, onSave, on
   useOnChange(value, () => {
     if (game.id === "luck") anim(luckNumber.current, [{ translate: "0 0" }, { translate: "0 -3px" }, { translate: "0 0" }], { dur: 140, fill: "none" });
   });
-  useEffect(() => {
-    void preloadSprites(heroKey, revealed ? ["jump"] : ["greet", "jump"]);
-    setOneShot(null);
-    if (revealed) return;
-    const timer = window.setTimeout(() => setOneShot(state => state ?? "greet"), 320);
-    return () => window.clearTimeout(timer);
-    // Only read the reveal state on entry.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game.id, heroKey]);
   useEffect(() => {
     if (!revealed) return;
     flipY(answerRef.current);
@@ -447,10 +452,9 @@ function ActivePredictionGame({ game, user, serverTime, demo, onBack, onSave, on
     const done = 520 + cards.length * 140 + chips.length * 110 + 200;
     const t = setTimeout(() => {
       if (cards.length) confetti(cards[0].querySelector(".rank-badge"));
-      playJump();
     }, reduced() ? 0 : done);
     return () => clearTimeout(t);
-  }, [revealed, playJump]);
+  }, [revealed]);
   const update = (next: string) => { setValue(next); setError(""); };
   async function uploadPhoto(image: string): Promise<PhotoMetadata> {
     if (!author || game.id !== "luck" || !editable || revealed) throw new Error("공개 전 출제자 화면에서 사진을 바꿀 수 있어요.");
@@ -493,16 +497,8 @@ function ActivePredictionGame({ game, user, serverTime, demo, onBack, onSave, on
     .sort((a, b) => Number(a.username === user.username) - Number(b.username === user.username))
     .map(player => <SubmissionRow key={player.playerId} player={demo && player.username === user.username && savedValue !== null ? { ...player, submitted: true } : player} me={player.username === user.username} />)}</div>;
   return <div className={`prediction-page ${game.id} ${revealed ? "revealed" : ""}`}>
-    <div className="prediction-hero">
-      <Toolbar title={game.title} onBack={onBack} gold={user.gold} />
-      <div className="character-stage">
-        <div className="character-shadow" />
-        <button type="button" className="hero-character-button" aria-label={`${honorific(authorName)}의 캐릭터`} data-nopress onClick={playJump}>
-          <span className="hero-character-wrap"><CharacterSprite username={game.authorUsername} state={oneShot ?? "idle"} className="hero-character" onDone={finish} /></span>
-        </button>
-        <span className="author-pill" style={{ color: playerColor[game.authorUsername] }}>출제 {honorific(authorName)}</span>
-      </div>
-    </div>
+    <PredictionHero game={game} gold={user.gold} onBack={onBack} revealed={revealed}
+      entered={game.answerEntered || Boolean(demo && author && savedValue !== null)} />
     {author && <p className="author-date">{formatDate(game.roundDate)} · {formatTime(rules.deadline)} 마감 · 내가 출제하는 게임</p>}
     <div className="countdown-row">
       <div className="countdown"><span>{revealed ? "정답" : author ? "예측 마감까지" : "마감까지"}</span>

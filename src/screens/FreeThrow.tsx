@@ -1,3 +1,4 @@
+import { GameMotion } from "../components/GameMotion";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FREETHROW_RULES } from "../../shared/balance";
 import type { ShotInput, ShotResult } from "../../shared/freethrow-physics";
@@ -55,6 +56,8 @@ function writePending(userId: string, value: FreeThrowFinishInput | null) {
 }
 /** Answers that mean the set can never be recorded as sent; anything else is retried. */
 const finalRefusal = (error: unknown) => error instanceof ApiFailure && (error.status === 400 || error.status === 403 || error.status === 404 || error.status === 409);
+const shotMotion = (made: boolean) => made ? "freethrow-shot" : "freethrow-rebound";
+
 type Playing = { mode: "practice" } | { mode: "official"; set: FreeThrowSet };
 interface Result { setId: string; made: number; points: number; gold: number; status: RecordStatus; message: string }
 
@@ -198,7 +201,8 @@ export function FreeThrow({ user, onBack, demo = false, transact, onSummary, onP
     <p>연습 모드는 횟수 제한도 보상도 없어요. 공식 도전은 한국 시간 {HOURS}시마다 {SECONDS}초 한 세트예요. 세트를 시작하면 그 시간의 기회를 쓴 거예요. 첫 공을 잡는 순간부터 {SECONDS}초 동안 던진 공이 모두 세어지고, 넣은 공 1개마다 {goalScore}점 + {goalGold}G를 받아요(30골이면 {30 * goalScore}점). 점수는 랭킹에도 들어가요. <strong>중간에 나가면 그 세트는 미완료로 끝나고</strong> 점수·골드를 받지 못해요. 늦게 시작했다면 시간이 끝난 뒤 {graceMs / 60_000}분 안에 마치면 돼요. 밤 11시 50분 이후 기록은 골드만 받고 점수에는 들어가지 않아요.</p></details>
     {playing && <FreeThrowPlay key={playing.mode === "official" ? playing.set.id : "practice"} mode={playing.mode}
       onFinish={(shots, made) => { if (playing.mode === "official") finished(playing.set.id, shots, made); }} onQuit={quit} />}
-    {result && <ResultDialog title={`${result.made}골 성공!`} art="/freethrow/tile.webp"
+    {result && <ResultDialog title={`${result.made}골 성공!`}
+      art={<GameMotion key={result.setId} name={shotMotion(result.made > 0)} className="play-result-motion" />}
       lines={<>
         <strong>{result.made ? `${result.points ? `+${result.points}점 · ` : ""}+${result.gold}G` : "이번엔 골이 없었어요"}</strong>
         <span>{result.made >= 15 ? "손끝이 살아 있어요. 오늘의 기록판을 확인해 보세요!" : result.made ? "다음 세트에서는 몇 골 더! 연습 모드로 감을 다듬어 보세요." : "내 손가락을 탓하지 말아주세요. 다음 세트에서 만회해요!"}</span>
@@ -325,7 +329,10 @@ function FreeThrowPlay({ mode, onFinish, onQuit }: { mode: "practice" | "officia
       {error && <p className="freethrow-play-error" role="alert">{error}</p>}
     </div> }}
     bottom={<>
-      <p className="freethrow-status" role="status" aria-live="polite">{hint || (copy ? copy.detail : official ? `첫 공을 잡는 순간부터 ${SECONDS}초예요. 넣을 수 있는 만큼 계속 던지세요!` : "공을 잡고 아래로 살짝 당긴 뒤, 위로 쓸어 올리면서 손을 떼요.")}</p>
+      <div className={official ? undefined : "play-practice-feedback"}>
+        {!official && last && (last.result.made || last.result.kind === "rim-out") && <GameMotion key={stats.shots} name={shotMotion(last.result.made)} />}
+        <p className="freethrow-status" role="status" aria-live="polite">{hint || (copy ? copy.detail : official ? `첫 공을 잡는 순간부터 ${SECONDS}초예요. 넣을 수 있는 만큼 계속 던지세요!` : "공을 잡고 아래로 살짝 당긴 뒤, 위로 쓸어 올리면서 손을 떼요.")}</p>
+      </div>
       <div className="freethrow-readout" aria-label="방금 던진 슛">
         <div className="freethrow-meter"><small>세기</small><span className="freethrow-meter-bar"><i style={{ left: `${lastInput?.power ?? 0}%`, opacity: lastInput ? 1 : 0 }} /></span><b>{lastInput ? lastInput.power : "—"}</b></div>
         <div className="freethrow-aim"><small>방향</small><b>{lastInput ? aimLabel(lastInput.aim) : "—"}</b></div>

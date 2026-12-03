@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="238" viewBox="0 0 560 238" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>클로버가 자라는 햇살 가득한 카페</title>
+<g id="cafe"><path fill="#E8EED8" d="M0 0h560v238H0z"/>
+    <path fill="#C3D5BA" d="M0 143h560v24H0z"/><path fill="#E6D9BA" d="M0 167h560v71H0z"/>
+    <path d="M0 166h560" stroke="#879B89" stroke-width="3"/>
+    <path d="M0 189h560m-480-20-16 19m133 0-17 34m223-55 12 22m75 0 18 35" stroke="#D2C3A9" stroke-width="2"/>
+    <g fill="#C4BAA5"><path d="m59 207 5-2 2 3-6 2zm65-31 4-1 3 2-4 1zm290 38 6-2 1 3-5 1zm111-22 5-1-1 4-5 1z"/></g>
+  </g>
+  <g id="arched-window"><path stroke="#879B89" stroke-width="3" fill="#D7B78F" d="M367 145V78c0-38 32-61 84-61s95 16 95 61v67Z"/>
+    <path fill="#E0EAD3" d="M373 140V79c0-35 28-56 78-56s89 15 89 56v61Z"/>
+  <g id="garden" fill="#ACCA9D" stroke="#8FAE89" stroke-width="2">
+    <path d="M371 141q17-21 32-28 20-8 43-4 21 2 46-14 24-13 54-10v58H371Z"/>
+    <path d="M392 142q17-16 33-15 29 4 55-11 26-15 63-11v38Z" fill="#BDD39D"/>
+    <g fill="#F7E5AC" stroke="none"><circle cx="431" cy="130" r="2.3"/><circle cx="480" cy="121" r="2.7"/><circle cx="504" cy="118" r="2.1"/><circle cx="498" cy="131" r="2.2"/></g>
+  </g>
+    <path d="M375 77h163m-81-52v114" stroke="#D7B78F" stroke-width="5"/>
+    <rect x="362" y="140" width="189" height="8" rx="4" fill="#D7B78F" stroke="#879B89" stroke-width="2.3"/>
+  </g>
+  <g id="coffee-shelf" stroke="#879B89" stroke-width="2.4">
+    <path d="M22 29h119v8H22z" fill="#D7B78F"/><path d="M31 37v11l12-11m82 0-12 10V37" fill="#CCBDA0"/>
+    <path d="M30 17h12q3 12-5 12t-7-12Zm13 1h3q4 3 0 5h-3" fill="#E9D5B1" stroke-width="1.8"/>
+    <path d="M53 16h14q2 12-7 13t-7-13Zm14 2h3q4 3 0 5h-3" fill="#B6CDC3" stroke-width="1.8"/>
+    <path d="m112 10 6-1 5 19-8 1z" fill="#DAAC93"/><path d="M101 8h8v21h-8z" fill="#B2C8B5"/>
+    <path d="M21 94h102v8H21z" fill="#D7B78F"/><path d="M30 102v10l11-10m72 0-11 10v-10" fill="#CCBDA0"/>
+    <path d="M32 80q13-18 31 0v6q-15 9-31 0Z" fill="#D5AA7D" stroke-width="1.8"/>
+    <path d="m41 77 3 3m5-5 3 3" stroke="#F4D4A0"/><path d="M27 90h43" stroke="#BBA88E"/>
+    <rect x="85" y="68" width="19" height="25" rx="4" fill="#E0D5B8"/><rect x="84" y="65" width="21" height="5" rx="2" fill="#ACA995"/><path d="M89 80h10" stroke="#C3B799"/>
+  </g>
+  <g id="counter" stroke="#879B89" stroke-width="2.6">
+    <path d="M0 139h150v40H0" fill="#D7B78F"/><path d="M0 134h153v9H0" fill="#EFDBC0"/>
+    <path d="M15 148v27m13-27v27m13-27v27m13-27v27m13-27v27m13-27v27m13-27v27m13-27v27m13-27v27m13-27v27" stroke="#BA9E80" stroke-width="1.4"/>
+  </g>
+  <g id="pendant" stroke="#879B89" stroke-width="2.4"><path d="M178 0v16"/><path d="M162 30q1-13 16-13t17 13Z" fill="#C2CBB4"/><path d="M171 31q7 7 13 0" fill="#F9DFAC"/></g>
+  
+  <g id="window-planters" stroke="#82A081" stroke-width="2.1">
+    <path fill="#BDCA9E" d="M507 139q-16-25-39-28 8 16 20 26-16-10-21-7 10 11 40 9Z"/>
+    <path fill="#A9C6A1" d="M504 139q-2-32 9-47 7 6 2 25 8-16 21-19-5 20-29 41Z"/>
+    <path d="M494 134q-3-20-16-34m16 34q-1-16 13-26" />
+    <path fill="#87AF89" d="M478 102q-12 0-11-6 1-6 9-4-2-8 3-10 6-1 7 8 7-4 10 1 3 7-8 10 3 5-2 8-4 2-8-7Z"/>
+    <path fill="#CFAD88" d="m482 136 4 13h24l5-13Z"/>
+  </g>
+  <path transform="translate(351 50) scale(0.833333)" fill="#E7BF68" d="M0-6Q1-1 5 0Q1 1 0 6Q-1 1-5 0Q-1-1 0-6Z"/><path transform="translate(366 38) scale(0.583333)" fill="#E7BF68" d="M0-6Q1-1 5 0Q1 1 0 6Q-1 1-5 0Q-1-1 0-6Z"/>
+</svg>

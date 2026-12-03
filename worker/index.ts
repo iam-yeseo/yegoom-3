@@ -5,6 +5,7 @@ import { defaultPredictionRules, predictionPointsForRules } from '../shared/game
 import type { AdminState, PredictionRules } from '../shared/admin';
 import { AdminSettingsError, readAdminGames, readAdminChanges, saveGameSettings, readGameRules, rulesForRound, roundSnapshotWrites } from './game-settings';
 import { defaultCharacter, isArtKey, type ArtKey } from '../shared/characters';
+import { isShopMascot, resolveShopMascot, type ShopMascot } from '../shared/shop-mascots';
 import { DUMMY_HASH, hashPassword, hashToken, randomToken, verifyPassword } from './crypto';
 import { PASSWORD_RULES, validNewPassword } from '../shared/password';
 import { GAME_IDS, GAME_RULES, isGameId, kstDate, kstTime, kstTimestamp, TIME_ZONE, validValue, valueDifference, weekStart } from './rules';
@@ -37,10 +38,10 @@ import { aiWriters, isAiProvider, readAiStatus, saveAiSettings } from './stock-a
 import { BINGO_RULES, FEATURES, PLAY_RULES, isArcadeGame, nextPredictionOpenAt, playClosed, predictionDayOff, scoreCounts } from '../shared/balance';
 
 export interface Env { DB: D1Database; ASSETS: Fetcher; STOCK_SEED_SECRET?: string; ANTHROPIC_API_KEY?: string; OPENAI_API_KEY?: string }
-interface UserRow { id: string; username: string; display_name: string; password_hash: string; role: 'player' | 'admin'; active: number; character: ArtKey | null; photo_version: number | null; notices_read_json?: string | null }
+interface UserRow { id: string; username: string; display_name: string; password_hash: string; role: 'player' | 'admin'; active: number; shop_mascot: ShopMascot | null; character: ArtKey | null; photo_version: number | null; notices_read_json?: string | null }
 interface RoundRow { answer: string | null; hint: string; reveal_at: number | null; revealed_at: number | null; settings_json: string | null }
-interface PredictionRow { player_id: string; username: string; display_name: string; value: string; character: ArtKey | null; photo_version: number | null }
-interface ProfileRow { id: string; username: string; display_name: string; role: 'player' | 'admin'; active: number; character: ArtKey | null; photo_version: number | null }
+interface PredictionRow { player_id: string; username: string; display_name: string; value: string; character: ArtKey | null; shop_mascot: ShopMascot | null; photo_version: number | null }
+interface ProfileRow { id: string; username: string; display_name: string; shop_mascot: ShopMascot | null; role: 'player' | 'admin'; active: number; character: ArtKey | null; photo_version: number | null }
 interface BootstrapProfile extends ProfileRow { gold: number; weeklyScore: number; lottoTickets: number; speettoTickets: number; tagTickets: number; tag_grade: NicknameTagGrade | null; tag_text: string | null }
 interface UnsettledRound extends RoundRow { game_id: GameId; round_date: string }
 class HttpError extends Error {
@@ -107,7 +108,7 @@ const tagOf = (row: { tag_grade: NicknameTagGrade | null; tag_text: string | nul
 const EQUIPPED_TAG_JOIN = 'LEFT JOIN nickname_tags t ON t.user_id = u.id AND t.equipped = 1';
 function userView(user: UserRow, balance: { gold: number; weeklyScore: number; photo_version: number | null; tag_grade: NicknameTagGrade | null; tag_text: string | null } | null | undefined): User {
   return { id: user.id, username: user.username, displayName: user.display_name, role: user.role,
-    gold: balance?.gold ?? 0, weeklyScore: balance?.weeklyScore ?? 0, character: user.character,
+    gold: balance?.gold ?? 0, weeklyScore: balance?.weeklyScore ?? 0, character: user.character, shopMascot: resolveShopMascot(user.shop_mascot, user.character),
     photoVersion: balance?.photo_version ?? null, tag: tagOf(balance) };
 }
 async function publicUser(db: D1Database, user: UserRow, now: Date): Promise<User> {
@@ -219,7 +220,7 @@ const answerCounts = (round: { round_date: string; revealed_at: number | null; r
   scoreCounts(round.round_date, round.revealed_at ?? round.reveal_at ?? Number.POSITIVE_INFINITY);
 
 async function roundResults(db: D1Database, id: GameId, date: string, answer: string, rules: PredictionRules, counted: boolean): Promise<GameResult[]> {
-  const rows = (await db.prepare(`SELECT p.player_id, u.username, u.display_name, p.value, u.character,
+  const rows = (await db.prepare(`SELECT p.player_id, u.username, u.display_name, p.value, u.character, u.shop_mascot,
     CASE WHEN EXISTS (SELECT 1 FROM user_photos WHERE user_id = u.id) THEN u.photo_version ELSE NULL END AS photo_version
     FROM predictions p JOIN users u ON u.id = p.player_id
     WHERE p.game_id = ? AND p.round_date = ? AND u.role = 'player' AND u.username != ?
@@ -234,7 +235,8 @@ function calculateResults(rows: PredictionRow[], id: GameId, answer: string, rul
     const isFirst = difference === closest;
     const participationGold = rules.participationGold;
     const firstGold = isFirst ? rules.firstGold : 0;
-    return { playerId: row.player_id, username: row.username, displayName: row.display_name, character: row.character ?? defaultCharacter(row.username), photoVersion: row.photo_version,
+    return { playerId: row.player_id, username: row.username, displayName: row.display_name, character: row.character ?? defaultCharacter(row.username),
+      shopMascot: resolveShopMascot(row.shop_mascot, row.character), photoVersion: row.photo_version,
       value: row.value, difference, score: counted ? predictionPointsForRules(rules, difference) : 0, isFirst,
       participationGold, firstGold, gold: participationGold + firstGold };
   }).sort((left, right) => left.difference - right.difference);
@@ -255,7 +257,7 @@ async function settlePublishedRounds(db: D1Database, now: Date): Promise<void> {
   // JSON keys keep the captured round set stable without exceeding D1's bound
   // parameter limit after a long absence. No per-round database calls are needed.
   const predictions = (await db.prepare(`SELECT p.game_id, p.round_date, p.player_id, p.value,
-      u.username, u.display_name, u.character, NULL AS photo_version
+      u.username, u.display_name, u.character, u.shop_mascot, NULL AS photo_version
     FROM predictions p JOIN users u ON u.id = p.player_id
     WHERE (p.game_id, p.round_date) IN (
       SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?)
@@ -331,12 +333,12 @@ async function readGames(db: D1Database, user: UserRow, ids: readonly GameId[], 
       FROM selected s LEFT JOIN game_rounds r ON r.game_id = s.game_id AND r.round_date = ?`)
       .bind(...ids.flatMap(id => [id, JSON.stringify(defaultPredictionRules(id))]), date, date, date)
       .all<RoundRow & { game_id: GameId; luck_photo_version: number | null }>(),
-    db.prepare(`SELECT p.game_id, p.player_id, p.value, u.username, u.display_name, u.role, u.character,
+    db.prepare(`SELECT p.game_id, p.player_id, p.value, u.username, u.display_name, u.role, u.character, u.shop_mascot,
         CASE WHEN photo.user_id IS NOT NULL THEN u.photo_version ELSE NULL END AS photo_version
       FROM predictions p JOIN users u ON u.id = p.player_id LEFT JOIN user_photos photo ON photo.user_id = u.id
       WHERE p.game_id IN (${ids.map(() => '?').join(', ')}) AND p.round_date = ? ORDER BY p.updated_at, p.player_id`)
       .bind(...ids, date).all<PredictionRow & { game_id: GameId; role: 'player' | 'admin' }>(),
-    sharedProfiles ?? db.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.active, u.character,
+    sharedProfiles ?? db.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.active, u.character, u.shop_mascot,
         CASE WHEN p.user_id IS NOT NULL THEN u.photo_version ELSE NULL END AS photo_version
       FROM users u LEFT JOIN user_photos p ON p.user_id = u.id
       WHERE (u.active = 1 AND u.role = 'player') OR u.username IN (${ids.map(() => '?').join(', ')})
@@ -344,6 +346,7 @@ async function readGames(db: D1Database, user: UserRow, ids: readonly GameId[], 
   ]);
   return ids.map(id => {
     const identity = GAME_RULES[id];
+    const authorProfile = profiles.find(player => player.username.toLowerCase() === identity.author);
     const round = rounds.results.find(row => row.game_id === id)!;
     const rules = JSON.parse(round.settings_json!) as PredictionRules;
     const revealed = round.answer != null && (round.revealed_at != null || (round.reveal_at != null && round.reveal_at <= now.getTime()));
@@ -358,7 +361,8 @@ async function readGames(db: D1Database, user: UserRow, ids: readonly GameId[], 
         .map(player => ({ playerId: player.id, username: player.username, displayName: player.display_name,
           photoVersion: player.photo_version, submitted: submitted.has(player.id) })),
       id, title: identity.title, authorUsername: identity.author,
-      authorDisplayName: profiles.find(player => player.username.toLowerCase() === identity.author)?.display_name ?? identity.author,
+      authorDisplayName: authorProfile?.display_name ?? identity.author,
+      authorMascot: resolveShopMascot(authorProfile?.shop_mascot, authorProfile?.character),
       rules, photo: id === 'luck' && (revealed || author) && round.luck_photo_version != null
         ? { url: luckPhotoUrl(date, round.luck_photo_version), version: round.luck_photo_version } : null,
       deadline: rules.deadline, roundDate: date,
@@ -482,7 +486,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
   await settleDueLotto(env.DB, now);
   // Keep inactive authors' names available while excluding them from current
   // participants/standings. Historical result participants are read separately.
-  const profiles = env.DB.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.active, u.character,
+  const profiles = env.DB.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.active, u.character, u.shop_mascot,
       CASE WHEN p.user_id IS NOT NULL THEN u.photo_version ELSE NULL END AS photo_version,
       COALESCE(b.gold, 0) AS gold, COALESCE(b.lotto_tickets, 0) AS lottoTickets, COALESCE(b.speetto_tickets, 0) AS speettoTickets,
       COALESCE(b.tag_tickets, 0) AS tagTickets,
@@ -518,7 +522,8 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
   const players = roster.filter(player => player.role === 'player' && player.active === 1)
     .sort((left, right) => right.weeklyScore - left.weeklyScore)
     .map(player => ({ id: player.id, username: player.username, displayName: player.display_name,
-      character: player.character ?? defaultCharacter(player.username), photoVersion: player.photo_version, weeklyScore: player.weeklyScore, tag: tagOf(player) }));
+      character: player.character ?? defaultCharacter(player.username), shopMascot: resolveShopMascot(player.shop_mascot, player.character),
+      photoVersion: player.photo_version, weeklyScore: player.weeklyScore, tag: tagOf(player) }));
   const summary: BootstrapSummary = { user: userView(user, viewer), players, games, attendance,
     inventory: { lottoTickets: viewer?.lottoTickets ?? 0, speettoTickets: viewer?.speettoTickets ?? 0, tagTickets: viewer?.tagTickets ?? 0 }, dailyFree,
     kuji, lottoNotice, catchmind, claw, freethrow, santa, subway, arcade, bingo, toilet, launchGift, notifications, noticesRead: parseNoticesRead(user.notices_read_json),
@@ -898,6 +903,16 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     if (request.method === 'GET') return json({ attendance: await readAttendance(env.DB, user, now, url.searchParams.get('month') ?? undefined) });
     if (request.method === 'POST') return claimAttendance(request, env, user, now);
     throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+  }
+  if (url.pathname === '/api/me/shop-mascot') {
+    if (request.method !== 'PUT') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+    const input = await body(request);
+    if (input.expectedUserId !== user.id) throw new HttpError(409, 'ACCOUNT_CHANGED', '로그인한 계정이 바뀌었어요. 화면을 새로고침해 주세요.');
+    if (!isShopMascot(input.shopMascot)) throw new HttpError(400, 'INVALID_SHOP_MASCOT', '대표 캐릭터를 다시 골라 주세요.');
+    const updated = await env.DB.prepare('UPDATE users SET shop_mascot = ? WHERE id = ? AND active = 1 RETURNING *')
+      .bind(input.shopMascot, user.id).first<UserRow>();
+    if (!updated) throw new HttpError(401, 'UNAUTHENTICATED', '다시 로그인해 주세요.');
+    return json({ user: await publicUser(env.DB, updated, now) });
   }
   if (url.pathname === '/api/me/character') {
     if (request.method === 'PUT') return updateCharacter(request, env, user, now);

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="420" viewBox="0 0 600 420">
+  <title>구름과 별을 수놓은 파스텔 인형뽑기 기계 안쪽</title>
+  <defs>
+    <g id="cloud" stroke="#B1CED2" stroke-width="2.5" stroke-linejoin="round">
+      <path fill="#F6F4E9" d="M-32 11c-12-1-13-15-1-18 2-10 16-14 23-8 10-15 31-9 33 6 14-1 18 19 3 20Z"/>
+      <path fill="none" stroke="#D9E3DB" stroke-width="1.7" stroke-dasharray="3 5" d="M-32 5q24 3 55 0"/>
+    </g>
+    <path id="stitch-star" d="m0-11 3.3 7.4 8.1.7-6.1 5.8 1.9 8L0 5.7l-7.2 4.2 1.9-8-6.1-5.8 8.1-.7Z"/>
+    <pattern id="floor-stitches" width="44" height="30" patternUnits="userSpaceOnUse">
+      <path fill="none" stroke="#C8BFD6" stroke-width="2" stroke-linecap="round" d="m5 9 9 3m15 13 6-4"/>
+    </pattern>
+  </defs>
+  <path fill="#E3F1F4" d="M0 0h600v420H0z"/>
+  <g id="back-panel">
+    <rect x="20" y="27" width="560" height="306" rx="25" fill="#D8E9EB" stroke="#BCD3D6" stroke-width="3"/>
+    <rect x="27" y="34" width="546" height="292" rx="20" fill="none" stroke="#F7F8EA" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="5 7"/>
+    <g fill="none" stroke="#ADCBD0" stroke-width="2.6" stroke-linecap="round">
+      <path d="M64 44v25m29-25v71m424-71v67m32-68v28"/>
+    </g>
+    <g fill="#F2D9A2" stroke="#B8A880" stroke-width="1.6" stroke-linejoin="round">
+      <use href="#stitch-star" transform="translate(64 79) rotate(-8)"/>
+      <use href="#stitch-star" transform="translate(93 126) rotate(9) scale(.75)"/>
+      <use href="#stitch-star" transform="translate(517 121) rotate(10) scale(.83)"/>
+      <use href="#stitch-star" transform="translate(549 81) rotate(-8)"/>
+    </g>
+    <use href="#cloud" transform="translate(162 100) scale(.83)"/>
+    <use href="#cloud" transform="translate(437 77) scale(.7)"/>
+    <g fill="#F6E8BA">
+      <path d="m139 150 2 6 6 2-6 2-2 6-2-6-6-2 6-2zm327-18 2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>
+    </g>
+    <path fill="#C8DEDD" d="M24 231q42-32 83-7 39-30 82-5 48-38 91-5 42-26 84-6 49-29 89-5 44-33 94-8l29 15v97q0 23-22 23H46q-23 0-23-24z"/>
+    <path fill="#D9E9DF" d="M23 252q46-25 95-3 42-23 83-5 54-27 98-8 45-20 91 0 41-13 77 0 47-24 109-1v74q0 20-22 20H46q-23 0-23-24z"/>
+  </g>
+  <g id="cabinet-base">
+    <path fill="#D4CCDC" d="M0 353q154-36 299-35 160-2 301 35v67H0z"/>
+    <path fill="#E4DDE9" d="M0 363q136-35 300-34t300 34v57H0z"/>
+    <path fill="url(#floor-stitches)" d="M0 363q136-35 300-34t300 34v57H0z"/>
+    <path fill="#D8CCEF" stroke="#A79BAE" stroke-width="2.5" d="M-2 393h604v29H-2z"/>
+    <path fill="none" stroke="#F0E7F5" stroke-width="3" d="M0 399h600"/>
+  </g>
+</svg>

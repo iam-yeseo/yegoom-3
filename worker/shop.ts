@@ -1,3 +1,5 @@
+import type { ArtKey } from '../shared/characters';
+import { resolveShopMascot, type ShopMascot } from '../shared/shop-mascots';
 import { ANNOUNCEMENT_RULES, DAILY_FREE, PLAY_RULES, playClosed, KUJI_RULES, LOTTO_RULES, SHOP_HISTORY_DAYS, SPEETTO_RULES, SLOT_RULES, kujiCost, lottoPrize, lottoRank } from '../shared/balance';
 import type { DailyFreeLeft, Inventory, KujiDraw, KujiGrade, KujiPurchase, KujiResponse, KujiState, KujiSummary, LottoNotice, LottoResponse, LottoTicket, ShopKind, ShopPayment, ShopState, SpeettoResponse, SpeettoSymbol, SpeettoTicket, SlotResponse, SlotSpin, SlotSymbol } from '../shared/types';
 import { slotResult } from '../shared/slot';
@@ -163,9 +165,11 @@ async function readKuji(db: D1Database, user: ShopUser, now: Date, board?: Board
   // The board's claims are read once with their purchase, so the recent-draw
   // list costs no extra statement: it is the same rows grouped by purchase.
   const [claims, purchasedToday] = await Promise.all([
-    db.prepare(`SELECT c.position, p.id, p.user_id, p.created_at, p.last_one FROM kuji_claims c JOIN shop_purchases p ON p.id = c.purchase_id
+    db.prepare(`SELECT c.position, p.id, p.user_id, p.created_at, p.last_one, u.shop_mascot, u.character,
+        CASE WHEN u.photo_version > 0 AND EXISTS (SELECT 1 FROM user_photos WHERE user_id = u.id) THEN u.photo_version END AS photo_version
+      FROM kuji_claims c JOIN shop_purchases p ON p.id = c.purchase_id JOIN users u ON u.id = p.user_id
       WHERE c.board_id = ? ORDER BY p.created_at DESC, p.id, c.position`)
-      .bind(board.id).all<{ position: number; id: string; user_id: string; created_at: string; last_one: number }>(),
+      .bind(board.id).all<{ position: number; id: string; user_id: string; created_at: string; last_one: number; shop_mascot: ShopMascot | null; character: ArtKey | null; photo_version: number | null }>(),
     db.prepare('SELECT COUNT(*) AS count FROM kuji_claims c JOIN shop_purchases p ON p.id = c.purchase_id WHERE p.user_id = ? AND p.date = ?')
       .bind(user.id, kstDate(now)).first<number>('count'),
   ]);
@@ -176,7 +180,8 @@ async function readKuji(db: D1Database, user: ShopUser, now: Date, board?: Board
   for (const claim of claims.results) {
     const last = recent[recent.length - 1];
     if (last?.id === claim.id) last.cells.push({ position: claim.position, grade: grades[claim.position]! });
-    else if (recent.length < KUJI_RULES.historyLimit) recent.push({ id: claim.id, userId: claim.user_id, createdAt: claim.created_at, lastOne: Boolean(claim.last_one),
+    else if (recent.length < KUJI_RULES.historyLimit) recent.push({ id: claim.id, userId: claim.user_id, shopMascot: resolveShopMascot(claim.shop_mascot, claim.character),
+      photoVersion: claim.photo_version, createdAt: claim.created_at, lastOne: Boolean(claim.last_one),
       cells: [{ position: claim.position, grade: grades[claim.position]! }] });
   }
   return { boardId: board.id, remaining: KUJI_RULES.size - claims.results.length, remainingByGrade,

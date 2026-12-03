@@ -1,0 +1,81 @@
+<svg width="512" height="512" viewBox="0 0 400 400" role="img" aria-labelledby="cat-title" xmlns="http://www.w3.org/2000/svg">
+  <title id="cat-title">활발한 치즈냥이</title>
+  <g id="cat" transform="translate(200 -72)" stroke="#401F23" stroke-width="7.5" stroke-linejoin="round" stroke-linecap="round">
+    <g id="cat-tail">
+      <path d="M55 403 C82 414 101 408 107 390 C113 369 138 375 135 396 C132 427 95 447 58 435 Z" fill="#FFDA69" stroke="none" stroke-width="0" />
+      <path d="M106 392 C112 369 138 374 135 396 Q134 407 130 411 Q121 399 106 398 Z M87 408 Q95 407 100 403 Q113 412 117 426 L103 433 Q98 419 87 408 M68 407 L77 409 Q84 423 85 438 L70 437 Z" fill="#F58A16" stroke="none" stroke-width="0" />
+      <path d="M55 403 C82 414 101 408 107 390 C113 369 138 375 135 396 C132 427 95 447 58 435 Z" fill="none" stroke="#401F23" stroke-width="7.5" />
+    </g>
+    <g id="cat-body">
+      <g id="cat-arm-left">
+        <path d="M-50 321 C-76 327 -103 350 -103 375 C-103 394 -85 404 -66 395 L-43 370 Z" fill="#FFDA69" stroke="#401F23" stroke-width="7.5" />
+      </g>
+      <g id="cat-arm-right" transform="scale(-1 1)">
+        <path d="M-50 321 C-76 327 -103 350 -103 375 C-103 394 -85 404 -66 395 L-43 370 Z" fill="#FFDA69" stroke="#401F23" stroke-width="7.5" />
+      </g>
+      <g id="cat-torso">
+        <path d="M-66 323 Q0 300 66 323 L67 376 C87 418 79 444 39 444 C18 444 7 443 0 431 C-7 443 -18 444 -39 444 C-79 444 -87 418 -67 376 Z" fill="#FFDA69" stroke="none" stroke-width="0" />
+        <g id="cat-flank-stripes-left">
+          <path d="M-70 381 C-42 388 -38 395 -74 396 Z M-77 401 C-40 403 -38 413 -78 415 Z" fill="#F58A16" stroke="none" stroke-width="0" />
+        </g>
+        <g id="cat-flank-stripes-right" transform="scale(-1 1)">
+          <path d="M-70 381 C-42 388 -38 395 -74 396 Z M-77 401 C-40 403 -38 413 -78 415 Z" fill="#F58A16" stroke="none" stroke-width="0" />
+        </g>
+        <path d="M-67 376 C-87 418 -79 444 -39 444 C-18 444 -7 443 0 431 C7 443 18 444 39 444 C79 444 87 418 67 376" fill="none" stroke="#401F23" stroke-width="7.5" />
+      </g>
+    </g>
+    <g transform="translate(-1168 0)">
+      <g id="cat-head">
+        <g id="cat-skull">
+          <path fill="#FFDA69" d="M1168 169 C1159 169 1151 169.8 1144 171 C1101 177 1068 198 1051 226 C1042 241 1037 259 1037 277 C1037 331 1076 353 1168 353 C1257 353 1296 331 1296 277 C1296 257 1291 241 1282 225 C1264 195 1232 178 1192 171 C1184 169.7 1177 169 1168 169Z" />
+        </g>
+        <g id="cat-ear-left">
+          <path fill="#FFDA69" d="M1051 226 C1045 197 1052 138 1082 138 C1098 138 1126 154 1144 171" />
+          <path fill="#FFB5CB" stroke="none" d="M1064 205 C1061 190 1068 149 1083 153 C1094 158 1107 168 1114 180 L1093 180.5 L1097 186.5 L1084 190.4 L1085 193 Q1077 197 1070 205 Q1065 209 1064 205Z" />
+          <path fill="none" stroke-width="3.6" d="M1083 153.7 Q1103 163.7 1114 180 Q1100 179 1093 180.5 L1097 186.5 L1084 190.4 L1085 193 Q1077 197 1070.5 204.7" />
+        </g>
+        <g id="cat-ear-right">
+          <path fill="#FFDA69" d="M1192 171 C1213 149 1241 134 1254 136 C1277 138 1289 187 1282 225" />
+          <path fill="#FFB5CB" stroke="none" d="M1269 204 C1273 186 1263 148 1253 152 C1241 157 1231 168 1222 180 L1241 180 L1236 186 L1249 189.5 L1248.5 192 Q1258 197 1264 204 Q1268 208 1269 204Z" />
+          <path fill="none" stroke-width="3.6" d="M1253 152 Q1236 160 1222 180 Q1236 179 1241 180 L1236 186 L1249 189.5 L1248.5 192 Q1258 197 1264 204" />
+        </g>
+        <g id="cat-forehead-stripes" stroke="none" fill="#F58A16">
+          <path d="M1128 177 Q1140 173 1153 173 C1147 192 1148 213 1141 213 C1133 213 1126 191 1128 177Z" />
+          <path d="M1158 172 Q1170 171 1182 172 C1182 196 1178 215 1170 215 C1162 215 1158 196 1158 172Z" />
+          <path d="M1186 173 Q1200 174 1211 178 C1212 194 1206 213 1198 212 C1191 211 1194 194 1186 173Z" />
+          <path fill="#401F23" d="M1128 175 C1139 169 1153 165.3 1168 165.3 C1186 165.3 1203 170 1211 176 Q1213 179 1210 178.5 Q1170 168 1129 177.7 Q1126 178 1128 175Z" />
+        </g>
+        <g id="cat-face">
+          <g id="cat-whiskers" fill="none" stroke-width="4.8">
+            <path d="M1018 273 Q1048 269 1073 275 M1020 304 Q1045 292 1073 290.5" />
+            <path d="M1261 275 Q1283 269 1313 273.3 M1261 290.5 Q1288 292 1312 304.5" />
+          </g>
+          <g id="cat-blush" fill="#FF9CB5" stroke="none">
+            <ellipse cx="1091.5" cy="298.5" rx="14.8" ry="10" />
+            <ellipse cx="1243" cy="298.5" rx="14.8" ry="10" />
+          </g>
+          <g id="cat-eyes" fill="#32191D" stroke="none">
+            <g id="cat-eye-left">
+              <circle cx="1121.5" cy="274" r="13.3" />
+              <circle cx="1124" cy="270.3" r="4.4" fill="#FFF" />
+              <circle cx="1117.2" cy="279.8" r="2.7" fill="#FFF" />
+            </g>
+            <g id="cat-eye-right">
+              <circle cx="1214" cy="274" r="13.3" />
+              <circle cx="1211" cy="270.3" r="4.4" fill="#FFF" />
+              <circle cx="1218.2" cy="279.6" r="2.7" fill="#FFF" />
+            </g>
+          </g>
+          <g id="cat-nose" fill="#32191D" stroke="none">
+            <ellipse cx="1168.5" cy="276.3" rx="5.5" ry="3.1" />
+          </g>
+          <g id="cat-mouth" stroke-width="4.2" stroke="#32191D">
+            <path fill="#FF6687" stroke="none" d="M1151.5 291.5 Q1160 293.5 1168.5 285.8 Q1176.5 293.5 1185.8 291.5 C1185 312 1178 324.5 1168.5 324.5 C1159 324.5 1152.4 312 1151.5 291.5Z" />
+            <path id="cat-tongue" fill="#FFA8BF" stroke="none" d="M1154 308 C1161 299.5 1176 299.5 1183 308 C1180 318 1175 324.5 1168.5 324.5 C1162 324.5 1157 318 1154 308Z" />
+            <path fill="none" d="M1151.5 291.5 C1152.4 312 1159 324.5 1168.5 324.5 C1178 324.5 1185 312 1185.8 291.5 M1146 285.8 C1146.5 293.5 1159 294.3 1168.5 285.8 C1177.4 294.3 1191 293.5 1191.5 285.8" />
+          </g>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

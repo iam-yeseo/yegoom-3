@@ -1,8 +1,7 @@
 import { SANTA_STAGE, SANTA_WORLD, type SantaHouse } from "../../shared/santa-engine";
 import { SANTA_ART } from "./art";
 
-// Draws the delivery with the user's art (public/santa/*.webp, see
-// scripts/prepare-santa-art.py). Sizes and the house roof lines come from the
+// The illustrated SVGs use the original delivery geometry. Roof lines come from the
 // measured geometry in ./art.ts, so the chimney rises from just right of each
 // roof's ridge and a missed gift lands on the roof it actually hit. Until an
 // image has loaded (or if it fails) a simple shape stands in for it.
@@ -25,8 +24,9 @@ const HOUSE_BOTTOM = GROUND + 8;
 const { chimney: CHIMNEY, sleigh: SLEIGH, giftSize: GIFT_SIZE } = SANTA_ART;
 const GIFT_NAMES = ["red", "green", "blue"] as const;
 const GIFT_COLORS = ["#ef6b5b", "#5cc2a0", "#7fb4ec"] as const;
+const pictureUrl = (name: string) => `/art/santa/${name}.svg`;
 export const SANTA_IMAGES = ["sky", "sleigh", "chimney", "house-1", "house-2", "house-3", "house-4", ...GIFT_NAMES.map(name => `gift-${name}`)]
-  .map(name => `/santa/${name}.webp`);
+  .map(pictureUrl);
 
 /** How far each level's chimney mouth rises above the roof under it. A taller
  * chimney top mostly stands on a bigger house, so the chimney itself grows a little. */
@@ -117,7 +117,7 @@ export class SantaRenderer {
       image.src = src;
     }
   }
-  private image(name: string) { return this.images.get(`/santa/${name}.webp`) ?? null; }
+  private image(name: string) { return this.images.get(pictureUrl(name)) ?? null; }
   /** Matches the buffer to the displayed size × DPR (max 2). Returns whether it changed. */
   resize(): boolean {
     const rect = this.canvas.getBoundingClientRect();

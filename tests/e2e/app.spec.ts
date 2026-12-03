@@ -37,6 +37,36 @@ async function login(page: Page, username: string) {
   await expect(page.locator('.room-name').filter({ hasText: `${username}님` })).toBeVisible();
 }
 
+test('one waiting mascot stays through sign-in attempts and supports reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('**/api/auth/login', route => route.fulfill({
+    status: 401, json: { error: { message: '아이디 또는 비밀번호를 확인해 주세요.' } },
+  }));
+  await page.goto('/');
+  const scene = page.locator('.login-stage .game-motion');
+  await expect(scene).toHaveCount(1);
+  await expect(scene).toHaveAttribute('data-motion', /^login-wait-(bear|rabbit|fox|cat|puppy)$/);
+  const initial = (await scene.getAttribute('data-motion'))!;
+  const poster = scene.locator('img');
+  await expect(poster).toHaveAttribute('src', `/motions/stills/${initial}.svg`);
+  await expect.poll(() => poster.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect(scene.locator('svg')).toHaveCount(0);
+  await page.getByLabel('아이디', { exact: true }).fill('preview');
+  const password = page.getByLabel('비밀번호', { exact: true });
+  await password.fill('sample-password');
+  await page.getByRole('button', { name: '비밀번호 보기' }).click();
+  await expect(password).toHaveAttribute('type', 'text');
+  await expect(scene).toHaveAttribute('data-motion', initial);
+  await page.getByRole('button', { name: '예굼방 들어가기' }).click();
+  await expect(page.getByRole('alert')).toHaveText('아이디 또는 비밀번호를 확인해 주세요.');
+  await expect(scene).toHaveAttribute('data-motion', initial);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(scene.locator('.game-motion-stage')).toHaveAttribute('data-ready', '');
+  await expect(scene).toHaveAttribute('data-motion', initial);
+  await page.getByRole('button', { name: /먼저 체험해 보기/ }).click();
+  await expect(page.locator('.room-name')).toBeVisible();
+});
+
 test('mobile and desktop previews render all game screens without errors or overflow', async ({ page }) => {
   test.setTimeout(60000);
   const errors: string[] = [];
@@ -53,7 +83,9 @@ test('mobile and desktop previews render all game screens without errors or over
         const appWidth = await page.locator('.app-shell').evaluate(element => element.getBoundingClientRect().width);
         expect(appWidth).toBe(560);
         if (route === '/preview/play/claw') {
-          expect(await page.locator('.pg-machine').evaluate(element => element.getBoundingClientRect().width)).toBe(appWidth - 32);
+          // Inside the shell's side borders, less the machine's 16px margins.
+          const innerWidth = await page.locator('.app-shell').evaluate(element => element.clientWidth);
+          expect(await page.locator('.pg-machine').evaluate(element => element.getBoundingClientRect().width)).toBe(innerWidth - 32);
         }
         if (await page.locator('.tabbar:not([hidden])').count()) {
           expect(await page.locator('.tabbar:not([hidden])').evaluate(element => element.getBoundingClientRect().width)).toBe(appWidth);
@@ -72,45 +104,16 @@ test('mobile and desktop previews render all game screens without errors or over
   expect(errors).toEqual([]);
 });
 
-test('preview heroes greet only before the answer is revealed', async ({ page }, testInfo) => {
-  type HeroHistory = { states: string[]; startedAt: number };
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.addInitScript(() => {
-    const observed = window as typeof window & { heroHistory: HeroHistory };
-    observed.heroHistory = { states: [], startedAt: 0 };
-    new MutationObserver(() => {
-      const state = document.querySelector('.hero-character')?.getAttribute('data-state');
-      const history = observed.heroHistory;
-      if (state && state !== history.states.at(-1)) {
-        if (!history.states.length) history.startedAt = performance.now();
-        history.states.push(state);
-      }
-    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-state'] });
-  });
-  const states = () => page.evaluate(() =>
-    (window as typeof window & { heroHistory: HeroHistory }).heroHistory.states,
-  );
-
-  await page.goto('/#/preview/game/offwork');
-  await page.locator('.hero-character').waitFor({ state: 'attached' });
-  await expect.poll(() => page.evaluate(() => {
-    const history = (window as typeof window & { heroHistory: HeroHistory }).heroHistory;
-    return history.states.length ? performance.now() - history.startedAt : 0;
-  }), { timeout: 2000, intervals: [50] }).toBeGreaterThanOrEqual(1500);
-  expect(await states()).not.toContain('greet');
-  await expect.poll(states, { timeout: 2500, intervals: [50] }).toEqual(['idle', 'jump', 'idle']);
-  const offwork = await states();
-
-  // A full navigation gives the open round its own observer and history.
-  await page.goto('about:blank');
-  await page.goto('/#/preview/game/wake');
-  await page.locator('.hero-character').waitFor({ state: 'attached' });
-  await expect.poll(states, { timeout: 1500, intervals: [50] }).toContain('greet');
-  await expect.poll(states, { timeout: 4000, intervals: [50] }).toEqual(['idle', 'greet', 'idle']);
-  await testInfo.attach('hero-state-history', {
-    body: JSON.stringify({ offwork, wake: await states() }, null, 2),
-    contentType: 'application/json',
-  });
+test('preview prediction scenes use the current round state', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const [id, action] of [['offwork', 'commute'], ['wake', 'sleep'], ['luck', 'sleep']]) {
+    await page.goto(`/#/preview/game/${id}`);
+    const hero = page.locator('.prediction-hero .prediction-mascot');
+    const poster = hero.locator('.game-motion-still');
+    await expect(poster).toHaveAttribute('src', new RegExp(`/motions/stills/daily-${action}-(bear|rabbit|fox|cat|puppy)\\.svg$`));
+    await expect.poll(() => poster.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await expect(hero.locator('svg')).toHaveCount(0);
+  }
 });
 
 async function fillTime(page: Page, hour: string, minute: string, second: string) {
@@ -184,8 +187,7 @@ test('preview seconds, history and help work without API access at both target w
   await page.getByText('게임 방법', { exact: true }).click();
   await expect(help.getByRole('row', { name: '10점 차이 이내 2점' })).toBeVisible();
   await expect(help.getByRole('row', { name: '정확히 일치 15점' })).toBeVisible();
-  // Reduced motion has no indefinitely repeating sprite animations.
-  expect(await page.locator('.hero-character').evaluate(element => element.getAnimations().some(animation => animation.effect?.getTiming().iterations === Infinity))).toBe(false);
+  await expect(page.locator('.prediction-hero .prediction-mascot .game-motion-stage svg')).toHaveCount(0);
   for (const route of ['/preview', '/preview/ranking']) {
     await page.goto(`/#${route}`);
     await expect(page.locator('.reward-chip')).toHaveCount(0);
@@ -263,6 +265,12 @@ test('wake author confirms once, shows the server clock and cannot undo the reve
   await expect(page.locator('.author-date')).toContainText('2026년 10월 30일');
   await expect(page.locator('.wake-clock')).toHaveText(/09시 00분 \d{2}초/);
   await expect(page.getByRole('spinbutton')).toHaveCount(0);
+  const hero = page.locator('.prediction-hero .prediction-mascot');
+  const poster = hero.locator('.game-motion-still');
+  const mascot = (await snapshot(page)).games.find(game => game.id === 'wake')!.authorMascot;
+  const sleeping = `/motions/stills/daily-sleep-${mascot}.svg`;
+  const awake = `/motions/stills/daily-wake-${mascot}.svg`;
+  await expect(poster).toHaveAttribute('src', sleeping);
   await captureWidths(page, 'authenticated-wake-author', info);
   await page.getByRole('button', { name: '기상했어요', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '기상 시각을 공개할까요?' });
@@ -271,11 +279,21 @@ test('wake author confirms once, shows the server clock and cannot undo the reve
   expect((await snapshot(page)).games.find(game => game.id === 'wake')?.answer).toBeNull();
   await dialog.getByRole('button', { name: '취소', exact: true }).click();
   await expect(dialog).not.toBeVisible();
+  await expect(poster).toHaveAttribute('src', sleeping);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.getByRole('button', { name: '기상했어요', exact: true }).click();
   await dialog.getByRole('button', { name: '기상 시각 확정', exact: true }).click();
   await expect(page.locator('.answer-number')).toHaveText('09시 00분 00초');
   await expect(page.getByRole('button', { name: '기상했어요', exact: true })).toHaveCount(0);
+  await expect(poster).toHaveAttribute('src', awake);
+  await hero.scrollIntoViewIfNeeded();
+  await expect(hero.locator('.game-motion-stage[data-ready] svg')).toBeVisible();
   await page.reload();
+  await expect(poster).toHaveAttribute('src', awake);
+  await hero.scrollIntoViewIfNeeded();
+  await expect.poll(() => poster.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect(poster).toHaveCSS('opacity', '1');
+  await expect(hero.locator('svg')).toHaveCount(0);
   await expect(page.locator('.answer-number')).toHaveText('09시 00분 00초');
   await expect(page.getByRole('button', { name: '기상했어요', exact: true })).toHaveCount(0);
 });
@@ -394,7 +412,7 @@ test('seventh attendance claim waits for the celebration, collapses and loads pa
   await card.getByRole('button', { name: '받기', exact: true }).click();
   await expect(page.locator('.fx-coin').first()).toBeVisible();
   await expect(card.locator('.week-path')).toBeVisible();
-  await expect(page.locator('.room-character')).toHaveAttribute('data-state', 'jump');
+  await expect(page.locator('.room-character')).toHaveAttribute('data-motion', /^representative-jump-/);
   await expect(card.locator('.week-path')).toBeVisible();
   const toggle = card.getByRole('button', { name: '오늘 출석 완료 · 7일째', exact: true });
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -454,6 +472,17 @@ test('legacy attendance is discarded and a reduced-motion claim pays only the se
   expect((await snapshot(page)).user.gold).toBe(after.user.gold);
 });
 
+test('a stalled room motion still completes the attendance celebration', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 960 });
+  await page.route('**/motions/representative-jump-*.json', () => { /* Simulate a stalled download. */ });
+  await page.goto('/#/preview');
+  const card = page.locator('.attendance-card');
+  await card.getByRole('button', { name: '받기', exact: true }).click();
+  await expect(page.locator('.room-character')).toHaveAttribute('data-motion', /^representative-jump-/);
+  await expect(card.getByRole('button', { name: /오늘 출석 완료/ })).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.room-character')).toHaveAttribute('data-motion', /^representative-idle-/);
+});
+
 test('administrators cannot claim attendance through the screen or the API', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await login(page, 'admin');
@@ -470,7 +499,7 @@ test('administrators cannot claim attendance through the screen or the API', asy
   expect((await snapshot(page)).user.gold).toBe(before.user.gold);
 });
 
-test('character import runs only for a null server choice and selected characters persist across contexts', async ({ page, browser }, info) => {
+test('legacy character import runs only once and the representative selection persists across contexts', async ({ page, browser }, info) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/#/preview');
   await page.evaluate(() => localStorage.setItem('yegoom3:character:siwon', 'moon'));
@@ -486,11 +515,11 @@ test('character import runs only for a null server choice and selected character
   await expect(page.locator('.room-name').filter({ hasText: 'siwon님' })).toBeVisible();
   expect(imports).toHaveLength(1);
   await page.goto('/#/profile');
-  const bread = page.getByRole('button', { name: /^빵빵/ });
-  await bread.click();
-  await expect(bread).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.profile-character [data-character="bread"]')).toBeVisible();
-  expect((await snapshot(page)).user.character).toBe('bread');
+  const fox = page.getByRole('button', { name: '바보 같은 여우', exact: true });
+  await fox.click();
+  await expect(fox).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.profile-character [data-motion="representative-idle-fox"]')).toBeVisible();
+  expect((await snapshot(page)).user).toMatchObject({ character: 'moon', shopMascot: 'fox' });
   await captureWidths(page, 'authenticated-profile', info, 2);
   const other = await browser.newContext({ reducedMotion: 'reduce' });
   try {
@@ -503,22 +532,23 @@ test('character import runs only for a null server choice and selected character
     });
     await login(anotherDevice, 'siwon');
     await anotherDevice.goto('/#/profile');
-    await expect(anotherDevice.getByRole('button', { name: /^빵빵/ })).toHaveAttribute('aria-pressed', 'true');
-    expect((await snapshot(anotherDevice)).user.character).toBe('bread');
+    await expect(anotherDevice.getByRole('button', { name: '바보 같은 여우', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    expect((await snapshot(anotherDevice)).user).toMatchObject({ character: 'moon', shopMascot: 'fox' });
     expect(await anotherDevice.evaluate(() => localStorage.getItem('yegoom3:character:siwon'))).toBeNull();
     expect(unwantedImport).toBe(false);
     await anotherDevice.getByRole('button', { name: '로그아웃', exact: true }).click();
     await login(anotherDevice, 'min');
     const data = await snapshot(anotherDevice);
-    expect(data.players.find(player => player.username === 'siwon')?.character).toBe('bread');
+    expect(data.players.find(player => player.username === 'siwon')).toMatchObject({ character: 'moon', shopMascot: 'fox' });
+    await expect(anotherDevice.locator('.ranking-preview-row').filter({ hasText: 'siwon' }).locator('img[src="/motions/portraits/fox.svg"]')).toBeVisible();
     await anotherDevice.goto('/#/game/luck');
     const row = anotherDevice.getByRole('region', { name: '최근 결과 기록' }).locator('.history-result').filter({ hasText: 'siwon' }).first();
-    await expect(row.locator('[data-character="bread"]')).toBeVisible();
-    // Duplicate choices are permitted; ownership labels are informational.
+    await expect(row.locator('img[src="/motions/portraits/fox.svg"]').first()).toBeVisible();
+    // Different players may choose the same representative.
     await anotherDevice.goto('/#/profile');
-    await anotherDevice.getByRole('button', { name: /^빵빵/ }).click();
-    await expect(anotherDevice.getByRole('button', { name: /^빵빵/ })).toHaveAttribute('aria-pressed', 'true');
-    expect((await snapshot(anotherDevice)).user.character).toBe('bread');
+    await anotherDevice.getByRole('button', { name: '바보 같은 여우', exact: true }).click();
+    await expect(anotherDevice.getByRole('button', { name: '바보 같은 여우', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    expect((await snapshot(anotherDevice)).user.shopMascot).toBe('fox');
   } finally { await other.close(); }
 });
 
@@ -545,12 +575,14 @@ test('preview attendance and character choices stay local at both target widths'
   await expect(page.locator('.claim-big')).toContainText('500');
   await captureWidths(page, 'preview-attendance', info, 2);
   await page.goto('/#/preview/profile');
-  const moon = page.getByRole('button', { name: /^달빛/ });
-  await moon.click();
-  await expect(moon).toHaveAttribute('aria-pressed', 'true');
+  const rabbit = page.getByRole('button', { name: '여유 넘치는 토끼', exact: true });
+  await rabbit.click();
+  await expect(rabbit).toHaveAttribute('aria-pressed', 'true');
   await captureWidths(page, 'preview-profile', info, 2);
   await page.reload();
-  await expect(page.getByRole('button', { name: /^달빛/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(rabbit).toHaveAttribute('aria-pressed', 'true');
+  await page.goto('/#/preview');
+  await expect(page.locator('.room-character')).toHaveAttribute('data-motion', /^representative-\w+-rabbit$/);
   expect(await page.evaluate(() => localStorage.getItem('yegoom3:character:yeseo'))).toBeNull();
   expect(requests).toEqual([]);
 });
@@ -1176,8 +1208,8 @@ test('catchmind preview keeps hints, rewards, drawing tools and color selection 
   await guessCatchmind(page, '선 인 장');
   await expect(page.locator('.pg-winner')).toContainText('3점');
   await expect(page.locator('.pg-winner')).toContainText('5G');
-  await expect(page.locator('.pg-winner [data-character="cat"]')).toBeVisible();
-  await expect(page.locator('.pg-next-player [data-character="cat"]')).toBeVisible();
+  await expect(page.locator('.pg-winner img[src="/motions/portraits/cat.svg"]')).toBeVisible();
+  await expect(page.locator('.pg-next-player img[src="/motions/portraits/cat.svg"]')).toBeVisible();
   await expect(page.locator('.game-toolbar .gold')).toContainText((beforeGold + 5).toLocaleString('ko-KR'));
   await captureWidths(page, 'preview-result', info, 4);
   await page.goto('/#/preview');

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>발자국을 들여다보는 돋보기</title>
+<g id="case-note" transform="rotate(-7 48 50)" stroke="#5C4650" stroke-width="2.8">
+  <path d="M21 29q0-3 4-3h26l7 8v36q0 4-4 4H25q-4 0-4-4Z" fill="#F2D197"/>
+  <path d="M48 26v10h10" stroke="#BB946C" stroke-width="2.3"/>
+  <path d="M26 61h9m-9 6h13" stroke="#B88F6D" stroke-width="2.4"/>
+</g>
+<g id="lens" stroke="#4F3D46" stroke-width="3">
+  <path d="m58 50 14 15q3 4 0 7t-7-1L51 56Z" fill="#C78968"/>
+  <circle cx="46" cy="40" r="20" fill="#F1BB62"/>
+  <circle cx="46" cy="40" r="15" fill="#C8E3D8" stroke-width="2"/>
+  <g transform="rotate(-19 46 40)" fill="#708E89" stroke="none">
+    <ellipse cx="46" cy="44" rx="5.6" ry="4"/><ellipse cx="40" cy="38" rx="2.3" ry="3"/><ellipse cx="46" cy="35" rx="2.4" ry="3.3"/><ellipse cx="52" cy="38" rx="2.3" ry="3"/>
+  </g>
+  <path d="M34 37q1-6 6-8" stroke="#EEFBED" stroke-width="2.8"/>
+</g>
+</svg>

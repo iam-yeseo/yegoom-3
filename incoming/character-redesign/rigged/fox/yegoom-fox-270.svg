@@ -1,0 +1,86 @@
+<svg width="512" height="512" viewBox="0 0 400 400" role="img" aria-labelledby="rig-fox-270-title" xmlns="http://www.w3.org/2000/svg">
+  <title id="rig-fox-270-title">바보 같은 여우 · 270°</title>
+  <g transform="translate(200 -72)" stroke="#401F23" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round">
+    <g id="rig-fox-270-body" data-part="body" data-pivot="0 394">
+      <g transform="scale(-1 1)">
+        <g id="rig-fox-270-tail" data-part="tail" data-pivot="58 414">
+          <g transform="translate(-4 0)">
+            <g>
+              <path d="M40 430 C85 456 177 447 141 343 Q140 340 136 343 C113 359 79 345 55 370 Z" fill="#FF9943" stroke="none" stroke-width="0" />
+              <g id="rig-fox-270-tail-tip" data-part="tail-tip" data-pivot="96 374">
+                <path d="M91 354 Q117 354 139 342 Q151 373 148 393 L126 410 L128 390 L109 399 L111 382 L94 390 Z" fill="#FFF5E5" stroke="none" stroke-width="0" />
+              </g>
+              <path d="M40 430 C85 456 177 447 141 343 Q140 340 136 343 C113 359 79 345 55 370 Z" fill="none" stroke="#401F23" stroke-width="7.5" />
+            </g>
+          </g>
+        </g>
+        <g id="rig-fox-270-arm-L" data-part="arm-L" data-pivot="1 348">
+          <path d="M-18 350 C-32 405 -12 406 2 406 C21 406 28 392 20 350 Z" fill="#FF9943" stroke="#401F23" stroke-width="6.4" />
+        </g>
+        <g id="rig-fox-270-leg-L" data-part="leg-L" data-pivot="0 401">
+          <path d="M-49 396 Q-59 439 -26 441 Q47 450 45 415 L42 396Z" fill="#FF9943" stroke="#401F23" stroke-width="7.5" />
+        </g>
+        <g id="rig-fox-270-torso" data-part="torso" data-pivot="0 383">
+          <path d="M-48 326 C-63 346 -80 397 -57 422 Q-45 434 1 428 Q48 432 55 417 C69 393 64 358 48 326 Q0 303 -48 326Z" fill="#FF9943" stroke="#401F23" stroke-width="7.5" />
+        </g>
+        <g id="rig-fox-270-leg-R" data-part="leg-R" data-pivot="0 401">
+          <path d="M-57 415 C-57 441 -41 444 -9 444 H17 Q53 444 53 413 Q10 388 -57 415 Z" fill="#FF9943" stroke="none" stroke-width="0" />
+          <path d="M-57 415 C-57 441 -41 444 -9 444 H17 Q53 444 53 413" fill="none" stroke="#401F23" stroke-width="7.5" />
+        </g>
+        <g id="rig-fox-270-belly" data-part="belly" data-pivot="-57 389">
+          <path d="M-60 360 C-49 370 -47 396 -60 409 Q-68 389 -60 360Z" fill="#FFF5E5" stroke="none" stroke-width="0" />
+        </g>
+        <g id="rig-fox-270-arm-R" data-part="arm-R" data-pivot="1 348">
+          <path d="M-21 372 C-23 394 -17 406 2 406 C20 406 26 394 24 372 L18 341 L-18 341 Z" fill="#FF9943" stroke="none" stroke-width="0" />
+          <path d="M-21 372 C-23 394 -17 406 2 406 C20 406 26 394 24 372" fill="none" stroke="#401F23" stroke-width="6.4" />
+        </g>
+      </g>
+    </g>
+    <g id="rig-fox-270-head" data-part="head" data-pivot="0 340">
+      <g id="rig-fox-270-skull" data-part="skull" data-pivot="0 265">
+        <path fill="#FF9943" stroke="none" d="M109 274 C109 221 70 169 -2 169 C-66 167 -111 210 -112 266 C-114 325 -74 353 -1 353 C60 353 94 345 106 308 Q122 301 122 282 Z" />
+        <g id="rig-fox-270-mask" data-part="mask" data-pivot="48 296">
+          <path fill="#FFF5E5" stroke="none" d="M109 274 C93 237 59 229 35 266 Q-4 263 -39 283 L-22 296 L-34 310 L-13 317 L-18 329 L-4 331 Q8 347 41 350 C78 347 99 332 106 308 Q122 301 122 282 Z" />
+          <path fill="none" stroke="#401F23" stroke-width="4.8" d="M-26 277 L-39 283 L-22 296 L-34 310 L-13 317 L-18 329 L-4 331" />
+        </g>
+        <path fill="none" stroke="#401F23" stroke-width="7.5" d="M109 274 C109 221 70 169 -2 169 C-66 167 -111 210 -112 266 C-114 325 -74 353 -1 353 C60 353 94 345 106 308 Q122 301 122 282 Z" />
+      </g>
+      <g id="rig-fox-270-ear-R" data-part="ear-R" data-pivot="-19 202">
+        <path fill="#FF9943" stroke="none" d="M19 203 C16 172 -9 117 -26 119 C-42 121 -63 174 -56 213 Q-18 195 19 203 Z" />
+        <path fill="none" stroke="#401F23" stroke-width="7.5" d="M19 203 C16 172 -9 117 -26 119 C-42 121 -63 174 -56 213" />
+        <g id="rig-fox-270-inner-ear-R" data-part="inner-ear-R" data-pivot="-19 177">
+          <path fill="#FFF5E5" stroke="none" d="M-19 144 Q-24 167 -21 183 L-14 179 L-15 190 L-8 188 L-9 194 L-2 199 L5 203 Q1 172 -13 147 Q-18 138 -19 144 Z" />
+          <path fill="none" stroke="#401F23" stroke-width="3.8" d="M-19 144 Q-24 167 -21 183 L-14 179 L-15 190 L-8 188 L-9 194 L-2 199" />
+        </g>
+      </g>
+      <g id="rig-fox-270-face" data-part="face" data-pivot="103 283">
+        <g id="rig-fox-270-cheeks">
+          <g id="rig-fox-270-cheek-R" data-part="cheek-R" data-pivot="33 299">
+            <ellipse cx="33" cy="299" rx="15" ry="10" fill="#FF9CB5" stroke="none" />
+          </g>
+        </g>
+        <g id="rig-fox-270-eyes">
+          <g id="rig-fox-270-eye-R" data-part="eye-R" data-pivot="71 272">
+            <g id="rig-fox-270-sclera-R" data-part="sclera-R" data-pivot="71 272">
+              <ellipse cx="71" cy="272" rx="19" ry="21.5" fill="#FFFFFF" stroke="#32191D" stroke-width="4.5" />
+            </g>
+            <g id="rig-fox-270-pupil-R" data-part="pupil-R" data-pivot="81 270">
+              <ellipse cx="81" cy="270" rx="5" ry="5.5" fill="#32191D" stroke="none" />
+            </g>
+          </g>
+        </g>
+        <g id="rig-fox-270-nose" data-part="nose" data-pivot="121 281">
+          <ellipse cx="121" cy="281" rx="8" ry="5.5" fill="#32191D" stroke="none" />
+        </g>
+        <g id="rig-fox-270-mouth" data-part="mouth" data-pivot="103 298">
+          <g id="rig-fox-270-tongue" data-part="tongue" data-pivot="103 300">
+            <path fill="#FF88A1" stroke="#32191D" stroke-width="4.3" d="M115 300 C121 317 118 327 110 327 C103 327 102 313 102 302" />
+          </g>
+          <g id="rig-fox-270-lip" data-part="lip" data-pivot="103 298">
+            <path fill="none" stroke="#32191D" stroke-width="4.3" d="M116 298 Q102 306 93 296" />
+          </g>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

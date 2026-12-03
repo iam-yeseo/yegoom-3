@@ -199,7 +199,7 @@ export function Play({ episode, client, view, intro, replayed, persistent, onVie
   const viewKey = !modal ? "" : modal.kind === "inspect" ? `inspect:${modal.hotspotId}` : modal.kind === "clue" ? `clue:${modal.clueId}` : modal.kind === "intro" ? `intro:${modal.page}`
     : modal.kind === "notebook" ? "notebook" : modal.kind;
 
-  return <PlayShell label="예굼탐정단" theme={{ background: "linear-gradient(180deg, #33241b 0%, #4a3527 100%)" }} onClose={quit}
+  return <PlayShell label="예굼탐정단" theme={{ background: "#3e2c21" }} onClose={quit}
     top={<div className="mystery-top"><strong>{scene.name}</strong>
       <small>{persistent ? <>자동 저장 <time dateTime={new Date(run.updatedAt).toISOString()}>{formatTime(new Date(run.updatedAt).toISOString())}</time></> : scene.caption}</small></div>}
     right={<>{!persistent && <span className="mystery-top-chip" title={STORAGE_NOTE}>저장 안 됨</span>}

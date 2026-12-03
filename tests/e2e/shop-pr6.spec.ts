@@ -281,12 +281,22 @@ for (const width of [390, 560]) test(`home notice, one pinned pay button, folded
 test('a speetto offered by default stays on screen while its result is announced', async ({ page }) => {
   const first = '00000000-0000-4000-8000-000000000101';
   const data = await fixture(page);
+  await page.setViewportSize({ width: 320, height: 700 });
   await page.goto('/#/shop/speetto');
   await readyCover(page);
   // Nothing was picked in the list: the newest covered ticket is offered.
   await expect(page.locator('.scratch-card')).toHaveAttribute('data-ticket-id', first);
+  const row = page.locator(`.speetto-ticket-row[data-ticket-id="${first}"]`);
+  await expect(row.locator('.speetto-symbol')).toHaveCount(0);
+  await expect(page.locator('.scratch-symbols')).toHaveAttribute('aria-hidden', 'true');
   await page.getByRole('button', { name: '한 번에 긁기', exact: true }).click();
   await expect(resultDialog(page).locator('h2')).toHaveText('당첨! +1,500G');
+  for (const scope of [resultDialog(page), page.locator('.scratch-card'), row]) {
+    await expect(scope.locator('img[src="/art/flat-shop/speetto/cat.svg"]')).toHaveCount(3);
+  }
+  await expect(page.locator('.scratch-symbols')).toHaveAttribute('aria-hidden', 'false');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(await resultDialog(page).evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
   await expect.poll(() => data.reveals).toEqual([first]);
   // The card under the modal is still the ticket just scratched, now open,
   // not the next covered one.

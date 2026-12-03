@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240">
+  <title>눈을 감고 쉬는 변기</title>
+  <g stroke="#4C3437" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+    <g id="cistern">
+      <path fill="#FFF5DF" d="M68 38Q68 29 80 29H169Q179 29 179 40L174 122Q174 133 162 133H88Q74 133 74 119Z"/>
+      <path fill="#F5D9BE" stroke="none" d="M72 46L79 46 83 114Q83 121 91 125H162Q169 125 173 117L173 123Q172 131 162 131H88Q76 131 76 118Z"/>
+      <path fill="#FFF5DF" d="M67 29Q67 23 75 23H174Q182 23 182 31V37Q182 42 175 42H73Q66 42 66 36Z"/>
+      <path stroke="#FFFDF5" stroke-width="3" d="M77 29H104"/>
+    </g>
+    <g id="expression"><path fill="none" d="M94 54Q101 62 108 54M140 54Q147 62 154 54M116 60Q123 67 130 60" stroke-width="3.2"/>
+      <g fill="#F3A797" stroke="none"><ellipse cx="90" cy="65" rx="7" ry="4"/><ellipse cx="157" cy="65" rx="7" ry="4"/></g></g>
+    <g id="lid">
+      <path fill="#91D5E1" d="M79 147C72 130 73 109 81 96C89 82 103 75 122 75C143 75 160 84 168 100C175 114 174 134 165 148Z"/>
+      <path fill="#72B6CE" stroke="none" d="M82 144Q76 128 79 113Q81 135 88 138H158Q165 135 169 117Q171 135 163 145Z"/>
+      <path d="M85 108Q90 93 105 88" fill="none" stroke="#C5ECED" stroke-width="5"/>
+      <rect x="87" y="137" width="16" height="14" rx="4" fill="#5596B3"/><rect x="145" y="137" width="16" height="14" rx="4" fill="#5596B3"/>
+    </g>
+    <g id="porcelain">
+      <path d="M98 202Q98 213 87 225Q80 234 92 237H159Q168 235 162 226Q152 214 151 201Z" fill="#F1D7BD"/>
+      <path d="M60 161Q61 190 77 203Q95 218 124 218Q154 218 170 202Q183 189 186 161Z" fill="#FFF5DF"/>
+      <path stroke="none" fill="#F2DCC1" d="M65 172Q70 199 94 207Q116 216 150 209Q171 204 179 185Q172 211 141 215Q96 222 77 201Q68 191 65 172Z"/>
+      <ellipse cx="123" cy="161" rx="64" ry="22" fill="#91D5E1"/>
+      <ellipse cx="123" cy="160" rx="46" ry="11" fill="#5489A2"/>
+      <path fill="none" d="M89 163Q102 157 120 159Q142 162 154 159" stroke="#9EE0E3" stroke-width="3"/>
+      <path fill="none" d="M71 154Q77 149 85 148" stroke="#CCF0ED" stroke-width="4"/>
+    </g>
+  </g>
+</svg>

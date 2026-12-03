@@ -1,3 +1,4 @@
+import { GameMotion } from "../components/GameMotion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MYSTERY_RULES, mysteryRewardGold, mysteryStars } from "../../shared/balance";
 import { totalsOf } from "../../shared/mystery/engine";
@@ -311,7 +312,7 @@ function EndingView({ episode, view, progress, player, next, last, onAgain, onLo
     <section className="mystery-ending card" aria-label="조사 결과">
       <div className="mystery-ending-art"><EndingArt episodeId={episode.episodeId} ending={ending.id} /></div>
       <span className={`pill ${ending.id === "true" ? "yellow" : "peach"}`}>{ending.title}</span>
-      <h2>사건 종료</h2>
+      <div className="round-reaction-row"><GameMotion key={view.run.runId} name="mystery-clue" /><h2>사건 종료</h2></div>
       <p className="mystery-ending-text">{ending.text}</p>
       {ending.scene.length > 0 && <div className="mystery-scene-lines">{ending.scene.map(line => <p key={line}>{named(line)}</p>)}</div>}
       <dl className="mystery-facts">

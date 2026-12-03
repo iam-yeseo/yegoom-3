@@ -4,7 +4,7 @@ import { ADMIN_LIMITS, type AdminBingoConfig, type AdminChange, type AdminClawCo
 import { GAME_RULES } from "../../shared/balance";
 import { scoreThresholdLabel, validatePredictionRules } from "../../shared/game-settings";
 import type { GameId } from "../../shared/types";
-import { Character, Segmented, honorific } from "../components/UI";
+import { Segmented, honorific, useRepresentativeMascot } from "../components/UI";
 import { formatDateTime, formatTime, formatTimeSeconds } from "../format";
 import "../admin.css";
 
@@ -169,9 +169,11 @@ function PredictionForm({ game, today, tomorrow, disabled, onSave }: {
 function PredictionCard({ game, state, disabled, onSave }: { game: AdminGameSettings; state: AdminState; disabled: boolean; onSave: Props["onSaveGame"] }) {
   const [open, setOpen] = useState(false);
   const panel = useId();
+  const mascot = useRepresentativeMascot(GAME_RULES[game.id].author);
+  const pose = game.rules.enabled ? { wake: "wake", offwork: "commute", luck: "clover" }[game.id] : "sleep";
   return <section className={`card admin-game-card admin-game-${game.id}`} aria-label={`${names[game.id]} 운영 설정`}>
     <button className="admin-card-toggle" type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(value => !value)}>
-      <span className="admin-card-art"><Character username={GAME_RULES[game.id].author} /></span>
+      <span className="admin-card-art"><img src={`/motions/stills/daily-${pose}-${mascot}.svg`} alt="" width="54" height="54" /></span>
       <span className="admin-card-title"><strong>{names[game.id]}</strong><span>{formatTime(game.rules.deadline)} 마감 · 참여 {game.rules.participationGold}G</span></span>
       <span className="admin-card-chevron" aria-hidden="true">{open ? "−" : "+"}</span>
     </button>
@@ -199,7 +201,7 @@ function ClawCard({ config, disabled, onSave, onPlay }: { config: AdminClawConfi
   }
   return <section className="card admin-claw-card" aria-label="인형뽑기 운영 설정">
     <button className="admin-card-toggle" type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(value => !value)}>
-      <span className="admin-card-art"><Character artKey="cat" /></span><span className="admin-card-title"><strong>인형뽑기</strong><span>집게 힘 설정과 운영자 플레이</span></span><span className="admin-card-chevron" aria-hidden="true">{open ? "−" : "+"}</span>
+      <span className="admin-card-art"><img src="/art/admin/claw.svg" alt="" width="54" height="54" /></span><span className="admin-card-title"><strong>인형뽑기</strong><span>집게 힘 설정과 운영자 플레이</span></span><span className="admin-card-chevron" aria-hidden="true">{open ? "−" : "+"}</span>
     </button>
     <div className="admin-card-badges"><span className="pill peach">다음 플레이부터 적용</span></div>
     <div id={panel} hidden={!open}>
@@ -240,7 +242,7 @@ function BingoCard({ config, disabled, onSave }: { config: AdminBingoConfig; dis
   }
   return <section className="card admin-claw-card" aria-label="빙고 운영 설정">
     <button className="admin-card-toggle" type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(value => !value)}>
-      <span className="admin-card-art"><Character artKey="axolotl" /></span><span className="admin-card-title"><strong>빙고</strong><span>AI가 만드는 단어 수 {config.wordCount}개</span></span><span className="admin-card-chevron" aria-hidden="true">{open ? "−" : "+"}</span>
+      <span className="admin-card-art"><img src="/art/tiles/bingo.svg" alt="" width="54" height="54" /></span><span className="admin-card-title"><strong>빙고</strong><span>AI가 만드는 단어 수 {config.wordCount}개</span></span><span className="admin-card-chevron" aria-hidden="true">{open ? "−" : "+"}</span>
     </button>
     <div className="admin-card-badges"><span className="pill peach">다음 판부터 적용</span></div>
     <div id={panel} hidden={!open}>
@@ -313,7 +315,7 @@ function MarketHolidayCard({ state, disabled, onSave }: { state: AdminState; dis
   }
   return <section className="card admin-claw-card admin-holiday-card" aria-label="주식 시장 임시 휴장일">
     <button className="admin-card-toggle" type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(value => !value)}>
-      <span className="admin-card-art"><Character artKey="moon" /></span><span className="admin-card-title"><strong>주식 시장 휴장일</strong><span>주말·공휴일 말고 쉬는 날 추가</span></span><span className="admin-card-chevron" aria-hidden="true">{open ? "−" : "+"}</span>
+      <span className="admin-card-art"><img src="/art/admin/market-holiday.svg" alt="" width="54" height="54" /></span><span className="admin-card-title"><strong>주식 시장 휴장일</strong><span>주말·공휴일 말고 쉬는 날 추가</span></span><span className="admin-card-chevron" aria-hidden="true">{open ? "−" : "+"}</span>
     </button>
     <div className="admin-card-badges"><span className="pill peach">{state.marketHolidays.length ? `예정 ${state.marketHolidays.length}일` : "예정 없음"}</span></div>
     <div id={panel} hidden={!open}>
@@ -351,7 +353,7 @@ function StockNewsCard({ state, disabled, onSetAi, onHide }: { state: AdminState
   }
   return <section className="card admin-claw-card admin-stock-card" aria-label="주식 뉴스 운영">
     <button className="admin-card-toggle" type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(value => !value)}>
-      <span className="admin-card-art"><Character artKey="monkey" /></span><span className="admin-card-title"><strong>주식 뉴스</strong><span>AI 뉴스 켜기·끄기와 공개된 뉴스 숨기기</span></span><span className="admin-card-chevron" aria-hidden="true">{open ? "−" : "+"}</span>
+      <span className="admin-card-art"><img src="/art/admin/stock-news.svg" alt="" width="54" height="54" /></span><span className="admin-card-title"><strong>주식 뉴스</strong><span>AI 뉴스 켜기·끄기와 공개된 뉴스 숨기기</span></span><span className="admin-card-chevron" aria-hidden="true">{open ? "−" : "+"}</span>
     </button>
     <div className="admin-card-badges"><span className="pill peach">{!ai.enabled ? "AI 뉴스 꺼짐" : !ai.keyConfigured ? `${engineName[ai.provider]} 키 없음 · 템플릿` : `${engineName[ai.provider]} 사용 중`}</span></div>
     <div id={panel} hidden={!open}>

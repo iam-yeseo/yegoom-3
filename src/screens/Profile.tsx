@@ -1,24 +1,18 @@
 import { useEffect, useRef, useState } from "react";
+import { SHOP_MASCOTS, SHOP_MASCOT_NAMES, type ShopMascot } from "../../shared/shop-mascots";
+import { RepresentativeMascot } from "../components/RepresentativeMascot";
 import type { LedgerEntry } from "../../shared/types";
 import { NICKNAME_MAX, normalizeNickname } from "../../shared/profile";
 import { useAttendance } from "../attendance";
 import {
-  CharacterSprite,
   Avatar,
   Segmented,
   Toolbar,
-  art,
-  artKeys,
-  artSrc,
-  useCharacterLookup,
-  useDisplayNameLookup,
   useProfile,
-  honorific,
   PersonName,
-  type ArtKey,
 } from "../components/UI";
 import { KST, weekdayNames } from "../sample";
-import { anim, pop, reduced, useOnChange } from "../motion";
+import { anim, useOnChange } from "../motion";
 import { formatTime } from "../format";
 import { PhotoPicker } from "../components/PhotoPicker";
 import { PasswordSheet } from "../components/PasswordSheet";
@@ -44,12 +38,12 @@ export function Profile({
   gold,
   weeklyScore,
   ledger,
-  others,
   onBack,
   onLogin,
   onLogout,
   onFontSizeChange,
-  onCharacterChange,
+  shopMascot,
+  onShopMascotChange,
   onDisplayNameChange,
   onPhotoChange,
   onPhotoDelete,
@@ -62,14 +56,13 @@ export function Profile({
   gold: number;
   weeklyScore: number;
   ledger: LedgerEntry[];
-  /** Other players, to label the characters they use. */
-  others: string[];
   onBack: () => void;
   onLogin?: () => void;
   onLogout?: () => Promise<void>;
   /** Told once the size actually changes, for the matching achievement. */
   onFontSizeChange?: (size: FontSize) => void;
-  onCharacterChange: (character: ArtKey) => Promise<void>;
+  shopMascot: ShopMascot;
+  onShopMascotChange: (choice: ShopMascot) => Promise<void>;
   onDisplayNameChange: (displayName: string) => Promise<void>;
   onPhotoChange: (photo: string) => Promise<void>;
   onPhotoDelete: () => Promise<void>;
@@ -77,8 +70,6 @@ export function Profile({
   /** Link to the nickname tag shop (the preview keeps its own route prefix). */
   tagShopHref?: string;
 }) {
-  const characterOf = useCharacterLookup();
-  const displayNameOf = useDisplayNameLookup();
   const profile = useProfile(username);
   const [nickname, setNickname] = useState(displayName);
   const [profileBusy, setProfileBusy] = useState(false);
@@ -112,44 +103,15 @@ export function Profile({
     catch (cause) { setProfileError(cause instanceof Error ? cause.message : "사진을 삭제하지 못했어요."); }
     finally { editing.current = false; setProfileBusy(false); }
   };
-  const mine = characterOf(username);
   const { monthCount } = useAttendance(attendanceKey);
   const [currency, setCurrency] = useState<"gold" | "score">("gold");
   const stage = useRef<HTMLDivElement>(null);
-  const grid = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const [characterBusy, setCharacterBusy] = useState(false);
-  const [characterError, setCharacterError] = useState("");
-  const selecting = useRef(false);
-  // Swap: the old character flattens away, then the new one springs up.
-  const pick = async (key: ArtKey) => {
-    if (key === mine || selecting.current) return;
-    selecting.current = true;
-    setCharacterBusy(true);
-    setCharacterError("");
-    const out = anim(stage.current?.querySelector(".profile-character"), [
-      { scale: "1 1", opacity: 1 },
-      { scale: "1.25 .2", opacity: 0 },
-    ], { dur: 200, ease: "inOut" });
-    try {
-      if (out && !reduced()) await out.finished.catch(() => undefined);
-      await onCharacterChange(key);
-    } catch (e) {
-      setCharacterError(e instanceof Error ? e.message : "캐릭터를 저장하지 못했어요. 다시 골라 주세요.");
-    } finally {
-      out?.cancel();
-      selecting.current = false;
-      setCharacterBusy(false);
-    }
-  };
-  useOnChange(mine, () => {
+  useOnChange(shopMascot, () => {
     anim(stage.current?.querySelector(".profile-character"), [
-      { scale: ".3 1.3", translate: "0 20px", opacity: 0 },
-      { scale: "1.18 .84", translate: "0 0", opacity: 1, offset: 0.55 },
-      { scale: ".95 1.05", offset: 0.8 },
-      { scale: "1 1", translate: "0 0", opacity: 1 },
-    ], { dur: 560, ease: "inOut" });
-    pop(grid.current?.querySelector("[aria-pressed='true'] .check"), 1.35);
+      { translate: "0 6px", scale: ".94" },
+      { translate: "0 0", scale: "1" },
+    ], { dur: 260, ease: "spring" });
   });
   useOnChange(currency, () => {
     const dx = currency === "score" ? 28 : -28;
@@ -157,21 +119,28 @@ export function Profile({
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const owners = new Map<ArtKey, string[]>();
-  for (const name of others) {
-    const key = characterOf(name);
-    owners.set(key, [...(owners.get(key) ?? []), honorific(displayNameOf(name))]);
+  const [mascotBusy, setMascotBusy] = useState(false);
+  const [mascotError, setMascotError] = useState("");
+  const selectingMascot = useRef(false);
+  async function pickShopMascot(choice: ShopMascot) {
+    if (selectingMascot.current || choice === shopMascot) return;
+    selectingMascot.current = true;
+    setMascotBusy(true);
+    setMascotError("");
+    try { await onShopMascotChange(choice); }
+    catch (e) { setMascotError(e instanceof Error ? e.message : "대표 캐릭터를 저장하지 못했어요. 다시 골라 주세요."); }
+    finally { selectingMascot.current = false; setMascotBusy(false); }
   }
   const rows = ledger.filter((entry) => entry.currency === currency);
   let lastDate = "";
   return (
     <div className="profile">
-      <div className="profile-hero" style={{ backgroundColor: art[mine].tint }}>
+      <div className="profile-hero" data-mascot={shopMascot}>
         <Toolbar title="내 정보" onBack={onBack} gold={gold} />
         <div className="profile-stage" ref={stage}>
           <i />
-          <span className="profile-character">
-            <CharacterSprite username={username} state="idle" />
+          <span className="profile-character" role="img" aria-label={SHOP_MASCOT_NAMES[shopMascot]}>
+            <RepresentativeMascot mascot={shopMascot} state="idle" />
           </span>
         </div>
         <div className="profile-summary">
@@ -193,10 +162,29 @@ export function Profile({
         </div>
       </div>
       <div className="screen-body stack">
+        <section className="card mascot-picker" aria-labelledby="mascot-picker-title" aria-busy={mascotBusy}>
+          <h2 id="mascot-picker-title">대표 캐릭터</h2>
+          <p>홈, 프로필, 랭킹, 상점과 내가 출제하는 기상·퇴근·행운점수 게임에 등장해요. 프로필 사진이 없으면 게임 속 내 아바타로도 보여요.</p>
+          <div className="mascot-options">
+            {SHOP_MASCOTS.map(choice => (
+              <button key={choice} type="button" aria-pressed={choice === shopMascot} disabled={mascotBusy || busy}
+                onClick={() => void pickShopMascot(choice)}>
+                <img src={`/motions/portraits/${choice}.svg`} alt="" width="96" height="96" loading="lazy" />
+                <span>{SHOP_MASCOT_NAMES[choice]}</span>
+                {shopMascot === choice && <svg className="mascot-check" viewBox="0 0 20 20" aria-hidden="true">
+                  <circle cx="10" cy="10" r="10" fill="currentColor" />
+                  <path d="m5.5 10 3 3 6-6" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>}
+              </button>
+            ))}
+          </div>
+          {mascotBusy && <p className="subtle-note" role="status">대표 캐릭터를 저장하는 중…</p>}
+          {mascotError && <p className="form-message error" role="alert">{mascotError}</p>}
+        </section>
         <section className="card profile-editor" aria-busy={profileBusy}>
           <h2>프로필</h2>
           <div className="profile-photo-controls">
-            <Avatar username={username} size={68} />
+            <Avatar username={username} mascot={shopMascot} size={68} />
             <div>
               <input ref={photoInput} className="profile-photo-input" type="file" accept="image/*" aria-label="프로필 사진 선택" disabled={profileBusy || busy} onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) { setProfileError(""); setProfileMessage(""); setPhotoFile(file); } }} />
               <button type="button" disabled={profileBusy || busy} onClick={() => photoInput.current?.click()}>{profile?.photoVersion || profile?.photoUrl ? "사진 바꾸기" : "사진 고르기"}</button>
@@ -222,33 +210,6 @@ export function Profile({
           <button type="button" disabled={!onPasswordChange || profileBusy || busy} onClick={() => setPasswordOpen(true)}>비밀번호 변경</button>
           {!onPasswordChange && <p>미리보기에서는 비밀번호를 바꿀 수 없어요. 로그인 후 이용해 주세요.</p>}
         </section>
-        <section className="card character-picker" aria-busy={characterBusy}>
-          <h2>내 캐릭터</h2>
-          <div className="character-grid" ref={grid}>
-            {artKeys.map((key) => (
-              <button
-                key={key}
-                style={{ background: art[key].tint }}
-                aria-pressed={key === mine}
-                aria-label={`${art[key].name}${owners.has(key) ? `, ${owners.get(key)!.join(", ")}의 캐릭터` : ""}`}
-                disabled={characterBusy || busy}
-                onClick={() => void pick(key)}
-              >
-                <img className="character" src={artSrc(key)} alt="" />
-                {owners.has(key) && <span className="owner">{owners.get(key)!.join(", ")}</span>}
-                {key === mine && (
-                  <span className="check" aria-hidden="true">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M5 12.5l4.5 4.5L19 7.5" />
-                    </svg>
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-          {characterBusy && <p className="subtle-note" role="status">캐릭터를 저장하는 중…</p>}
-          {characterError && <p className="form-message error" role="alert">{characterError}</p>}
-        </section>
         <section className="card history">
           <Segmented
             label="내역 종류"
@@ -265,7 +226,7 @@ export function Profile({
               const date = dateLabel(entry.createdAt);
               const header = date !== lastDate;
               lastDate = date;
-              const icon = reasonIcon(entry.reason);
+              const icon = reasonIcon(entry.reason, entry.currency);
               return (
                 <div key={entry.id}>
                   {header && <h3 className="history-date">{date}</h3>}
@@ -292,7 +253,7 @@ export function Profile({
         {onLogout && (
           <button
             className="text-button logout-button"
-            disabled={busy || characterBusy}
+            disabled={busy || mascotBusy}
             onClick={async () => {
               setBusy(true);
               try {

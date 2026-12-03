@@ -12,7 +12,7 @@
 .luck-photo-select:disabled { opacity: .55; cursor: default; }
 .luck-photo-status { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
 .luck-photo-status.is-saved { color: #2e8c6e; }
-.luck-photo-dialog { width: min(560px, calc(100% - 32px)); max-height: calc(100% - 32px); padding: 0; border: 0; border-radius: 24px; background: var(--cream); color: var(--text); box-shadow: var(--card-shadow); }
+.luck-photo-dialog { width: min(560px, calc(100% - 32px)); max-height: calc(100% - 32px); padding: 0; border: 1px solid var(--surface-line); border-radius: 24px; background: var(--cream); color: var(--text); }
 .luck-photo-dialog::backdrop { background: rgba(58, 51, 64, .45); }
 .luck-photo-dialog-content { padding: 18px; }
 .luck-photo-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }

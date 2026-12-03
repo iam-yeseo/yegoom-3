@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <g stroke="#49313D" stroke-linecap="round" stroke-linejoin="round">
+    <g id="crescent" stroke-width="3.8">
+      <path fill="#F9CD68" d="M73 19c-11 9-18 21-18 34 0 21 16 39 38 39 5 0 9 0 14-2-8 18-24 27-43 27-28 0-51-22-51-49 0-28 22-50 49-51 4 0 8 0 11 2Z"/>
+      <path d="M25 54q3-12 16-21" fill="none" stroke="#FFE7A3" stroke-width="5"/>
+      <g id="sleeping-face" fill="none" stroke-width="2.9"><path d="M25 74q4 5 9 1m7 8q4 4 8 0"/><path d="M32 85q2 3 5 2"/><path d="m21 83 4 1m18 7 4 1" stroke="#EFA188" stroke-width="4"/></g>
+    </g>
+    <g id="stars" fill="#C5A9DE" stroke-width="2.9">
+      <path d="M93 25q1 10 10 12-8 2-10 13-2-10-11-12 9-4 11-13Z"/>
+      <path fill="#F9CD68" d="M107 58q1 6 6 8-5 1-6 7-1-6-6-7 5-2 6-8Z"/>
+      <circle cx="76" cy="54" r="2" stroke="none" fill="#B396BB"/>
+    </g>
+  </g>
+</svg>

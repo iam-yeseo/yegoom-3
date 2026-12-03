@@ -1,4 +1,4 @@
-.admin-page { min-height: 100%; background: linear-gradient(180deg, #eee8fc 0, var(--cream) 240px); padding-bottom: 24px; }
+.admin-page { min-height: 100%; background: var(--cream); padding-bottom: 24px; }
 .admin-heading { padding: 26px 24px 22px; }
 .admin-heading h1 { margin: 12px 0 8px; font-size: 30px; }
 .admin-heading p { margin: 0; font-size: 14px; line-height: 1.7; color: var(--muted); word-break: keep-all; }
@@ -13,7 +13,9 @@
 .admin-card-art { display: flex; flex: none; width: 54px; height: 54px; border-radius: 18px; align-items: center; justify-content: center; background: #eee8fc; overflow: hidden; }
 .admin-game-wake .admin-card-art { background: #e3f6ee; }
 .admin-game-offwork .admin-card-art, .admin-claw-card .admin-card-art { background: #fff4cc; }
-.admin-card-art .character { width: 58px; height: 58px; object-fit: contain; }
+.admin-holiday-card .admin-card-art { background: #e6efdf; }
+.admin-stock-card .admin-card-art { background: #eee8f4; }
+.admin-game-card .admin-card-art img { object-fit: cover; }
 .admin-card-title { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 7px; }
 .admin-card-title > strong { font-size: 18px; }
 .admin-card-title > span { font-size: 11px; line-height: 1.5; color: var(--muted); word-break: keep-all; }

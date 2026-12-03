@@ -1,0 +1,89 @@
+<svg width="512" height="512" viewBox="-9 -6.75 416 416" role="img" aria-labelledby="rig-rabbit-000-title" xmlns="http://www.w3.org/2000/svg">
+  <title id="rig-rabbit-000-title">여유 넘치는 토끼 · 0°</title>
+  <g transform="translate(200 -72)" stroke="#401F23" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round">
+    <g id="rig-rabbit-000-body" data-part="body" data-pivot="0 394">
+      <g id="rig-rabbit-000-torso" data-part="torso" data-pivot="0 383">
+        <path d="M-75 406 C-76 381 -60 324 -44 318 Q0 302 44 318 C60 324 76 381 75 406 C74 432 35 425 0 430 C-35 425 -74 432 -75 406 Z" fill="#FFDCE7" stroke="#401F23" stroke-width="7.5" />
+      </g>
+      <g id="rig-rabbit-000-leg-R" data-part="leg-R" data-pivot="-37 404">
+        <path d="M-75 405 C-81 432 -66 444 -38 444 C-13 444 -7 442 1 432 L12 406 Q-36 387 -75 405 Z" fill="#FFDCE7" stroke="none" stroke-width="0" />
+        <path d="M-75 405 C-81 432 -66 444 -38 444 C-13 444 -7 442 1 432" fill="none" stroke="#401F23" stroke-width="7.5" />
+      </g>
+      <g id="rig-rabbit-000-leg-L" data-part="leg-L" data-pivot="37 404">
+        <g transform="scale(-1 1)">
+          <path d="M-75 405 C-81 432 -66 444 -38 444 C-13 444 -7 442 1 432 L12 406 Q-36 387 -75 405 Z" fill="#FFDCE7" stroke="none" stroke-width="0" />
+          <path d="M-75 405 C-81 432 -66 444 -38 444 C-13 444 -7 442 1 432" fill="none" stroke="#401F23" stroke-width="7.5" />
+        </g>
+      </g>
+      <g id="rig-rabbit-000-arm-R" data-part="arm-R" data-pivot="-60 344">
+        <path d="M-50 321 C-76 327 -103 350 -103 375 C-103 394 -88 401 -74 397 Q-72 388 -66 376 L-39 364 L-42 332 Z" fill="#FFDCE7" stroke="none" stroke-width="0" />
+        <path d="M-50 321 C-76 327 -103 350 -103 375 C-103 394 -88 401 -74 397 Q-72 388 -66 376" fill="none" stroke="#401F23" stroke-width="7.3" />
+      </g>
+      <g id="rig-rabbit-000-arm-L" data-part="arm-L" data-pivot="60 344">
+        <g transform="scale(-1 1)">
+          <path d="M-50 321 C-76 327 -103 350 -103 375 C-103 394 -88 401 -74 397 Q-72 388 -66 376 L-39 364 L-42 332 Z" fill="#FFDCE7" stroke="none" stroke-width="0" />
+          <path d="M-50 321 C-76 327 -103 350 -103 375 C-103 394 -88 401 -74 397 Q-72 388 -66 376" fill="none" stroke="#401F23" stroke-width="7.3" />
+        </g>
+      </g>
+    </g>
+    <g id="rig-rabbit-000-head" data-part="head" data-pivot="0 340">
+      <g id="rig-rabbit-000-skull" data-part="skull" data-pivot="-1 268.45">
+        <path fill="#FFDCE7" d="M-78.4 200.6 C-59 188.2 -31 184 0 184 C29.6 184 50.5 186.9 67.8 194.4 C103.6 210.9 124.7 245.8 124.7 280.2 C124.7 333 84.1 352.9 -0.1 352.9 C-83.3 352.9 -126.7 334.8 -126.7 281 C-126.7 249.3 -108.6 219.9 -78.4 200.6 Z" />
+      </g>
+      <g id="rig-rabbit-000-ear-R" data-part="ear-R" data-pivot="-62 196">
+        <path fill="#FFDCE7" stroke="none" d="M-78.4 200.6 C-87.1 184.6 -90.6 172.5 -89.8 154.7 C-88.5 124 -67 102.5 -41.5 102.5 C-15.2 102.5 0.3 123.2 -8.2 161.1 L-8 203 L-75.5 212 Z" />
+        <path fill="none" d="M-78.4 200.6 C-87.1 184.6 -90.6 172.5 -89.8 154.7 C-88.5 124 -67 102.5 -41.5 102.5 C-15.2 102.5 0.3 123.2 -8.2 161.1 Q-11 172.3 -12 181.9" />
+        <g id="rig-rabbit-000-inner-ear-R" data-part="inner-ear-R" data-pivot="-44.6 161.85">
+          <path fill="#FF80A4" stroke="none" d="M-55.2 192.8 C-62.6 175.8 -64.9 156.2 -57.8 143 C-53.9 135.7 -48.3 130.9 -41.7 130.9 C-28.1 130.9 -24.3 143.4 -26.2 161.2 L-30.2 186.9 Q-42.4 189 -55.2 192.8 Z" />
+        </g>
+      </g>
+      <g id="rig-rabbit-000-ear-L" data-part="ear-L" data-pivot="31 193">
+        <path fill="#FFDCE7" stroke="none" d="M-12 181.9 C-10.9 147.7 10.9 120.6 40.6 120.6 C71.8 120.6 103.5 145.5 103.5 170.9 C103.5 186.9 92.8 195.4 77.1 195.4 Q70.8 195.4 64 193.3 L68 206 L-13 214 L-21 214 L-20 196 L-12.7 189.6 Z" />
+        <g id="rig-rabbit-000-inner-ear-L" data-part="inner-ear-L" data-pivot="26.7 172.2">
+          <path fill="#FF80A4" stroke="none" d="M11.5 185.3 C11.1 171.8 19.3 155.7 28.7 155.7 Q33.1 169.9 42.3 180.8 L38.2 188.7 Q25.8 186.2 11.5 185.3 Z" />
+        </g>
+        <path fill="none" d="M-12 181.9 C-10.9 147.7 10.9 120.6 40.6 120.6 C71.8 120.6 103.5 145.5 103.5 170.9 C103.5 186.9 92.8 195.4 77.1 195.4 C65.5 195.4 54.8 189.8 45.6 181.4" />
+        <path fill="#401F23" stroke="none" d="M43.1 184.2 C34.3 176.2 29.2 165.1 28.5 158.3 Q28.4 155.4 30.1 158.2 C36.8 168.1 42.3 173.3 48.1 178.6 Z" />
+      </g>
+      <g id="rig-rabbit-000-face" data-part="face" data-pivot="2.85 262.8">
+        <g fill="none" stroke="#32191D" stroke-width="4.4">
+          <g id="rig-rabbit-000-brow-R" data-part="brow-R" data-pivot="-43.05 227.35">
+            <path d="M-52.5 231 C-48 224.1 -38.8 223.7 -33.6 228.5" />
+          </g>
+          <g id="rig-rabbit-000-brow-L" data-part="brow-L" data-pivot="47.75 227.35">
+            <path d="M38.3 228.5 C43.5 223.7 52.7 224.1 57.2 231" />
+          </g>
+        </g>
+        <g fill="#FF80A4" stroke="none">
+          <g id="rig-rabbit-000-cheek-R" data-part="cheek-R" data-pivot="-80.6 298.6">
+            <ellipse cx="-80.6" cy="298.6" rx="16.6" ry="10.5" />
+          </g>
+          <g id="rig-rabbit-000-cheek-L" data-part="cheek-L" data-pivot="86.3 298.6">
+            <ellipse cx="86.3" cy="298.6" rx="16.6" ry="10.5" />
+          </g>
+        </g>
+        <g fill="#32191D" stroke="none">
+          <g id="rig-rabbit-000-eye-R" data-part="eye-R" data-pivot="-50.15 273.6">
+            <g id="rig-rabbit-000-pupil-R" data-part="pupil-R" data-pivot="-40.4 283.55">
+              <path d="M-52 273.6 H-28.8 V278.3 C-28.8 293.5 -52 293.5 -52 278.3 Z" />
+            </g>
+            <g id="rig-rabbit-000-lid-R" data-part="lid-R" data-pivot="-50.15 273.6">
+              <path stroke="#32191D" stroke-width="6.7" d="M-75 273.6 H-25.3" />
+            </g>
+          </g>
+          <g id="rig-rabbit-000-eye-L" data-part="eye-L" data-pivot="57.7 273.6">
+            <g id="rig-rabbit-000-pupil-L" data-part="pupil-L" data-pivot="50.9 283.55">
+              <path d="M39.3 273.6 H62.5 V278.3 C62.5 293.5 39.3 293.5 39.3 278.3 Z" />
+            </g>
+            <g id="rig-rabbit-000-lid-L" data-part="lid-L" data-pivot="57.7 273.6">
+              <path stroke="#32191D" stroke-width="6.7" d="M33.4 273.6 H82" />
+            </g>
+          </g>
+        </g>
+        <g id="rig-rabbit-000-mouth" data-part="mouth" data-pivot="4.1 296.6">
+          <path fill="none" stroke="#32191D" stroke-width="4.6" d="M-16.8 291.3 C-16.6 301.2 -0.8 301.9 4.1 291.4 C8.9 301.9 24.6 301.2 25 291.3" />
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

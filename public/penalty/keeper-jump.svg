@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="236" height="320" viewBox="0 0 236 320">
+<title>골키퍼 수직 점프</title>
+<g stroke="#432C32" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+<g id="legs">
+  <path d="M77 218Q95 210 111 226L107 263Q105 275 92 269L80 253Q71 250 70 237Z" fill="#F7B788" />
+  <path d="M160 216Q141 210 127 224L135 259Q142 272 153 263L167 244Z" fill="#F7B788" />
+  <path d="M77 252Q92 262 106 252L112 276Q100 289 85 281Z" fill="#F9F4E4" />
+  <path d="M136 252Q151 257 164 243L171 265Q163 278 149 279Z" fill="#F9F4E4" />
+  <path d="M84 263L104 266M144 263L163 256" fill="none" stroke="#91B3AD" stroke-width="3"/>
+  <g id="boot-left" transform="translate(100 291) rotate(19) scale(1.12 1.37)">
+  <path d="M-13-14L11-14Q17-9 17-2Q25 3 22 11Q20 16 9 16H-12Q-19 14-19 8Q-18-3-13-14Z" fill="#576276" stroke-width="3.8"/>
+  <path d="M-18 9Q-11 12 -3 11L22 8Q23 16 11 17H-11Q-17 16-18 13Z" fill="#333C50" stroke-width="2.5"/>
+  <path d="M-3-5L7-3M-5 0L4 2" fill="none" stroke="#DCE4D6" stroke-width="2.3"/>
+</g>
+  <g id="boot-right" transform="translate(159 282) rotate(-12) scale(1.06 1.38)">
+  <path d="M-13-14L11-14Q17-9 17-2Q25 3 22 11Q20 16 9 16H-12Q-19 14-19 8Q-18-3-13-14Z" fill="#576276" stroke-width="3.8"/>
+  <path d="M-18 9Q-11 12 -3 11L22 8Q23 16 11 17H-11Q-17 16-18 13Z" fill="#333C50" stroke-width="2.5"/>
+  <path d="M-3-5L7-3M-5 0L4 2" fill="none" stroke="#DCE4D6" stroke-width="2.3"/>
+</g>
+</g>
+<g id="shorts">
+  <path d="M82 199Q116 207 151 197L166 224Q163 237 143 238L120 225L106 240Q86 243 70 231Z" fill="#495067" />
+  <path d="M84 212L79 226M149 211L156 223" fill="none" stroke="#8994A1" stroke-width="3"/>
+</g>
+<g id="jersey">
+  <path d="M102 143Q83 136 73 114L49 60L33 38L16 49Q23 84 47 135Q57 161 81 177L78 201Q117 215 155 201L152 178Q176 160 192 127L220 49L198 37L182 64L161 112Q152 132 138 141Z" fill="#FFD064" />
+  <path d="M21 56L38 47M200 45L215 55" fill="none" stroke="#EF9861" stroke-width="4"/>
+  <path d="M98 146Q117 156 140 145L139 157Q118 165 99 156Z" fill="#32766E" stroke-width="2.7"/>
+  <path d="M86 199Q120 205 149 197" fill="none" stroke="#EF9861" stroke-width="3"/>
+  <g id="shirt-crest" transform="translate(140 179) scale(1)">
+  <path d="M-6-5Q0-8 6-5L5 1Q3 5 0 7Q-4 5-5 1Z" fill="#FFF4D7" stroke-width="1.7"/>
+  <path d="M0-2V2" fill="none" stroke="#36796D" stroke-width="2"/>
+</g>
+</g>
+<g id="head" transform="translate(117 106) rotate(-3) scale(1.15)">
+  <path d="M-51 4C-57-12-49-37-29-42C-19-51-5-57 7-54C20-58 31-53 39-46C58-44 68-22 57 5L48 25H-44Z" fill="#875440" />
+  <path d="M-48 10C-60 5-65 15-59 23C-55 29-48 27-43 23M46 9C60 4 65 14 60 22C56 29 49 27 43 23" fill="#F7B788" />
+  <path d="M-49-10Q-47-40-8-43C16-48 39-35 48-16C55 3 52 27 37 38C24 47-6 49-28 41C-45 35-51 18-49-10Z" fill="#F7B788" />
+  <path d="M-51 3C-61-9-52-29-39-33C-41-44-26-52-11-49C1-59 20-58 30-48C47-49 60-35 55-21C62-9 56 0 50 5C47-6 38-13 34-18C29-7 18-5 15-8Q19-14 20-23C12-11 2-7-6-8Q-2-16-1-22C-13-10-22-7-29-11Q-26-17-25-21C-36-17-44-8-51 3Z" fill="#875440" />
+  <path d="M-37-28Q-28-37-19-37M4-43Q14-47 21-43" fill="none" stroke="#B47A56" stroke-width="3"/>
+  <ellipse cx="-29" cy="23" rx="8" ry="4.7" fill="#EA8B79" stroke="none"/>
+  <ellipse cx="29" cy="23" rx="8" ry="4.7" fill="#EA8B79" stroke="none"/>
+  <path d="M-23 0Q-18 0-13 3" fill="none" stroke="#432C32" stroke-width="3.6"/>
+  <path d="M13 3Q18 0 23 0" fill="none" stroke="#432C32" stroke-width="3.6"/>
+  <ellipse cx="-17" cy="9.5" rx="3.8" ry="5" fill="#432C32" stroke="none"/>
+  <ellipse cx="17" cy="9.5" rx="3.8" ry="5" fill="#432C32" stroke="none"/>
+  <path d="M-7 25Q0 27 7 24C7 35-4 38-7 25Z" fill="#BE605B" stroke-width="2.1"/>
+</g>
+<g id="glove-left" transform="translate(30 34) rotate(-24) scale(1.13)">
+  <path d="M-12 15C-20 10-22 2-20-3C-18-7-15-7-12-4L-14-13Q-15-20-11-21Q-7-22-6-16L-4-11L-4-21Q-4-27 0-27Q5-27 5-21L5-13L8-20Q10-25 14-23Q18-21 16-16L13-6L17-10Q22-13 24-9Q26-6 22-2L16 5C13 13 9 16 5 19Z" fill="#FFF9E9" stroke-width="3"/>
+  <path d="M-12 12Q-3 17 9 13L10 19Q1 24-10 22Z" fill="#D0DCD1" stroke-width="2.6"/>
+  <path d="M-11 0Q-5-1-2 4" fill="none" stroke="#B1BCAE" stroke-width="2.1"/>
+</g>
+<g id="glove-right" transform="translate(205 33) scale(-1 1) rotate(-24) scale(1.13)">
+  <path d="M-12 15C-20 10-22 2-20-3C-18-7-15-7-12-4L-14-13Q-15-20-11-21Q-7-22-6-16L-4-11L-4-21Q-4-27 0-27Q5-27 5-21L5-13L8-20Q10-25 14-23Q18-21 16-16L13-6L17-10Q22-13 24-9Q26-6 22-2L16 5C13 13 9 16 5 19Z" fill="#FFF9E9" stroke-width="3"/>
+  <path d="M-12 12Q-3 17 9 13L10 19Q1 24-10 22Z" fill="#D0DCD1" stroke-width="2.6"/>
+  <path d="M-11 0Q-5-1-2 4" fill="none" stroke="#B1BCAE" stroke-width="2.1"/>
+</g>
+</g>
+</svg>
