@@ -9,7 +9,7 @@ export interface RenderScene {
   board: Board | null;
   prizeFlashUntil: number;
 }
-export const dollSrc = (type: number) => `/claw/dolls/doll-${type}.webp`;
+export const dollSrc = (type: number) => `/claw/dolls/doll-${type}.svg`;
 
 /** Original cabinet geometry and doll layering, drawn with the app palette. */
 export function createRenderer(canvas: HTMLCanvasElement, onInvalidate: () => void = () => {}) {
@@ -46,6 +46,15 @@ export function createRenderer(canvas: HTMLCanvasElement, onInvalidate: () => vo
     image.src = dollSrc(i + 1);
     return image;
   })];
+  const backdrop = new Image();
+  backdrop.decoding = "async";
+  backdrop.onload = () => {
+    if (!alive) return;
+    disposeLayers();
+    onInvalidate();
+  };
+  backdrop.src = "/art/backgrounds/claw-cabinet.svg";
+
   function disposeLayers() {
     for (const layer of layers) layer.width = layer.height = 0;
     layers.length = 0;
@@ -61,6 +70,10 @@ export function createRenderer(canvas: HTMLCanvasElement, onInvalidate: () => vo
     return surface;
   }
   function background(target: CanvasRenderingContext2D) {
+    if (backdrop.complete && backdrop.naturalWidth) {
+      target.drawImage(backdrop, 0, 0, W, H);
+      return;
+    }
     target.fillStyle = '#E3F1FC'; target.fillRect(0, 0, W, H);
     target.fillStyle = '#D8CCF7'; target.fillRect(0, H - 28, W, 28);
     target.strokeStyle = '#3A3340'; target.lineWidth = 3;
@@ -242,6 +255,7 @@ export function createRenderer(canvas: HTMLCanvasElement, onInvalidate: () => vo
   return { draw, resize, destroy() {
     alive = false;
     observer.disconnect(); window.removeEventListener("resize", resize);
+    backdrop.onload = null;
     for (const image of sprites) if (image) { image.onload = null; image.onerror = null; }
     for (const cached of spriteCache.values()) cached.surface.width = cached.surface.height = 0;
     spriteCache.clear(); disposeLayers();

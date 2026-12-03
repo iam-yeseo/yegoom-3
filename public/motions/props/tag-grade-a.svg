@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 168" width="320" height="168">
+  <g id="tag-grade-a">
+    <g id="laurel-left">
+      <g id="gold-laurel-left">
+        <path d="M53 130 Q27 115 31 86" fill="none" stroke="#9D711F" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+        <g id="low-left">
+          <path d="M36 116 Q24 113 24 101 Q35 102 36 116Z" fill="#F3CB65" stroke="#B68B33" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" />
+        </g>
+        <g id="middle-left">
+          <path d="M32 102 Q20 93 23 81 Q34 88 32 102Z" fill="#F3CB65" stroke="#B68B33" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" />
+        </g>
+        <g id="top-left">
+          <path d="M33 87 Q25 76 31 63 Q40 72 33 87Z" fill="#F3CB65" stroke="#B68B33" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" />
+        </g>
+        <g id="inner-left">
+          <path d="M34 109 Q33 99 44 94 Q46 104 34 109Z" fill="#F3CB65" stroke="#B68B33" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" />
+        </g>
+        <g id="bud-left">
+          <path d="M40 120 Q43 110 52 108 Q52 118 40 120Z" fill="#F3CB65" stroke="#B68B33" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" />
+        </g>
+      </g>
+      <g id="coin-spark-left" transform="translate(50 53)">
+        <path d="M0 -5.5 Q0.88 -1.1 5.5 0 Q0.88 1.1 0 5.5 Q-0.88 1.1 -5.5 0 Q-0.88 -1.1 0 -5.5Z" fill="#DCA942" />
+      </g>
+    </g>
+    <g id="laurel-right" transform="translate(320 0) scale(-1.0 1.0)">
+      <g id="gold-laurel-right">
+        <path d="M53 130 Q27 115 31 86" fill="none" stroke="#9D711F" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+        <g id="low-right">
+          <path d="M36 116 Q24 113 24 101 Q35 102 36 116Z" fill="#F3CB65" stroke="#B68B33" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" />
+        </g>
+        <g id="middle-right">
+          <path d="M32 102 Q20 93 23 81 Q34 88 32 102Z" fill="#F3CB65" stroke="#B68B33" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" />
+        </g>
+        <g id="top-right">
+          <path d="M33 87 Q25 76 31 63 Q40 72 33 87Z" fill="#F3CB65" stroke="#B68B33" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" />
+        </g>
+        <g id="inner-right">
+          <path d="M34 109 Q33 99 44 94 Q46 104 34 109Z" fill="#F3CB65" stroke="#B68B33" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" />
+        </g>
+        <g id="bud-right">
+          <path d="M40 120 Q43 110 52 108 Q52 118 40 120Z" fill="#F3CB65" stroke="#B68B33" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" />
+        </g>
+      </g>
+      <g id="coin-spark-right" transform="translate(50 53)">
+        <path d="M0 -5.5 Q0.88 -1.1 5.5 0 Q0.88 1.1 0 5.5 Q-0.88 1.1 -5.5 0 Q-0.88 -1.1 0 -5.5Z" fill="#DCA942" />
+      </g>
+    </g>
+  </g>
+</svg>

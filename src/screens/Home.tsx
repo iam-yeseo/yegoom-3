@@ -232,6 +232,7 @@ export function gameRows(games: GameState[], me: string, catchmind: CatchmindSum
       path: "/play/kuji",
       name: "예굼쿠지",
       icon: "drop",
+      image: { src: "/art/decor/kuji-drop.svg", tint: art.drop.tint },
       chip: kuji?.remaining === 0 ? "waiting" : "open",
       sub: kuji !== null ? `남은 쿠지 ${kuji.remaining} / ${KUJI_RULES.size}` : isEvening() ? "41 / 100칸 남음" : "63 / 100칸 남음",
       right: "",
@@ -334,7 +335,7 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, m
         </button>}
         <button className="card solo-tile" onClick={() => go("/play/claw")}>
           <span className="solo-icon" style={{ background: "#FFF4CC" }}>
-            <img className="character" src={artSrc("cat")} alt="" />
+            <img className="character" src="/art/decor/claw-cat.svg" alt="" />
           </span>
           <span className="solo-text">
             <strong>캐릭터 뽑기</strong>
@@ -407,8 +408,8 @@ export function ShopCards({ go, detailed = false }: { go: Go; detailed?: boolean
     <div className="shop-item-list">
       {tiles.map(tile => <button key={tile.path} className="card shop-tile shop-item" onClick={() => go(tile.path)}>
         {tile.icon === "lotto" ? <span className="lotto-icon" aria-hidden="true"><i>7</i><i>12</i><i>21</i></span>
-          : tile.icon === "speetto" ? <span className="speetto-icon" aria-hidden="true"><i><b /></i></span>
-          : tile.icon === "tag" ? <span className="tag-tile-icon" aria-hidden="true"><i /></span>
+          : tile.icon === "speetto" ? <span className="speetto-icon" aria-hidden="true"><img src="/art/flat-shop/speetto/ticket.svg" alt="" /></span>
+          : tile.icon === "tag" ? <span className="tag-tile-icon" aria-hidden="true"><img src="/motions/props/tag-draw-machine.svg" alt="" /></span>
           : <span className="slot-tile-icon" aria-hidden="true"><i /><i /><i /></span>}
         <span className="solo-text">
           <strong>{tile.title}</strong>
@@ -424,8 +425,8 @@ export function ShopCards({ go, detailed = false }: { go: Go; detailed?: boolean
     <div className="tile-grid shop-tile-grid">
       {tiles.map(tile => <button key={tile.path} className="card shop-tile" onClick={() => go(tile.path)}>
         {tile.icon === "lotto" ? <span className="lotto-icon" aria-hidden="true"><i>7</i><i>12</i><i>21</i></span>
-          : tile.icon === "speetto" ? <span className="speetto-icon" aria-hidden="true"><i><b /></i></span>
-          : tile.icon === "tag" ? <span className="tag-tile-icon" aria-hidden="true"><i /></span>
+          : tile.icon === "speetto" ? <span className="speetto-icon" aria-hidden="true"><img src="/art/flat-shop/speetto/ticket.svg" alt="" /></span>
+          : tile.icon === "tag" ? <span className="tag-tile-icon" aria-hidden="true"><img src="/motions/props/tag-draw-machine.svg" alt="" /></span>
           : <span className="slot-tile-icon" aria-hidden="true"><i /><i /><i /></span>}
         <span className="solo-text">
           <strong>{tile.title}</strong>
@@ -646,10 +647,7 @@ function Room({ data, evening, jumpRequest, onJumpDone, go, unreadNotices }: {
         </div>
       </div>
       <div className="room-frame" aria-hidden="true">
-        <svg viewBox="0 0 48 48" width="44" height="44" fill="none">
-          <path d="M30 8a16 16 0 1 0 9 24c-8 1-15-4-16-12-.5-5 2-9 7-12Z" fill="#e8bc60" />
-          <path d="m36 10 1.4 4.5L42 16l-4.6 1.5L36 22l-1.5-4.5L30 16l4.5-1.5Z" fill="#b592bd" />
-        </svg>
+        <img src="/art/decor/sleeping-moon.svg" width="46" height="46" alt="" />
       </div>
       <div className="room-plant" aria-hidden="true">
         <div>

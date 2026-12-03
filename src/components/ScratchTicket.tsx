@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import type { SpeettoTicket } from "../../shared/types";
-import { art, artSrc } from "./UI";
+import { SpeettoSymbol, SpeettoTicketArt } from "./SpeettoSymbol";
 import { crumbs, popIn } from "../motion";
 import { SCRATCH_FONT, SCRATCH_LABEL, scratchBitmapSize, scratchMark, scratchedRatio } from "../scratch";
 
@@ -56,12 +56,19 @@ export function ScratchTicket({ ticket, revealed: savedRevealed = false, onRevea
       node!.width = pixels.width; node!.height = pixels.height;
       context!.setTransform(pixels.width / bounds.width, 0, 0, pixels.height / bounds.height, 0, 0);
       context!.globalCompositeOperation = "source-over";
-      context!.fillStyle = "#D8CCF7";
-      context!.fillRect(0, 0, bounds.width, bounds.height);
-      context!.fillStyle = "rgba(255,255,255,.35)";
-      for (let i = 0; i < 60; i++) {
-        context!.beginPath(); context!.arc((i * 97) % bounds.width, (i * 53) % bounds.height, 3, 0, Math.PI * 2); context!.fill();
+      // The printed foil is fully opaque until the user's brush erases it.
+      const ctx = context!;
+      ctx.fillStyle = "#B2D8C8";
+      ctx.fillRect(0, 0, bounds.width, bounds.height);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "#81B6A3";
+      ctx.beginPath();
+      for (let y = -6; y < bounds.height + 20; y += 24) {
+        for (let x = -12 + (y + 6) % 48 / 2; x < bounds.width + 20; x += 36) {
+          ctx.moveTo(x - 4, y); ctx.lineTo(x, y - 5); ctx.lineTo(x + 4, y); ctx.lineTo(x, y + 5); ctx.closePath();
+        }
       }
+      ctx.stroke();
       if (fontReady) {
         let size = 20;
         const font = (value: number) => `800 ${value}px TmoneyRoundWind, Pretendard Variable, sans-serif`;
@@ -73,7 +80,12 @@ export function ScratchTicket({ ticket, revealed: savedRevealed = false, onRevea
         while (context!.measureText(SCRATCH_LABEL).width > bounds.width * .8 && size > .25) {
           size = Math.max(.25, size - .25); context!.font = font(size);
         }
-        context!.fillStyle = "#fff";
+        const labelWidth = Math.min(bounds.width, context!.measureText(SCRATCH_LABEL).width + 24);
+        context!.fillStyle = "#2F6157";
+        context!.beginPath();
+        context!.roundRect((bounds.width - labelWidth) / 2, (bounds.height - size - 16) / 2, labelWidth, size + 16, 14);
+        context!.fill();
+        context!.fillStyle = "#FFF6DE";
         context!.textAlign = "center"; context!.textBaseline = "middle";
         context!.fillText(SCRATCH_LABEL, bounds.width / 2, bounds.height / 2);
         ready.current = true;
@@ -112,10 +124,10 @@ export function ScratchTicket({ ticket, revealed: savedRevealed = false, onRevea
   }
 
   return <section className="scratch-card" data-ticket-id={ticket.id}>
-    <div className="card-head"><h2>예굼 스피또</h2><span className="scratch-ticket-number">No. {ticket.id.slice(-8)}</span></div>
+    <div className="card-head"><SpeettoTicketArt /><h2>예굼 스피또</h2><span className="scratch-ticket-number">No. {ticket.id.slice(-8)}</span></div>
     <div className="scratch-area">
-      <div className="scratch-symbols" ref={symbols}>{ticket.cells.map((key, i) => <span key={i} style={{ background: art[key].tint }}><img className="character" src={artSrc(key)} alt={art[key].name} /></span>)}</div>
-      <canvas ref={canvas} className={revealed ? "revealed" : ""} aria-label="긁는 영역. 손가락이나 마우스로 문질러 주세요." aria-busy={!coverReady && !revealed}
+      <div className="scratch-symbols" ref={symbols} aria-hidden={!revealed}>{ticket.cells.map((symbol, i) => <SpeettoSymbol key={i} symbol={symbol} />)}</div>
+      <canvas ref={canvas} className={revealed ? "revealed" : ""} aria-hidden={revealed} aria-label="긁는 영역. 손가락이나 마우스로 문질러 주세요." aria-busy={!coverReady && !revealed}
         onPointerDown={event => {
           if (event.button !== 0 || !event.isPrimary || shown.current || !ready.current) return;
           event.currentTarget.setPointerCapture(event.pointerId); started.current = true; scratching.current = true; scratch(event);

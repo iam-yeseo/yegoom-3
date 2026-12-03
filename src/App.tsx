@@ -30,8 +30,9 @@ import { FEATURES } from "../shared/balance";
 import { ApiFailure, api } from "./api";
 import { markLottoSeen, markViewedLottoDraw } from "./lotto-notice";
 import { anim } from "./motion";
-import { isShopMascot, resolveShopMascot, type ShopMascot } from "../shared/shop-mascots";
-import { ProfileDirectoryProvider, CharacterProvider, CharacterSprite, TabBar, tabs, readLegacyCharacter, clearLegacyCharacter, useExplicitPreviewCharacter } from "./components/UI";
+import { SHOP_MASCOTS, SHOP_MASCOT_NAMES, isShopMascot, resolveShopMascot, type ShopMascot } from "../shared/shop-mascots";
+import { ProfileDirectoryProvider, CharacterProvider, TabBar, tabs, readLegacyCharacter, clearLegacyCharacter, useExplicitPreviewCharacter } from "./components/UI";
+import { GameMotion } from "./components/GameMotion";
 import { AttendanceProvider, clearLegacyAttendance, usePreviewAttendance } from "./attendance";
 import { defaultCharacter, type ArtKey } from "../shared/characters";
 import { PredictionGame } from "./components/PredictionGame";
@@ -296,6 +297,7 @@ function Login({
   onLogin: (username: string, password: string) => Promise<void>;
   online: boolean;
 }) {
+  const [mascot] = useState(() => SHOP_MASCOTS[Math.floor(Math.random() * SHOP_MASCOTS.length)]!);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
@@ -319,12 +321,8 @@ function Login({
         <span className="wordmark">
           예굼방 아케이드<span>3</span>
         </span>
-        <span className="login-spark spark-one">✦</span>
-        <span className="login-spark spark-two">✦</span>
-        <div className="login-characters">
-          <CharacterSprite username="min" state="idle" />
-          <CharacterSprite username="yeseo" state="idle" />
-          <CharacterSprite username="siwon" state="idle" />
+        <div className="login-stage" data-mascot={mascot} role="img" aria-label={`기다리는 ${SHOP_MASCOT_NAMES[mascot]}`}>
+          <GameMotion name={`login-wait-${mascot}`} loop />
         </div>
         <h1>
           어서 와,
@@ -387,7 +385,6 @@ function Login({
           먼저 체험해 보기 <span aria-hidden="true">→</span>
         </button>
       </form>
-      <p className="login-footer">우리끼리, 매일 조금 더 즐겁게.</p>
     </div>
   );
 }

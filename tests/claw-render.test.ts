@@ -111,6 +111,22 @@ describe('claw renderer caches only reusable artwork and calculations', () => {
     expect(node.writes.filter(([property]) => property === 'shadowBlur')).toEqual([]);
   });
 
+  it('repaints the cabinet when its illustration arrives after the idle frame', async () => {
+    const { invalidate } = await mount(), current = scene();
+    const illustration = sprites.find(sprite => sprite.src.endsWith('/claw-cabinet.svg'))!;
+    illustration.complete = false;
+    renderer!.draw(0, current);
+    const fallback = surfaces[1];
+    expect(fallback.calls.get('fillRect')).toHaveBeenCalledWith(0, 0, 600, 420);
+    illustration.complete = true;
+    illustration.onload!();
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    expect(fallback.width).toBe(0);
+    renderer!.draw(16, current);
+    const painted = surfaces.filter(layer => layer.calls.get('drawImage')?.mock.calls.some(call => call[0] === illustration));
+    expect(painted).toHaveLength(1);
+  });
+
   it('retains stable height order without sorting again until dolls cross', async () => {
     const { node } = await mount(), current = scene();
     const sort = vi.spyOn(Array.prototype, 'sort');

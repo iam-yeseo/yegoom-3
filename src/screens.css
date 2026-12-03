@@ -1013,21 +1013,7 @@
   align-items: center;
   justify-content: center;
 }
-.speetto-icon i {
-  width: 32px;
-  height: 22px;
-  border-radius: 6px;
-  background: #fff;
-  display: flex;
-  align-items: center;
-  padding: 0 4px;
-}
-.speetto-icon b {
-  flex: 1;
-  height: 9px;
-  border-radius: 5px;
-  background: linear-gradient(90deg, #d9d3dc 0 60%, #ffd866 60%);
-}
+.speetto-icon img, .tag-tile-icon img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .ranking-preview {
   width: 100%;
   padding: 8px 18px;
@@ -2124,61 +2110,87 @@ em.delisted {
   background: #fff2ec;
 }
 .speetto-rule {
-  padding: 4px 20px 16px;
-  text-align: center;
-  font-size: 14px;
-  font-weight: 600;
-  color: #7c7383;
-}
-.scratch-card {
-  background: #fff;
-  border-radius: 28px;
-  padding: 16px;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 2px;
+  aspect-ratio: 640 / 176;
+  min-height: 90px;
+  margin: 0 16px 12px;
+  padding: 2px 45% 6px 8%;
+  overflow: hidden;
+  border-radius: 15px;
+  background: #fbefd2 url("/art/flat-shop/speetto/workbench.svg") center / 100% 100% no-repeat;
+  color: #5e4b3b;
+  font-size: clamp(12px, 3.1vw, 15px);
+  font-weight: 600;
+  line-height: 1.25;
+}
+.speetto-rule strong {
+  color: #315f52;
+  font-family: TmoneyRoundWind, "Pretendard Variable", sans-serif;
+  font-size: clamp(18px, 5.4vw, 30px);
+  font-weight: 800;
+}
+.scratch-card {
+  background: #fff5da;
+  border: 2px solid #c68c66;
+  border-radius: 20px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 .scratch-card .card-head {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
   align-items: center;
-  padding: 0 4px;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 2px dashed #d7ae80;
 }
 .scratch-card .card-head h2 {
+  margin: 0;
+  color: #764931;
   font-size: var(--fs-card-title);
-  color: #e0644e;
 }
-.scratch-card .card-head span {
-  font-weight: 700;
+.scratch-card .card-head .scratch-ticket-number {
+  color: #805e49;
+  max-width: none;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
+.speetto-ticket-art { display: block; object-fit: contain; }
+.scratch-card .speetto-ticket-art { width: 44px; height: 32px; }
+.speetto-empty > .speetto-ticket-art { width: 100px; height: auto; margin: 0 auto 12px; }
 .scratch-area {
   position: relative;
   height: 150px;
-  border-radius: 20px;
+  border-radius: 14px;
   overflow: hidden;
-  background: #fff9ee;
+  background: #fffdf5;
+  outline: 1px solid #9dbbab;
 }
 .scratch-symbols {
   position: absolute;
   inset: 0;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: center;
   justify-items: center;
+  gap: 4px;
+  padding: 5px 8px;
 }
-.scratch-symbols span {
-  width: 92px;
-  height: 92px;
-  max-width: 90%;
-  border-radius: 24px;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.speetto-symbol {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 22%;
 }
-.scratch-symbols img {
-  width: 110px;
-  height: 110px;
-  max-width: none;
-}
+.scratch-symbols > .speetto-symbol { width: min(100%, 92px); }
+.speetto-symbol > img { display: block; width: 94%; height: 94%; object-fit: contain; }
 .scratch-area canvas {
   position: absolute;
   inset: 0;
@@ -2701,7 +2713,7 @@ em.ring::after {
 .shop-rules td, .shop-rules th { padding: 7px 0; border-bottom: 1px solid #f3eee8; }
 .scratch-ticket-number { max-width: 50%; overflow-wrap: anywhere; font-size: 12px; }
 .scratch-result.lost { color: #7c7383; }
-.speetto-history .speetto-ticket-row { width: 100%; display: grid; grid-template-columns: 14px 1fr auto; align-items: center; gap: 10px; min-height: 40px; border: 0; border-radius: 9px; padding: 8px 6px; background: transparent; font-size: 12px; text-align: left; }
+.speetto-history .speetto-ticket-row { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: clamp(4px, 1.8vw, 10px); min-height: 44px; border: 0; border-radius: 9px; padding: 8px 6px; background: transparent; font-size: 12px; text-align: left; }
 .speetto-history .speetto-ticket-row[aria-pressed="true"] { background: #ffe6df; }
 .speetto-ticket-row:focus-visible { outline: 3px solid #7556c4; outline-offset: 2px; }
 .speetto-ticket-row time { color: #7c7383; font-variant-numeric: tabular-nums; }

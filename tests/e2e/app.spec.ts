@@ -37,6 +37,36 @@ async function login(page: Page, username: string) {
   await expect(page.locator('.room-name').filter({ hasText: `${username}님` })).toBeVisible();
 }
 
+test('one waiting mascot stays through sign-in attempts and supports reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('**/api/auth/login', route => route.fulfill({
+    status: 401, json: { error: { message: '아이디 또는 비밀번호를 확인해 주세요.' } },
+  }));
+  await page.goto('/');
+  const scene = page.locator('.login-stage .game-motion');
+  await expect(scene).toHaveCount(1);
+  await expect(scene).toHaveAttribute('data-motion', /^login-wait-(bear|rabbit|fox|cat|puppy)$/);
+  const initial = (await scene.getAttribute('data-motion'))!;
+  const poster = scene.locator('img');
+  await expect(poster).toHaveAttribute('src', `/motions/stills/${initial}.svg`);
+  await expect.poll(() => poster.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect(scene.locator('svg')).toHaveCount(0);
+  await page.getByLabel('아이디', { exact: true }).fill('preview');
+  const password = page.getByLabel('비밀번호', { exact: true });
+  await password.fill('sample-password');
+  await page.getByRole('button', { name: '비밀번호 보기' }).click();
+  await expect(password).toHaveAttribute('type', 'text');
+  await expect(scene).toHaveAttribute('data-motion', initial);
+  await page.getByRole('button', { name: '예굼방 들어가기' }).click();
+  await expect(page.getByRole('alert')).toHaveText('아이디 또는 비밀번호를 확인해 주세요.');
+  await expect(scene).toHaveAttribute('data-motion', initial);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(scene.locator('.game-motion-stage')).toHaveAttribute('data-ready', '');
+  await expect(scene).toHaveAttribute('data-motion', initial);
+  await page.getByRole('button', { name: /먼저 체험해 보기/ }).click();
+  await expect(page.locator('.room-name')).toBeVisible();
+});
+
 test('mobile and desktop previews render all game screens without errors or overflow', async ({ page }) => {
   test.setTimeout(60000);
   const errors: string[] = [];

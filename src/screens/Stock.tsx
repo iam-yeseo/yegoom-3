@@ -1,6 +1,6 @@
 import { GameMotion } from "../components/GameMotion";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Character, Coin, Segmented, Toolbar } from "../components/UI";
+import { Coin, Segmented, Toolbar } from "../components/UI";
 import { anim, openSheet, pop, toast, useCountUp, useMountMotion, useOnChange } from "../motion";
 import { formatDate, formatDateTime, formatTime } from "../format";
 import { STOCK_RULES, stockInfo, tradeFee, type StockInfo } from "../../shared/stocks";
@@ -368,7 +368,7 @@ export function StockMarket({ client, orders, account, gold, onBack, go, onTrade
       <div className="stock closed">
         <div className="stock-hero closed">
           <Toolbar title="주식 시장" onBack={onBack} gold={view.gold} />
-          <div className="closed-moon"><Character artKey="moon" className="bob-slow" /></div>
+          <div className="closed-moon"><img src="/art/decor/sleeping-moon.svg" className="bob-slow" alt="" /></div>
           <div className="closed-copy">
             <h2>{closedLabel(market, view.serverTime)}</h2>
             <p>{market.nextTickAt ? `${formatDateTime(market.nextTickAt)} 개장` : `평일 ${formatTime("09:00")} 개장`}</p>

@@ -122,9 +122,30 @@
 .lotto-draw-summary { min-height: 52px; }
 .lotto-draw .draw { padding-bottom: 10px; gap: 10px; }
 .lotto-draw .text-button { font-size: 13px; }
-.speetto-result-symbols { display: flex; gap: 8px; }
-.speetto-result-symbols span { width: 76px; height: 76px; border-radius: 22px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
-.speetto-result-symbols img { width: 92px; height: 92px; max-width: none; }
+.speetto-result-counter {
+  display: grid;
+  place-items: center;
+  width: min(100%, 320px);
+  flex: none;
+  border-radius: 12px;
+  background: #f4eed8 url("/art/flat-shop/speetto/result-counter.svg") center / 100% 100% no-repeat;
+}
+.speetto-result-symbols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(4px, 1.8vw, 8px);
+  width: min(100%, 270px);
+  padding: 9px;
+  border: 2px dashed #c79b70;
+  border-radius: 15px;
+  background: #fff6dc;
+  box-sizing: border-box;
+}
+.speetto-result-symbols .speetto-symbol { width: 100%; }
+.speetto-result-dialog.won .speetto-result-symbols { background: #fff2ba; border-color: #bb8138; }
+.speetto-history-art { display: flex; align-items: center; justify-content: center; gap: 2px; }
+.speetto-history-art .speetto-symbol { width: clamp(19px, 5.6vw, 26px); }
+.speetto-history-art .speetto-ticket-art { width: 35px; height: 25px; }
 .speetto-result-dialog.won h2 { color: #c9533e; }
 .speetto-result-dialog.lost h2 { color: #7c7383; }
 

@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { KUJI_RULES, kujiCost } from "../../shared/balance";
 import type { KujiDraw, KujiGrade, KujiPurchase } from "../../shared/types";
 import { refusedByServer } from "../api";
-import { Avatar, PersonName, Toolbar, artSrc, honorific, useDisplayNameByIdLookup, useUsernameByIdLookup } from "../components/UI";
+import { Avatar, PersonName, Toolbar, honorific, useDisplayNameByIdLookup, useUsernameByIdLookup } from "../components/UI";
 import { formatTime } from "../format";
 import { anim, confetti, flipY, hop, openSheet, pop, reduced, sparkle } from "../motion";
 import { useShop } from "../shop";
@@ -65,7 +65,7 @@ function PurchaseSheet({ purchase, onClose }: { purchase: KujiPurchase; onClose:
     } else if (gradeIndex(best.grade) <= 2) sparkle(ticket);
   }, [done, purchase]);
   return <Sheet title="뽑은 쿠지" onClose={onClose}>
-    <div className="round-reaction-row">
+    <div className={`round-reaction-row kuji-result-counter${done && purchase.lastOne ? " kuji-result-last" : ""}`}>
       <span className="kuji-ticket-motion">{done && <ShopMotion key={purchase.requestId} name="kuji-ticket" />}</span>
       <p className="kuji-sheet-note">제{purchase.boardId}판 · {purchase.cells.length}장 · {purchase.cost.toLocaleString("ko-KR")}G 사용</p>
     </div>
@@ -170,7 +170,7 @@ export function Kuji({ onBack }: { onBack: () => void }) {
     </div> : <>
       <div className="pg-kuji-heading">
         <div><span>제{kuji.boardId}판 · 남은 쿠지</span><strong>{kuji.remaining}<small>/ {KUJI_RULES.size}</small></strong></div>
-        <img src={artSrc("drop")} alt="" />
+        <img src="/art/decor/kuji-drop.svg" alt="" />
       </div>
       <div className="pg-stack">
         <div className="pg-card pg-kuji-board" role="group" aria-label={`쿠지판 ${KUJI_RULES.size}장`}>

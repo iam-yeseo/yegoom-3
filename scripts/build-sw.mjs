@@ -25,7 +25,7 @@ function moduleFiles(entry) {
   visit(entry);
   return [...files];
 }
-const shell = new Set(['/', '/splash.js', '/register-sw.js', '/manifest.webmanifest', ...moduleFiles('index.html')]);
+const shell = new Set(['/', '/splash.js', '/register-sw.js', '/manifest.webmanifest', '/art/backgrounds/login-entrance.svg', ...moduleFiles('index.html')]);
 const entries = {}, entryFiles = {};
 const chunks = Object.entries(manifest).filter(([, chunk]) => chunk.isEntry || chunk.isDynamicEntry);
 for (const [key, chunk] of chunks) {
@@ -42,7 +42,9 @@ for (const file of (await walk(dir)).sort()) {
   if (path === '_headers' || path === 'sw.js') continue;
   const url = path === 'index.html' ? '/' : '/' + path;
   revisions[url] = createHash('sha256').update(await readFile(file)).digest('hex').slice(0, 16);
-  if (url.startsWith('/icons/') || url.startsWith('/claw/dolls/') || /^\/characters\/sprites\/[^/]+-idle\.webp$/.test(url)) shell.add(url);
+  const loginPoster = /^\/motions\/stills\/login-wait-[^/]+\.svg$/.test(url);
+  const clawDoll = /^\/claw\/dolls\/doll-\d+\.svg$/.test(url);
+  if (loginPoster || clawDoll || url.startsWith('/icons/') || /^\/characters\/sprites\/[^/]+-idle\.webp$/.test(url)) shell.add(url);
 }
 
 const worker = `

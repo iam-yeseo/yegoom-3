@@ -544,39 +544,32 @@ details:not(.shop-history-group) > summary::after {
   font-size: 29px;
   margin: 0 0 16px;
 }
-.login-characters {
+/* The transparent plaster in the entrance art picks up each mascot's wall color. */
+.login-stage {
+  --wall: #e3ede2;
   position: relative;
-  height: 190px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  margin: 0 -16px;
+  isolation: isolate;
+  overflow: hidden;
+  width: min(100%, 336px);
+  aspect-ratio: 480 / 272;
+  margin-inline: auto;
+  border: 2px solid #c2b69e;
+  border-radius: 26px 26px 16px 16px;
+  background: var(--wall) url("/art/backgrounds/login-entrance.svg") center / 100% 100% no-repeat;
 }
-.login-characters .character {
-  width: 145px;
-  height: 145px;
+.login-stage[data-mascot="rabbit"] { --wall: #e4edf0; }
+.login-stage[data-mascot="fox"] { --wall: #e6eaf4; }
+.login-stage[data-mascot="cat"] { --wall: #e2efeb; }
+.login-stage[data-mascot="puppy"] { --wall: #f1e6e7; }
+.login-stage > .game-motion {
   position: absolute;
-  bottom: 0;
-}
-.login-characters .character:nth-child(1) {
-  --sprite-delay: 0s;
-  left: -8px;
-  bottom: 4px;
-  transform: rotate(-8deg);
-}
-.login-characters .character:nth-child(2) {
-  --sprite-delay: -0.6s;
-  width: 190px;
-  height: 190px;
+  z-index: 1;
+  bottom: 1.5%;
   left: 50%;
-  margin-left: -95px;
-  z-index: 2;
-}
-.login-characters .character:nth-child(3) {
-  --sprite-delay: -1.2s;
-  right: -8px;
-  bottom: 4px;
-  transform: rotate(8deg);
+  width: auto;
+  height: 88%;
+  aspect-ratio: 1;
+  transform: translateX(-50%);
 }
 .login-hero h1 {
   font-size: 27px;
@@ -589,21 +582,6 @@ details:not(.shop-history-group) > summary::after {
   font-size: 14px;
   color: #7c7383;
   line-height: 1.5;
-}
-.login-spark {
-  position: absolute;
-  font-size: 25px;
-  color: #f2c94c;
-  top: 100px;
-}
-.spark-one {
-  left: 20px;
-}
-.spark-two {
-  right: 26px;
-  top: 70px;
-  color: #b9a3f0;
-  font-size: 20px;
 }
 .login-form {
   display: flex;
@@ -634,12 +612,6 @@ details:not(.shop-history-group) > summary::after {
   font-size: 12px;
   color: #7c7383;
   border-radius: 12px;
-}
-.login-footer {
-  text-align: center;
-  margin-top: 24px;
-  font-size: 11px;
-  color: #ada4b3;
 }
 /* Home is derived from the supplied game's tokens. */
 .prediction-page {
@@ -1183,21 +1155,6 @@ details:not(.shop-history-group) > summary::after {
   }
   .result-guess {
     font-size: 21px;
-  }
-  .login-characters .character:nth-child(1) {
-    left: -12px;
-    width: 130px;
-    height: 130px;
-  }
-  .login-characters .character:nth-child(3) {
-    right: -12px;
-    width: 130px;
-    height: 130px;
-  }
-  .login-characters .character:nth-child(2) {
-    width: 170px;
-    height: 170px;
-    margin-left: -85px;
   }
   .login-hero h1 {
     font-size: 25px;

@@ -356,7 +356,12 @@
   background: #fff2ec;
 }
 .pg-kuji-heading {
-  padding: 0 20px 14px;
+  margin: 0 16px 8px;
+  min-height: 128px;
+  padding: 24px 16px 22px;
+  border: 1px solid #dfba9c;
+  border-radius: 19px;
+  background: #fff2de url("/art/backgrounds/kuji-counter.svg") right bottom / cover no-repeat;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -369,7 +374,7 @@
 .pg-kuji-heading > div > span {
   font-size: 14px;
   font-weight: 600;
-  color: #7c7383;
+  color: #655459;
 }
 .pg-kuji-heading strong {
   font-size: 44px;
@@ -379,7 +384,7 @@
 }
 .pg-kuji-heading small {
   font-size: 18px;
-  color: #ada4b3;
+  color: #71616b;
   font-weight: 700;
   margin-left: 5px;
   letter-spacing: 0;
@@ -616,6 +621,17 @@
 .kuji-last-one b { background: #ffd866; color: #5c4300; }
 .kuji-last-one > small { margin-left: auto; color: #94700a; }
 .kuji-next-price { margin: 0; text-align: center; font-size: 13px; color: #7c7383; }
+.kuji-result-counter {
+  width: 100%;
+  min-height: 82px;
+  padding: 4px 14px;
+  border-radius: 16px;
+  background: #fff2de;
+}
+.kuji-result-counter.kuji-result-last {
+  background: #fff2cc url("/art/backgrounds/kuji-last-one.svg") center / cover no-repeat;
+}
+.kuji-result-counter .kuji-sheet-note { color: #695556; }
 .kuji-sheet-note { margin: 0; text-align: center; color: #7c7383; font-size: 14px; line-height: 1.6; }
 .kuji-reward-summary { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .kuji-reward-summary > span { background: #fff4cc; color: #94700a; padding: 8px 12px; border-radius: 14px; font-size: 14px; font-weight: 800; }
