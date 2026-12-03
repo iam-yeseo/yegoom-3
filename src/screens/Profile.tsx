@@ -164,7 +164,7 @@ export function Profile({
       <div className="screen-body stack">
         <section className="card mascot-picker" aria-labelledby="mascot-picker-title" aria-busy={mascotBusy}>
           <h2 id="mascot-picker-title">대표 캐릭터</h2>
-          <p>홈, 프로필, 랭킹, 상점과 내가 출제하는 기상·퇴근·행운점수 게임에 등장해요.</p>
+          <p>홈, 프로필, 랭킹, 상점과 내가 출제하는 기상·퇴근·행운점수 게임에 등장해요. 프로필 사진이 없으면 게임 속 내 아바타로도 보여요.</p>
           <div className="mascot-options">
             {SHOP_MASCOTS.map(choice => (
               <button key={choice} type="button" aria-pressed={choice === shopMascot} disabled={mascotBusy || busy}
@@ -184,7 +184,7 @@ export function Profile({
         <section className="card profile-editor" aria-busy={profileBusy}>
           <h2>프로필</h2>
           <div className="profile-photo-controls">
-            <Avatar representative username={username} mascot={shopMascot} size={68} />
+            <Avatar username={username} mascot={shopMascot} size={68} />
             <div>
               <input ref={photoInput} className="profile-photo-input" type="file" accept="image/*" aria-label="프로필 사진 선택" disabled={profileBusy || busy} onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) { setProfileError(""); setProfileMessage(""); setPhotoFile(file); } }} />
               <button type="button" disabled={profileBusy || busy} onClick={() => photoInput.current?.click()}>{profile?.photoVersion || profile?.photoUrl ? "사진 바꾸기" : "사진 고르기"}</button>
@@ -226,7 +226,7 @@ export function Profile({
               const date = dateLabel(entry.createdAt);
               const header = date !== lastDate;
               lastDate = date;
-              const icon = reasonIcon(entry.reason);
+              const icon = reasonIcon(entry.reason, entry.currency);
               return (
                 <div key={entry.id}>
                   {header && <h3 className="history-date">{date}</h3>}

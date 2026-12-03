@@ -172,7 +172,7 @@ function ScoreHistory({ entries, nextBefore, loading, onMore }: {
   return <section className="card ranking-history" aria-label="점수 획득 기록">
     <div className="card-head"><h2>점수 획득 기록</h2></div>
     {entries.length ? entries.map(entry => <HistoryRow key={entry.id}
-      leading={<Avatar representative mascot={entry.shopMascot} userId={entry.userId} username={entry.username} photoVersion={entry.photoVersion} size={32} nameFormat="plain" />}
+      leading={<Avatar mascot={entry.shopMascot} userId={entry.userId} username={entry.username} photoVersion={entry.photoVersion} size={32} nameFormat="plain" />}
       title={<><PersonName username={entry.username} fallback={entry.displayName} honorific={false} /><span className="ranking-history-game"> · {entry.label}</span></>}
       detail={formatDateTime(entry.createdAt)} amount={entry.amount} unit="점" />)
       : <p className="history-empty">아직 이 기간에 얻은 점수가 없어요</p>}
@@ -286,7 +286,7 @@ export function Ranking({
                   <span className="podium-rank" style={{ color: style.fg }}>
                     {player.rank}
                   </span>
-                  <Avatar representative mascot={player.shopMascot} userId={player.id} username={player.username} photoVersion={player.photoVersion} size={28} nameFormat="plain" />
+                  <Avatar mascot={player.shopMascot} userId={player.id} username={player.username} photoVersion={player.photoVersion} size={28} nameFormat="plain" />
                   <span className="podium-name">
                     <PersonName username={player.username} fallback={player.displayName} honorific={false} />
                   </span>
@@ -306,7 +306,7 @@ export function Ranking({
           {table.length ? table.map(row => (
             <div className="list-row" key={row.username}>
               <span className="rank-dot" style={{ background: badge[Math.min(row.rank, 3) - 1][0], color: badge[Math.min(row.rank, 3) - 1][1] }}>{row.rank}</span>
-              <Avatar representative mascot={row.shopMascot} userId={row.id} username={row.username} photoVersion={row.photoVersion} size={40} nameFormat="plain" />
+              <Avatar mascot={row.shopMascot} userId={row.id} username={row.username} photoVersion={row.photoVersion} size={40} nameFormat="plain" />
               <strong><PersonName username={row.username} fallback={row.displayName} honorific={false} /></strong>
               <b>{row.weeklyScore.toLocaleString("ko-KR")}점</b>
             </div>
@@ -345,7 +345,7 @@ export function Ranking({
                 >
                   {row.rank}
                 </span>
-                <Avatar representative username={row.username} size={40} nameFormat="plain" />
+                <Avatar username={row.username} size={40} nameFormat="plain" />
                 <strong><PersonName username={row.username} fallback={row.displayName} honorific={false} /></strong>
                 <b>{row.score}점</b>
               </div>

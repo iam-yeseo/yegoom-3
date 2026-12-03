@@ -3,6 +3,7 @@ import {
   bingoBoardProblem, bingoLines, bingoTopicProblem, bingoWordsProblem, cleanBingoTopic, cleanBingoWord, firstBingoTurn, nextBingoTurn, settleBingoCall, type BingoSeat,
 } from '../shared/bingo';
 import { defaultCharacter, type ArtKey } from '../shared/characters';
+import { resolveShopMascot, type ShopMascot } from '../shared/shop-mascots';
 import type { BingoAction, BingoCall, BingoGameView, BingoPollResponse, BingoResponse, BingoState, BingoStatus, BingoSummary, CatchmindPlayer } from '../shared/types';
 import type { BingoWordMaker } from './bingo-ai';
 import { weekStart } from './rules';
@@ -19,7 +20,7 @@ interface GameRow {
   turn_id: string | null; turn_started_at: string | null; calls_json: string; created_at: string; started_at: string | null; ended_at: string | null;
 }
 interface BoardRow { user_id: string; cells_json: string; rank: number | null; points: number }
-interface PersonRow { id: string; username: string; display_name: string; character: ArtKey | null; photo_version: number | null; active: number; role: string }
+interface PersonRow { id: string; username: string; display_name: string; character: ArtKey | null; shop_mascot: ShopMascot | null; photo_version: number | null; active: number; role: string }
 interface Loaded { state: StateRow; game: GameRow | null; boards: BoardRow[]; people: Map<string, PersonRow> }
 
 export class BingoError extends Error {
@@ -42,7 +43,7 @@ async function load(db: D1Database): Promise<Loaded> {
   const game: GameRow | null = row.id ? row : null;
   const [boards, people] = await Promise.all([
     game ? db.prepare('SELECT user_id, cells_json, rank, points FROM bingo_boards WHERE game_id = ?').bind(game.id).all<BoardRow>().then(result => result.results) : [],
-    db.prepare(`SELECT id, username, display_name, character, active, role,
+    db.prepare(`SELECT id, username, display_name, character, shop_mascot, active, role,
       CASE WHEN EXISTS (SELECT 1 FROM user_photos WHERE user_id = users.id) THEN photo_version ELSE NULL END AS photo_version
       FROM users WHERE (role = 'player' AND active = 1) OR id IN (?, ?, ?) OR id IN (SELECT user_id FROM bingo_boards WHERE game_id = ?)`)
       .bind(state.leader_id, game?.leader_id ?? null, game?.turn_id ?? null, game?.id ?? null).all<PersonRow>().then(result => result.results),
@@ -50,7 +51,8 @@ async function load(db: D1Database): Promise<Loaded> {
   return { state, game, boards, people: new Map(people.map(person => [person.id, person])) };
 }
 const viewOf = (person: PersonRow | undefined): CatchmindPlayer | null => person
-  ? { id: person.id, username: person.username, displayName: person.display_name, photoVersion: person.photo_version, character: person.character ?? defaultCharacter(person.username) } : null;
+  ? { id: person.id, username: person.username, displayName: person.display_name, photoVersion: person.photo_version,
+    character: person.character ?? defaultCharacter(person.username), shopMascot: resolveShopMascot(person.shop_mascot, person.character) } : null;
 const seatsOf = ({ boards, people }: Loaded): BingoSeat[] => boards.map(board => ({
   userId: board.user_id, username: people.get(board.user_id)?.username ?? board.user_id, cells: JSON.parse(board.cells_json) as string[],
   rank: board.rank, active: playing(people.get(board.user_id)),

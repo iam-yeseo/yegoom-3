@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>SW전자 · 접이식 스마트폰</title>
+  <g stroke="#50435F" stroke-width="2.6">
+    <path d="m7 22 13-6 11 5 13-7 12 5v25l-12 6-13-5-12 6-12-5Z" fill="#C6B5E4"/>
+    <path d="m20 16-1 35 12-6V21Z" fill="#9A84C8"/>
+    <path d="m31 21 13-7v36l-13-5Z" fill="#E4D9F3"/>
+    <path d="m44 14 12 5v25l-12 6Z" fill="#9A84C8"/>
+    <path d="m8 22 12-6-1 35-12-5Z" fill="#E5E4F5"/>
+    <path d="m10 25 7-3-.6 23-7 3Z" fill="#B9C6E5" stroke="none"/>
+    <path d="m12 23 3-1m-3 24 2-.5" stroke="#675579" stroke-width="1.7"/>
+    <path d="m11 30 4-5m18 2 7-4" stroke="#FFF7E7" stroke-width="2"/>
+    <path d="m49 35 3 1" stroke="#EADFF8"/>
+  </g>
+</svg>

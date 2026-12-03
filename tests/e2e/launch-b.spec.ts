@@ -219,6 +219,9 @@ test('real profile crop respects EXIF, shares nickname and photo, and deletes ba
     const result = page.locator('.result-list .result-card').filter({ hasText: '해피민님' });
     await expect(result.locator('img.avatar-photo')).toHaveAttribute('src', url);
     for (const width of [390, 560]) await capture(page, 'authenticated', 'result', width, info);
+    const representative = (await snapshot(page)).user.shopMascot;
+    await result.locator('img.avatar-photo').dispatchEvent('error');
+    await expect(result.locator('.avatar-portrait')).toHaveAttribute('src', `/motions/portraits/${representative}.svg`);
     expect(JSON.stringify(await snapshot(page))).not.toContain('data:image/');
     await noApiCache(page);
     const anonymous = await browser.newContext();

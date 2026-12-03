@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>더워스쿨 · 땀 흘리는 학사모</title>
+  <g stroke="#624740" stroke-width="2.6">
+    <path d="M22 17q-4-4 0-9m10 7q-4-5 0-10" stroke="#D98965"/>
+    <path d="M17 34v10q12 10 28 0V32" fill="#D87C67"/>
+    <path d="m6 28 25-10 26 9-25 12Z" fill="#F2AA89"/>
+    <path d="m32 26 18 5v11" />
+    <path d="M50 40q-4 4-3 9l6-1q1-5-3-8Z" fill="#F8CC75"/>
+    <path d="M12 39q-6 7-5 10 1 4 5 4 6-1 5-5 0-3-5-9Z" fill="#9ACFD9"/>
+    <path d="M25 42h2m8 0h2" stroke-width="3"/>
+  </g>
+</svg>

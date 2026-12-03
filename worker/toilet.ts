@@ -1,5 +1,6 @@
 import { PLAY_RULES, TOILET_RULES, playWindow } from '../shared/balance';
 import { defaultCharacter, type ArtKey } from '../shared/characters';
+import { resolveShopMascot, type ShopMascot } from '../shared/shop-mascots';
 import {
   burstChance, bursts, nextToiletOpen, nextToiletTurn, previousToiletWindow, toiletOrder, toiletResults, toiletSlots, toiletTurn, toiletWindow, type ToiletWindow,
 } from '../shared/toilet';
@@ -17,7 +18,7 @@ interface RoundRow {
   id: string; round_date: string; half: 'am' | 'pm'; order_json: string; slots: number; pushes_json: string; push_count: number;
   turn: number | null; turn_started_at: string | null; status: 'playing' | 'burst'; loser_id: string | null; results_json: string | null; created_at: string; ended_at: string | null;
 }
-interface PersonRow { id: string; username: string; display_name: string; character: ArtKey | null; photo_version: number | null; active: number; role: string }
+interface PersonRow { id: string; username: string; display_name: string; character: ArtKey | null; shop_mascot: ShopMascot | null; photo_version: number | null; active: number; role: string }
 interface Loaded { current: ToiletWindow | null; previous: ToiletWindow; rows: Map<string, RoundRow>; people: Map<string, PersonRow> }
 
 export class ToiletError extends Error {
@@ -27,7 +28,7 @@ const changed = () => new ToiletError(409, 'CHANGED', '그사이에 변기 상�
 const playing = (person: PersonRow | undefined) => !!person && person.active === 1 && person.role === 'player';
 const iso = (time: number) => new Date(time).toISOString();
 const ROUND_COLUMNS = 'id, round_date, half, order_json, slots, pushes_json, push_count, turn, turn_started_at, status, loser_id, results_json, created_at, ended_at';
-const PEOPLE = `SELECT id, username, display_name, character, active, role,
+const PEOPLE = `SELECT id, username, display_name, character, shop_mascot, active, role,
   CASE WHEN EXISTS (SELECT 1 FROM user_photos WHERE user_id = users.id) THEN photo_version ELSE NULL END AS photo_version FROM users`;
 
 /** This round and the one before it, every active player, and anyone either round names. Two queries. */
@@ -39,7 +40,8 @@ async function load(db: D1Database, now: number): Promise<Loaded> {
   return { current, previous, rows: new Map(rounds.results.map(row => [row.id, row])), people: new Map(people.results.map(person => [person.id, person])) };
 }
 const viewOf = (person: PersonRow | undefined): CatchmindPlayer | null => person
-  ? { id: person.id, username: person.username, displayName: person.display_name, photoVersion: person.photo_version, character: person.character ?? defaultCharacter(person.username) } : null;
+  ? { id: person.id, username: person.username, displayName: person.display_name, photoVersion: person.photo_version,
+    character: person.character ?? defaultCharacter(person.username), shopMascot: resolveShopMascot(person.shop_mascot, person.character) } : null;
 
 /** A round as the rules see it, stored or not. */
 interface Round {

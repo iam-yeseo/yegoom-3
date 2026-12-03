@@ -1,6 +1,7 @@
 import { CATCHMIND_RULES, PLAY_RULES, playClosed, playWindow, scoreCounts } from '../shared/balance';
 import { catchmindImageSizeProblem, catchmindKey, catchmindWordProblem, cleanCatchmindWord } from '../shared/catchmind';
 import { defaultCharacter, type ArtKey } from '../shared/characters';
+import { resolveShopMascot, type ShopMascot } from '../shared/shop-mascots';
 import type { CatchmindAction, CatchmindGalleryResponse, CatchmindPlayer, CatchmindPollResponse, CatchmindResponse, CatchmindState, CatchmindSummary } from '../shared/types';
 import { hashToken } from './crypto';
 import { kstDate, kstTimestamp, weekStart } from './rules';
@@ -120,9 +121,10 @@ export function validateDrawing(value: unknown): string {
 async function players(db: D1Database, ids: Iterable<string | null | undefined>): Promise<Map<string, CatchmindPlayer>> {
   const unique = [...new Set([...ids].filter((id): id is string => Boolean(id)))];
   if (!unique.length) return new Map();
-  const { results } = await db.prepare(`SELECT id, username, display_name, character, CASE WHEN EXISTS (SELECT 1 FROM user_photos WHERE user_id = users.id) THEN photo_version ELSE NULL END AS photo_version FROM users WHERE id IN (${unique.map(() => '?').join(',')})`).bind(...unique)
-    .all<{ id: string; username: string; display_name: string; character: ArtKey | null; photo_version: number | null }>();
-  return new Map(results.map(row => [row.id, { id: row.id, username: row.username, displayName: row.display_name, photoVersion: row.photo_version, character: row.character ?? defaultCharacter(row.username) }]));
+  const { results } = await db.prepare(`SELECT id, username, display_name, character, shop_mascot, CASE WHEN EXISTS (SELECT 1 FROM user_photos WHERE user_id = users.id) THEN photo_version ELSE NULL END AS photo_version FROM users WHERE id IN (${unique.map(() => '?').join(',')})`).bind(...unique)
+    .all<{ id: string; username: string; display_name: string; character: ArtKey | null; shop_mascot: ShopMascot | null; photo_version: number | null }>();
+  return new Map(results.map(row => [row.id, { id: row.id, username: row.username, displayName: row.display_name, photoVersion: row.photo_version,
+    character: row.character ?? defaultCharacter(row.username), shopMascot: resolveShopMascot(row.shop_mascot, row.character) }]));
 }
 async function repairTurn(db: D1Database): Promise<void> {
   // Read paths only write for a stopped/missing current drawer. The condition
@@ -203,22 +205,16 @@ export async function readCatchmindSummary(db: D1Database): Promise<CatchmindSum
 }
 async function readState(db: D1Database, user: Actor, now: Date): Promise<{ catchmind: CatchmindState; version: number }> {
   const { turn, round } = await board(db);
-  const ids = [...new Set([round?.drawer_id, turn.drawer_id, round?.winner_id, round?.successor_id].filter((id): id is string => Boolean(id)))];
-  const profiles = ids.length ? (await db.prepare(`SELECT id, username, display_name, character,
-    CASE WHEN EXISTS (SELECT 1 FROM user_photos WHERE user_id = users.id) THEN photo_version ELSE NULL END AS photo_version
-    FROM users WHERE id IN (${ids.map(() => '?').join(', ')})`).bind(...ids)
-    .all<{ id: string; username: string; display_name: string; character: ArtKey | null; photo_version: number | null }>()).results : [];
-  const people = new Map(profiles.map(row => [row.id, { id: row.id, username: row.username, displayName: row.display_name,
-    photoVersion: row.photo_version, character: row.character ?? defaultCharacter(row.username) }]));
+  const people = await players(db, [round?.drawer_id, turn.drawer_id, round?.winner_id, round?.successor_id]);
   const drawer = people.get(round?.drawer_id ?? '') ?? null;
   const next = people.get(turn.drawer_id ?? '') ?? null;
   const winner = people.get(round?.winner_id ?? '') ?? null;
   const skipTime = round?.status === 'ended' && round.ended_at ? Date.parse(round.ended_at) + CATCHMIND_RULES.skipAfterMs : NaN;
   const skipAvailableAt = Number.isFinite(skipTime) ? new Date(skipTime).toISOString() : null;
   const playing = user.role === 'player'; const author = playing && round?.drawer_id === user.id;
-  const guesses = round ? (await db.prepare(`SELECT g.id, g.answer, g.correct, g.created_at, u.id AS player_id, u.username, u.display_name, u.character, CASE WHEN EXISTS (SELECT 1 FROM user_photos WHERE user_id = u.id) THEN u.photo_version ELSE NULL END AS photo_version
+  const guesses = round ? (await db.prepare(`SELECT g.id, g.answer, g.correct, g.created_at, u.id AS player_id, u.username, u.display_name, u.character, u.shop_mascot, CASE WHEN EXISTS (SELECT 1 FROM user_photos WHERE user_id = u.id) THEN u.photo_version ELSE NULL END AS photo_version
     FROM catchmind_guesses g JOIN users u ON u.id = g.player_id WHERE g.round_id = ? ORDER BY g.sequence`)
-    .bind(round.id).all<{ id: string; answer: string; correct: number; created_at: string; player_id: string; username: string; display_name: string; character: ArtKey | null; photo_version: number | null }>()).results : [];
+    .bind(round.id).all<{ id: string; answer: string; correct: number; created_at: string; player_id: string; username: string; display_name: string; character: ArtKey | null; shop_mascot: ShopMascot | null; photo_version: number | null }>()).results : [];
   const letters = round ? Array.from(round.normalized_word) : [];
   return { version: turn.version, catchmind: {
     turn: next,
@@ -233,7 +229,8 @@ async function readState(db: D1Database, user: Actor, now: Date): Promise<{ catc
       hint: round.wrong_count >= CATCHMIND_RULES.hintAfter ? { firstCharacter: letters[0]!, length: letters.length } : null,
       winner, winnerScored: winnerScored(round), endReason: round.end_reason, publishedAt: round.published_at, endedAt: round.ended_at,
       guesses: guesses.map(guess => ({ id: guess.id, answer: guess.answer, correct: Boolean(guess.correct), createdAt: guess.created_at,
-        player: { id: guess.player_id, username: guess.username, displayName: guess.display_name, photoVersion: guess.photo_version, character: guess.character ?? defaultCharacter(guess.username) } })) } : null,
+        player: { id: guess.player_id, username: guess.username, displayName: guess.display_name, photoVersion: guess.photo_version,
+          character: guess.character ?? defaultCharacter(guess.username), shopMascot: resolveShopMascot(guess.shop_mascot, guess.character) } })) } : null,
     canClaim: playing && !turn.drawer_id && !round,
     // Role and round only. The 23:50 close is time, not board data: it travels
     // as the response's `play` window (and mutate() still enforces it), so a

@@ -260,7 +260,7 @@ function ResultCards({ id, results, username, demo }: { id: GameId; results: Gam
     return <article className="card result-card" key={result.playerId}>
       <div className="result-player">
         <span className={`rank-badge ${result.isFirst ? "first" : ""}`}>{rank}</span>
-        <Avatar username={result.username} userId={result.playerId} photoVersion={result.photoVersion} artKey={demo ? undefined : result.character} size={46} />
+        <Avatar username={result.username} userId={result.playerId} photoVersion={result.photoVersion} mascot={result.shopMascot} artKey={demo ? undefined : result.character} size={46} />
         <div className="result-name">
           <strong><PersonName username={result.username} fallback={result.displayName} />{result.username === username ? " (나)" : ""}</strong>
           <span>{differenceText(id, result.difference)}</span>
@@ -285,7 +285,7 @@ function HistoryRound({ id, round, username, demo }: { id: GameId; round: GameHi
         const rank = rankOf(round.results, result);
         return <div className={`history-result${result.username === username ? " me" : ""}`} key={result.playerId}>
           <span className={`rank-badge ${result.isFirst ? "first" : ""}`}>{rank}</span>
-          <Avatar username={result.username} userId={result.playerId} photoVersion={result.photoVersion} artKey={demo ? undefined : result.character} size={32} />
+          <Avatar username={result.username} userId={result.playerId} photoVersion={result.photoVersion} mascot={result.shopMascot} artKey={demo ? undefined : result.character} size={32} />
           <span className="history-result-name">
             <strong><PersonName username={result.username} fallback={result.displayName} honorific={false} />{result.username === username ? " (나)" : ""}</strong>
             <small>{differenceText(id, result.difference)}</small>

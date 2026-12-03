@@ -40,7 +40,7 @@ import { BINGO_RULES, FEATURES, PLAY_RULES, isArcadeGame, nextPredictionOpenAt, 
 export interface Env { DB: D1Database; ASSETS: Fetcher; STOCK_SEED_SECRET?: string; ANTHROPIC_API_KEY?: string; OPENAI_API_KEY?: string }
 interface UserRow { id: string; username: string; display_name: string; password_hash: string; role: 'player' | 'admin'; active: number; shop_mascot: ShopMascot | null; character: ArtKey | null; photo_version: number | null; notices_read_json?: string | null }
 interface RoundRow { answer: string | null; hint: string; reveal_at: number | null; revealed_at: number | null; settings_json: string | null }
-interface PredictionRow { player_id: string; username: string; display_name: string; value: string; character: ArtKey | null; photo_version: number | null }
+interface PredictionRow { player_id: string; username: string; display_name: string; value: string; character: ArtKey | null; shop_mascot: ShopMascot | null; photo_version: number | null }
 interface ProfileRow { id: string; username: string; display_name: string; shop_mascot: ShopMascot | null; role: 'player' | 'admin'; active: number; character: ArtKey | null; photo_version: number | null }
 interface BootstrapProfile extends ProfileRow { gold: number; weeklyScore: number; lottoTickets: number; speettoTickets: number; tagTickets: number; tag_grade: NicknameTagGrade | null; tag_text: string | null }
 interface UnsettledRound extends RoundRow { game_id: GameId; round_date: string }
@@ -220,7 +220,7 @@ const answerCounts = (round: { round_date: string; revealed_at: number | null; r
   scoreCounts(round.round_date, round.revealed_at ?? round.reveal_at ?? Number.POSITIVE_INFINITY);
 
 async function roundResults(db: D1Database, id: GameId, date: string, answer: string, rules: PredictionRules, counted: boolean): Promise<GameResult[]> {
-  const rows = (await db.prepare(`SELECT p.player_id, u.username, u.display_name, p.value, u.character,
+  const rows = (await db.prepare(`SELECT p.player_id, u.username, u.display_name, p.value, u.character, u.shop_mascot,
     CASE WHEN EXISTS (SELECT 1 FROM user_photos WHERE user_id = u.id) THEN u.photo_version ELSE NULL END AS photo_version
     FROM predictions p JOIN users u ON u.id = p.player_id
     WHERE p.game_id = ? AND p.round_date = ? AND u.role = 'player' AND u.username != ?
@@ -235,7 +235,8 @@ function calculateResults(rows: PredictionRow[], id: GameId, answer: string, rul
     const isFirst = difference === closest;
     const participationGold = rules.participationGold;
     const firstGold = isFirst ? rules.firstGold : 0;
-    return { playerId: row.player_id, username: row.username, displayName: row.display_name, character: row.character ?? defaultCharacter(row.username), photoVersion: row.photo_version,
+    return { playerId: row.player_id, username: row.username, displayName: row.display_name, character: row.character ?? defaultCharacter(row.username),
+      shopMascot: resolveShopMascot(row.shop_mascot, row.character), photoVersion: row.photo_version,
       value: row.value, difference, score: counted ? predictionPointsForRules(rules, difference) : 0, isFirst,
       participationGold, firstGold, gold: participationGold + firstGold };
   }).sort((left, right) => left.difference - right.difference);
@@ -256,7 +257,7 @@ async function settlePublishedRounds(db: D1Database, now: Date): Promise<void> {
   // JSON keys keep the captured round set stable without exceeding D1's bound
   // parameter limit after a long absence. No per-round database calls are needed.
   const predictions = (await db.prepare(`SELECT p.game_id, p.round_date, p.player_id, p.value,
-      u.username, u.display_name, u.character, NULL AS photo_version
+      u.username, u.display_name, u.character, u.shop_mascot, NULL AS photo_version
     FROM predictions p JOIN users u ON u.id = p.player_id
     WHERE (p.game_id, p.round_date) IN (
       SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?)
@@ -332,7 +333,7 @@ async function readGames(db: D1Database, user: UserRow, ids: readonly GameId[], 
       FROM selected s LEFT JOIN game_rounds r ON r.game_id = s.game_id AND r.round_date = ?`)
       .bind(...ids.flatMap(id => [id, JSON.stringify(defaultPredictionRules(id))]), date, date, date)
       .all<RoundRow & { game_id: GameId; luck_photo_version: number | null }>(),
-    db.prepare(`SELECT p.game_id, p.player_id, p.value, u.username, u.display_name, u.role, u.character,
+    db.prepare(`SELECT p.game_id, p.player_id, p.value, u.username, u.display_name, u.role, u.character, u.shop_mascot,
         CASE WHEN photo.user_id IS NOT NULL THEN u.photo_version ELSE NULL END AS photo_version
       FROM predictions p JOIN users u ON u.id = p.player_id LEFT JOIN user_photos photo ON photo.user_id = u.id
       WHERE p.game_id IN (${ids.map(() => '?').join(', ')}) AND p.round_date = ? ORDER BY p.updated_at, p.player_id`)

@@ -65,13 +65,14 @@ function Badge({ stock, big }: { stock: StockQuote; big?: boolean }) {
   if (!tag) return null;
   return <em ref={ref} className={`${tag.className} ${big ? "big" : ""}`}>{tag.label}</em>;
 }
-/** The company logo (public/stocks/<ticker>.webp) on its pastel circle. If the
+/** The flat company mark on its pastel circle. If the
  * image cannot load, the ticker's two letters stay visible instead. */
 export function StockBadge({ stock, size = "row", gray }: { stock: StockInfo; size?: "row" | "detail" | "small"; gray?: boolean }) {
-  const [failed, setFailed] = useState(false);
+  const [failedTicker, setFailedTicker] = useState<StockInfo["ticker"] | null>(null);
+  const failed = failedTicker === stock.ticker;
   return (
     <span className={`stock-badge ${size} ${gray ? "gray" : ""} ${failed ? "" : "logo"}`} style={gray ? undefined : { background: stock.tint, color: stock.ink }} aria-hidden="true">
-      {failed ? stock.badge : <img src={`/stocks/${stock.ticker}.webp`} alt="" draggable={false} decoding="async" onError={() => setFailed(true)} />}
+      {failed ? stock.badge : <img src={`/art/stocks/${stock.ticker}.svg`} alt="" draggable={false} decoding="async" onError={() => setFailedTicker(stock.ticker)} />}
     </span>
   );
 }

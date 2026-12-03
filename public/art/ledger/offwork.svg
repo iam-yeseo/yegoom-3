@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <title>퇴근 가방</title>
+  <g stroke="#5B4247" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path fill="#C58C72" d="M16 14v-4q0-4 4-4h8q4 0 4 4v4h-4v-3q0-1-1-1h-6q-1 0-1 1v3z"/>
+    <rect x="5" y="13" width="38" height="27" rx="5" fill="#D89C78"/>
+    <path fill="#F3BE95" d="M10 13h28q5 0 5 5v5q-9 4-19 4T5 23v-5q0-5 5-5z"/>
+    <rect x="20.5" y="23" width="7" height="7.5" rx="2" fill="#FFDB86" stroke-width="1.8"/>
+    <path d="M10.2 33.5v2.3h4.2m23.6-2.3v2.3h-4.2" fill="none" stroke="#B47C67" stroke-width="1.8"/>
+  </g>
+</svg>

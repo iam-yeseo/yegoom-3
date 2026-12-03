@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <title>도전과제 메달</title>
+  <g stroke="#5B4048" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path fill="#B794C6" d="m15 24-5 18 7-3 3.5 4.5 5-18zm17-.5 6.5 17.3-6.7-2.2-3.6 4.6-6.4-17.7z"/>
+    <circle cx="24" cy="18" r="14" fill="#F2AF62"/>
+    <circle cx="24" cy="18" r="10.4" fill="#FFE39A" stroke="#BE824F" stroke-width="1.6"/>
+    <path fill="#EBA55C" stroke="#9A694E" stroke-width="1.4" d="m24 10.9 2.1 4.1 4.7.7-3.4 3.3.8 4.8-4.2-2.2-4.2 2.2.8-4.8-3.4-3.3 4.7-.7z"/>
+  </g>
+</svg>

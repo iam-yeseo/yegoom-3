@@ -622,7 +622,7 @@ function Room({ data, evening, jumpRequest, onJumpDone, go, unreadNotices }: {
     <div className={`room ${evening ? "evening" : ""}`}>
       <div className="room-top">
         <span className="room-identity">
-          <Avatar representative username={data.username} userId={data.userId} photoVersion={self?.photoVersion} mascot={chosen} size={32} />
+          <Avatar username={data.username} userId={data.userId} photoVersion={self?.photoVersion} mascot={chosen} size={32} />
           <span className="room-identity-text">
             <span className="room-name"><PersonName username={data.username} fallback={data.displayName} /></span>
           </span>
@@ -745,7 +745,7 @@ export function Home({ data, go, unreadNotices = 0, mystery = false }: { data: H
                 <span className="rank-dot" style={{ background: badgeBg, color: badgeFg }}>
                   {player.rank}
                 </span>
-                <Avatar representative username={player.username} userId={player.id} photoVersion={player.photoVersion} mascot={player.shopMascot} size={46} nameFormat="plain" />
+                <Avatar username={player.username} userId={player.id} photoVersion={player.photoVersion} mascot={player.shopMascot} size={46} nameFormat="plain" />
                 <span className="ranking-preview-main">
                   <span>
                     <strong><PersonName username={player.username} fallback={player.displayName} honorific={false} /></strong>

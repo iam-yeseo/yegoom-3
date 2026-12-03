@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>휴장이 표시된 탁상 달력</title>
+  <ellipse cx="48" cy="80" rx="33" ry="4" fill="#D3DBCB"/>
+  <g transform="rotate(-6 48 48)" stroke="#514047" stroke-width="3">
+    <path d="M23 26h43l11 46a4 4 0 0 1-4 5H21Z" fill="#ABCABD"/>
+    <rect x="19" y="23" width="55" height="51" rx="6" fill="#F0DCAC"/>
+    <rect x="19" y="20" width="55" height="51" rx="6" fill="#FFFAE9"/>
+    <path d="M19 34v-8a6 6 0 0 1 6-6h43a6 6 0 0 1 6 6v8Z" fill="#89BEB0"/>
+    <path d="M31 22v-7m30 7v-7" stroke-width="4"/>
+    <g fill="#DCCEB0" stroke="none">
+      <rect x="26" y="41" width="8" height="6" rx="2"/><rect x="39" y="41" width="8" height="6" rx="2"/>
+      <rect x="26" y="53" width="8" height="6" rx="2"/>
+    </g>
+    <circle cx="59" cy="54" r="13" fill="#F4AB96"/>
+    <path d="M56 50v8m6-8v8" stroke-width="3.5"/>
+  </g>
+</svg>

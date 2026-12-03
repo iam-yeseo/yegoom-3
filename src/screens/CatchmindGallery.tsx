@@ -10,7 +10,7 @@ const emptyMessage = "아직 완성된 그림이 없어요. 첫 그림의 주인
 
 function Person({ player, demo }: { player: CatchmindPlayer; demo: boolean }) {
   const displayNameOf = useDisplayNameLookup();
-  return <span className="cm-history-person"><Avatar username={player.username} userId={player.id} photoVersion={player.photoVersion}
+  return <span className="cm-history-person"><Avatar username={player.username} userId={player.id} photoVersion={player.photoVersion} mascot={player.shopMascot}
     artKey={demo ? undefined : player.character} size={28} /><PersonName username={player.username} fallback={player.displayName} /></span>;
 }
 function Details({ round, demo }: { round: CatchmindGalleryRound; demo: boolean }) {
