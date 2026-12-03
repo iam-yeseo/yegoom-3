@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="238" viewBox="0 0 560 238" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>햇살이 들어온 아침 침실</title>
+<g id="bedroom"><path fill="#FFF0D8" d="M0 0h560v238H0z"/>
+    <path fill="#D4C0A3" d="M0 153h560v15H0z"/><path fill="#EAD5AE" d="M0 167h560v71H0z"/>
+    <path d="M0 184h560M0 215h560m-459-30-15 30m130-47-6 16m198 31 10 23m64-70 9 16" stroke="#D5BD99" stroke-width="2"/>
+    <path d="M129 206q2-7 12-7h273q12 0 16 6l7 14q2 6-8 6H122q-7 0-4-5Z" fill="#ECE7C7"/>
+    <path d="m129 216 5-9m285 0 4 9" stroke="#B6C4AB" stroke-width="3"/>
+  </g>
+  <g id="window">
+    <rect x="17" y="19" width="143" height="106" rx="11" fill="#FFDEAE" stroke="#AD9E8B" stroke-width="3"/>
+    <rect x="23" y="25" width="131" height="93" rx="6" fill="#B4DADE"/>
+      <circle cx="109" cy="52" r="17" fill="#FFE4A2"/>
+      <path d="M31 87q12-9 25-4 9-10 20-8 8 1 14 7h18q5 1 7 5" fill="#F6F4DC"/>
+      <path d="M51 101q8-4 16-2 8-6 17-4 4 0 10 5" fill="#E6EFE4"/>
+    <path d="M89 25v93M24 80h129" stroke="#FFDEAE" stroke-width="5"/>
+    <path d="M12 23h154" stroke="#AD9E8B" stroke-width="5"/>
+    <path d="M14 24h31q-4 39-18 57l5 32q-10 4-20-1Zm149 0h-29q2 38 16 57l-4 31q9 4 18-1Z" fill="#E8B3A2" stroke="#C8978B" stroke-width="2.3"/>
+    <path d="m15 80 13 1m122 0 13-2M34 30q-2 25-12 42m123-41q1 25 10 38" stroke="#C8978B" stroke-width="2.2"/>
+    <rect x="13" y="119" width="151" height="8" rx="3" fill="#FFDEAE" stroke="#AD9E8B" stroke-width="2"/>
+  </g>
+  <g id="moon-print" stroke="#AD9E8B" stroke-width="2.2">
+    <path d="m393 46 17-17 19 17"/><rect x="387" y="44" width="47" height="56" rx="4" fill="#CDA885"/>
+    <rect x="392" y="49" width="37" height="46" rx="2" fill="#FAECD1"/>
+    <path d="M398 85q9-12 14-9 7-15 13-9v23h-27Z" fill="#B6C4AB" stroke="none"/>
+    <circle cx="404" cy="62" r="5" fill="#EEC58D" stroke="none"/>
+  </g>
+  <g id="bedside-light" stroke="#AD9E8B" stroke-width="2.5">
+    <ellipse cx="496" cy="187" rx="38" ry="5" fill="#D5BD99" stroke="none"/>
+    <path d="M468 151h51v28l-3 6h-3v-17h-36v17h-6Z" fill="#CDA885"/>
+    <rect x="464" y="147" width="59" height="10" rx="4" fill="#FFDEAE"/>
+    <circle cx="494" cy="162" r="2" fill="#AD9E8B" stroke="none"/>
+    <path d="M493 147v-25" stroke-width="4"/><path d="M479 147q3-6 14-6 13 0 16 6Z" fill="#CDA885"/>
+    <path d="M478 93h31l13 34q-28 7-58-1Z" fill="#EED6AF"/>
+    <path d="m481 98-5 22m29-22 5 22" stroke-opacity=".5"/>
+  </g>
+</svg>

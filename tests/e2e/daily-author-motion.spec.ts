@@ -4,6 +4,9 @@ test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
 
 const scene = (page: Page) => page.locator('.prediction-page .game-motion');
 async function expectScene(page: Page, name: string) {
+  const [action] = name.split('-');
+  const background = new URL(`/art/predictions/${action}.svg`, page.url()).href;
+  await expect(page.locator('.prediction-backdrop')).toHaveCSS('background-image', `url("${background}")`);
   const poster = scene(page).locator('img');
   await expect(poster).toHaveAttribute('src', `/motions/stills/daily-${name}.svg`);
   await expect.poll(() => poster.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);

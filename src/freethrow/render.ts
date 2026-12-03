@@ -39,7 +39,7 @@ export interface Scene {
   rimShake: number;
   netAge: number | null;
 }
-export const BALL_SRC = "/freethrow/ball.webp";
+export const BALL_SRC = "/art/sports/basketball.svg";
 export const restBall = (): BallState => ({ ball: { ...COURT.release }, offset: { x: 0, y: 0 }, spin: 0, alpha: 1 });
 export const restScene = (): Scene => ({ hand: restBall(), flying: [], rimShake: 0, netAge: null });
 

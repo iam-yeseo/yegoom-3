@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>빙판 위를 미끄러지는 컬링 스톤</title>
+<g id="ice-marks" stroke="#92BEC8" stroke-width="3">
+  <path d="m17 63 11-3m-13 12 16-4m3 8 6-2"/>
+</g>
+<g id="stone" transform="rotate(-10 51 50)" stroke="#413C48" stroke-width="3">
+  <path d="M26 46Q29 36 51 35q23 0 26 12l-1 11q-3 10-25 12-21-1-26-11z" fill="#AEB8BC"/>
+  <path d="M26 54q7 8 26 8 17 0 24-8" stroke="#6D7885"/>
+  <ellipse cx="51" cy="46" rx="24" ry="10.5" fill="#DDE1DB"/>
+  <path d="M34 45q3-8 17-9 17 0 18 8-2 6-18 7-14 0-17-6Z" fill="#EC796A"/>
+  <path d="M46 40v-7q0-8 8-9l12-1q6 0 6 5t-6 5l-11 1v6q-4 3-9 0Z" fill="#F39177"/>
+  <path d="m55 27 10-1" stroke="#FAD4A9" stroke-width="2.4"/>
+</g>
+</svg>

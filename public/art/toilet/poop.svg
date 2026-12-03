@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+  <title>웃는 동글이</title>
+  <g stroke="#4C3437" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+<g transform="translate(-15 -4) scale(1.16)"><path fill="#B56F51" d="M24 100Q30 84 49 80Q39 73 47 62Q52 54 67 50Q63 43 69 36Q77 28 87 27Q99 26 102 18Q105 10 96 8Q110 4 119 13Q132 28 116 47Q132 50 131 62Q132 70 124 76Q145 84 146 100Q149 123 126 131Q98 141 55 135Q27 132 21 119Q17 109 24 100Z"/>
+      <path d="M49 80Q79 90 124 76M67 50Q88 53 105 47" fill="none" stroke="#834A40" stroke-width="3"/>
+      <path d="M34 99Q38 93 45 91M54 66Q58 60 66 59" fill="none" stroke="#D89973" stroke-width="4"/>
+      <g fill="#4B3033" stroke="none"><ellipse cx="61" cy="103" rx="3.5" ry="5"/><ellipse cx="106" cy="103" rx="3.5" ry="5"/></g>
+      <path d="M74 108Q83 111 93 107Q91 121 84 121Q76 121 74 108Z" fill="#784039" stroke-width="2"/>
+      <path d="M79 117Q84 113 89 117Q85 124 79 117Z" fill="#F09982" stroke="none"/>
+      <g fill="#EF9785" stroke="none"><ellipse cx="49" cy="111" rx="8" ry="4.5"/><ellipse cx="118" cy="111" rx="8" ry="4.5"/></g></g>
+  </g>
+</svg>

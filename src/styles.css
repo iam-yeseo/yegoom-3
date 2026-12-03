@@ -638,8 +638,23 @@ details:not(.shop-history-group) > summary::after {
   gap: 3px;
   padding: 0 16px 12px;
 }
-.character-stage .prediction-mascot {
-  --game-motion-width: 218px;
+.prediction-backdrop {
+  position: relative;
+  width: min(100%, 440px);
+  aspect-ratio: 560 / 238;
+  overflow: hidden;
+  border-radius: 20px;
+  background-color: #e4dfd3;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+.prediction-backdrop > .prediction-mascot {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: auto;
+  height: 98%;
   aspect-ratio: 400 / 288;
 }
 .room-character-wrap {

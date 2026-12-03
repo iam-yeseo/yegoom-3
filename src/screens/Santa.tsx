@@ -301,7 +301,7 @@ function RunPanel({ recovering, state, admin, unfinished, starting, error, onSta
   else if (admin) body = <p className="santa-note">운영자는 배달에 참여하지 않아요. 친구들의 오늘 기록만 볼 수 있어요.</p>;
   else if (recovering || state.available) body = <>
     <div className="santa-head"><strong>{santaHalf(state.slot)} 배달</strong><small>굴뚝 1곳 {hitScore}점 · 모두 성공 +{perfectBonus}점 · 완료 {clearGold}G</small></div>
-    <img className="santa-hero" src="/santa/tile.webp" alt="" />
+    <img className="santa-hero" src="/art/tiles/santa.svg" alt="" />
     <button type="button" className="primary-button santa-start" onClick={onStart} disabled={starting}>{starting ? "썰매 준비 중…" : recovering ? "시작한 게임 열기" : "🛷 산타 출발!"}</button>
     <small className="santa-warn">출발하면 이번 시간의 기회를 써요. 끝까지 배달해야 기록돼요!</small>
   </>;
@@ -309,7 +309,7 @@ function RunPanel({ recovering, state, admin, unfinished, starting, error, onSta
     const perfect = run.hits === houses;
     body = <>
       <div className="santa-done">
-        <img src={run.hits >= houses / 2 ? "/santa/result.webp" : "/santa/oops.webp"} alt="" />
+        <img src={run.hits >= houses / 2 ? "/art/santa/result.svg" : "/art/santa/oops.svg"} alt="" />
         <div className="santa-head is-done"><strong>{perfect ? "완벽한 배달!" : `${run.hits}곳 배달 성공`}</strong>
           <small>{`${run.points ? `+${run.points}점 · ` : ""}+${run.gold}G 받았어요`}</small></div>
       </div>

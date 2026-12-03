@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="238" viewBox="0 0 560 238" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>달빛이 비치는 침실</title>
+<g id="bedroom"><path fill="#D4D6E5" d="M0 0h560v238H0z"/>
+    <path fill="#A9A5BE" d="M0 153h560v15H0z"/><path fill="#C7BED0" d="M0 167h560v71H0z"/>
+    <path d="M0 184h560M0 215h560m-459-30-15 30m130-47-6 16m198 31 10 23m64-70 9 16" stroke="#B5ABBE" stroke-width="2"/>
+    <path d="M129 206q2-7 12-7h273q12 0 16 6l7 14q2 6-8 6H122q-7 0-4-5Z" fill="#DBD1D9"/>
+    <path d="m129 216 5-9m285 0 4 9" stroke="#AAA7BD" stroke-width="3"/>
+  </g>
+  <g id="window">
+    <rect x="17" y="19" width="143" height="106" rx="11" fill="#D3C9DE" stroke="#9492A9" stroke-width="3"/>
+    <rect x="23" y="25" width="131" height="93" rx="6" fill="#7F91BC"/>
+      <path d="M113 38q-13 15 1 25 5 4 11 3-8 9-20 5-15-5-13-18 2-12 21-15Z" fill="#FFF0C6"/>
+      <path transform="translate(50 49) scale(0.666667)" fill="#EFEBD0" d="M0-6Q1-1 5 0Q1 1 0 6Q-1 1-5 0Q-1-1 0-6Z"/><path transform="translate(127 87) scale(0.55)" fill="#EFEBD0" d="M0-6Q1-1 5 0Q1 1 0 6Q-1 1-5 0Q-1-1 0-6Z"/><path transform="translate(75 69) scale(0.416667)" fill="#EFEBD0" d="M0-6Q1-1 5 0Q1 1 0 6Q-1 1-5 0Q-1-1 0-6Z"/>
+    <path d="M89 25v93M24 80h129" stroke="#D3C9DE" stroke-width="5"/>
+    <path d="M12 23h154" stroke="#9492A9" stroke-width="5"/>
+    <path d="M14 24h31q-4 39-18 57l5 32q-10 4-20-1Zm149 0h-29q2 38 16 57l-4 31q9 4 18-1Z" fill="#A8A6C5" stroke="#8989AA" stroke-width="2.3"/>
+    <path d="m15 80 13 1m122 0 13-2M34 30q-2 25-12 42m123-41q1 25 10 38" stroke="#8989AA" stroke-width="2.2"/>
+    <rect x="13" y="119" width="151" height="8" rx="3" fill="#D3C9DE" stroke="#9492A9" stroke-width="2"/>
+  </g>
+  <g id="moon-print" stroke="#9492A9" stroke-width="2.2">
+    <path d="m393 46 17-17 19 17"/><rect x="387" y="44" width="47" height="56" rx="4" fill="#B4A6B8"/>
+    <rect x="392" y="49" width="37" height="46" rx="2" fill="#DFDAE4"/>
+    <path d="M398 85q9-12 14-9 7-15 13-9v23h-27Z" fill="#AAA7BD" stroke="none"/>
+    <circle cx="404" cy="62" r="5" fill="#B2ACCB" stroke="none"/>
+  </g>
+  <g id="bedside-light" stroke="#9492A9" stroke-width="2.5">
+    <ellipse cx="496" cy="187" rx="38" ry="5" fill="#B5ABBE" stroke="none"/>
+    <path d="M468 151h51v28l-3 6h-3v-17h-36v17h-6Z" fill="#B4A6B8"/>
+    <rect x="464" y="147" width="59" height="10" rx="4" fill="#D3C9DE"/>
+    <circle cx="494" cy="162" r="2" fill="#9492A9" stroke="none"/>
+    <path d="M493 147v-25" stroke-width="4"/><path d="M479 147q3-6 14-6 13 0 16 6Z" fill="#B4A6B8"/>
+    <path d="M478 93h31l13 34q-28 7-58-1Z" fill="#F6DCA7"/>
+    <path d="m481 98-5 22m29-22 5 22" stroke-opacity=".5"/>
+  </g>
+</svg>

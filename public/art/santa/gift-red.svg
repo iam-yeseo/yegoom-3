@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44" stroke-linecap="round" stroke-linejoin="round">
+  <title>빨간 선물</title>
+  <g id="wrapped-box"><rect x="4" y="17" width="36" height="25" rx="4" fill="#D87565" stroke="#513747" stroke-width="2.2"/><rect x="2" y="14" width="40" height="9" rx="3" fill="#F49680" stroke="#513747" stroke-width="2.2"/><rect x="19.0" y="15" width="6.5" height="26.0" rx="1" fill="#FFE8B6"/></g>
+  <g id="bow"><path d="M21 14C13 14 6 10 8 5C11 0 19 5 22 13C25 5 32 0 35 4C39 10 29 14 23 14Z" fill="#FFE8B6" stroke="#513747" stroke-width="2"/><circle cx="22" cy="13" r="3.2" fill="#FFE8B6" stroke="#513747" stroke-width="1.7"/></g>
+</svg>

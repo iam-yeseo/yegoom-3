@@ -348,8 +348,10 @@ function PredictionHero({ game, gold, onBack, revealed = false, entered = game.a
   return <div className="prediction-hero">
     <Toolbar title={game.title} onBack={onBack} gold={gold} />
     <div className="character-stage">
-      <GameMotion className="prediction-mascot" name={`daily-${scene.action}-${mascot}`}
-        loop={scene.loop} still={scene.action === "wake" && openedRevealed.current} />
+      <div className="prediction-backdrop" style={{ backgroundImage: `url("/art/predictions/${scene.action}.svg")` }}>
+        <GameMotion className="prediction-mascot" name={`daily-${scene.action}-${mascot}`}
+          loop={scene.loop} still={scene.action === "wake" && openedRevealed.current} />
+      </div>
       <span className="author-pill" style={{ color: playerColor[game.authorUsername] }}>출제 {authorName}</span>
     </div>
   </div>;

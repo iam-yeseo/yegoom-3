@@ -9,7 +9,6 @@ import { formatTime, formatTimeSeconds } from "../format";
 import { arcadeTileText } from "../arcade/summary";
 import type { ArcadeSummary, BingoSummary, CatchmindSummary, ToiletSummary, ClawSummary, FreeThrowSummary, GameState, KujiSummary, LottoNotice, SantaSummary, SubwaySummary } from "../../shared/types";
 import { santaTileText, santaTileVisible } from "../santa/summary";
-import { SUBWAY_ART } from "../subway/art";
 import { subwayTileText } from "../subway/summary";
 import type { StockHomeSummary } from "../../shared/stock-types";
 import { STOCKS } from "../../shared/stocks";
@@ -173,7 +172,7 @@ function predictionRow(game: GameState, me: string): GameRow {
 }
 type DisplayNameLookup = (username: string, fallback?: string) => string;
 function catchmindRow(game: CatchmindSummary, me: string, displayNameOf: DisplayNameLookup): GameRow {
-  const row = { path: "/play/catchmind", name: "캐치마인드", icon: "bread" as const, right: "" };
+  const row = { path: "/play/catchmind", name: "캐치마인드", icon: "bread" as const, image: { src: "/art/tiles/catchmind.svg", tint: "#F9EBD9" }, right: "" };
   if (game.status === "idle") return {
     ...row, chip: "try", sub: game.turn ? `${honorific(displayNameOf(game.turn.username, game.turn.displayName))}의 그리기 차례` : "먼저 그리기를 맡아 보세요",
   };
@@ -196,7 +195,7 @@ function catchmindRow(game: CatchmindSummary, me: string, displayNameOf: Display
 }
 /** The bingo row: what the reader can do there right now. */
 export function bingoRow(game: BingoSummary, me: string, displayNameOf: DisplayNameLookup): GameRow {
-  const row = { path: "/play/bingo", name: "빙고", icon: "bunny" as const, image: { src: "/bingo/tile.webp", tint: "#FFF1D6" }, right: "" };
+  const row = { path: "/play/bingo", name: "빙고", icon: "bunny" as const, image: { src: "/art/tiles/bingo.svg", tint: "#FFF1D6" }, right: "" };
   const who = (person: { username: string; displayName: string } | null) => (person ? honorific(displayNameOf(person.username, person.displayName)) : "");
   if (game.status === "filling") return { ...row, chip: game.joined ? "open" : "try", sub: `「${game.topic}」 · ${game.joined ? `판 제출 완료 · ${game.players}명 참여` : "빙고판을 채워 주세요"}` };
   if (game.status === "playing") {
@@ -209,7 +208,7 @@ export function bingoRow(game: BingoSummary, me: string, displayNameOf: DisplayN
 }
 /** The 변기 폭파 row: whose turn it is in this half day's round, or how it ended. */
 export function toiletRow(game: ToiletSummary, me: string, displayNameOf: DisplayNameLookup): GameRow {
-  const row = { path: "/play/toilet", name: "변기 폭파", icon: "monkey" as const, image: { src: "/toilet/tile.webp", tint: "#E3F1FC" }, right: "" };
+  const row = { path: "/play/toilet", name: "변기 폭파", icon: "monkey" as const, image: { src: "/art/tiles/toilet.svg", tint: "#E3F1FC" }, right: "" };
   const who = (person: { username: string; displayName: string } | null) => (person ? honorific(displayNameOf(person.username, person.displayName)) : "");
   if (game.status === "closed") return { ...row, chip: "closed", sub: "자정에 오전 판이 열려요" };
   if (!game.slots) return { ...row, chip: "waiting", sub: "플레이어가 2명 이상이어야 열려요" };
@@ -307,7 +306,7 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, m
       <div className="tile-grid">
         {santaTileVisible(santa) && <button className="card solo-tile santa-tile" onClick={() => go("/play/santa")}>
           <span className="solo-icon" style={{ background: "#FFE3DE" }}>
-            <img className="character" src="/santa/tile.webp" alt="" />
+            <img className="character" src="/art/tiles/santa.svg" alt="" />
           </span>
           <span className="solo-text">
             <strong>산타 선물 배달</strong>
@@ -317,7 +316,7 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, m
         </button>}
         <button className="card solo-tile" onClick={() => go("/play/subway")}>
           <span className="solo-icon" style={{ background: "#DCE9F7" }}>
-            {SUBWAY_ART.tile && <img className="character" src={SUBWAY_ART.tile} alt="" />}
+            <img className="character" src="/art/tiles/subway.svg" alt="" />
           </span>
           <span className="solo-text">
             <strong>초속 0cm</strong>
@@ -326,7 +325,7 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, m
         </button>
         {mystery && <button className="card solo-tile" onClick={() => go("/play/mystery")}>
           <span className="solo-icon" style={{ background: "#F6E7CB" }}>
-            <img className="character" src="/mystery/tile.webp" alt="" />
+            <img className="character" src="/art/tiles/mystery.svg" alt="" />
           </span>
           <span className="solo-text">
             <strong>예굼탐정단</strong>
@@ -344,7 +343,7 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, m
         </button>
         <button className="card solo-tile" onClick={() => go("/play/freethrow")}>
           <span className="solo-icon" style={{ background: "#FFE7DF" }}>
-            <img className="character" src="/freethrow/tile.webp" alt="" />
+            <img className="character" src="/art/tiles/freethrow.svg" alt="" />
           </span>
           <span className="solo-text">
             <strong>자유투 대결</strong>
@@ -353,7 +352,7 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, m
         </button>
         <button className="card solo-tile" onClick={() => go("/play/curling")}>
           <span className="solo-icon" style={{ background: "#DCECF4" }}>
-            <img className="character" src="/curling/tile.webp" alt="" />
+            <img className="character" src="/art/tiles/curling.svg" alt="" />
           </span>
           <span className="solo-text">
             <strong>컬링</strong>
@@ -362,7 +361,7 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, m
         </button>
         <button className="card solo-tile" onClick={() => go("/play/penalty")}>
           <span className="solo-icon" style={{ background: "#DDF3E2" }}>
-            <img className="character" src="/penalty/tile.webp" alt="" />
+            <img className="character" src="/art/tiles/penalty.svg" alt="" />
           </span>
           <span className="solo-text">
             <strong>승부차기</strong>

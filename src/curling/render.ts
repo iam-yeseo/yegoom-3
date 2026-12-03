@@ -19,7 +19,7 @@ export interface Scene {
   /** The ice is being brushed: where the broom is (logical pixels) and a clock for its wiggle. */
   sweep: { at: { x: number; y: number } | null; phase: number } | null;
 }
-export const STONE_SRC = "/curling/stone.webp";
+export const STONE_SRC = "/art/sports/curling-stone.svg";
 const COLORS = { ice: "#eaf6fb", edge: "#cfe6f0", line: "#b9d3df", hog: "#f47c66", blue: "#8cc4ea", white: "#ffffff", red: "#f69a88", text: "#8aa5b3" };
 
 export class CurlingRenderer {

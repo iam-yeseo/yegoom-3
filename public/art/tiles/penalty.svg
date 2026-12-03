@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>골문으로 날아가는 축구공</title>
+<g id="goal" stroke="#458679" stroke-width="3">
+  <path d="M19 57V26q0-3 3-3h45l4 5v29" fill="#A4D5C0"/>
+  <path d="M22 30h42v24H22Z" fill="#D4EBDD" stroke="none"/>
+  <path d="m24 33 18 20m-5-24 22 25m-10-25 15 17m-2-16-21 24m8-25L27 54m8-24L21 46" stroke="#91C6AC" stroke-width="1.9"/>
+  <path d="M18 57V25q0-4 4-4h43q4 0 4 4v32" stroke="#38786F" stroke-width="6"/>
+  <path d="M18 57V25q0-4 4-4h43q4 0 4 4v32" stroke="#FFF8DC" stroke-width="3.1"/>
+</g>
+<g id="strike" stroke="#6C9C84" stroke-width="3"><path d="m23 63 12-2m-7 9 9-3"/></g>
+<g id="ball" stroke="#4A3941" stroke-width="3">
+  <circle cx="57" cy="58" r="18.5" fill="#FFF7DD"/>
+  <path d="m52 52 8-2 6 7-6 8-9-3Z" fill="#705761" stroke-width="1.9"/>
+  <path d="m44 45 6-1 2 8m14 5 7-2m-13 10 3 8m-12-11-7 6" stroke-width="1.6"/>
+  <path d="m43 47 6-5-1.5 6-5 2m27-2 3 4-2 3-3-5m-19 25 4-2 5 4-5-1" fill="#705761" stroke="none"/>
+</g>
+</svg>
