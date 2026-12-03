@@ -110,16 +110,16 @@ export function Bingo({ user, onBack, demo = false, onSummary, onPreviewChange, 
         {game?.status === "cancelled" && <p className="bingo-note card">{game.number}번째 빙고 「{game.topic}」는 리더가 취소했어요.</p>}
         <Lead state={state} me={user.id} admin={admin} busy={busy} now={now} act={act} attempt={attempt} />
       </>}
-      <Rules />
+      <Rules wordCount={state.wordCount} />
     </>}
   </section>;
 }
 const LOAD_ERROR = "빙고판을 불러오지 못했어요.";
 
-function Rules() {
+function Rules({ wordCount }: { wordCount: number }) {
   const [first, second, third] = BINGO_RULES.rankScores;
   return <details className="bingo-rules card"><summary>게임 방법 &amp; 점수</summary><ol>
-    <li>리더가 주제와 승리 줄 수(3줄 또는 5줄)를 정하면 AI가 주제에 맞는 단어 {BINGO_RULES.words}개를 만들어요. 리더는 판마다 돌아가며 맡아요.</li>
+    <li>리더가 주제와 승리 줄 수(3줄 또는 5줄)를 정하면 AI가 주제에 맞는 단어 {wordCount}개를 만들어요. 리더는 판마다 돌아가며 맡아요.</li>
     <li>모두 그 단어 중 {CELLS}개를 골라 5×5 빙고판을 채워요. 내 판은 끝날 때까지 나만 볼 수 있어요.</li>
     <li>차례가 오면 내 판에서 단어 하나를 고르고 <b>확정</b>을 눌러요. 그 단어는 같은 단어가 있는 모든 사람의 판에서 지워져요.</li>
     <li>가로·세로·대각선 한 줄이 모두 지워지면 1줄이에요. 정해진 줄 수를 먼저 채운 순서대로 등수가 정해져요. 한 단어로 여럿이 동시에 채우면 그 단어를 지운 사람이 먼저예요.</li>
@@ -142,6 +142,7 @@ function Lead({ state, me, admin, busy, now, act, attempt }: {
   const [text, setText] = useState("");
   const requestId = useRef(crypto.randomUUID());
   const typed = useMemo(() => usableBingoWords(text.split(/[\n,，、]/)), [text]);
+  const count = state.wordCount, wordsProblem = bingoWordsProblem(typed, count);
   const skipAt = state.skipAvailableAt ? Date.parse(state.skipAvailableAt) : NaN;
   if (admin) return <p className="bingo-note card">운영자는 빙고에 참여하지 않아요. 진행 중인 판만 볼 수 있어요.</p>;
   if (!state.canCreate) {
@@ -157,7 +158,7 @@ function Lead({ state, me, admin, busy, now, act, attempt }: {
   }
   const topicReady = topic.trim().length > 0;
   async function open(words?: string[]) {
-    if (!words) setMaking({ words: 0, of: BINGO_RULES.words, since: Date.now() });
+    if (!words) setMaking({ words: 0, of: count, since: Date.now() });
     try {
       const report = (count: number, of: number) => setMaking(current => (current ? { ...current, words: Math.max(current.words, count), of } : current));
       if (await act("create", { requestId: requestId.current, topic, lines, ...(words ? { words } : {}) }, report)) requestId.current = crypto.randomUUID();
@@ -170,18 +171,18 @@ function Lead({ state, me, admin, busy, now, act, attempt }: {
   }
   return <section className="bingo-card card" aria-label="새 빙고 열기">
     <h2>{state.leader ? "내가 이번 리더예요" : "첫 빙고를 열어 보세요"}</h2>
-    <p className="bingo-hint">주제를 정하면 AI가 단어 {BINGO_RULES.words}개를 만들고, 모두가 그중 {CELLS}개로 판을 채워요.</p>
+    <p className="bingo-hint">주제를 정하면 AI가 단어 {count}개를 만들고, 모두가 그중 {CELLS}개로 판을 채워요.</p>
     <label className="bingo-field"><span>주제</span>
       <input type="text" value={topic} maxLength={BINGO_RULES.maxTopicLength} placeholder="예: 분식집 메뉴, 놀이공원, 겨울 하면 생각나는 것" disabled={!!making} onChange={event => setTopic(event.target.value)} /></label>
     <div className="bingo-field"><span>몇 줄을 먼저 채우면 이길까요?</span>
       <Segmented label="승리 줄 수" value={lines} options={BINGO_RULES.lineChoices.map(choice => ({ value: choice, label: `${choice}줄` }))} onChange={setLines} /></div>
-    {manual && <label className="bingo-field"><span>단어 직접 적기 ({typed.length}/{BINGO_RULES.words})</span>
-      <textarea value={text} rows={6} placeholder={`줄을 바꾸거나 쉼표로 나눠서 ${BINGO_RULES.words}개를 적어 주세요. 단어는 ${BINGO_RULES.maxWordLength}글자까지예요.`} onChange={event => setText(event.target.value)} />
-      {typed.length > 0 && bingoWordsProblem(typed) && <small className="bingo-hint">{bingoWordsProblem(typed)}</small>}</label>}
+    {manual && <label className="bingo-field"><span>단어 직접 적기 ({typed.length}/{count})</span>
+      <textarea value={text} rows={6} placeholder={`줄을 바꾸거나 쉼표로 나눠서 ${count}개를 적어 주세요. 단어는 ${BINGO_RULES.maxWordLength}글자까지예요.`} onChange={event => setText(event.target.value)} />
+      {typed.length > 0 && wordsProblem && <small className="bingo-hint">{wordsProblem}</small>}</label>}
     {manual
-      ? <button type="button" className="primary-button" disabled={busy || !topicReady || !!bingoWordsProblem(typed)} onClick={() => void open(typed)}>{busy ? "여는 중…" : "이 단어로 빙고 열기"}</button>
+      ? <button type="button" className="primary-button" disabled={busy || !topicReady || !!wordsProblem} onClick={() => void open(typed)}>{busy ? "여는 중…" : "이 단어로 빙고 열기"}</button>
       : making ? <MakingProgress making={making} />
-        : <button type="button" className="primary-button" disabled={busy || !topicReady} onClick={() => void open()}>{`AI로 단어 ${BINGO_RULES.words}개 만들기`}</button>}
+        : <button type="button" className="primary-button" disabled={busy || !topicReady} onClick={() => void open()}>{`AI로 단어 ${count}개 만들기`}</button>}
     <button type="button" className="text-button" disabled={busy} onClick={() => setManual(value => !value)}>{manual ? "AI에게 맡기기" : "단어를 직접 적을래요"}</button>
   </section>;
 }

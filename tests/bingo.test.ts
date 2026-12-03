@@ -24,6 +24,8 @@ describe('bingo rules', () => {
     expect(bingoWordsProblem([...WORDS.slice(0, 49), '단어 1'])).toContain('겹치는');
     expect(bingoWordsProblem([...WORDS.slice(0, 49), '가'.repeat(BINGO_RULES.maxWordLength + 1)])).toContain('글자');
     expect(bingoWordsProblem('단어')).not.toBeNull();
+    expect(bingoWordsProblem(WORDS.slice(0, 30), 30)).toBeNull();
+    expect(bingoWordsProblem(WORDS, 30)).toContain('30개');
     expect(bingoTopicProblem('  ')).not.toBeNull();
     expect(bingoTopicProblem('가'.repeat(BINGO_RULES.maxTopicLength + 1))).not.toBeNull();
     expect(bingoTopicProblem('분식집 메뉴')).toBeNull();
@@ -102,6 +104,7 @@ describe('bingo rules', () => {
     expect(wordsFromAnswer('not json')).toBeNull();
     expect(wordsFromAnswer(answer('단어'))).toBeNull();
     expect(wordsFromAnswer(null)).toBeNull();
+    expect(wordsFromAnswer(answer(WORDS), 30)).toEqual(WORDS.slice(0, 30));
   });
 
   it('counts the words that have fully arrived in a streamed answer', () => {

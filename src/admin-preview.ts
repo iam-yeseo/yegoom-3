@@ -1,4 +1,5 @@
-import { ADMIN_LIMITS, type AdminChange, type AdminClawConfig, type AdminState, type PredictionRules } from "../shared/admin";
+import { ADMIN_LIMITS, type AdminBingoConfig, type AdminChange, type AdminClawConfig, type AdminState, type PredictionRules } from "../shared/admin";
+import { BINGO_RULES } from "../shared/balance";
 import { defaultPredictionRules, validatePredictionRules } from "../shared/game-settings";
 import type { GameId } from "../shared/types";
 
@@ -10,6 +11,7 @@ export function createAdminPreview(): AdminState {
   return { today, tomorrow, serverTime: now.toISOString(), changes: [], marketHolidays: [],
     stock: { ai: { enabled: true, provider: 'openai', keys: { anthropic: false, openai: false }, keyConfigured: false, today: { calls: 0, costMicroUsd: 0 }, month: { calls: 0, costMicroUsd: 0 } }, news: [] },
     claw: { payoutEvery: 8, weakPickup: .4, weakCarry: .25 },
+    bingo: { wordCount: BINGO_RULES.words },
     games: (["wake", "offwork", "luck"] as GameId[]).map(id => ({ id, rules: defaultPredictionRules(id),
       scheduledRules: null, canApplyToday: id !== "wake",
       activityReason: id === "wake" ? "오늘 이미 예측이 있어요. 다음 날부터 적용할 수 있어요." : null })),
@@ -40,4 +42,10 @@ export function savePreviewClaw(state: AdminState, config: AdminClawConfig): Adm
   }
   const now = new Date().toISOString();
   return { ...state, claw: { ...config }, serverTime: now, changes: change(state, "claw", state.claw, config, now) };
+}
+export function savePreviewBingo(state: AdminState, config: AdminBingoConfig): AdminState {
+  const [minimum, maximum] = ADMIN_LIMITS.bingoWords;
+  if (!Number.isInteger(config.wordCount) || config.wordCount < minimum || config.wordCount > maximum) throw new Error(`빙고 단어 수는 ${minimum}개부터 ${maximum}개까지 고를 수 있어요.`);
+  const now = new Date().toISOString();
+  return { ...state, bingo: { ...config }, serverTime: now, changes: change(state, "bingo", state.bingo, config, now) };
 }

@@ -348,6 +348,8 @@ export interface BingoState {
   startAvailableAt: string | null;
   /** When another player may pass the waiting turn (or the lead, between games). */
   skipAvailableAt: string | null;
+  /** How many words a game opened now gets (set by administrators). */
+  wordCount: number;
 }
 export interface BingoResponse { bingo: BingoState; version: number; viewerId: string; serverTime: string; play: CatchmindPlayWindow }
 export interface BingoUnchanged { unchanged: true; version: number; viewerId: string; serverTime: string; play: CatchmindPlayWindow }

@@ -20,8 +20,8 @@ import type {
   LaunchGiftResponse, AuthResponse, LuckPhotoResponse, TagResponse, NicknameTagView, AchievementsResponse,
 } from "../shared/types";
 import { normalizeNickname } from "../shared/profile";
-import type { AdminState, AdminClawConfig, PredictionRules } from "../shared/admin";
-import { createAdminPreview, savePreviewGame, savePreviewClaw } from "./admin-preview";
+import type { AdminState, AdminBingoConfig, AdminClawConfig, PredictionRules } from "../shared/admin";
+import { createAdminPreview, savePreviewGame, savePreviewClaw, savePreviewBingo } from "./admin-preview";
 import { NotificationToast } from "./NotificationToast";
 import { unreadNoticeCount } from "../shared/notices";
 import { NOTICES_PATH } from "./screens/notices-path";
@@ -824,6 +824,13 @@ export default function App() {
       setPreviewAdminState(next);
     } else await saveAdmin(owner => api.saveClawSettings(config, owner));
   }
+  async function saveAdminBingo(config: AdminBingoConfig) {
+    if (adminDemo) {
+      const next = savePreviewBingo(previewAdminStateRef.current, config);
+      previewAdminStateRef.current = next;
+      setPreviewAdminState(next);
+    } else await saveAdmin(owner => api.saveBingoSettings(config, owner));
+  }
   const catchmindReadKey = useRef("");
   const signedIn = !demo && !loading && data !== null;
   // 공지: which posts this reader has opened. The preview keeps it for the page session only.
@@ -909,7 +916,7 @@ export default function App() {
   else if (path === "/admin" && adminAllowed) content = <Admin key={adminDemo ? "preview-admin" : me.id}
     state={adminDemo ? previewAdminState : adminData?.owner === me.id ? adminData.state : null}
     loading={adminLoading} error={adminError} onReload={() => void reloadAdmin()}
-    onSaveGame={saveAdminGame} onSaveClaw={saveAdminClaw} onSaveHoliday={saveAdminHoliday} onSetStockAi={setStockAi} onHideStockNews={hideStockNews} onSendNotice={sendNotice} onPlayClaw={() => go("/play/claw")} preview={adminDemo} />;
+    onSaveGame={saveAdminGame} onSaveClaw={saveAdminClaw} onSaveBingo={saveAdminBingo} onSaveHoliday={saveAdminHoliday} onSetStockAi={setStockAi} onHideStockNews={hideStockNews} onSendNotice={sendNotice} onPlayClaw={() => go("/play/claw")} preview={adminDemo} />;
   else if (play === "kuji") content = <Kuji onBack={home} />;
   else if (path === "/play/catchmind/gallery") content = <CatchmindGallery demo={demo} gold={me.gold} onBack={() => go("/play/catchmind")} />;
   else if (play === "catchmind") content = <Catchmind user={me} demo={demo} onBack={home} />;

@@ -24,7 +24,7 @@ import type { StockDetailView, StockMarketView, StockNewsPage, StockTradeInput, 
 import type { ArtKey } from "../shared/characters";
 import type { ShopMascot } from "../shared/shop-mascots";
 import type { MysteryActInput, MysteryKeepInput, MysteryStartInput, MysteryState, MysteryWriteResponse, SeasonState } from "../shared/mystery/types";
-import type { AdminState, AdminClawConfig, PredictionRules } from "../shared/admin";
+import type { AdminState, AdminBingoConfig, AdminClawConfig, PredictionRules } from "../shared/admin";
 
 export class ApiFailure extends Error {
   constructor(
@@ -124,6 +124,9 @@ export const api = {
   }),
   updateShopMascot: (shopMascot: ShopMascot, expectedUserId: string) => request<AuthResponse>("/me/shop-mascot", {
     method: "PUT", body: JSON.stringify({ shopMascot, expectedUserId }),
+  }),
+  saveBingoSettings: (config: AdminBingoConfig, expectedUserId: string) => request<AdminState>("/admin/bingo", {
+    method: "PUT", body: JSON.stringify({ ...config, expectedUserId }),
   }),
   updateProfile: (displayName: string, expectedUserId: string) => request<AuthResponse>("/me/profile", { method: "PUT", body: JSON.stringify({ displayName, expectedUserId }) }),
   uploadProfilePhoto: (photo: string, expectedUserId: string) => request<AuthResponse>("/me/photo", { method: "PUT", body: JSON.stringify({ photo, expectedUserId }) }),

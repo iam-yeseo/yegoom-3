@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { NOTIFICATION_RULES } from "../../shared/notifications";
-import { ADMIN_LIMITS, type AdminChange, type AdminClawConfig, type AdminGameSettings, type AdminState, type PredictionRules } from "../../shared/admin";
+import { ADMIN_LIMITS, type AdminBingoConfig, type AdminChange, type AdminClawConfig, type AdminGameSettings, type AdminState, type PredictionRules } from "../../shared/admin";
 import { GAME_RULES } from "../../shared/balance";
 import { scoreThresholdLabel, validatePredictionRules } from "../../shared/game-settings";
 import type { GameId } from "../../shared/types";
@@ -15,6 +15,7 @@ interface Props {
   onReload: () => void;
   onSaveGame: (id: GameId, rules: PredictionRules, effectiveFrom: string) => Promise<void>;
   onSaveClaw: (config: AdminClawConfig) => Promise<void>;
+  onSaveBingo: (config: AdminBingoConfig) => Promise<void>;
   /** reason null removes the holiday. */
   onSaveHoliday: (date: string, reason: string | null) => Promise<void>;
   onSetStockAi: (setting: { enabled?: boolean; provider?: "anthropic" | "openai" }) => Promise<void>;
@@ -219,6 +220,44 @@ function ClawCard({ config, disabled, onSave, onPlay }: { config: AdminClawConfi
   </section>;
 }
 
+const bingoExplanation = "리더가 빙고를 열 때 AI가 만드는(또는 리더가 직접 적는) 단어 수예요. 모두 그중 25개를 골라 판을 채우니, 적을수록 판이 서로 비슷해지고 많을수록 겹치는 단어가 줄어요. 이미 열린 판은 그대로예요.";
+function BingoCard({ config, disabled, onSave }: { config: AdminBingoConfig; disabled: boolean; onSave: Props["onSaveBingo"] }) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(config);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const dirty = useRef(false); const pending = useRef(false); const panel = useId();
+  const [minimum, maximum] = ADMIN_LIMITS.bingoWords;
+  useEffect(() => { if (!dirty.current) setDraft(config); }, [config.wordCount]);
+  function change(next: AdminBingoConfig) { dirty.current = true; setDraft(next); setError(""); setMessage(""); }
+  async function save(event: FormEvent) {
+    event.preventDefault(); if (pending.current) return;
+    pending.current = true; setSaving(true); setError(""); setMessage("");
+    try { await onSave(draft); dirty.current = false; setMessage("저장했어요. 다음에 여는 빙고부터 적용돼요."); }
+    catch (cause) { setError(explain(cause)); }
+    finally { pending.current = false; setSaving(false); }
+  }
+  return <section className="card admin-claw-card" aria-label="빙고 운영 설정">
+    <button className="admin-card-toggle" type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(value => !value)}>
+      <span className="admin-card-art"><Character artKey="axolotl" /></span><span className="admin-card-title"><strong>빙고</strong><span>AI가 만드는 단어 수 {config.wordCount}개</span></span><span className="admin-card-chevron" aria-hidden="true">{open ? "−" : "+"}</span>
+    </button>
+    <div className="admin-card-badges"><span className="pill peach">다음 판부터 적용</span></div>
+    <div id={panel} hidden={!open}>
+      <form className="admin-claw-form" aria-label="빙고 단어 수 설정" onSubmit={save} aria-busy={saving}>
+        <p className="admin-claw-explanation">{bingoExplanation}</p>
+        <fieldset className="admin-fieldset" disabled={disabled || saving}>
+          <legend className="sr-only">빙고 단어 수</legend>
+          <label className="admin-range"><span>단어 생성 개수 <output>{draft.wordCount}개</output></span><input type="range" min={minimum} max={maximum} step="1" value={draft.wordCount} aria-label="빙고 단어 생성 개수" onChange={event => change({ wordCount: Number(event.target.value) })} /><small>{minimum}개 <span>{maximum}개</span></small></label>
+        </fieldset>
+        {error && <p className="admin-form-error" role="alert">{error}</p>}
+        {message && <p className="admin-form-success" role="status">{message}</p>}
+        <button className="primary-button admin-save" type="submit" disabled={disabled || saving}>{saving ? "저장 중…" : "단어 수 저장"}</button>
+      </form>
+    </div>
+  </section>;
+}
+
 function record(value: unknown): Record<string, unknown> { return value !== null && typeof value === "object" ? value as Record<string, unknown> : {}; }
 function gameForTarget(target: string): GameId | null {
   return (["wake", "offwork", "luck"] as const).find(id => target === id || target === `game:${id}` || target === `game/${id}`) ?? null;
@@ -239,6 +278,8 @@ function changeSummary(change: AdminChange): string[] {
     add("payoutEvery", "강집게 주기", value => `${value ?? "—"}판`);
     const power = (value: unknown) => typeof value === "number" ? `${Math.round(value * 100)}%` : "—";
     add("weakPickup", "들어 올리는 힘", power); add("weakCarry", "옮기는 힘", power);
+  } else if (change.target === "bingo") {
+    add("wordCount", "단어 생성 개수", value => `${value ?? "—"}개`);
   }
   return rows.length ? rows : ["적용 설정을 저장했어요."];
 }
@@ -247,7 +288,7 @@ function Changes({ changes }: { changes: AdminChange[] }) {
     {changes.length ? <ol>{changes.map(change => {
       const game = gameForTarget(change.target); const summary = changeSummary(change);
       return <li className="card" key={change.id}>
-        <div className="admin-change-heading"><strong>{game ? names[game] : change.target === "claw" ? "인형뽑기" : change.target}</strong><time dateTime={change.createdAt}>{formatDateTime(change.createdAt)}</time></div>
+        <div className="admin-change-heading"><strong>{game ? names[game] : change.target === "claw" ? "인형뽑기" : change.target === "bingo" ? "빙고" : change.target}</strong><time dateTime={change.createdAt}>{formatDateTime(change.createdAt)}</time></div>
         <p className="admin-change-by">{honorific(change.adminName)} · {change.effectiveFrom.length === 10 ? `${shortDate(change.effectiveFrom)}부터 적용` : "다음 플레이부터 적용"}</p>
         <ul>{summary.map((line, index) => <li key={index}>{line}</li>)}</ul>
       </li>;
@@ -378,7 +419,7 @@ function NoticeCard({ disabled, onSend }: { disabled: boolean; onSend: (notice: 
   </section>;
 }
 
-export function Admin({ state, loading, error, onReload, onSaveGame, onSaveClaw, onSaveHoliday, onSetStockAi, onHideStockNews, onSendNotice, onPlayClaw, preview = false }: Props) {
+export function Admin({ state, loading, error, onReload, onSaveGame, onSaveClaw, onSaveBingo, onSaveHoliday, onSetStockAi, onHideStockNews, onSendNotice, onPlayClaw, preview = false }: Props) {
   return <div className="admin-page">
     <header className="admin-heading"><span className="pill lavender">{preview ? "운영 화면 미리보기" : "운영자 전용"}</span><h1>운영</h1><p>게임 규칙을 확인하고 다음 판을 준비해요.</p></header>
     <div className="screen-body admin-body">
@@ -390,6 +431,7 @@ export function Admin({ state, loading, error, onReload, onSaveGame, onSaveClaw,
           {state.games.map(game => <PredictionCard key={game.id} game={game} state={state} disabled={loading} onSave={onSaveGame} />)}
         </section>
         <ClawCard config={state.claw} disabled={loading} onSave={onSaveClaw} onPlay={onPlayClaw} />
+        <BingoCard config={state.bingo} disabled={loading} onSave={onSaveBingo} />
         <MarketHolidayCard state={state} disabled={loading} onSave={onSaveHoliday} />
         <StockNewsCard state={state} disabled={loading} onSetAi={onSetStockAi} onHide={onHideStockNews} />
         <NoticeCard disabled={loading} onSend={onSendNotice} />
