@@ -1,6 +1,3 @@
-import { RepresentativeMascot } from "../components/RepresentativeMascot";
-import { predictionScene } from "../prediction-scene";
-import { DEFAULT_SHOP_MASCOT, SHOP_MASCOT_NAMES } from "../../shared/shop-mascots";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ATTENDANCE_RULES, attendanceRewardLabel, CATCHMIND_RULES, KUJI_RULES, LOTTO_RULES, NICKNAME_TAG_RULES, PLAY_RULES, SLOT_RULES } from "../../shared/balance";
 import { usePlayClosed } from "../play-window";
@@ -9,6 +6,7 @@ import { formatTime, formatTimeSeconds } from "../format";
 import { arcadeTileText } from "../arcade/summary";
 import type { ArcadeSummary, BingoSummary, CatchmindSummary, ToiletSummary, ClawSummary, FreeThrowSummary, GameState, KujiSummary, LottoNotice, SantaSummary, SubwaySummary } from "../../shared/types";
 import { santaTileText, santaTileVisible } from "../santa/summary";
+import { SUBWAY_ART } from "../subway/art";
 import { subwayTileText } from "../subway/summary";
 import type { StockHomeSummary } from "../../shared/stock-types";
 import { STOCKS } from "../../shared/stocks";
@@ -21,13 +19,17 @@ import {
   PersonName,
   honorific,
   plainName,
+  CharacterSprite,
   Chevron,
   Coin,
   SectionTitle,
   art,
-  useRepresentativeMascot,
+  artSrc,
+  preloadSprites,
+  useCharacter,
   useDisplayNameLookup,
   type ArtKey,
+  type CharState,
 } from "../components/UI";
 import {
   kstDateText,
@@ -91,7 +93,7 @@ interface GameRow {
   name: string;
   icon: ArtKey;
   /** A picture of its own instead of a character, with the colour behind it. */
-  image: { src: string; tint: string };
+  image?: { src: string; tint: string };
   chip: ChipKind;
   sub: string;
   right: string;
@@ -114,15 +116,12 @@ function left(deadline: string, roundDate: string) {
   return h ? `${h}시간 ${minutes % 60}분 남음` : `${minutes}분 남음`;
 }
 function predictionRow(game: GameState, me: string): GameRow {
-  const mascot = game.authorMascot ?? DEFAULT_SHOP_MASCOT;
-  const { action } = predictionScene(game.id, Boolean(game.dayOff) || !game.rules.enabled, game.phase === "revealed", game.answerEntered);
   const unit = (value: string | null) =>
     value === null ? "" : game.id === "luck" ? `${value}점` : formatTimeSeconds(value);
   const row = {
     path: `/game/${game.id}`,
     name: game.title,
     icon: icons[game.id],
-    image: { src: `/motions/stills/daily-${action}-${mascot}.svg`, tint: art[icons[game.id]].tint },
   };
   if (game.dayOff) return { ...row, chip: "rest", sub: "월요일에 다시 열려요", right: "" };
   if (!game.rules.enabled) return { ...row, chip: "off", sub: "오늘은 이 게임을 쉬어요", right: "" };
@@ -171,7 +170,7 @@ function predictionRow(game: GameState, me: string): GameRow {
 }
 type DisplayNameLookup = (username: string, fallback?: string) => string;
 function catchmindRow(game: CatchmindSummary, me: string, displayNameOf: DisplayNameLookup): GameRow {
-  const row = { path: "/play/catchmind", name: "캐치마인드", icon: "bread" as const, image: { src: "/art/tiles/catchmind.svg", tint: "#F9EBD9" }, right: "" };
+  const row = { path: "/play/catchmind", name: "캐치마인드", icon: "bread" as const, right: "" };
   if (game.status === "idle") return {
     ...row, chip: "try", sub: game.turn ? `${honorific(displayNameOf(game.turn.username, game.turn.displayName))}의 그리기 차례` : "먼저 그리기를 맡아 보세요",
   };
@@ -194,7 +193,7 @@ function catchmindRow(game: CatchmindSummary, me: string, displayNameOf: Display
 }
 /** The bingo row: what the reader can do there right now. */
 export function bingoRow(game: BingoSummary, me: string, displayNameOf: DisplayNameLookup): GameRow {
-  const row = { path: "/play/bingo", name: "빙고", icon: "bunny" as const, image: { src: "/art/tiles/bingo.svg", tint: "#FFF1D6" }, right: "" };
+  const row = { path: "/play/bingo", name: "빙고", icon: "bunny" as const, image: { src: "/bingo/tile.webp", tint: "#FFF1D6" }, right: "" };
   const who = (person: { username: string; displayName: string } | null) => (person ? honorific(displayNameOf(person.username, person.displayName)) : "");
   if (game.status === "filling") return { ...row, chip: game.joined ? "open" : "try", sub: `「${game.topic}」 · ${game.joined ? `판 제출 완료 · ${game.players}명 참여` : "빙고판을 채워 주세요"}` };
   if (game.status === "playing") {
@@ -207,7 +206,7 @@ export function bingoRow(game: BingoSummary, me: string, displayNameOf: DisplayN
 }
 /** The 변기 폭파 row: whose turn it is in this half day's round, or how it ended. */
 export function toiletRow(game: ToiletSummary, me: string, displayNameOf: DisplayNameLookup): GameRow {
-  const row = { path: "/play/toilet", name: "변기 폭파", icon: "monkey" as const, image: { src: "/art/tiles/toilet.svg", tint: "#E3F1FC" }, right: "" };
+  const row = { path: "/play/toilet", name: "변기 폭파", icon: "monkey" as const, image: { src: "/toilet/tile.webp", tint: "#E3F1FC" }, right: "" };
   const who = (person: { username: string; displayName: string } | null) => (person ? honorific(displayNameOf(person.username, person.displayName)) : "");
   if (game.status === "closed") return { ...row, chip: "closed", sub: "자정에 오전 판이 열려요" };
   if (!game.slots) return { ...row, chip: "waiting", sub: "플레이어가 2명 이상이어야 열려요" };
@@ -230,7 +229,6 @@ export function gameRows(games: GameState[], me: string, catchmind: CatchmindSum
       path: "/play/kuji",
       name: "예굼쿠지",
       icon: "drop",
-      image: { src: "/art/decor/kuji-drop.svg", tint: art.drop.tint },
       chip: kuji?.remaining === 0 ? "waiting" : "open",
       sub: kuji !== null ? `남은 쿠지 ${kuji.remaining} / ${KUJI_RULES.size}` : isEvening() ? "41 / 100칸 남음" : "63 / 100칸 남음",
       right: "",
@@ -265,8 +263,9 @@ function GameRowButton({ row, go }: { row: GameRow; go: Go }) {
   useOnChange(label, () => flip(chip.current));
   return (
           <button className="card game-row" onClick={() => go(row.path)}>
-            <span className="game-row-icon" style={{ background: row.image.tint }}>
-              <img className="character" src={row.image.src} alt="" />
+            <span className="game-row-icon" style={{ background: row.image?.tint ?? art[row.icon].tint }}>
+              <img className="character" src={row.image?.src ?? artSrc(row.icon)} alt=""
+                onError={event => { const fallback = artSrc(row.icon); if (row.image && !event.currentTarget.src.endsWith(fallback)) event.currentTarget.src = fallback; }} />
             </span>
             <span className="game-row-text">
               <strong>{row.name}</strong>
@@ -304,7 +303,7 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, m
       <div className="tile-grid">
         {santaTileVisible(santa) && <button className="card solo-tile santa-tile" onClick={() => go("/play/santa")}>
           <span className="solo-icon" style={{ background: "#FFE3DE" }}>
-            <img className="character" src="/art/tiles/santa.svg" alt="" />
+            <img className="character" src="/santa/tile.webp" alt="" />
           </span>
           <span className="solo-text">
             <strong>산타 선물 배달</strong>
@@ -314,7 +313,7 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, m
         </button>}
         <button className="card solo-tile" onClick={() => go("/play/subway")}>
           <span className="solo-icon" style={{ background: "#DCE9F7" }}>
-            <img className="character" src="/art/tiles/subway.svg" alt="" />
+            {SUBWAY_ART.tile && <img className="character" src={SUBWAY_ART.tile} alt="" />}
           </span>
           <span className="solo-text">
             <strong>초속 0cm</strong>
@@ -323,7 +322,7 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, m
         </button>
         {mystery && <button className="card solo-tile" onClick={() => go("/play/mystery")}>
           <span className="solo-icon" style={{ background: "#F6E7CB" }}>
-            <img className="character" src="/art/tiles/mystery.svg" alt="" />
+            <img className="character" src="/mystery/tile.webp" alt="" />
           </span>
           <span className="solo-text">
             <strong>예굼탐정단</strong>
@@ -332,7 +331,7 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, m
         </button>}
         <button className="card solo-tile" onClick={() => go("/play/claw")}>
           <span className="solo-icon" style={{ background: "#FFF4CC" }}>
-            <img className="character" src="/art/decor/claw-cat.svg" alt="" />
+            <img className="character" src={artSrc("cat")} alt="" />
           </span>
           <span className="solo-text">
             <strong>캐릭터 뽑기</strong>
@@ -341,7 +340,7 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, m
         </button>
         <button className="card solo-tile" onClick={() => go("/play/freethrow")}>
           <span className="solo-icon" style={{ background: "#FFE7DF" }}>
-            <img className="character" src="/art/tiles/freethrow.svg" alt="" />
+            <img className="character" src="/freethrow/tile.webp" alt="" />
           </span>
           <span className="solo-text">
             <strong>자유투 대결</strong>
@@ -350,7 +349,7 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, m
         </button>
         <button className="card solo-tile" onClick={() => go("/play/curling")}>
           <span className="solo-icon" style={{ background: "#DCECF4" }}>
-            <img className="character" src="/art/tiles/curling.svg" alt="" />
+            <img className="character" src="/curling/tile.webp" alt="" />
           </span>
           <span className="solo-text">
             <strong>컬링</strong>
@@ -359,7 +358,7 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, m
         </button>
         <button className="card solo-tile" onClick={() => go("/play/penalty")}>
           <span className="solo-icon" style={{ background: "#DDF3E2" }}>
-            <img className="character" src="/art/tiles/penalty.svg" alt="" />
+            <img className="character" src="/penalty/tile.webp" alt="" />
           </span>
           <span className="solo-text">
             <strong>승부차기</strong>
@@ -405,8 +404,8 @@ export function ShopCards({ go, detailed = false }: { go: Go; detailed?: boolean
     <div className="shop-item-list">
       {tiles.map(tile => <button key={tile.path} className="card shop-tile shop-item" onClick={() => go(tile.path)}>
         {tile.icon === "lotto" ? <span className="lotto-icon" aria-hidden="true"><i>7</i><i>12</i><i>21</i></span>
-          : tile.icon === "speetto" ? <span className="speetto-icon" aria-hidden="true"><img src="/art/flat-shop/speetto/ticket.svg" alt="" /></span>
-          : tile.icon === "tag" ? <span className="tag-tile-icon" aria-hidden="true"><img src="/motions/props/tag-draw-machine.svg" alt="" /></span>
+          : tile.icon === "speetto" ? <span className="speetto-icon" aria-hidden="true"><i><b /></i></span>
+          : tile.icon === "tag" ? <span className="tag-tile-icon" aria-hidden="true"><i /></span>
           : <span className="slot-tile-icon" aria-hidden="true"><i /><i /><i /></span>}
         <span className="solo-text">
           <strong>{tile.title}</strong>
@@ -422,8 +421,8 @@ export function ShopCards({ go, detailed = false }: { go: Go; detailed?: boolean
     <div className="tile-grid shop-tile-grid">
       {tiles.map(tile => <button key={tile.path} className="card shop-tile" onClick={() => go(tile.path)}>
         {tile.icon === "lotto" ? <span className="lotto-icon" aria-hidden="true"><i>7</i><i>12</i><i>21</i></span>
-          : tile.icon === "speetto" ? <span className="speetto-icon" aria-hidden="true"><img src="/art/flat-shop/speetto/ticket.svg" alt="" /></span>
-          : tile.icon === "tag" ? <span className="tag-tile-icon" aria-hidden="true"><img src="/motions/props/tag-draw-machine.svg" alt="" /></span>
+          : tile.icon === "speetto" ? <span className="speetto-icon" aria-hidden="true"><i><b /></i></span>
+          : tile.icon === "tag" ? <span className="tag-tile-icon" aria-hidden="true"><i /></span>
           : <span className="slot-tile-icon" aria-hidden="true"><i /><i /><i /></span>}
         <span className="solo-text">
           <strong>{tile.title}</strong>
@@ -521,7 +520,7 @@ function AttendanceCard({ data, go, onClaimed }: {
         if (!mounted.current) return;
         toast(`+${attendanceRewardLabel(result.attendance.reward, result.attendance.today)} 받았어요`);
         await onClaimed();
-        if (mounted.current && !document.hidden) await waitForAttendanceEffects(card.current?.closest(".home") ?? null);
+        await waitForAttendanceEffects(card.current?.closest(".home") ?? null);
       } else toast("오늘 출석은 이미 완료했어요");
       if (mounted.current) setExpanded(false);
     } catch (e) {
@@ -572,17 +571,17 @@ function AttendanceCard({ data, go, onClaimed }: {
   </section>;
 }
 
-function Room({ data, evening, jumpRequest, onJumpDone, go, unreadNotices }: {
+function Room({ data, gold, evening, jumpRequest, onJumpDone, go, unreadNotices }: {
   unreadNotices: number;
   data: HomeData;
+  gold: number;
   go: Go;
   evening: boolean;
   jumpRequest: number;
   onJumpDone: () => void;
 }) {
-  const self = data.players.find(player => player.username === data.username);
-  const chosen = useRepresentativeMascot(data.username, self?.shopMascot);
-  const [oneShot, setOneShot] = useState<"greet" | "jump" | null>(null);
+  const chosen = useCharacter(data.username);
+  const [oneShot, setOneShot] = useState<CharState | null>(null);
   const playJump = useCallback(() => {
     setOneShot((state) => state === "jump" ? state : "jump");
   }, []);
@@ -591,6 +590,7 @@ function Room({ data, evening, jumpRequest, onJumpDone, go, unreadNotices }: {
     setOneShot(null);
   }, [oneShot, onJumpDone]);
   useEffect(() => {
+    void preloadSprites(chosen, ["greet", "jump", "sleepy"]);
     // A server character refresh can interrupt a claim celebration. Release
     // its completion promise when this effect cancels the active jump.
     if (oneShot === "jump") onJumpDone();
@@ -601,26 +601,13 @@ function Room({ data, evening, jumpRequest, onJumpDone, go, unreadNotices }: {
     // Reset only when the character or time-of-day scene changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chosen, evening, onJumpDone]);
-  useEffect(() => {
-    if (!oneShot) return;
-    if (document.hidden) { finish(); return; }
-    // Both one-shots last under 1.7 s. A paused player or stalled download
-    // must eventually release the attendance celebration and restore idle.
-    const timeout = window.setTimeout(finish, 2400);
-    const whenHidden = () => { if (document.hidden) finish(); };
-    document.addEventListener("visibilitychange", whenHidden);
-    return () => {
-      window.clearTimeout(timeout);
-      document.removeEventListener("visibilitychange", whenHidden);
-    };
-  }, [oneShot, finish]);
   useOnChange(jumpRequest, playJump);
   const unread = data.unreadNotifications + unreadNotices;
   return (
     <div className={`room ${evening ? "evening" : ""}`}>
       <div className="room-top">
         <span className="room-identity">
-          <Avatar username={data.username} userId={data.userId} photoVersion={self?.photoVersion} mascot={chosen} size={32} />
+          <Avatar username={data.username} size={32} />
           <span className="room-identity-text">
             <span className="room-name"><PersonName username={data.username} fallback={data.displayName} /></span>
           </span>
@@ -644,7 +631,7 @@ function Room({ data, evening, jumpRequest, onJumpDone, go, unreadNotices }: {
         </div>
       </div>
       <div className="room-frame" aria-hidden="true">
-        <img src="/art/decor/sleeping-moon.svg" width="46" height="46" alt="" />
+        <img src={artSrc("moon")} alt="" />
       </div>
       <div className="room-plant" aria-hidden="true">
         <div>
@@ -658,19 +645,20 @@ function Room({ data, evening, jumpRequest, onJumpDone, go, unreadNotices }: {
       <div className="room-rug" />
       <button
         className="room-character-button"
-        aria-label={`${SHOP_MASCOT_NAMES[chosen]} 점프`}
+        aria-label="내 캐릭터"
         data-nopress
         onClick={playJump}
       >
         <span className="room-character-wrap">
-          <RepresentativeMascot
-            mascot={chosen}
+          <CharacterSprite
+            username={data.username}
             state={oneShot ?? (evening ? "sleepy" : "idle")}
             className={`room-character ${evening ? "sleepy" : ""}`}
             onDone={finish}
           />
         </span>
       </button>
+      <div className="room-fade" />
     </div>
   );
 }
@@ -703,7 +691,7 @@ export function Home({ data, go, unreadNotices = 0, mystery = false }: { data: H
   const playClosed = usePlayClosed();
   return (
     <div className={`home ${evening ? "evening" : ""}`}>
-      <Room data={data} evening={evening} jumpRequest={jumpRequest} onJumpDone={finishJump} go={go} unreadNotices={unreadNotices} />
+      <Room data={data} gold={data.gold} evening={evening} jumpRequest={jumpRequest} onJumpDone={finishJump} go={go} unreadNotices={unreadNotices} />
       <div className="home-score">
         <div className="home-score-row">
           <div>
@@ -743,7 +731,7 @@ export function Home({ data, go, unreadNotices = 0, mystery = false }: { data: H
                 <span className="rank-dot" style={{ background: badgeBg, color: badgeFg }}>
                   {player.rank}
                 </span>
-                <Avatar username={player.username} userId={player.id} photoVersion={player.photoVersion} mascot={player.shopMascot} size={46} nameFormat="plain" />
+                <Avatar username={player.username} size={46} nameFormat="plain" />
                 <span className="ranking-preview-main">
                   <span>
                     <strong><PersonName username={player.username} fallback={player.displayName} honorific={false} /></strong>

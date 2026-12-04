@@ -22,7 +22,6 @@ import type { RankingPeriod } from "../shared/ranking-periods";
 import type { RankResult, RankResultKey } from "../shared/ranking-rewards";
 import type { StockDetailView, StockMarketView, StockNewsPage, StockTradeInput, StockTradeResponse, StockUnchanged } from "../shared/stock-types";
 import type { ArtKey } from "../shared/characters";
-import type { ShopMascot } from "../shared/shop-mascots";
 import type { MysteryActInput, MysteryKeepInput, MysteryStartInput, MysteryState, MysteryWriteResponse, SeasonState } from "../shared/mystery/types";
 import type { AdminState, AdminBingoConfig, AdminClawConfig, PredictionRules } from "../shared/admin";
 
@@ -121,9 +120,6 @@ export const api = {
   }),
   saveClawSettings: (config: AdminClawConfig, expectedUserId: string) => request<AdminState>("/admin/claw", {
     method: "PUT", body: JSON.stringify({ ...config, expectedUserId }),
-  }),
-  updateShopMascot: (shopMascot: ShopMascot, expectedUserId: string) => request<AuthResponse>("/me/shop-mascot", {
-    method: "PUT", body: JSON.stringify({ shopMascot, expectedUserId }),
   }),
   saveBingoSettings: (config: AdminBingoConfig, expectedUserId: string) => request<AdminState>("/admin/bingo", {
     method: "PUT", body: JSON.stringify({ ...config, expectedUserId }),

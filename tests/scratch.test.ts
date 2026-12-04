@@ -1,8 +1,3 @@
-import { readFileSync } from "node:fs";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { SPEETTO_RULES } from "../shared/balance";
-import { SpeettoSymbol } from "../src/components/SpeettoSymbol";
 import { describe, expect, it } from "vitest";
 import { SCRATCH_RADIUS, scratchBitmapSize, scratchMark, scratchedRatio } from "../src/scratch";
 
@@ -46,20 +41,4 @@ describe("scratch display and coverage coordinates", () => {
     expect(scratchedRatio(image, 20, 10)).toBe(.5);
     expect(scratchedRatio(image, 0, 0)).toBe(0);
   });
-});
-
-
-it("renders every stored ticket symbol as distinct accessible vector artwork", () => {
-  const assets = new Set<string>();
-  for (const symbol of SPEETTO_RULES.characters) {
-    const html = renderToStaticMarkup(createElement(SpeettoSymbol, { symbol }));
-    const path = html.match(/src="([^"]+)"/)?.[1];
-    expect(path).toBe(`/art/flat-shop/speetto/${symbol}.svg`);
-    expect(html).toMatch(/alt="[^"]+"/);
-    const svg = readFileSync(new URL(`../public${path}`, import.meta.url), "utf8");
-    expect(svg).toContain("viewBox=");
-    expect(svg).not.toMatch(/<(?:image|filter|linearGradient|radialGradient)\b/);
-    assets.add(svg);
-  }
-  expect(assets.size).toBe(SPEETTO_RULES.characters.length);
 });

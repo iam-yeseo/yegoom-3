@@ -1,6 +1,6 @@
 .santa-page { padding-bottom: 28px; }
 .santa-event, .santa-run, .santa-today, .santa-sync, .santa-guide { width: calc(100% - 32px); margin: 0 auto 12px; }
-.santa-event { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 12px 16px; background: #eaf7f1; }
+.santa-event { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 12px 16px; background: linear-gradient(90deg, #fff1ee, #eaf7f1); }
 .santa-event strong { font-size: 14px; font-weight: 800; color: #d9534a; white-space: nowrap; }
 .santa-event small { color: var(--muted); font-size: 12px; text-align: right; word-break: keep-all; }
 .santa-run { display: grid; gap: 12px; padding: 16px; }
@@ -19,15 +19,15 @@
 .santa-houses { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; }
 .santa-houses i { aspect-ratio: 1; border-radius: 8px; background: #f6f1eb; transition: background-color var(--dur-m) var(--ease-out); }
 .santa-houses i.is-hit { background: #ef6b5b; }
-.santa-houses i.is-miss { background: #fff; border: 2px solid #e4dce6; }
-.santa-houses i.is-now { background: #fff; border: 2px solid #ef6b5b; }
+.santa-houses i.is-miss { background: #fff; box-shadow: inset 0 0 0 2px #e4dce6; }
+.santa-houses i.is-now { background: #fff; box-shadow: inset 0 0 0 2px #ef6b5b; }
 .santa-banner { position: absolute; left: 50%; top: 42%; translate: -50% -50%; pointer-events: none; }
-.santa-banner strong { display: block; border-radius: 999px; padding: 10px 22px; background: #ef6b5b; color: #fff; font-size: 24px; font-weight: 800; white-space: nowrap; animation: santa-pop 420ms var(--ease-out) both; }
+.santa-banner strong { display: block; border-radius: 999px; padding: 10px 22px; background: #ef6b5b; color: #fff; font-size: 24px; font-weight: 800; white-space: nowrap; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); animation: santa-pop 420ms var(--ease-out) both; }
 .santa-banner.is-small strong { padding: 8px 16px; background: rgba(58, 51, 64, 0.82); font-size: 15px; }
 @keyframes santa-pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 .santa-callout { position: absolute; left: 50%; top: 30%; translate: -50% 0; display: grid; justify-items: center; gap: 6px; width: 86%; pointer-events: none; text-align: center; }
 .santa-callout small { border-radius: 12px; padding: 5px 10px; background: rgba(28, 33, 80, 0.62); color: #fff; font-size: 12px; line-height: 1.45; word-break: keep-all; }
-.santa-callout strong { display: block; border-radius: 999px; padding: 8px 16px; background: rgba(255, 255, 255, 0.94); color: var(--text); font-size: 17px; font-weight: 800; white-space: nowrap; }
+.santa-callout strong { display: block; border-radius: 999px; padding: 8px 16px; background: rgba(255, 255, 255, 0.94); color: var(--text); font-size: 17px; font-weight: 800; white-space: nowrap; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); }
 .santa-callout.is-hit strong { background: #ef6b5b; color: #fff; }
 .santa-today { padding: 16px; }
 .santa-today h2 { margin: 0 0 10px; font-size: 15px; font-weight: 800; }

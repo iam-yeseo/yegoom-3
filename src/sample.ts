@@ -1,7 +1,6 @@
 import { ATTENDANCE_RULES, CATCHMIND_RULES, GAME_RULES, PREDICTION_REWARDS, KUJI_RULES, LOTTO_RULES, SPEETTO_RULES, kujiCost, lottoPrize, lottoRank, nextPredictionOpenAt, predictionDayOff, predictionPoints } from "../shared/balance";
 import { defaultPredictionRules, predictionPointsForRules } from "../shared/game-settings";
 import type { PredictionRules } from "../shared/admin";
-import { resolveShopMascot, type ShopMascot } from "../shared/shop-mascots";
 import { defaultCharacter } from "../shared/characters";
 import type { AttendanceState, GameHistoryRound, GameId, GameResult, GameState, LedgerEntry } from "../shared/types";
 import type { ArtKey } from "./components/UI";
@@ -94,8 +93,7 @@ export const previewViewer = (_id: GameId) => "yeseo";
  * Prediction rounds shown to the logged-out preview, fixed to the design's
  * frames: 기상시간 and 행운 점수 open (2a, 2b), 퇴근시간 revealed (2c).
  */
-export function previewGame(id: GameId, rules: PredictionRules = defaultPredictionRules(id),
-  mascots: Readonly<Partial<Record<string, ShopMascot>>> = {}): GameState {
+export function previewGame(id: GameId, rules: PredictionRules = defaultPredictionRules(id)): GameState {
   const { title, author: authorUsername } = GAME_RULES[id];
   const viewer = previewViewer(id);
   const others = ["min", "siwon", "yeseo"].filter((name) => name !== authorUsername);
@@ -105,7 +103,6 @@ export function previewGame(id: GameId, rules: PredictionRules = defaultPredicti
     title,
     authorUsername,
     authorDisplayName: authorUsername,
-    authorMascot: resolveShopMascot(mascots[authorUsername], defaultCharacter(authorUsername)),
     photo: null,
     rules,
     deadline: rules.deadline,
@@ -114,7 +111,7 @@ export function previewGame(id: GameId, rules: PredictionRules = defaultPredicti
     hint: "비 와도 기분 좋음. 점심이 맛있었다",
     prediction: null,
     answer: null,
-    answerEntered: id === "offwork",
+    answerEntered: id !== "luck",
     results: [],
     // Others first and the viewer last, as in the design.
     participants: participants.map((username) => ({

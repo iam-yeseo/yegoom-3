@@ -1,4 +1,3 @@
-import { resolveShopMascot, type ShopMascot } from '../shared/shop-mascots';
 import type { ArtKey } from '../shared/characters';
 import { RANKING_RULES, isRankingPeriod, rankingRange, scoreSource, weeksOverlapping } from '../shared/ranking-periods';
 import { summarizeRanking, type RankingCursor } from '../shared/ranking-summary';
@@ -9,7 +8,7 @@ export class RankingError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
 }
 interface ScoreRow { id: string; user_id: string; amount: number; reason: string; reference: string; created_at: string; game_date: string | null }
-interface PlayerRow { id: string; username: string; display_name: string; character: ArtKey | null; shop_mascot: ShopMascot | null; photo_version: number | null; active: number; role: string }
+interface PlayerRow { id: string; username: string; display_name: string; character: ArtKey | null; photo_version: number | null; active: number; role: string }
 
 /** Cursor `createdAt|id`, newest first; both parts come from a previous response. */
 function parseCursor(value: string | null): RankingCursor | null {
@@ -32,14 +31,14 @@ export async function readRanking(db: D1Database, viewer: { id: string }, period
         ON r.id = CASE WHEN l.reference LIKE 'catchmind:score:%' THEN substr(l.reference, length('catchmind:score:') + 1) END
       WHERE l.currency = 'score' AND l.week_start IN (SELECT value FROM json_each(?))`)
       .bind(JSON.stringify(weeksOverlapping(rankingRange(period, today)))).all<ScoreRow>(),
-    db.prepare(`SELECT u.id, u.username, u.display_name, u.character, u.shop_mascot, u.active, u.role,
+    db.prepare(`SELECT u.id, u.username, u.display_name, u.character, u.active, u.role,
         CASE WHEN p.user_id IS NOT NULL THEN u.photo_version ELSE NULL END AS photo_version
       FROM users u LEFT JOIN user_photos p ON p.user_id = u.id ORDER BY u.username`).all<PlayerRow>(),
   ]);
   return summarizeRanking(period, today, viewer.id,
     scores.results.map(row => ({ id: row.id, userId: row.user_id, amount: row.amount, reason: row.reason,
       reference: row.reference, createdAt: row.created_at, catchmindRoundDate: row.game_date })),
-    players.results.map(row => ({ id: row.id, username: row.username, displayName: row.display_name, character: row.character, shopMascot: row.shop_mascot,
+    players.results.map(row => ({ id: row.id, username: row.username, displayName: row.display_name, character: row.character,
       photoVersion: row.photo_version, active: row.active === 1, role: row.role })),
     cursor, now.toISOString());
 }
@@ -61,19 +60,17 @@ Promise<Pick<RankingResponse, 'history' | 'nextBefore'>> {
   // every matching score in a temporary table before applying the page limit.
   const byWeek = weeks.map(() => 'SELECT * FROM dated WHERE week_start = ?').join(' UNION ALL ');
   const result = await db.prepare(`WITH dated AS NOT MATERIALIZED (
-    SELECT l.id, l.week_start, l.user_id, u.username, u.display_name, u.character, u.shop_mascot,
-      CASE WHEN p.user_id IS NOT NULL THEN u.photo_version ELSE NULL END AS photo_version, l.amount, l.reason, l.reference, l.created_at,
+    SELECT l.id, l.week_start, l.user_id, u.username, u.display_name, l.amount, l.reason, l.reference, l.created_at,
       COALESCE(r.round_date, CASE ${predictionDateCases} ELSE date(l.created_at, '+9 hours') END) AS game_date
     FROM ledger l
     LEFT JOIN catchmind_rounds r ON r.id = CASE WHEN l.reference LIKE 'catchmind:score:%' THEN substr(l.reference, length('catchmind:score:') + 1) END
-    LEFT JOIN users u ON u.id = l.user_id LEFT JOIN user_photos p ON p.user_id = u.id
+    LEFT JOIN users u ON u.id = l.user_id
     WHERE l.currency = 'score' AND (l.created_at, l.id) < (?, ?) AND game_date BETWEEN ? AND ?
     ) ${byWeek} ORDER BY created_at DESC, id DESC LIMIT ?`)
     .bind(cursor.createdAt, cursor.id, range.start, range.end, ...weeks, RANKING_RULES.historyPageSize + 1)
-    .all<ScoreRow & Pick<PlayerRow, 'character' | 'shop_mascot' | 'photo_version'> & { username: string | null; display_name: string | null; game_date: string }>();
+    .all<ScoreRow & { username: string | null; display_name: string | null; game_date: string }>();
   const history: RankingHistoryEntry[] = result.results.slice(0, RANKING_RULES.historyPageSize).map(row => ({
     id: row.id, userId: row.user_id, username: row.username ?? '', displayName: row.display_name ?? '',
-    shopMascot: resolveShopMascot(row.shop_mascot, row.character), photoVersion: row.photo_version,
     ...scoreSource(row.reference, row.reason), amount: row.amount, createdAt: row.created_at, gameDate: row.game_date,
   }));
   const last = history.at(-1);

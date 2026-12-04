@@ -86,7 +86,7 @@ const exists = (name: keyof Facts, scope: AchievementScope, from: string, once: 
 const FACTS: readonly FactDefinition[] = [
   { name: 'nickname', scope: 'profile', sql: 'u.display_name != u.username COLLATE NOCASE', once: ['nickname'] },
   exists('photo', 'profile', 'user_photos WHERE user_id = u.id'),
-  { name: 'character', scope: 'profile', sql: '(u.shop_mascot IS NOT NULL OR u.character IS NOT NULL)', once: ['character'] },
+  { name: 'character', scope: 'profile', sql: 'u.character IS NOT NULL', once: ['character'] },
   { name: 'notifications', scope: 'profile', sql: 'u.notifications_seen_at IS NOT NULL', once: ['notifications'] },
   exists('wake_join', 'prediction', "predictions WHERE player_id = u.id AND game_id = 'wake'"),
   exists('offwork_join', 'prediction', "predictions WHERE player_id = u.id AND game_id = 'offwork'"),
@@ -316,7 +316,7 @@ export async function syncAchievementsFor(db: D1Database, userIds: Iterable<stri
  * listed here is checked in full, so a new endpoint is never silently skipped. */
 export function achievementScopesFor(pathname: string): readonly AchievementScope[] {
   const exact: Record<string, readonly AchievementScope[]> = {
-    '/api/me/password': [], '/api/me/shop-mascot': ['profile'], '/api/me/profile': ['profile'], '/api/me/photo': ['profile'], '/api/me/character': ['profile'],
+    '/api/me/password': [], '/api/me/profile': ['profile'], '/api/me/photo': ['profile'], '/api/me/character': ['profile'],
     '/api/mystery/runs': [], '/api/mystery/keep': [], '/api/mystery/actions': [],
     '/api/me/attendance': ['attendance'],
     '/api/me/nickname-tag': ['tag'], '/api/me/nickname-tag/discard': ['tag'], '/api/me/nickname-tag/evolve': ['tag'], '/api/shop/tag': ['tag'],

@@ -52,15 +52,14 @@ async function capture(page: Page, name: string, info: TestInfo) {
 
 type Person = readonly [username: string, displayName: string, weeklyScore: number];
 function withPlayers(snapshot: BootstrapResponse, people: readonly Person[]): BootstrapResponse {
-  const mascots: Record<string, Player['shopMascot']> = { yeseo: 'puppy', siwon: 'fox', min: 'rabbit' };
   const players = people.map(([username, displayName, weeklyScore]): Player => ({
     id: snapshot.players.find(player => player.username === username)?.id ?? `fixture-${username}`,
-    username, displayName, weeklyScore, shopMascot: mascots[username],
+    username, displayName, weeklyScore,
     character: snapshot.players.find(player => player.username === username)?.character ?? 'cat', photoVersion: null, tag: null,
   }));
   const me = players.find(player => player.username === snapshot.user.username)!;
   return { ...snapshot, notifications: { unread: 0, recent: [] }, players, dailyScores: [me.weeklyScore, 0, 0, 0, 0, 0, 0],
-    user: { ...snapshot.user, displayName: me.displayName, weeklyScore: me.weeklyScore, shopMascot: me.shopMascot, photoVersion: null } };
+    user: { ...snapshot.user, displayName: me.displayName, weeklyScore: me.weeklyScore, photoVersion: null } };
 }
 
 test('home rank sentences cover every tie case and share competition ranks with ranking labels', async ({ page }, info) => {
@@ -84,7 +83,7 @@ test('home rank sentences cover every tie case and share competition ranks with 
   await page.route('**/api/ranking?**', route => route.fulfill({ json: {
     period: 'week', range: { start: '2026-10-26', end: '2026-11-01' },
     standings: payload.players.map(player => ({ userId: player.id, username: player.username, displayName: player.displayName,
-      photoVersion: player.photoVersion, character: player.character, shopMascot: player.shopMascot, score: player.weeklyScore }))
+      photoVersion: player.photoVersion, character: player.character, score: player.weeklyScore }))
       .sort((a, b) => b.score - a.score), // stable: same tie order as the mocked bootstrap
     buckets: ['월', '화', '수', '목', '금', '토', '일'].map((label, index) => ({ key: String(index), label, score: index === 4 ? payload.user.weeklyScore : 0, current: index === 4, future: index > 4 })),
     history: [], nextBefore: null, serverTime: MORNING,
@@ -108,13 +107,6 @@ test('home rank sentences cover every tie case and share competition ranks with 
         await expect(page).toHaveURL(/#\/ranking$/);
         await expect(page.locator('.podium-name')).toHaveText(['시원', '예서', '민']);
         await expect(page.locator('.podium-rank')).toHaveText(['1', '1', '3']);
-        for (const [name, state, mascot] of [['시원', 'happy', 'fox'], ['예서', 'happy', 'puppy'], ['민', 'idle', 'rabbit']]) {
-          const place = page.locator('.podium-place').filter({ has: page.getByText(name, { exact: true }) });
-          await expect(place.locator('.podium-character [data-motion]')).toHaveAttribute('data-motion', `representative-${state}-${mascot}`);
-          await expect(place.locator('.avatar img')).toHaveAttribute('src', `/motions/portraits/${mascot}.svg`);
-          const row = page.locator('.ranking-table .list-row').filter({ has: page.getByText(name, { exact: true }) });
-          await expect(row.locator('.avatar img')).toHaveAttribute('src', `/motions/portraits/${mascot}.svg`);
-        }
         await expect(page.locator('.daily-card .card-head span')).toHaveText('예서');
         await capture(page, 'ranking', info);
       }
@@ -179,7 +171,7 @@ test('morning and evening previews retain honorific sentences, plain ranking lab
     await expect(page.locator('.rank-line')).toContainText('siwon님');
     await expect(page.locator('.ranking-preview-main strong')).toHaveText(['siwon', 'yeseo', 'min']);
     await expect(page.locator('.room-identity .avatar')).toHaveCount(1);
-    await expect(page.locator('.room-identity .avatar img')).toHaveAttribute('src', /\/motions\/portraits\/(bear|rabbit|fox|cat|puppy)\.svg$/);
+    await expect(page.locator('.room-identity .character')).toHaveCount(1);
     for (const width of [390, 560]) {
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate(() => document.fonts.ready);

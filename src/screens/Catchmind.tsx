@@ -1,4 +1,3 @@
-import { GameMotion } from "../components/GameMotion";
 import { memo, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { CATCHMIND_RULES, PLAY_RULES } from "../../shared/balance";
 import { kstDateOf } from "../../shared/ranking-periods";
@@ -52,7 +51,7 @@ function FailCount({ round, demo }: { round: CatchmindRound; demo: boolean }) {
         const className = `${i < round.wrongCount ? "hit" : ""} ${guess ? "who" : ""} ${i === CATCHMIND_RULES.hintAfter - 1 ? "hint" : ""} ${i === round.wrongCount && !ended ? "next" : ""} ${open === i ? "open" : ""} ${edge}`;
         if (guess) return <span key={i} className={className}>
           <button type="button" aria-label={`${i + 1}번째 오답: ${guess.answer}`} aria-expanded={open === i} onClick={() => setOpen(current => current === i ? null : i)}>
-            <Avatar username={guess.player.username} userId={guess.player.id} photoVersion={guess.player.photoVersion} mascot={guess.player.shopMascot} artKey={demo ? undefined : guess.player.character} size={30} />
+            <Avatar username={guess.player.username} userId={guess.player.id} photoVersion={guess.player.photoVersion} artKey={demo ? undefined : guess.player.character} size={30} />
           </button>
           <em className="pg-fail-tip" role="tooltip">{guess.answer}</em>
         </span>;
@@ -67,13 +66,13 @@ const Picture = memo(function Picture({ round, result = false, demo }: { round: 
   const displayNameOf = useDisplayNameLookup();
   return <div className={`pg-card ${result ? "pg-result-picture" : "pg-drawing-card"}`}>
     {!result && <div className="pg-author">
-      <Avatar username={round.drawer.username} userId={round.drawer.id} photoVersion={round.drawer.photoVersion} mascot={round.drawer.shopMascot} artKey={demo ? undefined : round.drawer.character} size={32} />
+      <Avatar username={round.drawer.username} userId={round.drawer.id} photoVersion={round.drawer.photoVersion} artKey={demo ? undefined : round.drawer.character} size={32} />
       <strong><PersonName username={round.drawer.username} fallback={round.drawer.displayName} /></strong>
       {round.publishedAt && <span className="pg-muted">{formatTime(round.publishedAt)}</span>}
       <span className="pg-chip coral">{CATCHMIND_RULES.score}점 · {CATCHMIND_RULES.gold}G</span>
     </div>}
     <div className="pg-picture">{round.image ? <img src={round.image} decoding="async" alt={`${honorific(displayNameOf(round.drawer.username, round.drawer.displayName))}이 그린 그림`} /> : <p className="pg-muted">공개된 그림이 없어요.</p>}</div>
-    {result && <span className="catchmind-answer-chip"><GameMotion key={round.id} name="catchmind-sketch" /><strong>{round.word}</strong></span>}
+    {result && <span>{round.word}</span>}
   </div>;
 }, (before, after) => before.demo === after.demo && before.result === after.result
   && before.round.id === after.round.id && before.round.image === after.round.image
@@ -92,14 +91,14 @@ function Result({ state, user, locked, onNext, onSkip, canSkip, demo }: {
     hop(winner.current?.querySelector(".avatar"));
   }, [round.id, round.winner?.id]);
   const nextPlayer = <>
-    {state.turn && <Avatar username={state.turn.username} userId={state.turn.id} photoVersion={state.turn.photoVersion} mascot={state.turn.shopMascot} artKey={demo ? undefined : state.turn.character} size={42} />}
+    {state.turn && <Avatar username={state.turn.username} userId={state.turn.id} photoVersion={state.turn.photoVersion} artKey={demo ? undefined : state.turn.character} size={42} />}
     <div><small>다음 출제</small><strong>{state.turn ? <PersonName username={state.turn.username} fallback={state.turn.displayName} /> : "차례를 기다리고 있어요"}</strong></div>
     {state.canNext ? <><span>다음 그림 그리기</span><Chevron direction="right" size={20} color="#ADA4B3" /></> : <span>{state.turn ? `${honorific(displayNameOf(state.turn.username, state.turn.displayName))}의 차례를 기다리고 있어요` : "다음 출제자를 기다리고 있어요"}</span>}
   </>;
   return <>
     <Picture round={round} result demo={demo} />
     {round.winner ? <div className="pg-card pg-winner" ref={winner}>
-      <Avatar username={round.winner.username} userId={round.winner.id} photoVersion={round.winner.photoVersion} mascot={round.winner.shopMascot} artKey={demo ? undefined : round.winner.character} size={64} />
+      <Avatar username={round.winner.username} userId={round.winner.id} photoVersion={round.winner.photoVersion} artKey={demo ? undefined : round.winner.character} size={64} />
       <div><small>{round.winner.id === user.id ? "내가 맞힘" : "맞힌 사람"}</small><strong><PersonName username={round.winner.username} fallback={round.winner.displayName} /></strong></div>
       <div className="pg-winner-points">{round.winnerScored ? <b>+{CATCHMIND_RULES.score}점</b> : <small>마감 후 정답이라 점수는 집계되지 않아요</small>}<b>+{CATCHMIND_RULES.gold}G</b></div>
     </div> : <div className="pg-ended" role="status"><strong>{round.endReason === "manual" ? "출제자가 판을 마쳤어요" : "아무도 맞히지 못했어요"}</strong><span>보상 없이 판이 끝났어요. {state.turn ? `다음은 ${honorific(displayNameOf(state.turn.username, state.turn.displayName))}이 그려요.` : "다음 출제자를 기다리고 있어요."}</span></div>}
@@ -249,7 +248,7 @@ export function Catchmind({ user, onBack, demo = false }: { user: User; onBack: 
         <DrawingCanvas key={round.id} disabled={locked || !state.canPublish || closed} blockedReason={wordProblem ?? undefined}
           publishing={game.busy && game.pending?.action === "publish"} onPublish={publish} />
       </> : <div className="pg-card cm-waiting">
-        <Avatar username={round.drawer.username} userId={round.drawer.id} photoVersion={round.drawer.photoVersion} mascot={round.drawer.shopMascot} artKey={demo ? undefined : round.drawer.character} size={64} />
+        <Avatar username={round.drawer.username} userId={round.drawer.id} photoVersion={round.drawer.photoVersion} artKey={demo ? undefined : round.drawer.character} size={64} />
         {state.canNext ? <><h2>출제자가 자리를 비웠어요</h2><p>차례를 이어서 새 그림을 그려 주세요.</p><button className="primary-button" disabled={locked} onClick={() => void run("next", mutation())}>다음 그림 그리기</button></>
           : <><h2><PersonName username={round.drawer.username} fallback={round.drawer.displayName} />이 그림을 그리고 있어요</h2><p>그림이 올라오면 함께 맞혀 보세요.</p></>}
       </div>)}

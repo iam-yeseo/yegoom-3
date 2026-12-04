@@ -48,7 +48,7 @@
   --muted: #7c7383;
   --faint: #ada4b3;
   --coral: #f47c66;
-  --surface-line: #e9e0d7;
+  --card-shadow: 0 6px 24px rgba(120, 90, 60, 0.06);
   /* Shared scale: every card title, control and corner reads from here, so a
      screen added later lands on the same sizes as the rest. */
   --fs-caption: calc(12px * var(--font-scale, 1));
@@ -175,6 +175,28 @@ button svg {
   object-fit: contain;
   user-select: none;
 }
+.character-sprite {
+  display: block;
+  width: 100%;
+  height: 100%;
+  flex-shrink: 0;
+  background-repeat: no-repeat;
+  background-position: 50% 50%;
+  background-size: contain;
+}
+.character-sprite.is-playing {
+  background-position: 0% 0%;
+  background-size: 600% 100%;
+  animation-name: character-frames;
+  animation-timing-function: steps(6, jump-none);
+  animation-delay: var(--sprite-delay, 0ms);
+  animation-fill-mode: both;
+  animation-play-state: var(--sprite-play-state, running);
+}
+@keyframes character-frames {
+  from { background-position-x: 0%; }
+  to { background-position-x: 100%; }
+}
 .avatar {
   display: inline-flex;
   align-items: center;
@@ -183,11 +205,10 @@ button svg {
   overflow: hidden;
   flex-shrink: 0;
 }
-.avatar-portrait {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
+.avatar .character {
+  width: 125%;
+  height: 125%;
+  max-width: none;
 }
 .wordmark {
   display: inline-flex;
@@ -211,7 +232,7 @@ button svg {
    and becomes fixed once the page has scrolled past (Toolbar in UI.tsx).
    At rest the bar's row sits exactly where the stuck bar's row does (10px below
    the status bar), so the title and back button never move when the page
-   scrolls; only the background and bottom edge appear. The extra 8px under the row
+   scrolls; only the background and shadow appear. The extra 8px under the row
    is breathing room before the first card. */
 .game-toolbar-slot {
   position: relative;
@@ -227,7 +248,7 @@ button svg {
   grid-template-columns: 86px minmax(0, 1fr) 86px;
   align-items: center;
   gap: 0;
-  transition: padding var(--dur-s) var(--ease-out);
+  transition: padding var(--dur-s) var(--ease-out), box-shadow var(--dur-s) var(--ease-out);
 }
 /* Fixed like the tab bar: centred without a transform, inside the app column.
    Its colour follows the top of the screen (--top-color, set in App.tsx), so
@@ -243,7 +264,7 @@ button svg {
   height: calc(60px + env(safe-area-inset-top));
   padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
   background: var(--top-color, #fff9ee);
-  border-bottom: 1px solid var(--surface-line);
+  box-shadow: 0 6px 18px rgba(58, 51, 64, 0.08);
 }
 .game-toolbar h1 {
   font-size: 17px;
@@ -309,6 +330,7 @@ details:not(.shop-history-group) > summary::after {
   padding: 0 11px 0 5px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 4px 14px rgba(120, 90, 60, 0.08);
   font-size: 14px;
   font-weight: 800;
   white-space: nowrap;
@@ -317,7 +339,7 @@ details:not(.shop-history-group) > summary::after {
   width: 21px;
   height: 21px;
   border-radius: 50%;
-  background: #ffda73;
+  background: radial-gradient(circle at 35% 30%, #fff1b8, #ffd45c 60%, #f2b83a);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -329,7 +351,7 @@ details:not(.shop-history-group) > summary::after {
 .card {
   background: #fff;
   border-radius: var(--radius-card);
-  border: 1px solid var(--surface-line);
+  box-shadow: var(--card-shadow);
 }
 .screen-body {
   padding: 0 16px;
@@ -382,6 +404,7 @@ details:not(.shop-history-group) > summary::after {
   color: #fff;
   font-size: 17px;
   font-weight: 800;
+  box-shadow: 0 8px 20px rgba(244, 124, 102, 0.3);
   transition:
     background-color 0.15s,
     transform 0.15s;
@@ -389,10 +412,12 @@ details:not(.shop-history-group) > summary::after {
 .primary-button:disabled {
   color: #ada4b3;
   background: #f1ece6;
+  box-shadow: none;
 }
 .primary-button.saved {
   background: #e3f6ee;
   color: #2e8c6e;
+  box-shadow: none;
   font-size: 14px;
 }
 /* Secondary actions are lavender, not coral: coral reads as "cancel/danger"
@@ -400,6 +425,7 @@ details:not(.shop-history-group) > summary::after {
 .secondary-button {
   background: #eee8fc;
   color: #6a4fb8;
+  box-shadow: none;
   font-size: 15px;
 }
 .secondary-button:disabled {
@@ -512,7 +538,7 @@ details:not(.shop-history-group) > summary::after {
 /* Entry */
 .login-page {
   min-height: 100dvh;
-  background: #fff9ee;
+  background: linear-gradient(180deg, #eee8fc 0%, #fff0e4 44%, #fff9ee 72%);
   padding: 36px 24px 24px;
 }
 .login-hero {
@@ -523,32 +549,39 @@ details:not(.shop-history-group) > summary::after {
   font-size: 29px;
   margin: 0 0 16px;
 }
-/* The transparent plaster in the entrance art picks up each mascot's wall color. */
-.login-stage {
-  --wall: #e3ede2;
+.login-characters {
   position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  width: min(100%, 336px);
-  aspect-ratio: 480 / 272;
-  margin-inline: auto;
-  border: 2px solid #c2b69e;
-  border-radius: 26px 26px 16px 16px;
-  background: var(--wall) url("/art/backgrounds/login-entrance.svg") center / 100% 100% no-repeat;
+  height: 190px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  margin: 0 -16px;
 }
-.login-stage[data-mascot="rabbit"] { --wall: #e4edf0; }
-.login-stage[data-mascot="fox"] { --wall: #e6eaf4; }
-.login-stage[data-mascot="cat"] { --wall: #e2efeb; }
-.login-stage[data-mascot="puppy"] { --wall: #f1e6e7; }
-.login-stage > .game-motion {
+.login-characters .character {
+  width: 145px;
+  height: 145px;
   position: absolute;
-  z-index: 1;
-  bottom: 1.5%;
+  bottom: 0;
+}
+.login-characters .character:nth-child(1) {
+  --sprite-delay: 0s;
+  left: -8px;
+  bottom: 4px;
+  transform: rotate(-8deg);
+}
+.login-characters .character:nth-child(2) {
+  --sprite-delay: -0.6s;
+  width: 190px;
+  height: 190px;
   left: 50%;
-  width: auto;
-  height: 88%;
-  aspect-ratio: 1;
-  transform: translateX(-50%);
+  margin-left: -95px;
+  z-index: 2;
+}
+.login-characters .character:nth-child(3) {
+  --sprite-delay: -1.2s;
+  right: -8px;
+  bottom: 4px;
+  transform: rotate(8deg);
 }
 .login-hero h1 {
   font-size: 27px;
@@ -561,6 +594,21 @@ details:not(.shop-history-group) > summary::after {
   font-size: 14px;
   color: #7c7383;
   line-height: 1.5;
+}
+.login-spark {
+  position: absolute;
+  font-size: 25px;
+  color: #f2c94c;
+  top: 100px;
+}
+.spark-one {
+  left: 20px;
+}
+.spark-two {
+  right: 26px;
+  top: 70px;
+  color: #b9a3f0;
+  font-size: 20px;
 }
 .login-form {
   display: flex;
@@ -592,63 +640,82 @@ details:not(.shop-history-group) > summary::after {
   color: #7c7383;
   border-radius: 12px;
 }
+.login-footer {
+  text-align: center;
+  margin-top: 24px;
+  font-size: 11px;
+  color: #ada4b3;
+}
 /* Home is derived from the supplied game's tokens. */
 .prediction-page {
   min-height: 100dvh;
   background: #fff9ee;
 }
 .prediction-hero {
-  background: #ddf0fb;
+  background: linear-gradient(180deg, #ddf0fb 0%, #e9f6ef 60%, #fff9ee 100%);
   padding-bottom: 4px;
 }
 .luck .prediction-hero {
-  background: #fff1c2;
+  background: linear-gradient(180deg, #fff1c2 0%, #f6edfb 60%, #fff9ee 100%);
 }
 .offwork {
   background: #fbf1ee;
 }
 .offwork .prediction-hero {
-  background: #e6def5;
+  background: linear-gradient(180deg, #dcd3f5 0%, #f6dcd6 60%, #fbf1ee 100%);
 }
 .character-stage {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  padding: 0 16px 12px;
-}
-.prediction-backdrop {
+  height: 200px;
   position: relative;
-  width: min(100%, 440px);
-  aspect-ratio: 560 / 238;
-  overflow: hidden;
-  border-radius: 20px;
-  background-color: #e4dfd3;
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
 }
-.prediction-backdrop > .prediction-mascot {
+.character-shadow {
   position: absolute;
   left: 50%;
-  bottom: 0;
-  transform: translateX(-50%);
-  width: auto;
-  height: 98%;
-  aspect-ratio: 400 / 288;
+  bottom: 18px;
+  width: 200px;
+  height: 40px;
+  margin-left: -100px;
+  border-radius: 50%;
+  background: #dcefe6;
 }
+.luck .character-shadow {
+  background: #eae0f6;
+}
+.offwork .character-shadow {
+  background: #ebd3cf;
+}
+.hero-character-button {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  width: 190px;
+  height: 190px;
+  margin-left: -95px;
+  padding: 0;
+  background: none;
+}
+.hero-character-wrap,
 .room-character-wrap {
   display: block;
   width: 100%;
   height: 100%;
 }
+.hero-character {
+  width: 100%;
+  height: 100%;
+}
 .author-pill {
-  max-width: 100%;
-  padding: 4px 11px;
+  position: absolute;
+  right: 28px;
+  top: 22px;
+  height: 28px;
+  padding: 0 11px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.85);
   font-size: 13px;
   font-weight: 700;
-  overflow-wrap: anywhere;
+  display: flex;
+  align-items: center;
 }
 .countdown-row {
   padding: 4px 20px 0;
@@ -914,6 +981,7 @@ details:not(.shop-history-group) > summary::after {
   margin-top: -11px;
   border-radius: 50%;
   background: #fff;
+  box-shadow: 0 4px 12px rgba(117, 86, 196, 0.28);
 }
 .luck-slider::-moz-range-thumb {
   border: 0;
@@ -921,6 +989,7 @@ details:not(.shop-history-group) > summary::after {
   height: 32px;
   border-radius: 50%;
   background: #fff;
+  box-shadow: 0 4px 12px rgba(117, 86, 196, 0.28);
 }
 .range-labels {
   display: flex;
@@ -1074,7 +1143,7 @@ details:not(.shop-history-group) > summary::after {
     margin: 32px auto;
     min-height: calc(100dvh - 64px);
     border-radius: 28px;
-    border-inline: 1px solid var(--surface-line);
+    box-shadow: 0 8px 32px rgba(120, 90, 60, 0.1);
   }
   .login-page,
   .prediction-page {
@@ -1150,6 +1219,21 @@ details:not(.shop-history-group) > summary::after {
   .result-guess {
     font-size: 21px;
   }
+  .login-characters .character:nth-child(1) {
+    left: -12px;
+    width: 130px;
+    height: 130px;
+  }
+  .login-characters .character:nth-child(3) {
+    right: -12px;
+    width: 130px;
+    height: 130px;
+  }
+  .login-characters .character:nth-child(2) {
+    width: 170px;
+    height: 170px;
+    margin-left: -85px;
+  }
   .login-hero h1 {
     font-size: 25px;
   }
@@ -1171,7 +1255,7 @@ details:not(.shop-history-group) > summary::after {
 .wake-author { display: flex; flex-direction: column; gap: 16px; padding: 24px 20px; text-align: center; }
 .wake-author h2, .prediction-history h2 { font-size: var(--fs-card-title); }
 .wake-clock { font-size: clamp(24px, 7vw, 36px); font-variant-numeric: tabular-nums; word-break: keep-all; }
-.wake-confirmation { padding: 26px; width: min(400px, calc(100% - 32px)); border: 1px solid var(--surface-line); border-radius: 24px; color: var(--text); background: var(--cream); }
+.wake-confirmation { padding: 26px; width: min(400px, calc(100% - 32px)); border: 0; border-radius: 24px; color: var(--text); background: var(--cream); box-shadow: var(--card-shadow); }
 .wake-confirmation::backdrop { background: rgba(58, 51, 64, .4); }
 .wake-confirmation h2 { font-size: var(--fs-sheet-title); margin-bottom: 12px; }
 .wake-confirmation p { line-height: 1.7; margin-bottom: 20px; }
@@ -1224,5 +1308,5 @@ details:not(.shop-history-group) > summary::after {
 .history-result-name small { font-size: 12px; color: var(--muted); }
 .history-result-value { font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .history-result-score { font-size: 13px; font-weight: 800; color: #c9533e; white-space: nowrap; min-width: 40px; text-align: right; }
-.history-result.me { background: #fff9ee; }
+.history-result.me { background: linear-gradient(90deg, transparent, #fff9ee 20%, #fff9ee 80%, transparent); }
 .empty-state.compact { padding: 18px; font-size: 13px; }

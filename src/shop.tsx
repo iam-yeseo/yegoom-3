@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Inventory, KujiPurchaseInput, KujiResponse, KujiState, LedgerEntry, LottoNotice, LottoPurchaseInput, LottoResponse, LottoState, ShopKind, ShopState, SpeettoPurchaseInput, SpeettoResponse, SpeettoState, SlotResponse, SlotSpinInput, SlotState, NicknameTagState, NicknameTagView, TagDrawInput, TagEvolveInput, TagResponse } from "../shared/types";
-import type { ShopMascot } from "../shared/shop-mascots";
 import { LOTTO_RULES } from "../shared/balance";
 import { noticeDate } from "./lotto-notice";
 import { api, ApiFailure, refusedByServer } from "./api";
@@ -13,7 +12,6 @@ type ReadKind = ShopKind | "shop";
 const SECTION: Record<ShopKind, string> = { kuji: "kuji", lotto: "lotto", speetto: "speetto", slot: "slot", tag: "tags" };
 const covers = (answer: ShopResponse, kind: ReadKind) => kind === "shop" || SECTION[kind] in answer;
 interface ShopContextValue extends ShopState {
-  mascot: ShopMascot;
   /** Names this account's device-local notes (e.g. which draw was already shown). */
   accountKey: string;
   kuji: KujiState | null;
@@ -46,9 +44,8 @@ export function useShop(): ShopContextValue {
   return value;
 }
 /** The same screens consume server state or an isolated, serverless preview. */
-export function ShopProvider({ children, preview, mascot, accountKey, initial, previewGoldBonus, previewGameGold, previewAttendanceDate, transact, onPreviewChange, onServerRead }: {
+export function ShopProvider({ children, preview, accountKey, initial, previewGoldBonus, previewGameGold, previewAttendanceDate, transact, onPreviewChange, onServerRead }: {
   children: ReactNode;
-  mascot: ShopMascot;
   preview: boolean;
   accountKey: string;
   initial: ShopState;
@@ -250,7 +247,7 @@ export function ShopProvider({ children, preview, mascot, accountKey, initial, p
     apply(result.state);
     return { inventory: result.state.inventory, awarded: result.awarded };
   }, [syncPreview, apply, gate]);
-  return <ShopContext.Provider value={{ ...state, mascot, accountKey, kuji, lotto, speetto, slot, tags, loading, error, pending, refresh, buyKuji, buyLotto, buySpeetto, spinSlot, drawTag, equipTag, discardTag, evolveTag, revealSpeetto, claimPreviewLaunchGift }}>{children}</ShopContext.Provider>;
+  return <ShopContext.Provider value={{ ...state, accountKey, kuji, lotto, speetto, slot, tags, loading, error, pending, refresh, buyKuji, buyLotto, buySpeetto, spinSlot, drawTag, equipTag, discardTag, evolveTag, revealSpeetto, claimPreviewLaunchGift }}>{children}</ShopContext.Provider>;
 }
 
 /** One 이용권 count per item: today's free uses (spent first, reset at KST
