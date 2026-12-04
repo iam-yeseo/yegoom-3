@@ -1,0 +1,157 @@
+/* 마라탕의 무게는? (src/screens/Malatang.tsx). */
+.malatang-page { padding-bottom: 28px; }
+.malatang-card, .malatang-note, .malatang-error, .malatang-rules, .malatang-preview-switch { width: calc(100% - 32px); margin: 0 auto 12px; }
+.malatang-card { display: grid; gap: 12px; padding: 16px; }
+.malatang-card h2 { margin: 0; font-size: 16px; font-weight: 800; }
+.malatang-note, .malatang-error { padding: 14px 16px; color: var(--muted); font-size: 13px; line-height: 1.6; word-break: keep-all; }
+.malatang-error { margin: 0; color: #d9604c; }
+.malatang-card .malatang-error { padding: 0; }
+.malatang-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.malatang-head strong { font-size: 17px; font-weight: 800; }
+.malatang-owner { justify-content: flex-start; }
+.malatang-owner h2 { flex: 1; min-width: 0; }
+.malatang-chip { flex-shrink: 0; border-radius: 999px; padding: 4px 10px; background: #fde7df; color: #c2462f; font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.malatang-hint { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.6; word-break: keep-all; text-wrap: pretty; }
+.malatang-center { text-align: center; }
+
+/* The day: event, timeline, sold-out items. */
+.malatang-day { border: 2px solid #f3b4a5; }
+.malatang-event { display: flex; gap: 10px; align-items: flex-start; margin: 0; border-radius: 14px; padding: 10px 12px; background: #fff3ec; }
+.malatang-event-art { flex-shrink: 0; width: 44px; height: 44px; object-fit: contain; }
+.malatang-event-art.malatang-pic-emoji { font-size: 26px; line-height: 44px; text-align: center; }
+.malatang-event b { display: block; font-size: 14px; }
+.malatang-event small { color: var(--muted); font-size: 12.5px; line-height: 1.5; word-break: keep-all; }
+.malatang-steps { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.malatang-steps li { flex: 1; display: grid; gap: 2px; border-radius: 12px; padding: 8px; background: #f4f1ec; color: var(--muted); text-align: center; }
+.malatang-steps li b { font-size: 13px; }
+.malatang-steps li small { font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.malatang-steps li.is-now { background: #e4573d; color: #fff; }
+.malatang-steps li.is-done { opacity: 0.55; }
+.malatang-soldout { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; font-size: 12px; }
+.malatang-soldout b { margin-right: 2px; color: #c2462f; }
+.malatang-soldout span { display: inline-flex; align-items: center; gap: 3px; border-radius: 999px; padding: 2px 8px 2px 4px; background: #f4f1ec; text-decoration: line-through; color: var(--muted); }
+.malatang-preview-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 12px; font-size: 12px; }
+.malatang-preview-switch span { margin-right: auto; color: var(--muted); font-weight: 700; }
+.malatang-preview-switch button { border: 0; border-radius: 999px; padding: 5px 10px; background: #f4f1ec; font: inherit; font-weight: 700; cursor: pointer; }
+.malatang-preview-switch button.is-on { background: #444351; color: #fff; }
+
+/* Filling the bowl. */
+.malatang-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.malatang-tabs button { flex-shrink: 0; border: 0; border-radius: 999px; padding: 7px 13px; background: #f4f1ec; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.malatang-tabs button.is-on { background: #e4573d; color: #fff; }
+.malatang-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
+.malatang-item { position: relative; display: grid; justify-items: center; gap: 1px; min-height: 74px; border: 1.5px solid #ece6dd; border-radius: 14px; padding: 8px 4px; background: #fff; font: inherit; cursor: pointer; transition: transform 120ms var(--ease-out), border-color 120ms; }
+.malatang-item:active:not(:disabled) { transform: scale(0.94); }
+.malatang-item:hover:not(:disabled) { border-color: #f3b4a5; }
+.malatang-item .malatang-food { width: 40px; height: 40px; }
+.malatang-item .malatang-pic-emoji { font-size: 26px; line-height: 40px; text-align: center; }
+.malatang-item b { font-size: 12px; word-break: keep-all; text-align: center; }
+.malatang-item small { color: var(--muted); font-size: 10.5px; }
+.malatang-item i { position: absolute; top: 4px; right: 4px; min-width: 18px; border-radius: 999px; padding: 1px 5px; background: #e4573d; color: #fff; font-size: 11px; font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums; }
+.malatang-item:disabled { cursor: default; opacity: 0.5; }
+.malatang-item.is-soldout { opacity: 0.35; filter: grayscale(1); }
+.malatang-bowl { display: grid; gap: 10px; border-radius: 20px 20px 48px 48px; padding: 12px; background: #fff3ec; }
+.malatang-actions { display: flex; gap: 8px; }
+.malatang-actions > * { flex: 1; }
+
+/* A heap of layers, top first. */
+.malatang-heap { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.malatang-heap li { display: flex; align-items: center; gap: 8px; border-radius: 12px; padding: 6px 10px; background: #fff; box-shadow: 0 0 0 1px #f0e6dc inset; font-size: 13px; }
+.malatang-heap-emoji { display: flex; min-width: 72px; font-size: 18px; letter-spacing: -2px; }
+.malatang-heap-emoji .malatang-food { width: 24px; height: 24px; margin-right: -6px; }
+.malatang-heap-name { flex: 1; min-width: 0; word-break: keep-all; }
+.malatang-heap-name small { color: var(--muted); }
+.malatang-heap li b { font-variant-numeric: tabular-nums; }
+.malatang-heap li.is-fog { background: repeating-linear-gradient(135deg, #e9e4df 0 8px, #f2eee9 8px 16px); color: var(--muted); }
+.malatang-heap li.is-bottom { box-shadow: 0 0 0 1.5px #e4573d inset; }
+.malatang-fullness { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.malatang-fullness div { flex: 1; height: 8px; overflow: hidden; border-radius: 999px; background: #f0e6dc; }
+.malatang-fullness i { display: block; height: 100%; border-radius: inherit; background: #e4573d; transition: width 200ms var(--ease-out); }
+.malatang-fullness b { min-width: 36px; color: #c2462f; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Others' bowls and the guesses. */
+.malatang-hints { display: flex; gap: 8px; }
+.malatang-hints > * { flex: 1; font-size: 13px; }
+.malatang-guess { display: flex; gap: 8px; }
+.malatang-guess label { flex: 1; display: flex; align-items: center; gap: 6px; border: 1.5px solid #ece6dd; border-radius: 14px; padding: 0 12px; background: #fff; }
+.malatang-guess input { width: 100%; min-width: 0; border: 0; padding: 12px 0; background: none; font: inherit; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.malatang-guess input:focus-visible { outline: none; }
+.malatang-guess label:focus-within { outline: 3px solid #7556c4; outline-offset: 2px; }
+.malatang-guess button { flex: none; width: auto; padding-inline: 16px; }
+.malatang-guess label { min-width: 0; }
+.malatang-people { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.malatang-people li { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.malatang-people li span { flex: 1; }
+.malatang-people small { color: var(--muted); }
+
+/* The weigh-in. */
+/* The scale picture keeps its 1024 frame (scripts/prepare-malatang-art.py), so
+ * its blank display sits at the same share of the picture: x 30.3–69.1%, y 69.4–81.5%. */
+.malatang-scale { position: relative; width: min(260px, 80%); margin: 0 auto; container-type: inline-size; }
+.malatang-scale-art { display: block; width: 100%; height: auto; }
+.malatang-scale b { position: absolute; left: 30.3%; top: 69.4%; width: 38.8%; height: 12.1%; display: grid; place-items: center; color: #9ff0b0; font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: 8.5cqi; font-variant-numeric: tabular-nums; letter-spacing: 0.5px; text-shadow: 0 0 6px rgb(159 240 176 / 0.55); }
+.malatang-scale .malatang-pic-emoji { display: block; font-size: 64px; text-align: center; }
+.malatang-scale .malatang-pic-emoji + b { position: static; width: auto; height: auto; color: inherit; text-shadow: none; font-size: 28px; }
+.malatang-extra { margin: 0; border-radius: 12px; padding: 8px 10px; background: #fff3ec; font-size: 12.5px; }
+.malatang-guesses, .malatang-results { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.malatang-guesses li { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.malatang-guesses li small { color: var(--muted); }
+.malatang-guesses li b { min-width: 42px; color: #c2462f; text-align: right; }
+.malatang-guesses li.is-me, .malatang-results li.is-me { font-weight: 700; }
+.malatang-results li { display: flex; align-items: center; gap: 10px; border-radius: 14px; padding: 8px 10px; background: #faf7f2; }
+.malatang-results li.is-me { box-shadow: 0 0 0 1.5px #e4573d inset; }
+.malatang-rank { width: 18px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+.malatang-result-name { flex: 1; display: grid; min-width: 0; }
+.malatang-result-name small { color: var(--muted); font-size: 11.5px; font-weight: 400; word-break: keep-all; }
+.malatang-results b { font-variant-numeric: tabular-nums; }
+.malatang-bet, .malatang-stock { margin: 0; border-radius: 12px; padding: 10px 12px; background: #fff3ec; font-size: 13px; line-height: 1.5; word-break: keep-all; }
+.malatang-stock { background: #eef5ea; }
+
+/* The gallery and the codex. */
+.malatang-more summary, .malatang-rules summary { font-size: 15px; font-weight: 800; cursor: pointer; }
+.malatang-more summary small { margin-left: 6px; color: var(--muted); font-weight: 700; }
+.malatang-more:not([open]) { gap: 0; }
+.malatang-past { display: grid; gap: 6px; border-top: 1px solid #f0e6dc; padding-top: 10px; }
+.malatang-past header { display: flex; justify-content: space-between; gap: 8px; font-size: 13.5px; }
+.malatang-past header small { color: var(--muted); }
+.malatang-past ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.malatang-past li { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.malatang-past li > span:first-child { min-width: 52px; }
+.malatang-strip { flex: 1; display: flex; overflow: hidden; }
+.malatang-strip .malatang-food { flex-shrink: 0; width: 22px; height: 22px; margin-right: -4px; font-size: 15px; }
+.malatang-past li b { font-variant-numeric: tabular-nums; }
+.malatang-codex h3 { margin: 4px 0 6px; font-size: 13px; color: #c2462f; }
+.malatang-codex ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.malatang-codex li { display: grid; grid-template-columns: 30px 84px 1fr; align-items: center; gap: 6px; font-size: 13px; }
+.malatang-codex li small { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.malatang-codex .malatang-food { display: block; width: 30px; height: 30px; font-size: 20px; }
+/* Unweighed ingredients are a silhouette until someone puts them on the scale. */
+.malatang-codex .malatang-food.is-unknown { filter: brightness(0); opacity: 0.16; }
+.malatang-codex li:has(.is-unknown) { color: var(--muted); }
+.malatang-rules { padding: 14px 16px; }
+.malatang-rules ol { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; line-height: 1.7; word-break: keep-all; }
+@media (prefers-reduced-motion: reduce) {
+  .malatang-item, .malatang-fullness i { transition: none; }
+}
+
+/* Pictures (public/malatang). */
+.malatang-food { object-fit: contain; }
+.malatang-pic-emoji { display: inline-block; line-height: 1; }
+.malatang-soldout .malatang-food { width: 18px; height: 18px; font-size: 13px; filter: grayscale(0.6); }
+.malatang-scene { position: relative; width: 240px; margin: 0 auto; }
+.malatang-scene-bowl { display: block; width: 100%; height: auto; }
+.malatang-scene-bowl.malatang-pic-emoji { font-size: 120px; text-align: center; }
+/* The broth's middle is 54% up the bowl picture; the pile starts a little under it. */
+.malatang-pile { position: absolute; left: 50%; bottom: 126px; display: flex; flex-direction: column-reverse; align-items: center; transform: translateX(-50%); }
+.malatang-pile-row { display: flex; justify-content: center; margin-top: calc(var(--food) * -0.5); }
+.malatang-pile-row:last-child { margin-top: 0; }
+.malatang-pile-row .malatang-food { width: var(--food); height: var(--food); margin: 0 calc(var(--food) * -0.18); font-size: calc(var(--food) * 0.7); filter: drop-shadow(0 2px 2px rgb(68 67 81 / 0.18)); animation: malatang-drop 260ms var(--ease-out) both; }
+@keyframes malatang-drop { from { transform: translateY(-18px) scale(0.8); opacity: 0; } to { transform: none; opacity: 1; } }
+.malatang-lid { display: inline-block; width: 22px; height: 22px; margin-right: 3px; vertical-align: middle; object-fit: contain; font-size: 15px; }
+.malatang-hint-button { gap: 4px; padding-inline: 8px; font-size: 13px; white-space: nowrap; }
+.malatang-hint-art { flex-shrink: 0; width: 26px; height: 26px; object-fit: contain; font-size: 18px; }
+.malatang-hero { display: grid; justify-items: center; gap: 4px; margin: 0; }
+.malatang-hero figcaption { font-size: 14px; font-weight: 800; }
+.malatang-result-art { display: block; width: 150px; height: 150px; margin: 0 auto; object-fit: contain; }
+.malatang-result-art.malatang-pic-emoji { font-size: 80px; line-height: 150px; text-align: center; }
+@media (prefers-reduced-motion: reduce) { .malatang-pile-row .malatang-food { animation: none; } }

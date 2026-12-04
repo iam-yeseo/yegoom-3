@@ -21,6 +21,7 @@ import { ArcadeError, finishArcadeSet, getArcadeState, getArcadeSummaries, start
 import { BingoError, bingoRoute, readAdminBingoConfig, readBingoSummary, saveAdminBingoConfig } from './bingo';
 import { openaiBingoWords } from './bingo-ai';
 import { ToiletError, readToiletSummary, toiletRoute } from './toilet';
+import { MalatangError, malatangRoute, readMalatangSummary, settleDueMalatang } from './malatang';
 import { ClawError, getClawState, getClawSummary, purchaseClawCoins, playClaw, readAdminClawConfig, saveAdminClawConfig } from './claw';
 import { LaunchGiftError, getLaunchGiftState, claimLaunchGift } from './launch-gift';
 import { ProfileError, updateProfile, uploadProfilePhoto, deleteProfilePhoto, readProfilePhoto } from './profile';
@@ -491,7 +492,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
     FROM users u LEFT JOIN user_photos p ON p.user_id = u.id LEFT JOIN user_balances b ON b.user_id = u.id ${EQUIPPED_TAG_JOIN}
     WHERE (u.role = 'player' AND u.active = 1) OR u.id = ? OR u.username IN (?, ?, ?) ORDER BY u.username`)
     .bind(weekStart(now), user.id, ...GAME_IDS.map(id => GAME_RULES[id].author)).all<BootstrapProfile>().then(result => result.results);
-  const [roster, games, ledger, dailyScores, attendance, kuji, catchmind, claw, freethrow, santa, subway, arcade, bingo, toilet, dailyFree, launchGift, notifications, lottoNotice, rankResults, stock] = await Promise.all([
+  const [roster, games, ledger, dailyScores, attendance, kuji, catchmind, claw, freethrow, santa, subway, arcade, bingo, toilet, malatang, dailyFree, launchGift, notifications, lottoNotice, rankResults, stock] = await Promise.all([
     profiles,
     readGames(env.DB, user, GAME_IDS, now, profiles),
     includeHistory ? env.DB.prepare('SELECT id, currency, amount, reason, created_at AS createdAt FROM ledger WHERE user_id = ? ORDER BY created_at DESC LIMIT 50').bind(user.id).all<LedgerEntry>() : null,
@@ -506,6 +507,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
     getArcadeSummaries(env.DB, user, now.getTime()),
     readBingoSummary(env.DB, user),
     readToiletSummary(env.DB, user, now),
+    readMalatangSummary(env.DB, user, now),
     readDailyFree(env.DB, user, now),
     getLaunchGiftState(env.DB, user, now),
     readNotificationSummary(env.DB, user.id, now),
@@ -521,7 +523,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
       character: player.character ?? defaultCharacter(player.username), photoVersion: player.photo_version, weeklyScore: player.weeklyScore, tag: tagOf(player) }));
   const summary: BootstrapSummary = { user: userView(user, viewer), players, games, attendance,
     inventory: { lottoTickets: viewer?.lottoTickets ?? 0, speettoTickets: viewer?.speettoTickets ?? 0, tagTickets: viewer?.tagTickets ?? 0 }, dailyFree,
-    kuji, lottoNotice, catchmind, claw, freethrow, santa, subway, arcade, bingo, toilet, launchGift, notifications, noticesRead: parseNoticesRead(user.notices_read_json),
+    kuji, lottoNotice, catchmind, claw, freethrow, santa, subway, arcade, bingo, toilet, malatang, launchGift, notifications, noticesRead: parseNoticesRead(user.notices_read_json),
     rankResults, stock, serverTime: now.toISOString(), timeZone: TIME_ZONE };
   return ledger && dailyScores ? { ...summary, ledger: ledger.results, dailyScores } : summary;
 }
@@ -894,6 +896,11 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     const input = request.method === 'POST' ? await body(request) : undefined;
     return json(await toiletRoute(env.DB, user, toiletMatch[1], request.method, input, now, since));
   }
+  const malatangMatch = /^\/api\/malatang(?:\/([a-z]+))?$/.exec(url.pathname);
+  if (malatangMatch) {
+    const input = request.method === 'POST' ? await body(request) : undefined;
+    return json(await malatangRoute(env.DB, user, malatangMatch[1], request.method, input, now, url.searchParams));
+  }
   if (url.pathname === '/api/me/attendance') {
     if (request.method === 'GET') return json({ attendance: await readAttendance(env.DB, user, now, url.searchParams.get('month') ?? undefined) });
     if (request.method === 'POST') return claimAttendance(request, env, user, now);
@@ -1056,6 +1063,10 @@ export default {
     // Every run, not only the first after midnight: a failed or missed payout
     // is retried ten minutes later, and a quiet run is one indexed read.
     context.waitUntil(settleRankingsAfterPredictions(env.DB, at));
+    // The day's bowls are weighed at 18:00 even if nobody opens the game.
+    context.waitUntil(settleDueMalatang(env.DB, at).catch(error => {
+      console.error('Malatang weigh-in failed', error instanceof Error ? error.name : 'UnknownError');
+    }));
     if (FEATURES.stock && env.STOCK_SEED_SECRET && stockCronDue(at.getTime())) {
       const writers = aiWriters({ anthropic: env.ANTHROPIC_API_KEY, openai: env.OPENAI_API_KEY });
       context.waitUntil(runStockCron(env.DB, env.STOCK_SEED_SECRET, writers, at.getTime()).then(() => undefined, error => {
@@ -1068,7 +1079,7 @@ export default {
     if (path !== '/api' && !path.startsWith('/api/')) return env.ASSETS.fetch(request);
     try { return await api(request, env, context); }
     catch (error) {
-      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof ArcadeError || error instanceof BingoError || error instanceof ToiletError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': '900' } : undefined);
+      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof ArcadeError || error instanceof BingoError || error instanceof ToiletError || error instanceof MalatangError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': '900' } : undefined);
       console.error('API request failed', error instanceof Error ? error.name : 'UnknownError');
       return json({ error: { code: 'INTERNAL_ERROR', message: '잠시 문제가 생겼어요. 다시 시도해 주세요.' } }, 500);
     }

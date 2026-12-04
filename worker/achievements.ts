@@ -1,5 +1,5 @@
 import { ACHIEVEMENT_BY_KEY, ACHIEVEMENT_RULES, ACHIEVEMENTS, isAchievementKey, type AchievementClientEvent, type AchievementProgress, type AchievementsResponse } from '../shared/achievements';
-import { CATCHMIND_RULES } from '../shared/balance';
+import { CATCHMIND_RULES, MALATANG_RULES } from '../shared/balance';
 import { STOCK_RULES, STOCKS } from '../shared/stocks';
 import type { GameId } from '../shared/types';
 import { readBalances } from './balances';
@@ -18,9 +18,9 @@ interface Unlock { key: string; periodKey: string }
  * the lotto. `ACHIEVEMENT_SCOPES` (everything) is the achievements screen's
  * full re-check and the default. */
 export type AchievementScope = 'profile' | 'prediction' | 'catchmind' | 'attendance' | 'kuji' | 'lotto' | 'speetto' | 'slot' | 'tag'
-  | 'claw' | 'freethrow' | 'subway' | 'ranking' | 'stock-trade' | 'stock-market';
+  | 'claw' | 'freethrow' | 'subway' | 'malatang' | 'ranking' | 'stock-trade' | 'stock-market';
 export const ACHIEVEMENT_SCOPES: readonly AchievementScope[] = ['profile', 'prediction', 'catchmind', 'attendance', 'kuji', 'lotto', 'speetto',
-  'slot', 'tag', 'claw', 'freethrow', 'subway', 'ranking', 'stock-trade', 'stock-market'];
+  'slot', 'tag', 'claw', 'freethrow', 'subway', 'malatang', 'ranking', 'stock-trade', 'stock-market'];
 
 /** Everything the rules can ask about one player. A sync reads only the facts
  * its scopes need, so every field may be missing; a missing fact unlocks
@@ -38,6 +38,9 @@ export interface Facts {
   rank_weeks: string; games: string; lotto_zero: string; slots: string; catchmind: string;
   freethrow_join: number; freethrow_zero: number; freethrow: string;
   subway_join: number; subway_10: number; subway_0: number; subway_overrun: number; subway_pass: number;
+  malatang_join: number; malatang_1kg: number; malatang_udon: number; malatang_sukju: number; malatang_last: number; malatang_target: number;
+  /** Weighed days of the last few: [{ d, m: mode, b: best error, g: guessed by, f: fooled }]. */
+  malatang: string;
   stock_buy: number; stock_sell: number; stock_delisted: number;
   /** Best and worst realized gold on a single sell (null without a sell). */
   stock_best: number | null; stock_worst: number | null;
@@ -146,6 +149,20 @@ const FACTS: readonly FactDefinition[] = [
   exists('subway_0', 'subway', "subway_runs WHERE user_id = u.id AND kind IN ('stop', 'late') AND error_cm = 0"),
   exists('subway_overrun', 'subway', `subway_runs WHERE user_id = u.id AND kind IN ('stop', 'late') AND error_cm > ${ACHIEVEMENT_RULES.subway.overrun}`),
   exists('subway_pass', 'subway', "subway_runs WHERE user_id = u.id AND kind = 'pass'"),
+  // 마라탕의 무게는?: anything about weight waits for the day's weigh-in (a malatang_rounds row).
+  exists('malatang_join', 'malatang', 'malatang_bowls WHERE user_id = u.id'),
+  exists('malatang_1kg', 'malatang', `malatang_bowls b JOIN malatang_rounds r ON r.round_date = b.round_date
+      WHERE b.user_id = u.id AND b.total_grams >= ${ACHIEVEMENT_RULES.malatang.kilo}`),
+  exists('malatang_udon', 'malatang', `malatang_bowls WHERE user_id = u.id AND json_extract(layers_json, '$[0].id') = 'udon'
+      AND json_array_length(layers_json) > ${MALATANG_RULES.visibleLayers}`),
+  exists('malatang_sukju', 'malatang', `malatang_bowls b WHERE b.user_id = u.id AND (SELECT COALESCE(SUM(json_extract(l.value, '$.count')), 0)
+      FROM json_each(b.layers_json) l WHERE json_extract(l.value, '$.id') = 'sukju') >= ${ACHIEVEMENT_RULES.malatang.sukju}`),
+  exists('malatang_last', 'malatang', 'malatang_results WHERE user_id = u.id AND bet < 0'),
+  exists('malatang_target', 'malatang', `malatang_results x JOIN malatang_rounds r ON r.round_date = x.round_date
+      WHERE x.user_id = u.id AND r.mode = 'target' AND x.best_bp <= ${ACHIEVEMENT_RULES.malatang.exactBp}`),
+  { name: 'malatang', scope: 'malatang', binds: context => [context.since], periodic: ['malatang_exact', 'malatang_bluff'],
+    sql: `(SELECT json_group_array(json_object('d', x.round_date, 'm', r.mode, 'b', x.best_bp, 'g', x.guessed_by, 'f', x.fooled))
+      FROM malatang_results x JOIN malatang_rounds r ON r.round_date = x.round_date WHERE x.user_id = u.id AND x.round_date >= ?)` },
   // Trades. None of these walks the player's trade history: the first buy is
   // their first index entry, and sells and delistings have their own partial
   // indexes (migration 0031), which also give the best and worst sell at once.
@@ -190,6 +207,8 @@ export function unlockedAchievements(facts: Partial<Facts>, events: ReadonlySet<
     ...once('freethrow_join', facts.freethrow_join), ...once('freethrow_zero', facts.freethrow_zero),
     ...once('subway_join', facts.subway_join), ...once('subway_10', facts.subway_10), ...once('subway_0', facts.subway_0),
     ...once('subway_overrun', facts.subway_overrun), ...once('subway_pass', facts.subway_pass),
+    ...once('malatang_join', facts.malatang_join), ...once('malatang_1kg', facts.malatang_1kg), ...once('malatang_udon', facts.malatang_udon),
+    ...once('malatang_sukju', facts.malatang_sukju), ...once('malatang_last', facts.malatang_last), ...once('malatang_target', facts.malatang_target),
     ...once('claw_first', facts.claw_first), ...once('claw_clear', facts.claw_clear), ...once('rank_month', facts.rank_month),
     ...once('stock_buy', facts.stock_buy), ...once('stock_sell', facts.stock_sell), ...once('stock_delisted', facts.stock_delisted),
     ...once('stock_limit_up', facts.stock_limit_up), ...once('stock_limit_down', facts.stock_limit_down),
@@ -225,6 +244,10 @@ export function unlockedAchievements(facts: Partial<Facts>, events: ReadonlySet<
   }
   // Only the dates with at least the required number of spins come back.
   for (const date of list<string>(facts.slots)) unlocks.push({ key: 'slot_ten', periodKey: date });
+  for (const day of list<{ d: string; m: string; b: number | null; g: number; f: number }>(facts.malatang)) {
+    if (day.m === 'guess' && day.b !== null && day.b <= ACHIEVEMENT_RULES.malatang.exactBp) unlocks.push({ key: 'malatang_exact', periodKey: day.d });
+    if (day.g >= ACHIEVEMENT_RULES.malatang.bluffGuessers && day.f === day.g) unlocks.push({ key: 'malatang_bluff', periodKey: day.d });
+  }
   for (const round of list<{ d: string | null; drawer: number; winner: number; w: number }>(facts.catchmind)) {
     if (!round.d) continue;
     if (round.winner && round.w === 0) unlocks.push({ key: 'catchmind_first', periodKey: round.d });
@@ -328,7 +351,7 @@ export function achievementScopesFor(pathname: string): readonly AchievementScop
   if (exact[pathname]) return exact[pathname];
   const prefixes: [string, readonly AchievementScope[]][] = [
     ['/api/games/', ['prediction']], ['/api/catchmind/', ['catchmind']], ['/api/claw/', ['claw']],
-    ['/api/freethrow/', ['freethrow']], ['/api/subway/', ['subway']], ['/api/santa/', []], ['/api/arcade/', []], ['/api/bingo', []], ['/api/toilet', []],
+    ['/api/freethrow/', ['freethrow']], ['/api/subway/', ['subway']], ['/api/santa/', []], ['/api/arcade/', []], ['/api/bingo', []], ['/api/toilet', []], ['/api/malatang', ['malatang']],
   ];
   return prefixes.find(([prefix]) => pathname.startsWith(prefix))?.[1] ?? ACHIEVEMENT_SCOPES;
 }

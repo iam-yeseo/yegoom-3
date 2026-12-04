@@ -5,6 +5,7 @@ import type { Board, Doll, AttemptResult } from './claw-physics';
 import type { PredictionRules } from './admin';
 import type { RankingPeriod, ScoreGame } from './ranking-periods';
 import type { NicknameTagGrade } from './nickname-tags';
+import type { MalatangEvent, MalatangHint, MalatangLayer, MalatangMode, MalatangPhase, MalatangUnitWeight } from './malatang';
 
 export type GameId = 'wake' | 'offwork' | 'luck';
 export type Role = 'player' | 'admin';
@@ -106,6 +107,7 @@ export interface BootstrapResponse {
   arcade: { curling: ArcadeSummary; penalty: ArcadeSummary };
   bingo: BingoSummary;
   toilet: ToiletSummary;
+  malatang: MalatangSummary;
   /** Today's free uses left; each item's 이용권 count adds them to owned tickets. */
   dailyFree: DailyFreeLeft;
   launchGift: LaunchGiftState;
@@ -366,6 +368,72 @@ export interface BingoSummary {
   /** The reader has a board in this game. */
   joined: boolean;
   players: number;
+}
+
+/** 마라탕의 무게는? (worker/malatang.ts): one round a day. */
+export interface MalatangGuessView {
+  guesser: CatchmindPlayer; grams: number;
+  /** Error in basis points of the true weight, and the points it earned. */
+  bp: number; points: number; hints: number;
+}
+export interface MalatangBowlView {
+  owner: CatchmindPlayer;
+  /** Bottom first. The owner and everyone after the weigh-in see all of it;
+   * others see the top few while guessing and nothing while bowls are filled. */
+  layers: MalatangLayer[];
+  /** Layers under the ones shown, once the reader may know (the side hint, or all shown). */
+  buried: number | null;
+  /** Taps in the bowl, once the reader may know. */
+  taps: number | null;
+  /** The bottom layer, when the reader bought the bottom hint. */
+  bottom: MalatangLayer | null;
+  /** The heap's volume: how full it looks. Null while bowls are being filled. */
+  volume: number | null;
+  /** The scale, after the weigh-in. */
+  total: number | null; extra: number | null; units: MalatangUnitWeight[] | null;
+  myGuess: number | null; myHints: MalatangHint[];
+  /** Everyone's guesses, after the weigh-in. */
+  guesses: MalatangGuessView[];
+}
+export interface MalatangResultView {
+  player: CatchmindPlayer;
+  sight: number; bluff: number; points: number;
+  bestBp: number | null; guessedBy: number; fooled: number;
+  /** Gold paid (−) or won (+) by 꼴찌가 쏜다. */
+  bet: number;
+}
+export interface MalatangRoundView {
+  date: string; mode: MalatangMode; event: MalatangEvent; target: number | null; soldOut: string[];
+  phase: MalatangPhase; fillEndsAt: string; revealAt: string;
+  /** open until the weigh-in; void when too few bowls came. */
+  status: 'open' | 'settled' | 'void';
+  bowls: MalatangBowlView[];
+  results: MalatangResultView[];
+  bet: { payer: CatchmindPlayer; winner: CatchmindPlayer; amount: number } | null;
+  /** 민두래곤: 물만두 in the day's bowls and the price move it made. */
+  dumplings: number | null; stockBp: number | null;
+}
+export interface MalatangState {
+  today: MalatangRoundView;
+  canFill: boolean; canGuess: boolean;
+}
+export interface MalatangResponse { malatang: MalatangState; viewerId: string; serverTime: string }
+export interface MalatangHistoryResponse { rounds: MalatangRoundView[]; nextBefore: string | null }
+export interface MalatangCodexEntry { id: string; taps: number; average: number; min: number; max: number }
+export interface MalatangCodexResponse { entries: MalatangCodexEntry[]; bowls: number }
+export type MalatangAction = 'bowl' | 'guess' | 'hint';
+export interface MalatangBowlInput { date: string; layers: MalatangLayer[] }
+export interface MalatangGuessInput { date: string; owner: string; grams: number }
+export interface MalatangHintInput { date: string; owner: string; hint: MalatangHint }
+/** The home row. */
+export interface MalatangSummary {
+  date: string; mode: MalatangMode; phase: MalatangPhase; status: 'open' | 'settled' | 'void';
+  target: number | null;
+  bowls: number; filled: boolean;
+  /** Bowls the reader can still guess. */
+  guessesLeft: number;
+  /** The reader's points once weighed. */
+  points: number | null;
 }
 
 /** 변기 폭파 (worker/toilet.ts): two rounds a day, everyone takes turns until the toilet bursts. */

@@ -29,6 +29,8 @@ export type NotificationPayload =
   | { kind: 'turn'; game: 'catchmind' | 'bingo' | 'bingo-lead' | 'toilet' }
   /** 변기 폭파 burst: the actor is who it burst on; points are the reader's. */
   | { kind: 'toilet'; half: 'am' | 'pm'; points: number }
+  /** 마라탕의 무게는? weigh-in: the reader's points and the gold 꼴찌가 쏜다 moved for them. */
+  | { kind: 'malatang'; date: string; status: 'settled' | 'void'; points: number; bet: number }
   | { kind: 'stock'; event: 'delisted' | 'whale'; ticker: string; name: string; detail: string }
   | { kind: 'admin'; title: string; body: string }
   /** Wording comes from the achievement list, so a renamed title reads right later. */
@@ -100,6 +102,11 @@ export function notificationText(notification: AppNotification, name: (userId: s
       return payload.points < 0
         ? { title: `${round} 변기가 내 차례에 터졌어요`, body: `${payload.points}점`, link: '#/play/toilet', emoji: '💥' }
         : { title: `${round} 변기가 터졌어요`, body: `${loser ? `${loser} 차례에 펑! ` : ''}살아남아서 +${payload.points}점`, link: '#/play/toilet', emoji: '🧻' };
+    }
+    case 'malatang': {
+      if (payload.status === 'void') return { title: '오늘 마라탕은 그릇이 모자라 무효예요', body: '그릇 값은 들어왔어요. 내일 다시 담아 주세요.', link: '#/play/malatang', emoji: '🥣' };
+      const bet = payload.bet < 0 ? ` · 꼴찌라서 마라탕값 ${gold(-payload.bet)}` : payload.bet > 0 ? ` · 1등이라 마라탕값 +${gold(payload.bet)}` : '';
+      return { title: '마라탕을 저울에 올렸어요', body: `${payload.points > 0 ? '+' : ''}${payload.points}점${bet}`, link: '#/play/malatang', emoji: '⚖️' };
     }
     case 'stock':
       return payload.event === 'delisted'
