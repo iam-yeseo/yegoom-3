@@ -380,10 +380,15 @@ test('real announcements queue for four seconds, exclude self and expired events
   const response = await page.request.post(`${ORIGIN}/api/auth/login`, { data: { username: 'min', password: PASSWORD }, headers: { Origin: ORIGIN, 'CF-Connecting-IP': '192.0.2.12' } });
   expect(response.status()).toBe(200);
   // My own achievement notices also toast now; this scenario is about the
-  // others' prizes, so those are marked seen before the page opens.
+  // others' prizes, so those are marked seen before the page opens. Init
+  // scripts run on every load, so only the first one seeds the list: the
+  // reload below must read the dismissals the page itself saved.
   const seeded: BootstrapResponse = await (await page.request.get(`${ORIGIN}/api/bootstrap`)).json();
   const achievementIds = seeded.notifications.recent.filter(row => row.payload.kind === 'achievement').map(row => row.id);
-  await page.addInitScript(ids => localStorage.setItem('yegoom:announcements:seen:e2e-min', JSON.stringify(ids)), achievementIds);
+  await page.addInitScript(ids => {
+    const key = 'yegoom:announcements:seen:e2e-min';
+    if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(ids));
+  }, achievementIds);
   await page.clock.install({ time: new Date(NOW) }); await page.clock.pauseAt(new Date(Date.parse(NOW) + 1000));
   await page.goto(`${ORIGIN}/`);
   const banner = page.locator('.announcement-banner'); await expect(banner).toContainText('siwon님이 스피또');
