@@ -266,7 +266,7 @@ function Waiting({ round, me }: { round: MalatangRoundView; me: string }) {
     <h2>그릇을 담은 사람 {round.bowls.length}명</h2>
     {others.length ? <ul className="malatang-people">{others.map(bowl => <li key={bowl.owner.id}>
       <Avatar username={bowl.owner.username} userId={bowl.owner.id} photoVersion={bowl.owner.photoVersion} artKey={bowl.owner.character} size={30} nameFormat="plain" />
-      <span>{name(bowl.owner.username, bowl.owner.displayName)}</span><small><Pic className="malatang-lid" src={`${ART}/bowl-covered.webp`} fallback="🥣" />뚜껑 덮음</small></li>)}</ul>
+      <span className="malatang-people-name">{name(bowl.owner.username, bowl.owner.displayName)}</span><small><Pic className="malatang-lid" src={`${ART}/bowl-covered.webp`} fallback="🥣" />뚜껑 덮음</small></li>)}</ul>
       : <p className="malatang-hint">아직 다른 사람은 담지 않았어요.</p>}
     <p className="malatang-hint">{round.mode === "target" ? `${clock(round.fillEndsAt)}까지 담고, 바로 저울에 올려요.` : `${clock(round.fillEndsAt)}에 뚜껑을 열고 서로의 그릇 무게를 맞혀요.`}</p>
   </section>;

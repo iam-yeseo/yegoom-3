@@ -1,7 +1,7 @@
 import { MALATANG_RULES } from '../shared/balance';
 import { defaultCharacter, type ArtKey } from '../shared/characters';
 import {
-  bowlTotal, bowlVolume, cleanBowl, dumplingArticle, dumplingCount, dumplingEffectBp, errorBp, guessPoints, isMalatangHint, kstDateOf, malatangDay, malatangPhase,
+  bowlTotal, bowlVolume, cleanBowl, compareMalatangResults, dumplingArticle, dumplingCount, dumplingEffectBp, errorBp, guessPoints, isMalatangHint, kstDateOf, malatangDay, malatangPhase,
   rollExtra, rollUnits, settleMalatang, visibleLayers, type MalatangDay, type MalatangHint, type MalatangLayer, type MalatangUnitWeight,
 } from '../shared/malatang';
 import type {
@@ -181,7 +181,7 @@ function roundView(loaded: Day, people: Map<string, PersonRow>, reader: Actor, n
   const results: MalatangResultView[] = loaded.results.flatMap(row => {
     const player = person(row.user_id);
     return player ? [{ player, sight: row.sight, bluff: row.bluff, points: row.points, bestBp: row.best_bp, guessedBy: row.guessed_by, fooled: row.fooled, bet: row.bet }] : [];
-  }).sort((a, b) => b.points - a.points);
+  }).sort(compareMalatangResults);
   const plan = round?.bet_json ? JSON.parse(round.bet_json) as { payer: string; winner: string; amount: number } : null;
   const paid = plan ? loaded.results.find(row => row.user_id === plan.winner)?.bet ?? 0 : 0;
   const payer = plan ? person(plan.payer) : null, winner = plan ? person(plan.winner) : null;

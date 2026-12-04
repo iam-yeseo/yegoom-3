@@ -1,6 +1,6 @@
 import { MALATANG_RULES } from "../shared/balance";
 import {
-  MALATANG_INGREDIENTS, bowlTotal, bowlVolume, cleanBowl, dumplingCount, dumplingEffectBp, errorBp, guessPoints, isMalatangHint, kstDateOf, layersOf,
+  MALATANG_INGREDIENTS, bowlTotal, bowlVolume, cleanBowl, compareMalatangResults, dumplingCount, dumplingEffectBp, errorBp, guessPoints, isMalatangHint, kstDateOf, layersOf,
   malatangDay, malatangPhase, rollExtra, rollUnits, settleMalatang, visibleLayers,
   type MalatangDay, type MalatangHint, type MalatangMode, type MalatangLayer, type MalatangPhase, type MalatangUnitWeight,
 } from "../shared/malatang";
@@ -149,7 +149,7 @@ export function createMalatangPreview(viewer: CatchmindPlayer, admin = false) {
       results: (settled?.results ?? []).flatMap(result => {
         const player = people.get(result.userId);
         return player ? [{ player, sight: result.sight, bluff: result.bluff, points: result.points, bestBp: result.bestBp, guessedBy: result.guessedBy, fooled: result.fooled, bet: result.bet }] : [];
-      }).sort((a, b) => b.points - a.points),
+      }).sort(compareMalatangResults),
       bet: bet && people.get(bet.payer) && people.get(bet.winner) ? { payer: people.get(bet.payer)!, winner: people.get(bet.winner)!, amount: bet.amount } : null,
       dumplings, stockBp: dumplings === null ? null : dumplingEffectBp(dumplings),
     };

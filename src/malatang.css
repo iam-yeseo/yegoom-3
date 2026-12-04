@@ -81,7 +81,7 @@
 .malatang-guess label { min-width: 0; }
 .malatang-people { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .malatang-people li { display: flex; align-items: center; gap: 10px; font-size: 14px; }
-.malatang-people li span { flex: 1; }
+.malatang-people-name { flex: 1; min-width: 0; }
 .malatang-people small { color: var(--muted); }
 
 /* The weigh-in. */

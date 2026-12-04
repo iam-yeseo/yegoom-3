@@ -245,6 +245,12 @@ export interface MalatangSettlement {
   scored: (MalatangGuessFacts & { bp: number; points: number })[];
 }
 
+/** The day's ranking: more points first; on a tie, the closer best error first
+ * (no error at all last). The Worker and the preview list results in this order. */
+export function compareMalatangResults(a: { points: number; bestBp: number | null }, b: { points: number; bestBp: number | null }): number {
+  return b.points - a.points || (a.bestBp ?? Infinity) - (b.bestBp ?? Infinity) || 0;
+}
+
 /** Scores a weighed day. Pure: the Worker writes what this returns, and the preview shows it. */
 export function settleMalatang(day: Pick<MalatangDay, 'mode' | 'target'>, bowls: readonly MalatangBowlFacts[], guesses: readonly MalatangGuessFacts[]): MalatangSettlement {
   const byOwner = new Map(bowls.map(bowl => [bowl.owner, bowl]));

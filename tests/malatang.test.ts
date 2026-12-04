@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MALATANG_RULES } from '../shared/balance';
 import {
-  MALATANG_INGREDIENTS, bowlTotal, cleanBowl, dumplingCount, dumplingEffectBp, errorBp, guessPoints, layersOf, malatangDay, malatangPhase,
+  MALATANG_INGREDIENTS, bowlTotal, cleanBowl, compareMalatangResults, dumplingCount, dumplingEffectBp, errorBp, guessPoints, layersOf, malatangDay, malatangPhase,
   rollUnits, settleMalatang, udonHidden, visibleLayers,
 } from '../shared/malatang';
 
@@ -87,5 +87,17 @@ describe('마라탕 rules', () => {
     expect(dumplingCount([{ layers: [{ id: 'dumpling', count: 2 }, { id: 'udon', count: 1 }, { id: 'dumpling', count: 1 }] }])).toBe(3);
     expect(dumplingEffectBp(0)).toBeLessThan(0);
     expect(dumplingEffectBp(6)).toBe(MALATANG_RULES.stock.many);
+  });
+});
+
+describe('compareMalatangResults', () => {
+  it('ranks by points, then by the closer best error, with no error last', () => {
+    const rows = [
+      { id: 'far', points: 0, bestBp: 2110 },
+      { id: 'none', points: 0, bestBp: null },
+      { id: 'near', points: 0, bestBp: 2070 },
+      { id: 'top', points: 30, bestBp: 5000 },
+    ];
+    expect([...rows].sort(compareMalatangResults).map(row => row.id)).toEqual(['top', 'near', 'far', 'none']);
   });
 });
