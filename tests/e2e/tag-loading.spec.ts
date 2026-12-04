@@ -170,9 +170,6 @@ test('evolving during a slow re-read shows the result and ends loading', async (
   await tagSheet(page).getByRole('button', { name: /^진화 도전 · / }).click();
   const result = page.getByRole('dialog', { name: '별명 태그 진화 결과' });
   await expect(result).toContainText('진화 성공!');
-  const art = result.locator('[data-motion="tag-evolve-success"]');
-  await expect(art.locator('img')).toHaveAttribute('src', '/motions/stills/tag-evolve-success.svg');
-  await expect.poll(() => art.locator('img').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await result.getByRole('button', { name: '확인', exact: true }).click();
   await expect(page.locator('section[aria-label="B등급 별명 태그"] button[data-tag-id="e2e-evolve-base"]')).toBeVisible();
   await expect(page.locator('button[data-tag-id="e2e-evolve-material"]')).toHaveCount(0);

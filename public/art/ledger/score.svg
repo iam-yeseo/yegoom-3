@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-  <title>점수 별</title>
-  <g stroke="#59414A" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
-    <path fill="#CCAFD6" d="m26 7 4.9 10.2 11 1.8q2 0 1 2L35 30l1.4 11q0 1.5-1.7.8L25 37l-10 5q-1.5.7-1.4-1l1.4-11-8-8.2q-1.2-1.4.4-1.8l11.1-2.5L24 7q1-2 2 0Z"/>
-    <path fill="#F9D781" d="m24 4 5.3 10.7 11.3 1.7q1.6.2.5 1.6L33 26.4l1.8 11.5q0 1.6-1.5 1l-10.2-5.3L12.6 39q-1.5.6-1.3-1l2-11.6-8.5-8.2q-1.1-1.3.5-1.6l11.8-2L22.6 4q.7-1.4 1.4 0Z"/>
-    <path fill="none" stroke="#FFF2C4" stroke-width="3" d="m15.2 19.5 5.2-1.1 2.2-4.3"/>
-  </g>
-</svg>

@@ -1,5 +1,7 @@
-// Artwork for 초속 0cm. Transparent illustrations are used in the UI and
-// edge-to-edge textures wrap the train and station panels in the 3D scene.
+// Pictures for 초속 0cm, made by scripts/prepare-subway-art.py from the drawings
+// (docs/subway-image-prompts.md, docs/asset-provenance.md). A slot may be null:
+// the screens then leave the spot blank and the 3D scene paints a plain surface
+// instead, as it also does when a picture fails to load.
 export const SUBWAY_ART: {
   /** Home tile icon and the lobby picture. */
   tile: string | null;
@@ -12,11 +14,11 @@ export const SUBWAY_ART: {
   /** Lit advertising panels on the wall across the track. */
   ads: readonly (string | null)[];
 } = {
-  tile: "/art/tiles/subway.svg",
-  resultPerfect: "/art/subway/result-perfect.svg", resultGood: "/art/subway/result-good.svg", resultOops: "/art/subway/result-oops.svg",
-  cab: "/art/subway/cab.svg",
-  trainFront: "/art/subway/train-front.svg", trainSide: "/art/subway/train-side.svg",
-  ads: ["/art/subway/ad-1.svg", "/art/subway/ad-2.svg", "/art/subway/ad-3.svg"],
+  tile: "/subway/tile.webp",
+  resultPerfect: "/subway/result-perfect.webp", resultGood: "/subway/result-good.webp", resultOops: "/subway/result-oops.webp",
+  cab: "/subway/cab.webp",
+  trainFront: "/subway/train-front.webp", trainSide: "/subway/train-side.webp",
+  ads: ["/subway/ad-1.webp", "/subway/ad-2.webp", "/subway/ad-3.webp"],
 };
 
 /** Logical stage size; the canvas keeps this shape. */

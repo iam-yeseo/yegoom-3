@@ -1,8 +1,6 @@
 import { useServerOffset } from "../clock";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Avatar, PersonName, Segmented, Toolbar, useDisplayNameLookup, useRepresentativeMascot } from "../components/UI";
-import { RepresentativeMascot } from "../components/RepresentativeMascot";
-import type { ShopMascot } from "../../shared/shop-mascots";
+import { plainName, Avatar, PersonName, CharacterSprite, Segmented, Toolbar, preloadSprites, useCharacter, useDisplayNameLookup } from "../components/UI";
 import { HistoryRow } from "../components/HistoryRow";
 import { api } from "../api";
 import { formatDateTime } from "../format";
@@ -16,9 +14,9 @@ import { standings, type RankingPlayer } from "../ranking";
 
 /** Heights fit the photo, the tag + nickname line and the score, in that order. */
 const podiumStyle = {
-  1: { height: 216, bg: "#FFE7A3", fg: "#94700A" },
-  2: { height: 180, bg: "#EEE8FC", fg: "#7556C4" },
-  3: { height: 154, bg: "#D9F2E8", fg: "#2E8C6E" },
+  1: { height: 216, bg: "#FFE7A3", fg: "#94700A", size: 140, duration: "3s" },
+  2: { height: 180, bg: "#EEE8FC", fg: "#7556C4", size: 120, duration: "3.4s" },
+  3: { height: 154, bg: "#D9F2E8", fg: "#2E8C6E", size: 110, duration: "3.8s" },
 } as const;
 const badge = [
   ["#FFD866", "#5C4300"],
@@ -75,35 +73,34 @@ function CountFrom({ value, delay }: { value: number; delay: number }) {
 }
 /** Podium entrance: blocks rise 3rd → 2nd → 1st, characters drop onto them,
  * daily bars grow, then confetti for 1st place. */
-function usePodiumEntrance(ref: { current: HTMLDivElement | null }, podiumKey: string) {
+function usePodiumEntrance(ref: { current: HTMLDivElement | null }) {
   useEffect(() => {
     const root = ref.current;
-    if (!root || reduced()) return;
+    if (!root) return;
     const places = [...root.querySelectorAll<HTMLElement>(".podium-place")];
     const order = (el: HTMLElement) => 3 - Number(el.dataset.rank);
     places.forEach((place) => {
       const delay = order(place) * 160;
       anim(place.querySelector(".podium-block"), [{ scale: "1 0" }, { scale: "1 1" }], { dur: 520, ease: "spring", delay });
     });
-    root.querySelectorAll(".daily-bars i").forEach((bar, i) =>
+    root.parentElement?.querySelectorAll(".daily-bars i").forEach((bar, i) =>
       anim(bar, [{ scale: "1 0" }, { scale: "1 1" }], { dur: 520, ease: "spring", delay: 400 + i * 50 }),
     );
-    const winners = places.filter(place => place.dataset.rank === "1");
-    const t = setTimeout(() => {
-      for (const place of winners) confetti(place.querySelector(".podium-block"), { spread: 170, n: Math.ceil(26 / winners.length) });
-    }, 1300);
+    const first = places.find((p) => p.dataset.rank === "1");
+    const t = setTimeout(() => confetti(first?.querySelector(".podium-block"), { spread: 170 }), reduced() ? 0 : 1300);
     return () => clearTimeout(t);
-  }, [ref, podiumKey]);
+  }, [ref]);
 }
 
-function PodiumCharacter({ username, shopMascot, rank }: { username: string; shopMascot?: ShopMascot; rank: number }) {
-  const mascot = useRepresentativeMascot(username, shopMascot);
+/** Keep the sprite on its first frame until the existing entrance has landed. */
+function PodiumCharacter({ username, rank }: { username: string; rank: number }) {
+  const key = useCharacter(username);
   const character = useRef<HTMLSpanElement>(null);
   const [landed, setLanded] = useState(reduced);
+  useEffect(() => { void preloadSprites(key, ["idle", "happy"]); }, [key]);
   useEffect(() => {
     let active = true;
-    if (reduced()) { setLanded(true); return; }
-    setLanded(false);
+    setLanded(reduced());
     const entrance = dropIn(character.current, { delay: (3 - rank) * 160 + 240 });
     if (entrance) {
       void entrance.finished.then(() => { if (active) setLanded(true); }, () => {});
@@ -111,8 +108,8 @@ function PodiumCharacter({ username, shopMascot, rank }: { username: string; sho
     return () => { active = false; entrance?.cancel(); };
   }, [rank]);
   return (
-    <span ref={character} className="podium-character">
-      <RepresentativeMascot mascot={mascot} state={rank === 1 ? "happy" : "idle"} still={!landed} />
+    <span ref={character} className={`podium-character${landed ? " landed" : ""}`}>
+      <CharacterSprite username={username} state={rank === 1 ? "happy" : "idle"} />
     </span>
   );
 }
@@ -169,10 +166,11 @@ function useRankingData(period: RankingPeriod, demo: boolean, viewerId: string) 
 function ScoreHistory({ entries, nextBefore, loading, onMore }: {
   entries: RankingHistoryEntry[]; nextBefore: string | null; loading: boolean; onMore: () => void;
 }) {
+  const displayNameOf = useDisplayNameLookup();
   return <section className="card ranking-history" aria-label="점수 획득 기록">
     <div className="card-head"><h2>점수 획득 기록</h2></div>
     {entries.length ? entries.map(entry => <HistoryRow key={entry.id}
-      leading={<Avatar mascot={entry.shopMascot} userId={entry.userId} username={entry.username} photoVersion={entry.photoVersion} size={32} nameFormat="plain" />}
+      leading={<Avatar userId={entry.userId} username={entry.username} size={32} nameFormat="plain" />}
       title={<><PersonName username={entry.username} fallback={entry.displayName} honorific={false} /><span className="ranking-history-game"> · {entry.label}</span></>}
       detail={formatDateTime(entry.createdAt)} amount={entry.amount} unit="점" />)
       : <p className="history-empty">아직 이 기간에 얻은 점수가 없어요</p>}
@@ -240,7 +238,7 @@ export function Ranking({
   }, [offset]);
   const loaded = ranking.data?.period === period ? ranking.data : null;
   const table = useMemo(() => standings(loaded
-    ? loaded.standings.map(row => ({ id: row.userId, username: row.username, displayName: displayNameOf(row.username, row.displayName), weeklyScore: row.score, photoVersion: row.photoVersion, shopMascot: row.shopMascot }))
+    ? loaded.standings.map(row => ({ id: row.userId, username: row.username, displayName: displayNameOf(row.username, row.displayName), weeklyScore: row.score, photoVersion: row.photoVersion }))
     : period === "week" ? players : []), [loaded, period, players, displayNameOf]);
   const lastWeekTable = useMemo(() => lastWeek ? standings(lastWeek.map(row => ({
     ...row, displayName: displayNameOf(row.username), weeklyScore: row.score,
@@ -254,7 +252,7 @@ export function Ranking({
   const lastWeekDate = new Date(now - 7 * 86_400_000);
   const t = kstParts(new Date(now));
   const root = useRef<HTMLDivElement>(null);
-  usePodiumEntrance(root, JSON.stringify([period, ...podium.map(player => [player.username, player.rank])]));
+  usePodiumEntrance(root);
   const subtitle = period === "day" ? `${t.month}월 ${t.day}일 · 오늘 종료까지`
     : period === "week" ? `${weekOfMonth(new Date(now))} · 이번 주 종료까지` : `${t.month}월 · 이번 달 종료까지`;
   return (
@@ -273,10 +271,9 @@ export function Ranking({
           {podium.map((player) => {
             const style = podiumStyle[Math.min(player.rank, 3) as 1 | 2 | 3];
             return (
-              <div key={`${period}:${player.username}`} className="podium-place" data-rank={Math.min(player.rank, 3)}>
+              <div key={player.username} className="podium-place" data-rank={Math.min(player.rank, 3)}>
                 <PodiumCharacter
                   username={player.username}
-                  shopMascot={player.shopMascot}
                   rank={Math.min(player.rank, 3)}
                 />
                 <div
@@ -286,7 +283,7 @@ export function Ranking({
                   <span className="podium-rank" style={{ color: style.fg }}>
                     {player.rank}
                   </span>
-                  <Avatar mascot={player.shopMascot} userId={player.id} username={player.username} photoVersion={player.photoVersion} size={28} nameFormat="plain" />
+                  <Avatar username={player.username} size={28} nameFormat="plain" />
                   <span className="podium-name">
                     <PersonName username={player.username} fallback={player.displayName} honorific={false} />
                   </span>
@@ -306,7 +303,7 @@ export function Ranking({
           {table.length ? table.map(row => (
             <div className="list-row" key={row.username}>
               <span className="rank-dot" style={{ background: badge[Math.min(row.rank, 3) - 1][0], color: badge[Math.min(row.rank, 3) - 1][1] }}>{row.rank}</span>
-              <Avatar mascot={row.shopMascot} userId={row.id} username={row.username} photoVersion={row.photoVersion} size={40} nameFormat="plain" />
+              <Avatar username={row.username} size={40} nameFormat="plain" />
               <strong><PersonName username={row.username} fallback={row.displayName} honorific={false} /></strong>
               <b>{row.weeklyScore.toLocaleString("ko-KR")}점</b>
             </div>
@@ -315,7 +312,7 @@ export function Ranking({
         <section className="card daily-card">
           <div className="card-head">
             <h2>{chartTitle[period]}</h2>
-            <span>{displayNameOf(me)}</span>
+            <span>{plainName(me)}</span>
           </div>
           {buckets.length ? <div className="daily-bars" style={{ gridTemplateColumns: `repeat(${buckets.length}, 1fr)` }}>
             {buckets.map(bucket => (

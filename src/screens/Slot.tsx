@@ -4,7 +4,6 @@ import type { SlotSpin, SlotSpinInput, SlotSymbol } from "../../shared/types";
 import { refusedByServer } from "../api";
 import { Toolbar } from "../components/UI";
 import { BuyBar } from "../components/BuyBar";
-import { ShopMotion } from "../components/ShopMotion";
 import { formatDate, formatTime } from "../format";
 import { anim, coinFly, confetti, reduced, shake, useCountUp } from "../motion";
 import { useShop } from "../shop";
@@ -60,7 +59,6 @@ export function Slot({ onBack }: { onBack: () => void }) {
   latestShop.current = shop;
   const [phase, setPhase] = useState<Phase>(() => shop.pending?.kind === "slot" ? "checking" : "idle");
   const [working, setWorking] = useState(false);
-  const [motionRequest, setMotionRequest] = useState<string | null>(null);
   const [symbols, setSymbols] = useState<SlotSymbol[]>(initialSymbols);
   const [spinning, setSpinning] = useState([false, false, false]);
   const [anticipating, setAnticipating] = useState(false);
@@ -139,7 +137,6 @@ export function Slot({ onBack }: { onBack: () => void }) {
     const started = performance.now();
     // A pending request confirms an existing spin; keep its reels still.
     const motionReduced = Boolean(pending) || reduced();
-    setMotionRequest(pending ? null : input.requestId);
     cancelMotion();
     setError("");
     setPrize(0);
@@ -212,7 +209,6 @@ export function Slot({ onBack }: { onBack: () => void }) {
       // The same test as the provider's, so this screen's own retry id is kept
       // exactly as long as the provider keeps the pending spin.
       const rejected = refusedByServer(cause);
-      setMotionRequest(null);
       setPhase(rejected ? "idle" : "checking");
       setError(cause instanceof Error ? cause.message : "결과를 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요.");
       if (rejected) { unresolved.current = null; void latestShop.current.refresh("slot").catch(() => {}); }
@@ -233,13 +229,7 @@ export function Slot({ onBack }: { onBack: () => void }) {
       <p className="slot-intro">과일 사이에 숨어 있는 오늘의 행운</p>
       <section ref={machine} className="slot-machine" data-phase={phase} data-anticipating={anticipating} aria-label="슬롯머신">
         <div className="slot-bulbs" aria-hidden="true">{Array.from({ length: 9 }, (_, index) => <i key={index} style={{ "--i": index } as CSSProperties} />)}</div>
-        <div className="slot-marquee">
-          <div className="slot-host" aria-hidden="true">
-            {motionRequest ? <ShopMotion key={motionRequest} name="slot" /> : <ShopMotion name="slot" still />}
-          </div>
-          <strong>예굼 슬롯</strong>
-          <span className="slot-jackpot">7 · 7 · 7 = +{SLOT_RULES.jackpotPrize.toLocaleString("ko-KR")}G</span>
-        </div>
+        <div className="slot-marquee"><strong>예굼 슬롯</strong><span className="slot-jackpot">7 · 7 · 7 = +{SLOT_RULES.jackpotPrize.toLocaleString("ko-KR")}G</span></div>
         <div className="slot-cabinet">
           <div className="slot-reels" aria-label="슬롯 결과">
             {symbols.map((symbol, index) => <div className="slot-reel" key={index} data-symbol={symbol} data-spinning={spinning[index]}

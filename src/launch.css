@@ -3,10 +3,11 @@
   max-height: calc(100% - 32px);
   overflow: auto;
   padding: 32px 24px 24px;
-  border: 1px solid var(--surface-line);
+  border: 0;
   border-radius: 26px;
   background: var(--cream);
   color: var(--text);
+  box-shadow: var(--card-shadow);
   text-align: center;
 }
 .launch-dialog::backdrop { background: rgba(58, 51, 64, .28); }

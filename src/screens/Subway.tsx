@@ -1,4 +1,3 @@
-import { GameMotion } from "../components/GameMotion";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { SUBWAY_RULES, subwayGold } from "../../shared/balance";
 import { EB_NOTCH, SUBWAY_NOTCHES, SUBWAY_TICK_MS, subwayCourse, subwayErrorLabel, type SubwayCourse, type SubwayInput, type SubwayResult } from "../../shared/subway-engine";
@@ -201,8 +200,7 @@ export function Subway({ user, onBack, demo = false, transact, onSummary, onPrev
       }}
       onStartError={message => { setPlaying(null); setStarting(false); setLoadError(message); }}
       onStop={(outcome, inputs) => { if (confirmedRun.current) stopped(confirmedRun.current, outcome, inputs); }} onFinish={() => setRevealed(true)} onQuit={quit} />}
-    {result && revealed && copy && <ResultDialog title={copy.title}
-      art={<GameMotion key={result.runId} name={result.kind === "pass" ? "subway-pass" : "subway-stop"} className="play-result-motion" />}
+    {result && revealed && copy && <ResultDialog title={copy.title} art={stopArt(result.kind, result.errorCm) ?? undefined}
       lines={<>
         <strong>{result.kind === "pass" ? "" : `정지위치 ${subwayErrorLabel(result.errorCm)} · `}+{result.gold.toLocaleString("ko-KR")}G</strong>
         <span>{copy.detail}</span>
@@ -333,7 +331,7 @@ function SubwayPlay({ course, onReady, onStarted, onStartError, onStop, onFinish
   const driving = mode === "running" && !forced;
   const line = LINE_COLORS[course.line % LINE_COLORS.length]!;
   const ended = mode === "stopped" || mode === "done";
-  return <PlayShell label="초속 0cm" theme={{ background: "#20232b" }} onClose={askQuit}
+  return <PlayShell label="초속 0cm" theme={{ background: "linear-gradient(180deg, #14161c 0%, #20232b 60%, #2b303b 100%)" }} onClose={askQuit}
     top={<div className="subway-top">
       <span className="subway-line" style={{ background: line }}>{course.line + 1}</span>
       <strong>{course.station}역</strong>

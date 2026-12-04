@@ -1,12 +1,10 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { DAILY_FREE, LOTTO_RULES, SHOP_HISTORY_DAYS, SPEETTO_RULES } from "../../shared/balance";
 import type { LottoPurchaseInput, LottoTicket, ShopKind, ShopPayment, SpeettoPurchaseInput, SpeettoTicket } from "../../shared/types";
-import { Gold, SectionTitle, Toolbar } from "../components/UI";
+import { Gold, SectionTitle, Toolbar, art, artSrc } from "../components/UI";
 import { BuyBar, ResultDialog } from "../components/BuyBar";
 import { usePurchaseConfirm } from "../components/PurchaseConfirm";
-import { SpeettoSymbol, SpeettoTicketArt } from "../components/SpeettoSymbol";
 import { ScratchTicket } from "../components/ScratchTicket";
-import { ShopMotion } from "../components/ShopMotion";
 import { anim, confetti, reduced, shake, toast, tween, useCountUp } from "../motion";
 import { ticketCount, useShop } from "../shop";
 import { formatDate, formatTime } from "../format";
@@ -132,7 +130,6 @@ function DrawDialog({ date, numbers, tickets, onClose }: { date: string; numbers
   return <ResultDialog label="데일리 로또 당첨 번호" className="lotto-draw-dialog" onClose={onClose}>
     <small className="result-dialog-eyebrow">{formatDate(date)} 추첨</small>
     <h2>당첨 번호를 공개해요</h2>
-    <ShopMotion key={date} name="lotto" />
     <div className="draw"><DrawBalls numbers={numbers} animate onDone={() => setDone(true)} /></div>
     <div className="lotto-draw-summary" ref={summary} role="status" style={{ visibility: done ? "visible" : "hidden" }}>
       {!mine.length ? <p>이번 추첨에 산 표가 없어요.</p>
@@ -318,8 +315,7 @@ function SpeettoResultDialog({ ticket, onClose }: { ticket: SpeettoTicket; onClo
   }, [ticket.won, ticket.prize]);
   return <ResultDialog label="스피또 결과" className={`speetto-result-dialog ${ticket.won ? "won" : "lost"}`} onClose={onClose}>
     <small className="result-dialog-eyebrow">예굼 스피또 · No. {ticket.id.slice(-8)}</small>
-    <div className="speetto-result-counter"><ShopMotion key={ticket.id} name="speetto" /></div>
-    <div className="speetto-result-symbols" ref={symbols}>{ticket.cells.map((symbol, i) => <SpeettoSymbol key={i} symbol={symbol} />)}</div>
+    <div className="speetto-result-symbols" ref={symbols}>{ticket.cells.map((key, i) => <span key={i} style={{ background: art[key].tint }}><img className="character" src={artSrc(key)} alt={art[key].name} /></span>)}</div>
     <h2 role="status">{ticket.won ? `당첨! +${prize.toLocaleString("ko-KR")}G` : "아쉽지만 낙첨이에요"}</h2>
     <p>{ticket.won ? "같은 캐릭터 3개! 당첨금은 구매할 때 이미 지갑에 들어갔어요." : "같은 캐릭터 3개가 모이지 않았어요. 다음 장을 긁어 봐요."}</p>
     <button type="button" className="primary-button" autoFocus onClick={onClose}>확인</button>
@@ -386,13 +382,10 @@ export function Speetto({ onBack }: { gold?: number; onBack: () => void }) {
   const available = Boolean(shop.speetto) && shop.canPurchase && !busy && !shop.loading && (!shop.pending || Boolean(pending));
   return <div className="speetto with-buy-bar">
     <Toolbar title="스피또" onBack={onBack} gold={shownGold} />
-    <p className="speetto-rule">
-      <span>같은 캐릭터 3개면</span>{" "}
-      <strong>{SPEETTO_RULES.prize.toLocaleString("ko-KR")}G 당첨</strong>
-    </p>
+    <p className="speetto-rule">같은 캐릭터 3개면 {SPEETTO_RULES.prize.toLocaleString("ko-KR")}G 당첨</p>
     <div className="screen-body stack">
       <InventoryCard kind="speetto" />
-      {ticket ? <div ref={scratchCard} className="scratch-ticket-slot"><ScratchTicket key={ticket.id} ticket={ticket} revealed={ticket.revealed} onReveal={() => reveal(ticket)} /></div> : !shop.loading && <section className="card empty-state speetto-empty"><SpeettoTicketArt /><h2>오늘의 행운을 긁어볼까요?</h2><p>골드나 이용권으로 스피또를 구매해 주세요.</p></section>}
+      {ticket ? <div ref={scratchCard} className="scratch-ticket-slot"><ScratchTicket key={ticket.id} ticket={ticket} revealed={ticket.revealed} onReveal={() => reveal(ticket)} /></div> : !shop.loading && <section className="card empty-state"><h2>오늘의 행운을 긁어볼까요?</h2><p>골드나 이용권으로 스피또를 구매해 주세요.</p></section>}
       <p className="subtle-note">당첨 확률 {SPEETTO_RULES.winPercent}% · 당첨금은 구매할 때 바로 받아요. 긁다가 나가도 지급은 유지돼요.</p>
       <ShopNotice kind="speetto" error={error} />
       <section className="card speetto-history shop-ticket-history" aria-label="오늘의 스피또">
@@ -402,10 +395,7 @@ export function Speetto({ onBack }: { gold?: number; onBack: () => void }) {
           const number = tickets.length - index;
           return <li key={entry.id}><button className="shop-ticket-row speetto-ticket-row" data-ticket-id={entry.id} aria-pressed={ticket?.id === entry.id}
             aria-label={`${formatTime(entry.createdAt)} 구매한 스피또 ${number}번 · ${label}`} onClick={() => select(entry.id)}>
-            <span className="shop-ticket-order" aria-hidden="true">{number}</span><time dateTime={entry.createdAt}>{formatTime(entry.createdAt)}</time>
-            <span className="speetto-history-art" aria-hidden="true">{entry.revealed
-              ? entry.cells.map((symbol, i) => <SpeettoSymbol key={i} symbol={symbol} />) : <SpeettoTicketArt />}</span>
-            <strong className={entry.revealed && entry.won ? "gain" : "none"}>{label}</strong>
+            <span className="shop-ticket-order" aria-hidden="true">{number}</span><time dateTime={entry.createdAt}>{formatTime(entry.createdAt)}</time><strong className={entry.revealed && entry.won ? "gain" : "none"}>{label}</strong>
           </button></li>;
         })}</ol>
         {!tickets.length && !shop.loading && <p className="empty-state">오늘 산 표가 아직 없어요.</p>}
