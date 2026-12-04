@@ -265,7 +265,7 @@ function Waiting({ round, me }: { round: MalatangRoundView; me: string }) {
   return <section className="malatang-card card" aria-label="담은 사람">
     <h2>그릇을 담은 사람 {round.bowls.length}명</h2>
     {others.length ? <ul className="malatang-people">{others.map(bowl => <li key={bowl.owner.id}>
-      <Avatar username={bowl.owner.username} userId={bowl.owner.id} photoVersion={bowl.owner.photoVersion} mascot={bowl.owner.shopMascot} size={30} nameFormat="plain" />
+      <Avatar username={bowl.owner.username} userId={bowl.owner.id} photoVersion={bowl.owner.photoVersion} artKey={bowl.owner.character} size={30} nameFormat="plain" />
       <span>{name(bowl.owner.username, bowl.owner.displayName)}</span><small><Pic className="malatang-lid" src={`${ART}/bowl-covered.webp`} fallback="🥣" />뚜껑 덮음</small></li>)}</ul>
       : <p className="malatang-hint">아직 다른 사람은 담지 않았어요.</p>}
     <p className="malatang-hint">{round.mode === "target" ? `${clock(round.fillEndsAt)}까지 담고, 바로 저울에 올려요.` : `${clock(round.fillEndsAt)}에 뚜껑을 열고 서로의 그릇 무게를 맞혀요.`}</p>
@@ -285,7 +285,7 @@ function GuessCard({ bowl, canGuess, gold, busy, guess, hint }: {
   const mayBeBuried = bowl.buried === null ? bowl.layers.length >= MALATANG_RULES.visibleLayers : bowl.buried > 0;
   return <section className="malatang-card card" aria-label={`${owner}의 그릇`}>
     <div className="malatang-head malatang-owner">
-      <Avatar username={bowl.owner.username} userId={bowl.owner.id} photoVersion={bowl.owner.photoVersion} mascot={bowl.owner.shopMascot} size={34} nameFormat="plain" />
+      <Avatar username={bowl.owner.username} userId={bowl.owner.id} photoVersion={bowl.owner.photoVersion} artKey={bowl.owner.character} size={34} nameFormat="plain" />
       <h2>{owner}의 그릇</h2>
       {bowl.taps !== null && <span className="malatang-chip">{bowl.taps}번 담음</span>}
     </div>
@@ -341,7 +341,7 @@ function WeighIn({ round, me, character }: { round: MalatangRoundView; me: strin
       const extra = bowl.extra ?? 0, adjust = (bowl.total ?? 0) - raw - extra;
       return <section key={bowl.owner.id} className="malatang-card card" aria-label={`${who(bowl.owner)}의 그릇 계량`}>
         <div className="malatang-head malatang-owner">
-          <Avatar username={bowl.owner.username} userId={bowl.owner.id} photoVersion={bowl.owner.photoVersion} mascot={bowl.owner.shopMascot} size={34} nameFormat="plain" />
+          <Avatar username={bowl.owner.username} userId={bowl.owner.id} photoVersion={bowl.owner.photoVersion} artKey={bowl.owner.character} size={34} nameFormat="plain" />
           <h2>{bowl.owner.id === me ? "내 그릇" : `${who(bowl.owner)}의 그릇`}</h2>
           {round.mode === "target" && round.target !== null && bowl.total !== null && <span className="malatang-chip">{signed(bowl.total - round.target)}g</span>}
         </div>
@@ -371,7 +371,7 @@ function Results({ round, me, character }: { round: MalatangRoundView; me: strin
     {hero && <figure className="malatang-hero"><Pic className="malatang-result-art" src={`${ART}/${hero.src}.webp`} fallback={hero.emoji} /><figcaption>{hero.text}</figcaption></figure>}
     <ol className="malatang-results">{round.results.map((result, index) => <li key={result.player.id} className={result.player.id === me ? "is-me" : ""}>
       <span className="malatang-rank">{index + 1}</span>
-      <Avatar username={result.player.username} userId={result.player.id} photoVersion={result.player.photoVersion} mascot={result.player.shopMascot} size={30} nameFormat="plain" />
+      <Avatar username={result.player.username} userId={result.player.id} photoVersion={result.player.photoVersion} artKey={result.player.character} size={30} nameFormat="plain" />
       <span className="malatang-result-name"><strong>{name(result.player.username, result.player.displayName)}</strong>
         <small>{round.mode === "target"
           ? result.bestBp === null ? "그릇 없음" : `${errorText(result.bestBp)} 차이`

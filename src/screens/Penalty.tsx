@@ -1,4 +1,3 @@
-import { GameMotion } from "../components/GameMotion";
 import { useEffect, useRef, useState } from "react";
 import { ARCADE_RULES } from "../../shared/balance";
 import { KICK, penaltyKeepers, type KickInput, type KickResult } from "../../shared/penalty-engine";
@@ -30,12 +29,10 @@ export function kickCopy(result: KickResult): { title: string; detail: string } 
 }
 const aimLabel = (aim: number) => (aim === 0 ? "가운데" : `${aim < 0 ? "왼쪽" : "오른쪽"} ${Math.abs(aim)}`);
 
-const kickMotion = (scored: boolean) => scored ? "penalty-kick" : "penalty-save";
-
 const COPY: ArcadeCopy = {
   title: "승부차기", unit: "골", tries: `킥 ${tries}번`, pay: `1골마다 ${score}점 + ${gold}G`,
   practice: "마음껏 차며 골키퍼 읽는 법을 익혀요 · 보상 없음", startLabel: "승부차기 시작하기",
-  resultMotion: kickMotion,
+  art: "/penalty/result.webp",
   nothing: "이번엔 골이 없었어요.",
   resultTitle: made => (made === tries ? `${tries}골 전부 성공!` : `${made}골 성공!`),
   resultLine: made => (made >= tries * 0.8 ? "골키퍼가 조용히 장갑을 벗었어요. 오늘의 기록판을 확인해 보세요!" : made ? "다음엔 한 골 더! 골키퍼가 움직이는 반대쪽을 노려 보세요." : "골키퍼가 오늘 인생 경기를 했어요. 다음 세트에서 만회해요!"),
@@ -134,10 +131,7 @@ function PenaltyPlay({ mode, slot, onFinish, onQuit }: ArcadePlayProps) {
       {error && <p className="arcade-play-error" role="alert">{error}</p>}
     </div> }}
     bottom={<>
-      <div className={official ? undefined : "play-practice-feedback"}>
-        {!official && last && (last.made || last.kind === "saved") && <GameMotion key={stats.kicks} name={kickMotion(last.made)} />}
-        <p className="arcade-status is-dark" role="status" aria-live="polite">{hint || (shown ? copy.detail : "휘슬이 울리면 공을 잡고, 골키퍼가 가는 반대쪽으로 쓸어 올리며 손을 떼요.")}</p>
-      </div>
+      <p className="arcade-status is-dark" role="status" aria-live="polite">{hint || (shown ? copy.detail : "휘슬이 울리면 공을 잡고, 골키퍼가 가는 반대쪽으로 쓸어 올리며 손을 떼요.")}</p>
       <div className="arcade-readout" aria-label="방금 찬 킥">
         <div className="arcade-meter"><small>세기</small><span className="arcade-meter-bar"><i style={{ left: `${lastInput?.power ?? 0}%`, opacity: lastInput ? 1 : 0 }} /></span><b>{lastInput ? lastInput.power : "—"}</b></div>
         <div className="arcade-aim"><small>방향</small><b>{lastInput ? aimLabel(lastInput.aim) : "—"}</b></div>

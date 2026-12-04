@@ -1,4 +1,3 @@
-import { resolveShopMascot, type ShopMascot } from './shop-mascots';
 import { defaultCharacter, type ArtKey } from './characters';
 import {
   RANKING_RULES, SCORE_GAME_ORDER, SCORE_GAME_SHORT, addDays, monthWeek, rankingRange,
@@ -7,7 +6,7 @@ import {
 import type { RankingBucket, RankingHistoryEntry, RankingResponse, RankingStanding } from './types';
 
 export interface RankingScoreRow { id: string; userId: string; amount: number; reason: string; reference: string; createdAt: string; catchmindRoundDate: string | null }
-export interface RankingPlayerRow { id: string; username: string; displayName: string; character: ArtKey | null; shopMascot?: ShopMascot | null; photoVersion: number | null; active: boolean; role: string }
+export interface RankingPlayerRow { id: string; username: string; displayName: string; character: ArtKey | null; photoVersion: number | null; active: boolean; role: string }
 export interface RankingCursor { createdAt: string; id: string }
 
 const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
@@ -31,7 +30,7 @@ export function summarizeRanking(period: RankingPeriod, today: string, viewerId:
   const standings: RankingStanding[] = players
     .filter(player => player.active && player.role === 'player')
     .map(player => ({ userId: player.id, username: player.username, displayName: player.displayName,
-      shopMascot: resolveShopMascot(player.shopMascot, player.character), photoVersion: player.photoVersion, character: player.character ?? defaultCharacter(player.username), score: totals.get(player.id) ?? 0 }))
+      photoVersion: player.photoVersion, character: player.character ?? defaultCharacter(player.username), score: totals.get(player.id) ?? 0 }))
     .sort((left, right) => right.score - left.score || left.username.localeCompare(right.username));
 
   const mine = inRange.filter(row => row.userId === viewerId);
@@ -59,12 +58,8 @@ export function summarizeRanking(period: RankingPeriod, today: string, viewerId:
 
   const people = new Map(players.map(player => [player.id, player]));
   const ordered: RankingHistoryEntry[] = inRange
-    .map(row => {
-      const player = people.get(row.userId);
-      return { id: row.id, userId: row.userId, username: player?.username ?? '', displayName: player?.displayName ?? '',
-        shopMascot: resolveShopMascot(player?.shopMascot, player?.character), photoVersion: player?.photoVersion ?? null,
-        ...scoreSource(row.reference, row.reason), amount: row.amount, createdAt: row.createdAt, gameDate: row.gameDate };
-    })
+    .map(row => ({ id: row.id, userId: row.userId, username: people.get(row.userId)?.username ?? '', displayName: people.get(row.userId)?.displayName ?? '',
+      ...scoreSource(row.reference, row.reason), amount: row.amount, createdAt: row.createdAt, gameDate: row.gameDate }))
     .sort(newerFirst);
   // The first entry ordered strictly after the cursor (i.e. older than it).
   const start = cursor ? ordered.findIndex(entry => newerFirst(cursor, entry) < 0) : 0;

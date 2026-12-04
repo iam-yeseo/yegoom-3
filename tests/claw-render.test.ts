@@ -98,39 +98,19 @@ describe('claw renderer caches only reusable artwork and calculations', () => {
     expect(copied(resized[3]).slice(1, 5)).toEqual([0, 0, 1000, 37]);
   });
 
-  it('loads the original WebP dolls for every prize type', async () => {
-    await mount();
-    const urls = sprites.map(sprite => sprite.src).filter(url => url.startsWith('/claw/dolls/'));
-    expect(urls).toEqual(Array.from({ length: physics.DOLL_TYPES }, (_, i) => `/claw/dolls/doll-${i + 1}.webp`));
-  });
-
-  it('reuses doll sprites across repeated frames and changed doll objects', async () => {
+  it('reuses static layers and baked shadows across repeated frames and changed doll objects', async () => {
     const { node } = await mount(), current = scene();
     renderer!.draw(0, current);
     const allocated = surfaces.length;
     const shadowWrites = () => surfaces.flatMap(surface => surface.writes).filter(([property]) => property === 'shadowBlur').length;
+    const shadows = shadowWrites();
+    expect(shadows).toBe(2); // Two type/size pairs among three dolls.
     for (let index = 1; index <= 10; index++) renderer!.draw(index * 16, current);
     current.view.dolls = current.view.dolls.map(doll => ({ ...doll, x: doll.x + 1 }));
     renderer!.draw(180, current);
     expect(surfaces.length).toBe(allocated);
-    expect(shadowWrites()).toBe(0);
+    expect(shadowWrites()).toBe(shadows);
     expect(node.writes.filter(([property]) => property === 'shadowBlur')).toEqual([]);
-  });
-
-  it('repaints the cabinet when its illustration arrives after the idle frame', async () => {
-    const { invalidate } = await mount(), current = scene();
-    const illustration = sprites.find(sprite => sprite.src.endsWith('/claw-cabinet.svg'))!;
-    illustration.complete = false;
-    renderer!.draw(0, current);
-    const fallback = surfaces[1];
-    expect(fallback.calls.get('fillRect')).toHaveBeenCalledWith(0, 0, 600, 420);
-    illustration.complete = true;
-    illustration.onload!();
-    expect(invalidate).toHaveBeenCalledTimes(1);
-    expect(fallback.width).toBe(0);
-    renderer!.draw(16, current);
-    const painted = surfaces.filter(layer => layer.calls.get('drawImage')?.mock.calls.some(call => call[0] === illustration));
-    expect(painted).toHaveLength(1);
   });
 
   it('retains stable height order without sorting again until dolls cross', async () => {

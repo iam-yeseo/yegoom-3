@@ -34,13 +34,7 @@ export interface Scene {
   netAt: { x: number; y: number } | null;
 }
 const POST = 5;
-export const ART = {
-  ball: "/penalty/ball.svg",
-  ready: "/penalty/keeper-ready.svg",
-  dive: "/penalty/keeper-dive.svg",
-  jump: "/penalty/keeper-jump.svg",
-  stand: "/art/backgrounds/penalty-stand.svg",
-} as const;
+export const ART = { ball: "/penalty/ball.webp", ready: "/penalty/keeper-ready.webp", dive: "/penalty/keeper-dive.webp", jump: "/penalty/keeper-jump.webp", stand: "/penalty/stand.webp" } as const;
 /** How tall the standing keeper picture is, and how long the diving one, in metres.
  * Standing, the open arms span about the reach the engine gives a keeper who does not move. */
 const KEEPER_HEIGHT = 1.95, DIVE_LENGTH = 2.3, JUMP_HEIGHT = 2.3;
@@ -115,7 +109,9 @@ export class PenaltyRenderer {
     ctx.fillStyle = "#3a3340"; ctx.fillRect(0, BOARD_TOP, STAGE.width, STAND_HEIGHT - BOARD_TOP);
     ctx.fillStyle = "#ffd866"; ctx.font = "800 11px system-ui, sans-serif"; ctx.textAlign = "center";
     ctx.fillText("YEGOOM ARCADE  ·  예굼방 승부차기  ·  YEGOOM ARCADE", CX, 160);
-    ctx.fillStyle = "#80BA91"; ctx.fillRect(0, 166, STAGE.width, STAGE.height - 166);
+    const grass = ctx.createLinearGradient(0, 166, 0, STAGE.height);
+    grass.addColorStop(0, "#7ccf8a"); grass.addColorStop(1, "#58b86f");
+    ctx.fillStyle = grass; ctx.fillRect(0, 166, STAGE.width, STAGE.height - 166);
     // Mown stripes fanning toward the viewer.
     ctx.fillStyle = "rgba(255, 255, 255, 0.07)";
     for (let i = -6; i < 6; i += 2) {
@@ -175,6 +171,8 @@ export class PenaltyRenderer {
     const { ctx } = this, { left, right, top } = this.goalBox();
     ctx.save();
     ctx.lineWidth = POST; ctx.lineJoin = "round"; ctx.lineCap = "round";
+    ctx.strokeStyle = "rgba(58, 51, 64, 0.18)";
+    ctx.beginPath(); ctx.moveTo(left + 1.5, GROUND); ctx.lineTo(left + 1.5, top + 1.5); ctx.lineTo(right + 1.5, top + 1.5); ctx.lineTo(right + 1.5, GROUND); ctx.stroke();
     ctx.strokeStyle = "#ffffff";
     ctx.beginPath(); ctx.moveTo(left, GROUND); ctx.lineTo(left, top); ctx.lineTo(right, top); ctx.lineTo(right, GROUND); ctx.stroke();
     ctx.restore();
@@ -183,6 +181,9 @@ export class PenaltyRenderer {
     const { ctx } = this, unit = SCALE;
     const feet = toScreen(pose.x, pose.lift);
     ctx.save();
+    // Shadow stays on the grass under the keeper.
+    ctx.fillStyle = "rgba(58, 51, 64, 0.18)";
+    ctx.beginPath(); ctx.ellipse(feet.x, GROUND + 3, 20 - Math.min(8, pose.lift * 8), 5, 0, 0, Math.PI * 2); ctx.fill();
     const lean = Math.abs(pose.lean), { ready, dive, jump } = this.art;
     if (dive && lean > DIVE_LEAN) {
       // Flying sideways: the picture dives to the right and is mirrored for the left.

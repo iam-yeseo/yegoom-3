@@ -1,4 +1,3 @@
-import { GameMotion } from "../components/GameMotion";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TOILET_RULES } from "../../shared/balance";
 import type { CatchmindPlayer, LedgerEntry, ToiletAction, ToiletPollResponse, ToiletRoundView, ToiletState, ToiletSummary, User } from "../../shared/types";
@@ -117,7 +116,7 @@ export function Toilet({ user, onBack, demo = false, onSummary, onPreviewChange,
       {error && <p className="toilet-error card" role="alert">{error}</p>}
       {round ? <Stage round={round} state={state} me={user.id} admin={admin} busy={busy} now={now} scene={scene} act={act} />
         : <section className="toilet-card card" aria-label="변기 폭파">
-          <Art className="toilet-art is-small" src="/art/toilet/calm.svg" fallback="🚽" />
+          <Art className="toilet-art is-small" src="/toilet/calm.webp" fallback="🚽" />
           <p className="toilet-hint toilet-center">{Date.parse(state.nextOpensAt) - now < 15 * 60_000
             ? "오늘 변기는 문을 닫았어요. 자정에 오전 판이 열려요."
             : `플레이어가 ${TOILET_RULES.minPlayers}명은 있어야 변기가 열려요.`}</p>
@@ -152,9 +151,9 @@ function Stage({ round, state, me, admin, busy, now, scene, act }: {
       <span className="toilet-chip">{over ? (burst ? "펑!" : "무효") : `${clock(round.endsAt)}까지`}</span></div>
     <div className={`toilet-scene is-${mood} scene-${scene}`}>
       {mood === "boom"
-        ? <GameMotion className="toilet-burst-motion" key={round.id} name="toilet-splash" />
-        : <Art key={mood} className="toilet-art" src={`/art/toilet/${mood}.svg`} fallback="🚽" />}
-      {scene === "drop" && <Art className="toilet-poop" src="/art/toilet/poop.svg" fallback="💩" />}
+        ? <Art key="boom" className="toilet-art is-boom" src="/toilet/boom.webp" fallback="💥" />
+        : <Art key={mood} className="toilet-art" src={`/toilet/${mood}.webp`} fallback="🚽" />}
+      {scene === "drop" && <Art className="toilet-poop" src="/toilet/poop.webp" fallback="💩" />}
       {scene === "flush" && <span className="toilet-swirl" aria-hidden="true" />}
     </div>
     {!over && <div className="toilet-gauge">
@@ -170,7 +169,7 @@ function Stage({ round, state, me, admin, busy, now, scene, act }: {
                 : round.turn ? <><b>{who(round.turn)}</b>의 차례예요.</> : null
     }</p>
     {last && !burst && scene === "idle" && <p className="toilet-last">방금 {lastBy ? who(lastBy) : "누군가"}{lastFor && lastBy && lastFor.id !== lastBy.id ? `이 ${who(lastFor)} 대신` : "이"} 볼일을 보고 무사히 물을 내렸어요.</p>}
-    {burst && mine && <Art className="toilet-result-art" src={mine.points < 0 ? "/art/toilet/result-lose.svg" : "/art/toilet/result-safe.svg"} fallback={mine.points < 0 ? "🪠" : "🧻"} />}
+    {burst && mine && <Art className="toilet-result-art" src={mine.points < 0 ? "/toilet/result-lose.webp" : "/toilet/result-safe.webp"} fallback={mine.points < 0 ? "🪠" : "🧻"} />}
     {myTurn && <button type="button" className="primary-button toilet-push" disabled={busy} onClick={() => void act("push")}>{busy ? "볼일 보는 중…" : "💩 볼일 보고 물 내리기"}</button>}
     {!myTurn && !over && canSkip && round.turn && <button type="button" className="secondary-button" disabled={busy} onClick={() => void act("skip")}>
       {busy ? "누르는 중…" : `${who(round.turn)} 대신 누르기`}</button>}
@@ -192,7 +191,7 @@ function Seats({ round, me }: { round: ToiletRoundView; me: string }) {
       const result = round.results.find(entry => entry.player.id === player.id);
       return <li key={player.id} className={`${player.id === me ? "is-me" : ""} ${round.turn?.id === player.id ? "is-turn" : ""} ${round.loser?.id === player.id ? "is-loser" : ""}`}>
         <span className="toilet-seat-number">{index + 1}</span>
-        <Avatar username={player.username} userId={player.id} photoVersion={player.photoVersion} mascot={player.shopMascot} size={34} nameFormat="plain" />
+        <Avatar username={player.username} size={34} nameFormat="plain" />
         <span className="toilet-seat-name"><strong>{name(player.username, player.displayName)}</strong>
           <small>{round.loser?.id === player.id ? "여기서 펑!" : `${counts.get(player.id) ?? 0}번 무사히 내림`}</small></span>
         {result ? <b className={result.points < 0 ? "toilet-lose" : "toilet-gain"}>{result.points > 0 ? `+${result.points}` : result.points}점</b>

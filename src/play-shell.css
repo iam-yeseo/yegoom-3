@@ -18,7 +18,7 @@
 }
 .play-shell { --play-track: rgba(255, 255, 255, 0.22); --play-miss: rgba(255, 255, 255, 0.55); --play-button: rgba(255, 255, 255, 0.16); }
 .play-shell[data-tone="light"] { --play-track: rgba(58, 51, 64, 0.1); --play-miss: rgba(58, 51, 64, 0.3); --play-button: rgba(255, 255, 255, 0.85); }
-.play-shell[data-tone="light"] .play-progress-bar i.is-now { border: 2px solid #ef6b5b; }
+.play-shell[data-tone="light"] .play-progress-bar i.is-now { box-shadow: inset 0 0 0 2px #ef6b5b; }
 .play-top-main { flex: 1; min-width: 0; }
 .play-top-right { display: flex; align-items: center; gap: 8px; }
 .play-stage { flex: 1; min-height: 0; container-type: size; display: grid; place-items: center; padding: 0 8px; }
@@ -37,16 +37,12 @@
 .play-progress-bar i { height: 10px; border-radius: 999px; background: var(--play-track); transition: background-color var(--dur-m) var(--ease-out); }
 .play-progress-bar i.is-hit { background: #ef6b5b; }
 .play-progress-bar i.is-miss { background: var(--play-miss); }
-.play-progress-bar i.is-now { background: var(--play-track); border: 2px solid #ffd866; }
+.play-progress-bar i.is-now { background: var(--play-track); box-shadow: inset 0 0 0 2px #ffd866; }
 .play-progress b { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .play-progress b span { opacity: .7; font-weight: 700; }
 
 .play-quit-actions { display: grid; gap: 8px; }
 .play-result-art { width: 120px; height: 120px; margin: -8px auto 4px; display: block; }
-.play-result-dialog .play-result-motion { display: block; margin: -8px auto 4px; --game-motion-width: 168px; }
-.play-practice-feedback { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 8px; min-height: 42px; }
-.play-practice-feedback > p { grid-column: 2; grid-row: 1; align-content: center; }
-.play-practice-feedback > .game-motion { grid-column: 1; grid-row: 1; }
 .play-result-lines { display: grid; gap: 4px; margin-bottom: 14px; }
 .play-result-lines strong { font-size: 18px; font-weight: 800; color: #e0644e; }
 .play-result-lines span { font-size: 14px; color: var(--muted); word-break: keep-all; }

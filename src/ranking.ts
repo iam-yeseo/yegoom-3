@@ -1,10 +1,6 @@
-import type { ShopMascot } from '../shared/shop-mascots';
 import { honorific } from './names';
 
 export interface RankingPlayer {
-  id?: string;
-  shopMascot?: ShopMascot;
-  photoVersion?: number | null;
   username: string;
   displayName: string;
   weeklyScore: number;

@@ -1,45 +1,33 @@
 import type { ReactNode } from "react";
-import type { LedgerEntry } from "../../shared/types";
+import type { ScoreGame } from "../../shared/ranking-periods";
+import { art, artSrc, type ArtKey } from "./UI";
 
-// Ledger entries expose the display reason, including older rows without a game id.
-// Match compound reasons like “별명 태그 뽑기” before the general claw-game label.
-const reasonArt: ReadonlyArray<readonly [RegExp, string]> = [
-  [/도전과제/, "/art/ledger/achievement.svg"],
-  [/주식/, "/art/ledger/stock.svg"],
-  [/별명\s?태그/, "/art/ledger/tag.svg"],
-  [/출석/, "/art/ledger/attendance.svg"],
-  [/기상/, "/art/ledger/wake.svg"],
-  [/퇴근/, "/art/ledger/offwork.svg"],
-  [/행운/, "/art/ledger/luck.svg"],
-  [/슬롯/, "/art/ledger/slot.svg"],
-  [/캐치/, "/art/tiles/catchmind.svg"],
-  [/쿠지/, "/art/decor/kuji-drop.svg"],
-  [/로또|스피또/, "/art/flat-shop/speetto/ticket.svg"],
-  [/뽑기/, "/art/admin/claw.svg"],
-  [/자유투/, "/art/tiles/freethrow.svg"],
-  [/컬링/, "/art/tiles/curling.svg"],
-  [/승부차기/, "/art/tiles/penalty.svg"],
-  [/빙고/, "/art/tiles/bingo.svg"],
-  [/변기|화장실/, "/art/tiles/toilet.svg"],
-  [/마라탕/, "/malatang/tile.webp"],
-  [/초속 0cm|지하철/, "/art/tiles/subway.svg"],
-  [/탐정단/, "/art/tiles/mystery.svg"],
-  [/산타/, "/art/tiles/santa.svg"],
-  [/런칭 기념 선물/, "/art/santa/gift-red.svg"],
-];
-
-export function reasonIcon(reason: string, currency: LedgerEntry["currency"]): string {
-  const match = reasonArt.find(([pattern]) => pattern.test(reason));
-  return match?.[1] ?? (currency === "gold" ? "/art/ledger/gold.svg" : "/art/ledger/score.svg");
+/** Icons for ledger rows, shared by 내 정보 내역 and 랭킹 점수 기록. */
+export const SCORE_GAME_ICONS: Record<ScoreGame, ArtKey> = {
+  wake: "moon", offwork: "manta", luck: "monkey", catchmind: "bread", kuji: "drop", claw: "cat", freethrow: "bunny", curling: "manta", penalty: "monkey", bingo: "bread", toilet: "monkey", malatang: "bread", santa: "drop", other: "axolotl",
+};
+/** Picks an icon for a ledger reason by the game it mentions (gold rows have no game reference). */
+export function reasonIcon(reason: string): ArtKey {
+  if (reason.includes("기상")) return "moon";
+  if (reason.includes("퇴근")) return "manta";
+  if (reason.includes("행운") || reason.includes("주식")) return "monkey";
+  if (reason.includes("캐치") || reason.includes("로또")) return "bread";
+  if (reason.includes("쿠지") || reason.includes("스피또") || reason.includes("슬롯")) return "drop";
+  if (reason.includes("뽑기")) return "cat";
+  if (reason.includes("자유투")) return "bunny";
+  if (reason.includes("마라탕")) return "bread";
+  if (reason.includes("산타")) return "drop";
+  if (reason.includes("초속 0cm")) return "manta";
+  return "axolotl";
 }
 
 /** One ledger line: leading icon (or avatar), title, detail and a signed amount. */
 export function HistoryRow({ icon, leading, title, detail, amount, unit }: {
-  icon?: string; leading?: ReactNode; title: ReactNode; detail: ReactNode; amount: number; unit: "G" | "점";
+  icon?: ArtKey; leading?: ReactNode; title: ReactNode; detail: ReactNode; amount: number; unit: "G" | "점";
 }) {
   return <div className="history-row">
-    {leading ?? (icon && <span className="history-icon">
-      <img src={icon} alt="" width={34} height={34} />
+    {leading ?? (icon && <span className="history-icon" style={{ background: art[icon].tint }}>
+      <img className="character" src={artSrc(icon)} alt="" />
     </span>)}
     <span className="history-text">
       <strong>{title}</strong>

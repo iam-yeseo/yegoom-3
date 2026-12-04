@@ -11,10 +11,11 @@
   display: flex;
   align-items: stretch;
   width: 100%;
-  border: 1px solid var(--surface-line);
+  border: 1px solid #ffd866;
   border-radius: 20px;
   background: #fff4cc;
   color: var(--text);
+  box-shadow: var(--card-shadow);
   overflow: hidden;
   pointer-events: auto;
   animation: announcement-enter 200ms ease-out both;

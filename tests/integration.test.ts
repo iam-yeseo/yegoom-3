@@ -736,7 +736,7 @@ describe('Worker and D1 integration', () => {
       await seedRound({ game: 'luck', answer: '50', revealedAt: Date.parse(`${TODAY}T00:00:00Z`), predictions: [['min', '50'], ['siwon', '55']] });
       const frozenRules = { ...defaultPredictionRules('luck'), firstGold: 29 };
       await db.prepare("UPDATE game_rounds SET settings_json = ? WHERE game_id = 'luck'").bind(JSON.stringify(frozenRules)).run();
-      await db.prepare("UPDATE users SET active = 0, display_name = '쉬는시원', shop_mascot = 'fox' WHERE id = 'siwon'").run();
+      await db.prepare("UPDATE users SET active = 0, display_name = '쉬는시원' WHERE id = 'siwon'").run();
       for (const viewer of [min, yeseo]) {
         const snapshot = await bootstrap(viewer.cookie);
         for (const game of snapshot.games) {
@@ -746,52 +746,13 @@ describe('Worker and D1 integration', () => {
         expect(snapshot.players.some(player => player.id === 'siwon')).toBe(false);
         expect(snapshot.games.find(game => game.id === 'offwork')!.authorDisplayName).toBe('쉬는시원');
         expect(snapshot.games.find(game => game.id === 'luck')!.results.find(result => result.playerId === 'siwon'))
-          .toMatchObject({ displayName: '쉬는시원', photoVersion: 1, shopMascot: 'fox', value: '55' });
+          .toMatchObject({ displayName: '쉬는시원', photoVersion: 1, value: '55' });
         expect(snapshot.games.find(game => game.id === 'luck')!.rules.firstGold).toBe(29);
       }
       expect((await bootstrap(min.cookie)).games.find(game => game.id === 'wake')!.answer).toBe('08:00:00');
       expect((await bootstrap(yeseo.cookie)).games.find(game => game.id === 'wake')!.answer).toBeNull();
     });
 
-
-    it('returns each prediction author’s selected mascot independently of the viewer on every read', async () => {
-      const min = await login('min');
-      const siwon = await login('siwon');
-      const yeseo = await login('yeseo');
-      const select = async (cookie: string, expectedUserId: string, shopMascot: string) => {
-        const response = await request('/api/me/shop-mascot', { cookie, method: 'PUT', body: { expectedUserId, shopMascot } });
-        expect(response.status).toBe(200);
-      };
-      await select(min.cookie, 'min', 'puppy');
-      expect(await db.prepare("SELECT COUNT(*) FROM achievements WHERE user_id = 'min' AND key = 'character'").first('COUNT(*)')).toBe(1);
-      await select(yeseo.cookie, 'yeseo', 'rabbit');
-      const legacy = await request('/api/me/character', { cookie: siwon.cookie, method: 'PUT', body: { character: 'cat' } });
-      expect(legacy.status).toBe(200);
-      const expected = { wake: 'puppy', offwork: 'cat', luck: 'rabbit' };
-      const expectedPlayers = { min: 'puppy', siwon: 'cat', yeseo: 'rabbit' };
-      for (const [id, cookie] of [['min', min.cookie], ['yeseo', yeseo.cookie]]) {
-        const full = await bootstrap(cookie);
-        const poll = await worker.dispatchFetch(ORIGIN + '/api/bootstrap', { headers: { cookie, 'X-Bootstrap-Summary-For': id } });
-        expect(poll.status).toBe(200);
-        const summary = await poll.json() as BootstrapResponse;
-        expect(summary).not.toHaveProperty('ledger');
-        expect(summary.games).toEqual(full.games);
-        expect(summary.players).toEqual(full.players);
-        expect(Object.fromEntries(full.players.map(player => [player.username, player.shopMascot]))).toEqual(expectedPlayers);
-        const ranking = await (await request('/api/ranking?period=week', { cookie })).json() as RankingResponse;
-        expect(Object.fromEntries(ranking.standings.map(player => [player.username, player.shopMascot]))).toEqual(expectedPlayers);
-        expect(Object.fromEntries(full.games.map(game => [game.id, game.authorMascot]))).toEqual(expected);
-        for (const game of full.games) {
-          const single = await request('/api/games/' + game.id, { cookie });
-          expect(single.status).toBe(200);
-          expect((await single.json() as GameResponse).game.authorMascot).toBe(expected[game.id]);
-        }
-      }
-      await select(yeseo.cookie, 'yeseo', 'fox');
-      const { games, players } = await bootstrap(min.cookie);
-      expect(players.find(player => player.id === 'yeseo')?.shopMascot).toBe('fox');
-      expect(Object.fromEntries(games.map(game => [game.id, game.authorMascot]))).toEqual({ ...expected, luck: 'fox' });
-    });
 
     it('bounds authenticated polling queries and rows as historical ledgers grow', async () => {
       const measurements: { clockKst: string; historicalRowsPerLedger: number; route: string; prepares: number; queries: number; bindingCalls: number; rowsRead: number; rowsWritten: number }[] = [];
@@ -2073,8 +2034,6 @@ describe('Worker and D1 integration', () => {
       await seed(db);
       await db.prepare(`INSERT INTO users (id, username, display_name, password_hash, role, active) VALUES ('gone', 'gone', '떠난 사람', ?, 'player', 0)`).bind(passwordHash).run();
       await score(db, 'r-gone', 'gone', 7, 'claw:doll:p2:score', `${TODAY}T04:00:00.000Z`, '2026-10-26');
-      await db.prepare("UPDATE users SET shop_mascot = 'fox' WHERE id = 'gone'").run();
-      await db.prepare("UPDATE users SET character = 'bunny' WHERE id = 'yeseo'").run();
       const { cookie } = await login('yeseo');
       const read = async (period: string) => {
         const response = await request(`/api/ranking?period=${period}`, { cookie });
@@ -2082,10 +2041,7 @@ describe('Worker and D1 integration', () => {
         expect(response.headers.get('cache-control')).toBe('no-store');
         return response.json() as Promise<RankingResponse>;
       };
-      await uploadProfile(cookie);
       const day = await read('day');
-      expect(day.history.find(entry => entry.userId === 'gone')).toMatchObject({ shopMascot: 'fox', photoVersion: null });
-      expect(day.history.find(entry => entry.userId === 'yeseo')).toMatchObject({ shopMascot: 'rabbit', photoVersion: 1 });
       expect(day.range).toEqual({ start: TODAY, end: TODAY });
       expect(day.standings.map(entry => [entry.username, entry.score])).toEqual([['yeseo', 30], ['min', 0], ['siwon', 0]]);
       expect(day.buckets.map(bucket => [bucket.key, bucket.score])).toEqual([['wake', 25], ['claw', 5]]);
@@ -3021,7 +2977,7 @@ describe('Worker and D1 integration', () => {
       expect(bought.status).toBe(200);
       const board = (await bought.json() as KujiResponse).kuji;
       expect(board.recent).toHaveLength(1);
-      expect(board.recent[0]).toMatchObject({ userId: 'min', shopMascot: 'bear', photoVersion: null, lastOne: false, cells: [{ position: 0, grade: 'A' }, { position: 1, grade: 'B' }] });
+      expect(board.recent[0]).toMatchObject({ userId: 'min', lastOne: false, cells: [{ position: 0, grade: 'A' }, { position: 1, grade: 'B' }] });
       const afterKuji = await achievements(min.cookie);
       expect(status(afterKuji, 'kuji_first')).toBe('unlocked');
       expect(status(afterKuji, 'kuji_a')).toBe('unlocked');
@@ -4758,7 +4714,7 @@ describe('Worker and D1 integration', () => {
       const { cookie } = await login('min');
       await seedGallery(db, 21);
       await db.prepare("UPDATE users SET display_name = '그리는 민', character = 'moon' WHERE id = 'min'").run();
-      await db.prepare("UPDATE users SET display_name = '맞힌 시원', shop_mascot = 'puppy', active = 0 WHERE id = 'siwon'").run();
+      await db.prepare("UPDATE users SET display_name = '맞힌 시원' WHERE id = 'siwon'").run();
       expect((await request('/api/me/photo', { method: 'PUT', cookie, body: { photo: PROFILE_WEBP, expectedUserId: 'min' } })).status).toBe(200);
       for (const [number, status] of [[22, 'draft'], [23, 'open']] as const) {
         await db.prepare(`INSERT INTO catchmind_rounds (id, number, drawer_id, word, normalized_word, word_history, status, created_at)
@@ -4773,8 +4729,8 @@ describe('Worker and D1 integration', () => {
       expect(page1.rounds.map(round => round.number)).toEqual([21, 20, 19, 18, 17, 16, 15, 14, 13]);
       expect(page1.nextBefore).toBe(13);
       expect(page1.rounds[0]).toEqual({ id: 'gallery-21', number: 21, answer: '그림 21', image: catchmindImagePath('gallery-21'), endReason: 'correct', endedAt: `${TODAY}T00:00:00Z`,
-        drawer: { id: 'min', username: 'min', displayName: '그리는 민', photoVersion: 1, character: 'moon', shopMascot: 'bear' },
-        winner: { id: 'siwon', username: 'siwon', displayName: '맞힌 시원', photoVersion: null, character: 'cat', shopMascot: 'puppy' } });
+        drawer: { id: 'min', username: 'min', displayName: '그리는 민', photoVersion: 1, character: 'moon' },
+        winner: { id: 'siwon', username: 'siwon', displayName: '맞힌 시원', photoVersion: null, character: 'cat' } });
       expect(page1.rounds[1]).toMatchObject({ winner: null, endReason: 'manual' });
       expect(page1.rounds[2]).toMatchObject({ winner: null, endReason: 'misses' });
       await seedGallery(db, 1, 24); // A new finish cannot shift an existing cursor.

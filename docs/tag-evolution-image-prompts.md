@@ -1,9 +1,7 @@
 # 별명 태그 진화 — 이미지 프롬프트
 
 별명 태그 진화 화면(진화 중 → 성공/실패 모달)에 넣을 전용 그림입니다.
-현재 게임은 `public/motions/tag-evolve-{working,success,fail,lost}.json`을 사용합니다. 움직임 줄이기용 그림은 `public/motions/stills/`에 같은 이름의 SVG로 들어 있습니다.
-
-아래는 2026-11-17에 제작한 기존 WebP 그림의 프롬프트입니다.
+그림 4장은 2026-11-17에 받아 `scripts/prepare-tag-evolution-art.py`로 다듬어 `public/tags/*.webp`에 넣었습니다. 다시 만들 때 아래 프롬프트를 씁니다.
 
 ## 먼저 할 일
 

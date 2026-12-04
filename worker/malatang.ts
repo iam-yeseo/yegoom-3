@@ -4,7 +4,6 @@ import {
   bowlTotal, bowlVolume, cleanBowl, dumplingArticle, dumplingCount, dumplingEffectBp, errorBp, guessPoints, isMalatangHint, kstDateOf, malatangDay, malatangPhase,
   rollExtra, rollUnits, settleMalatang, visibleLayers, type MalatangDay, type MalatangHint, type MalatangLayer, type MalatangUnitWeight,
 } from '../shared/malatang';
-import { resolveShopMascot, type ShopMascot } from '../shared/shop-mascots';
 import type {
   CatchmindPlayer, MalatangBowlView, MalatangCodexResponse, MalatangHistoryResponse, MalatangResponse, MalatangResultView, MalatangRoundView, MalatangSummary,
 } from '../shared/types';
@@ -22,7 +21,7 @@ interface GuessRow { round_date: string; guesser_id: string; owner_id: string; g
 interface HintRow { round_date: string; guesser_id: string; owner_id: string; hint: MalatangHint }
 interface RoundRow { round_date: string; mode: string; status: 'settled' | 'void'; bet_json: string | null; dumplings: number; stock_bp: number | null }
 interface ResultRow { round_date: string; user_id: string; sight: number; bluff: number; points: number; best_bp: number | null; guessed_by: number; fooled: number; bet: number }
-interface PersonRow { id: string; username: string; display_name: string; character: ArtKey | null; shop_mascot: ShopMascot | null; photo_version: number | null; active: number; role: string }
+interface PersonRow { id: string; username: string; display_name: string; character: ArtKey | null; photo_version: number | null; active: number; role: string }
 interface Day { day: MalatangDay; bowls: BowlRow[]; guesses: GuessRow[]; hints: HintRow[]; round: RoundRow | null; results: ResultRow[] }
 
 export class MalatangError extends Error {
@@ -30,13 +29,13 @@ export class MalatangError extends Error {
 }
 const DAY_MS = 86_400_000;
 const iso = (time: number) => new Date(time).toISOString();
-const PEOPLE = `SELECT id, username, display_name, character, shop_mascot, active, role,
+const PEOPLE = `SELECT id, username, display_name, character, active, role,
   CASE WHEN EXISTS (SELECT 1 FROM user_photos WHERE user_id = users.id) THEN photo_version ELSE NULL END AS photo_version FROM users`;
 const randomUnit = () => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32;
 const isDate = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 
 const viewOf = (person: PersonRow): CatchmindPlayer => ({ id: person.id, username: person.username, displayName: person.display_name, photoVersion: person.photo_version,
-  character: person.character ?? defaultCharacter(person.username), shopMascot: resolveShopMascot(person.shop_mascot, person.character) });
+  character: person.character ?? defaultCharacter(person.username) });
 
 /** Bowls, guesses, hints, the weigh-in and its results for the given days. One batch. */
 async function loadDays(db: D1Database, dates: readonly string[]): Promise<Map<string, Day>> {

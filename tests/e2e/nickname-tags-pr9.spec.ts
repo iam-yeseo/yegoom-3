@@ -51,9 +51,6 @@ test('preview draws a tag, wears it and shows it before the nickname without API
   await tile.click();
   await expect(page.locator('h1').first()).toHaveText('별명 태그 뽑기');
   await expect(page.locator('.tag-shop-odds')).toContainText('S등급');
-  const machine = page.locator('.tag-shop-machine > img');
-  await expect(machine).toHaveAttribute('src', '/motions/props/tag-draw-machine.svg');
-  await expect.poll(() => machine.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await capture(page, 'preview-shop', info);
   await page.setViewportSize({ width: 390, height: 900 });
   // Today's free draws and owned tickets are one 뽑기권 count; today's are spent first.
@@ -64,10 +61,6 @@ test('preview draws a tag, wears it and shows it before the nickname without API
   await expect(sheet.locator('.tag-draw-meta')).toContainText('뽑기권 1장');
   await expect(sheet.locator('.nick-tag')).toHaveCount(1);
   await expect(sheet.locator('small')).toHaveText(/^[SABC]등급 · (홀로그램|금빛|은빛|테두리)$/);
-  const rarity = (await sheet.locator('.tag-draw-grade').innerText())[0].toLowerCase();
-  const decoration = sheet.locator('.tag-result-decoration');
-  await expect(decoration).toHaveAttribute('src', `/motions/props/tag-grade-${rarity}.svg`);
-  await expect.poll(() => decoration.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   const text = (await sheet.locator('.nick-tag').textContent())!;
   await capture(page, 'preview-draw', info, false);
   await page.setViewportSize({ width: 390, height: 900 });

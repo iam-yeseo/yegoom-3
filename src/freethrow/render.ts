@@ -15,7 +15,8 @@ export function project(x: number, y: number, z: number): ScreenPoint {
   const scale = CAMERA.focal / depth;
   return { x: CX + x * scale, y: CAMERA.horizon - (y + lift - CAMERA.y) * scale, scale };
 }
-/** Map shot depth to the stylised court floor for the tracking mark. */
+/** The court floor is stylised: it fills the lower stage so the ball's shadow
+ * always shows how far and how wide the ball has travelled. */
 function floorY(z: number) {
   const share = Math.max(0, Math.min(1.15, z / COURT.rim.z));
   return STAGE.height - 24 + (FLOOR_FAR - (STAGE.height - 24)) * Math.sqrt(share);
@@ -39,7 +40,7 @@ export interface Scene {
   rimShake: number;
   netAge: number | null;
 }
-export const BALL_SRC = "/art/sports/basketball.svg";
+export const BALL_SRC = "/freethrow/ball.webp";
 export const restBall = (): BallState => ({ ball: { ...COURT.release }, offset: { x: 0, y: 0 }, spin: 0, alpha: 1 });
 export const restScene = (): Scene => ({ hand: restBall(), flying: [], rimShake: 0, netAge: null });
 
@@ -108,7 +109,7 @@ export class FreeThrowRenderer {
       return { state, zone };
     });
     const layer = (zone: string) => { for (const item of balls) if (item.zone === zone) this.ball(item.state); };
-    for (const item of balls) this.floorMark(item.state);
+    for (const item of balls) this.shadow(item.state);
     layer("behind-board");
     this.board();
     layer("behind-rim");
@@ -198,20 +199,13 @@ export class FreeThrowRenderer {
     const p = project(scene.ball.x, scene.ball.y, scene.ball.z);
     return { x: p.x + scene.offset.x, y: p.y + scene.offset.y, r: COURT.ballRadius * p.scale };
   }
-  private floorMark(scene: BallState) {
+  private shadow(scene: BallState) {
     const { ctx } = this, { ball } = scene;
     const p = project(ball.x, 0, Math.max(0, ball.z));
-    const x = p.x + scene.offset.x * 0.4, y = floorY(ball.z);
-    const width = Math.max(3, COURT.ballRadius * p.scale * 0.45);
-    ctx.save();
-    ctx.globalAlpha = scene.alpha;
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = "#a96a42";
-    ctx.beginPath();
-    ctx.moveTo(x - width, y); ctx.lineTo(x + width, y);
-    ctx.moveTo(x, y - width / 2); ctx.lineTo(x, y + width / 2);
-    ctx.stroke();
-    ctx.restore();
+    const height = Math.max(0, ball.y - COURT.ballRadius);
+    const r = COURT.ballRadius * p.scale * (1.15 - Math.min(0.5, height / 8));
+    ctx.fillStyle = `rgba(120,80,50,${(0.24 * (1 - Math.min(0.75, height / 4)) * scene.alpha).toFixed(3)})`;
+    ctx.beginPath(); ctx.ellipse(p.x + scene.offset.x * 0.4, floorY(ball.z), r, r * 0.32, 0, 0, Math.PI * 2); ctx.fill();
   }
   private ball(scene: BallState) {
     const { ctx } = this, { x, y, r } = this.ballPoint(scene);
