@@ -321,3 +321,26 @@ python3 scripts/prepare-mystery-art.py --season /path/to/season-images
 | mystery/howto/step-3 | mystery-howto-3.png 1448×1086 | 9,050 | 640×480 |
 | mystery/howto/step-4 | mystery-howto-4.png 1448×1086 | 7,568 | 640×480 |
 | mystery/howto/step-5 | mystery-howto-5.png 1448×1086 | 5,458 | 640×480 |
+
+## 마라탕의 무게는? 그림
+
+- `public/malatang/` 75장은 사용자가 2026-12-04에 제공한 이미지다. 사용자가 [이미지 프롬프트](malatang-image-prompts.md)로 이미지 생성기에서 만들어 `incoming/malatang/`에 원본 PNG 23장과, 재료판·아이콘판을 게임 ID별로 자른 WebP를 올렸다. 지인용 비공개 서비스 전용이다.
+- `scripts/prepare-malatang-art.py`가 자른 WebP를 읽어 알파 24 이하의 옅은 잡티를 지우고 WebP(RGB quality 85, 알파 무손실)로 줄인다. 그릇·뚜껑 덮은 그릇·저울은 화면에서 위치를 맞춰 재료와 숫자를 올리므로 원래 1024 틀 그대로 480으로만 줄이고, 나머지는 투명 여백을 자르고 정사각형 가운데에 둔다(홈 아이콘은 18% 여백).
+
+| 묶음 | 장 수 | 원본(자른 WebP) 바이트 합 | 배포 바이트 합 | 크기 |
+| --- | ---: | ---: | ---: | --- |
+| tile | 1 | 70,334 | 9,478 | 210x210 |
+| result-win | 1 | 120,608 | 21,744 | 240x240 |
+| result-pay | 1 | 95,652 | 16,348 | 240x240 |
+| void | 1 | 53,826 | 11,062 | 240x240 |
+| ingredients | 53 | 1,305,724 | 333,168 | 128x128 |
+| events | 5 | 86,668 | 28,726 | 128x128 |
+| hints | 2 | 103,864 | 20,732 | 160x160 |
+| eat | 8 | 643,568 | 114,532 | 240x240 |
+| bowl | 1 | 85,686 | 27,446 | 480x480 |
+| bowl-covered | 1 | 72,252 | 25,024 | 480x480 |
+| scale | 1 | 83,722 | 29,080 | 480x480 |
+
+```bash
+python3 scripts/prepare-malatang-art.py incoming/malatang
+```

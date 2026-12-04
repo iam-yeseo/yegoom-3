@@ -223,7 +223,7 @@ export function toiletRow(game: ToiletSummary, me: string, displayNameOf: Displa
 }
 /** The 마라탕의 무게는? row: what today's bowl needs from the reader. */
 export function malatangRow(game: MalatangSummary): GameRow {
-  const row = { path: "/play/malatang", name: "마라탕의 무게는?", icon: "bread" as const, image: { src: "/art/tiles/malatang.svg", tint: "#FDE7DF" }, right: "" };
+  const row = { path: "/play/malatang", name: "마라탕의 무게는?", icon: "bread" as const, image: { src: "/malatang/tile.webp", tint: "#FDE7DF" }, right: "" };
   const title = game.mode === "target" ? `딱 ${game.target}g 챌린지` : "";
   if (game.phase === "fill") return {
     ...row, chip: game.filled ? "open" : "try", right: game.mode === "target" ? "18:00" : "13:00",

@@ -33,6 +33,32 @@ const signed = (value: number) => (value > 0 ? `+${value}` : `${value}`);
 const errorText = (bp: number) => `${bp % 100 === 0 ? bp / 100 : (bp / 100).toFixed(1)}%`;
 const dateLabel = (date: string) => { const day = new Date(`${date}T00:00:00Z`); return `${day.getUTCMonth() + 1}월 ${day.getUTCDate()}일 (${"일월화수목금토"[day.getUTCDay()]})`; };
 const LOAD_ERROR = "마라탕집 상황을 불러오지 못했어요.";
+const ART = "/malatang";
+
+/** A picture that may not be there yet: until it loads, the emoji stands in. */
+function Pic({ src, fallback, className = "" }: { src: string; fallback: string; className?: string }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [src]);
+  return failed ? <span className={`${className} malatang-pic-emoji`} aria-hidden="true">{fallback}</span>
+    : <img className={className} src={src} alt="" draggable={false} onError={() => setFailed(true)} />;
+}
+/** One ingredient's picture. */
+function Food({ id, className = "" }: { id: string; className?: string }) {
+  return <Pic className={`malatang-food ${className}`} src={`${ART}/ingredients/${id}.webp`} fallback={ingredientOf(id)?.emoji ?? "🍲"} />;
+}
+/** The bowl with the shown layers piled on the broth, bottom first. */
+function BowlScene({ layers }: { layers: MalatangLayer[] }) {
+  const rows = layers.length, size = rows <= 5 ? 46 : rows <= 9 ? 38 : 30;
+  const pile = rows ? size + (rows - 1) * size * 0.5 : 0;
+  return <div className="malatang-scene" style={{ paddingTop: Math.max(0, pile - 104) }} aria-hidden="true">
+    <Pic className="malatang-scene-bowl" src={`${ART}/bowl.webp`} fallback="🥣" />
+    {rows > 0 && <div className="malatang-pile" style={{ ["--food" as string]: `${size}px` }}>
+      {layers.map((layer, index) => <div key={index} className="malatang-pile-row" style={{ translate: `${((index * 37) % 5 - 2) * 7}px 0` }}>
+        {Array.from({ length: Math.min(layer.count, 4) }, (_, tap) => <Food key={tap} id={layer.id} />)}
+      </div>)}
+    </div>}
+  </div>;
+}
 
 export function Malatang({ user, onBack, demo = false, onSummary, onPreviewChange, onScored }: {
   user: User; onBack: () => void; demo?: boolean;
@@ -125,7 +151,7 @@ export function Malatang({ user, onBack, demo = false, onSummary, onPreviewChang
       {round.phase === "guess" && round.mode === "guess" && (others.length
         ? others.map(bowl => <GuessCard key={bowl.owner.id} bowl={bowl} canGuess={state.canGuess} gold={user.gold} busy={busy} guess={saveGuess} hint={buyHint} />)
         : <p className="malatang-note card">오늘은 맞힐 다른 그릇이 없어요.</p>)}
-      {round.phase === "weighed" && <WeighIn round={round} me={user.id} />}
+      {round.phase === "weighed" && <WeighIn round={round} me={user.id} character={viewer.character} />}
       <History engine={engine} me={user.id} />
       <Codex engine={engine} />
       <Rules />
@@ -147,10 +173,10 @@ function Day({ round, now }: { round: MalatangRoundView; now: number }) {
     </div>
     {round.mode === "target"
       ? <p className="malatang-hint">오늘은 남의 그릇을 맞히지 않아요. 저울에 올렸을 때 <b>딱 {round.target}g</b>에 가장 가깝게 담은 사람이 이겨요.</p>
-      : <p className="malatang-event"><span aria-hidden="true">{event.emoji}</span><span><b>{event.title}</b><small>{event.body}</small></span></p>}
+      : <p className="malatang-event"><Pic className="malatang-event-art" src={`${ART}/events/${round.event}.webp`} fallback={event.emoji} /><span><b>{event.title}</b><small>{event.body}</small></span></p>}
     <ol className="malatang-steps">{steps.map(step => <li key={step.phase} className={step.phase === round.phase ? "is-now" : steps.indexOf(step) < steps.findIndex(entry => entry.phase === round.phase) ? "is-done" : ""}>
       <b>{step.label}</b><small>{step.until ? `~${clock(step.until)}` : clock(round.revealAt)}</small></li>)}</ol>
-    {round.soldOut.length > 0 && <p className="malatang-soldout"><b>오늘 품절</b>{round.soldOut.map(id => <span key={id}>{ingredientOf(id)?.emoji} {ingredientOf(id)?.name ?? id}</span>)}</p>}
+    {round.soldOut.length > 0 && <p className="malatang-soldout"><b>오늘 품절</b>{round.soldOut.map(id => <span key={id}><Food id={id} /> {ingredientOf(id)?.name ?? id}</span>)}</p>}
   </section>;
 }
 
@@ -163,14 +189,14 @@ function Heap({ layers, buried = 0, unknownBelow = false, bottom = null, weights
     {[...layers].map((layer, index) => ({ layer, index })).reverse().map(({ layer, index }) => {
       const item = ingredientOf(layer.id);
       return <li key={index}>
-        <span className="malatang-heap-emoji" aria-hidden="true">{(item?.emoji ?? "🍲").repeat(Math.min(layer.count, 4))}</span>
+        <span className="malatang-heap-emoji" aria-hidden="true">{Array.from({ length: Math.min(layer.count, 4) }, (_, tap) => <Food key={tap} id={layer.id} />)}</span>
         <span className="malatang-heap-name">{item?.name ?? layer.id} <small>{layer.count}{item?.unit ?? "번"}</small></span>
         {weights && <b>{grams(weights[index] ?? 0)}</b>}
       </li>;
     })}
     {fog && <li className="is-fog"><span className="malatang-heap-emoji" aria-hidden="true">🌫️</span>
       <span className="malatang-heap-name">{unknownBelow ? "아래는 국물에 잠겨 안 보여요" : `아래에 ${buried}층이 더 잠겨 있어요`}</span></li>}
-    {bottom && <li className="is-bottom"><span className="malatang-heap-emoji" aria-hidden="true">{ingredientOf(bottom.id)?.emoji}</span>
+    {bottom && <li className="is-bottom"><span className="malatang-heap-emoji" aria-hidden="true"><Food id={bottom.id} /></span>
       <span className="malatang-heap-name">맨 바닥: {ingredientOf(bottom.id)?.name} <small>{bottom.count}{ingredientOf(bottom.id)?.unit}</small></span></li>}
   </ol>;
 }
@@ -201,11 +227,12 @@ function Builder({ round, mine, busy, save }: { round: MalatangRoundView; mine: 
       const soldOut = round.soldOut.includes(item.id), count = taps.filter(id => id === item.id).length;
       return <button key={item.id} type="button" className={`malatang-item ${soldOut ? "is-soldout" : ""}`} disabled={soldOut || full || busy}
         aria-label={`${item.name}${soldOut ? " 품절" : ""}`} onClick={() => setTaps(current => [...current, item.id])}>
-        <span aria-hidden="true">{item.emoji}</span><b>{item.name}</b><small>{soldOut ? "품절" : `1${item.unit}`}</small>
+        <Food id={item.id} /><b>{item.name}</b><small>{soldOut ? "품절" : `1${item.unit}`}</small>
         {count > 0 && <i>{count}</i>}
       </button>;
     })}</div>
     <div className="malatang-bowl">
+      <BowlScene layers={layers} />
       {layers.length ? <Heap layers={layers} /> : <p className="malatang-hint malatang-center">빈 그릇이에요. 재료를 눌러 담아 보세요.</p>}
       <Fullness volume={bowlVolume(layers)} />
     </div>
@@ -223,6 +250,7 @@ function Builder({ round, mine, busy, save }: { round: MalatangRoundView; mine: 
 function MyBowl({ bowl, round }: { bowl: MalatangBowlView; round: MalatangRoundView }) {
   return <section className="malatang-card card" aria-label="내 그릇">
     <div className="malatang-head"><h2>내 그릇</h2><span className="malatang-chip">{bowl.taps}번 담음</span></div>
+    <BowlScene layers={bowl.layers} />
     <Heap layers={bowl.layers} />
     <p className="malatang-hint">{round.mode === "target"
       ? `${clock(round.revealAt)}에 저울에 올려요. 딱 ${round.target}g에 가까울수록 높은 점수예요.`
@@ -238,7 +266,7 @@ function Waiting({ round, me }: { round: MalatangRoundView; me: string }) {
     <h2>그릇을 담은 사람 {round.bowls.length}명</h2>
     {others.length ? <ul className="malatang-people">{others.map(bowl => <li key={bowl.owner.id}>
       <Avatar username={bowl.owner.username} userId={bowl.owner.id} photoVersion={bowl.owner.photoVersion} mascot={bowl.owner.shopMascot} size={30} nameFormat="plain" />
-      <span>{name(bowl.owner.username, bowl.owner.displayName)}</span><small>🥣 뚜껑 덮음</small></li>)}</ul>
+      <span>{name(bowl.owner.username, bowl.owner.displayName)}</span><small><Pic className="malatang-lid" src={`${ART}/bowl-covered.webp`} fallback="🥣" />뚜껑 덮음</small></li>)}</ul>
       : <p className="malatang-hint">아직 다른 사람은 담지 않았어요.</p>}
     <p className="malatang-hint">{round.mode === "target" ? `${clock(round.fillEndsAt)}까지 담고, 바로 저울에 올려요.` : `${clock(round.fillEndsAt)}에 뚜껑을 열고 서로의 그릇 무게를 맞혀요.`}</p>
   </section>;
@@ -261,12 +289,14 @@ function GuessCard({ bowl, canGuess, gold, busy, guess, hint }: {
       <h2>{owner}의 그릇</h2>
       {bowl.taps !== null && <span className="malatang-chip">{bowl.taps}번 담음</span>}
     </div>
+    <BowlScene layers={bowl.layers} />
     <Heap layers={bowl.layers} buried={bowl.buried} unknownBelow={bowl.buried === null && bowl.layers.length >= MALATANG_RULES.visibleLayers} bottom={bowl.bottom} />
     {bowl.volume !== null && <Fullness volume={bowl.volume} />}
     {canGuess && <div className="malatang-hints">{(["side", "bottom"] as const).map(id => {
       const owned = bowl.myHints.includes(id), pointless = id === "bottom" && !mayBeBuried;
-      return <button key={id} type="button" className="secondary-button" title={MALATANG_HINTS[id].body}
+      return <button key={id} type="button" className="secondary-button malatang-hint-button" title={MALATANG_HINTS[id].body}
         disabled={owned || pointless || gold < MALATANG_RULES.hintGold || busy !== null} onClick={() => void hint(bowl.owner.id, id)}>
+        <Pic className="malatang-hint-art" src={`${ART}/hints/${id}.webp`} fallback={id === "side" ? "🔍" : "🥢"} />
         {owned ? `✓ ${MALATANG_HINTS[id].label}` : busy === `hint:${bowl.owner.id}:${id}` ? "들여다보는 중…" : `${MALATANG_HINTS[id].label} · ${MALATANG_RULES.hintGold}G`}
       </button>;
     })}</div>}
@@ -289,13 +319,19 @@ function layerWeights(bowl: MalatangBowlView): number[] {
 /** The scale under one bowl: the number counts up once. */
 function Scale({ total }: { total: number }) {
   const shown = useCountUp(total, 1200);
-  return <div className="malatang-scale" aria-label={`저울 ${grams(total)}`}><span aria-hidden="true">⚖️</span><b>{grams(Math.round(shown))}</b></div>;
+  return <div className="malatang-scale" role="img" aria-label={`저울 ${grams(total)}`}>
+    <Pic className="malatang-scale-art" src={`${ART}/scale.webp`} fallback="⚖️" />
+    <b aria-hidden="true">{grams(Math.round(shown))}</b>
+  </div>;
 }
 
-function WeighIn({ round, me }: { round: MalatangRoundView; me: string }) {
+function WeighIn({ round, me, character }: { round: MalatangRoundView; me: string; character: string }) {
   const name = useDisplayNameLookup();
   const who = (player: CatchmindPlayer) => (player.id === me ? "나" : honorific(name(player.username, player.displayName)));
-  if (round.status === "void") return <p className="malatang-note card">오늘은 그릇이 {MALATANG_RULES.minBowls}개가 안 돼서 무효예요. 담은 그릇 값({MALATANG_RULES.joinGold}G)은 그대로 받아요.</p>;
+  if (round.status === "void") return <section className="malatang-card card malatang-center" aria-label="무효">
+    <Pic className="malatang-result-art" src={`${ART}/void.webp`} fallback="🥣" />
+    <p className="malatang-hint">오늘은 그릇이 {MALATANG_RULES.minBowls}개가 안 돼서 무효예요. 담은 그릇 값({MALATANG_RULES.joinGold}G)은 그대로 받아요.</p>
+  </section>;
   if (round.status === "open") return <p className="malatang-note card">사장님이 저울을 닦는 중이에요. 곧 계량 결과가 나와요.</p>;
   const bowls = [...round.bowls].sort((a, b) => (a.owner.id === me ? -1 : b.owner.id === me ? 1 : 0));
   const event = MALATANG_EVENT_TEXT[round.event];
@@ -318,15 +354,21 @@ function WeighIn({ round, me }: { round: MalatangRoundView; me: string }) {
         </li>)}</ul>}
       </section>;
     })}
-    <Results round={round} me={me} />
+    <Results round={round} me={me} character={character} />
   </>;
 }
 
-function Results({ round, me }: { round: MalatangRoundView; me: string }) {
+function Results({ round, me, character }: { round: MalatangRoundView; me: string; character: string }) {
   const name = useDisplayNameLookup();
   const who = (player: CatchmindPlayer) => (player.id === me ? "나" : honorific(name(player.username, player.displayName)));
+  const mine = round.results.find(entry => entry.player.id === me);
+  // The picture: paying for everyone, winning the day, or just eating.
+  const hero = !mine ? null : round.bet?.payer.id === me ? { src: "result-pay", text: "오늘 마라탕은 내가 쏜다…", emoji: "🧾" }
+    : (round.bet?.winner.id === me || (round.results[0]?.player.id === me && mine.points > 0)) ? { src: "result-win", text: "오늘의 1등!", emoji: "👑" }
+      : { src: `eat/${character}`, text: "잘 먹겠습니다!", emoji: "🍜" };
   return <section className="malatang-card card" aria-label="오늘의 결과">
     <h2>오늘의 결과</h2>
+    {hero && <figure className="malatang-hero"><Pic className="malatang-result-art" src={`${ART}/${hero.src}.webp`} fallback={hero.emoji} /><figcaption>{hero.text}</figcaption></figure>}
     <ol className="malatang-results">{round.results.map((result, index) => <li key={result.player.id} className={result.player.id === me ? "is-me" : ""}>
       <span className="malatang-rank">{index + 1}</span>
       <Avatar username={result.player.username} userId={result.player.id} photoVersion={result.player.photoVersion} mascot={result.player.shopMascot} size={30} nameFormat="plain" />
@@ -366,7 +408,7 @@ function History({ engine, me }: { engine: Engine; me: string }) {
         <header><b>{dateLabel(round.date)}</b><small>{round.mode === "target" ? `딱 ${round.target}g` : MALATANG_EVENT_TEXT[round.event].title}{round.status === "void" ? " · 무효" : mine ? ` · 나 ${mine.points}점` : ""}</small></header>
         <ul>{round.bowls.map(bowl => <li key={bowl.owner.id}>
           <span>{bowl.owner.id === me ? "나" : name(bowl.owner.username, bowl.owner.displayName)}</span>
-          <span className="malatang-strip" aria-hidden="true">{bowl.layers.slice().reverse().map(layer => ingredientOf(layer.id)?.emoji ?? "").join("")}</span>
+          <span className="malatang-strip" aria-hidden="true">{bowl.layers.slice().reverse().slice(0, 8).map((layer, index) => <Food key={index} id={layer.id} />)}</span>
           <b>{bowl.total !== null ? grams(bowl.total) : "-"}</b>
         </li>)}</ul>
       </article>;
@@ -394,7 +436,7 @@ function Codex({ engine }: { engine: Engine }) {
         <ul>{MALATANG_INGREDIENTS.filter(item => item.category === category.id).map(item => {
           const entry = stats.get(item.id);
           return <li key={item.id} className={entry ? "" : "is-unknown"}>
-            <span aria-hidden="true">{entry ? item.emoji : "❔"}</span><b>{item.name}</b>
+            <span aria-hidden="true"><Food id={item.id} className={entry ? "" : "is-unknown"} /></span><b>{item.name}</b>
             <small>{entry ? `1${item.unit} 평균 ${entry.average}g${entry.min === entry.max ? "" : ` · ${entry.min}~${entry.max}g`} · ${entry.taps}번 잼` : "아직 안 재 봤어요"}</small>
           </li>;
         })}</ul>
