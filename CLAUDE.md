@@ -15,6 +15,7 @@
 | 캐치마인드 제시어 | 번호·제시어·글자 수·단어 수 (4행이 헤더) | `shared/catchmind-words.ts` (출제자 정답 칸 아래 추천 제시어) |
 | 주식 리스트 | 종목명·티커·상장가·기업규모·업종·연동 게임·회사 소개 (2행이 헤더) | `shared/stocks.ts`, `shared/stock-news-templates.ts`, `migrations/0015_stock_market.sql` |
 | 도전과제 | 유형·제목·달성조건·보상(골드)·반복 (2행이 헤더, 유형은 묶음의 첫 행에만) | `shared/achievements.ts`(문구·보상·반복), `worker/achievements.ts`(달성 판정) |
+| 마라탕 재료 | 종류·재료·단위·한 번 무게(최소·최대 g)·부피·이모지 (2행이 헤더) | `shared/malatang.ts`의 `MALATANG_INGREDIENTS` (게임 규칙·숫자는 `shared/balance.ts`의 `MALATANG_RULES`) |
 
 운영 문구(도전과제 제목 등)는 주식 리스트의 회사 소개 말투를 따릅니다: 태연하게 황당한 설정, 살짝 비튼 패러디 이름, 끝에서 한 번 비틀기, 요즘 유행어를 섞은 가벼운 농담.
 

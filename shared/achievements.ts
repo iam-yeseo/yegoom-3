@@ -36,6 +36,9 @@ export const ACHIEVEMENT_RULES = {
   freethrow: { goals: [5, 10, 20] as const, zeroMinShots: 10 },
   /** 초속 0cm: centimetres from the stop mark. */
   subway: { near: 10, overrun: 300 },
+  /** 마라탕의 무게는?: a guess (or Friday's bowl) within exactBp; a bowl of at least
+   * kilo grams; sukju taps of 숙주 in one bowl; every guesser (at least two) fooled. */
+  malatang: { exactBp: 100, kilo: 1000, sukju: 12, bluffGuessers: 2 },
   /** Realized gold on one sell (received minus the cost it used up), by tier. */
   stockTiers: [100, 500, 1000, 2000, 5000, 10000] as const,
   /** Client-reported events the Worker accepts as unlocks. */
@@ -85,6 +88,15 @@ export const ACHIEVEMENTS: readonly AchievementDefinition[] = [
   once('subway_0', 'games', '기관사님, 혹시 자로 재셨어요?', '초속 0cm 정지위치 0cm 정차', 1000),
   once('subway_overrun', 'games', '문은 저 뒤에 있습니다', '초속 0cm 정지위치를 3m 넘게 지나쳐 정차', 100),
   once('subway_pass', 'games', '이번 역은 통과합니다(원래 서는 역임)', '초속 0cm 멈추지 못하고 역을 통과', 100),
+  // 마라탕의 무게는?: 무게가 걸린 과제는 저울에 올린(18시) 뒤에 판정한다.
+  once('malatang_join', 'games', '맵기 0단계부터 시작합니다', '마라탕의 무게는? 첫 그릇 담기', 50),
+  daily('malatang_exact', 'games', '눈에 저울 달고 다니세요?', '마라탕 무게를 1% 이내로 맞힘', 300),
+  daily('malatang_bluff', 'games', '이건 마라탕이 아니라 마술입니다', '내 그릇을 맞힌 사람(2명 이상)이 모두 20% 넘게 틀림', 150),
+  once('malatang_1kg', 'games', '1인분이라고 했잖아요', '저울에 올린 내 마라탕이 1kg 이상', 200),
+  once('malatang_udon', 'games', '바닥에 우동 깔아본 자', '우동면을 맨 아래에 깔고 위를 덮어 안 보이게 담기', 100),
+  once('malatang_sukju', 'games', '숙주는 부피로 승부한다', '한 그릇에 숙주 12집게 이상 담기', 100),
+  once('malatang_last', 'games', '오늘 마라탕은 제가 쏩니다(강제)', '꼴찌가 쏜다에서 마라탕값을 냄', 100),
+  once('malatang_target', 'games', '사장님 저울보다 정확한 손', '금요일 딱 맞추기 챌린지를 1% 이내로 성공', 300),
   // 출석
   once('attend_first', 'attendance', '출근 도장 찍으면 반은 한 거임', '첫 출석', 50),
   once('attend_streak', 'attendance', '출석 중꺾마', '30일 연속 출석', 1000),

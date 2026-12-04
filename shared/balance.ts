@@ -198,6 +198,46 @@ export const TOILET_RULES = {
   nervousShare: 0.5,
   pollIntervalMs: 5000, idlePollIntervalMs: 15000,
 } as const;
+/** 마라탕의 무게는? (docs/plan-malatang.md): one round a day (KST). Every
+ * player fills a bowl from the ingredient list until fillEnd, then guesses
+ * everyone else's bowl until revealTime, when the bowls are weighed. On a
+ * Friday the round is the "딱 500g" challenge instead: no guessing, everyone
+ * fills a bowl blind towards the day's target weight until revealTime.
+ * Ingredient weights live in shared/malatang.ts (the sheet's 마라탕 재료 tab). */
+export const MALATANG_RULES = {
+  fillEnd: '13:00:00', revealTime: '18:00:00',
+  /** Taps per bowl: one tap adds one 집게, one piece or one block. */
+  maxTaps: 15,
+  /** Guessers see this many layers from the top; the rest is buried. */
+  visibleLayers: 4,
+  /** The heap picture fills up at this volume. */
+  bowlVolume: 1200,
+  /** Guess mode needs this many bowls; fewer and the round is void. */
+  minBowls: 2,
+  maxGuess: 9999,
+  /** A filled bowl pays this once the round is weighed (also when it is void). */
+  joinGold: 50,
+  /** Points for a guess by its error (basis points of the true weight), first match wins. */
+  sightTiers: [{ maxBp: 100, points: 10 }, { maxBp: 300, points: 7 }, { maxBp: 500, points: 5 }, { maxBp: 1000, points: 3 }, { maxBp: 2000, points: 1 }],
+  /** Points the bowl's owner gets for each guesser who missed it by more than maxBp. */
+  bluffTiers: [{ minBp: 2000, points: 4 }, { minBp: 1000, points: 2 }],
+  /** Friday's target challenge pays the guess tiers times this. */
+  targetMultiplier: 2,
+  targetGrams: [400, 450, 500, 550, 600, 650, 700],
+  /** Each hint costs gold and multiplies that bowl's guess points by hintFactor. */
+  hintGold: 50, hintFactor: 0.7,
+  /** 꼴찌가 쏜다: the worst guesser pays the best one for every bowl, pricePer100g gold per 100g. */
+  bet: { pricePer100g: 10, minPlayers: 2 },
+  /** Ingredients out of stock on an ordinary day, and on a 품절 day. */
+  soldOut: 4, soldOutBusy: 10,
+  /** Event odds on the days that are not Fridays (weights). */
+  events: { none: 40, tare: 15, service: 15, wet: 15, soldout: 15 },
+  tareGrams: 312, serviceGrams: [18, 28] as const, wetFactor: 1.15,
+  /** 민두래곤 (MDRG) moves with how many 물만두 went into the day's bowls. */
+  stock: { ticker: 'MDRG' as const, none: -400, few: 200, some: 400, many: 800 },
+  historyPageSize: 5,
+  pollIntervalMs: 15000,
+} as const;
 /** Santa's gift delivery, a limited Christmas event (docs/plan-santa.md). One run
  * of `houses` chimneys per KST half day (오전 00–12시, 오후 12–24시). Each gift in a
  * chimney pays hitScore, all of them adds perfectBonus, and finishing the run

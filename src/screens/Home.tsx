@@ -7,7 +7,7 @@ import { usePlayClosed } from "../play-window";
 import { ticketCount, useShop } from "../shop";
 import { formatTime, formatTimeSeconds } from "../format";
 import { arcadeTileText } from "../arcade/summary";
-import type { ArcadeSummary, BingoSummary, CatchmindSummary, ToiletSummary, ClawSummary, FreeThrowSummary, GameState, KujiSummary, LottoNotice, SantaSummary, SubwaySummary } from "../../shared/types";
+import type { ArcadeSummary, BingoSummary, CatchmindSummary, MalatangSummary, ToiletSummary, ClawSummary, FreeThrowSummary, GameState, KujiSummary, LottoNotice, SantaSummary, SubwaySummary } from "../../shared/types";
 import { santaTileText, santaTileVisible } from "../santa/summary";
 import { subwayTileText } from "../subway/summary";
 import type { StockHomeSummary } from "../../shared/stock-types";
@@ -65,6 +65,7 @@ export interface HomeData {
   arcade: { curling: ArcadeSummary; penalty: ArcadeSummary };
   bingo: BingoSummary;
   toilet: ToiletSummary;
+  malatang: MalatangSummary;
   lottoNotice: LottoNotice | null;
   /** null while the market is not open to players. */
   stock: StockHomeSummary | null;
@@ -220,12 +221,32 @@ export function toiletRow(game: ToiletSummary, me: string, displayNameOf: Displa
   const turn = mine ? "내가 볼일 볼 차례 · " : game.turn ? `${who(game.turn)} 차례 · ` : "";
   return { ...row, chip: mine ? "try" : "open", sub: `${game.label} 판 · ${turn}수위 ${game.pushes}/${game.slots}` };
 }
-export function gameRows(games: GameState[], me: string, catchmind: CatchmindSummary, kuji: KujiSummary | null, displayNameOf: DisplayNameLookup = (username, fallback) => fallback ?? username, bingo?: BingoSummary, toilet?: ToiletSummary): GameRow[] {
+/** The 마라탕의 무게는? row: what today's bowl needs from the reader. */
+export function malatangRow(game: MalatangSummary): GameRow {
+  const row = { path: "/play/malatang", name: "마라탕의 무게는?", icon: "bread" as const, image: { src: "/art/tiles/malatang.svg", tint: "#FDE7DF" }, right: "" };
+  const title = game.mode === "target" ? `딱 ${game.target}g 챌린지` : "";
+  if (game.phase === "fill") return {
+    ...row, chip: game.filled ? "open" : "try", right: game.mode === "target" ? "18:00" : "13:00",
+    sub: title ? `${title} · ${game.filled ? "담기 완료" : `${game.bowls}명 도전 중`}` : game.filled ? `그릇 담기 완료 · ${game.bowls}명 담음` : `그릇을 담아 주세요 · ${game.bowls}명 담음`,
+  };
+  if (game.phase === "guess") return {
+    ...row, chip: game.guessesLeft ? "try" : "waiting", right: "18:00",
+    sub: game.guessesLeft ? `맞힐 그릇 ${game.guessesLeft}개 남음` : game.filled ? "18시에 저울에 올려요" : "18시 계량을 기다리는 중",
+  };
+  if (game.status === "open") return { ...row, chip: "waiting", sub: game.bowls ? "사장님이 저울에 올리는 중" : "오늘은 담은 그릇이 없어요" };
+  if (game.status === "void") return { ...row, chip: "done", sub: "오늘은 그릇이 모자라 무효예요" };
+  return {
+    ...row, chip: "done", sub: title ? `${title} · 계량 끝` : "계량 끝 · 결과를 확인해 보세요",
+    right: game.points ? `+${game.points}점` : "",
+  };
+}
+export function gameRows(games: GameState[], me: string, catchmind: CatchmindSummary, kuji: KujiSummary | null, displayNameOf: DisplayNameLookup = (username, fallback) => fallback ?? username, bingo?: BingoSummary, toilet?: ToiletSummary, malatang?: MalatangSummary): GameRow[] {
   return [
     ...games.map((game) => predictionRow(game, me)),
     catchmindRow(catchmind, me, displayNameOf),
     ...(bingo ? [bingoRow(bingo, me, displayNameOf)] : []),
     ...(toilet ? [toiletRow(toilet, me, displayNameOf)] : []),
+    ...(malatang ? [malatangRow(malatang)] : []),
     {
       path: "/play/kuji",
       name: "예굼쿠지",
@@ -240,7 +261,7 @@ export function gameRows(games: GameState[], me: string, catchmind: CatchmindSum
 
 export function TodayGames({ data, go }: { data: HomeData; go: Go }) {
   const displayNameOf = useDisplayNameLookup();
-  const rows = gameRows(data.games, data.username, data.catchmind, data.kuji, displayNameOf, data.bingo, data.toilet);
+  const rows = gameRows(data.games, data.username, data.catchmind, data.kuji, displayNameOf, data.bingo, data.toilet, data.malatang);
   // Catchmind rounds can span several days; their result is not today's total.
   const earned = data.games.reduce(
     (sum, game) => sum + (game.phase === "revealed" ? game.results.find(result => result.username === data.username)?.score ?? 0 : 0),

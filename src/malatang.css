@@ -1,0 +1,124 @@
+/* 마라탕의 무게는? (src/screens/Malatang.tsx). */
+.malatang-page { padding-bottom: 28px; }
+.malatang-card, .malatang-note, .malatang-error, .malatang-rules, .malatang-preview-switch { width: calc(100% - 32px); margin: 0 auto 12px; }
+.malatang-card { display: grid; gap: 12px; padding: 16px; }
+.malatang-card h2 { margin: 0; font-size: 16px; font-weight: 800; }
+.malatang-note, .malatang-error { padding: 14px 16px; color: var(--muted); font-size: 13px; line-height: 1.6; word-break: keep-all; }
+.malatang-error { margin: 0; color: #d9604c; }
+.malatang-card .malatang-error { padding: 0; }
+.malatang-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.malatang-head strong { font-size: 17px; font-weight: 800; }
+.malatang-owner { justify-content: flex-start; }
+.malatang-owner h2 { flex: 1; min-width: 0; }
+.malatang-chip { flex-shrink: 0; border-radius: 999px; padding: 4px 10px; background: #fde7df; color: #c2462f; font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.malatang-hint { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.6; word-break: keep-all; text-wrap: pretty; }
+.malatang-center { text-align: center; }
+
+/* The day: event, timeline, sold-out items. */
+.malatang-day { border: 2px solid #f3b4a5; }
+.malatang-event { display: flex; gap: 10px; align-items: flex-start; margin: 0; border-radius: 14px; padding: 10px 12px; background: #fff3ec; }
+.malatang-event > span:first-child { font-size: 24px; line-height: 1.2; }
+.malatang-event b { display: block; font-size: 14px; }
+.malatang-event small { color: var(--muted); font-size: 12.5px; line-height: 1.5; word-break: keep-all; }
+.malatang-steps { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.malatang-steps li { flex: 1; display: grid; gap: 2px; border-radius: 12px; padding: 8px; background: #f4f1ec; color: var(--muted); text-align: center; }
+.malatang-steps li b { font-size: 13px; }
+.malatang-steps li small { font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.malatang-steps li.is-now { background: #e4573d; color: #fff; }
+.malatang-steps li.is-done { opacity: 0.55; }
+.malatang-soldout { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; font-size: 12px; }
+.malatang-soldout b { margin-right: 2px; color: #c2462f; }
+.malatang-soldout span { border-radius: 999px; padding: 3px 8px; background: #f4f1ec; text-decoration: line-through; color: var(--muted); }
+.malatang-preview-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 12px; font-size: 12px; }
+.malatang-preview-switch span { margin-right: auto; color: var(--muted); font-weight: 700; }
+.malatang-preview-switch button { border: 0; border-radius: 999px; padding: 5px 10px; background: #f4f1ec; font: inherit; font-weight: 700; cursor: pointer; }
+.malatang-preview-switch button.is-on { background: #444351; color: #fff; }
+
+/* Filling the bowl. */
+.malatang-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.malatang-tabs button { flex-shrink: 0; border: 0; border-radius: 999px; padding: 7px 13px; background: #f4f1ec; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.malatang-tabs button.is-on { background: #e4573d; color: #fff; }
+.malatang-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
+.malatang-item { position: relative; display: grid; justify-items: center; gap: 1px; min-height: 74px; border: 1.5px solid #ece6dd; border-radius: 14px; padding: 8px 4px; background: #fff; font: inherit; cursor: pointer; transition: transform 120ms var(--ease-out), border-color 120ms; }
+.malatang-item:active:not(:disabled) { transform: scale(0.94); }
+.malatang-item:hover:not(:disabled) { border-color: #f3b4a5; }
+.malatang-item > span { font-size: 24px; line-height: 1.1; }
+.malatang-item b { font-size: 12px; word-break: keep-all; text-align: center; }
+.malatang-item small { color: var(--muted); font-size: 10.5px; }
+.malatang-item i { position: absolute; top: 4px; right: 4px; min-width: 18px; border-radius: 999px; padding: 1px 5px; background: #e4573d; color: #fff; font-size: 11px; font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums; }
+.malatang-item:disabled { cursor: default; opacity: 0.5; }
+.malatang-item.is-soldout { opacity: 0.35; filter: grayscale(1); }
+.malatang-bowl { display: grid; gap: 10px; border-radius: 20px 20px 48px 48px; padding: 12px; background: #fff3ec; }
+.malatang-actions { display: flex; gap: 8px; }
+.malatang-actions > * { flex: 1; }
+
+/* A heap of layers, top first. */
+.malatang-heap { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.malatang-heap li { display: flex; align-items: center; gap: 8px; border-radius: 12px; padding: 6px 10px; background: #fff; box-shadow: 0 0 0 1px #f0e6dc inset; font-size: 13px; }
+.malatang-heap-emoji { min-width: 64px; font-size: 18px; letter-spacing: -2px; }
+.malatang-heap-name { flex: 1; min-width: 0; word-break: keep-all; }
+.malatang-heap-name small { color: var(--muted); }
+.malatang-heap li b { font-variant-numeric: tabular-nums; }
+.malatang-heap li.is-fog { background: repeating-linear-gradient(135deg, #e9e4df 0 8px, #f2eee9 8px 16px); color: var(--muted); }
+.malatang-heap li.is-bottom { box-shadow: 0 0 0 1.5px #e4573d inset; }
+.malatang-fullness { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.malatang-fullness div { flex: 1; height: 8px; overflow: hidden; border-radius: 999px; background: #f0e6dc; }
+.malatang-fullness i { display: block; height: 100%; border-radius: inherit; background: #e4573d; transition: width 200ms var(--ease-out); }
+.malatang-fullness b { min-width: 36px; color: #c2462f; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Others' bowls and the guesses. */
+.malatang-hints { display: flex; gap: 8px; }
+.malatang-hints > * { flex: 1; font-size: 13px; }
+.malatang-guess { display: flex; gap: 8px; }
+.malatang-guess label { flex: 1; display: flex; align-items: center; gap: 6px; border: 1.5px solid #ece6dd; border-radius: 14px; padding: 0 12px; background: #fff; }
+.malatang-guess input { width: 100%; min-width: 0; border: 0; padding: 12px 0; background: none; font: inherit; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.malatang-guess input:focus-visible { outline: none; }
+.malatang-guess label:focus-within { outline: 3px solid #7556c4; outline-offset: 2px; }
+.malatang-guess button { flex: none; width: auto; padding-inline: 16px; }
+.malatang-guess label { min-width: 0; }
+.malatang-people { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.malatang-people li { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.malatang-people li span { flex: 1; }
+.malatang-people small { color: var(--muted); }
+
+/* The weigh-in. */
+.malatang-scale { display: flex; align-items: center; justify-content: center; gap: 10px; border-radius: 18px; padding: 12px; background: #444351; color: #9ff0b0; }
+.malatang-scale span { font-size: 26px; }
+.malatang-scale b { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: 30px; font-variant-numeric: tabular-nums; letter-spacing: 1px; }
+.malatang-extra { margin: 0; border-radius: 12px; padding: 8px 10px; background: #fff3ec; font-size: 12.5px; }
+.malatang-guesses, .malatang-results { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.malatang-guesses li { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.malatang-guesses li small { color: var(--muted); }
+.malatang-guesses li b { min-width: 42px; color: #c2462f; text-align: right; }
+.malatang-guesses li.is-me, .malatang-results li.is-me { font-weight: 700; }
+.malatang-results li { display: flex; align-items: center; gap: 10px; border-radius: 14px; padding: 8px 10px; background: #faf7f2; }
+.malatang-results li.is-me { box-shadow: 0 0 0 1.5px #e4573d inset; }
+.malatang-rank { width: 18px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+.malatang-result-name { flex: 1; display: grid; min-width: 0; }
+.malatang-result-name small { color: var(--muted); font-size: 11.5px; font-weight: 400; word-break: keep-all; }
+.malatang-results b { font-variant-numeric: tabular-nums; }
+.malatang-bet, .malatang-stock { margin: 0; border-radius: 12px; padding: 10px 12px; background: #fff3ec; font-size: 13px; line-height: 1.5; word-break: keep-all; }
+.malatang-stock { background: #eef5ea; }
+
+/* The gallery and the codex. */
+.malatang-more summary, .malatang-rules summary { font-size: 15px; font-weight: 800; cursor: pointer; }
+.malatang-more summary small { margin-left: 6px; color: var(--muted); font-weight: 700; }
+.malatang-more:not([open]) { gap: 0; }
+.malatang-past { display: grid; gap: 6px; border-top: 1px solid #f0e6dc; padding-top: 10px; }
+.malatang-past header { display: flex; justify-content: space-between; gap: 8px; font-size: 13.5px; }
+.malatang-past header small { color: var(--muted); }
+.malatang-past ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.malatang-past li { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.malatang-past li > span:first-child { min-width: 52px; }
+.malatang-strip { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; letter-spacing: -2px; }
+.malatang-past li b { font-variant-numeric: tabular-nums; }
+.malatang-codex h3 { margin: 4px 0 6px; font-size: 13px; color: #c2462f; }
+.malatang-codex ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.malatang-codex li { display: grid; grid-template-columns: 22px 84px 1fr; align-items: center; gap: 6px; font-size: 13px; }
+.malatang-codex li small { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.malatang-codex li.is-unknown { opacity: 0.55; }
+.malatang-rules { padding: 14px 16px; }
+.malatang-rules ol { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; line-height: 1.7; word-break: keep-all; }
+@media (prefers-reduced-motion: reduce) {
+  .malatang-item, .malatang-fullness i { transition: none; }
+}

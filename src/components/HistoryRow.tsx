@@ -21,6 +21,7 @@ const reasonArt: ReadonlyArray<readonly [RegExp, string]> = [
   [/승부차기/, "/art/tiles/penalty.svg"],
   [/빙고/, "/art/tiles/bingo.svg"],
   [/변기|화장실/, "/art/tiles/toilet.svg"],
+  [/마라탕/, "/art/tiles/malatang.svg"],
   [/초속 0cm|지하철/, "/art/tiles/subway.svg"],
   [/탐정단/, "/art/tiles/mystery.svg"],
   [/산타/, "/art/tiles/santa.svg"],
