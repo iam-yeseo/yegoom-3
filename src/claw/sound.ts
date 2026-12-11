@@ -10,7 +10,7 @@ export const CLAW_CLIPS: ClipSet = {
   coin: sfx("coin", 1.4), tick: sfx("tick", .32), clack: sfx("clack", 1.4), slip: sfx("slip", .38),
   prize: sfx("prize", .45), sad: sfx("sad", .24), motor: sfx("motor", .22, "wav"),
   // 8 bars at 158 BPM, padded by 0.25 s of wrapped audio on each side.
-  music: { ...sfx("music", .2), loop: { start: .25, end: .25 + 12.16 } },
+  music: { ...sfx("music", .2), music: true, loop: { start: .25, end: .25 + 12.16 } },
 };
 /** Motor pitch for each direction of travel: lifting strains, lowering eases off. */
 const MOTOR_RATE = { up: 1.12, down: .9, side: 1 } as const;
