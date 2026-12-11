@@ -4,8 +4,9 @@
 
 /** A recorded clip: where it is served and how loud it plays (the files are
  * peak-normalised, not loudness-matched). `loop` marks the seamless section of
- * a looping clip in seconds, when the file pads it with wrapped audio. */
-export interface SoundClip { src: string; gain: number; loop?: { start: number; end: number } }
+ * a looping clip in seconds, when the file pads it with wrapped audio.
+ * `music` keeps background music out of EFFECTS_VOLUME. */
+export interface SoundClip { src: string; gain: number; loop?: { start: number; end: number }; music?: boolean }
 export type ClipSet = Readonly<Record<string, SoundClip>>;
 export interface PlayOptions {
   /** Multiplies the clip's own gain. */
@@ -20,6 +21,9 @@ export interface PlayOptions {
 /** A sound asked for while its file is still loading (the first sounds of a
  * game, played as it opens) plays late, up to this long, rather than not at all. */
 const LATE_MS = 1000;
+/** Every game's sound effects, music excepted, play at this share of their gain. */
+export const EFFECTS_VOLUME = .7;
+const level = (clip: SoundClip) => clip.gain * (clip.music ? 1 : EFFECTS_VOLUME);
 
 export function createClips(clips: ClipSet, { eager = true } = {}) {
   const files = new Map<string, Promise<ArrayBuffer>>();
@@ -68,7 +72,7 @@ export function createClips(clips: ClipSet, { eager = true } = {}) {
         const source = ac.createBufferSource(), amp = ac.createGain();
         source.buffer = ready;
         source.playbackRate.value = (options.rate ?? 1) * (options.vary ? .94 + Math.random() * .12 : 1);
-        amp.gain.value = clip!.gain * (options.gain ?? 1);
+        amp.gain.value = level(clip!) * (options.gain ?? 1);
         source.connect(amp).connect(destination);
         source.start(ac.currentTime + (options.at ?? 0));
         return source;
@@ -84,7 +88,7 @@ export function createClips(clips: ClipSet, { eager = true } = {}) {
       amp.gain.value = 0;
       source.connect(amp).connect(destination);
       source.start(ac.currentTime, clip.loop?.start ?? 0);
-      return { source, amp, gain: clip.gain };
+      return { source, amp, gain: level(clip) };
     },
     /** Resolves once the clip is decoded for the context passed to load() (null if it failed). */
     ready(name: string): Promise<AudioBuffer | null> { return decoding.get(name) ?? Promise.resolve(null); },
