@@ -1,0 +1,106 @@
+# 효과음 출처
+
+게임 효과음은 [Freesound](https://freesound.org)에서 받은 소리를 다듬어 씁니다.
+가능하면 **CC0**(출처 표기 의무 없음) 소리를 고르고, 소리마다 아래 표에 링크·작성자·라이선스를 남깁니다.
+CC BY·CC BY-NC 소리를 쓰게 되면 출처 표기 의무가 생기므로 게임 안 크레딧도 함께 챙깁니다.
+
+받는 파일은 로그인 없이 받을 수 있는 고음질 미리듣기(`-hq.mp3`, 128kbps)입니다.
+잘라내고, 끝을 부드럽게 줄이고, 최대 음량을 -1 dBFS에 맞춘 뒤 44.1kHz 모노 96kbps MP3로 저장합니다.
+소리마다 체감 음량이 달라서 최종 음량은 코드의 `GAIN`에서 맞춥니다.
+
+`scripts/prepare-sounds.sh [게임...]`을 실행하면 아래 파일을 다시 만들 수 있습니다(게임을 빼면 전부).
+계속 이어지는 소리(지하철 주행음, 뽑기 모터)는 끝을 앞부분에 겹쳐 이음매 없는 반복 구간으로 만들고, MP3 대신 11.025kHz WAV로 저장합니다(MP3는 앞뒤에 빈 구간이 붙어 반복할 때 틱 소리가 납니다).
+불러오기와 재생은 모든 게임이 `src/audio/clips.ts`를 같이 씁니다.
+소리를 바꾸거나 추가할 때는 이 스크립트의 표와 아래 표를 함께 고칩니다.
+
+## 자유투 대결 (`public/freethrow/sfx/`, 2026-12-11)
+
+음량은 `src/freethrow/sound.ts`의 `GAIN`에서 맞춥니다.
+
+| 파일 | 쓰는 곳 | 원본 | 작성자 | 라이선스 | 자른 구간 |
+| --- | --- | --- | --- | --- | --- |
+| `grab.mp3` | 공 잡기 | [basketball grab 2versions](https://freesound.org/s/450725/) | kyles | CC0 | 0–0.32초 (첫 번째 버전) |
+| `throw.mp3` | 던지기 | [Whoosh](https://freesound.org/s/60013/) | qubodup | CC0 | 전체 0.43초 |
+| `rim.mp3` | 림에 맞음 | [hit - metallic - basketball hoop pipe 01](https://freesound.org/s/406490/) | Anthousai | CC0 | 0–0.9초 |
+| `board.mp3` | 백보드에 맞음 | [Basketball backboard](https://freesound.org/s/324247/) | PerMagnusLindborg | CC0 | 전체 0.62초 |
+| `net.mp3` | 그물 통과 | [Basketball Swish](https://freesound.org/s/716930/) | vhschool2019 | CC0 | 전체 0.5초 |
+| `floor.mp3` | 바닥에 튕김 | [Basketball 3](https://freesound.org/s/319785/) | zmobie | CC0 | 전체 0.46초 |
+| `cheer.mp3` | 골 성공 | [Voice_Crowd_Small_Expression_Applause_Cheer_Stereo](https://freesound.org/s/752709/) | Nox_Sound | CC0 | 0.05–1.85초 |
+| `sad.mp3` | 실패 | [disappointed aww](https://freesound.org/s/727358/) | kanyonwyvern | CC0 | 0.18–1.48초 |
+
+## 승부차기 (`public/penalty/sfx/`, 2026-12-11)
+
+음량은 `src/penalty/sound.ts`의 `PENALTY_CLIPS`에서 맞춥니다. 공을 잡는 소리는 자유투의 `grab.mp3`를 같이 씁니다.
+골망과 선방 소리는 원본이 작고 순간적이라 압축(`acompressor`)을 걸어 소리를 키웠습니다.
+
+| 파일 | 쓰는 곳 | 원본 | 작성자 | 라이선스 | 자른 구간 |
+| --- | --- | --- | --- | --- | --- |
+| `whistle.mp3` | 킥 차례 시작 | [Referee whistle sound](https://freesound.org/s/538422/) | Rosa-Orenes256 | CC0 | 전체 0.54초 |
+| `kick.mp3` | 킥 | [Soccer Ball Kick](https://freesound.org/s/555042/) | bittermelonheart | CC0 | 0–0.4초 |
+| `net.mp3` | 골 | [soccer net](https://freesound.org/s/816989/) | Luisa_Sanchez | CC0 | 0.05–0.72초 |
+| `save.mp3` | 골키퍼 선방 | [Glove Catch 12 FF003](https://freesound.org/s/164536/) | martinimeniscus | CC0 | 0.22–0.62초 |
+| `post.mp3` | 골대에 맞음 | [ANI Big Pipe Hit](https://freesound.org/s/244983/) | ani_music | CC0 | 0–0.8초 |
+| `cheer.mp3` | 골 성공 (관중 함성) | [goalloop](https://freesound.org/s/113698/) | huubjeroen | CC0 | 0–2.2초 |
+| `sad.mp3` | 실패 (관중 "오~") | [Group Ooh 2](https://freesound.org/s/870651/) | CHallSmith | CC0 | 0.3–2.6초 |
+
+## 컬링 (`public/curling/sfx/`, 2026-12-11)
+
+음량은 `src/curling/sound.ts`의 `CURLING_CLIPS`에서 맞춥니다. 실패 소리는 자유투의 `sad.mp3`를 같이 씁니다. 비질 소리는 원본이 작아 압축을 걸었습니다.
+
+| 파일 | 쓰는 곳 | 원본 | 작성자 | 라이선스 | 자른 구간 |
+| --- | --- | --- | --- | --- | --- |
+| `touch.mp3` | 스톤 잡기 | [Stone Sliding](https://freesound.org/s/743262/) | qubodup | CC0 | 0–0.25초 |
+| `slide.mp3` | 스톤 밀기 | [SFX_stone_scrap_massive_01](https://freesound.org/s/669449/) | EricsSoundschmiede | CC0 | 0.15–1.0초 |
+| `sweep.mp3` | 비질 | [broom sweep](https://freesound.org/s/154376/) | semccab | CC0 | 0.05–0.32초 |
+| `hit.mp3` | 스톤끼리 부딪힘 | [billiard ball clack](https://freesound.org/s/539854/) | Za-Games | CC0 | 전체 0.24초 |
+| `out.mp3` | 스톤이 밖으로 나감 | [Single rock hitting wood](https://freesound.org/s/319226/) | worthahep88 | CC0 | 0.1–0.38초 |
+| `cheer.mp3` | 좋은 결과 (관중 환호) | [crowd_cheering_and_clapping](https://freesound.org/s/410868/) | NobodyYouKnowOf | CC0 | 0–2.2초 |
+
+## 캐릭터 뽑기 (`public/claw/sfx/`, 2026-12-11)
+
+음량은 `src/claw/sound.ts`의 `CLAW_CLIPS`에서 맞춥니다. 코인 소리는 원본이 작아 압축을 걸었습니다.
+
+| 파일 | 쓰는 곳 | 원본 | 작성자 | 라이선스 | 자른 구간 |
+| --- | --- | --- | --- | --- | --- |
+| `coin.mp3` | 코인 넣기 | [230104-078_normalized_coin_slot](https://freesound.org/s/674041/) | mmmtoop | CC0 | 0–0.95초 |
+| `tick.mp3` | 마지막 5초 (3초부터 높게) | [SFX Ambiance: Clock Tick](https://freesound.org/s/422642/) | trullilulli | CC0 | 전체 0.11초 |
+| `clack.mp3` | 집게 닫힘·내려놓기 | [ClipLoad2](https://freesound.org/s/94119/) | BMacZero | CC0 | 전체 0.21초 |
+| `slip.mp3` | 인형이 미끄러짐 | [classic dizzy take slide whistle](https://freesound.org/s/403002/) | martian | CC0 | 0–0.85초 |
+| `prize.mp3` | 뽑기 성공 | [Congrats](https://freesound.org/s/607207/) | Fupicat | CC0 | 0–1.9초 |
+| `sad.mp3` | 빈손 | [Sad, Downwards Jingle (Tremolo Version)](https://freesound.org/s/777557/) | IndyArts | CC0 | 전체 1.49초 |
+| `motor.wav` | 집게 이동 (반복) | [servomotor](https://freesound.org/s/264592/) | vacuumfan7072 | CC0 | 0.1–1.2초, 0.3초 겹침 |
+
+배경음악 `music.mp3`는 Freesound 소리가 아니라, 예굼 원작의 16음 아르페지오 멜로디를 그대로 두고 직접 편곡해 합성한 곡입니다(2026-12-11).
+글로켄슈필 멜로디에 한 옥타브 아래 뜯는 소리, 엇박 코드(C–Dm–C–G), 베이스, 킥·스네어·하이햇, 리버브를 더했고, 마지막 마디에 짧은 필인이 들어갑니다.
+158BPM 8마디(12.16초)가 이음새 없이 반복되며, 파일 앞뒤에 0.25초씩 이어지는 소리를 덧붙여 MP3 디코더 지연과 상관없이 그 사이 구간만 반복합니다.
+`scripts/render-claw-music.py`로 다시 만들 수 있습니다(numpy 필요). 같은 템포·조로 ElevenLabs에서 만든 곡 두 개와 비교해 이 편곡을 골랐습니다.
+
+## 산타 선물 배달 (`public/santa/sfx/`, 2026-12-11)
+
+음량은 `src/santa/sound.ts`의 `SANTA_CLIPS`에서 맞춥니다.
+
+| 파일 | 쓰는 곳 | 원본 | 작성자 | 라이선스 | 자른 구간 |
+| --- | --- | --- | --- | --- | --- |
+| `bells.mp3` | 출발·배달 성공·완벽 | [Sleigh bells hit](https://freesound.org/s/369506/) | Selector | CC0 | 전체 0.88초 |
+| `hohoho.mp3` | 출발·완벽 (산타 웃음) | [santa - ho ho ho #1](https://freesound.org/s/110641/) | canucklovingbrit | CC0 | 0–1.25초 |
+| `drop.mp3` | 선물 던지기 | [FX swanee whistle down](https://freesound.org/s/497093/) | v0idation | CC0 | 0–0.9초 |
+| `chime.mp3` | 굴뚝에 쏙 | [Chimes 1 - Short](https://freesound.org/s/789596/) | 13712885766 | CC0 | 전체 1.04초 |
+| `rim.mp3` | 굴뚝 테두리에 맞음 | [Concrete Hit 2](https://freesound.org/s/321478/) | dslrguide | CC0 | 0.42–0.8초 |
+| `thud.mp3` | 눈밭에 떨어짐 | [snow block of snow igloo brick put down crunch](https://freesound.org/s/450848/) | kyles | CC0 | 0–0.5초 |
+| `pass.mp3` | 집을 그냥 지나침 | [Celesta Chime Descending](https://freesound.org/s/879801/) | Qvantor | CC0 | 0–1.4초 |
+| `fanfare.mp3` | 배달 끝 | [Tada Fanfare A](https://freesound.org/s/397355/) | plasterbrain | CC0 | 전체 1.72초 |
+
+## 초속 0cm (`public/subway/sfx/`, 2026-12-11)
+
+음량은 `src/subway/sound.ts`의 `SUBWAY_CLIPS`에서 맞춥니다. 주행음은 속도에 따라 빠르기·크기·밝기가 바뀝니다.
+
+| 파일 | 쓰는 곳 | 원본 | 작성자 | 라이선스 | 자른 구간 |
+| --- | --- | --- | --- | --- | --- |
+| `depart.mp3` | 출발 | [Prague Metro Line C Chime](https://freesound.org/s/724060/) | chungus43A | CC0 | 전체 1.62초 |
+| `rumble.wav` | 주행음 (반복) | [ambience, metro, wagon, train, interior, city, Moscow](https://freesound.org/s/363737/) | AlexanderChe | CC0 | 2–8초, 0.6초 겹침 |
+| `notch.mp3` | 브레이크 단 바꾸기 | [Breaker-1](https://freesound.org/s/404049/) | Deathscyp | CC0 | 0–0.3초 |
+| `emergency.mp3` | 비상 브레이크 | [air brake sound effect](https://freesound.org/s/801435/) | okpato123 | CC0 | 0.95–2.3초 |
+| `alarm.mp3` | 시간 초과 강제 정차 | [1950's Bank Alarm Bell](https://freesound.org/s/525270/) | TheSupremeMuffinPooter | CC0 | 전체 0.94초 |
+| `hiss.mp3` | 정차 (공기 빠지는 소리) | [pop n hiss](https://freesound.org/s/513304/) | charlesart | CC0 | 0.12–1.22초 |
+| `arrive.mp3` | 정위치 가까이 정차 | [Subway Station Chime](https://freesound.org/s/419491/) | plasterbrain | CC0 | 0–2.2초 |
+| `doors.mp3` | 정위치에서 멀리 정차 | [R142/R142A Door Chime](https://freesound.org/s/249835/) | nickymastro25 | CC0 | 전체 0.93초 |

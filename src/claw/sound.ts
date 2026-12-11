@@ -1,17 +1,31 @@
-// Web Audio melodies, motors and haptics ported from yegoom's gatcha-sound.js.
-// No audio context is created until the player interacts with the machine.
+// Recorded machine sounds (Freesound, CC0; docs/sound-sources.md) and the
+// background music (yegoom's original melody, arranged by
+// scripts/render-claw-music.py), played through Web Audio with haptics. No audio context is created until the player interacts
+// with the machine.
+import { createClips, type ClipSet, type PlayOptions } from "../audio/clips";
+
 const STORAGE_KEY = "yegoom3:claw:muted";
-const MELODY = [523, 659, 784, 659, 587, 698, 880, 698, 523, 659, 784, 1047, 988, 784, 659, 587];
-interface Tone { at?: number; duration?: number; type?: OscillatorType; gain?: number; to?: number | null }
+const sfx = (name: string, gain: number, ext = "mp3") => ({ src: `/claw/sfx/${name}.${ext}`, gain });
+export const CLAW_CLIPS: ClipSet = {
+  coin: sfx("coin", 1.4), tick: sfx("tick", .32), clack: sfx("clack", 1.4), slip: sfx("slip", .38),
+  prize: sfx("prize", .45), sad: sfx("sad", .24), motor: sfx("motor", .22, "wav"),
+  // 8 bars at 158 BPM, padded by 0.25 s of wrapped audio on each side.
+  music: { ...sfx("music", .2), loop: { start: .25, end: .25 + 12.16 } },
+};
+/** Motor pitch for each direction of travel: lifting strains, lowering eases off. */
+const MOTOR_RATE = { up: 1.12, down: .9, side: 1 } as const;
 
 export function createSound() {
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
-  let motor: { osc: OscillatorNode; amp: GainNode } | null = null;
-  let music: ReturnType<typeof setTimeout> | null = null;
+  let motor: { source: AudioBufferSourceNode; amp: GainNode } | null = null;
+  let music: { source: AudioBufferSourceNode; amp: GainNode } | null = null;
+  /** Bumped whenever the music is stopped, so a start still waiting for its file is dropped. */
+  let musicRequest = 0;
   let muted = false;
   let disposed = false;
   try { muted = localStorage.getItem(STORAGE_KEY) === "1"; } catch { /* Storage is optional. */ }
+  const clips = createClips(CLAW_CLIPS, { eager: !muted });
 
   function audio() {
     if (muted || disposed) return null;
@@ -21,40 +35,27 @@ export function createSound() {
         if (!Context) return null;
         ctx = new Context();
         master = ctx.createGain(); master.gain.value = .7; master.connect(ctx.destination);
+        clips.load(ctx);
       }
       if (ctx.state === "suspended") void ctx.resume().catch(() => {});
       return ctx;
     } catch { return null; }
   }
-  function tone(freq: number, { at = 0, duration = .12, type = "square", gain = .05, to = null }: Tone = {}) {
+  function play(name: string, options: PlayOptions = {}) {
     const ac = audio();
-    if (!ac || !master) return;
-    const start = ac.currentTime + at, osc = ac.createOscillator(), amp = ac.createGain();
-    osc.type = type; osc.frequency.setValueAtTime(freq, start);
-    if (to) osc.frequency.exponentialRampToValueAtTime(to, start + duration);
-    amp.gain.setValueAtTime(gain, start);
-    amp.gain.exponentialRampToValueAtTime(.0001, start + duration);
-    osc.connect(amp).connect(master);
-    osc.start(start); osc.stop(start + duration + .02);
-  }
-  function noise(duration = .05, gain = .12) {
-    const ac = audio();
-    if (!ac || !master) return;
-    const buffer = ac.createBuffer(1, Math.ceil(ac.sampleRate * duration), ac.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
-    const source = ac.createBufferSource(), amp = ac.createGain(), filter = ac.createBiquadFilter();
-    filter.type = "bandpass"; filter.frequency.value = 1800;
-    amp.gain.value = gain; source.buffer = buffer;
-    source.connect(filter).connect(amp).connect(master);
-    source.start();
+    if (ac && master) clips.play(ac, master, name, options);
   }
   function stopMotor() {
     if (!motor || !ctx) return;
-    try { motor.amp.gain.setTargetAtTime(.0001, ctx.currentTime, .04); motor.osc.stop(ctx.currentTime + .2); } catch { /* Already stopped. */ }
+    try { motor.amp.gain.setTargetAtTime(.0001, ctx.currentTime, .04); motor.source.stop(ctx.currentTime + .2); } catch { /* Already stopped. */ }
     motor = null;
   }
-  function stopMusic() { if (music !== null) clearTimeout(music); music = null; }
+  function stopMusic() {
+    musicRequest++;
+    if (!music || !ctx) { music = null; return; }
+    try { music.amp.gain.setTargetAtTime(.0001, ctx.currentTime, .06); music.source.stop(ctx.currentTime + .35); } catch { /* Already stopped. */ }
+    music = null;
+  }
   return {
     get muted() { return muted; },
     activate: audio,
@@ -64,36 +65,41 @@ export function createSound() {
       if (muted) { stopMotor(); stopMusic(); try { navigator.vibrate?.(0); } catch { /* Unsupported. */ } }
     },
     buzz(pattern: VibratePattern) { if (!muted && !disposed) buzz(pattern); },
-    coin() { tone(1319, { duration: .08 }); tone(1760, { at: .07, duration: .22, gain: .045 }); },
-    tick(urgent = false) { tone(urgent ? 1175 : 880, { duration: .05, gain: .03, type: "triangle" }); },
-    clack() { noise(.05, .14); tone(180, { duration: .07, type: "triangle", gain: .08 }); },
-    slip() { tone(740, { duration: .35, type: "sine", gain: .06, to: 220 }); },
-    thud() { tone(110, { duration: .12, type: "sine", gain: .1, to: 60 }); },
-    prize() { [784, 988, 1175, 1568].forEach((frequency, i) => tone(frequency, { at: i * .09, duration: .18, gain: .05 })); },
-    sad() { [523, 494, 466, 440].forEach((frequency, i) => tone(frequency, { at: i * .16, duration: .2, type: "triangle", gain: .05 })); },
+    coin() { play("coin"); },
+    /** The last seconds tick; the final three tick higher. */
+    tick(urgent = false) { play("tick", { rate: urgent ? 1.35 : 1, gain: urgent ? 1.3 : 1 }); },
+    clack() { play("clack", { vary: true }); },
+    slip() { play("slip"); },
+    prize() { play("prize"); },
+    sad() { play("sad"); },
+    /** The carriage motor hums while it moves; null stops it. */
     motor(kind: "up" | "down" | "side" | null) {
       stopMotor();
       const ac = kind && audio();
       if (!ac || !master) return;
-      const osc = ac.createOscillator(), amp = ac.createGain(), filter = ac.createBiquadFilter();
-      osc.type = "sawtooth"; osc.frequency.value = kind === "up" ? 92 : kind === "down" ? 70 : 80;
-      filter.type = "lowpass"; filter.frequency.value = 420;
-      amp.gain.setValueAtTime(.0001, ac.currentTime); amp.gain.setTargetAtTime(.035, ac.currentTime, .05);
-      osc.connect(filter).connect(amp).connect(master); osc.start(); motor = { osc, amp };
+      const hum = clips.loop(ac, master, "motor");
+      if (!hum) return;
+      hum.source.playbackRate.value = MOTOR_RATE[kind];
+      hum.amp.gain.setValueAtTime(.0001, ac.currentTime); hum.amp.gain.setTargetAtTime(hum.gain, ac.currentTime, .05);
+      motor = { source: hum.source, amp: hum.amp };
     },
+    /** Background music while the player steers; it fades in, and out when stopped. */
     music(on: boolean) {
       stopMusic();
-      if (!on || !audio()) return;
-      let step = 0;
-      const play = () => {
-        tone(MELODY[step % MELODY.length], { duration: .16, type: "triangle", gain: .022 });
-        if (step % 4 === 0) tone(MELODY[step % MELODY.length] / 4, { duration: .2, type: "square", gain: .012 });
-        step++; music = setTimeout(play, 190);
-      };
-      play();
+      const ac = on && audio();
+      if (!ac || !master) return;
+      const request = musicRequest;
+      // On the first coin the file may still be decoding: start as soon as it is ready.
+      void clips.ready("music").then(() => {
+        if (request !== musicRequest || muted || disposed || !master) return;
+        const loop = clips.loop(ac, master, "music");
+        if (!loop) return;
+        loop.amp.gain.setValueAtTime(.0001, ac.currentTime); loop.amp.gain.setTargetAtTime(loop.gain, ac.currentTime, .08);
+        music = { source: loop.source, amp: loop.amp };
+      });
     },
     stop() { stopMotor(); stopMusic(); },
-    dispose() { stopMotor(); stopMusic(); disposed = true; if (ctx) void ctx.close().catch(() => {}); },
+    dispose() { stopMotor(); stopMusic(); disposed = true; clips.close(); if (ctx) void ctx.close().catch(() => {}); },
   };
 }
 export function buzz(pattern: VibratePattern) { try { navigator.vibrate?.(pattern); } catch { /* Unsupported devices stay silent. */ } }

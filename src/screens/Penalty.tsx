@@ -3,6 +3,7 @@ import { ARCADE_RULES } from "../../shared/balance";
 import { KICK, penaltyKeepers, type KickInput, type KickResult } from "../../shared/penalty-engine";
 import { ArcadeScreen, arcadeHours, type ArcadeCopy, type ArcadePlayProps, type ArcadeScreenProps } from "../arcade/screen";
 import { createArcadeSound, type ArcadeSound } from "../arcade/sound";
+import { PENALTY_CLIPS } from "../penalty/sound";
 import { PlayProgress, PlayShell, QuitDialog } from "../components/PlayShell";
 import { anim, reduced } from "../motion";
 import { PenaltyController, type KickMode } from "../penalty/controller";
@@ -74,7 +75,7 @@ function PenaltyPlay({ mode, slot, onFinish, onQuit }: ArcadePlayProps) {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const effects = createArcadeSound("yegoom3:penalty:muted");
+    const effects = createArcadeSound("yegoom3:penalty:muted", PENALTY_CLIPS);
     sound.current = effects; setMuted(effects.muted);
     // An official set meets its slot's keepers; practice meets new ones every set of kicks.
     const keepersFor = () => penaltyKeepers(official ? slot : Math.floor(Math.random() * 0x7fffffff), tries);

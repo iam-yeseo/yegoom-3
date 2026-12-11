@@ -3,6 +3,7 @@ import { ARCADE_RULES } from "../../shared/balance";
 import { CURLING_ZONES, inHouse, sheetPoints, stonePoints, type StoneInput, type StonePosition, type ThrowResult } from "../../shared/curling-physics";
 import { ArcadeScreen, arcadeHours, type ArcadeCopy, type ArcadePlayProps, type ArcadeScreenProps } from "../arcade/screen";
 import { createArcadeSound, type ArcadeSound } from "../arcade/sound";
+import { CURLING_CLIPS } from "../curling/sound";
 import { PlayProgress, PlayShell, QuitDialog } from "../components/PlayShell";
 import { CurlingController, type SheetMode } from "../curling/controller";
 import { STAGE } from "../curling/render";
@@ -89,7 +90,7 @@ function CurlingPlay({ mode, onFinish, onQuit }: ArcadePlayProps) {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const effects = createArcadeSound("yegoom3:curling:muted");
+    const effects = createArcadeSound("yegoom3:curling:muted", CURLING_CLIPS);
     sound.current = effects; setMuted(effects.muted);
     let runtime: CurlingController;
     try {
