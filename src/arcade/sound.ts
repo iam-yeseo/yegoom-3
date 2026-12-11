@@ -1,4 +1,4 @@
-// Web Audio effects with no sound files, in the style of src/freethrow/sound.ts.
+// Web Audio effects with no sound files, in the style of src/claw/sound.ts.
 // The audio context starts only after the player touches the game.
 export function createArcadeSound(storageKey: string) {
   let ctx: AudioContext | null = null;

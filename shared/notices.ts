@@ -17,6 +17,16 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: '2026-12-11-freethrow-sound',
+    date: '2026-12-11',
+    title: '〈자유투〉 소리가 진짜 농구장처럼 바뀌었어요',
+    summary: '전자음 대신 실제로 녹음한 농구 소리가 나요.',
+    items: [
+      { title: '농구장 소리', body: '공을 잡고 던질 때, 림·백보드에 맞을 때, 그물을 가를 때, 바닥에 튕길 때 실제 농구 소리가 나요.' },
+      { title: '관중 반응', body: '골이 들어가면 관중이 환호하고, 놓치면 아쉬워해요. 연속으로 넣을수록 환호가 커져요.' },
+    ],
+  },
+  {
     id: '2026-12-04-malatang',
     date: '2026-12-04',
     title: '새 게임 〈마라탕의 무게는?〉이 문을 열었어요',

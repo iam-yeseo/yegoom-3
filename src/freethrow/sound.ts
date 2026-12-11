@@ -1,12 +1,17 @@
-// Web Audio effects with no sound files, in the style of src/claw/sound.ts.
-// The audio context starts only after the player touches the ball.
+// Recorded effects from Freesound (CC0; docs/sound-sources.md), played through
+// Web Audio. The audio context starts only after the player touches the ball.
 const STORAGE_KEY = "yegoom3:freethrow:muted";
+const CLIPS = ["grab", "throw", "rim", "board", "net", "floor", "cheer", "sad"] as const;
+type Clip = typeof CLIPS[number];
+/** Loudness of each clip; the files are peak-normalised, not loudness-matched. */
+const GAIN: Record<Clip, number> = { grab: .58, throw: .19, rim: 1, board: 1, net: .9, floor: .6, cheer: .55, sad: .27 };
 
 export function createFreeThrowSound() {
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
   let muted = false;
   let disposed = false;
+  const buffers = new Map<Clip, AudioBuffer>();
   try { muted = localStorage.getItem(STORAGE_KEY) === "1"; } catch { /* Storage is optional. */ }
 
   /** Builds the audio graph without starting it. Opening the audio device
@@ -20,6 +25,7 @@ export function createFreeThrowSound() {
         if (!Context) return null;
         ctx = new Context();
         master = ctx.createGain(); master.gain.value = .7; master.connect(ctx.destination);
+        load(ctx);
       }
       return ctx;
     } catch { return null; }
@@ -29,29 +35,28 @@ export function createFreeThrowSound() {
     if (ac?.state === "suspended") void ac.resume().catch(() => {});
     return ac;
   }
-  function tone(freq: number, { at = 0, duration = .12, type = "triangle" as OscillatorType, gain = .05, to = 0 } = {}) {
-    const ac = audio();
-    if (!ac || !master) return;
-    const start = ac.currentTime + at, osc = ac.createOscillator(), amp = ac.createGain();
-    osc.type = type; osc.frequency.setValueAtTime(freq, start);
-    if (to) osc.frequency.exponentialRampToValueAtTime(to, start + duration);
-    amp.gain.setValueAtTime(gain, start);
-    amp.gain.exponentialRampToValueAtTime(.0001, start + duration);
-    osc.connect(amp).connect(master);
-    osc.start(start); osc.stop(start + duration + .02);
+  /** Fetches and decodes the clips once; a clip asked for before it arrives is skipped. */
+  function load(ac: AudioContext) {
+    for (const name of CLIPS) {
+      void fetch(`/freethrow/sfx/${name}.mp3`)
+        .then(response => response.ok ? response.arrayBuffer() : Promise.reject(new Error(String(response.status))))
+        // The callback form also works in older Safari, whose decodeAudioData returns nothing.
+        .then(data => new Promise<AudioBuffer>((resolve, reject) => { ac.decodeAudioData(data, resolve, reject); }))
+        .then(buffer => { if (!disposed) buffers.set(name, buffer); })
+        .catch(() => { /* Sound is optional. */ });
+    }
   }
-  function noise(duration: number, gain: number, frequency: number, type: BiquadFilterType = "bandpass") {
-    const ac = audio();
-    if (!ac || !master) return;
-    const buffer = ac.createBuffer(1, Math.ceil(ac.sampleRate * duration), ac.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
-    const source = ac.createBufferSource(), amp = ac.createGain(), filter = ac.createBiquadFilter();
-    filter.type = type; filter.frequency.value = frequency;
-    amp.gain.value = gain; source.buffer = buffer;
-    source.connect(filter).connect(amp).connect(master);
+  function play(name: Clip, { gain = 1, rate = 1 } = {}) {
+    const ac = audio(), buffer = buffers.get(name);
+    if (!ac || !master || !buffer) return;
+    const source = ac.createBufferSource(), amp = ac.createGain();
+    source.buffer = buffer; source.playbackRate.value = rate;
+    amp.gain.value = GAIN[name] * gain;
+    source.connect(amp).connect(master);
     source.start();
   }
+  /** A little variety so repeated shots do not sound identical. */
+  const vary = () => .94 + Math.random() * .12;
   const vibrate = (pattern: VibratePattern) => { if (!muted && !disposed) try { navigator.vibrate?.(pattern); } catch { /* Unsupported. */ } };
   return {
     get muted() { return muted; },
@@ -61,14 +66,15 @@ export function createFreeThrowSound() {
       muted = value;
       try { localStorage.setItem(STORAGE_KEY, value ? "1" : "0"); } catch { /* Storage is optional. */ }
     },
-    grab() { tone(330, { duration: .06, gain: .03 }); },
-    throw() { noise(.16, .06, 900, "highpass"); },
-    rim() { tone(620, { duration: .16, type: "square", gain: .035, to: 540 }); noise(.05, .1, 2600); vibrate(18); },
-    board() { tone(150, { duration: .1, type: "sine", gain: .09, to: 90 }); noise(.04, .08, 700); },
-    net() { noise(.28, .12, 3800, "highpass"); vibrate([12, 30, 12]); },
-    floor() { tone(95, { duration: .09, type: "sine", gain: .08, to: 60 }); },
-    cheer(streak: number) { [784, 988, 1175, 1568].slice(0, Math.min(4, 1 + Math.floor(streak / 2))).forEach((f, i) => tone(f, { at: .05 + i * .08, duration: .16, gain: .04 })); },
-    sad() { [440, 415].forEach((f, i) => tone(f, { at: i * .14, duration: .18, gain: .035 })); },
+    grab() { play("grab", { rate: vary() }); },
+    throw() { play("throw", { rate: vary() }); },
+    rim() { play("rim", { rate: vary() }); vibrate(18); },
+    board() { play("board", { rate: vary() }); },
+    net() { play("net"); vibrate([12, 30, 12]); },
+    floor() { play("floor", { rate: vary() }); },
+    /** The crowd gets louder as the streak grows. */
+    cheer(streak: number) { play("cheer", { gain: .6 + .1 * Math.min(4, streak) }); },
+    sad() { play("sad"); },
     dispose() { disposed = true; if (ctx) void ctx.close().catch(() => {}); },
   };
 }
