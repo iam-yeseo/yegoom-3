@@ -116,7 +116,7 @@ export class PenaltyController {
     event.preventDefault();
     try { this.canvas.setPointerCapture(event.pointerId); } catch { /* Synthetic events. */ }
     this.pointer = event.pointerId; this.grabbed = point; this.points = [point];
-    this.sound.activate(); this.sound.tone(330, { duration: .06, gain: .03 });
+    this.sound.activate(); this.sound.play("touch", { vary: true });
     this.setMode("holding");
   };
   private setMode(mode: KickMode) { if (this.mode !== mode) { this.mode = mode; this.callbacks.onMode?.(mode); } }
@@ -146,7 +146,7 @@ export class PenaltyController {
     const result = judgeKick(this.keepers[this.index]!, input);
     this.flight = { result, start: performance.now(), reported: false, netAt: null };
     this.sound.activate();
-    if (input.t >= 0) { this.sound.tone(120, { duration: .1, type: "sine", gain: .1, to: 70 }); this.sound.noise(.08, .1, 900); }
+    if (input.t >= 0) this.sound.play("kick", { vary: true });
     this.callbacks.onKick?.(result.input);
     this.enter("flying");
   }
@@ -159,7 +159,7 @@ export class PenaltyController {
     const since = now - this.phaseAt;
     if (this.mode === "intro" && since >= INTRO_MS) {
       this.whistleAt = now; this.enter("aiming");
-      this.sound.tone(2100, { duration: .22, type: "square", gain: .03 });
+      this.sound.play("whistle");
     } else if ((this.mode === "aiming" || this.mode === "holding") && now - this.whistleAt >= KICK.windowMs) {
       this.pointer = null; this.launch({ power: 0, aim: 0, t: -1 });
     } else if (this.mode === "after" && since >= AFTER_MS) this.next();
@@ -195,9 +195,9 @@ export class PenaltyController {
     const report = () => {
       if (flight.reported) return;
       flight.reported = true;
-      if (result.made) { flight.netAt = now; this.sound.noise(.3, .12, 3600, "highpass"); this.sound.vibrate([12, 30, 12]); }
-      else if (result.kind === "saved") { this.sound.tone(180, { duration: .12, type: "sine", gain: .09, to: 110 }); this.sound.vibrate(20); }
-      else if (result.kind === "post") { this.sound.tone(640, { duration: .2, type: "square", gain: .04, to: 520 }); this.sound.vibrate(18); }
+      if (result.made) { flight.netAt = now; this.sound.play("net"); this.sound.vibrate([12, 30, 12]); }
+      else if (result.kind === "saved") { this.sound.play("save", { vary: true }); this.sound.vibrate(20); }
+      else if (result.kind === "post") { this.sound.play("post", { vary: true }); this.sound.vibrate(18); }
       this.callbacks.onResult(result, this.index);
       this.enter("after");
     };
