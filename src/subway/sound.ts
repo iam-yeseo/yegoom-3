@@ -1,6 +1,7 @@
 // Recorded effects from Freesound (CC0; docs/sound-sources.md), played through
 // Web Audio. The audio context starts only after the player presses something.
 import { createClips, type ClipSet, type PlayOptions } from "../audio/clips";
+import { createMusic } from "../audio/music";
 
 const STORAGE_KEY = "yegoom3:subway:muted";
 const sfx = (name: string, gain: number, ext = "mp3") => ({ src: `/subway/sfx/${name}.${ext}`, gain });
@@ -19,6 +20,7 @@ export function createSubwaySound() {
   let disposed = false;
   try { muted = localStorage.getItem(STORAGE_KEY) === "1"; } catch { /* Storage is optional. */ }
   const clips = createClips(SUBWAY_CLIPS, { eager: !muted });
+  const music = createMusic(clips);
 
   function audio() {
     if (muted || disposed) return null;
@@ -31,6 +33,7 @@ export function createSubwaySound() {
         clips.load(ctx);
       }
       if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+      if (master) music.start(ctx, master);
       return ctx;
     } catch { return null; }
   }
@@ -62,6 +65,8 @@ export function createSubwaySound() {
       muted = value;
       if (value) stopRumble();
       try { localStorage.setItem(STORAGE_KEY, value ? "1" : "0"); } catch { /* Storage is optional. */ }
+      // Switching the sound on is a tap, so the music may start straight away.
+      if (value) music.stop(); else audio();
     },
     /** Departure chime. */
     start() { play("depart"); },
@@ -88,7 +93,7 @@ export function createSubwaySound() {
     /** The train stands: the brakes let out air, then a station chime when it
      * stopped close or a plain door chime when it did not. */
     stopped(good: boolean) { play("hiss"); play(good ? "arrive" : "doors", { at: .35 }); },
-    dispose() { disposed = true; stopRumble(); clips.close(); if (ctx) void ctx.close().catch(() => {}); },
+    dispose() { music.dispose(); disposed = true; stopRumble(); clips.close(); if (ctx) void ctx.close().catch(() => {}); },
   };
 }
 export type SubwaySound = ReturnType<typeof createSubwaySound>;
