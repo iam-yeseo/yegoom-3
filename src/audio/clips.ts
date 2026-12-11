@@ -3,8 +3,9 @@
 // this only fetches, decodes and plays the files.
 
 /** A recorded clip: where it is served and how loud it plays (the files are
- * peak-normalised, not loudness-matched). */
-export interface SoundClip { src: string; gain: number }
+ * peak-normalised, not loudness-matched). `loop` marks the seamless section of
+ * a looping clip in seconds, when the file pads it with wrapped audio. */
+export interface SoundClip { src: string; gain: number; loop?: { start: number; end: number } }
 export type ClipSet = Readonly<Record<string, SoundClip>>;
 export interface PlayOptions {
   /** Multiplies the clip's own gain. */
@@ -79,11 +80,14 @@ export function createClips(clips: ClipSet, { eager = true } = {}) {
       if (!clip || !buffer || closed) return null;
       const source = ac.createBufferSource(), amp = ac.createGain();
       source.buffer = buffer; source.loop = true;
+      if (clip.loop) { source.loopStart = clip.loop.start; source.loopEnd = clip.loop.end; }
       amp.gain.value = 0;
       source.connect(amp).connect(destination);
-      source.start();
+      source.start(ac.currentTime, clip.loop?.start ?? 0);
       return { source, amp, gain: clip.gain };
     },
+    /** Resolves once the clip is decoded for the context passed to load() (null if it failed). */
+    ready(name: string): Promise<AudioBuffer | null> { return decoding.get(name) ?? Promise.resolve(null); },
     has(name: string) { return name in clips; },
     close() { closed = true; buffers.clear(); },
   };

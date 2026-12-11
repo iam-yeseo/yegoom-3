@@ -58,7 +58,7 @@ CC BY·CC BY-NC 소리를 쓰게 되면 출처 표기 의무가 생기므로 게
 
 ## 캐릭터 뽑기 (`public/claw/sfx/`, 2026-12-11)
 
-음량은 `src/claw/sound.ts`의 `CLAW_CLIPS`에서 맞춥니다. 배경 멜로디는 예굼 원작에서 옮긴 합성음 그대로 둡니다. 코인 소리는 원본이 작아 압축을 걸었습니다.
+음량은 `src/claw/sound.ts`의 `CLAW_CLIPS`에서 맞춥니다. 코인 소리는 원본이 작아 압축을 걸었습니다.
 
 | 파일 | 쓰는 곳 | 원본 | 작성자 | 라이선스 | 자른 구간 |
 | --- | --- | --- | --- | --- | --- |
@@ -69,6 +69,11 @@ CC BY·CC BY-NC 소리를 쓰게 되면 출처 표기 의무가 생기므로 게
 | `prize.mp3` | 뽑기 성공 | [Congrats](https://freesound.org/s/607207/) | Fupicat | CC0 | 0–1.9초 |
 | `sad.mp3` | 빈손 | [Sad, Downwards Jingle (Tremolo Version)](https://freesound.org/s/777557/) | IndyArts | CC0 | 전체 1.49초 |
 | `motor.wav` | 집게 이동 (반복) | [servomotor](https://freesound.org/s/264592/) | vacuumfan7072 | CC0 | 0.1–1.2초, 0.3초 겹침 |
+
+배경음악 `music.mp3`는 Freesound 소리가 아니라, 예굼 원작의 16음 아르페지오 멜로디를 그대로 두고 직접 편곡해 합성한 곡입니다(2026-12-11).
+글로켄슈필 멜로디에 한 옥타브 아래 뜯는 소리, 엇박 코드(C–Dm–C–G), 베이스, 킥·스네어·하이햇, 리버브를 더했고, 마지막 마디에 짧은 필인이 들어갑니다.
+158BPM 8마디(12.16초)가 이음새 없이 반복되며, 파일 앞뒤에 0.25초씩 이어지는 소리를 덧붙여 MP3 디코더 지연과 상관없이 그 사이 구간만 반복합니다.
+`scripts/render-claw-music.py`로 다시 만들 수 있습니다(numpy 필요). 같은 템포·조로 ElevenLabs에서 만든 곡 두 개와 비교해 이 편곡을 골랐습니다.
 
 ## 산타 선물 배달 (`public/santa/sfx/`, 2026-12-11)
 
