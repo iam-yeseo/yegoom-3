@@ -10,4 +10,7 @@ export const CURLING_CLIPS: ClipSet = {
   out: { src: "/curling/sfx/out.mp3", gain: 1 },
   cheer: { src: "/curling/sfx/cheer.mp3", gain: .47 },
   sad: { src: "/freethrow/sfx/sad.mp3", gain: .27 },
+  // ElevenLabs track, cut to a seamless loop padded by 0.25 s of wrapped audio on each side;
+  // kept quiet so it stays under the effects (docs/sound-sources.md).
+  music: { src: "/curling/sfx/music.mp3", gain: .16, music: true, loop: { start: .25, end: .25 + 23.203 } },
 };

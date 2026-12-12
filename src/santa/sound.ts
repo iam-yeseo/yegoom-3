@@ -8,6 +8,9 @@ const sfx = (name: string, gain: number) => ({ src: `/santa/sfx/${name}.mp3`, ga
 export const SANTA_CLIPS: ClipSet = {
   bells: sfx("bells", .95), hohoho: sfx("hohoho", .52), drop: sfx("drop", .21), chime: sfx("chime", 1.4),
   rim: sfx("rim", .72), thud: sfx("thud", .4), pass: sfx("pass", .37), fanfare: sfx("fanfare", .62),
+  // ElevenLabs track, cut to a seamless loop padded by 0.25 s of wrapped audio on each side;
+  // kept quiet so it stays under the effects (docs/sound-sources.md).
+  music: { ...sfx("music", .2), music: true, loop: { start: .25, end: .25 + 27.421 } },
 };
 
 export function createSantaSound() {

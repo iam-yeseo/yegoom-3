@@ -11,4 +11,7 @@ export const PENALTY_CLIPS: ClipSet = {
   post: { src: "/penalty/sfx/post.mp3", gain: .6 },
   cheer: { src: "/penalty/sfx/cheer.mp3", gain: .5 },
   sad: { src: "/penalty/sfx/sad.mp3", gain: .37 },
+  // ElevenLabs track, cut to a seamless loop padded by 0.25 s of wrapped audio on each side;
+  // kept quiet so it stays under the effects (docs/sound-sources.md).
+  music: { src: "/penalty/sfx/music.mp3", gain: .16, music: true, loop: { start: .25, end: .25 + 19.342 } },
 };

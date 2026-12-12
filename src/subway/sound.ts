@@ -8,6 +8,10 @@ const sfx = (name: string, gain: number, ext = "mp3") => ({ src: `/subway/sfx/${
 export const SUBWAY_CLIPS: ClipSet = {
   depart: sfx("depart", .36), rumble: sfx("rumble", .55, "wav"), notch: sfx("notch", .39), emergency: sfx("emergency", 1.2),
   alarm: sfx("alarm", .72), arrive: sfx("arrive", .35), doors: sfx("doors", .39), hiss: sfx("hiss", 1.3),
+  // ElevenLabs track, cut to a seamless loop padded by 0.25 s of wrapped audio on each side;
+  // kept quiet so it stays under the effects (docs/sound-sources.md).
+  // Lower than the other games so the train rumble stays clear.
+  music: { ...sfx("music", .1), music: true, loop: { start: .25, end: .25 + 19.219 } },
 };
 
 export function createSubwaySound() {

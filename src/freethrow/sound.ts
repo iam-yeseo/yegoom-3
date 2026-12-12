@@ -8,6 +8,9 @@ const sfx = (name: string, gain: number) => ({ src: `/freethrow/sfx/${name}.mp3`
 export const FREE_THROW_CLIPS: ClipSet = {
   grab: sfx("grab", .58), throw: sfx("throw", .19), rim: sfx("rim", 1), board: sfx("board", 1),
   net: sfx("net", .9), floor: sfx("floor", .6), cheer: sfx("cheer", .55), sad: sfx("sad", .27),
+  // ElevenLabs track, cut to a seamless loop padded by 0.25 s of wrapped audio on each side;
+  // kept quiet so it stays under the effects (docs/sound-sources.md).
+  music: { ...sfx("music", .18), music: true, loop: { start: .25, end: .25 + 20.005 } },
 };
 
 export function createFreeThrowSound() {
