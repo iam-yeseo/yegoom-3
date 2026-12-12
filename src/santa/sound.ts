@@ -1,12 +1,16 @@
 // Recorded effects from Freesound (CC0; docs/sound-sources.md), played through
 // Web Audio. The audio context starts only after the player presses something.
 import { createClips, type ClipSet, type PlayOptions } from "../audio/clips";
+import { createMusic } from "../audio/music";
 
 const STORAGE_KEY = "yegoom3:santa:muted";
 const sfx = (name: string, gain: number) => ({ src: `/santa/sfx/${name}.mp3`, gain });
 export const SANTA_CLIPS: ClipSet = {
   bells: sfx("bells", .95), hohoho: sfx("hohoho", .52), drop: sfx("drop", .21), chime: sfx("chime", 1.4),
   rim: sfx("rim", .72), thud: sfx("thud", .4), pass: sfx("pass", .37), fanfare: sfx("fanfare", .62),
+  // ElevenLabs track, cut to a seamless loop padded by 0.25 s of wrapped audio on each side;
+  // kept quiet so it stays under the effects (docs/sound-sources.md).
+  music: { ...sfx("music", .2), music: true, loop: { start: .25, end: .25 + 27.421 } },
 };
 
 export function createSantaSound() {
@@ -16,6 +20,7 @@ export function createSantaSound() {
   let disposed = false;
   try { muted = localStorage.getItem(STORAGE_KEY) === "1"; } catch { /* Storage is optional. */ }
   const clips = createClips(SANTA_CLIPS, { eager: !muted });
+  const music = createMusic(clips);
 
   function audio() {
     if (muted || disposed) return null;
@@ -28,6 +33,7 @@ export function createSantaSound() {
         clips.load(ctx);
       }
       if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+      if (master) music.start(ctx, master);
       return ctx;
     } catch { return null; }
   }
@@ -42,6 +48,8 @@ export function createSantaSound() {
     setMuted(value: boolean) {
       muted = value;
       try { localStorage.setItem(STORAGE_KEY, value ? "1" : "0"); } catch { /* Storage is optional. */ }
+      // Switching the sound on is a tap, so the music may start straight away.
+      if (value) music.stop(); else audio();
     },
     /** The sleigh sets off: bells, then Santa's laugh. */
     start() { play("bells"); play("hohoho", { at: .35 }); },
@@ -55,7 +63,7 @@ export function createSantaSound() {
       play("fanfare");
       if (perfect) { play("bells", { at: .5 }); play("hohoho", { at: .9 }); }
     },
-    dispose() { disposed = true; clips.close(); if (ctx) void ctx.close().catch(() => {}); },
+    dispose() { music.dispose(); disposed = true; clips.close(); if (ctx) void ctx.close().catch(() => {}); },
   };
 }
 export type SantaSound = ReturnType<typeof createSantaSound>;

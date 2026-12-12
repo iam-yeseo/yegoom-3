@@ -1,12 +1,17 @@
 // Recorded effects from Freesound (CC0; docs/sound-sources.md), played through
 // Web Audio. The audio context starts only after the player presses something.
 import { createClips, type ClipSet, type PlayOptions } from "../audio/clips";
+import { createMusic } from "../audio/music";
 
 const STORAGE_KEY = "yegoom3:subway:muted";
 const sfx = (name: string, gain: number, ext = "mp3") => ({ src: `/subway/sfx/${name}.${ext}`, gain });
 export const SUBWAY_CLIPS: ClipSet = {
   depart: sfx("depart", .36), rumble: sfx("rumble", .55, "wav"), notch: sfx("notch", .39), emergency: sfx("emergency", 1.2),
   alarm: sfx("alarm", .72), arrive: sfx("arrive", .35), doors: sfx("doors", .39), hiss: sfx("hiss", 1.3),
+  // ElevenLabs track, cut to a seamless loop padded by 0.25 s of wrapped audio on each side;
+  // kept quiet so it stays under the effects (docs/sound-sources.md).
+  // Lower than the other games so the train rumble stays clear.
+  music: { ...sfx("music", .1), music: true, loop: { start: .25, end: .25 + 19.219 } },
 };
 
 export function createSubwaySound() {
@@ -19,6 +24,7 @@ export function createSubwaySound() {
   let disposed = false;
   try { muted = localStorage.getItem(STORAGE_KEY) === "1"; } catch { /* Storage is optional. */ }
   const clips = createClips(SUBWAY_CLIPS, { eager: !muted });
+  const music = createMusic(clips);
 
   function audio() {
     if (muted || disposed) return null;
@@ -31,6 +37,7 @@ export function createSubwaySound() {
         clips.load(ctx);
       }
       if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+      if (master) music.start(ctx, master);
       return ctx;
     } catch { return null; }
   }
@@ -62,6 +69,8 @@ export function createSubwaySound() {
       muted = value;
       if (value) stopRumble();
       try { localStorage.setItem(STORAGE_KEY, value ? "1" : "0"); } catch { /* Storage is optional. */ }
+      // Switching the sound on is a tap, so the music may start straight away.
+      if (value) music.stop(); else audio();
     },
     /** Departure chime. */
     start() { play("depart"); },
@@ -88,7 +97,7 @@ export function createSubwaySound() {
     /** The train stands: the brakes let out air, then a station chime when it
      * stopped close or a plain door chime when it did not. */
     stopped(good: boolean) { play("hiss"); play(good ? "arrive" : "doors", { at: .35 }); },
-    dispose() { disposed = true; stopRumble(); clips.close(); if (ctx) void ctx.close().catch(() => {}); },
+    dispose() { music.dispose(); disposed = true; stopRumble(); clips.close(); if (ctx) void ctx.close().catch(() => {}); },
   };
 }
 export type SubwaySound = ReturnType<typeof createSubwaySound>;
