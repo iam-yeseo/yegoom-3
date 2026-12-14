@@ -1,4 +1,4 @@
-// Recorded sound clips (Freesound, CC0; docs/sound-sources.md) for the games'
+// Game sound clips (docs/sound-sources.md) for the games'
 // Web Audio graphs. Each game keeps its own audio context and mute switch;
 // this only fetches, decodes and plays the files.
 
@@ -44,16 +44,21 @@ export function createClips(clips: ClipSet, { eager = true } = {}) {
   if (eager) for (const name of Object.keys(clips)) fetchFile(name);
 
   return {
-    /** Decodes every clip for this context (once). */
-    load(ac: BaseAudioContext) {
-      for (const name of Object.keys(clips)) {
+    /** Decodes the requested clips for this context (once). Defaults to the whole set. */
+    load(ac: BaseAudioContext, names: readonly string[] = Object.keys(clips)) {
+      for (const name of names) {
         if (decoding.has(name)) continue;
         decoding.set(name, fetchFile(name)
           // decodeAudioData detaches its input, so each context decodes a copy.
           // The callback form also works in older Safari, whose decodeAudioData returns nothing.
           .then(data => new Promise<AudioBuffer>((resolve, reject) => { ac.decodeAudioData(data.slice(0), resolve, reject); }))
           .then(buffer => { if (!closed) buffers.set(name, buffer); return buffer; })
-          .catch(() => null));
+          .catch(() => {
+            // A later load, e.g. replaying a clue after reconnecting, can retry.
+            files.delete(name);
+            decoding.delete(name);
+            return null;
+          }));
       }
     },
     /** Plays a clip into `destination`; returns its source node, or null when it cannot play yet. */

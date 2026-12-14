@@ -21,9 +21,12 @@ export type Widget =
   /** Exactly `count` of the options, in any order. */
   | { kind: "pick"; puzzleId: PuzzleId; options: readonly ChoiceOption[]; count: number; submit: string; wrong?: string }
   | { kind: "steps"; puzzleId: PuzzleId; steps: readonly { id: string; label: string; done: string }[] };
+export type SoundCue = "tick" | "paper" | "clock" | "bike" | "tin" | "bell";
 export interface HotspotView {
   title: string;
   lines: readonly string[];
+  /** Optional, captioned listening samples. No puzzle requires audio. */
+  sound?: readonly SoundCue[];
   /** Replaces `lines` once whatever was here has been taken, opened or solved. */
   after?: readonly string[];
   /** When `after` applies. Default: this hotspot's own puzzle is solved, or (without one) it has been looked at before. */
@@ -34,7 +37,7 @@ export interface HotspotView {
   widget?: Widget;
   /** This hotspot is the way out (its widget is the last puzzle). `needsUse`: an item has to be used on it first.
    * `confirm`: solving it does not leave at once; the player reads the result and leaves with this button. */
-  exit?: { needsUse?: boolean; panel?: readonly string[]; unlocked: readonly string[]; confirm?: string };
+  exit?: { needsUse?: boolean; panel?: readonly string[]; unlocked: readonly string[]; confirm?: string; sound?: readonly SoundCue[] };
 }
 /** Where a wall clock's blank face sits in its scene's picture: centre and
  * radius as fractions of the frame's width (cy of its height). */

@@ -41,20 +41,22 @@ async function next(page: Page, title: string) {
   await startRun(page);
 }
 
-test('예굼탐정단 시즌: a new detective sees both seasons and can open only the first episode', async ({ page }) => {
+test('예굼탐정단 시즌: a new detective sees three seasons and can open only the first episode', async ({ page }) => {
   await page.goto(ROUTE);
-  await expect(page.locator('.mystery-season-block')).toHaveCount(2);
+  await expect(page.locator('.mystery-season-block')).toHaveCount(3);
   await expect(page.locator('.mystery-season-block').nth(1)).toContainText('오늘 저녁, 골목극장');
-  await expect(page.locator('.mystery-episode')).toHaveCount(12);
+  await expect(page.locator('.mystery-season-block').nth(2)).toContainText('여섯 시의 빈칸');
+  await expect(page.locator('.mystery-episode')).toHaveCount(18);
   await expect(page.locator('.mystery-episode').first()).toBeEnabled();
-  for (let index = 1; index < 12; index++) {
+  for (let index = 1; index < 18; index++) {
     await expect(page.locator('.mystery-episode').nth(index)).toBeDisabled();
     await expect(page.locator('.mystery-episode').nth(index)).toContainText('잠김');
   }
   await expect(page.locator('.mystery-gallery')).toContainText('0/6');
   await expect(page.locator('.mystery-gallery.is-open')).toHaveCount(0);
   // Every episode shows its cover.
-  await picturesLoaded(page, 6);
+  await expect(page.locator('.mystery-episode-cover img')).toHaveCount(18);
+  await picturesLoaded(page, 18);
   expect(await noOverflow(page)).toBe(true);
 });
 
@@ -281,7 +283,7 @@ test('예굼탐정단 시즌: EP.02 to EP.06 along the documented route, each to
   // All six hidden stories of season 1 found: the season list opens its gallery, and season 2 opens.
   await page.getByRole('button', { name: '에피소드 로비로' }).click();
   await page.getByRole('button', { name: '뒤로 가기' }).click();
-  await expect(page.locator('.mystery-episode')).toHaveCount(12);
+  await expect(page.locator('.mystery-episode')).toHaveCount(18);
   await expect(page.locator('.mystery-episode-state.is-done')).toHaveCount(6);
   await expect(page.locator('.mystery-gallery.is-open')).toBeVisible();
   await expect(page.locator('.mystery-episode').nth(6)).toBeEnabled();

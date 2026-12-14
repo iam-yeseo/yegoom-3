@@ -10,8 +10,12 @@ export type PuzzleId = 'p1' | 'p2' | 'p3' | 'p4' | 'p5';
 export const PUZZLE_IDS: readonly PuzzleId[] = ['p1', 'p2', 'p3', 'p4', 'p5'];
 export type Ending = 'normal' | 'true';
 export type HintLevel = 0 | 1 | 2 | 3;
-/** Seasons 1 and 2, in the order the episodes open: each one opens once the one before it is cleared. */
-export const EPISODE_IDS = ['ep01', 'ep02', 'ep03', 'ep04', 'ep05', 'ep06', 'ep07', 'ep08', 'ep09', 'ep10', 'ep11', 'ep12'] as const;
+/** In unlock order, including the transition between seasons. */
+export const EPISODE_IDS = [
+  'ep01', 'ep02', 'ep03', 'ep04', 'ep05', 'ep06',
+  'ep07', 'ep08', 'ep09', 'ep10', 'ep11', 'ep12',
+  'ep13', 'ep14', 'ep15', 'ep16', 'ep17', 'ep18',
+] as const;
 
 /** One play-through. Everything here is progress shared by whoever plays the
  * run; what a single viewer is looking at (open dialog, chosen item, typed

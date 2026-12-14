@@ -82,7 +82,9 @@
 .mystery-scene.is-using .mystery-hotspot { box-shadow: inset 0 0 0 2px #7556c4; background: rgba(185, 163, 240, 0.2); }
 .mystery-hotspot-label {
   position: absolute; left: 50%; top: 4px; translate: -50% 0; display: none;
-  padding: 2px 8px; border-radius: 999px; background: #3a3340; color: #fff; font-size: 11px; font-weight: 800; white-space: nowrap;
+  width: max-content; max-width: calc(100% - 4px); padding: 2px 6px; border-radius: 10px;
+  background: #3a3340; color: #fff; font-size: 11px; line-height: 1.3; font-weight: 800;
+  white-space: normal; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance;
 }
 .mystery-scene.is-revealed .mystery-hotspot-label, .mystery-hotspot:focus-visible .mystery-hotspot-label { display: block; }
 .mystery-hotspot-badge {
@@ -282,3 +284,40 @@
 .mystery-steps li { display: grid; gap: 6px; justify-items: start; padding: 12px 14px; border-radius: 14px; background: #fff; font-size: 14px; line-height: 1.6; }
 .mystery-steps li.is-done { background: #e3f6ee; color: #2e8c6e; }
 .mystery-steps .mystery-chip-button:disabled { opacity: .45; }
+
+/* Listening is always opt-in. Keep the written version beside the control. */
+.mystery-sample { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 12px; border-radius: 16px; background: #fff4cc; }
+.mystery-sample .mystery-chip-button { background: #4d3324; color: white; }
+.mystery-sample > div { display: grid; gap: 2px; flex: 1 1 124px; line-height: 1.5; font-size: 14px; }
+.mystery-sample small { color: #745432; font-size: 12px; }
+.mystery-audio { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.mystery-audio.is-compact { flex-wrap: nowrap; gap: 4px; }
+.mystery-audio .mystery-chip-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 40px; padding-inline: 10px; white-space: nowrap; font-size: 13px; }
+.mystery-audio .mystery-chip-button[data-on="true"],
+.mystery-choice-group button[aria-pressed="true"] { background: #ffefbd; color: #513324; box-shadow: inset 0 0 0 1px #ecbb55; }
+.mystery-audio .play-icon-button[data-on="false"] { background: #211710; color: #e3cbb9; }
+.mystery-top strong, .mystery-top small { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mystery-top strong { flex-shrink: 0; }
+@media (max-width: 520px) {
+  .mystery-top { flex-direction: column; align-items: flex-start; gap: 1px; }
+  .mystery-top strong { font-size: 15px; }
+  .mystery-top small { line-height: 1.4; }
+  .mystery-save { padding-inline: 11px; }
+}
+@media (max-width: 359px) {
+  .mystery-audio .mystery-chip-button { font-size: 12px; padding-inline: 7px; }
+  .mystery-audio .mystery-chip-button svg { width: 16px; }
+}
+.mystery-lobby > .mystery-audio { margin-top: 14px; }
+.mystery-ending > .mystery-audio { margin-bottom: 14px; }
+.mystery-passes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mystery-sample > .mystery-listening-time { flex: 1 0 100%; height: 4px; border-radius: 4px; background: #e7d097; overflow: hidden; }
+.mystery-listening-time i { background: #975029; transform-origin: left; animation: mystery-elapsed linear .08s both; }
+@keyframes mystery-elapsed { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .mystery-sample > .mystery-listening-time { display: none; }
+}
+@media (max-width: 359px) {
+  .mystery-top small { font-size: 11px; letter-spacing: -.04em; }
+  .mystery-top-chip { padding: 1px 5px; }
+}

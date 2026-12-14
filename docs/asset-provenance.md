@@ -344,3 +344,22 @@ python3 scripts/prepare-mystery-art.py --season /path/to/season-images
 ```bash
 python3 scripts/prepare-malatang-art.py incoming/malatang
 ```
+
+## 예굼탐정단 시즌 3 (EP.13~18)
+
+2026-12-14에 기존 두 시즌의 그림과 화면 구성을 참고해 내장 이미지 생성 도구로 새 원본 PNG 12장을 제작했다. [시즌 3 그림 프롬프트](mystery-season3-image-prompts.md)에 원본별 제작 지시와 장면 순서를 기록했다. 인물 초상과 조사 방법 그림은 앞 시즌 파일을 계속 쓴다.
+
+| 원본 | 장면 순서 | 가장자리를 자른 한 장면 | 배포 크기 | 장수 | 배포 바이트 합 |
+| --- | --- | --- | --- | ---: | ---: |
+| `room13.png`~`room18.png` · 1448×1086 | 윗줄 북·동, 아랫줄 남·서 | 712×534 | 1200×900 | 24 | 1,789,992 |
+| `wide13.png`~`wide18.png` · 965×1629 | 위부터 표지·일반 엔딩·트루 엔딩 | 944×531 | 960×540 | 18 | 1,024,066 |
+
+`public/mystery/ep13/`부터 `ep18/`까지 편마다 WebP 7장, 총 42장(2,814,058바이트)이다. 원본 PNG에서 장면 사이의 경계를 잘라 낸 뒤 Lanczos 보간으로 앞 시즌과 같은 크기에 맞췄다. 원본 한 장면보다 크게 내보냈으므로 실제 묘사의 세밀함에는 원본 해상도의 한계가 있다. 조사 영역은 기존 구도에 맞춘 비율을 그대로 쓴다.
+
+저장소 루트에서 FFmpeg의 `ffprobe`와 `ffmpeg`로 원본 크기를 확인하고 분할·확대한다. libwebp의 `cwebp`로 방은 품질 86, 표지와 엔딩은 품질 84로 한 번씩 인코딩한다.
+
+```sh
+sh scripts/prepare-mystery-s3.sh ../generated_images/mystery-s3
+```
+
+재생 버튼과 선택 듣기의 소리는 `public/mystery/audio/`의 ElevenLabs 효과음을 이어 붙여 들려준다. 출처와 변환 방법은 [게임 음원 출처](sound-sources.md)에 있다. 모든 조사에 글로 읽을 수 있는 설명이 함께 있다.

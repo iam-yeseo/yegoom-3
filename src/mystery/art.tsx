@@ -6,7 +6,7 @@
 // clock's hands, the symbols, numbers, written words) is always drawn by code,
 // never read from a picture: the drawings leave those surfaces blank.
 import { useState, type ReactNode } from "react";
-import type { Ending, SceneId } from "../../shared/mystery/types";
+import { EPISODE_IDS, type Ending, type SceneId } from "../../shared/mystery/types";
 import type { SymbolGlyph } from "./episodes/types";
 
 const EP = "/mystery/ep01";
@@ -30,14 +30,7 @@ export const MYSTERY_ART: {
   items: Record<string, string | null>;
   suspects: Record<string, string | null>;
 } = {
-  episodes: {
-    ep01: {
-      cover: `${EP}/cover.webp`,
-      rooms: { north: `${EP}/room-north.webp`, east: `${EP}/room-east.webp`, south: `${EP}/room-south.webp`, west: `${EP}/room-west.webp` },
-      endings: { normal: `${EP}/ending-normal.webp`, true: `${EP}/ending-true.webp` },
-    },
-    ...Object.fromEntries(["ep02", "ep03", "ep04", "ep05", "ep06", "ep07", "ep08", "ep09", "ep10", "ep11", "ep12"].map(id => [id, episodeArt(`/mystery/${id}`)])),
-  },
+  episodes: Object.fromEntries(EPISODE_IDS.map(id => [id, episodeArt(`/mystery/${id}`)])),
   items: { battery: `${EP}/item-battery.webp`, "uv-off": `${EP}/item-uv-off.webp`, "uv-on": `${EP}/item-uv-on.webp`, key: `${EP}/item-key.webp`, kuji: `${EP}/item-kuji.webp` },
   suspects: {
     suspect_momo: `${EP}/suspect-momo.webp`, suspect_bori: `${EP}/suspect-bori.webp`, suspect_dudu: `${EP}/suspect-dudu.webp`,
