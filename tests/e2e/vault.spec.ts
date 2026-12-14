@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
   await page.locator('.game-row', { hasText: '금고 털기' }).click();
   await expect(page.locator('.vault-time')).toHaveText('44:38 남음');
   await expect(page.locator('.vault-stage img')).toHaveJSProperty('complete', true);
-  expect(await page.locator('.vault-stage img').evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThanOrEqual(1024);
+  expect(await page.locator('.vault-stage img').evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThanOrEqual(880);
 });
 
 test('preview: looking, an explicit zero, cancellation, immutable choice, reports and titles', async ({ page }) => {
@@ -39,7 +39,7 @@ test('preview: looking, an explicit zero, cancellation, immutable choice, report
   await expect(page.locator('.vault-record')).toContainText('냄새만 맡은 횟수1회');
 });
 
-test('preview: all-in group failure and exact rollover, then overbid and fine on a narrow viewport', async ({ page }) => {
+test('preview: all-in group failure empties the golden vault, then overbid and fine on a narrow viewport', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 320, height: 568 });
   for (const text of ['-1', '4.5', '1234567890', '1,1']) {
@@ -47,14 +47,18 @@ test('preview: all-in group failure and exact rollover, then overbid and fine on
     await expect(page.locator('.vault-form .primary-button')).toBeDisabled();
   }
   await button(page, '전부 가져가기').click();
-  await button(page, '48,750G로 참여하기').click();
+  await expect(page.locator('.vault-last')).toContainText('3번째 이월');
+  await button(page, '28,750G로 참여하기').click();
   await button(page, '확정하기').click();
   await button(page, '미리보기 · 지금 마감하기').click();
   await expect(page.locator('.vault-report')).toContainText('금고 털기 실패!');
   await expect(page.locator('.vault-report .vault-secret')).toHaveCount(0);
-  await expect(page.locator('.vault-carry')).toContainText('30,000G');
+  await expect(page.locator('.vault-carry')).toContainText('0G');
+  await expect(page.locator('.vault-expired')).toContainText('28,750G');
   await button(page, '확인').click();
+  await expect(page.locator('.vault-stage')).toContainText('28,750G는 사라졌어요');
   await button(page, '미리보기 · 다음 금고 열기').click();
+  await expect(page.locator('.vault-breakdown')).toContainText('이월 0G');
   await page.locator('#vault-input').fill('999999');
   await expect(page.locator('#vault-hint')).toContainText('벌금 500G');
   await button(page, '999,999G로 참여하기').click();

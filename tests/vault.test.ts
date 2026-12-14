@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { firstVaultSchedule, settleVault, vaultSchedule, vaultStatsFor, vaultStory, type VaultRound } from '../shared/vault';
+import { firstVaultSchedule, settleVault, vaultCarry, vaultSchedule, vaultStatsFor, vaultStory, VAULT_TITLES, type VaultRound } from '../shared/vault';
 
 const date = '2026-12-14';
 const midnight = Date.parse(`${date}T00:00:00+09:00`);
@@ -20,7 +20,7 @@ describe('vault schedule', () => {
         const hours = rounds.map(round => {
           const start = Date.parse(round.opensAt);
           const h = (start - midnight) / hour;
-          expect(Number.isInteger(h) && h >= 0 && h <= 22).toBe(true);
+          expect(Number.isInteger(h) && h >= 9 && h <= 22).toBe(true);
           expect(Date.parse(round.closesAt) - start).toBe(hour);
           starts.add(h);
           return h;
@@ -30,19 +30,21 @@ describe('vault schedule', () => {
         pairs.add(hours.join(','));
       }
       expect(pairs.size).toBe(count);
-      expect(starts.size).toBe(roll < 60 ? 9 : 23);
+      expect(starts.size).toBe(roll < 60 ? 9 : 14);
     }
   });
 
-  it('respects the previous KST evening and allows the full 3,000–30,000G range in 1G steps', () => {
-    function schedule(previousHour: number, amountIndex: number) {
+  it('never opens before 9 or after 22 KST and allows the full 3,000–10,000G range in 1G steps', () => {
+    function schedule(amountIndex: number) {
       const draws = [60, 0, amountIndex];
-      return vaultSchedule(date, max => draws.shift() ?? max - 1, previousHour);
+      return vaultSchedule(date, max => draws.shift() ?? max - 1);
     }
-    const [first, last] = schedule(21, 0);
-    expect(first).toMatchObject({ id: `${date}:1`, opensAt: new Date(midnight).toISOString(), base: 3_000, carry: 0, total: 3_000 });
-    expect(last).toMatchObject({ id: `${date}:2`, base: 30_000, carry: 0, total: 30_000 });
-    expect(schedule(22, 1)[0]).toMatchObject({ opensAt: new Date(midnight + hour).toISOString(), base: 3_001 });
+    const [first, last] = schedule(0);
+    expect(first).toMatchObject({ id: `${date}:1`, opensAt: new Date(midnight + 9 * hour).toISOString(), base: 3_000, carry: 0, carries: 0, total: 3_000 });
+    expect(last).toMatchObject({ id: `${date}:2`, opensAt: new Date(midnight + 18 * hour).toISOString(), base: 10_000, carry: 0, total: 10_000 });
+    expect(schedule(1)[0]).toMatchObject({ base: 3_001 });
+    const latest = vaultSchedule(date, max => max === 100 ? 99 : max - 1);
+    expect(latest.map(round => (Date.parse(round.opensAt) - midnight) / hour)).toEqual([17, 22]);
   });
 
   it('avoids phantom pre-launch rounds when first activated partway through the day', () => {
@@ -51,7 +53,7 @@ describe('vault schedule', () => {
         const rounds = firstVaultSchedule(date, randomInt, earliest);
         expect(rounds).toHaveLength(earliest <= 19 ? 2 : earliest <= 22 ? 1 : 0);
         const hours = rounds.map(round => (Date.parse(round.opensAt) - midnight) / hour);
-        expect(hours.every(h => h >= earliest && h <= 22)).toBe(true);
+        expect(hours.every(h => h >= Math.max(9, earliest) && h <= 22)).toBe(true);
         if (earliest <= 17) expect(hours.some(h => h >= 9 && h < 18)).toBe(true);
         if (hours.length > 1) expect(hours[1]! - hours[0]!).toBeGreaterThanOrEqual(3);
       }
@@ -88,13 +90,19 @@ describe('vault settlement', () => {
     expect(settle(11_000, 3_000, 8_000)).toMatchObject({ failed: true, claimed: 11_000, carryOut: 10_000 });
   });
 
-  it('caps carry independently of the base, including empty, failed and partially paid rounds', () => {
-    const full = { ...round, base: 30_000, carry: 30_000, total: 60_000 };
-    for (const amounts of [[], [0], [60_000, 1], [60_001], [29_999]]) {
-      expect(settleVault(full, choices(amounts)).carryOut).toBe(30_000);
+  it('rolls leftovers over at most three times in a row and never more than 30,000G', () => {
+    const pot = (carries: number, carry: number) => ({ ...round, carry, carries, total: 10_000 + carry });
+    expect(settleVault(pot(0, 0), [])).toMatchObject({ carryOut: 10_000, expired: 0 });
+    expect(settleVault(pot(1, 10_000), choices([5_000]))).toMatchObject({ carryOut: 15_000, expired: 0 });
+    expect(settleVault(pot(2, 20_000), [])).toMatchObject({ carryOut: 30_000, expired: 0 });
+    // The third rollover is the last: whatever stays in the golden vault is gone.
+    for (const [amounts, left] of [[[], 40_000], [[0], 40_000], [[40_000, 1], 40_000], [[40_001], 40_000], [[39_999], 1], [[40_000], 0]] as const) {
+      expect(settleVault(pot(3, 30_000), choices([...amounts]))).toMatchObject({ carryOut: 0, expired: left });
     }
-    expect(settleVault(full, choices([45_000])).carryOut).toBe(15_000);
-    expect(settleVault(full, choices([60_000])).carryOut).toBe(0);
+    expect(vaultCarry(pot(1, 5_000), 0)).toEqual({ carry: 15_000, carries: 2 });
+    expect(vaultCarry(pot(2, 5_000), 15_000)).toEqual({ carry: 0, carries: 0 });
+    expect(vaultCarry(pot(3, 5_000), 0)).toEqual({ carry: 0, carries: 0 });
+    expect(vaultCarry({ total: 45_000, carries: 0 }, 0)).toEqual({ carry: 30_000, carries: 1 });
   });
 });
 
@@ -124,11 +132,20 @@ describe('vault reports', () => {
   it.each<[number[], string]>([
     [[], '아무도 털지'], [[0], '돈 냄새'], [[0, 0], '두려움'], [[0, 0, 0], '3명이'],
     [[1], '9,999G'], [[10_000], '완전범죄'], [[0, 10_000, 0], '망을 보고'],
-    [[7_000, 3_000], '팀워크'], [[2_000, 3_000], '5,000G'], [[9_000, 4_000], '3,000G 초과'],
+    [[7_000, 3_000], '단톡방'], [[2_000, 3_000], '5,000G'], [[9_000, 4_000], '3,000G 초과'],
     [[5_000, 5_000, 1], '누가 1G'], [[5_000, 5_001], '딱 1G만'], [[10_000, 10_000], '일치단결'],
     [[10_001], '500G'], [[10_001, 20_000], '전원 체포'], [[10_001, 10_000], '1명이 체포'],
   ])('recaps %j', (amounts, text) => {
     const story = vaultStory(settle(...amounts));
     expect(`${story.title} ${story.body}`).toContain(text);
+  });
+});
+
+describe('vault titles', () => {
+  it('lists twelve distinct titles whose goals fit the 40,000G a golden vault can hold', () => {
+    expect(VAULT_TITLES).toHaveLength(12);
+    expect(new Set(VAULT_TITLES.map(entry => entry.title)).size).toBe(12);
+    expect(VAULT_TITLES.find(entry => entry.stat === 'best')!.goal).toBeLessThanOrEqual(40_000);
+    for (const entry of VAULT_TITLES) expect(entry.goal).toBeGreaterThan(0);
   });
 });

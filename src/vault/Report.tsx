@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { VAULT_RULES, vaultStory, type VaultResult, type VaultStats } from "../../shared/vault";
+import { VAULT_RULES } from "../../shared/balance";
+import { VAULT_TITLES, vaultStory, type VaultResult, type VaultStats } from "../../shared/vault";
 import { Avatar, Chevron, CloseIcon, useDisplayNameByIdLookup, useUsernameByIdLookup } from "../components/UI";
 import { openSheet, reduced, useCountUp } from "../motion";
 import type { VaultPlay } from "./audio";
@@ -71,6 +72,7 @@ export function VaultReport({ result, viewer, onClose, play }: {
         <div className={`vault-line${over ? " vault-danger" : ""}`}><span>선택 합계</span><b>{gold(skip || done ? sum : count)}</b></div>
         <div className={`vault-meter${over ? " is-over" : ""}`} aria-hidden="true"><i style={{ transform: `scaleX(${Math.min(1, sum / result.total)})` }} /></div>
         {done && <div className="vault-line vault-carry"><span>다음 금고로 이월</span><b>{gold(result.carryOut)}</b></div>}
+        {done && !!result.expired && <div className="vault-line vault-expired"><span>이월 {VAULT_RULES.maxCarries}번을 다 써서 사라진 돈</span><b>{gold(result.expired)}</b></div>}
       </div>
       {n > 0 && <ol className="vault-entries">
         {result.entries.map((row, index) => {
@@ -98,20 +100,7 @@ export function VaultRecord({ stats }: { stats: VaultStats }) {
     ["체포", stats.arrests + "회"], ["냄새만 맡은 횟수", stats.zero + "회"],
     ["한 번에 가장 많이 챙긴 돈", gold(stats.best)], ["총 획득", gold(stats.earned)], ["벌금", gold(stats.fines)],
   ];
-  const titles: [string, string, number, number][] = [
-    ["독식의 달인", "혼자서 금고를 싹 비우기", stats.soloJackpot, 1],
-    ["환상의 팀워크", "두 명 이상이 딱 맞게 털기", stats.teamPerfect, 1],
-    ["돈 향기 감별사", "냄새만 맡기 10회", stats.zero, 10],
-    ["소박한 꿈", "딱 1G 챙겨 오기", stats.tinyWin, 1],
-    ["통한의 1G", "합계가 1G 넘쳐서 실패", stats.missedByOne, 1],
-    ["간이 콩알만 한", "혼자 들어가서 1% 이하만 챙기기", stats.timid, 1],
-    ["무소유", "5번 연속 0G 고르기", stats.zeroStreak, 5],
-    ["오늘부터 부자", "한 번에 25,000G 이상 챙기기", stats.best, 25_000],
-    ["대도", "지금까지 100,000G 이상 챙기기", stats.earned, 100_000],
-    ["욕심쟁이", "전부 고르고 실패 5회", stats.greedy, 5],
-    ["전과자", "첫 체포", stats.arrests, 1],
-    ["상습범", "다섯 번째 체포", stats.arrests, 5],
-  ];
+  const titles = VAULT_TITLES.map(({ title, detail, stat, goal }) => [title, detail, stats[stat], goal] as const);
   return <><section className="card vault-panel vault-record">
     <div className="vault-line"><h2>내 범죄 이력서</h2><span className="pill lavender">나만 보기</span></div>
     <dl>{lines.map(([label, value]) => <div className="vault-line" key={label}><dt>{label}</dt><dd>{value}</dd></div>)}

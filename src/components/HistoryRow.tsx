@@ -14,7 +14,7 @@ export function reasonIcon(reason: string): ArtKey {
   if (reason.includes("캐치") || reason.includes("로또")) return "bread";
   if (reason.includes("쿠지") || reason.includes("스피또") || reason.includes("슬롯")) return "drop";
   if (reason.includes("뽑기")) return "cat";
-  if (reason.includes("자유투")) return "bunny";
+  if (reason.includes("자유투") || reason.includes("금고")) return "bunny";
   if (reason.includes("마라탕")) return "bread";
   if (reason.includes("산타")) return "drop";
   if (reason.includes("초속 0cm")) return "manta";

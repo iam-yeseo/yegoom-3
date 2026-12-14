@@ -157,10 +157,10 @@ for (const [game, author, answer, secondGuess] of [
 }
 if (process.env.E2E_PROFILE === 'vault') {
   // Only the draw is fixed. The Worker closes the empty morning vault, carries
-  // its 30,000G forward, and opens and settles the afternoon vault itself.
+  // its 10,000G forward, and opens and settles the afternoon vault itself.
   statements.push(`INSERT INTO vault_rounds (id, opens_at, closes_at, base) VALUES
-    ('2026-10-30:1','2026-10-30T00:00:00.000Z','2026-10-30T01:00:00.000Z',30000),
-    ('2026-10-30:2','2026-10-30T06:00:00.000Z','2026-10-30T07:00:00.000Z',17500);`);
+    ('2026-10-30:1','2026-10-30T00:00:00.000Z','2026-10-30T01:00:00.000Z',10000),
+    ('2026-10-30:2','2026-10-30T06:00:00.000Z','2026-10-30T07:00:00.000Z',7500);`);
 }
 if (process.env.E2E_PROFILE === 'launch-b') {
   // Isolated browser scenarios for the launch-B suite, never seeded into the

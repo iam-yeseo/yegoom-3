@@ -75,8 +75,9 @@ const luckPhotoPath = (date: string, version: number) => `/api/games/luck/rounds
  * 마라탕 row reads today's bowls, the reader's guesses, the day's round and the
  * reader's result by their keys (one statement; the allowance covers four
  * bowls and three guesses). The 금고 털기 row reads today's two rounds,
- * the reader's two choices and the latest settled and scheduled keys. */
-const STOCK_HOME = { prepares: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, queries: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, bindingCalls: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, rowsRead: 12 + 2 + 12 + 2 + 4 + 14 + 6 + 2 + 10 + 6, rowsWritten: 0 } as const;
+ * the reader's two choices and the latest settled and scheduled keys. The
+ * operator's switches are one statement over at most one row per game. */
+const STOCK_HOME = { prepares: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, queries: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, bindingCalls: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, rowsRead: 12 + 2 + 12 + 2 + 4 + 14 + 6 + 2 + 10 + 6 + 13, rowsWritten: 0 } as const;
 const stockAllowance = (route: string, field: keyof typeof STOCK_HOME) => route.includes('bootstrap') ? STOCK_HOME[field] : 0;
 /** Every successful player write is followed by the achievement check of that
  * write's activity: one batch that reads the player and the rows they already
@@ -89,6 +90,10 @@ const ACHIEVEMENT_SYNC = { prepares: 3 + 1 + 2 * 3 + 1, queries: 3 + 1 + 2 * 3 +
 /** bootstrap also carries up to five of my own fresh achievement notices for the toast. */
 const achievementAllowance = (route: string, field: keyof typeof ACHIEVEMENT_SYNC) =>
   /^POST\b/.test(route) ? ACHIEVEMENT_SYNC[field] : route.includes('bootstrap') && field === 'rowsRead' ? 5 : 0;
+/** A player's play is first checked against the operator's switch for that
+ * game: one primary-key probe of at most one row. */
+const SWITCH_GATE = { prepares: 1, queries: 1, bindingCalls: 1, rowsRead: 1, rowsWritten: 0 } as const;
+const switchAllowance = (route: string, field: keyof typeof SWITCH_GATE) => /^POST\b/.test(route) ? SWITCH_GATE[field] : 0;
 const ORIGIN = 'http://localhost';
 const PASSWORD = 'test-only-password-42!';
 const TODAY = '2026-10-30';
@@ -445,7 +450,7 @@ describe('Worker and D1 integration', () => {
 
   it('keeps a vault choice bound to the displayed account and private on both the home and game routes', async () => {
     await db.prepare(`INSERT INTO vault_rounds (id, opens_at, closes_at, base) VALUES
-      (?, ?, ?, 10000), (?, ?, ?, 12345)`).bind(
+      (?, ?, ?, 10000), (?, ?, ?, 9876)`).bind(
       `${TODAY}:1`, `${TODAY}T00:00:00.000Z`, `${TODAY}T01:00:00.000Z`,
       `${TODAY}:2`, `${TODAY}T05:00:00.000Z`, `${TODAY}T06:00:00.000Z`,
     ).run();
@@ -472,6 +477,66 @@ describe('Worker and D1 integration', () => {
     expect((await bootstrap(cookie)).vault.mine).toBe(4321);
     expect((await bootstrap(peer.cookie)).vault).toEqual(home);
     expect(await game()).toEqual(before);
+  });
+
+  it('switches a game off for players at once, logs it once and turns it back on', async () => {
+    const player = await login('min'), admin = await login('admin');
+    const flip = (cookie: string, game: string, enabled: unknown) =>
+      request(`/api/admin/game-switches/${game}`, { method: 'PUT', cookie, body: { enabled } });
+    const code = async (response: { json(): Promise<unknown> }) => (await response.json() as { error?: { code?: string } }).error?.code;
+    const play = (path: string, cookie = player.cookie) => request(path, { method: 'POST', cookie, body: {} });
+    const changes = () => db.prepare("SELECT COUNT(*) AS n FROM admin_changes WHERE target LIKE 'switch:%'").first('n');
+    // Only an administrator, a listed game and a boolean.
+    const forbidden = await flip(player.cookie, 'claw', false);
+    expect([forbidden.status, await code(forbidden)]).toEqual([403, 'ADMIN_ONLY']);
+    for (const [game, enabled, status, error] of [['wake', false, 404, 'NOT_FOUND'], ['stock', false, 404, 'NOT_FOUND'], ['claw', 'off', 400, 'INVALID_SETTING']] as const) {
+      const refused = await flip(admin.cookie, game, enabled);
+      expect([refused.status, await code(refused)], game).toEqual([status, error]);
+    }
+    expect(await changes()).toBe(0);
+    expect((await bootstrap(player.cookie)).gamesOff).toEqual([]);
+    // Turning on a game that is already on is not a change.
+    expect((await flip(admin.cookie, 'claw', true)).status).toBe(200);
+    expect(await changes()).toBe(0);
+
+    const off = await flip(admin.cookie, 'claw', false);
+    expect(off.status).toBe(200);
+    const state = await off.json() as AdminState;
+    expect(state.switches).toMatchObject({ claw: false, vault: true, kuji: true });
+    expect(Object.keys(state.switches)).toHaveLength(13);
+    expect(state.changes[0]).toMatchObject({ adminId: 'admin', target: 'switch:claw', before: { enabled: true }, after: { enabled: false } });
+    expect((await flip(admin.cookie, 'claw', false)).status).toBe(200);
+    expect(await changes()).toBe(1);
+    expect((await bootstrap(player.cookie)).gamesOff).toEqual(['claw']);
+
+    // Reading stays open; plays are refused, for this game only. The operator can still look in.
+    expect((await request('/api/claw', { cookie: player.cookie })).status).toBe(200);
+    for (const path of ['/api/claw/play', '/api/claw/coins']) {
+      const refused = await play(path);
+      expect([refused.status, await code(refused)], path).toEqual([409, 'GAME_PAUSED']);
+    }
+    expect(await code(await play('/api/claw/play', admin.cookie))).not.toBe('GAME_PAUSED');
+    expect(await code(await play('/api/freethrow/sets'))).not.toBe('GAME_PAUSED');
+
+    // A set already under way can be closed; only a new one is refused.
+    for (const game of ['freethrow', 'curling', 'kuji', 'vault', 'catchmind']) expect((await flip(admin.cookie, game, false)).status).toBe(200);
+    expect((await bootstrap(player.cookie)).gamesOff).toEqual(['catchmind', 'vault', 'kuji', 'claw', 'freethrow', 'curling']);
+    for (const path of ['/api/freethrow/sets', '/api/arcade/curling/sets', '/api/shop/kuji', '/api/vault/enter', '/api/catchmind/claim']) {
+      const refused = await request(path, { method: 'POST', cookie: player.cookie, expectedUserId: 'min', body: {} });
+      expect([refused.status, await code(refused)], path).toEqual([409, 'GAME_PAUSED']);
+    }
+    for (const path of ['/api/freethrow/finish', '/api/arcade/curling/finish', '/api/arcade/penalty/sets', '/api/shop/lotto']) {
+      expect(await code(await request(path, { method: 'POST', cookie: player.cookie, expectedUserId: 'min', body: {} })), path).not.toBe('GAME_PAUSED');
+    }
+
+    expect((await flip(admin.cookie, 'claw', true)).status).toBe(200);
+    expect(await changes()).toBe(7);
+    expect((await bootstrap(player.cookie)).gamesOff).not.toContain('claw');
+    expect(await code(await play('/api/claw/play'))).not.toBe('GAME_PAUSED');
+    // An administrator whose account was deactivated mid-session changes nothing.
+    await db.prepare("UPDATE users SET active = 0 WHERE id = 'admin'").run();
+    expect((await flip(admin.cookie, 'claw', false)).status).toBe(401);
+    expect(await changes()).toBe(7);
   });
 
   describe('derived ledger balances', () => {
@@ -1205,7 +1270,7 @@ describe('Worker and D1 integration', () => {
         for (const row of measurements) {
           const prior = previous.before.find(candidate => candidate.label === row.label)!;
           for (const field of ['prepares', 'queries', 'bindingCalls', 'rowsRead', 'rowsWritten'] as const) {
-            expect(row[field], `${row.label}: ${field}`).toBeLessThanOrEqual(prior[field] + stockAllowance(row.label, field) + achievementAllowance(row.label, field));
+            expect(row[field], `${row.label}: ${field}`).toBeLessThanOrEqual(prior[field] + stockAllowance(row.label, field) + achievementAllowance(row.label, field) + switchAllowance(row.label, field));
           }
         }
       }

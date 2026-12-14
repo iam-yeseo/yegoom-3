@@ -206,6 +206,17 @@ export const TOILET_RULES = {
   nervousShare: 0.5,
   pollIntervalMs: 5000, idlePollIntervalMs: 15000,
 } as const;
+/** 금고 털기: two vaults a KST day, each open for `durationMs` from a secret whole
+ * hour between `firstHour` and `lastHour`, at least `gapHours` apart. On
+ * `bothPeakPercent` of days both start before `peakEndHour`; otherwise one does.
+ * A vault holds a random `minBase`–`maxBase` plus what the last one left, up to
+ * `maxCarry`. Leftovers roll over at most `maxCarries` times in a row: what is
+ * still there after the third rollover is gone. Asking alone for more than the
+ * vault holds costs `fine`. */
+export const VAULT_RULES = {
+  minBase: 3_000, maxBase: 10_000, maxCarry: 30_000, maxCarries: 3, fine: 500, maxAmount: 999_999_999,
+  durationMs: 60 * 60_000, gapHours: 3, firstHour: 9, lastHour: 22, peakEndHour: 18, bothPeakPercent: 60,
+} as const;
 /** 마라탕의 무게는? (docs/plan-malatang.md): one round a day (KST). Every
  * player fills a bowl from the ingredient list until fillEnd, then guesses
  * everyone else's bowl until revealTime, when the bowls are weighed. On a

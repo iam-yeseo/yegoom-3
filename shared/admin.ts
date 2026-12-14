@@ -5,6 +5,7 @@ export interface AdminStockState {
   news: { id: string; ticker: string | null; kind: string; headline: string; publishAt: string; source: 'ai' | 'template'; hidden: boolean }[];
 }
 import type { GameId } from './types';
+import type { GameSwitches } from './game-switches';
 
 export interface PredictionRules {
   enabled: boolean;
@@ -45,6 +46,8 @@ export interface AdminState {
   games: AdminGameSettings[];
   claw: AdminClawConfig;
   bingo: AdminBingoConfig;
+  /** Every switchable game: true while it is on. */
+  switches: GameSwitches;
   changes: AdminChange[];
   /** Administrator-added market holidays from today on. */
   marketHolidays: MarketHoliday[];

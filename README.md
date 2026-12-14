@@ -8,13 +8,21 @@
 | --- | --- |
 | 2026-10-30 | 프로젝트 시작 |
 | 2026-11-02 | 정식 런칭 |
-| 2026-12-11 | 최근 업데이트: 미니게임 효과음 교체 |
+| 2026-12-14 | 최근 업데이트: 새 게임 〈금고 털기〉, 게임별 켜기·끄기 |
 
 ## 업데이트 기록
 
 날짜는 main에 머지된 날(KST)입니다. 최신 순으로 적습니다.
 
+### 2026-12-14
+- 새 게임 〈금고 털기〉, 운영 화면에서 게임별 켜기·끄기 (#66)
+- 〈예굼탐정단〉 시즌 3(EP.13~18), 세 시즌 배경음악·효과음 (#65)
+
+### 2026-12-12
+- 게임별 배경음악 추가(자유투·승부차기·컬링·산타 선물 배달·초속 0cm) (#64)
+
 ### 2026-12-11
+- 미니게임 효과음 볼륨 30% 줄이기 (#63)
 - 미니게임 효과음을 실제 녹음 소리로 교체(자유투·승부차기·컬링·캐릭터 뽑기·산타 선물 배달·초속 0cm), 캐릭터 뽑기 배경음악 편곡 (#61)
 
 ### 2026-12-04
@@ -218,6 +226,7 @@ npm run deploy:check             # 원격 배포 없이 Worker 패키징 검사
 | `src/screens/Penalty.tsx`, `src/penalty/*`, `shared/penalty-engine.ts` | 승부차기 화면·골대 캔버스·조작, 골키퍼와 킥 판정 |
 | `src/arcade/*`, `worker/arcade.ts`, `shared/arcade-judge.ts` | 컬링·승부차기 공용: 대기 화면·기록 전송·미리보기, 세트 시작·기록·재판정 |
 | [금고 털기](docs/plan-vault.md) · `src/screens/Vault.tsx`, `src/vault/`, `shared/vault.ts`, `worker/vault.ts` | 하루 두 번 비밀 선택, 금고 잔액 이월과 사건 보고서 |
+| `shared/game-switches.ts`, `worker/game-switches.ts`, `migrations/0047_game_switches.sql` | 운영 화면의 게임별 켜기·끄기: 꺼 둔 게임은 홈에 ‘쉬는 중’으로 보이고 새 판을 받지 않음 |
 | `src/screens/Bingo.tsx`, `src/bingo-preview.ts`, `shared/bingo.ts` | 빙고 화면·서버 없는 미리보기, 줄 계산·차례·등수 정산 |
 | `worker/bingo.ts`, `worker/bingo-ai.ts` | 빙고 판 상태·변경(버전 검사), OpenAI 단어 50개 생성 |
 | `src/screens/Toilet.tsx`, `src/toilet-preview.ts`, `shared/toilet.ts` | 변기 폭파 화면·서버 없는 미리보기, 판 시간대·순서·확률 |

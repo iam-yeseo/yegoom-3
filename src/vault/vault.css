@@ -40,6 +40,7 @@
 .is-gold .vault-breakdown span:last-child { color: #996100; font-weight: 800; }
 .vault-hint, .vault-sealed p, .vault-error { font-size: var(--fs-small); color: var(--muted); text-align: center; line-height: 1.6; }
 .vault-danger, .vault-error { color: #bd4734; }
+.vault-hint.vault-last { color: #996100; font-weight: 800; }
 .vault-gain { color: #237c5f; }
 .vault-sealed { background: #e3f6ee; color: #26765d; border-radius: var(--radius-input); padding: 14px 10px; margin-top: 6px; animation: vault-arrive 420ms var(--ease-spring); }
 .vault-sealed.is-caught { background: #ffe6df; color: #b84632; }
@@ -90,7 +91,7 @@
 .vault-verdict h2 { font-size: 19px; }
 .vault-verdict p, .vault-report .vault-foot { font-size: var(--fs-small); line-height: 1.55; }
 .vault-bill { padding: 14px 16px; display: grid; gap: 8px; border-radius: 18px; font-size: var(--fs-body); background: white; }
-.vault-carry { font-size: var(--fs-small); color: var(--muted); }
+.vault-carry, .vault-expired { font-size: var(--fs-small); color: var(--muted); }
 .vault-verdict-actions { position: sticky; bottom: -18px; margin-bottom: -18px; padding: 8px 0 18px; background: linear-gradient(transparent, var(--cream) 14%); }
 .vault-meter { height: 10px; border-radius: 12px; overflow: hidden; background: #f1ece6; }
 .vault-meter i { display: block; height: 100%; background: #83ceae; transform-origin: left; transition: transform .3s var(--ease-out); }

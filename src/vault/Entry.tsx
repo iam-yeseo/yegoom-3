@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { VAULT_RULES, type VaultRound } from "../../shared/vault";
+import { VAULT_RULES } from "../../shared/balance";
+import type { VaultRound } from "../../shared/vault";
 import { ResultDialog } from "../components/BuyBar";
 import { Coin } from "../components/UI";
 import type { VaultPlay } from "./audio";
@@ -18,9 +19,10 @@ export function VaultEntryForm({ round, balance, busy, onEnter, play }: {
   const over = valid && amount > round.total;
   const short = over && balance < VAULT_RULES.fine;
   const disabled = busy || !valid || short;
+  const fine = gold(VAULT_RULES.fine);
   const warning = text && !valid ? `0부터 ${gold(VAULT_RULES.maxAmount)}까지 정수만 입력해 주세요.`
-    : short ? "500G가 없으면 금고에 든 만큼까지만 고를 수 있어요."
-    : over ? "금고보다 많아요! 확정하면 체포되고 벌금 500G를 내요." : "";
+    : short ? `${fine}가 없으면 금고 총액까지만 고를 수 있어요.`
+    : over ? `금고 총액보다 많아요! 확정하면 체포되고 벌금 ${fine}를 내요.` : "";
   return <form className="card vault-panel vault-form" onSubmit={event => {
     event.preventDefault();
     if (!disabled) setConfirm(true);
@@ -56,7 +58,7 @@ export function VaultEntryForm({ round, balance, busy, onEnter, play }: {
         <img width="108" height="108" src={over ? "/vault/busted.webp" : "/vault/happy.webp"} alt="" />
         <h2>{over ? "정말 체포될 건가요?" : amount === 0 ? "향기만 챙길까요?" : "이대로 챙길까요?"}</h2>
         <strong className="vault-number">{gold(amount)}</strong>
-        <p>{over ? "금고에 없는 돈까지 요구했어요. 지금 벌금 500G가 빠지고, 내 금액은 합계에서 빠져요."
+        <p>{over ? `금고에 없는 돈까지 요구했어요. 지금 벌금 ${fine}가 빠지고, 내 금액은 합계에서 빠져요.`
           : "한 번 확정하면 바꾸거나 취소할 수 없어요."}<br />마감 후 닉네임과 선택 금액이 공개돼요.</p>
         <div className="vault-actions">
           <button className="secondary-button cancel-button" type="button" onClick={() => setConfirm(false)}>다시 고르기</button>

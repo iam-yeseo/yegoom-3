@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { User } from "../../shared/types";
-import { VAULT_RULES, type VaultResponse, type VaultResult, type VaultSummary } from "../../shared/vault";
+import { VAULT_RULES } from "../../shared/balance";
+import type { VaultResponse, VaultResult, VaultSummary } from "../../shared/vault";
 import { api, ApiFailure } from "../api";
 import { useServerOffset } from "../clock";
 import { MusicIcon, SoundIcon } from "../components/SoundIcon";
@@ -195,11 +196,12 @@ export function Vault(props: Props) {
         }}>미리보기 · {open ? "지금 마감하기" : "다음 금고 열기"}</button>}
         <details className="card vault-help"><summary>게임 방법 &amp; 벌금</summary>
           <ol>
-            <li>하루 두 번, 깜짝 개방! 주로 오전 9시부터 오후 6시 사이에 열려요. 정각부터 딱 한 시간이에요.</li>
-            <li>기본 3,000~30,000G에 지난번에 남은 돈을 최대 30,000G까지 더해요. 금고에는 최대 60,000G가 들어요.</li>
+            <li>하루 두 번, 깜짝 개방! 오전 {VAULT_RULES.firstHour}시부터 밤 {VAULT_RULES.lastHour - 12}시 사이 정각에 열려요. 열리면 딱 한 시간이에요.</li>
+            <li>기본 {gold(VAULT_RULES.minBase)}~{gold(VAULT_RULES.maxBase)}에 지난번에 남은 돈을 더해요. 남은 돈은 최대 {VAULT_RULES.maxCarries}번, {gold(VAULT_RULES.maxCarry)}까지 넘어가요.</li>
+            <li>{VAULT_RULES.maxCarries}번째로 넘어온 금고는 황금 금고예요. 여기서도 남기면 그 돈은 사라져요.</li>
             <li>한 사람당 한 번, 1G 단위로 골라요. 냄새만 맡으면 0G예요. 확정한 뒤에는 바꿀 수 없어요.</li>
-            <li>누가 얼마를 골랐는지는 마감까지 비밀! 합계가 금고 안의 돈과 같거나 적으면 고른 만큼 받아요. 1G라도 넘으면 모두 빈손이에요.</li>
-            <li>혼자서 금고 총액을 넘기면 즉시 체포돼요. 벌금 500G를 내고 합계에서 빠져요. 500G가 없으면 총액까지만 고를 수 있어요.</li>
+            <li>누가 얼마를 골랐는지는 마감까지 비밀! 합계가 금고 총액과 같거나 적으면 고른 만큼 받아요. 1G라도 넘으면 모두 빈손이에요.</li>
+            <li>혼자서 금고 총액을 넘기면 즉시 체포돼요. 벌금 {gold(VAULT_RULES.fine)}를 내고 합계에서 빠져요. {gold(VAULT_RULES.fine)}가 없으면 총액까지만 고를 수 있어요.</li>
             <li>자리를 비워도 마감과 함께 정산돼요. 참여하지 않아도 지난 사건에서 닉네임과 선택 금액을 볼 수 있어요.</li>
           </ol>
         </details>
@@ -217,7 +219,7 @@ function VaultStage({ summary, seconds, admin, last, onSelect }: {
   summary: VaultSummary; seconds: number; admin: boolean; last?: VaultResult; onSelect: (result: VaultResult) => void;
 }) {
   const { open, mine, completedToday } = summary;
-  const full = open?.carry === VAULT_RULES.maxCarry;
+  const full = open?.carries === VAULT_RULES.maxCarries;
   const art = !open ? "closed" : full ? "gold" : "open";
   const caught = open && mine !== null && mine > open.total;
   return <section className={`card vault-stage is-${art}`} aria-label="예굼은행 금고">
@@ -232,16 +234,18 @@ function VaultStage({ summary, seconds, admin, last, onSelect }: {
     </div>
     {open ? <>
       <div className="vault-number"><Coin size={28} />{gold(open.total)}</div>
-      <div className="vault-breakdown"><span>기본 {gold(open.base)}</span><b>+</b><span>{full ? "최대 이월" : "이월"} {gold(open.carry)}</span></div>
+      <div className="vault-breakdown"><span>기본 {gold(open.base)}</span><b>+</b><span>{full ? "마지막 이월" : open.carries ? `${open.carries}번째 이월` : "이월"} {gold(open.carry)}</span></div>
+      {full && <p className="vault-hint vault-last">{VAULT_RULES.maxCarries}번째 이월이에요. 이번에 남기면 사라져요!</p>}
       {admin ? <p className="vault-hint">운영자는 구경만 할 수 있어요.</p> : mine !== null ?
         <div className={`vault-sealed${caught ? " is-caught" : ""}`} role="status">
           <strong>{caught ? "현장에서 체포됐어요!" : mine === 0 ? "돈 냄새만 맡고 왔어요" : `${gold(mine)}로 참여했어요`}</strong>
-          <p>{caught ? `${gold(mine)}를 골라 벌금 500G를 냈어요.` : `${clock(open.closesAt)}에 모두의 선택을 공개해요.`}</p>
+          <p>{caught ? `${gold(mine)}를 골라 벌금 ${gold(VAULT_RULES.fine)}를 냈어요.` : `${clock(open.closesAt)}에 모두의 선택을 공개해요.`}</p>
         </div> : !seconds && <p className="vault-hint">가방을 열어 보고 있어요…</p>}
     </> : <>
       <h3>{completedToday === 2 ? "오늘 영업은 끝났어요" : "지금은 금고가 잠겨 있어요"}</h3>
       <p className="vault-hint">{completedToday === 2 ? "내일도 두 번, 정각에 만나요." : "문이 열리면 예굼방 알림이 울려요."}
-        {!!last?.carryOut && <><br />다음 금고에 {gold(last.carryOut)}가 넘어가요.</>}</p>
+        {!!last?.carryOut && <><br />다음 금고에 {gold(last.carryOut)}가 넘어가요.</>}
+        {!!last?.expired && <><br />이월 {VAULT_RULES.maxCarries}번을 다 써서 남은 {gold(last.expired)}는 사라졌어요.</>}</p>
       {last && <button className="secondary-button" onClick={() => onSelect(last)}>최근 사건 보고서 보기</button>}
     </>}
   </section>;

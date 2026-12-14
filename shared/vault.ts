@@ -1,12 +1,12 @@
 // 금고 털기. The Worker and local preview use the same draw and settlement.
-export const VAULT_RULES = {
-  minBase: 3_000, maxBase: 30_000, maxCarry: 30_000, fine: 500, maxAmount: 999_999_999,
-  durationMs: 60 * 60_000, gapHours: 3, bothPeakPercent: 60,
-} as const;
+// Wording (사건 보고서, 칭호) follows the "금고 털기" tab of the text sheet.
+import { VAULT_RULES } from './balance';
 
 export interface VaultRound {
   id: string; opensAt: string; closesAt: string;
   base: number; carry: number; total: number;
+  /** How many times in a row leftovers have rolled into this vault (0 = none). */
+  carries: number;
 }
 /** No future times, player list, count or cumulative amount before settlement.
  * A player choosing 0 has joined, while null means they have only looked. */
@@ -18,6 +18,8 @@ export interface VaultEntry {
 }
 export interface VaultResult extends VaultRound {
   entries: VaultEntry[]; claimed: number; paid: number; failed: boolean; carryOut: number;
+  /** Left in the vault but not rolled over: the rollover limit was reached. */
+  expired: number;
 }
 export interface VaultStats {
   played: number; wins: number; failures: number; arrests: number; zero: number;
@@ -30,7 +32,7 @@ export interface VaultResponse {
   stats: VaultStats; gold: number; viewerId: string; serverTime: string;
 }
 
-const peak = (hour: number) => hour >= 9 && hour < 18;
+const peak = (hour: number) => hour >= VAULT_RULES.firstHour && hour < VAULT_RULES.peakEndHour;
 type RandomInt = (max: number) => number;
 
 function scheduledRound(date: string, index: number, hour: number, randomInt: RandomInt): VaultRound {
@@ -38,20 +40,21 @@ function scheduledRound(date: string, index: number, hour: number, randomInt: Ra
   const start = Date.parse(`${date}T00:00:00+09:00`) + hour * 3_600_000;
   return {
     id: `${date}:${index}`, opensAt: new Date(start).toISOString(), closesAt: new Date(start + VAULT_RULES.durationMs).toISOString(),
-    base, carry: 0, total: base,
+    base, carry: 0, total: base, carries: 0,
   };
 }
 
 /** Draw the kind of day first, then a uniform pair of eligible KST hours. This
- * keeps the 60/40 split even with the gap rule and the 23:50 play cutoff.
+ * keeps the 60/40 split even with the gap rule and the last start hour.
  * The Worker supplies unbiased random integers in [0, max). Carry is applied
  * only once the preceding round has closed. */
-function drawPair(date: string, randomInt: RandomInt, earliestHour: number): [VaultRound, VaultRound] {
-  const bothPeak = earliestHour + VAULT_RULES.gapHours < 18 && randomInt(100) < VAULT_RULES.bothPeakPercent;
-  const peakCount = earliestHour >= 18 ? 0 : bothPeak ? 2 : 1;
+function drawPair(date: string, randomInt: RandomInt, from: number): [VaultRound, VaultRound] {
+  const { gapHours, lastHour, peakEndHour } = VAULT_RULES;
+  const bothPeak = from + gapHours < peakEndHour && randomInt(100) < VAULT_RULES.bothPeakPercent;
+  const peakCount = from >= peakEndHour ? 0 : bothPeak ? 2 : 1;
   const pairs: [number, number][] = [];
-  for (let first = earliestHour; first <= 22; first++) {
-    for (let second = first + VAULT_RULES.gapHours; second <= 22; second++) {
+  for (let first = from; first <= lastHour; first++) {
+    for (let second = first + gapHours; second <= lastHour; second++) {
       if (Number(peak(first)) + Number(peak(second)) === peakCount) pairs.push([first, second]);
     }
   }
@@ -59,17 +62,26 @@ function drawPair(date: string, randomInt: RandomInt, earliestHour: number): [Va
   return [scheduledRound(date, 1, first, randomInt), scheduledRound(date, 2, second, randomInt)];
 }
 
-/** Normal KST days always get two rounds. Keep the gap across midnight too. */
-export function vaultSchedule(date: string, randomInt: RandomInt, previousHour?: number): [VaultRound, VaultRound] {
-  return drawPair(date, randomInt, Math.max(0, (previousHour ?? 0) + VAULT_RULES.gapHours - 24));
+/** Normal KST days always get two rounds, both inside the opening hours. The
+ * night between two days is always longer than the gap. */
+export function vaultSchedule(date: string, randomInt: RandomInt): [VaultRound, VaultRound] {
+  return drawPair(date, randomInt, VAULT_RULES.firstHour);
 }
 
 /** First deployment only. Don't invent past results or carry from before launch.
  * Schedule as many full rounds as still fit after the first eligible hour. */
 export function firstVaultSchedule(date: string, randomInt: RandomInt, earliestHour: number): VaultRound[] {
-  if (earliestHour > 22) return [];
-  if (earliestHour + VAULT_RULES.gapHours > 22) return [scheduledRound(date, 1, earliestHour + randomInt(23 - earliestHour), randomInt)];
-  return drawPair(date, randomInt, earliestHour);
+  const { gapHours, lastHour } = VAULT_RULES, from = Math.max(VAULT_RULES.firstHour, earliestHour);
+  if (from > lastHour) return [];
+  if (from + gapHours > lastHour) return [scheduledRound(date, 1, from + randomInt(lastHour + 1 - from), randomInt)];
+  return drawPair(date, randomInt, from);
+}
+
+/** What the next vault inherits. Leftovers roll over at most `maxCarries` times
+ * in a row; an emptied vault starts the count again. */
+export function vaultCarry(round: Pick<VaultRound, 'total' | 'carries'>, paid: number): { carry: number; carries: number } {
+  const carry = round.carries >= VAULT_RULES.maxCarries ? 0 : Math.min(VAULT_RULES.maxCarry, round.total - paid);
+  return { carry, carries: carry ? round.carries + 1 : 0 };
 }
 
 /** Overbids are fined separately. Neither the overbid nor the fine affects the
@@ -78,8 +90,9 @@ export function settleVault(round: VaultRound, entries: readonly Pick<VaultEntry
   const claimed = entries.reduce((sum, entry) => sum + (entry.amount <= round.total ? entry.amount : 0), 0);
   const failed = claimed > round.total;
   const paid = failed ? 0 : claimed;
+  const carryOut = vaultCarry(round, paid).carry;
   return {
-    ...round, claimed, failed, paid, carryOut: Math.min(VAULT_RULES.maxCarry, round.total - paid),
+    ...round, claimed, failed, paid, carryOut, expired: round.total - paid - carryOut,
     entries: entries.map(entry => {
       const arrested = entry.amount > round.total;
       return { ...entry, arrested, payout: arrested || failed ? 0 : entry.amount };
@@ -127,6 +140,22 @@ export function vaultStatsFor(history: readonly VaultResult[], userId: string): 
   return stats;
 }
 
+/** 기념 칭호. Shown only in the player's own record; they pay nothing. */
+export const VAULT_TITLES: readonly { title: string; detail: string; stat: keyof VaultStats; goal: number }[] = [
+  { title: '나 홀로 금고에', detail: '혼자 들어가서 금고를 싹 비우기', stat: 'soloJackpot', goal: 1 },
+  { title: '오션스 예굼', detail: '두 명 이상이 1G도 안 남기고 딱 맞게 털기', stat: 'teamPerfect', goal: 1 },
+  { title: '돈 향기 감별사', detail: '냄새만 맡기 10회', stat: 'zero', goal: 10 },
+  { title: '무소유', detail: '5번 연속 0G 고르기', stat: 'zeroStreak', goal: 5 },
+  { title: '티끌 모아 티끌', detail: '딱 1G만 챙겨 오기', stat: 'tinyWin', goal: 1 },
+  { title: '간은 집에 두고 옴', detail: '혼자 들어가서 1% 이하만 챙기기', stat: 'timid', goal: 1 },
+  { title: '통한의 1G', detail: '합계가 딱 1G 넘쳐서 실패', stat: 'missedByOne', goal: 1 },
+  { title: '올인은 습관입니다', detail: '전부 고르고 실패 5회', stat: 'greedy', goal: 5 },
+  { title: '플렉스 해버렸지 뭐야', detail: '한 번에 15,000G 이상 챙기기', stat: 'best', goal: 15_000 },
+  { title: '괴도 예팡', detail: '지금까지 50,000G 이상 챙기기', stat: 'earned', goal: 50_000 },
+  { title: '경찰서는 처음이라', detail: '첫 체포', stat: 'arrests', goal: 1 },
+  { title: '유치장 정기 구독', detail: '체포 5회', stat: 'arrests', goal: 5 },
+];
+
 /** The same report is shown on a replay and to people who missed the hour. */
 export function vaultStory(result: VaultResult): { title: string; body: string } {
   const { entries, total, claimed, paid, failed } = result;
@@ -135,30 +164,30 @@ export function vaultStory(result: VaultResult): { title: string; body: string }
   const arrests = entries.length - valid.length;
   if (!valid.length) return {
     title: arrests === 1 ? '현장에서 체포!' : '털이범 전원 체포!',
-    body: `금고에 없는 돈까지 달라고 했습니다. 벌금은 한 사람당 ${gold(VAULT_RULES.fine)}입니다.`,
+    body: `금고에 없는 돈까지 달라고 했습니다. 벌금은 한 사람당 ${gold(VAULT_RULES.fine)}이고, 영수증은 발급되지 않습니다.`,
   };
   const report = (title: string, body: string) => ({
     title, body: arrests ? `${body} 따로 ${arrests}명이 체포됐습니다.` : body,
   });
   if (claimed === 0) {
     if (valid.length === 1) return report('돈 냄새만 맡고 갔습니다', '제법 향기로웠다고 합니다.');
-    return report('배려일까요, 두려움일까요?', `${valid.length}명이 단체로 금고 내부를 견학했습니다.`);
+    return report('배려일까요, 두려움일까요?', `${valid.length}명이 단체로 금고 내부를 견학했습니다. 기념품은 없었습니다.`);
   }
   if (failed) {
     if (claimed === total + 1) {
-      return report(valid.some(entry => entry.amount === 1) ? '누가 1G 가져갔어?' : '아, 딱 1G만…', '단 1G가 넘쳐서 다 같이 빈손으로 돌아갔습니다.');
+      return report(valid.some(entry => entry.amount === 1) ? '누가 1G 가져갔어?' : '아, 딱 1G만…', '단 1G가 넘쳐서 다 같이 빈손으로 돌아갔습니다. 범인은 이 안에 있습니다.');
     }
     if (valid.every(entry => entry.amount === total)) return report('놀라운 일치단결!', '모두가 자기가 혼자일 거라고 확신했습니다.');
-    return report('금고 털기 실패!', `여러분의 욕심이 금고 잔액을 ${gold(claimed - total)} 초과했습니다.`);
+    return report('금고 털기 실패!', `여러분의 욕심이 금고 총액을 ${gold(claimed - total)} 초과했습니다. 욕심은 이월되지 않습니다.`);
   }
   if (entries.length === 1) {
     if (paid === total) return report('완전범죄 성공!', '목격자도, 공범도, 남은 돈도 없습니다.');
     return report('아무도 없었는데 왜 그랬을까요?', `혼자 들어가서 ${gold(total - paid)}나 남겨 두고 왔습니다.`);
   }
   if (valid.length > 1 && valid.filter(entry => entry.amount > 0).length === 1) {
-    return report('역할 분담이 확실하네요', `${valid.length - 1}명은 망을 보고, 한 명만 ${gold(paid)}를 챙겼습니다.`);
+    return report('역할 분담이 확실하네요', `${valid.length - 1}명은 망을 보고, 한 명만 ${gold(paid)}를 챙겼습니다. 수고비는 없다고 합니다.`);
   }
-  if (valid.length > 1 && paid === total) return report('완벽한 팀워크!', '딱 맞게 싹 비웠습니다. 혹시 미리 입을 맞추셨나요?');
+  if (valid.length > 1 && paid === total) return report('이게 되네요', '1G도 안 남기고 딱 맞게 비웠습니다. 혹시 단톡방이 따로 있으신가요?');
   if (paid === total) return report('금고를 싹 비웠습니다!', `딱 한 명이 ${gold(paid)}를 전부 챙겼습니다.`);
   return report('금고 털기 성공!', `양심적인 털이범 덕분에 금고에 ${gold(total - paid)}가 남았습니다.`);
 }

@@ -26,6 +26,7 @@ import type { StockDetailView, StockMarketView, StockNewsPage, StockTradeInput, 
 import type { ArtKey } from "../shared/characters";
 import type { MysteryActInput, MysteryKeepInput, MysteryStartInput, MysteryState, MysteryWriteResponse, SeasonState } from "../shared/mystery/types";
 import type { AdminState, AdminBingoConfig, AdminClawConfig, PredictionRules } from "../shared/admin";
+import type { SwitchGame } from "../shared/game-switches";
 
 export class ApiFailure extends Error {
   constructor(
@@ -35,6 +36,13 @@ export class ApiFailure extends Error {
   ) {
     super(message);
   }
+}
+/** Fired when the server refuses a play because the operator switched that game off. */
+export const GAME_PAUSED_EVENT = "yegoom:game-paused";
+function failure(status: number, body: unknown): ApiFailure {
+  const error = (body as ApiError | null)?.error;
+  if (error?.code === "GAME_PAUSED") window.dispatchEvent(new Event(GAME_PAUSED_EVENT));
+  return new ApiFailure(status, error?.message ?? "요청을 처리하지 못했어요. 다시 시도해 주세요.", error?.code);
 }
 /** The request never left this device (it was offline), so nothing was saved. */
 export const notSent = (error: unknown): boolean => error instanceof ApiFailure && error.code === "OFFLINE";
@@ -66,13 +74,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiFailure(0, "연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
   }
   const body: unknown = await response.json().catch(() => null);
-  if (!response.ok)
-    throw new ApiFailure(
-      response.status,
-      (body as ApiError | null)?.error?.message ??
-        "요청을 처리하지 못했어요. 다시 시도해 주세요.",
-      (body as ApiError | null)?.error?.code,
-    );
+  if (!response.ok) throw failure(response.status, body);
   return body as T;
 }
 /** Opens a bingo game. The server answers in lines while the AI writes the
@@ -87,7 +89,7 @@ async function bingoCreate(input: BingoCreateInput, onProgress: (words: number, 
   if (!response.ok || !response.body || !response.headers.get("Content-Type")?.includes("ndjson")) {
     const body = await response.json().catch(() => null) as (ApiError & BingoResponse) | null;
     if (response.ok && body?.bingo) return body;
-    throw new ApiFailure(response.status, body?.error?.message ?? "요청을 처리하지 못했어요. 다시 시도해 주세요.", body?.error?.code);
+    throw failure(response.status, body);
   }
   const reader = response.body.getReader(), decoder = new TextDecoder();
   let buffer = "", done: BingoResponse | null = null;
@@ -123,6 +125,8 @@ export const api = {
   saveClawSettings: (config: AdminClawConfig, expectedUserId: string) => request<AdminState>("/admin/claw", {
     method: "PUT", body: JSON.stringify({ ...config, expectedUserId }),
   }),
+  saveGameSwitch: (game: SwitchGame, enabled: boolean, expectedUserId: string) => request<AdminState>(`/admin/game-switches/${game}`, {
+    method: "PUT", body: JSON.stringify({ enabled, expectedUserId }) }),
   saveBingoSettings: (config: AdminBingoConfig, expectedUserId: string) => request<AdminState>("/admin/bingo", {
     method: "PUT", body: JSON.stringify({ ...config, expectedUserId }),
   }),

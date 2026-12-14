@@ -8,6 +8,7 @@ import type { RankingPeriod, ScoreGame } from './ranking-periods';
 import type { NicknameTagGrade } from './nickname-tags';
 import type { MalatangEvent, MalatangHint, MalatangLayer, MalatangMode, MalatangPhase, MalatangUnitWeight } from './malatang';
 
+import type { SwitchGame } from './game-switches';
 export type GameId = 'wake' | 'offwork' | 'luck';
 export type Role = 'player' | 'admin';
 export interface PhotoMetadata { url: string; version: number }
@@ -120,6 +121,8 @@ export interface BootstrapResponse {
   rankResults: RankResult[];
   /** Home tile summary; null while the stock market is not open to players. */
   stock: StockHomeSummary | null;
+  /** Games the operator has switched off (shared/game-switches.ts). */
+  gamesOff: SwitchGame[];
   serverTime: string;
   timeZone: 'Asia/Seoul';
 }
