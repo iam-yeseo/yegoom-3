@@ -1,4 +1,5 @@
 import type { VaultResponse } from "../shared/vault";
+import type { BungeoRequest, BungeoView } from "../shared/bungeo-api";
 import type {
   ApiError,
   AuthResponse,
@@ -116,6 +117,14 @@ async function bingoCreate(input: BingoCreateInput, onProgress: (words: number, 
 /** Bind the operation to the account whose screen supplied its data. Browser cookies may have changed in another tab. */
 function accountRequest<T>(expectedUserId: string, path: string, init?: RequestInit): Promise<T> {
   return request<T>(path, { ...init, headers: { "X-Expected-User-Id": expectedUserId } });
+}
+export function getBungeo(userId: string) {
+  return accountRequest<BungeoView>(userId, "/bungeo");
+}
+export function postBungeo(userId: string, request: BungeoRequest, keepalive = false) {
+  return accountRequest<BungeoView>(userId, "/bungeo", {
+    method: "POST", body: JSON.stringify(request), keepalive,
+  });
 }
 export const api = {
   admin: () => request<AdminState>("/admin"),

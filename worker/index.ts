@@ -22,6 +22,7 @@ import { BingoError, bingoRoute, readAdminBingoConfig, readBingoSummary, saveAdm
 import { openaiBingoWords } from './bingo-ai';
 import { ToiletError, readToiletSummary, toiletRoute } from './toilet';
 import { MalatangError, malatangRoute, readMalatangSummary, settleDueMalatang } from './malatang';
+import { BungeoError, bungeoRoute } from './bungeo';
 import { advanceVault, readVaultSummary, VaultError, vaultRoute } from './vault';
 import { GameSwitchError, isGameOff, readGameSwitches, readGamesOff, saveGameSwitch } from './game-switches';
 import { GAME_OFF_MESSAGE, blockedWhileOff } from '../shared/game-switches';
@@ -663,12 +664,14 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
   const user = await requireUser(request, env, now.getTime());
   const expectedUserId = request.headers.get('X-Expected-User-Id');
   const needsAccount = (request.method === 'POST' && (
-    url.pathname.startsWith('/api/shop/') || url.pathname.startsWith('/api/me/nickname-tag/') || url.pathname === '/api/mystery/runs' || url.pathname === '/api/vault/enter'
+    url.pathname.startsWith('/api/shop/') || url.pathname.startsWith('/api/me/nickname-tag/') || url.pathname === '/api/mystery/runs' || url.pathname === '/api/vault/enter' || url.pathname === '/api/bungeo'
   )) || (request.method === 'PUT' && url.pathname === '/api/me/nickname-tag');
   if ((needsAccount || expectedUserId !== null) && expectedUserId !== user.id) {
     throw new HttpError(409, 'ACCOUNT_CHANGED', '현재 로그인한 계정을 확인하려면 화면을 새로고침해 주세요.');
   }
   const response = await authenticatedApi(request, env, url, user, now);
+  // Experimental shop activity cannot unlock achievements or trigger scans.
+  if (url.pathname === '/api/bungeo') return response;
   // Any successful player write may have completed an achievement, of the
   // activity that write belongs to: only that activity's facts are read. The
   // check runs after the response has gone out, so the write itself is not
@@ -755,8 +758,13 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
   }
   // A game the operator switched off takes no new play from players. Reading
   // it stays possible, and a set or run already under way can still be closed.
-  const paused = user.role === 'admin' ? null : blockedWhileOff(url.pathname, request.method);
+  const bungeo = url.pathname === '/api/bungeo' && request.method === 'POST' ? await body(request, 64 * 1024) : undefined;
+  const paused = user.role === 'admin' || bungeo?.op === 'sync' ? null : blockedWhileOff(url.pathname, request.method);
   if (paused && await isGameOff(env.DB, paused)) throw new HttpError(409, 'GAME_PAUSED', GAME_OFF_MESSAGE);
+  if (url.pathname === '/api/bungeo') {
+    if (request.method !== 'GET' && request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+    return json(await bungeoRoute(env.DB, user, bungeo));
+  }
   if (url.pathname === '/api/me/password') {
     if (request.method !== 'PUT') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
     return changePassword(request, env, user);
@@ -1103,7 +1111,7 @@ export default {
     if (path !== '/api' && !path.startsWith('/api/')) return env.ASSETS.fetch(request);
     try { return await api(request, env, context); }
     catch (error) {
-      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof GameSwitchError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof ArcadeError || error instanceof BingoError || error instanceof VaultError || error instanceof ToiletError || error instanceof MalatangError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': '900' } : undefined);
+      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof GameSwitchError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof ArcadeError || error instanceof BingoError || error instanceof BungeoError || error instanceof VaultError || error instanceof ToiletError || error instanceof MalatangError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': '900' } : undefined);
       console.error('API request failed', error instanceof Error ? error.name : 'UnknownError');
       return json({ error: { code: 'INTERNAL_ERROR', message: '잠시 문제가 생겼어요. 다시 시도해 주세요.' } }, 500);
     }

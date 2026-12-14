@@ -971,19 +971,27 @@
 .solo-tile.paused .solo-text small {
   color: #ada4b3;
 }
+.bungeo-tile,
 .santa-tile {
   position: relative;
 }
+.bungeo-tile .solo-icon img {
+  width: 100%;
+  height: 100%;
+}
+.bungeo-tile-badge,
 .santa-tile-badge {
   position: absolute;
   top: 12px;
   right: 12px;
   border-radius: 999px;
   padding: 3px 8px;
-  background: #ef6b5b;
-  color: #fff;
   font-size: 11px;
   font-weight: 800;
+}
+.santa-tile-badge {
+  background: #ef6b5b;
+  color: #fff;
 }
 .shop-tile {
   padding: 16px;

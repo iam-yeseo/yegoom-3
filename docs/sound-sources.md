@@ -1,6 +1,6 @@
 # 게임 음원 출처
 
-금고 털기와 예굼탐정단은 ElevenLabs로 음원을 만들었습니다. 그 외 게임의 효과음은 [Freesound](https://freesound.org)에서 받은 소리를 다듬어 씁니다.
+금고 털기, 예굼탐정단, [붕어빵 타이쿤](bungeo-audio.md)은 ElevenLabs로 음원을 만들었습니다. 그 외 게임의 효과음은 [Freesound](https://freesound.org)에서 받은 소리를 다듬어 씁니다.
 가능하면 **CC0**(출처 표기 의무 없음) 소리를 고르고, 소리마다 아래 표에 링크·작성자·라이선스를 남깁니다.
 CC BY·CC BY-NC 소리를 쓰게 되면 출처 표기 의무가 생기므로 게임 안 크레딧도 함께 챙깁니다.
 
