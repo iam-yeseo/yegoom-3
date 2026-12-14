@@ -362,4 +362,4 @@ python3 scripts/prepare-malatang-art.py incoming/malatang
 sh scripts/prepare-mystery-s3.sh ../generated_images/mystery-s3
 ```
 
-재생 버튼의 소리는 Web Audio에서 직접 합성한다. 모든 조사에 글로 읽을 수 있는 설명이 함께 있다.
+재생 버튼과 선택 듣기의 소리는 `public/mystery/audio/`의 ElevenLabs 효과음을 이어 붙여 들려준다. 출처와 변환 방법은 [게임 음원 출처](sound-sources.md)에 있다. 모든 조사에 글로 읽을 수 있는 설명이 함께 있다.
