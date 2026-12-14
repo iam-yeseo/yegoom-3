@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { NOTIFICATION_RULES } from "../../shared/notifications";
 import { ADMIN_LIMITS, type AdminBingoConfig, type AdminChange, type AdminClawConfig, type AdminGameSettings, type AdminState, type PredictionRules } from "../../shared/admin";
 import { GAME_RULES } from "../../shared/balance";
+import { SWITCH_GAMES, isSwitchGame, switchGameName, type GameSwitches, type SwitchGame } from "../../shared/game-switches";
 import { scoreThresholdLabel, validatePredictionRules } from "../../shared/game-settings";
 import type { GameId } from "../../shared/types";
 import { Character, Segmented, honorific } from "../components/UI";
@@ -16,6 +17,7 @@ interface Props {
   onSaveGame: (id: GameId, rules: PredictionRules, effectiveFrom: string) => Promise<void>;
   onSaveClaw: (config: AdminClawConfig) => Promise<void>;
   onSaveBingo: (config: AdminBingoConfig) => Promise<void>;
+  onSaveSwitch: (game: SwitchGame, enabled: boolean) => Promise<void>;
   /** reason null removes the holiday. */
   onSaveHoliday: (date: string, reason: string | null) => Promise<void>;
   onSetStockAi: (setting: { enabled?: boolean; provider?: "anthropic" | "openai" }) => Promise<void>;
@@ -258,9 +260,48 @@ function BingoCard({ config, disabled, onSave }: { config: AdminBingoConfig; dis
   </section>;
 }
 
+/** On/off for every game outside the prediction games. A switch saves the moment it is flipped. */
+function SwitchCard({ switches, disabled, onSave }: { switches: GameSwitches; disabled: boolean; onSave: Props["onSaveSwitch"] }) {
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState<SwitchGame | null>(null);
+  const [error, setError] = useState("");
+  const pending = useRef(false); const panel = useId();
+  const off = SWITCH_GAMES.filter(game => !switches[game.id]);
+  async function flip(game: SwitchGame) {
+    if (pending.current) return;
+    pending.current = true; setSaving(game); setError("");
+    try { await onSave(game, !switches[game]); }
+    catch (cause) { setError(explain(cause)); }
+    finally { pending.current = false; setSaving(null); }
+  }
+  return <section className="card admin-claw-card admin-switch-card" aria-label="게임 켜기·끄기">
+    <button className="admin-card-toggle" type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(value => !value)}>
+      <span className="admin-card-art"><Character artKey="bunny" /></span><span className="admin-card-title"><strong>게임 켜기·끄기</strong><span>{off.length ? `쉬는 중: ${off.map(game => game.name).join(", ")}` : "모든 게임 운영 중"}</span></span><span className="admin-card-chevron" aria-hidden="true">{open ? "−" : "+"}</span>
+    </button>
+    <div className="admin-card-badges"><span className="pill peach">바로 적용</span>{off.length > 0 && <span className="pill lavender">{off.length}개 쉬는 중</span>}</div>
+    <div id={panel} hidden={!open}>
+      <p className="admin-claw-explanation">끄면 홈에 "쉬는 중"으로 보이고 새 판을 시작할 수 없어요. 이미 시작한 판은 끝까지 마칠 수 있어요. 금고 털기는 꺼 둔 동안 열릴 차례였던 금고를 건너뛰어요. 예측 게임은 위쪽 카드의 "게임 운영"에서 날짜별로 켜고 꺼요.</p>
+      <ul className="admin-holiday-list admin-switch-list" aria-label="게임별 운영 상태">
+        {SWITCH_GAMES.map(game => <li key={game.id}>
+          <span>{game.name}</span>
+          <button className="admin-switch" type="button" role="switch" aria-checked={switches[game.id]} aria-label={`${game.name} 운영`}
+            disabled={disabled || saving !== null} onClick={() => void flip(game.id)}>
+            <i aria-hidden="true" /><b>{saving === game.id ? "저장 중…" : switches[game.id] ? "켜짐" : "꺼짐"}</b>
+          </button>
+        </li>)}
+      </ul>
+      {error && <p className="admin-form-error" role="alert">{error}</p>}
+    </div>
+  </section>;
+}
+
 function record(value: unknown): Record<string, unknown> { return value !== null && typeof value === "object" ? value as Record<string, unknown> : {}; }
 function gameForTarget(target: string): GameId | null {
   return (["wake", "offwork", "luck"] as const).find(id => target === id || target === `game:${id}` || target === `game/${id}`) ?? null;
+}
+function targetName(target: string): string {
+  const game = target.startsWith("switch:") ? target.slice(7) : null;
+  return isSwitchGame(game) ? switchGameName(game) : target;
 }
 function changeSummary(change: AdminChange): string[] {
   const before = record(change.before); const after = record(change.after); const game = gameForTarget(change.target);
@@ -280,6 +321,8 @@ function changeSummary(change: AdminChange): string[] {
     add("weakPickup", "들어 올리는 힘", power); add("weakCarry", "옮기는 힘", power);
   } else if (change.target === "bingo") {
     add("wordCount", "단어 생성 개수", value => `${value ?? "—"}개`);
+  } else if (change.target.startsWith("switch:")) {
+    add("enabled", "운영", value => value === true ? "켜짐" : value === false ? "꺼짐" : "—");
   }
   return rows.length ? rows : ["적용 설정을 저장했어요."];
 }
@@ -288,8 +331,8 @@ function Changes({ changes }: { changes: AdminChange[] }) {
     {changes.length ? <ol>{changes.map(change => {
       const game = gameForTarget(change.target); const summary = changeSummary(change);
       return <li className="card" key={change.id}>
-        <div className="admin-change-heading"><strong>{game ? names[game] : change.target === "claw" ? "인형뽑기" : change.target === "bingo" ? "빙고" : change.target}</strong><time dateTime={change.createdAt}>{formatDateTime(change.createdAt)}</time></div>
-        <p className="admin-change-by">{honorific(change.adminName)} · {change.effectiveFrom.length === 10 ? `${shortDate(change.effectiveFrom)}부터 적용` : "다음 플레이부터 적용"}</p>
+        <div className="admin-change-heading"><strong>{game ? names[game] : change.target === "claw" ? "인형뽑기" : change.target === "bingo" ? "빙고" : targetName(change.target)}</strong><time dateTime={change.createdAt}>{formatDateTime(change.createdAt)}</time></div>
+        <p className="admin-change-by">{honorific(change.adminName)} · {change.effectiveFrom.length === 10 ? `${shortDate(change.effectiveFrom)}부터 적용` : change.target.startsWith("switch:") ? "바로 적용" : "다음 플레이부터 적용"}</p>
         <ul>{summary.map((line, index) => <li key={index}>{line}</li>)}</ul>
       </li>;
     })}</ol> : <div className="card admin-empty">아직 변경 기록이 없어요.</div>}
@@ -419,7 +462,7 @@ function NoticeCard({ disabled, onSend }: { disabled: boolean; onSend: (notice: 
   </section>;
 }
 
-export function Admin({ state, loading, error, onReload, onSaveGame, onSaveClaw, onSaveBingo, onSaveHoliday, onSetStockAi, onHideStockNews, onSendNotice, onPlayClaw, preview = false }: Props) {
+export function Admin({ state, loading, error, onReload, onSaveGame, onSaveClaw, onSaveBingo, onSaveSwitch, onSaveHoliday, onSetStockAi, onHideStockNews, onSendNotice, onPlayClaw, preview = false }: Props) {
   return <div className="admin-page">
     <header className="admin-heading"><span className="pill lavender">{preview ? "운영 화면 미리보기" : "운영자 전용"}</span><h1>운영</h1><p>게임 규칙을 확인하고 다음 판을 준비해요.</p></header>
     <div className="screen-body admin-body">
@@ -430,6 +473,7 @@ export function Admin({ state, loading, error, onReload, onSaveGame, onSaveClaw,
         <section className="admin-predictions" aria-label="예측 게임 운영"><div className="admin-section-heading"><h2>예측 게임</h2><span>{shortDate(state.today)} 기준</span></div>
           {state.games.map(game => <PredictionCard key={game.id} game={game} state={state} disabled={loading} onSave={onSaveGame} />)}
         </section>
+        <SwitchCard switches={state.switches} disabled={loading} onSave={onSaveSwitch} />
         <ClawCard config={state.claw} disabled={loading} onSave={onSaveClaw} onPlay={onPlayClaw} />
         <BingoCard config={state.bingo} disabled={loading} onSave={onSaveBingo} />
         <MarketHolidayCard state={state} disabled={loading} onSave={onSaveHoliday} />

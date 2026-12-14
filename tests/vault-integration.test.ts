@@ -1,0 +1,324 @@
+import { readFile, readdir } from 'node:fs/promises';
+import type { Miniflare } from 'miniflare';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createLocalD1 } from '../scripts/local-d1.mjs';
+import { isToastWorthy, notificationText } from '../shared/notifications';
+import { VAULT_RULES } from '../shared/balance';
+import { vaultStatsFor } from '../shared/vault';
+import { readBalances } from '../worker/balances';
+import { readNotificationSummary, readNotifications } from '../worker/notifications';
+import { advanceVault, readVaultSummary, vaultRoute } from '../worker/vault';
+
+type Database = Awaited<ReturnType<Miniflare['getD1Database']>>;
+let mf: Miniflare, db: Database;
+const migrations: string[][] = [];
+const DAY = '2026-12-21';
+const FIRST = DAY + ':1', SECOND = DAY + ':2';
+const HOUR = 3_600_000;
+const OPEN = Date.parse(DAY + 'T09:00:00+09:00');
+const CLOSE = OPEN + HOUR, AFTERNOON = OPEN + 6 * HOUR;
+const actor = (id: string) => ({ id, role: id === 'admin' ? 'admin' as const : 'player' as const });
+
+// Isolate the append-only ledger per test. Keep whole trigger bodies intact.
+beforeAll(async () => {
+  const files = (await readdir(new URL('../migrations/', import.meta.url))).filter(file => file.endsWith('.sql')).sort();
+  for (const file of files) {
+    const sql = await readFile(new URL(`../migrations/${file}`, import.meta.url), 'utf8');
+    const statements: string[] = [];
+    let statement = '';
+    for (const line of sql.split('\n').map(line => line.trim())) {
+      if (!line || line.startsWith('--')) continue;
+      statement += line + '\n';
+      if (line.endsWith(';') && (!/^CREATE TRIGGER\b/i.test(statement) || /\bEND;$/i.test(line))) {
+        statements.push(statement);
+        statement = '';
+      }
+    }
+    if (statement) throw new Error('Incomplete migration ' + file);
+    migrations.push(statements);
+  }
+});
+beforeEach(async () => {
+  mf = createLocalD1();
+  db = await mf.getD1Database('DB');
+  for (const statements of migrations) await db.batch(statements.map(sql => db.prepare(sql)));
+  await db.prepare(`INSERT INTO users (id, username, display_name, password_hash, role) VALUES
+    ('min','min','민','x','player'), ('siwon','siwon','시원','x','player'),
+    ('yeseo','yeseo','예서','x','player'), ('admin','admin','관리자','x','admin')`).run();
+});
+afterEach(async () => { await mf.dispose(); });
+
+// Freeze D1's conditional-write clock separately to test an in-flight submission at close.
+function d1(now: number): D1Database {
+  const binding = db as unknown as D1Database;
+  return {
+    prepare: (sql: string) => binding.prepare(sql.replaceAll("unixepoch('now') * 1000", String(now))),
+    batch: binding.batch.bind(binding),
+  } as D1Database;
+}
+const read = (id: string, now: number, before?: string) =>
+  vaultRoute(d1(now), actor(id), undefined, 'GET', undefined, new Date(now), before);
+const enter = (id: string, amount: unknown, now = OPEN, roundId = FIRST, dbNow = now) =>
+  vaultRoute(d1(dbNow), actor(id), 'enter', 'POST', { roundId, amount }, new Date(now));
+const tick = (now: number) => advanceVault(d1(now), new Date(now));
+const summary = (id: string, now: number) => readVaultSummary(d1(now), actor(id), new Date(now));
+const wallet = async (id: string) => (await readBalances(d1(OPEN), id)).gold;
+const fund = (id: string, amount: number) => db.prepare(`INSERT INTO ledger
+  (id, user_id, currency, amount, reason, reference, created_at) VALUES (?, ?, 'gold', ?, 'test', ?, ?)`)
+  .bind(crypto.randomUUID(), id, amount, crypto.randomUUID(), new Date(OPEN).toISOString()).run();
+const notifications = async (id: string, now: number) => (await readNotifications(d1(now), id, null, new Date(now))).notifications;
+const switchVault = (enabled: boolean) => db.prepare(`INSERT INTO game_switches (game_id, enabled, updated_at, updated_by)
+  VALUES ('vault', ?, ?, 'admin') ON CONFLICT(game_id) DO UPDATE SET enabled = excluded.enabled`).bind(enabled ? 1 : 0, new Date(OPEN).toISOString()).run();
+const payouts = async () => (await db.prepare("SELECT user_id, amount FROM ledger WHERE reference LIKE 'vault:%' ORDER BY user_id").all()).results;
+function seed(day = DAY, firstBase = 10_000, secondBase = 8_000) {
+  return db.prepare(`INSERT INTO vault_rounds (id, opens_at, closes_at, base) VALUES
+    (?, ?, ?, ?), (?, ?, ?, ?)`).bind(day + ':1', day + 'T00:00:00.000Z', day + 'T01:00:00.000Z', firstBase,
+    day + ':2', day + 'T06:00:00.000Z', day + 'T07:00:00.000Z', secondBase).run();
+}
+
+describe('금고 털기 in D1', () => {
+  it('persists one pair of secret hours per KST date, even on competing cron ticks', async () => {
+    const midnight = OPEN - 9 * HOUR;
+    await Promise.all([tick(midnight), tick(midnight), tick(midnight)]);
+    const schedule = async () => (await db.prepare('SELECT id, opens_at, closes_at, base FROM vault_rounds WHERE id LIKE ? ORDER BY id')
+      .bind(DAY + ':%').all<{ id: string; opens_at: string; closes_at: string; base: number }>()).results;
+    const rounds = await schedule();
+    expect(rounds.map(round => round.id)).toEqual([FIRST, SECOND]);
+    expect(Date.parse(rounds[1]!.opens_at) - Date.parse(rounds[0]!.opens_at)).toBeGreaterThanOrEqual(3 * HOUR);
+    for (const round of rounds) {
+      expect(Date.parse(round.opens_at) % HOUR).toBe(0);
+      expect(Date.parse(round.closes_at) - Date.parse(round.opens_at)).toBe(HOUR);
+      expect(round.base).toBeGreaterThanOrEqual(3_000);
+      expect(round.base).toBeLessThanOrEqual(10_000);
+      const hour = (Date.parse(round.opens_at) - midnight) / HOUR;
+      expect(hour).toBeGreaterThanOrEqual(9);
+      expect(hour).toBeLessThanOrEqual(22);
+    }
+    const view = await read('min', midnight);
+    expect(JSON.stringify(view)).not.toContain(rounds[1]!.opens_at);
+    expect(await schedule()).toEqual(rounds);
+  });
+
+  it('hides entries, counts and amounts until close, then reveals all choices even to spectators', async () => {
+    await seed();
+    expect((await read('min', OPEN - 1)).summary.open).toBeNull();
+    const spectator = await read('yeseo', OPEN);
+    expect(spectator.summary).toEqual({ open: { id: FIRST, opensAt: new Date(OPEN).toISOString(), closesAt: new Date(CLOSE).toISOString(),
+      base: 10_000, carry: 0, carries: 0, total: 10_000 }, mine: null, completedToday: 0, lastId: null });
+    const home = await summary('yeseo', OPEN);
+    expect((await enter('siwon', 0)).summary.mine).toBe(0);
+    expect((await enter('min', 2_731)).summary.mine).toBe(2_731);
+    expect(await read('yeseo', OPEN)).toEqual(spectator);
+    expect(await summary('yeseo', OPEN)).toEqual(home);
+    expect((await summary('siwon', OPEN)).mine).toBe(0);
+    expect((await read('admin', CLOSE - 1)).history).toEqual([]);
+    expect(await payouts()).toEqual([]);
+    const report = await read('yeseo', CLOSE);
+    expect(report.summary).toMatchObject({ open: null, completedToday: 1, lastId: FIRST });
+    expect(report.history[0]).toMatchObject({ id: FIRST, claimed: 2_731, paid: 2_731, failed: false, carryOut: 7_269 });
+    expect(report.history[0]!.entries).toHaveLength(2);
+    expect(report.history[0]!.entries).toEqual(expect.arrayContaining([
+      { userId: 'min', displayName: '민', amount: 2_731, payout: 2_731, arrested: false },
+      { userId: 'siwon', displayName: '시원', amount: 0, payout: 0, arrested: false },
+    ]));
+    expect((await read('siwon', CLOSE)).stats).toMatchObject({ played: 1, zero: 1, earned: 0 });
+    expect(report.stats.played).toBe(0);
+    expect((await read('yeseo', AFTERNOON)).summary.open).toMatchObject({ id: SECOND, carry: 7_269, carries: 1, total: 15_269 });
+  });
+
+  it('rejects invalid choices, stale rounds and a late database write, without consuming the turn', async () => {
+    await seed();
+    await expect(enter('admin', 0)).rejects.toMatchObject({ status: 403, code: 'CANNOT_PLAY' });
+    for (const amount of [-1, 1.5, '10', null, true, VAULT_RULES.maxAmount + 1]) {
+      await expect(enter('min', amount)).rejects.toMatchObject({ status: 400, code: 'INVALID_AMOUNT' });
+    }
+    await expect(enter('min', 1, OPEN, SECOND)).rejects.toMatchObject({ status: 409, code: 'VAULT_CLOSED' });
+    await expect(enter('siwon', 1, CLOSE - 1, FIRST, CLOSE)).rejects.toMatchObject({ status: 409, code: 'VAULT_CLOSED' });
+    expect((await enter('min', 10_000, CLOSE - 1)).summary.mine).toBe(10_000);
+    await expect(enter('siwon', 1, CLOSE)).rejects.toMatchObject({ status: 409, code: 'VAULT_CLOSED' });
+    expect((await read('min', CLOSE)).history[0]).toMatchObject({ paid: 10_000, carryOut: 0 });
+    expect(await wallet('min')).toBe(10_000);
+  });
+
+  it('seals exactly one choice, accepts a lost-response retry and rejects edits or concurrent replacements', async () => {
+    await seed();
+    const choices = await Promise.allSettled([enter('min', 2_500), enter('min', 5_000)]);
+    expect(choices.filter(choice => choice.status === 'fulfilled')).toHaveLength(1);
+    expect(choices.find(choice => choice.status === 'rejected')).toMatchObject({ reason: { code: 'ALREADY_ENTERED' } });
+    const sealed = (await read('min', OPEN)).summary.mine!;
+    expect([2_500, 5_000]).toContain(sealed);
+    expect((await enter('min', sealed)).summary.mine).toBe(sealed);
+    await expect(enter('min', 0)).rejects.toMatchObject({ status: 409, code: 'ALREADY_ENTERED' });
+    expect((await read('min', CLOSE)).history[0]!.entries).toHaveLength(1);
+    expect(await wallet('min')).toBe(sealed);
+  });
+
+  it('charges a 500G fine once, protects low balances and excludes arrests and fines from the pot', async () => {
+    await seed();
+    await fund('min', 500);
+    await fund('siwon', 499);
+    await expect(enter('siwon', 10_001)).rejects.toMatchObject({ status: 409, code: 'INSUFFICIENT_GOLD' });
+    await enter('siwon', 3_000);
+    await Promise.all([enter('min', 10_001), enter('min', 10_001)]);
+    expect(await wallet('min')).toBe(0);
+    await enter('yeseo', 2_000);
+    const result = await read('min', CLOSE);
+    expect(result.history[0]).toMatchObject({ failed: false, paid: 5_000, claimed: 5_000, carryOut: 5_000 });
+    expect(result.history[0]!.entries.find(entry => entry.userId === 'min')).toMatchObject({ arrested: true, amount: 10_001, payout: 0 });
+    expect(result.stats).toMatchObject({ played: 1, arrests: 1, fines: 500, earned: 0 });
+    expect(await payouts()).toEqual([{ user_id: 'min', amount: -500 }, { user_id: 'siwon', amount: 3_000 }, { user_id: 'yeseo', amount: 2_000 }]);
+    expect(await wallet('siwon')).toBe(3_499);
+  });
+
+  it('keeps the turn available if charging a fine fails and refuses an inactive player', async () => {
+    await seed();
+    await fund('min', 500);
+    await db.prepare(`CREATE TRIGGER fail_fine BEFORE INSERT ON ledger WHEN NEW.amount = -500
+      BEGIN SELECT RAISE(ABORT, 'fail vault fine'); END;`).run();
+    await expect(enter('min', 10_001)).rejects.toThrow('fail vault fine');
+    expect(await wallet('min')).toBe(500);
+    expect((await summary('min', OPEN)).mine).toBeNull();
+    expect((await enter('min', 1)).summary.mine).toBe(1);
+    await db.prepare("UPDATE users SET active = 0 WHERE id = 'siwon'").run();
+    await expect(enter('siwon', 0)).rejects.toMatchObject({ status: 403, code: 'CANNOT_PLAY' });
+  });
+
+  it('rolls a 1G failure and unvisited rounds across midnight three times at most, then empties the golden vault', async () => {
+    await seed(DAY, 10_000, 10_000);
+    await seed('2026-12-22', 10_000, 10_000);
+    await seed('2026-12-23', 6_000, 10_000);
+    await enter('min', 10_000);
+    await enter('siwon', 1);
+    // No cron or visitor from the first hour until the fourth vault opens.
+    const golden = AFTERNOON + 24 * HOUR;
+    await tick(golden);
+    const { summary, history, stats } = await read('min', golden);
+    expect(history).toMatchObject([
+      { id: '2026-12-22:1', entries: [], carry: 20_000, carries: 2, total: 30_000, carryOut: 30_000, expired: 0, paid: 0 },
+      { id: SECOND, entries: [], carry: 10_000, carries: 1, total: 20_000, carryOut: 20_000, expired: 0, paid: 0 },
+      { id: FIRST, failed: true, claimed: 10_001, paid: 0, carry: 0, carries: 0, carryOut: 10_000, expired: 0 },
+    ]);
+    expect(stats).toMatchObject({ failures: 1, fines: 0, earned: 0 });
+    expect(await payouts()).toEqual([]);
+    expect(summary.open).toMatchObject({ id: '2026-12-22:2', base: 10_000, carry: 30_000, carries: 3, total: 40_000 });
+    const notice = (await notifications('yeseo', golden))[0]!;
+    expect(notice.payload).toMatchObject({ kind: 'vault', event: 'open', total: 40_000, carry: 30_000, carries: 3 });
+    expect(notificationText(notice, name => name).title).toContain('황금 금고');
+    // Whatever stays in the third rollover is gone: the next vault starts from its own base.
+    await enter('min', 39_999, golden, summary.open!.id);
+    const next = golden + 18 * HOUR;
+    const winner = await read('min', next);
+    expect(winner.stats).toMatchObject({ played: 2, wins: 1, best: 39_999, earned: 39_999 });
+    expect(winner.history[0]).toMatchObject({ id: '2026-12-22:2', paid: 39_999, carryOut: 0, expired: 1 });
+    expect(winner.summary.open).toMatchObject({ id: '2026-12-23:1', base: 6_000, carry: 0, carries: 0, total: 6_000 });
+    expect(await wallet('min')).toBe(39_999);
+    expect((await read('admin', next, SECOND)).history.map(round => round.id)).toEqual([FIRST]);
+  });
+
+  it('skips a vault that comes due while the game is switched off, keeping the carry for the next one', async () => {
+    await seed();
+    await seed('2026-12-22', 5_000);
+    await enter('min', 3_000);
+    await switchVault(false);
+    // The open vault still settles; the afternoon one never opens.
+    await tick(CLOSE);
+    expect(await wallet('min')).toBe(3_000);
+    await tick(AFTERNOON);
+    const off = await read('yeseo', AFTERNOON);
+    expect(off.summary).toEqual({ open: null, mine: null, completedToday: 1, lastId: FIRST });
+    expect(off.history.map(round => round.id)).toEqual([FIRST]);
+    expect((await notifications('yeseo', AFTERNOON)).map(n => n.payload)).toMatchObject([{ event: 'open', roundId: FIRST }]);
+    await expect(enter('siwon', 0, AFTERNOON, SECOND)).rejects.toMatchObject({ status: 409, code: 'VAULT_CLOSED' });
+    await switchVault(true);
+    // Switching back on does not reopen it. The next vault takes up the 7,000G left in the first.
+    expect((await read('yeseo', AFTERNOON + 1)).summary.open).toBeNull();
+    const tomorrow = OPEN + 24 * HOUR;
+    const back = await read('yeseo', tomorrow);
+    expect(back.summary).toMatchObject({ open: { id: '2026-12-22:1', base: 5_000, carry: 7_000, carries: 1, total: 12_000 }, completedToday: 0, lastId: FIRST });
+    expect(back.history.map(round => round.id)).toEqual([FIRST]);
+    expect((await db.prepare('SELECT skipped FROM vault_rounds WHERE id = ?').bind(SECOND).first<number>('skipped'))).toBe(1);
+  });
+
+  it('settles payouts and notifications atomically, including overlapping cron ticks and history reads', async () => {
+    await seed();
+    await Promise.all([tick(OPEN), tick(OPEN)]);
+    const { recent } = await readNotificationSummary(d1(OPEN), 'yeseo', new Date(OPEN));
+    expect(recent).toMatchObject([{ payload: { kind: 'vault', event: 'open', total: 10_000 } }]);
+    expect(isToastWorthy(recent[0]!, 'yeseo', OPEN)).toBe(true);
+    await enter('min', 4_000);
+    await enter('siwon', 6_000);
+    await db.prepare(`CREATE TRIGGER fail_vault_notice BEFORE INSERT ON notifications WHEN NEW.user_id = 'siwon'
+      BEGIN SELECT RAISE(ABORT, 'fail vault notice'); END;`).run();
+    await expect(tick(CLOSE)).rejects.toThrow('fail vault notice');
+    expect(await payouts()).toEqual([]);
+    expect(await wallet('min')).toBe(0);
+    expect(await notifications('min', CLOSE)).toHaveLength(1);
+    await db.prepare('DROP TRIGGER fail_vault_notice').run();
+    await Promise.all([tick(CLOSE), tick(CLOSE), read('yeseo', CLOSE)]);
+    expect((await readNotificationSummary(d1(CLOSE), 'min', new Date(CLOSE))).recent)
+      .toMatchObject([{ payload: { kind: 'vault', event: 'result', roundId: FIRST } }]);
+    expect((await readNotificationSummary(d1(CLOSE), 'yeseo', new Date(CLOSE))).recent).toEqual([]);
+    await tick(CLOSE + HOUR);
+    expect(await payouts()).toEqual([{ user_id: 'min', amount: 4_000 }, { user_id: 'siwon', amount: 6_000 }]);
+    expect((await read('min', CLOSE + HOUR)).stats).toMatchObject({ wins: 1, earned: 4_000, best: 4_000 });
+    for (const id of ['min', 'siwon', 'yeseo']) {
+      const news = await notifications(id, CLOSE + HOUR);
+      expect(news.map(n => n.payload)).toMatchObject(id === 'yeseo'
+        ? [{ kind: 'vault', event: 'open' }]
+        : [{ kind: 'vault', event: 'result' }, { kind: 'vault', event: 'open' }]);
+      for (const notification of news) expect(notificationText(notification, name => name).link).toContain('#/play/vault');
+    }
+  });
+
+  it('matches full personal records across pages, never counting active choices or paying for badges', async () => {
+    const players = ['min', 'siwon', 'yeseo'];
+    for (const id of players) await fund(id, 2_000);
+    // The longest run of 0G crosses the 8-report page boundary. Absent
+    // readers and the other players' arrests have distinct effects on records.
+    const choices = [
+      [1], [0], [], [0], [0, 0], [0, 'all'], [0, 'over'], [0], ['all', 0], ['all'], ['all', 1, 'over'], ['over', 'all', 1],
+    ];
+    for (const [i, group] of choices.entries()) {
+      const at = OPEN + (24 * Math.floor(i / 2) + (i % 2) * 6) * HOUR;
+      if (i % 2 === 0) await seed(new Date(at).toISOString().slice(0, 10));
+      const { open } = await summary('min', at);
+      const before = (await read('min', at)).stats;
+      for (const [index, choice] of group.entries()) {
+        const amount = choice === 'all' ? open!.total : choice === 'over' ? open!.total + 1 : choice;
+        await enter(players[index]!, amount, at, open!.id);
+      }
+      expect((await read('min', at)).stats).toEqual(before);
+    }
+    const end = AFTERNOON + (5 * 24 + 1) * HOUR;
+    for (const id of [...players, 'admin']) {
+      const recent = await read(id, end), older = await read(id, end, recent.nextBefore!);
+      expect(older.stats).toEqual(recent.stats);
+      const expected = vaultStatsFor([...recent.history, ...older.history], id);
+      expect(recent.stats).toEqual(expected);
+      expect(await wallet(id)).toBe(id === 'admin' ? 0 : 2_000 + expected.earned - expected.fines);
+    }
+    expect((await read('min', end)).stats).toMatchObject({
+      soloJackpot: 1, teamPerfect: 2, greedy: 1, tinyWin: 1, missedByOne: 1, timid: 4, zeroStreak: 6,
+    });
+  });
+
+  it('recovers missed KST days in order and pages settled reports without replaying stale opening notices', async () => {
+    await seed();
+    const late = Date.parse('2026-12-26T23:30:00+09:00');
+    const page = await read('min', late);
+    expect(page.nextBefore).toBe(page.history.at(-1)!.id);
+    const next = await read('min', late, page.nextBefore!);
+    expect(next.nextBefore).toBeNull();
+    const all = page.history.concat(next.history).reverse();
+    expect(all).toHaveLength(12);
+    for (const [i, round] of all.entries()) {
+      expect(round.id).toBe(`2026-12-${21 + Math.floor(i / 2)}:${i % 2 + 1}`);
+      expect(round.carry).toBe(i ? all[i - 1]!.carryOut : 0);
+      // Unclaimed pots roll over three times, then the golden vault empties.
+      expect(round.carries).toBe(i % 4);
+      expect(round.expired).toBe(i % 4 === 3 ? round.total : 0);
+      expect(round.entries).toEqual([]);
+    }
+    expect(await notifications('min', late)).toEqual([]);
+  });
+});

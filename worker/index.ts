@@ -22,6 +22,9 @@ import { BingoError, bingoRoute, readAdminBingoConfig, readBingoSummary, saveAdm
 import { openaiBingoWords } from './bingo-ai';
 import { ToiletError, readToiletSummary, toiletRoute } from './toilet';
 import { MalatangError, malatangRoute, readMalatangSummary, settleDueMalatang } from './malatang';
+import { advanceVault, readVaultSummary, VaultError, vaultRoute } from './vault';
+import { GameSwitchError, isGameOff, readGameSwitches, readGamesOff, saveGameSwitch } from './game-switches';
+import { GAME_OFF_MESSAGE, blockedWhileOff } from '../shared/game-switches';
 import { ClawError, getClawState, getClawSummary, purchaseClawCoins, playClaw, readAdminClawConfig, saveAdminClawConfig } from './claw';
 import { LaunchGiftError, getLaunchGiftState, claimLaunchGift } from './launch-gift';
 import { ProfileError, updateProfile, uploadProfilePhoto, deleteProfilePhoto, readProfilePhoto } from './profile';
@@ -481,6 +484,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
   // Complete payments before reading balances and weekly rankings in parallel.
   await settlePublishedRounds(env.DB, now);
   await settleDueLotto(env.DB, now);
+  const vault = await readVaultSummary(env.DB, user, now);
   // Keep inactive authors' names available while excluding them from current
   // participants/standings. Historical result participants are read separately.
   const profiles = env.DB.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.active, u.character,
@@ -492,7 +496,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
     FROM users u LEFT JOIN user_photos p ON p.user_id = u.id LEFT JOIN user_balances b ON b.user_id = u.id ${EQUIPPED_TAG_JOIN}
     WHERE (u.role = 'player' AND u.active = 1) OR u.id = ? OR u.username IN (?, ?, ?) ORDER BY u.username`)
     .bind(weekStart(now), user.id, ...GAME_IDS.map(id => GAME_RULES[id].author)).all<BootstrapProfile>().then(result => result.results);
-  const [roster, games, ledger, dailyScores, attendance, kuji, catchmind, claw, freethrow, santa, subway, arcade, bingo, toilet, malatang, dailyFree, launchGift, notifications, lottoNotice, rankResults, stock] = await Promise.all([
+  const [roster, games, ledger, dailyScores, attendance, kuji, catchmind, claw, freethrow, santa, subway, arcade, bingo, toilet, malatang, dailyFree, launchGift, notifications, lottoNotice, rankResults, stock, gamesOff] = await Promise.all([
     profiles,
     readGames(env.DB, user, GAME_IDS, now, profiles),
     includeHistory ? env.DB.prepare('SELECT id, currency, amount, reason, created_at AS createdAt FROM ledger WHERE user_id = ? ORDER BY created_at DESC LIMIT 50').bind(user.id).all<LedgerEntry>() : null,
@@ -515,6 +519,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
     readRankResults(env.DB, user, now),
     // Until the seed secret is configured the market cannot run; the tile says "준비 중".
     FEATURES.stock && env.STOCK_SEED_SECRET ? readStockHome(env.DB, user, now.getTime()) : null,
+    readGamesOff(env.DB),
   ]);
   const viewer = roster.find(player => player.id === user.id);
   const players = roster.filter(player => player.role === 'player' && player.active === 1)
@@ -523,8 +528,8 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
       character: player.character ?? defaultCharacter(player.username), photoVersion: player.photo_version, weeklyScore: player.weeklyScore, tag: tagOf(player) }));
   const summary: BootstrapSummary = { user: userView(user, viewer), players, games, attendance,
     inventory: { lottoTickets: viewer?.lottoTickets ?? 0, speettoTickets: viewer?.speettoTickets ?? 0, tagTickets: viewer?.tagTickets ?? 0 }, dailyFree,
-    kuji, lottoNotice, catchmind, claw, freethrow, santa, subway, arcade, bingo, toilet, malatang, launchGift, notifications, noticesRead: parseNoticesRead(user.notices_read_json),
-    rankResults, stock, serverTime: now.toISOString(), timeZone: TIME_ZONE };
+    kuji, lottoNotice, catchmind, claw, freethrow, santa, subway, arcade, bingo, vault, toilet, malatang, launchGift, notifications, noticesRead: parseNoticesRead(user.notices_read_json),
+    rankResults, stock, gamesOff, serverTime: now.toISOString(), timeZone: TIME_ZONE };
   return ledger && dailyScores ? { ...summary, ledger: ledger.results, dailyScores } : summary;
 }
 async function rejectGameWrite(db: D1Database, id: GameId, date: string, code: string, message: string): Promise<never> {
@@ -639,9 +644,9 @@ async function mutateGame(request: Request, env: Env, user: UserRow, id: GameId,
 }
 async function adminState(env: Env, now: Date): Promise<AdminState> {
   const db = env.DB;
-  const [games, claw, bingo, changes, marketHolidays, ai, stockNews] = await Promise.all([readAdminGames(db, now), readAdminClawConfig(db), readAdminBingoConfig(db), readAdminChanges(db),
+  const [games, claw, bingo, switches, changes, marketHolidays, ai, stockNews] = await Promise.all([readAdminGames(db, now), readAdminClawConfig(db), readAdminBingoConfig(db), readGameSwitches(db), readAdminChanges(db),
     readMarketHolidays(db, now.getTime()), readAiStatus(db, kstDate(now), { anthropic: !!env.ANTHROPIC_API_KEY, openai: !!env.OPENAI_API_KEY }), readAdminStockNews(db, now.getTime())]);
-  return { today: kstDate(now), tomorrow: kstDate(new Date(now.getTime() + 86_400_000)), games, claw, bingo, changes, marketHolidays,
+  return { today: kstDate(now), tomorrow: kstDate(new Date(now.getTime() + 86_400_000)), games, claw, bingo, switches, changes, marketHolidays,
     stock: { ai, news: stockNews }, serverTime: now.toISOString() };
 }
 async function api(request: Request, env: Env, context: ExecutionContext): Promise<Response> {
@@ -658,7 +663,7 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
   const user = await requireUser(request, env, now.getTime());
   const expectedUserId = request.headers.get('X-Expected-User-Id');
   const needsAccount = (request.method === 'POST' && (
-    url.pathname.startsWith('/api/shop/') || url.pathname.startsWith('/api/me/nickname-tag/') || url.pathname === '/api/mystery/runs'
+    url.pathname.startsWith('/api/shop/') || url.pathname.startsWith('/api/me/nickname-tag/') || url.pathname === '/api/mystery/runs' || url.pathname === '/api/vault/enter'
   )) || (request.method === 'PUT' && url.pathname === '/api/me/nickname-tag');
   if ((needsAccount || expectedUserId !== null) && expectedUserId !== user.id) {
     throw new HttpError(409, 'ACCOUNT_CHANGED', '현재 로그인한 계정을 확인하려면 화면을 새로고침해 주세요.');
@@ -703,6 +708,14 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
       await saveAdminBingoConfig(env.DB, admin, input, new Date());
       return json(await adminState(env, new Date()));
     }
+    const switchMatch = /^\/api\/admin\/game-switches\/([a-z]{1,32})$/.exec(url.pathname);
+    if (switchMatch) {
+      if (request.method !== 'PUT') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+      const input = await body(request);
+      if (input.expectedUserId !== undefined && input.expectedUserId !== user.id) throw new HttpError(409, 'ACCOUNT_CHANGED', '로그인한 계정이 바뀌었어요. 화면을 새로고침해 주세요.');
+      await saveGameSwitch(env.DB, admin, switchMatch[1], input, new Date());
+      return json(await adminState(env, new Date()));
+    }
     if (url.pathname === '/api/admin/notifications') {
       if (request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
       await sendAdminNotification(env.DB, admin, await body(request), now);
@@ -740,6 +753,10 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     }
     throw new HttpError(404, 'NOT_FOUND', '요청한 운영 기능이 없어요.');
   }
+  // A game the operator switched off takes no new play from players. Reading
+  // it stays possible, and a set or run already under way can still be closed.
+  const paused = user.role === 'admin' ? null : blockedWhileOff(url.pathname, request.method);
+  if (paused && await isGameOff(env.DB, paused)) throw new HttpError(409, 'GAME_PAUSED', GAME_OFF_MESSAGE);
   if (url.pathname === '/api/me/password') {
     if (request.method !== 'PUT') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
     return changePassword(request, env, user);
@@ -854,6 +871,11 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     return json(await (arcadeMatch[2] === 'sets'
       ? startArcadeSet(env.DB, game, user, input, now.getTime())
       : finishArcadeSet(env.DB, game, user, input, now.getTime())));
+  }
+  if (url.pathname === '/api/vault' || url.pathname === '/api/vault/enter') {
+    const action = url.pathname === '/api/vault/enter' ? 'enter' : undefined;
+    const input = request.method === 'POST' ? await body(request) : undefined;
+    return json(await vaultRoute(env.DB, user, action, request.method, input, new Date(), url.searchParams.get('before')));
   }
   const bingoMatch = /^\/api\/bingo(?:\/([a-z]+))?$/.exec(url.pathname);
   if (bingoMatch) {
@@ -1063,6 +1085,8 @@ export default {
     // Every run, not only the first after midnight: a failed or missed payout
     // is retried ten minutes later, and a quiet run is one indexed read.
     context.waitUntil(settleRankingsAfterPredictions(env.DB, at));
+    // Every whole hour falls on this cron. Later ticks repair a missed opening or payout.
+    context.waitUntil(advanceVault(env.DB, at));
     // The day's bowls are weighed at 18:00 even if nobody opens the game.
     context.waitUntil(settleDueMalatang(env.DB, at).catch(error => {
       console.error('Malatang weigh-in failed', error instanceof Error ? error.name : 'UnknownError');
@@ -1079,7 +1103,7 @@ export default {
     if (path !== '/api' && !path.startsWith('/api/')) return env.ASSETS.fetch(request);
     try { return await api(request, env, context); }
     catch (error) {
-      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof ArcadeError || error instanceof BingoError || error instanceof ToiletError || error instanceof MalatangError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': '900' } : undefined);
+      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof GameSwitchError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof ArcadeError || error instanceof BingoError || error instanceof VaultError || error instanceof ToiletError || error instanceof MalatangError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': '900' } : undefined);
       console.error('API request failed', error instanceof Error ? error.name : 'UnknownError');
       return json({ error: { code: 'INTERNAL_ERROR', message: '잠시 문제가 생겼어요. 다시 시도해 주세요.' } }, 500);
     }

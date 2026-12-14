@@ -1,4 +1,5 @@
 import type { StockHomeSummary } from './stock-types';
+import type { VaultSummary } from './vault';
 import type { ArtKey } from './characters';
 import type { KUJI_RULES, SPEETTO_RULES, SLOT_RULES } from './balance';
 import type { Board, Doll, AttemptResult } from './claw-physics';
@@ -7,6 +8,7 @@ import type { RankingPeriod, ScoreGame } from './ranking-periods';
 import type { NicknameTagGrade } from './nickname-tags';
 import type { MalatangEvent, MalatangHint, MalatangLayer, MalatangMode, MalatangPhase, MalatangUnitWeight } from './malatang';
 
+import type { SwitchGame } from './game-switches';
 export type GameId = 'wake' | 'offwork' | 'luck';
 export type Role = 'player' | 'admin';
 export interface PhotoMetadata { url: string; version: number }
@@ -106,6 +108,7 @@ export interface BootstrapResponse {
   /** Curling and penalty home tiles. */
   arcade: { curling: ArcadeSummary; penalty: ArcadeSummary };
   bingo: BingoSummary;
+  vault: VaultSummary;
   toilet: ToiletSummary;
   malatang: MalatangSummary;
   /** Today's free uses left; each item's 이용권 count adds them to owned tickets. */
@@ -118,6 +121,8 @@ export interface BootstrapResponse {
   rankResults: RankResult[];
   /** Home tile summary; null while the stock market is not open to players. */
   stock: StockHomeSummary | null;
+  /** Games the operator has switched off (shared/game-switches.ts). */
+  gamesOff: SwitchGame[];
   serverTime: string;
   timeZone: 'Asia/Seoul';
 }

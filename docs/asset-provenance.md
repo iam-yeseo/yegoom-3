@@ -363,3 +363,9 @@ sh scripts/prepare-mystery-s3.sh ../generated_images/mystery-s3
 ```
 
 재생 버튼과 선택 듣기의 소리는 `public/mystery/audio/`의 ElevenLabs 효과음을 이어 붙여 들려준다. 출처와 변환 방법은 [게임 음원 출처](sound-sources.md)에 있다. 모든 조사에 글로 읽을 수 있는 설명이 함께 있다.
+
+## 금고 털기 (2026-12-14)
+
+`public/vault/`의 일반·황금·잠긴 금고와 너구리의 두 표정은 Codex 내장 이미지 생성 도구로 만든 투명 PNG를 WebP로 변환했다. 목록 아이콘은 웃는 너구리를 축소했다. [그림별 프롬프트와 해상도](vault-image-prompts.md)에 원본과 변환 내역을 기록했다.
+
+배경음악 〈살금살금 예굼은행〉과 효과음 7개는 ElevenLabs로 생성했다. [게임 음원 출처](sound-sources.md)에 용도와 편집 방법을 기록했다.

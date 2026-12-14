@@ -964,6 +964,13 @@
 .market-state.open i {
   background: #4fb892;
 }
+.solo-tile.paused .solo-icon {
+  filter: grayscale(0.7);
+  opacity: 0.6;
+}
+.solo-tile.paused .solo-text small {
+  color: #ada4b3;
+}
 .santa-tile {
   position: relative;
 }

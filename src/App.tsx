@@ -22,13 +22,15 @@ import type {
 } from "../shared/types";
 import { normalizeNickname } from "../shared/profile";
 import type { AdminState, AdminBingoConfig, AdminClawConfig, PredictionRules } from "../shared/admin";
-import { createAdminPreview, savePreviewGame, savePreviewClaw, savePreviewBingo } from "./admin-preview";
+import { createAdminPreview, savePreviewGame, savePreviewClaw, savePreviewBingo, savePreviewSwitch } from "./admin-preview";
+import { SWITCH_GAMES, isSwitchGame, switchGameName, type SwitchGame } from "../shared/game-switches";
+import { GameOff } from "./components/GameOff";
 import { NotificationToast } from "./NotificationToast";
 import { unreadNoticeCount } from "../shared/notices";
 import { NOTICES_PATH } from "./screens/notices-path";
 import { previewNotificationSummary } from "./notifications-preview";
 import { FEATURES } from "../shared/balance";
-import { ApiFailure, api } from "./api";
+import { ApiFailure, GAME_PAUSED_EVENT, api } from "./api";
 import { markLottoSeen, markViewedLottoDraw } from "./lotto-notice";
 import { anim } from "./motion";
 import { ProfileDirectoryProvider, CharacterProvider, CharacterSprite, TabBar, tabs, readLegacyCharacter, clearLegacyCharacter, choosePreviewCharacter } from "./components/UI";
@@ -41,6 +43,9 @@ import { previewFreeThrowSummary } from "./freethrow/summary";
 import { previewSantaSummary } from "./santa/summary";
 import { previewSubwaySummary } from "./subway/summary";
 import { previewArcadeSummary } from "./arcade/summary";
+import type { VaultResponse } from "../shared/vault";
+import type { VaultPreview } from "./vault/preview";
+import { previewVaultSummary } from "./vault/summary";
 import { previewBingoSummary } from "./bingo-preview";
 import { previewToiletSummary } from "./toilet-preview";
 import { previewMalatangSummary } from "./malatang-preview";
@@ -89,6 +94,7 @@ const Achievements = lazyScreen(() => import("./screens/Achievements").then(modu
 const Admin = lazyScreen(() => import("./screens/Admin").then(module => ({ default: module.Admin })));
 const Notifications = lazyScreen(() => import("./screens/Notifications").then(module => ({ default: module.Notifications })));
 const Claw = lazyScreen(() => import("./screens/Claw").then(module => ({ default: module.Claw })));
+const Vault = lazyScreen(() => import("./screens/Vault").then(module => ({ default: module.Vault })));
 const Bingo = lazyScreen(() => import("./screens/Bingo").then(module => ({ default: module.Bingo })));
 const Toilet = lazyScreen(() => import("./screens/Toilet").then(module => ({ default: module.Toilet })));
 const Malatang = lazyScreen(() => import("./screens/Malatang").then(module => ({ default: module.Malatang })));
@@ -131,7 +137,7 @@ const previewUser: User = {
 };
 const gameIds: GameId[] = ["wake", "offwork", "luck"];
 const emptyCatchmind: CatchmindSummary = { roundId: null, status: "idle", drawer: null, turn: null, wrongCount: 0, winner: null, winnerScored: false, answer: null };
-function previewHome(): HomeData {
+function previewHome(vault = previewVaultSummary()): HomeData {
   return {
     userId: previewUser.id,
     username: previewUser.username,
@@ -152,10 +158,12 @@ function previewHome(): HomeData {
     santa: previewSantaSummary(),
     subway: previewSubwaySummary(),
     arcade: { curling: previewArcadeSummary("curling"), penalty: previewArcadeSummary("penalty") },
+    vault,
     bingo: previewBingoSummary(),
     toilet: previewToiletSummary(),
     malatang: previewMalatangSummary(),
     lottoNotice: null,
+    gamesOff: [],
     unreadNotifications: previewNotificationSummary(previewUser.id).unread,
     serverTime: new Date().toISOString(),
   };
@@ -176,11 +184,13 @@ function homeData(data: BootstrapResponse): HomeData {
     santa: data.santa,
     subway: data.subway,
     arcade: data.arcade,
+    vault: data.vault,
     bingo: data.bingo,
     toilet: data.toilet,
     malatang: data.malatang,
     lottoNotice: data.lottoNotice,
     stock: data.stock,
+    gamesOff: data.gamesOff ?? [],
     unreadNotifications: data.notifications.unread,
     serverTime: data.serverTime,
   };
@@ -405,6 +415,7 @@ export default function App() {
   const [previewFreeThrow, setPreviewFreeThrow] = useState<{ summary: FreeThrowSummary; gold: number; score: number; ledger: LedgerEntry[] }>(() => ({ summary: previewFreeThrowSummary(), gold: 0, score: 0, ledger: [] }));
   const [previewSanta, setPreviewSanta] = useState<{ summary: SantaSummary; gold: number; score: number; ledger: LedgerEntry[] }>(() => ({ summary: previewSantaSummary(), gold: 0, score: 0, ledger: [] }));
   const [previewSubway, setPreviewSubway] = useState<{ summary: SubwaySummary; gold: number; ledger: LedgerEntry[] }>(() => ({ summary: previewSubwaySummary(), gold: 0, ledger: [] }));
+  const [previewVault, setPreviewVault] = useState<VaultPreview | null>(null);
   const [previewBingoState, setPreviewBingoState] = useState<{ summary: BingoSummary; score: number; ledger: LedgerEntry[] }>(() => ({ summary: previewBingoSummary(), score: 0, ledger: [] }));
   const [previewToiletState, setPreviewToiletState] = useState<{ summary: ToiletSummary; score: number; ledger: LedgerEntry[] }>(() => ({ summary: previewToiletSummary(), score: 0, ledger: [] }));
   const [previewMalatangState, setPreviewMalatangState] = useState<{ summary: MalatangSummary; score: number; gold: number; ledger: LedgerEntry[] }>(() => ({ summary: previewMalatangSummary(), score: 0, gold: 0, ledger: [] }));
@@ -531,6 +542,13 @@ export default function App() {
     };
   }, [refresh, demo]);
   useEffect(() => {
+    // The operator switched a game off while this screen was open: read which.
+    if (demo) return;
+    const paused = () => void refresh();
+    window.addEventListener(GAME_PAUSED_EVENT, paused);
+    return () => window.removeEventListener(GAME_PAUSED_EVENT, paused);
+  }, [refresh, demo]);
+  useEffect(() => {
     if (!demo && route === "/profile" && historyNeedsRefresh.current) void refresh();
   }, [demo, route, refresh]);
   useEffect(() => {
@@ -595,8 +613,9 @@ export default function App() {
   }, [stockBlocked, demo, route]);
   const gameId = path.match(/^\/game\/(wake|offwork|luck)$/)?.[1] as
     GameId | undefined;
-  const play = path.match(/^\/play\/(catchmind|kuji|claw|freethrow|santa|subway|curling|penalty|bingo|toilet|malatang|mystery)$/)?.[1] as
-    "catchmind" | "kuji" | "claw" | "freethrow" | "santa" | "subway" | "curling" | "penalty" | "bingo" | "toilet" | "malatang" | "mystery" | undefined;
+  const play = path.match(/^\/play\/(catchmind|kuji|claw|freethrow|santa|subway|curling|penalty|bingo|vault|toilet|malatang|mystery)$/)?.[1] as
+    "catchmind" | "kuji" | "claw" | "freethrow" | "santa" | "subway" | "curling" | "penalty" | "bingo" | "vault" | "toilet" | "malatang" | "mystery" | undefined;
+  const vaultReportId = path.match(/^\/play\/vault\/(\d{4}-\d{2}-\d{2}:[12])$/)?.[1];
   const stockId = path.match(/^\/stock\/([A-Z]{4})$/)?.[1];
   const go = (to: string) => {
     if (!FEATURES.stock && !demo && /^\/stock(?:\/|$)/.test(to)) { setStockNoticeOpen(true); return; }
@@ -815,6 +834,13 @@ export default function App() {
       setPreviewAdminState(next);
     } else await saveAdmin(owner => api.saveClawSettings(config, owner));
   }
+  async function saveAdminSwitch(game: SwitchGame, enabled: boolean) {
+    if (adminDemo) {
+      const next = savePreviewSwitch(previewAdminStateRef.current, game, enabled);
+      previewAdminStateRef.current = next;
+      setPreviewAdminState(next);
+    } else await saveAdmin(owner => api.saveGameSwitch(game, enabled, owner));
+  }
   async function saveAdminBingo(config: AdminBingoConfig) {
     if (adminDemo) {
       const next = savePreviewBingo(previewAdminStateRef.current, config);
@@ -834,11 +860,12 @@ export default function App() {
     void api.readNotices(ids).then(result => setData(current => current ? { ...current, noticesRead: result.noticesRead } : current), () => undefined);
   }, [demo]);
   const previewExtras = ARCADE_GAMES.map(game => previewArcade[game]);
-  const previewExtraGold = previewExtras.reduce((sum, extra) => sum + extra.gold, 0) + previewMalatangState.gold, previewExtraScore = previewExtras.reduce((sum, extra) => sum + extra.score, 0) + previewBingoState.score + previewToiletState.score + previewMalatangState.score;
+  const previewExtraGold = previewExtras.reduce((sum, extra) => sum + extra.gold, 0) + previewMalatangState.gold + (previewVault?.delta ?? 0), previewExtraScore = previewExtras.reduce((sum, extra) => sum + extra.score, 0) + previewBingoState.score + previewToiletState.score + previewMalatangState.score;
   const previewArcadeView = { curling: previewArcade.curling.summary, penalty: previewArcade.penalty.summary };
-  const view = demo ? { ...previewHome(), displayName: previewProfile.displayName, gold: previewShop.gold + previewAttendance.goldBonus + previewCatchmind.gold + previewClaw.gold + previewFreeThrow.gold + previewSanta.gold + previewSubway.gold + previewExtraGold + previewStock.gold + previewAchievementGold,
+  const view = demo ? { ...previewHome(previewVault?.summary), displayName: previewProfile.displayName, gold: previewShop.gold + previewAttendance.goldBonus + previewCatchmind.gold + previewClaw.gold + previewFreeThrow.gold + previewSanta.gold + previewSubway.gold + previewExtraGold + previewStock.gold + previewAchievementGold,
     catchmind: previewCatchmind.summary, claw: previewClaw.summary, freethrow: previewFreeThrow.summary, santa: previewSanta.summary, subway: previewSubway.summary, arcade: previewArcadeView, bingo: previewBingoState.summary, toilet: previewToiletState.summary, malatang: previewMalatangState.summary, lottoNotice: previewShop.lottoNotice, stock: previewStockHome(),
     ...(adminDemo ? { userId: "preview-admin", username: "preview-admin", displayName: "운영 미리보기", lottoNotice: null,
+      gamesOff: SWITCH_GAMES.filter(game => !previewAdminState.switches[game.id]).map(game => game.id),
       games: previewAdminState.games.map(game => previewGame(game.id, game.rules)),
       claw: { ...previewClaw.summary, coins: 0, freeCoins: 0, purchasedCoins: 0, isAdmin: true },
       freethrow: { ...previewFreeThrow.summary, available: false, played: false, completed: false, isAdmin: true },
@@ -870,6 +897,8 @@ export default function App() {
       return receipt;
     },
   };
+  const pausedTarget = vaultReportId ? "vault" : play;
+  const pausedGame = isSwitchGame(pausedTarget) && view?.gamesOff.includes(pausedTarget) ? pausedTarget : null;
   let content: React.ReactNode;
   if (!demo && loading) content = <Skeleton />;
   else if (!demo && !data)
@@ -904,7 +933,9 @@ export default function App() {
   else if (path === "/admin" && adminAllowed) content = <Admin key={adminDemo ? "preview-admin" : me.id}
     state={adminDemo ? previewAdminState : adminData?.owner === me.id ? adminData.state : null}
     loading={adminLoading} error={adminError} onReload={() => void reloadAdmin()}
-    onSaveGame={saveAdminGame} onSaveClaw={saveAdminClaw} onSaveBingo={saveAdminBingo} onSaveHoliday={saveAdminHoliday} onSetStockAi={setStockAi} onHideStockNews={hideStockNews} onSendNotice={sendNotice} onPlayClaw={() => go("/play/claw")} preview={adminDemo} />;
+    onSaveGame={saveAdminGame} onSaveClaw={saveAdminClaw} onSaveBingo={saveAdminBingo} onSaveSwitch={saveAdminSwitch} onSaveHoliday={saveAdminHoliday} onSetStockAi={setStockAi} onHideStockNews={hideStockNews} onSendNotice={sendNotice} onPlayClaw={() => go("/play/claw")} preview={adminDemo} />;
+  // A switched-off game is closed to players; the operator can still look in.
+  else if (pausedGame && me.role !== "admin") content = <GameOff title={switchGameName(pausedGame)} gold={me.gold} onBack={home} />;
   else if (play === "kuji") content = <Kuji onBack={home} />;
   else if (path === "/play/catchmind/gallery") content = <CatchmindGallery demo={demo} gold={me.gold} onBack={() => go("/play/catchmind")} />;
   else if (play === "catchmind") content = <Catchmind user={me} demo={demo} onBack={home} />;
@@ -921,6 +952,19 @@ export default function App() {
   // Saves are kept per player, and the preview's apart from them all.
   else if (play === "mystery") content = <Mystery key={demo ? "preview" : me.id} ownerKey={demo ? "preview" : me.id} demo={demo}
     viewer={{ username: me.username, displayName: me.displayName }} onBack={home} onRewarded={() => void refresh()} />;
+  else if (play === "vault" || vaultReportId) content = <Vault key={me.id} user={me} onBack={home} demo={demo}
+    reportId={vaultReportId}
+    preview={previewVault} onPreview={setPreviewVault} onRefresh={() => void refresh()}
+    onEnter={async (roundId, amount) => {
+      let receipt!: VaultResponse;
+      await mutate(() => api.vaultEnter(me.id, roundId, amount), next => {
+        receipt = next;
+        setData(current => current?.user.id === next.viewerId
+          ? { ...current, vault: next.summary, user: { ...current.user, gold: next.gold } } : current);
+      });
+      void refresh();
+      return receipt;
+    }} />;
   else if (play === "bingo") content = <Bingo user={me} demo={demo} onBack={home} onScored={() => void refresh()}
     onSummary={bingo => setData(current => current ? { ...current, bingo } : current)}
     onPreviewChange={(summary, score, ledger) => setPreviewBingoState({ summary, score, ledger })} />;
@@ -1012,7 +1056,7 @@ export default function App() {
           ? <Achievements key={demo ? "preview" : me.id} viewerId={me.id} client={demo ? previewAchievements : serverAchievements} />
           : <div className="screen-body stack">
             <TodayGames data={view} go={go} />
-            <SoloGames go={go} claw={view.claw} freethrow={view.freethrow} santa={view.santa} subway={view.subway} arcade={view.arcade} stock={view.stock} mystery={FEATURES.mystery || demo} />
+            <SoloGames go={go} claw={view.claw} freethrow={view.freethrow} santa={view.santa} subway={view.subway} arcade={view.arcade} stock={view.stock} mystery={FEATURES.mystery || demo} gamesOff={view.gamesOff} />
           </div>}
       </div>
     );
@@ -1045,7 +1089,7 @@ export default function App() {
         attendanceKey={view.attendanceKey}
         gold={me.gold}
         weeklyScore={me.weeklyScore}
-        ledger={demo ? [...previewShop.ledger, ...previewCatchmind.ledger, ...previewClaw.ledger, ...previewFreeThrow.ledger, ...previewSanta.ledger, ...previewSubway.ledger, ...previewExtras.flatMap(extra => extra.ledger), ...previewBingoState.ledger, ...previewToiletState.ledger, ...previewMalatangState.ledger, ...previewStock.ledger, ...previewLedger(previewAttendance.attendance)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : (data?.ledger ?? [])}
+        ledger={demo ? [...previewShop.ledger, ...previewCatchmind.ledger, ...previewClaw.ledger, ...previewFreeThrow.ledger, ...previewSanta.ledger, ...previewSubway.ledger, ...previewExtras.flatMap(extra => extra.ledger), ...(previewVault?.ledger ?? []), ...previewBingoState.ledger, ...previewToiletState.ledger, ...previewMalatangState.ledger, ...previewStock.ledger, ...previewLedger(previewAttendance.attendance)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : (data?.ledger ?? [])}
         others={view.players.map((p) => p.username).filter((u) => u !== view.username)}
         tagShopHref={demo ? "#/preview/shop/tag/inventory" : "#/shop/tag/inventory"}
         onBack={home}

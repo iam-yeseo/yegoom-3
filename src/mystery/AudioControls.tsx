@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { SoundIcon } from "../components/SoundIcon";
+import { MusicIcon, SoundIcon } from "../components/SoundIcon";
 import { createInvestigationSound, type Channel } from "./audio";
 
 const AudioSettings = createContext<{
@@ -27,11 +27,7 @@ export function AudioControls({ compact = false }: { compact?: boolean }) {
       const action = label + (on ? " 끄기" : " 켜기");
       return <button key={channel} type="button" className={compact ? "play-icon-button" : "mystery-chip-button"}
         data-on={on} aria-label={action} title={action} onClick={() => settings.toggle(channel)}>
-        {channel === "effects" ? <SoundIcon muted={!on} /> :
-          <svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" aria-hidden="true">
-            <path d="M9 18V6l11-3v12M9 10l11-3"/><ellipse cx="6" cy="18" rx="3" ry="2.5" fill="currentColor"/><ellipse cx="17" cy="15" rx="3" ry="2.5" fill="currentColor"/>
-            {!on && <path d="M3 3l18 18" />}
-          </svg>}
+        {channel === "effects" ? <SoundIcon muted={!on} /> : <MusicIcon muted={!on} />}
         {!compact && <span>{label} {on ? "켜짐" : "꺼짐"}</span>}
       </button>;
     })}
