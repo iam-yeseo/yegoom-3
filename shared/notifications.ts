@@ -16,7 +16,7 @@ export const NOTIFICATION_RULES = {
 } as const;
 
 import { subjectParticle } from './stock-news-templates';
-import { ACHIEVEMENT_BY_KEY, ACHIEVEMENTS_PATH } from './achievements';
+import { ACHIEVEMENT_BY_KEY, ACHIEVEMENTS_PATH, RETIRED_ACHIEVEMENT_TITLES } from './achievements';
 import { VAULT_RULES } from './balance';
 
 export type NotificationKind = 'lotto' | 'speetto' | 'rank' | 'game' | 'stock' | 'admin' | 'achievement';
@@ -30,7 +30,7 @@ export type NotificationPayload =
   | { kind: 'turn'; game: 'catchmind' | 'bingo' | 'bingo-lead' | 'toilet' }
   /** 변기 폭파 burst: the actor is who it burst on; points are the reader's. */
   | { kind: 'toilet'; half: 'am' | 'pm'; points: number }
-  /** 마라탕의 무게는? weigh-in: the reader's points and the gold 꼴찌가 쏜다 moved for them. */
+  /** 마라탕의 무게는? weigh-in. The game is closed; notices already sent still read, without a link. */
   | { kind: 'malatang'; date: string; status: 'settled' | 'void'; points: number; bet: number }
   | { kind: 'vault'; event: 'open'; roundId: string; total: number; carry: number; carries: number; closesAt: string }
   | { kind: 'vault'; event: 'result'; roundId: string }
@@ -107,9 +107,9 @@ export function notificationText(notification: AppNotification, name: (userId: s
         : { title: `${round} 변기가 터졌어요`, body: `${loser ? `${loser} 차례에 펑! ` : ''}살아남아서 +${payload.points}점`, link: '#/play/toilet', emoji: '🧻' };
     }
     case 'malatang': {
-      if (payload.status === 'void') return { title: '오늘 마라탕은 그릇이 모자라 무효예요', body: '그릇 값은 들어왔어요. 내일 다시 담아 주세요.', link: '#/play/malatang', emoji: '🥣' };
+      if (payload.status === 'void') return { title: '오늘 마라탕은 그릇이 모자라 무효예요', body: '그릇 값은 들어왔어요.', link: null, emoji: '🥣' };
       const bet = payload.bet < 0 ? ` · 꼴찌라서 마라탕값 ${gold(-payload.bet)}` : payload.bet > 0 ? ` · 1등이라 마라탕값 +${gold(payload.bet)}` : '';
-      return { title: '마라탕을 저울에 올렸어요', body: `${payload.points > 0 ? '+' : ''}${payload.points}점${bet}`, link: '#/play/malatang', emoji: '⚖️' };
+      return { title: '마라탕을 저울에 올렸어요', body: `${payload.points > 0 ? '+' : ''}${payload.points}점${bet}`, link: null, emoji: '⚖️' };
     }
     case 'vault': {
       if (payload.event === 'result') return { title: '금고 털기 사건 보고서가 도착했어요', body: '과연 다들 얼마를 챙겼을까요?', link: `#/play/vault/${payload.roundId}`, emoji: '📋' };
@@ -127,6 +127,8 @@ export function notificationText(notification: AppNotification, name: (userId: s
       return { title: payload.title, body: payload.body, link: null, emoji: '📣' };
     case 'achievement': {
       const definition = ACHIEVEMENT_BY_KEY.get(payload.key);
+      const retired = RETIRED_ACHIEVEMENT_TITLES[payload.key];
+      if (retired) return { title: `도전과제 달성! ${retired}`, body: '지금은 문을 닫은 게임의 도전과제예요.', link: null, emoji: '🏅' };
       return { title: `도전과제 달성! ${definition?.title ?? payload.key}`,
         body: definition ? `눌러서 ${gold(definition.reward)} 받기` : '눌러서 보상 받기', link: `#${ACHIEVEMENTS_PATH}`, emoji: '🏅' };
     }

@@ -15,6 +15,7 @@
 날짜는 main에 머지된 날(KST)입니다. 최신 순으로 적습니다.
 
 ### 2026-12-15
+- 〈마라탕의 무게는?〉 삭제, 〈붕어빵 타이쿤〉 저장·마감 문제 수정, 공통 작업 로그(`WORKLOG.md`) 추가 (#68)
 - 〈붕어빵 타이쿤〉 실험실과 영업 기록 추가 (#67)
 
 ### 2026-12-14
@@ -235,8 +236,6 @@ npm run deploy:check             # 원격 배포 없이 Worker 패키징 검사
 | `worker/bingo.ts`, `worker/bingo-ai.ts` | 빙고 판 상태·변경(버전 검사), OpenAI 단어 50개 생성 |
 | `src/screens/Toilet.tsx`, `src/toilet-preview.ts`, `shared/toilet.ts` | 변기 폭파 화면·서버 없는 미리보기, 판 시간대·순서·확률 |
 | `worker/toilet.ts` | 변기 폭파 판 상태·누르기(누른 횟수 검사)·정산 |
-| `src/screens/Malatang.tsx`, `src/malatang-preview.ts`, `shared/malatang.ts` | 마라탕의 무게는? 화면·서버 없는 미리보기, 재료·하루 판·점수 계산 |
-| `worker/malatang.ts` | 마라탕 그릇·예상·힌트, 18시 정산(골드·점수·꼴찌가 쏜다·민두래곤), 갤러리·도감 |
 | `src/components/DrawingCanvas.tsx`, `src/components/ColorPicker.tsx` | 그리기 도구·컬러 피커 |
 | `src/drawing.ts`, `src/color.ts` | 영역 채우기·HSV/HEX 변환 |
 | `src/screens/Kuji.tsx`, `src/screens/Shop.tsx` | 쿠지·데일리 로또·스피또·이용권 화면 |

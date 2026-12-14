@@ -73,12 +73,10 @@ const luckPhotoPath = (date: string, version: number) => `/api/games/luck/rounds
  * half day's round by its key with every active player and anyone it names (one
  * statement; the users table of four plus the round). The 초속 0cm tile reads
  * one indexed range of the player's last two hour slots (at most 2 rows). The
- * 마라탕 row reads today's bowls, the reader's guesses, the day's round and the
- * reader's result by their keys (one statement; the allowance covers four
- * bowls and three guesses). The 금고 털기 row reads today's two rounds,
+ * 금고 털기 row reads today's two rounds,
  * the reader's two choices and the latest settled and scheduled keys. The
  * operator's switches are one statement over at most one row per game. */
-const STOCK_HOME = { prepares: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, queries: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, bindingCalls: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, rowsRead: 12 + 2 + 12 + 2 + 4 + 14 + 6 + 2 + 10 + 6 + 13, rowsWritten: 0 } as const;
+const STOCK_HOME = { prepares: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, queries: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, bindingCalls: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, rowsRead: 12 + 2 + 12 + 2 + 4 + 14 + 6 + 2 + 6 + 13, rowsWritten: 0 } as const;
 const stockAllowance = (route: string, field: keyof typeof STOCK_HOME) => route.includes('bootstrap') ? STOCK_HOME[field] : 0;
 /** Every successful player write is followed by the achievement check of that
  * write's activity: one batch that reads the player and the rows they already

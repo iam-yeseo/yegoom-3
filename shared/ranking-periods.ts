@@ -18,7 +18,8 @@ export const SCORE_GAME_SHORT: Record<ScoreGame, string> = {
 };
 
 /** The game is read from the ledger reference prefix, never from reason text.
- * An unknown prefix keeps its stored reason as the label. */
+ * An unknown prefix keeps its stored reason as the label. `malatang` is a
+ * closed game: its name stays so the points it paid still read right. */
 export function scoreSource(reference: string, reason: string): { game: ScoreGame; label: string } {
   const prediction = /^score:(wake|offwork|luck):/.exec(reference)?.[1] as ScoreGame | undefined;
   if (prediction) return { game: prediction, label: SCORE_GAME_LABELS[prediction] };
