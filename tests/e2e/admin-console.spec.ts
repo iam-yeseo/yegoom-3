@@ -5,6 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import type { AdminState, PredictionRules } from '../../shared/admin';
 import type { BootstrapResponse, ClawResponse } from '../../shared/types';
+import { SWITCH_GAMES } from '../../shared/game-switches';
 
 const NOW = '2026-11-03T00:00:00Z'; // 09:00 KST, independent of every other suite.
 const ORIGIN = 'http://localhost:8793';
@@ -337,7 +338,8 @@ test('a real administrator switches a game off at once: players see it resting a
   await card.locator('.admin-card-toggle').click();
   const toggle = card.getByRole('switch', { name: '빙고 운영', exact: true });
   await expect(toggle).toBeChecked();
-  await expect(card.getByRole('switch')).toHaveCount(13);
+  await expect(card.getByRole('switch')).toHaveCount(SWITCH_GAMES.length);
+  await expect(card.getByRole('switch', { name: '[실험실] 붕어빵 타이쿤 운영', exact: true })).toBeChecked();
   await toggle.click();
   await expect(toggle).not.toBeChecked();
   await expect(card).toContainText('쉬는 중: 빙고');

@@ -24,6 +24,29 @@ async function open(page: Page) {
   await mkdir('docs/screenshots', { recursive: true });
 }
 
+test('the bungeo lab is marked on home and games, closes at 23:50 KST and reopens at midnight', async ({ page }) => {
+  const calls: string[] = [];
+  page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) calls.push(request.url()); });
+  await page.clock.setFixedTime(new Date('2026-12-14T14:49:00Z'));
+  await open(page);
+  const tile = page.locator('.solo-tile', { hasText: '붕어빵 타이쿤' });
+  await expect(tile).toContainText('실험실');
+  await expect(tile).toContainText('보상 없음');
+  await page.clock.setFixedTime(new Date('2026-12-14T14:50:00Z'));
+  await page.goto('/#/preview/games');
+  await expect(tile).toContainText('실험실');
+  await expect(tile).toContainText('자정에 다시 열어요');
+  await page.clock.setFixedTime(new Date('2026-12-14T15:00:00Z'));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(tile).toContainText('보상 없음');
+  await tile.click();
+  await expect(page).toHaveURL(/#\/preview\/play\/bungeo$/);
+  await expect(page.getByRole('navigation', { name: '주요 메뉴' })).toBeHidden();
+  await expect(page.getByRole('heading', { name: /붕어빵 타이쿤/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: '내 붕어빵 가게' })).toContainText('실험실 · 실제 골드·점수 보상 없음');
+  expect(calls).toEqual([]);
+});
+
 test('curling: the home tile opens the sheet, a direction is chosen and a swipe slides the stone', async ({ page }) => {
   await open(page);
   const tile = page.locator('.solo-tile', { hasText: '컬링' });

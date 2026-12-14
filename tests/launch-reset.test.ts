@@ -47,7 +47,9 @@ const preserved = ['users', 'sessions', 'd1_migrations', 'claw_config', 'user_ph
   // 금고 털기 rounds and sealed choices (0046).
   'vault_rounds', 'vault_entries',
   // The operator's game on/off switches (0047).
-  'game_switches'];
+  'game_switches',
+  // Lab checkpoints and per-slot reports (0048).
+  'bungeo_shops', 'bungeo_runs'];
 const appendOnly = ['ledger_no_update', 'ledger_no_delete', 'inventory_no_update', 'inventory_no_delete'];
 const now = Date.parse('2026-11-02T00:00:00Z');
 const token = 'ca'.repeat(32);
@@ -162,6 +164,8 @@ describe('launch reset in an isolated local D1', () => {
       db.prepare("INSERT INTO malatang_results (round_date, user_id, sight, bluff, points, best_bp, guessed_by, fooled) VALUES ('2026-12-04', 'min', 2, 0, 2, 6000, 0, 0)"),
       db.prepare("INSERT INTO vault_rounds (id, opens_at, closes_at, base, carry) VALUES ('2027-01-04:1', '2027-01-04T00:00:00.000Z', '2027-01-04T01:00:00.000Z', 3000, 0)"),
       db.prepare("INSERT INTO vault_entries (round_id, user_id, amount, entered_at) VALUES ('2027-01-04:1', 'min', 0, '2027-01-04T00:00:01.000Z')"),
+      db.prepare("INSERT INTO bungeo_shops (user_id, revision, profile_json, is_admin, request_id, request_hash, updated_at) VALUES ('min', 1, '{}', 0, 'req', 'hash', 1)"),
+      db.prepare("INSERT INTO bungeo_runs (user_id, slot, is_admin, started_at, finished_at, expired, elapsed, action_count, level, heat, mix, molds, visitors, stats_json) VALUES ('min', 0, 0, 1, 2, 0, 1, 0, 1, 1, 0, 4, 20, '{}')"),
       db.prepare("INSERT INTO game_switches (game_id, enabled, updated_at, updated_by) VALUES ('claw', 0, '2027-01-04T00:00:00.000Z', 'admin')"),
       db.prepare("INSERT INTO mystery_runs (user_id, episode_id, run_id, content_version, state_json, start_request_id, started_at, updated_at) VALUES ('min', 'ep01', '00000000-0000-4000-8000-000000000005', '2026-11-30.1', '{}', 'retained-mystery-request', '2026-11-30T03:00:00Z', '2026-11-30T03:00:00Z')"),
       db.prepare("INSERT INTO mystery_start_receipts (user_id, episode_id, request_id, run_id) SELECT user_id, episode_id, start_request_id, run_id FROM mystery_runs"),

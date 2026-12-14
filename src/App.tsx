@@ -95,6 +95,7 @@ const Admin = lazyScreen(() => import("./screens/Admin").then(module => ({ defau
 const Notifications = lazyScreen(() => import("./screens/Notifications").then(module => ({ default: module.Notifications })));
 const Claw = lazyScreen(() => import("./screens/Claw").then(module => ({ default: module.Claw })));
 const Vault = lazyScreen(() => import("./screens/Vault").then(module => ({ default: module.Vault })));
+const BungeoGame = lazyScreen(() => import("./bungeo/BungeoGame"));
 const Bingo = lazyScreen(() => import("./screens/Bingo").then(module => ({ default: module.Bingo })));
 const Toilet = lazyScreen(() => import("./screens/Toilet").then(module => ({ default: module.Toilet })));
 const Malatang = lazyScreen(() => import("./screens/Malatang").then(module => ({ default: module.Malatang })));
@@ -613,8 +614,8 @@ export default function App() {
   }, [stockBlocked, demo, route]);
   const gameId = path.match(/^\/game\/(wake|offwork|luck)$/)?.[1] as
     GameId | undefined;
-  const play = path.match(/^\/play\/(catchmind|kuji|claw|freethrow|santa|subway|curling|penalty|bingo|vault|toilet|malatang|mystery)$/)?.[1] as
-    "catchmind" | "kuji" | "claw" | "freethrow" | "santa" | "subway" | "curling" | "penalty" | "bingo" | "vault" | "toilet" | "malatang" | "mystery" | undefined;
+  const playId = path.match(/^\/play\/([a-z]+)$/)?.[1];
+  const play = isSwitchGame(playId) ? playId : undefined;
   const vaultReportId = path.match(/^\/play\/vault\/(\d{4}-\d{2}-\d{2}:[12])$/)?.[1];
   const stockId = path.match(/^\/stock\/([A-Z]{4})$/)?.[1];
   const go = (to: string) => {
@@ -940,6 +941,7 @@ export default function App() {
   else if (path === "/play/catchmind/gallery") content = <CatchmindGallery demo={demo} gold={me.gold} onBack={() => go("/play/catchmind")} />;
   else if (play === "catchmind") content = <Catchmind user={me} demo={demo} onBack={home} />;
   else if (play === "claw") content = <Claw user={me} demo={demo} onBack={home} />;
+  else if (play === "bungeo") content = <BungeoGame key={me.id} userId={me.id} nickname={me.displayName} preview={demo} onBack={home} />;
   else if (play === "freethrow") content = <FreeThrow user={me} demo={demo} onBack={home} transact={transactFreeThrow} onRevealed={() => void refresh()}
     onSummary={freethrow => setData(current => current ? { ...current, freethrow } : current)}
     onPreviewChange={(summary, gold, score, ledger) => setPreviewFreeThrow({ summary, gold, score, ledger })} />;

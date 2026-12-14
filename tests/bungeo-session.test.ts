@@ -1,0 +1,231 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, advance, DURATION, newProfile, openShop, SLOT_MS, slotAt, startRun } from '../shared/bungeo';
+import type { BungeoView } from '../shared/bungeo-api';
+import * as api from '../src/api';
+import { Session, type Screen } from '../src/bungeo/session';
+
+const now = Date.parse('2026-12-14T18:30:00+09:00');
+const slot = slotAt(now);
+const profile = newProfile();
+const initial = startRun(profile, slot, 17);
+const bake = { type: 'bake', mold: 0, flavor: 0 } as const;
+const baked = act(advance(initial, 500), bake);
+const get = vi.fn<typeof api.getBungeo>();
+const post = vi.fn<typeof api.postBungeo>();
+const storage = new Map<string, string>();
+let state: Screen, disconnect: () => void;
+
+function wave(revision = 1, run = initial): BungeoView {
+  return { now: Date.now(), slot, closed: false, revision, run, profile: openShop(profile, slot), history: [] };
+}
+
+async function connect(user = 'min') {
+  const session = new Session(user, false);
+  disconnect = session.connect(value => { state = value; });
+  await vi.advanceTimersByTimeAsync(0);
+  return session;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date', 'performance', 'setInterval', 'clearInterval'] });
+  vi.setSystemTime(now);
+  vi.stubGlobal('window', Object.assign(new EventTarget(), { setInterval, clearInterval }));
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }));
+  storage.clear();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+    removeItem: (key: string) => storage.delete(key),
+  });
+  get.mockReset().mockResolvedValue(wave());
+  post.mockReset();
+  vi.spyOn(api, 'getBungeo').mockImplementation(get);
+  vi.spyOn(api, 'postBungeo').mockImplementation(post);
+});
+
+afterEach(() => {
+  disconnect?.();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('bungeo account session', () => {
+  it('opens once, saves on pagehide, and resumes with cooking and patience frozen while away', async () => {
+    get.mockResolvedValueOnce({ ...wave(), profile, revision: 0, run: null });
+    post.mockResolvedValueOnce(wave());
+    const session = await connect();
+    session.start();
+    session.start();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledWith('min', expect.objectContaining({ op: 'start', expectedSlot: slot, revision: 0 }), false);
+    session.play(bake);
+    session.play(bake); // A second tap on the occupied mold is not a valid action.
+    await vi.advanceTimersByTimeAsync(500);
+    const checkpoint = wave(2, advance(baked, 1000));
+    post.mockResolvedValueOnce(checkpoint);
+    window.dispatchEvent(new Event('pagehide'));
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(post).toHaveBeenLastCalledWith('min', expect.objectContaining({
+      op: 'sync', expectedSlot: slot, revision: 1, elapsed: 1000, actions: [{ at: 500, action: bake }],
+    }), true);
+    expect(state.active).toBe(false);
+    expect(state.view?.run).toEqual(checkpoint.run);
+    session.start();
+    await vi.advanceTimersByTimeAsync(300);
+    post.mockResolvedValueOnce(wave(3, advance(baked, 1300)));
+    session.pause();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(post).toHaveBeenCalledTimes(3);
+    expect(post).toHaveBeenLastCalledWith('min', expect.objectContaining({ op: 'sync', revision: 2, elapsed: 1300, actions: [] }), true);
+    expect(storage.size).toBe(0);
+  });
+
+  it('retries the identical committed batch after a lost reply and reload, then sends newer taps once', async () => {
+    let loseReply!: () => void;
+    post.mockImplementationOnce(() => new Promise((_, reject) => {
+      loseReply = () => reject(new api.ApiFailure(0, '연결이 끊겼어요.'));
+    }));
+    const session = await connect();
+    session.start();
+    await vi.advanceTimersByTimeAsync(500);
+    session.play(bake);
+    await vi.advanceTimersByTimeAsync(4700);
+    expect(post).toHaveBeenCalledTimes(1);
+    const batch = structuredClone(post.mock.calls[0][1]);
+    expect(batch.actions).toEqual([{ at: 500, action: bake }]);
+    const second = { ...bake, mold: 1 };
+    session.play(second);
+    session.pause();
+    loseReply();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.error).toContain('연결');
+    disconnect();
+
+    // The Worker already accepted the first request. Its idempotent reply
+    // gives the next revision but cannot yet include the second mold.
+    const accepted = wave(2, advance(baked, batch.elapsed!));
+    const final = wave(3, act(advance(baked, 5200), second));
+    get.mockResolvedValueOnce(accepted);
+    post.mockResolvedValueOnce(accepted).mockResolvedValueOnce(final);
+    await connect();
+    expect(post).toHaveBeenCalledTimes(3);
+    expect(post.mock.calls[1]).toEqual(['min', batch, true]);
+    const tail = post.mock.calls[2][1];
+    expect(tail).toMatchObject({ op: 'sync', revision: 2, expectedSlot: slot, elapsed: 5200 });
+    expect(tail.actions).toEqual([{ at: 5200, action: second }]);
+    expect(tail.requestId).not.toBe(batch.requestId);
+    expect(state).toMatchObject({ active: false, busy: false, error: '', view: final });
+    expect(storage.size).toBe(0);
+  });
+
+  it('keeps an unsent pause per account and retries it when the browser comes online', async () => {
+    const offline = new api.ApiFailure(0, '오프라인', 'OFFLINE');
+    post.mockRejectedValueOnce(offline).mockRejectedValueOnce(offline);
+    const session = await connect();
+    session.start();
+    await vi.advanceTimersByTimeAsync(500);
+    session.play(bake);
+    session.pause();
+    await vi.advanceTimersByTimeAsync(0);
+    disconnect();
+    expect(storage.size).toBe(1);
+    await connect('other');
+    expect(post).toHaveBeenCalledTimes(1);
+    disconnect();
+    await connect();
+    expect(state.error).toBe('오프라인');
+    post.mockResolvedValueOnce(wave(2, baked));
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(post).toHaveBeenCalledTimes(3);
+    expect(post.mock.calls[1]).toEqual(post.mock.calls[0]);
+    expect(post.mock.calls[2]).toEqual(post.mock.calls[0]);
+    expect(state.view?.run).toEqual(baked);
+    expect(state.error).toBe('');
+    expect(storage.size).toBe(0);
+  });
+
+  it('discards rejected taps on a revision conflict and reloads the authoritative run', async () => {
+    const session = await connect();
+    session.start();
+    await vi.advanceTimersByTimeAsync(500);
+    session.play(bake);
+    const remote = wave(2, act(initial, { ...bake, mold: 2 }));
+    get.mockResolvedValueOnce(remote);
+    post.mockRejectedValueOnce(new api.ApiFailure(409, '저장 내용이 바뀌었어요.', 'BUNGEO_CONFLICT'));
+    session.pause();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state).toMatchObject({ active: false, busy: false, error: '저장 내용이 바뀌었어요.', view: remote });
+    expect(storage.size).toBe(0);
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('never replays an offline checkpoint into the next two-hour wave', async () => {
+    post.mockRejectedValueOnce(new api.ApiFailure(503, '잠시 후 다시 시도해 주세요.'));
+    const session = await connect();
+    session.start();
+    session.play(bake);
+    session.pause();
+    await vi.advanceTimersByTimeAsync(0);
+    disconnect();
+    expect(storage.size).toBe(1);
+    vi.setSystemTime(now + SLOT_MS);
+    get.mockResolvedValueOnce({ ...wave(2), slot: slot + SLOT_MS, run: null });
+    await connect();
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(state.view?.run).toBeNull();
+    expect(storage.size).toBe(0);
+  });
+
+  it.each(['20:00', '23:50'])('flushes the last taps before %s KST even when the device clock lags', async time => {
+    const end = Date.parse(`2026-12-14T${time}:00+09:00`);
+    const serverNow = () => Date.now() + 60_000;
+    vi.setSystemTime(end - 62_000);
+    const current = slotAt(serverNow());
+    const run = startRun(profile, current, 17);
+    const open = { ...wave(), now: serverNow(), slot: current, run };
+    get.mockResolvedValueOnce(open);
+    post.mockImplementationOnce(async (_, request) => ({
+      ...open, now: serverNow(), revision: 2, run: advance(act(run, bake), request.elapsed!),
+    }));
+    const session = await connect();
+    session.start();
+    session.play(bake);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(post).toHaveBeenCalledWith('min', expect.objectContaining({
+      op: 'sync', expectedSlot: current, actions: [{ at: 0, action: bake }],
+    }), true);
+    session.start();
+    expect(state.active).toBe(false);
+    const closed = time === '23:50';
+    get.mockImplementationOnce(async () => ({
+      ...open, now: serverNow(), revision: 3, slot: slotAt(end), closed,
+      run: closed ? { ...state.view!.run!, finished: true } : null,
+    }));
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(state.view).toMatchObject({ revision: 3, slot: slotAt(end), closed });
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(storage.size).toBe(0);
+  });
+
+  it('sends the final checkpoint once and shows the server report at five minutes', async () => {
+    get.mockResolvedValueOnce(wave(7, advance(initial, DURATION - 100)));
+    const final = wave(8, advance(initial, DURATION));
+    const report = { slot, elapsed: DURATION, stats: final.run!.stats, expired: false };
+    post.mockResolvedValueOnce({ ...final, history: [report] });
+    const session = await connect();
+    session.start();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post.mock.calls[0][1]).toMatchObject({ op: 'sync', elapsed: DURATION, revision: 7 });
+    expect(state).toMatchObject({ active: false, busy: false, report });
+    session.dismiss();
+    session.start();
+    expect(state.report).toBeUndefined();
+    expect(state.active).toBe(false);
+    expect(storage.size).toBe(0);
+  });
+});

@@ -9,6 +9,7 @@ import { build } from 'esbuild';
 import type { Miniflare } from 'miniflare';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { NOTICES } from '../shared/notices';
+import { SWITCH_GAMES } from '../shared/game-switches';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { hashPassword, hashToken, verifyPassword } from '../worker/crypto';
 import { PASSWORD_RULES } from '../shared/password';
@@ -502,8 +503,8 @@ describe('Worker and D1 integration', () => {
     const off = await flip(admin.cookie, 'claw', false);
     expect(off.status).toBe(200);
     const state = await off.json() as AdminState;
-    expect(state.switches).toMatchObject({ claw: false, vault: true, kuji: true });
-    expect(Object.keys(state.switches)).toHaveLength(13);
+    expect(state.switches).toMatchObject({ claw: false, vault: true, kuji: true, bungeo: true });
+    expect(Object.keys(state.switches)).toHaveLength(SWITCH_GAMES.length);
     expect(state.changes[0]).toMatchObject({ adminId: 'admin', target: 'switch:claw', before: { enabled: true }, after: { enabled: false } });
     expect((await flip(admin.cookie, 'claw', false)).status).toBe(200);
     expect(await changes()).toBe(1);

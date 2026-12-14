@@ -336,6 +336,7 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, m
   /** Shows the 예굼탐정단 prototype tile (the preview, or once FEATURES.mystery is on). */
   mystery?: boolean }) {
   const nextGrant = formatTime(new Date(claw.nextGrantAt).toISOString());
+  const closed = usePlayClosed();
   const open = !!stock?.open;
   const pnl = stock ? stock.value - stock.cost : 0;
   const pnlText = `${pnl > 0 ? "+" : pnl < 0 ? "−" : ""}${Math.abs(pnl).toLocaleString("ko-KR")}G`;
@@ -345,6 +346,16 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, m
     <>
       <SectionTitle title="혼자 하기" />
       <div className="tile-grid">
+        <button className={`${tile("bungeo")} bungeo-tile`} onClick={() => go("/play/bungeo")}>
+          <span className="solo-icon" style={{ background: "#FFECCB" }}>
+            <img className="character" src="/bungeo/icon.webp" alt="" />
+          </span>
+          <span className="solo-text">
+            <strong>붕어빵 타이쿤</strong>
+            <small>{line("bungeo", closed ? "자정에 다시 열어요" : "최대 5분 · 보상 없음")}</small>
+          </span>
+          <span className="bungeo-tile-badge lavender">실험실</span>
+        </button>
         {santaTileVisible(santa) && <button className={`${tile("santa")} santa-tile`} onClick={() => go("/play/santa")}>
           <span className="solo-icon" style={{ background: "#FFE3DE" }}>
             <img className="character" src="/santa/tile.webp" alt="" />
