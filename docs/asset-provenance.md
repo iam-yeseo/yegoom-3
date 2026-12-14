@@ -344,3 +344,17 @@ python3 scripts/prepare-mystery-art.py --season /path/to/season-images
 ```bash
 python3 scripts/prepare-malatang-art.py incoming/malatang
 ```
+
+## 예굼탐정단 시즌 3 (EP.13~18)
+
+2026-12-14에 기존 두 시즌의 그림과 화면 구성을 참고해 내장 이미지 생성 도구로 새 원본 12장을 제작했다. 방의 네 방향은 편마다 2×2 한 장, 표지와 결말 두 장은 세로로 이어진 한 장으로 만들었다. `public/mystery/ep13/`부터 `ep18/`까지 편마다 WebP 7장, 총 42장(1,983,522바이트)이다. 인물 초상과 조사 방법 그림은 앞 시즌 파일을 계속 쓴다.
+
+- `room13.png`~`room18.png` (1448×1086). 북·동·남·서 순으로 나눠 각 712×534로 내보냈다. 조사 위치는 각 그림에 맞춰 퍼센트로 지정했다.
+- `wide13.png`~`wide18.png` (965×1629). 표지와 두 엔딩을 위에서부터 나눠 각 944×531로 내보냈다.
+- 재생 버튼의 소리는 Web Audio에서 직접 합성한다. 모든 조사에 글로 읽을 수 있는 설명이 함께 있다.
+
+원본 PNG가 있는 폴더를 지정하면 저장소 루트에서 libwebp의 `cwebp`로 다시 변환할 수 있다.
+
+```sh
+sh scripts/prepare-mystery-s3.sh ../generated_images/mystery-s3
+```

@@ -3,6 +3,7 @@ import { stepMark } from "../../shared/mystery/engine";
 import type { Outcome, PuzzleAnswer, RequirementKind } from "../../shared/mystery/types";
 import { ClockFace, ItemIcon, SuspectFace, SymbolIcon } from "./art";
 import { Keypad } from "./Dialog";
+import { SoundSample } from "./SoundSample";
 import type { EpisodePublic, Widget } from "./episodes/types";
 import { gainsOf, itemName, useGuard, type Gains, type Modal, type PlayApi } from "./play-model";
 
@@ -88,6 +89,7 @@ export function InspectDialog({ modal, api }: { modal: Extract<Modal, { kind: "i
       <figcaption>멈춘 시각 <strong>{widget.label}</strong></figcaption>
     </figure>}
     {lines.map(line => <p key={line}>{line}</p>)}
+    {exit?.sound && solved ? <SoundSample cues={exit.sound} /> : text.sound && <SoundSample cues={text.sound} />}
     {modal.note && !justSolved && <p className="mystery-note">{modal.note}</p>}
     {justSolved && puzzleId && view.solvedNotes[puzzleId] && <p className="mystery-note" role="status">{view.solvedNotes[puzzleId]}</p>}
     {showQuotes && text.quotes?.map(quote => <blockquote key={quote} className="mystery-paper">{quote}</blockquote>)}

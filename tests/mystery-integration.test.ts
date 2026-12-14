@@ -404,7 +404,7 @@ describe('예굼탐정단 server: the signed-in client', () => {
   });
 });
 
-describe('예굼탐정단 server: two seasons of six episodes', () => {
+describe('예굼탐정단 server: three seasons of six episodes', () => {
   const route = (id: string, ...parts: ('p1' | 'p2' | 'p3' | 'p4' | 'p5')[]) => [...parts.flatMap(part => MYSTERY_ROUTES[id]![part]), { type: 'finish' } as MysteryAction];
   const season = async (user: string) => (await getMysterySeason(d1(), player(user))).episodes.map(entry => [entry.episodeId, entry.unlocked, entry.run, entry.progress.endingsSeen.join('+')]);
   beforeEach(() => { for (const id of EPISODE_IDS) { released[id] = true; stars[id] = 0; } });
@@ -433,13 +433,36 @@ describe('예굼탐정단 server: two seasons of six episodes', () => {
     for (const id of EPISODE_IDS.slice(0, 6)) { const run = session(min, id); await run.start(START); await run.play(route(id, 'p1', 'p2', 'p4', 'p5'), START); }
     const before = (await getMysterySeason(d1(), player(min))).episodes;
     expect(before.slice(0, 6).map(entry => entry.progress.firstClear?.ending)).toEqual(Array(6).fill('normal'));
-    expect(before.slice(6).map(entry => entry.unlocked)).toEqual([true, false, false, false, false, false]);
+    expect(before.slice(6).filter(entry => entry.unlocked).map(entry => entry.episodeId)).toEqual(['ep07']);
     expect((await session(min, 'ep07').start(START + HOUR)).status).toBe('ready');
     await rejects(startMysteryRun(d1(), player(min), { episodeId: 'ep08', requestId: rid() }, START), 403, 'EPISODE_LOCKED');
     // Season 2 is out (its pictures arrived), and still needs EP.06 cleared first.
     Object.assign(released, RELEASED);
     expect(EPISODE_IDS.every(id => released[id])).toBe(true);
     await rejects(startMysteryRun(d1(), player(siwon), { episodeId: 'ep07', requestId: rid() }, START), 403, 'EPISODE_LOCKED');
+  });
+  it('opens EP.13 for a returning player and preserves earlier records and the first reward on replay', async () => {
+    for (const id of EPISODE_IDS.slice(12)) released[id] = false;
+    for (const id of EPISODE_IDS.slice(0, 12)) {
+      const run = session(min, id);
+      await run.start(START);
+      await run.play(route(id, 'p1', 'p2', 'p3', 'p4', 'p5'), START + MINUTE);
+    }
+    const previous = (await getMysterySeason(d1(), player(min))).episodes.slice(0, 12);
+    await rejects(session(min, 'ep13').start(START + HOUR), 403, 'NOT_RELEASED');
+    Object.assign(released, RELEASED);
+    Object.assign(stars, STARS);
+    expect((await season(min)).slice(12).filter(entry => entry[1])).toEqual([['ep13', true, 'none', '']]);
+    const run = session(min, 'ep13');
+    await run.start(START + HOUR);
+    await rejects(session(min, 'ep14').start(START + HOUR), 403, 'EPISODE_LOCKED');
+    const first = await run.play(route('ep13', 'p1', 'p2', 'p4', 'p5'), START + HOUR + MINUTE);
+    await run.start(START + 2 * HOUR);
+    const replay = await run.play(route('ep13', 'p1', 'p2', 'p3', 'p4', 'p5'), START + 2 * HOUR + MINUTE);
+    expect(replay.progress).toMatchObject({ firstClear: first.progress!.firstClear, endingsSeen: ['normal', 'true'] });
+    expect(await ledger()).toEqual([expect.objectContaining({ amount: 1500, reference: `mystery:ep13:first-clear:${min}` })]);
+    expect((await getMysterySeason(d1(), player(min))).episodes.slice(0, 12)).toEqual(previous);
+    expect((await session(min, 'ep14').start(START + 3 * HOUR)).status).toBe('ready');
   });
   it('keeps an episode that is not out yet closed, whatever has been cleared', async () => {
     released.ep02 = false;
@@ -451,7 +474,7 @@ describe('예굼탐정단 server: two seasons of six episodes', () => {
     released.ep02 = true;
     expect((await session(min, 'ep02').start(START + MINUTE)).status).toBe('ready');
   });
-  it('plays both seasons: normal endings all the way still reach the last true ending, each episode with its own board and reward', async () => {
+  it('plays all seasons: normal endings all the way still reach the last true ending, each episode with its own board and reward', async () => {
     Object.assign(stars, STARS);
     let now = START, paid = 0;
     for (const [index, id] of EPISODE_IDS.entries()) {
@@ -459,20 +482,21 @@ describe('예굼탐정단 server: two seasons of six episodes', () => {
       await run.start(now);
       now += 10 * MINUTE;
       // Only the last episode's optional puzzle is done: nothing earlier is needed for it.
-      const done = await run.play(route(id, ...(id === 'ep12' ? ['p1', 'p2', 'p3', 'p4', 'p5'] as const : ['p1', 'p2', 'p4', 'p5'] as const)), now);
-      expect(done.view.ending?.id, id).toBe(id === 'ep12' ? 'true' : 'normal');
-      expect(done.view.bridge === null).toBe(id === 'ep12');
+      const last = id === EPISODE_IDS.at(-1);
+      const done = await run.play(route(id, ...(last ? ['p1', 'p2', 'p3', 'p4', 'p5'] as const : ['p1', 'p2', 'p4', 'p5'] as const)), now);
+      expect(done.view.ending?.id, id).toBe(last ? 'true' : 'normal');
+      expect(done.view.bridge === null).toBe(last);
       paid += STARS[id]! * 500;
       expect(done.progress!.firstClear).toMatchObject({ elapsedMs: 10 * MINUTE, rewardGold: STARS[id]! * 500 });
       expect(done.board).toEqual([expect.objectContaining({ username: min, elapsedMs: 10 * MINUTE })]);
       expect(await ledger()).toHaveLength(index + 1);
       now += MINUTE;
     }
-    // Season 1: 2+2+3+3+4+5 stars; season 2: 3+3+3+4+4+5 stars; 500G a star.
-    expect(paid).toBe(9500 + 11000);
+    // Season 1 has 19 stars and the next two have 22 each, at 500G a star.
+    expect(paid).toBe(9500 + 11000 + 11000);
     expect(await db.prepare('SELECT gold FROM user_balances WHERE user_id = ?').bind(min).first()).toEqual({ gold: paid });
     expect((await ledger()).map(row => row.reference)).toEqual(EPISODE_IDS.map(id => `mystery:${id}:first-clear:${min}`));
-    expect(await season(min)).toEqual(EPISODE_IDS.map(id => [id, true, 'completed', id === 'ep12' ? 'true' : 'normal']));
+    expect(await season(min)).toEqual(EPISODE_IDS.map(id => [id, true, 'completed', id === EPISODE_IDS.at(-1) ? 'true' : 'normal']));
     // Another player's board for an episode they have not reached shows who cleared it, without touching their own lock.
     const other = await getMysteryState(d1(), player(siwon), 'ep06', now);
     expect(other).toMatchObject({ status: 'empty', board: [{ username: min }], progress: { firstClear: null } });

@@ -347,7 +347,7 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, m
           </span>
           <span className="solo-text">
             <strong>예굼탐정단</strong>
-            <small>EP.01 · 추리 방탈출</small>
+            <small>시즌 1~3 · 추리 방탈출</small>
           </span>
         </button>}
         <button className="card solo-tile" onClick={() => go("/play/claw")}>

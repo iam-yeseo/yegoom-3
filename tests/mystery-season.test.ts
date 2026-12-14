@@ -3,7 +3,7 @@ import { createRun, endingOf, parseAction, parseRun, stepsDone, transition, useK
 import { EPISODES } from '../shared/mystery/episodes';
 import { EPISODE_IDS, PUZZLE_IDS, type MysteryAction, type MysteryRun, type Outcome, type PuzzleAnswer, type PuzzleId } from '../shared/mystery/types';
 import { viewOf } from '../shared/mystery/view';
-import { EPISODES_PUBLIC } from '../src/mystery/episodes';
+import { EPISODES_PUBLIC, SEASONS } from '../src/mystery/episodes';
 import { MYSTERY_ROUTES, answerOf, upTo, type Route } from './mystery-routes';
 
 const fresh = (episodeId: string) => createRun(EPISODES[episodeId]!.rules, { runId: `run-${episodeId}`, ownerKey: 'tester', now: 1 });
@@ -25,7 +25,8 @@ const FINISH: MysteryAction = { type: 'finish' };
 const full = (route: Route, order: readonly ('p1' | 'p2' | 'p3' | 'p4' | 'p5')[]) => order.flatMap(id => route[id]);
 
 describe('예굼탐정단 season: every episode can be finished both ways', () => {
-  it('has twelve episodes with twelve places, three statements and five puzzles each', () => {
+  it('has three six-episode seasons with twelve places, three statements and five puzzles per episode', () => {
+    expect(SEASONS.map(season => season.episodes.length)).toEqual([6, 6, 6]);
     expect(Object.keys(EPISODES)).toEqual([...EPISODE_IDS]);
     for (const id of EPISODE_IDS) {
       const { rules, secrets } = EPISODES[id]!;
@@ -49,8 +50,8 @@ describe('예굼탐정단 season: every episode can be finished both ways', () =
     expect(run).toMatchObject({ status: 'completed', ending: 'normal', solvedPuzzleIds: ['p1', 'p2', 'p4', 'p5'] });
     const view = viewOf(run, EPISODES[id]!.rules, EPISODES[id]!.secrets);
     expect(view.ending).toMatchObject({ id: 'normal' });
-    // Only the very last episode has nothing leading on; the end of season 1 leads into season 2.
-    expect(view.bridge === null).toBe(id === 'ep12');
+    // Season finales lead to the next season, except for the very last episode.
+    expect(view.bridge === null).toBe(id === EPISODE_IDS.at(-1));
   });
   it.each(EPISODE_IDS)('%s: the optional puzzle, with its record read, gives the true ending', id => {
     const route = MYSTERY_ROUTES[id]!, { rules } = EPISODES[id]!;
@@ -355,6 +356,54 @@ describe('예굼탐정단 season 2: proving what happened, and wrong answers tha
     expect(parseAction({ type: 'submitPuzzle', puzzleId: 'p1', answer: { picks: ['groove', 'knot'] } })).toEqual({ type: 'submitPuzzle', puzzleId: 'p1', answer: { picks: ['groove', 'knot'] } });
     expect(parseAction({ type: 'submitPuzzle', puzzleId: 'p4', answer: { claimId: 'one' } })).toBeNull();
     expect(parseAction({ type: 'submitPuzzle', puzzleId: 'p1', answer: { picks: 'groove' } })).toBeNull();
+  });
+});
+
+describe('예굼탐정단 season 3: optional discoveries before confirming an ending', () => {
+  it.each(EPISODE_IDS.slice(12))('%s: reopening a solved exit still lets the player find the last record', id => {
+    const { rules, secrets } = EPISODES[id]!, route = MYSTERY_ROUTES[id]!;
+    const exit = Object.values(EPISODES_PUBLIC.find(ep => ep.episodeId === id)!.views).find(view => view.exit)?.exit;
+    expect(exit?.confirm).toBeTruthy();
+    const pending = play(id, fresh(id), full(route, ['p2', 'p1', 'p4', 'p5']));
+    expect(viewOf(pending, rules, secrets)).toMatchObject({ leaveNotice: 'trace', ending: null, bridge: null });
+    const save = parseRun(JSON.stringify(pending), rules, 'tester');
+    if (!save.ok) throw new Error(save.reason);
+    const final = play(id, save.run, [...route.p3, ...route.p5, FINISH]);
+    expect(final.ending).toBe('true');
+    expect(final.evidenceIds.filter(key => key === rules.ending.trueEvidenceId)).toHaveLength(1);
+  });
+  it.each(EPISODE_IDS.slice(12))('%s: previously unseen hints and endings stay hidden until requested or earned', id => {
+    const { rules, secrets } = EPISODES[id]!;
+    let run = fresh(id);
+    for (const puzzleId of PUZZLE_IDS) {
+      expect(refused(id, run, { type: 'requestHint', puzzleId, level: 3 }).reason).toBe('hint_order');
+      for (const level of [1, 2, 3] as const) {
+        run = play(id, run, [{ type: 'requestHint', puzzleId, level }]);
+        const view = viewOf(run, rules, secrets);
+        expect(view.hints[puzzleId]).toEqual(rules.hints[puzzleId].slice(0, level));
+        expect(view).toMatchObject({ bridge: null, ending: null, solvedNotes: {}, clues: {} });
+        expect(Object.keys(view.clues)).toHaveLength(0);
+      }
+    }
+    expect(play(id, run, [...full(MYSTERY_ROUTES[id]!, ['p1', 'p2', 'p4', 'p5']), FINISH]).ending).toBe('normal');
+  });
+  it('explains a plausible but wrong answer before letting the player retry', () => {
+    const cases: [string, PuzzleId, PuzzleAnswer, string][] = [
+      ['ep14', 'p5', { choices: { top: 'b', bottom: '12' } }, '아랫장'],
+      ['ep16', 'p5', { code: '0102' }, '몸통'],
+      ['ep17', 'p2', { choices: { output: 'c', location: 'eaves', sneeze: 'a' } }, '에취'],
+      ['ep18', 'p1', { choices: { market: '45', lamp: '45' } }, '2초'],
+      ['ep18', 'p2', { picks: ['a', 'd'] }, '참새'],
+      ['ep18', 'p5', { choices: { source: 'pair', cue: '45', action: 'on' } }, '눈금'],
+    ];
+    for (const [id, puzzle, wrong, message] of cases) {
+      const route = MYSTERY_ROUTES[id]!, before = puzzle === 'p5' ? full(route, ['p1', 'p2', 'p4']) : [];
+      const run = play(id, fresh(id), [...before, ...upTo(route[puzzle])]);
+      const attempt = transition(run, submit(puzzle, wrong), EPISODES[id]!.rules);
+      expect(attempt.outcome).toMatchObject({ ok: false, reason: 'wrong', note: expect.stringContaining(message) });
+      expect(attempt.state).toEqual({ ...run, wrongAttempts: { [puzzle]: 1 } });
+      expect(play(id, attempt.state, [answerOf(route[puzzle])]).solvedPuzzleIds).toContain(puzzle);
+    }
   });
 });
 

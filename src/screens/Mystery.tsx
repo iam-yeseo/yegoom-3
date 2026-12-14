@@ -102,7 +102,9 @@ export function Mystery({ ownerKey, demo, viewer, onBack, onRewarded }: {
       </header>
       {state && <ol className="mystery-episodes" aria-label={`${season.title} 에피소드`}>
         {season.episodes.map(entry => {
-          const status = statusOf(entry.episodeId)!, canOpen = open(status) || !state.canPlay && (demo || status.released);
+          // A server still on a previous season may not list the new episodes yet.
+          const status = statusOf(entry.episodeId) ?? { episodeId: entry.episodeId, released: false, unlocked: false, run: "none", progress: NO_PROGRESS };
+          const canOpen = open(status) || !state.canPlay && (demo || status.released);
           const { firstClear } = status.progress;
           const label = !demo && !status.released ? "준비 중" : !status.unlocked && state.canPlay ? "잠김" : firstClear ? "클리어" : status.run === "playing" ? "조사 중" : "새 사건";
           return <li key={entry.episodeId}>
