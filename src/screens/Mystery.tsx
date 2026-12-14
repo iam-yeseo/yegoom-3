@@ -10,6 +10,9 @@ import { CoverArt, EndingArt, HowToLine } from "../mystery/art";
 import type { LoadResult, MysteryClient, MysterySeason } from "../mystery/client";
 import { EPISODES_PUBLIC, SEASONS, seasonOf } from "../mystery/episodes";
 import { HOW_TO, type EpisodePublic } from "../mystery/episodes/types";
+import { AudioControls, EpisodeAudio, useInvestigationSound } from "../mystery/AudioControls";
+import { encore } from "../mystery/listening";
+import { Listen } from "../mystery/SoundSample";
 import { Play, STORAGE_NOTE } from "../mystery/Play";
 import { createServerSeason } from "../mystery/server-client";
 import "../mystery/mystery.css";
@@ -81,9 +84,11 @@ export function Mystery({ ownerKey, demo, viewer, onBack, onRewarded }: {
   /** An episode can be opened when it is unlocked and, for signed-in players, released. */
   const open = (status: EpisodeStatus | undefined) => !!status && status.unlocked && (demo || status.released);
   // A remembered episode is shown only once the season says it may be opened (never a locked or unreleased one).
-  if (season && episode && state && (open(statusOf(episode.episodeId)) || !state.canPlay && (demo || !!statusOf(episode.episodeId)?.released))) return <Episode key={episode.episodeId} episode={episode} client={season.episode(episode.episodeId)} demo={demo} viewer={viewer}
+  if (season && episode && state && (open(statusOf(episode.episodeId)) || !state.canPlay && (demo || !!statusOf(episode.episodeId)?.released))) return <EpisodeAudio key={episode.episodeId} season={seasonOf(episode.episodeId).id}>
+    <Episode episode={episode} client={season.episode(episode.episodeId)} demo={demo} viewer={viewer}
     next={next && open(statusOf(next.episodeId)) ? next : undefined} last={seasonOf(episode.episodeId).episodes.at(-1) === episode}
-    onChanged={() => void reload()} onRewarded={onRewarded} onNext={id => setEpisodeId(id)} onBack={() => { setEpisodeId(null); void reload(); }} />;
+    onChanged={() => void reload()} onRewarded={onRewarded} onNext={id => setEpisodeId(id)} onBack={() => { setEpisodeId(null); void reload(); }} />
+  </EpisodeAudio>;
 
   /** Season 1's photo opens once that season's hidden endings are all found; later seasons never change it. */
   const firstSeason = SEASONS[0]!;
@@ -157,6 +162,8 @@ function Episode({ episode, client, demo, viewer, next, last, onChanged, onRewar
   const [persistent, setPersistent] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const { sound } = useInvestigationSound();
+  useEffect(() => { if (phase === "lobby") sound.stop(); }, [phase, sound]);
   const starting = useRef(false);
   const phaseRef = useRef(phase); phaseRef.current = phase;
 
@@ -185,12 +192,13 @@ function Episode({ episode, client, demo, viewer, next, last, onChanged, onRewar
 
   async function begin() {
     if (starting.current) return;
+    sound.start();
     starting.current = true; setConfirmNew(false); setBusy(true);
     try {
       const started = await client.start();
       setView(started); setLoaded({ status: "ready", view: started }); sync(); setError("");
       setIntro(true); setPhase("play");
-    } catch (failure) { setError(messageOf(failure, "새 조사를 시작하지 못했어요.")); setPhase("lobby"); }
+    } catch (failure) { sound.stop(); setError(messageOf(failure, "새 조사를 시작하지 못했어요.")); setPhase("lobby"); }
     finally { starting.current = false; setBusy(false); }
   }
   async function loadLatest() {
@@ -209,7 +217,7 @@ function Episode({ episode, client, demo, viewer, next, last, onChanged, onRewar
       ? <EndingView episode={episode} view={view} progress={progress} player={viewer.displayName} next={next} last={last} onAgain={() => void begin()} onLobby={toLobby} onNext={onNext} />
       : <Lobby episode={episode} loaded={current} progress={progress} board={board} me={viewer.username} persistent={persistent} canPlay={client.canPlay()} demo={demo}
         error={error} busy={busy} onRetry={() => void reload()}
-        onContinue={() => { setIntro(false); setPhase("play"); }} onResult={() => setPhase("ending")}
+        onContinue={() => { sound.start(); setIntro(false); setPhase("play"); }} onResult={() => { sound.start(); setPhase("ending"); }}
         onNew={() => (current?.status === "ready" && current.view.run.status === "playing" ? setConfirmNew(true) : void begin())} />}
     {phase === "play" && view && view.run.status === "playing" && <Play key={view.run.runId} episode={episode} client={client} view={view} intro={intro} replayed={replayed} persistent={persistent}
       onView={updated => { setView(updated); setPersistent(client.persistent()); }} onConflict={() => setConflict(true)}
@@ -249,6 +257,7 @@ function Lobby({ episode, loaded, progress, board, me, persistent, canPlay, demo
         <h2>{episode.title}</h2>
         <p>{episode.tagline}</p>
       </div>
+      <AudioControls />
       <dl className="mystery-facts is-four">
         <div><dt>인원</dt><dd>1인</dd></div><div><dt>예상 시간</dt><dd>{episode.estimate}</dd></div>
         <div><dt>난이도</dt><dd><Stars episodeId={episode.episodeId} /></dd></div>
@@ -312,10 +321,12 @@ function EndingView({ episode, view, progress, player, next, last, onAgain, onLo
   return <>
     <section className="mystery-ending card" aria-label="조사 결과">
       <div className="mystery-ending-art"><EndingArt episodeId={episode.episodeId} ending={ending.id} /></div>
+      <AudioControls />
       <span className={`pill ${ending.id === "true" ? "yellow" : "peach"}`}>{ending.title}</span>
       <h2>사건 종료</h2>
       <p className="mystery-ending-text">{ending.text}</p>
       {ending.scene.length > 0 && <div className="mystery-scene-lines">{ending.scene.map(line => <p key={line}>{named(line)}</p>)}</div>}
+      {episode.episodeId === "ep18" && <Listen excerpt={encore(ending.id === "true")} />}
       <dl className="mystery-facts">
         <div><dt>플레이 시간</dt><dd>{clockText(totals.elapsedActiveMs)}</dd></div>
         <div><dt>힌트</dt><dd>{totals.hintSteps}단계</dd></div>

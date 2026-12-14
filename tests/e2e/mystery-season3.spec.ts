@@ -55,7 +55,7 @@ async function survey(page: Page, episode: EpisodePublic) {
   }
 }
 
-async function submit(page: Page, widget: Widget, answer: PuzzleAnswer) {
+async function submit(page: Page, widget: Widget, answer: PuzzleAnswer, spotId: string) {
   const panel = dialog(page);
   if (widget.kind === 'choice' && 'choices' in answer) {
     for (const field of widget.fields) {
@@ -65,6 +65,14 @@ async function submit(page: Page, widget: Widget, answer: PuzzleAnswer) {
     if (widget.preview) {
       const key = widget.preview.fields.map(field => answer.choices[field]).join('|');
       await expect(panel.locator('.mystery-preview')).toContainText(widget.preview.frames[key]!);
+    }
+    if (['ep13_north_deck', 'ep14_east_bells', 'ep15_west_player', 'ep16_north_can', 'ep17_north_deck', 'ep18_north_mixer'].includes(spotId)) {
+      const listen = panel.getByRole('button', { name: '선택 듣기', exact: true });
+      await listen.click();
+      // This only exists after every buffer was decoded and scheduled.
+      await expect(panel.locator('.mystery-listening-time')).toHaveCount(1);
+      await panel.getByRole('button', { name: '재생 중지', exact: true }).click();
+      await expect(listen).toBeVisible();
     }
     await panel.getByRole('button', { name: widget.submit, exact: true }).click();
   } else if (widget.kind === 'pick' && 'picks' in answer) {
@@ -109,7 +117,7 @@ async function solve(page: Page, episode: EpisodePublic) {
           })!;
           const view = episode.views[spot.id]!;
           await open(page, direction[spot.sceneId], spot.label);
-          await submit(page, view.widget!, answer);
+          await submit(page, view.widget!, answer, spot.id);
           if (view.exit) {
             await dialog(page).getByRole('button', { name: view.exit.confirm!, exact: true }).click();
             return;
@@ -155,6 +163,10 @@ test('예굼탐정단 시즌 3: a returning player can investigate EP.13–18 th
       await expect(page.locator('.mystery-bridge')).toBeVisible();
       await page.getByRole('button', { name: `다음 사건: ${next.number} ${next.title}`, exact: true }).click();
     } else {
+      const ending = page.locator('.mystery-ending');
+      await ending.getByRole('button', { name: '소리 재생' }).click();
+      await expect(ending.locator('.mystery-listening-time')).toHaveCount(1);
+      await ending.getByRole('button', { name: '재생 중지' }).click();
       await expect(page.locator('.mystery-bridge.is-finale')).toContainText('시즌 3');
       await expect(page.getByRole('button', { name: /다음 사건/ })).toHaveCount(0);
     }

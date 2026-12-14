@@ -3,7 +3,8 @@ import { stepMark } from "../../shared/mystery/engine";
 import type { Outcome, PuzzleAnswer, RequirementKind } from "../../shared/mystery/types";
 import { ClockFace, ItemIcon, SuspectFace, SymbolIcon } from "./art";
 import { Keypad } from "./Dialog";
-import { SoundSample } from "./SoundSample";
+import { audition } from "./listening";
+import { Listen, SoundSample } from "./SoundSample";
 import type { EpisodePublic, Widget } from "./episodes/types";
 import { gainsOf, itemName, useGuard, type Gains, type Modal, type PlayApi } from "./play-model";
 
@@ -81,6 +82,9 @@ export function InspectDialog({ modal, api }: { modal: Extract<Modal, { kind: "i
   const open = !solved && panelOpen;
   const preview = widget?.kind === "choice" && widget.preview && widget.preview.fields.every(field => choices[field])
     ? { label: widget.preview.label, text: widget.preview.frames[widget.preview.fields.map(field => choices[field]).join("|")] } : null;
+  // The deck plays the bare tape. The player first needs to separate it from room noise.
+  const canListen = modal.hotspotId !== "ep13_north_deck" || run.solvedPuzzleIds.includes("p2");
+  const trial = open && canListen && widget?.kind === "choice" ? audition(modal.hotspotId, choices) : null;
   const showQuotes = !(exit && (solved || exit.needsUse && panelOpen));
 
   return <div className="mystery-inspect">
@@ -133,6 +137,7 @@ export function InspectDialog({ modal, api }: { modal: Extract<Modal, { kind: "i
       })}
       {widget.preview && <p className="mystery-preview" role="status"><strong>{widget.preview.label}</strong>
         {preview?.text ?? "위의 선택을 모두 고르면 어떻게 보이는지 미리 볼 수 있어요."}</p>}
+      {trial && <Listen key={JSON.stringify(choices)} excerpt={trial} preview />}
       <button type="button" className="primary-button" disabled={widget.fields.some(field => !choices[field.id])} onClick={() => void submit({ choices })}>{widget.submit}</button>
     </div>}
     {widget?.kind === "order" && open && <div className="mystery-choice">

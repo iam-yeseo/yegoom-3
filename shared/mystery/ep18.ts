@@ -37,7 +37,7 @@ export const EP18_RULES: EpisodeRules = {
       ] },
     p3: { kind: "choice", answers: { who: "player", what: "full" },
       requires: { inspected: [H("west_mail")] }, grants: { evidence: ["ep18_t"] },
-      feedback: [{ wrongField: "who", text: "방석 주인이 오늘 맨 마지막에 어떤 악기를 칠까?" }, { wrongField: "what", text: "자기 차례를 기다리다 오늘의 첫 소리를 놓쳤대." }] },
+      feedback: [{ wrongField: "who", text: "두두가 답장을 준비한 건 맨 마지막 연주자야. 누가 어떤 악기로 합주를 마치지?" }, { wrongField: "what", text: "자기 차례를 기다리다 오늘의 첫 소리를 놓쳤대." }] },
     p4: { kind: "claim", claimId: "live", clueIds: ["ep18_c1", "ep18_c3"],
       requires: { solved: ["p1", "p2"], readClues: ["ep18_c1", "ep18_c2", "ep18_c3"], readStatements: witnesses }, grants: {},
       feedback: [
@@ -72,7 +72,7 @@ const concert = [
   "첫째 초엔 숨을 들이마신다. 둘째 초엔 두두가 눈을 꼭 감는다. 셋째 초에 불이 들어온다.",
   "딩.",
   "모든 창문에서 같은 소리가 돌아온다. 그제야 두두가 눈을 뜬다.",
-  "여섯 시 일 분. 여울이 마이크를 올린다. 손님이 준비해 온 한 줄을 읽는다.",
+  "여섯 시 일 분. 여울이 수첩에 마지막 시각을 적는다. 손님이 마이크 앞에서 준비해 온 한 줄을 읽는다.",
   "“잘 들었습니다.”",
 ];
 

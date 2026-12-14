@@ -4,6 +4,7 @@ import { SCENE_ORDER, type MysteryAction, type MysteryView, type PuzzleId, type 
 import { PlayShell } from "../components/PlayShell";
 import { formatTime } from "../format";
 import { HowToLine, ItemIcon, artOf } from "./art";
+import { AudioControls, useInvestigationSound } from "./AudioControls";
 import type { MysteryClient } from "./client";
 import { DeductionPanel } from "./DeductionPanel";
 import { MysteryDialog } from "./Dialog";
@@ -26,6 +27,7 @@ export function Play({ episode, client, view, intro, replayed, persistent, onVie
   onView: (view: MysteryView) => void; onConflict: () => void; onFinished: (view: MysteryView) => void; onQuit: () => void; children?: React.ReactNode;
 }) {
   const { run } = view;
+  const { sound } = useInvestigationSound();
   const [sceneId, setSceneId] = useState<SceneId>(run.sceneId);
   const [modal, setModal] = useState<Modal | null>(intro ? { kind: "intro", page: 0 } : null);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
@@ -99,6 +101,7 @@ export function Play({ episode, client, view, intro, replayed, persistent, onVie
           return null;
         }
         if (live.current) {
+          sound.feedback(action, result.outcome);
           if (result.view.ending) handlers.current.onFinished(result.view); else handlers.current.onView(result.view);
         }
         return { outcome: result.outcome, view: result.view };
@@ -108,7 +111,7 @@ export function Play({ episode, client, view, intro, replayed, persistent, onVie
         return null;
       }
     });
-  }, [client, collect, enqueue, run.runId]);
+  }, [client, collect, enqueue, run.runId, sound]);
 
   const close = useCallback(() => setModal(null), []);
   const leave = useCallback(() => { if (viewRef.current.leaveNotice) setModal({ kind: "leave" }); else void act({ type: "finish" }); }, [act]);
@@ -120,9 +123,10 @@ export function Play({ episode, client, view, intro, replayed, persistent, onVie
 
   const turn = useCallback((delta: number) => {
     const next = SCENE_ORDER[(SCENE_ORDER.indexOf(sceneRef.current) + delta + SCENE_ORDER.length) % SCENE_ORDER.length]!;
+    sound.effect("click");
     sceneRef.current = next;
     setSceneId(next); setStatus("");
-  }, []);
+  }, [sound]);
   /** Leaving mid-run loses nothing: where the player stands and the time so far are saved first. */
   const quit = async () => {
     collect();
@@ -201,8 +205,8 @@ export function Play({ episode, client, view, intro, replayed, persistent, onVie
 
   return <PlayShell label="예굼탐정단" theme={{ background: "linear-gradient(180deg, #33241b 0%, #4a3527 100%)" }} onClose={quit}
     top={<div className="mystery-top"><strong>{scene.name}</strong>
-      <small>{persistent ? <>자동 저장 <time dateTime={new Date(run.updatedAt).toISOString()}>{formatTime(new Date(run.updatedAt).toISOString())}</time></> : scene.caption}</small></div>}
-    right={<>{!persistent && <span className="mystery-top-chip" title={STORAGE_NOTE}>저장 안 됨</span>}
+      <small>{persistent ? <>자동 저장 <time dateTime={new Date(run.updatedAt).toISOString()}>{formatTime(new Date(run.updatedAt).toISOString())}</time></> : <span className="mystery-top-chip" title={STORAGE_NOTE}>저장 안 됨</span>}</small></div>}
+    right={<><AudioControls compact />
       <button type="button" className="mystery-save" disabled={saving} onClick={() => void save()}>{saving ? "저장 중…" : "저장"}</button></>}
     stage={{ width: 400, height: 300, content: <RoomScene episodeId={episode.episodeId} sceneId={sceneId} name={scene.name} hotspots={hotspots} badges={badges} reveal={reveal}
       clock={episode.clock} usingItem={selected?.name ?? null} onPick={id => void pick(id)} /> }}
@@ -228,7 +232,7 @@ export function Play({ episode, client, view, intro, replayed, persistent, onVie
       <p className="mystery-status" role="status">{status || (!persistent ? STORAGE_NOTE : "")}</p>
       <div className="mystery-tools" role="group" aria-label="도구">
         <button type="button" onClick={() => setModal({ kind: "inventory" })}>가방<em>{run.inventoryIds.length}</em></button>
-        <button type="button" onClick={() => setModal({ kind: "notebook", tab: "clues" })}>수첩{unread > 0 && <em className="is-new" aria-label={`안 읽은 기록 ${unread}개`}>{unread}</em>}</button>
+        <button type="button" onClick={() => { sound.effect("page"); setModal({ kind: "notebook", tab: "clues" }); }}>수첩{unread > 0 && <em className="is-new" aria-label={`안 읽은 기록 ${unread}개`}>{unread}</em>}</button>
         <button type="button" onClick={() => setModal({ kind: "deduction" })}>추리{solved("p4") && <em>해결</em>}</button>
         <button type="button" onClick={() => setModal({ kind: "hint" })}>힌트</button>
       </div>
@@ -237,8 +241,9 @@ export function Play({ episode, client, view, intro, replayed, persistent, onVie
       {modal.kind === "intro" && introPage && <div className="mystery-inspect">
         {introPage.list ? <ol className="mystery-howto">{introPage.lines.map((line, index) => <li key={line}><HowToLine index={index} text={line} /></li>)}</ol> : introPage.lines.map(line => <p key={line}>{line}</p>)}
         {introPage.quote && <blockquote className="mystery-paper">{introPage.quote}</blockquote>}
+        {modal.page === 0 && <AudioControls />}
         {modal.page < episode.intro.length - 1
-          ? <button type="button" className="primary-button" onClick={() => setModal({ kind: "intro", page: modal.page + 1 })}>다음</button>
+          ? <button type="button" className="primary-button" onClick={() => { sound.effect("page"); setModal({ kind: "intro", page: modal.page + 1 }); }}>다음</button>
           : <button type="button" className="primary-button" onClick={close}>조사 시작</button>}
         {replayed && modal.page < episode.intro.length - 1 && <button type="button" className="text-button" onClick={close}>건너뛰기</button>}
       </div>}
