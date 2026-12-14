@@ -106,7 +106,18 @@ test('an administrator notice reaches a player and opening the centre clears the
     expect(before).toBeGreaterThan(0);
     await viewer.locator('.room-bell').click();
     await expect(viewer.locator('h1').first()).toHaveText('알림');
-    await expect(viewer.locator('.notification-row').filter({ hasText: '토요일은 쉬어요' })).toContainText('일요일에 다시 열려요.');
+    // In isolation the first sign-in can fill page one with achievements
+    // and round results before the player opens the centre.
+    const rows = viewer.locator('.notification-row');
+    const message = rows.filter({ hasText: '토요일은 쉬어요' });
+    await expect(rows.first()).toBeVisible();
+    const more = viewer.getByRole('button', { name: '더 보기', exact: true });
+    while (!await message.count() && await more.isVisible()) {
+      const previous = await rows.count();
+      await more.click();
+      await expect(rows.nth(previous)).toBeVisible();
+    }
+    await expect(message).toContainText('일요일에 다시 열려요.');
     // The visit is the read mark for alarms. The 공지 nobody opened yet keeps the badge on.
     await viewer.goto('/');
     await expect(viewer.locator('.room-bell-badge')).toHaveText(String(POSTS));
@@ -126,6 +137,9 @@ test('an administrator notice reaches a player and opening the centre clears the
       await post.locator('.notice-head').click();
       await saved;
       await expect(post.locator('.notice-body li').first()).toBeVisible();
+      if (NOTICES[i]!.id === '2026-12-15-bungeo') {
+        await expect(post.locator('.notice-body')).toContainText('실제 골드와 점수 보상이 없고');
+      }
     }
     await viewer.goto('/');
     await expect(viewer.locator('.room-bell-badge')).toHaveCount(0);
