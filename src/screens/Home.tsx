@@ -1,3 +1,4 @@
+import type { VaultSummary } from "../../shared/vault";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ATTENDANCE_RULES, attendanceRewardLabel, CATCHMIND_RULES, KUJI_RULES, LOTTO_RULES, NICKNAME_TAG_RULES, PLAY_RULES, SLOT_RULES } from "../../shared/balance";
 import { usePlayClosed } from "../play-window";
@@ -65,6 +66,7 @@ export interface HomeData {
   santa: SantaSummary;
   subway: SubwaySummary;
   arcade: { curling: ArcadeSummary; penalty: ArcadeSummary };
+  vault: VaultSummary;
   bingo: BingoSummary;
   toilet: ToiletSummary;
   malatang: MalatangSummary;
@@ -78,6 +80,8 @@ export interface HomeData {
 type Go = (path: string) => void;
 
 const chips = {
+  recruiting: ["모집 중", "#FFE6DF", "#C9533E"],
+  entered: ["참여 완료", "#E3F6EE", "#2E8C6E"],
   avail: ["예측 가능", "#E3F6EE", "#2E8C6E"],
   closed: ["마감", "#F3EEE8", "#8A8190"],
   done: ["결과 공개", "#FFF1C7", "#94700A"],
@@ -192,6 +196,14 @@ function catchmindRow(game: CatchmindSummary, me: string, displayNameOf: Display
     right: game.winner?.username === me ? game.winnerScored ? `+${CATCHMIND_RULES.score}점` : `+${CATCHMIND_RULES.gold}G` : "",
   };
 }
+export function vaultRow({ open, mine, completedToday, lastId }: VaultSummary): GameRow {
+  const row = { path: "/play/vault", name: "금고 털기", icon: "bunny" as const,
+    image: { src: "/vault/tile.webp", tint: open ? "#FFF1C7" : "#EEE8FC" }, right: "" };
+  if (open) return { ...row, chip: mine === null ? "recruiting" : "entered",
+    sub: mine === null ? `${open.total.toLocaleString("ko-KR")}G · 한 시간만!` : "마감 후에 금액을 공개해요",
+    right: `${kstParts(new Date(open.closesAt)).hour}시 마감` };
+  return { ...row, chip: lastId ? "done" : "waiting", sub: completedToday === 2 ? "오늘은 두 번 다 열렸어요" : "하루 두 번, 깜짝 개방!" };
+}
 /** The bingo row: what the reader can do there right now. */
 export function bingoRow(game: BingoSummary, me: string, displayNameOf: DisplayNameLookup): GameRow {
   const row = { path: "/play/bingo", name: "빙고", icon: "bunny" as const, image: { src: "/bingo/tile.webp", tint: "#FFF1D6" }, right: "" };
@@ -239,10 +251,11 @@ export function malatangRow(game: MalatangSummary): GameRow {
     right: game.points ? `+${game.points}점` : "",
   };
 }
-export function gameRows(games: GameState[], me: string, catchmind: CatchmindSummary, kuji: KujiSummary | null, displayNameOf: DisplayNameLookup = (username, fallback) => fallback ?? username, bingo?: BingoSummary, toilet?: ToiletSummary, malatang?: MalatangSummary): GameRow[] {
+export function gameRows(games: GameState[], me: string, catchmind: CatchmindSummary, kuji: KujiSummary | null, displayNameOf: DisplayNameLookup = (username, fallback) => fallback ?? username, bingo?: BingoSummary, toilet?: ToiletSummary, malatang?: MalatangSummary, vault?: VaultSummary): GameRow[] {
   return [
     ...games.map((game) => predictionRow(game, me)),
     catchmindRow(catchmind, me, displayNameOf),
+    ...(vault ? [vaultRow(vault)] : []),
     ...(bingo ? [bingoRow(bingo, me, displayNameOf)] : []),
     ...(toilet ? [toiletRow(toilet, me, displayNameOf)] : []),
     ...(malatang ? [malatangRow(malatang)] : []),
@@ -259,7 +272,7 @@ export function gameRows(games: GameState[], me: string, catchmind: CatchmindSum
 
 export function TodayGames({ data, go }: { data: HomeData; go: Go }) {
   const displayNameOf = useDisplayNameLookup();
-  const rows = gameRows(data.games, data.username, data.catchmind, data.kuji, displayNameOf, data.bingo, data.toilet, data.malatang);
+  const rows = gameRows(data.games, data.username, data.catchmind, data.kuji, displayNameOf, data.bingo, data.toilet, data.malatang, data.vault);
   // Catchmind rounds can span several days; their result is not today's total.
   const earned = data.games.reduce(
     (sum, game) => sum + (game.phase === "revealed" ? game.results.find(result => result.username === data.username)?.score ?? 0 : 0),

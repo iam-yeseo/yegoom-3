@@ -17,6 +17,7 @@ export const NOTIFICATION_RULES = {
 
 import { subjectParticle } from './stock-news-templates';
 import { ACHIEVEMENT_BY_KEY, ACHIEVEMENTS_PATH } from './achievements';
+import { VAULT_RULES } from './vault';
 
 export type NotificationKind = 'lotto' | 'speetto' | 'rank' | 'game' | 'stock' | 'admin' | 'achievement';
 
@@ -31,6 +32,8 @@ export type NotificationPayload =
   | { kind: 'toilet'; half: 'am' | 'pm'; points: number }
   /** 마라탕의 무게는? weigh-in: the reader's points and the gold 꼴찌가 쏜다 moved for them. */
   | { kind: 'malatang'; date: string; status: 'settled' | 'void'; points: number; bet: number }
+  | { kind: 'vault'; event: 'open'; roundId: string; total: number; carry: number; closesAt: string }
+  | { kind: 'vault'; event: 'result'; roundId: string }
   | { kind: 'stock'; event: 'delisted' | 'whale'; ticker: string; name: string; detail: string }
   | { kind: 'admin'; title: string; body: string }
   /** Wording comes from the achievement list, so a renamed title reads right later. */
@@ -108,6 +111,14 @@ export function notificationText(notification: AppNotification, name: (userId: s
       const bet = payload.bet < 0 ? ` · 꼴찌라서 마라탕값 ${gold(-payload.bet)}` : payload.bet > 0 ? ` · 1등이라 마라탕값 +${gold(payload.bet)}` : '';
       return { title: '마라탕을 저울에 올렸어요', body: `${payload.points > 0 ? '+' : ''}${payload.points}점${bet}`, link: '#/play/malatang', emoji: '⚖️' };
     }
+    case 'vault': {
+      if (payload.event === 'result') return { title: '금고 털기 사건 보고서가 도착했어요', body: '과연 다들 얼마를 챙겼을까요?', link: `#/play/vault/${payload.roundId}`, emoji: '📋' };
+      const hour = (new Date(payload.closesAt).getUTCHours() + 9) % 24;
+      if (payload.carry === VAULT_RULES.maxCarry) return { title: '황금 금고가 열렸어요!', body: `지난번에 남긴 ${gold(payload.carry)}까지 총 ${gold(payload.total)}! ${hour}시까지 털이범을 모집해요.`,
+        link: '#/play/vault', emoji: '💰' };
+      return { title: '금고 털이범을 모집해요!', body: `금고에 ${gold(payload.total)}가 들어 있어요. ${hour}시까지 몰래 골라 주세요.`,
+        link: '#/play/vault', emoji: '💰' };
+    }
     case 'stock':
       return payload.event === 'delisted'
         ? { title: `${payload.name}${subjectParticle(payload.name)} 상장폐지됐어요`, body: payload.detail, link: '#/stock', emoji: '📉' }
@@ -123,10 +134,10 @@ export function notificationText(notification: AppNotification, name: (userId: s
 }
 
 /** Only news worth interrupting someone for pops up: a prize another player
- * just won, an administrator's notice and my own newly achieved challenge.
+ * just won, a vault opening or result, an administrator's notice and my own newly achieved challenge.
  * Everything else — a revealed answer, a market event, a reward or a turn that
  * is already mine — waits in the centre behind the bell. */
-const TOAST_KINDS: ReadonlySet<NotificationPayload['kind']> = new Set(['lotto', 'speetto', 'admin', 'achievement']);
+const TOAST_KINDS: ReadonlySet<NotificationPayload['kind']> = new Set(['lotto', 'speetto', 'admin', 'achievement', 'vault']);
 export function isToastWorthy(notification: AppNotification, viewerId: string, serverNow: number): boolean {
   const age = serverNow - Date.parse(notification.createdAt);
   const kind = notification.payload.kind;

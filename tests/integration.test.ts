@@ -74,8 +74,9 @@ const luckPhotoPath = (date: string, version: number) => `/api/games/luck/rounds
  * one indexed range of the player's last two hour slots (at most 2 rows). The
  * 마라탕 row reads today's bowls, the reader's guesses, the day's round and the
  * reader's result by their keys (one statement; the allowance covers four
- * bowls and three guesses). */
-const STOCK_HOME = { prepares: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, queries: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, bindingCalls: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, rowsRead: 12 + 2 + 12 + 2 + 4 + 14 + 6 + 2 + 10, rowsWritten: 0 } as const;
+ * bowls and three guesses). The 금고 털기 row reads today's two rounds,
+ * the reader's two choices and the latest settled and scheduled keys. */
+const STOCK_HOME = { prepares: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, queries: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, bindingCalls: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, rowsRead: 12 + 2 + 12 + 2 + 4 + 14 + 6 + 2 + 10 + 6, rowsWritten: 0 } as const;
 const stockAllowance = (route: string, field: keyof typeof STOCK_HOME) => route.includes('bootstrap') ? STOCK_HOME[field] : 0;
 /** Every successful player write is followed by the achievement check of that
  * write's activity: one batch that reads the player and the rows they already
@@ -440,6 +441,37 @@ describe('Worker and D1 integration', () => {
     expect((await request('/api/shop/lotto', { method: 'POST', cookie, expectedUserId: user.id, body: purchase })).status).toBe(200);
     expect((await request('/api/me/nickname-tag', { method: 'PUT', cookie, expectedUserId: user.id, body: { tagId: null } })).status).toBe(200);
     expect((await request('/api/mystery/runs', { method: 'POST', cookie, expectedUserId: user.id, body: start })).status).toBe(200);
+  });
+
+  it('keeps a vault choice bound to the displayed account and private on both the home and game routes', async () => {
+    await db.prepare(`INSERT INTO vault_rounds (id, opens_at, closes_at, base) VALUES
+      (?, ?, ?, 10000), (?, ?, ?, 12345)`).bind(
+      `${TODAY}:1`, `${TODAY}T00:00:00.000Z`, `${TODAY}T01:00:00.000Z`,
+      `${TODAY}:2`, `${TODAY}T05:00:00.000Z`, `${TODAY}T06:00:00.000Z`,
+    ).run();
+    const { cookie } = await login('min'), peer = await login('siwon');
+    const game = async () => {
+      const response = await request('/api/vault', { cookie: peer.cookie });
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    const before = await game(), home = (await bootstrap(peer.cookie)).vault;
+    expect(home).toMatchObject({ open: { id: `${TODAY}:1`, total: 10_000 }, mine: null });
+    const submit = (expectedUserId: string | null) => request('/api/vault/enter', {
+      method: 'POST', cookie, expectedUserId, body: { roundId: `${TODAY}:1`, amount: 4321 },
+    });
+    for (const owner of [null, 'siwon']) {
+      const response = await submit(owner);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ error: { code: 'ACCOUNT_CHANGED' } });
+    }
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM vault_entries').first('n')).toBe(0);
+    const entered = await submit('min');
+    expect(entered.status).toBe(200);
+    expect(await entered.json()).toMatchObject({ viewerId: 'min', summary: { mine: 4321 } });
+    expect((await bootstrap(cookie)).vault.mine).toBe(4321);
+    expect((await bootstrap(peer.cookie)).vault).toEqual(home);
+    expect(await game()).toEqual(before);
   });
 
   describe('derived ledger balances', () => {

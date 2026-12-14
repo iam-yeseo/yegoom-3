@@ -1,4 +1,5 @@
 import type { StockHomeSummary } from './stock-types';
+import type { VaultSummary } from './vault';
 import type { ArtKey } from './characters';
 import type { KUJI_RULES, SPEETTO_RULES, SLOT_RULES } from './balance';
 import type { Board, Doll, AttemptResult } from './claw-physics';
@@ -106,6 +107,7 @@ export interface BootstrapResponse {
   /** Curling and penalty home tiles. */
   arcade: { curling: ArcadeSummary; penalty: ArcadeSummary };
   bingo: BingoSummary;
+  vault: VaultSummary;
   toilet: ToiletSummary;
   malatang: MalatangSummary;
   /** Today's free uses left; each item's 이용권 count adds them to owned tickets. */

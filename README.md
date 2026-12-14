@@ -217,6 +217,7 @@ npm run deploy:check             # 원격 배포 없이 Worker 패키징 검사
 | `src/screens/Curling.tsx`, `src/curling/*`, `shared/curling-physics.ts` | 컬링 화면·탑뷰 캔버스·조작, 결정적 스톤 물리 |
 | `src/screens/Penalty.tsx`, `src/penalty/*`, `shared/penalty-engine.ts` | 승부차기 화면·골대 캔버스·조작, 골키퍼와 킥 판정 |
 | `src/arcade/*`, `worker/arcade.ts`, `shared/arcade-judge.ts` | 컬링·승부차기 공용: 대기 화면·기록 전송·미리보기, 세트 시작·기록·재판정 |
+| [금고 털기](docs/plan-vault.md) · `src/screens/Vault.tsx`, `src/vault/`, `shared/vault.ts`, `worker/vault.ts` | 하루 두 번 비밀 선택, 금고 잔액 이월과 사건 보고서 |
 | `src/screens/Bingo.tsx`, `src/bingo-preview.ts`, `shared/bingo.ts` | 빙고 화면·서버 없는 미리보기, 줄 계산·차례·등수 정산 |
 | `worker/bingo.ts`, `worker/bingo-ai.ts` | 빙고 판 상태·변경(버전 검사), OpenAI 단어 50개 생성 |
 | `src/screens/Toilet.tsx`, `src/toilet-preview.ts`, `shared/toilet.ts` | 변기 폭파 화면·서버 없는 미리보기, 판 시간대·순서·확률 |

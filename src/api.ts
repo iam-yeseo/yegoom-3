@@ -1,3 +1,4 @@
+import type { VaultResponse } from "../shared/vault";
 import type {
   ApiError,
   AuthResponse,
@@ -151,6 +152,10 @@ export const api = {
   startMysteryRun: (input: MysteryStartInput, expectedUserId: string) => accountRequest<MysteryState>(expectedUserId, "/mystery/runs", { method: "POST", body: JSON.stringify(input) }),
   actMystery: (input: MysteryActInput, expectedUserId: string) => accountRequest<MysteryWriteResponse>(expectedUserId, "/mystery/actions", { method: "POST", body: JSON.stringify(input) }),
   keepMystery: (input: MysteryKeepInput, expectedUserId: string) => accountRequest<MysteryWriteResponse>(expectedUserId, "/mystery/keep", { method: "POST", body: JSON.stringify(input) }),
+  vault: (viewerId: string, before?: string) => accountRequest<VaultResponse>(viewerId, `/vault${before ? `?before=${encodeURIComponent(before)}` : ""}`),
+  vaultEnter: (viewerId: string, roundId: string, amount: number) => accountRequest<VaultResponse>(viewerId, "/vault/enter", {
+    method: "POST", body: JSON.stringify({ roundId, amount }),
+  }),
   bingo: (since?: number) => request<BingoPollResponse>(`/bingo${since === undefined ? "" : `?since=${since}`}`),
   bingoCreate,
   bingoAction: (action: BingoAction, input: BingoInput) => request<BingoResponse>(`/bingo/${action}`, { method: "POST", body: JSON.stringify(input) }),

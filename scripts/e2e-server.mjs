@@ -155,6 +155,13 @@ for (const [game, author, answer, secondGuess] of [
   }
   statements.push(`INSERT INTO game_rounds (game_id, round_date, updated_at) VALUES ('${game}', '2026-10-28', ${timestamp});`);
 }
+if (process.env.E2E_PROFILE === 'vault') {
+  // Only the draw is fixed. The Worker closes the empty morning vault, carries
+  // its 30,000G forward, and opens and settles the afternoon vault itself.
+  statements.push(`INSERT INTO vault_rounds (id, opens_at, closes_at, base) VALUES
+    ('2026-10-30:1','2026-10-30T00:00:00.000Z','2026-10-30T01:00:00.000Z',30000),
+    ('2026-10-30:2','2026-10-30T06:00:00.000Z','2026-10-30T07:00:00.000Z',17500);`);
+}
 if (process.env.E2E_PROFILE === 'launch-b') {
   // Isolated browser scenarios for the launch-B suite, never seeded into the
   // baseline suites or production. Real settlement still creates the latest

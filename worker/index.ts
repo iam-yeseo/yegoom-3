@@ -22,6 +22,7 @@ import { BingoError, bingoRoute, readAdminBingoConfig, readBingoSummary, saveAdm
 import { openaiBingoWords } from './bingo-ai';
 import { ToiletError, readToiletSummary, toiletRoute } from './toilet';
 import { MalatangError, malatangRoute, readMalatangSummary, settleDueMalatang } from './malatang';
+import { advanceVault, readVaultSummary, VaultError, vaultRoute } from './vault';
 import { ClawError, getClawState, getClawSummary, purchaseClawCoins, playClaw, readAdminClawConfig, saveAdminClawConfig } from './claw';
 import { LaunchGiftError, getLaunchGiftState, claimLaunchGift } from './launch-gift';
 import { ProfileError, updateProfile, uploadProfilePhoto, deleteProfilePhoto, readProfilePhoto } from './profile';
@@ -481,6 +482,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
   // Complete payments before reading balances and weekly rankings in parallel.
   await settlePublishedRounds(env.DB, now);
   await settleDueLotto(env.DB, now);
+  const vault = await readVaultSummary(env.DB, user, now);
   // Keep inactive authors' names available while excluding them from current
   // participants/standings. Historical result participants are read separately.
   const profiles = env.DB.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.active, u.character,
@@ -523,7 +525,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
       character: player.character ?? defaultCharacter(player.username), photoVersion: player.photo_version, weeklyScore: player.weeklyScore, tag: tagOf(player) }));
   const summary: BootstrapSummary = { user: userView(user, viewer), players, games, attendance,
     inventory: { lottoTickets: viewer?.lottoTickets ?? 0, speettoTickets: viewer?.speettoTickets ?? 0, tagTickets: viewer?.tagTickets ?? 0 }, dailyFree,
-    kuji, lottoNotice, catchmind, claw, freethrow, santa, subway, arcade, bingo, toilet, malatang, launchGift, notifications, noticesRead: parseNoticesRead(user.notices_read_json),
+    kuji, lottoNotice, catchmind, claw, freethrow, santa, subway, arcade, bingo, vault, toilet, malatang, launchGift, notifications, noticesRead: parseNoticesRead(user.notices_read_json),
     rankResults, stock, serverTime: now.toISOString(), timeZone: TIME_ZONE };
   return ledger && dailyScores ? { ...summary, ledger: ledger.results, dailyScores } : summary;
 }
@@ -658,7 +660,7 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
   const user = await requireUser(request, env, now.getTime());
   const expectedUserId = request.headers.get('X-Expected-User-Id');
   const needsAccount = (request.method === 'POST' && (
-    url.pathname.startsWith('/api/shop/') || url.pathname.startsWith('/api/me/nickname-tag/') || url.pathname === '/api/mystery/runs'
+    url.pathname.startsWith('/api/shop/') || url.pathname.startsWith('/api/me/nickname-tag/') || url.pathname === '/api/mystery/runs' || url.pathname === '/api/vault/enter'
   )) || (request.method === 'PUT' && url.pathname === '/api/me/nickname-tag');
   if ((needsAccount || expectedUserId !== null) && expectedUserId !== user.id) {
     throw new HttpError(409, 'ACCOUNT_CHANGED', '현재 로그인한 계정을 확인하려면 화면을 새로고침해 주세요.');
@@ -854,6 +856,11 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     return json(await (arcadeMatch[2] === 'sets'
       ? startArcadeSet(env.DB, game, user, input, now.getTime())
       : finishArcadeSet(env.DB, game, user, input, now.getTime())));
+  }
+  if (url.pathname === '/api/vault' || url.pathname === '/api/vault/enter') {
+    const action = url.pathname === '/api/vault/enter' ? 'enter' : undefined;
+    const input = request.method === 'POST' ? await body(request) : undefined;
+    return json(await vaultRoute(env.DB, user, action, request.method, input, new Date(), url.searchParams.get('before')));
   }
   const bingoMatch = /^\/api\/bingo(?:\/([a-z]+))?$/.exec(url.pathname);
   if (bingoMatch) {
@@ -1063,6 +1070,8 @@ export default {
     // Every run, not only the first after midnight: a failed or missed payout
     // is retried ten minutes later, and a quiet run is one indexed read.
     context.waitUntil(settleRankingsAfterPredictions(env.DB, at));
+    // Every whole hour falls on this cron. Later ticks repair a missed opening or payout.
+    context.waitUntil(advanceVault(env.DB, at));
     // The day's bowls are weighed at 18:00 even if nobody opens the game.
     context.waitUntil(settleDueMalatang(env.DB, at).catch(error => {
       console.error('Malatang weigh-in failed', error instanceof Error ? error.name : 'UnknownError');
@@ -1079,7 +1088,7 @@ export default {
     if (path !== '/api' && !path.startsWith('/api/')) return env.ASSETS.fetch(request);
     try { return await api(request, env, context); }
     catch (error) {
-      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof ArcadeError || error instanceof BingoError || error instanceof ToiletError || error instanceof MalatangError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': '900' } : undefined);
+      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof ArcadeError || error instanceof BingoError || error instanceof VaultError || error instanceof ToiletError || error instanceof MalatangError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': '900' } : undefined);
       console.error('API request failed', error instanceof Error ? error.name : 'UnknownError');
       return json({ error: { code: 'INTERNAL_ERROR', message: '잠시 문제가 생겼어요. 다시 시도해 주세요.' } }, 500);
     }
