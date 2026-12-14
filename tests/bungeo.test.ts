@@ -257,6 +257,29 @@ describe('영업 저장과 성장', () => {
     expect(done).toMatchObject({ elapsed: 240_000, finished: true, stats: { served: 20, lost: 0 } });
   });
 
+  it('closes at once when a follow-up order arrives that the shop cannot afford', () => {
+    const p = { ...newProfile(), plays: 3, mix: 2, heat: 5 };
+    const outcome = (seed: number, spare: number) => {
+      const opened = startRun(p, midnight, seed);
+      const guest = opened.customers[0];
+      if (guest.flavor === opened.menu) return null;
+      let run: Run = { ...opened, customers: [guest], queue: [], budget: opened.stats.gas + materialCost(2, guest.flavor) + spare };
+      run = change(run, { type: 'bake', mold: 0, flavor: guest.flavor });
+      run = change(advance(run, 5000), { type: 'flip', mold: 0 });
+      // Late enough for a B even with the best dough: the sale cannot pay for another one.
+      return change(advance(run, 10_000 + GRACE + 2500), { type: 'take', mold: 0, customer: guest.id });
+    };
+    const seed = Array.from({ length: 200 }, (_, i) => i).find(i => outcome(i, 0)?.stats.extraLost === 1);
+    expect(seed).toBeDefined();
+    expect(outcome(seed!, 0)).toMatchObject({
+      finished: true, stats: { outOfFunds: true, served: 1, lost: 0, extraLost: 1, grades: { B: 1 } },
+    });
+    // With money for the dough the same guest stays for the second order.
+    const funded = outcome(seed!, 100)!;
+    expect(funded.finished).toBe(false);
+    expect(funded.customers[0]).toMatchObject({ extra: true });
+  });
+
   it('accounts for bonus orders separately from unique guests and caps wave XP and level', () => {
     const p = { ...newProfile(), plays: 7, mix: 2, heat: 4, xp: xpAt(MAX_LEVEL) - 1 };
     const done = playWave(startRun(p, midnight, 22));

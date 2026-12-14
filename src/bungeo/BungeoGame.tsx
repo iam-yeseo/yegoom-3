@@ -19,7 +19,7 @@ export default function BungeoGame(props: Props) {
 
 function Shop({nickname, userId, preview, onBack}: Props) {
   const session = useMemo(() => new Session(userId, preview), [userId, preview]);
-  const [state, display] = useState<Screen>({now:Date.now(), active:false, busy:true, error:''});
+  const [state, display] = useState<Screen>({now:Date.now(), active:false, busy:true, error:'', pending:false});
   const [muted, mute] = useState(mutedPreference);
   useEffect(() => session.connect(display), [session]);
   useEffect(() => {
@@ -44,8 +44,8 @@ function Shop({nickname, userId, preview, onBack}: Props) {
     <Toolbar title="붕어빵 타이쿤" onBack={onBack} right={<div className="bun-tools">{badge}{sound}</div>} />
     {error && <div className="card bun-status" role="alert">{error}
       <button className="text-button" disabled={busy} onClick={session.retry}>다시 확인</button></div>}
-    {view ? <Lobby view={view} nickname={nickname} now={now} busy={busy} setup={session.setup}
-      start={() => { playBungeoSound('open'); session.start(); }} />
+    {view ? <Lobby view={view} nickname={nickname} now={now} busy={busy} pending={state.pending} setup={session.setup}
+      retry={session.retry} start={() => { playBungeoSound('open'); session.start(); }} />
       : busy && <div className="bun-opening" role="status"><img width="86" src="/bungeo/icon.webp" alt="" />가게를 준비하고 있어요</div>}
     {state.report && <BungeoReport entry={state.report} onClose={session.dismiss} />}
   </section>;
