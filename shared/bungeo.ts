@@ -1,4 +1,5 @@
 import { playCloseAt } from './balance';
+import type { SoloHours } from './operation-settings';
 
 // All times are milliseconds. Slot boundaries use KST wall time, while baking,
 // cooling and patience share the saved, pauseable clock of one session.
@@ -8,7 +9,8 @@ export const KST = 9 * 3_600_000;
 export const dayAt = (now: number) => new Date(now + KST).toISOString().slice(0, 10);
 export const slotAt = (now: number) => Math.floor((now + KST) / SLOT_MS) * SLOT_MS - KST;
 export const closedAt = (now: number) => now >= playCloseAt(dayAt(now));
-export const waveEnd = (slot: number) => Math.min(slot + SLOT_MS, playCloseAt(dayAt(slot)));
+export const waveEnd = (slot: number, hours?: SoloHours) =>
+  Math.min(slot + (hours ? hours.intervalHours * 3_600_000 : SLOT_MS), playCloseAt(dayAt(slot)));
 export const FLAVORS = [
   { name: '팥', cost: 8 }, { name: '슈크림', cost: 10 }, { name: '피자치즈', cost: 15 },
   { name: '초코', cost: 11 }, { name: '고구마', cost: 10 }, { name: '감자', cost: 9 },
@@ -72,6 +74,8 @@ export type Stats = {
   grades: Record<Grade, number>; flavors: number[]; regulars: number[];
 };
 export type Run = {
+  /** Frozen at opening, absent on legacy two-hour saves. */
+  endsAt?: number;
   slot: number; seed: number; elapsed: number; finished: boolean; stats: Stats; heat: number; mix: number;
   molds: (Mold | null)[]; rack: Fish[]; rackSize: number; customers: Customer[]; total: number;
   queue: Customer[]; warmer: boolean; budget: number; first: boolean; menu: number;

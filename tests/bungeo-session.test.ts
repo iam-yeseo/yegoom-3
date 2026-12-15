@@ -21,7 +21,8 @@ const store = (map: Map<string, string>) => ({
 let state: Screen, disconnect: () => void;
 
 function wave(revision = 1, run = initial): BungeoView {
-  return { now: Date.now(), slot, closed: false, revision, run, profile: openShop(profile, slot), history: [] };
+  return { now: Date.now(), slot, nextSlotAt: slot + SLOT_MS, hours: { startHour: 0, intervalHours: 2 },
+    closed: false, revision, run, profile: openShop(profile, slot), history: [] };
 }
 
 async function connect(user = 'min') {
@@ -221,20 +222,44 @@ describe('bungeo account session', () => {
     disconnect();
     expect(storage.size).toBe(1);
     vi.setSystemTime(now + SLOT_MS);
-    get.mockResolvedValueOnce({ ...wave(2), slot: slot + SLOT_MS, run: null });
+    get.mockResolvedValueOnce({ ...wave(2), slot: slot + SLOT_MS, nextSlotAt: slot + SLOT_MS * 2, run: null });
     await connect();
     expect(post).toHaveBeenCalledTimes(1);
     expect(state.view?.run).toBeNull();
     expect(storage.size).toBe(0);
   });
 
-  it.each(['20:00', '23:50'])('flushes the last taps before %s KST even when the device clock lags', async time => {
+  it('checks the new hours at midnight and keeps a late opening closed until its first slot', async () => {
+    const midnight = Date.parse('2026-12-15T00:00:00+09:00');
+    const first = midnight + 9 * 3_600_000;
+    vi.setSystemTime(midnight - 50);
+    get.mockResolvedValueOnce({ ...wave(), now: Date.now(), slot: slotAt(Date.now()), run: null, closed: true, nextSlotAt: midnight });
+    const morning = { ...wave(), now: midnight, slot: first, run: null, closed: true, nextSlotAt: first,
+      hours: { startHour: 9, intervalHours: 5 } };
+    get.mockResolvedValueOnce(morning);
+    const session = await connect();
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(state.view).toEqual(morning);
+    session.start();
+    expect(post).not.toHaveBeenCalled();
+    const opening = { ...morning, now: first, closed: false, nextSlotAt: first + 5 * 3_600_000 };
+    get.mockResolvedValueOnce(opening);
+    vi.setSystemTime(first);
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(state.view).toEqual(opening);
+    expect(get).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([['20:00', 2], ['23:50', 2], ['19:00', 1]] as const)(
+    'flushes the last taps before %s KST every %i hour(s) even when the device clock lags', async (time, intervalHours) => {
     const end = Date.parse(`2026-12-14T${time}:00+09:00`);
     const serverNow = () => Date.now() + 60_000;
     vi.setSystemTime(end - 62_000);
-    const current = slotAt(serverNow());
+    const interval = intervalHours * 3_600_000;
+    const current = intervalHours === 2 ? slotAt(serverNow()) : end - interval;
+    const next = current + interval;
     const run = startRun(profile, current, 17);
-    const open = { ...wave(), now: serverNow(), slot: current, run };
+    const open = { ...wave(), hours: { startHour: 0, intervalHours }, now: serverNow(), slot: current, nextSlotAt: next, run };
     get.mockResolvedValueOnce(open);
     post.mockImplementationOnce(async (_, request) => ({
       ...open, now: serverNow(), revision: 2, run: advance(act(run, bake), request.elapsed!),
@@ -249,12 +274,13 @@ describe('bungeo account session', () => {
     session.start();
     expect(state.active).toBe(false);
     const closed = time === '23:50';
+    const newSlot = closed ? current : next;
     get.mockImplementationOnce(async () => ({
-      ...open, now: serverNow(), revision: 3, slot: slotAt(end), closed,
+      ...open, now: serverNow(), revision: 3, slot: newSlot, nextSlotAt: newSlot + interval, closed,
       run: closed ? { ...state.view!.run!, finished: true } : null,
     }));
     await vi.advanceTimersByTimeAsync(1200);
-    expect(state.view).toMatchObject({ revision: 3, slot: slotAt(end), closed });
+    expect(state.view).toMatchObject({ revision: 3, slot: newSlot, closed });
     expect(post).toHaveBeenCalledTimes(1);
     expect(storage.size).toBe(0);
   });

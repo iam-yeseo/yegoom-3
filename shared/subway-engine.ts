@@ -1,3 +1,7 @@
+import { subwaySlot } from './balance';
+import type { SoloHours } from './operation-settings';
+import { soloHourList } from './solo-hours';
+
 // Deterministic train braking shared by the browser and the Worker
 // (docs/plan-subway.md). Like the other game engines it uses only + - * / and
 // integer math on a fixed 10 ms step, so the same inputs always stop the train
@@ -101,14 +105,54 @@ function random(seed: number) {
 }
 const pick = (next: () => number, count: number) => Math.min(count - 1, Math.floor(next() * count));
 
-/** The course of an hour slot: the same station, speed, distance and gradient
- * for every player in that hour. */
-export function subwayCourse(slot: number): SubwayCourse {
+interface ScheduleChange { effectiveFrom: string; settings: SoloHours }
+interface Departure { slot: number; line: number }
+
+/** First visit to each route from the current train onwards. Rotate the
+ * first line by two after an even day, one after an odd day. This keeps
+ * alternating across midnight and schedule changes, even at one train/day.
+ * Advance whole revisions at once instead of replaying every past day. */
+export function subwayTimetable(now: number, changes: readonly ScheduleChange[] = []) {
+  const current = subwaySlot(now), today = Math.floor((current + 9) / 24);
+  let hours: SoloHours = { startHour: 0, intervalHours: 1 };
+  let openings = soloHourList(hours), firstLine = 0, firstDay = 0, revision = 0;
+  const advance = (day: number) => {
+    firstLine = (firstLine + (day - firstDay) * (openings.length % 2 ? 1 : 2)) % SUBWAY_LINES;
+    firstDay = day;
+  };
+  const departures: Departure[] = [];
+  let todayHours = hours;
+  // Until the first opening the previous day's last train is still current.
+  // Six full days from tomorrow cover even a pending one-train timetable.
+  for (let day = today - 1; day <= today + SUBWAY_LINES; day++) {
+    while (revision < changes.length) {
+      const change = changes[revision]!;
+      const from = Date.parse(change.effectiveFrom) / 86_400_000;
+      if (from > day) break;
+      advance(from);
+      hours = change.settings;
+      openings = soloHourList(hours);
+      revision++;
+    }
+    advance(day);
+    if (day === today) todayHours = hours;
+    for (const [index, hour] of openings.entries()) {
+      const slot = day * 24 + hour - 9;
+      const line = (firstLine + index) % SUBWAY_LINES;
+      if (slot <= current) departures.length = 0;
+      if (!departures.some(train => train.line === line)) departures.push({ slot, line });
+      if (departures.length === SUBWAY_LINES) return { hours: todayHours, departures };
+    }
+  }
+  throw new Error('열차 시간표를 계산할 수 없어요.');
+}
+
+/** The raw UTC hour always seeds the physics. An adjusted timetable only
+ * changes the visual route, never the inputs, braking or payout. */
+export function subwayCourse(slot: number, scheduledLine?: number): SubwayCourse {
   const next = random(Math.imul(slot + 1, 0x9e3779b1) ^ 0x5b0a7);
-  // Alternate surface and tunnel. Rotate the starting pair at KST midnight
-  // so the same commuter sees different stations on successive days.
   const kstHour = slot + 9;
-  const line = (kstHour + 2 * Math.floor(kstHour / 24)) % SUBWAY_LINES;
+  const line = scheduledLine ?? (kstHour + 2 * Math.floor(kstHour / 24)) % SUBWAY_LINES;
   const route = SUBWAY_ROUTES[line]!;
   // Old sets already in flight must replay exactly. The first draw used to
   // select the line colour, so keep the speed, cruise and grade on draws 2–4.

@@ -7,6 +7,9 @@ import type { GameId } from "../../shared/types";
 import { SectionTitle, Segmented, art, artSrc, honorific, useDisplayNameLookup } from "../components/UI";
 import { formatDateTime, formatTime, formatTimeSeconds } from "../format";
 import { chipStyle, gameRows, useSoloRows, type ChipKind, type GameRow, type HomeData } from "./Home";
+import { DEFAULT_BINGO_ITEM_COUNT, bingoHandLimit } from "../../shared/bingo-plus";
+import { isOperationTarget, isSoloTarget } from "../../shared/operation-settings";
+import { OperationPanel, operationChanges, operationLabel, operationToggle, type SaveOperation } from "./AdminOperations";
 import "../admin.css";
 
 type Go = (path: string) => void;
@@ -14,7 +17,8 @@ type Go = (path: string) => void;
 export interface AdminActions {
   onSaveGame: (id: GameId, rules: PredictionRules, effectiveFrom: string) => Promise<void>;
   onSaveClaw: (config: AdminClawConfig) => Promise<void>;
-  onSaveBingo: (config: AdminBingoConfig) => Promise<void>;
+  onSaveOperation: SaveOperation;
+  onSaveBingo: (config: AdminBingoConfig, previous: AdminBingoConfig) => Promise<void>;
   onSaveSwitch: (id: SwitchId, enabled: boolean) => Promise<void>;
   /** reason null removes the holiday. */
   onSaveHoliday: (date: string, reason: string | null) => Promise<void>;
@@ -269,32 +273,46 @@ function ClawPanel({ config, disabled, onSave, onPlay }: { config: AdminClawConf
   </>;
 }
 
-const bingoExplanation = "리더가 빙고를 열 때 AI가 만드는(또는 리더가 직접 적는) 단어 수예요. 모두 그중 25개를 골라 판을 채우니, 적을수록 판이 서로 비슷해지고 많을수록 겹치는 단어가 줄어요. 이미 열린 판은 그대로예요.";
+const bingoExplanation = "리더가 빙고를 열 때 AI가 만드는(또는 리더가 직접 적는) 단어 수예요. 모두 그중 25개를 골라 판을 채우니, 적을수록 판이 서로 비슷해지고 많을수록 겹치는 단어가 줄어요.";
 function BingoPanel({ config, disabled, onSave }: { config: AdminBingoConfig; disabled: boolean; onSave: Props["onSaveBingo"] }) {
   const [draft, setDraft] = useState(config);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const dirty = useRef(false); const pending = useRef(false);
+  const [previous, setPrevious] = useState<AdminBingoConfig | null>(null); const pending = useRef(false);
   const [minimum, maximum] = ADMIN_LIMITS.bingoWords;
-  useEffect(() => { if (!dirty.current) setDraft(config); }, [config.wordCount]);
-  function change(next: AdminBingoConfig) { dirty.current = true; setDraft(next); setError(""); setMessage(""); }
+  const itemCount = draft.itemCount ?? DEFAULT_BINGO_ITEM_COUNT;
+  const stale = !saving && previous && (previous.wordCount !== config.wordCount || previous.itemCount !== config.itemCount);
+  useEffect(() => { if (!previous) setDraft(config); }, [config.wordCount, config.itemCount, previous]);
+  function change(next: AdminBingoConfig) { setPrevious(previous ?? config); setDraft(next); setError(""); setMessage(""); }
   async function save(event: FormEvent) {
-    event.preventDefault(); if (pending.current) return;
+    event.preventDefault(); if (pending.current || stale || !previous) return;
     pending.current = true; setSaving(true); setError(""); setMessage("");
-    try { await onSave(draft); dirty.current = false; setMessage("저장했어요. 다음에 여는 빙고부터 적용돼요."); }
+    try { await onSave(draft, previous); setPrevious(null); setMessage("저장했어요. 다음에 여는 빙고부터 적용돼요."); }
     catch (cause) { setError(explain(cause)); }
     finally { pending.current = false; setSaving(false); }
   }
-  return <form className="admin-claw-form" aria-label="빙고 단어 수 설정" onSubmit={save} aria-busy={saving}>
-    <p className="admin-claw-explanation">{bingoExplanation}</p>
-    <fieldset className="admin-fieldset" disabled={disabled || saving}>
-      <legend className="sr-only">빙고 단어 수</legend>
-      <label className="admin-range"><span>단어 생성 개수 <output>{draft.wordCount}개</output></span><input type="range" min={minimum} max={maximum} step="1" value={draft.wordCount} aria-label="빙고 단어 생성 개수" onChange={event => change({ wordCount: Number(event.target.value) })} /><small>{minimum}개 <span>{maximum}개</span></small></label>
+  return <form className="admin-claw-form" aria-label="빙고 단어와 아이템 설정" onSubmit={save} aria-busy={saving}>
+    <fieldset className="admin-fieldset" disabled={disabled || saving || !!stale}>
+      <legend className="sr-only">빙고 설정</legend>
+      <p className="admin-claw-explanation">다음에 여는 판부터 적용해요. 진행 중인 판은 그대로예요.</p>
+      <label className="admin-range"><span>시작 아이템 <output>{itemCount}개</output></span>
+        <input type="range" min={ADMIN_LIMITS.bingoItems[0]} max={ADMIN_LIMITS.bingoItems[1]} step="1" value={itemCount} aria-label="빙고 시작 아이템 개수"
+          onChange={event => change({ ...draft, itemCount: Number(event.target.value) })} />
+        <small>0개 · 아이템 없이 <span>8개 · 모두 지급</span></small>
+        <span className="bingo-item-caption" aria-live="polite">{itemCount === 0 ? "아이템과 줄 완성 보상 없이 진행해요."
+          : itemCount === 8 ? "8종을 모두 받아요. 따로 고를 필요가 없어요."
+          : `각자 8종 중 ${itemCount}개를 골라요. 최대 ${bingoHandLimit(itemCount)}개까지 보유할 수 있어요.`}</span>
+      </label>
+      <p className="admin-claw-explanation">{bingoExplanation}</p>
+      <label className="admin-range"><span>단어 생성 개수 <output>{draft.wordCount}개</output></span><input type="range" min={minimum} max={maximum} step="1" value={draft.wordCount} aria-label="빙고 단어 생성 개수" onChange={event => change({ ...draft, wordCount: Number(event.target.value) })} /><small>{minimum}개 <span>{maximum}개</span></small></label>
     </fieldset>
-    {error && <p className="admin-form-error" role="alert">{error}</p>}
+    {stale ? <>
+      <p className="admin-form-error" role="alert">다른 곳에서 빙고 설정을 바꿨어요. 최신 값을 확인한 뒤 다시 수정해 주세요.</p>
+      <button type="button" className="text-button" onClick={() => { setPrevious(null); setError(""); }}>최신 설정 불러오기</button>
+    </> : error && <p className="admin-form-error" role="alert">{error}</p>}
     {message && <p className="admin-form-success" role="status">{message}</p>}
-    <button className="primary-button admin-save" type="submit" disabled={disabled || saving}>{saving ? "저장 중…" : "단어 수 저장"}</button>
+    <button className="primary-button admin-save" type="submit" disabled={disabled || saving || !!stale || !previous}>{saving ? "저장 중…" : "빙고 설정 저장"}</button>
   </form>;
 }
 
@@ -321,6 +339,9 @@ function changeSummary(change: AdminChange): string[] {
     add("weakPickup", "들어 올리는 힘", power); add("weakCarry", "옮기는 힘", power);
   } else if (change.target === "bingo") {
     add("wordCount", "단어 생성 개수", value => `${value ?? "—"}개`);
+    add("itemCount", "시작 아이템", value => `${value ?? DEFAULT_BINGO_ITEM_COUNT}개`);
+  } else if (change.target.startsWith("operation:")) {
+    return operationChanges(change.target.slice(10), change.before, change.after);
   } else if (change.target.startsWith("switch:")) {
     const id = switchOf(change.target);
     add("enabled", id && !isSwitchGame(id) ? "판매" : "운영", value => value === true ? "켜짐" : value === false ? "꺼짐" : "—");
@@ -331,9 +352,10 @@ function Changes({ changes }: { changes: AdminChange[] }) {
   return <section className="admin-changes" aria-label="최근 변경 기록"><h2>최근 변경 기록</h2>
     {changes.length ? <ol>{changes.map(change => {
       const game = gameForTarget(change.target); const summary = changeSummary(change); const id = switchOf(change.target);
+      const target = change.target.startsWith("operation:") ? change.target.slice(10) : "";
       return <li className="card" key={change.id}>
-        <div className="admin-change-heading"><strong>{game ? names[game] : change.target === "claw" ? "캐릭터 뽑기" : change.target === "bingo" ? "빙고 플러스" : id ? switchGameName(id) : change.target}</strong><time dateTime={change.createdAt}>{formatDateTime(change.createdAt)}</time></div>
-        <p className="admin-change-by">{honorific(change.adminName)} · {change.effectiveFrom.length === 10 ? `${shortDate(change.effectiveFrom)}부터 적용` : change.target.startsWith("switch:") ? "바로 적용" : "다음 플레이부터 적용"}</p>
+        <div className="admin-change-heading"><strong>{game ? names[game] : change.target === "claw" ? "캐릭터 뽑기" : change.target === "bingo" ? "빙고 플러스" : id ? switchGameName(id) : isOperationTarget(target) ? operationLabel(target) : change.target}</strong><time dateTime={change.createdAt}>{formatDateTime(change.createdAt)}</time></div>
+        <p className="admin-change-by">{honorific(change.adminName)} · {change.effectiveFrom.length === 10 ? `${shortDate(change.effectiveFrom)}부터 적용` : change.target.startsWith("switch:") ? "바로 적용" : target === "kuji" || change.target === "bingo" ? "다음 판부터 적용" : "다음 플레이부터 적용"}</p>
         <ul>{summary.map((line, index) => <li key={index}>{line}</li>)}</ul>
       </li>;
     })}</ol> : <div className="card admin-empty">아직 변경 기록이 없어요.</div>}
@@ -437,7 +459,8 @@ export function AdminGames({ view, go, mystery, state, loading, error, onReload,
   const listed = [...today.map(row => idOf(row.path)), ...solo.map(row => row.id)];
   const switchable = SWITCH_GAMES.filter(game => listed.includes(game.id));
   const off = state ? switchable.filter(game => !state.switches[game.id]).length + state.games.filter(game => !game.rules.enabled).length : 0;
-  const scheduled = state?.games.filter(game => game.scheduledRules).length ?? 0;
+  const scheduled = state ? state.games.filter(game => game.scheduledRules).length
+    + Object.values(state.operations).filter(entry => entry.scheduled).length : 0;
   const stock = view.stock;
   const marketOpen = !!stock?.open;
   /** A switch for a game that has one, with the failure of its last flip under the row. */
@@ -463,15 +486,20 @@ export function AdminGames({ view, go, mystery, state, loading, error, onReload,
           summary={`규칙 · ${formatTime(game.rules.deadline)} 마감 · 참여 ${game.rules.participationGold}G`}>
           <PredictionForm game={game} today={state.today} tomorrow={state.tomorrow} disabled={loading} onSave={actions.onSaveGame} />
         </AdminRow>;
-        return <AdminRow key={row.path} row={row} go={go} {...switched(id)} summary={id === "bingo" && state ? `AI가 만드는 단어 수 ${state.bingo.wordCount}개` : undefined}>
-          {id === "bingo" && state ? <BingoPanel config={state.bingo} disabled={loading} onSave={actions.onSaveBingo} /> : undefined}
+        return <AdminRow key={row.path} row={row} go={go} {...switched(id)} summary={id === "bingo" && state ? `시작 아이템 ${state.bingo.itemCount ?? DEFAULT_BINGO_ITEM_COUNT}개 · 단어 ${state.bingo.wordCount}개`
+            : state && isOperationTarget(id) ? operationToggle(state, id) : undefined}>
+          {id === "bingo" && state ? <BingoPanel config={state.bingo} disabled={loading} onSave={actions.onSaveBingo} />
+            : (id === "vault" || id === "kuji") && state ? <OperationPanel state={state} target={id} disabled={loading} onSave={actions.onSaveOperation} /> : undefined}
         </AdminRow>;
       })}
     </section>
     <section className="admin-list" aria-label="혼자 하기 운영">
       <SectionTitle title="혼자 하기" />
-      {solo.map(row => <AdminRow key={row.id} row={row} go={go} {...switched(row.id)} summary={row.id === "claw" && state ? "집게 힘 설정 · 운영자 기계" : undefined}>
-        {row.id === "claw" && state ? <ClawPanel config={state.claw} disabled={loading} onSave={actions.onSaveClaw} onPlay={() => go("/play/claw")} /> : undefined}
+      {solo.map(row => <AdminRow key={row.id} row={row} go={go} {...switched(row.id)} summary={state && isSoloTarget(row.id) ? operationToggle(state, row.id) : undefined}>
+        {state && isSoloTarget(row.id) ? <>
+          <OperationPanel state={state} target={row.id} disabled={loading} onSave={actions.onSaveOperation} />
+          {row.id === "claw" && <ClawPanel config={state.claw} disabled={loading} onSave={actions.onSaveClaw} onPlay={() => go("/play/claw")} />}
+        </> : undefined}
       </AdminRow>)}
       <AdminRow go={go} row={{ name: "주식 시장", icon: "monkey", path: stock ? "/stock" : undefined, image: { src: "", tint: marketOpen ? "#E3F6EE" : "#F3EEE8" },
         sub: !stock ? "곧 문을 열어요" : marketOpen ? "장 열림" : stock.holiday ? `휴장(${stock.holiday})` : "장 마감",
@@ -491,7 +519,7 @@ export function AdminGames({ view, go, mystery, state, loading, error, onReload,
 }
 
 /** The operator's part of the 상점 tab: what is on sale. */
-export function AdminShop({ state, loading, error, onReload, preview = false, onSaveSwitch }: Loaded & Pick<AdminActions, "onSaveSwitch">) {
+export function AdminShop({ state, loading, error, onReload, preview = false, onSaveSwitch, onSaveOperation }: Loaded & Pick<AdminActions, "onSaveSwitch" | "onSaveOperation">) {
   const control = useSwitches(state?.switches, onSaveSwitch);
   return <section className="card admin-shop" aria-label="상점 판매 관리">
     <div className="admin-shop-head"><strong>판매 관리</strong><span className="pill lavender">{preview ? "운영 화면 미리보기" : "운영자 전용"}</span></div>
@@ -502,6 +530,7 @@ export function AdminShop({ state, loading, error, onReload, preview = false, on
       </ul>
       {control.failed && <p className="admin-form-error" role="alert">{control.failed.message}</p>}
       <p className="admin-claw-explanation">끄면 바로 상점에 "쉬는 중"으로 보이고 새로 살 수 없어요. 이미 산 스피또는 긁을 수 있고, 이미 산 로또는 그대로 추첨해요. 꺼 둔 날의 무료 이용권은 쓰지 못한 채 자정에 사라져요. 바꾼 기록은 게임 탭 아래에 남아요.</p>
+      <OperationPanel state={state} target="dailyFree" disabled={loading} onSave={onSaveOperation} />
     </>}
   </section>;
 }

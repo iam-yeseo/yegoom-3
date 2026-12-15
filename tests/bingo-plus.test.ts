@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { completedLines, settleBingoCall, type BingoSeat } from '../shared/bingo';
-import { bingoMarks, endBingoTurn, playBingoPlus, type BingoMove, type BingoPlus } from '../shared/bingo-plus';
+import { BINGO_CHOICES, bingoMarks, endBingoTurn, playBingoPlus, type BingoMove, type BingoPlus } from '../shared/bingo-plus';
 import type { BingoItem } from '../shared/types';
 
 const cells = Array.from({ length: 25 }, (_, i) => String(i));
@@ -28,6 +28,19 @@ describe('Bingo Plus turns and rewards', () => {
     expect(before.players.a.hand).toHaveLength(2);
     expect(result.settlement?.ranked).toEqual([]);
     expect(result.settlement?.next?.userId).toBe('b');
+  });
+
+  it('preserves the three-item minimum for rewards and can refill a larger hand', () => {
+    const called = words(0, 1, 2, 3);
+    for (const itemCount of [0, 1, 2, 3, 5, 8]) {
+      const before = { ...table(BINGO_CHOICES.slice(0, itemCount)), itemCount };
+      const full = accepted(play(before, { word: '4' }, called));
+      expect(full.plus.players.a.hand).toHaveLength(itemCount === 1 || itemCount === 2 ? itemCount + 1 : itemCount);
+      if (itemCount >= 3) {
+        before.players.a.hand.pop();
+        expect(accepted(play(before, { word: '4' }, called)).plus.players.a.hand).toHaveLength(itemCount);
+      }
+    }
   });
 
   it('settles a winning swap on the new board before calling a word', () => {

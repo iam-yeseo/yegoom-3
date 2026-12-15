@@ -19,10 +19,10 @@ export const ADMIN_LIMITS = {
   scoreRows: [1, 10], points: [0, 100], participationGold: [0, 1000], firstGold: [0, 10000],
   payoutEvery: [1, 50], weakPowerPercent: [5, 100],
   /** Words in a new bingo game's pool: at least one full 5x5 board. */
-  bingoWords: [25, 100],
+  bingoWords: [25, 100], bingoItems: [0, 8],
 } as const;
 export interface AdminClawConfig { payoutEvery: number; weakPickup: number; weakCarry: number }
-export interface AdminBingoConfig { wordCount: number }
+export interface AdminBingoConfig { wordCount: number; itemCount?: number }
 export interface AdminGameSettings {
   id: GameId;
   rules: PredictionRules;
@@ -46,6 +46,7 @@ export interface AdminState {
   games: AdminGameSettings[];
   claw: AdminClawConfig;
   bingo: AdminBingoConfig;
+  operations: import('./operation-settings').AdminOperations;
   /** Every switchable game: true while it is on. */
   switches: GameSwitches;
   changes: AdminChange[];

@@ -14,9 +14,10 @@ WITH reports AS (
          run_json->>'total', run_json->'stats', 1
   FROM bungeo_shops
   WHERE is_admin = 0 AND run_json->>'finished' = 0
-    AND unixepoch('now') * 1000 >= (run_json->>'slot') +
+    -- 시간표 설정 도입 전 영업 기록에만 기존 두 시간 간격을 적용합니다.
+    AND unixepoch('now') * 1000 >= COALESCE(run_json->>'endsAt', (run_json->>'slot') +
         CASE WHEN strftime('%H', (run_json->>'slot') / 1000, 'unixepoch', '+9 hours') = '22'
-             THEN 110 ELSE 120 END * 60000
+             THEN 110 ELSE 120 END * 60000)
 )
 SELECT date(slot / 1000, 'unixepoch', '+9 hours') AS day_kst,
        COUNT(DISTINCT user_id) AS players,

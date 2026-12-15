@@ -1,6 +1,6 @@
 // The device preview uses the same deterministic game, but cannot call the
 // account API or write a lab record. Persist across a preview reload only.
-import { act, advance, canStart, closedAt, configure, newProfile, openShop, settle, slotAt, startRun } from '../../shared/bungeo';
+import { act, advance, canStart, closedAt, configure, newProfile, openShop, settle, SLOT_MS, slotAt, startRun } from '../../shared/bungeo';
 import type { BungeoRequest, BungeoView } from '../../shared/bungeo-api';
 
 export function createPreview(userId: string) {
@@ -18,7 +18,8 @@ export function createPreview(userId: string) {
       revision++;
     }
     if (run && run.slot !== slot) run = null;
-    return state = { now, closed, slot, profile, run, history, revision };
+    return state = { now, closed, slot, hours: { startHour: 0, intervalHours: SLOT_MS / 3_600_000 },
+      nextSlotAt: slot + SLOT_MS, profile, run, history, revision };
   }
   function write(req: BungeoRequest) {
     const view = read();

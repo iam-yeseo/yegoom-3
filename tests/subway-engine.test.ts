@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { SUBWAY_RULES, subwayDeadline, subwayGold, subwaySlot, subwaySlotStart } from '../shared/balance';
 import {
   EB_NOTCH, SUBWAY_ROUTES, SUBWAY_STATIONS, SUBWAY_TICK_MS, SUBWAY_WORLD, cleanSubwayInputs, simulateRun, subwayCourse, subwayErrorLabel, subwayReason,
-  subwayResult, subwayStart, subwayStep, type SubwayInput,
+  subwayResult, subwayStart, subwayStep, subwayTimetable, type SubwayInput,
 } from '../shared/subway-engine';
+import { subwayHour } from '../src/subway/summary';
 import { planStop } from './subway-plan';
 
 const SLOT = subwaySlot(Date.parse('2026-11-29T15:20:00+09:00'));
@@ -25,6 +26,51 @@ describe('subway slots and gold', () => {
     expect([subwayErrorLabel(0), subwayErrorLabel(12), subwayErrorLabel(-1234)]).toEqual(['0cm', '+12cm', '−1,234cm']);
     expect(subwayReason('stop', -3)).toBe('초속 0cm · 정지위치 −3cm');
     expect(subwayReason('pass', 5012)).toBe('초속 0cm · 무정차 통과');
+  });
+});
+
+describe('subway timetable', () => {
+  const midnight = Date.parse('2026-12-01T00:00:00+09:00');
+  const hour = SUBWAY_RULES.slotMs;
+  it('keeps every original hourly line, including the shift at midnight', () => {
+    for (let i = 0; i < 72; i++) {
+      const now = midnight + i * hour;
+      const { departures } = subwayTimetable(now);
+      expect(departures.map(d => d.line)).toEqual(departures.map(d => subwayCourse(d.slot).line));
+      expect(departures[0]!.slot).toBe(subwaySlot(now));
+      expect(departures[1]!.slot).toBe(subwaySlot(now) + 1);
+      expect(new Set(departures.map(d => d.line)).size).toBe(6);
+    }
+  });
+  it('shows six distinct visits at one train per day with dates, while keeping hourly physics', () => {
+    const now = midnight + 9 * hour;
+    const { departures } = subwayTimetable(now, [{ effectiveFrom: '2026-12-01', settings: { startHour: 9, intervalHours: 24 } }]);
+    expect(new Set(departures.map(d => d.line)).size).toBe(6);
+    for (const [index, { slot, line }] of departures.entries()) {
+      expect(slot).toBe(subwaySlot(now) + index * 24);
+      const original = subwayCourse(slot), adjusted = subwayCourse(slot, line);
+      expect(adjusted.route.underground).toBe(index % 2 === 1);
+      expect(adjusted).toEqual({ ...original, route: adjusted.route, line, station: adjusted.station });
+    }
+    expect(departures.map(({ slot }) => subwayHour(subwaySlotStart(slot), now))).toEqual([
+      '09시', '내일 09시', '12/3 09시', '12/4 09시', '12/5 09시', '12/6 09시',
+    ]);
+  });
+  it('never skips a scheduled opening or repeats a line in the preview across changes', () => {
+    const changes = [
+      { effectiveFrom: '2026-12-01', settings: { startHour: 9, intervalHours: 5 } },
+      { effectiveFrom: '2026-12-02', settings: { startHour: 12, intervalHours: 6 } },
+      { effectiveFrom: '2026-12-03', settings: { startHour: 7, intervalHours: 24 } },
+    ];
+    const openings = [-1, 9, 14, 19, 36, 42, 55, 79];
+    for (const [index, offset] of openings.slice(0, -1).entries()) {
+      const now = midnight + offset * hour;
+      const { departures } = subwayTimetable(now, changes);
+      expect(departures[0]!.slot).toBe(subwaySlot(now));
+      expect(departures[1]!.slot).toBe(subwaySlot(midnight) + openings[index + 1]!);
+      expect(departures[0]!.line % 2).toBe((index + 1) % 2);
+      expect(new Set(departures.map(d => d.line)).size).toBe(6);
+    }
   });
 });
 

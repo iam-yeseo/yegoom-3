@@ -458,3 +458,90 @@ test('the notice form sits on the notifications screen, for the operator only', 
     await expect(player.getByRole('region', { name: '전체 공지 보내기' })).toHaveCount(0);
   } finally { await context.close(); }
 });
+
+test('operating controls persist in the game and shop tabs, with scheduling, validation and audit', async ({ page }) => {
+  test.setTimeout(90000);
+  await login(page, 'admin');
+  await navigate(page, '/games');
+  const original = await readAdmin(page);
+  const save = async (card: Locator, name: string) => {
+    const response = page.waitForResponse(r => r.request().method() === 'PUT' && r.url().includes('/api/admin/'));
+    await card.getByRole('button', { name, exact: true }).click();
+    expect((await response).status()).toBe(200);
+    await expect(card.locator('.admin-form-success')).toBeVisible();
+  };
+  try {
+    const vault = await openCard(page, '금고 털기');
+    await vault.getByLabel('하루 개방 횟수').selectOption('12');
+    await expect(vault.getByRole('alert')).toContainText('최대');
+    await expect(vault.getByRole('button', { name: '금고 운영 시간 저장' })).toBeDisabled();
+    await vault.getByLabel('하루 개방 횟수').selectOption('3');
+    await vault.getByLabel('한 번에 여는 시간').selectOption('30');
+    await save(vault, '금고 운영 시간 저장');
+    await expect(vault).toContainText('내일 변경 예정');
+    const bingo = await openCard(page, '빙고 플러스');
+    await setRange(page, '빙고 시작 아이템 개수', 4);
+    await save(bingo, '빙고 설정 저장');
+    const kuji = await openCard(page, '예굼쿠지');
+    await kuji.getByLabel('A등급 점수').fill('18');
+    await kuji.getByLabel('마지막 한 장 추가 골드').fill('550');
+    await save(kuji, '쿠지 보상 저장');
+    for (const name of ['자유투 익스트림', '컬링', '승부차기', '캐릭터 뽑기', '초속 0cm', '붕어빵 타이쿤']) {
+      const game = await openCard(page, name);
+      const coin = name === '캐릭터 뽑기';
+      await game.getByLabel(coin ? '첫 코인 충전' : '첫 도전 시각').selectOption('9');
+      await game.getByLabel(coin ? '충전 간격' : '도전 간격').selectOption('5');
+      await expect(game.locator('.operation-hours span')).toHaveText(['09시', '14시', '19시']);
+      await save(game, coin ? '코인 충전 시간 저장' : '도전 시간 저장');
+      await expect(game.locator('.admin-card-toggle')).toContainText('09시부터 5시간마다');
+    }
+    await navigate(page, '/shop');
+    const free = page.getByRole('form', { name: '상점 무료 지급량' });
+    await free.getByLabel('슬롯머신').fill('0');
+    await free.getByLabel('데일리 로또').fill('5');
+    await save(free, '무료 지급량 저장');
+    await page.reload();
+    await expect(free.getByLabel('슬롯머신')).toHaveValue('0');
+    await navigate(page, '/games');
+    const state = await readAdmin(page);
+    expect(state.bingo).toMatchObject({ wordCount: original.bingo.wordCount, itemCount: 4 });
+    expect(state.operations.vault.scheduled).toMatchObject({ rounds: 3, durationMinutes: 30 });
+    expect(state.operations.kuji.current.grades[0].score).toBe(18);
+    expect(state.operations.kuji.current.lastOneGold).toBe(550);
+    expect(state.operations.dailyFree.scheduled).toMatchObject({ lotto: 5, slot: 0 });
+    for (const key of ['freethrow', 'curling', 'penalty', 'claw', 'subway', 'bungeo'] as const) {
+      expect(state.operations[key].current).toEqual(original.operations[key].current);
+      expect(state.operations[key].scheduled).toEqual({ startHour: 9, intervalHours: 5 });
+    }
+    await expect(page.getByRole('region', { name: '최근 변경 기록' })).toContainText('슬롯머신 3회 → 0회');
+    await page.setViewportSize({ width: 320, height: 750 });
+    await openCard(page, '예굼쿠지');
+    await expect(page.locator('.operation-prizes').first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const rescheduled = await openCard(page, '금고 털기');
+    await rescheduled.getByRole('button', { name: '오늘 설정으로 되돌리기' }).click();
+    await save(rescheduled, '내일 변경 취소');
+    expect((await readAdmin(page)).operations.vault.scheduled).toBeNull();
+
+    // A second tab changes items while this tab is editing only the words.
+    const editing = await openCard(page, '빙고 플러스');
+    await setRange(page, '빙고 단어 생성 개수', 30);
+    const otherTab = await page.request.put(`${ORIGIN}/api/admin/bingo`, {
+      headers: { Origin: ORIGIN }, data: { ...state.bingo, itemCount: 6 },
+    });
+    expect(otherTab.status()).toBe(200);
+    await editing.getByRole('button', { name: '빙고 설정 저장' }).click();
+    await editing.getByRole('button', { name: '최신 설정 불러오기' }).click();
+    await expect(editing.getByRole('slider', { name: '빙고 시작 아이템 개수' })).toHaveValue('6');
+    expect((await readAdmin(page)).bingo).toEqual({ ...state.bingo, itemCount: 6 });
+  } finally {
+    const headers = { Origin: ORIGIN };
+    await page.request.put(`${ORIGIN}/api/admin/bingo`, { headers, data: original.bingo });
+    for (const [target, entry] of Object.entries(original.operations)) {
+      const response = await page.request.put(`${ORIGIN}/api/admin/operations/${target}`, {
+        headers, data: { settings: entry.scheduled ?? entry.current },
+      });
+      expect(response.status()).toBe(200);
+    }
+  }
+});

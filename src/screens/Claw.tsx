@@ -1,5 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { CLAW_RULES } from "../../shared/balance";
+import { defaultOperation } from "../../shared/operation-settings";
+import { soloHoursText, soloRefreshDelay } from "../../shared/solo-hours";
 import { DOLL_COUNT, DOLL_TYPES } from "../../shared/claw-physics";
 import type { ClawResult, User } from "../../shared/types";
 import { useClaw } from "../claw-state";
@@ -9,8 +11,6 @@ import { ClawController, initialView } from "../claw/controller";
 import { dollSrc } from "../claw/render";
 import "../preview.css";
 import "../claw/claw.css";
-
-const refillHours = Array.from({ length: Math.ceil(24 * 60 * 60 * 1000 / CLAW_RULES.coinIntervalMs) }, (_, i) => String(i * CLAW_RULES.coinIntervalMs / (60 * 60 * 1000)).padStart(2, "0")).join("·");
 
 /** These clock labels change without rerendering an otherwise resting machine. */
 function useLabelClock(update: (checkBoundary: boolean) => void) {
@@ -28,14 +28,16 @@ function refillLabel(next: number | null, now: number) {
   const seconds = Math.max(0, Math.ceil((next - now) / 1000));
   return seconds ? `다음 충전까지 ${Math.floor(seconds / 3600) ? `${Math.floor(seconds / 3600)}시간 ` : ""}${Math.floor(seconds % 3600 / 60)}분 ${String(seconds % 60).padStart(2, "0")}초` : "충전 확인 중…";
 }
-const RefillClock = memo(function RefillClock({ next, now, onDue }: { next: number | null; now: () => number; onDue: () => void }) {
+const RefillClock = memo(function RefillClock({ next, now, refreshAt, onDue }: {
+  next: number | null; now: () => number; refreshAt: number | null; onDue: (boundary: number) => void;
+}) {
   const label = useRef<HTMLElement>(null);
   const update = useCallback((checkBoundary: boolean) => {
     if (document.hidden) return;
     const time = now(), text = refillLabel(next, time);
     if (label.current && label.current.textContent !== text) label.current.textContent = text;
-    if (checkBoundary && next !== null && time >= next) onDue();
-  }, [next, now, onDue]);
+    if (checkBoundary && refreshAt !== null && time >= refreshAt) onDue(refreshAt);
+  }, [next, now, refreshAt, onDue]);
   useLabelClock(update);
   return <small ref={label}>{refillLabel(next, now())}</small>;
 });
@@ -134,12 +136,12 @@ export function Claw({ user, onBack, demo = false }: { user: User; onBack: () =>
   const purchaseLock = useRef(false);
   const refillAttempt = useRef<number | null>(null);
   const serverNow = useCallback(() => Date.now() + clock.current.offset, []);
-  const refillDue = useCallback(() => {
-    const current = latest.current, next = current.state?.nextGrantAt;
-    if (current.state?.isAdmin || !next || serverNow() < next || document.hidden || !controller.current?.idle || current.busy || current.loading || current.pendingPlay || current.pendingPurchase || refillAttempt.current === next) return;
-    refillAttempt.current = next;
+  const refillDue = useCallback((boundary: number) => {
+    const current = latest.current;
+    if (current.state?.isAdmin || document.hidden || !controller.current?.idle || current.busy || current.loading || current.pendingPlay || current.pendingPurchase || refillAttempt.current === boundary) return;
+    refillAttempt.current = boundary;
     void current.load().catch(() => {});
-  }, [serverNow]);
+  }, []);
   const activate = useCallback(() => controller.current?.primary(), []);
   useEffect(() => {
     let runtime: ClawController;
@@ -179,6 +181,8 @@ export function Claw({ user, onBack, demo = false }: { user: User; onBack: () =>
     return () => clearInterval(timer);
   }, [view.mode, view.dolls]);
   const state = game.state;
+  // A new schedule may start at midnight without a coin grant at that hour.
+  const refreshAt = state ? state.serverNow + soloRefreshDelay({ nextSlotAt: state.nextGrantAt, serverNow: state.serverNow }) : null;
   const admin = user.role === "admin" || state?.isAdmin;
   const idle = view.mode === "idle";
   const primaryLabel = view.mode === "ready" ? "집게 내리기" : view.mode === "descending" ? "멈추기" : !idle ? "뽑는 중…" : game.pendingPlay ? "결과 확인" : admin ? "테스트 시작" : "코인 넣기";
@@ -197,7 +201,7 @@ export function Claw({ user, onBack, demo = false }: { user: User; onBack: () =>
   return <section className="preview-game pg-claw claw-page">
     <Toolbar title="캐릭터 뽑기" onBack={onBack} gold={user.gold} />
     <section className="claw-wallet card" aria-label={admin ? "운영자 테스트" : "내 코인"}>
-      {admin ? <div className="claw-admin-wallet"><div><small>운영자 테스트</small><strong>무제한</strong></div><p>코인 차감 없이 플레이해요.<br />점수·골드 보상 없음</p></div> : <><div className="claw-wallet-heading"><Coin size={34} /><div><small>내 코인</small><strong>{state?.coins ?? "—"}<span>개</span></strong></div><div className="claw-wallet-detail"><span>무료 {state?.freeCoins ?? "—"}개 · 구매 {state?.purchasedCoins ?? "—"}개</span><RefillClock next={state?.nextGrantAt ?? null} now={serverNow} onDue={refillDue} /></div></div>
+      {admin ? <div className="claw-admin-wallet"><div><small>운영자 테스트</small><strong>무제한</strong></div><p>코인 차감 없이 플레이해요.<br />점수·골드 보상 없음</p></div> : <><div className="claw-wallet-heading"><Coin size={34} /><div><small>내 코인</small><strong>{state?.coins ?? "—"}<span>개</span></strong></div><div className="claw-wallet-detail"><span>무료 {state?.freeCoins ?? "—"}개 · 구매 {state?.purchasedCoins ?? "—"}개</span><RefillClock next={state?.nextGrantAt ?? null} now={serverNow} refreshAt={refreshAt} onDue={refillDue} /></div></div>
       <div className="claw-coin-purchases">{CLAW_RULES.purchaseQuantities.map(quantity => <button type="button" key={quantity} disabled={buyDisabled || user.gold < quantity * CLAW_RULES.coinPrice} onClick={() => void buy(quantity)}>코인 {quantity}개 사기 · {quantity * CLAW_RULES.coinPrice}G</button>)}</div>
       {game.pendingPurchase && <button className="text-button" disabled={game.busy || buying || !idle} onClick={() => void buy(game.pendingPurchase!.input.quantity)}>구매 결과 확인</button>}</>}
       {admin && <label className="claw-admin-force"><input type="checkbox" checked={game.pendingPlay?.input.forceStrong ?? game.forceStrong} onChange={event => game.setForceStrong(event.target.checked)} disabled={!state || !idle || game.busy || game.loading || Boolean(game.pendingPlay)} />이번 판 강집게로</label>}
@@ -220,7 +224,7 @@ export function Claw({ user, onBack, demo = false }: { user: User; onBack: () =>
       <li>{admin ? "운영자 테스트에서는 코인을 쓰지 않아요." : "집게 내리기를 누르면 1코인을 써요."} 내려가는 중에 한 번 더 누르면 그 높이에서 멈춰 집어요.</li>
       <li>인형 가운데를 깊숙이 감싸야 잘 잡혀요. 옆 인형에 집게발이 걸리지 않는 자리를 노려 보세요.</li>
       <li>집게 힘은 판마다 달라요. 크고 무거운 인형은 더 잘 미끄러져요. 떨어진 인형은 그 자리에 남아요.</li>
-    </ol>{admin ? <p>운영자 전용 기계로 무제한 테스트할 수 있어요. 보상과 당첨 소식은 생기지 않으며, 인형을 모두 뽑으면 새 기계가 준비돼요.</p> : <><p>무료 코인은 한국 시간 {refillHours}시마다 {CLAW_RULES.freeCoins}개로 채워져요. 남은 코인은 이월되지 않아요. 구매 코인은 계속 보관하고 무료 코인부터 사용해요.</p><p>인형 1개마다 {CLAW_RULES.dollScore}점 + {CLAW_RULES.dollGold}G! 한 번에 여러 개가 굴러 들어가면 모두 보상받아요. {DOLL_TYPES}종 중 무작위로 채운 {DOLL_COUNT}개를 모두 뽑으면 추가 {CLAW_RULES.clearScore}점 + {CLAW_RULES.clearGold}G와 새 기계가 준비돼요.</p></>}</details>
+    </ol>{admin ? <p>운영자 전용 기계로 무제한 테스트할 수 있어요. 보상과 당첨 소식은 생기지 않으며, 인형을 모두 뽑으면 새 기계가 준비돼요.</p> : <><p>오늘은 한국 시간 {soloHoursText(state?.hours ?? defaultOperation("claw"))}에 무료 코인이 {CLAW_RULES.freeCoins}개로 채워져요. 남은 코인은 이월되지 않아요. 구매 코인은 계속 보관하고 무료 코인부터 사용해요.</p><p>인형 1개마다 {CLAW_RULES.dollScore}점 + {CLAW_RULES.dollGold}G! 한 번에 여러 개가 굴러 들어가면 모두 보상받아요. {DOLL_TYPES}종 중 무작위로 채운 {DOLL_COUNT}개를 모두 뽑으면 추가 {CLAW_RULES.clearScore}점 + {CLAW_RULES.clearGold}G와 새 기계가 준비돼요.</p></>}</details>
     {view.result && <ResultDialog key={view.result.requestId} result={view.result} message={view.replayMessage} user={user} demo={demo} onClose={() => controller.current?.finish()} />}
   </section>;
 }

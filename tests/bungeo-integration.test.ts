@@ -42,7 +42,7 @@ beforeAll(async () => {
   metrics = await readFile(new URL('../docs/bungeo-metrics.sql', import.meta.url), 'utf8');
 });
 beforeEach(async () => {
-  await db.batch(['bungeo_shops', 'bungeo_runs', 'game_switches'].map(table => db.prepare(`DELETE FROM ${table}`)));
+  await db.batch(['bungeo_shops', 'bungeo_runs', 'game_switches', 'operation_settings'].map(table => db.prepare(`DELETE FROM ${table}`)));
 });
 afterAll(async () => { await mf.dispose(); });
 
@@ -168,6 +168,8 @@ describe('[실험실] 붕어빵 타이쿤', () => {
   it('settles only saved time when the slot rolls over, and accounts for players who never return', async () => {
     await play(start);
     const saved = await play({ ...finish, elapsed: 4_000, actions: [{ at: 250, action: bake }] }, now + 4_000);
+    // Existing checkpoints predate the stored closing time.
+    await db.prepare("UPDATE bungeo_shops SET run_json = json_remove(run_json, '$.endsAt') WHERE user_id = 'min'").run();
     expect(await report(next - 1)).toBeNull();
     expect(await report(next)).toMatchObject({ players: 1, waves: 1, expired: 1, mean_play_seconds: 4 });
     const [one, two] = await Promise.all([play(undefined, next), play(undefined, next)]);
@@ -179,6 +181,42 @@ describe('[실험실] 붕어빵 타이쿤', () => {
     await expect(play({ ...finish, revision: 3, requestId: 'late' }, next)).rejects.toMatchObject({ status: 409 });
     const later = await play({ ...start, revision: one.revision, requestId: 'new', expectedSlot: next }, next);
     expect(later.run?.slot).toBe(next);
+  });
+
+  it('honors custom openings, archives the original wave end across midnight and restores default hours', async () => {
+    const hour = 3_600_000, first = now - 10 * hour, second = first + 5 * hour;
+    const midnight = now + 5 * hour, close = midnight - 600_000;
+    const hours = { startHour: 9, intervalHours: 5 };
+    await db.prepare(`INSERT INTO operation_settings VALUES
+      ('bungeo','2026-12-10',?,'admin','2026-12-09'),
+      ('bungeo','2026-12-11',?,'admin','2026-12-10'),
+      ('bungeo','2026-12-12',?,'admin','2026-12-11')`)
+      .bind(JSON.stringify(hours), JSON.stringify({ startHour: 8, intervalHours: 1 }),
+        JSON.stringify({ startHour: 0, intervalHours: 2 })).run();
+    expect(await play(undefined, first - 1)).toMatchObject({ hours, closed: true, slot: first, nextSlotAt: first });
+    await expect(play({ ...start, expectedSlot: first }, first - 1)).rejects.toMatchObject({ code: 'BUNGEO_CLOSED' });
+    expect(await play({ ...start, expectedSlot: first }, first)).toMatchObject({
+      closed: false, slot: first, nextSlotAt: second, run: { endsAt: second },
+    });
+    expect(await play({ ...finish, elapsed: 4_000 }, second - 1)).toMatchObject({ run: { slot: first, finished: false } });
+    expect(await report(second - 1)).toBeNull();
+    expect(await report(second)).toMatchObject({ waves: 1, expired: 1 });
+    const later = await play(undefined, second);
+    expect(later).toMatchObject({ slot: second, nextSlotAt: now, run: null, history: [{ slot: first, expired: true }] });
+    await expect(play({ ...start, requestId: 'stale', expectedSlot: first, revision: later.revision }, second))
+      .rejects.toMatchObject({ code: 'BUNGEO_CONFLICT' });
+    const tomorrow = midnight + 8 * hour;
+    expect(await play({ ...start, requestId: 'last', expectedSlot: now, revision: later.revision }, now))
+      .toMatchObject({ slot: now, nextSlotAt: tomorrow, run: { endsAt: close } });
+    expect(await report(close - 1)).toMatchObject({ waves: 1 });
+    expect(await report(close)).toMatchObject({ waves: 2 });
+    const morning = await play(undefined, midnight);
+    expect(morning).toMatchObject({ closed: true, slot: tomorrow, nextSlotAt: tomorrow, run: null });
+    expect(await db.prepare('SELECT finished_at FROM bungeo_runs ORDER BY slot').all())
+      .toMatchObject({ results: [{ finished_at: second }, { finished_at: close }] });
+    expect(await play(undefined, tomorrow)).toMatchObject({ closed: false, slot: tomorrow, nextSlotAt: tomorrow + hour });
+    const restored = midnight + 24 * hour;
+    expect(await play(undefined, restored)).toMatchObject({ closed: false, slot: restored, nextSlotAt: restored + SLOT_MS });
   });
 
   it('locks the first name, closes at 23:50 KST and reopens with naming available at midnight', async () => {

@@ -1,9 +1,10 @@
 import {
   act, advance, canStart, closedAt, configure, waveEnd, DURATION, isAction, isSetupAction,
-  levelAt, newProfile, openShop, settle, slotAt, startRun,
+  dayAt, levelAt, newProfile, openShop, settle, startRun,
   type Profile, type Run,
 } from '../shared/bungeo';
-import { PLAY_RULES } from '../shared/balance';
+import { readSoloWindow } from './solo-hours';
+import { soloClockLabel } from '../shared/solo-hours';
 import type { BungeoHistory, BungeoRequest, BungeoView } from '../shared/bungeo-api';
 import { hashToken } from './crypto';
 
@@ -48,14 +49,6 @@ async function read(db: D1Database, user: Actor): Promise<Shop> {
   };
 }
 
-function view(shop: Shop, now: number): BungeoView {
-  const slot = slotAt(now);
-  return {
-    revision: shop.revision, profile: shop.profile, history: shop.history,
-    run: shop.run?.slot === slot ? shop.run : null, now, slot, closed: closedAt(now),
-  };
-}
-
 // One row per checkpoint. Only the request whose revision matches can archive
 // a run, and both changes roll back together on error. No separate save log.
 async function commit(db: D1Database, user: Actor, shop: Shop, now: number, op: BungeoRequest['op'] | 'expired') {
@@ -81,7 +74,7 @@ async function commit(db: D1Database, user: Actor, shop: Shop, now: number, op: 
     .bind(shop.revision, JSON.stringify(shop.profile), run ? JSON.stringify(run) : null, shop.startedAt,
       Number(shop.admin), shop.actions, shop.requestId, shop.requestHash, now, user.id, user.role, Number(checkSwitch))];
   if (run && archive) {
-    const end = waveEnd(run.slot);
+    const end = run.endsAt ?? waveEnd(run.slot);
     writes.push(db.prepare(`INSERT INTO bungeo_runs
       (user_id, slot, is_admin, started_at, finished_at, expired, elapsed, action_count, level, heat, mix, molds, visitors, stats_json)
       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1`)
@@ -97,9 +90,9 @@ async function commit(db: D1Database, user: Actor, shop: Shop, now: number, op: 
 
 // Start from the server checkpoint, never from client-provided totals. The
 // pauseable game clock can trail wall time, but it cannot run ahead of it.
-function replay(shop: Shop, input: Record<string, unknown>, now: number) {
+function replay(shop: Shop, input: Record<string, unknown>, now: number, slot: number) {
   let run = shop.run;
-  if (!run || run.finished || run.slot !== slotAt(now) || shop.startedAt === null) throw conflict();
+  if (!run || run.finished || run.slot !== slot || shop.startedAt === null) throw conflict();
   const { elapsed, actions = [] } = input;
   if (!integer(elapsed) || elapsed < run.elapsed || elapsed > DURATION || elapsed > now - shop.startedAt + 2_000
     || !Array.isArray(actions) || actions.length > 512) throw invalid();
@@ -114,11 +107,19 @@ function replay(shop: Shop, input: Record<string, unknown>, now: number) {
 }
 
 export async function bungeoRoute(db: D1Database, user: Actor, input?: Record<string, unknown>, now = Date.now()): Promise<BungeoView> {
-  const slot = slotAt(now);
-  let shop = await read(db, user);
+  const [current, { slotStart, nextSlotAt, hours }] = await Promise.all([read(db, user), readSoloWindow(db, 'bungeo', now)]);
+  // Yesterday's last service always ended at 23:50, even before a later opening today.
+  const beforeOpening = dayAt(slotStart) !== dayAt(now);
+  const slot = beforeOpening ? nextSlotAt : slotStart;
+  const closed = beforeOpening || closedAt(now);
+  let shop = current;
+  const view = (): BungeoView => ({
+    revision: shop.revision, profile: shop.profile, history: shop.history,
+    run: shop.run?.slot === slot ? shop.run : null, now, slot, closed, nextSlotAt, hours,
+  });
   // Resume pauses cooking, cooling and patience. A missed wave settles up to
   // the last save only, including when the first visit back is after midnight.
-  while (shop.run && !shop.run.finished && (shop.run.slot < slot || (shop.run.slot === slot && closedAt(now)))) {
+  while (shop.run && !shop.run.finished && now >= (shop.run.endsAt ?? waveEnd(shop.run.slot))) {
     shop.run = { ...shop.run, finished: true };
     if (await commit(db, user, shop, now, 'expired')) break;
     // A last checkpoint may have won the boundary race. Settle that version.
@@ -126,7 +127,7 @@ export async function bungeoRoute(db: D1Database, user: Actor, input?: Record<st
     if (latest.revision <= shop.revision) throw conflict();
     shop = latest;
   }
-  if (!input) return view(shop, now);
+  if (!input) return view();
   const { revision, requestId, expectedSlot, op } = input;
   if (!integer(revision) || typeof requestId !== 'string' || !/^[a-zA-Z0-9_-]{1,96}$/.test(requestId)
     || (expectedSlot !== undefined && !integer(expectedSlot))) throw invalid();
@@ -135,9 +136,9 @@ export async function bungeoRoute(db: D1Database, user: Actor, input?: Record<st
   const requestHash = await hashToken(payload);
   if (requestId === shop.requestId) {
     if (requestHash !== shop.requestHash) throw conflict();
-    return view(shop, now);
+    return view();
   }
-  if (closedAt(now)) throw new BungeoError(409, 'BUNGEO_CLOSED', PLAY_RULES.closedMessage);
+  if (closed) throw new BungeoError(409, 'BUNGEO_CLOSED', `다음 영업은 ${soloClockLabel(nextSlotAt, now)}에 시작해요.`);
   if (revision !== shop.revision || (expectedSlot !== undefined && expectedSlot !== slot)
     || (shop.run && shop.run.slot > slot)) throw conflict();
 
@@ -151,12 +152,13 @@ export async function bungeoRoute(db: D1Database, user: Actor, input?: Record<st
     if (shop.run?.slot === slot) throw conflict();
     if (!canStart(shop.profile, now)) throw new BungeoError(409, 'BUNGEO_FUNDS', '영업 준비에 필요한 재료비와 가스비를 확인해 주세요.');
     shop.run = startRun(shop.profile, slot, crypto.getRandomValues(new Uint32Array(1))[0]!);
+    shop.run.endsAt = waveEnd(slot, hours);
     shop.profile = openShop(shop.profile, slot);
     shop.startedAt = now;
     shop.actions = 0;
     shop.admin = user.role === 'admin';
   } else if (op === 'sync') {
-    replay(shop, input, now);
+    replay(shop, input, now, slot);
   } else throw invalid();
 
   shop.requestId = requestId;
@@ -166,5 +168,5 @@ export async function bungeoRoute(db: D1Database, user: Actor, input?: Record<st
     shop = await read(db, user);
     if (shop.requestId !== requestId || shop.requestHash !== requestHash) throw conflict();
   }
-  return view(shop, now);
+  return view();
 }

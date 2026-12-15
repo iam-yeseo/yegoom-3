@@ -9,6 +9,7 @@ import { build } from 'esbuild';
 import type { Miniflare } from 'miniflare';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { NOTICES } from '../shared/notices';
+import { defaultOperation, defaultOperations } from '../shared/operation-settings';
 import { SHOP_OFF_MESSAGE, SWITCHES } from '../shared/game-switches';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { hashPassword, hashToken, verifyPassword } from '../worker/crypto';
@@ -1752,6 +1753,55 @@ describe('Worker and D1 integration', () => {
       expect(state.tags.tags).toHaveLength(5);
       expect(state.tags.drawsToday).toBe(5);
     });
+    it('never charges gold when two ticket-only tag draws compete for the last ticket', async () => {
+      const { cookie } = await login('min');
+      await giveGold(db, 'min', 1000);
+      await db.prepare(`INSERT INTO tag_ticket_ledger (id, user_id, amount, reason, reference, created_at)
+        VALUES ('grant-min', 'min', 1, '별명 뽑기권 지급', 'tag:grant:test:min', ?)`).bind(`${TODAY}T00:00:00.000Z`).run();
+      await db.prepare(`INSERT INTO operation_settings (target, effective_from, settings_json, updated_by, updated_at)
+        VALUES ('dailyFree', ?, ?, 'admin', ?)`).bind(TODAY, JSON.stringify({ lotto: 3, speetto: 3, slot: 3, tag: 0 }), '2026-10-29T12:00:00.000Z').run();
+      const useTicket = (requestId: string) => request('/api/shop/tag', { method: 'POST', cookie, body: { requestId, ticketOnly: true } });
+      const ids = ['ticket-tab-1', 'ticket-tab-2'];
+      const race = await Promise.all(ids.map(useTicket));
+      expect(race.map(response => response.status).sort()).toEqual([200, 409]);
+      const winner = race.findIndex(response => response.status === 200);
+      const receipt = await race[winner]!.json() as TagResponse;
+      expect(receipt.draw?.payment).toBe('ticket');
+      expect(await race[1 - winner]!.json()).toMatchObject({ error: { code: 'NO_TICKET_LEFT' } });
+      expect(await (await useTicket(ids[winner]!)).json()).toMatchObject({
+        draw: receipt.draw, gold: 1000, inventory: { tagTickets: 0 }, tags: { drawsToday: 1 },
+      });
+    });
+    it('uses the effective daily free limits for bootstrap, purchases and concurrent retries', async () => {
+      const { cookie } = await login('min');
+      await fund(2000, 'min');
+      await grantTicket('lotto_ticket', 1);
+      const limits = { lotto: 0, speetto: 1, slot: 2, tag: 4 };
+      const save = (day: string, settings: typeof limits) => db.prepare(`INSERT INTO operation_settings
+        (target, effective_from, settings_json, updated_by, updated_at) VALUES ('dailyFree', ?, ?, 'admin', ?)`)
+        .bind(day, JSON.stringify(settings), '2026-10-29T12:00:00.000Z').run();
+      await save('2026-10-29', { lotto: 9, speetto: 8, slot: 7, tag: 5 });
+      await save(TODAY, limits);
+      await save('2026-10-31', { lotto: 1, speetto: 0, slot: 0, tag: 0 });
+      expect(await bootstrap(cookie)).toMatchObject({ dailyFree: limits, dailyFreeLimits: limits });
+      const buy = (kind: string, requestId: string, options: Record<string, unknown>) =>
+        request('/api/shop/' + kind, { method: 'POST', cookie, body: { requestId, ...options } });
+      const lotto = await buy('lotto', 'owned', { numbers: [1, 2, 3, 4, 5], payment: 'ticket' });
+      expect(await lotto.json()).toMatchObject({ purchase: { payment: 'ticket' }, inventory: { lottoTickets: 0 } });
+      const race = await Promise.all(['one', 'two'].map(id => buy('speetto', id, { payment: 'free' })));
+      expect(race.map(row => row.status).sort()).toEqual([200, 409]);
+      const spin = (requestId: string) => buy('slot', requestId, { free: true });
+      for (const id of ['spin1', 'spin1', 'spin2']) expect((await spin(id)).status).toBe(200);
+      expect((await spin('spin3')).status).toBe(409);
+      const paid = await buy('slot', 'paid', {});
+      expect(await paid.json()).toMatchObject({ spin: { free: false, cost: 500 } });
+      for (let i = 0; i < 4; i++) expect((await draw(cookie, 'tag' + i, undefined, true)).status).toBe(200);
+      expect((await draw(cookie, 'no-gold', undefined, true)).status).toBe(409);
+      const none = { lotto: 0, speetto: 0, slot: 0, tag: 0 };
+      expect(await bootstrap(cookie)).toMatchObject({ dailyFree: none, dailyFreeLimits: limits });
+      expect(await (await request('/api/shop', { cookie })).json()).toMatchObject({ free: none, freeLimits: limits });
+      expect(await db.prepare("SELECT SUM(amount) FROM ledger WHERE user_id = 'min' AND amount < 0").first('SUM(amount)')).toBe(-500);
+    });
     it('gives three free uses a day of each item without charging, then refuses a fourth free use', async () => {
       const { cookie } = await login('min');
       const shop = async () => (await (await request('/api/shop', { cookie })).json() as ShopState);
@@ -3370,6 +3420,9 @@ describe('Worker and D1 integration', () => {
       for (const [path, method, body] of [
         ['/api/admin', 'GET', undefined],
         ['/api/admin/games/wake', 'PUT', { rules: customRules('wake'), effectiveFrom: tomorrow }],
+        ['/api/admin/operations/vault', 'PUT', { settings: defaultOperation('vault') }],
+        ['/api/admin/operations/dailyFree', 'PUT', { settings: defaultOperation('dailyFree') }],
+        ['/api/admin/bingo', 'PUT', { wordCount: 40, itemCount: 4 }],
         ['/api/admin/claw', 'PUT', { payoutEvery: 10, weakPickup: .45, weakCarry: .3 }],
       ] as const) {
         expect((await request(path, { method, body })).status).toBe(401);
@@ -3382,6 +3435,41 @@ describe('Worker and D1 integration', () => {
       expect((await request('/api/admin', { cookie: admin.cookie })).status).toBe(401);
       expect(await db.prepare('SELECT COUNT(*) AS n FROM admin_changes').first('n')).toBe(0);
       expect(await db.prepare('SELECT COUNT(*) AS n FROM game_settings').first('n')).toBe(0);
+    });
+
+    it('schedules independent operating settings, rejects stale edits and audits only accepted changes', async () => {
+      const { cookie } = await login('admin');
+      const initial = await readAdmin(cookie);
+      expect(initial.operations).toEqual(defaultOperations());
+      const put = (id: string, settings: unknown, extra = {}) =>
+        request(`/api/admin/operations/${id}`, { method: 'PUT', cookie, body: { settings, ...extra } });
+      const hours = { startHour: 7, intervalHours: 5 };
+      expect((await put('claw', hours, { expectedUserId: 'min' })).status).toBe(409);
+      expect((await put('claw', hours, { today: tomorrow })).status).toBe(409);
+      expect((await put('unknown', hours)).status).toBe(404);
+      expect((await put('freethrow', { ...hours, intervalHours: 0 })).status).toBe(400);
+      expect((await put('vault', { ...defaultOperation('vault'), rounds: 7 })).status).toBe(400);
+      expect((await put('dailyFree', { ...defaultOperation('dailyFree'), tag: 6 })).status).toBe(400);
+      expect((await put('kuji', { ...defaultOperation('kuji'), grades: [] })).status).toBe(400);
+      expect((await readAdmin(cookie)).changes).toHaveLength(0);
+      for (const id of ['freethrow', 'claw', 'curling', 'penalty'] as const) {
+        const response = await put(id, hours, { today: TODAY, previous: initial.operations[id].current });
+        expect(response.status).toBe(200);
+        const result = await response.json() as AdminState;
+        expect(result.operations[id]).toEqual({ current: defaultOperation(id), scheduled: hours });
+        expect(result.changes[0]).toMatchObject({ target: `operation:${id}`, before: defaultOperation(id), after: hours, effectiveFrom: tomorrow });
+      }
+      expect((await put('claw', hours, { previous: initial.operations.claw.current })).status).toBe(200);
+      expect((await put('claw', { ...hours, startHour: 9 }, { previous: initial.operations.claw.current })).status).toBe(409);
+      const current = await readAdmin(cookie);
+      expect(current.changes).toHaveLength(4);
+      expect(current.operations.claw.scheduled).toEqual(hours);
+      expect((await put('claw', defaultOperation('claw'), { previous: hours })).status).toBe(200);
+      const restored = await readAdmin(cookie);
+      expect(restored.operations.claw).toEqual(initial.operations.claw);
+      expect(restored.operations.curling.scheduled).toEqual(hours);
+      expect(restored.changes[0]).toMatchObject({ before: hours, after: defaultOperation('claw') });
+      expect(await db.prepare('SELECT COUNT(*) FROM operation_settings WHERE effective_from < ?').bind(tomorrow).first('COUNT(*)')).toBe(0);
     });
 
     it('returns shared defaults and schedules omitted effectiveFrom for tomorrow without changing today', async () => {
@@ -4151,6 +4239,51 @@ describe('Worker and D1 integration', () => {
       } finally { await instance.dispose(); await rm(persistence, { recursive: true, force: true }); }
     });
 
+    it('refills claw coins on custom KST hours without replacing paid coins or replaying grants', async () => {
+      const user = { id: 'min', role: 'player' as const };
+      const at = (time: string, date = TODAY) => Date.parse(`${date}T${time}+09:00`);
+      const state = (now: number) => getClawState(measuredDatabase(db, now).binding, user, now);
+      for (const [day, startHour, intervalHours] of [[TODAY, 7, 1], ['2026-10-31', 9, 5], ['2026-11-01', 0, 3]] as const) {
+        await db.prepare(`INSERT INTO operation_settings (target, effective_from, settings_json, updated_by, updated_at)
+          VALUES ('claw', ?, ?, 'admin', ?)`).bind(day, JSON.stringify({ startHour, intervalHours }), '2026-10-28T00:00:00Z').run();
+      }
+      // A pre-upgrade wallet from yesterday's final refill lasts until 07:00.
+      await db.prepare(`INSERT INTO claw_accounts (user_id, free_coins, purchased_coins, last_grant_slot)
+        VALUES ('min', 2, 7, ?)`).bind(at('21:00', '2026-10-29') / 10_800_000).run();
+      expect(await state(at('06:59:59'))).toMatchObject({ freeCoins: 2, purchasedCoins: 7, nextGrantAt: at('07:00'), hours: { startHour: 7, intervalHours: 1 } });
+      const observed = measuredDatabase(db, at('07:00'));
+      expect(await getClawSummary(observed.binding, user, at('07:00'))).toMatchObject({ freeCoins: 5, purchasedCoins: 7, nextGrantAt: at('08:00') });
+      expect(observed.queries.every(query => !query.rowsWritten)).toBe(true);
+
+      const req = { requestId: crypto.randomUUID(), version: 0, x: .05, stop: null };
+      const first = await playClaw(observed.binding, user, req, at('07:00'));
+      expect(first).toMatchObject({ freeCoins: 4, purchasedCoins: 7, nextGrantAt: at('08:00') });
+      expect(await state(at('07:59:59'))).toMatchObject({ freeCoins: 4, version: 1 });
+      const replay = await playClaw(measuredDatabase(db, at('08:00')).binding, user, req, at('08:00'));
+      expect(replay).toMatchObject({ replayed: true, freeCoins: 5, purchasedCoins: 7, nextGrantAt: at('09:00'), result: first.result });
+      // D1's own clock crosses the boundary after this request has begun.
+      await expect(playClaw(measuredDatabase(db, at('09:00')).binding, user,
+        { ...req, requestId: crypto.randomUUID(), version: 1 }, at('08:59:59'))).rejects.toMatchObject({ code: 'PLAY_UNAVAILABLE' });
+      expect(await db.prepare("SELECT COUNT(*) AS n FROM claw_plays WHERE user_id = 'min'").first('n')).toBe(1);
+      const spend = () => db.prepare("UPDATE claw_accounts SET free_coins = 1 WHERE user_id = 'min'").run();
+      await spend();
+      // 09:00 has a lower numeric ID than 08:00. Only its actual start
+      // time determines whether the wallet should receive a new grant.
+      expect(await state(at('09:00'))).toMatchObject({ freeCoins: 5, purchasedCoins: 7, version: 1 });
+      await spend();
+      expect(await state(at('08:59'))).toMatchObject({ freeCoins: 1 });
+      expect(await state(at('09:01'))).toMatchObject({ freeCoins: 1 });
+
+      const tomorrow = (time: string) => at(time, '2026-10-31');
+      expect(await state(at('23:05'))).toMatchObject({ nextGrantAt: tomorrow('09:00') });
+      await spend();
+      expect(await state(tomorrow('08:59'))).toMatchObject({ freeCoins: 1, nextGrantAt: tomorrow('09:00') });
+      expect(await state(tomorrow('09:00'))).toMatchObject({ freeCoins: 5, nextGrantAt: tomorrow('14:00') });
+      const midnight = at('00:00', '2026-11-01');
+      expect(await state(tomorrow('19:00'))).toMatchObject({ nextGrantAt: midnight });
+      expect(await state(midnight)).toMatchObject({ nextGrantAt: midnight + 10_800_000, purchasedCoins: 7 });
+    });
+
     it('keeps machine and bootstrap-summary D1 reads bounded to the requesting account', async () => {
       const { cookie } = await login('min');
       await getClaw(cookie);
@@ -4170,7 +4303,10 @@ describe('Worker and D1 integration', () => {
       for (const queries of [machineQueries, summaryQueries]) {
         expect(queries.length).toBeGreaterThan(0);
         expect(queries.every(query => !/SUM\(|claw_plays|claw_coin_purchases|FROM users/i.test(query.sql))).toBe(true);
-        expect(queries.every(query => /user_id\s*=\s*\?/i.test(query.sql))).toBe(true);
+        const schedules = queries.filter(query => /FROM operation_settings/i.test(query.sql));
+        expect(schedules).toHaveLength(1);
+        expect(schedules[0]!.sql).toMatch(/target = \? AND effective_from <= \? ORDER BY effective_from DESC LIMIT 3/i);
+        expect(queries.filter(query => !schedules.includes(query)).every(query => /user_id\s*=\s*\?/i.test(query.sql))).toBe(true);
       }
       expect(await db.prepare('SELECT free_coins FROM claw_accounts WHERE user_id = ?').bind('siwon').first('free_coins')).toBe(1);
       expect(machineRowsRead).toBeLessThanOrEqual(12);
@@ -5436,7 +5572,7 @@ describe('Worker and D1 integration', () => {
     const raw = await database.prepare('SELECT grades FROM kuji_boards WHERE id = ?').bind(boardId).first<string>('grades');
     return (JSON.parse(raw!) as string[]).flatMap((value, position) => value === grade ? [position] : []);
   }
-  async function buyKuji(cookie: string, boardId: number, positions: number[], requestId = crypto.randomUUID(), instance?: Miniflare) {
+  async function buyKuji(cookie: string, boardId: number, positions: number[], requestId: string = crypto.randomUUID(), instance?: Miniflare) {
     const response = await request('/api/shop/kuji', { method: 'POST', cookie, instance, body: { requestId, boardId, positions } });
     expect(response.status).toBe(200);
     return response.json() as Promise<KujiResponse>;
@@ -5876,6 +6012,55 @@ describe('Worker and D1 integration', () => {
   });
 
   describe('server shop economy', () => {
+    it('pins kuji payouts to each board, including legacy boards, zero bonuses and receipt retries', async () => {
+      const { cookie } = await login('min');
+      const admin = await login('admin');
+      await fund(130_000);
+      const all = Array.from({ length: 100 }, (_, i) => i);
+      const { kuji: legacy } = await getKuji(cookie);
+      // An in-progress board created before the rewards column was added.
+      await db.prepare('UPDATE kuji_boards SET rewards_json = NULL WHERE id = ?').bind(legacy.boardId).run();
+      const configure = async (settings: typeof legacy.rewards) => {
+        const saved = await request('/api/admin/operations/kuji', {
+          method: 'PUT', cookie: admin.cookie, expectedUserId: 'admin', body: { settings },
+        });
+        expect(saved.status).toBe(200);
+      };
+      const custom = { lastOneGold: 321, grades: legacy.rewards.grades.map(({ grade }) =>
+        ({ grade, score: 2, gold: 7, lottoTickets: 1, speettoTickets: 2 })) };
+      await configure(custom);
+      const old = await buyKuji(cookie, legacy.boardId, all, 'legacy-board');
+      expect(old.kuji.rewards).toEqual(legacy.rewards);
+      expect(old.purchase?.lastOneGold).toBe(1000);
+      // A pre-migration receipt has no separate bonus field.
+      await db.prepare("UPDATE shop_purchases SET outcome = json_remove(outcome, '$.lastOneGold') WHERE request_id = 'legacy-board'").run();
+
+      const next = await getKuji(cookie);
+      expect(next.kuji.rewards).toEqual(custom);
+      await configure({ ...legacy.rewards, lastOneGold: 0 });
+      const won = await buyKuji(cookie, next.kuji.boardId, all, 'custom-board');
+      expect(won.purchase).toMatchObject({ lastOne: true, lastOneGold: 321, cost: 40_000,
+        reward: { score: 200, gold: 1021, lottoTickets: 100, speettoTickets: 200 } });
+      expect(won.gold).toBe(next.gold - 40_000 + 1021);
+      expect(won.inventory.lottoTickets - next.inventory.lottoTickets).toBe(100);
+      expect(won.inventory.speettoTickets - next.inventory.speettoTickets).toBe(200);
+      expect((await ledgerRows()).some(row => row.currency === 'score' && row.amount === 200)).toBe(true);
+
+      const third = await getKuji(cookie);
+      expect(third.kuji.rewards.lastOneGold).toBe(0);
+      const zero = await buyKuji(cookie, third.kuji.boardId, all, 'zero-bonus');
+      expect(zero.purchase).toMatchObject({ lastOne: true, lastOneGold: 0,
+        reward: { ...old.purchase!.reward, gold: old.purchase!.reward.gold - 1000 } });
+      const beforeReplay = await ledgerRows();
+      for (const original of [old, won, zero]) {
+        const replay = await buyKuji(cookie, original.kuji.boardId, all, original.purchase!.requestId);
+        expect(replay.purchase).toEqual(original.purchase);
+        expect(replay.kuji.rewards).toEqual(original.kuji.rewards);
+      }
+      expect(await ledgerRows()).toEqual(beforeReplay);
+      await expectBalanced();
+    });
+
     it('creates one shared 100-ticket kuji board and reveals only sold grades', async () => {
       const min = await login('min');
       const siwon = await login('siwon');

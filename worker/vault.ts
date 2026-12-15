@@ -1,10 +1,11 @@
 import { VAULT_RULES } from '../shared/balance';
 import {
-  firstVaultSchedule, settleVault, vaultSchedule,
+  firstVaultSchedule, isVaultId, settleVault, vaultSchedule,
   type VaultResponse, type VaultResult, type VaultRound, type VaultStats, type VaultSummary,
 } from '../shared/vault';
 import { kstDate, kstTimestamp } from './rules';
 import { randomInt } from './shop';
+import { readOperation, readOperationHistory } from './operation-settings';
 
 interface Actor { id: string; role: 'player' | 'admin' }
 interface RoundRow {
@@ -15,14 +16,14 @@ export class VaultError extends Error {
 }
 
 const PAGE = 8;
-const HOUR = VAULT_RULES.durationMs;
+const HOUR = 3_600_000, DAY = 24 * HOUR;
 const roundOf = (row: RoundRow): VaultRound => ({
   id: row.id, opensAt: row.opens_at, closesAt: row.closes_at, base: row.base, carry: row.carry!, total: row.base + row.carry!,
   carries: row.carries,
 });
 
 /** Persist the draw before anybody can see a gold amount. The compare-and-set
- * covers the whole pair (or a gap of missed dates), so two requests can never
+ * covers all rounds (or a gap of missed dates), so two requests can never
  * mix one worker's first round with another's second. */
 async function schedule(db: D1Database, now: Date) {
   const today = kstDate(now);
@@ -32,13 +33,21 @@ async function schedule(db: D1Database, now: Date) {
     let rounds: VaultRound[];
     if (!last) {
       const hour = Math.ceil((now.getTime() - kstTimestamp(today, '00:00:00')) / HOUR);
-      rounds = firstVaultSchedule(today, randomInt, hour);
+      rounds = firstVaultSchedule(today, randomInt, hour, await readOperation(db, 'vault', today));
       if (!rounds.length) return;
     } else {
       rounds = [];
-      const midnight = kstTimestamp(last.id.slice(0, 10), '00:00:00');
-      for (let day = midnight + 24 * HOUR; day <= now.getTime() && rounds.length < 120; day += 24 * HOUR) {
-        rounds.push(...vaultSchedule(kstDate(new Date(day)), randomInt));
+      // Draw each missing day with the settings effective on that date.
+      // One range read covers even a long absence. Never split a day between
+      // writes, since the newest id is the compare-and-set cursor.
+      const start = kstTimestamp(last.id.slice(0, 10), '00:00:00') + DAY;
+      const end = Math.min(now.getTime(), start + 119 * DAY);
+      const history = await readOperationHistory(db, 'vault', kstDate(new Date(start)), kstDate(new Date(end)));
+      let current = 0;
+      for (let day = start; day <= end && rounds.length < 120; day += DAY) {
+        const date = kstDate(new Date(day));
+        while (history[current + 1] && history[current + 1]!.effectiveFrom <= date) current++;
+        rounds.push(...vaultSchedule(date, randomInt, history[current]!.settings));
       }
     }
     const result = await db.prepare(`INSERT INTO vault_rounds (id, opens_at, closes_at, base)
@@ -110,7 +119,7 @@ interface SummaryRow extends RoundRow {
   mine: number | null; skipped: number | null; latest: string | null; last_id: string | null; due: number;
 }
 
-/** At most today's pair, my own entries and index probes. No current count or
+/** At most today's rounds, my own entries and index probes. No current count or
  * other player's choice is read. The first cron or visit initializes the game.
  * Thereafter the lobby catches up a missed cron before it reads the wallet. */
 export async function readVaultSummary(db: D1Database, user: Actor, now: Date): Promise<VaultSummary> {
@@ -121,7 +130,7 @@ export async function readVaultSummary(db: D1Database, user: Actor, now: Date): 
       EXISTS (SELECT 1 FROM vault_rounds WHERE claimed IS NULL AND opens_at <= ?1 AND (carry IS NULL OR closes_at <= ?1)) AS due
     FROM (SELECT 1) LEFT JOIN vault_rounds r ON r.id BETWEEN ?2 AND ?3
     LEFT JOIN vault_entries e ON e.round_id = r.id AND e.user_id = ?4`)
-    .bind(at, day + ':1', day + ':2', user.id).all<SummaryRow>()).results;
+    .bind(at, day + ':0', day + ':9', user.id).all<SummaryRow>()).results;
   let rows = await load();
   const state = rows[0]!;
   if (state.due || (state.latest && state.latest.slice(0, 10) < day)) {
@@ -131,6 +140,7 @@ export async function readVaultSummary(db: D1Database, user: Actor, now: Date): 
   const active = rows.find(r => r.carry !== null && r.claimed === null && r.opens_at <= at && at < r.closes_at);
   return {
     open: active ? roundOf(active) : null, mine: active?.mine ?? null,
+    roundsToday: rows.filter(r => r.id && !r.skipped).length,
     completedToday: rows.filter(r => r.claimed !== null && !r.skipped && r.closes_at <= at).length, lastId: rows[0]!.last_id,
   };
 }
@@ -185,14 +195,17 @@ interface HistoryRow extends RoundRow { user_id: string | null; display_name: st
 type StatsRow = Omit<VaultStats, 'wins' | 'fines'> & { gold: number };
 
 async function response(db: D1Database, user: Actor, now: Date, before: string | null): Promise<VaultResponse> {
-  const summary = await readVaultSummary(db, user, now);
+  const [summary, { firstHour, lastHour, durationMinutes }] = await Promise.all([
+    readVaultSummary(db, user, now),
+    readOperation(db, 'vault', kstDate(now)),
+  ]);
   const at = now.toISOString();
   const [page, personal] = await db.batch([
     db.prepare(`SELECT r.*, e.user_id, u.display_name, e.amount
       FROM (SELECT id, opens_at, closes_at, base, carry, carries, claimed FROM vault_rounds
         WHERE claimed IS NOT NULL AND skipped = 0 AND closes_at <= ? AND id < ? ORDER BY id DESC LIMIT ?) r
       LEFT JOIN vault_entries e ON e.round_id = r.id LEFT JOIN users u ON u.id = e.user_id
-      ORDER BY r.id DESC, e.entered_at, e.user_id`).bind(at, before ?? '9999-12-31:3', PAGE + 1),
+      ORDER BY r.id DESC, e.entered_at, e.user_id`).bind(at, before ?? '9999-12-31:99', PAGE + 1),
     // One row per settled choice. The running nonzero count gives each run
     // of zeros its own group, even across the history page boundary. Probe
     // the round's primary key only for possible solo or team records and
@@ -235,7 +248,7 @@ async function response(db: D1Database, user: Actor, now: Date, before: string |
   }
   const { gold, ...counts } = personal!.results[0] as unknown as StatsRow;
   const stats = { ...counts, wins: counts.played - counts.failures - counts.arrests, fines: counts.arrests * VAULT_RULES.fine };
-  return { summary, history, nextBefore: rounds.size > PAGE ? history[PAGE - 1]!.id : null, stats, gold, viewerId: user.id, serverTime: at };
+  return { summary, hours: { firstHour, lastHour, durationMinutes }, history, nextBefore: rounds.size > PAGE ? history[PAGE - 1]!.id : null, stats, gold, viewerId: user.id, serverTime: at };
 }
 
 export async function vaultRoute(db: D1Database, user: Actor, action: string | undefined, method: string,
@@ -243,7 +256,7 @@ export async function vaultRoute(db: D1Database, user: Actor, action: string | u
   if (!(action === undefined && method === 'GET') && !(action === 'enter' && method === 'POST')) {
     throw new VaultError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
   }
-  if (before !== null && !/^\d{4}-\d{2}-\d{2}:[12]$/.test(before)) throw new VaultError(400, 'INVALID_CURSOR', '이전 금고 기록을 확인해 주세요.');
+  if (before !== null && !isVaultId(before)) throw new VaultError(400, 'INVALID_CURSOR', '이전 금고 기록을 확인해 주세요.');
   await advanceVault(db, now);
   if (action === 'enter') await enter(db, user, input ?? {}, now);
   return response(db, user, now, before);

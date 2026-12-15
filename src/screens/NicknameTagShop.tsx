@@ -194,6 +194,8 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
   /** One 뽑기권 count: today's free draws (used first) plus owned tickets, then
    * gold — the order the server decides on its own. */
   const tickets = ticketCount("tag", shop);
+  const dailyDraws = shop.freeLimits?.tag ?? DAILY_FREE.tag;
+  const freeDraws = shop.free?.tag ?? 0;
   const canDraw = Boolean(tags) && shop.canPurchase && !shop.off.includes("tag") && !busy && !shop.loading && (!shop.pending || Boolean(pending))
     && (Boolean(pending) || (left > 0 && (tickets > 0 || shop.gold >= NICKNAME_TAG_RULES.price)));
   const groups = useMemo(() => TAG_GRADES.map(rule => ({ ...rule, tags: list.filter(tag => tag.grade === rule.grade) })), [list]);
@@ -206,9 +208,12 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
     setBusy(true);
     setError("");
     try {
-      const next = await shop.drawTag(pending ?? { requestId: crypto.randomUUID() });
+      // Preserve the confirmed cost even if another tab spends the last ticket.
+      const payment = freeDraws > 0 ? { free: true } : tickets > 0 ? { ticketOnly: true } : {};
+      const next = await shop.drawTag(pending ?? { requestId: crypto.randomUUID(), ...payment });
       if (next.draw) setResult(next.draw);
     } catch (cause) {
+      if (refusedByServer(cause)) void shop.refresh("tag");
       setError(cause instanceof Error ? cause.message : "별명 태그를 뽑지 못했어요. 같은 버튼으로 다시 확인해 주세요.");
     } finally { setBusy(false); }
   }
@@ -279,7 +284,9 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
           </div>
         </section>
         <p className="subtle-note">뽑기권 {tickets}장 · 오늘 {drawsToday}/{NICKNAME_TAG_RULES.dailyLimit}회 · 모은 태그 {list.length}개</p>
-        {shop.canPurchase && <p className="subtle-note">뽑기권은 매일 자정 {DAILY_FREE.tag}장씩 새로 받아요. 그날 받은 뽑기권부터 써요.</p>}
+        {shop.canPurchase && <p className="subtle-note">{dailyDraws > 0
+          ? `오늘 무료 뽑기권 ${freeDraws}/${dailyDraws}장 남음 · 무료 뽑기권부터 써요.`
+          : "오늘은 무료 뽑기권이 없어요. 보유 뽑기권이나 골드를 써요."}</p>}
       </> : <>
         <section className="card tag-inventory-now" aria-label="지금 내 별명">
           <div className="tag-collection-head"><h2>지금 내 별명</h2>{tags?.equipped && <small>{gradeLabel(tags.equipped.grade)}</small>}</div>

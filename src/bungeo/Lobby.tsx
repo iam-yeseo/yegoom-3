@@ -1,9 +1,10 @@
 import { useState } from "react";
 import {
-  AFFINITY_MAX, DURATION, FLAVORS, HEATS, INVITE_AT, ITEMS, KST, MAX_LEVEL, MIXES, REGULARS, SLOT_MS, waveEnd,
+  AFFINITY_MAX, DURATION, FLAVORS, HEATS, INVITE_AT, ITEMS, KST, MAX_LEVEL, MIXES, REGULARS, waveEnd,
   bakedGrade, canStart, dailyMenu, dayAt, isSetupAction, levelAt, materialCost, moldCount, rackSize, salePrice, shopGold, titleAt, xpAt,
   type Grade, type Profile, type SetupAction,
 } from "../../shared/bungeo";
+import { soloClockLabel, soloHoursText } from "../../shared/solo-hours";
 import type { BungeoHistory, BungeoView } from "../../shared/bungeo-api";
 import { Chevron, Gold, Segmented } from "../components/UI";
 import { LaunchDialog } from "../launch-gift";
@@ -40,7 +41,8 @@ const mixName = (index: number) => MIXES[index].name.split(" ").slice(-2).join("
 const maxGrade = (index: number) => bakedGrade(index, 100, 100);
 
 export default function Lobby({ view, setup, start, retry, busy, pending, nickname, now }: Props) {
-  const { profile, slot, history, closed } = view;
+  const { profile, slot, history, closed, hours, nextSlotAt } = view;
+  const next = soloClockLabel(nextSlotAt, now);
   const run = view.run?.finished ? null : view.run;
   // A wave that ended on this device but whose report the server has not
   // confirmed. It is neither open for a new start nor settled yet.
@@ -59,7 +61,7 @@ export default function Lobby({ view, setup, start, retry, busy, pending, nickna
   const live = run ?? unsaved;
   const gold = live ? live.budget + live.stats.profit : shopGold(profile, now);
   const ready = !!run || canStart(profile, now);
-  const deadline = waveEnd(slot);
+  const deadline = waveEnd(slot, hours);
   const short = deadline - now < DURATION - (run?.elapsed ?? 0);
   return <div className="screen-body bgl-body">
     <section className="card bgl-hero" aria-label="내 붕어빵 가게">
@@ -79,8 +81,8 @@ export default function Lobby({ view, setup, start, retry, busy, pending, nickna
       <div className="bgl-shift">
         <div className="bgl-row">
           <div>
-            <strong>{closed ? "오늘 영업 마감" : `${hour(slot)} 영업${settled || unsaved ? " 마감" : run ? " 중" : ""}`}</strong>
-            <small>{closed || settled ? `다음 손님은 ${hour(slot + SLOT_MS)}에 와요.`
+            <strong>{closed ? (slot > now ? "영업 준비 중" : "오늘 영업 마감") : `${hour(slot)} 영업${settled || unsaved ? " 마감" : run ? " 중" : ""}`}</strong>
+            <small>{closed || settled ? `다음 손님은 ${next}에 와요.`
               : unsaved ? `${unsaved.stats.sold}마리 판매 · 정산 저장 대기 중`
               : run ? `${run.stats.sold}마리 판매 · ${duration(Math.min(deadline - now, DURATION - run.elapsed))} 남음`
               : `최대 ${DURATION / 60000}분 · 손님 ${first ? "20" : "20~40"}명`}</small>
@@ -117,7 +119,7 @@ export default function Lobby({ view, setup, start, retry, busy, pending, nickna
         <b>오늘의 맛 · {FLAVORS[special].name}</b>
         <small>판매가·점수 +20%</small>
       </div>
-      {closed ? <p className="bgl-hint">자정부터 매장을 정비하고 다시 영업할 수 있어요.</p>
+      {closed ? <p className="bgl-hint">{next}부터 매장을 정비하고 영업할 수 있어요.</p>
         : live ? <p className="bgl-hint">{mixName(live.mix)} · {HEATS[live.heat].name} · 틀 {live.molds.length}구<br />
           {unsaved ? "정산을 저장하면 매장을 정비할 수 있어요." : "이번 영업이 끝나면 매장을 정비할 수 있어요."}</p>
         : <Supplies {...shop} />}
@@ -130,7 +132,7 @@ export default function Lobby({ view, setup, start, retry, busy, pending, nickna
     </section>
 
     {panel === "name" && editable && <ShopName current={name} nickname={nickname} busy={busy} setup={setup} close={close} />}
-    {panel === "guide" && <LaunchDialog className="bgl-dialog" title="게임 방법" onClose={close}><Guide close={close} /></LaunchDialog>}
+    {panel === "guide" && <LaunchDialog className="bgl-dialog" title="게임 방법" onClose={close}><Guide close={close} hours={hours} /></LaunchDialog>}
     {panel === "supplies" && <LaunchDialog className="bgl-dialog" title="재료비와 판매가" onClose={close}><Prices mix={profile.mix} slot={slot} /></LaunchDialog>}
     {panel === "gear" && <LaunchDialog className="bgl-dialog" title="장비와 꾸미기" onClose={close}><Gear {...shop} /></LaunchDialog>}
     {panel === "regulars" && <LaunchDialog className="bgl-dialog" title="단골 수첩" onClose={close}><Regulars {...shop} /></LaunchDialog>}
@@ -301,7 +303,7 @@ function Growth({ xp }: { xp: number }) {
   </>;
 }
 
-function Guide({ close }: { close: () => void }) {
+function Guide({ close, hours }: { close: () => void; hours: BungeoView["hours"] }) {
   const [tab, choose] = useState<"play" | "rules">("play");
   return <>
     <Segmented label="게임 방법" options={[{ value: "play", label: "굽고 팔기" }, { value: "rules", label: "영업 규칙" }]}
@@ -312,7 +314,7 @@ function Guide({ close }: { close: () => void }) {
       <li><b>뒷면도 익으면 손님을 눌러 바로 팔아요.</b>손님 대신 틀을 누르면 진열대로 옮겨요. 진열대의 빵도 눌러서 팔 수 있어요.</li>
       <li><b>손님이 떠나기 전에 건네주세요.</b>주문 아래 게이지가 다 줄면 손님이 떠나요. 두 번째 영업부터는 한 마리 더 주문하는 손님도 있어요.</li>
     </ol> : <ol className="bgl-guide">
-      <li><b>두 시간마다 한 번, 최대 5분</b>한국 시간 짝수 시마다 새 손님이 와요. 밤 11시 50분부터 자정까지는 쉬어요.</li>
+      <li><b>시간대마다 한 번, 최대 5분</b>오늘은 한국 시간 {soloHoursText(hours)}에 새 손님이 와요. 밤 11시 50분에 영업을 마쳐요.</li>
       <li><b>같은 시간대에 이어서 영업</b>왼쪽 위 나가기를 누르면 자동 저장돼요. 시간이 지나면 마지막으로 저장한 내용으로 정산해요.</li>
       <li><b>가스비는 한 번, 재료비는 마리마다</b>영업비가 부족하면 폐업해요. 다음 날이면 모의 골드를 최소 500G로 채워 드려요.</li>
       <li><b>뜨거울 때 팔면 제값을 받아요.</b>진열 후 30초, 60초, 90초가 지나면 판매가와 점수가 각각 90%, 70%, 50%로 떨어져요. 주문이 없는 빵은 두 번 누르면 버릴 수 있어요.</li>

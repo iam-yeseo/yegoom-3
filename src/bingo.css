@@ -106,7 +106,8 @@ button.bingo-cell { touch-action: manipulation; }
 }
 .bingo-hand > .bingo-head { color: #665971; font-size: 12px; }
 .bingo-hand > .bingo-head button { border-radius: 12px; background: #f3eee8; padding: 7px 12px; }
-.bingo-slots, .bingo-rows { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.bingo-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 6px; }
+.bingo-rows { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
 .bingo-slots .bingo-item { padding: 7px 4px 9px; font-size: 13px; }
 .bingo-slots .bingo-item-art { width: 38px; height: 38px; }
 .bingo-slots small { margin-left: 3px; font-size: 10px; }

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { BINGO_RULES } from "../../shared/balance";
-import { BINGO_CHOICES, BINGO_ITEMS } from "../../shared/bingo-plus";
+import { BINGO_CHOICES, BINGO_ITEMS, bingoHandLimit } from "../../shared/bingo-plus";
 import type { BingoGameView, BingoInventory, BingoItem, BingoItemInput } from "../../shared/types";
 import { honorific, useDisplayNameLookup } from "../components/UI";
 
@@ -13,21 +13,22 @@ function ItemArt({ item }: { item: BingoItem }) {
   return <img className="bingo-item-art" src={`/bingo/items/${item}.webp`} width="64" height="64" alt="" draggable={false} />;
 }
 
-export function StartingItems({ items, disabled, onChange }: { items: BingoItem[]; disabled: boolean; onChange: (items: BingoItem[]) => void }) {
+export function StartingItems({ count, items, disabled, onChange }: { count: number; items: BingoItem[]; disabled: boolean; onChange: (items: BingoItem[]) => void }) {
+  const all = count === BINGO_CHOICES.length;
   return <section className="bingo-starters" aria-label="시작 아이템">
-    <div className="bingo-head"><strong>시작 아이템</strong><span className="bingo-chip" role="status">{items.length}/2개 선택</span></div>
-    <p className="bingo-hint">서로 다른 2개를 골라요. 다시 누르면 선택이 풀려요.</p>
+    <div className="bingo-head"><strong>시작 아이템</strong><span className="bingo-chip" role="status">{items.length}/{count}개 선택</span></div>
+    <p className="bingo-hint">{all ? "이번 판은 모든 아이템을 가지고 시작해요." : `아이템 ${count}개를 골라요. 다시 누르면 선택이 풀려요.`}</p>
     <div className="bingo-choices">{BINGO_CHOICES.map(item => {
       const index = items.indexOf(item), selected = index >= 0;
       return <button key={item} type="button" className="bingo-item" data-item={item} aria-pressed={selected}
-        disabled={disabled || (!selected && items.length === 2)}
+        disabled={disabled || all || (!selected && items.length >= count)}
         onClick={() => onChange(selected ? items.filter(it => it !== item) : [...items, item])}>
         <ItemArt item={item} />
         <b>{BINGO_ITEMS[item].name}</b><span aria-hidden="true">{selected ? index + 1 : ""}</span>
         <small>{summaries[item]}</small>
       </button>;
     })}</div>
-    <p className="bingo-hint">내 차례에 하나씩 쓸 수 있어요. 한 줄을 완성할 때마다 하나씩 더 받아요. 최대 3개까지 보관해요.</p>
+    <p className="bingo-hint">내 차례에 하나씩 쓸 수 있어요. 빈자리가 있으면 한 줄을 완성할 때마다 하나씩 더 받아요. 최대 {bingoHandLimit(count)}개까지 보관해요.</p>
   </section>;
 }
 
@@ -58,7 +59,7 @@ export function ItemHand({ inventory, game, myTurn, disabled, slot, onChange }: 
   const reward = last && last.item === "box" && hand.at(-1);
   const passive = hand.length > 0 && hand.every(it => it === "shield");
   return <section className="bingo-hand" aria-label="내 아이템">
-    <div className="bingo-head"><b>내 아이템 · {hand.length}/3</b>
+    <div className="bingo-head"><b>내 아이템 · {hand.length}/{bingoHandLimit(game.itemCount)}</b>
       {item ? <button type="button" disabled={disabled} onClick={() => onChange(null)}>선택 취소</button>
         : <span>{locked ? "저격당했어요" : used ? "이번 차례 사용 완료" : passive ? "자동 방어" : myTurn ? "단어를 부르기 전 1개" : "내 차례에 1개"}</span>}
     </div>

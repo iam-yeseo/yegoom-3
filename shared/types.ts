@@ -111,6 +111,7 @@ export interface BootstrapResponse {
   toilet: ToiletSummary;
   /** Today's free uses left; each item's 이용권 count adds them to owned tickets. */
   dailyFree: DailyFreeLeft;
+  dailyFreeLimits?: DailyFreeLeft;
   launchGift: LaunchGiftState;
   notifications: NotificationSummary;
   /** Ids of the notices (shared/notices.ts) this reader has opened. */
@@ -163,7 +164,7 @@ export type ShopKind = 'kuji' | 'lotto' | 'speetto' | 'slot' | 'tag';
 export type ShopPayment = 'gold' | 'ticket' | 'free';
 /** Free uses left today, by item. */
 export interface DailyFreeLeft { lotto: number; speetto: number; slot: number; tag: number }
-export interface ShopState { gold: number; inventory: Inventory; canPurchase: boolean; serverTime: string; free?: DailyFreeLeft }
+export interface ShopState { gold: number; inventory: Inventory; canPurchase: boolean; serverTime: string; free?: DailyFreeLeft; freeLimits?: DailyFreeLeft }
 export type KujiGrade = typeof KUJI_RULES.grades[number]['grade'];
 export interface KujiCell { position: number; grade: KujiGrade | null; buyerId: string | null }
 /** Read-only card summary. No board yet: null/100; sold out awaiting creation: id/0. */
@@ -171,6 +172,7 @@ export interface KujiSummary { boardId: number | null; remaining: number }
 /** One purchase on the board, newest first: who drew which grades. */
 export interface KujiDraw { id: string; userId: string; createdAt: string; cells: { position: number; grade: KujiGrade }[]; lastOne: boolean }
 export interface KujiState {
+  rewards: import('./operation-settings').KujiOperation;
   boardId: number;
   cells: KujiCell[];
   remaining: number;
@@ -182,6 +184,7 @@ export interface KujiState {
 }
 export interface KujiPurchaseInput { requestId: string; boardId: number; positions: number[] }
 export interface KujiPurchase {
+  lastOneGold: number;
   requestId: string; boardId: number; cells: { position: number; grade: KujiGrade }[]; cost: number;
   reward: { gold: number; score: number; lottoTickets: number; speettoTickets: number }; lastOne: boolean;
 }
@@ -304,6 +307,7 @@ export interface FreeThrowSet {
 }
 export interface FreeThrowBoardEntry { username: string; slot: number; slotStart: number; made: number; completed: boolean }
 export interface FreeThrowState extends FreeThrowSummary {
+  hours?: import('./operation-settings').SoloHours;
   date: string; slot: number; slotStart: number;
   /** This slot's set, or the previous slot's while it can still be recorded. */
   current: FreeThrowSet | null;
@@ -339,6 +343,7 @@ export interface BingoSeatView {
   stamped?: string[]; protected?: boolean; active?: boolean;
 }
 export interface BingoGameView {
+  itemCount: number;
   plus?: BingoPlusView;
   id: string; number: number; leader: CatchmindPlayer;
   topic: string; lines: number; words: string[]; source: 'ai' | 'manual';
@@ -348,6 +353,7 @@ export interface BingoGameView {
   createdAt: string; startedAt: string | null; endedAt: string | null;
 }
 export interface BingoState {
+  itemCount: number;
   /** The game being filled or played, or the last one that ended. */
   game: BingoGameView | null;
   /** Who opens the next game; null when anyone may. */
@@ -459,6 +465,7 @@ export interface ArcadeSet {
 }
 export interface ArcadeBoardEntry { username: string; slot: number; slotStart: number; made: number; points: number; completed: boolean }
 export interface ArcadeState extends ArcadeSummary {
+  hours?: import('./operation-settings').SoloHours;
   game: 'curling' | 'penalty';
   date: string; slot: number; slotStart: number;
   /** This slot's set, or the previous slot's while it can still be recorded. */
@@ -546,6 +553,7 @@ export interface SubwaySummary {
   nextSlotAt: number; serverNow: number; isAdmin: boolean;
 }
 export interface SubwayRun {
+  line?: number;
   id: string; requestId: string; slot: number; slotStart: number;
   /** The run can be recorded until this time (slot end plus grace). */
   deadline: number; engine: number;
@@ -556,6 +564,8 @@ export interface SubwayRun {
 }
 export interface SubwayBoardEntry { username: string; slot: number; slotStart: number; kind: SubwayKind; errorCm: number; gold: number }
 export interface SubwayState extends SubwaySummary {
+  hours?: import('./operation-settings').SoloHours;
+  departures?: { slot: number; line: number }[];
   date: string; slot: number; slotStart: number;
   /** This hour's run, or the previous hour's while it can still be recorded. */
   current: SubwayRun | null;
@@ -576,6 +586,7 @@ export interface ClawSummary {
   nextGrantAt: number; serverNow: number; isAdmin: boolean;
 }
 export interface ClawState extends ClawSummary {
+  hours?: import('./operation-settings').SoloHours;
   board: Board; version: number; generation: number; nextPlayAt: number;
 }
 export interface ClawPlayInput { requestId: string; version: number; x: number; stop?: number | null; forceStrong?: boolean }
@@ -632,6 +643,12 @@ export interface TagEvolution {
   chance: number; success: boolean; materialLost: boolean; cost: number;
 }
 export interface TagEvolveInput { requestId: string; tagId: string; materialId: string }
-export interface TagDrawInput { requestId: string; /** Spend one of today's free draws. */ free?: boolean }
+export interface TagDrawInput {
+  requestId: string;
+  /** Spend only one of today's free draws. */
+  free?: boolean;
+  /** Use a free draw first, then an owned ticket. Never spend gold. */
+  ticketOnly?: boolean;
+}
 export interface TagEquipInput { tagId: string | null }
 export interface TagResponse extends ShopState { tags: NicknameTagState; draw?: NicknameTag; evolution?: TagEvolution }

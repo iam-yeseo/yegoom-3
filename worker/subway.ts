@@ -1,16 +1,18 @@
 import { PLAY_RULES, SUBWAY_RULES, playClosed, subwayDeadline, subwayGold, subwaySlot, subwaySlotStart } from '../shared/balance';
-import { cleanSubwayInputs, simulateRun, subwayCourse, subwayReason } from '../shared/subway-engine';
+import { cleanSubwayInputs, simulateRun, subwayCourse, subwayReason, subwayTimetable } from '../shared/subway-engine';
 import type { SubwayBoardEntry, SubwayFinishResponse, SubwayKind, SubwayRun, SubwayState, SubwaySummary } from '../shared/types';
+import { readOperationHistory } from './operation-settings';
 import { kstDate } from './rules';
+import { readSoloWindow, type SoloWindows } from './solo-hours';
 
 // A run is driven on the device and recorded in one request once the train
-// stands (docs/plan-subway.md §3). Starting uses the hour's chance; a run that
+// stands (docs/plan-subway.md §3). Starting uses the train's chance; a run that
 // is never recorded (the player left) ends unfinished at its deadline. The game
 // pays gold only, so nothing here touches the weekly score.
 
 interface Actor { id: string; role: 'player' | 'admin' }
 interface RunRow {
-  id: string; request_id: string; slot: number; engine: number; inputs_json: string | null;
+  id: string; request_id: string; slot: number; line: number | null; deadline_ms: number | null; engine: number; inputs_json: string | null;
   kind: SubwayKind | null; error_cm: number | null; gold: number; finish_token: string | null; created_at: string; finished_at: string | null;
 }
 interface BoardRow { username: string; slot: number; kind: SubwayKind; error_cm: number; gold: number }
@@ -21,52 +23,70 @@ export class SubwayError extends Error {
 const requestIdValid = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9_-]{16,80}$/.test(value);
 const runIdValid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value);
 const { engine } = SUBWAY_RULES;
-const runDay = (slot: number) => kstDate(new Date(subwaySlotStart(slot)));
-const completedRow = (row: Pick<RunRow, 'finished_at'>) => row.finished_at !== null;
-const finishedAt = (row: Pick<RunRow, 'slot' | 'finished_at'>, now: number) => completedRow(row) || now >= subwayDeadline(row.slot);
-const RUN_COLUMNS = 'id, request_id, slot, engine, inputs_json, kind, error_cm, gold, finish_token, created_at, finished_at';
+const deadlineOf = (row: RunRow) => row.deadline_ms ?? subwayDeadline(row.slot);
+const completedRow = (row: RunRow) => row.finished_at !== null;
+const RUN_COLUMNS = 'id, request_id, slot, line, deadline_ms, engine, inputs_json, kind, error_cm, gold, finish_token, created_at, finished_at';
 
-/** This hour's run, or the previous hour's while it can still be recorded. */
-async function recentRun(db: D1Database, user: Actor, now: number): Promise<{ current: RunRow | null; thisSlot: RunRow | null }> {
-  const slot = subwaySlot(now);
-  const rows = (await db.prepare(`SELECT ${RUN_COLUMNS} FROM subway_runs WHERE user_id = ? AND slot >= ? ORDER BY slot DESC`)
-    .bind(user.id, slot - 1).all<RunRow>()).results;
-  const thisSlot = rows.find(row => row.slot === slot) ?? null;
-  const previous = rows.find(row => row.slot === slot - 1 && !finishedAt(row, now)) ?? null;
-  return { current: thisSlot ?? previous, thisSlot };
+/** The timetable depends on how many departures each earlier schedule had.
+ * Read only change dates, and only on the subway screen. The bootstrap needs
+ * just the current opening and uses the shared, bounded schedule query. */
+async function timetable(db: D1Database, now: number) {
+  const changes = await readOperationHistory(db, 'subway', '1970-01-01', kstDate(new Date(now + 86_400_000)));
+  const { hours, departures } = subwayTimetable(now, changes);
+  const { slot } = departures[0]!;
+  return { slot, slotStart: subwaySlotStart(slot), nextSlotAt: subwaySlotStart(departures[1]!.slot), hours, departures };
 }
-function summaryOf(user: Actor, runs: { thisSlot: RunRow | null }, now: number): SubwaySummary {
-  const player = user.role === 'player', run = runs.thisSlot, done = !!run && completedRow(run);
+
+/** The current train, or the last departure still open for recording. */
+async function recentRun(db: D1Database, user: Actor, slot: number, now: number) {
+  // The old Worker can start a legacy hourly run after the migration but
+  // before deployment. Its nullable deadline still follows the hourly rule.
+  const rows = (await db.prepare(`SELECT ${RUN_COLUMNS} FROM subway_runs WHERE user_id = ?1 AND slot = ?2
+    UNION ALL SELECT ${RUN_COLUMNS} FROM subway_runs
+      WHERE user_id = ?1 AND slot != ?2 AND finished_at IS NULL AND deadline_ms > ?3
+    UNION ALL SELECT ${RUN_COLUMNS} FROM subway_runs
+      WHERE user_id = ?1 AND slot != ?2 AND finished_at IS NULL AND deadline_ms IS NULL
+        AND slot BETWEEN ?4 AND ?5 ORDER BY slot DESC`)
+    .bind(user.id, slot, now, subwaySlot(now - SUBWAY_RULES.graceMs), subwaySlot(now)).all<RunRow>()).results;
+  const thisSlot = rows.find(row => row.slot === slot) ?? null;
+  return { current: thisSlot ?? rows[0] ?? null, thisSlot };
+}
+function summaryOf(user: Actor, run: RunRow | null, nextSlotAt: number, now: number): SubwaySummary {
+  const player = user.role === 'player', done = !!run && completedRow(run);
   return {
     // The last ten minutes of the day take no new run, like every other game.
     available: player && !run && !playClosed(now),
     played: player && !!run, completed: player && done,
     kind: done ? run.kind : null, errorCm: done ? run.error_cm : null, gold: done ? run.gold : 0,
-    nextSlotAt: subwaySlotStart(subwaySlot(now) + 1), serverNow: now, isAdmin: !player,
+    nextSlotAt, serverNow: now, isAdmin: !player,
   };
 }
 
-/** Bootstrap reads one indexed range of this player's rows; nothing is written. */
-export async function getSubwaySummary(db: D1Database, user: Actor, now = Date.now()): Promise<SubwaySummary> {
-  return summaryOf(user, user.role === 'player' ? await recentRun(db, user, now) : { thisSlot: null }, now);
+/** Bootstrap only needs the run for this opening. */
+export async function getSubwaySummary(db: D1Database, user: Actor, now = Date.now(), windows?: SoloWindows): Promise<SubwaySummary> {
+  const window = windows?.subway ?? await readSoloWindow(db, 'subway', now);
+  const run = user.role === 'player' ? await db.prepare(`SELECT ${RUN_COLUMNS} FROM subway_runs WHERE user_id = ? AND slot = ?`)
+    .bind(user.id, window.slot).first<RunRow>() : null;
+  return summaryOf(user, run, window.nextSlotAt, now);
 }
 
 function runView(row: RunRow, now: number): SubwayRun {
   return {
-    id: row.id, requestId: row.request_id, slot: row.slot, slotStart: subwaySlotStart(row.slot), deadline: subwayDeadline(row.slot),
-    engine: row.engine, completed: completedRow(row), finished: finishedAt(row, now), kind: row.kind, errorCm: row.error_cm, gold: row.gold,
+    id: row.id, requestId: row.request_id, slot: row.slot, slotStart: subwaySlotStart(row.slot), deadline: deadlineOf(row),
+    line: row.line ?? subwayCourse(row.slot).line, engine: row.engine, completed: completedRow(row),
+    finished: completedRow(row) || now >= deadlineOf(row), kind: row.kind, errorCm: row.error_cm, gold: row.gold,
   };
 }
 
-export async function getSubwayState(db: D1Database, user: Actor, now = Date.now()): Promise<SubwayState> {
-  const slot = subwaySlot(now), date = kstDate(new Date(now));
+export async function getSubwayState(db: D1Database, user: Actor, now = Date.now(), schedule?: Awaited<ReturnType<typeof timetable>>): Promise<SubwayState> {
+  const window = schedule ?? await timetable(db, now), date = kstDate(new Date(now));
   const [runs, board] = await Promise.all([
-    user.role === 'player' ? recentRun(db, user, now) : Promise.resolve({ current: null, thisSlot: null }),
+    user.role === 'player' ? recentRun(db, user, window.slot, now) : Promise.resolve({ current: null, thisSlot: null }),
     db.prepare(`SELECT u.username, r.slot, r.kind, r.error_cm, r.gold FROM subway_runs r JOIN users u ON u.id = r.user_id
       WHERE r.date = ? AND r.finished_at IS NOT NULL AND u.role = 'player' AND u.active = 1 ORDER BY r.slot, u.username`).bind(date).all<BoardRow>(),
   ]);
   const today: SubwayBoardEntry[] = board.results.map(row => ({ username: row.username, slot: row.slot, slotStart: subwaySlotStart(row.slot), kind: row.kind, errorCm: row.error_cm, gold: row.gold }));
-  return { ...summaryOf(user, runs, now), date, slot, slotStart: subwaySlotStart(slot), current: runs.current ? runView(runs.current, now) : null, today };
+  return { ...summaryOf(user, runs.thisSlot, window.nextSlotAt, now), ...window, date, current: runs.current ? runView(runs.current, now) : null, today };
 }
 
 export async function startSubwayRun(db: D1Database, user: Actor, input: Record<string, unknown>, now = Date.now()): Promise<SubwayState> {
@@ -76,19 +96,20 @@ export async function startSubwayRun(db: D1Database, user: Actor, input: Record<
   const prior = () => db.prepare('SELECT slot FROM subway_runs WHERE user_id = ? AND request_id = ?').bind(user.id, input.requestId).first<{ slot: number }>();
   // A retried start returns the same run; it never opens a second one.
   if (await prior()) return getSubwayState(db, user, now);
-  if (input.expectedSlot !== undefined && input.expectedSlot !== subwaySlot(now)) throw new SubwayError(409, 'SLOT_CHANGED', '도전 시간이 바뀌었어요. 새 기록을 확인해 주세요.');
+  const window = await timetable(db, now);
+  if (input.expectedSlot !== undefined && input.expectedSlot !== window.slot) throw new SubwayError(409, 'SLOT_CHANGED', '도전 시간이 바뀌었어요. 새 기록을 확인해 주세요.');
   if (playClosed(now)) throw new SubwayError(409, 'PLAY_CLOSED', PLAY_RULES.closedMessage);
-  const slot = subwaySlot(now);
   // UNIQUE(user_id, slot) settles concurrent starts.
-  await db.prepare(`INSERT OR IGNORE INTO subway_runs (id, user_id, request_id, slot, date, engine, created_at)
-    SELECT ?, u.id, ?, ?, ?, ?, ? FROM users u WHERE u.id = ? AND u.role = 'player' AND u.active = 1`)
-    .bind(crypto.randomUUID(), input.requestId, slot, runDay(slot), engine, new Date(now).toISOString(), user.id).run();
+  await db.prepare(`INSERT OR IGNORE INTO subway_runs (id, user_id, request_id, slot, date, engine, created_at, line, deadline_ms)
+    SELECT ?, u.id, ?, ?, ?, ?, ?, ?, ? FROM users u WHERE u.id = ? AND u.role = 'player' AND u.active = 1`)
+    .bind(crypto.randomUUID(), input.requestId, window.slot, kstDate(new Date(now)), engine, new Date(now).toISOString(),
+      window.departures[0]!.line, window.nextSlotAt + SUBWAY_RULES.graceMs, user.id).run();
   if (!(await prior())) {
     const active = await db.prepare("SELECT 1 FROM users WHERE id = ? AND role = 'player' AND active = 1").bind(user.id).first();
     if (!active) throw new SubwayError(403, 'CANNOT_PLAY', '활성 플레이어만 열차를 운행할 수 있어요.');
     throw new SubwayError(409, 'RUN_USED', '이번 시간의 열차는 이미 출발했어요. 다음 열차를 기다려 주세요.');
   }
-  return getSubwayState(db, user, now);
+  return getSubwayState(db, user, now, window);
 }
 
 /** Records a run: every brake handle move, simulated again here. */
@@ -99,7 +120,7 @@ export async function finishSubwayRun(db: D1Database, user: Actor, input: Record
   const read = () => db.prepare(`SELECT ${RUN_COLUMNS} FROM subway_runs WHERE id = ? AND user_id = ?`).bind(runId, user.id).first<RunRow>();
   const run = await read();
   if (!run) throw new SubwayError(404, 'RUN_NOT_FOUND', '이 운행을 찾을 수 없어요. 화면을 새로고침해 주세요.');
-  const course = subwayCourse(run.slot);
+  const course = subwayCourse(run.slot, run.line ?? undefined);
   const inputs = cleanSubwayInputs(input.inputs, course);
   if (!inputs) throw new SubwayError(400, 'INVALID_RUN', '운행 기록이 올바르지 않아요.');
   const inputsJson = JSON.stringify(inputs);
@@ -110,7 +131,7 @@ export async function finishSubwayRun(db: D1Database, user: Actor, input: Record
     throw new SubwayError(409, 'RUN_CONFLICT', '이 운행은 이미 다르게 기록됐어요. 화면을 새로고침해 주세요.');
   }
   if (run.engine !== engine) throw new SubwayError(409, 'ENGINE_CHANGED', '게임이 업데이트됐어요. 이 운행은 마감됐어요.');
-  const deadline = subwayDeadline(run.slot);
+  const deadline = deadlineOf(run);
   if (now >= deadline) throw new SubwayError(409, 'RUN_CLOSED', '이 운행의 시간이 끝나서 미완료로 기록됐어요.');
   // One simulation; the browser has already shown the same stop.
   const result = simulateRun(course, inputs);

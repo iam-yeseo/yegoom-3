@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { SUBWAY_RULES, subwayDeadline, subwaySlot, subwaySlotStart } from '../shared/balance';
 import { simulateRun, subwayCourse, type SubwayInput } from '../shared/subway-engine';
 import { achievementScopesFor, syncAchievements } from '../worker/achievements';
+import { readHomeSchedule } from '../worker/solo-hours';
 import { SubwayError, finishSubwayRun, getSubwayState, getSubwaySummary, startSubwayRun } from '../worker/subway';
 import { findStop, planStop } from './subway-plan';
 
@@ -55,11 +56,60 @@ beforeAll(async () => {
 });
 afterAll(async () => { await mf.dispose(); });
 beforeEach(async () => {
-  for (const table of ['subway_runs', 'achievements', 'notifications']) await db.prepare(`DELETE FROM ${table}`).run();
+  for (const table of ['subway_runs', 'achievements', 'notifications', 'operation_settings']) await db.prepare(`DELETE FROM ${table}`).run();
   await db.prepare('DELETE FROM users').run().catch(() => {});
   for (const [id, role] of [['min', 'player'], ['siwon', 'player'], ['admin', 'admin']] as const) {
     await db.prepare('INSERT OR IGNORE INTO users (id, username, display_name, password_hash, role) VALUES (?, ?, ?, ?, ?)').bind(id, id, id, 'x', role).run();
   }
+});
+
+describe('operator-defined subway hours', () => {
+  const at = (day: number, hour: number) => Date.parse(`2026-12-0${day}T${String(hour).padStart(2, '0')}:00:00+09:00`);
+  const schedule = (day: number, startHour: number, intervalHours: number) =>
+    db.prepare(`INSERT INTO operation_settings (target, effective_from, settings_json, updated_by, updated_at)
+      VALUES ('subway', ?, ?, 'admin', '2026-11-30T00:00:00Z')`)
+      .bind(`2026-12-0${day}`, JSON.stringify({ startHour, intervalHours })).run();
+
+  it('shares actual openings and UTC hour IDs between bootstrap, departures and starts', async () => {
+    await schedule(1, 9, 5);
+    await schedule(2, 12, 24);
+    const min = player('min');
+    const now = at(1, 16);
+    const { windows } = await readHomeSchedule(d1(), now);
+    const state = await getSubwayState(d1(), min, now);
+    expect(state).toMatchObject({ ...windows.subway, slot: subwaySlot(at(1, 14)), nextSlotAt: at(1, 19) });
+    expect((await getSubwaySummary(d1(), min, now, windows)).nextSlotAt).toBe(state.nextSlotAt);
+    // The next two noons repeat the 14:00 and 19:00 lines. Preview only new lines.
+    expect(state.departures!.slice(0, 3).map(d => subwaySlotStart(d.slot))).toEqual([at(1, 14), at(1, 19), at(4, 12)]);
+    await rejects(startSubwayRun(d1(), min, { requestId: rid('stale'), expectedSlot: subwaySlot(now) }, now), 409, 'SLOT_CHANGED');
+    const current = await start('min', now);
+    expect(current).toMatchObject({ ...state.departures![0], deadline: at(1, 19) + SUBWAY_RULES.graceMs });
+    await rejects(startSubwayRun(d1(), min, { requestId: rid('again') }, at(1, 18)), 409, 'RUN_USED');
+    const next = await start('min', at(2, 1), 'late');
+    expect(next).toMatchObject({ ...state.departures![1], deadline: at(2, 12) + SUBWAY_RULES.graceMs });
+    expect((await finish('min', next.id, [], at(2, 2))).today).toMatchObject([{ username: 'min', slot: next.slot }]);
+    expect((await getSubwayState(d1(), min, at(2, 11))).available).toBe(false);
+    expect((await getSubwayState(d1(), min, at(2, 12))).available).toBe(true);
+  });
+
+  it('keeps the deadline and line of a run started before tomorrow was rescheduled', async () => {
+    await schedule(1, 12, 24);
+    const run = await start('min', at(1, 19));
+    expect(run.deadline).toBe(at(2, 12) + SUBWAY_RULES.graceMs);
+    await schedule(2, 5, 3);
+    const state = await getSubwayState(d1(), player('min'), at(2, 9));
+    expect(state).toMatchObject({ slotStart: at(2, 8), nextSlotAt: at(2, 11), available: true, current: run });
+    expect((await finish('min', run.id, [], run.deadline - 1)).run).toMatchObject({ line: run.line, completed: true });
+    expect(await ledger(run.id)).toHaveLength(1);
+  });
+
+  it('recovers a run started by the hourly Worker after migration, only until the legacy deadline', async () => {
+    const run = await start();
+    await db.prepare('UPDATE subway_runs SET deadline_ms = NULL, line = NULL WHERE id = ?').bind(run.id).run();
+    expect((await getSubwayState(d1(), player('min'), NEXT)).current).toEqual(run);
+    expect((await getSubwayState(d1(), player('min'), run.deadline)).current).toBeNull();
+    await rejects(finish('min', run.id, [], run.deadline), 409, 'RUN_CLOSED');
+  });
 });
 
 describe('subway runs', () => {

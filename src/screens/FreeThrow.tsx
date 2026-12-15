@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FREETHROW_RULES, freeThrowSlot } from "../../shared/balance";
+import { defaultOperation } from "../../shared/operation-settings";
+import { soloClockLabel, soloHoursText, soloRefreshDelay } from "../../shared/solo-hours";
 import type { ShotInput, ShotResult } from "../../shared/freethrow-physics";
 import type { FreeThrowFinishInput, FreeThrowFinishResponse, FreeThrowSet, FreeThrowSetInput, FreeThrowShotInput, FreeThrowState, FreeThrowSummary, LedgerEntry, User } from "../../shared/types";
 import { pendingStart } from "../arcade/pending-start";
@@ -17,7 +19,6 @@ import "../freethrow/freethrow.css";
 const { durationMs, goalScore, goalGold, graceMs } = FREETHROW_RULES;
 const SECONDS = durationMs / 1000;
 const HOOP_STAGES = ["골대 고정", "천천히 이동", "넓게 이동", "빠르게 이동", "속도 변화"] as const;
-const HOURS = Array.from({ length: 24 * 60 * 60 * 1000 / FREETHROW_RULES.setIntervalMs }, (_, i) => String(i * FREETHROW_RULES.setIntervalMs / 3_600_000).padStart(2, "0")).join("·");
 
 /** What the player reads after each shot: what happened, then how to adjust. */
 export function shotCopy(result: ShotResult): { title: string; detail: string } {
@@ -37,8 +38,6 @@ export function shotCopy(result: ShotResult): { title: string; detail: string } 
   }
 }
 export const aimLabel = (aim: number) => (aim === 0 ? "가운데" : `${aim < 0 ? "왼쪽" : "오른쪽"} ${Math.abs(aim)}`);
-/** KST clock hour of an epoch time, e.g. "15시". */
-export const kstHour = (time: number) => `${String(new Date(time + 9 * 3_600_000).getUTCHours()).padStart(2, "0")}시`;
 interface Source {
   load(): Promise<FreeThrowState>;
   start(input: FreeThrowSetInput): Promise<FreeThrowState>;
@@ -142,12 +141,12 @@ export function FreeThrow({ user, onBack, demo = false, transact, onSummary, onP
     document.addEventListener("visibilitychange", visibility);
     return () => document.removeEventListener("visibilitychange", visibility);
   }, []);
-  // Entry, returning to the page and the next slot are the only reads (no polling).
+  // Refresh at entry, foreground, the next opening and KST midnight (no polling).
   useEffect(() => { if (visible && playing?.mode !== "official") void load(); }, [visible, load, playing]);
   useEffect(() => {
     if (!official || playing) return;
-    const wait = official.nextSlotAt - official.serverNow;
-    if (!(wait > 0) || wait > 4 * 3_600_000) return;
+    const wait = soloRefreshDelay(official);
+    if (!(wait > 0)) return;
     const timer = window.setTimeout(() => { if (!document.hidden) void load(); }, wait + 1000);
     return () => clearTimeout(timer);
   }, [official, load, playing]);
@@ -198,7 +197,7 @@ export function FreeThrow({ user, onBack, demo = false, transact, onSummary, onP
       <li>던진 공이 날아가는 동안 다음 공이 바로 손에 들어와요. 기다리지 말고 계속 던지세요!</li>
       <li>PC에서는 마우스로 공을 끌어서 똑같이 던져요.</li>
     </ol>
-    <p>연습 모드는 횟수 제한도 보상도 없어요. 공식 도전은 한국 시간 {HOURS}시마다 {SECONDS}초 한 세트예요. 세트를 시작하면 그 시간의 기회를 쓴 거예요. 첫 공을 잡는 순간부터 {SECONDS}초 동안 던진 공이 모두 세어지고, 넣은 공 1개마다 {goalScore}점 + {goalGold}G를 받아요(30골이면 {30 * goalScore}점). 점수는 랭킹에도 들어가요. <strong>중간에 나가면 그 세트는 미완료로 끝나고</strong> 점수·골드를 받지 못해요. 늦게 시작했다면 시간이 끝난 뒤 {graceMs / 60_000}분 안에 마치면 돼요. 밤 11시 50분 이후 기록은 골드만 받고 점수에는 들어가지 않아요.</p></details>
+    <p>연습 모드는 횟수 제한도 보상도 없어요. 오늘은 한국 시간 {soloHoursText(official?.hours ?? defaultOperation("freethrow"))}에 새 세트가 열려요. 세트를 시작하면 그 시간의 기회를 쓴 거예요. 첫 공을 잡는 순간부터 {SECONDS}초 동안 던진 공이 모두 세어지고, 넣은 공 1개마다 {goalScore}점 + {goalGold}G를 받아요(30골이면 {30 * goalScore}점). 점수는 랭킹에도 들어가요. <strong>중간에 나가면 그 세트는 미완료로 끝나고</strong> 점수·골드를 받지 못해요. 늦게 시작했다면 시간이 끝난 뒤 {graceMs / 60_000}분 안에 마치면 돼요. 밤 11시 50분 이후 기록은 골드만 받고 점수에는 들어가지 않아요.</p></details>
     {playing && <FreeThrowPlay key={playing.mode === "official" ? playing.set.id : "practice"} playing={playing}
       onFinish={(shots, made) => { if (playing.mode === "official") finished(playing.set.id, shots, made); }} onQuit={quit} />}
     {result && <ResultDialog title={`${result.made}골 성공!`} art="/freethrow/tile.webp"
@@ -356,12 +355,12 @@ function OfficialPanel({ recovering, official, admin, unfinished, starting, erro
   recovering: boolean; official: FreeThrowState | null; admin: boolean; unfinished: boolean; starting: boolean; error: string; onStart(): void; myBest: number;
 }) {
   const set = official?.current ?? null;
-  const next = official && <div className="freethrow-official-next"><span>다음 세트 {kstHour(official.nextSlotAt)}</span></div>;
+  const next = official && <div className="freethrow-official-next"><span>다음 세트 {soloClockLabel(official.nextSlotAt, official.serverNow)}</span></div>;
   let body;
   if (!official) body = <p className="freethrow-official-note">{error || "공식 도전 기록을 불러오는 중…"}</p>;
   else if (admin) body = <p className="freethrow-official-note">운영자는 공식 도전에 참여하지 않아요. 친구들의 오늘 기록만 볼 수 있어요.</p>;
   else if (recovering || official.available) body = <>
-    <div className="freethrow-official-head"><strong>{kstHour(official.slotStart)} 세트</strong><small>{SECONDS}초 · 1골마다 {goalScore}점 + {goalGold}G</small></div>
+    <div className="freethrow-official-head"><strong>{soloClockLabel(recovering && set ? set.slotStart : official.slotStart, official.serverNow)} 세트</strong><small>{SECONDS}초 · 1골마다 {goalScore}점 + {goalGold}G</small></div>
     <button type="button" className="primary-button freethrow-start" onClick={onStart} disabled={starting}>{starting ? "준비 중…" : recovering ? "시작한 게임 열기" : "세트 시작하기"}</button>
     <small className="freethrow-official-warn">시작하면 이번 시간의 기회를 써요. {SECONDS}초를 끝까지 던져야 기록돼요!</small>
   </>;
@@ -377,7 +376,7 @@ function OfficialPanel({ recovering, official, admin, unfinished, starting, erro
     {next}
   </>;
   else if (set) body = <p className="freethrow-official-note">세트 기록을 보내는 중…</p>;
-  else body = <p className="freethrow-official-note">다음 세트는 {kstHour(official.nextSlotAt)}에 열려요.</p>;
+  else body = <p className="freethrow-official-note">다음 세트는 {soloClockLabel(official.nextSlotAt, official.serverNow)}에 열려요.</p>;
   return <section className="freethrow-official card" aria-label="공식 도전">
     {body}
     {official && error && <p className="form-message error" role="alert">{error}</p>}
@@ -396,7 +395,7 @@ function TodayBoard({ official, me, name }: { official: FreeThrowState; me: stri
       : <ol>{players.map(player => <li key={player.username} className={player.username === me ? "is-me" : ""}>
         <Avatar username={player.username} size={34} nameFormat="plain" />
         <span className="freethrow-today-name"><strong>{name(player.username)}</strong>
-          <small>{player.sets.map(entry => `${kstHour(entry.slotStart)} ${entry.made}`).join(" · ")}</small></span>
+          <small>{player.sets.map(entry => `${soloClockLabel(entry.slotStart, official.serverNow)} ${entry.made}`).join(" · ")}</small></span>
         <b>{player.best}<span>골</span></b>
       </li>)}</ol>}
   </section>;

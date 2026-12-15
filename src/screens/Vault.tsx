@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { User } from "../../shared/types";
 import { VAULT_RULES } from "../../shared/balance";
-import type { VaultResponse, VaultResult, VaultSummary } from "../../shared/vault";
+import { vaultClosingTime, vaultReportCursor, type VaultResponse, type VaultResult, type VaultSummary } from "../../shared/vault";
 import { api, ApiFailure } from "../api";
 import { useServerOffset } from "../clock";
 import { MusicIcon, SoundIcon } from "../components/SoundIcon";
 import { Coin, Gold, Segmented, Toolbar } from "../components/UI";
 import { useVaultSound } from "../vault/audio";
-import { clock, countdown, gold } from "../vault/format";
+import { countdown, gold } from "../vault/format";
 import { closePreview, createVaultPreview, enterPreview, reopenPreview, type VaultPreview } from "../vault/preview";
 import { CoinBurst } from "../vault/CoinBurst";
 import { VaultEntryForm } from "../vault/Entry";
@@ -101,7 +101,7 @@ export function Vault(props: Props) {
     if (found) { openedLink.current = id; setReport(found); return; }
     const day = Date.parse(id.slice(0, 10));
     if (!Number.isFinite(day)) return;
-    const before = id.endsWith(":1") ? id.slice(0, 10) + ":2" : new Date(day + 86_400_000).toISOString().slice(0, 10) + ":1";
+    const before = vaultReportCursor(id);
     let cancelled = false;
     void api.vault(user.id, before).then(page => {
       if (cancelled) return;
@@ -113,7 +113,7 @@ export function Vault(props: Props) {
     return () => { cancelled = true; };
   }, [props.reportId, demo, data, user.id]);
 
-  // During the hour no one else's action changes the view. Tick locally and
+  // During a round no one else's action changes the view. Tick locally and
   // request the next state at the boundary, not on every countdown tick.
   useEffect(() => {
     if (!open) return;
@@ -131,7 +131,7 @@ export function Vault(props: Props) {
   useEffect(() => {
     if (!data) return;
     const current = Date.now() + offset;
-    const wait = open ? Date.parse(open.closesAt) - current : VAULT_RULES.durationMs - current % VAULT_RULES.durationMs;
+    const wait = open ? Date.parse(open.closesAt) - current : 3_600_000 - current % 3_600_000;
     if (demo && !open) return;
     const timer = window.setTimeout(() => {
       if (demo) finishDemo();
@@ -196,7 +196,9 @@ export function Vault(props: Props) {
         }}>미리보기 · {open ? "지금 마감하기" : "다음 금고 열기"}</button>}
         <details className="card vault-help"><summary>게임 방법 &amp; 벌금</summary>
           <ol>
-            <li>하루 두 번, 깜짝 개방! 오전 {VAULT_RULES.firstHour}시부터 밤 {VAULT_RULES.lastHour - 12}시 사이 정각에 열려요. 열리면 딱 한 시간이에요.</li>
+            <li>{data.summary.roundsToday ? <>오늘은 총 {data.summary.roundsToday}회 열려요. {data.hours.firstHour === data.hours.lastHour
+              ? `${data.hours.firstHour}시 정각` : `${data.hours.firstHour}시부터 ${data.hours.lastHour}시 사이 정각`}에 시작해요.</>
+              : "오늘은 더 열리는 금고가 없어요."} 한 번 열리면 {data.hours.durationMinutes}분 동안 참여할 수 있어요.</li>
             <li>기본 {gold(VAULT_RULES.minBase)}~{gold(VAULT_RULES.maxBase)}에 지난번에 남은 돈을 더해요. 남은 돈은 최대 {VAULT_RULES.maxCarries}번, {gold(VAULT_RULES.maxCarry)}까지 넘어가요.</li>
             <li>{VAULT_RULES.maxCarries}번째로 넘어온 금고는 황금 금고예요. 여기서도 남기면 그 돈은 사라져요.</li>
             <li>한 사람당 한 번, 1G 단위로 골라요. 냄새만 맡으면 0G예요. 확정한 뒤에는 바꿀 수 없어요.</li>
@@ -218,7 +220,8 @@ export function Vault(props: Props) {
 function VaultStage({ summary, seconds, admin, last, onSelect }: {
   summary: VaultSummary; seconds: number; admin: boolean; last?: VaultResult; onSelect: (result: VaultResult) => void;
 }) {
-  const { open, mine, completedToday } = summary;
+  const { open, mine, completedToday, roundsToday } = summary;
+  const closed = completedToday >= roundsToday;
   const full = open?.carries === VAULT_RULES.maxCarries;
   const art = !open ? "closed" : full ? "gold" : "open";
   const caught = open && mine !== null && mine > open.total;
@@ -226,7 +229,7 @@ function VaultStage({ summary, seconds, admin, last, onSelect }: {
     <div className="vault-line">
       <h2>{open ? mine === null ? "털이범 모집 중" : "내 선택은 비밀!" : "예굼은행 금고"}</h2>
       {open ? <span className="pill peach vault-time" role="timer">{seconds ? `${countdown(seconds)} 남음` : "정산 중"}</span>
-        : <span className="pill lavender">오늘 {completedToday} / 2회</span>}
+        : <span className="pill lavender">{roundsToday ? `오늘 ${completedToday} / ${roundsToday}회` : "오늘 마감"}</span>}
     </div>
     <div className="vault-scene" key={open?.id ?? art} aria-hidden="true">
       <img src={`/vault/${art}.webp`} alt="" fetchPriority="high" />
@@ -239,11 +242,11 @@ function VaultStage({ summary, seconds, admin, last, onSelect }: {
       {admin ? <p className="vault-hint">운영자는 구경만 할 수 있어요.</p> : mine !== null ?
         <div className={`vault-sealed${caught ? " is-caught" : ""}`} role="status">
           <strong>{caught ? "현장에서 체포됐어요!" : mine === 0 ? "돈 냄새만 맡고 왔어요" : `${gold(mine)}로 참여했어요`}</strong>
-          <p>{caught ? `${gold(mine)}를 골라 벌금 ${gold(VAULT_RULES.fine)}를 냈어요.` : `${clock(open.closesAt)}에 모두의 선택을 공개해요.`}</p>
+          <p>{caught ? `${gold(mine)}를 골라 벌금 ${gold(VAULT_RULES.fine)}를 냈어요.` : `${vaultClosingTime(open.closesAt)}에 모두의 선택을 공개해요.`}</p>
         </div> : !seconds && <p className="vault-hint">가방을 열어 보고 있어요…</p>}
     </> : <>
-      <h3>{completedToday === 2 ? "오늘 영업은 끝났어요" : "지금은 금고가 잠겨 있어요"}</h3>
-      <p className="vault-hint">{completedToday === 2 ? "내일도 두 번, 정각에 만나요." : "문이 열리면 예굼방 알림이 울려요."}
+      <h3>{closed ? "오늘 영업은 끝났어요" : "지금은 금고가 잠겨 있어요"}</h3>
+      <p className="vault-hint">{closed ? "내일 다시 만나요." : "문이 열리면 예굼방 알림이 울려요."}
         {!!last?.carryOut && <><br />다음 금고에 {gold(last.carryOut)}가 넘어가요.</>}
         {!!last?.expired && <><br />이월 {VAULT_RULES.maxCarries}번을 다 써서 남은 {gold(last.expired)}는 사라졌어요.</>}</p>
       {last && <button className="secondary-button" onClick={() => onSelect(last)}>최근 사건 보고서 보기</button>}

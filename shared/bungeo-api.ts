@@ -1,3 +1,4 @@
+import type { SoloHours } from './operation-settings';
 import type { Action, Profile, Run, SetupAction, Stats } from './bungeo';
 
 export interface BungeoHistory {
@@ -13,6 +14,9 @@ export interface BungeoView {
   run: Run | null;
   history: BungeoHistory[];
   now: number;
+  hours: SoloHours;
+  nextSlotAt: number;
+  /** KST opening timestamp. Points to today's first opening before service starts. */
   slot: number;
   closed: boolean;
 }

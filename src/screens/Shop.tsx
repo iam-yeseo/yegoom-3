@@ -13,12 +13,17 @@ import { ShopCards } from "./Home";
 
 function InventoryCard({ kind }: { kind?: "lotto" | "speetto" }) {
   const shop = useShop();
+  const limits = shop.freeLimits ?? DAILY_FREE;
   const rows = ([["lotto", "데일리 로또 이용권"], ["speetto", "스피또 이용권"], ["slot", "슬롯머신 이용권"], ["tag", "별명 뽑기권"]] as const)
     .filter(([item]) => !kind || item === kind);
   return <section className="card inventory-card" aria-label="보유 이용권">
     <h2>보유 이용권</h2>
-    {rows.map(([item, label]) => <p key={item}><span>{label}</span><strong>{ticketCount(item, shop)}장</strong></p>)}
-    <p className="inventory-note">매일 자정 아이템마다 {DAILY_FREE.lotto}장씩 새로 받아요. 그날 받은 이용권부터 쓰고, 남은 몫은 다음 날로 넘어가지 않아요.</p>
+    {rows.map(([item, label]) => <p key={item}>
+      <span>{label}{shop.canPurchase && <small className="inventory-note">{limits[item] > 0
+        ? `오늘 무료 ${shop.free?.[item] ?? 0}/${limits[item]}장 남음` : "오늘 무료 지급 없음"}</small>}</span>
+      <strong>{ticketCount(item, shop)}장</strong>
+    </p>)}
+    {shop.canPurchase && rows.some(([item]) => limits[item] > 0) && <p className="inventory-note">오늘 받은 무료 이용권부터 써요. 남은 무료 이용권은 자정에 사라져요.</p>}
   </section>;
 }
 function ShopNotice({ kind, error }: { kind?: ShopKind; error?: string }) {

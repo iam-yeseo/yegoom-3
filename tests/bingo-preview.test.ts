@@ -1,0 +1,44 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { bingoWordsProblem } from '../shared/bingo';
+import { BINGO_CHOICES } from '../shared/bingo-plus';
+import type { CatchmindPlayer } from '../shared/types';
+import { createBingoPreview } from '../src/bingo-preview';
+
+const viewer: CatchmindPlayer = { id: 'yeseo', username: 'yeseo', displayName: '예서', photoVersion: null, character: 'bunny' };
+const create = { requestId: 'make-preview-game', topic: '분식집', lines: 3 };
+
+beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-15T03:00:00Z')); });
+afterEach(() => { vi.useRealTimers(); });
+
+describe('bingo preview settings', () => {
+  it('updates the next pool without changing a filling board, even across a change of leader', async () => {
+    const engine = createBingoPreview(viewer);
+    engine.configure({ wordCount: 100, itemCount: 8 });
+    const { bingo, version } = await engine.mutate('create', create);
+    expect(bingoWordsProblem(bingo.game!.words, 100)).toBeNull();
+    engine.configure({ wordCount: 25, itemCount: 0 });
+    expect(engine.read(version)).toMatchObject({ unchanged: true });
+    await engine.mutate('cancel', { gameId: bingo.game!.id });
+    vi.advanceTimersByTime(3000);
+    const next = engine.read();
+    if ('unchanged' in next) throw new Error('Expected the next preview board');
+    expect(next.bingo.game!.words).toHaveLength(25);
+    expect(next.bingo.game!.itemCount).toBe(0);
+    const started = await engine.mutate('board', { gameId: next.bingo.game!.id, cells: next.bingo.game!.words });
+    expect(started.bingo.game!.plus).toBeUndefined();
+    expect(started.bingo.game!.status).toBe('playing');
+  });
+
+  it('checks the original item count on submission and keeps the full hand when the setting changes', async () => {
+    const engine = createBingoPreview(viewer);
+    engine.configure({ wordCount: 25, itemCount: 8 });
+    const { bingo } = await engine.mutate('create', create);
+    const input = { gameId: bingo.game!.id, cells: bingo.game!.words };
+    engine.configure({ wordCount: 50, itemCount: 1 });
+    await expect(engine.mutate('board', { ...input, items: ['box'] })).rejects.toMatchObject({ status: 400 });
+    const started = await engine.mutate('board', { ...input, items: BINGO_CHOICES });
+    expect(started.bingo.game!.plus?.mine?.hand).toEqual(BINGO_CHOICES);
+    expect(started.bingo.game!.itemCount).toBe(8);
+    expect(started.bingo.itemCount).toBe(1);
+  });
+});
