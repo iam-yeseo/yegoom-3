@@ -5,6 +5,7 @@ test.use({ serviceWorkers: 'block' });
 const shell = (page: Page) => page.getByRole('region', { name: '산타 선물 배달' });
 
 test('santa runs full screen: the sky and the throw button fit without scrolling on any screen', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-01T09:30:00+09:00'));
   await page.route('**/api/**', route => route.abort());
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#/preview');
@@ -66,4 +67,58 @@ test('leaving a santa run midway asks first, ends it unfinished and does not off
   expect(state.current.drops).toEqual([]);
   await page.reload();
   await expect(page.locator('.santa-run')).toContainText('미완료로 끝났어요');
+});
+
+test('the Santa tile waits for the last run and opens a three-day recap, including an empty season', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-26T00:09:30+09:00') });
+  await page.goto('/#/preview');
+  const tile = page.locator('.santa-tile');
+  await expect(tile).toContainText('결산 준비 중');
+  await page.clock.fastForward(31_000);
+  await expect(tile).toContainText('나의 크리스마스 결산');
+  await tile.click();
+  await expect(page.getByRole('article')).toContainText('저장된 배달 기록이 없어요');
+  await expect(page.getByRole('button', { name: /산타 출발/ })).toHaveCount(0);
+  await page.clock.fastForward(72 * 3_600_000);
+  await expect(page.getByText(/결산 공개가 끝났어요/)).toBeVisible();
+  await expect(page.getByRole('article')).toHaveCount(0);
+  await page.getByRole('button', { name: '뒤로 가기' }).click();
+  await expect(page).toHaveURL(/#\/preview$/);
+  await expect(tile).toHaveCount(0);
+});
+
+test('the personal delivery card follows server time, even on a device with a different date', async ({ page }, testInfo) => {
+  await page.clock.setFixedTime(new Date('2027-01-01T10:00:00+09:00'));
+  const login = await page.request.post('/api/auth/login', {
+    headers: { Origin: 'http://localhost:8788', 'CF-Connecting-IP': '192.0.2.75' },
+    data: { username: 'min', password: 'e2e-only-password-2026' },
+  });
+  expect(login.status()).toBe(200);
+  const serverNow = Date.parse('2026-12-27T12:00:00+09:00');
+  await page.route('**/api/santa', async route => {
+    expect(route.request().headers()['x-expected-user-id']).toBe('e2e-min');
+    const state = await (await route.fetch()).json();
+    await route.fulfill({ json: {
+      ...state, open: false, available: false, serverNow, today: [], current: null,
+      recap: {
+        completedRuns: 42, visits: 420, hits: 347, perfectRuns: 8, longestStreak: 24,
+        morning: { visits: 220, hits: 171 }, afternoon: { visits: 200, hits: 176 },
+        misses: { early: 12, late: 11, rim: 44, pass: 6 }, bestDay: { date: '2026-12-24', hits: 20 },
+        points: 371, gold: 4200, totalHits: 1388,
+      },
+    } });
+  });
+  await page.goto('/#/play/santa');
+  const card = page.getByRole('article', { name: '2026 산타 활동 보고서' });
+  for (const text of ['347개', '82.6%', '25%', '4,200G', '371점', '24곳', '12월 24일', '77.7%', '88%', '44곳', '성실한 산타'])
+    await expect(card).toContainText(text);
+  await expect(page.locator('.santa-run, .santa-today, .santa-start')).toHaveCount(0);
+  await page.evaluate(() => document.fonts.ready);
+  const dismiss = page.getByRole('button', { name: '알림 닫기', exact: true });
+  while (await dismiss.isVisible()) await dismiss.click();
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`santa-recap-${width}.png`), fullPage: true });
+  }
 });

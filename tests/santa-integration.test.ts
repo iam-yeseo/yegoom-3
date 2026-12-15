@@ -162,3 +162,74 @@ describe('santa runs', () => {
     expect(state.current).toBeNull();
   });
 });
+
+describe('Santa’s personal Christmas recap', () => {
+  const opens = Date.parse('2026-12-26T00:10:00+09:00');
+  const closes = Date.parse('2026-12-29T00:10:00+09:00');
+  const recap = async (id: string, now = opens) => (await getSantaState(d1(), player(id), now)).recap;
+
+  it('exposes personal data only on the player screen for exactly 72 hours, including an empty season', async () => {
+    await start(); // Leaving without recording a drop is not a visit.
+    expect(await recap('min', MORNING)).toBeUndefined();
+    expect(await recap('min', opens - 1)).toBeUndefined();
+    const empty = await recap('min');
+    expect(empty).toMatchObject({
+      completedRuns: 0, visits: 0, hits: 0, perfectRuns: 0, longestStreak: 0, totalHits: 0,
+      points: 0, gold: 0, bestDay: null,
+    });
+    expect(await getSantaSummary(d1(), player('min'), opens)).not.toHaveProperty('recap');
+    expect((await getSantaState(d1(), admin, opens)).recap).toBeUndefined();
+    expect(await recap('min', closes - 1)).toEqual(empty);
+    expect(await recap('min', closes)).toBeUndefined();
+  });
+
+  it('counts the last grace-period finish on Christmas afternoon with its actual gold and no points', async () => {
+    const last = Date.parse('2026-12-25T23:49:00+09:00');
+    const mine = await start('min', last);
+    const late = await start('siwon', last);
+    const releases = plan(10, santaSlot(last));
+    await finish('min', mine.id, releases, opens - 1);
+    await rejects(finish('siwon', late.id, releases, opens), 409, 'RUN_CLOSED');
+    expect(await recap('min')).toMatchObject({
+      completedRuns: 1, visits: 10, hits: 10, perfectRuns: 1, points: 0, gold: 100, totalHits: 10,
+      afternoon: { visits: 10, hits: 10 }, bestDay: { date: '2026-12-25', hits: 10 },
+    });
+    expect(await recap('siwon')).toMatchObject({ visits: 0, hits: 0, points: 0, gold: 0 });
+  });
+
+  it('counts only recorded houses, joins streaks across runs and reads old and current payouts exactly once', async () => {
+    // The first version saved and paid one house at a time, even in a partial run.
+    const first = Date.parse('2026-11-10T09:30:00+09:00');
+    const legacy = await start('min', first, 'legacy');
+    const at = new Date(first).toISOString();
+    await db.prepare('UPDATE santa_runs SET drops = 1, hits = 1 WHERE id = ?').bind(legacy.id).run();
+    await db.prepare(`INSERT INTO santa_drops (id, run_id, house_index, release_ms, hit, kind, created_at)
+      VALUES (?, ?, 0, ?, 1, 'in', ?)`).bind(crypto.randomUUID(), legacy.id, hit(0, legacy.slot), at).run();
+    await db.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at, week_start)
+      VALUES (?, 'min', 'score', 1, '산타 선물 배달', ?, ?, '2026-11-09')`)
+      .bind(crypto.randomUUID(), `santa:hit:${legacy.id}:0:score`, at).run();
+
+    const morning = await start();
+    const releases = plan(10);
+    // Early, late, both sides of the rim, passed, then five hits in a row.
+    releases.splice(0, 5, 0, COURSE[1]!.approachMs, hit(2) - 125, hit(3) + 125, -1);
+    await finish('min', morning.id, releases);
+    const afternoon = await start('min', NOON, 'afternoon');
+    await finish('min', afternoon.id, plan(10, SLOT + 1), NOON + 1000);
+    const other = await start('siwon');
+    await finish('siwon', other.id, plan(3));
+
+    const count = () => db.prepare('SELECT COUNT(*) AS n FROM ledger').first('n');
+    const before = await count();
+    const mine = await recap('min');
+    expect(mine).toMatchObject({
+      completedRuns: 2, visits: 21, hits: 16, perfectRuns: 1, longestStreak: 15, totalHits: 19,
+      morning: { visits: 11, hits: 6 }, afternoon: { visits: 10, hits: 10 },
+      misses: { early: 1, late: 1, rim: 2, pass: 1 }, bestDay: { date: '2026-12-01', hits: 15 },
+      points: 19, gold: 200,
+    });
+    expect(await recap('siwon')).toMatchObject({ completedRuns: 1, visits: 10, hits: 3, totalHits: 19, points: 3, gold: 100 });
+    expect(await recap('min', closes - 1)).toEqual(mine);
+    expect(await count()).toBe(before);
+  });
+});

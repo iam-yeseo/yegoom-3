@@ -50,3 +50,44 @@
 .santa-hero { display: block; width: 120px; height: 120px; margin: -4px auto 0; }
 .santa-canvas { cursor: pointer; }
 .santa-play-error { position: absolute; inset: auto 12px 12px; margin: 0; border-radius: 12px; padding: 8px 12px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 13px; }
+
+/* The December postcard reuses the game's night sky and clay models. */
+.santa-recap { display: grid; gap: 14px; margin: 0 16px; text-align: center; font-variant-numeric: tabular-nums; }
+.santa-recap :is(p,h2,h3,dl,dd) { margin: 0; }
+.santa-recap h3 { font-size: var(--fs-card-title); }
+.santa-recap h3 b { color: #c44639; }
+.santa-ticket { overflow: hidden; }
+.santa-ticket header {
+  position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: flex-start;
+  justify-content: center; gap: 9px; padding: 24px 43% 24px 20px; text-align: left; color: white; min-height: 162px;
+  background: linear-gradient(90deg, #252654 2%, #2526548c 45%, transparent 75%), #37386f url("/santa/sky.webp") right 10% / 84% auto no-repeat;
+}
+.santa-ticket header img { position: absolute; width: 45%; max-width: 208px; right: 1%; bottom: 10%; z-index: -1; transform: rotate(-9deg); }
+.santa-ticket header span { font-size: var(--fs-caption); color: #e1e0ff; letter-spacing: .04em; }
+.santa-ticket header h2 { font-size: var(--fs-sheet-title); overflow-wrap: anywhere; max-width: 100%; }
+.santa-ticket header strong { padding: 6px 11px; border-radius: 12px; color: #71430f; background: #ffdf96; font-size: var(--fs-small); }
+.santa-delivered { padding: 22px 16px 20px; display: grid; justify-items: center; gap: 8px; font-size: var(--fs-body); line-height: 1.5; }
+.santa-delivered strong { display: flex; align-items: center; gap: 6px; font-size: 38px; line-height: 1.2; color: #cf4337; }
+.santa-delivered img { width: 38px; }
+.santa-delivered small, .santa-recap footer { color: #71667a; font-size: var(--fs-caption); line-height: 1.6; }
+.santa-recap footer p { font-size: var(--fs-body); margin-bottom: 6px; font-weight: 700; color: #56446b; }
+.santa-paid { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 16px 0; border-top: 2px dashed #f3d7bf; background: #fff4e6; }
+.santa-paid::before, .santa-paid::after { content: ""; position: absolute; top: -11px; width: 20px; height: 20px; border-radius: 50%; background: var(--cream); }
+.santa-paid::before { left: -10px; }
+.santa-paid::after { right: -10px; }
+.santa-paid div + div { border-left: 1px solid #f3d7bf; }
+.santa-paid dt { font-size: var(--fs-caption); color: #895a35; }
+.santa-paid dd { margin-top: 4px; font-size: var(--fs-sheet-title); font-weight: 800; }
+.santa-highlights, .santa-breakdown { text-align: left; padding: var(--card-pad); font-size: var(--fs-body); }
+.santa-highlights { background: #e4f6ee; color: #225046; }
+.santa-highlights img { float: right; margin: -10px -5px 0 6px; width: 27%; max-width: 96px; }
+.santa-recap :is(.santa-highlights, .santa-breakdown) dl { display: grid; margin-top: 14px; gap: 10px; }
+.santa-recap :is(.santa-highlights, .santa-breakdown) dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px; }
+.santa-recap dd { font-weight: 800; }
+.santa-highlights dd { margin-left: auto; }
+.santa-half { display: grid; grid-template-columns: auto 1fr 48px 64px; gap: 6px; align-items: center; margin-top: 14px; font-size: var(--fs-small); text-align: right; }
+.santa-half div { overflow: hidden; height: 9px; border-radius: 8px; background: #f4eef4; }
+.santa-half i { display: block; height: 100%; background: #f48b70; border-radius: inherit; }
+.santa-half + .santa-half i { background: #9781da; }
+.santa-half small { color: #71667a; font-size: var(--fs-caption); }
+.santa-half + h3 { margin: 20px 0 12px; border-top: 1px solid #f2ecf1; padding-top: 18px; }

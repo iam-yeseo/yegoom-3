@@ -1,6 +1,6 @@
 import { SoundIcon } from "../components/SoundIcon";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { SANTA_RULES, santaHalf } from "../../shared/balance";
+import { SANTA_RULES, santaHalf, santaPhase } from "../../shared/balance";
 import { santaCourse, type DropResult, type SantaHouse } from "../../shared/santa-engine";
 import type { LedgerEntry, SantaFinishInput, SantaFinishResponse, SantaRun, SantaRunInput, SantaState, SantaSummary, User } from "../../shared/types";
 import { pendingStart } from "../arcade/pending-start";
@@ -12,7 +12,8 @@ import { SantaController, type SantaMode } from "../santa/controller";
 import { previewSantaEngine } from "../santa/preview";
 import { STAGE } from "../santa/render";
 import { createSantaSound, type SantaSound } from "../santa/sound";
-import { santaOpensAt } from "../santa/summary";
+import { santaOpensAt, useSantaPhase } from "../santa/summary";
+import { ChristmasRecap } from "../santa/Recap";
 import "../santa/santa.css";
 
 const { houses, hitScore, perfectBonus, clearGold, graceMs } = SANTA_RULES;
@@ -64,6 +65,7 @@ export function Santa({ user, onBack, demo = false, transact, onSummary, onPrevi
   onRevealed?: () => void;
 }) {
   const [state, setState] = useState<SantaState | null>(null);
+  const phase = useSantaPhase(state?.serverNow);
   const [loadError, setLoadError] = useState("");
   const startReceipt = useMemo(() => pendingStart("santa", user.id, demo), [demo, user.id]);
   const [starting, setStarting] = useState(false);
@@ -93,8 +95,8 @@ export function Santa({ user, onBack, demo = false, transact, onSummary, onPrevi
       return { load: () => engine.load(), start: input => engine.start(input), finish: input => engine.finish(input) };
     }
     const write = <T,>(action: () => Promise<T>) => (props.current.transact ?? (next => next()))(action) as Promise<T>;
-    return { load: () => api.santa(), start: input => write(() => api.startSantaRun(input)), finish: input => write(() => api.finishSantaRun(input)) };
-  }, [demo, user.username, admin]);
+    return { load: () => api.santa(user.id), start: input => write(() => api.startSantaRun(input)), finish: input => write(() => api.finishSantaRun(input)) };
+  }, [demo, user.id, user.username, admin]);
   const sourceRef = useRef(source); sourceRef.current = source;
   const apply = useCallback((next: SantaState) => { setState(next); notify(next); }, [notify]);
 
@@ -122,7 +124,7 @@ export function Santa({ user, onBack, demo = false, transact, onSummary, onPrevi
     } finally { setSyncing(false); }
   }, [user.id, apply, demo]);
   const load = useCallback(async () => {
-    if (pending.current) return;
+    if (pending.current && phase !== "recap" && phase !== "ended") return;
     try {
       const next = await sourceRef.current.load();
       apply(next); setLoadError("");
@@ -130,18 +132,21 @@ export function Santa({ user, onBack, demo = false, transact, onSummary, onPrevi
       const saved = readPending(user.id);
       if (saved && next.current && saved.runId === next.current.id && !next.current.completed && !next.current.finished) void send(saved);
       else if (saved) writePending(user.id, null);
-    } catch (failure) { setLoadError(failure instanceof Error ? failure.message : "배달 기록을 불러오지 못했어요."); }
-  }, [apply, send, user.id]);
+    } catch (failure) {
+      if (failure instanceof ApiFailure && [401, 403, 409].includes(failure.status)) setState(null);
+      setLoadError(failure instanceof Error ? failure.message : "배달 기록을 불러오지 못했어요.");
+    }
+  }, [apply, send, user.id, phase]);
 
   useEffect(() => {
     const visibility = () => setVisible(!document.hidden);
     document.addEventListener("visibilitychange", visibility);
     return () => document.removeEventListener("visibilitychange", visibility);
   }, []);
-  // Entry, returning to the page and the next slot are the only reads (no polling).
+  // Reload on entry, return, slot changes and the three seasonal boundaries.
   useEffect(() => { if (visible && !playing) void load(); }, [visible, load, playing]);
   useEffect(() => {
-    if (!state || playing) return;
+    if (!state || playing || !state.open) return;
     const wait = state.nextSlotAt - state.serverNow;
     if (!(wait > 0) || wait > 13 * 3_600_000) return;
     const timer = window.setTimeout(() => { if (!document.hidden) void load(); }, wait + 1000);
@@ -172,17 +177,32 @@ export function Santa({ user, onBack, demo = false, transact, onSummary, onPrevi
 
   const run = state?.current ?? null;
   const unfinished = !!run && !run.completed && !pending.current && !playing;
+  if (state && !playing && (phase === "ended" || phase === "recap")) {
+    return <section className="santa-page">
+      <Toolbar title="나의 크리스마스 결산" onBack={onBack} />
+      {phase === "ended" || admin
+        ? <p className="santa-run card">{admin ? "산타 결산은 참여자 본인만 볼 수 있어요." : "올해의 결산 공개가 끝났어요. 내년 크리스마스에 만나요!"}</p>
+        : state.recap ? <ChristmasRecap recap={state.recap} name={name(user.username, user.displayName)} />
+        : <div className="santa-run card" role="status">{loadError || "마지막 배달을 정리하고 있어요…"}
+          {(loadError || santaPhase(state.serverNow) === "recap") && <button className="text-button" onClick={() => void load()}>다시 불러오기</button>}
+        </div>}
+    </section>;
+  }
+  const settling = !!state && phase === "settling";
   return <section className="santa-page">
     <Toolbar title="산타 선물 배달" onBack={onBack} gold={user.gold} />
-    <section className="santa-event card" aria-label="이벤트 안내">
+    {settling ? <section className="santa-run card" role="status">
+      <strong>마지막 썰매가 돌아오고 있어요</strong>
+      <p className="santa-note">올해의 마지막 썰매가 출발했어요. 12월 26일 0시 10분부터 3일간 나의 크리스마스 결산을 볼 수 있어요.</p>
+    </section> : <section className="santa-event card" aria-label="이벤트 안내">
       <strong>🎄 크리스마스 한정</strong>
       <small>12월 25일까지 · 오전·오후 1번씩</small>
-    </section>
-    <RunPanel recovering={startReceipt.recoverable(state)} state={state} admin={admin} unfinished={unfinished} starting={starting} error={loadError} onStart={() => void start()} />
+    </section>}
+    {(!settling || run) && <RunPanel recovering={startReceipt.recoverable(state)} state={state} admin={admin} unfinished={unfinished} starting={starting} error={loadError} onStart={() => void start()} />}
     {(syncing || syncError) && <div className="santa-sync card" role={syncError ? "alert" : "status"}>
       {syncError ? <><span>{syncError}</span>{pending.current && <button type="button" className="text-button" onClick={() => pending.current && void send(pending.current)}>다시 보내기</button>}</> : <span>배달 기록을 보내는 중…</span>}
     </div>}
-    {state && <TodayBoard state={state} me={user.username} name={name} />}
+    {state?.open && <TodayBoard state={state} me={user.username} name={name} />}
     <details className="santa-guide card"><summary>게임 방법 &amp; 보상</summary><ol>
       <li>[산타 출발!]을 누르면 화면 전체에서 썰매가 집 {houses}곳 위를 차례로 날아가요.</li>
       <li>굴뚝이 다가올 때 아래 [선물 던지기]를 누르면 선물이 떨어져요. 하늘을 눌러도, PC에서는 스페이스 바를 눌러도 돼요.</li>

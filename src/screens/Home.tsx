@@ -6,7 +6,7 @@ import { ticketCount, useShop } from "../shop";
 import { formatTime, formatTimeSeconds } from "../format";
 import { arcadeTileText } from "../arcade/summary";
 import type { ArcadeSummary, BingoSummary, CatchmindSummary, ToiletSummary, ClawSummary, FreeThrowSummary, GameState, KujiSummary, LottoNotice, SantaSummary, SubwaySummary } from "../../shared/types";
-import { santaTileText, santaTileVisible } from "../santa/summary";
+import { santaTileText, useSantaPhase } from "../santa/summary";
 import { SUBWAY_ART } from "../subway/art";
 import { subwayTileText } from "../subway/summary";
 import type { StockHomeSummary } from "../../shared/stock-types";
@@ -315,6 +315,8 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, m
   /** Shows the 예굼탐정단 prototype tile (the preview, or once FEATURES.mystery is on). */
   mystery?: boolean }) {
   const nextGrant = formatTime(new Date(claw.nextGrantAt).toISOString());
+  const santaPhase = useSantaPhase(santa.serverNow);
+  const recap = santaPhase === "recap";
   const closed = usePlayClosed();
   const open = !!stock?.open;
   const pnl = stock ? stock.value - stock.cost : 0;
@@ -335,15 +337,15 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, m
           </span>
           <span className="bungeo-tile-badge lavender">실험실</span>
         </button>
-        {santaTileVisible(santa) && <button className={`${tile("santa")} santa-tile`} onClick={() => go("/play/santa")}>
+        {santaPhase !== "ended" && (santaPhase === "play" || !santa.isAdmin) && <button className={`${tile("santa")} santa-tile`} onClick={() => go("/play/santa")}>
           <span className="solo-icon" style={{ background: "#FFE3DE" }}>
-            <img className="character" src="/santa/tile.webp" alt="" />
+            <img className="character" src={recap ? "/santa/result.webp" : "/santa/tile.webp"} alt="" />
           </span>
           <span className="solo-text">
-            <strong>산타 선물 배달</strong>
-            <small>{line("santa", santaTileText(santa))}</small>
+            <strong>{recap ? "나의 크리스마스 결산" : "산타 선물 배달"}</strong>
+            <small>{line("santa", santaTileText(santa, santaPhase))}</small>
           </span>
-          {santa.available && !gamesOff.includes("santa") && <span className="santa-tile-badge">이벤트</span>}
+          {(recap || (santaPhase === "play" && santa.available)) && !gamesOff.includes("santa") && <span className="santa-tile-badge">{recap ? "결산" : "이벤트"}</span>}
         </button>}
         <button className={tile("subway")} onClick={() => go("/play/subway")}>
           <span className="solo-icon" style={{ background: "#DCE9F7" }}>
