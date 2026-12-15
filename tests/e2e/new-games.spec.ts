@@ -137,8 +137,9 @@ test('penalty: an official set is ten kicks', async ({ page }) => {
 });
 
 test('bingo: the leader names a topic, fills a board, and confirms a word on their turn', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-15T03:00:00Z') });
   await open(page);
-  const row = page.locator('.game-row', { hasText: '빙고' });
+  const row = page.locator('.game-row', { hasText: '빙고 플러스' });
   await expect(row).toContainText('첫 판을 열어 보세요');
   await row.click();
   await expect(page).toHaveURL(/#\/preview\/play\/bingo$/);
@@ -160,6 +161,9 @@ test('bingo: the leader names a topic, fills a board, and confirms a word on the
   await expect(page.locator('.bingo-count')).toHaveText('1/25');
   await page.getByRole('button', { name: '자동으로 채우기' }).click();
   await expect(page.locator('.bingo-count')).toHaveText('25/25');
+  await expect(submit).toBeDisabled();
+  await page.getByRole('button', { name: /행운의 도장/ }).click();
+  await page.getByRole('button', { name: /방어막/ }).click();
   await submit.click();
   // Everyone is in: play starts with the leader's turn.
   await expect(page.getByText('내 차례예요!')).toBeVisible({ timeout: 5000 });
@@ -233,12 +237,23 @@ test('signed in: curling is recorded by the server, and bingo opens with the lea
   await page.getByRole('button', { name: '이 단어로 빙고 열기' }).click();
   await expect(page.locator('.bingo-pool .bingo-word')).toHaveCount(50);
   await page.getByRole('button', { name: '자동으로 채우기' }).click();
+  await page.getByRole('button', { name: /자리 바꾸기/ }).click();
+  await page.getByRole('button', { name: /얼음 땡/ }).click();
   await page.getByRole('button', { name: '이 판으로 내기' }).click();
   await expect(page.getByRole('button', { name: /판을 냈어요/ })).toBeVisible();
   const state = await (await page.request.get('/api/bingo')).json();
   expect(state.bingo.game).toMatchObject({ topic: '과일', source: 'manual', status: 'filling', lines: 3 });
   expect(state.bingo.game.seats).toHaveLength(1);
+  expect(state.bingo.game.plus.mine.hand).toEqual(['swap', 'freeze']);
   expect((await (await page.request.get(`/api/bingo?since=${state.version}`)).json()).unchanged).toBe(true);
+  // Changing a starter before play changes the saved hand without touching the board.
+  await page.getByRole('button', { name: /자리 바꾸기/ }).click();
+  await page.getByRole('button', { name: /엿보기/ }).click();
+  await page.getByRole('button', { name: '고친 판 다시 내기' }).click();
+  await expect(page.getByRole('button', { name: /판을 냈어요/ })).toBeVisible();
+  const updated = await (await page.request.get('/api/bingo')).json();
+  expect(updated.bingo.game.plus.mine.hand).toEqual(['freeze', 'peek']);
+  expect(updated.bingo.game.seats[0].cells).toEqual(state.bingo.game.seats[0].cells);
   await page.goto('/#/');
   await expect(page.locator('.game-row', { hasText: '빙고' })).toContainText('판 제출 완료');
   // The leader calls it off so later specs find an empty table.

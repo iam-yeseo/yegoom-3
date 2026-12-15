@@ -92,9 +92,9 @@ export function notificationText(notification: AppNotification, name: (userId: s
       return { title: `${payload.title} 정답이 공개됐어요`, body: `정답은 ${answerText(payload.game, payload.answer)}`,
         link: `#/game/${payload.game}`, emoji: '🎯' };
     case 'turn':
-      if (payload.game === 'bingo') return { title: '빙고 내 차례예요', body: '지울 단어를 고르고 확정해 주세요.', link: '#/play/bingo', emoji: '🎱' };
+      if (payload.game === 'bingo') return { title: '빙고 플러스 · 내 차례예요', body: '지울 단어를 고르고 확정해 주세요.', link: '#/play/bingo', emoji: '🎱' };
       if (payload.game === 'toilet') return { title: '변기 폭파 내 차례예요', body: '변기 앞에 줄 설 차례예요. 볼일을 보고 물을 내려 주세요.', link: '#/play/toilet', emoji: '🚽' };
-      if (payload.game === 'bingo-lead') return { title: '빙고 리더 차례예요', body: '주제를 정해서 새 빙고판을 열어 주세요.', link: '#/play/bingo', emoji: '🎱' };
+      if (payload.game === 'bingo-lead') return { title: '빙고 플러스 · 리더 차례예요', body: '주제를 정해서 새 빙고판을 열어 주세요.', link: '#/play/bingo', emoji: '🎱' };
       return { title: '캐치마인드 내 차례예요', body: '그림을 그릴 차례가 돌아왔어요.',
         link: '#/play/catchmind', emoji: '✏️' };
     case 'toilet': {

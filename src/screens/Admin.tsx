@@ -242,7 +242,7 @@ function BingoCard({ config, disabled, onSave }: { config: AdminBingoConfig; dis
   }
   return <section className="card admin-claw-card" aria-label="빙고 운영 설정">
     <button className="admin-card-toggle" type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(value => !value)}>
-      <span className="admin-card-art"><Character artKey="axolotl" /></span><span className="admin-card-title"><strong>빙고</strong><span>AI가 만드는 단어 수 {config.wordCount}개</span></span><span className="admin-card-chevron" aria-hidden="true">{open ? "−" : "+"}</span>
+      <span className="admin-card-art"><Character artKey="axolotl" /></span><span className="admin-card-title"><strong>빙고 플러스</strong><span>AI가 만드는 단어 수 {config.wordCount}개</span></span><span className="admin-card-chevron" aria-hidden="true">{open ? "−" : "+"}</span>
     </button>
     <div className="admin-card-badges"><span className="pill peach">다음 판부터 적용</span></div>
     <div id={panel} hidden={!open}>
@@ -331,7 +331,7 @@ function Changes({ changes }: { changes: AdminChange[] }) {
     {changes.length ? <ol>{changes.map(change => {
       const game = gameForTarget(change.target); const summary = changeSummary(change);
       return <li className="card" key={change.id}>
-        <div className="admin-change-heading"><strong>{game ? names[game] : change.target === "claw" ? "인형뽑기" : change.target === "bingo" ? "빙고" : targetName(change.target)}</strong><time dateTime={change.createdAt}>{formatDateTime(change.createdAt)}</time></div>
+        <div className="admin-change-heading"><strong>{game ? names[game] : change.target === "claw" ? "인형뽑기" : change.target === "bingo" ? "빙고 플러스" : targetName(change.target)}</strong><time dateTime={change.createdAt}>{formatDateTime(change.createdAt)}</time></div>
         <p className="admin-change-by">{honorific(change.adminName)} · {change.effectiveFrom.length === 10 ? `${shortDate(change.effectiveFrom)}부터 적용` : change.target.startsWith("switch:") ? "바로 적용" : "다음 플레이부터 적용"}</p>
         <ul>{summary.map((line, index) => <li key={index}>{line}</li>)}</ul>
       </li>;

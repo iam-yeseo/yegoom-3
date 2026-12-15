@@ -80,11 +80,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 /** Opens a bingo game. The server answers in lines while the AI writes the
  * words: `onProgress(words, of)` is called as they arrive, then the board (or
  * the refusal) comes last. */
-async function bingoCreate(input: BingoCreateInput, onProgress: (words: number, of: number) => void): Promise<BingoResponse> {
+async function bingoCreate(viewerId: string, input: BingoCreateInput, onProgress: (words: number, of: number) => void): Promise<BingoResponse> {
   if (!navigator.onLine) throw new ApiFailure(0, "인터넷 연결을 확인해 주세요. 입력한 내용은 아직 저장되지 않았어요.", "OFFLINE");
   let response: Response;
   try {
-    response = await fetch("/api/bingo/create?stream=1", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) });
+    response = await fetch("/api/bingo/create?stream=1", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", "X-Expected-User-Id": viewerId }, body: JSON.stringify(input) });
   } catch { throw new ApiFailure(0, "서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.", "NETWORK"); }
   if (!response.ok || !response.body || !response.headers.get("Content-Type")?.includes("ndjson")) {
     const body = await response.json().catch(() => null) as (ApiError & BingoResponse) | null;
@@ -168,9 +168,9 @@ export const api = {
   vaultEnter: (viewerId: string, roundId: string, amount: number) => accountRequest<VaultResponse>(viewerId, "/vault/enter", {
     method: "POST", body: JSON.stringify({ roundId, amount }),
   }),
-  bingo: (since?: number) => request<BingoPollResponse>(`/bingo${since === undefined ? "" : `?since=${since}`}`),
+  bingo: (viewerId: string, since?: number) => accountRequest<BingoPollResponse>(viewerId, `/bingo${since === undefined ? "" : `?since=${since}`}`),
   bingoCreate,
-  bingoAction: (action: BingoAction, input: BingoInput) => request<BingoResponse>(`/bingo/${action}`, { method: "POST", body: JSON.stringify(input) }),
+  bingoAction: (viewerId: string, action: BingoAction, input: BingoInput) => accountRequest<BingoResponse>(viewerId, `/bingo/${action}`, { method: "POST", body: JSON.stringify(input) }),
   toilet: (since?: string) => request<ToiletPollResponse>(`/toilet${since === undefined ? "" : `?since=${encodeURIComponent(since)}`}`),
   toiletAction: (action: ToiletAction, input: ToiletPushInput) => request<ToiletResponse>(`/toilet/${action}`, { method: "POST", body: JSON.stringify(input) }),
   catchmind: (since?: number) => request<CatchmindPollResponse>(`/catchmind${since === undefined ? "" : `?since=${since}`}`),

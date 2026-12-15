@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { clampShot, simulateShot, validShot, type ShotResult } from '../shared/freethrow-physics';
+import { AIM_RATIO, COURT, clampShot, hoopMotion, simulateShot, validShot, type ShotResult } from '../shared/freethrow-physics';
 
-const fingerprint = () => {
+const fingerprint = (moving = false) => {
   const hash = createHash('sha256');
   for (let power = 0; power <= 100; power += 3) for (let aim = -100; aim <= 100; aim += 9) {
-    const shot = simulateShot({ power, aim });
+    const t = moving ? (power * 1000 + (aim + 100) * 61) % 30_000 : 0;
+    const shot = simulateShot({ power, aim }, t, power + aim + 100);
     hash.update(`${power},${aim}:${shot.kind}:${shot.rimHits}:${shot.boardHits}:${shot.frames.length}:${JSON.stringify(shot.frames[shot.frames.length - 1])};`);
   }
   return hash.digest('hex');
@@ -21,7 +22,8 @@ describe('free-throw physics', () => {
   it('keeps every outcome stable (update this hash only when the court is retuned on purpose)', () => {
     // Step 2 re-simulates official shots on the server; a silent change here
     // would make the browser and the Worker disagree about recorded sets.
-    expect(fingerprint()).toBe(FINGERPRINT);
+    expect(fingerprint()).toBe(FIXED_FINGERPRINT);
+    expect(fingerprint(true)).toBe(MOVING_FINGERPRINT);
   });
 
   it('reads like a real free throw at aim 0: short, then a scoring band, then long', () => {
@@ -76,11 +78,64 @@ describe('free-throw physics', () => {
     const started = performance.now();
     for (let i = 0; i < 1000; i++) {
       const before = performance.now();
-      simulateShot({ power: (i * 37) % 101, aim: ((i * 53) % 201) - 100 });
+      simulateShot({ power: (i * 37) % 101, aim: ((i * 53) % 201) - 100 }, (i * 250) % 30_000, i);
       longest = Math.max(longest, performance.now() - before);
     }
     expect((performance.now() - started) / 1000).toBeLessThan(1);
     expect(longest).toBeLessThan(20);
   });
 });
-const FINGERPRINT = '52a5b593b09275213f04764e010ff7f4e13dc86c913ddf3c1e0b65a054a0f19e';
+const FIXED_FINGERPRINT = '52a5b593b09275213f04764e010ff7f4e13dc86c913ddf3c1e0b65a054a0f19e';
+const MOVING_FINGERPRINT = '434bbde2875667c42aba9d24f81d06944ec17256bf63772472d64dea01d50fd2';
+
+describe('moving hoop', () => {
+  it('starts still, then increases the range and speed without jumping at a turn or the next lap', () => {
+    expect(hoopMotion(4_999)).toEqual({ stage: 0, x: 0, vx: 0 });
+    for (const [stage, start] of [0, 5_000, 12_000, 20_000, 25_000].entries()) {
+      expect(hoopMotion(start).stage).toBe(stage);
+    }
+    for (const slot of [0, 1, 2, 3]) {
+      const ranges = [0, 0, 0, 0, 0], speeds = [...ranges];
+      let previous = hoopMotion(0, slot), maxStep = 0, maxChange = 0;
+      for (let t = 10; t <= 30_000; t += 10) {
+        const next = hoopMotion(t, slot);
+        ranges[next.stage] = Math.max(ranges[next.stage], Math.abs(next.x));
+        speeds[next.stage] = Math.max(speeds[next.stage], Math.abs(next.vx));
+        maxStep = Math.max(maxStep, Math.abs(next.x - previous.x));
+        maxChange = Math.max(maxChange, Math.abs(next.vx - previous.vx));
+        previous = next;
+      }
+      expect(maxStep).toBeLessThan(0.012);
+      expect(maxChange).toBeLessThan(0.07);
+      expect(ranges[4]).toBeLessThan(AIM_RATIO * COURT.rim.z);
+      for (let i = 1; i <= 4; i++) {
+        expect(ranges[i]).toBeGreaterThan(ranges[i - 1]);
+        expect(speeds[i]).toBeGreaterThan(speeds[i - 1]);
+      }
+      expect(previous).toEqual(hoopMotion(0, slot));
+    }
+  });
+
+  it('uses the hoop at contact, including direction, the final rhythm and a buzzer shot', () => {
+    const straight = { power: 54, aim: 0 };
+    expect(hoopMotion(15_000).x).toBe(0);
+    expect(simulateShot(straight, 15_000).made).toBe(false);
+    expect(simulateShot({ power: 54, aim: 64 }, 15_000).kind).toBe('swish');
+    expect(simulateShot({ power: 54, aim: -64 }, 15_000, 1).kind).toBe('swish');
+    expect(simulateShot(straight, 25_500, 0).made).toBe(true);
+    expect(simulateShot(straight, 25_500, 2).made).toBe(false);
+    const buzzer = simulateShot(straight, 29_600);
+    expect(buzzer.kind).toBe('swish');
+    expect(buzzer.madeAt).toBeGreaterThan(0.4);
+  });
+
+  it('keeps a clean shot within swipe range throughout each pattern', () => {
+    const power = 54;
+    const flightMs = simulateShot({ power, aim: 0 }).madeAt! * 1000;
+    for (const slot of [0, 1, 2, 3]) for (let t = 0; t <= 30_000; t += 125) {
+      const target = hoopMotion(t + flightMs, slot);
+      const aim = Math.round(100 * target.x / (COURT.rim.z * AIM_RATIO));
+      expect(simulateShot({ power, aim }, t, slot).kind, `slot ${slot} at ${t}ms`).toBe('swish');
+    }
+  });
+});

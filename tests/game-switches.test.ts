@@ -26,6 +26,7 @@ describe('game on/off switches', () => {
   it('refuses new plays only: reads and the close of a set already under way pass', () => {
     expect(blockedWhileOff('/api/freethrow/sets', 'POST')).toBe('freethrow');
     expect(blockedWhileOff('/api/bingo/create', 'POST')).toBe('bingo');
+    expect(blockedWhileOff('/api/bingo/item', 'POST')).toBe('bingo');
     expect(blockedWhileOff('/api/mystery/runs', 'POST')).toBe('mystery');
     expect(blockedWhileOff('/api/bungeo', 'POST')).toBe('bungeo');
     for (const [path, method] of [

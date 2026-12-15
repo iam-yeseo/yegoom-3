@@ -62,7 +62,11 @@ export function completedLines(cells: readonly string[], called: ReadonlySet<str
 }
 export const bingoLines = (cells: readonly string[], called: ReadonlySet<string>): number => completedLines(cells, called).length;
 
-export interface BingoSeat { userId: string; username: string; cells: readonly string[]; rank: number | null; active: boolean }
+/** A stamp belongs only to its board, even when another player later calls that word. */
+export const bingoMarks = (called: ReadonlySet<string>, stamped?: readonly string[]): ReadonlySet<string> =>
+  stamped?.length ? new Set([...called, ...stamped]) : called;
+
+export interface BingoSeat { userId: string; username: string; cells: readonly string[]; stamped?: readonly string[]; rank: number | null; active: boolean }
 /** Turns go round in username order, like Catchmind's drawers. */
 const inOrder = (seats: readonly BingoSeat[]) => [...seats].sort((a, b) => (a.username < b.username ? -1 : a.username > b.username ? 1 : 0));
 /** The next seat still playing after `username` (which need not be seated), going round once. */
@@ -94,11 +98,11 @@ export function settleBingoCall(seats: readonly BingoSeat[], lines: number, call
   let place = seats.filter(seat => seat.rank !== null).length;
   const ranked: BingoSettlement['ranked'] = [];
   const give = (seat: BingoSeat) => { place++; ranked.push({ userId: seat.userId, rank: place, points: BINGO_RULES.rankScores[place - 1] ?? 0 }); };
-  for (const seat of fromCaller) if (seat.rank === null && bingoLines(seat.cells, called) >= lines) give(seat);
+  for (const seat of fromCaller) if (seat.rank === null && bingoLines(seat.cells, bingoMarks(called, seat.stamped)) >= lines) give(seat);
   const decided = new Set(ranked.map(entry => entry.userId));
   const left = seats.filter(seat => seat.rank === null && !decided.has(seat.userId));
   if (left.length === 1 && place >= 1) { give(left[0]!); left.length = 0; }
-  const ended = left.length === 0 || place >= BINGO_RULES.rankScores.length;
+  const ended = !left.some(seat => seat.active) || place >= BINGO_RULES.rankScores.length;
   const after = seats.map(seat => (decided.has(seat.userId) || ranked.some(entry => entry.userId === seat.userId) ? { ...seat, rank: 0 } : seat));
   return { ranked, ended, next: ended ? null : nextBingoTurn(after, callerSeat?.username ?? '') };
 }

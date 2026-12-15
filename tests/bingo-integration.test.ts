@@ -4,7 +4,7 @@ import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { BINGO_RULES } from '../shared/balance';
 import { scoreSource } from '../shared/ranking-periods';
-import type { BingoResponse } from '../shared/types';
+import type { BingoItem, BingoItemInput, BingoResponse } from '../shared/types';
 import { BingoError, bingoRoute, readAdminBingoConfig, readBingoSummary, saveAdminBingoConfig } from '../worker/bingo';
 import type { BingoWordMaker } from '../worker/bingo-ai';
 
@@ -47,10 +47,10 @@ const act = (user: string, action: string, input: Record<string, unknown>, now =
 const rid = (label: string) => `req-${label}-0123456789abcdef`;
 const create = (user = 'min', lines = 3, now = NOW, label = 'create') => act(user, 'create', { requestId: rid(`${user}-${label}`), topic: '분식집 메뉴', lines }, now);
 /** Opens a three-line game led by min and seats the named players; play starts when all three are in. */
-async function seated(users: string[], now = NOW) {
+async function seated(users: string[], now = NOW, choices: Record<string, BingoItem[]> = {}) {
   const opened = await act('min', 'create', { requestId: rid(`seat-${now}`), topic: '분식집 메뉴', lines: 3 }, now);
   const gameId = opened.bingo.game!.id;
-  for (const [i, user] of users.entries()) await act(user, 'board', { gameId, cells: board(i * 3) }, now);
+  for (const [i, user] of users.entries()) await act(user, 'board', { gameId, cells: board(i * 3), items: choices[user] ?? ['swap', 'freeze'] }, now);
   return gameId;
 }
 /** Whoever's turn it is calls the given words in order. */
@@ -144,11 +144,11 @@ describe('bingo: opening a game', () => {
       prepare: (sql: string) => db.prepare(sql),
       batch: async (statements: D1PreparedStatement[]) => {
         const result = await db.batch(statements);
-        await act('siwon', 'board', { gameId, cells: board(1) });
+        await act('siwon', 'board', { gameId, cells: board(1), items: ['stamp', 'lock'] });
         return result;
       },
     } as D1Database;
-    const response = await bingoRoute(interleaved, player('min'), 'board', 'POST', { gameId, cells: board() }, new Date(NOW), noAi) as BingoResponse;
+    const response = await bingoRoute(interleaved, player('min'), 'board', 'POST', { gameId, cells: board(), items: ['swap', 'freeze'] }, new Date(NOW), noAi) as BingoResponse;
     expect(response.bingo.game!.seats.map(seat => seat.player.id).sort()).toEqual(['min', 'siwon']);
   });
 
@@ -171,7 +171,7 @@ describe('bingo: filling boards', () => {
     await rejects(act('siwon', 'board', { gameId, cells: board().slice(0, 24) }), 400, 'INVALID_BOARD');
     await rejects(act('siwon', 'board', { gameId, cells: [...board().slice(0, 24), '없는 단어'] }), 400, 'INVALID_BOARD');
     await rejects(act('siwon', 'board', { gameId: 'other', cells: board() }), 409, 'CHANGED');
-    await act('siwon', 'board', { gameId, cells: board() });
+    await act('siwon', 'board', { gameId, cells: board(), items: ['swap', 'freeze'] });
     const changed = await act('siwon', 'board', { gameId, cells: board(4) });
     expect(changed.bingo.game!.seats).toHaveLength(1);
     expect(changed.bingo.game!.seats[0]).toMatchObject({ player: { id: 'siwon' }, cells: board(4), marked: 0, lines: 0, rank: null });
@@ -183,9 +183,9 @@ describe('bingo: filling boards', () => {
 
   it('starts by itself when every active player has a board; the leader calls first', async () => {
     const gameId = (await create('siwon')).bingo.game!.id;
-    await act('min', 'board', { gameId, cells: board() });
-    expect((await act('yeseo', 'board', { gameId, cells: board(3) })).bingo.game!.status).toBe('filling');
-    const started = await act('siwon', 'board', { gameId, cells: board(6) });
+    await act('min', 'board', { gameId, cells: board(), items: ['swap', 'freeze'] });
+    expect((await act('yeseo', 'board', { gameId, cells: board(3), items: ['swap', 'freeze'] })).bingo.game!.status).toBe('filling');
+    const started = await act('siwon', 'board', { gameId, cells: board(6), items: ['swap', 'freeze'] });
     expect(started.bingo.game).toMatchObject({ status: 'playing', turn: { id: 'siwon' } });
     expect(started.bingo).toMatchObject({ canCall: true, canFill: false, canCancel: false });
     await rejects(act('min', 'board', { gameId, cells: board(9) }), 409, 'ALREADY_STARTED');
@@ -195,9 +195,9 @@ describe('bingo: filling boards', () => {
 
   it('lets the leader start with two boards at once, and another seated player after ten minutes', async () => {
     const gameId = (await create('min')).bingo.game!.id;
-    await act('siwon', 'board', { gameId, cells: board() });
+    await act('siwon', 'board', { gameId, cells: board(), items: ['swap', 'freeze'] });
     await rejects(act('min', 'start', { gameId }), 409, 'NOT_ENOUGH_PLAYERS');
-    await act('yeseo', 'board', { gameId, cells: board(3) });
+    await act('yeseo', 'board', { gameId, cells: board(3), items: ['swap', 'freeze'] });
     expect((await read('siwon')).bingo).toMatchObject({ canStart: false });
     await rejects(act('siwon', 'start', { gameId }), 403, 'CANNOT_START');
     const later = NOW + BINGO_RULES.skipAfterMs;
@@ -244,11 +244,11 @@ describe('bingo: calling words', () => {
     // Once it is over every board is shown.
     expect((await read('admin')).bingo.game!.seats.every(seat => seat.cells?.length === 25)).toBe(true);
     expect(await scores(gameId)).toEqual([
-      { user_id: 'yeseo', amount: 5, reason: '빙고 1등', week_start: '2026-11-02' },
-      { user_id: 'min', amount: 3, reason: '빙고 2등', week_start: '2026-11-02' },
-      { user_id: 'siwon', amount: 1, reason: '빙고 3등', week_start: '2026-11-02' },
+      { user_id: 'yeseo', amount: 5, reason: '빙고 플러스 1등', week_start: '2026-11-02' },
+      { user_id: 'min', amount: 3, reason: '빙고 플러스 2등', week_start: '2026-11-02' },
+      { user_id: 'siwon', amount: 1, reason: '빙고 플러스 3등', week_start: '2026-11-02' },
     ]);
-    expect(scoreSource(`bingo:${gameId}:siwon:score`, '')).toEqual({ game: 'bingo', label: '빙고' });
+    expect(scoreSource(`bingo:${gameId}:siwon:score`, '')).toEqual({ game: 'bingo', label: '빙고 플러스' });
     // The lead passes to the player after this game's leader, and they are told.
     expect(done.bingo).toMatchObject({ leader: { id: 'siwon' }, canCreate: false });
     expect((await read('siwon')).bingo.canCreate).toBe(true);
@@ -261,9 +261,9 @@ describe('bingo: calling words', () => {
     // Only min's board has the first fifteen words as three rows; on the others they make two lines.
     const gameId = (await create('min')).bingo.game!.id;
     const others = WORDS.slice(5, 30);
-    await act('siwon', 'board', { gameId, cells: others });
-    await act('yeseo', 'board', { gameId, cells: [...others].reverse() });
-    await act('min', 'board', { gameId, cells: board() });
+    await act('siwon', 'board', { gameId, cells: others, items: ['stamp', 'box'] });
+    await act('yeseo', 'board', { gameId, cells: [...others].reverse(), items: ['stamp', 'box'] });
+    await act('min', 'board', { gameId, cells: board(), items: ['swap', 'freeze'] });
     // min calls the five words only they hold; the others call the ten they share.
     const mine = WORDS.slice(0, 5), shared = WORDS.slice(5, 15);
     const order = Array.from({ length: 15 }, (_, i) => (i % 3 === 0 ? mine[i / 3]! : shared[i - Math.floor(i / 3) - 1]!));
@@ -324,6 +324,162 @@ describe('bingo: calling words', () => {
     await db.prepare("UPDATE users SET active = 0 WHERE id = 'yeseo'").run();
     await rejects(act('yeseo', 'call', { gameId, word: WORDS[1] }), 403, 'CANNOT_PLAY');
     expect((await act('min', 'skip', { gameId, expectedTurnId: 'yeseo' }, NOW + BINGO_RULES.skipAfterMs)).bingo.game!.turn!.id).toBe('min');
+  });
+});
+
+describe('bingo plus: items', () => {
+  const players = ['min', 'siwon', 'yeseo'];
+  const use = (user: string, state: BingoResponse, input: Omit<BingoItemInput, 'gameId' | 'expectedVersion'>, now = NOW) =>
+    act(user, 'item', { gameId: state.bingo.game!.id, expectedVersion: state.version, ...input }, now);
+
+  it('requires two distinct choices, keeps them private and preserves them on old-client board edits', async () => {
+    const gameId = (await create()).bingo.game!.id;
+    const input = { gameId, cells: board() };
+    for (const items of [[], ['stamp'], ['swap', 'swap'], ['swap', 'fake'], ['box', 'peek', 'shield']]) {
+      await rejects(act('min', 'board', { ...input, items }), 400, 'INVALID_ITEMS');
+    }
+    await rejects(act('min', 'board', input), 409, 'ITEMS_REQUIRED');
+    const first = await act('min', 'board', { ...input, items: ['swap', 'freeze'] });
+    expect(first.bingo.game!.plus!.mine!.hand).toEqual(['swap', 'freeze']);
+    await act('min', 'board', { ...input, items: ['shield', 'stamp'] });
+    const edited = await act('min', 'board', { gameId, cells: board(1) });
+    expect(edited.bingo.game!.plus!.mine!.hand).toEqual(['shield', 'stamp']);
+    await rejects(use('min', edited, { item: 'stamp', cells: [0] }), 409, 'CHANGED');
+    for (const viewer of ['siwon', 'admin']) {
+      expect((await read(viewer)).bingo.game!.plus).toEqual({ mine: null, events: [] });
+    }
+  });
+
+  it('validates the turn, version and item before sharing a single row with the peek user only', async () => {
+    const gameId = await seated(players, NOW, { min: ['peek', 'box'] });
+    const before = await read();
+    const peek = { item: 'peek', targetId: 'siwon', row: 4 } as const;
+    await rejects(act('min', 'item', { gameId, ...peek }), 409, 'CHANGED');
+    await rejects(use('admin', before, peek), 403, 'CANNOT_PLAY');
+    await rejects(use('siwon', before, peek), 403, 'NOT_YOUR_TURN');
+    await rejects(use('min', before, peek, Date.parse('2026-11-07T23:50:00+09:00')), 409, 'PLAY_CLOSED');
+    await rejects(use('min', before, { ...peek, row: 5 }), 400, 'INVALID_ITEM');
+    await rejects(use('min', before, { ...peek, targetId: 'min' }), 400, 'INVALID_ITEM');
+    await rejects(use('min', before, { item: 'stamp', cells: [0] }), 400, 'INVALID_ITEM');
+    const used = await use('min', before, peek, NOW + MIN);
+    expect(used.version).toBe(before.version + 1);
+    expect(used.bingo.skipAvailableAt).toBe(before.bingo.skipAvailableAt);
+    expect(used.bingo.game!.plus!.mine).toMatchObject({
+      hand: ['box'], used: true, peek: { targetId: 'siwon', row: 4, cells: board(3).slice(20) },
+    });
+    expect(used.bingo.game!.seats.find(seat => seat.player.id === 'siwon')!.cells).toBeNull();
+    const observer = (await read('admin', NOW + MIN)).bingo.game!;
+    expect(observer.plus).toEqual({ mine: null, events: [{ by: 'min', item: 'peek', targetId: 'siwon', at: new Date(NOW + MIN).toISOString() }] });
+    expect(observer.seats.every(seat => !seat.cells && !seat.protected)).toBe(true);
+    await rejects(use('min', before, peek), 409, 'CHANGED');
+    await rejects(act('min', 'call', { gameId, word: WORDS[0], expectedVersion: before.version }), 409, 'CHANGED');
+    await rejects(use('min', used, { item: 'box' }), 400, 'INVALID_ITEM');
+    const called = await act('min', 'call', { gameId, word: WORDS[0], expectedVersion: used.version }, NOW + MIN);
+    expect(called.bingo.game!.turn!.id).toBe('siwon');
+    expect(called.bingo.game!.plus!.mine!.peek).toBeUndefined();
+  });
+
+  it('saves a shuffle on the attacked board and keeps the gift box reward private', async () => {
+    const gameId = await seated(players, NOW, { min: ['shuffle', 'stamp'], siwon: ['box', 'swap'] });
+    const mixed = await use('min', await read(), { item: 'shuffle', targetId: 'siwon' });
+    expect(mixed.bingo.game!.seats.find(seat => seat.player.id === 'min')!.cells).toEqual(board());
+    expect(mixed.bingo.game!.seats.find(seat => seat.player.id === 'siwon')!.cells).toBeNull();
+    const before = board(3);
+    const after = (await read('siwon')).bingo.game!.seats.find(seat => seat.player.id === 'siwon')!.cells!;
+    expect(after.filter((word, i) => word !== before[i])).toHaveLength(2);
+    expect(new Set(after)).toEqual(new Set(before));
+    const turn = await act('min', 'call', { gameId, word: WORDS[0] });
+    const opened = await use('siwon', turn, { item: 'box' });
+    expect(opened.bingo.game!.plus!.mine!.hand).toHaveLength(2);
+    expect(opened.bingo.game!.plus!.mine!.hand).not.toContain('box');
+    const last = (await read('admin')).bingo.game!.plus!.events.at(-1);
+    expect(last).toEqual({ by: 'siwon', item: 'box', at: new Date(NOW).toISOString() });
+  });
+
+  it('consumes an offline shield, then clears attack protection and lock on the target’s skipped turn', async () => {
+    const gameId = await seated(players, NOW, { min: ['lock', 'shuffle'], siwon: ['freeze', 'lock'], yeseo: ['shield', 'box'] });
+    const blocked = await use('min', await read(), { item: 'shuffle', targetId: 'yeseo' });
+    expect(blocked.bingo.game!.plus!.events[0]).toMatchObject({ item: 'shuffle', targetId: 'yeseo', blocked: true });
+    const shielded = (await read('yeseo')).bingo.game!;
+    expect(shielded.plus!.mine!.hand).toEqual(['box']);
+    expect(shielded.seats.find(seat => seat.player.id === 'yeseo')!.cells).toEqual(board(6));
+    const next = await act('min', 'call', { gameId, word: WORDS[0] });
+    await rejects(use('siwon', next, { item: 'freeze', targetId: 'yeseo' }), 400, 'INVALID_ITEM');
+    await act('siwon', 'call', { gameId, word: WORDS[1] });
+    const later = NOW + BINGO_RULES.skipAfterMs;
+    const skipped = await act('min', 'skip', { gameId, expectedTurnId: 'yeseo' }, later);
+    await use('min', skipped, { item: 'lock', targetId: 'yeseo' }, later);
+    await act('min', 'call', { gameId, word: WORDS[2] }, later);
+    const locked = await act('siwon', 'call', { gameId, word: WORDS[3] }, later);
+    await rejects(use('yeseo', locked, { item: 'box' }, later), 400, 'INVALID_ITEM');
+    const laterAgain = later + BINGO_RULES.skipAfterMs;
+    const cleared = await act('siwon', 'skip', { gameId, expectedTurnId: 'yeseo' }, laterAgain);
+    const target = cleared.bingo.game!.seats.find(seat => seat.player.id === 'yeseo')!;
+    expect(target.protected).toBeFalsy();
+    expect((await read('yeseo', laterAgain)).bingo.game!.plus!.mine!.locked).toBeFalsy();
+  });
+
+  it('enforces a frozen word until the turn ends and keeps the chosen word private', async () => {
+    const gameId = await seated(players);
+    const attack = await use('min', await read(), { item: 'freeze', targetId: 'siwon' });
+    expect(attack.bingo.game!.plus!.events[0]).not.toHaveProperty('word');
+    const frozen = (await read('siwon')).bingo.game!.plus!.mine!.frozen!;
+    expect(board(3)).toContain(frozen);
+    const available = WORDS.slice(0, 15).filter(word => word !== frozen);
+    await act('min', 'call', { gameId, word: available[0] });
+    await rejects(act('siwon', 'call', { gameId, word: frozen }), 400, 'INVALID_WORD');
+    const done = await act('siwon', 'call', { gameId, word: available[1] });
+    expect(done.bingo.game!.plus!.mine!.frozen).toBeFalsy();
+    expect(done.bingo.game!.plus!.mine!.protected).toBeFalsy();
+    await use('yeseo', done, { item: 'freeze', targetId: 'siwon' });
+  });
+
+  it('awards an item for a line, protects it and persists a valid swap without spending a call', async () => {
+    const gameId = await seated(players);
+    const before = await callAll(gameId, WORDS.slice(0, 5));
+    expect((await read('yeseo')).bingo.game!.plus!.mine!.hand).toHaveLength(3);
+    await rejects(use('yeseo', before, { item: 'swap', cells: [0, 5] }), 400, 'INVALID_ITEM');
+    await rejects(use('yeseo', before, { item: 'swap', cells: [5, 5] }), 400, 'INVALID_ITEM');
+    const swapped = await use('yeseo', before, { item: 'swap', cells: [5, 6] });
+    expect(swapped.bingo.game!.turn!.id).toBe('yeseo');
+    const state = (await read('yeseo')).bingo.game!;
+    expect(state.calls).toHaveLength(5);
+    const expected = board(6);
+    [expected[5], expected[6]] = [expected[6]!, expected[5]!];
+    expect(state.seats.find(seat => seat.player.id === 'yeseo')).toMatchObject({ lines: 1, cells: expected });
+  });
+
+  it('settles a winning private stamp only once while the other boards can still call the word', async () => {
+    const gameId = await seated(players, NOW, { yeseo: ['stamp', 'box'] });
+    const before = await callAll(gameId, WORDS.slice(0, 14));
+    const stamp = () => use('yeseo', before, { item: 'stamp', cells: [14] });
+    const results = await Promise.allSettled([stamp(), stamp()]);
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    const stamped = (await read('yeseo')).bingo.game!;
+    expect(stamped.plus!.mine!.stamped).toEqual([WORDS[14]]);
+    expect(stamped.calls).toHaveLength(14);
+    expect(stamped.turn!.id).toBe('min');
+    const seen = (await read()).bingo.game!;
+    expect(seen.seats[0]).toMatchObject({ player: { id: 'yeseo' }, rank: 1, lines: 3, cells: null });
+    expect(seen.seats[0]!.stamped).toBeUndefined();
+    expect(seen.seats.slice(1).every(seat => seat.marked === 14 && seat.lines === 2)).toBe(true);
+    expect(await scores(gameId)).toHaveLength(1);
+    const ended = await act('min', 'call', { gameId, word: WORDS[14] });
+    expect(ended.bingo.game!.status).toBe('ended');
+    expect((await scores(gameId)).map(row => [row.user_id, row.amount])).toEqual([['yeseo', 5], ['min', 3], ['siwon', 1]]);
+  });
+
+  it('keeps a pre-upgrade game playable with its original plain call list and no items', async () => {
+    const gameId = (await create()).bingo.game!.id;
+    await db.prepare("UPDATE bingo_games SET calls_json = '[]' WHERE id = ?").bind(gameId).run();
+    for (const user of players) await act(user, 'board', { gameId, cells: board() });
+    const old = await read();
+    expect(old.bingo.game!.plus).toBeUndefined();
+    await rejects(use('min', old, { item: 'swap', cells: [0, 1] }), 409, 'CLASSIC_GAME');
+    const called = await act('min', 'call', { gameId, word: WORDS[0] });
+    expect(called.bingo.game!.turn!.id).toBe('siwon');
+    expect(called.bingo.game!.plus).toBeUndefined();
+    expect(called.bingo.game!.calls).toMatchObject([{ by: 'min', word: WORDS[0] }]);
   });
 });
 

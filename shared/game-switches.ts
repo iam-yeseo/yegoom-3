@@ -3,7 +3,7 @@
 export const SWITCH_GAMES = [
   { id: 'catchmind', name: '캐치마인드' },
   { id: 'vault', name: '금고 털기' },
-  { id: 'bingo', name: '빙고' },
+  { id: 'bingo', name: '빙고 플러스' },
   { id: 'toilet', name: '변기 폭파' },
   { id: 'kuji', name: '예굼쿠지' },
   { id: 'bungeo', name: '[실험실] 붕어빵 타이쿤' },
@@ -11,7 +11,7 @@ export const SWITCH_GAMES = [
   { id: 'subway', name: '초속 0cm' },
   { id: 'mystery', name: '예굼탐정단' },
   { id: 'claw', name: '캐릭터 뽑기' },
-  { id: 'freethrow', name: '자유투 대결' },
+  { id: 'freethrow', name: '자유투 익스트림' },
   { id: 'curling', name: '컬링' },
   { id: 'penalty', name: '승부차기' },
 ] as const;

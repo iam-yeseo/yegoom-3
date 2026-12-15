@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FREETHROW_RULES } from "../../shared/balance";
+import { FREETHROW_RULES, freeThrowSlot } from "../../shared/balance";
 import type { ShotInput, ShotResult } from "../../shared/freethrow-physics";
 import type { FreeThrowFinishInput, FreeThrowFinishResponse, FreeThrowSet, FreeThrowSetInput, FreeThrowShotInput, FreeThrowState, FreeThrowSummary, LedgerEntry, User } from "../../shared/types";
 import { pendingStart } from "../arcade/pending-start";
@@ -8,14 +8,15 @@ import { PlayShell, QuitDialog, ResultDialog, type RecordStatus } from "../compo
 import { Avatar, Toolbar, useDisplayNameLookup } from "../components/UI";
 import { previewEngine } from "../freethrow/preview";
 import { anim, reduced } from "../motion";
-import { FreeThrowController, type ThrowMode } from "../freethrow/controller";
+import { FreeThrowController, type HoopStage, type ThrowMode } from "../freethrow/controller";
 import { STAGE } from "../freethrow/render";
 import { createFreeThrowSound, type FreeThrowSound } from "../freethrow/sound";
 import { SoundIcon } from "../components/SoundIcon";
 import "../freethrow/freethrow.css";
 
-const { durationMs, reloadMs, goalScore, goalGold, graceMs } = FREETHROW_RULES;
+const { durationMs, goalScore, goalGold, graceMs } = FREETHROW_RULES;
 const SECONDS = durationMs / 1000;
+const HOOP_STAGES = ["골대 고정", "천천히 이동", "넓게 이동", "빠르게 이동", "속도 변화"] as const;
 const HOURS = Array.from({ length: 24 * 60 * 60 * 1000 / FREETHROW_RULES.setIntervalMs }, (_, i) => String(i * FREETHROW_RULES.setIntervalMs / 3_600_000).padStart(2, "0")).join("·");
 
 /** What the player reads after each shot: what happened, then how to adjust. */
@@ -28,11 +29,11 @@ export function shotCopy(result: ShotResult): { title: string; detail: string } 
     case "rim-out":
       if (result.firstRim === "front") return { title: "앞 림에 걸렸어요", detail: "아주 조금 약했어요. 살짝만 더 빠르게 올려 보세요." };
       if (result.firstRim === "back") return { title: "뒷 림 맞고 튕겼어요", detail: "아주 조금 셌어요. 힘을 살짝 빼 보세요." };
-      return { title: `림 ${side(result.firstRim === "left")}에 맞았어요`, detail: `방향이 살짝 ${side(result.firstRim === "left")}이었어요. 더 곧게 올려 보세요.` };
+      return { title: `림 ${side(result.firstRim === "left")}에 맞았어요`, detail: `아까는 조금 더 ${side(result.firstRim !== "left")}을 노려야 했어요.` };
     case "board-out": return { title: "백보드 맞고 튕겨 나왔어요", detail: "너무 셌어요. 백보드도 깜짝 놀랐대요. 힘을 빼 보세요." };
     case "short": return { title: "짧았어요", detail: "골대까지 못 갔어요. 더 빠르게 쓸어 올려 보세요." };
     case "long": return { title: "너무 길었어요", detail: "힘을 빼고 조금 천천히 올려 보세요." };
-    case "left": case "right": return { title: `${side(result.kind === "left")}으로 빗나갔어요`, detail: `손가락이 ${side(result.kind === "left")}으로 기울었어요. 위로 곧게!` };
+    case "left": case "right": return { title: `${side(result.kind === "left")}으로 빗나갔어요`, detail: `공이 도착했을 때 골대가 공보다 ${side(result.kind === "right")}에 있었어요.` };
   }
 }
 export const aimLabel = (aim: number) => (aim === 0 ? "가운데" : `${aim < 0 ? "왼쪽" : "오른쪽"} ${Math.abs(aim)}`);
@@ -55,7 +56,7 @@ function writePending(userId: string, value: FreeThrowFinishInput | null) {
 }
 /** Answers that mean the set can never be recorded as sent; anything else is retried. */
 const finalRefusal = (error: unknown) => error instanceof ApiFailure && (error.status === 400 || error.status === 403 || error.status === 404 || error.status === 409);
-type Playing = { mode: "practice" } | { mode: "official"; set: FreeThrowSet };
+type Playing = { mode: "practice"; slot: number } | { mode: "official"; set: FreeThrowSet };
 interface Result { setId: string; made: number; points: number; gold: number; status: RecordStatus; message: string }
 
 export function FreeThrow({ user, onBack, demo = false, transact, onSummary, onPreviewChange, onRevealed }: {
@@ -156,7 +157,7 @@ export function FreeThrow({ user, onBack, demo = false, transact, onSummary, onP
     const attempt = startReceipt.begin(official);
     setStarting(true); setLoadError(""); setSyncError("");
     try {
-      const state = await source.start(attempt);
+      const state = await source.start({ ...attempt, expectedEngine: FREETHROW_RULES.engine });
       apply(state);
       const set = state.current;
       if (set?.requestId === attempt.requestId && set.slot === attempt.expectedSlot && !set.completed && !set.finished) setPlaying({ mode: "official", set });
@@ -164,7 +165,7 @@ export function FreeThrow({ user, onBack, demo = false, transact, onSummary, onP
     } catch (failure) {
       if (finalRefusal(failure)) startReceipt.clear(attempt.requestId);
       setLoadError(failure instanceof Error ? failure.message : "세트를 시작하지 못했어요.");
-      void load();
+      if (!(failure instanceof ApiFailure && failure.code === "ENGINE_CHANGED")) void load();
     } finally { setStarting(false); }
   }
   function finished(setId: string, shots: FreeThrowShotInput[], made: number) {
@@ -177,10 +178,11 @@ export function FreeThrow({ user, onBack, demo = false, transact, onSummary, onP
   const unfinished = !!set && !set.completed && !pending.current && playing?.mode !== "official";
   const myBest = official ? Math.max(0, ...official.today.filter(entry => entry.username === user.username).map(entry => entry.made)) : 0;
   return <section className="freethrow-page">
-    <Toolbar title="자유투 대결" onBack={onBack} gold={user.gold} />
+    <Toolbar title="자유투 익스트림" onBack={onBack} gold={user.gold} />
+    <p className="freethrow-intro">첫 5초는 골대가 멈춰 있어요. 좌우로 움직이기 시작하면 공이 도착할 때 골대가 있을 곳을 노려 보세요!</p>
     <section className="freethrow-mode card" aria-label="연습 모드">
-      <div><strong>연습 모드</strong><small>마음껏 던지며 감을 익혀요 · 보상 없음</small></div>
-      <button type="button" className="secondary-button freethrow-practice" onClick={() => setPlaying({ mode: "practice" })}>연습하기</button>
+      <div><strong>연습 모드</strong><small>이번 세트처럼 {SECONDS}초씩 반복해요 · 보상 없음</small></div>
+      <button type="button" className="secondary-button freethrow-practice" onClick={() => setPlaying({ mode: "practice", slot: official?.slot ?? freeThrowSlot(Date.now()) })}>연습하기</button>
     </section>
     <OfficialPanel recovering={startReceipt.recoverable(official)} official={official} admin={admin} unfinished={unfinished} starting={starting} error={loadError} onStart={() => void startSet()} myBest={myBest} />
     {(syncing || syncError) && <div className="freethrow-sync card" role={syncError ? "alert" : "status"}>
@@ -190,13 +192,14 @@ export function FreeThrow({ user, onBack, demo = false, transact, onSummary, onP
     <details className="freethrow-guide card"><summary>게임 방법 &amp; 보상</summary><ol>
       <li>공을 누르고 아래로 살짝 당겨 준비해요. 위로 쓸어 올리다가 손을 떼면 슛!</li>
       <li>손을 떼기 직전에 빠를수록 세게 날아가요. 짧으면 더 빠르게, 길면 더 천천히.</li>
-      <li>위로 곧게 올리면 가운데로, 기울여 올리면 그쪽으로 빗나가요.</li>
-      <li>같은 동작이면 언제나 같은 슛이 나가요. 아래에 나오는 방금 슛의 세기와 방향을 보고 조절해 보세요.</li>
+      <li>곧게 올리면 가운데로, 비스듬히 올리면 기울인 쪽으로 날아가요. 아래에 표시되는 세기와 방향을 보고 조절해 보세요.</li>
+      <li>공을 잡고 5초가 지나면 골대가 좌우로 움직여요. 12초부터 더 넓게, 20초부터 더 빠르게 움직이다가 마지막 5초에는 속도가 바뀌어요.</li>
+      <li>공이 날아가는 동안에도 골대는 움직여요. 이번 세트와 같은 움직임을 연습 모드에서 익혀 보세요.</li>
       <li>던진 공이 날아가는 동안 다음 공이 바로 손에 들어와요. 기다리지 말고 계속 던지세요!</li>
       <li>PC에서는 마우스로 공을 끌어서 똑같이 던져요.</li>
     </ol>
     <p>연습 모드는 횟수 제한도 보상도 없어요. 공식 도전은 한국 시간 {HOURS}시마다 {SECONDS}초 한 세트예요. 세트를 시작하면 그 시간의 기회를 쓴 거예요. 첫 공을 잡는 순간부터 {SECONDS}초 동안 던진 공이 모두 세어지고, 넣은 공 1개마다 {goalScore}점 + {goalGold}G를 받아요(30골이면 {30 * goalScore}점). 점수는 랭킹에도 들어가요. <strong>중간에 나가면 그 세트는 미완료로 끝나고</strong> 점수·골드를 받지 못해요. 늦게 시작했다면 시간이 끝난 뒤 {graceMs / 60_000}분 안에 마치면 돼요. 밤 11시 50분 이후 기록은 골드만 받고 점수에는 들어가지 않아요.</p></details>
-    {playing && <FreeThrowPlay key={playing.mode === "official" ? playing.set.id : "practice"} mode={playing.mode}
+    {playing && <FreeThrowPlay key={playing.mode === "official" ? playing.set.id : "practice"} playing={playing}
       onFinish={(shots, made) => { if (playing.mode === "official") finished(playing.set.id, shots, made); }} onQuit={quit} />}
     {result && <ResultDialog title={`${result.made}골 성공!`} art="/freethrow/tile.webp"
       lines={<>
@@ -214,7 +217,7 @@ interface Stats { shots: number; made: number; streak: number; best: number }
  * and never pauses; balls already in the air when it ends still count. The
  * set's balls stay on the device until the last one lands, then the whole set
  * is handed over. */
-function FreeThrowPlay({ mode, onFinish, onQuit }: { mode: "practice" | "official"; onFinish: (shots: FreeThrowShotInput[], made: number) => void; onQuit: () => void }) {
+function FreeThrowPlay({ playing, onFinish, onQuit }: { playing: Playing; onFinish: (shots: FreeThrowShotInput[], made: number) => void; onQuit: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const controller = useRef<FreeThrowController | null>(null);
   const sound = useRef<FreeThrowSound | null>(null);
@@ -222,9 +225,13 @@ function FreeThrowPlay({ mode, onFinish, onQuit }: { mode: "practice" | "officia
   const shots = useRef<FreeThrowShotInput[]>([]);
   const finishRef = useRef(onFinish); finishRef.current = onFinish;
   /** performance.now() when the first ball was picked up. */
-  const startedAt = useRef<number | null>(null);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
   const handed = useRef(false);
-  const official = mode === "official";
+  const official = playing.mode === "official";
+  const slot = official ? playing.set.slot : playing.slot;
+  // A recovered start from before the upgrade still uses its original court.
+  const movingHoop = !official || playing.set.engine > FREETHROW_RULES.fixedEngine;
+  const [stage, setStage] = useState<HoopStage>(0);
   const [throwMode, setThrowMode] = useState<ThrowMode>("idle");
   const [stats, setStats] = useState<Stats>({ shots: 0, made: 0, streak: 0, best: 0 });
   const [last, setLast] = useState<{ result: ShotResult; streak: number } | null>(null);
@@ -232,7 +239,6 @@ function FreeThrowPlay({ mode, onFinish, onQuit }: { mode: "practice" | "officia
   const [hint, setHint] = useState("");
   const [muted, setMuted] = useState(false);
   const [thrown, setThrown] = useState(0);
-  const [running, setRunning] = useState(false);
   const [seconds, setSeconds] = useState(SECONDS);
   const clockBar = useRef<HTMLElement>(null);
   const [visible, setVisible] = useState(!document.hidden);
@@ -243,17 +249,14 @@ function FreeThrowPlay({ mode, onFinish, onQuit }: { mode: "practice" | "officia
   useEffect(() => {
     const effects = createFreeThrowSound();
     sound.current = effects; setMuted(effects.muted);
-    const elapsed = () => (startedAt.current === null ? 0 : performance.now() - startedAt.current);
-    const begin = () => { if (official && startedAt.current === null) { startedAt.current = performance.now(); setRunning(true); } };
     let runtime: FreeThrowController;
     try {
       runtime = new FreeThrowController(canvas.current!, effects, {
-        onMode: next => { if (next === "holding") begin(); setThrowMode(next); },
-        // A ball let go after the last second goes back to the hand.
-        canThrow: () => !official || elapsed() <= durationMs,
-        onThrow: input => {
-          begin();
-          if (official) shots.current.push({ power: input.power, aim: input.aim, t: Math.min(durationMs, Math.round(elapsed())) });
+        onStart: setStartedAt,
+        onStage: setStage,
+        onMode: setThrowMode,
+        onThrow: (input, t) => {
+          if (official) shots.current.push({ power: input.power, aim: input.aim, t });
           setLastInput(input); setHint(""); setThrown(count => count + 1);
         },
         onCancel: () => setHint("공을 아래로 당겼다가 위로 빠르게 쓸어 올리며 놓아요."),
@@ -265,29 +268,29 @@ function FreeThrowPlay({ mode, onFinish, onQuit }: { mode: "practice" | "officia
           if (result.made) effects.cheer(current); else if (result.kind !== "rim-out") effects.sad();
           if (!reduced()) anim(callout.current, [{ scale: ".7", opacity: 0 }, { scale: "1.06", opacity: 1, offset: .6 }, { scale: "1", opacity: 1 }], { dur: 320, ease: "spring" });
         },
-      }, reloadMs);
+      }, { slot, official, movingHoop });
     } catch (failure) { setError(failure instanceof Error ? failure.message : "코트를 표시하지 못했어요."); return; }
     controller.current = runtime;
     const warmUp = window.setTimeout(() => effects.prepare(), 120);
     const visibility = () => setVisible(!document.hidden);
     document.addEventListener("visibilitychange", visibility);
     return () => { clearTimeout(warmUp); runtime.destroy(); effects.dispose(); controller.current = null; document.removeEventListener("visibilitychange", visibility); };
-  }, [official]);
+  }, [official, slot, movingHoop]);
   // The clock: it runs on from the first ball whatever else happens on screen.
   useEffect(() => {
-    if (!running) return;
+    if (!official || startedAt === null) return;
     let timer = 0;
     const tick = () => {
-      const left = Math.max(0, durationMs - (performance.now() - startedAt.current!));
+      const left = Math.max(0, durationMs - (performance.now() - startedAt));
       const next = Math.ceil(left / 1000);
       setSeconds(next);
       if (next) timer = window.setTimeout(tick, Math.max(1, left - (next - 1) * 1000));
     };
-    const remaining = Math.max(0, durationMs - (performance.now() - startedAt.current!));
+    const remaining = Math.max(0, durationMs - (performance.now() - startedAt));
     const bar = clockBar.current?.animate([{ transform: `scaleX(${remaining / durationMs})` }, { transform: "scaleX(0)" }], { duration: remaining, fill: "forwards" });
     tick();
     return () => { clearTimeout(timer); bar?.cancel(); };
-  }, [running]);
+  }, [official, startedAt]);
   const timeUp = official && seconds === 0;
   const throwable = visible && !confirming && !timeUp;
   useEffect(() => { controller.current?.setEnabled(throwable); }, [throwable]);
@@ -305,27 +308,34 @@ function FreeThrowPlay({ mode, onFinish, onQuit }: { mode: "practice" | "officia
   }
   function toggleSound() { const next = !muted; sound.current?.setMuted(next); setMuted(next); }
   const copy = last ? shotCopy(last.result) : null;
+  const tip = movingHoop && stage > 0 ? "공이 도착할 때 골대가 있을 곳을 미리 겨냥해 보세요."
+    : official && startedAt === null ? `첫 공을 잡는 순간부터 ${SECONDS}초예요. 넣을 수 있는 만큼 계속 던지세요!`
+    : "공을 잡고 아래로 살짝 당긴 뒤, 위로 쓸어 올리면서 손을 떼요.";
   const rate = stats.shots ? Math.round((stats.made / stats.shots) * 100) : 0;
   return <PlayShell label={official ? "자유투 공식 도전" : "자유투 연습"} theme={{ background: "#eee8fc", text: "#3a3340", tone: "light" }} onClose={askQuit}
-    top={official ? <div className={`freethrow-clock${running && seconds <= 5 ? " is-ending" : ""}`} role="timer" aria-label={`남은 시간 ${seconds}초, ${stats.made}골`}>
+    top={official ? <div className={`freethrow-clock${seconds <= 5 ? " is-ending" : ""}`} role="timer" aria-label={`남은 시간 ${seconds}초, ${stats.made}골`}>
         <span className="freethrow-clock-bar"><i ref={clockBar} /></span>
         <b className="freethrow-clock-time">{seconds}<span>초</span></b>
         <b className="freethrow-clock-goals">{stats.made}<span>골</span></b>
       </div>
       : <div className="freethrow-practice-stats" aria-label="연습 기록"><strong>연습</strong><span>성공 <b>{stats.made}/{stats.shots}</b></span><span>{rate}%</span><span>연속 <b>{stats.streak}</b></span></div>}
     right={<button type="button" className="play-icon-button" aria-pressed={!muted} aria-label={muted ? "소리 켜기" : "소리 끄기"} onClick={toggleSound}><SoundIcon muted={muted} /></button>}
-    stage={{ width: STAGE.width, height: STAGE.height, content: <div className="freethrow-court" data-mode={throwMode} data-thrown={thrown} data-decided={stats.shots}>
+    stage={{ width: STAGE.width, height: STAGE.height, content: <div className="freethrow-court" data-mode={throwMode} data-thrown={thrown} data-decided={stats.shots} data-stage={timeUp ? "end" : stage}>
       <canvas ref={canvas} width={STAGE.width} height={STAGE.height} role="img"
-        aria-label="정면에서 본 농구 골대와 손에 든 농구공. 공을 아래로 당겼다가 위로 쓸어 올리며 놓으면 슛이 나가요." />
+        aria-label={`${movingHoop ? "좌우로 움직이는" : "고정된"} 농구 골대와 손에 든 농구공. 공을 아래로 당겼다가 위로 쓸어 올리며 놓으면 슛이 나가요.`} />
+      {!timeUp && <div className="freethrow-stage" role="status" aria-atomic="true">
+        {movingHoop && <span aria-hidden="true">{HOOP_STAGES.map((label, i) => <i key={label} className={i <= stage ? "is-active" : ""} />)}</span>}
+        {HOOP_STAGES[stage]}
+      </div>}
       <div ref={callout} className={`freethrow-callout ${last?.result.made ? "is-made" : "is-miss"}`} aria-hidden={!copy}>
         {copy && <><strong>{copy.title}</strong>{last!.streak >= 2 && <em>{last!.streak}연속!</em>}</>}
       </div>
-      {!thrown && throwMode === "idle" && <div className="freethrow-coach" aria-hidden="true"><i /><span>{official ? `공을 잡으면 ${SECONDS}초 시작!` : "당겼다가 위로 슉!"}</span></div>}
+      {!thrown && !timeUp && throwMode === "idle" && <div className="freethrow-coach" aria-hidden="true"><i /><span>{official && startedAt === null ? `공을 잡으면 ${SECONDS}초 시작!` : "당겼다가 위로 슉!"}</span></div>}
       {timeUp && <div className="freethrow-lock"><span>{done ? `시간 끝! ${stats.made}골` : "시간 끝! 마지막 공이 날아가는 중…"}</span></div>}
       {error && <p className="freethrow-play-error" role="alert">{error}</p>}
     </div> }}
     bottom={<>
-      <p className="freethrow-status" role="status" aria-live="polite">{hint || (copy ? copy.detail : official ? `첫 공을 잡는 순간부터 ${SECONDS}초예요. 넣을 수 있는 만큼 계속 던지세요!` : "공을 잡고 아래로 살짝 당긴 뒤, 위로 쓸어 올리면서 손을 떼요.")}</p>
+      <p className="freethrow-status" role="status" aria-live="polite">{hint || copy?.detail || tip}</p>
       <div className="freethrow-readout" aria-label="방금 던진 슛">
         <div className="freethrow-meter"><small>세기</small><span className="freethrow-meter-bar"><i style={{ left: `${lastInput?.power ?? 0}%`, opacity: lastInput ? 1 : 0 }} /></span><b>{lastInput ? lastInput.power : "—"}</b></div>
         <div className="freethrow-aim"><small>방향</small><b>{lastInput ? aimLabel(lastInput.aim) : "—"}</b></div>

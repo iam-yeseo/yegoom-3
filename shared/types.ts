@@ -276,7 +276,7 @@ export interface CatchmindSkipInput extends CatchmindMutationInput { expectedTur
 export type CatchmindInput = CatchmindMutationInput | CatchmindPublishInput | CatchmindGuessInput | CatchmindSkipInput;
 
 /** Free-throw official sets (docs/plan-freethrow.md §3). A set is played on the
- * device and recorded in one request when its 10th ball lands; a set started
+ * device and recorded once all shots released within 30 seconds resolve. A set started
  * but never recorded (the player left) ends unfinished. Times are epoch ms. */
 export interface FreeThrowSummary {
   /** A new official set can start now. */
@@ -310,7 +310,7 @@ export interface FreeThrowState extends FreeThrowSummary {
   /** Every active player's recorded sets that started on this KST date, oldest first. */
   today: FreeThrowBoardEntry[];
 }
-export interface FreeThrowSetInput { requestId: string; expectedUserId?: string; expectedSlot?: number }
+export interface FreeThrowSetInput { requestId: string; expectedEngine: number; expectedUserId?: string; expectedSlot?: number }
 export interface FreeThrowFinishInput { setId: string; shots: FreeThrowShotInput[] }
 export interface FreeThrowFinishResponse extends FreeThrowState {
   /** The set just recorded (it may already be the previous slot's). */
@@ -321,6 +321,14 @@ export interface FreeThrowFinishResponse extends FreeThrowState {
 /** Bingo (worker/bingo.ts): one game at a time, read by polling like Catchmind. */
 export type BingoStatus = 'filling' | 'playing' | 'ended' | 'cancelled';
 export interface BingoCall { word: string; by: string; at: string }
+export type BingoItem = 'swap' | 'stamp' | 'peek' | 'box' | 'freeze' | 'shuffle' | 'lock' | 'shield';
+export interface BingoItemEvent { by: string; item: BingoItem; at: string; targetId?: string; blocked?: boolean }
+export interface BingoInventory {
+  hand: BingoItem[]; stamped: string[];
+  used?: boolean; locked?: boolean; frozen?: string; protected?: boolean;
+  peek?: { targetId: string; row: number; cells: string[] };
+}
+export interface BingoPlusView { mine: BingoInventory | null; events: BingoItemEvent[] }
 export interface BingoSeatView {
   player: CatchmindPlayer;
   /** Called words on this board, and how many lines they complete. */
@@ -328,8 +336,10 @@ export interface BingoSeatView {
   rank: number | null; points: number;
   /** The board itself: the reader's own while the game runs, everyone's once it is over. */
   cells: string[] | null;
+  stamped?: string[]; protected?: boolean; active?: boolean;
 }
 export interface BingoGameView {
+  plus?: BingoPlusView;
   id: string; number: number; leader: CatchmindPlayer;
   topic: string; lines: number; words: string[]; source: 'ai' | 'manual';
   status: BingoStatus;
@@ -354,13 +364,14 @@ export interface BingoState {
 export interface BingoResponse { bingo: BingoState; version: number; viewerId: string; serverTime: string; play: CatchmindPlayWindow }
 export interface BingoUnchanged { unchanged: true; version: number; viewerId: string; serverTime: string; play: CatchmindPlayWindow }
 export type BingoPollResponse = BingoResponse | BingoUnchanged;
-export type BingoAction = 'create' | 'board' | 'start' | 'call' | 'skip' | 'cancel';
+export type BingoAction = 'create' | 'board' | 'start' | 'call' | 'skip' | 'cancel' | 'item';
 export interface BingoCreateInput { requestId: string; topic: string; lines: number; words?: string[] }
-export interface BingoBoardInput { gameId: string; cells: string[] }
-export interface BingoCallInput { gameId: string; word: string }
-export interface BingoSkipInput { gameId: string | null; expectedTurnId: string }
+export interface BingoBoardInput { gameId: string; cells: string[]; items?: BingoItem[] }
+export interface BingoItemInput { gameId: string; expectedVersion: number; item: BingoItem; targetId?: string; row?: number; cells?: number[] }
+export interface BingoCallInput { gameId: string; word: string; expectedVersion?: number }
+export interface BingoSkipInput { gameId: string | null; expectedTurnId: string; expectedVersion?: number }
 export interface BingoGameInput { gameId: string }
-export type BingoInput = BingoCreateInput | BingoBoardInput | BingoCallInput | BingoSkipInput | BingoGameInput;
+export type BingoInput = BingoCreateInput | BingoBoardInput | BingoCallInput | BingoSkipInput | BingoGameInput | BingoItemInput;
 /** The home row: what the reader can do in bingo right now. */
 export interface BingoSummary {
   status: 'idle' | BingoStatus;

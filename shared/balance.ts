@@ -131,7 +131,7 @@ export const CLAW_RULES = {
   dollScore: 1, dollGold: 10, clearScore: 5, clearGold: 300,
   playDurationMs: 6000, controlDurationMs: 10000, engine: 2,
 } as const;
-/** Free-throw duel (docs/plan-freethrow.md). Practice is unlimited and pays
+/** Free Throw Extreme (docs/plan-freethrow.md). Practice is unlimited and pays
  * nothing. An official set opens every setIntervalMs (KST 00·03·06·…·21시, like
  * the claw's coins) and lasts durationMs from the first ball picked up: every
  * ball released in that time counts, and each goal pays goalScore + goalGold
@@ -139,11 +139,12 @@ export const CLAW_RULES = {
  * release; the server accepts releases at least minGapMs apart, which also
  * bounds how many balls a set can hold. A set started near the end of its slot
  * may finish within graceMs after it. engine is stored with each set; bump it
- * whenever shared/freethrow-physics.ts or these rules change outcomes. */
+ * whenever shared/freethrow-physics.ts or these rules change outcomes.
+ * Sets opened before the moving hoop keep their fixedEngine until expiry. */
 export const FREETHROW_RULES = {
   durationMs: 30_000, reloadMs: 300, minGapMs: 250,
   setIntervalMs: 3 * 60 * 60 * 1000, graceMs: 10 * 60 * 1000,
-  goalScore: 0.5, goalGold: 5, engine: 2, officialOpen: true,
+  goalScore: 0.5, goalGold: 5, engine: 3, fixedEngine: 2, officialOpen: true,
 } as const;
 /** The most balls one set can hold. */
 export const FREETHROW_MAX_SHOTS = Math.floor(FREETHROW_RULES.durationMs / FREETHROW_RULES.minGapMs) + 1;
