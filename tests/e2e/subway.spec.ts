@@ -1,5 +1,7 @@
 import { mkdir } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { subwaySlot } from '../../shared/balance';
+import { subwayCourse, type SubwayRoute } from '../../shared/subway-engine';
 
 // 초속 0cm: the lobby, the 3D play view with its brake handle, and a run from
 // departure to the recorded stop.
@@ -17,11 +19,72 @@ async function login(page: Page, ip: string) {
   expect(response.status()).toBe(200);
 }
 
+async function expectPicture(panel: Locator, route: SubwayRoute) {
+  const picture = panel.locator('.subway-hero img');
+  await expect(picture).toHaveAttribute('src', `/subway/routes/${route.id}.webp`);
+  await expect(picture).toBeVisible();
+  await picture.evaluate((image: HTMLImageElement) => image.decode());
+}
+
+async function expectCabFrame(page: Page, area: '지상' | '지하', route: SubwayRoute) {
+  const canvas = page.locator('.subway-canvas');
+  await expect(canvas).toBeVisible();
+  await expect(canvas).toHaveAccessibleName(new RegExp(`^${area} ${route.title}.*${route.station}역`));
+  // Sample the track during the frame, before WebGL discards the drawing
+  // buffer. A working HUD over a blank canvas must not pass.
+  await expect.poll(() => canvas.evaluate(async (element: HTMLCanvasElement) => {
+    await new Promise(requestAnimationFrame);
+    const gl = element.getContext('webgl2');
+    if (!gl || gl.isContextLost()) return 0;
+    const row = new Uint8Array(gl.drawingBufferWidth * 4);
+    gl.readPixels(0, Math.floor(gl.drawingBufferHeight / 3), gl.drawingBufferWidth, 1, gl.RGBA, gl.UNSIGNED_BYTE, row);
+    return new Set(new Uint32Array(row.buffer)).size;
+  })).toBeGreaterThan(3);
+}
+
+test('subway: preview all six routes across midnight without consuming or changing the current surface run', async ({ page }) => {
+  const now = new Date('2026-10-30T22:20:00+09:00');
+  const slot = subwaySlot(now.getTime());
+  const current = subwayCourse(slot).route;
+  await page.clock.setFixedTime(now);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('**/api/**', route => route.abort());
+  await page.goto('/#/preview/play/subway');
+  const timetable = page.getByRole('region', { name: '구간 미리 보기' });
+  const choices = timetable.getByRole('button');
+  await expect(choices).toHaveCount(6);
+  await expect(timetable.getByRole('button', { name: /역 지상 / })).toHaveCount(3);
+  await expect(timetable.getByRole('button', { name: /역 지하 / })).toHaveCount(3);
+  // Tomorrow's 02:00 and 03:00 repeat tonight's 22:00 and 23:00.
+  const departures = [[0, '22시'], [1, '23시'], [2, '내일 00시'], [3, '내일 01시'], [6, '내일 04시'], [7, '내일 05시']] as const;
+  for (const [index, [offset, when]] of departures.entries()) {
+    const { route, speedKmh, distance } = subwayCourse(slot + offset);
+    const choice = choices.nth(index);
+    await expect(choice).toHaveAccessibleName(`${when} ${route.station}역 ${route.underground ? '지하' : '지상'} ${route.title} 미리 보기`);
+    await choice.click();
+    const dialog = page.getByRole('dialog', { name: `${when} 열차 미리 보기` });
+    await expectPicture(dialog, route);
+    await expect(dialog).toContainText(`${route.station}역`);
+    await expect(dialog).toContainText(`${speedKmh}km/h`);
+    await expect(dialog).toContainText(`${distance}m`);
+    await dialog.getByRole('button', { name: '확인' }).click();
+  }
+  await expect.poll(() => choices.locator('img').evaluateAll(images => new Set(images
+    .filter((image): image is HTMLImageElement => image instanceof HTMLImageElement && image.naturalWidth > 0)
+    .map(image => image.currentSrc)).size)).toBe(6);
+  await expectPicture(page.locator('.subway-run'), current);
+  await page.getByRole('button', { name: /출발하기/ }).click();
+  await expect(page.locator('.subway-banner')).toContainText('이번 역은');
+  await expectCabFrame(page, '지상', current);
+});
+
 test('subway preview: the cab view and the brake handle fit any screen, and the handle answers buttons and the up and down arrow keys', async ({ page }) => {
   await page.route('**/api/**', route => route.abort());
   // The preview keeps time by the device's clock. Held at 09:20 KST, the run
   // cannot cross into the next hour (which opens a new train) and the course is always the same.
-  await page.clock.setFixedTime(new Date('2026-10-30T00:20:00Z'));
+  const now = new Date('2026-10-30T09:20:00+09:00');
+  const current = subwayCourse(subwaySlot(now.getTime())).route;
+  await page.clock.setFixedTime(now);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#/preview');
   const tile = page.locator('.solo-tile', { hasText: '초속 0cm' });
@@ -29,6 +92,7 @@ test('subway preview: the cab view and the brake handle fit any screen, and the 
   await tile.click();
   await expect(page).toHaveURL(/#\/preview\/play\/subway$/);
   await expect(page.locator('.subway-course')).toContainText('km/h');
+  await expectPicture(page.locator('.subway-run'), current);
   await mkdir('docs/screenshots', { recursive: true });
   await page.screenshot({ path: 'docs/screenshots/subway-lobby-390.png', fullPage: true });
   await page.getByRole('button', { name: /출발하기/ }).click();
@@ -37,6 +101,7 @@ test('subway preview: the cab view and the brake handle fit any screen, and the 
   // The handle is locked until the roll-in ends, then starts in N.
   await expect(notch(page, 'N')).toBeEnabled({ timeout: 6000 });
   await expect(notch(page, 'N')).toHaveAttribute('aria-pressed', 'true');
+  await expectCabFrame(page, '지하', current);
   const controls = page.locator('.subway-controls');
   for (const [width, height] of [[390, 844], [390, 600], [1280, 720]] as const) {
     await page.setViewportSize({ width, height });
@@ -75,6 +140,7 @@ test('subway preview: the cab view and the brake handle fit any screen, and the 
   const result = page.locator('.play-result-dialog');
   await expect(result).toContainText('+50G', { timeout: 10_000 });
   await expect(result).toContainText('기록했어요');
+  await expectPicture(result, current);
   await page.screenshot({ path: 'docs/screenshots/subway-result-390.png' });
   await result.getByRole('button', { name: '확인' }).click();
   await expect(shell(page)).toHaveCount(0);

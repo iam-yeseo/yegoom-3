@@ -2,9 +2,9 @@
 
 운전실에서 지하철을 몰다가 역이 보이면 제동 핸들만으로 **정지선에 맞춰 세우는** 게임. 점수는 없고, 정지선에서 얼마나 떨어져 섰는지에 따라 골드만 받는다.
 
-> 상태: 구현 완료(2026-11-30). 그림 10장도 같은 날 받아 넣었다([이미지 프롬프트](subway-image-prompts.md), [출처 기록](asset-provenance.md)). 그림을 불러오지 못하면 3D 장면은 코드로 칠한 면이 대신 나온다.
+> 2026-12-15에 6개 구간의 풍경과 열차, 운전대, 효과음을 리마스터했다. [이미지 제작 기록](subway-image-prompts.md)과 [효과음 출처](subway-sound.md)를 참고한다.
 
-## 1. 확정된 결정 (2026-11-30)
+## 1. 운행 규칙
 
 | 항목 | 결정 |
 | --- | --- |
@@ -37,7 +37,21 @@
 - **중간에 나가기**: 산타 배달처럼 미완료로 끝나고 골드가 없다. 다른 앱을 잠깐 봤다 오면 멈춘 자리에서 이어 달린다.
 - **밤 11시 50분~자정**: 다른 게임처럼 새로 출발할 수 없다. 그전에 출발한 운행은 기록된다.
 - **운영자**: 운행하지 않고 오늘의 기록만 본다.
-- **역 이름 24개**는 코드에 있다(`shared/subway-engine.ts`의 `SUBWAY_STATIONS`). 하루에 한 번씩 모두 나온다.
+
+### 시간표
+
+`shared/subway-engine.ts`의 `SUBWAY_ROUTES`에서 역과 풍경을 짝지었다. 매일 한국 시간으로 짝수 시각에 지상, 홀수 시각에 지하를 운행한다. 0시, 6시, 12시, 18시부터 각각 여섯 구간을 한 번씩 지난다. 매일 첫 구간을 두 칸씩 옮겨 같은 시간에 접속하는 사람도 사흘간 다른 역에 도착한다. 자정 전후의 여섯 시간에는 같은 역이 두 번 나올 수 있어 첫 화면에는 구간별로 가장 가까운 운행을 한 번씩 표시한다. 미리 보기는 기회를 쓰지 않는다.
+
+| 노선 | 역 | 구간 |
+| --- | --- | --- |
+| 1 | 당산뜻 | 지상 · 한강 철교 |
+| 2 | 강냠 | 지하 · 도심 환승선 |
+| 3 | 망원경 | 지상 · 해안 절벽 |
+| 4 | 을지로삼가요 | 지하 · 아치 터널 |
+| 5 | 잠실나루토 | 지상 · 야간 고가선 |
+| 6 | 예굼방 | 지하 · 구도심 지하선 |
+
+기존에 노선 색을 뽑던 첫 번째 난수를 계속 소비한다. 같은 시간대의 진입 속도, 순항 거리, 경사와 제한 시간이 그대로여서 배포 전 출발한 운행도 이전과 같은 위치에서 멈춘다.
 
 ## 2. 엔진 (`shared/subway-engine.ts`)
 
@@ -69,7 +83,10 @@
 
 ## 4. 화면
 
-- **3D**: three.js(`src/subway/scene.ts`). 조명 없이 색과 그린 텍스처만 쓰고, 안개가 터널 앞쪽을 어둡게 해서 밝은 역이 그 속에서 나타난다. 화면 묶음은 초속 0cm 화면을 열 때만 받는다(약 145KB gzip).
+[여섯 구간의 주행 화면](screenshots/subway-approach.webp) · [정차 장면](screenshots/subway-stop.webp) · [시간표](screenshots/subway-lobby-390.png) · [운전대](screenshots/subway-play-390.png) · [결과](screenshots/subway-result-390.png)
+
+- **3D 장면**은 Three.js로 그린다. 승강장과 전동차, 철교, 전차선, 터널은 입체 구조물이다. 지상에서는 원경만 카메라의 시야각과 수평선에 맞춘다. 표면 그림이 늦게 도착해도 기본 재질로 운행할 수 있다.
+- **소리**는 운행 구간에 맞춰 주행음 하나만 읽는다. 달리는 속도와 제동력에 따라 주행음과 브레이크 마찰음이 바뀐다. 기존 배경음악과 음소거 설정은 유지한다.
 - **운전실**: 속도·정지선까지 거리·제동력 막대. 위쪽 막대에 역 이름과 남은 시간.
 - **핸들**: 단수 9칸(바로 누르기)과 [풀기]·[제동] 버튼(한 단씩). PC는 ↑ 제동, ↓ 풀기, 스페이스 바 비상제동.
 - **표지**: 정지선(노란 선과 줄무늬 기둥), 운전사 쪽을 보는 "정지" 표지, 300·200·100·50m 거리 표지. 판정 위치와 맞아야 해서 코드로 그린다.
@@ -97,18 +114,8 @@
 | `migrations/0038_subway.sql` | 표 하나 |
 | `worker/subway.ts` | 상태·출발·기록·홈 요약 |
 | `src/screens/Subway.tsx` | 첫 화면, 전체 화면 운행, 결과 |
-| `src/subway/` | `scene.ts`(3D) · `controller.ts`(시계·핸들·그리기) · `sound.ts` · `preview.ts`(서버 없는 미리보기) · `summary.ts` · `art.ts`(그림 경로) · `subway.css` |
-| `public/subway/`, `scripts/prepare-subway-art.py` | 그림 10장과 변환 스크립트 |
-| `tests/subway-engine.test.ts`, `tests/subway-integration.test.ts`, `tests/e2e/subway.spec.ts` | 엔진, 서버, 브라우저 |
-
-## 7. 그림
-
-| 파일 (`public/subway/`) | 쓰이는 곳 |
-| --- | --- |
-| `tile.webp` | 홈 **혼자 하기** 타일, 첫 화면의 큰 그림 |
-| `result-perfect.webp` · `result-good.webp` · `result-oops.webp` | 결과 창과 첫 화면의 지난 기록: 10cm 이내 · 3m 이내 · 그 밖과 무정차 통과 |
-| `cab.webp` | 운전실 화면 아래의 운전대(3:1). 왼쪽 아래 레버와 오른쪽 아래 버튼을 피해 숫자를 올린다 |
-| `train-front.webp` · `train-side.webp` | 멈춘 뒤 바깥에서 본 열차의 앞면과 옆면(세 칸에 같은 그림) |
-| `ad-1.webp` ~ `ad-3.webp` | 역 벽의 광고판 |
-
-`scripts/prepare-subway-art.py`가 원본 PNG를 WebP로 바꾸고, 경로는 `src/subway/art.ts`에 있다. 그림 속 열차는 하늘색 띠 하나라서, 바깥 화면의 열차 띠는 그 시간의 노선 색과 다를 수 있다(역의 띠와 표지판은 노선 색을 따른다).
+| `src/subway/scene.ts`, `scenery.ts`, `track.ts` | 카메라, 조명, 반복 구조물, 공통 선로와 거리 표지 |
+| `src/subway/landscape.ts`, `tunnel.ts`, `platform.ts`, `train.ts` | 지상, 지하, 승강장과 전동차 |
+| `src/subway/controller.ts`, `sound.ts`, `preview.ts`, `summary.ts`, `art.ts`, `subway.css` | 시계·핸들·그리기, 소리, 미리 보기, 요약, 그림 경로, 화면 구성 |
+| `public/subway/` | 홈 타일과 운전대, 시간표 그림 6장, 원경과 재질 9장, 효과음 10종과 배경음악 |
+| `tests/subway-*.test.ts`, `tests/e2e/subway.spec.ts` | 엔진, 음향, 서버, 브라우저 |

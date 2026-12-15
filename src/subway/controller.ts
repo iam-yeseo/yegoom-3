@@ -181,7 +181,7 @@ export class SubwayController {
       : this.mode === "running" ? state.x + state.v * Math.max(0, Math.min(SUBWAY_TICK_MS, now - this.origin - state.tick * SUBWAY_TICK_MS)) / 1000
         : state.x;
     this.scene.drawCab(x, state.brake, calm ? 0 : Math.min(1, state.v / 15));
-    if (this.mode === "running" || this.mode === "countdown") this.sound.run(state.v, state.brake);
+    if (!this.paused && (this.mode === "running" || this.mode === "countdown")) this.sound.run(state.v, state.brake);
     this.hud();
   }
   private hud() {

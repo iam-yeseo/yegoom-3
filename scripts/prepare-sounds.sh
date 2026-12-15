@@ -50,14 +50,6 @@ santa     rim     https://cdn.freesound.org/previews/321/321478_5485024-hq.mp3  
 santa     thud    https://cdn.freesound.org/previews/450/450848_612689-hq.mp3    0     0.50 0.15
 santa     pass    https://cdn.freesound.org/previews/879/879801_19512113-hq.mp3  0     1.40 0.60
 santa     fanfare https://cdn.freesound.org/previews/397/397355_4284968-hq.mp3   0     1.72 0.50
-subway    depart  https://cdn.freesound.org/previews/724/724060_12024110-hq.mp3  0     1.62 0.30
-subway    rumble  https://cdn.freesound.org/previews/363/363737_6598647-hq.mp3   2     6.00 0    loop=0.60
-subway    notch   https://cdn.freesound.org/previews/404/404049_5701973-hq.mp3   0     0.30 0.10
-subway    emergency https://cdn.freesound.org/previews/801/801435_17244242-hq.mp3 0.95 1.35 0.50
-subway    alarm   https://cdn.freesound.org/previews/525/525270_2456299-hq.mp3   0     0.94 0.20
-subway    arrive  https://cdn.freesound.org/previews/419/419491_4284968-hq.mp3   0     2.20 0.60
-subway    doors   https://cdn.freesound.org/previews/249/249835_4579609-hq.mp3   0     0.93 0.20
-subway    hiss    https://cdn.freesound.org/previews/513/513304_10403568-hq.mp3  0.12  1.10 0.40
 '
 games=("$@")
 while read -r game name url start length fade extra; do

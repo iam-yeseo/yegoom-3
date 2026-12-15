@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SUBWAY_RULES, subwayDeadline, subwayGold, subwaySlot, subwaySlotStart } from '../shared/balance';
 import {
-  EB_NOTCH, SUBWAY_STATIONS, SUBWAY_TICK_MS, SUBWAY_WORLD, cleanSubwayInputs, simulateRun, subwayCourse, subwayErrorLabel, subwayReason,
+  EB_NOTCH, SUBWAY_ROUTES, SUBWAY_STATIONS, SUBWAY_TICK_MS, SUBWAY_WORLD, cleanSubwayInputs, simulateRun, subwayCourse, subwayErrorLabel, subwayReason,
   subwayResult, subwayStart, subwayStep, type SubwayInput,
 } from '../shared/subway-engine';
 import { planStop } from './subway-plan';
@@ -42,6 +42,24 @@ describe('subway courses', () => {
       // The whole platform lies ahead of the start.
       expect(course.distance).toBeGreaterThan(SUBWAY_WORLD.platformBefore + 100);
     }
+  });
+  it('alternates three surface and three tunnel routes even at KST midnight', () => {
+    const midnight = subwaySlot(Date.parse('2026-11-29T00:00:00+09:00'));
+    expect(SUBWAY_ROUTES.filter(route => route.underground)).toHaveLength(3);
+    expect(new Set(SUBWAY_ROUTES.map(route => route.id)).size).toBe(6);
+    const visits = Array.from({ length: 72 }, (_, i) => subwayCourse(midnight + i));
+    for (const [i, course] of visits.entries()) {
+      expect(course.route.underground).toBe(i % 2 === 1);
+      expect(course.route.station).toBe(course.station);
+      expect(SUBWAY_ROUTES[course.line]).toBe(course.route);
+    }
+    for (let i = 0; i < visits.length; i += 6) {
+      expect(new Set(visits.slice(i, i + 6).map(course => course.station)).size).toBe(6);
+    }
+    expect(new Set([visits[0], visits[24], visits[48]].map(course => course.station)).size).toBe(3);
+  });
+  it('keeps the original braking course for a set started before the remaster', () => {
+    expect(subwayCourse(498870)).toMatchObject({ speedKmh: 62, grade: 0, distance: 445, limitTicks: 4320, maxTicks: 10320 });
   });
   it('can be stopped within a few centimetres on every course, inside the time limit', () => {
     for (const course of COURSES) {
