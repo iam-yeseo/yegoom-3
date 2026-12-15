@@ -3,6 +3,7 @@ import { catchmindImageSizeProblem, catchmindKey, catchmindWordProblem, cleanCat
 import { defaultCharacter, type ArtKey } from '../shared/characters';
 import type { CatchmindAction, CatchmindGalleryResponse, CatchmindPlayer, CatchmindPollResponse, CatchmindResponse, CatchmindState, CatchmindSummary } from '../shared/types';
 import { hashToken } from './crypto';
+import { resumedAtSql, sinceResume } from './game-switches';
 import { kstDate, kstTimestamp, weekStart } from './rules';
 
 interface Actor { id: string; role: 'player' | 'admin' }
@@ -133,16 +134,16 @@ async function repairTurn(db: D1Database): Promise<void> {
       AND NOT EXISTS (SELECT 1 FROM users WHERE id = catchmind_turn.drawer_id AND active = 1 AND role = 'player')
       AND EXISTS (SELECT 1 FROM users WHERE active = 1 AND role = 'player')`).run();
 }
-async function board(db: D1Database): Promise<{ turn: TurnRow; round: (RoundRow & { drawer_active: number; successor_id: string | null }) | null }> {
+async function board(db: D1Database): Promise<{ turn: TurnRow; round: (RoundRow & { drawer_active: number; successor_id: string | null; resumed_at: string | null }) | null }> {
   // Polling and mutations need metadata, never the stored base64 image body.
   const row = await db.prepare(`SELECT r.id, r.number, r.drawer_id, r.word, r.normalized_word,
     r.status, r.image IS NOT NULL AS has_image, r.round_date, r.published_at, r.ended_at, r.wrong_count, r.winner_id, r.end_reason,
-    t.drawer_id AS next_drawer_id, t.round_id AS current_round_id, t.version,
+    t.drawer_id AS next_drawer_id, t.round_id AS current_round_id, t.version, ${resumedAtSql('catchmind')} AS resumed_at,
     EXISTS (SELECT 1 FROM users WHERE id = t.drawer_id AND active = 1 AND role = 'player') AS turn_active,
     CASE WHEN r.status = 'draft' THEN EXISTS (SELECT 1 FROM users WHERE id = r.drawer_id AND active = 1 AND role = 'player') ELSE 0 END AS drawer_active,
     CASE WHEN r.status IN ('draft', 'open') THEN ${nextPlayerSql('r.drawer_id')} END AS successor_id
     FROM catchmind_turn t LEFT JOIN catchmind_rounds r ON r.id = t.round_id WHERE t.id = 1`)
-    .first<RoundRow & { next_drawer_id: string | null; current_round_id: string | null; version: number; turn_active: number; drawer_active: number; successor_id: string | null }>();
+    .first<RoundRow & { next_drawer_id: string | null; current_round_id: string | null; version: number; turn_active: number; drawer_active: number; successor_id: string | null; resumed_at: string | null }>();
   if (row?.current_round_id && !row.turn_active) {
     await repairTurn(db);
     // If nobody is active, there is no candidate and no write. Do not recurse.
@@ -213,7 +214,7 @@ async function readState(db: D1Database, user: Actor, now: Date): Promise<{ catc
   const drawer = people.get(round?.drawer_id ?? '') ?? null;
   const next = people.get(turn.drawer_id ?? '') ?? null;
   const winner = people.get(round?.winner_id ?? '') ?? null;
-  const skipTime = round?.status === 'ended' && round.ended_at ? Date.parse(round.ended_at) + CATCHMIND_RULES.skipAfterMs : NaN;
+  const skipTime = round?.status === 'ended' && round.ended_at ? sinceResume(Date.parse(round.ended_at), round.resumed_at) + CATCHMIND_RULES.skipAfterMs : NaN;
   const skipAvailableAt = Number.isFinite(skipTime) ? new Date(skipTime).toISOString() : null;
   const playing = user.role === 'player'; const author = playing && round?.drawer_id === user.id;
   const guesses = round ? (await db.prepare(`SELECT g.id, g.answer, g.correct, g.created_at, u.id AS player_id, u.username, u.display_name, u.character, CASE WHEN EXISTS (SELECT 1 FROM user_photos WHERE user_id = u.id) THEN u.photo_version ELSE NULL END AS photo_version
@@ -287,7 +288,7 @@ async function mutate(db: D1Database, user: Actor, action: CatchmindAction, inpu
   if (action === 'guess' && round?.drawer_id === user.id) throw new CatchmindError(403, 'DRAWER_CANNOT_GUESS', '출제자는 자기 그림을 맞힐 수 없어요.');
   if (action === 'guess' && round?.status !== 'open') throw new CatchmindError(409, 'ROUND_CHANGED', '맞히기가 끝났거나 아직 그림이 공개되지 않았어요.');
   if (action === 'next' && turn.drawer_id !== user.id) throw new CatchmindError(403, 'NOT_DRAWER', '다음 출제자만 새 판을 시작할 수 있어요.');
-  if (action === 'skip' && (round?.status !== 'ended' || !round.ended_at || now.getTime() < Date.parse(round.ended_at) + CATCHMIND_RULES.skipAfterMs)) {
+  if (action === 'skip' && (round?.status !== 'ended' || !round.ended_at || now.getTime() < sinceResume(Date.parse(round.ended_at), round.resumed_at) + CATCHMIND_RULES.skipAfterMs)) {
     throw new CatchmindError(409, 'SKIP_NOT_READY', '판이 끝난 뒤 10분이 지나면 차례를 넘길 수 있어요.');
   }
   const attempt = crypto.randomUUID();
@@ -301,7 +302,9 @@ async function mutate(db: D1Database, user: Actor, action: CatchmindAction, inpu
         AND NOT EXISTS (SELECT 1 FROM users WHERE id = r.drawer_id AND active = 1 AND role = 'player')))`;
     }
     else if (action === 'skip') {
-      guard += " AND r.status = 'ended' AND t.drawer_id = ? AND t.drawer_id != u.id AND unixepoch('now') * 1000 >= ROUND((julianday(r.ended_at) - 2440587.5) * 86400000) + ?";
+      // The wait counts from the round's end, or from when the game was switched back on if that came later.
+      guard += ` AND r.status = 'ended' AND t.drawer_id = ? AND t.drawer_id != u.id AND unixepoch('now') * 1000 >= MAX(ROUND((julianday(r.ended_at) - 2440587.5) * 86400000),
+        COALESCE(ROUND((julianday(${resumedAtSql('catchmind')}) - 2440587.5) * 86400000), 0)) + ?`;
       guardValues.push(String(input.expectedTurnId), CATCHMIND_RULES.skipAfterMs);
     }
     else if (action === 'publish') {

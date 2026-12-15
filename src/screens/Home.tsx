@@ -94,8 +94,9 @@ const chips = {
   rest: ["휴무", "#F3EEE8", "#8A8190"],
   paused: ["쉬는 중", "#F3EEE8", "#8A8190"],
 } as const;
-type ChipKind = keyof typeof chips;
-interface GameRow {
+export type ChipKind = keyof typeof chips;
+export const chipStyle = (kind: ChipKind) => chips[kind];
+export interface GameRow {
   path: string;
   name: string;
   icon: ArtKey;
@@ -311,6 +312,28 @@ export function freeThrowTileText(summary: FreeThrowSummary): string {
   const next = `다음 세트 ${String(new Date(summary.nextSlotAt + 9 * 3_600_000).getUTCHours()).padStart(2, "0")}시`;
   return summary.completed ? `이번 세트 ${summary.made}골 · ${next}` : next;
 }
+/** The solo games one per line, for the operator's game list. Same order, names and status lines as the tiles. */
+export function useSoloRows({ claw, freethrow, santa, subway, arcade, mystery = false, gamesOff = [] }: {
+  gamesOff?: readonly string[]; claw: ClawSummary; freethrow: FreeThrowSummary; santa: SantaSummary; subway: SubwaySummary;
+  arcade: { curling: ArcadeSummary; penalty: ArcadeSummary }; mystery?: boolean;
+}): (Pick<GameRow, "name" | "icon" | "image" | "sub"> & { id: string; path?: string })[] {
+  const santaPhase = useSantaPhase(santa.serverNow);
+  const closed = usePlayClosed();
+  const rows = [
+    { id: "bungeo", name: "붕어빵 타이쿤", icon: "bread" as const, image: { src: "/bungeo/icon.webp", tint: "#FFECCB" }, sub: closed ? "자정에 다시 열어요" : "실험실 · 보상 없음" },
+    // Over once the event has ended; the result screen has nothing for an operator, so the row cannot be opened then.
+    ...(santaPhase === "ended" ? [] : [{ id: "santa", name: "산타 선물 배달", icon: "bunny" as const, image: { src: "/santa/tile.webp", tint: "#FFE3DE" },
+      sub: santaTileText(santa, santaPhase), ...(santaPhase === "play" || !santa.isAdmin ? {} : { path: undefined }) }]),
+    { id: "subway", name: "초속 0cm", icon: "manta" as const, image: { src: SUBWAY_ART.tile ?? artSrc("manta"), tint: "#DCE9F7" }, sub: subwayTileText(subway) },
+    ...(mystery ? [{ id: "mystery", name: "예굼탐정단", icon: "moon" as const, image: { src: "/mystery/tile.webp", tint: "#F6E7CB" }, sub: "시즌 1~3 · 추리 방탈출" }] : []),
+    { id: "claw", name: "캐릭터 뽑기", icon: "cat" as const, image: { src: artSrc("cat"), tint: "#FFF4CC" },
+      sub: claw.isAdmin ? "무제한 플레이 · 보상 없음" : `코인 ${claw.coins}개 · ${formatTime(new Date(claw.nextGrantAt).toISOString())} 충전` },
+    { id: "freethrow", name: "자유투 익스트림", icon: "monkey" as const, image: { src: "/freethrow/tile.webp", tint: "#FFE7DF" }, sub: freeThrowTileText(freethrow) },
+    { id: "curling", name: "컬링", icon: "drop" as const, image: { src: "/curling/tile.webp", tint: "#DCECF4" }, sub: arcadeTileText(arcade.curling, "개") },
+    { id: "penalty", name: "승부차기", icon: "axolotl" as const, image: { src: "/penalty/tile.webp", tint: "#DDF3E2" }, sub: arcadeTileText(arcade.penalty, "골") },
+  ];
+  return rows.map(row => ({ path: `/play/${row.id}`, ...row, sub: gamesOff.includes(row.id) ? PAUSED_TEXT : row.sub }));
+}
 export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, mystery = false, gamesOff = [] }: { go: Go; gamesOff?: readonly string[]; claw: ClawSummary; freethrow: FreeThrowSummary; santa: SantaSummary; subway: SubwaySummary; arcade: { curling: ArcadeSummary; penalty: ArcadeSummary }; stock: StockHomeSummary | null;
   /** Shows the 예굼탐정단 prototype tile (the preview, or once FEATURES.mystery is on). */
   mystery?: boolean }) {
@@ -436,9 +459,10 @@ export function ShopCards({ go, detailed = false }: { go: Go; detailed?: boolean
     { path: "/shop/slot", title: "슬롯머신", schedule: `1회 ${SLOT_RULES.price.toLocaleString("ko-KR")}G`, tickets: ticketCount("slot", shop), icon: "slot" },
     { path: "/shop/tag", title: "별명 태그 뽑기", schedule: `1회 ${NICKNAME_TAG_RULES.price.toLocaleString("ko-KR")}G`, tickets: ticketCount("tag", shop), icon: "tag" },
   ] as const;
+  const paused = (tile: typeof tiles[number]) => shop.off.includes(tile.icon);
   if (detailed) return (
     <div className="shop-item-list">
-      {tiles.map(tile => <button key={tile.path} className="card shop-tile shop-item" onClick={() => go(tile.path)}>
+      {tiles.map(tile => <button key={tile.path} className={`card shop-tile shop-item${paused(tile) ? " paused" : ""}`} onClick={() => go(tile.path)}>
         {tile.icon === "lotto" ? <span className="lotto-icon" aria-hidden="true"><i>7</i><i>12</i><i>21</i></span>
           : tile.icon === "speetto" ? <span className="speetto-icon" aria-hidden="true"><i><b /></i></span>
           : tile.icon === "tag" ? <span className="tag-tile-icon" aria-hidden="true"><i /></span>
@@ -446,24 +470,27 @@ export function ShopCards({ go, detailed = false }: { go: Go; detailed?: boolean
         <span className="solo-text">
           <strong>{tile.title}</strong>
           <small className="shop-item-desc">{SHOP_DESCRIPTIONS[tile.icon]}</small>
-          <small className="shop-item-meta">{tile.icon === "slot" || tile.icon === "tag" ? tile.schedule : null}
-            {tile.icon === "slot" || tile.icon === "tag" ? tile.tickets !== null && " · " : null}
-            {tile.tickets !== null && `${tile.icon === "tag" ? "뽑기권" : "이용권"} ${tile.tickets}장`}</small>
+          {paused(tile) ? <small className="shop-item-meta">{PAUSED_TEXT}</small>
+            : <small className="shop-item-meta">{tile.icon === "slot" || tile.icon === "tag" ? tile.schedule : null}
+              {tile.icon === "slot" || tile.icon === "tag" ? tile.tickets !== null && " · " : null}
+              {tile.tickets !== null && `${tile.icon === "tag" ? "뽑기권" : "이용권"} ${tile.tickets}장`}</small>}
         </span>
       </button>)}
     </div>
   );
   return (
     <div className="tile-grid shop-tile-grid">
-      {tiles.map(tile => <button key={tile.path} className="card shop-tile" onClick={() => go(tile.path)}>
+      {tiles.map(tile => <button key={tile.path} className={`card shop-tile${paused(tile) ? " paused" : ""}`} onClick={() => go(tile.path)}>
         {tile.icon === "lotto" ? <span className="lotto-icon" aria-hidden="true"><i>7</i><i>12</i><i>21</i></span>
           : tile.icon === "speetto" ? <span className="speetto-icon" aria-hidden="true"><i><b /></i></span>
           : tile.icon === "tag" ? <span className="tag-tile-icon" aria-hidden="true"><i /></span>
           : <span className="slot-tile-icon" aria-hidden="true"><i /><i /><i /></span>}
         <span className="solo-text">
           <strong>{tile.title}</strong>
-          <small className={tile.icon === "lotto" ? "home-schedule" : undefined}>{tile.schedule}</small>
-          {tile.tickets !== null && <small>{tile.icon === "tag" ? "뽑기권" : "이용권"} {tile.tickets}장</small>}
+          {paused(tile) ? <small>{PAUSED_TEXT}</small> : <>
+            <small className={tile.icon === "lotto" ? "home-schedule" : undefined}>{tile.schedule}</small>
+            {tile.tickets !== null && <small>{tile.icon === "tag" ? "뽑기권" : "이용권"} {tile.tickets}장</small>}
+          </>}
         </span>
       </button>)}
     </div>

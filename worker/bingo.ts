@@ -8,6 +8,7 @@ import { defaultCharacter, type ArtKey } from '../shared/characters';
 import type { BingoAction, BingoCall, BingoGameView, BingoPollResponse, BingoResponse, BingoState, BingoStatus, BingoSummary, CatchmindPlayer } from '../shared/types';
 import { ADMIN_GRANT_SQL, grantBindings, type AdminGrant } from './admin-grant';
 import type { BingoWordMaker } from './bingo-ai';
+import { resumedAtSql, sinceResume } from './game-switches';
 import { weekStart } from './rules';
 
 // Bingo is one shared game at a time (docs/plan-bingo.md). Every change goes
@@ -23,7 +24,9 @@ interface GameRow {
 }
 interface BoardRow { user_id: string; cells_json: string; rank: number | null; points: number }
 interface PersonRow { id: string; username: string; display_name: string; character: ArtKey | null; photo_version: number | null; active: number; role: string }
-interface Loaded { state: StateRow; game: GameRow | null; boards: BoardRow[]; people: Map<string, PersonRow> }
+interface Loaded { state: StateRow; game: GameRow | null; boards: BoardRow[]; people: Map<string, PersonRow>;
+  /** When bingo was last switched back on: the waits below count from then at the earliest. */
+  resumedAt: string | null }
 
 export class BingoError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
@@ -32,15 +35,15 @@ const GAME_COLUMNS = 'g.id, g.number, g.leader_id, g.topic, g.lines, g.words_jso
 const requestIdValid = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{16,80}$/.test(value);
 const active = (game: GameRow | null): game is GameRow => !!game && (game.status === 'filling' || game.status === 'playing');
 const playing = (person: PersonRow | undefined) => !!person && person.active === 1 && person.role === 'player';
-const after = (iso: string | null) => (iso ? Date.parse(iso) + BINGO_RULES.skipAfterMs : NaN);
+const after = (iso: string | null, { resumedAt }: Loaded) => (iso ? sinceResume(Date.parse(iso), resumedAt) + BINGO_RULES.skipAfterMs : NaN);
 const changed = () => new BingoError(409, 'CHANGED', '그사이에 빙고판이 바뀌었어요. 새로 불러올게요.');
 const randomUnit = () => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32;
 
 /** The board as stored: the state row, its game, that game's boards, and every
  * active player plus anyone the game names. Three queries. */
 async function load(db: D1Database): Promise<Loaded> {
-  const row = await db.prepare(`SELECT s.leader_id AS state_leader, s.game_id, s.waiting_since, s.version, s.word_count, ${GAME_COLUMNS}
-    FROM bingo_state s LEFT JOIN bingo_games g ON g.id = s.game_id WHERE s.id = 1`).first<StateRow & GameRow & { state_leader: string | null }>();
+  const row = await db.prepare(`SELECT s.leader_id AS state_leader, s.game_id, s.waiting_since, s.version, s.word_count, ${resumedAtSql('bingo')} AS resumed_at, ${GAME_COLUMNS}
+    FROM bingo_state s LEFT JOIN bingo_games g ON g.id = s.game_id WHERE s.id = 1`).first<StateRow & GameRow & { state_leader: string | null; resumed_at: string | null }>();
   if (!row) throw new Error('Missing bingo state');
   const state: StateRow = { leader_id: row.state_leader, game_id: row.game_id, waiting_since: row.waiting_since, version: row.version, word_count: row.word_count };
   const game: GameRow | null = row.id ? row : null;
@@ -51,7 +54,7 @@ async function load(db: D1Database): Promise<Loaded> {
       FROM users WHERE (role = 'player' AND active = 1) OR id IN (?, ?, ?) OR id IN (SELECT user_id FROM bingo_boards WHERE game_id = ?)`)
       .bind(state.leader_id, game?.leader_id ?? null, game?.turn_id ?? null, game?.id ?? null).all<PersonRow>().then(result => result.results),
   ]);
-  return { state, game, boards, people: new Map(people.map(person => [person.id, person])) };
+  return { state, game, boards, people: new Map(people.map(person => [person.id, person])), resumedAt: row.resumed_at };
 }
 const viewOf = (person: PersonRow | undefined): CatchmindPlayer | null => person
   ? { id: person.id, username: person.username, displayName: person.display_name, photoVersion: person.photo_version, character: person.character ?? defaultCharacter(person.username) } : null;
@@ -98,8 +101,8 @@ function stateView(loaded: Loaded, user: Actor, now: number): BingoState {
     }).sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || (a.player.username < b.player.username ? -1 : 1)),
     createdAt: game.created_at, startedAt: game.started_at, endedAt: game.ended_at,
   } : null;
-  const startAt = game?.status === 'filling' ? after(game.created_at) : NaN;
-  const skipAt = game?.status === 'playing' ? after(game.turn_started_at) : !live && leader ? after(state.waiting_since) : NaN;
+  const startAt = game?.status === 'filling' ? after(game.created_at, loaded) : NaN;
+  const skipAt = game?.status === 'playing' ? after(game.turn_started_at, loaded) : !live && leader ? after(state.waiting_since, loaded) : NaN;
   const iso = (time: number) => (Number.isFinite(time) ? new Date(time).toISOString() : null);
   return {
     game: view, leader: live ? null : viewOf(people.get(leader ?? '')), waitingSince: live ? null : state.waiting_since,
@@ -122,8 +125,11 @@ export async function readAdminBingoConfig(db: D1Database): Promise<AdminBingoCo
   if (count === null) throw new Error('Missing bingo state');
   return { wordCount: count };
 }
-/** Sets the pool size for games opened from now on. The version moves so every
- * open bingo screen picks the new count up on its next poll. */
+/** Sets the pool size for games opened from now on. With no game under way the
+ * version moves, so every open bingo screen picks the new count up on its next
+ * poll. During a game, or while words are being made for one, the count is not
+ * on screen and a moved version would refuse the players' pending moves as
+ * stale, so it stays: the game's own next step moves it. */
 export async function saveAdminBingoConfig(db: D1Database, user: Actor & AdminGrant, input: Record<string, unknown>, now: Date | number = Date.now()): Promise<AdminBingoConfig> {
   if (user.role !== 'admin') throw new BingoError(403, 'ADMIN_ONLY', '운영자만 빙고 단어 수를 바꿀 수 있어요.');
   const [minimum, maximum] = ADMIN_LIMITS.bingoWords;
@@ -138,7 +144,10 @@ export async function saveAdminBingoConfig(db: D1Database, user: Actor & AdminGr
     db.prepare(`INSERT INTO admin_changes (id, admin_id, target, before_json, after_json, effective_from, created_at)
       SELECT ?, ?, 'bingo', json_object('wordCount', s.word_count), ?, ?, ? FROM bingo_state s WHERE s.id = 1 AND ${ADMIN_GRANT_SQL}`)
       .bind(id, user.id, JSON.stringify(next), createdAt, createdAt, ...grantBindings(user)),
-    db.prepare('UPDATE bingo_state SET word_count = ?, version = version + 1 WHERE id = 1 AND EXISTS (SELECT 1 FROM admin_changes WHERE id = ?)')
+    db.prepare(`UPDATE bingo_state SET word_count = ?, version = version + CASE
+        WHEN EXISTS (SELECT 1 FROM bingo_games g WHERE g.id = bingo_state.game_id AND g.status IN ('filling', 'playing')) THEN 0
+        WHEN ai_claim IS NOT NULL AND ai_claim_until > unixepoch('now') * 1000 THEN 0 ELSE 1 END
+      WHERE id = 1 AND EXISTS (SELECT 1 FROM admin_changes WHERE id = ?)`)
       .bind(next.wordCount, id),
   ]);
   if (!result[0]!.meta.changes) throw new BingoError(403, 'ADMIN_ONLY', '활성 운영자만 빙고 단어 수를 바꿀 수 있어요.');
@@ -283,7 +292,7 @@ async function mutate(db: D1Database, user: Actor, action: BingoAction, input: R
     const leader = waitingLeader(loaded);
     if (!leader || input.expectedTurnId !== leader) throw changed();
     if (leader === user.id) throw new BingoError(403, 'OWN_TURN', '내 차례는 넘길 수 없어요. 주제를 정해 주세요.');
-    if (!(time >= after(state.waiting_since))) throw new BingoError(409, 'SKIP_NOT_READY', '10분이 지나면 리더 차례를 넘길 수 있어요.');
+    if (!(time >= after(state.waiting_since, loaded))) throw new BingoError(409, 'SKIP_NOT_READY', '10분이 지나면 리더 차례를 넘길 수 있어요.');
     await commit(db, user, state.version, (guard, token) => passLead(db, guard, token, loaded, leader, `notification:bingo:lead:${state.version}`, at));
     return;
   }
@@ -326,7 +335,7 @@ async function mutate(db: D1Database, user: Actor, action: BingoAction, input: R
   if (action === 'start') {
     if (game.status !== 'filling') return;
     if (seats.length < BINGO_RULES.minPlayers) throw new BingoError(409, 'NOT_ENOUGH_PLAYERS', `판을 낸 사람이 ${BINGO_RULES.minPlayers}명은 있어야 시작할 수 있어요.`);
-    if (game.leader_id !== user.id && !(mine && time >= after(game.created_at))) throw new BingoError(403, 'CANNOT_START', '리더가 시작하거나, 판을 낸 사람이 10분 뒤에 시작할 수 있어요.');
+    if (game.leader_id !== user.id && !(mine && time >= after(game.created_at, loaded))) throw new BingoError(403, 'CANNOT_START', '리더가 시작하거나, 판을 낸 사람이 10분 뒤에 시작할 수 있어요.');
     await commit(db, user, state.version, (guard, token) => startStatements(db, guard, token, loaded, game, seats, at));
     return;
   }
@@ -338,7 +347,7 @@ async function mutate(db: D1Database, user: Actor, action: BingoAction, input: R
   if (action === 'skip') {
     if (!game.turn_id || input.expectedTurnId !== game.turn_id) throw changed();
     if (game.turn_id === user.id) throw new BingoError(403, 'OWN_TURN', '내 차례는 넘길 수 없어요. 단어를 골라 주세요.');
-    if (!(time >= after(game.turn_started_at))) throw new BingoError(409, 'SKIP_NOT_READY', '10분이 지나면 차례를 넘길 수 있어요.');
+    if (!(time >= after(game.turn_started_at, loaded))) throw new BingoError(409, 'SKIP_NOT_READY', '10분이 지나면 차례를 넘길 수 있어요.');
     const next = nextBingoTurn(seats, loaded.people.get(game.turn_id)?.username ?? '');
     if (!next) throw changed();
     if (plus) endBingoTurn(plus, game.turn_id);

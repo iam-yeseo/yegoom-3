@@ -71,7 +71,7 @@ afterAll(async () => { await mf.dispose(); });
 beforeEach(async () => {
   made.length = 0; asked.length = 0;
   await db.prepare('UPDATE bingo_state SET word_count = 50, leader_id = NULL, game_id = NULL, waiting_since = NULL, token = NULL, ai_claim = NULL, ai_request = NULL, ai_claim_until = NULL WHERE id = 1').run();
-  for (const table of ['bingo_boards', 'bingo_games']) await db.prepare(`DELETE FROM ${table}`).run();
+  for (const table of ['bingo_boards', 'bingo_games', 'game_switches']) await db.prepare(`DELETE FROM ${table}`).run();
   await db.prepare("DELETE FROM notifications").run().catch(() => {});
   await db.prepare('DELETE FROM users').run().catch(() => {});
   for (const [id, role] of [['min', 'player'], ['siwon', 'player'], ['yeseo', 'player'], ['admin', 'admin']] as const) {
@@ -293,6 +293,24 @@ describe('bingo: calling words', () => {
     // The game ran past midnight: the points belong to the moment the places were settled.
     await act('yeseo', 'call', { gameId, word: WORDS[14] }, Date.parse('2026-11-09T00:05:00+09:00'));
     expect((await scores(gameId)).map(row => row.week_start)).toEqual(['2026-11-09', '2026-11-09', '2026-11-09']);
+  });
+
+  it('counts a turn\'s ten minutes from when the game was switched back on', async () => {
+    const gameId = await seated(['min', 'siwon', 'yeseo']);
+    const resume = (at: number) => db.prepare(`INSERT INTO game_switches (game_id, enabled, updated_at, updated_by) VALUES ('bingo', 1, ?, 'admin')
+      ON CONFLICT(game_id) DO UPDATE SET updated_at = excluded.updated_at`).bind(new Date(at).toISOString()).run();
+    // Off for an hour, on again 61 minutes into min's turn: nobody could move meanwhile, so the wait starts over.
+    const back = NOW + 61 * MIN;
+    await resume(back);
+    expect((await read('siwon', back)).bingo).toMatchObject({ canSkip: false, skipAvailableAt: new Date(back + BINGO_RULES.skipAfterMs).toISOString() });
+    await rejects(act('siwon', 'skip', { gameId, expectedTurnId: 'min' }, back + 9 * MIN), 409, 'SKIP_NOT_READY');
+    const skipped = await act('siwon', 'skip', { gameId, expectedTurnId: 'min' }, back + BINGO_RULES.skipAfterMs);
+    expect(skipped.bingo.game!.turn!.id).toBe('siwon');
+    // A turn that began after the switch keeps its own clock.
+    expect(skipped.bingo.skipAvailableAt).toBe(new Date(back + 2 * BINGO_RULES.skipAfterMs).toISOString());
+    // A game still off has no resume time: its moves are refused before they get here.
+    await db.prepare("UPDATE game_switches SET enabled = 0 WHERE game_id = 'bingo'").run();
+    expect((await read('min', back + BINGO_RULES.skipAfterMs)).bingo.skipAvailableAt).toBe(new Date(back + 2 * BINGO_RULES.skipAfterMs).toISOString());
   });
 
   it('lets another seated player pass a turn that has waited ten minutes', async () => {
@@ -530,6 +548,34 @@ describe('bingo: word count set by administrators', () => {
     await act('min', 'cancel', { gameId: opened.bingo.game!.id });
     await rejects(act('siwon', 'create', { requestId: rid('manual-30'), topic: '과일', lines: 3, words: WORDS }), 400, 'INVALID_WORDS');
     expect((await act('siwon', 'create', { requestId: rid('manual-30b'), topic: '과일', lines: 3, words: WORDS.slice(0, 30) })).bingo.game!.words).toHaveLength(30);
+  });
+
+  it('leaves a game under way alone: moves made against the board before the change still count', async () => {
+    const gameId = await seated(['min', 'siwon', 'yeseo']);
+    const before = await read('siwon');
+    expect(before.bingo.game!.status).toBe('playing');
+    await saveAdminBingoConfig(d1(), grant, { wordCount: 30 }, NOW);
+    const after = await read('siwon');
+    expect(after.version).toBe(before.version);
+    expect(after.bingo.game!.words).toHaveLength(BINGO_RULES.words);
+    // A skip that names the version read before the change is not refused as stale.
+    const late = NOW + BINGO_RULES.skipAfterMs;
+    const skipped = await act('siwon', 'skip', { gameId, expectedTurnId: 'min', expectedVersion: before.version }, late);
+    expect(skipped.bingo.game!.turn!.id).toBe('siwon');
+    // The new count is in place for the next game, and every screen re-reads when this one moves on.
+    expect(skipped.version).toBeGreaterThan(before.version);
+    expect(skipped.bingo.wordCount).toBe(30);
+  });
+
+  it('does not move the version while words are being made for a new game', async () => {
+    const before = await read();
+    await db.prepare("UPDATE bingo_state SET ai_claim = 'claim', ai_request = 'request', ai_claim_until = unixepoch('now') * 1000 + 60000 WHERE id = 1").run();
+    await saveAdminBingoConfig(d1(), grant, { wordCount: 30 }, NOW);
+    expect((await read()).version).toBe(before.version);
+    // A claim that ran out no longer holds the version.
+    await db.prepare("UPDATE bingo_state SET ai_claim_until = unixepoch('now') * 1000 - 1 WHERE id = 1").run();
+    await saveAdminBingoConfig(d1(), grant, { wordCount: 40 }, NOW);
+    expect((await read()).version).toBe(before.version + 1);
   });
 
   it('accepts only whole counts in range, and only from a signed-in administrator', async () => {

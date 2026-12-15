@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SWITCH_GAMES, blockedWhileOff, isSwitchGame, switchGameForPath, switchGameName } from '../shared/game-switches';
+import { sinceResume } from '../worker/game-switches';
+import { SWITCHES, SWITCH_GAMES, SWITCH_SHOP, blockedWhileOff, isSwitchGame, isSwitchId, switchGameForPath, switchGameName, switchShopForPath } from '../shared/game-switches';
 
 describe('game on/off switches', () => {
   it('lists every game once, with the name the home screen shows', () => {
@@ -33,7 +34,34 @@ describe('game on/off switches', () => {
       ['/api/bungeo', 'GET'],
       ['/api/freethrow', 'GET'], ['/api/vault', 'GET'], ['/api/bingo', 'HEAD'],
       ['/api/freethrow/finish', 'POST'], ['/api/santa/finish', 'POST'], ['/api/subway/finish', 'POST'], ['/api/arcade/curling/finish', 'POST'],
-      ['/api/mystery/actions', 'POST'], ['/api/mystery/keep', 'POST'], ['/api/shop/lotto', 'POST'], ['/play/claw', 'POST'],
+      ['/api/mystery/actions', 'POST'], ['/api/mystery/keep', 'POST'], ['/play/claw', 'POST'],
     ] as const) expect(blockedWhileOff(path, method), path).toBeNull();
+  });
+
+  it('switches what the shop sells apart from the games: no new purchase, but a bought ticket can still be scratched', () => {
+    expect(SWITCH_SHOP.map(item => item.id)).toEqual(['lotto', 'speetto', 'slot', 'tag']);
+    expect(new Set(SWITCHES.map(item => item.id)).size).toBe(SWITCH_GAMES.length + SWITCH_SHOP.length);
+    expect(switchGameName('tag')).toBe('별명 태그 뽑기');
+    for (const id of ['lotto', 'speetto', 'slot', 'tag']) { expect(isSwitchId(id), id).toBe(true); expect(isSwitchGame(id), id).toBe(false); }
+    for (const other of ['shop', 'stock', 'wake', '', null]) expect(isSwitchId(other)).toBe(false);
+    for (const [path, product] of [['/api/shop/lotto', 'lotto'], ['/api/shop/speetto', 'speetto'], ['/api/shop/speetto/reveal', 'speetto'],
+      ['/api/shop/slot', 'slot'], ['/api/shop/tag', 'tag'], ['/shop/tag/inventory', 'tag']] as const) expect(switchShopForPath(path), path).toBe(product);
+    // 쿠지 is a game with its own switch; wearing or evolving a tag is not a purchase.
+    for (const path of ['/api/shop/kuji', '/api/shop', '/api/me/nickname-tag/evolve', '/api/lotto', '/api/shop/lottox']) expect(switchShopForPath(path), path).toBeNull();
+    for (const path of ['/api/shop/lotto', '/api/shop/speetto', '/api/shop/slot', '/api/shop/tag']) {
+      expect(blockedWhileOff(path, 'POST'), path).toBe(path.slice(10));
+      expect(blockedWhileOff(path, 'GET'), path).toBeNull();
+    }
+    expect(blockedWhileOff('/api/shop/kuji', 'POST')).toBe('kuji');
+    for (const path of ['/api/shop/speetto/reveal', '/api/me/nickname-tag', '/api/me/nickname-tag/discard', '/api/me/nickname-tag/evolve']) expect(blockedWhileOff(path, 'POST'), path).toBeNull();
+  });
+
+  it('counts a turn wait from the moment the game was switched back on, when that is later', () => {
+    const start = Date.parse('2026-12-15T03:00:00Z');
+    expect(sinceResume(start, null)).toBe(start);
+    expect(sinceResume(start, undefined)).toBe(start);
+    expect(sinceResume(start, '2026-12-15T02:00:00.000Z')).toBe(start);
+    expect(sinceResume(start, '2026-12-15T04:30:00.000Z')).toBe(Date.parse('2026-12-15T04:30:00Z'));
+    expect(sinceResume(start, 'not a time')).toBe(start);
   });
 });

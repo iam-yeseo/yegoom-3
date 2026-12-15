@@ -1,29 +1,32 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { NOTIFICATION_RULES } from "../../shared/notifications";
 import { ADMIN_LIMITS, type AdminBingoConfig, type AdminChange, type AdminClawConfig, type AdminGameSettings, type AdminState, type PredictionRules } from "../../shared/admin";
-import { GAME_RULES } from "../../shared/balance";
-import { SWITCH_GAMES, isSwitchGame, switchGameName, type GameSwitches, type SwitchGame } from "../../shared/game-switches";
+import { SWITCH_GAMES, SWITCH_SHOP, isSwitchGame, isSwitchId, switchGameName, type GameSwitches, type SwitchId } from "../../shared/game-switches";
 import { scoreThresholdLabel, validatePredictionRules } from "../../shared/game-settings";
 import type { GameId } from "../../shared/types";
-import { Character, Segmented, honorific } from "../components/UI";
+import { SectionTitle, Segmented, art, artSrc, honorific, useDisplayNameLookup } from "../components/UI";
 import { formatDateTime, formatTime, formatTimeSeconds } from "../format";
+import { chipStyle, gameRows, useSoloRows, type ChipKind, type GameRow, type HomeData } from "./Home";
 import "../admin.css";
 
-interface Props {
-  state: AdminState | null;
-  loading: boolean;
-  error: string | null;
-  onReload: () => void;
+type Go = (path: string) => void;
+/** What the operator's tools on each tab save through. Every save answers with the whole operating state. */
+export interface AdminActions {
   onSaveGame: (id: GameId, rules: PredictionRules, effectiveFrom: string) => Promise<void>;
   onSaveClaw: (config: AdminClawConfig) => Promise<void>;
   onSaveBingo: (config: AdminBingoConfig) => Promise<void>;
-  onSaveSwitch: (game: SwitchGame, enabled: boolean) => Promise<void>;
+  onSaveSwitch: (id: SwitchId, enabled: boolean) => Promise<void>;
   /** reason null removes the holiday. */
   onSaveHoliday: (date: string, reason: string | null) => Promise<void>;
   onSetStockAi: (setting: { enabled?: boolean; provider?: "anthropic" | "openai" }) => Promise<void>;
   onHideStockNews: (id: string, hidden: boolean) => Promise<void>;
-  onSendNotice: (notice: { title: string; body: string }) => Promise<void>;
-  onPlayClaw: () => void;
+}
+type Props = AdminActions;
+interface Loaded {
+  state: AdminState | null;
+  loading: boolean;
+  error: string | null;
+  onReload: () => void;
   preview?: boolean;
 }
 const names: Record<GameId, string> = { wake: "기상시간", offwork: "퇴근시간", luck: "행운 점수" };
@@ -168,28 +171,78 @@ function PredictionForm({ game, today, tomorrow, disabled, onSave }: {
   </form>;
 }
 
-function PredictionCard({ game, state, disabled, onSave }: { game: AdminGameSettings; state: AdminState; disabled: boolean; onSave: Props["onSaveGame"] }) {
-  const [open, setOpen] = useState(false);
-  const panel = useId();
-  return <section className={`card admin-game-card admin-game-${game.id}`} aria-label={`${names[game.id]} 운영 설정`}>
-    <button className="admin-card-toggle" type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(value => !value)}>
-      <span className="admin-card-art"><Character username={GAME_RULES[game.id].author} /></span>
-      <span className="admin-card-title"><strong>{names[game.id]}</strong><span>{formatTime(game.rules.deadline)} 마감 · 참여 {game.rules.participationGold}G</span></span>
-      <span className="admin-card-chevron" aria-hidden="true">{open ? "−" : "+"}</span>
-    </button>
-    <div className="admin-card-badges"><span className={`pill ${game.rules.enabled ? "mint" : "muted"}`}>{game.rules.enabled ? "오늘 운영" : "오늘은 쉬어요"}</span>{game.scheduledRules && <span className="pill lavender">내일 변경 예정</span>}</div>
-    <div id={panel} hidden={!open}><PredictionForm game={game} today={state.today} tomorrow={state.tomorrow} disabled={disabled} onSave={onSave} /></div>
-  </section>;
+/** On/off switches save the moment they are flipped, one at a time. */
+function useSwitches(switches: GameSwitches | undefined, onSave: Props["onSaveSwitch"]) {
+  const [saving, setSaving] = useState<SwitchId | null>(null);
+  const [failed, setFailed] = useState<{ id: SwitchId; message: string } | null>(null);
+  const pending = useRef(false);
+  async function flip(id: SwitchId) {
+    if (pending.current || !switches) return;
+    pending.current = true; setSaving(id); setFailed(null);
+    try { await onSave(id, !switches[id]); }
+    catch (cause) { setFailed({ id, message: explain(cause) }); }
+    finally { pending.current = false; setSaving(null); }
+  }
+  return { switches, saving, failed, flip };
+}
+type SwitchControl = ReturnType<typeof useSwitches>;
+function SwitchButton({ id, control, disabled, shop = false }: { id: SwitchId; control: SwitchControl; disabled: boolean; shop?: boolean }) {
+  if (!control.switches) return null;
+  const on = control.switches[id];
+  return <button className="admin-switch" type="button" role="switch" aria-checked={on} aria-label={`${switchGameName(id)} ${shop ? "판매" : "운영"}`}
+    disabled={disabled || control.saving !== null} onClick={() => void control.flip(id)}>
+    <i aria-hidden="true" /><b>{control.saving === id ? "저장 중…" : shop ? on ? "판매 중" : "쉬는 중" : on ? "켜짐" : "꺼짐"}</b>
+  </button>;
 }
 
-const clawExplanation = "플레이어마다 넣은 코인을 세어, 정한 횟수째 판에 강집게(100%)가 나와요. 강집게가 나오거나 인형을 뽑으면 처음부터 다시 세요. 나머지 판은 약집게 힘으로 잡고, 매 판 ±10% 흔들려요. 결과는 이 힘으로 돌린 물리 시뮬레이션이 정해요. 1로 두면 항상 강집게예요. 이 설정은 플레이어에게 보이지 않아요.";
-function ClawCard({ config, disabled, onSave, onPlay }: { config: AdminClawConfig; disabled: boolean; onSave: Props["onSaveClaw"]; onPlay: () => void }) {
+interface RowInfo extends Pick<GameRow, "name" | "icon" | "image" | "sub"> {
+  /** Where the game opens; a row without one cannot be opened. */
+  path?: string;
+  chip?: ChipKind;
+  /** A drawing of its own instead of a picture. */
+  art?: ReactNode;
+}
+/** One game on the operator's list: open it, switch it, and (where it has any) change its settings underneath. */
+function AdminRow({ row, label = row.name, go, side, error, summary, children }: {
+  row: RowInfo; go: Go; side?: ReactNode; error?: string; summary?: string; children?: ReactNode;
+  /** The short name its settings are known by, when the row's title is longer. */
+  label?: string;
+}) {
   const [open, setOpen] = useState(false);
+  const panel = useId();
+  const body = <>
+    <span className="game-row-icon" style={{ background: row.image?.tint ?? art[row.icon].tint }}>
+      {row.art ?? <img className="character" src={row.image?.src ?? artSrc(row.icon)} alt=""
+        onError={event => { const fallback = artSrc(row.icon); if (!event.currentTarget.src.endsWith(fallback)) event.currentTarget.src = fallback; }} />}
+    </span>
+    <span className="game-row-text"><strong>{row.name}</strong><small>{row.sub}</small></span>
+  </>;
+  return <section className="card admin-row" aria-label={`${label} 운영 설정`}>
+    <div className="admin-row-main">
+      {row.path ? <button className="admin-row-open" type="button" onClick={() => go(row.path!)}>{body}</button> : <div className="admin-row-open">{body}</div>}
+      {side && <div className="admin-row-side">{side}</div>}
+    </div>
+    {error && <p className="admin-form-error admin-row-error" role="alert">{error}</p>}
+    {children && <>
+      <button className="admin-card-toggle" type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(value => !value)}>
+        <span>{summary}</span><span className="admin-card-chevron" aria-hidden="true">{open ? "−" : "+"}</span>
+      </button>
+      <div id={panel} hidden={!open}>{children}</div>
+    </>}
+  </section>;
+}
+function Chip({ kind }: { kind: ChipKind }) {
+  const [label, background, color] = chipStyle(kind);
+  return <span className="chip" style={{ background, color }}>{label}</span>;
+}
+
+const clawExplanation = "플레이어마다 넣은 코인을 세어, 정한 횟수째 판에 강집게(100%)가 나와요. 강집게가 나오거나 캐릭터를 뽑으면 처음부터 다시 세요. 나머지 판은 약집게 힘으로 잡고, 매 판 ±10% 흔들려요. 결과는 이 힘으로 돌린 물리 시뮬레이션이 정해요. 1로 두면 항상 강집게예요. 이 설정은 플레이어에게 보이지 않아요.";
+function ClawPanel({ config, disabled, onSave, onPlay }: { config: AdminClawConfig; disabled: boolean; onSave: Props["onSaveClaw"]; onPlay: () => void }) {
   const [draft, setDraft] = useState(config);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const dirty = useRef(false); const pending = useRef(false); const panel = useId();
+  const dirty = useRef(false); const pending = useRef(false);
   useEffect(() => { if (!dirty.current) setDraft(config); }, [config.payoutEvery, config.weakPickup, config.weakCarry]);
   function change(next: AdminClawConfig) { dirty.current = true; setDraft(next); setError(""); setMessage(""); }
   async function save(event: FormEvent) {
@@ -199,37 +252,30 @@ function ClawCard({ config, disabled, onSave, onPlay }: { config: AdminClawConfi
     catch (cause) { setError(explain(cause)); }
     finally { pending.current = false; setSaving(false); }
   }
-  return <section className="card admin-claw-card" aria-label="인형뽑기 운영 설정">
-    <button className="admin-card-toggle" type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(value => !value)}>
-      <span className="admin-card-art"><Character artKey="cat" /></span><span className="admin-card-title"><strong>인형뽑기</strong><span>집게 힘 설정과 운영자 플레이</span></span><span className="admin-card-chevron" aria-hidden="true">{open ? "−" : "+"}</span>
-    </button>
-    <div className="admin-card-badges"><span className="pill peach">다음 플레이부터 적용</span></div>
-    <div id={panel} hidden={!open}>
-      <form className="admin-claw-form" aria-label="인형뽑기 집게 힘 설정" onSubmit={save} aria-busy={saving}>
-        <p className="admin-claw-explanation">{clawExplanation}</p>
-        <fieldset className="admin-fieldset" disabled={disabled || saving}>
-          <legend className="sr-only">집게 힘</legend>
-          <label className="admin-range"><span>강집게 주기 <output>{draft.payoutEvery}판마다</output></span><input type="range" min={ADMIN_LIMITS.payoutEvery[0]} max={ADMIN_LIMITS.payoutEvery[1]} step="1" value={draft.payoutEvery} aria-label="강집게 주기" onChange={event => change({ ...draft, payoutEvery: Number(event.target.value) })} /><small>{ADMIN_LIMITS.payoutEvery[0]}판마다 <span>{ADMIN_LIMITS.payoutEvery[1]}판마다</span></small></label>
-          <label className="admin-range"><span>약집게 들어 올리는 힘 <output>{Math.round(draft.weakPickup * 100)}%</output></span><input type="range" min={ADMIN_LIMITS.weakPowerPercent[0]} max={ADMIN_LIMITS.weakPowerPercent[1]} step="1" value={Math.round(draft.weakPickup * 100)} aria-label="약집게 들어 올리는 힘" onChange={event => change({ ...draft, weakPickup: Number(event.target.value) / 100 })} /><small>{ADMIN_LIMITS.weakPowerPercent[0]}% <span>{ADMIN_LIMITS.weakPowerPercent[1]}%</span></small></label>
-          <label className="admin-range"><span>약집게 옮기는 힘 <output>{Math.round(draft.weakCarry * 100)}%</output></span><input type="range" min={ADMIN_LIMITS.weakPowerPercent[0]} max={ADMIN_LIMITS.weakPowerPercent[1]} step="1" value={Math.round(draft.weakCarry * 100)} aria-label="약집게 옮기는 힘" onChange={event => change({ ...draft, weakCarry: Number(event.target.value) / 100 })} /><small>{ADMIN_LIMITS.weakPowerPercent[0]}% <span>{ADMIN_LIMITS.weakPowerPercent[1]}%</span></small></label>
-        </fieldset>
-        {error && <p className="admin-form-error" role="alert">{error}</p>}
-        {message && <p className="admin-form-success" role="status">{message}</p>}
-        <button className="primary-button admin-save" type="submit" disabled={disabled || saving}>{saving ? "저장 중…" : "집게 힘 저장"}</button>
-      </form>
-      <div className="admin-claw-play"><p>운영자 기계는 코인 없이 플레이해요.<br />골드와 점수 보상은 없어요.</p><button className="secondary-button" type="button" onClick={onPlay}>운영자 기계 플레이</button></div>
-    </div>
-  </section>;
+  return <>
+    <form className="admin-claw-form" aria-label="캐릭터 뽑기 집게 힘 설정" onSubmit={save} aria-busy={saving}>
+      <p className="admin-claw-explanation">{clawExplanation}</p>
+      <fieldset className="admin-fieldset" disabled={disabled || saving}>
+        <legend className="sr-only">집게 힘</legend>
+        <label className="admin-range"><span>강집게 주기 <output>{draft.payoutEvery}판마다</output></span><input type="range" min={ADMIN_LIMITS.payoutEvery[0]} max={ADMIN_LIMITS.payoutEvery[1]} step="1" value={draft.payoutEvery} aria-label="강집게 주기" onChange={event => change({ ...draft, payoutEvery: Number(event.target.value) })} /><small>{ADMIN_LIMITS.payoutEvery[0]}판마다 <span>{ADMIN_LIMITS.payoutEvery[1]}판마다</span></small></label>
+        <label className="admin-range"><span>약집게 들어 올리는 힘 <output>{Math.round(draft.weakPickup * 100)}%</output></span><input type="range" min={ADMIN_LIMITS.weakPowerPercent[0]} max={ADMIN_LIMITS.weakPowerPercent[1]} step="1" value={Math.round(draft.weakPickup * 100)} aria-label="약집게 들어 올리는 힘" onChange={event => change({ ...draft, weakPickup: Number(event.target.value) / 100 })} /><small>{ADMIN_LIMITS.weakPowerPercent[0]}% <span>{ADMIN_LIMITS.weakPowerPercent[1]}%</span></small></label>
+        <label className="admin-range"><span>약집게 옮기는 힘 <output>{Math.round(draft.weakCarry * 100)}%</output></span><input type="range" min={ADMIN_LIMITS.weakPowerPercent[0]} max={ADMIN_LIMITS.weakPowerPercent[1]} step="1" value={Math.round(draft.weakCarry * 100)} aria-label="약집게 옮기는 힘" onChange={event => change({ ...draft, weakCarry: Number(event.target.value) / 100 })} /><small>{ADMIN_LIMITS.weakPowerPercent[0]}% <span>{ADMIN_LIMITS.weakPowerPercent[1]}%</span></small></label>
+      </fieldset>
+      {error && <p className="admin-form-error" role="alert">{error}</p>}
+      {message && <p className="admin-form-success" role="status">{message}</p>}
+      <button className="primary-button admin-save" type="submit" disabled={disabled || saving}>{saving ? "저장 중…" : "집게 힘 저장"}</button>
+    </form>
+    <div className="admin-claw-play"><p>운영자 기계는 코인 없이 플레이해요.<br />골드와 점수 보상은 없어요.</p><button className="secondary-button" type="button" onClick={onPlay}>운영자 기계 플레이</button></div>
+  </>;
 }
 
 const bingoExplanation = "리더가 빙고를 열 때 AI가 만드는(또는 리더가 직접 적는) 단어 수예요. 모두 그중 25개를 골라 판을 채우니, 적을수록 판이 서로 비슷해지고 많을수록 겹치는 단어가 줄어요. 이미 열린 판은 그대로예요.";
-function BingoCard({ config, disabled, onSave }: { config: AdminBingoConfig; disabled: boolean; onSave: Props["onSaveBingo"] }) {
-  const [open, setOpen] = useState(false);
+function BingoPanel({ config, disabled, onSave }: { config: AdminBingoConfig; disabled: boolean; onSave: Props["onSaveBingo"] }) {
   const [draft, setDraft] = useState(config);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const dirty = useRef(false); const pending = useRef(false); const panel = useId();
+  const dirty = useRef(false); const pending = useRef(false);
   const [minimum, maximum] = ADMIN_LIMITS.bingoWords;
   useEffect(() => { if (!dirty.current) setDraft(config); }, [config.wordCount]);
   function change(next: AdminBingoConfig) { dirty.current = true; setDraft(next); setError(""); setMessage(""); }
@@ -240,69 +286,23 @@ function BingoCard({ config, disabled, onSave }: { config: AdminBingoConfig; dis
     catch (cause) { setError(explain(cause)); }
     finally { pending.current = false; setSaving(false); }
   }
-  return <section className="card admin-claw-card" aria-label="빙고 운영 설정">
-    <button className="admin-card-toggle" type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(value => !value)}>
-      <span className="admin-card-art"><Character artKey="axolotl" /></span><span className="admin-card-title"><strong>빙고 플러스</strong><span>AI가 만드는 단어 수 {config.wordCount}개</span></span><span className="admin-card-chevron" aria-hidden="true">{open ? "−" : "+"}</span>
-    </button>
-    <div className="admin-card-badges"><span className="pill peach">다음 판부터 적용</span></div>
-    <div id={panel} hidden={!open}>
-      <form className="admin-claw-form" aria-label="빙고 단어 수 설정" onSubmit={save} aria-busy={saving}>
-        <p className="admin-claw-explanation">{bingoExplanation}</p>
-        <fieldset className="admin-fieldset" disabled={disabled || saving}>
-          <legend className="sr-only">빙고 단어 수</legend>
-          <label className="admin-range"><span>단어 생성 개수 <output>{draft.wordCount}개</output></span><input type="range" min={minimum} max={maximum} step="1" value={draft.wordCount} aria-label="빙고 단어 생성 개수" onChange={event => change({ wordCount: Number(event.target.value) })} /><small>{minimum}개 <span>{maximum}개</span></small></label>
-        </fieldset>
-        {error && <p className="admin-form-error" role="alert">{error}</p>}
-        {message && <p className="admin-form-success" role="status">{message}</p>}
-        <button className="primary-button admin-save" type="submit" disabled={disabled || saving}>{saving ? "저장 중…" : "단어 수 저장"}</button>
-      </form>
-    </div>
-  </section>;
-}
-
-/** On/off for every game outside the prediction games. A switch saves the moment it is flipped. */
-function SwitchCard({ switches, disabled, onSave }: { switches: GameSwitches; disabled: boolean; onSave: Props["onSaveSwitch"] }) {
-  const [open, setOpen] = useState(false);
-  const [saving, setSaving] = useState<SwitchGame | null>(null);
-  const [error, setError] = useState("");
-  const pending = useRef(false); const panel = useId();
-  const off = SWITCH_GAMES.filter(game => !switches[game.id]);
-  async function flip(game: SwitchGame) {
-    if (pending.current) return;
-    pending.current = true; setSaving(game); setError("");
-    try { await onSave(game, !switches[game]); }
-    catch (cause) { setError(explain(cause)); }
-    finally { pending.current = false; setSaving(null); }
-  }
-  return <section className="card admin-claw-card admin-switch-card" aria-label="게임 켜기·끄기">
-    <button className="admin-card-toggle" type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(value => !value)}>
-      <span className="admin-card-art"><Character artKey="bunny" /></span><span className="admin-card-title"><strong>게임 켜기·끄기</strong><span>{off.length ? `쉬는 중: ${off.map(game => game.name).join(", ")}` : "모든 게임 운영 중"}</span></span><span className="admin-card-chevron" aria-hidden="true">{open ? "−" : "+"}</span>
-    </button>
-    <div className="admin-card-badges"><span className="pill peach">바로 적용</span>{off.length > 0 && <span className="pill lavender">{off.length}개 쉬는 중</span>}</div>
-    <div id={panel} hidden={!open}>
-      <p className="admin-claw-explanation">끄면 홈에 "쉬는 중"으로 보이고 새 판을 시작할 수 없어요. 이미 시작한 판은 끝까지 마칠 수 있어요. 금고 털기는 꺼 둔 동안 열릴 차례였던 금고를 건너뛰어요. 예측 게임은 위쪽 카드의 "게임 운영"에서 날짜별로 켜고 꺼요.</p>
-      <ul className="admin-holiday-list admin-switch-list" aria-label="게임별 운영 상태">
-        {SWITCH_GAMES.map(game => <li key={game.id}>
-          <span>{game.name}</span>
-          <button className="admin-switch" type="button" role="switch" aria-checked={switches[game.id]} aria-label={`${game.name} 운영`}
-            disabled={disabled || saving !== null} onClick={() => void flip(game.id)}>
-            <i aria-hidden="true" /><b>{saving === game.id ? "저장 중…" : switches[game.id] ? "켜짐" : "꺼짐"}</b>
-          </button>
-        </li>)}
-      </ul>
-      {error && <p className="admin-form-error" role="alert">{error}</p>}
-    </div>
-  </section>;
+  return <form className="admin-claw-form" aria-label="빙고 단어 수 설정" onSubmit={save} aria-busy={saving}>
+    <p className="admin-claw-explanation">{bingoExplanation}</p>
+    <fieldset className="admin-fieldset" disabled={disabled || saving}>
+      <legend className="sr-only">빙고 단어 수</legend>
+      <label className="admin-range"><span>단어 생성 개수 <output>{draft.wordCount}개</output></span><input type="range" min={minimum} max={maximum} step="1" value={draft.wordCount} aria-label="빙고 단어 생성 개수" onChange={event => change({ wordCount: Number(event.target.value) })} /><small>{minimum}개 <span>{maximum}개</span></small></label>
+    </fieldset>
+    {error && <p className="admin-form-error" role="alert">{error}</p>}
+    {message && <p className="admin-form-success" role="status">{message}</p>}
+    <button className="primary-button admin-save" type="submit" disabled={disabled || saving}>{saving ? "저장 중…" : "단어 수 저장"}</button>
+  </form>;
 }
 
 function record(value: unknown): Record<string, unknown> { return value !== null && typeof value === "object" ? value as Record<string, unknown> : {}; }
 function gameForTarget(target: string): GameId | null {
   return (["wake", "offwork", "luck"] as const).find(id => target === id || target === `game:${id}` || target === `game/${id}`) ?? null;
 }
-function targetName(target: string): string {
-  const game = target.startsWith("switch:") ? target.slice(7) : null;
-  return isSwitchGame(game) ? switchGameName(game) : target;
-}
+const switchOf = (target: string) => { const id = target.startsWith("switch:") ? target.slice(7) : null; return isSwitchId(id) ? id : null; };
 function changeSummary(change: AdminChange): string[] {
   const before = record(change.before); const after = record(change.after); const game = gameForTarget(change.target);
   const rows: string[] = [];
@@ -322,16 +322,17 @@ function changeSummary(change: AdminChange): string[] {
   } else if (change.target === "bingo") {
     add("wordCount", "단어 생성 개수", value => `${value ?? "—"}개`);
   } else if (change.target.startsWith("switch:")) {
-    add("enabled", "운영", value => value === true ? "켜짐" : value === false ? "꺼짐" : "—");
+    const id = switchOf(change.target);
+    add("enabled", id && !isSwitchGame(id) ? "판매" : "운영", value => value === true ? "켜짐" : value === false ? "꺼짐" : "—");
   }
   return rows.length ? rows : ["적용 설정을 저장했어요."];
 }
 function Changes({ changes }: { changes: AdminChange[] }) {
   return <section className="admin-changes" aria-label="최근 변경 기록"><h2>최근 변경 기록</h2>
     {changes.length ? <ol>{changes.map(change => {
-      const game = gameForTarget(change.target); const summary = changeSummary(change);
+      const game = gameForTarget(change.target); const summary = changeSummary(change); const id = switchOf(change.target);
       return <li className="card" key={change.id}>
-        <div className="admin-change-heading"><strong>{game ? names[game] : change.target === "claw" ? "인형뽑기" : change.target === "bingo" ? "빙고 플러스" : targetName(change.target)}</strong><time dateTime={change.createdAt}>{formatDateTime(change.createdAt)}</time></div>
+        <div className="admin-change-heading"><strong>{game ? names[game] : change.target === "claw" ? "캐릭터 뽑기" : change.target === "bingo" ? "빙고 플러스" : id ? switchGameName(id) : change.target}</strong><time dateTime={change.createdAt}>{formatDateTime(change.createdAt)}</time></div>
         <p className="admin-change-by">{honorific(change.adminName)} · {change.effectiveFrom.length === 10 ? `${shortDate(change.effectiveFrom)}부터 적용` : change.target.startsWith("switch:") ? "바로 적용" : "다음 플레이부터 적용"}</p>
         <ul>{summary.map((line, index) => <li key={index}>{line}</li>)}</ul>
       </li>;
@@ -341,96 +342,179 @@ function Changes({ changes }: { changes: AdminChange[] }) {
 
 /** Temporary market holidays (elections, temporary public holidays). Upcoming
  * news and price events are never shown here (docs/plan-stock.md §1-2). */
-function MarketHolidayCard({ state, disabled, onSave }: { state: AdminState; disabled: boolean; onSave: Props["onSaveHoliday"] }) {
-  const [open, setOpen] = useState(false);
+function MarketHolidayPanel({ state, disabled, onSave }: { state: AdminState; disabled: boolean; onSave: Props["onSaveHoliday"] }) {
   const [date, setDate] = useState(state.tomorrow);
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const panel = useId();
   async function run(action: () => Promise<void>, done: string) {
     if (saving) return;
     setSaving(true); setError(""); setMessage("");
     try { await action(); setMessage(done); } catch (cause) { setError(explain(cause)); } finally { setSaving(false); }
   }
-  return <section className="card admin-claw-card admin-holiday-card" aria-label="주식 시장 임시 휴장일">
-    <button className="admin-card-toggle" type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(value => !value)}>
-      <span className="admin-card-art"><Character artKey="moon" /></span><span className="admin-card-title"><strong>주식 시장 휴장일</strong><span>주말·공휴일 말고 쉬는 날 추가</span></span><span className="admin-card-chevron" aria-hidden="true">{open ? "−" : "+"}</span>
-    </button>
-    <div className="admin-card-badges"><span className="pill peach">{state.marketHolidays.length ? `예정 ${state.marketHolidays.length}일` : "예정 없음"}</span></div>
-    <div id={panel} hidden={!open}>
-      <ul className="admin-holiday-list">
-        {state.marketHolidays.map(holiday => <li key={holiday.date}><span>{shortDate(holiday.date)} · {holiday.reason}</span>
-          <button className="text-button" type="button" disabled={disabled || saving} onClick={() => void run(() => onSave(holiday.date, null), "휴장일을 지웠어요.")}>지우기</button></li>)}
-      </ul>
-      <form className="admin-holiday-form" aria-label="휴장일 추가" onSubmit={(event: FormEvent) => { event.preventDefault(); void run(async () => { await onSave(date, reason.trim()); setReason(""); }, "휴장일을 추가했어요."); }}>
-        <fieldset className="admin-fieldset" disabled={disabled || saving}>
-          <label className="admin-field"><span>날짜</span><input type="date" required min={state.today} value={date} onChange={event => setDate(event.target.value)} /></label>
-          <label className="admin-field"><span>이유</span><input type="text" required maxLength={20} placeholder="예: 선거일" value={reason} onChange={event => setReason(event.target.value)} /></label>
-        </fieldset>
-        <p className="admin-claw-explanation">이미 장이 열린 날(오늘 9시 이후)은 바꿀 수 없어요. 앞으로의 뉴스와 가격 사건은 운영자도 볼 수 없어요.</p>
-        {error && <p className="admin-form-error" role="alert">{error}</p>}
-        {message && <p className="admin-form-success" role="status">{message}</p>}
-        <button className="primary-button admin-save" type="submit" disabled={disabled || saving || !reason.trim()}>{saving ? "저장 중…" : "휴장일 추가"}</button>
-      </form>
-    </div>
-  </section>;
+  return <div className="admin-panel" role="group" aria-label="주식 시장 임시 휴장일">
+    <h3>임시 휴장일 <small>주말·공휴일 말고 쉬는 날</small></h3>
+    {state.marketHolidays.length > 0 && <ul className="admin-holiday-list">
+      {state.marketHolidays.map(holiday => <li key={holiday.date}><span>{shortDate(holiday.date)} · {holiday.reason}</span>
+        <button className="text-button" type="button" disabled={disabled || saving} onClick={() => void run(() => onSave(holiday.date, null), "휴장일을 지웠어요.")}>지우기</button></li>)}
+    </ul>}
+    <form className="admin-holiday-form" aria-label="휴장일 추가" onSubmit={(event: FormEvent) => { event.preventDefault(); void run(async () => { await onSave(date, reason.trim()); setReason(""); }, "휴장일을 추가했어요."); }}>
+      <fieldset className="admin-fieldset" disabled={disabled || saving}>
+        <label className="admin-field"><span>날짜</span><input type="date" required min={state.today} value={date} onChange={event => setDate(event.target.value)} /></label>
+        <label className="admin-field"><span>이유</span><input type="text" required maxLength={20} placeholder="예: 선거일" value={reason} onChange={event => setReason(event.target.value)} /></label>
+      </fieldset>
+      <p className="admin-claw-explanation">이미 장이 열린 날(오늘 9시 이후)은 바꿀 수 없어요.</p>
+      {error && <p className="admin-form-error" role="alert">{error}</p>}
+      {message && <p className="admin-form-success" role="status">{message}</p>}
+      <button className="primary-button admin-save" type="submit" disabled={disabled || saving || !reason.trim()}>{saving ? "저장 중…" : "휴장일 추가"}</button>
+    </form>
+  </div>;
 }
 
 const engineName = { openai: "OpenAI", anthropic: "Claude" } as const;
 const dollars = (micro: number) => `$${(micro / 1_000_000).toFixed(2)}`;
+const aiStatus = (ai: AdminState["stock"]["ai"]) => !ai.enabled ? "AI 뉴스 꺼짐" : !ai.keyConfigured ? `${engineName[ai.provider]} 키 없음 · 템플릿` : `${engineName[ai.provider]} 사용 중`;
 /** AI news switch, spend, and hiding already-published articles (§8-6). */
-function StockNewsCard({ state, disabled, onSetAi, onHide }: { state: AdminState; disabled: boolean; onSetAi: Props["onSetStockAi"]; onHide: Props["onHideStockNews"] }) {
-  const [open, setOpen] = useState(false);
+function StockNewsPanel({ state, disabled, onSetAi, onHide }: { state: AdminState; disabled: boolean; onSetAi: Props["onSetStockAi"]; onHide: Props["onHideStockNews"] }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const panel = useId();
   const { ai, news } = state.stock;
   async function run(action: () => Promise<void>) {
     if (busy) return;
     setBusy(true); setError("");
     try { await action(); } catch (cause) { setError(explain(cause)); } finally { setBusy(false); }
   }
-  return <section className="card admin-claw-card admin-stock-card" aria-label="주식 뉴스 운영">
-    <button className="admin-card-toggle" type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(value => !value)}>
-      <span className="admin-card-art"><Character artKey="monkey" /></span><span className="admin-card-title"><strong>주식 뉴스</strong><span>AI 뉴스 켜기·끄기와 공개된 뉴스 숨기기</span></span><span className="admin-card-chevron" aria-hidden="true">{open ? "−" : "+"}</span>
-    </button>
-    <div className="admin-card-badges"><span className="pill peach">{!ai.enabled ? "AI 뉴스 꺼짐" : !ai.keyConfigured ? `${engineName[ai.provider]} 키 없음 · 템플릿` : `${engineName[ai.provider]} 사용 중`}</span></div>
-    <div id={panel} hidden={!open}>
-      <dl className="admin-ai-usage">
-        <div><dt>오늘</dt><dd>{ai.today.calls}회 · {dollars(ai.today.costMicroUsd)}</dd></div>
-        <div><dt>이번 달</dt><dd>{ai.month.calls}회 · {dollars(ai.month.costMicroUsd)}</dd></div>
-      </dl>
-      <p>빙고와 주식 뉴스의 합계예요. 사용량을 받지 못한 호출은 예상 최대 비용으로 계산해요.</p>
-      <div className="admin-ai-engine">
-        <Segmented label="AI 엔진" options={[{ value: "openai", label: "OpenAI" }, { value: "anthropic", label: "Claude" }]} value={ai.provider}
-          onChange={provider => { if (!disabled && !busy && provider !== ai.provider) void run(() => onSetAi({ provider })); }} />
-        <p>{(["openai", "anthropic"] as const).map(engine => `${engineName[engine]} 키 ${ai.keys[engine] ? "있음" : "없음"}`).join(" · ")}</p>
-      </div>
-      <p className="admin-claw-explanation">하루 $0.80에 닿으면 그날은 템플릿 뉴스만 써요. 고른 엔진의 키가 없으면 다른 엔진으로 넘어가지 않고 템플릿을 써요. 앞으로 나올 뉴스와 가격 사건은 운영자도 볼 수 없어요.</p>
-      <button className="secondary-button" type="button" disabled={disabled || busy} onClick={() => void run(() => onSetAi({ enabled: !ai.enabled }))}>
-        {ai.enabled ? "AI 뉴스 끄기" : "AI 뉴스 켜기"}
-      </button>
-      <ul className="admin-holiday-list admin-news-list" aria-label="공개된 뉴스">
-        {news.map(item => <li key={item.id} className={item.hidden ? "hidden-news" : ""}>
-          <span><small>{formatDateTime(item.publishAt).slice(6)} · {item.source === "ai" ? "AI" : "템플릿"}</small>{item.headline}</span>
-          <button className="text-button" type="button" disabled={disabled || busy} onClick={() => void run(() => onHide(item.id, !item.hidden))}>{item.hidden ? "다시 보이기" : "숨기기"}</button>
-        </li>)}
-        {!news.length && <li><span>아직 공개된 뉴스가 없어요.</span></li>}
-      </ul>
-      {error && <p className="admin-form-error" role="alert">{error}</p>}
+  return <div className="admin-panel" role="group" aria-label="주식 뉴스 운영">
+    <h3>주식 뉴스 <small>{aiStatus(ai)}</small></h3>
+    <dl className="admin-ai-usage">
+      <div><dt>오늘</dt><dd>{ai.today.calls}회 · {dollars(ai.today.costMicroUsd)}</dd></div>
+      <div><dt>이번 달</dt><dd>{ai.month.calls}회 · {dollars(ai.month.costMicroUsd)}</dd></div>
+    </dl>
+    <p className="admin-claw-explanation">빙고와 주식 뉴스의 합계예요. 사용량을 받지 못한 호출은 예상 최대 비용으로 계산해요.</p>
+    <div className="admin-ai-engine">
+      <Segmented label="AI 엔진" options={[{ value: "openai", label: "OpenAI" }, { value: "anthropic", label: "Claude" }]} value={ai.provider}
+        onChange={provider => { if (!disabled && !busy && provider !== ai.provider) void run(() => onSetAi({ provider })); }} />
+      <p>{(["openai", "anthropic"] as const).map(engine => `${engineName[engine]} 키 ${ai.keys[engine] ? "있음" : "없음"}`).join(" · ")}</p>
     </div>
+    <p className="admin-claw-explanation">하루 $0.80에 닿으면 그날은 템플릿 뉴스만 써요. 고른 엔진의 키가 없으면 다른 엔진으로 넘어가지 않고 템플릿을 써요. 앞으로 나올 뉴스와 가격 사건은 운영자도 볼 수 없어요.</p>
+    <button className="secondary-button" type="button" disabled={disabled || busy} onClick={() => void run(() => onSetAi({ enabled: !ai.enabled }))}>
+      {ai.enabled ? "AI 뉴스 끄기" : "AI 뉴스 켜기"}
+    </button>
+    <ul className="admin-holiday-list admin-news-list" aria-label="공개된 뉴스">
+      {news.map(item => <li key={item.id} className={item.hidden ? "hidden-news" : ""}>
+        <span><small>{formatDateTime(item.publishAt).slice(6)} · {item.source === "ai" ? "AI" : "템플릿"}</small>{item.headline}</span>
+        <button className="text-button" type="button" disabled={disabled || busy} onClick={() => void run(() => onHide(item.id, !item.hidden))}>{item.hidden ? "다시 보이기" : "숨기기"}</button>
+      </li>)}
+      {!news.length && <li><span>아직 공개된 뉴스가 없어요.</span></li>}
+    </ul>
+    {error && <p className="admin-form-error" role="alert">{error}</p>}
+  </div>;
+}
+
+function LoadState({ state, error, onReload, preview }: Loaded) {
+  return <>
+    {preview && <p className="admin-preview-note">여기에서 바꾼 설정은 실제 게임에 반영되지 않아요.</p>}
+    {error && <div className="card admin-load-error"><p role="alert">{error}</p><button className="secondary-button" type="button" onClick={onReload}>다시 불러오기</button></div>}
+    {!state && !error && <p className="card admin-empty" role="status">운영 설정을 불러오는 중…</p>}
+  </>;
+}
+
+/**
+ * The operator's 게임 tab: the same games a player sees, one per line, each with
+ * what the operator can do to it. Opening a row plays it the way the old list did.
+ */
+export function AdminGames({ view, go, mystery, state, loading, error, onReload, preview = false, ...actions }: Loaded & AdminActions & {
+  view: HomeData; go: Go;
+  /** Whether 예굼탐정단 is on the list (the preview, or once its flag is on). */
+  mystery: boolean;
+}) {
+  const displayNameOf = useDisplayNameLookup();
+  const today = gameRows(view.games, view.username, view.catchmind, view.kuji, displayNameOf, view.bingo, view.toilet, view.vault, view.gamesOff);
+  const solo = useSoloRows({ claw: view.claw, freethrow: view.freethrow, santa: view.santa, subway: view.subway, arcade: view.arcade, mystery, gamesOff: view.gamesOff });
+  const control = useSwitches(state?.switches, actions.onSaveSwitch);
+  const idOf = (path: string | undefined) => path?.replace(/^\/(?:play|game)\//, "") ?? "";
+  const listed = [...today.map(row => idOf(row.path)), ...solo.map(row => row.id)];
+  const switchable = SWITCH_GAMES.filter(game => listed.includes(game.id));
+  const off = state ? switchable.filter(game => !state.switches[game.id]).length + state.games.filter(game => !game.rules.enabled).length : 0;
+  const scheduled = state?.games.filter(game => game.scheduledRules).length ?? 0;
+  const stock = view.stock;
+  const marketOpen = !!stock?.open;
+  /** A switch for a game that has one, with the failure of its last flip under the row. */
+  const switched = (id: string) => isSwitchGame(id) && state
+    ? { side: <SwitchButton id={id} control={control} disabled={loading} />, error: control.failed?.id === id ? control.failed.message : undefined } : {};
+  return <div className="screen-body stack admin-page">
+    <div className="admin-summary" aria-label="운영 현황">
+      <span className="pill lavender">{preview ? "운영 화면 미리보기" : "운영자 전용"}</span>
+      {state && <>
+        <span className="pill mint">운영 중 {switchable.length + state.games.length - off}</span>
+        {off > 0 && <span className="pill muted">쉬는 중 {off}</span>}
+        {scheduled > 0 && <span className="pill peach">내일 변경 {scheduled}</span>}
+      </>}
+    </div>
+    <LoadState state={state} loading={loading} error={error} onReload={onReload} preview={preview} />
+    <section className="admin-list" aria-label="오늘의 게임 운영">
+      <SectionTitle title="오늘의 게임" right={state ? `${shortDate(state.today)} 기준` : undefined} />
+      {today.map(row => {
+        const id = idOf(row.path);
+        const game = state?.games.find(item => item.id === id);
+        if (game && state) return <AdminRow key={row.path} row={row} label={names[game.id]} go={go}
+          side={<><Chip kind={row.chip} />{game.scheduledRules && <span className="pill lavender">내일 변경 예정</span>}</>}
+          summary={`규칙 · ${formatTime(game.rules.deadline)} 마감 · 참여 ${game.rules.participationGold}G`}>
+          <PredictionForm game={game} today={state.today} tomorrow={state.tomorrow} disabled={loading} onSave={actions.onSaveGame} />
+        </AdminRow>;
+        return <AdminRow key={row.path} row={row} go={go} {...switched(id)} summary={id === "bingo" && state ? `AI가 만드는 단어 수 ${state.bingo.wordCount}개` : undefined}>
+          {id === "bingo" && state ? <BingoPanel config={state.bingo} disabled={loading} onSave={actions.onSaveBingo} /> : undefined}
+        </AdminRow>;
+      })}
+    </section>
+    <section className="admin-list" aria-label="혼자 하기 운영">
+      <SectionTitle title="혼자 하기" />
+      {solo.map(row => <AdminRow key={row.id} row={row} go={go} {...switched(row.id)} summary={row.id === "claw" && state ? "집게 힘 설정 · 운영자 기계" : undefined}>
+        {row.id === "claw" && state ? <ClawPanel config={state.claw} disabled={loading} onSave={actions.onSaveClaw} onPlay={() => go("/play/claw")} /> : undefined}
+      </AdminRow>)}
+      <AdminRow go={go} row={{ name: "주식 시장", icon: "monkey", path: stock ? "/stock" : undefined, image: { src: "", tint: marketOpen ? "#E3F6EE" : "#F3EEE8" },
+        sub: !stock ? "곧 문을 열어요" : marketOpen ? "장 열림" : stock.holiday ? `휴장(${stock.holiday})` : "장 마감",
+        art: <svg width="30" height="23" viewBox="0 0 34 26" fill="none" stroke={marketOpen ? "#4FB892" : "#C9C0C8"} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 20l7-7 6 5 8-10 9 6" /></svg> }}
+        summary={state ? `휴장일 ${state.marketHolidays.length ? `예정 ${state.marketHolidays.length}일` : "예정 없음"} · ${aiStatus(state.stock.ai)}` : undefined}>
+        {state ? <>
+          <MarketHolidayPanel state={state} disabled={loading} onSave={actions.onSaveHoliday} />
+          <StockNewsPanel state={state} disabled={loading} onSetAi={actions.onSetStockAi} onHide={actions.onHideStockNews} />
+        </> : undefined}
+      </AdminRow>
+    </section>
+    {state && <>
+      <p className="admin-form-note admin-list-note">스위치를 끄면 바로 홈에 "쉬는 중"으로 보이고 새로 시작할 수 없어요. 혼자 하는 게임은 하던 세트까지 마칠 수 있고, 함께 하는 게임(캐치마인드·빙고 플러스·변기 폭파)은 다시 켤 때까지 그 자리에서 멈추고, 다시 켜면 차례 넘기기 10분을 그때부터 다시 세요. 금고 털기는 꺼 둔 동안 열릴 차례였던 금고를 건너뛰어요. 예측 게임은 규칙에서 날짜별로 켜고 꺼요.</p>
+      <Changes changes={state.changes} />
+    </>}
+  </div>;
+}
+
+/** The operator's part of the 상점 tab: what is on sale. */
+export function AdminShop({ state, loading, error, onReload, preview = false, onSaveSwitch }: Loaded & Pick<AdminActions, "onSaveSwitch">) {
+  const control = useSwitches(state?.switches, onSaveSwitch);
+  return <section className="card admin-shop" aria-label="상점 판매 관리">
+    <div className="admin-shop-head"><strong>판매 관리</strong><span className="pill lavender">{preview ? "운영 화면 미리보기" : "운영자 전용"}</span></div>
+    <LoadState state={state} loading={loading} error={error} onReload={onReload} preview={preview} />
+    {state && <>
+      <ul className="admin-holiday-list admin-switch-list" aria-label="상품별 판매 상태">
+        {SWITCH_SHOP.map(item => <li key={item.id}><span>{item.name}</span><SwitchButton id={item.id} control={control} disabled={loading} shop /></li>)}
+      </ul>
+      {control.failed && <p className="admin-form-error" role="alert">{control.failed.message}</p>}
+      <p className="admin-claw-explanation">끄면 바로 상점에 "쉬는 중"으로 보이고 새로 살 수 없어요. 이미 산 스피또는 긁을 수 있고, 이미 산 로또는 그대로 추첨해요. 꺼 둔 날의 무료 이용권은 쓰지 못한 채 자정에 사라져요. 바꾼 기록은 게임 탭 아래에 남아요.</p>
+    </>}
   </section>;
 }
 
 /** One notice to every player; it lands in their notification centre. */
-function NoticeCard({ disabled, onSend }: { disabled: boolean; onSend: (notice: { title: string; body: string }) => Promise<void> }) {
+export function AdminNotice({ onSend }: { onSend: (notice: { title: string; body: string }) => Promise<void> }) {
+  const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
+  const panel = useId();
   async function send() {
     setSending(true); setError(""); setSent(false);
     try {
@@ -440,47 +524,25 @@ function NoticeCard({ disabled, onSend }: { disabled: boolean; onSend: (notice: 
       setError(cause instanceof Error ? cause.message : "공지를 보내지 못했어요.");
     } finally { setSending(false); }
   }
-  return <section className="card admin-claw-card admin-notice-card" aria-label="전체 공지 보내기">
-    <div className="admin-card-head">
-      <span className="admin-card-art" aria-hidden="true">📣</span>
-      <span className="admin-card-title"><strong>전체 공지</strong><span>모든 플레이어의 알림센터로 가요</span></span>
-    </div>
-    <label className="admin-field"><span>제목</span>
-      <input type="text" value={title} maxLength={NOTIFICATION_RULES.titleMax} disabled={disabled || sending}
-        placeholder="예: 토요일은 쉬어요" onChange={event => setTitle(event.target.value)} />
-    </label>
-    <label className="admin-field"><span>내용 (선택)</span>
-      <textarea value={body} rows={3} maxLength={NOTIFICATION_RULES.bodyMax} disabled={disabled || sending}
-        placeholder="자세한 내용을 적어요." onChange={event => setBody(event.target.value)} />
-    </label>
-    <p className="admin-claw-explanation">보낸 공지는 되돌릴 수 없어요. 접속 중인 사람에게는 바로 뜨고, 나머지는 알림센터에서 봐요.</p>
-    {error && <p className="admin-form-error" role="alert">{error}</p>}
-    {sent && <p className="admin-form-success" role="status">공지를 보냈어요.</p>}
-    <button className="primary-button" type="button" disabled={disabled || sending || !title.trim()} onClick={() => void send()}>
-      {sending ? "보내는 중…" : "전체에게 보내기"}
+  return <section className="card admin-notice-card" aria-label="전체 공지 보내기">
+    <button className="admin-card-toggle" type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(value => !value)}>
+      <span><strong>전체 공지 보내기</strong> · 운영자 전용</span><span className="admin-card-chevron" aria-hidden="true">{open ? "−" : "+"}</span>
     </button>
-  </section>;
-}
-
-export function Admin({ state, loading, error, onReload, onSaveGame, onSaveClaw, onSaveBingo, onSaveSwitch, onSaveHoliday, onSetStockAi, onHideStockNews, onSendNotice, onPlayClaw, preview = false }: Props) {
-  return <div className="admin-page">
-    <header className="admin-heading"><span className="pill lavender">{preview ? "운영 화면 미리보기" : "운영자 전용"}</span><h1>운영</h1><p>게임 규칙을 확인하고 다음 판을 준비해요.</p></header>
-    <div className="screen-body admin-body">
-      {preview && <p className="admin-preview-note">여기에서 바꾼 설정은 실제 게임에 반영되지 않아요.</p>}
-      {error && <div className="card admin-load-error"><p role="alert">{error}</p><button className="secondary-button" type="button" onClick={onReload}>다시 불러오기</button></div>}
-      {!state && !error && <p className="card admin-empty" role="status">운영 설정을 불러오는 중…</p>}
-      {state && <>
-        <section className="admin-predictions" aria-label="예측 게임 운영"><div className="admin-section-heading"><h2>예측 게임</h2><span>{shortDate(state.today)} 기준</span></div>
-          {state.games.map(game => <PredictionCard key={game.id} game={game} state={state} disabled={loading} onSave={onSaveGame} />)}
-        </section>
-        <SwitchCard switches={state.switches} disabled={loading} onSave={onSaveSwitch} />
-        <ClawCard config={state.claw} disabled={loading} onSave={onSaveClaw} onPlay={onPlayClaw} />
-        <BingoCard config={state.bingo} disabled={loading} onSave={onSaveBingo} />
-        <MarketHolidayCard state={state} disabled={loading} onSave={onSaveHoliday} />
-        <StockNewsCard state={state} disabled={loading} onSetAi={onSetStockAi} onHide={onHideStockNews} />
-        <NoticeCard disabled={loading} onSend={onSendNotice} />
-        <Changes changes={state.changes} />
-      </>}
+    <div id={panel} className="admin-panel" hidden={!open}>
+      <label className="admin-field"><span>제목</span>
+        <input type="text" value={title} maxLength={NOTIFICATION_RULES.titleMax} disabled={sending}
+          placeholder="예: 토요일은 쉬어요" onChange={event => setTitle(event.target.value)} />
+      </label>
+      <label className="admin-field"><span>내용 (선택)</span>
+        <textarea value={body} rows={3} maxLength={NOTIFICATION_RULES.bodyMax} disabled={sending}
+          placeholder="자세한 내용을 적어요." onChange={event => setBody(event.target.value)} />
+      </label>
+      <p className="admin-claw-explanation">모든 플레이어의 알림으로 가요. 보낸 공지는 되돌릴 수 없어요. 접속 중인 사람에게는 바로 뜨고, 나머지는 알림에서 봐요.</p>
+      {error && <p className="admin-form-error" role="alert">{error}</p>}
+      {sent && <p className="admin-form-success" role="status">공지를 보냈어요.</p>}
+      <button className="primary-button admin-save" type="button" disabled={sending || !title.trim()} onClick={() => void send()}>
+        {sending ? "보내는 중…" : "전체에게 보내기"}
+      </button>
     </div>
-  </div>;
+  </section>;
 }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DAILY_FREE, NICKNAME_TAG_RULES, TAG_EVOLUTION_RULES } from "../../shared/balance";
 import { TAG_GRADES, evolutionChance, gradeLabel, nextTagGrade, type NicknameTagGrade } from "../../shared/nickname-tags";
+import { SHOP_OFF_MESSAGE } from "../../shared/game-switches";
 import type { NicknameTag, TagDrawInput, TagEvolution, TagEvolveInput } from "../../shared/types";
 import { refusedByServer } from "../api";
 import { NickTag, Segmented, Toolbar, honorific, useNameParts } from "../components/UI";
@@ -193,7 +194,7 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
   /** One 뽑기권 count: today's free draws (used first) plus owned tickets, then
    * gold — the order the server decides on its own. */
   const tickets = ticketCount("tag", shop);
-  const canDraw = Boolean(tags) && shop.canPurchase && !busy && !shop.loading && (!shop.pending || Boolean(pending))
+  const canDraw = Boolean(tags) && shop.canPurchase && !shop.off.includes("tag") && !busy && !shop.loading && (!shop.pending || Boolean(pending))
     && (Boolean(pending) || (left > 0 && (tickets > 0 || shop.gold >= NICKNAME_TAG_RULES.price)));
   const groups = useMemo(() => TAG_GRADES.map(rule => ({ ...rule, tags: list.filter(tag => tag.grade === rule.grade) })), [list]);
   const opened = list.find(tag => tag.id === openId) ?? null;
@@ -317,6 +318,7 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
           </section>)}
       </>}
       {!shop.canPurchase && !shop.loading && <p className="subtle-note">운영자 계정은 별명 태그를 뽑지 않아요.</p>}
+      {view === "draw" && shop.off.includes("tag") && <p className="subtle-note" role="status">{SHOP_OFF_MESSAGE}</p>}
       {message && <p className="form-message error" role="alert">{message}</p>}
       {unresolved && !evolving && <button type="button" className="text-button" onClick={() => void evolve(unresolved.input, unresolved.tag)}>진화 결과 다시 확인</button>}
     </div>

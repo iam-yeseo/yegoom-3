@@ -9,7 +9,7 @@ import { build } from 'esbuild';
 import type { Miniflare } from 'miniflare';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { NOTICES } from '../shared/notices';
-import { SWITCH_GAMES } from '../shared/game-switches';
+import { SHOP_OFF_MESSAGE, SWITCHES } from '../shared/game-switches';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { hashPassword, hashToken, verifyPassword } from '../worker/crypto';
 import { PASSWORD_RULES } from '../shared/password';
@@ -89,8 +89,8 @@ const ACHIEVEMENT_SYNC = { prepares: 3 + 1 + 2 * 3 + 1, queries: 3 + 1 + 2 * 3 +
 /** bootstrap also carries up to five of my own fresh achievement notices for the toast. */
 const achievementAllowance = (route: string, field: keyof typeof ACHIEVEMENT_SYNC) =>
   /^POST\b/.test(route) ? ACHIEVEMENT_SYNC[field] : route.includes('bootstrap') && field === 'rowsRead' ? 5 : 0;
-/** A player's play is first checked against the operator's switch for that
- * game: one primary-key probe of at most one row. */
+/** A player's play, or a purchase in the shop, is first checked against the
+ * operator's switch for that game or product: one primary-key probe of at most one row. */
 const SWITCH_GATE = { prepares: 1, queries: 1, bindingCalls: 1, rowsRead: 1, rowsWritten: 0 } as const;
 const switchAllowance = (route: string, field: keyof typeof SWITCH_GATE) => /^POST\b/.test(route) ? SWITCH_GATE[field] : 0;
 const ORIGIN = 'http://localhost';
@@ -502,7 +502,8 @@ describe('Worker and D1 integration', () => {
     expect(off.status).toBe(200);
     const state = await off.json() as AdminState;
     expect(state.switches).toMatchObject({ claw: false, vault: true, kuji: true, bungeo: true });
-    expect(Object.keys(state.switches)).toHaveLength(SWITCH_GAMES.length);
+    expect(Object.keys(state.switches)).toHaveLength(SWITCHES.length);
+    expect(state.switches).toMatchObject({ lotto: true, speetto: true, slot: true, tag: true });
     expect(state.changes[0]).toMatchObject({ adminId: 'admin', target: 'switch:claw', before: { enabled: true }, after: { enabled: false } });
     expect((await flip(admin.cookie, 'claw', false)).status).toBe(200);
     expect(await changes()).toBe(1);
@@ -532,10 +533,26 @@ describe('Worker and D1 integration', () => {
     expect(await changes()).toBe(7);
     expect((await bootstrap(player.cookie)).gamesOff).not.toContain('claw');
     expect(await code(await play('/api/claw/play'))).not.toBe('GAME_PAUSED');
+
+    // The shop's products switch the same way: nothing new is sold, a ticket already bought can still be scratched.
+    const shopOff = await flip(admin.cookie, 'speetto', false);
+    expect(shopOff.status).toBe(200);
+    expect((await shopOff.json() as AdminState).changes[0]).toMatchObject({ target: 'switch:speetto', before: { enabled: true }, after: { enabled: false } });
+    expect((await bootstrap(player.cookie)).gamesOff).toContain('speetto');
+    const unsold = await request('/api/shop/speetto', { method: 'POST', cookie: player.cookie, expectedUserId: 'min', body: {} });
+    expect(unsold.status).toBe(409);
+    expect((await unsold.json() as { error: { code: string; message: string } }).error).toMatchObject({ code: 'GAME_PAUSED', message: SHOP_OFF_MESSAGE });
+    expect((await request('/api/shop/speetto', { cookie: player.cookie, expectedUserId: 'min' })).status).toBe(200);
+    for (const path of ['/api/shop/speetto/reveal', '/api/shop/lotto', '/api/shop/slot', '/api/shop/tag']) {
+      expect(await code(await request(path, { method: 'POST', cookie: player.cookie, expectedUserId: 'min', body: {} })), path).not.toBe('GAME_PAUSED');
+    }
+    expect((await flip(admin.cookie, 'speetto', true)).status).toBe(200);
+    expect(await code(await request('/api/shop/speetto', { method: 'POST', cookie: player.cookie, expectedUserId: 'min', body: {} }))).not.toBe('GAME_PAUSED');
+    expect(await changes()).toBe(9);
     // An administrator whose account was deactivated mid-session changes nothing.
     await db.prepare("UPDATE users SET active = 0 WHERE id = 'admin'").run();
     expect((await flip(admin.cookie, 'claw', false)).status).toBe(401);
-    expect(await changes()).toBe(7);
+    expect(await changes()).toBe(9);
   });
 
   describe('derived ledger balances', () => {
@@ -4212,6 +4229,15 @@ describe('Worker and D1 integration', () => {
       expect((await request('/api/catchmind/skip', { method: 'POST', cookie: min.cookie, body })).status).toBe(409);
       const boundary = new Date(Date.parse(`${TODAY}T00:00:00Z`) - CATCHMIND_RULES.skipAfterMs).toISOString();
       await db.prepare('UPDATE catchmind_rounds SET ended_at = ? WHERE id = ?').bind(boundary, round.id).run();
+      // The game was off and came back a moment after that: the ten minutes count from the switch, not from the round's end.
+      const resume = (at: string) => db.prepare(`INSERT INTO game_switches (game_id, enabled, updated_at, updated_by) VALUES ('catchmind', 1, ?, 'min')
+        ON CONFLICT(game_id) DO UPDATE SET updated_at = excluded.updated_at`).bind(at).run();
+      await resume(before);
+      const resumed = (await getCatchmind(min.cookie)).catchmind;
+      expect(resumed).toMatchObject({ canSkip: false, skipAvailableAt: new Date(Date.parse(before) + CATCHMIND_RULES.skipAfterMs).toISOString() });
+      expect((await request('/api/catchmind/skip', { method: 'POST', cookie: min.cookie, body })).status).toBe(409);
+      // Switched back on before the round ended: the round's own clock stands.
+      await resume(new Date(Date.parse(boundary) - 60_000).toISOString());
       expect((await getCatchmind(min.cookie)).catchmind.canSkip).toBe(true);
       expect((await getCatchmind(siwon.cookie)).catchmind.canSkip).toBe(false);
       const responses = await Promise.all([
@@ -5842,7 +5868,7 @@ describe('Worker and D1 integration', () => {
           [historicalSpins, recentSpins, historicalGoldLedgerRows, outcome, route])).toEqual(prior.measurements.map(row =>
           [row.historicalSpins, row.recentSpins, row.historicalGoldLedgerRows, row.outcome, row.route]));
         for (const [index, row] of measurements.entries()) for (const field of ['prepares', 'queries', 'bindingCalls', 'rowsRead', 'rowsWritten'] as const) {
-          expect(row[field], `${row.route}: ${field}`).toBeLessThanOrEqual(prior.measurements[index]![field] + stockAllowance(row.route, field) + achievementAllowance(row.route, field));
+          expect(row[field], `${row.route}: ${field}`).toBeLessThanOrEqual(prior.measurements[index]![field] + stockAllowance(row.route, field) + achievementAllowance(row.route, field) + switchAllowance(row.route, field));
         }
       }
       console.log(`Slot authenticated request metrics: ${JSON.stringify(measurements)}`);

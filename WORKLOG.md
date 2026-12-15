@@ -17,6 +17,90 @@
 
 ---
 
+## 2026-12-15 14:15 KST · Claude · claude/eager-thompson-5ozi18
+
+바로 아래 항목(14:03)의 "남은 일"에 적은 리뷰 ③·④를 고쳤다. 사용자가 "남은 두 건 고치기"를 요청했다. 이로써 #66~#71 리뷰에서 찾은 다섯 건이 모두 정리됐다.
+
+**바뀐 것**
+
+- **③ 빙고 단어 수를 저장해도 진행 중인 판의 버전은 건드리지 않는다(`worker/bingo.ts`의 `saveAdminBingoConfig`).** 전에는 항상 `bingo_state.version`을 올려서, 판이 진행 중일 때 운영자가 단어 수를 바꾸면 그 직전에 읽은 버전으로 보낸 아이템 사용·차례 넘기기가 "판이 바뀌었어요"로 거절됐다. 이제 판이 채우는 중·진행 중이거나 AI가 단어를 만드는 중(`ai_claim`이 살아 있음)이면 버전을 그대로 두고 `word_count`만 바꾼다. 단어 수는 새 판을 여는 화면에만 보이고, 그 화면이 나오기 전에 판이 끝나거나 열리면서 버전이 올라가므로 열린 화면은 그때 새 수를 읽는다. 진행 중인 판이 없으면 전처럼 버전을 올려 다음 폴링에 반영한다.
+- **④ 도전과제의 "자유투 대결"을 원본에서 "자유투 익스트림"으로 바꿨다.** `shared/achievements.ts`의 조건 다섯 줄과 **구글 시트 `도전과제!B26:B30`**(저장소 밖)을 고치고, `src/screens/Achievements.tsx`에서 렌더링할 때만 바꾸던 정규식을 뺐다. 제목·보상·반복은 그대로다. 11:14 Codex 항목은 시트를 조회만 했다고 적었는데, 이번에 시트도 맞췄다.
+- 공지는 쓰지 않았다. 도전과제 화면은 이미 새 이름으로 보였고, 빙고는 잘못 거절되던 경우가 없어진 것뿐이다.
+
+**확인**
+
+- `npm run build`(타입 검사 포함) 통과.
+- `npx vitest run`: `tests/integration.test.ts`를 뺀 59개 파일 1,070개 통과. 새 테스트 2개는 `tests/bingo-integration.test.ts`(진행 중인 판에서 버전 유지 + 이전 버전으로 보낸 넘기기 성공, AI 단어 생성 중 버전 유지·만료 뒤 증가).
+- `tests/integration.test.ts`는 빙고·도전과제 3개만 다시 돌렸다(통과). **350개 전체는 이번 변경 뒤에 다시 돌리지 않았다**(14:03 커밋 시점에는 350개 통과).
+- Playwright: `achievements.spec.ts` 2개와 `admin-console.spec.ts` 10개 통과. **E2E 전체는 돌리지 않았다.**
+- 원격 DB·배포 환경은 건드리지 않았다. 마이그레이션 없음.
+
+**남은 일·주의**
+
+- 원장 사유 `'자유투 대결 골'`(`worker/freethrow.ts`의 고정 골대 엔진 세트)과 지난 공지·문서(`docs/plan-freethrow.md` 등)의 "자유투 대결"은 그때의 기록이라 그대로 두었다.
+- AI 단어 생성이 실패로 끝난 직후에는 버전이 오르지 않아, 열려 있던 "새 빙고 열기" 화면이 다음 변화 전까지 옛 단어 수를 보여 줄 수 있다. 그 수로 직접 적어 열면 서버가 새 수를 알려 주며 거절한다.
+
+## 2026-12-15 14:03 KST · Claude · claude/eager-thompson-5ozi18
+
+바로 아래 항목(13:40)의 "남은 일" ①·②를 고쳤다. 사용자가 "끄기 문제 고치기"를 요청했다.
+
+**바로잡음:** 13:40 항목의 ① "게임을 끄면 60초 안에 플레이 중인 화면이 `GameOff`로 바뀌어 하던 세트를 잃는다"는 과장이었다. 풀스크린 플레이(`PlayShell`) 중에는 `App`이 bootstrap을 다시 읽지 않아서 세트 도중에 화면이 바뀌지는 않는다. 실제 증상은 이렇다. 혼자 하는 게임은 세트를 마치면 `onRevealed → refresh()`가 돌면서 **결과 화면**이 `GameOff`로 덮였다. 풀스크린이 아닌 화면(캐치마인드·빙고·변기 폭파·쿠지·금고)은 60초 폴링에 바뀌었다(그리던 캐치마인드 캔버스가 사라짐).
+
+**바뀐 것**
+
+- **열려 있던 화면은 꺼져도 그대로 둔다(`src/App.tsx`).** `stay` ref가 "이번에 이 게임 화면에 머무는 동안"을 기억한다(`{ key: 사용자:게임, seenOn, refused }`). 켜져 있는 것을 한 번 본 화면은 `gamesOff`에 들어가도 `GameOff`로 바꾸지 않고, 서버가 플레이를 거절해 `GAME_PAUSED_EVENT`가 오면(`refused`) 그때 바꾼다. 화면을 나갔다 다시 들어오면 키가 바뀌어 바로 `GameOff`다. 게임별 예외는 없다.
+- **차례 넘기기 10분을 다시 켠 시각부터 센다.** `worker/game-switches.ts`에 `resumedAtSql(game)`(그 게임의 `game_switches.updated_at`, `enabled = 1`일 때만)과 `sinceResume(start, resumedAt)`(둘 중 늦은 시각)을 더했다. 꺼 둔 동안 판이 멈추는 동작은 그대로다.
+  - 빙고(`worker/bingo.ts`): `load()`의 상태 조회에 열을 붙이고 `after(iso, loaded)`가 시작 대기·차례 넘기기·리더 넘기기 세 곳에 모두 적용한다.
+  - 변기 폭파(`worker/toilet.ts`): `load()`의 사람 조회에 열을 붙이고(`PEOPLE` → `PEOPLE_COLUMNS`), `roundOf`의 `turnStartedAt`을 보정한다. 화면에 내려가는 `turnStartedAt`도 보정된 값이다.
+  - 캐치마인드(`worker/catchmind.ts`): `board()` 조회에 열을 붙이고, 넘기기 시각 계산 두 곳과 `UPDATE`의 SQL 가드(`MAX(종료 시각, 다시 켠 시각) + 10분`)에 적용했다. `ended_at`은 고치지 않는다.
+  - 조회 수는 늘지 않는다(기존 조회에 스칼라 서브쿼리 하나).
+- 운영 화면 스위치 안내문에 "다시 켜면 차례 넘기기 10분을 그때부터 다시 세요"를 더했다(`src/screens/Admin.tsx`).
+- 공지: 12월 15일 글(`2026-12-15-bungeo`)에 "쉬던 게임이 다시 열리면" 항목을 더했다.
+- `docs/decisions.md`에 "게임을 껐다 켤 때" 절을 썼다.
+
+**확인**
+
+- `npm run build`(타입 검사 포함) 통과.
+- `npx vitest run`: `tests/integration.test.ts` 350개(요청 예산 테스트 포함), 나머지 59개 파일 1,068개 통과. 새 테스트: `tests/game-switches.test.ts`(`sinceResume`), `tests/bingo-integration.test.ts`·`tests/toilet-integration.test.ts`(다시 켠 뒤 10분), `tests/integration.test.ts`의 캐치마인드 넘기기 테스트에 다시 켠 경우를 더함.
+- Playwright: `admin-console.spec.ts`의 스위치 테스트 3개 통과(새 테스트 "a game switched off under an open screen keeps that screen until the next play is refused" 포함). **E2E 전체는 돌리지 않았다.**
+- 실제 배포 환경·원격 DB는 건드리지 않았다. 마이그레이션 없음.
+
+**남은 일·주의**
+
+- 리뷰에서 남은 것: ③ `saveAdminBingoConfig`가 `bingo_state.version`을 올린다 ④ 도전과제 화면이 "자유투 대결"을 렌더링할 때만 "자유투 익스트림"으로 바꾼다(`src/screens/Achievements.tsx`).
+- 캐치마인드 넘기기의 SQL 가드는 실제 시계(`unixepoch('now')`)를 써서 테스트 시계로는 경계를 재지 못한다. 다시 켠 경우의 경계는 TS 쪽 검사로만 테스트했고, SQL 쪽은 행이 있는 상태로 실행되는 것만 확인했다.
+- 변기 폭파는 꺼 둔 사이 시간대(오전·오후)가 끝나면 그 판이 무효로 끝난다. 그대로 두었다.
+- 꺼진 게임 화면을 열어 둔 플레이어는 멈춘 판을 그대로 본다. 무엇이든 누르면 "쉬는 중" 안내로 바뀐다. 화면에 "꺼졌다"는 표시를 따로 넣지는 않았다.
+
+## 2026-12-15 13:40 KST · Claude · claude/eager-thompson-5ozi18
+
+PR #71까지 머지된 `main`(`2c4bb9d`)에서 시작했다. 사용자가 #66~#71 코드 리뷰와 운영자 화면 재구성("운영 탭을 따로 두지 말고 게임 탭에서 게임을, 상점에서 상점을 관리")을 요청했다.
+
+**바뀐 것**
+
+- **운영 탭을 없앴다.** 하단 탭은 운영자도 5개다(`src/components/UI.tsx`, `src/screens.css`의 `tabbar-admin` 삭제). `#/admin`과 `#/preview/admin`은 게임 탭으로 보낸다(`src/App.tsx`의 `adminMoved`). 플레이어의 `#/admin`은 전처럼 홈으로 간다.
+- **게임 탭(운영자):** `src/screens/Admin.tsx`의 `AdminGames`. 플레이어와 같은 목록(`gameRows` + `Home.tsx`에 새로 뺀 `useSoloRows`)을 한 줄에 하나씩 보여 주고, 줄마다 열기·켜고 끄는 스위치·설정 펼침을 붙였다. 설정은 예측 게임 규칙, 빙고 단어 수, 캐릭터 뽑기 집게 힘과 운영자 기계, 주식 시장 줄 아래의 휴장일·AI 뉴스다. 맨 위에 운영 중/쉬는 중/내일 변경 개수, 맨 아래에 최근 변경 기록. 예전 `게임 켜기·끄기` 카드와 카드별 머리글은 없어졌다.
+- **상점 탭(운영자):** `AdminShop`. 상품별 판매 스위치. **새 기능이다**(사용자 요청의 "상점에서 관리"에 넣을 것이 없어 내 판단으로 추가). `shared/game-switches.ts`에 `SWITCH_SHOP`(`lotto`·`speetto`·`slot`·`tag`)·`SWITCHES`·`SwitchId`·`isSwitchId`·`switchShopForPath`·`SHOP_OFF_MESSAGE`를 더했고 `isSwitchGame`은 게임만 뜻하도록 그대로 뒀다. 같은 표(`game_switches`, 마이그레이션 없음)와 같은 API(`PUT /api/admin/game-switches/:id`)를 쓴다. 끄면 플레이어의 새 구매(`POST /api/shop/<상품>`)만 409 `GAME_PAUSED`로 막고, 스피또 긁기(`/api/shop/speetto/reveal`)·로또 추첨·태그 착용/버리기/진화는 그대로다. 꺼 둔 상품은 `gamesOff`에 실려 상점 카드와 구매 화면(`Home.tsx`의 `ShopCards`, `Shop.tsx`, `Slot.tsx`, `NicknameTagShop.tsx`, `src/shop.tsx`의 `off`)에 "쉬는 중"으로 보이고 구매 버튼이 잠긴다.
+- **알림 화면(운영자):** 전체 공지 보내기(`AdminNotice`)를 알림 목록 위 접힌 카드로 옮겼다.
+- 운영 정보(`/api/admin`)는 운영자가 게임·상점 탭에 올 때마다 다시 읽고, 탭을 옮겨도 읽어 둔 값을 지우지 않는다.
+- 운영 화면의 "인형뽑기" 표기를 "캐릭터 뽑기"로 맞췄다(리뷰 5번). 스위치 안내문에서 "이미 시작한 판은 끝까지 마칠 수 있어요"를 빼고, 함께 하는 게임은 켤 때까지 멈춘다고 실제 동작대로 적었다(동작 자체는 그대로다. 리뷰 2번).
+- `src/admin.css`를 새 구성에 맞게 정리했다. `docs/decisions.md`에 결정을 적고, E2E가 다시 찍은 `docs/screenshots/admin-pr2-*`(탭바·예측 설정·집게 설정)와 `update-pr2-preview-admin-*`을 새 화면으로 바꿨다.
+- 공지(`shared/notices.ts`)는 쓰지 않았다. 운영자만 달라지고, 플레이어는 운영자가 상품을 꺼야만 "쉬는 중"을 본다.
+
+**확인**
+
+- `npm run build`(타입 검사 포함) 통과.
+- `npx vitest run`: `tests/integration.test.ts` 350개와 나머지 59개 파일 1,065개 통과. 처음에는 슬롯 요청 예산 테스트가 실패했다(상점 구매에도 스위치 조회가 한 번 붙어 `bindingCalls` 11 > 10). 게임에 이미 쓰던 `switchAllowance`를 그 테스트에도 적용했다. 상점 구매마다 D1 조회 1건(최대 1행)이 늘어난다.
+- Playwright: `admin-console.spec.ts` 9개(상점 스위치·공지 자리 2개 추가)와 `stock-pr12`·`catchmind-pr4`·`claw-pr5`·`free-plan`의 운영/미리보기 테스트 4개 통과. **E2E 전체는 돌리지 않았다.**
+- 미리보기(`#/preview/admin`)에서 390px 화면을 직접 캡처해 확인했다. 실제 배포 환경·원격 DB는 건드리지 않았다.
+
+**남은 일·주의**
+
+- 코드 리뷰(#66~#71)에서 찾은 것 중 고치지 않은 것: ① 게임을 끄면 60초 안에 플레이 중인 화면이 `GameOff`로 바뀌어 하던 세트를 잃는다(`src/App.tsx`의 `pausedGame`) ② 함께 하는 게임은 꺼 둔 동안 모든 쓰기가 막혀 멈추고, 다시 켜면 `turn_started_at`이 낡아 바로 넘기기가 된다 ③ `saveAdminBingoConfig`가 `bingo_state.version`을 올려 진행 중인 판의 요청이 한 번 어긋난다 ④ `Achievements.tsx`가 "자유투 대결"을 화면에서만 "자유투 익스트림"으로 바꾼다(시트·`shared/achievements.ts`는 옛 이름).
+- 상품을 꺼 둔 사이에 결제 응답만 놓친 구매는 다시 켜기 전까지 재확인이 막힌다(같은 요청도 구매 경로라 409). 켜면 풀린다.
+- 꺼 둔 날의 무료 이용권은 쓰지 못하고 자정에 사라진다(운영 화면 안내문에 적어 둠).
+- 산타 선물 배달 줄은 이벤트가 끝나면 목록에서 빠지고, 결산 기간에는 스위치만 있고 열 수 없다(운영자에게 보여 줄 결산이 없어서).
+
 ## 2026-12-15 11:14 KST · Codex · codex/freethrow-bingo
 
 10:56 KST에 PR #70까지 머지된 `main`(`e1da180`)에서 시작했다. 자유투와 빙고를 한 브랜치에 묶고, 빙고는 사용자가 시작 아이템 2개 직접 선택과 연속 공격 방지를 확정한 뒤 구현했다.

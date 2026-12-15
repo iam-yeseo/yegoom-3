@@ -53,6 +53,7 @@ beforeAll(async () => {
 afterAll(async () => { await mf.dispose(); });
 beforeEach(async () => {
   await db.prepare('DELETE FROM toilet_rounds').run();
+  await db.prepare('DELETE FROM game_switches').run();
   await db.prepare('DELETE FROM notifications').run();
   for (const [id, role] of [['min', 'player'], ['siwon', 'player'], ['yeseo', 'player'], ['admin', 'admin']] as const) {
     await db.prepare('INSERT OR IGNORE INTO users (id, username, display_name, password_hash, role, active) VALUES (?, ?, ?, ?, ?, 1)').bind(id, id, id, 'x', role).run();
@@ -128,6 +129,22 @@ describe('변기 폭파 server', () => {
     for (let push = 0; push < slots; push++) state = await pushTurn();
     expect(state!.toilet.current!.status).toBe('burst');
     expect(state!.toilet.current!.pushes).toHaveLength(slots);
+  });
+
+  it('counts a turn\'s 10 minutes from when the game was switched back on', async () => {
+    const round = (await read()).toilet.current!;
+    const [a, b] = round.order.map(person => person.id);
+    // The first turn has waited since noon, but the game was off until 13:25: the wait starts over there.
+    const back = NOW - 5 * MIN;
+    await db.prepare("INSERT INTO game_switches (game_id, enabled, updated_at, updated_by) VALUES ('toilet', 1, ?, 'admin')").bind(new Date(back).toISOString()).run();
+    const state = await read(b!);
+    expect(state.toilet.current!.turnStartedAt).toBe(new Date(back).toISOString());
+    expect(state.toilet).toMatchObject({ canSkip: false, skipAvailableAt: new Date(back + TOILET_RULES.skipAfterMs).toISOString() });
+    await rejects(act(b!, 'skip', { roundId: round.id, pushes: 0 }), 409, 'SKIP_NOT_READY');
+    const skipped = await act(b!, 'skip', { roundId: round.id, pushes: 0 }, back + TOILET_RULES.skipAfterMs);
+    expect(skipped.toilet.current!.pushes).toHaveLength(1);
+    // The next turn began after the switch, so it keeps its own clock.
+    expect(skipped.toilet.current!.turnStartedAt).toBe(new Date(back + TOILET_RULES.skipAfterMs).toISOString());
   });
 
   it('lets another player push for a turn that has waited 10 minutes', async () => {

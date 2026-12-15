@@ -24,7 +24,7 @@ import { ToiletError, readToiletSummary, toiletRoute } from './toilet';
 import { BungeoError, bungeoRoute } from './bungeo';
 import { advanceVault, readVaultSummary, VaultError, vaultRoute } from './vault';
 import { GameSwitchError, isGameOff, readGameSwitches, readGamesOff, saveGameSwitch } from './game-switches';
-import { GAME_OFF_MESSAGE, blockedWhileOff } from '../shared/game-switches';
+import { GAME_OFF_MESSAGE, SHOP_OFF_MESSAGE, blockedWhileOff, isSwitchGame } from '../shared/game-switches';
 import { ClawError, getClawState, getClawSummary, purchaseClawCoins, playClaw, readAdminClawConfig, saveAdminClawConfig } from './claw';
 import { LaunchGiftError, getLaunchGiftState, claimLaunchGift } from './launch-gift';
 import { ProfileError, updateProfile, uploadProfilePhoto, deleteProfilePhoto, readProfilePhoto } from './profile';
@@ -758,7 +758,7 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
   // it stays possible, and a set or run already under way can still be closed.
   const bungeo = url.pathname === '/api/bungeo' && request.method === 'POST' ? await body(request, 64 * 1024) : undefined;
   const paused = user.role === 'admin' || bungeo?.op === 'sync' ? null : blockedWhileOff(url.pathname, request.method);
-  if (paused && await isGameOff(env.DB, paused)) throw new HttpError(409, 'GAME_PAUSED', GAME_OFF_MESSAGE);
+  if (paused && await isGameOff(env.DB, paused)) throw new HttpError(409, 'GAME_PAUSED', isSwitchGame(paused) ? GAME_OFF_MESSAGE : SHOP_OFF_MESSAGE);
   if (url.pathname === '/api/bungeo') {
     if (request.method !== 'GET' && request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
     return json(await bungeoRoute(env.DB, user, bungeo));

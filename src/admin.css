@@ -1,25 +1,41 @@
-.admin-page { min-height: 100%; background: linear-gradient(180deg, #eee8fc 0, var(--cream) 240px); padding-bottom: 24px; }
-.admin-heading { padding: 26px 24px 22px; }
-.admin-heading h1 { margin: 12px 0 8px; font-size: 30px; }
-.admin-heading p { margin: 0; font-size: 14px; line-height: 1.7; color: var(--muted); word-break: keep-all; }
-.admin-body { display: grid; gap: 22px; }
+/* The operator's tools sit on the ordinary tabs: a list of games on 게임, sales switches on 상점, a notice form on 알림. */
+.admin-page { gap: 14px; }
+.admin-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 4px; }
+.admin-summary .pill { min-height: 26px; padding: 4px 10px; font-size: 12px; }
 .admin-preview-note { margin: 0; padding: 14px 16px; border-radius: 16px; color: #7556c4; background: #eee8fc; font-size: 13px; line-height: 1.7; word-break: keep-all; }
-.admin-section-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0 4px; }
-.admin-section-heading h2, .admin-changes h2 { margin: 0 0 14px; font-size: var(--fs-sheet-title); }
-.admin-section-heading > span { color: var(--muted); font-size: 12px; }
-.admin-predictions { display: grid; gap: 12px; }
-.admin-predictions .admin-section-heading h2 { margin-bottom: 0; }
-.admin-card-toggle { display: flex; align-items: center; width: 100%; min-height: 92px; padding: 18px 18px 10px; gap: 12px; border: 0; border-radius: 24px 24px 0 0; background: transparent; text-align: left; }
-.admin-card-art { display: flex; flex: none; width: 54px; height: 54px; border-radius: 18px; align-items: center; justify-content: center; background: #eee8fc; overflow: hidden; }
-.admin-game-wake .admin-card-art { background: #e3f6ee; }
-.admin-game-offwork .admin-card-art, .admin-claw-card .admin-card-art { background: #fff4cc; }
-.admin-card-art .character { width: 58px; height: 58px; object-fit: contain; }
-.admin-card-title { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 7px; }
-.admin-card-title > strong { font-size: 18px; }
-.admin-card-title > span { font-size: 11px; line-height: 1.5; color: var(--muted); word-break: keep-all; }
-.admin-card-chevron { flex: none; align-self: flex-start; font-size: 24px; color: var(--muted); }
-.admin-card-badges { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 18px 18px 84px; }
-.admin-card-badges .pill { font-size: 11px; min-height: 24px; padding: 4px 8px; }
+.admin-list { display: flex; flex-direction: column; gap: 12px; }
+.admin-list .section-title { padding-top: 6px; padding-bottom: 0; }
+.admin-list-note { padding: 0 4px; }
+.admin-row { overflow: hidden; }
+.admin-row-main { display: flex; align-items: center; gap: 10px; padding: 12px 14px 12px 12px; }
+.admin-row-open { display: flex; flex: 1; min-width: 0; align-items: center; gap: 12px; padding: 2px; border: 0; border-radius: 16px; background: none; color: inherit; font: inherit; text-align: left; }
+button.admin-row-open { cursor: pointer; }
+.admin-row-open .game-row-icon { width: 48px; height: 48px; border-radius: 16px; }
+.admin-row-open .game-row-icon img { width: 56px; height: 56px; }
+.admin-row-side { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 6px; }
+.admin-row-side .pill { min-height: 24px; padding: 3px 9px; font-size: 11px; }
+.admin-row-error { margin: 0 14px 12px; }
+.admin-card-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 10px 16px; border: 0; border-top: 1px solid #f3eee8; background: #fcfaf7; color: #7c7383; font: inherit; font-size: 13px; font-weight: 700; text-align: left; cursor: pointer; }
+.admin-card-toggle > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-card-toggle strong { color: var(--text); }
+.admin-card-toggle[aria-expanded="true"] { color: #7556c4; background: #f6f2fd; }
+.admin-card-chevron { flex: none; font-size: 20px; line-height: 1; }
+.admin-card-toggle + div:not([hidden]) { padding-top: 16px; }
+.admin-panel { display: grid; gap: 12px; padding: 0 16px 20px; }
+.admin-panel + .admin-panel { padding-top: 20px; border-top: 1px solid #f3eee8; }
+.admin-panel h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 0; font-size: 15px; font-weight: 800; }
+.admin-panel h3 small { color: var(--muted); font-size: 12px; font-weight: 600; }
+.admin-panel .admin-holiday-list, .admin-panel .admin-ai-usage, .admin-panel .admin-ai-engine, .admin-panel .admin-holiday-form .admin-fieldset { margin: 0; }
+.admin-panel .admin-holiday-form { display: grid; gap: 12px; }
+.admin-panel > .secondary-button { height: 46px; font-size: 14px; border-radius: 14px; }
+.admin-shop { display: grid; gap: 12px; padding: 16px; }
+.admin-shop-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.admin-shop-head strong { font-size: 16px; font-weight: 800; }
+.admin-shop-head .pill { min-height: 24px; padding: 3px 9px; font-size: 11px; }
+.admin-shop .admin-switch-list { margin: 0; padding: 0; }
+.admin-notice-card { overflow: hidden; }
+.admin-notice-card .admin-card-toggle { border-top: 0; background: none; min-height: 52px; }
+.admin-field textarea { padding: 10px 12px; border-radius: 12px; border: 1.5px solid #ece6e0; background: #fff; font: inherit; font-size: 15px; color: #3a3340; resize: vertical; }
 .admin-game-form, .admin-claw-form { padding: 4px 18px 20px; display: grid; gap: 20px; }
 .admin-form-note { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.7; word-break: keep-all; }
 .admin-enabled { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px; border-radius: 16px; background: #eee8fc; }
@@ -79,7 +95,8 @@
 .admin-claw-play { padding: 0 18px 20px; }
 .admin-claw-play p { margin: 0 0 12px; color: var(--muted); font-size: 12px; line-height: 1.8; text-align: center; }
 .admin-claw-play .secondary-button { height: 48px; font-size: 14px; border-radius: 16px; }
-.admin-changes h2 { margin-left: 4px; }
+.admin-changes { padding-top: 8px; }
+.admin-changes h2 { margin: 0 0 14px 4px; font-size: 20px; font-weight: 800; letter-spacing: -0.4px; }
 .admin-changes > ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .admin-changes > ol > li { padding: 18px; }
 .admin-change-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -96,7 +113,6 @@
   .admin-score-head, .admin-score-row { grid-template-columns: minmax(0, 1fr) 64px 44px; gap: 12px; }
   .admin-time-input { gap: 10px; }
   .admin-time-input > label { gap: 6px; }
-  .admin-card-title > span { font-size: 12px; }
 }
 .admin-holiday-list {
   list-style: none;
@@ -197,8 +213,6 @@
   color: #7c7383;
 }
 
-.admin-switch-card .admin-claw-explanation { padding: 0 18px 12px; }
-.admin-switch-list { padding: 0 18px 20px; margin: 0; }
 .admin-switch {
   display: inline-flex;
   align-items: center;

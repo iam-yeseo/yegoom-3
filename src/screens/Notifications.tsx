@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { NOTIFICATION_RULES, notificationText, type AppNotification } from "../../shared/notifications";
 import { NOTICES, noticeDateText, type Notice } from "../../shared/notices";
 import { Segmented, Toolbar, honorific, useDisplayNameByIdLookup } from "../components/UI";
@@ -43,12 +43,14 @@ function NoticePost({ notice, unread, open, onToggle }: { notice: Notice; unread
 }
 
 export type NotificationTab = "notifications" | "notices";
-export function Notifications({ demo, viewerId, onBack, go, tab, noticesRead, onNoticesRead }: {
+export function Notifications({ demo, viewerId, onBack, go, tab, noticesRead, onNoticesRead, admin }: {
   demo: boolean; viewerId: string; onBack: () => void; go: (path: string) => void;
   /** Which side of the 알림 | 공지 toggle is showing (the route decides). */
   tab: NotificationTab;
   /** Ids of the notices this reader has opened, and what to call when one more is. */
   noticesRead: readonly string[]; onNoticesRead: (ids: string[]) => void;
+  /** The operator's "send to everyone" form, above the list of alarms. */
+  admin?: ReactNode;
 }) {
   const [openNotice, setOpenNotice] = useState<string | null>(null);
   /** Read marks as they were when the screen opened, so NEW stays on a post while it is being read. */
@@ -105,6 +107,7 @@ export function Notifications({ demo, viewerId, onBack, go, tab, noticesRead, on
         : <p className="history-empty">아직 올라온 공지가 없어요</p>}
       <p className="subtle-note">게임이 업데이트되면 여기에 소식을 올려요.</p>
     </div> : <div className="screen-body stack" role="tabpanel" aria-label="알림">
+      {admin}
       {error && <p className="form-message error" role="alert">{error}</p>}
       <section className="card notification-list" aria-label="받은 알림">
         {items === null ? <p className="history-empty">알림을 불러오는 중…</p>

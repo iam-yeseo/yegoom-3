@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import type { AdminState, PredictionRules } from '../../shared/admin';
 import type { BootstrapResponse, ClawResponse } from '../../shared/types';
-import { SWITCH_GAMES } from '../../shared/game-switches';
+import { SWITCH_SHOP } from '../../shared/game-switches';
 
 const NOW = '2026-11-03T00:00:00Z'; // 09:00 KST, independent of every other suite.
 const ORIGIN = 'http://localhost:8793';
@@ -98,10 +98,10 @@ async function capture(page: Page, mode: 'authenticated' | 'preview', state: str
     await page.setViewportSize({ width, height });
   }
   if (state === 'off-home') await page.locator('.game-row').filter({ hasText: '퇴근시간' }).evaluate(row => row.scrollIntoView({ block: 'center' }));
-  else if (state === 'claw-settings') await page.getByRole('region', { name: '인형뽑기 운영 설정' }).scrollIntoViewIfNeeded();
+  else if (state === 'claw-settings') await page.getByRole('region', { name: '캐릭터 뽑기 운영 설정' }).scrollIntoViewIfNeeded();
   else await page.evaluate(() => scrollTo(0, 0));
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  if (state !== 'play-result') await tabLayout(page, 6);
+  if (state !== 'play-result') await tabLayout(page, 5);
   else await expect.poll(() => page.locator('.claw-glass canvas').evaluate(canvas => (canvas as HTMLCanvasElement).getContext('2d')!.getImageData(10, 10, 1, 1).data[3])).toBe(255);
   await mkdir('docs/screenshots', { recursive: true });
   const path = `docs/screenshots/admin-pr2-${mode}-${state}-${width}.png`;
@@ -154,7 +154,7 @@ async function showOffHome(page: Page, form: Locator, prefix: string, mode: 'aut
   await expect(page.getByRole('heading', { name: '오늘은 이 게임을 쉬어요', exact: true })).toBeVisible();
   await expect(page.locator('.prediction-input, .game-actions, .prediction-history')).toHaveCount(0);
   await navigate(page, `${prefix}/games`);
-  await expect(page.locator('.game-row').filter({ hasText: '퇴근시간' })).toContainText('오늘은 쉬어요');
+  await expect(page.getByRole('region', { name: '퇴근시간 운영 설정', exact: true })).toContainText('오늘은 쉬어요');
 }
 async function setRange(page: Page, name: string, value: number) {
   const slider = page.getByRole('slider', { name, exact: true });
@@ -164,7 +164,7 @@ async function setRange(page: Page, name: string, value: number) {
   await expect(slider).toHaveValue(String(value));
 }
 async function editClaw(page: Page, mode: 'authenticated' | 'preview', widths: number[], info: TestInfo) {
-  const card = await openCard(page, '인형뽑기');
+  const card = await openCard(page, '캐릭터 뽑기');
   await expect(card).toContainText('플레이어마다 넣은 코인을 세어, 정한 횟수째 판에 강집게(100%)가 나와요.');
   await setRange(page, '강집게 주기', 7);
   await setRange(page, '약집게 들어 올리는 힘', 55);
@@ -205,9 +205,12 @@ test('real administrator settings keep today stable, preview readable score tier
   const originalRules = original.games.find(game => game.id === 'offwork')!.rules;
   for (const width of [390, 560]) {
     await page.setViewportSize({ width, height: 900 });
+    // The old 운영 address lands on the 게임 tab, where the tools now live.
     await navigate(page, '/admin');
-    await expect(page.getByRole('region', { name: '예측 게임 운영', exact: true })).toBeVisible();
-    await tabLayout(page, 6); await capture(page, 'authenticated', 'tabbar', width, info);
+    await expect(page).toHaveURL(/#\/games$/);
+    await expect(page.getByRole('region', { name: '오늘의 게임 운영', exact: true })).toBeVisible();
+    await expect(page.getByText('운영자 전용', { exact: true })).toBeVisible();
+    await tabLayout(page, 5); await capture(page, 'authenticated', 'tabbar', width, info);
     const form = await editOffwork(page, false, width, info);
     const after = await readAdmin(page);
     expect(after.games.find(game => game.id === 'offwork')!.rules).toEqual(originalRules);
@@ -221,7 +224,7 @@ test('real administrator settings keep today stable, preview readable score tier
 
 test('real admin claw settings apply to an unlimited zero-reward play and remain secret from players', async ({ page, browser }, info) => {
   test.setTimeout(90000);
-  await login(page, 'admin'); await navigate(page, '/admin');
+  await login(page, 'admin'); await navigate(page, '/games');
   await editClaw(page, 'authenticated', [390, 560], info);
   expect((await readAdmin(page)).claw).toEqual({ payoutEvery: 7, weakPickup: .55, weakCarry: .65 });
   const before = await snapshot(page);
@@ -241,8 +244,8 @@ test('real admin claw settings apply to an unlimited zero-reward play and remain
 });
 
 test('a delayed admin read cannot replace a saved setting after leaving and returning', async ({ page }) => {
-  await login(page, 'admin'); await navigate(page, '/admin');
-  await openCard(page, '인형뽑기');
+  await login(page, 'admin'); await navigate(page, '/games');
+  await openCard(page, '캐릭터 뽑기');
   const original = (await readAdmin(page)).claw;
   const nextPeriod = original.payoutEvery === 6 ? 9 : 6;
   await setRange(page, '강집게 주기', nextPeriod);
@@ -264,11 +267,11 @@ test('a delayed admin read cannot replace a saved setting after leaving and retu
       receivedOldState(await response.json() as AdminState);
       await getHeld; await route.fulfill({ response });
     });
-    await navigate(page, '/admin');
+    await navigate(page, '/games');
     expect((await oldState).claw).toEqual(original);
     const saved = page.waitForResponse(response => response.url().endsWith('/api/admin/claw') && response.request().method() === 'PUT');
     releasePut(); expect((await saved).status()).toBe(200);
-    await openCard(page, '인형뽑기');
+    await openCard(page, '캐릭터 뽑기');
     const slider = page.getByRole('slider', { name: '강집게 주기', exact: true });
     await expect(slider).toHaveValue(String(nextPeriod));
     await expect(slider).toBeEnabled();
@@ -300,7 +303,7 @@ test('player admin navigation is hidden and a real prediction disables applying 
   expect(prediction.status()).toBe(200);
   const context = await browser.newContext({ reducedMotion: 'reduce' });
   try {
-    const admin = await context.newPage(); await login(admin, 'admin'); await navigate(admin, '/admin');
+    const admin = await context.newPage(); await login(admin, 'admin'); await navigate(admin, '/games');
     const card = await openCard(admin, '퇴근시간');
     const form = card.getByRole('form', { name: '퇴근시간 설정', exact: true });
     await expect(form.getByRole('radio', { name: /오늘부터 적용/ })).toBeDisabled();
@@ -317,14 +320,15 @@ for (const width of [390, 560]) test(`administrator preview remains serverless t
   const requests: string[] = [];
   await page.route('**/api/**', route => { requests.push(route.request().url()); return route.abort(); });
   await page.goto(`${ORIGIN}/#/preview/admin`);
+  await expect(page).toHaveURL(/#\/preview\/games$/);
   await expect(page.getByText('운영 화면 미리보기', { exact: true })).toBeVisible();
-  await tabLayout(page, 6); await capture(page, 'preview', 'tabbar', width, info);
+  await tabLayout(page, 5); await capture(page, 'preview', 'tabbar', width, info);
   const wake = await openCard(page, '기상시간');
   await expect(wake.getByRole('radio', { name: /오늘부터 적용/ })).toBeDisabled();
   await wake.locator('.admin-card-toggle').click();
   const form = await editOffwork(page, true, width, info);
   await showOffHome(page, form, '/preview', 'preview', width, info);
-  await navigate(page, '/preview/admin');
+  await navigate(page, '/preview/games');
   await editClaw(page, 'preview', [width], info);
   await playAdmin(page, 'preview', [width], info);
   expect(requests).toEqual([]);
@@ -332,17 +336,19 @@ for (const width of [390, 560]) test(`administrator preview remains serverless t
 
 test('a real administrator switches a game off at once: players see it resting and cannot start a new game', async ({ page, browser }) => {
   test.setTimeout(60000);
-  await login(page, 'admin'); await navigate(page, '/admin');
-  const card = page.getByRole('region', { name: '게임 켜기·끄기', exact: true });
-  await expect(card).toContainText('모든 게임 운영 중');
-  await card.locator('.admin-card-toggle').click();
+  await login(page, 'admin'); await navigate(page, '/games');
+  const summary = page.getByLabel('운영 현황', { exact: true });
+  await expect(summary).toContainText('운영 중');
+  await expect(summary).not.toContainText('쉬는 중');
+  // Every game on the list carries its own switch; the prediction games keep their dated one in their rules.
+  const card = page.getByRole('region', { name: '빙고 플러스 운영 설정', exact: true });
   const toggle = card.getByRole('switch', { name: '빙고 플러스 운영', exact: true });
   await expect(toggle).toBeChecked();
-  await expect(card.getByRole('switch')).toHaveCount(SWITCH_GAMES.length);
-  await expect(card.getByRole('switch', { name: '[실험실] 붕어빵 타이쿤 운영', exact: true })).toBeChecked();
+  await expect(page.getByRole('switch', { name: '[실험실] 붕어빵 타이쿤 운영', exact: true })).toBeChecked();
+  await expect(page.getByRole('region', { name: '퇴근시간 운영 설정', exact: true }).getByRole('switch')).toHaveCount(0);
   await toggle.click();
   await expect(toggle).not.toBeChecked();
-  await expect(card).toContainText('쉬는 중: 빙고 플러스');
+  await expect(summary).toContainText('쉬는 중 1');
   await expect(page.getByRole('region', { name: '최근 변경 기록', exact: true }).locator('li.card').first()).toContainText('운영 켜짐 → 꺼짐');
   expect((await readAdmin(page)).switches).toMatchObject({ bingo: false, vault: true });
   const context = await browser.newContext({ reducedMotion: 'reduce' });
@@ -361,9 +367,94 @@ test('a real administrator switches a game off at once: players see it resting a
     // Back on: the row returns to its usual state.
     await toggle.click();
     await expect(toggle).toBeChecked();
-    await expect(card).toContainText('모든 게임 운영 중');
+    await expect(summary).not.toContainText('쉬는 중');
     await navigate(player, '/'); await player.reload();
     await expect(player.locator('.game-row').filter({ hasText: '빙고' })).not.toContainText('쉬는 중');
     expect((await snapshot(player)).gamesOff).toEqual([]);
+  } finally { await context.close(); }
+});
+
+test('a game switched off under an open screen keeps that screen until the next play is refused', async ({ page, browser }) => {
+  test.setTimeout(60000);
+  await login(page, 'admin'); await navigate(page, '/games');
+  const toggle = page.getByRole('switch', { name: '빙고 플러스 운영', exact: true });
+  await expect(toggle).toBeChecked();
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  try {
+    const player = await context.newPage(); await login(player, 'min');
+    await navigate(player, '/play/bingo');
+    const opener = player.getByRole('region', { name: '새 빙고 열기', exact: true });
+    await expect(opener).toBeVisible();
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+    // The player's app learns the game is off, and leaves the open screen alone.
+    const closed = player.getByRole('heading', { name: '잠시 쉬어 가는 중이에요', exact: true });
+    const reread = player.waitForResponse(response => response.url().endsWith('/api/bootstrap') && response.ok());
+    await player.evaluate(() => { window.dispatchEvent(new Event('online')); });
+    expect((await (await reread).json() as BootstrapResponse).gamesOff).toEqual(['bingo']);
+    await player.waitForTimeout(300);
+    await expect(opener).toBeVisible();
+    await expect(closed).toHaveCount(0);
+    // The next play is refused, and the closed sign takes over.
+    await opener.getByRole('textbox').first().fill('분식집 메뉴');
+    await opener.getByRole('button', { name: /^AI로 단어 \d+개 만들기$/ }).click();
+    await expect(closed).toBeVisible();
+    await expect(player.locator('.bingo-page')).toHaveCount(0);
+    // Leaving and coming back while it is still off shows the sign at once.
+    await navigate(player, '/'); await expect(player.locator('.home')).toBeVisible();
+    await navigate(player, '/play/bingo');
+    await expect(closed).toBeVisible();
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+    await navigate(player, '/'); await player.reload();
+    await navigate(player, '/play/bingo');
+    await expect(opener).toBeVisible();
+  } finally { await context.close(); }
+});
+
+test('the shop tab holds its own sales switches: a product switched off is not sold, and a player sees it resting', async ({ page, browser }) => {
+  test.setTimeout(60000);
+  await login(page, 'admin'); await navigate(page, '/shop');
+  const panel = page.getByRole('region', { name: '상점 판매 관리', exact: true });
+  await expect(panel.getByRole('switch')).toHaveCount(SWITCH_SHOP.length);
+  const toggle = panel.getByRole('switch', { name: '슬롯머신 판매', exact: true });
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await expect(page.locator('.shop-item').filter({ hasText: '슬롯머신' })).toContainText('잠시 쉬는 중이에요');
+  expect((await readAdmin(page)).switches).toMatchObject({ slot: false, lotto: true });
+  await navigate(page, '/games');
+  await expect(page.getByRole('region', { name: '최근 변경 기록', exact: true }).locator('li.card').first()).toContainText('판매 켜짐 → 꺼짐');
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  try {
+    const player = await context.newPage(); await login(player, 'min');
+    await expect(player.getByRole('region', { name: '상점 판매 관리' })).toHaveCount(0);
+    expect((await snapshot(player)).gamesOff).toEqual(['slot']);
+    await navigate(player, '/shop');
+    await expect(player.getByRole('region', { name: '상점 판매 관리' })).toHaveCount(0);
+    await expect(player.locator('.shop-item').filter({ hasText: '슬롯머신' })).toContainText('잠시 쉬는 중이에요');
+    await expect(player.locator('.shop-item').filter({ hasText: '스피또' })).not.toContainText('쉬는 중');
+    const refused = await player.request.post(`${ORIGIN}/api/shop/slot`, { headers: { Origin: ORIGIN, 'X-Expected-User-Id': (await snapshot(player)).user.id }, data: {} });
+    expect(refused.status()).toBe(409);
+    expect((await refused.json() as { error: { code: string } }).error.code).toBe('GAME_PAUSED');
+    await player.locator('.shop-item').filter({ hasText: '슬롯머신' }).click();
+    await expect(player.getByText('지금은 판매를 쉬고 있어요. 다시 열리면 만나요.', { exact: true })).toBeVisible();
+  } finally {
+    await context.close();
+    const restored = await page.request.put(`${ORIGIN}/api/admin/game-switches/slot`, { headers: { Origin: ORIGIN }, data: { enabled: true } });
+    expect(restored.status()).toBe(200);
+  }
+});
+
+test('the notice form sits on the notifications screen, for the operator only', async ({ page, browser }) => {
+  await login(page, 'admin'); await navigate(page, '/notifications');
+  const card = page.getByRole('region', { name: '전체 공지 보내기', exact: true });
+  await card.locator('.admin-card-toggle').click();
+  await expect(card.getByRole('button', { name: '전체에게 보내기', exact: true })).toBeDisabled();
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  try {
+    const player = await context.newPage(); await login(player, 'min'); await navigate(player, '/notifications');
+    await expect(player.getByRole('tabpanel', { name: '알림', exact: true })).toBeVisible();
+    await expect(player.getByRole('region', { name: '전체 공지 보내기' })).toHaveCount(0);
   } finally { await context.close(); }
 });
