@@ -5,9 +5,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { notificationText, type AppNotification } from '../shared/notifications';
 import { readAchievements } from '../worker/achievements';
 
-// Migration 0049 closes 마라탕의 무게는?. A day that was never weighed pays its
-// bowls and returns its hints, an earned achievement that was never collected
-// is paid, and everything already settled is left alone.
+// Migration 0049 removes 마라탕의 무게는? from the database. A day that was never
+// weighed pays its bowls and returns its hints, an earned achievement that was
+// never collected is paid, and then the game's rows and tables go. The ledger
+// keeps every row.
 type Database = Awaited<ReturnType<Miniflare['getD1Database']>>;
 const MIGRATION = '0049_malatang_close.sql';
 async function apply(database: Database, names: string[]) {
@@ -49,23 +50,26 @@ beforeAll(async () => {
     db.prepare(`INSERT INTO achievements (user_id, key, period_key, unlocked_at, claimed_at) VALUES
       ('min', 'malatang_join', '', ?, NULL), ('min', 'malatang_exact', '2026-12-10', ?, NULL), ('siwon', 'malatang_join', '', ?, ?), ('min', 'attend_first', '', ?, NULL)`).bind(at, at, at, at, at),
     db.prepare("INSERT INTO game_switches (game_id, enabled, updated_at, updated_by) VALUES ('malatang', 0, ?, 'min'), ('bingo', 0, ?, 'min')").bind(at, at),
+    db.prepare(`INSERT INTO notifications (kind, audience, user_id, actor_id, payload_json, created_at, reference) VALUES
+      ('game', 'user', 'min', 'min', '{"kind":"malatang","date":"2026-12-11","status":"settled","points":7,"bet":0}', ?, 'notification:malatang:2026-12-11:min'),
+      ('achievement', 'user', 'min', 'min', '{"kind":"achievement","key":"malatang_join","periodKey":""}', ?, 'notification:achievement:min:malatang_join:'),
+      ('achievement', 'user', 'min', 'min', '{"kind":"achievement","key":"attend_first","periodKey":""}', ?, 'notification:achievement:min:attend_first:')`).bind(at, at, at),
+    db.prepare(`INSERT INTO stock_events (id, ticker, kind, effect_bp, apply_at, applied_at, context_json, created_at) VALUES
+      ('malatang:2026-12-11', 'MDRG', 'game', 400, 1, 1, '{}', ?), ('malatang:2026-12-12', 'MDRG', 'game', 200, 2, NULL, '{}', ?), ('game:wake:2026-12-11', 'MINJ', 'game', 100, 1, 1, '{}', ?)`).bind(at, at, at),
+    db.prepare(`INSERT INTO stock_news (id, event_id, ticker, kind, publish_at, headline, body, created_at) VALUES
+      ('event:malatang:2026-12-11', 'malatang:2026-12-11', 'MDRG', 'game', 1, 'h', 'b', ?), ('event:game:wake:2026-12-11', 'game:wake:2026-12-11', 'MINJ', 'game', 1, 'h', 'b', ?)`).bind(at, at),
   ]);
   await apply(db, all.filter(name => name >= MIGRATION));
 });
 afterAll(async () => { await mf.dispose(); });
 
-describe('migration 0049: closing 마라탕의 무게는?', () => {
-  it('pays the bowls of a day that was never weighed and closes the day as void', async () => {
+describe('migration 0049: removing 마라탕의 무게는?', () => {
+  it('pays the bowls of a day that was never weighed, once', async () => {
     expect(await rows("SELECT user_id, amount, reference FROM ledger WHERE reference LIKE 'malatang:%:join' ORDER BY reference")).toEqual([
       { user_id: 'min', amount: 50, reference: 'malatang:2026-12-11:min:join' },
       { user_id: 'min', amount: 50, reference: 'malatang:2026-12-14:min:join' },
       { user_id: 'siwon', amount: 50, reference: 'malatang:2026-12-14:siwon:join' },
       { user_id: 'yeseo', amount: 50, reference: 'malatang:2026-12-18:yeseo:join' },
-    ]);
-    expect(await rows('SELECT round_date, mode, status, token FROM malatang_rounds ORDER BY round_date')).toEqual([
-      { round_date: '2026-12-11', mode: 'target', status: 'settled', token: 'weighed' },
-      { round_date: '2026-12-14', mode: 'guess', status: 'void', token: 'closed' },
-      { round_date: '2026-12-18', mode: 'target', status: 'void', token: 'closed' },
     ]);
   });
 
@@ -75,36 +79,37 @@ describe('migration 0049: closing 마라탕의 무게는?', () => {
     ]);
   });
 
-  it('pays the malatang achievements that were never collected, and no others', async () => {
+  it('pays the malatang achievements that were never collected, then removes them and no others', async () => {
     expect(await rows("SELECT user_id, amount, reason, reference FROM ledger WHERE reference LIKE 'achievement:%' ORDER BY reference")).toEqual([
       { user_id: 'min', amount: 300, reason: '도전과제 · 눈에 저울 달고 다니세요?', reference: 'achievement:malatang_exact:2026-12-10:min' },
       { user_id: 'min', amount: 50, reason: '도전과제 · 맵기 0단계부터 시작합니다', reference: 'achievement:malatang_join::min' },
     ]);
-    expect(await rows("SELECT key FROM achievements WHERE claimed_at IS NULL")).toEqual([{ key: 'attend_first' }]);
+    expect(await rows('SELECT user_id, key, claimed_at FROM achievements')).toEqual([{ user_id: 'min', key: 'attend_first', claimed_at: null }]);
+    const view = await readAchievements(db as unknown as D1Database, { id: 'min', role: 'player' }, new Date('2026-12-15T00:00:00Z'), false);
+    expect(view.progress.map(row => row.key)).toEqual(['attend_first']);
+    expect(view.unclaimed).toBe(1);
   });
 
-  it('leaves every wallet with exactly what it was owed, and drops the game switch', async () => {
+  it('leaves every wallet with exactly what it was owed', async () => {
     // min: 1000 + 50 (12-11) + 50 (12-14) + 300 + 50; siwon: 1000 - 50 - 50 + 50 (bowl) + 50 (refund); yeseo: 1000 + 50.
     expect(await rows('SELECT user_id, gold FROM user_balances ORDER BY user_id')).toEqual([
       { user_id: 'min', gold: 1450 }, { user_id: 'siwon', gold: 1000 }, { user_id: 'yeseo', gold: 1050 },
     ]);
-    expect(await rows('SELECT game_id FROM game_switches')).toEqual([{ game_id: 'bingo' }]);
   });
 
-  it('no longer lists or counts the achievements it retired', async () => {
-    const view = await readAchievements(db as unknown as D1Database, { id: 'siwon', role: 'player' }, new Date('2026-12-15T00:00:00Z'), false);
-    expect(view.progress.map(row => row.key)).not.toContain('malatang_join');
-    expect(view.claimedCounts).not.toHaveProperty('malatang_join');
-    expect(view.unclaimed).toBe(0);
+  it('removes the game\'s notices, switch and tables, and nothing else', async () => {
+    expect(await rows('SELECT reference FROM notifications')).toEqual([{ reference: 'notification:achievement:min:attend_first:' }]);
+    // The 민두래곤 articles and moves of those days are market history: they stay.
+    expect(await rows('SELECT id FROM stock_events ORDER BY id')).toEqual([{ id: 'game:wake:2026-12-11' }, { id: 'malatang:2026-12-11' }, { id: 'malatang:2026-12-12' }]);
+    expect(await rows('SELECT id FROM stock_news ORDER BY id')).toEqual([{ id: 'event:game:wake:2026-12-11' }, { id: 'event:malatang:2026-12-11' }]);
+    expect(await rows('SELECT game_id FROM game_switches')).toEqual([{ game_id: 'bingo' }]);
+    expect(await rows("SELECT name FROM sqlite_master WHERE name LIKE '%malatang%'")).toEqual([]);
   });
 });
 
-describe('notices sent while 마라탕의 무게는? was open', () => {
-  const notice = (payload: AppNotification['payload']): AppNotification => ({ id: 1, actorId: 'min', payload, createdAt: '2026-12-10T09:00:00.000Z', unread: false });
-  it('still read, without a link to the closed game', () => {
-    expect(notificationText(notice({ kind: 'malatang', date: '2026-12-10', status: 'settled', points: 7, bet: -120 }), name => name))
-      .toEqual({ title: '마라탕을 저울에 올렸어요', body: '+7점 · 꼴찌라서 마라탕값 120G', link: null, emoji: '⚖️' });
-    expect(notificationText(notice({ kind: 'achievement', key: 'malatang_1kg', periodKey: '' }), name => name))
-      .toEqual({ title: '도전과제 달성! 1인분이라고 했잖아요', body: '지금은 문을 닫은 게임의 도전과제예요.', link: null, emoji: '🏅' });
+describe('a notice of a kind this build no longer knows', () => {
+  it('still shows as a plain line instead of breaking the list', () => {
+    const notice = { id: 1, actorId: 'min', payload: { kind: 'malatang', date: '2026-12-10' }, createdAt: '2026-12-10T09:00:00.000Z', unread: false } as unknown as AppNotification;
+    expect(notificationText(notice, name => name)).toEqual({ title: '지난 알림이에요', body: '지금은 내용을 볼 수 없어요.', link: null, emoji: '🔔' });
   });
 });

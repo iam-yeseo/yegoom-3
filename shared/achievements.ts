@@ -136,13 +136,6 @@ export const ACHIEVEMENTS: readonly AchievementDefinition[] = [
 ];
 
 export const ACHIEVEMENT_BY_KEY: ReadonlyMap<string, AchievementDefinition> = new Map(ACHIEVEMENTS.map(item => [item.key, item]));
-/** Achievements of a closed game (마라탕의 무게는?). They are no longer listed
- * or earned; the titles stay so a notice sent back then still reads right. */
-export const RETIRED_ACHIEVEMENT_TITLES: Readonly<Record<string, string>> = {
-  malatang_join: '맵기 0단계부터 시작합니다', malatang_exact: '눈에 저울 달고 다니세요?', malatang_bluff: '이건 마라탕이 아니라 마술입니다',
-  malatang_1kg: '1인분이라고 했잖아요', malatang_udon: '바닥에 우동 깔아본 자', malatang_sukju: '숙주는 부피로 승부한다',
-  malatang_last: '오늘 마라탕은 제가 쏩니다(강제)', malatang_target: '사장님 저울보다 정확한 손',
-};
 export const isAchievementKey = (value: unknown): value is string => typeof value === 'string' && ACHIEVEMENT_BY_KEY.has(value);
 
 /** One row of a player's progress: a `once` achievement has the empty period

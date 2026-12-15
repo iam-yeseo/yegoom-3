@@ -17,6 +17,37 @@
 
 ---
 
+## 2026-12-15 09:00 KST · Claude · claude/adoring-darwin-qsmef7 · PR #68
+
+마라탕 흔적까지 전부 삭제(사용자 요청). 바로 아래 08:50 항목의 "일부러 남긴 것"은 이 항목으로 바뀐다.
+
+**바뀐 것**
+
+- 아래 항목에서 남겨 뒀던 것을 지웠다: `shared/ranking-periods.ts`의 점수 분류 `malatang`(지난 마라탕 점수는 이제 "기타"로 묶이고 원장에 적힌 사유가 그대로 보인다), `src/components/HistoryRow.tsx`의 아이콘, `shared/notifications.ts`의 `malatang` 알림 종류, `shared/achievements.ts`의 `RETIRED_ACHIEVEMENT_TITLES`, `shared/notices.ts`의 옛 공지 `2026-12-04-malatang`.
+- `shared/notifications.ts`의 `notificationText`에 모르는 알림 종류를 위한 기본 문구("지난 알림이에요")를 넣었다. 배포와 마이그레이션 사이에 옛 마라탕 알림이 목록을 깨뜨리지 않게 하기 위해서다.
+- `migrations/0049_malatang_close.sql`을 다시 썼다(아직 어디에도 적용하지 않은 파일이라 고쳐 썼다). 미계량 그릇 50G 지급, 힌트 환불, 미수령 도전과제 보상 지급까지는 같고, 그 뒤에 마라탕 도전과제 행, 마라탕 알림, 운영 스위치 줄을 지우고 테이블 `malatang_bowls`·`malatang_guesses`·`malatang_hints`·`malatang_rounds`·`malatang_results`를 DROP한다.
+- `tests/launch-reset.test.ts`에서 마라탕 테이블을 뺐다.
+- 저장소 밖: 구글 시트의 **마라탕 재료** 탭을 지웠다.
+
+**남긴 것(지울 수 없거나 지우지 않기로 한 것)**
+
+- 원장(`ledger`)의 마라탕 행. 추가만 되는 표이고 지우면 지갑과 점수가 달라진다. 내역 화면에는 "마라탕의 무게는? · …" 사유가 계속 보인다.
+- 주식 뉴스의 마라탕 기사와 `stock_events`의 `malatang:*` 줄. 사용자가 그대로 두라고 했다.
+- `migrations/0045_malatang.sql`. 이미 적용한 마이그레이션 파일은 지우지 않는다.
+- 오늘 공지의 "〈마라탕의 무게는?〉은 문을 닫았어요" 항목. 게임이 없어진 이유와 지급 내용을 알리는 글이다.
+- README 업데이트 기록의 #60 줄. 머지 기록이다.
+- 시트 **캐치마인드 제시어** 탭의 낱말 하나에 "마라탕"이 들어 있다. 게임과 무관한 제시어라 그대로 뒀다.
+
+**확인**
+
+- 08:50 항목 커밋(`3164ca5`) 기준 전체 `npx vitest run`: 58개 파일, 1,386개 테스트 통과.
+- 이 항목의 변경 뒤: `npx tsc --noEmit` 통과. `tests/malatang-close-migration.test.ts`(6개), `tests/launch-reset.test.ts`, `tests/ranking-periods.test.ts`, `tests/achievement-scopes.test.ts` 통과.
+- 전체 `vitest`와 e2e는 PR #68의 Check에서 다시 돈다.
+
+**남은 일·주의**
+
+- 원격 DB 적용은 **머지로 새 Worker가 배포된 뒤에** 한다. 옛 Worker는 홈 요청마다 마라탕 테이블을 읽기 때문에, 먼저 적용하면 홈이 열리지 않는다. 적용 결과는 다음 항목에 적는다.
+
 ## 2026-12-15 08:50 KST · Claude · claude/adoring-darwin-qsmef7 · PR #68
 
 〈마라탕의 무게는?〉 삭제, 작업 로그 규칙 추가.
