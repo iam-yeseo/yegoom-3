@@ -4229,6 +4229,15 @@ describe('Worker and D1 integration', () => {
       expect((await request('/api/catchmind/skip', { method: 'POST', cookie: min.cookie, body })).status).toBe(409);
       const boundary = new Date(Date.parse(`${TODAY}T00:00:00Z`) - CATCHMIND_RULES.skipAfterMs).toISOString();
       await db.prepare('UPDATE catchmind_rounds SET ended_at = ? WHERE id = ?').bind(boundary, round.id).run();
+      // The game was off and came back a moment after that: the ten minutes count from the switch, not from the round's end.
+      const resume = (at: string) => db.prepare(`INSERT INTO game_switches (game_id, enabled, updated_at, updated_by) VALUES ('catchmind', 1, ?, 'min')
+        ON CONFLICT(game_id) DO UPDATE SET updated_at = excluded.updated_at`).bind(at).run();
+      await resume(before);
+      const resumed = (await getCatchmind(min.cookie)).catchmind;
+      expect(resumed).toMatchObject({ canSkip: false, skipAvailableAt: new Date(Date.parse(before) + CATCHMIND_RULES.skipAfterMs).toISOString() });
+      expect((await request('/api/catchmind/skip', { method: 'POST', cookie: min.cookie, body })).status).toBe(409);
+      // Switched back on before the round ended: the round's own clock stands.
+      await resume(new Date(Date.parse(boundary) - 60_000).toISOString());
       expect((await getCatchmind(min.cookie)).catchmind.canSkip).toBe(true);
       expect((await getCatchmind(siwon.cookie)).catchmind.canSkip).toBe(false);
       const responses = await Promise.all([

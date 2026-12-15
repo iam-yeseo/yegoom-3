@@ -374,6 +374,44 @@ test('a real administrator switches a game off at once: players see it resting a
   } finally { await context.close(); }
 });
 
+test('a game switched off under an open screen keeps that screen until the next play is refused', async ({ page, browser }) => {
+  test.setTimeout(60000);
+  await login(page, 'admin'); await navigate(page, '/games');
+  const toggle = page.getByRole('switch', { name: '빙고 플러스 운영', exact: true });
+  await expect(toggle).toBeChecked();
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  try {
+    const player = await context.newPage(); await login(player, 'min');
+    await navigate(player, '/play/bingo');
+    const opener = player.getByRole('region', { name: '새 빙고 열기', exact: true });
+    await expect(opener).toBeVisible();
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+    // The player's app learns the game is off, and leaves the open screen alone.
+    const closed = player.getByRole('heading', { name: '잠시 쉬어 가는 중이에요', exact: true });
+    const reread = player.waitForResponse(response => response.url().endsWith('/api/bootstrap') && response.ok());
+    await player.evaluate(() => { window.dispatchEvent(new Event('online')); });
+    expect((await (await reread).json() as BootstrapResponse).gamesOff).toEqual(['bingo']);
+    await player.waitForTimeout(300);
+    await expect(opener).toBeVisible();
+    await expect(closed).toHaveCount(0);
+    // The next play is refused, and the closed sign takes over.
+    await opener.getByRole('textbox').first().fill('분식집 메뉴');
+    await opener.getByRole('button', { name: /^AI로 단어 \d+개 만들기$/ }).click();
+    await expect(closed).toBeVisible();
+    await expect(player.locator('.bingo-page')).toHaveCount(0);
+    // Leaving and coming back while it is still off shows the sign at once.
+    await navigate(player, '/'); await expect(player.locator('.home')).toBeVisible();
+    await navigate(player, '/play/bingo');
+    await expect(closed).toBeVisible();
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+    await navigate(player, '/'); await player.reload();
+    await navigate(player, '/play/bingo');
+    await expect(opener).toBeVisible();
+  } finally { await context.close(); }
+});
+
 test('the shop tab holds its own sales switches: a product switched off is not sold, and a player sees it resting', async ({ page, browser }) => {
   test.setTimeout(60000);
   await login(page, 'admin'); await navigate(page, '/shop');

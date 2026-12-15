@@ -539,10 +539,14 @@ export default function App() {
       window.removeEventListener("offline", off);
     };
   }, [refresh, demo]);
+  // One stay on a play screen. A game switched off during the stay keeps its
+  // screen, so a set under way can end and its result be read; the closed sign
+  // comes up on the next visit, or as soon as the server refuses a play.
+  const stay = useRef({ key: "", seenOn: false, refused: false });
   useEffect(() => {
     // The operator switched a game off while this screen was open: read which.
     if (demo) return;
-    const paused = () => void refresh();
+    const paused = () => { stay.current.refused = true; void refresh(); };
     window.addEventListener(GAME_PAUSED_EVENT, paused);
     return () => window.removeEventListener(GAME_PAUSED_EVENT, paused);
   }, [refresh, demo]);
@@ -909,7 +913,11 @@ export default function App() {
     loading: adminLoading, error: adminError, onReload: () => void reloadAdmin(), preview: adminDemo,
   };
   const pausedTarget = vaultReportId ? "vault" : play;
-  const pausedGame = isSwitchGame(pausedTarget) && view?.gamesOff.includes(pausedTarget) ? pausedTarget : null;
+  const offNow = isSwitchGame(pausedTarget) && !!view?.gamesOff.includes(pausedTarget);
+  const stayKey = pausedTarget && me ? `${me.id}:${pausedTarget}` : "";
+  if (stay.current.key !== stayKey) stay.current = { key: stayKey, seenOn: false, refused: false };
+  if (stayKey && view && !offNow) stay.current.seenOn = true;
+  const pausedGame = isSwitchGame(pausedTarget) && offNow && (!stay.current.seenOn || stay.current.refused) ? pausedTarget : null;
   let content: React.ReactNode;
   if (!demo && loading) content = <Skeleton />;
   else if (!demo && !data)

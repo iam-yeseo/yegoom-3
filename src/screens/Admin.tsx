@@ -484,7 +484,7 @@ export function AdminGames({ view, go, mystery, state, loading, error, onReload,
       </AdminRow>
     </section>
     {state && <>
-      <p className="admin-form-note admin-list-note">스위치를 끄면 바로 홈에 "쉬는 중"으로 보이고 새로 시작할 수 없어요. 혼자 하는 게임은 하던 세트까지 마칠 수 있고, 함께 하는 게임(캐치마인드·빙고 플러스·변기 폭파)은 다시 켤 때까지 그 자리에서 멈춰요. 금고 털기는 꺼 둔 동안 열릴 차례였던 금고를 건너뛰어요. 예측 게임은 규칙에서 날짜별로 켜고 꺼요.</p>
+      <p className="admin-form-note admin-list-note">스위치를 끄면 바로 홈에 "쉬는 중"으로 보이고 새로 시작할 수 없어요. 혼자 하는 게임은 하던 세트까지 마칠 수 있고, 함께 하는 게임(캐치마인드·빙고 플러스·변기 폭파)은 다시 켤 때까지 그 자리에서 멈추고, 다시 켜면 차례 넘기기 10분을 그때부터 다시 세요. 금고 털기는 꺼 둔 동안 열릴 차례였던 금고를 건너뛰어요. 예측 게임은 규칙에서 날짜별로 켜고 꺼요.</p>
       <Changes changes={state.changes} />
     </>}
   </div>;

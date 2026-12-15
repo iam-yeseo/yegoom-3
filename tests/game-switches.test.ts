@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { sinceResume } from '../worker/game-switches';
 import { SWITCHES, SWITCH_GAMES, SWITCH_SHOP, blockedWhileOff, isSwitchGame, isSwitchId, switchGameForPath, switchGameName, switchShopForPath } from '../shared/game-switches';
 
 describe('game on/off switches', () => {
@@ -53,5 +54,14 @@ describe('game on/off switches', () => {
     }
     expect(blockedWhileOff('/api/shop/kuji', 'POST')).toBe('kuji');
     for (const path of ['/api/shop/speetto/reveal', '/api/me/nickname-tag', '/api/me/nickname-tag/discard', '/api/me/nickname-tag/evolve']) expect(blockedWhileOff(path, 'POST'), path).toBeNull();
+  });
+
+  it('counts a turn wait from the moment the game was switched back on, when that is later', () => {
+    const start = Date.parse('2026-12-15T03:00:00Z');
+    expect(sinceResume(start, null)).toBe(start);
+    expect(sinceResume(start, undefined)).toBe(start);
+    expect(sinceResume(start, '2026-12-15T02:00:00.000Z')).toBe(start);
+    expect(sinceResume(start, '2026-12-15T04:30:00.000Z')).toBe(Date.parse('2026-12-15T04:30:00Z'));
+    expect(sinceResume(start, 'not a time')).toBe(start);
   });
 });

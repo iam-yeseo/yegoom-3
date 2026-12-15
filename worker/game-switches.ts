@@ -1,4 +1,4 @@
-import { SWITCHES, isSwitchId, type GameSwitches, type SwitchId } from '../shared/game-switches';
+import { SWITCHES, isSwitchId, type GameSwitches, type SwitchGame, type SwitchId } from '../shared/game-switches';
 import { ADMIN_GRANT_SQL, grantBindings, type AdminGrant } from './admin-grant';
 
 export class GameSwitchError extends Error {
@@ -17,6 +17,21 @@ export async function readGameSwitches(db: D1Database): Promise<GameSwitches> {
 export async function isGameOff(db: D1Database, game: SwitchId): Promise<boolean> {
   return !!await db.prepare('SELECT 1 FROM game_switches WHERE game_id = ? AND enabled = 0').bind(game).first();
 }
+
+/**
+ * A game played in turns stands still while it is off: every move is refused.
+ * Its "you may pass this turn on after ten minutes" waits must not have run out
+ * meanwhile, so each of them counts from the moment the game was switched back
+ * on when that is later than its own start.
+ *
+ * `resumedAtSql` reads that moment (NULL for a game that was never switched)
+ * as one more column of a query the game already makes.
+ */
+export const resumedAtSql = (game: SwitchGame) => `(SELECT updated_at FROM game_switches WHERE game_id = '${game}' AND enabled = 1)`;
+export const sinceResume = (start: number, resumedAt: string | null | undefined): number => {
+  const resumed = resumedAt ? Date.parse(resumedAt) : NaN;
+  return resumed > start ? resumed : start;
+};
 
 /** Switch a game on or off at once. The change is logged with the switch, in one transaction. */
 export async function saveGameSwitch(db: D1Database, admin: { id: string; role: string } & AdminGrant, game: unknown, input: Record<string, unknown>, now: Date): Promise<void> {

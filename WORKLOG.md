@@ -17,6 +17,38 @@
 
 ---
 
+## 2026-12-15 14:03 KST · Claude · claude/eager-thompson-5ozi18
+
+바로 아래 항목(13:40)의 "남은 일" ①·②를 고쳤다. 사용자가 "끄기 문제 고치기"를 요청했다.
+
+**바로잡음:** 13:40 항목의 ① "게임을 끄면 60초 안에 플레이 중인 화면이 `GameOff`로 바뀌어 하던 세트를 잃는다"는 과장이었다. 풀스크린 플레이(`PlayShell`) 중에는 `App`이 bootstrap을 다시 읽지 않아서 세트 도중에 화면이 바뀌지는 않는다. 실제 증상은 이렇다. 혼자 하는 게임은 세트를 마치면 `onRevealed → refresh()`가 돌면서 **결과 화면**이 `GameOff`로 덮였다. 풀스크린이 아닌 화면(캐치마인드·빙고·변기 폭파·쿠지·금고)은 60초 폴링에 바뀌었다(그리던 캐치마인드 캔버스가 사라짐).
+
+**바뀐 것**
+
+- **열려 있던 화면은 꺼져도 그대로 둔다(`src/App.tsx`).** `stay` ref가 "이번에 이 게임 화면에 머무는 동안"을 기억한다(`{ key: 사용자:게임, seenOn, refused }`). 켜져 있는 것을 한 번 본 화면은 `gamesOff`에 들어가도 `GameOff`로 바꾸지 않고, 서버가 플레이를 거절해 `GAME_PAUSED_EVENT`가 오면(`refused`) 그때 바꾼다. 화면을 나갔다 다시 들어오면 키가 바뀌어 바로 `GameOff`다. 게임별 예외는 없다.
+- **차례 넘기기 10분을 다시 켠 시각부터 센다.** `worker/game-switches.ts`에 `resumedAtSql(game)`(그 게임의 `game_switches.updated_at`, `enabled = 1`일 때만)과 `sinceResume(start, resumedAt)`(둘 중 늦은 시각)을 더했다. 꺼 둔 동안 판이 멈추는 동작은 그대로다.
+  - 빙고(`worker/bingo.ts`): `load()`의 상태 조회에 열을 붙이고 `after(iso, loaded)`가 시작 대기·차례 넘기기·리더 넘기기 세 곳에 모두 적용한다.
+  - 변기 폭파(`worker/toilet.ts`): `load()`의 사람 조회에 열을 붙이고(`PEOPLE` → `PEOPLE_COLUMNS`), `roundOf`의 `turnStartedAt`을 보정한다. 화면에 내려가는 `turnStartedAt`도 보정된 값이다.
+  - 캐치마인드(`worker/catchmind.ts`): `board()` 조회에 열을 붙이고, 넘기기 시각 계산 두 곳과 `UPDATE`의 SQL 가드(`MAX(종료 시각, 다시 켠 시각) + 10분`)에 적용했다. `ended_at`은 고치지 않는다.
+  - 조회 수는 늘지 않는다(기존 조회에 스칼라 서브쿼리 하나).
+- 운영 화면 스위치 안내문에 "다시 켜면 차례 넘기기 10분을 그때부터 다시 세요"를 더했다(`src/screens/Admin.tsx`).
+- 공지: 12월 15일 글(`2026-12-15-bungeo`)에 "쉬던 게임이 다시 열리면" 항목을 더했다.
+- `docs/decisions.md`에 "게임을 껐다 켤 때" 절을 썼다.
+
+**확인**
+
+- `npm run build`(타입 검사 포함) 통과.
+- `npx vitest run`: `tests/integration.test.ts` 350개(요청 예산 테스트 포함), 나머지 59개 파일 1,068개 통과. 새 테스트: `tests/game-switches.test.ts`(`sinceResume`), `tests/bingo-integration.test.ts`·`tests/toilet-integration.test.ts`(다시 켠 뒤 10분), `tests/integration.test.ts`의 캐치마인드 넘기기 테스트에 다시 켠 경우를 더함.
+- Playwright: `admin-console.spec.ts`의 스위치 테스트 3개 통과(새 테스트 "a game switched off under an open screen keeps that screen until the next play is refused" 포함). **E2E 전체는 돌리지 않았다.**
+- 실제 배포 환경·원격 DB는 건드리지 않았다. 마이그레이션 없음.
+
+**남은 일·주의**
+
+- 리뷰에서 남은 것: ③ `saveAdminBingoConfig`가 `bingo_state.version`을 올린다 ④ 도전과제 화면이 "자유투 대결"을 렌더링할 때만 "자유투 익스트림"으로 바꾼다(`src/screens/Achievements.tsx`).
+- 캐치마인드 넘기기의 SQL 가드는 실제 시계(`unixepoch('now')`)를 써서 테스트 시계로는 경계를 재지 못한다. 다시 켠 경우의 경계는 TS 쪽 검사로만 테스트했고, SQL 쪽은 행이 있는 상태로 실행되는 것만 확인했다.
+- 변기 폭파는 꺼 둔 사이 시간대(오전·오후)가 끝나면 그 판이 무효로 끝난다. 그대로 두었다.
+- 꺼진 게임 화면을 열어 둔 플레이어는 멈춘 판을 그대로 본다. 무엇이든 누르면 "쉬는 중" 안내로 바뀐다. 화면에 "꺼졌다"는 표시를 따로 넣지는 않았다.
+
 ## 2026-12-15 13:40 KST · Claude · claude/eager-thompson-5ozi18
 
 PR #71까지 머지된 `main`(`2c4bb9d`)에서 시작했다. 사용자가 #66~#71 코드 리뷰와 운영자 화면 재구성("운영 탭을 따로 두지 말고 게임 탭에서 게임을, 상점에서 상점을 관리")을 요청했다.
