@@ -1,8 +1,8 @@
-import { DAILY_FREE, NICKNAME_TAG_RULES, TAG_EVOLUTION_RULES } from '../shared/balance';
+import { NICKNAME_TAG_RULES, TAG_EVOLUTION_RULES } from '../shared/balance';
 import { drawNicknameTag, evolutionChance, isTagGrade, nextTagGrade } from '../shared/nickname-tags';
 import type { NicknameTag, NicknameTagState, TagEvolution, TagResponse } from '../shared/types';
 import { readBalances } from './balances';
-import { dayWindow, randomInt, readShopState, requestId, ShopError, type ShopUser } from './shop';
+import { dayWindow, freeAvailableSql, freeSourceSql, randomInt, readShopState, requestId, ShopError, type ShopUser } from './shop';
 
 interface TagRow { id: string; user_id: string; request_id: string; grade: string; text: string; equipped: number; date: string; created_at: string; payment: string; discarded?: number }
 
@@ -51,26 +51,30 @@ async function previousDraw(db: D1Database, userId: string, id: string): Promise
 async function drawTag(db: D1Database, user: ShopUser, input: Record<string, unknown>, now: Date): Promise<TagRow> {
   const id = requestId(input);
   if (input.free !== undefined && typeof input.free !== 'boolean') throw new ShopError(400, 'INVALID_PAYMENT', '무료 이용 여부를 확인해 주세요.');
+  if (input.ticketOnly !== undefined && typeof input.ticketOnly !== 'boolean') throw new ShopError(400, 'INVALID_PAYMENT', '뽑기권 사용 여부를 확인해 주세요.');
   // Today's free draws, then owned draw tickets, then gold: one 뽑기권 count.
   // `free: true` from a client before the merge still means "only a free draw".
   const free = input.free === true;
+  const ticketOnly = input.ticketOnly === true;
   const previous = await previousDraw(db, user.id, id);
   if (previous) return previous;
   const tag = drawNicknameTag(randomInt);
   const attempt = crypto.randomUUID();
   const window = dayWindow(now);
   const tickets = 'COALESCE((SELECT tag_tickets FROM user_balances WHERE user_id = u.id), 0)';
-  const freeLeft = `(SELECT COUNT(*) FROM nickname_tags WHERE user_id = u.id AND date = '${window.date}' AND payment = 'free') < ${DAILY_FREE.tag}`;
-  const paid = `(${tickets} >= 1 OR COALESCE((SELECT gold FROM user_balances WHERE user_id = u.id), 0) >= ?)`;
+  const freeLeft = freeAvailableSql('tag');
+  // Enforce the confirmed payment ceiling in the same write as the draw.
+  const canPay = free ? freeLeft : ticketOnly ? `(${freeLeft} OR ${tickets} >= 1)`
+    : `(${freeLeft} OR ${tickets} >= 1 OR COALESCE((SELECT gold FROM user_balances WHERE user_id = u.id), 0) >= ?)`;
   await db.batch([
     db.prepare(`INSERT OR IGNORE INTO nickname_tags (id, user_id, request_id, grade, text, equipped, date, created_at, payment)
-      SELECT ?, u.id, ?, ?, ?, 0, ?, ?, ${free ? `'free'` : `CASE WHEN ${freeLeft} THEN 'free' WHEN ${tickets} >= 1 THEN 'ticket' ELSE 'gold' END`} FROM users u
+      SELECT ?, u.id, ?, ?, ?, 0, ?, ?, ${free ? `'free'` : `CASE WHEN ${freeLeft} THEN 'free' WHEN ${tickets} >= 1 THEN 'ticket' ELSE 'gold' END`} FROM users u ${freeSourceSql}
       WHERE u.id = ? AND u.role = 'player' AND u.active = 1
         AND unixepoch('now') * 1000 >= ? AND unixepoch('now') * 1000 < ?
-        AND ${free ? `(${freeLeft} OR ? IS NULL)` : `(${freeLeft} OR ${paid})`}
+        AND ${canPay}
         AND (SELECT COUNT(*) FROM nickname_tags WHERE user_id = u.id AND date = ?) < ?`)
       .bind(attempt, id, tag.grade, tag.text, window.date, now.toISOString(),
-        user.id, window.start, window.end, NICKNAME_TAG_RULES.price,
+        window.date, window.date, user.id, window.start, window.end, ...(free || ticketOnly ? [] : [NICKNAME_TAG_RULES.price]),
         window.date, NICKNAME_TAG_RULES.dailyLimit),
     // Only this attempt's row can pay; a duplicate or rejected request has none.
     db.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at)
@@ -92,17 +96,18 @@ async function drawTag(db: D1Database, user: ShopUser, input: Record<string, unk
   if ((today?.n ?? 0) >= NICKNAME_TAG_RULES.dailyLimit) {
     throw new ShopError(409, 'DAILY_LIMIT', `별명 태그는 하루 ${NICKNAME_TAG_RULES.dailyLimit}번까지 뽑을 수 있어요.`);
   }
+  if (free) throw new ShopError(409, 'NO_FREE_LEFT', '오늘 뽑기권을 모두 썼어요.');
+  if (ticketOnly) throw new ShopError(409, 'NO_TICKET_LEFT', '남은 뽑기권이 없어요. 골드는 사용하지 않았어요.');
   const balances = await readBalances(db, user.id);
   // Only a draw with neither a ticket nor the price in gold is out of funds; any
   // other rejection raced another write and is worth retrying with the same id.
-  if (free) throw new ShopError(409, 'NO_FREE_LEFT', '오늘 뽑기권을 모두 썼어요.');
   if (balances.inventory.tagTickets > 0 || balances.gold >= NICKNAME_TAG_RULES.price) {
     throw new ShopError(409, 'PURCHASE_REJECTED', '뽑기권과 골드를 다시 확인하고 같은 버튼으로 시도해 주세요.');
   }
   throw new ShopError(409, 'INSUFFICIENT_GOLD', '골드가 부족해요');
 }
 
-/** GET /api/shop/tag and POST /api/shop/tag { requestId }. */
+/** GET /api/shop/tag and POST /api/shop/tag { requestId, free?, ticketOnly? }. */
 export async function tagShopRoute(db: D1Database, user: ShopUser, method: string, input: Record<string, unknown> | undefined, now: Date): Promise<TagResponse> {
   if (method === 'GET') return tagResponse(db, user, now);
   if (method !== 'POST') throw new ShopError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');

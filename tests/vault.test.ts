@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { firstVaultSchedule, settleVault, vaultCarry, vaultSchedule, vaultStatsFor, vaultStory, VAULT_TITLES, type VaultRound } from '../shared/vault';
+import { firstVaultSchedule, isVaultId, vaultReportCursor, vaultClosingTime, settleVault, vaultCarry, vaultSchedule, vaultStatsFor, vaultStory, VAULT_TITLES, type VaultRound } from '../shared/vault';
 
 const date = '2026-12-14';
 const midnight = Date.parse(`${date}T00:00:00+09:00`);
@@ -45,6 +45,51 @@ describe('vault schedule', () => {
     expect(schedule(1)[0]).toMatchObject({ base: 3_001 });
     const latest = vaultSchedule(date, max => max === 100 ? 99 : max - 1);
     expect(latest.map(round => (Date.parse(round.opensAt) - midnight) / hour)).toEqual([17, 22]);
+  });
+
+  it('draws the requested hours without replacement even when the gaps fill the whole window', () => {
+    const tight = { firstHour: 4, lastHour: 16, gapHours: 3, rounds: 5, durationMinutes: 180 };
+    const startHour = (round: VaultRound) => (Date.parse(round.opensAt) - midnight) / hour;
+    for (const draw of [() => 0, (n: number) => Math.floor(n / 2), (n: number) => n - 1]) {
+      const rounds = vaultSchedule(date, draw, tight);
+      expect(rounds.map(startHour)).toEqual([4, 7, 10, 13, 16]);
+      expect(rounds.slice(1).map(r => r.opensAt)).toEqual(rounds.slice(0, -1).map(r => r.closesAt));
+      const firstDay = firstVaultSchedule(date, draw, 10, tight);
+      expect(firstDay.map(startHour)).toEqual([10, 13, 16]);
+      expect(firstVaultSchedule(date, draw, 17, tight)).toEqual([]);
+      for (const window of [
+        { ...tight, firstHour: 0, lastHour: 8, rounds: 2 },
+        { ...tight, firstHour: 19, lastHour: 22, rounds: 2, durationMinutes: 30 },
+        { ...tight, firstHour: 23, lastHour: 23, rounds: 1, durationMinutes: 50 },
+        { ...tight, lastHour: 21, rounds: 4 },
+      ]) {
+        const hours = vaultSchedule(date, draw, window).map(startHour);
+        expect(hours).toHaveLength(window.rounds);
+        expect(hours[0]).toBeGreaterThanOrEqual(window.firstHour);
+        expect(hours.at(-1)).toBeLessThanOrEqual(window.lastHour);
+        expect(hours.slice(1).every((h, i) => h - hours[i]! >= window.gapHours)).toBe(true);
+      }
+    }
+  });
+
+  it('keeps old report links and multi-digit round ids in chronological order', () => {
+    for (const rounds of [1, 2, 8, 9, 10, 24]) {
+      const ids = vaultSchedule(date, () => 0, {
+        firstHour: 0, lastHour: 23, gapHours: 1, rounds, durationMinutes: 20,
+      }).map(r => r.id);
+      expect(ids).toEqual([...ids].sort());
+      for (const id of ids) {
+        expect(isVaultId(id)).toBe(true);
+        const before = vaultReportCursor(id);
+        expect(isVaultId(before)).toBe(true);
+        expect(ids.filter(candidate => candidate < before).at(-1)).toBe(id);
+        expect(before <= '2026-12-15:01').toBe(true);
+      }
+    }
+    expect(isVaultId(date + ':0')).toBe(false);
+    expect(isVaultId(date + ':25')).toBe(false);
+    expect(vaultClosingTime('2026-12-15T13:30:00.000Z')).toBe('22시 30분');
+    expect(vaultClosingTime('2026-12-15T15:00:00.000Z')).toBe('0시');
   });
 
   it('avoids phantom pre-launch rounds when first activated partway through the day', () => {

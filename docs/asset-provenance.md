@@ -143,29 +143,21 @@ python3 scripts/prepare-arcade-art.py /path/to/arcade-images
 python3 scripts/prepare-toilet-art.py /path/to/toilet-images
 ```
 
-## 초속 0cm 그림
+## 초속 0cm 리마스터 (2026-12-15)
 
-- `public/subway/{tile,result-perfect,result-good,result-oops,cab,train-front,train-side,ad-1,ad-2,ad-3}.webp` 10장은 사용자가 2026-11-30에 제공한 이미지다. 사용자가 [이미지 프롬프트](subway-image-prompts.md)로 이미지 생성기에서 만들었다(압축 파일로 받음, 원본 PNG는 저장소에 없음). 지인용 비공개 서비스 전용이다.
-- `scripts/prepare-subway-art.py`가 원본 PNG를 읽기만 하고 다듬는다. 타일과 결과 그림 세 장은 알파 24 이하의 옅은 잡티를 지우고 투명 여백을 자른 뒤 정사각형 가운데에 둔다(RGB quality 85, 알파 무손실). 홈 타일은 아이콘을 상자보다 조금 크게 보여 주므로 모자와 바퀴가 잘리지 않게 12% 여백을 둔다.
-- 열차 앞면·옆면과 광고판 세 장은 3D 장면에 붙이는 불투명 그림이라 크기만 줄인다(quality 82).
-- 운전대는 검은 바탕 위에 그려져 왔다. 네 귀퉁이에서 이어진 검은색(밝기 26 이하)만 투명으로 바꿔 둥근 모서리 바깥으로 터널이 보이게 했다. 운전대 안쪽의 어두운 부분은 그대로다.
+초속 0cm는 사용자 요청에 따라 사실적인 재질과 빛을 사용한다. `public/subway/`의 WebP 17장은 OpenAI 이미지 생성 도구로 새로 만든 원본을 용도별로 잘라 변환했다. [장면별 제작 지시와 변환 기록](subway-image-prompts.md)에 원경과 운전실, 시간표, 표면 재질을 구분했다. 승강장, 선로, 정차한 전동차와 역명 전광판은 코드로 그린다.
 
-| 파일 | 원본 | WebP 바이트 | 크기 |
-| --- | --- | ---: | --- |
-| subway/tile | subway-tile.png 1024×1024 | 8,378 | 210×210 |
-| subway/result-perfect | subway-result-perfect.png 1024×1024 | 17,632 | 240×240 |
-| subway/result-good | subway-result-good.png 1024×1024 | 14,082 | 240×240 |
-| subway/result-oops | subway-result-oops.png 1024×1024 | 16,848 | 240×240 |
-| subway/train-front | subway-train-front.png 1024×1024 | 8,516 | 512×512 |
-| subway/train-side | subway-train-side.png 1792×512 | 17,218 | 1344×384 |
-| subway/ad-1 | subway-ad-1.png 1536×768 | 9,600 | 768×384 |
-| subway/ad-2 | subway-ad-2.png 1536×768 | 11,114 | 768×384 |
-| subway/ad-3 | subway-ad-3.png 1536×768 | 12,538 | 768×384 |
-| subway/cab | subway-cab.png 1536×512 | 11,744 | 1080×360 |
+| 파일 | 크기 | WebP 품질 |
+| --- | --- | --- |
+| `tile.webp` | 336×336, 투명 | 91 |
+| `cab.webp` | 1080×270, 투명 | 90 |
+| `routes/{river,metro,coast,vault,city,depot}.webp` | 1008×504 | 91 |
+| `world/{river,coast,city}.webp` | 1600×900 | 90 |
+| `world/{ballast,concrete,brick,vault}.webp` | 512×512 | 90 |
+| `world/pine.webp` | 512×768, 투명 | 86 |
+| `world/rock.webp` | 768×768 | 86 |
 
-```sh
-python3 scripts/prepare-subway-art.py /path/to/subway-images
-```
+2026-11-30에 사용자가 제공한 기존 그림 10장과 변환 스크립트는 리마스터 이전 이력에 보관되어 있다. [효과음 10종](subway-sound.md)은 ElevenLabs로 제작했다.
 
 ## 예굼탐정단 EP.01 그림
 

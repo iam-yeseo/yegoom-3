@@ -130,13 +130,15 @@ export const api = {
   saveGameSettings: (id: GameId, rules: PredictionRules, effectiveFrom: string, expectedUserId: string) => request<AdminState>(`/admin/games/${id}`, {
     method: "PUT", body: JSON.stringify({ rules, effectiveFrom, expectedUserId }),
   }),
+  saveOperation: ({ target, ...update }: import("../shared/operation-settings").OperationUpdate, expectedUserId: string) =>
+    request<AdminState>(`/admin/operations/${target}`, { method: "PUT", body: JSON.stringify({ ...update, expectedUserId }) }),
   saveClawSettings: (config: AdminClawConfig, expectedUserId: string) => request<AdminState>("/admin/claw", {
     method: "PUT", body: JSON.stringify({ ...config, expectedUserId }),
   }),
   saveGameSwitch: (game: SwitchId, enabled: boolean, expectedUserId: string) => request<AdminState>(`/admin/game-switches/${game}`, {
     method: "PUT", body: JSON.stringify({ enabled, expectedUserId }) }),
-  saveBingoSettings: (config: AdminBingoConfig, expectedUserId: string) => request<AdminState>("/admin/bingo", {
-    method: "PUT", body: JSON.stringify({ ...config, expectedUserId }),
+  saveBingoSettings: (config: AdminBingoConfig, expectedUserId: string, previous: AdminBingoConfig) => request<AdminState>("/admin/bingo", {
+    method: "PUT", body: JSON.stringify({ ...config, previous, expectedUserId }),
   }),
   updateProfile: (displayName: string, expectedUserId: string) => request<AuthResponse>("/me/profile", { method: "PUT", body: JSON.stringify({ displayName, expectedUserId }) }),
   uploadProfilePhoto: (photo: string, expectedUserId: string) => request<AuthResponse>("/me/photo", { method: "PUT", body: JSON.stringify({ photo, expectedUserId }) }),

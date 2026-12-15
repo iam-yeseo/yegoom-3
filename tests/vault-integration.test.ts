@@ -4,7 +4,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { isToastWorthy, notificationText } from '../shared/notifications';
 import { VAULT_RULES } from '../shared/balance';
-import { vaultStatsFor } from '../shared/vault';
+import type { VaultOperation } from '../shared/operation-settings';
+import { vaultReportCursor, vaultStatsFor } from '../shared/vault';
 import { readBalances } from '../worker/balances';
 import { readNotificationSummary, readNotifications } from '../worker/notifications';
 import { advanceVault, readVaultSummary, vaultRoute } from '../worker/vault';
@@ -69,6 +70,9 @@ const fund = (id: string, amount: number) => db.prepare(`INSERT INTO ledger
 const notifications = async (id: string, now: number) => (await readNotifications(d1(now), id, null, new Date(now))).notifications;
 const switchVault = (enabled: boolean) => db.prepare(`INSERT INTO game_switches (game_id, enabled, updated_at, updated_by)
   VALUES ('vault', ?, ?, 'admin') ON CONFLICT(game_id) DO UPDATE SET enabled = excluded.enabled`).bind(enabled ? 1 : 0, new Date(OPEN).toISOString()).run();
+const operatingHours = (date: string, settings: VaultOperation) => db.prepare(`INSERT INTO operation_settings
+  (target, effective_from, settings_json, updated_by, updated_at) VALUES ('vault', ?, ?, 'admin', ?)`)
+  .bind(date, JSON.stringify(settings), new Date(OPEN - 24 * HOUR).toISOString()).run();
 const payouts = async () => (await db.prepare("SELECT user_id, amount FROM ledger WHERE reference LIKE 'vault:%' ORDER BY user_id").all()).results;
 function seed(day = DAY, firstBase = 10_000, secondBase = 8_000) {
   return db.prepare(`INSERT INTO vault_rounds (id, opens_at, closes_at, base) VALUES
@@ -99,12 +103,64 @@ describe('금고 털기 in D1', () => {
     expect(await schedule()).toEqual(rounds);
   });
 
+  it('uses only the effective day’s settings and enforces custom closing minutes through the database', async () => {
+    const midday = OPEN + 3 * HOUR, closing = midday + 30 * 60_000;
+    await operatingHours(DAY, { firstHour: 9, lastHour: 15, gapHours: 3, rounds: 3, durationMinutes: 30 });
+    await operatingHours('2026-12-22', { firstHour: 0, lastHour: 0, gapHours: 1, rounds: 1, durationMinutes: 120 });
+    await Promise.all([tick(OPEN - 9 * HOUR), tick(OPEN - 9 * HOUR)]);
+    const before = await read('min', OPEN - 1);
+    expect(before.hours).toEqual({ firstHour: 9, lastHour: 15, durationMinutes: 30 });
+    expect(before.summary).toMatchObject({ open: null, completedToday: 0, roundsToday: 3 });
+    expect(JSON.stringify(before)).not.toContain(new Date(midday).toISOString());
+    const live = await read('min', midday);
+    expect(live.summary).toMatchObject({ completedToday: 1, roundsToday: 3,
+      open: { id: SECOND, opensAt: new Date(midday).toISOString(), closesAt: new Date(closing).toISOString() } });
+    const notice = (await notifications('siwon', midday))[0]!;
+    expect(notificationText(notice, name => name).body).toContain('12시 30분까지');
+    await expect(enter('siwon', 10, closing - 1, SECOND, closing)).rejects.toMatchObject({ code: 'VAULT_CLOSED' });
+    await enter('min', 123, closing - 1, SECOND);
+    await Promise.all([tick(closing), tick(closing)]);
+    expect(await wallet('min')).toBe(123);
+    expect((await read('min', AFTERNOON)).summary.open?.id).toBe(DAY + ':3');
+    const tomorrow = OPEN + 15 * HOUR;
+    const fresh = await read('min', tomorrow);
+    expect(fresh.summary).toMatchObject({ completedToday: 0, roundsToday: 1,
+      open: { id: '2026-12-22:1', closesAt: new Date(tomorrow + 2 * HOUR).toISOString() } });
+    expect(fresh.history.map(round => round.id)).toEqual([DAY + ':3', SECOND, FIRST]);
+    expect((await read('min', tomorrow + 2 * HOUR)).summary).toMatchObject({ open: null, completedToday: 1, roundsToday: 1 });
+  });
+
+  it('catches up changed settings in play order and opens old notifications across multi-digit pages', async () => {
+    await seed();
+    await operatingHours('2026-12-22', { firstHour: 0, lastHour: 23, gapHours: 1, rounds: 24, durationMinutes: 50 });
+    await operatingHours('2026-12-23', { firstHour: 9, lastHour: 9, gapHours: 1, rounds: 1, durationMinutes: 40 });
+    const later = OPEN + 48 * HOUR;
+    const current = await read('min', later);
+    expect(current.summary).toMatchObject({ open: { id: '2026-12-23:1' }, roundsToday: 1 });
+    expect(current.history.map(r => r.id)).toEqual(Array.from({ length: 8 }, (_, i) => '2026-12-22:' + (24 - i)));
+    const history = [...current.history];
+    let cursor = current.nextBefore;
+    while (cursor) {
+      const older = await read('min', later, cursor);
+      history.push(...older.history);
+      cursor = older.nextBefore;
+    }
+    expect(history).toHaveLength(26);
+    for (const [i, round] of history.reverse().entries()) {
+      expect(round.id).toBe(i < 2 ? DAY + ':' + (i + 1) : '2026-12-22:' + String(i - 1).padStart(2, '0'));
+      expect(round.carry).toBe(i ? history[i - 1]!.carryOut : 0);
+    }
+    for (const id of [FIRST, SECOND, '2026-12-22:09', '2026-12-22:10', '2026-12-22:24']) {
+      expect((await read('siwon', later, vaultReportCursor(id))).history[0]!.id).toBe(id);
+    }
+  });
+
   it('hides entries, counts and amounts until close, then reveals all choices even to spectators', async () => {
     await seed();
     expect((await read('min', OPEN - 1)).summary.open).toBeNull();
     const spectator = await read('yeseo', OPEN);
     expect(spectator.summary).toEqual({ open: { id: FIRST, opensAt: new Date(OPEN).toISOString(), closesAt: new Date(CLOSE).toISOString(),
-      base: 10_000, carry: 0, carries: 0, total: 10_000 }, mine: null, completedToday: 0, lastId: null });
+      base: 10_000, carry: 0, carries: 0, total: 10_000 }, mine: null, completedToday: 0, roundsToday: 2, lastId: null });
     const home = await summary('yeseo', OPEN);
     expect((await enter('siwon', 0)).summary.mine).toBe(0);
     expect((await enter('min', 2_731)).summary.mine).toBe(2_731);
@@ -225,7 +281,7 @@ describe('금고 털기 in D1', () => {
     expect(await wallet('min')).toBe(3_000);
     await tick(AFTERNOON);
     const off = await read('yeseo', AFTERNOON);
-    expect(off.summary).toEqual({ open: null, mine: null, completedToday: 1, lastId: FIRST });
+    expect(off.summary).toEqual({ open: null, mine: null, completedToday: 1, roundsToday: 1, lastId: FIRST });
     expect(off.history.map(round => round.id)).toEqual([FIRST]);
     expect((await notifications('yeseo', AFTERNOON)).map(n => n.payload)).toMatchObject([{ event: 'open', roundId: FIRST }]);
     await expect(enter('siwon', 0, AFTERNOON, SECOND)).rejects.toMatchObject({ status: 409, code: 'VAULT_CLOSED' });

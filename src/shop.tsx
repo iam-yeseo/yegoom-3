@@ -92,9 +92,10 @@ export function ShopProvider({ children, preview, accountKey, off = [], initial,
     // A bootstrap refresh after a purchase replaces the wallet. It carries today's
     // free uses too; keep the last known ones if an older caller omits them, so
     // the merged 이용권 count never drops to owned tickets only.
-    if (!preview && !gate.writing()) setState(current => ({ ...initial, free: initial.free ?? current.free }));
+    if (!preview && !gate.writing()) setState(current => ({ ...initial, free: initial.free ?? current.free, freeLimits: initial.freeLimits ?? current.freeLimits }));
   }, [preview, initial.gold, initial.inventory.lottoTickets, initial.inventory.speettoTickets, initial.inventory.tagTickets, initial.canPurchase, initial.serverTime,
-    initial.free?.lotto, initial.free?.speetto, initial.free?.slot, initial.free?.tag]);
+    initial.free?.lotto, initial.free?.speetto, initial.free?.slot, initial.free?.tag,
+    initial.freeLimits?.lotto, initial.freeLimits?.speetto, initial.freeLimits?.slot, initial.freeLimits?.tag]);
   const remember = useCallback((value: PendingPurchase | null) => {
     pendingRef.current = value;
     if (mounted.current) setPending(value);
@@ -106,7 +107,8 @@ export function ShopProvider({ children, preview, accountKey, off = [], initial,
   }, [preview, storageKey]);
   const apply = useCallback((next: ShopResponse) => {
     if (!mounted.current) return;
-    setState(current => ({ gold: next.gold, inventory: next.inventory, canPurchase: next.canPurchase, serverTime: next.serverTime, free: next.free ?? current.free }));
+    setState(current => ({ gold: next.gold, inventory: next.inventory, canPurchase: next.canPurchase, serverTime: next.serverTime,
+      free: next.free ?? current.free, freeLimits: next.freeLimits ?? current.freeLimits }));
     if ("kuji" in next) setKuji(next.kuji);
     if ("lotto" in next) setLotto(next.lotto);
     if ("speetto" in next) setSpeetto(next.speetto);

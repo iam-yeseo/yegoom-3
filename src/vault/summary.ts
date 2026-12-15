@@ -9,6 +9,6 @@ export function previewVaultSummary(now = Date.now()): VaultSummary {
   return {
     open: { id: day + ":1", opensAt: new Date(start).toISOString(), closesAt: new Date(start + 3_600_000).toISOString(),
       base: 7_750, carry: 21_000, total: 28_750, carries: 3 },
-    mine: null, completedToday: 0, lastId: "sample-2",
+    mine: null, completedToday: 0, roundsToday: 2, lastId: "sample-2",
   };
 }

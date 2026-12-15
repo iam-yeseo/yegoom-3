@@ -256,3 +256,43 @@ button.admin-row-open { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .admin-switch i, .admin-switch i::after { transition: none; }
 }
+
+/* Time windows, reward grades and daily allowances share the same editor. */
+.operation-editor { display: grid; min-width: 0; gap: 13px; padding: 18px; border-top: 1px solid #f3eee8; }
+.admin-shop .operation-editor { padding: 16px 0 0; }
+.operation-title { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.operation-title strong { font-size: 15px; }
+.operation-title .pill { font-size: 11px; padding: 5px 9px; }
+.operation-editor > p { margin: 0; font-size: 12px; line-height: 1.65; word-break: keep-all; }
+.operation-editor > p:not([role]) { color: var(--muted); }
+.operation-editor .operation-current { border-radius: 12px; padding: 9px 12px; background: #faf7f3; font-weight: 700; }
+.operation-editor .admin-fieldset { display: grid; gap: 14px; }
+.operation-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; }
+.operation-amount, .operation-select { display: grid; gap: 6px; min-width: 0; font-weight: 700; font-size: 12px; }
+.operation-amount > span:last-child, .operation-select select {
+  width: 100%; display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 44px; padding: 0 10px;
+  font: inherit; font-size: 16px; font-weight: 800; color: var(--text); background: white; border: 1.5px solid #ebe5e0; border-radius: 12px;
+}
+.operation-select select { cursor: pointer; }
+.operation-amount > span:last-child:focus-within, .operation-select select:focus-visible { outline: 2px solid #a48be7; outline-offset: 2px; }
+.operation-amount input[type=number] { min-width: 0; width: 100%; padding: 0; border: none; background: none; font: inherit; color: inherit; outline: none; appearance: textfield; }
+.operation-amount input::-webkit-inner-spin-button, .operation-amount input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.operation-amount small { flex: none; color: #7556c4; font-size: 12px; }
+.operation-hours, .operation-tools { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.operation-hours { font-size: 12px; line-height: 1.5; }
+.operation-hours strong { margin-right: 4px; }
+.operation-hours span { padding: 4px 7px; border-radius: 8px; color: #6748ad; background: #f4f0fc; font-weight: 700; }
+.operation-tools { justify-content: space-between; }
+.operation-tools button { font: inherit; font-weight: 700; font-size: 12px; color: #7352bc; background: none; padding: 6px 0; border: none; cursor: pointer; }
+.operation-editor .admin-save:disabled { background: #eeeae6; color: #827886; box-shadow: none; }
+.operation-prizes { display: grid; gap: 5px; min-width: 0; }
+.operation-prizes > div { border-radius: 13px; border: 1px solid #f0ebe6; }
+.operation-prizes .is-active { border-color: #c7b6f3; background: #faf8ff; }
+.operation-prizes button { display: grid; width: 100%; min-height: 43px; grid-template-columns: 26px 32px 1fr 16px; align-items: center; gap: 6px;
+  border: none; background: transparent; font: inherit; font-size: 12px; color: var(--muted); padding: 7px 10px; cursor: pointer; }
+.operation-prizes b { color: #6846b3; background: #efe9fc; border-radius: 9px; font-size: 14px; line-height: 26px; }
+.operation-prizes .is-active b { color: white; background: #7959c9; }
+.operation-prizes strong { text-align: right; word-break: keep-all; line-height: 1.6; color: var(--text); }
+.operation-prizes button span:last-child { color: #7352bc; font-size: 16px; }
+.operation-prizes .operation-fields { padding: 6px 12px 14px; }
+.admin-range .bingo-item-caption { color: var(--muted); font-size: 12px; font-weight: 500; line-height: 1.65; word-break: keep-all; }

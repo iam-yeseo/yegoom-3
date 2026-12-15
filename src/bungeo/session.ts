@@ -1,4 +1,4 @@
-import { act, advance, closedAt, DURATION, waveEnd, slotAt, type Action, type Run, type SetupAction } from '../../shared/bungeo';
+import { act, advance, closedAt, DURATION, waveEnd, dayAt, type Action, type Run, type SetupAction } from '../../shared/bungeo';
 import type { BungeoHistory, BungeoRequest, BungeoView } from '../../shared/bungeo-api';
 import { getBungeo, postBungeo, refusedByServer } from '../api';
 import { createPreview } from './preview';
@@ -136,7 +136,7 @@ export class Session {
   setup = (action: SetupAction) => { void this.configure('setup', action); };
   start = () => {
     const {busy, view} = this.state;
-    if (!view || busy || view.closed || this.sending || waveEnd(view.slot) - (Date.now() + this.offset) < 1500) return;
+    if (!view || busy || view.closed || this.sending || waveEnd(view.slot, view.hours) - (Date.now() + this.offset) < 1500) return;
     if (this.journal) return this.retry();
     if (!view.run) void this.configure('start');
     else if (!view.run.finished) this.begin(view.run);
@@ -173,7 +173,7 @@ export class Session {
     const {view, active, busy} = this.state;
     if (!view || document.hidden) return;
     const now = Date.now() + this.offset;
-    if (slotAt(now) !== view.slot || closedAt(now) !== view.closed) {
+    if (now >= view.nextSlotAt || dayAt(now) !== dayAt(view.slot) || (!view.closed && closedAt(now))) {
       if (!busy && !this.sending && performance.now() >= this.refreshAt) {
         this.journal = undefined;
         this.refreshAt = performance.now() + 3000;
@@ -187,7 +187,7 @@ export class Session {
       return;
     }
     // Flush the last taps while the server still accepts this slot.
-    if (now + 1500 >= waveEnd(view.slot)) return this.pause();
+    if (now + 1500 >= waveEnd(view.slot, view.hours)) return this.pause();
     this.step();
     if (performance.now() >= this.pollAt || (this.journal?.tail.length ?? 0) > 120) {
       this.pollAt = performance.now() + 6500;

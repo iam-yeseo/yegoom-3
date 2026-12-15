@@ -1,6 +1,6 @@
 # 게임 음원 출처
 
-금고 털기, 예굼탐정단, [붕어빵 타이쿤](bungeo-audio.md)은 ElevenLabs로 음원을 만들었습니다. 그 외 게임의 효과음은 [Freesound](https://freesound.org)에서 받은 소리를 다듬어 씁니다.
+[초속 0cm](subway-sound.md), 금고 털기, 예굼탐정단, [붕어빵 타이쿤](bungeo-audio.md)은 ElevenLabs로 음원을 만들었습니다. 그 외 게임의 효과음은 [Freesound](https://freesound.org)에서 받은 소리를 다듬어 씁니다.
 가능하면 **CC0**(출처 표기 의무 없음) 소리를 고르고, 소리마다 아래 표에 링크·작성자·라이선스를 남깁니다.
 CC BY·CC BY-NC 소리를 쓰게 되면 출처 표기 의무가 생기므로 게임 안 크레딧도 함께 챙깁니다.
 
@@ -8,8 +8,8 @@ CC BY·CC BY-NC 소리를 쓰게 되면 출처 표기 의무가 생기므로 게
 잘라내고, 끝을 부드럽게 줄이고, 최대 음량을 -1 dBFS에 맞춘 뒤 44.1kHz 모노 96kbps MP3로 저장합니다.
 소리마다 체감 음량이 달라서 최종 음량은 코드의 `GAIN`에서 맞춥니다.
 
-`scripts/prepare-sounds.sh [게임...]`을 실행하면 아래 파일을 다시 만들 수 있습니다(게임을 빼면 전부).
-계속 이어지는 소리(지하철 주행음, 뽑기 모터)는 끝을 앞부분에 겹쳐 이음매 없는 반복 구간으로 만들고, MP3 대신 11.025kHz WAV로 저장합니다(MP3는 앞뒤에 빈 구간이 붙어 반복할 때 틱 소리가 납니다).
+`scripts/prepare-sounds.sh [게임...]`을 실행하면 Freesound에서 가져온 파일을 다시 만들 수 있습니다(게임을 빼면 해당 게임 전부).
+뽑기 모터 소리는 끝을 앞부분에 겹쳐 이음매 없는 반복 구간으로 만들고, MP3 대신 11.025kHz WAV로 저장합니다(MP3는 앞뒤에 빈 구간이 붙어 반복할 때 틱 소리가 납니다).
 불러오기와 재생은 모든 게임이 `src/audio/clips.ts`를 같이 씁니다.
 Freesound 소리를 바꾸거나 추가할 때는 이 스크립트의 표와 아래 표를 함께 고칩니다.
 
@@ -123,20 +123,9 @@ ElevenLabs에서 이 게임에 맞춰 만든 오리지널 음원이다. Freesoun
 | `pass.mp3` | 집을 그냥 지나침 | [Celesta Chime Descending](https://freesound.org/s/879801/) | Qvantor | CC0 | 0–1.4초 |
 | `fanfare.mp3` | 배달 끝 | [Tada Fanfare A](https://freesound.org/s/397355/) | plasterbrain | CC0 | 전체 1.72초 |
 
-## 초속 0cm (`public/subway/sfx/`, 2026-12-11)
+## 초속 0cm (`public/subway/sfx/`, 2026-12-15)
 
-음량은 `src/subway/sound.ts`의 `SUBWAY_CLIPS`에서 맞춥니다. 주행음은 속도에 따라 빠르기·크기·밝기가 바뀝니다.
-
-| 파일 | 쓰는 곳 | 원본 | 작성자 | 라이선스 | 자른 구간 |
-| --- | --- | --- | --- | --- | --- |
-| `depart.mp3` | 출발 | [Prague Metro Line C Chime](https://freesound.org/s/724060/) | chungus43A | CC0 | 전체 1.62초 |
-| `rumble.wav` | 주행음 (반복) | [ambience, metro, wagon, train, interior, city, Moscow](https://freesound.org/s/363737/) | AlexanderChe | CC0 | 2–8초, 0.6초 겹침 |
-| `notch.mp3` | 브레이크 단 바꾸기 | [Breaker-1](https://freesound.org/s/404049/) | Deathscyp | CC0 | 0–0.3초 |
-| `emergency.mp3` | 비상 브레이크 | [air brake sound effect](https://freesound.org/s/801435/) | okpato123 | CC0 | 0.95–2.3초 |
-| `alarm.mp3` | 시간 초과 강제 정차 | [1950's Bank Alarm Bell](https://freesound.org/s/525270/) | TheSupremeMuffinPooter | CC0 | 전체 0.94초 |
-| `hiss.mp3` | 정차 (공기 빠지는 소리) | [pop n hiss](https://freesound.org/s/513304/) | charlesart | CC0 | 0.12–1.22초 |
-| `arrive.mp3` | 정위치 가까이 정차 | [Subway Station Chime](https://freesound.org/s/419491/) | plasterbrain | CC0 | 0–2.2초 |
-| `doors.mp3` | 정위치에서 멀리 정차 | [R142/R142A Door Chime](https://freesound.org/s/249835/) | nickymastro25 | CC0 | 전체 0.93초 |
+[ElevenLabs 효과음 10종의 생성 기록과 편집 구간](subway-sound.md)을 따로 정리했습니다. 지상과 지하의 주행음은 각각 속도를 따르고, 브레이크 마찰음은 실제 제동력을 따릅니다. 출발, 제동 단수 전환, 비상 제동, 제한 시간 경고, 도착, 문 열림, 공기 배출은 한 번씩 재생합니다. 음량과 반복 구간은 `src/subway/sound.ts`에서 관리합니다.
 
 ## 게임별 배경음악 (2026-12-12)
 

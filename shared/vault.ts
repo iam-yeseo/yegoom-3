@@ -1,6 +1,7 @@
 // 금고 털기. The Worker and local preview use the same draw and settlement.
 // Wording (사건 보고서, 칭호) follows the "금고 털기" tab of the text sheet.
 import { VAULT_RULES } from './balance';
+import { defaultOperation, type VaultOperation } from './operation-settings';
 
 export interface VaultRound {
   id: string; opensAt: string; closesAt: string;
@@ -11,7 +12,7 @@ export interface VaultRound {
 /** No future times, player list, count or cumulative amount before settlement.
  * A player choosing 0 has joined, while null means they have only looked. */
 export interface VaultSummary {
-  open: VaultRound | null; mine: number | null; completedToday: number; lastId: string | null;
+  open: VaultRound | null; mine: number | null; completedToday: number; roundsToday: number; lastId: string | null;
 }
 export interface VaultEntry {
   userId: string; displayName: string; amount: number; payout: number; arrested: boolean;
@@ -28,27 +29,33 @@ export interface VaultStats {
   missedByOne: number; timid: number; zeroStreak: number;
 }
 export interface VaultResponse {
+  /** Public operating window, never the actual draw. */
+  hours: Pick<VaultOperation, 'firstHour' | 'lastHour' | 'durationMinutes'>;
   summary: VaultSummary; history: VaultResult[]; nextBefore: string | null;
   stats: VaultStats; gold: number; viewerId: string; serverTime: string;
 }
 
-const peak = (hour: number) => hour >= VAULT_RULES.firstHour && hour < VAULT_RULES.peakEndHour;
-type RandomInt = (max: number) => number;
+/** Round ids must sort in chronological order inside their KST date for
+ * settlement and carry. Keep the existing one-digit ids for short days. */
+export const isVaultId = (id: string) => /^\d{4}-\d{2}-\d{2}:(?:0?[1-9]|1[0-9]|2[0-4])$/.test(id);
 
-function scheduledRound(date: string, index: number, hour: number, randomInt: RandomInt): VaultRound {
-  const base = VAULT_RULES.minBase + randomInt(VAULT_RULES.maxBase - VAULT_RULES.minBase + 1);
-  const start = Date.parse(`${date}T00:00:00+09:00`) + hour * 3_600_000;
-  return {
-    id: `${date}:${index}`, opensAt: new Date(start).toISOString(), closesAt: new Date(start + VAULT_RULES.durationMs).toISOString(),
-    base, carry: 0, total: base, carries: 0,
-  };
+/** Exclusive history cursor that puts the requested incident first. */
+export function vaultReportCursor(id: string): string {
+  const day = id.slice(0, 10), suffix = id.slice(11);
+  if (suffix === '9' || suffix === '24') return new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10) + ':01';
+  return day + ':' + String(Number(suffix) + 1).padStart(suffix.length, '0');
 }
 
-/** Draw the kind of day first, then a uniform pair of eligible KST hours. This
- * keeps the 60/40 split even with the gap rule and the last start hour.
- * The Worker supplies unbiased random integers in [0, max). Carry is applied
- * only once the preceding round has closed. */
-function drawPair(date: string, randomInt: RandomInt, from: number): [VaultRound, VaultRound] {
+export function vaultClosingTime(at: string) {
+  const kst = new Date(Date.parse(at) + 9 * 3_600_000);
+  return `${kst.getUTCHours()}시` + (kst.getUTCMinutes() ? ` ${kst.getUTCMinutes()}분` : '');
+}
+
+type RandomInt = (max: number) => number;
+const peak = (hour: number) => hour >= VAULT_RULES.firstHour && hour < VAULT_RULES.peakEndHour;
+
+/** Preserve the original 60/40 weighting when the default pair is in use. */
+function drawPair(randomInt: RandomInt, from: number): [number, number] {
   const { gapHours, lastHour, peakEndHour } = VAULT_RULES;
   const bothPeak = from + gapHours < peakEndHour && randomInt(100) < VAULT_RULES.bothPeakPercent;
   const peakCount = from >= peakEndHour ? 0 : bothPeak ? 2 : 1;
@@ -58,23 +65,47 @@ function drawPair(date: string, randomInt: RandomInt, from: number): [VaultRound
       if (Number(peak(first)) + Number(peak(second)) === peakCount) pairs.push([first, second]);
     }
   }
-  const [first, second] = pairs[randomInt(pairs.length)]!;
-  return [scheduledRound(date, 1, first, randomInt), scheduledRound(date, 2, second, randomInt)];
+  return pairs[randomInt(pairs.length)]!;
 }
 
-/** Normal KST days always get two rounds, both inside the opening hours. The
- * night between two days is always longer than the gap. */
-export function vaultSchedule(date: string, randomInt: RandomInt): [VaultRound, VaultRound] {
-  return drawPair(date, randomInt, VAULT_RULES.firstHour);
+function drawHours(rules: VaultOperation, from: number, randomInt: RandomInt): number[] {
+  const { firstHour, lastHour, gapHours, rounds } = rules;
+  if (from > lastHour) return [];
+  // A first deployment partway through the day can have fewer rounds.
+  const count = Math.min(rounds, 1 + Math.floor((lastHour - from) / gapHours));
+  if (count === 2 && rounds === 2 && firstHour === VAULT_RULES.firstHour &&
+      lastHour === VAULT_RULES.lastHour && gapHours === VAULT_RULES.gapHours) {
+    return drawPair(randomInt, from);
+  }
+  // Reserve the extra gap before drawing without replacement, then expand
+  // the sorted hours. Every valid combination occurs with equal probability
+  // and a tight window can never leave the final round without a start.
+  const extra = gapHours - 1;
+  const choices = Array.from({ length: lastHour - from + 1 - extra * (count - 1) }, (_, i) => from + i);
+  const hours = Array.from({ length: count }, () => choices.splice(randomInt(choices.length), 1)[0]!);
+  return hours.sort((a, b) => a - b).map((hour, i) => hour + i * extra);
+}
+
+/** The Worker supplies unbiased random integers in [0, max). Carry is applied
+ * only once the preceding round has closed. */
+export function vaultSchedule(date: string, randomInt: RandomInt, rules = defaultOperation('vault')): VaultRound[] {
+  return firstVaultSchedule(date, randomInt, rules.firstHour, rules);
 }
 
 /** First deployment only. Don't invent past results or carry from before launch.
  * Schedule as many full rounds as still fit after the first eligible hour. */
-export function firstVaultSchedule(date: string, randomInt: RandomInt, earliestHour: number): VaultRound[] {
-  const { gapHours, lastHour } = VAULT_RULES, from = Math.max(VAULT_RULES.firstHour, earliestHour);
-  if (from > lastHour) return [];
-  if (from + gapHours > lastHour) return [scheduledRound(date, 1, from + randomInt(lastHour + 1 - from), randomInt)];
-  return drawPair(date, randomInt, from);
+export function firstVaultSchedule(date: string, randomInt: RandomInt, earliestHour: number, rules = defaultOperation('vault')): VaultRound[] {
+  const hours = drawHours(rules, Math.max(rules.firstHour, earliestHour), randomInt);
+  const midnight = Date.parse(`${date}T00:00:00+09:00`);
+  return hours.map((hour, i) => {
+    const base = VAULT_RULES.minBase + randomInt(VAULT_RULES.maxBase - VAULT_RULES.minBase + 1);
+    const start = midnight + hour * 3_600_000;
+    const index = String(i + 1).padStart(hours.length >= 10 ? 2 : 1, '0');
+    return {
+      id: `${date}:${index}`, opensAt: new Date(start).toISOString(), closesAt: new Date(start + rules.durationMinutes * 60_000).toISOString(),
+      base, carry: 0, total: base, carries: 0,
+    };
+  });
 }
 
 /** What the next vault inherits. Leftovers roll over at most `maxCarries` times

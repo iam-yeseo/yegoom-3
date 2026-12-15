@@ -21,7 +21,7 @@ import type {
 } from "../shared/types";
 import { normalizeNickname } from "../shared/profile";
 import type { AdminState, AdminBingoConfig, AdminClawConfig, PredictionRules } from "../shared/admin";
-import { createAdminPreview, savePreviewGame, savePreviewClaw, savePreviewBingo, savePreviewSwitch } from "./admin-preview";
+import { createAdminPreview, savePreviewGame, savePreviewClaw, savePreviewBingo, savePreviewOperation, savePreviewSwitch } from "./admin-preview";
 import { SWITCHES, isSwitchGame, switchGameName, type SwitchId } from "../shared/game-switches";
 import { GameOff } from "./components/GameOff";
 import { NotificationToast } from "./NotificationToast";
@@ -42,7 +42,7 @@ import { previewFreeThrowSummary } from "./freethrow/summary";
 import { previewSantaSummary } from "./santa/summary";
 import { previewSubwaySummary } from "./subway/summary";
 import { previewArcadeSummary } from "./arcade/summary";
-import type { VaultResponse } from "../shared/vault";
+import { isVaultId, type VaultResponse } from "../shared/vault";
 import type { VaultPreview } from "./vault/preview";
 import { previewVaultSummary } from "./vault/summary";
 import { previewBingoSummary } from "./bingo-preview";
@@ -613,7 +613,7 @@ export default function App() {
   const adminSurface = path === "/games" || path === "/shop";
   useEffect(() => {
     if (adminSurface && adminOwner && !demo) void reloadAdmin();
-  }, [adminSurface, path, adminOwner, demo, reloadAdmin]);
+  }, [adminSurface, path, adminOwner, demo, reloadAdmin, data?.attendance.today]);
   useEffect(() => {
     if (stockBlocked) {
       setStockNoticeOpen(true);
@@ -624,7 +624,8 @@ export default function App() {
     GameId | undefined;
   const playId = path.match(/^\/play\/([a-z]+)$/)?.[1];
   const play = isSwitchGame(playId) ? playId : undefined;
-  const vaultReportId = path.match(/^\/play\/vault\/(\d{4}-\d{2}-\d{2}:[12])$/)?.[1];
+  const incident = path.startsWith("/play/vault/") ? path.slice("/play/vault/".length) : "";
+  const vaultReportId = isVaultId(incident) ? incident : undefined;
   const stockId = path.match(/^\/stock\/([A-Z]{4})$/)?.[1];
   const go = (to: string) => {
     if (!FEATURES.stock && !demo && /^\/stock(?:\/|$)/.test(to)) { setStockNoticeOpen(true); return; }
@@ -742,7 +743,7 @@ export default function App() {
       const tag = balances.tags ? balances.tags.equipped && { grade: balances.tags.equipped.grade, text: balances.tags.equipped.text } : undefined;
       setData(current => current ? { ...current, user: { ...current.user, gold: balances.gold, ...(tag !== undefined ? { tag: tag || null } : {}) },
         players: tag !== undefined ? current.players.map(player => player.id === current.user.id ? { ...player, tag: tag || null } : player) : current.players,
-        inventory: balances.inventory,
+        inventory: balances.inventory, dailyFree: balances.free ?? current.dailyFree, dailyFreeLimits: balances.freeLimits ?? current.dailyFreeLimits,
         // Keep the card current even if the follow-up bootstrap is unavailable.
         // A saved receipt can refer to an older board, so never move backwards.
         kuji: balances.kuji && balances.kuji.boardId >= (current.kuji.boardId ?? 0)
@@ -843,6 +844,13 @@ export default function App() {
       setPreviewAdminState(next);
     } else await saveAdmin(owner => api.saveClawSettings(config, owner));
   }
+  async function saveAdminOperation(update: import("../shared/operation-settings").OperationUpdate) {
+    if (adminDemo) {
+      const next = savePreviewOperation(previewAdminStateRef.current, update);
+      previewAdminStateRef.current = next;
+      setPreviewAdminState(next);
+    } else await saveAdmin(owner => api.saveOperation(update, owner));
+  }
   async function saveAdminSwitch(game: SwitchId, enabled: boolean) {
     if (adminDemo) {
       const next = savePreviewSwitch(previewAdminStateRef.current, game, enabled);
@@ -850,12 +858,12 @@ export default function App() {
       setPreviewAdminState(next);
     } else await saveAdmin(owner => api.saveGameSwitch(game, enabled, owner));
   }
-  async function saveAdminBingo(config: AdminBingoConfig) {
+  async function saveAdminBingo(config: AdminBingoConfig, previous: AdminBingoConfig) {
     if (adminDemo) {
       const next = savePreviewBingo(previewAdminStateRef.current, config);
       previewAdminStateRef.current = next;
       setPreviewAdminState(next);
-    } else await saveAdmin(owner => api.saveBingoSettings(config, owner));
+    } else await saveAdmin(owner => api.saveBingoSettings(config, owner, previous));
   }
   const catchmindReadKey = useRef("");
   const signedIn = !demo && !loading && data !== null;
@@ -981,7 +989,7 @@ export default function App() {
       void refresh();
       return receipt;
     }} />;
-  else if (play === "bingo") content = <Bingo user={me} demo={demo} onBack={home} onScored={() => void refresh()}
+  else if (play === "bingo") content = <Bingo user={me} demo={demo} previewConfig={demo ? previewAdminStateRef.current.bingo : undefined} onBack={home} onScored={() => void refresh()}
     onSummary={bingo => setData(current => current ? { ...current, bingo } : current)}
     onPreviewChange={(summary, score, ledger) => setPreviewBingoState({ summary, score, ledger })} />;
   else if (play === "toilet") content = <Toilet user={me} demo={demo} onBack={home} onScored={() => void refresh()}
@@ -1068,7 +1076,7 @@ export default function App() {
         {achievementsOpen
           ? <Achievements key={demo ? "preview" : me.id} viewerId={me.id} client={demo ? previewAchievements : serverAchievements} />
           : adminAllowed ? <AdminGames key={adminDemo ? "preview-admin" : me.id} view={view} go={go} mystery={FEATURES.mystery || demo} {...adminLoaded}
-            onSaveGame={saveAdminGame} onSaveClaw={saveAdminClaw} onSaveBingo={saveAdminBingo} onSaveSwitch={saveAdminSwitch}
+            onSaveGame={saveAdminGame} onSaveClaw={saveAdminClaw} onSaveBingo={saveAdminBingo} onSaveSwitch={saveAdminSwitch} onSaveOperation={saveAdminOperation}
             onSaveHoliday={saveAdminHoliday} onSetStockAi={setStockAi} onHideStockNews={hideStockNews} />
           : <div className="screen-body stack">
             <TodayGames data={view} go={go} />
@@ -1164,7 +1172,7 @@ export default function App() {
     content = <StockDetail key={stockId} client={stockClient} orders={demo ? previewStockOrders : stockOrders} account={demo ? "preview" : me.id} ticker={stockId} onBack={() => go("/stock")}
       onTraded={() => { if (!demo) void refresh(); }} onAccountChanged={() => { if (!demo) void refresh(); }} />;
   else if (path === "/shop") content = <ShopMain go={go} gold={me.gold}
-    admin={adminAllowed ? <AdminShop key={adminDemo ? "preview-admin" : me.id} {...adminLoaded} onSaveSwitch={saveAdminSwitch} /> : undefined} />;
+    admin={adminAllowed ? <AdminShop key={adminDemo ? "preview-admin" : me.id} {...adminLoaded} onSaveSwitch={saveAdminSwitch} onSaveOperation={saveAdminOperation} /> : undefined} />;
   else if (path === "/shop/lotto")
     content = <Lotto gold={me.gold} onBack={() => go("/shop")} />;
   else if (path === "/shop/speetto")
@@ -1221,7 +1229,7 @@ export default function App() {
       previewGameGold={demo ? previewCatchmind.gold + previewClaw.gold + previewFreeThrow.gold + previewSanta.gold + previewSubway.gold + previewExtraGold + previewStock.gold + previewAchievementGold : 0}
       previewAttendanceDate={previewAttendance.attendance.today}
       initial={{ gold: demo ? previewGold : me?.gold ?? 0, inventory: data?.inventory ?? { lottoTickets: 0, speettoTickets: 0, tagTickets: 0 },
-        free: data?.dailyFree, canPurchase: !!me && me.role === "player", serverTime: data?.serverTime ?? new Date().toISOString() }}
+        free: data?.dailyFree, freeLimits: data?.dailyFreeLimits, canPurchase: !!me && me.role === "player", serverTime: data?.serverTime ?? new Date().toISOString() }}
       transact={transactShop}
       onServerRead={state => {
         if (data) markViewedLottoDraw(data.user.id, path, "lotto" in state ? state.lotto.todayDraw : null, state.serverTime);

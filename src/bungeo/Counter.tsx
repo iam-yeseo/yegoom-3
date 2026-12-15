@@ -181,7 +181,7 @@ export default function Counter({now, run, profile, nickname, play, pause, sound
     : !frying ? '손님을 누르면 주문한 맛으로 구워요'
     : run.molds.includes(null) ? '다른 주문도 함께 구워 보세요'
     : '게이지가 차면 틀을 한 번 뒤집어요';
-  const remaining = Math.max(0, Math.min(DURATION - run.elapsed, waveEnd(run.slot) - now)) / DURATION;
+  const remaining = Math.max(0, Math.min(DURATION - run.elapsed, (run.endsAt ?? waveEnd(run.slot)) - now)) / DURATION;
   const equip = profile.equipped;
   const gift = REGULARS.findIndex((_,i)=>equip.includes('gift'+i));
   const sign = gift >= 0 ? REGULARS[gift].symbol : equip.includes('star') ? '★' : '';

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ARCADE_RULES, type ArcadeGame } from "../../shared/balance";
+import { defaultOperation } from "../../shared/operation-settings";
+import { soloClockLabel, soloHoursText, soloRefreshDelay } from "../../shared/solo-hours";
 import type { ArcadeFinishInput, ArcadeFinishResponse, ArcadeSet, ArcadeStartInput, ArcadeState, ArcadeSummary, LedgerEntry, User } from "../../shared/types";
 import { pendingStart } from "./pending-start";
 import { api, ApiFailure } from "../api";
 import { ResultDialog, type RecordStatus } from "../components/PlayShell";
 import { Avatar, Toolbar, useDisplayNameLookup } from "../components/UI";
 import { previewArcade } from "./preview";
-import { kstHour } from "./summary";
 import "./arcade.css";
 
 /** Everything a game says about itself around the shared set rules. */
@@ -31,7 +32,7 @@ export interface ArcadeCopy {
   resultTitle(made: number, points: number): string;
   resultLine(made: number, points: number): string;
   art?: string;
-  guide: ReactNode;
+  guide(hours: string): ReactNode;
 }
 export interface ArcadeScreenProps {
   user: User; onBack: () => void; demo?: boolean;
@@ -151,12 +152,12 @@ export function ArcadeScreen({ game, copy, play, user, onBack, demo = false, tra
     document.addEventListener("visibilitychange", visibility);
     return () => document.removeEventListener("visibilitychange", visibility);
   }, []);
-  // Entry, returning to the page and the next slot are the only reads (no polling).
+  // Refresh at entry, foreground, the next opening and KST midnight (no polling).
   useEffect(() => { if (visible && playing?.mode !== "official") void load(); }, [visible, load, playing]);
   useEffect(() => {
     if (!official || playing) return;
-    const wait = official.nextSlotAt - official.serverNow;
-    if (!(wait > 0) || wait > 4 * 3_600_000) return;
+    const wait = soloRefreshDelay(official);
+    if (!(wait > 0)) return;
     const timer = window.setTimeout(() => { if (!document.hidden) void load(); }, wait + 1000);
     return () => clearTimeout(timer);
   }, [official, load, playing]);
@@ -188,13 +189,13 @@ export function ArcadeScreen({ game, copy, play, user, onBack, demo = false, tra
   const ranked = (entry: { made: number; points: number }) => (copy.rank === "points" ? entry.points : entry.made);
   const rankUnit = copy.rankUnit ?? copy.unit;
   const myBest = official ? Math.max(0, ...official.today.filter(entry => entry.username === user.username).map(ranked)) : 0;
-  const next = official && <div className="arcade-official-next"><span>다음 세트 {kstHour(official.nextSlotAt)}</span></div>;
+  const next = official && <div className="arcade-official-next"><span>다음 세트 {soloClockLabel(official.nextSlotAt, official.serverNow)}</span></div>;
   const recovering = startReceipt.recoverable(official);
   let body;
   if (!official) body = <p className="arcade-official-note">{loadError || "공식 도전 기록을 불러오는 중…"}</p>;
   else if (admin) body = <p className="arcade-official-note">운영자는 공식 도전에 참여하지 않아요. 친구들의 오늘 기록만 볼 수 있어요.</p>;
   else if (recovering || official.available) body = <>
-    <div className="arcade-official-head"><strong>{kstHour(official.slotStart)} 세트</strong><small>{copy.tries} · {copy.pay}</small></div>
+    <div className="arcade-official-head"><strong>{soloClockLabel(recovering && set ? set.slotStart : official.slotStart, official.serverNow)} 세트</strong><small>{copy.tries} · {copy.pay}</small></div>
     <button type="button" className="primary-button arcade-start" onClick={() => void startSet()} disabled={starting}>{starting ? "준비 중…" : recovering ? "시작한 게임 열기" : copy.startLabel}</button>
     <small className="arcade-official-warn">시작하면 이번 시간의 기회를 써요. 끝까지 해야 기록돼요!</small>
   </>;
@@ -209,7 +210,7 @@ export function ArcadeScreen({ game, copy, play, user, onBack, demo = false, tra
     {next}
   </>;
   else if (set) body = <p className="arcade-official-note">세트 기록을 보내는 중…</p>;
-  else body = <p className="arcade-official-note">다음 세트는 {kstHour(official.nextSlotAt)}에 열려요.</p>;
+  else body = <p className="arcade-official-note">다음 세트는 {soloClockLabel(official.nextSlotAt, official.serverNow)}에 열려요.</p>;
 
   const players = official ? [...new Set(official.today.map(entry => entry.username))].map(username => {
     const sets = official.today.filter(entry => entry.username === username);
@@ -235,11 +236,11 @@ export function ArcadeScreen({ game, copy, play, user, onBack, demo = false, tra
         : <ol>{players.map(player => <li key={player.username} className={player.username === user.username ? "is-me" : ""}>
           <Avatar username={player.username} size={34} nameFormat="plain" />
           <span className="arcade-today-name"><strong>{name(player.username)}</strong>
-            <small>{player.sets.map(entry => `${kstHour(entry.slotStart)} ${ranked(entry)}`).join(" · ")}</small></span>
+            <small>{player.sets.map(entry => `${soloClockLabel(entry.slotStart, official.serverNow)} ${ranked(entry)}`).join(" · ")}</small></span>
           <b>{player.best}<span>{rankUnit}</span></b>
         </li>)}</ol>}
     </section>}
-    <details className="arcade-guide card"><summary>게임 방법 &amp; 보상</summary>{copy.guide}</details>
+    <details className="arcade-guide card"><summary>게임 방법 &amp; 보상</summary>{copy.guide(soloHoursText(official?.hours ?? defaultOperation(game)))}</details>
     {playing && play({
       mode: playing.mode, slot: playing.mode === "official" ? playing.set.slot : 0,
       onFinish: (inputs, made, points) => { if (playing.mode === "official") finished(playing.set.id, inputs, made, points); }, onQuit: quit,
@@ -253,6 +254,3 @@ export function ArcadeScreen({ game, copy, play, user, onBack, demo = false, tra
       onClose={() => { setResult(null); setPlaying(null); }} />}
   </section>;
 }
-/** KST hours a game's set opens at, e.g. "01·04·07·…". */
-export const arcadeHours = (game: ArcadeGame) => Array.from({ length: 24 * 3_600_000 / ARCADE_RULES[game].slotMs },
-  (_, i) => String((i * ARCADE_RULES[game].slotMs + ARCADE_RULES[game].offsetMs) / 3_600_000).padStart(2, "0")).join("·");

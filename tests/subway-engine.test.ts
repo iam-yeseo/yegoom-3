@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { SUBWAY_RULES, subwayDeadline, subwayGold, subwaySlot, subwaySlotStart } from '../shared/balance';
 import {
-  EB_NOTCH, SUBWAY_STATIONS, SUBWAY_TICK_MS, SUBWAY_WORLD, cleanSubwayInputs, simulateRun, subwayCourse, subwayErrorLabel, subwayReason,
-  subwayResult, subwayStart, subwayStep, type SubwayInput,
+  EB_NOTCH, SUBWAY_ROUTES, SUBWAY_STATIONS, SUBWAY_TICK_MS, SUBWAY_WORLD, cleanSubwayInputs, simulateRun, subwayCourse, subwayErrorLabel, subwayReason,
+  subwayResult, subwayStart, subwayStep, subwayTimetable, type SubwayInput,
 } from '../shared/subway-engine';
+import { subwayHour } from '../src/subway/summary';
 import { planStop } from './subway-plan';
 
 const SLOT = subwaySlot(Date.parse('2026-11-29T15:20:00+09:00'));
@@ -28,6 +29,51 @@ describe('subway slots and gold', () => {
   });
 });
 
+describe('subway timetable', () => {
+  const midnight = Date.parse('2026-12-01T00:00:00+09:00');
+  const hour = SUBWAY_RULES.slotMs;
+  it('keeps every original hourly line, including the shift at midnight', () => {
+    for (let i = 0; i < 72; i++) {
+      const now = midnight + i * hour;
+      const { departures } = subwayTimetable(now);
+      expect(departures.map(d => d.line)).toEqual(departures.map(d => subwayCourse(d.slot).line));
+      expect(departures[0]!.slot).toBe(subwaySlot(now));
+      expect(departures[1]!.slot).toBe(subwaySlot(now) + 1);
+      expect(new Set(departures.map(d => d.line)).size).toBe(6);
+    }
+  });
+  it('shows six distinct visits at one train per day with dates, while keeping hourly physics', () => {
+    const now = midnight + 9 * hour;
+    const { departures } = subwayTimetable(now, [{ effectiveFrom: '2026-12-01', settings: { startHour: 9, intervalHours: 24 } }]);
+    expect(new Set(departures.map(d => d.line)).size).toBe(6);
+    for (const [index, { slot, line }] of departures.entries()) {
+      expect(slot).toBe(subwaySlot(now) + index * 24);
+      const original = subwayCourse(slot), adjusted = subwayCourse(slot, line);
+      expect(adjusted.route.underground).toBe(index % 2 === 1);
+      expect(adjusted).toEqual({ ...original, route: adjusted.route, line, station: adjusted.station });
+    }
+    expect(departures.map(({ slot }) => subwayHour(subwaySlotStart(slot), now))).toEqual([
+      '09시', '내일 09시', '12/3 09시', '12/4 09시', '12/5 09시', '12/6 09시',
+    ]);
+  });
+  it('never skips a scheduled opening or repeats a line in the preview across changes', () => {
+    const changes = [
+      { effectiveFrom: '2026-12-01', settings: { startHour: 9, intervalHours: 5 } },
+      { effectiveFrom: '2026-12-02', settings: { startHour: 12, intervalHours: 6 } },
+      { effectiveFrom: '2026-12-03', settings: { startHour: 7, intervalHours: 24 } },
+    ];
+    const openings = [-1, 9, 14, 19, 36, 42, 55, 79];
+    for (const [index, offset] of openings.slice(0, -1).entries()) {
+      const now = midnight + offset * hour;
+      const { departures } = subwayTimetable(now, changes);
+      expect(departures[0]!.slot).toBe(subwaySlot(now));
+      expect(departures[1]!.slot).toBe(subwaySlot(midnight) + openings[index + 1]!);
+      expect(departures[0]!.line % 2).toBe((index + 1) % 2);
+      expect(new Set(departures.map(d => d.line)).size).toBe(6);
+    }
+  });
+});
+
 describe('subway courses', () => {
   it('gives every player of an hour the same course and changes it by the hour', () => {
     expect(subwayCourse(SLOT)).toEqual(subwayCourse(SLOT));
@@ -42,6 +88,24 @@ describe('subway courses', () => {
       // The whole platform lies ahead of the start.
       expect(course.distance).toBeGreaterThan(SUBWAY_WORLD.platformBefore + 100);
     }
+  });
+  it('alternates three surface and three tunnel routes even at KST midnight', () => {
+    const midnight = subwaySlot(Date.parse('2026-11-29T00:00:00+09:00'));
+    expect(SUBWAY_ROUTES.filter(route => route.underground)).toHaveLength(3);
+    expect(new Set(SUBWAY_ROUTES.map(route => route.id)).size).toBe(6);
+    const visits = Array.from({ length: 72 }, (_, i) => subwayCourse(midnight + i));
+    for (const [i, course] of visits.entries()) {
+      expect(course.route.underground).toBe(i % 2 === 1);
+      expect(course.route.station).toBe(course.station);
+      expect(SUBWAY_ROUTES[course.line]).toBe(course.route);
+    }
+    for (let i = 0; i < visits.length; i += 6) {
+      expect(new Set(visits.slice(i, i + 6).map(course => course.station)).size).toBe(6);
+    }
+    expect(new Set([visits[0], visits[24], visits[48]].map(course => course.station)).size).toBe(3);
+  });
+  it('keeps the original braking course for a set started before the remaster', () => {
+    expect(subwayCourse(498870)).toMatchObject({ speedKmh: 62, grade: 0, distance: 445, limitTicks: 4320, maxTicks: 10320 });
   });
   it('can be stopped within a few centimetres on every course, inside the time limit', () => {
     for (const course of COURSES) {

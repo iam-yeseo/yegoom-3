@@ -1,9 +1,10 @@
-import { FREETHROW_RULES, PLAY_RULES, freeThrowDeadline, freeThrowSlot, freeThrowSlotStart, playClosed, scoreCounts } from '../shared/balance';
+import { FREETHROW_RULES, PLAY_RULES, freeThrowDeadline, freeThrowSlot, playClosed, scoreCounts } from '../shared/balance';
 import { cleanShots, replayShots } from '../shared/freethrow-physics';
 import type {
   FreeThrowBoardEntry, FreeThrowFinishResponse, FreeThrowSet, FreeThrowShotRecord, FreeThrowState, FreeThrowSummary,
 } from '../shared/types';
 import { kstDate, weekStart } from './rules';
+import { readSoloWindow, soloSlotStart, type SoloWindow, type SoloWindows } from './solo-hours';
 export { cleanShots };
 
 // An official set is thrown on the device for 30 seconds and recorded in one
@@ -13,7 +14,7 @@ export { cleanShots };
 
 interface Actor { id: string; role: 'player' | 'admin' }
 interface SetRow {
-  id: string; request_id: string; slot: number; engine: number; shots: number; made: number;
+  id: string; request_id: string; slot: number; date: string; deadline_ms: number | null; engine: number; shots: number; made: number;
   points: number; gold: number; inputs_json: string | null; results_json: string | null; finish_token: string | null; finished_at: string | null;
 }
 interface BoardRow { username: string; slot: number; made: number }
@@ -24,53 +25,60 @@ export class FreeThrowError extends Error {
 const requestIdValid = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9_-]{16,80}$/.test(value);
 const setIdValid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value);
 const { goalScore, goalGold, engine, fixedEngine } = FREETHROW_RULES;
-/** A set belongs to the KST day its slot starts on. A set recorded after that
- * day closed (23:50), e.g. the 21시 set's grace past midnight, pays gold but no score. */
-const setDay = (slot: number) => kstDate(new Date(freeThrowSlotStart(slot)));
-const completedRow = (row: Pick<SetRow, 'finished_at'>) => row.finished_at !== null;
-const finishedAt = (row: Pick<SetRow, 'slot' | 'finished_at'>, now: number) => completedRow(row) || now >= freeThrowDeadline(row.slot);
-const SET_COLUMNS = 'id, request_id, slot, engine, shots, made, points, gold, inputs_json, results_json, finish_token, finished_at';
+const completedRow = (row: SetRow) => row.finished_at !== null;
+const deadlineOf = (row: SetRow) => row.deadline_ms ?? freeThrowDeadline(row.slot);
+const SET_COLUMNS = 'id, request_id, slot, date, deadline_ms, engine, shots, made, points, gold, inputs_json, results_json, finish_token, finished_at';
 
-/** This slot's set, or the previous slot's while it can still be recorded. */
-async function recentSet(db: D1Database, user: Actor, now: number): Promise<{ current: SetRow | null; thisSlot: SetRow | null }> {
-  const slot = freeThrowSlot(now);
-  const rows = (await db.prepare(`SELECT ${SET_COLUMNS} FROM freethrow_sets WHERE user_id = ? AND slot >= ? ORDER BY slot DESC`)
-    .bind(user.id, slot - 1).all<SetRow>()).results;
-  const thisSlot = rows.find(row => row.slot === slot) ?? null;
-  const previous = rows.find(row => row.slot === slot - 1 && !finishedAt(row, now)) ?? null;
-  return { current: thisSlot ?? previous, thisSlot };
+/** The player's set in this window, or the most recent one still in
+ * grace. Keep any deadline promised when the player started. */
+async function recentSet(db: D1Database, user: Actor, window: SoloWindow, now: number) {
+  const rows = (await db.prepare(`SELECT ${SET_COLUMNS} FROM freethrow_sets WHERE user_id = ?1 AND slot = ?2
+    UNION ALL SELECT ${SET_COLUMNS} FROM freethrow_sets
+      WHERE user_id = ?1 AND slot != ?2 AND finished_at IS NULL AND deadline_ms > ?3
+    UNION ALL SELECT ${SET_COLUMNS} FROM freethrow_sets
+      WHERE user_id = ?1 AND slot = ?4 AND slot != ?2 AND finished_at IS NULL AND deadline_ms IS NULL`)
+    .bind(user.id, window.slot, now, freeThrowSlot(now) - 1).all<SetRow>()).results
+    // A legacy Worker can still insert a set between migration and deploy.
+    .filter(row => row.slot === window.slot || deadlineOf(row) > now);
+  const thisSlot = rows.find(row => row.slot === window.slot) ?? null;
+  const previous = rows.sort((a, b) => soloSlotStart('freethrow', b.slot) - soloSlotStart('freethrow', a.slot))[0];
+  return { current: thisSlot ?? previous ?? null, thisSlot };
 }
-function summaryOf(user: Actor, sets: { thisSlot: SetRow | null }, now: number): FreeThrowSummary {
-  const player = user.role === 'player', set = sets.thisSlot;
+function summaryOf(user: Actor, set: SetRow | null, window: SoloWindow, now: number): FreeThrowSummary {
+  const player = user.role === 'player';
   return {
     available: player && !set,
     played: player && !!set, completed: player && !!set && completedRow(set), made: set && completedRow(set) ? set.made : 0,
-    nextSlotAt: freeThrowSlotStart(freeThrowSlot(now) + 1), serverNow: now, isAdmin: !player,
+    nextSlotAt: window.nextSlotAt, serverNow: now, isAdmin: !player,
   };
 }
 
-/** Bootstrap reads one indexed range of this player's rows; nothing is written. */
-export async function getFreeThrowSummary(db: D1Database, user: Actor, now = Date.now()): Promise<FreeThrowSummary> {
-  return summaryOf(user, user.role === 'player' ? await recentSet(db, user, now) : { thisSlot: null }, now);
+/** Bootstrap only needs the set in the current window. */
+export async function getFreeThrowSummary(db: D1Database, user: Actor, now = Date.now(), windows?: SoloWindows): Promise<FreeThrowSummary> {
+  const window = windows?.freethrow ?? await readSoloWindow(db, 'freethrow', now);
+  const set = user.role === 'player' ? await db.prepare(`SELECT ${SET_COLUMNS} FROM freethrow_sets WHERE user_id = ? AND slot = ?`)
+    .bind(user.id, window.slot).first<SetRow>() : null;
+  return summaryOf(user, set, window, now);
 }
 
 function setView(row: SetRow, now: number): FreeThrowSet {
   return {
-    id: row.id, requestId: row.request_id, slot: row.slot, slotStart: freeThrowSlotStart(row.slot), deadline: freeThrowDeadline(row.slot),
+    id: row.id, requestId: row.request_id, slot: row.slot, slotStart: soloSlotStart('freethrow', row.slot), deadline: deadlineOf(row),
     engine: row.engine, made: row.made, shots: row.results_json ? JSON.parse(row.results_json) as FreeThrowShotRecord[] : [],
-    completed: completedRow(row), finished: finishedAt(row, now), points: row.points, gold: row.gold,
+    completed: completedRow(row), finished: completedRow(row) || now >= deadlineOf(row), points: row.points, gold: row.gold,
   };
 }
 
 export async function getFreeThrowState(db: D1Database, user: Actor, now = Date.now()): Promise<FreeThrowState> {
-  const slot = freeThrowSlot(now), date = kstDate(new Date(now));
+  const window = await readSoloWindow(db, 'freethrow', now), date = kstDate(new Date(now));
   const [sets, board] = await Promise.all([
-    user.role === 'player' ? recentSet(db, user, now) : Promise.resolve({ current: null, thisSlot: null }),
+    user.role === 'player' ? recentSet(db, user, window, now) : Promise.resolve({ current: null, thisSlot: null }),
     db.prepare(`SELECT u.username, s.slot, s.made FROM freethrow_sets s JOIN users u ON u.id = s.user_id
-      WHERE s.date = ? AND s.finished_at IS NOT NULL AND u.role = 'player' AND u.active = 1 ORDER BY s.slot, u.username`).bind(date).all<BoardRow>(),
+      WHERE s.date = ? AND s.finished_at IS NOT NULL AND u.role = 'player' AND u.active = 1 ORDER BY u.username`).bind(date).all<BoardRow>(),
   ]);
-  const today: FreeThrowBoardEntry[] = board.results.map(row => ({ username: row.username, slot: row.slot, slotStart: freeThrowSlotStart(row.slot), made: row.made, completed: true }));
-  return { ...summaryOf(user, sets, now), date, slot, slotStart: freeThrowSlotStart(slot), current: sets.current ? setView(sets.current, now) : null, today };
+  const today = board.results.map<FreeThrowBoardEntry>(row => ({ username: row.username, slot: row.slot, slotStart: soloSlotStart('freethrow', row.slot), made: row.made, completed: true }))
+    .sort((a, b) => a.slotStart - b.slotStart);
+  return { ...summaryOf(user, sets.thisSlot, window, now), date, slot: window.slot, slotStart: window.slotStart, hours: window.hours, current: sets.current ? setView(sets.current, now) : null, today };
 }
 
 export async function startFreeThrowSet(db: D1Database, user: Actor, input: Record<string, unknown>, now = Date.now()): Promise<FreeThrowState> {
@@ -80,15 +88,15 @@ export async function startFreeThrowSet(db: D1Database, user: Actor, input: Reco
   const prior = () => db.prepare('SELECT slot FROM freethrow_sets WHERE user_id = ? AND request_id = ?').bind(user.id, input.requestId).first<{ slot: number }>();
   // A retried start returns the same set; it never opens a second one.
   if (await prior()) return getFreeThrowState(db, user, now);
-  if (input.expectedSlot !== undefined && input.expectedSlot !== freeThrowSlot(now)) throw new FreeThrowError(409, 'SLOT_CHANGED', '도전 시간이 바뀌었어요. 새 기록을 확인해 주세요.');
+  const { slot, nextSlotAt } = await readSoloWindow(db, 'freethrow', now);
+  if (input.expectedSlot !== undefined && input.expectedSlot !== slot) throw new FreeThrowError(409, 'SLOT_CHANGED', '도전 시간이 바뀌었어요. 새 기록을 확인해 주세요.');
   if (playClosed(now)) throw new FreeThrowError(409, 'PLAY_CLOSED', PLAY_RULES.closedMessage);
   // An old tab would show a stationary basket for a new moving-hoop set.
   if (input.expectedEngine !== engine) throw new FreeThrowError(409, 'ENGINE_CHANGED', '자유투가 업데이트됐어요. 도전 기회는 그대로예요. 새로고침 후 시작해 주세요.');
-  const slot = freeThrowSlot(now);
   // UNIQUE(user_id, slot) settles concurrent starts.
-  await db.prepare(`INSERT OR IGNORE INTO freethrow_sets (id, user_id, request_id, slot, date, engine, created_at)
-    SELECT ?, u.id, ?, ?, ?, ?, ? FROM users u WHERE u.id = ? AND u.role = 'player' AND u.active = 1`)
-    .bind(crypto.randomUUID(), input.requestId, slot, setDay(slot), engine, new Date(now).toISOString(), user.id).run();
+  await db.prepare(`INSERT OR IGNORE INTO freethrow_sets (id, user_id, request_id, slot, date, engine, created_at, deadline_ms)
+    SELECT ?, u.id, ?, ?, ?, ?, ?, ? FROM users u WHERE u.id = ? AND u.role = 'player' AND u.active = 1`)
+    .bind(crypto.randomUUID(), input.requestId, slot, kstDate(new Date(now)), engine, new Date(now).toISOString(), nextSlotAt + FREETHROW_RULES.graceMs, user.id).run();
   if (!(await prior())) {
     const active = await db.prepare("SELECT 1 FROM users WHERE id = ? AND role = 'player' AND active = 1").bind(user.id).first();
     if (!active) throw new FreeThrowError(403, 'CANNOT_PLAY', '활성 플레이어만 공식 도전을 할 수 있어요.');
@@ -114,11 +122,11 @@ export async function finishFreeThrowSet(db: D1Database, user: Actor, input: Rec
     throw new FreeThrowError(409, 'SET_CONFLICT', '이 세트는 이미 다르게 기록됐어요. 화면을 새로고침해 주세요.');
   }
   if (set.engine !== engine && set.engine !== fixedEngine) throw new FreeThrowError(409, 'ENGINE_CHANGED', '게임이 업데이트됐어요. 이 세트는 마감됐어요.');
-  const deadline = freeThrowDeadline(set.slot);
+  const deadline = deadlineOf(set);
   if (now >= deadline) throw new FreeThrowError(409, 'SET_CLOSED', '이 세트의 시간이 끝나서 미완료로 기록됐어요.');
   const results = replayShots(shots, set.slot, set.engine);
   const made = results.filter(result => result.made).length;
-  const points = scoreCounts(setDay(set.slot), now) ? made * goalScore : 0, gold = made * goalGold;
+  const points = scoreCounts(set.date, now) ? made * goalScore : 0, gold = made * goalGold;
   const date = new Date(now), finishedIso = date.toISOString(), token = crypto.randomUUID();
   const writes: D1PreparedStatement[] = [db.prepare(`UPDATE freethrow_sets SET shots = ?, made = ?, points = ?, gold = ?, inputs_json = ?, results_json = ?, finish_token = ?, finished_at = ?
     WHERE id = ? AND user_id = ? AND finished_at IS NULL AND engine = ? AND ? < ?

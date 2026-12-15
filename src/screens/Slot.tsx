@@ -129,8 +129,8 @@ export function Slot({ onBack }: { onBack: () => void }) {
       return;
     }
     if (!current.canPurchase || current.loading || current.pending && current.pending.kind !== "slot" || !pending && (current.free?.slot ?? 0) <= 0 && current.gold < SLOT_RULES.price) return;
-    // The server spends today's 이용권 first and gold after; no payment choice is sent.
-    const input = pending ?? { requestId: crypto.randomUUID() };
+    // Never silently debit gold if the displayed allowance expires at midnight.
+    const input = pending ?? { requestId: crypto.randomUUID(), ...((current.free?.slot ?? 0) > 0 ? { free: true } : {}) };
     unresolved.current = input;
     const run = ++generation.current;
     running.current = true;
@@ -220,6 +220,7 @@ export function Slot({ onBack }: { onBack: () => void }) {
   const missingRequest = phase === "checking" && shop.pending?.kind !== "slot" && !unresolved.current;
   const busy = working;
   const freeSpins = shop.free?.slot ?? 0;
+  const dailySpins = shop.freeLimits?.slot ?? DAILY_FREE.slot;
   const disabled = busy || missingRequest || shop.loading || !shop.canPurchase || shop.off.includes("slot") || !shop.slot || Boolean(shop.pending && shop.pending.kind !== "slot") || !pending && freeSpins <= 0 && shop.gold < SLOT_RULES.price;
   const buttonLabel = pending && phase !== "spinning" ? "같은 요청으로 다시 확인"
     : freeSpins > 0 ? `돌리기 · 이용권 1장 (보유 ${freeSpins}장)` : `돌리기 · ${SLOT_RULES.price.toLocaleString("ko-KR")}G`;
@@ -258,7 +259,9 @@ export function Slot({ onBack }: { onBack: () => void }) {
       {!shop.canPurchase && !shop.loading && <p className="subtle-note">운영자 계정은 구매에 참여하지 않아요.</p>}
       {shop.off.includes("slot") && <p className="subtle-note" role="status">{SHOP_OFF_MESSAGE}</p>}
       {!pending && freeSpins <= 0 && shop.gold < SLOT_RULES.price && shop.canPurchase && <p className="subtle-note">이용권과 골드가 부족해요</p>}
-      {shop.canPurchase && <p className="subtle-note">슬롯머신 이용권은 매일 자정 {DAILY_FREE.slot}장씩 새로 받아요. 이용권을 먼저 쓰고, 다 쓰면 골드로 돌려요.</p>}
+      {shop.canPurchase && <p className="subtle-note">{dailySpins > 0
+        ? `오늘 무료 이용권 ${freeSpins}/${dailySpins}장 남음 · 다 쓰면 골드로 돌려요.`
+        : "오늘은 무료 이용권이 없어요. 골드로 돌릴 수 있어요."}</p>}
       {shop.loading && !busy && <p className="subtle-note" role="status">상점 정보를 불러오는 중…</p>}
       {message && <p className="form-message error" role="alert">{message}</p>}
       {(!shop.slot || missingRequest) && !busy && message && <button type="button" className="text-button" onClick={() => void shop.refresh("slot").catch(() => {})}>다시 불러오기</button>}

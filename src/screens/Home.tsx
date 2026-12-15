@@ -1,10 +1,11 @@
-import type { VaultSummary } from "../../shared/vault";
+import { vaultClosingTime, type VaultSummary } from "../../shared/vault";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { ATTENDANCE_RULES, attendanceRewardLabel, CATCHMIND_RULES, KUJI_RULES, LOTTO_RULES, NICKNAME_TAG_RULES, PLAY_RULES, SLOT_RULES } from "../../shared/balance";
 import { usePlayClosed } from "../play-window";
 import { ticketCount, useShop } from "../shop";
 import { formatTime, formatTimeSeconds } from "../format";
 import { arcadeTileText } from "../arcade/summary";
+import { soloClockLabel } from "../../shared/solo-hours";
 import type { ArcadeSummary, BingoSummary, CatchmindSummary, ToiletSummary, ClawSummary, FreeThrowSummary, GameState, KujiSummary, LottoNotice, SantaSummary, SubwaySummary } from "../../shared/types";
 import { santaTileText, useSantaPhase } from "../santa/summary";
 import { SUBWAY_ART } from "../subway/art";
@@ -201,14 +202,19 @@ function catchmindRow(game: CatchmindSummary, me: string, displayNameOf: Display
     right: game.winner?.username === me ? game.winnerScored ? `+${CATCHMIND_RULES.score}점` : `+${CATCHMIND_RULES.gold}G` : "",
   };
 }
-export function vaultRow({ open, mine, completedToday }: VaultSummary): GameRow {
+export function vaultRow({ open, mine, completedToday, roundsToday }: VaultSummary): GameRow {
   const row = { path: "/play/vault", name: "금고 털기", icon: "bunny" as const,
     image: { src: "/vault/tile.webp", tint: open ? "#FFF1C7" : "#EEE8FC" }, right: "" };
-  if (open) return { ...row, chip: mine === null ? "recruiting" : "entered",
-    sub: mine === null ? `${open.total.toLocaleString("ko-KR")}G · 한 시간만!` : "마감 후에 금액을 공개해요",
-    right: `${kstParts(new Date(open.closesAt)).hour}시 마감` };
+  if (open) {
+    const minutes = (Date.parse(open.closesAt) - Date.parse(open.opensAt)) / 60_000;
+    return { ...row, chip: mine === null ? "recruiting" : "entered",
+      sub: mine === null ? `${open.total.toLocaleString("ko-KR")}G · ${minutes === 60 ? "한 시간" : minutes + "분"}만!` : "마감 후에 금액을 공개해요",
+      right: `${vaultClosingTime(open.closesAt)} 마감` };
+  }
   // "결과 공개" is about today's vaults only, like the other rows.
-  return { ...row, chip: completedToday ? "done" : "waiting", sub: completedToday === 2 ? "오늘 금고는 모두 마감했어요" : "하루 두 번, 깜짝 개방!" };
+  const visits = roundsToday === 2 ? "하루 두 번, " : roundsToday ? `오늘 ${roundsToday}회, ` : "";
+  return { ...row, chip: completedToday ? "done" : "waiting",
+    sub: completedToday && completedToday >= roundsToday ? "오늘 금고는 모두 마감했어요" : visits + "깜짝 개방!" };
 }
 /** The bingo row: what the reader can do there right now. */
 export function bingoRow(game: BingoSummary, me: string, displayNameOf: DisplayNameLookup): GameRow {
@@ -309,7 +315,7 @@ function GameRowButton({ row, go }: { row: GameRow; go: Go }) {
 export function freeThrowTileText(summary: FreeThrowSummary): string {
   if (summary.isAdmin) return "연습 모드";
   if (summary.available) return "이번 세트 도전 가능";
-  const next = `다음 세트 ${String(new Date(summary.nextSlotAt + 9 * 3_600_000).getUTCHours()).padStart(2, "0")}시`;
+  const next = `다음 세트 ${soloClockLabel(summary.nextSlotAt, summary.serverNow)}`;
   return summary.completed ? `이번 세트 ${summary.made}골 · ${next}` : next;
 }
 /** The solo games one per line, for the operator's game list. Same order, names and status lines as the tiles. */
@@ -320,7 +326,7 @@ export function useSoloRows({ claw, freethrow, santa, subway, arcade, mystery = 
   const santaPhase = useSantaPhase(santa.serverNow);
   const closed = usePlayClosed();
   const rows = [
-    { id: "bungeo", name: "붕어빵 타이쿤", icon: "bread" as const, image: { src: "/bungeo/icon.webp", tint: "#FFECCB" }, sub: closed ? "자정에 다시 열어요" : "실험실 · 보상 없음" },
+    { id: "bungeo", name: "붕어빵 타이쿤", icon: "bread" as const, image: { src: "/bungeo/icon.webp", tint: "#FFECCB" }, sub: closed ? "오늘 영업 마감" : "실험실 · 보상 없음" },
     // Over once the event has ended; the result screen has nothing for an operator, so the row cannot be opened then.
     ...(santaPhase === "ended" ? [] : [{ id: "santa", name: "산타 선물 배달", icon: "bunny" as const, image: { src: "/santa/tile.webp", tint: "#FFE3DE" },
       sub: santaTileText(santa, santaPhase), ...(santaPhase === "play" || !santa.isAdmin ? {} : { path: undefined }) }]),
@@ -356,7 +362,7 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, m
           </span>
           <span className="solo-text">
             <strong>붕어빵 타이쿤</strong>
-            <small>{line("bungeo", closed ? "자정에 다시 열어요" : "최대 5분 · 보상 없음")}</small>
+            <small>{line("bungeo", closed ? "오늘 영업 마감" : "최대 5분 · 보상 없음")}</small>
           </span>
           <span className="bungeo-tile-badge lavender">실험실</span>
         </button>

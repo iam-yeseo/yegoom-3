@@ -1,29 +1,34 @@
-// Recorded effects from Freesound (CC0; docs/sound-sources.md), played through
-// Web Audio. The audio context starts only after the player presses something.
-import { createClips, type ClipSet, type PlayOptions } from "../audio/clips";
+// ElevenLabs train sounds (docs/subway-sound.md). The course selects the
+// recording before prefetch, so the other track doesn't use mobile data.
+import { EB_NOTCH, SUBWAY_WORLD } from "../../shared/subway-engine";
+import { createClips, type Clips, type ClipSet, type PlayOptions } from "../audio/clips";
 import { createMusic } from "../audio/music";
 
 const STORAGE_KEY = "yegoom3:subway:muted";
-const sfx = (name: string, gain: number, ext = "mp3") => ({ src: `/subway/sfx/${name}.${ext}`, gain });
+const MASTER_GAIN = .7;
+const sfx = (name: string, gain: number) => ({ src: `/subway/sfx/${name}.mp3`, gain });
+// All loops include 250 ms of wrapped audio at either end for MP3 decoders.
+const loop = (name: string, gain: number, seconds: number) =>
+  ({ ...sfx(name, gain), loop: { start: .25, end: .25 + seconds } });
 export const SUBWAY_CLIPS: ClipSet = {
-  depart: sfx("depart", .36), rumble: sfx("rumble", .55, "wav"), notch: sfx("notch", .39), emergency: sfx("emergency", 1.2),
-  alarm: sfx("alarm", .72), arrive: sfx("arrive", .35), doors: sfx("doors", .39), hiss: sfx("hiss", 1.3),
-  // ElevenLabs track, cut to a seamless loop padded by 0.25 s of wrapped audio on each side;
-  // kept quiet so it stays under the effects (docs/sound-sources.md).
-  // Lower than the other games so the train rumble stays clear.
-  music: { ...sfx("music", .1), music: true, loop: { start: .25, end: .25 + 19.219 } },
+  depart: sfx("depart", .43), notch: sfx("notch", .76), emergency: sfx("emergency", .72),
+  alarm: sfx("alarm", .26), arrive: sfx("arrive", .34), doors: sfx("doors", .64), hiss: sfx("hiss", .32),
+  brake: loop("brake", .13, 4),
+  music: { ...loop("music", .1, 19.219), music: true },
 };
+type MotionLoop = ReturnType<Clips["loop"]>;
 
-export function createSubwaySound() {
+export function createSubwaySound(underground = false) {
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
-  /** The rolling noise of the train: a recorded cab loop whose pitch, level and brightness follow the speed. */
-  let rumble: { gain: GainNode; level: number; filter: BiquadFilterNode; source: AudioBufferSourceNode } | null = null;
-  let rumbleUpdateAt = -Infinity;
+  let filter: BiquadFilterNode | null = null;
+  let rumble: MotionLoop = null, friction: MotionLoop = null;
+  let updatedAt = -Infinity;
   let muted = false;
   let disposed = false;
   try { muted = localStorage.getItem(STORAGE_KEY) === "1"; } catch { /* Storage is optional. */ }
-  const clips = createClips(SUBWAY_CLIPS, { eager: !muted });
+  const track = underground ? loop("tunnel", .48, 6) : loop("surface", .58, 6);
+  const clips = createClips({ ...SUBWAY_CLIPS, rumble: track }, { eager: !muted });
   const music = createMusic(clips);
 
   function audio() {
@@ -33,7 +38,8 @@ export function createSubwaySound() {
         const Context = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
         if (!Context) return null;
         ctx = new Context();
-        master = ctx.createGain(); master.gain.value = .7; master.connect(ctx.destination);
+        master = ctx.createGain(); master.gain.value = MASTER_GAIN; master.connect(ctx.destination);
+        filter = ctx.createBiquadFilter(); filter.type = "lowpass"; filter.connect(master);
         clips.load(ctx);
       }
       if (ctx.state === "suspended") void ctx.resume().catch(() => {});
@@ -45,21 +51,14 @@ export function createSubwaySound() {
     const ac = audio();
     if (ac && master) clips.play(ac, master, name, options);
   }
-  function startRumble() {
-    const ac = audio();
-    if (!ac || !master || rumble) return;
-    const filter = ac.createBiquadFilter(); filter.type = "lowpass"; filter.frequency.value = 300;
-    filter.connect(master);
-    // Nothing until the loop has been decoded; run() asks again on the next frame.
-    const loop = clips.loop(ac, filter, "rumble");
-    if (!loop) { filter.disconnect(); return; }
-    rumble = { gain: loop.amp, level: loop.gain, filter, source: loop.source };
-  }
-  function stopRumble() {
-    if (!rumble) return;
-    try { rumble.source.stop(); } catch { /* Already stopped. */ }
-    rumble.gain.disconnect(); rumble.filter.disconnect();
-    rumble = null; rumbleUpdateAt = -Infinity;
+  function stopMotion() {
+    for (const sound of [rumble, friction]) {
+      if (!sound) continue;
+      try { sound.source.stop(); } catch { /* Already stopped. */ }
+      sound.amp.disconnect();
+    }
+    rumble = friction = null;
+    updatedAt = -Infinity;
   }
   const vibrate = (pattern: VibratePattern) => { if (!muted && !disposed) try { navigator.vibrate?.(pattern); } catch { /* Unsupported. */ } };
   return {
@@ -67,37 +66,53 @@ export function createSubwaySound() {
     activate: audio,
     setMuted(value: boolean) {
       muted = value;
-      if (value) stopRumble();
+      // Also silence one-shots that were scheduled just before the tap.
+      if (master && ctx) master.gain.setTargetAtTime(value ? 0 : MASTER_GAIN, ctx.currentTime, .01);
+      if (value) { stopMotion(); music.stop(); } else audio();
       try { localStorage.setItem(STORAGE_KEY, value ? "1" : "0"); } catch { /* Storage is optional. */ }
-      // Switching the sound on is a tap, so the music may start straight away.
-      if (value) music.stop(); else audio();
     },
-    /** Departure chime. */
     start() { play("depart"); },
-    /** Rolling noise for the current speed (m/s) and brake force (m/s²); call every frame. */
+    /** The wheels follow speed (m/s). The pads follow actual brake force
+     * (m/s²) so they build and release with the simulated cylinder. */
     run(speed: number, brake: number) {
       if (muted || disposed) return;
-      if (!rumble) startRumble();
-      if (!rumble || !ctx) return;
-      if (ctx.currentTime - rumbleUpdateAt < 0.05) return;
-      rumbleUpdateAt = ctx.currentTime;
+      const ac = ctx ?? audio();
+      if (!ac || !master || !filter || ac.currentTime - updatedAt < .05) return;
+      const now = updatedAt = ac.currentTime;
       const level = Math.min(1, speed / 22);
-      rumble.gain.gain.setTargetAtTime(rumble.level * (.12 + level * .88 + Math.min(.3, brake * .25)), ctx.currentTime, .08);
-      rumble.source.playbackRate.setTargetAtTime(.7 + level * .45, ctx.currentTime, .08);
-      rumble.filter.frequency.setTargetAtTime(300 + level * 2700 + brake * 500, ctx.currentTime, .08);
+      const pressure = brake / SUBWAY_WORLD.decel[EB_NOTCH];
+      // A late or missing track mustn't silence the other one.
+      rumble ??= clips.loop(ac, filter, "rumble");
+      if (rumble) {
+        rumble.amp.gain.setTargetAtTime(rumble.gain * Math.sqrt(level), now, .08);
+        rumble.source.playbackRate.setTargetAtTime(.52 + level * .58, now, .08);
+        filter.frequency.setTargetAtTime(260 + level * 4200, now, .08);
+      }
+      if (pressure > 0) friction ??= clips.loop(ac, master, "brake");
+      if (friction) {
+        const moving = Math.min(1, speed / 1.5);
+        friction.amp.gain.setTargetAtTime(friction.gain * pressure * moving, now, .06);
+        friction.source.playbackRate.setTargetAtTime(.48 + level * .24, now, .08);
+      }
     },
-    quiet() { rumbleUpdateAt = -Infinity; if (rumble && ctx) rumble.gain.gain.setTargetAtTime(0, ctx.currentTime, .15); },
+    quiet() {
+      updatedAt = -Infinity;
+      if (!ctx) return;
+      rumble?.amp.gain.setTargetAtTime(0, ctx.currentTime, .12);
+      friction?.amp.gain.setTargetAtTime(0, ctx.currentTime, .06);
+    },
     /** One step of the brake handle; higher notches click lower. */
     notch(notch: number, emergency: boolean) {
-      if (emergency) { play("notch", { rate: .7 }); play("emergency"); vibrate([20, 30, 20]); return; }
+      if (emergency) { play("emergency", { rate: .84 }); vibrate([20, 30, 20]); return; }
       play("notch", { rate: 1.1 - notch * .05 }); vibrate(8);
     },
     /** The forced emergency brake after the time limit. */
-    alarm() { play("alarm"); vibrate([40, 40, 40]); },
-    /** The train stands: the brakes let out air, then a station chime when it
-     * stopped close or a plain door chime when it did not. */
-    stopped(good: boolean) { play("hiss"); play(good ? "arrive" : "doors", { at: .35 }); },
-    dispose() { music.dispose(); disposed = true; stopRumble(); clips.close(); if (ctx) void ctx.close().catch(() => {}); },
+    alarm() { play("alarm", { rate: .62 }); vibrate([40, 40, 40]); },
+    stopped(good: boolean) {
+      play("hiss", { rate: .74 });
+      play(good ? "arrive" : "doors", { at: .42 });
+    },
+    dispose() { music.dispose(); disposed = true; stopMotion(); clips.close(); if (ctx) void ctx.close().catch(() => {}); },
   };
 }
 export type SubwaySound = ReturnType<typeof createSubwaySound>;

@@ -22,7 +22,8 @@ export function createVaultPreview(user: User): VaultPreview {
     settleVault(sample("sample-1", 10, 8_000, 7_500, 1), [guest("min", 0), guest("siwon", 3_500)]),
   ];
   return {
-    summary, history, nextBefore: null, viewerId: user.id, serverTime: iso(Date.now()), gold: user.gold, delta: 0, ledger: [],
+    summary, hours: { firstHour: VAULT_RULES.firstHour, lastHour: VAULT_RULES.lastHour, durationMinutes: hour / 60_000 },
+    history, nextBefore: null, viewerId: user.id, serverTime: iso(Date.now()), gold: user.gold, delta: 0, ledger: [],
     stats: vaultStatsFor(history, user.id),
   };
 }
@@ -50,12 +51,12 @@ export function closePreview(state: VaultPreview, user: User): VaultPreview {
   const history = [result, ...state.history];
   return {
     ...credit(state, payout, "금고 털기 성공", user), stats: vaultStatsFor(history, user.id), history,
-    summary: { open: null, mine: null, completedToday: completedToday + 1, lastId: result.id },
+    summary: { ...state.summary, open: null, mine: null, completedToday: completedToday + 1, lastId: result.id },
   };
 }
 export function reopenPreview(state: VaultPreview): VaultPreview {
   const now = Date.now(), base = VAULT_RULES.minBase + Math.floor(Math.random() * (VAULT_RULES.maxBase - VAULT_RULES.minBase + 1));
   const last = state.history[0], { carry, carries } = vaultCarry(last, last.paid);
   const open = { ...previewVaultSummary(now).open!, id: "preview-" + state.history.length, base, carry, carries, total: base + carry };
-  return { ...state, serverTime: iso(now), summary: { ...state.summary, open, completedToday: state.summary.completedToday % 2 } };
+  return { ...state, serverTime: iso(now), summary: { ...state.summary, open, completedToday: state.summary.completedToday % state.summary.roundsToday } };
 }

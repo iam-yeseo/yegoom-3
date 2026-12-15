@@ -1,4 +1,6 @@
 import { ADMIN_LIMITS, type AdminBingoConfig, type AdminChange, type AdminClawConfig, type AdminState, type PredictionRules } from "../shared/admin";
+import { defaultOperations, validateOperation, type OperationUpdate } from "../shared/operation-settings";
+import { DEFAULT_BINGO_ITEM_COUNT } from "../shared/bingo-plus";
 import { BINGO_RULES } from "../shared/balance";
 import { SWITCHES, type GameSwitches, type SwitchId } from "../shared/game-switches";
 import { defaultPredictionRules, validatePredictionRules } from "../shared/game-settings";
@@ -12,7 +14,8 @@ export function createAdminPreview(): AdminState {
   return { today, tomorrow, serverTime: now.toISOString(), changes: [], marketHolidays: [],
     stock: { ai: { enabled: true, provider: 'openai', keys: { anthropic: false, openai: false }, keyConfigured: false, today: { calls: 0, costMicroUsd: 0 }, month: { calls: 0, costMicroUsd: 0 } }, news: [] },
     claw: { payoutEvery: 8, weakPickup: .4, weakCarry: .25 },
-    bingo: { wordCount: BINGO_RULES.words },
+    bingo: { wordCount: BINGO_RULES.words, itemCount: DEFAULT_BINGO_ITEM_COUNT },
+    operations: defaultOperations(),
     switches: Object.fromEntries(SWITCHES.map(item => [item.id, true])) as GameSwitches,
     games: (["wake", "offwork", "luck"] as GameId[]).map(id => ({ id, rules: defaultPredictionRules(id),
       scheduledRules: null, canApplyToday: id !== "wake",
@@ -48,12 +51,29 @@ export function savePreviewClaw(state: AdminState, config: AdminClawConfig): Adm
 export function savePreviewBingo(state: AdminState, config: AdminBingoConfig): AdminState {
   const [minimum, maximum] = ADMIN_LIMITS.bingoWords;
   if (!Number.isInteger(config.wordCount) || config.wordCount < minimum || config.wordCount > maximum) throw new Error(`빙고 단어 수는 ${minimum}개부터 ${maximum}개까지 고를 수 있어요.`);
+  const count = config.itemCount === undefined ? state.bingo.itemCount ?? DEFAULT_BINGO_ITEM_COUNT : config.itemCount;
+  if (!Number.isInteger(count) || count < ADMIN_LIMITS.bingoItems[0] || count > ADMIN_LIMITS.bingoItems[1]) throw new Error("시작 아이템은 0~8개로 설정해 주세요.");
   const now = new Date().toISOString();
-  return { ...state, bingo: { ...config }, serverTime: now, changes: change(state, "bingo", state.bingo, config, now) };
+  config = { ...config, itemCount: count };
+  return { ...state, bingo: config, serverTime: now, changes: change(state, "bingo", state.bingo, config, now) };
 }
 export function savePreviewSwitch(state: AdminState, game: SwitchId, enabled: boolean): AdminState {
   if (state.switches[game] === enabled) return state;
   const now = new Date().toISOString();
   return { ...state, switches: { ...state.switches, [game]: enabled }, serverTime: now,
     changes: change(state, `switch:${game}`, { enabled: !enabled }, { enabled }, now) };
+}
+
+export function savePreviewOperation(state: AdminState, { target, settings }: OperationUpdate): AdminState {
+  const checked = validateOperation(target, settings);
+  if ("error" in checked) throw new Error(checked.error);
+  const { current, scheduled } = state.operations[target];
+  const before = scheduled ?? current;
+  const now = new Date().toISOString();
+  const same = JSON.stringify(current) === JSON.stringify(checked.settings);
+  if (JSON.stringify(before) === JSON.stringify(checked.settings)) return state;
+  const value = target === "kuji" ? { current: checked.settings, scheduled: null }
+    : { current, scheduled: same ? null : checked.settings };
+  return { ...state, serverTime: now, operations: { ...state.operations, [target]: value },
+    changes: change(state, `operation:${target}`, before, checked.settings, target === "kuji" ? now : state.tomorrow) };
 }

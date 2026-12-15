@@ -35,7 +35,7 @@ test('the bungeo lab is marked on home and games, closes at 23:50 KST and reopen
   await page.clock.setFixedTime(new Date('2026-12-14T14:50:00Z'));
   await page.goto('/#/preview/games');
   await expect(tile).toContainText('실험실');
-  await expect(tile).toContainText('자정에 다시 열어요');
+  await expect(tile).toContainText('오늘 영업 마감');
   await page.clock.setFixedTime(new Date('2026-12-14T15:00:00Z'));
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(tile).toContainText('보상 없음');

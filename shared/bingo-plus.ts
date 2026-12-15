@@ -13,13 +13,17 @@ export const BINGO_ITEMS: Record<BingoItem, { name: string; description: string 
   shield: { name: '방어막', description: '들고 있으면 공격을 한 번 자동으로 막아 줘요.' },
 };
 export const BINGO_CHOICES = Object.keys(BINGO_ITEMS) as BingoItem[];
+export const DEFAULT_BINGO_ITEM_COUNT = 2;
+/** Keep room for line rewards as before, and always fit the starting hand. */
+export const bingoHandLimit = (count = DEFAULT_BINGO_ITEM_COUNT) => count === 0 ? 0 : Math.max(3, count);
 const isItem = (item: unknown): item is BingoItem => BINGO_CHOICES.includes(item as BingoItem);
-export const validBingoItems = (value: unknown): value is BingoItem[] =>
-  Array.isArray(value) && value.length === 2 && value[0] !== value[1] && isItem(value[0]) && isItem(value[1]);
+export const validBingoItems = (value: unknown, count = DEFAULT_BINGO_ITEM_COUNT): value is BingoItem[] =>
+  Array.isArray(value) && value.length === count && new Set(value).size === count && value.every(isItem);
 
-/** Stored with the game. Never expose the full map to clients. */
-export interface BingoPlus { players: Record<string, BingoInventory>; events: BingoItemEvent[] }
-export const newBingoPlus = (): BingoPlus => ({ players: {}, events: [] });
+/** Stored with the game. Plus games opened before the setting have no
+ * itemCount and keep their two starters. Never expose the full player map. */
+export interface BingoPlus { itemCount?: number; players: Record<string, BingoInventory>; events: BingoItemEvent[] }
+export const newBingoPlus = (itemCount = DEFAULT_BINGO_ITEM_COUNT): BingoPlus => ({ itemCount, players: {}, events: [] });
 export const bingoPlusView = (plus: BingoPlus, viewerId: string): BingoPlusView =>
   ({ mine: plus.players[viewerId] ?? null, events: plus.events });
 export const bingoMarks = (called: ReadonlySet<string>, player?: BingoInventory) => withStamps(called, player?.stamped);
@@ -148,7 +152,7 @@ export function playBingoPlus(current: BingoPlus, seats: BingoSeat[], lines: num
     if (seat.rank === null && (nextCalled !== called || seat.userId === userId)) {
       const before = bingoLines(seat.cells, bingoMarks(called, current.players[seat.userId]));
       const gained = bingoLines(cells, bingoMarks(nextCalled, inventory)) - before;
-      for (let i = 0; i < gained && inventory.hand.length < 3; i++) inventory.hand.push(pick(BINGO_CHOICES, random));
+      for (let i = 0; i < gained && inventory.hand.length < bingoHandLimit(plus.itemCount); i++) inventory.hand.push(pick(BINGO_CHOICES, random));
     }
     return { ...seat, cells, stamped: inventory.stamped };
   });

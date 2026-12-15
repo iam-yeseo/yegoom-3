@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BINGO_RULES } from "../../shared/balance";
 import { CELLS, bingoMarks, bingoWordsProblem, completedLines, BINGO_LINES, usableBingoWords } from "../../shared/bingo";
-import { BINGO_ITEMS } from "../../shared/bingo-plus";
+import type { AdminBingoConfig } from "../../shared/admin";
+import { BINGO_CHOICES, BINGO_ITEMS, bingoHandLimit } from "../../shared/bingo-plus";
 import type { BingoAction, BingoCreateInput, BingoGameView, BingoInput, BingoItem, BingoPollResponse, BingoResponse, BingoState, BingoSummary, CatchmindPlayer, LedgerEntry, User } from "../../shared/types";
 import { api, ApiFailure } from "../api";
 import { previewBingo } from "../bingo-preview";
@@ -22,8 +23,8 @@ function summaryOf(state: BingoState, me: string): BingoSummary {
 }
 const minutesLeft = (until: number, now: number) => Math.max(1, Math.ceil((until - now) / 60_000));
 
-export function Bingo({ user, onBack, demo = false, onSummary, onPreviewChange, onScored }: {
-  user: User; onBack: () => void; demo?: boolean;
+export function Bingo({ user, onBack, demo = false, previewConfig, onSummary, onPreviewChange, onScored }: {
+  user: User; onBack: () => void; demo?: boolean; previewConfig?: AdminBingoConfig;
   onSummary?: (summary: BingoSummary) => void;
   onPreviewChange?: (summary: BingoSummary, score: number, ledger: LedgerEntry[]) => void;
   /** A place was settled: refresh the reader's score (signed in only). */
@@ -32,7 +33,7 @@ export function Bingo({ user, onBack, demo = false, onSummary, onPreviewChange, 
   const admin = user.role === "admin";
   const viewer = useMemo<CatchmindPlayer>(() => ({ id: user.id, username: user.username, displayName: user.displayName, photoVersion: user.photoVersion ?? null, character: user.character ?? "axolotl" }),
     [user.id, user.username, user.displayName, user.photoVersion, user.character]);
-  const engine = useMemo(() => (demo ? previewBingo(viewer, admin) : null), [demo, viewer, admin]);
+  const engine = useMemo(() => (demo ? previewBingo(viewer, admin, previewConfig) : null), [demo, viewer, admin, previewConfig]);
   const [snapshot, setSnapshot] = useState<BingoResponse | null>(null);
   const state = snapshot?.bingo;
   const [error, setError] = useState("");
@@ -83,7 +84,14 @@ export function Bingo({ user, onBack, demo = false, onSummary, onPreviewChange, 
    * has no AI, so it only acts the wait out. */
   const create = useCallback(async (input: BingoCreateInput, onProgress: (words: number, of: number) => void) => {
     if (!engine) return api.bingoCreate(user.id, input, onProgress);
-    if (!input.words) for (let words = 0; words <= BINGO_RULES.words; words += 5) { onProgress(words, BINGO_RULES.words); await new Promise(resolve => setTimeout(resolve, words ? 70 : 500)); }
+    if (!input.words) {
+      const count = engine.wordCount;
+      for (let words = 0; words < count; words += 5) {
+        onProgress(words, count);
+        await new Promise(resolve => setTimeout(resolve, words ? 70 : 500));
+      }
+      onProgress(count, count);
+    }
     return engine.mutate("create", input);
   }, [engine, user.id]);
   const act = useCallback(async (action: BingoAction, input: BingoInput, onProgress?: (words: number, of: number) => void): Promise<boolean> => {
@@ -103,11 +111,12 @@ export function Bingo({ user, onBack, demo = false, onSummary, onPreviewChange, 
   const attempt = (action: BingoAction, input: BingoInput) => { void act(action, input).catch(() => {}); };
 
   const game = state?.game ?? null;
+  const itemCount = live && game ? game.itemCount : state?.itemCount ?? 0;
   return <section className="bingo-page">
     <Toolbar title="빙고 플러스" onBack={onBack} gold={user.gold} />
     {!snapshot || !state ? <p className="bingo-note card">{error || "빙고판을 불러오는 중…"}</p> : <>
       {error && <p className="bingo-error card" role="alert">{error}</p>}
-      {live && !game?.plus && <p className="bingo-note card">이번 판은 기존 규칙으로 진행해요. 다음 판부터 아이템을 고를 수 있어요.</p>}
+      {live && !game?.plus && <p className="bingo-note card">이번 판은 아이템 없이 진행해요.</p>}
       {game?.status === "filling" && <Filling key={game.id} game={game} state={state} me={user.id} admin={admin} busy={busy} now={now} attempt={attempt} />}
       {game?.status === "playing" && <Playing key={game.id} game={game} state={state} version={snapshot.version} me={user.id} busy={busy} closed={closed} now={now} attempt={attempt} />}
       {!live && <>
@@ -115,20 +124,21 @@ export function Bingo({ user, onBack, demo = false, onSummary, onPreviewChange, 
         {game?.status === "cancelled" && <p className="bingo-note card">{game.number}번째 빙고 「{game.topic}」는 리더가 취소했어요.</p>}
         <Lead state={state} me={user.id} admin={admin} busy={busy} now={now} act={act} attempt={attempt} />
       </>}
-      {(!live || game?.plus) && <ItemGuide />}
-      <Rules wordCount={state.wordCount} plus={!live || !!game?.plus} />
+      {itemCount > 0 && <ItemGuide />}
+      <Rules wordCount={live && game ? game.words.length : state.wordCount} itemCount={itemCount} />
     </>}
   </section>;
 }
 const LOAD_ERROR = "빙고판을 불러오지 못했어요.";
 
-function Rules({ wordCount, plus }: { wordCount: number; plus: boolean }) {
+function Rules({ wordCount, itemCount }: { wordCount: number; itemCount: number }) {
+  const plus = itemCount > 0;
   const [first, second, third] = BINGO_RULES.rankScores;
   return <details className="bingo-rules card"><summary>게임 방법 &amp; 점수</summary><ol>
     <li>리더가 주제와 승리 줄 수(3줄 또는 5줄)를 정하면 AI가 주제에 맞는 단어 {wordCount}개를 만들어요. 리더는 판마다 돌아가며 맡아요.</li>
-    <li>그중 {CELLS}개를 골라 5×5 빙고판을 채워요. {plus ? "시작 아이템도 2개 골라요. 엿보기로 볼 수 있는 가로 한 줄 외에는 내 판을 나만 볼 수 있어요." : "내 판은 끝날 때까지 나만 볼 수 있어요."}</li>
+    <li>그중 {CELLS}개를 골라 5×5 빙고판을 채워요. {plus ? `시작 아이템은 ${itemCount}개예요. 엿보기로 볼 수 있는 가로 한 줄 외에는 내 판을 나만 볼 수 있어요.` : "내 판은 끝날 때까지 나만 볼 수 있어요."}</li>
     {plus && <>
-      <li>내 차례에 단어를 부르기 전 아이템을 하나 쓸 수 있어요. 새로 완성한 줄마다 무작위로 하나씩 받고, 최대 3개까지 보관해요. 아이템으로 목표에 도달해도 바로 등수가 정해져요.</li>
+      <li>내 차례에 단어를 부르기 전 아이템을 하나 쓸 수 있어요. 빈자리가 있으면 새로 완성한 줄마다 무작위로 하나씩 받아요. 최대 {bingoHandLimit(itemCount)}개까지 보관해요. 아이템으로 목표에 도달해도 바로 등수가 정해져요.</li>
       <li>완성한 줄은 바뀌지 않아요. 공격을 받으면 방어막으로 막았어도 내 다음 차례가 끝날 때까지 추가 공격을 받지 않아요. 엿보기는 공격에 포함되지 않아요.</li>
     </>}
     <li>차례가 오면 내 판에서 단어 하나를 고르고 <b>확정</b>을 눌러요. 그 단어는 같은 단어가 있는 모든 사람의 판에서 지워져요.</li>
@@ -182,7 +192,7 @@ function Lead({ state, me, admin, busy, now, act, attempt }: {
   return <section className="bingo-card card" aria-label="새 빙고 열기">
     <h2>{state.leader ? "내가 이번 리더예요" : "첫 빙고를 열어 보세요"}</h2>
     <div className="bingo-intro"><img src="/bingo/tile.webp" alt="" />
-      <p className="bingo-hint">AI가 주제에 맞게 만든 단어 {count}개 중 {CELLS}개를 골라요. <b>시작 아이템 2개</b>로 내 줄을 완성하거나 상대를 방해해 보세요.</p></div>
+      <p className="bingo-hint">AI가 주제에 맞게 만든 단어 {count}개 중 {CELLS}개를 골라요. {state.itemCount > 0 ? <><b>시작 아이템 {state.itemCount}개</b>로 내 줄을 완성하거나 상대를 방해해 보세요.</> : "이번 판은 아이템 없이 진행해요."}</p></div>
     <label className="bingo-field"><span>주제</span>
       <input type="text" value={topic} maxLength={BINGO_RULES.maxTopicLength} placeholder="예: 분식집 메뉴, 놀이공원, 겨울 하면 생각나는 것" disabled={!!making} onChange={event => setTopic(event.target.value)} /></label>
     <div className="bingo-field"><span>몇 줄을 먼저 채우면 이길까요?</span>
@@ -259,7 +269,7 @@ function Filling({ game, state, me, admin, busy, now, attempt }: {
   const saved = game.seats.find(seat => seat.player.id === me)?.cells ?? null;
   const [cells, setCells] = useState<(string | null)[]>(() => saved ?? Array.from({ length: CELLS }, () => null));
   const savedItems = game.plus?.mine?.hand;
-  const [items, setItems] = useState<BingoItem[]>(() => savedItems ?? []);
+  const [items, setItems] = useState<BingoItem[]>(() => savedItems ?? (game.itemCount === BINGO_CHOICES.length ? [...BINGO_CHOICES] : []));
   const used = new Set(cells.filter((cell): cell is string => cell !== null));
   const filled = used.size === CELLS;
   const dirty = !saved || saved.some((cell, index) => cell !== cells[index]) || savedItems?.some((item, i) => item !== items[i]);
@@ -278,7 +288,7 @@ function Filling({ game, state, me, admin, busy, now, attempt }: {
   return <>
     <section className="bingo-card card" aria-label="이번 빙고">
       <div className="bingo-head"><strong>「{game.topic}」</strong><span className="bingo-chip">{game.lines}줄 빙고</span></div>
-      <p className="bingo-hint">리더 {honorific(name(game.leader.username, game.leader.displayName))} · {game.source === "ai" ? "AI가 만든" : "리더가 적은"} 단어 {game.words.length}개 중 {CELLS}개{game.plus ? "와 시작 아이템 2개" : ""}를 골라 주세요. 모두 판을 내면 바로 시작해요.</p>
+      <p className="bingo-hint">리더 {honorific(name(game.leader.username, game.leader.displayName))} · {game.source === "ai" ? "AI가 만든" : "리더가 적은"} 단어 {game.words.length}개 중 {CELLS}개를 골라 주세요. {game.plus && `시작 아이템은 ${game.itemCount}개예요. `} 모두 판을 내면 바로 시작해요.</p>
       {game.seats.length ? <Seats game={game} me={me} /> : <p className="bingo-hint">아직 판을 낸 사람이 없어요.</p>}
       {canStart ? <button type="button" className="secondary-button" disabled={busy} onClick={() => attempt("start", { gameId: game.id })}>지금 판 낸 사람끼리 시작하기</button>
         : saved && game.seats.length >= BINGO_RULES.minPlayers && Number.isFinite(startAt) && game.leader.id !== me && <small className="bingo-hint">{minutesLeft(startAt, now)}분 뒤부터 기다리지 않고 시작할 수 있어요.</small>}
@@ -294,8 +304,8 @@ function Filling({ game, state, me, admin, busy, now, attempt }: {
       </div>
       {!filled && <div className="bingo-pool" aria-label="단어 목록">{game.words.map(word =>
         <button type="button" key={word} className="bingo-word" disabled={used.has(word)} aria-pressed={used.has(word)} onClick={() => place(word)}>{word}</button>)}</div>}
-      {game.plus && <StartingItems items={items} disabled={busy} onChange={setItems} />}
-      <button type="button" className="primary-button" disabled={busy || !filled || !dirty || (!!game.plus && items.length !== 2)}
+      {game.plus && <StartingItems count={game.itemCount} items={items} disabled={busy} onChange={setItems} />}
+      <button type="button" className="primary-button" disabled={busy || !filled || !dirty || items.length !== game.itemCount}
         onClick={() => attempt("board", { gameId: game.id, cells: cells as string[], ...(game.plus && { items }) })}>
         {busy ? "내는 중…" : saved ? (dirty ? "고친 판 다시 내기" : "판을 냈어요 · 시작을 기다리는 중") : "이 판으로 내기"}</button>
     </section>}

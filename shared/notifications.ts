@@ -18,6 +18,7 @@ export const NOTIFICATION_RULES = {
 import { subjectParticle } from './stock-news-templates';
 import { ACHIEVEMENT_BY_KEY, ACHIEVEMENTS_PATH } from './achievements';
 import { VAULT_RULES } from './balance';
+import { vaultClosingTime } from './vault';
 
 export type NotificationKind = 'lotto' | 'speetto' | 'rank' | 'game' | 'stock' | 'admin' | 'achievement';
 
@@ -106,10 +107,10 @@ export function notificationText(notification: AppNotification, name: (userId: s
     }
     case 'vault': {
       if (payload.event === 'result') return { title: '금고 털기 사건 보고서가 도착했어요', body: '과연 다들 얼마를 챙겼을까요?', link: `#/play/vault/${payload.roundId}`, emoji: '📋' };
-      const hour = (new Date(payload.closesAt).getUTCHours() + 9) % 24;
-      if (payload.carries === VAULT_RULES.maxCarries) return { title: '황금 금고가 열렸어요!', body: `세 번 쌓인 ${gold(payload.carry)}까지 총 ${gold(payload.total)}! 이번에 남기면 사라져요. ${hour}시까지 털이범을 모집해요.`,
+      const closes = vaultClosingTime(payload.closesAt);
+      if (payload.carries === VAULT_RULES.maxCarries) return { title: '황금 금고가 열렸어요!', body: `세 번 쌓인 ${gold(payload.carry)}까지 총 ${gold(payload.total)}! 이번에 남기면 사라져요. ${closes}까지 털이범을 모집해요.`,
         link: '#/play/vault', emoji: '💰' };
-      return { title: '금고 털이범을 모집해요!', body: `금고에 ${gold(payload.total)}가 들어 있어요. ${hour}시까지 몰래 골라 주세요.`,
+      return { title: '금고 털이범을 모집해요!', body: `금고에 ${gold(payload.total)}가 들어 있어요. ${closes}까지 몰래 골라 주세요.`,
         link: '#/play/vault', emoji: '💰' };
     }
     case 'stock':

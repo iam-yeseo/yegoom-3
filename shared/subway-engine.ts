@@ -1,3 +1,7 @@
+import { subwaySlot } from './balance';
+import type { SoloHours } from './operation-settings';
+import { soloHourList } from './solo-hours';
+
 // Deterministic train braking shared by the browser and the Worker
 // (docs/plan-subway.md). Like the other game engines it uses only + - * / and
 // integer math on a fixed 10 ms step, so the same inputs always stop the train
@@ -40,6 +44,7 @@ export type SubwayKind = 'stop' | 'late' | 'pass';
 export type SubwayInput = [tick: number, notch: number];
 export interface SubwayCourse {
   slot: number;
+  route: SubwayRoute;
   /** Station name without "역". */
   station: string;
   /** Line colour index (drawing only). */
@@ -73,13 +78,18 @@ export interface SubwayResult {
   errorCm: number;
 }
 
-/** Station names in the house style (a real name bent a little). Shown with "역". */
-export const SUBWAY_STATIONS = [
-  '예굼방', '강냠', '홍대입꾸', '잠실나루토', '신도림푸스', '왕십리둥절', '구로디지털단짝', '을지로삼가요',
-  '합정과열정사이', '노량진짜', '선릉선릉', '교대근무', '이태원래그래', '서울역시', '수원래이래', '부평생소원',
-  '혜화났어', '역삼각김밥', '압구정말', '신촌스러워', '당산뜻', '사당분간', '망원경', '안국이야',
+/** Each setting has a distinct station, line, approach and platform. */
+export const SUBWAY_ROUTES = [
+  { id: 'river', station: '당산뜻', title: '한강 철교', underground: false },
+  { id: 'metro', station: '강냠', title: '도심 환승선', underground: true },
+  { id: 'coast', station: '망원경', title: '해안 절벽', underground: false },
+  { id: 'vault', station: '을지로삼가요', title: '아치 터널', underground: true },
+  { id: 'city', station: '잠실나루토', title: '야간 고가선', underground: false },
+  { id: 'depot', station: '예굼방', title: '구도심 지하선', underground: true },
 ] as const;
-export const SUBWAY_LINES = 6;
+export type SubwayRoute = typeof SUBWAY_ROUTES[number];
+export const SUBWAY_STATIONS = SUBWAY_ROUTES.map(route => route.station);
+export const SUBWAY_LINES = SUBWAY_ROUTES.length;
 const GRADES = [-6, -4, -2, 0, 0, 2, 4, 6] as const;
 
 /** mulberry32 on 32-bit integers: identical in every JavaScript engine. */
@@ -95,13 +105,58 @@ function random(seed: number) {
 }
 const pick = (next: () => number, count: number) => Math.min(count - 1, Math.floor(next() * count));
 
-/** The course of an hour slot: the same station, speed, distance and gradient
- * for every player in that hour. */
-export function subwayCourse(slot: number): SubwayCourse {
+interface ScheduleChange { effectiveFrom: string; settings: SoloHours }
+interface Departure { slot: number; line: number }
+
+/** First visit to each route from the current train onwards. Rotate the
+ * first line by two after an even day, one after an odd day. This keeps
+ * alternating across midnight and schedule changes, even at one train/day.
+ * Advance whole revisions at once instead of replaying every past day. */
+export function subwayTimetable(now: number, changes: readonly ScheduleChange[] = []) {
+  const current = subwaySlot(now), today = Math.floor((current + 9) / 24);
+  let hours: SoloHours = { startHour: 0, intervalHours: 1 };
+  let openings = soloHourList(hours), firstLine = 0, firstDay = 0, revision = 0;
+  const advance = (day: number) => {
+    firstLine = (firstLine + (day - firstDay) * (openings.length % 2 ? 1 : 2)) % SUBWAY_LINES;
+    firstDay = day;
+  };
+  const departures: Departure[] = [];
+  let todayHours = hours;
+  // Until the first opening the previous day's last train is still current.
+  // Six full days from tomorrow cover even a pending one-train timetable.
+  for (let day = today - 1; day <= today + SUBWAY_LINES; day++) {
+    while (revision < changes.length) {
+      const change = changes[revision]!;
+      const from = Date.parse(change.effectiveFrom) / 86_400_000;
+      if (from > day) break;
+      advance(from);
+      hours = change.settings;
+      openings = soloHourList(hours);
+      revision++;
+    }
+    advance(day);
+    if (day === today) todayHours = hours;
+    for (const [index, hour] of openings.entries()) {
+      const slot = day * 24 + hour - 9;
+      const line = (firstLine + index) % SUBWAY_LINES;
+      if (slot <= current) departures.length = 0;
+      if (!departures.some(train => train.line === line)) departures.push({ slot, line });
+      if (departures.length === SUBWAY_LINES) return { hours: todayHours, departures };
+    }
+  }
+  throw new Error('열차 시간표를 계산할 수 없어요.');
+}
+
+/** The raw UTC hour always seeds the physics. An adjusted timetable only
+ * changes the visual route, never the inputs, braking or payout. */
+export function subwayCourse(slot: number, scheduledLine?: number): SubwayCourse {
   const next = random(Math.imul(slot + 1, 0x9e3779b1) ^ 0x5b0a7);
-  // Every station comes round once a day (7 is coprime with the list), in an order that shifts daily.
-  const station = SUBWAY_STATIONS[((slot % 24) * 7 + Math.floor(slot / 24) * 5) % SUBWAY_STATIONS.length]!;
-  const line = pick(next, SUBWAY_LINES);
+  const kstHour = slot + 9;
+  const line = scheduledLine ?? (kstHour + 2 * Math.floor(kstHour / 24)) % SUBWAY_LINES;
+  const route = SUBWAY_ROUTES[line]!;
+  // Old sets already in flight must replay exactly. The first draw used to
+  // select the line colour, so keep the speed, cruise and grade on draws 2–4.
+  next();
   const speedKmh = 60 + pick(next, 21);
   const speed = speedKmh / 3.6;
   // 9–13 seconds of cruising before a calm brake would have to begin.
@@ -111,7 +166,7 @@ export function subwayCourse(slot: number): SubwayCourse {
   const distance = Math.round(speed * cruise + braking);
   const calm = (distance - braking) / speed + speed / SUBWAY_WORLD.refDecel;
   const limitTicks = Math.ceil((calm + SUBWAY_WORLD.slackSec) * 1000 / SUBWAY_TICK_MS);
-  return { slot, station, line, speedKmh, speed, distance, grade, limitTicks, maxTicks: limitTicks + SUBWAY_WORLD.graceTicks };
+  return { slot, route, station: route.station, line, speedKmh, speed, distance, grade, limitTicks, maxTicks: limitTicks + SUBWAY_WORLD.graceTicks };
 }
 
 export const subwayStart = (course: SubwayCourse): SubwayState => ({ tick: 0, x: 0, v: course.speed, brake: 0, notch: 0, done: null });

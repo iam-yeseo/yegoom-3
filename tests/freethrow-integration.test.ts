@@ -64,7 +64,7 @@ beforeAll(async () => {
 });
 afterAll(async () => { await mf.dispose(); });
 beforeEach(async () => {
-  for (const table of ['freethrow_sets', 'achievements']) await db.prepare(`DELETE FROM ${table}`).run();
+  for (const table of ['freethrow_sets', 'achievements', 'operation_settings']) await db.prepare(`DELETE FROM ${table}`).run();
   await db.prepare('DELETE FROM users').run().catch(() => {});
   for (const [id, role] of [['min', 'player'], ['siwon', 'player'], ['yeseo', 'player'], ['admin', 'admin']] as const) {
     await db.prepare('INSERT OR IGNORE INTO users (id, username, display_name, password_hash, role) VALUES (?, ?, ?, ?, ?)').bind(id, id, id, 'x', role).run();
@@ -281,6 +281,38 @@ describe('free-throw official sets', () => {
     expect(await keys(later + 2 * FREETHROW_RULES.setIntervalMs)).toEqual([]);
     await finish('min', zero.id, balls(0), later + 2 * FREETHROW_RULES.setIntervalMs);
     expect(await keys(later + 2 * FREETHROW_RULES.setIntervalMs)).toEqual(['freethrow_zero:']);
+  });
+});
+
+describe('custom opening hours', () => {
+  it('preserves the grace of a set created between migration and deployment', async () => {
+    const binding = db as unknown as D1Database;
+    const set = await start('min', SLOT_END - 60_000);
+    await db.prepare('UPDATE freethrow_sets SET deadline_ms = NULL WHERE id = ?').bind(set.id).run();
+    const read = (now: number) => getFreeThrowState(binding, player('min'), now);
+    expect((await read(SLOT_END)).current?.id).toBe(set.id);
+    expect((await read(SLOT_END + FREETHROW_RULES.graceMs)).current).toBeNull();
+  });
+
+  it('carries the last opening past midnight, rejects stale starts, and restores standard slots', async () => {
+    const at = (time: string) => Date.parse(`2026-11-0${time}:00+09:00`);
+    const binding = db as unknown as D1Database;
+    await db.prepare(`INSERT INTO operation_settings (target, effective_from, settings_json, updated_by, updated_at) VALUES
+      ('freethrow', '2026-11-07', '{"startHour":10,"intervalHours":5}', 'admin', '2026-11-06T00:00:00Z'),
+      ('freethrow', '2026-11-09', '{"startHour":0,"intervalHours":3}', 'admin', '2026-11-08T00:00:00Z')`).run();
+    const before = await getFreeThrowState(binding, player('min'), at('7T22:00'));
+    expect(before).toMatchObject({ slotStart: at('7T20:00'), nextSlotAt: at('8T10:00'), hours: { startHour: 10, intervalHours: 5 } });
+    const set = await start('min', at('8T02:00'), 'next-day');
+    expect(set.slot).toBe(before.slot);
+    expect(set.deadline).toBe(at('8T10:00') + FREETHROW_RULES.graceMs);
+    await rejects(start('min', at('8T09:59'), 'no-duplicate'), 409, 'SET_USED');
+    const done = await finish('min', set.id, balls(4, 10, set.slot), at('8T02:01'));
+    expect(done.set).toMatchObject({ made: 4, points: 2, gold: 20 });
+    expect(done.today).toEqual([expect.objectContaining({ slotStart: at('7T20:00') })]);
+    await rejects(startFreeThrowSet(binding, player('min'), { ...startInput('stale'), expectedSlot: set.slot }, at('8T10:00')), 409, 'SLOT_CHANGED');
+    expect((await getFreeThrowSummary(binding, player('min'), at('8T10:00')))).toMatchObject({ available: true, nextSlotAt: at('8T15:00') });
+    const restored = await start('min', at('9T00:00'), 'restored');
+    expect(restored.slot).toBe(freeThrowSlot(at('9T00:00')));
   });
 });
 
