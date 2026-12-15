@@ -36,13 +36,15 @@ export interface Scene {
   hand: BallState | null;
   /** Balls in the air, oldest first: the next one can be thrown before the last has landed. */
   flying: BallState[];
+  /** World-space centre shared by the board, rim, net and shot simulation. */
+  hoopX: number;
   /** 0–1 rim wobble and seconds since the net caught a made shot. */
   rimShake: number;
   netAge: number | null;
 }
 export const BALL_SRC = "/freethrow/ball.webp";
 export const restBall = (): BallState => ({ ball: { ...COURT.release }, offset: { x: 0, y: 0 }, spin: 0, alpha: 1 });
-export const restScene = (): Scene => ({ hand: restBall(), flying: [], rimShake: 0, netAge: null });
+export const restScene = (): Scene => ({ hand: restBall(), flying: [], hoopX: COURT.rim.x, rimShake: 0, netAge: null });
 
 const ring = (y: number, radius: number, count: number, shiftX = 0, shiftZ = 0) =>
   Array.from({ length: count }, (_, i) => {
@@ -50,7 +52,9 @@ const ring = (y: number, radius: number, count: number, shiftX = 0, shiftZ = 0) 
     return project(COURT.rim.x + shiftX + Math.cos(angle) * radius, y, COURT.rim.z + shiftZ + Math.sin(angle) * radius);
   });
 
-// The rim and a resting net never change: their screen points are worked out once.
+// Keep the centre projections. Each point's depth gives its own horizontal
+// scale, so the near edge travels a little farther than the far edge.
+const shiftedX = (p: ScreenPoint, x: number) => p.x + (x - COURT.rim.x) * p.scale;
 const NET_STRANDS = 12, RIM_STEPS = 20;
 /** The far half of the rim spans angles 0–π (positive z), the near half π–2π. */
 const rimHalf = (from: number) => Array.from({ length: RIM_STEPS + 1 }, (_, i) => {
@@ -99,10 +103,10 @@ export class FreeThrowRenderer {
     if (!this.backdrop) this.backdrop = this.paintBackdrop();
     ctx.drawImage(this.backdrop, 0, 0);
     ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
-    const rim = COURT.rim;
+    const rim = COURT.rim, { hoopX } = scene;
     // Each ball is drawn in front of or behind the board, rim and net by where it is.
     const balls = (scene.hand ? [...scene.flying, scene.hand] : scene.flying).map(state => {
-      const { ball } = state, flat = Math.hypot(ball.x - rim.x, ball.z - rim.z);
+      const { ball } = state, flat = Math.hypot(ball.x - hoopX, ball.z - rim.z);
       const zone = ball.z > COURT.board.z ? "behind-board"
         : flat < rim.radius ? "inside"
           : ball.z > rim.z ? "behind-rim" : "front";
@@ -111,13 +115,13 @@ export class FreeThrowRenderer {
     const layer = (zone: string) => { for (const item of balls) if (item.zone === zone) this.ball(item.state); };
     for (const item of balls) this.shadow(item.state);
     layer("behind-board");
-    this.board();
+    this.board(hoopX);
     layer("behind-rim");
     const shake = scene.rimShake * Math.sin(performance.now() / 22) * 1.6;
-    this.rim(true, shake);
+    this.rim(true, shake, hoopX);
     layer("inside");
-    this.net(scene.netAge, shake);
-    this.rim(false, shake);
+    this.net(scene.netAge, shake, hoopX);
+    this.rim(false, shake, hoopX);
     layer("front");
   }
 
@@ -154,30 +158,30 @@ export class FreeThrowRenderer {
     ctx.setLineDash([]);
     return layer;
   }
-  private board() {
+  private board(x: number) {
     const { ctx } = this, b = COURT.board;
-    const tl = project(-b.halfWidth, b.top, b.z), br = project(b.halfWidth, b.bottom, b.z);
+    const tl = project(x - b.halfWidth, b.top, b.z), br = project(x + b.halfWidth, b.bottom, b.z);
     ctx.fillStyle = "#c9c0c8";
-    ctx.fillRect(CX - 7, 0, 14, tl.y + 4);
+    ctx.fillRect(CX + x * tl.scale - 7, 0, 14, tl.y + 4);
     ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.strokeStyle = "#3a3340"; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.roundRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y, 8); ctx.fill(); ctx.stroke();
-    const st = project(-0.295, 3.5, b.z), sb = project(0.295, 3.08, b.z);
+    const st = project(x - 0.295, 3.5, b.z), sb = project(x + 0.295, 3.08, b.z);
     ctx.strokeStyle = "#f47c66"; ctx.lineWidth = 3;
     ctx.strokeRect(st.x, st.y, sb.x - st.x, sb.y - st.y);
     // Bracket from the board to the back of the rim.
-    const rimBack = project(0, COURT.rim.y, COURT.rim.z + COURT.rim.radius), plate = project(0, COURT.rim.y - 0.02, b.z);
+    const rimBack = project(x, COURT.rim.y, COURT.rim.z + COURT.rim.radius), plate = project(x, COURT.rim.y - 0.02, b.z);
     ctx.fillStyle = "#7c7383";
     ctx.fillRect(rimBack.x - 6, rimBack.y - 2, 12, Math.max(4, plate.y - rimBack.y + 4));
   }
-  private rim(back: boolean, shake: number) {
+  private rim(back: boolean, shake: number, x: number) {
     const { ctx } = this, points = back ? RIM_BACK : RIM_FRONT;
     ctx.strokeStyle = back ? "#d9604c" : "#f47c66"; ctx.lineWidth = back ? 3.4 : 4.2; ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(points[0]!.x, points[0]!.y + shake);
-    for (let i = 1; i < points.length; i++) ctx.lineTo(points[i]!.x, points[i]!.y + shake);
+    ctx.moveTo(shiftedX(points[0]!, x), points[0]!.y + shake);
+    for (let i = 1; i < points.length; i++) ctx.lineTo(shiftedX(points[i]!, x), points[i]!.y + shake);
     ctx.stroke();
   }
-  private net(age: number | null, shake: number) {
+  private net(age: number | null, shake: number, x: number) {
     const { ctx } = this, { rim, net } = COURT, count = NET_STRANDS;
     // A made shot stretches the net down and lets it swing back; otherwise it hangs still.
     const moving = age !== null && age <= 1.2;
@@ -190,8 +194,8 @@ export class FreeThrowRenderer {
     ctx.beginPath();
     for (let i = 0; i < count; i++) {
       const next = (i + 1) % count;
-      ctx.moveTo(top[i]!.x, top[i]!.y + shake); ctx.lineTo(mid[next]!.x, mid[next]!.y); ctx.lineTo(bottom[i]!.x, bottom[i]!.y);
-      ctx.moveTo(top[next]!.x, top[next]!.y + shake); ctx.lineTo(mid[i]!.x, mid[i]!.y); ctx.lineTo(bottom[next]!.x, bottom[next]!.y);
+      ctx.moveTo(shiftedX(top[i]!, x), top[i]!.y + shake); ctx.lineTo(shiftedX(mid[next]!, x), mid[next]!.y); ctx.lineTo(shiftedX(bottom[i]!, x), bottom[i]!.y);
+      ctx.moveTo(shiftedX(top[next]!, x), top[next]!.y + shake); ctx.lineTo(shiftedX(mid[i]!, x), mid[i]!.y); ctx.lineTo(shiftedX(bottom[next]!, x), bottom[next]!.y);
     }
     ctx.stroke();
   }

@@ -211,7 +211,7 @@ export function vaultRow({ open, mine, completedToday }: VaultSummary): GameRow 
 }
 /** The bingo row: what the reader can do there right now. */
 export function bingoRow(game: BingoSummary, me: string, displayNameOf: DisplayNameLookup): GameRow {
-  const row = { path: "/play/bingo", name: "빙고", icon: "bunny" as const, image: { src: "/bingo/tile.webp", tint: "#FFF1D6" }, right: "" };
+  const row = { path: "/play/bingo", name: "빙고 플러스", icon: "bunny" as const, image: { src: "/bingo/tile.webp", tint: "#FFF1D6" }, right: "" };
   const who = (person: { username: string; displayName: string } | null) => (person ? honorific(displayNameOf(person.username, person.displayName)) : "");
   if (game.status === "filling") return { ...row, chip: game.joined ? "open" : "try", sub: `「${game.topic}」 · ${game.joined ? `판 제출 완료 · ${game.players}명 참여` : "빙고판을 채워 주세요"}` };
   if (game.status === "playing") {
@@ -379,7 +379,7 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, m
             <img className="character" src="/freethrow/tile.webp" alt="" />
           </span>
           <span className="solo-text">
-            <strong>자유투 대결</strong>
+            <strong>자유투 익스트림</strong>
             <small>{line("freethrow", freeThrowTileText(freethrow))}</small>
           </span>
         </button>

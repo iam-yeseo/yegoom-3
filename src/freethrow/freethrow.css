@@ -1,4 +1,5 @@
 .freethrow-page { padding-bottom: 28px; }
+.freethrow-intro { margin: 0 24px 16px; font-size: 14px; line-height: 1.55; text-align: center; word-break: keep-all; }
 .freethrow-mode, .freethrow-official, .freethrow-sync, .freethrow-today, .freethrow-guide { width: calc(100% - 32px); margin: 0 auto 12px; }
 .freethrow-mode { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px; }
 .freethrow-mode > div { flex: 1; min-width: 0; word-break: keep-all; }
@@ -7,6 +8,29 @@
 .freethrow-court { position: absolute; inset: 0; overflow: hidden; background: #eee8fc; }
 .freethrow-court canvas { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; }
 .freethrow-court[data-mode="holding"] canvas { cursor: grabbing; }
+.freethrow-stage {
+  position: absolute; top: 0; left: 50%; translate: -50% 0; pointer-events: none;
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  min-width: 106px; height: clamp(20px, 4.1%, 28px); padding: 0 10px;
+  color: #fff; background: #51445d; box-shadow: 0 2px 0 #392f44;
+  border-radius: 0 0 12px 12px; font-size: 11px; font-weight: 800; white-space: nowrap;
+}
+.freethrow-stage span { display: flex; align-items: end; gap: 2px; }
+.freethrow-stage i { width: 3px; height: 4px; border-radius: 2px; background: #ffffff4d; }
+.freethrow-stage i:nth-child(2) { height: 6px; }
+.freethrow-stage i:nth-child(3) { height: 8px; }
+.freethrow-stage i:nth-child(4) { height: 10px; }
+.freethrow-stage i:nth-child(5) { height: 12px; }
+.freethrow-stage i.is-active { background: #ffd866; }
+.freethrow-court[data-stage="4"] .freethrow-stage { background: #ae3e30; box-shadow: 0 2px 0 #89332a; }
+.freethrow-court[data-stage="4"]::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  box-shadow: inset 0 0 28px 3px rgba(255, 113, 57, .44);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .freethrow-court[data-stage="4"]::after { animation: freethrow-pulse 1s ease-in-out infinite; }
+  @keyframes freethrow-pulse { 50% { opacity: .4; } }
+}
 .freethrow-callout { position: absolute; left: 50%; top: 50%; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
 .freethrow-callout strong { border-radius: 999px; padding: 8px 16px; background: rgba(255, 255, 255, 0.94); color: var(--text); font-size: 18px; font-weight: 800; white-space: nowrap; box-shadow: 0 6px 18px rgba(58, 51, 64, 0.12); }
 .freethrow-callout.is-made strong { background: #f47c66; color: #fff; }

@@ -336,13 +336,13 @@ test('a real administrator switches a game off at once: players see it resting a
   const card = page.getByRole('region', { name: '게임 켜기·끄기', exact: true });
   await expect(card).toContainText('모든 게임 운영 중');
   await card.locator('.admin-card-toggle').click();
-  const toggle = card.getByRole('switch', { name: '빙고 운영', exact: true });
+  const toggle = card.getByRole('switch', { name: '빙고 플러스 운영', exact: true });
   await expect(toggle).toBeChecked();
   await expect(card.getByRole('switch')).toHaveCount(SWITCH_GAMES.length);
   await expect(card.getByRole('switch', { name: '[실험실] 붕어빵 타이쿤 운영', exact: true })).toBeChecked();
   await toggle.click();
   await expect(toggle).not.toBeChecked();
-  await expect(card).toContainText('쉬는 중: 빙고');
+  await expect(card).toContainText('쉬는 중: 빙고 플러스');
   await expect(page.getByRole('region', { name: '최근 변경 기록', exact: true }).locator('li.card').first()).toContainText('운영 켜짐 → 꺼짐');
   expect((await readAdmin(page)).switches).toMatchObject({ bingo: false, vault: true });
   const context = await browser.newContext({ reducedMotion: 'reduce' });

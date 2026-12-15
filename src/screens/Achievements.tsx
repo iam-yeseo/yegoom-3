@@ -24,7 +24,7 @@ function Row({ item, busy, onClaim }: { item: AchievementView; busy: boolean; on
       <strong>{item.title}{repeat && <em className="achievement-repeat">{repeat}</em>}</strong>
       {/* A one-time achievement keeps its condition secret until it is earned;
           daily and weekly ones show it, since they are meant to be repeated. */}
-      <small>{item.status === "locked" && item.repeat === "once" ? "달성하면 조건이 공개돼요" : item.condition}{item.repeat !== "once" && item.claimedCount > 0 ? ` · ${item.claimedCount}회 받음` : ""}</small>
+      <small>{item.status === "locked" && item.repeat === "once" ? "달성하면 조건이 공개돼요" : item.condition.replace(/^자유투 대결 /, "자유투 익스트림 ")}{item.repeat !== "once" && item.claimedCount > 0 ? ` · ${item.claimedCount}회 받음` : ""}</small>
     </span>
     {item.status === "unlocked"
       ? <button ref={button} type="button" className="achievement-claim" disabled={busy} onClick={() => onClaim(button.current!)}

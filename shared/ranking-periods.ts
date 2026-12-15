@@ -10,7 +10,7 @@ export type ScoreGame = 'wake' | 'offwork' | 'luck' | 'catchmind' | 'kuji' | 'cl
 export const SCORE_GAME_ORDER: readonly ScoreGame[] = ['wake', 'offwork', 'luck', 'catchmind', 'kuji', 'claw', 'freethrow', 'curling', 'penalty', 'bingo', 'toilet', 'santa', 'other'];
 export const SCORE_GAME_LABELS: Record<ScoreGame, string> = {
   wake: '기상시간 맞히기', offwork: '퇴근시간 맞히기', luck: '행운 점수 맞히기',
-  catchmind: '캐치마인드', kuji: '예굼쿠지', claw: '캐릭터 뽑기', freethrow: '자유투 대결', curling: '컬링', penalty: '승부차기', bingo: '빙고', toilet: '변기 폭파', santa: '산타 선물 배달', other: '기타',
+  catchmind: '캐치마인드', kuji: '예굼쿠지', claw: '캐릭터 뽑기', freethrow: '자유투 익스트림', curling: '컬링', penalty: '승부차기', bingo: '빙고 플러스', toilet: '변기 폭파', santa: '산타 선물 배달', other: '기타',
 };
 /** Short bar labels for the daily per-game chart. */
 export const SCORE_GAME_SHORT: Record<ScoreGame, string> = {

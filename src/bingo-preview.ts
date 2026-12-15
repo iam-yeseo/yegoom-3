@@ -1,6 +1,7 @@
-import { BINGO_RULES, playWindow } from "../shared/balance";
-import { bingoBoardProblem, bingoLines, bingoTopicProblem, bingoWordsProblem, cleanBingoTopic, cleanBingoWord, firstBingoTurn, nextBingoTurn, settleBingoCall, type BingoSeat } from "../shared/bingo";
-import type { BingoAction, BingoCall, BingoInput, BingoPollResponse, BingoResponse, BingoStatus, BingoSummary, CatchmindPlayer, LedgerEntry } from "../shared/types";
+import { BINGO_RULES, PLAY_RULES, playClosed, playWindow } from "../shared/balance";
+import { CELLS, bingoBoardProblem, bingoLines, bingoTopicProblem, bingoWordsProblem, cleanBingoTopic, cleanBingoWord, firstBingoTurn, nextBingoTurn, type BingoSeat } from "../shared/bingo";
+import { bingoMarks, bingoPlusView, endBingoTurn, newBingoPlus, playBingoPlus, validBingoItems, type BingoMove, type BingoPlus } from "../shared/bingo-plus";
+import type { BingoAction, BingoCall, BingoInput, BingoItem, BingoPollResponse, BingoResponse, BingoStatus, BingoSummary, CatchmindPlayer, LedgerEntry } from "../shared/types";
 import { ApiFailure } from "./api";
 
 /** The pool the preview "AI" answers with, whatever the topic. */
@@ -9,15 +10,16 @@ const SAMPLE_WORDS = ["떡볶이", "순대", "튀김", "김밥", "라면", "쫄�
   "라볶이", "쫄볶이", "치즈김밥", "참치김밥", "유부초밥", "떡국", "콩국수", "비빔국수", "물만두", "찐빵", "호떡", "붕어빵", "계란빵", "꼬마김밥", "순두부찌개",
   "부대찌개", "육개장", "감자튀김", "오징어튀김", "슬러시"];
 const BOT_TOPICS = ["분식집 메뉴", "편의점 간식", "학교 앞 맛집"];
-/** How long a preview friend takes over a turn or over opening a game. */
+/** A preview friend takes two polls to move. Leave the final boards up a little longer. */
 const BOT_MS = 1400;
+const RESULT_MS = 12_000;
+const changed = () => new ApiFailure(409, "그사이에 빙고판이 바뀌었어요. 새로 불러올게요.");
 interface Game { id: string; number: number; leaderId: string; topic: string; lines: number; words: string[]; source: "ai" | "manual"; status: BingoStatus;
   turnId: string | null; turnStartedAt: number | null; calls: BingoCall[]; createdAt: number; startedAt: number | null; endedAt: number | null;
+  plus: BingoPlus;
   boards: Map<string, { cells: string[]; rank: number | null; points: number }> }
 
-/** A serverless bingo table for #/preview: the viewer plus two friends who fill
- * their boards at once and call a word a moment after their turn starts. The
- * rules are the Worker's (shared/bingo.ts). */
+/** The friends in #/preview use the same item and call rules as the Worker. */
 export function createBingoPreview(viewer: CatchmindPlayer, admin = false) {
   const friends: CatchmindPlayer[] = (["min", "siwon"] as const).filter(name => name !== viewer.username)
     .map(username => ({ id: username, username, displayName: username, photoVersion: null, character: username === "min" ? "axolotl" : "cat" }));
@@ -31,11 +33,16 @@ export function createBingoPreview(viewer: CatchmindPlayer, admin = false) {
   const live = () => !!game && (game.status === "filling" || game.status === "playing");
   const seats = (): BingoSeat[] => (game ? [...game.boards].map(([userId, board]) => ({ userId, username: people.get(userId)!.username, cells: board.cells, rank: board.rank, active: true })) : []);
   const nextLeader = (from: string) => { const index = order.findIndex(person => person.id === from); return order[(index + 1) % order.length]!.id; };
+  function submit(table: Game, id: string, cells: string[], hand: BingoItem[]) {
+    table.boards.set(id, { cells: [...cells], rank: null, points: 0 });
+    table.plus.players[id] = { hand: [...hand], stamped: [] };
+  }
   function open(leader: string, topic: string, lines: number, words: string[], source: "ai" | "manual", now: number) {
     game = { id: crypto.randomUUID(), number: ++opened, leaderId: leader, topic, lines, words, source, status: "filling", turnId: null, turnStartedAt: null,
-      calls: [], createdAt: now, startedAt: null, endedAt: null, boards: new Map() };
+      calls: [], createdAt: now, startedAt: null, endedAt: null, boards: new Map(), plus: newBingoPlus() };
     leaderId = leader; waitingSince = null;
-    for (const friend of friends) game.boards.set(friend.id, { cells: shuffled(words).slice(0, 25), rank: null, points: 0 });
+    for (const friend of friends) submit(game, friend.id, shuffled(words).slice(0, CELLS),
+      friend.username === "min" ? ["stamp", "freeze"] : ["box", "shield"]);
     version++;
   }
   function start(now: number) {
@@ -43,31 +50,61 @@ export function createBingoPreview(viewer: CatchmindPlayer, admin = false) {
     const first = firstBingoTurn(seats(), people.get(game.leaderId)!.username) ?? seats()[0]!;
     game.status = "playing"; game.turnId = first.userId; game.turnStartedAt = now; game.startedAt = now; version++;
   }
-  function call(userId: string, word: string, now: number) {
+  function move(userId: string, action: BingoMove, now: number) {
     if (!game) return;
-    game.calls.push({ word, by: userId, at: new Date(now).toISOString() });
-    const settled = settleBingoCall(seats(), game.lines, new Set(game.calls.map(entry => entry.word)), userId);
+    const at = new Date(now).toISOString();
+    const result = playBingoPlus(game.plus, seats(), game.lines, new Set(game.calls.map(entry => entry.word)), userId, at, action, random);
+    if ("problem" in result) throw new ApiFailure(400, result.problem);
+    game.plus = result.plus;
+    if (result.changedBoard) game.boards.get(result.changedBoard.userId)!.cells = result.changedBoard.cells;
+    if ("word" in action) game.calls.push({ word: action.word, by: userId, at });
+    version++;
+    const settled = result.settlement;
+    if (!settled) return;
     for (const place of settled.ranked) {
       const board = game.boards.get(place.userId)!;
       board.rank = place.rank; board.points = place.points;
       if (place.userId === viewer.id && place.points) {
         score += place.points;
-        ledger.unshift({ id: `preview-bingo-${game.id}`, currency: "score", amount: place.points, reason: `빙고 ${place.rank}등`, createdAt: new Date(now).toISOString() });
+        ledger.unshift({ id: `preview-bingo-${game.id}`, currency: "score", amount: place.points, reason: `빙고 플러스 ${place.rank}등`, createdAt: at });
       }
     }
     if (settled.ended) { game.status = "ended"; game.turnId = null; game.turnStartedAt = null; game.endedAt = now; leaderId = nextLeader(game.leaderId); waitingSince = now; }
     else { game.turnId = settled.next?.userId ?? userId; game.turnStartedAt = now; }
-    version++;
   }
-  /** Friends act on their own once their moment has come. */
+  /** Use a starter item if possible, then call unless the item already won. */
+  function friendTurn(table: Game, userId: string, now: number) {
+    const player = table.plus.players[userId]!, cells = table.boards.get(userId)!.cells;
+    const called = new Set(table.calls.map(entry => entry.word));
+    const available = () => {
+      const inventory = table.plus.players[userId]!, marked = bingoMarks(called, inventory);
+      return (word: string) => !marked.has(word) && word !== inventory.frozen;
+    };
+    if (!player.locked && !player.used) {
+      if (player.hand.includes("stamp")) {
+        const index = cells.findIndex(available());
+        move(userId, { item: "stamp", cells: [index] }, now);
+      } else if (player.hand.includes("box")) move(userId, { item: "box" }, now);
+      else if (player.hand.includes("freeze")) {
+        const targets = seats().filter(seat => seat.userId !== userId && seat.rank === null && !table.plus.players[seat.userId]?.protected);
+        const target = targets.find(seat => seat.userId === viewer.id) ?? targets[0];
+        if (target) move(userId, { item: "freeze", targetId: target.userId }, now);
+      }
+    }
+    if (table.turnId !== userId) return;
+    const words = cells.filter(available());
+    move(userId, { word: words[Math.floor(random() * words.length)]! }, now);
+  }
   function advance(now: number) {
     for (let guard = 0; guard < 60; guard++) {
       if (game?.status === "playing" && game.turnId && game.turnId !== viewer.id && now - (game.turnStartedAt ?? now) >= BOT_MS) {
-        const called = new Set(game.calls.map(entry => entry.word));
-        const open = game.boards.get(game.turnId)!.cells.filter(cell => !called.has(cell));
-        call(game.turnId, open[Math.floor(random() * open.length)]!, (game.turnStartedAt ?? now) + BOT_MS);
-      } else if (!live() && leaderId && leaderId !== viewer.id && waitingSince !== null && now - waitingSince >= BOT_MS * 2) {
-        open(leaderId, BOT_TOPICS[opened % BOT_TOPICS.length]!, opened % 2 ? 5 : 3, SAMPLE_WORDS, "ai", waitingSince + BOT_MS * 2);
+        if (playClosed(now)) break;
+        const due = (game.turnStartedAt ?? now) + BOT_MS;
+        friendTurn(game, game.turnId, playClosed(due) ? now : due);
+      } else if (!live() && leaderId && leaderId !== viewer.id && waitingSince !== null) {
+        const opensAt = waitingSince + (game?.status === "ended" ? RESULT_MS : BOT_MS * 2);
+        if (now < opensAt) break;
+        open(leaderId, BOT_TOPICS[opened % BOT_TOPICS.length]!, opened % 2 ? 5 : 3, SAMPLE_WORDS, "ai", opensAt);
       } else break;
     }
   }
@@ -89,9 +126,14 @@ export function createBingoPreview(viewer: CatchmindPlayer, admin = false) {
         game: game ? {
           id: game.id, number: game.number, leader: people.get(game.leaderId)!, topic: game.topic, lines: game.lines, words: game.words, source: game.source, status: game.status,
           turn: game.turnId ? people.get(game.turnId)! : null, turnStartedAt: iso(game.turnStartedAt), calls: [...game.calls],
-          seats: [...game.boards].map(([userId, board]) => ({ player: people.get(userId)!, marked: board.cells.filter(cell => called.has(cell)).length, lines: bingoLines(board.cells, called),
-            rank: board.rank, points: board.points, cells: game!.status === "ended" || userId === viewer.id ? board.cells : null }))
-            .sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || (a.player.username < b.player.username ? -1 : 1)),
+          plus: bingoPlusView(game.plus, viewer.id),
+          seats: [...game.boards].map(([userId, board]) => {
+            const player = game!.plus.players[userId]!, marked = bingoMarks(called, player);
+            const visible = game!.status === "ended" || userId === viewer.id;
+            return { player: people.get(userId)!, marked: board.cells.filter(cell => marked.has(cell)).length, lines: bingoLines(board.cells, marked),
+              rank: board.rank, points: board.points, cells: visible ? [...board.cells] : null, stamped: visible ? [...player.stamped] : undefined,
+              active: true, protected: !!player.protected };
+          }).sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || (a.player.username < b.player.username ? -1 : 1)),
           createdAt: iso(game.createdAt)!, startedAt: iso(game.startedAt), endedAt: iso(game.endedAt),
         } : null,
         leader: live() || !leaderId ? null : people.get(leaderId)!, waitingSince: live() ? null : iso(waitingSince),
@@ -113,7 +155,7 @@ export function createBingoPreview(viewer: CatchmindPlayer, admin = false) {
     async mutate(action: BingoAction, raw: BingoInput): Promise<BingoResponse> {
       const now = Date.now(), input = raw as unknown as Record<string, unknown>;
       advance(now);
-      if (admin) throw new ApiFailure(403, "플레이어만 빙고에 참여할 수 있어요.");
+      if (admin) throw new ApiFailure(403, "플레이어만 빙고 플러스에 참여할 수 있어요.");
       if (action === "create") {
         const problem = bingoTopicProblem(input.topic) ?? (input.words === undefined ? null : bingoWordsProblem(input.words));
         if (problem) throw new ApiFailure(400, problem);
@@ -121,31 +163,45 @@ export function createBingoPreview(viewer: CatchmindPlayer, admin = false) {
         open(viewer.id, cleanBingoTopic(input.topic as string), input.lines === 5 ? 5 : 3, input.words ? (input.words as string[]).map(cleanBingoWord) : SAMPLE_WORDS, input.words ? "manual" : "ai", now);
         return respond(now);
       }
+      if ((action === "item" || input.expectedVersion !== undefined) && input.expectedVersion !== version) throw changed();
       if (action === "skip" && !live()) {
-        if (!leaderId || leaderId === viewer.id || waitingSince === null || now < waitingSince + BINGO_RULES.skipAfterMs) throw new ApiFailure(409, "10분이 지나면 리더 차례를 넘길 수 있어요.");
+        if (!leaderId || input.expectedTurnId !== leaderId) throw changed();
+        if (leaderId === viewer.id || waitingSince === null || now < waitingSince + BINGO_RULES.skipAfterMs) throw new ApiFailure(409, "10분이 지나면 리더 차례를 넘길 수 있어요.");
         leaderId = nextLeader(leaderId); waitingSince = now; version++;
         return respond(now);
       }
-      if (!game || !live() || game.id !== input.gameId) throw new ApiFailure(409, "그사이에 빙고판이 바뀌었어요. 새로 불러올게요.");
+      if (!game || !live() || game.id !== input.gameId) throw changed();
       if (action === "board") {
         const problem = game.status !== "filling" ? "빙고가 이미 시작돼서 판을 바꿀 수 없어요." : bingoBoardProblem(input.cells, game.words);
         if (problem) throw new ApiFailure(400, problem);
-        game.boards.set(viewer.id, { cells: input.cells as string[], rank: null, points: 0 }); version++;
+        const items = input.items === undefined ? game.plus.players[viewer.id]?.hand : input.items;
+        if (!validBingoItems(items)) throw new ApiFailure(400, "시작 아이템을 서로 다르게 2개 골라 주세요.");
+        submit(game, viewer.id, input.cells as string[], items);
         start(now);
       } else if (action === "cancel") {
         if (game.status !== "filling" || game.leaderId !== viewer.id) throw new ApiFailure(403, "판을 채우는 동안에만 리더가 취소할 수 있어요.");
         game.status = "cancelled"; game.endedAt = now; leaderId = nextLeader(game.leaderId); waitingSince = now; version++;
       } else if (action === "start") {
-        if (game.status === "filling") start(now);
+        if (game.status === "filling") {
+          if (game.boards.size < BINGO_RULES.minPlayers) throw new ApiFailure(409, `판을 낸 사람이 ${BINGO_RULES.minPlayers}명은 있어야 시작할 수 있어요.`);
+          if (game.leaderId !== viewer.id && !(game.boards.has(viewer.id) && now >= game.createdAt + BINGO_RULES.skipAfterMs))
+            throw new ApiFailure(403, "리더가 시작하거나, 판을 낸 사람이 10분 뒤에 시작할 수 있어요.");
+          start(now);
+        }
       } else if (action === "skip") {
-        if (game.status !== "playing" || game.turnId === viewer.id || now < (game.turnStartedAt ?? now) + BINGO_RULES.skipAfterMs) throw new ApiFailure(409, "10분이 지나면 차례를 넘길 수 있어요.");
-        const next = nextBingoTurn(seats(), people.get(game.turnId ?? "")?.username ?? "");
-        if (next) { game.turnId = next.userId; game.turnStartedAt = now; version++; }
+        if (game.status !== "playing" || !game.turnId || game.turnId !== input.expectedTurnId) throw changed();
+        if (!game.boards.has(viewer.id)) throw new ApiFailure(403, "이번 판에 참여한 사람만 할 수 있어요.");
+        if (game.turnId === viewer.id || now < (game.turnStartedAt ?? now) + BINGO_RULES.skipAfterMs) throw new ApiFailure(409, "10분이 지나면 차례를 넘길 수 있어요.");
+        const next = nextBingoTurn(seats(), people.get(game.turnId)!.username);
+        if (!next) throw changed();
+        endBingoTurn(game.plus, game.turnId);
+        game.turnId = next.userId; game.turnStartedAt = now; version++;
       } else {
-        const mine = game.boards.get(viewer.id), word = String(input.word ?? "");
+        if (playClosed(now)) throw new ApiFailure(409, PLAY_RULES.closedMessage);
         if (game.status !== "playing" || game.turnId !== viewer.id) throw new ApiFailure(403, "지금은 내 차례가 아니에요.");
-        if (!mine?.cells.includes(word) || game.calls.some(entry => entry.word === word)) throw new ApiFailure(400, "내 빙고판에 남아 있는 단어를 골라 주세요.");
-        call(viewer.id, word, now);
+        move(viewer.id, action === "item"
+          ? { item: input.item, targetId: input.targetId, row: input.row, cells: input.cells }
+          : { word: typeof input.word === "string" ? input.word : "" }, now);
       }
       return respond(now);
     },

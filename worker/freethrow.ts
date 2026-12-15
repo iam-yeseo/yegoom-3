@@ -1,9 +1,10 @@
-import { FREETHROW_MAX_SHOTS, FREETHROW_RULES, PLAY_RULES, freeThrowDeadline, freeThrowSlot, freeThrowSlotStart, playClosed, scoreCounts } from '../shared/balance';
-import { simulateShot, validShot } from '../shared/freethrow-physics';
+import { FREETHROW_RULES, PLAY_RULES, freeThrowDeadline, freeThrowSlot, freeThrowSlotStart, playClosed, scoreCounts } from '../shared/balance';
+import { cleanShots, replayShots } from '../shared/freethrow-physics';
 import type {
-  FreeThrowBoardEntry, FreeThrowFinishResponse, FreeThrowSet, FreeThrowShotInput, FreeThrowShotRecord, FreeThrowState, FreeThrowSummary,
+  FreeThrowBoardEntry, FreeThrowFinishResponse, FreeThrowSet, FreeThrowShotRecord, FreeThrowState, FreeThrowSummary,
 } from '../shared/types';
 import { kstDate, weekStart } from './rules';
+export { cleanShots };
 
 // An official set is thrown on the device for 30 seconds and recorded in one
 // request once its last ball lands (docs/plan-freethrow.md §3). Starting uses
@@ -22,7 +23,7 @@ export class FreeThrowError extends Error {
 }
 const requestIdValid = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9_-]{16,80}$/.test(value);
 const setIdValid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value);
-const { durationMs, minGapMs, goalScore, goalGold, engine } = FREETHROW_RULES;
+const { goalScore, goalGold, engine, fixedEngine } = FREETHROW_RULES;
 /** A set belongs to the KST day its slot starts on. A set recorded after that
  * day closed (23:50), e.g. the 21시 set's grace past midnight, pays gold but no score. */
 const setDay = (slot: number) => kstDate(new Date(freeThrowSlotStart(slot)));
@@ -81,6 +82,8 @@ export async function startFreeThrowSet(db: D1Database, user: Actor, input: Reco
   if (await prior()) return getFreeThrowState(db, user, now);
   if (input.expectedSlot !== undefined && input.expectedSlot !== freeThrowSlot(now)) throw new FreeThrowError(409, 'SLOT_CHANGED', '도전 시간이 바뀌었어요. 새 기록을 확인해 주세요.');
   if (playClosed(now)) throw new FreeThrowError(409, 'PLAY_CLOSED', PLAY_RULES.closedMessage);
+  // An old tab would show a stationary basket for a new moving-hoop set.
+  if (input.expectedEngine !== engine) throw new FreeThrowError(409, 'ENGINE_CHANGED', '자유투가 업데이트됐어요. 도전 기회는 그대로예요. 새로고침 후 시작해 주세요.');
   const slot = freeThrowSlot(now);
   // UNIQUE(user_id, slot) settles concurrent starts.
   await db.prepare(`INSERT OR IGNORE INTO freethrow_sets (id, user_id, request_id, slot, date, engine, created_at)
@@ -94,23 +97,7 @@ export async function startFreeThrowSet(db: D1Database, user: Actor, input: Reco
   return getFreeThrowState(db, user, now);
 }
 
-/** The balls of a set in a fixed shape, or why they cannot be one: each ball
- * left the hand inside the 30 seconds, in order, and no faster than a hand can. */
-export function cleanShots(value: unknown): FreeThrowShotInput[] | string {
-  if (!Array.isArray(value) || value.length > FREETHROW_MAX_SHOTS) return '던진 공의 기록이 올바르지 않아요.';
-  let last = -minGapMs;
-  const shots: FreeThrowShotInput[] = [];
-  for (const shot of value as unknown[]) {
-    if (!validShot(shot)) return '세기와 방향이 올바르지 않아요.';
-    const t = (shot as { t?: unknown }).t;
-    if (!Number.isInteger(t) || (t as number) < 0 || (t as number) > durationMs || (t as number) - last < minGapMs) return '던진 시간이 올바르지 않아요.';
-    last = t as number;
-    shots.push({ power: shot.power, aim: shot.aim, t: t as number });
-  }
-  return shots;
-}
-
-/** Records a whole set: every ball's power and aim, simulated again here. */
+/** Records the set by replaying each swipe at its release time. */
 export async function finishFreeThrowSet(db: D1Database, user: Actor, input: Record<string, unknown>, now = Date.now()): Promise<FreeThrowFinishResponse> {
   if (user.role !== 'player') throw new FreeThrowError(403, 'CANNOT_PLAY', '플레이어만 공식 도전을 할 수 있어요.');
   if (!setIdValid(input.setId)) throw new FreeThrowError(400, 'INVALID_SET', '세트 번호가 올바르지 않아요.');
@@ -126,26 +113,23 @@ export async function finishFreeThrowSet(db: D1Database, user: Actor, input: Rec
     if (set.inputs_json === inputsJson) return respond(set, true);
     throw new FreeThrowError(409, 'SET_CONFLICT', '이 세트는 이미 다르게 기록됐어요. 화면을 새로고침해 주세요.');
   }
-  if (set.engine !== engine) throw new FreeThrowError(409, 'ENGINE_CHANGED', '게임이 업데이트됐어요. 이 세트는 마감됐어요.');
+  if (set.engine !== engine && set.engine !== fixedEngine) throw new FreeThrowError(409, 'ENGINE_CHANGED', '게임이 업데이트됐어요. 이 세트는 마감됐어요.');
   const deadline = freeThrowDeadline(set.slot);
   if (now >= deadline) throw new FreeThrowError(409, 'SET_CLOSED', '이 세트의 시간이 끝나서 미완료로 기록됐어요.');
-  // One simulation per ball; the browser has already shown the same shots.
-  const results: FreeThrowShotRecord[] = shots.map((shot, index) => {
-    const result = simulateShot(shot);
-    return { index, power: shot.power, aim: shot.aim, made: result.made, kind: result.kind };
-  });
+  const results = replayShots(shots, set.slot, set.engine);
   const made = results.filter(result => result.made).length;
   const points = scoreCounts(setDay(set.slot), now) ? made * goalScore : 0, gold = made * goalGold;
   const date = new Date(now), finishedIso = date.toISOString(), token = crypto.randomUUID();
   const writes: D1PreparedStatement[] = [db.prepare(`UPDATE freethrow_sets SET shots = ?, made = ?, points = ?, gold = ?, inputs_json = ?, results_json = ?, finish_token = ?, finished_at = ?
     WHERE id = ? AND user_id = ? AND finished_at IS NULL AND engine = ? AND ? < ?
       AND EXISTS (SELECT 1 FROM users WHERE id = freethrow_sets.user_id AND role = 'player' AND active = 1)`)
-    .bind(shots.length, made, points, gold, inputsJson, JSON.stringify(results), token, finishedIso, setId, user.id, engine, now, deadline)];
+    .bind(shots.length, made, points, gold, inputsJson, JSON.stringify(results), token, finishedIso, setId, user.id, set.engine, now, deadline)];
   // Ledger rows are written only when this request recorded the set.
+  const reason = set.engine === fixedEngine ? '자유투 대결 골' : '자유투 익스트림 골';
   for (const [currency, amount] of [['score', points], ['gold', gold]] as const) {
     if (amount) writes.push(db.prepare(`INSERT OR IGNORE INTO ledger (id, user_id, currency, amount, reason, reference, created_at, week_start)
-      SELECT ?, s.user_id, ?, ?, '자유투 대결 골', ?, s.finished_at, ? FROM freethrow_sets s WHERE s.id = ? AND s.finish_token = ?`)
-      .bind(crypto.randomUUID(), currency, amount, `freethrow:set:${setId}:${currency}`, currency === 'score' ? weekStart(date) : null, setId, token));
+      SELECT ?, s.user_id, ?, ?, ?, ?, s.finished_at, ? FROM freethrow_sets s WHERE s.id = ? AND s.finish_token = ?`)
+      .bind(crypto.randomUUID(), currency, amount, reason, `freethrow:set:${setId}:${currency}`, currency === 'score' ? weekStart(date) : null, setId, token));
   }
   await db.batch(writes);
   const saved = await read();

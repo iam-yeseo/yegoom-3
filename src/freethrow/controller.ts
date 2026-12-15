@@ -1,4 +1,5 @@
-import { FRAME_DT, simulateShot, type ShotFrame, type ShotInput, type ShotResult } from "../../shared/freethrow-physics";
+import { FREETHROW_RULES } from "../../shared/balance";
+import { FRAME_DT, hoopMotion, simulateShot, type HoopMotion, type ShotFrame, type ShotInput, type ShotResult } from "../../shared/freethrow-physics";
 import { reduced } from "../motion";
 import { GESTURE, holdOffset, readGesture, type GestureOutcome, type GesturePoint } from "./gesture";
 import { BALL_REST_RADIUS, FreeThrowRenderer, REST, STAGE, restBall, restScene, type BallState, type Scene } from "./render";
@@ -7,22 +8,23 @@ import type { FreeThrowSound } from "./sound";
 /** What the hand is doing: a ball waits in it, it is being pulled, or the next
  * ball is on its way. Balls already thrown fly on by themselves. */
 export type ThrowMode = "idle" | "holding" | "reloading";
+export type HoopStage = HoopMotion["stage"];
 export interface ThrowCallbacks {
-  /** The shot has left the hand (input already decided). */
-  onThrow?(input: ShotInput): void;
+  /** The first grab starts both the hoop and the official countdown. */
+  onStart?(at: number): void;
+  onStage?(stage: HoopStage): void;
+  /** The release time is the same integer used for physics and server replay. */
+  onThrow?(input: ShotInput, t: number): void;
   /** The outcome is visible: the ball went through or hit the floor. */
   onResult(result: ShotResult): void;
   /** The finger let go without a real flick, so the ball went back. */
   onCancel?(reason: Exclude<GestureOutcome, { shot: ShotInput }>["reason"]): void;
   onMode?(mode: ThrowMode): void;
-  /** Asked as the finger lets go: false puts the ball back (the time is up). */
-  canThrow?(): boolean;
 }
 const RETURN_MS = 260;
 const RELEASE_BLEND = 0.16;
 const FADE_IN = 0.16;
-/** The next ball is in the hand this long after a release (FREETHROW_RULES.reloadMs by default). */
-const RELOAD_MS = 300;
+const { durationMs, reloadMs } = FREETHROW_RULES;
 interface Flight { result: ShotResult; start: number; release: { x: number; y: number }; decideAt: number; event: number; reported: boolean; state: BallState }
 const FADE_BELOW = 1.05;
 
@@ -32,6 +34,8 @@ export class FreeThrowController {
   private renderer: FreeThrowRenderer;
   private scene: Scene = restScene();
   private mode: ThrowMode = "idle";
+  private startedAt: number | null = null;
+  private stage: HoopStage = 0;
   private pointer: number | null = null;
   private points: GesturePoint[] = [];
   private grabbed: GesturePoint | null = null;
@@ -47,7 +51,8 @@ export class FreeThrowController {
   private enabled = true;
   private destroyed = false;
 
-  constructor(private canvas: HTMLCanvasElement, private sound: FreeThrowSound, private callbacks: ThrowCallbacks, private reloadMs = RELOAD_MS) {
+  constructor(private canvas: HTMLCanvasElement, private sound: FreeThrowSound, private callbacks: ThrowCallbacks,
+    private game: { slot: number; official: boolean; movingHoop: boolean }) {
     this.renderer = new FreeThrowRenderer(canvas, () => { if (!this.destroyed) this.paint(); });
     canvas.addEventListener("pointerdown", this.down);
     canvas.addEventListener("pointermove", this.move);
@@ -85,6 +90,13 @@ export class FreeThrowController {
   }
 
   private setMode(mode: ThrowMode) { if (this.mode !== mode) { this.mode = mode; this.callbacks.onMode?.(mode); } }
+  private begin(now: number) {
+    if (this.startedAt === null) {
+      this.startedAt = now;
+      this.callbacks.onStart?.(now);
+    }
+    return this.startedAt;
+  }
   private prevent = (event: Event) => event.preventDefault();
   /** Client coordinates → stage units (stage heights) and logical pixels. */
   /** The canvas's place on screen, measured when a touch starts (and when it
@@ -111,6 +123,7 @@ export class FreeThrowController {
     this.returning = null; this.hand().offset = { x: 0, y: 0 };
     try { this.canvas.setPointerCapture(event.pointerId); } catch { /* Synthetic events. */ }
     this.pointer = event.pointerId; this.grabbed = point; this.points = [point];
+    this.begin(performance.now());
     this.sound.activate(); this.sound.grab();
     this.setMode("holding");
     this.loop();
@@ -135,7 +148,6 @@ export class FreeThrowController {
     this.pointer = null;
     const outcome = readGesture(this.points);
     if (!outcome.shot) { this.callbacks.onCancel?.(outcome.reason); this.giveBack(); return; }
-    if (this.callbacks.canThrow?.() === false) { this.giveBack(); return; }
     this.launch(outcome.shot, this.hand().offset);
   };
   private cancel = () => {
@@ -149,17 +161,20 @@ export class FreeThrowController {
     this.loop();
   }
   private launch(input: ShotInput, release: { x: number; y: number }) {
-    const result = simulateShot(input);
+    const now = performance.now();
+    const start = this.begin(now), elapsed = now - start;
+    if (this.game.official && elapsed > durationMs) { this.giveBack(); return; }
+    const t = Math.round(elapsed);
+    const result = this.game.movingHoop ? simulateShot(input, t, this.game.slot) : simulateShot(input);
     const floor = result.events.find(event => event.type === "floor");
     const end = (result.frames.length - 1) * FRAME_DT;
     const decideAt = result.made ? result.madeAt! : floor?.t ?? end;
-    const now = performance.now();
-    this.flights.push({ result, start: now, release: { ...release }, decideAt, event: 0, reported: false, state: { ...restBall(), offset: { ...release } } });
+    this.flights.push({ result, start: start + t, release: { ...release }, decideAt, event: 0, reported: false, state: { ...restBall(), offset: { ...release } } });
     // The hand is empty until the next ball arrives; the one just thrown flies on by itself.
     this.scene.hand = null; this.returning = null; this.fadeStart = null;
-    this.reloadAt = now + this.reloadMs;
+    this.reloadAt = now + reloadMs;
     this.sound.activate(); this.sound.throw();
-    this.callbacks.onThrow?.(result.input);
+    this.callbacks.onThrow?.(result.input, t);
     this.setMode("reloading");
     this.loop();
   }
@@ -169,6 +184,17 @@ export class FreeThrowController {
   }
   private tick = (now: number) => {
     let moving = this.mode === "holding";
+    if (this.game.movingHoop && this.startedAt !== null) {
+      const elapsed = Math.max(0, now - this.startedAt);
+      const hoop = hoopMotion(elapsed, this.game.slot);
+      this.scene.hoopX = hoop.x;
+      // Even an idle hand must redraw while the hoop is moving. Once time
+      // is up, remaining flights still advance the same clock until landing.
+      if (!this.game.official || elapsed < durationMs) {
+        moving = true;
+        if (this.stage !== hoop.stage) { this.stage = hoop.stage; this.callbacks.onStage?.(hoop.stage); }
+      }
+    }
     if (this.returning && this.scene.hand) {
       const share = Math.max(0, Math.min(1, (now - this.returning.start) / RETURN_MS)), ease = 1 - (1 - share) ** 3;
       this.scene.hand.offset = { x: this.returning.from.x * (1 - ease), y: this.returning.from.y * (1 - ease) };

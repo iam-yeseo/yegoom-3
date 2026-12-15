@@ -3,6 +3,7 @@ import { BINGO_RULES, PLAY_RULES, playClosed, playWindow } from '../shared/balan
 import {
   bingoBoardProblem, bingoLines, bingoTopicProblem, bingoWordsProblem, cleanBingoTopic, cleanBingoWord, firstBingoTurn, nextBingoTurn, settleBingoCall, type BingoSeat,
 } from '../shared/bingo';
+import { bingoMarks, bingoPlusView, endBingoTurn, newBingoPlus, playBingoPlus, validBingoItems, type BingoPlus } from '../shared/bingo-plus';
 import { defaultCharacter, type ArtKey } from '../shared/characters';
 import type { BingoAction, BingoCall, BingoGameView, BingoPollResponse, BingoResponse, BingoState, BingoStatus, BingoSummary, CatchmindPlayer } from '../shared/types';
 import { ADMIN_GRANT_SQL, grantBindings, type AdminGrant } from './admin-grant';
@@ -33,6 +34,7 @@ const active = (game: GameRow | null): game is GameRow => !!game && (game.status
 const playing = (person: PersonRow | undefined) => !!person && person.active === 1 && person.role === 'player';
 const after = (iso: string | null) => (iso ? Date.parse(iso) + BINGO_RULES.skipAfterMs : NaN);
 const changed = () => new BingoError(409, 'CHANGED', '그사이에 빙고판이 바뀌었어요. 새로 불러올게요.');
+const randomUnit = () => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32;
 
 /** The board as stored: the state row, its game, that game's boards, and every
  * active player plus anyone the game names. Three queries. */
@@ -57,7 +59,14 @@ const seatsOf = ({ boards, people }: Loaded): BingoSeat[] => boards.map(board =>
   userId: board.user_id, username: people.get(board.user_id)?.username ?? board.user_id, cells: JSON.parse(board.cells_json) as string[],
   rank: board.rank, active: playing(people.get(board.user_id)),
 }));
-const callsOf = (game: GameRow): BingoCall[] => JSON.parse(game.calls_json) as BingoCall[];
+// A plain list belongs to a classic game, including one still filling at
+// rollout. Only new games store the private item state alongside the calls.
+interface BingoHistory { calls: BingoCall[]; plus?: BingoPlus }
+function historyOf(game: GameRow): BingoHistory {
+  const value = JSON.parse(game.calls_json) as BingoCall[] | { version: 1; calls: BingoCall[]; plus: BingoPlus };
+  return Array.isArray(value) ? { calls: value } : value;
+}
+const storedHistory = (calls: BingoCall[], plus?: BingoPlus) => JSON.stringify(plus ? { version: 1, calls, plus } : calls);
 /** The player who leads after `leaderId`: the next active one in username order. */
 function nextLeader({ people }: Loaded, leaderId: string): string {
   const order = [...people.values()].filter(playing).sort((a, b) => (a.username < b.username ? -1 : 1));
@@ -71,16 +80,21 @@ function stateView(loaded: Loaded, user: Actor, now: number): BingoState {
   const { state, game, boards, people } = loaded;
   const player = user.role === 'player', mine = boards.find(board => board.user_id === user.id);
   const live = active(game), leader = waitingLeader(loaded);
-  const called = new Set(game ? callsOf(game).map(call => call.word) : []);
+  const { calls, plus }: BingoHistory = game ? historyOf(game) : { calls: [] };
+  const called = new Set(calls.map(call => call.word));
   const over = game?.status === 'ended';
   const view: BingoGameView | null = game ? {
     id: game.id, number: game.number, leader: viewOf(people.get(game.leader_id))!, topic: game.topic, lines: game.lines,
     words: JSON.parse(game.words_json) as string[], source: game.source, status: game.status,
-    turn: viewOf(people.get(game.turn_id ?? '')), turnStartedAt: game.turn_started_at, calls: callsOf(game),
+    turn: viewOf(people.get(game.turn_id ?? '')), turnStartedAt: game.turn_started_at, calls,
+    ...(plus ? { plus: bingoPlusView(plus, user.id) } : {}),
     seats: boards.map(board => {
       const cells = JSON.parse(board.cells_json) as string[];
-      return { player: viewOf(people.get(board.user_id))!, marked: cells.filter(cell => called.has(cell)).length, lines: bingoLines(cells, called),
-        rank: board.rank, points: board.points, cells: over || board.user_id === user.id ? cells : null };
+      const person = people.get(board.user_id), inventory = plus?.players[board.user_id];
+      const marks = bingoMarks(called, inventory), visible = over || board.user_id === user.id;
+      return { player: viewOf(person)!, marked: cells.filter(cell => marks.has(cell)).length, lines: bingoLines(cells, marks),
+        rank: board.rank, points: board.points, cells: visible ? cells : null,
+        ...(inventory ? { active: playing(person), protected: !!inventory.protected, stamped: visible ? inventory.stamped : undefined } : {}) };
     }).sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || (a.player.username < b.player.username ? -1 : 1)),
     createdAt: game.created_at, startedAt: game.started_at, endedAt: game.ended_at,
   } : null;
@@ -253,9 +267,9 @@ async function mutate(db: D1Database, user: Actor, action: BingoAction, input: R
       }
       const id = crypto.randomUUID();
       await commit(db, user, state.version, (guard, token) => [
-        db.prepare(`INSERT INTO bingo_games (id, number, leader_id, request_id, topic, lines, words_json, source, status, created_at)
-          SELECT ?, COALESCE((SELECT MAX(number) FROM bingo_games), 0) + 1, ?, ?, ?, ?, ?, ?, 'filling', ? WHERE ${guard}`)
-          .bind(id, user.id, requestId, topic, input.lines, JSON.stringify(words), claim ? 'ai' : 'manual', at, token),
+        db.prepare(`INSERT INTO bingo_games (id, number, leader_id, request_id, topic, lines, words_json, source, status, calls_json, created_at)
+          SELECT ?, COALESCE((SELECT MAX(number) FROM bingo_games), 0) + 1, ?, ?, ?, ?, ?, ?, 'filling', ?, ? WHERE ${guard}`)
+          .bind(id, user.id, requestId, topic, input.lines, JSON.stringify(words), claim ? 'ai' : 'manual', storedHistory([], newBingoPlus()), at, token),
         db.prepare(`UPDATE bingo_state SET leader_id = ?, game_id = ?, waiting_since = NULL WHERE id = 1 AND ${guard}`).bind(user.id, id, token),
       ], claim);
     } catch (error) {
@@ -275,12 +289,20 @@ async function mutate(db: D1Database, user: Actor, action: BingoAction, input: R
   }
   const game = loaded.game;
   if (!active(game) || game.id !== input.gameId) throw changed();
+  const { calls, plus } = historyOf(game);
   const seats = seatsOf(loaded), mine = seats.find(seat => seat.userId === user.id);
   if (action === 'board') {
     if (game.status !== 'filling') throw new BingoError(409, 'ALREADY_STARTED', '빙고가 이미 시작돼서 판을 바꿀 수 없어요.');
     const words = JSON.parse(game.words_json) as string[], problem = bingoBoardProblem(input.cells, words);
     if (problem) throw new BingoError(400, 'INVALID_BOARD', problem);
     const cells = input.cells as string[];
+    if (plus) {
+      // An older tab can retain a saved choice, but cannot choose for the player.
+      const hand = input.items === undefined ? plus.players[user.id]?.hand : input.items;
+      if (hand === undefined) throw new BingoError(409, 'ITEMS_REQUIRED', '새로고침하고 시작 아이템 2개를 골라 주세요.');
+      if (!validBingoItems(hand)) throw new BingoError(400, 'INVALID_ITEMS', '시작 아이템을 서로 다르게 2개 골라 주세요.');
+      plus.players[user.id] = { hand, stamped: [] };
+    }
     // Once every active player has a board there is nobody left to wait for.
     const seated = [...seats.filter(seat => seat.userId !== user.id), { userId: user.id, username: loaded.people.get(user.id)?.username ?? user.id, cells, rank: null, active: true }];
     const everyone = [...loaded.people.values()].filter(playing).every(person => seated.some(seat => seat.userId === person.id));
@@ -288,6 +310,7 @@ async function mutate(db: D1Database, user: Actor, action: BingoAction, input: R
       db.prepare(`INSERT INTO bingo_boards (game_id, user_id, cells_json, submitted_at) SELECT ?, ?, ?, ? WHERE ${guard}
         ON CONFLICT (game_id, user_id) DO UPDATE SET cells_json = excluded.cells_json, submitted_at = excluded.submitted_at`)
         .bind(game.id, user.id, JSON.stringify(cells), at, token),
+      ...(plus ? [db.prepare(`UPDATE bingo_games SET calls_json = ? WHERE id = ? AND ${guard}`).bind(storedHistory(calls, plus), game.id, token)] : []),
       ...(everyone && seated.length >= BINGO_RULES.minPlayers ? startStatements(db, guard, token, loaded, game, seated, at) : []),
     ]);
     return;
@@ -309,42 +332,60 @@ async function mutate(db: D1Database, user: Actor, action: BingoAction, input: R
   }
   if (game.status !== 'playing') throw changed();
   if (!mine) throw new BingoError(403, 'NOT_SEATED', '이번 판에 참여한 사람만 할 수 있어요.');
-  const calls = callsOf(game);
+  if (!mine.active) throw new BingoError(403, 'CANNOT_PLAY', '활성 플레이어만 빙고에 참여할 수 있어요.');
+  if (action === 'item' && !plus) throw new BingoError(409, 'CLASSIC_GAME', '이 판은 아이템 없이 진행해요.');
+  if ((action === 'item' || input.expectedVersion !== undefined) && input.expectedVersion !== state.version) throw changed();
   if (action === 'skip') {
-    if (input.expectedTurnId !== game.turn_id) throw changed();
+    if (!game.turn_id || input.expectedTurnId !== game.turn_id) throw changed();
     if (game.turn_id === user.id) throw new BingoError(403, 'OWN_TURN', '내 차례는 넘길 수 없어요. 단어를 골라 주세요.');
     if (!(time >= after(game.turn_started_at))) throw new BingoError(409, 'SKIP_NOT_READY', '10분이 지나면 차례를 넘길 수 있어요.');
-    const next = nextBingoTurn(seats, loaded.people.get(game.turn_id ?? '')?.username ?? '');
+    const next = nextBingoTurn(seats, loaded.people.get(game.turn_id)?.username ?? '');
     if (!next) throw changed();
+    if (plus) endBingoTurn(plus, game.turn_id);
     await commit(db, user, state.version, (guard, token) => [
-      db.prepare(`UPDATE bingo_games SET turn_id = ?, turn_started_at = ? WHERE id = ? AND status = 'playing' AND ${guard}`).bind(next.userId, at, game.id, token),
+      db.prepare(`UPDATE bingo_games SET turn_id = ?, turn_started_at = ?, calls_json = ? WHERE id = ? AND status = 'playing' AND ${guard}`)
+        .bind(next.userId, at, storedHistory(calls, plus), game.id, token),
       notify(db, guard, token, next.userId, 'bingo', `notification:bingo:skip:${game.id}:${state.version}`, at),
     ]);
     return;
   }
-  // call: the turn player crosses a word off their own board; it comes off every board that has it.
+  // Both moves can settle a place. Only a normal call changes the public word list.
   if (playClosed(time)) throw new BingoError(409, 'PLAY_CLOSED', PLAY_RULES.closedMessage);
-  if (game.turn_id !== user.id) throw new BingoError(403, 'NOT_YOUR_TURN', '지금은 내 차례가 아니에요.');
+  if (game.turn_id !== user.id || mine.rank !== null) throw new BingoError(403, 'NOT_YOUR_TURN', '지금은 내 차례가 아니에요.');
+  const isItem = action === 'item';
   const word = typeof input.word === 'string' ? input.word : '';
-  if (!mine.cells.includes(word)) throw new BingoError(400, 'INVALID_WORD', '내 빙고판에 있는 단어를 골라 주세요.');
-  if (calls.some(call => call.word === word)) throw new BingoError(409, 'ALREADY_CALLED', '이미 지워진 단어예요.');
-  const next: BingoCall[] = [...calls, { word, by: user.id, at }];
-  const settled = settleBingoCall(seats, game.lines, new Set(next.map(call => call.word)), user.id);
-  // If nobody else can take a turn (everyone else was deactivated) the caller keeps it.
-  const turn = settled.ended ? null : settled.next?.userId ?? user.id;
+  const called = new Set(calls.map(call => call.word));
+  if (!isItem) {
+    if (!mine.cells.includes(word)) throw new BingoError(400, 'INVALID_WORD', '내 빙고판에 있는 단어를 골라 주세요.');
+    if (called.has(word)) throw new BingoError(409, 'ALREADY_CALLED', '이미 지워진 단어예요.');
+  }
+  const move = isItem ? { item: input.item, targetId: input.targetId, row: input.row, cells: input.cells } : { word };
+  const result = plus
+    ? playBingoPlus(plus, seats, game.lines, called, user.id, at, move, randomUnit)
+    : { plus: undefined, changedBoard: undefined, settlement: settleBingoCall(seats, game.lines, called.add(word), user.id) };
+  if ('problem' in result) throw new BingoError(400, isItem ? 'INVALID_ITEM' : 'INVALID_WORD', result.problem);
+  const { settlement, changedBoard } = result;
+  if (!isItem) calls.push({ word, by: user.id, at });
+  // An item that didn't win a place leaves the turn and its skip timer intact.
+  const ended = settlement?.ended;
+  const turn = ended ? null : settlement?.next?.userId ?? user.id;
+  const turnStartedAt = ended ? null : settlement ? at : game.turn_started_at;
+  const reference = isItem ? `notification:bingo:item:${game.id}:${state.version}` : `notification:bingo:turn:${game.id}:${calls.length}`;
   await commit(db, user, state.version, (guard, token) => [
     db.prepare(`UPDATE bingo_games SET calls_json = ?, turn_id = ?, turn_started_at = ?, status = ?, ended_at = ? WHERE id = ? AND status = 'playing' AND ${guard}`)
-      .bind(JSON.stringify(next), turn, settled.ended ? null : at, settled.ended ? 'ended' : 'playing', settled.ended ? at : null, game.id, token),
-    ...settled.ranked.flatMap(place => [
+      .bind(storedHistory(calls, result.plus), turn, turnStartedAt, ended ? 'ended' : 'playing', ended ? at : null, game.id, token),
+    ...(changedBoard ? [db.prepare(`UPDATE bingo_boards SET cells_json = ? WHERE game_id = ? AND user_id = ? AND ${guard}`)
+      .bind(JSON.stringify(changedBoard.cells), game.id, changedBoard.userId, token)] : []),
+    ...(settlement?.ranked ?? []).flatMap(place => [
       db.prepare(`UPDATE bingo_boards SET rank = ?, points = ?, ranked_at = ? WHERE game_id = ? AND user_id = ? AND rank IS NULL AND ${guard}`)
         .bind(place.rank, place.points, at, game.id, place.userId, token),
       // A place is paid the moment it is settled, into the week of that moment.
       ...(place.points ? [db.prepare(`INSERT OR IGNORE INTO ledger (id, user_id, currency, amount, reason, reference, created_at, week_start)
         SELECT ?, ?, 'score', ?, ?, ?, ?, ? WHERE ${guard}`)
-        .bind(crypto.randomUUID(), place.userId, place.points, `빙고 ${place.rank}등`, `bingo:${game.id}:${place.userId}:score`, at, weekStart(now), token)] : []),
+        .bind(crypto.randomUUID(), place.userId, place.points, `${plus ? '빙고 플러스' : '빙고'} ${place.rank}등`, `bingo:${game.id}:${place.userId}:score`, at, weekStart(now), token)] : []),
     ]),
-    ...(settled.ended ? passLead(db, guard, token, loaded, game.leader_id, `notification:bingo:lead:${game.id}`, at)
-      : turn !== user.id ? [notify(db, guard, token, turn!, 'bingo', `notification:bingo:turn:${game.id}:${next.length}`, at)] : []),
+    ...(ended ? passLead(db, guard, token, loaded, game.leader_id, `notification:bingo:lead:${game.id}`, at)
+      : turn && turn !== user.id ? [notify(db, guard, token, turn, 'bingo', reference, at)] : []),
   ]);
 }
 
@@ -357,7 +398,7 @@ export async function bingoRoute(db: D1Database, user: Actor, action: string | u
     }
     return respond(await load(db), user, now);
   }
-  const actions: BingoAction[] = ['create', 'board', 'start', 'call', 'skip', 'cancel'];
+  const actions: BingoAction[] = ['create', 'board', 'start', 'item', 'call', 'skip', 'cancel'];
   if (!actions.includes(action as BingoAction)) throw new BingoError(404, 'NOT_FOUND', '요청한 빙고 기능이 없어요.');
   if (method !== 'POST') throw new BingoError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
   await mutate(db, user, action as BingoAction, input!, now, makeWords);

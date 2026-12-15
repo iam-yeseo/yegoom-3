@@ -1,15 +1,16 @@
 import { readFile, readdir } from 'node:fs/promises';
 import type { Miniflare } from 'miniflare';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FREETHROW_MAX_SHOTS, FREETHROW_RULES, freeThrowDeadline, freeThrowSlot, freeThrowSlotStart } from '../shared/balance';
-import { simulateShot } from '../shared/freethrow-physics';
+import { AIM_RATIO, COURT, hoopMotion, simulateShot } from '../shared/freethrow-physics';
 import { scoreSource } from '../shared/ranking-periods';
+import { createFreeThrowPreview } from '../src/freethrow/preview';
 import { syncAchievements } from '../worker/achievements';
 import { FreeThrowError, finishFreeThrowSet, getFreeThrowState, getFreeThrowSummary, startFreeThrowSet } from '../worker/freethrow';
 
 type Database = Awaited<ReturnType<Miniflare['getD1Database']>>;
-const MAKE = { power: 55, aim: 0 } as const;
+const MAKE = { power: 54, aim: 0 } as const;
 const MISS = { power: 10, aim: 0 } as const;
 const player = (id: string) => ({ id, role: 'player' as const });
 const admin = { id: 'admin', role: 'admin' as const };
@@ -36,13 +37,20 @@ async function rejects(promise: Promise<unknown>, status: number, code: string) 
   expect(error).toMatchObject({ status, code });
 }
 const rid = (label: string) => `req-${label}-0123456789abcdef`;
+const startInput = (label: string) => ({ requestId: rid(label), expectedEngine: FREETHROW_RULES.engine });
 async function start(user = 'min', now = NOON, label = 'start') {
-  const state = await startFreeThrowSet(db as unknown as D1Database, player(user), { requestId: rid(`${user}-${label}`) }, now);
+  const state = await startFreeThrowSet(db as unknown as D1Database, player(user), startInput(`${user}-${label}`), now);
   return state.current!;
 }
 type Shot = { power: number; aim: number; t: number };
 /** A 30-second set of `total` balls a second apart: the first `made` go in, the rest fall short. */
-const balls = (made: number, total = Math.max(10, made)): Shot[] => Array.from({ length: total }, (_, i) => ({ ...(i < made ? MAKE : MISS), t: i * 1000 }));
+const balls = (made: number, total = Math.max(10, made), slot = freeThrowSlot(NOON)): Shot[] => Array.from({ length: total }, (_, i) => {
+  const t = i * 1000;
+  if (i >= made) return { ...MISS, t };
+  // At power 54 the ball reaches rim height 950 ms after release.
+  const aim = Math.round(100 * hoopMotion(t + 950, slot).x / (AIM_RATIO * COURT.rim.z));
+  return { ...MAKE, aim, t };
+});
 const finish = (user: string, setId: string, shots: Shot[], now = NOON) =>
   finishFreeThrowSet(db as unknown as D1Database, player(user), { setId, shots }, now);
 // The ledger is append-only, so rows are scoped to the set under test.
@@ -72,6 +80,20 @@ it('refuses a changed account and an expired unsent start without spending eithe
 });
 
 describe('free-throw official sets', () => {
+  it('preserves the attempt when a stale tab omits the engine or requests the old court', async () => {
+    const database = db as unknown as D1Database;
+    const current = startInput('updated'), stale = { ...current, expectedEngine: FREETHROW_RULES.fixedEngine };
+    await rejects(startFreeThrowSet(database, player('min'), { requestId: current.requestId }, NOON), 409, 'ENGINE_CHANGED');
+    await rejects(startFreeThrowSet(database, player('min'), stale, NOON), 409, 'ENGINE_CHANGED');
+    expect(await getFreeThrowSummary(database, player('min'), NOON)).toMatchObject({ available: true, played: false });
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM freethrow_sets').first('n')).toBe(0);
+    expect((await startFreeThrowSet(database, player('min'), current, NOON)).current?.engine).toBe(FREETHROW_RULES.engine);
+    const preview = createFreeThrowPreview('min');
+    await expect(preview.start(stale)).rejects.toMatchObject({ status: 409, code: 'ENGINE_CHANGED' });
+    expect(preview.summary().available).toBe(true);
+    expect((await preview.start(current)).current?.engine).toBe(FREETHROW_RULES.engine);
+  });
+
   it('derives availability without writing and keeps admins to practice', async () => {
     expect(await getFreeThrowSummary(db as unknown as D1Database, player('min'), NOON)).toEqual({
       available: true, played: false, completed: false, made: 0, nextSlotAt: SLOT_END, serverNow: NOON, isAdmin: false });
@@ -84,7 +106,7 @@ describe('free-throw official sets', () => {
     const set = await start();
     expect(set).toMatchObject({ shots: [], made: 0, completed: false, finished: false, slotStart: freeThrowSlotStart(freeThrowSlot(NOON)), deadline: SLOT_END + FREETHROW_RULES.graceMs, engine: FREETHROW_RULES.engine });
     expect((await start()).id).toBe(set.id);
-    await rejects(startFreeThrowSet(db as unknown as D1Database, player('min'), { requestId: rid('again') }, NOON + 60_000), 409, 'SET_USED');
+    await rejects(startFreeThrowSet(db as unknown as D1Database, player('min'), startInput('again'), NOON + 60_000), 409, 'SET_USED');
     const summary = await getFreeThrowSummary(db as unknown as D1Database, player('min'), NOON);
     expect(summary).toMatchObject({ available: false, played: true, completed: false });
     // KST 15:00 opens the next slot.
@@ -93,7 +115,7 @@ describe('free-throw official sets', () => {
   });
 
   it('settles concurrent starts with a single set', async () => {
-    const results = await Promise.allSettled(['a', 'b', 'c'].map(label => startFreeThrowSet(db as unknown as D1Database, player('min'), { requestId: rid(label) }, NOON)));
+    const results = await Promise.allSettled(['a', 'b', 'c'].map(label => startFreeThrowSet(db as unknown as D1Database, player('min'), startInput(label), NOON)));
     expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
     expect(await db.prepare('SELECT COUNT(*) AS n FROM freethrow_sets').first('n')).toBe(1);
   });
@@ -104,13 +126,13 @@ describe('free-throw official sets', () => {
     const done = await finish('min', set.id, shots);
     expect(done.replayed).toBe(false);
     expect(done.current).toMatchObject({ made: 7, completed: true, finished: true, points: 3.5, gold: 35 });
-    expect(done.current!.shots).toEqual(shots.map((shot, index) => ({ index, power: shot.power, aim: shot.aim, made: index < 7, kind: simulateShot(shot).kind })));
+    expect(done.current!.shots).toEqual(shots.map((shot, index) => ({ index, power: shot.power, aim: shot.aim, made: index < 7, kind: simulateShot(shot, shot.t, set.slot).kind })));
     expect(done).toMatchObject({ available: false, played: true, completed: true, made: 7 });
     expect(await ledger(set.id)).toEqual([
-      { currency: 'gold', amount: 35, reason: '자유투 대결 골', reference: `freethrow:set:${set.id}:gold`, week_start: null },
-      { currency: 'score', amount: 3.5, reason: '자유투 대결 골', reference: `freethrow:set:${set.id}:score`, week_start: '2026-11-02' },
+      { currency: 'gold', amount: 35, reason: '자유투 익스트림 골', reference: `freethrow:set:${set.id}:gold`, week_start: null },
+      { currency: 'score', amount: 3.5, reason: '자유투 익스트림 골', reference: `freethrow:set:${set.id}:score`, week_start: '2026-11-02' },
     ]);
-    expect(scoreSource(`freethrow:set:${set.id}:score`, '')).toEqual({ game: 'freethrow', label: '자유투 대결' });
+    expect(scoreSource(`freethrow:set:${set.id}:score`, '')).toEqual({ game: 'freethrow', label: '자유투 익스트림' });
     const goldBefore = await db.prepare("SELECT gold FROM user_balances WHERE user_id = 'min'").first('gold');
     // A lost response is retried with the same set: no second simulation or payment.
     const retry = await finish('min', set.id, shots, NOON + 5_000);
@@ -191,7 +213,44 @@ describe('free-throw official sets', () => {
     expect(next.slot).toBe(set.slot + 1);
   });
 
-  it('closes sets recorded with an older engine instead of re-simulating them differently', async () => {
+  it('uses the original slot and timed swipes for both preview and server, ignoring client outcomes', async () => {
+    const set = await start();
+    const shots = [
+      { ...MAKE, t: 15_000, made: true, kind: 'swish' },
+      { ...MAKE, aim: -64, t: 19_000 },
+      { ...MAKE, t: 25_500 },
+      { ...MAKE, t: 29_600 },
+    ];
+    const afterBoundary = SLOT_END + 60_000;
+    const saved = await finish('min', set.id, shots, afterBoundary);
+    expect(saved.set.shots.map(shot => shot.made)).toEqual([false, true, true, true]);
+    expect(saved.set).toMatchObject({ made: 3, points: 1.5, gold: 15 });
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(NOON);
+    try {
+      const preview = createFreeThrowPreview('min');
+      const local = await preview.start(startInput('local'));
+      const setId = local.current!.id;
+      clock.mockReturnValue(afterBoundary);
+      await expect(preview.finish({ setId, shots: [{ ...MAKE, t: 30_001 }] })).rejects.toMatchObject({ code: 'INVALID_SET' });
+      expect((await preview.finish({ setId, shots })).set.shots).toEqual(saved.set.shots);
+      expect((await preview.finish({ setId, shots })).replayed).toBe(true);
+      expect(preview).toMatchObject({ score: 1.5, gold: 15 });
+    } finally { clock.mockRestore(); }
+  });
+
+  it('finishes a pre-upgrade set on the fixed hoop and pays once', async () => {
+    const set = await start();
+    await db.prepare('UPDATE freethrow_sets SET engine = 2 WHERE id = ?').bind(set.id).run();
+    const retry = await startFreeThrowSet(db as unknown as D1Database, player('min'), { requestId: set.requestId }, NOON);
+    expect(retry.current).toMatchObject({ id: set.id, engine: 2 });
+    const shots = [{ ...MAKE, t: 15_000 }];
+    const saved = await finish('min', set.id, shots);
+    expect(saved.set).toMatchObject({ engine: 2, made: 1, points: 0.5, gold: 5 });
+    expect((await finish('min', set.id, shots)).replayed).toBe(true);
+    expect((await ledger(set.id)).map(row => row.reason)).toEqual(['자유투 대결 골', '자유투 대결 골']);
+  });
+
+  it('closes sets recorded with an unknown engine instead of re-simulating them differently', async () => {
     const set = await start();
     await db.prepare('UPDATE freethrow_sets SET engine = 0 + ? WHERE id = ?').bind(FREETHROW_RULES.engine + 1, set.id).run();
     await rejects(finish('min', set.id, balls(3)), 409, 'ENGINE_CHANGED');
@@ -208,11 +267,11 @@ describe('free-throw official sets', () => {
     // A second qualifying set the same day earns nothing new (one per day).
     const later = SLOT_END + FREETHROW_RULES.graceMs;
     const next = await start('min', later, 'later');
-    await finish('min', next.id, balls(12), later);
+    await finish('min', next.id, balls(12, 12, next.slot), later);
     expect(await keys(later)).toEqual([]);
     // Twenty goals in one set.
     const twenty = await start('min', later + FREETHROW_RULES.setIntervalMs, 'twenty');
-    await finish('min', twenty.id, balls(20), later + FREETHROW_RULES.setIntervalMs);
+    await finish('min', twenty.id, balls(20, 20, twenty.slot), later + FREETHROW_RULES.setIntervalMs);
     expect(await keys(later + FREETHROW_RULES.setIntervalMs)).toEqual(['freethrow_20:2026-11-07']);
     // No goal only counts when ten or more balls were thrown: sitting a set out earns nothing.
     const idle = await start('siwon', later, 'idle');
