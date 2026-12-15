@@ -143,21 +143,24 @@ python3 scripts/prepare-arcade-art.py /path/to/arcade-images
 python3 scripts/prepare-toilet-art.py /path/to/toilet-images
 ```
 
-## 초속 0cm 리마스터 (2026-12-15)
+## 초속 0cm 그림
 
-초속 0cm는 사용자 요청에 따라 사실적인 재질과 빛을 사용한다. `public/subway/`의 WebP 17장은 OpenAI 이미지 생성 도구로 새로 만든 원본을 용도별로 잘라 변환했다. [장면별 제작 지시와 변환 기록](subway-image-prompts.md)에 원경과 운전실, 시간표, 표면 재질을 구분했다. 승강장, 선로, 정차한 전동차와 역명 전광판은 코드로 그린다.
+홈과 시간표의 열차 아이콘, 정차 결과 그림 세 장은 사용자가 2026-11-30에 제공한 클레이 그림이다. 2026-12-16에 리마스터 전 커밋 `6d5817d`의 WebP를 그대로 복원했다. 원본 PNG와 마찬가지로 지인용 비공개 서비스 전용이다.
+
+나머지 그림 16장은 2026-12-15 리마스터 때 OpenAI 이미지 생성 도구로 만든 원본을 용도별로 잘라 변환했다. [장면별 제작 지시와 변환 기록](subway-image-prompts.md)에 원경과 운전실, 시간표, 표면 재질을 구분했다. 승강장, 선로, 정차한 전동차와 역명 전광판은 코드로 그린다.
 
 | 파일 | 크기 | WebP 품질 |
 | --- | --- | --- |
-| `tile.webp` | 336×336, 투명 | 91 |
-| `cab.webp` | 1080×270, 투명 | 90 |
+| `tile.webp` | 210×210, 투명 | 85, 알파 무손실 |
+| `result-{perfect,good,oops}.webp` | 240×240, 투명 | 85, 알파 무손실 |
+| `cab.webp` (현재 사용하지 않음) | 1080×270, 투명 | 90 |
 | `routes/{river,metro,coast,vault,city,depot}.webp` | 1008×504 | 91 |
 | `world/{river,coast,city}.webp` | 1600×900 | 90 |
 | `world/{ballast,concrete,brick,vault}.webp` | 512×512 | 90 |
 | `world/pine.webp` | 512×768, 투명 | 86 |
 | `world/rock.webp` | 768×768 | 86 |
 
-2026-11-30에 사용자가 제공한 기존 그림 10장과 변환 스크립트는 리마스터 이전 이력에 보관되어 있다. [효과음 10종](subway-sound.md)은 ElevenLabs로 제작했다.
+나머지 클레이 그림 6장과 변환 스크립트는 리마스터 이전 이력에 보관되어 있다. [효과음 10종](subway-sound.md)은 ElevenLabs로 제작했다.
 
 ## 예굼탐정단 EP.01 그림
 

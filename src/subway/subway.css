@@ -1,206 +1,173 @@
 .subway-page { padding-bottom: 28px; }
 .subway-run, .subway-previews, .subway-today, .subway-sync, .subway-guide { width: calc(100% - 32px); margin: 0 auto 12px; }
-.subway-run { display: grid; gap: 14px; padding: 16px; }
+.subway-run, .subway-previews, .subway-today { padding: 16px; }
+.subway-run, .subway-hero { display: grid; gap: 12px; }
 .subway-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .subway-head strong { font-size: 18px; font-weight: 800; }
-.subway-head small { color: var(--muted); font-size: 12px; }
+.subway-head small { color: var(--muted); font-size: var(--fs-caption); }
 .subway-head.is-done { flex-direction: column; gap: 4px; }
-.subway-head.is-done strong { color: #2f6e9e; font-size: 22px; font-variant-numeric: tabular-nums; }
-.subway-note { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
-.subway-warn { color: #706676; font-size: 12px; text-align: center; }
+.subway-head.is-done strong { color: #e0644e; font-size: 22px; }
+.subway-note { margin: 0; color: var(--muted); font-size: var(--fs-small); line-height: 1.6; }
+.subway-warn { color: var(--muted); font-size: var(--fs-caption); text-align: center; }
 .subway-start { gap: 7px; }
-.subway-next { color: var(--muted); font-size: 13px; font-weight: 700; }
+.subway-next { color: var(--muted); font-size: var(--fs-small); font-weight: 700; }
 
-/* Keep the sightline through the middle of each photograph clear. */
-.subway-hero, .subway-preview-button {
-  position: relative; isolation: isolate; overflow: hidden; border-radius: 16px;
-  display: flex; flex-direction: column; align-items: stretch; justify-content: space-between;
-  background: #152937; color: white; text-align: left; text-shadow: 0 1px 4px #0009;
-}
-.subway-hero { min-height: 146px; aspect-ratio: 2; padding: 14px 16px; }
-.subway-run .subway-hero { width: calc(100% + 32px); margin: -16px -16px 0; border-radius: var(--radius-card) var(--radius-card) 0 0; }
-.subway-hero img, .subway-preview-button img { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }
-.subway-hero::before, .subway-preview-button::before {
-  content: ""; position: absolute; inset: 0; z-index: -1;
-  background: linear-gradient(#02091280, transparent 30%, transparent 43%, #040d18eb);
-}
-.subway-departure, .subway-station { display: flex; align-items: center; gap: 10px; }
-.subway-departure { justify-content: space-between; font-size: 14px; }
-.subway-departure > *, .subway-preview-button small { padding: 4px 9px; border-radius: 7px; background: #09131fca; }
-.subway-departure small { color: #ffe791; font-size: 13px; font-weight: 800; }
-.subway-station { margin-top: auto; }
-.subway-station b { font-size: clamp(21px, 6vw, 28px); line-height: 1.15; font-weight: 800; }
-.subway-station small { display: block; margin-top: 3px; font-size: 13px; }
+/* Station names stay on the card so the same labels work on every route. */
+.subway-station { display: flex; align-items: center; gap: 9px; text-align: left; }
+.subway-icon { width: 52px; height: 52px; }
+.subway-station div { flex: 1; }
+.subway-station div b { font-size: var(--fs-card-title); font-weight: 800; }
+.subway-station small { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-caption); }
 .subway-line, .subway-station .subway-line {
-  display: grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; border-radius: 50%;
-  box-shadow: inset 0 0 0 20px #0002; border: 1.5px solid #fffc; color: #fff; font-size: 16px; font-weight: 800;
+  display: grid; place-items: center; flex-shrink: 0; width: 30px; height: 30px; border-radius: 50%;
+  color: #fff; font-size: 16px; font-weight: 800;
 }
-.subway-station .subway-line { width: 34px; height: 34px; font-size: 20px; }
+.subway-picture { position: relative; display: block; overflow: hidden; border-radius: var(--radius-input); background: #e3f1fc; }
+.subway-picture img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.subway-hero .subway-picture { height: clamp(108px, 32vw, 168px); }
+.subway-picture .pill { position: absolute; right: 10px; bottom: 10px; }
 .subway-course { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; text-align: center; }
-.subway-course div + div { border-left: 1px solid #e8e6e4; }
-.subway-course dt { color: #706676; font-size: 12px; }
-.subway-course dd { margin: 4px 0 0; font-size: clamp(13px, 3.9vw, 16px); font-weight: 800; font-variant-numeric: tabular-nums; }
+.subway-course div + div { border-left: 1px solid #f1ece6; }
+.subway-course dt { color: var(--muted); font-size: var(--fs-caption); }
+.subway-course dd { margin: 4px 0 0; font-size: 16px; font-weight: 800; }
 
-.subway-previews { padding: 16px; }
-.subway-head h2 { margin: 0; font-size: 15px; font-weight: 800; }
-.subway-preview-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
-.subway-preview-button { width: 100%; min-height: 82px; aspect-ratio: 1.34; padding: 7px 6px; border-radius: 12px; container-type: inline-size; }
-.subway-preview-button b { font-size: min(13.6cqw, 14px); font-weight: 800; white-space: nowrap; }
-.subway-preview-button small { align-self: flex-start; padding: 2px 5px; border-radius: 5px; font-size: 11px; font-weight: 700; }
-.subway-preview-dialog p { margin: 12px 0 16px; color: #635c68; }
+.subway-head h2, .subway-today h2 { margin: 0; font-size: var(--fs-card-title); font-weight: 800; }
+.subway-preview-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; margin-top: 12px; }
+.subway-preview-button { display: grid; gap: 5px; padding: 0; border: 0; background: none; font-size: var(--fs-small); }
+.subway-preview-button .subway-picture { aspect-ratio: 1.55; width: 100%; border-radius: 12px; }
+.subway-preview-button small {
+  position: absolute; top: 4px; left: 4px; padding: 3px 6px; border-radius: 999px;
+  background: #fffffff2; font-size: 11px; font-weight: 800;
+}
+.subway-preview-dialog p { margin: 12px 0 16px; color: var(--muted); }
 .subway-preview-dialog .subway-course { margin-bottom: 20px; }
-.subway-preview-dialog .subway-hero, .play-result-lines .subway-hero { width: 100%; }
-.play-result-lines .subway-hero { margin-bottom: 8px; }
+.play-result-lines .subway-hero {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-top: 10px; padding: 10px 12px; border-radius: var(--radius-input); background: #fff;
+}
+.play-result-lines .subway-picture { width: 72px; height: 44px; border-radius: 10px; }
+.play-result-lines .subway-station div b { font-size: var(--fs-body); }
 @media (max-width: 374px) {
+  .subway-icon { width: 40px; height: 40px; }
+  .subway-station { gap: 6px; }
+  .subway-station div b { font-size: 15px; }
+  .subway-station .pill { padding-inline: 8px; }
+  .subway-course dd { font-size: var(--fs-small); }
   .subway-preview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .subway-preview-button img { transition: transform var(--dur-m) var(--ease-out); }
   .subway-preview-button:hover img { transform: scale(1.06); }
 }
-.subway-sync { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 12px 16px; color: var(--muted); font-size: 13px; text-align: center; word-break: keep-all; }
+.subway-sync { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 12px 16px; color: var(--muted); font-size: var(--fs-small); text-align: center; }
 .subway-sync[role="alert"] { color: #d9604c; }
-.subway-today { padding: 16px; }
-.subway-today h2 { margin: 0 0 10px; font-size: 15px; font-weight: 800; }
 .subway-today ol { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.subway-today h2 { margin-bottom: 10px; }
 .subway-today li { display: flex; align-items: center; gap: 10px; }
-.subway-today li.is-me .subway-today-name strong { color: #2f6e9e; }
+.subway-today li.is-me .subway-today-name strong { color: #e0644e; }
 .subway-today-name { display: grid; flex: 1; min-width: 0; }
-.subway-today-name strong { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
-.subway-today-name small { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-.subway-today li > b { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.subway-guide { padding: 14px 16px; font-size: 13px; line-height: 1.6; }
+.subway-today-name strong { overflow: hidden; font-size: var(--fs-body); text-overflow: ellipsis; white-space: nowrap; }
+.subway-today-name small { color: var(--muted); font-size: 11px; }
+.subway-today li > b { font-size: 18px; font-weight: 800; white-space: nowrap; }
+.subway-guide { padding: 14px 16px; font-size: var(--fs-small); line-height: 1.6; }
 .subway-guide summary { font-weight: 800; cursor: pointer; }
 .subway-guide ol { margin: 10px 0 8px; padding-left: 18px; }
-.subway-guide p { margin: 0; color: var(--muted); word-break: keep-all; }
-.subway-rewards { width: 100%; margin: 4px 0 10px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.subway-rewards th, .subway-rewards td { padding: 6px 2px; border-bottom: 1px solid #efe8e0; font-size: 13px; }
+.subway-guide p { margin: 0; color: var(--muted); }
+.subway-rewards { width: 100%; margin: 4px 0 10px; border-collapse: collapse; }
+.subway-rewards th, .subway-rewards td { padding: 6px 2px; border-bottom: 1px solid #efe8e0; }
 .subway-rewards th { font-weight: 500; text-align: left; }
 .subway-rewards td { font-weight: 800; text-align: right; }
 .subway-rewards tr:last-child th, .subway-rewards tr:last-child td { border-bottom: 0; }
 
-/* Cab. Keep the instrument readouts and keys aligned with the fitted stage. */
-.play-shell:has(.subway-canvas) {
-  font-family: "Pretendard Variable", Pretendard, system-ui, sans-serif;
-  font-variant-numeric: tabular-nums;
-  --play-button: #ffffff12;
-}
+/* PlayShell provides the light toolbar, stage corners and app typeface. */
 .subway-top { display: flex; align-items: center; gap: 8px; }
 .subway-destination, .subway-clock { display: grid; gap: 1px; }
 .subway-destination { flex: 1; min-width: 0; }
 .subway-destination > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.subway-top strong { font-size: 17px; font-weight: 800; }
-.subway-top small { color: #b3c7d8; font-size: 11px; font-weight: 600; }
-.subway-clock { text-align: right; font-size: 12px; }
-.subway-clock b { margin-right: 3px; font-size: 18px; font-weight: 750; transition: color var(--dur-s) var(--ease-out); }
-.subway-clock b.is-low { color: #ff927b; }
-.play-frame:has(.subway-canvas) { border-radius: 14px; box-shadow: 0 0 0 2px #06090c, 0 0 0 3px #43505c, 0 8px 20px #0004; }
+.subway-top strong { font-size: var(--fs-card-title); font-weight: 800; }
+.subway-top small { color: var(--muted); font-size: var(--fs-caption); }
+.subway-clock { text-align: right; font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
+.subway-clock b { margin-right: 3px; font-size: 18px; font-weight: 800; }
+.subway-clock b.is-low { color: #c9533e; }
 .subway-canvas { background: #05060a; }
-.subway-loading { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: brightness(.65); }
+.subway-loading { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
-/* Dimensions follow the actual 4:1 desk, including on short screens. */
-.subway-desk {
-  position: absolute; inset: auto 0 0; aspect-ratio: 4; container-type: inline-size;
-  background: linear-gradient(transparent 25%, #242a30 25%, #101419);
-  pointer-events: none; transition: opacity var(--dur-l) var(--ease-out), translate var(--dur-l) var(--ease-out);
-}
-.subway-desk img { display: block; width: 100%; height: 100%; }
-.subway-desk.is-away { opacity: 0; translate: 0 24px; }
-.subway-lcd {
-  position: absolute; inset: 13% 13.5% 5%;
-  display: grid; grid-template-columns: 2fr 3fr; align-content: center; row-gap: 1.1cqw;
-  padding: 0 3cqw; border-radius: 1.2cqw;
-  background: linear-gradient(160deg, #11242a, #081115 64%);
-  box-shadow: inset 0 0 1.5cqw #000, 0 0 0 .65cqw #080b0d, 0 .4cqw 0 .75cqw #ffffff45;
-  color: #badddf; font-size: 3.15cqw; font-weight: 650; line-height: 1;
-}
-.subway-gauge { display: grid; gap: .4cqw; white-space: nowrap; }
-.subway-gauge small { font-size: max(9px, 3cqw); }
-.subway-gauge b { color: #cafff3; font-size: 9cqw; font-weight: 700; text-shadow: 0 0 2cqw #7beee843; }
-.subway-gauge.is-wide { text-align: right; border-left: 1px solid #b8ece931; }
-.subway-gauge.is-wide b { color: #ffe378; text-shadow: 0 0 2cqw #ffbf004d; }
-.subway-gauge.is-wide b.is-past { color: #ff947d; }
-.subway-pressure { grid-column: 1 / -1; display: flex; align-items: center; gap: 2cqw; font-size: max(8px, 2.85cqw); }
-.subway-pressure b { width: 2.4ch; color: #fff; text-align: right; }
-.subway-pressure span { flex: 1; height: 1.85cqw; background: #273740; mask: repeating-linear-gradient(to right, black 0 3%, transparent 3% 3.57%); }
-.subway-pressure i { display: block; height: 100%; background: #ffd15c; transform: scaleX(0); transform-origin: left center; }
-
-/* Arrival and departure signs sit above the track and the stopping mark. */
+/* Keep the stopping mark clear even while the train is braking. */
 .subway-banner, .subway-verdict, .subway-alarm {
   position: absolute; left: 50%; top: 10%; translate: -50% 0;
   display: grid; justify-items: center; gap: 4px; width: max-content; max-width: 95%;
-  border: 1px solid #d6effb44; border-radius: 9px; padding: 10px 18px;
-  color: #fff; background: #06121feb; box-shadow: 0 5px 18px #0004;
-  pointer-events: none; text-align: center; font-size: 14px; animation: subway-pop 320ms var(--ease-out) both;
+  border-radius: var(--radius-button); padding: 10px 18px;
+  background: #fffffff5; box-shadow: 0 6px 18px #3a334020;
+  pointer-events: none; text-align: center; font-size: var(--fs-body); animation: subway-pop var(--dur-m) var(--ease-out) both;
 }
-.subway-banner small, .subway-verdict small { color: #c1d6eb; font-size: 12px; }
-.subway-banner strong { font-size: 24px; font-weight: 800; }
-.subway-banner span { color: #ffe378; font-size: 13px; font-weight: 650; }
-.subway-verdict strong { color: #ffe378; font-size: 20px; font-weight: 800; }
-.subway-verdict.is-good strong { color: #78ffcb; }
-.subway-alarm { background: #b2261a; font-weight: 800; }
+.subway-banner small, .subway-verdict small { color: var(--muted); font-size: var(--fs-caption); }
+.subway-banner strong { font-size: 22px; font-weight: 800; }
+.subway-banner span { color: var(--muted); font-size: var(--fs-small); }
+.subway-verdict strong { font-size: var(--fs-sheet-title); font-weight: 800; }
+.subway-verdict.is-good strong { color: #2e8c6e; }
+.subway-alarm { background: #ffe6df; color: #c9533e; font-weight: 800; }
 @keyframes subway-pop { from { transform: translateY(-6px); opacity: 0; } to { transform: none; opacity: 1; } }
 
-/* A latched key and a row of pilot lamps show the commanded notch.
-   The segmented pressure bar above shows the actual, delayed response. */
-.play-bottom:has(.subway-controls) { padding-inline: 8px; }
-.subway-controls {
-  display: grid; gap: 10px; padding: 9px 8px 12px; border: 1px solid #47545f; border-radius: 15px;
-  background: linear-gradient(170deg, #35414a, #202a33 40%, #141c22);
-  box-shadow: inset 0 1px 0 #ffffff26, 0 3px 0 #050709;
-}
+/* Separate the live readings from the picture: they stay legible at any stage size. */
+.subway-controls { display: grid; gap: 10px; font-variant-numeric: tabular-nums; }
+.subway-desk { display: grid; grid-template-columns: 1fr 1fr; row-gap: 8px; padding: 12px 16px; }
+.subway-gauge { display: grid; gap: 2px; text-align: center; color: var(--muted); font-size: var(--fs-small); }
+.subway-gauge + .subway-gauge { border-left: 1px solid #f1ece6; }
+.subway-gauge small { font-size: var(--fs-caption); }
+.subway-gauge b { color: var(--text); font-size: 26px; line-height: 1.1; font-weight: 800; }
+.subway-gauge b.is-past { color: #c9533e; }
+.subway-pressure { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: var(--fs-caption); }
+.subway-pressure b { min-width: 2em; color: var(--text); text-align: right; }
+.subway-pressure span { flex: 1; height: 8px; border-radius: 999px; background: #f1ece6; }
+.subway-pressure i { display: block; height: 100%; border-radius: inherit; background: var(--coral); transform: scaleX(0); transform-origin: left center; }
+
 .subway-notches { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; }
-.subway-notch, .subway-step {
-  --face: #384551;
-  --edge: #27323d;
-  position: relative; padding: 0; border: 1px solid #0c1117; border-radius: 7px;
-  color: #edf6ff; background: linear-gradient(var(--face), var(--edge));
-  box-shadow: inset 0 1px 1px #ffffff45, 0 3px 0 #0c1117, 0 4px 3px #0005;
-  font-weight: 800; touch-action: manipulation; transition: translate var(--dur-press) var(--ease-out);
+.subway-notch {
+  min-height: 46px; padding: 0; border: 0; border-radius: 12px;
+  background: #fff; font-size: var(--fs-body); font-weight: 800;
+  transition: background-color var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-out);
 }
-.subway-notch { display: grid; align-content: center; justify-items: center; row-gap: 6px; min-height: 46px; font-size: 14px; }
-.subway-notch::before { content: ""; width: 48%; height: 4px; background: #151e27; box-shadow: 0 1px 0 #fff3; border-radius: 1px; }
-.subway-notch.is-below::before, .subway-notch.is-current::before { background: #ffd364; box-shadow: 0 0 6px #ffc34388; }
-.subway-notch.is-n::before { background: #314e49; box-shadow: none; }
-.subway-notch.is-eb { --face: #a3372f; --edge: #771f1b; }
-.subway-notch.is-eb::before { background: #531b18; }
-.subway-notch.is-current, .subway-step.is-brake { --face: #ffdb75; --edge: #e8aa34; color: #2a1d0e; }
-.subway-notch.is-current::before { background: currentColor; box-shadow: none; }
-.subway-notch.is-n.is-current { --face: #89f2cb; --edge: #4cc5a0; color: #13382b; }
-.subway-notch.is-eb.is-current { --face: #f33e30; --edge: #c11a12; color: #fff; }
+.subway-notch.is-below { background: #fff4cc; color: #846305; }
+.subway-notch.is-n { background: #e3f6ee; color: #2e8c6e; }
+.subway-notch.is-eb { background: #ffe6df; color: #c9533e; }
+.subway-notch.is-current { background: #ffd866; color: #5e4300; box-shadow: inset 0 0 0 2px currentColor; }
+.subway-notch.is-n.is-current { background: #8fd9c0; color: #225745; }
+.subway-notch.is-eb.is-current { background: #c9533e; color: #fff; }
+.subway-notch:disabled:not(.is-current) { opacity: .6; }
+.subway-notch:active:not(:disabled) { transform: scale(.94); }
 .subway-steps { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; }
-.subway-step { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 56px; font-size: 18px; }
+.subway-steps .subway-step { gap: 8px; height: 58px; font-size: 18px; }
 .subway-step::before { content: ""; width: 8px; height: 8px; border: solid currentColor; border-width: 0 0 2.5px 2.5px; transform: rotate(45deg); }
-.subway-step.is-brake::before { order: 1; transform: rotate(225deg); }
-.subway-step:disabled, .subway-notch:disabled { opacity: .55; }
-.subway-notch.is-current:disabled { opacity: .9; }
-.subway-notch.is-current, .subway-step:active:not(:disabled), .subway-notch:active:not(:disabled) {
-  translate: 0 2px; box-shadow: inset 0 1px 2px #0004, 0 1px 0 #0c1117;
-}
-.subway-controls button:focus-visible { outline-color: #fff; outline-offset: 1px; }
-@media (max-width: 360px) {
-  .subway-notches { gap: 2px; }
-  .subway-notch { font-size: 12px; }
+.subway-step.primary-button::before { order: 1; transform: rotate(225deg); }
+@media (max-width: 360px), (max-width: 630px) and (max-height: 540px) {
+  .play-top:has(.subway-top) { padding-inline: 8px; gap: 6px; }
   .subway-top { gap: 5px; }
-  .subway-top strong { font-size: 14px; }
+  .subway-top .subway-line { width: 26px; height: 26px; font-size: var(--fs-body); }
+  .subway-top strong { font-size: var(--fs-body); }
+  .subway-top small { font-size: 11px; }
+  .subway-notches { gap: 2px; }
+  .subway-notch { font-size: var(--fs-caption); }
 }
-@media (max-height: 540px) {
+@media (max-height: 660px) {
   .play-top:has(.subway-top) { padding-block: 2px; min-height: 44px; }
-  .play-bottom:has(.subway-controls) { padding-block: 5px 8px; }
-  .subway-controls { gap: 6px; padding-block: 5px 8px; }
-  .subway-notch, .subway-step { min-height: 38px; }
+  .play-bottom:has(.subway-controls) { padding-block: 6px 8px; }
+  .subway-controls { gap: 6px; }
+  .subway-desk { padding-block: 7px; row-gap: 4px; border-radius: var(--radius-input); }
+  .subway-gauge b { font-size: 21px; }
+  .subway-notch { min-height: 40px; }
+  .subway-steps .subway-step { height: 46px; min-height: 46px; }
 }
 /* Keep the view large enough for the instruments when a phone is rotated. */
-@media (max-height: 540px) and (min-aspect-ratio: 3/2) {
+@media (min-width: 480px) and (max-height: 540px) and (min-aspect-ratio: 3/2) {
   .play-shell:has(.subway-canvas) {
-    display: grid; grid-template-columns: min(67dvh, 41%) minmax(0, 480px);
-    grid-template-rows: 1fr 1fr; justify-content: center; column-gap: 4px;
+    display: grid; grid-template-columns: min(67dvh, 41%, 100% - 309px) minmax(0, 480px);
+    grid-template-rows: 1fr auto auto 1fr; justify-content: center; column-gap: 4px;
   }
-  .play-top:has(.subway-top) { grid-column: 2; align-self: end; }
+  .play-top:has(.subway-top) { grid-column: 2; grid-row: 2; }
   .play-stage:has(.subway-canvas) { grid-column: 1; grid-row: 1 / -1; }
-  .play-bottom:has(.subway-controls) { align-self: start; }
+  .play-bottom:has(.subway-controls) { grid-column: 2; grid-row: 3; }
 }
 @media (prefers-reduced-motion: reduce) {
   .subway-banner, .subway-verdict, .subway-alarm { animation: none; }
-  .subway-desk, .subway-step, .subway-notch { transition: none; }
+  .subway-notch { transition: none; }
 }

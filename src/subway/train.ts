@@ -5,7 +5,7 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { SubwayCourse } from "../../shared/subway-engine";
 import { LINE_COLORS } from "./art";
-import { painted } from "./scenery";
+import { painted, signFont } from "./scenery";
 
 const FLOOR = 1.2, ROOF = 3.95, CAR = 19.5, GAP = 0.5;
 const RAKE = 0.12; // setback in metres per metre of height on the cab face
@@ -97,7 +97,7 @@ function display({ line, station }: SubwayCourse) {
     ctx.fill();
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = 'bold 65px "Pretendard Variable", sans-serif';
+    ctx.font = signFont(65);
     ctx.fillStyle = "white";
     ctx.fillText(String(line + 1), 52, 51);
     ctx.shadowBlur = 6;
