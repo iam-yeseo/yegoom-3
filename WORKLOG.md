@@ -17,6 +17,31 @@
 
 ---
 
+## 2026-12-15 09:53 KST · Claude · claude/malatang-migration-log-179729529622796
+
+PR #68 머지 뒤 운영 DB에 `0049_malatang_close.sql`을 적용했다. 코드 변경은 없고 이 기록만 더한다.
+
+**바뀐 것**
+
+- PR #68을 스쿼시 머지했다(`4ac4093`, 09:39 KST). Cloudflare 자동 배포가 09:40 KST에 새 버전(`ce5a1982`)을 100%로 올린 것을 확인한 뒤에 마이그레이션을 돌렸다.
+- 저장소 밖: 원격 D1 `yegoom-db`에 `npm run db:migrate:remote`로 `0049_malatang_close.sql`을 적용했다(09:52 KST). 닉네임 사전 검사는 통과했다(활성 사용자 4명, 중복 없음).
+  - 미계량 그릇과 그 힌트는 0건이라 그릇 값·힌트 환불은 나간 것이 없다.
+  - 받지 않은 마라탕 도전과제 보상 1건(`malatang_last`, 100G)을 지급했다. 원장 7,140 → 7,141행, 전체 골드 198,544 → 198,644G.
+  - 마라탕 도전과제 행 5개, 마라탕 알림 16개(게임 11, 도전과제 5), 운영 스위치 1줄을 지웠고 `malatang_*` 테이블 5개를 DROP했다.
+  - 주식 뉴스의 마라탕 기사 6건은 그대로 있다(사용자 요청).
+
+**확인**
+
+- 적용 뒤 원격 DB를 읽어 확인했다: `malatang%` 테이블·인덱스 0개, 마라탕 도전과제 행 0, 마라탕 알림 0, 스위치 0, 새 원장 행은 `achievement:malatang_last::…` +100G 하나, `d1_migrations`의 마지막 줄은 `0049_malatang_close.sql`.
+- PR #68의 Check(타입 검사, 전체 vitest, 빌드, 전체 e2e, 배포 dry-run)는 머지 전 `90adbc9`에서 통과했다.
+- 운영 화면에 직접 로그인해 보지는 않았다.
+
+**남은 일·주의**
+
+- 첫 시도 두 번은 Cloudflare API 요청 한도(code 971)에 걸려 사전 검사에서 멈췄다. 사전 검사 스크립트는 실패 이유를 숨기므로, "Wrangler 인증·연결을 확인" 문구가 나오면 `wrangler d1 execute … --json`을 한 번 직접 돌려 한도인지 확인하고 `Retry-After`만큼 기다린다. 한도 중에 다시 요청했더니 대기 시간이 새로 잡혔다(원인이 내 재시도인지는 확인하지 못했다).
+- 적용 직전 D1 Time Travel 북마크: `00001867-00000004-00005142-8bf72a6414cb090398ba56b2a0aaa34f`. 되돌려야 하면 `wrangler d1 time-travel restore yegoom-db --bookmark=…`(그 뒤의 모든 쓰기도 같이 사라지니 주의).
+- `claude/adoring-darwin-qsmef7` 브랜치는 머지 전 상태(`90adbc9`) 그대로 원격에 남아 있다. 이 항목은 main에서 새로 딴 브랜치에 올렸고 아직 main에 들어가지 않았다.
+
 ## 2026-12-15 09:00 KST · Claude · claude/adoring-darwin-qsmef7 · PR #68
 
 마라탕 흔적까지 전부 삭제(사용자 요청). 바로 아래 08:50 항목의 "일부러 남긴 것"은 이 항목으로 바뀐다.
