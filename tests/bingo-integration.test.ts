@@ -550,6 +550,34 @@ describe('bingo: word count set by administrators', () => {
     expect((await act('siwon', 'create', { requestId: rid('manual-30b'), topic: '과일', lines: 3, words: WORDS.slice(0, 30) })).bingo.game!.words).toHaveLength(30);
   });
 
+  it('leaves a game under way alone: moves made against the board before the change still count', async () => {
+    const gameId = await seated(['min', 'siwon', 'yeseo']);
+    const before = await read('siwon');
+    expect(before.bingo.game!.status).toBe('playing');
+    await saveAdminBingoConfig(d1(), grant, { wordCount: 30 }, NOW);
+    const after = await read('siwon');
+    expect(after.version).toBe(before.version);
+    expect(after.bingo.game!.words).toHaveLength(BINGO_RULES.words);
+    // A skip that names the version read before the change is not refused as stale.
+    const late = NOW + BINGO_RULES.skipAfterMs;
+    const skipped = await act('siwon', 'skip', { gameId, expectedTurnId: 'min', expectedVersion: before.version }, late);
+    expect(skipped.bingo.game!.turn!.id).toBe('siwon');
+    // The new count is in place for the next game, and every screen re-reads when this one moves on.
+    expect(skipped.version).toBeGreaterThan(before.version);
+    expect(skipped.bingo.wordCount).toBe(30);
+  });
+
+  it('does not move the version while words are being made for a new game', async () => {
+    const before = await read();
+    await db.prepare("UPDATE bingo_state SET ai_claim = 'claim', ai_request = 'request', ai_claim_until = unixepoch('now') * 1000 + 60000 WHERE id = 1").run();
+    await saveAdminBingoConfig(d1(), grant, { wordCount: 30 }, NOW);
+    expect((await read()).version).toBe(before.version);
+    // A claim that ran out no longer holds the version.
+    await db.prepare("UPDATE bingo_state SET ai_claim_until = unixepoch('now') * 1000 - 1 WHERE id = 1").run();
+    await saveAdminBingoConfig(d1(), grant, { wordCount: 40 }, NOW);
+    expect((await read()).version).toBe(before.version + 1);
+  });
+
   it('accepts only whole counts in range, and only from a signed-in administrator', async () => {
     for (const wordCount of [24, 101, 30.5, '40', undefined]) await rejects(saveAdminBingoConfig(d1(), grant, { wordCount }, NOW), 400, 'INVALID_BINGO_CONFIG');
     await rejects(saveAdminBingoConfig(d1(), { ...grant, role: 'player' as never }, { wordCount: 40 }, NOW), 403, 'ADMIN_ONLY');

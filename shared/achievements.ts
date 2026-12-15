@@ -73,12 +73,12 @@ export const ACHIEVEMENTS: readonly AchievementDefinition[] = [
   daily('catchmind_first', 'games', '우리 서로 통했어.', '캐치마인드 한 번에 정답', 100),
   once('catchmind_misses', 'games', '피카소도 처음엔 그랬대요', '캐치마인드 출제 판이 10번째 오답으로 끝남', 50),
   daily('catchmind_drawn_first', 'games', '말 안 해도 아는 사이', '내 출제를 누군가 한 번에 맞힘', 100),
-  // 자유투 대결: 골 수는 공식 세트(30초) 하나 기준, 연습은 세지 않는다.
-  once('freethrow_join', 'games', '준비하시고 쏘세요!', '자유투 대결 첫 참여', 50),
-  daily('freethrow_5', 'games', '이정도면 충분한가?', '자유투 대결 한 세트 5골 성공', 50),
-  daily('freethrow_10', 'games', '절반의 성공, 절반의 실패', '자유투 대결 한 세트 10골 성공', 100),
-  daily('freethrow_20', 'games', '조작하지 마세요', '자유투 대결 한 세트 20골 성공', 150),
-  once('freethrow_zero', 'games', '내 손가락을 탓하지 말아주세요', '자유투 대결 한 세트 10구 이상 던지고 0골', 300),
+  // 자유투 익스트림: 골 수는 공식 세트(30초) 하나 기준, 연습은 세지 않는다.
+  once('freethrow_join', 'games', '준비하시고 쏘세요!', '자유투 익스트림 첫 참여', 50),
+  daily('freethrow_5', 'games', '이정도면 충분한가?', '자유투 익스트림 한 세트 5골 성공', 50),
+  daily('freethrow_10', 'games', '절반의 성공, 절반의 실패', '자유투 익스트림 한 세트 10골 성공', 100),
+  daily('freethrow_20', 'games', '조작하지 마세요', '자유투 익스트림 한 세트 20골 성공', 150),
+  once('freethrow_zero', 'games', '내 손가락을 탓하지 말아주세요', '자유투 익스트림 한 세트 10구 이상 던지고 0골', 300),
   // 초속 0cm: 기록된 운행 기준. 정지위치 오차는 cm 단위로 반올림한 값이다.
   once('subway_join', 'games', '면허는 없지만 운전은 합니다', '초속 0cm 첫 운행', 50),
   once('subway_10', 'games', '스크린도어와 눈이 마주쳤다', '초속 0cm 정지위치 10cm 이내 정차', 300),

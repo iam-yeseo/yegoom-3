@@ -125,8 +125,11 @@ export async function readAdminBingoConfig(db: D1Database): Promise<AdminBingoCo
   if (count === null) throw new Error('Missing bingo state');
   return { wordCount: count };
 }
-/** Sets the pool size for games opened from now on. The version moves so every
- * open bingo screen picks the new count up on its next poll. */
+/** Sets the pool size for games opened from now on. With no game under way the
+ * version moves, so every open bingo screen picks the new count up on its next
+ * poll. During a game, or while words are being made for one, the count is not
+ * on screen and a moved version would refuse the players' pending moves as
+ * stale, so it stays: the game's own next step moves it. */
 export async function saveAdminBingoConfig(db: D1Database, user: Actor & AdminGrant, input: Record<string, unknown>, now: Date | number = Date.now()): Promise<AdminBingoConfig> {
   if (user.role !== 'admin') throw new BingoError(403, 'ADMIN_ONLY', '운영자만 빙고 단어 수를 바꿀 수 있어요.');
   const [minimum, maximum] = ADMIN_LIMITS.bingoWords;
@@ -141,7 +144,10 @@ export async function saveAdminBingoConfig(db: D1Database, user: Actor & AdminGr
     db.prepare(`INSERT INTO admin_changes (id, admin_id, target, before_json, after_json, effective_from, created_at)
       SELECT ?, ?, 'bingo', json_object('wordCount', s.word_count), ?, ?, ? FROM bingo_state s WHERE s.id = 1 AND ${ADMIN_GRANT_SQL}`)
       .bind(id, user.id, JSON.stringify(next), createdAt, createdAt, ...grantBindings(user)),
-    db.prepare('UPDATE bingo_state SET word_count = ?, version = version + 1 WHERE id = 1 AND EXISTS (SELECT 1 FROM admin_changes WHERE id = ?)')
+    db.prepare(`UPDATE bingo_state SET word_count = ?, version = version + CASE
+        WHEN EXISTS (SELECT 1 FROM bingo_games g WHERE g.id = bingo_state.game_id AND g.status IN ('filling', 'playing')) THEN 0
+        WHEN ai_claim IS NOT NULL AND ai_claim_until > unixepoch('now') * 1000 THEN 0 ELSE 1 END
+      WHERE id = 1 AND EXISTS (SELECT 1 FROM admin_changes WHERE id = ?)`)
       .bind(next.wordCount, id),
   ]);
   if (!result[0]!.meta.changes) throw new BingoError(403, 'ADMIN_ONLY', '활성 운영자만 빙고 단어 수를 바꿀 수 있어요.');
