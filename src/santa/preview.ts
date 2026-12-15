@@ -1,4 +1,5 @@
-import { SANTA_RULES, santaDeadline, santaOpen, santaSlot, santaSlotStart } from "../../shared/balance";
+import { SANTA_RULES, santaDeadline, santaOpen, santaPhase, santaSlot, santaSlotStart, scoreCounts } from "../../shared/balance";
+import { summarizeSanta } from "../../shared/santa-recap";
 import { judgeDrop, santaCourse, validRelease } from "../../shared/santa-engine";
 import type {
   LedgerEntry, SantaBoardEntry, SantaDropRecord, SantaFinishInput, SantaFinishResponse, SantaRun, SantaRunInput, SantaState, SantaSummary,
@@ -25,7 +26,7 @@ export function createSantaPreview(username: string, admin = false) {
   }
   function summary(now = Date.now()): SantaSummary {
     const run = recent(now).thisSlot;
-    return { open: santaOpen(now), available: !admin && santaOpen(now) && !run, played: !admin && !!run, completed: !admin && !!run && completed(run),
+    return { open: santaOpen(now), available: !admin && santaPhase(now) === "play" && !run, played: !admin && !!run, completed: !admin && !!run && completed(run),
       hits: run && completed(run) ? hits(run) : 0, nextSlotAt: santaSlotStart(santaSlot(now) + 1), endsAt: SANTA_RULES.endsAt, serverNow: now, isAdmin: admin };
   }
   /** Friends' sample runs earlier today, so the board is never empty. */
@@ -39,10 +40,22 @@ export function createSantaPreview(username: string, admin = false) {
     const done = completed(run), count = hits(run);
     return { id: run.id, requestId: run.requestId, slot: run.slot, slotStart: santaSlotStart(run.slot), deadline: santaDeadline(run.slot), engine,
       hits: count, drops: [...run.drops], completed: done, finished: finished(run, now),
-      points: count * hitScore + (done && count === houses ? perfectBonus : 0), gold: done ? clearGold : 0 };
+      points: ledger.filter(entry => entry.currency === "score" && entry.id.startsWith(`preview-santa-${run.id}-`)).reduce((sum, entry) => sum + entry.amount, 0),
+      gold: done ? clearGold : 0 };
   }
   function state(now = Date.now()): SantaState {
     const slot = santaSlot(now), date = kstDate(now), { current } = recent(now);
+    const phase = santaPhase(now);
+    if (phase === "recap" || phase === "ended") {
+      const result: SantaState = { ...summary(now), date, slot, slotStart: santaSlotStart(slot), current: null, today: [] };
+      if (phase === "recap" && !admin) {
+        const drops = runs.flatMap(run => run.drops.map(drop => ({
+          slot: run.slot, date: kstDate(santaSlotStart(run.slot)), hit: Number(drop.hit), kind: drop.kind,
+        })));
+        result.recap = summarizeSanta(drops, { points: score, gold, totalHits: drops.filter(drop => drop.hit).length });
+      }
+      return result;
+    }
     const mine = runs.filter(run => completed(run) && kstDate(santaSlotStart(run.slot)) === date)
       .map(run => ({ username, slot: run.slot, slotStart: santaSlotStart(run.slot), hits: hits(run), completed: true }));
     return { ...summary(now), date, slot, slotStart: santaSlotStart(slot), current: current ? view(current, now) : null,
@@ -61,7 +74,7 @@ export function createSantaPreview(username: string, admin = false) {
       if (admin) throw new ApiFailure(403, "플레이어만 선물을 배달할 수 있어요.");
       if (runs.some(run => run.requestId === input.requestId)) return state(now);
       if (input.expectedSlot !== undefined && input.expectedSlot !== santaSlot(now)) throw new ApiFailure(409, "도전 시간이 바뀌었어요. 새 기록을 확인해 주세요.", "SLOT_CHANGED");
-      if (!santaOpen(now)) throw new ApiFailure(409, "크리스마스 선물 배달은 12월 25일까지였어요.");
+      if (santaPhase(now) !== "play") throw new ApiFailure(409, "크리스마스 선물 배달은 12월 25일까지였어요.");
       if (recent(now).thisSlot) throw new ApiFailure(409, "이번 배달은 이미 출발했어요. 다음 배달을 기다려 주세요.");
       runs.push({ id: crypto.randomUUID(), requestId: input.requestId, slot: santaSlot(now), drops: [] });
       return state(now);
@@ -78,8 +91,10 @@ export function createSantaPreview(username: string, admin = false) {
       if (input.releases.length !== houses || !input.releases.every((release, i) => validRelease(course[i]!, release))) throw new ApiFailure(400, "던진 시각이 올바르지 않아요.");
       run.drops = input.releases.map((release, index) => { const result = judgeDrop(course[index]!, release); return { index, release, hit: result.hit, kind: result.kind }; });
       const createdAt = new Date(now).toISOString(), key = `preview-santa-${run.id}`, count = hits(run);
-      if (count) pay("score", count * hitScore, "산타 선물 배달", `${key}-hits`, createdAt);
-      if (count === houses) pay("score", perfectBonus, "산타 선물 배달 · 10곳 모두 성공", `${key}-perfect`, createdAt);
+      if (scoreCounts(kstDate(santaSlotStart(run.slot)), now)) {
+        if (count) pay("score", count * hitScore, "산타 선물 배달", `${key}-hits`, createdAt);
+        if (count === houses) pay("score", perfectBonus, "산타 선물 배달 · 10곳 모두 성공", `${key}-perfect`, createdAt);
+      }
       pay("gold", clearGold, "산타 선물 배달 완료", `${key}-clear`, createdAt);
       return { ...state(now), run: view(run, now), replayed: false };
     },

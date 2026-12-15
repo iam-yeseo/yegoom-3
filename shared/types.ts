@@ -490,7 +490,20 @@ export interface SantaRun {
   points: number; gold: number;
 }
 export interface SantaBoardEntry { username: string; slot: number; slotStart: number; hits: number; completed: boolean }
+export interface SantaRecap {
+  completedRuns: number; visits: number; hits: number; perfectRuns: number; longestStreak: number;
+  morning: { visits: number; hits: number };
+  afternoon: { visits: number; hits: number };
+  misses: { early: number; late: number; rim: number; pass: number };
+  bestDay: { date: string; hits: number } | null;
+  /** The only figure across players. */
+  totalHits: number;
+  /** Already paid, including any per-house entries from the first release. */
+  points: number; gold: number;
+}
 export interface SantaState extends SantaSummary {
+  /** Only for the signed-in player during the three-day recap. Never on bootstrap. */
+  recap?: SantaRecap;
   date: string; slot: number; slotStart: number;
   /** This half day's run, or the previous one's while it can still be recorded. */
   current: SantaRun | null;

@@ -240,6 +240,12 @@ export const santaDeadline = (slot: number): number => santaSlotStart(slot + 1) 
 export const santaOpen = (now: number): boolean => now < SANTA_RULES.endsAt;
 /** "오전" or "오후" for a slot. */
 export const santaHalf = (slot: number): '오전' | '오후' => (slot % 2 === 0 ? '오전' : '오후');
+/** Wait for the very last afternoon's submissions, then give everyone the same 72 hours. */
+export const SANTA_LAST_START_CUTOFF = playCloseAt(SANTA_RULES.lastDay);
+export const SANTA_RECAP_START = santaDeadline(santaSlot(SANTA_RULES.endsAt - 1));
+export const SANTA_RECAP_END = SANTA_RECAP_START + 72 * 3_600_000;
+export const santaPhase = (now: number) => now < SANTA_LAST_START_CUTOFF ? 'play'
+  : now < SANTA_RECAP_START ? 'settling' : now < SANTA_RECAP_END ? 'recap' : 'ended';
 /** 초속 0cm (docs/plan-subway.md): bring a subway train to rest on the stop mark
  * with the brake handle. One run every hour (KST 정각), no score: only gold, by
  * how far from the mark the train stands in whole centimetres (`tiers`, first
