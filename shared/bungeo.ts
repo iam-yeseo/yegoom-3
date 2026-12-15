@@ -339,7 +339,8 @@ function serve(run: Run, customerId: number, fish: Fish): Run {
     && run.elapsed + 2 * sideMs(run) + GRACE < DURATION && roll(run.seed, 400 + customer.id, 5) === 0) {
     const customers = run.customers.slice();
     customers[index] = { ...customer, arrived: run.elapsed, extra: true };
-    return { ...run, customers };
+    // The follow-up may be an order the shop can no longer afford.
+    return checkFunds({ ...run, customers });
   }
   return replaceCustomer(run, index);
 }

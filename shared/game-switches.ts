@@ -5,7 +5,6 @@ export const SWITCH_GAMES = [
   { id: 'vault', name: '금고 털기' },
   { id: 'bingo', name: '빙고' },
   { id: 'toilet', name: '변기 폭파' },
-  { id: 'malatang', name: '마라탕의 무게는?' },
   { id: 'kuji', name: '예굼쿠지' },
   { id: 'bungeo', name: '[실험실] 붕어빵 타이쿤' },
   { id: 'santa', name: '산타 선물 배달' },

@@ -30,8 +30,6 @@ export type NotificationPayload =
   | { kind: 'turn'; game: 'catchmind' | 'bingo' | 'bingo-lead' | 'toilet' }
   /** 변기 폭파 burst: the actor is who it burst on; points are the reader's. */
   | { kind: 'toilet'; half: 'am' | 'pm'; points: number }
-  /** 마라탕의 무게는? weigh-in: the reader's points and the gold 꼴찌가 쏜다 moved for them. */
-  | { kind: 'malatang'; date: string; status: 'settled' | 'void'; points: number; bet: number }
   | { kind: 'vault'; event: 'open'; roundId: string; total: number; carry: number; carries: number; closesAt: string }
   | { kind: 'vault'; event: 'result'; roundId: string }
   | { kind: 'stock'; event: 'delisted' | 'whale'; ticker: string; name: string; detail: string }
@@ -106,11 +104,6 @@ export function notificationText(notification: AppNotification, name: (userId: s
         ? { title: `${round} 변기가 내 차례에 터졌어요`, body: `${payload.points}점`, link: '#/play/toilet', emoji: '💥' }
         : { title: `${round} 변기가 터졌어요`, body: `${loser ? `${loser} 차례에 펑! ` : ''}살아남아서 +${payload.points}점`, link: '#/play/toilet', emoji: '🧻' };
     }
-    case 'malatang': {
-      if (payload.status === 'void') return { title: '오늘 마라탕은 그릇이 모자라 무효예요', body: '그릇 값은 들어왔어요. 내일 다시 담아 주세요.', link: '#/play/malatang', emoji: '🥣' };
-      const bet = payload.bet < 0 ? ` · 꼴찌라서 마라탕값 ${gold(-payload.bet)}` : payload.bet > 0 ? ` · 1등이라 마라탕값 +${gold(payload.bet)}` : '';
-      return { title: '마라탕을 저울에 올렸어요', body: `${payload.points > 0 ? '+' : ''}${payload.points}점${bet}`, link: '#/play/malatang', emoji: '⚖️' };
-    }
     case 'vault': {
       if (payload.event === 'result') return { title: '금고 털기 사건 보고서가 도착했어요', body: '과연 다들 얼마를 챙겼을까요?', link: `#/play/vault/${payload.roundId}`, emoji: '📋' };
       const hour = (new Date(payload.closesAt).getUTCHours() + 9) % 24;
@@ -130,6 +123,9 @@ export function notificationText(notification: AppNotification, name: (userId: s
       return { title: `도전과제 달성! ${definition?.title ?? payload.key}`,
         body: definition ? `눌러서 ${gold(definition.reward)} 받기` : '눌러서 보상 받기', link: `#${ACHIEVEMENTS_PATH}`, emoji: '🏅' };
     }
+    // A kind this build no longer knows: a notice from a game that has since closed.
+    default:
+      return { title: '지난 알림이에요', body: '지금은 내용을 볼 수 없어요.', link: null, emoji: '🔔' };
   }
 }
 

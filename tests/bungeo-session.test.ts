@@ -13,6 +13,11 @@ const baked = act(advance(initial, 500), bake);
 const get = vi.fn<typeof api.getBungeo>();
 const post = vi.fn<typeof api.postBungeo>();
 const storage = new Map<string, string>();
+const store = (map: Map<string, string>) => ({
+  getItem: (key: string) => map.get(key) ?? null,
+  setItem: (key: string, value: string) => map.set(key, value),
+  removeItem: (key: string) => map.delete(key),
+});
 let state: Screen, disconnect: () => void;
 
 function wave(revision = 1, run = initial): BungeoView {
@@ -32,11 +37,9 @@ beforeEach(() => {
   vi.stubGlobal('window', Object.assign(new EventTarget(), { setInterval, clearInterval }));
   vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }));
   storage.clear();
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => storage.get(key) ?? null,
-    setItem: (key: string, value: string) => storage.set(key, value),
-    removeItem: (key: string) => storage.delete(key),
-  });
+  vi.stubGlobal('localStorage', store(storage));
+  // One browser tab: it survives a reload, and another tab gets its own.
+  vi.stubGlobal('sessionStorage', store(new Map()));
   get.mockReset().mockResolvedValue(wave());
   post.mockReset();
   vi.spyOn(api, 'getBungeo').mockImplementation(get);
@@ -118,6 +121,51 @@ describe('bungeo account session', () => {
     expect(tail.requestId).not.toBe(batch.requestId);
     expect(state).toMatchObject({ active: false, busy: false, error: '', view: final });
     expect(storage.size).toBe(0);
+  });
+
+  it('leaves the taps of a tab that is still playing alone, and only repeats its sent batch', async () => {
+    let reply!: (view: BungeoView) => void;
+    post.mockImplementationOnce(() => new Promise(resolve => { reply = resolve; }));
+    const playing = await connect();
+    const leave = disconnect;
+    playing.start();
+    await vi.advanceTimersByTimeAsync(500);
+    playing.play(bake);
+    const open = async () => {
+      vi.stubGlobal('sessionStorage', store(new Map()));
+      let seen!: Screen;
+      const close = new Session('min', false).connect(value => { seen = value; });
+      await vi.advanceTimersByTimeAsync(0);
+      close();
+      return seen;
+    };
+    // Unsent taps belong to the tab that made them.
+    expect(await open()).toMatchObject({ active: false, busy: false, pending: false });
+    expect(post).not.toHaveBeenCalled();
+    expect(storage.size).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(4700);
+    expect(post).toHaveBeenCalledTimes(1);
+    const batch = structuredClone(post.mock.calls[0][1]);
+    const second = { ...bake, mold: 1 };
+    playing.play(second);
+    // A batch already on its way keeps its ID, so a second copy changes nothing.
+    const accepted = wave(2, advance(baked, batch.elapsed!));
+    post.mockResolvedValueOnce(accepted);
+    expect(await open()).toMatchObject({ active: false, busy: false, pending: false });
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post.mock.calls[1]).toEqual(['min', batch, true]);
+
+    reply(accepted);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.active).toBe(true);
+    post.mockResolvedValueOnce(wave(3, act(advance(baked, 5200), second)));
+    playing.pause();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(post).toHaveBeenCalledTimes(3);
+    expect(post.mock.calls[2][1]).toMatchObject({ op: 'sync', revision: 2, actions: [{ at: 5200, action: second }] });
+    expect(state).toMatchObject({ active: false, busy: false, pending: false, error: '' });
+    leave();
   });
 
   it('keeps an unsent pause per account and retries it when the browser comes online', async () => {
@@ -226,6 +274,29 @@ describe('bungeo account session', () => {
     session.start();
     expect(state.report).toBeUndefined();
     expect(state.active).toBe(false);
+    expect(storage.size).toBe(0);
+  });
+
+  it('marks a finished wave as unsaved until its report reaches the server', async () => {
+    get.mockResolvedValueOnce(wave(7, advance(initial, DURATION - 100)));
+    post.mockRejectedValueOnce(new api.ApiFailure(0, '오프라인', 'OFFLINE'));
+    const session = await connect();
+    session.start();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(state).toMatchObject({ active: false, busy: false, pending: true, error: '오프라인' });
+    expect(state.view?.run?.finished).toBe(true);
+    // Nothing else can be sent ahead of the report.
+    session.setup({ type: 'mix', index: 1 });
+    expect(post).toHaveBeenCalledTimes(1);
+    const final = wave(8, advance(initial, DURATION));
+    const report = { slot, elapsed: DURATION, stats: final.run!.stats, expired: false };
+    post.mockResolvedValueOnce({ ...final, history: [report] });
+    session.retry();
+    expect(state).toMatchObject({ busy: true, pending: true, error: '' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post.mock.calls[1]).toEqual(post.mock.calls[0]);
+    expect(state).toMatchObject({ active: false, busy: false, pending: false, report });
     expect(storage.size).toBe(0);
   });
 });

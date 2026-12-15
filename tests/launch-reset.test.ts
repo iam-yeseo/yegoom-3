@@ -42,8 +42,6 @@ const preserved = ['users', 'sessions', 'd1_migrations', 'claw_config', 'user_ph
   'toilet_rounds', 'subway_runs',
   // 예굼탐정단 runs and first-clear records (0039).
   'mystery_runs', 'mystery_progress', 'mystery_start_receipts',
-  // 마라탕의 무게는? bowls, guesses, hints and weigh-ins (0045).
-  'malatang_bowls', 'malatang_guesses', 'malatang_hints', 'malatang_rounds', 'malatang_results',
   // 금고 털기 rounds and sealed choices (0046).
   'vault_rounds', 'vault_entries',
   // The operator's game on/off switches (0047).
@@ -157,11 +155,6 @@ describe('launch reset in an isolated local D1', () => {
       db.prepare("INSERT INTO bingo_games (id, number, leader_id, request_id, topic, lines, words_json, source, status, created_at) VALUES ('retained-bingo', 1, 'min', 'retained-bingo-request', '과일', 3, '[]', 'manual', 'filling', '2026-11-20T03:00:00Z')"),
       db.prepare("INSERT INTO bingo_boards (game_id, user_id, cells_json, submitted_at) VALUES ('retained-bingo', 'min', '[]', '2026-11-20T03:00:01Z')"),
       db.prepare("INSERT INTO toilet_rounds (id, round_date, half, order_json, slots, pushes_json, push_count, turn, turn_started_at, status, token, created_at) VALUES ('2026-11-23:pm', '2026-11-23', 'pm', '[\"min\"]', 3, '[]', 1, 0, '2026-11-23T04:00:00Z', 'playing', 'retained-toilet', '2026-11-23T04:00:00Z')"),
-      db.prepare("INSERT INTO malatang_bowls (round_date, user_id, layers_json, units_json, extra_grams, total_grams, volume, created_at, updated_at) VALUES ('2026-12-04', 'min', '[{\"id\":\"udon\",\"count\":1}]', '[{\"id\":\"udon\",\"grams\":200}]', 0, 200, 120, '2026-12-04T01:00:00Z', '2026-12-04T01:00:00Z')"),
-      db.prepare("INSERT INTO malatang_guesses (round_date, guesser_id, owner_id, grams, updated_at) VALUES ('2026-12-04', 'inactive', 'min', 300, '2026-12-04T05:00:00Z')"),
-      db.prepare("INSERT INTO malatang_hints (round_date, guesser_id, owner_id, hint, created_at) VALUES ('2026-12-04', 'inactive', 'min', 'side', '2026-12-04T05:00:00Z')"),
-      db.prepare("INSERT INTO malatang_rounds (round_date, mode, status, dumplings, token, settled_at) VALUES ('2026-12-04', 'target', 'settled', 0, 'retained-malatang', '2026-12-04T09:00:00Z')"),
-      db.prepare("INSERT INTO malatang_results (round_date, user_id, sight, bluff, points, best_bp, guessed_by, fooled) VALUES ('2026-12-04', 'min', 2, 0, 2, 6000, 0, 0)"),
       db.prepare("INSERT INTO vault_rounds (id, opens_at, closes_at, base, carry) VALUES ('2027-01-04:1', '2027-01-04T00:00:00.000Z', '2027-01-04T01:00:00.000Z', 3000, 0)"),
       db.prepare("INSERT INTO vault_entries (round_id, user_id, amount, entered_at) VALUES ('2027-01-04:1', 'min', 0, '2027-01-04T00:00:01.000Z')"),
       db.prepare("INSERT INTO bungeo_shops (user_id, revision, profile_json, is_admin, request_id, request_hash, updated_at) VALUES ('min', 1, '{}', 0, 'req', 'hash', 1)"),

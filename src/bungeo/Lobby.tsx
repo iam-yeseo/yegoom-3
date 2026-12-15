@@ -13,7 +13,10 @@ type Props = {
   view: BungeoView;
   setup: (action: SetupAction) => void;
   start: () => void;
+  /** Sends play that the server has not acknowledged yet. */
+  retry: () => void;
   busy: boolean;
+  pending: boolean;
   nickname: string;
   now: number;
 };
@@ -36,21 +39,25 @@ function duration(ms: number) {
 const mixName = (index: number) => MIXES[index].name.split(" ").slice(-2).join(" ");
 const maxGrade = (index: number) => bakedGrade(index, 100, 100);
 
-export default function Lobby({ view, setup, start, busy, nickname, now }: Props) {
+export default function Lobby({ view, setup, start, retry, busy, pending, nickname, now }: Props) {
   const { profile, slot, history, closed } = view;
   const run = view.run?.finished ? null : view.run;
+  // A wave that ended on this device but whose report the server has not
+  // confirmed. It is neither open for a new start nor settled yet.
+  const unsaved = pending && view.run?.finished ? view.run : null;
   const [panel, show] = useState<Panel | null>(null);
   const [report, setReport] = useState<BungeoHistory | null>(null);
   const close = () => show(null);
   const settled = history.find(entry => entry.slot === slot);
   const level = levelAt(profile.xp);
-  const editable = profile.opened !== dayAt(now) && !run && !closed;
-  const shop = { profile, setup, busy: busy || !!run || closed, now };
+  const editable = profile.opened !== dayAt(now) && !run && !closed && !pending;
+  const shop = { profile, setup, busy: busy || !!run || closed || pending, now };
   const name = profile.day === dayAt(now) ? profile.name : "";
   const first = profile.plays === 0;
   const heat = HEATS[profile.heat];
   const special = dailyMenu(slot);
-  const gold = run ? run.budget + run.stats.profit : shopGold(profile, now);
+  const live = run ?? unsaved;
+  const gold = live ? live.budget + live.stats.profit : shopGold(profile, now);
   const ready = !!run || canStart(profile, now);
   const deadline = waveEnd(slot);
   const short = deadline - now < DURATION - (run?.elapsed ?? 0);
@@ -72,8 +79,9 @@ export default function Lobby({ view, setup, start, busy, nickname, now }: Props
       <div className="bgl-shift">
         <div className="bgl-row">
           <div>
-            <strong>{closed ? "오늘 영업 마감" : `${hour(slot)} 영업${settled ? " 마감" : run ? " 중" : ""}`}</strong>
+            <strong>{closed ? "오늘 영업 마감" : `${hour(slot)} 영업${settled || unsaved ? " 마감" : run ? " 중" : ""}`}</strong>
             <small>{closed || settled ? `다음 손님은 ${hour(slot + SLOT_MS)}에 와요.`
+              : unsaved ? `${unsaved.stats.sold}마리 판매 · 정산 저장 대기 중`
               : run ? `${run.stats.sold}마리 판매 · ${duration(Math.min(deadline - now, DURATION - run.elapsed))} 남음`
               : `최대 ${DURATION / 60000}분 · 손님 ${first ? "20" : "20~40"}명`}</small>
           </div>
@@ -81,7 +89,12 @@ export default function Lobby({ view, setup, start, busy, nickname, now }: Props
         </div>
         {settled ? <button className="secondary-button" onClick={() => setReport(settled)}>
           {settled.stats.sold}마리 판매 · {signed(settled.stats.profit)}G 정산서 <Chevron direction="right" size={16} />
-        </button> : !closed && <>
+        </button> : pending ? <>
+          {!busy && <p className="bgl-warning">{unsaved ? "정산을" : "영업 내용을"} 아직 저장하지 못했어요. 연결을 확인하고 다시 저장해 주세요.</p>}
+          <button type="button" className="primary-button" disabled={busy} onClick={retry}>
+            {busy ? "저장하는 중이에요" : "다시 저장하기"}
+          </button>
+        </> : !closed && <>
           {short && <p className="bgl-warning">이번 영업은 {duration(deadline - now)} 뒤에 마감해요.</p>}
           {!ready && <p className="bgl-warning">{canStart({ ...profile, heat: 0, mix: 0 }, now)
             ? "모의 골드가 부족해요. 더 저렴한 화력이나 반죽을 골라 주세요."
@@ -96,7 +109,7 @@ export default function Lobby({ view, setup, start, busy, nickname, now }: Props
 
     <section className="card bgl-prep">
       <div className="bgl-row">
-        <h2>{run ? "사용 중인 재료" : settled || closed ? "다음 영업 준비" : "영업 준비"}</h2>
+        <h2>{live ? "사용 중인 재료" : settled || closed ? "다음 영업 준비" : "영업 준비"}</h2>
         <button className="text-button bgl-link" onClick={() => show("supplies")}>재료비와 판매가 <Chevron direction="right" size={16} /></button>
       </div>
       <div className="bgl-menu">
@@ -105,7 +118,8 @@ export default function Lobby({ view, setup, start, busy, nickname, now }: Props
         <small>판매가·점수 +20%</small>
       </div>
       {closed ? <p className="bgl-hint">자정부터 매장을 정비하고 다시 영업할 수 있어요.</p>
-        : run ? <p className="bgl-hint">{mixName(run.mix)} · {HEATS[run.heat].name} · 틀 {run.molds.length}구<br />이번 영업이 끝나면 매장을 정비할 수 있어요.</p>
+        : live ? <p className="bgl-hint">{mixName(live.mix)} · {HEATS[live.heat].name} · 틀 {live.molds.length}구<br />
+          {unsaved ? "정산을 저장하면 매장을 정비할 수 있어요." : "이번 영업이 끝나면 매장을 정비할 수 있어요."}</p>
         : <Supplies {...shop} />}
     </section>
     <section className="card bgl-links" aria-label="매장 관리">
@@ -262,10 +276,12 @@ function Regulars({ profile, setup, busy, now }: ShopProps) {
 function Growth({ xp }: { xp: number }) {
   const level = levelAt(xp);
   const next = xpAt(level + 1);
+  // The bar fills within the current level. At the top level it stays full.
+  const base = xpAt(level), span = next - base;
   return <>
     <div className="bgl-progress">
       <strong>Lv.{level} · {titleAt(level)}</strong>
-      <progress value={xp} max={next} aria-label="가게 경험치" />
+      <progress value={span ? xp - base : 1} max={span || 1} aria-label="가게 경험치" />
       <small>{number(xp)} XP · {level === MAX_LEVEL ? "최고 레벨이에요!" : `다음 레벨까지 ${number(next - xp)} XP`}</small>
     </div>
     <div className="bgl-list">

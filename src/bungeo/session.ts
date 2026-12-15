@@ -4,10 +4,21 @@ import { getBungeo, postBungeo, refusedByServer } from '../api';
 import { createPreview } from './preview';
 
 type Actions = NonNullable<BungeoRequest['actions']>;
-type Journal = { slot: number; revision: number; elapsed: number; batch?: BungeoRequest; tail: Actions };
+type Journal = { slot: number; revision: number; elapsed: number; batch?: BungeoRequest; tail: Actions; tab: string };
 export type Screen = {
   view?: BungeoView; now: number; active: boolean; busy: boolean; error: string; report?: BungeoHistory;
+  /** Play that has left the counter but has not reached the server yet. */
+  pending: boolean;
 };
+// The journal key is shared by every tab of one account, so each journal
+// names the tab that wrote it. A reload keeps the tab; a second tab does not.
+function tabId() {
+  try {
+    let id = sessionStorage.getItem('yegoom.bungeo.tab');
+    if (!id) sessionStorage.setItem('yegoom.bungeo.tab', id = crypto.randomUUID());
+    return id;
+  } catch { return ''; }
+}
 const message = (e: unknown) => e instanceof Error ? e.message : '연결이 불안정해요. 다시 확인해 주세요.';
 
 // One writer per screen. While the server replays the last batch the player
@@ -17,7 +28,8 @@ export class Session {
   private key: string;
   private preview?: ReturnType<typeof createPreview>;
   private emit?: (state: Screen) => void;
-  private state: Screen = { now: Date.now(), active: false, busy: false, error: '' };
+  private state: Screen = { now: Date.now(), active: false, busy: false, error: '', pending: false };
+  private tab = tabId();
   private journal?: Journal;
   private offset = 0;
   private started = 0;
@@ -32,7 +44,8 @@ export class Session {
     if (demo) this.preview = createPreview(userId);
   }
   private publish(update: Partial<Screen>) {
-    this.state = { ...this.state, ...update };
+    const state = { ...this.state, ...update };
+    this.state = { ...state, pending: !!this.journal && !state.active };
     this.emit?.(this.state);
   }
   private save() {
@@ -72,8 +85,11 @@ export class Session {
   };
   retry = () => {
     if (this.sending || this.state.busy) return;
-    if (this.journal) void this.sync();
-    else if (!this.state.active) void this.reload();
+    if (this.journal) {
+      // Away from the counter the lobby waits for this save.
+      if (!this.state.active) this.publish({ busy: true, error: '' });
+      void this.sync();
+    } else if (!this.state.active) void this.reload();
   };
   private async reload() {
     const id = ++this.generation;
@@ -90,7 +106,12 @@ export class Session {
       if (view.run && !view.run.finished && !view.closed && saved.slot === view.slot &&
           (view.revision === saved.revision || (saved.batch && view.revision === saved.revision + 1)) &&
           saved.elapsed >= view.run.elapsed && Array.isArray(saved.tail) && (!saved.batch || saved.batch.op === 'sync')) {
-        this.journal = saved;
+        // Another tab may still be playing from this journal. Its sent batch
+        // is safe to repeat under the same ID, but its newer taps are its own:
+        // sending them from here would move the revision under that tab.
+        if (saved.tab === this.tab) this.journal = saved;
+        else if (saved.batch) this.journal = { ...saved, tab: this.tab, tail: [], elapsed: saved.batch.elapsed ?? saved.elapsed };
+        else return;
         // Always let the Worker validate locally recovered actions.
         this.publish({busy: true});
         void this.sync();
@@ -132,7 +153,7 @@ export class Session {
     const elapsed = Math.max(view.run.elapsed, Math.min(DURATION, Math.round(performance.now() - this.started)));
     const before = advance(view.run, elapsed);
     const after = action && !before.finished ? act(before, action) : before;
-    const j = this.journal ??= {slot: view.slot, revision: view.revision, elapsed, tail: []};
+    const j = this.journal ??= {slot: view.slot, revision: view.revision, elapsed, tail: [], tab: this.tab};
     j.elapsed = after.elapsed;
     if (action && after !== before) j.tail.push({at: before.elapsed, action});
     if (action || after.finished) this.save();

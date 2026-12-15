@@ -1,0 +1,103 @@
+# 작업 로그
+
+이 저장소에서 일하는 모든 작업자(Claude, Codex, 사람)가 함께 쓰는 기록입니다. 번갈아 작업해도 빠지는 부분이 없도록, **무엇을 언제 바꿨는지**를 여기에 남깁니다. 규칙의 원본은 `CLAUDE.md`의 "작업 로그" 절입니다.
+
+## 쓰는 법
+
+- **작업을 시작하기 전에** 맨 위 항목 몇 개를 읽습니다. 앞 작업자가 남긴 "남은 일·주의"를 먼저 확인합니다.
+- **커밋하기 전에** 맨 위(이 안내 바로 아래)에 항목을 하나 더하고, 그 커밋에 함께 넣습니다. 최신 항목이 위입니다.
+- 제목은 `## YYYY-MM-DD HH:MM KST · 작업자 · 브랜치` 형식입니다. 시간은 한국 시간으로, 로그를 쓰는 시점을 적습니다. PR이 있으면 번호도 적습니다.
+- 본문은 세 묶음입니다.
+  - **바뀐 것**: 무엇을 왜 바꿨는지, 어느 파일·화면·표인지. 저장소 밖에서 바꾼 것(구글 시트, 원격 DB, Cloudflare 설정)도 적습니다.
+  - **확인**: 돌린 테스트와 결과. 돌리지 않은 것은 돌리지 않았다고 적습니다.
+  - **남은 일·주의**: 다음 작업자가 이어서 해야 하거나 조심할 것. 없으면 "없음".
+- 지난 항목은 고치지 않습니다. 틀린 내용은 새 항목에서 바로잡습니다.
+- 코드나 운영 데이터를 바꾸지 않은 작업(질문 답변, 조사만 한 경우)은 적지 않습니다.
+- 플레이어에게 보이는 공지(`shared/notices.ts`)나 README의 업데이트 기록과는 다른 글입니다. 여기는 작업자가 읽으니 기술적인 내용을 그대로 적습니다.
+
+---
+
+## 2026-12-15 09:00 KST · Claude · claude/adoring-darwin-qsmef7 · PR #68
+
+마라탕 흔적까지 전부 삭제(사용자 요청). 바로 아래 08:50 항목의 "일부러 남긴 것"은 이 항목으로 바뀐다.
+
+**바뀐 것**
+
+- 아래 항목에서 남겨 뒀던 것을 지웠다: `shared/ranking-periods.ts`의 점수 분류 `malatang`(지난 마라탕 점수는 이제 "기타"로 묶이고 원장에 적힌 사유가 그대로 보인다), `src/components/HistoryRow.tsx`의 아이콘, `shared/notifications.ts`의 `malatang` 알림 종류, `shared/achievements.ts`의 `RETIRED_ACHIEVEMENT_TITLES`, `shared/notices.ts`의 옛 공지 `2026-12-04-malatang`.
+- `shared/notifications.ts`의 `notificationText`에 모르는 알림 종류를 위한 기본 문구("지난 알림이에요")를 넣었다. 배포와 마이그레이션 사이에 옛 마라탕 알림이 목록을 깨뜨리지 않게 하기 위해서다.
+- `migrations/0049_malatang_close.sql`을 다시 썼다(아직 어디에도 적용하지 않은 파일이라 고쳐 썼다). 미계량 그릇 50G 지급, 힌트 환불, 미수령 도전과제 보상 지급까지는 같고, 그 뒤에 마라탕 도전과제 행, 마라탕 알림, 운영 스위치 줄을 지우고 테이블 `malatang_bowls`·`malatang_guesses`·`malatang_hints`·`malatang_rounds`·`malatang_results`를 DROP한다.
+- `tests/launch-reset.test.ts`에서 마라탕 테이블을 뺐다.
+- 저장소 밖: 구글 시트의 **마라탕 재료** 탭을 지웠다.
+
+**남긴 것(지울 수 없거나 지우지 않기로 한 것)**
+
+- 원장(`ledger`)의 마라탕 행. 추가만 되는 표이고 지우면 지갑과 점수가 달라진다. 내역 화면에는 "마라탕의 무게는? · …" 사유가 계속 보인다.
+- 주식 뉴스의 마라탕 기사와 `stock_events`의 `malatang:*` 줄. 사용자가 그대로 두라고 했다.
+- `migrations/0045_malatang.sql`. 이미 적용한 마이그레이션 파일은 지우지 않는다.
+- 오늘 공지의 "〈마라탕의 무게는?〉은 문을 닫았어요" 항목. 게임이 없어진 이유와 지급 내용을 알리는 글이다.
+- README 업데이트 기록의 #60 줄. 머지 기록이다.
+- 시트 **캐치마인드 제시어** 탭의 낱말 하나에 "마라탕"이 들어 있다. 게임과 무관한 제시어라 그대로 뒀다.
+
+**확인**
+
+- 08:50 항목 커밋(`3164ca5`) 기준 전체 `npx vitest run`: 58개 파일, 1,386개 테스트 통과.
+- 이 항목의 변경 뒤: `npx tsc --noEmit` 통과. `tests/malatang-close-migration.test.ts`(6개), `tests/launch-reset.test.ts`, `tests/ranking-periods.test.ts`, `tests/achievement-scopes.test.ts` 통과.
+- 전체 `vitest`와 e2e는 PR #68의 Check에서 다시 돈다.
+
+**남은 일·주의**
+
+- 원격 DB 적용은 **머지로 새 Worker가 배포된 뒤에** 한다. 옛 Worker는 홈 요청마다 마라탕 테이블을 읽기 때문에, 먼저 적용하면 홈이 열리지 않는다. 적용 결과는 다음 항목에 적는다.
+
+## 2026-12-15 08:50 KST · Claude · claude/adoring-darwin-qsmef7 · PR #68
+
+〈마라탕의 무게는?〉 삭제, 작업 로그 규칙 추가.
+
+**바뀐 것**
+
+- 작업 로그: 이 파일(`WORKLOG.md`)을 만들고, 규칙을 `CLAUDE.md` "작업 로그" 절에 적었다. Codex가 같은 규칙을 읽도록 `AGENTS.md`를 만들어 `CLAUDE.md`를 가리키게 했다.
+- 마라탕 게임 삭제
+  - 지운 파일: `shared/malatang.ts`, `worker/malatang.ts`, `src/screens/Malatang.tsx`, `src/malatang-preview.ts`, `src/malatang.css`, `tests/malatang*.test.ts`, `public/malatang/`(그림 75장), `incoming/malatang/`(원본 그림), `scripts/prepare-malatang-art.py`, `docs/plan-malatang.md`, `docs/malatang-image-prompts.md`. 필요하면 git 기록(`5a8e491` 이전)에서 되살릴 수 있다.
+  - 걷어낸 연결: `shared/balance.ts`의 `MALATANG_RULES`, `shared/types.ts`의 마라탕 타입과 `BootstrapSummary.malatang`, `src/api.ts`, `src/App.tsx`(화면·미리보기 상태), `src/screens/Home.tsx`(홈 줄, `gameRows`의 인자 순서가 하나 당겨짐), `worker/index.ts`(`/api/malatang` 경로, 홈 요약, 10분 크론의 18시 계량), `shared/game-switches.ts`(운영 화면 스위치).
+  - 도전과제 8개(`malatang_*`)를 `shared/achievements.ts`와 `worker/achievements.ts`에서 뺐다. 이미 받은 기록은 DB에 남고, `readAchievements`는 목록에 없는 키를 화면과 개수에서 뺀다.
+  - 일부러 남긴 것: `shared/ranking-periods.ts`의 점수 분류 `malatang`와 `src/components/HistoryRow.tsx`의 아이콘(지난 점수·내역이 제 이름으로 보이게), `shared/notifications.ts`의 `malatang` 알림(이미 보낸 알림이 읽히게, 링크만 없앰), `shared/achievements.ts`의 `RETIRED_ACHIEVEMENT_TITLES`(옛 도전과제 알림 제목), DB 테이블 `malatang_*`(마이그레이션 0045)과 원장 기록.
+  - 마이그레이션 `0049_malatang_close.sql`: 계량하지 못한 날의 그릇마다 50G 지급, 그날 산 힌트 50G 환불, 그날을 `void`로 마감, 받지 않은 마라탕 도전과제 보상 지급, `game_switches`의 `malatang` 줄 삭제. 테이블은 지우지 않는다.
+  - 공지: `shared/notices.ts`의 `2026-12-15-bungeo`에 "〈마라탕의 무게는?〉은 문을 닫았어요" 항목 추가.
+  - 문서: `CLAUDE.md` 운영 데이터 표에서 "마라탕 재료" 줄 삭제, `README.md` 파일 표와 `docs/asset-provenance.md`에서 마라탕 절 삭제.
+- 저장소 밖: 구글 시트 "[YEGOOM] Text Database"의 **도전과제** 탭에서 마라탕 8줄(36~43행)을 지웠다.
+
+**확인**
+
+- `npx tsc --noEmit` 통과.
+- `tests/malatang-close-migration.test.ts`(새 테스트 6개) 통과: 미계량 그릇 지급, 힌트 환불, 도전과제 지급, 지갑 합계, 옛 알림 문구.
+- `tests/game-switches.test.ts`, `tests/achievement-scopes.test.ts`, `tests/launch-reset.test.ts` 통과. `vite build`와 서비스 워커 빌드 통과.
+- 전체 `vitest`와 e2e는 이 커밋을 올린 PR(#68)의 Check(CI)에서 돌린다. 초록불일 때만 머지한다. 로컬에서 e2e는 돌리지 않았다.
+
+**남은 일·주의**
+
+- **원격 DB에 `0049_malatang_close.sql`을 아직 적용하지 않았다.** 평소 규칙(README: 머지 전에 적용)과 달리 이 마이그레이션은 **머지로 새 Worker가 배포된 뒤에** `npm run db:migrate:remote`로 적용한다. 먼저 적용하면 배포 전까지 옛 Worker가 마감된 날에 그릇을 더 받을 수 있고, 그 그릇은 지급되지 않는다. 적용하지 않아도 게임은 정상 동작하고, 미계량 그릇·힌트·미수령 보상 지급만 미뤄진다.
+- 구글 시트의 **마라탕 재료** 탭은 지우지 않고 그대로 뒀다. 코드에서는 더 쓰지 않는다. 지울지는 사용자가 정한다.
+- 민두래곤(MDRG) 주가는 이제 마라탕과 이어지지 않는다. 종목과 뉴스 문구는 그대로다.
+
+## 2026-12-15 07:24 KST · Claude · claude/adoring-darwin-qsmef7
+
+붕어빵 타이쿤 코드 리뷰(PR #67)에서 나온 문제 수정. 커밋 `7aead9d`. (로그 규칙이 생기기 전 작업이라 나중에 옮겨 적었다.)
+
+**바뀐 것**
+
+- `src/bungeo/session.ts`: 저널에 탭 식별자(`sessionStorage`의 `yegoom.bungeo.tab`)를 넣었다. 다른 탭이 남긴 저널은 이미 보낸 묶음(`batch`)만 같은 요청 ID로 다시 보내고, 아직 안 보낸 조작(`tail`)은 건드리지 않는다. 화면 상태에 `pending`(카운터를 떠났지만 서버에 닿지 않은 판)을 더했다.
+- `src/bungeo/Lobby.tsx`, `src/bungeo/BungeoGame.tsx`: 저장하지 못한 판이 있으면 가게 화면에 경고와 "다시 저장하기" 버튼을 보여 준다. 성장 막대는 이번 레벨에서 모은 경험치만큼만 찬다.
+- `shared/bungeo.ts`: 추가 주문이 왔는데 재료비가 모자라면 바로 마감한다(`serve()`에서 `checkFunds`).
+- `shared/notices.ts`: `2026-12-15-bungeo`에 "장부를 다시 맞췄어요" 항목 추가.
+- `CLAUDE.md`: 운영 데이터 표에 "붕어빵 타이쿤" 탭 추가. `docs/plan-bungeo.md`: 탭별 저널과, 정식 보상 전에 정할 것(조작 시각을 클라이언트가 정함)을 적었다.
+- 저장소 밖: 구글 시트에 **붕어빵 타이쿤** 탭을 새로 만들어 `shared/bungeo.ts`의 소·반죽·화력·단골·장비·꾸미기·칭호를 옮겨 적었다.
+
+**확인**
+
+- `npx vitest run` 전체 59개 파일, 1,396개 테스트 통과. `npx tsc --noEmit`, `vite build` 통과.
+- `tests/e2e/bungeo.spec.ts` 통과. 다른 e2e는 돌리지 않았다.
+- 로컬 서버에서 저장 실패 → "다시 저장하기" 흐름을 브라우저로 직접 확인했다.
+
+**남은 일·주의**
+
+- 리뷰 3번(조작 시각을 클라이언트가 정하고, 시작할 때 손님 목록 전체를 보냄)은 고치지 않았다. 지금은 모의 골드라 영향이 없다. **실제 골드·점수 보상을 붙이기 전에** 정해야 한다(`docs/plan-bungeo.md`).
+- 탭을 "복제"하면 `sessionStorage`가 같이 복사돼 탭 식별자가 같아진다. 이 경우는 예전처럼 두 탭이 같은 저널을 쓸 수 있다.

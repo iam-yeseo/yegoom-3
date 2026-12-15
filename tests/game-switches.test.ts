@@ -5,7 +5,7 @@ describe('game on/off switches', () => {
   it('lists every game once, with the name the home screen shows', () => {
     expect(new Set(SWITCH_GAMES.map(game => game.id)).size).toBe(SWITCH_GAMES.length);
     expect(SWITCH_GAMES.map(game => game.id)).toEqual(
-      ['catchmind', 'vault', 'bingo', 'toilet', 'malatang', 'kuji', 'bungeo', 'santa', 'subway', 'mystery', 'claw', 'freethrow', 'curling', 'penalty']);
+      ['catchmind', 'vault', 'bingo', 'toilet', 'kuji', 'bungeo', 'santa', 'subway', 'mystery', 'claw', 'freethrow', 'curling', 'penalty']);
     expect(switchGameName('subway')).toBe('초속 0cm');
     expect(switchGameName('bungeo')).toBe('[실험실] 붕어빵 타이쿤');
     // The prediction games keep their own dated switch; the shop and the market are not games here.
