@@ -147,3 +147,5 @@ details.shop-history-group + details.shop-history-group { padding-top: 8px; }
 .dayoff-chip { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 999px; background: #f3eee8; color: #8a8190; font-size: 13px; font-weight: 800; }
 .dayoff-countdown { color: var(--text); }
 .dayoff-countdown span { font-size: 24px; letter-spacing: 0; }
+.shop-tile.paused > span:first-child { filter: grayscale(0.7); opacity: 0.6; }
+.shop-tile.paused .solo-text small { color: #ada4b3; }

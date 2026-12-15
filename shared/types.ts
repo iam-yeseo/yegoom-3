@@ -7,7 +7,7 @@ import type { PredictionRules } from './admin';
 import type { RankingPeriod, ScoreGame } from './ranking-periods';
 import type { NicknameTagGrade } from './nickname-tags';
 
-import type { SwitchGame } from './game-switches';
+import type { SwitchId } from './game-switches';
 export type GameId = 'wake' | 'offwork' | 'luck';
 export type Role = 'player' | 'admin';
 export interface PhotoMetadata { url: string; version: number }
@@ -120,7 +120,7 @@ export interface BootstrapResponse {
   /** Home tile summary; null while the stock market is not open to players. */
   stock: StockHomeSummary | null;
   /** Games the operator has switched off (shared/game-switches.ts). */
-  gamesOff: SwitchGame[];
+  gamesOff: SwitchId[];
   serverTime: string;
   timeZone: 'Asia/Seoul';
 }

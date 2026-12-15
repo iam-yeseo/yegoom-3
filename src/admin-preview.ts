@@ -1,6 +1,6 @@
 import { ADMIN_LIMITS, type AdminBingoConfig, type AdminChange, type AdminClawConfig, type AdminState, type PredictionRules } from "../shared/admin";
 import { BINGO_RULES } from "../shared/balance";
-import { SWITCH_GAMES, type GameSwitches, type SwitchGame } from "../shared/game-switches";
+import { SWITCHES, type GameSwitches, type SwitchId } from "../shared/game-switches";
 import { defaultPredictionRules, validatePredictionRules } from "../shared/game-settings";
 import type { GameId } from "../shared/types";
 
@@ -13,7 +13,7 @@ export function createAdminPreview(): AdminState {
     stock: { ai: { enabled: true, provider: 'openai', keys: { anthropic: false, openai: false }, keyConfigured: false, today: { calls: 0, costMicroUsd: 0 }, month: { calls: 0, costMicroUsd: 0 } }, news: [] },
     claw: { payoutEvery: 8, weakPickup: .4, weakCarry: .25 },
     bingo: { wordCount: BINGO_RULES.words },
-    switches: Object.fromEntries(SWITCH_GAMES.map(game => [game.id, true])) as GameSwitches,
+    switches: Object.fromEntries(SWITCHES.map(item => [item.id, true])) as GameSwitches,
     games: (["wake", "offwork", "luck"] as GameId[]).map(id => ({ id, rules: defaultPredictionRules(id),
       scheduledRules: null, canApplyToday: id !== "wake",
       activityReason: id === "wake" ? "오늘 이미 예측이 있어요. 다음 날부터 적용할 수 있어요." : null })),
@@ -51,7 +51,7 @@ export function savePreviewBingo(state: AdminState, config: AdminBingoConfig): A
   const now = new Date().toISOString();
   return { ...state, bingo: { ...config }, serverTime: now, changes: change(state, "bingo", state.bingo, config, now) };
 }
-export function savePreviewSwitch(state: AdminState, game: SwitchGame, enabled: boolean): AdminState {
+export function savePreviewSwitch(state: AdminState, game: SwitchId, enabled: boolean): AdminState {
   if (state.switches[game] === enabled) return state;
   const now = new Date().toISOString();
   return { ...state, switches: { ...state.switches, [game]: enabled }, serverTime: now,

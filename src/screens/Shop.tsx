@@ -1,5 +1,6 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DAILY_FREE, LOTTO_RULES, SHOP_HISTORY_DAYS, SPEETTO_RULES } from "../../shared/balance";
+import { SHOP_OFF_MESSAGE } from "../../shared/game-switches";
 import type { LottoPurchaseInput, LottoTicket, ShopKind, ShopPayment, SpeettoPurchaseInput, SpeettoTicket } from "../../shared/types";
 import { Gold, SectionTitle, Toolbar, art, artSrc } from "../components/UI";
 import { BuyBar, ResultDialog } from "../components/BuyBar";
@@ -25,6 +26,7 @@ function ShopNotice({ kind, error }: { kind?: ShopKind; error?: string }) {
   const message = error || shop.error;
   return <>
     {!shop.canPurchase && !shop.loading && <p className="subtle-note">운영자 계정은 구매에 참여하지 않아요.</p>}
+    {kind && shop.off.includes(kind) && <p className="subtle-note" role="status">{SHOP_OFF_MESSAGE}</p>}
     {shop.loading && <p className="subtle-note" role="status">상점 정보를 불러오는 중…</p>}
     {message && <div className="shop-error"><p className="form-message error" role="alert">{message}</p><button className="text-button" onClick={() => void shop.refresh(kind).catch(() => {})}>다시 불러오기</button></div>}
     {shop.pending && <p className="subtle-note" role="status">아직 확인하지 못한 구매가 있어요. {shop.pending.kind === kind ? "같은 결제 버튼을 눌러 구매를 다시 확인해 주세요." : "해당 게임에서 구매를 다시 확인해 주세요."}</p>}
@@ -53,11 +55,14 @@ function useLoadShop(kind?: ShopKind) {
   useEffect(() => { void latest.current.refresh(kind).catch(() => {}); }, [kind]);
   return shop;
 }
-export function ShopMain({ go, gold }: { go: (path: string) => void; gold: number }) {
+export function ShopMain({ go, gold, admin }: { go: (path: string) => void; gold: number;
+  /** The operator's sales switches, shown above the shelf. */
+  admin?: ReactNode }) {
   useLoadShop();
   return <div className="shop-main">
     <header className="tab-header with-gold"><h1>상점</h1><Gold value={gold} /></header>
     <div className="screen-body stack">
+      {admin}
       <InventoryCard />
       <SectionTitle title="구매 가능한 아이템" />
       <ShopCards go={go} detailed />
@@ -264,7 +269,7 @@ export function Lotto({ onBack }: { gold?: number; onBack: () => void }) {
     } catch (e) { setError(e instanceof Error ? e.message : "구매를 확인하지 못했어요. 같은 결제 버튼으로 다시 시도해 주세요."); }
     finally { pendingClick.current = false; setBusy(false); }
   }
-  const available = Boolean(round) && shop.canPurchase && !busy && !shop.loading && full && (!expired || Boolean(pending)) && (!shop.pending || Boolean(pending));
+  const available = Boolean(round) && shop.canPurchase && !shop.off.includes("lotto") && !busy && !shop.loading && full && (!expired || Boolean(pending)) && (!shop.pending || Boolean(pending));
   return <div className="lotto with-buy-bar">
     <div className="lotto-hero">
       <Toolbar title="데일리 로또" onBack={onBack} gold={shop.gold} />
@@ -379,7 +384,7 @@ export function Speetto({ onBack }: { gold?: number; onBack: () => void }) {
     } catch (e) { setError(e instanceof Error ? e.message : "구매를 확인하지 못했어요. 같은 결제 버튼으로 다시 시도해 주세요."); }
     finally { pendingClick.current = false; setBusy(false); }
   }
-  const available = Boolean(shop.speetto) && shop.canPurchase && !busy && !shop.loading && (!shop.pending || Boolean(pending));
+  const available = Boolean(shop.speetto) && shop.canPurchase && !shop.off.includes("speetto") && !busy && !shop.loading && (!shop.pending || Boolean(pending));
   return <div className="speetto with-buy-bar">
     <Toolbar title="스피또" onBack={onBack} gold={shownGold} />
     <p className="speetto-rule">같은 캐릭터 3개면 {SPEETTO_RULES.prize.toLocaleString("ko-KR")}G 당첨</p>

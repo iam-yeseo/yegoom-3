@@ -96,8 +96,6 @@
   font-weight: 700;
 }
 .tabbar[hidden] { display: none; }
-.tabbar-admin { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-.tabbar-admin button { min-width: 0; padding-inline: 2px; white-space: nowrap; }
 
 .stack {
   display: flex;

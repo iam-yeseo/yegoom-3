@@ -26,7 +26,7 @@ import type { StockDetailView, StockMarketView, StockNewsPage, StockTradeInput, 
 import type { ArtKey } from "../shared/characters";
 import type { MysteryActInput, MysteryKeepInput, MysteryStartInput, MysteryState, MysteryWriteResponse, SeasonState } from "../shared/mystery/types";
 import type { AdminState, AdminBingoConfig, AdminClawConfig, PredictionRules } from "../shared/admin";
-import type { SwitchGame } from "../shared/game-switches";
+import type { SwitchId } from "../shared/game-switches";
 
 export class ApiFailure extends Error {
   constructor(
@@ -133,7 +133,7 @@ export const api = {
   saveClawSettings: (config: AdminClawConfig, expectedUserId: string) => request<AdminState>("/admin/claw", {
     method: "PUT", body: JSON.stringify({ ...config, expectedUserId }),
   }),
-  saveGameSwitch: (game: SwitchGame, enabled: boolean, expectedUserId: string) => request<AdminState>(`/admin/game-switches/${game}`, {
+  saveGameSwitch: (game: SwitchId, enabled: boolean, expectedUserId: string) => request<AdminState>(`/admin/game-switches/${game}`, {
     method: "PUT", body: JSON.stringify({ enabled, expectedUserId }) }),
   saveBingoSettings: (config: AdminBingoConfig, expectedUserId: string) => request<AdminState>("/admin/bingo", {
     method: "PUT", body: JSON.stringify({ ...config, expectedUserId }),

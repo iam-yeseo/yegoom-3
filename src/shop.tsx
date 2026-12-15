@@ -14,6 +14,8 @@ const covers = (answer: ShopResponse, kind: ReadKind) => kind === "shop" || SECT
 interface ShopContextValue extends ShopState {
   /** Names this account's device-local notes (e.g. which draw was already shown). */
   accountKey: string;
+  /** Products the operator has stopped selling for now (`lotto`, `speetto`, `slot`, `tag`). */
+  off: readonly string[];
   kuji: KujiState | null;
   lotto: LottoState | null;
   speetto: SpeettoState | null;
@@ -44,10 +46,11 @@ export function useShop(): ShopContextValue {
   return value;
 }
 /** The same screens consume server state or an isolated, serverless preview. */
-export function ShopProvider({ children, preview, accountKey, initial, previewGoldBonus, previewGameGold, previewAttendanceDate, transact, onPreviewChange, onServerRead }: {
+export function ShopProvider({ children, preview, accountKey, off = [], initial, previewGoldBonus, previewGameGold, previewAttendanceDate, transact, onPreviewChange, onServerRead }: {
   children: ReactNode;
   preview: boolean;
   accountKey: string;
+  off?: readonly string[];
   initial: ShopState;
   previewGoldBonus: number;
   previewGameGold: number;
@@ -247,7 +250,7 @@ export function ShopProvider({ children, preview, accountKey, initial, previewGo
     apply(result.state);
     return { inventory: result.state.inventory, awarded: result.awarded };
   }, [syncPreview, apply, gate]);
-  return <ShopContext.Provider value={{ ...state, accountKey, kuji, lotto, speetto, slot, tags, loading, error, pending, refresh, buyKuji, buyLotto, buySpeetto, spinSlot, drawTag, equipTag, discardTag, evolveTag, revealSpeetto, claimPreviewLaunchGift }}>{children}</ShopContext.Provider>;
+  return <ShopContext.Provider value={{ ...state, accountKey, off, kuji, lotto, speetto, slot, tags, loading, error, pending, refresh, buyKuji, buyLotto, buySpeetto, spinSlot, drawTag, equipTag, discardTag, evolveTag, revealSpeetto, claimPreviewLaunchGift }}>{children}</ShopContext.Provider>;
 }
 
 /** One 이용권 count per item: today's free uses (spent first, reset at KST

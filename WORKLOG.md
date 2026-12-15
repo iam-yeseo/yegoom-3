@@ -17,6 +17,35 @@
 
 ---
 
+## 2026-12-15 13:40 KST · Claude · claude/eager-thompson-5ozi18
+
+PR #71까지 머지된 `main`(`2c4bb9d`)에서 시작했다. 사용자가 #66~#71 코드 리뷰와 운영자 화면 재구성("운영 탭을 따로 두지 말고 게임 탭에서 게임을, 상점에서 상점을 관리")을 요청했다.
+
+**바뀐 것**
+
+- **운영 탭을 없앴다.** 하단 탭은 운영자도 5개다(`src/components/UI.tsx`, `src/screens.css`의 `tabbar-admin` 삭제). `#/admin`과 `#/preview/admin`은 게임 탭으로 보낸다(`src/App.tsx`의 `adminMoved`). 플레이어의 `#/admin`은 전처럼 홈으로 간다.
+- **게임 탭(운영자):** `src/screens/Admin.tsx`의 `AdminGames`. 플레이어와 같은 목록(`gameRows` + `Home.tsx`에 새로 뺀 `useSoloRows`)을 한 줄에 하나씩 보여 주고, 줄마다 열기·켜고 끄는 스위치·설정 펼침을 붙였다. 설정은 예측 게임 규칙, 빙고 단어 수, 캐릭터 뽑기 집게 힘과 운영자 기계, 주식 시장 줄 아래의 휴장일·AI 뉴스다. 맨 위에 운영 중/쉬는 중/내일 변경 개수, 맨 아래에 최근 변경 기록. 예전 `게임 켜기·끄기` 카드와 카드별 머리글은 없어졌다.
+- **상점 탭(운영자):** `AdminShop`. 상품별 판매 스위치. **새 기능이다**(사용자 요청의 "상점에서 관리"에 넣을 것이 없어 내 판단으로 추가). `shared/game-switches.ts`에 `SWITCH_SHOP`(`lotto`·`speetto`·`slot`·`tag`)·`SWITCHES`·`SwitchId`·`isSwitchId`·`switchShopForPath`·`SHOP_OFF_MESSAGE`를 더했고 `isSwitchGame`은 게임만 뜻하도록 그대로 뒀다. 같은 표(`game_switches`, 마이그레이션 없음)와 같은 API(`PUT /api/admin/game-switches/:id`)를 쓴다. 끄면 플레이어의 새 구매(`POST /api/shop/<상품>`)만 409 `GAME_PAUSED`로 막고, 스피또 긁기(`/api/shop/speetto/reveal`)·로또 추첨·태그 착용/버리기/진화는 그대로다. 꺼 둔 상품은 `gamesOff`에 실려 상점 카드와 구매 화면(`Home.tsx`의 `ShopCards`, `Shop.tsx`, `Slot.tsx`, `NicknameTagShop.tsx`, `src/shop.tsx`의 `off`)에 "쉬는 중"으로 보이고 구매 버튼이 잠긴다.
+- **알림 화면(운영자):** 전체 공지 보내기(`AdminNotice`)를 알림 목록 위 접힌 카드로 옮겼다.
+- 운영 정보(`/api/admin`)는 운영자가 게임·상점 탭에 올 때마다 다시 읽고, 탭을 옮겨도 읽어 둔 값을 지우지 않는다.
+- 운영 화면의 "인형뽑기" 표기를 "캐릭터 뽑기"로 맞췄다(리뷰 5번). 스위치 안내문에서 "이미 시작한 판은 끝까지 마칠 수 있어요"를 빼고, 함께 하는 게임은 켤 때까지 멈춘다고 실제 동작대로 적었다(동작 자체는 그대로다. 리뷰 2번).
+- `src/admin.css`를 새 구성에 맞게 정리했다. `docs/decisions.md`에 결정을 적고, E2E가 다시 찍은 `docs/screenshots/admin-pr2-*`(탭바·예측 설정·집게 설정)와 `update-pr2-preview-admin-*`을 새 화면으로 바꿨다.
+- 공지(`shared/notices.ts`)는 쓰지 않았다. 운영자만 달라지고, 플레이어는 운영자가 상품을 꺼야만 "쉬는 중"을 본다.
+
+**확인**
+
+- `npm run build`(타입 검사 포함) 통과.
+- `npx vitest run`: `tests/integration.test.ts` 350개와 나머지 59개 파일 1,065개 통과. 처음에는 슬롯 요청 예산 테스트가 실패했다(상점 구매에도 스위치 조회가 한 번 붙어 `bindingCalls` 11 > 10). 게임에 이미 쓰던 `switchAllowance`를 그 테스트에도 적용했다. 상점 구매마다 D1 조회 1건(최대 1행)이 늘어난다.
+- Playwright: `admin-console.spec.ts` 9개(상점 스위치·공지 자리 2개 추가)와 `stock-pr12`·`catchmind-pr4`·`claw-pr5`·`free-plan`의 운영/미리보기 테스트 4개 통과. **E2E 전체는 돌리지 않았다.**
+- 미리보기(`#/preview/admin`)에서 390px 화면을 직접 캡처해 확인했다. 실제 배포 환경·원격 DB는 건드리지 않았다.
+
+**남은 일·주의**
+
+- 코드 리뷰(#66~#71)에서 찾은 것 중 고치지 않은 것: ① 게임을 끄면 60초 안에 플레이 중인 화면이 `GameOff`로 바뀌어 하던 세트를 잃는다(`src/App.tsx`의 `pausedGame`) ② 함께 하는 게임은 꺼 둔 동안 모든 쓰기가 막혀 멈추고, 다시 켜면 `turn_started_at`이 낡아 바로 넘기기가 된다 ③ `saveAdminBingoConfig`가 `bingo_state.version`을 올려 진행 중인 판의 요청이 한 번 어긋난다 ④ `Achievements.tsx`가 "자유투 대결"을 화면에서만 "자유투 익스트림"으로 바꾼다(시트·`shared/achievements.ts`는 옛 이름).
+- 상품을 꺼 둔 사이에 결제 응답만 놓친 구매는 다시 켜기 전까지 재확인이 막힌다(같은 요청도 구매 경로라 409). 켜면 풀린다.
+- 꺼 둔 날의 무료 이용권은 쓰지 못하고 자정에 사라진다(운영 화면 안내문에 적어 둠).
+- 산타 선물 배달 줄은 이벤트가 끝나면 목록에서 빠지고, 결산 기간에는 스위치만 있고 열 수 없다(운영자에게 보여 줄 결산이 없어서).
+
 ## 2026-12-15 11:14 KST · Codex · codex/freethrow-bingo
 
 10:56 KST에 PR #70까지 머지된 `main`(`e1da180`)에서 시작했다. 자유투와 빙고를 한 브랜치에 묶고, 빙고는 사용자가 시작 아이템 2개 직접 선택과 연속 공격 방지를 확정한 뒤 구현했다.

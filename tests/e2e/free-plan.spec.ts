@@ -222,7 +222,7 @@ test('preview loads admin and machine modules on entry, keeps its wallet, and ma
   await capture(page, 'preview-claw', info);
 
   await navigate(page, '/preview/admin');
-  await expect(page.getByRole('heading', { name: '운영', exact: true })).toBeVisible();
+  await expect(page.getByText('운영 화면 미리보기', { exact: true })).toBeVisible();
   expect(modules.some(path => /\/Admin-/.test(path))).toBe(true);
   expect(modules.some(path => /\/Stock-/.test(path))).toBe(false);
   await capture(page, 'preview-admin', info);
