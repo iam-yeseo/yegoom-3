@@ -17,6 +17,21 @@
 
 ---
 
+## 2026-12-16 21:58 KST · Codex · codex/gnb-clarity
+
+**바뀐 것**
+
+- 21:54:56 KST에 `npm run db:migrate:remote`로 운영 D1 `yegoom-db`에 미적용 상태였던 `0056_web_push.sql` 한 건을 적용했다. 적용 직전 D1 Time Travel 북마크는 `0000195b-00000000-00005143-1e284174915e02596bbe7a44dfb60c5d`다. 이 시점으로 복원하면 이후에 쓴 데이터도 사라진다.
+
+**확인**
+
+- 적용 전 닉네임 검사 통과. 적용 후 이력 56건에 중복과 미적용 항목이 없고 푸시 테이블 3개, 인덱스 2개, `enqueue_web_push` 트리거가 생겼다. 적용 직후 설정·구독·발송 대기 건수는 모두 0이었다.
+- `npm test -- tests/push tests/web-push.test.ts` 25건 통과. 전체 테스트와 실기기 푸시 발송은 하지 않았다.
+
+**남은 일·주의**
+
+- Cloudflare가 현재 토큰으로 `yegoom-3`의 비밀값 목록과 설정 조회를 거부했다(HTTP 403). 운영 키를 생성하거나 변경하지 않았다. 해당 계정의 Workers Scripts 편집 권한과 발송자 연락처를 확보한 뒤 기존 키 유무와 배포 버전을 확인하고 VAPID 설정을 마쳐야 한다. 앱 배포와 PR은 보류했다.
+
 ## 2026-12-16 21:52 KST · Codex · codex/gnb-clarity
 
 **바뀐 것**
