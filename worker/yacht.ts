@@ -88,7 +88,8 @@ async function save(db: D1Database, user: Actor, state: YachtState, game: YachtG
         .bind(crypto.randomUUID(), entry.userId, entry.points, `야추다이스 ${entry.rank}등`,
           `yacht:${game.id}:${entry.userId}:score`, at, weekStart(now), token));
     }
-  } else if (scored && game.turnId && state.players.some(player => player.id === game.turnId)) {
+  } else if (scored && game.turnId && game.turnId !== user.id && state.players.some(player => player.id === game.turnId)) {
+    // A proxy who recorded the previous card is already here for their own turn.
     statements.push(db.prepare(`INSERT INTO notifications (kind, audience, user_id, actor_id, payload_json, created_at, reference)
       SELECT 'game', 'user', ?, ?, ?, ?, ? WHERE ${guard}`)
       .bind(game.turnId, game.turnId, JSON.stringify({ kind: 'turn', game: 'yacht' }), at,

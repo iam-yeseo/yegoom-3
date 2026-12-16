@@ -195,6 +195,17 @@ describe('야추다이스 in D1', () => {
     expect(next.game!.seats.map(seat => seat.card)).toEqual([{ fourKind: 18 }, {}, {}]);
   });
 
+  it('does not notify a proxy whose own turn comes next, and still notifies the player after them', async () => {
+    const late = NOW + WAIT;
+    const proxy = await act('siwon', 'takeover', await start(), {}, late);
+    const rolled = await act('siwon', 'roll', proxy, {}, late);
+    const own = await act('siwon', 'score', rolled, { category: 'sixes' }, late);
+    expect(own.game).toMatchObject({ turnId: 'siwon', controllerId: 'siwon', lastScore: { by: 'siwon', for: 'min' } });
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM notifications').first('n')).toBe(0);
+    await act('siwon', 'score', await act('siwon', 'roll', own, {}, late), { category: 'sixes' }, late);
+    expect((await db.prepare('SELECT user_id FROM notifications').all()).results).toEqual([{ user_id: 'yeseo' }]);
+  });
+
   it('invalidates roster changes, survives a temporary absence, and never grants the new player a proxy turn', async () => {
     await db.prepare("UPDATE users SET active = 0 WHERE id = 'yeseo'").run();
     const first = await start();
