@@ -75,6 +75,7 @@ export class SubwayController {
   destroy() {
     this.destroyed = true;
     cancelAnimationFrame(this.frame);
+    this.sound.quiet();
     this.observer?.disconnect();
     this.scene.dispose();
   }
@@ -83,7 +84,7 @@ export class SubwayController {
     const now = performance.now();
     this.countdownUntil = now + COUNTDOWN_MS;
     this.paused = false;
-    this.sound.activate(); this.sound.start();
+    this.sound.start();
     this.setMode("countdown");
     this.loop();
   }
@@ -99,7 +100,7 @@ export class SubwayController {
     const lastInput = this.inputs[this.inputs.length - 1];
     if (lastInput && lastInput[0] === this.state.tick) lastInput[1] = next; else this.inputs.push([this.state.tick, next]);
     this.state.notch = next;
-    this.sound.activate(); this.sound.notch(next, next === EB_NOTCH);
+    this.sound.notch(next, next === EB_NOTCH);
     this.emit();
     return true;
   }
@@ -181,7 +182,9 @@ export class SubwayController {
       : this.mode === "running" ? state.x + state.v * Math.max(0, Math.min(SUBWAY_TICK_MS, now - this.origin - state.tick * SUBWAY_TICK_MS)) / 1000
         : state.x;
     this.scene.drawCab(x, state.brake, calm ? 0 : Math.min(1, state.v / 15));
-    if (!this.paused && (this.mode === "running" || this.mode === "countdown")) this.sound.run(state.v, state.brake);
+    if (!this.paused && (this.mode === "running" || this.mode === "countdown")) {
+      this.sound.run(state.v, state.brake, this.forced ? EB_NOTCH : state.notch);
+    }
     this.hud();
   }
   private hud() {
