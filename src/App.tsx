@@ -32,6 +32,7 @@ import { FEATURES } from "../shared/balance";
 import { ApiFailure, GAME_PAUSED_EVENT, api } from "./api";
 import { markLottoSeen, markViewedLottoDraw } from "./lotto-notice";
 import { anim } from "./motion";
+import { isIos } from "./input-zoom";
 import { ProfileDirectoryProvider, CharacterProvider, CharacterSprite, TabBar, tabs, readLegacyCharacter, clearLegacyCharacter, choosePreviewCharacter } from "./components/UI";
 import { AttendanceProvider, clearLegacyAttendance, usePreviewAttendance } from "./attendance";
 import { defaultCharacter, type ArtKey } from "../shared/characters";
@@ -212,12 +213,15 @@ function useScreenTransition(path: string) {
     const from = previous.current;
     previous.current = path;
     if (from === path || !ref.current) return;
-    const delta = depthOf(path) - depthOf(from);
-    if (delta > 0)
-      anim(ref.current, [{ translate: "100% 0" }, { translate: "0 0" }], { dur: 300, ease: "out", fill: "none" });
-    else if (delta < 0)
-      anim(ref.current, [{ translate: "-24% 0", opacity: 0.6 }, { translate: "0 0", opacity: 1 }], { dur: 260, ease: "inOut", fill: "none" });
-    else anim(ref.current, [{ opacity: 0 }, { opacity: 1 }], { dur: 240, ease: "inOut", fill: "none" });
+    // Translating the screen changes the containing block of its fixed bars.
+    // Keep them attached to the viewport through iOS navigation and fast backs.
+    const delta = isIos(navigator) ? 0 : depthOf(path) - depthOf(from);
+    const animation = delta > 0
+      ? anim(ref.current, [{ translate: "100% 0" }, { translate: "0 0" }], { dur: 300, ease: "out", fill: "none" })
+      : delta < 0
+        ? anim(ref.current, [{ translate: "-24% 0", opacity: 0.6 }, { translate: "0 0", opacity: 1 }], { dur: 260, ease: "inOut", fill: "none" })
+        : anim(ref.current, [{ opacity: 0 }, { opacity: 1 }], { dur: 240, ease: "inOut", fill: "none" });
+    return () => animation?.cancel();
   }, [path]);
   return ref;
 }
