@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BINGO_RULES } from "../../shared/balance";
-import { CELLS, bingoMarks, bingoWordsProblem, completedLines, BINGO_LINES, usableBingoWords } from "../../shared/bingo";
+import { CELLS, bingoMarks, bingoWordsProblem, completedLines, BINGO_LINES, randomBingoBoard, usableBingoWords } from "../../shared/bingo";
 import type { AdminBingoConfig } from "../../shared/admin";
 import { BINGO_CHOICES, BINGO_ITEMS, bingoHandLimit } from "../../shared/bingo-plus";
 import type { BingoAction, BingoCreateInput, BingoGameView, BingoInput, BingoItem, BingoPollResponse, BingoResponse, BingoState, BingoSummary, CatchmindPlayer, LedgerEntry, User } from "../../shared/types";
@@ -108,7 +108,7 @@ export function Bingo({ user, onBack, demo = false, previewConfig, onSummary, on
       throw failure;
     } finally { writing.current = false; setBusy(false); }
   }, [apply, engine, refresh, create, user.id]);
-  const attempt = (action: BingoAction, input: BingoInput) => { void act(action, input).catch(() => {}); };
+  const attempt = (action: BingoAction, input: BingoInput) => act(action, input).catch(() => false);
 
   const game = state?.game ?? null;
   const itemCount = live && game ? game.itemCount : state?.itemCount ?? 0;
@@ -136,7 +136,8 @@ function Rules({ wordCount, itemCount }: { wordCount: number; itemCount: number 
   const [first, second, third] = BINGO_RULES.rankScores;
   return <details className="bingo-rules card"><summary>게임 방법 &amp; 점수</summary><ol>
     <li>리더가 주제와 승리 줄 수(3줄 또는 5줄)를 정하면 AI가 주제에 맞는 단어 {wordCount}개를 만들어요. 리더는 판마다 돌아가며 맡아요.</li>
-    <li>그중 {CELLS}개를 골라 5×5 빙고판을 채워요. {plus ? `시작 아이템은 ${itemCount}개예요. 엿보기로 볼 수 있는 가로 한 줄 외에는 내 판을 나만 볼 수 있어요.` : "내 판은 끝날 때까지 나만 볼 수 있어요."}</li>
+    <li><b>랜덤 채우기</b>를 누르면 단어 {CELLS}개를 무작위로 뽑아 5×5 판을 채워요. 게임 시작 전까지 몇 번이든 다시 섞고 제출할 수 있어요.</li>
+    <li>{plus ? `시작 아이템은 ${itemCount}개예요. 엿보기로 볼 수 있는 가로 한 줄 외에는 내 판을 나만 볼 수 있어요.` : "내 판은 끝날 때까지 나만 볼 수 있어요."}</li>
     {plus && <>
       <li>내 차례에 단어를 부르기 전 아이템을 하나 쓸 수 있어요. 빈자리가 있으면 새로 완성한 줄마다 무작위로 하나씩 받아요. 최대 {bingoHandLimit(itemCount)}개까지 보관해요. 아이템으로 목표에 도달해도 바로 등수가 정해져요.</li>
       <li>완성한 줄은 바뀌지 않아요. 공격을 받으면 방어막으로 막았어도 내 다음 차례가 끝날 때까지 추가 공격을 받지 않아요. 엿보기는 공격에 포함되지 않아요.</li>
@@ -192,7 +193,7 @@ function Lead({ state, me, admin, busy, now, act, attempt }: {
   return <section className="bingo-card card" aria-label="새 빙고 열기">
     <h2>{state.leader ? "내가 이번 리더예요" : "첫 빙고를 열어 보세요"}</h2>
     <div className="bingo-intro"><img src="/bingo/tile.webp" alt="" />
-      <p className="bingo-hint">AI가 주제에 맞게 만든 단어 {count}개 중 {CELLS}개를 골라요. {state.itemCount > 0 ? <><b>시작 아이템 {state.itemCount}개</b>로 내 줄을 완성하거나 상대를 방해해 보세요.</> : "이번 판은 아이템 없이 진행해요."}</p></div>
+      <p className="bingo-hint">AI가 주제에 맞게 만든 단어 {count}개 중 {CELLS}개를 무작위로 뽑아요. {state.itemCount > 0 ? <><b>시작 아이템 {state.itemCount}개</b>로 내 줄을 완성하거나 상대를 방해해 보세요.</> : "이번 판은 아이템 없이 진행해요."}</p></div>
     <label className="bingo-field"><span>주제</span>
       <input type="text" value={topic} maxLength={BINGO_RULES.maxTopicLength} placeholder="예: 분식집 메뉴, 놀이공원, 겨울 하면 생각나는 것" disabled={!!making} onChange={event => setTopic(event.target.value)} /></label>
     <div className="bingo-field"><span>몇 줄을 먼저 채우면 이길까요?</span>
@@ -261,52 +262,57 @@ function Board({ cells, called, stamped, frozen, swapping, selected, onPick, sma
   </div>;
 }
 
-/** Everyone picks 25 of the pool's words and places them. */
+/** Shuffles are local until submitted. Only a draw ID and starting items go to the server. */
 function Filling({ game, state, me, admin, busy, now, attempt }: {
-  game: BingoGameView; state: BingoState; me: string; admin: boolean; busy: boolean; now: number; attempt: (action: BingoAction, input: BingoInput) => void;
+  game: BingoGameView; state: BingoState; me: string; admin: boolean; busy: boolean; now: number; attempt: (action: BingoAction, input: BingoInput) => Promise<boolean>;
 }) {
   const name = useDisplayNameLookup();
   const saved = game.seats.find(seat => seat.player.id === me)?.cells ?? null;
-  const [cells, setCells] = useState<(string | null)[]>(() => saved ?? Array.from({ length: CELLS }, () => null));
+  const [draft, setDraft] = useState<{ shuffleId: string; cells: string[] } | null>(null);
+  const [shuffling, setShuffling] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const cells = draft?.cells ?? saved;
   const savedItems = game.plus?.mine?.hand;
-  const [items, setItems] = useState<BingoItem[]>(() => savedItems ?? (game.itemCount === BINGO_CHOICES.length ? [...BINGO_CHOICES] : []));
-  const used = new Set(cells.filter((cell): cell is string => cell !== null));
-  const filled = used.size === CELLS;
-  const dirty = !saved || saved.some((cell, index) => cell !== cells[index]) || savedItems?.some((item, i) => item !== items[i]);
-  const place = (word: string) => setCells(current => {
-    const at = current.indexOf(null);
-    return at < 0 || current.includes(word) ? current : current.map((cell, index) => (index === at ? word : cell));
-  });
-  const clear = (index: number) => setCells(current => current.map((cell, at) => (at === index ? null : cell)));
-  function shuffle() {
-    const pool = [...game.words];
-    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j]!, pool[i]!]; }
-    setCells(pool.slice(0, CELLS));
+  const [chosenItems, setChosenItems] = useState<BingoItem[] | null>(null);
+  const items = chosenItems ?? savedItems ?? (game.itemCount === BINGO_CHOICES.length ? [...BINGO_CHOICES] : []);
+  const dirty = !!draft || savedItems?.some((item, i) => item !== items[i]);
+  async function shuffle() {
+    setShuffling(true); setFailed(false);
+    try {
+      const shuffleId = crypto.randomUUID();
+      setDraft({ shuffleId, cells: await randomBingoBoard(game.words, game.id, me, shuffleId) });
+    } catch { setFailed(true); }
+    finally { setShuffling(false); }
+  }
+  async function submit() {
+    if (await attempt("board", { gameId: game.id, ...(draft && { shuffleId: draft.shuffleId }), ...(game.plus && { items }) })) {
+      setDraft(null); setChosenItems(null);
+    }
   }
   const startAt = state.startAvailableAt ? Date.parse(state.startAvailableAt) : NaN;
   const canStart = state.canStart || (!!saved && game.seats.length >= BINGO_RULES.minPlayers && now >= startAt);
   return <>
     <section className="bingo-card card" aria-label="이번 빙고">
       <div className="bingo-head"><strong>「{game.topic}」</strong><span className="bingo-chip">{game.lines}줄 빙고</span></div>
-      <p className="bingo-hint">리더 {honorific(name(game.leader.username, game.leader.displayName))} · {game.source === "ai" ? "AI가 만든" : "리더가 적은"} 단어 {game.words.length}개 중 {CELLS}개를 골라 주세요. {game.plus && `시작 아이템은 ${game.itemCount}개예요. `} 모두 판을 내면 바로 시작해요.</p>
+      <p className="bingo-hint">리더 {honorific(name(game.leader.username, game.leader.displayName))} · {game.source === "ai" ? "AI가 만든" : "리더가 적은"} 단어 {game.words.length}개 중 {CELLS}개를 무작위로 뽑아요. {game.plus && `시작 아이템은 ${game.itemCount}개예요. `}모두 판을 내면 바로 시작해요.</p>
       {game.seats.length ? <Seats game={game} me={me} /> : <p className="bingo-hint">아직 판을 낸 사람이 없어요.</p>}
       {canStart ? <button type="button" className="secondary-button" disabled={busy} onClick={() => attempt("start", { gameId: game.id })}>지금 판 낸 사람끼리 시작하기</button>
         : saved && game.seats.length >= BINGO_RULES.minPlayers && Number.isFinite(startAt) && game.leader.id !== me && <small className="bingo-hint">{minutesLeft(startAt, now)}분 뒤부터 기다리지 않고 시작할 수 있어요.</small>}
       {state.canCancel && <button type="button" className="text-button" disabled={busy} onClick={() => attempt("cancel", { gameId: game.id })}>이번 판 취소하기</button>}
     </section>
     {!admin && <section className="bingo-card card" aria-label="내 빙고판 채우기">
-      <div className="bingo-head"><strong>내 빙고판</strong><span className="bingo-count">{used.size}/{CELLS}</span></div>
-      <Board cells={cells} onPick={clear} />
-      <p className="bingo-hint">{!filled && "아래 단어를 누르면 빈칸에 차례로 들어가요. "}판에 넣은 단어를 누르면 빠져요.</p>
-      <div className="bingo-actions">
-        <button type="button" className="secondary-button" onClick={shuffle}>자동으로 채우기</button>
-        <button type="button" className="secondary-button" disabled={!used.size} onClick={() => setCells(Array.from({ length: CELLS }, () => null))}>비우기</button>
-      </div>
-      {!filled && <div className="bingo-pool" aria-label="단어 목록">{game.words.map(word =>
-        <button type="button" key={word} className="bingo-word" disabled={used.has(word)} aria-pressed={used.has(word)} onClick={() => place(word)}>{word}</button>)}</div>}
-      {game.plus && <StartingItems count={game.itemCount} items={items} disabled={busy} onChange={setItems} />}
-      <button type="button" className="primary-button" disabled={busy || !filled || !dirty || items.length !== game.itemCount}
-        onClick={() => attempt("board", { gameId: game.id, cells: cells as string[], ...(game.plus && { items }) })}>
+      <div className="bingo-head"><strong>내 빙고판</strong><span className="bingo-count">{cells?.length ?? 0}/{CELLS}</span></div>
+      <Board cells={cells ?? Array(CELLS).fill(null)} />
+      <p className="bingo-hint">{saved && dirty ? "다시 내기 전까지는 먼저 낸 판으로 시작해요." : "게임 시작 전까지 몇 번이든 다시 섞을 수 있어요."}</p>
+      {failed && <p className="bingo-error" role="alert">판을 섞지 못했어요. 다시 시도해 주세요.</p>}
+      <button type="button" className="secondary-button bingo-shuffle" disabled={busy || shuffling} onClick={shuffle}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 5h2c6 0 8 14 14 14h2m-3-3 3 3-3 3M3 19h2c2 0 3.4-1.5 4.8-3.5M14.2 8.5C15.6 6.5 17 5 19 5h2m-3-3 3 3-3 3"/>
+        </svg>
+        {cells ? "다시 섞기" : "랜덤 채우기"}
+      </button>
+      {game.plus && <StartingItems count={game.itemCount} items={items} disabled={busy} onChange={setChosenItems} />}
+      <button type="button" className="primary-button" disabled={busy || shuffling || !cells || !dirty || items.length !== game.itemCount} onClick={submit}>
         {busy ? "내는 중…" : saved ? (dirty ? "고친 판 다시 내기" : "판을 냈어요 · 시작을 기다리는 중") : "이 판으로 내기"}</button>
     </section>}
   </>;

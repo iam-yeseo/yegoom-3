@@ -1,3 +1,4 @@
+import type { YachtResponse } from '../shared/yacht';
 import { settleDeferred } from './settle-deferred';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { readFile, readdir, mkdtemp, rm } from 'node:fs/promises';
@@ -76,8 +77,9 @@ const luckPhotoPath = (date: string, version: number) => `/api/games/luck/rounds
  * one indexed range of the player's last two hour slots (at most 2 rows). The
  * 금고 털기 row reads today's two rounds,
  * the reader's two choices and the latest settled and scheduled keys. The
- * operator's switches are one statement over at most one row per game. */
-const STOCK_HOME = { prepares: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, queries: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, bindingCalls: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, rowsRead: 12 + 2 + 12 + 2 + 4 + 14 + 6 + 2 + 6 + 13, rowsWritten: 0 } as const;
+ * operator's switches are one statement over at most one row per game.
+ * Yacht reuses the roster and switches, reading one state row by key. */
+const STOCK_HOME = { prepares: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, queries: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, bindingCalls: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, rowsRead: 12 + 2 + 12 + 2 + 4 + 14 + 6 + 2 + 6 + 14 + 1, rowsWritten: 0 } as const;
 const stockAllowance = (route: string, field: keyof typeof STOCK_HOME) => route.includes('bootstrap') ? STOCK_HOME[field] : 0;
 /** Every successful player write is followed by the achievement check of that
  * write's activity: one batch that reads the player and the rows they already
@@ -477,6 +479,38 @@ describe('Worker and D1 integration', () => {
     expect((await bootstrap(cookie)).vault.mine).toBe(4321);
     expect((await bootstrap(peer.cookie)).vault).toEqual(home);
     expect(await game()).toEqual(before);
+  });
+
+  it('serves the authenticated Yacht table and reflects an authorized start on the home tile', async () => {
+    expect((await request('/api/yacht')).status).toBe(401);
+    const { cookie } = await login('min');
+    const response = await request('/api/yacht', { cookie });
+    expect(response.status).toBe(200);
+    const { yacht } = await response.json() as YachtResponse;
+    expect(yacht.game).toBeNull();
+    const body = { version: yacht.version };
+    expect((await request('/api/yacht/start', { method: 'POST', cookie, body, origin: null })).status).toBe(403);
+    expect((await request('/api/yacht/start', { method: 'POST', cookie: (await login('admin')).cookie, body })).status).toBe(403);
+    const start = await request('/api/yacht/start', { method: 'POST', cookie, body });
+    expect(start.status).toBe(200);
+    const next = (await start.json() as YachtResponse).yacht;
+    expect((await bootstrap(cookie)).yacht).toMatchObject({ status: 'playing', round: 1, turn: { id: 'min' } });
+    expect(await (await request(`/api/yacht?since=${next.version}`, { cookie })).json()).toMatchObject({ unchanged: true });
+    expect((await request('/api/yacht/roll', { method: 'POST', cookie, body })).status).toBe(409);
+    const rolled = await request('/api/yacht/roll', { method: 'POST', cookie, body: { version: next.version } });
+    expect((await rolled.json() as YachtResponse).yacht.game?.dice).toHaveLength(5);
+    const flip = async (enabled: boolean) => request('/api/admin/game-switches/yacht', {
+      method: 'PUT', cookie: (await login('admin')).cookie, body: { enabled },
+    });
+    expect((await flip(false)).status).toBe(200);
+    const paused = await bootstrap(cookie);
+    expect(paused.gamesOff).toContain('yacht');
+    expect(paused.yacht).toMatchObject({ enabled: false, status: 'playing' });
+    const blocked = await request('/api/yacht/roll', { method: 'POST', cookie, body: { version: next.version + 1 } });
+    expect(blocked.status).toBe(409);
+    expect(await blocked.json()).toMatchObject({ error: { code: 'GAME_PAUSED' } });
+    expect((await flip(true)).status).toBe(200);
+    expect((await bootstrap(cookie)).yacht.enabled).toBe(true);
   });
 
   it('switches a game off for players at once, logs it once and turns it back on', async () => {

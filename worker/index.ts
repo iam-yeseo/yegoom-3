@@ -20,6 +20,7 @@ import { MysteryError, actMystery, getMysterySeason, getMysteryState, keepMyster
 import { ArcadeError, finishArcadeSet, getArcadeState, getArcadeSummaries, startArcadeSet } from './arcade';
 import { BingoError, bingoRoute, readAdminBingoConfig, readBingoSummary, saveAdminBingoConfig } from './bingo';
 import { openaiBingoWords } from './bingo-ai';
+import { YachtError, readYachtSummary, yachtRoute } from './yacht';
 import { ToiletError, readToiletSummary, toiletRoute } from './toilet';
 import { BungeoError, bungeoRoute } from './bungeo';
 import { advanceVault, readVaultSummary, VaultError, vaultRoute } from './vault';
@@ -498,7 +499,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
     FROM users u LEFT JOIN user_photos p ON p.user_id = u.id LEFT JOIN user_balances b ON b.user_id = u.id ${EQUIPPED_TAG_JOIN}
     WHERE (u.role = 'player' AND u.active = 1) OR u.id = ? OR u.username IN (?, ?, ?) ORDER BY u.username`)
     .bind(weekStart(now), user.id, ...GAME_IDS.map(id => GAME_RULES[id].author)).all<BootstrapProfile>().then(result => result.results);
-  const [roster, games, ledger, dailyScores, attendance, kuji, catchmind, claw, freethrow, santa, subway, arcade, bingo, toilet, dailyFree, launchGift, notifications, lottoNotice, rankResults, stock] = await Promise.all([
+  const [roster, games, ledger, dailyScores, attendance, kuji, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, toilet, dailyFree, launchGift, notifications, lottoNotice, rankResults, stock] = await Promise.all([
     profiles,
     readGames(env.DB, user, GAME_IDS, now, profiles),
     includeHistory ? env.DB.prepare('SELECT id, currency, amount, reason, created_at AS createdAt FROM ledger WHERE user_id = ? ORDER BY created_at DESC LIMIT 50').bind(user.id).all<LedgerEntry>() : null,
@@ -512,6 +513,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
     getSubwaySummary(env.DB, user, now.getTime(), windows),
     getArcadeSummaries(env.DB, user, now.getTime(), windows),
     readBingoSummary(env.DB, user),
+    readYachtSummary(env.DB, user, profiles, !gamesOff.includes('yacht')),
     readToiletSummary(env.DB, user, now),
     readDailyFreeState(env.DB, user, now),
     getLaunchGiftState(env.DB, user, now),
@@ -528,7 +530,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
       character: player.character ?? defaultCharacter(player.username), photoVersion: player.photo_version, weeklyScore: player.weeklyScore, tag: tagOf(player) }));
   const summary: BootstrapSummary = { user: userView(user, viewer), players, games, attendance,
     inventory: { lottoTickets: viewer?.lottoTickets ?? 0, speettoTickets: viewer?.speettoTickets ?? 0, tagTickets: viewer?.tagTickets ?? 0 }, ...dailyFree,
-    kuji, lottoNotice, catchmind, claw, freethrow, santa, subway, arcade, bingo, vault, toilet, launchGift, notifications, noticesRead: parseNoticesRead(user.notices_read_json),
+    kuji, lottoNotice, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, vault, toilet, launchGift, notifications, noticesRead: parseNoticesRead(user.notices_read_json),
     rankResults, stock, gamesOff, serverTime: now.toISOString(), timeZone: TIME_ZONE };
   return ledger && dailyScores ? { ...summary, ledger: ledger.results, dailyScores } : summary;
 }
@@ -926,6 +928,13 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     }
     return json(await bingoRoute(env.DB, user, bingoMatch[1], request.method, input, now, makeWords, since));
   }
+  const yachtMatch = /^\/api\/yacht(?:\/([a-z]+))?$/.exec(url.pathname);
+  if (yachtMatch) {
+    const sinceText = url.searchParams.get('since');
+    const since = sinceText !== null && /^\d+$/.test(sinceText) ? Number(sinceText) : undefined;
+    const input = request.method === 'POST' ? await body(request) : undefined;
+    return json(await yachtRoute(env.DB, user, yachtMatch[1], request.method, input, now, since));
+  }
   const toiletMatch = /^\/api\/toilet(?:\/([a-z]+))?$/.exec(url.pathname);
   if (toiletMatch) {
     const sinceText = url.searchParams.get('since');
@@ -1109,7 +1118,7 @@ export default {
     if (path !== '/api' && !path.startsWith('/api/')) return env.ASSETS.fetch(request);
     try { return await api(request, env, context); }
     catch (error) {
-      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof GameSwitchError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof ArcadeError || error instanceof BingoError || error instanceof BungeoError || error instanceof VaultError || error instanceof ToiletError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': '900' } : undefined);
+      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof GameSwitchError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof ArcadeError || error instanceof BingoError || error instanceof BungeoError || error instanceof YachtError || error instanceof VaultError || error instanceof ToiletError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': '900' } : undefined);
       console.error('API request failed', error instanceof Error ? error.name : 'UnknownError');
       return json({ error: { code: 'INTERNAL_ERROR', message: '잠시 문제가 생겼어요. 다시 시도해 주세요.' } }, 500);
     }

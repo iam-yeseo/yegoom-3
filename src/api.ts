@@ -1,3 +1,4 @@
+import type { YachtInput, YachtPollResponse, YachtResponse } from "../shared/yacht";
 import type { VaultResponse } from "../shared/vault";
 import type { BungeoRequest, BungeoView } from "../shared/bungeo-api";
 import type {
@@ -173,6 +174,8 @@ export const api = {
   bingo: (viewerId: string, since?: number) => accountRequest<BingoPollResponse>(viewerId, `/bingo${since === undefined ? "" : `?since=${since}`}`),
   bingoCreate,
   bingoAction: (viewerId: string, action: BingoAction, input: BingoInput) => accountRequest<BingoResponse>(viewerId, `/bingo/${action}`, { method: "POST", body: JSON.stringify(input) }),
+  yacht: (viewerId: string, since?: number) => accountRequest<YachtPollResponse>(viewerId, `/yacht${since === undefined ? "" : `?since=${since}`}`),
+  yachtAction: (viewerId: string, input: YachtInput) => accountRequest<YachtResponse>(viewerId, `/yacht/${input.action}`, { method: "POST", body: JSON.stringify(input) }),
   toilet: (since?: string) => request<ToiletPollResponse>(`/toilet${since === undefined ? "" : `?since=${encodeURIComponent(since)}`}`),
   toiletAction: (action: ToiletAction, input: ToiletPushInput) => request<ToiletResponse>(`/toilet/${action}`, { method: "POST", body: JSON.stringify(input) }),
   catchmind: (since?: number) => request<CatchmindPollResponse>(`/catchmind${since === undefined ? "" : `?since=${since}`}`),

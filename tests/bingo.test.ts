@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BINGO_RULES } from '../shared/balance';
 import {
-  BINGO_LINES, bingoBoardProblem, bingoKey, bingoLines, bingoTopicProblem, bingoWordsProblem, firstBingoTurn, nextBingoTurn, settleBingoCall, usableBingoWords, type BingoSeat,
+  BINGO_LINES, bingoBoardProblem, bingoKey, bingoLines, bingoTopicProblem, bingoWordsProblem, firstBingoTurn, nextBingoTurn,
+  randomBingoBoard, settleBingoCall, usableBingoWords, validBingoShuffleId, type BingoSeat,
 } from '../shared/bingo';
 import { countStreamedWords, wordsFromAnswer } from '../worker/bingo-ai';
 
@@ -36,6 +37,44 @@ describe('bingo rules', () => {
     expect(bingoBoardProblem(board().slice(0, 24), WORDS)).not.toBeNull();
     expect(bingoBoardProblem([...board().slice(0, 24), '없는 단어'], WORDS)).toContain('목록에 없는');
     expect(bingoBoardProblem([...board().slice(0, 24), WORDS[0]], WORDS)).toContain('두 번');
+  });
+
+  it('accepts only canonical shuffle IDs generated in UUID v4 format', async () => {
+    const id = '9425a470-cd33-47ba-8749-0000000ff16d';
+    expect(validBingoShuffleId(crypto.randomUUID())).toBe(true);
+    for (const value of [null, undefined, 42, [id], '', id.toUpperCase(), id + ' ', id.slice(1),
+      id.replace('-47ba', '-37ba'), id.replace('-8749', '-c749'), id.replace('9', 'x')]) {
+      expect(validBingoShuffleId(value)).toBe(false);
+    }
+    await expect(randomBingoBoard(WORDS, 'game', 'min', 'invalid')).rejects.toThrow('섞어');
+    await expect(randomBingoBoard(WORDS.slice(0, 24), 'game', 'min', id)).rejects.toThrow('25개');
+    const tooMany = Array.from({ length: 101 }, (_, i) => `단어${i + 1}`);
+    await expect(randomBingoBoard(tooMany, 'game', 'min', id)).rejects.toThrow('100개');
+    await expect(randomBingoBoard([...WORDS, '단어 1'], 'game', 'min', id)).rejects.toThrow('겹치는');
+  });
+
+  it('reproduces the draw across devices without changing the pool, including rejection and refill', async () => {
+    // This seed rejects eight bytes of the first SHA-256 digest, requiring a second block.
+    const id = '9425a470-cd33-47ba-8749-0000000ff16d', pool = Object.freeze(WORDS.slice(0, 30));
+    const cells = await randomBingoBoard(pool, 'game', 'min', id);
+    expect(cells).toEqual([29, 19, 5, 22, 1, 30, 18, 2, 12, 3, 17, 28, 14, 4, 15, 7, 24, 25, 10, 9, 16, 8, 20, 26, 27]
+      .map(n => `단어${n}`));
+    expect(await randomBingoBoard(pool, 'game', 'min', id)).toEqual(cells);
+    expect(await randomBingoBoard(pool, 'game', 'siwon', id)).not.toEqual(cells);
+    expect(await randomBingoBoard(pool, 'another', 'min', id)).not.toEqual(cells);
+    expect(pool).toEqual(WORDS.slice(0, 30));
+  });
+
+  it.each([25, 50, 63, 100])('draws 25 distinct words from a pool of %i on each shuffle', async count => {
+    const pool = Array.from({ length: count }, (_, i) => `단어${i + 1}`);
+    const boards = new Set<string>();
+    for (let i = 0; i < 32; i++) {
+      const id = `9425a470-cd33-47ba-8749-${String(i).padStart(12, '0')}`;
+      const cells = await randomBingoBoard(pool, 'game', 'min', id);
+      expect(bingoBoardProblem(cells, pool)).toBeNull();
+      boards.add(cells.join(','));
+    }
+    expect(boards.size).toBe(32);
   });
 
   it('counts rows, columns and both diagonals', () => {

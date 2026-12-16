@@ -79,6 +79,15 @@ describe('ranking summary', () => {
     expect(month.map(bucket => [bucket.label, bucket.score, bucket.current, bucket.future])).toEqual([
       ['1주차', 17, true, false], ['2주차', 0, false, true], ['3주차', 0, false, true], ['4주차', 0, false, true], ['5주차', 0, false, true]]);
   });
+  it('groups Yacht Dice results under 야추 on the day of settlement', () => {
+    const results = [
+      row('u-min', 5, 'yacht:game-1:u-min:score', '2026-11-03T15:01:00.000Z'),
+      row('u-min', 1, 'yacht:game-2:u-min:score', '2026-11-04T00:00:00.000Z'),
+    ];
+    const day = summarizeRanking('day', today, 'u-min', results, players, null, 'now');
+    expect(day.buckets).toEqual([{ key: 'yacht', label: '야추', score: 6, current: false, future: false }]);
+    expect(day.history[0]).toMatchObject({ game: 'yacht', label: '야추다이스' });
+  });
   it('lists every player’s history newest first with names, including inactive players', () => {
     const day = summarizeRanking('day', today, 'u-yeseo', rows, players, null, 'now');
     expect(day.history.map(entry => [entry.username, entry.label, entry.amount])).toEqual([

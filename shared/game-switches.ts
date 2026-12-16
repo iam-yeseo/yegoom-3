@@ -4,6 +4,7 @@ export const SWITCH_GAMES = [
   { id: 'catchmind', name: '캐치마인드' },
   { id: 'vault', name: '금고 털기' },
   { id: 'bingo', name: '빙고 플러스' },
+  { id: 'yacht', name: '야추다이스' },
   { id: 'toilet', name: '변기 폭파' },
   { id: 'kuji', name: '예굼쿠지' },
   { id: 'bungeo', name: '[실험실] 붕어빵 타이쿤' },

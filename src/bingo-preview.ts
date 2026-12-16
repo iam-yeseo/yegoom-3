@@ -1,6 +1,6 @@
 import type { AdminBingoConfig } from "../shared/admin";
 import { BINGO_RULES, PLAY_RULES, playClosed, playWindow } from "../shared/balance";
-import { CELLS, bingoBoardProblem, bingoLines, bingoTopicProblem, bingoWordsProblem, cleanBingoTopic, cleanBingoWord, firstBingoTurn, nextBingoTurn, type BingoSeat } from "../shared/bingo";
+import { CELLS, bingoLines, bingoTopicProblem, bingoWordsProblem, cleanBingoTopic, cleanBingoWord, firstBingoTurn, nextBingoTurn, randomBingoBoard, validBingoShuffleId, type BingoSeat } from "../shared/bingo";
 import { BINGO_CHOICES, DEFAULT_BINGO_ITEM_COUNT, bingoMarks, bingoPlusView, endBingoTurn, newBingoPlus, playBingoPlus, validBingoItems, type BingoMove, type BingoPlus } from "../shared/bingo-plus";
 import type { BingoAction, BingoCall, BingoInput, BingoItem, BingoPollResponse, BingoResponse, BingoStatus, BingoSummary, CatchmindPlayer, LedgerEntry } from "../shared/types";
 import { ApiFailure } from "./api";
@@ -191,12 +191,24 @@ export function createBingoPreview(viewer: CatchmindPlayer, admin = false) {
       }
       if (!game || !live() || game.id !== input.gameId) throw changed();
       if (action === "board") {
-        const problem = game.status !== "filling" ? "빙고가 이미 시작돼서 판을 바꿀 수 없어요." : bingoBoardProblem(input.cells, game.words);
-        if (problem) throw new ApiFailure(400, problem);
+        if (game.status !== "filling") throw new ApiFailure(409, "빙고가 이미 시작돼서 판을 바꿀 수 없어요.", "ALREADY_STARTED");
         const count = game.plus.itemCount ?? DEFAULT_BINGO_ITEM_COUNT;
-        const items = input.items === undefined ? game.plus.players[viewer.id]?.hand ?? [] : input.items;
-        if (!validBingoItems(items, count)) throw new ApiFailure(400, count ? `시작 아이템 ${count}개를 중복 없이 골라 주세요.` : "이 판은 아이템 없이 진행해요.");
-        submit(game, viewer.id, input.cells as string[], items);
+        const saved = game.boards.get(viewer.id);
+        const invalidBoard = () => new ApiFailure(400, "빙고판을 다시 섞고 제출해 주세요.", "INVALID_BOARD");
+        if ("cells" in input) throw invalidBoard();
+        let cells: string[];
+        if (validBingoShuffleId(input.shuffleId)) {
+          const before = version;
+          cells = await randomBingoBoard(game.words, game.id, viewer.id, input.shuffleId);
+          if (before !== version) throw changed();
+        } else if (input.shuffleId === undefined && count && saved && input.items !== undefined) {
+          cells = saved.cells;
+        } else throw invalidBoard();
+        const previousHand = count ? game.plus.players[viewer.id]?.hand : [];
+        const items = input.items === undefined ? previousHand : input.items;
+        if (items === undefined) throw new ApiFailure(409, `새로고침하고 시작 아이템 ${count}개를 골라 주세요.`, "ITEMS_REQUIRED");
+        if (!validBingoItems(items, count)) throw new ApiFailure(400, count ? `시작 아이템 ${count}개를 중복 없이 골라 주세요.` : "이 판은 아이템 없이 진행해요.", "INVALID_ITEMS");
+        submit(game, viewer.id, cells, items);
         start(now);
       } else if (action === "cancel") {
         if (game.status !== "filling" || game.leaderId !== viewer.id) throw new ApiFailure(403, "판을 채우는 동안에만 리더가 취소할 수 있어요.");

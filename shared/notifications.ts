@@ -28,7 +28,7 @@ export type NotificationPayload =
   | { kind: 'rank'; period: 'week' | 'month'; place: number; gold: number }
   | { kind: 'game'; game: string; title: string; answer: string }
   /** bingo: a word to call; bingo-lead: a new game to open. */
-  | { kind: 'turn'; game: 'catchmind' | 'bingo' | 'bingo-lead' | 'toilet' }
+  | { kind: 'turn'; game: 'catchmind' | 'bingo' | 'bingo-lead' | 'toilet' | 'yacht' }
   /** 변기 폭파 burst: the actor is who it burst on; points are the reader's. */
   | { kind: 'toilet'; half: 'am' | 'pm'; points: number }
   | { kind: 'vault'; event: 'open'; roundId: string; total: number; carry: number; carries: number; closesAt: string }
@@ -95,6 +95,7 @@ export function notificationText(notification: AppNotification, name: (userId: s
     case 'turn':
       if (payload.game === 'bingo') return { title: '빙고 플러스 · 내 차례예요', body: '지울 단어를 고르고 확정해 주세요.', link: '#/play/bingo', emoji: '🎱' };
       if (payload.game === 'toilet') return { title: '변기 폭파 내 차례예요', body: '변기 앞에 줄 설 차례예요. 볼일을 보고 물을 내려 주세요.', link: '#/play/toilet', emoji: '🚽' };
+      if (payload.game === 'yacht') return { title: '야추다이스 · 내 차례예요', body: '주사위를 굴려 족보 한 칸에 점수를 기록해 주세요.', link: '#/play/yacht', emoji: '🎲' };
       if (payload.game === 'bingo-lead') return { title: '빙고 플러스 · 리더 차례예요', body: '주제를 정해서 새 빙고판을 열어 주세요.', link: '#/play/bingo', emoji: '🎱' };
       return { title: '캐치마인드 내 차례예요', body: '그림을 그릴 차례가 돌아왔어요.',
         link: '#/play/catchmind', emoji: '✏️' };

@@ -1,7 +1,8 @@
 import { ADMIN_LIMITS, type AdminBingoConfig } from '../shared/admin';
 import { BINGO_RULES, PLAY_RULES, playClosed, playWindow } from '../shared/balance';
 import {
-  bingoBoardProblem, bingoLines, bingoTopicProblem, bingoWordsProblem, cleanBingoTopic, cleanBingoWord, firstBingoTurn, nextBingoTurn, settleBingoCall, type BingoSeat,
+  bingoLines, bingoTopicProblem, bingoWordsProblem, cleanBingoTopic, cleanBingoWord, firstBingoTurn, nextBingoTurn,
+  randomBingoBoard, settleBingoCall, validBingoShuffleId, type BingoSeat,
 } from '../shared/bingo';
 import { DEFAULT_BINGO_ITEM_COUNT, bingoMarks, bingoPlusView, endBingoTurn, newBingoPlus, playBingoPlus, validBingoItems, type BingoPlus } from '../shared/bingo-plus';
 import { defaultCharacter, type ArtKey } from '../shared/characters';
@@ -37,6 +38,7 @@ const active = (game: GameRow | null): game is GameRow => !!game && (game.status
 const playing = (person: PersonRow | undefined) => !!person && person.active === 1 && person.role === 'player';
 const after = (iso: string | null, { resumedAt }: Loaded) => (iso ? sinceResume(Date.parse(iso), resumedAt) + BINGO_RULES.skipAfterMs : NaN);
 const changed = () => new BingoError(409, 'CHANGED', '그사이에 빙고판이 바뀌었어요. 새로 불러올게요.');
+const invalidBoard = () => new BingoError(400, 'INVALID_BOARD', '빙고판을 다시 섞고 제출해 주세요.');
 const randomUnit = () => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32;
 
 /** The board as stored: the state row, its game, that game's boards, and every
@@ -320,11 +322,17 @@ async function mutate(db: D1Database, user: Actor, action: BingoAction, input: R
   const seats = seatsOf(loaded), mine = seats.find(seat => seat.userId === user.id);
   if (action === 'board') {
     if (game.status !== 'filling') throw new BingoError(409, 'ALREADY_STARTED', '빙고가 이미 시작돼서 판을 바꿀 수 없어요.');
-    const words = JSON.parse(game.words_json) as string[], problem = bingoBoardProblem(input.cells, words);
-    if (problem) throw new BingoError(400, 'INVALID_BOARD', problem);
-    const cells = input.cells as string[];
+    if ('cells' in input) throw invalidBoard();
+    // Reproduce the preview from the stored pool. Only a Plus player editing
+    // just their items may omit the shuffle id and keep their submitted board.
+    let cells: readonly string[];
+    if (validBingoShuffleId(input.shuffleId)) {
+      cells = await randomBingoBoard(JSON.parse(game.words_json), game.id, user.id, input.shuffleId);
+    } else if (input.shuffleId === undefined && plus && mine && input.items !== undefined) {
+      cells = mine.cells;
+    } else throw invalidBoard();
     if (plus) {
-      // An older tab can retain a saved choice, but cannot choose for the player.
+      // Reshuffling alone retains the player’s saved choices.
       const hand = input.items === undefined ? plus.players[user.id]?.hand : input.items;
       const count = plus.itemCount ?? DEFAULT_BINGO_ITEM_COUNT;
       if (hand === undefined) throw new BingoError(409, 'ITEMS_REQUIRED', `새로고침하고 시작 아이템 ${count}개를 골라 주세요.`);

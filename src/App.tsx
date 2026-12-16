@@ -45,6 +45,7 @@ import { previewArcadeSummary } from "./arcade/summary";
 import { isVaultId, type VaultResponse } from "../shared/vault";
 import type { VaultPreview } from "./vault/preview";
 import { previewVaultSummary } from "./vault/summary";
+import { yachtSummary, type YachtSummary } from "../shared/yacht";
 import { previewBingoSummary } from "./bingo-preview";
 import { previewToiletSummary } from "./toilet-preview";
 import { ARCADE_GAMES, type ArcadeGame } from "../shared/balance";
@@ -97,6 +98,7 @@ const Notifications = lazyScreen(() => import("./screens/Notifications").then(mo
 const Claw = lazyScreen(() => import("./screens/Claw").then(module => ({ default: module.Claw })));
 const Vault = lazyScreen(() => import("./screens/Vault").then(module => ({ default: module.Vault })));
 const BungeoGame = lazyScreen(() => import("./bungeo/BungeoGame"));
+const Yacht = lazyScreen(() => import("./screens/Yacht").then(module => ({ default: module.Yacht })));
 const Bingo = lazyScreen(() => import("./screens/Bingo").then(module => ({ default: module.Bingo })));
 const Toilet = lazyScreen(() => import("./screens/Toilet").then(module => ({ default: module.Toilet })));
 const Curling = lazyScreen(() => import("./screens/Curling").then(module => ({ default: module.Curling })));
@@ -161,6 +163,7 @@ function previewHome(vault = previewVaultSummary()): HomeData {
     arcade: { curling: previewArcadeSummary("curling"), penalty: previewArcadeSummary("penalty") },
     vault,
     bingo: previewBingoSummary(),
+    yacht: yachtSummary(null, previewUser.id),
     toilet: previewToiletSummary(),
     lottoNotice: null,
     gamesOff: [],
@@ -186,6 +189,7 @@ function homeData(data: BootstrapResponse): HomeData {
     arcade: data.arcade,
     vault: data.vault,
     bingo: data.bingo,
+    yacht: data.yacht,
     toilet: data.toilet,
     lottoNotice: data.lottoNotice,
     stock: data.stock,
@@ -415,6 +419,7 @@ export default function App() {
   const [previewSanta, setPreviewSanta] = useState<{ summary: SantaSummary; gold: number; score: number; ledger: LedgerEntry[] }>(() => ({ summary: previewSantaSummary(), gold: 0, score: 0, ledger: [] }));
   const [previewSubway, setPreviewSubway] = useState<{ summary: SubwaySummary; gold: number; ledger: LedgerEntry[] }>(() => ({ summary: previewSubwaySummary(), gold: 0, ledger: [] }));
   const [previewVault, setPreviewVault] = useState<VaultPreview | null>(null);
+  const [previewYachtState, setPreviewYachtState] = useState<{ summary: YachtSummary; score: number; ledger: LedgerEntry[] }>(() => ({ summary: yachtSummary(null, previewUser.id), score: 0, ledger: [] }));
   const [previewBingoState, setPreviewBingoState] = useState<{ summary: BingoSummary; score: number; ledger: LedgerEntry[] }>(() => ({ summary: previewBingoSummary(), score: 0, ledger: [] }));
   const [previewToiletState, setPreviewToiletState] = useState<{ summary: ToiletSummary; score: number; ledger: LedgerEntry[] }>(() => ({ summary: previewToiletSummary(), score: 0, ledger: [] }));
   /** Curling and penalty previews keep the same shape as the free throw's, one entry per game. */
@@ -877,11 +882,12 @@ export default function App() {
     void api.readNotices(ids).then(result => setData(current => current ? { ...current, noticesRead: result.noticesRead } : current), () => undefined);
   }, [demo]);
   const previewExtras = ARCADE_GAMES.map(game => previewArcade[game]);
-  const previewExtraGold = previewExtras.reduce((sum, extra) => sum + extra.gold, 0) + (previewVault?.delta ?? 0), previewExtraScore = previewExtras.reduce((sum, extra) => sum + extra.score, 0) + previewBingoState.score + previewToiletState.score;
+  const previewExtraGold = previewExtras.reduce((sum, extra) => sum + extra.gold, 0) + (previewVault?.delta ?? 0), previewExtraScore = previewExtras.reduce((sum, extra) => sum + extra.score, 0) + previewBingoState.score + previewYachtState.score + previewToiletState.score;
   const previewArcadeView = { curling: previewArcade.curling.summary, penalty: previewArcade.penalty.summary };
   const view = demo ? { ...previewHome(previewVault?.summary), displayName: previewProfile.displayName, gold: previewShop.gold + previewAttendance.goldBonus + previewCatchmind.gold + previewClaw.gold + previewFreeThrow.gold + previewSanta.gold + previewSubway.gold + previewExtraGold + previewStock.gold + previewAchievementGold,
-    catchmind: previewCatchmind.summary, claw: previewClaw.summary, freethrow: previewFreeThrow.summary, santa: previewSanta.summary, subway: previewSubway.summary, arcade: previewArcadeView, bingo: previewBingoState.summary, toilet: previewToiletState.summary, lottoNotice: previewShop.lottoNotice, stock: previewStockHome(),
+    catchmind: previewCatchmind.summary, claw: previewClaw.summary, freethrow: previewFreeThrow.summary, santa: previewSanta.summary, subway: previewSubway.summary, arcade: previewArcadeView, bingo: previewBingoState.summary, yacht: previewYachtState.summary, toilet: previewToiletState.summary, lottoNotice: previewShop.lottoNotice, stock: previewStockHome(),
     ...(adminDemo ? { userId: "preview-admin", username: "preview-admin", displayName: "운영 미리보기", lottoNotice: null,
+      yacht: yachtSummary(null, "preview-admin", previewAdminState.switches.yacht),
       gamesOff: SWITCHES.filter(item => !previewAdminState.switches[item.id]).map(item => item.id),
       games: previewAdminState.games.map(game => previewGame(game.id, game.rules)),
       claw: { ...previewClaw.summary, coins: 0, freeCoins: 0, purchasedCoins: 0, isAdmin: true },
@@ -958,7 +964,8 @@ export default function App() {
     );
   else if (!view || !me) content = null;
   // A switched-off game is closed to players; the operator can still look in.
-  else if (pausedGame && me.role !== "admin") content = <GameOff title={switchGameName(pausedGame)} gold={me.gold} onBack={home} />;
+  // Keep an existing scorecard readable even while the dice are paused.
+  else if (pausedGame && me.role !== "admin" && !(pausedGame === "yacht" && view.yacht.status !== "idle")) content = <GameOff title={switchGameName(pausedGame)} gold={me.gold} onBack={home} />;
   else if (play === "kuji") content = <Kuji onBack={home} />;
   else if (path === "/play/catchmind/gallery") content = <CatchmindGallery demo={demo} gold={me.gold} onBack={() => go("/play/catchmind")} />;
   else if (play === "catchmind") content = <Catchmind user={me} demo={demo} onBack={home} />;
@@ -992,6 +999,10 @@ export default function App() {
   else if (play === "bingo") content = <Bingo user={me} demo={demo} previewConfig={demo ? previewAdminStateRef.current.bingo : undefined} onBack={home} onScored={() => void refresh()}
     onSummary={bingo => setData(current => current ? { ...current, bingo } : current)}
     onPreviewChange={(summary, score, ledger) => setPreviewBingoState({ summary, score, ledger })} />;
+  else if (play === "yacht") content = <Yacht key={me.id} user={me} demo={demo} onBack={home} onScored={() => void refresh()}
+    previewEnabled={adminDemo ? previewAdminState.switches.yacht : undefined}
+    onSummary={yacht => setData(current => current?.user.id === me.id ? { ...current, yacht } : current)}
+    onPreviewChange={(summary, score, ledger) => { if (!adminDemo) setPreviewYachtState({ summary, score, ledger }); }} />;
   else if (play === "toilet") content = <Toilet user={me} demo={demo} onBack={home} onScored={() => void refresh()}
     onSummary={toilet => setData(current => current ? { ...current, toilet } : current)}
     onPreviewChange={(summary, score, ledger) => setPreviewToiletState({ summary, score, ledger })} />;
@@ -1114,7 +1125,7 @@ export default function App() {
         attendanceKey={view.attendanceKey}
         gold={me.gold}
         weeklyScore={me.weeklyScore}
-        ledger={demo ? [...previewShop.ledger, ...previewCatchmind.ledger, ...previewClaw.ledger, ...previewFreeThrow.ledger, ...previewSanta.ledger, ...previewSubway.ledger, ...previewExtras.flatMap(extra => extra.ledger), ...(previewVault?.ledger ?? []), ...previewBingoState.ledger, ...previewToiletState.ledger, ...previewStock.ledger, ...previewLedger(previewAttendance.attendance)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : (data?.ledger ?? [])}
+        ledger={demo ? [...previewShop.ledger, ...previewCatchmind.ledger, ...previewClaw.ledger, ...previewFreeThrow.ledger, ...previewSanta.ledger, ...previewSubway.ledger, ...previewExtras.flatMap(extra => extra.ledger), ...(previewVault?.ledger ?? []), ...previewBingoState.ledger, ...previewYachtState.ledger, ...previewToiletState.ledger, ...previewStock.ledger, ...previewLedger(previewAttendance.attendance)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : (data?.ledger ?? [])}
         others={view.players.map((p) => p.username).filter((u) => u !== view.username)}
         tagShopHref={demo ? "#/preview/shop/tag/inventory" : "#/shop/tag/inventory"}
         onBack={home}

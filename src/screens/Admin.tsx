@@ -273,7 +273,7 @@ function ClawPanel({ config, disabled, onSave, onPlay }: { config: AdminClawConf
   </>;
 }
 
-const bingoExplanation = "리더가 빙고를 열 때 AI가 만드는(또는 리더가 직접 적는) 단어 수예요. 모두 그중 25개를 골라 판을 채우니, 적을수록 판이 서로 비슷해지고 많을수록 겹치는 단어가 줄어요.";
+const bingoExplanation = "리더가 빙고를 열 때 AI가 만들거나 리더가 직접 적는 단어 수예요. 그중 25개를 무작위로 뽑아 판을 채워요. 단어가 많을수록 서로 겹치는 단어가 줄어요.";
 function BingoPanel({ config, disabled, onSave }: { config: AdminBingoConfig; disabled: boolean; onSave: Props["onSaveBingo"] }) {
   const [draft, setDraft] = useState(config);
   const [saving, setSaving] = useState(false);
@@ -452,7 +452,7 @@ export function AdminGames({ view, go, mystery, state, loading, error, onReload,
   mystery: boolean;
 }) {
   const displayNameOf = useDisplayNameLookup();
-  const today = gameRows(view.games, view.username, view.catchmind, view.kuji, displayNameOf, view.bingo, view.toilet, view.vault, view.gamesOff);
+  const today = gameRows(view.games, view.username, view.catchmind, view.kuji, displayNameOf, view.bingo, view.toilet, view.vault, view.gamesOff, view.yacht);
   const solo = useSoloRows({ claw: view.claw, freethrow: view.freethrow, santa: view.santa, subway: view.subway, arcade: view.arcade, mystery, gamesOff: view.gamesOff });
   const control = useSwitches(state?.switches, actions.onSaveSwitch);
   const idOf = (path: string | undefined) => path?.replace(/^\/(?:play|game)\//, "") ?? "";
@@ -512,7 +512,7 @@ export function AdminGames({ view, go, mystery, state, loading, error, onReload,
       </AdminRow>
     </section>
     {state && <>
-      <p className="admin-form-note admin-list-note">스위치를 끄면 바로 홈에 "쉬는 중"으로 보이고 새로 시작할 수 없어요. 혼자 하는 게임은 하던 세트까지 마칠 수 있고, 함께 하는 게임(캐치마인드·빙고 플러스·변기 폭파)은 다시 켤 때까지 그 자리에서 멈추고, 다시 켜면 차례 넘기기 10분을 그때부터 다시 세요. 금고 털기는 꺼 둔 동안 열릴 차례였던 금고를 건너뛰어요. 예측 게임은 규칙에서 날짜별로 켜고 꺼요.</p>
+      <p className="admin-form-note admin-list-note">스위치를 끄면 바로 홈에 "쉬는 중"으로 보이고 새로 시작할 수 없어요. 혼자 하는 게임은 하던 세트까지 마칠 수 있고, 함께 하는 게임(캐치마인드·빙고 플러스·야추다이스·변기 폭파)은 다시 켤 때까지 그 자리에서 멈추고, 다시 켜면 차례 넘기기 10분을 그때부터 다시 세요. 금고 털기는 꺼 둔 동안 열릴 차례였던 금고를 건너뛰어요. 예측 게임은 규칙에서 날짜별로 켜고 꺼요.</p>
       <Changes changes={state.changes} />
     </>}
   </div>;

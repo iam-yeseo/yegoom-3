@@ -158,6 +158,9 @@ npm run dev
 
 각 계정의 비밀번호를 터미널에서 입력합니다(12–128자, 화면에 표시되지 않음). 기본 비밀번호는 없습니다. `http://localhost:5173`에서 사용합니다. 계정 생성 없이 로그인 화면의 **먼저 체험해 보기**로 디자인을 확인할 수도 있습니다.
 
+- **야추다이스** 미리보기는 `#/preview/play/yacht`에서 엽니다. 첫 상대의 첫 차례에 10분이 지난 상황을 바로 체험할 수 있습니다. 실제 게임은 2명 이상일 때 활성 플레이어 전원이 참가합니다. 주사위 5개를 최대 3번 굴리고 12개 족보 중 빈칸 하나에 기록합니다. 10분간 조작이 없으면 다른 참가자가 주사위와 남은 기회를 이어받아 원래 차례인 사람의 족보에 기록할 수 있습니다. 운영자 **게임** 탭의 스위치로 일시 정지하고 다시 켜면 10분을 새로 셉니다. [게임 화면](docs/screenshots/yacht-play-390.png) · [운영 스위치](docs/screenshots/yacht-admin-390.png)
+- **빙고 플러스** 미리보기는 `#/preview/play/bingo`에서 엽니다. 단어가 준비되면 **랜덤 채우기**로 25칸을 채웁니다. 시작 전까지 횟수 제한 없이 다시 섞을 수 있습니다. [판 채우기 화면](docs/screenshots/bingo-plus-items-390.png) · [빙고 규칙](docs/plan-bingo.md)
+
 `npm run dev`는 Vite와 로컬 Worker를 함께 실행합니다. 처음에는 정적 파일을 빌드한 뒤 시작합니다. 프런트엔드 변경은 Vite가 바로 반영하고 Worker 변경은 Wrangler가 반영합니다. 로컬 D1은 `.wrangler/state`에 보존되며 Git에서 제외됩니다.
 
 빌드 결과와 서비스 워커를 확인하려면:
@@ -233,7 +236,9 @@ npm run deploy:check             # 원격 배포 없이 Worker 패키징 검사
 | [금고 털기](docs/plan-vault.md) · `src/screens/Vault.tsx`, `src/vault/`, `shared/vault.ts`, `worker/vault.ts` | 하루 두 번 비밀 선택, 금고 잔액 이월과 사건 보고서 |
 | `shared/game-switches.ts`, `worker/game-switches.ts`, `migrations/0047_game_switches.sql` | 운영 화면의 게임별 켜기·끄기: 꺼 둔 게임은 홈에 ‘쉬는 중’으로 보이고 새 판을 받지 않음 |
 | `src/screens/Bingo.tsx`, `src/bingo-preview.ts`, `shared/bingo.ts` | 빙고 화면·서버 없는 미리보기, 줄 계산·차례·등수 정산 |
-| `worker/bingo.ts`, `worker/bingo-ai.ts` | 빙고 판 상태·변경(버전 검사), OpenAI 단어 50개 생성 |
+| `worker/bingo.ts`, `worker/bingo-ai.ts` | 빙고판 무작위 배치 검증·상태 변경, OpenAI 단어 25~100개 생성 |
+| `src/screens/Yacht.tsx`, `src/yacht-preview.ts`, `shared/yacht.ts` | 야추다이스 화면·미리보기, 족보 점수와 차례 계산 |
+| `worker/yacht.ts`, `migrations/0055_yacht.sql` | 주사위·대신 플레이·순위 정산과 판 저장. 배포 전 운영 D1에 0055 적용 필요 |
 | `src/screens/Toilet.tsx`, `src/toilet-preview.ts`, `shared/toilet.ts` | 변기 폭파 화면·서버 없는 미리보기, 판 시간대·순서·확률 |
 | `worker/toilet.ts` | 변기 폭파 판 상태·누르기(누른 횟수 검사)·정산 |
 | `src/components/DrawingCanvas.tsx`, `src/components/ColorPicker.tsx` | 그리기 도구·컬러 피커 |

@@ -1,3 +1,4 @@
+import { ADMIN_LIMITS } from './admin';
 import { BINGO_RULES } from './balance';
 
 // Bingo rules shared by the Worker and the preview (docs/plan-bingo.md). Words
@@ -45,6 +46,36 @@ export function bingoBoardProblem(cells: unknown, words: readonly string[]): str
   if ((cells as string[]).some(cell => !pool.has(cell))) return '단어 목록에 없는 단어가 있어요.';
   if (new Set(cells as string[]).size !== CELLS) return '같은 단어를 두 번 넣을 수 없어요.';
   return null;
+}
+
+/** The lowercase UUID v4 format produced by crypto.randomUUID(). */
+export function validBingoShuffleId(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
+}
+
+/** Reproduce the same draw on the device and in the Worker using only a
+ * shuffle ID, the game's word pool and the identity of the seated player. */
+export async function randomBingoBoard(words: readonly string[], gameId: string, userId: string, shuffleId: string): Promise<string[]> {
+  if (!validBingoShuffleId(shuffleId)) throw new Error('빙고판을 다시 섞어 주세요.');
+  const [min, max] = ADMIN_LIMITS.bingoWords;
+  if (words.length < min || words.length > max) throw new Error(`빙고 단어 수는 ${min}개부터 ${max}개까지 고를 수 있어요.`);
+  const problem = bingoWordsProblem(words, words.length);
+  if (problem) throw new Error(problem);
+  const pool = [...words], encoder = new TextEncoder();
+  let drawn = 0;
+  for (let counter = 0; drawn < CELLS; counter++) {
+    const seed = encoder.encode(JSON.stringify([gameId, userId, shuffleId, counter]));
+    const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', seed));
+    for (const byte of bytes) {
+      const remaining = pool.length - drawn;
+      // Partial Fisher–Yates. Reject the uneven tail before taking the remainder.
+      if (byte >= 256 - (256 % remaining)) continue;
+      const pick = drawn + byte % remaining;
+      [pool[drawn], pool[pick]] = [pool[pick]!, pool[drawn]!];
+      if (++drawn === CELLS) break;
+    }
+  }
+  return pool.slice(0, CELLS);
 }
 
 /** The twelve lines of a board as cell indexes: five rows, five columns, two diagonals. */

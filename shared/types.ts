@@ -1,3 +1,4 @@
+import type { YachtSummary } from './yacht';
 import type { StockHomeSummary } from './stock-types';
 import type { VaultSummary } from './vault';
 import type { ArtKey } from './characters';
@@ -107,6 +108,7 @@ export interface BootstrapResponse {
   /** Curling and penalty home tiles. */
   arcade: { curling: ArcadeSummary; penalty: ArcadeSummary };
   bingo: BingoSummary;
+  yacht: YachtSummary;
   vault: VaultSummary;
   toilet: ToiletSummary;
   /** Today's free uses left; each item's 이용권 count adds them to owned tickets. */
@@ -372,7 +374,8 @@ export interface BingoUnchanged { unchanged: true; version: number; viewerId: st
 export type BingoPollResponse = BingoResponse | BingoUnchanged;
 export type BingoAction = 'create' | 'board' | 'start' | 'call' | 'skip' | 'cancel' | 'item';
 export interface BingoCreateInput { requestId: string; topic: string; lines: number; words?: string[] }
-export interface BingoBoardInput { gameId: string; cells: string[]; items?: BingoItem[] }
+/** With no shuffleId, only the starting items of an existing board can change. */
+export interface BingoBoardInput { gameId: string; shuffleId?: string; items?: BingoItem[] }
 export interface BingoItemInput { gameId: string; expectedVersion: number; item: BingoItem; targetId?: string; row?: number; cells?: number[] }
 export interface BingoCallInput { gameId: string; word: string; expectedVersion?: number }
 export interface BingoSkipInput { gameId: string | null; expectedTurnId: string; expectedVersion?: number }
