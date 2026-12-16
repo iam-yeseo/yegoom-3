@@ -6,7 +6,7 @@ describe('game on/off switches', () => {
   it('lists every game once, with the name the home screen shows', () => {
     expect(new Set(SWITCH_GAMES.map(game => game.id)).size).toBe(SWITCH_GAMES.length);
     expect(SWITCH_GAMES.map(game => game.id)).toEqual(
-      ['catchmind', 'vault', 'bingo', 'toilet', 'kuji', 'bungeo', 'santa', 'subway', 'mystery', 'claw', 'freethrow', 'curling', 'penalty']);
+      ['catchmind', 'vault', 'bingo', 'yacht', 'toilet', 'kuji', 'bungeo', 'santa', 'subway', 'mystery', 'claw', 'freethrow', 'curling', 'penalty']);
     expect(switchGameName('subway')).toBe('초속 0cm');
     expect(switchGameName('bungeo')).toBe('[실험실] 붕어빵 타이쿤');
     // The prediction games keep their own dated switch; the shop and the market are not games here.
@@ -18,6 +18,7 @@ describe('game on/off switches', () => {
       ['/api/claw/play', 'claw'], ['/api/catchmind', 'catchmind'], ['/api/catchmind/rounds/abc/image', 'catchmind'],
       ['/api/arcade/curling/sets', 'curling'], ['/api/arcade/penalty', 'penalty'], ['/api/shop/kuji', 'kuji'],
       ['/api/vault/enter', 'vault'], ['/api/mystery/runs', 'mystery'], ['/play/toilet', 'toilet'], ['/play/vault/2026-12-21:1', 'vault'],
+      ['/api/yacht/roll', 'yacht'], ['/play/yacht', 'yacht'],
       ['/api/bungeo', 'bungeo'], ['/play/bungeo', 'bungeo'],
     ] as const) expect(switchGameForPath(path), path).toBe(game);
     for (const path of ['/api/shop/lotto', '/api/shop', '/api/games/wake/predict', '/api/stock/trade', '/api/admin/game-switches/claw',
@@ -28,6 +29,7 @@ describe('game on/off switches', () => {
     expect(blockedWhileOff('/api/freethrow/sets', 'POST')).toBe('freethrow');
     expect(blockedWhileOff('/api/bingo/create', 'POST')).toBe('bingo');
     expect(blockedWhileOff('/api/bingo/item', 'POST')).toBe('bingo');
+    expect(blockedWhileOff('/api/yacht/takeover', 'POST')).toBe('yacht');
     expect(blockedWhileOff('/api/mystery/runs', 'POST')).toBe('mystery');
     expect(blockedWhileOff('/api/bungeo', 'POST')).toBe('bungeo');
     for (const [path, method] of [

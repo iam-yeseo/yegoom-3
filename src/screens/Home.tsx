@@ -1,3 +1,4 @@
+import type { YachtSummary } from "../../shared/yacht";
 import { vaultClosingTime, type VaultSummary } from "../../shared/vault";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { ATTENDANCE_RULES, attendanceRewardLabel, CATCHMIND_RULES, KUJI_RULES, LOTTO_RULES, NICKNAME_TAG_RULES, PLAY_RULES, SLOT_RULES } from "../../shared/balance";
@@ -69,6 +70,7 @@ export interface HomeData {
   arcade: { curling: ArcadeSummary; penalty: ArcadeSummary };
   vault: VaultSummary;
   bingo: BingoSummary;
+  yacht: YachtSummary;
   toilet: ToiletSummary;
   lottoNotice: LottoNotice | null;
   /** null while the market is not open to players. */
@@ -229,6 +231,17 @@ export function bingoRow(game: BingoSummary, me: string, displayNameOf: DisplayN
   if (game.status === "ended") return { ...row, chip: game.leader?.username === me ? "host" : "done", sub: `「${game.topic}」 ${game.winner?.username === me ? "내가 1등" : `${who(game.winner)} 1등`} · ${next}` };
   return { ...row, chip: !game.leader ? "try" : game.leader.username === me ? "host" : "waiting", sub: next };
 }
+export function yachtRow(game: YachtSummary, me: string, displayNameOf: DisplayNameLookup): GameRow {
+  const row = { path: "/play/yacht", name: "야추다이스", icon: "axolotl" as const, image: { src: "/yacht/tile.webp", tint: "#EEE8FC" }, right: "" };
+  if (!game.enabled) return { ...row, chip: "paused", sub: game.status === "playing" ? `${game.round}라운드 · 족보 보기` : game.status === "ended" ? "최종 순위 확인" : "다시 열리면 시작할 수 있어요" };
+  if (game.status === "idle") return { ...row, chip: "try", sub: "다 같이 주사위를 굴려 봐요" };
+  if (game.status === "ended") return { ...row, chip: "done", sub: "최종 순위 확인 · 새 판 열기", right: game.points ? `+${game.points}점` : "" };
+  const mine = game.controller?.username === me;
+  const who = (player: YachtSummary["turn"]) => player ? honorific(displayNameOf(player.username, player.displayName)) : "친구";
+  const text = game.controller?.id === game.turn?.id ? `${mine ? "내" : who(game.turn)} 차례`
+    : mine ? `${who(game.turn)} 대신 굴리는 중` : `${who(game.controller)}이 대신 굴리는 중`;
+  return { ...row, chip: mine ? "try" : "open", sub: `${game.round}라운드 · ${text}` };
+}
 /** The 변기 폭파 row: whose turn it is in this half day's round, or how it ended. */
 export function toiletRow(game: ToiletSummary, me: string, displayNameOf: DisplayNameLookup): GameRow {
   const row = { path: "/play/toilet", name: "변기 폭파", icon: "monkey" as const, image: { src: "/toilet/tile.webp", tint: "#E3F1FC" }, right: "" };
@@ -244,12 +257,13 @@ export function toiletRow(game: ToiletSummary, me: string, displayNameOf: Displa
   const turn = mine ? "내가 볼일 볼 차례 · " : game.turn ? `${who(game.turn)} 차례 · ` : "";
   return { ...row, chip: mine ? "try" : "open", sub: `${game.label} 판 · ${turn}수위 ${game.pushes}/${game.slots}` };
 }
-export function gameRows(games: GameState[], me: string, catchmind: CatchmindSummary, kuji: KujiSummary | null, displayNameOf: DisplayNameLookup = (username, fallback) => fallback ?? username, bingo?: BingoSummary, toilet?: ToiletSummary, vault?: VaultSummary, gamesOff: readonly string[] = []): GameRow[] {
+export function gameRows(games: GameState[], me: string, catchmind: CatchmindSummary, kuji: KujiSummary | null, displayNameOf: DisplayNameLookup = (username, fallback) => fallback ?? username, bingo?: BingoSummary, toilet?: ToiletSummary, vault?: VaultSummary, gamesOff: readonly string[] = [], yacht?: YachtSummary): GameRow[] {
   const rows: GameRow[] = [
     ...games.map((game) => predictionRow(game, me)),
     catchmindRow(catchmind, me, displayNameOf),
     ...(vault ? [vaultRow(vault)] : []),
     ...(bingo ? [bingoRow(bingo, me, displayNameOf)] : []),
+    ...(yacht ? [yachtRow(yacht, me, displayNameOf)] : []),
     ...(toilet ? [toiletRow(toilet, me, displayNameOf)] : []),
     {
       path: "/play/kuji",
@@ -266,7 +280,7 @@ export function gameRows(games: GameState[], me: string, catchmind: CatchmindSum
 
 export function TodayGames({ data, go }: { data: HomeData; go: Go }) {
   const displayNameOf = useDisplayNameLookup();
-  const rows = gameRows(data.games, data.username, data.catchmind, data.kuji, displayNameOf, data.bingo, data.toilet, data.vault, data.gamesOff);
+  const rows = gameRows(data.games, data.username, data.catchmind, data.kuji, displayNameOf, data.bingo, data.toilet, data.vault, data.gamesOff, data.yacht);
   // Catchmind rounds can span several days; their result is not today's total.
   const earned = data.games.reduce(
     (sum, game) => sum + (game.phase === "revealed" ? game.results.find(result => result.username === data.username)?.score ?? 0 : 0),

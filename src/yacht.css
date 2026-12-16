@@ -1,0 +1,242 @@
+/* A two-column card leaves all twelve choices next to the dice. */
+.yacht-page {
+  --toolbar-height: calc(76px + env(safe-area-inset-top));
+  --toolbar-pad-top: calc(20px + env(safe-area-inset-top));
+  --toolbar-pad-bottom: 14px;
+  --gap: 12px;
+  --cell-height: 47px;
+  --die-size: clamp(42px, 14vw, 66px);
+  background: linear-gradient(180deg, #eee8fc 0, #f7f1fa 260px, var(--cream) 540px);
+  min-height: 100dvh;
+  padding-bottom: 24px;
+  font-variant-numeric: tabular-nums;
+}
+.yacht-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); padding: 0 16px; }
+.yacht-page button:focus-visible { outline-offset: 1px; }
+.yacht-players {
+  position: relative; display: flex; gap: 4px; padding: 6px; overflow-x: auto;
+  scrollbar-width: thin; scrollbar-color: #d9cdf2 transparent;
+}
+.yacht-players button {
+  display: flex; flex: 1 0 28%; min-width: 88px; padding: 8px 6px; gap: 7px;
+  align-items: center; justify-content: center; text-align: left;
+  border-radius: 19px; background: transparent;
+}
+.yacht-players button[aria-pressed="true"] { background: #eee8fc; }
+.yacht-players button.is-turn[aria-pressed="true"] { background: #ffebe5; }
+.yacht-players button > span + span { min-width: 0; display: grid; gap: 1px; }
+.yacht-players small { font-size: 12px; color: var(--muted); font-weight: 700; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.yacht-players strong { font-size: 17px; line-height: 1.2; white-space: nowrap; }
+.yacht-players strong span { margin-left: 2px; font-size: 12px; }
+.yacht-players .is-turn :is(strong, small) { color: #ce5139; }
+.yacht-players .is-turn .avatar { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #ff9b86; }
+
+.yacht-tray, .yacht-card { grid-template-columns: minmax(0, 1fr); }
+.yacht-tray {
+  position: relative; display: grid; gap: 16px; padding: 17px 20px 16px; color: #fff;
+  background:
+    radial-gradient(ellipse 54% 90% at 4% 126%, #ffffff12 99%, transparent 100%),
+    radial-gradient(ellipse 50% 86% at 98% -30%, #ffffff12 99%, transparent 100%),
+    linear-gradient(130deg,#a88be8,#9172dc);
+  border-radius: var(--radius-card);
+  box-shadow: inset 0 -4px 0 #7451bd40, 0 6px 16px #8b67c932;
+}
+.yacht-tray::before {
+  content: ""; position: absolute; inset: 7px 7px 9px; border-radius: 18px;
+  border: 1.5px dashed #ffffff63; pointer-events: none;
+}
+.yacht-tray-head, .yacht-card-head { display: flex; gap: 8px; align-items: center; }
+.yacht-tray h2, .yacht-card h2 { min-width: 0; font-size: 17px; letter-spacing: -.45px; margin-right: auto; }
+.yacht-person { display: flex; justify-content: center; min-width: 0; white-space: nowrap; }
+.yacht-person bdi { overflow: hidden; text-overflow: ellipsis; }
+.yacht-person .yacht-tag { flex-shrink: 1000; white-space: pre; }
+.yacht-person > span { white-space: pre; }
+:is(.yacht-results, .yacht-players) .yacht-person { justify-content: flex-start; }
+.yacht-tray-head > span {
+  background: #7051b881; font-size: 12px; padding: 5px 10px; border-radius: 14px;
+  font-weight: 700; white-space: nowrap; flex-shrink: 0;
+}
+.yacht-tray-head b { color: #fff1aa; }
+.yacht-hint { text-align: center; line-height: 1.45; font-size: 13px; font-weight: 700; }
+.yacht-dice { display: flex; justify-content: space-between; width: 100%; max-width: 416px; margin: 0 auto; padding: 0 0 6px; }
+.yacht-die {
+  position: relative; display: grid; place-items: center; padding: 0; background: transparent;
+  width: min(17.6%, var(--die-size)); aspect-ratio: 1; flex-shrink: 0;
+}
+.yacht-face {
+  color: #57466e; background: linear-gradient(150deg, #fff 45%, #fff9ed);
+  border-radius: 26%; width: 100%; height: 100%; display: grid; place-items: center;
+  box-shadow: inset 0 -2px 3px #efe4d1a6, 0 5px 0 #f3e2cf, 0 7px 0 #6344a351, 0 10px 9px #4c2c9233;
+  transition: transform .18s var(--ease-spring);
+}
+.yacht-face svg { width: 84%; filter: drop-shadow(0 1px 0 #fff); }
+.yacht-die[aria-pressed="true"] .yacht-face {
+  transform: translateY(-4px); color: #fff;
+  background: linear-gradient(145deg, #ffae93, #fb7561 80%);
+  box-shadow: inset 1px 2px 3px #ffd2bb70, 0 5px 0 #d65b51, 0 7px 0 #6344a351, 0 11px 10px #59318b42;
+}
+.yacht-die[aria-pressed="true"] svg { filter: none; }
+.yacht-lock {
+  position: absolute; top: -10px; right: -5px; display: grid; place-items: center;
+  width: 20px; height: 20px; padding: 4px; border-radius: 50%;
+  background: #fff2c4; color: #976210; box-shadow: 0 2px 5px #9b5e4540;
+}
+.yacht-dice.is-empty .yacht-die:nth-child(1) { transform: rotate(-9deg); }
+.yacht-dice.is-empty .yacht-die:nth-child(2) { transform: rotate(6deg); }
+.yacht-dice.is-empty .yacht-die:nth-child(3) .yacht-face { color: var(--coral); }
+.yacht-dice.is-empty .yacht-die:nth-child(4) { transform: rotate(-6deg); }
+.yacht-dice.is-empty .yacht-die:nth-child(5) { transform: rotate(9deg); }
+.yacht-dice.is-rolling [aria-pressed="false"] .yacht-face { animation: yacht-roll 420ms var(--ease-out) both; }
+.yacht-dice.is-rolling :nth-child(even) .yacht-face { animation-delay: 35ms; }
+@keyframes yacht-roll {
+  0% { transform: translateY(0) rotate(0); }
+  42% { transform: translateY(-12px) rotate(165deg) scale(.82); }
+  75% { transform: translateY(2px) rotate(352deg); }
+  90% { transform: translateY(-2px) rotate(365deg); }
+  100% { transform: translateY(0) rotate(360deg); }
+}
+.yacht-card { display: grid; gap: 11px; padding: 15px 12px 13px; }
+.yacht-card-head { padding: 0 4px; }
+.yacht-card-head small { font-size: 11px; color: #7050bd; display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.yacht-card-head i { width: 7px; height: 7px; border-radius: 50%; background: #a18ae8; }
+.yacht-card-head b { flex-shrink: 0; font-size: 13px; background: #fff1e9; border-radius: 14px; padding: 5px 10px; color: #cd513c; }
+.yacht-grid { display: grid; grid-auto-flow: column; grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); grid-template-rows: repeat(6, auto); gap: 5px 7px; }
+.yacht-cell {
+  min-height: var(--cell-height); padding: 5px 10px; display: flex; align-items: center; gap: 8px;
+  background: #f9f6f2; border-radius: 13px; text-align: left;
+}
+.yacht-cell-label { min-width: 0; display: grid; gap: 1px; margin-right: auto; line-height: 1.23; }
+.yacht-cell-label strong { font-size: 13.5px; letter-spacing: -.4px; }
+.yacht-cell-label small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #736a7a; font-size: 11px; letter-spacing: -.25px; }
+.yacht-cell b { font-size: 17px; color: #897e90; }
+.yacht-mini-die, .yacht-category-icon { width: 21px; height: 21px; flex-shrink: 0; }
+.yacht-mini-die {
+  display: grid; place-items: center; background: #ad95ed; color: white;
+  box-shadow: 0 1.5px 0 #9376db; border-radius: 6px;
+}
+.yacht-mini-die svg { width: 90%; }
+.yacht-category-icon { filter: drop-shadow(0 1.5px 0 #7e594024); }
+.yacht-cell.is-filled { background: #e8f6ef; }
+.yacht-cell.is-filled b { color: #237558; }
+.yacht-cell.is-possible { background: #f1ecff; }
+.yacht-cell.is-possible b { color: #7556c4; }
+.yacht-cell[aria-pressed="true"] { background: #ffebe3; box-shadow: inset 0 0 0 2px #f47c66; }
+.yacht-cell[aria-pressed="true"] b { color: #cc4b37; }
+@media (hover: hover) {
+  .yacht-cell:enabled:hover { box-shadow: inset 0 0 0 2px #f99a88; }
+  .yacht-die:enabled:hover .yacht-face { translate: 0 -2px; }
+}
+.yacht-bonus { display: flex; gap: 7px; align-items: center; padding: 0 3px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.yacht-bonus strong { color: var(--text); }
+.yacht-bonus strong span { color: var(--muted); }
+.yacht-meter { height: 8px; background: #f4eee7; border-radius: 6px; flex: 1; }
+.yacht-meter i { display: block; height: 100%; border-radius: inherit; background: #ffd15c; transition: width .3s var(--ease-out); }
+.yacht-bonus b { color: #916409; background: #fff3c8; padding: 4px 7px; border-radius: 10px; font-size: 11.5px; }
+.yacht-bonus.is-earned b { background: #ffe07c; color: #765401; }
+
+.yacht-roll > svg { border: 2px solid currentColor; border-radius: 6px; width: 21px; height: 21px; transform: rotate(-12deg); }
+.yacht-roll > span { border-radius: 14px; padding: 5px 9px; font-size: 12px; background: #ca493663; }
+.yacht-confirm { display: grid; grid-template-columns: 24% 1fr; gap: 8px; }
+.yacht-wait, .yacht-error { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.yacht-note, .yacht-error, .yacht-wait { padding: 12px 16px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+.yacht-note { text-align: center; }
+.yacht-wait { min-height: 56px; }
+.yacht-wait b { min-width: 0; font-size: 14px; color: var(--text); }
+.yacht-wait > span { flex-shrink: 0; }
+.yacht-wait strong { color: #7556c4; }
+.yacht-error { color: #bc4936; }
+.yacht-error button { flex-shrink: 0; }
+.yacht-results { list-style: none; display: grid; gap: 6px; margin: 0; padding: 0; }
+.yacht-results li { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.yacht-results strong { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.yacht-results b { border-radius: 12px; font-size: 12px; background: #fff3; padding: 4px 9px; }
+.yacht-results li:first-child b { color: #8f6104; background: #fff3c8; }
+.yacht-results small { font-size: 12px; }
+.yacht-last { display: flex; align-items: baseline; gap: 10px; padding: 2px 6px; font-size: 12.5px; color: var(--muted); line-height: 1.55; }
+.yacht-last b { color: #594f5c; flex: none; }
+.yacht-rules { font-size: 13px; line-height: 1.6; padding: 14px 16px; }
+.yacht-rules summary { font-weight: 800; cursor: pointer; }
+.yacht-rules ol { margin-bottom: 0; padding-left: 20px; }
+.yacht-rules li + li { margin-top: 6px; }
+
+/* Short phones keep the dice, all twelve rows and the action in one view. */
+@media (max-height: 825px), (min-width: 600px) and (max-height: 880px) {
+  .yacht-page {
+    --toolbar-height: calc(62px + env(safe-area-inset-top));
+    --toolbar-pad-top: calc(12px + env(safe-area-inset-top));
+    --toolbar-pad-bottom: 10px;
+    --gap: 9px; --cell-height: 42px; --die-size: min(13vw, 55px);
+  }
+  .yacht-players button { padding-block: 5px; }
+  .yacht-tray { gap: 12px; padding-block: 13px; }
+  .yacht-card { gap: 8px; padding-block: 11px; }
+  .yacht-cell { padding-block: 4px; }
+  .yacht-body :is(.primary-button, .secondary-button) { height: 50px; }
+  .yacht-wait { min-height: 50px; }
+}
+@media (max-height: 725px), (min-width: 600px) and (max-height: 770px) {
+  .yacht-page {
+    --toolbar-height: calc(56px + env(safe-area-inset-top));
+    --toolbar-pad-top: calc(8px + env(safe-area-inset-top));
+    --toolbar-pad-bottom: 8px;
+    --gap: 7px; --cell-height: 37px; --die-size: 46px;
+  }
+  .yacht-players { padding-block: 4px; }
+  .yacht-players button { padding-block: 4px; }
+  .yacht-tray { gap: 12px; padding-block: 12px; }
+  .yacht-lock { top: -7px; }
+  .yacht-card { padding-block: 10px; gap: 6px; }
+  .yacht-grid { row-gap: 4px; }
+  .yacht-cell { padding-block: 2px; }
+  .yacht-cell-label { line-height: 1.13; }
+  .yacht-body :is(.primary-button, .secondary-button) { height: 46px; }
+  .yacht-wait { min-height: 46px; }
+}
+@media (max-height: 650px), (min-width: 600px) and (max-height: 700px) {
+  .yacht-page {
+    --toolbar-height: calc(50px + env(safe-area-inset-top));
+    --toolbar-pad-top: calc(5px + env(safe-area-inset-top));
+    --toolbar-pad-bottom: 5px;
+    --gap: 6px; --cell-height: clamp(29px, 5.3dvh, 34px); --die-size: 42px;
+  }
+  .yacht-players { padding-block: 3px; }
+  .yacht-players button { padding-block: 3px; }
+  .yacht-players .avatar { scale: .85; }
+  .yacht-tray { padding-block: 10px; gap: 10px; }
+  .yacht-lock { top: -7px; width: 17px; height: 17px; padding: 3px; }
+  .yacht-tray::before { inset: 4px 4px 6px; }
+  .yacht-tray-head > span, .yacht-card-head b, .yacht-bonus b { padding-block: 2px; }
+  .yacht-grid { row-gap: 3px; }
+  .yacht-card { padding-block: 8px; gap: 5px; }
+  .yacht-cell { border-radius: 10px; padding-block: 1px; }
+  .yacht-cell-label { line-height: 1.07; gap: 0; }
+  .yacht-cell-label strong { font-size: 12.5px; }
+  .yacht-cell-label small { font-size: 10px; }
+  .yacht-hint { font-size: 12px; }
+}
+@media (max-width: 380px) {
+  .yacht-body { padding-inline: 12px; }
+  .yacht-grid { column-gap: 5px; }
+  .yacht-cell { gap: 6px; padding-inline: 7px; }
+  .yacht-card { padding-inline: 10px; }
+  .yacht-tray { padding-inline: 16px; }
+  .yacht-hint { font-size: 12px; }
+  .yacht-players button { gap: 5px; min-width: 82px; }
+}
+@media (max-width: 350px) {
+  .yacht-body { padding-inline: 9px; }
+  .yacht-players button { padding-inline: 3px; }
+  .yacht-cell { gap: 4px; padding-inline: 5px; }
+  .yacht-mini-die, .yacht-category-icon { width: 17px; height: 17px; }
+  .yacht-cell-label strong { font-size: 12px; }
+  .yacht-cell-label small { font-size: 10px; }
+  .yacht-cell b { font-size: 15px; }
+  .yacht-hint { font-size: 11.5px; }
+  .yacht-card-head { gap: 5px; }
+  .yacht-tray h2, .yacht-card h2, .yacht-confirm .primary-button { font-size: 15px; }
+  .yacht-bonus { font-size: 11px; }
+  .yacht-players strong { font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .yacht-face, .yacht-meter i { transition: none; animation: none; }
+}

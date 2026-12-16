@@ -47,7 +47,9 @@ const preserved = ['users', 'sessions', 'd1_migrations', 'claw_config', 'user_ph
   // The operator's game on/off switches (0047).
   'game_switches', 'operation_settings',
   // Lab checkpoints and per-slot reports (0048).
-  'bungeo_shops', 'bungeo_runs'];
+  'bungeo_shops', 'bungeo_runs',
+  // 야추다이스 shared game (0055).
+  'yacht_state'];
 const appendOnly = ['ledger_no_update', 'ledger_no_delete', 'inventory_no_update', 'inventory_no_delete'];
 const now = Date.parse('2026-11-02T00:00:00Z');
 const token = 'ca'.repeat(32);

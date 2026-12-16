@@ -372,6 +372,7 @@ describe('achievement checks by activity', () => {
     expect(achievementScopesFor('/api/freethrow/finish')).toEqual(['freethrow']);
     expect(achievementScopesFor('/api/stock/trade')).toEqual(['stock-trade', 'stock-market']);
     expect(achievementScopesFor('/api/santa/finish')).toEqual([]);
+    for (const action of ['start', 'roll', 'hold', 'takeover', 'score']) expect(achievementScopesFor('/api/yacht/' + action)).toEqual([]);
     for (const action of ['runs', 'actions', 'keep']) expect(achievementScopesFor('/api/mystery/' + action)).toEqual([]);
     // Only the trade and the unknown path can reach the stock facts.
     for (const path of ['/api/me/attendance', '/api/me/profile', '/api/me/photo', '/api/me/character', '/api/shop/kuji', '/api/shop/lotto', '/api/shop/speetto', '/api/shop/slot',

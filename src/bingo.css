@@ -20,8 +20,7 @@
 .bingo-field textarea { resize: vertical; line-height: 1.5; }
 .bingo-field input:focus, .bingo-field textarea:focus { outline: none; border-color: #f47c66; }
 .bingo-card .text-button { justify-self: center; }
-.bingo-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.bingo-actions .secondary-button { height: 46px; font-size: 14px; }
+.bingo-shuffle.secondary-button { height: 48px; gap: 6px; }
 
 .bingo-board { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
 .bingo-cell {
@@ -41,10 +40,7 @@ button.bingo-cell { touch-action: manipulation; }
 .bingo-board.is-small .bingo-cell { border-radius: 8px; padding: 2px; font-size: 10px; }
 
 .bingo-pool { display: flex; flex-wrap: wrap; gap: 6px; }
-.bingo-word { border: 0; border-radius: 999px; padding: 7px 12px; background: #eee8fc; color: #5a43a3; font: inherit; font-size: 13px; font-weight: 700; touch-action: manipulation; }
-.bingo-word:disabled { background: #f3eee8; color: #b9b0bd; }
-.bingo-word[aria-pressed="true"] { text-decoration: line-through; }
-.bingo-pool.is-called .bingo-word { background: #ffe1d9; color: #c7705f; }
+.bingo-word { border-radius: 999px; padding: 7px 12px; background: #ffe1d9; color: #c7705f; font-size: 13px; font-weight: 700; }
 
 .bingo-seats { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .bingo-seats li { display: flex; align-items: center; gap: 10px; }

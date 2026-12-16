@@ -11,7 +11,8 @@ async function enter(page: Page, first: string, second: string) {
   await page.goto('/#/preview/play/bingo');
   await page.getByPlaceholder(/분식집/).fill('분식집 메뉴');
   await button(page, /AI로 단어/).click();
-  await button(page, '자동으로 채우기').click();
+  await button(page, '랜덤 채우기').click();
+  await expect(button(page, '다시 섞기')).toBeEnabled();
   const choices = page.getByRole('region', { name: '시작 아이템' }).getByRole('button');
   await expect(choices).toHaveCount(8);
   await expect.poll(() => choices.locator('img').evaluateAll(images => new Set(images

@@ -186,6 +186,15 @@ export const BINGO_RULES = {
   /** The word list is written by OpenAI (worker/bingo-ai.ts); the daily cap is shared with stock news. */
   ai: { reasoningEffort: 'low' as const, maxTokens: 4000, timeoutMs: 45_000 },
 } as const;
+/** 야추다이스. A stalled turn keeps its dice and scorecard when another
+ * participant takes the controls. Only the final standings pay ranking points. */
+export const YACHT_RULES = {
+  minPlayers: 2, dice: 5, rolls: 3,
+  bonusThreshold: 63, bonus: 35, smallStraight: 15, largeStraight: 30, yacht: 50,
+  rankScores: [5, 3, 1],
+  skipAfterMs: 10 * 60 * 1000,
+  pollIntervalMs: 5000, idlePollIntervalMs: 10000,
+} as const;
 /** 변기 폭파 (docs/plan-toilet.md): twice a day (오전 00:00–12:00, 오후 12:00–23:50
  * KST) every active player takes turns adding to the toilet until it bursts on
  * someone. A round has players × slotsPerPlayer pushes and bursts on exactly one
