@@ -4,7 +4,7 @@ import {
 } from "three";
 import { SUBWAY_WORLD, type SubwayCourse } from "../../shared/subway-engine";
 import { LINE_COLORS } from "./art";
-import { painted, randomSequence } from "./scenery";
+import { painted, randomSequence, signFont } from "./scenery";
 
 const PALETTE = {
   // Powder-coated steel, ceiling lamps and stone under the canopy.
@@ -17,7 +17,6 @@ const PALETTE = {
 };
 const HALF_PI = Math.PI / 2;
 const FRAME = "#28343e", ALLOY = "#bcc6c9";
-const FONT = '"Pretendard Variable", Pretendard, system-ui, sans-serif';
 
 type Paint = (ctx: CanvasRenderingContext2D) => void;
 
@@ -63,9 +62,9 @@ function stationName(course: SubwayCourse, line: string) {
     ctx.fillStyle = line; ctx.fillRect(0, 125, 512, 19);
     ctx.beginPath(); ctx.arc(64, 63, 46, 0, Math.PI * 2); ctx.fill();
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillStyle = "#ffffff"; ctx.font = `800 60px ${FONT}`;
+    ctx.fillStyle = "#ffffff"; ctx.font = signFont(60);
     ctx.fillText(String(course.line + 1), 64, 66);
-    ctx.fillStyle = "#132331"; ctx.font = `800 82px ${FONT}`;
+    ctx.fillStyle = "#132331"; ctx.font = signFont(82);
     ctx.fillText(`${course.station}역`, 310, 67, 350);
   });
 }
@@ -92,7 +91,7 @@ function screenGlass(repeats: number, light: string) {
     }
     for (const x of [228, 268]) {
       ctx.fillStyle = "#ffbf2e"; ctx.fillRect(x, 126, 16, 16);
-      ctx.fillStyle = "#383228"; ctx.font = `900 14px ${FONT}`; ctx.fillText("!", x + 6, 139);
+      ctx.fillStyle = "#383228"; ctx.font = signFont(14); ctx.fillText("!", x + 6, 139);
     }
   }, repeats, 1, true);
 }

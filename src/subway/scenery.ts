@@ -5,6 +5,8 @@ import {
 import { SUBWAY_WORLD, type SubwayCourse } from "../../shared/subway-engine";
 
 export type Point = [number, number, number];
+// Canvas textures don't inherit the typeface of the play screen.
+export const signFont = (size: number) => `800 ${size}px ${getComputedStyle(document.documentElement).fontFamily}`;
 export type Surface = number | Material;
 type Instance = { transform: Matrix4; color?: number };
 

@@ -29,6 +29,8 @@ export function stopCopy(kind: SubwayKind, errorCm: number): { title: string; de
   return errorCm > 0 ? { title: "한참 지나쳤어요", detail: "정지선이 저 뒤에서 손을 흔들어요. 작별 인사는 아직 이른데요." }
     : { title: "한참 못 미쳤어요", detail: "여기서 내리시면 선로예요. 다들 조금만 더 걸어 주세요." };
 }
+const stopArt = (kind: SubwayKind, errorCm: number) =>
+  kind === "pass" || Math.abs(errorCm) > 300 ? SUBWAY_ART.resultOops : Math.abs(errorCm) <= 10 ? SUBWAY_ART.resultPerfect : SUBWAY_ART.resultGood;
 const gradeText = (grade: number) => (grade > 0 ? `오르막 ${grade}‰` : grade < 0 ? `내리막 ${-grade}‰` : "평지");
 const areaText = (course: SubwayCourse) => course.route.underground ? "지하" : "지상";
 
@@ -207,11 +209,11 @@ export function Subway({ user, onBack, demo = false, transact, onSummary, onPrev
       }}
       onStartError={message => { setPlaying(null); setStarting(false); setLoadError(message); }}
       onStop={(outcome, inputs) => { if (confirmedRun.current) stopped(confirmedRun.current, outcome, inputs); }} onFinish={() => setRevealed(true)} onQuit={quit} />}
-    {result && revealed && copy && <ResultDialog title={copy.title}
+    {result && revealed && copy && <ResultDialog title={copy.title} art={stopArt(result.kind, result.errorCm)}
       lines={<>
-        {playing && <RouteHero course={playing.course} />}
         <strong>{result.kind === "pass" ? "" : `정지위치 ${subwayErrorLabel(result.errorCm)} · `}+{result.gold.toLocaleString("ko-KR")}G</strong>
         <span>{copy.detail}</span>
+        {playing && <RouteHero course={playing.course} />}
       </>}
       status={result.status} message={result.message} onRetry={() => pending.current && void send(pending.current)}
       onClose={() => { setResult(null); setPlaying(null); }} />}
@@ -277,7 +279,11 @@ function SubwayPlay({ course, effects, onReady, onStarted, onStartError, onStop,
     let runtime: SubwayController | undefined;
     async function prepare() {
       try {
-        const { SubwayController } = await import("../subway/controller");
+        // Station and track signs are painted once when the 3D scene is built.
+        const [{ SubwayController }] = await Promise.all([
+          import("../subway/controller"),
+          document.fonts?.load("800 17px TmoneyRoundWind").catch(() => undefined),
+        ]);
         if (!live) return;
         runtime = new SubwayController(canvas.current!, course, effects, {
           onState: next => { setMode(next.mode); setNotch(next.forced ? EB_NOTCH : next.notch); setForced(next.forced); },
@@ -338,7 +344,7 @@ function SubwayPlay({ course, effects, onReady, onStarted, onStartError, onStop,
   });
   const driving = mode === "running" && !forced;
   const ended = mode === "stopped" || mode === "done";
-  return <PlayShell label="초속 0cm" theme={{ background: "radial-gradient(ellipse at 50% 90%, #23303b, #0a1016 80%)" }} onClose={askQuit}
+  return <PlayShell label="초속 0cm" theme={{ background: "#dce9f7", text: "var(--text)", tone: "light" }} onClose={askQuit}
     top={<div className="subway-top">
       <LineNumber course={course} />
       <div className="subway-destination">
@@ -363,17 +369,14 @@ function SubwayPlay({ course, effects, onReady, onStarted, onStartError, onStop,
         <small>{outcome.kind === "pass" ? "역을 지나쳤어요" : outcome.kind === "late" ? "비상제동으로 정차" : "정차"}</small>
         <strong>{outcome.kind === "pass" ? "무정차 통과" : `정지위치 ${subwayErrorLabel(outcome.errorCm)}`}</strong>
       </div>}
-      <div className={`subway-desk ${ended && outcome?.kind !== "pass" ? "is-away" : ""}`}>
-        <img src={SUBWAY_ART.cab} alt="" />
-        <div className="subway-lcd">
-          <div className="subway-gauge"><small>속도</small><span><b ref={speed}>{course.speedKmh}</b> km/h</span></div>
-          <div className="subway-gauge is-wide"><small ref={distanceLabel}>정지위치까지</small><span><b ref={distance}>{course.distance}</b> m</span></div>
-          <div className="subway-pressure" aria-hidden="true">제동압<span><i ref={brake} /></span><b>{SUBWAY_NOTCHES[notch]}</b></div>
-        </div>
-      </div>
       {mode === "idle" && <div className="subway-banner" role="status">열차 준비 중…</div>}
     </> }}
     bottom={<div className="subway-controls">
+      <div className="subway-desk card">
+        <div className="subway-gauge"><small>속도</small><span><b ref={speed}>{course.speedKmh}</b> km/h</span></div>
+        <div className="subway-gauge"><small ref={distanceLabel}>정지위치까지</small><span><b ref={distance}>{course.distance}</b> m</span></div>
+        <div className="subway-pressure" aria-hidden="true">제동압<span><i ref={brake} /></span><b>{SUBWAY_NOTCHES[notch]}</b></div>
+      </div>
       <div className="subway-notches" role="group" aria-label="제동 단수">
         {SUBWAY_NOTCHES.map((label, index) => <button key={label} type="button" disabled={!driving} aria-pressed={index === notch}
           aria-keyshortcuts={index === EB_NOTCH ? "Space" : undefined}
@@ -381,8 +384,8 @@ function SubwayPlay({ course, effects, onReady, onStarted, onStartError, onStop,
           {...press(at => controller.current?.setNotch(index, at))}>{label}</button>)}
       </div>
       <div className="subway-steps">
-        <button type="button" className="subway-step" disabled={!driving || notch === 0} aria-label="제동 한 단 풀기" aria-keyshortcuts="ArrowDown" {...press(at => controller.current?.stepNotch(-1, at))}>풀기</button>
-        <button type="button" className="subway-step is-brake" disabled={!driving || notch === EB_NOTCH} aria-label="제동 한 단 강하게" aria-keyshortcuts="ArrowUp" {...press(at => controller.current?.stepNotch(1, at))}>제동</button>
+        <button type="button" className="subway-step secondary-button" disabled={!driving || notch === 0} aria-label="제동 한 단 풀기" aria-keyshortcuts="ArrowDown" {...press(at => controller.current?.stepNotch(-1, at))}>풀기</button>
+        <button type="button" className="subway-step primary-button" disabled={!driving || notch === EB_NOTCH} aria-label="제동 한 단 강하게" aria-keyshortcuts="ArrowUp" {...press(at => controller.current?.stepNotch(1, at))}>제동</button>
       </div>
     </div>}>
     {confirming && <QuitDialog title="운행을 그만둘까요?" detail="지금 나가면 이번 운행은 미완료로 끝나요. 골드를 받지 못하고, 같은 열차로 다시 출발할 수 없어요."
@@ -394,16 +397,16 @@ function LineNumber({ course }: { course: SubwayCourse }) {
   return <span role="img" className="subway-line" style={{ backgroundColor: LINE_COLORS[course.line] }} aria-label={`${course.line + 1}호선`}>{course.line + 1}</span>;
 }
 
-function RouteHero({ course, when, reward }: { course: SubwayCourse; when?: string; reward?: boolean }) {
+function RouteHero({ course, when, reward, icon = SUBWAY_ART.tile }: { course: SubwayCourse; when?: string; reward?: boolean; icon?: string }) {
   return <div className="subway-hero">
-    <img src={routeImage(course.route.id)} alt="" />
-    {when && <div className="subway-departure">
-      <b>{when} 열차</b>
-      {reward && <small>최대 {tiers[0].gold.toLocaleString("ko-KR")}G</small>}
-    </div>}
     <div className="subway-station">
-      <LineNumber course={course} />
-      <div><b>{course.station}역</b><small>{areaText(course)} · {course.route.title}</small></div>
+      {when ? <img className="subway-icon" src={icon} alt="" /> : <LineNumber course={course} />}
+      <div><b>{course.station}역</b><small>{when && `${course.line + 1}호선 · `}{areaText(course)} · {course.route.title}</small></div>
+      {when && <b className="pill sky">{when} 열차</b>}
+    </div>
+    <div className="subway-picture">
+      <img src={routeImage(course.route.id)} alt="" />
+      {reward && <small className="pill yellow">최대 {tiers[0].gold.toLocaleString("ko-KR")}G</small>}
     </div>
   </div>;
 }
@@ -442,8 +445,10 @@ function RoutePreviews({ state }: { state: SubwayState }) {
       {routes.map(course => <button type="button" key={course.route.id} data-route={course.route.id}
         className="subway-preview-button" onClick={() => setPreview(course)} aria-haspopup="dialog"
         aria-label={`${when(course)} ${course.station}역 ${areaText(course)} ${course.route.title} 미리 보기`}>
-        <img src={routeImage(course.route.id)} loading="lazy" alt="" />
-        <small>{when(course)}</small>
+        <span className="subway-picture">
+          <img src={routeImage(course.route.id)} loading="lazy" alt="" />
+          <small>{when(course)}</small>
+        </span>
         <b>{course.station}역</b>
       </button>)}
     </div>
@@ -480,7 +485,7 @@ function RunPanel({ recovering, state, admin, unfinished, starting, error, onSta
   else if (run && run.completed && run.kind && run.errorCm !== null) {
     const copy = stopCopy(run.kind, run.errorCm);
     body = <>
-      <RouteHero course={scheduledCourse(state, run.slot)} when={subwayHour(run.slotStart, state.serverNow)} />
+      <RouteHero course={scheduledCourse(state, run.slot)} when={subwayHour(run.slotStart, state.serverNow)} icon={stopArt(run.kind, run.errorCm)} />
       <div className="subway-head is-done"><strong>{run.kind === "pass" ? "무정차 통과" : `정지위치 ${subwayErrorLabel(run.errorCm)}`}</strong>
         <small>{copy.title} · +{run.gold.toLocaleString("ko-KR")}G 받았어요</small></div>
       <NextRun state={state} />

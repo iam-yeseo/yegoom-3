@@ -20,7 +20,7 @@ async function login(page: Page, ip: string) {
 }
 
 async function expectPicture(panel: Locator, route: SubwayRoute) {
-  const picture = panel.locator('.subway-hero img');
+  const picture = panel.locator('.subway-hero .subway-picture img');
   await expect(picture).toHaveAttribute('src', `/subway/routes/${route.id}.webp`);
   await expect(picture).toBeVisible();
   await picture.evaluate((image: HTMLImageElement) => image.decode());
@@ -78,6 +78,22 @@ test('subway: preview all six routes across midnight without consuming or changi
   await expectCabFrame(page, '지상', current);
 });
 
+test('subway: the longest station name fits on narrow screens at the large font setting', async ({ page }) => {
+  await page.route('**/api/**', route => route.abort());
+  await page.addInitScript(() => localStorage.setItem('yegoom3:font-size', 'large'));
+  await page.clock.setFixedTime(new Date('2026-10-30T11:20:00+09:00'));
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/#/preview/play/subway');
+  await page.getByRole('button', { name: /출발하기/ }).click();
+  const name = page.locator('.subway-destination strong');
+  await expect(name).toHaveText('을지로삼가요역');
+  await page.evaluate(() => document.fonts.ready);
+  for (const [width, height] of [[320, 568], [568, 320]] as const) {
+    await page.setViewportSize({ width, height });
+    expect(await name.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+});
+
 test('subway preview: the cab view and the brake handle fit any screen, and the handle answers buttons and the up and down arrow keys', async ({ page }) => {
   await page.route('**/api/**', route => route.abort());
   // The preview keeps time by the device's clock. Held at 09:20 KST, the run
@@ -89,10 +105,12 @@ test('subway preview: the cab view and the brake handle fit any screen, and the 
   await page.goto('/#/preview');
   const tile = page.locator('.solo-tile', { hasText: '초속 0cm' });
   await expect(tile).toContainText('지금 운행할 수 있어요');
+  await expect(tile.locator('img')).toHaveAttribute('src', '/subway/tile.webp');
   await tile.click();
   await expect(page).toHaveURL(/#\/preview\/play\/subway$/);
   await expect(page.locator('.subway-course')).toContainText('km/h');
   await expectPicture(page.locator('.subway-run'), current);
+  await expect(page.locator('.subway-icon')).toHaveAttribute('src', '/subway/tile.webp');
   await mkdir('docs/screenshots', { recursive: true });
   await page.screenshot({ path: 'docs/screenshots/subway-lobby-390.png', fullPage: true });
   await page.getByRole('button', { name: /출발하기/ }).click();
@@ -103,7 +121,12 @@ test('subway preview: the cab view and the brake handle fit any screen, and the 
   await expect(notch(page, 'N')).toHaveAttribute('aria-pressed', 'true');
   await expectCabFrame(page, '지하', current);
   const controls = page.locator('.subway-controls');
-  for (const [width, height] of [[390, 844], [390, 600], [1280, 720]] as const) {
+  await expect(shell(page)).toHaveAttribute('data-tone', 'light');
+  const appFont = await page.locator('html').evaluate(el => getComputedStyle(el).fontFamily);
+  for (const element of [page.locator('.subway-destination strong'), controls.locator('.subway-gauge b').first(), notch(page, 'B3'), controls.locator('.primary-button')]) {
+    await expect(element).toHaveCSS('font-family', appFont);
+  }
+  for (const [width, height] of [[320, 568], [390, 844], [390, 600], [568, 320], [1280, 720]] as const) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(150);
     const view = (await page.locator('.subway-canvas').boundingBox())!;
@@ -140,12 +163,14 @@ test('subway preview: the cab view and the brake handle fit any screen, and the 
   const result = page.locator('.play-result-dialog');
   await expect(result).toContainText('+50G', { timeout: 10_000 });
   await expect(result).toContainText('기록했어요');
+  await expect(result.locator('.play-result-art')).toHaveAttribute('src', '/subway/result-oops.webp');
   await expectPicture(result, current);
-  await page.screenshot({ path: 'docs/screenshots/subway-result-390.png' });
+  await page.screenshot({ path: 'docs/screenshots/subway-result-390.png', animations: 'disabled' });
   await result.getByRole('button', { name: '확인' }).click();
   await expect(shell(page)).toHaveCount(0);
   await expect(page.locator('.subway-run')).toContainText('정지위치');
   await expect(page.locator('.subway-run')).toContainText('다음 열차');
+  await expect(page.locator('.subway-icon')).toHaveAttribute('src', '/subway/result-oops.webp');
   await expect(page.getByRole('button', { name: /출발하기/ })).toHaveCount(0);
 });
 

@@ -1,5 +1,5 @@
 import { MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial } from "three";
-import { painted, type Scenery } from "./scenery";
+import { painted, signFont, type Scenery } from "./scenery";
 
 // Eight 625 mm sleeper bays. Bake small fastening plates and contact shadows
 // into the ballast rather than submitting thousands of individual fasteners.
@@ -75,7 +75,7 @@ export function buildTrack(world: Scenery) {
       ctx.fillStyle = stop ? "#ffdc42" : "#fcfff9"; ctx.fillRect(-59, -59, 118, 118);
       ctx.rotate(-Math.PI / 4);
       ctx.fillStyle = "#14171b"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.font = '900 51px "Pretendard Variable", system-ui, sans-serif';
+      ctx.font = signFont(51);
       ctx.fillText(stop ? "정지" : String(distance), 0, 3, 114);
     });
     const size = stop ? 1.1 : 0.84, y = stop ? 2.26 : 1.61;
