@@ -69,7 +69,7 @@ describe('PWA push delivery and notification taps', () => {
     const text = { title: '야추다이스 · 내 차례예요', body: '주사위를 굴려 주세요.', link: '#/play/yacht', tag: 'yacht' };
     await sw.push(JSON.stringify({ ...text, icon: 'https://other.test/icon.png' }));
     expect(sw.showNotification).toHaveBeenCalledExactlyOnceWith(text.title, {
-      body: text.body, icon: '/icons/icon-192.png', data: { link: text.link }, tag: text.tag,
+      body: text.body, icon: '/icons/icon-192.png', data: { link: text.link }, tag: text.tag, renotify: true,
     });
     expect(app.postMessage).not.toHaveBeenCalled();
     expect(sw.openWindow).not.toHaveBeenCalled();
@@ -83,6 +83,9 @@ describe('PWA push delivery and notification taps', () => {
       expect(title).toBeTruthy();
       expect(options.body).toBeTruthy();
       expect(options.data).toEqual({ link: '#/notifications' });
+      // Chrome throws for renotify without a tag, which would hide the alert.
+      expect(options).not.toHaveProperty('renotify');
+      expect(options).not.toHaveProperty('tag');
     }
   });
 

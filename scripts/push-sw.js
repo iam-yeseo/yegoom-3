@@ -21,9 +21,11 @@ self.addEventListener('push', event => {
   try { message = event.data?.json(); } catch { /* Show the generic message below. */ }
   const title = typeof message?.title === 'string' ? message.title.trim() : '';
   const body = typeof message?.body === 'string' ? message.body.trim() : '';
+  // A turn replaces the earlier notice for the same game. Chrome replaces a
+  // tag silently unless asked to alert again, and rejects renotify without one.
   event.waitUntil(self.registration.showNotification(title || '예굼방 아케이드', {
     body: body || '새 알림이 있어요.', icon: '/icons/icon-192.png', data: { link: pushLink(message?.link) },
-    ...(typeof message?.tag === 'string' && message.tag && { tag: message.tag }),
+    ...(typeof message?.tag === 'string' && message.tag && { tag: message.tag, renotify: true }),
   }));
 });
 
