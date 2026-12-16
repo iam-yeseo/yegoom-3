@@ -12,6 +12,8 @@ npm run launch:profiles:preflight:remote
 
 초기화는 `announcements`, `luck_photos`까지 지우고 `user_photos`와 사용자 프로필·사진 버전은 보존한다. `0007`까지 적용된 최신 배포와 같은 리비전에서 실행한다.
 
+이 도구는 런칭 이후 추가된 기능의 기록을 모두 지우지 않으므로 현재 서비스의 전체 초기화에 사용하지 않는다. `0056_web_push.sql`의 계정별 푸시 설정(`push_preferences`), 기기별 구독(`push_subscriptions`), 발송 대기 기록(`push_queue`)도 로그인 세션과 앱 안 알림처럼 그대로 남는다.
+
 1. 플레이어가 접속하지 않는 런칭 전 시간에 시작하고, 검증을 마칠 때까지 앱을 열거나 출석·구매 요청을 보내지 않는다. 인증된 Cloudflare 운영자 계정과 레포의 `yegoom-db` 설정을 확인한다. 백업 지점을 조회해 출력된 **bookmark를 별도로 메모**한다.
 
    ```bash

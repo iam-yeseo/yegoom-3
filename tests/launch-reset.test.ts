@@ -10,6 +10,7 @@ import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ATTENDANCE_RULES, CLAW_RULES, KUJI_RULES } from '../shared/balance';
 import { defaultPredictionRules } from '../shared/game-settings';
+import { DEFAULT_PUSH_PREFERENCES } from '../shared/push';
 import type { AttendanceClaimResponse, BootstrapResponse, ClawResponse, KujiResponse } from '../shared/types';
 import { hashToken } from '../worker/crypto';
 
@@ -49,7 +50,9 @@ const preserved = ['users', 'sessions', 'd1_migrations', 'claw_config', 'user_ph
   // Lab checkpoints and per-slot reports (0048).
   'bungeo_shops', 'bungeo_runs',
   // 야추다이스 shared game (0055).
-  'yacht_state'];
+  'yacht_state',
+  // Web push (0056) belongs to preserved users, sessions and notifications.
+  'push_preferences', 'push_subscriptions', 'push_queue'];
 const appendOnly = ['ledger_no_update', 'ledger_no_delete', 'inventory_no_update', 'inventory_no_delete'];
 const now = Date.parse('2026-11-02T00:00:00Z');
 const token = 'ca'.repeat(32);
@@ -136,6 +139,11 @@ describe('launch reset in an isolated local D1', () => {
       db.prepare("INSERT INTO tag_ticket_ledger (id, user_id, amount, reason, reference, created_at) VALUES ('retained-tag-ticket', 'min', 5, '별명 뽑기권 지급', 'tag:grant:welcome:min', '2026-11-01T00:00:00Z')"),
       db.prepare("INSERT INTO ranking_settlements (period, key, settled_at) VALUES ('week', '2026-10-26', '2026-11-02T00:01:00Z')"),
       db.prepare("INSERT INTO ranking_results (period, key, user_id, place, score, gold, players) VALUES ('week', '2026-10-26', 'min', 1, 10, 300, 3)"),
+      // The notification below populates push_queue through the actual trigger.
+      db.prepare("INSERT INTO push_preferences (user_id, preferences_json) VALUES ('min', ?)")
+        .bind(JSON.stringify({ ...DEFAULT_PUSH_PREFERENCES, categories: { ...DEFAULT_PUSH_PREFERENCES.categories, rewards: true } })),
+      db.prepare(`INSERT INTO push_subscriptions (session_hash, endpoint, p256dh, auth)
+        SELECT token_hash, 'https://push.invalid/device', 'fixture-key', 'fixture-auth' FROM sessions WHERE user_id = 'min'`),
       db.prepare(`INSERT INTO notifications (kind, audience, user_id, actor_id, payload_json, created_at, reference)
         VALUES ('speetto', 'all', NULL, 'min', '{"kind":"speetto","prize":1500}', '2026-11-01T00:00:00Z', 'retained-notification')`),
       db.prepare("INSERT INTO achievements (user_id, key, period_key, unlocked_at, claimed_at) VALUES ('min', 'welcome', '', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')"),
@@ -235,9 +243,9 @@ describe('launch reset in an isolated local D1', () => {
       await expect(db.prepare(`UPDATE ${table} SET amount = amount + 1`).run()).rejects.toThrow('append-only');
       await expect(db.prepare(`DELETE FROM ${table}`).run()).rejects.toThrow('append-only');
     }
-    // The claim above also completed 첫 출석, which adds an achievement row and
-    // its notice; every other preserved table is exactly as it was.
-    const stable = preserved.filter(table => table !== 'achievements' && table !== 'notifications');
+    // The first attendance claim can add an achievement, a notice and a
+    // queued push. All three were compared immediately after the reset above.
+    const stable = preserved.filter(table => !['achievements', 'notifications', 'push_queue'].includes(table));
     expect(await contents(stable)).toEqual(Object.fromEntries(stable.map(table => [table, before[table]])));
     expect(await db.prepare("SELECT claimed_at FROM achievements WHERE user_id = 'min' AND key = 'attend_first'").first('claimed_at')).toBeNull();
   });

@@ -432,10 +432,8 @@ export function CloseIcon({ size = 20 }: { size?: number }) {
     </svg>
   );
 }
-/** The bar on top of a pushed screen: back, title, gold. It sits in the page
- * until the page scrolls past it, then stays fixed at the top (a little more
- * compact) so back and gold are always in reach. The slot keeps its place in
- * the page, so nothing below jumps when it lets go. */
+/** The slot reserves the toolbar's space. Once content scrolls underneath
+ * it the bar needs a solid background, even inside a short hero. */
 export function Toolbar({
   title,
   onBack,

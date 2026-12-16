@@ -35,6 +35,8 @@ import { PhotoError } from './photos';
 import { PROFILE_PHOTO, LUCK_PHOTO } from '../shared/profile';
 import { LuckPhotoError, uploadLuckPhoto, readLuckPhoto, luckPhotoUrl } from './luck-photos';
 import { notificationsRoute, readNotificationSummary, sendAdminNotification, NotificationError, notify } from './notifications';
+import { pushAction, pushConfig, pushSettings, type PushEnv } from './push';
+import { dispatchPush } from './push-delivery';
 import { isNoticeId, parseNoticesRead } from '../shared/notices';
 import { expiredLoginAttempts, maintainDatabase } from './maintenance';
 import { AchievementError, achievementScopesFor, claimAchievement, readAchievements, recordAchievementEvent, syncAchievements, syncAchievementsFor } from './achievements';
@@ -43,7 +45,7 @@ import { StockError, addMarketHoliday, advanceStocks, readAdminStockNews, readMa
 import { aiWriters, isAiProvider, readAiStatus, saveAiSettings } from './stock-ai';
 import { BINGO_RULES, FEATURES, PLAY_RULES, isArcadeGame, nextPredictionOpenAt, playClosed, predictionDayOff, scoreCounts } from '../shared/balance';
 
-export interface Env { DB: D1Database; ASSETS: Fetcher; STOCK_SEED_SECRET?: string; ANTHROPIC_API_KEY?: string; OPENAI_API_KEY?: string }
+export interface Env extends PushEnv { DB: D1Database; ASSETS: Fetcher; STOCK_SEED_SECRET?: string; ANTHROPIC_API_KEY?: string; OPENAI_API_KEY?: string }
 interface UserRow { id: string; username: string; display_name: string; password_hash: string; role: 'player' | 'admin'; active: number; character: ArtKey | null; photo_version: number | null; notices_read_json?: string | null }
 interface RoundRow { answer: string | null; hint: string; reveal_at: number | null; revealed_at: number | null; settings_json: string | null }
 interface PredictionRow { player_id: string; username: string; display_name: string; value: string; character: ArtKey | null; photo_version: number | null }
@@ -667,8 +669,14 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
   const needsAccount = (request.method === 'POST' && (
     url.pathname.startsWith('/api/shop/') || url.pathname.startsWith('/api/me/nickname-tag/') || url.pathname === '/api/mystery/runs' || url.pathname === '/api/vault/enter' || url.pathname === '/api/bungeo'
   )) || (request.method === 'PUT' && url.pathname === '/api/me/nickname-tag');
-  if ((needsAccount || expectedUserId !== null) && expectedUserId !== user.id) {
+  const action = pushAction(url.pathname);
+  if ((needsAccount || action || expectedUserId !== null) && expectedUserId !== user.id) {
     throw new HttpError(409, 'ACCOUNT_CHANGED', '현재 로그인한 계정을 확인하려면 화면을 새로고침해 주세요.');
+  }
+  if (action) {
+    if (request.method !== (action === 'read' ? 'GET' : 'POST')) throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+    return json(await pushSettings(env.DB, user.id, await hashToken(sessionToken(request)!), pushConfig(env),
+      action, action === 'read' ? {} : await body(request, 6144), now));
   }
   const response = await authenticatedApi(request, env, url, user, now);
   // Experimental shop activity cannot unlock achievements or trigger scans.
@@ -678,10 +686,15 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
   // check runs after the response has gone out, so the write itself is not
   // slowed by it; the unlock notice reaches the player with their next
   // refresh. It never fails the request.
-  if (!['GET', 'HEAD'].includes(request.method) && user.role === 'player' && response.ok && !url.pathname.startsWith('/api/achievements')) {
+  const write = !['GET', 'HEAD'].includes(request.method);
+  if (write && user.role === 'player' && response.ok && !url.pathname.startsWith('/api/achievements')) {
     context.waitUntil(syncAchievements(env.DB, user.id, new Date(), url.pathname === '/api/me/password' ? ['password'] : [], achievementScopesFor(url.pathname)).catch(error => {
       console.error('Achievement sync failed', error instanceof Error ? error.name : 'UnknownError');
-    }));
+    }).then(() => dispatchPush(env)));
+  } else if (pushConfig(env) && response.ok && (write || /^\/api\/(bootstrap|notifications|achievements|shop|games|stock|vault)(\/|$)/.test(url.pathname))) {
+    // These reads can post a settlement, achievement or other new inbox entry.
+    // The high-frequency multiplayer polls do not need a queue lookup.
+    context.waitUntil(dispatchPush(env));
   }
   return response;
 }
@@ -1103,15 +1116,17 @@ export default {
     else context.waitUntil(expiredLoginAttempts(env.DB, at).run());
     // Every run, not only the first after midnight: a failed or missed payout
     // is retried ten minutes later, and a quiet run is one indexed read.
-    context.waitUntil(settleRankingsAfterPredictions(env.DB, at));
+    const settlements: Promise<unknown>[] = [settleRankingsAfterPredictions(env.DB, at)];
     // Every whole hour falls on this cron. Later ticks repair a missed opening or payout.
-    context.waitUntil(advanceVault(env.DB, at));
+    settlements.push(advanceVault(env.DB, at));
     if (FEATURES.stock && env.STOCK_SEED_SECRET && stockCronDue(at.getTime())) {
       const writers = aiWriters({ anthropic: env.ANTHROPIC_API_KEY, openai: env.OPENAI_API_KEY });
-      context.waitUntil(runStockCron(env.DB, env.STOCK_SEED_SECRET, writers, at.getTime()).then(() => undefined, error => {
+      settlements.push(runStockCron(env.DB, env.STOCK_SEED_SECRET, writers, at.getTime()).then(() => undefined, error => {
         console.error('Stock tick failed', error instanceof Error ? error.name : 'UnknownError');
       }));
     }
+    for (const job of settlements) context.waitUntil(job);
+    if (pushConfig(env)) context.waitUntil(Promise.allSettled(settlements).then(() => dispatchPush(env)));
   },
   async fetch(request: Request, env: Env, context: ExecutionContext): Promise<Response> {
     const path = new URL(request.url).pathname;

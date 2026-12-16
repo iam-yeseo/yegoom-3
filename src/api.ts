@@ -28,6 +28,7 @@ import type { ArtKey } from "../shared/characters";
 import type { MysteryActInput, MysteryKeepInput, MysteryStartInput, MysteryState, MysteryWriteResponse, SeasonState } from "../shared/mystery/types";
 import type { AdminState, AdminBingoConfig, AdminClawConfig, PredictionRules } from "../shared/admin";
 import type { SwitchId } from "../shared/game-switches";
+import type { PushPreferences, PushSettingsResponse, PushSubscriptionInput } from "../shared/push";
 
 export class ApiFailure extends Error {
   constructor(
@@ -127,6 +128,12 @@ export function postBungeo(userId: string, request: BungeoRequest, keepalive = f
   });
 }
 export const api = {
+  pushSettings: (id: string) => accountRequest<PushSettingsResponse>(id, "/push"),
+  updatePushSettings: (id: string, preferences: PushPreferences) =>
+    accountRequest<PushSettingsResponse>(id, "/push/settings", { method: "POST", body: JSON.stringify({ preferences }) }),
+  subscribePush: (id: string, subscription: PushSubscriptionInput) =>
+    accountRequest<PushSettingsResponse>(id, "/push/subscribe", { method: "POST", body: JSON.stringify({ subscription }) }),
+  unsubscribePush: (id: string) => accountRequest<PushSettingsResponse>(id, "/push/unsubscribe", { method: "POST", body: "{}" }),
   admin: () => request<AdminState>("/admin"),
   saveGameSettings: (id: GameId, rules: PredictionRules, effectiveFrom: string, expectedUserId: string) => request<AdminState>(`/admin/games/${id}`, {
     method: "PUT", body: JSON.stringify({ rules, effectiveFrom, expectedUserId }),
