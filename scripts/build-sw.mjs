@@ -111,6 +111,8 @@ self.addEventListener('message', event => {
   const paths = [...new Set(event.data.loadedAssets)].filter(path => typeof path === 'string' && path !== '/' && known(path));
   event.waitUntil(Promise.all(paths.map(path => asset(new Request(new URL(path, self.location.origin)), path).catch(() => {}))));
 });
+
+${await readFile(new URL('./push-sw.js', import.meta.url), 'utf8')}
 `;
 const version = createHash('sha256').update(worker).digest('hex').slice(0, 16);
 await writeFile(join(dir, 'sw.js'), `const CACHE = "yegoom3-${version}";\n${worker}`);

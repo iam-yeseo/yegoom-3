@@ -1124,6 +1124,7 @@ export default function App() {
   else if (path === "/profile")
     content = (
       <Profile key={demo ? "preview" : me.id}
+        pushUserId={demo ? undefined : me.id}
         username={view.username}
         displayName={view.displayName}
         attendanceKey={view.attendanceKey}

@@ -1,5 +1,13 @@
 # 초속 0cm 리마스터 효과음
 
+## 1호선 구동음
+
+[VVVF Sound Lab](https://vvvf-sound-lab.iam-yesir.chatgpt.site)의 1호선 코레일 310000호대 도시바 IGBT 후기형 합성기를 [게임에 이식했습니다](../src/subway/igbt.ts). 실제 주행 속도를 km/h로 변환해 매 프레임 전달하고 B1부터 B7까지 원본의 제동 입력을 단수에 따라 1/7부터 7/7까지 높입니다. 비상제동은 B7 전기제동에 기존 비상제동 효과음과 더 강한 마찰음을 합칩니다. N과 정차 상태에서는 구동음이 잦아듭니다.
+
+지상·지하 구간별 주행음과 중복되지 않도록 원본의 레일 채널은 껐습니다. 합성기는 같은 서버에서 내려받은 AudioWorklet에서 실행하며 이를 지원하지 않는 환경에는 같은 합성 코드를 실행하는 대체 경로가 있습니다. 기존 소리 켜기·끄기 설정이 함께 적용됩니다. 실행 중 Sound Lab에 접속하지 않습니다.
+
+## 배경음악과 녹음 효과음
+
 2026-12-15에 [ElevenLabs Sound Effects v2](https://elevenlabs.io/sound-effects) 모델 `eleven_text_to_sound_v2`로 생성했습니다. 아래 파일은 `public/subway/sfx/`에 있어 게임을 실행할 때 ElevenLabs에 접속하지 않습니다. 배경음악은 기존 [ElevenLabs Music 연주곡](sound-sources.md#게임별-배경음악-2026-12-12)을 유지합니다.
 
 | 파일 | 용도 | ElevenLabs generation_id | 원본 구간(초) |

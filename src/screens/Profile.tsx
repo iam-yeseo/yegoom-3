@@ -24,6 +24,7 @@ import { PhotoPicker } from "../components/PhotoPicker";
 import { PasswordSheet } from "../components/PasswordSheet";
 import { HistoryRow, reasonIcon } from "../components/HistoryRow";
 import { TagCollection } from "../components/TagCollection";
+import { PushSettings } from "../PushSettings";
 import { FONT_SIZES, readFontSize, saveFontSize, type FontSize } from "../font-size";
 
 const dateFormat = new Intl.DateTimeFormat("en-US", { timeZone: KST, month: "numeric", day: "numeric", weekday: "short" });
@@ -39,6 +40,7 @@ function dateLabel(iso: string) {
 
 export function Profile({
   username,
+  pushUserId,
   displayName,
   attendanceKey,
   gold,
@@ -57,6 +59,7 @@ export function Profile({
   tagShopHref = "#/shop/tag",
 }: {
   username: string;
+  pushUserId?: string;
   displayName: string;
   attendanceKey: string;
   gold: number;
@@ -218,6 +221,7 @@ export function Profile({
             onChange={next => { if (next === fontSize) return; setFontSize(next); saveFontSize(next); onFontSizeChange?.(next); }} />
           <p>이 기기에만 적용돼요. 글자만 작아지고 화면 배치는 그대로예요.</p>
         </section>
+        <PushSettings userId={pushUserId} />
         <section className="card profile-password">
           <button type="button" disabled={!onPasswordChange || profileBusy || busy} onClick={() => setPasswordOpen(true)}>비밀번호 변경</button>
           {!onPasswordChange && <p>미리보기에서는 비밀번호를 바꿀 수 없어요. 로그인 후 이용해 주세요.</p>}
