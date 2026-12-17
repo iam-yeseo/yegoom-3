@@ -1,7 +1,7 @@
 /* Bingo (src/screens/Bingo.tsx). */
 .bingo-page { padding-bottom: 28px; }
 .bingo-card, .bingo-note, .bingo-error, .bingo-rules { width: calc(100% - 32px); margin: 0 auto 12px; }
-.bingo-card { display: grid; gap: 12px; padding: 16px; }
+.bingo-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; }
 .bingo-card h2 { margin: 0; font-size: 16px; font-weight: 800; }
 .bingo-card.is-my-turn { box-shadow: 0 0 0 2px #f47c66, 0 8px 20px rgba(244, 124, 102, 0.16); }
 .bingo-note, .bingo-error { margin-bottom: 12px; padding: 14px 16px; color: var(--muted); font-size: 13px; line-height: 1.6; word-break: keep-all; }
@@ -20,8 +20,7 @@
 .bingo-field textarea { resize: vertical; line-height: 1.5; }
 .bingo-field input:focus, .bingo-field textarea:focus { outline: none; border-color: #f47c66; }
 .bingo-card .text-button { justify-self: center; }
-.bingo-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.bingo-actions .secondary-button { height: 46px; font-size: 14px; }
+.bingo-shuffle.secondary-button { height: 48px; gap: 6px; }
 
 .bingo-board { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
 .bingo-cell {
@@ -31,17 +30,17 @@
 }
 button.bingo-cell { touch-action: manipulation; }
 .bingo-cell.is-empty { background: #fbf8f4; box-shadow: inset 0 0 0 1.5px #ece4dc; }
-.bingo-cell.is-picked { background: #fff; box-shadow: inset 0 0 0 2.5px #f47c66; color: #e0644e; }
 .bingo-cell.is-called { background: #ffe1d9; color: #c7705f; text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.bingo-cell.is-stamped { background: #dbf4e9; color: #24765e; }
+.bingo-cell.is-frozen { background: linear-gradient(135deg, #f4ffff, #c5e7ff); color: #23628e; box-shadow: inset 0 0 0 2px #8cc8f2; }
 .bingo-cell.is-called.is-line { background: #f47c66; color: #fff; text-decoration: none; }
+.bingo-cell.is-picked { box-shadow: inset 0 0 0 2.5px #7b55c8; color: #592cad; }
+.bingo-cell.is-picked:not(.is-called) { background: #efe6ff; }
 .bingo-board.is-small { gap: 3px; }
 .bingo-board.is-small .bingo-cell { border-radius: 8px; padding: 2px; font-size: 10px; }
 
 .bingo-pool { display: flex; flex-wrap: wrap; gap: 6px; }
-.bingo-word { border: 0; border-radius: 999px; padding: 7px 12px; background: #eee8fc; color: #5a43a3; font: inherit; font-size: 13px; font-weight: 700; touch-action: manipulation; }
-.bingo-word:disabled { background: #f3eee8; color: #b9b0bd; }
-.bingo-word[aria-pressed="true"] { text-decoration: line-through; }
-.bingo-pool.is-called .bingo-word { background: #ffe1d9; color: #c7705f; }
+.bingo-word { border-radius: 999px; padding: 7px 12px; background: #ffe1d9; color: #c7705f; font-size: 13px; font-weight: 700; }
 
 .bingo-seats { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .bingo-seats li { display: flex; align-items: center; gap: 10px; }
@@ -69,3 +68,70 @@ button.bingo-cell { touch-action: manipulation; }
 .bingo-making-bar { height: 12px; overflow: hidden; border-radius: 999px; background: #e4dbf7; }
 .bingo-making-bar i { display: block; height: 100%; min-width: 12px; border-radius: 999px; background: linear-gradient(90deg, #a98bf0, #f47c66); transition: width 260ms var(--ease-out); }
 @media (prefers-reduced-motion: reduce) { .bingo-making-bar i { transition: none; } }
+
+/* An item keeps its colour in the chooser, hand, guide and event list. */
+.bingo-page [data-item] { --ink: #6644ac; --tint: #efe8fc; }
+.bingo-page [data-item="freeze"] { --ink: #235e99; --tint: #e0f2ff; }
+.bingo-page :is([data-item="stamp"], [data-item="shield"]) { --ink: #176e56; --tint: #ddf6eb; }
+.bingo-page :is([data-item="shuffle"], [data-item="lock"]) { --ink: #ae4939; --tint: #ffe8e1; }
+.bingo-page [data-item="box"] { --ink: #83530a; --tint: #fff0c5; }
+.bingo-intro { display: flex; align-items: center; gap: 10px; }
+.bingo-intro img { width: 70px; height: 70px; }
+.bingo-intro b { color: #6a4fb8; }
+.bingo-starters, .bingo-hand, .bingo-picker, .bingo-peek, .bingo-events {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px;
+}
+.bingo-starters, .bingo-events { padding-top: 14px; border-top: 1px solid #f0e9e2; }
+.bingo-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.bingo-item {
+  display: grid; align-content: center; justify-items: center; gap: 4px; min-width: 0;
+  border-radius: 16px; padding: 10px 6px; background: var(--tint); color: var(--ink); font-size: 14px;
+  box-shadow: inset 0 -3px 0 rgb(58 51 64 / 5%); transition: box-shadow var(--dur-press) var(--ease-out);
+}
+.bingo-item-art { display: block; width: 64px; height: 64px; object-fit: contain; pointer-events: none; }
+.bingo-item[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--ink); }
+.bingo-choices .bingo-item { position: relative; padding-bottom: 13px; }
+.bingo-choices .bingo-item:disabled { background: #f9f6f3; }
+.bingo-choices .bingo-item:disabled .bingo-item-art { opacity: .75; }
+.bingo-choices small { color: #625968; font-size: 12px; }
+.bingo-choices .bingo-item span { position: absolute; right: 8px; top: 8px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #fff; font-size: 12px; font-weight: 800; }
+.bingo-choices .bingo-item[aria-pressed="true"] span { background: var(--ink); color: #fff; }
+@media (prefers-reduced-motion: no-preference) {
+  .bingo-item-art { transition: transform var(--dur-m) var(--ease-spring); }
+  .bingo-item[aria-pressed="true"] .bingo-item-art { transform: rotate(-5deg) scale(1.09); }
+}
+.bingo-hand > .bingo-head { color: #665971; font-size: 12px; }
+.bingo-hand > .bingo-head button { border-radius: 12px; background: #f3eee8; padding: 7px 12px; }
+.bingo-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 6px; }
+.bingo-rows { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.bingo-slots .bingo-item { padding: 7px 4px 9px; font-size: 13px; }
+.bingo-slots .bingo-item-art { width: 38px; height: 38px; }
+.bingo-slots small { margin-left: 3px; font-size: 10px; }
+.bingo-slots .bingo-item:disabled:not([data-item="shield"]) { color: #736779; background: #f3eee8; box-shadow: none; }
+.bingo-hand .bingo-hint { color: #635275; }
+.bingo-effect, .bingo-used, .bingo-peek { margin: 0; padding: 9px 11px; border-radius: 12px; font-size: 12px; line-height: 1.55; }
+.bingo-effect { color: #235e99; background: #e9f5ff; }
+.bingo-used { color: #176e56; background: #e3f6ee; }
+.bingo-peek { color: #6644ac; background: #f4f0ff; }
+.bingo-peek .bingo-cell:not(.is-called) { background: #fff; }
+.bingo-protected { margin-left: 6px; color: #235e99; }
+.bingo-targets { display: flex; flex-wrap: wrap; gap: 6px; }
+.bingo-targets button, .bingo-rows button { padding: 8px 10px; min-height: 40px; border-radius: 14px; color: #5a43a3; background: #eee8fc; font-size: 13px; }
+.bingo-targets button[aria-pressed="true"], .bingo-rows button[aria-pressed="true"] { background: #7556c4; color: #fff; }
+.bingo-targets button:disabled { background: #f3eee8; color: #7c7383; }
+.bingo-events { font-size: 13px; }
+.bingo-item-guide, .bingo-events ol { display: grid; gap: 8px; padding: 0; margin: 0; }
+.bingo-item-guide { margin-top: 14px; }
+.bingo-events ol { max-height: 168px; overflow: auto; font-size: 12px; }
+.bingo-item-guide div, .bingo-events li { display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 8px; align-items: center; }
+.bingo-item-guide dt, .bingo-events li b { display: flex; align-items: center; gap: 4px; border-radius: 12px; background: var(--tint); color: var(--ink); font-size: 12px; padding: 5px 6px; font-weight: 800; }
+.bingo-item-guide .bingo-item-art, .bingo-events .bingo-item-art { width: 28px; height: 28px; }
+.bingo-item-guide dd { margin: 0; }
+@media (max-width: 359px) {
+  .bingo-choices .bingo-item { padding: 7px 4px 10px; font-size: 13px; }
+  .bingo-choices .bingo-item-art { width: 50px; height: 50px; }
+  .bingo-choices small { font-size: 11px; }
+  .bingo-slots .bingo-item { font-size: 12px; }
+  .bingo-cell { font-size: 10.5px; padding: 1px; }
+  .bingo-rows button { padding-inline: 5px; }
+}

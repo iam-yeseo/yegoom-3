@@ -64,10 +64,13 @@ test('a game author sees the trading lock on the linked stock, and other stocks 
 
 test('administrators see the stock news card and cannot trade', async ({ page }) => {
   await login(page, 'admin');
-  await page.evaluate(() => { location.hash = '/admin'; });
-  const card = page.getByRole('region', { name: '주식 뉴스 운영' });
+  // The market's tools sit under its row on the operator's 게임 tab.
+  await page.evaluate(() => { location.hash = '/games'; });
+  const row = page.getByRole('region', { name: '주식 시장 운영 설정', exact: true });
+  await expect(row).toContainText('OpenAI 키 없음 · 템플릿');
+  await row.locator('.admin-card-toggle').click();
+  const card = row.getByRole('group', { name: '주식 뉴스 운영' });
   await expect(card).toContainText('OpenAI 키 없음 · 템플릿');
-  await card.getByRole('button', { name: /주식 뉴스/ }).click();
   await expect(card.getByText('오늘', { exact: true })).toBeVisible();
   // Switch the engine to Claude and back.
   await card.getByRole('tab', { name: 'Claude' }).click();

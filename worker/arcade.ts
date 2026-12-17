@@ -1,7 +1,8 @@
-import { ARCADE_GAMES, ARCADE_RULES, PLAY_RULES, arcadeDeadline, arcadeSlot, arcadeSlotStart, playClosed, scoreCounts, type ArcadeGame } from '../shared/balance';
+import { ARCADE_GAMES, ARCADE_RULES, PLAY_RULES, arcadeDeadline, arcadeSlot, playClosed, scoreCounts, type ArcadeGame } from '../shared/balance';
 import { ARCADE_JUDGES, arcadePoints } from '../shared/arcade-judge';
 import type { ArcadeBoardEntry, ArcadeFinishResponse, ArcadeSet, ArcadeState, ArcadeSummary, ArcadeTryRecord } from '../shared/types';
 import { kstDate, weekStart } from './rules';
+import { readHomeSchedule, readSoloWindow, soloSlotStart, type SoloWindow, type SoloWindows } from './solo-hours';
 
 // Curling and penalty sets follow the free throw (worker/freethrow.ts): a set
 // is played on the device and recorded in one request once its last throw or
@@ -10,7 +11,7 @@ import { kstDate, weekStart } from './rules';
 
 interface Actor { id: string; role: 'player' | 'admin' }
 interface SetRow {
-  id: string; game: ArcadeGame; request_id: string; slot: number; date: string; engine: number; tries: number; made: number;
+  id: string; game: ArcadeGame; request_id: string; slot: number; date: string; deadline_ms: number | null; engine: number; tries: number; made: number;
   points: number; gold: number; inputs_json: string | null; results_json: string | null; finish_token: string | null;
 }
 interface BoardRow { username: string; slot: number; made: number; results_json: string | null }
@@ -20,57 +21,64 @@ export class ArcadeError extends Error {
 const requestIdValid = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9_-]{16,80}$/.test(value);
 const setIdValid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value);
 const completedRow = (row: Pick<SetRow, 'game' | 'tries'>) => row.tries >= ARCADE_RULES[row.game].tries;
-const finishedAt = (row: Pick<SetRow, 'game' | 'slot' | 'tries'>, now: number) => completedRow(row) || now >= arcadeDeadline(row.game, row.slot);
-const SET_COLUMNS = 'id, game, request_id, slot, date, engine, tries, made, points, gold, inputs_json, results_json, finish_token';
+const deadlineOf = (row: SetRow) => row.deadline_ms ?? arcadeDeadline(row.game, row.slot);
+const SET_COLUMNS = 'id, game, request_id, slot, date, deadline_ms, engine, tries, made, points, gold, inputs_json, results_json, finish_token';
 
-function pick(game: ArcadeGame, rows: SetRow[], now: number): { current: SetRow | null; thisSlot: SetRow | null } {
-  const slot = arcadeSlot(game, now);
-  const thisSlot = rows.find(row => row.game === game && row.slot === slot) ?? null;
-  const previous = rows.find(row => row.game === game && row.slot === slot - 1 && !finishedAt(row, now)) ?? null;
-  return { current: thisSlot ?? previous, thisSlot };
+/** Lookup by the exact opening and by the deadline promised at start,
+ * including the grace period of an earlier schedule. */
+async function recentSet(db: D1Database, game: ArcadeGame, user: Actor, window: SoloWindow, now: number) {
+  const rows = (await db.prepare(`SELECT ${SET_COLUMNS} FROM arcade_sets WHERE user_id = ?1 AND game = ?2 AND slot = ?3
+    UNION ALL SELECT ${SET_COLUMNS} FROM arcade_sets
+      WHERE user_id = ?1 AND game = ?2 AND slot != ?3 AND tries = 0 AND deadline_ms > ?4
+    UNION ALL SELECT ${SET_COLUMNS} FROM arcade_sets
+      WHERE user_id = ?1 AND game = ?2 AND slot = ?5 AND slot != ?3 AND tries = 0 AND deadline_ms IS NULL`)
+    .bind(user.id, game, window.slot, now, arcadeSlot(game, now) - 1).all<SetRow>()).results
+    // A legacy Worker can still insert a set between migration and deploy.
+    .filter(row => row.slot === window.slot || deadlineOf(row) > now);
+  const thisSlot = rows.find(row => row.slot === window.slot) ?? null;
+  const previous = rows.sort((a, b) => soloSlotStart(game, b.slot) - soloSlotStart(game, a.slot))[0];
+  return { current: thisSlot ?? previous ?? null, thisSlot };
 }
-/** This slot's set, or the previous slot's while it can still be recorded. */
-async function recentSet(db: D1Database, game: ArcadeGame, user: Actor, now: number) {
-  const rows = (await db.prepare(`SELECT ${SET_COLUMNS} FROM arcade_sets WHERE user_id = ? AND game = ? AND slot >= ? ORDER BY slot DESC`)
-    .bind(user.id, game, arcadeSlot(game, now) - 1).all<SetRow>()).results;
-  return pick(game, rows, now);
-}
-function summaryOf(game: ArcadeGame, user: Actor, sets: { thisSlot: SetRow | null }, now: number): ArcadeSummary {
-  const player = user.role === 'player', set = sets.thisSlot;
+function summaryOf(user: Actor, set: SetRow | null, window: SoloWindow, now: number): ArcadeSummary {
+  const player = user.role === 'player';
   return {
     available: player && !set,
     played: player && !!set, completed: player && !!set && completedRow(set), made: set && completedRow(set) ? set.made : 0,
-    nextSlotAt: arcadeSlotStart(game, arcadeSlot(game, now) + 1), serverNow: now, isAdmin: !player,
+    nextSlotAt: window.nextSlotAt, serverNow: now, isAdmin: !player,
   };
 }
-/** Bootstrap reads one indexed range of this player's rows for every game; nothing is written. */
-export async function getArcadeSummaries(db: D1Database, user: Actor, now = Date.now()): Promise<Record<ArcadeGame, ArcadeSummary>> {
-  const oldest = Math.min(...ARCADE_GAMES.map(game => arcadeSlot(game, now))) - 1;
+/** One indexed lookup per tile, in a single statement. */
+export async function getArcadeSummaries(db: D1Database, user: Actor, now = Date.now(), windows?: SoloWindows): Promise<Record<ArcadeGame, ArcadeSummary>> {
+  const schedule = windows ?? (await readHomeSchedule(db, now)).windows;
+  const sql = ARCADE_GAMES.map(() => `SELECT ${SET_COLUMNS} FROM arcade_sets WHERE user_id = ? AND game = ? AND slot = ?`).join(' UNION ALL ');
   const rows = user.role === 'player'
-    ? (await db.prepare(`SELECT ${SET_COLUMNS} FROM arcade_sets WHERE user_id = ? AND slot >= ?`).bind(user.id, oldest).all<SetRow>()).results : [];
-  return Object.fromEntries(ARCADE_GAMES.map(game => [game, summaryOf(game, user, pick(game, rows, now), now)])) as Record<ArcadeGame, ArcadeSummary>;
+    ? (await db.prepare(sql).bind(...ARCADE_GAMES.flatMap(game => [user.id, game, schedule[game].slot])).all<SetRow>()).results : [];
+  return Object.fromEntries(ARCADE_GAMES.map(game =>
+    [game, summaryOf(user, rows.find(row => row.game === game) ?? null, schedule[game], now)])) as Record<ArcadeGame, ArcadeSummary>;
 }
 function setView(row: SetRow, now: number): ArcadeSet {
   return {
-    id: row.id, requestId: row.request_id, slot: row.slot, slotStart: arcadeSlotStart(row.game, row.slot), deadline: arcadeDeadline(row.game, row.slot),
+    id: row.id, requestId: row.request_id, slot: row.slot, slotStart: soloSlotStart(row.game, row.slot), deadline: deadlineOf(row),
     engine: row.engine, made: row.made, tries: row.results_json ? JSON.parse(row.results_json) as ArcadeTryRecord[] : [],
-    completed: completedRow(row), finished: finishedAt(row, now), points: row.points, gold: row.gold,
+    completed: completedRow(row), finished: completedRow(row) || now >= deadlineOf(row), points: row.points, gold: row.gold,
   };
 }
 export async function getArcadeState(db: D1Database, game: ArcadeGame, user: Actor, now = Date.now()): Promise<ArcadeState> {
-  const slot = arcadeSlot(game, now), date = kstDate(new Date(now));
+  const window = await readSoloWindow(db, game, now), date = kstDate(new Date(now));
   const [sets, board] = await Promise.all([
-    user.role === 'player' ? recentSet(db, game, user, now) : Promise.resolve({ current: null, thisSlot: null }),
+    user.role === 'player' ? recentSet(db, game, user, window, now) : Promise.resolve({ current: null, thisSlot: null }),
     db.prepare(`SELECT u.username, s.slot, s.made, s.results_json FROM arcade_sets s JOIN users u ON u.id = s.user_id
-      WHERE s.game = ? AND s.date = ? AND s.tries > 0 AND u.role = 'player' AND u.active = 1 ORDER BY s.slot, u.username`).bind(game, date).all<BoardRow>(),
+      WHERE s.game = ? AND s.date = ? AND s.tries > 0 AND u.role = 'player' AND u.active = 1 ORDER BY u.username`).bind(game, date).all<BoardRow>(),
   ]);
-  const today: ArcadeBoardEntry[] = board.results.map(row => ({ username: row.username, slot: row.slot, slotStart: arcadeSlotStart(game, row.slot), made: row.made,
-    points: arcadePoints(row.results_json ? JSON.parse(row.results_json) as ArcadeTryRecord[] : [], ARCADE_RULES[game].score), completed: true }));
-  return { ...summaryOf(game, user, sets, now), game, date, slot, slotStart: arcadeSlotStart(game, slot), current: sets.current ? setView(sets.current, now) : null, today };
+  const today = board.results.map<ArcadeBoardEntry>(row => ({ username: row.username, slot: row.slot, slotStart: soloSlotStart(game, row.slot), made: row.made,
+    points: arcadePoints(row.results_json ? JSON.parse(row.results_json) as ArcadeTryRecord[] : [], ARCADE_RULES[game].score), completed: true }))
+    .sort((a, b) => a.slotStart - b.slotStart);
+  return { ...summaryOf(user, sets.thisSlot, window, now), game, date, slot: window.slot, slotStart: window.slotStart, hours: window.hours, current: sets.current ? setView(sets.current, now) : null, today };
 }
 
 export async function startArcadeSet(db: D1Database, game: ArcadeGame, user: Actor, input: Record<string, unknown>, now = Date.now()): Promise<ArcadeState> {
   if (user.role !== 'player') throw new ArcadeError(403, 'CANNOT_PLAY', '플레이어만 공식 도전을 할 수 있어요. 연습 모드는 누구나 할 수 있어요.');
+  if (input.expectedUserId !== undefined && input.expectedUserId !== user.id) throw new ArcadeError(409, 'ACCOUNT_CHANGED', '로그인한 계정이 바뀌었어요. 새로고침해 주세요.');
   if (!requestIdValid(input.requestId)) throw new ArcadeError(400, 'INVALID_SET', '요청 번호가 올바르지 않아요.');
   const prior = () => db.prepare('SELECT game FROM arcade_sets WHERE user_id = ? AND request_id = ?').bind(user.id, input.requestId).first<{ game: string }>();
   // A retried start returns the same set; it never opens a second one.
@@ -79,11 +87,13 @@ export async function startArcadeSet(db: D1Database, game: ArcadeGame, user: Act
     if (before.game !== game) throw new ArcadeError(409, 'REQUEST_CONFLICT', '이미 다른 게임에 사용한 요청 번호예요.');
     return getArcadeState(db, game, user, now);
   }
+  const { slot, nextSlotAt } = await readSoloWindow(db, game, now);
+  if (input.expectedSlot !== undefined && input.expectedSlot !== slot) throw new ArcadeError(409, 'SLOT_CHANGED', '도전 시간이 바뀌었어요. 새 기록을 확인해 주세요.');
   if (playClosed(now)) throw new ArcadeError(409, 'PLAY_CLOSED', PLAY_RULES.closedMessage);
   // UNIQUE(user_id, game, slot) settles concurrent starts.
-  await db.prepare(`INSERT OR IGNORE INTO arcade_sets (id, user_id, game, request_id, slot, date, engine, created_at)
-    SELECT ?, u.id, ?, ?, ?, ?, ?, ? FROM users u WHERE u.id = ? AND u.role = 'player' AND u.active = 1`)
-    .bind(crypto.randomUUID(), game, input.requestId, arcadeSlot(game, now), kstDate(new Date(now)), ARCADE_RULES[game].engine, new Date(now).toISOString(), user.id).run();
+  await db.prepare(`INSERT OR IGNORE INTO arcade_sets (id, user_id, game, request_id, slot, date, engine, created_at, deadline_ms)
+    SELECT ?, u.id, ?, ?, ?, ?, ?, ?, ? FROM users u WHERE u.id = ? AND u.role = 'player' AND u.active = 1`)
+    .bind(crypto.randomUUID(), game, input.requestId, slot, kstDate(new Date(now)), ARCADE_RULES[game].engine, new Date(now).toISOString(), nextSlotAt + ARCADE_RULES[game].graceMs, user.id).run();
   if (!(await prior())) {
     const active = await db.prepare("SELECT 1 FROM users WHERE id = ? AND role = 'player' AND active = 1").bind(user.id).first();
     if (!active) throw new ArcadeError(403, 'CANNOT_PLAY', '활성 플레이어만 공식 도전을 할 수 있어요.');
@@ -111,7 +121,7 @@ export async function finishArcadeSet(db: D1Database, game: ArcadeGame, user: Ac
     throw new ArcadeError(409, 'SET_CONFLICT', '이 세트는 이미 다르게 기록됐어요. 화면을 새로고침해 주세요.');
   }
   if (set.engine !== rules.engine) throw new ArcadeError(409, 'ENGINE_CHANGED', '게임이 업데이트됐어요. 이 세트는 마감됐어요.');
-  const deadline = arcadeDeadline(game, set.slot);
+  const deadline = deadlineOf(set);
   if (now >= deadline) throw new ArcadeError(409, 'SET_CLOSED', '이 세트의 시간이 끝나서 미완료로 기록됐어요.');
   const results = definition.judge(set.slot, inputs);
   const made = results.filter(result => result.made).length;

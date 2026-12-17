@@ -1,3 +1,23 @@
+import type { KujiPurchaseInput, LottoPurchaseInput, SpeettoPurchaseInput, SlotSpinInput, TagDrawInput } from "../shared/types";
+
+export type PendingPurchase =
+  | { kind: "kuji"; input: KujiPurchaseInput }
+  | { kind: "lotto"; input: LottoPurchaseInput }
+  | { kind: "speetto"; input: SpeettoPurchaseInput }
+  | { kind: "slot"; input: SlotSpinInput }
+  | { kind: "tag"; input: TagDrawInput };
+export function savedPending(key: string): PendingPurchase | null {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(key) ?? "null") as PendingPurchase | null;
+    if (!value || typeof value.input?.requestId !== "string") return null;
+    if (value.kind === "kuji") return Number.isSafeInteger(value.input.boardId) && Array.isArray(value.input.positions) ? value : null;
+    if (value.kind === "lotto") return Array.isArray(value.input.numbers) && ["gold", "ticket", "free"].includes(value.input.payment) ? value : null;
+    if (value.kind === "speetto") return ["gold", "ticket", "free"].includes(value.input.payment) ? value : null;
+    if (value.kind === "slot" || value.kind === "tag") return value;
+    return null;
+  } catch { return null; }
+}
+
 /** Orders one screen family's reads and writes, and owns its loading flag.
  *
  * - At most one read counts: a newer read supersedes an older one, whose late

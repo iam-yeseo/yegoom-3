@@ -17,6 +17,8 @@ export const NOTIFICATION_RULES = {
 
 import { subjectParticle } from './stock-news-templates';
 import { ACHIEVEMENT_BY_KEY, ACHIEVEMENTS_PATH } from './achievements';
+import { VAULT_RULES } from './balance';
+import { vaultClosingTime } from './vault';
 
 export type NotificationKind = 'lotto' | 'speetto' | 'rank' | 'game' | 'stock' | 'admin' | 'achievement';
 
@@ -26,9 +28,11 @@ export type NotificationPayload =
   | { kind: 'rank'; period: 'week' | 'month'; place: number; gold: number }
   | { kind: 'game'; game: string; title: string; answer: string }
   /** bingo: a word to call; bingo-lead: a new game to open. */
-  | { kind: 'turn'; game: 'catchmind' | 'bingo' | 'bingo-lead' | 'toilet' }
+  | { kind: 'turn'; game: 'catchmind' | 'bingo' | 'bingo-lead' | 'toilet' | 'yacht' }
   /** 변기 폭파 burst: the actor is who it burst on; points are the reader's. */
   | { kind: 'toilet'; half: 'am' | 'pm'; points: number }
+  | { kind: 'vault'; event: 'open'; roundId: string; total: number; carry: number; carries: number; closesAt: string }
+  | { kind: 'vault'; event: 'result'; roundId: string }
   | { kind: 'stock'; event: 'delisted' | 'whale'; ticker: string; name: string; detail: string }
   | { kind: 'admin'; title: string; body: string }
   /** Wording comes from the achievement list, so a renamed title reads right later. */
@@ -89,9 +93,10 @@ export function notificationText(notification: AppNotification, name: (userId: s
       return { title: `${payload.title} 정답이 공개됐어요`, body: `정답은 ${answerText(payload.game, payload.answer)}`,
         link: `#/game/${payload.game}`, emoji: '🎯' };
     case 'turn':
-      if (payload.game === 'bingo') return { title: '빙고 내 차례예요', body: '지울 단어를 고르고 확정해 주세요.', link: '#/play/bingo', emoji: '🎱' };
+      if (payload.game === 'bingo') return { title: '빙고 플러스 · 내 차례예요', body: '지울 단어를 고르고 확정해 주세요.', link: '#/play/bingo', emoji: '🎱' };
       if (payload.game === 'toilet') return { title: '변기 폭파 내 차례예요', body: '변기 앞에 줄 설 차례예요. 볼일을 보고 물을 내려 주세요.', link: '#/play/toilet', emoji: '🚽' };
-      if (payload.game === 'bingo-lead') return { title: '빙고 리더 차례예요', body: '주제를 정해서 새 빙고판을 열어 주세요.', link: '#/play/bingo', emoji: '🎱' };
+      if (payload.game === 'yacht') return { title: '야추다이스 · 내 차례예요', body: '주사위를 굴려 족보 한 칸에 점수를 기록해 주세요.', link: '#/play/yacht', emoji: '🎲' };
+      if (payload.game === 'bingo-lead') return { title: '빙고 플러스 · 리더 차례예요', body: '주제를 정해서 새 빙고판을 열어 주세요.', link: '#/play/bingo', emoji: '🎱' };
       return { title: '캐치마인드 내 차례예요', body: '그림을 그릴 차례가 돌아왔어요.',
         link: '#/play/catchmind', emoji: '✏️' };
     case 'toilet': {
@@ -100,6 +105,14 @@ export function notificationText(notification: AppNotification, name: (userId: s
       return payload.points < 0
         ? { title: `${round} 변기가 내 차례에 터졌어요`, body: `${payload.points}점`, link: '#/play/toilet', emoji: '💥' }
         : { title: `${round} 변기가 터졌어요`, body: `${loser ? `${loser} 차례에 펑! ` : ''}살아남아서 +${payload.points}점`, link: '#/play/toilet', emoji: '🧻' };
+    }
+    case 'vault': {
+      if (payload.event === 'result') return { title: '금고 털기 사건 보고서가 도착했어요', body: '과연 다들 얼마를 챙겼을까요?', link: `#/play/vault/${payload.roundId}`, emoji: '📋' };
+      const closes = vaultClosingTime(payload.closesAt);
+      if (payload.carries === VAULT_RULES.maxCarries) return { title: '황금 금고가 열렸어요!', body: `세 번 쌓인 ${gold(payload.carry)}까지 총 ${gold(payload.total)}! 이번에 남기면 사라져요. ${closes}까지 털이범을 모집해요.`,
+        link: '#/play/vault', emoji: '💰' };
+      return { title: '금고 털이범을 모집해요!', body: `금고에 ${gold(payload.total)}가 들어 있어요. ${closes}까지 몰래 골라 주세요.`,
+        link: '#/play/vault', emoji: '💰' };
     }
     case 'stock':
       return payload.event === 'delisted'
@@ -112,17 +125,25 @@ export function notificationText(notification: AppNotification, name: (userId: s
       return { title: `도전과제 달성! ${definition?.title ?? payload.key}`,
         body: definition ? `눌러서 ${gold(definition.reward)} 받기` : '눌러서 보상 받기', link: `#${ACHIEVEMENTS_PATH}`, emoji: '🏅' };
     }
+    // A kind this build no longer knows: a notice from a game that has since closed.
+    default:
+      return { title: '지난 알림이에요', body: '지금은 내용을 볼 수 없어요.', link: null, emoji: '🔔' };
   }
 }
 
 /** Only news worth interrupting someone for pops up: a prize another player
- * just won, an administrator's notice and my own newly achieved challenge.
+ * just won, a vault opening or result, an administrator's notice and my own newly achieved challenge.
  * Everything else — a revealed answer, a market event, a reward or a turn that
  * is already mine — waits in the centre behind the bell. */
-const TOAST_KINDS: ReadonlySet<NotificationPayload['kind']> = new Set(['lotto', 'speetto', 'admin', 'achievement']);
+const TOAST_KINDS: ReadonlySet<NotificationPayload['kind']> = new Set(['lotto', 'speetto', 'admin', 'achievement', 'vault']);
 export function isToastWorthy(notification: AppNotification, viewerId: string, serverNow: number): boolean {
   const age = serverNow - Date.parse(notification.createdAt);
   const kind = notification.payload.kind;
   if (!TOAST_KINDS.has(kind) || age < 0 || age >= NOTIFICATION_RULES.toastMs) return false;
   return kind === 'achievement' ? notification.actorId === viewerId : notification.actorId !== viewerId;
+}
+
+/** Shown next to the bell; the cap keeps a long absence readable. */
+export function unreadLabel(unread: number): string {
+  return unread > NOTIFICATION_RULES.unreadCap ? `${NOTIFICATION_RULES.unreadCap}+` : String(unread);
 }

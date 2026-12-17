@@ -622,25 +622,6 @@
 .kuji-last-one b { background: #ffd866; color: #5c4300; }
 .kuji-last-one > small { margin-left: auto; color: #94700a; }
 .kuji-next-price { margin: 0; text-align: center; font-size: 13px; color: #7c7383; }
-.kuji-modal {
-  position: fixed;
-  top: auto;
-  bottom: 0;
-  margin: 0 auto;
-  padding: 0;
-  width: min(100%, var(--app-width));
-  max-width: 100%;
-  max-height: calc(100% - 24px);
-  border: 0;
-  border-radius: 28px 28px 0 0;
-  color: #3a3340;
-  background: transparent;
-  overflow: auto;
-}
-.kuji-modal::backdrop { background: rgba(58, 51, 64, .28); }
-.kuji-modal .kuji-sheet { width: 100%; }
-.kuji-modal h2 { font-size: var(--fs-sheet-title); margin: 0; }
-.kuji-modal .primary-button { width: 100%; }
 .kuji-sheet-note { margin: 0; text-align: center; color: #7c7383; font-size: 14px; line-height: 1.6; }
 .kuji-reward-summary { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .kuji-reward-summary > span { background: #fff4cc; color: #94700a; padding: 8px 12px; border-radius: 14px; font-size: 14px; font-weight: 800; }

@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { workerStartupTimeout } from './tests/e2e/fixture-timeouts';
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: false,
@@ -10,5 +11,5 @@ export default defineConfig({
     launchOptions: { executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--no-sandbox'] },
     trace: 'retain-on-failure',
   },
-  webServer: { command: 'node scripts/e2e-server.mjs', url: 'http://localhost:8788/api/health', reuseExistingServer: false, timeout: 60000 },
+  webServer: { command: 'node scripts/e2e-server.mjs', url: 'http://localhost:8788/api/health', reuseExistingServer: false, timeout: workerStartupTimeout },
 });

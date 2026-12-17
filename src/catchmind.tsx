@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { CatchmindAction, CatchmindGalleryResponse, CatchmindInput, CatchmindPlayer, CatchmindPollResponse, CatchmindResponse, CatchmindState, CatchmindSummary, LedgerEntry } from "../shared/types";
 import { playWindow } from "../shared/balance";
 import { api, ApiFailure } from "./api";
+import { offsetFromAnswer } from "./clock";
 import { createCatchmindPreview } from "./catchmind-preview";
 
 export interface PendingCatchmind { action: CatchmindAction; input: CatchmindInput }
@@ -53,8 +54,8 @@ export function CatchmindProvider({ children, preview, viewer, accountKey, trans
   const [state, setState] = useState<CatchmindState | null>(() => initial.current?.catchmind ?? null);
   const stateRef = useRef(state);
   const version = useRef<number | null>(initial.current?.version ?? null);
-  const clockOffset = useRef(0);
-  const serverNow = useCallback(() => Date.now() + clockOffset.current, []);
+  const clockOffset = useRef<number | null>(null);
+  const serverNow = useCallback(() => Date.now() + (clockOffset.current ?? 0), []);
   // The play window is time, not board data: it is kept apart from `state`
   // (which only changes with the board's version) and flips at 23:50 and at
   // midnight by the server's clock, with nothing re-created around it.
@@ -70,11 +71,18 @@ export function CatchmindProvider({ children, preview, viewer, accountKey, trans
     const wait = Date.parse(play.changesAt) - serverNow();
     if (Number.isFinite(wait)) windowTimer.current = window.setTimeout(() => followPlayWindow(), Math.max(0, wait) + 500);
   }, [serverNow]);
-  /** Every answer carries the server's clock and its play window. */
-  const sync = useCallback((next: CatchmindPollResponse) => {
-    clockOffset.current = Date.parse(next.serverTime) - Date.now();
-    if (mounted.current) followPlayWindow(next.play);
-  }, [followPlayWindow]);
+  /** Every answer carries the server's clock and its play window, both as they
+   * were when the server wrote it. An answer can arrive long after that (the
+   * tab slept with the request in flight, say), so it is not taken for "now":
+   * the clock moves only as far as the answer's time on the way allows, and a
+   * window whose flip has passed by that clock is left to the clock. Otherwise
+   * an answer written at 23:55 and read after midnight would close the game
+   * again until the next read. */
+  const sync = useCallback((next: CatchmindPollResponse, sentAt: number) => {
+    clockOffset.current = offsetFromAnswer(clockOffset.current, next.serverTime, sentAt, Date.now());
+    const play = next.play;
+    if (mounted.current) followPlayWindow(play && Date.parse(play.changesAt) > serverNow() ? play : undefined);
+  }, [followPlayWindow, serverNow]);
   useEffect(() => {
     followPlayWindow();
     // Timers do not run on time in a hidden or sleeping tab: read the clock again on return.
@@ -96,8 +104,8 @@ export function CatchmindProvider({ children, preview, viewer, accountKey, trans
   callbacks.current = { transact, onServerRead, onPreviewChange, onAccountChanged, viewerId: viewer.id };
   const accountInvalid = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; generation.current++; }; }, []);
-  const apply = useCallback((next: CatchmindResponse) => {
-    sync(next);
+  const apply = useCallback((next: CatchmindResponse, sentAt: number) => {
+    sync(next, sentAt);
     if (!mounted.current || (stateRef.current && version.current === next.version)) return;
     // A previous round is immutable. Keep its identity through guesses in the
     // current round, while still allowing refreshed profile metadata to appear.
@@ -144,15 +152,16 @@ export function CatchmindProvider({ children, preview, viewer, accountKey, trans
     // Background polling must not redraw an unchanged board merely to show a
     // loading flag. Initial entry still exposes the existing loading state.
     if (!stateRef.current) setLoading(true);
+    const sentAt = Date.now();
     try {
       const next = previewEngine.current ? previewEngine.current.read(version.current ?? undefined) : await api.catchmind(version.current ?? undefined);
       if (!mounted.current || current !== generation.current) return;
       if (!previewEngine.current && next.viewerId !== callbacks.current.viewerId) { invalidateAccount(); return; }
       // Same board or not, the clock and the play window are always current.
-      sync(next);
+      sync(next, sentAt);
       if ('unchanged' in next) { setError(""); return; }
       const changed = version.current !== next.version || !stateRef.current;
-      apply(next);
+      apply(next, sentAt);
       setError("");
       if (!previewEngine.current && changed) callbacks.current.onServerRead(next.catchmind);
     } catch (e) {
@@ -163,7 +172,7 @@ export function CatchmindProvider({ children, preview, viewer, accountKey, trans
       if (readInFlight.current === current) readInFlight.current = null;
       if (mounted.current && current === generation.current) setLoading(false);
     }
-  }, [apply, invalidateAccount]);
+  }, [apply, sync, invalidateAccount]);
   const mutate = useCallback(async (action: CatchmindAction, input: CatchmindInput): Promise<CatchmindResponse> => {
     if (accountInvalid.current) throw new Error("로그인한 계정을 다시 확인하고 있어요.");
     if (writeInFlight.current) throw new Error("요청을 확인하고 있어요. 잠시 기다려 주세요.");
@@ -176,12 +185,17 @@ export function CatchmindProvider({ children, preview, viewer, accountKey, trans
     setError("");
     remember(attempt);
     try {
-      const next = await callbacks.current.transact(async () => previewEngine.current ? previewEngine.current.mutate(action, input)
-        : api.catchmindAction(action, { ...input, expectedUserId: callbacks.current.viewerId }));
+      // `transact` may hold the request back behind another: it leaves when this runs.
+      let sentAt = Date.now();
+      const next = await callbacks.current.transact(async () => {
+        sentAt = Date.now();
+        return previewEngine.current ? previewEngine.current.mutate(action, input)
+          : api.catchmindAction(action, { ...input, expectedUserId: callbacks.current.viewerId });
+      });
       if (!previewEngine.current && next.viewerId !== callbacks.current.viewerId) {
         invalidateAccount(); throw new Error("로그인한 계정이 바뀌었어요. 화면을 새로고침하고 있어요.");
       }
-      apply(next);
+      apply(next, sentAt);
       remember(null);
       return next;
     } catch (e) {

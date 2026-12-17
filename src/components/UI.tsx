@@ -432,10 +432,8 @@ export function CloseIcon({ size = 20 }: { size?: number }) {
     </svg>
   );
 }
-/** The bar on top of a pushed screen: back, title, gold. It sits in the page
- * until the page scrolls past it, then stays fixed at the top (a little more
- * compact) so back and gold are always in reach. The slot keeps its place in
- * the page, so nothing below jumps when it lets go. */
+/** The slot reserves the toolbar's space. Once content scrolls underneath
+ * it the bar needs a solid background, even inside a short hero. */
 export function Toolbar({
   title,
   onBack,
@@ -501,21 +499,14 @@ export const tabs = [
     label: "내 정보",
     d: "M12 4a4 4 0 1 1 0 8a4 4 0 1 1 0-8zM4.5 20c1.4-3.6 4.6-5 7.5-5s6.1 1.4 7.5 5",
   },
-  {
-    path: "/admin",
-    label: "운영",
-    d: "M12 3l8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6zM9 12l2 2 4-4",
-  },
 ] as const;
 export function TabBar({
   active,
   onNavigate,
-  admin = false,
   hidden = false,
 }: {
   active: string;
   onNavigate: (path: string) => void;
-  admin?: boolean;
   hidden?: boolean;
 }) {
   const nav = useRef<HTMLElement>(null);
@@ -538,8 +529,8 @@ export function TabBar({
     );
   });
   return (
-    <nav className={`tabbar${admin ? " tabbar-admin" : ""}${hidden ? " tabbar-hidden" : ""}`} aria-label="주요 메뉴" ref={nav} hidden={hidden}>
-      {tabs.filter(tab => tab.path !== "/admin" || admin).map((tab) => {
+    <nav className={`tabbar${hidden ? " tabbar-hidden" : ""}`} aria-label="주요 메뉴" ref={nav} hidden={hidden}>
+      {tabs.map((tab) => {
         const on = tab.path === current;
         return (
           <button

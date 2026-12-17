@@ -1,4 +1,6 @@
+import type { YachtSummary } from './yacht';
 import type { StockHomeSummary } from './stock-types';
+import type { VaultSummary } from './vault';
 import type { ArtKey } from './characters';
 import type { KUJI_RULES, SPEETTO_RULES, SLOT_RULES } from './balance';
 import type { Board, Doll, AttemptResult } from './claw-physics';
@@ -6,6 +8,7 @@ import type { PredictionRules } from './admin';
 import type { RankingPeriod, ScoreGame } from './ranking-periods';
 import type { NicknameTagGrade } from './nickname-tags';
 
+import type { SwitchId } from './game-switches';
 export type GameId = 'wake' | 'offwork' | 'luck';
 export type Role = 'player' | 'admin';
 export interface PhotoMetadata { url: string; version: number }
@@ -85,6 +88,8 @@ export interface LedgerEntry {
   reason: string;
   createdAt: string;
 }
+export type BootstrapSummary = Omit<BootstrapResponse, 'dailyScores' | 'ledger'> & { ledger?: never; dailyScores?: never };
+
 export interface BootstrapResponse {
   user: User;
   players: Player[];
@@ -99,12 +104,16 @@ export interface BootstrapResponse {
   claw: ClawSummary;
   freethrow: FreeThrowSummary;
   santa: SantaSummary;
+  subway: SubwaySummary;
   /** Curling and penalty home tiles. */
   arcade: { curling: ArcadeSummary; penalty: ArcadeSummary };
   bingo: BingoSummary;
+  yacht: YachtSummary;
+  vault: VaultSummary;
   toilet: ToiletSummary;
   /** Today's free uses left; each item's 이용권 count adds them to owned tickets. */
   dailyFree: DailyFreeLeft;
+  dailyFreeLimits?: DailyFreeLeft;
   launchGift: LaunchGiftState;
   notifications: NotificationSummary;
   /** Ids of the notices (shared/notices.ts) this reader has opened. */
@@ -113,6 +122,8 @@ export interface BootstrapResponse {
   rankResults: RankResult[];
   /** Home tile summary; null while the stock market is not open to players. */
   stock: StockHomeSummary | null;
+  /** Games the operator has switched off (shared/game-switches.ts). */
+  gamesOff: SwitchId[];
   serverTime: string;
   timeZone: 'Asia/Seoul';
 }
@@ -155,7 +166,7 @@ export type ShopKind = 'kuji' | 'lotto' | 'speetto' | 'slot' | 'tag';
 export type ShopPayment = 'gold' | 'ticket' | 'free';
 /** Free uses left today, by item. */
 export interface DailyFreeLeft { lotto: number; speetto: number; slot: number; tag: number }
-export interface ShopState { gold: number; inventory: Inventory; canPurchase: boolean; serverTime: string; free?: DailyFreeLeft }
+export interface ShopState { gold: number; inventory: Inventory; canPurchase: boolean; serverTime: string; free?: DailyFreeLeft; freeLimits?: DailyFreeLeft }
 export type KujiGrade = typeof KUJI_RULES.grades[number]['grade'];
 export interface KujiCell { position: number; grade: KujiGrade | null; buyerId: string | null }
 /** Read-only card summary. No board yet: null/100; sold out awaiting creation: id/0. */
@@ -163,6 +174,7 @@ export interface KujiSummary { boardId: number | null; remaining: number }
 /** One purchase on the board, newest first: who drew which grades. */
 export interface KujiDraw { id: string; userId: string; createdAt: string; cells: { position: number; grade: KujiGrade }[]; lastOne: boolean }
 export interface KujiState {
+  rewards: import('./operation-settings').KujiOperation;
   boardId: number;
   cells: KujiCell[];
   remaining: number;
@@ -174,6 +186,7 @@ export interface KujiState {
 }
 export interface KujiPurchaseInput { requestId: string; boardId: number; positions: number[] }
 export interface KujiPurchase {
+  lastOneGold: number;
   requestId: string; boardId: number; cells: { position: number; grade: KujiGrade }[]; cost: number;
   reward: { gold: number; score: number; lottoTickets: number; speettoTickets: number }; lastOne: boolean;
 }
@@ -269,7 +282,7 @@ export interface CatchmindSkipInput extends CatchmindMutationInput { expectedTur
 export type CatchmindInput = CatchmindMutationInput | CatchmindPublishInput | CatchmindGuessInput | CatchmindSkipInput;
 
 /** Free-throw official sets (docs/plan-freethrow.md §3). A set is played on the
- * device and recorded in one request when its 10th ball lands; a set started
+ * device and recorded once all shots released within 30 seconds resolve. A set started
  * but never recorded (the player left) ends unfinished. Times are epoch ms. */
 export interface FreeThrowSummary {
   /** A new official set can start now. */
@@ -297,13 +310,14 @@ export interface FreeThrowSet {
 }
 export interface FreeThrowBoardEntry { username: string; slot: number; slotStart: number; made: number; completed: boolean }
 export interface FreeThrowState extends FreeThrowSummary {
+  hours?: import('./operation-settings').SoloHours;
   date: string; slot: number; slotStart: number;
   /** This slot's set, or the previous slot's while it can still be recorded. */
   current: FreeThrowSet | null;
   /** Every active player's recorded sets that started on this KST date, oldest first. */
   today: FreeThrowBoardEntry[];
 }
-export interface FreeThrowSetInput { requestId: string }
+export interface FreeThrowSetInput { requestId: string; expectedEngine: number; expectedUserId?: string; expectedSlot?: number }
 export interface FreeThrowFinishInput { setId: string; shots: FreeThrowShotInput[] }
 export interface FreeThrowFinishResponse extends FreeThrowState {
   /** The set just recorded (it may already be the previous slot's). */
@@ -314,6 +328,14 @@ export interface FreeThrowFinishResponse extends FreeThrowState {
 /** Bingo (worker/bingo.ts): one game at a time, read by polling like Catchmind. */
 export type BingoStatus = 'filling' | 'playing' | 'ended' | 'cancelled';
 export interface BingoCall { word: string; by: string; at: string }
+export type BingoItem = 'swap' | 'stamp' | 'peek' | 'box' | 'freeze' | 'shuffle' | 'lock' | 'shield';
+export interface BingoItemEvent { by: string; item: BingoItem; at: string; targetId?: string; blocked?: boolean }
+export interface BingoInventory {
+  hand: BingoItem[]; stamped: string[];
+  used?: boolean; locked?: boolean; frozen?: string; protected?: boolean;
+  peek?: { targetId: string; row: number; cells: string[] };
+}
+export interface BingoPlusView { mine: BingoInventory | null; events: BingoItemEvent[] }
 export interface BingoSeatView {
   player: CatchmindPlayer;
   /** Called words on this board, and how many lines they complete. */
@@ -321,8 +343,11 @@ export interface BingoSeatView {
   rank: number | null; points: number;
   /** The board itself: the reader's own while the game runs, everyone's once it is over. */
   cells: string[] | null;
+  stamped?: string[]; protected?: boolean; active?: boolean;
 }
 export interface BingoGameView {
+  itemCount: number;
+  plus?: BingoPlusView;
   id: string; number: number; leader: CatchmindPlayer;
   topic: string; lines: number; words: string[]; source: 'ai' | 'manual';
   status: BingoStatus;
@@ -331,6 +356,7 @@ export interface BingoGameView {
   createdAt: string; startedAt: string | null; endedAt: string | null;
 }
 export interface BingoState {
+  itemCount: number;
   /** The game being filled or played, or the last one that ended. */
   game: BingoGameView | null;
   /** Who opens the next game; null when anyone may. */
@@ -341,17 +367,21 @@ export interface BingoState {
   startAvailableAt: string | null;
   /** When another player may pass the waiting turn (or the lead, between games). */
   skipAvailableAt: string | null;
+  /** How many words a game opened now gets (set by administrators). */
+  wordCount: number;
 }
 export interface BingoResponse { bingo: BingoState; version: number; viewerId: string; serverTime: string; play: CatchmindPlayWindow }
 export interface BingoUnchanged { unchanged: true; version: number; viewerId: string; serverTime: string; play: CatchmindPlayWindow }
 export type BingoPollResponse = BingoResponse | BingoUnchanged;
-export type BingoAction = 'create' | 'board' | 'start' | 'call' | 'skip' | 'cancel';
+export type BingoAction = 'create' | 'board' | 'start' | 'call' | 'skip' | 'cancel' | 'item';
 export interface BingoCreateInput { requestId: string; topic: string; lines: number; words?: string[] }
-export interface BingoBoardInput { gameId: string; cells: string[] }
-export interface BingoCallInput { gameId: string; word: string }
-export interface BingoSkipInput { gameId: string | null; expectedTurnId: string }
+/** With no shuffleId, only the starting items of an existing board can change. */
+export interface BingoBoardInput { gameId: string; shuffleId?: string; items?: BingoItem[] }
+export interface BingoItemInput { gameId: string; expectedVersion: number; item: BingoItem; targetId?: string; row?: number; cells?: number[] }
+export interface BingoCallInput { gameId: string; word: string; expectedVersion?: number }
+export interface BingoSkipInput { gameId: string | null; expectedTurnId: string; expectedVersion?: number }
 export interface BingoGameInput { gameId: string }
-export type BingoInput = BingoCreateInput | BingoBoardInput | BingoCallInput | BingoSkipInput | BingoGameInput;
+export type BingoInput = BingoCreateInput | BingoBoardInput | BingoCallInput | BingoSkipInput | BingoGameInput | BingoItemInput;
 /** The home row: what the reader can do in bingo right now. */
 export interface BingoSummary {
   status: 'idle' | BingoStatus;
@@ -439,6 +469,7 @@ export interface ArcadeSet {
 }
 export interface ArcadeBoardEntry { username: string; slot: number; slotStart: number; made: number; points: number; completed: boolean }
 export interface ArcadeState extends ArcadeSummary {
+  hours?: import('./operation-settings').SoloHours;
   game: 'curling' | 'penalty';
   date: string; slot: number; slotStart: number;
   /** This slot's set, or the previous slot's while it can still be recorded. */
@@ -446,7 +477,7 @@ export interface ArcadeState extends ArcadeSummary {
   /** Every active player's recorded sets that started on this KST date, oldest first. */
   today: ArcadeBoardEntry[];
 }
-export interface ArcadeStartInput { requestId: string }
+export interface ArcadeStartInput { requestId: string; expectedUserId?: string; expectedSlot?: number }
 export interface ArcadeFinishInput { setId: string; inputs: unknown[] }
 export interface ArcadeFinishResponse extends ArcadeState {
   set: ArcadeSet;
@@ -481,18 +512,76 @@ export interface SantaRun {
   points: number; gold: number;
 }
 export interface SantaBoardEntry { username: string; slot: number; slotStart: number; hits: number; completed: boolean }
+export interface SantaRecap {
+  completedRuns: number; visits: number; hits: number; perfectRuns: number; longestStreak: number;
+  morning: { visits: number; hits: number };
+  afternoon: { visits: number; hits: number };
+  misses: { early: number; late: number; rim: number; pass: number };
+  bestDay: { date: string; hits: number } | null;
+  /** The only figure across players. */
+  totalHits: number;
+  /** Already paid, including any per-house entries from the first release. */
+  points: number; gold: number;
+}
 export interface SantaState extends SantaSummary {
+  /** Only for the signed-in player during the three-day recap. Never on bootstrap. */
+  recap?: SantaRecap;
   date: string; slot: number; slotStart: number;
   /** This half day's run, or the previous one's while it can still be recorded. */
   current: SantaRun | null;
   /** Every active player's recorded runs that started on this KST date, oldest first. */
   today: SantaBoardEntry[];
 }
-export interface SantaRunInput { requestId: string }
+export interface SantaRunInput { requestId: string; expectedUserId?: string; expectedSlot?: number }
 export interface SantaFinishInput { runId: string; releases: number[] }
 export interface SantaFinishResponse extends SantaState {
   /** The run just recorded (it may already be the previous half day's). */
   run: SantaRun;
+  replayed: boolean;
+}
+
+/** 초속 0cm (docs/plan-subway.md). A run is driven on the device and recorded
+ * in one request once the train stands; a run started but never recorded (the
+ * player left) ends unfinished. Times are epoch ms. */
+export type SubwayKind = 'stop' | 'late' | 'pass';
+export interface SubwaySummary {
+  /** A new run can start now. */
+  available: boolean;
+  /** This hour's run was started. */
+  played: boolean;
+  /** This hour's run was recorded. */
+  completed: boolean;
+  /** This hour's recorded run: how it ended and how far from the stop mark (cm, + past it). */
+  kind: SubwayKind | null; errorCm: number | null;
+  gold: number;
+  nextSlotAt: number; serverNow: number; isAdmin: boolean;
+}
+export interface SubwayRun {
+  line?: number;
+  id: string; requestId: string; slot: number; slotStart: number;
+  /** The run can be recorded until this time (slot end plus grace). */
+  deadline: number; engine: number;
+  completed: boolean;
+  /** Completed, or past the deadline. */
+  finished: boolean;
+  kind: SubwayKind | null; errorCm: number | null; gold: number;
+}
+export interface SubwayBoardEntry { username: string; slot: number; slotStart: number; kind: SubwayKind; errorCm: number; gold: number }
+export interface SubwayState extends SubwaySummary {
+  hours?: import('./operation-settings').SoloHours;
+  departures?: { slot: number; line: number }[];
+  date: string; slot: number; slotStart: number;
+  /** This hour's run, or the previous hour's while it can still be recorded. */
+  current: SubwayRun | null;
+  /** Every active player's recorded runs that started on this KST date, oldest first. */
+  today: SubwayBoardEntry[];
+}
+export interface SubwayRunInput { requestId: string; expectedUserId?: string; expectedSlot?: number }
+/** Handle moves as [tick, notch] pairs (shared/subway-engine.ts). */
+export interface SubwayFinishInput { runId: string; inputs: [number, number][] }
+export interface SubwayFinishResponse extends SubwayState {
+  /** The run just recorded (it may already be the previous hour's). */
+  run: SubwayRun;
   replayed: boolean;
 }
 
@@ -501,6 +590,7 @@ export interface ClawSummary {
   nextGrantAt: number; serverNow: number; isAdmin: boolean;
 }
 export interface ClawState extends ClawSummary {
+  hours?: import('./operation-settings').SoloHours;
   board: Board; version: number; generation: number; nextPlayAt: number;
 }
 export interface ClawPlayInput { requestId: string; version: number; x: number; stop?: number | null; forceStrong?: boolean }
@@ -561,8 +651,10 @@ export interface TagDrawInput {
   requestId: string;
   /** Spend only draw tickets. Omitted for the original single draw with gold fallback. */
   quantity?: number;
-  /** Spend one of today's free draws. */
+  /** Spend only one of today's free draws. */
   free?: boolean;
+  /** Use a free draw first, then an owned ticket. Never spend gold. */
+  ticketOnly?: boolean;
 }
 export interface TagEquipInput { tagId: string | null }
 export interface TagResponse extends ShopState { tags: NicknameTagState; draw?: NicknameTag; draws?: NicknameTag[]; evolution?: TagEvolution }

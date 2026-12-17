@@ -40,10 +40,10 @@ async function ownedTags(page: Page) {
   return (await (await page.request.get('/api/shop/tag')).json() as TagResponse).tags;
 }
 /** Draws until the player owns at least `count` tags that are not worn. */
-async function ensureTags(page: Page, count: number) {
-  await page.request.put('/api/me/nickname-tag', { headers: { Origin: ORIGIN }, data: { tagId: null } });
+async function ensureTags(page: Page, count: number, owner: string) {
+  await page.request.put('/api/me/nickname-tag', { headers: { Origin: ORIGIN, 'X-Expected-User-Id': owner }, data: { tagId: null } });
   for (let owned = (await ownedTags(page)).tags.length; owned < count; owned++) {
-    const drawn = await page.request.post('/api/shop/tag', { headers: { Origin: ORIGIN }, data: { requestId: crypto.randomUUID() } });
+    const drawn = await page.request.post('/api/shop/tag', { headers: { Origin: ORIGIN, 'X-Expected-User-Id': owner }, data: { requestId: crypto.randomUUID() } });
     expect(drawn.status(), 'fixture draw').toBe(200);
   }
 }
@@ -66,7 +66,7 @@ async function expectDrawUsable(page: Page) {
 test('wearing a tag during a slow re-read: the change stays and loading ends, in either answer order', async ({ page }) => {
   test.setTimeout(90_000);
   await login(page, 'siwon');
-  await ensureTags(page, 1);
+  await ensureTags(page, 1, 'e2e-siwon');
   const reads = await gate(page, '**/api/shop/tag', 'GET');
   const wears = await gate(page, '**/api/me/nickname-tag', 'PUT');
   const worn = page.locator('ul.tag-collection button[aria-pressed="true"]');
@@ -106,7 +106,7 @@ test('wearing a tag during a slow re-read: the change stays and loading ends, in
 test('discarding during a slow re-read keeps the tag gone, and a failed change reloads and ends loading', async ({ page }) => {
   test.setTimeout(90_000);
   await login(page, 'siwon');
-  await ensureTags(page, 2);
+  await ensureTags(page, 2, 'e2e-siwon');
   const reads = await gate(page, '**/api/shop/tag', 'GET');
   const before = (await ownedTags(page)).tags.length;
 
@@ -143,7 +143,7 @@ test('discarding during a slow re-read keeps the tag gone, and a failed change r
 test('evolving during a slow re-read shows the result and ends loading', async ({ page }) => {
   test.setTimeout(90_000);
   await login(page, 'siwon');
-  await ensureTags(page, 1);
+  await ensureTags(page, 1, 'e2e-siwon');
   // Two tags with the same phrase are needed; the inventory read is extended
   // with a matching pair and the attempt is answered for it. The provider and
   // the screen under test are the real ones.

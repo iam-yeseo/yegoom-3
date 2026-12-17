@@ -1,3 +1,4 @@
+import { workerStartupTimeout } from './fixture-timeouts';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createWriteStream, type WriteStream } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
@@ -21,7 +22,7 @@ async function stopServer() {
 }
 // Password changes must not alter the credentials used by other browser suites.
 test.beforeAll(async ({}, info) => {
-  info.setTimeout(120000);
+  info.setTimeout(workerStartupTimeout + 30_000);
   serverLog = createWriteStream(`/tmp/yegoom-password-worker-${process.pid}.log`);
   server = spawn(process.execPath, ['scripts/e2e-server.mjs'], {
     detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, E2E_PORT: '8791', E2E_NOW: NOW },
@@ -31,7 +32,7 @@ test.beforeAll(async ({}, info) => {
     await expect.poll(async () => {
       if (server!.exitCode !== null) throw new Error(`Password fixture exited: ${server!.exitCode}`);
       try { return (await fetch(`${ORIGIN}/api/health`)).ok; } catch { return false; }
-    }, { timeout: 90000, intervals: [200, 500] }).toBe(true);
+    }, { timeout: workerStartupTimeout, intervals: [200, 500] }).toBe(true);
   } catch (error) { await stopServer(); throw error; }
 });
 test.afterAll(stopServer);

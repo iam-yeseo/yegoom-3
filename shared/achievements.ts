@@ -34,6 +34,8 @@ export const ACHIEVEMENT_RULES = {
   /** Goals in one official 30-second free-throw set; a zero needs at least
    * this many balls thrown, so sitting a set out earns nothing. */
   freethrow: { goals: [5, 10, 20] as const, zeroMinShots: 10 },
+  /** 초속 0cm: centimetres from the stop mark. */
+  subway: { near: 10, overrun: 300 },
   /** Realized gold on one sell (received minus the cost it used up), by tier. */
   stockTiers: [100, 500, 1000, 2000, 5000, 10000] as const,
   /** Client-reported events the Worker accepts as unlocks. */
@@ -71,12 +73,18 @@ export const ACHIEVEMENTS: readonly AchievementDefinition[] = [
   daily('catchmind_first', 'games', '우리 서로 통했어.', '캐치마인드 한 번에 정답', 100),
   once('catchmind_misses', 'games', '피카소도 처음엔 그랬대요', '캐치마인드 출제 판이 10번째 오답으로 끝남', 50),
   daily('catchmind_drawn_first', 'games', '말 안 해도 아는 사이', '내 출제를 누군가 한 번에 맞힘', 100),
-  // 자유투 대결: 골 수는 공식 세트(30초) 하나 기준, 연습은 세지 않는다.
-  once('freethrow_join', 'games', '준비하시고 쏘세요!', '자유투 대결 첫 참여', 50),
-  daily('freethrow_5', 'games', '이정도면 충분한가?', '자유투 대결 한 세트 5골 성공', 50),
-  daily('freethrow_10', 'games', '절반의 성공, 절반의 실패', '자유투 대결 한 세트 10골 성공', 100),
-  daily('freethrow_20', 'games', '조작하지 마세요', '자유투 대결 한 세트 20골 성공', 150),
-  once('freethrow_zero', 'games', '내 손가락을 탓하지 말아주세요', '자유투 대결 한 세트 10구 이상 던지고 0골', 300),
+  // 자유투 익스트림: 골 수는 공식 세트(30초) 하나 기준, 연습은 세지 않는다.
+  once('freethrow_join', 'games', '준비하시고 쏘세요!', '자유투 익스트림 첫 참여', 50),
+  daily('freethrow_5', 'games', '이정도면 충분한가?', '자유투 익스트림 한 세트 5골 성공', 50),
+  daily('freethrow_10', 'games', '절반의 성공, 절반의 실패', '자유투 익스트림 한 세트 10골 성공', 100),
+  daily('freethrow_20', 'games', '조작하지 마세요', '자유투 익스트림 한 세트 20골 성공', 150),
+  once('freethrow_zero', 'games', '내 손가락을 탓하지 말아주세요', '자유투 익스트림 한 세트 10구 이상 던지고 0골', 300),
+  // 초속 0cm: 기록된 운행 기준. 정지위치 오차는 cm 단위로 반올림한 값이다.
+  once('subway_join', 'games', '면허는 없지만 운전은 합니다', '초속 0cm 첫 운행', 50),
+  once('subway_10', 'games', '스크린도어와 눈이 마주쳤다', '초속 0cm 정지위치 10cm 이내 정차', 300),
+  once('subway_0', 'games', '기관사님, 혹시 자로 재셨어요?', '초속 0cm 정지위치 0cm 정차', 1000),
+  once('subway_overrun', 'games', '문은 저 뒤에 있습니다', '초속 0cm 정지위치를 3m 넘게 지나쳐 정차', 100),
+  once('subway_pass', 'games', '이번 역은 통과합니다(원래 서는 역임)', '초속 0cm 멈추지 못하고 역을 통과', 100),
   // 출석
   once('attend_first', 'attendance', '출근 도장 찍으면 반은 한 거임', '첫 출석', 50),
   once('attend_streak', 'attendance', '출석 중꺾마', '30일 연속 출석', 1000),

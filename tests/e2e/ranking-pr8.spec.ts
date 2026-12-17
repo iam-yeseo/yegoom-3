@@ -19,6 +19,7 @@ async function login(page: Page, username: string) {
     data: { username, password: 'e2e-only-password-2026' },
   });
   expect(response.status(), 'isolated fixture login').toBe(200);
+  return (await response.json()).user.id as string;
 }
 async function capture(page: Page, name: string, info: TestInfo) {
   await mkdir('docs/screenshots', { recursive: true });
@@ -117,4 +118,19 @@ test('signed-in ranking reads each period from the server once within thirty sec
   await capture(page, 'authenticated-week', info);
   // Week and month were each fetched once by the screen; switching back reused the 30-second cache.
   expect(periods).toEqual(['week', 'month']);
+});
+
+test('switching accounts refreshes the personal ranking within its cache window', async ({ page }) => {
+  const first = await login(page, 'yeseo');
+  const owners: (string | undefined)[] = [];
+  await page.route('**/api/ranking?*', async route => {
+    owners.push(route.request().headers()['x-expected-user-id']);
+    await route.continue();
+  });
+  await page.goto('/#/ranking');
+  await expect(page.locator('.ranking-history h2')).toBeVisible();
+  const second = await login(page, 'min');
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(() => owners).toEqual([first, second]);
+  await expect(page.locator('.ranking-history h2')).toBeVisible();
 });

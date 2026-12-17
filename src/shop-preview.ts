@@ -8,6 +8,7 @@ import type { KujiDraw,
 import { drawNicknameTag, evolutionChance, nextTagGrade } from '../shared/nickname-tags';
 import { slotResult } from '../shared/slot';
 import { lottoLines, ticketRequestId } from '../shared/tickets';
+import { defaultOperation } from '../shared/operation-settings';
 
 const DAY = 86_400_000;
 const kstDate = (now: Date) => new Date(now.getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
@@ -50,6 +51,7 @@ export function createShopPreview(initialGold: number, initialAttendanceBonus = 
   let launchGiftClaimed = false;
   const ledger: LedgerEntry[] = [];
   let boardId = 1;
+  const rewards = defaultOperation('kuji');
   let layout: KujiGrade[] = [];
   let cells: KujiCell[] = [];
   let purchaseDate = kstDate(new Date());
@@ -154,12 +156,12 @@ export function createShopPreview(initialGold: number, initialAttendanceBonus = 
   }
   function state(now: Date): ShopState {
     return { gold, inventory: { ...inventory }, canPurchase: true, serverTime: now.toISOString(),
-      free: { lotto: freeLeft('lotto', now), speetto: freeLeft('speetto', now), slot: freeLeft('slot', now), tag: freeLeft('tag', now) } };
+      freeLimits: { ...DAILY_FREE }, free: { lotto: freeLeft('lotto', now), speetto: freeLeft('speetto', now), slot: freeLeft('slot', now), tag: freeLeft('tag', now) } };
   }
   function kuji(now: Date, purchase?: KujiPurchase): KujiResponse {
     const remainingByGrade = Object.fromEntries(KUJI_RULES.grades.map(rule => [rule.grade, 0])) as Record<KujiGrade, number>;
     for (const cell of cells) if (cell.buyerId === null) remainingByGrade[layout[cell.position]] += 1;
-    return structuredClone({ ...state(now), kuji: { boardId, cells, remaining: cells.filter(cell => cell.buyerId === null).length,
+    return structuredClone({ ...state(now), kuji: { boardId, cells, rewards, remaining: cells.filter(cell => cell.buyerId === null).length,
       remainingByGrade, purchasedToday, nextPrice: kujiCost(purchasedToday, 1), recent: draws_.slice(0, KUJI_RULES.historyLimit) }, ...(purchase ? { purchase } : {}) });
   }
   function lotto(now: Date, purchases?: LottoTicket[]): LottoResponse {
@@ -260,7 +262,7 @@ export function createShopPreview(initialGold: number, initialAttendanceBonus = 
     const reward = { gold: 0, score: 0, lottoTickets: 0, speettoTickets: 0 };
     const won = positions.map(position => {
       const grade = layout[position];
-      const rule = KUJI_RULES.grades.find(rule => rule.grade === grade)!;
+      const rule = rewards.grades.find(rule => rule.grade === grade)!;
       reward.gold += rule.gold;
       reward.score += rule.score;
       reward.lottoTickets += rule.lottoTickets;
@@ -272,11 +274,12 @@ export function createShopPreview(initialGold: number, initialAttendanceBonus = 
     purchasedToday += positions.length;
     const lastOne = cells.every(cell => cell.buyerId !== null);
     record('gold', reward.gold, '예굼쿠지 보상', now);
-    if (lastOne) { reward.gold += KUJI_RULES.lastOneGold; record('gold', KUJI_RULES.lastOneGold, '예굼쿠지 라스트원', now); }
+    const lastOneGold = lastOne ? rewards.lastOneGold : 0;
+    if (lastOneGold) { reward.gold += lastOneGold; record('gold', lastOneGold, '예굼쿠지 라스트원', now); }
     record('score', reward.score, '예굼쿠지 점수', now);
     inventory.lottoTickets += reward.lottoTickets;
     inventory.speettoTickets += reward.speettoTickets;
-    const purchase: KujiPurchase = { requestId: input.requestId, boardId, cells: won, cost, reward, lastOne };
+    const purchase: KujiPurchase = { requestId: input.requestId, boardId, cells: won, cost, reward, lastOne, lastOneGold };
     draws_.unshift({ id: input.requestId, userId: 'preview', createdAt: now.toISOString(), cells: won, lastOne });
     receipts.set(input.requestId, { kind: 'kuji', payload, purchase });
     return kuji(now, purchase);
@@ -355,7 +358,8 @@ export function createShopPreview(initialGold: number, initialAttendanceBonus = 
     if (typeof free !== 'boolean' || !Number.isInteger(quantity) || quantity < 1 || quantity > NICKNAME_TAG_RULES.dailyLimit || (free && quantity > 1)) {
       throw new Error('별명 뽑기권 수량을 확인해 주세요.');
     }
-    const ticketOnly = input.quantity !== undefined;
+    if (input.ticketOnly !== undefined && typeof input.ticketOnly !== 'boolean') throw new Error('뽑기권 사용 여부를 확인해 주세요.');
+    const ticketOnly = input.ticketOnly === true || input.quantity !== undefined;
     const previous = tagReceipts.get(input.requestId);
     if (previous) {
       if (previous.length !== quantity || (ticketOnly && previous[0].payment === 'gold') || (free && previous[0].payment !== 'free')) {
@@ -367,8 +371,9 @@ export function createShopPreview(initialGold: number, initialAttendanceBonus = 
     if (tags.filter(tag => tag.date === today).length + quantity > NICKNAME_TAG_RULES.dailyLimit) {
       throw new Error(`별명 태그는 하루 ${NICKNAME_TAG_RULES.dailyLimit}번까지 뽑을 수 있어요.`);
     }
-    // Only a single draw without a specified quantity may spend gold.
+    // Only a single draw without a specified quantity or payment may spend gold.
     const hasTicket = freeLeft('tag', now) + inventory.tagTickets > 0;
+    if (!free && input.ticketOnly && quantity === 1 && !hasTicket) throw new Error('남은 뽑기권이 없어요. 골드는 사용하지 않았어요.');
     const payment = free ? 'free' : ticketOnly || hasTicket ? 'ticket' : 'gold';
     const payments = pay('tag', payment, NICKNAME_TAG_RULES.price, '별명 태그 뽑기', now, quantity);
     const id = crypto.randomUUID();

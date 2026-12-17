@@ -2,7 +2,30 @@ import type { GameId, Inventory } from './types';
 
 export const ANNOUNCEMENT_RULES = { recentMs: 10 * 60_000, limit: 5, displayMs: 4000, lottoRanks: [1, 2, 3] as const } as const;
 
-export const FEATURES = { stock: true };
+/** `mystery` (예굼탐정단): when false it opens only in the serverless preview
+ * (#/preview/play/mystery); signed-in players do not see it and /api/mystery answers 404. */
+export const FEATURES = { stock: true, mystery: true };
+/** 예굼탐정단: each episode has a difficulty of 1 to 5 stars, and a player's first
+ * clear of it pays `goldPerStar` for every star, once. Replays pay nothing and
+ * are not put on the board. `released` says which episodes signed-in players
+ * can start; the rest play only in the serverless preview. */
+export const MYSTERY_RULES = {
+  goldPerStar: 500, maxStars: 5, boardLimit: 50,
+  stars: {
+    ep01: 2, ep02: 2, ep03: 3, ep04: 3, ep05: 4, ep06: 5,
+    ep07: 3, ep08: 3, ep09: 3, ep10: 4, ep11: 4, ep12: 5,
+    ep13: 3, ep14: 3, ep15: 3, ep16: 4, ep17: 4, ep18: 5,
+  } as Record<string, number>,
+  /** An episode opens once its cover and four room pictures are in. */
+  released: {
+    ep01: true, ep02: true, ep03: true, ep04: true, ep05: true, ep06: true,
+    ep07: true, ep08: true, ep09: true, ep10: true, ep11: true, ep12: true,
+    ep13: true, ep14: true, ep15: true, ep16: true, ep17: true, ep18: true,
+  } as Record<string, boolean>,
+} as const;
+export const mysteryStars = (episodeId: string): number => MYSTERY_RULES.stars[episodeId] ?? 0;
+export const mysteryReleased = (episodeId: string): boolean => MYSTERY_RULES.released[episodeId] === true;
+export const mysteryRewardGold = (episodeId: string): number => mysteryStars(episodeId) * MYSTERY_RULES.goldPerStar;
 /** AI stock news (docs/plan-stock.md §8). Prices per million tokens for Claude
  * Opus 5.5 ($4 input, $20 output, $5 cache write, $0.20 cache read), checked
  * 2026-11-05 against the Claude API reference; when a server-side fallback model
@@ -108,7 +131,7 @@ export const CLAW_RULES = {
   dollScore: 1, dollGold: 10, clearScore: 5, clearGold: 300,
   playDurationMs: 6000, controlDurationMs: 10000, engine: 2,
 } as const;
-/** Free-throw duel (docs/plan-freethrow.md). Practice is unlimited and pays
+/** Free Throw Extreme (docs/plan-freethrow.md). Practice is unlimited and pays
  * nothing. An official set opens every setIntervalMs (KST 00·03·06·…·21시, like
  * the claw's coins) and lasts durationMs from the first ball picked up: every
  * ball released in that time counts, and each goal pays goalScore + goalGold
@@ -116,11 +139,12 @@ export const CLAW_RULES = {
  * release; the server accepts releases at least minGapMs apart, which also
  * bounds how many balls a set can hold. A set started near the end of its slot
  * may finish within graceMs after it. engine is stored with each set; bump it
- * whenever shared/freethrow-physics.ts or these rules change outcomes. */
+ * whenever shared/freethrow-physics.ts or these rules change outcomes.
+ * Sets opened before the moving hoop keep their fixedEngine until expiry. */
 export const FREETHROW_RULES = {
   durationMs: 30_000, reloadMs: 300, minGapMs: 250,
   setIntervalMs: 3 * 60 * 60 * 1000, graceMs: 10 * 60 * 1000,
-  goalScore: 0.5, goalGold: 5, engine: 2, officialOpen: true,
+  goalScore: 0.5, goalGold: 5, engine: 3, fixedEngine: 2, officialOpen: true,
 } as const;
 /** The most balls one set can hold. */
 export const FREETHROW_MAX_SHOTS = Math.floor(FREETHROW_RULES.durationMs / FREETHROW_RULES.minGapMs) + 1;
@@ -148,9 +172,10 @@ export const arcadeSlot = (game: ArcadeGame, now: number): number => Math.floor(
 export const arcadeSlotStart = (game: ArcadeGame, slot: number): number => slot * ARCADE_RULES[game].slotMs + ARCADE_RULES[game].offsetMs;
 export const arcadeDeadline = (game: ArcadeGame, slot: number): number => arcadeSlotStart(game, slot + 1) + ARCADE_RULES[game].graceMs;
 /** Bingo (docs/plan-bingo.md): the leader names a topic and the winning line
- * count, 30 words are made from it, and everyone fills a 5x5 board from them. */
+ * count, words are made from it, and everyone fills a 5x5 board from them. */
 export const BINGO_RULES = {
-  size: 5, words: 30, lineChoices: [3, 5] as const,
+  /** `words` is the pool size until an administrator changes it (bingo_state.word_count, ADMIN_LIMITS.bingoWords). */
+  size: 5, words: 50, lineChoices: [3, 5] as const,
   /** Points for the first three to finish, paid the moment each place is settled. */
   rankScores: [5, 3, 1] as const,
   minPlayers: 2,
@@ -160,6 +185,15 @@ export const BINGO_RULES = {
   pollIntervalMs: 5000, idlePollIntervalMs: 10000,
   /** The word list is written by OpenAI (worker/bingo-ai.ts); the daily cap is shared with stock news. */
   ai: { reasoningEffort: 'low' as const, maxTokens: 4000, timeoutMs: 45_000 },
+} as const;
+/** 야추다이스. A stalled turn keeps its dice and scorecard when another
+ * participant takes the controls. Only the final standings pay ranking points. */
+export const YACHT_RULES = {
+  minPlayers: 2, dice: 5, rolls: 3,
+  bonusThreshold: 63, bonus: 35, smallStraight: 15, largeStraight: 30, yacht: 50,
+  rankScores: [5, 3, 1],
+  skipAfterMs: 10 * 60 * 1000,
+  pollIntervalMs: 5000, idlePollIntervalMs: 10000,
 } as const;
 /** 변기 폭파 (docs/plan-toilet.md): twice a day (오전 00:00–12:00, 오후 12:00–23:50
  * KST) every active player takes turns adding to the toilet until it bursts on
@@ -181,6 +215,17 @@ export const TOILET_RULES = {
   /** The toilet looks nervous once this share of the round's pushes is used. */
   nervousShare: 0.5,
   pollIntervalMs: 5000, idlePollIntervalMs: 15000,
+} as const;
+/** 금고 털기: two vaults a KST day, each open for `durationMs` from a secret whole
+ * hour between `firstHour` and `lastHour`, at least `gapHours` apart. On
+ * `bothPeakPercent` of days both start before `peakEndHour`; otherwise one does.
+ * A vault holds a random `minBase`–`maxBase` plus what the last one left, up to
+ * `maxCarry`. Leftovers roll over at most `maxCarries` times in a row: what is
+ * still there after the third rollover is gone. Asking alone for more than the
+ * vault holds costs `fine`. */
+export const VAULT_RULES = {
+  minBase: 3_000, maxBase: 10_000, maxCarry: 30_000, maxCarries: 3, fine: 500, maxAmount: 999_999_999,
+  durationMs: 60 * 60_000, gapHours: 3, firstHour: 9, lastHour: 22, peakEndHour: 18, bothPeakPercent: 60,
 } as const;
 /** Santa's gift delivery, a limited Christmas event (docs/plan-santa.md). One run
  * of `houses` chimneys per KST half day (오전 00–12시, 오후 12–24시). Each gift in a
@@ -205,6 +250,37 @@ export const santaDeadline = (slot: number): number => santaSlotStart(slot + 1) 
 export const santaOpen = (now: number): boolean => now < SANTA_RULES.endsAt;
 /** "오전" or "오후" for a slot. */
 export const santaHalf = (slot: number): '오전' | '오후' => (slot % 2 === 0 ? '오전' : '오후');
+/** Wait for the very last afternoon's submissions, then give everyone the same 72 hours. */
+export const SANTA_LAST_START_CUTOFF = playCloseAt(SANTA_RULES.lastDay);
+export const SANTA_RECAP_START = santaDeadline(santaSlot(SANTA_RULES.endsAt - 1));
+export const SANTA_RECAP_END = SANTA_RECAP_START + 72 * 3_600_000;
+export const santaPhase = (now: number) => now < SANTA_LAST_START_CUTOFF ? 'play'
+  : now < SANTA_RECAP_START ? 'settling' : now < SANTA_RECAP_END ? 'recap' : 'ended';
+/** 초속 0cm (docs/plan-subway.md): bring a subway train to rest on the stop mark
+ * with the brake handle. One run every hour (KST 정각), no score: only gold, by
+ * how far from the mark the train stands in whole centimetres (`tiers`, first
+ * match wins). Anything further, or a train that ran through the station, pays
+ * otherGold. A run started near the end of its hour may finish within graceMs
+ * after it. engine is stored with each run; bump it whenever
+ * shared/subway-engine.ts changes outcomes. */
+export const SUBWAY_RULES = {
+  slotMs: 60 * 60 * 1000, graceMs: 10 * 60 * 1000,
+  tiers: [
+    { maxCm: 0, gold: 3000 }, { maxCm: 10, gold: 1500 }, { maxCm: 30, gold: 1000 },
+    { maxCm: 100, gold: 500 }, { maxCm: 300, gold: 100 },
+  ],
+  otherGold: 50, engine: 1,
+} as const;
+/** KST is a whole number of hours from UTC, so hour slots start on the KST hour. */
+export const subwaySlot = (now: number): number => Math.floor(now / SUBWAY_RULES.slotMs);
+export const subwaySlotStart = (slot: number): number => slot * SUBWAY_RULES.slotMs;
+export const subwayDeadline = (slot: number): number => subwaySlotStart(slot + 1) + SUBWAY_RULES.graceMs;
+/** Gold for a recorded run: `errorCm` is the signed distance from the stop mark. */
+export function subwayGold(kind: 'stop' | 'late' | 'pass', errorCm: number): number {
+  if (kind === 'pass') return SUBWAY_RULES.otherGold;
+  const off = Math.abs(errorCm);
+  return SUBWAY_RULES.tiers.find(tier => off <= tier.maxCm)?.gold ?? SUBWAY_RULES.otherGold;
+}
 /** Shop prices, odds and rewards are shared by the Worker and every screen. */
 export const KUJI_RULES = {
   size: 100, basePrice: 300, higherPrice: 400, basePriceCount: 5, lastOneGold: 1000, historyLimit: 20,

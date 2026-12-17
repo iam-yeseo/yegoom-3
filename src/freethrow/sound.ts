@@ -1,6 +1,17 @@
-// Web Audio effects with no sound files, in the style of src/claw/sound.ts.
-// The audio context starts only after the player touches the ball.
+// Recorded effects from Freesound (CC0; docs/sound-sources.md), played through
+// Web Audio. The audio context starts only after the player touches the ball.
+import { createClips, type ClipSet, type PlayOptions } from "../audio/clips";
+import { createMusic } from "../audio/music";
+
 const STORAGE_KEY = "yegoom3:freethrow:muted";
+const sfx = (name: string, gain: number) => ({ src: `/freethrow/sfx/${name}.mp3`, gain });
+export const FREE_THROW_CLIPS: ClipSet = {
+  grab: sfx("grab", .58), throw: sfx("throw", .19), rim: sfx("rim", 1), board: sfx("board", 1),
+  net: sfx("net", .9), floor: sfx("floor", .6), cheer: sfx("cheer", .55), sad: sfx("sad", .27),
+  // ElevenLabs track, cut to a seamless loop padded by 0.25 s of wrapped audio on each side;
+  // kept quiet so it stays under the effects (docs/sound-sources.md).
+  music: { ...sfx("music", .18), music: true, loop: { start: .25, end: .25 + 20.005 } },
+};
 
 export function createFreeThrowSound() {
   let ctx: AudioContext | null = null;
@@ -8,6 +19,8 @@ export function createFreeThrowSound() {
   let muted = false;
   let disposed = false;
   try { muted = localStorage.getItem(STORAGE_KEY) === "1"; } catch { /* Storage is optional. */ }
+  const clips = createClips(FREE_THROW_CLIPS, { eager: !muted });
+  const music = createMusic(clips);
 
   /** Builds the audio graph without starting it. Opening the audio device
    * takes a moment on phones; done at the first touch it made the ball stick
@@ -20,6 +33,7 @@ export function createFreeThrowSound() {
         if (!Context) return null;
         ctx = new Context();
         master = ctx.createGain(); master.gain.value = .7; master.connect(ctx.destination);
+        clips.load(ctx);
       }
       return ctx;
     } catch { return null; }
@@ -27,30 +41,12 @@ export function createFreeThrowSound() {
   function audio() {
     const ac = prepare();
     if (ac?.state === "suspended") void ac.resume().catch(() => {});
+    if (ac && master) music.start(ac, master);
     return ac;
   }
-  function tone(freq: number, { at = 0, duration = .12, type = "triangle" as OscillatorType, gain = .05, to = 0 } = {}) {
+  function play(name: string, options: PlayOptions = {}) {
     const ac = audio();
-    if (!ac || !master) return;
-    const start = ac.currentTime + at, osc = ac.createOscillator(), amp = ac.createGain();
-    osc.type = type; osc.frequency.setValueAtTime(freq, start);
-    if (to) osc.frequency.exponentialRampToValueAtTime(to, start + duration);
-    amp.gain.setValueAtTime(gain, start);
-    amp.gain.exponentialRampToValueAtTime(.0001, start + duration);
-    osc.connect(amp).connect(master);
-    osc.start(start); osc.stop(start + duration + .02);
-  }
-  function noise(duration: number, gain: number, frequency: number, type: BiquadFilterType = "bandpass") {
-    const ac = audio();
-    if (!ac || !master) return;
-    const buffer = ac.createBuffer(1, Math.ceil(ac.sampleRate * duration), ac.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
-    const source = ac.createBufferSource(), amp = ac.createGain(), filter = ac.createBiquadFilter();
-    filter.type = type; filter.frequency.value = frequency;
-    amp.gain.value = gain; source.buffer = buffer;
-    source.connect(filter).connect(amp).connect(master);
-    source.start();
+    if (ac && master) clips.play(ac, master, name, options);
   }
   const vibrate = (pattern: VibratePattern) => { if (!muted && !disposed) try { navigator.vibrate?.(pattern); } catch { /* Unsupported. */ } };
   return {
@@ -60,16 +56,19 @@ export function createFreeThrowSound() {
     setMuted(value: boolean) {
       muted = value;
       try { localStorage.setItem(STORAGE_KEY, value ? "1" : "0"); } catch { /* Storage is optional. */ }
+      // Switching the sound on is a tap, so the music may start straight away.
+      if (value) music.stop(); else audio();
     },
-    grab() { tone(330, { duration: .06, gain: .03 }); },
-    throw() { noise(.16, .06, 900, "highpass"); },
-    rim() { tone(620, { duration: .16, type: "square", gain: .035, to: 540 }); noise(.05, .1, 2600); vibrate(18); },
-    board() { tone(150, { duration: .1, type: "sine", gain: .09, to: 90 }); noise(.04, .08, 700); },
-    net() { noise(.28, .12, 3800, "highpass"); vibrate([12, 30, 12]); },
-    floor() { tone(95, { duration: .09, type: "sine", gain: .08, to: 60 }); },
-    cheer(streak: number) { [784, 988, 1175, 1568].slice(0, Math.min(4, 1 + Math.floor(streak / 2))).forEach((f, i) => tone(f, { at: .05 + i * .08, duration: .16, gain: .04 })); },
-    sad() { [440, 415].forEach((f, i) => tone(f, { at: i * .14, duration: .18, gain: .035 })); },
-    dispose() { disposed = true; if (ctx) void ctx.close().catch(() => {}); },
+    grab() { play("grab", { vary: true }); },
+    throw() { play("throw", { vary: true }); },
+    rim() { play("rim", { vary: true }); vibrate(18); },
+    board() { play("board", { vary: true }); },
+    net() { play("net"); vibrate([12, 30, 12]); },
+    floor() { play("floor", { vary: true }); },
+    /** The crowd gets louder as the streak grows. */
+    cheer(streak: number) { play("cheer", { gain: .6 + .1 * Math.min(4, streak) }); },
+    sad() { play("sad"); },
+    dispose() { music.dispose(); disposed = true; clips.close(); if (ctx) void ctx.close().catch(() => {}); },
   };
 }
 export type FreeThrowSound = ReturnType<typeof createFreeThrowSound>;

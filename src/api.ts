@@ -1,7 +1,10 @@
+import type { YachtInput, YachtPollResponse, YachtResponse } from "../shared/yacht";
+import type { VaultResponse } from "../shared/vault";
+import type { BungeoRequest, BungeoView } from "../shared/bungeo-api";
 import type {
   ApiError,
   AuthResponse,
-  BootstrapResponse,
+  BootstrapResponse, BootstrapSummary,
   GameId,
   GameResponse,
   HistoryResponse,
@@ -13,6 +16,7 @@ import type {
   ClawResponse, ClawPlayInput, ClawCoinInput, FreeThrowSetInput, FreeThrowFinishInput, FreeThrowFinishResponse, FreeThrowState,
   ArcadeFinishInput, ArcadeFinishResponse, ArcadeStartInput, ArcadeState, BingoAction, BingoCreateInput, BingoInput, BingoPollResponse, BingoResponse, ToiletAction, ToiletPollResponse, ToiletPushInput, ToiletResponse,
   SantaFinishInput, SantaFinishResponse, SantaRunInput, SantaState,
+  SubwayFinishInput, SubwayFinishResponse, SubwayRunInput, SubwayState,
   LaunchGiftResponse, LuckPhotoResponse, PasswordChangeInput, RankingResponse, TagDrawInput, TagEvolveInput, TagResponse, NotificationsResponse, NotificationSummary,
   AchievementsResponse, AchievementClaimInput, AchievementEventInput } from "../shared/types";
 import type { NoticesReadResponse } from "../shared/notices";
@@ -21,7 +25,10 @@ import type { RankingPeriod } from "../shared/ranking-periods";
 import type { RankResult, RankResultKey } from "../shared/ranking-rewards";
 import type { StockDetailView, StockMarketView, StockNewsPage, StockTradeInput, StockTradeResponse, StockUnchanged } from "../shared/stock-types";
 import type { ArtKey } from "../shared/characters";
-import type { AdminState, AdminClawConfig, PredictionRules } from "../shared/admin";
+import type { MysteryActInput, MysteryKeepInput, MysteryStartInput, MysteryState, MysteryWriteResponse, SeasonState } from "../shared/mystery/types";
+import type { AdminState, AdminBingoConfig, AdminClawConfig, PredictionRules } from "../shared/admin";
+import type { SwitchId } from "../shared/game-switches";
+import type { PushPreferences, PushSettingsResponse, PushSubscriptionInput } from "../shared/push";
 
 export class ApiFailure extends Error {
   constructor(
@@ -31,6 +38,13 @@ export class ApiFailure extends Error {
   ) {
     super(message);
   }
+}
+/** Fired when the server refuses a play because the operator switched that game off. */
+export const GAME_PAUSED_EVENT = "yegoom:game-paused";
+function failure(status: number, body: unknown): ApiFailure {
+  const error = (body as ApiError | null)?.error;
+  if (error?.code === "GAME_PAUSED") window.dispatchEvent(new Event(GAME_PAUSED_EVENT));
+  return new ApiFailure(status, error?.message ?? "요청을 처리하지 못했어요. 다시 시도해 주세요.", error?.code);
 }
 /** The request never left this device (it was offline), so nothing was saved. */
 export const notSent = (error: unknown): boolean => error instanceof ApiFailure && error.code === "OFFLINE";
@@ -62,28 +76,22 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiFailure(0, "연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
   }
   const body: unknown = await response.json().catch(() => null);
-  if (!response.ok)
-    throw new ApiFailure(
-      response.status,
-      (body as ApiError | null)?.error?.message ??
-        "요청을 처리하지 못했어요. 다시 시도해 주세요.",
-      (body as ApiError | null)?.error?.code,
-    );
+  if (!response.ok) throw failure(response.status, body);
   return body as T;
 }
 /** Opens a bingo game. The server answers in lines while the AI writes the
  * words: `onProgress(words, of)` is called as they arrive, then the board (or
  * the refusal) comes last. */
-async function bingoCreate(input: BingoCreateInput, onProgress: (words: number, of: number) => void): Promise<BingoResponse> {
+async function bingoCreate(viewerId: string, input: BingoCreateInput, onProgress: (words: number, of: number) => void): Promise<BingoResponse> {
   if (!navigator.onLine) throw new ApiFailure(0, "인터넷 연결을 확인해 주세요. 입력한 내용은 아직 저장되지 않았어요.", "OFFLINE");
   let response: Response;
   try {
-    response = await fetch("/api/bingo/create?stream=1", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) });
+    response = await fetch("/api/bingo/create?stream=1", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", "X-Expected-User-Id": viewerId }, body: JSON.stringify(input) });
   } catch { throw new ApiFailure(0, "서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.", "NETWORK"); }
   if (!response.ok || !response.body || !response.headers.get("Content-Type")?.includes("ndjson")) {
     const body = await response.json().catch(() => null) as (ApiError & BingoResponse) | null;
     if (response.ok && body?.bingo) return body;
-    throw new ApiFailure(response.status, body?.error?.message ?? "요청을 처리하지 못했어요. 다시 시도해 주세요.", body?.error?.code);
+    throw failure(response.status, body);
   }
   const reader = response.body.getReader(), decoder = new TextDecoder();
   let buffer = "", done: BingoResponse | null = null;
@@ -107,13 +115,38 @@ async function bingoCreate(input: BingoCreateInput, onProgress: (words: number, 
   if (!done) throw new ApiFailure(0, "응답이 끊겼어요. 빙고판을 다시 확인해 주세요.", "NETWORK");
   return done;
 }
+/** Bind the operation to the account whose screen supplied its data. Browser cookies may have changed in another tab. */
+function accountRequest<T>(expectedUserId: string, path: string, init?: RequestInit): Promise<T> {
+  return request<T>(path, { ...init, headers: { "X-Expected-User-Id": expectedUserId } });
+}
+export function getBungeo(userId: string) {
+  return accountRequest<BungeoView>(userId, "/bungeo");
+}
+export function postBungeo(userId: string, request: BungeoRequest, keepalive = false) {
+  return accountRequest<BungeoView>(userId, "/bungeo", {
+    method: "POST", body: JSON.stringify(request), keepalive,
+  });
+}
 export const api = {
+  pushSettings: (id: string) => accountRequest<PushSettingsResponse>(id, "/push"),
+  updatePushSettings: (id: string, preferences: PushPreferences) =>
+    accountRequest<PushSettingsResponse>(id, "/push/settings", { method: "POST", body: JSON.stringify({ preferences }) }),
+  subscribePush: (id: string, subscription: PushSubscriptionInput) =>
+    accountRequest<PushSettingsResponse>(id, "/push/subscribe", { method: "POST", body: JSON.stringify({ subscription }) }),
+  unsubscribePush: (id: string) => accountRequest<PushSettingsResponse>(id, "/push/unsubscribe", { method: "POST", body: "{}" }),
   admin: () => request<AdminState>("/admin"),
   saveGameSettings: (id: GameId, rules: PredictionRules, effectiveFrom: string, expectedUserId: string) => request<AdminState>(`/admin/games/${id}`, {
     method: "PUT", body: JSON.stringify({ rules, effectiveFrom, expectedUserId }),
   }),
+  saveOperation: ({ target, ...update }: import("../shared/operation-settings").OperationUpdate, expectedUserId: string) =>
+    request<AdminState>(`/admin/operations/${target}`, { method: "PUT", body: JSON.stringify({ ...update, expectedUserId }) }),
   saveClawSettings: (config: AdminClawConfig, expectedUserId: string) => request<AdminState>("/admin/claw", {
     method: "PUT", body: JSON.stringify({ ...config, expectedUserId }),
+  }),
+  saveGameSwitch: (game: SwitchId, enabled: boolean, expectedUserId: string) => request<AdminState>(`/admin/game-switches/${game}`, {
+    method: "PUT", body: JSON.stringify({ enabled, expectedUserId }) }),
+  saveBingoSettings: (config: AdminBingoConfig, expectedUserId: string, previous: AdminBingoConfig) => request<AdminState>("/admin/bingo", {
+    method: "PUT", body: JSON.stringify({ ...config, previous, expectedUserId }),
   }),
   updateProfile: (displayName: string, expectedUserId: string) => request<AuthResponse>("/me/profile", { method: "PUT", body: JSON.stringify({ displayName, expectedUserId }) }),
   uploadProfilePhoto: (photo: string, expectedUserId: string) => request<AuthResponse>("/me/photo", { method: "PUT", body: JSON.stringify({ photo, expectedUserId }) }),
@@ -130,12 +163,26 @@ export const api = {
   arcade: (game: ArcadeGame) => request<ArcadeState>(`/arcade/${game}`),
   startArcadeSet: (game: ArcadeGame, input: ArcadeStartInput) => request<ArcadeState>(`/arcade/${game}/sets`, { method: "POST", body: JSON.stringify(input) }),
   finishArcadeSet: (game: ArcadeGame, input: ArcadeFinishInput) => request<ArcadeFinishResponse>(`/arcade/${game}/finish`, { method: "POST", body: JSON.stringify(input) }),
-  santa: () => request<SantaState>("/santa"),
+  santa: (userId: string) => accountRequest<SantaState>(userId, "/santa"),
   startSantaRun: (input: SantaRunInput) => request<SantaState>("/santa/runs", { method: "POST", body: JSON.stringify(input) }),
   finishSantaRun: (input: SantaFinishInput) => request<SantaFinishResponse>("/santa/finish", { method: "POST", body: JSON.stringify(input) }),
-  bingo: (since?: number) => request<BingoPollResponse>(`/bingo${since === undefined ? "" : `?since=${since}`}`),
+  subway: () => request<SubwayState>("/subway"),
+  startSubwayRun: (input: SubwayRunInput) => request<SubwayState>("/subway/runs", { method: "POST", body: JSON.stringify(input) }),
+  finishSubwayRun: (input: SubwayFinishInput) => request<SubwayFinishResponse>("/subway/finish", { method: "POST", body: JSON.stringify(input) }),
+  mysterySeason: (expectedUserId: string) => accountRequest<SeasonState>(expectedUserId, "/mystery/season"),
+  mystery: (episodeId: string, expectedUserId: string) => accountRequest<MysteryState>(expectedUserId, `/mystery?episode=${encodeURIComponent(episodeId)}`),
+  startMysteryRun: (input: MysteryStartInput, expectedUserId: string) => accountRequest<MysteryState>(expectedUserId, "/mystery/runs", { method: "POST", body: JSON.stringify(input) }),
+  actMystery: (input: MysteryActInput, expectedUserId: string) => accountRequest<MysteryWriteResponse>(expectedUserId, "/mystery/actions", { method: "POST", body: JSON.stringify(input) }),
+  keepMystery: (input: MysteryKeepInput, expectedUserId: string) => accountRequest<MysteryWriteResponse>(expectedUserId, "/mystery/keep", { method: "POST", body: JSON.stringify(input) }),
+  vault: (viewerId: string, before?: string) => accountRequest<VaultResponse>(viewerId, `/vault${before ? `?before=${encodeURIComponent(before)}` : ""}`),
+  vaultEnter: (viewerId: string, roundId: string, amount: number) => accountRequest<VaultResponse>(viewerId, "/vault/enter", {
+    method: "POST", body: JSON.stringify({ roundId, amount }),
+  }),
+  bingo: (viewerId: string, since?: number) => accountRequest<BingoPollResponse>(viewerId, `/bingo${since === undefined ? "" : `?since=${since}`}`),
   bingoCreate,
-  bingoAction: (action: BingoAction, input: BingoInput) => request<BingoResponse>(`/bingo/${action}`, { method: "POST", body: JSON.stringify(input) }),
+  bingoAction: (viewerId: string, action: BingoAction, input: BingoInput) => accountRequest<BingoResponse>(viewerId, `/bingo/${action}`, { method: "POST", body: JSON.stringify(input) }),
+  yacht: (viewerId: string, since?: number) => accountRequest<YachtPollResponse>(viewerId, `/yacht${since === undefined ? "" : `?since=${since}`}`),
+  yachtAction: (viewerId: string, input: YachtInput) => accountRequest<YachtResponse>(viewerId, `/yacht/${input.action}`, { method: "POST", body: JSON.stringify(input) }),
   toilet: (since?: string) => request<ToiletPollResponse>(`/toilet${since === undefined ? "" : `?since=${encodeURIComponent(since)}`}`),
   toiletAction: (action: ToiletAction, input: ToiletPushInput) => request<ToiletResponse>(`/toilet/${action}`, { method: "POST", body: JSON.stringify(input) }),
   catchmind: (since?: number) => request<CatchmindPollResponse>(`/catchmind${since === undefined ? "" : `?since=${since}`}`),
@@ -146,21 +193,21 @@ export const api = {
   character: (character: ArtKey, migrate = false, expectedUserId?: string) => request<AuthResponse>("/me/character", {
     method: "PUT", body: JSON.stringify({ character, migrate, ...(migrate ? { expectedUserId } : {}) }),
   }),
-  shop: () => request<ShopState>("/shop"),
-  kuji: () => request<KujiResponse>("/shop/kuji"),
-  lotto: () => request<LottoResponse>("/shop/lotto"),
-  speetto: () => request<SpeettoResponse>("/shop/speetto"),
-  slot: () => request<SlotResponse>("/shop/slot"),
-  tag: () => request<TagResponse>("/shop/tag"),
-  buyKuji: (input: KujiPurchaseInput) => request<KujiResponse>("/shop/kuji", { method: "POST", body: JSON.stringify(input) }),
-  buyLotto: (input: LottoPurchaseInput) => request<LottoResponse>("/shop/lotto", { method: "POST", body: JSON.stringify(input) }),
-  buySpeetto: (input: SpeettoPurchaseInput) => request<SpeettoResponse>("/shop/speetto", { method: "POST", body: JSON.stringify(input) }),
-  spinSlot: (input: SlotSpinInput) => request<SlotResponse>("/shop/slot", { method: "POST", body: JSON.stringify(input) }),
-  drawTag: (input: TagDrawInput) => request<TagResponse>("/shop/tag", { method: "POST", body: JSON.stringify(input) }),
-  equipTag: (tagId: string | null) => request<TagResponse>("/me/nickname-tag", { method: "PUT", body: JSON.stringify({ tagId }) }),
-  discardTag: (tagId: string) => request<TagResponse>("/me/nickname-tag/discard", { method: "POST", body: JSON.stringify({ tagId }) }),
-  evolveTag: (input: TagEvolveInput) => request<TagResponse>("/me/nickname-tag/evolve", { method: "POST", body: JSON.stringify(input) }),
-  revealSpeetto: (input: SpeettoRevealInput) => request<SpeettoResponse>("/shop/speetto/reveal", { method: "POST", body: JSON.stringify(input) }),
+  shop: (expectedUserId: string) => accountRequest<ShopState>(expectedUserId, "/shop"),
+  kuji: (expectedUserId: string) => accountRequest<KujiResponse>(expectedUserId, "/shop/kuji"),
+  lotto: (expectedUserId: string) => accountRequest<LottoResponse>(expectedUserId, "/shop/lotto"),
+  speetto: (expectedUserId: string) => accountRequest<SpeettoResponse>(expectedUserId, "/shop/speetto"),
+  slot: (expectedUserId: string) => accountRequest<SlotResponse>(expectedUserId, "/shop/slot"),
+  tag: (expectedUserId: string) => accountRequest<TagResponse>(expectedUserId, "/shop/tag"),
+  buyKuji: (input: KujiPurchaseInput, expectedUserId: string) => accountRequest<KujiResponse>(expectedUserId, "/shop/kuji", { method: "POST", body: JSON.stringify(input) }),
+  buyLotto: (input: LottoPurchaseInput, expectedUserId: string) => accountRequest<LottoResponse>(expectedUserId, "/shop/lotto", { method: "POST", body: JSON.stringify(input) }),
+  buySpeetto: (input: SpeettoPurchaseInput, expectedUserId: string) => accountRequest<SpeettoResponse>(expectedUserId, "/shop/speetto", { method: "POST", body: JSON.stringify(input) }),
+  spinSlot: (input: SlotSpinInput, expectedUserId: string) => accountRequest<SlotResponse>(expectedUserId, "/shop/slot", { method: "POST", body: JSON.stringify(input) }),
+  drawTag: (input: TagDrawInput, expectedUserId: string) => accountRequest<TagResponse>(expectedUserId, "/shop/tag", { method: "POST", body: JSON.stringify(input) }),
+  equipTag: (tagId: string | null, expectedUserId: string) => accountRequest<TagResponse>(expectedUserId, "/me/nickname-tag", { method: "PUT", body: JSON.stringify({ tagId }) }),
+  discardTag: (tagId: string, expectedUserId: string) => accountRequest<TagResponse>(expectedUserId, "/me/nickname-tag/discard", { method: "POST", body: JSON.stringify({ tagId }) }),
+  evolveTag: (input: TagEvolveInput, expectedUserId: string) => accountRequest<TagResponse>(expectedUserId, "/me/nickname-tag/evolve", { method: "POST", body: JSON.stringify(input) }),
+  revealSpeetto: (input: SpeettoRevealInput, expectedUserId: string) => accountRequest<SpeettoResponse>(expectedUserId, "/shop/speetto/reveal", { method: "POST", body: JSON.stringify(input) }),
   stock: (since?: string) => request<StockMarketView | StockUnchanged>(`/stock${since ? `?since=${encodeURIComponent(since)}` : ""}`),
   stockDetail: (ticker: string) => request<StockDetailView>(`/stock/${ticker}`),
   stockNews: (before?: string) => request<StockNewsPage>(`/stock/news${before ? `?before=${encodeURIComponent(before)}` : ""}`),
@@ -176,6 +223,7 @@ export const api = {
     method: "POST",
     body: JSON.stringify({ roundDate }),
   }),
+  bootstrapSummary: (owner: string) => request<BootstrapSummary | BootstrapResponse>("/bootstrap", { headers: { "X-Bootstrap-Summary-For": owner } }),
   bootstrap: () => request<BootstrapResponse>("/bootstrap"),
   achievements: () => request<AchievementsResponse>("/achievements"),
   claimAchievement: (input: AchievementClaimInput) => request<AchievementsResponse>("/achievements/claim", { method: "POST", body: JSON.stringify(input) }),
@@ -184,7 +232,9 @@ export const api = {
     request<NoticesReadResponse>("/notices/read", { method: "POST", body: JSON.stringify({ ids }) }),
   notifications: (before?: string) =>
     request<NotificationsResponse>(`/notifications${before ? `?before=${encodeURIComponent(before)}` : ""}`),
-  ranking: (period: RankingPeriod, before?: string) => request<RankingResponse>(`/ranking?period=${period}${before ? `&before=${encodeURIComponent(before)}` : ""}`),
+  ranking: (period: RankingPeriod, owner: string) => accountRequest<RankingResponse>(owner, `/ranking?period=${period}`),
+  rankingHistory: (period: RankingPeriod, before: string, owner: string) =>
+    accountRequest<Pick<RankingResponse, "history" | "nextBefore">>(owner, `/ranking?period=${period}&before=${encodeURIComponent(before)}&view=history`),
   changePassword: (input: PasswordChangeInput) => request<{ ok: true }>("/me/password", {
     method: "PUT", body: JSON.stringify(input),
   }),

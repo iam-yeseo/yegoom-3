@@ -1,0 +1,101 @@
+// EP.13 — judging, hints and earned text.
+import type { EpisodeRules, EpisodeSecrets } from "./types";
+
+const H = (name: string) => `ep13_${name}`;
+export const EP13_RULES: EpisodeRules = {
+  episodeId: "ep13",
+  contentVersion: "2026-12-14.1",
+  startScene: "north",
+  hotspots: {
+    [H("north_case")]: { sceneId: "north" },
+    [H("north_deck")]: { sceneId: "north" },
+    [H("north_phones")]: { sceneId: "north" },
+    [H("east_board")]: { sceneId: "east" },
+    [H("east_computer")]: { sceneId: "east" },
+    [H("east_fan")]: { sceneId: "east" },
+    [H("south_box")]: { sceneId: "south", grants: { evidence: ["ep13_c3"] } },
+    [H("south_photo")]: { sceneId: "south", grants: { items: ["ep13_item_photo"] } },
+    [H("south_letters")]: { sceneId: "south" },
+    [H("west_tin")]: { sceneId: "west" },
+    [H("west_log")]: { sceneId: "west" },
+    [H("west_lamp")]: { sceneId: "west" },
+  },
+  itemIds: ["ep13_item_photo"],
+  clueIds: ["ep13_c1", "ep13_c2", "ep13_c3", "ep13_t"],
+  suspectIds: ["guest", "suspect_dudu", "yeoul"],
+  claimIds: ["erased", "room", "recorded"],
+  statementRequires: { inspected: [H("south_letters")] },
+  puzzles: {
+    p1: { kind: "order", sequence: ["square", "star", "triangle", "circle"],
+      requires: { inspected: [H("north_case"), H("east_board")] }, grants: { evidence: ["ep13_c1"] },
+      feedback: [
+        { wrongAt: 0, text: "이어 붙인 띠를 어디서부터 읽지? 카세트 갑에 맨 처음 난 소리가 적혀 있어." },
+        { wrongAt: 1, text: "첫 띠의 마지막 한 방울이 둘째 띠의 첫 방울과 같아야 해." },
+      ] },
+    p2: { kind: "pick", options: ["tick", "low", "wrapper", "high"], answer: ["low", "high"],
+      requires: { inspected: [H("west_log"), H("east_fan")] }, grants: { evidence: ["ep13_c2"] },
+      feedback: [
+        { picked: "tick", text: "같은 초에 두 번 나긴 했어. 테이프를 빼고 초시계만 켰을 때도 그랬는지 보자." },
+        { picked: "wrapper", text: "두두의 봉지는 다시 감아도 같은 초에 열리지 않아." },
+      ] },
+    p3: { kind: "use", requires: {}, grants: { evidence: ["ep13_t"] } },
+    p4: { kind: "claim", claimId: "recorded", clueIds: ["ep13_c1", "ep13_c2"],
+      requires: { solved: ["p1", "p2"], readClues: ["ep13_c1", "ep13_c2", "ep13_c3"], readStatements: ["guest", "suspect_dudu", "yeoul"] }, grants: {},
+      feedback: [
+        { clueId: "ep13_c3", text: "편성표 초안에는 방송 전에 정한 순서가 있어. 그날 실제로 녹음된 소리 쪽을 찾자." },
+        { claimId: "erased", text: "여울이 테이프에 선을 꽂고 옮긴 종이띠에 어떤 소리가 남았지?" },
+        { claimId: "room", text: "테이프를 빼자 두 울림이 다 사라졌어. 같은 초에 되풀이된 것까지 생각해 보자." },
+      ] },
+    p5: { kind: "choice", answers: { from: "11", to: "16" }, requires: { solved: ["p1", "p2", "p4"] }, grants: {},
+      feedback: [
+        { when: { from: "12" }, text: "시작하자마자 댕― 하고 울려. 첫 소리 앞에 1초만 더 남기자." },
+        { when: { from: "08" }, text: "빗소리만 4초가 흘러. 첫 소리 직전 1초만 남기자." },
+        { when: { to: "15" }, text: "따릉 소리가 나기도 전에 처음으로 돌아갔어. 1초만 더 듣자." },
+        { when: { to: "19" }, text: "두 번째 소리 뒤가 4초나 돼. 멈추는 지점을 앞으로 당기자." },
+      ] },
+  },
+  combines: [],
+  uses: [{ itemId: "ep13_item_photo", targets: [{ kind: "hotspot", id: H("west_lamp") }], requires: {}, grants: {}, solves: "p3" }],
+  hints: {
+    p1: ["북쪽 카세트 갑과 동쪽 게시판의 메모를 비교하자.", "‘주룩’으로 시작하는 띠부터 놓고, 끝소리가 다음 첫소리로 이어지게 하자.", "동쪽 편집기에서 네모 → 별 → 세모 → 동그라미."],
+    p2: ["서쪽 수첩과 동쪽 선풍기에 적힌 소리를 비교하자.", "매번 시각이 달라진 소리와 테이프가 없어도 난 소리를 뺀다.", "북쪽 헤드폰에서 ‘댕―’과 ‘따릉, 딱’을 고른다."],
+    p3: ["남쪽 액자 앞에 손님이 맡긴 사진이 있다.", "서쪽 연필통 쪽지에 눌린 자국을 읽는 법이 적혀 있다.", "가방에서 ‘맡아 둔 기념사진’ 사용하기 → 서쪽 초록 스탠드 → 드러난 기록 읽기."],
+    p4: ["남쪽 상자와 메모 봉투 세 장을 확인하고 수첩의 기록을 읽자.", "한 장은 1분 동안 이어진 배경음, 한 장은 그 위에 반복해서 잡힌 소리를 보여 준다.", "빗소리와 두 울림 모두 녹음됐다 + 1분짜리 빗소리 띠 + 두 번 겹친 울림."],
+    p5: ["두 번 겹친 울림의 시각을 수첩에서 다시 보자.", "먼저 난 소리의 초수에서는 1을 빼고, 나중 소리의 초수에는 1을 더한다.", "북쪽 반복 재생기에서 시작 11초, 끝 16초로 재생한 뒤 헤드폰을 건넨다."],
+  },
+  ending: { requires: ["p1", "p2", "p4", "p5"], trueEvidenceId: "ep13_t", trueNeedsRead: true },
+};
+
+export const EP13_SECRETS: EpisodeSecrets = {
+  clues: {
+    ep13_c1: { name: "1분짜리 빗소리 띠", lines: ["주룩 → 똑 → 탁― → 또독 → 주룩.", "시보가 끝나고 목소리가 돌아오기까지 빗물이 양철 물받이를 두드리는 소리가 끊기지 않았다."],
+      note: "테이프에서 선으로 직접 옮긴 소리다." },
+    ep13_c2: { name: "두 번 겹친 울림", lines: ["12초에 낮고 긴 ‘댕―’. 15초에 가늘고 높은 ‘따릉’, 그 끝에 조그맣게 ‘딱’.",
+      "테이프를 감아 다시 틀어도 두 소리는 같은 자리에 있었다. 테이프를 빼고 방에서만 시험하자 둘 다 들리지 않았다."],
+      note: "한참 뒤에 뭔가 작게 두드리는 소리도 난 것 같다. 예굼방 스피커로는 빗소리에 묻혀서 따로 구별하기 어렵다." },
+    ep13_c3: { name: "편성표 초안", lines: ["마지막 저녁 방송 예정표. 시보와 마침 인사 사이에 한 칸이 비어 있다.", "칸에 글씨를 썼다 지운 자국은 없다."] },
+    ep13_t: { name: "사진 뒷장의 화살표", lines: ["비스듬한 불빛에 한 글자씩 짙은 그림자가 생긴다.", "“오늘 사진 찍어 준 사람도 여기 있음. 다들 왜 이렇게 웃고 있는지 궁금하면 사진 바로 이쪽을 볼 것.”",
+      "마지막 화살표는 사진을 보는 사람 쪽을 가리킨다."] },
+  },
+  items: { ep13_item_photo: { name: "맡아 둔 기념사진", description: "손님이 맡긴 사진 뒷장에 글씨가 눌린 자국이 있다. 옆에서 불을 비춰 보면 읽을 수 있을지도 모른다.", glyph: "paper" } },
+  solvedNotes: {
+    p1: "네 장을 이으니 꼬박 1분이다. 중간에 물받이를 때리는 소리가 거세졌다가 잦아든다.",
+    p2: "초시계와 과자 봉지를 빼니 같은 자리에 두 울림이 남았다. 낮은 쪽에서 높은 쪽까지 꼭 3초.",
+    p3: "사진을 낮은 불빛에 비췄다. 뒷장에 꾹꾹 눌러 그린 화살표 하나가 사진 바깥을 가리킨다.",
+    p4: "빗소리는 1분 내내 이어졌고 두 울림도 테이프에 들었다. 손님이 수첩에 쓴 ‘지워짐’ 세 글자 위에 조심조심 줄을 긋는다.",
+    p5: "댕―. 셋을 세자 따릉, 딱. 한 번 더 따라 세어 보던 여울이 두 번째 소리에 맞춰 손가락을 튕긴다.",
+  },
+  endings: {
+    normal: { title: "다시 감지 말고", text: "목소리가 비운 1분에서 이어지는 비와 두 번의 울림을 찾았다.",
+      scene: ["손님은 수첩에 큰 종 하나, 작은 종 하나를 그린다. 그리고 헤드폰을 꾹 누른 채 가만히 있는다.",
+        "두두: “또 감아 줄까?”", "손님: “이번엔 끝까지요. 비가 그치나 궁금해서.”", "마침 인사 뒤로도 빗방울 두어 개가 더 떨어진다."] },
+    true: { title: "사진 바로 이쪽", text: "테이프에 있던 두 울림을 찾았다. 두두가 사진에 빠뜨리지 않고 적어 둔 사람도.",
+      scene: ["손님이 큰 종과 작은 종을 그려 놓고 두두가 남긴 화살표를 따라 허공에 손가락을 댄다.",
+        "“여기 제가 있다고요?”", "“응. 네가 찰칵 대신 찰떡이라고 해서 다들 웃었잖아.”",
+        "손님이 맡겨 뒀던 사진을 카세트 갑 앞면에 끼운다. 뒷장에 또박또박 한 줄을 적는다.", "“이쪽에서도 웃고 있었음.”"] },
+  },
+  bridge: { title: "톱니바퀴 도장",
+    lines: ["카세트 갑을 뒤집은 여울이 도장 테두리의 빈 톱니 자리를 짚는다. “여기 톱니 하나가 비었지? 시장 시계 수리점 도장이야.”",
+      "손님이 수리점에 전화를 건다. 수화기 너머로 테이프를 한 번 들은 주인이 웃는다."],
+    quote: "우리 집 종이 맞아요. 그런데 두 번은 못 치는데. 내일 아침에 와 볼래요?" },
+};

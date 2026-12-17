@@ -1,0 +1,146 @@
+# 게임 음원 출처
+
+[초속 0cm](subway-sound.md), 금고 털기, 예굼탐정단, [붕어빵 타이쿤](bungeo-audio.md)은 ElevenLabs로 음원을 만들었습니다. 그 외 게임의 효과음은 [Freesound](https://freesound.org)에서 받은 소리를 다듬어 씁니다.
+가능하면 **CC0**(출처 표기 의무 없음) 소리를 고르고, 소리마다 아래 표에 링크·작성자·라이선스를 남깁니다.
+CC BY·CC BY-NC 소리를 쓰게 되면 출처 표기 의무가 생기므로 게임 안 크레딧도 함께 챙깁니다.
+
+받는 파일은 로그인 없이 받을 수 있는 고음질 미리듣기(`-hq.mp3`, 128kbps)입니다.
+잘라내고, 끝을 부드럽게 줄이고, 최대 음량을 -1 dBFS에 맞춘 뒤 44.1kHz 모노 96kbps MP3로 저장합니다.
+소리마다 체감 음량이 달라서 최종 음량은 코드의 `GAIN`에서 맞춥니다.
+
+`scripts/prepare-sounds.sh [게임...]`을 실행하면 Freesound에서 가져온 파일을 다시 만들 수 있습니다(게임을 빼면 해당 게임 전부).
+뽑기 모터 소리는 끝을 앞부분에 겹쳐 이음매 없는 반복 구간으로 만들고, MP3 대신 11.025kHz WAV로 저장합니다(MP3는 앞뒤에 빈 구간이 붙어 반복할 때 틱 소리가 납니다).
+불러오기와 재생은 모든 게임이 `src/audio/clips.ts`를 같이 씁니다.
+Freesound 소리를 바꾸거나 추가할 때는 이 스크립트의 표와 아래 표를 함께 고칩니다.
+
+## 금고 털기 (`public/vault/audio/`, 2026-12-14)
+
+ElevenLabs Music v2로 만든 무보컬 테마 한 곡과 Sound Effects v2로 만든 효과음 일곱 개를 게임에 넣었습니다. 재생할 때 API 키나 외부 음원 서버는 필요하지 않습니다.
+
+| 파일 | 쓰는 곳 |
+| --- | --- |
+| `music.mp3` | 〈살금살금 예굼은행〉. 현을 짧게 뜯는 소리와 낮은 관악기가 번갈아 나옵니다. 48초 원곡에서 38.401초를 반복합니다. |
+| `coin.mp3` | 골드를 담을 때 짤랑. 금액 버튼에 따라 음높이가 달라집니다. |
+| `tick.mp3` | 초기화, 냄새만 맡기 선택, 효과음 켜기, 보고서에서 한 사람씩 금액을 공개할 때 나는 다이얼 소리입니다. |
+| `seal.mp3`, `sniff.mp3`, `busted.mp3` | 금액이 확정되면 철컥, 0G면 킁킁, 초과로 체포되면 짧은 사이렌이 울립니다. |
+| `win.mp3`, `fail.mp3` | 보고서에서 지급 성공과 합계 초과를 구분합니다. 아무도 오지 않으면 금고를 잠그고, 다들 0G를 골랐으면 코를 킁킁거립니다. |
+
+화면 상단에서 음악과 효과음을 따로 끌 수 있습니다. 첫 조작 후 켜 둔 채널만 불러오고, 이 기기의 선택을 기억합니다. 결과가 나올 때 음악이 잠시 작아집니다. 탭을 숨기면 재생을 멈추고, 게임에서 나가면 소리를 모두 정리합니다.
+
+원본 MP3 여덟 개를 표와 같은 이름으로 모은 뒤 저장소 루트에서 `bash scripts/prepare-vault-audio.sh <원본 폴더>`를 실행합니다. Python, NumPy, FFmpeg가 필요합니다. 게임 파일은 44.1kHz 모노 128kbps MP3입니다. 음악은 `make-music-loop.py`로 양쪽에 0.25초씩 덧댑니다. 곡을 바꾸면 출력한 반복 길이를 `src/vault/audio.ts`에 반영하고, 효과음을 바꾸면 변환 스크립트의 시작점과 길이, 음량, 페이드 시작점을 다시 맞춥니다.
+
+## 예굼탐정단 시즌 1~3 (`public/mystery/audio/`, 2026-12-14)
+
+ElevenLabs에서 이 게임에 맞춰 만든 오리지널 음원이다. Freesound 목록과는 출처가 다르다. 음악은 Music v2로 만든 무보컬 곡 3개, 효과음은 Sound Effects v2로 만든 19개다. 게임은 저장소에 포함된 MP3를 사용한다. 플레이할 때 ElevenLabs에 연결하거나 API 키를 요청하지 않는다.
+
+| 파일 | 용도 |
+| --- | --- |
+| `s1`, `s2`, `s3` | 시즌마다 다른 배경음악. 원본 각 48초에서 35.985초, 44.006초, 41.984초를 반복한다. |
+| `page`, `click`, `unlock`, `solve` | 세 시즌 공통으로 페이지 넘기기, 방향 전환과 조사, 물건 획득과 사용, 퍼즐 해결에 반응한다. |
+| `beep`, `clock`, `bike`, `tick`, `bell` | 짧은 신호와 서로 다른 울림, 기계식 부품의 마찰을 구분한다. |
+| `tin`, `body`, `grind`, `tray`, `water`, `rain`, `wind` | 재질과 위치에 따른 차이를 재현한다. 양쪽 마이크를 함께 들을 때는 좌우로 나눈다. |
+| `breath`, `sneeze`, `sniff` | 사람이 내는 소리를 글과 함께 제공한다. 대사는 글로만 표시한다. |
+| `waltz` | `s2` 원본의 8~10초를 따로 추출했다. 시즌 3에서 음악 한 마디를 비교할 때 쓴다. |
+
+원본 파일을 표의 이름대로 한 폴더에 놓고 저장소 루트에서 `python3 scripts/prepare-mystery-audio.py <원본 폴더>`를 실행한다. Python, NumPy, FFmpeg가 필요하다. 음악은 기존 `make-music-loop.py`로 이어 붙이고 앞뒤 0.25초를 덧댄다. 음악을 교체한 경우 출력한 반복 길이를 `src/mystery/audio.ts`에 반영한다. 효과음은 시작점과 여운을 맞추고 피크와 100ms 구간 음량을 제한해 모노 96kbps로 저장한다.
+
+배경음악과 효과음은 에피소드 대기 화면과 조사 화면에서 따로 설정한다. 실제로 사용할 시즌의 음악과 공통 효과음만 먼저 불러온다. 자세히 듣기는 `src/mystery/listening.ts`에서 각 선택에 따른 소리를 정의한다. 모든 조각이 준비되면 한 오디오 시계로 시작하고 배경음악을 잠시 낮춘다. 재생에 실패해도 판정과 저장에는 영향을 주지 않는다.
+
+## 자유투 대결 (`public/freethrow/sfx/`, 2026-12-11)
+
+음량은 `src/freethrow/sound.ts`의 `GAIN`에서 맞춥니다.
+
+| 파일 | 쓰는 곳 | 원본 | 작성자 | 라이선스 | 자른 구간 |
+| --- | --- | --- | --- | --- | --- |
+| `grab.mp3` | 공 잡기 | [basketball grab 2versions](https://freesound.org/s/450725/) | kyles | CC0 | 0–0.32초 (첫 번째 버전) |
+| `throw.mp3` | 던지기 | [Whoosh](https://freesound.org/s/60013/) | qubodup | CC0 | 전체 0.43초 |
+| `rim.mp3` | 림에 맞음 | [hit - metallic - basketball hoop pipe 01](https://freesound.org/s/406490/) | Anthousai | CC0 | 0–0.9초 |
+| `board.mp3` | 백보드에 맞음 | [Basketball backboard](https://freesound.org/s/324247/) | PerMagnusLindborg | CC0 | 전체 0.62초 |
+| `net.mp3` | 그물 통과 | [Basketball Swish](https://freesound.org/s/716930/) | vhschool2019 | CC0 | 전체 0.5초 |
+| `floor.mp3` | 바닥에 튕김 | [Basketball 3](https://freesound.org/s/319785/) | zmobie | CC0 | 전체 0.46초 |
+| `cheer.mp3` | 골 성공 | [Voice_Crowd_Small_Expression_Applause_Cheer_Stereo](https://freesound.org/s/752709/) | Nox_Sound | CC0 | 0.05–1.85초 |
+| `sad.mp3` | 실패 | [disappointed aww](https://freesound.org/s/727358/) | kanyonwyvern | CC0 | 0.18–1.48초 |
+
+## 승부차기 (`public/penalty/sfx/`, 2026-12-11)
+
+음량은 `src/penalty/sound.ts`의 `PENALTY_CLIPS`에서 맞춥니다. 공을 잡는 소리는 자유투의 `grab.mp3`를 같이 씁니다.
+골망과 선방 소리는 원본이 작고 순간적이라 압축(`acompressor`)을 걸어 소리를 키웠습니다.
+
+| 파일 | 쓰는 곳 | 원본 | 작성자 | 라이선스 | 자른 구간 |
+| --- | --- | --- | --- | --- | --- |
+| `whistle.mp3` | 킥 차례 시작 | [Referee whistle sound](https://freesound.org/s/538422/) | Rosa-Orenes256 | CC0 | 전체 0.54초 |
+| `kick.mp3` | 킥 | [Soccer Ball Kick](https://freesound.org/s/555042/) | bittermelonheart | CC0 | 0–0.4초 |
+| `net.mp3` | 골 | [soccer net](https://freesound.org/s/816989/) | Luisa_Sanchez | CC0 | 0.05–0.72초 |
+| `save.mp3` | 골키퍼 선방 | [Glove Catch 12 FF003](https://freesound.org/s/164536/) | martinimeniscus | CC0 | 0.22–0.62초 |
+| `post.mp3` | 골대에 맞음 | [ANI Big Pipe Hit](https://freesound.org/s/244983/) | ani_music | CC0 | 0–0.8초 |
+| `cheer.mp3` | 골 성공 (관중 함성) | [goalloop](https://freesound.org/s/113698/) | huubjeroen | CC0 | 0–2.2초 |
+| `sad.mp3` | 실패 (관중 "오~") | [Group Ooh 2](https://freesound.org/s/870651/) | CHallSmith | CC0 | 0.3–2.6초 |
+
+## 컬링 (`public/curling/sfx/`, 2026-12-11)
+
+음량은 `src/curling/sound.ts`의 `CURLING_CLIPS`에서 맞춥니다. 실패 소리는 자유투의 `sad.mp3`를 같이 씁니다. 비질 소리는 원본이 작아 압축을 걸었습니다.
+
+| 파일 | 쓰는 곳 | 원본 | 작성자 | 라이선스 | 자른 구간 |
+| --- | --- | --- | --- | --- | --- |
+| `touch.mp3` | 스톤 잡기 | [Stone Sliding](https://freesound.org/s/743262/) | qubodup | CC0 | 0–0.25초 |
+| `slide.mp3` | 스톤 밀기 | [SFX_stone_scrap_massive_01](https://freesound.org/s/669449/) | EricsSoundschmiede | CC0 | 0.15–1.0초 |
+| `sweep.mp3` | 비질 | [broom sweep](https://freesound.org/s/154376/) | semccab | CC0 | 0.05–0.32초 |
+| `hit.mp3` | 스톤끼리 부딪힘 | [billiard ball clack](https://freesound.org/s/539854/) | Za-Games | CC0 | 전체 0.24초 |
+| `out.mp3` | 스톤이 밖으로 나감 | [Single rock hitting wood](https://freesound.org/s/319226/) | worthahep88 | CC0 | 0.1–0.38초 |
+| `cheer.mp3` | 좋은 결과 (관중 환호) | [crowd_cheering_and_clapping](https://freesound.org/s/410868/) | NobodyYouKnowOf | CC0 | 0–2.2초 |
+
+## 캐릭터 뽑기 (`public/claw/sfx/`, 2026-12-11)
+
+음량은 `src/claw/sound.ts`의 `CLAW_CLIPS`에서 맞춥니다. 코인 소리는 원본이 작아 압축을 걸었습니다.
+
+| 파일 | 쓰는 곳 | 원본 | 작성자 | 라이선스 | 자른 구간 |
+| --- | --- | --- | --- | --- | --- |
+| `coin.mp3` | 코인 넣기 | [230104-078_normalized_coin_slot](https://freesound.org/s/674041/) | mmmtoop | CC0 | 0–0.95초 |
+| `tick.mp3` | 마지막 5초 (3초부터 높게) | [SFX Ambiance: Clock Tick](https://freesound.org/s/422642/) | trullilulli | CC0 | 전체 0.11초 |
+| `clack.mp3` | 집게 닫힘·내려놓기 | [ClipLoad2](https://freesound.org/s/94119/) | BMacZero | CC0 | 전체 0.21초 |
+| `slip.mp3` | 인형이 미끄러짐 | [classic dizzy take slide whistle](https://freesound.org/s/403002/) | martian | CC0 | 0–0.85초 |
+| `prize.mp3` | 뽑기 성공 | [Congrats](https://freesound.org/s/607207/) | Fupicat | CC0 | 0–1.9초 |
+| `sad.mp3` | 빈손 | [Sad, Downwards Jingle (Tremolo Version)](https://freesound.org/s/777557/) | IndyArts | CC0 | 전체 1.49초 |
+| `motor.wav` | 집게 이동 (반복) | [servomotor](https://freesound.org/s/264592/) | vacuumfan7072 | CC0 | 0.1–1.2초, 0.3초 겹침 |
+
+배경음악 `music.mp3`는 Freesound 소리가 아니라, 예굼 원작의 16음 아르페지오 멜로디를 그대로 두고 직접 편곡해 합성한 곡입니다(2026-12-11).
+글로켄슈필 멜로디에 한 옥타브 아래 뜯는 소리, 엇박 코드(C–Dm–C–G), 베이스, 킥·스네어·하이햇, 리버브를 더했고, 마지막 마디에 짧은 필인이 들어갑니다.
+158BPM 8마디(12.16초)가 이음새 없이 반복되며, 파일 앞뒤에 0.25초씩 이어지는 소리를 덧붙여 MP3 디코더 지연과 상관없이 그 사이 구간만 반복합니다.
+`scripts/render-claw-music.py`로 다시 만들 수 있습니다(numpy 필요). 같은 템포·조로 ElevenLabs에서 만든 곡 두 개와 비교해 이 편곡을 골랐습니다.
+
+## 산타 선물 배달 (`public/santa/sfx/`, 2026-12-11)
+
+음량은 `src/santa/sound.ts`의 `SANTA_CLIPS`에서 맞춥니다.
+
+| 파일 | 쓰는 곳 | 원본 | 작성자 | 라이선스 | 자른 구간 |
+| --- | --- | --- | --- | --- | --- |
+| `bells.mp3` | 출발·배달 성공·완벽 | [Sleigh bells hit](https://freesound.org/s/369506/) | Selector | CC0 | 전체 0.88초 |
+| `hohoho.mp3` | 출발·완벽 (산타 웃음) | [santa - ho ho ho #1](https://freesound.org/s/110641/) | canucklovingbrit | CC0 | 0–1.25초 |
+| `drop.mp3` | 선물 던지기 | [FX swanee whistle down](https://freesound.org/s/497093/) | v0idation | CC0 | 0–0.9초 |
+| `chime.mp3` | 굴뚝에 쏙 | [Chimes 1 - Short](https://freesound.org/s/789596/) | 13712885766 | CC0 | 전체 1.04초 |
+| `rim.mp3` | 굴뚝 테두리에 맞음 | [Concrete Hit 2](https://freesound.org/s/321478/) | dslrguide | CC0 | 0.42–0.8초 |
+| `thud.mp3` | 눈밭에 떨어짐 | [snow block of snow igloo brick put down crunch](https://freesound.org/s/450848/) | kyles | CC0 | 0–0.5초 |
+| `pass.mp3` | 집을 그냥 지나침 | [Celesta Chime Descending](https://freesound.org/s/879801/) | Qvantor | CC0 | 0–1.4초 |
+| `fanfare.mp3` | 배달 끝 | [Tada Fanfare A](https://freesound.org/s/397355/) | plasterbrain | CC0 | 전체 1.72초 |
+
+## 초속 0cm (`public/subway/sfx/`, 2026-12-15)
+
+[ElevenLabs 효과음 10종의 생성 기록과 편집 구간](subway-sound.md)을 따로 정리했습니다. 지상과 지하의 주행음은 각각 속도를 따르고, 브레이크 마찰음은 실제 제동력을 따릅니다. 출발, 제동 단수 전환, 비상 제동, 제한 시간 경고, 도착, 문 열림, 공기 배출은 한 번씩 재생합니다. 음량과 반복 구간은 `src/subway/sound.ts`에서 관리합니다.
+
+## 게임별 배경음악 (2026-12-12)
+
+자유투 대결·승부차기·컬링·산타 선물 배달·초속 0cm의 배경음악 `music.mp3`는 ElevenLabs Music v2.5(`eleven_music_v2_5`)로 만든 연주곡입니다.
+게임마다 32초짜리 곡을 한 번씩 만들고, `scripts/make-music-loop.py 원본.mp3 public/<게임>/sfx/music.mp3`로 이음새 없는 반복 구간을 잘라냈습니다(승부차기만 `--head 1.5`).
+파일 앞뒤에 0.25초씩 이어지는 소리를 덧붙여, 게임은 그 사이 구간만 반복합니다(캐릭터 뽑기 배경음악과 같은 방식).
+원본 곡보다 작게 들리도록 캐릭터 뽑기 배경음악보다 체감 음량을 약 6dB 낮췄고, 초속 0cm는 열차 주행음이 잘 들리도록 그보다 더 낮췄습니다.
+재생은 `src/audio/music.ts`가 맡습니다. 첫 터치에 서서히 켜지고, 소리를 끄거나 게임을 나가면 멈추고, 화면이 가려지면 조용해집니다.
+
+| 게임 | 파일 | 반복 구간 | 음량(`gain`) | 프롬프트 요약 |
+| --- | --- | --- | --- | --- |
+| 자유투 대결 | `public/freethrow/sfx/music.mp3` | 0.25–20.255초 | .18 | 96BPM 펑키 힙합, 붐뱁 드럼·슬랩 베이스·로즈 코드·짧은 브라스 |
+| 승부차기 | `public/penalty/sfx/music.mp3` | 0.25–19.592초 | .16 | 124BPM 경기장 응원가, 마칭 스네어·스톰프 클랩·브라스 팡파르·피콜로 |
+| 컬링 | `public/curling/sfx/music.mp3` | 0.25–23.453초 | .16 | 88BPM 칠합, 브러시 드럼·마림바·첼레스타·글래시 벨 |
+| 산타 선물 배달 | `public/santa/sfx/music.mp3` | 0.25–27.671초 | .2 | 140BPM 스윙 크리스마스, 썰매 방울·글로켄슈필·피치카토·튜바 |
+| 초속 0cm | `public/subway/sfx/music.mp3` | 0.25–19.469초 | .1 | 100BPM 밤 시티팝, 일렉 베이스·신스 패드·일렉 피아노·아르페지오 |
+
+모든 프롬프트 끝에는 "보컬 없음, 처음부터 끝까지 같은 에너지, 인트로·아웃트로·페이드 없음, 효과음 아래에 깔리는 부드러운 믹스"를 붙였습니다.

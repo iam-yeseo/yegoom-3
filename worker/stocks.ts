@@ -1,3 +1,4 @@
+import { ADMIN_GRANT_SQL, grantBindings, requireAdminGrant, type AdminGrant } from './admin-grant';
 import { STOCK_RULES, isTicker, stockInfo, type Ticker } from '../shared/stocks';
 import { isTradingDay, isWeekend, kstDateOf, kstTimestamp, marketStatus, tradesOn } from '../shared/market-calendar';
 import { advanceMarket, advanceStart, latestTickAt, marketSteps, marketVersion, nextTickAt, type PendingEvent, type StockRow, type StockStatus } from '../shared/stock-market';
@@ -480,7 +481,7 @@ function editableDate(date: unknown, now: number): string {
   if (date > kstDateOf(now + 366 * 86_400_000)) throw new StockError(400, 'INVALID_DATE', '1년 안의 날짜만 정할 수 있어요.');
   return date;
 }
-export async function addMarketHoliday(db: D1Database, user: StockUser, input: Record<string, unknown>, now: number): Promise<void> {
+export async function addMarketHoliday(db: D1Database, admin: AdminGrant, input: Record<string, unknown>, now: number): Promise<void> {
   const date = editableDate(input.date, now);
   const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
   if (!reason || reason.length > 20) throw new StockError(400, 'INVALID_REASON', '휴장 이유를 20자 이내로 적어 주세요.');
@@ -488,15 +489,21 @@ export async function addMarketHoliday(db: D1Database, user: StockUser, input: R
   if (!isTradingDay(date)) throw new StockError(409, 'ALREADY_CLOSED', '이미 공휴일로 쉬는 날이에요.');
   // The SQL clock re-checks that the day's market has not opened yet.
   const result = await db.prepare(`INSERT OR IGNORE INTO market_holidays (date, reason, created_by, created_at)
-    SELECT ?, ?, ?, ? WHERE unixepoch('now') * 1000 < ?`)
-    .bind(date, reason, user.id, new Date(now).toISOString(), kstTimestamp(date, STOCK_RULES.openTime)).run();
-  if (!result.meta.changes) throw new StockError(409, 'HOLIDAY_EXISTS', '이미 휴장일이거나 장이 열린 날이에요.');
+    SELECT ?, ?, ?, ? WHERE unixepoch('now') * 1000 < ? AND ${ADMIN_GRANT_SQL}`)
+    .bind(date, reason, admin.id, new Date(now).toISOString(), kstTimestamp(date, STOCK_RULES.openTime), ...grantBindings(admin)).run();
+  if (!result.meta.changes) {
+    await requireAdminGrant(db, admin);
+    throw new StockError(409, 'HOLIDAY_EXISTS', '이미 휴장일이거나 장이 열린 날이에요.');
+  }
 }
-export async function removeMarketHoliday(db: D1Database, date: string, now: number): Promise<void> {
+export async function removeMarketHoliday(db: D1Database, admin: AdminGrant, date: string, now: number): Promise<void> {
   editableDate(date, now);
-  const result = await db.prepare("DELETE FROM market_holidays WHERE date = ? AND unixepoch('now') * 1000 < ?")
-    .bind(date, kstTimestamp(date, STOCK_RULES.openTime)).run();
-  if (!result.meta.changes) throw new StockError(404, 'HOLIDAY_NOT_FOUND', '지울 수 있는 휴장일이 없어요.');
+  const result = await db.prepare(`DELETE FROM market_holidays WHERE date = ? AND unixepoch('now') * 1000 < ? AND ${ADMIN_GRANT_SQL}`)
+    .bind(date, kstTimestamp(date, STOCK_RULES.openTime), ...grantBindings(admin)).run();
+  if (!result.meta.changes) {
+    await requireAdminGrant(db, admin);
+    throw new StockError(404, 'HOLIDAY_NOT_FOUND', '지울 수 있는 휴장일이 없어요.');
+  }
 }
 
 /** Cron: weekdays from the open through the close tick only. */
@@ -536,8 +543,11 @@ export async function readAdminStockNews(db: D1Database, now: number): Promise<A
   return rows.results.map(row => ({ id: row.id, ticker: row.ticker, kind: row.kind, headline: row.headline,
     publishAt: new Date(row.publish_at).toISOString(), source: row.source, hidden: row.hidden === 1 }));
 }
-export async function setStockNewsHidden(db: D1Database, id: string, hidden: boolean, now: number): Promise<void> {
-  const result = await db.prepare('UPDATE stock_news SET hidden = ? WHERE id = ? AND publish_at <= ? AND audience_user_id IS NULL')
-    .bind(hidden ? 1 : 0, id, now).run();
-  if (!result.meta.changes) throw new StockError(404, 'NEWS_NOT_FOUND', '공개된 뉴스만 숨길 수 있어요.');
+export async function setStockNewsHidden(db: D1Database, admin: AdminGrant, id: string, hidden: boolean, now: number): Promise<void> {
+  const result = await db.prepare(`UPDATE stock_news SET hidden = ? WHERE id = ? AND publish_at <= ? AND audience_user_id IS NULL AND ${ADMIN_GRANT_SQL}`)
+    .bind(hidden ? 1 : 0, id, now, ...grantBindings(admin)).run();
+  if (!result.meta.changes) {
+    await requireAdminGrant(db, admin);
+    throw new StockError(404, 'NEWS_NOT_FOUND', '공개된 뉴스만 숨길 수 있어요.');
+  }
 }

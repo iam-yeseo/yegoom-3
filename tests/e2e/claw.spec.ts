@@ -223,6 +223,7 @@ test('real claw pointer controls replay the server catch, update rewards, and bu
 
 test('real claw keyboard play recovers a lost response after reload and a failed entry read, once', async ({ page }, info) => {
   test.setTimeout(90000);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.setViewportSize({ width: 560, height: 900 });
   await login(page, 'siwon');
   const before = await bootstrap(page);
@@ -238,8 +239,11 @@ test('real claw keyboard play recovers a lost response after reload and a failed
     } else await route.continue();
   });
   const displayedPosition = await moveToMiddle(page, 'keyboard');
-  await stopDescent(page);
+  // The two dolls on this board sit higher than the pointer fixture's doll.
+  // Stop just before contact so the machine still accepts the manual input.
+  await stopDescent(page, 216);
   await expect(button(page, '결과 확인')).toBeEnabled();
+  expect(requests[0].stop).not.toBeNull();
   expect(committed!.result!.prizes.map(doll => doll.id)).toEqual(['7-29', '7-24']);
   expect(committed!.result!.x).toBe(requests[0].x);
   expect(Math.abs(committed!.result!.x - displayedPosition / 100)).toBeLessThanOrEqual(.015);

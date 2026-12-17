@@ -1,3 +1,4 @@
+import { revealPausedScreen } from './paused-clock';
 import { mkdir } from 'node:fs/promises';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import type { BootstrapResponse, CatchmindPlayer, CatchmindResponse } from '../../shared/types';
@@ -130,7 +131,11 @@ test('unchanged version polls preserve picture DOM and drafts do not poll their 
       ? { unchanged: true, version: current.version, viewerId: current.viewerId, serverTime: NOW } : current });
   });
   await page.goto('/#/play/catchmind');
-  await expect(page.locator('.pg-picture img')).toBeVisible();
+  await revealPausedScreen(page, page.locator('.pg-picture img'));
+  // Synchronize with a real completed poll after the lazy route appears, then measure a full interval.
+  const firstPoll = page.waitForResponse(response => new URL(response.url()).pathname === '/api/catchmind');
+  await page.clock.fastForward(5000);
+  await (await firstPoll).finished();
   await page.evaluate(() => {
     const picture = document.querySelector('.pg-picture')!;
     window.__pr4PictureChanges = 0;
@@ -153,7 +158,7 @@ test('unchanged version polls preserve picture DOM and drafts do not poll their 
       displayName: snapshot.user.displayName, photoVersion: null, character: snapshot.user.character ?? 'bunny' }, word: null, image: null },
     canGuess: false, canPublish: true } };
   await page.reload();
-  await expect(page.getByLabel('그림 그리는 캔버스', { exact: true })).toBeVisible();
+  await revealPausedScreen(page, page.getByLabel('그림 그리는 캔버스', { exact: true }));
   const drawingReads = reads;
   await page.clock.fastForward(30000);
   expect(reads).toBe(drawingReads);

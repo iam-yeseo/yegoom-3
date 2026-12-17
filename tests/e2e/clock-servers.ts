@@ -1,3 +1,4 @@
+import { workerStartupTimeout } from './fixture-timeouts';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
 import type { APIResponse, Page, Route } from '@playwright/test';
@@ -12,7 +13,7 @@ import type { APIResponse, Page, Route } from '@playwright/test';
 export interface ClockServers { origins: string[]; stop(): Promise<void> }
 
 async function waitFor(origin: string, child: ChildProcess) {
-  const deadline = Date.now() + 90_000;
+  const deadline = Date.now() + workerStartupTimeout;
   while (Date.now() < deadline) {
     if (child.exitCode !== null) throw new Error(`E2E server ${origin} exited with ${child.exitCode}`);
     try { if ((await fetch(`${origin}/api/health`)).ok) return; } catch { /* Not listening yet. */ }

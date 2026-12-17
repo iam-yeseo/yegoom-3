@@ -4,6 +4,7 @@ import {
   burstChance, bursts, nextToiletOpen, nextToiletTurn, previousToiletWindow, toiletOrder, toiletResults, toiletSlots, toiletTurn, toiletWindow, type ToiletWindow,
 } from '../shared/toilet';
 import type { CatchmindPlayer, ToiletAction, ToiletPollResponse, ToiletPush, ToiletResponse, ToiletRoundView, ToiletState, ToiletSummary } from '../shared/types';
+import { resumedAtSql, sinceResume } from './game-switches';
 import { weekStart } from './rules';
 
 // 변기 폭파 (docs/plan-toilet.md). A round has no row until its first push;
@@ -18,7 +19,9 @@ interface RoundRow {
   turn: number | null; turn_started_at: string | null; status: 'playing' | 'burst'; loser_id: string | null; results_json: string | null; created_at: string; ended_at: string | null;
 }
 interface PersonRow { id: string; username: string; display_name: string; character: ArtKey | null; photo_version: number | null; active: number; role: string }
-interface Loaded { current: ToiletWindow | null; previous: ToiletWindow; rows: Map<string, RoundRow>; people: Map<string, PersonRow> }
+interface Loaded { current: ToiletWindow | null; previous: ToiletWindow; rows: Map<string, RoundRow>; people: Map<string, PersonRow>;
+  /** When the game was last switched back on: a turn's wait counts from then at the earliest. */
+  resumedAt?: string | null }
 
 export class ToiletError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
@@ -27,16 +30,19 @@ const changed = () => new ToiletError(409, 'CHANGED', '그사이에 변기 상�
 const playing = (person: PersonRow | undefined) => !!person && person.active === 1 && person.role === 'player';
 const iso = (time: number) => new Date(time).toISOString();
 const ROUND_COLUMNS = 'id, round_date, half, order_json, slots, pushes_json, push_count, turn, turn_started_at, status, loser_id, results_json, created_at, ended_at';
-const PEOPLE = `SELECT id, username, display_name, character, active, role,
-  CASE WHEN EXISTS (SELECT 1 FROM user_photos WHERE user_id = users.id) THEN photo_version ELSE NULL END AS photo_version FROM users`;
+const PEOPLE_COLUMNS = `id, username, display_name, character, active, role,
+  CASE WHEN EXISTS (SELECT 1 FROM user_photos WHERE user_id = users.id) THEN photo_version ELSE NULL END AS photo_version`;
 
 /** This round and the one before it, every active player, and anyone either round names. Two queries. */
 async function load(db: D1Database, now: number): Promise<Loaded> {
   const current = toiletWindow(now), previous = previousToiletWindow(now);
   const rounds = await db.prepare(`SELECT ${ROUND_COLUMNS} FROM toilet_rounds WHERE id IN (?, ?)`).bind(current?.id ?? previous.id, previous.id).all<RoundRow>();
   const named = rounds.results.flatMap(row => JSON.parse(row.order_json) as string[]);
-  const people = await db.prepare(`${PEOPLE} WHERE (role = 'player' AND active = 1) OR id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(named)).all<PersonRow>();
-  return { current, previous, rows: new Map(rounds.results.map(row => [row.id, row])), people: new Map(people.results.map(person => [person.id, person])) };
+  // The switch rides on the people: a round needs players, so whenever there is a turn to wait for there is a row to carry it.
+  const people = await db.prepare(`SELECT ${PEOPLE_COLUMNS}, ${resumedAtSql('toilet')} AS resumed_at FROM users
+    WHERE (role = 'player' AND active = 1) OR id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(named)).all<PersonRow & { resumed_at: string | null }>();
+  return { current, previous, rows: new Map(rounds.results.map(row => [row.id, row])), people: new Map(people.results.map(person => [person.id, person])),
+    resumedAt: people.results[0]?.resumed_at };
 }
 const viewOf = (person: PersonRow | undefined): CatchmindPlayer | null => person
   ? { id: person.id, username: person.username, displayName: person.display_name, photoVersion: person.photo_version, character: person.character ?? defaultCharacter(person.username) } : null;
@@ -56,7 +62,8 @@ function roundOf(loaded: Loaded, window: ToiletWindow, now: number): Round | nul
   const seat = live ? toiletTurn(order, row?.turn ?? 0, active) : -1;
   return {
     window, row, order, slots: row?.slots ?? toiletSlots(order.length), pushes: row ? JSON.parse(row.pushes_json) as ToiletPush[] : [],
-    live: live && seat >= 0, seat, turnStartedAt: live ? row?.turn_started_at ?? iso(window.startsAt) : null,
+    live: live && seat >= 0, seat,
+    turnStartedAt: live ? iso(sinceResume(row?.turn_started_at ? Date.parse(row.turn_started_at) : window.startsAt, loaded.resumedAt)) : null,
   };
 }
 function roundView(loaded: Loaded, round: Round): ToiletRoundView {
@@ -157,7 +164,7 @@ async function push(db: D1Database, user: Actor, action: ToiletAction, input: Re
     db.prepare(`INSERT OR IGNORE INTO notifications (kind, audience, user_id, actor_id, payload_json, created_at, reference)
       SELECT 'game', 'user', ?, ?, ?, ?, ? WHERE ${guard}`).bind(userId, actorId, JSON.stringify(payload), at, reference, window.id, token);
   const nextId = nextSeat === null ? null : round.order[nextSeat]!;
-  await db.batch([
+  const [applied] = await db.batch([
     write,
     ...(results ?? []).flatMap(entry => [
       db.prepare(`INSERT OR IGNORE INTO ledger (id, user_id, currency, amount, reason, reference, created_at, week_start)
@@ -168,7 +175,7 @@ async function push(db: D1Database, user: Actor, action: ToiletAction, input: Re
     ]),
     ...(nextId && nextId !== user.id ? [notify(nextId, nextId, { kind: 'turn', game: 'toilet' }, `notification:toilet:turn:${window.id}:${pushes.length}`)] : []),
   ]);
-  if (await db.prepare('SELECT token FROM toilet_rounds WHERE id = ?').bind(window.id).first<string>('token') === token) return;
+  if (applied!.meta.changes === 1) return;
   if (!await db.prepare("SELECT 1 FROM users WHERE id = ? AND role = 'player' AND active = 1").bind(user.id).first()) throw new ToiletError(403, 'CANNOT_PLAY', '활성 플레이어만 변기 폭파에 참여할 수 있어요.');
   throw changed();
 }

@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazyScreen, ScreenLoadBoundary } from "./components/ScreenLoadBoundary";
 import type {
   BootstrapResponse,
   AttendanceState,
@@ -14,20 +15,24 @@ import type {
   BingoSummary,
   ToiletSummary,
   SantaSummary,
+  SubwaySummary,
   LottoNotice,
   LaunchGiftResponse, AuthResponse, LuckPhotoResponse, TagResponse, NicknameTagView, AchievementsResponse,
 } from "../shared/types";
 import { normalizeNickname } from "../shared/profile";
-import type { AdminState, AdminClawConfig, PredictionRules } from "../shared/admin";
-import { createAdminPreview, savePreviewGame, savePreviewClaw } from "./admin-preview";
+import type { AdminState, AdminBingoConfig, AdminClawConfig, PredictionRules } from "../shared/admin";
+import { createAdminPreview, savePreviewGame, savePreviewClaw, savePreviewBingo, savePreviewOperation, savePreviewSwitch } from "./admin-preview";
+import { SWITCHES, isSwitchGame, switchGameName, type SwitchId } from "../shared/game-switches";
+import { GameOff } from "./components/GameOff";
 import { NotificationToast } from "./NotificationToast";
 import { unreadNoticeCount } from "../shared/notices";
 import { NOTICES_PATH } from "./screens/notices-path";
 import { previewNotificationSummary } from "./notifications-preview";
 import { FEATURES } from "../shared/balance";
-import { ApiFailure, api } from "./api";
+import { ApiFailure, GAME_PAUSED_EVENT, api } from "./api";
 import { markLottoSeen, markViewedLottoDraw } from "./lotto-notice";
 import { anim } from "./motion";
+import { isIos } from "./input-zoom";
 import { ProfileDirectoryProvider, CharacterProvider, CharacterSprite, TabBar, tabs, readLegacyCharacter, clearLegacyCharacter, choosePreviewCharacter } from "./components/UI";
 import { AttendanceProvider, clearLegacyAttendance, usePreviewAttendance } from "./attendance";
 import { defaultCharacter, type ArtKey } from "../shared/characters";
@@ -36,7 +41,12 @@ import { ClawProvider } from "./claw-state";
 import { previewClawSummary } from "./claw-summary";
 import { previewFreeThrowSummary } from "./freethrow/summary";
 import { previewSantaSummary } from "./santa/summary";
+import { previewSubwaySummary } from "./subway/summary";
 import { previewArcadeSummary } from "./arcade/summary";
+import { isVaultId, type VaultResponse } from "../shared/vault";
+import type { VaultPreview } from "./vault/preview";
+import { previewVaultSummary } from "./vault/summary";
+import { yachtSummary, type YachtSummary } from "../shared/yacht";
 import { previewBingoSummary } from "./bingo-preview";
 import { previewToiletSummary } from "./toilet-preview";
 import { ARCADE_GAMES, type ArcadeGame } from "../shared/balance";
@@ -48,24 +58,15 @@ import {
   previewScores,
   previewViewer,
 } from "./sample";
-import { Attendance } from "./screens/Attendance";
 import { Home, SoloGames, TodayGames, type HomeData } from "./screens/Home";
-import { Profile } from "./screens/Profile";
-import { Ranking } from "./screens/Ranking";
-import { Lotto, ShopMain, Speetto } from "./screens/Shop";
-import { Slot } from "./screens/Slot";
-import { NicknameTagShop } from "./screens/NicknameTagShop";
-import { Kuji } from "./screens/Kuji";
 import { ShopProvider } from "./shop";
 import { CatchmindProvider } from "./catchmind";
-import { Catchmind } from "./screens/Catchmind";
-import { CatchmindGallery } from "./screens/CatchmindGallery";
 import { LaunchGiftProvider, StockNotice } from "./launch-gift";
 import { RankResultDialog } from "./rank-result";
 import type { RankResult } from "../shared/ranking-rewards";
 import { createPreviewStockClient, previewStockHome, resetPreviewStock, type StockClient } from "./stock-preview";
 import { previewStockOrders, stockOrders } from "./stock-orders";
-import { Achievements, type AchievementClient } from "./screens/Achievements";
+import type { AchievementClient } from "./screens/Achievements";
 import { createPreviewAchievements } from "./achievements-preview";
 import { ACHIEVEMENTS_PATH } from "../shared/achievements";
 import { Gold, Segmented } from "./components/UI";
@@ -78,18 +79,38 @@ const serverStock: StockClient = {
   trade: (input) => api.tradeStock(input),
 };
 
-const Admin = lazy(() => import("./screens/Admin").then(module => ({ default: module.Admin })));
-const Notifications = lazy(() => import("./screens/Notifications").then(module => ({ default: module.Notifications })));
-const Claw = lazy(() => import("./screens/Claw").then(module => ({ default: module.Claw })));
-const Bingo = lazy(() => import("./screens/Bingo").then(module => ({ default: module.Bingo })));
-const Toilet = lazy(() => import("./screens/Toilet").then(module => ({ default: module.Toilet })));
-const Curling = lazy(() => import("./screens/Curling").then(module => ({ default: module.Curling })));
-const Penalty = lazy(() => import("./screens/Penalty").then(module => ({ default: module.Penalty })));
-const FreeThrow = lazy(() => import("./screens/FreeThrow").then(module => ({ default: module.FreeThrow })));
-const Santa = lazy(() => import("./screens/Santa").then(module => ({ default: module.Santa })));
-const StockMarket = lazy(() => import("./screens/Stock").then(module => ({ default: module.StockMarket })));
-const StockDetail = lazy(() => import("./screens/Stock").then(module => ({ default: module.StockDetail })));
-const StockNews = lazy(() => import("./screens/Stock").then(module => ({ default: module.StockNews })));
+const Attendance = lazyScreen(() => import("./screens/Attendance").then(module => ({ default: module.Attendance })));
+const Profile = lazyScreen(() => import("./screens/Profile").then(module => ({ default: module.Profile })));
+const Ranking = lazyScreen(() => import("./screens/Ranking").then(module => ({ default: module.Ranking })));
+const Lotto = lazyScreen(() => import("./screens/Shop").then(module => ({ default: module.Lotto })));
+const ShopMain = lazyScreen(() => import("./screens/Shop").then(module => ({ default: module.ShopMain })));
+const Speetto = lazyScreen(() => import("./screens/Shop").then(module => ({ default: module.Speetto })));
+const Slot = lazyScreen(() => import("./screens/Slot").then(module => ({ default: module.Slot })));
+const NicknameTagShop = lazyScreen(() => import("./screens/NicknameTagShop").then(module => ({ default: module.NicknameTagShop })));
+const Kuji = lazyScreen(() => import("./screens/Kuji").then(module => ({ default: module.Kuji })));
+const Catchmind = lazyScreen(() => import("./screens/Catchmind").then(module => ({ default: module.Catchmind })));
+const CatchmindGallery = lazyScreen(() => import("./screens/CatchmindGallery").then(module => ({ default: module.CatchmindGallery })));
+const Achievements = lazyScreen(() => import("./screens/Achievements").then(module => ({ default: module.Achievements })));
+// The operator's tools live on the tabs they belong to; one chunk, loaded only for an operator.
+const AdminGames = lazyScreen(() => import("./screens/Admin").then(module => ({ default: module.AdminGames })));
+const AdminShop = lazyScreen(() => import("./screens/Admin").then(module => ({ default: module.AdminShop })));
+const AdminNotice = lazyScreen(() => import("./screens/Admin").then(module => ({ default: module.AdminNotice })));
+const Notifications = lazyScreen(() => import("./screens/Notifications").then(module => ({ default: module.Notifications })));
+const Claw = lazyScreen(() => import("./screens/Claw").then(module => ({ default: module.Claw })));
+const Vault = lazyScreen(() => import("./screens/Vault").then(module => ({ default: module.Vault })));
+const BungeoGame = lazyScreen(() => import("./bungeo/BungeoGame"));
+const Yacht = lazyScreen(() => import("./screens/Yacht").then(module => ({ default: module.Yacht })));
+const Bingo = lazyScreen(() => import("./screens/Bingo").then(module => ({ default: module.Bingo })));
+const Toilet = lazyScreen(() => import("./screens/Toilet").then(module => ({ default: module.Toilet })));
+const Curling = lazyScreen(() => import("./screens/Curling").then(module => ({ default: module.Curling })));
+const Penalty = lazyScreen(() => import("./screens/Penalty").then(module => ({ default: module.Penalty })));
+const FreeThrow = lazyScreen(() => import("./screens/FreeThrow").then(module => ({ default: module.FreeThrow })));
+const Santa = lazyScreen(() => import("./screens/Santa").then(module => ({ default: module.Santa })));
+const Subway = lazyScreen(() => import("./screens/Subway").then(module => ({ default: module.Subway })));
+const Mystery = lazyScreen(() => import("./screens/Mystery").then(module => ({ default: module.Mystery })));
+const StockMarket = lazyScreen(() => import("./screens/Stock").then(module => ({ default: module.StockMarket })));
+const StockDetail = lazyScreen(() => import("./screens/Stock").then(module => ({ default: module.StockDetail })));
+const StockNews = lazyScreen(() => import("./screens/Stock").then(module => ({ default: module.StockNews })));
 
 function navigate(path: string) {
   window.location.hash = path;
@@ -120,7 +141,7 @@ const previewUser: User = {
 };
 const gameIds: GameId[] = ["wake", "offwork", "luck"];
 const emptyCatchmind: CatchmindSummary = { roundId: null, status: "idle", drawer: null, turn: null, wrongCount: 0, winner: null, winnerScored: false, answer: null };
-function previewHome(): HomeData {
+function previewHome(vault = previewVaultSummary()): HomeData {
   return {
     userId: previewUser.id,
     username: previewUser.username,
@@ -139,10 +160,14 @@ function previewHome(): HomeData {
     claw: previewClawSummary(),
     freethrow: previewFreeThrowSummary(),
     santa: previewSantaSummary(),
+    subway: previewSubwaySummary(),
     arcade: { curling: previewArcadeSummary("curling"), penalty: previewArcadeSummary("penalty") },
+    vault,
     bingo: previewBingoSummary(),
+    yacht: yachtSummary(null, previewUser.id),
     toilet: previewToiletSummary(),
     lottoNotice: null,
+    gamesOff: [],
     unreadNotifications: previewNotificationSummary(previewUser.id).unread,
     serverTime: new Date().toISOString(),
   };
@@ -161,11 +186,15 @@ function homeData(data: BootstrapResponse): HomeData {
     claw: data.claw,
     freethrow: data.freethrow,
     santa: data.santa,
+    subway: data.subway,
     arcade: data.arcade,
+    vault: data.vault,
     bingo: data.bingo,
+    yacht: data.yacht,
     toilet: data.toilet,
     lottoNotice: data.lottoNotice,
     stock: data.stock,
+    gamesOff: data.gamesOff ?? [],
     unreadNotifications: data.notifications.unread,
     serverTime: data.serverTime,
   };
@@ -184,12 +213,15 @@ function useScreenTransition(path: string) {
     const from = previous.current;
     previous.current = path;
     if (from === path || !ref.current) return;
-    const delta = depthOf(path) - depthOf(from);
-    if (delta > 0)
-      anim(ref.current, [{ translate: "100% 0" }, { translate: "0 0" }], { dur: 300, ease: "out", fill: "none" });
-    else if (delta < 0)
-      anim(ref.current, [{ translate: "-24% 0", opacity: 0.6 }, { translate: "0 0", opacity: 1 }], { dur: 260, ease: "inOut", fill: "none" });
-    else anim(ref.current, [{ opacity: 0 }, { opacity: 1 }], { dur: 240, ease: "inOut", fill: "none" });
+    // Translating the screen changes the containing block of its fixed bars.
+    // Keep them attached to the viewport through iOS navigation and fast backs.
+    const delta = isIos(navigator) ? 0 : depthOf(path) - depthOf(from);
+    const animation = delta > 0
+      ? anim(ref.current, [{ translate: "100% 0" }, { translate: "0 0" }], { dur: 300, ease: "out", fill: "none" })
+      : delta < 0
+        ? anim(ref.current, [{ translate: "-24% 0", opacity: 0.6 }, { translate: "0 0", opacity: 1 }], { dur: 260, ease: "inOut", fill: "none" })
+        : anim(ref.current, [{ opacity: 0 }, { opacity: 1 }], { dur: 240, ease: "inOut", fill: "none" });
+    return () => animation?.cancel();
   }, [path]);
   return ref;
 }
@@ -389,6 +421,9 @@ export default function App() {
   const [previewCatchmind, setPreviewCatchmind] = useState<{ summary: CatchmindSummary; gold: number; score: number; ledger: LedgerEntry[] }>({ summary: emptyCatchmind, gold: 0, score: 0, ledger: [] });
   const [previewFreeThrow, setPreviewFreeThrow] = useState<{ summary: FreeThrowSummary; gold: number; score: number; ledger: LedgerEntry[] }>(() => ({ summary: previewFreeThrowSummary(), gold: 0, score: 0, ledger: [] }));
   const [previewSanta, setPreviewSanta] = useState<{ summary: SantaSummary; gold: number; score: number; ledger: LedgerEntry[] }>(() => ({ summary: previewSantaSummary(), gold: 0, score: 0, ledger: [] }));
+  const [previewSubway, setPreviewSubway] = useState<{ summary: SubwaySummary; gold: number; ledger: LedgerEntry[] }>(() => ({ summary: previewSubwaySummary(), gold: 0, ledger: [] }));
+  const [previewVault, setPreviewVault] = useState<VaultPreview | null>(null);
+  const [previewYachtState, setPreviewYachtState] = useState<{ summary: YachtSummary; score: number; ledger: LedgerEntry[] }>(() => ({ summary: yachtSummary(null, previewUser.id), score: 0, ledger: [] }));
   const [previewBingoState, setPreviewBingoState] = useState<{ summary: BingoSummary; score: number; ledger: LedgerEntry[] }>(() => ({ summary: previewBingoSummary(), score: 0, ledger: [] }));
   const [previewToiletState, setPreviewToiletState] = useState<{ summary: ToiletSummary; score: number; ledger: LedgerEntry[] }>(() => ({ summary: previewToiletSummary(), score: 0, ledger: [] }));
   /** Curling and penalty previews keep the same shape as the free throw's, one entry per game. */
@@ -450,14 +485,26 @@ export default function App() {
   // Only the current generation can pause polling. An invalidated request may
   // remain on the network after a mutation or account switch.
   const pendingBootstrap = useRef<number | null>(null);
-  const refresh = useCallback(async () => {
+  const latestData = useRef(data);
+  latestData.current = data;
+  const latestRoute = useRef(route);
+  latestRoute.current = route;
+  const historyNeedsRefresh = useRef(false);
+  const refresh = useCallback(async (summaryFor?: BootstrapResponse) => {
     if (pendingMutations.current) return null;
     const generation = ++requestGeneration.current;
     const current = () => generation === requestGeneration.current;
     pendingBootstrap.current = generation;
     try {
-      const next = await api.bootstrap();
+      const response = summaryFor ? await api.bootstrapSummary(summaryFor.user.id) : await api.bootstrap();
       if (!current()) return null;
+      const partial = response.ledger === undefined;
+      const useSummary = partial && summaryFor?.user.id === response.user.id && latestRoute.current !== "/profile";
+      const next: BootstrapResponse = response.ledger !== undefined ? response : useSummary && summaryFor
+        ? { ...response, ledger: summaryFor.ledger, dailyScores: summaryFor.dailyScores }
+        : await api.bootstrap();
+      if (!current()) return null;
+      historyNeedsRefresh.current = useSummary;
       lastBootstrapSuccessAt.current = Date.now();
       serverClockOffset.current = Date.parse(next.serverTime) - Date.now();
       activeUserId.current = next.user.id;
@@ -501,6 +548,20 @@ export default function App() {
       window.removeEventListener("offline", off);
     };
   }, [refresh, demo]);
+  // One stay on a play screen. A game switched off during the stay keeps its
+  // screen, so a set under way can end and its result be read; the closed sign
+  // comes up on the next visit, or as soon as the server refuses a play.
+  const stay = useRef({ key: "", seenOn: false, refused: false });
+  useEffect(() => {
+    // The operator switched a game off while this screen was open: read which.
+    if (demo) return;
+    const paused = () => { stay.current.refused = true; void refresh(); };
+    window.addEventListener(GAME_PAUSED_EVENT, paused);
+    return () => window.removeEventListener(GAME_PAUSED_EVENT, paused);
+  }, [refresh, demo]);
+  useEffect(() => {
+    if (!demo && route === "/profile" && historyNeedsRefresh.current) void refresh();
+  }, [demo, route, refresh]);
   useEffect(() => {
     // The claw screen owns event-driven reads; it must never poll.
     if (!data || demo || route.endsWith("/play/claw")) return;
@@ -508,7 +569,7 @@ export default function App() {
       // A poll re-renders the whole app: never in the middle of a full-screen run.
       if (document.visibilityState === "visible" && navigator.onLine && !document.documentElement.dataset.playOpen
         && pendingBootstrap.current !== requestGeneration.current && Date.now() - lastBootstrapSuccessAt.current >= 10000)
-        void refresh();
+        void refresh(route === "/profile" ? undefined : latestData.current ?? undefined);
     };
     const timer = window.setInterval(poll, route === "/" || route === "/ranking" ? 30000 : 60000);
     // Rapid tab switches and a still-pending read must not create extra requests.
@@ -523,15 +584,20 @@ export default function App() {
   // The serverless preview can always open the market (sample seeds, no server).
   const stockBlocked = !FEATURES.stock && !demo && /^\/stock(?:\/|$)/.test(requestedPath);
   const adminBlocked = /^\/admin(?:\/|$)/.test(requestedPath) && !adminAllowed && !loading && !!data;
-  const path = stockBlocked || adminBlocked ? "/" : requestedPath;
+  // The mystery prototype is preview-only until its flag is turned on.
+  const mysteryBlocked = !FEATURES.mystery && !demo && requestedPath === "/play/mystery";
+  // The 운영 tab is gone: its tools sit on the 게임 and 상점 tabs, so an old link lands on 게임.
+  const adminMoved = /^\/admin(?:\/|$)/.test(requestedPath) && adminAllowed;
+  const path = stockBlocked || adminBlocked || mysteryBlocked ? "/" : adminMoved ? "/games" : requestedPath;
   const noticeUserId = demo ? adminDemo ? "preview-admin" : previewUser.id : data?.user.id;
   const noticeDrawDate = demo ? adminDemo ? null : previewShop.lottoNotice?.drawDate : data?.lottoNotice?.drawDate;
   useEffect(() => {
     if (path === "/shop/lotto" && noticeUserId && noticeDrawDate) markLottoSeen(noticeUserId, noticeDrawDate);
   }, [path, noticeUserId, noticeDrawDate]);
   useEffect(() => {
-    if (adminBlocked) window.location.replace("#/");
-  }, [adminBlocked]);
+    if (adminBlocked || mysteryBlocked) window.location.replace("#/");
+    else if (adminMoved) window.location.replace(demo ? "#/preview/games" : "#/games");
+  }, [adminBlocked, mysteryBlocked, adminMoved, demo]);
   const reloadAdmin = useCallback(async () => {
     if (!adminOwner || demo) return;
     const generation = ++adminGeneration.current;
@@ -550,9 +616,13 @@ export default function App() {
     setAdminData(null);
     setAdminError(null);
     setAdminLoading(false);
-    if (path === "/admin" && adminOwner && !demo) void reloadAdmin();
     return () => { adminGeneration.current++; };
-  }, [path, adminOwner, demo, reloadAdmin]);
+  }, [adminOwner, demo]);
+  // Read again each time the operator comes to a tab that holds tools; what was read stays while moving between them.
+  const adminSurface = path === "/games" || path === "/shop";
+  useEffect(() => {
+    if (adminSurface && adminOwner && !demo) void reloadAdmin();
+  }, [adminSurface, path, adminOwner, demo, reloadAdmin, data?.attendance.today]);
   useEffect(() => {
     if (stockBlocked) {
       setStockNoticeOpen(true);
@@ -561,8 +631,10 @@ export default function App() {
   }, [stockBlocked, demo, route]);
   const gameId = path.match(/^\/game\/(wake|offwork|luck)$/)?.[1] as
     GameId | undefined;
-  const play = path.match(/^\/play\/(catchmind|kuji|claw|freethrow|santa|curling|penalty|bingo|toilet)$/)?.[1] as
-    "catchmind" | "kuji" | "claw" | "freethrow" | "santa" | "curling" | "penalty" | "bingo" | "toilet" | undefined;
+  const playId = path.match(/^\/play\/([a-z]+)$/)?.[1];
+  const play = isSwitchGame(playId) ? playId : undefined;
+  const incident = path.startsWith("/play/vault/") ? path.slice("/play/vault/".length) : "";
+  const vaultReportId = isVaultId(incident) ? incident : undefined;
   const stockId = path.match(/^\/stock\/([A-Z]{4})$/)?.[1];
   const go = (to: string) => {
     if (!FEATURES.stock && !demo && /^\/stock(?:\/|$)/.test(to)) { setStockNoticeOpen(true); return; }
@@ -680,7 +752,7 @@ export default function App() {
       const tag = balances.tags ? balances.tags.equipped && { grade: balances.tags.equipped.grade, text: balances.tags.equipped.text } : undefined;
       setData(current => current ? { ...current, user: { ...current.user, gold: balances.gold, ...(tag !== undefined ? { tag: tag || null } : {}) },
         players: tag !== undefined ? current.players.map(player => player.id === current.user.id ? { ...player, tag: tag || null } : player) : current.players,
-        inventory: balances.inventory,
+        inventory: balances.inventory, dailyFree: balances.free ?? current.dailyFree, dailyFreeLimits: balances.freeLimits ?? current.dailyFreeLimits,
         // Keep the card current even if the follow-up bootstrap is unavailable.
         // A saved receipt can refer to an older board, so never move backwards.
         kuji: balances.kuji && balances.kuji.boardId >= (current.kuji.boardId ?? 0)
@@ -781,6 +853,27 @@ export default function App() {
       setPreviewAdminState(next);
     } else await saveAdmin(owner => api.saveClawSettings(config, owner));
   }
+  async function saveAdminOperation(update: import("../shared/operation-settings").OperationUpdate) {
+    if (adminDemo) {
+      const next = savePreviewOperation(previewAdminStateRef.current, update);
+      previewAdminStateRef.current = next;
+      setPreviewAdminState(next);
+    } else await saveAdmin(owner => api.saveOperation(update, owner));
+  }
+  async function saveAdminSwitch(game: SwitchId, enabled: boolean) {
+    if (adminDemo) {
+      const next = savePreviewSwitch(previewAdminStateRef.current, game, enabled);
+      previewAdminStateRef.current = next;
+      setPreviewAdminState(next);
+    } else await saveAdmin(owner => api.saveGameSwitch(game, enabled, owner));
+  }
+  async function saveAdminBingo(config: AdminBingoConfig, previous: AdminBingoConfig) {
+    if (adminDemo) {
+      const next = savePreviewBingo(previewAdminStateRef.current, config);
+      previewAdminStateRef.current = next;
+      setPreviewAdminState(next);
+    } else await saveAdmin(owner => api.saveBingoSettings(config, owner, previous));
+  }
   const catchmindReadKey = useRef("");
   const signedIn = !demo && !loading && data !== null;
   // 공지: which posts this reader has opened. The preview keeps it for the page session only.
@@ -793,19 +886,24 @@ export default function App() {
     void api.readNotices(ids).then(result => setData(current => current ? { ...current, noticesRead: result.noticesRead } : current), () => undefined);
   }, [demo]);
   const previewExtras = ARCADE_GAMES.map(game => previewArcade[game]);
-  const previewExtraGold = previewExtras.reduce((sum, extra) => sum + extra.gold, 0), previewExtraScore = previewExtras.reduce((sum, extra) => sum + extra.score, 0) + previewBingoState.score + previewToiletState.score;
+  const previewExtraGold = previewExtras.reduce((sum, extra) => sum + extra.gold, 0) + (previewVault?.delta ?? 0), previewExtraScore = previewExtras.reduce((sum, extra) => sum + extra.score, 0) + previewBingoState.score + previewYachtState.score + previewToiletState.score;
   const previewArcadeView = { curling: previewArcade.curling.summary, penalty: previewArcade.penalty.summary };
-  const view = demo ? { ...previewHome(), displayName: previewProfile.displayName, gold: previewShop.gold + previewAttendance.goldBonus + previewCatchmind.gold + previewClaw.gold + previewFreeThrow.gold + previewSanta.gold + previewExtraGold + previewStock.gold + previewAchievementGold,
-    catchmind: previewCatchmind.summary, claw: previewClaw.summary, freethrow: previewFreeThrow.summary, santa: previewSanta.summary, arcade: previewArcadeView, bingo: previewBingoState.summary, toilet: previewToiletState.summary, lottoNotice: previewShop.lottoNotice, stock: previewStockHome(),
+  const view = demo ? { ...previewHome(previewVault?.summary), displayName: previewProfile.displayName, gold: previewShop.gold + previewAttendance.goldBonus + previewCatchmind.gold + previewClaw.gold + previewFreeThrow.gold + previewSanta.gold + previewSubway.gold + previewExtraGold + previewStock.gold + previewAchievementGold,
+    catchmind: previewCatchmind.summary, claw: previewClaw.summary, freethrow: previewFreeThrow.summary, santa: previewSanta.summary, subway: previewSubway.summary, arcade: previewArcadeView, bingo: previewBingoState.summary, yacht: previewYachtState.summary, toilet: previewToiletState.summary, lottoNotice: previewShop.lottoNotice, stock: previewStockHome(),
     ...(adminDemo ? { userId: "preview-admin", username: "preview-admin", displayName: "운영 미리보기", lottoNotice: null,
+      yacht: yachtSummary(null, "preview-admin", previewAdminState.switches.yacht),
+      gamesOff: SWITCHES.filter(item => !previewAdminState.switches[item.id]).map(item => item.id),
       games: previewAdminState.games.map(game => previewGame(game.id, game.rules)),
       claw: { ...previewClaw.summary, coins: 0, freeCoins: 0, purchasedCoins: 0, isAdmin: true },
       freethrow: { ...previewFreeThrow.summary, available: false, played: false, completed: false, isAdmin: true },
       santa: { ...previewSanta.summary, available: false, played: false, completed: false, isAdmin: true },
+      subway: { ...previewSubway.summary, available: false, played: false, completed: false, isAdmin: true },
       arcade: { curling: { ...previewArcadeView.curling, available: false, played: false, completed: false, isAdmin: true }, penalty: { ...previewArcadeView.penalty, available: false, played: false, completed: false, isAdmin: true } } } : {}),
     players: previewHome().players.map(player => player.username === previewUser.username ? { ...player, displayName: previewProfile.displayName, weeklyScore: player.weeklyScore + previewShop.score + previewCatchmind.score + previewClaw.score + previewFreeThrow.score + previewSanta.score + previewExtraScore } : player) } : data ? homeData(data) : null;
-  const me = demo ? { ...previewUser, displayName: previewProfile.displayName, photoVersion: previewProfile.photoVersion, gold: previewShop.gold + previewAttendance.goldBonus + previewCatchmind.gold + previewClaw.gold + previewFreeThrow.gold + previewSanta.gold + previewExtraGold + previewStock.gold + previewAchievementGold, weeklyScore: previewUser.weeklyScore + previewShop.score + previewCatchmind.score + previewClaw.score + previewFreeThrow.score + previewSanta.score + previewExtraScore,
+  const me = demo ? { ...previewUser, displayName: previewProfile.displayName, photoVersion: previewProfile.photoVersion, gold: previewShop.gold + previewAttendance.goldBonus + previewCatchmind.gold + previewClaw.gold + previewFreeThrow.gold + previewSanta.gold + previewSubway.gold + previewExtraGold + previewStock.gold + previewAchievementGold, weeklyScore: previewUser.weeklyScore + previewShop.score + previewCatchmind.score + previewClaw.score + previewFreeThrow.score + previewSanta.score + previewExtraScore,
     ...(adminDemo ? { id: "preview-admin", username: "preview-admin", displayName: "운영 미리보기", role: "admin" as const, photoVersion: null, weeklyScore: 0 } : {}) } : data?.user;
+  // A remounted home tile needs the current server clock, not the time of the last bootstrap.
+  if (view) view.santa = { ...view.santa, serverNow: Date.now() + (demo ? 0 : serverClockOffset.current) };
   if (demo) { previewGoldRef.current = me?.gold ?? 0; previewAdminRef.current = adminDemo; }
   const stockClient = demo ? previewStockClient : serverStock;
   const profileDirectory = demo
@@ -828,6 +926,16 @@ export default function App() {
       return receipt;
     },
   };
+  const adminLoaded = {
+    state: adminDemo ? previewAdminState : me && adminData?.owner === me.id ? adminData.state : null,
+    loading: adminLoading, error: adminError, onReload: () => void reloadAdmin(), preview: adminDemo,
+  };
+  const pausedTarget = vaultReportId ? "vault" : play;
+  const offNow = isSwitchGame(pausedTarget) && !!view?.gamesOff.includes(pausedTarget);
+  const stayKey = pausedTarget && me ? `${me.id}:${pausedTarget}` : "";
+  if (stay.current.key !== stayKey) stay.current = { key: stayKey, seenOn: false, refused: false };
+  if (stayKey && view && !offNow) stay.current.seenOn = true;
+  const pausedGame = isSwitchGame(pausedTarget) && offNow && (!stay.current.seenOn || stay.current.refused) ? pausedTarget : null;
   let content: React.ReactNode;
   if (!demo && loading) content = <Skeleton />;
   else if (!demo && !data)
@@ -859,23 +967,46 @@ export default function App() {
       </>
     );
   else if (!view || !me) content = null;
-  else if (path === "/admin" && adminAllowed) content = <Admin key={adminDemo ? "preview-admin" : me.id}
-    state={adminDemo ? previewAdminState : adminData?.owner === me.id ? adminData.state : null}
-    loading={adminLoading} error={adminError} onReload={() => void reloadAdmin()}
-    onSaveGame={saveAdminGame} onSaveClaw={saveAdminClaw} onSaveHoliday={saveAdminHoliday} onSetStockAi={setStockAi} onHideStockNews={hideStockNews} onSendNotice={sendNotice} onPlayClaw={() => go("/play/claw")} preview={adminDemo} />;
+  // A switched-off game is closed to players; the operator can still look in.
+  // Keep an existing scorecard readable even while the dice are paused.
+  else if (pausedGame && me.role !== "admin" && !(pausedGame === "yacht" && view.yacht.status !== "idle")) content = <GameOff title={switchGameName(pausedGame)} gold={me.gold} onBack={home} />;
   else if (play === "kuji") content = <Kuji onBack={home} />;
   else if (path === "/play/catchmind/gallery") content = <CatchmindGallery demo={demo} gold={me.gold} onBack={() => go("/play/catchmind")} />;
   else if (play === "catchmind") content = <Catchmind user={me} demo={demo} onBack={home} />;
   else if (play === "claw") content = <Claw user={me} demo={demo} onBack={home} />;
+  else if (play === "bungeo") content = <BungeoGame key={me.id} userId={me.id} nickname={me.displayName} preview={demo} onBack={home} />;
   else if (play === "freethrow") content = <FreeThrow user={me} demo={demo} onBack={home} transact={transactFreeThrow} onRevealed={() => void refresh()}
     onSummary={freethrow => setData(current => current ? { ...current, freethrow } : current)}
     onPreviewChange={(summary, gold, score, ledger) => setPreviewFreeThrow({ summary, gold, score, ledger })} />;
-  else if (play === "santa") content = <Santa user={me} demo={demo} onBack={home} transact={transactFreeThrow} onRevealed={() => void refresh()}
+  else if (play === "santa") content = <Santa key={me.id} user={me} demo={demo} onBack={home} transact={transactFreeThrow} onRevealed={() => void refresh()}
     onSummary={santa => setData(current => current ? { ...current, santa } : current)}
     onPreviewChange={(summary, gold, score, ledger) => setPreviewSanta({ summary, gold, score, ledger })} />;
-  else if (play === "bingo") content = <Bingo user={me} demo={demo} onBack={home} onScored={() => void refresh()}
+  else if (play === "subway") content = <Subway user={me} demo={demo} onBack={home} transact={transactFreeThrow} onRevealed={() => void refresh()}
+    onSummary={subway => setData(current => current ? { ...current, subway } : current)}
+    onPreviewChange={(summary, gold, ledger) => setPreviewSubway({ summary, gold, ledger })} />;
+  // Saves are kept per player, and the preview's apart from them all.
+  else if (play === "mystery") content = <Mystery key={demo ? "preview" : me.id} ownerKey={demo ? "preview" : me.id} demo={demo}
+    viewer={{ username: me.username, displayName: me.displayName }} onBack={home} onRewarded={() => void refresh()} />;
+  else if (play === "vault" || vaultReportId) content = <Vault key={me.id} user={me} onBack={home} demo={demo}
+    reportId={vaultReportId}
+    preview={previewVault} onPreview={setPreviewVault} onRefresh={() => void refresh()}
+    onEnter={async (roundId, amount) => {
+      let receipt!: VaultResponse;
+      await mutate(() => api.vaultEnter(me.id, roundId, amount), next => {
+        receipt = next;
+        setData(current => current?.user.id === next.viewerId
+          ? { ...current, vault: next.summary, user: { ...current.user, gold: next.gold } } : current);
+      });
+      void refresh();
+      return receipt;
+    }} />;
+  else if (play === "bingo") content = <Bingo user={me} demo={demo} previewConfig={demo ? previewAdminStateRef.current.bingo : undefined} onBack={home} onScored={() => void refresh()}
     onSummary={bingo => setData(current => current ? { ...current, bingo } : current)}
     onPreviewChange={(summary, score, ledger) => setPreviewBingoState({ summary, score, ledger })} />;
+  else if (play === "yacht") content = <Yacht key={me.id} user={me} demo={demo} onBack={home} onScored={() => void refresh()}
+    previewEnabled={adminDemo ? previewAdminState.switches.yacht : undefined}
+    onSummary={yacht => setData(current => current?.user.id === me.id ? { ...current, yacht } : current)}
+    onPreviewChange={(summary, score, ledger) => { if (!adminDemo) setPreviewYachtState({ summary, score, ledger }); }} />;
   else if (play === "toilet") content = <Toilet user={me} demo={demo} onBack={home} onScored={() => void refresh()}
     onSummary={toilet => setData(current => current ? { ...current, toilet } : current)}
     onPreviewChange={(summary, score, ledger) => setPreviewToiletState({ summary, score, ledger })} />;
@@ -959,16 +1090,19 @@ export default function App() {
         </div>
         {achievementsOpen
           ? <Achievements key={demo ? "preview" : me.id} viewerId={me.id} client={demo ? previewAchievements : serverAchievements} />
+          : adminAllowed ? <AdminGames key={adminDemo ? "preview-admin" : me.id} view={view} go={go} mystery={FEATURES.mystery || demo} {...adminLoaded}
+            onSaveGame={saveAdminGame} onSaveClaw={saveAdminClaw} onSaveBingo={saveAdminBingo} onSaveSwitch={saveAdminSwitch} onSaveOperation={saveAdminOperation}
+            onSaveHoliday={saveAdminHoliday} onSetStockAi={setStockAi} onHideStockNews={hideStockNews} />
           : <div className="screen-body stack">
             <TodayGames data={view} go={go} />
-            <SoloGames go={go} claw={view.claw} freethrow={view.freethrow} santa={view.santa} arcade={view.arcade} stock={view.stock} />
+            <SoloGames go={go} claw={view.claw} freethrow={view.freethrow} santa={view.santa} subway={view.subway} arcade={view.arcade} stock={view.stock} mystery={FEATURES.mystery || demo} gamesOff={view.gamesOff} />
           </div>}
       </div>
     );
   }
   else if (path === "/ranking")
     content = (
-      <Ranking
+      <Ranking key={demo ? "preview" : me.id}
         me={view.displayName}
         viewerId={me.id}
         gold={me.gold}
@@ -981,7 +1115,8 @@ export default function App() {
     );
   else if (path === "/notifications" || path === NOTICES_PATH)
     content = <Notifications demo={demo} viewerId={me.id} onBack={home} go={go} tab={path === NOTICES_PATH ? "notices" : "notifications"}
-      noticesRead={noticesRead} onNoticesRead={markNoticesRead} />;
+      noticesRead={noticesRead} onNoticesRead={markNoticesRead}
+      admin={adminAllowed ? <AdminNotice onSend={sendNotice} /> : undefined} />;
   else if (path === "/attendance")
     content = (
       <Attendance attendanceKey={view.attendanceKey} gold={me.gold} onBack={home} />
@@ -989,12 +1124,13 @@ export default function App() {
   else if (path === "/profile")
     content = (
       <Profile key={demo ? "preview" : me.id}
+        pushUserId={demo ? undefined : me.id}
         username={view.username}
         displayName={view.displayName}
         attendanceKey={view.attendanceKey}
         gold={me.gold}
         weeklyScore={me.weeklyScore}
-        ledger={demo ? [...previewShop.ledger, ...previewCatchmind.ledger, ...previewClaw.ledger, ...previewFreeThrow.ledger, ...previewSanta.ledger, ...previewExtras.flatMap(extra => extra.ledger), ...previewBingoState.ledger, ...previewToiletState.ledger, ...previewStock.ledger, ...previewLedger(previewAttendance.attendance)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : (data?.ledger ?? [])}
+        ledger={demo ? [...previewShop.ledger, ...previewCatchmind.ledger, ...previewClaw.ledger, ...previewFreeThrow.ledger, ...previewSanta.ledger, ...previewSubway.ledger, ...previewExtras.flatMap(extra => extra.ledger), ...(previewVault?.ledger ?? []), ...previewBingoState.ledger, ...previewYachtState.ledger, ...previewToiletState.ledger, ...previewStock.ledger, ...previewLedger(previewAttendance.attendance)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : (data?.ledger ?? [])}
         others={view.players.map((p) => p.username).filter((u) => u !== view.username)}
         tagShopHref={demo ? "#/preview/shop/tag/inventory" : "#/shop/tag/inventory"}
         onBack={home}
@@ -1051,7 +1187,8 @@ export default function App() {
   else if (stockId)
     content = <StockDetail key={stockId} client={stockClient} orders={demo ? previewStockOrders : stockOrders} account={demo ? "preview" : me.id} ticker={stockId} onBack={() => go("/stock")}
       onTraded={() => { if (!demo) void refresh(); }} onAccountChanged={() => { if (!demo) void refresh(); }} />;
-  else if (path === "/shop") content = <ShopMain go={go} gold={me.gold} />;
+  else if (path === "/shop") content = <ShopMain go={go} gold={me.gold}
+    admin={adminAllowed ? <AdminShop key={adminDemo ? "preview-admin" : me.id} {...adminLoaded} onSaveSwitch={saveAdminSwitch} onSaveOperation={saveAdminOperation} /> : undefined} />;
   else if (path === "/shop/lotto")
     content = <Lotto gold={me.gold} onBack={() => go("/shop")} />;
   else if (path === "/shop/speetto")
@@ -1061,7 +1198,7 @@ export default function App() {
   else if (path === "/shop/tag" || path === "/shop/tag/inventory")
     content = <NicknameTagShop key={path} username={view.username} displayName={view.displayName} inventory={path === "/shop/tag/inventory"}
       onBack={() => go(path === "/shop/tag/inventory" ? "/profile" : "/shop")} />;
-  else content = <Home data={view} go={go} unreadNotices={unreadNoticeCount(noticesRead)} />;
+  else content = <Home data={view} go={go} unreadNotices={unreadNoticeCount(noticesRead)} mystery={FEATURES.mystery || demo} />;
   // Sub-pages have their own back button instead of the tab bar.
   const subPage =
  !!play || !!gameId || !!stockId ||
@@ -1103,12 +1240,12 @@ export default function App() {
       }}
       onPreviewChange={(summary, gold, score, ledger) => setPreviewCatchmind({ summary, gold, score, ledger: [...ledger] })}>
     <ShopProvider key={demo ? "preview" : data?.user.id ?? "anonymous"}
-      preview={demo} accountKey={demo ? "preview" : data?.user.id ?? "anonymous"}
+      preview={demo} accountKey={demo ? "preview" : data?.user.id ?? "anonymous"} off={view?.gamesOff}
       previewGoldBonus={previewAttendance.goldBonus}
-      previewGameGold={demo ? previewCatchmind.gold + previewClaw.gold + previewFreeThrow.gold + previewSanta.gold + previewExtraGold + previewStock.gold + previewAchievementGold : 0}
+      previewGameGold={demo ? previewCatchmind.gold + previewClaw.gold + previewFreeThrow.gold + previewSanta.gold + previewSubway.gold + previewExtraGold + previewStock.gold + previewAchievementGold : 0}
       previewAttendanceDate={previewAttendance.attendance.today}
       initial={{ gold: demo ? previewGold : me?.gold ?? 0, inventory: data?.inventory ?? { lottoTickets: 0, speettoTickets: 0, tagTickets: 0 },
-        free: data?.dailyFree, canPurchase: !!me && me.role === "player", serverTime: data?.serverTime ?? new Date().toISOString() }}
+        free: data?.dailyFree, freeLimits: data?.dailyFreeLimits, canPurchase: !!me && me.role === "player", serverTime: data?.serverTime ?? new Date().toISOString() }}
       transact={transactShop}
       onServerRead={state => {
         if (data) markViewedLottoDraw(data.user.id, path, "lotto" in state ? state.lotto.todayDraw : null, state.serverTime);
@@ -1118,7 +1255,7 @@ export default function App() {
       }}
       onPreviewChange={(state, ledger, score, lottoNotice, tag) => {
         markViewedLottoDraw(adminDemo ? "preview-admin" : previewUser.id, path, "lotto" in state ? state.lotto.todayDraw : null, state.serverTime);
-        setPreviewShop({ gold: state.gold - previewAttendance.goldBonus - previewCatchmind.gold - previewClaw.gold - previewFreeThrow.gold - previewSanta.gold - previewExtraGold - previewStock.gold - previewAchievementGoldRef.current, ledger: [...ledger], score, lottoNotice, tag });
+        setPreviewShop({ gold: state.gold - previewAttendance.goldBonus - previewCatchmind.gold - previewClaw.gold - previewFreeThrow.gold - previewSanta.gold - previewSubway.gold - previewExtraGold - previewStock.gold - previewAchievementGoldRef.current, ledger: [...ledger], score, lottoNotice, tag });
       }}>
     <LaunchGiftProvider preview={demo} role={me?.role} state={data?.launchGift ?? { available: false, claimed: false }}
       serverTime={new Date(Date.now() + (demo ? 0 : serverClockOffset.current)).toISOString()}
@@ -1153,11 +1290,13 @@ export default function App() {
         <NotificationToast notifications={data?.notifications.recent ?? []} userId={data?.user.id ?? null} preview={demo} go={go}
           serverTime={new Date(Date.now() + (demo ? 0 : serverClockOffset.current)).toISOString()} />
         <div className="screen" ref={screenRef}>
-          <Suspense fallback={<Skeleton />}>{content}</Suspense>
+          <ScreenLoadBoundary route={route} online={online} onHome={home}>
+            <Suspense fallback={<Skeleton />}>{content}</Suspense>
+          </ScreenLoadBoundary>
         </div>
         {/* Stays mounted while signed in, so returning from a sub-page never
             re-inserts (and visibly shifts) the bar; sub-pages only hide it. */}
-        {!!view && !!me && <TabBar active={tab ?? "/"} onNavigate={go} admin={me?.role === "admin"} hidden={!showTabs} />}
+        {!!view && !!me && <TabBar active={tab ?? "/"} onNavigate={go} hidden={!showTabs} />}
         {stockNoticeOpen && <StockNotice onClose={() => setStockNoticeOpen(false)} />}
         {!demo && path === "/" && !stockNoticeOpen && me?.role === "player" && !!data?.rankResults?.length && <RankResultDialog results={data.rankResults}
           onClose={() => closeRankResults(data.rankResults)} onRanking={() => { closeRankResults(data.rankResults); go("/ranking"); }} />}

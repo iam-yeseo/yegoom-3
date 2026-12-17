@@ -1,3 +1,4 @@
+import { revealPausedScreen } from './paused-clock';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import type { BootstrapResponse, CatchmindResponse, KujiResponse, LottoPurchaseInput, LottoResponse, ShopState, SpeettoResponse } from '../../shared/types';
@@ -45,6 +46,8 @@ test('mobile and desktop previews render all game screens without errors or over
     for (const route of ['/preview','/preview/games','/preview/ranking','/preview/attendance','/preview/profile','/preview/game/wake','/preview/game/luck','/preview/game/offwork','/preview/play/catchmind','/preview/play/kuji','/preview/play/claw','/preview/stock','/preview/stock/YEGM','/preview/stock/EEVA','/preview/stock/news','/preview/shop','/preview/shop/lotto','/preview/shop/speetto','/preview/shop/slot']) {
       await page.goto(`/#${route}`);
       await expect(page.locator('main')).toBeVisible();
+      // Screens load on demand: check the screen itself, not its loading placeholder.
+      await expect(page.locator('.skeleton-page')).toHaveCount(0);
       await expect(page.locator('main')).not.toContainText('NaN');
       if (width === 1440) {
         const appWidth = await page.locator('.app-shell').evaluate(element => element.getBoundingClientRect().width);
@@ -58,9 +61,12 @@ test('mobile and desktop previews render all game screens without errors or over
       }
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
       expect(overflow, `${width}px ${route}`).toBe(false);
-      // Evidence thumbnails intentionally load lazily below the author form.
-      for (const image of await page.locator('img[loading=lazy]').all()) await image.scrollIntoViewIfNeeded();
-      await expect.poll(() => page.locator('img').evaluateAll(images => images.every(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0)), { message: `${width}px ${route} images decode` }).toBe(true);
+      // Evidence thumbnails intentionally load lazily below the author form. Scroll whatever
+      // images are attached on each attempt, so a re-rendered screen cannot leave a stale handle.
+      await expect.poll(() => page.locator('img').evaluateAll(images => {
+        for (const image of images as HTMLImageElement[]) if (image.loading === 'lazy' && !image.complete) image.scrollIntoView({ block: 'nearest' });
+        return images.every(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0);
+      }), { message: `${width}px ${route} images decode` }).toBe(true);
     }
   }
   expect(errors).toEqual([]);
@@ -327,12 +333,27 @@ test('PWA caches the app shell and previews offline but never caches authenticat
   expect(manifest.icons.some((icon: { purpose: string }) => icon.purpose === 'maskable')).toBe(true);
   const cached = await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async name => (await (await caches.open(name)).keys()).map(r => r.url)))).flat());
   expect(cached.some(url => new URL(url).pathname.startsWith('/api'))).toBe(false);
+  expect(cached.some(url => /\/assets\/local-client-[^/]+\.js$/.test(new URL(url).pathname))).toBe(false);
+  await page.goto('/#/preview/attendance');
+  await expect(page.getByRole('heading', { name: '출석 체크', exact: true })).toBeVisible();
   await context.setOffline(true);
+  await page.goto('/#/preview');
   await page.reload();
   await expect(page.getByRole('status')).toContainText('오프라인');
   await expect(page.locator('.room-name').filter({ hasText: 'yeseo님' })).toBeVisible();
   await page.goto('/#/preview/game/wake');
   await expect(page.getByRole('heading', { name: 'min님은 몇 시에 일어날까?' })).toBeVisible();
+  await page.goto('/#/preview/attendance');
+  await expect(page.getByRole('heading', { name: '출석 체크', exact: true })).toBeVisible();
+  await page.goto('/#/preview/play/subway');
+  const recovery = page.getByRole('region', { name: '화면 불러오기' });
+  await expect(recovery.getByRole('button', { name: '다시 시도' })).toBeDisabled();
+  await recovery.getByRole('button', { name: '홈으로' }).click();
+  await expect(page.locator('.room-name')).toContainText('yeseo님');
+  await page.goto('/#/preview/play/subway');
+  await context.setOffline(false);
+  await recovery.getByRole('button', { name: '다시 시도' }).click();
+  await expect(page.getByRole('heading', { name: '초속 0cm', exact: true })).toBeVisible();
 });
 
 test('a delayed bootstrap cannot restore the previous user after logout', async ({ page }) => {
@@ -584,14 +605,14 @@ async function useUpLottoTickets(page: Page, goldSelector = '.game-toolbar .gold
 }
 /** Signed-in only: spends every 이용권 held through the API, as another client
  * would, so the next purchase on screen is a gold one. Returns the last state. */
-async function drainTickets<T extends ShopState>(page: Page, kind: 'lotto' | 'speetto'): Promise<T> {
+async function drainTickets<T extends ShopState>(page: Page, kind: 'lotto' | 'speetto', owner: string): Promise<T> {
   let state = await shopSnapshot<T>(page, kind);
   const held = () => (state.free?.[kind] ?? 0) + (kind === 'lotto' ? state.inventory.lottoTickets : state.inventory.speettoTickets);
   for (let spent = 0; held() > 0; spent++) {
     expect(spent, `${kind} 이용권 never ran out`).toBeLessThan(40);
     const response = await page.request.post(`/api/shop/${kind}`, {
       data: { requestId: crypto.randomUUID(), payment: 'ticket', ...(kind === 'lotto' ? { numbers: [21, 22, 23, 24, 25] } : {}) },
-      headers: { Origin: new URL(page.url()).origin },
+      headers: { Origin: new URL(page.url()).origin, 'X-Expected-User-Id': owner },
     });
     expect(response.status()).toBe(200);
     state = await response.json();
@@ -824,7 +845,7 @@ test('daily lotto shows past winnings and retries a lost purchase response once 
   await expect(page.getByRole('button', { name: /^골드로 사기/ })).toHaveCount(0);
   await expect(page.locator('.shop-buy-bar .shop-purchase-actions button')).toHaveCount(1);
   // Spend the rest elsewhere; this screen then offers gold instead.
-  const drained = await drainTickets<LottoResponse>(page, 'lotto');
+  const drained = await drainTickets<LottoResponse>(page, 'lotto', 'e2e-yeseo');
   expect(drained.gold).toBe(before.gold);
   expect(drained.inventory.lottoTickets).toBe(0);
   expect(drained.free?.lotto).toBe(0);
@@ -913,7 +934,7 @@ test('speetto pays at purchase, restores owned tickets after leaving and scratch
   await expect(resultDialog).toHaveCount(0);
 
   // With no 이용권 left the pay button is the gold one.
-  const drained = await drainTickets<SpeettoResponse>(page, 'speetto');
+  const drained = await drainTickets<SpeettoResponse>(page, 'speetto', 'e2e-siwon');
   expect(drained.inventory.speettoTickets).toBe(0);
   expect(drained.free?.speetto).toBe(0);
   const beforePaid = (await snapshot(page)).user.gold;
@@ -923,7 +944,7 @@ test('speetto pays at purchase, restores owned tickets after leaving and scratch
   const elsewhere = drained.speetto.tickets.filter(entry => !entry.revealed);
   expect(elsewhere).toHaveLength(drained.speetto.tickets.length - 1);
   for (const entry of elsewhere) {
-    const scratched = await page.request.post('/api/shop/speetto/reveal', { data: { ticketId: entry.id }, headers: { Origin: new URL(page.url()).origin } });
+    const scratched = await page.request.post('/api/shop/speetto/reveal', { data: { ticketId: entry.id }, headers: { Origin: new URL(page.url()).origin, 'X-Expected-User-Id': 'e2e-siwon' } });
     expect(scratched.status()).toBe(200);
   }
   expect((await snapshot(page)).user.gold).toBe(beforePaid);
@@ -995,7 +1016,7 @@ test('administrators cannot purchase any shop item through UI or API', async ({ 
     ['lotto', { numbers: [1, 2, 3, 4, 5], payment: 'gold' }],
     ['speetto', { payment: 'gold' }],
   ] as const) {
-    const response = await page.request.post(`/api/shop/${kind}`, { data: { requestId: crypto.randomUUID(), ...input }, headers: { Origin: new URL(page.url()).origin } });
+    const response = await page.request.post(`/api/shop/${kind}`, { data: { requestId: crypto.randomUUID(), ...input }, headers: { Origin: new URL(page.url()).origin, 'X-Expected-User-Id': before.user.id } });
     expect(response.status()).toBe(403);
   }
   const after = await snapshot(page);
@@ -1034,7 +1055,7 @@ for (const outcome of ['success', 'conflict'] as const) {
         // original purchase is in flight. Its later response is a real 409.
         const competitor = await page.request.post('/api/shop/kuji', {
           data: { requestId: crypto.randomUUID(), boardId: board.kuji.boardId, positions: [position] },
-          headers: { Origin: new URL(page.url()).origin },
+          headers: { Origin: new URL(page.url()).origin, 'X-Expected-User-Id': 'e2e-min' },
         });
         expect(competitor.status()).toBe(200);
       }
@@ -1055,7 +1076,7 @@ test('a shop read refreshes home and profile after a purchase by another HTTP cl
   await expectGold(page, before.user.gold);
   const external = await page.request.post('/api/shop/lotto', {
     data: { requestId: crypto.randomUUID(), numbers: [16, 17, 18, 19, 20], payment: 'gold' },
-    headers: { Origin: new URL(page.url()).origin },
+    headers: { Origin: new URL(page.url()).origin, 'X-Expected-User-Id': before.user.id },
   });
   expect(external.status()).toBe(200);
   const receipt = await external.json() as LottoResponse;
@@ -1585,8 +1606,10 @@ test('ended catchmind polls every ten visible seconds with version checks and st
   });
   const initial = page.waitForResponse(response => new URL(response.url()).pathname === '/api/catchmind' && response.request().method() === 'GET');
   await page.goto('/#/play/catchmind');
-  await initial;
-  await expect(page.locator('.cm-round-label')).toBeVisible();
+  await Promise.all([initial, revealPausedScreen(page, page.locator('.cm-round-label'))]);
+  const firstPoll = page.waitForResponse(response => new URL(response.url()).pathname === '/api/catchmind');
+  await page.clock.fastForward(10000);
+  await (await firstPoll).finished();
   const first = requests;
   await page.clock.runFor(9999);
   expect(requests).toBe(first);
@@ -1610,7 +1633,7 @@ test('ended catchmind polls every ten visible seconds with version checks and st
   await resumed;
   expect(requests).toBe(first + 2);
   await page.goto('/#/profile');
-  await expect(page.locator('.profile-summary')).toBeVisible();
+  await revealPausedScreen(page, page.locator('.profile-summary'));
   await page.clock.runFor(10000);
   expect(requests).toBe(first + 2);
 });
@@ -1929,13 +1952,14 @@ test('catchmind image URLs decode once, stay out of polls and reuse private HTTP
   });
   await freezeBrowserClock(page);
   const loaded = page.waitForResponse(response => response.url() === imageUrl);
+  const picture = page.locator('.pg-picture img');
   await page.goto('/#/play/catchmind');
+  await revealPausedScreen(page, picture);
   const response = await loaded;
   expect(response.headers()['content-type']).toMatch(/^image\/(png|webp)/);
   expect(response.headers()['cache-control']).toContain('private');
   expect(response.headers()['cache-control']).toContain('immutable');
   expect(response.headers()['vary']).toContain('Cookie');
-  const picture = page.locator('.pg-picture img');
   await expect(picture).toHaveAttribute('src', imagePath);
   await expect.poll(() => picture.evaluate(element => {
     const image = element as HTMLImageElement;
@@ -1958,9 +1982,10 @@ test('catchmind image URLs decode once, stay out of polls and reuse private HTTP
     expect(transfers).toHaveLength(1);
   }
   await page.goto('/#/profile');
-  await expect(page.locator('.profile-summary')).toBeVisible();
+  await revealPausedScreen(page, page.locator('.profile-summary'));
   await expect(picture).toHaveCount(0);
   await page.goto('/#/play/catchmind');
+  await revealPausedScreen(page, picture);
   await expect.poll(() => picture.evaluate(element => {
     const image = element as HTMLImageElement;
     return image.complete && image.naturalWidth > 0 && image.naturalWidth === image.naturalHeight;
@@ -1992,7 +2017,9 @@ test('touch feedback appears above native dialogs without intercepting focus or 
   const requests: string[] = [];
   await page.route('**/api/**', route => { requests.push(route.request().url()); return route.abort(); });
   await page.goto('/#/preview/play/kuji');
-  await page.getByRole('button', { name: 'A상 보상 보기', exact: true }).click();
+  const showPrize = page.getByRole('button', { name: 'A상 보상 보기', exact: true });
+  await revealPausedScreen(page, showPrize);
+  await showPrize.click();
   const dialog = page.getByRole('dialog', { name: 'A상 보상', exact: true });
   const heading = dialog.getByRole('heading', { name: 'A상 보상', exact: true });
   await heading.click({ trial: true });

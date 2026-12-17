@@ -1,9 +1,10 @@
+import { ADMIN_GRANT_SQL, grantBindings, requireAdminGrant, type AdminGrant } from './admin-grant';
 import { defaultPredictionRules, validatePredictionRules } from '../shared/game-settings';
 import type { AdminChange, AdminGameSettings, PredictionRules } from '../shared/admin';
 import type { GameId } from '../shared/types';
 import { GAME_IDS, kstDate, kstTimestamp } from './rules';
 
-interface AdminActor { id: string; role: 'player' | 'admin' }
+type AdminActor = AdminGrant & { role: 'player' | 'admin' };
 export class AdminSettingsError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
 }
@@ -81,12 +82,12 @@ export async function saveGameSettings(db: D1Database, admin: AdminActor, id: Ga
   const result = await db.batch([
     db.prepare(`INSERT INTO admin_changes (id, admin_id, target, before_json, after_json, effective_from, created_at)
       SELECT ?, ?, ?, ${effectiveRulesSql}, ?, ?, ?
-      WHERE EXISTS (SELECT 1 FROM users WHERE id = ? AND role = 'admin' AND active = 1)
+      WHERE ${ADMIN_GRANT_SQL}
         AND unixepoch('now') * 1000 >= ? AND unixepoch('now') * 1000 < ?
         AND (? != ? OR (NOT EXISTS (SELECT 1 FROM predictions WHERE game_id = ? AND round_date = ?)
           AND NOT EXISTS (SELECT 1 FROM game_rounds WHERE game_id = ? AND round_date = ? AND answer IS NOT NULL)))`)
       .bind(changeId, admin.id, `game:${id}`, ...rulesBindings(id, effectiveFrom), after, effectiveFrom, now.toISOString(),
-        admin.id, start, start + 86_400_000, effectiveFrom, today, id, today, id, today),
+        ...grantBindings(admin), start, start + 86_400_000, effectiveFrom, today, id, today, id, today),
     db.prepare(`INSERT INTO game_settings (game_id, effective_from, settings_json, created_at, created_by)
       SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM admin_changes WHERE id = ?)
       ON CONFLICT(game_id, effective_from) DO UPDATE SET settings_json = excluded.settings_json,
@@ -98,8 +99,7 @@ export async function saveGameSettings(db: D1Database, admin: AdminActor, id: Ga
       .bind(after, id, effectiveFrom, id, effectiveFrom, changeId, effectiveFrom, today),
   ]);
   if (!result[0]!.meta.changes) {
-    const active = await db.prepare("SELECT 1 FROM users WHERE id = ? AND role = 'admin' AND active = 1").bind(admin.id).first();
-    if (!active) throw new AdminSettingsError(403, 'ADMIN_ONLY', '활성 운영자만 설정을 바꿀 수 있어요.');
+    await requireAdminGrant(db, admin);
     if (kstDate(new Date()) !== today) throw new AdminSettingsError(409, 'ROUND_CHANGED', '날짜가 바뀌었어요. 설정을 다시 확인해 주세요.');
     throw new AdminSettingsError(409, 'TODAY_HAS_ACTIVITY', '오늘 예측이나 정답이 있어 내일부터 적용할 수 있어요.');
   }

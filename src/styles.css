@@ -228,38 +228,33 @@ button svg {
   letter-spacing: 0;
   transform: rotate(-8deg);
 }
-/* The slot holds the toolbar's place in the page; the bar itself lies over it
-   and becomes fixed once the page has scrolled past (Toolbar in UI.tsx). */
+/* On phones with a top inset, leave the status bar edge clear of the controls.
+   Keep the 8px gap before the first card in the slot, outside the grid. */
 .game-toolbar-slot {
+  --bar-inset: env(safe-area-inset-top);
+  --bar-top: calc(var(--bar-inset) + clamp(10px, var(--bar-inset), 26px));
   position: relative;
   z-index: 20;
-  height: var(--toolbar-height, 98px);
+  height: calc(var(--bar-top) + 58px);
 }
 .game-toolbar {
-  position: absolute;
+  position: fixed;
   inset: 0 0 auto;
-  height: 100%;
-  padding: var(--toolbar-pad-top, 28px) 12px var(--toolbar-pad-bottom, 18px);
+  height: calc(var(--bar-top) + 50px);
+  padding: var(--bar-top) 12px 10px;
   display: grid;
   grid-template-columns: 86px minmax(0, 1fr) 86px;
   align-items: center;
   gap: 0;
-  transition: padding var(--dur-s) var(--ease-out), box-shadow var(--dur-s) var(--ease-out);
+  transition: box-shadow var(--dur-s) var(--ease-out);
 }
-/* Fixed like the tab bar: centred without a transform, inside the app column.
-   Its colour follows the top of the screen (--top-color, set in App.tsx), so
-   the title and gold stay readable over whatever scrolls beneath. */
+/* Only the desktop margin or a connection banner can push the slot below
+   the viewport edge. On phones the same fixed row remains in place. */
+.connection-banner ~ .screen .game-toolbar:not(.is-stuck) {
+  position: absolute;
+}
 .game-toolbar.is-stuck {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  width: 100%;
-  max-width: var(--app-width);
-  margin: 0 auto;
-  height: calc(60px + env(safe-area-inset-top));
-  padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
-  background: var(--top-color, #fff9ee);
+  background: var(--top-color, var(--cream));
   box-shadow: 0 6px 18px rgba(58, 51, 64, 0.08);
 }
 .game-toolbar h1 {
@@ -1134,6 +1129,13 @@ details:not(.shop-history-group) > summary::after {
   }
 }
 @media (min-width: 600px) {
+  .game-toolbar:not(.is-stuck) {
+    position: absolute;
+  }
+  .game-toolbar.is-stuck {
+    max-width: var(--app-width);
+    margin: 0 auto;
+  }
   .app-shell {
     max-width: var(--app-width);
     margin: 32px auto;

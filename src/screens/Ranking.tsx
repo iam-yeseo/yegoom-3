@@ -121,23 +121,28 @@ function useRankingData(period: RankingPeriod, demo: boolean, viewerId: string) 
   const [error, setError] = useState("");
   const [moreLoading, setMoreLoading] = useState(false);
   const generation = useRef(0);
+  const cacheKey = JSON.stringify([viewerId, period]);
   // Only the preview reads names, and the lookup changes with every balance
   // refresh: as a dependency it refetched the ranking and collapsed 더 보기.
   const nameOf = useRef(displayNameOf); nameOf.current = displayNameOf;
   useEffect(() => {
     const current = ++generation.current;
+    const invalidate = () => { generation.current++; };
     setError("");
-    if (demo) { setData(previewRanking(period, viewerId, username => nameOf.current(username))); return; }
-    const cached = responseCache.get(period);
-    if (cached && Date.now() - cached.at < RANKING_RULES.clientCacheMs) { setData(cached.data); return; }
+    setMoreLoading(false);
+    if (demo) { setData(previewRanking(period, viewerId, username => nameOf.current(username))); return invalidate; }
+    const cached = responseCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < RANKING_RULES.clientCacheMs) { setData(cached.data); return invalidate; }
     setData(previous => previous?.period === period ? previous : null);
-    api.ranking(period).then(next => {
-      responseCache.set(period, { at: Date.now(), data: next });
-      if (current === generation.current) setData(next);
+    api.ranking(period, viewerId).then(next => {
+      if (current !== generation.current) return;
+      responseCache.set(cacheKey, { at: Date.now(), data: next });
+      setData(next);
     }, (cause: unknown) => {
       if (current === generation.current) setError(cause instanceof Error ? cause.message : "랭킹을 불러오지 못했어요.");
     });
-  }, [period, demo, viewerId]);
+    return invalidate;
+  }, [period, demo, viewerId, cacheKey]);
   const loadMore = useCallback(async () => {
     if (!data?.nextBefore || moreLoading) return;
     const current = generation.current;
@@ -146,15 +151,15 @@ function useRankingData(period: RankingPeriod, demo: boolean, viewerId: string) 
       const cursor = data.nextBefore.split("|");
       const next = demo
         ? previewRanking(period, viewerId, username => displayNameOf(username), { createdAt: cursor[0]!, id: cursor.slice(1).join("|") })
-        : await api.ranking(period, data.nextBefore);
+        : await api.rankingHistory(period, data.nextBefore, viewerId);
       if (current !== generation.current) return;
       const merged = { ...data, history: [...data.history, ...next.history], nextBefore: next.nextBefore };
-      if (!demo) responseCache.set(period, { at: responseCache.get(period)?.at ?? Date.now(), data: merged });
+      if (!demo) responseCache.set(cacheKey, { at: responseCache.get(cacheKey)?.at ?? Date.now(), data: merged });
       setData(merged);
     } catch (cause) {
       if (current === generation.current) setError(cause instanceof Error ? cause.message : "기록을 더 불러오지 못했어요.");
-    } finally { setMoreLoading(false); }
-  }, [data, demo, period, viewerId, displayNameOf, moreLoading]);
+    } finally { if (current === generation.current) setMoreLoading(false); }
+  }, [data, demo, period, viewerId, displayNameOf, moreLoading, cacheKey]);
   return { data, error, loadMore, moreLoading };
 }
 

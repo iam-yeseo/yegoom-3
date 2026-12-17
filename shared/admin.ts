@@ -5,6 +5,7 @@ export interface AdminStockState {
   news: { id: string; ticker: string | null; kind: string; headline: string; publishAt: string; source: 'ai' | 'template'; hidden: boolean }[];
 }
 import type { GameId } from './types';
+import type { GameSwitches } from './game-switches';
 
 export interface PredictionRules {
   enabled: boolean;
@@ -17,8 +18,11 @@ export interface PredictionRules {
 export const ADMIN_LIMITS = {
   scoreRows: [1, 10], points: [0, 100], participationGold: [0, 1000], firstGold: [0, 10000],
   payoutEvery: [1, 50], weakPowerPercent: [5, 100],
+  /** Words in a new bingo game's pool: at least one full 5x5 board. */
+  bingoWords: [25, 100], bingoItems: [0, 8],
 } as const;
 export interface AdminClawConfig { payoutEvery: number; weakPickup: number; weakCarry: number }
+export interface AdminBingoConfig { wordCount: number; itemCount?: number }
 export interface AdminGameSettings {
   id: GameId;
   rules: PredictionRules;
@@ -41,6 +45,10 @@ export interface AdminState {
   tomorrow: string;
   games: AdminGameSettings[];
   claw: AdminClawConfig;
+  bingo: AdminBingoConfig;
+  operations: import('./operation-settings').AdminOperations;
+  /** Every switchable game: true while it is on. */
+  switches: GameSwitches;
   changes: AdminChange[];
   /** Administrator-added market holidays from today on. */
   marketHolidays: MarketHoliday[];

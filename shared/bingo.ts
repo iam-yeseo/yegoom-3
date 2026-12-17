@@ -1,3 +1,4 @@
+import { ADMIN_LIMITS } from './admin';
 import { BINGO_RULES } from './balance';
 
 // Bingo rules shared by the Worker and the preview (docs/plan-bingo.md). Words
@@ -29,13 +30,13 @@ export function usableBingoWords(values: readonly unknown[]): string[] {
   }
   return words;
 }
-/** Why this list cannot be a game's word pool, or null when it can. */
-export function bingoWordsProblem(values: unknown): string | null {
-  if (!Array.isArray(values)) return `단어 ${BINGO_RULES.words}개가 필요해요.`;
+/** Why this list cannot be a game's word pool of `count` words, or null when it can. */
+export function bingoWordsProblem(values: unknown, count: number = BINGO_RULES.words): string | null {
+  if (!Array.isArray(values)) return `단어 ${count}개가 필요해요.`;
   if (values.some(value => typeof value !== 'string' || Array.from(cleanBingoWord(value)).length > BINGO_RULES.maxWordLength)) return `단어는 ${BINGO_RULES.maxWordLength}글자까지 적을 수 있어요.`;
   const usable = usableBingoWords(values);
   if (usable.length !== values.length) return '빈 칸이나 겹치는 단어가 있어요.';
-  if (usable.length !== BINGO_RULES.words) return `단어가 정확히 ${BINGO_RULES.words}개여야 해요. 지금은 ${usable.length}개예요.`;
+  if (usable.length !== count) return `단어가 정확히 ${count}개여야 해요. 지금은 ${usable.length}개예요.`;
   return null;
 }
 /** Why these 25 cells cannot be a board for this pool, or null when they can. */
@@ -45,6 +46,36 @@ export function bingoBoardProblem(cells: unknown, words: readonly string[]): str
   if ((cells as string[]).some(cell => !pool.has(cell))) return '단어 목록에 없는 단어가 있어요.';
   if (new Set(cells as string[]).size !== CELLS) return '같은 단어를 두 번 넣을 수 없어요.';
   return null;
+}
+
+/** The lowercase UUID v4 format produced by crypto.randomUUID(). */
+export function validBingoShuffleId(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
+}
+
+/** Reproduce the same draw on the device and in the Worker using only a
+ * shuffle ID, the game's word pool and the identity of the seated player. */
+export async function randomBingoBoard(words: readonly string[], gameId: string, userId: string, shuffleId: string): Promise<string[]> {
+  if (!validBingoShuffleId(shuffleId)) throw new Error('빙고판을 다시 섞어 주세요.');
+  const [min, max] = ADMIN_LIMITS.bingoWords;
+  if (words.length < min || words.length > max) throw new Error(`빙고 단어 수는 ${min}개부터 ${max}개까지 고를 수 있어요.`);
+  const problem = bingoWordsProblem(words, words.length);
+  if (problem) throw new Error(problem);
+  const pool = [...words], encoder = new TextEncoder();
+  let drawn = 0;
+  for (let counter = 0; drawn < CELLS; counter++) {
+    const seed = encoder.encode(JSON.stringify([gameId, userId, shuffleId, counter]));
+    const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', seed));
+    for (const byte of bytes) {
+      const remaining = pool.length - drawn;
+      // Partial Fisher–Yates. Reject the uneven tail before taking the remainder.
+      if (byte >= 256 - (256 % remaining)) continue;
+      const pick = drawn + byte % remaining;
+      [pool[drawn], pool[pick]] = [pool[pick]!, pool[drawn]!];
+      if (++drawn === CELLS) break;
+    }
+  }
+  return pool.slice(0, CELLS);
 }
 
 /** The twelve lines of a board as cell indexes: five rows, five columns, two diagonals. */
@@ -62,7 +93,11 @@ export function completedLines(cells: readonly string[], called: ReadonlySet<str
 }
 export const bingoLines = (cells: readonly string[], called: ReadonlySet<string>): number => completedLines(cells, called).length;
 
-export interface BingoSeat { userId: string; username: string; cells: readonly string[]; rank: number | null; active: boolean }
+/** A stamp belongs only to its board, even when another player later calls that word. */
+export const bingoMarks = (called: ReadonlySet<string>, stamped?: readonly string[]): ReadonlySet<string> =>
+  stamped?.length ? new Set([...called, ...stamped]) : called;
+
+export interface BingoSeat { userId: string; username: string; cells: readonly string[]; stamped?: readonly string[]; rank: number | null; active: boolean }
 /** Turns go round in username order, like Catchmind's drawers. */
 const inOrder = (seats: readonly BingoSeat[]) => [...seats].sort((a, b) => (a.username < b.username ? -1 : a.username > b.username ? 1 : 0));
 /** The next seat still playing after `username` (which need not be seated), going round once. */
@@ -94,11 +129,11 @@ export function settleBingoCall(seats: readonly BingoSeat[], lines: number, call
   let place = seats.filter(seat => seat.rank !== null).length;
   const ranked: BingoSettlement['ranked'] = [];
   const give = (seat: BingoSeat) => { place++; ranked.push({ userId: seat.userId, rank: place, points: BINGO_RULES.rankScores[place - 1] ?? 0 }); };
-  for (const seat of fromCaller) if (seat.rank === null && bingoLines(seat.cells, called) >= lines) give(seat);
+  for (const seat of fromCaller) if (seat.rank === null && bingoLines(seat.cells, bingoMarks(called, seat.stamped)) >= lines) give(seat);
   const decided = new Set(ranked.map(entry => entry.userId));
   const left = seats.filter(seat => seat.rank === null && !decided.has(seat.userId));
   if (left.length === 1 && place >= 1) { give(left[0]!); left.length = 0; }
-  const ended = left.length === 0 || place >= BINGO_RULES.rankScores.length;
+  const ended = !left.some(seat => seat.active) || place >= BINGO_RULES.rankScores.length;
   const after = seats.map(seat => (decided.has(seat.userId) || ranked.some(entry => entry.userId === seat.userId) ? { ...seat, rank: 0 } : seat));
   return { ranked, ended, next: ended ? null : nextBingoTurn(after, callerSeat?.username ?? '') };
 }

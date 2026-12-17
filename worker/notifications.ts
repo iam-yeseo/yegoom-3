@@ -1,3 +1,4 @@
+import { ADMIN_GRANT_SQL, grantBindings, requireAdminGrant, type AdminGrant } from './admin-grant';
 import { NOTIFICATION_RULES, type AppNotification, type NotificationKind, type NotificationPayload, type NotificationSummary, type NotificationsResponse } from '../shared/notifications';
 
 export class NotificationError extends Error {
@@ -47,7 +48,7 @@ export function notifyPrize(db: D1Database, kind: 'lotto' | 'speetto', payoutRef
 
 /** Bell badge and toast queue in one indexed read, and always one row: the
  * capped unread count plus the notices the toast may actually show (another
- * player's prize, an administrator's notice or my own achievement, from the
+ * player's prize, vault news, an administrator's notice or my own achievement, from the
  * last ten minutes). Carrying only those keeps a busy day of game and market
  * news from pushing a win out of the window, and keeps this read small. */
 export async function readNotificationSummary(db: D1Database, userId: string, now: Date): Promise<NotificationSummary> {
@@ -60,7 +61,7 @@ export async function readNotificationSummary(db: D1Database, userId: string, no
     (SELECT json_group_array(json_object('id', id, 'actorId', actor_id, 'payload', json(payload_json),
         'createdAt', created_at, 'unread', json(CASE WHEN created_at > ${WATERMARK} THEN 'true' ELSE 'false' END)))
       FROM (SELECT * FROM (SELECT n.id, n.actor_id, n.payload_json, n.created_at FROM notifications n
-          WHERE ${VISIBLE} AND n.kind IN ('lotto', 'speetto', 'admin')
+          WHERE ${VISIBLE} AND (n.kind IN ('lotto', 'speetto', 'admin') OR n.reference GLOB 'notification:vault:*')
             AND n.created_at > ? AND n.created_at <= ? AND (n.actor_id IS NULL OR n.actor_id != ?)
           ORDER BY n.created_at DESC, n.id DESC LIMIT ?)
         UNION ALL
@@ -109,7 +110,7 @@ export async function notificationsRoute(db: D1Database, user: { id: string }, m
 }
 
 /** `POST /api/admin/notifications` — one notice to every player. */
-export async function sendAdminNotification(db: D1Database, input: Record<string, unknown>, now: Date): Promise<NotificationSummary> {
+export async function sendAdminNotification(db: D1Database, admin: AdminGrant, input: Record<string, unknown>, now: Date): Promise<NotificationSummary> {
   const title = typeof input.title === 'string' ? input.title.trim() : '';
   const body = typeof input.body === 'string' ? input.body.trim() : '';
   if (!title || title.length > NOTIFICATION_RULES.titleMax) {
@@ -119,7 +120,9 @@ export async function sendAdminNotification(db: D1Database, input: Record<string
     throw new NotificationError(400, 'INVALID_BODY', `내용은 ${NOTIFICATION_RULES.bodyMax}자까지 쓸 수 있어요.`);
   }
   const createdAt = now.toISOString();
-  await notify(db, { kind: 'admin', audience: 'all', payload: { kind: 'admin', title, body },
-    reference: `admin:${createdAt}`, createdAt }).run();
+  const result = await db.prepare(`INSERT OR IGNORE INTO notifications (kind, audience, payload_json, created_at, reference)
+    SELECT 'admin', 'all', ?, ?, ? WHERE ${ADMIN_GRANT_SQL}`).bind(JSON.stringify({ kind: 'admin', title, body }),
+      createdAt, `admin:${createdAt}`, ...grantBindings(admin)).run();
+  if (!result.meta.changes) await requireAdminGrant(db, admin);
   return { unread: 0, recent: [] };
 }

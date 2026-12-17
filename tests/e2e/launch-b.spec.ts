@@ -1,3 +1,4 @@
+import { workerStartupTimeout } from './fixture-timeouts';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createWriteStream, type WriteStream } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
@@ -21,7 +22,7 @@ async function stopServer() {
   serverLog?.end();
 }
 test.beforeAll(async ({}, info) => {
-  info.setTimeout(120000);
+  info.setTimeout(workerStartupTimeout + 30_000);
   serverLog = createWriteStream(`/tmp/yegoom-launch-b-worker-${process.pid}.log`);
   server = spawn(process.execPath, ['scripts/e2e-server.mjs'], {
     detached: true, stdio: ['ignore', 'pipe', 'pipe'],
@@ -32,7 +33,7 @@ test.beforeAll(async ({}, info) => {
     await expect.poll(async () => {
       if (server!.exitCode !== null) throw new Error(`Launch B fixture exited: ${server!.exitCode}`);
       try { return (await fetch(`${ORIGIN}/api/health`)).ok; } catch { return false; }
-    }, { timeout: 90000, intervals: [200, 500] }).toBe(true);
+    }, { timeout: workerStartupTimeout, intervals: [200, 500] }).toBe(true);
   } catch (error) { await stopServer(); throw error; }
 });
 test.afterAll(stopServer);
@@ -379,10 +380,15 @@ test('real announcements queue for four seconds, exclude self and expired events
   const response = await page.request.post(`${ORIGIN}/api/auth/login`, { data: { username: 'min', password: PASSWORD }, headers: { Origin: ORIGIN, 'CF-Connecting-IP': '192.0.2.12' } });
   expect(response.status()).toBe(200);
   // My own achievement notices also toast now; this scenario is about the
-  // others' prizes, so those are marked seen before the page opens.
+  // others' prizes, so those are marked seen before the page opens. Init
+  // scripts run on every load, so only the first one seeds the list: the
+  // reload below must read the dismissals the page itself saved.
   const seeded: BootstrapResponse = await (await page.request.get(`${ORIGIN}/api/bootstrap`)).json();
   const achievementIds = seeded.notifications.recent.filter(row => row.payload.kind === 'achievement').map(row => row.id);
-  await page.addInitScript(ids => localStorage.setItem('yegoom:announcements:seen:e2e-min', JSON.stringify(ids)), achievementIds);
+  await page.addInitScript(ids => {
+    const key = 'yegoom:announcements:seen:e2e-min';
+    if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(ids));
+  }, achievementIds);
   await page.clock.install({ time: new Date(NOW) }); await page.clock.pauseAt(new Date(Date.parse(NOW) + 1000));
   await page.goto(`${ORIGIN}/`);
   const banner = page.locator('.announcement-banner'); await expect(banner).toContainText('siwon님이 스피또');

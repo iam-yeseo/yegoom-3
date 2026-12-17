@@ -1,3 +1,4 @@
+import type { YachtResponse } from '../shared/yacht';
 import { settleDeferred } from './settle-deferred';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { readFile, readdir, mkdtemp, rm } from 'node:fs/promises';
@@ -6,8 +7,11 @@ import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { Miniflare } from 'miniflare';
+import type { Miniflare } from 'miniflare';
+import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { NOTICES } from '../shared/notices';
+import { defaultOperation, defaultOperations } from '../shared/operation-settings';
+import { SHOP_OFF_MESSAGE, SWITCHES } from '../shared/game-switches';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { hashPassword, hashToken, verifyPassword } from '../worker/crypto';
 import { PASSWORD_RULES } from '../shared/password';
@@ -69,8 +73,13 @@ const luckPhotoPath = (date: string, version: number) => `/api/games/luck/rounds
  * state row with its game, the three people it names and its boards (one
  * statement; the allowance covers a table of four). The 변기 폭파 row reads this
  * half day's round by its key with every active player and anyone it names (one
- * statement; the users table of four plus the round). */
-const STOCK_HOME = { prepares: 1 + 1 + 1 + 1 + 1 + 1 + 1, queries: 1 + 1 + 1 + 1 + 1 + 1 + 1, bindingCalls: 1 + 1 + 1 + 1 + 1 + 1 + 1, rowsRead: 12 + 2 + 12 + 2 + 4 + 14 + 6, rowsWritten: 0 } as const;
+ * statement; the users table of four plus the round). The 초속 0cm tile reads
+ * one indexed range of the player's last two hour slots (at most 2 rows). The
+ * 금고 털기 row reads today's two rounds,
+ * the reader's two choices and the latest settled and scheduled keys. The
+ * operator's switches are one statement over at most one row per game.
+ * Yacht reuses the roster and switches, reading one state row by key. */
+const STOCK_HOME = { prepares: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, queries: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, bindingCalls: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, rowsRead: 12 + 2 + 12 + 2 + 4 + 14 + 6 + 2 + 6 + 14 + 1, rowsWritten: 0 } as const;
 const stockAllowance = (route: string, field: keyof typeof STOCK_HOME) => route.includes('bootstrap') ? STOCK_HOME[field] : 0;
 /** Every successful player write is followed by the achievement check of that
  * write's activity: one batch that reads the player and the rows they already
@@ -83,6 +92,10 @@ const ACHIEVEMENT_SYNC = { prepares: 3 + 1 + 2 * 3 + 1, queries: 3 + 1 + 2 * 3 +
 /** bootstrap also carries up to five of my own fresh achievement notices for the toast. */
 const achievementAllowance = (route: string, field: keyof typeof ACHIEVEMENT_SYNC) =>
   /^POST\b/.test(route) ? ACHIEVEMENT_SYNC[field] : route.includes('bootstrap') && field === 'rowsRead' ? 5 : 0;
+/** A player's play, or a purchase in the shop, is first checked against the
+ * operator's switch for that game or product: one primary-key probe of at most one row. */
+const SWITCH_GATE = { prepares: 1, queries: 1, bindingCalls: 1, rowsRead: 1, rowsWritten: 0 } as const;
+const switchAllowance = (route: string, field: keyof typeof SWITCH_GATE) => /^POST\b/.test(route) ? SWITCH_GATE[field] : 0;
 const ORIGIN = 'http://localhost';
 const PASSWORD = 'test-only-password-42!';
 const TODAY = '2026-10-30';
@@ -185,13 +198,7 @@ function workerWithPasswordMetrics(script: string): string {
 }
 
 function runtime(script: string, persistence?: string) {
-  return new Miniflare({
-    modules: true,
-    script,
-    compatibilityDate: '2026-08-06',
-    d1Databases: ['DB'],
-    ...(persistence ? { d1Persist: persistence } : {}),
-  });
+  return createLocalD1({ script, persistence });
 }
 
 async function applyMigration(db: Database, migration: string) {
@@ -325,16 +332,23 @@ describe('Worker and D1 integration', () => {
   let script: string;
   let noFreeScript: string;
 
+  // A fixture account is captured by login(), just as the UI captures its displayed user.
+  const fixtureActors = new Map<string, string>();
   async function request(path: string, options: {
     method?: string;
     body?: unknown;
     cookie?: string;
     origin?: string | null;
+    expectedUserId?: string | null;
     instance?: Miniflare;
   } = {}) {
     const method = options.method ?? 'GET';
     const headers: Record<string, string> = {};
     if (options.cookie) headers.cookie = options.cookie;
+    const fixtureActor = method !== 'GET' && (/^\/api\/(?:shop\/|me\/nickname-tag|mystery\/runs$)/.test(path)) && options.cookie
+      ? fixtureActors.get(options.cookie) : undefined;
+    const owner = options.expectedUserId === undefined ? fixtureActor : options.expectedUserId;
+    if (owner != null) headers['X-Expected-User-Id'] = owner;
     if (options.body !== undefined) headers['content-type'] = 'application/json';
     if (method !== 'GET' && options.origin !== null) headers.origin = options.origin ?? ORIGIN;
     const payload = path.startsWith('/api/games/') && options.body && typeof options.body === 'object'
@@ -356,6 +370,7 @@ describe('Worker and D1 integration', () => {
     expect(setCookie).toBeTruthy();
     const cookie = setCookie!.split(';')[0]!;
     const { user } = await response.json() as { user: User };
+    fixtureActors.set(cookie, user.id);
     return { cookie, setCookie: setCookie!, user };
   }
 
@@ -386,6 +401,7 @@ describe('Worker and D1 integration', () => {
   }
 
   beforeEach(async () => {
+    fixtureActors.clear();
     // Use a fresh database; production ledger triggers forbid clearing payout history.
     await worker?.dispose();
     worker = runtime(script);
@@ -409,6 +425,170 @@ describe('Worker and D1 integration', () => {
   // Also covers every existing primary-database payout, concurrent debit,
   // idempotent retry and forced rollback test, rather than only synthetic writes.
   afterEach(async () => { if (db) await expectBalanced(); });
+
+  it('requires the displayed account for shop writes and detective starts, including older clients', async () => {
+    const { cookie, user } = await login('min');
+    const start = { episodeId: 'ep01', requestId: 'account-bound-start-012345' };
+    const purchase = { numbers: [1, 2, 3, 4, 5], requestId: 'account-bound-purchase-012345', payment: 'free' };
+    const writes = [
+      ...['kuji', 'lotto', 'speetto', 'speetto/reveal', 'slot', 'tag'].map(kind => [`/api/shop/${kind}`, 'POST']),
+      ['/api/me/nickname-tag', 'PUT'], ['/api/me/nickname-tag/discard', 'POST'], ['/api/me/nickname-tag/evolve', 'POST'],
+      ['/api/mystery/runs', 'POST'],
+    ];
+    for (const [path, method] of writes) {
+      for (const expectedUserId of [null, 'siwon']) {
+        const response = await request(path, { method, cookie, expectedUserId, body: path.endsWith('/runs') ? start : purchase });
+        expect(response.status, path).toBe(409);
+        expect(await response.json()).toMatchObject({ error: { code: 'ACCOUNT_CHANGED' } });
+      }
+    }
+    expect((await request('/api/shop', { cookie, expectedUserId: 'siwon' })).status).toBe(409);
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM shop_purchases').first('n')).toBe(0);
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM mystery_runs').first('n')).toBe(0);
+    expect((await request('/api/shop/lotto', { method: 'POST', cookie, expectedUserId: user.id, body: purchase })).status).toBe(200);
+    expect((await request('/api/me/nickname-tag', { method: 'PUT', cookie, expectedUserId: user.id, body: { tagId: null } })).status).toBe(200);
+    expect((await request('/api/mystery/runs', { method: 'POST', cookie, expectedUserId: user.id, body: start })).status).toBe(200);
+  });
+
+  it('keeps a vault choice bound to the displayed account and private on both the home and game routes', async () => {
+    await db.prepare(`INSERT INTO vault_rounds (id, opens_at, closes_at, base) VALUES
+      (?, ?, ?, 10000), (?, ?, ?, 9876)`).bind(
+      `${TODAY}:1`, `${TODAY}T00:00:00.000Z`, `${TODAY}T01:00:00.000Z`,
+      `${TODAY}:2`, `${TODAY}T05:00:00.000Z`, `${TODAY}T06:00:00.000Z`,
+    ).run();
+    const { cookie } = await login('min'), peer = await login('siwon');
+    const game = async () => {
+      const response = await request('/api/vault', { cookie: peer.cookie });
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    const before = await game(), home = (await bootstrap(peer.cookie)).vault;
+    expect(home).toMatchObject({ open: { id: `${TODAY}:1`, total: 10_000 }, mine: null });
+    const submit = (expectedUserId: string | null) => request('/api/vault/enter', {
+      method: 'POST', cookie, expectedUserId, body: { roundId: `${TODAY}:1`, amount: 4321 },
+    });
+    for (const owner of [null, 'siwon']) {
+      const response = await submit(owner);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ error: { code: 'ACCOUNT_CHANGED' } });
+    }
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM vault_entries').first('n')).toBe(0);
+    const entered = await submit('min');
+    expect(entered.status).toBe(200);
+    expect(await entered.json()).toMatchObject({ viewerId: 'min', summary: { mine: 4321 } });
+    expect((await bootstrap(cookie)).vault.mine).toBe(4321);
+    expect((await bootstrap(peer.cookie)).vault).toEqual(home);
+    expect(await game()).toEqual(before);
+  });
+
+  it('serves the authenticated Yacht table and reflects an authorized start on the home tile', async () => {
+    expect((await request('/api/yacht')).status).toBe(401);
+    const { cookie } = await login('min');
+    const response = await request('/api/yacht', { cookie });
+    expect(response.status).toBe(200);
+    const { yacht } = await response.json() as YachtResponse;
+    expect(yacht.game).toBeNull();
+    const body = { version: yacht.version };
+    expect((await request('/api/yacht/start', { method: 'POST', cookie, body, origin: null })).status).toBe(403);
+    expect((await request('/api/yacht/start', { method: 'POST', cookie: (await login('admin')).cookie, body })).status).toBe(403);
+    const start = await request('/api/yacht/start', { method: 'POST', cookie, body });
+    expect(start.status).toBe(200);
+    const next = (await start.json() as YachtResponse).yacht;
+    expect((await bootstrap(cookie)).yacht).toMatchObject({ status: 'playing', round: 1, turn: { id: 'min' } });
+    expect(await (await request(`/api/yacht?since=${next.version}`, { cookie })).json()).toMatchObject({ unchanged: true });
+    expect((await request('/api/yacht/roll', { method: 'POST', cookie, body })).status).toBe(409);
+    const rolled = await request('/api/yacht/roll', { method: 'POST', cookie, body: { version: next.version } });
+    expect((await rolled.json() as YachtResponse).yacht.game?.dice).toHaveLength(5);
+    const flip = async (enabled: boolean) => request('/api/admin/game-switches/yacht', {
+      method: 'PUT', cookie: (await login('admin')).cookie, body: { enabled },
+    });
+    expect((await flip(false)).status).toBe(200);
+    const paused = await bootstrap(cookie);
+    expect(paused.gamesOff).toContain('yacht');
+    expect(paused.yacht).toMatchObject({ enabled: false, status: 'playing' });
+    const blocked = await request('/api/yacht/roll', { method: 'POST', cookie, body: { version: next.version + 1 } });
+    expect(blocked.status).toBe(409);
+    expect(await blocked.json()).toMatchObject({ error: { code: 'GAME_PAUSED' } });
+    expect((await flip(true)).status).toBe(200);
+    expect((await bootstrap(cookie)).yacht.enabled).toBe(true);
+  });
+
+  it('switches a game off for players at once, logs it once and turns it back on', async () => {
+    const player = await login('min'), admin = await login('admin');
+    const flip = (cookie: string, game: string, enabled: unknown) =>
+      request(`/api/admin/game-switches/${game}`, { method: 'PUT', cookie, body: { enabled } });
+    const code = async (response: { json(): Promise<unknown> }) => (await response.json() as { error?: { code?: string } }).error?.code;
+    const play = (path: string, cookie = player.cookie) => request(path, { method: 'POST', cookie, body: {} });
+    const changes = () => db.prepare("SELECT COUNT(*) AS n FROM admin_changes WHERE target LIKE 'switch:%'").first('n');
+    // Only an administrator, a listed game and a boolean.
+    const forbidden = await flip(player.cookie, 'claw', false);
+    expect([forbidden.status, await code(forbidden)]).toEqual([403, 'ADMIN_ONLY']);
+    for (const [game, enabled, status, error] of [['wake', false, 404, 'NOT_FOUND'], ['stock', false, 404, 'NOT_FOUND'], ['claw', 'off', 400, 'INVALID_SETTING']] as const) {
+      const refused = await flip(admin.cookie, game, enabled);
+      expect([refused.status, await code(refused)], game).toEqual([status, error]);
+    }
+    expect(await changes()).toBe(0);
+    expect((await bootstrap(player.cookie)).gamesOff).toEqual([]);
+    // Turning on a game that is already on is not a change.
+    expect((await flip(admin.cookie, 'claw', true)).status).toBe(200);
+    expect(await changes()).toBe(0);
+
+    const off = await flip(admin.cookie, 'claw', false);
+    expect(off.status).toBe(200);
+    const state = await off.json() as AdminState;
+    expect(state.switches).toMatchObject({ claw: false, vault: true, kuji: true, bungeo: true });
+    expect(Object.keys(state.switches)).toHaveLength(SWITCHES.length);
+    expect(state.switches).toMatchObject({ lotto: true, speetto: true, slot: true, tag: true });
+    expect(state.changes[0]).toMatchObject({ adminId: 'admin', target: 'switch:claw', before: { enabled: true }, after: { enabled: false } });
+    expect((await flip(admin.cookie, 'claw', false)).status).toBe(200);
+    expect(await changes()).toBe(1);
+    expect((await bootstrap(player.cookie)).gamesOff).toEqual(['claw']);
+
+    // Reading stays open; plays are refused, for this game only. The operator can still look in.
+    expect((await request('/api/claw', { cookie: player.cookie })).status).toBe(200);
+    for (const path of ['/api/claw/play', '/api/claw/coins']) {
+      const refused = await play(path);
+      expect([refused.status, await code(refused)], path).toEqual([409, 'GAME_PAUSED']);
+    }
+    expect(await code(await play('/api/claw/play', admin.cookie))).not.toBe('GAME_PAUSED');
+    expect(await code(await play('/api/freethrow/sets'))).not.toBe('GAME_PAUSED');
+
+    // A set already under way can be closed; only a new one is refused.
+    for (const game of ['freethrow', 'curling', 'kuji', 'vault', 'catchmind']) expect((await flip(admin.cookie, game, false)).status).toBe(200);
+    expect((await bootstrap(player.cookie)).gamesOff).toEqual(['catchmind', 'vault', 'kuji', 'claw', 'freethrow', 'curling']);
+    for (const path of ['/api/freethrow/sets', '/api/arcade/curling/sets', '/api/shop/kuji', '/api/vault/enter', '/api/catchmind/claim']) {
+      const refused = await request(path, { method: 'POST', cookie: player.cookie, expectedUserId: 'min', body: {} });
+      expect([refused.status, await code(refused)], path).toEqual([409, 'GAME_PAUSED']);
+    }
+    for (const path of ['/api/freethrow/finish', '/api/arcade/curling/finish', '/api/arcade/penalty/sets', '/api/shop/lotto']) {
+      expect(await code(await request(path, { method: 'POST', cookie: player.cookie, expectedUserId: 'min', body: {} })), path).not.toBe('GAME_PAUSED');
+    }
+
+    expect((await flip(admin.cookie, 'claw', true)).status).toBe(200);
+    expect(await changes()).toBe(7);
+    expect((await bootstrap(player.cookie)).gamesOff).not.toContain('claw');
+    expect(await code(await play('/api/claw/play'))).not.toBe('GAME_PAUSED');
+
+    // The shop's products switch the same way: nothing new is sold, a ticket already bought can still be scratched.
+    const shopOff = await flip(admin.cookie, 'speetto', false);
+    expect(shopOff.status).toBe(200);
+    expect((await shopOff.json() as AdminState).changes[0]).toMatchObject({ target: 'switch:speetto', before: { enabled: true }, after: { enabled: false } });
+    expect((await bootstrap(player.cookie)).gamesOff).toContain('speetto');
+    const unsold = await request('/api/shop/speetto', { method: 'POST', cookie: player.cookie, expectedUserId: 'min', body: {} });
+    expect(unsold.status).toBe(409);
+    expect((await unsold.json() as { error: { code: string; message: string } }).error).toMatchObject({ code: 'GAME_PAUSED', message: SHOP_OFF_MESSAGE });
+    expect((await request('/api/shop/speetto', { cookie: player.cookie, expectedUserId: 'min' })).status).toBe(200);
+    for (const path of ['/api/shop/speetto/reveal', '/api/shop/lotto', '/api/shop/slot', '/api/shop/tag']) {
+      expect(await code(await request(path, { method: 'POST', cookie: player.cookie, expectedUserId: 'min', body: {} })), path).not.toBe('GAME_PAUSED');
+    }
+    expect((await flip(admin.cookie, 'speetto', true)).status).toBe(200);
+    expect(await code(await request('/api/shop/speetto', { method: 'POST', cookie: player.cookie, expectedUserId: 'min', body: {} }))).not.toBe('GAME_PAUSED');
+    expect(await changes()).toBe(9);
+    // An administrator whose account was deactivated mid-session changes nothing.
+    await db.prepare("UPDATE users SET active = 0 WHERE id = 'admin'").run();
+    expect((await flip(admin.cookie, 'claw', false)).status).toBe(401);
+    expect(await changes()).toBe(9);
+  });
 
   describe('derived ledger balances', () => {
     it('backfills existing gold and both ticket balances without including scores', async () => {
@@ -540,6 +720,40 @@ describe('Worker and D1 integration', () => {
   });
 
   describe('free-plan request budgets', () => {
+    it('omits private history on same-account bootstrap polls and bounds additional ranking pages', async () => {
+      const instance = runtime(workerWithD1Metrics(script));
+      try {
+        const database = await instance.getD1Database('DB');
+        await provision(database, migration, passwordHash);
+        await database.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at, week_start)
+          SELECT printf('perf-%04d', value), 'min', 'score', 1, '테스트 점수', printf('claw:perf:%04d', value),
+            ?, '2026-10-26' FROM json_each(?)`).bind(`${TODAY}T00:00:00.000Z`, JSON.stringify(Array.from({ length: 1000 }, (_, i) => i))).run();
+        const { cookie } = await login('min', instance);
+        const read = async (path: string, extra: Record<string, string> = {}) => {
+          const res = await instance.dispatchFetch(ORIGIN + path, { headers: { cookie, ...extra } });
+          expect(res.status).toBe(200);
+          const body = await res.text();
+          return { data: JSON.parse(body), queries: Number(res.headers.get('X-Test-D1-Queries')),
+            rows: Number(res.headers.get('X-Test-D1-Rows-Read')), bytes: new TextEncoder().encode(body).length };
+        };
+        const full = await read('/api/bootstrap');
+        const poll = await read('/api/bootstrap', { 'X-Bootstrap-Summary-For': 'min' });
+        expect(full.data.ledger).toHaveLength(50);
+        expect(poll.data).not.toHaveProperty('ledger');
+        expect(poll.data).not.toHaveProperty('dailyScores');
+        expect(poll.queries).toBeLessThan(full.queries);
+        expect((await read('/api/bootstrap', { 'X-Bootstrap-Summary-For': 'siwon' })).data.ledger).toEqual(full.data.ledger);
+        const first = await read('/api/ranking?period=week');
+        const url = '/api/ranking?period=week&before=' + encodeURIComponent(first.data.nextBefore);
+        const legacy = await read(url);
+        const page = await read(url + '&view=history');
+        expect(page.data).toEqual({ history: legacy.data.history, nextBefore: legacy.data.nextBefore });
+        expect(page.rows).toBeLessThan(legacy.rows);
+        console.info('Audit fixture (1000 scores)', JSON.stringify(Object.fromEntries(
+          Object.entries({ full, poll, legacy, page }).map(([name, { rows, bytes, queries }]) => [name, { rows, bytes, queries }]))));
+      } finally { await instance.dispose(); }
+    });
+
     it('uses current-week bootstrap scores for shared home ranks without extra queries or writes', async () => {
       const instance = runtime(workerWithD1Metrics(script));
       try {
@@ -646,6 +860,10 @@ describe('Worker and D1 integration', () => {
             expect(Number(response.headers.get('X-Test-D1-Rows-Written')), path).toBe(0);
           }
         }
+        // A network denial happens before admitting a per-account attempt.
+        const denied = await request('/api/auth/login', { method: 'POST', body: { username: 'siwon', password: PASSWORD }, instance });
+        expect(denied.status).toBe(429);
+        expect(await database.prepare('SELECT attempts FROM login_attempts WHERE bucket = ?').bind(await hashToken('user:siwon')).first('attempts')).toBeNull();
         expect((await database.prepare('SELECT attempts FROM login_attempts ORDER BY attempts').all()).results.map(row => row.attempts)).toEqual([11, 11, 31]);
         await database.prepare('UPDATE login_attempts SET expires_at = ?').bind(now).run();
         const reset = await request('/api/auth/login', { method: 'POST', body: { username: 'min', password: 'wrong-password' }, instance });
@@ -1108,7 +1326,7 @@ describe('Worker and D1 integration', () => {
         for (const row of measurements) {
           const prior = previous.before.find(candidate => candidate.label === row.label)!;
           for (const field of ['prepares', 'queries', 'bindingCalls', 'rowsRead', 'rowsWritten'] as const) {
-            expect(row[field], `${row.label}: ${field}`).toBeLessThanOrEqual(prior[field] + stockAllowance(row.label, field) + achievementAllowance(row.label, field));
+            expect(row[field], `${row.label}: ${field}`).toBeLessThanOrEqual(prior[field] + stockAllowance(row.label, field) + achievementAllowance(row.label, field) + switchAllowance(row.label, field));
           }
         }
       }
@@ -1609,6 +1827,55 @@ describe('Worker and D1 integration', () => {
       expect(await (await draw(cookie, 'paid')).json()).toMatchObject({ gold: 1700, draw: { payment: 'gold' }, tags: { drawsToday: 4 } });
       expect(await (await drawBatch(cookie, 'paid', 1)).json()).toMatchObject({ error: { code: 'REQUEST_CONFLICT' } });
     });
+    it('never charges gold when two ticket-only tag draws compete for the last ticket', async () => {
+      const { cookie } = await login('min');
+      await giveGold(db, 'min', 1000);
+      await db.prepare(`INSERT INTO tag_ticket_ledger (id, user_id, amount, reason, reference, created_at)
+        VALUES ('grant-min', 'min', 1, '별명 뽑기권 지급', 'tag:grant:test:min', ?)`).bind(`${TODAY}T00:00:00.000Z`).run();
+      await db.prepare(`INSERT INTO operation_settings (target, effective_from, settings_json, updated_by, updated_at)
+        VALUES ('dailyFree', ?, ?, 'admin', ?)`).bind(TODAY, JSON.stringify({ lotto: 3, speetto: 3, slot: 3, tag: 0 }), '2026-10-29T12:00:00.000Z').run();
+      const useTicket = (requestId: string) => request('/api/shop/tag', { method: 'POST', cookie, body: { requestId, ticketOnly: true } });
+      const ids = ['ticket-tab-1', 'ticket-tab-2'];
+      const race = await Promise.all(ids.map(useTicket));
+      expect(race.map(response => response.status).sort()).toEqual([200, 409]);
+      const winner = race.findIndex(response => response.status === 200);
+      const receipt = await race[winner]!.json() as TagResponse;
+      expect(receipt.draw?.payment).toBe('ticket');
+      expect(await race[1 - winner]!.json()).toMatchObject({ error: { code: 'NO_TICKET_LEFT' } });
+      expect(await (await useTicket(ids[winner]!)).json()).toMatchObject({
+        draw: receipt.draw, gold: 1000, inventory: { tagTickets: 0 }, tags: { drawsToday: 1 },
+      });
+    });
+    it('uses the effective daily free limits for bootstrap, purchases and concurrent retries', async () => {
+      const { cookie } = await login('min');
+      await fund(2000, 'min');
+      await grantTicket('lotto_ticket', 1);
+      const limits = { lotto: 0, speetto: 1, slot: 2, tag: 4 };
+      const save = (day: string, settings: typeof limits) => db.prepare(`INSERT INTO operation_settings
+        (target, effective_from, settings_json, updated_by, updated_at) VALUES ('dailyFree', ?, ?, 'admin', ?)`)
+        .bind(day, JSON.stringify(settings), '2026-10-29T12:00:00.000Z').run();
+      await save('2026-10-29', { lotto: 9, speetto: 8, slot: 7, tag: 5 });
+      await save(TODAY, limits);
+      await save('2026-10-31', { lotto: 1, speetto: 0, slot: 0, tag: 0 });
+      expect(await bootstrap(cookie)).toMatchObject({ dailyFree: limits, dailyFreeLimits: limits });
+      const buy = (kind: string, requestId: string, options: Record<string, unknown>) =>
+        request('/api/shop/' + kind, { method: 'POST', cookie, body: { requestId, ...options } });
+      const lotto = await buy('lotto', 'owned', { numbers: [1, 2, 3, 4, 5], payment: 'ticket' });
+      expect(await lotto.json()).toMatchObject({ purchase: { payment: 'ticket' }, inventory: { lottoTickets: 0 } });
+      const race = await Promise.all(['one', 'two'].map(id => buy('speetto', id, { payment: 'free' })));
+      expect(race.map(row => row.status).sort()).toEqual([200, 409]);
+      const spin = (requestId: string) => buy('slot', requestId, { free: true });
+      for (const id of ['spin1', 'spin1', 'spin2']) expect((await spin(id)).status).toBe(200);
+      expect((await spin('spin3')).status).toBe(409);
+      const paid = await buy('slot', 'paid', {});
+      expect(await paid.json()).toMatchObject({ spin: { free: false, cost: 500 } });
+      for (let i = 0; i < 4; i++) expect((await draw(cookie, 'tag' + i, undefined, true)).status).toBe(200);
+      expect((await draw(cookie, 'no-gold', undefined, true)).status).toBe(409);
+      const none = { lotto: 0, speetto: 0, slot: 0, tag: 0 };
+      expect(await bootstrap(cookie)).toMatchObject({ dailyFree: none, dailyFreeLimits: limits });
+      expect(await (await request('/api/shop', { cookie })).json()).toMatchObject({ free: none, freeLimits: limits });
+      expect(await db.prepare("SELECT SUM(amount) FROM ledger WHERE user_id = 'min' AND amount < 0").first('SUM(amount)')).toBe(-500);
+    });
     it('gives three free uses a day of each item without charging, then refuses a fourth free use', async () => {
       const { cookie } = await login('min');
       const shop = async () => (await (await request('/api/shop', { cookie })).json() as ShopState);
@@ -2029,6 +2296,12 @@ describe('Worker and D1 integration', () => {
       expect(month.standings.map(entry => [entry.username, entry.score])).toEqual([['yeseo', 30], ['min', 20], ['siwon', 13]]);
       expect(month.buckets.map(bucket => bucket.label)).toEqual(['1주차', '2주차', '3주차', '4주차', '5주차']);
       expect(month.history.some(entry => entry.id === 'r-sept')).toBe(false);
+      for (const expected of [day, week, month]) {
+        const first = expected.history[0]!;
+        const cursor = encodeURIComponent(first.createdAt + '|' + first.id);
+        const page = await (await request(`/api/ranking?period=${expected.period}&view=history&before=${cursor}`, { cookie })).json();
+        expect(page).toEqual({ history: expected.history.slice(1), nextBefore: null });
+      }
     });
     it('pages history, validates input and lets administrators read', async () => {
       for (let index = 0; index < 25; index++) {
@@ -2039,6 +2312,8 @@ describe('Worker and D1 integration', () => {
       expect(first.history).toHaveLength(20);
       expect(first.nextBefore).toMatch(/^2026-10-30T0\d:00:00\.000Z\|p-\d{2}$/);
       const second = await (await request(`/api/ranking?period=day&before=${encodeURIComponent(first.nextBefore!)}`, { cookie })).json() as RankingResponse;
+      const history = await (await request(`/api/ranking?period=day&view=history&before=${encodeURIComponent(first.nextBefore!)}`, { cookie })).json();
+      expect(history).toEqual({ history: second.history, nextBefore: second.nextBefore });
       expect(second.history).toHaveLength(5);
       expect(second.nextBefore).toBeNull();
       expect(new Set([...first.history, ...second.history].map(entry => entry.id)).size).toBe(25);
@@ -3219,6 +3494,9 @@ describe('Worker and D1 integration', () => {
       for (const [path, method, body] of [
         ['/api/admin', 'GET', undefined],
         ['/api/admin/games/wake', 'PUT', { rules: customRules('wake'), effectiveFrom: tomorrow }],
+        ['/api/admin/operations/vault', 'PUT', { settings: defaultOperation('vault') }],
+        ['/api/admin/operations/dailyFree', 'PUT', { settings: defaultOperation('dailyFree') }],
+        ['/api/admin/bingo', 'PUT', { wordCount: 40, itemCount: 4 }],
         ['/api/admin/claw', 'PUT', { payoutEvery: 10, weakPickup: .45, weakCarry: .3 }],
       ] as const) {
         expect((await request(path, { method, body })).status).toBe(401);
@@ -3231,6 +3509,41 @@ describe('Worker and D1 integration', () => {
       expect((await request('/api/admin', { cookie: admin.cookie })).status).toBe(401);
       expect(await db.prepare('SELECT COUNT(*) AS n FROM admin_changes').first('n')).toBe(0);
       expect(await db.prepare('SELECT COUNT(*) AS n FROM game_settings').first('n')).toBe(0);
+    });
+
+    it('schedules independent operating settings, rejects stale edits and audits only accepted changes', async () => {
+      const { cookie } = await login('admin');
+      const initial = await readAdmin(cookie);
+      expect(initial.operations).toEqual(defaultOperations());
+      const put = (id: string, settings: unknown, extra = {}) =>
+        request(`/api/admin/operations/${id}`, { method: 'PUT', cookie, body: { settings, ...extra } });
+      const hours = { startHour: 7, intervalHours: 5 };
+      expect((await put('claw', hours, { expectedUserId: 'min' })).status).toBe(409);
+      expect((await put('claw', hours, { today: tomorrow })).status).toBe(409);
+      expect((await put('unknown', hours)).status).toBe(404);
+      expect((await put('freethrow', { ...hours, intervalHours: 0 })).status).toBe(400);
+      expect((await put('vault', { ...defaultOperation('vault'), rounds: 7 })).status).toBe(400);
+      expect((await put('dailyFree', { ...defaultOperation('dailyFree'), tag: 6 })).status).toBe(400);
+      expect((await put('kuji', { ...defaultOperation('kuji'), grades: [] })).status).toBe(400);
+      expect((await readAdmin(cookie)).changes).toHaveLength(0);
+      for (const id of ['freethrow', 'claw', 'curling', 'penalty'] as const) {
+        const response = await put(id, hours, { today: TODAY, previous: initial.operations[id].current });
+        expect(response.status).toBe(200);
+        const result = await response.json() as AdminState;
+        expect(result.operations[id]).toEqual({ current: defaultOperation(id), scheduled: hours });
+        expect(result.changes[0]).toMatchObject({ target: `operation:${id}`, before: defaultOperation(id), after: hours, effectiveFrom: tomorrow });
+      }
+      expect((await put('claw', hours, { previous: initial.operations.claw.current })).status).toBe(200);
+      expect((await put('claw', { ...hours, startHour: 9 }, { previous: initial.operations.claw.current })).status).toBe(409);
+      const current = await readAdmin(cookie);
+      expect(current.changes).toHaveLength(4);
+      expect(current.operations.claw.scheduled).toEqual(hours);
+      expect((await put('claw', defaultOperation('claw'), { previous: hours })).status).toBe(200);
+      const restored = await readAdmin(cookie);
+      expect(restored.operations.claw).toEqual(initial.operations.claw);
+      expect(restored.operations.curling.scheduled).toEqual(hours);
+      expect(restored.changes[0]).toMatchObject({ before: hours, after: defaultOperation('claw') });
+      expect(await db.prepare('SELECT COUNT(*) FROM operation_settings WHERE effective_from < ?').bind(tomorrow).first('COUNT(*)')).toBe(0);
     });
 
     it('returns shared defaults and schedules omitted effectiveFrom for tomorrow without changing today', async () => {
@@ -4000,6 +4313,51 @@ describe('Worker and D1 integration', () => {
       } finally { await instance.dispose(); await rm(persistence, { recursive: true, force: true }); }
     });
 
+    it('refills claw coins on custom KST hours without replacing paid coins or replaying grants', async () => {
+      const user = { id: 'min', role: 'player' as const };
+      const at = (time: string, date = TODAY) => Date.parse(`${date}T${time}+09:00`);
+      const state = (now: number) => getClawState(measuredDatabase(db, now).binding, user, now);
+      for (const [day, startHour, intervalHours] of [[TODAY, 7, 1], ['2026-10-31', 9, 5], ['2026-11-01', 0, 3]] as const) {
+        await db.prepare(`INSERT INTO operation_settings (target, effective_from, settings_json, updated_by, updated_at)
+          VALUES ('claw', ?, ?, 'admin', ?)`).bind(day, JSON.stringify({ startHour, intervalHours }), '2026-10-28T00:00:00Z').run();
+      }
+      // A pre-upgrade wallet from yesterday's final refill lasts until 07:00.
+      await db.prepare(`INSERT INTO claw_accounts (user_id, free_coins, purchased_coins, last_grant_slot)
+        VALUES ('min', 2, 7, ?)`).bind(at('21:00', '2026-10-29') / 10_800_000).run();
+      expect(await state(at('06:59:59'))).toMatchObject({ freeCoins: 2, purchasedCoins: 7, nextGrantAt: at('07:00'), hours: { startHour: 7, intervalHours: 1 } });
+      const observed = measuredDatabase(db, at('07:00'));
+      expect(await getClawSummary(observed.binding, user, at('07:00'))).toMatchObject({ freeCoins: 5, purchasedCoins: 7, nextGrantAt: at('08:00') });
+      expect(observed.queries.every(query => !query.rowsWritten)).toBe(true);
+
+      const req = { requestId: crypto.randomUUID(), version: 0, x: .05, stop: null };
+      const first = await playClaw(observed.binding, user, req, at('07:00'));
+      expect(first).toMatchObject({ freeCoins: 4, purchasedCoins: 7, nextGrantAt: at('08:00') });
+      expect(await state(at('07:59:59'))).toMatchObject({ freeCoins: 4, version: 1 });
+      const replay = await playClaw(measuredDatabase(db, at('08:00')).binding, user, req, at('08:00'));
+      expect(replay).toMatchObject({ replayed: true, freeCoins: 5, purchasedCoins: 7, nextGrantAt: at('09:00'), result: first.result });
+      // D1's own clock crosses the boundary after this request has begun.
+      await expect(playClaw(measuredDatabase(db, at('09:00')).binding, user,
+        { ...req, requestId: crypto.randomUUID(), version: 1 }, at('08:59:59'))).rejects.toMatchObject({ code: 'PLAY_UNAVAILABLE' });
+      expect(await db.prepare("SELECT COUNT(*) AS n FROM claw_plays WHERE user_id = 'min'").first('n')).toBe(1);
+      const spend = () => db.prepare("UPDATE claw_accounts SET free_coins = 1 WHERE user_id = 'min'").run();
+      await spend();
+      // 09:00 has a lower numeric ID than 08:00. Only its actual start
+      // time determines whether the wallet should receive a new grant.
+      expect(await state(at('09:00'))).toMatchObject({ freeCoins: 5, purchasedCoins: 7, version: 1 });
+      await spend();
+      expect(await state(at('08:59'))).toMatchObject({ freeCoins: 1 });
+      expect(await state(at('09:01'))).toMatchObject({ freeCoins: 1 });
+
+      const tomorrow = (time: string) => at(time, '2026-10-31');
+      expect(await state(at('23:05'))).toMatchObject({ nextGrantAt: tomorrow('09:00') });
+      await spend();
+      expect(await state(tomorrow('08:59'))).toMatchObject({ freeCoins: 1, nextGrantAt: tomorrow('09:00') });
+      expect(await state(tomorrow('09:00'))).toMatchObject({ freeCoins: 5, nextGrantAt: tomorrow('14:00') });
+      const midnight = at('00:00', '2026-11-01');
+      expect(await state(tomorrow('19:00'))).toMatchObject({ nextGrantAt: midnight });
+      expect(await state(midnight)).toMatchObject({ nextGrantAt: midnight + 10_800_000, purchasedCoins: 7 });
+    });
+
     it('keeps machine and bootstrap-summary D1 reads bounded to the requesting account', async () => {
       const { cookie } = await login('min');
       await getClaw(cookie);
@@ -4019,7 +4377,10 @@ describe('Worker and D1 integration', () => {
       for (const queries of [machineQueries, summaryQueries]) {
         expect(queries.length).toBeGreaterThan(0);
         expect(queries.every(query => !/SUM\(|claw_plays|claw_coin_purchases|FROM users/i.test(query.sql))).toBe(true);
-        expect(queries.every(query => /user_id\s*=\s*\?/i.test(query.sql))).toBe(true);
+        const schedules = queries.filter(query => /FROM operation_settings/i.test(query.sql));
+        expect(schedules).toHaveLength(1);
+        expect(schedules[0]!.sql).toMatch(/target = \? AND effective_from <= \? ORDER BY effective_from DESC LIMIT 3/i);
+        expect(queries.filter(query => !schedules.includes(query)).every(query => /user_id\s*=\s*\?/i.test(query.sql))).toBe(true);
       }
       expect(await db.prepare('SELECT free_coins FROM claw_accounts WHERE user_id = ?').bind('siwon').first('free_coins')).toBe(1);
       expect(machineRowsRead).toBeLessThanOrEqual(12);
@@ -4078,6 +4439,15 @@ describe('Worker and D1 integration', () => {
       expect((await request('/api/catchmind/skip', { method: 'POST', cookie: min.cookie, body })).status).toBe(409);
       const boundary = new Date(Date.parse(`${TODAY}T00:00:00Z`) - CATCHMIND_RULES.skipAfterMs).toISOString();
       await db.prepare('UPDATE catchmind_rounds SET ended_at = ? WHERE id = ?').bind(boundary, round.id).run();
+      // The game was off and came back a moment after that: the ten minutes count from the switch, not from the round's end.
+      const resume = (at: string) => db.prepare(`INSERT INTO game_switches (game_id, enabled, updated_at, updated_by) VALUES ('catchmind', 1, ?, 'min')
+        ON CONFLICT(game_id) DO UPDATE SET updated_at = excluded.updated_at`).bind(at).run();
+      await resume(before);
+      const resumed = (await getCatchmind(min.cookie)).catchmind;
+      expect(resumed).toMatchObject({ canSkip: false, skipAvailableAt: new Date(Date.parse(before) + CATCHMIND_RULES.skipAfterMs).toISOString() });
+      expect((await request('/api/catchmind/skip', { method: 'POST', cookie: min.cookie, body })).status).toBe(409);
+      // Switched back on before the round ended: the round's own clock stands.
+      await resume(new Date(Date.parse(boundary) - 60_000).toISOString());
       expect((await getCatchmind(min.cookie)).catchmind.canSkip).toBe(true);
       expect((await getCatchmind(siwon.cookie)).catchmind.canSkip).toBe(false);
       const responses = await Promise.all([
@@ -5276,7 +5646,7 @@ describe('Worker and D1 integration', () => {
     const raw = await database.prepare('SELECT grades FROM kuji_boards WHERE id = ?').bind(boardId).first<string>('grades');
     return (JSON.parse(raw!) as string[]).flatMap((value, position) => value === grade ? [position] : []);
   }
-  async function buyKuji(cookie: string, boardId: number, positions: number[], requestId = crypto.randomUUID(), instance?: Miniflare) {
+  async function buyKuji(cookie: string, boardId: number, positions: number[], requestId: string = crypto.randomUUID(), instance?: Miniflare) {
     const response = await request('/api/shop/kuji', { method: 'POST', cookie, instance, body: { requestId, boardId, positions } });
     expect(response.status).toBe(200);
     return response.json() as Promise<KujiResponse>;
@@ -5708,7 +6078,7 @@ describe('Worker and D1 integration', () => {
           [historicalSpins, recentSpins, historicalGoldLedgerRows, outcome, route])).toEqual(prior.measurements.map(row =>
           [row.historicalSpins, row.recentSpins, row.historicalGoldLedgerRows, row.outcome, row.route]));
         for (const [index, row] of measurements.entries()) for (const field of ['prepares', 'queries', 'bindingCalls', 'rowsRead', 'rowsWritten'] as const) {
-          expect(row[field], `${row.route}: ${field}`).toBeLessThanOrEqual(prior.measurements[index]![field] + stockAllowance(row.route, field) + achievementAllowance(row.route, field));
+          expect(row[field], `${row.route}: ${field}`).toBeLessThanOrEqual(prior.measurements[index]![field] + stockAllowance(row.route, field) + achievementAllowance(row.route, field) + switchAllowance(row.route, field));
         }
       }
       console.log(`Slot authenticated request metrics: ${JSON.stringify(measurements)}`);
@@ -5716,6 +6086,24 @@ describe('Worker and D1 integration', () => {
   });
 
   describe('bulk 이용권 purchases', () => {
+    it('applies the configured daily allowance to every ticket in a batch', async () => {
+      const { cookie } = await login('min');
+      const limits = { lotto: 1, speetto: 0, slot: 3, tag: 4 };
+      await db.prepare(`INSERT INTO operation_settings (target, effective_from, settings_json, updated_by, updated_at)
+        VALUES ('dailyFree', ?, ?, 'admin', ?)`).bind(TODAY, JSON.stringify(limits), '2026-10-29T12:00:00.000Z').run();
+      await grantTicket('lotto_ticket', 1);
+      const lotto = await request('/api/shop/lotto', { method: 'POST', cookie,
+        body: { requestId: 'lotto', payment: 'ticket', numbers: [1, 2, 3, 4, 5], quantity: 2 } });
+      expect(await lotto.json()).toMatchObject({ purchases: [{ payment: 'free' }, { payment: 'ticket' }], inventory: { lottoTickets: 0 } });
+      const speetto = await request('/api/shop/speetto', { method: 'POST', cookie,
+        body: { requestId: 'speetto', payment: 'ticket', quantity: 2 } });
+      expect(speetto.status).toBe(409);
+      const tags = await request('/api/shop/tag', { method: 'POST', cookie,
+        body: { requestId: 'tag', ticketOnly: true, quantity: 4 } });
+      expect(await tags.json()).toMatchObject({ draws: Array(4).fill({ payment: 'free' }),
+        freeLimits: limits, free: { lotto: 0, speetto: 0, tag: 0 } });
+    });
+
     it('keeps my first lotto line and buys distinct auto lines for the same draw, spending daily uses before kuji tickets', async () => {
       const { cookie } = await login('min');
       await fund(300);
@@ -5825,6 +6213,55 @@ describe('Worker and D1 integration', () => {
   });
 
   describe('server shop economy', () => {
+    it('pins kuji payouts to each board, including legacy boards, zero bonuses and receipt retries', async () => {
+      const { cookie } = await login('min');
+      const admin = await login('admin');
+      await fund(130_000);
+      const all = Array.from({ length: 100 }, (_, i) => i);
+      const { kuji: legacy } = await getKuji(cookie);
+      // An in-progress board created before the rewards column was added.
+      await db.prepare('UPDATE kuji_boards SET rewards_json = NULL WHERE id = ?').bind(legacy.boardId).run();
+      const configure = async (settings: typeof legacy.rewards) => {
+        const saved = await request('/api/admin/operations/kuji', {
+          method: 'PUT', cookie: admin.cookie, expectedUserId: 'admin', body: { settings },
+        });
+        expect(saved.status).toBe(200);
+      };
+      const custom = { lastOneGold: 321, grades: legacy.rewards.grades.map(({ grade }) =>
+        ({ grade, score: 2, gold: 7, lottoTickets: 1, speettoTickets: 2 })) };
+      await configure(custom);
+      const old = await buyKuji(cookie, legacy.boardId, all, 'legacy-board');
+      expect(old.kuji.rewards).toEqual(legacy.rewards);
+      expect(old.purchase?.lastOneGold).toBe(1000);
+      // A pre-migration receipt has no separate bonus field.
+      await db.prepare("UPDATE shop_purchases SET outcome = json_remove(outcome, '$.lastOneGold') WHERE request_id = 'legacy-board'").run();
+
+      const next = await getKuji(cookie);
+      expect(next.kuji.rewards).toEqual(custom);
+      await configure({ ...legacy.rewards, lastOneGold: 0 });
+      const won = await buyKuji(cookie, next.kuji.boardId, all, 'custom-board');
+      expect(won.purchase).toMatchObject({ lastOne: true, lastOneGold: 321, cost: 40_000,
+        reward: { score: 200, gold: 1021, lottoTickets: 100, speettoTickets: 200 } });
+      expect(won.gold).toBe(next.gold - 40_000 + 1021);
+      expect(won.inventory.lottoTickets - next.inventory.lottoTickets).toBe(100);
+      expect(won.inventory.speettoTickets - next.inventory.speettoTickets).toBe(200);
+      expect((await ledgerRows()).some(row => row.currency === 'score' && row.amount === 200)).toBe(true);
+
+      const third = await getKuji(cookie);
+      expect(third.kuji.rewards.lastOneGold).toBe(0);
+      const zero = await buyKuji(cookie, third.kuji.boardId, all, 'zero-bonus');
+      expect(zero.purchase).toMatchObject({ lastOne: true, lastOneGold: 0,
+        reward: { ...old.purchase!.reward, gold: old.purchase!.reward.gold - 1000 } });
+      const beforeReplay = await ledgerRows();
+      for (const original of [old, won, zero]) {
+        const replay = await buyKuji(cookie, original.kuji.boardId, all, original.purchase!.requestId);
+        expect(replay.purchase).toEqual(original.purchase);
+        expect(replay.kuji.rewards).toEqual(original.kuji.rewards);
+      }
+      expect(await ledgerRows()).toEqual(beforeReplay);
+      await expectBalanced();
+    });
+
     it('creates one shared 100-ticket kuji board and reveals only sold grades', async () => {
       const min = await login('min');
       const siwon = await login('siwon');

@@ -1,7 +1,7 @@
 import type { ArtKey } from '../shared/characters';
-import { isRankingPeriod, rankingRange, weeksOverlapping } from '../shared/ranking-periods';
+import { RANKING_RULES, isRankingPeriod, rankingRange, scoreSource, weeksOverlapping } from '../shared/ranking-periods';
 import { summarizeRanking, type RankingCursor } from '../shared/ranking-summary';
-import type { RankingResponse } from '../shared/types';
+import type { RankingHistoryEntry, RankingResponse } from '../shared/types';
 import { kstDate } from './rules';
 
 export class RankingError extends Error {
@@ -41,4 +41,38 @@ export async function readRanking(db: D1Database, viewer: { id: string }, period
     players.results.map(row => ({ id: row.id, username: row.username, displayName: row.display_name, character: row.character,
       photoVersion: row.photo_version, active: row.active === 1, role: row.role })),
     cursor, now.toISOString());
+}
+
+// Mirror scoreGameDate for the SQL cursor. Only a prediction followed by a
+// YYYY-MM-DD and another colon has a game date in its reference.
+const datePattern = '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]';
+const predictionDateCases = ['score:wake:', 'score:offwork:', 'score:luck:'].map(prefix =>
+  `WHEN substr(l.reference, 1, ${prefix.length}) = '${prefix}' AND substr(l.reference, ${prefix.length + 1}, 11) GLOB '${datePattern}:' THEN substr(l.reference, ${prefix.length + 1}, 10)`).join('\n');
+
+export async function readRankingHistory(db: D1Database, period: unknown, before: string | null, now: Date):
+Promise<Pick<RankingResponse, 'history' | 'nextBefore'>> {
+  if (!isRankingPeriod(period)) throw new RankingError(400, 'INVALID_PERIOD', '랭킹 기간을 확인해 주세요.');
+  const cursor = parseCursor(before);
+  if (!cursor) throw new RankingError(400, 'INVALID_CURSOR', '기록 페이지를 확인해 주세요.');
+  const range = rankingRange(period, kstDate(now));
+  const weeks = weeksOverlapping(range);
+  // Merge the ordered index range for each week. An IN subquery would sort
+  // every matching score in a temporary table before applying the page limit.
+  const byWeek = weeks.map(() => 'SELECT * FROM dated WHERE week_start = ?').join(' UNION ALL ');
+  const result = await db.prepare(`WITH dated AS NOT MATERIALIZED (
+    SELECT l.id, l.week_start, l.user_id, u.username, u.display_name, l.amount, l.reason, l.reference, l.created_at,
+      COALESCE(r.round_date, CASE ${predictionDateCases} ELSE date(l.created_at, '+9 hours') END) AS game_date
+    FROM ledger l
+    LEFT JOIN catchmind_rounds r ON r.id = CASE WHEN l.reference LIKE 'catchmind:score:%' THEN substr(l.reference, length('catchmind:score:') + 1) END
+    LEFT JOIN users u ON u.id = l.user_id
+    WHERE l.currency = 'score' AND (l.created_at, l.id) < (?, ?) AND game_date BETWEEN ? AND ?
+    ) ${byWeek} ORDER BY created_at DESC, id DESC LIMIT ?`)
+    .bind(cursor.createdAt, cursor.id, range.start, range.end, ...weeks, RANKING_RULES.historyPageSize + 1)
+    .all<ScoreRow & { username: string | null; display_name: string | null; game_date: string }>();
+  const history: RankingHistoryEntry[] = result.results.slice(0, RANKING_RULES.historyPageSize).map(row => ({
+    id: row.id, userId: row.user_id, username: row.username ?? '', displayName: row.display_name ?? '',
+    ...scoreSource(row.reference, row.reason), amount: row.amount, createdAt: row.created_at, gameDate: row.game_date,
+  }));
+  const last = history.at(-1);
+  return { history, nextBefore: result.results.length > history.length && last ? `${last.createdAt}|${last.id}` : null };
 }

@@ -5,16 +5,21 @@ const court = (page: Page) => page.locator('.freethrow-court');
 const canvas = (page: Page) => page.locator('.freethrow-court canvas');
 test.use({ serviceWorkers: 'block' });
 
-/** Dispatches a pull-down then an upward flick with real event timing, the way
- * a finger (or a mouse) would, at `speed` stage heights per second. */
+/** A finger path sampled at 16ms intervals. Give each pointer sample its own
+ * timestamp so a busy renderer can't change the requested swipe velocity.
+ * The game clock, releases, moving hoop and flights still run in real time. */
 async function flick(page: Page, speed: number, slope = 0, { rise = 10 } = {}) {
   const box = (await canvas(page).boundingBox())!;
   await page.evaluate(({ x, y, height, speed, slope, rise }) => new Promise<void>(resolve => {
     const target = document.querySelector('.freethrow-court canvas')!;
-    const fire = (type: string, px: number, py: number) => target.dispatchEvent(new PointerEvent(type, { clientX: px, clientY: py, pointerId: 7, isPrimary: true, bubbles: true, button: 0 }));
-    fire('pointerdown', x, y);
-    const step = 16, pull = 6, perStep = speed * height * step / 1000;
+    const step = 16, pull = 6, perStep = speed * height * step / 1000, start = performance.now();
     let i = 0;
+    const fire = (type: string, px: number, py: number) => {
+      const event = new PointerEvent(type, { clientX: px, clientY: py, pointerId: 7, isPrimary: true, bubbles: true, button: 0 });
+      Object.defineProperty(event, 'timeStamp', { value: start + step * i });
+      target.dispatchEvent(event);
+    };
+    fire('pointerdown', x, y);
     const tick = () => {
       i++;
       if (i <= pull) fire('pointermove', x, y + i * 9);
@@ -53,11 +58,11 @@ test('free-throw practice plays full screen in preview without the server and ex
   await page.route('**/api/**', route => { api.push(route.request().url()); return route.abort(); });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#/preview');
-  const tile = page.getByRole('button', { name: /자유투 대결/ });
+  const tile = page.getByRole('button', { name: /자유투 익스트림/ });
   await expect(tile).toContainText('이번 세트 도전 가능');
   await tile.click();
   await expect(page).toHaveURL(/#\/preview\/play\/freethrow$/);
-  await expect(page.getByRole('heading', { name: '자유투 대결' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '자유투 익스트림' })).toBeVisible();
   await mkdir('docs/screenshots', { recursive: true });
   await page.screenshot({ path: 'docs/screenshots/freethrow-lobby-390.png', fullPage: true });
   await page.getByRole('button', { name: '연습하기' }).click();
@@ -83,7 +88,7 @@ test('free-throw practice plays full screen in preview without the server and ex
   await idle(page);
 
   // Leaning hard to the left misses left, and the copy says so.
-  await flick(page, 2.45, -0.6);
+  await flick(page, 2.45, -0.8);
   await expect(page.locator('.freethrow-callout')).toHaveClass(/is-miss/, { timeout: 4000 });
   await expect(page.locator('.freethrow-callout strong')).toContainText('왼쪽');
   await expect(page.locator('.freethrow-aim b')).toContainText('왼쪽');
@@ -98,6 +103,44 @@ test('free-throw practice plays full screen in preview without the server and ex
   await page.getByRole('button', { name: '나가기' }).click();
   await expect(shell).toHaveCount(0);
   expect(api).toEqual([]);
+});
+
+test('practice moves the board and rim on the first grab, repeats all five stages and never locks', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/#/preview/play/freethrow');
+  await page.getByRole('button', { name: '연습하기' }).click();
+  await idle(page);
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 6000));
+  const stage = page.locator('.freethrow-stage');
+  await expect(stage).toHaveText('골대 고정');
+  // Read the actual orange target and rim on the canvas, independently of the stage label.
+  const centres = () => canvas(page).evaluate((element: HTMLCanvasElement) => [120, 174].map(y => {
+    const pixels = element.getContext('2d')!.getImageData(0, Math.round(y * element.height / 560), element.width, 1).data;
+    const xs = [];
+    for (let i = 0; i < pixels.length; i += 4) if (pixels[i] - pixels[i + 1] > 60) xs.push(i / 4);
+    return (xs[0] + xs[xs.length - 1] + 1) / 2 * 360 / element.width;
+  }));
+  const initial = await centres();
+  const box = (await canvas(page).boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height * 500 / 560);
+  const advance = async (ms: number, label: string) => {
+    await page.clock.fastForward(ms);
+    await page.clock.runFor(32);
+    await expect(stage).toHaveText(label);
+  };
+  await advance(4000, '골대 고정');
+  expect(await centres()).toEqual(initial);
+  await advance(2400, '천천히 이동');
+  const [board, rim] = await centres();
+  expect(Math.abs(board - initial[0])).toBeGreaterThan(15);
+  expect(Math.abs(board - rim)).toBeLessThan(4);
+  await advance(7600, '넓게 이동');
+  await advance(7000, '빠르게 이동');
+  await advance(5000, '속도 변화');
+  await advance(5000, '골대 고정');
+  expect(await centres()).toEqual(initial);
+  await expect(page.locator('.freethrow-lock')).toHaveCount(0);
+  expect(await count(page, 'thrown')).toBe(0);
 });
 
 test('free-throw sound preference survives a reload and the court fits short and wide screens', async ({ page }) => {
@@ -163,7 +206,7 @@ test('an official preview set runs for 30 seconds, counts every ball thrown in t
   expect(await gold()).toBe(before + goals * 5);
   await expect(page.locator('.freethrow-today li.is-me')).toContainText(`${goals}골`);
   await page.getByRole('button', { name: '뒤로 가기' }).click();
-  await expect(page.locator('.solo-tile', { hasText: '자유투 대결' })).toContainText(`이번 세트 ${goals}골`);
+  await expect(page.locator('.solo-tile', { hasText: '자유투 익스트림' })).toContainText(`이번 세트 ${goals}골`);
 });
 
 test('an official set on the server is recorded once at the end, even across a lost response and a reload', async ({ page }) => {
@@ -179,7 +222,22 @@ test('an official set on the server is recorded once at the end, even across a l
   await page.goto('/#/play/freethrow');
   const finishes: string[] = [];
   page.on('request', request => { if (request.url().includes('/api/freethrow/finish')) finishes.push(request.url()); });
+  // The first POST commits but the tab never receives the response. Reloading
+  // must offer just that start again, under its original account and slot.
+  const starts: string[] = [];
+  await page.route('**/api/freethrow/sets', async route => {
+    starts.push(route.request().postDataJSON().requestId);
+    if (starts.length !== 1) return route.continue();
+    const response = await route.fetch();
+    expect(response.status()).toBe(200);
+    return route.abort();
+  });
   await page.getByRole('button', { name: '세트 시작하기' }).click();
+  await expect(page.getByRole('button', { name: '시작한 게임 열기' })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: '시작한 게임 열기' }).click();
+  await expect(page.getByRole('region', { name: '자유투 공식 도전' })).toBeVisible();
+  expect(starts).toEqual([starts[0], starts[0]]);
   // Gentle throws fall short: the record changes, the shared fixture balances do not.
   // Nothing is sent while the set is being thrown.
   await page.route('**/api/freethrow/finish', route => route.abort());
@@ -200,7 +258,7 @@ test('an official set on the server is recorded once at the end, even across a l
   expect(state.current).toMatchObject({ completed: true, made: 0 });
   expect(state.current.shots.map((shot: { kind: string }) => shot.kind)).toEqual(Array(thrown).fill('short'));
   await page.goto('/#/');
-  await expect(page.locator('.solo-tile', { hasText: '자유투 대결' })).toContainText('이번 세트 0골');
+  await expect(page.locator('.solo-tile', { hasText: '자유투 익스트림' })).toContainText('이번 세트 0골');
 });
 
 test('leaving an official set midway asks first and ends it unfinished', async ({ page }) => {

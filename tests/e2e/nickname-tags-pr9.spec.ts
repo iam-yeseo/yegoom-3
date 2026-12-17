@@ -146,7 +146,7 @@ test('today\'s draws are spent first, then an owned ticket, then gold, as one �
   expect(before.inventory.tagTickets).toBe(2);
   expect(before.dailyFree.tag).toBe(3);
   await page.goto('/#/shop/tag');
-  await expect(page.locator('.subtle-note').filter({ hasText: '오늘' })).toContainText('뽑기권 5장');
+  await expect(page.locator('.subtle-note').filter({ hasText: '오늘 0/5회' })).toContainText('뽑기권 5장');
   const sheet = page.locator('dialog.tag-draw-dialog');
   for (const held of [5, 4, 3, 2]) {
     await page.getByRole('button', { name: new RegExp(`^뽑기 · 뽑기권 1장 \\(보유 ${held}장\\)$|^뽑기 결과 다시 확인$`) }).click();
@@ -155,7 +155,7 @@ test('today\'s draws are spent first, then an owned ticket, then gold, as one �
     await sheet.getByRole('button', { name: '보관하기' }).click();
     await expect(sheet).toHaveCount(0);
   }
-  await expect(page.locator('.subtle-note').filter({ hasText: '오늘' })).toContainText('뽑기권 1장');
+  await expect(page.locator('.subtle-note').filter({ hasText: '오늘 4/5회' })).toContainText('뽑기권 1장');
   const after = await (await page.request.get('/api/bootstrap')).json() as { user: { gold: number }; inventory: { tagTickets: number }; dailyFree: { tag: number } };
   // Three of today's and one owned ticket; no gold.
   expect(after.dailyFree.tag).toBe(0);
@@ -211,7 +211,7 @@ test('a signed-in player draws and wears a tag that other players then see', asy
   await expect(page.locator('ul.tag-collection button[aria-pressed="true"]')).toHaveCount(0);
   await navigate(page, '/');
   await expect(page.locator('.room-name .nick-tag')).toHaveCount(0);
-  const off = await page.request.put('/api/me/nickname-tag', { headers: { Origin: ORIGIN }, data: { tagId: null } });
+  const off = await page.request.put('/api/me/nickname-tag', { headers: { Origin: ORIGIN, 'X-Expected-User-Id': 'e2e-yeseo' }, data: { tagId: null } });
   expect(off.status()).toBe(200);
 });
 

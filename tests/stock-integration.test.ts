@@ -2,7 +2,8 @@ import { settleDeferred } from './settle-deferred';
 import { readFile, readdir, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { Miniflare } from 'miniflare';
+import type { Miniflare } from 'miniflare';
+import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { hashPassword } from '../worker/crypto';
 import { kstTimestamp } from '../shared/market-calendar';
@@ -73,8 +74,7 @@ class Market {
   async at(timestamp: number) {
     const cached = this.workers.get(timestamp);
     if (cached) return cached;
-    const instance = new Miniflare({ modules: true, script: await workerAt(timestamp), compatibilityDate: '2026-08-06',
-      d1Databases: ['DB'], d1Persist: this.persist, bindings: { STOCK_SEED_SECRET: SECRET } });
+    const instance = createLocalD1({ script: await workerAt(timestamp), persistence: this.persist, bindings: { STOCK_SEED_SECRET: SECRET } });
     instances.push(instance);
     this.workers.set(timestamp, instance);
     return instance;
@@ -629,7 +629,7 @@ describe('stock market API', () => {
 
   it('returns 503 until the seed secret is configured', async () => {
     const market = await Market.create(yesterdayClose);
-    const worker = new Miniflare({ modules: true, script: await workerAt(thursdayOpen), compatibilityDate: '2026-08-06', d1Databases: ['DB'], d1Persist: market.persist });
+    const worker = createLocalD1({ script: await workerAt(thursdayOpen), persistence: market.persist });
     instances.push(worker);
     const login = await worker.dispatchFetch(`${ORIGIN}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json', origin: ORIGIN }, body: JSON.stringify({ username: 'min', password: PASSWORD }) });
     const response = await worker.dispatchFetch(`${ORIGIN}/api/stock`, { headers: { cookie: login.headers.get('set-cookie')!.split(';')[0]! } });

@@ -11,7 +11,9 @@ export interface RankingCursor { createdAt: string; id: string }
 
 const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
 const newerFirst = (left: RankingCursor, right: RankingCursor) =>
-  right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id);
+  descending(left.createdAt, right.createdAt) || descending(left.id, right.id);
+// Cursor IDs are ASCII. Match SQLite BINARY even for mixed case and punctuation.
+function descending(a: string, b: string) { return a === b ? 0 : a < b ? 1 : -1; }
 
 /** Pure aggregation shared by the Worker and the serverless preview. `rows` may
  * contain scores outside the period (whole weeks are read); they are filtered by

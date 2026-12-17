@@ -1,0 +1,46 @@
+import { expect, test } from '@playwright/test';
+
+test.use({ serviceWorkers: 'block', reducedMotion: 'reduce' });
+
+test('prepare, flip once, reopen an interrupted counter and record a simulated sale', async ({page}) => {
+  await page.clock.install({ time:new Date('2026-12-14T03:17:00Z') });
+  await page.goto('/#/preview/play/bungeo');
+  const find = (name: string) => page.getByRole('button', {name, exact:true});
+  await find('이름 짓기').click();
+  await page.getByRole('textbox').fill('따끈한붕어빵');
+  await find('이름 저장').click();
+  await expect(page.locator('.bgl-sign h2')).toHaveText('따끈한붕어빵');
+  await page.locator('.bgl-shift .primary-button').click();
+  const orders = page.locator('.bun-order');
+  await expect(orders).toHaveCount(6);
+  await expect(page.locator('.bun-cell')).toHaveCount(6);
+  await expect(page.locator('.bun-tastes button')).toHaveCount(10);
+  await orders.first().click();
+  await expect(page.locator('.bun-phase')).toHaveText('앞면');
+  await page.clock.fastForward(15_500);
+  await expect(page.locator('.bun-phase')).toHaveText('뒤집기');
+  await page.locator('.bun-cell').first().click();
+  await find('나가기').click();
+  await expect(find('영업 이어하기')).toBeEnabled();
+  await page.clock.fastForward('02:00');
+  await page.reload();
+  await expect(find('이름 짓기')).toHaveCount(0);
+  await find('영업 이어하기').click();
+  await expect(page.locator('.bun-phase')).toHaveText('뒷면');
+  await page.clock.fastForward(15_500);
+  await expect(orders.first()).toContainText('전달!');
+  await page.locator('.bun-cell').first().click();
+  await page.locator('.bun-shelf button').first().click();
+  await expect(page.locator('.bun-hud')).toContainText('판매 1개');
+  await find('슈크림 소').click();
+  await page.locator('.bun-cell').first().click();
+  await page.clock.fastForward(19_000);
+  await expect(page.locator('.bun-phase')).toContainText('타요!');
+  await page.clock.fastForward('05:00');
+  const report = page.getByRole('dialog', { name:'영업 정산서' });
+  await expect(report).toContainText('붕어빵 1마리 판매');
+  await expect(report).toContainText('실제 골드·점수 보상 없음');
+  await report.getByRole('button', { name:'확인' }).click();
+  await expect(page.locator('.bgl-shift')).toContainText('1마리 판매');
+  await expect(page.locator('.bgl-shift .primary-button')).toHaveCount(0);
+});

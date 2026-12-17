@@ -1,9 +1,9 @@
-import { DAILY_FREE, NICKNAME_TAG_RULES, TAG_EVOLUTION_RULES } from '../shared/balance';
+import { NICKNAME_TAG_RULES, TAG_EVOLUTION_RULES } from '../shared/balance';
 import { drawNicknameTag, evolutionChance, isTagGrade, nextTagGrade } from '../shared/nickname-tags';
 import { ticketRequestId } from '../shared/tickets';
 import type { NicknameTag, NicknameTagState, TagEvolution, TagResponse } from '../shared/types';
 import { readBalances } from './balances';
-import { dayWindow, FREE_USED_SQL, randomInt, readShopState, requestId, ShopError, type ShopUser } from './shop';
+import { dayWindow, freeRemainingSql, freeSourceSql, randomInt, readShopState, requestId, ShopError, type ShopUser } from './shop';
 
 interface TagRow { id: string; user_id: string; request_id: string; grade: string; text: string; equipped: number; date: string; created_at: string; payment: string; discarded?: number }
 
@@ -46,8 +46,9 @@ async function tagResponse(db: D1Database, user: ShopUser, now: Date, draws?: Ni
 async function drawTags(db: D1Database, user: ShopUser, input: Record<string, unknown>, now: Date): Promise<TagRow[]> {
   const id = requestId(input);
   if (input.free !== undefined && typeof input.free !== 'boolean') throw new ShopError(400, 'INVALID_PAYMENT', '무료 이용 여부를 확인해 주세요.');
+  if (input.ticketOnly !== undefined && typeof input.ticketOnly !== 'boolean') throw new ShopError(400, 'INVALID_PAYMENT', '뽑기권 사용 여부를 확인해 주세요.');
   const free = input.free === true;
-  const ticketsOnly = input.quantity !== undefined;
+  const ticketOnly = input.ticketOnly === true || input.quantity !== undefined;
   const quantity = input.quantity === undefined ? 1 : input.quantity;
   if (typeof quantity !== 'number' || !Number.isInteger(quantity) || quantity < 1 || quantity > NICKNAME_TAG_RULES.dailyLimit
     || (free && quantity !== 1)) throw new ShopError(400, 'INVALID_QUANTITY', '사용할 뽑기권 수량을 확인해 주세요.');
@@ -60,7 +61,7 @@ async function drawTags(db: D1Database, user: ShopUser, input: Record<string, un
       WHERE user_id = ? AND request_id IN (SELECT value FROM json_each(?)) ORDER BY request_id`)
       .bind(user.id, JSON.stringify(requestIds)).all<TagRow>()).results;
     if (!rows.length) return null;
-    if (rows.length !== quantity || (free && rows[0].payment !== 'free') || (ticketsOnly && rows[0].payment === 'gold')) {
+    if (rows.length !== quantity || (free && rows[0].payment !== 'free') || (ticketOnly && rows[0].payment === 'gold')) {
       throw new ShopError(409, 'REQUEST_CONFLICT', '이미 다른 뽑기에 사용한 요청 번호예요.');
     }
     return rows;
@@ -72,13 +73,13 @@ async function drawTags(db: D1Database, user: ShopUser, input: Record<string, un
     id: ticketRequestId(attempt, i), requestId: requestIds[i], ...drawNicknameTag(randomInt),
   }));
   const window = dayWindow(now);
-  const funded = free ? 'daily >= ?' : ticketsOnly ? 'daily + owned >= ?' : 'daily + owned > 0 OR gold >= ?';
+  const funded = free ? 'daily >= ?' : ticketOnly ? 'daily + owned >= ?' : 'daily + owned > 0 OR gold >= ?';
   // Check the whole order against one snapshot of today's draws and wallet.
   // All rows or none are inserted, and only the new attempt's IDs can pay.
   await db.batch([
     db.prepare(`WITH wallet AS MATERIALIZED (
-        SELECT u.id, MAX(0, ? - ${FREE_USED_SQL.tag}) AS daily, COALESCE(b.tag_tickets, 0) AS owned, COALESCE(b.gold, 0) AS gold
-        FROM users u LEFT JOIN user_balances b ON b.user_id = u.id
+        SELECT u.id, ${freeRemainingSql('tag')} AS daily, COALESCE(b.tag_tickets, 0) AS owned, COALESCE(b.gold, 0) AS gold
+        FROM users u LEFT JOIN user_balances b ON b.user_id = u.id ${freeSourceSql}
         WHERE u.id = ? AND u.role = 'player' AND u.active = 1
           AND unixepoch('now') * 1000 >= ? AND unixepoch('now') * 1000 < ?
           AND NOT EXISTS (SELECT 1 FROM nickname_tags WHERE user_id = u.id AND request_id = ?)
@@ -89,8 +90,8 @@ async function drawTags(db: D1Database, user: ShopUser, input: Record<string, un
         json_extract(t.value, '$.grade'), json_extract(t.value, '$.text'), 0, ?, ?,
         CASE WHEN t.key < daily THEN 'free' WHEN t.key < daily + owned THEN 'ticket' ELSE 'gold' END
       FROM wallet w, json_each(?) t WHERE ${funded}`)
-      .bind(DAILY_FREE.tag, window.date, user.id, window.start, window.end, id, window.date, quantity, NICKNAME_TAG_RULES.dailyLimit,
-        window.date, now.toISOString(), JSON.stringify(tags), free || ticketsOnly ? quantity : NICKNAME_TAG_RULES.price),
+      .bind(window.date, window.date, user.id, window.start, window.end, id, window.date, quantity, NICKNAME_TAG_RULES.dailyLimit,
+        window.date, now.toISOString(), JSON.stringify(tags), free || ticketOnly ? quantity : NICKNAME_TAG_RULES.price),
     db.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at)
       SELECT ?, user_id, 'gold', ?, '별명 태그 뽑기', 'tag:buy:' || user_id || ':' || request_id, created_at
       FROM nickname_tags WHERE id = ? AND payment = 'gold'`).bind(crypto.randomUUID(), -NICKNAME_TAG_RULES.price, attempt),
@@ -112,7 +113,8 @@ async function drawTags(db: D1Database, user: ShopUser, input: Record<string, un
     throw new ShopError(409, 'DAILY_LIMIT', `별명 태그는 하루 ${NICKNAME_TAG_RULES.dailyLimit}번까지 뽑을 수 있어요.`);
   }
   if (free) throw new ShopError(409, 'NO_FREE_LEFT', '오늘 뽑기권을 모두 썼어요.');
-  if (ticketsOnly) throw new ShopError(409, 'INSUFFICIENT_TICKETS', '별명 뽑기권이 부족해요.');
+  if (ticketOnly && quantity === 1) throw new ShopError(409, 'NO_TICKET_LEFT', '남은 뽑기권이 없어요. 골드는 사용하지 않았어요.');
+  if (ticketOnly) throw new ShopError(409, 'INSUFFICIENT_TICKETS', '별명 뽑기권이 부족해요. 골드는 사용하지 않았어요.');
   const balances = await readBalances(db, user.id);
   if (balances.inventory.tagTickets > 0 || balances.gold >= NICKNAME_TAG_RULES.price) {
     throw new ShopError(409, 'PURCHASE_REJECTED', '뽑기권과 골드를 다시 확인하고 같은 버튼으로 시도해 주세요.');
@@ -120,7 +122,7 @@ async function drawTags(db: D1Database, user: ShopUser, input: Record<string, un
   throw new ShopError(409, 'INSUFFICIENT_GOLD', '골드가 부족해요');
 }
 
-/** GET /api/shop/tag and POST /api/shop/tag { requestId, quantity? }. */
+/** GET /api/shop/tag and POST /api/shop/tag { requestId, free?, ticketOnly?, quantity? }. */
 export async function tagShopRoute(db: D1Database, user: ShopUser, method: string, input: Record<string, unknown> | undefined, now: Date): Promise<TagResponse> {
   if (method === 'GET') return tagResponse(db, user, now);
   if (method !== 'POST') throw new ShopError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');

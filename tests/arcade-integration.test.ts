@@ -1,9 +1,12 @@
 import { readFile, readdir } from 'node:fs/promises';
-import { Miniflare } from 'miniflare';
+import type { Miniflare } from 'miniflare';
+import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ARCADE_RULES, arcadeDeadline, arcadeSlot, arcadeSlotStart, freeThrowSlot, freeThrowSlotStart, type ArcadeGame } from '../shared/balance';
 import { simulateEnd } from '../shared/curling-physics';
 import { judgeShootout, keeperAt, penaltyKeepers, type KickInput } from '../shared/penalty-engine';
+import { soloClockLabel, soloHourList, soloHoursText, soloRefreshDelay } from '../shared/solo-hours';
+import { readHomeSchedule, readSoloWindow, soloSlotStart } from '../worker/solo-hours';
 import { scoreSource } from '../shared/ranking-periods';
 import { ArcadeError, finishArcadeSet, getArcadeState, getArcadeSummaries, startArcadeSet } from '../worker/arcade';
 
@@ -56,17 +59,94 @@ const ledger = (game: ArcadeGame, setId: string) => db.prepare("SELECT currency,
   .bind(`${game}:set:${setId}:`.length, `${game}:set:${setId}:`).all<{ currency: string; amount: number; reason: string; reference: string; week_start: string | null }>().then(result => result.results);
 
 beforeAll(async () => {
-  mf = new Miniflare({ modules: true, script: 'export default { fetch() { return new Response("") } }', compatibilityDate: '2026-08-06', d1Databases: ['DB'] });
+  mf = createLocalD1();
   db = await mf.getD1Database('DB');
   await migrate(db);
 });
 afterAll(async () => { await mf.dispose(); });
 beforeEach(async () => {
   await db.prepare('DELETE FROM arcade_sets').run();
+  await db.prepare('DELETE FROM operation_settings').run();
+  await db.prepare('DELETE FROM game_switches').run();
   await db.prepare('DELETE FROM users').run().catch(() => {});
   for (const [id, role] of [['min', 'player'], ['siwon', 'player'], ['yeseo', 'player'], ['admin', 'admin']] as const) {
     await db.prepare('INSERT OR IGNORE INTO users (id, username, display_name, password_hash, role) VALUES (?, ?, ?, ?, ?)').bind(id, id, id, 'x', role).run();
   }
+});
+
+describe('operator-defined opening hours', () => {
+  const at = (day: number, hour: number) => Date.parse(`2026-11-0${day}T${String(hour).padStart(2, '0')}:00:00+09:00`);
+  const schedule = (game: ArcadeGame, day: number, startHour: number, intervalHours: number) =>
+    db.prepare(`INSERT INTO operation_settings (target, effective_from, settings_json, updated_by, updated_at)
+      VALUES (?, ?, ?, 'admin', '2026-11-01T00:00:00Z')`)
+      .bind(game, `2026-11-0${day}`, JSON.stringify({ startHour, intervalHours })).run();
+
+  it('preserves the grace of a set created between migration and deployment', async () => {
+    const edge = at(7, 16);
+    const set = await start('curling', 'min', edge - 60_000, 'legacy');
+    await db.prepare('UPDATE arcade_sets SET deadline_ms = NULL WHERE id = ?').bind(set.id).run();
+    const read = (now: number) => getArcadeState(d1(), 'curling', player('min'), now);
+    expect((await read(edge)).current?.id).toBe(set.id);
+    expect((await read(edge + ARCADE_RULES.curling.graceMs)).current).toBeNull();
+  });
+
+  it('shows daily times without wrapping extra openings into the morning', () => {
+    expect(soloHoursText({ startHour: 9, intervalHours: 5 })).toBe('09·14·19시');
+    expect(soloHourList({ startHour: 0, intervalHours: 1 })).toHaveLength(24);
+    expect(soloHoursText({ startHour: 0, intervalHours: 1 })).toBe('00시부터 23시까지 매시 정각');
+    expect(soloClockLabel(at(7, 22), at(8, 1))).toBe('어제 22시');
+    expect(soloClockLabel(at(8, 3), at(7, 3))).toBe('내일 03시');
+    expect(soloHourList({ startHour: 23, intervalHours: 24 })).toEqual([23]);
+    expect(soloRefreshDelay({ nextSlotAt: at(8, 13), serverNow: at(7, 20) })).toBe(4 * 3_600_000);
+    expect(soloRefreshDelay({ nextSlotAt: at(7, 19), serverNow: at(7, 11) })).toBe(8 * 3_600_000);
+  });
+  it('uses yesterday, today and tomorrow separately on bootstrap and in each game', async () => {
+    await schedule('curling', 5, 20, 8);
+    await schedule('curling', 6, 8, 6);
+    await schedule('curling', 7, 9, 5);
+    await schedule('curling', 8, 15, 24);
+    await schedule('penalty', 7, 5, 1);
+    await db.prepare("INSERT INTO game_switches VALUES ('curling', 0, '2026-11-06T01:00:00Z', 'admin')").run();
+    const now = at(7, 8);
+    const { windows, gamesOff } = await readHomeSchedule(d1(), now);
+    expect(gamesOff).toEqual(['curling']);
+    expect(windows.curling).toMatchObject({ slotStart: at(6, 20), nextSlotAt: at(7, 9) });
+    expect(windows.penalty).toMatchObject({ slotStart: at(7, 8), nextSlotAt: at(7, 9) });
+    expect(windows.curling).toEqual(await readSoloWindow(d1(), 'curling', now));
+    const summaries = await getArcadeSummaries(d1(), player('min'), now, windows);
+    expect(summaries.curling.nextSlotAt).toBe(at(7, 9));
+    const last = await getArcadeState(d1(), 'curling', player('min'), at(7, 23));
+    expect(last).toMatchObject({ slotStart: at(7, 19), nextSlotAt: at(8, 15), hours: { startHour: 9, intervalHours: 5 } });
+    expect((await getArcadeState(d1(), 'curling', player('min'), at(8, 14))).slot).toBe(last.slot);
+  });
+  it('keeps distinct hourly seeds, board order, retries and replay when legacy and extra hours mix', async () => {
+    await schedule('penalty', 7, 12, 1);
+    const ids = new Set<number>();
+    for (const hour of [12, 13, 14, 15]) {
+      const now = at(7, hour);
+      const set = await start('penalty', 'min', now, String(hour));
+      ids.add(set.slot);
+      expect(soloSlotStart('penalty', set.slot)).toBe(now);
+      if (hour === 14) expect(set.slot).toBe(arcadeSlot('penalty', now));
+      expect((await start('penalty', 'min', now, String(hour))).id).toBe(set.id);
+      await rejects(start('penalty', 'min', now, 'duplicate'), 409, 'SET_USED');
+      const completed = await finish('penalty', 'min', set.id, kicks(set.slot, 3), now + 60_000);
+      expect(completed.set.made).toBe(3);
+    }
+    expect(ids.size).toBe(4);
+    const board = await getArcadeState(d1(), 'penalty', admin, at(7, 16));
+    expect(board.today.map(row => kstHour(row.slotStart))).toEqual([12, 13, 14, 15]);
+  });
+  it('keeps the promised deadline after tomorrow’s first opening moves earlier', async () => {
+    const old = await start('curling', 'min', at(7, 23), 'before-change');
+    expect(old.deadline).toBe(at(8, 1) + ARCADE_RULES.curling.graceMs);
+    await schedule('curling', 8, 0, 1);
+    const now = at(8, 1) + 60_000;
+    const state = await getArcadeState(d1(), 'curling', player('min'), now);
+    expect(state).toMatchObject({ available: true, slotStart: at(8, 1), current: { id: old.id, deadline: old.deadline, finished: false } });
+    expect((await finish('curling', 'min', old.id, stones(2), now)).set).toMatchObject({ points: 0, gold: 20 });
+    expect((await start('curling', 'min', now, 'new-open')).id).not.toBe(old.id);
+  });
 });
 
 describe('the hourly rotation of solo games', () => {

@@ -1,4 +1,5 @@
-import { PLAY_RULES, SANTA_RULES, playClosed, santaDeadline, santaOpen, santaSlot, santaSlotStart, scoreCounts } from '../shared/balance';
+import { PLAY_RULES, SANTA_RECAP_START, SANTA_RULES, playClosed, santaDeadline, santaOpen, santaPhase, santaSlot, santaSlotStart, scoreCounts } from '../shared/balance';
+import { summarizeSanta } from '../shared/santa-recap';
 import { judgeDrop, santaCourse, validRelease } from '../shared/santa-engine';
 import type { SantaBoardEntry, SantaDropRecord, SantaFinishResponse, SantaRun, SantaState, SantaSummary } from '../shared/types';
 import { kstDate, weekStart } from './rules';
@@ -40,7 +41,7 @@ function summaryOf(user: Actor, runs: { thisSlot: RunRow | null }, now: number):
   const player = user.role === 'player', run = runs.thisSlot;
   return {
     open: santaOpen(now),
-    available: player && santaOpen(now) && !run,
+    available: player && santaPhase(now) === 'play' && !run,
     played: player && !!run, completed: player && !!run && completedRow(run), hits: run && completedRow(run) ? run.hits : 0,
     nextSlotAt: santaSlotStart(santaSlot(now) + 1), endsAt: SANTA_RULES.endsAt, serverNow: now, isAdmin: !player,
   };
@@ -48,7 +49,7 @@ function summaryOf(user: Actor, runs: { thisSlot: RunRow | null }, now: number):
 
 /** Bootstrap reads one indexed range of this player's rows; nothing is written. */
 export async function getSantaSummary(db: D1Database, user: Actor, now = Date.now()): Promise<SantaSummary> {
-  const playing = user.role === 'player' && now < santaDeadline(santaSlot(SANTA_RULES.endsAt - 1));
+  const playing = user.role === 'player' && now < SANTA_RECAP_START;
   return summaryOf(user, playing ? await recentRun(db, user, now) : { thisSlot: null }, now);
 }
 
@@ -67,8 +68,38 @@ async function runView(db: D1Database, row: RunRow, now: number): Promise<SantaR
   };
 }
 
+/** A single read-only snapshot on opening the card. Never join payments to
+ * individual houses: a single payment can cover an entire run. */
+async function readRecap(db: D1Database, userId: string) {
+  const firstDay = SANTA_RULES.lastDay.slice(0, 4) + '-01-01';
+  const [houses, ledger, all] = await db.batch([
+    db.prepare(`SELECT r.id, r.slot, r.date, d.hit, d.kind
+      FROM santa_runs r JOIN santa_drops d ON d.run_id = r.id
+      WHERE r.user_id = ? AND r.date BETWEEN ? AND ? ORDER BY r.slot, d.house_index`)
+      .bind(userId, firstDay, SANTA_RULES.lastDay),
+    db.prepare("SELECT reference, currency, amount FROM ledger WHERE user_id = ? AND reference GLOB 'santa:*'").bind(userId),
+    db.prepare('SELECT COALESCE(SUM(hits), 0) AS hits FROM santa_runs WHERE date BETWEEN ? AND ?')
+      .bind(firstDay, SANTA_RULES.lastDay),
+  ]);
+  const drops = houses.results as { id: string; slot: number; date: string; hit: number; kind: string }[];
+  const runs = new Set(drops.map(drop => drop.id));
+  let points = 0, gold = 0;
+  // Both santa:hit:<run>:<house>:score and the newer hits/perfect/clear use field 3.
+  for (const entry of ledger.results as { reference: string; currency: string; amount: number }[]) {
+    if (!runs.has(entry.reference.split(':')[2]!)) continue;
+    if (entry.currency === 'score') points += entry.amount;
+    else if (entry.currency === 'gold') gold += entry.amount;
+  }
+  return summarizeSanta(drops, { points, gold, totalHits: (all.results[0] as { hits: number }).hits });
+}
+
 export async function getSantaState(db: D1Database, user: Actor, now = Date.now()): Promise<SantaState> {
   const slot = santaSlot(now), date = kstDate(new Date(now));
+  if (now >= SANTA_RECAP_START) {
+    const state: SantaState = { ...summaryOf(user, { thisSlot: null }, now), date, slot, slotStart: santaSlotStart(slot), current: null, today: [] };
+    if (santaPhase(now) === 'recap' && user.role === 'player') state.recap = await readRecap(db, user.id);
+    return state;
+  }
   const [runs, board] = await Promise.all([
     user.role === 'player' ? recentRun(db, user, now) : Promise.resolve({ current: null, thisSlot: null }),
     db.prepare(`SELECT u.username, r.slot, r.hits FROM santa_runs r JOIN users u ON u.id = r.user_id
@@ -80,11 +111,13 @@ export async function getSantaState(db: D1Database, user: Actor, now = Date.now(
 
 export async function startSantaRun(db: D1Database, user: Actor, input: Record<string, unknown>, now = Date.now()): Promise<SantaState> {
   if (user.role !== 'player') throw new SantaError(403, 'CANNOT_PLAY', '플레이어만 선물을 배달할 수 있어요.');
+  if (input.expectedUserId !== undefined && input.expectedUserId !== user.id) throw new SantaError(409, 'ACCOUNT_CHANGED', '로그인한 계정이 바뀌었어요. 새로고침해 주세요.');
   if (!requestIdValid(input.requestId)) throw new SantaError(400, 'INVALID_RUN', '요청 번호가 올바르지 않아요.');
   const prior = () => db.prepare('SELECT slot FROM santa_runs WHERE user_id = ? AND request_id = ?').bind(user.id, input.requestId).first<{ slot: number }>();
   // A retried start returns the same run; it never opens a second one.
   if (await prior()) return getSantaState(db, user, now);
   if (!santaOpen(now)) throw new SantaError(409, 'EVENT_CLOSED', CLOSED_MESSAGE);
+  if (input.expectedSlot !== undefined && input.expectedSlot !== santaSlot(now)) throw new SantaError(409, 'SLOT_CHANGED', '도전 시간이 바뀌었어요. 새 기록을 확인해 주세요.');
   if (playClosed(now)) throw new SantaError(409, 'PLAY_CLOSED', PLAY_RULES.closedMessage);
   const slot = santaSlot(now);
   // UNIQUE(user_id, slot) settles concurrent starts.

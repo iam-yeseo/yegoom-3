@@ -102,6 +102,11 @@ test('the unsettled order survives a reload and another screen, and is settled f
   // The market list offers the same re-check and shows the holding once it settles.
   await open(page, '/stock');
   await expect(notice(page)).toContainText('소니항공 1주 사기');
+  // A screen that finds the order on arrival asks once by itself, at once. That
+  // answer is lost like the others, and the list says so. Only then are answers
+  // let through: let through earlier, this first re-check could settle the order
+  // by itself and leave no button to press.
+  await expect(notice(page)).toContainText('주문 결과를 확인하지 못했어요. 같은 주문으로 다시 확인해 주세요.');
   trades.lose = false;
   await notice(page).getByRole('button', { name: '주문 결과 다시 확인' }).click();
   await expect(page.locator('.fx-toast').filter({ hasText: '소니항공 1주를' })).toBeVisible();

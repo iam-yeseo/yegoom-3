@@ -142,3 +142,202 @@ python3 scripts/prepare-arcade-art.py /path/to/arcade-images
 ```sh
 python3 scripts/prepare-toilet-art.py /path/to/toilet-images
 ```
+
+## 초속 0cm 그림
+
+홈과 시간표의 열차 아이콘, 정차 결과 그림 세 장은 사용자가 2026-11-30에 제공한 클레이 그림이다. 2026-12-16에 리마스터 전 커밋 `6d5817d`의 WebP를 그대로 복원했다. 원본 PNG와 마찬가지로 지인용 비공개 서비스 전용이다.
+
+나머지 그림 16장은 2026-12-15 리마스터 때 OpenAI 이미지 생성 도구로 만든 원본을 용도별로 잘라 변환했다. [장면별 제작 지시와 변환 기록](subway-image-prompts.md)에 원경과 운전실, 시간표, 표면 재질을 구분했다. 승강장, 선로, 정차한 전동차와 역명 전광판은 코드로 그린다.
+
+| 파일 | 크기 | WebP 품질 |
+| --- | --- | --- |
+| `tile.webp` | 210×210, 투명 | 85, 알파 무손실 |
+| `result-{perfect,good,oops}.webp` | 240×240, 투명 | 85, 알파 무손실 |
+| `cab.webp` (현재 사용하지 않음) | 1080×270, 투명 | 90 |
+| `routes/{river,metro,coast,vault,city,depot}.webp` | 1008×504 | 91 |
+| `world/{river,coast,city}.webp` | 1600×900 | 90 |
+| `world/{ballast,concrete,brick,vault}.webp` | 512×512 | 90 |
+| `world/pine.webp` | 512×768, 투명 | 86 |
+| `world/rock.webp` | 768×768 | 86 |
+
+나머지 클레이 그림 6장과 변환 스크립트는 리마스터 이전 이력에 보관되어 있다. [효과음 10종](subway-sound.md)은 ElevenLabs로 제작했다.
+
+## 예굼탐정단 EP.01 그림
+
+- `public/mystery/tile.webp`와 `public/mystery/ep01/` 아래 15장(방 네 방향, 표지, 엔딩 2장, 인물 3장, 아이템 5장)은 사용자가 2026-11-30에 제공한 이미지다. 사용자가 [이미지 프롬프트](mystery-image-prompts.md)로 이미지 생성기(ChatGPT)에서 만들어 `yegoom-mystery-ep01-images.zip`으로 전달했다.
+- `scripts/prepare-mystery-art.py`가 원본 PNG를 읽기만 하고 다듬는다. 방 그림 네 장은 4:3 그대로 크기만 줄인다(quality 82). 핫스팟 좌표가 이 그림의 비율로 적혀 있어서 자르지 않는다.
+- 표지와 엔딩 두 장은 가운데를 16:9로 잘라 줄인다(quality 82). 받은 그림이 거의 16:9라 잘리는 부분은 몇 픽셀이다.
+- 타일·인물·아이템은 알파 24 이하의 옅은 잡티를 지우고 투명 여백을 자른 뒤 정사각형 가운데에 둔다(RGB quality 85, 알파 무손실에 가깝게).
+- 그림에는 글자·숫자·시곗바늘이 없다. 북쪽 그림의 빈 시계 면 위에는 게임이 코드로 그린 눈금과 바늘을 겹쳐 올린다(`src/mystery/RoomScene.tsx`, 위치는 `ep01.public.ts`의 `clock`).
+
+| 파일 | 원본 | WebP 바이트 | 크기 |
+| --- | --- | ---: | --- |
+| mystery/ep01/room-north | mystery-room-north.png 1448×1086 | 21,272 | 1200×900 |
+| mystery/ep01/room-east | mystery-room-east.png 1448×1086 | 21,984 | 1200×900 |
+| mystery/ep01/room-south | mystery-room-south.png 1448×1086 | 36,284 | 1200×900 |
+| mystery/ep01/room-west | mystery-room-west.png 1448×1086 | 20,046 | 1200×900 |
+| mystery/ep01/cover | mystery-cover.png 1664×936 | 29,092 | 960×540 |
+| mystery/ep01/ending-normal | mystery-ending-normal.png 1672×941 | 27,196 | 960×540 |
+| mystery/ep01/ending-true | mystery-ending-true.png 1672×941 | 34,472 | 960×540 |
+| mystery/tile | mystery-tile.png 1254×1254 | 6,718 | 210×210 |
+| mystery/ep01/suspect-momo | mystery-suspect-momo.png 724×724 | 9,424 | 192×192 |
+| mystery/ep01/suspect-bori | mystery-suspect-bori.png 724×724 | 8,538 | 192×192 |
+| mystery/ep01/suspect-dudu | mystery-suspect-dudu.png 724×724 | 9,308 | 192×192 |
+| mystery/ep01/item-battery | mystery-item-battery.png 1254×1254 | 6,348 | 192×192 |
+| mystery/ep01/item-uv-off | mystery-item-uv-off.png 1254×1254 | 6,036 | 192×192 |
+| mystery/ep01/item-uv-on | mystery-item-uv-on.png 1254×1254 | 6,400 | 192×192 |
+| mystery/ep01/item-key | mystery-item-key.png 1254×1254 | 9,956 | 192×192 |
+| mystery/ep01/item-kuji | mystery-item-kuji.png 1254×1254 | 11,238 | 192×192 |
+
+```sh
+python3 scripts/prepare-mystery-art.py /path/to/mystery-images
+```
+
+## 예굼탐정단 EP.02~06 그림
+
+- `public/mystery/ep02/` ~ `ep06/` 아래 편마다 7장(방 네 방향, 표지, 엔딩 2장)과 `public/mystery/people/` 아래 인물 6장, 모두 41장은 사용자가 2026-12-01에 제공한 이미지다. 사용자가 [이미지 프롬프트](mystery-season-image-prompts.md)로 만들어 `yegoom-mystery-ep02-06-images.zip`(A·B 폴더)으로 저장소에 올렸다. 원본 묶음은 변환한 뒤 저장소에서 지웠다(브랜치 이력에만 남아 있다).
+- 처리는 EP.01과 같다: `python3 scripts/prepare-mystery-art.py --season <폴더>`. 방 그림은 모두 4:3이라 자르지 않고 줄이기만 했고, 표지와 엔딩은 16:9 그대로 줄였다. 인물은 투명 여백을 잘라 정사각형 가운데에 두었다.
+- 그림에는 글자·숫자가 없다. 표·메모·화면·자물쇠의 내용은 게임이 코드로 그린다.
+- 조사 지점 좌표는 그림 속 물건 위치를 재서 각 편의 `src/mystery/episodes/epNN.public.ts`의 `BOXES`에 적었다(그림 너비·높이에 대한 %).
+- WebP 합계 1,010,130바이트.
+
+| 파일 | 원본 | WebP 바이트 | 크기 |
+| --- | --- | ---: | --- |
+| mystery/ep02/room-north | mystery-ep02-room-north.png 1448×1086 | 35,876 | 1200×900 |
+| mystery/ep02/room-east | mystery-ep02-room-east.png 1448×1086 | 32,842 | 1200×900 |
+| mystery/ep02/room-south | mystery-ep02-room-south.png 1448×1086 | 42,330 | 1200×900 |
+| mystery/ep02/room-west | mystery-ep02-room-west.png 1448×1086 | 35,118 | 1200×900 |
+| mystery/ep03/room-north | mystery-ep03-room-north.png 1448×1086 | 23,704 | 1200×900 |
+| mystery/ep03/room-east | mystery-ep03-room-east.png 1448×1086 | 24,460 | 1200×900 |
+| mystery/ep03/room-south | mystery-ep03-room-south.png 1448×1086 | 25,234 | 1200×900 |
+| mystery/ep03/room-west | mystery-ep03-room-west.png 1448×1086 | 20,594 | 1200×900 |
+| mystery/ep04/room-north | mystery-ep04-room-north.png 1448×1086 | 19,446 | 1200×900 |
+| mystery/ep04/room-east | mystery-ep04-room-east.png 1448×1086 | 21,298 | 1200×900 |
+| mystery/ep04/room-south | mystery-ep04-room-south.png 1448×1086 | 26,210 | 1200×900 |
+| mystery/ep04/room-west | mystery-ep04-room-west.png 1448×1086 | 24,488 | 1200×900 |
+| mystery/ep05/room-north | mystery-ep05-room-north.png 1448×1086 | 18,172 | 1200×900 |
+| mystery/ep05/room-east | mystery-ep05-room-east.png 1448×1086 | 23,006 | 1200×900 |
+| mystery/ep05/room-south | mystery-ep05-room-south.png 1448×1086 | 30,150 | 1200×900 |
+| mystery/ep05/room-west | mystery-ep05-room-west.png 1448×1086 | 16,586 | 1200×900 |
+| mystery/ep06/room-north | mystery-ep06-room-north.png 1448×1086 | 17,002 | 1200×900 |
+| mystery/ep06/room-east | mystery-ep06-room-east.png 1448×1086 | 21,682 | 1200×900 |
+| mystery/ep06/room-south | mystery-ep06-room-south.png 1448×1086 | 25,124 | 1200×900 |
+| mystery/ep06/room-west | mystery-ep06-room-west.png 1448×1086 | 26,328 | 1200×900 |
+| mystery/ep02/cover | mystery-ep02-cover.png 1672×941 | 40,020 | 960×540 |
+| mystery/ep02/ending-normal | mystery-ep02-ending-normal.png 1672×941 | 44,624 | 960×540 |
+| mystery/ep02/ending-true | mystery-ep02-ending-true.png 1672×941 | 19,938 | 960×540 |
+| mystery/ep03/cover | mystery-ep03-cover.png 1672×941 | 30,600 | 960×540 |
+| mystery/ep03/ending-normal | mystery-ep03-ending-normal.png 1672×941 | 25,310 | 960×540 |
+| mystery/ep03/ending-true | mystery-ep03-ending-true.png 1672×941 | 25,794 | 960×540 |
+| mystery/ep04/cover | mystery-ep04-cover.png 1672×941 | 26,912 | 960×540 |
+| mystery/ep04/ending-normal | mystery-ep04-ending-normal.png 1672×941 | 32,586 | 960×540 |
+| mystery/ep04/ending-true | mystery-ep04-ending-true.png 1672×941 | 17,690 | 960×540 |
+| mystery/ep05/cover | mystery-ep05-cover.png 1672×941 | 29,600 | 960×540 |
+| mystery/ep05/ending-normal | mystery-ep05-ending-normal.png 1672×941 | 23,916 | 960×540 |
+| mystery/ep05/ending-true | mystery-ep05-ending-true.png 1672×941 | 23,804 | 960×540 |
+| mystery/ep06/cover | mystery-ep06-cover.png 1672×941 | 28,482 | 960×540 |
+| mystery/ep06/ending-normal | mystery-ep06-ending-normal.png 1672×941 | 36,356 | 960×540 |
+| mystery/ep06/ending-true | mystery-ep06-ending-true.png 1672×941 | 40,998 | 960×540 |
+| mystery/people/naru | mystery-person-naru.png 1254×1254 | 7,748 | 192×192 |
+| mystery/people/sora | mystery-person-sora.png 1254×1254 | 8,966 | 192×192 |
+| mystery/people/santa | mystery-person-santa.png 1254×1254 | 9,250 | 192×192 |
+| mystery/people/tori | mystery-person-tori.png 1254×1254 | 9,404 | 192×192 |
+| mystery/people/yeoul | mystery-person-yeoul.png 1254×1254 | 9,268 | 192×192 |
+| mystery/people/gaon | mystery-person-gaon.png 1254×1254 | 9,214 | 192×192 |
+
+```sh
+python3 scripts/prepare-mystery-art.py --season /path/to/season-images
+```
+
+
+
+## 예굼탐정단 EP.07~12 · 튜토리얼 그림
+
+- `public/mystery/ep07/` ~ `ep12/` 아래 편마다 7장(방 네 방향, 표지, 엔딩 2장), `public/mystery/people/` 아래 시즌 2 인물 8장, `public/mystery/howto/` 아래 조사 방법 그림 5장, 모두 55장은 사용자가 2026-12-02에 제공한 이미지다. 사용자가 [그림 전체 정리](mystery-images-all.md)의 프롬프트로 이미지 생성기(ChatGPT)에서 만들어 저장소의 `incoming/mystery-season2/`, `incoming/mystery-howto/`에 올렸다(커밋 `d24678f`). 같은 묶음의 기준 그림 `mystery-s2-reference.png`는 그림체 맞추기용이라 게임에 넣지 않았다. 원본은 변환한 뒤 저장소에서 지웠다(이력에만 남아 있다).
+- 처리: `python3 scripts/prepare-mystery-art.py --season2 <폴더>`와 `--howto <폴더>`. 방 그림은 4:3 그대로 줄였고, 표지와 엔딩은 16:9로 줄였다. 인물은 투명 여백을 잘라 정사각형 가운데에 두었다(파일 이름의 `-`는 `_`로 바꿨다). 조사 방법 그림은 4:3, 640×480으로 줄였다.
+- 그림에는 표·메모·카드의 글자가 없다. 추리에 쓰는 생김새(바느질, 매듭, 달의 홈, 검표 구멍)는 그림이 아니라 조사 창의 글로 판독한다.
+- 조사 지점 좌표는 그림 속 물건 위치를 재서 각 편의 `src/mystery/episodes/epNN.public.ts`의 `BOXES`에 적었다.
+- WebP 합계 1,789,490바이트.
+
+| 파일 | 원본 | WebP 바이트 | 크기 |
+| --- | --- | ---: | --- |
+| mystery/ep07/room-north | mystery-ep07-room-north.png 1448×1086 | 27,456 | 1200×900 |
+| mystery/ep07/room-east | mystery-ep07-room-east.png 1448×1086 | 31,466 | 1200×900 |
+| mystery/ep07/room-south | mystery-ep07-room-south.png 1448×1086 | 27,438 | 1200×900 |
+| mystery/ep07/room-west | mystery-ep07-room-west.png 1448×1086 | 27,688 | 1200×900 |
+| mystery/ep07/cover | mystery-ep07-cover.png 1672×941 | 37,268 | 960×540 |
+| mystery/ep07/ending-normal | mystery-ep07-ending-normal.png 1672×941 | 45,092 | 960×540 |
+| mystery/ep07/ending-true | mystery-ep07-ending-true.png 1672×941 | 50,650 | 960×540 |
+| mystery/ep08/room-north | mystery-ep08-room-north.png 1448×1086 | 30,144 | 1200×900 |
+| mystery/ep08/room-east | mystery-ep08-room-east.png 1448×1086 | 43,814 | 1200×900 |
+| mystery/ep08/room-south | mystery-ep08-room-south.png 1448×1086 | 34,530 | 1200×900 |
+| mystery/ep08/room-west | mystery-ep08-room-west.png 1448×1086 | 33,958 | 1200×900 |
+| mystery/ep08/cover | mystery-ep08-cover.png 1672×941 | 31,022 | 960×540 |
+| mystery/ep08/ending-normal | mystery-ep08-ending-normal.png 1672×941 | 34,030 | 960×540 |
+| mystery/ep08/ending-true | mystery-ep08-ending-true.png 1672×941 | 32,078 | 960×540 |
+| mystery/ep09/room-north | mystery-ep09-room-north.png 1448×1086 | 34,108 | 1200×900 |
+| mystery/ep09/room-east | mystery-ep09-room-east.png 1448×1086 | 38,772 | 1200×900 |
+| mystery/ep09/room-south | mystery-ep09-room-south.png 1448×1086 | 36,910 | 1200×900 |
+| mystery/ep09/room-west | mystery-ep09-room-west.png 1448×1086 | 37,404 | 1200×900 |
+| mystery/ep09/cover | mystery-ep09-cover.png 1672×941 | 31,974 | 960×540 |
+| mystery/ep09/ending-normal | mystery-ep09-ending-normal.png 1671×941 | 32,850 | 960×540 |
+| mystery/ep09/ending-true | mystery-ep09-ending-true.png 1671×941 | 39,840 | 960×540 |
+| mystery/ep10/room-north | mystery-ep10-room-north.png 1448×1086 | 36,280 | 1200×900 |
+| mystery/ep10/room-east | mystery-ep10-room-east.png 1448×1086 | 32,786 | 1200×900 |
+| mystery/ep10/room-south | mystery-ep10-room-south.png 1448×1086 | 30,580 | 1200×900 |
+| mystery/ep10/room-west | mystery-ep10-room-west.png 1448×1086 | 29,034 | 1200×900 |
+| mystery/ep10/cover | mystery-ep10-cover.png 1672×941 | 42,336 | 960×540 |
+| mystery/ep10/ending-normal | mystery-ep10-ending-normal.png 1672×941 | 41,246 | 960×540 |
+| mystery/ep10/ending-true | mystery-ep10-ending-true.png 1671×941 | 43,014 | 960×540 |
+| mystery/ep11/room-north | mystery-ep11-room-north.png 1448×1086 | 30,650 | 1200×900 |
+| mystery/ep11/room-east | mystery-ep11-room-east.png 1448×1086 | 40,394 | 1200×900 |
+| mystery/ep11/room-south | mystery-ep11-room-south.png 1448×1086 | 31,872 | 1200×900 |
+| mystery/ep11/room-west | mystery-ep11-room-west.png 1448×1086 | 28,722 | 1200×900 |
+| mystery/ep11/cover | mystery-ep11-cover.png 1672×941 | 29,820 | 960×540 |
+| mystery/ep11/ending-normal | mystery-ep11-ending-normal.png 1672×941 | 61,040 | 960×540 |
+| mystery/ep11/ending-true | mystery-ep11-ending-true.png 1672×941 | 48,998 | 960×540 |
+| mystery/ep12/room-north | mystery-ep12-room-north.png 1448×1086 | 60,114 | 1200×900 |
+| mystery/ep12/room-east | mystery-ep12-room-east.png 1448×1086 | 62,464 | 1200×900 |
+| mystery/ep12/room-south | mystery-ep12-room-south.png 1448×1086 | 62,278 | 1200×900 |
+| mystery/ep12/room-west | mystery-ep12-room-west.png 1448×1086 | 58,436 | 1200×900 |
+| mystery/ep12/cover | mystery-ep12-cover.png 1672×941 | 54,410 | 960×540 |
+| mystery/ep12/ending-normal | mystery-ep12-ending-normal.png 1672×941 | 65,038 | 960×540 |
+| mystery/ep12/ending-true | mystery-ep12-ending-true.png 1672×941 | 45,546 | 960×540 |
+| mystery/people/danchu | mystery-person-danchu.png 1254×1254 | 8,016 | 192×192 |
+| mystery/people/guest | mystery-person-guest.png 1254×1254 | 8,346 | 192×192 |
+| mystery/people/photo_owner | mystery-person-photo-owner.png 1254×1254 | 9,534 | 192×192 |
+| mystery/people/bakery_owner | mystery-person-bakery-owner.png 1254×1254 | 9,640 | 192×192 |
+| mystery/people/old_viewer | mystery-person-old-viewer.png 1254×1254 | 10,204 | 192×192 |
+| mystery/people/stationer | mystery-person-stationer.png 1254×1254 | 9,420 | 192×192 |
+| mystery/people/laundry_owner | mystery-person-laundry-owner.png 1254×1254 | 8,906 | 192×192 |
+| mystery/people/laundry_daughter | mystery-person-laundry-daughter.png 1254×1254 | 9,068 | 192×192 |
+| mystery/howto/step-1 | mystery-howto-1.png 1448×1086 | 9,832 | 640×480 |
+| mystery/howto/step-2 | mystery-howto-2.png 1448×1086 | 10,898 | 640×480 |
+| mystery/howto/step-3 | mystery-howto-3.png 1448×1086 | 9,050 | 640×480 |
+| mystery/howto/step-4 | mystery-howto-4.png 1448×1086 | 7,568 | 640×480 |
+| mystery/howto/step-5 | mystery-howto-5.png 1448×1086 | 5,458 | 640×480 |
+
+## 예굼탐정단 시즌 3 (EP.13~18)
+
+2026-12-14에 기존 두 시즌의 그림과 화면 구성을 참고해 내장 이미지 생성 도구로 새 원본 PNG 12장을 제작했다. [시즌 3 그림 프롬프트](mystery-season3-image-prompts.md)에 원본별 제작 지시와 장면 순서를 기록했다. 인물 초상과 조사 방법 그림은 앞 시즌 파일을 계속 쓴다.
+
+| 원본 | 장면 순서 | 가장자리를 자른 한 장면 | 배포 크기 | 장수 | 배포 바이트 합 |
+| --- | --- | --- | --- | ---: | ---: |
+| `room13.png`~`room18.png` · 1448×1086 | 윗줄 북·동, 아랫줄 남·서 | 712×534 | 1200×900 | 24 | 1,789,992 |
+| `wide13.png`~`wide18.png` · 965×1629 | 위부터 표지·일반 엔딩·트루 엔딩 | 944×531 | 960×540 | 18 | 1,024,066 |
+
+`public/mystery/ep13/`부터 `ep18/`까지 편마다 WebP 7장, 총 42장(2,814,058바이트)이다. 원본 PNG에서 장면 사이의 경계를 잘라 낸 뒤 Lanczos 보간으로 앞 시즌과 같은 크기에 맞췄다. 원본 한 장면보다 크게 내보냈으므로 실제 묘사의 세밀함에는 원본 해상도의 한계가 있다. 조사 영역은 기존 구도에 맞춘 비율을 그대로 쓴다.
+
+저장소 루트에서 FFmpeg의 `ffprobe`와 `ffmpeg`로 원본 크기를 확인하고 분할·확대한다. libwebp의 `cwebp`로 방은 품질 86, 표지와 엔딩은 품질 84로 한 번씩 인코딩한다.
+
+```sh
+sh scripts/prepare-mystery-s3.sh ../generated_images/mystery-s3
+```
+
+재생 버튼과 선택 듣기의 소리는 `public/mystery/audio/`의 ElevenLabs 효과음을 이어 붙여 들려준다. 출처와 변환 방법은 [게임 음원 출처](sound-sources.md)에 있다. 모든 조사에 글로 읽을 수 있는 설명이 함께 있다.
+
+## 금고 털기 (2026-12-14)
+
+`public/vault/`의 일반·황금·잠긴 금고와 너구리의 두 표정은 Codex 내장 이미지 생성 도구로 만든 투명 PNG를 WebP로 변환했다. 목록 아이콘은 웃는 너구리를 축소했다. [그림별 프롬프트와 해상도](vault-image-prompts.md)에 원본과 변환 내역을 기록했다.
+
+배경음악 〈살금살금 예굼은행〉과 효과음 7개는 ElevenLabs로 생성했다. [게임 음원 출처](sound-sources.md)에 용도와 편집 방법을 기록했다.

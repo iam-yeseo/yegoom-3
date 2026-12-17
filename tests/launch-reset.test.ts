@@ -5,10 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { Miniflare } from 'miniflare';
+import type { Miniflare } from 'miniflare';
+import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ATTENDANCE_RULES, CLAW_RULES, KUJI_RULES } from '../shared/balance';
 import { defaultPredictionRules } from '../shared/game-settings';
+import { DEFAULT_PUSH_PREFERENCES } from '../shared/push';
 import type { AttendanceClaimResponse, BootstrapResponse, ClawResponse, KujiResponse } from '../shared/types';
 import { hashToken } from '../worker/crypto';
 
@@ -28,7 +30,7 @@ const preserved = ['users', 'sessions', 'd1_migrations', 'claw_config', 'user_ph
   // and so is the achievements' limit-day watermark (0031).
   'notifications', 'achievements', 'achievement_scans',
   // The stock market (0015) starts after launch; a launch reset never touches it.
-  'stock_state', 'stock_ticks', 'stock_daily', 'stock_events', 'stock_news', 'stock_holdings', 'stock_trades', 'market_holidays', 'ai_usage', 'stock_settings',
+  'stock_state', 'stock_ticks', 'stock_daily', 'stock_events', 'stock_news', 'stock_holdings', 'stock_trades', 'market_holidays', 'ai_usage', 'ai_reservations', 'stock_settings',
   // Free-throw official sets (0026) are newer than the launch-era reset.
   'freethrow_sets',
   // Ranking result snapshots (0027) sit beside their settlement markers.
@@ -37,8 +39,20 @@ const preserved = ['users', 'sessions', 'd1_migrations', 'claw_config', 'user_ph
   'santa_runs', 'santa_drops',
   // Curling and penalty sets (0034) and bingo (0035) are newer still.
   'arcade_sets', 'bingo_games', 'bingo_boards', 'bingo_state',
-  // 변기 폭파 rounds (0037) as well.
-  'toilet_rounds'];
+  // 변기 폭파 rounds (0037) and 초속 0cm runs (0038) as well.
+  'toilet_rounds', 'subway_runs',
+  // 예굼탐정단 runs and first-clear records (0039).
+  'mystery_runs', 'mystery_progress', 'mystery_start_receipts',
+  // 금고 털기 rounds and sealed choices (0046).
+  'vault_rounds', 'vault_entries',
+  // The operator's game on/off switches (0047).
+  'game_switches', 'operation_settings',
+  // Lab checkpoints and per-slot reports (0048).
+  'bungeo_shops', 'bungeo_runs',
+  // 야추다이스 shared game (0055).
+  'yacht_state',
+  // Web push (0056) belongs to preserved users, sessions and notifications.
+  'push_preferences', 'push_subscriptions', 'push_queue'];
 const appendOnly = ['ledger_no_update', 'ledger_no_delete', 'inventory_no_update', 'inventory_no_delete'];
 const now = Date.parse('2026-11-02T00:00:00Z');
 const token = 'ca'.repeat(32);
@@ -81,7 +95,7 @@ describe('launch reset in an isolated local D1', () => {
 
   beforeEach(async () => {
     await worker?.dispose();
-    worker = new Miniflare({ modules: true, script, compatibilityDate: '2026-08-06', d1Databases: ['DB'] });
+    worker = createLocalD1({ script });
     db = await worker.getD1Database('DB');
     for (const migration of migrations) await db.batch(statements(migration.sql).map(sql => db.prepare(sql)));
     await db.prepare('CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)').run();
@@ -125,6 +139,11 @@ describe('launch reset in an isolated local D1', () => {
       db.prepare("INSERT INTO tag_ticket_ledger (id, user_id, amount, reason, reference, created_at) VALUES ('retained-tag-ticket', 'min', 5, '별명 뽑기권 지급', 'tag:grant:welcome:min', '2026-11-01T00:00:00Z')"),
       db.prepare("INSERT INTO ranking_settlements (period, key, settled_at) VALUES ('week', '2026-10-26', '2026-11-02T00:01:00Z')"),
       db.prepare("INSERT INTO ranking_results (period, key, user_id, place, score, gold, players) VALUES ('week', '2026-10-26', 'min', 1, 10, 300, 3)"),
+      // The notification below populates push_queue through the actual trigger.
+      db.prepare("INSERT INTO push_preferences (user_id, preferences_json) VALUES ('min', ?)")
+        .bind(JSON.stringify({ ...DEFAULT_PUSH_PREFERENCES, categories: { ...DEFAULT_PUSH_PREFERENCES.categories, rewards: true } })),
+      db.prepare(`INSERT INTO push_subscriptions (session_hash, endpoint, p256dh, auth)
+        SELECT token_hash, 'https://push.invalid/device', 'fixture-key', 'fixture-auth' FROM sessions WHERE user_id = 'min'`),
       db.prepare(`INSERT INTO notifications (kind, audience, user_id, actor_id, payload_json, created_at, reference)
         VALUES ('speetto', 'all', NULL, 'min', '{"kind":"speetto","prize":1500}', '2026-11-01T00:00:00Z', 'retained-notification')`),
       db.prepare("INSERT INTO achievements (user_id, key, period_key, unlocked_at, claimed_at) VALUES ('min', 'welcome', '', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')"),
@@ -137,13 +156,25 @@ describe('launch reset in an isolated local D1', () => {
       db.prepare("INSERT INTO stock_trades (id, user_id, request_id, ticker, side, quantity, price, fee, total, date, created_at) VALUES ('retained-trade', 'min', 'retained-trade', 'YEGM', 'buy', 1, 500, 5, 505, '2026-11-05', 'x')"),
       db.prepare("INSERT INTO market_holidays (date, reason, created_by, created_at) VALUES ('2026-12-03', '선거', 'admin', 'x')"),
       db.prepare("INSERT INTO ai_usage (date, calls, cost_micro_usd) VALUES ('2026-11-05', 1, 1000)"),
+      db.prepare("INSERT INTO ai_reservations (id, date, estimate) VALUES ('retained-ai-reservation', '2026-11-05', 30000)"),
       db.prepare("INSERT INTO freethrow_sets (id, user_id, request_id, slot, date, engine, shots, made, created_at) VALUES ('00000000-0000-4000-8000-000000000001', 'min', 'retained-freethrow-request', 164703, '2026-11-07', 1, 1, 0, '2026-11-07T03:00:00Z')"),
       db.prepare("INSERT INTO santa_runs (id, user_id, request_id, slot, date, engine, drops, hits, created_at) VALUES ('00000000-0000-4000-8000-000000000002', 'min', 'retained-santa-request', 41231, '2026-11-10', 1, 1, 0, '2026-11-10T03:00:00Z')"),
       db.prepare("INSERT INTO santa_drops (id, run_id, house_index, release_ms, hit, kind, created_at) VALUES ('retained-drop', '00000000-0000-4000-8000-000000000002', 0, -1, 0, 'pass', '2026-11-10T03:00:01Z')"),
+      db.prepare("INSERT INTO subway_runs (id, user_id, request_id, slot, date, engine, created_at) VALUES ('00000000-0000-4000-8000-000000000004', 'min', 'retained-subway-request', 495800, '2026-11-29', 1, '2026-11-29T03:00:00Z')"),
       db.prepare("INSERT INTO arcade_sets (id, user_id, game, request_id, slot, date, engine, created_at) VALUES ('00000000-0000-4000-8000-000000000003', 'min', 'curling', 'retained-curling-request', 165000, '2026-11-20', 1, '2026-11-20T03:00:00Z')"),
       db.prepare("INSERT INTO bingo_games (id, number, leader_id, request_id, topic, lines, words_json, source, status, created_at) VALUES ('retained-bingo', 1, 'min', 'retained-bingo-request', '과일', 3, '[]', 'manual', 'filling', '2026-11-20T03:00:00Z')"),
       db.prepare("INSERT INTO bingo_boards (game_id, user_id, cells_json, submitted_at) VALUES ('retained-bingo', 'min', '[]', '2026-11-20T03:00:01Z')"),
       db.prepare("INSERT INTO toilet_rounds (id, round_date, half, order_json, slots, pushes_json, push_count, turn, turn_started_at, status, token, created_at) VALUES ('2026-11-23:pm', '2026-11-23', 'pm', '[\"min\"]', 3, '[]', 1, 0, '2026-11-23T04:00:00Z', 'playing', 'retained-toilet', '2026-11-23T04:00:00Z')"),
+      db.prepare("INSERT INTO vault_rounds (id, opens_at, closes_at, base, carry) VALUES ('2027-01-04:1', '2027-01-04T00:00:00.000Z', '2027-01-04T01:00:00.000Z', 3000, 0)"),
+      db.prepare("INSERT INTO vault_entries (round_id, user_id, amount, entered_at) VALUES ('2027-01-04:1', 'min', 0, '2027-01-04T00:00:01.000Z')"),
+      db.prepare("INSERT INTO bungeo_shops (user_id, revision, profile_json, is_admin, request_id, request_hash, updated_at) VALUES ('min', 1, '{}', 0, 'req', 'hash', 1)"),
+      db.prepare("INSERT INTO bungeo_runs (user_id, slot, is_admin, started_at, finished_at, expired, elapsed, action_count, level, heat, mix, molds, visitors, stats_json) VALUES ('min', 0, 0, 1, 2, 0, 1, 0, 1, 1, 0, 4, 20, '{}')"),
+      db.prepare(`INSERT INTO operation_settings (target, effective_from, settings_json, updated_at, updated_by)
+        VALUES ('claw', '2027-01-05', '{"startHour":7,"intervalHours":5}', '2027-01-04T00:00:00.000Z', 'admin')`),
+      db.prepare("INSERT INTO game_switches (game_id, enabled, updated_at, updated_by) VALUES ('claw', 0, '2027-01-04T00:00:00.000Z', 'admin')"),
+      db.prepare("INSERT INTO mystery_runs (user_id, episode_id, run_id, content_version, state_json, start_request_id, started_at, updated_at) VALUES ('min', 'ep01', '00000000-0000-4000-8000-000000000005', '2026-11-30.1', '{}', 'retained-mystery-request', '2026-11-30T03:00:00Z', '2026-11-30T03:00:00Z')"),
+      db.prepare("INSERT INTO mystery_start_receipts (user_id, episode_id, request_id, run_id) SELECT user_id, episode_id, start_request_id, run_id FROM mystery_runs"),
+      db.prepare("INSERT INTO mystery_progress (user_id, episode_id, first_started_at) VALUES ('min', 'ep01', '2026-11-30T03:00:00Z')"),
     ]);
   });
   afterAll(async () => { await worker?.dispose(); });
@@ -212,9 +243,9 @@ describe('launch reset in an isolated local D1', () => {
       await expect(db.prepare(`UPDATE ${table} SET amount = amount + 1`).run()).rejects.toThrow('append-only');
       await expect(db.prepare(`DELETE FROM ${table}`).run()).rejects.toThrow('append-only');
     }
-    // The claim above also completed 첫 출석, which adds an achievement row and
-    // its notice; every other preserved table is exactly as it was.
-    const stable = preserved.filter(table => table !== 'achievements' && table !== 'notifications');
+    // The first attendance claim can add an achievement, a notice and a
+    // queued push. All three were compared immediately after the reset above.
+    const stable = preserved.filter(table => !['achievements', 'notifications', 'push_queue'].includes(table));
     expect(await contents(stable)).toEqual(Object.fromEntries(stable.map(table => [table, before[table]])));
     expect(await db.prepare("SELECT claimed_at FROM achievements WHERE user_id = 'min' AND key = 'attend_first'").first('claimed_at')).toBeNull();
   });
@@ -277,7 +308,7 @@ describe('launch profile additive migration', () => {
   });
   beforeEach(async () => {
     await instance?.dispose();
-    instance = new Miniflare({ modules: true, script: 'export default { fetch() { return new Response("schema test"); } };', compatibilityDate: '2026-08-06', d1Databases: ['DB'] });
+    instance = createLocalD1();
     database = await instance.getD1Database('DB');
     for (const sql of oldMigrations) await database.batch(statements(sql).map(statement => database.prepare(statement)));
     await database.prepare(`INSERT INTO users (id, username, display_name, password_hash, role)

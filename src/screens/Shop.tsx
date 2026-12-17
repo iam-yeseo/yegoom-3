@@ -1,5 +1,6 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DAILY_FREE, LOTTO_RULES, SHOP_HISTORY_DAYS, SPEETTO_RULES } from "../../shared/balance";
+import { SHOP_OFF_MESSAGE } from "../../shared/game-switches";
 import type { LottoTicket, ShopKind, ShopPayment, SpeettoTicket } from "../../shared/types";
 import { Gold, SectionTitle, Toolbar, art, artSrc } from "../components/UI";
 import { BuyBar, ResultDialog, useTicketQuantity } from "../components/BuyBar";
@@ -12,12 +13,17 @@ import { ShopCards } from "./Home";
 
 function InventoryCard({ kind }: { kind?: "lotto" | "speetto" }) {
   const shop = useShop();
+  const limits = shop.freeLimits ?? DAILY_FREE;
   const rows = ([["lotto", "데일리 로또 이용권"], ["speetto", "스피또 이용권"], ["slot", "슬롯머신 이용권"], ["tag", "별명 뽑기권"]] as const)
     .filter(([item]) => !kind || item === kind);
   return <section className="card inventory-card" aria-label="보유 이용권">
     <h2>보유 이용권</h2>
-    {rows.map(([item, label]) => <p key={item}><span>{label}</span><strong>{ticketCount(item, shop)}장</strong></p>)}
-    <p className="inventory-note">매일 자정 아이템마다 {DAILY_FREE.lotto}장씩 새로 받아요. 그날 받은 이용권부터 쓰고, 남은 몫은 다음 날로 넘어가지 않아요.</p>
+    {rows.map(([item, label]) => <p key={item}>
+      <span>{label}{shop.canPurchase && <small className="inventory-note">{limits[item] > 0
+        ? `오늘 무료 ${shop.free?.[item] ?? 0}/${limits[item]}장 남음` : "오늘 무료 지급 없음"}</small>}</span>
+      <strong>{ticketCount(item, shop)}장</strong>
+    </p>)}
+    {shop.canPurchase && rows.some(([item]) => limits[item] > 0) && <p className="inventory-note">오늘 받은 무료 이용권부터 써요. 남은 무료 이용권은 자정에 사라져요.</p>}
   </section>;
 }
 function ShopNotice({ kind, error }: { kind?: ShopKind; error?: string }) {
@@ -25,6 +31,7 @@ function ShopNotice({ kind, error }: { kind?: ShopKind; error?: string }) {
   const message = error || shop.error;
   return <>
     {!shop.canPurchase && !shop.loading && <p className="subtle-note">운영자 계정은 구매에 참여하지 않아요.</p>}
+    {kind && shop.off.includes(kind) && <p className="subtle-note" role="status">{SHOP_OFF_MESSAGE}</p>}
     {shop.loading && <p className="subtle-note" role="status">상점 정보를 불러오는 중…</p>}
     {message && <div className="shop-error"><p className="form-message error" role="alert">{message}</p><button className="text-button" onClick={() => void shop.refresh(kind).catch(() => {})}>다시 불러오기</button></div>}
     {shop.pending && <p className="subtle-note" role="status">아직 확인하지 못한 구매가 있어요. {shop.pending.kind === kind ? "같은 결제 버튼을 눌러 구매를 다시 확인해 주세요." : "해당 게임에서 구매를 다시 확인해 주세요."}</p>}
@@ -53,11 +60,14 @@ function useLoadShop(kind?: ShopKind) {
   useEffect(() => { void latest.current.refresh(kind).catch(() => {}); }, [kind]);
   return shop;
 }
-export function ShopMain({ go, gold }: { go: (path: string) => void; gold: number }) {
+export function ShopMain({ go, gold, admin }: { go: (path: string) => void; gold: number;
+  /** The operator's sales switches, shown above the shelf. */
+  admin?: ReactNode }) {
   useLoadShop();
   return <div className="shop-main">
     <header className="tab-header with-gold"><h1>상점</h1><Gold value={gold} /></header>
     <div className="screen-body stack">
+      {admin}
       <InventoryCard />
       <SectionTitle title="구매 가능한 아이템" />
       <ShopCards go={go} detailed />
@@ -227,7 +237,7 @@ export function Lotto({ onBack }: { gold?: number; onBack: () => void }) {
     if (open) next.add(date); else next.delete(date);
     return next;
   })).current;
-  const frozen = busy || Boolean(shop.pending) || !shop.canPurchase;
+  const frozen = busy || Boolean(shop.pending) || !shop.canPurchase || shop.off.includes("lotto");
   const { quantity, controls, reset } = useTicketQuantity(lottoTickets, pending, frozen || shop.loading);
   const full = selected.length === LOTTO_RULES.pickCount;
   function pickBall(button: HTMLElement, number: number, on: boolean) {
@@ -250,7 +260,7 @@ export function Lotto({ onBack }: { gold?: number; onBack: () => void }) {
     next.slice(picks.length).forEach((number, i) => anim(balls.current?.children[number - 1], [{ scale: ".6" }, { scale: "1.18", offset: .6 }, { scale: "1" }], { dur: 340, delay: reduced() ? 0 : i * 140, fill: "none" }));
     setError("");
   }
-  const available = Boolean(round) && shop.canPurchase && !busy && !shop.loading && (full || quantity > 1)
+  const available = Boolean(round) && shop.canPurchase && !shop.off.includes("lotto") && !busy && !shop.loading && (full || quantity > 1)
     && (!expired || Boolean(pending)) && (!shop.pending || Boolean(pending));
   async function purchase(payment: ShopPayment) {
     if (pendingClick.current || !available) return;
@@ -366,7 +376,8 @@ export function Speetto({ onBack }: { gold?: number; onBack: () => void }) {
   // The one I chose; otherwise the newest still covered, so nothing scratched is offered again.
   const ticket = tickets.find(entry => entry.id === selectedId) ?? covered[0] ?? tickets[0];
   const pending = shop.pending?.kind === "speetto" ? shop.pending.input : null;
-  const { quantity, controls, reset } = useTicketQuantity(speettoTickets, pending, busy || revealing || shop.loading || Boolean(shop.pending) || !shop.canPurchase);
+  const available = Boolean(shop.speetto) && shop.canPurchase && !shop.off.includes("speetto") && !busy && !revealing && !shop.loading && (!shop.pending || Boolean(pending));
+  const { quantity, controls, reset } = useTicketQuantity(speettoTickets, pending, !available);
   useEffect(() => () => window.clearTimeout(resultTimer.current), []);
   function reveal(entry: SpeettoTicket) {
     if (entry.revealed) return;
@@ -397,7 +408,6 @@ export function Speetto({ onBack }: { gold?: number; onBack: () => void }) {
     setSelectedId(id);
     requestAnimationFrame(() => scratchCard.current?.scrollIntoView({ behavior: reduced() ? "auto" : "smooth", block: "start" }));
   }
-  const available = Boolean(shop.speetto) && shop.canPurchase && !busy && !revealing && !shop.loading && (!shop.pending || Boolean(pending));
   async function purchase(payment: ShopPayment) {
     if (pendingClick.current || !available) return;
     pendingClick.current = true;
