@@ -81,6 +81,19 @@
 .tag-draw-actions { display: flex; gap: 10px; width: 100%; }
 .tag-draw-actions .secondary-button { flex: 1; box-shadow: none; padding-inline: 8px; font-size: 14px; white-space: nowrap; }
 .tag-draw-actions .primary-button { flex: 1.5; }
+.tag-shop.with-buy-bar .screen-body { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+.tag-batch-result ul {
+  width: 100%; max-height: 48dvh; overflow-y: auto; list-style: none; margin: 0; padding: 0 12px;
+  background: #fff; border-radius: 20px;
+}
+.tag-batch-result li { display: flex; align-items: center; gap: 8px; padding: 7px 0; min-height: 58px; }
+.tag-batch-result li + li { border-top: 1px solid #f3eee8; }
+.tag-batch-result .tag-draw-grade { padding: 0 8px; white-space: nowrap; font-size: 12px; }
+.tag-batch-result .nick-tag { font-size: 15px; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+.tag-batch-result li > :last-child { flex: none; width: 56px; margin-left: auto; font-size: 13px; }
+.tag-batch-result li strong { color: #2e8c6e; }
+.tag-batch-result .secondary-button { height: 44px; padding: 0; border-radius: 15px; }
+.tag-batch-result > button { flex: none; }
 /* Shop tile: a little holo tag on lavender (Claude Design 3i). */
 .tag-tile-icon { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 16px; background: #eee8fc; flex: none; }
 .tag-tile-icon i { display: flex; align-items: center; width: 36px; height: 17px; padding-left: 7px; box-sizing: border-box; border-radius: 6px; background: linear-gradient(90deg, #ffd3e6, #cdf3e2 50%, #e6d6ff); }

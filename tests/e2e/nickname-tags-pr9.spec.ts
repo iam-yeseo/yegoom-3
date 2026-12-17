@@ -214,3 +214,66 @@ test('a signed-in player draws and wears a tag that other players then see', asy
   const off = await page.request.put('/api/me/nickname-tag', { headers: { Origin: ORIGIN }, data: { tagId: null } });
   expect(off.status()).toBe(200);
 });
+
+test('bulk tag draws cap the quantity at today’s limit and let me wear one while keeping the rest', async ({ page }, info) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/#/preview/shop/tag');
+  const bar = page.getByRole('group', { name: '별명 태그 뽑기' });
+  const pay = bar.getByRole('button', { name: /^뽑기 · / });
+  await bar.getByRole('button', { name: '수량 늘리기' }).click();
+  await expect(pay).toHaveText('뽑기 · 뽑기권 2장 (보유 8장)');
+  await pay.click();
+  const confirm = page.getByRole('dialog', { name: '구매 확인' });
+  await expect(confirm).toContainText('오늘 3회 더');
+  await confirm.getByRole('button', { name: '취소' }).click();
+  await bar.getByRole('button', { name: '최대 5장' }).click();
+  await expect(bar.getByRole('button', { name: '수량 늘리기' })).toBeDisabled();
+  await expect(pay).toHaveText('뽑기 · 뽑기권 5장 (보유 8장)');
+  await page.screenshot({ path: info.outputPath('tag-quantity.png'), animations: 'disabled' });
+  await pay.click();
+  await expect(confirm).toContainText('뽑기권 5장');
+  await confirmPurchase(page);
+  const result = page.getByRole('dialog', { name: '별명 태그 뽑기 결과' });
+  await expect(result.locator('.nick-tag')).toHaveCount(5);
+  await expect(result).toContainText('오늘 5/5회');
+  await page.screenshot({ path: info.outputPath('tag-results.png'), animations: 'disabled' });
+  const chosen = result.getByRole('listitem').nth(2);
+  const text = await chosen.locator('.nick-tag').innerText();
+  await chosen.getByRole('button').click();
+  await expect(chosen).toContainText('사용 중');
+  await result.getByRole('button', { name: '확인' }).click();
+  await expect(pay).toBeDisabled();
+  await expect(bar).toContainText('오늘은 모두 뽑았어요');
+  await expect(page.locator('.tag-shop')).toContainText('뽑기권 3장 · 오늘 5/5회');
+  await page.getByRole('tab', { name: '인벤토리 5' }).click();
+  await expect(page.locator('.tag-collection button')).toHaveCount(5);
+  await expect(page.locator('.tag-inventory-preview .nick-tag')).toHaveText(text);
+});
+
+test('bulk tag receipt survives a lost response and reload with no tickets left', async ({ page }) => {
+  await login(page, 'siwon');
+  const attempts: { requestId: string; quantity: number }[] = [];
+  await page.route('**/api/shop/tag', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    attempts.push(route.request().postDataJSON());
+    if (attempts.length > 1) return route.continue();
+    expect((await route.fetch()).status()).toBe(200);
+    await route.abort('failed');
+  });
+  await page.goto('/#/shop/tag');
+  await page.getByRole('button', { name: '전부', exact: true }).click();
+  await page.getByRole('button', { name: '뽑기 · 뽑기권 3장 (보유 3장)' }).click();
+  await confirmPurchase(page);
+  const retry = page.getByRole('button', { name: '뽑기 결과 다시 확인' });
+  await expect(retry).toBeEnabled();
+  await page.reload();
+  await retry.click();
+  const result = page.getByRole('dialog', { name: '별명 태그 뽑기 결과' });
+  await expect(result.locator('.nick-tag')).toHaveCount(3);
+  expect(attempts).toHaveLength(2);
+  expect(attempts[0].quantity).toBe(3);
+  expect(attempts[1]).toEqual(attempts[0]);
+  await result.getByRole('button', { name: '확인' }).click();
+  await expect(page.locator('.tag-shop')).toContainText('뽑기권 0장 · 오늘 3/5회 · 모은 태그 3개');
+  await expect(page.getByRole('button', { name: '뽑기 · 300G' })).toBeEnabled();
+});

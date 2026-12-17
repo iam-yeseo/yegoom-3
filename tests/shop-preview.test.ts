@@ -146,6 +146,63 @@ describe('preview ticket batches', () => {
   });
 });
 
+describe('preview nickname tag batches', () => {
+  beforeEach(setupClock);
+
+  it('returns each draw in order, spends daily tickets first and replays without charging again', () => {
+    const preview = createShopPreview(0);
+    const first = preview.drawTag({ requestId: 'first-tag', free: true });
+    expect(first.draw?.payment).toBe('free');
+    expect(first.draws).toBeUndefined();
+    const input = { requestId: 'remaining-tags', quantity: 4 };
+    const result = preview.drawTag(input);
+    expect(result.draw).toEqual(result.draws![0]);
+    expect(result.draws!.map(tag => tag.payment)).toEqual(['free', 'free', 'ticket', 'ticket']);
+    expect(new Set(result.draws!.map(tag => tag.id)).size).toBe(4);
+    expect(result).toMatchObject({ gold: 0, free: { tag: 0 }, inventory: { tagTickets: NICKNAME_TAG_RULES.welcomeTickets - 2 }, tags: { drawsToday: 5 } });
+    expect(preview.drawTag(input)).toEqual(result);
+    expect(() => preview.drawTag({ ...input, quantity: 3 })).toThrow('다른 구매');
+    preview.discardTag(result.draw!.id);
+    expect(() => preview.drawTag({ requestId: 'sixth-tag' })).toThrow('하루');
+    at('2026-11-05T00:00:00+09:00');
+    const replay = preview.drawTag(input);
+    expect(replay.draws).toEqual(result.draws);
+    expect(replay.tags.tags).toHaveLength(4);
+    expect(replay.tags.drawsToday).toBe(0);
+  });
+
+  it('rejects invalid and over-limit batches without partially drawing', () => {
+    const preview = createShopPreview(1000);
+    preview.drawTag({ requestId: 'tag-pair', quantity: 2 });
+    const before = preview.read('tag');
+    for (const quantity of [0, -1, 1.5, 4, 6]) {
+      expect(() => preview.drawTag({ requestId: 'invalid', quantity })).toThrow();
+    }
+    expect(() => preview.drawTag({ requestId: 'invalid', free: true, quantity: 2 })).toThrow();
+    expect(preview.read('tag')).toEqual(before);
+  });
+
+  it('never falls back to gold for a specified quantity, including one ticket', () => {
+    const preview = createShopPreview(NICKNAME_TAG_RULES.price);
+    preview.drawTag({ requestId: 'day-one', quantity: 5 });
+    at('2026-11-05T09:00:00+09:00');
+    preview.drawTag({ requestId: 'day-two', quantity: 5 });
+    at('2026-11-06T09:00:00+09:00');
+    const before = preview.read('tag');
+    expect(() => preview.drawTag({ requestId: 'short', quantity: 5 })).toThrow('부족');
+    expect(preview.read('tag')).toEqual(before);
+    const spent = preview.drawTag({ requestId: 'day-three', quantity: 4 });
+    expect(spent.inventory.tagTickets).toBe(0);
+    expect(() => preview.drawTag({ requestId: 'last', quantity: 1 })).toThrow('부족');
+    expect(preview.ledger).toEqual([]);
+    const paid = preview.drawTag({ requestId: 'last' });
+    expect(paid).toMatchObject({ gold: 0, draw: { payment: 'gold' }, tags: { drawsToday: 5 } });
+    expect(() => preview.drawTag({ requestId: 'last', quantity: 1 })).toThrow('다른 구매');
+    expect(preview.drawTag({ requestId: 'last' })).toEqual(paid);
+    expect(preview.ledger).toHaveLength(1);
+  });
+});
+
 describe('lotto notice account and date memory', () => {
   beforeEach(setupClock);
   it('remembers an actually viewed draw before bootstrap catches up, without hiding an early or background visit', () => {

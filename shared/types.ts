@@ -557,6 +557,12 @@ export interface TagEvolution {
   chance: number; success: boolean; materialLost: boolean; cost: number;
 }
 export interface TagEvolveInput { requestId: string; tagId: string; materialId: string }
-export interface TagDrawInput { requestId: string; /** Spend one of today's free draws. */ free?: boolean }
+export interface TagDrawInput {
+  requestId: string;
+  /** Spend only draw tickets. Omitted for the original single draw with gold fallback. */
+  quantity?: number;
+  /** Spend one of today's free draws. */
+  free?: boolean;
+}
 export interface TagEquipInput { tagId: string | null }
-export interface TagResponse extends ShopState { tags: NicknameTagState; draw?: NicknameTag; evolution?: TagEvolution }
+export interface TagResponse extends ShopState { tags: NicknameTagState; draw?: NicknameTag; draws?: NicknameTag[]; evolution?: TagEvolution }

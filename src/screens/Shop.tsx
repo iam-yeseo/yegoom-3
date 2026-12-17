@@ -1,8 +1,8 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { DAILY_FREE, LOTTO_RULES, MAX_TICKET_BATCH, SHOP_HISTORY_DAYS, SPEETTO_RULES } from "../../shared/balance";
-import type { LottoPurchaseInput, LottoTicket, ShopKind, ShopPayment, SpeettoPurchaseInput, SpeettoTicket } from "../../shared/types";
+import { DAILY_FREE, LOTTO_RULES, SHOP_HISTORY_DAYS, SPEETTO_RULES } from "../../shared/balance";
+import type { LottoTicket, ShopKind, ShopPayment, SpeettoTicket } from "../../shared/types";
 import { Gold, SectionTitle, Toolbar, art, artSrc } from "../components/UI";
-import { BuyBar, ResultDialog } from "../components/BuyBar";
+import { BuyBar, ResultDialog, useTicketQuantity } from "../components/BuyBar";
 import { usePurchaseConfirm } from "../components/PurchaseConfirm";
 import { ScratchTicket } from "../components/ScratchTicket";
 import { anim, confetti, reduced, shake, toast, tween, useCountUp } from "../motion";
@@ -30,23 +30,6 @@ function ShopNotice({ kind, error }: { kind?: ShopKind; error?: string }) {
     {shop.pending && <p className="subtle-note" role="status">아직 확인하지 못한 구매가 있어요. {shop.pending.kind === kind ? "같은 결제 버튼을 눌러 구매를 다시 확인해 주세요." : "해당 게임에서 구매를 다시 확인해 주세요."}</p>}
   </>;
 }
-function useTicketQuantity(tickets: number, pending: LottoPurchaseInput | SpeettoPurchaseInput | null, disabled: boolean) {
-  const [count, setCount] = useState(1);
-  const max = Math.min(tickets, MAX_TICKET_BATCH);
-  // A retry keeps the original amount, even if those tickets were already spent.
-  const quantity = pending ? pending.quantity ?? 1 : Math.max(1, Math.min(count, max));
-  const controls = max > 1 && !pending && <div className="ticket-quantity" role="group" aria-label="이용권 사용 수량">
-    <span>사용 수량</span>
-    <button aria-label="수량 줄이기" disabled={disabled || quantity === 1} onClick={() => setCount(quantity - 1)}>−</button>
-    <output>{quantity}장</output>
-    <button aria-label="수량 늘리기" disabled={disabled || quantity === max} onClick={() => setCount(quantity + 1)}>+</button>
-    <button className="ticket-max" disabled={disabled || quantity === max} onClick={() => setCount(max)}>
-      {max === tickets ? "전부" : `최대 ${max}장`}
-    </button>
-  </div>;
-  return { quantity, controls, reset: () => setCount(1) };
-}
-
 /** One button: an 이용권 while any is held (today's free ones first, then owned),
  * gold only when none is left. A purchase still awaiting its receipt can only be
  * retried with the payment it was sent with; a pre-merge 'free' purchase

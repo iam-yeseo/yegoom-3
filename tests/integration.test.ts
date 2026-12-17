@@ -1548,6 +1548,8 @@ describe('Worker and D1 integration', () => {
     }
     const draw = (cookie: string, requestId: string, instance?: Miniflare, free?: boolean) =>
       request('/api/shop/tag', { method: 'POST', body: { requestId, ...(free ? { free } : {}) }, cookie, instance });
+    const drawBatch = (cookie: string, requestId: string, quantity: unknown, free?: boolean) =>
+      request('/api/shop/tag', { method: 'POST', body: { requestId, quantity, free }, cookie });
     const equip = (cookie: string, tagId: string | null) => request('/api/me/nickname-tag', { method: 'PUT', body: { tagId }, cookie });
 
     it('draws a tag for 300 gold, replays the same request and caps five draws a day', async () => {
@@ -1573,6 +1575,39 @@ describe('Worker and D1 integration', () => {
       const state = await (await request('/api/shop/tag', { cookie })).json() as TagResponse;
       expect(state.tags.tags).toHaveLength(5);
       expect(state.tags.drawsToday).toBe(5);
+    });
+    it('replays a tag batch in draw order and enforces the daily limit across concurrent purchases', async () => {
+      const { cookie } = await login('min');
+      await db.prepare(`INSERT INTO tag_ticket_ledger (id, user_id, amount, reason, reference, created_at)
+        VALUES ('grant-min', 'min', 4, '별명 뽑기권 지급', 'tag:grant:test:min', ?)`).bind(`${TODAY}T00:00:00.000Z`).run();
+      const responses = await Promise.all([drawBatch(cookie, 'same', 4), drawBatch(cookie, 'same', 4)]);
+      expect(responses.map(response => response.status)).toEqual([200, 200]);
+      const [first, replay] = await Promise.all(responses.map(response => response.json() as Promise<TagResponse>));
+      expect(first.draws!.map(tag => tag.payment)).toEqual(['free', 'free', 'free', 'ticket']);
+      expect(first.draw).toEqual(first.draws![0]);
+      expect(replay.draws).toEqual(first.draws);
+      expect(replay.tags.tags).toEqual(expect.arrayContaining(first.draws!));
+      expect(replay).toMatchObject({ tags: { drawsToday: 4 }, free: { tag: 0 }, inventory: { tagTickets: 3 } });
+      expect(await (await drawBatch(cookie, 'same', 2)).json()).toMatchObject({ error: { code: 'REQUEST_CONFLICT' } });
+      expect(await (await drawBatch(cookie, 'too-many', 2)).json()).toMatchObject({ error: { code: 'DAILY_LIMIT' } });
+      const last = await Promise.all([drawBatch(cookie, 'a', 1), drawBatch(cookie, 'b', 1)]);
+      expect(last.map(response => response.status).sort()).toEqual([200, 409]);
+      expect(await (await drawBatch(cookie, 'same', 4)).json()).toMatchObject({
+        draws: first.draws, tags: { drawsToday: 5 }, inventory: { tagTickets: 2 },
+      });
+    });
+    it('rejects a tag batch in full when invalid or missing tickets, even with gold available', async () => {
+      const { cookie } = await login('min');
+      await giveGold(db, 'min', 2000);
+      for (const quantity of [0, 1.5, 6, null, '2']) expect((await drawBatch(cookie, 'bad', quantity)).status).toBe(400);
+      expect((await drawBatch(cookie, 'bad-free', 2, true)).status).toBe(400);
+      expect((await drawBatch(cookie, 'short', 4)).status).toBe(409);
+      expect(await shop(cookie)).toMatchObject({ gold: 2000, free: { tag: 3 } });
+      expect((await drawBatch(cookie, 'all-free', 3)).status).toBe(200);
+      expect((await drawBatch(cookie, 'no-tickets', 1)).status).toBe(409);
+      // Only a single purchase without a quantity can spend gold.
+      expect(await (await draw(cookie, 'paid')).json()).toMatchObject({ gold: 1700, draw: { payment: 'gold' }, tags: { drawsToday: 4 } });
+      expect(await (await drawBatch(cookie, 'paid', 1)).json()).toMatchObject({ error: { code: 'REQUEST_CONFLICT' } });
     });
     it('gives three free uses a day of each item without charging, then refuses a fourth free use', async () => {
       const { cookie } = await login('min');

@@ -60,8 +60,10 @@ export function createShopPreview(initialGold: number, initialAttendanceBonus = 
   // Slot receipts have their own table/request namespace on the server too.
   const slotReceipts = new Map<string, SlotSpin>();
   // Nickname tags drawn in this preview visit only.
-  const tags: (NicknameTag & { date: string; discarded?: boolean })[] = [];
-  const tagReceipts = new Map<string, NicknameTag & { date: string }>();
+  type PreviewTag = NicknameTag & { date: string; discarded?: boolean };
+  const tags: PreviewTag[] = [];
+  const tagReceipts = new Map<string, PreviewTag[]>();
+  const tagView = ({ date: _date, discarded: _discarded, ...tag }: PreviewTag) => tag;
   const evolutions: (TagEvolution & { date: string })[] = [];
   const GRADE_RANK = { S: 0, A: 1, B: 2, C: 3 } as const;
   const draws = new Map<string, number[]>();
@@ -183,13 +185,15 @@ export function createShopPreview(initialGold: number, initialAttendanceBonus = 
     const today = kstDate(now);
     const list = tags.filter(tag => !tag.discarded).sort((left, right) => Number(right.equipped) - Number(left.equipped)
       || GRADE_RANK[left.grade] - GRADE_RANK[right.grade] || right.createdAt.localeCompare(left.createdAt) || left.id.localeCompare(right.id))
-      .map(({ date: _date, discarded: _discarded, ...tag }) => tag);
+      .map(tagView);
     return { tags: list, equipped: list.find(tag => tag.equipped) ?? null,
       drawsToday: tags.filter(tag => tag.date === today).length, dailyLimit: NICKNAME_TAG_RULES.dailyLimit, price: NICKNAME_TAG_RULES.price,
       evolvesToday: evolutions.filter(entry => entry.date === today).length };
   }
-  function tagResponse(now: Date, draw?: NicknameTag, evolution?: TagEvolution): TagResponse {
-    return structuredClone({ ...state(now), tags: tagState(now), ...(draw ? { draw } : {}), ...(evolution ? { evolution } : {}) });
+  function tagResponse(now: Date, receipt?: PreviewTag[], evolution?: TagEvolution): TagResponse {
+    const draws = receipt?.map(tagView);
+    return structuredClone({ ...state(now), tags: tagState(now), ...(draws ? { draw: draws[0] } : {}),
+      ...(draws && draws.length > 1 ? { draws } : {}), ...(evolution ? { evolution } : {}) });
   }
   function lottoNotice(now = new Date()): LottoNotice | null {
     settle(now);
@@ -347,19 +351,34 @@ export function createShopPreview(initialGold: number, initialAttendanceBonus = 
     const now = new Date();
     begin(now);
     if (typeof input.requestId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(input.requestId)) throw new Error('구매 요청을 다시 시도해 주세요.');
+    const { quantity = 1, free = false } = input;
+    if (typeof free !== 'boolean' || !Number.isInteger(quantity) || quantity < 1 || quantity > NICKNAME_TAG_RULES.dailyLimit || (free && quantity > 1)) {
+      throw new Error('별명 뽑기권 수량을 확인해 주세요.');
+    }
+    const ticketOnly = input.quantity !== undefined;
     const previous = tagReceipts.get(input.requestId);
-    if (previous) { const { date: _date, ...draw } = previous; return tagResponse(now, draw); }
+    if (previous) {
+      if (previous.length !== quantity || (ticketOnly && previous[0].payment === 'gold') || (free && previous[0].payment !== 'free')) {
+        throw new Error('다른 구매에 사용한 요청 번호예요. 다시 선택해 주세요.');
+      }
+      return tagResponse(now, previous);
+    }
     const today = kstDate(now);
-    if (tags.filter(tag => tag.date === today).length >= NICKNAME_TAG_RULES.dailyLimit) throw new Error(`별명 태그는 하루 ${NICKNAME_TAG_RULES.dailyLimit}번까지 뽑을 수 있어요.`);
-    // Today's free draws, then owned draw tickets, then gold, as on the server.
-    const payment: ShopPayment = input.free === true || freeLeft('tag', now) > 0 ? 'free' : inventory.tagTickets > 0 ? 'ticket' : 'gold';
-    if (payment === 'gold' && gold < NICKNAME_TAG_RULES.price) throw new Error('골드가 부족해요');
-    const tag = { id: crypto.randomUUID(), ...drawNicknameTag(max => Math.floor(Math.random() * max)), equipped: false, createdAt: now.toISOString(), date: today, payment };
-    pay('tag', payment, NICKNAME_TAG_RULES.price, '별명 태그 뽑기', now);
-    tags.push(tag);
-    tagReceipts.set(input.requestId, tag);
-    const { date: _date, ...draw } = tag;
-    return tagResponse(now, draw);
+    if (tags.filter(tag => tag.date === today).length + quantity > NICKNAME_TAG_RULES.dailyLimit) {
+      throw new Error(`별명 태그는 하루 ${NICKNAME_TAG_RULES.dailyLimit}번까지 뽑을 수 있어요.`);
+    }
+    // Only a single draw without a specified quantity may spend gold.
+    const hasTicket = freeLeft('tag', now) + inventory.tagTickets > 0;
+    const payment = free ? 'free' : ticketOnly || hasTicket ? 'ticket' : 'gold';
+    const payments = pay('tag', payment, NICKNAME_TAG_RULES.price, '별명 태그 뽑기', now, quantity);
+    const id = crypto.randomUUID();
+    const receipt = payments.map((method, index) => ({
+      id: ticketRequestId(id, index), ...drawNicknameTag(max => Math.floor(Math.random() * max)),
+      equipped: false, createdAt: now.toISOString(), date: today, payment: method,
+    }));
+    tags.push(...receipt);
+    tagReceipts.set(input.requestId, receipt);
+    return tagResponse(now, receipt);
   }
   function equipTag(tagId: string | null): TagResponse {
     const now = new Date();
