@@ -1,6 +1,6 @@
 import type { LedgerEntry, User } from "../../shared/types";
 import { VAULT_RULES } from "../../shared/balance";
-import { settleVault, vaultCarry, vaultStatsFor, type VaultResponse, type VaultRound } from "../../shared/vault";
+import { settleVault, vaultCarry, vaultFailureFine, vaultStatsFor, type VaultResponse, type VaultRound } from "../../shared/vault";
 import { previewVaultSummary } from "./summary";
 
 // A separate, local bank. The preview can fast-forward the hour, but it uses
@@ -29,7 +29,7 @@ export function createVaultPreview(user: User): VaultPreview {
 }
 function credit(state: VaultPreview, amount: number, reason: string, user: User): VaultPreview {
   const at = iso(Date.now());
-  const entry: LedgerEntry = { id: "vault-" + state.summary.open!.id, amount, currency: "gold", reason, createdAt: at };
+  const entry: LedgerEntry = { id: "vault-" + state.summary.open!.id + "-" + reason, amount, currency: "gold", reason, createdAt: at };
   return { ...state, gold: user.gold + amount, delta: state.delta + amount, serverTime: at,
     ledger: amount ? [entry, ...state.ledger] : state.ledger };
 }
@@ -47,10 +47,12 @@ export function closePreview(state: VaultPreview, user: User): VaultPreview {
   if (mine !== null) entries.push({ userId: user.id, displayName: user.displayName, amount: mine });
   const result = settleVault(open, entries);
   const own = result.entries.find(row => row.userId === user.id);
-  const payout = own?.payout ?? 0;
+  const fine = result.failed && own ? vaultFailureFine(user.gold) : 0;
+  if (own && fine) own.failureFine = fine;
   const history = [result, ...state.history];
   return {
-    ...credit(state, payout, "금고 털기 성공", user), stats: vaultStatsFor(history, user.id), history,
+    ...credit(state, (own?.payout ?? 0) - fine, fine ? "금고 털기 실패 벌금" : "금고 털기 성공", user),
+    stats: vaultStatsFor(history, user.id), history,
     summary: { ...state.summary, open: null, mine: null, completedToday: completedToday + 1, lastId: result.id },
   };
 }

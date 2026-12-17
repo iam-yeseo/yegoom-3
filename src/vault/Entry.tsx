@@ -23,6 +23,8 @@ export function VaultEntryForm({ round, balance, busy, onEnter, play }: {
   const warning = text && !valid ? `0부터 ${gold(VAULT_RULES.maxAmount)}까지 정수만 입력해 주세요.`
     : short ? `${fine}가 없으면 금고 총액까지만 고를 수 있어요.`
     : over ? `금고 총액보다 많아요! 확정하면 체포되고 벌금 ${fine}를 내요.` : "";
+  const failureWarning = <>합계가 금고 총액을 넘으면 {over ? "체포된 사람도" : amount === 0 ? "0G를 고른 사람도" : "참여자 모두"}{" "}
+    <b className="vault-danger">정산 시 보유 골드의 {VAULT_RULES.failureFinePercent}%</b>를 {over ? "추가 벌금으로" : "벌금으로"} 내요.</>;
   return <form className="card vault-panel vault-form" onSubmit={event => {
     event.preventDefault();
     if (!disabled) setConfirm(true);
@@ -48,7 +50,8 @@ export function VaultEntryForm({ round, balance, busy, onEnter, play }: {
       <button type="button" aria-pressed={amount === round.total} disabled={busy} onClick={() => { setText(String(round.total)); play("coin", 1.2); }}>전부 가져가기</button>
     </div>
     <p className={`vault-hint${warning ? " vault-danger" : ""}`} id="vault-hint" aria-live="polite">
-      {warning || (amount === 0 ? "돈 냄새만 맡고 0G로 참여해요." : "다 합쳐서 1G라도 넘으면 다 같이 빈손이에요.")}
+      {warning && <>{warning}<br /></>}
+      {failureWarning}
     </p>
     <button className="primary-button" type="submit" disabled={disabled}>
       {busy ? "선택을 숨기는 중…" : valid ? `${gold(amount)}로 참여하기` : "금액을 골라 주세요"}
@@ -60,6 +63,7 @@ export function VaultEntryForm({ round, balance, busy, onEnter, play }: {
         <strong className="vault-number">{gold(amount)}</strong>
         <p>{over ? `금고에 없는 돈까지 요구했어요. 지금 벌금 ${fine}가 빠지고, 내 금액은 합계에서 빠져요.`
           : "한 번 확정하면 바꾸거나 취소할 수 없어요."}<br />마감 후 닉네임과 선택 금액이 공개돼요.</p>
+        <p>{failureWarning}</p>
         <div className="vault-actions">
           <button className="secondary-button cancel-button" type="button" onClick={() => setConfirm(false)}>다시 고르기</button>
           <button className="primary-button" type="button" disabled={disabled}

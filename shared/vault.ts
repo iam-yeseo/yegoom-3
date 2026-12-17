@@ -16,7 +16,10 @@ export interface VaultSummary {
 }
 export interface VaultEntry {
   userId: string; displayName: string; amount: number; payout: number; arrested: boolean;
+  /** Only the viewer's actual debit, as a positive amount. Never derive it from today's wallet. */
+  failureFine?: number;
 }
+export type VaultChoice = Omit<VaultEntry, 'arrested' | 'payout'>;
 export interface VaultResult extends VaultRound {
   entries: VaultEntry[]; claimed: number; paid: number; failed: boolean; carryOut: number;
   /** Left in the vault but not rolled over: the rollover limit was reached. */
@@ -115,9 +118,14 @@ export function vaultCarry(round: Pick<VaultRound, 'total' | 'carries'>, paid: n
   return { carry, carries: carry ? round.carries + 1 : 0 };
 }
 
+/** The preview mirrors the integer arithmetic in the atomic D1 settlement. */
+export function vaultFailureFine(gold: number): number {
+  return Math.floor(Math.max(0, gold) * VAULT_RULES.failureFinePercent / 100);
+}
+
 /** Overbids are fined separately. Neither the overbid nor the fine affects the
  * others' claims, payouts or carry. Only an excess in the valid sum fails. */
-export function settleVault(round: VaultRound, entries: readonly Pick<VaultEntry, 'userId' | 'displayName' | 'amount'>[]): VaultResult {
+export function settleVault(round: VaultRound, entries: readonly VaultChoice[]): VaultResult {
   const claimed = entries.reduce((sum, entry) => sum + (entry.amount <= round.total ? entry.amount : 0), 0);
   const failed = claimed > round.total;
   const paid = failed ? 0 : claimed;
@@ -145,6 +153,7 @@ export function vaultStatsFor(history: readonly VaultResult[], userId: string): 
     const me = entries.find(e => e.userId === userId);
     if (!me) continue;
     stats.played++;
+    if (failed) stats.fines += me.failureFine ?? 0;
     if (me.amount === 0) {
       stats.zero++;
       stats.zeroStreak = Math.max(stats.zeroStreak, ++streak);
