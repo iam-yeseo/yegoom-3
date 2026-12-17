@@ -191,7 +191,8 @@ export interface KujiPurchase {
   reward: { gold: number; score: number; lottoTickets: number; speettoTickets: number }; lastOne: boolean;
 }
 export interface KujiResponse extends ShopState { kuji: KujiState; purchase?: KujiPurchase }
-export interface LottoPurchaseInput { requestId: string; numbers: number[]; payment: ShopPayment }
+/** A batch spends only 이용권. The first lotto line is supplied, the rest are automatic. */
+export interface LottoPurchaseInput { requestId: string; numbers: number[]; payment: ShopPayment; quantity?: number }
 export interface LottoTicket {
   id: string; requestId: string; purchaseDate: string; createdAt: string; drawDate: string; numbers: number[]; payment: ShopPayment; cost: number;
   winningNumbers: number[] | null; matches: number | null; rank: number | null; prize: number | null;
@@ -202,18 +203,18 @@ export interface LottoState {
   todayDraw: { date: string; numbers: number[] | null };
   tickets: LottoTicket[];
 }
-export interface LottoResponse extends ShopState { lotto: LottoState; purchase?: LottoTicket }
+export interface LottoResponse extends ShopState { lotto: LottoState; purchase?: LottoTicket; purchases?: LottoTicket[] }
 export type SpeettoSymbol = typeof SPEETTO_RULES.characters[number];
-export interface SpeettoPurchaseInput { requestId: string; payment: ShopPayment }
+export interface SpeettoPurchaseInput { requestId: string; payment: ShopPayment; quantity?: number; reveal?: boolean }
 export interface SpeettoTicket {
   id: string; requestId: string; cells: SpeettoSymbol[]; won: boolean; prize: number;
   payment: ShopPayment; cost: number; purchaseDate: string; createdAt: string;
   /** Scratched open on any device; a scratched ticket is never covered again. */
   revealed: boolean;
 }
-export interface SpeettoRevealInput { ticketId: string }
+export type SpeettoRevealInput = { ticketId: string } | { ticketIds: string[] };
 export interface SpeettoState { tickets: SpeettoTicket[] }
-export interface SpeettoResponse extends ShopState { speetto: SpeettoState; purchase?: SpeettoTicket }
+export interface SpeettoResponse extends ShopState { speetto: SpeettoState; purchase?: SpeettoTicket; purchases?: SpeettoTicket[] }
 
 export type SlotSymbol = typeof SLOT_RULES.symbols[number];
 export interface SlotSpinInput { requestId: string; /** Spend one of today's free spins. */ free?: boolean }
@@ -648,10 +649,12 @@ export interface TagEvolution {
 export interface TagEvolveInput { requestId: string; tagId: string; materialId: string }
 export interface TagDrawInput {
   requestId: string;
+  /** Spend only draw tickets. Omitted for the original single draw with gold fallback. */
+  quantity?: number;
   /** Spend only one of today's free draws. */
   free?: boolean;
   /** Use a free draw first, then an owned ticket. Never spend gold. */
   ticketOnly?: boolean;
 }
 export interface TagEquipInput { tagId: string | null }
-export interface TagResponse extends ShopState { tags: NicknameTagState; draw?: NicknameTag; evolution?: TagEvolution }
+export interface TagResponse extends ShopState { tags: NicknameTagState; draw?: NicknameTag; draws?: NicknameTag[]; evolution?: TagEvolution }

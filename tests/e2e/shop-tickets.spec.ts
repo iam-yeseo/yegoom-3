@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { DAILY_FREE } from '../../shared/balance';
-import type { BootstrapResponse } from '../../shared/types';
+import type { BootstrapResponse, LottoResponse, SpeettoPurchaseInput } from '../../shared/types';
 
 // 2026-11-07: today's free uses and owned tickets are one 이용권 count, and a
 // ticket can be used again on the same screen without leaving it.
@@ -81,4 +81,93 @@ test('lotto 이용권 can be used again and again on the same screen, today\'s f
   const paid = (await (await page.request.get('/api/bootstrap')).json()) as BootstrapResponse;
   expect(paid.user.gold).toBe(before.user.gold - 500);
   expect(paid.inventory.lottoTickets).toBe(0);
+});
+
+test('bulk lotto keeps chosen numbers on the first line and can fill every line automatically', async ({ page }, info) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const before = await signIn(page, 'min');
+  const held = before.inventory.lottoTickets + before.dailyFree.lotto;
+  await page.goto('/#/shop/lotto');
+  const bar = page.getByRole('group', { name: '데일리 로또 구매' });
+  await bar.getByRole('button', { name: '전부' }).click();
+  const pay = bar.getByRole('button', { name: `이용권으로 사기 · ${held}장` });
+  await expect(pay).toBeEnabled();
+  await expect(bar).toContainText('모두 자동');
+  await pay.click();
+  const dialog = page.getByRole('dialog', { name: '구매 확인' });
+  await dialog.getByRole('button', { name: '취소' }).click();
+  await pick(page, [2, 3, 5, 7, 11]);
+  await expect(bar.getByRole('button', { name: '수량 늘리기' })).toBeDisabled();
+  await page.screenshot({ path: info.outputPath('lotto-batch.png') });
+  await pay.click();
+  await expect(dialog).toContainText('첫 장 2 · 3 · 5 · 7 · 11');
+  await expect(dialog).toContainText(`나머지 ${held - 1}장`);
+  // Earlier orders can share the same purchase day and even the same timestamp.
+  const receipt = page.waitForResponse(response => new URL(response.url()).pathname === '/api/shop/lotto' && response.request().method() === 'POST');
+  await confirmPurchase(page);
+  const { purchases }: LottoResponse = await (await receipt).json();
+  expect(purchases).toHaveLength(held);
+  const tickets = page.locator(purchases!.map(({ id }) => `.lotto-ticket-row[data-ticket-id="${id}"]`).join(', '));
+  await expect(tickets).toHaveCount(held);
+  await expect(tickets.first().locator('i')).toHaveText(['02', '03', '05', '07', '11']);
+  await expect(bar.getByRole('button', { name: /골드로 사기/ })).toBeDisabled();
+  const after: BootstrapResponse = await (await page.request.get('/api/bootstrap')).json();
+  expect(after.user.gold).toBe(before.user.gold);
+  expect(after.dailyFree.lotto + after.inventory.lottoTickets).toBe(0);
+});
+
+test('bulk speetto can be scratched on purchase or later with no additional payment', async ({ page }, info) => {
+  const before = await signIn(page, 'min');
+  const held = before.inventory.speettoTickets + before.dailyFree.speetto;
+  await page.goto('/#/shop/speetto');
+  const bar = page.getByRole('group', { name: '스피또 구매' });
+  const pay = bar.getByRole('button', { name: /^이용권으로 사기/ });
+  const confirm = page.getByRole('dialog', { name: '구매 확인' });
+  const results = page.getByRole('dialog', { name: '스피또 결과' });
+  const rows = page.locator('.speetto-ticket-row');
+  await bar.getByRole('button', { name: '수량 늘리기' }).click();
+  await pay.click();
+  await confirm.getByRole('checkbox', { name: '구매한 2장 바로 긁기' }).uncheck();
+  await confirmPurchase(page);
+  await expect(rows.filter({ hasText: '긁기 전' })).toHaveCount(2);
+  await bar.getByRole('button', { name: '전부' }).click();
+  await expect(page.locator('.fx-toast')).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('speetto-batch.png') });
+  await pay.click();
+  await expect(confirm.getByRole('checkbox')).toBeChecked();
+  await page.screenshot({ path: info.outputPath('speetto-confirm.png'), animations: 'disabled' });
+  // The purchase succeeds, but its response is lost. The entire order must
+  // still be available after a reload, even with no 이용권 left.
+  const attempts: SpeettoPurchaseInput[] = [];
+  await page.route('**/api/shop/speetto', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    attempts.push(route.request().postDataJSON());
+    if (attempts.length > 1) return route.continue();
+    expect((await route.fetch()).status()).toBe(200);
+    await route.abort('failed');
+  });
+  await confirmPurchase(page);
+  await expect(page.getByText('아직 확인하지 못한 구매가 있어요.', { exact: false })).toBeVisible();
+  await page.reload();
+  await expect(pay).toHaveText(`이용권 ${held - 2}장 구매 다시 확인`);
+  await pay.click();
+  await expect(results.locator('li')).toHaveCount(held - 2);
+  expect(attempts).toHaveLength(2);
+  expect(attempts[0]).toMatchObject({ quantity: held - 2, payment: 'ticket', reveal: true });
+  expect(attempts[1]).toEqual(attempts[0]);
+  await expect(results).toContainText(`${held - 2}장 중`);
+  await page.screenshot({ path: info.outputPath('speetto-results.png'), animations: 'disabled' });
+  await results.getByRole('button', { name: '확인' }).click();
+  await expect(rows).toHaveCount(held);
+  await expect(rows.filter({ hasText: '긁기 전' })).toHaveCount(2);
+  const wallet = async (): Promise<BootstrapResponse> => (await page.request.get('/api/bootstrap')).json();
+  const paid = await wallet();
+  expect(paid.dailyFree.speetto + paid.inventory.speettoTickets).toBe(0);
+  await page.getByRole('button', { name: '남은 2장 모두 긁기' }).click();
+  await expect(results.locator('li')).toHaveCount(2);
+  await results.getByRole('button', { name: '확인' }).click();
+  await page.reload();
+  await expect(rows).toHaveCount(held);
+  await expect(rows.filter({ hasText: '긁기 전' })).toHaveCount(0);
+  expect((await wallet()).user.gold).toBe(paid.user.gold);
 });

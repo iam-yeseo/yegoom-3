@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Inventory, KujiPurchaseInput, KujiResponse, KujiState, LedgerEntry, LottoNotice, LottoPurchaseInput, LottoResponse, LottoState, ShopKind, ShopState, SpeettoPurchaseInput, SpeettoResponse, SpeettoState, SlotResponse, SlotSpinInput, SlotState, NicknameTagState, NicknameTagView, TagDrawInput, TagEvolveInput, TagResponse } from "../shared/types";
-import { LOTTO_RULES } from "../shared/balance";
+import { LOTTO_RULES, MAX_TICKET_BATCH } from "../shared/balance";
 import { noticeDate } from "./lotto-notice";
 import { api, ApiFailure, refusedByServer } from "./api";
 import { createShopPreview } from "./shop-preview";
@@ -36,7 +36,7 @@ interface ShopContextValue extends ShopState {
   /** One evolution attempt; the request id makes a retry return the same result. */
   evolveTag: (input: TagEvolveInput) => Promise<TagResponse>;
   /** Records that a speetto was scratched, so it stays open on every device. */
-  revealSpeetto: (ticketId: string) => Promise<void>;
+  revealSpeetto: (ticketId: string | string[]) => Promise<void>;
   claimPreviewLaunchGift: () => { inventory: Inventory; awarded: boolean };
 }
 const ShopContext = createContext<ShopContextValue | null>(null);
@@ -235,13 +235,26 @@ export function ShopProvider({ children, preview, accountKey, off = [], initial,
     const engine = syncPreview();
     return engine ? engine.evolveTag(input) : api.evolveTag(input, accountKey);
   }), [accountKey, changeTags, syncPreview]);
-  const revealSpeetto = useCallback(async (ticketId: string) => {
-    // Shown as scratched at once; the server copy only matters to other devices
-    // and later visits, so a failed save is retried by the next reveal or read.
-    setSpeetto(current => current && { tickets: current.tickets.map(ticket => ticket.id === ticketId ? { ...ticket, revealed: true } : ticket) });
+  const revealSpeetto = useCallback(async (ticketId: string | string[]) => {
     const engine = syncPreview();
-    if (engine) { engine.revealSpeetto(ticketId); return; }
-    await api.revealSpeetto(ticketId, accountKey).catch(() => {});
+    const markRevealed = (ids: Set<string>) => {
+      setSpeetto(current => current && { tickets: current.tickets.map(ticket => ids.has(ticket.id) ? { ...ticket, revealed: true } : ticket) });
+    };
+    if (typeof ticketId === "string") {
+      // Manual scratching opens immediately, even while the save is in flight.
+      markRevealed(new Set([ticketId]));
+      if (engine) engine.revealSpeetto(ticketId);
+      else await api.revealSpeetto({ ticketId }, accountKey).catch(() => {});
+      return;
+    }
+    // A day's tickets may span several purchases. Save specific IDs so another
+    // device's newer tickets stay covered. A failed batch can be retried.
+    for (let i = 0; i < ticketId.length; i += MAX_TICKET_BATCH) {
+      const ticketIds = ticketId.slice(i, i + MAX_TICKET_BATCH);
+      if (engine) engine.revealSpeetto(ticketIds);
+      else await api.revealSpeetto({ ticketIds }, accountKey);
+      markRevealed(new Set(ticketIds));
+    }
   }, [accountKey, syncPreview]);
   const claimPreviewLaunchGift = useCallback(() => {
     const engine = syncPreview();

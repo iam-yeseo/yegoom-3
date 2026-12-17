@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { DAILY_FREE, NICKNAME_TAG_RULES, TAG_EVOLUTION_RULES } from "../../shared/balance";
 import { TAG_GRADES, evolutionChance, gradeLabel, nextTagGrade, type NicknameTagGrade } from "../../shared/nickname-tags";
 import { SHOP_OFF_MESSAGE } from "../../shared/game-switches";
-import type { NicknameTag, TagDrawInput, TagEvolution, TagEvolveInput } from "../../shared/types";
+import type { NicknameTag, TagEvolution, TagEvolveInput } from "../../shared/types";
 import { refusedByServer } from "../api";
 import { NickTag, Segmented, Toolbar, honorific, useNameParts } from "../components/UI";
-import { BuyBar, ResultDialog } from "../components/BuyBar";
+import { BuyBar, ResultDialog, useTicketQuantity } from "../components/BuyBar";
 import { confetti, flipY, openSheet, reduced, toast, useCountUp } from "../motion";
 import { ticketCount, useShop } from "../shop";
 import { usePurchaseConfirm } from "../components/PurchaseConfirm";
@@ -48,6 +48,37 @@ function DrawResult({ tag, name, drawsToday, busy, duplicate, onEquip, onDiscard
       </div>
     </div>
   </dialog>;
+}
+
+/** The whole draw is already in the inventory. Wearing one keeps the others. */
+function BatchDrawResult({ draws, inventory, drawsToday, busy, error, onWear, onClose }: {
+  draws: NicknameTag[]; inventory: NicknameTag[]; drawsToday: number; busy: boolean; error: string;
+  onWear: (id: string) => void; onClose: () => void;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (draws.some(tag => tag.grade === "S" || tag.grade === "A")) confetti(heading.current, { spread: 140 });
+  }, [draws]);
+  return <ResultDialog label="별명 태그 뽑기 결과" className="tag-batch-result" onClose={onClose}>
+    <small className="result-dialog-eyebrow">뽑기권 {draws.length}장 · 오늘 {drawsToday}/{NICKNAME_TAG_RULES.dailyLimit}회</small>
+    <h2 ref={heading}>별명 태그 {draws.length}개를 뽑았어요</h2>
+    <ul aria-label="뽑은 별명 태그">
+      {draws.map(draw => {
+        const owned = inventory.find(item => item.id === draw.id);
+        const tag = owned ?? draw;
+        return <li key={tag.id} className={gradeClass(tag.grade)}>
+          <small className="tag-draw-grade">{gradeName(tag.grade)}</small>
+          <NickTag tag={tag} />
+          {!owned ? <small>보유 안 함</small> : tag.equipped ? <strong>사용 중</strong>
+            : <button type="button" className="secondary-button" aria-label={`${gradeName(tag.grade)} ${tag.text} 달기`}
+                disabled={busy} onClick={() => onWear(tag.id)}>달기</button>}
+        </li>;
+      })}
+    </ul>
+    {error ? <p role="alert" className="form-message error">{error}</p>
+      : <p>뽑은 별명은 인벤토리에 보관돼요.</p>}
+    <button type="button" className="primary-button" autoFocus onClick={onClose}>확인</button>
+  </ResultDialog>;
 }
 
 /** One tag of the inventory: wear it, evolve it or throw it away. */
@@ -174,7 +205,8 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
   const [busy, setBusy] = useState(false);
   const [equipping, setEquipping] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<NicknameTag | null>(null);
+  const [draws, setDraws] = useState<NicknameTag[]>([]);
+  const result = draws.length === 1 ? draws[0] : null;
   const [openId, setOpenId] = useState<string | null>(null);
   const [evolveId, setEvolveId] = useState<string | null>(null);
   const [evolving, setEvolving] = useState<NicknameTag | null>(null);
@@ -187,7 +219,7 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
   useEffect(() => { void latest.current.refresh("tag").catch(() => {}); }, []);
   const tags = shop.tags;
   const list = tags?.tags ?? [];
-  const pending = shop.pending?.kind === "tag" ? shop.pending.input as TagDrawInput : null;
+  const pending = shop.pending?.kind === "tag" ? shop.pending.input : null;
   const drawsToday = tags?.drawsToday ?? 0;
   const left = NICKNAME_TAG_RULES.dailyLimit - drawsToday;
   const freeEvolves = Math.max(0, TAG_EVOLUTION_RULES.dailyFree - (tags?.evolvesToday ?? 0));
@@ -198,20 +230,28 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
   const freeDraws = shop.free?.tag ?? 0;
   const canDraw = Boolean(tags) && shop.canPurchase && !shop.off.includes("tag") && !busy && !shop.loading && (!shop.pending || Boolean(pending))
     && (Boolean(pending) || (left > 0 && (tickets > 0 || shop.gold >= NICKNAME_TAG_RULES.price)));
+  const { quantity, controls, reset } = useTicketQuantity(tickets, pending, !canDraw, left);
   const groups = useMemo(() => TAG_GRADES.map(rule => ({ ...rule, tags: list.filter(tag => tag.grade === rule.grade) })), [list]);
   const opened = list.find(tag => tag.id === openId) ?? null;
   const evolveTarget = list.find(tag => tag.id === evolveId) ?? null;
   async function draw() {
     if (!canDraw) return;
-    if (!pending && !(await ask({ title: "별명 태그를 뽑을까요?", cost: tickets > 0 ? "뽑기권 1장" : `골드 ${NICKNAME_TAG_RULES.price.toLocaleString("ko-KR")}G`,
-      detail: `오늘 ${drawsToday + 1}/${NICKNAME_TAG_RULES.dailyLimit}번째 뽑기예요.`, confirmLabel: "뽑기" }))) return;
+    if (!pending && !(await ask({
+      title: quantity > 1 ? `별명 태그 ${quantity}개를 뽑을까요?` : "별명 태그를 뽑을까요?",
+      cost: tickets > 0 ? `뽑기권 ${quantity}장` : `골드 ${NICKNAME_TAG_RULES.price.toLocaleString("ko-KR")}G`,
+      detail: quantity > 1 ? (quantity === left ? "오늘 남은 뽑기 횟수를 모두 써요." : `뽑고 나면 오늘 ${left - quantity}회 더 뽑을 수 있어요.`)
+        : `오늘 ${drawsToday + 1}/${NICKNAME_TAG_RULES.dailyLimit}번째 뽑기예요.`,
+      confirmLabel: "뽑기",
+    }))) return;
     setBusy(true);
     setError("");
     try {
       // Preserve the confirmed cost even if another tab spends the last ticket.
-      const payment = freeDraws > 0 ? { free: true } : tickets > 0 ? { ticketOnly: true } : {};
+      const payment = quantity > 1 ? { quantity, ticketOnly: true }
+        : freeDraws > 0 ? { free: true } : tickets > 0 ? { ticketOnly: true } : {};
       const next = await shop.drawTag(pending ?? { requestId: crypto.randomUUID(), ...payment });
-      if (next.draw) setResult(next.draw);
+      reset();
+      if (next.draw) setDraws(next.draws ?? [next.draw]);
     } catch (cause) {
       if (refusedByServer(cause)) void shop.refresh("tag");
       setError(cause instanceof Error ? cause.message : "별명 태그를 뽑지 못했어요. 같은 버튼으로 다시 확인해 주세요.");
@@ -329,16 +369,18 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
       {message && <p className="form-message error" role="alert">{message}</p>}
       {unresolved && !evolving && <button type="button" className="text-button" onClick={() => void evolve(unresolved.input, unresolved.tag)}>진화 결과 다시 확인</button>}
     </div>
-    {view === "draw" && <BuyBar label="별명 태그 뽑기">
+    {view === "draw" && <BuyBar label="별명 태그 뽑기" controls={controls}>
       {shop.canPurchase && !pending && left <= 0 && <p className="subtle-note">오늘은 모두 뽑았어요. 내일 다시 뽑을 수 있어요.</p>}
       {shop.canPurchase && !pending && left > 0 && tickets <= 0 && shop.gold < NICKNAME_TAG_RULES.price && <p className="subtle-note">뽑기권과 골드가 부족해요.</p>}
       <button type="button" className="primary-button" disabled={!canDraw} onClick={() => void draw()}>
-        {busy ? "뽑는 중…" : pending ? "뽑기 결과 다시 확인" : tickets > 0 ? `뽑기 · 뽑기권 1장 (보유 ${tickets}장)` : `뽑기 · ${NICKNAME_TAG_RULES.price.toLocaleString("ko-KR")}G`}
+        {busy ? "뽑는 중…" : pending ? "뽑기 결과 다시 확인" : tickets > 0 ? `뽑기 · 뽑기권 ${quantity}장 (보유 ${tickets}장)` : `뽑기 · ${NICKNAME_TAG_RULES.price.toLocaleString("ko-KR")}G`}
       </button>
     </BuyBar>}
     {result && <DrawResult tag={result} name={name} drawsToday={drawsToday} busy={equipping}
       duplicate={list.some(tag => tag.id !== result.id && tag.text === result.text)}
-      onEquip={() => void wear(result.id).then(done => { if (done) setResult({ ...result, equipped: true }); })} onDiscard={() => discard(result)} onClose={() => setResult(null)} />}
+      onEquip={() => void wear(result.id).then(done => { if (done) setDraws([{ ...result, equipped: true }]); })} onDiscard={() => discard(result)} onClose={() => setDraws([])} />}
+    {draws.length > 1 && <BatchDrawResult draws={draws} inventory={list} drawsToday={drawsToday} busy={equipping} error={error}
+      onWear={id => void wear(id)} onClose={() => setDraws([])} />}
     {opened && !evolveTarget && <TagSheet tag={opened} name={name} materials={materialsFor(opened, list).length} busy={equipping}
       onWear={wearIt => void wear(wearIt ? opened.id : null).then(done => { if (done) setOpenId(null); })}
       onEvolve={() => setEvolveId(opened.id)}

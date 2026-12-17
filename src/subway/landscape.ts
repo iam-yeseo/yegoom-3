@@ -1,8 +1,83 @@
 import {
   BoxGeometry, DodecahedronGeometry, DoubleSide, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial,
-  PlaneGeometry, TextureLoader, SRGBColorSpace,
+  PlaneGeometry, TextureLoader, SRGBColorSpace, type CanvasTexture,
 } from "three";
 import { painted, randomSequence, type Scenery } from "./scenery";
+
+// Extend beyond the far clip in both directions. The stop camera looks back
+// along the line, so padding only the approach would expose the far edge.
+function ground(world: Scenery, level: number, tile: number, map: CanvasTexture, water = false) {
+  // An odd number of tiles centres the avenue below the viaduct.
+  const width = (2 * Math.ceil(800 / tile) + 1) * tile, length = world.length + width;
+  map.repeat.set(width / tile, length / tile);
+  const material = new MeshBasicMaterial({ map, transparent: water, fog: !water });
+  const plane = new Mesh(new PlaneGeometry(width, length, 32, 48), material);
+  if (water) plane.renderOrder = -1; // Behind glass, shadows and glow.
+  plane.rotation.x = -Math.PI / 2;
+  plane.position.set(0, level, world.center);
+  world.root.add(plane);
+  return material;
+}
+
+/** An immediate water surface below the bridge piers and shoreline rocks.
+ * Once the panorama loads its reflections show through the moving ripples. */
+function water(world: Scenery) {
+  const river = world.course.route.id === "river";
+  const next = randomSequence(327);
+  const map = painted(512, 512, ctx => {
+    ctx.fillStyle = river ? "#bb6b53" : "#167ba3";
+    ctx.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 3200; i++) {
+      ctx.fillStyle = i % 2 ? "#09293938" : river ? "#ffd79370" : "#b1f7ff66";
+      ctx.fillRect(next() * 512, next() * 512, 3 + next() * 26, 1 + next() * 2);
+    }
+  });
+  return ground(world, river ? -6 : -3.6, 28, map, true);
+}
+
+function streets(world: Scenery) {
+  const map = painted(512, 512, ctx => {
+    const next = randomSequence(946);
+    ctx.fillStyle = "#22283c";
+    ctx.fillRect(0, 0, 512, 512);
+    for (let y = 0; y < 512; y += 32) for (let x = 0; x < 512; x += 32) {
+      ctx.fillStyle = next() < 0.5 ? "#2d3349" : "#353b50";
+      ctx.fillRect(x, y, 31, 31);
+    }
+    for (let i = 0; i < 2; i++) {
+      ctx.fillStyle = "#3b4059";
+      ctx.fillRect(0, 204, 512, 104);
+      ctx.fillStyle = "#171d2e";
+      ctx.fillRect(0, 212, 512, 88);
+      for (let x = 0; x < 512; x += 16) {
+        if (x >= 192 && x < 320) continue;
+        ctx.fillStyle = "#8991aa";
+        for (const y of [234, 278]) ctx.fillRect(x, y, 8, 2);
+        ctx.fillStyle = "#d19756";
+        ctx.fillRect(x, 255, 16, 2);
+      }
+      for (let x = 16; x < 512; x += 32) {
+        if (x >= 192 && x < 320) continue;
+        for (const y of [208, 304]) {
+          const glow = ctx.createRadialGradient(x, y, 1, x, y, 26);
+          glow.addColorStop(0, "#ffcf84");
+          glow.addColorStop(1, "#ff9f4900");
+          ctx.fillStyle = glow;
+          ctx.fillRect(x - 26, y - 26, 52, 52);
+        }
+        const lane = next() < 0.5 ? 222 : 268;
+        ctx.fillStyle = next() < 0.5 ? "#656b82" : "#a79991";
+        ctx.fillRect(x, lane, 19, 9);
+        ctx.fillStyle = lane === 222 ? "#ff7459" : "#fff2bf";
+        for (const y of [lane, lane + 6]) ctx.fillRect(x, y, 3, 3);
+      }
+      ctx.translate(512, 0);
+      ctx.rotate(Math.PI / 2);
+    }
+  });
+  // The tower bases are at -26 m.
+  ground(world, -25.8, 96, map);
+}
 
 /** Bridges and viaducts have an open sightline along the left-hand side.
  * Stop the right guard rail before the first platform door. */
@@ -21,6 +96,7 @@ function viaduct(world: Scenery) {
   world.box(0x312e31, 0, 5.24, world.center, 0.025, 0.03, world.length);
   for (let z = world.end; z < world.start; z += 32) {
     const x = -3.03;
+    world.box(0x6a6565, -2.95, -0.34, z, 0.9, 0.68, 0.95);
     world.box(steel, x, 3.44, z, 0.21, 7.25, 0.22);
     world.box(0x343338, x, 0.66, z, 0.34, 1.61, 0.34);
     world.box(steel, -1.17, 5.72, z, 3.75, 0.095, 0.097);
@@ -93,12 +169,23 @@ function coast(world: Scenery) {
   const crag = new DodecahedronGeometry(1, 0);
   // A continuous folded rock face beyond the platform, with irregular
   // outcrops on both sides. Terrain is stationary as the train passes.
-  const face = new PlaneGeometry(world.length, 1, 200, 7);
+  // Continue the same mesh under the tracks and slope it into the sea.
+  // Separate, scattered boulders used to leave open gaps on both sides.
+  const spans = 200, rows = 7;
+  const face = new PlaneGeometry(world.length, 1, spans, rows + 2);
   const pos = face.getAttribute("position");
+  const shore = randomSequence(621);
   for (let i = 0; i < pos.count; i++) {
-    const z = pos.getX(i) + world.center, rise = pos.getY(i) + 0.5;
+    const z = pos.getX(i) + world.center, row = Math.floor(i / (spans + 1));
+    if (row > rows) {
+      const edge = row === rows + 1;
+      pos.setXYZ(i, (edge ? -3.6 : -8) - shore(), edge ? -0.7 : -5, z);
+      face.getAttribute("uv").setXY(i, z / 9, edge ? -1.4 : -2.1);
+      continue;
+    }
+    const rise = 1 - row / rows;
     const height = 18 + Math.sin(z * 0.067) * 6 + Math.cos(z * 0.19) * 3;
-    pos.setXYZ(i, 8 + rise * 10 + next() * 2, rise * height - 2, z);
+    pos.setXYZ(i, 8 + rise * 10 + next() * 2, Math.max(-0.7, rise * height - 2), z);
     face.getAttribute("uv").setXY(i, z / 9, height * rise / 9);
   }
   face.computeVertexNormals();
@@ -157,7 +244,9 @@ function skyline(world: Scenery) {
   for (const side of [-1, 1]) {
     for (let z = world.end; z < world.start; z += 48 + next() * 30) {
       const x = side * (33 + next() * 49), h = 28 + next() * 72;
-      world.instance(tower, facades[Math.floor(next() * 4)], new Matrix4().makeScale(27 + next() * 13, h, 32).setPosition(x, h / 2 - 26, z));
+      const facade = facades[Math.floor(next() * 4)], width = 27 + next() * 13;
+      world.instance(tower, facade, new Matrix4().makeScale(width, h, 32).setPosition(x, h / 2 - 26, z));
+      world.box(0x40465c, x, -25.6, z, width + 2, 0.8, 34);
       world.box(0x3b3e57, x, h - 25, z, 11, 2, 11);
       world.box(beacon, x, h - 23.9, z, 0.5, 0.32, 0.5);
     }
@@ -167,8 +256,9 @@ function skyline(world: Scenery) {
 export function buildLandscape(world: Scenery) {
   viaduct(world);
   switch (world.course.route.id) {
-    case "city": skyline(world); break;
-    case "coast": coast(world); break;
-    case "river": riverTruss(world); break;
+    case "city": skyline(world); streets(world); return null;
+    case "coast": coast(world); return water(world);
+    case "river": riverTruss(world); return water(world);
+    default: return null;
   }
 }

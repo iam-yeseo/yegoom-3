@@ -38,12 +38,12 @@ export function notify(db: D1Database, notification: {
 
 /** A prize notification that exists only if its payout row does, inserted in
  * the same batch as the payout and carrying the amount that was actually paid. */
-export function notifyPrize(db: D1Database, kind: 'lotto' | 'speetto', payoutReference: string, rank: number | null): D1PreparedStatement {
+export function notifyPrize(db: D1Database, kind: 'lotto' | 'speetto', payoutReference: string | string[], rank: number | null): D1PreparedStatement {
   return db.prepare(`INSERT OR IGNORE INTO notifications (kind, audience, user_id, actor_id, payload_json, created_at, reference)
-    SELECT ?, 'all', NULL, user_id, json_patch(?, json_object('prize', amount)), created_at, ?
-    FROM ledger WHERE reference = ? AND currency = 'gold' AND amount > 0`)
+    SELECT ?, 'all', NULL, user_id, json_patch(?, json_object('prize', amount)), created_at, 'notification:' || reference
+    FROM ledger WHERE reference IN (SELECT value FROM json_each(?)) AND currency = 'gold' AND amount > 0`)
     .bind(kind, JSON.stringify(kind === 'lotto' ? { kind, rank, prize: 0 } : { kind, prize: 0 }),
-      `notification:${payoutReference}`, payoutReference);
+      JSON.stringify(Array.isArray(payoutReference) ? payoutReference : [payoutReference]));
 }
 
 /** Bell badge and toast queue in one indexed read, and always one row: the

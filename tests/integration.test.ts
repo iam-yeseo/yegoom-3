@@ -15,7 +15,7 @@ import { SHOP_OFF_MESSAGE, SWITCHES } from '../shared/game-switches';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { hashPassword, hashToken, verifyPassword } from '../worker/crypto';
 import { PASSWORD_RULES } from '../shared/password';
-import { CATCHMIND_RULES, SLOT_RULES, SPEETTO_RULES } from '../shared/balance';
+import { CATCHMIND_RULES, LOTTO_RULES, MAX_TICKET_BATCH, SLOT_RULES, SPEETTO_RULES } from '../shared/balance';
 import { CATCHMIND_WORDS } from '../shared/catchmind-words';
 import { catchmindRoute } from '../worker/catchmind';
 import { catchmindImageSizeProblem } from '../shared/catchmind';
@@ -1096,7 +1096,7 @@ describe('Worker and D1 integration', () => {
       } finally { await instance.dispose(); }
     });
 
-    it('keeps an explicit old purchase retry idempotent without restoring that ticket to recent histories', async () => {
+    it.each([1, 3])('replays an old purchase (quantity %i) without restoring its tickets to recent histories', async quantity => {
       const persistence = await mkdtemp(join(tmpdir(), 'yegoom-old-shop-receipt-'));
       const oldInstant = '2026-10-20T00:00:00Z';
       let instance = runtime(await workerAt(oldInstant, oldInstant, 99), persistence);
@@ -1104,15 +1104,19 @@ describe('Worker and D1 integration', () => {
         let database = await instance.getD1Database('DB'); await provision(database, migration, passwordHash);
         await fund(800, 'min', database);
         let { cookie } = await login('min', instance);
+        const payment = quantity === 1 ? { payment: 'gold' } : { payment: 'ticket', quantity };
         const inputs = {
-          lotto: { requestId: crypto.randomUUID(), payment: 'gold', numbers: [1, 2, 3, 4, 5] },
-          speetto: { requestId: crypto.randomUUID(), payment: 'gold' },
+          lotto: { requestId: crypto.randomUUID(), ...payment, numbers: [1, 2, 3, 4, 5] },
+          speetto: { requestId: crypto.randomUUID(), ...payment },
         };
-        const originalIds: string[] = [];
+        const originalIds: string[][] = [];
         for (const kind of ['lotto', 'speetto'] as const) {
           const bought = await request(`/api/shop/${kind}`, { method: 'POST', cookie, instance, body: inputs[kind] });
           expect(bought.status).toBe(200);
-          originalIds.push((await bought.json() as LottoResponse | SpeettoResponse).purchase!.id);
+          const body = await bought.json() as LottoResponse | SpeettoResponse;
+          const ids = (body.purchases ?? [body.purchase!]).map(ticket => ticket.id);
+          expect(ids).toHaveLength(quantity);
+          originalIds.push(ids);
         }
         await instance.dispose();
         instance = runtime(await workerAt(`${TODAY}T00:00:00Z`), persistence);
@@ -1131,12 +1135,13 @@ describe('Worker and D1 integration', () => {
           expect(responses.map(response => response.status)).toEqual([200, 200]);
           for (const response of responses) {
             const body = await response.json() as LottoResponse & SpeettoResponse;
-            expect(body.purchase).toMatchObject({ id: originalIds[index], requestId: inputs[kind].requestId, purchaseDate: '2026-10-20', createdAt: '2026-10-20T00:00:00.000Z' });
+            expect(body.purchase).toMatchObject({ id: originalIds[index]![0], requestId: inputs[kind].requestId, purchaseDate: '2026-10-20', createdAt: '2026-10-20T00:00:00.000Z' });
+            expect((body.purchases ?? [body.purchase!]).map(ticket => ticket.id)).toEqual(originalIds[index]);
             expect(body[kind].tickets).toEqual([]);
           }
         }
         expect(await ledgerRows(database)).toEqual(before);
-        expect(await database.prepare('SELECT COUNT(*) AS count FROM shop_purchases').first('count')).toBe(2);
+        expect(await database.prepare('SELECT COUNT(*) AS count FROM shop_purchases').first('count')).toBe(2 * quantity);
         await expectBalanced(database);
       } finally { await instance.dispose(); await rm(persistence, { recursive: true, force: true }); }
     });
@@ -1761,6 +1766,8 @@ describe('Worker and D1 integration', () => {
     }
     const draw = (cookie: string, requestId: string, instance?: Miniflare, free?: boolean) =>
       request('/api/shop/tag', { method: 'POST', body: { requestId, ...(free ? { free } : {}) }, cookie, instance });
+    const drawBatch = (cookie: string, requestId: string, quantity: unknown, free?: boolean) =>
+      request('/api/shop/tag', { method: 'POST', body: { requestId, quantity, free }, cookie });
     const equip = (cookie: string, tagId: string | null) => request('/api/me/nickname-tag', { method: 'PUT', body: { tagId }, cookie });
 
     it('draws a tag for 300 gold, replays the same request and caps five draws a day', async () => {
@@ -1786,6 +1793,39 @@ describe('Worker and D1 integration', () => {
       const state = await (await request('/api/shop/tag', { cookie })).json() as TagResponse;
       expect(state.tags.tags).toHaveLength(5);
       expect(state.tags.drawsToday).toBe(5);
+    });
+    it('replays a tag batch in draw order and enforces the daily limit across concurrent purchases', async () => {
+      const { cookie } = await login('min');
+      await db.prepare(`INSERT INTO tag_ticket_ledger (id, user_id, amount, reason, reference, created_at)
+        VALUES ('grant-min', 'min', 4, '별명 뽑기권 지급', 'tag:grant:test:min', ?)`).bind(`${TODAY}T00:00:00.000Z`).run();
+      const responses = await Promise.all([drawBatch(cookie, 'same', 4), drawBatch(cookie, 'same', 4)]);
+      expect(responses.map(response => response.status)).toEqual([200, 200]);
+      const [first, replay] = await Promise.all(responses.map(response => response.json() as Promise<TagResponse>));
+      expect(first.draws!.map(tag => tag.payment)).toEqual(['free', 'free', 'free', 'ticket']);
+      expect(first.draw).toEqual(first.draws![0]);
+      expect(replay.draws).toEqual(first.draws);
+      expect(replay.tags.tags).toEqual(expect.arrayContaining(first.draws!));
+      expect(replay).toMatchObject({ tags: { drawsToday: 4 }, free: { tag: 0 }, inventory: { tagTickets: 3 } });
+      expect(await (await drawBatch(cookie, 'same', 2)).json()).toMatchObject({ error: { code: 'REQUEST_CONFLICT' } });
+      expect(await (await drawBatch(cookie, 'too-many', 2)).json()).toMatchObject({ error: { code: 'DAILY_LIMIT' } });
+      const last = await Promise.all([drawBatch(cookie, 'a', 1), drawBatch(cookie, 'b', 1)]);
+      expect(last.map(response => response.status).sort()).toEqual([200, 409]);
+      expect(await (await drawBatch(cookie, 'same', 4)).json()).toMatchObject({
+        draws: first.draws, tags: { drawsToday: 5 }, inventory: { tagTickets: 2 },
+      });
+    });
+    it('rejects a tag batch in full when invalid or missing tickets, even with gold available', async () => {
+      const { cookie } = await login('min');
+      await giveGold(db, 'min', 2000);
+      for (const quantity of [0, 1.5, 6, null, '2']) expect((await drawBatch(cookie, 'bad', quantity)).status).toBe(400);
+      expect((await drawBatch(cookie, 'bad-free', 2, true)).status).toBe(400);
+      expect((await drawBatch(cookie, 'short', 4)).status).toBe(409);
+      expect(await shop(cookie)).toMatchObject({ gold: 2000, free: { tag: 3 } });
+      expect((await drawBatch(cookie, 'all-free', 3)).status).toBe(200);
+      expect((await drawBatch(cookie, 'no-tickets', 1)).status).toBe(409);
+      // Only a single purchase without a quantity can spend gold.
+      expect(await (await draw(cookie, 'paid')).json()).toMatchObject({ gold: 1700, draw: { payment: 'gold' }, tags: { drawsToday: 4 } });
+      expect(await (await drawBatch(cookie, 'paid', 1)).json()).toMatchObject({ error: { code: 'REQUEST_CONFLICT' } });
     });
     it('never charges gold when two ticket-only tag draws compete for the last ticket', async () => {
       const { cookie } = await login('min');
@@ -6043,6 +6083,133 @@ describe('Worker and D1 integration', () => {
       }
       console.log(`Slot authenticated request metrics: ${JSON.stringify(measurements)}`);
     }, 90000);
+  });
+
+  describe('bulk 이용권 purchases', () => {
+    it('applies the configured daily allowance to every ticket in a batch', async () => {
+      const { cookie } = await login('min');
+      const limits = { lotto: 1, speetto: 0, slot: 3, tag: 4 };
+      await db.prepare(`INSERT INTO operation_settings (target, effective_from, settings_json, updated_by, updated_at)
+        VALUES ('dailyFree', ?, ?, 'admin', ?)`).bind(TODAY, JSON.stringify(limits), '2026-10-29T12:00:00.000Z').run();
+      await grantTicket('lotto_ticket', 1);
+      const lotto = await request('/api/shop/lotto', { method: 'POST', cookie,
+        body: { requestId: 'lotto', payment: 'ticket', numbers: [1, 2, 3, 4, 5], quantity: 2 } });
+      expect(await lotto.json()).toMatchObject({ purchases: [{ payment: 'free' }, { payment: 'ticket' }], inventory: { lottoTickets: 0 } });
+      const speetto = await request('/api/shop/speetto', { method: 'POST', cookie,
+        body: { requestId: 'speetto', payment: 'ticket', quantity: 2 } });
+      expect(speetto.status).toBe(409);
+      const tags = await request('/api/shop/tag', { method: 'POST', cookie,
+        body: { requestId: 'tag', ticketOnly: true, quantity: 4 } });
+      expect(await tags.json()).toMatchObject({ draws: Array(4).fill({ payment: 'free' }),
+        freeLimits: limits, free: { lotto: 0, speetto: 0, tag: 0 } });
+    });
+
+    it('keeps my first lotto line and buys distinct auto lines for the same draw, spending daily uses before kuji tickets', async () => {
+      const { cookie } = await login('min');
+      await fund(300);
+      const { kuji } = await getKuji(cookie);
+      const reward = await buyKuji(cookie, kuji.boardId, (await positionsFor(kuji.boardId, 'E')).slice(0, 1));
+      expect(reward.inventory.lottoTickets).toBe(3);
+      const body = { requestId: crypto.randomUUID(), payment: 'ticket', numbers: [5, 4, 3, 2, 1], quantity: 5 };
+      const buy = (quantity = body.quantity) => request('/api/shop/lotto', { method: 'POST', cookie, body: { ...body, quantity } });
+      const responses = await Promise.all([buy(), buy()]);
+      expect(responses.map(response => response.status)).toEqual([200, 200]);
+      const [original, replay] = await Promise.all(responses.map(response => response.json() as Promise<LottoResponse>));
+      expect(original).toMatchObject({ gold: 0, free: { lotto: 0 }, inventory: { lottoTickets: 1 } });
+      const lines = original.purchases!;
+      expect(lines.map(line => line.payment)).toEqual(['free', 'free', 'free', 'ticket', 'ticket']);
+      expect(original.purchase).toEqual(lines[0]);
+      expect(lines[0]).toMatchObject({ numbers: [1, 2, 3, 4, 5], requestId: body.requestId });
+      expect(new Set(lines.map(line => line.numbers.join(','))).size).toBe(body.quantity);
+      for (const { numbers, drawDate, cost } of lines) {
+        expect(drawDate).toBe(TODAY);
+        expect(cost).toBe(0);
+        expect(numbers).toHaveLength(LOTTO_RULES.pickCount);
+        expect(numbers).toEqual([...new Set(numbers)].sort((a, b) => a - b));
+        expect(numbers.every(n => Number.isInteger(n) && n >= 1 && n <= LOTTO_RULES.maxNumber)).toBe(true);
+      }
+      expect(replay.purchases).toEqual(lines);
+      expect(replay.lotto.tickets).toHaveLength(body.quantity);
+      expect(replay.lotto.tickets).toEqual(expect.arrayContaining(lines));
+      expect((await buy(1)).status).toBe(409);
+      expect((await shop(cookie)).inventory.lottoTickets).toBe(1);
+    });
+
+    it('scratches a full batch at purchase and pays and announces each winning speetto just once', async () => {
+      const instant = `${TODAY}T00:00:00Z`;
+      const instance = runtime(await workerAt(instant, instant, 0));
+      try {
+        const database = await instance.getD1Database('DB');
+        await provision(database, migration, passwordHash);
+        const { cookie } = await login('min', instance);
+        await grantTicket('speetto_ticket', MAX_TICKET_BATCH - 3, database);
+        const body = { requestId: crypto.randomUUID(), payment: 'ticket', quantity: MAX_TICKET_BATCH, reveal: true };
+        const buy = (reveal = true) => request('/api/shop/speetto', { method: 'POST', cookie, instance, body: { ...body, reveal } });
+        // Fail after a payout: the whole order, including both kinds of 이용권, must be retryable.
+        await database.prepare(`CREATE TRIGGER reject_second_win BEFORE INSERT ON notifications
+          WHEN NEW.kind = 'speetto' AND EXISTS (SELECT 1 FROM notifications WHERE kind = 'speetto')
+          BEGIN SELECT RAISE(ABORT, 'test notification failure'); END;`).run();
+        expect((await buy()).status).toBe(500);
+        expect(await database.prepare('SELECT COUNT(*) AS n FROM shop_purchases').first('n')).toBe(0);
+        expect(await shop(cookie, instance)).toMatchObject({ gold: 0, free: { speetto: 3 }, inventory: { speettoTickets: MAX_TICKET_BATCH - 3 } });
+        await database.prepare('DROP TRIGGER reject_second_win').run();
+        const responses = await Promise.all([buy(), buy()]);
+        expect(responses.map(response => response.status)).toEqual([200, 200]);
+        const [first, replay] = await Promise.all(responses.map(response => response.json() as Promise<SpeettoResponse>));
+        expect(first.purchases).toHaveLength(body.quantity);
+        expect(first.purchase).toEqual(first.purchases![0]);
+        expect(first.purchases!.every(ticket => ticket.revealed && ticket.won && ticket.prize === SPEETTO_RULES.prize)).toBe(true);
+        expect(replay.purchases).toEqual(first.purchases);
+        expect(replay.speetto.tickets).toHaveLength(body.quantity);
+        expect(replay.speetto.tickets).toEqual(expect.arrayContaining(first.purchases!));
+        expect((await buy(false)).status).toBe(409);
+        expect(await shop(cookie, instance)).toMatchObject({ gold: body.quantity * SPEETTO_RULES.prize, free: { speetto: 0 }, inventory: { speettoTickets: 0 } });
+        expect(await database.prepare("SELECT COUNT(*) AS n FROM notifications WHERE kind = 'speetto'").first('n')).toBe(body.quantity);
+        await expectBalanced(database);
+      } finally { await instance.dispose(); }
+    });
+
+    it('reveals only the selected speettos, rejecting a mixed-owner list atomically and never paying twice', async () => {
+      const { cookie } = await login('min');
+      const buy = async (cookie: string) => (await (await request('/api/shop/speetto', { method: 'POST', cookie,
+        body: { requestId: crypto.randomUUID(), payment: 'ticket', quantity: 3 } })).json() as SpeettoResponse).purchases!;
+      const mine = await buy(cookie);
+      const other = await buy((await login('siwon')).cookie);
+      expect(mine.every(ticket => !ticket.revealed)).toBe(true);
+      const before = await ledgerRows();
+      const reveal = (ticketIds: string[]) => request('/api/shop/speetto/reveal', { method: 'POST', cookie, body: { ticketIds } });
+      expect((await reveal([])).status).toBe(400);
+      expect((await reveal([mine[0].id, mine[0].id])).status).toBe(400);
+      expect((await reveal([mine[0].id, other[0].id])).status).toBe(404);
+      expect(await db.prepare('SELECT COUNT(*) AS n FROM shop_purchases WHERE revealed_at IS NOT NULL').first('n')).toBe(0);
+      const ids = mine.slice(0, 2).map(ticket => ticket.id);
+      expect((await reveal(ids)).status).toBe(200);
+      expect((await reveal(ids)).status).toBe(200);
+      const elsewhere = await login('min');
+      const saved = await (await request('/api/shop/speetto', { cookie: elsewhere.cookie })).json() as SpeettoResponse;
+      expect(saved.speetto.tickets).toEqual(expect.arrayContaining(mine.map(ticket => ({ ...ticket, revealed: ids.includes(ticket.id) }))));
+      expect(await ledgerRows()).toEqual(before);
+    });
+
+    it.each(['lotto', 'speetto'] as const)('rejects invalid and unfunded %s batches without partial purchases or fallback to gold', async kind => {
+      const { cookie } = await login('min');
+      await fund(5000);
+      await grantTicket(`${kind}_ticket`, 2);
+      const input = kind === 'lotto' ? { numbers: [1, 2, 3, 4, 5] } : {};
+      const buy = (quantity: unknown, payment = 'ticket') => request(`/api/shop/${kind}`, { method: 'POST', cookie,
+        body: { requestId: crypto.randomUUID(), payment, ...input, quantity } });
+      for (const quantity of [0, 1.5, '2', null, MAX_TICKET_BATCH + 1]) expect((await buy(quantity)).status).toBe(400);
+      for (const method of ['gold', 'free']) expect((await buy(2, method)).status).toBe(400);
+      if (kind === 'speetto') expect((await request('/api/shop/speetto', { method: 'POST', cookie,
+        body: { requestId: crypto.randomUUID(), payment: 'gold', reveal: true } })).status).toBe(400);
+      expect((await buy(6)).status).toBe(409);
+      expect(await db.prepare('SELECT COUNT(*) AS n FROM shop_purchases').first('n')).toBe(0);
+      const competing = await Promise.all([buy(4), buy(4)]);
+      expect(competing.map(response => response.status).sort()).toEqual([200, 409]);
+      expect(await db.prepare('SELECT COUNT(*) AS n FROM shop_purchases').first('n')).toBe(4);
+      expect((await shop(cookie)).inventory[`${kind}Tickets`]).toBe(1);
+      expect((await ledgerRows()).filter(row => row.amount < 0)).toEqual([]);
+    });
   });
 
   describe('server shop economy', () => {

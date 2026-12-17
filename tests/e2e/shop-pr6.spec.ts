@@ -124,7 +124,7 @@ async function oneTicketButton(page: Page) {
   await expect(actions.getByRole('button', { name: /^이용권으로 사기 · 1장 · 보유 \d+장$/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^골드로 사기/ })).toHaveCount(0);
   const layout = await bar.evaluate(node => {
-    const box = node.getBoundingClientRect(), button = node.querySelector('button')!, inner = button.getBoundingClientRect();
+    const box = node.getBoundingClientRect(), button = node.querySelector('.shop-purchase-actions button')!, inner = button.getBoundingClientRect();
     return { position: getComputedStyle(node).position, bottom: box.bottom, left: box.left, right: box.right, viewportHeight: innerHeight, viewportWidth: innerWidth,
       buttonInside: inner.top >= box.top && inner.bottom <= box.bottom && inner.left >= box.left && inner.right <= box.right,
       overflow: button.scrollWidth > button.clientWidth };

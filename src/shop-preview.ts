@@ -1,4 +1,4 @@
-import { DAILY_FREE, KUJI_RULES, LAUNCH_GIFT, LOTTO_RULES, NICKNAME_TAG_RULES, SHOP_HISTORY_DAYS, TAG_EVOLUTION_RULES, SPEETTO_RULES, SLOT_RULES, attendanceTickets, kujiCost, type DailyFreeKind, lottoPrize, lottoRank } from '../shared/balance';
+import { DAILY_FREE, KUJI_RULES, LAUNCH_GIFT, LOTTO_RULES, MAX_TICKET_BATCH, NICKNAME_TAG_RULES, SHOP_HISTORY_DAYS, TAG_EVOLUTION_RULES, SPEETTO_RULES, SLOT_RULES, attendanceTickets, kujiCost, type DailyFreeKind, lottoPrize, lottoRank } from '../shared/balance';
 import type { KujiDraw,
   Inventory, KujiCell, KujiGrade, KujiPurchase, KujiPurchaseInput, KujiResponse,
   LedgerEntry, LottoNotice, LottoPurchaseInput, LottoResponse, LottoTicket, ShopKind, ShopPayment,
@@ -7,6 +7,7 @@ import type { KujiDraw,
 } from '../shared/types';
 import { drawNicknameTag, evolutionChance, nextTagGrade } from '../shared/nickname-tags';
 import { slotResult } from '../shared/slot';
+import { lottoLines, ticketRequestId } from '../shared/tickets';
 import { defaultOperation } from '../shared/operation-settings';
 
 const DAY = 86_400_000;
@@ -23,6 +24,11 @@ const shuffled = <T,>(values: readonly T[]): T[] => {
 };
 const drawNumbers = () => shuffled(Array.from({ length: LOTTO_RULES.maxNumber }, (_, i) => i + 1))
   .slice(0, LOTTO_RULES.pickCount).sort((a, b) => a - b);
+
+function ticketReceipt<T>(purchases?: T[]) {
+  if (!purchases) return {};
+  return purchases.length > 1 ? { purchase: purchases[0], purchases } : { purchase: purchases[0] };
+}
 
 /** A single offline preview visit owns its purchases. Nothing is sent to an API
  * or imported into a real account; the shared economy rules still apply. */
@@ -56,13 +62,15 @@ export function createShopPreview(initialGold: number, initialAttendanceBonus = 
   // Slot receipts have their own table/request namespace on the server too.
   const slotReceipts = new Map<string, SlotSpin>();
   // Nickname tags drawn in this preview visit only.
-  const tags: (NicknameTag & { date: string; discarded?: boolean })[] = [];
-  const tagReceipts = new Map<string, NicknameTag & { date: string }>();
+  type PreviewTag = NicknameTag & { date: string; discarded?: boolean };
+  const tags: PreviewTag[] = [];
+  const tagReceipts = new Map<string, PreviewTag[]>();
+  const tagView = ({ date: _date, discarded: _discarded, ...tag }: PreviewTag) => tag;
   const evolutions: (TagEvolution & { date: string })[] = [];
   const GRADE_RANK = { S: 0, A: 1, B: 2, C: 3 } as const;
   const draws = new Map<string, number[]>();
   const receipts = new Map<string, {
-    kind: ShopKind; payload: string; purchase: KujiPurchase | LottoTicket | SpeettoTicket;
+    kind: ShopKind; payload: string; purchase: KujiPurchase | LottoTicket[] | SpeettoTicket[];
   }>();
 
   function makeBoard(seed = false) {
@@ -142,9 +150,9 @@ export function createShopPreview(initialGold: number, initialAttendanceBonus = 
   const freeUsed = new Map<string, number>();
   const freeKey = (kind: DailyFreeKind, now: Date) => `${kstDate(now)}:${kind}`;
   const freeLeft = (kind: DailyFreeKind, now: Date) => Math.max(0, DAILY_FREE[kind] - (freeUsed.get(freeKey(kind, now)) ?? 0));
-  function useFree(kind: DailyFreeKind, now: Date) {
-    if (freeLeft(kind, now) < 1) throw new Error('오늘 받은 이용권을 모두 썼어요.');
-    freeUsed.set(freeKey(kind, now), (freeUsed.get(freeKey(kind, now)) ?? 0) + 1);
+  function useFree(kind: DailyFreeKind, now: Date, quantity = 1) {
+    if (freeLeft(kind, now) < quantity) throw new Error('오늘 받은 이용권을 모두 썼어요.');
+    freeUsed.set(freeKey(kind, now), (freeUsed.get(freeKey(kind, now)) ?? 0) + quantity);
   }
   function state(now: Date): ShopState {
     return { gold, inventory: { ...inventory }, canPurchase: true, serverTime: now.toISOString(),
@@ -156,17 +164,17 @@ export function createShopPreview(initialGold: number, initialAttendanceBonus = 
     return structuredClone({ ...state(now), kuji: { boardId, cells, rewards, remaining: cells.filter(cell => cell.buyerId === null).length,
       remainingByGrade, purchasedToday, nextPrice: kujiCost(purchasedToday, 1), recent: draws_.slice(0, KUJI_RULES.historyLimit) }, ...(purchase ? { purchase } : {}) });
   }
-  function lotto(now: Date, purchase?: LottoTicket): LottoResponse {
+  function lotto(now: Date, purchases?: LottoTicket[]): LottoResponse {
     const today = kstDate(now);
     const cutoff = nextDate(today, -(SHOP_HISTORY_DAYS - 1));
     return structuredClone({ ...state(now), lotto: {
       targetDrawDate: now.getTime() < drawAt(today) ? today : nextDate(today),
       todayDraw: { date: today, numbers: draws.get(today) ?? null }, tickets: lottoTickets.filter(ticket => ticket.purchaseDate >= cutoff),
-    }, ...(purchase ? { purchase } : {}) });
+    }, ...ticketReceipt(purchases) });
   }
-  function speetto(now: Date, purchase?: SpeettoTicket): SpeettoResponse {
+  function speetto(now: Date, purchases?: SpeettoTicket[]): SpeettoResponse {
     const today = kstDate(now);
-    return structuredClone({ ...state(now), speetto: { tickets: speettoTickets.filter(ticket => ticket.purchaseDate === today) }, ...(purchase ? { purchase } : {}) });
+    return structuredClone({ ...state(now), speetto: { tickets: speettoTickets.filter(ticket => ticket.purchaseDate === today) }, ...ticketReceipt(purchases) });
   }
   function slot(now: Date, spin?: SlotSpin): SlotResponse {
     const cutoff = nextDate(kstDate(now), -(SHOP_HISTORY_DAYS - 1));
@@ -179,13 +187,15 @@ export function createShopPreview(initialGold: number, initialAttendanceBonus = 
     const today = kstDate(now);
     const list = tags.filter(tag => !tag.discarded).sort((left, right) => Number(right.equipped) - Number(left.equipped)
       || GRADE_RANK[left.grade] - GRADE_RANK[right.grade] || right.createdAt.localeCompare(left.createdAt) || left.id.localeCompare(right.id))
-      .map(({ date: _date, discarded: _discarded, ...tag }) => tag);
+      .map(tagView);
     return { tags: list, equipped: list.find(tag => tag.equipped) ?? null,
       drawsToday: tags.filter(tag => tag.date === today).length, dailyLimit: NICKNAME_TAG_RULES.dailyLimit, price: NICKNAME_TAG_RULES.price,
       evolvesToday: evolutions.filter(entry => entry.date === today).length };
   }
-  function tagResponse(now: Date, draw?: NicknameTag, evolution?: TagEvolution): TagResponse {
-    return structuredClone({ ...state(now), tags: tagState(now), ...(draw ? { draw } : {}), ...(evolution ? { evolution } : {}) });
+  function tagResponse(now: Date, receipt?: PreviewTag[], evolution?: TagEvolution): TagResponse {
+    const draws = receipt?.map(tagView);
+    return structuredClone({ ...state(now), tags: tagState(now), ...(draws ? { draw: draws[0] } : {}),
+      ...(draws && draws.length > 1 ? { draws } : {}), ...(evolution ? { evolution } : {}) });
   }
   function lottoNotice(now = new Date()): LottoNotice | null {
     settle(now);
@@ -202,16 +212,25 @@ export function createShopPreview(initialGold: number, initialAttendanceBonus = 
     if (previous && (previous.kind !== kind || previous.payload !== payload)) throw new Error('다른 구매에 사용한 요청 번호예요. 다시 선택해 주세요.');
     return previous?.purchase;
   }
-  /** 'ticket' spends today's free use first, then an owned ticket (as the server). */
-  function pay(payment: ShopPayment, item: keyof Inventory, price: number, reason: string, now: Date, kind?: DailyFreeKind) {
-    if (payment === 'ticket') {
-      if (kind && freeLeft(kind, now) > 0) { useFree(kind, now); return; }
-      if (inventory[item] < 1) throw new Error('사용할 이용권이 없어요.');
-      inventory[item] -= 1;
-    } else if (payment === 'gold') {
+  /** Check the entire order before spending any free or owned tickets. */
+  function pay(kind: 'lotto' | 'speetto' | 'tag', payment: ShopPayment, price: number, reason: string, now: Date, quantity = 1): ShopPayment[] {
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_TICKET_BATCH || (quantity > 1 && payment !== 'ticket')) {
+      throw new Error('이용권 수량을 확인해 주세요.');
+    }
+    if (payment === 'gold') {
       if (gold < price) throw new Error('골드가 부족해요.');
       record('gold', -price, reason, now);
-    } else throw new Error('결제 방법을 확인해 주세요.');
+      return ['gold'];
+    }
+    if (payment === 'free') { useFree(kind, now); return ['free']; }
+    if (payment !== 'ticket') throw new Error('결제 방법을 확인해 주세요.');
+    const item = `${kind}Tickets` as const;
+    const daily = Math.min(quantity, freeLeft(kind, now));
+    const owned = quantity - daily;
+    if (inventory[item] < owned) throw new Error('이용권이 부족해요.');
+    if (daily) useFree(kind, now, daily);
+    inventory[item] -= owned;
+    return Array.from({ length: quantity }, (_, index) => index < daily ? 'free' : 'ticket');
   }
   function read(): ShopState;
   function read(kind: 'kuji'): KujiResponse;
@@ -268,40 +287,49 @@ export function createShopPreview(initialGold: number, initialAttendanceBonus = 
   function buyLotto(input: LottoPurchaseInput): LottoResponse {
     const now = new Date();
     begin(now);
+    const { requestId, payment, quantity = 1 } = input;
     const numbers = [...input.numbers].sort((a, b) => a - b);
-    const payload = JSON.stringify({ numbers, payment: input.payment });
-    const previous = replay('lotto', input.requestId, payload);
-    if (previous) return lotto(now, previous as LottoTicket);
+    const payload = JSON.stringify({ numbers, payment, quantity });
+    const previous = replay('lotto', requestId, payload);
+    if (previous) return lotto(now, previous as LottoTicket[]);
     if (numbers.length !== LOTTO_RULES.pickCount || new Set(numbers).size !== LOTTO_RULES.pickCount ||
       numbers.some(number => !Number.isInteger(number) || number < 1 || number > LOTTO_RULES.maxNumber)) throw new Error('서로 다른 숫자를 골라 주세요.');
-    if (input.payment === 'free') useFree('lotto', now); else pay(input.payment, 'lottoTickets', LOTTO_RULES.price, '데일리 로또 구매', now, 'lotto');
+    const payments = pay('lotto', payment, LOTTO_RULES.price, '데일리 로또 구매', now, quantity);
     const today = kstDate(now);
-    const purchase: LottoTicket = { id: crypto.randomUUID(), requestId: input.requestId,
-      purchaseDate: today, createdAt: now.toISOString(),
-      drawDate: now.getTime() < drawAt(today) ? today : nextDate(today), numbers, payment: input.payment,
-      cost: input.payment === 'gold' ? LOTTO_RULES.price : 0, winningNumbers: null, matches: null, rank: null, prize: null };
-    lottoTickets.unshift(purchase);
-    receipts.set(input.requestId, { kind: 'lotto', payload, purchase });
-    return lotto(now, purchase);
+    const drawDate = now.getTime() < drawAt(today) ? today : nextDate(today);
+    const lines = lottoLines(numbers, quantity, max => Math.floor(Math.random() * max));
+    const id = crypto.randomUUID();
+    const purchases: LottoTicket[] = lines.map((line, index) => ({
+      id: ticketRequestId(id, index), requestId: ticketRequestId(requestId, index),
+      purchaseDate: today, createdAt: now.toISOString(), drawDate, numbers: line, payment: payments[index],
+      cost: payment === 'gold' ? LOTTO_RULES.price : 0, winningNumbers: null, matches: null, rank: null, prize: null,
+    }));
+    lottoTickets.unshift(...purchases);
+    receipts.set(requestId, { kind: 'lotto', payload, purchase: purchases });
+    return lotto(now, purchases);
   }
   function buySpeetto(input: SpeettoPurchaseInput): SpeettoResponse {
     const now = new Date();
     begin(now);
-    const payload = JSON.stringify({ payment: input.payment });
-    const previous = replay('speetto', input.requestId, payload);
-    if (previous) return speetto(now, previous as SpeettoTicket);
-    if (input.payment === 'free') useFree('speetto', now); else pay(input.payment, 'speettoTickets', SPEETTO_RULES.price, '스피또 구매', now, 'speetto');
-    const won = Math.random() * 100 < SPEETTO_RULES.winPercent;
-    const symbols = shuffled(SPEETTO_RULES.characters);
-    const resultCells: SpeettoSymbol[] = won ? [symbols[0], symbols[0], symbols[0]] : symbols.slice(0, 3);
-    const purchase: SpeettoTicket = { id: crypto.randomUUID(), requestId: input.requestId, cells: resultCells, won,
-      purchaseDate: kstDate(now),
-      prize: won ? SPEETTO_RULES.prize : 0, payment: input.payment,
-      cost: input.payment === 'gold' ? SPEETTO_RULES.price : 0, createdAt: now.toISOString(), revealed: false };
-    record('gold', purchase.prize, '스피또 당첨', now);
-    speettoTickets.unshift(purchase);
-    receipts.set(input.requestId, { kind: 'speetto', payload, purchase });
-    return speetto(now, purchase);
+    const { requestId, payment, quantity = 1, reveal = false } = input;
+    if (typeof reveal !== 'boolean' || (reveal && payment !== 'ticket')) throw new Error('긁을 스피또를 확인해 주세요.');
+    const payload = JSON.stringify({ payment, quantity, reveal });
+    const previous = replay('speetto', requestId, payload);
+    if (previous) return speetto(now, previous as SpeettoTicket[]);
+    const payments = pay('speetto', payment, SPEETTO_RULES.price, '스피또 구매', now, quantity);
+    const id = crypto.randomUUID();
+    const purchases: SpeettoTicket[] = payments.map((method, index) => {
+      const won = Math.random() * 100 < SPEETTO_RULES.winPercent;
+      const symbols = shuffled(SPEETTO_RULES.characters);
+      const resultCells: SpeettoSymbol[] = won ? [symbols[0], symbols[0], symbols[0]] : symbols.slice(0, 3);
+      return { id: ticketRequestId(id, index), requestId: ticketRequestId(requestId, index), cells: resultCells, won,
+        purchaseDate: kstDate(now), prize: won ? SPEETTO_RULES.prize : 0, payment: method,
+        cost: method === 'gold' ? SPEETTO_RULES.price : 0, createdAt: now.toISOString(), revealed: reveal };
+    });
+    for (const purchase of purchases) record('gold', purchase.prize, '스피또 당첨', now);
+    speettoTickets.unshift(...purchases);
+    receipts.set(requestId, { kind: 'speetto', payload, purchase: purchases });
+    return speetto(now, purchases);
   }
   function spinSlot(input: SlotSpinInput): SlotResponse {
     const now = new Date();
@@ -326,20 +354,36 @@ export function createShopPreview(initialGold: number, initialAttendanceBonus = 
     const now = new Date();
     begin(now);
     if (typeof input.requestId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(input.requestId)) throw new Error('구매 요청을 다시 시도해 주세요.');
+    const { quantity = 1, free = false } = input;
+    if (typeof free !== 'boolean' || !Number.isInteger(quantity) || quantity < 1 || quantity > NICKNAME_TAG_RULES.dailyLimit || (free && quantity > 1)) {
+      throw new Error('별명 뽑기권 수량을 확인해 주세요.');
+    }
+    if (input.ticketOnly !== undefined && typeof input.ticketOnly !== 'boolean') throw new Error('뽑기권 사용 여부를 확인해 주세요.');
+    const ticketOnly = input.ticketOnly === true || input.quantity !== undefined;
     const previous = tagReceipts.get(input.requestId);
-    if (previous) { const { date: _date, ...draw } = previous; return tagResponse(now, draw); }
+    if (previous) {
+      if (previous.length !== quantity || (ticketOnly && previous[0].payment === 'gold') || (free && previous[0].payment !== 'free')) {
+        throw new Error('다른 구매에 사용한 요청 번호예요. 다시 선택해 주세요.');
+      }
+      return tagResponse(now, previous);
+    }
     const today = kstDate(now);
-    if (tags.filter(tag => tag.date === today).length >= NICKNAME_TAG_RULES.dailyLimit) throw new Error(`별명 태그는 하루 ${NICKNAME_TAG_RULES.dailyLimit}번까지 뽑을 수 있어요.`);
-    // Today's free draws, then owned draw tickets, then gold, as on the server.
-    const payment: ShopPayment = input.free === true || freeLeft('tag', now) > 0 ? 'free' : inventory.tagTickets > 0 ? 'ticket' : 'gold';
-    if (payment === 'gold' && input.ticketOnly) throw new Error('남은 뽑기권이 없어요. 골드는 사용하지 않았어요.');
-    if (payment === 'gold' && gold < NICKNAME_TAG_RULES.price) throw new Error('골드가 부족해요');
-    const tag = { id: crypto.randomUUID(), ...drawNicknameTag(max => Math.floor(Math.random() * max)), equipped: false, createdAt: now.toISOString(), date: today, payment };
-    if (payment === 'free') useFree('tag', now); else pay(payment, 'tagTickets', NICKNAME_TAG_RULES.price, '별명 태그 뽑기', now);
-    tags.push(tag);
-    tagReceipts.set(input.requestId, tag);
-    const { date: _date, ...draw } = tag;
-    return tagResponse(now, draw);
+    if (tags.filter(tag => tag.date === today).length + quantity > NICKNAME_TAG_RULES.dailyLimit) {
+      throw new Error(`별명 태그는 하루 ${NICKNAME_TAG_RULES.dailyLimit}번까지 뽑을 수 있어요.`);
+    }
+    // Only a single draw without a specified quantity or payment may spend gold.
+    const hasTicket = freeLeft('tag', now) + inventory.tagTickets > 0;
+    if (!free && input.ticketOnly && quantity === 1 && !hasTicket) throw new Error('남은 뽑기권이 없어요. 골드는 사용하지 않았어요.');
+    const payment = free ? 'free' : ticketOnly || hasTicket ? 'ticket' : 'gold';
+    const payments = pay('tag', payment, NICKNAME_TAG_RULES.price, '별명 태그 뽑기', now, quantity);
+    const id = crypto.randomUUID();
+    const receipt = payments.map((method, index) => ({
+      id: ticketRequestId(id, index), ...drawNicknameTag(max => Math.floor(Math.random() * max)),
+      equipped: false, createdAt: now.toISOString(), date: today, payment: method,
+    }));
+    tags.push(...receipt);
+    tagReceipts.set(input.requestId, receipt);
+    return tagResponse(now, receipt);
   }
   function equipTag(tagId: string | null): TagResponse {
     const now = new Date();
@@ -355,9 +399,14 @@ export function createShopPreview(initialGold: number, initialAttendanceBonus = 
     tag.discarded = true;
     return tagResponse(now);
   }
-  function revealSpeetto(ticketId: string) {
-    const ticket = speettoTickets.find(entry => entry.id === ticketId);
-    if (ticket) ticket.revealed = true;
+  function revealSpeetto(input: string | string[]) {
+    const ids = Array.isArray(input) ? input : [input];
+    const selected = new Set(ids);
+    if (!ids.length || ids.length > MAX_TICKET_BATCH || ids.length !== selected.size ||
+      ids.some(id => typeof id !== 'string' || !id || id.length > 128)) throw new Error('긁을 스피또를 확인해 주세요.');
+    const tickets = speettoTickets.filter(ticket => selected.has(ticket.id));
+    if (tickets.length !== ids.length) throw new Error('내가 산 스피또가 아니에요.');
+    for (const ticket of tickets) ticket.revealed = true;
   }
   /** The server's evolution rules, with this visit's tags (shared/balance.ts). */
   function evolveTag(input: TagEvolveInput): TagResponse {

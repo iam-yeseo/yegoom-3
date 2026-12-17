@@ -105,6 +105,21 @@
   padding-bottom: calc(132px + env(safe-area-inset-bottom));
 }
 
+.ticket-quantity { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 14px; font-weight: 700; }
+.ticket-quantity > span { margin-right: auto; padding-left: 4px; color: #7c7383; }
+.ticket-quantity button {
+  min-width: 44px; height: 44px; padding: 0; border: 0; border-radius: 16px;
+  color: #6a4fb8; background: #eee8fc; font-weight: 800; font-size: 20px;
+}
+.ticket-quantity button:disabled { background: #f1ece6; color: #ada4b3; }
+.ticket-quantity output { min-width: 42px; text-align: center; font-weight: 800; font-size: 16px; }
+.ticket-quantity .ticket-max { padding: 0 10px; font-size: 14px; }
+.ticket-quantity + .shop-purchase-actions > p { padding: 0; }
+.shop-buy-bar:has(.ticket-quantity) ~ .fx-toast { bottom: calc(172px + env(safe-area-inset-bottom)); }
+.lotto.with-buy-bar .screen-body, .speetto.with-buy-bar .screen-body { padding-bottom: calc(180px + env(safe-area-inset-bottom)); }
+.scratch-now { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; font-size: 15px; color: var(--text); font-weight: 700; }
+.scratch-now input { width: 20px; height: 20px; margin: 0; accent-color: #7556c4; }
+
 /* Shared result modal (lotto draw, speetto result, tag evolution). */
 .result-dialog { display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 26px; }
 .result-dialog:not([open]) { display: none; }
@@ -126,6 +141,15 @@
 .speetto-result-symbols img { width: 92px; height: 92px; max-width: none; }
 .speetto-result-dialog.won h2 { color: #c9533e; }
 .speetto-result-dialog.lost h2 { color: #7c7383; }
+
+.speetto-results { margin: 0; padding: 0 12px; width: 100%; max-height: 45dvh; overflow-y: auto; background: #fff; border-radius: 18px; }
+.speetto-results li { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; color: #7c7383; font-size: 14px; }
+.speetto-results li + li { border-top: 1px solid #f3eee8; }
+.speetto-results strong { color: #c9533e; }
+.speetto-results .speetto-result-symbols { gap: 5px; }
+.speetto-results .speetto-result-symbols span { width: 36px; height: 36px; border-radius: 11px; }
+.speetto-results .speetto-result-symbols img { width: 44px; height: 44px; }
+.speetto-result-dialog > button { flex-shrink: 0; }
 
 /* Lotto history: one closed row per purchase day. */
 details.shop-history-group > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 44px; }

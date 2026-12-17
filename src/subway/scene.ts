@@ -34,12 +34,15 @@ export class SubwayScene {
   constructor(private canvas: HTMLCanvasElement, private course: SubwayCourse) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     try {
-      this.lightScene();
       const world = new Scenery(course, () => this.onPicture?.());
       this.scene.add(world.root);
       buildTrack(world);
-      if (course.route.underground) buildTunnel(world);
-      else buildLandscape(world);
+      if (course.route.underground) {
+        buildTunnel(world);
+        this.lightScene(null);
+      } else {
+        this.lightScene(buildLandscape(world));
+      }
       world.flush();
       this.train = buildTrain(course);
       const shade = painted(128, 512, ctx => {
@@ -66,7 +69,7 @@ export class SubwayScene {
     }
   }
 
-  private lightScene() {
+  private lightScene(water: MeshBasicMaterial | null) {
     const { id, underground } = this.course.route;
     const { sky, ground, sun, haze, density } = LIGHTING[id];
     this.scene.background = new Color(haze);
@@ -83,6 +86,7 @@ export class SubwayScene {
         if (this.disposed) return;
         texture.colorSpace = SRGBColorSpace;
         this.scene.background = texture;
+        if (water) water.opacity = 0.22;
         this.onPicture?.();
       });
     }

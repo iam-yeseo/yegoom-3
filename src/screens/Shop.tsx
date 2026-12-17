@@ -1,9 +1,9 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DAILY_FREE, LOTTO_RULES, SHOP_HISTORY_DAYS, SPEETTO_RULES } from "../../shared/balance";
 import { SHOP_OFF_MESSAGE } from "../../shared/game-switches";
-import type { LottoPurchaseInput, LottoTicket, ShopKind, ShopPayment, SpeettoPurchaseInput, SpeettoTicket } from "../../shared/types";
+import type { LottoTicket, ShopKind, ShopPayment, SpeettoTicket } from "../../shared/types";
 import { Gold, SectionTitle, Toolbar, art, artSrc } from "../components/UI";
-import { BuyBar, ResultDialog } from "../components/BuyBar";
+import { BuyBar, ResultDialog, useTicketQuantity } from "../components/BuyBar";
 import { usePurchaseConfirm } from "../components/PurchaseConfirm";
 import { ScratchTicket } from "../components/ScratchTicket";
 import { anim, confetti, reduced, shake, toast, tween, useCountUp } from "../motion";
@@ -41,13 +41,13 @@ function ShopNotice({ kind, error }: { kind?: ShopKind; error?: string }) {
  * gold only when none is left. A purchase still awaiting its receipt can only be
  * retried with the payment it was sent with; a pre-merge 'free' purchase
  * retries through the 이용권 button. */
-function PayButton({ price, tickets, available, busy, pending, gold, onPay }: {
-  price: number; tickets: number; available: boolean; busy: boolean; pending: ShopPayment | null; gold: number; onPay(payment: ShopPayment): void;
+function PayButton({ price, tickets, quantity, available, busy, pending, gold, onPay }: {
+  price: number; tickets: number; quantity: number; available: boolean; busy: boolean; pending: ShopPayment | null; gold: number; onPay(payment: ShopPayment): void;
 }) {
   const useTicket = pending ? pending !== "gold" : tickets > 0;
-  if (useTicket) return <button className="primary-button" aria-label={`이용권으로 사기 · 1장 · 보유 ${tickets}장`}
+  if (useTicket) return <button className="primary-button" aria-label={`이용권으로 사기 · ${quantity}장 · ${pending && !busy ? "구매 다시 확인" : `보유 ${tickets}장`}`}
     disabled={!available} onClick={() => onPay(pending === "free" ? "free" : "ticket")}>
-    {busy ? "구매 확인 중…" : <><span>이용권 1장 사용</span><small>보유 {tickets}장</small></>}</button>;
+    {busy ? "구매 확인 중…" : pending ? `이용권 ${quantity}장 구매 다시 확인` : <><span>이용권 {quantity}장 사용</span><small>보유 {tickets}장</small></>}</button>;
   return <button className="primary-button" aria-label={`골드로 사기 · ${price}G`}
     disabled={!available || !pending && gold < price} onClick={() => onPay("gold")}>
     {busy ? "구매 확인 중…" : `골드 ${price.toLocaleString("ko-KR")}G로 구매`}</button>;
@@ -205,7 +205,7 @@ export function Lotto({ onBack }: { gold?: number; onBack: () => void }) {
   const balls = useRef<HTMLDivElement>(null);
   const now = useServerNow(shop.serverTime);
   const round = shop.lotto;
-  const pending = shop.pending?.kind === "lotto" ? shop.pending.input as LottoPurchaseInput : null;
+  const pending = shop.pending?.kind === "lotto" ? shop.pending.input : null;
   const selected = pending?.numbers ?? picks;
   const target = round ? Date.parse(`${round.targetDrawDate}T${LOTTO_RULES.drawTime}+09:00`) : null;
   const left = target === null ? null : Math.max(0, Math.ceil((target - now) / 1000));
@@ -237,7 +237,8 @@ export function Lotto({ onBack }: { gold?: number; onBack: () => void }) {
     if (open) next.add(date); else next.delete(date);
     return next;
   })).current;
-  const frozen = busy || Boolean(shop.pending) || !shop.canPurchase;
+  const frozen = busy || Boolean(shop.pending) || !shop.canPurchase || shop.off.includes("lotto");
+  const { quantity, controls, reset } = useTicketQuantity(lottoTickets, pending, frozen || shop.loading);
   const full = selected.length === LOTTO_RULES.pickCount;
   function pickBall(button: HTMLElement, number: number, on: boolean) {
     if (frozen) return;
@@ -246,35 +247,42 @@ export function Lotto({ onBack }: { gold?: number; onBack: () => void }) {
     setPicks(previous => on ? previous.filter(value => value !== number) : [...previous, number]);
     setError("");
   }
+  function completeLine() {
+    const next = [...picks];
+    const remaining = Array.from({ length: LOTTO_RULES.maxNumber }, (_, i) => i + 1).filter(n => !picks.includes(n));
+    while (next.length < LOTTO_RULES.pickCount) next.push(remaining.splice(Math.floor(Math.random() * remaining.length), 1)[0]);
+    return next;
+  }
   function autoPick() {
     if (frozen) return;
-    const next = [...picks];
-    const added: number[] = [];
-    while (next.length < LOTTO_RULES.pickCount) {
-      const number = 1 + Math.floor(Math.random() * LOTTO_RULES.maxNumber);
-      if (!next.includes(number)) { next.push(number); added.push(number); }
-    }
+    const next = completeLine();
     setPicks(next);
-    added.forEach((number, i) => anim(balls.current?.children[number - 1], [{ scale: ".6" }, { scale: "1.18", offset: .6 }, { scale: "1" }], { dur: 340, delay: reduced() ? 0 : i * 140, fill: "none" }));
+    next.slice(picks.length).forEach((number, i) => anim(balls.current?.children[number - 1], [{ scale: ".6" }, { scale: "1.18", offset: .6 }, { scale: "1" }], { dur: 340, delay: reduced() ? 0 : i * 140, fill: "none" }));
     setError("");
   }
+  const available = Boolean(round) && shop.canPurchase && !shop.off.includes("lotto") && !busy && !shop.loading && (full || quantity > 1)
+    && (!expired || Boolean(pending)) && (!shop.pending || Boolean(pending));
   async function purchase(payment: ShopPayment) {
-    if (pendingClick.current || !shop.canPurchase || !full || shop.pending && !pending) return;
+    if (pendingClick.current || !available) return;
     pendingClick.current = true;
-    // A retry of an unconfirmed purchase never charges twice, so only a new one asks.
-    if (!pending && !(await ask({ title: "데일리 로또를 살까요?", cost: payment === "gold" ? `골드 ${LOTTO_RULES.price}G` : "이용권 1장",
-      detail: `고른 번호 ${[...picks].sort((a, b) => a - b).join(" · ")}` }))) { pendingClick.current = false; return; }
+    const numbers = pending?.numbers ?? completeLine().sort((a, b) => a - b);
+    if (!pending && !(await ask({
+      title: quantity > 1 ? `데일리 로또 ${quantity}장을 살까요?` : "데일리 로또를 살까요?",
+      cost: payment === "gold" ? `골드 ${LOTTO_RULES.price}G` : `이용권 ${quantity}장`,
+      detail: quantity > 1 ? <>첫 장 {numbers.join(" · ")}<br />나머지 {quantity - 1}장은 자동으로 골라요.</>
+        : `고른 번호 ${numbers.join(" · ")}`,
+    }))) { pendingClick.current = false; return; }
     setBusy(true);
     setError("");
     try {
-      const result = await shop.buyLotto(pending ?? { requestId: crypto.randomUUID(), numbers: [...picks].sort((a, b) => a - b), payment });
+      const result = await shop.buyLotto(pending ?? { requestId: crypto.randomUUID(), numbers, payment, ...(quantity > 1 && { quantity }) });
       setPicks([]);
+      reset();
       if (result.purchase) toggleDate(result.purchase.purchaseDate, true);
-      toast("데일리 로또를 샀어요");
+      toast(quantity > 1 ? `데일리 로또 ${quantity}장을 샀어요` : "데일리 로또를 샀어요");
     } catch (e) { setError(e instanceof Error ? e.message : "구매를 확인하지 못했어요. 같은 결제 버튼으로 다시 시도해 주세요."); }
     finally { pendingClick.current = false; setBusy(false); }
   }
-  const available = Boolean(round) && shop.canPurchase && !shop.off.includes("lotto") && !busy && !shop.loading && full && (!expired || Boolean(pending)) && (!shop.pending || Boolean(pending));
   return <div className="lotto with-buy-bar">
     <div className="lotto-hero">
       <Toolbar title="데일리 로또" onBack={onBack} gold={shop.gold} />
@@ -304,30 +312,44 @@ export function Lotto({ onBack }: { gold?: number; onBack: () => void }) {
         <table><thead><tr><th>일치</th><th>당첨금</th></tr></thead><tbody>{Object.entries(LOTTO_RULES.prizes).reverse().map(([matches, prize]) => <tr key={matches}><td>{matches}개</td><td>{prize.toLocaleString("ko-KR")}G</td></tr>)}</tbody></table>
       </details>
     </div>
-    <BuyBar label="데일리 로또 구매">
-      {!full && <p className="subtle-note">{LOTTO_RULES.pickCount - selected.length}개 더 골라주세요</p>}
+    <BuyBar label="데일리 로또 구매" controls={controls}>
+      {quantity > 1 ? <p className="subtle-note">{!selected.length ? "모두 자동으로 골라요" : "고른 번호는 첫 장에, 나머지는 자동으로"}</p> : !full && <p className="subtle-note">{LOTTO_RULES.pickCount - selected.length}개 더 골라주세요</p>}
       {full && shop.canPurchase && !pending && lottoTickets <= 0 && shop.gold < LOTTO_RULES.price && <p className="subtle-note">골드와 이용권이 부족해요.</p>}
-      <PayButton price={LOTTO_RULES.price} tickets={lottoTickets} available={available} busy={busy} pending={pending?.payment ?? null} gold={shop.gold} onPay={payment => void purchase(payment)} />
+      <PayButton quantity={quantity} price={LOTTO_RULES.price} tickets={lottoTickets} available={available} busy={busy} pending={pending?.payment ?? null} gold={shop.gold} onPay={payment => void purchase(payment)} />
     </BuyBar>
     {drawOpen && draw && <DrawDialog date={draw.date} numbers={draw.numbers} tickets={round?.tickets ?? []} onClose={() => setDrawOpen(false)} />}
     {confirmSheet}
   </div>;
 }
 
-/** The result of a ticket scratched just now. The prize itself was paid at purchase. */
-function SpeettoResultDialog({ ticket, onClose }: { ticket: SpeettoTicket; onClose: () => void }) {
-  const symbols = useRef<HTMLDivElement>(null);
-  const [prize, setPrize] = useState(reduced() ? ticket.prize : 0);
+function SpeettoSymbols({ ticket }: { ticket: SpeettoTicket }) {
+  return <div className="speetto-result-symbols">{ticket.cells.map((key, i) =>
+    <span key={i} style={{ background: art[key].tint }}><img className="character" src={artSrc(key)} alt={art[key].name} /></span>)}</div>;
+}
+
+/** Only the tickets opened together count towards this result, not earlier wins. */
+function SpeettoResultDialog({ tickets, onClose }: { tickets: SpeettoTicket[]; onClose: () => void }) {
+  const ticket = tickets[0];
+  const multiple = tickets.length > 1;
+  const wins = tickets.filter(entry => entry.won).length;
+  const total = tickets.reduce((sum, entry) => sum + entry.prize, 0);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [prize, setPrize] = useState(reduced() ? total : 0);
   useEffect(() => {
-    if (!ticket.won) return;
-    confetti(symbols.current, { spread: 140 });
-    return tween(0, ticket.prize, 900, value => setPrize(Math.round(value)));
-  }, [ticket.won, ticket.prize]);
-  return <ResultDialog label="스피또 결과" className={`speetto-result-dialog ${ticket.won ? "won" : "lost"}`} onClose={onClose}>
-    <small className="result-dialog-eyebrow">예굼 스피또 · No. {ticket.id.slice(-8)}</small>
-    <div className="speetto-result-symbols" ref={symbols}>{ticket.cells.map((key, i) => <span key={i} style={{ background: art[key].tint }}><img className="character" src={artSrc(key)} alt={art[key].name} /></span>)}</div>
-    <h2 role="status">{ticket.won ? `당첨! +${prize.toLocaleString("ko-KR")}G` : "아쉽지만 낙첨이에요"}</h2>
-    <p>{ticket.won ? "같은 캐릭터 3개! 당첨금은 구매할 때 이미 지갑에 들어갔어요." : "같은 캐릭터 3개가 모이지 않았어요. 다음 장을 긁어 봐요."}</p>
+    if (!total) return;
+    confetti(heading.current, { spread: 140 });
+    return tween(0, total, 900, value => setPrize(Math.round(value)));
+  }, [total]);
+  return <ResultDialog label="스피또 결과" className={`speetto-result-dialog ${wins ? "won" : "lost"}`} onClose={onClose}>
+    <small className="result-dialog-eyebrow">예굼 스피또 · {multiple ? `${tickets.length}장 중 ${wins}장 당첨` : `No. ${ticket.id.slice(-8)}`}</small>
+    {!multiple && <SpeettoSymbols ticket={ticket} />}
+    <h2 ref={heading} role="status">{wins ? `${multiple ? "총 당첨금" : "당첨!"} +${prize.toLocaleString("ko-KR")}G` : "아쉽지만 낙첨이에요"}</h2>
+    {multiple ? <ol className="speetto-results" aria-label="복권별 결과">
+      {tickets.map(entry => <li key={entry.id}>
+        <SpeettoSymbols ticket={entry} />
+        {entry.won ? <strong>+{entry.prize.toLocaleString("ko-KR")}G</strong> : <span>낙첨</span>}
+      </li>)}
+    </ol> : <p>{ticket.won ? "같은 캐릭터 3개! 당첨금은 구매할 때 이미 지갑에 들어갔어요." : "같은 캐릭터 3개가 모이지 않았어요. 다음 장을 긁어 봐요."}</p>}
     <button type="button" className="primary-button" autoFocus onClick={onClose}>확인</button>
   </ResultDialog>;
 }
@@ -336,7 +358,8 @@ export function Speetto({ onBack }: { gold?: number; onBack: () => void }) {
   const shop = useLoadShop("speetto");
   const shownGold = useCountUp(shop.gold);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [result, setResult] = useState<SpeettoTicket | null>(null);
+  const [result, setResult] = useState<SpeettoTicket[] | null>(null);
+  const [revealing, setRevealing] = useState(false);
   const resultTimer = useRef(0);
   const scratchCard = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
@@ -349,9 +372,12 @@ export function Speetto({ onBack }: { gold?: number; onBack: () => void }) {
   const loaded = shop.speetto?.tickets;
   const tickets = useMemo(() => (loaded ?? []).map(entry => entry.revealed || !scratched.has(entry.id) ? entry : { ...entry, revealed: true }), [loaded, scratched]);
   const prize = tickets.reduce((sum, entry) => sum + (entry.revealed ? entry.prize : 0), 0);
+  const covered = tickets.filter(entry => !entry.revealed);
   // The one I chose; otherwise the newest still covered, so nothing scratched is offered again.
-  const ticket = tickets.find(entry => entry.id === selectedId) ?? tickets.find(entry => !entry.revealed) ?? tickets[0];
-  const pending = shop.pending?.kind === "speetto" ? shop.pending.input as SpeettoPurchaseInput : null;
+  const ticket = tickets.find(entry => entry.id === selectedId) ?? covered[0] ?? tickets[0];
+  const pending = shop.pending?.kind === "speetto" ? shop.pending.input : null;
+  const available = Boolean(shop.speetto) && shop.canPurchase && !shop.off.includes("speetto") && !busy && !revealing && !shop.loading && (!shop.pending || Boolean(pending));
+  const { quantity, controls, reset } = useTicketQuantity(speettoTickets, pending, !available);
   useEffect(() => () => window.clearTimeout(resultTimer.current), []);
   function reveal(entry: SpeettoTicket) {
     if (entry.revealed) return;
@@ -362,40 +388,70 @@ export function Speetto({ onBack }: { gold?: number; onBack: () => void }) {
     void shop.revealSpeetto(entry.id);
     window.clearTimeout(resultTimer.current);
     // The symbols pop in first; the result follows in a modal.
-    resultTimer.current = window.setTimeout(() => setResult(entry), reduced() ? 0 : 1000);
+    resultTimer.current = window.setTimeout(() => setResult([entry]), reduced() ? 0 : 1000);
+  }
+  async function revealAll() {
+    if (revealing || !covered.length || pendingClick.current) return;
+    window.clearTimeout(resultTimer.current);
+    setRevealing(true);
+    setError("");
+    try {
+      const ids = covered.map(entry => entry.id);
+      await shop.revealSpeetto(ids);
+      setScratched(previous => new Set([...previous, ...ids]));
+      setSelectedId(ids[0]);
+      setResult(covered);
+    } catch (e) { setError(e instanceof Error ? e.message : "스피또를 긁지 못했어요. 다시 시도해 주세요."); }
+    finally { setRevealing(false); }
   }
   function select(id: string) {
     setSelectedId(id);
     requestAnimationFrame(() => scratchCard.current?.scrollIntoView({ behavior: reduced() ? "auto" : "smooth", block: "start" }));
   }
   async function purchase(payment: ShopPayment) {
-    if (pendingClick.current || !shop.canPurchase || shop.pending && !pending) return;
+    if (pendingClick.current || !available) return;
     pendingClick.current = true;
-    if (!pending && !(await ask({ title: "스피또를 살까요?", cost: payment === "gold" ? `골드 ${SPEETTO_RULES.price}G` : "이용권 1장" }))) { pendingClick.current = false; return; }
+    let scratchNow = quantity > 1;
+    if (!pending && !(await ask({
+      title: quantity > 1 ? `스피또 ${quantity}장을 살까요?` : "스피또를 살까요?",
+      cost: payment === "gold" ? `골드 ${SPEETTO_RULES.price}G` : `이용권 ${quantity}장`,
+      detail: quantity > 1 && <label className="scratch-now">
+        <input type="checkbox" defaultChecked onChange={event => { scratchNow = event.currentTarget.checked; }} />
+        구매한 {quantity}장 바로 긁기
+      </label>,
+    }))) { pendingClick.current = false; return; }
     setBusy(true);
     setError("");
     try {
-      const next = await shop.buySpeetto(pending ?? { requestId: crypto.randomUUID(), payment });
-      // A purchase confirmed after midnight is no longer among today's tickets
-      // (the list above), so its stored result is shown directly instead.
-      if (next.purchase && !next.speetto.tickets.some(entry => entry.id === next.purchase!.id)) {
-        setResult(next.purchase);
-        void shop.revealSpeetto(next.purchase.id);
-        toast("지난 구매 결과를 확인했어요");
+      const next = await shop.buySpeetto(pending ?? { requestId: crypto.randomUUID(), payment, ...(quantity > 1 && { quantity, reveal: scratchNow }) });
+      reset();
+      const first = next.purchase;
+      if (!first) return;
+      const purchased = next.purchases ?? [first];
+      // Yesterday's receipt can only be viewed here, outside today's history.
+      const past = !next.speetto.tickets.some(entry => entry.id === first.id);
+      if (!past) select(first.id);
+      if (past || purchased.every(entry => entry.revealed)) {
+        window.clearTimeout(resultTimer.current);
+        setResult(purchased);
+        const hidden = purchased.filter(entry => !entry.revealed);
+        if (hidden.length) void shop.revealSpeetto(hidden.map(entry => entry.id)).catch(() => {});
       } else {
-        if (next.purchase) select(next.purchase.id);
-        toast("스피또를 샀어요");
+        toast(quantity > 1 ? `스피또 ${quantity}장을 샀어요` : "스피또를 샀어요");
       }
     } catch (e) { setError(e instanceof Error ? e.message : "구매를 확인하지 못했어요. 같은 결제 버튼으로 다시 시도해 주세요."); }
     finally { pendingClick.current = false; setBusy(false); }
   }
-  const available = Boolean(shop.speetto) && shop.canPurchase && !shop.off.includes("speetto") && !busy && !shop.loading && (!shop.pending || Boolean(pending));
   return <div className="speetto with-buy-bar">
     <Toolbar title="스피또" onBack={onBack} gold={shownGold} />
     <p className="speetto-rule">같은 캐릭터 3개면 {SPEETTO_RULES.prize.toLocaleString("ko-KR")}G 당첨</p>
     <div className="screen-body stack">
       <InventoryCard kind="speetto" />
-      {ticket ? <div ref={scratchCard} className="scratch-ticket-slot"><ScratchTicket key={ticket.id} ticket={ticket} revealed={ticket.revealed} onReveal={() => reveal(ticket)} /></div> : !shop.loading && <section className="card empty-state"><h2>오늘의 행운을 긁어볼까요?</h2><p>골드나 이용권으로 스피또를 구매해 주세요.</p></section>}
+      {ticket ? <div ref={scratchCard} className="scratch-ticket-slot" inert={revealing}><ScratchTicket key={ticket.id} ticket={ticket} revealed={ticket.revealed} onReveal={() => reveal(ticket)} /></div> : !shop.loading && <section className="card empty-state"><h2>오늘의 행운을 긁어볼까요?</h2><p>골드나 이용권으로 스피또를 구매해 주세요.</p></section>}
+      {(covered.length > 1 || covered.length === 1 && ticket?.revealed) &&
+        <button className="secondary-button" disabled={revealing || busy || shop.loading} onClick={() => void revealAll()}>
+          {revealing ? "긁는 중…" : `남은 ${covered.length}장 모두 긁기`}
+        </button>}
       <p className="subtle-note">당첨 확률 {SPEETTO_RULES.winPercent}% · 당첨금은 구매할 때 바로 받아요. 긁다가 나가도 지급은 유지돼요.</p>
       <ShopNotice kind="speetto" error={error} />
       <section className="card speetto-history shop-ticket-history" aria-label="오늘의 스피또">
@@ -412,11 +468,11 @@ export function Speetto({ onBack }: { gold?: number; onBack: () => void }) {
         <p className="subtle-note shop-history-note">오늘 산 표만 보여요</p>
       </section>
     </div>
-    <BuyBar label="스피또 구매">
+    <BuyBar label="스피또 구매" controls={controls}>
       {shop.canPurchase && !pending && speettoTickets <= 0 && shop.gold < SPEETTO_RULES.price && <p className="subtle-note">골드와 이용권이 부족해요.</p>}
-      <PayButton price={SPEETTO_RULES.price} tickets={speettoTickets} available={available} busy={busy} pending={pending?.payment ?? null} gold={shop.gold} onPay={payment => void purchase(payment)} />
+      <PayButton quantity={quantity} price={SPEETTO_RULES.price} tickets={speettoTickets} available={available} busy={busy} pending={pending?.payment ?? null} gold={shop.gold} onPay={payment => void purchase(payment)} />
     </BuyBar>
-    {result && <SpeettoResultDialog ticket={result} onClose={() => setResult(null)} />}
+    {result && <SpeettoResultDialog tickets={result} onClose={() => setResult(null)} />}
     {confirmSheet}
   </div>;
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ATTENDANCE_RULES, CATCHMIND_RULES, LOTTO_RULES, NICKNAME_TAG_RULES, SPEETTO_RULES } from '../shared/balance';
+import { ATTENDANCE_RULES, CATCHMIND_RULES, LOTTO_RULES, MAX_TICKET_BATCH, NICKNAME_TAG_RULES, SPEETTO_RULES } from '../shared/balance';
 import { createShopPreview } from '../src/shop-preview';
 import { advanceNoticeOffset, hasSeenLotto, lottoSeenKey, markLottoSeen, markViewedLottoDraw, nextKstMidnight, noticeDate } from '../src/lotto-notice';
 
@@ -73,6 +73,133 @@ describe('shop preview draw and recent purchase rules', () => {
     expect(preview.read('lotto').lotto.tickets.map(ticket => ticket.purchaseDate)).toEqual(['2026-11-04', '2026-11-03']);
     expect(preview.read().gold).toBe(10000);
     expect(preview.ledger).toEqual([]);
+  });
+});
+
+describe('preview ticket batches', () => {
+  beforeEach(setupClock);
+
+  it('keeps the first lotto line, adds distinct automatic lines and replays the whole draw', () => {
+    const preview = createShopPreview(0);
+    // Exercise a repeated candidate including a collision with the supplied line.
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const input = { requestId: 'lotto-batch', payment: 'ticket' as const, quantity: 5, numbers: [5, 4, 3, 2, 1] };
+    const result = preview.buyLotto(input);
+    expect(result.purchase).toEqual(result.purchases![0]);
+    expect(result.purchase?.numbers).toEqual([1, 2, 3, 4, 5]);
+    expect(new Set(result.purchases!.map(ticket => ticket.numbers.join(','))).size).toBe(input.quantity);
+    expect(result.purchases!.map(ticket => ticket.payment)).toEqual(['free', 'free', 'free', 'ticket', 'ticket']);
+    expect(result).toMatchObject({ gold: 0, free: { lotto: 0 }, inventory: { lottoTickets: 0 } });
+    expect(preview.buyLotto(input)).toEqual(result);
+    expect(() => preview.buyLotto({ ...input, quantity: 4 })).toThrow('다른 구매');
+    at('2026-11-04T17:30:00+09:00');
+    const settled = preview.buyLotto(input);
+    expect(settled.purchases!.every(ticket => ticket.drawDate === '2026-11-04' && ticket.prize !== null)).toBe(true);
+    expect(preview.lottoNotice()).toMatchObject({ tickets: input.quantity, prize: settled.gold });
+  });
+
+  it('spends kuji rewards after daily tickets, immediately scratching just the new batch and paying each win once', () => {
+    const preview = createShopPreview(100000);
+    const { boardId, cells } = preview.read('kuji').kuji;
+    const positions = cells.filter(cell => !cell.buyerId).map(cell => cell.position);
+    const kuji = preview.buyKuji({ requestId: 'kuji-board', boardId, positions });
+    expect(kuji.purchase!.reward.speettoTickets).toBeGreaterThan(0);
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const earlier = preview.buySpeetto({ requestId: 'earlier', payment: 'ticket' });
+    const input = { requestId: 'open-now', payment: 'ticket' as const, quantity: 5, reveal: true };
+    const result = preview.buySpeetto(input);
+    expect(result.inventory.speettoTickets).toBe(kuji.inventory.speettoTickets - 3);
+    expect(result.free?.speetto).toBe(0);
+    expect(result.purchases).toHaveLength(input.quantity);
+    expect(result.purchases!.every(ticket => ticket.revealed && ticket.cost === 0)).toBe(true);
+    expect(result.speetto.tickets.filter(ticket => !ticket.revealed)).toEqual([earlier.purchase]);
+    expect(result.gold).toBe(earlier.gold + input.quantity * SPEETTO_RULES.prize);
+    expect(() => preview.buySpeetto({ ...input, reveal: false })).toThrow('다른 구매');
+    at('2026-11-05T00:00:00+09:00');
+    expect(preview.buySpeetto(input)).toMatchObject({ purchases: result.purchases, gold: result.gold, speetto: { tickets: [] } });
+  });
+
+  it('scratches a selection atomically without paying again', () => {
+    const preview = createShopPreview(0);
+    const result = preview.buySpeetto({ requestId: 'scratch-later', payment: 'ticket', quantity: 3 });
+    const ids = result.purchases!.map(ticket => ticket.id);
+    expect(() => preview.revealSpeetto([ids[0], 'unknown'])).toThrow();
+    expect(preview.read('speetto').speetto.tickets.every(ticket => !ticket.revealed)).toBe(true);
+    preview.revealSpeetto(ids[0]);
+    preview.revealSpeetto(ids);
+    expect(preview.read('speetto').speetto.tickets.every(ticket => ticket.revealed)).toBe(true);
+    expect(preview.read().gold).toBe(result.gold);
+  });
+
+  it('rejects unfunded or invalid batches without consuming any tickets or falling back to gold', () => {
+    const preview = createShopPreview(100000);
+    const before = preview.read();
+    for (const quantity of [0, 1.5, 6, MAX_TICKET_BATCH + 1]) {
+      expect(() => preview.buyLotto({ requestId: 'invalid', payment: 'ticket', numbers, quantity })).toThrow();
+      expect(() => preview.buySpeetto({ requestId: 'invalid', payment: 'ticket', quantity, reveal: true })).toThrow();
+    }
+    expect(() => preview.buySpeetto({ requestId: 'gold', payment: 'gold', quantity: 2 })).toThrow();
+    expect(() => preview.buyLotto({ requestId: 'free', payment: 'free', numbers, quantity: 2 })).toThrow();
+    expect(preview.read()).toEqual(before);
+    expect(preview.read('speetto').speetto.tickets).toHaveLength(0);
+    expect(preview.read('lotto').lotto.tickets).toHaveLength(1); // Only the sample from yesterday.
+  });
+});
+
+describe('preview nickname tag batches', () => {
+  beforeEach(setupClock);
+
+  it('returns each draw in order, spends daily tickets first and replays without charging again', () => {
+    const preview = createShopPreview(0);
+    const first = preview.drawTag({ requestId: 'first-tag', free: true });
+    expect(first.draw?.payment).toBe('free');
+    expect(first.draws).toBeUndefined();
+    const input = { requestId: 'remaining-tags', quantity: 4 };
+    const result = preview.drawTag(input);
+    expect(result.draw).toEqual(result.draws![0]);
+    expect(result.draws!.map(tag => tag.payment)).toEqual(['free', 'free', 'ticket', 'ticket']);
+    expect(new Set(result.draws!.map(tag => tag.id)).size).toBe(4);
+    expect(result).toMatchObject({ gold: 0, free: { tag: 0 }, inventory: { tagTickets: NICKNAME_TAG_RULES.welcomeTickets - 2 }, tags: { drawsToday: 5 } });
+    expect(preview.drawTag(input)).toEqual(result);
+    expect(() => preview.drawTag({ ...input, quantity: 3 })).toThrow('다른 구매');
+    preview.discardTag(result.draw!.id);
+    expect(() => preview.drawTag({ requestId: 'sixth-tag' })).toThrow('하루');
+    at('2026-11-05T00:00:00+09:00');
+    const replay = preview.drawTag(input);
+    expect(replay.draws).toEqual(result.draws);
+    expect(replay.tags.tags).toHaveLength(4);
+    expect(replay.tags.drawsToday).toBe(0);
+  });
+
+  it('rejects invalid and over-limit batches without partially drawing', () => {
+    const preview = createShopPreview(1000);
+    preview.drawTag({ requestId: 'tag-pair', quantity: 2 });
+    const before = preview.read('tag');
+    for (const quantity of [0, -1, 1.5, 4, 6]) {
+      expect(() => preview.drawTag({ requestId: 'invalid', quantity })).toThrow();
+    }
+    expect(() => preview.drawTag({ requestId: 'invalid', free: true, quantity: 2 })).toThrow();
+    expect(preview.read('tag')).toEqual(before);
+  });
+
+  it('never falls back to gold for a specified quantity, including one ticket', () => {
+    const preview = createShopPreview(NICKNAME_TAG_RULES.price);
+    preview.drawTag({ requestId: 'day-one', quantity: 5 });
+    at('2026-11-05T09:00:00+09:00');
+    preview.drawTag({ requestId: 'day-two', quantity: 5 });
+    at('2026-11-06T09:00:00+09:00');
+    const before = preview.read('tag');
+    expect(() => preview.drawTag({ requestId: 'short', quantity: 5 })).toThrow('부족');
+    expect(preview.read('tag')).toEqual(before);
+    const spent = preview.drawTag({ requestId: 'day-three', quantity: 4 });
+    expect(spent.inventory.tagTickets).toBe(0);
+    expect(() => preview.drawTag({ requestId: 'last', quantity: 1 })).toThrow('부족');
+    expect(preview.ledger).toEqual([]);
+    const paid = preview.drawTag({ requestId: 'last' });
+    expect(paid).toMatchObject({ gold: 0, draw: { payment: 'gold' }, tags: { drawsToday: 5 } });
+    expect(() => preview.drawTag({ requestId: 'last', quantity: 1 })).toThrow('다른 구매');
+    expect(preview.drawTag({ requestId: 'last' })).toEqual(paid);
+    expect(preview.ledger).toHaveLength(1);
   });
 });
 
