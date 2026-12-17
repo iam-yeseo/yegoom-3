@@ -6,8 +6,9 @@ import { openSheet } from "../motion";
  * it stays in reach however far the page is scrolled. It is rendered outside
  * the screen container: a screen transition transforms that container, and a
  * transformed ancestor would un-pin a fixed child. */
-export function BuyBar({ children, label }: { children: ReactNode; label: string }) {
+export function BuyBar({ children, label, controls }: { children: ReactNode; label: string; controls?: ReactNode }) {
   return createPortal(<div className="shop-buy-bar" role="group" aria-label={label}>
+    {controls}
     <div className="shop-purchase-actions">{children}</div>
   </div>, document.body);
 }

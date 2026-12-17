@@ -219,6 +219,7 @@ export const KUJI_RULES = {
     { grade: 'H', count: 38, score: 0, gold: 0, lottoTickets: 0, speettoTickets: 1 },
   ],
 } as const;
+export const MAX_TICKET_BATCH = 50;
 export const LOTTO_RULES = {
   price: 500, maxNumber: 25, pickCount: 5, drawTime: '17:30:00',
   prizes: { 5: 5000, 4: 3000, 3: 1000, 2: 500 },
