@@ -17,6 +17,29 @@
 
 ---
 
+## 2026-12-17 21:45 KST · Claude · claude/jolly-knuth-ywyisy
+
+**바뀐 것**
+
+- 〈야추다이스〉와 〈야추다이스 싱글〉에 ElevenLabs 배경음악·효과음을 넣었다. 사용자에게 후보(곡 4개, 효과음 26개)를 먼저 들려주고 고른 것만 썼다. 같이 하기는 116BPM 칼립소 팝, 혼자 하기는 92BPM 보사노바이고 효과음은 굴리기·고정·기록·0점·보너스·야추·내 차례·게임 끝 여덟 개다. 파일은 `public/yacht/audio/`에 있다.
+- `scripts/prepare-yacht-audio.sh`로 원본을 다듬는다(곡은 `make-music-loop.py`, 효과음은 자르기·음량 맞춤·리미터). 금고 스크립트처럼 `while read` 안에서 ffmpeg를 돌리면 표준입력을 먹어 두 번째 줄부터 깨져서 `-nostdin`을 붙였다. 금고 스크립트(`prepare-vault-audio.sh`)에도 같은 문제가 있을 수 있는데 이번에는 고치지 않았다.
+- `src/yacht-audio.ts`(`useYachtSound`)를 금고 털기 방식으로 만들었다. 첫 조작에서 AudioContext를 만들고, 배경음악·효과음 끄기를 `yegoom:yacht:mute:*`에 저장하며 두 모드가 같이 쓴다. 보너스·야추·게임 끝에서는 배경음악을 잠시 줄인다. `src/screens/Yacht.tsx`의 툴바 오른쪽에 두 버튼을 넣었다. 320px에서 제목이 잘리지 않게 아이콘 폭을 줄였다(`src/yacht.css`).
+- 소리 시점: 내 굴리기·싱글 시작·고정은 누르는 즉시, 기록은 서버 응답 뒤(0점이면 `zero`, 보너스를 처음 넘기면 `bonus`를 0.22초 뒤에 이어서)에 낸다. `turn`은 폴링으로 다른 사람에게서 내 차례가 넘어왔을 때만 내고, 내 시작·이어받기는 제외한다. `yacht`·`end`는 Board 상태가 바뀔 때 모두에게 들린다.
+- 12월 17일 공지에 항목 하나를 더했고 `docs/sound-sources.md`에 출처·generation_id·변환 방법을 적었다. ElevenLabs 크레딧은 약 1,250을 썼다(곡 1,200, 효과음 약 50).
+
+**확인**
+
+- `tsc --noEmit`, `npm run build`, `git diff --check` 통과.
+- 새 Playwright `yacht-audio.spec.ts` 3개(같이 하기 한 판 전체의 소리 순서와 퇴장 시 정지, 싱글 전용 곡과 설정 기억, 음원 전부 실패해도 진행)와 기존 `yacht.spec.ts`·`yacht-single.spec.ts` 6개 통과. 이 환경에서는 `CHROMIUM_PATH=/opt/pw-browsers/chromium`이 필요했다.
+- Vitest 야추 4개 파일 33개와 `integration.test.ts`의 공지 테스트 9개 통과. 전체 Vitest와 전체 Playwright는 돌리지 않았다.
+- 320·390px 툴바 캡처 확인. 실제 소리는 사람이 들어 보지 않았고, 음량(`gain`)은 측정값과 금고 털기 기준으로 맞췄다.
+
+**남은 일·주의**
+
+- 휴대폰에서 실제로 들어 보고 음량이 크거나 작으면 `src/yacht-audio.ts`의 `gains`와 `tracks` 값을 조정한다.
+- 다른 사람의 굴림·기록에는 소리를 내지 않는다. 원하면 폴링 결과에서 굴림 횟수 변화를 보고 작게 내도록 확장할 수 있다.
+- 배포·운영 DB·구글 시트 변경은 없다.
+
 ## 2026-12-17 16:29 KST · Codex · feat/vault-balance-fine
 
 **바뀐 것**
