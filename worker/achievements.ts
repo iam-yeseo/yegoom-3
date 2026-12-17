@@ -329,7 +329,7 @@ export function achievementScopesFor(pathname: string): readonly AchievementScop
   if (exact[pathname]) return exact[pathname];
   const prefixes: [string, readonly AchievementScope[]][] = [
     ['/api/games/', ['prediction']], ['/api/catchmind/', ['catchmind']], ['/api/claw/', ['claw']],
-    ['/api/freethrow/', ['freethrow']], ['/api/subway/', ['subway']], ['/api/santa/', []], ['/api/arcade/', []], ['/api/bingo', []], ['/api/toilet', []], ['/api/yacht/', []],
+    ['/api/freethrow/', ['freethrow']], ['/api/subway/', ['subway']], ['/api/santa/', []], ['/api/arcade/', []], ['/api/bingo', []], ['/api/toilet', []], ['/api/yacht/', []], ['/api/yacht-single/', []],
   ];
   return prefixes.find(([prefix]) => pathname.startsWith(prefix))?.[1] ?? ACHIEVEMENT_SCOPES;
 }

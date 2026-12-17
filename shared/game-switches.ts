@@ -15,6 +15,7 @@ export const SWITCH_GAMES = [
   { id: 'freethrow', name: '자유투 익스트림' },
   { id: 'curling', name: '컬링' },
   { id: 'penalty', name: '승부차기' },
+  { id: 'yacht-single', name: '야추다이스 싱글' },
 ] as const;
 export type SwitchGame = typeof SWITCH_GAMES[number]['id'];
 // What the shop sells. Each has the same on/off switch, kept on the shop tab.
@@ -43,7 +44,7 @@ export const SHOP_OFF_MESSAGE = '지금은 판매를 쉬고 있어요. 다시 �
 
 /** The game an API path or a screen path (`/play/<game>`) belongs to. */
 export function switchGameForPath(pathname: string): SwitchGame | null {
-  const game = /^\/(?:api|play)\/(?:arcade\/|shop\/)?([a-z]+)(?:\/|$)/.exec(pathname)?.[1];
+  const game = /^\/(?:api|play)\/(?:arcade\/|shop\/)?([a-z-]+)(?:\/|$)/.exec(pathname)?.[1];
   return isSwitchGame(game) ? game : null;
 }
 /** The shop product an API path (`/api/shop/<product>`) or a shop screen (`/shop/<product>`) belongs to. */

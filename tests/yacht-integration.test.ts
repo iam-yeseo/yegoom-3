@@ -10,6 +10,7 @@ import { readAdminChanges } from '../worker/game-settings';
 import { readNotifications } from '../worker/notifications';
 import { readGameSwitches, saveGameSwitch } from '../worker/game-switches';
 import { yachtRoute } from '../worker/yacht';
+import { yachtSingleRoute } from '../worker/yacht-single';
 
 type Database = Awaited<ReturnType<Miniflare['getD1Database']>>;
 let mf: Miniflare;
@@ -53,8 +54,9 @@ beforeEach(async () => {
   await db.batch([
     db.prepare('UPDATE yacht_state SET game_json = NULL, version = version + 1'),
     db.prepare('DELETE FROM notifications'),
-    db.prepare("DELETE FROM admin_changes WHERE target = 'switch:yacht'"),
-    db.prepare("DELETE FROM game_switches WHERE game_id = 'yacht'"),
+    db.prepare("DELETE FROM admin_changes WHERE target IN ('switch:yacht', 'switch:yacht-single')"),
+    db.prepare("DELETE FROM game_switches WHERE game_id IN ('yacht', 'yacht-single')"),
+    db.prepare('DELETE FROM yacht_single_state'),
     db.prepare('UPDATE users SET active = 1'),
     db.prepare('INSERT OR REPLACE INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)')
       .bind(admin.sessionHash, admin.id, Date.now() + 86_400_000, Date.now()),
@@ -278,5 +280,147 @@ describe('야추다이스 in D1', () => {
     expect(ended.seats[1]).toMatchObject({ inactive: true, card: { yacht: 50 } });
     expect(yachtResults(ended).map(entry => entry.userId)).toEqual(['min', 'yeseo']);
     expect((await scores(game.id)).map(row => row.user_id)).toEqual(['min', 'yeseo']);
+  });
+});
+
+describe('야추다이스 싱글 in D1', () => {
+  // Each scenario gets its own timestamps because the ledger is append-only.
+  const solo = (user: string, now: Date) => ({
+    read: async () => (await yachtSingleRoute(d1(), actor(user), undefined, 'GET', undefined, now)).yacht,
+    act: async (action: string, state: YachtState, input: Record<string, unknown> = {}, face = 6) =>
+      (await yachtSingleRoute(d1(), actor(user), action, 'POST', { version: state.version, ...input }, now, () => face)).yacht,
+  });
+  const entries = async (now: Date) => (await db.prepare(`SELECT user_id, currency, amount, reference FROM ledger
+    WHERE created_at = ? ORDER BY user_id`).bind(now.toISOString()).all()).results;
+  const reward = (user: string, date: string) => ({
+    user_id: user, currency: 'gold', amount: 100, reference: `yacht-single:${user}:${date}:gold`,
+  });
+  const complete = async (player: ReturnType<typeof solo>, face: number) => {
+    let state = await player.act('start', await player.read(), {}, face);
+    for (const category of YACHT_CATEGORIES) {
+      if (!state.game!.rolls) state = await player.act('roll', state, {}, face);
+      state = await player.act('score', state, { category });
+    }
+    return state;
+  };
+
+  it('starts once with server dice, keeps cards private and pays each player independently', async () => {
+    const now = new Date('2026-11-24T11:00:00+09:00');
+    const min = solo('min', now), siwon = solo('siwon', now);
+    const shared = await start();
+    const idle = await min.read();
+    expect(idle).toMatchObject({ game: null, single: { best: null, rewardDate: null } });
+    expect(await entries(now)).toEqual([]);
+    await expect(yachtSingleRoute(d1(), actor('min'), 'start', 'POST', {}, now)).rejects.toMatchObject({ code: 'CHANGED' });
+    const play = () => min.act('start', idle, { players: ['siwon'], dice: [1, 1, 1, 1, 1] });
+    const attempts = await Promise.allSettled([play(), play()]);
+    expect(attempts.filter(entry => entry.status === 'fulfilled')).toHaveLength(1);
+    expect(attempts.find(entry => entry.status === 'rejected')?.reason).toMatchObject({ code: 'CHANGED' });
+    const first = await min.read();
+    expect(first.game).toMatchObject({ rolls: 1, dice: [6, 6, 6, 6, 6], turnId: 'min', controllerId: 'min' });
+    expect(first.game!.seats.map(seat => seat.player.id)).toEqual(['min']);
+    expect(first.players.map(player => player.id)).toEqual(['min']);
+    await expect(min.act('start', first)).rejects.toMatchObject({ code: 'GAME_ACTIVE' });
+    await expect(min.act('takeover', first)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(min.act('score', first, { category: '__proto__' })).rejects.toMatchObject({ code: 'INVALID_MOVE' });
+    const held = await min.act('hold', first, { index: 1 });
+    const rolled = await min.act('roll', held, {}, 3);
+    expect(held.single?.leaders).toBeUndefined();
+    expect(rolled.single?.leaders).toBeUndefined();
+    expect(rolled.game!.dice).toEqual([3, 6, 3, 3, 3]);
+    const scored = await min.act('score', rolled, { category: 'fourKind', score: 500, for: 'siwon' });
+    expect(scored.game).toMatchObject({ round: 2, rolls: 0, lastScore: { by: 'min', for: 'min', score: 18 } });
+    const other = await siwon.read();
+    expect(other).toMatchObject({ game: null, single: { best: null, rewardDate: null } });
+    await siwon.act('start', other);
+    expect(scored.single?.leaders).toBeUndefined();
+    expect(await min.read()).toEqual({ ...scored, single: { ...scored.single, leaders: [] } });
+    expect(await read()).toEqual(shared);
+    expect(await entries(now)).toEqual([reward('min', '2026-11-24'), reward('siwon', '2026-11-24')]);
+  });
+
+  it('credits a resumed game at the first successful roll after KST midnight', async () => {
+    const before = new Date('2026-11-25T23:49:59+09:00'), midnight = new Date('2026-11-26T00:00:00+09:00');
+    const yesterday = solo('min', before), today = solo('min', midnight);
+    const first = await yesterday.act('start', await yesterday.read());
+    expect(await entries(before)).toEqual([reward('min', '2026-11-25')]);
+    await expect(solo('min', new Date('2026-11-25T23:50:00+09:00')).act('roll', first)).rejects.toMatchObject({ code: 'PLAY_CLOSED' });
+    expect(first.single?.leaders).toBeUndefined();
+    expect(await today.read()).toEqual({ ...first, single: { ...first.single, leaders: [] } });
+    const held = await today.act('hold', first, { index: 0 });
+    const scored = await today.act('score', held, { category: 'sixes' });
+    await expect(today.act('roll', held)).rejects.toMatchObject({ code: 'CHANGED' });
+    expect(scored.single?.rewardDate).toBe('2026-11-25');
+    expect(await entries(midnight)).toEqual([]);
+    const attempts = await Promise.allSettled([today.act('roll', scored), today.act('roll', scored)]);
+    expect(attempts.filter(entry => entry.status === 'fulfilled')).toHaveLength(1);
+    const next = await today.read();
+    expect(next.single?.rewardDate).toBe('2026-11-26');
+    expect(next.game?.rolls).toBe(1);
+    await today.act('roll', next);
+    expect(await entries(midnight)).toEqual([reward('min', '2026-11-26')]);
+  });
+
+  it('keeps the best and last card across replays without ranking points, extra gold or turn notifications', async () => {
+    const now = new Date('2026-11-27T12:00:00+09:00');
+    const player = solo('yeseo', now);
+    for (const face of [6, 1]) {
+      const state = await complete(player, face);
+      expect(state.game).toMatchObject({ status: 'ended', round: 12, turnId: null, controllerId: null });
+      expect(state.game!.seats[0]!.card.choice).toBe(face * 5);
+      expect(state.single).toEqual({ best: 170, rewardDate: '2026-11-27', leaders: [{ player: state.players[0], best: 170, rank: 1 }] });
+      expect(await player.read()).toEqual(state);
+    }
+    expect(await entries(now)).toEqual([reward('yeseo', '2026-11-27')]);
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM notifications').first('n')).toBe(0);
+  });
+
+  it('shares only active players’ completed best scores, with tied places and private cards and rewards', async () => {
+    const now = new Date('2026-11-30T12:00:00+09:00');
+    const min = solo('min', now), siwon = solo('siwon', now), yeseo = solo('yeseo', now);
+    const idle = await yeseo.read();
+    const first = await complete(min, 6);
+    const tied = await complete(siwon, 6);
+    const top = [first, tied].map(state => ({ player: state.players[0], best: 170, rank: 1 }));
+    expect(await yeseo.read()).toEqual({ ...idle, single: { best: null, rewardDate: null, leaders: top } });
+
+    const third = await complete(yeseo, 1);
+    expect(third.single?.leaders).toEqual([...top, { player: idle.players[0], best: 70, rank: 3 }]);
+    expect(await yeseo.read()).toEqual(third);
+
+    await db.prepare("UPDATE users SET active = 0 WHERE id = 'siwon'").run();
+    const leaders = [top[0], { player: idle.players[0], best: 70, rank: 2 }];
+    expect((await yeseo.read()).single?.leaders).toEqual(leaders);
+    expect(await solo('admin', now).read()).toMatchObject({
+      game: null, players: [], single: { best: null, rewardDate: null, leaders },
+    });
+    expect(await entries(now)).toEqual(['min', 'siwon', 'yeseo'].map(user => reward(user, '2026-11-30')));
+  });
+
+  it('rejects admins, inactive users and paused play without affecting multiplayer', async () => {
+    const now = new Date('2026-11-28T10:00:00+09:00');
+    const player = solo('min', now);
+    const idle = await player.read();
+    await expect(solo('admin', now).act('start', idle)).rejects.toMatchObject({ code: 'CANNOT_PLAY' });
+    await db.prepare("UPDATE users SET active = 0 WHERE id = 'siwon'").run();
+    await expect(solo('siwon', now).act('start', idle)).rejects.toMatchObject({ code: 'CANNOT_PLAY' });
+    await saveGameSwitch(d1(), admin, 'yacht-single', { enabled: false }, now);
+    expect((await player.read()).enabled).toBe(false);
+    await expect(player.act('start', idle)).rejects.toMatchObject({ code: 'GAME_PAUSED' });
+    expect((await read()).enabled).toBe(true);
+    expect(await entries(now)).toEqual([]);
+  });
+
+  it('rolls back the opening dice if the first-play credit fails', async () => {
+    const now = new Date('2026-11-29T14:00:00+09:00');
+    const player = solo('min', now);
+    const idle = await player.read();
+    await db.prepare(`CREATE TRIGGER fail_credit BEFORE INSERT ON ledger
+      BEGIN SELECT RAISE(ABORT, 'fixture'); END`).run();
+    try { await expect(player.act('start', idle)).rejects.toThrow(); }
+    finally { await db.prepare('DROP TRIGGER fail_credit').run(); }
+    expect(await player.read()).toEqual(idle);
+    await player.act('start', idle);
+    expect(await entries(now)).toEqual([reward('min', '2026-11-29')]);
   });
 });

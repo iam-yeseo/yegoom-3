@@ -6,7 +6,8 @@ describe('game on/off switches', () => {
   it('lists every game once, with the name the home screen shows', () => {
     expect(new Set(SWITCH_GAMES.map(game => game.id)).size).toBe(SWITCH_GAMES.length);
     expect(SWITCH_GAMES.map(game => game.id)).toEqual(
-      ['catchmind', 'vault', 'bingo', 'yacht', 'toilet', 'kuji', 'bungeo', 'santa', 'subway', 'mystery', 'claw', 'freethrow', 'curling', 'penalty']);
+      ['catchmind', 'vault', 'bingo', 'yacht', 'toilet', 'kuji', 'bungeo', 'santa', 'subway', 'mystery', 'claw', 'freethrow', 'curling', 'penalty', 'yacht-single']);
+    expect(switchGameName('yacht-single')).toBe('야추다이스 싱글');
     expect(switchGameName('subway')).toBe('초속 0cm');
     expect(switchGameName('bungeo')).toBe('[실험실] 붕어빵 타이쿤');
     // The prediction games keep their own dated switch; the shop and the market are not games here.
@@ -19,6 +20,7 @@ describe('game on/off switches', () => {
       ['/api/arcade/curling/sets', 'curling'], ['/api/arcade/penalty', 'penalty'], ['/api/shop/kuji', 'kuji'],
       ['/api/vault/enter', 'vault'], ['/api/mystery/runs', 'mystery'], ['/play/toilet', 'toilet'], ['/play/vault/2026-12-21:1', 'vault'],
       ['/api/yacht/roll', 'yacht'], ['/play/yacht', 'yacht'],
+      ['/api/yacht-single/roll', 'yacht-single'], ['/play/yacht-single', 'yacht-single'],
       ['/api/bungeo', 'bungeo'], ['/play/bungeo', 'bungeo'],
     ] as const) expect(switchGameForPath(path), path).toBe(game);
     for (const path of ['/api/shop/lotto', '/api/shop', '/api/games/wake/predict', '/api/stock/trade', '/api/admin/game-switches/claw',
@@ -30,10 +32,12 @@ describe('game on/off switches', () => {
     expect(blockedWhileOff('/api/bingo/create', 'POST')).toBe('bingo');
     expect(blockedWhileOff('/api/bingo/item', 'POST')).toBe('bingo');
     expect(blockedWhileOff('/api/yacht/takeover', 'POST')).toBe('yacht');
+    expect(blockedWhileOff('/api/yacht-single/start', 'POST')).toBe('yacht-single');
+    expect(blockedWhileOff('/api/yacht-single/roll', 'POST')).toBe('yacht-single');
     expect(blockedWhileOff('/api/mystery/runs', 'POST')).toBe('mystery');
     expect(blockedWhileOff('/api/bungeo', 'POST')).toBe('bungeo');
     for (const [path, method] of [
-      ['/api/bungeo', 'GET'],
+      ['/api/bungeo', 'GET'], ['/api/yacht-single', 'GET'],
       ['/api/freethrow', 'GET'], ['/api/vault', 'GET'], ['/api/bingo', 'HEAD'],
       ['/api/freethrow/finish', 'POST'], ['/api/santa/finish', 'POST'], ['/api/subway/finish', 'POST'], ['/api/arcade/curling/finish', 'POST'],
       ['/api/mystery/actions', 'POST'], ['/api/mystery/keep', 'POST'], ['/play/claw', 'POST'],

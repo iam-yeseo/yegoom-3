@@ -20,6 +20,7 @@ import { MysteryError, actMystery, getMysterySeason, getMysteryState, keepMyster
 import { ArcadeError, finishArcadeSet, getArcadeState, getArcadeSummaries, startArcadeSet } from './arcade';
 import { BingoError, bingoRoute, readAdminBingoConfig, readBingoSummary, saveAdminBingoConfig } from './bingo';
 import { openaiBingoWords } from './bingo-ai';
+import { yachtSingleRoute } from './yacht-single';
 import { YachtError, readYachtSummary, yachtRoute } from './yacht';
 import { ToiletError, readToiletSummary, toiletRoute } from './toilet';
 import { BungeoError, bungeoRoute } from './bungeo';
@@ -733,7 +734,7 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
       await saveAdminBingoConfig(env.DB, admin, input, new Date());
       return json(await adminState(env, new Date()));
     }
-    const switchMatch = /^\/api\/admin\/game-switches\/([a-z]{1,32})$/.exec(url.pathname);
+    const switchMatch = /^\/api\/admin\/game-switches\/([a-z-]{1,32})$/.exec(url.pathname);
     if (switchMatch) {
       if (request.method !== 'PUT') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
       const input = await body(request);
@@ -940,6 +941,11 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
       return new Response(readable, { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
     }
     return json(await bingoRoute(env.DB, user, bingoMatch[1], request.method, input, now, makeWords, since));
+  }
+  const singleMatch = /^\/api\/yacht-single(?:\/([a-z]+))?$/.exec(url.pathname);
+  if (singleMatch) {
+    const input = request.method === 'POST' ? await body(request) : undefined;
+    return json(await yachtSingleRoute(env.DB, user, singleMatch[1], request.method, input, now));
   }
   const yachtMatch = /^\/api\/yacht(?:\/([a-z]+))?$/.exec(url.pathname);
   if (yachtMatch) {

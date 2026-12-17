@@ -513,6 +513,30 @@ describe('Worker and D1 integration', () => {
     expect((await bootstrap(cookie)).yacht.enabled).toBe(true);
   });
 
+  it('pauses solo Yacht independently and keeps its private card available to its owner', async () => {
+    const { cookie } = await login('min');
+    const admin = await login('admin');
+    const flip = (enabled: boolean) => request('/api/admin/game-switches/yacht-single', {
+      method: 'PUT', cookie: admin.cookie, body: { enabled },
+    });
+    const path = '/api/yacht-single';
+    expect((await request(path)).status).toBe(401);
+    expect((await request(path, { cookie, expectedUserId: 'siwon' })).status).toBe(409);
+    const start = await request(path + '/start', { method: 'POST', cookie, expectedUserId: 'min', body: { version: 0 } });
+    const { yacht } = await start.json() as YachtResponse;
+    expect(yacht.game?.dice).toHaveLength(5);
+    expect((await flip(false)).status).toBe(200);
+    const paused = await bootstrap(cookie);
+    expect(paused.gamesOff).toEqual(['yacht-single']);
+    expect(paused.yacht.enabled).toBe(true);
+    const blocked = await request(path + '/roll', { method: 'POST', cookie, expectedUserId: 'min', body: { version: yacht.version } });
+    expect(await blocked.json()).toMatchObject({ error: { code: 'GAME_PAUSED' } });
+    expect((await flip(true)).status).toBe(200);
+    const resumed = (await (await request(path, { cookie })).json() as YachtResponse).yacht;
+    expect(resumed.game).toEqual(yacht.game);
+    expect(resumed.single?.leaders).toEqual([]);
+  });
+
   it('switches a game off for players at once, logs it once and turns it back on', async () => {
     const player = await login('min'), admin = await login('admin');
     const flip = (cookie: string, game: string, enabled: unknown) =>

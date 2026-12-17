@@ -1,7 +1,7 @@
 import type { YachtSummary } from "../../shared/yacht";
 import { vaultClosingTime, type VaultSummary } from "../../shared/vault";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { ATTENDANCE_RULES, attendanceRewardLabel, CATCHMIND_RULES, KUJI_RULES, LOTTO_RULES, NICKNAME_TAG_RULES, PLAY_RULES, SLOT_RULES } from "../../shared/balance";
+import { ATTENDANCE_RULES, attendanceRewardLabel, CATCHMIND_RULES, KUJI_RULES, LOTTO_RULES, NICKNAME_TAG_RULES, PLAY_RULES, SLOT_RULES, YACHT_RULES } from "../../shared/balance";
 import { usePlayClosed } from "../play-window";
 import { ticketCount, useShop } from "../shop";
 import { formatTime, formatTimeSeconds } from "../format";
@@ -231,8 +231,9 @@ export function bingoRow(game: BingoSummary, me: string, displayNameOf: DisplayN
   if (game.status === "ended") return { ...row, chip: game.leader?.username === me ? "host" : "done", sub: `「${game.topic}」 ${game.winner?.username === me ? "내가 1등" : `${who(game.winner)} 1등`} · ${next}` };
   return { ...row, chip: !game.leader ? "try" : game.leader.username === me ? "host" : "waiting", sub: next };
 }
+const YACHT_IMAGE = { src: "/yacht/tile.webp", tint: "#EEE8FC" };
 export function yachtRow(game: YachtSummary, me: string, displayNameOf: DisplayNameLookup): GameRow {
-  const row = { path: "/play/yacht", name: "야추다이스", icon: "axolotl" as const, image: { src: "/yacht/tile.webp", tint: "#EEE8FC" }, right: "" };
+  const row = { path: "/play/yacht", name: "야추다이스", icon: "axolotl" as const, image: YACHT_IMAGE, right: "" };
   if (!game.enabled) return { ...row, chip: "paused", sub: game.status === "playing" ? `${game.round}라운드 · 족보 보기` : game.status === "ended" ? "최종 순위 확인" : "다시 열리면 시작할 수 있어요" };
   if (game.status === "idle") return { ...row, chip: "try", sub: "다 같이 주사위를 굴려 봐요" };
   if (game.status === "ended") return { ...row, chip: "done", sub: "최종 순위 확인 · 새 판 열기", right: game.points ? `+${game.points}점` : "" };
@@ -332,6 +333,8 @@ export function freeThrowTileText(summary: FreeThrowSummary): string {
   const next = `다음 세트 ${soloClockLabel(summary.nextSlotAt, summary.serverNow)}`;
   return summary.completed ? `이번 세트 ${summary.made}골 · ${next}` : next;
 }
+const yachtSingleTileText = (isAdmin: boolean) => isAdmin ? "플레이어 리더보드" : `매일 첫 굴림 ${YACHT_RULES.singleGold}G`;
+
 /** The solo games one per line, for the operator's game list. Same order, names and status lines as the tiles. */
 export function useSoloRows({ claw, freethrow, santa, subway, arcade, mystery = false, gamesOff = [] }: {
   gamesOff?: readonly string[]; claw: ClawSummary; freethrow: FreeThrowSummary; santa: SantaSummary; subway: SubwaySummary;
@@ -351,6 +354,7 @@ export function useSoloRows({ claw, freethrow, santa, subway, arcade, mystery = 
     { id: "freethrow", name: "자유투 익스트림", icon: "monkey" as const, image: { src: "/freethrow/tile.webp", tint: "#FFE7DF" }, sub: freeThrowTileText(freethrow) },
     { id: "curling", name: "컬링", icon: "drop" as const, image: { src: "/curling/tile.webp", tint: "#DCECF4" }, sub: arcadeTileText(arcade.curling, "개") },
     { id: "penalty", name: "승부차기", icon: "axolotl" as const, image: { src: "/penalty/tile.webp", tint: "#DDF3E2" }, sub: arcadeTileText(arcade.penalty, "골") },
+    { id: "yacht-single", name: "야추다이스 싱글", icon: "axolotl" as const, image: YACHT_IMAGE, sub: yachtSingleTileText(claw.isAdmin) },
   ];
   return rows.map(row => ({ path: `/play/${row.id}`, ...row, sub: gamesOff.includes(row.id) ? PAUSED_TEXT : row.sub }));
 }
@@ -442,6 +446,15 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, m
           <span className="solo-text">
             <strong>승부차기</strong>
             <small>{line("penalty", arcadeTileText(arcade.penalty, "골"))}</small>
+          </span>
+        </button>
+        <button className={tile("yacht-single")} onClick={() => go("/play/yacht-single")}>
+          <span className="solo-icon" style={{ background: YACHT_IMAGE.tint }}>
+            <img className="character" src={YACHT_IMAGE.src} alt="" />
+          </span>
+          <span className="solo-text">
+            <strong>야추다이스 싱글</strong>
+            <small>{line("yacht-single", yachtSingleTileText(claw.isAdmin))}</small>
           </span>
         </button>
         <button className="card solo-tile" onClick={() => go("/stock")}>
