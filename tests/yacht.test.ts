@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { YACHT_RULES } from '../shared/balance';
 import type { CatchmindPlayer } from '../shared/types';
 import {
-  YACHT_CATEGORIES, YachtRuleError, moveYacht, startYacht, yachtResults, yachtScore, yachtSummary, yachtTotals,
+  YACHT_CATEGORIES, YachtRuleError, moveYacht, startSingleYacht, startYacht, yachtLeaders, yachtResults, yachtScore, yachtSummary, yachtTotals,
   type YachtGame, type YachtMove,
 } from '../shared/yacht';
 
@@ -48,6 +48,29 @@ describe('야추다이스 scorecard', () => {
     expect(yachtTotals(card)).toEqual({ upper: 62, bonus: 0, total: 112 });
     expect(yachtTotals({ ...card, ones: 3 })).toEqual({ upper: 63, bonus: 35, total: 148 });
     expect(yachtTotals({ ...card, ones: 4 })).toEqual({ upper: 64, bonus: 35, total: 149 });
+  });
+});
+
+describe('야추다이스 싱글', () => {
+  it('orders tied personal bests by username but keeps the same place', () => {
+    const leaders = yachtLeaders(players.map((player, index) => ({ player, best: index === 1 ? 0 : 130 })));
+    expect(leaders.map(row => [row.player.username, row.rank])).toEqual([['min', 1], ['yeseo', 1], ['siwon', 3]]);
+  });
+
+  it('starts with five dice, fills one card in twelve turns, and never awards ranking points', () => {
+    expect(() => startYacht('multi', [players[0]!], '0', 0)).toThrow(YachtRuleError);
+    const die = vi.fn(() => 4);
+    let game = startSingleYacht('single', players[0]!, 0, die);
+    expect(die).toHaveBeenCalledTimes(5);
+    expect(game).toMatchObject({ dice: [4, 4, 4, 4, 4], rolls: 1, turnId: '0' });
+    for (const [index, category] of YACHT_CATEGORIES.entries()) {
+      expect(game.round).toBe(index + 1);
+      if (index) game = move(game, '0', roll);
+      game = move(game, '0', { action: 'score', category });
+    }
+    expect(game).toMatchObject({ status: 'ended', turnId: null, controllerId: null });
+    expect(Object.keys(game.seats[0]!.card)).toHaveLength(12);
+    expect(yachtResults(game)).toEqual([{ userId: '0', total: 130, points: 0, rank: 1 }]);
   });
 });
 

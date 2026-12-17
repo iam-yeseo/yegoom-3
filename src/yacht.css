@@ -13,6 +13,39 @@
 }
 .yacht-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); padding: 0 16px; }
 .yacht-page button:focus-visible { outline-offset: 1px; }
+.yacht-single-stats {
+  display: flex; justify-content: space-between; padding: 11px clamp(10px, 4vw, 18px);
+  font-size: clamp(12px, 3.5vw, 14px); font-weight: 700; color: var(--muted);
+}
+.yacht-single-stats span { display: inline-flex; align-items: center; gap: 4px; }
+.yacht-single-stats b { color: #7653ba; }
+.yacht-single-stats span:last-child { color: #935317; }
+.yacht-leaders-button {
+  position: relative; display: flex; gap: 4px; align-items: center; background: #fff4cc; color: #71471f;
+  border-radius: 14px; padding: 5px 10px; font-size: 12px; font-weight: 800; white-space: nowrap;
+}
+.yacht-leaders-button span { font-size: 16px; line-height: 12px; }
+.yacht-leaders-button::after { content: ""; position: absolute; inset: -8px 0; }
+.yacht-leaders h2 { display: flex; align-items: center; gap: 6px; }
+.yacht-leaders h2 .yacht-category-icon { width: 26px; height: 26px; }
+.yacht-leaders p { font-size: 14px; text-align: center; color: var(--muted); line-height: 1.5; }
+.yacht-leaders ol {
+  display: grid; gap: 6px; padding: 0; margin: 0; width: 100%; max-height: 48dvh; overflow-y: auto;
+}
+.yacht-leaders li {
+  display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center;
+  gap: 8px; padding: 10px 12px; border-radius: 18px; background: white; font-weight: 700; font-size: 14px;
+}
+.yacht-leaders li.is-me { background: #eee8fc; box-shadow: inset 0 0 0 1.5px #b99bee; }
+.yacht-leaders .yacht-person { justify-content: flex-start; }
+.yacht-leaders li strong { color: #7451bd; font-size: 16px; }
+.yacht-leaders li b { text-align: center; min-width: 34px; padding: 5px; color: var(--muted); font-size: 13px; border-radius: 12px; }
+.yacht-leaders [data-rank="1"] b { background: #ffe695; color: #805009; }
+.yacht-leaders [data-rank="2"] b { background: #e2ebf6; color: #40597a; }
+.yacht-leaders [data-rank="3"] b { background: #ffdfc5; color: #88421d; }
+.yacht-single-result { text-align: center; }
+.yacht-single-result strong { font-size: 32px; color: #fff1aa; }
+.yacht-single-result p { margin-top: 5px; }
 .yacht-players {
   position: relative; display: flex; gap: 4px; padding: 6px; overflow-x: auto;
   scrollbar-width: thin; scrollbar-color: #d9cdf2 transparent;

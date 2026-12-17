@@ -182,6 +182,8 @@ export const api = {
   bingoCreate,
   bingoAction: (viewerId: string, action: BingoAction, input: BingoInput) => accountRequest<BingoResponse>(viewerId, `/bingo/${action}`, { method: "POST", body: JSON.stringify(input) }),
   yacht: (viewerId: string, since?: number) => accountRequest<YachtPollResponse>(viewerId, `/yacht${since === undefined ? "" : `?since=${since}`}`),
+  yachtSingle: (viewerId: string) => accountRequest<YachtResponse>(viewerId, "/yacht-single"),
+  yachtSingleAction: (viewerId: string, input: YachtInput) => accountRequest<YachtResponse>(viewerId, `/yacht-single/${input.action}`, { method: "POST", body: JSON.stringify(input) }),
   yachtAction: (viewerId: string, input: YachtInput) => accountRequest<YachtResponse>(viewerId, `/yacht/${input.action}`, { method: "POST", body: JSON.stringify(input) }),
   toilet: (since?: string) => request<ToiletPollResponse>(`/toilet${since === undefined ? "" : `?since=${encodeURIComponent(since)}`}`),
   toiletAction: (action: ToiletAction, input: ToiletPushInput) => request<ToiletResponse>(`/toilet/${action}`, { method: "POST", body: JSON.stringify(input) }),

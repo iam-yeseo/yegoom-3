@@ -49,8 +49,8 @@ const preserved = ['users', 'sessions', 'd1_migrations', 'claw_config', 'user_ph
   'game_switches', 'operation_settings',
   // Lab checkpoints and per-slot reports (0048).
   'bungeo_shops', 'bungeo_runs',
-  // 야추다이스 shared game (0055).
-  'yacht_state',
+  // 야추다이스 shared game (0055) and private scorecards (0057).
+  'yacht_state', 'yacht_single_state',
   // Web push (0056) belongs to preserved users, sessions and notifications.
   'push_preferences', 'push_subscriptions', 'push_queue'];
 const appendOnly = ['ledger_no_update', 'ledger_no_delete', 'inventory_no_update', 'inventory_no_delete'];
@@ -140,6 +140,7 @@ describe('launch reset in an isolated local D1', () => {
       db.prepare("INSERT INTO ranking_settlements (period, key, settled_at) VALUES ('week', '2026-10-26', '2026-11-02T00:01:00Z')"),
       db.prepare("INSERT INTO ranking_results (period, key, user_id, place, score, gold, players) VALUES ('week', '2026-10-26', 'min', 1, 10, 300, 3)"),
       // The notification below populates push_queue through the actual trigger.
+      db.prepare("INSERT INTO yacht_single_state (user_id, version, game_json, best, reward_date, token) VALUES ('min', 5, '{}', 120, '2026-11-02', 'roll')"),
       db.prepare("INSERT INTO push_preferences (user_id, preferences_json) VALUES ('min', ?)")
         .bind(JSON.stringify({ ...DEFAULT_PUSH_PREFERENCES, categories: { ...DEFAULT_PUSH_PREFERENCES.categories, rewards: true } })),
       db.prepare(`INSERT INTO push_subscriptions (session_hash, endpoint, p256dh, auth)

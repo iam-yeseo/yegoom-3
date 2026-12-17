@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PLAY_RULES, YACHT_RULES as rules, playClosed } from "../../shared/balance";
+import { kstDateOf } from "../../shared/market-calendar";
 import { defaultCharacter } from "../../shared/characters";
 import type { CatchmindPlayer, LedgerEntry, User } from "../../shared/types";
 import {
   YACHT_CATEGORIES, yachtResults, yachtScore, yachtSummary, yachtTotals,
-  type YachtCard, type YachtCategory, type YachtGame, type YachtInput, type YachtMove,
+  type YachtCard, type YachtCategory, type YachtGame, type YachtInput, type YachtLeader, type YachtMove,
   type YachtPollResponse, type YachtSeat, type YachtState, type YachtSummary,
 } from "../../shared/yacht";
 import { api } from "../api";
 import { useServerOffset } from "../clock";
-import { Avatar, Toolbar, honorific, useDisplayNameLookup } from "../components/UI";
-import { confetti, reduced } from "../motion";
+import { Avatar, Coin, Toolbar, honorific, useDisplayNameLookup } from "../components/UI";
+import { confetti, openSheet, reduced } from "../motion";
+import { previewSingleYacht } from "../yacht-single-preview";
 import { previewYacht } from "../yacht-preview";
 import "../yacht.css";
 
@@ -40,7 +42,9 @@ function personLine(person: string, suffix: string) {
 type Action = YachtMove | { action: "start" };
 interface YachtProps {
   user: User; onBack: () => void; demo: boolean;
+  single: boolean;
   previewEnabled?: boolean;
+  onSinglePreviewChange: (ledger: LedgerEntry[]) => void;
   onSummary: (summary: YachtSummary) => void;
   onPreviewChange: (summary: YachtSummary, score: number, ledger: LedgerEntry[]) => void;
   onScored: () => void;
@@ -49,9 +53,9 @@ interface YachtProps {
 /** One in-flight write. A poll that started before the action can't put an old
  * roll back on screen, even if the response comes in during the animation. */
 function useYacht(props: YachtProps) {
-  const { user, demo, previewEnabled } = props;
-  const engine = useMemo(() => demo ? previewYacht({ ...user, character: user.character ?? defaultCharacter(user.username) }, user.role === "admin", previewEnabled) : null,
-    [demo, user.id, user.role, user.username, user.displayName, user.photoVersion, user.character, previewEnabled]);
+  const { user, demo, previewEnabled, single } = props;
+  const engine = useMemo(() => demo ? (single ? previewSingleYacht : previewYacht)({ ...user, character: user.character ?? defaultCharacter(user.username) }, user.role === "admin", previewEnabled) : null,
+    [demo, single, user.id, user.role, user.username, user.displayName, user.photoVersion, user.character, previewEnabled]);
   const [state, setState] = useState<YachtState>();
   const [stamp, setStamp] = useState<string>();
   const [busy, setBusy] = useState<YachtInput["action"]>();
@@ -69,42 +73,50 @@ function useYacht(props: YachtProps) {
     if ("yacht" in response && current.current && response.yacht.version < current.current.version) return;
     setStamp(response.serverTime);
     if ("unchanged" in response) return;
-    const next = response.yacht, before = current.current;
+    const incoming = response.yacht, before = current.current;
+    // Only reads and completed games include the full leaderboard.
+    const next = incoming.single && !incoming.single.leaders
+      ? { ...incoming, single: { ...incoming.single, leaders: before?.single?.leaders } } : incoming;
     current.current = next;
     setError("");
     setState(next);
+    if (next.single) {
+      if (engine && user.role !== "admin") callbacks.current.onSinglePreviewChange([...engine.ledger]);
+      else if (before && next.single.rewardDate !== before.single?.rewardDate) callbacks.current.onScored();
+      return;
+    }
     const summary = yachtSummary(next.game, user.id, next.enabled);
     if (engine) callbacks.current.onPreviewChange(summary, engine.score, [...engine.ledger]);
     else {
       callbacks.current.onSummary(summary);
       if (before?.game?.status === "playing" && next.game?.status === "ended") callbacks.current.onScored();
     }
-  }, [engine, user.id]);
+  }, [engine, user.id, user.role]);
   const refresh = useCallback(async () => {
     if (writing.current) return;
     const request = generation.current;
     const since = current.current?.version;
     try {
-      const next = engine ? engine.read(since) : await api.yacht(user.id, since);
+      const next = engine ? engine.read(since) : single ? await api.yachtSingle(user.id) : await api.yacht(user.id, since);
       if (request !== generation.current) return;
       setReadError("");
       apply(next);
     } catch (failure) {
       if (request === generation.current) setReadError(failure instanceof Error ? failure.message : "판을 불러오지 못했어요.");
     }
-  }, [apply, engine, user.id]);
-  const playing = state?.game?.status === "playing";
+  }, [apply, engine, user.id, single]);
+  const playing = !single && state?.game?.status === "playing";
   useEffect(() => {
     const tick = () => { if (!document.hidden) void refresh(); };
     tick();
-    const timer = window.setInterval(tick, engine ? 500 : playing ? rules.pollIntervalMs : rules.idlePollIntervalMs);
+    const timer = single ? undefined : window.setInterval(tick, engine ? 500 : playing ? rules.pollIntervalMs : rules.idlePollIntervalMs);
     document.addEventListener("visibilitychange", tick);
     return () => {
       generation.current++;
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, [refresh, playing, engine]);
+  }, [refresh, playing, engine, single]);
 
   async function act(move: Action) {
     if (!state?.enabled) return;
@@ -122,11 +134,11 @@ function useYacht(props: YachtProps) {
     setBusy(move.action);
     setError("");
     setReadError("");
-    const send = (input: YachtInput) => engine ? engine.mutate(input) : api.yachtAction(user.id, input);
+    const send = (input: YachtInput) => engine ? engine.mutate(input) : single ? api.yachtSingleAction(user.id, input) : api.yachtAction(user.id, input);
     try {
       let [next] = await Promise.all([
         send({ ...move, version: state.version }),
-        move.action === "roll" && !reduced() ? new Promise(resolve => setTimeout(resolve, 460)) : null,
+        (move.action === "roll" || (single && move.action === "start")) && !reduced() ? new Promise(resolve => setTimeout(resolve, 460)) : null,
       ]);
       while (queuedHolds.current.length) {
         next = await send({ action: "hold", index: queuedHolds.current.shift()!, version: next.yacht.version });
@@ -155,21 +167,55 @@ function useYacht(props: YachtProps) {
 
 export function Yacht(props: YachtProps) {
   const { state, busy, act, now, error, refresh } = useYacht(props);
+  const [showLeaders, setShowLeaders] = useState(false);
   return <section className="yacht-page">
-    <Toolbar title="야추다이스" gold={props.user.gold} onBack={props.onBack} />
+    <Toolbar title={props.single ? "야추다이스 싱글" : "야추다이스"} gold={props.user.gold} onBack={props.onBack} />
     <div className="yacht-body">
       {error && <div className="card yacht-error" role="alert">{error}<button className="text-button" onClick={refresh}>새로고침</button></div>}
-      {state ? <Board key={state.game?.id ?? "idle"} state={state} user={props.user} busy={busy} act={act} now={now} closed={!props.demo && playClosed(now)} />
+      {state ? <Board key={state.game?.id ?? "idle"} state={state} user={props.user} busy={busy} act={act} now={now}
+          openLeaders={() => { setShowLeaders(true); refresh(); }} closed={!props.demo && playClosed(now)} />
         : !error && <p className="card yacht-note" role="status">주사위를 준비하고 있어요…</p>}
     </div>
+    {state?.single && showLeaders && <Leaderboard leaders={state.single.leaders ?? []} me={props.user.id}
+      error={error} onClose={() => setShowLeaders(false)} />}
   </section>;
 }
 
-function Board({ state, user, busy, act, now, closed }: {
+function Leaderboard({ leaders, me, error, onClose }: {
+  leaders: YachtLeader[]; me: string; error: string; onClose: () => void;
+}) {
+  const sheet = useRef<HTMLDialogElement>(null);
+  const name = useDisplayNameLookup();
+  useEffect(() => openSheet(sheet.current!), []);
+  return <dialog ref={sheet} className="kuji-modal" aria-label="야추다이스 싱글 리더보드"
+    onCancel={event => { event.preventDefault(); onClose(); }}
+    onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="kuji-sheet yacht-leaders">
+      <h2><CategoryIcon index={11} />리더보드</h2>
+      <p>각자 완주한 판 중 역대 최고점으로 겨뤄요.<br />동점은 공동 순위예요.</p>
+      {error && <p role="alert">최신 순위를 불러오지 못했어요.</p>}
+      {!leaders.length ? <strong>첫 기록에 도전해 보세요!</strong> : <ol>
+        {leaders.map(({ player, rank, best }) => <li key={player.id} data-rank={rank} className={player.id === me ? "is-me" : ""}>
+          <b>{rank}위</b>
+          <Avatar username={player.username} userId={player.id} photoVersion={player.photoVersion} nameFormat="plain" size={34} />
+          {personLine(name(player.username, player.displayName), player.id === me ? " (나)" : "")}
+          <strong>{best}점</strong>
+        </li>)}
+      </ol>}
+      <button className="primary-button" onClick={onClose}>닫기</button>
+    </div>
+  </dialog>;
+}
+
+function Board({ state, user, busy, act, now, closed, openLeaders }: {
+  openLeaders: () => void;
   state: YachtState; user: User; busy?: YachtInput["action"]; act: (move: Action) => void; now: number; closed: boolean;
 }) {
   const name = useDisplayNameLookup();
-  const { game, players, enabled } = state;
+  const { game, players, enabled, single } = state;
+  const rewarded = single?.rewardDate === kstDateOf(now);
+  const myRank = single?.leaders?.find(entry => entry.player.id === user.id)?.rank;
+  const rolling = busy === "roll" || (!!single && busy === "start");
   const seats: YachtSeat[] = game?.seats ?? players.map(player => ({ player, card: {} }));
   const over = game?.status === "ended";
   const admin = user.role === "admin";
@@ -179,11 +225,11 @@ function Board({ state, user, busy, act, now, closed }: {
   const mine = playing && game.controllerId === user.id;
   const proxy = playing && owner !== game.controllerId;
   const remaining = playing ? game.lastActionAt + rules.skipAfterMs - now : 0;
-  const canTake = enabled && playing && !mine && !admin && seated && remaining <= 0;
+  const canTake = !single && enabled && playing && !mine && !admin && seated && remaining <= 0;
   const [inspecting, inspect] = useState<string>();
   const [picked, pick] = useState<{ category: YachtCategory; version: number }>();
   const selected = picked?.version === state.version ? picked.category : undefined;
-  const results = over ? yachtResults(game) : [];
+  const results = over && !single ? yachtResults(game) : [];
   const focus = owner ?? (over ? results[0]?.userId : user.id);
   const viewed = seats.find(seat => seat.player.id === (inspecting ?? focus)) ?? seats[0];
   const watching = viewed?.player.id !== owner;
@@ -196,7 +242,7 @@ function Board({ state, user, busy, act, now, closed }: {
   const locked = game?.held.every(Boolean);
   const canAct = enabled && mine && !closed && !watching;
   const last = game?.lastScore;
-  const canStart = !admin && players.length >= rules.minPlayers && players.some(p => p.id === user.id);
+  const canStart = !admin && (single || players.length >= rules.minPlayers) && players.some(p => p.id === user.id);
   useEffect(() => { inspect(undefined); }, [owner, game?.controllerId]);
   const tray = useRef<HTMLDivElement>(null);
   const jackpot = yachtScore("yacht", dice) > 0;
@@ -204,6 +250,11 @@ function Board({ state, user, busy, act, now, closed }: {
 
   function status() {
     if (!enabled && !over) return "잠시 쉬어요";
+    if (single) {
+      if (over) return "최종 점수";
+      if (!game) return "혼자 도전하기";
+      return jackpot ? "야추!" : "내 주사위";
+    }
     if (!game) return "첫 야추는 누구 손에?";
     if (over) return "최종 순위";
     if (proxy) return mine ? personLine(who(owner!), " 대신 플레이 중") : personLine(who(game.controllerId!), "이 대신 플레이 중");
@@ -211,8 +262,8 @@ function Board({ state, user, busy, act, now, closed }: {
   }
   function hint() {
     if (!enabled) return playing ? "주사위와 족보는 그대로예요" : "운영자가 게임을 다시 열면 시작할 수 있어요";
+    if (rolling) return "데굴데굴…";
     if (!game) return "주사위 5개를 굴려 족보 12칸을 채워요";
-    if (busy === "roll") return "데굴데굴…";
     if (!mine) {
       if (!canTake) return "이름을 누르면 각자의 족보를 볼 수 있어요";
       if (owner === user.id) return "10분이 지났어요. 다시 내 차례를 이어갈 수 있어요";
@@ -224,14 +275,15 @@ function Board({ state, user, busy, act, now, closed }: {
       return proxy ? personLine(who(owner!), "의" + question) : "내" + question;
     }
     if (jackpot) return "야추! 다섯 개가 전부 같아요!";
-    if (remaining < 60_000) return remaining > 0 ? `${clock(remaining)} 뒤 다른 사람이 대신할 수 있어요` : "지금은 다른 참가자도 차례를 가져갈 수 있어요";
+    if (!single && remaining < 60_000) return remaining > 0 ? `${clock(remaining)} 뒤 다른 사람이 대신할 수 있어요` : "지금은 다른 참가자도 차례를 가져갈 수 있어요";
     if (!dice.length) return proxy ? personLine(who(owner!), "의 족보에 점수가 기록돼요") : "주사위를 굴려 이번 차례를 시작하세요";
     if (!left || locked) return "점수를 기록할 족보 한 칸을 골라 주세요";
     return "남길 주사위를 누르거나 족보를 골라요";
   }
   function controls() {
+    if (single && admin) return <p className="yacht-note card">플레이어만 혼자 도전할 수 있어요.</p>;
     if (!enabled) return <p className="yacht-note card" role="status">{playing
-      ? "다시 열리면 이 차례부터 이어가고, 10분을 새로 세요."
+      ? single ? "다시 열리면 여기서 이어서 할 수 있어요." : "다시 열리면 이 차례부터 이어가고, 10분을 새로 세요."
       : over ? "잠시 쉬어요. 다시 열리면 새 판을 시작할 수 있어요." : "지금은 족보와 게임 방법을 볼 수 있어요."}</p>;
     if (admin) return <p className="yacht-note card">운영자는 관전만 할 수 있어요.</p>;
     if (closed) return <p className="yacht-note card">{PLAY_RULES.closedMessage}</p>;
@@ -256,7 +308,11 @@ function Board({ state, user, busy, act, now, closed }: {
     </button>;
   }
   return <>
-    {seats.length > 0 && <div className="yacht-players card" role="group" aria-label="참가자 족보 보기">
+    {single && !admin && <div className="yacht-single-stats card">
+      <span><CategoryIcon index={11} />최고 기록 <b>{single.best === null ? "—" : `${single.best}점`}</b></span>
+      <span aria-live="polite"><Coin size={18} />{rewarded ? `오늘 ${rules.singleGold}G 받음` : `오늘 첫 굴림 +${rules.singleGold}G`}</span>
+    </div>}
+    {!single && seats.length > 0 && <div className="yacht-players card" role="group" aria-label="참가자 족보 보기">
       {seats.map(({ player, card }) => <PlayerTab key={player.id} player={player} total={yachtTotals(card).total}
         selected={player.id === viewed?.player.id} turn={owner === player.id} me={user.id === player.id}
         onClick={() => { inspect(player.id); pick(undefined); }} />)}
@@ -264,12 +320,18 @@ function Board({ state, user, busy, act, now, closed }: {
     <div ref={tray} className="yacht-tray">
       <div className="yacht-tray-head">
         <h2 role="status">{status()}</h2>
+        {single && <button className="yacht-leaders-button" aria-haspopup="dialog" disabled={!!busy} onClick={openLeaders}>
+          리더보드 <span aria-hidden="true">›</span>
+        </button>}
         <span>{playing ? <><b>{game.round}</b> / {YACHT_CATEGORIES.length} 라운드</> : over ? "게임 종료" : "12라운드"}</span>
       </div>
-      {over ? <ol className="yacht-results">{results.map(row => <li key={row.userId}>
+      {over && single ? <div className="yacht-single-result">
+        <strong>{yachtTotals(game.seats[0]!.card).total}점</strong>
+        <p className="yacht-hint">{myRank ? `내 최고 기록 ${single.best}점 · 현재 ${myRank}위` : "12칸을 모두 채웠어요!"}</p>
+      </div> : over ? <ol className="yacht-results">{results.map(row => <li key={row.userId}>
         <b>{row.rank}등</b><strong>{personLine(who(row.userId), "")}</strong><span>{row.total}점</span><small>랭킹 +{row.points}점</small>
       </li>)}</ol> : <>
-        <Dice game={game} rolling={busy === "roll"} canHold={canAct && (!busy || busy === "hold") && !!left && !!dice.length}
+        <Dice game={game} rolling={rolling} canHold={canAct && (!busy || busy === "hold") && !!left && !!dice.length}
           hold={index => { pick(undefined); act({ action: "hold", index }); }} />
         <p className="yacht-hint" aria-live="polite">{hint()}</p>
       </>}
@@ -282,7 +344,7 @@ function Board({ state, user, busy, act, now, closed }: {
     {last && <p className="yacht-last"><b>직전 기록</b><span>
       {last.by !== last.for ? `${last.by === user.id ? "내가" : who(last.by) + "이"} ${who(last.for)} 대신` : who(last.for)}
       {" · "}{categories[last.category][0]} {last.score}점</span></p>}
-    <Rules />
+    <Rules single={!!single} />
   </>;
 }
 
@@ -389,18 +451,22 @@ function Scorecard({ playerName, card, playedBy, who, dice, selected, canPick, c
   </section>;
 }
 
-function Rules() {
+function Rules({ single }: { single: boolean }) {
   return <details className="card yacht-rules">
     <summary>게임 방법 &amp; 점수</summary>
     <ol>
-      <li>한 명이 시작하면 활성 플레이어 모두가 참여해요. 시작한 사람부터 돌아가며 열두 번씩 플레이해요.</li>
+      {single ? <li>게임을 시작하면 첫 주사위를 굴려요. 혼자서 12라운드 동안 족보를 채워요. 중간에 나가도 이어서 할 수 있어요.</li>
+        : <li>한 명이 시작하면 활성 플레이어 모두가 참여해요. 시작한 사람부터 돌아가며 열두 번씩 플레이해요.</li>}
       <li>내 차례에는 주사위 다섯 개를 최대 세 번까지 굴려요. 남길 주사위는 눌러서 고정하고, 다시 누르면 풀려요.</li>
       <li>한 번이라도 굴렸다면 빈칸 한 곳을 골라 기록할 수 있어요. 조건에 맞지 않아도 0점으로 기록할 수 있고, 한 번 적은 칸은 바꿀 수 없어요.</li>
       <li>왼쪽 여섯 칸에는 해당하는 눈만 더해요. 이 합이 {rules.bonusThreshold}점 이상이면 보너스 {rules.bonus}점을 받아요.</li>
       <li>초이스는 모든 눈의 합이에요. 포카드와 풀하우스도 조건을 채우면 모든 눈을 더해요. 야추는 둘 다 인정돼요.</li>
       <li>스몰 스트레이트는 연속된 눈 네 개, 라지 스트레이트는 다섯 개예요. 순서는 상관없어요.</li>
-      <li>10분간 굴리기나 고정·해제, 기록이 없으면 다른 참가자가 남은 기회를 이어받아요. 대신 기록한 점수는 원래 차례인 사람에게 돌아가요.</li>
-      <li>총점 순으로 {rules.rankScores.map((points, index) => `${index + 1}등 ${points}점`).join(" · ")}을 랭킹에 더해요. 동점은 공동 순위예요.</li>
+      {single ? <li>매일 첫 굴림에만 {rules.singleGold}G를 받아요. 한국 시간 자정에 보상이 다시 열려요. 몇 판이든 도전할 수 있어요.</li> : <>
+        <li>10분간 굴리기나 고정·해제, 기록이 없으면 다른 참가자가 남은 기회를 이어받아요. 대신 기록한 점수는 원래 차례인 사람에게 돌아가요.</li>
+        <li>총점 순으로 {rules.rankScores.map((points, index) => `${index + 1}등 ${points}점`).join(" · ")}을 랭킹에 더해요. 동점은 공동 순위예요.</li>
+      </>}
+      {single && <li>12칸을 모두 채우면 내 최고점이 리더보드에 올라가요. 전체 랭킹 점수에는 반영되지 않아요.</li>}
     </ol>
   </details>;
 }

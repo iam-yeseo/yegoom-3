@@ -62,7 +62,7 @@ async function load(db: D1Database): Promise<YachtState> {
 }
 
 /** Reject the four excess byte values so all six faces are equally likely. */
-function rollDie(): number {
+export function rollDie(): number {
   const byte = new Uint8Array(1);
   do { crypto.getRandomValues(byte); } while (byte[0]! >= 252);
   return byte[0]! % 6 + 1;

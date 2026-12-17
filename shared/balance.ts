@@ -189,7 +189,7 @@ export const BINGO_RULES = {
 /** 야추다이스. A stalled turn keeps its dice and scorecard when another
  * participant takes the controls. Only the final standings pay ranking points. */
 export const YACHT_RULES = {
-  minPlayers: 2, dice: 5, rolls: 3,
+  minPlayers: 2, dice: 5, rolls: 3, singleGold: 100,
   bonusThreshold: 63, bonus: 35, smallStraight: 15, largeStraight: 30, yacht: 50,
   rankScores: [5, 3, 1],
   skipAfterMs: 10 * 60 * 1000,

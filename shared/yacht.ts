@@ -22,7 +22,12 @@ export interface YachtGame {
 }
 export type YachtMove = { action: 'roll' | 'takeover' } | { action: 'hold'; index: number } | { action: 'score'; category: YachtCategory };
 export type YachtInput = ({ action: 'start' } | YachtMove) & { version: number };
-export interface YachtState { version: number; enabled: boolean; game: YachtGame | null; players: CatchmindPlayer[] }
+export interface YachtLeader { player: CatchmindPlayer; best: number; rank: number }
+export interface YachtState {
+  version: number; enabled: boolean; game: YachtGame | null; players: CatchmindPlayer[];
+  /** Private card only. rewardDate is the KST day of the last first-roll award. */
+  single?: { best: number | null; rewardDate: string | null; leaders?: YachtLeader[] };
+}
 export interface YachtResponse { yacht: YachtState; serverTime: string }
 export type YachtPollResponse = YachtResponse | { unchanged: true; serverTime: string };
 export interface YachtSummary {
@@ -62,6 +67,16 @@ export function yachtTotals(card: YachtCard) {
   return { upper, bonus, total: sum(YACHT_CATEGORIES) + bonus };
 }
 
+/** One completed personal best per active player. Break ties only for display. */
+export function yachtLeaders(records: readonly Omit<YachtLeader, 'rank'>[]): YachtLeader[] {
+  const ordered = [...records].sort((a, b) => b.best - a.best || a.player.username.localeCompare(b.player.username));
+  let rank = 0;
+  return ordered.map((record, index) => {
+    if (record.best !== ordered[index - 1]?.best) rank = index + 1;
+    return { ...record, rank };
+  });
+}
+
 /** Equal totals share a place and the next place skips all tied players. */
 export function yachtResults(game: YachtGame) {
   const ordered = game.seats.filter(seat => !seat.inactive)
@@ -70,7 +85,7 @@ export function yachtResults(game: YachtGame) {
   let rank = 0;
   return ordered.map((entry, index) => {
     if (entry.total !== ordered[index - 1]?.total) rank = index + 1;
-    return { ...entry, rank, points: game.status === 'ended' ? YACHT_RULES.rankScores[rank - 1] ?? 0 : 0 };
+    return { ...entry, rank, points: game.status === 'ended' && game.seats.length >= YACHT_RULES.minPlayers ? YACHT_RULES.rankScores[rank - 1] ?? 0 : 0 };
   });
 }
 
@@ -93,6 +108,15 @@ export function startYacht(id: string, players: readonly CatchmindPlayer[], star
   const first = order.findIndex(player => player.id === starter);
   if (first < 0) throw new YachtRuleError('참가자만 시작할 수 있어요.');
   const seats = [...order.slice(first), ...order.slice(0, first)].map(player => ({ player, card: {} }));
+  return newGame(id, seats, starter, now);
+}
+
+export function startSingleYacht(id: string, player: CatchmindPlayer, now: number, rollDie: () => number): YachtGame {
+  const game = newGame(id, [{ player, card: {} }], player.id, now);
+  return moveYacht(game, player.id, { action: 'roll' }, now, rollDie);
+}
+
+function newGame(id: string, seats: YachtSeat[], starter: string, now: number): YachtGame {
   return {
     id, seats, status: 'playing', round: 1, turnId: starter, controllerId: starter,
     lastActionAt: now, ...freshDice(), lastScore: null,
