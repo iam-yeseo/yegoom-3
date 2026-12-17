@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { DAILY_FREE } from '../../shared/balance';
-import type { BootstrapResponse, SpeettoPurchaseInput } from '../../shared/types';
+import type { BootstrapResponse, LottoResponse, SpeettoPurchaseInput } from '../../shared/types';
 
 // 2026-11-07: today's free uses and owned tickets are one 이용권 count, and a
 // ticket can be used again on the same screen without leaving it.
@@ -102,8 +102,12 @@ test('bulk lotto keeps chosen numbers on the first line and can fill every line 
   await pay.click();
   await expect(dialog).toContainText('첫 장 2 · 3 · 5 · 7 · 11');
   await expect(dialog).toContainText(`나머지 ${held - 1}장`);
+  // Earlier orders can share the same purchase day and even the same timestamp.
+  const receipt = page.waitForResponse(response => new URL(response.url()).pathname === '/api/shop/lotto' && response.request().method() === 'POST');
   await confirmPurchase(page);
-  const tickets = page.locator('.lotto-ticket-row');
+  const { purchases }: LottoResponse = await (await receipt).json();
+  expect(purchases).toHaveLength(held);
+  const tickets = page.locator(purchases!.map(({ id }) => `.lotto-ticket-row[data-ticket-id="${id}"]`).join(', '));
   await expect(tickets).toHaveCount(held);
   await expect(tickets.first().locator('i')).toHaveText(['02', '03', '05', '07', '11']);
   await expect(bar.getByRole('button', { name: /골드로 사기/ })).toBeDisabled();
