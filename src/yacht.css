@@ -11,6 +11,18 @@
   padding-bottom: 24px;
   font-variant-numeric: tabular-nums;
 }
+.yacht-page .game-toolbar { grid-template-columns: 40px minmax(0, 1fr) auto; }
+.yacht-page .game-toolbar h1 { text-align: left; padding-left: 4px; overflow: hidden; text-overflow: ellipsis; }
+.yacht-tools, .yacht-tools [role=group] { display: flex; align-items: center; gap: 4px; }
+.yacht-tools .icon-button { color: #7053af; }
+.yacht-tools .icon-button[data-on=false] { color: var(--muted); }
+.yacht-tools .icon-button:active { background: #eee8fc; }
+@media (max-width: 340px) {
+  .yacht-page .game-toolbar h1 { padding-left: 0; }
+  .yacht-tools, .yacht-tools [role=group] { gap: 0; }
+  .yacht-tools .icon-button { width: 34px; }
+  .yacht-tools .gold { gap: 3px; font-size: 11px; padding-inline: 4px 6px; }
+}
 .yacht-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); padding: 0 16px; }
 .yacht-page button:focus-visible { outline-offset: 1px; }
 .yacht-single-stats {

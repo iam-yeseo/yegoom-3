@@ -10,10 +10,12 @@ import {
 } from "../../shared/yacht";
 import { api } from "../api";
 import { useServerOffset } from "../clock";
-import { Avatar, Coin, Toolbar, honorific, useDisplayNameLookup } from "../components/UI";
+import { MusicIcon, SoundIcon } from "../components/SoundIcon";
+import { Avatar, Coin, Gold, Toolbar, honorific, useDisplayNameLookup } from "../components/UI";
 import { confetti, openSheet, reduced } from "../motion";
 import { previewSingleYacht } from "../yacht-single-preview";
 import { previewYacht } from "../yacht-preview";
+import { useYachtSound, type YachtPlay } from "../yacht-audio";
 import "../yacht.css";
 
 const categories: Record<YachtCategory, [string, string]> = {
@@ -52,7 +54,7 @@ interface YachtProps {
 
 /** One in-flight write. A poll that started before the action can't put an old
  * roll back on screen, even if the response comes in during the animation. */
-function useYacht(props: YachtProps) {
+function useYacht(props: YachtProps, play: YachtPlay) {
   const { user, demo, previewEnabled, single } = props;
   const engine = useMemo(() => demo ? (single ? previewSingleYacht : previewYacht)({ ...user, character: user.character ?? defaultCharacter(user.username) }, user.role === "admin", previewEnabled) : null,
     [demo, single, user.id, user.role, user.username, user.displayName, user.photoVersion, user.character, previewEnabled]);
@@ -69,7 +71,7 @@ function useYacht(props: YachtProps) {
   const [held, setHeld] = useState<boolean[]>();
   const callbacks = useRef(props);
   callbacks.current = props;
-  const apply = useCallback((response: YachtPollResponse) => {
+  const apply = useCallback((response: YachtPollResponse, own = false) => {
     if ("yacht" in response && current.current && response.yacht.version < current.current.version) return;
     setStamp(response.serverTime);
     if ("unchanged" in response) return;
@@ -85,13 +87,16 @@ function useYacht(props: YachtProps) {
       else if (before && next.single.rewardDate !== before.single?.rewardDate) callbacks.current.onScored();
       return;
     }
+    // My turn came round from someone else (not my own start or takeover).
+    if (!own && before?.game && next.game?.status === "playing" && next.game.controllerId === user.id
+      && (before.game.id !== next.game.id || before.game.controllerId !== user.id)) play("turn");
     const summary = yachtSummary(next.game, user.id, next.enabled);
     if (engine) callbacks.current.onPreviewChange(summary, engine.score, [...engine.ledger]);
     else {
       callbacks.current.onSummary(summary);
       if (before?.game?.status === "playing" && next.game?.status === "ended") callbacks.current.onScored();
     }
-  }, [engine, user.id, user.role]);
+  }, [engine, user.id, user.role, play]);
   const refresh = useCallback(async () => {
     if (writing.current) return;
     const request = generation.current;
@@ -121,6 +126,7 @@ function useYacht(props: YachtProps) {
   async function act(move: Action) {
     if (!state?.enabled) return;
     if (move.action === "hold" && state.game) {
+      play("hold");
       const diceHeld = state.game.held;
       setHeld(prev => (prev ?? diceHeld).map((locked, i) => i === move.index ? !locked : locked));
       if (writing.current) {
@@ -129,6 +135,7 @@ function useYacht(props: YachtProps) {
       }
     }
     if (writing.current) return;
+    if (move.action === "roll" || (single && move.action === "start")) play("roll");
     writing.current = true;
     generation.current++;
     setBusy(move.action);
@@ -143,7 +150,8 @@ function useYacht(props: YachtProps) {
       while (queuedHolds.current.length) {
         next = await send({ action: "hold", index: queuedHolds.current.shift()!, version: next.yacht.version });
       }
-      apply(next);
+      apply(next, true);
+      if (move.action === "score" && state.game) scored(state.game, next.yacht.game, move.category);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "다시 시도해 주세요.");
       writing.current = false;
@@ -154,6 +162,13 @@ function useYacht(props: YachtProps) {
       writing.current = false;
       setBusy(undefined);
     }
+  }
+  function scored(before: YachtGame, after: YachtGame | null, category: YachtCategory) {
+    const owner = before.turnId, card = (game: YachtGame | null) => game?.seats.find(seat => seat.player.id === owner)?.card;
+    const now = card(after), then = card(before);
+    if (!now || now[category] === undefined) return;
+    play(now[category] ? "score" : "zero");
+    if (!yachtTotals(then ?? {}).bonus && yachtTotals(now).bonus) play("bonus", .22);
   }
   const offset = useServerOffset(stamp);
   const [, tick] = useState(0);
@@ -166,13 +181,27 @@ function useYacht(props: YachtProps) {
 }
 
 export function Yacht(props: YachtProps) {
-  const { state, busy, act, now, error, refresh } = useYacht(props);
+  const sound = useYachtSound(props.single);
+  const { state, busy, act, now, error, refresh } = useYacht(props, sound.play);
   const [showLeaders, setShowLeaders] = useState(false);
-  return <section className="yacht-page">
-    <Toolbar title={props.single ? "야추다이스 싱글" : "야추다이스"} gold={props.user.gold} onBack={props.onBack} />
+  return <section className="yacht-page" onClickCapture={sound.activate}
+    onKeyDownCapture={event => { if (event.key !== "Tab" && !event.repeat) sound.activate(); }}>
+    <Toolbar title={props.single ? "야추다이스 싱글" : "야추다이스"} onBack={props.onBack} right={<div className="yacht-tools">
+      <div role="group" aria-label="소리 설정">
+        {(["music", "effects"] as const).map(channel => {
+          const on = sound[channel];
+          const label = (channel === "music" ? "배경음악" : "효과음") + (on ? " 끄기" : " 켜기");
+          return <button key={channel} className="icon-button" data-on={on} aria-label={label} title={label}
+            onClick={() => sound.toggle(channel)}>
+            {channel === "music" ? <MusicIcon muted={!on} /> : <SoundIcon muted={!on} />}
+          </button>;
+        })}
+      </div>
+      <Gold value={props.user.gold} />
+    </div>} />
     <div className="yacht-body">
       {error && <div className="card yacht-error" role="alert">{error}<button className="text-button" onClick={refresh}>새로고침</button></div>}
-      {state ? <Board key={state.game?.id ?? "idle"} state={state} user={props.user} busy={busy} act={act} now={now}
+      {state ? <Board key={state.game?.id ?? "idle"} state={state} user={props.user} busy={busy} act={act} now={now} play={sound.play}
           openLeaders={() => { setShowLeaders(true); refresh(); }} closed={!props.demo && playClosed(now)} />
         : !error && <p className="card yacht-note" role="status">주사위를 준비하고 있어요…</p>}
     </div>
@@ -207,8 +236,8 @@ function Leaderboard({ leaders, me, error, onClose }: {
   </dialog>;
 }
 
-function Board({ state, user, busy, act, now, closed, openLeaders }: {
-  openLeaders: () => void;
+function Board({ state, user, busy, act, now, closed, openLeaders, play }: {
+  openLeaders: () => void; play: YachtPlay;
   state: YachtState; user: User; busy?: YachtInput["action"]; act: (move: Action) => void; now: number; closed: boolean;
 }) {
   const name = useDisplayNameLookup();
@@ -247,6 +276,9 @@ function Board({ state, user, busy, act, now, closed, openLeaders }: {
   const tray = useRef<HTMLDivElement>(null);
   const jackpot = yachtScore("yacht", dice) > 0;
   useEffect(() => { if (jackpot || over) confetti(tray.current); }, [jackpot, over]);
+  // Opening the screen on a finished game stays quiet: sound starts on a tap.
+  useEffect(() => { if (jackpot && !over) play("yacht"); }, [jackpot, over, play]);
+  useEffect(() => { if (over) play("end"); }, [over, play]);
 
   function status() {
     if (!enabled && !over) return "잠시 쉬어요";
