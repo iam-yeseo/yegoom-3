@@ -82,7 +82,10 @@ export function VaultReport({ result, viewer, onClose, play }: {
             <span>{name(row.userId, row.displayName)}{row.userId === viewer && <small> (나)</small>}</span>
             {visible ? <span className="vault-answer"><strong>{gold(row.amount)}</strong>
               {row.arrested ? <small className="vault-danger">체포 −{gold(VAULT_RULES.fine)}</small>
-                : done && <small className={row.payout ? "vault-gain" : ""}>획득 {gold(row.payout)}</small>}</span>
+                : done && <small className={row.payout ? "vault-gain" : ""}>획득 {gold(row.payout)}</small>}
+              {done && row.userId === viewer && !!row.failureFine &&
+                <small className="vault-danger vault-failure-fine">실패 벌금 −{gold(row.failureFine)}</small>}
+            </span>
               : <span className="vault-secret" aria-label="아직 비밀">???</span>}
           </li>;
         })}
@@ -98,7 +101,7 @@ export function VaultRecord({ stats }: { stats: VaultStats }) {
   const lines = [
     ["참여", stats.played + "회"], ["성공", stats.wins + "회"], ["실패", stats.failures + "회"],
     ["체포", stats.arrests + "회"], ["냄새만 맡은 횟수", stats.zero + "회"],
-    ["한 번에 가장 많이 챙긴 돈", gold(stats.best)], ["총 획득", gold(stats.earned)], ["벌금", gold(stats.fines)],
+    ["한 번에 가장 많이 챙긴 돈", gold(stats.best)], ["총 획득", gold(stats.earned)], ["총 벌금", gold(stats.fines)],
   ];
   const titles = VAULT_TITLES.map(({ title, detail, stat, goal }) => [title, detail, stats[stat], goal] as const);
   return <><section className="card vault-panel vault-record">

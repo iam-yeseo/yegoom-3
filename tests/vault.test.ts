@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { firstVaultSchedule, isVaultId, vaultReportCursor, vaultClosingTime, settleVault, vaultCarry, vaultSchedule, vaultStatsFor, vaultStory, VAULT_TITLES, type VaultRound } from '../shared/vault';
+import { closePreview, createVaultPreview, enterPreview } from '../src/vault/preview';
+import { vaultFailureFine, firstVaultSchedule, isVaultId, vaultReportCursor, vaultClosingTime, settleVault, vaultCarry, vaultSchedule, vaultStatsFor, vaultStory, VAULT_TITLES, type VaultRound } from '../shared/vault';
 
 const date = '2026-12-14';
 const midnight = Date.parse(`${date}T00:00:00+09:00`);
@@ -120,7 +121,28 @@ describe('vault settlement', () => {
     }
   });
 
-  it('treats a collective excess of even 1G as a failure without extra fines', () => {
+  it('rounds down each cash fine and never debits a non-positive wallet', () => {
+    expect([-3, 0, 9, 10, 19, 100, 12_349].map(vaultFailureFine)).toEqual([0, 0, 0, 1, 1, 10, 1_234]);
+  });
+
+  it('settles the preview against the latest balance and preserves old failures without charges', () => {
+    const viewer = { id: 'me', username: 'me', displayName: '나', photoVersion: null, role: 'player' as const,
+      gold: 10_000, weeklyScore: 0, character: null, tag: null };
+    const game = createVaultPreview(viewer);
+    const entered = enterPreview(game, viewer, game.summary.open!.total);
+    expect(entered.ledger).toEqual([]);
+    const result = closePreview(entered, { ...viewer, gold: 12_349 });
+    expect(result.gold).toBe(11_115);
+    expect(result.delta).toBe(-1_234);
+    expect(result.stats.fines).toBe(1_234);
+    expect(result.ledger).toMatchObject([{ amount: -1_234, reason: '금고 털기 실패 벌금' }]);
+    expect(result.history[0].entries.find(entry => entry.userId === viewer.id)?.failureFine).toBe(1_234);
+    expect(result.history[1].failed).toBe(true);
+    expect(result.history[1].entries.every(entry => entry.failureFine === undefined)).toBe(true);
+    expect(closePreview(result, viewer)).toBe(result);
+  });
+
+  it('treats a collective excess of even 1G as a failure and rolls over only the pot', () => {
     const result = settle(10_000, 1, 0);
     expect(result).toMatchObject({ failed: true, paid: 0, claimed: 10_001, carryOut: 10_000 });
     expect(result.entries.every(e => !e.arrested && e.payout === 0)).toBe(true);

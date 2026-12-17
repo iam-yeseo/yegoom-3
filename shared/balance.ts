@@ -222,9 +222,10 @@ export const TOILET_RULES = {
  * A vault holds a random `minBase`–`maxBase` plus what the last one left, up to
  * `maxCarry`. Leftovers roll over at most `maxCarries` times in a row: what is
  * still there after the third rollover is gone. Asking alone for more than the
- * vault holds costs `fine`. */
+ * vault holds costs `fine`. If the valid claims exceed the pot, every entrant
+ * loses `failureFinePercent` of their available gold at settlement. */
 export const VAULT_RULES = {
-  minBase: 3_000, maxBase: 10_000, maxCarry: 30_000, maxCarries: 3, fine: 500, maxAmount: 999_999_999,
+  minBase: 3_000, maxBase: 10_000, maxCarry: 30_000, maxCarries: 3, fine: 500, failureFinePercent: 10, maxAmount: 999_999_999,
   durationMs: 60 * 60_000, gapHours: 3, firstHour: 9, lastHour: 22, peakEndHour: 18, bothPeakPercent: 60,
 } as const;
 /** Santa's gift delivery, a limited Christmas event (docs/plan-santa.md). One run

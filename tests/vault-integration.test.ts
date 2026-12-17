@@ -239,6 +239,102 @@ describe('금고 털기 in D1', () => {
     await expect(enter('siwon', 0)).rejects.toMatchObject({ status: 403, code: 'CANNOT_PLAY' });
   });
 
+  it('fines each entrant once on a 1G excess, using their cash at settlement and keeping the charges private', async () => {
+    await seed();
+    await fund('min', 2_000);
+    await fund('siwon', 10);
+    await fund('yeseo', 599);
+    await enter('min', 9_000);
+    await enter('siwon', 1_001);
+    await enter('yeseo', 0);
+    await fund('min', -761);
+    const pending = await read('min', CLOSE - 1);
+    expect(pending).toMatchObject({ history: [], gold: 1_239, stats: { fines: 0 } });
+    expect(await payouts()).toEqual([]);
+
+    await Promise.all([tick(CLOSE), read('min', CLOSE), tick(CLOSE), summary('siwon', CLOSE)]);
+    const charges = await db.prepare(`SELECT reference, amount, reason FROM ledger
+      WHERE reference LIKE 'vault:%' ORDER BY user_id`).all();
+    expect(charges.results).toEqual([
+      { reference: `vault:${FIRST}:failure:min`, amount: -123, reason: '금고 털기 실패 벌금' },
+      { reference: `vault:${FIRST}:failure:siwon`, amount: -1, reason: '금고 털기 실패 벌금' },
+      { reference: `vault:${FIRST}:failure:yeseo`, amount: -59, reason: '금고 털기 실패 벌금' },
+    ]);
+    for (const [id, fine, gold] of [['min', 123, 1_116], ['siwon', 1, 9], ['yeseo', 59, 540], ['admin', 0, 0]] as const) {
+      const report = await read(id, CLOSE);
+      expect(report.gold).toBe(gold);
+      expect(report.stats).toMatchObject({ fines: fine, earned: 0, failures: id === 'admin' ? 0 : 1 });
+      expect(report.history[0]).toMatchObject({ failed: true, claimed: 10_001, paid: 0, carryOut: 10_000 });
+      const visible = report.history[0]!.entries.filter(row => row.failureFine !== undefined);
+      expect(visible.map(row => [row.userId, row.failureFine])).toEqual(fine ? [[id, fine]] : []);
+    }
+    expect((await summary('min', AFTERNOON)).open?.total).toBe(18_000);
+
+    // Later balance changes and a page without the failure must not change the historical fine.
+    await fund('min', 8_000);
+    const late = Date.parse('2026-12-26T23:30:00+09:00');
+    const latest = await read('min', late);
+    expect(latest.stats.fines).toBe(123);
+    expect(latest.history.some(row => row.id === FIRST)).toBe(false);
+    const previous = await read('min', late, latest.nextBefore!);
+    expect(previous.history.find(row => row.id === FIRST)!.entries.find(e => e.userId === 'min')?.failureFine).toBe(123);
+    expect(previous.stats).toEqual(latest.stats);
+    expect(await wallet('min')).toBe(9_116);
+  });
+
+  it('charges a separate failure fine after arrest and skips zero deductions for balances below 10G', async () => {
+    await seed();
+    await fund('min', 1_239);
+    await fund('siwon', 9);
+    await enter('min', 10_001);
+    expect(await wallet('min')).toBe(739);
+    await enter('siwon', 10_000);
+    await enter('yeseo', 1);
+    const report = await read('min', CLOSE);
+    expect(report.history[0]).toMatchObject({ claimed: 10_001, paid: 0, carryOut: 10_000 });
+    expect(report.history[0]!.entries.find(row => row.userId === 'min')).toMatchObject({ arrested: true, failureFine: 73 });
+    expect(report.stats).toMatchObject({ arrests: 1, fines: 573 });
+    expect(report.gold).toBe(666);
+    const debits = await payouts();
+    expect(debits).toHaveLength(2);
+    expect(debits).toEqual(expect.arrayContaining([{ user_id: 'min', amount: -500 }, { user_id: 'min', amount: -73 }]));
+    expect(await wallet('siwon')).toBe(9);
+    expect(await wallet('yeseo')).toBe(0);
+  });
+
+  it('rolls back a failed group debit with the settlement and excludes a funded spectator on retry', async () => {
+    await seed();
+    for (const id of ['min', 'siwon', 'yeseo']) await fund(id, 100);
+    await enter('min', 8_000);
+    await enter('siwon', 9_000);
+    await db.prepare(`CREATE TRIGGER fail_group_fine BEFORE INSERT ON ledger WHEN NEW.user_id = 'siwon' AND NEW.amount = -10
+      BEGIN SELECT RAISE(ABORT, 'fail group debit'); END;`).run();
+    await expect(tick(CLOSE)).rejects.toThrow('fail group debit');
+    expect(await payouts()).toEqual([]);
+    expect(await wallet('min')).toBe(100);
+    expect(await notifications('min', CLOSE)).toHaveLength(1);
+    await db.prepare('DROP TRIGGER fail_group_fine').run();
+    const spectator = await read('yeseo', CLOSE);
+    expect(spectator.gold).toBe(100);
+    expect(spectator.stats).toMatchObject({ played: 0, fines: 0 });
+    expect(spectator.history[0]!.entries.every(row => row.failureFine === undefined)).toBe(true);
+    expect(await payouts()).toEqual([{ user_id: 'min', amount: -10 }, { user_id: 'siwon', amount: -10 }]);
+  });
+
+  it('does not backfill fines for a previously settled failure with no debit', async () => {
+    await seed();
+    await fund('min', 1_000);
+    await enter('min', 7_000);
+    await enter('siwon', 6_000);
+    await db.prepare("UPDATE vault_rounds SET claimed = 13000, token = 'settled' WHERE id = ?").bind(FIRST).run();
+    const report = await read('min', CLOSE);
+    expect(report.history[0]!.failed).toBe(true);
+    expect(report.history[0]!.entries.every(row => row.failureFine === undefined)).toBe(true);
+    expect(report.stats).toMatchObject({ failures: 1, fines: 0 });
+    expect(report.gold).toBe(1_000);
+    expect(await payouts()).toEqual([]);
+  });
+
   it('rolls a 1G failure and unvisited rounds across midnight three times at most, then empties the golden vault', async () => {
     await seed(DAY, 10_000, 10_000);
     await seed('2026-12-22', 10_000, 10_000);
@@ -301,13 +397,14 @@ describe('금고 털기 in D1', () => {
     const { recent } = await readNotificationSummary(d1(OPEN), 'yeseo', new Date(OPEN));
     expect(recent).toMatchObject([{ payload: { kind: 'vault', event: 'open', total: 10_000 } }]);
     expect(isToastWorthy(recent[0]!, 'yeseo', OPEN)).toBe(true);
+    await fund('min', 1_000);
     await enter('min', 4_000);
     await enter('siwon', 6_000);
     await db.prepare(`CREATE TRIGGER fail_vault_notice BEFORE INSERT ON notifications WHEN NEW.user_id = 'siwon'
       BEGIN SELECT RAISE(ABORT, 'fail vault notice'); END;`).run();
     await expect(tick(CLOSE)).rejects.toThrow('fail vault notice');
     expect(await payouts()).toEqual([]);
-    expect(await wallet('min')).toBe(0);
+    expect(await wallet('min')).toBe(1_000);
     expect(await notifications('min', CLOSE)).toHaveLength(1);
     await db.prepare('DROP TRIGGER fail_vault_notice').run();
     await Promise.all([tick(CLOSE), tick(CLOSE), read('yeseo', CLOSE)]);
@@ -316,6 +413,7 @@ describe('금고 털기 in D1', () => {
     expect((await readNotificationSummary(d1(CLOSE), 'yeseo', new Date(CLOSE))).recent).toEqual([]);
     await tick(CLOSE + HOUR);
     expect(await payouts()).toEqual([{ user_id: 'min', amount: 4_000 }, { user_id: 'siwon', amount: 6_000 }]);
+    expect(await wallet('min')).toBe(5_000);
     expect((await read('min', CLOSE + HOUR)).stats).toMatchObject({ wins: 1, earned: 4_000, best: 4_000 });
     for (const id of ['min', 'siwon', 'yeseo']) {
       const news = await notifications(id, CLOSE + HOUR);
