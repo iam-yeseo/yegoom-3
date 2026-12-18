@@ -57,7 +57,7 @@ export async function yachtSingleRoute(db: D1Database, user: Actor, action: stri
     yacht.single!.leaders = leadersOf(leaders.results);
     return { yacht, serverTime };
   }
-  if (action !== 'start' && action !== 'roll' && action !== 'hold' && action !== 'score') {
+  if (action !== 'start' && action !== 'restart' && action !== 'roll' && action !== 'hold' && action !== 'score') {
     throw new YachtError(404, 'NOT_FOUND', '요청한 야추다이스 싱글 기능이 없어요.');
   }
   if (method !== 'POST') throw new YachtError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
@@ -72,6 +72,10 @@ export async function yachtSingleRoute(db: D1Database, user: Actor, action: stri
     if (action === 'start') {
       if (state.game?.status === 'playing') throw new YachtError(409, 'GAME_ACTIVE', '이미 진행 중인 판이 있어요.');
       game = startSingleYacht(crypto.randomUUID(), state.players[0]!, time, roll);
+    } else if (action === 'restart') {
+      // Only an unfinished card can be thrown away. Its scores never reach the best.
+      if (state.game?.status !== 'playing') throw changed();
+      game = startSingleYacht(crypto.randomUUID(), state.players[0]!, time, roll);
     } else {
       if (state.game?.status !== 'playing') throw changed();
       game = moveYacht(state.game, user.id, { ...input, action } as YachtMove, time, roll);
@@ -81,11 +85,11 @@ export async function yachtSingleRoute(db: D1Database, user: Actor, action: stri
     throw error;
   }
 
-  // Starting rolls the dice too. A game resumed the next day earns gold on
+  // Starting (and starting over) rolls the dice too. A game resumed the next day earns gold on
   // that day's first successful roll, never just for opening the card.
   const single = state.single!, day = kstDate(now);
   if (game.status === 'ended') single.best = Math.max(single.best ?? 0, yachtTotals(game.seats[0]!.card).total);
-  const reward = (action === 'start' || action === 'roll') && single.rewardDate !== day;
+  const reward = (action === 'start' || action === 'restart' || action === 'roll') && single.rewardDate !== day;
   if (reward) single.rewardDate = day;
 
   // Version zero means there is no card yet. Only the winner of this write

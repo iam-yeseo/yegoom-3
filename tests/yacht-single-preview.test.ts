@@ -41,6 +41,23 @@ describe('야추다이스 싱글 미리보기', () => {
     expect(resumed.ledger[0].id).not.toBe(resumed.ledger[1].id);
   });
 
+  it('starts an unfinished card over without touching the best, and only in solo play', async () => {
+    vi.useFakeTimers().setSystemTime(new Date('2026-12-18T03:00:00Z'));
+    const viewer = player('restart');
+    const table = previewSingleYacht(viewer, false);
+    await expect(table.mutate({ action: 'restart', version: 0 })).rejects.toMatchObject({ code: 'CHANGED' });
+    const { yacht: first } = await table.mutate({ action: 'start', version: 0 });
+    const { yacht: scored } = await table.mutate({ action: 'score', category: 'choice', version: first.version });
+    const { yacht: fresh } = await table.mutate({ action: 'restart', version: scored.version });
+    expect(fresh.game!.id).not.toBe(first.game!.id);
+    expect(fresh.game).toMatchObject({ status: 'playing', round: 1, rolls: 1 });
+    expect(fresh.game!.seats[0]!.card).toEqual({});
+    expect(fresh.single?.best).toBeNull();
+    expect(table.ledger).toHaveLength(1);
+    const together = previewYacht(player('restart-together'), false);
+    await expect(together.mutate({ action: 'restart', version: 0 })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
   it('updates a personal best on completed cards only and allows unlimited replays without rank points', async () => {
     vi.useFakeTimers();
     const viewer = { ...player('best'), username: 'yeseo' };

@@ -21,7 +21,8 @@ export interface YachtGame {
   lastScore: { by: string; for: string; category: YachtCategory; score: number; dice: number[] } | null;
 }
 export type YachtMove = { action: 'roll' | 'takeover' } | { action: 'hold'; index: number } | { action: 'score'; category: YachtCategory };
-export type YachtInput = ({ action: 'start' } | YachtMove) & { version: number };
+/** `restart` is solo only: it drops the unfinished card and starts over like `start`. */
+export type YachtInput = ({ action: 'start' } | { action: 'restart' } | YachtMove) & { version: number };
 export interface YachtLeader { player: CatchmindPlayer; best: number; rank: number }
 export interface YachtState {
   version: number; enabled: boolean; game: YachtGame | null; players: CatchmindPlayer[];

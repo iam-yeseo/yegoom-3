@@ -63,6 +63,7 @@ function createYachtPreview(viewer: CatchmindPlayer, admin: boolean, enabled = t
       advance(now);
       if (admin) throw new ApiFailure(403, "플레이어만 야추다이스에 참여할 수 있어요.");
       if (input.version !== version) throw new ApiFailure(409, "그사이에 야추다이스 판이 바뀌었어요. 새로 불러올게요.", "CHANGED");
+      if (input.action === "restart") throw new ApiFailure(404, "요청한 야추다이스 기능이 없어요.", "NOT_FOUND");
       if (input.action === "start") {
         if (game?.status === "playing") throw new ApiFailure(409, "이미 진행 중인 판이 있어요.");
         game = startYacht(`preview-yacht-${++opened}`, players, viewer.id, now);

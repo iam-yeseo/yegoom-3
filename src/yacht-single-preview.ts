@@ -39,6 +39,9 @@ function createSinglePreview(viewer: CatchmindPlayer, admin: boolean, enabled = 
         if (input.action === "start") {
           if (game?.status === "playing") throw new ApiFailure(409, "이미 진행 중인 판이 있어요.", "GAME_ACTIVE");
           game = startSingleYacht(`preview-yacht-single-${viewer.id}-${version}`, viewer, now, rollDie);
+        } else if (input.action === "restart") {
+          if (game?.status !== "playing") throw changed();
+          game = startSingleYacht(`preview-yacht-single-${viewer.id}-${version}`, viewer, now, rollDie);
         } else {
           if (game?.status !== "playing") throw changed();
           game = moveYacht(game, viewer.id, input, now, rollDie);
@@ -50,7 +53,7 @@ function createSinglePreview(viewer: CatchmindPlayer, admin: boolean, enabled = 
       version++;
       if (game.status === "ended") best = Math.max(best ?? 0, yachtTotals(game.seats[0]!.card).total);
       const today = kstDateOf(serverTime);
-      if ((input.action === "start" || input.action === "roll") && rewardDate !== today) {
+      if ((input.action === "start" || input.action === "restart" || input.action === "roll") && rewardDate !== today) {
         rewardDate = today;
         ledger.unshift({
           id: `yacht-single:${viewer.id}:${today}:gold`, currency: "gold", amount: YACHT_RULES.singleGold,

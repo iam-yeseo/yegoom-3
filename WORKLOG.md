@@ -17,6 +17,28 @@
 
 ---
 
+## 2026-12-18 10:15 KST · Claude · claude/jolly-knuth-ywyisy
+
+**바뀐 것**
+
+- 〈야추다이스 싱글〉에 "처음부터 다시 하기"를 추가했다. 진행 중인 판에서 굴리기 버튼 아래 버튼을 누르면 확인 시트(`RestartSheet`, 적은 칸 수 표시)가 뜨고, 확정하면 족보를 비우고 첫 주사위를 굴린 새 판이 된다. 굴리는 소리와 애니메이션은 시작과 같다. 같이 하기에는 없다.
+- 서버: `YachtInput`에 `{ action: 'restart' }`를 더했다. `worker/yacht-single.ts`는 진행 중인 판일 때만 받아 `startSingleYacht`로 새 판을 만든다. 판이 없거나 끝났으면 `CHANGED`를 낸다. 시작·굴리기처럼 그날 첫 굴림 보상 대상이라 자정을 넘겨 다시 하면 그날 100G를 받고, 같은 날에는 원장 키 때문에 한 번뿐이다. 버린 판은 최고점에 반영하지 않는다. 다인전 `worker/yacht.ts`는 원래 허용 목록에 없어 `NOT_FOUND`를 내고, 미리보기 엔진(`src/yacht-preview.ts`)도 같은 오류를 낸다. 마이그레이션은 없다.
+- 화면: `src/screens/Yacht.tsx`, `src/yacht.css`. 공지 `2026-12-18-yacht-restart`를 새로 쓰고 README의 싱글 설명에 한 문장을 더했다.
+
+**확인**
+
+- `tsc --noEmit`, `npm run build` 통과.
+- Vitest: 야추 4개 파일 36개 통과. D1 통합 테스트 1개를 새로 추가해 아래를 확인했다. 미리보기 테스트 1개도 추가했다.
+  - 판이 없을 때와 끝난 판의 다시 하기 거부
+  - 동시 요청은 하나만 성공
+  - 최고점 유지, 하루 보상 한 번, 자정을 넘긴 판을 다시 하면 그날 보상 지급
+  - 다인전 `NOT_FOUND`
+- Playwright: `yacht-single.spec.ts`에 320px 다시 하기 시나리오를 추가했다. 확인 문구, 계속하기, 다시 하기 뒤 빈 족보·2회 남음·골드 그대로를 본다. 기존 야추 관련 9개와 함께 10개 통과. 전체 Vitest와 전체 Playwright는 돌리지 않았다.
+
+**남은 일·주의**
+
+- 배포·운영 DB·구글 시트 변경은 없다.
+
 ## 2026-12-17 21:45 KST · Claude · claude/jolly-knuth-ywyisy
 
 **바뀐 것**
