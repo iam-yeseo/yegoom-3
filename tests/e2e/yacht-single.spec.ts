@@ -138,3 +138,32 @@ test('signed-in solo play restores held dice and credits 100G once without chang
     await servers.stop();
   }
 });
+
+test('the solo player can start an unfinished card over after confirming, keeping the day’s reward and best', async ({ page }, info) => {
+  await page.clock.setFixedTime(new Date(now));
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/#/preview/play/yacht-single');
+  const restart = page.getByRole('button', { name: '처음부터 다시 하기' });
+  const sheet = page.getByRole('dialog', { name: '처음부터 다시 하기' });
+  await expect(page.getByRole('button', { name: '게임 시작하기' })).toBeVisible();
+  await expect(restart).toHaveCount(0);
+  const balance = Number((await gold(page).innerText()).replace(/\D/g, ''));
+  await begin(page, balance);
+  await page.locator('.yacht-cell:enabled').first().click();
+  await page.locator('.yacht-confirm .primary-button').click();
+  await expect(page.locator('.yacht-cell.is-filled')).toHaveCount(1);
+  await restart.click();
+  await expect(sheet).toContainText('이번 판에 적은 1칸이 모두 지워지고');
+  await page.screenshot({ path: info.outputPath('restart.png'), animations: 'disabled' });
+  await sheet.getByRole('button', { name: '계속하기' }).click();
+  await expect(sheet).not.toBeVisible();
+  await expect(page.locator('.yacht-cell.is-filled')).toHaveCount(1);
+  await restart.click();
+  await sheet.getByRole('button', { name: '다시 하기', exact: true }).click();
+  await expect(page.locator('.yacht-cell.is-filled')).toHaveCount(0);
+  await expect(page.locator('.yacht-tray-head > span')).toContainText('1 / 12');
+  await expect(roll(page)).toContainText('2회 남음');
+  await expect(stats(page)).toContainText('최고 기록 —');
+  await expect(stats(page)).toContainText('오늘 100G 받음');
+  await expect(gold(page)).toContainText((balance + 100).toLocaleString('ko-KR'));
+});

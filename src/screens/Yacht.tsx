@@ -41,7 +41,7 @@ function personLine(person: string, suffix: string) {
     <bdi>{name.slice(tagEnd)}</bdi><span>{polite ? "님" : ""}{suffix}</span>
   </span>;
 }
-type Action = YachtMove | { action: "start" };
+type Action = YachtMove | { action: "start" } | { action: "restart" };
 interface YachtProps {
   user: User; onBack: () => void; demo: boolean;
   single: boolean;
@@ -135,7 +135,8 @@ function useYacht(props: YachtProps, play: YachtPlay) {
       }
     }
     if (writing.current) return;
-    if (move.action === "roll" || (single && move.action === "start")) play("roll");
+    const fresh = single && (move.action === "start" || move.action === "restart");
+    if (move.action === "roll" || fresh) play("roll");
     writing.current = true;
     generation.current++;
     setBusy(move.action);
@@ -145,7 +146,7 @@ function useYacht(props: YachtProps, play: YachtPlay) {
     try {
       let [next] = await Promise.all([
         send({ ...move, version: state.version }),
-        (move.action === "roll" || (single && move.action === "start")) && !reduced() ? new Promise(resolve => setTimeout(resolve, 460)) : null,
+        (move.action === "roll" || fresh) && !reduced() ? new Promise(resolve => setTimeout(resolve, 460)) : null,
       ]);
       while (queuedHolds.current.length) {
         next = await send({ action: "hold", index: queuedHolds.current.shift()!, version: next.yacht.version });
@@ -236,6 +237,23 @@ function Leaderboard({ leaders, me, error, onClose }: {
   </dialog>;
 }
 
+function RestartSheet({ filled, onClose, onConfirm }: { filled: number; onClose: () => void; onConfirm: () => void }) {
+  const sheet = useRef<HTMLDialogElement>(null);
+  useEffect(() => openSheet(sheet.current!), []);
+  return <dialog ref={sheet} className="kuji-modal" aria-label="처음부터 다시 하기"
+    onCancel={event => { event.preventDefault(); onClose(); }}
+    onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="kuji-sheet yacht-restart-sheet">
+      <h2>처음부터 다시 할까요?</h2>
+      <p>{filled ? `이번 판에 적은 ${filled}칸이 모두 지워지고` : "이번 판을 접고"} 새 주사위를 굴려요.<br />최고 기록은 그대로예요.</p>
+      <div className="yacht-confirm">
+        <button className="secondary-button" onClick={onClose}>계속하기</button>
+        <button className="primary-button" onClick={onConfirm}>다시 하기</button>
+      </div>
+    </div>
+  </dialog>;
+}
+
 function Board({ state, user, busy, act, now, closed, openLeaders, play }: {
   openLeaders: () => void; play: YachtPlay;
   state: YachtState; user: User; busy?: YachtInput["action"]; act: (move: Action) => void; now: number; closed: boolean;
@@ -244,7 +262,7 @@ function Board({ state, user, busy, act, now, closed, openLeaders, play }: {
   const { game, players, enabled, single } = state;
   const rewarded = single?.rewardDate === kstDateOf(now);
   const myRank = single?.leaders?.find(entry => entry.player.id === user.id)?.rank;
-  const rolling = busy === "roll" || (!!single && busy === "start");
+  const rolling = busy === "roll" || (!!single && (busy === "start" || busy === "restart"));
   const seats: YachtSeat[] = game?.seats ?? players.map(player => ({ player, card: {} }));
   const over = game?.status === "ended";
   const admin = user.role === "admin";
@@ -252,6 +270,8 @@ function Board({ state, user, busy, act, now, closed, openLeaders, play }: {
   const playing = game?.status === "playing";
   const owner = game?.turnId;
   const mine = playing && game.controllerId === user.id;
+  const [restarting, setRestarting] = useState(false);
+  const canRestart = !!single && !admin && enabled && !closed && playing;
   const proxy = playing && owner !== game.controllerId;
   const remaining = playing ? game.lastActionAt + rules.skipAfterMs - now : 0;
   const canTake = !single && enabled && playing && !mine && !admin && seated && remaining <= 0;
@@ -373,6 +393,10 @@ function Board({ state, user, busy, act, now, closed, openLeaders, play }: {
       dice={watching ? [] : dice} selected={selected} canPick={canAct && !busy && !!dice.length}
       choose={category => pick(category === selected ? undefined : { category, version: state.version })} />
     {controls()}
+    {canRestart && <button className="text-button yacht-restart" aria-haspopup="dialog" disabled={!!busy}
+      onClick={() => { pick(undefined); setRestarting(true); }}>처음부터 다시 하기</button>}
+    {restarting && <RestartSheet filled={Object.keys(game?.seats[0]?.card ?? {}).length} onClose={() => setRestarting(false)}
+      onConfirm={() => { setRestarting(false); act({ action: "restart" }); }} />}
     {last && <p className="yacht-last"><b>직전 기록</b><span>
       {last.by !== last.for ? `${last.by === user.id ? "내가" : who(last.by) + "이"} ${who(last.for)} 대신` : who(last.for)}
       {" · "}{categories[last.category][0]} {last.score}점</span></p>}

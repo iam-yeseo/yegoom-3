@@ -38,6 +38,9 @@
 }
 .yacht-leaders-button span { font-size: 16px; line-height: 12px; }
 .yacht-leaders-button::after { content: ""; position: absolute; inset: -8px 0; }
+.yacht-body .yacht-restart { justify-self: center; padding: 10px 14px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.yacht-restart-sheet p { font-size: 14px; text-align: center; color: var(--muted); line-height: 1.5; margin: 0; }
+.yacht-restart-sheet .yacht-confirm { width: 100%; grid-template-columns: 1fr 1fr; }
 .yacht-leaders h2 { display: flex; align-items: center; gap: 6px; }
 .yacht-leaders h2 .yacht-category-icon { width: 26px; height: 26px; }
 .yacht-leaders p { font-size: 14px; text-align: center; color: var(--muted); line-height: 1.5; }

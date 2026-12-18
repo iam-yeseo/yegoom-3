@@ -375,6 +375,41 @@ describe('야추다이스 싱글 in D1', () => {
     expect(await db.prepare('SELECT COUNT(*) AS n FROM notifications').first('n')).toBe(0);
   });
 
+  it('restarts only an unfinished card, keeps the best and pays the day once, and stays solo only', async () => {
+    const now = new Date('2026-12-01T12:00:00+09:00');
+    const player = solo('min', now);
+    const idle = await player.read();
+    await expect(player.act('restart', idle)).rejects.toMatchObject({ code: 'CHANGED' });
+    await expect(yachtRoute(d1(), actor('min'), 'restart', 'POST', { version: (await read()).version }, now))
+      .rejects.toMatchObject({ code: 'NOT_FOUND' });
+    const first = await player.act('start', idle);
+    const scored = await player.act('score', first, { category: 'choice' });
+    expect(scored.game!.seats[0]!.card).toEqual({ choice: 30 });
+    const attempts = await Promise.allSettled([player.act('restart', scored, {}, 2), player.act('restart', scored, {}, 2)]);
+    expect(attempts.filter(entry => entry.status === 'fulfilled')).toHaveLength(1);
+    const restarted = await player.read();
+    expect(restarted.game!.id).not.toBe(first.game!.id);
+    expect(restarted.game).toMatchObject({ status: 'playing', round: 1, rolls: 1, dice: [2, 2, 2, 2, 2], lastScore: null });
+    expect(restarted.game!.seats[0]!.card).toEqual({});
+    expect(restarted.single).toMatchObject({ best: null, rewardDate: '2026-12-01' });
+    let state = restarted;
+    for (const category of YACHT_CATEGORIES) {
+      if (!state.game!.rolls) state = await player.act('roll', state);
+      state = await player.act('score', state, { category });
+    }
+    expect(state.game!.status).toBe('ended');
+    await expect(player.act('restart', state)).rejects.toMatchObject({ code: 'CHANGED' });
+    expect((await player.read()).single?.best).toBe(state.single?.best);
+    expect(await entries(now)).toEqual([reward('min', '2026-12-01')]);
+
+    // A card carried over midnight earns the new day's gold when started over.
+    const night = new Date('2026-12-02T23:00:00+09:00'), morning = new Date('2026-12-03T09:00:00+09:00');
+    const late = await solo('siwon', night).act('start', await solo('siwon', night).read());
+    const fresh = await solo('siwon', morning).act('restart', late);
+    expect(fresh.single?.rewardDate).toBe('2026-12-03');
+    expect(await entries(morning)).toEqual([reward('siwon', '2026-12-03')]);
+  });
+
   it('shares only active players’ completed best scores, with tied places and private cards and rewards', async () => {
     const now = new Date('2026-11-30T12:00:00+09:00');
     const min = solo('min', now), siwon = solo('siwon', now), yeseo = solo('yeseo', now);
