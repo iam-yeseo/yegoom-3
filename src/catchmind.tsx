@@ -158,8 +158,7 @@ export function CatchmindProvider({ children, preview, viewer, accountKey, trans
       if (!mounted.current || current !== generation.current) return;
       if (!previewEngine.current && next.viewerId !== callbacks.current.viewerId) { invalidateAccount(); return; }
       // Same board or not, the clock and the play window are always current.
-      sync(next, sentAt);
-      if ('unchanged' in next) { setError(""); return; }
+      if ('unchanged' in next) { sync(next, sentAt); setError(""); return; }
       const changed = version.current !== next.version || !stateRef.current;
       apply(next, sentAt);
       setError("");

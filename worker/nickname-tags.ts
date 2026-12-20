@@ -3,7 +3,7 @@ import { drawNicknameTag, evolutionChance, isTagGrade, nextTagGrade } from '../s
 import { ticketRequestId } from '../shared/tickets';
 import type { NicknameTag, NicknameTagState, TagEvolution, TagResponse } from '../shared/types';
 import { readBalances } from './balances';
-import { dayWindow, freeRemainingSql, freeSourceSql, randomInt, readShopState, requestId, ShopError, type ShopUser } from './shop';
+import { dayWindow, freeRemainingSql, freeSourceSql, goldAllowed, randomInt, readShopState, requestId, ShopError, type ShopUser } from './shop';
 
 interface TagRow { id: string; user_id: string; request_id: string; grade: string; text: string; equipped: number; date: string; created_at: string; payment: string; discarded?: number }
 
@@ -68,12 +68,15 @@ async function drawTags(db: D1Database, user: ShopUser, input: Record<string, un
   };
   const previous = await readReceipt();
   if (previous) return previous;
+  // The confirmation cap limits new spending only. A previously paid receipt
+  // must still be recoverable when an older tab retries without its price.
+  const allowGold = goldAllowed(input, NICKNAME_TAG_RULES.price) && !ticketOnly && !free;
   const attempt = crypto.randomUUID();
   const tags = Array.from({ length: quantity }, (_, i) => ({
     id: ticketRequestId(attempt, i), requestId: requestIds[i], ...drawNicknameTag(randomInt),
   }));
   const window = dayWindow(now);
-  const funded = free ? 'daily >= ?' : ticketOnly ? 'daily + owned >= ?' : 'daily + owned > 0 OR gold >= ?';
+  const funded = free ? 'daily >= ?' : allowGold ? 'daily + owned > 0 OR gold >= ?' : 'daily + owned >= ?';
   // Check the whole order against one snapshot of today's draws and wallet.
   // All rows or none are inserted, and only the new attempt's IDs can pay.
   await db.batch([
@@ -91,7 +94,7 @@ async function drawTags(db: D1Database, user: ShopUser, input: Record<string, un
         CASE WHEN t.key < daily THEN 'free' WHEN t.key < daily + owned THEN 'ticket' ELSE 'gold' END
       FROM wallet w, json_each(?) t WHERE ${funded}`)
       .bind(window.date, window.date, user.id, window.start, window.end, id, window.date, quantity, NICKNAME_TAG_RULES.dailyLimit,
-        window.date, now.toISOString(), JSON.stringify(tags), free || ticketOnly ? quantity : NICKNAME_TAG_RULES.price),
+        window.date, now.toISOString(), JSON.stringify(tags), allowGold ? NICKNAME_TAG_RULES.price : quantity),
     db.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at)
       SELECT ?, user_id, 'gold', ?, '별명 태그 뽑기', 'tag:buy:' || user_id || ':' || request_id, created_at
       FROM nickname_tags WHERE id = ? AND payment = 'gold'`).bind(crypto.randomUUID(), -NICKNAME_TAG_RULES.price, attempt),
@@ -112,7 +115,7 @@ async function drawTags(db: D1Database, user: ShopUser, input: Record<string, un
   if ((today?.n ?? 0) + quantity > NICKNAME_TAG_RULES.dailyLimit) {
     throw new ShopError(409, 'DAILY_LIMIT', `별명 태그는 하루 ${NICKNAME_TAG_RULES.dailyLimit}번까지 뽑을 수 있어요.`);
   }
-  if (free) throw new ShopError(409, 'NO_FREE_LEFT', '오늘 뽑기권을 모두 썼어요.');
+  if (free || (!ticketOnly && !allowGold)) throw new ShopError(409, 'NO_FREE_LEFT', '뽑기권을 모두 썼어요. 골드 가격을 확인하고 다시 눌러 주세요.');
   if (ticketOnly && quantity === 1) throw new ShopError(409, 'NO_TICKET_LEFT', '남은 뽑기권이 없어요. 골드는 사용하지 않았어요.');
   if (ticketOnly) throw new ShopError(409, 'INSUFFICIENT_TICKETS', '별명 뽑기권이 부족해요. 골드는 사용하지 않았어요.');
   const balances = await readBalances(db, user.id);
@@ -122,7 +125,7 @@ async function drawTags(db: D1Database, user: ShopUser, input: Record<string, un
   throw new ShopError(409, 'INSUFFICIENT_GOLD', '골드가 부족해요');
 }
 
-/** GET /api/shop/tag and POST /api/shop/tag { requestId, free?, ticketOnly?, quantity? }. */
+/** GET /api/shop/tag and POST /api/shop/tag { requestId, free?, ticketOnly?, quantity?, maxGold? }. */
 export async function tagShopRoute(db: D1Database, user: ShopUser, method: string, input: Record<string, unknown> | undefined, now: Date): Promise<TagResponse> {
   if (method === 'GET') return tagResponse(db, user, now);
   if (method !== 'POST') throw new ShopError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
@@ -196,6 +199,7 @@ export async function evolveTag(db: D1Database, user: ShopUser, input: Record<st
   };
   const previous = await previousEvolution(db, user.id, id);
   if (previous) return respond(previous);
+  const allowGold = goldAllowed(input, TAG_EVOLUTION_RULES.price);
   const pair = (await db.prepare('SELECT * FROM nickname_tags WHERE user_id = ? AND id IN (?, ?) AND discarded = 0').bind(user.id, tagId, materialId).all<TagRow>()).results;
   const base = pair.find(row => row.id === tagId), material = pair.find(row => row.id === materialId);
   if (!base || !material) throw new ShopError(404, 'TAG_NOT_FOUND', '내가 모은 별명 태그가 아니에요.');
@@ -219,9 +223,9 @@ export async function evolveTag(db: D1Database, user: ShopUser, input: Record<st
         JOIN nickname_tags m ON m.id = ? AND m.user_id = u.id AND m.discarded = 0 AND m.equipped = 0 AND m.grade = ? AND m.text = b.text AND m.id != b.id
       WHERE u.id = ? AND u.role = 'player' AND u.active = 1
         AND unixepoch('now') * 1000 >= ? AND unixepoch('now') * 1000 < ?
-        AND (${freeLeft} OR COALESCE((SELECT gold FROM user_balances WHERE user_id = u.id), 0) >= ?)`)
+        AND (${freeLeft} OR (? = 1 AND COALESCE((SELECT gold FROM user_balances WHERE user_id = u.id), 0) >= ?))`)
       .bind(attempt, id, target, chance.total, Number(success), Number(materialLost), TAG_EVOLUTION_RULES.price, window.date, now.toISOString(),
-        base.id, base.grade, material.id, material.grade, user.id, window.start, window.end, TAG_EVOLUTION_RULES.price),
+        base.id, base.grade, material.id, material.grade, user.id, window.start, window.end, Number(allowGold), TAG_EVOLUTION_RULES.price),
     db.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at)
       SELECT ?, user_id, 'gold', -cost, '별명 태그 진화', 'tag:evolve:' || user_id || ':' || request_id, created_at
       FROM nickname_tag_evolutions WHERE id = ? AND cost > 0`).bind(crypto.randomUUID(), attempt),
@@ -236,7 +240,10 @@ export async function evolveTag(db: D1Database, user: ShopUser, input: Record<st
     db.prepare('SELECT COUNT(*) AS n FROM nickname_tag_evolutions WHERE user_id = ? AND date = ?').bind(user.id, window.date).first<{ n: number }>(),
     readBalances(db, user.id),
   ]);
-  if ((today?.n ?? 0) >= TAG_EVOLUTION_RULES.dailyFree && balances.gold < TAG_EVOLUTION_RULES.price) throw new ShopError(409, 'INSUFFICIENT_GOLD', '골드가 부족해요');
+  if ((today?.n ?? 0) >= TAG_EVOLUTION_RULES.dailyFree) {
+    if (!allowGold) throw new ShopError(409, 'NO_FREE_LEFT', '무료 도전을 모두 썼어요. 골드 가격을 확인하고 다시 눌러 주세요.');
+    if (balances.gold < TAG_EVOLUTION_RULES.price) throw new ShopError(409, 'INSUFFICIENT_GOLD', '골드가 부족해요');
+  }
   // The tags changed under us (another device) or the day turned: nothing was spent.
   throw new ShopError(409, 'EVOLVE_REJECTED', '별명 태그가 바뀌었어요. 인벤토리를 새로 불러온 뒤 다시 시도해 주세요.');
 }

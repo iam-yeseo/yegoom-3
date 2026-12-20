@@ -30,7 +30,7 @@ export interface NewsRecord {
   headline: string; body: string; effectBp: number | null;
 }
 export interface TickRecord { ticker: Ticker; at: number; price: number }
-export interface DailyRecord { ticker: Ticker; date: string; open: number; high: number; low: number; close: number }
+export interface DailyRecord { ticker: Ticker; date: string; prevClose: number; open: number; high: number; low: number; close: number }
 export interface AdvanceResult {
   rows: StockRow[]; ticks: TickRecord[]; daily: DailyRecord[]; news: NewsRecord[];
   appliedEvents: { id: string; at: number }[]; delisted: { ticker: Ticker; date: string }[];
@@ -255,7 +255,10 @@ export function advanceMarket(input: readonly StockRow[], ticks: readonly Market
       row.lastTickAt = tick.at;
       row.version += 1;
       if (!tradesOn(row.ticker, tick.date)) continue; // halted: events wait for its next trading day
-      const due = events.filter(event => event.ticker === row.ticker && event.applyAt <= tick.at && !applied.has(event.id));
+      // The closing tick sets today's close, but a result published at 18:00
+      // (including the automatic luck reveal) belongs to the next opening.
+      const due = events.filter(event => event.ticker === row.ticker && !applied.has(event.id)
+        && (closing ? event.applyAt < tick.at : event.applyAt <= tick.at));
       for (const event of due) { applied.add(event.id); result.appliedEvents.push({ id: event.id, at: tick.at }); }
       if (row.status === 'delisted') {
         if (tick.index !== 0 || !row.relistOn || row.relistOn > tick.date) continue; // events for a delisted stock lapse
@@ -280,7 +283,8 @@ export function advanceMarket(input: readonly StockRow[], ticks: readonly Market
       }
       for (const event of due) eventNews(event, tick.at);
       if (!closing) continue;
-      result.daily.push({ ticker: row.ticker, date: tick.date, open: row.dayOpen!, high: row.dayHigh!, low: row.dayLow!, close: row.price });
+      result.daily.push({ ticker: row.ticker, date: tick.date, prevClose: row.prevClose,
+        open: row.dayOpen!, high: row.dayHigh!, low: row.dayLow!, close: row.price });
       if (row.price < info.listingPrice * STOCK_RULES.delistRatio) {
         if (row.status === 'warning') {
           Object.assign(row, { status: 'delisted', delistedOn: tick.date, warningSince: null,

@@ -1,7 +1,9 @@
+import { BINGO_RULES } from '../shared/balance';
+import { openaiBingoWords } from '../worker/bingo-ai';
 import { readFile, readdir, rm } from 'node:fs/promises';
 import type { Miniflare } from 'miniflare';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addTradingDays, kstDateOf, kstTimestamp, tickTimes } from '../shared/market-calendar';
 import { dayItems } from '../shared/stock-market';
 import { sendAdminNotification } from '../worker/notifications';
@@ -64,6 +66,40 @@ const eventIds = (prompt: string) => [...prompt.matchAll(/"eventId":"([^"]+)"/g)
 const rows = async () => (await advanceStocks(db, SECRET, morning)).rows;
 const seed = async () => (await daySeeds(SECRET, [date])).get(date)!;
 const aiNews = async () => (await db.prepare("SELECT id, publish_at, source, headline FROM stock_news WHERE source = 'ai' ORDER BY id").all<{ id: string; publish_at: number; source: string; headline: string }>()).results;
+
+describe('shared stock / bingo budget', () => {
+  it.each([false, true])('aborts a stalled bingo response after headers, usage reported: %s', async reported => {
+    const deadline = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
+    const content = JSON.stringify({ words: Array.from({ length: BINGO_RULES.words }, (_, i) => `단어${i}`) });
+    const chunk = { choices: [{ delta: { content } }], usage: reported ? { prompt_tokens: 20, completion_tokens: 70 } : undefined };
+    let aborted = false;
+    // A valid-looking answer arrives, but the SSE stream never finishes.
+    const send = vi.fn(async (_url: string, init: RequestInit) => new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(chunk)}\n\n`));
+        init.signal?.addEventListener('abort', () => { aborted = true; controller.error(init.signal?.reason); });
+      },
+    }), { headers: { 'Content-Type': 'text/event-stream' } }));
+    vi.stubGlobal('fetch', send);
+    try {
+      const make = openaiBingoWords(db, 'test-key', date);
+      // Fire the deadline only once the SDK is reading the response body.
+      expect(await make('주제', BINGO_RULES.words, () => deadline.abort(), 'bingo:stream')).toBeNull();
+      expect(timeout).toHaveBeenCalledWith(BINGO_RULES.ai.timeoutMs);
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(aborted).toBe(true);
+    } finally {
+      timeout.mockRestore();
+      vi.unstubAllGlobals();
+    }
+    const receipt = await db.prepare("SELECT estimate, actual FROM ai_reservations WHERE id = 'bingo:stream'").first<{ estimate: number; actual: number | null }>();
+    const bill = costMicroUsd({ input: 20, output: 70, cacheWrite: 0, cacheRead: 0 }, false, 'openai');
+    expect(receipt?.actual).toBe(reported ? bill : null);
+    expect(await db.prepare('SELECT calls, input_tokens, output_tokens, cost_micro_usd FROM ai_usage WHERE date = ?').bind(date).first())
+      .toEqual({ calls: 1, input_tokens: reported ? 20 : 0, output_tokens: reported ? 70 : 0, cost_micro_usd: reported ? bill : receipt!.estimate });
+  });
+});
 
 describe('AI morning news', () => {
   it('writes every scheduled article ahead of time, hidden until its tick, and the tick keeps the AI text', async () => {
@@ -186,9 +222,10 @@ describe('shared AI reservations and administrator writes', () => {
     expect(await reserveAiCall(db, id, date, 1000)).toBe(false);
     const status = () => readAiStatus(db, date, { anthropic: false, openai: true });
     expect((await status()).today).toEqual({ calls: 1, costMicroUsd: 790000 });
-    await settleAiCall(db, id, usage, 1000);
-    await settleAiCall(db, id, usage, 1000);
+    await Promise.all([settleAiCall(db, id, usage, 1000), settleAiCall(db, id, usage, 1000)]);
     expect((await status()).today).toEqual({ calls: 1, costMicroUsd: 701000 });
+    expect(await reserveAiCall(db, 'over', date, 99001)).toBe(false);
+    expect(await reserveAiCall(db, 'fits', date, 99000)).toBe(true);
     expect(await db.prepare('SELECT input_tokens FROM ai_usage WHERE date = ?').bind(date).first('input_tokens')).toBe(usage.input);
   });
 

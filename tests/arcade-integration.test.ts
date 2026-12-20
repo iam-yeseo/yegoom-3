@@ -144,6 +144,10 @@ describe('operator-defined opening hours', () => {
     const now = at(8, 1) + 60_000;
     const state = await getArcadeState(d1(), 'curling', player('min'), now);
     expect(state).toMatchObject({ available: true, slotStart: at(8, 1), current: { id: old.id, deadline: old.deadline, finished: false } });
+    const recovery = await startArcadeSet(d1(), 'curling', player('min'), {
+      requestId: old.requestId, expectedUserId: 'min', expectedSlot: old.slot, expectedEngine: old.engine,
+    }, now);
+    expect(recovery).toMatchObject({ available: true, current: { id: old.id, slot: old.slot } });
     expect((await finish('curling', 'min', old.id, stones(2), now)).set).toMatchObject({ points: 0, gold: 20 });
     expect((await start('curling', 'min', now, 'new-open')).id).not.toBe(old.id);
   });
@@ -165,6 +169,18 @@ describe('the hourly rotation of solo games', () => {
 });
 
 describe('curling and penalty official sets', () => {
+  it('rejects a stale owner, slot or engine before spending a chance', async () => {
+    const input = { requestId: rid('guard'), expectedUserId: 'min', expectedSlot: arcadeSlot('curling', NOW), expectedEngine: ARCADE_RULES.curling.engine };
+    const open = (change: Record<string, unknown>) => startArcadeSet(d1(), 'curling', player('min'), { ...input, ...change }, NOW);
+    await rejects(open({ expectedUserId: 'siwon' }), 409, 'ACCOUNT_CHANGED');
+    await rejects(open({ expectedSlot: input.expectedSlot - 1 }), 409, 'SLOT_CHANGED');
+    await rejects(open({ expectedEngine: input.expectedEngine - 1 }), 409, 'ENGINE_CHANGED');
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM arcade_sets').first('n')).toBe(0);
+    const started = await open({});
+    expect(started.current?.requestId).toBe(input.requestId);
+    expect((await open({})).current?.id).toBe(started.current!.id);
+  });
+
   it('derives both home tiles from one read without writing, and keeps admins to practice', async () => {
     const summaries = await getArcadeSummaries(d1(), player('min'), NOW);
     expect(summaries.curling).toEqual({ available: true, played: false, completed: false, made: 0, nextSlotAt: arcadeSlotStart('curling', arcadeSlot('curling', NOW) + 1), serverNow: NOW, isAdmin: false });
@@ -217,6 +233,25 @@ describe('curling and penalty official sets', () => {
     expect((await finish('curling', 'min', set.id, inputs, NOW + 5_000)).replayed).toBe(true);
     expect(await ledger('curling', set.id)).toHaveLength(2);
     await rejects(finish('curling', 'min', set.id, stones(5)), 409, 'SET_CONFLICT');
+  });
+
+  it('uses the recorded finish for old five-kick and current ten-kick sets, excluding abandoned starts', async () => {
+    const old = await start('penalty');
+    const results = Array.from({ length: 5 }, (_, index) => ({ index, made: index < 3, kind: index < 3 ? 'goal' : 'saved' }));
+    await db.prepare(`UPDATE arcade_sets SET engine = 1, tries = 5, made = 3, points = 3, gold = 30,
+      results_json = ?, finished_at = ? WHERE id = ?`).bind(JSON.stringify(results), new Date(NOW).toISOString(), old.id).run();
+    const fresh = await start('penalty', 'siwon');
+    await finish('penalty', 'siwon', fresh.id, kicks(fresh.slot, 7));
+    await start('penalty', 'yeseo');
+    for (const [id, made] of [['min', 3], ['siwon', 7], ['yeseo', 0]] as const) {
+      const summary = await getArcadeSummaries(d1(), player(id), NOW);
+      const state = await getArcadeState(d1(), 'penalty', player(id), NOW);
+      const completed = id !== 'yeseo';
+      expect(summary.penalty).toMatchObject({ played: true, completed, made });
+      expect(state.current).toMatchObject({ completed, finished: completed, made });
+      expect(state.today.map(entry => [entry.username, entry.made, entry.completed])).toEqual([['min', 3, true], ['siwon', 7, true]]);
+    }
+    expect((await getArcadeState(d1(), 'penalty', player('min'), arcadeSlotStart('penalty', old.slot + 1))).current).toBeNull();
   });
 
   it('judges penalty kicks against the keepers of the set\'s slot', async () => {

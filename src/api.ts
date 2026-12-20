@@ -44,16 +44,21 @@ export const GAME_PAUSED_EVENT = "yegoom:game-paused";
 function failure(status: number, body: unknown): ApiFailure {
   const error = (body as ApiError | null)?.error;
   if (error?.code === "GAME_PAUSED") window.dispatchEvent(new Event(GAME_PAUSED_EVENT));
-  return new ApiFailure(status, error?.message ?? "요청을 처리하지 못했어요. 다시 시도해 주세요.", error?.code);
+  return new ApiFailure(status, error?.message ?? "요청을 처리하지 못했어요. 다시 시도해 주세요.", error?.code ?? "INVALID_RESPONSE");
 }
 /** The request never left this device (it was offline), so nothing was saved. */
 export const notSent = (error: unknown): boolean => error instanceof ApiFailure && error.code === "OFFLINE";
+export const accountChanged = (error: unknown): boolean => error instanceof ApiFailure && error.code === "ACCOUNT_CHANGED";
 /** The server evaluated the request and refused it: nothing was saved. A lost
- * response, a server error or a missing session (the request may have been
- * saved before the session ended) proves nothing, so a write that can be asked
- * again by its request id is kept until one of these answers. */
-export const refusedByServer = (error: unknown): boolean =>
-  error instanceof ApiFailure && error.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status);
+ * response, a server error or a missing or changed session proves nothing
+ * about a receipt saved for the original account. */
+// A disabled game rejects requests before looking up existing receipts.
+export const refusedByServer = (error: unknown, retry = false): boolean =>
+  error instanceof ApiFailure && error.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status)
+  && !accountChanged(error) && error.code !== "INVALID_RESPONSE" && !(retry && error.code === "GAME_PAUSED");
+function invalidResponse(): never {
+  throw new ApiFailure(0, "응답을 확인하지 못했어요. 다시 확인해 주세요.", "INVALID_RESPONSE");
+}
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!navigator.onLine)
     throw new ApiFailure(
@@ -77,7 +82,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) throw failure(response.status, body);
+  // Fetch can resolve as soon as the headers arrive, then lose the body.
+  // All endpoints here return objects. A broken 200 cannot settle a receipt.
+  if (!body || typeof body !== "object" || Array.isArray(body)) invalidResponse();
   return body as T;
+}
+async function clawRequest(path: string, expectedUserId: string, input?: ClawCoinInput | ClawPlayInput): Promise<ClawResponse> {
+  const state = await accountRequest<ClawResponse>(expectedUserId, path, input && { method: "POST", body: JSON.stringify(input) });
+  if (!Array.isArray(state.board) || typeof state.isAdmin !== "boolean"
+    || ![state.version, state.generation, state.serverNow, state.nextGrantAt, state.nextPlayAt,
+      state.freeCoins, state.purchasedCoins].every(Number.isSafeInteger)
+    || state.coins !== state.freeCoins + state.purchasedCoins) invalidResponse();
+  return state;
 }
 /** Opens a bingo game. The server answers in lines while the AI writes the
  * words: `onProgress(words, of)` is called as they arrive, then the board (or
@@ -86,7 +102,7 @@ async function bingoCreate(viewerId: string, input: BingoCreateInput, onProgress
   if (!navigator.onLine) throw new ApiFailure(0, "인터넷 연결을 확인해 주세요. 입력한 내용은 아직 저장되지 않았어요.", "OFFLINE");
   let response: Response;
   try {
-    response = await fetch("/api/bingo/create?stream=1", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", "X-Expected-User-Id": viewerId }, body: JSON.stringify(input) });
+    response = await fetch("/api/bingo/create?stream=1", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", "X-Expected-User-Id": viewerId }, body: JSON.stringify({ ...input, expectedUserId: viewerId }) });
   } catch { throw new ApiFailure(0, "서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.", "NETWORK"); }
   if (!response.ok || !response.body || !response.headers.get("Content-Type")?.includes("ndjson")) {
     const body = await response.json().catch(() => null) as (ApiError & BingoResponse) | null;
@@ -134,7 +150,7 @@ export const api = {
   subscribePush: (id: string, subscription: PushSubscriptionInput) =>
     accountRequest<PushSettingsResponse>(id, "/push/subscribe", { method: "POST", body: JSON.stringify({ subscription }) }),
   unsubscribePush: (id: string) => accountRequest<PushSettingsResponse>(id, "/push/unsubscribe", { method: "POST", body: "{}" }),
-  admin: () => request<AdminState>("/admin"),
+  admin: (owner: string) => accountRequest<AdminState>(owner, "/admin"),
   saveGameSettings: (id: GameId, rules: PredictionRules, effectiveFrom: string, expectedUserId: string) => request<AdminState>(`/admin/games/${id}`, {
     method: "PUT", body: JSON.stringify({ rules, effectiveFrom, expectedUserId }),
   }),
@@ -151,24 +167,38 @@ export const api = {
   updateProfile: (displayName: string, expectedUserId: string) => request<AuthResponse>("/me/profile", { method: "PUT", body: JSON.stringify({ displayName, expectedUserId }) }),
   uploadProfilePhoto: (photo: string, expectedUserId: string) => request<AuthResponse>("/me/photo", { method: "PUT", body: JSON.stringify({ photo, expectedUserId }) }),
   deleteProfilePhoto: (expectedUserId: string) => request<AuthResponse>("/me/photo", { method: "DELETE", body: JSON.stringify({ expectedUserId }) }),
-  uploadLuckPhoto: (roundDate: string, image: string) => request<LuckPhotoResponse>("/games/luck/photo", { method: "PUT", body: JSON.stringify({ roundDate, image }) }),
-  launchGift: () => request<LaunchGiftResponse>("/events/launch-gift", { method: "POST", body: "{}" }),
-  rankResultsSeen: (results: RankResultKey[]) => request<{ results: RankResult[] }>("/ranking/results/seen", { method: "POST", body: JSON.stringify({ results: results.map(({ period, key }) => ({ period, key })) }) }),
-  claw: () => request<ClawResponse>("/claw"),
-  buyClawCoins: (input: ClawCoinInput) => request<ClawResponse>("/claw/coins", { method: "POST", body: JSON.stringify(input) }),
-  playClaw: (input: ClawPlayInput) => request<ClawResponse>("/claw/play", { method: "POST", body: JSON.stringify(input) }),
-  freeThrow: () => request<FreeThrowState>("/freethrow"),
-  startFreeThrowSet: (input: FreeThrowSetInput) => request<FreeThrowState>("/freethrow/sets", { method: "POST", body: JSON.stringify(input) }),
-  finishFreeThrowSet: (input: FreeThrowFinishInput) => request<FreeThrowFinishResponse>("/freethrow/finish", { method: "POST", body: JSON.stringify(input) }),
-  arcade: (game: ArcadeGame) => request<ArcadeState>(`/arcade/${game}`),
-  startArcadeSet: (game: ArcadeGame, input: ArcadeStartInput) => request<ArcadeState>(`/arcade/${game}/sets`, { method: "POST", body: JSON.stringify(input) }),
-  finishArcadeSet: (game: ArcadeGame, input: ArcadeFinishInput) => request<ArcadeFinishResponse>(`/arcade/${game}/finish`, { method: "POST", body: JSON.stringify(input) }),
-  santa: (userId: string) => accountRequest<SantaState>(userId, "/santa"),
-  startSantaRun: (input: SantaRunInput) => request<SantaState>("/santa/runs", { method: "POST", body: JSON.stringify(input) }),
-  finishSantaRun: (input: SantaFinishInput) => request<SantaFinishResponse>("/santa/finish", { method: "POST", body: JSON.stringify(input) }),
-  subway: () => request<SubwayState>("/subway"),
-  startSubwayRun: (input: SubwayRunInput) => request<SubwayState>("/subway/runs", { method: "POST", body: JSON.stringify(input) }),
-  finishSubwayRun: (input: SubwayFinishInput) => request<SubwayFinishResponse>("/subway/finish", { method: "POST", body: JSON.stringify(input) }),
+  uploadLuckPhoto: (roundDate: string, image: string, owner: string) =>
+    accountRequest<LuckPhotoResponse>(owner, "/games/luck/photo", { method: "PUT", body: JSON.stringify({ roundDate, image }) }),
+  launchGift: (owner: string) => accountRequest<LaunchGiftResponse>(owner, "/events/launch-gift", { method: "POST", body: JSON.stringify({}) }),
+  rankResultsSeen: (results: RankResultKey[], owner: string) =>
+    accountRequest<{ results: RankResult[] }>(owner, "/ranking/results/seen", { method: "POST", body: JSON.stringify({ results: results.map(({ period, key }) => ({ period, key })) }) }),
+  claw: (owner: string) => clawRequest("/claw", owner),
+  // Validate before the provider clears its pending id. A state snapshot
+  // alone is not a receipt for this request.
+  buyClawCoins: async (input: ClawCoinInput, owner: string) => {
+    const state = await clawRequest("/claw/coins", owner, input);
+    const receipt = state.purchase;
+    if (!receipt || receipt.requestId !== input.requestId || receipt.quantity !== input.quantity
+      || !Number.isSafeInteger(receipt.cost) || receipt.cost <= 0) invalidResponse();
+    return state;
+  },
+  playClaw: async (input: ClawPlayInput, owner: string) => {
+    const state = await clawRequest("/claw/play", owner, input);
+    if (state.result?.requestId !== input.requestId || !Array.isArray(state.result.prizes)) invalidResponse();
+    return state;
+  },
+  freeThrow: (owner: string) => accountRequest<FreeThrowState>(owner, "/freethrow"),
+  startFreeThrowSet: (input: FreeThrowSetInput) => accountRequest<FreeThrowState>(input.expectedUserId, "/freethrow/sets", { method: "POST", body: JSON.stringify(input) }),
+  finishFreeThrowSet: (input: FreeThrowFinishInput, owner: string) => accountRequest<FreeThrowFinishResponse>(owner, "/freethrow/finish", { method: "POST", body: JSON.stringify(input) }),
+  arcade: (game: ArcadeGame, owner: string) => accountRequest<ArcadeState>(owner, `/arcade/${game}`),
+  startArcadeSet: (game: ArcadeGame, input: ArcadeStartInput) => accountRequest<ArcadeState>(input.expectedUserId, `/arcade/${game}/sets`, { method: "POST", body: JSON.stringify(input) }),
+  finishArcadeSet: (game: ArcadeGame, input: ArcadeFinishInput, owner: string) => accountRequest<ArcadeFinishResponse>(owner, `/arcade/${game}/finish`, { method: "POST", body: JSON.stringify(input) }),
+  santa: (owner: string) => accountRequest<SantaState>(owner, "/santa"),
+  startSantaRun: (input: SantaRunInput) => accountRequest<SantaState>(input.expectedUserId, "/santa/runs", { method: "POST", body: JSON.stringify(input) }),
+  finishSantaRun: (input: SantaFinishInput, owner: string) => accountRequest<SantaFinishResponse>(owner, "/santa/finish", { method: "POST", body: JSON.stringify(input) }),
+  subway: (owner: string) => accountRequest<SubwayState>(owner, "/subway"),
+  startSubwayRun: (input: SubwayRunInput, owner: string) => accountRequest<SubwayState>(owner, "/subway/runs", { method: "POST", body: JSON.stringify(input) }),
+  finishSubwayRun: (input: SubwayFinishInput, owner: string) => accountRequest<SubwayFinishResponse>(owner, "/subway/finish", { method: "POST", body: JSON.stringify(input) }),
   mysterySeason: (expectedUserId: string) => accountRequest<SeasonState>(expectedUserId, "/mystery/season"),
   mystery: (episodeId: string, expectedUserId: string) => accountRequest<MysteryState>(expectedUserId, `/mystery?episode=${encodeURIComponent(episodeId)}`),
   startMysteryRun: (input: MysteryStartInput, expectedUserId: string) => accountRequest<MysteryState>(expectedUserId, "/mystery/runs", { method: "POST", body: JSON.stringify(input) }),
@@ -180,7 +210,7 @@ export const api = {
   }),
   bingo: (viewerId: string, since?: number) => accountRequest<BingoPollResponse>(viewerId, `/bingo${since === undefined ? "" : `?since=${since}`}`),
   bingoCreate,
-  bingoAction: (viewerId: string, action: BingoAction, input: BingoInput) => accountRequest<BingoResponse>(viewerId, `/bingo/${action}`, { method: "POST", body: JSON.stringify(input) }),
+  bingoAction: (viewerId: string, action: BingoAction, input: BingoInput) => accountRequest<BingoResponse>(viewerId, `/bingo/${action}`, { method: "POST", body: JSON.stringify({ ...input, expectedUserId: viewerId }) }),
   yacht: (viewerId: string, since?: number) => accountRequest<YachtPollResponse>(viewerId, `/yacht${since === undefined ? "" : `?since=${since}`}`),
   yachtSingle: (viewerId: string) => accountRequest<YachtResponse>(viewerId, "/yacht-single"),
   yachtSingleAction: (viewerId: string, input: YachtInput) => accountRequest<YachtResponse>(viewerId, `/yacht-single/${input.action}`, { method: "POST", body: JSON.stringify(input) }),
@@ -190,11 +220,11 @@ export const api = {
   catchmind: (since?: number) => request<CatchmindPollResponse>(`/catchmind${since === undefined ? "" : `?since=${since}`}`),
   catchmindGallery: (before?: number) => request<CatchmindGalleryResponse>(`/catchmind/gallery${before === undefined ? "" : `?before=${before}`}`),
   catchmindAction: (action: CatchmindAction, input: CatchmindInput) => request<CatchmindResponse>(`/catchmind/${action}`, { method: "POST", body: JSON.stringify(input) }),
-  attendance: (month: string) => request<{ attendance: AttendanceState }>(`/me/attendance?month=${encodeURIComponent(month)}`),
-  claimAttendance: () => request<AttendanceClaimResponse>("/me/attendance", { method: "POST", body: "{}" }),
-  character: (character: ArtKey, migrate = false, expectedUserId?: string) => request<AuthResponse>("/me/character", {
-    method: "PUT", body: JSON.stringify({ character, migrate, ...(migrate ? { expectedUserId } : {}) }),
-  }),
+  attendance: (month: string, owner: string) =>
+    accountRequest<{ attendance: AttendanceState }>(owner, `/me/attendance?month=${encodeURIComponent(month)}`),
+  claimAttendance: (owner: string) => accountRequest<AttendanceClaimResponse>(owner, "/me/attendance", { method: "POST", body: JSON.stringify({}) }),
+  character: (character: ArtKey, owner: string, migrate = false) =>
+    accountRequest<AuthResponse>(owner, "/me/character", { method: "PUT", body: JSON.stringify({ character, migrate, ...(migrate ? { expectedUserId: owner } : {}) }) }),
   shop: (expectedUserId: string) => accountRequest<ShopState>(expectedUserId, "/shop"),
   kuji: (expectedUserId: string) => accountRequest<KujiResponse>(expectedUserId, "/shop/kuji"),
   lotto: (expectedUserId: string) => accountRequest<LottoResponse>(expectedUserId, "/shop/lotto"),
@@ -210,30 +240,29 @@ export const api = {
   discardTag: (tagId: string, expectedUserId: string) => accountRequest<TagResponse>(expectedUserId, "/me/nickname-tag/discard", { method: "POST", body: JSON.stringify({ tagId }) }),
   evolveTag: (input: TagEvolveInput, expectedUserId: string) => accountRequest<TagResponse>(expectedUserId, "/me/nickname-tag/evolve", { method: "POST", body: JSON.stringify(input) }),
   revealSpeetto: (input: SpeettoRevealInput, expectedUserId: string) => accountRequest<SpeettoResponse>(expectedUserId, "/shop/speetto/reveal", { method: "POST", body: JSON.stringify(input) }),
-  stock: (since?: string) => request<StockMarketView | StockUnchanged>(`/stock${since ? `?since=${encodeURIComponent(since)}` : ""}`),
-  stockDetail: (ticker: string) => request<StockDetailView>(`/stock/${ticker}`),
-  stockNews: (before?: string) => request<StockNewsPage>(`/stock/news${before ? `?before=${encodeURIComponent(before)}` : ""}`),
-  tradeStock: (input: StockTradeInput) => request<StockTradeResponse>("/stock/trade", { method: "POST", body: JSON.stringify(input) }),
+  stock: (owner: string, since?: string) => accountRequest<StockMarketView | StockUnchanged>(owner, `/stock${since ? `?since=${encodeURIComponent(since)}` : ""}`),
+  stockDetail: (owner: string, ticker: string) => accountRequest<StockDetailView>(owner, `/stock/${ticker}`),
+  stockNews: (owner: string, before?: string) => accountRequest<StockNewsPage>(owner, `/stock/news${before ? `?before=${encodeURIComponent(before)}` : ""}`),
+  tradeStock: (input: StockTradeInput, owner: string) => accountRequest<StockTradeResponse>(owner, "/stock/trade", { method: "POST", body: JSON.stringify(input) }),
   addMarketHoliday: (date: string, reason: string, expectedUserId: string) => request<AdminState>("/admin/market-holidays", { method: "POST", body: JSON.stringify({ date, reason, expectedUserId }) }),
-  sendNotice: (notice: { title: string; body: string }) =>
-    request<NotificationSummary>("/admin/notifications", { method: "POST", body: JSON.stringify(notice) }),
-  setStockAi: (setting: { enabled?: boolean; provider?: "anthropic" | "openai" }) => request<AdminState>("/admin/stock/ai", { method: "PUT", body: JSON.stringify(setting) }),
-  setStockNewsHidden: (id: string, hidden: boolean) => request<AdminState>(`/admin/stock/news/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ hidden }) }),
-  removeMarketHoliday: (date: string) => request<AdminState>(`/admin/market-holidays/${date}`, { method: "DELETE" }),
+  sendNotice: (notice: { title: string; body: string }, owner: string) =>
+    accountRequest<NotificationSummary>(owner, "/admin/notifications", { method: "POST", body: JSON.stringify(notice) }),
+  setStockAi: (setting: { enabled?: boolean; provider?: "anthropic" | "openai" }, owner: string) =>
+    accountRequest<AdminState>(owner, "/admin/stock/ai", { method: "PUT", body: JSON.stringify(setting) }),
+  setStockNewsHidden: (id: string, hidden: boolean, owner: string) =>
+    accountRequest<AdminState>(owner, `/admin/stock/news/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ hidden }) }),
+  removeMarketHoliday: (date: string, owner: string) =>
+    accountRequest<AdminState>(owner, `/admin/market-holidays/${date}`, { method: "DELETE", body: JSON.stringify({}) }),
   history: (id: GameId) => request<HistoryResponse>(`/games/${id}/history`),
-  wake: (roundDate: string) => request<GameResponse>("/games/wake/wake", {
-    method: "POST",
-    body: JSON.stringify({ roundDate }),
-  }),
+  wake: (roundDate: string, owner: string) => accountRequest<GameResponse>(owner, "/games/wake/wake", { method: "POST", body: JSON.stringify({ roundDate }) }),
   bootstrapSummary: (owner: string) => request<BootstrapSummary | BootstrapResponse>("/bootstrap", { headers: { "X-Bootstrap-Summary-For": owner } }),
   bootstrap: () => request<BootstrapResponse>("/bootstrap"),
-  achievements: () => request<AchievementsResponse>("/achievements"),
-  claimAchievement: (input: AchievementClaimInput) => request<AchievementsResponse>("/achievements/claim", { method: "POST", body: JSON.stringify(input) }),
-  achievementEvent: (input: AchievementEventInput) => request<AchievementsResponse>("/achievements/events", { method: "POST", body: JSON.stringify(input) }),
-  readNotices: (ids: string[]) =>
-    request<NoticesReadResponse>("/notices/read", { method: "POST", body: JSON.stringify({ ids }) }),
-  notifications: (before?: string) =>
-    request<NotificationsResponse>(`/notifications${before ? `?before=${encodeURIComponent(before)}` : ""}`),
+  achievements: (owner: string) => accountRequest<AchievementsResponse>(owner, "/achievements"),
+  claimAchievement: (owner: string, input: AchievementClaimInput) => accountRequest<AchievementsResponse>(owner, "/achievements/claim", { method: "POST", body: JSON.stringify(input) }),
+  achievementEvent: (owner: string, input: AchievementEventInput) => accountRequest<AchievementsResponse>(owner, "/achievements/events", { method: "POST", body: JSON.stringify(input) }),
+  readNotices: (owner: string, ids: string[]) => accountRequest<NoticesReadResponse>(owner, "/notices/read", { method: "POST", body: JSON.stringify({ ids }) }),
+  notifications: (owner: string, before?: string) =>
+    accountRequest<NotificationsResponse>(owner, `/notifications${before ? `?before=${encodeURIComponent(before)}` : ""}`),
   ranking: (period: RankingPeriod, owner: string) => accountRequest<RankingResponse>(owner, `/ranking?period=${period}`),
   rankingHistory: (period: RankingPeriod, before: string, owner: string) =>
     accountRequest<Pick<RankingResponse, "history" | "nextBefore">>(owner, `/ranking?period=${period}&before=${encodeURIComponent(before)}&view=history`),
@@ -246,19 +275,10 @@ export const api = {
       body: JSON.stringify({ username, password }),
     }),
   logout: () => request<{ ok: true }>("/auth/logout", { method: "POST" }),
-  predict: (id: GameId, value: string, roundDate: string) =>
-    request<GameResponse>(`/games/${id}/prediction`, {
-      method: "PUT",
-      body: JSON.stringify({ value, roundDate }),
-    }),
-  answer: (id: GameId, value: string, hint: string, roundDate: string) =>
-    request<GameResponse>(`/games/${id}/answer`, {
-      method: "PUT",
-      body: JSON.stringify({ value, hint, roundDate }),
-    }),
-  reveal: (id: GameId, roundDate: string) =>
-    request<GameResponse>(`/games/${id}/reveal`, {
-      method: "POST",
-      body: JSON.stringify({ roundDate }),
-    }),
+  predict: (id: GameId, value: string, roundDate: string, owner: string) =>
+    accountRequest<GameResponse>(owner, `/games/${id}/prediction`, { method: "PUT", body: JSON.stringify({ value, roundDate }) }),
+  answer: (id: GameId, value: string, hint: string, roundDate: string, owner: string) =>
+    accountRequest<GameResponse>(owner, `/games/${id}/answer`, { method: "PUT", body: JSON.stringify({ value, hint, roundDate }) }),
+  reveal: (id: GameId, roundDate: string, owner: string) =>
+    accountRequest<GameResponse>(owner, `/games/${id}/reveal`, { method: "POST", body: JSON.stringify({ roundDate }) }),
 };

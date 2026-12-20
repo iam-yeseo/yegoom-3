@@ -92,6 +92,56 @@ beforeEach(async () => {
 });
 
 describe('bingo: opening a game', () => {
+  it('rejects writes from a stale account before word generation or overwriting another board', async () => {
+    await rejects(act('siwon', 'create', { requestId: rid('owner'), topic: '과일', lines: 3, expectedUserId: 'min' }), 409, 'ACCOUNT_CHANGED');
+    expect(made).toEqual([]);
+    const gameId = (await create()).bingo.game!.id;
+    const shuffleId = crypto.randomUUID();
+    const saved = await act('siwon', 'board', { gameId, shuffleId, items: ['stamp', 'lock'], expectedUserId: 'siwon' });
+    await rejects(act('siwon', 'board', { gameId, shuffleId: crypto.randomUUID(), items: ['swap', 'freeze'], expectedUserId: 'min' }), 409, 'ACCOUNT_CHANGED');
+    const again = await read('siwon');
+    expect(again.version).toBe(saved.version);
+    expect(again.bingo.game!.seats).toMatchObject([{ player: { id: 'siwon' }, cells: await randomBingoBoard(WORDS, gameId, 'siwon', shuffleId) }]);
+    expect((await read('min')).bingo.game!.seats[0].cells).toBeNull();
+    expect(await bingoRoute(d1(), player('siwon'), undefined, 'GET', undefined, new Date(NOW), maker, saved.version))
+      .toMatchObject({ unchanged: true, viewerId: 'siwon' });
+  });
+
+  it.each([false, true])('discards a generation interrupted by the operator, already resumed: %s', async resumed => {
+    const input = { requestId: rid('paused'), topic: '과일', lines: 3 };
+    const before = await read();
+    const resume = () => db.prepare("UPDATE game_switches SET enabled = 1, updated_at = ? WHERE game_id = 'bingo'")
+      .bind(new Date(NOW + 2000).toISOString()).run();
+    await rejects(act('min', 'create', input, NOW, async () => {
+      await db.prepare("INSERT INTO game_switches (game_id, enabled, updated_at, updated_by) VALUES ('bingo', 0, ?, 'admin')")
+        .bind(new Date(NOW + 1000).toISOString()).run();
+      if (resumed) await resume();
+      return WORDS;
+    }), 409, 'CHANGED');
+    expect(await db.prepare('SELECT version, ai_claim, ai_request, ai_claim_until FROM bingo_state').first())
+      .toEqual({ version: before.version, ai_claim: null, ai_request: null, ai_claim_until: null });
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM bingo_games').first('n')).toBe(0);
+    if (!resumed) {
+      await rejects(create(), 409, 'CHANGED');
+      expect(made).toHaveLength(0);
+      await resume();
+    }
+    const opened = await create();
+    expect((await create()).bingo.game?.id).toBe(opened.bingo.game!.id);
+    expect(made).toHaveLength(1);
+  });
+
+  it('releases failed generation immediately and allows recovery after an abandoned lease', async () => {
+    const input = { requestId: rid('retry'), topic: '과일', lines: 3 };
+    await rejects(act('min', 'create', input, NOW, noAi), 503, 'AI_UNAVAILABLE');
+    expect(await db.prepare('SELECT ai_claim FROM bingo_state').first('ai_claim')).toBeNull();
+    await db.prepare("UPDATE bingo_state SET ai_claim = 'orphan', ai_request = 'abandoned', ai_claim_until = unixepoch('now') * 1000 + 60000").run();
+    await rejects(act('min', 'create', input), 409, 'CHANGED');
+    await db.prepare("UPDATE bingo_state SET ai_claim_until = unixepoch('now') * 1000 - 1").run();
+    expect((await act('min', 'create', input, NOW + MIN)).bingo.game?.source).toBe('ai');
+    expect(made).toHaveLength(1);
+  });
+
   it('starts with nobody leading: any player may open the first game, an admin only watches', async () => {
     const start = await read();
     expect(start.bingo).toMatchObject({ game: null, leader: null, canCreate: true, canFill: false, canCall: false });
@@ -131,6 +181,8 @@ describe('bingo: opening a game', () => {
     const duplicate = act('min', 'create', input, NOW, generate);
     try {
       await rejects(act('siwon', 'create', { ...input, requestId: rid('other-board') }, NOW, generate), 409, 'CHANGED');
+      await rejects(act('min', 'create', { ...input, words: WORDS }), 409, 'CREATE_PENDING');
+      await rejects(act('siwon', 'skip', {}), 409, 'CREATE_PENDING');
     } finally { release(); }
     const game = (await first).bingo.game;
     expect((await duplicate).bingo.game?.id).toBe(game?.id);
@@ -244,6 +296,60 @@ describe('bingo: filling boards', () => {
 });
 
 describe('bingo: calling words', () => {
+  it('ends when the sole active board earns first and awards no place to inactive boards', async () => {
+    const gameId = await seated(['min', 'siwon', 'yeseo']);
+    await db.prepare("UPDATE users SET active = 0 WHERE id IN ('siwon','yeseo')").run();
+    const done = await callAll(gameId, WORDS.slice(0, 15));
+    expect(done.bingo.game).toMatchObject({ status: 'ended', turn: null });
+    expect(done.bingo).toMatchObject({ canCall: false, canCreate: true });
+    expect(done.bingo.game!.seats.map(seat => seat.rank)).toEqual([1, null, null]);
+    await rejects(act('min', 'call', { gameId, word: WORDS[14] }), 409, 'CHANGED');
+    expect(await scores(gameId)).toMatchObject([{ user_id: 'min', amount: 5 }]);
+    expect((await create('min', 5, NOW + 11 * MIN, 'new')).bingo.game!.number).toBe(2);
+  });
+
+  it('recovers a legacy ranked turn once, preserving prior scores and passing the lead only once', async () => {
+    const gameId = await seated(['min', 'siwon', 'yeseo']);
+    await db.prepare("UPDATE bingo_boards SET rank = 1, points = 5 WHERE game_id = ? AND user_id = 'min'").bind(gameId).run();
+    await db.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at, week_start)
+      VALUES (?, 'min', 'score', 5, '빙고 1등', ?, ?, '2026-11-02')`).bind(crypto.randomUUID(), `bingo:${gameId}:min:score`, new Date(NOW).toISOString()).run();
+    await db.prepare("UPDATE users SET active = 0 WHERE id IN ('siwon','yeseo')").run();
+    const stale = await read();
+    const input = { gameId, expectedVersion: stale.version, expectedUserId: 'min' };
+    expect(stale.bingo).toMatchObject({ needsRecovery: true, canCall: false, game: { status: 'playing' } });
+    await rejects(act('min', 'call', { gameId, word: WORDS[0] }), 403, 'NOT_YOUR_TURN');
+    await rejects(act('min', 'recover', { ...input, expectedVersion: stale.version - 1 }), 409, 'CHANGED');
+    await rejects(act('siwon', 'recover', { ...input, expectedUserId: 'siwon' }), 403, 'CANNOT_PLAY');
+    const results = await Promise.allSettled([act('min', 'recover', input), act('min', 'recover', input)]);
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    const recovered = await read();
+    expect(recovered.version).toBe(stale.version + 1);
+    expect(recovered.bingo).toMatchObject({ needsRecovery: false, canCreate: true, game: { status: 'ended', turn: null } });
+    expect(await scores(gameId)).toMatchObject([{ user_id: 'min', amount: 5 }]);
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM notifications WHERE reference = ?').bind(`notification:bingo:lead:${gameId}`).first('n')).toBe(1);
+  });
+
+  it('resumes a ranked turn on an eligible board without changing a healthy round', async () => {
+    const gameId = await seated(['min', 'siwon', 'yeseo']);
+    const input = { gameId, expectedVersion: (await read()).version, expectedUserId: 'siwon' };
+    await rejects(act('siwon', 'recover', input), 409, 'CHANGED');
+    await db.prepare("UPDATE bingo_boards SET rank = 1, points = 5 WHERE game_id = ? AND user_id = 'min'").bind(gameId).run();
+    const resumed = await act('siwon', 'recover', input);
+    expect(resumed.bingo).toMatchObject({ needsRecovery: false, canCall: true, game: { status: 'playing', turn: { id: 'siwon' } } });
+    expect(await scores(gameId)).toEqual([]);
+  });
+
+  it('detects that every board has been deactivated even on a versioned poll, voiding the scoreless game', async () => {
+    const gameId = await seated(['siwon', 'yeseo']);
+    const started = await act('min', 'start', { gameId });
+    await db.prepare("UPDATE users SET active = 0 WHERE id IN ('siwon','yeseo')").run();
+    const poll = await bingoRoute(d1(), player('min'), undefined, 'GET', undefined, new Date(NOW), maker, started.version);
+    expect(poll).toMatchObject({ version: started.version, bingo: { needsRecovery: true } });
+    const recovered = await act('min', 'recover', { gameId, expectedVersion: started.version, expectedUserId: 'min' });
+    expect(recovered.bingo).toMatchObject({ canCreate: true, game: { status: 'cancelled', turn: null } });
+    expect(await scores(gameId)).toEqual([]);
+  });
+
   it('crosses the confirmed word off every board that has it and passes the turn on', async () => {
     const gameId = await seated(['min', 'siwon', 'yeseo']);
     await rejects(act('siwon', 'call', { gameId, word: WORDS[0] }), 403, 'NOT_YOUR_TURN');

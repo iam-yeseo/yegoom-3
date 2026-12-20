@@ -114,6 +114,18 @@ describe('shop request gate', () => {
 });
 
 describe('account-bound shop recovery', () => {
+  it.each(['slot', 'tag'])('restores %s with only the price originally confirmed', kind => {
+    const input = { requestId: 'legacy-0123456789' };
+    const getItem = vi.fn().mockReturnValueOnce(JSON.stringify({ kind, input }))
+      .mockReturnValueOnce(JSON.stringify({ kind, input: { ...input, maxGold: 300 } }));
+    vi.stubGlobal('sessionStorage', { getItem });
+    try {
+      expect(savedPending('pending-user')).toEqual({ kind, input: { ...input, maxGold: 0 } });
+      expect(savedPending('pending-user')).toEqual({ kind, input: { ...input, maxGold: 300 } });
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+
   it.each(['lotto', 'speetto'])('restores a legacy free %s purchase with its original receipt payload', kind => {
     const input = { requestId: 'legacy-free-0123456789', payment: 'free', ...(kind === 'lotto' ? { numbers: [1, 2, 3, 4, 5, 6] } : {}) };
     const stored = { kind, input };

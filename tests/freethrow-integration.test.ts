@@ -89,9 +89,22 @@ describe('free-throw official sets', () => {
     expect(await db.prepare('SELECT COUNT(*) AS n FROM freethrow_sets').first('n')).toBe(0);
     expect((await startFreeThrowSet(database, player('min'), current, NOON)).current?.engine).toBe(FREETHROW_RULES.engine);
     const preview = createFreeThrowPreview('min');
-    await expect(preview.start(stale)).rejects.toMatchObject({ status: 409, code: 'ENGINE_CHANGED' });
+    const owner = { expectedUserId: 'min', expectedSlot: preview.state().slot };
+    await expect(preview.start({ ...stale, ...owner })).rejects.toMatchObject({ status: 409, code: 'ENGINE_CHANGED' });
     expect(preview.summary().available).toBe(true);
-    expect((await preview.start(current)).current?.engine).toBe(FREETHROW_RULES.engine);
+    expect((await preview.start({ ...current, ...owner })).current?.engine).toBe(FREETHROW_RULES.engine);
+  });
+
+  it('rejects a stale owner, slot or engine before spending a chance', async () => {
+    const input = { requestId: rid('guard'), expectedUserId: 'min', expectedSlot: freeThrowSlot(NOON), expectedEngine: FREETHROW_RULES.engine };
+    const open = (change: Record<string, unknown>) => startFreeThrowSet(db as unknown as D1Database, player('min'), { ...input, ...change }, NOON);
+    await rejects(open({ expectedUserId: 'siwon' }), 409, 'ACCOUNT_CHANGED');
+    await rejects(open({ expectedSlot: input.expectedSlot - 1 }), 409, 'SLOT_CHANGED');
+    await rejects(open({ expectedEngine: input.expectedEngine - 1 }), 409, 'ENGINE_CHANGED');
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM freethrow_sets').first('n')).toBe(0);
+    const started = await open({});
+    expect(started.current?.requestId).toBe(input.requestId);
+    expect((await open({})).current?.id).toBe(started.current!.id);
   });
 
   it('derives availability without writing and keeps admins to practice', async () => {
@@ -228,7 +241,7 @@ describe('free-throw official sets', () => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(NOON);
     try {
       const preview = createFreeThrowPreview('min');
-      const local = await preview.start(startInput('local'));
+      const local = await preview.start({ ...startInput('local'), expectedUserId: 'min', expectedSlot: preview.state().slot });
       const setId = local.current!.id;
       clock.mockReturnValue(afterBoundary);
       await expect(preview.finish({ setId, shots: [{ ...MAKE, t: 30_001 }] })).rejects.toMatchObject({ code: 'INVALID_SET' });
@@ -302,7 +315,8 @@ describe('custom opening hours', () => {
       ('freethrow', '2026-11-09', '{"startHour":0,"intervalHours":3}', 'admin', '2026-11-08T00:00:00Z')`).run();
     const before = await getFreeThrowState(binding, player('min'), at('7T22:00'));
     expect(before).toMatchObject({ slotStart: at('7T20:00'), nextSlotAt: at('8T10:00'), hours: { startHour: 10, intervalHours: 5 } });
-    const set = await start('min', at('8T02:00'), 'next-day');
+    const input = { ...startInput('next-day'), expectedSlot: before.slot, expectedUserId: 'min' };
+    const set = (await startFreeThrowSet(binding, player('min'), input, at('8T02:00'))).current!;
     expect(set.slot).toBe(before.slot);
     expect(set.deadline).toBe(at('8T10:00') + FREETHROW_RULES.graceMs);
     await rejects(start('min', at('8T09:59'), 'no-duplicate'), 409, 'SET_USED');

@@ -45,6 +45,16 @@ export function requestId(input: Record<string, unknown>): string {
   }
   return input.requestId;
 }
+/** Older requests chose a payment automatically. A new request may fall back
+ * to gold only within the confirmed amount, checked alongside the balance. */
+export function goldAllowed(input: Record<string, unknown>, price: number): boolean {
+  const max = input.maxGold;
+  if (max === undefined) return true;
+  if (typeof max !== 'number' || !Number.isSafeInteger(max) || max < 0) {
+    throw new ShopError(400, 'INVALID_PAYMENT', '결제할 골드를 확인해 주세요.');
+  }
+  return max >= price;
+}
 function payment(input: Record<string, unknown>): ShopPayment {
   if (input.payment !== 'gold' && input.payment !== 'ticket' && input.payment !== 'free') throw new ShopError(400, 'INVALID_PAYMENT', '골드나 이용권을 선택해 주세요.');
   return input.payment;
@@ -480,11 +490,9 @@ async function previousSlotSpin(db: D1Database, userId: string, id: string): Pro
 async function spinSlot(db: D1Database, user: ShopUser, input: Record<string, unknown>, now: Date): Promise<SlotRow> {
   const id = requestId(input);
   if (input.free !== undefined && typeof input.free !== 'boolean') throw new ShopError(400, 'INVALID_PAYMENT', '무료 이용 여부를 확인해 주세요.');
-  // A spin uses today's free spin (이용권) while one is left, otherwise gold.
-  // `free: true` from a client before the merge still means "only a free spin".
-  const onlyFree = input.free === true;
   const previous = await previousSlotSpin(db, user.id, id);
   if (previous) return previous;
+  const allowGold = goldAllowed(input, SLOT_RULES.price) && input.free !== true;
   requireOpenPlay(now);
   const result = slotResult(randomInt);
   const attempt = crypto.randomUUID();
@@ -495,9 +503,9 @@ async function spinSlot(db: D1Database, user: ShopUser, input: Record<string, un
       SELECT ?, u.id, ?, ?, ?, ?, ?, ?, CASE WHEN ${freeLeft} THEN 1 ELSE 0 END FROM users u ${freeSourceSql}
       WHERE u.id = ? AND u.role = 'player' AND u.active = 1
         AND unixepoch('now') * 1000 >= ? AND unixepoch('now') * 1000 < ?
-        AND (${freeLeft} OR (? = 0 AND COALESCE((SELECT gold FROM user_balances WHERE user_id = u.id), 0) >= ?))`)
+        AND (${freeLeft} OR (? = 1 AND COALESCE((SELECT gold FROM user_balances WHERE user_id = u.id), 0) >= ?))`)
       .bind(attempt, id, SLOT_RULES.price, JSON.stringify(result.reels), result.prize, window.date, now.toISOString(),
-        window.date, window.date, user.id, window.start, window.end, onlyFree ? 1 : 0, SLOT_RULES.price),
+        window.date, window.date, user.id, window.start, window.end, Number(allowGold), SLOT_RULES.price),
     db.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at)
       SELECT ?, user_id, 'gold', -cost, '슬롯머신', 'slot:buy:' || user_id || ':' || request_id, created_at
       FROM slot_spins WHERE id = ? AND free = 0`).bind(crypto.randomUUID(), attempt),
@@ -516,7 +524,7 @@ async function spinSlot(db: D1Database, user: ShopUser, input: Record<string, un
   if (!clock || clock.now < window.start || clock.now >= window.end) {
     throw new ShopError(409, 'PURCHASE_TIME_CHANGED', '구매 날짜가 바뀌었어요. 새로고침하고 다시 시도해 주세요.');
   }
-  if (onlyFree) throw new ShopError(409, 'NO_FREE_LEFT', '오늘 이용권을 모두 썼어요.');
+  if (!allowGold) throw new ShopError(409, 'NO_FREE_LEFT', '오늘 이용권을 모두 썼어요. 골드 가격을 확인하고 다시 눌러 주세요.');
   throw new ShopError(409, 'INSUFFICIENT_GOLD', '이용권과 골드가 부족해요');
 }
 

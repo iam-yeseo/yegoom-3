@@ -110,7 +110,7 @@ function TagSheet({ tag, name, materials, busy, onWear, onEvolve, onDiscard, onC
 
 /** Pick the material and see the odds before an attempt. */
 function EvolveSheet({ tag, materials, freeLeft, gold, onStart, onClose }: {
-  tag: NicknameTag; materials: NicknameTag[]; freeLeft: number; gold: number; onStart: (material: NicknameTag) => void; onClose: () => void;
+  tag: NicknameTag; materials: NicknameTag[]; freeLeft: number; gold: number; onStart: (material: NicknameTag, maxGold: number) => void; onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => openSheet(dialog.current!), []);
@@ -146,7 +146,7 @@ function EvolveSheet({ tag, materials, freeLeft, gold, onStart, onClose }: {
       {short && <p className="form-message error" role="alert">골드가 부족해요.</p>}
       <div className="tag-draw-actions">
         <button type="button" className="secondary-button cancel-button" onClick={onClose}>취소</button>
-        <button type="button" className="primary-button" disabled={!material || short} onClick={() => material && onStart(material)}>
+        <button type="button" className="primary-button" disabled={!material || short} onClick={() => material && onStart(material, cost)}>
           {cost ? `진화 도전 · ${cost}G` : "진화 도전 · 무료"}
         </button>
       </div>
@@ -223,8 +223,7 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
   const drawsToday = tags?.drawsToday ?? 0;
   const left = NICKNAME_TAG_RULES.dailyLimit - drawsToday;
   const freeEvolves = Math.max(0, TAG_EVOLUTION_RULES.dailyFree - (tags?.evolvesToday ?? 0));
-  /** One 뽑기권 count: today's free draws (used first) plus owned tickets, then
-   * gold — the order the server decides on its own. */
+  /** Today's free draws and owned tickets are shown as one 뽑기권 count. */
   const tickets = ticketCount("tag", shop);
   const dailyDraws = shop.freeLimits?.tag ?? DAILY_FREE.tag;
   const freeDraws = shop.free?.tag ?? 0;
@@ -236,9 +235,10 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
   const evolveTarget = list.find(tag => tag.id === evolveId) ?? null;
   async function draw() {
     if (!canDraw) return;
+    const maxGold = tickets > 0 ? 0 : NICKNAME_TAG_RULES.price;
     if (!pending && !(await ask({
       title: quantity > 1 ? `별명 태그 ${quantity}개를 뽑을까요?` : "별명 태그를 뽑을까요?",
-      cost: tickets > 0 ? `뽑기권 ${quantity}장` : `골드 ${NICKNAME_TAG_RULES.price.toLocaleString("ko-KR")}G`,
+      cost: maxGold === 0 ? `뽑기권 ${quantity}장` : `골드 ${maxGold.toLocaleString("ko-KR")}G`,
       detail: quantity > 1 ? (quantity === left ? "오늘 남은 뽑기 횟수를 모두 써요." : `뽑고 나면 오늘 ${left - quantity}회 더 뽑을 수 있어요.`)
         : `오늘 ${drawsToday + 1}/${NICKNAME_TAG_RULES.dailyLimit}번째 뽑기예요.`,
       confirmLabel: "뽑기",
@@ -249,12 +249,12 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
       // Preserve the confirmed cost even if another tab spends the last ticket.
       const payment = quantity > 1 ? { quantity, ticketOnly: true }
         : freeDraws > 0 ? { free: true } : tickets > 0 ? { ticketOnly: true } : {};
-      const next = await shop.drawTag(pending ?? { requestId: crypto.randomUUID(), ...payment });
+      const next = await shop.drawTag(pending ?? { requestId: crypto.randomUUID(), maxGold, ...payment });
       reset();
       if (next.draw) setDraws(next.draws ?? [next.draw]);
     } catch (cause) {
-      if (refusedByServer(cause)) void shop.refresh("tag");
       setError(cause instanceof Error ? cause.message : "별명 태그를 뽑지 못했어요. 같은 버튼으로 다시 확인해 주세요.");
+      if (mounted.current && refusedByServer(cause, pending !== null)) void latest.current.refresh("tag").catch(() => {});
     } finally { setBusy(false); }
   }
   async function discard(tag: NicknameTag): Promise<boolean> {
@@ -386,7 +386,7 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
       onEvolve={() => setEvolveId(opened.id)}
       onDiscard={() => void discard(opened).then(done => { if (done) setOpenId(null); })} onClose={() => setOpenId(null)} />}
     {evolveTarget && <EvolveSheet tag={evolveTarget} materials={materialsFor(evolveTarget, list)} freeLeft={freeEvolves} gold={shop.gold}
-      onStart={material => void evolve({ requestId: crypto.randomUUID(), tagId: evolveTarget.id, materialId: material.id }, evolveTarget)} onClose={() => setEvolveId(null)} />}
+      onStart={(material, maxGold) => void evolve({ requestId: crypto.randomUUID(), tagId: evolveTarget.id, materialId: material.id, maxGold }, evolveTarget)} onClose={() => setEvolveId(null)} />}
     {evolving && <EvolvingOverlay tag={evolving} />}
     {evolution && !evolving && <EvolutionResult result={evolution} onClose={() => setEvolution(null)} />}
     {confirmSheet}

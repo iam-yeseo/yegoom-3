@@ -5,7 +5,7 @@ import { HistoryRow } from "../components/HistoryRow";
 import { api } from "../api";
 import { formatDateTime } from "../format";
 import { previewRanking } from "../ranking-preview";
-import { RANKING_RULES, type RankingPeriod } from "../../shared/ranking-periods";
+import { kstDateOf, RANKING_RULES, type RankingPeriod } from "../../shared/ranking-periods";
 import { RANKING_REWARDS, multiplierLabel, rankingReward, type RewardPeriod } from "../../shared/ranking-rewards";
 import type { RankingHistoryEntry, RankingResponse } from "../../shared/types";
 import { kstParts } from "../sample";
@@ -53,9 +53,6 @@ function storedPeriod(): RankingPeriod {
     return value === "day" || value === "month" ? value : "week";
   } catch { return "week"; }
 }
-/** Same period within 30 seconds reuses the last response (per page load). */
-const responseCache = new Map<string, { at: number; data: RankingResponse }>();
-
 /** A score that counts up from 0 after `delay` ms. */
 function CountFrom({ value, delay }: { value: number; delay: number }) {
   const [shown, setShown] = useState(reduced() ? value : 0);
@@ -115,34 +112,40 @@ function PodiumCharacter({ username, rank }: { username: string; rank: number })
 }
 
 /** Load one period's ranking; the serverless preview computes the same shape locally. */
-function useRankingData(period: RankingPeriod, demo: boolean, viewerId: string) {
+function useRankingData(period: RankingPeriod, demo: boolean, viewerId: string, day: string) {
+  // Buckets and history are personal. Drop them on logout and at midnight KST,
+  // while still reusing a recent result when switching between periods.
+  const cache = useMemo(() => new Map<RankingPeriod, { at: number; data: RankingResponse }>(), [demo, viewerId, day]);
   const displayNameOf = useDisplayNameLookup();
-  const [data, setData] = useState<RankingResponse | null>(null);
+  const [loaded, setLoaded] = useState<{ scope: typeof cache; data: RankingResponse } | null>(null);
+  const data = loaded?.scope === cache && loaded.data.period === period ? loaded.data : null;
   const [error, setError] = useState("");
   const [moreLoading, setMoreLoading] = useState(false);
   const generation = useRef(0);
-  const cacheKey = JSON.stringify([viewerId, period]);
   // Only the preview reads names, and the lookup changes with every balance
   // refresh: as a dependency it refetched the ranking and collapsed 더 보기.
   const nameOf = useRef(displayNameOf); nameOf.current = displayNameOf;
   useEffect(() => {
     const current = ++generation.current;
-    const invalidate = () => { generation.current++; };
+    const cached = cache.get(period);
     setError("");
     setMoreLoading(false);
-    if (demo) { setData(previewRanking(period, viewerId, username => nameOf.current(username))); return invalidate; }
-    const cached = responseCache.get(cacheKey);
-    if (cached && Date.now() - cached.at < RANKING_RULES.clientCacheMs) { setData(cached.data); return invalidate; }
-    setData(previous => previous?.period === period ? previous : null);
-    api.ranking(period, viewerId).then(next => {
-      if (current !== generation.current) return;
-      responseCache.set(cacheKey, { at: Date.now(), data: next });
-      setData(next);
-    }, (cause: unknown) => {
-      if (current === generation.current) setError(cause instanceof Error ? cause.message : "랭킹을 불러오지 못했어요.");
-    });
-    return invalidate;
-  }, [period, demo, viewerId, cacheKey]);
+    if (demo) {
+      setLoaded({ scope: cache, data: previewRanking(period, viewerId, username => nameOf.current(username)) });
+    } else if (cached && Date.now() - cached.at < RANKING_RULES.clientCacheMs) {
+      setLoaded({ scope: cache, data: cached.data });
+    } else {
+      setLoaded(null);
+      api.ranking(period, viewerId).then(next => {
+        if (current !== generation.current) return;
+        cache.set(period, { at: Date.now(), data: next });
+        setLoaded({ scope: cache, data: next });
+      }, (cause: unknown) => {
+        if (current === generation.current) setError(cause instanceof Error ? cause.message : "랭킹을 불러오지 못했어요.");
+      });
+    }
+    return () => { generation.current++; };
+  }, [period, demo, viewerId, cache]);
   const loadMore = useCallback(async () => {
     if (!data?.nextBefore || moreLoading) return;
     const current = generation.current;
@@ -154,12 +157,12 @@ function useRankingData(period: RankingPeriod, demo: boolean, viewerId: string) 
         : await api.rankingHistory(period, data.nextBefore, viewerId);
       if (current !== generation.current) return;
       const merged = { ...data, history: [...data.history, ...next.history], nextBefore: next.nextBefore };
-      if (!demo) responseCache.set(cacheKey, { at: responseCache.get(cacheKey)?.at ?? Date.now(), data: merged });
-      setData(merged);
+      if (!demo) cache.set(period, { at: cache.get(period)?.at ?? Date.now(), data: merged });
+      setLoaded({ scope: cache, data: merged });
     } catch (cause) {
       if (current === generation.current) setError(cause instanceof Error ? cause.message : "기록을 더 불러오지 못했어요.");
     } finally { if (current === generation.current) setMoreLoading(false); }
-  }, [data, demo, period, viewerId, displayNameOf, moreLoading, cacheKey]);
+  }, [cache, data, demo, period, viewerId, displayNameOf, moreLoading]);
   return { data, error, loadMore, moreLoading };
 }
 
@@ -228,14 +231,17 @@ export function Ranking({
     setPeriodState(next);
     try { localStorage.setItem(PERIOD_KEY, next); } catch { /* The choice still applies for this visit. */ }
   };
-  const ranking = useRankingData(period, demo, viewerId);
   const [now, setNow] = useState(() => serverTime ? Date.parse(serverTime) : Date.now());
+  const day = kstDateOf(new Date(now).toISOString());
+  const ranking = useRankingData(period, demo, viewerId, day);
   const offset = useServerOffset(serverTime);
   useEffect(() => {
     setNow(Date.now() + offset);
     const timer = window.setInterval(() => setNow(Date.now() + offset), 30_000);
-    return () => clearInterval(timer);
-  }, [offset]);
+    const midnight = Date.parse(day + "T00:00:00+09:00") + 86_400_000;
+    const rollover = window.setTimeout(() => setNow(Date.now() + offset), Math.max(0, midnight - Date.now() - offset));
+    return () => { clearInterval(timer); clearTimeout(rollover); };
+  }, [offset, day]);
   const loaded = ranking.data?.period === period ? ranking.data : null;
   const table = useMemo(() => standings(loaded
     ? loaded.standings.map(row => ({ id: row.userId, username: row.username, displayName: displayNameOf(row.username, row.displayName), weeklyScore: row.score, photoVersion: row.photoVersion }))
@@ -245,7 +251,7 @@ export function Ranking({
   }))) : null, [lastWeek, displayNameOf]);
   // Second place on the left, first in the middle, third on the right.
   const podium = [table[1], table[0], table[2]].filter(Boolean);
-  const viewer = table.find(row => row.username === me);
+  const viewer = table.find(row => row.id === viewerId);
   const myStanding = viewer ? { rank: viewer.rank, score: viewer.weeklyScore } : null;
   const buckets = loaded?.buckets ?? [];
   const max = Math.max(...buckets.map(bucket => bucket.score), 1);

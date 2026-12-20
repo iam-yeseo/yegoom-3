@@ -10,6 +10,11 @@ import type { PendingStockOrder, StockOrderOutcome, StockOrders } from "../stock
 import "../stock.css";
 
 const won = (n: number) => n.toLocaleString("ko-KR");
+/** Mount after the quote is available. The first frame shows the real amount,
+ * and only subsequent changes animate from the previously displayed value. */
+function QuoteAmount({ value, ms }: { value: number; ms?: number }) {
+  return won(useCountUp(value, ms));
+}
 const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${won(Math.abs(n))}`;
 const percent = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)}%`;
 const upDown = (n: number) => (n > 0 ? "up" : n < 0 ? "down" : "");
@@ -554,8 +559,6 @@ export function StockDetail({ client, orders, account, ticker, onBack, onTraded,
     // Refused (the price moved, say) or filled on another stock: show what is true now.
     void load();
   });
-  const price = useCountUp(detail?.stock.price ?? 0, 320);
-  const shownGold = useCountUp(detail?.gold ?? 0);
   const company = stockInfo(ticker);
   if (!company) return <div className="stock"><Toolbar title="주식 시장" onBack={onBack} /><p className="stock-loading" role="alert">없는 종목이에요.</p></div>;
   if (!detail) {
@@ -637,10 +640,10 @@ export function StockDetail({ client, orders, account, ticker, onBack, onTraded,
   const pnl = stock.held * stock.price - stock.costBasis;
   return (
     <div className="stock">
-      <Toolbar title={company.name} onBack={onBack} right={<span className="gold"><Coin />{won(shownGold)}<span className="sr-only"> 골드</span></span>} />
+      <Toolbar title={company.name} onBack={onBack} right={<span className="gold"><Coin /><QuoteAmount value={detail.gold} /><span className="sr-only"> 골드</span></span>} />
       <div className="detail-head">
         <div>
-          <p><strong>{won(price)}</strong><span>G</span></p>
+          <p><strong><QuoteAmount value={stock.price} ms={320} /></strong><span>G</span></p>
           <span className="detail-change">
             <b className={upDown(change)}>{signed(stock.price - stock.prevClose)} ({percent(change)})</b>
             <Badge stock={stock} />

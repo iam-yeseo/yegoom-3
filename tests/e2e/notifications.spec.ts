@@ -119,7 +119,7 @@ test('an administrator notice reaches a player and opening the centre clears the
     }
     await expect(message).toContainText('일요일에 다시 열려요.');
     // The visit is the read mark for alarms. The 공지 nobody opened yet keeps the badge on.
-    await viewer.goto('/');
+    await viewer.getByRole('button', { name: '뒤로 가기', exact: true }).click();
     await expect(viewer.locator('.room-bell-badge')).toHaveText(String(POSTS));
     await expect(viewer.locator('.room-bell')).toHaveAttribute('aria-label', new RegExp(`공지 ${POSTS}개 포함`));
     // With only a notice left, the bell opens on the 공지 side.

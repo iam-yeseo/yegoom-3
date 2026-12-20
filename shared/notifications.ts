@@ -35,8 +35,8 @@ export type NotificationPayload =
   | { kind: 'vault'; event: 'result'; roundId: string }
   | { kind: 'stock'; event: 'delisted' | 'whale'; ticker: string; name: string; detail: string }
   | { kind: 'admin'; title: string; body: string }
-  /** Wording comes from the achievement list, so a renamed title reads right later. */
-  | { kind: 'achievement'; key: string; periodKey: string };
+  /** Titles may change. The gold amount belongs to the original unlock. */
+  | { kind: 'achievement'; key: string; periodKey: string; reward?: number };
 
 export interface AppNotification {
   id: number;
@@ -122,8 +122,9 @@ export function notificationText(notification: AppNotification, name: (userId: s
       return { title: payload.title, body: payload.body, link: null, emoji: '📣' };
     case 'achievement': {
       const definition = ACHIEVEMENT_BY_KEY.get(payload.key);
+      const reward = payload.reward ?? definition?.reward;
       return { title: `도전과제 달성! ${definition?.title ?? payload.key}`,
-        body: definition ? `눌러서 ${gold(definition.reward)} 받기` : '눌러서 보상 받기', link: `#${ACHIEVEMENTS_PATH}`, emoji: '🏅' };
+        body: reward === undefined ? '눌러서 보상 받기' : `눌러서 ${gold(reward)} 받기`, link: `#${ACHIEVEMENTS_PATH}`, emoji: '🏅' };
     }
     // A kind this build no longer knows: a notice from a game that has since closed.
     default:

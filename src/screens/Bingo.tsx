@@ -4,8 +4,9 @@ import { CELLS, bingoMarks, bingoWordsProblem, completedLines, BINGO_LINES, rand
 import type { AdminBingoConfig } from "../../shared/admin";
 import { BINGO_CHOICES, BINGO_ITEMS, bingoHandLimit } from "../../shared/bingo-plus";
 import type { BingoAction, BingoCreateInput, BingoGameView, BingoInput, BingoItem, BingoPollResponse, BingoResponse, BingoState, BingoSummary, CatchmindPlayer, LedgerEntry, User } from "../../shared/types";
-import { api, ApiFailure } from "../api";
+import { api, ApiFailure, refusedByServer } from "../api";
 import { previewBingo } from "../bingo-preview";
+import { useGameViewer } from "./use-game-viewer";
 import { Avatar, Segmented, Toolbar, honorific, useDisplayNameLookup } from "../components/UI";
 import { ItemEvents, ItemGuide, ItemHand, StartingItems, TargetPicker } from "./BingoItems";
 import "../bingo.css";
@@ -23,8 +24,9 @@ function summaryOf(state: BingoState, me: string): BingoSummary {
 }
 const minutesLeft = (until: number, now: number) => Math.max(1, Math.ceil((until - now) / 60_000));
 
-export function Bingo({ user, onBack, demo = false, previewConfig, onSummary, onPreviewChange, onScored }: {
+export function Bingo({ user, onBack, demo = false, previewConfig, onSummary, onPreviewChange, onScored, onAccountChanged }: {
   user: User; onBack: () => void; demo?: boolean; previewConfig?: AdminBingoConfig;
+  onAccountChanged?: () => void;
   onSummary?: (summary: BingoSummary) => void;
   onPreviewChange?: (summary: BingoSummary, score: number, ledger: LedgerEntry[]) => void;
   /** A place was settled: refresh the reader's score (signed in only). */
@@ -46,6 +48,10 @@ export function Bingo({ user, onBack, demo = false, previewConfig, onSummary, on
   const callbacks = useRef({ onSummary, onPreviewChange, onScored });
   callbacks.current = { onSummary, onPreviewChange, onScored };
   const myPoints = useRef<number | null>(null);
+  const withViewer = useGameViewer(user.id, () => {
+    version.current = null; myPoints.current = null;
+    setSnapshot(null); setError("로그인한 계정을 다시 확인하고 있어요.");
+  }, onAccountChanged);
 
   const apply = useCallback((next: BingoPollResponse) => {
     // An earlier poll may finish after a move. Never put a spent item back.
@@ -67,9 +73,20 @@ export function Bingo({ user, onBack, demo = false, previewConfig, onSummary, on
   }, [engine, user.id]);
   const refresh = useCallback(async () => {
     if (writing.current) return;
-    try { apply(engine ? engine.read(version.current ?? undefined) : await api.bingo(user.id, version.current ?? undefined)); setError(current => (current === LOAD_ERROR ? "" : current)); }
+    try {
+      let next = await withViewer("read", () => engine ? engine.read(version.current ?? undefined) : api.bingo(user.id, version.current ?? undefined));
+      // A read alone never changes a game. The server rechecks eligibility and
+      // version in this repair, so two viewers cannot both pass the lead.
+      if (!engine && next && "bingo" in next && next.bingo.needsRecovery && next.bingo.game) {
+        const input = { gameId: next.bingo.game.id, expectedVersion: next.version, expectedUserId: user.id };
+        next = await withViewer("write", () => api.bingoAction(user.id, "recover", input));
+      }
+      if (!next) return;
+      if (version.current === null) setError("");
+      apply(next);
+    }
     catch (failure) { if (version.current === null) setError(failure instanceof Error ? failure.message : LOAD_ERROR); }
-  }, [apply, engine, user.id]);
+  }, [apply, engine, withViewer, user.id]);
   // Entry, then a poll while the screen is visible: faster while a game is on.
   const live = state?.game?.status === "filling" || state?.game?.status === "playing";
   useEffect(() => {
@@ -98,16 +115,25 @@ export function Bingo({ user, onBack, demo = false, previewConfig, onSummary, on
     if (writing.current) return false;
     writing.current = true; setBusy(true); setError("");
     try {
-      apply(action === "create" ? await create(input as BingoCreateInput, onProgress ?? (() => {})) : engine ? await engine.mutate(action, input) : await api.bingoAction(user.id, action, input));
+      const owned = { ...input, expectedUserId: user.id };
+      const next = await withViewer("write", () => action === "create" ? create(owned as BingoCreateInput, onProgress ?? (() => {}))
+        : engine ? engine.mutate(action, owned) : api.bingoAction(user.id, action, owned));
+      if (!next) return false;
+      apply(next);
       return true;
     }
     catch (failure) {
       setError(failure instanceof Error ? failure.message : "요청을 처리하지 못했어요.");
       // The board moved on under this request: show where it is now.
-      if (failure instanceof ApiFailure && failure.status === 409) { writing.current = false; void refresh(); }
+      if (failure instanceof ApiFailure && (failure.status === 409 || failure.code === "NOT_LEADER")) {
+        // Reactivating a waiting leader can change permissions without a board write.
+        if (failure.code === "NOT_LEADER") version.current = null;
+        writing.current = false;
+        void refresh();
+      }
       throw failure;
     } finally { writing.current = false; setBusy(false); }
-  }, [apply, engine, refresh, create, user.id]);
+  }, [apply, engine, refresh, create, user.id, withViewer]);
   const attempt = (action: BingoAction, input: BingoInput) => act(action, input).catch(() => false);
 
   const game = state?.game ?? null;
@@ -121,7 +147,7 @@ export function Bingo({ user, onBack, demo = false, previewConfig, onSummary, on
       {game?.status === "playing" && <Playing key={game.id} game={game} state={state} version={snapshot.version} me={user.id} busy={busy} closed={closed} now={now} attempt={attempt} />}
       {!live && <>
         {game?.status === "ended" && <Result game={game} me={user.id} />}
-        {game?.status === "cancelled" && <p className="bingo-note card">{game.number}번째 빙고 「{game.topic}」는 리더가 취소했어요.</p>}
+        {game?.status === "cancelled" && <p className="bingo-note card">{game.number}번째 빙고 「{game.topic}」는 {game.startedAt ? "진행할 참가자가 없어 무효가 됐어요." : "리더가 취소했어요."}</p>}
         <Lead state={state} me={user.id} admin={admin} busy={busy} now={now} act={act} attempt={attempt} />
       </>}
       {itemCount > 0 && <ItemGuide />}
@@ -161,7 +187,7 @@ function Lead({ state, me, admin, busy, now, act, attempt }: {
   const [lines, setLines] = useState<number>(BINGO_RULES.lineChoices[0]);
   const [manual, setManual] = useState(false);
   const [text, setText] = useState("");
-  const requestId = useRef(crypto.randomUUID());
+  const pending = useRef<{ key: string; requestId: string } | null>(null);
   const typed = useMemo(() => usableBingoWords(text.split(/[\n,，、]/)), [text]);
   const count = state.wordCount, wordsProblem = bingoWordsProblem(typed, count);
   const skipAt = state.skipAvailableAt ? Date.parse(state.skipAvailableAt) : NaN;
@@ -179,15 +205,17 @@ function Lead({ state, me, admin, busy, now, act, attempt }: {
   }
   const topicReady = topic.trim().length > 0;
   async function open(words?: string[]) {
+    const key = JSON.stringify([me, topic, lines, words]);
+    if (pending.current?.key !== key) pending.current = { key, requestId: crypto.randomUUID() };
     if (!words) setMaking({ words: 0, of: count, since: Date.now() });
     try {
       const report = (count: number, of: number) => setMaking(current => (current ? { ...current, words: Math.max(current.words, count), of } : current));
-      if (await act("create", { requestId: requestId.current, topic, lines, ...(words ? { words } : {}) }, report)) requestId.current = crypto.randomUUID();
+      if (await act("create", { requestId: pending.current.requestId, topic, lines, ...(words ? { words } : {}) }, report)) pending.current = null;
     }
     catch (failure) {
       // No AI today (no key, over budget, or it could not answer): the leader writes the words.
-      if (failure instanceof ApiFailure && failure.status === 503) setManual(true);
-      requestId.current = crypto.randomUUID();
+      if (failure instanceof ApiFailure && failure.code === "AI_UNAVAILABLE") { setManual(true); pending.current = null; }
+      else if (refusedByServer(failure) && !(failure instanceof ApiFailure && failure.code === "CREATE_PENDING")) pending.current = null;
     } finally { setMaking(null); }
   }
   return <section className="bingo-card card" aria-label="새 빙고 열기">

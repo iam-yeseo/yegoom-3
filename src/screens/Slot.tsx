@@ -129,8 +129,8 @@ export function Slot({ onBack }: { onBack: () => void }) {
       return;
     }
     if (!current.canPurchase || current.loading || current.pending && current.pending.kind !== "slot" || !pending && (current.free?.slot ?? 0) <= 0 && current.gold < SLOT_RULES.price) return;
-    // Never silently debit gold if the displayed allowance expires at midnight.
-    const input = pending ?? { requestId: crypto.randomUUID(), ...((current.free?.slot ?? 0) > 0 ? { free: true } : {}) };
+    // Use the price shown on the button. Keep free:true for older Workers.
+    const input = pending ?? { requestId: crypto.randomUUID(), ...(freeSpins > 0 ? { free: true, maxGold: 0 } : { maxGold: SLOT_RULES.price }) };
     unresolved.current = input;
     const run = ++generation.current;
     running.current = true;
@@ -209,7 +209,7 @@ export function Slot({ onBack }: { onBack: () => void }) {
       setAnticipating(false);
       // The same test as the provider's, so this screen's own retry id is kept
       // exactly as long as the provider keeps the pending spin.
-      const rejected = refusedByServer(cause);
+      const rejected = refusedByServer(cause, pending !== null);
       setPhase(rejected ? "idle" : "checking");
       setError(cause instanceof Error ? cause.message : "결과를 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요.");
       if (rejected) { unresolved.current = null; void latestShop.current.refresh("slot").catch(() => {}); }

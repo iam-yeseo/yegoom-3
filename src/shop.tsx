@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { Inventory, KujiPurchaseInput, KujiResponse, KujiState, LedgerEntry, LottoNotice, LottoPurchaseInput, LottoResponse, LottoState, ShopKind, ShopState, SpeettoPurchaseInput, SpeettoResponse, SpeettoState, SlotResponse, SlotSpinInput, SlotState, NicknameTagState, NicknameTagView, TagDrawInput, TagEvolveInput, TagResponse } from "../shared/types";
 import { LOTTO_RULES, MAX_TICKET_BATCH } from "../shared/balance";
 import { noticeDate } from "./lotto-notice";
-import { api, ApiFailure, refusedByServer } from "./api";
+import { accountChanged, api, refusedByServer } from "./api";
 import { createShopPreview } from "./shop-preview";
 import { createRequestGate, savedPending, type PendingPurchase } from "./shop-requests";
 
@@ -46,7 +46,7 @@ export function useShop(): ShopContextValue {
   return value;
 }
 /** The same screens consume server state or an isolated, serverless preview. */
-export function ShopProvider({ children, preview, accountKey, off = [], initial, previewGoldBonus, previewGameGold, previewAttendanceDate, transact, onPreviewChange, onServerRead }: {
+export function ShopProvider({ children, preview, accountKey, off = [], initial, previewGoldBonus, previewGameGold, previewAttendanceDate, transact, onPreviewChange, onServerRead, onAccountChanged }: {
   children: ReactNode;
   preview: boolean;
   accountKey: string;
@@ -58,6 +58,7 @@ export function ShopProvider({ children, preview, accountKey, off = [], initial,
   transact: <T>(action: () => Promise<T>) => Promise<T>;
   onPreviewChange: (state: ShopResponse, ledger: LedgerEntry[], score: number, lottoNotice: LottoNotice | null, tag: NicknameTagView | null) => void;
   onServerRead: (state: ShopResponse) => void;
+  onAccountChanged: () => void;
 }) {
   const storageKey = `yegoom3:shop:pending:${accountKey}`;
   const previewEngine = useRef<ReturnType<typeof createShopPreview> | null>(null);
@@ -85,8 +86,8 @@ export function ShopProvider({ children, preview, accountKey, off = [], initial,
   const gateRef = useRef<ReturnType<typeof createRequestGate<ReadKind>> | null>(null);
   gateRef.current ??= createRequestGate<ReadKind>(value => { if (mounted.current) setLoading(value); });
   const gate = gateRef.current;
-  const callbacks = useRef({ transact, onPreviewChange, onServerRead });
-  callbacks.current = { transact, onPreviewChange, onServerRead };
+  const callbacks = useRef({ transact, onPreviewChange, onServerRead, onAccountChanged });
+  callbacks.current = { transact, onPreviewChange, onServerRead, onAccountChanged };
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => {
     // A bootstrap refresh after a purchase replaces the wallet. It carries today's
@@ -145,7 +146,9 @@ export function ShopProvider({ children, preview, accountKey, off = [], initial,
       setError("");
       if (!previewEngine.current) callbacks.current.onServerRead(next);
     } catch (e) {
-      if (mounted.current && read.current()) setError(e instanceof Error ? e.message : "상점을 불러오지 못했어요.");
+      if (!mounted.current || !read.current()) return;
+      if (accountChanged(e)) callbacks.current.onAccountChanged();
+      setError(e instanceof Error ? e.message : "상점을 불러오지 못했어요.");
     } finally {
       read.end();
     }
@@ -181,11 +184,9 @@ export function ShopProvider({ children, preview, accountKey, off = [], initial,
     } catch (e) {
       // A lost response may follow a committed purchase. Keep the same request
       // and payload across routes/reloads until its persisted receipt is read.
-      // Only a refusal the server gave after looking for that receipt ends it:
-      // the 23:50 close, for one, is checked after the receipt, so "closed" means
-      // nothing was bought. A session that ended proves nothing (the purchase
-      // may be stored), so the request waits for the next sign-in.
-      if (preview || refusedByServer(e) && !(e instanceof ApiFailure && e.code === "ACCOUNT_CHANGED")) remember(null);
+      // The operator switch is checked before receipt lookup. A pause rejects
+      // a new attempt but cannot settle a purchase from before the pause.
+      if (preview || refusedByServer(e, previous !== null)) remember(null);
       if (mounted.current) setError(e instanceof Error ? e.message : "구매 결과를 확인하지 못했어요. 다시 확인해 주세요.");
       throw e;
     }
@@ -237,6 +238,9 @@ export function ShopProvider({ children, preview, accountKey, off = [], initial,
   }), [accountKey, changeTags, syncPreview]);
   const revealSpeetto = useCallback(async (ticketId: string | string[]) => {
     const engine = syncPreview();
+    const checkAccount = (error: unknown) => {
+      if (mounted.current && accountChanged(error)) callbacks.current.onAccountChanged();
+    };
     const markRevealed = (ids: Set<string>) => {
       setSpeetto(current => current && { tickets: current.tickets.map(ticket => ids.has(ticket.id) ? { ...ticket, revealed: true } : ticket) });
     };
@@ -244,7 +248,7 @@ export function ShopProvider({ children, preview, accountKey, off = [], initial,
       // Manual scratching opens immediately, even while the save is in flight.
       markRevealed(new Set([ticketId]));
       if (engine) engine.revealSpeetto(ticketId);
-      else await api.revealSpeetto({ ticketId }, accountKey).catch(() => {});
+      else await api.revealSpeetto({ ticketId }, accountKey).catch(checkAccount);
       return;
     }
     // A day's tickets may span several purchases. Save specific IDs so another
@@ -252,7 +256,10 @@ export function ShopProvider({ children, preview, accountKey, off = [], initial,
     for (let i = 0; i < ticketId.length; i += MAX_TICKET_BATCH) {
       const ticketIds = ticketId.slice(i, i + MAX_TICKET_BATCH);
       if (engine) engine.revealSpeetto(ticketIds);
-      else await api.revealSpeetto({ ticketIds }, accountKey);
+      else await api.revealSpeetto({ ticketIds }, accountKey).catch(error => {
+        checkAccount(error);
+        throw error;
+      });
       markRevealed(new Set(ticketIds));
     }
   }, [accountKey, syncPreview]);

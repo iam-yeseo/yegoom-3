@@ -4,6 +4,7 @@ import type { CatchmindPlayer, LedgerEntry, ToiletAction, ToiletPollResponse, To
 import { api, ApiFailure } from "../api";
 import { Avatar, Toolbar, honorific, useDisplayNameLookup } from "../components/UI";
 import { previewToilet } from "../toilet-preview";
+import { useGameViewer } from "./use-game-viewer";
 import "../toilet.css";
 
 /** What the home row needs, taken from the round the screen already holds. */
@@ -30,8 +31,9 @@ function Art({ src, fallback, className }: { src: string; fallback: string; clas
 /** What the toilet is doing on screen right now. */
 type Scene = "idle" | "drop" | "flush" | "boom";
 
-export function Toilet({ user, onBack, demo = false, onSummary, onPreviewChange, onScored }: {
+export function Toilet({ user, onBack, demo = false, onSummary, onPreviewChange, onScored, onAccountChanged }: {
   user: User; onBack: () => void; demo?: boolean;
+  onAccountChanged?: () => void;
   onSummary?: (summary: ToiletSummary) => void;
   onPreviewChange?: (summary: ToiletSummary, score: number, ledger: LedgerEntry[]) => void;
   /** The toilet burst: refresh the reader's score (signed in only). */
@@ -52,6 +54,10 @@ export function Toilet({ user, onBack, demo = false, onSummary, onPreviewChange,
   const callbacks = useRef({ onSummary, onPreviewChange, onScored });
   callbacks.current = { onSummary, onPreviewChange, onScored };
   const scored = useRef<string | null>(null);
+  const withViewer = useGameViewer(user.id, () => {
+    stamp.current = null; scored.current = null;
+    setState(null); setScene("idle"); setError("로그인한 계정을 다시 확인하고 있어요.");
+  }, onAccountChanged);
 
   const apply = useCallback((next: ToiletPollResponse) => {
     offset.current = Date.parse(next.serverTime) - Date.now();
@@ -71,9 +77,14 @@ export function Toilet({ user, onBack, demo = false, onSummary, onPreviewChange,
   }, [engine, user.id]);
   const refresh = useCallback(async () => {
     if (writing.current) return;
-    try { apply(engine ? engine.read(stamp.current ?? undefined) : await api.toilet(stamp.current ?? undefined)); setError(current => (current === LOAD_ERROR ? "" : current)); }
+    try {
+      const next = await withViewer("read", () => engine ? engine.read(stamp.current ?? undefined) : api.toilet(stamp.current ?? undefined));
+      if (!next) return;
+      if (stamp.current === null) setError("");
+      apply(next);
+    }
     catch (failure) { if (stamp.current === null) setError(failure instanceof Error ? failure.message : LOAD_ERROR); }
-  }, [apply, engine]);
+  }, [apply, engine, withViewer]);
   const live = state?.current?.status === "waiting" || state?.current?.status === "playing";
   useEffect(() => {
     void refresh();
@@ -87,15 +98,17 @@ export function Toilet({ user, onBack, demo = false, onSummary, onPreviewChange,
 
   const act = useCallback(async (action: ToiletAction) => {
     const round = state?.current;
-    if (writing.current || !round) return;
+    if (writing.current || !round?.turn) return;
     writing.current = true; setBusy(true); setError(""); setScene("drop");
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     try {
       // The poop falls while the server decides; the answer is shown once it lands.
-      const [next] = await Promise.all([
-        engine ? engine.mutate(action, { roundId: round.id, pushes: round.pushes.length }) : api.toiletAction(action, { roundId: round.id, pushes: round.pushes.length }),
+      const input = { roundId: round.id, pushes: round.pushes.length, expectedTurnId: round.turn.id, expectedUserId: user.id, expectedStamp: stamp.current ?? undefined };
+      const next = await withViewer("write", () => Promise.all([
+        engine ? engine.mutate(action, input) : api.toiletAction(action, input),
         new Promise(resolve => setTimeout(resolve, reduced ? 0 : 900)),
-      ]);
+      ]).then(([result]) => result));
+      if (!next) return;
       apply(next);
       const burst = next.toilet.current?.id === round.id && next.toilet.current.status === "burst";
       setScene(burst ? "boom" : "flush");
@@ -105,7 +118,7 @@ export function Toilet({ user, onBack, demo = false, onSummary, onPreviewChange,
       setError(failure instanceof Error ? failure.message : "요청을 처리하지 못했어요.");
       if (failure instanceof ApiFailure && failure.status === 409) { writing.current = false; void refresh(); }
     } finally { writing.current = false; setBusy(false); }
-  }, [state, engine, apply, refresh]);
+  }, [state, engine, apply, refresh, user.id, withViewer]);
 
   const round = state?.current ?? null;
   // A new round starts with a calm toilet.

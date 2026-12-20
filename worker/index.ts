@@ -913,6 +913,8 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     const sinceText = url.searchParams.get('since');
     const since = sinceText !== null && /^\d+$/.test(sinceText) ? Number(sinceText) : undefined;
     const input = request.method === 'POST' ? await body(request) : undefined;
+    // Reject a stale owner before the streaming response sends its 200 headers.
+    if (input?.expectedUserId !== undefined && input.expectedUserId !== user.id) throw new HttpError(409, 'ACCOUNT_CHANGED', '로그인한 계정이 바뀌었어요. 다시 열어 주세요.');
     const makeWords = openaiBingoWords(env.DB, env.OPENAI_API_KEY, kstDate(now));
     if (bingoMatch[1] === 'create' && request.method === 'POST' && url.searchParams.get('stream') === '1') {
       // Opening a game waits on the AI for several seconds. The answer is sent

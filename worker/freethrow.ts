@@ -4,6 +4,7 @@ import type {
   FreeThrowBoardEntry, FreeThrowFinishResponse, FreeThrowSet, FreeThrowShotRecord, FreeThrowState, FreeThrowSummary,
 } from '../shared/types';
 import { kstDate, weekStart } from './rules';
+import { checkOfficialStart } from './official-start';
 import { readSoloWindow, soloSlotStart, type SoloWindow, type SoloWindows } from './solo-hours';
 export { cleanShots };
 
@@ -83,7 +84,7 @@ export async function getFreeThrowState(db: D1Database, user: Actor, now = Date.
 
 export async function startFreeThrowSet(db: D1Database, user: Actor, input: Record<string, unknown>, now = Date.now()): Promise<FreeThrowState> {
   if (user.role !== 'player') throw new FreeThrowError(403, 'CANNOT_PLAY', '플레이어만 공식 도전을 할 수 있어요. 연습 모드는 누구나 던질 수 있어요.');
-  if (input.expectedUserId !== undefined && input.expectedUserId !== user.id) throw new FreeThrowError(409, 'ACCOUNT_CHANGED', '로그인한 계정이 바뀌었어요. 새로고침해 주세요.');
+  checkOfficialStart(input, user.id, engine, FreeThrowError);
   if (!requestIdValid(input.requestId)) throw new FreeThrowError(400, 'INVALID_SET', '요청 번호가 올바르지 않아요.');
   const prior = () => db.prepare('SELECT slot FROM freethrow_sets WHERE user_id = ? AND request_id = ?').bind(user.id, input.requestId).first<{ slot: number }>();
   // A retried start returns the same set; it never opens a second one.

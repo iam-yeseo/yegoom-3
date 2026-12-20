@@ -16,11 +16,12 @@ export type StockOrderOutcome =
   /** Not sent: an earlier order of this account still awaits its result. */
   | { status: "blocked"; message: string };
 export type SendStockOrder = (input: StockTradeInput) => Promise<StockTradeResponse>;
-type OrderStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+type OrderStorage = Pick<Storage, "getItem" | "setItem" | "removeItem"> & Partial<Pick<Storage, "key" | "length">>;
 
 const UNKNOWN_MESSAGE = "주문 결과를 확인하지 못했어요. 같은 주문으로 다시 확인해 주세요.";
 const OFFLINE_MESSAGE = "인터넷에 연결되면 같은 주문으로 결과를 다시 확인해 주세요.";
-const storageKey = (account: string) => `yegoom3:stock:order:${account}`;
+const legacyKey = (account: string) => `yegoom3:stock:order:${account}`;
+const orderPrefix = (account: string) => `yegoom3:stock:pending:${encodeURIComponent(account)}:`;
 
 function validOrder(value: unknown): value is PendingStockOrder {
   const order = value as PendingStockOrder | null;
@@ -37,32 +38,78 @@ function validOrder(value: unknown): value is PendingStockOrder {
  * the same order or nothing. `storage` is null where nothing may be kept (the
  * serverless preview); the order then lives only as long as the page. */
 export function createStockOrders(storage: OrderStorage | null) {
-  const memory = new Map<string, PendingStockOrder>();
+  const memory = new Map<string, { order: PendingStockOrder; key: string | null }>();
   const inFlight = new Map<string, Promise<StockOrderOutcome>>();
   const listeners = new Set<() => void>();
   const emit = () => listeners.forEach(listener => listener());
 
-  function pending(account: string): PendingStockOrder | null {
-    const kept = memory.get(account);
-    if (kept) return kept;
+  function readOrder(account: string, key: string): PendingStockOrder | null {
     try {
-      const saved: unknown = JSON.parse(storage?.getItem(storageKey(account)) ?? "null");
+      const saved: unknown = JSON.parse(storage?.getItem(key) ?? "null");
       if (!validOrder(saved)) return null;
+      if (key !== legacyKey(account) && key !== orderPrefix(account) + saved.input.requestId) return null;
+      if (saved.input.expectedUserId !== undefined && saved.input.expectedUserId !== account) return null;
       // The owner travels with the order: it is only ever sent for this account.
-      const order = { input: { ...saved.input, expectedUserId: account }, createdAt: saved.createdAt };
-      memory.set(account, order);
-      return order;
+      return { input: { ...saved.input, expectedUserId: account }, createdAt: saved.createdAt };
     } catch { return null; }
   }
+  function pending(account: string): PendingStockOrder | null {
+    const kept = memory.get(account);
+    if (kept) return kept.order;
+    if (!storage) return null;
+    // A previous app version may have left a single account-wide order.
+    // Concurrent tabs can leave several records. Resolve one at a time.
+    const keys = [legacyKey(account)];
+    try {
+      const prefix = orderPrefix(account);
+      for (let i = 0; i < (storage.length ?? 0); i++) {
+        const key = storage.key?.(i);
+        if (key?.startsWith(prefix)) keys.push(key);
+      }
+    } catch { /* Storage can be disabled after the page has opened. */ }
+    for (const key of keys) {
+      const order = readOrder(account, key);
+      if (!order) continue;
+      memory.set(account, { order, key });
+      return order;
+    }
+    return null;
+  }
   function keep(account: string, order: PendingStockOrder) {
-    memory.set(account, order);
-    try { storage?.setItem(storageKey(account), JSON.stringify(order)); } catch { /* Kept in memory until the page goes away. */ }
+    // Browser storage is enumerable. A receipt can only remove its own key.
+    const key = storage?.key ? orderPrefix(account) + order.input.requestId : legacyKey(account);
+    try {
+      if (storage) {
+        storage.setItem(key, JSON.stringify(order));
+        memory.set(account, { order, key });
+        return;
+      }
+    } catch { /* Keep the order in memory when storage is unavailable. */ }
+    memory.set(account, { order, key: null });
   }
   /** Forget an order once its own answer arrived; never a newer one. */
   function settle(account: string, requestId: string) {
-    if (pending(account)?.input.requestId !== requestId) return;
+    const kept = memory.get(account);
+    if (kept?.order.input.requestId !== requestId) return;
     memory.delete(account);
-    try { storage?.removeItem(storageKey(account)); } catch { /* Nothing was stored. */ }
+    if (!kept.key) return;
+    if (kept.key === legacyKey(account) && readOrder(account, kept.key)?.input.requestId !== requestId) return;
+    try { storage?.removeItem(kept.key); } catch { /* A later replay is idempotent. */ }
+  }
+  function reload(account: string) {
+    if (inFlight.has(account)) return;
+    const kept = memory.get(account);
+    if (kept?.key) {
+      // New keys are immutable. Keep the same snapshot unless another tab
+      // cleared it or replaced the old account-wide record.
+      try {
+        if (storage?.getItem(kept.key) === null
+          || (kept.key === legacyKey(account) && readOrder(account, kept.key)?.input.requestId !== kept.order.input.requestId)) {
+          memory.delete(account);
+        }
+      } catch { /* A failed storage read does not settle an order. */ }
+    }
+    emit();
   }
 
   function run(account: string, order: PendingStockOrder, send: SendStockOrder, first: boolean): Promise<StockOrderOutcome> {
@@ -85,7 +132,11 @@ export function createStockOrders(storage: OrderStorage | null) {
         const explained = failure && failure.status >= 400 && failure.status < 500;
         return { status: "unknown", message: explained ? message : notSent(error) ? OFFLINE_MESSAGE : UNKNOWN_MESSAGE, code: failure?.code };
       }
-    })().finally(() => { inFlight.delete(account); emit(); });
+    })().finally(() => {
+      inFlight.delete(account);
+      // Pick up storage changes deferred while our own receipt was in flight.
+      reload(account);
+    });
     inFlight.set(account, attempt);
     emit();
     return attempt;
@@ -97,7 +148,7 @@ export function createStockOrders(storage: OrderStorage | null) {
     checking: (account: string) => inFlight.has(account),
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     /** Another tab changed the saved order: read it again. */
-    reload(account: string) { if (!inFlight.has(account)) { memory.delete(account); emit(); } },
+    reload,
     /** Send a new order. Refused while an earlier one still awaits its result. */
     submit(account: string, input: StockTradeInput, send: SendStockOrder): Promise<StockOrderOutcome> {
       if (pending(account) || inFlight.has(account)) return Promise.resolve({ status: "blocked", message: "이전 주문 결과를 먼저 확인해 주세요." });

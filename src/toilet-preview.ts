@@ -92,8 +92,12 @@ export function createToiletPreview(viewer: CatchmindPlayer, admin = false) {
     async mutate(action: ToiletAction, input: ToiletPushInput): Promise<ToiletResponse> {
       const now = Date.now(); advance(now);
       if (admin) throw new ApiFailure(403, "플레이어만 변기 폭파에 참여할 수 있어요.");
+      if (input.expectedUserId !== undefined && input.expectedUserId !== viewer.id) throw new ApiFailure(409, "로그인한 계정이 바뀌었어요.", "ACCOUNT_CHANGED");
       if (input.roundId !== round.id || input.pushes !== round.pushes.length || round.status === "burst") throw new ApiFailure(409, "그사이에 변기 상황이 바뀌었어요. 새로 불러올게요.");
       const turnId = round.order[round.seat]!;
+      if ((input.expectedTurnId !== undefined && input.expectedTurnId !== turnId) || (input.expectedStamp !== undefined && input.expectedStamp !== String(version))) {
+        throw new ApiFailure(409, "그사이에 변기 상황이 바뀌었어요. 새로 불러올게요.", "CHANGED");
+      }
       if (action === "push" && turnId !== viewer.id) throw new ApiFailure(403, "지금은 내 차례가 아니에요.");
       if (action === "skip" && (turnId === viewer.id || now < round.turnStartedAt + TOILET_RULES.skipAfterMs)) throw new ApiFailure(409, "10분이 지나면 대신 누를 수 있어요.");
       push(viewer.id, now);

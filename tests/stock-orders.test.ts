@@ -6,7 +6,8 @@ import { STOCK_ORDER_UNFILLED_CODES, type StockTradeInput, type StockTradeRespon
 /** A browser storage that survives "reloads": new order books read the same map. */
 function memoryStorage(initial: Record<string, string> = {}) {
   const items = new Map(Object.entries(initial));
-  return { items, getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => { items.set(key, value); },
+  return { items, get length() { return items.size; }, key: (index: number) => [...items.keys()][index] ?? null,
+    getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => { items.set(key, value); },
     removeItem: (key: string) => { items.delete(key); } };
 }
 /** The server's side of the contract: one trade per (account, requestId). */
@@ -43,7 +44,7 @@ describe('stock orders awaiting their result', () => {
     const server = fakeServer();
     let savedWhileSending: string | null = null;
     const outcome = await orders.submit('min', order(), async input => {
-      savedWhileSending = storage.getItem('yegoom3:stock:order:min');
+      savedWhileSending = storage.getItem('yegoom3:stock:pending:min:order-1');
       return server.send()(input);
     });
     expect(JSON.parse(savedWhileSending!)).toMatchObject({ input: { requestId: 'order-1', ticker: 'YKHX', side: 'buy', quantity: 10, expectedVersion: 7, expectedUserId: 'min' } });
@@ -87,6 +88,70 @@ describe('stock orders awaiting their result', () => {
     expect(await reloaded.recheck('min', server.send())).toMatchObject({ status: 'filled', result: { trade: { requestId: 'order-1' } } });
     expect(server.requests.map(request => `${request.expectedUserId}:${request.requestId}`)).toEqual(['min:order-1', 'siwon:siwon-1', 'min:order-1']);
     expect([...server.trades.keys()].sort()).toEqual(['min:order-1', 'siwon:siwon-1']);
+  });
+
+  it.each(['first', 'last', 'lost'])('keeps the next order from another tab when the original response arrives %s', async arrival => {
+    const storage = memoryStorage(), a = createStockOrders(storage), b = createStockOrders(storage), server = fakeServer();
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const first = a.submit('min', order('X'), async input => {
+      const receipt = await server.send()(input);
+      await gate;
+      if (arrival === 'lost') throw new ApiFailure(0, '연결이 끊겼어요.');
+      return receipt;
+    });
+    expect(await b.recheck('min', server.send())).toMatchObject({ status: 'filled' });
+    a.reload('min');
+    if (arrival === 'first') { release(); await first; }
+    expect(await b.submit('min', order('Y'), server.send(true))).toMatchObject({ status: 'unknown' });
+    a.reload('min');
+    release();
+    await first;
+    const reloaded = createStockOrders(storage);
+    for (const tab of [a, b, reloaded]) {
+      expect(tab.pending('min')?.input.requestId).toBe('Y');
+      expect(await tab.submit('min', order('Z'), server.send())).toMatchObject({ status: 'blocked' });
+    }
+    expect(await reloaded.recheck('min', server.send())).toMatchObject({ status: 'filled', result: { trade: { requestId: 'Y' } } });
+    expect([...server.trades.keys()]).toEqual(['min:X', 'min:Y']);
+    expect(storage.items.size).toBe(0);
+  });
+
+  it('can recover both a legacy account order and a newer request-specific record', async () => {
+    const entry = (id: string) => JSON.stringify({ input: order(id), createdAt: '2026-11-05T00:00:00Z' });
+    const storage = memoryStorage({ 'yegoom3:stock:order:min': entry('old'), 'yegoom3:stock:pending:min:new': entry('new') });
+    const tab = createStockOrders(storage), server = fakeServer();
+    expect((await tab.recheck('min', server.send()))?.status).toBe('filled');
+    expect(tab.pending('min')?.input.requestId).toBe('new');
+    expect((await tab.recheck('min', server.send()))?.status).toBe('filled');
+    expect([...server.trades.keys()]).toEqual(['min:old', 'min:new']);
+    expect(storage.items.size).toBe(0);
+  });
+
+  it('keeps a newer legacy record while an old tab still writes the shared account key', async () => {
+    const key = 'yegoom3:stock:order:min';
+    const entry = (id: string) => JSON.stringify({ input: order(id), createdAt: '2026-11-05T00:00:00Z' });
+    const storage = memoryStorage({ [key]: entry('old') });
+    const tab = createStockOrders(storage), server = fakeServer();
+    await tab.recheck('min', async input => {
+      storage.setItem(key, entry('new'));
+      tab.reload('min');
+      return server.send()(input);
+    });
+    expect(tab.pending('min')?.input.requestId).toBe('new');
+    expect(storage.getItem(key)).toBe(entry('new'));
+  });
+
+  it('keeps a lost order in memory if storage becomes unavailable during the request', async () => {
+    const storage = memoryStorage(), tab = createStockOrders(storage), server = fakeServer();
+    await tab.submit('min', order(), async input => {
+      storage.getItem = () => { throw new Error('Storage disabled'); };
+      return server.send(true)(input);
+    });
+    expect(tab.pending('min')?.input.requestId).toBe('order-1');
+    expect((await tab.submit('min', order('order-2'), server.send())).status).toBe('blocked');
+    expect((await tab.recheck('min', server.send()))?.status).toBe('filled');
+    expect(server.trades.size).toBe(1);
   });
 
   it('settles on a confirmed refusal and lets a new order follow', async () => {
@@ -165,7 +230,7 @@ describe('stock orders awaiting their result', () => {
     const storage = memoryStorage();
     const tab = createStockOrders(storage);
     await tab.submit('min', order(), server.send(true));
-    storage.removeItem('yegoom3:stock:order:min');
+    storage.removeItem('yegoom3:stock:pending:min:order-1');
     tab.reload('min');
     expect(tab.pending('min')).toBeNull();
   });

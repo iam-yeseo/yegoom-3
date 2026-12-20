@@ -2,7 +2,7 @@ import { CLAW_RULES } from "../../shared/balance";
 import { MACHINE, CLAW, FPS, moveClaw, planDescent, type Board, type SimulationFrame } from "../../shared/claw-physics";
 import type { ClawPlayInput, ClawResult, ClawState } from "../../shared/types";
 import type { useClaw } from "../claw-state";
-import { ApiFailure } from "../api";
+import { refusedByServer } from "../api";
 import { reduced } from "../motion";
 import { createRenderer, type RenderScene } from "./render";
 import { createSound } from "./sound";
@@ -170,7 +170,7 @@ export class ClawController {
       this.sound.stop();
       this.setStatus(this.client().pendingPlay ? "연결이 잠시 끊겼어요. 같은 시도의 결과를 다시 확인해 주세요." : "기계를 다시 확인해 주세요.");
       this.setMode("idle");
-      if (!this.client().pendingPlay || this.client().preview || error instanceof ApiFailure && error.status >= 400 && error.status < 500) { this.resetArm(); void this.client().load(); }
+      if (!this.client().pendingPlay || this.client().preview || refusedByServer(error, input === null)) { this.resetArm(); void this.client().load(); }
     }
   }
   private apply(frame: SimulationFrame) {

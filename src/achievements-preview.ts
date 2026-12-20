@@ -1,5 +1,5 @@
 import { ACHIEVEMENT_BY_KEY, type AchievementProgress, type AchievementsResponse } from "../shared/achievements";
-import type { AchievementClient } from "./screens/Achievements";
+import type { AchievementClient } from "./achievement-claims";
 
 /** The serverless preview: a few sample unlocks the visitor can collect; gold
  * is reported back so the home balance moves like the real thing. */
@@ -32,7 +32,7 @@ export function createPreviewAchievements(onGold: (delta: number) => void, gold:
       }
       onGold(earned);
       // The balance the home screen shows catches up on its next render.
-      return { ...snapshot(), gold: gold() + earned };
+      return { ...snapshot(), gold: gold() + earned, claimedGold: earned };
     },
   };
 }
