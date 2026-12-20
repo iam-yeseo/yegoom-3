@@ -4,7 +4,11 @@ import type { StockDetailView, StockTradeInput, StockTradeResponse } from '../..
 
 // The isolated Worker fixture is frozen at Friday 2026-10-30 09:00 KST: the market just opened.
 const TEST_NOW = '2026-10-30T00:00:00Z';
-const ORDER_KEY = (userId: string) => `yegoom3:stock:order:${userId}`;
+const savedOrder = (page: Page, userId: string) => page.evaluate(id => {
+  const prefix = `yegoom3:stock:pending:${encodeURIComponent(id)}:`;
+  const key = Object.keys(localStorage).find(key => key.startsWith(prefix));
+  return key ? JSON.parse(localStorage.getItem(key)!) as { input: StockTradeInput } : null;
+}, userId);
 test.use({ serviceWorkers: 'block' });
 
 async function login(page: Page, username: string) {
@@ -62,9 +66,9 @@ test('an order whose answer was lost fills once: the screen asks again with the 
   expect(trades.answers[0]).toMatchObject({ replayed: false, trade: { ticker: 'MDRG', quantity: 1 } });
   // No second order can be sent while this one is unsettled.
   await expect(page.getByRole('button', { name: '이전 주문 결과를 먼저 확인해 주세요' })).toBeDisabled();
-  const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!) as { input: StockTradeInput }, ORDER_KEY('e2e-yeseo'));
-  expect(saved.input).toEqual(trades.sent[0]);
-  expect(saved.input).toMatchObject({ ticker: 'MDRG', side: 'buy', quantity: 1, expectedUserId: 'e2e-yeseo' });
+  const saved = await savedOrder(page, 'e2e-yeseo');
+  expect(saved?.input).toEqual(trades.sent[0]);
+  expect(saved?.input).toMatchObject({ ticker: 'MDRG', side: 'buy', quantity: 1, expectedUserId: 'e2e-yeseo' });
 
   // The retry from the screen carries the same id and input, and shows the one trade.
   trades.lose = false;
@@ -75,7 +79,7 @@ test('an order whose answer was lost fills once: the screen asks again with the 
   await expect(page.getByRole('button', { name: '1주 사기' })).toBeEnabled();
   expect(trades.sent.length).toBeGreaterThanOrEqual(2);
   for (const sent of trades.sent) expect(sent).toEqual(trades.sent[0]);
-  expect(await page.evaluate(key => localStorage.getItem(key), ORDER_KEY('e2e-yeseo'))).toBeNull();
+  expect(await savedOrder(page, 'e2e-yeseo')).toBeNull();
 
   // One trade and one debit on the server, however many times the order was sent.
   const after = await serverState(page, 'MDRG', '주식 매수 · 민두래곤 1주');
@@ -141,8 +145,8 @@ test('another account on the same browser neither sees nor sends the order; its 
   expect(trades.sent.length).toBe(sentBefore);
   expect(await serverState(page, 'EEVA', '주식 매수 · 에바참치 1주')).toEqual(siwonBefore);
   // The order is still saved under its owner, not under siwon.
-  expect(await page.evaluate(key => localStorage.getItem(key), ORDER_KEY('e2e-siwon'))).toBeNull();
-  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).input.requestId as string, ORDER_KEY('e2e-yeseo'))).toBe(first.requestId);
+  expect(await savedOrder(page, 'e2e-siwon')).toBeNull();
+  expect((await savedOrder(page, 'e2e-yeseo'))?.input.requestId).toBe(first.requestId);
   await logout(page);
 
   // Back as yeseo: the order is found again and settles with its one trade.
@@ -172,7 +176,7 @@ test('a refusal the server confirms clears the order, and the next order is a ne
   await orderOne(page);
   await expect(page.locator('.fx-toast').filter({ hasText: '가격이' })).toBeVisible();
   await expect(notice(page)).toHaveCount(0);
-  expect(await page.evaluate(key => localStorage.getItem(key), ORDER_KEY('e2e-yeseo'))).toBeNull();
+  expect(await savedOrder(page, 'e2e-yeseo')).toBeNull();
   expect(await serverState(page, 'RIAN', '주식 매수 · 리안뷰티 1주')).toMatchObject({ trades: before.trades, held: before.held, debits: before.debits });
 
   // Nothing is pending, so a new order goes out under a new id and fills once.

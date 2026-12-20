@@ -132,12 +132,15 @@ describe('변기 폭파 server', () => {
   });
 
   it('counts a turn\'s 10 minutes from when the game was switched back on', async () => {
-    const round = (await read()).toilet.current!;
+    const before = await read();
+    const round = before.toilet.current!;
     const [a, b] = round.order.map(person => person.id);
     // The first turn has waited since noon, but the game was off until 13:25: the wait starts over there.
     const back = NOW - 5 * MIN;
     await db.prepare("INSERT INTO game_switches (game_id, enabled, updated_at, updated_by) VALUES ('toilet', 1, ?, 'admin')").bind(new Date(back).toISOString()).run();
-    const state = await read(b!);
+    const state = await toiletRoute(d1(), player(b!), undefined, 'GET', undefined, new Date(NOW), before.stamp);
+    if ('unchanged' in state) throw new Error('Re-enabling the game must refresh the skip timer');
+    await rejects(act(b!, 'skip', { roundId: round.id, pushes: 0, expectedStamp: before.stamp }), 409, 'CHANGED');
     expect(state.toilet.current!.turnStartedAt).toBe(new Date(back).toISOString());
     expect(state.toilet).toMatchObject({ canSkip: false, skipAvailableAt: new Date(back + TOILET_RULES.skipAfterMs).toISOString() });
     await rejects(act(b!, 'skip', { roundId: round.id, pushes: 0 }), 409, 'SKIP_NOT_READY');
@@ -199,5 +202,55 @@ describe('변기 폭파 server', () => {
     await pushTurn();
     const moved = await toiletRoute(d1(), player('min'), undefined, 'GET', undefined, new Date(NOW), first.stamp);
     expect('unchanged' in moved).toBe(false);
+  });
+
+  it('refreshes a waiting round when the active roster changes before its first push', async () => {
+    const first = await read();
+    const round = first.toilet.current!;
+    const [a, b] = round.order.map(person => person.id);
+    await db.prepare('UPDATE users SET active = 0 WHERE id = ?').bind(b).run();
+    const updated = await toiletRoute(d1(), player(a), undefined, 'GET', undefined, new Date(NOW), first.stamp);
+    expect(updated).toMatchObject({ toilet: { current: { slots: 2 * TOILET_RULES.slotsPerPlayer } } });
+    expect(updated.stamp).not.toBe(first.stamp);
+    await rejects(act(a, 'push', { roundId: round.id, pushes: 0, expectedTurnId: a, expectedStamp: first.stamp }, NOW, BOOM), 409, 'CHANGED');
+    expect(await db.prepare('SELECT COUNT(*) FROM toilet_rounds').first('COUNT(*)')).toBe(0);
+  });
+
+  it('does not transfer a stale skip to the player after an inactive seat', async () => {
+    const response = await pushTurn();
+    const round = response.toilet.current!;
+    const [a, b, c] = round.order.map(person => person.id);
+    const later = NOW + 11 * MIN;
+    const before = await scores(round.id);
+    const notifications = () => db.prepare('SELECT COUNT(*) AS n FROM notifications').first('n');
+    const oldCount = await notifications();
+    await db.prepare('UPDATE users SET active = 0 WHERE id = ?').bind(b).run();
+    const updated = await toiletRoute(d1(), player(c), undefined, 'GET', undefined, new Date(later), response.stamp);
+    expect(updated).toMatchObject({ toilet: { canPush: true, current: { turn: { id: c } } } });
+    const input = { roundId: round.id, pushes: 1, expectedUserId: a };
+    await rejects(act(a, 'skip', { ...input, expectedTurnId: b }, later, BOOM), 409, 'CHANGED');
+    await rejects(act(c, 'push', { ...input, expectedTurnId: c }, later, BOOM), 409, 'ACCOUNT_CHANGED');
+    expect((await read(a, later)).toilet.current!.pushes).toHaveLength(1);
+    expect(await scores(round.id)).toEqual(before);
+    expect(await notifications()).toBe(oldCount);
+    const fresh = await act(a, 'skip', { ...input, expectedTurnId: c, expectedStamp: updated.stamp }, later);
+    expect(fresh.toilet.current!.pushes.at(-1)).toMatchObject({ for: c, by: a });
+  });
+
+  it('checks the active roster again when the push is committed', async () => {
+    const { toilet, stamp } = await pushTurn();
+    const round = toilet.current!;
+    const [a, b] = round.order.map(person => person.id);
+    const guarded = new Proxy(d1(), { get(target, key) {
+      if (key === 'batch') return async (statements: D1PreparedStatement[]) => {
+        await db.prepare('UPDATE users SET active = 0 WHERE id = ?').bind(b).run();
+        return target.batch(statements);
+      };
+      return Reflect.get(target, key, target);
+    } });
+    await rejects(toiletRoute(guarded, player(a), 'skip', 'POST', {
+      roundId: round.id, pushes: 1, expectedTurnId: b, expectedStamp: stamp,
+    }, new Date(NOW + 11 * MIN), undefined, BOOM), 409, 'CHANGED');
+    expect((await read(a)).toilet.current!.pushes).toHaveLength(1);
   });
 });

@@ -43,7 +43,8 @@ function NoticePost({ notice, unread, open, onToggle }: { notice: Notice; unread
 }
 
 export type NotificationTab = "notifications" | "notices";
-export function Notifications({ demo, viewerId, onBack, go, tab, noticesRead, onNoticesRead, admin }: {
+export function Notifications({ demo, viewerId, onBack, go, tab, noticesRead, onNoticesRead, onRead, admin }: {
+  onRead: (owner: string, unread: number, serverTime: string) => void;
   demo: boolean; viewerId: string; onBack: () => void; go: (path: string) => void;
   /** Which side of the 알림 | 공지 toggle is showing (the route decides). */
   tab: NotificationTab;
@@ -73,8 +74,10 @@ export function Notifications({ demo, viewerId, onBack, go, tab, noticesRead, on
   useEffect(() => {
     if (!wanted) return;
     let active = true;
-    const load = demo ? Promise.resolve(previewNotifications(viewerId)) : api.notifications();
+    const load = demo ? Promise.resolve(previewNotifications(viewerId)) : api.notifications(viewerId);
     load.then(response => {
+      // The server has marked the list read even if the viewer went home in the meantime.
+      if (!demo) onRead(viewerId, response.unread, response.serverTime);
       if (!active) return;
       setItems(response.notifications);
       setNextBefore(response.nextBefore);
@@ -82,12 +85,12 @@ export function Notifications({ demo, viewerId, onBack, go, tab, noticesRead, on
       if (active) setError(cause instanceof Error ? cause.message : "알림을 불러오지 못했어요.");
     });
     return () => { active = false; };
-  }, [demo, viewerId, wanted]);
+  }, [demo, viewerId, wanted, onRead]);
   async function loadMore() {
     if (!nextBefore || loadingMore) return;
     setLoadingMore(true);
     try {
-      const next = demo ? previewNotifications(viewerId, nextBefore) : await api.notifications(nextBefore);
+      const next = demo ? previewNotifications(viewerId, nextBefore) : await api.notifications(viewerId, nextBefore);
       setItems(previous => [...(previous ?? []), ...next.notifications]);
       setNextBefore(next.nextBefore);
     } catch (cause) {

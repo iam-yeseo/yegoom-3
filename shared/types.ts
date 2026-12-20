@@ -217,7 +217,10 @@ export interface SpeettoState { tickets: SpeettoTicket[] }
 export interface SpeettoResponse extends ShopState { speetto: SpeettoState; purchase?: SpeettoTicket; purchases?: SpeettoTicket[] }
 
 export type SlotSymbol = typeof SLOT_RULES.symbols[number];
-export interface SlotSpinInput { requestId: string; /** Spend one of today's free spins. */ free?: boolean }
+/** Fix the most gold the player agreed to spend when the button was pressed.
+ * Zero still permits a ticket. Older clients sent no ceiling. */
+interface CappedPurchase { requestId: string; maxGold?: number }
+export interface SlotSpinInput extends CappedPurchase { /** Legacy daily-only request. */ free?: boolean }
 export interface SlotSpin {
   id: string; requestId: string; reels: SlotSymbol[]; cost: number; prize: number; date: string; createdAt: string;
   /** One of today's free spins (cost 0). */
@@ -317,7 +320,9 @@ export interface FreeThrowState extends FreeThrowSummary {
   /** Every active player's recorded sets that started on this KST date, oldest first. */
   today: FreeThrowBoardEntry[];
 }
-export interface FreeThrowSetInput { requestId: string; expectedEngine: number; expectedUserId?: string; expectedSlot?: number }
+/** The exact opportunity the player confirmed. Older clients sent the request id alone. */
+export interface OfficialStartInput { requestId: string; expectedUserId: string; expectedSlot: number; expectedEngine: number }
+export type FreeThrowSetInput = OfficialStartInput;
 export interface FreeThrowFinishInput { setId: string; shots: FreeThrowShotInput[] }
 export interface FreeThrowFinishResponse extends FreeThrowState {
   /** The set just recorded (it may already be the previous slot's). */
@@ -359,6 +364,8 @@ export interface BingoState {
   itemCount: number;
   /** The game being filled or played, or the last one that ended. */
   game: BingoGameView | null;
+  /** A legacy game has no eligible caller or assigned a turn to a ranked board. */
+  needsRecovery?: boolean;
   /** Who opens the next game; null when anyone may. */
   leader: CatchmindPlayer | null;
   waitingSince: string | null;
@@ -373,14 +380,15 @@ export interface BingoState {
 export interface BingoResponse { bingo: BingoState; version: number; viewerId: string; serverTime: string; play: CatchmindPlayWindow }
 export interface BingoUnchanged { unchanged: true; version: number; viewerId: string; serverTime: string; play: CatchmindPlayWindow }
 export type BingoPollResponse = BingoResponse | BingoUnchanged;
-export type BingoAction = 'create' | 'board' | 'start' | 'call' | 'skip' | 'cancel' | 'item';
-export interface BingoCreateInput { requestId: string; topic: string; lines: number; words?: string[] }
+interface GameOwnerInput { expectedUserId?: string }
+export type BingoAction = 'create' | 'board' | 'start' | 'call' | 'skip' | 'cancel' | 'item' | 'recover';
+export interface BingoCreateInput extends GameOwnerInput { requestId: string; topic: string; lines: number; words?: string[] }
 /** With no shuffleId, only the starting items of an existing board can change. */
-export interface BingoBoardInput { gameId: string; shuffleId?: string; items?: BingoItem[] }
-export interface BingoItemInput { gameId: string; expectedVersion: number; item: BingoItem; targetId?: string; row?: number; cells?: number[] }
-export interface BingoCallInput { gameId: string; word: string; expectedVersion?: number }
-export interface BingoSkipInput { gameId: string | null; expectedTurnId: string; expectedVersion?: number }
-export interface BingoGameInput { gameId: string }
+export interface BingoBoardInput extends GameOwnerInput { gameId: string; shuffleId?: string; items?: BingoItem[] }
+export interface BingoItemInput extends GameOwnerInput { gameId: string; expectedVersion: number; item: BingoItem; targetId?: string; row?: number; cells?: number[] }
+export interface BingoCallInput extends GameOwnerInput { gameId: string; word: string; expectedVersion?: number }
+export interface BingoSkipInput extends GameOwnerInput { gameId: string | null; expectedTurnId: string; expectedVersion?: number }
+export interface BingoGameInput extends GameOwnerInput { gameId: string; expectedVersion?: number }
 export type BingoInput = BingoCreateInput | BingoBoardInput | BingoCallInput | BingoSkipInput | BingoGameInput | BingoItemInput;
 /** The home row: what the reader can do in bingo right now. */
 export interface BingoSummary {
@@ -431,7 +439,11 @@ export interface ToiletUnchanged { unchanged: true; stamp: string; viewerId: str
 export type ToiletPollResponse = ToiletResponse | ToiletUnchanged;
 export type ToiletAction = 'push' | 'skip';
 /** `pushes` is how many pushes the screen saw, so a double tap or a stale screen never pushes twice. */
-export interface ToiletPushInput { roundId: string; pushes: number }
+export interface ToiletPushInput extends GameOwnerInput {
+  roundId: string; pushes: number;
+  /** The player represented by the button, and the roster the odds were calculated for. */
+  expectedTurnId?: string; expectedStamp?: string;
+}
 /** The home row. */
 export interface ToiletSummary {
   half: 'am' | 'pm' | null; label: string | null;
@@ -477,7 +489,7 @@ export interface ArcadeState extends ArcadeSummary {
   /** Every active player's recorded sets that started on this KST date, oldest first. */
   today: ArcadeBoardEntry[];
 }
-export interface ArcadeStartInput { requestId: string; expectedUserId?: string; expectedSlot?: number }
+export type ArcadeStartInput = OfficialStartInput;
 export interface ArcadeFinishInput { setId: string; inputs: unknown[] }
 export interface ArcadeFinishResponse extends ArcadeState {
   set: ArcadeSet;
@@ -532,7 +544,7 @@ export interface SantaState extends SantaSummary {
   /** Every active player's recorded runs that started on this KST date, oldest first. */
   today: SantaBoardEntry[];
 }
-export interface SantaRunInput { requestId: string; expectedUserId?: string; expectedSlot?: number }
+export type SantaRunInput = OfficialStartInput;
 export interface SantaFinishInput { runId: string; releases: number[] }
 export interface SantaFinishResponse extends SantaState {
   /** The run just recorded (it may already be the previous half day's). */
@@ -646,9 +658,8 @@ export interface TagEvolution {
   fromGrade: NicknameTagGrade; toGrade: NicknameTagGrade; materialGrade: NicknameTagGrade;
   chance: number; success: boolean; materialLost: boolean; cost: number;
 }
-export interface TagEvolveInput { requestId: string; tagId: string; materialId: string }
-export interface TagDrawInput {
-  requestId: string;
+export interface TagEvolveInput extends CappedPurchase { tagId: string; materialId: string }
+export interface TagDrawInput extends CappedPurchase {
   /** Spend only draw tickets. Omitted for the original single draw with gold fallback. */
   quantity?: number;
   /** Spend only one of today's free draws. */

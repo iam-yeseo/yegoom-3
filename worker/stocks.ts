@@ -140,8 +140,8 @@ export async function advanceStocks(db: D1Database, secret: string, now: number)
       SELECT ${field('ticker')}, ${field('at')}, ${field('price')} FROM json_each(?) WHERE ${won}`)
       .bind(JSON.stringify(result.ticks), token),
   ];
-  if (result.daily.length) statements.push(db.prepare(`INSERT OR REPLACE INTO stock_daily (ticker, date, open, high, low, close)
-    SELECT ${['ticker', 'date', 'open', 'high', 'low', 'close'].map(field).join(', ')} FROM json_each(?) WHERE ${won}`)
+  if (result.daily.length) statements.push(db.prepare(`INSERT OR REPLACE INTO stock_daily (ticker, date, prev_close, open, high, low, close)
+    SELECT ${['ticker', 'date', 'prevClose', 'open', 'high', 'low', 'close'].map(field).join(', ')} FROM json_each(?) WHERE ${won}`)
     .bind(JSON.stringify(result.daily), token));
   if (result.news.length) statements.push(db.prepare(`INSERT OR IGNORE INTO stock_news (id, event_id, ticker, kind, publish_at, headline, body, effect_bp, source, created_at)
     SELECT ${field('id')}, CASE WHEN ${field('id')} LIKE 'event:%' THEN substr(${field('id')}, 7) END,

@@ -127,7 +127,9 @@ test.describe('a guesser on an open round', () => {
     const round = (await clock.get<CatchmindResponse>('/api/catchmind')).catchmind.round!;
 
     // 23:49:30 → 23:50:05: closed, with the half-written answer still in the box.
+    const closingPoll = page.waitForResponse(/\/api\/catchmind\?since=/);
     await clock.advanceTo(CLOSED);
+    await (await closingPoll).finished();
     await expect(page.getByText(CLOSED_NOTE)).toBeVisible();
     await expect(answer).toBeDisabled();
     await expect(submit).toBeDisabled();
@@ -136,12 +138,28 @@ test.describe('a guesser on an open round', () => {
     // 23:55 on a tab that was hidden and comes back: still closed.
     await setHidden(page, true);
     await clock.sleepTo(LATE);
-    await setHidden(page, false);
-    await expect(answer).toBeDisabled();
-    await expect(page.getByText(CLOSED_NOTE)).toBeVisible();
-
-    // 23:55 → 00:00:05 with the tab open: guessing reopens on the same round.
-    await clock.advanceTo(NEXT_DAY);
+    // Deliver the 23:55 poll after midnight, once the local timer has reopened
+    // the screen. A delayed response must not rewind the server clock.
+    let release!: () => void;
+    const paused = new Promise<void>(resolve => { release = resolve; });
+    let received = false;
+    const poll = /\/api\/catchmind\?since=/;
+    await page.route(poll, async route => {
+      const response = await clock.fetch(route);
+      received = true;
+      await paused;
+      await route.fulfill({ response });
+    }, { times: 1 });
+    const delayed = page.waitForResponse(poll);
+    try {
+      await setHidden(page, false);
+      await expect.poll(() => received).toBe(true);
+      await expect(answer).toBeDisabled();
+      await expect(page.getByText(CLOSED_NOTE)).toBeVisible();
+      await clock.advanceTo(NEXT_DAY);
+    } finally { release(); }
+    const late = await delayed;
+    expect((await late.json()).play.closed).toBe(true);
     await expect(page.getByText(CLOSED_NOTE)).toHaveCount(0);
     await expect(answer).toBeEnabled();
     await expect(answer).toHaveValue('아직 생각 중');

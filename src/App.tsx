@@ -29,7 +29,7 @@ import { unreadNoticeCount } from "../shared/notices";
 import { NOTICES_PATH } from "./screens/notices-path";
 import { previewNotificationSummary } from "./notifications-preview";
 import { FEATURES } from "../shared/balance";
-import { ApiFailure, GAME_PAUSED_EVENT, api } from "./api";
+import { ApiFailure, GAME_PAUSED_EVENT, api, accountChanged as isAccountChanged } from "./api";
 import { markLottoSeen, markViewedLottoDraw } from "./lotto-notice";
 import { anim } from "./motion";
 import { isIos } from "./input-zoom";
@@ -149,7 +149,7 @@ function previewHome(vault = previewVaultSummary()): HomeData {
     attendanceKey: "preview",
     gold: previewGold,
     players: Object.entries(previewScores).map(([username, weeklyScore]) => ({
-      username,
+      id: username === previewUser.username ? previewUser.id : username, username,
       displayName: username,
       weeklyScore,
     })),
@@ -474,6 +474,16 @@ export default function App() {
   const mutationQueue = useRef<Promise<unknown>>(Promise.resolve());
   const serverClockOffset = useRef(0);
   const activeUserId = useRef<string | null>(null);
+  const lastAlarmRead = useRef<{ owner: string; unread: number; serverTime: string } | null>(null);
+  const acceptBootstrap = useCallback((next: BootstrapResponse) => {
+    const read = lastAlarmRead.current;
+    if (read && (read.owner !== next.user.id || read.serverTime < next.serverTime)) lastAlarmRead.current = null;
+    // An earlier bootstrap can finish after either kind of read receipt.
+    // Keep general alarms separate from the monotonic set of opened notices.
+    const notifications = lastAlarmRead.current ? { ...next.notifications, unread: lastAlarmRead.current.unread } : next.notifications;
+    setData(current => current?.user.id === next.user.id
+      ? { ...next, notifications, noticesRead: [...new Set([...current.noticesRead, ...next.noticesRead])] } : next);
+  }, []);
   const catchmindReauthPending = useRef(false);
   const [catchmindEpoch, setCatchmindEpoch] = useState(0);
   const completeCatchmindReauth = useCallback(() => {
@@ -511,7 +521,7 @@ export default function App() {
       activeUserId.current = next.user.id;
       clearLegacyAttendance(next.user.username);
       completeCatchmindReauth();
-      setData(next);
+      acceptBootstrap(next);
       setBootError("");
       return next;
     } catch (e) {
@@ -528,7 +538,7 @@ export default function App() {
       if (pendingBootstrap.current === generation) pendingBootstrap.current = null;
       if (current()) setLoading(false);
     }
-  }, [completeCatchmindReauth]);
+  }, [completeCatchmindReauth, acceptBootstrap]);
   useEffect(() => {
     if (demo) { setLoading(false); return; }
     void refresh();
@@ -605,7 +615,7 @@ export default function App() {
     setAdminLoading(true);
     setAdminError(null);
     try {
-      const next = await api.admin();
+      const next = await api.admin(adminOwner);
       if (generation === adminGeneration.current && activeUserId.current === adminOwner) setAdminData({ owner: adminOwner, state: next });
     } catch (error) {
       if (generation === adminGeneration.current) setAdminError(error instanceof Error ? error.message : "운영 설정을 불러오지 못했어요.");
@@ -642,6 +652,12 @@ export default function App() {
     navigate(demo ? `/preview${to === "/" ? "" : to}` : to);
   };
   const home = () => go("/");
+  const accountChanged = useCallback(() => {
+    if (demo) return;
+    navigate("/");
+    // If a write is still unwinding, wait for it before bootstrapping the new owner.
+    void mutationQueue.current.then(() => refresh());
+  }, [demo, refresh]);
   function mutate<T>(
     action: () => Promise<T>,
     apply: (result: T) => void,
@@ -656,6 +672,7 @@ export default function App() {
         apply(result);
         setBootError("");
       } catch (e) {
+        if (isAccountChanged(e)) accountChanged();
         if (e instanceof ApiFailure && e.status === 401) {
           activeUserId.current = null;
           setData(null);
@@ -677,7 +694,7 @@ export default function App() {
     activeUserId.current = next.user.id;
     clearLegacyAttendance(next.user.username);
     completeCatchmindReauth();
-    setData(next);
+    acceptBootstrap(next);
   };
   useEffect(() => {
     if (demo || !data) return;
@@ -690,17 +707,18 @@ export default function App() {
     // the previous user's local choice into the new session.
     void mutate(async () => {
       if (activeUserId.current !== id) return null;
-      await api.character(legacy, true, id);
+      await api.character(legacy, id, true);
       clearLegacyCharacter(username);
       return api.bootstrap();
     }, next => { if (next && activeUserId.current === id) applyBootstrap(next); })
       .catch(() => { /* Keep the legacy key on failure and retry after a refresh. */ })
       .finally(() => characterImports.current.delete(id));
   }, [data, demo]);
+  const ownerId = data?.user.id;
   const claimAttendance = async () => {
     let result!: { attendance: AttendanceState; awarded: boolean };
     await mutate(async () => {
-      const claim = await api.claimAttendance();
+      const claim = await api.claimAttendance(ownerId!);
       result = { attendance: claim.attendance, awarded: claim.awarded };
       return api.bootstrap();
     }, applyBootstrap);
@@ -710,12 +728,12 @@ export default function App() {
   const closeRankResults = (results: RankResult[]) => {
     const owner = data?.user.id;
     setData(current => current && current.user.id === owner ? { ...current, rankResults: [] } : current);
-    void api.rankResultsSeen(results).catch(() => undefined);
+    if (owner) void api.rankResultsSeen(results, owner).catch(() => undefined);
   };
   const claimLaunchGift = async () => {
     const owner = data?.user.id;
     let receipt!: LaunchGiftResponse;
-    await mutate(async () => { receipt = await api.launchGift(); return receipt; }, result => {
+    await mutate(async () => { receipt = await api.launchGift(owner!); return receipt; }, result => {
       serverClockOffset.current = Date.parse(result.serverTime) - Date.now();
       setData(current => current && current.user.id === owner ? { ...current, launchGift: result.launchGift, inventory: result.inventory, serverTime: result.serverTime } : current);
     });
@@ -735,7 +753,7 @@ export default function App() {
     // The saved profile is applied even when a later refresh is unavailable.
     await refresh();
   }
-  const loadAttendanceMonth = useCallback(async (month: string) => (await api.attendance(month)).attendance, []);
+  const loadAttendanceMonth = useCallback(async (month: string) => (await api.attendance(month, ownerId!)).attendance, [ownerId]);
   const characterMap: Record<string, ArtKey | null> = {};
   if (data) {
     for (const player of data.players) characterMap[player.username] = player.character;
@@ -822,7 +840,7 @@ export default function App() {
   async function sendNotice(notice: { title: string; body: string }) {
     // The preview must never reach the API; it just accepts the notice.
     if (adminDemo) return;
-    await api.sendNotice(notice);
+    await api.sendNotice(notice, adminOwner!);
     await refresh();
   }
   async function setStockAi(setting: { enabled?: boolean; provider?: "anthropic" | "openai" }) {
@@ -832,10 +850,10 @@ export default function App() {
       const next = { ...current, stock: { ...current.stock, ai: { ...ai, keyConfigured: ai.keys[ai.provider] } } };
       previewAdminStateRef.current = next;
       setPreviewAdminState(next);
-    } else await saveAdmin(() => api.setStockAi(setting));
+    } else await saveAdmin(owner => api.setStockAi(setting, owner));
   }
   async function hideStockNews(id: string, hidden: boolean) {
-    if (!adminDemo) await saveAdmin(() => api.setStockNewsHidden(id, hidden));
+    if (!adminDemo) await saveAdmin(owner => api.setStockNewsHidden(id, hidden, owner));
   }
   async function saveAdminHoliday(date: string, reason: string | null) {
     if (adminDemo) {
@@ -845,7 +863,7 @@ export default function App() {
       const next = { ...current, marketHolidays };
       previewAdminStateRef.current = next;
       setPreviewAdminState(next);
-    } else await saveAdmin(owner => reason === null ? api.removeMarketHoliday(date) : api.addMarketHoliday(date, reason, owner));
+    } else await saveAdmin(owner => reason === null ? api.removeMarketHoliday(date, owner) : api.addMarketHoliday(date, reason, owner));
   }
   async function saveAdminClaw(config: AdminClawConfig) {
     if (adminDemo) {
@@ -879,13 +897,30 @@ export default function App() {
   const signedIn = !demo && !loading && data !== null;
   // 공지: which posts this reader has opened. The preview keeps it for the page session only.
   const [previewNoticesRead, setPreviewNoticesRead] = useState<string[]>([]);
-  const noticesRead = demo ? previewNoticesRead : data?.noticesRead ?? [];
+  // Pending marks hide the badge immediately. Only confirmed reads survive a failed request.
+  const [pendingReads, setPendingReads] = useState<{ owner: string; ids: string[] }[]>([]);
+  const noticesRead = demo ? previewNoticesRead : [...(data?.noticesRead ?? []),
+    ...pendingReads.filter(read => read.owner === ownerId).flatMap(read => read.ids)];
   const markNoticesRead = useCallback((ids: string[]) => {
     if (demo) { setPreviewNoticesRead(current => [...new Set([...current, ...ids])]); return; }
-    // Shown as read at once; the server's list replaces it when it answers.
-    setData(current => current ? { ...current, noticesRead: [...new Set([...current.noticesRead, ...ids])] } : current);
-    void api.readNotices(ids).then(result => setData(current => current ? { ...current, noticesRead: result.noticesRead } : current), () => undefined);
-  }, [demo]);
+    if (!ownerId) return;
+    const pending = { owner: ownerId, ids };
+    setPendingReads(list => [...list, pending]);
+    void api.readNotices(ownerId, ids).then(result => {
+      setData(current => current?.user.id === ownerId
+        ? { ...current, noticesRead: [...new Set([...current.noticesRead, ...result.noticesRead])] } : current);
+    }, error => {
+      if (isAccountChanged(error) && activeUserId.current === ownerId) accountChanged();
+    }).finally(() => setPendingReads(list => list.filter(read => read !== pending)));
+  }, [demo, ownerId, accountChanged]);
+  const markNotificationsRead = useCallback((owner: string, unread: number, serverTime: string) => {
+    if (activeUserId.current !== owner) return;
+    const last = lastAlarmRead.current;
+    if (last?.owner === owner && last.serverTime > serverTime) return;
+    lastAlarmRead.current = { owner, unread, serverTime };
+    setData(current => current?.user.id === owner && current.serverTime <= serverTime
+      ? { ...current, notifications: { ...current.notifications, unread } } : current);
+  }, []);
   const previewExtras = ARCADE_GAMES.map(game => previewArcade[game]);
   const previewExtraGold = previewExtras.reduce((sum, extra) => sum + extra.gold, 0) + (previewVault?.delta ?? 0)
     + previewSingleLedger.reduce((sum, entry) => sum + entry.amount, 0);
@@ -919,11 +954,11 @@ export default function App() {
   const tab = tabs.find((t) => t.path === path)?.path ?? (path === ACHIEVEMENTS_PATH ? "/games" : undefined);
   /** Claims go through mutate so a concurrent poll cannot overwrite the new balance. */
   const serverAchievements: AchievementClient = {
-    load: () => api.achievements(),
+    load: () => api.achievements(ownerId!),
     claim: async claims => {
       let receipt!: AchievementsResponse;
-      await mutate(async () => { receipt = await api.claimAchievement(claims.length === 1 ? claims[0]! : { claims }); return receipt; }, result => {
-        setData(current => current ? { ...current, user: { ...current.user, gold: result.gold } } : current);
+      await mutate(async () => { receipt = await api.claimAchievement(ownerId!, claims.length === 1 ? claims[0]! : { claims }); return receipt; }, result => {
+        setData(current => current && current.user.id === ownerId ? { ...current, user: { ...current.user, gold: result.gold } } : current);
       });
       void refresh();
       return receipt;
@@ -1003,14 +1038,14 @@ export default function App() {
       void refresh();
       return receipt;
     }} />;
-  else if (play === "bingo") content = <Bingo user={me} demo={demo} previewConfig={demo ? previewAdminStateRef.current.bingo : undefined} onBack={home} onScored={() => void refresh()}
+  else if (play === "bingo") content = <Bingo user={me} onAccountChanged={accountChanged} demo={demo} previewConfig={demo ? previewAdminStateRef.current.bingo : undefined} onBack={home} onScored={() => void refresh()}
     onSummary={bingo => setData(current => current ? { ...current, bingo } : current)}
     onPreviewChange={(summary, score, ledger) => setPreviewBingoState({ summary, score, ledger })} />;
   else if (play === "yacht" || play === "yacht-single") content = <Yacht key={`${play}:${me.id}`} single={play === "yacht-single"} user={me} demo={demo} onBack={home} onScored={() => void refresh()}
     previewEnabled={adminDemo ? previewAdminState.switches[play] : undefined} onSinglePreviewChange={setPreviewSingleLedger}
     onSummary={yacht => setData(current => current?.user.id === me.id ? { ...current, yacht } : current)}
     onPreviewChange={(summary, score, ledger) => { if (!adminDemo) setPreviewYachtState({ summary, score, ledger }); }} />;
-  else if (play === "toilet") content = <Toilet user={me} demo={demo} onBack={home} onScored={() => void refresh()}
+  else if (play === "toilet") content = <Toilet user={me} onAccountChanged={accountChanged} demo={demo} onBack={home} onScored={() => void refresh()}
     onSummary={toilet => setData(current => current ? { ...current, toilet } : current)}
     onPreviewChange={(summary, score, ledger) => setPreviewToiletState({ summary, score, ledger })} />;
   else if (play === "curling" || play === "penalty") {
@@ -1038,7 +1073,7 @@ export default function App() {
     const game = data.games.find((g) => g.id === gameId);
     content = game ? (
       <PredictionGame
-        key={`${gameId}-${game.roundDate}`}
+        key={`${data.user.id}-${gameId}-${game.roundDate}`}
         game={game}
         user={data.user}
         serverTime={new Date(
@@ -1046,7 +1081,7 @@ export default function App() {
         ).toISOString()}
         onBack={home}
         onSave={(value, hint, author) => mutate(async () => {
-          await (author ? api.answer(gameId, value, hint, game.roundDate) : api.predict(gameId, value, game.roundDate));
+          await (author ? api.answer(gameId, value, hint, game.roundDate, data.user.id) : api.predict(gameId, value, game.roundDate, data.user.id));
           return api.bootstrap();
         }, applyBootstrap)}
         onPhotoUpload={async image => {
@@ -1054,7 +1089,7 @@ export default function App() {
           let receipt!: LuckPhotoResponse;
           await mutate(async () => {
             if (activeUserId.current !== owner) throw new ApiFailure(409, "로그인한 계정이 바뀌었어요. 다시 시도해 주세요.");
-            receipt = await api.uploadLuckPhoto(game.roundDate, image);
+            receipt = await api.uploadLuckPhoto(game.roundDate, image, owner);
             return receipt;
           }, result => setData(current => current?.user.id === owner ? { ...current,
             games: current.games.map(value => value.id === "luck" && value.roundDate === game.roundDate ? { ...value, photo: result.photo } : value) } : current));
@@ -1062,11 +1097,11 @@ export default function App() {
           return receipt.photo;
         }}
         onReveal={() => mutate(async () => {
-          await api.reveal(gameId, game.roundDate);
+          await api.reveal(gameId, game.roundDate, data.user.id);
           return api.bootstrap();
         }, applyBootstrap)}
         onWake={() => mutate(async () => {
-          await api.wake(game.roundDate);
+          await api.wake(game.roundDate, data.user.id);
           return api.bootstrap();
         }, applyBootstrap)}
       />
@@ -1117,7 +1152,7 @@ export default function App() {
       />
     );
   else if (path === "/notifications" || path === NOTICES_PATH)
-    content = <Notifications demo={demo} viewerId={me.id} onBack={home} go={go} tab={path === NOTICES_PATH ? "notices" : "notifications"}
+    content = <Notifications key={me.id} onRead={markNotificationsRead} demo={demo} viewerId={me.id} onBack={home} go={go} tab={path === NOTICES_PATH ? "notices" : "notifications"}
       noticesRead={noticesRead} onNoticesRead={markNoticesRead}
       admin={adminAllowed ? <AdminNotice onSend={sendNotice} /> : undefined} />;
   else if (path === "/attendance")
@@ -1163,12 +1198,12 @@ export default function App() {
         onCharacterChange={async (character) => {
           if (demo) { choosePreviewCharacter(view.username, character); return; }
           await mutate(async () => {
-            await api.character(character);
+            await api.character(character, me.id);
             clearLegacyCharacter(view.username);
             return api.bootstrap();
           }, applyBootstrap);
         }}
-        onFontSizeChange={demo ? undefined : () => { void api.achievementEvent({ event: "font_size" }).then(() => refresh(), () => undefined); }}
+        onFontSizeChange={demo ? undefined : () => { void api.achievementEvent(me.id, { event: "font_size" }).then(() => refresh(), () => undefined); }}
         onLogin={demo ? () => navigate("/login") : undefined}
         onLogout={
           signedIn
@@ -1213,7 +1248,7 @@ export default function App() {
     <ProfileDirectoryProvider profiles={profileDirectory} preview={demo}>
     <CharacterProvider characters={characterMap} preview={demo}>
       <AttendanceProvider value={attendanceContext}>
-    <ClawProvider key={demo ? adminDemo ? "preview-admin" : "preview-player" : data?.user.id ?? "anonymous"}
+    <ClawProvider onAccountChanged={accountChanged} key={demo ? adminDemo ? "preview-admin" : "preview-player" : data?.user.id ?? "anonymous"}
       preview={demo} adminPreview={adminDemo} previewConfig={adminDemo ? previewAdminState.claw : undefined}
       accountKey={demo ? adminDemo ? "preview-admin" : "preview-player" : data?.user.id ?? "anonymous"}
       gold={me?.gold ?? 0} transact={transactClaw}
@@ -1242,7 +1277,7 @@ export default function App() {
         if (key !== catchmindReadKey.current) { catchmindReadKey.current = key; void refresh(); }
       }}
       onPreviewChange={(summary, gold, score, ledger) => setPreviewCatchmind({ summary, gold, score, ledger: [...ledger] })}>
-    <ShopProvider key={demo ? "preview" : data?.user.id ?? "anonymous"}
+    <ShopProvider onAccountChanged={accountChanged} key={demo ? "preview" : data?.user.id ?? "anonymous"}
       preview={demo} accountKey={demo ? "preview" : data?.user.id ?? "anonymous"} off={view?.gamesOff}
       previewGoldBonus={previewAttendance.goldBonus}
       previewGameGold={demo ? previewCatchmind.gold + previewClaw.gold + previewFreeThrow.gold + previewSanta.gold + previewSubway.gold + previewExtraGold + previewStock.gold + previewAchievementGold : 0}

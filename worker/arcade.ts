@@ -3,6 +3,7 @@ import { ARCADE_JUDGES, arcadePoints } from '../shared/arcade-judge';
 import type { ArcadeBoardEntry, ArcadeFinishResponse, ArcadeSet, ArcadeState, ArcadeSummary, ArcadeTryRecord } from '../shared/types';
 import { kstDate, weekStart } from './rules';
 import { readHomeSchedule, readSoloWindow, soloSlotStart, type SoloWindow, type SoloWindows } from './solo-hours';
+import { checkOfficialStart } from './official-start';
 
 // Curling and penalty sets follow the free throw (worker/freethrow.ts): a set
 // is played on the device and recorded in one request once its last throw or
@@ -12,7 +13,7 @@ import { readHomeSchedule, readSoloWindow, soloSlotStart, type SoloWindow, type 
 interface Actor { id: string; role: 'player' | 'admin' }
 interface SetRow {
   id: string; game: ArcadeGame; request_id: string; slot: number; date: string; deadline_ms: number | null; engine: number; tries: number; made: number;
-  points: number; gold: number; inputs_json: string | null; results_json: string | null; finish_token: string | null;
+  points: number; gold: number; inputs_json: string | null; results_json: string | null; finish_token: string | null; finished_at: string | null;
 }
 interface BoardRow { username: string; slot: number; made: number; results_json: string | null }
 export class ArcadeError extends Error {
@@ -20,9 +21,11 @@ export class ArcadeError extends Error {
 }
 const requestIdValid = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9_-]{16,80}$/.test(value);
 const setIdValid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value);
-const completedRow = (row: Pick<SetRow, 'game' | 'tries'>) => row.tries >= ARCADE_RULES[row.game].tries;
+// Legacy penalty sets ended after five kicks. Use the saved completion
+// marker instead of comparing the old count with today's rules.
+const completedRow = (row: Pick<SetRow, 'finished_at'>) => row.finished_at !== null;
 const deadlineOf = (row: SetRow) => row.deadline_ms ?? arcadeDeadline(row.game, row.slot);
-const SET_COLUMNS = 'id, game, request_id, slot, date, deadline_ms, engine, tries, made, points, gold, inputs_json, results_json, finish_token';
+const SET_COLUMNS = 'id, game, request_id, slot, date, deadline_ms, engine, tries, made, points, gold, inputs_json, results_json, finish_token, finished_at';
 
 /** Lookup by the exact opening and by the deadline promised at start,
  * including the grace period of an earlier schedule. */
@@ -68,7 +71,7 @@ export async function getArcadeState(db: D1Database, game: ArcadeGame, user: Act
   const [sets, board] = await Promise.all([
     user.role === 'player' ? recentSet(db, game, user, window, now) : Promise.resolve({ current: null, thisSlot: null }),
     db.prepare(`SELECT u.username, s.slot, s.made, s.results_json FROM arcade_sets s JOIN users u ON u.id = s.user_id
-      WHERE s.game = ? AND s.date = ? AND s.tries > 0 AND u.role = 'player' AND u.active = 1 ORDER BY u.username`).bind(game, date).all<BoardRow>(),
+      WHERE s.game = ? AND s.date = ? AND s.finished_at IS NOT NULL AND u.role = 'player' AND u.active = 1 ORDER BY u.username`).bind(game, date).all<BoardRow>(),
   ]);
   const today = board.results.map<ArcadeBoardEntry>(row => ({ username: row.username, slot: row.slot, slotStart: soloSlotStart(game, row.slot), made: row.made,
     points: arcadePoints(row.results_json ? JSON.parse(row.results_json) as ArcadeTryRecord[] : [], ARCADE_RULES[game].score), completed: true }))
@@ -78,7 +81,7 @@ export async function getArcadeState(db: D1Database, game: ArcadeGame, user: Act
 
 export async function startArcadeSet(db: D1Database, game: ArcadeGame, user: Actor, input: Record<string, unknown>, now = Date.now()): Promise<ArcadeState> {
   if (user.role !== 'player') throw new ArcadeError(403, 'CANNOT_PLAY', '플레이어만 공식 도전을 할 수 있어요. 연습 모드는 누구나 할 수 있어요.');
-  if (input.expectedUserId !== undefined && input.expectedUserId !== user.id) throw new ArcadeError(409, 'ACCOUNT_CHANGED', '로그인한 계정이 바뀌었어요. 새로고침해 주세요.');
+  checkOfficialStart(input, user.id, ARCADE_RULES[game].engine, ArcadeError);
   if (!requestIdValid(input.requestId)) throw new ArcadeError(400, 'INVALID_SET', '요청 번호가 올바르지 않아요.');
   const prior = () => db.prepare('SELECT game FROM arcade_sets WHERE user_id = ? AND request_id = ?').bind(user.id, input.requestId).first<{ game: string }>();
   // A retried start returns the same set; it never opens a second one.
@@ -130,7 +133,7 @@ export async function finishArcadeSet(db: D1Database, game: ArcadeGame, user: Ac
   const points = scoreCounts(set.date, now) ? arcadePoints(results, rules.score) : 0, gold = made * rules.gold;
   const date = new Date(now), finishedIso = date.toISOString(), token = crypto.randomUUID();
   const writes: D1PreparedStatement[] = [db.prepare(`UPDATE arcade_sets SET tries = ?, made = ?, points = ?, gold = ?, inputs_json = ?, results_json = ?, finish_token = ?, finished_at = ?
-    WHERE id = ? AND user_id = ? AND tries = 0 AND engine = ? AND ? < ?
+    WHERE id = ? AND user_id = ? AND finished_at IS NULL AND tries = 0 AND engine = ? AND ? < ?
       AND EXISTS (SELECT 1 FROM users WHERE id = arcade_sets.user_id AND role = 'player' AND active = 1)`)
     .bind(rules.tries, made, points, gold, inputsJson, JSON.stringify(results), token, finishedIso, setId, user.id, rules.engine, now, deadline)];
   // Ledger rows are written only when this request recorded the set.

@@ -81,7 +81,7 @@ export function createBingoPreview(viewer: CatchmindPlayer, admin = false) {
       }
     }
     if (settled.ended) { game.status = "ended"; game.turnId = null; game.turnStartedAt = null; game.endedAt = now; leaderId = nextLeader(game.leaderId); waitingSince = now; }
-    else { game.turnId = settled.next?.userId ?? userId; game.turnStartedAt = now; }
+    else { game.turnId = settled.next!.userId; game.turnStartedAt = now; }
   }
   /** Use a starter item if possible, then call unless the item already won. */
   function friendTurn(table: Game, userId: string, now: number) {
@@ -173,8 +173,10 @@ export function createBingoPreview(viewer: CatchmindPlayer, admin = false) {
     },
     async mutate(action: BingoAction, raw: BingoInput): Promise<BingoResponse> {
       const now = Date.now(), input = raw as unknown as Record<string, unknown>;
+      if (raw.expectedUserId !== undefined && raw.expectedUserId !== viewer.id) throw new ApiFailure(409, "로그인한 계정이 바뀌었어요.", "ACCOUNT_CHANGED");
       advance(now);
       if (admin) throw new ApiFailure(403, "플레이어만 빙고 플러스에 참여할 수 있어요.");
+      if (action === "recover") return respond(now);
       if (action === "create") {
         const problem = bingoTopicProblem(input.topic) ?? (input.words === undefined ? null : bingoWordsProblem(input.words, wordCount));
         if (problem) throw new ApiFailure(400, problem);

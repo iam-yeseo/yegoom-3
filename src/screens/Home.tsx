@@ -835,7 +835,7 @@ export function Home({ data, go, unreadNotices = 0, mystery = false }: { data: H
                     <b>{player.weeklyScore.toLocaleString("ko-KR")}</b>
                   </span>
                   <span className="bar">
-                    <i style={{ width: `${Math.round((player.weeklyScore / max) * 100)}%`, background: bar }} />
+                    <i style={{ width: `${Math.min(100, Math.max(0, Math.round((player.weeklyScore / max) * 100)))}%`, background: bar }} />
                   </span>
                 </span>
               </span>

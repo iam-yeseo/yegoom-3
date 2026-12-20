@@ -140,35 +140,43 @@ export const isAchievementKey = (value: unknown): value is string => typeof valu
 
 /** One row of a player's progress: a `once` achievement has the empty period
  * key, a `daily` one the KST date and a `weekly` one the week's Monday. */
-export interface AchievementProgress { key: string; periodKey: string; unlockedAt: string; claimedAt: string | null }
+export interface AchievementProgress {
+  key: string; periodKey: string; unlockedAt: string; claimedAt: string | null;
+  /** The reward at unlock. Older rows use the definition if no amount was saved. */
+  reward?: number;
+}
 export interface AchievementsResponse {
   progress: AchievementProgress[];
   /** How many times each repeatable one has been collected, by key. */
   claimedCounts: Record<string, number>;
   unclaimed: number;
   gold: number;
+  /** Gold paid by this claim, excluding rows already collected elsewhere. */
+  claimedGold?: number;
   serverTime: string;
 }
+export const ACHIEVEMENT_CLAIM_LIMIT = 80;
 export interface AchievementClaim { key: string; periodKey: string }
 /** One row, or several at once (모두 받기). */
 export type AchievementClaimInput = AchievementClaim | { claims: AchievementClaim[] }
 export interface AchievementEventInput { event: AchievementClientEvent }
 
-/** What the screen shows for one definition: the current period's row (or the
- * oldest unclaimed one, so yesterday's can still be collected). */
+/** Each unclaimed period, oldest first, or the current status when none are owed. */
 export interface AchievementView extends AchievementDefinition {
   status: 'locked' | 'unlocked' | 'claimed';
   periodKey: string;
   claimedCount: number;
 }
 export function achievementViews(progress: AchievementProgress[], claimedCounts: Record<string, number>): AchievementView[] {
-  return ACHIEVEMENTS.map(definition => {
+  return ACHIEVEMENTS.flatMap((definition): AchievementView[] => {
     const rows = progress.filter(row => row.key === definition.key);
-    const unclaimed = rows.filter(row => row.claimedAt === null).sort((a, b) => a.periodKey.localeCompare(b.periodKey))[0];
-    const claimed = rows.filter(row => row.claimedAt !== null).sort((a, b) => b.periodKey.localeCompare(a.periodKey))[0];
-    const row = unclaimed ?? claimed;
-    return { ...definition, status: !row ? 'locked' : row.claimedAt === null ? 'unlocked' : 'claimed',
-      periodKey: row?.periodKey ?? '', claimedCount: claimedCounts[definition.key] ?? 0 };
+    const unclaimed = rows.filter(row => row.claimedAt === null).sort((a, b) => a.periodKey.localeCompare(b.periodKey));
+    const claimedCount = claimedCounts[definition.key] ?? 0;
+    if (unclaimed.length) return unclaimed.map(row => ({ ...definition, status: 'unlocked', claimedCount,
+      periodKey: row.periodKey, reward: row.reward ?? definition.reward }));
+    const current = rows[0];
+    return [{ ...definition, status: current ? 'claimed' : 'locked', claimedCount,
+      periodKey: current?.periodKey ?? '', reward: current?.reward ?? definition.reward }];
   });
 }
 export const unclaimedCount = (progress: AchievementProgress[]) => progress.filter(row => row.claimedAt === null).length;

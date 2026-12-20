@@ -63,6 +63,18 @@ beforeEach(async () => {
 });
 
 describe('santa runs', () => {
+  it('rejects a stale owner, slot or engine before spending a chance', async () => {
+    const input = { requestId: rid('guard'), expectedUserId: 'min', expectedSlot: SLOT, expectedEngine: SANTA_RULES.engine };
+    const open = (change: Record<string, unknown>) => startSantaRun(d1(), player('min'), { ...input, ...change }, MORNING);
+    await rejects(open({ expectedUserId: 'siwon' }), 409, 'ACCOUNT_CHANGED');
+    await rejects(open({ expectedSlot: input.expectedSlot - 1 }), 409, 'SLOT_CHANGED');
+    await rejects(open({ expectedEngine: input.expectedEngine - 1 }), 409, 'ENGINE_CHANGED');
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM santa_runs').first('n')).toBe(0);
+    const started = await open({});
+    expect(started.current?.requestId).toBe(input.requestId);
+    expect((await open({})).current?.id).toBe(started.current!.id);
+  });
+
   it('derives availability without writing and keeps admins out', async () => {
     expect(await getSantaSummary(d1(), player('min'), MORNING)).toEqual({
       open: true, available: true, played: false, completed: false, hits: 0, nextSlotAt: NOON, endsAt: SANTA_RULES.endsAt, serverNow: MORNING, isAdmin: false });

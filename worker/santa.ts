@@ -3,6 +3,7 @@ import { summarizeSanta } from '../shared/santa-recap';
 import { judgeDrop, santaCourse, validRelease } from '../shared/santa-engine';
 import type { SantaBoardEntry, SantaDropRecord, SantaFinishResponse, SantaRun, SantaState, SantaSummary } from '../shared/types';
 import { kstDate, weekStart } from './rules';
+import { checkOfficialStart } from './official-start';
 
 // A run is played on the device and recorded in one request once its last
 // house is done (docs/plan-santa.md §3). Starting uses the half day's chance;
@@ -111,15 +112,15 @@ export async function getSantaState(db: D1Database, user: Actor, now = Date.now(
 
 export async function startSantaRun(db: D1Database, user: Actor, input: Record<string, unknown>, now = Date.now()): Promise<SantaState> {
   if (user.role !== 'player') throw new SantaError(403, 'CANNOT_PLAY', '플레이어만 선물을 배달할 수 있어요.');
-  if (input.expectedUserId !== undefined && input.expectedUserId !== user.id) throw new SantaError(409, 'ACCOUNT_CHANGED', '로그인한 계정이 바뀌었어요. 새로고침해 주세요.');
+  checkOfficialStart(input, user.id, engine, SantaError);
   if (!requestIdValid(input.requestId)) throw new SantaError(400, 'INVALID_RUN', '요청 번호가 올바르지 않아요.');
   const prior = () => db.prepare('SELECT slot FROM santa_runs WHERE user_id = ? AND request_id = ?').bind(user.id, input.requestId).first<{ slot: number }>();
   // A retried start returns the same run; it never opens a second one.
   if (await prior()) return getSantaState(db, user, now);
   if (!santaOpen(now)) throw new SantaError(409, 'EVENT_CLOSED', CLOSED_MESSAGE);
-  if (input.expectedSlot !== undefined && input.expectedSlot !== santaSlot(now)) throw new SantaError(409, 'SLOT_CHANGED', '도전 시간이 바뀌었어요. 새 기록을 확인해 주세요.');
-  if (playClosed(now)) throw new SantaError(409, 'PLAY_CLOSED', PLAY_RULES.closedMessage);
   const slot = santaSlot(now);
+  if (input.expectedSlot !== undefined && input.expectedSlot !== slot) throw new SantaError(409, 'SLOT_CHANGED', '도전 시간이 바뀌었어요. 새 기록을 확인해 주세요.');
+  if (playClosed(now)) throw new SantaError(409, 'PLAY_CLOSED', PLAY_RULES.closedMessage);
   // UNIQUE(user_id, slot) settles concurrent starts.
   await db.prepare(`INSERT OR IGNORE INTO santa_runs (id, user_id, request_id, slot, date, engine, created_at)
     SELECT ?, u.id, ?, ?, ?, ?, ? FROM users u WHERE u.id = ? AND u.role = 'player' AND u.active = 1`)

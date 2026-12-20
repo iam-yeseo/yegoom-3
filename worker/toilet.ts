@@ -6,6 +6,7 @@ import {
 import type { CatchmindPlayer, ToiletAction, ToiletPollResponse, ToiletPush, ToiletResponse, ToiletRoundView, ToiletState, ToiletSummary } from '../shared/types';
 import { resumedAtSql, sinceResume } from './game-switches';
 import { weekStart } from './rules';
+import { hashToken } from './crypto';
 
 // 변기 폭파 (docs/plan-toilet.md). A round has no row until its first push;
 // before that its order comes from the active players and the round number.
@@ -96,10 +97,21 @@ function stateView(loaded: Loaded, user: Actor, now: number): ToiletState {
     nextOpensAt: iso(nextToiletOpen(now)),
   };
 }
-/** What a poll compares: the round open now and its push count. */
-const stampOf = (loaded: Loaded) => { const row = loaded.current ? loaded.rows.get(loaded.current.id) : undefined; return `${loaded.current?.id ?? 'closed'}:${row?.push_count ?? 0}:${row?.status ?? 'none'}`; };
-const respond = (loaded: Loaded, user: Actor, now: Date): ToiletResponse => ({
-  toilet: stateView(loaded, user, now.getTime()), stamp: stampOf(loaded), viewerId: user.id, serverTime: now.toISOString(), play: playWindow(now.getTime()),
+// Account changes do not bump push_count. Include the active roster for the
+// initial rotation, for skipped seats and for the set of players to be paid.
+const ACTIVE_ROSTER = `(SELECT json_group_array(json_array(id, username)) FROM
+  (SELECT id, username FROM users WHERE role = 'player' AND active = 1 ORDER BY id))`;
+const rosterOf = ({ people }: Loaded) => JSON.stringify([...people.values()].filter(playing)
+  .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0).map(p => [p.id, p.username]));
+// Re-enabling the game resets the skip timer even when nobody has moved.
+const stampFor = async (id: string, count: number, roster: string, resumedAt?: string | null) =>
+  (await hashToken(JSON.stringify([id, count, roster, resumedAt]))).slice(0, 32);
+const stampOf = (loaded: Loaded) => {
+  const id = loaded.current?.id ?? 'closed';
+  return stampFor(id, loaded.rows.get(id)?.push_count ?? 0, rosterOf(loaded), loaded.resumedAt);
+};
+const respond = async (loaded: Loaded, user: Actor, now: Date): Promise<ToiletResponse> => ({
+  toilet: stateView(loaded, user, now.getTime()), stamp: await stampOf(loaded), viewerId: user.id, serverTime: now.toISOString(), play: playWindow(now.getTime()),
 });
 
 /** The home row. One statement: this round's row (if anyone pushed yet) with
@@ -128,6 +140,7 @@ export async function readToiletSummary(db: D1Database, user: Actor, now: Date):
 const randomUnit = () => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32;
 
 async function push(db: D1Database, user: Actor, action: ToiletAction, input: Record<string, unknown>, now: Date, random: () => number): Promise<void> {
+  if (input.expectedUserId !== undefined && input.expectedUserId !== user.id) throw new ToiletError(409, 'ACCOUNT_CHANGED', '로그인한 계정이 바뀌었어요. 화면을 새로고침해 주세요.');
   if (user.role !== 'player') throw new ToiletError(403, 'CANNOT_PLAY', '플레이어만 변기 폭파에 참여할 수 있어요.');
   const time = now.getTime(), at = now.toISOString();
   const window = toiletWindow(time);
@@ -137,9 +150,11 @@ async function push(db: D1Database, user: Actor, action: ToiletAction, input: Re
   const round = roundOf(loaded, window, time);
   if (!round) throw new ToiletError(409, 'NOT_ENOUGH_PLAYERS', `플레이어가 ${TOILET_RULES.minPlayers}명은 있어야 열려요.`);
   if (round.row?.status === 'burst') throw new ToiletError(409, 'BURST', '이번 판 변기는 이미 터졌어요. 다음 판을 기다려 주세요.');
+  if (input.expectedStamp !== undefined && input.expectedStamp !== await stampOf(loaded)) throw changed();
   if (!round.order.includes(user.id)) throw new ToiletError(403, 'NOT_SEATED', '이번 판이 시작된 뒤에 들어와서 다음 판부터 참여할 수 있어요.');
   if (input.pushes !== round.pushes.length || !round.live) throw changed();
   const turnId = round.order[round.seat]!;
+  if (input.expectedTurnId !== undefined && input.expectedTurnId !== turnId) throw changed();
   if (action === 'push' && turnId !== user.id) throw new ToiletError(403, 'NOT_YOUR_TURN', '지금은 내 차례가 아니에요.');
   if (action === 'skip') {
     if (turnId === user.id) throw new ToiletError(403, 'OWN_TURN', '내 차례예요. 직접 눌러 주세요.');
@@ -152,14 +167,21 @@ async function push(db: D1Database, user: Actor, action: ToiletAction, input: Re
   const results = burst ? toiletResults(round.order, turnId, active) : null;
   const token = crypto.randomUUID();
   const values = [JSON.stringify(pushes), pushes.length, nextSeat, burst ? null : at, burst ? 'burst' : 'playing', burst ? turnId : null, results ? JSON.stringify(results) : null, token, burst ? at : null];
-  const pusherActive = "EXISTS (SELECT 1 FROM users WHERE id = ? AND role = 'player' AND active = 1)";
+  // Check the full roster again in the write transaction. Even a change after
+  // loading this request must not transfer a push or its score to a new seat.
+  const roster = rosterOf(loaded);
+  const pusherActive = `EXISTS (SELECT 1 FROM users WHERE id = ? AND role = 'player' AND active = 1)
+    AND ${ACTIVE_ROSTER} = ? AND NOT EXISTS (
+      SELECT 1 FROM game_switches WHERE game_id = 'toilet' AND (enabled = 0 OR updated_at IS NOT ?)
+    )`;
+  const expected = [user.id, roster, loaded.resumedAt ?? null];
   const guard = 'EXISTS (SELECT 1 FROM toilet_rounds WHERE id = ? AND token = ?)';
   const write = round.row
     ? db.prepare(`UPDATE toilet_rounds SET pushes_json = ?, push_count = ?, turn = ?, turn_started_at = ?, status = ?, loser_id = ?, results_json = ?, token = ?, ended_at = ?
-        WHERE id = ? AND push_count = ? AND status = 'playing' AND ${pusherActive}`).bind(...values, window.id, round.pushes.length, user.id)
+        WHERE id = ? AND push_count = ? AND status = 'playing' AND ${pusherActive}`).bind(...values, window.id, round.pushes.length, ...expected)
     : db.prepare(`INSERT INTO toilet_rounds (pushes_json, push_count, turn, turn_started_at, status, loser_id, results_json, token, ended_at, id, round_date, half, order_json, slots, created_at)
         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${pusherActive} ON CONFLICT (id) DO NOTHING`)
-      .bind(...values, window.id, window.date, window.half, JSON.stringify(round.order), round.slots, at, user.id);
+      .bind(...values, window.id, window.date, window.half, JSON.stringify(round.order), round.slots, at, ...expected);
   const notify = (userId: string, actorId: string, payload: object, reference: string) =>
     db.prepare(`INSERT OR IGNORE INTO notifications (kind, audience, user_id, actor_id, payload_json, created_at, reference)
       SELECT 'game', 'user', ?, ?, ?, ?, ? WHERE ${guard}`).bind(userId, actorId, JSON.stringify(payload), at, reference, window.id, token);
@@ -185,9 +207,9 @@ export async function toiletRoute(db: D1Database, user: Actor, action: string | 
   if (!action && method === 'GET') {
     const window = toiletWindow(now.getTime());
     if (since !== undefined && window) {
-      // An unchanged poll is one small read.
-      const row = await db.prepare('SELECT push_count, status FROM toilet_rounds WHERE id = ?').bind(window.id).first<{ push_count: number; status: string }>();
-      const stamp = `${window.id}:${row?.push_count ?? 0}:${row?.status ?? 'none'}`;
+      const row = await db.prepare(`SELECT COALESCE((SELECT push_count FROM toilet_rounds WHERE id = ?), 0) AS pushes,
+        ${ACTIVE_ROSTER} AS roster, ${resumedAtSql('toilet')} AS resumed_at`).bind(window.id).first<{ pushes: number; roster: string; resumed_at: string | null }>();
+      const stamp = await stampFor(window.id, row!.pushes, row!.roster, row!.resumed_at);
       if (stamp === since) return { unchanged: true, stamp, viewerId: user.id, serverTime: now.toISOString(), play: playWindow(now.getTime()) };
     }
     return respond(await load(db, now.getTime()), user, now);

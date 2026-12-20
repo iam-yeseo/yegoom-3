@@ -24,6 +24,11 @@ const shuffled = <T,>(values: readonly T[]): T[] => {
 };
 const drawNumbers = () => shuffled(Array.from({ length: LOTTO_RULES.maxNumber }, (_, i) => i + 1))
   .slice(0, LOTTO_RULES.pickCount).sort((a, b) => a - b);
+function checkCost(cost: number, maxGold?: number) {
+  if (maxGold === undefined) return;
+  if (!Number.isSafeInteger(maxGold) || maxGold < 0) throw new Error('결제할 골드를 확인해 주세요.');
+  if (cost > maxGold) throw new Error('골드 가격을 확인하고 다시 눌러 주세요.');
+}
 
 function ticketReceipt<T>(purchases?: T[]) {
   if (!purchases) return {};
@@ -339,6 +344,7 @@ export function createShopPreview(initialGold: number, initialAttendanceBonus = 
     if (previous) return slot(now, previous);
     // Today's 이용권 first, then gold (as the server).
     const free = input.free === true || freeLeft('slot', now) > 0;
+    checkCost(free ? 0 : SLOT_RULES.price, input.maxGold);
     if (!free && gold < SLOT_RULES.price) throw new Error('이용권과 골드가 부족해요');
     if (free) useFree('slot', now);
     const result = slotResult(max => Math.floor(Math.random() * max));
@@ -375,6 +381,7 @@ export function createShopPreview(initialGold: number, initialAttendanceBonus = 
     const hasTicket = freeLeft('tag', now) + inventory.tagTickets > 0;
     if (!free && input.ticketOnly && quantity === 1 && !hasTicket) throw new Error('남은 뽑기권이 없어요. 골드는 사용하지 않았어요.');
     const payment = free ? 'free' : ticketOnly || hasTicket ? 'ticket' : 'gold';
+    checkCost(payment === 'gold' ? NICKNAME_TAG_RULES.price : 0, input.maxGold);
     const payments = pay('tag', payment, NICKNAME_TAG_RULES.price, '별명 태그 뽑기', now, quantity);
     const id = crypto.randomUUID();
     const receipt = payments.map((method, index) => ({
@@ -425,6 +432,7 @@ export function createShopPreview(initialGold: number, initialAttendanceBonus = 
     if (!target || !chance) throw new Error('S등급 별명 태그는 더 진화하지 않아요.');
     const today = kstDate(now);
     const cost = evolutions.filter(entry => entry.date === today).length < TAG_EVOLUTION_RULES.dailyFree ? 0 : TAG_EVOLUTION_RULES.price;
+    checkCost(cost, input.maxGold);
     if (gold < cost) throw new Error('골드가 부족해요');
     record('gold', -cost, '별명 태그 진화', now);
     const success = Math.random() * 100 < chance.total;

@@ -52,7 +52,8 @@ async function fixture(page: Page, options: { gold?: number; recent?: SlotSpin[]
     }
     expect(route.request().method()).toBe('POST');
     const input = route.request().postDataJSON() as SlotSpinInput;
-    expect(Object.keys(input)).toEqual(['requestId']);
+    expect(input).toEqual({ requestId: expect.any(String), maxGold: SLOT_RULES.price });
+    expect(route.request().headers()['x-expected-user-id']).toBe(initial.user.id);
     attempts.push(input);
     let spin = receipts.get(input.requestId);
     let outcome: Outcome | undefined;

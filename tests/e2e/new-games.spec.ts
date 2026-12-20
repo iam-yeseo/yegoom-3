@@ -6,15 +6,14 @@ import { expect, test, type Page } from '@playwright/test';
 test.use({ serviceWorkers: 'block' });
 
 /** Drags from a point on the 360x560 stage, fast enough to count as a swipe. */
-async function swipe(page: Page, from: [number, number], by: [number, number], ms = 90) {
+async function swipe(page: Page, from: [number, number], by: [number, number]) {
   const box = (await page.locator('.arcade-stage canvas').boundingBox())!;
   const at = (x: number, y: number) => [box.x + x / 360 * box.width, box.y + y / 560 * box.height] as const;
   const [x, y] = at(...from);
   await page.mouse.move(x, y); await page.mouse.down();
-  for (let step = 1; step <= 8; step++) {
-    await page.mouse.move(x + by[0] * step / 8 * box.width / 360, y + by[1] * step / 8 * box.height / 560);
-    await page.waitForTimeout(ms / 8);
-  }
+  // Send one interpolated pointer movement. Sleeping between individual
+  // browser round trips can turn a genuine flick into a stalled release.
+  await page.mouse.move(x + by[0] * box.width / 360, y + by[1] * box.height / 560, { steps: 4 });
   await page.mouse.up();
 }
 async function open(page: Page) {
@@ -73,9 +72,18 @@ test('curling: the home tile opens the sheet, a direction is chosen and a swipe 
   // Rubbing the ice while the stone slides sweeps it on.
   await expect(shell.locator('.curling-sweep')).toContainText('문지르면');
   await page.mouse.move(stage.x + stage.width * 0.5, stage.y + stage.height * 0.5); await page.mouse.down();
-  for (let rub = 0; rub < 14; rub++) { await page.mouse.move(stage.x + stage.width * (rub % 2 ? 0.58 : 0.42), stage.y + stage.height * 0.5); await page.waitForTimeout(25); }
-  await expect(shell.locator('.arcade-stage')).toHaveAttribute('data-sweeping', 'true');
-  await expect(shell.locator('.curling-sweep')).toContainText('쓱쓱');
+  // Sweeping is shown only while the pointer is moving. Observe it during
+  // the rub, before the short hold timer can expire on a busy browser.
+  const rubIce = async () => {
+    for (let rub = 0; rub < 10; rub++) {
+      await page.mouse.move(stage.x + stage.width * (rub % 2 ? 0.58 : 0.42), stage.y + stage.height * 0.5, { steps: 2 });
+    }
+  };
+  await Promise.all([
+    expect(shell.locator('.arcade-stage')).toHaveAttribute('data-sweeping', 'true'),
+    expect(shell.locator('.curling-sweep')).toContainText('쓱쓱'),
+    rubIce(),
+  ]);
   await page.mouse.up();
   // Once it stops the result is named and the next stone is ready.
   await expect(shell.locator('.arcade-callout strong')).toBeVisible({ timeout: 12000 });
@@ -87,6 +95,8 @@ test('curling: the home tile opens the sheet, a direction is chosen and a swipe 
 });
 
 test('curling: an official end is recorded after the fifth stone and uses this slot\'s chance', async ({ page }) => {
+  // Hold the official slot steady while the real pointer and animation clocks run.
+  await page.clock.setFixedTime(new Date('2026-12-15T03:00:00Z'));
   await open(page);
   await page.goto('/#/preview/play/curling');
   await page.getByRole('button', { name: '엔드 시작하기' }).click();
@@ -113,7 +123,7 @@ test('penalty: the whistle starts the clock, a swipe kicks, and the result is ex
   await page.getByRole('button', { name: '연습하기' }).click();
   const shell = page.getByRole('region', { name: '승부차기 연습' });
   await expect(shell.locator('.arcade-stage')).toHaveAttribute('data-mode', 'aiming', { timeout: 4000 });
-  await swipe(page, [180, 462], [70, -180], 70);
+  await swipe(page, [180, 462], [70, -180]);
   await expect(shell.locator('.arcade-stage')).toHaveAttribute('data-mode', 'after', { timeout: 4000 });
   await expect(shell.locator('.arcade-callout strong')).toBeVisible();
   await expect(shell.locator('.arcade-practice-stats')).toContainText('/1');
@@ -124,6 +134,7 @@ test('penalty: the whistle starts the clock, a swipe kicks, and the result is ex
 });
 
 test('penalty: an official set is ten kicks', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-15T03:00:00Z'));
   await open(page);
   await page.goto('/#/preview/play/penalty');
   await expect(page.locator('.arcade-official')).toContainText('킥 10번');
@@ -132,7 +143,7 @@ test('penalty: an official set is ten kicks', async ({ page }) => {
   await expect(shell.locator('.play-progress')).toContainText('0/10');
   await expect(shell.locator('.play-progress-bar i')).toHaveCount(10);
   await expect(shell.locator('.arcade-stage')).toHaveAttribute('data-mode', 'aiming', { timeout: 4000 });
-  await swipe(page, [180, 462], [70, -180], 70);
+  await swipe(page, [180, 462], [70, -180]);
   await expect(shell.locator('.play-progress')).toContainText('1/10', { timeout: 6000 });
 });
 
@@ -289,7 +300,7 @@ test('signed in: curling is recorded by the server, and bingo opens with the lea
   await page.getByRole('button', { name: /엿보기/ }).click();
   const itemsOnly = page.waitForRequest('**/api/bingo/board');
   await page.getByRole('button', { name: '고친 판 다시 내기' }).click();
-  expect((await itemsOnly).postDataJSON()).toEqual({ gameId: state.bingo.game.id, items: ['freeze', 'peek'] });
+  expect((await itemsOnly).postDataJSON()).toEqual({ gameId: state.bingo.game.id, items: ['freeze', 'peek'], expectedUserId: boot.user.id });
   await expect(page.getByRole('button', { name: /판을 냈어요/ })).toBeVisible();
   const updated = await (await page.request.get('/api/bingo')).json();
   expect(updated.bingo.game.plus.mine.hand).toEqual(['freeze', 'peek']);

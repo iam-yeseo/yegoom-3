@@ -1,14 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ACHIEVEMENT_GROUPS, ACHIEVEMENT_REPEAT_LABEL, ACHIEVEMENTS, achievementViews, type AchievementClaim, type AchievementGroup, type AchievementView, type AchievementsResponse } from "../../shared/achievements";
+import { ACHIEVEMENT_GROUPS, ACHIEVEMENT_REPEAT_LABEL, ACHIEVEMENTS, type AchievementGroup, type AchievementView, type AchievementsResponse } from "../../shared/achievements";
+import { achieved, achievementSummary, collectAchievements, type AchievementClient } from "../achievement-claims";
 import { Coin, SectionTitle } from "../components/UI";
 import { anim, coinFly, pop, toast } from "../motion";
 
-/** Where the list comes from: the Worker, or the serverless preview's sample. */
-export interface AchievementClient {
-  load: () => Promise<AchievementsResponse>;
-  /** Collects every listed row in one request. */
-  claim: (claims: AchievementClaim[]) => Promise<AchievementsResponse>;
-}
+export type { AchievementClient } from "../achievement-claims";
 const GROUP_ORDER: readonly AchievementGroup[] = ["welcome", "games", "attendance", "shop", "stock", "claw", "ranking", "misc"];
 const gold = (value: number) => `${value.toLocaleString("ko-KR")}G`;
 
@@ -53,25 +49,26 @@ export function Achievements({ client, viewerId }: { client: AchievementClient; 
     });
     return () => { generation.current++; };
   }, [viewerId]);
-  const views = useMemo(() => data ? achievementViews(data.progress, data.claimedCounts) : [], [data]);
-  const unlocked = views.filter(item => item.status === "unlocked");
-  const claimedOnce = views.filter(item => item.repeat === "once" && item.status === "claimed").length + views.filter(item => item.repeat !== "once" && item.claimedCount > 0).length;
-  const waiting = unlocked.reduce((sum, item) => sum + item.reward, 0);
+  const { views, unlocked, count, waiting } = useMemo(() => achievementSummary(data), [data]);
   async function claim(items: AchievementView[], from: HTMLElement | null) {
     if (pending.current || !items.length) return;
     pending.current = true; setBusy(true); setError("");
-    const before = data?.gold ?? 0;
     const current = ++generation.current;
-    const earned = items.reduce((sum, item) => sum + item.reward, 0);
     try {
-      const next = await clientRef.current.claim(items.map(item => ({ key: item.key, periodKey: item.periodKey })));
-      if (generation.current !== current) return;
+      const receipt = await collectAchievements(clientRef.current, items, () => generation.current === current);
+      if (!receipt || generation.current !== current) return;
+      const { next, earned } = receipt;
+      if (!earned) {
+        setData(next);
+        toast("이미 받은 도전과제 보상이에요.");
+        return;
+      }
       // Coins leave the button first; the list changes once, as they land.
       await new Promise<void>(resolve => coinFly(from?.isConnected ? from : summary.current, summary.current?.querySelector(".achievement-gold"), resolve, Math.min(10, 4 + items.length)));
       if (generation.current !== current) return;
       setData(next);
       pop(summary.current?.querySelector(".achievement-gold"), 1.15);
-      toast(`+${gold(Math.max(0, next.gold - before) || earned)} 받았어요`);
+      toast(`+${gold(earned)} 받았어요`);
     } catch (cause) {
       if (generation.current !== current) return;
       setError(cause instanceof Error ? cause.message : "보상을 받지 못했어요. 다시 시도해 주세요.");
@@ -88,8 +85,8 @@ export function Achievements({ client, viewerId }: { client: AchievementClient; 
       <section className="card achievement-summary" ref={summary}>
         <div className="achievement-summary-main">
           <span className="achievement-summary-label">달성한 도전과제</span>
-          <strong className="achievement-count">{claimedOnce + unlocked.length}<small>/ {ACHIEVEMENTS.length}</small></strong>
-          <span className="bar"><i style={{ width: `${Math.round(((claimedOnce + unlocked.length) / ACHIEVEMENTS.length) * 100)}%` }} /></span>
+          <strong className="achievement-count">{count}<small>/ {ACHIEVEMENTS.length}</small></strong>
+          <span className="bar"><i style={{ width: `${Math.round((count / ACHIEVEMENTS.length) * 100)}%` }} /></span>
         </div>
         <div className="achievement-summary-side">
           <span className="achievement-gold"><Coin size={16} />{gold(data.gold)}</span>
@@ -102,7 +99,7 @@ export function Achievements({ client, viewerId }: { client: AchievementClient; 
       {GROUP_ORDER.map(group => {
         const items = views.filter(item => item.group === group);
         if (!items.length) return null;
-        const done = items.filter(item => item.status !== "locked").length;
+        const done = items.filter(achieved).length;
         return <section key={group} className="achievement-group">
           <SectionTitle title={ACHIEVEMENT_GROUPS[group]} right={`${done} / ${items.length}`} />
           <div className="card achievement-list">

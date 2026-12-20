@@ -4,8 +4,8 @@ import { defaultOperation } from "../../shared/operation-settings";
 import { soloClockLabel, soloHoursText, soloRefreshDelay } from "../../shared/solo-hours";
 import type { ShotInput, ShotResult } from "../../shared/freethrow-physics";
 import type { FreeThrowFinishInput, FreeThrowFinishResponse, FreeThrowSet, FreeThrowSetInput, FreeThrowShotInput, FreeThrowState, FreeThrowSummary, LedgerEntry, User } from "../../shared/types";
-import { pendingStart } from "../arcade/pending-start";
-import { api, ApiFailure } from "../api";
+import { api, ApiFailure, refusedByServer } from "../api";
+import { useOfficialStart } from "../official-start";
 import { PlayShell, QuitDialog, ResultDialog, type RecordStatus } from "../components/PlayShell";
 import { Avatar, Toolbar, useDisplayNameLookup } from "../components/UI";
 import { previewEngine } from "../freethrow/preview";
@@ -54,7 +54,7 @@ function writePending(userId: string, value: FreeThrowFinishInput | null) {
   try { if (value) localStorage.setItem(pendingKey(userId), JSON.stringify(value)); else localStorage.removeItem(pendingKey(userId)); } catch { /* Memory still holds it. */ }
 }
 /** Answers that mean the set can never be recorded as sent; anything else is retried. */
-const finalRefusal = (error: unknown) => error instanceof ApiFailure && (error.status === 400 || error.status === 403 || error.status === 404 || error.status === 409);
+const finalRefusal = (error: unknown) => error instanceof ApiFailure && refusedByServer(error) && (error.status === 400 || error.status === 403 || error.status === 404 || error.status === 409);
 type Playing = { mode: "practice"; slot: number } | { mode: "official"; set: FreeThrowSet };
 interface Result { setId: string; made: number; points: number; gold: number; status: RecordStatus; message: string }
 
@@ -69,12 +69,11 @@ export function FreeThrow({ user, onBack, demo = false, transact, onSummary, onP
 }) {
   const [official, setOfficial] = useState<FreeThrowState | null>(null);
   const [loadError, setLoadError] = useState("");
-  const startReceipt = useMemo(() => pendingStart("freethrow", user.id, demo), [demo, user.id]);
+  const opening = useOfficialStart("freethrow", user.id, FREETHROW_RULES.engine, demo);
+  const retrying = opening.canRetry(official);
   const [starting, setStarting] = useState(false);
   /** The set (or practice) being played right now, held only in memory. */
   const [playing, setPlaying] = useState<Playing | null>(null);
-  const openedRequest = playing?.mode === "official" ? playing.set.requestId : null;
-  useEffect(() => { if (openedRequest) startReceipt.clear(openedRequest); }, [openedRequest, startReceipt]);
   const [result, setResult] = useState<Result | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState("");
@@ -96,8 +95,8 @@ export function FreeThrow({ user, onBack, demo = false, transact, onSummary, onP
       return { load: () => engine.load(), start: input => engine.start(input), finish: input => engine.finish(input) };
     }
     const write = <T,>(action: () => Promise<T>) => (props.current.transact ?? (next => next()))(action) as Promise<T>;
-    return { load: () => api.freeThrow(), start: input => write(() => api.startFreeThrowSet(input)), finish: input => write(() => api.finishFreeThrowSet(input)) };
-  }, [demo, user.username, admin]);
+    return { load: () => api.freeThrow(user.id), start: input => write(() => api.startFreeThrowSet(input)), finish: input => write(() => api.finishFreeThrowSet(input, user.id)) };
+  }, [demo, user.username, user.id, admin]);
   const sourceRef = useRef(source); sourceRef.current = source;
   const apply = useCallback((state: FreeThrowState) => { setOfficial(state); notify(state); }, [notify]);
 
@@ -153,18 +152,15 @@ export function FreeThrow({ user, onBack, demo = false, transact, onSummary, onP
 
   async function startSet() {
     if (starting || !official) return;
-    const attempt = startReceipt.begin(official);
     setStarting(true); setLoadError(""); setSyncError("");
     try {
-      const state = await source.start({ ...attempt, expectedEngine: FREETHROW_RULES.engine });
-      apply(state);
-      const set = state.current;
-      if (set?.requestId === attempt.requestId && set.slot === attempt.expectedSlot && !set.completed && !set.finished) setPlaying({ mode: "official", set });
-      else startReceipt.clear(attempt.requestId);
+      const next = await opening.confirm(official, source.start);
+      if (!next) return;
+      apply(next);
+      setPlaying({ mode: "official", set: next.current });
     } catch (failure) {
-      if (finalRefusal(failure)) startReceipt.clear(attempt.requestId);
-      setLoadError(failure instanceof Error ? failure.message : "세트를 시작하지 못했어요.");
-      if (!(failure instanceof ApiFailure && failure.code === "ENGINE_CHANGED")) void load();
+      setLoadError(failure instanceof Error ? failure.message : "시작을 확인하지 못했어요. 다시 확인해 주세요.");
+      if (refusedByServer(failure) && !(failure instanceof ApiFailure && failure.code === "ENGINE_CHANGED")) void load();
     } finally { setStarting(false); }
   }
   function finished(setId: string, shots: FreeThrowShotInput[], made: number) {
@@ -181,9 +177,9 @@ export function FreeThrow({ user, onBack, demo = false, transact, onSummary, onP
     <p className="freethrow-intro">첫 5초는 골대가 멈춰 있어요. 좌우로 움직이기 시작하면 공이 도착할 때 골대가 있을 곳을 노려 보세요!</p>
     <section className="freethrow-mode card" aria-label="연습 모드">
       <div><strong>연습 모드</strong><small>이번 세트처럼 {SECONDS}초씩 반복해요 · 보상 없음</small></div>
-      <button type="button" className="secondary-button freethrow-practice" onClick={() => setPlaying({ mode: "practice", slot: official?.slot ?? freeThrowSlot(Date.now()) })}>연습하기</button>
+      <button type="button" className="secondary-button freethrow-practice" disabled={starting} onClick={() => setPlaying({ mode: "practice", slot: official?.slot ?? freeThrowSlot(Date.now()) })}>연습하기</button>
     </section>
-    <OfficialPanel recovering={startReceipt.recoverable(official)} official={official} admin={admin} unfinished={unfinished} starting={starting} error={loadError} onStart={() => void startSet()} myBest={myBest} />
+    <OfficialPanel recovering={retrying} official={official} admin={admin} unfinished={unfinished} starting={starting} error={loadError} onStart={() => void startSet()} myBest={myBest} />
     {(syncing || syncError) && <div className="freethrow-sync card" role={syncError ? "alert" : "status"}>
       {syncError ? <><span>{syncError}</span>{pending.current && <button type="button" className="text-button" onClick={() => pending.current && void send(pending.current)}>다시 보내기</button>}</> : <span>세트 기록을 보내는 중…</span>}
     </div>}

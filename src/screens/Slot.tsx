@@ -129,8 +129,8 @@ export function Slot({ onBack }: { onBack: () => void }) {
       return;
     }
     if (!current.canPurchase || current.loading || current.pending && current.pending.kind !== "slot" || !pending && (current.free?.slot ?? 0) <= 0 && current.gold < SLOT_RULES.price) return;
-    // Never silently debit gold if the displayed allowance expires at midnight.
-    const input = pending ?? { requestId: crypto.randomUUID(), ...((current.free?.slot ?? 0) > 0 ? { free: true } : {}) };
+    // Use the price shown on the button. Keep free:true for older Workers.
+    const input = pending ?? { requestId: crypto.randomUUID(), ...(freeSpins > 0 ? { free: true, maxGold: 0 } : { maxGold: SLOT_RULES.price }) };
     unresolved.current = input;
     const run = ++generation.current;
     running.current = true;

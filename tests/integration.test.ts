@@ -15,7 +15,7 @@ import { SHOP_OFF_MESSAGE, SWITCHES } from '../shared/game-switches';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { hashPassword, hashToken, verifyPassword } from '../worker/crypto';
 import { PASSWORD_RULES } from '../shared/password';
-import { CATCHMIND_RULES, LOTTO_RULES, MAX_TICKET_BATCH, SLOT_RULES, SPEETTO_RULES } from '../shared/balance';
+import { CATCHMIND_RULES, LOTTO_RULES, MAX_TICKET_BATCH, NICKNAME_TAG_RULES, SLOT_RULES, SPEETTO_RULES } from '../shared/balance';
 import { CATCHMIND_WORDS } from '../shared/catchmind-words';
 import { catchmindRoute } from '../worker/catchmind';
 import { catchmindImageSizeProblem } from '../shared/catchmind';
@@ -204,6 +204,8 @@ function runtime(script: string, persistence?: string) {
 async function applyMigration(db: Database, migration: string) {
   // D1 exec() splits on newlines, including newlines inside CREATE TABLE.
   // Preserve full statements and trigger bodies while applying the real file.
+  // Keep a fresh D1 for every test, but avoid a round trip per statement.
+  const statements: ReturnType<Database['prepare']>[] = [];
   let statement = '';
   for (const sourceLine of migration.split('\n')) {
     const line = sourceLine.trim();
@@ -211,11 +213,12 @@ async function applyMigration(db: Database, migration: string) {
     statement += `${line}\n`;
     const trigger = /^CREATE TRIGGER\b/i.test(statement);
     if (line.endsWith(';') && (!trigger || /\bEND;$/i.test(line))) {
-      await db.prepare(statement).run();
+      statements.push(db.prepare(statement));
       statement = '';
     }
   }
   if (statement.trim()) throw new Error('Migration contains an incomplete SQL statement');
+  if (statements.length) await db.batch(statements);
 }
 
 /** The current Worker needs the full schema. Tests that start from an older
@@ -612,6 +615,28 @@ describe('Worker and D1 integration', () => {
     await db.prepare("UPDATE users SET active = 0 WHERE id = 'admin'").run();
     expect((await flip(admin.cookie, 'claw', false)).status).toBe(401);
     expect(await changes()).toBe(9);
+  });
+
+  it('refuses stale account reads, purchases and streamed bingo creation before doing any work', async () => {
+    const { cookie } = await login('siwon');
+    const headers = { cookie, origin: ORIGIN, 'content-type': 'application/json', 'X-Expected-User-Id': 'min' };
+    for (const path of ['claw', 'shop', 'shop/tag', 'notifications']) {
+      const r = await worker.dispatchFetch(`${ORIGIN}/api/${path}`, { headers });
+      expect(r.status).toBe(409);
+      expect(await r.json()).toMatchObject({ error: { code: 'ACCOUNT_CHANGED' } });
+    }
+    for (const path of ['claw/coins', 'shop/speetto', 'shop/tag', 'shop/slot', 'me/nickname-tag/evolve']) {
+      const r = await worker.dispatchFetch(`${ORIGIN}/api/${path}`, { headers, method: 'POST',
+        body: JSON.stringify({ requestId: 'stale-owner-00000001', quantity: 1, payment: 'gold' }) });
+      expect(r.status).toBe(409);
+      expect(await r.json()).toMatchObject({ error: { code: 'ACCOUNT_CHANGED' } });
+    }
+    const streamed = await request('/api/bingo/create?stream=1', { cookie, method: 'POST', body: { expectedUserId: 'min' } });
+    expect(streamed.status).toBe(409);
+    expect(await streamed.json()).toMatchObject({ error: { code: 'ACCOUNT_CHANGED' } });
+    for (const table of ['claw_coin_purchases', 'shop_purchases', 'nickname_tags', 'slot_spins', 'bingo_games']) {
+      expect(await db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first('n')).toBe(0);
+    }
   });
 
   describe('derived ledger balances', () => {
@@ -1900,6 +1925,43 @@ describe('Worker and D1 integration', () => {
       expect(await (await request('/api/shop', { cookie })).json()).toMatchObject({ free: none, freeLimits: limits });
       expect(await db.prepare("SELECT SUM(amount) FROM ledger WHERE user_id = 'min' AND amount < 0").first('SUM(amount)')).toBe(-500);
     });
+
+    it.each(['slot', 'tag'] as const)('never charges gold when two %s requests race for the last free use', async kind => {
+      const { cookie } = await login('min');
+      await fund(5000, 'min');
+      const buy = (requestId: string, maxGold: number | string) =>
+        request(`/api/shop/${kind}`, { method: 'POST', cookie, body: { requestId, maxGold } });
+      const price = kind === 'slot' ? SLOT_RULES.price : NICKNAME_TAG_RULES.price;
+      expect((await buy('invalid-cap', '0')).status).toBe(400);
+      for (let i = 0; i < 2; i++) expect((await buy(`free-${i}`, 0)).status).toBe(200);
+      const results = await Promise.all([buy('tab-1', 0), buy('tab-2', 0)]);
+      expect(results.map(result => result.status).sort()).toEqual([200, 409]);
+      const winner = results.findIndex(result => result.status === 200);
+      const receipt = async (result: Awaited<ReturnType<typeof buy>>) =>
+        kind === 'slot' ? (await result.json() as SlotResponse).spin : (await result.json() as TagResponse).draw;
+      expect(await receipt(await buy(`tab-${winner + 1}`, 0))).toEqual(await receipt(results[winner]!));
+      expect((await buy('stale-price', price - 1)).status).toBe(409);
+      const debits = () => db.prepare("SELECT COALESCE(SUM(amount), 0) AS total FROM ledger WHERE user_id = 'min' AND amount < 0").first('total');
+      expect(await debits()).toBe(0);
+      const paid = await buy('confirmed', price);
+      expect(paid.status).toBe(200);
+      // A restored retry can recover the committed receipt even with a stricter cap.
+      expect(await receipt(await buy('confirmed', 0))).toEqual(await receipt(paid));
+      expect(await debits()).toBe(-price);
+    });
+    it('allows an owned tag ticket under a zero gold cap, then stops even with enough gold', async () => {
+      const { cookie } = await login('min');
+      await fund(5000, 'min');
+      await db.prepare(`INSERT INTO tag_ticket_ledger (id, user_id, amount, reason, reference, created_at)
+        VALUES ('grant-min', 'min', 1, '별명 뽑기권 지급', 'tag:grant:test:min', ?)`).bind(`${TODAY}T00:00:00.000Z`).run();
+      const capped = (requestId: string) => request('/api/shop/tag', { method: 'POST', cookie, body: { requestId, maxGold: 0 } });
+      for (let i = 0; i < 3; i++) expect((await capped(`free-${i}`)).status).toBe(200);
+      expect((await draw(cookie, 'legacy-free-only', undefined, true)).status).toBe(409);
+      expect((await (await capped('owned')).json() as TagResponse).draw?.payment).toBe('ticket');
+      expect((await capped('no-ticket')).status).toBe(409);
+      expect((await bootstrap(cookie)).inventory.tagTickets).toBe(0);
+      expect(await db.prepare("SELECT COUNT(*) AS n FROM ledger WHERE user_id = 'min' AND amount < 0").first('n')).toBe(0);
+    });
     it('gives three free uses a day of each item without charging, then refuses a fourth free use', async () => {
       const { cookie } = await login('min');
       const shop = async () => (await (await request('/api/shop', { cookie })).json() as ShopState);
@@ -2136,11 +2198,12 @@ describe('Worker and D1 integration', () => {
           expect(broke.status).toBe(409);
           expect((await broke.json() as { error: { code: string } }).error.code).toBe('INSUFFICIENT_GOLD');
           await giveGold(database, 'min', 250);
-          const paid = await (await evolve(cookie, { requestId: 'paid-1', tagId: 'base', materialId: 'mat' }, instance)).json() as TagResponse;
+          expect((await evolve(cookie, { requestId: 'stale', tagId: 'base', materialId: 'mat', maxGold: 0 }, instance)).status).toBe(409);
+          const paid = await (await evolve(cookie, { requestId: 'paid-1', tagId: 'base', materialId: 'mat', maxGold: 100 }, instance)).json() as TagResponse;
           expect(paid.evolution!.cost).toBe(100);
           expect(paid.gold).toBe(150);
           // A replay of the paid request charges nothing more.
-          expect((await (await evolve(cookie, { requestId: 'paid-1', tagId: 'base', materialId: 'mat' }, instance)).json() as TagResponse).gold).toBe(150);
+          expect((await (await evolve(cookie, { requestId: 'paid-1', tagId: 'base', materialId: 'mat', maxGold: 0 }, instance)).json() as TagResponse).gold).toBe(150);
           const debit = await database.prepare("SELECT COUNT(*) AS n, SUM(amount) AS total FROM ledger WHERE user_id = 'min' AND reason = '별명 태그 진화'").first<{ n: number; total: number }>();
           expect(debit).toEqual({ n: 1, total: -100 });
         });
@@ -3136,6 +3199,7 @@ describe('Worker and D1 integration', () => {
         const min = await login('min', instance); const admin = await login('admin', instance);
         const first = await achievements(min.cookie, instance);
         expect(status(first, 'welcome')).toBe('unlocked');
+        expect(await database.prepare("SELECT reward_gold FROM achievements WHERE user_id = 'min' AND key = 'welcome'").first('reward_gold')).toBe(50);
         expect(status(first, 'speetto_win')).toBe('locked');
         expect(first.unclaimed).toBe(1); expect(first.gold).toBe(1000);
         // Reading again changes nothing and notifies nothing twice.
@@ -3153,6 +3217,7 @@ describe('Worker and D1 integration', () => {
         // My own achievement rides in bootstrap for the toast; a peer never sees it.
         const own = await (await request('/api/bootstrap', { cookie: min.cookie, instance })).json() as BootstrapResponse;
         expect(own.notifications.recent.filter(notice => notice.payload.kind === 'achievement')).toHaveLength(2);
+        expect(own.notifications.recent.map(notice => notice.payload)).toContainEqual({ kind: 'achievement', key: 'welcome', periodKey: '', reward: 50 });
         expect(own.notifications.recent.every(notice => notice.payload.kind !== 'achievement' || isToastWorthy(notice, 'min', Date.parse(instant)))).toBe(true);
         const siwon = await login('siwon', instance);
         const peer = await (await request('/api/bootstrap', { cookie: siwon.cookie, instance })).json() as BootstrapResponse;
@@ -3174,6 +3239,7 @@ describe('Worker and D1 integration', () => {
         const all = await many.json() as Achievements;
         expect(status(all, 'speetto_win')).toBe('claimed');
         expect(all.unclaimed).toBe(0);
+        expect(all.claimedGold).toBe(100);
         const rewards = (await ledgerRows(database)).filter(row => row.reference.startsWith('achievement:'));
         expect(rewards.map(row => row.reference).sort()).toEqual(['achievement:speetto_win::min', 'achievement:welcome::min']);
         expect(all.gold).toBe(paid.gold + rewards.find(row => row.reference === 'achievement:speetto_win::min')!.amount);
@@ -3188,6 +3254,61 @@ describe('Worker and D1 integration', () => {
         expect((await request('/api/achievements/claim', { method: 'POST', cookie: admin.cookie, instance, body: { key: 'welcome', periodKey: '' } })).status).toBe(403);
         await expectBalanced(database);
       } finally { await instance.dispose(); }
+    });
+
+    it('resets daily claims on Tuesday, keeps weekly ones and pays every outstanding period at its saved amount', async () => {
+      const { readAchievements, claimAchievement } = await import('../worker/achievements');
+      const { achievementSummary } = await import('../src/achievement-claims');
+      const database = db as unknown as D1Database;
+      const actor = { id: 'siwon', role: 'player' as const };
+      const monday = new Date('2026-10-26T14:59:59Z');
+      const tuesday = new Date('2026-10-26T15:00:00Z');
+      await db.prepare(`INSERT INTO achievements (user_id, key, period_key, unlocked_at, claimed_at, reward_gold) VALUES
+        ('siwon','freethrow_5','2026-10-26',?1,?1,50),
+        ('siwon','rank_week','2026-10-26',?1,?1,NULL),
+        ('siwon','freethrow_10','2026-10-25',?1,?1,150),
+        ('siwon','freethrow_10','2026-10-26',?1,NULL,150)`).bind(monday.toISOString()).run();
+      expect(status(await readAchievements(database, actor, monday, false), 'freethrow_5', '2026-10-26')).toBe('claimed');
+      await db.prepare(`INSERT INTO achievements (user_id, key, period_key, unlocked_at)
+        VALUES ('siwon','freethrow_10','2026-10-27',?)`).bind(tuesday.toISOString()).run();
+      const view = await readAchievements(database, actor, tuesday, false);
+      const summary = achievementSummary(view);
+      expect(summary.views.find(row => row.key === 'freethrow_5')).toMatchObject({ status: 'locked', claimedCount: 1 });
+      expect(summary.views.find(row => row.key === 'rank_week')?.status).toBe('claimed');
+      expect(summary.views.filter(row => row.key === 'freethrow_10')).toHaveLength(1);
+      expect(summary.count).toBe(3);
+      expect(summary.unlocked.map(row => [row.periodKey, row.reward])).toEqual([['2026-10-26', 150], ['2026-10-27', 100]]);
+      expect(summary.waiting).toBe(250);
+      const claims = summary.unlocked.map(({ key, periodKey }) => ({ key, periodKey, reward: 99999 }));
+      const paid = await claimAchievement(database, actor, { claims }, tuesday);
+      expect(paid).toMatchObject({ unclaimed: 0, claimedGold: 250, gold: 250, claimedCounts: { freethrow_10: 3 } });
+      expect(achievementSummary(paid).count).toBe(3);
+      await expectBalanced();
+    });
+
+    it('collects 81 outstanding periods in two batches, excluding gold already claimed on another device', async () => {
+      const { readAchievements, claimAchievement } = await import('../worker/achievements');
+      const { achievementSummary, collectAchievements } = await import('../src/achievement-claims');
+      const database = db as unknown as D1Database;
+      const actor = { id: 'siwon', role: 'player' as const };
+      const now = new Date(`${TODAY}T00:00:00Z`);
+      const dates = Array.from({ length: 81 }, (_, index) => new Date(now.getTime() - index * 86_400_000).toISOString().slice(0, 10));
+      await db.prepare(`INSERT INTO achievements (user_id, key, period_key, unlocked_at)
+        SELECT 'siwon','wake_near',value,? FROM json_each(?)`).bind(now.toISOString(), JSON.stringify(dates)).run();
+      const load = () => readAchievements(database, actor, now, false);
+      const { unlocked, count, waiting } = achievementSummary(await load());
+      expect(count).toBe(1);
+      expect(waiting).toBe(8100);
+      await expect(claimAchievement(database, actor, { claims: unlocked }, now)).rejects.toMatchObject({ code: 'INVALID_ACHIEVEMENT' });
+      await claimAchievement(database, actor, { key: 'wake_near', periodKey: dates[1] }, now);
+      const sizes: number[] = [];
+      const receipt = await collectAchievements({ load, claim: claims => {
+        sizes.push(claims.length);
+        return claimAchievement(database, actor, { claims }, now);
+      } }, unlocked, () => true);
+      expect(sizes).toEqual([80, 1]);
+      expect(receipt).toMatchObject({ earned: 8000, next: { unclaimed: 0, gold: 8100, claimedCounts: { wake_near: 81 } } });
+      await expectBalanced();
     });
 
     it('keys daily achievements by the round date, weekly ones by the settled week, and counts collections', async () => {

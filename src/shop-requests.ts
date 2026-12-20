@@ -13,7 +13,11 @@ export function savedPending(key: string): PendingPurchase | null {
     if (value.kind === "kuji") return Number.isSafeInteger(value.input.boardId) && Array.isArray(value.input.positions) ? value : null;
     if (value.kind === "lotto") return Array.isArray(value.input.numbers) && ["gold", "ticket", "free"].includes(value.input.payment) ? value : null;
     if (value.kind === "speetto") return ["gold", "ticket", "free"].includes(value.input.payment) ? value : null;
-    if (value.kind === "slot" || value.kind === "tag") return value;
+    if (value.kind === "slot" || value.kind === "tag") {
+      // Older tabs saved no price. Recover a paid receipt, but never authorize a new debit.
+      value.input.maxGold ??= 0;
+      return value;
+    }
     return null;
   } catch { return null; }
 }

@@ -129,13 +129,15 @@ export function settleBingoCall(seats: readonly BingoSeat[], lines: number, call
   let place = seats.filter(seat => seat.rank !== null).length;
   const ranked: BingoSettlement['ranked'] = [];
   const give = (seat: BingoSeat) => { place++; ranked.push({ userId: seat.userId, rank: place, points: BINGO_RULES.rankScores[place - 1] ?? 0 }); };
-  for (const seat of fromCaller) if (seat.rank === null && bingoLines(seat.cells, bingoMarks(called, seat.stamped)) >= lines) give(seat);
+  // Earlier places survive deactivation. Only active boards can earn a new
+  // place, keep the round open or take another turn.
+  for (const seat of fromCaller) if (seat.active && seat.rank === null && bingoLines(seat.cells, bingoMarks(called, seat.stamped)) >= lines) give(seat);
   const decided = new Set(ranked.map(entry => entry.userId));
-  const left = seats.filter(seat => seat.rank === null && !decided.has(seat.userId));
+  const left = seats.filter(seat => seat.active && seat.rank === null && !decided.has(seat.userId));
   if (left.length === 1 && place >= 1) { give(left[0]!); left.length = 0; }
-  const ended = !left.some(seat => seat.active) || place >= BINGO_RULES.rankScores.length;
-  const after = seats.map(seat => (decided.has(seat.userId) || ranked.some(entry => entry.userId === seat.userId) ? { ...seat, rank: 0 } : seat));
-  return { ranked, ended, next: ended ? null : nextBingoTurn(after, callerSeat?.username ?? '') };
+  const ended = left.length === 0 || place >= BINGO_RULES.rankScores.length;
+  // Until a first place has been earned, the last active caller can keep playing.
+  return { ranked, ended, next: ended ? null : nextBingoTurn(left, callerSeat?.username ?? '') ?? left[0]! };
 }
 /** Who calls first: the leader if seated, else whoever follows them. */
 export const firstBingoTurn = (seats: readonly BingoSeat[], leaderUsername: string): BingoSeat | null => nextBingoTurn(seats, leaderUsername, true);

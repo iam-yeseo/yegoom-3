@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { santaPhase, santaSlot } from '../shared/balance';
+import { SANTA_RULES, santaPhase, santaSlot } from '../shared/balance';
 import { idealRelease, santaCourse } from '../shared/santa-engine';
 import { summarizeSanta } from '../shared/santa-recap';
 import { santaTitle } from '../src/santa/Recap';
@@ -32,7 +32,7 @@ describe('Christmas recap', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-25T23:49:00+09:00'));
     const engine = createSantaPreview('santa');
-    const run = (await engine.start({ requestId: 'last-run' })).current!;
+    const run = (await engine.start({ requestId: 'last-run', expectedUserId: 'min', expectedSlot: engine.state().slot, expectedEngine: SANTA_RULES.engine })).current!;
     vi.setSystemTime(new Date('2026-12-26T00:09:00+09:00'));
     const result = await engine.finish({ runId: run.id, releases: santaCourse(run.slot).map(idealRelease) });
     expect(result.run).toMatchObject({ hits: 10, points: 0, gold: 100 });

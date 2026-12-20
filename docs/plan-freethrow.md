@@ -133,9 +133,9 @@
 | 점수 | 넣은 공 × 0.5점(30골 = 15점), 골드는 1골마다 5G 그대로. 반 점이 생기므로 랭킹·홈의 숫자 올라가기는 소수 한 자리까지 보여 준다(`countStep`) |
 | 기록 | 마지막 공이 떨어지면 `{ power, aim, t }` 목록을 한 번에 보낸다. `t`는 첫 공을 잡은 뒤 손을 뗀 시각(ms) |
 | 서버 검사 | `cleanShots`: `t`가 0~30000의 정수이고, 순서대로이며, 앞 공과 250ms 이상 떨어져 있어야 한다. 그래서 한 세트는 최대 121구다. 공마다 `simulateShot`으로 다시 계산한다. 요청 본문 한도는 이 경로만 16KB |
-| 저장 | `migrations/0036`: `freethrow_sets`를 `arcade_sets`와 같은 모양으로 다시 만들었다(`inputs_json`·`results_json`·`points`·`gold`·`finish_token`·`finished_at`). 기록 여부는 공 수가 아니라 `finished_at`이다. `freethrow_shots` 표는 없앴고, 예전 10구 세트의 공은 `results_json`으로 옮겼다 |
+| 저장 | `migrations/0036`: `freethrow_sets`를 `arcade_sets`와 같은 모양으로 다시 만들었다(`inputs_json`·`results_json`·`points`·`gold`·`finish_token`·`finished_at`). 기록 여부는 공 수가 아니라 `finished_at`이다. 0036은 예전 10구 세트의 공을 `results_json`으로 옮겼다. 0058이 구버전 조회용 `freethrow_shots`에 완료된 세트의 공을 복원했다 |
 | 화면 | 위: 남은 시간 막대·초·골 수. 끝나면 "시간 끝!" 뒤 결과 모달. 대기 화면에는 던진 공을 모두 점으로 보여 준다 |
-| 도전과제 | 한 세트 5골·10골·20골(`freethrow_5`·`freethrow_10`·`freethrow_20`), 0골은 10구 이상 던졌을 때만. 없어진 `freethrow_3`의 받지 않은 보상은 마이그레이션이 지급했다 |
+| 도전과제 | 한 세트 5골·10골·20골(`freethrow_5`·`freethrow_10`·`freethrow_20`), 0골은 10구 이상 던졌을 때만. 예전 3·5·10골 보상은 근거가 있는 건만 당시 기준으로 정산한다. [전환과 보정 검증](freethrow-transition.md) |
 
 2026-11-20 당시 10구 세트는 버전 변경으로 미완료 처리했다.
 

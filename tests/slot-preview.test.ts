@@ -10,6 +10,27 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('offline slot preview', () => {
+  it('keeps ticket-only purchases free and replays confirmed receipts without a second charge', () => {
+    const preview = createShopPreview(5000);
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    for (let index = 0; index < 3; index++) preview.spinSlot({ requestId: `free-${index}`, maxGold: 0 });
+    expect(() => preview.spinSlot({ requestId: 'stale', maxGold: 0 })).toThrow('골드 가격');
+    const spin = preview.spinSlot({ requestId: 'paid', maxGold: SLOT_RULES.price });
+    expect(preview.spinSlot({ requestId: 'paid', maxGold: 0 })).toEqual(spin);
+    // Three days of daily uses plus the five welcome tickets.
+    for (const day of [4, 5, 6]) {
+      at(`2026-11-0${day}T09:00:00+09:00`);
+      for (let index = 0; index < (day === 6 ? 4 : 5); index++) {
+        const draw = preview.drawTag({ requestId: `draw-${day}-${index}`, maxGold: 0 });
+        expect(draw.draw?.payment).toBe(index < 3 ? 'free' : 'ticket');
+      }
+    }
+    expect(() => preview.drawTag({ requestId: 'stale', maxGold: 0 })).toThrow('골드 가격');
+    const tag = preview.drawTag({ requestId: 'paid', maxGold: NICKNAME_TAG_RULES.price });
+    expect(preview.drawTag({ requestId: 'paid', maxGold: 0 })).toEqual(tag);
+    expect(preview.read().gold).toBe(5000 - SLOT_RULES.price - NICKNAME_TAG_RULES.price);
+  });
+
   it('uses the shared 6/7 jackpot boundary, immediately credits prizes, and replays the same receipt once', () => {
     const preview = createShopPreview(SLOT_RULES.price);
     const random = vi.spyOn(Math, 'random').mockReturnValue(0.06);

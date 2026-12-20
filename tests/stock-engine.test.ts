@@ -302,6 +302,25 @@ describe('game linkage (PR 11)', () => {
     const open = advanceMarket(rows, pendingTicks(at('2026-11-05', '18:00'), at('2026-11-06', '09:00'), none), seedOf, [evening], none);
     expect(open.appliedEvents).toEqual([{ id: event.id, at: at('2026-11-06', '09:00') }]);
   });
+  it('treats 18:00 as closed and 09:00 as open when catching up over a weekend and a holiday', () => {
+    const from = at('2026-11-06', '17:50'), close = at('2026-11-06', '18:00');
+    const holidays = new Map([['2026-11-09', '임시 휴장']]);
+    const open = at('2026-11-10', '09:00');
+    const run = (applyAt: number) => {
+      const event = { id: 'game:luck:2026-11-06', ticker: 'YEDO' as const, effectBp: -800, applyAt, headline: '행운', body: '0점' };
+      const steps = marketSteps(from, open, holidays, [event]);
+      const result = advanceMarket(initialRows(from), steps, seedOf, [event], holidays);
+      const expectedAt = applyAt < close ? applyAt : open;
+      expect(result.appliedEvents).toEqual([{ id: event.id, at: expectedAt }]);
+      expect(result.news.filter(item => item.id === `event:${event.id}`)).toMatchObject([{ publishAt: expectedAt }]);
+      return { close: result.daily.find(row => row.ticker === 'YEDO')!.close,
+        open: result.rows.find(row => row.ticker === 'YEDO')!.dayOpen };
+    };
+    const before = run(close - 1000), exact = run(close);
+    expect(before.close).toBeLessThan(exact.close);
+    expect(exact).toEqual(run(close + 1000));
+    expect(exact).toEqual(run(open));
+  });
   it('hunts mosquitoes 0–2 times on YEGM trading days, succeeding about 55% of the time', () => {
     let hunts = 0, wins = 0;
     for (let day = 0; day < 2000; day++) {

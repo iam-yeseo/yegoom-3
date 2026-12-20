@@ -1,6 +1,7 @@
 import { honorific } from './names';
 
 export interface RankingPlayer {
+  id?: string;
   username: string;
   displayName: string;
   weeklyScore: number;

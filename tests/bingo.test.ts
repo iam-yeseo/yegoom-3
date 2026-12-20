@@ -135,6 +135,16 @@ describe('bingo rules', () => {
     expect(settled.ended).toBe(true);
   });
 
+  it('excludes inactive boards from new ranks and the remaining players, while retaining existing places', () => {
+    const cells = board(), called = new Set(cells.slice(0, 15));
+    const retired = seat('b', cells, null, false);
+    const alone = [seat('a', cells), retired, seat('c', cells, null, false)];
+    expect(settleBingoCall(alone, 3, new Set(cells.slice(0, 14)), 'a')).toMatchObject({ ranked: [], ended: false, next: { userId: 'a' } });
+    expect(settleBingoCall(alone, 3, called, 'a')).toEqual({ ranked: [{ userId: 'a', rank: 1, points: 5 }], ended: true, next: null });
+    const formerWinner = seat('z', cells, 1, false);
+    expect(settleBingoCall([formerWinner, ...alone], 3, called, 'a')).toEqual({ ranked: [{ userId: 'a', rank: 2, points: 3 }], ended: true, next: null });
+  });
+
   it('takes the first 50 usable words from an AI answer, or none at all', () => {
     const answer = (words: unknown) => JSON.stringify({ words });
     expect(wordsFromAnswer(answer([...WORDS, '여분1', '여분2']))).toEqual(WORDS);

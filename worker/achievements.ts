@@ -1,4 +1,4 @@
-import { ACHIEVEMENT_BY_KEY, ACHIEVEMENT_RULES, ACHIEVEMENTS, isAchievementKey, type AchievementClientEvent, type AchievementProgress, type AchievementsResponse } from '../shared/achievements';
+import { ACHIEVEMENT_BY_KEY, ACHIEVEMENT_CLAIM_LIMIT, ACHIEVEMENT_RULES, ACHIEVEMENTS, isAchievementKey, type AchievementClientEvent, type AchievementProgress, type AchievementsResponse } from '../shared/achievements';
 import { CATCHMIND_RULES } from '../shared/balance';
 import { STOCK_RULES, STOCKS } from '../shared/stocks';
 import type { GameId } from '../shared/types';
@@ -44,7 +44,7 @@ export interface Facts {
   stock_limit_up: number; stock_limit_down: number;
 }
 /** What a fact's SQL may bind, in the order its `?` appear. */
-interface FactContext { since: string; nowMs: number; dates: string; watermark: string; tickers: string }
+interface FactContext { since: string; nowMs: number; dates: string; watermark: string }
 interface FactDefinition {
   name: keyof Facts; scope: AchievementScope; sql: string;
   binds?: (context: FactContext) => unknown[];
@@ -65,21 +65,30 @@ const limitDownSql = (prev: string) => `(CAST(${prev} * ${DOWN} AS INTEGER) + ($
 const heldOnDay = `(EXISTS (SELECT 1 FROM stock_trades t WHERE t.user_id = u.id AND t.ticker = c.ticker AND t.date = c.date AND t.side = 'buy')
       OR (SELECT COALESCE(SUM(CASE t.side WHEN 'buy' THEN t.quantity ELSE -t.quantity END), 0) FROM stock_trades t
         WHERE t.user_id = u.id AND t.ticker = c.ticker AND t.date < c.date) > 0)`;
-const prevClose = `(SELECT p.close FROM stock_daily p WHERE p.ticker = c.ticker AND p.date < c.date ORDER BY p.date DESC LIMIT 1)`;
+const LISTING_PRICES = JSON.stringify(Object.fromEntries(STOCKS.map(stock => [stock.ticker, stock.listingPrice])));
+/** Old candles have no reference price. First listings and relistings use
+ * the listing price (k.value). A relisting has a disclosure, and an opening
+ * above the former upper limit rules out a normal day even without that row. */
+const prevClose = `COALESCE(c.prev_close,
+    (SELECT CASE WHEN c.open <= ${limitUpSql('p.close')}
+        AND NOT EXISTS (SELECT 1 FROM stock_news WHERE id = 'disclosure:relist:' || c.ticker || ':' || c.date)
+      THEN p.close END
+     FROM stock_daily p WHERE p.ticker = c.ticker AND p.date < c.date ORDER BY p.date DESC LIMIT 1),
+    k.value)`;
 /** The candles still to check for one player: only of stocks they traded
  * (one index probe per listed ticker, however many trades there are), from
  * that stock's first trade on, and only days after their watermark (the last
  * finished day already checked, kept in achievement_scans). Trades and candles
  * are never back-dated, so a checked day cannot start to qualify later. */
-const candlesToCheck = `json_each(?) k JOIN stock_daily c ON c.ticker = k.value AND c.date > ?
-        AND c.date >= (SELECT t.date FROM stock_trades t WHERE t.user_id = u.id AND t.ticker = k.value ORDER BY t.created_at LIMIT 1)`;
+const candlesToCheck = `json_each(?) k JOIN stock_daily c ON c.ticker = k.key AND c.date > ?
+        AND c.date >= (SELECT t.date FROM stock_trades t WHERE t.user_id = u.id AND t.ticker = k.key ORDER BY t.created_at LIMIT 1)`;
 /** A past limit day (CASE keeps the holding check to the rare days that hit
  * the limit), or today's live move on a stock held right now. */
 const limitMoveSql = (candle: string, live: string) => `(CASE WHEN EXISTS (SELECT 1 FROM stock_trades WHERE user_id = u.id) THEN (
       EXISTS (SELECT 1 FROM ${candlesToCheck} WHERE CASE WHEN ${candle} THEN ${heldOnDay} ELSE 0 END)
       OR EXISTS (SELECT 1 FROM stock_holdings h WHERE h.user_id = u.id AND h.quantity > 0 AND EXISTS (SELECT 1 FROM stock_state s
         WHERE s.ticker = h.ticker AND s.status != 'delisted' AND s.day_open IS NOT NULL AND ${live}))) ELSE 0 END)`;
-const candleBinds = (context: FactContext) => [context.tickers, context.watermark];
+const candleBinds = (context: FactContext) => [LISTING_PRICES, context.watermark];
 
 const exists = (name: keyof Facts, scope: AchievementScope, from: string, once: readonly string[] = [name]): FactDefinition =>
   ({ name, scope, sql: `EXISTS (SELECT 1 FROM ${from})`, once });
@@ -164,8 +173,8 @@ const FACTS: readonly FactDefinition[] = [
 ];
 const LIMIT_FACTS: readonly (keyof Facts)[] = ['stock_limit_up', 'stock_limit_down'];
 /** The newest finished day that has candles (trading days are shared by the
- * listed stocks; one index probe per ticker). Binds: tickers, today. */
-const SCANNED_THROUGH_SQL = `(SELECT MAX((SELECT MAX(c.date) FROM stock_daily c WHERE c.ticker = k.value AND c.date < ?)) FROM json_each(?) k)`;
+ * listed stocks; one index probe per ticker). Binds: today, listing prices. */
+const SCANNED_THROUGH_SQL = `(SELECT MAX((SELECT MAX(c.date) FROM stock_daily c WHERE c.ticker = k.key AND c.date < ?)) FROM json_each(?) k)`;
 
 /** Which achievements the facts satisfy. Pure, so the rules are unit-testable. */
 export function unlockedAchievements(facts: Partial<Facts>, events: ReadonlySet<string>): Unlock[] {
@@ -255,18 +264,18 @@ export async function syncAchievements(db: D1Database, userId: string, now: Date
   // Weekly ranks are told by notices kept for 30 days; every other period is within the look-back.
   const periodsFrom = scopes.includes('ranking') ? kstDate(new Date(now.getTime() - 45 * 86_400_000)) : since;
   const keys = ['welcome', ...reported, ...candidates.flatMap(fact => [...fact.once ?? [], ...fact.periodic ?? []])];
-  const [player, existing, scan] = await db.batch<{ key: string; period_key: string; stock_limit_date: string }>([
+  const [player, existing, scan] = await db.batch<{ key: string; period_key: string; stock_limit_date_v2: string }>([
     db.prepare("SELECT 1 FROM users WHERE id = ? AND role = 'player' AND active = 1").bind(userId),
     db.prepare(`SELECT key, period_key FROM achievements WHERE user_id = ? AND key IN (SELECT value FROM json_each(?))
       AND (period_key = '' OR period_key >= ?)`).bind(userId, JSON.stringify(keys), periodsFrom),
-    ...(market ? [db.prepare('SELECT stock_limit_date FROM achievement_scans WHERE user_id = ?').bind(userId)] : []),
+    ...(market ? [db.prepare('SELECT stock_limit_date_v2 FROM achievement_scans WHERE user_id = ?').bind(userId)] : []),
   ]);
   if (!player!.results.length) return [];
   const known = new Set(existing!.results.map(item => `${item.key}:${item.period_key}`));
   const needed = candidates.filter(fact => !fact.once || fact.once.some(key => !known.has(`${key}:`)));
   const today = kstDate(now);
-  const watermark = scan?.results[0]?.stock_limit_date ?? '';
-  const context: FactContext = { since, nowMs: now.getTime(), watermark, tickers: JSON.stringify(STOCKS.map(stock => stock.ticker)),
+  const watermark = scan?.results[0]?.stock_limit_date_v2 ?? '';
+  const context: FactContext = { since, nowMs: now.getTime(), watermark,
     // The slot check looks at each recent date.
     dates: JSON.stringify(Array.from({ length: ACHIEVEMENT_RULES.lookbackDays + 1 }, (_, back) => kstDate(new Date(now.getTime() - back * 86_400_000)))) };
   const scanning = needed.some(fact => LIMIT_FACTS.includes(fact.name));
@@ -274,7 +283,7 @@ export async function syncAchievements(db: D1Database, userId: string, now: Date
   if (needed.length) {
     const columns = needed.map(fact => `${fact.sql} AS ${fact.name}`);
     const binds = needed.flatMap(fact => fact.binds?.(context) ?? []);
-    if (scanning) { columns.push(`${SCANNED_THROUGH_SQL} AS scanned_through`); binds.push(today, context.tickers); }
+    if (scanning) { columns.push(`${SCANNED_THROUGH_SQL} AS scanned_through`); binds.push(today, LISTING_PRICES); }
     facts = await db.prepare(`SELECT ${columns.join(',\n    ')}\n  FROM users u WHERE u.id = ?`).bind(...binds, userId).first<typeof facts>() ?? {};
   }
   // Several sources can earn the same row (two qualifying free-throw sets in a day): keep one.
@@ -288,17 +297,20 @@ export async function syncAchievements(db: D1Database, userId: string, now: Date
   if (!fresh.length && !scannedThrough) return [];
   const createdAt = now.toISOString();
   await db.batch([
-    ...fresh.flatMap(item => [
-      db.prepare('INSERT OR IGNORE INTO achievements (user_id, key, period_key, unlocked_at) VALUES (?, ?, ?, ?)')
-        .bind(userId, item.key, item.periodKey, createdAt),
-      notify(db, { kind: 'achievement', audience: 'user', userId, actorId: userId,
-        payload: { kind: 'achievement', key: item.key, periodKey: item.periodKey },
-        reference: `notification:achievement:${userId}:${item.key}:${item.periodKey}`, createdAt }),
-    ]),
+    ...fresh.flatMap(item => {
+      const reward = ACHIEVEMENT_BY_KEY.get(item.key)!.reward;
+      return [
+        db.prepare('INSERT OR IGNORE INTO achievements (user_id, key, period_key, unlocked_at, reward_gold) VALUES (?, ?, ?, ?, ?)')
+          .bind(userId, item.key, item.periodKey, createdAt, reward),
+        notify(db, { kind: 'achievement', audience: 'user', userId, actorId: userId,
+          payload: { kind: 'achievement', key: item.key, periodKey: item.periodKey, reward },
+          reference: `notification:achievement:${userId}:${item.key}:${item.periodKey}`, createdAt }),
+      ];
+    }),
     // In the same batch as the rows those days earned: the watermark never
     // passes a day whose unlock was not stored.
-    ...(scannedThrough ? [db.prepare(`INSERT INTO achievement_scans (user_id, stock_limit_date) VALUES (?, ?)
-      ON CONFLICT (user_id) DO UPDATE SET stock_limit_date = MAX(stock_limit_date, excluded.stock_limit_date)`).bind(userId, scannedThrough)] : []),
+    ...(scannedThrough ? [db.prepare(`INSERT INTO achievement_scans (user_id, stock_limit_date_v2) VALUES (?, ?)
+      ON CONFLICT (user_id) DO UPDATE SET stock_limit_date_v2 = MAX(stock_limit_date_v2, excluded.stock_limit_date_v2)`).bind(userId, scannedThrough)] : []),
   ]);
   return fresh;
 }
@@ -342,27 +354,28 @@ export async function syncMarketAchievements(db: D1Database, now: Date): Promise
   await syncAchievementsFor(db, holders.map(holder => holder.user_id), now, ['stock-market']);
 }
 
-interface ProgressRow { key: string; period_key: string; unlocked_at: string; claimed_at: string | null }
+interface ProgressRow { key: string; period_key: string; unlocked_at: string; claimed_at: string | null; reward_gold: number | null }
+const WEEKLY_KEYS = JSON.stringify(ACHIEVEMENTS.filter(definition => definition.repeat === 'weekly').map(definition => definition.key));
 /** The screen's view: current-period rows plus every unclaimed one, the
  * collected counts, and the wallet so the toolbar can show gold. */
 export async function readAchievements(db: D1Database, user: Actor, now: Date, sync = true): Promise<AchievementsResponse> {
   if (sync && user.role === 'player') await syncAchievements(db, user.id, now);
   const [rows, counts] = await db.batch<ProgressRow & { n: number }>([
-    db.prepare(`SELECT key, period_key, unlocked_at, claimed_at FROM achievements
-      WHERE user_id = ? AND (claimed_at IS NULL OR period_key IN ('', ?, ?)) ORDER BY unlocked_at`)
-      .bind(user.id, kstDate(now), weekStart(now)),
+    db.prepare(`SELECT key, period_key, unlocked_at, claimed_at, reward_gold FROM achievements
+      WHERE user_id = ? AND (claimed_at IS NULL OR period_key = ''
+        OR period_key = CASE WHEN key IN (SELECT value FROM json_each(?)) THEN ? ELSE ? END)
+      ORDER BY unlocked_at`).bind(user.id, WEEKLY_KEYS, weekStart(now), kstDate(now)),
     db.prepare('SELECT key, COUNT(*) AS n FROM achievements WHERE user_id = ? AND claimed_at IS NOT NULL GROUP BY key').bind(user.id),
   ]);
   // Rows of an achievement that left the list (a closed game) are neither shown nor counted.
   const progress: AchievementProgress[] = rows!.results.filter(row => isAchievementKey(row.key))
-    .map(row => ({ key: row.key, periodKey: row.period_key, unlockedAt: row.unlocked_at, claimedAt: row.claimed_at }));
+    .map(row => ({ key: row.key, periodKey: row.period_key, unlockedAt: row.unlocked_at,
+      claimedAt: row.claimed_at, reward: row.reward_gold ?? ACHIEVEMENT_BY_KEY.get(row.key)!.reward }));
   const claimedCounts = Object.fromEntries(counts!.results.filter(row => isAchievementKey(row.key)).map(row => [row.key, row.n]));
   return { progress, claimedCounts, unclaimed: progress.filter(row => row.claimedAt === null).length,
     gold: (await readBalances(db, user.id)).gold, serverTime: now.toISOString() };
 }
 
-/** Most rows one request may collect (every achievement, with room for older periods). */
-const CLAIM_LIMIT = 80;
 /** `POST /api/achievements/claim`: marks rows collected and pays their gold in
  * one batch. It takes one `{ key, periodKey }` or `{ claims: [...] }` for
  * 모두 받기. The ledger reference is UNIQUE, so a retried claim pays once. In a
@@ -380,18 +393,19 @@ export async function claimAchievement(db: D1Database, user: Actor, input: Recor
     seen.add(id);
     return { definition: ACHIEVEMENT_BY_KEY.get(claim.key)!, periodKey: claim.periodKey };
   });
-  if (!claims.length || claims.length > CLAIM_LIMIT || claims.includes(null)) {
+  if (!claims.length || claims.length > ACHIEVEMENT_CLAIM_LIMIT || claims.includes(null)) {
     throw new AchievementError(400, 'INVALID_ACHIEVEMENT', '받을 도전과제를 확인해 주세요.');
   }
   const claimedAt = now.toISOString();
   // changes() is read by the statement right after its UPDATE, so pairs can share one batch.
-  const writes = await db.batch(claims.flatMap(claim => [
+  const writes = await db.batch<{ amount: number }>(claims.flatMap(claim => [
     db.prepare('UPDATE achievements SET claimed_at = ? WHERE user_id = ? AND key = ? AND period_key = ? AND claimed_at IS NULL')
       .bind(claimedAt, user.id, claim!.definition.key, claim!.periodKey),
     db.prepare(`INSERT OR IGNORE INTO ledger (id, user_id, currency, amount, reason, reference, created_at)
-      SELECT ?, ?, 'gold', ?, ?, ?, ? WHERE changes() = 1`)
-      .bind(crypto.randomUUID(), user.id, claim!.definition.reward, `도전과제 · ${claim!.definition.title}`,
-        `achievement:${claim!.definition.key}:${claim!.periodKey}:${user.id}`, claimedAt),
+      SELECT ?, user_id, 'gold', COALESCE(reward_gold, ?), ?, ?, ? FROM achievements
+      WHERE changes() = 1 AND user_id = ? AND key = ? AND period_key = ? RETURNING amount`)
+      .bind(crypto.randomUUID(), claim!.definition.reward, `도전과제 · ${claim!.definition.title}`,
+        `achievement:${claim!.definition.key}:${claim!.periodKey}:${user.id}`, claimedAt, user.id, claim!.definition.key, claim!.periodKey),
   ]));
   if (!claims.some((_, i) => writes[i * 2]!.meta.changes === 1)) {
     const { definition, periodKey } = claims[0]!;
@@ -400,7 +414,8 @@ export async function claimAchievement(db: D1Database, user: Actor, input: Recor
     if (row) throw new AchievementError(409, 'ALREADY_CLAIMED', '이미 받은 도전과제 보상이에요.');
     throw new AchievementError(409, 'NOT_UNLOCKED', '아직 달성하지 않은 도전과제예요.');
   }
-  return readAchievements(db, user, now, false);
+  const claimedGold = claims.reduce((sum, _, i) => sum + (writes[i * 2 + 1]!.results[0]?.amount ?? 0), 0);
+  return { ...await readAchievements(db, user, now, false), claimedGold };
 }
 
 /** `POST /api/achievements/events`: a client-side change the Worker cannot see

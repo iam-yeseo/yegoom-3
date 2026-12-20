@@ -3,7 +3,7 @@ import type { Miniflare } from 'miniflare';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ACHIEVEMENT_RULES } from '../shared/achievements';
-import { ACHIEVEMENT_SCOPES, achievementScopesFor, syncAchievements, syncAchievementsFor, syncMarketAchievements, unlockedAchievements, type AchievementScope, type Facts } from '../worker/achievements';
+import { ACHIEVEMENT_SCOPES, achievementScopesFor, readAchievements, syncAchievements, syncAchievementsFor, syncMarketAchievements, unlockedAchievements, type AchievementScope, type Facts } from '../worker/achievements';
 import { LEGACY_FACTS_SQL } from './fixtures/legacy-achievement-facts';
 
 type Database = Awaited<ReturnType<Miniflare['getD1Database']>>;
@@ -150,6 +150,18 @@ async function seedStocks(userId = 'min') {
 }
 
 describe('achievement checks by activity', () => {
+  it('keeps the restored 5-goal amount while excluding retired achievements from the list and counts', async () => {
+    await run(`INSERT INTO achievements (user_id, key, period_key, unlocked_at, claimed_at, reward_gold) VALUES
+      ('min', 'freethrow_3', ?1, ?2, ?2, NULL),
+      ('min', 'freethrow_5', ?1, ?2, ?2, 100),
+      ('min', 'malatang_join', '', ?2, NULL, NULL),
+      ('min', 'subway_join', '', ?2, NULL, NULL)`, TODAY, NOW.toISOString());
+    const view = await readAchievements(d1(), { id: 'min', role: 'player' }, NOW, false);
+    expect(view.progress.map(row => [row.key, row.reward]).sort()).toEqual([['freethrow_5', 100], ['subway_join', 50]]);
+    expect(view.claimedCounts).toEqual({ freethrow_5: 1 });
+    expect(view.unclaimed).toBe(1);
+  });
+
   it('unlocks exactly what the single pre-split query unlocked on the same history, in one full check or scope by scope', async () => {
     await seedHistory();
     await seedStocks();
@@ -282,9 +294,34 @@ describe('achievement checks by activity', () => {
     expect(await plan("SELECT EXISTS (SELECT 1 FROM stock_trades WHERE user_id = ? AND side = 'delist')")).toContain('stock_trades_delist_idx');
   }, 120_000);
 
+  it('rechecks first-day limits even when a legacy Worker advances its cursor during rollout', async () => {
+    // The previous Worker omits prev_close and advances only its own cursor.
+    const legacyScan = (date: string) => run(`INSERT INTO achievement_scans (user_id, stock_limit_date) VALUES ('min', ?)
+      ON CONFLICT (user_id) DO UPDATE SET stock_limit_date = MAX(stock_limit_date, excluded.stock_limit_date)`, date);
+    const cursors = () => db.prepare("SELECT stock_limit_date, stock_limit_date_v2 FROM achievement_scans WHERE user_id = 'min'").first();
+    const check = () => syncAchievements(d1(), 'min', NOW, [], ['stock-market']);
+    await db.batch([
+      db.prepare(`INSERT INTO stock_trades (id, user_id, request_id, ticker, side, quantity, price, fee, total, cost_basis, date, created_at)
+        VALUES ('buy', 'min', 'buy', 'GEUU', 'buy', 1, 500, 5, 505, 505, ?, ?)`).bind(day(2), `${day(2)}T01:00:00Z`),
+      db.prepare("INSERT INTO stock_daily (ticker, date, open, high, low, close) VALUES ('GEUU', ?, 500, 575, 500, 500)").bind(day(2)),
+    ]);
+    expect(await legacyUnlocks(d1(), 'min')).not.toContain('stock_limit_up:');
+    await legacyScan(day(2));
+    expect(await cursors()).toEqual({ stock_limit_date: day(2), stock_limit_date_v2: '' });
+    await check();
+    expect(await unlocked()).toEqual(['stock_limit_up:', 'welcome:']);
+
+    // A late old write must also leave the corrected cursor intact on conflict.
+    await run("INSERT INTO stock_daily (ticker, date, open, high, low, close) VALUES ('GEUU', ?, 500, 500, 490, 500)", day(1));
+    await legacyScan(day(1));
+    expect(await cursors()).toEqual({ stock_limit_date: day(1), stock_limit_date_v2: day(2) });
+    expect(await check()).toEqual([]);
+    expect(await cursors()).toEqual({ stock_limit_date: day(1), stock_limit_date_v2: day(1) });
+  });
+
   it('credits what the market did while the player was away, once, and never checks a finished day twice', async () => {
     await seedStocks();
-    const scan = () => db.prepare("SELECT stock_limit_date FROM achievement_scans WHERE user_id = 'min'").first<string>('stock_limit_date');
+    const scan = () => db.prepare("SELECT stock_limit_date_v2 FROM achievement_scans WHERE user_id = 'min'").first<string>('stock_limit_date_v2');
     // Nothing the player does: the close-of-day check finds the delisting and both limit days.
     await syncMarketAchievements(d1(), NOW);
     expect(await unlocked()).toEqual(['stock_delisted:', 'stock_limit_down:', 'stock_limit_up:', 'welcome:']);
@@ -305,7 +342,7 @@ describe('achievement checks by activity', () => {
     await syncMarketAchievements(d1(), NOW);
     // GEUU counts; YKHX's limit day (day 6) was before siwon's first trade of it.
     expect(await unlocked('siwon')).toEqual(['stock_limit_up:', 'welcome:']);
-    expect(await db.prepare("SELECT stock_limit_date FROM achievement_scans WHERE user_id = 'siwon'").first('stock_limit_date')).toBe(day(1));
+    expect(await db.prepare("SELECT stock_limit_date_v2 FROM achievement_scans WHERE user_id = 'siwon'").first('stock_limit_date_v2')).toBe(day(1));
     // min has both limit achievements already: their candles are not read any more, so the watermark rests.
     expect(await scan()).toBe(day(6));
     expect(await unlocked()).toEqual(['stock_delisted:', 'stock_limit_down:', 'stock_limit_up:', 'welcome:']);
@@ -316,7 +353,7 @@ describe('achievement checks by activity', () => {
     ]);
     await syncAchievements(d1(), 'siwon', NOW, [], ['stock-market']);
     expect(await unlocked('siwon')).toEqual(['stock_limit_down:', 'stock_limit_up:', 'welcome:']);
-    expect(await db.prepare("SELECT stock_limit_date FROM achievement_scans WHERE user_id = 'siwon'").first('stock_limit_date')).toBe(day(1));
+    expect(await db.prepare("SELECT stock_limit_date_v2 FROM achievement_scans WHERE user_id = 'siwon'").first('stock_limit_date_v2')).toBe(day(1));
 
     // Re-verification: forgetting the watermark only makes the next check read the candles again.
     await db.batch([db.prepare('DELETE FROM achievement_scans'), db.prepare("DELETE FROM achievements WHERE key LIKE 'stock_limit_%'")]);

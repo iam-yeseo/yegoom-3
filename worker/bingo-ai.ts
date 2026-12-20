@@ -25,6 +25,9 @@ export function openaiBingoWords(db: D1Database, apiKey: string | undefined, dat
     const prompt = `주제: ${topic}`, SYSTEM = system(count);
     if (!await reserveAiCall(db, reservationId, date, estimateMicroUsd(SYSTEM, prompt, 'openai', SCHEMA, BINGO_RULES.ai.maxTokens))) return null;
     const client = new OpenAI({ apiKey, timeout: BINGO_RULES.ai.timeoutMs, maxRetries: 0 });
+    // The SDK's fetch timeout ends at the headers for streaming requests.
+    // Bound the body too, before another worker can take the creation lease.
+    const deadline = AbortSignal.timeout(BINGO_RULES.ai.timeoutMs);
     let text = '', refused = false;
     let usage: AiUsage | null = null;
     try {
@@ -36,7 +39,7 @@ export function openaiBingoWords(db: D1Database, apiKey: string | undefined, dat
         messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt }],
         response_format: { type: 'json_schema', json_schema: { name: 'bingo_words', strict: true, schema: SCHEMA } },
         stream: true, stream_options: { include_usage: true },
-      });
+      }, { signal: deadline });
       let shown = 0;
       for await (const chunk of stream) {
         const delta = chunk.choices[0]?.delta;
@@ -51,6 +54,8 @@ export function openaiBingoWords(db: D1Database, apiKey: string | undefined, dat
           usage = { input: chunk.usage.prompt_tokens - cached, output: chunk.usage.completion_tokens, cacheRead: cached, cacheWrite: 0 };
         }
       }
+      // The SDK may end iteration normally on abort, even with partial JSON.
+      if (deadline.aborted) return null;
     } catch (error) {
       console.error('Bingo word call failed', error instanceof Error ? error.name : 'UnknownError');
       return null;
