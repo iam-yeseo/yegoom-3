@@ -207,6 +207,12 @@ export async function readBingoSummary(db: D1Database, user: Actor): Promise<Bin
   };
 }
 
+// Disabling or resuming bingo does not bump its board version. Check the
+// switch both before starting a paid request and when its answer arrives.
+const SWITCH_UNCHANGED = `NOT EXISTS (
+  SELECT 1 FROM game_switches WHERE game_id = 'bingo' AND (enabled = 0 OR updated_at IS NOT ?)
+)`;
+
 /** Applies `statements` only if the board is still at `version` and the player is
  * still active. `guard` is the SQL every statement must carry in its WHERE. */
 async function commit(db: D1Database, user: Actor, loaded: Loaded, statements: (guard: string, token: string) => D1PreparedStatement[], createClaim?: string | null): Promise<void> {
@@ -218,8 +224,9 @@ async function commit(db: D1Database, user: Actor, loaded: Loaded, statements: (
   const [applied] = await db.batch([
     db.prepare(`UPDATE bingo_state SET version = version + 1, token = ?, ai_claim = NULL, ai_request = NULL, ai_claim_until = NULL WHERE id = 1 AND version = ? ${claimGuard}
       AND EXISTS (SELECT 1 FROM users WHERE id = ? AND role = 'player' AND active = 1)
-      AND ? = (SELECT json_group_array(id) FROM (SELECT id FROM users WHERE role = 'player' AND active = 1 ORDER BY id))`)
-      .bind(token, loaded.state.version, ...(createClaim ? [createClaim] : []), user.id, roster),
+      AND ? = (SELECT json_group_array(id) FROM (SELECT id FROM users WHERE role = 'player' AND active = 1 ORDER BY id))
+      AND ${SWITCH_UNCHANGED}`)
+      .bind(token, loaded.state.version, ...(createClaim ? [createClaim] : []), user.id, roster, loaded.resumedAt),
     ...statements('EXISTS (SELECT 1 FROM bingo_state WHERE id = 1 AND token = ?)', token),
   ]);
   if (applied!.meta.changes === 1) return;
@@ -302,8 +309,9 @@ async function mutate(db: D1Database, user: Actor, action: BingoAction, input: R
         const token = crypto.randomUUID(), key = `bingo:${user.id}:${requestId}`;
         const held = await db.prepare(`UPDATE bingo_state SET ai_claim = ?, ai_request = ?, ai_claim_until = unixepoch('now') * 1000 + ?
           WHERE id = 1 AND version = ? AND (ai_claim IS NULL OR ai_claim_until <= unixepoch('now') * 1000)
-            AND EXISTS (SELECT 1 FROM users WHERE id = ? AND role = 'player' AND active = 1)`)
-          .bind(token, key, BINGO_RULES.ai.timeoutMs * 2, state.version, user.id).run();
+            AND EXISTS (SELECT 1 FROM users WHERE id = ? AND role = 'player' AND active = 1)
+            AND ${SWITCH_UNCHANGED}`)
+          .bind(token, key, BINGO_RULES.ai.timeoutMs * 2, state.version, user.id, loaded.resumedAt).run();
         if (!held.meta.changes) return awaitCreatingGame(db, user.id, requestId, key, count);
         claim = token;
         const made = await makeWords(topic, count, undefined, key);

@@ -170,7 +170,7 @@ export class ClawController {
       this.sound.stop();
       this.setStatus(this.client().pendingPlay ? "연결이 잠시 끊겼어요. 같은 시도의 결과를 다시 확인해 주세요." : "기계를 다시 확인해 주세요.");
       this.setMode("idle");
-      if (!this.client().pendingPlay || this.client().preview || refusedByServer(error)) { this.resetArm(); void this.client().load(); }
+      if (!this.client().pendingPlay || this.client().preview || refusedByServer(error, input === null)) { this.resetArm(); void this.client().load(); }
     }
   }
   private apply(frame: SimulationFrame) {

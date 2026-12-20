@@ -19,11 +19,12 @@ export function pendingStart(game: string, account: string, preview: boolean) {
   }
   return {
     recoverable,
-    begin(state: StartState): StartAttempt {
-      if (memory && (state.slot === memory.expectedSlot || recoverable(state))) return memory;
+    begin(state: StartState): { attempt: StartAttempt; retrying: boolean } {
+      // A pause can reject a retry before the server checks the original receipt.
+      if (memory && (state.slot === memory.expectedSlot || recoverable(state))) return { attempt: memory, retrying: true };
       memory = { requestId: crypto.randomUUID(), expectedSlot: state.slot, expectedUserId: account };
       try { sessionStorage.setItem(key, JSON.stringify(memory)); } catch { /* Use memory for this visit. */ }
-      return memory;
+      return { attempt: memory, retrying: false };
     },
     clear(requestId: string) {
       if (memory?.requestId !== requestId) return;

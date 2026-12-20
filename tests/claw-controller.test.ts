@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Board, SimulationFrame } from '../shared/claw-physics';
 import type { ClawResponse, ClawResult } from '../shared/types';
 import { ClawController, type MachineView } from '../src/claw/controller';
+import { ApiFailure } from '../src/api';
 import { framesAfterDescent, simulateReplay } from '../src/claw/replay-simulation';
 // @ts-expect-error Independent pre-optimization JavaScript engine fixture.
 import * as original from './fixtures/gatcha-physics.original.js';
@@ -147,6 +148,22 @@ function pendingReceipt(admin = false) {
 }
 
 describe('claw controller keeps a previously saved result authoritative', () => {
+  it('keeps a saved attempt available while paused and replays it once the machine reopens', async () => {
+    const { client, response } = pendingReceipt();
+    vi.mocked(client.retryPlay).mockRejectedValueOnce(new ApiFailure(409, 'paused', 'GAME_PAUSED'));
+    mount(client);
+    controller!.primary();
+    await advance(34);
+    expect(latest.mode).toBe('idle');
+    expect(client.load).not.toHaveBeenCalled();
+    expect(client.completePlay).not.toHaveBeenCalled();
+    controller!.primary();
+    await advance(20_000);
+    expect(latest.result).toBe(response.result);
+    expect(client.retryPlay).toHaveBeenCalledTimes(2);
+    expect(client.play).not.toHaveBeenCalled();
+  });
+
   it('finishes a zero-based worker replay when its first RAF timestamp predates the worker reply', async () => {
     const { client, response, simulation } = pendingReceipt();
     mocks.replayBuild.mockImplementationOnce(async (board, result, finalBoard) =>

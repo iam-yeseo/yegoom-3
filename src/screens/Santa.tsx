@@ -50,7 +50,7 @@ function writePending(userId: string, value: SantaFinishInput | null) {
   try { if (value) localStorage.setItem(pendingKey(userId), JSON.stringify(value)); else localStorage.removeItem(pendingKey(userId)); } catch { /* Memory still holds it. */ }
 }
 /** Answers that mean the run can never be recorded as sent; anything else is retried. */
-const finalRefusal = (error: unknown) => error instanceof ApiFailure && refusedByServer(error) && (error.status === 400 || error.status === 403 || error.status === 404 || error.status === 409);
+const finalRefusal = (error: unknown) => error instanceof ApiFailure && refusedByServer(error, true) && (error.status === 400 || error.status === 403 || error.status === 404 || error.status === 409);
 /** Points as the server will count them (hits before 23:50 of the run's day). */
 const pointsOf = (hits: number) => hits * hitScore + (hits === houses ? perfectBonus : 0);
 interface Result { runId: string; hits: number; points: number; status: RecordStatus; message: string }

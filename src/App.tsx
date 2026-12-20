@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { lazyScreen, ScreenLoadBoundary } from "./components/ScreenLoadBoundary";
 import type {
   BootstrapResponse,
@@ -70,14 +70,6 @@ import type { AchievementClient } from "./screens/Achievements";
 import { createPreviewAchievements } from "./achievements-preview";
 import { ACHIEVEMENTS_PATH } from "../shared/achievements";
 import { Gold, Segmented } from "./components/UI";
-
-/** The real stock client: plain API calls (polling is paced by the screens). */
-const serverStock: StockClient = {
-  market: (since) => api.stock(since),
-  detail: (ticker) => api.stockDetail(ticker),
-  news: (before) => api.stockNews(before),
-  trade: (input) => api.tradeStock(input),
-};
 
 const Attendance = lazyScreen(() => import("./screens/Attendance").then(module => ({ default: module.Attendance })));
 const Profile = lazyScreen(() => import("./screens/Profile").then(module => ({ default: module.Profile })));
@@ -769,7 +761,7 @@ export default function App() {
       const balances = result as T & ShopState & Partial<Pick<KujiResponse, "kuji">> & Partial<Pick<TagResponse, "tags">>;
       // Wearing or removing a tag shows everywhere at once, before the follow-up read.
       const tag = balances.tags ? balances.tags.equipped && { grade: balances.tags.equipped.grade, text: balances.tags.equipped.text } : undefined;
-      setData(current => current ? { ...current, user: { ...current.user, gold: balances.gold, ...(tag !== undefined ? { tag: tag || null } : {}) },
+      setData(current => current && current.user.id === ownerId ? { ...current, user: { ...current.user, gold: balances.gold, ...(tag !== undefined ? { tag: tag || null } : {}) },
         players: tag !== undefined ? current.players.map(player => player.id === current.user.id ? { ...player, tag: tag || null } : player) : current.players,
         inventory: balances.inventory, dailyFree: balances.free ?? current.dailyFree, dailyFreeLimits: balances.freeLimits ?? current.dailyFreeLimits,
         // Keep the card current even if the follow-up bootstrap is unavailable.
@@ -943,7 +935,24 @@ export default function App() {
   // A remounted home tile needs the current server clock, not the time of the last bootstrap.
   if (view) view.santa = { ...view.santa, serverNow: Date.now() + (demo ? 0 : serverClockOffset.current) };
   if (demo) { previewGoldRef.current = me?.gold ?? 0; previewAdminRef.current = adminDemo; }
-  const stockClient = demo ? previewStockClient : serverStock;
+  // Polls can run before the next bootstrap after a different tab signs in.
+  // Keep the client and its private quotes scoped to the original viewer.
+  const stockClient = useMemo<StockClient>(() => {
+    if (demo || !ownerId) return previewStockClient;
+    const read = async <T,>(response: Promise<T>) => {
+      try { return await response; }
+      catch (error) {
+        if (isAccountChanged(error) && activeUserId.current === ownerId) accountChanged();
+        throw error;
+      }
+    };
+    return {
+      market: since => read(api.stock(ownerId, since)),
+      detail: ticker => read(api.stockDetail(ownerId, ticker)),
+      news: before => read(api.stockNews(ownerId, before)),
+      trade: input => api.tradeStock(input, ownerId),
+    };
+  }, [demo, ownerId, previewStockClient, accountChanged]);
   const profileDirectory = demo
     ? Object.keys(previewScores).map(username => ({ id: username === previewUser.username ? previewUser.id : username, username,
       displayName: username === previewUser.username ? previewProfile.displayName : username,
@@ -1013,14 +1022,14 @@ export default function App() {
   else if (play === "catchmind") content = <Catchmind user={me} demo={demo} onBack={home} />;
   else if (play === "claw") content = <Claw user={me} demo={demo} onBack={home} />;
   else if (play === "bungeo") content = <BungeoGame key={me.id} userId={me.id} nickname={me.displayName} preview={demo} onBack={home} />;
-  else if (play === "freethrow") content = <FreeThrow user={me} demo={demo} onBack={home} transact={transactFreeThrow} onRevealed={() => void refresh()}
-    onSummary={freethrow => setData(current => current ? { ...current, freethrow } : current)}
+  else if (play === "freethrow") content = <FreeThrow key={me.id} user={me} demo={demo} onBack={home} transact={transactFreeThrow} onRevealed={() => void refresh()}
+    onSummary={freethrow => setData(current => current?.user.id === me.id ? { ...current, freethrow } : current)}
     onPreviewChange={(summary, gold, score, ledger) => setPreviewFreeThrow({ summary, gold, score, ledger })} />;
   else if (play === "santa") content = <Santa key={me.id} user={me} demo={demo} onBack={home} transact={transactFreeThrow} onRevealed={() => void refresh()}
-    onSummary={santa => setData(current => current ? { ...current, santa } : current)}
+    onSummary={santa => setData(current => current?.user.id === me.id ? { ...current, santa } : current)}
     onPreviewChange={(summary, gold, score, ledger) => setPreviewSanta({ summary, gold, score, ledger })} />;
-  else if (play === "subway") content = <Subway user={me} demo={demo} onBack={home} transact={transactFreeThrow} onRevealed={() => void refresh()}
-    onSummary={subway => setData(current => current ? { ...current, subway } : current)}
+  else if (play === "subway") content = <Subway key={me.id} user={me} demo={demo} onBack={home} transact={transactFreeThrow} onRevealed={() => void refresh()}
+    onSummary={subway => setData(current => current?.user.id === me.id ? { ...current, subway } : current)}
     onPreviewChange={(summary, gold, ledger) => setPreviewSubway({ summary, gold, ledger })} />;
   // Saves are kept per player, and the preview's apart from them all.
   else if (play === "mystery") content = <Mystery key={demo ? "preview" : me.id} ownerKey={demo ? "preview" : me.id} demo={demo}
@@ -1038,20 +1047,20 @@ export default function App() {
       void refresh();
       return receipt;
     }} />;
-  else if (play === "bingo") content = <Bingo user={me} onAccountChanged={accountChanged} demo={demo} previewConfig={demo ? previewAdminStateRef.current.bingo : undefined} onBack={home} onScored={() => void refresh()}
-    onSummary={bingo => setData(current => current ? { ...current, bingo } : current)}
+  else if (play === "bingo") content = <Bingo key={me.id} user={me} onAccountChanged={accountChanged} demo={demo} previewConfig={demo ? previewAdminStateRef.current.bingo : undefined} onBack={home} onScored={() => void refresh()}
+    onSummary={bingo => setData(current => current?.user.id === me.id ? { ...current, bingo } : current)}
     onPreviewChange={(summary, score, ledger) => setPreviewBingoState({ summary, score, ledger })} />;
   else if (play === "yacht" || play === "yacht-single") content = <Yacht key={`${play}:${me.id}`} single={play === "yacht-single"} user={me} demo={demo} onBack={home} onScored={() => void refresh()}
     previewEnabled={adminDemo ? previewAdminState.switches[play] : undefined} onSinglePreviewChange={setPreviewSingleLedger}
     onSummary={yacht => setData(current => current?.user.id === me.id ? { ...current, yacht } : current)}
     onPreviewChange={(summary, score, ledger) => { if (!adminDemo) setPreviewYachtState({ summary, score, ledger }); }} />;
-  else if (play === "toilet") content = <Toilet user={me} onAccountChanged={accountChanged} demo={demo} onBack={home} onScored={() => void refresh()}
-    onSummary={toilet => setData(current => current ? { ...current, toilet } : current)}
+  else if (play === "toilet") content = <Toilet key={me.id} user={me} onAccountChanged={accountChanged} demo={demo} onBack={home} onScored={() => void refresh()}
+    onSummary={toilet => setData(current => current?.user.id === me.id ? { ...current, toilet } : current)}
     onPreviewChange={(summary, score, ledger) => setPreviewToiletState({ summary, score, ledger })} />;
   else if (play === "curling" || play === "penalty") {
     const game = play, Screen = game === "curling" ? Curling : Penalty;
-    content = <Screen user={me} demo={demo} onBack={home} transact={transactFreeThrow} onRevealed={() => void refresh()}
-      onSummary={summary => setData(current => current ? { ...current, arcade: { ...current.arcade, [game]: summary } } : current)}
+    content = <Screen key={me.id} user={me} demo={demo} onBack={home} transact={transactFreeThrow} onRevealed={() => void refresh()}
+      onSummary={summary => setData(current => current?.user.id === me.id ? { ...current, arcade: { ...current.arcade, [game]: summary } } : current)}
       onPreviewChange={(summary, gold, score, ledger) => setPreviewArcade(current => ({ ...current, [game]: { summary, gold, score, ledger } }))} />;
   }
   else if (gameId && demo) {
@@ -1218,12 +1227,12 @@ export default function App() {
       />
     );
   else if (path === "/stock")
-    content = <StockMarket client={stockClient} orders={demo ? previewStockOrders : stockOrders} account={demo ? "preview" : me.id} gold={me.gold} onBack={home} go={go}
+    content = <StockMarket key={me.id} client={stockClient} orders={demo ? previewStockOrders : stockOrders} account={demo ? "preview" : me.id} gold={me.gold} onBack={home} go={go}
       onTraded={() => { if (!demo) void refresh(); }} onAccountChanged={() => { if (!demo) void refresh(); }} />;
   else if (path === "/stock/news")
-    content = <StockNews client={stockClient} onBack={() => go("/stock")} go={go} />;
+    content = <StockNews key={me.id} client={stockClient} onBack={() => go("/stock")} go={go} />;
   else if (stockId)
-    content = <StockDetail key={stockId} client={stockClient} orders={demo ? previewStockOrders : stockOrders} account={demo ? "preview" : me.id} ticker={stockId} onBack={() => go("/stock")}
+    content = <StockDetail key={`${me.id}:${stockId}`} client={stockClient} orders={demo ? previewStockOrders : stockOrders} account={demo ? "preview" : me.id} ticker={stockId} onBack={() => go("/stock")}
       onTraded={() => { if (!demo) void refresh(); }} onAccountChanged={() => { if (!demo) void refresh(); }} />;
   else if (path === "/shop") content = <ShopMain go={go} gold={me.gold}
     admin={adminAllowed ? <AdminShop key={adminDemo ? "preview-admin" : me.id} {...adminLoaded} onSaveSwitch={saveAdminSwitch} onSaveOperation={saveAdminOperation} /> : undefined} />;

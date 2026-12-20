@@ -209,7 +209,7 @@ export function Slot({ onBack }: { onBack: () => void }) {
       setAnticipating(false);
       // The same test as the provider's, so this screen's own retry id is kept
       // exactly as long as the provider keeps the pending spin.
-      const rejected = refusedByServer(cause);
+      const rejected = refusedByServer(cause, pending !== null);
       setPhase(rejected ? "idle" : "checking");
       setError(cause instanceof Error ? cause.message : "결과를 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요.");
       if (rejected) { unresolved.current = null; void latestShop.current.refresh("slot").catch(() => {}); }

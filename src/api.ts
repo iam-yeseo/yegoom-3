@@ -52,9 +52,10 @@ export const accountChanged = (error: unknown): boolean => error instanceof ApiF
 /** The server evaluated the request and refused it: nothing was saved. A lost
  * response, a server error or a missing or changed session proves nothing
  * about a receipt saved for the original account. */
-export const refusedByServer = (error: unknown): boolean =>
+// A disabled game rejects requests before looking up existing receipts.
+export const refusedByServer = (error: unknown, retry = false): boolean =>
   error instanceof ApiFailure && error.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status)
-  && !accountChanged(error) && error.code !== "INVALID_RESPONSE";
+  && !accountChanged(error) && error.code !== "INVALID_RESPONSE" && !(retry && error.code === "GAME_PAUSED");
 function invalidResponse(): never {
   throw new ApiFailure(0, "응답을 확인하지 못했어요. 다시 확인해 주세요.", "INVALID_RESPONSE");
 }
@@ -195,9 +196,9 @@ export const api = {
   santa: (owner: string) => accountRequest<SantaState>(owner, "/santa"),
   startSantaRun: (input: SantaRunInput) => accountRequest<SantaState>(input.expectedUserId, "/santa/runs", { method: "POST", body: JSON.stringify(input) }),
   finishSantaRun: (input: SantaFinishInput, owner: string) => accountRequest<SantaFinishResponse>(owner, "/santa/finish", { method: "POST", body: JSON.stringify(input) }),
-  subway: () => request<SubwayState>("/subway"),
-  startSubwayRun: (input: SubwayRunInput) => request<SubwayState>("/subway/runs", { method: "POST", body: JSON.stringify(input) }),
-  finishSubwayRun: (input: SubwayFinishInput) => request<SubwayFinishResponse>("/subway/finish", { method: "POST", body: JSON.stringify(input) }),
+  subway: (owner: string) => accountRequest<SubwayState>(owner, "/subway"),
+  startSubwayRun: (input: SubwayRunInput, owner: string) => accountRequest<SubwayState>(owner, "/subway/runs", { method: "POST", body: JSON.stringify(input) }),
+  finishSubwayRun: (input: SubwayFinishInput, owner: string) => accountRequest<SubwayFinishResponse>(owner, "/subway/finish", { method: "POST", body: JSON.stringify(input) }),
   mysterySeason: (expectedUserId: string) => accountRequest<SeasonState>(expectedUserId, "/mystery/season"),
   mystery: (episodeId: string, expectedUserId: string) => accountRequest<MysteryState>(expectedUserId, `/mystery?episode=${encodeURIComponent(episodeId)}`),
   startMysteryRun: (input: MysteryStartInput, expectedUserId: string) => accountRequest<MysteryState>(expectedUserId, "/mystery/runs", { method: "POST", body: JSON.stringify(input) }),
@@ -239,10 +240,10 @@ export const api = {
   discardTag: (tagId: string, expectedUserId: string) => accountRequest<TagResponse>(expectedUserId, "/me/nickname-tag/discard", { method: "POST", body: JSON.stringify({ tagId }) }),
   evolveTag: (input: TagEvolveInput, expectedUserId: string) => accountRequest<TagResponse>(expectedUserId, "/me/nickname-tag/evolve", { method: "POST", body: JSON.stringify(input) }),
   revealSpeetto: (input: SpeettoRevealInput, expectedUserId: string) => accountRequest<SpeettoResponse>(expectedUserId, "/shop/speetto/reveal", { method: "POST", body: JSON.stringify(input) }),
-  stock: (since?: string) => request<StockMarketView | StockUnchanged>(`/stock${since ? `?since=${encodeURIComponent(since)}` : ""}`),
-  stockDetail: (ticker: string) => request<StockDetailView>(`/stock/${ticker}`),
-  stockNews: (before?: string) => request<StockNewsPage>(`/stock/news${before ? `?before=${encodeURIComponent(before)}` : ""}`),
-  tradeStock: (input: StockTradeInput) => request<StockTradeResponse>("/stock/trade", { method: "POST", body: JSON.stringify(input) }),
+  stock: (owner: string, since?: string) => accountRequest<StockMarketView | StockUnchanged>(owner, `/stock${since ? `?since=${encodeURIComponent(since)}` : ""}`),
+  stockDetail: (owner: string, ticker: string) => accountRequest<StockDetailView>(owner, `/stock/${ticker}`),
+  stockNews: (owner: string, before?: string) => accountRequest<StockNewsPage>(owner, `/stock/news${before ? `?before=${encodeURIComponent(before)}` : ""}`),
+  tradeStock: (input: StockTradeInput, owner: string) => accountRequest<StockTradeResponse>(owner, "/stock/trade", { method: "POST", body: JSON.stringify(input) }),
   addMarketHoliday: (date: string, reason: string, expectedUserId: string) => request<AdminState>("/admin/market-holidays", { method: "POST", body: JSON.stringify({ date, reason, expectedUserId }) }),
   sendNotice: (notice: { title: string; body: string }, owner: string) =>
     accountRequest<NotificationSummary>(owner, "/admin/notifications", { method: "POST", body: JSON.stringify(notice) }),

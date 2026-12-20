@@ -64,7 +64,7 @@ export function createOfficialStart(game: Game, userId: string, engine: number, 
         return next;
       } catch (error) {
         if (generation !== active) return null;
-        if (refusedByServer(error) || (!retry && !attempt && notSent(error))) remember(null);
+        if (refusedByServer(error, retry || attempt > 0) || (!retry && !attempt && notSent(error))) remember(null);
         if (attempt || !pending || !(error instanceof ApiFailure) || notSent(error)
           || (error.status > 0 && error.status < 500)) throw error;
       }

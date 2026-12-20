@@ -22,6 +22,8 @@ describe('requests scoped to the account that opened the screen', () => {
     send.mockImplementation(async () => Response.json({ error: { code: 'ACCOUNT_CHANGED' } }, { status: 409 }));
     const attempts = [
       api.claw('min'), api.buyClawCoins(input, 'min'), api.playClaw({ requestId: 'play', version: 0, x: .5 }, 'min'),
+      api.subway('min'), api.startSubwayRun({ requestId: 'run' }, 'min'), api.finishSubwayRun({ runId: 'run', inputs: [] }, 'min'),
+      api.stock('min'), api.stockDetail('min', 'TEST'), api.stockNews('min'),
       api.shop('min'), api.slot('min'), api.spinSlot({ requestId: 'spin', maxGold: 0 }, 'min'),
       api.claimAttendance('min'), api.launchGift('min'), api.achievements('min'), api.rankResultsSeen([], 'min'),
       api.notifications('min'), api.readNotices('min', ['update']), api.ranking('week', 'min'),
@@ -67,6 +69,10 @@ describe('requests scoped to the account that opened the screen', () => {
   });
 
   it('keeps pending ids on temporary failures and drops them after an explicit refusal', async () => {
+    const paused = new ApiFailure(409, 'paused', 'GAME_PAUSED');
+    expect(refusedByServer(paused)).toBe(true);
+    expect(refusedByServer(paused, true)).toBe(false);
+    expect(refusedByServer(new ApiFailure(409, 'rejected', 'INSUFFICIENT_GOLD'), true)).toBe(true);
     for (const status of [0, 401, 408, 429, 503]) expect(refusedByServer(new ApiFailure(status, 'retry'))).toBe(false);
     send.mockResolvedValueOnce(new Response('', { status: 409 }));
     const broken = await api.buyClawCoins(input, 'min').catch(error => error);

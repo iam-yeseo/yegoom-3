@@ -254,7 +254,7 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
       if (next.draw) setDraws(next.draws ?? [next.draw]);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "별명 태그를 뽑지 못했어요. 같은 버튼으로 다시 확인해 주세요.");
-      if (mounted.current && refusedByServer(cause)) void latest.current.refresh("tag").catch(() => {});
+      if (mounted.current && refusedByServer(cause, pending !== null)) void latest.current.refresh("tag").catch(() => {});
     } finally { setBusy(false); }
   }
   async function discard(tag: NicknameTag): Promise<boolean> {

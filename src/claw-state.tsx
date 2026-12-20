@@ -103,7 +103,7 @@ export function ClawProvider({ children, preview, adminPreview = false, previewC
       setError(e instanceof Error ? e.message : "기계를 불러오지 못했어요.");
     } finally { if (mounted.current && read === generation.current) setLoading(false); }
   }, [accountKey, apply, previewEngine]);
-  const run = useCallback(async (action: () => Promise<ClawResponse>, success: (response: ClawResponse) => void, rejected: () => void) => {
+  const run = useCallback(async (action: () => Promise<ClawResponse>, success: (response: ClawResponse) => void, rejected: () => void, retry: boolean) => {
     if (writing.current) throw new Error("이전 요청을 확인하고 있어요.");
     writing.current = true; generation.current++;
     setBusy(true); setLoading(false); setError("");
@@ -112,8 +112,8 @@ export function ClawProvider({ children, preview, adminPreview = false, previewC
       // Persist a committed receipt before any following read or UI transition.
       success(response); apply(response); return response;
     } catch (e) {
-      // A changed session cannot settle a saved request for the old account.
-      if (preview || refusedByServer(e)) rejected();
+      // A changed session or a pause before receipt lookup cannot settle a retry.
+      if (preview || refusedByServer(e, retry)) rejected();
       if (mounted.current) setError(e instanceof Error ? e.message : "결과를 확인하지 못했어요. 다시 확인해 주세요.");
       throw e;
     } finally {
@@ -132,7 +132,7 @@ export function ClawProvider({ children, preview, adminPreview = false, previewC
     const attempt = previous ?? { input, board: structuredClone(stateRef.current!.board) };
     remember(attempt, null);
     return run(async () => { const local = await previewEngine(); return local ? local.play(input) : api.playClaw(input, accountKey); },
-      response => remember({ ...attempt, response }, null), () => remember(null, null));
+      response => remember({ ...attempt, response }, null), () => remember(null, null), previous !== null);
   }, [accountKey, remember, run, previewEngine]);
   const retryPlay = useCallback(async () => {
     const pending = playRef.current;
@@ -147,7 +147,7 @@ export function ClawProvider({ children, preview, adminPreview = false, previewC
     const attempt = previous ?? { input: { requestId: crypto.randomUUID(), quantity } };
     remember(null, attempt);
     return run(async () => { const local = await previewEngine(); return local ? local.buy(attempt.input, callbacks.current.gold) : api.buyClawCoins(attempt.input, accountKey); },
-      () => remember(null, null), () => remember(null, null));
+      () => remember(null, null), () => remember(null, null), previous !== null);
   }, [accountKey, remember, run, previewEngine]);
   return <Context.Provider value={{ preview, state, loading, busy, error, pendingPlay, pendingPurchase, forceStrong, setForceStrong, load, buy, play, retryPlay, completePlay }}>{children}</Context.Provider>;
 }

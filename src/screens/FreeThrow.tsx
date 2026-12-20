@@ -54,7 +54,7 @@ function writePending(userId: string, value: FreeThrowFinishInput | null) {
   try { if (value) localStorage.setItem(pendingKey(userId), JSON.stringify(value)); else localStorage.removeItem(pendingKey(userId)); } catch { /* Memory still holds it. */ }
 }
 /** Answers that mean the set can never be recorded as sent; anything else is retried. */
-const finalRefusal = (error: unknown) => error instanceof ApiFailure && refusedByServer(error) && (error.status === 400 || error.status === 403 || error.status === 404 || error.status === 409);
+const finalRefusal = (error: unknown) => error instanceof ApiFailure && refusedByServer(error, true) && (error.status === 400 || error.status === 403 || error.status === 404 || error.status === 409);
 type Playing = { mode: "practice"; slot: number } | { mode: "official"; set: FreeThrowSet };
 interface Result { setId: string; made: number; points: number; gold: number; status: RecordStatus; message: string }
 

@@ -184,11 +184,9 @@ export function ShopProvider({ children, preview, accountKey, off = [], initial,
     } catch (e) {
       // A lost response may follow a committed purchase. Keep the same request
       // and payload across routes/reloads until its persisted receipt is read.
-      // Only a refusal the server gave after looking for that receipt ends it:
-      // the 23:50 close, for one, is checked after the receipt, so "closed" means
-      // nothing was bought. A session that ended proves nothing (the purchase
-      // may be stored), so the request waits for the next sign-in.
-      if (preview || refusedByServer(e)) remember(null);
+      // The operator switch is checked before receipt lookup. A pause rejects
+      // a new attempt but cannot settle a purchase from before the pause.
+      if (preview || refusedByServer(e, previous !== null)) remember(null);
       if (mounted.current) setError(e instanceof Error ? e.message : "구매 결과를 확인하지 못했어요. 다시 확인해 주세요.");
       throw e;
     }

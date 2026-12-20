@@ -4,7 +4,7 @@ import { EB_NOTCH, SUBWAY_NOTCHES, SUBWAY_TICK_MS, subwayCourse, subwayErrorLabe
 import { soloHoursText } from "../../shared/solo-hours";
 import type { LedgerEntry, SubwayFinishInput, SubwayFinishResponse, SubwayKind, SubwayRunInput, SubwayState, SubwaySummary, User } from "../../shared/types";
 import { pendingStart } from "../arcade/pending-start";
-import { api, ApiFailure } from "../api";
+import { api, ApiFailure, refusedByServer } from "../api";
 import { PlayShell, QuitDialog, ResultDialog, type RecordStatus } from "../components/PlayShell";
 import { Avatar, Toolbar, useDisplayNameLookup } from "../components/UI";
 import { LaunchDialog } from "../launch-gift";
@@ -49,7 +49,8 @@ function writePending(userId: string, value: SubwayFinishInput | null) {
   try { if (value) localStorage.setItem(pendingKey(userId), JSON.stringify(value)); else localStorage.removeItem(pendingKey(userId)); } catch { /* Memory still holds it. */ }
 }
 /** Answers that mean the run can never be recorded as sent; anything else is retried. */
-const finalRefusal = (error: unknown) => error instanceof ApiFailure && (error.status === 400 || error.status === 403 || error.status === 404 || error.status === 409);
+const finalRefusal = (error: unknown, retrying: boolean) => error instanceof ApiFailure && refusedByServer(error, retrying)
+  && [400, 403, 404, 409].includes(error.status);
 interface Result { runId: string; kind: SubwayKind; errorCm: number; gold: number; status: RecordStatus; message: string }
 
 export function Subway({ user, onBack, demo = false, transact, onSummary, onPreviewChange, onRevealed }: {
@@ -66,7 +67,7 @@ export function Subway({ user, onBack, demo = false, transact, onSummary, onPrev
   const startReceipt = useMemo(() => pendingStart("subway", user.id, demo), [demo, user.id]);
   const [starting, setStarting] = useState(false);
   /** The run being driven right now, held only in memory. */
-  const [playing, setPlaying] = useState<{ attempt: ReturnType<typeof startReceipt.begin>; course: SubwayCourse; effects: SubwaySound } | null>(null);
+  const [playing, setPlaying] = useState<(ReturnType<typeof startReceipt.begin> & { course: SubwayCourse; effects: SubwaySound }) | null>(null);
   useEffect(() => () => playing?.effects.dispose(), [playing]);
   const confirmedRun = useRef<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -93,8 +94,12 @@ export function Subway({ user, onBack, demo = false, transact, onSummary, onPrev
       return { load: () => engine.load(), start: input => engine.start(input), finish: input => engine.finish(input) };
     }
     const write = <T,>(action: () => Promise<T>) => (props.current.transact ?? (next => next()))(action) as Promise<T>;
-    return { load: () => api.subway(), start: input => write(() => api.startSubwayRun(input)), finish: input => write(() => api.finishSubwayRun(input)) };
-  }, [demo, user.username, admin]);
+    return {
+      load: () => api.subway(user.id),
+      start: input => write(() => api.startSubwayRun(input, user.id)),
+      finish: input => write(() => api.finishSubwayRun(input, user.id)),
+    };
+  }, [demo, user.id, user.username, admin]);
   const sourceRef = useRef(source); sourceRef.current = source;
   const apply = useCallback((next: SubwayState) => { setState(next); notify(next); }, [notify]);
 
@@ -111,7 +116,7 @@ export function Subway({ user, onBack, demo = false, transact, onSummary, onPrev
       if (!demo) props.current.onRevealed?.();
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : "기록을 보내지 못했어요.";
-      if (finalRefusal(failure)) {
+      if (finalRefusal(failure, true)) {
         pending.current = null; writePending(user.id, null);
         setResult(current => current && current.runId === input.runId ? { ...current, status: "refused", message } : current);
         setSyncError(message);
@@ -151,19 +156,19 @@ export function Subway({ user, onBack, demo = false, transact, onSummary, onPrev
 
   function start() {
     if (starting || !state) return;
-    const attempt = startReceipt.begin(state);
+    const { attempt, retrying } = startReceipt.begin(state);
     setStarting(true); setLoadError(""); setSyncError(""); setRevealed(false);
     confirmedRun.current = null;
     const course = scheduledCourse(state, attempt.expectedSlot);
     // Unlock audio in the tap itself, before loading the renderer or waiting for the server.
     const effects = createSubwaySound(course.route.underground);
     effects.activate();
-    setPlaying({ attempt, course, effects });
+    setPlaying({ attempt, retrying, course, effects });
   }
-  async function confirmStart(attempt: ReturnType<typeof startReceipt.begin>) {
+  async function confirmStart({ attempt, retrying }: ReturnType<typeof startReceipt.begin>) {
     let next: SubwayState;
     try { next = await source.start(attempt); } catch (error) {
-      if (finalRefusal(error)) startReceipt.clear(attempt.requestId);
+      if (finalRefusal(error, retrying)) startReceipt.clear(attempt.requestId);
       throw error;
     }
     const run = next.current;
@@ -202,7 +207,7 @@ export function Subway({ user, onBack, demo = false, transact, onSummary, onPrev
     <RewardTable />
     <p>연습 모드는 없어요. {state && <>오늘은 한국 시간으로 {state.hours ? soloHoursText(state.hours) : "매시 정각"}에 새 열차가 와요. </>}열차마다 한 번씩 출발할 수 있고, 쓰지 않은 기회는 다음 열차가 오면 사라져요. 역·진입 속도·거리·경사는 열차마다 달라지고 같은 열차는 모두 같은 구간을 달려요. 이 게임은 점수 없이 골드만 받아요. <strong>중간에 나가면 그 운행은 미완료로 끝나고</strong> 골드를 받지 못해요. 다른 앱을 잠깐 봤다 오는 건 괜찮아요(멈춘 자리에서 다시 달려요). 늦게 출발했다면 출발할 때 안내된 다음 열차 시각에서 {graceMs / 60_000}분 안에 마치면 돼요. 밤 11시 50분부터 자정까지는 출발할 수 없어요.</p></details>
     {playing && <SubwayPlay key={playing.attempt.requestId} course={playing.course} effects={playing.effects}
-      onReady={() => confirmStart(playing.attempt)}
+      onReady={() => confirmStart(playing)}
       onStarted={receipt => {
         apply(receipt.state); confirmedRun.current = receipt.runId;
         startReceipt.clear(playing.attempt.requestId); setStarting(false);

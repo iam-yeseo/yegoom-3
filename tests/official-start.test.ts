@@ -74,6 +74,18 @@ describe('official start receipts', () => {
     expect(curling().canRetry(grace)).toBe(false);
   });
 
+  it('keeps the original id when the game is paused before a lost start can be checked', async () => {
+    const source = createArcadePreview('curling', 'min');
+    let calls = 0;
+    await expect(curling().confirm(source.state(), async input => {
+      if (++calls === 1) { await source.start(input); throw lost(); }
+      throw new ApiFailure(409, 'paused', 'GAME_PAUSED');
+    })).rejects.toMatchObject({ code: 'GAME_PAUSED' });
+    const saved = source.state();
+    expect(curling().canRetry(saved)).toBe(true);
+    expect((await curling().confirm(saved, source.start))?.current.id).toBe(saved.current!.id);
+  });
+
   it('keeps an unconfirmed receipt when the user navigates away or the account changes', async () => {
     const source = createArcadePreview('curling', 'min');
     const request = curling();

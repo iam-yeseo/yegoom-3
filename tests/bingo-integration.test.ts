@@ -107,6 +107,30 @@ describe('bingo: opening a game', () => {
       .toMatchObject({ unchanged: true, viewerId: 'siwon' });
   });
 
+  it.each([false, true])('discards a generation interrupted by the operator, already resumed: %s', async resumed => {
+    const input = { requestId: rid('paused'), topic: '과일', lines: 3 };
+    const before = await read();
+    const resume = () => db.prepare("UPDATE game_switches SET enabled = 1, updated_at = ? WHERE game_id = 'bingo'")
+      .bind(new Date(NOW + 2000).toISOString()).run();
+    await rejects(act('min', 'create', input, NOW, async () => {
+      await db.prepare("INSERT INTO game_switches (game_id, enabled, updated_at, updated_by) VALUES ('bingo', 0, ?, 'admin')")
+        .bind(new Date(NOW + 1000).toISOString()).run();
+      if (resumed) await resume();
+      return WORDS;
+    }), 409, 'CHANGED');
+    expect(await db.prepare('SELECT version, ai_claim, ai_request, ai_claim_until FROM bingo_state').first())
+      .toEqual({ version: before.version, ai_claim: null, ai_request: null, ai_claim_until: null });
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM bingo_games').first('n')).toBe(0);
+    if (!resumed) {
+      await rejects(create(), 409, 'CHANGED');
+      expect(made).toHaveLength(0);
+      await resume();
+    }
+    const opened = await create();
+    expect((await create()).bingo.game?.id).toBe(opened.bingo.game!.id);
+    expect(made).toHaveLength(1);
+  });
+
   it('releases failed generation immediately and allows recovery after an abandoned lease', async () => {
     const input = { requestId: rid('retry'), topic: '과일', lines: 3 };
     await rejects(act('min', 'create', input, NOW, noAi), 503, 'AI_UNAVAILABLE');
