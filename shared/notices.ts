@@ -17,6 +17,15 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: '2026-12-20-freethrow-reward',
+    date: '2026-12-20',
+    title: '자유투 5골 보상 차액을 지급했어요',
+    summary: '예전 10구 경기에서 달성한 5골 보상을 당시 기준에 맞춰 정산했어요.',
+    items: [
+      { title: '받을 골드는 100G', body: '10구 경기에서 5골을 넣고 규칙이 바뀐 뒤 50G만 받은 경우, 나머지 50G를 자동으로 지급했어요. 따로 수령할 필요는 없어요.' },
+    ],
+  },
+  {
     id: '2026-12-18-yacht-restart',
     date: '2026-12-18',
     title: '〈야추다이스 싱글〉 망한 판은 처음부터!',

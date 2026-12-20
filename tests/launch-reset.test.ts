@@ -31,8 +31,8 @@ const preserved = ['users', 'sessions', 'd1_migrations', 'claw_config', 'user_ph
   'notifications', 'achievements', 'achievement_scans',
   // The stock market (0015) starts after launch; a launch reset never touches it.
   'stock_state', 'stock_ticks', 'stock_daily', 'stock_events', 'stock_news', 'stock_holdings', 'stock_trades', 'market_holidays', 'ai_usage', 'ai_reservations', 'stock_settings',
-  // Free-throw official sets (0026) are newer than the launch-era reset.
-  'freethrow_sets',
+  // Official sets (0026) and the restored shot history (0058) both survive.
+  'freethrow_sets', 'freethrow_shots',
   // Ranking result snapshots (0027) sit beside their settlement markers.
   'ranking_results',
   // The Christmas gift delivery (0028) is newer than the launch-era reset.
@@ -147,10 +147,10 @@ describe('launch reset in an isolated local D1', () => {
         SELECT token_hash, 'https://push.invalid/device', 'fixture-key', 'fixture-auth' FROM sessions WHERE user_id = 'min'`),
       db.prepare(`INSERT INTO notifications (kind, audience, user_id, actor_id, payload_json, created_at, reference)
         VALUES ('speetto', 'all', NULL, 'min', '{"kind":"speetto","prize":1500}', '2026-11-01T00:00:00Z', 'retained-notification')`),
-      db.prepare("INSERT INTO achievements (user_id, key, period_key, unlocked_at, claimed_at) VALUES ('min', 'welcome', '', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')"),
-      db.prepare("INSERT INTO achievement_scans (user_id, stock_limit_date) VALUES ('min', '2026-10-30')"),
+      db.prepare("INSERT INTO achievements (user_id, key, period_key, unlocked_at, claimed_at, reward_gold) VALUES ('min', 'welcome', '', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z', 50)"),
+      db.prepare("INSERT INTO achievement_scans (user_id, stock_limit_date, stock_limit_date_v2) VALUES ('min', '2026-10-30', '2026-10-29')"),
       db.prepare("INSERT INTO stock_ticks (ticker, at, price) VALUES ('YEGM', 1, 500)"),
-      db.prepare("INSERT INTO stock_daily (ticker, date, open, high, low, close) VALUES ('YEGM', '2026-11-05', 500, 510, 490, 505)"),
+      db.prepare("INSERT INTO stock_daily (ticker, date, open, high, low, close, prev_close) VALUES ('YEGM', '2026-11-05', 500, 510, 490, 505, 495)"),
       db.prepare("INSERT INTO stock_events (id, ticker, kind, effect_bp, apply_at, created_at) VALUES ('retained-event', 'MINJ', 'game', 400, 1, 'x')"),
       db.prepare("INSERT INTO stock_news (id, ticker, kind, publish_at, headline, body, created_at) VALUES ('retained-news', 'YEGM', 'news', 1, '제목', '본문', 'x')"),
       db.prepare("INSERT INTO stock_holdings (user_id, ticker, quantity, cost_basis) VALUES ('min', 'YEGM', 1, 505)"),
@@ -159,6 +159,7 @@ describe('launch reset in an isolated local D1', () => {
       db.prepare("INSERT INTO ai_usage (date, calls, cost_micro_usd) VALUES ('2026-11-05', 1, 1000)"),
       db.prepare("INSERT INTO ai_reservations (id, date, estimate) VALUES ('retained-ai-reservation', '2026-11-05', 30000)"),
       db.prepare("INSERT INTO freethrow_sets (id, user_id, request_id, slot, date, engine, shots, made, created_at) VALUES ('00000000-0000-4000-8000-000000000001', 'min', 'retained-freethrow-request', 164703, '2026-11-07', 1, 1, 0, '2026-11-07T03:00:00Z')"),
+      db.prepare("INSERT INTO freethrow_shots (id, set_id, shot_index, power, aim, made, kind, created_at) VALUES ('retained-shot', '00000000-0000-4000-8000-000000000001', 0, 10, 0, 0, 'short', '2026-11-07T03:00:01Z')"),
       db.prepare("INSERT INTO santa_runs (id, user_id, request_id, slot, date, engine, drops, hits, created_at) VALUES ('00000000-0000-4000-8000-000000000002', 'min', 'retained-santa-request', 41231, '2026-11-10', 1, 1, 0, '2026-11-10T03:00:00Z')"),
       db.prepare("INSERT INTO santa_drops (id, run_id, house_index, release_ms, hit, kind, created_at) VALUES ('retained-drop', '00000000-0000-4000-8000-000000000002', 0, -1, 0, 'pass', '2026-11-10T03:00:01Z')"),
       db.prepare("INSERT INTO subway_runs (id, user_id, request_id, slot, date, engine, created_at) VALUES ('00000000-0000-4000-8000-000000000004', 'min', 'retained-subway-request', 495800, '2026-11-29', 1, '2026-11-29T03:00:00Z')"),
