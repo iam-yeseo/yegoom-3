@@ -228,6 +228,60 @@ test('serverless drawing uses the cyclic next drawer and keeps drawing, fill and
   expect(requests).toEqual([]);
 });
 
+test('coalesced moves follow a shifted canvas and commit as one stroke before the next frame', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(NOW));
+  await page.goto('/#/preview/play/catchmind');
+  await page.getByLabel('캐치마인드 정답', { exact: true }).fill('선인장');
+  await page.getByRole('button', { name: '정답', exact: true }).click();
+  await page.getByRole('button', { name: '다음 그림 그리기', exact: true }).click();
+  const canvas = page.getByLabel('그림 그리는 캔버스', { exact: true });
+  await canvas.scrollIntoViewIfNeeded();
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + box.width * .2, box.y + box.height * .2);
+  await page.mouse.down();
+  await expect(page.locator('.drawing-blocked')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '한 획 되돌리기' })).toBeDisabled();
+  const reads = await canvas.evaluate(element => {
+    const node = element as HTMLCanvasElement;
+    const bounds = node.getBoundingClientRect.bind(node);
+    let count = 0;
+    node.getBoundingClientRect = () => { count++; return bounds(); };
+    const pointer = { bubbles: true, pointerId: 1, pointerType: 'mouse' };
+    function move(points: [number, number][]) {
+      const rect = bounds();
+      const samples = points.map(([x, y]) => ({ clientX: rect.left + x * rect.width, clientY: rect.top + y * rect.height }));
+      const event = new PointerEvent('pointermove', { ...pointer, buttons: 1, ...samples.at(-1) });
+      Object.defineProperty(event, 'getCoalescedEvents', { value: () => samples });
+      count = 0;
+      node.dispatchEvent(event);
+      return count;
+    }
+    // Trace three sides of a square in two batches. Release partway up the fourth
+    // side in the same task, so pointerup must flush the outstanding samples.
+    const first = move([[.4, .2], [.6, .2], [.8, .2], [.8, .4], [.8, .6], [.8, .8]]);
+    node.style.translate = '0 32px';
+    const second = move([[.6, .8], [.4, .8], [.2, .8], [.2, .7], [.2, .6]]);
+    const rect = bounds();
+    node.dispatchEvent(new PointerEvent('pointerup', { ...pointer, clientX: rect.left + .2 * rect.width, clientY: rect.top + .4 * rect.height }));
+    node.style.translate = '';
+    node.getBoundingClientRect = bounds;
+    return [first, second];
+  });
+  await page.mouse.up();
+  expect(reads).toEqual([1, 1]);
+  await expect(page.locator('.drawing-blocked')).toHaveText('정답을 적어 주세요.');
+  const pixels = () => canvas.evaluate(element => {
+    const node = element as HTMLCanvasElement;
+    const context = node.getContext('2d')!;
+    return [[.5, .2], [.8, .5], [.5, .8], [.2, .4], [.5, .5]]
+      .map(([x, y]) => Array.from(context.getImageData(x * node.width, y * node.height, 1, 1).data));
+  });
+  const pen = [94, 106, 138, 255], paper = [255, 253, 248, 255];
+  expect(await pixels()).toEqual([pen, pen, pen, pen, paper]);
+  await page.getByRole('button', { name: '한 획 되돌리기' }).click();
+  await expect.poll(pixels).toEqual([paper, paper, paper, paper, paper]);
+});
+
 test('the administrator preview stays serverless', async ({ page }) => {
   const apiCalls: string[] = [];
   await page.route('**/api/**', route => { apiCalls.push(route.request().url()); return route.abort(); });

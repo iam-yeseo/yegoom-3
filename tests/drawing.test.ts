@@ -7,6 +7,26 @@ function pixels(rows: number[][]): PixelImage {
 const pixel = (image: PixelImage, x: number, y: number) => Array.from(image.data.slice((y * image.width + x) * 4, (y * image.width + x) * 4 + 4));
 const coral: Rgba = [255, 142, 122, 255];
 
+// Independent four-neighbor search for comparison with both fill paths.
+function referenceFill(image: PixelImage, seed: number, color: Rgba, tolerance: number) {
+  const { width, height, data } = image;
+  const source = data.slice(seed * 4, seed * 4 + 4);
+  if (source.every((channel, i) => channel === color[i])) return 0;
+  const region = new Set([seed]);
+  let changed = 0;
+  for (const index of region) {
+    const offset = index * 4;
+    if (source.some((channel, i) => Math.abs(data[offset + i] - channel) > tolerance)) continue;
+    if (color.some((channel, i) => channel !== data[offset + i])) changed++;
+    data.set(color, offset);
+    if (index % width > 0) region.add(index - 1);
+    if (index % width < width - 1) region.add(index + 1);
+    if (index >= width) region.add(index - width);
+    if (index + width < width * height) region.add(index + width);
+  }
+  return changed;
+}
+
 describe("connected scanline fill", () => {
   it("fills only the tapped region, preserving the outline and disconnected equal colors", () => {
     const image = pixels([
@@ -75,4 +95,35 @@ describe("connected scanline fill", () => {
     expect(floodFill(image, 0, 0, coral)).toBe(0);
   });
 
+  it.each([4, 5])("fills a solid RGBA subview at byte offset %i without touching adjacent bytes", offset => {
+    const storage = new Uint8ClampedArray(offset + 24 + 4).fill(99);
+    const data = storage.subarray(offset, offset + 24);
+    for (let i = 0; i < data.length; i += 4) data.set([13, 57, 99, 0], i);
+    const color: Rgba = [42, 108, 203, 77];
+    expect(floodFill({ width: 3, height: 2, data }, 2, 1, color, 0)).toBe(6);
+    expect([...storage]).toEqual([...Array(offset).fill(99), ...Array(6).fill(color).flat(), 99, 99, 99, 99]);
+  });
+
+  it("matches a four-neighbor fill on seeded random flat, mixed and antialiased regions", () => {
+    let state = 42;
+    const random = (limit: number) => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return Math.floor(state / 2 ** 32 * limit);
+    };
+    for (let trial = 0; trial < 100; trial++) {
+      const width = 1 + random(12), height = 1 + random(12), seed = random(width * height);
+      const data = new Uint8ClampedArray(width * height * 4);
+      const base: Rgba = [random(256), random(256), random(256), random(256)];
+      const tolerance = [0, 16, 32, 255][random(4)];
+      for (let i = 0; i < data.length; i += 4) {
+        data.set(base, i);
+        if (trial % 4 && random(2)) data[i + random(4)] = random(256);
+      }
+      const color = random(2) ? base : coral;
+      const expected = { width, height, data: data.slice() };
+      const count = referenceFill(expected, seed, color, tolerance);
+      expect(floodFill({ width, height, data }, seed % width, Math.floor(seed / width), color, tolerance)).toBe(count);
+      expect(data).toEqual(expected.data);
+    }
+  });
 });

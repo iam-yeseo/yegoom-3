@@ -11,11 +11,27 @@ export function floodFill(image: PixelImage, startX: number, startY: number, col
   const red = data[start], green = data[start + 1], blue = data[start + 2], alpha = data[start + 3];
   const [r, g, b, a] = color;
   if (r === red && g === green && b === blue && a === alpha) return 0;
+  // A solid background is one connected region. Compare whole RGBA pixels
+  // before writing anything so even a single outline pixel keeps the scanline path.
+  const area = width * height;
+  if (tolerance >= 0 && data.byteOffset % 4 === 0 && data.length === area * 4) {
+    const pixels = new Uint32Array(data.buffer, data.byteOffset, area);
+    const target = pixels[start / 4];
+    let end = 0;
+    while (end < area && pixels[end] === target) end++;
+    if (end === area) {
+      // Use the byte view for the first pixel to preserve clamping and byte order.
+      data.set(color);
+      pixels.fill(pixels[0], 1);
+      return area;
+    }
+  }
+
   const redLow = red - tolerance, redHigh = red + tolerance;
   const greenLow = green - tolerance, greenHigh = green + tolerance;
   const blueLow = blue - tolerance, blueHigh = blue + tolerance;
   const alphaLow = alpha - tolerance, alphaHigh = alpha + tolerance;
-  const visited = new Uint8Array(width * height);
+  const visited = new Uint8Array(area);
   const matches = (pixel: number) => {
     const offset = pixel * 4;
     return !visited[pixel]

@@ -15,7 +15,9 @@ const inputProtocol = option('--input', 'coalesced');
 if (!['coalesced', 'burst'].includes(inputProtocol)) throw new Error('Expected --input coalesced or burst');
 const fillArtifact = await build({ entryPoints: [resolve(sourceRoot, 'src/drawing.ts')], bundle: true, format: 'esm', write: false });
 const fillModule = new URL('/__catchmind-measured-fill.js', url).href;
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', args: ['--no-sandbox'] });
+// Use the same Playwright-pinned browser (or explicit override) as the UI tests.
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--no-sandbox'] });
+const cpuThrottle = 4;
 try {
   const context = await browser.newContext({ viewport: { width: 390, height: 900 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
   const page = await context.newPage();
@@ -41,7 +43,7 @@ try {
     .filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity)
     .map(animation => animation.finished.catch(() => {}))));
   const cdp = await context.newCDPSession(page);
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpuThrottle });
   const traceEvents = [];
   if (traceOutput) {
     cdp.on('Tracing.dataCollected', chunk => traceEvents.push(...chunk.value));
@@ -50,7 +52,7 @@ try {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await page.evaluate(diagnostic => {
     const counts = { getImageData: 0, putImageData: 0, drawImage: 0, quadraticCurveTo: 0, stroke: 0 };
-    window.__drawingMeasure = { counts, longTasks: [], active: false, expensiveCanvasCalls: [] };
+    window.__drawingMeasure = { counts, active: false, expensiveCanvasCalls: [] };
     for (const method of Object.keys(counts)) {
       const original = CanvasRenderingContext2D.prototype[method];
       CanvasRenderingContext2D.prototype[method] = function (...args) {
@@ -71,54 +73,89 @@ try {
         return Reflect.apply(original, window, args);
       };
     }
-    new PerformanceObserver(list => {
-      for (const entry of list.getEntries()) window.__drawingMeasure.longTasks.push({ startTime: entry.startTime, duration: entry.duration });
-    }).observe({ type: 'longtask', buffered: false });
+    // A browser task includes work outside script execution. Collect both
+    // clocks so we can distinguish a costly handler from a slow compositor.
+    function observe(type) {
+      if (!PerformanceObserver.supportedEntryTypes.includes(type)) throw new Error(`Cannot measure ${type}`);
+      const entries = [];
+      const observer = new PerformanceObserver(list => entries.push(...list.getEntries()));
+      observer.observe({ type, buffered: false });
+      return (start, end) => {
+        entries.push(...observer.takeRecords());
+        observer.disconnect();
+        return entries.filter(entry => entry.startTime >= start && entry.startTime < end);
+      };
+    }
+    window.__drawingMeasure.tasks = observe('longtask');
+    window.__drawingMeasure.frames = observe('long-animation-frame');
   }, Boolean(traceOutput));
   const box = await canvas.boundingBox();
   await page.mouse.move(box.x + box.width * .5, box.y + box.height * .5);
+  // Hardware supplies the sampled coordinates. Prepare the synthetic trajectory
+  // up front so its generation does not compete with drawing the previous frame.
+  await canvas.evaluate((node, protocol) => {
+    const bounds = node.getBoundingClientRect();
+    window.__drawingMeasure.batches = Array.from({ length: 180 }, (_, frame) => {
+      const samples = Array.from({ length: 8 }, (_, sample) => {
+        const index = frame * 8 + sample;
+        return { clientX: bounds.x + bounds.width * (.5 + .4 * Math.sin(index * .031)),
+          clientY: bounds.y + bounds.height * (.5 + .4 * Math.sin(index * .047)) };
+      });
+      const events = (protocol === 'burst' ? samples : [samples.at(-1)]).map(point => {
+        const event = new PointerEvent('pointermove', { bubbles: true, pointerId: 1, pointerType: 'mouse', buttons: 1, ...point });
+        if (protocol === 'coalesced') Object.defineProperty(event, 'getCoalescedEvents', { value: () => samples });
+        return event;
+      });
+      return { events, samples };
+    });
+  }, inputProtocol);
   // Collect startup garbage before either build's measured interval. No GC or
   // task filtering is performed during the stroke itself.
   await cdp.send('HeapProfiler.collectGarbage');
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await page.evaluate(() => { window.__drawingMeasure.active = true; window.__drawingMeasure.start = performance.now(); performance.mark('pr4-stroke-start'); });
-  await page.mouse.down();
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: box.x + box.width * .5, y: box.y + box.height * .5,
+    button: 'left', buttons: 1, clickCount: 1 });
   await page.evaluate(() => { window.__drawingMeasure.pointerDownComplete = performance.now(); performance.mark('pr4-pointerdown-complete'); });
-  const frames = await page.evaluate(async protocol => {
+  const frames = await page.evaluate(async () => {
     const node = document.querySelector('canvas[aria-label="그림 그리는 캔버스"]');
-    const bounds = node.getBoundingClientRect();
     let sampled = 0, dispatched = 0;
     const durations = [];
-    for (let frame = 0; frame < 180; frame++) {
+    for (const { events, samples } of window.__drawingMeasure.batches) {
       await new Promise(requestAnimationFrame);
+      // Dispatch the next input batch in its own task, once per animation frame.
+      // Both the render and input tasks stay inside the observed interval.
+      await scheduler.yield();
       const start = performance.now();
-      const samples = [];
-      for (let sample = 0; sample < 8; sample++) {
-        const index = sampled++;
-        samples.push({ clientX: bounds.x + bounds.width * (.5 + .4 * Math.sin(index * .031)),
-          clientY: bounds.y + bounds.height * (.5 + .4 * Math.sin(index * .047)) });
-      }
-      for (const point of protocol === 'burst' ? samples : [samples[samples.length - 1]]) {
-        const event = new PointerEvent('pointermove', { bubbles: true, pointerId: 1, pointerType: 'mouse', buttons: 1, ...point });
-        // Model the browser's one-per-frame pointermove with coalesced samples.
-        // Both old and new handlers consume getCoalescedEvents(). The burst
-        // mode separately stresses eight independent React events per frame.
-        if (protocol === 'coalesced') Object.defineProperty(event, 'getCoalescedEvents', { value: () => samples });
-        node.dispatchEvent(event); dispatched++;
-      }
+      for (const event of events) { node.dispatchEvent(event); dispatched++; }
+      sampled += samples.length;
       durations.push(performance.now() - start);
     }
-    return { sentPointerMoves: dispatched, sampledPoints: sampled, eventBatchDurations: durations };
-  }, inputProtocol);
-  await page.mouse.up();
+    // Let the last batch paint just like the preceding 179 batches. A separate
+    // functional test also exercises pointerup before a pending frame.
+    await new Promise(requestAnimationFrame);
+    const last = window.__drawingMeasure.batches.at(-1).samples.at(-1);
+    return { sentPointerMoves: dispatched, sampledPoints: sampled, eventBatchDurations: durations,
+      endPoint: { x: last.clientX, y: last.clientY }, lastBatchPainted: performance.now() };
+  });
+  // Synthetic moves do not move Playwright's mouse. Release at the last sample
+  // so the real pointerup does not draw an extra line back to the centre.
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...frames.endPoint, button: 'left', buttons: 0, clickCount: 1 });
+  // Include the React control update following the composite in the measurement.
+  await page.waitForFunction(() => document.querySelector('button.drawing-undo:enabled'));
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const stroke = await page.evaluate(() => {
     const measure = window.__drawingMeasure;
     measure.end = performance.now(); measure.active = false;
-    const tasks = measure.longTasks.filter(task => task.startTime >= measure.start && task.startTime < measure.end);
+    const tasks = measure.tasks(measure.start, measure.end)
+      .map(({ startTime, duration }) => ({ startTime, duration }));
+    const longFrames = measure.frames(measure.start, measure.end).map(frame => ({
+      startTime: frame.startTime, duration: frame.duration, blockingDuration: frame.blockingDuration,
+      scripts: frame.scripts.map(({ invoker, duration }) => ({ invoker, duration })),
+    }));
     performance.mark('pr4-stroke-end');
     return { durationMs: measure.end - measure.start, startTime: measure.start, pointerDownComplete: measure.pointerDownComplete,
-      expensiveCanvasCalls: measure.expensiveCanvasCalls, canvasCalls: measure.counts, longTasks: tasks,
+      expensiveCanvasCalls: measure.expensiveCanvasCalls, canvasCalls: measure.counts, longTasks: tasks, longFrames,
       longTaskCount: tasks.length, longestTaskMs: Math.max(0, ...tasks.map(task => task.duration)) };
   });
   if (traceOutput) {
@@ -145,8 +182,8 @@ try {
     base: document.querySelector('canvas[aria-label="그림 그리는 캔버스"]').getContext('2d').getContextAttributes(),
     overlay: document.querySelector('canvas.drawing-stroke-overlay')?.getContext('2d').getContextAttributes() ?? null,
   }));
-  const result = { measuredOn: '2026-11-04', browser: await browser.version(), cpuThrottle: 4,
-    setup: 'Fonts/images and finite animations settled; startup garbage collected before the measured stroke; no GC or task filtering during the stroke',
+  const result = { measuredOn: new Date().toISOString().slice(0, 10), browser: await browser.version(), cpuThrottle,
+    setup: 'Fonts/images and finite animations settled; input prepared and startup garbage collected before the stroke; separate dispatch task per frame; no GC or task filtering during the stroke',
     sourceRoot, scope: 'Local Chromium, actual serverless DrawingCanvas UI; no remote API calls; module flood fill in same throttled browser',
     inputProtocol, viewport: { width: 390, height: 900 }, contexts, stroke: { ...stroke, ...frames }, fill, apiCalls };
   await writeFile(output, `${JSON.stringify(result, null, 2)}\n`);
