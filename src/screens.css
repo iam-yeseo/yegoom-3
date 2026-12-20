@@ -5,6 +5,9 @@
 /* Catchmind drawing tools and its native-dialog color sheet. */
 .drawing-workspace { display: flex; flex-direction: column; gap: 14px; }
 .drawing-workspace canvas { touch-action: none; }
+/* Keep live ink updates inside the square, independently of the card and tools. */
+.drawing-layers { position: relative; contain: layout paint; }
+.drawing-stroke-overlay { will-change: transform; }
 .drawing-tools { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
 .drawing-tool-row, .drawing-width-row { display: flex; align-items: center; gap: 6px; }
 .drawing-tool-row button, .drawing-width-row button {

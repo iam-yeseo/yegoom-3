@@ -17,6 +17,16 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: '2026-12-21-catchmind-drawing',
+    date: '2026-12-21',
+    title: '캐치마인드에서 더 부드럽게 그려요',
+    summary: '빠르게 선을 긋거나 바탕을 한 번에 칠할 때 기다리는 시간을 줄였어요.',
+    items: [
+      { title: '첫 획', body: '선을 다 긋고 손을 떼면 되돌리기 버튼이 켜져요. 정답을 아직 안 적었다면 안내도 그때 보여요.' },
+      { title: '채우기', body: '빈 그림이나 한 가지 색으로 칠한 바탕을 더 빠르게 채울 수 있어요.' },
+    ],
+  },
+  {
     id: '2026-12-20-freethrow-reward',
     date: '2026-12-20',
     title: '자유투 보상을 정산하고 구매와 도전 기록을 보완했어요',

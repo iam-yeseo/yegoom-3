@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { memo, startTransition, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { CATCHMIND_RULES } from "../../shared/balance";
 import { clamp, hexToRgb, rememberColor, type PaintColor } from "../color";
 import { CANVAS_BACKGROUND, floodFill } from "../drawing";
@@ -75,10 +75,14 @@ export const DrawingCanvas = memo(function DrawingCanvas({ disabled = false, pub
   const busy = disabled || publishing || sending || restoring;
 
   function remember(selected: PaintColor) { setRecentColors(previous => rememberColor(previous, selected.hex)); }
-  function drawingChanged(value: boolean) { drawingPresent.current = value; setHasDrawing(value); }
-  function point(event: { clientX: number; clientY: number }): Point {
-    const node = canvas.current!, rect = node.getBoundingClientRect();
-    return { x: clamp((event.clientX - rect.left) / rect.width) * node.width, y: clamp((event.clientY - rect.top) / rect.height) * node.height };
+  function drawingChanged(value: boolean) {
+    drawingPresent.current = value;
+    setHasDrawing(value);
+    setHistoryLength(history.current.length);
+  }
+  function point(event: { clientX: number; clientY: number }, rect: DOMRect): Point {
+    const side = CATCHMIND_RULES.canvasSide;
+    return { x: clamp((event.clientX - rect.left) / rect.width) * side, y: clamp((event.clientY - rect.top) / rect.height) * side };
   }
   function snapshot(): Snapshot {
     const node = canvas.current!;
@@ -106,7 +110,6 @@ export const DrawingCanvas = memo(function DrawingCanvas({ disabled = false, pub
   function save(previous: Snapshot) {
     if (history.current.length === 10) release(history.current.shift()!);
     history.current.push(previous);
-    setHistoryLength(history.current.length);
   }
   function renderStroke() {
     const current = stroke.current, context = overlay.current?.getContext("2d");
@@ -121,14 +124,17 @@ export const DrawingCanvas = memo(function DrawingCanvas({ disabled = false, pub
     context.beginPath();
     context.moveTo(current.cursor.x, current.cursor.y);
     // Consume only new samples. Earlier segments remain on the opaque overlay.
+    let previous = current.last;
+    let x = current.cursor.x, y = current.cursor.y;
     for (const next of current.pending) {
-      const previous = current.last;
-      const middle = { x: (previous.x + next.x) / 2, y: (previous.y + next.y) / 2 };
-      context.quadraticCurveTo(previous.x, previous.y, middle.x, middle.y);
-      current.last = next;
-      current.cursor = middle;
+      x = (previous.x + next.x) / 2;
+      y = (previous.y + next.y) / 2;
+      context.quadraticCurveTo(previous.x, previous.y, x, y);
+      previous = next;
     }
     context.stroke();
+    current.last = previous;
+    current.cursor = { x, y };
     current.pending.length = 0;
   }
   function scheduleStroke() {
@@ -154,6 +160,12 @@ export const DrawingCanvas = memo(function DrawingCanvas({ disabled = false, pub
       context.drawImage(layer, 0, 0);
       context.restore();
       ink.clearRect(0, 0, layer.width, layer.height);
+      // Keep the bitmap and history refs current immediately. Let React render
+      // the controls and missing-word hint separately from the canvas composite.
+      startTransition(() => {
+        drawingChanged(true);
+        if (current.tool === "pen") remember(current.color);
+      });
     }
     stroke.current = null;
     if (node?.hasPointerCapture(current.pointerId)) node.releasePointerCapture(current.pointerId);
@@ -180,7 +192,7 @@ export const DrawingCanvas = memo(function DrawingCanvas({ disabled = false, pub
   function down(event: PointerEvent<HTMLCanvasElement>) {
     if (busy || event.button !== 0 || stroke.current) return;
     const node = canvas.current!, context = node.getContext("2d")!;
-    const p = point(event);
+    const p = point(event, node.getBoundingClientRect());
     setError("");
     if (tool === "fill") {
       // Only bucket fill reads pixels, using its own CPU-friendly surface.
@@ -202,7 +214,6 @@ export const DrawingCanvas = memo(function DrawingCanvas({ disabled = false, pub
     }
     save(snapshot());
     const layer = overlay.current!, ink = layer.getContext("2d")!;
-    ink.clearRect(0, 0, layer.width, layer.height);
     ink.lineCap = "round";
     ink.lineJoin = "round";
     ink.lineWidth = [6, 12, 24][size] * (tool === "eraser" ? 2.5 : 1);
@@ -210,14 +221,17 @@ export const DrawingCanvas = memo(function DrawingCanvas({ disabled = false, pub
     event.currentTarget.setPointerCapture(event.pointerId);
     stroke.current = { pointerId: event.pointerId, pending: [], last: p, cursor: p, started: false, tool, color, width: ink.lineWidth };
     scheduleStroke();
-    drawingChanged(true);
-    if (tool === "pen") remember(color);
   }
   function move(event: PointerEvent<HTMLCanvasElement>) {
     const current = stroke.current;
     if (current?.pointerId !== event.pointerId) return;
-    const events = event.nativeEvent.getCoalescedEvents?.() ?? [];
-    for (const sample of events.length ? events : [event.nativeEvent]) current.pending.push(point(sample));
+    // A batch shares one layout snapshot. Re-read on the next event in case
+    // the page scrolled or the canvas resized during the stroke.
+    const rect = event.currentTarget.getBoundingClientRect();
+    const events = event.nativeEvent.getCoalescedEvents?.();
+    if (events?.length) {
+      for (const sample of events) current.pending.push(point(sample, rect));
+    } else current.pending.push(point(event.nativeEvent, rect));
     scheduleStroke();
   }
   async function undo() {
@@ -261,7 +275,7 @@ export const DrawingCanvas = memo(function DrawingCanvas({ disabled = false, pub
   }
 
   return <div className="drawing-workspace">
-    <div className="pg-card pg-canvas-card"><div style={{ position: "relative" }}><canvas width={CATCHMIND_RULES.canvasSide} height={CATCHMIND_RULES.canvasSide} ref={canvas} data-notouchfx
+    <div className="pg-card pg-canvas-card"><div className="drawing-layers"><canvas width={CATCHMIND_RULES.canvasSide} height={CATCHMIND_RULES.canvasSide} ref={canvas} data-notouchfx
       aria-label="그림 그리는 캔버스" aria-disabled={busy} onPointerDown={down} onPointerMove={move}
       onPointerUp={event => { if (stroke.current?.pointerId === event.pointerId) { move(event); stop(); } }}
       onPointerCancel={event => { if (stroke.current?.pointerId === event.pointerId) stop(); }} onLostPointerCapture={stop} />
