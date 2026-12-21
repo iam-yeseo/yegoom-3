@@ -18,6 +18,13 @@ export async function maintainDatabase(db: D1Database, now: Date): Promise<void>
       SELECT token_hash FROM sessions WHERE expires_at <= ? ORDER BY expires_at LIMIT ?
     )`).bind(now.getTime(), MAINTENANCE_RULES.deleteLimit),
     expiredLoginAttempts(db, now),
+    // Abandoned browser sessions need not live forever. Personal bests are permanent.
+    db.prepare(`DELETE FROM escape_runs WHERE rowid IN (
+      SELECT rowid FROM escape_runs WHERE updated_at < ? ORDER BY updated_at LIMIT ?
+    )`).bind(Date.parse(cutoff), MAINTENANCE_RULES.deleteLimit),
+    db.prepare(`DELETE FROM escape_episode_runs WHERE rowid IN (
+      SELECT rowid FROM escape_episode_runs WHERE updated_at < ? ORDER BY updated_at LIMIT ?
+    )`).bind(Date.parse(cutoff), MAINTENANCE_RULES.deleteLimit),
     // Guesses reference their request IDs, so keep those receipts permanently.
     // Current/draft/open rounds also retain replay protection even after 30 days.
     db.prepare(`DELETE FROM catchmind_requests WHERE id IN (

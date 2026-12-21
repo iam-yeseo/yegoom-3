@@ -17,6 +17,7 @@ import { FreeThrowError, finishFreeThrowSet, getFreeThrowState, getFreeThrowSumm
 import { SantaError, finishSantaRun, getSantaState, getSantaSummary, startSantaRun } from './santa';
 import { SubwayError, finishSubwayRun, getSubwayState, getSubwaySummary, startSubwayRun } from './subway';
 import { MysteryError, actMystery, getMysterySeason, getMysteryState, keepMystery, startMysteryRun } from './mystery';
+import { EscapeError, playEscape } from './escape';
 import { ArcadeError, finishArcadeSet, getArcadeState, getArcadeSummaries, startArcadeSet } from './arcade';
 import { BingoError, bingoRoute, readAdminBingoConfig, readBingoSummary, saveAdminBingoConfig } from './bingo';
 import { openaiBingoWords } from './bingo-ai';
@@ -659,6 +660,16 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
   const now = new Date();
   if (!['GET', 'HEAD'].includes(request.method)) requireSameOrigin(request);
   if (url.pathname === '/api/health' && request.method === 'GET') return json({ ok: true });
+  // A public game never reads an arcade session or accepts a client-selected audience.
+  if (url.pathname === '/api/escape/public') {
+    const input = await escapeInput(request);
+    const guest = /(?:^|;\s*)escape_guest=([a-f0-9]{64})(?:;|$)/.exec(request.headers.get('Cookie') ?? '')?.[1];
+    if (input && !guest) throw new HttpError(409, 'NO_GUEST', '쿠키를 허용한 뒤 페이지를 새로고침해 주세요.');
+    const token = guest ?? randomToken();
+    const result = await playEscape(env.DB, { audience: 'public', owner: await hashToken(token) }, input, Date.now(), url.searchParams.get('episode'));
+    return json(result, 200, guest ? undefined : { 'Set-Cookie':
+      `escape_guest=${token}; Path=/api/escape; HttpOnly; SameSite=Strict; Max-Age=31536000${url.protocol === 'https:' ? '; Secure' : ''}` });
+  }
   if (url.pathname === '/api/auth/login' && request.method === 'POST') return login(request, env, now);
   if (url.pathname === '/api/auth/logout' && request.method === 'POST') {
     const token = sessionToken(request);
@@ -668,11 +679,16 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
   const user = await requireUser(request, env, now.getTime());
   const expectedUserId = request.headers.get('X-Expected-User-Id');
   const needsAccount = (request.method === 'POST' && (
-    url.pathname.startsWith('/api/shop/') || url.pathname.startsWith('/api/me/nickname-tag/') || url.pathname === '/api/mystery/runs' || url.pathname === '/api/vault/enter' || url.pathname === '/api/bungeo'
+    url.pathname.startsWith('/api/shop/') || url.pathname.startsWith('/api/me/nickname-tag/') || url.pathname === '/api/mystery/runs' || url.pathname === '/api/escape/arcade' || url.pathname === '/api/vault/enter' || url.pathname === '/api/bungeo'
   )) || (request.method === 'PUT' && url.pathname === '/api/me/nickname-tag');
   const action = pushAction(url.pathname);
   if ((needsAccount || action || expectedUserId !== null) && expectedUserId !== user.id) {
     throw new HttpError(409, 'ACCOUNT_CHANGED', '현재 로그인한 계정을 확인하려면 화면을 새로고침해 주세요.');
+  }
+  if (url.pathname === '/api/escape/arcade') {
+    const input = await escapeInput(request);
+    return json(await playEscape(env.DB, { audience: 'arcade', owner: user.id, displayName: user.display_name,
+      admin: user.role === 'admin' }, input, Date.now(), url.searchParams.get('episode')));
   }
   if (action) {
     if (request.method !== (action === 'read' ? 'GET' : 'POST')) throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
@@ -698,6 +714,11 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
     context.waitUntil(dispatchPush(env));
   }
   return response;
+}
+function escapeInput(request: Request) {
+  if (request.method === 'GET') return null;
+  if (request.method === 'POST') return body(request, 1024);
+  throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
 }
 async function authenticatedApi(request: Request, env: Env, url: URL, user: UserRow, now: Date): Promise<Response> {
   if (url.pathname === '/api/admin' || url.pathname.startsWith('/api/admin/')) {
@@ -1141,7 +1162,7 @@ export default {
     if (path !== '/api' && !path.startsWith('/api/')) return env.ASSETS.fetch(request);
     try { return await api(request, env, context); }
     catch (error) {
-      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof GameSwitchError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof ArcadeError || error instanceof BingoError || error instanceof BungeoError || error instanceof YachtError || error instanceof VaultError || error instanceof ToiletError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': '900' } : undefined);
+      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof GameSwitchError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof EscapeError || error instanceof ArcadeError || error instanceof BingoError || error instanceof BungeoError || error instanceof YachtError || error instanceof VaultError || error instanceof ToiletError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': '900' } : undefined);
       console.error('API request failed', error instanceof Error ? error.name : 'UnknownError');
       return json({ error: { code: 'INTERNAL_ERROR', message: '잠시 문제가 생겼어요. 다시 시도해 주세요.' } }, 500);
     }

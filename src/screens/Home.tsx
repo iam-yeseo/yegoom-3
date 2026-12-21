@@ -1,3 +1,4 @@
+import { switchGameName } from "../../shared/game-switches";
 import type { YachtSummary } from "../../shared/yacht";
 import { vaultClosingTime, type VaultSummary } from "../../shared/vault";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
@@ -335,6 +336,11 @@ export function freeThrowTileText(summary: FreeThrowSummary): string {
 }
 const yachtSingleTileText = (isAdmin: boolean) => isAdmin ? "플레이어 리더보드" : `매일 첫 굴림 ${YACHT_RULES.singleGold}G`;
 
+const escapeTile = {
+  id: "escape", name: switchGameName("escape"), icon: "moon", sub: "시즌 1 · 총 10편",
+  image: { src: "/escape/art/chest.webp", tint: "#F6E7CB" },
+} as const;
+
 /** The solo games one per line, for the operator's game list. Same order, names and status lines as the tiles. */
 export function useSoloRows({ claw, freethrow, santa, subway, arcade, mystery = false, gamesOff = [] }: {
   gamesOff?: readonly string[]; claw: ClawSummary; freethrow: FreeThrowSummary; santa: SantaSummary; subway: SubwaySummary;
@@ -348,6 +354,7 @@ export function useSoloRows({ claw, freethrow, santa, subway, arcade, mystery = 
     ...(santaPhase === "ended" ? [] : [{ id: "santa", name: "산타 선물 배달", icon: "bunny" as const, image: { src: "/santa/tile.webp", tint: "#FFE3DE" },
       sub: santaTileText(santa, santaPhase), ...(santaPhase === "play" || !santa.isAdmin ? {} : { path: undefined }) }]),
     { id: "subway", name: "초속 0cm", icon: "manta" as const, image: { src: SUBWAY_ART.tile ?? artSrc("manta"), tint: "#DCE9F7" }, sub: subwayTileText(subway) },
+    escapeTile,
     ...(mystery ? [{ id: "mystery", name: "예굼탐정단", icon: "moon" as const, image: { src: "/mystery/tile.webp", tint: "#F6E7CB" }, sub: "시즌 1~3 · 추리 방탈출" }] : []),
     { id: "claw", name: "캐릭터 뽑기", icon: "cat" as const, image: { src: artSrc("cat"), tint: "#FFF4CC" },
       sub: claw.isAdmin ? "무제한 플레이 · 보상 없음" : `코인 ${claw.coins}개 · ${formatTime(new Date(claw.nextGrantAt).toISOString())} 충전` },
@@ -401,6 +408,15 @@ export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, m
           <span className="solo-text">
             <strong>초속 0cm</strong>
             <small>{line("subway", subwayTileText(subway))}</small>
+          </span>
+        </button>
+        <button className={tile(escapeTile.id)} onClick={() => go("/play/escape")}>
+          <span className="solo-icon" style={{ background: escapeTile.image.tint }}>
+            <img className="character" src={escapeTile.image.src} alt="" />
+          </span>
+          <span className="solo-text">
+            <strong>{escapeTile.name}</strong>
+            <small>{line(escapeTile.id, escapeTile.sub)}</small>
           </span>
         </button>
         {mystery && <button className={tile("mystery")} onClick={() => go("/play/mystery")}>

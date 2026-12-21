@@ -348,7 +348,7 @@ describe('Worker and D1 integration', () => {
     const method = options.method ?? 'GET';
     const headers: Record<string, string> = {};
     if (options.cookie) headers.cookie = options.cookie;
-    const fixtureActor = method !== 'GET' && (/^\/api\/(?:shop\/|me\/nickname-tag|mystery\/runs$)/.test(path)) && options.cookie
+    const fixtureActor = method !== 'GET' && (/^\/api\/(?:shop\/|me\/nickname-tag|mystery\/runs$|escape\/arcade(?:\?|$))/.test(path)) && options.cookie
       ? fixtureActors.get(options.cookie) : undefined;
     const owner = options.expectedUserId === undefined ? fixtureActor : options.expectedUserId;
     if (owner != null) headers['X-Expected-User-Id'] = owner;
@@ -429,18 +429,19 @@ describe('Worker and D1 integration', () => {
   // idempotent retry and forced rollback test, rather than only synthetic writes.
   afterEach(async () => { if (db) await expectBalanced(); });
 
-  it('requires the displayed account for shop writes and detective starts, including older clients', async () => {
+  it('requires the displayed account for shop writes and escape starts, including older clients', async () => {
     const { cookie, user } = await login('min');
-    const start = { episodeId: 'ep01', requestId: 'account-bound-start-012345' };
+    const start = { type: 'start', id: null, revision: 0 };
+    const detective = { episodeId: 'ep01', requestId: 'account-bound-start-012345' };
     const purchase = { numbers: [1, 2, 3, 4, 5], requestId: 'account-bound-purchase-012345', payment: 'free' };
     const writes = [
       ...['kuji', 'lotto', 'speetto', 'speetto/reveal', 'slot', 'tag'].map(kind => [`/api/shop/${kind}`, 'POST']),
       ['/api/me/nickname-tag', 'PUT'], ['/api/me/nickname-tag/discard', 'POST'], ['/api/me/nickname-tag/evolve', 'POST'],
-      ['/api/mystery/runs', 'POST'],
+      ['/api/mystery/runs', 'POST'], ['/api/escape/arcade', 'POST'],
     ];
     for (const [path, method] of writes) {
       for (const expectedUserId of [null, 'siwon']) {
-        const response = await request(path, { method, cookie, expectedUserId, body: path.endsWith('/runs') ? start : purchase });
+        const response = await request(path, { method, cookie, expectedUserId, body: path.endsWith('/runs') ? detective : path.endsWith('/arcade') ? start : purchase });
         expect(response.status, path).toBe(409);
         expect(await response.json()).toMatchObject({ error: { code: 'ACCOUNT_CHANGED' } });
       }
@@ -450,7 +451,39 @@ describe('Worker and D1 integration', () => {
     expect(await db.prepare('SELECT COUNT(*) AS n FROM mystery_runs').first('n')).toBe(0);
     expect((await request('/api/shop/lotto', { method: 'POST', cookie, expectedUserId: user.id, body: purchase })).status).toBe(200);
     expect((await request('/api/me/nickname-tag', { method: 'PUT', cookie, expectedUserId: user.id, body: { tagId: null } })).status).toBe(200);
-    expect((await request('/api/mystery/runs', { method: 'POST', cookie, expectedUserId: user.id, body: start })).status).toBe(200);
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM escape_runs').first('n')).toBe(0);
+    expect((await request('/api/escape/arcade', { method: 'POST', cookie, expectedUserId: user.id, body: start })).status).toBe(200);
+    expect((await request('/api/mystery/runs', { method: 'POST', cookie, expectedUserId: user.id, body: detective })).status).toBe(200);
+  });
+
+  it('keeps the guest pilot independent of the arcade session and the private cast', async () => {
+    const { cookie, user } = await login('min');
+    const publicPath = '/api/escape/public', arcadePath = '/api/escape/arcade';
+    const lobby = await request(publicPath, { cookie });
+    const guest = lobby.headers.get('set-cookie')!.split(';')[0]!;
+    expect(guest).toMatch(/^escape_guest=/);
+    expect(await lobby.json()).toMatchObject({ names: ['하린', '준호', '다온'], top: [] });
+    expect((await request(arcadePath, { cookie: guest })).status).toBe(401);
+    const body = { type: 'start', id: null, revision: 0, name: '방문자', audience: 'arcade' };
+    expect((await request(publicPath, { method: 'POST', cookie: guest, body, origin: null })).status).toBe(403);
+    expect((await request(publicPath, { method: 'POST', cookie, body })).status).toBe(409);
+    expect((await request(publicPath, { method: 'POST', cookie: guest, body })).status).toBe(200);
+    expect(await (await request(arcadePath, { cookie })).json()).toMatchObject({ names: ['시원', '민지', '예서'], run: null });
+    expect(await (await request(publicPath, { cookie: guest })).json()).toMatchObject({ run: { name: '방문자' } });
+    const third = publicPath + '?episode=3';
+    expect(await (await request(third, { cookie: guest })).json()).toMatchObject({ run: null, progress: { 1: { active: true } } });
+    expect((await request(third, { method: 'POST', cookie: guest, body: { ...body, name: '새방문자' } })).status).toBe(200);
+    const locked = arcadePath + '?episode=3';
+    expect(await (await request(locked, { cookie })).json()).toMatchObject({
+      names: ['시원', '민지', '예서'], run: null, unlockedThrough: 1, canPlay: false,
+    });
+    const skipped = await request(locked, { method: 'POST', cookie, expectedUserId: user.id, body: { ...body, audience: 'public', season: 1 } });
+    expect(skipped.status).toBe(403);
+    expect(await skipped.json()).toMatchObject({ error: { code: 'EPISODE_LOCKED' } });
+    expect(await (await request(publicPath, { cookie: guest })).json()).toMatchObject({
+      run: { name: '방문자' }, progress: { 1: { active: true }, 3: { active: true } },
+    });
+    expect((await request(publicPath + '?episode=11', { cookie: guest })).status).toBe(404);
   });
 
   it('keeps a vault choice bound to the displayed account and private on both the home and game routes', async () => {
@@ -763,7 +796,8 @@ describe('Worker and D1 integration', () => {
       expect((await db.prepare('SELECT reference FROM notifications').all()).results.map(row => row.reference)).toEqual(['recent-notice']);
       const observed = measuredDatabase(db, now.getTime());
       await maintainDatabase(observed.binding, now);
-      expect(observed.queries).toHaveLength(6);
+      expect(observed.queries).toHaveLength(8);
+      expect(observed.queries.filter(query => query.sql.includes('DELETE FROM escape_'))).toHaveLength(2);
       expect(observed.queries.every(query => query.rowsWritten === 0)).toBe(true);
     });
   });

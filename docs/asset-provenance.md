@@ -341,3 +341,7 @@ sh scripts/prepare-mystery-s3.sh ../generated_images/mystery-s3
 `public/vault/`의 일반·황금·잠긴 금고와 너구리의 두 표정은 Codex 내장 이미지 생성 도구로 만든 투명 PNG를 WebP로 변환했다. 목록 아이콘은 웃는 너구리를 축소했다. [그림별 프롬프트와 해상도](vault-image-prompts.md)에 원본과 변환 내역을 기록했다.
 
 배경음악 〈살금살금 예굼은행〉과 효과음 7개는 ElevenLabs로 생성했다. [게임 음원 출처](sound-sources.md)에 용도와 편집 방법을 기록했다.
+
+## 방탈출 시즌 1 EP.01~10 (2026-12-21)
+
+시즌 1에서 직접 생성한 WebP 109장과 ElevenLabs MP3 26개를 사용한다. 첫 네 편에 쓰던 WebP 78장, MP3 17개에 표지 6장, 방 9장, 아이콘 16장, 배경음 6개, 장치 효과음 3개를 더했다. [원화 구도와 음원 생성 기록](escape-image-prompts.md)에 각 파일의 출처와 처리 방법을 적었다.
