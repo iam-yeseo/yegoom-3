@@ -989,6 +989,14 @@ export default function App() {
   else if (!demo && !data)
     content = (
       <>
+        {bootError && (
+          <div className="bootstrap-error">
+            <p role="alert">{bootError}</p>
+            <button className="text-button" onClick={() => void refresh()}>
+              다시 연결하기
+            </button>
+          </div>
+        )}
         <Login
           online={online}
           onLogin={(username, password) =>
@@ -1004,14 +1012,6 @@ export default function App() {
             )
           }
         />
-        {bootError && (
-          <div className="bootstrap-error">
-            <p role="alert">{bootError}</p>
-            <button className="text-button" onClick={() => void refresh()}>
-              다시 연결하기
-            </button>
-          </div>
-        )}
       </>
     );
   else if (!view || !me) content = null;

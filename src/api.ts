@@ -256,7 +256,20 @@ export const api = {
   history: (id: GameId) => request<HistoryResponse>(`/games/${id}/history`),
   wake: (roundDate: string, owner: string) => accountRequest<GameResponse>(owner, "/games/wake/wake", { method: "POST", body: JSON.stringify({ roundDate }) }),
   bootstrapSummary: (owner: string) => request<BootstrapSummary | BootstrapResponse>("/bootstrap", { headers: { "X-Bootstrap-Summary-For": owner } }),
-  bootstrap: () => request<BootstrapResponse>("/bootstrap"),
+  async bootstrap() {
+    // A suspended iOS connection can stall before the headers or while reading JSON.
+    // Bound only this read. Other requests, especially purchases, have their own lifecycle.
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    try {
+      return await request<BootstrapResponse>("/bootstrap", { signal: controller.signal });
+    } catch (error) {
+      if (controller.signal.aborted) throw new ApiFailure(0, "연결이 늦어지고 있어요. 다시 연결해 주세요.");
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
+  },
   achievements: (owner: string) => accountRequest<AchievementsResponse>(owner, "/achievements"),
   claimAchievement: (owner: string, input: AchievementClaimInput) => accountRequest<AchievementsResponse>(owner, "/achievements/claim", { method: "POST", body: JSON.stringify(input) }),
   achievementEvent: (owner: string, input: AchievementEventInput) => accountRequest<AchievementsResponse>(owner, "/achievements/events", { method: "POST", body: JSON.stringify(input) }),
