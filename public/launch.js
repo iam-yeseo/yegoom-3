@@ -65,8 +65,11 @@
     recovery.classList.add('show');
   }
 
+  // The edge can append a module for analytics. A blocked optional script
+  // must not interrupt a healthy boot or the account request already in flight.
+  const entry = document.querySelector('script[type="module"][src^="/assets/index-"]');
   function moduleFailed(event) {
-    if (event.target instanceof HTMLScriptElement && event.target.type === 'module') recover();
+    if (entry && event.target === entry) recover();
   }
   const observer = new MutationObserver(started);
   observer.observe(root, { childList: true });
