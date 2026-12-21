@@ -77,7 +77,13 @@ test('arcade requires login, resumes on another device and pays no gold', async 
   await page.setViewportSize({ width: 1366, height: 768 });
   expect((await page.request.get(api)).status()).toBe(401);
   await previousRelease(page);
-  await login(page, 'siwon');
+  await page.setExtraHTTPHeaders({ 'CF-Connecting-IP': '192.0.2.61' });
+  await page.goto(path);
+  await page.locator('input[name=username]').fill('siwon');
+  await page.locator('input[name=password]').fill('e2e-only-password-2026');
+  await button(page, '예굼방 들어가기').click();
+  await expect(page.locator('.eg .game-toolbar h1')).toHaveText('예굼방탈출');
+  await expect(page).toHaveURL(/#\/play\/escape$/);
   const gold = async () => (await (await page.request.get('/api/bootstrap')).json()).user.gold;
   const before = await gold();
   await page.goto('/#/games');

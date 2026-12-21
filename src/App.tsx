@@ -999,7 +999,7 @@ export default function App() {
               },
               (next) => {
                 applyBootstrap(next);
-                navigate("/");
+                if (path !== "/play/escape") navigate("/");
               },
             )
           }
