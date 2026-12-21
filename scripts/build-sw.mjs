@@ -100,6 +100,8 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname === '/api' || url.pathname.startsWith('/api/')) return;
   if (request.mode === 'navigate') {
+    // The standalone game needs its server. Never substitute the arcade login page.
+    if (url.pathname === '/escape' || url.pathname.startsWith('/escape/')) return;
     event.respondWith(fetch(request).catch(() => caches.open(CACHE).then(cache => cache.match('/')).then(response => response || Response.error())));
   } else if (known(url.pathname) && url.pathname !== '/') {
     event.respondWith(asset(request, url.pathname));

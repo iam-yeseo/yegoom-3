@@ -99,6 +99,7 @@ const Penalty = lazyScreen(() => import("./screens/Penalty").then(module => ({ d
 const FreeThrow = lazyScreen(() => import("./screens/FreeThrow").then(module => ({ default: module.FreeThrow })));
 const Santa = lazyScreen(() => import("./screens/Santa").then(module => ({ default: module.Santa })));
 const Subway = lazyScreen(() => import("./screens/Subway").then(module => ({ default: module.Subway })));
+const EscapeGame = lazyScreen(() => import("./escape/EscapeGame"));
 const Mystery = lazyScreen(() => import("./screens/Mystery").then(module => ({ default: module.Mystery })));
 const StockMarket = lazyScreen(() => import("./screens/Stock").then(module => ({ default: module.StockMarket })));
 const StockDetail = lazyScreen(() => import("./screens/Stock").then(module => ({ default: module.StockDetail })));
@@ -998,7 +999,7 @@ export default function App() {
               },
               (next) => {
                 applyBootstrap(next);
-                navigate("/");
+                if (path !== "/play/escape") navigate("/");
               },
             )
           }
@@ -1031,6 +1032,8 @@ export default function App() {
   else if (play === "subway") content = <Subway key={me.id} user={me} demo={demo} onBack={home} transact={transactFreeThrow} onRevealed={() => void refresh()}
     onSummary={subway => setData(current => current?.user.id === me.id ? { ...current, subway } : current)}
     onPreviewChange={(summary, gold, ledger) => setPreviewSubway({ summary, gold, ledger })} />;
+  else if (play === "escape") content = <EscapeGame key={demo ? "public" : me.id}
+    account={demo ? undefined : me.id} gameTitle={demo ? undefined : switchGameName("escape")} onBack={home} />;
   // Saves are kept per player, and the preview's apart from them all.
   else if (play === "mystery") content = <Mystery key={demo ? "preview" : me.id} ownerKey={demo ? "preview" : me.id} demo={demo}
     viewer={{ username: me.username, displayName: me.displayName }} onBack={home} onRewarded={() => void refresh()} />;

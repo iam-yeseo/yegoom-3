@@ -10,6 +10,7 @@ export const SWITCH_GAMES = [
   { id: 'bungeo', name: '[실험실] 붕어빵 타이쿤' },
   { id: 'santa', name: '산타 선물 배달' },
   { id: 'subway', name: '초속 0cm' },
+  { id: 'escape', name: '예굼방탈출' },
   { id: 'mystery', name: '예굼탐정단' },
   { id: 'claw', name: '캐릭터 뽑기' },
   { id: 'freethrow', name: '자유투 익스트림' },

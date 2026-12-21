@@ -43,6 +43,7 @@ const preserved = ['users', 'sessions', 'd1_migrations', 'claw_config', 'user_ph
   'toilet_rounds', 'subway_runs',
   // 예굼탐정단 runs and first-clear records (0039).
   'mystery_runs', 'mystery_progress', 'mystery_start_receipts',
+  'escape_runs', 'escape_bests', 'escape_episode_runs', 'escape_episode_bests',
   // 금고 털기 rounds and sealed choices (0046).
   'vault_rounds', 'vault_entries',
   // The operator's game on/off switches (0047).
@@ -177,6 +178,10 @@ describe('launch reset in an isolated local D1', () => {
       db.prepare("INSERT INTO mystery_runs (user_id, episode_id, run_id, content_version, state_json, start_request_id, started_at, updated_at) VALUES ('min', 'ep01', '00000000-0000-4000-8000-000000000005', '2026-11-30.1', '{}', 'retained-mystery-request', '2026-11-30T03:00:00Z', '2026-11-30T03:00:00Z')"),
       db.prepare("INSERT INTO mystery_start_receipts (user_id, episode_id, request_id, run_id) SELECT user_id, episode_id, start_request_id, run_id FROM mystery_runs"),
       db.prepare("INSERT INTO mystery_progress (user_id, episode_id, first_started_at) VALUES ('min', 'ep01', '2026-11-30T03:00:00Z')"),
+      db.prepare("INSERT INTO escape_episode_runs VALUES (2, 'arcade', 'min', 'garden', 1, '{}', 1000)"),
+      db.prepare("INSERT INTO escape_episode_bests VALUES (2, 'arcade', 'min', 'min', 1000, 0, 2000)"),
+      db.prepare("INSERT INTO escape_runs VALUES ('arcade', 'min', 'pilot', 1, '{}', 1000)"),
+      db.prepare("INSERT INTO escape_bests VALUES ('arcade', 'min', 'min', 1000, 0, 2000)"),
     ]);
   });
   afterAll(async () => { await worker?.dispose(); });

@@ -36,5 +36,6 @@ export default defineConfig({
       },
     },
   },
-  build: { outDir: 'dist', manifest: true, sourcemap: false },
+  build: { outDir: 'dist', manifest: true, sourcemap: false,
+    rollupOptions: { input: ['index.html', 'escape/index.html'] } },
 });
