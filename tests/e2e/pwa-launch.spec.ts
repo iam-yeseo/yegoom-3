@@ -35,6 +35,27 @@ test.describe('home screen launch', () => {
     });
   });
 
+  test('a blocked optional module never reloads a healthy entry', async ({ page }) => {
+    const documents: string[] = [];
+    page.on('request', request => {
+      if (request.isNavigationRequest()) documents.push(request.url());
+    });
+    // The deployed document can include a cross-origin module added at the edge.
+    // Keep the real script policy and exercise the resulting error during startup.
+    await page.route('https://metrics.invalid/**', route => route.abort());
+    await page.route(url => url.pathname === '/', async route => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace('<script type="module"',
+        '<script type="module" src="https://metrics.invalid/optional.js"></script><script type="module"');
+      await route.fulfill({ response, body });
+    });
+    await page.goto('/#/play/escape', { waitUntil: 'commit' });
+    await expect(page.locator('.login-form')).toBeVisible();
+    await expect(page.locator('#splash')).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/play\/escape$/);
+    expect(documents).toHaveLength(1);
+  });
+
   test('retries a stale module only once, preserves the deep link and offers a manual retry', async ({ page }) => {
     let broken = true;
     let attempts = 0;
