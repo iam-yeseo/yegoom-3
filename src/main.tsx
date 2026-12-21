@@ -28,5 +28,6 @@ if (splash) {
     splash.classList.add("hide");
     setTimeout(() => splash.remove(), 400);
   };
-  requestAnimationFrame(() => setTimeout(hide, Math.max(0, 900 - performance.now())));
+  // WebKit can suspend animation frames while resuming a home-screen app.
+  setTimeout(hide, Math.max(0, 900 - performance.now()));
 }

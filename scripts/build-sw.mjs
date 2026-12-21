@@ -25,7 +25,7 @@ function moduleFiles(entry) {
   visit(entry);
   return [...files];
 }
-const shell = new Set(['/', '/splash.js', '/register-sw.js', '/manifest.webmanifest', ...moduleFiles('index.html')]);
+const shell = new Set(['/', '/launch.js', '/register-sw.js', '/manifest.webmanifest', ...moduleFiles('index.html')]);
 const entries = {}, entryFiles = {};
 const chunks = Object.entries(manifest).filter(([, chunk]) => chunk.isEntry || chunk.isDynamicEntry);
 for (const [key, chunk] of chunks) {
@@ -52,6 +52,16 @@ const entries = ${JSON.stringify(entries)};
 const entryFiles = ${JSON.stringify(entryFiles)};
 const revisionPath = '/.yegoom-cache-revisions';
 const known = path => Object.hasOwn(revisions, path);
+// A missing file in an earlier deployment could return the SPA document with status 200.
+// Never copy that fallback under a script or stylesheet name, even from an old cache.
+function usable(path, response) {
+  if (!response || !response.ok || response.redirected) return false;
+  const type = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (path.endsWith('.js')) return type === 'application/javascript' || type === 'text/javascript';
+  if (path.endsWith('.css')) return type === 'text/css';
+  if (path === '/' || path.endsWith('.html')) return type === 'text/html';
+  return type !== 'text/html';
+}
 async function install() {
   const cache = await caches.open(CACHE);
   // A failed installation can leave a partially populated cache, so use a completed revision index.
@@ -59,7 +69,11 @@ async function install() {
   for (const name of (await caches.keys()).reverse()) {
     if (!name.startsWith('yegoom3-') || name === CACHE) continue;
     const candidate = await caches.open(name), marker = await candidate.match(revisionPath);
-    if (marker) { previous = candidate; metadata = await marker.json(); break; }
+    if (marker) {
+      try { metadata = await marker.json(); } catch { continue; }
+      previous = candidate;
+      break;
+    }
   }
   const old = metadata?.revisions ?? metadata ?? {};
   const paths = new Set(FILES);
@@ -75,9 +89,11 @@ async function install() {
   await Promise.all([...paths].map(async path => {
     if (old[path] === revisions[path]) {
       const response = await previous.match(path);
-      if (response) { await cache.put(path, response); return; }
+      if (usable(path, response)) { await cache.put(path, response); return; }
     }
-    await cache.add(new Request(path, { cache: 'reload' }));
+    const fresh = await fetch(new Request(path, { cache: 'reload' }));
+    if (!usable(path, fresh)) throw new Error('Invalid app asset: ' + path);
+    await cache.put(path, fresh);
   }));
   await cache.put(revisionPath, new Response(JSON.stringify({ revisions, entries })));
 }
@@ -86,14 +102,30 @@ self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('yegoom3-') && key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim()));
 });
 async function asset(request, path) {
-  const cache = await caches.open(CACHE);
-  const cached = await cache.match(path);
-  if (cached) return cached;
-  const response = await fetch(request);
-  if (response.ok && !response.redirected && !response.headers.get('content-type')?.includes('text/html')) {
+  const cache = await caches.open(CACHE).catch(() => null);
+  const cached = await cache?.match(path).catch(() => null);
+  if (usable(path, cached)) return cached;
+  // Discard any stale HTTP cache entry when repairing the installed shell.
+  const response = await fetch(request, cached ? { cache: 'reload' } : undefined);
+  if (cache && usable(path, response)) {
     await cache.put(path, response.clone()).catch(() => {});
   }
   return response;
+}
+async function navigate(request) {
+  // Resume from the installed document when a half-open connection never answers.
+  // Keep the network request alive if the browser evicted the local copy.
+  const network = fetch(request, { cache: 'no-cache' });
+  let timer;
+  try {
+    const timeout = new Promise(resolve => { timer = setTimeout(() => resolve(null), 5000); });
+    const response = await Promise.race([network.catch(() => null), timeout]);
+    if (response && response.status < 500) return response;
+    const saved = await caches.open(CACHE).then(cache => cache.match('/')).catch(() => null);
+    return usable('/', saved) ? saved : response || network;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 self.addEventListener('fetch', event => {
   const request = event.request;
@@ -102,7 +134,7 @@ self.addEventListener('fetch', event => {
   if (request.mode === 'navigate') {
     // The standalone game needs its server. Never substitute the arcade login page.
     if (url.pathname === '/escape' || url.pathname.startsWith('/escape/')) return;
-    event.respondWith(fetch(request).catch(() => caches.open(CACHE).then(cache => cache.match('/')).then(response => response || Response.error())));
+    event.respondWith(navigate(request));
   } else if (known(url.pathname) && url.pathname !== '/') {
     event.respondWith(asset(request, url.pathname));
   }

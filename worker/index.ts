@@ -1159,7 +1159,18 @@ export default {
   },
   async fetch(request: Request, env: Env, context: ExecutionContext): Promise<Response> {
     const path = new URL(request.url).pathname;
-    if (path !== '/api' && !path.startsWith('/api/')) return env.ASSETS.fetch(request);
+    if (path !== '/api' && !path.startsWith('/api/')) {
+      // Serve SPA fallbacks only for document visits. A missing hashed bundle must
+      // never inherit /assets/*'s one-year immutable caching policy for index.html.
+      const asset = await env.ASSETS.fetch(request);
+      if (asset.status !== 404) return asset;
+      if (path.startsWith('/assets/')) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+      if ((request.method === 'GET' || request.method === 'HEAD') && request.headers.get('Accept')?.includes('text/html')
+        && !path.startsWith('/escape/')) {
+        return env.ASSETS.fetch(new Request(new URL('/', request.url), request));
+      }
+      return asset;
+    }
     try { return await api(request, env, context); }
     catch (error) {
       if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof GameSwitchError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof EscapeError || error instanceof ArcadeError || error instanceof BingoError || error instanceof BungeoError || error instanceof YachtError || error instanceof VaultError || error instanceof ToiletError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': '900' } : undefined);
