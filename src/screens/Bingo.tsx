@@ -124,8 +124,8 @@ export function Bingo({ user, onBack, demo = false, previewConfig, onSummary, on
     }
     catch (failure) {
       setError(failure instanceof Error ? failure.message : "요청을 처리하지 못했어요.");
-      // The board moved on under this request: show where it is now.
-      if (failure instanceof ApiFailure && (failure.status === 409 || failure.code === "NOT_LEADER")) {
+      // The board moved on under this request, or its answer never came: show where it is now.
+      if (failure instanceof ApiFailure && (failure.status === 409 || failure.code === "NOT_LEADER" || failure.code === "TIMEOUT")) {
         // Reactivating a waiting leader can change permissions without a board write.
         if (failure.code === "NOT_LEADER") version.current = null;
         writing.current = false;

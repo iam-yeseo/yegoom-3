@@ -17,6 +17,46 @@
 
 ---
 
+## 2026-12-22 14:12 KST · Claude · claude/gracious-ride-hox00e (PR #91)
+
+**바뀐 것**
+
+- PR #91의 GitHub 검사 두 건 중 하나가 `tests/integration.test.ts`의 “rejects invalid credentials uniformly…”에서 `Body has already been read`로 실패했다. PR의 코드와는 무관한 테스트 환경 문제여서 `scripts/local-d1.mjs`를 고쳤다.
+- 원인: miniflare의 `dispatchFetch`는 받은 응답을 새 `Response`로 감싸고 원본을 버린다. 원본이 가비지 컬렉션되면 undici가 둘이 함께 쓰는 본문을 취소한다. 그래서 응답을 받아 두고 다른 요청을 기다린 뒤에 본문을 읽는 테스트가 드물게 실패했다.
+- `createLocalD1`이 만드는 서버는 이제 응답이 오면 본문을 끝까지 받아 둔다. 운영 코드는 바뀌지 않았다.
+
+**확인**
+
+- 새 테스트 `tests/local-d1.test.ts`는 가비지 컬렉션을 강제로 일으킨다. 고치기 전에는 CI와 같은 오류로 실패하고, 고친 뒤 통과한다.
+- 전체 Vitest와 타입 검사 통과. E2E는 PR의 GitHub 검사로 확인한다.
+
+**남은 일·주의**
+
+- 로컬 서버로 응답을 조금씩 받는 동작(스트리밍)을 시험하려면 `createLocalD1`의 `dispatchFetch`로는 안 된다. 본문을 다 받은 뒤에 돌려준다.
+
+## 2026-12-22 13:53 KST · Claude · claude/gracious-ride-hox00e
+
+**바뀐 것**
+
+- 빙고 플러스와 변기 폭파에서, 서버의 답이 영영 오지 않으면(휴대폰이 잠들었거나 네트워크가 바뀐 경우) 화면 자동 갱신이 멈추던 문제를 고쳤다. 앞 항목들의 "남은 일"에 있던 `src/screens/use-game-viewer.ts` 문제다.
+- 원인은 둘이었다. 답 없는 읽기와 자동 복구(`recover`)는 `useGameViewer`의 `pending`을, 답 없는 쓰기(물 내리기, 단어 지우기 등)는 화면의 `writing`을 계속 잡아 뒀다.
+- `src/api.ts`의 `bounded`가 요청을 제한 시간 뒤에 끊고 `ApiFailure(0, …, "TIMEOUT")`을 던진다. 빙고·변기의 읽기와 쓰기는 12초(`ANSWER_LIMIT_MS`), AI가 단어를 만드는 빙고 열기는 102초(서버가 기다리는 최대 90초 + 12초)다. 첫 화면을 읽는 `bootstrap`도 같은 함수를 쓰며, 시간과 문구는 전과 같다.
+- 쓰기가 시간 제한에 걸리면 문구를 보여 주고 바로 다시 읽는다. 서버가 이미 처리했을 수 있어서다. 빙고 열기는 같은 `requestId`로 다시 요청하므로 판이 두 번 열리지 않는다.
+- 휴대폰이 잠든 동안에는 타이머도 멈춘다. 그래서 `useGameViewer`는 12초 넘게 지난 읽기를 기다리지 않고, 화면에 돌아오면 바로 새로 읽는다.
+- 공지 `2026-12-22-escape-mobile`에 항목을 하나 더했다.
+
+**확인**
+
+- 새 E2E `stalled-refresh.spec.ts` 7건(자체 서버, 포트 8873). 답 없는 첫 읽기를 뺀 6건은 고치기 전 코드에서 실패하는 것을 확인했고, 고친 뒤 7건 모두 반복해서 통과한다.
+- 관련 E2E 43건(`bingo`, `new-games`, `review-transactions`, `review-state`, `free-plan`, `toolbar`, `pwa-launch`, `push-settings`), 빙고·변기·푸시 차례·게임 스위치 Vitest 102건, 타입 검사와 빌드 통과. 나머지 테스트는 PR의 GitHub 검사로 확인한다.
+- 답이 오지 않는 상황은 브라우저 테스트에서 만들었다. 실제 휴대폰을 재워 보지는 않았다.
+- PR #90은 GitHub 검사를 모두 통과해 머지했고, 배포와 운영 첫 화면을 확인했다.
+
+**남은 일·주의**
+
+- 같은 멈춤이 두 곳 더 있다. 임시 테스트로 확인했고 이번에는 고치지 않았다: 홈·랭킹 등의 자동 갱신(`src/App.tsx`의 `catchUp`이 쓰는 `api.bootstrapSummary`), 캐치마인드(`src/catchmind.tsx`의 `readInFlight`). 읽기에 `bounded`를 씌우면 된다.
+- 구매 요청에는 `bounded`를 씌우지 않는다. 영수증을 저장해 두고 다시 확인하는 흐름이 따로 있다.
+
 ## 2026-12-22 12:24 KST · Claude · claude/gracious-ride-hox00e
 
 **바뀐 것**

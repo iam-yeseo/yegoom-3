@@ -20,7 +20,7 @@ import type {
   LaunchGiftResponse, LuckPhotoResponse, PasswordChangeInput, RankingResponse, TagDrawInput, TagEvolveInput, TagResponse, NotificationsResponse, NotificationSummary,
   AchievementsResponse, AchievementClaimInput, AchievementEventInput } from "../shared/types";
 import type { NoticesReadResponse } from "../shared/notices";
-import type { ArcadeGame } from "../shared/balance";
+import { BINGO_RULES, type ArcadeGame } from "../shared/balance";
 import type { RankingPeriod } from "../shared/ranking-periods";
 import type { RankResult, RankResultKey } from "../shared/ranking-rewards";
 import type { StockDetailView, StockMarketView, StockNewsPage, StockTradeInput, StockTradeResponse, StockUnchanged } from "../shared/stock-types";
@@ -87,6 +87,26 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!body || typeof body !== "object" || Array.isArray(body)) invalidResponse();
   return body as T;
 }
+/** How long a request waits when the server should answer at once. */
+export const ANSWER_LIMIT_MS = 12_000;
+const READ_LATE = "연결이 늦어지고 있어요. 다시 불러올게요.";
+const WRITE_LATE = "응답이 늦어 결과를 받지 못했어요. 지금 화면을 확인해 주세요.";
+/** A phone that slept or changed networks can leave fetch waiting for the
+ * headers or the body forever, without an error. Give up after `limit`.
+ * The server may have done the work: read again after a write that ends here.
+ * Purchases keep their own receipts and are not bounded. */
+async function bounded<T>(limit: number, message: string, send: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), limit);
+  try {
+    return await send(controller.signal);
+  } catch (error) {
+    if (controller.signal.aborted) throw new ApiFailure(0, message, "TIMEOUT");
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 async function clawRequest(path: string, expectedUserId: string, input?: ClawCoinInput | ClawPlayInput): Promise<ClawResponse> {
   const state = await accountRequest<ClawResponse>(expectedUserId, path, input && { method: "POST", body: JSON.stringify(input) });
   if (!Array.isArray(state.board) || typeof state.isAdmin !== "boolean"
@@ -98,11 +118,15 @@ async function clawRequest(path: string, expectedUserId: string, input?: ClawCoi
 /** Opens a bingo game. The server answers in lines while the AI writes the
  * words: `onProgress(words, of)` is called as they arrive, then the board (or
  * the refusal) comes last. */
-async function bingoCreate(viewerId: string, input: BingoCreateInput, onProgress: (words: number, of: number) => void): Promise<BingoResponse> {
+function bingoCreate(viewerId: string, input: BingoCreateInput, onProgress: (words: number, of: number) => void): Promise<BingoResponse> {
+  // The server gives up on the AI, or on a request it joined, within twice the AI's limit.
+  return bounded(BINGO_RULES.ai.timeoutMs * 2 + ANSWER_LIMIT_MS, WRITE_LATE, signal => streamBingoCreate(viewerId, input, onProgress, signal));
+}
+async function streamBingoCreate(viewerId: string, input: BingoCreateInput, onProgress: (words: number, of: number) => void, signal: AbortSignal): Promise<BingoResponse> {
   if (!navigator.onLine) throw new ApiFailure(0, "인터넷 연결을 확인해 주세요. 입력한 내용은 아직 저장되지 않았어요.", "OFFLINE");
   let response: Response;
   try {
-    response = await fetch("/api/bingo/create?stream=1", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", "X-Expected-User-Id": viewerId }, body: JSON.stringify({ ...input, expectedUserId: viewerId }) });
+    response = await fetch("/api/bingo/create?stream=1", { method: "POST", signal, credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", "X-Expected-User-Id": viewerId }, body: JSON.stringify({ ...input, expectedUserId: viewerId }) });
   } catch { throw new ApiFailure(0, "서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.", "NETWORK"); }
   if (!response.ok || !response.body || !response.headers.get("Content-Type")?.includes("ndjson")) {
     const body = await response.json().catch(() => null) as (ApiError & BingoResponse) | null;
@@ -208,15 +232,19 @@ export const api = {
   vaultEnter: (viewerId: string, roundId: string, amount: number) => accountRequest<VaultResponse>(viewerId, "/vault/enter", {
     method: "POST", body: JSON.stringify({ roundId, amount }),
   }),
-  bingo: (viewerId: string, since?: number) => accountRequest<BingoPollResponse>(viewerId, `/bingo${since === undefined ? "" : `?since=${since}`}`),
+  bingo: (viewerId: string, since?: number) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
+    accountRequest<BingoPollResponse>(viewerId, `/bingo${since === undefined ? "" : `?since=${since}`}`, { signal })),
   bingoCreate,
-  bingoAction: (viewerId: string, action: BingoAction, input: BingoInput) => accountRequest<BingoResponse>(viewerId, `/bingo/${action}`, { method: "POST", body: JSON.stringify({ ...input, expectedUserId: viewerId }) }),
+  bingoAction: (viewerId: string, action: BingoAction, input: BingoInput) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
+    accountRequest<BingoResponse>(viewerId, `/bingo/${action}`, { method: "POST", signal, body: JSON.stringify({ ...input, expectedUserId: viewerId }) })),
   yacht: (viewerId: string, since?: number) => accountRequest<YachtPollResponse>(viewerId, `/yacht${since === undefined ? "" : `?since=${since}`}`),
   yachtSingle: (viewerId: string) => accountRequest<YachtResponse>(viewerId, "/yacht-single"),
   yachtSingleAction: (viewerId: string, input: YachtInput) => accountRequest<YachtResponse>(viewerId, `/yacht-single/${input.action}`, { method: "POST", body: JSON.stringify(input) }),
   yachtAction: (viewerId: string, input: YachtInput) => accountRequest<YachtResponse>(viewerId, `/yacht/${input.action}`, { method: "POST", body: JSON.stringify(input) }),
-  toilet: (since?: string) => request<ToiletPollResponse>(`/toilet${since === undefined ? "" : `?since=${encodeURIComponent(since)}`}`),
-  toiletAction: (action: ToiletAction, input: ToiletPushInput) => request<ToiletResponse>(`/toilet/${action}`, { method: "POST", body: JSON.stringify(input) }),
+  toilet: (since?: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
+    request<ToiletPollResponse>(`/toilet${since === undefined ? "" : `?since=${encodeURIComponent(since)}`}`, { signal })),
+  toiletAction: (action: ToiletAction, input: ToiletPushInput) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
+    request<ToiletResponse>(`/toilet/${action}`, { method: "POST", signal, body: JSON.stringify(input) })),
   catchmind: (since?: number) => request<CatchmindPollResponse>(`/catchmind${since === undefined ? "" : `?since=${since}`}`),
   catchmindGallery: (before?: number) => request<CatchmindGalleryResponse>(`/catchmind/gallery${before === undefined ? "" : `?before=${before}`}`),
   catchmindAction: (action: CatchmindAction, input: CatchmindInput) => request<CatchmindResponse>(`/catchmind/${action}`, { method: "POST", body: JSON.stringify(input) }),
@@ -256,20 +284,7 @@ export const api = {
   history: (id: GameId) => request<HistoryResponse>(`/games/${id}/history`),
   wake: (roundDate: string, owner: string) => accountRequest<GameResponse>(owner, "/games/wake/wake", { method: "POST", body: JSON.stringify({ roundDate }) }),
   bootstrapSummary: (owner: string) => request<BootstrapSummary | BootstrapResponse>("/bootstrap", { headers: { "X-Bootstrap-Summary-For": owner } }),
-  async bootstrap() {
-    // A suspended iOS connection can stall before the headers or while reading JSON.
-    // Bound only this read. Other requests, especially purchases, have their own lifecycle.
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12000);
-    try {
-      return await request<BootstrapResponse>("/bootstrap", { signal: controller.signal });
-    } catch (error) {
-      if (controller.signal.aborted) throw new ApiFailure(0, "연결이 늦어지고 있어요. 다시 연결해 주세요.");
-      throw error;
-    } finally {
-      clearTimeout(timeout);
-    }
-  },
+  bootstrap: () => bounded(ANSWER_LIMIT_MS, "연결이 늦어지고 있어요. 다시 연결해 주세요.", signal => request<BootstrapResponse>("/bootstrap", { signal })),
   achievements: (owner: string) => accountRequest<AchievementsResponse>(owner, "/achievements"),
   claimAchievement: (owner: string, input: AchievementClaimInput) => accountRequest<AchievementsResponse>(owner, "/achievements/claim", { method: "POST", body: JSON.stringify(input) }),
   achievementEvent: (owner: string, input: AchievementEventInput) => accountRequest<AchievementsResponse>(owner, "/achievements/events", { method: "POST", body: JSON.stringify(input) }),
