@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STOCKS, STOCK_RULES, tradeFee } from '../shared/stocks';
 import { addTradingDays, holidayName, isTradingDay, kstTimeOf, kstTimestamp, marketStatus, tickTimes, tradesOn, TICKS_PER_DAY } from '../shared/market-calendar';
-import { clampToLimit, stepPrice } from '../shared/stock-engine';
+import { clampToLimit, effectSize, stepPrice } from '../shared/stock-engine';
 import { advanceMarket, advanceStart, dayItems, initialRows, marketSteps, NEWS_SLOTS, nextTickAt, pendingTicks, type StockRow } from '../shared/stock-market';
 import { companyPhase, featureArticle, PHASES, type Phase } from '../shared/stock-lifecycle';
 import { gameArticle, gameEffectBp, usualTime } from '../shared/stock-games';
@@ -200,9 +200,9 @@ describe('template news', () => {
       expect(news.length).toBeLessThanOrEqual(STOCK_RULES.newsPerDay[1]);
       for (const item of items.filter(item => item.kind === 'feature')) expect(item.effectBp).toBe(0);
       for (const item of news) {
-        const [low, high] = STOCK_RULES.newsEffect[STOCKS.find(stock => stock.ticker === item.ticker)!.volatility];
+        const [low] = STOCK_RULES.newsEffect[STOCKS.find(stock => stock.ticker === item.ticker)!.volatility];
         expect(Math.abs(item.effectBp)).toBeGreaterThanOrEqual(Math.floor(low * 0.7 * 10_000));
-        expect(Math.abs(item.effectBp)).toBeLessThanOrEqual(Math.ceil(high * 1.25 * 10_000));
+        expect(Math.abs(item.effectBp)).toBeLessThanOrEqual(1500);
       }
       // A rumor's confirmation or denial comes 2–4 hours later.
       for (const outcome of items.filter(item => item.relatedId)) {
@@ -215,6 +215,29 @@ describe('template news', () => {
     }
     // YEGM is never in the news on a winter Thursday.
     expect(dayItems('x', '2026-12-03').some(item => item.ticker === 'YEGM')).toBe(false);
+  });
+  it('lets any event reach the daily limit while most stay small', () => {
+    expect(effectSize([0.02, 0.15], 4, 0)).toBe(0.02);
+    expect(effectSize([0.02, 0.15], 4, 1)).toBeCloseTo(0.15, 10);
+    expect(effectSize([0.02, 0.15], 1, 0.5)).toBeCloseTo(0.085, 10);
+    const sizes: Record<string, number[]> = {};
+    for (let day = 0; day < 2000; day++) {
+      for (const item of dayItems(`e${day}`, '2026-11-05', `p${day}`)) {
+        if (!item.effectBp) continue;
+        const key = item.kind === 'news' ? STOCKS.find(stock => stock.ticker === item.ticker)!.volatility : item.kind;
+        (sizes[key] ??= []).push(Math.abs(item.effectBp));
+      }
+    }
+    const share = (key: string, bp: number) => sizes[key]!.filter(size => size >= bp).length / sizes[key]!.length;
+    for (const key of ['stable', 'normal', 'wild', 'confirm', 'mosquito']) {
+      expect(Math.max(...sizes[key]!)).toBeGreaterThan(1450);
+      expect(Math.max(...sizes[key]!)).toBeLessThanOrEqual(1500);
+      expect(share(key, 1000)).toBeGreaterThan(0.03);
+      expect(share(key, 1000)).toBeLessThan(0.35);
+    }
+    // The calmer the class, the rarer a big move.
+    expect(share('stable', 1000)).toBeLessThan(share('normal', 1000));
+    expect(share('normal', 1000)).toBeLessThan(share('wild', 1000));
   });
   it('moves each company through hidden 5–15 day phases that shape its news', () => {
     for (const stock of STOCKS) {
@@ -267,17 +290,22 @@ describe('template news', () => {
 });
 
 describe('game linkage (PR 11)', () => {
-  it('compares a result with the usual time: 30 minutes earlier is +4%, capped at ±8%; luck maps 0–100 to ∓8%', () => {
+  it('compares a result with the usual time: 30 minutes earlier is +4%, up to the ±15% limit; luck 0 and 100 are the limits', () => {
     expect(usualTime(['08:10:00', '07:50:00'], 'wake')).toBe('08:00:00'); // fewer than 3 → default
     expect(usualTime(['07:00:00', '07:30:00', '09:00:00', '07:20:00'], 'wake')).toBe('07:25:00');
     expect(usualTime(['18:00:00', '19:00:00', '18:30:00'], 'offwork')).toBe('18:30:00');
     expect(gameEffectBp('wake', '07:30:00', '08:00:00')).toBe(400);
     expect(gameEffectBp('wake', '08:15:00', '08:00:00')).toBe(-200);
-    expect(gameEffectBp('offwork', '15:00:00', '18:00:00')).toBe(800);
-    expect(gameEffectBp('offwork', '23:00:00', '18:00:00')).toBe(-800);
-    expect(gameEffectBp('luck', '100')).toBe(800);
+    expect(gameEffectBp('offwork', '17:00:00', '18:00:00')).toBe(800);
+    expect(gameEffectBp('offwork', '15:00:00', '18:00:00')).toBe(1500);
+    expect(gameEffectBp('offwork', '23:00:00', '18:00:00')).toBe(-1500);
+    expect(gameEffectBp('luck', '100')).toBe(1500);
     expect(gameEffectBp('luck', '50')).toBe(0);
-    expect(gameEffectBp('luck', '0')).toBe(-800);
+    expect(gameEffectBp('luck', '0')).toBe(-1500);
+    // An ordinary 80–95 stays near what it was before the limit was raised.
+    expect(gameEffectBp('luck', '95')).toBe(886);
+    expect(gameEffectBp('luck', '90')).toBe(492);
+    expect(gameEffectBp('luck', '10')).toBe(-492);
     const article = gameArticle('wake', '07:42:10', '민', '08:20:00', 507);
     expect(article.headline).toBe('[속보] 민님 07시 42분 기상, MJ일렉트로닉스 들썩');
     expect(article.body).toContain('평소(08시 20분)보다 38분 일찍');
@@ -329,7 +357,7 @@ describe('game linkage (PR 11)', () => {
       for (const item of items) {
         hunts++; if (item.effectBp > 0) wins++;
         expect(Math.abs(item.effectBp)).toBeGreaterThanOrEqual(500);
-        expect(Math.abs(item.effectBp)).toBeLessThanOrEqual(1200);
+        expect(Math.abs(item.effectBp)).toBeLessThanOrEqual(1500);
       }
     }
     expect(wins / hunts).toBeGreaterThan(0.5);

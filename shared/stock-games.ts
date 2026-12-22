@@ -1,20 +1,24 @@
 import { GAME_RULES } from './balance';
 import type { GameId } from './types';
-import type { Ticker } from './stocks';
+import { STOCK_RULES, type Ticker } from './stocks';
 
 /** Game results that move stocks (docs/plan-stock.md §7). Authors come from
  * GAME_RULES, never hard-coded names. */
 export const GAME_STOCK: Record<GameId, Ticker> = { wake: 'MINJ', offwork: 'SIWN', luck: 'YEDO' };
 export const STOCK_GAME_RULES = {
-  /** Every 30 minutes earlier than usual: +4%, capped at ±8%. */
-  minutesPerStep: 30, bpPerStep: 400, maxBp: 800,
+  /** Every 30 minutes earlier than usual: +4%, up to the daily limit (±15%, about 1 hour 53 minutes). */
+  minutesPerStep: 30, bpPerStep: 400, maxBp: Math.round(STOCK_RULES.dailyLimit * 10_000),
+  /** Luck: 100 is limit up, 50 no effect, 0 limit down. Real scores are nearly always 80–100,
+   * so a straight line would lift YEDO about 13% every day; the curve keeps an ordinary
+   * score near its old effect (90 → about 5%) and saves the limit for a perfect one. */
+  luckCurve: 5,
   /** "Usual" = median of the last 14 published answers before today; fewer than 3 → default. */
   baselineRounds: 14, minRounds: 3,
   defaults: { wake: '08:00:00', offwork: '18:00:00' } as const,
   /** Results published within this many days still become events (weekend gap). */
   lookbackDays: 4,
-  /** YEGM mosquito hunts: 0–2 per YEGM trading day, 55% success, ±5–12%. */
-  mosquito: { maxPerDay: 2, successRate: 0.55, effect: [0.05, 0.12] as const },
+  /** YEGM mosquito hunts: 0–2 per YEGM trading day, 55% success, ±5–15% (`curve`: see `effectSize`). */
+  mosquito: { maxPerDay: 2, successRate: 0.55, effect: [0.05, 0.15] as const, curve: 2 },
 } as const;
 
 export const gameForTicker = (ticker: string): GameId | null =>
@@ -32,9 +36,12 @@ export function usualTime(answers: readonly string[], game: 'wake' | 'offwork'):
 }
 /** The price effect of a published answer, in basis points. Earlier is better. */
 export function gameEffectBp(game: GameId, answer: string, usual?: string): number {
-  const { maxBp, bpPerStep, minutesPerStep } = STOCK_GAME_RULES;
+  const { maxBp, bpPerStep, minutesPerStep, luckCurve } = STOCK_GAME_RULES;
   const clamp = (value: number) => Math.round(Math.max(-maxBp, Math.min(maxBp, value)));
-  if (game === 'luck') return clamp(((Number(answer) - 50) / 50) * maxBp);
+  if (game === 'luck') {
+    const distance = (Number(answer) - 50) / 50;
+    return clamp(Math.sign(distance) * Math.abs(distance) ** luckCurve * maxBp);
+  }
   const minutesEarlier = (seconds(usual!) - seconds(answer)) / 60;
   return clamp((minutesEarlier / minutesPerStep) * bpPerStep);
 }

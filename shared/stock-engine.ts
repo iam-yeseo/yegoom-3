@@ -17,6 +17,10 @@ export function clampToLimit(price: number, previousClose: number): number {
   const high = Math.floor(previousClose * (1 + STOCK_RULES.dailyLimit));
   return Math.max(1, Math.min(high, Math.max(low, price)));
 }
+/** The size of an event from one uniform draw: `low` to `high`, bunched toward `low`
+ * the higher `curve` is (1 = uniform), so an event that reaches the limit stays rare. */
+export const effectSize = ([low, high]: readonly [number, number], curve: number, uniform: number) =>
+  low + (high - low) * uniform ** curve;
 export const isLimitUp = (price: number, previousClose: number) => price >= Math.floor(previousClose * (1 + STOCK_RULES.dailyLimit));
 export const isLimitDown = (price: number, previousClose: number) => price <= Math.ceil(previousClose * (1 - STOCK_RULES.dailyLimit));
 

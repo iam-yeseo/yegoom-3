@@ -11,6 +11,7 @@ import { advanceStocks, readStockMarket, runStockCron } from '../worker/stocks';
 import { syncAchievements } from '../worker/achievements';
 import { writeCloseNews } from '../worker/stock-ai';
 import { marketVersion, type StockRow } from '../shared/stock-market';
+import { applyEffect } from '../shared/stock-engine';
 import type { AdminState } from '../shared/admin';
 import type { AchievementsResponse } from '../shared/achievements';
 import { STOCK_ORDER_UNFILLED_CODES, type StockDetailView, type StockMarketView, type StockNewsPage, type StockTradeResponse, type StockUnchanged } from '../shared/stock-types';
@@ -518,16 +519,16 @@ describe('stock market API', () => {
     await runStockCron(db, SECRET, {}, close);
     const price = await db.prepare("SELECT close FROM stock_daily WHERE ticker = 'YEDO' AND date = '2026-11-06'").first<number>('close');
     expect(price).toBeGreaterThan(950);
-    expect(await event()).toEqual({ apply_at: close, applied_at: null, effect_bp: -800 });
+    expect(await event()).toEqual({ apply_at: close, applied_at: null, effect_bp: -1500 });
     expect((await news()).results).toEqual([]);
     await runStockCron(db, SECRET, {}, open - 600_000);
     await runStockCron(db, SECRET, {}, open);
     await runStockCron(db, SECRET, {}, open);
-    expect(await event()).toEqual({ apply_at: close, applied_at: open, effect_bp: -800 });
+    expect(await event()).toEqual({ apply_at: close, applied_at: open, effect_bp: -1500 });
     expect((await news()).results).toEqual([{ publish_at: open }]);
     const effects = await db.prepare("SELECT SUM(effect_bp) AS bp FROM stock_news WHERE ticker = 'YEDO' AND publish_at = ?").bind(open).first<number>('bp');
     expect(await db.prepare("SELECT prev_close, day_open FROM stock_state WHERE ticker = 'YEDO'").first())
-      .toEqual({ prev_close: price, day_open: Math.round(price! * (1 + effects! / 10_000)) });
+      .toEqual({ prev_close: price, day_open: applyEffect(price!, price!, effects! / 10_000) });
   });
 
   it('applies results published after the close at the next open, and locks the author until then', async () => {

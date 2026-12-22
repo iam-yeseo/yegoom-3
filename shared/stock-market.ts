@@ -1,6 +1,6 @@
 import { STOCKS, STOCK_RULES, stockInfo, type Ticker } from './stocks';
 import { addTradingDays, isTradingDay, kstDateOf, kstTimestamp, nextDate, tickTimes, tradesOn, TICKS_PER_DAY } from './market-calendar';
-import { applyEffect, normalFrom, seededRandom, stepPrice } from './stock-engine';
+import { applyEffect, effectSize, normalFrom, seededRandom, stepPrice } from './stock-engine';
 import { disclosureArticle, newsArticle, rumorArticle, type DisclosureKind } from './stock-news-templates';
 import { mosquitoArticle, STOCK_GAME_RULES } from './stock-games';
 import { companyPhase, featureArticle, PHASES, type Phase } from './stock-lifecycle';
@@ -143,7 +143,7 @@ export function dayItems(seed: string, date: string, phaseSeed = 'phase'): DayIt
   };
   if (!trading.length) return [];
   // 찌라시 and its confirmation/denial 2–4 hours (8–16 slots) later.
-  const { perDay: [rumorMin, rumorMax], truthRate, spread, confirm, deny, delaySlots: [early, late] } = STOCK_RULES.rumor;
+  const { perDay: [rumorMin, rumorMax], truthRate, spread, confirm, confirmCurve, deny, delaySlots: [early, late] } = STOCK_RULES.rumor;
   const rumors = rumorMin + Math.floor(random() * (rumorMax - rumorMin + 1));
   for (let n = 0; n < rumors; n++) {
     const stock = pick();
@@ -152,7 +152,7 @@ export function dayItems(seed: string, date: string, phaseSeed = 'phase'): DayIt
     const truth = random() < truthRate;
     const delay = early + Math.floor(random() * (late - early + 1));
     const effectBp = Math.round(sign * (spread[0] + random() * (spread[1] - spread[0])) * 10_000);
-    const outcomeBp = truth ? Math.round(sign * (confirm[0] + random() * (confirm[1] - confirm[0])) * 10_000)
+    const outcomeBp = truth ? Math.round(sign * effectSize(confirm, confirmCurve, random()) * 10_000)
       : -effectBp - Math.round(sign * (deny[0] + random() * (deny[1] - deny[0])) * 10_000);
     const variant = Math.floor(random() * 1000);
     const slot = freeSlot(1, NEWS_SLOTS.length - 1 - delay);
@@ -164,11 +164,11 @@ export function dayItems(seed: string, date: string, phaseSeed = 'phase'): DayIt
   }
   // YEGM mosquito hunts (0–2) on its trading days.
   if (phaseOf.has('YEGM')) {
-    const { maxPerDay, successRate, effect: [low, high] } = STOCK_GAME_RULES.mosquito;
+    const { maxPerDay, successRate, effect, curve } = STOCK_GAME_RULES.mosquito;
     const hunts = Math.floor(random() * (maxPerDay + 1));
     for (let n = 0; n < hunts; n++) {
       const success = random() < successRate;
-      const effectBp = Math.round((success ? 1 : -1) * (low + random() * (high - low)) * 10_000);
+      const effectBp = Math.round((success ? 1 : -1) * effectSize(effect, curve, random()) * 10_000);
       const variant = Math.floor(random() * 1000);
       const slot = freeSlot();
       if (slot !== null) add(slot, { id: `mosquito:${date}:s${slot}`, ticker: 'YEGM', effectBp, kind: 'mosquito', ...mosquitoArticle(success, variant) });
@@ -180,9 +180,9 @@ export function dayItems(seed: string, date: string, phaseSeed = 'phase'): DayIt
   for (let n = 0; n < moving; n++) {
     const stock = pick();
     const phase = PHASES[phaseOf.get(stock.ticker)!];
-    const [low, high] = STOCK_RULES.newsEffect[stock.volatility];
     const sign = random() < phase.upRate ? 1 : -1;
-    const effectBp = Math.round(sign * (low + random() * (high - low)) * phase.size * 10_000);
+    const size = effectSize(STOCK_RULES.newsEffect[stock.volatility], STOCK_RULES.newsCurve[stock.volatility], random()) * phase.size;
+    const effectBp = Math.round(sign * Math.min(STOCK_RULES.dailyLimit, size) * 10_000);
     const variant = Math.floor(random() * 1000);
     const slot = freeSlot();
     if (slot !== null) add(slot, { id: `news:${date}:s${slot}`, ticker: stock.ticker, effectBp, kind: 'news', ...newsArticle(stock.ticker, effectBp > 0, variant) });

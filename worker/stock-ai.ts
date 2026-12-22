@@ -145,7 +145,7 @@ ${STOCKS.map(stock => `- ${stock.name} (${stock.ticker}, ${stock.sector}): ${sto
 - 최근 기사 제목과 겹치지 않게 새로운 표현을 쓴다.
 
 ## 사건 종류
-- news: 일반 호재(up)·악재(down). size는 작게/보통/크게.
+- news: 일반 호재(up)·악재(down). size는 작게/보통/크게/아주 크게. 아주 크게는 하루에 한두 번 나올까 말까 한 대형 사건이니 그만큼 요란하게 쓴다.
 - rumor: 찌라시. 확인되지 않은 소문처럼 쓴다("~라는 이야기가 돈다", "확인되지 않았다"). 제목에 [찌라시]를 넣지 않는다(화면이 붙인다).
 - confirm: 앞의 찌라시가 사실로 확인됐다는 후속 보도. relatedTo의 찌라시와 이야기가 이어지게.
 - denied: 앞의 찌라시가 사실이 아니라는 후속 보도. relatedTo의 찌라시와 이야기가 이어지게.
@@ -203,7 +203,7 @@ async function callAi(db: D1Database, writers: AiWriters, date: string, system: 
   try { return JSON.parse(result.text) as unknown; } catch { return null; }
 }
 
-const sizeOf = (bp: number) => Math.abs(bp) >= 600 ? '크게' : Math.abs(bp) >= 300 ? '보통' : '작게';
+const sizeOf = (bp: number) => Math.abs(bp) >= 1000 ? '아주 크게' : Math.abs(bp) >= 600 ? '크게' : Math.abs(bp) >= 300 ? '보통' : '작게';
 interface MorningEvent { id: string; newsId: string; ticker: Ticker; kind: string; effectBp: number; publishAt: number; facts?: unknown; relatedTo?: string; phase?: string }
 
 /** 08:50 on a trading day: write today's scheduled articles (and the overnight game

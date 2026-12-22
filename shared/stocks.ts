@@ -59,14 +59,18 @@ export const STOCK_RULES = {
   /** Per-tick log-return standard deviation by volatility class. */
   sigma: { stable: 0.0035, normal: 0.006, wild: 0.01 } as Record<Volatility, number>,
   /** Per-tick mean reversion toward the listing price. Tuned with the 1,000-run
-   * simulation in tests/stock-engine.test.ts (about 0.6 delistings a month, 2026-11-16). */
-  reversion: 0.006,
-  /** Price-moving news per trading day (the other news slots are mood pieces), and their effect range (fraction) by class. */
+   * simulation in tests/stock-engine.test.ts (about 0.5 delistings a month, 2026-12-22;
+   * raised from 0.006 when events could first reach the daily limit). */
+  reversion: 0.007,
+  /** Price-moving news per trading day (the other news slots are mood pieces), and their effect
+   * range (fraction) by class. Every class can reach the daily limit; `newsCurve` (see
+   * `effectSize`) keeps most news small, the calmer the class the rarer a big one. */
   newsPerDay: [8, 14] as const,
-  newsEffect: { stable: [0.01, 0.04], normal: [0.02, 0.06], wild: [0.03, 0.10] } as Record<Volatility, readonly [number, number]>,
-  /** 찌라시: spreads at ±2–3%; 2–4 hours (8–16 news slots) later true 60% (±4–8% the same
-   * way) or denied (the rumor undone plus 1–2% the other way). */
-  rumor: { perDay: [2, 4], truthRate: 0.6, spread: [0.02, 0.03], confirm: [0.04, 0.08], deny: [0.01, 0.02], delaySlots: [8, 16] } as const,
+  newsEffect: { stable: [0.01, 0.15], normal: [0.02, 0.15], wild: [0.03, 0.15] } as Record<Volatility, readonly [number, number]>,
+  newsCurve: { stable: 6, normal: 4, wild: 3 } as Record<Volatility, number>,
+  /** 찌라시: spreads at ±2–3%; 2–4 hours (8–16 news slots) later true 60% (±4–15% the same
+   * way, mostly small) or denied (the rumor undone plus 1–2% the other way). */
+  rumor: { perDay: [2, 4], truthRate: 0.6, spread: [0.02, 0.03], confirm: [0.04, 0.15], confirmCurve: 3, deny: [0.01, 0.02], delaySlots: [8, 16] } as const,
   /** One article every 15 minutes from 09:00 to 17:45 (36 a day). Slots on the hour and
    * half hour publish with that tick; :15 and :45 slots are news steps of their own. */
   newsSlots: 36, newsMinutes: 15,
