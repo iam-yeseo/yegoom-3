@@ -129,6 +129,7 @@ export const SYSTEM_PROMPT = `너는 "예굼방"이라는 친구 넷의 작은 �
 
 ## 세계관
 - 실제 회사, 실제 사건, 정치, 재난, 실존 브랜드는 절대 나오지 않는다. 아래 ${STOCKS.length}개 가상 회사만 존재한다.
+- 이 시장은 코인판보다 정신없는 난장판이다. 하루에 하늘과 땅을 오가는 일이 흔하고, 기자도 주주도 매일 호들갑이다.
 - 주가는 서버가 이미 정했다. 너는 이미 정해진 사건을 기사로 옮길 뿐, 사건을 바꾸거나 새 사건을 만들지 않는다.
 - 정확한 퍼센트, 가격, 숫자 등락률은 쓰지 않는다. 화면이 실제 등락률을 따로 보여 준다.
 
@@ -145,7 +146,7 @@ ${STOCKS.map(stock => `- ${stock.name} (${stock.ticker}, ${stock.sector}): ${sto
 - 최근 기사 제목과 겹치지 않게 새로운 표현을 쓴다.
 
 ## 사건 종류
-- news: 일반 호재(up)·악재(down). size는 작게/보통/크게.
+- news: 일반 호재(up)·악재(down). size는 작게/보통/크게/아주 크게. 클수록 더 황당하고 요란하게, 아주 크게는 시장이 뒤집어진 특종처럼 쓴다.
 - rumor: 찌라시. 확인되지 않은 소문처럼 쓴다("~라는 이야기가 돈다", "확인되지 않았다"). 제목에 [찌라시]를 넣지 않는다(화면이 붙인다).
 - confirm: 앞의 찌라시가 사실로 확인됐다는 후속 보도. relatedTo의 찌라시와 이야기가 이어지게.
 - denied: 앞의 찌라시가 사실이 아니라는 후속 보도. relatedTo의 찌라시와 이야기가 이어지게.
@@ -203,7 +204,7 @@ async function callAi(db: D1Database, writers: AiWriters, date: string, system: 
   try { return JSON.parse(result.text) as unknown; } catch { return null; }
 }
 
-const sizeOf = (bp: number) => Math.abs(bp) >= 600 ? '크게' : Math.abs(bp) >= 300 ? '보통' : '작게';
+const sizeOf = (bp: number) => Math.abs(bp) >= 2000 ? '아주 크게' : Math.abs(bp) >= 1000 ? '크게' : Math.abs(bp) >= 500 ? '보통' : '작게';
 interface MorningEvent { id: string; newsId: string; ticker: Ticker; kind: string; effectBp: number; publishAt: number; facts?: unknown; relatedTo?: string; phase?: string }
 
 /** 08:50 on a trading day: write today's scheduled articles (and the overnight game

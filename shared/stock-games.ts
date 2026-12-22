@@ -1,20 +1,23 @@
 import { GAME_RULES } from './balance';
 import type { GameId } from './types';
-import type { Ticker } from './stocks';
+import { STOCK_RULES, type Ticker } from './stocks';
 
 /** Game results that move stocks (docs/plan-stock.md §7). Authors come from
  * GAME_RULES, never hard-coded names. */
 export const GAME_STOCK: Record<GameId, Ticker> = { wake: 'MINJ', offwork: 'SIWN', luck: 'YEDO' };
 export const STOCK_GAME_RULES = {
-  /** Every 30 minutes earlier than usual: +4%, capped at ±8%. */
-  minutesPerStep: 30, bpPerStep: 400, maxBp: 800,
+  /** Every 30 minutes earlier than usual: +8%, up to the daily limit (±30%, about 1 hour 53 minutes). */
+  minutesPerStep: 30, bpPerStep: 800, maxBp: Math.round(STOCK_RULES.dailyLimit * 10_000),
+  /** Luck against the usual score: 100 is always limit up, `luckDrop` points below the usual
+   * is limit down. (Scores are nearly always 80–100: measured from 50, YEDO only ever rose.) */
+  luckDrop: 10,
   /** "Usual" = median of the last 14 published answers before today; fewer than 3 → default. */
   baselineRounds: 14, minRounds: 3,
-  defaults: { wake: '08:00:00', offwork: '18:00:00' } as const,
+  defaults: { wake: '08:00:00', offwork: '18:00:00', luck: '50' } as const,
   /** Results published within this many days still become events (weekend gap). */
   lookbackDays: 4,
-  /** YEGM mosquito hunts: 0–2 per YEGM trading day, 55% success, ±5–12%. */
-  mosquito: { maxPerDay: 2, successRate: 0.55, effect: [0.05, 0.12] as const },
+  /** YEGM mosquito hunts: 0–2 per YEGM trading day, 55% success, ±10–30% (`curve`: see `effectSize`). */
+  mosquito: { maxPerDay: 2, successRate: 0.55, effect: [0.1, 0.3] as const, curve: 1.5 },
 } as const;
 
 export const gameForTicker = (ticker: string): GameId | null =>
@@ -30,28 +33,41 @@ export function usualTime(answers: readonly string[], game: 'wake' | 'offwork'):
   const middle = sorted.length >> 1;
   return clock(sorted.length % 2 ? sorted[middle]! : Math.round((sorted[middle - 1]! + sorted[middle]!) / 2));
 }
-/** The price effect of a published answer, in basis points. Earlier is better. */
-export function gameEffectBp(game: GameId, answer: string, usual?: string): number {
-  const { maxBp, bpPerStep, minutesPerStep } = STOCK_GAME_RULES;
+/** Median of 0–100 luck scores. */
+export function usualScore(answers: readonly string[]): string {
+  if (answers.length < STOCK_GAME_RULES.minRounds) return STOCK_GAME_RULES.defaults.luck;
+  const sorted = answers.map(Number).sort((a, b) => a - b);
+  const middle = sorted.length >> 1;
+  return String(sorted.length % 2 ? sorted[middle]! : Math.round((sorted[middle - 1]! + sorted[middle]!) / 2));
+}
+/** The price effect of a published answer against the usual one, in basis points.
+ * Earlier, or luckier, is better. */
+export function gameEffectBp(game: GameId, answer: string, usual: string): number {
+  const { maxBp, bpPerStep, minutesPerStep, luckDrop } = STOCK_GAME_RULES;
   const clamp = (value: number) => Math.round(Math.max(-maxBp, Math.min(maxBp, value)));
-  if (game === 'luck') return clamp(((Number(answer) - 50) / 50) * maxBp);
-  const minutesEarlier = (seconds(usual!) - seconds(answer)) / 60;
+  if (game === 'luck') {
+    const points = Number(answer) - Number(usual);
+    return clamp(points / (points > 0 ? 100 - Number(usual) : luckDrop) * maxBp);
+  }
+  const minutesEarlier = (seconds(usual) - seconds(answer)) / 60;
   return clamp((minutesEarlier / minutesPerStep) * bpPerStep);
 }
 
 const hm = (time: string) => `${time.slice(0, 2)}시 ${time.slice(3, 5)}분`;
 /** Template article for a game result (AI news may replace it in PR 12). */
-export function gameArticle(game: GameId, answer: string, author: string, usual: string | null, effectBp: number): { headline: string; body: string } {
+export function gameArticle(game: GameId, answer: string, author: string, usual: string, effectBp: number): { headline: string; body: string } {
   const up = effectBp > 0, flat = effectBp === 0;
-  const mood = flat ? '보합' : up ? '들썩' : '주춤';
+  const big = Math.abs(effectBp) >= 2000;
+  const mood = flat ? '보합' : up ? big ? '떡상' : '들썩' : big ? '떡락' : '주춤';
   if (game === 'luck') {
+    const points = Math.abs(Number(answer) - Number(usual));
     return { headline: `[속보] 행운 점수 ${answer}점, 예도어 ${mood}`,
-      body: flat ? `${author}님의 행운이 딱 중간이라 예도어 연습생들도 평소처럼 연습했다.`
-        : up ? `${author}님의 행운 기운이 예도어 연습실까지 번졌다. 신곡 반응이 심상치 않다는 후문이다.`
-          : `${author}님의 행운이 잠시 쉬어 가는 날, 예도어 연습실 거울에도 김이 서렸다.` };
+      body: flat ? `${author}님의 행운이 평소만큼이라 예도어 연습생들도 평소처럼 연습했다.`
+        : `평소(${usual}점)보다 ${points}점 ${up ? '높다' : '낮다'}. ` + (up ? `${author}님의 행운 기운이 예도어 연습실까지 번졌다. 신곡 반응이 심상치 않다는 후문이다.`
+          : `${author}님의 행운이 잠시 쉬어 가는 날, 예도어 연습실 거울에도 김이 서렸다.`) };
   }
-  const minutes = Math.round(Math.abs(seconds(usual!) - seconds(answer)) / 60);
-  const versus = minutes === 0 ? '평소와 같은 시각' : `평소(${hm(usual!)})보다 ${minutes}분 ${up ? '일찍' : '늦게'}`;
+  const minutes = Math.round(Math.abs(seconds(usual) - seconds(answer)) / 60);
+  const versus = minutes === 0 ? '평소와 같은 시각' : `평소(${hm(usual)})보다 ${minutes}분 ${up ? '일찍' : '늦게'}`;
   if (game === 'wake') {
     return { headline: `[속보] ${author}님 ${hm(answer)} 기상, MJ일렉트로닉스 ${mood}`,
       body: `${versus} 일어났다는 소식이다. ${flat ? 'MJ일렉트로닉스 공장도 평소 속도로 돌아갔다.' : up ? '알람시계 주문이 몰리며 공장이 바빠졌다.' : '알람시계 반품 문의가 늘어 공장이 잠시 멈췄다.'}` };

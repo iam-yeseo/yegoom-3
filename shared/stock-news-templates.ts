@@ -1,4 +1,4 @@
-import { stockInfo, type Ticker } from './stocks';
+import { STOCK_RULES, stockInfo, type Ticker } from './stocks';
 
 /** Template articles: used for every scheduled news item until AI news (PR 12),
  * and afterwards whenever the AI is off, over budget or fails. The server picks
@@ -178,10 +178,11 @@ export function subjectParticle(name: string): string {
   return code >= 0 && code < 11172 && code % 28 !== 0 ? '이' : '가';
 }
 export type DisclosureKind = 'warning' | 'release' | 'delist' | 'relist';
+const DELIST_LINE = `상장가의 ${STOCK_RULES.delistRatio * 100}%`;
 const DISCLOSURE: Record<DisclosureKind, (name: string) => Article> = {
-  warning: name => [`[공시] ${name}, 관리종목 지정`, `${name}의 종가가 상장가의 80% 아래로 내려가 관리종목으로 지정됐습니다. 다음 거래일 종가도 80% 아래면 상장폐지됩니다.`],
-  release: name => [`[공시] ${name}, 관리종목 해제`, `${name}의 종가가 상장가의 80% 이상으로 회복해 관리종목에서 해제됐습니다.`],
-  delist: name => [`[공시] ${name}, 상장폐지`, `${name}${subjectParticle(name)} 이틀 연속 상장가의 80% 아래에서 마감해 상장폐지됐습니다. 보유 주식은 사라지며, 10거래일 뒤 상장가로 다시 상장합니다.`],
+  warning: name => [`[공시] ${name}, 관리종목 지정`, `${name}의 종가가 ${DELIST_LINE} 아래로 내려가 관리종목으로 지정됐습니다. 다음 거래일 종가도 그 아래면 상장폐지됩니다.`],
+  release: name => [`[공시] ${name}, 관리종목 해제`, `${name}의 종가가 ${DELIST_LINE} 이상으로 회복해 관리종목에서 해제됐습니다.`],
+  delist: name => [`[공시] ${name}, 상장폐지`, `${name}${subjectParticle(name)} 이틀 연속 ${DELIST_LINE} 아래에서 마감해 상장폐지됐습니다. 보유 주식은 사라지며, 10거래일 뒤 상장가로 다시 상장합니다.`],
   relist: name => [`[공시] ${name}, 재상장`, `${name}${subjectParticle(name)} 상장가로 다시 상장했습니다. 오늘부터 다시 거래할 수 있습니다.`],
 };
 

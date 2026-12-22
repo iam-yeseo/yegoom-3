@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { STOCKS, STOCK_RULES, tradeFee } from '../shared/stocks';
 import { addTradingDays, holidayName, isTradingDay, kstTimeOf, kstTimestamp, marketStatus, tickTimes, tradesOn, TICKS_PER_DAY } from '../shared/market-calendar';
-import { clampToLimit, stepPrice } from '../shared/stock-engine';
+import { clampToLimit, effectSize, stepPrice } from '../shared/stock-engine';
 import { advanceMarket, advanceStart, dayItems, initialRows, marketSteps, NEWS_SLOTS, nextTickAt, pendingTicks, type StockRow } from '../shared/stock-market';
 import { companyPhase, featureArticle, PHASES, type Phase } from '../shared/stock-lifecycle';
-import { gameArticle, gameEffectBp, usualTime } from '../shared/stock-games';
+import { gameArticle, gameEffectBp, usualScore, usualTime } from '../shared/stock-games';
 import { applyEffect } from '../shared/stock-engine';
 import { newsArticle, NEWS_TEMPLATES, subjectParticle } from '../shared/stock-news-templates';
 import { stockCronDue } from '../worker/stocks';
@@ -45,14 +45,14 @@ describe('market calendar', () => {
 });
 
 describe('price engine', () => {
-  it('keeps every move within ±15% of the previous close, as whole gold of at least 1', () => {
-    expect(clampToLimit(2000, 1000)).toBe(1150);
-    expect(clampToLimit(10, 1000)).toBe(850);
+  it('keeps every move within ±30% of the previous close, as whole gold of at least 1', () => {
+    expect(clampToLimit(2000, 1000)).toBe(1300);
+    expect(clampToLimit(10, 1000)).toBe(700);
     expect(clampToLimit(0, 1)).toBe(1);
     for (const z of [-50, -3, 0, 3, 50]) {
       const price = stepPrice(1000, 1000, 1000, 'wild', z, z > 0 ? 0.5 : -0.5);
-      expect(price).toBeGreaterThanOrEqual(850);
-      expect(price).toBeLessThanOrEqual(1150);
+      expect(price).toBeGreaterThanOrEqual(700);
+      expect(price).toBeLessThanOrEqual(1300);
       expect(Number.isInteger(price)).toBe(true);
     }
   });
@@ -140,11 +140,11 @@ describe('delisting', () => {
   const base = (price: number, status: StockRow['status'] = 'listed'): StockRow[] => initialRows(at('2026-11-05', '17:50'))
     .map(row => row.ticker === 'EEVA' ? { ...row, price, prevClose: price, dayOpen: price, dayHigh: price, dayLow: price, status, warningSince: status === 'warning' ? '2026-11-04' : null } : row);
   const close = (rows: StockRow[]) => advanceMarket(rows, pendingTicks(at('2026-11-05', '17:50'), at('2026-11-05', '18:00'), none), seedOf, [], none);
-  it('warns on the first close below 80% of listing, delists on the next, then relists after 10 trading days', () => {
-    const warned = close(base(300));
+  it('warns on the first close below 50% of listing, delists on the next, then relists after 10 trading days', () => {
+    const warned = close(base(200));
     expect(warned.rows.find(row => row.ticker === 'EEVA')).toMatchObject({ status: 'warning', warningSince: '2026-11-05' });
     expect(warned.news.map(item => item.headline)).toContain('[공시] 에바참치, 관리종목 지정');
-    const delisted = close(base(300, 'warning'));
+    const delisted = close(base(200, 'warning'));
     const eeva = delisted.rows.find(row => row.ticker === 'EEVA')!;
     expect(eeva).toMatchObject({ status: 'delisted', delistedOn: '2026-11-05', relistOn: '2026-11-19' });
     expect(delisted.delisted).toEqual([{ ticker: 'EEVA', date: '2026-11-05' }]);
@@ -156,12 +156,13 @@ describe('delisting', () => {
     expect(relisted.news.map(item => item.headline)).toContain('[공시] 에바참치, 재상장');
   });
   it('releases the warning when the close recovers', () => {
-    const recovered = close(base(450, 'warning'));
+    const recovered = close(base(300, 'warning'));
     expect(recovered.rows.find(row => row.ticker === 'EEVA')).toMatchObject({ status: 'listed', warningSince: null });
   });
-  it('lands near 0–2 delistings a month across fifteen stocks (1,000 simulated months)', () => {
+  it('is a mess but keeps a market: a few delistings a month, and prices that leave their listing price (1,000 simulated months)', () => {
     const counts: number[] = [];
     let warnings = 0;
+    const ratios: number[] = [];
     for (let run = 0; run < 1000; run++) {
       let rows = initialRows(at('2026-11-01', '18:00'));
       let delisted = 0;
@@ -177,13 +178,15 @@ describe('delisting', () => {
         from = ticks[ticks.length - 1]!.at;
       }
       counts.push(delisted);
+      for (const row of rows) if (row.status !== 'delisted') ratios.push(row.price / STOCKS.find(stock => stock.ticker === row.ticker)!.listingPrice);
     }
     const histogram = [0, 1, 2, 3].map(n => counts.filter(count => (n === 3 ? count >= 3 : count === n)).length);
     const mean = counts.reduce((sum, count) => sum + count, 0) / counts.length;
     console.log(`Stock simulation (1,000 months × 15 stocks): delistings 0/1/2/3+ = ${histogram.join('/')}, mean ${mean.toFixed(2)}, warnings/month ${(warnings / 1000).toFixed(2)}`);
-    expect(mean).toBeGreaterThan(0.05);
-    expect(mean).toBeLessThan(1.5);
-    expect(histogram[3]! / 1000).toBeLessThan(0.05);
+    expect(mean).toBeGreaterThan(1);
+    expect(mean).toBeLessThan(5);
+    // A month after listing, more than half of the market is over 20% away from its listing price.
+    expect(ratios.filter(ratio => Math.abs(ratio - 1) > 0.2).length / ratios.length).toBeGreaterThan(0.5);
   }, 120_000);
 });
 
@@ -200,9 +203,9 @@ describe('template news', () => {
       expect(news.length).toBeLessThanOrEqual(STOCK_RULES.newsPerDay[1]);
       for (const item of items.filter(item => item.kind === 'feature')) expect(item.effectBp).toBe(0);
       for (const item of news) {
-        const [low, high] = STOCK_RULES.newsEffect[STOCKS.find(stock => stock.ticker === item.ticker)!.volatility];
+        const [low] = STOCK_RULES.newsEffect[STOCKS.find(stock => stock.ticker === item.ticker)!.volatility];
         expect(Math.abs(item.effectBp)).toBeGreaterThanOrEqual(Math.floor(low * 0.7 * 10_000));
-        expect(Math.abs(item.effectBp)).toBeLessThanOrEqual(Math.ceil(high * 1.25 * 10_000));
+        expect(Math.abs(item.effectBp)).toBeLessThanOrEqual(3000);
       }
       // A rumor's confirmation or denial comes 2–4 hours later.
       for (const outcome of items.filter(item => item.relatedId)) {
@@ -215,6 +218,29 @@ describe('template news', () => {
     }
     // YEGM is never in the news on a winter Thursday.
     expect(dayItems('x', '2026-12-03').some(item => item.ticker === 'YEGM')).toBe(false);
+  });
+  it('lets any kind of event reach the daily limit, the wild ones more often', () => {
+    expect(effectSize([0.02, 0.15], 4, 0)).toBe(0.02);
+    expect(effectSize([0.02, 0.15], 4, 1)).toBeCloseTo(0.15, 10);
+    expect(effectSize([0.02, 0.15], 1, 0.5)).toBeCloseTo(0.085, 10);
+    const sizes: Record<string, number[]> = {};
+    for (let day = 0; day < 2000; day++) {
+      for (const item of dayItems(`e${day}`, '2026-11-05', `p${day}`)) {
+        if (!item.effectBp) continue;
+        const key = item.kind === 'news' ? STOCKS.find(stock => stock.ticker === item.ticker)!.volatility : item.kind;
+        (sizes[key] ??= []).push(Math.abs(item.effectBp));
+      }
+    }
+    const share = (key: string, bp: number) => sizes[key]!.filter(size => size >= bp).length / sizes[key]!.length;
+    for (const key of ['stable', 'normal', 'wild', 'confirm', 'mosquito']) {
+      expect(Math.max(...sizes[key]!)).toBeGreaterThan(2900);
+      expect(Math.max(...sizes[key]!)).toBeLessThanOrEqual(3000);
+      expect(share(key, 2000)).toBeGreaterThan(0.1);
+      expect(share(key, 2000)).toBeLessThan(0.45);
+    }
+    // The calmer the class, the rarer a big move.
+    expect(share('stable', 2000)).toBeLessThan(share('normal', 2000));
+    expect(share('normal', 2000)).toBeLessThan(share('wild', 2000));
   });
   it('moves each company through hidden 5–15 day phases that shape its news', () => {
     for (const stock of STOCKS) {
@@ -267,20 +293,32 @@ describe('template news', () => {
 });
 
 describe('game linkage (PR 11)', () => {
-  it('compares a result with the usual time: 30 minutes earlier is +4%, capped at ±8%; luck maps 0–100 to ∓8%', () => {
+  it('compares a result with the usual one: 30 minutes earlier is +8%, up to the ±30% limit; luck 100 is limit up, 10 points under the usual limit down', () => {
     expect(usualTime(['08:10:00', '07:50:00'], 'wake')).toBe('08:00:00'); // fewer than 3 → default
     expect(usualTime(['07:00:00', '07:30:00', '09:00:00', '07:20:00'], 'wake')).toBe('07:25:00');
     expect(usualTime(['18:00:00', '19:00:00', '18:30:00'], 'offwork')).toBe('18:30:00');
-    expect(gameEffectBp('wake', '07:30:00', '08:00:00')).toBe(400);
-    expect(gameEffectBp('wake', '08:15:00', '08:00:00')).toBe(-200);
-    expect(gameEffectBp('offwork', '15:00:00', '18:00:00')).toBe(800);
-    expect(gameEffectBp('offwork', '23:00:00', '18:00:00')).toBe(-800);
-    expect(gameEffectBp('luck', '100')).toBe(800);
-    expect(gameEffectBp('luck', '50')).toBe(0);
-    expect(gameEffectBp('luck', '0')).toBe(-800);
+    expect(gameEffectBp('wake', '07:30:00', '08:00:00')).toBe(800);
+    expect(gameEffectBp('wake', '08:15:00', '08:00:00')).toBe(-400);
+    expect(gameEffectBp('offwork', '17:00:00', '18:00:00')).toBe(1600);
+    expect(gameEffectBp('offwork', '15:00:00', '18:00:00')).toBe(3000);
+    expect(gameEffectBp('offwork', '23:00:00', '18:00:00')).toBe(-3000);
+    expect(usualScore(['100', '90'])).toBe('50'); // fewer than 3 → default
+    expect(usualScore(['100', '90', '95'])).toBe('95');
+    expect(usualScore(['100', '90', '95', '92'])).toBe('94');
+    expect(gameEffectBp('luck', '100', '95')).toBe(3000);
+    expect(gameEffectBp('luck', '97', '95')).toBe(1200);
+    expect(gameEffectBp('luck', '95', '95')).toBe(0);
+    expect(gameEffectBp('luck', '100', '100')).toBe(0);
+    expect(gameEffectBp('luck', '90', '95')).toBe(-1500);
+    expect(gameEffectBp('luck', '85', '95')).toBe(-3000);
+    expect(gameEffectBp('luck', '0', '95')).toBe(-3000);
     const article = gameArticle('wake', '07:42:10', '민', '08:20:00', 507);
     expect(article.headline).toBe('[속보] 민님 07시 42분 기상, MJ일렉트로닉스 들썩');
     expect(article.body).toContain('평소(08시 20분)보다 38분 일찍');
+    expect(gameArticle('wake', '05:00:00', '민', '08:20:00', 3000).headline).toContain('떡상');
+    const luck = gameArticle('luck', '85', '예서', '95', -3000);
+    expect(luck.headline).toBe('[속보] 행운 점수 85점, 예도어 떡락');
+    expect(luck.body).toContain('평소(95점)보다 10점 낮다.');
   });
   it('moves a stock the instant an event is published in market hours, and at the next open otherwise', () => {
     const start = at('2026-11-05', '10:00');
@@ -328,8 +366,8 @@ describe('game linkage (PR 11)', () => {
       expect(items.length).toBeLessThanOrEqual(2);
       for (const item of items) {
         hunts++; if (item.effectBp > 0) wins++;
-        expect(Math.abs(item.effectBp)).toBeGreaterThanOrEqual(500);
-        expect(Math.abs(item.effectBp)).toBeLessThanOrEqual(1200);
+        expect(Math.abs(item.effectBp)).toBeGreaterThanOrEqual(1000);
+        expect(Math.abs(item.effectBp)).toBeLessThanOrEqual(3000);
       }
     }
     expect(wins / hunts).toBeGreaterThan(0.5);

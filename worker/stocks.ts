@@ -2,7 +2,7 @@ import { ADMIN_GRANT_SQL, grantBindings, requireAdminGrant, type AdminGrant } fr
 import { STOCK_RULES, isTicker, stockInfo, type Ticker } from '../shared/stocks';
 import { isTradingDay, isWeekend, kstDateOf, kstTimestamp, marketStatus, tradesOn } from '../shared/market-calendar';
 import { advanceMarket, advanceStart, latestTickAt, marketSteps, marketVersion, nextTickAt, type PendingEvent, type StockRow, type StockStatus } from '../shared/stock-market';
-import { GAME_STOCK, STOCK_GAME_RULES, gameArticle, gameEffectBp, gameForTicker, isAuthorOf, usualTime } from '../shared/stock-games';
+import { GAME_STOCK, STOCK_GAME_RULES, gameArticle, gameEffectBp, gameForTicker, isAuthorOf, usualScore, usualTime } from '../shared/stock-games';
 import { GAME_RULES } from '../shared/balance';
 import type { GameId } from '../shared/types';
 import { readGameRules } from './game-settings';
@@ -82,8 +82,9 @@ async function createGameEvents(db: D1Database, rounds: readonly PublishedRound[
         .bind(round.game_id, round.round_date, now, STOCK_GAME_RULES.baselineRounds),
       db.prepare('SELECT display_name FROM users WHERE username = ? COLLATE NOCASE').bind(author),
     ]);
-    const usual = round.game_id === 'luck' ? null : usualTime((history!.results as { answer: string }[]).map(row => row.answer), round.game_id);
-    const effectBp = gameEffectBp(round.game_id, round.answer, usual ?? undefined);
+    const answers = (history!.results as { answer: string }[]).map(row => row.answer);
+    const usual = round.game_id === 'luck' ? usualScore(answers) : usualTime(answers, round.game_id);
+    const effectBp = gameEffectBp(round.game_id, round.answer, usual);
     const name = (person!.results[0] as { display_name: string } | undefined)?.display_name ?? author;
     const article = gameArticle(round.game_id, round.answer, name, usual, effectBp);
     inserts.push(db.prepare(`INSERT OR IGNORE INTO stock_events (id, ticker, kind, effect_bp, apply_at, context_json, created_at)

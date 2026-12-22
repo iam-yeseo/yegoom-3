@@ -436,7 +436,7 @@ function line(values: number[], width: number, height: number, low: number, high
   return values.map((v, i) => `${i ? "L" : "M"}${(slots > 1 ? (i / (slots - 1)) * width : width).toFixed(1)} ${(height - ((v - low) / (high - low || 1)) * height).toFixed(1)}`).join(" ");
 }
 /** 1일: the latest trading day's 10-minute prices on the 09:00–18:00 axis with
- * the ±15% limit lines; 1주/1개월: daily closes, plus today's price if trading. */
+ * the daily limit lines; 1주/1개월: daily closes, plus today's price if trading. */
 function Chart({ detail, range }: { detail: StockDetailView; range: Range }) {
   const { stock } = detail;
   const company = info(stock.ticker);

@@ -2,7 +2,7 @@ import { STOCK_RULES, type Volatility } from './stocks';
 
 /** One 10-minute move. `z` is a standard normal draw; `effect` is the summed
  * fractional effect of events applied at this tick (e.g. +0.06). The result is
- * an integer price within ±15% of the previous close and at least 1G. */
+ * an integer price within the daily limit (±30%) of the previous close and at least 1G. */
 export function stepPrice(price: number, listingPrice: number, previousClose: number, volatility: Volatility, z: number, effect = 0): number {
   const drift = STOCK_RULES.reversion * Math.log(listingPrice / price);
   const next = price * Math.exp(drift + STOCK_RULES.sigma[volatility] * z + Math.log1p(Math.max(-0.9, effect)));
@@ -17,6 +17,10 @@ export function clampToLimit(price: number, previousClose: number): number {
   const high = Math.floor(previousClose * (1 + STOCK_RULES.dailyLimit));
   return Math.max(1, Math.min(high, Math.max(low, price)));
 }
+/** The size of an event from one uniform draw: `low` to `high`, bunched toward `low`
+ * the higher `curve` is (1 = uniform), so an event that reaches the limit stays rare. */
+export const effectSize = ([low, high]: readonly [number, number], curve: number, uniform: number) =>
+  low + (high - low) * uniform ** curve;
 export const isLimitUp = (price: number, previousClose: number) => price >= Math.floor(previousClose * (1 + STOCK_RULES.dailyLimit));
 export const isLimitDown = (price: number, previousClose: number) => price <= Math.ceil(previousClose * (1 - STOCK_RULES.dailyLimit));
 

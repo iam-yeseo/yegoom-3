@@ -9,7 +9,7 @@ import { FREETHROW_RULES } from '../../shared/balance';
 import { STOCK_RULES } from '../../shared/stocks';
 
 /** Limit prices in SQL, matching isLimitUp/isLimitDown in shared/stock-engine.ts:
- * floor(prev × 1.15) and ceil(prev × 0.85). */
+ * floor(prev × (1 + limit)) and ceil(prev × (1 − limit)). */
 const UP = 1 + STOCK_RULES.dailyLimit, DOWN = 1 - STOCK_RULES.dailyLimit;
 const limitUpSql = (prev: string) => `CAST(${prev} * ${UP} AS INTEGER)`;
 const limitDownSql = (prev: string) => `(CAST(${prev} * ${DOWN} AS INTEGER) + (${prev} * ${DOWN} > CAST(${prev} * ${DOWN} AS INTEGER)))`;

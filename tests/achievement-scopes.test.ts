@@ -141,10 +141,10 @@ async function seedStocks(userId = 'min') {
     trade('b3', 'RIAN', 'buy', 4, 1600, 1600, day(15)), trade('d3', 'RIAN', 'delist', 4, 0, 1600, day(10)),
     // SOAR: bought on a day it later hit the upper limit; sold out before a later upper-limit day.
     trade('b4', 'SOAR', 'buy', 2, 1500, 1500, day(12)), trade('s4', 'SOAR', 'sell', 2, 1700, 1500, day(11)),
-    candle('SOAR', day(13), 750, 760, 740, 750), candle('SOAR', day(12), 760, 862, 760, 862), candle('SOAR', day(8), 862, 1000, 862, 990),
+    candle('SOAR', day(13), 750, 760, 740, 750), candle('SOAR', day(12), 760, 975, 760, 975), candle('SOAR', day(8), 975, 1267, 975, 1200),
     // MDRG (3 left since day 20): a lower-limit day on day 6. YKHX hit a limit but was never traded.
-    candle('MDRG', day(7), 1000, 1010, 990, 1000), candle('MDRG', day(6), 990, 995, 850, 860),
-    candle('YKHX', day(7), 1500, 1500, 1500, 1500), candle('YKHX', day(6), 1500, 1725, 1500, 1725),
+    candle('MDRG', day(7), 1000, 1010, 990, 1000), candle('MDRG', day(6), 990, 995, 700, 710),
+    candle('YKHX', day(7), 1500, 1500, 1500, 1500), candle('YKHX', day(6), 1500, 1950, 1500, 1950),
     db.prepare("INSERT INTO stock_holdings (user_id, ticker, quantity, cost_basis) VALUES (?, 'MDRG', 3, 3000)").bind(userId),
   ]);
 }
@@ -303,7 +303,7 @@ describe('achievement checks by activity', () => {
     await db.batch([
       db.prepare(`INSERT INTO stock_trades (id, user_id, request_id, ticker, side, quantity, price, fee, total, cost_basis, date, created_at)
         VALUES ('buy', 'min', 'buy', 'GEUU', 'buy', 1, 500, 5, 505, 505, ?, ?)`).bind(day(2), `${day(2)}T01:00:00Z`),
-      db.prepare("INSERT INTO stock_daily (ticker, date, open, high, low, close) VALUES ('GEUU', ?, 500, 575, 500, 500)").bind(day(2)),
+      db.prepare("INSERT INTO stock_daily (ticker, date, open, high, low, close) VALUES ('GEUU', ?, 500, 650, 500, 500)").bind(day(2)),
     ]);
     expect(await legacyUnlocks(d1(), 'min')).not.toContain('stock_limit_up:');
     await legacyScan(day(2));
@@ -337,7 +337,7 @@ describe('achievement checks by activity', () => {
       db.prepare("INSERT INTO stock_trades (id, user_id, request_id, ticker, side, quantity, price, fee, total, cost_basis, date, created_at) VALUES ('sg', 'siwon', 'sg', 'GEUU', 'buy', 1, 500, 5, 505, 505, ?, ?), ('sy', 'siwon', 'sy', 'YKHX', 'buy', 1, 1725, 18, 1743, 1743, ?, ?)")
         .bind(day(3), `${day(3)}T01:00:00.000Z`, day(5), `${day(5)}T01:00:00.000Z`),
       db.prepare("INSERT INTO stock_holdings (user_id, ticker, quantity, cost_basis) VALUES ('siwon', 'GEUU', 1, 505), ('siwon', 'YKHX', 1, 1743)"),
-      db.prepare("INSERT INTO stock_daily (ticker, date, open, high, low, close) VALUES ('GEUU', ?, 500, 500, 500, 500), ('GEUU', ?, 500, 575, 500, 575)").bind(day(2), day(1)),
+      db.prepare("INSERT INTO stock_daily (ticker, date, open, high, low, close) VALUES ('GEUU', ?, 500, 500, 500, 500), ('GEUU', ?, 500, 650, 500, 650)").bind(day(2), day(1)),
     ]);
     await syncMarketAchievements(d1(), NOW);
     // GEUU counts; YKHX's limit day (day 6) was before siwon's first trade of it.
@@ -349,7 +349,7 @@ describe('achievement checks by activity', () => {
 
     // Today's live move on a stock held now counts at once (no candle yet), and today is never marked as checked.
     await db.batch([
-      db.prepare("UPDATE stock_state SET prev_close = 1000, day_open = 990, day_high = 995, day_low = 850, price = 850 WHERE ticker = 'GEUU'"),
+      db.prepare("UPDATE stock_state SET prev_close = 1000, day_open = 990, day_high = 995, day_low = 700, price = 700 WHERE ticker = 'GEUU'"),
     ]);
     await syncAchievements(d1(), 'siwon', NOW, [], ['stock-market']);
     expect(await unlocked('siwon')).toEqual(['stock_limit_down:', 'stock_limit_up:', 'welcome:']);
