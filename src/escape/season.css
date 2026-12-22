@@ -286,49 +286,54 @@
 }
 .eg-weather i {
   position: absolute;
-  top: 0;
+  inset: 0 0 auto;
+  animation: ws-fall 3s linear infinite;
+}
+.eg-weather b {
+  position: absolute;
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: #fff8de;
   box-shadow: 0 0 8px 2px #ffe994;
-  animation: ws-fall 3s linear infinite;
 }
-.eg-weather.rain i {
+.eg-weather.rain b {
   width: 2px;
   height: 19px;
   background: #cff3ffb8;
   box-shadow: none;
 }
-.eg-weather.bubbles i {
+.eg-weather.bubbles b {
   background: #e4ffff35;
   border: 1px solid #e2ffff;
   width: 13px;
   height: 13px;
   box-shadow: inset 2px 2px #fff9;
+}
+.eg-weather:is(.bubbles, .clouds) i {
   animation-direction: reverse;
 }
-.eg-weather.spark i,
-.eg-weather.embers i {
+.eg-weather:is(.spark, .embers) i {
   animation-name: ws-rise;
 }
-.eg-weather.embers i {
+.eg-weather.embers b {
   background: #ffb779;
 }
-.eg-weather.clouds i {
+.eg-weather.clouds b {
   width: 104px;
   height: 66px;
   margin: -15px 0 0 -18px;
   background: radial-gradient(closest-side, #fff9, #fff7 45%, #fff0);
   box-shadow: none;
-  animation-direction: reverse;
 }
-/* A sheet over the room hides it: hold the room still until it closes. */
-.eg:has(.eg-modal[open]) :is(.eg-weather i, .eg-spot span) {
+/* A sheet over the room hides it: hold the room still until it closes. The lights hold
+   still during a walk too: the browser works out each running one again on every frame. */
+.eg:has(.eg-modal[open]) :is(.eg-weather i, .eg-spot span),
+.eg-scene.walking .eg-spot span {
   animation-play-state: paused;
 }
 @media (pointer: coarse), (any-pointer: coarse) {
-  .eg-weather i:nth-child(even) {
+  .eg-weather i:nth-child(n + 4) {
     display: none;
   }
 }
