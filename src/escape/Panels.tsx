@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { chapterNumber, grade, grades, type Adventure, episodes, type Episode, elapsed, formatTime, guestName, HINT_MS, score, type EscapeRun, type EscapeState, type Phase } from '../../shared/escape';
-import { art, spotOf, tasks } from './model';
+import { spotOf, tasks } from './model';
+import { art, type Scene } from './pictures';
 import { Icon } from './Icon';
 import { catalog, scripts, story } from './episodes';
 import { Pack } from './Adventure';
@@ -56,7 +57,7 @@ export function FrontPage({ episode, choose, gameTitle, state, guest, onBack, se
               aria-label={'EP. ' + chapterNumber(id) + ' ' + entry.title + ' ' + level + (badge ? ' ' + badge : '') + (locked ? ' · ' + requirement : '')}
               className={locked ? 'eg-locked' : undefined} title={requirement || undefined}
               disabled={disabled || locked} onClick={() => choose(id)}>
-              <img src={art(entry.cover)} alt="" />
+              <img src={art(entry.cover + '-thumb')} alt="" />
               {locked && <Icon name="lock" size={26} />}
               {!locked && badge && <small className={status?.active ? 'active' : ''}>{badge}</small>}
               <span>{chapterNumber(id)}</span>
@@ -112,8 +113,8 @@ const pilotOpening = [
   ['look', '한 통만 더 찾아보자!', '가까이 다가가 반짝이는 물건을 눌러 봐. 먼저 초록 스탠드 아래 수첩을 읽어 볼까?'],
 ] as const;
 
-export function Intro({ episode, guest, previous, busy, start }: {
-  episode: Episode;
+export function Intro({ episode, guest, previous, busy, start, scene }: {
+  episode: Episode; scene: Scene;
   guest: boolean; previous?: string; busy: boolean; start: (name: string) => void;
 }) {
   const opening = episode === 1 ? pilotOpening : story(episode).opening;
@@ -130,14 +131,16 @@ export function Intro({ episode, guest, previous, busy, start }: {
     {!last ? <>
       <button className="primary-button" onClick={() => setPage(page + 1)}>다음</button>
       <button className="eg-link" onClick={() => setPage(opening.length - 1)}>이야기 건너뛰기</button>
-    </> : <form className="eg-start" onSubmit={e => { e.preventDefault(); if (valid && !busy) start(name.trim()); }}>
+    </> : <form className="eg-start" onSubmit={e => { e.preventDefault(); if (valid && !busy && scene.ready) start(name.trim()); }}>
       <p className="eg-caption">PC는 WASD로 이동하고 클릭해. 휴대폰은 조이스틱으로 이동하고 터치해.</p>
       {guest && <label>공개 랭킹에 보일 닉네임
         <input autoComplete="off" value={name} maxLength={12} placeholder="한글, 영문, 숫자, 밑줄 1~12자"
           onChange={e => setName(e.target.value)} />
         {!!name && !valid && <small>공백이나 특수문자 없이 적어 주세요.</small>}
       </label>}
-      <button className="primary-button" disabled={!valid || busy}>탐색 시작</button>
+      {scene.failed ? <div role="alert" className="eg-error">그림을 받지 못했어요. 연결을 확인해 주세요.
+        <button type="button" onClick={scene.retry}>다시 시도</button></div> :
+        <button className="primary-button" disabled={!valid || busy || !scene.ready}>{scene.ready ? '탐색 시작' : '방을 준비하고 있어요…'}</button>}
       <small>시작하면 나가 있는 동안에도 시간이 흘러요.</small>
     </form>}
   </>;

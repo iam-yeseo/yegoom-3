@@ -50,6 +50,7 @@ import {
 import { rankSummary, standings, type RankingPlayer } from "../ranking";
 import { unreadLabel } from "../../shared/notifications";
 import { NOTICES_PATH } from "./notices-path";
+import { art as escapeArt } from "../escape/pictures";
 
 export type HomePlayer = RankingPlayer;
 export interface HomeData {
@@ -338,7 +339,7 @@ const yachtSingleTileText = (isAdmin: boolean) => isAdmin ? "플레이어 리더
 
 const escapeTile = {
   id: "escape", name: switchGameName("escape"), icon: "moon", sub: "시즌 1 · 총 10편",
-  image: { src: "/escape/art/chest.webp", tint: "#F6E7CB" },
+  image: { src: escapeArt("chest"), tint: "#F6E7CB" },
 } as const;
 
 /** The solo games one per line, for the operator's game list. Same order, names and status lines as the tiles. */

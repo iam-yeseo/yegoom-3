@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { catalog } from './episodes';
 import type { Episode, EscapeRun } from '../../shared/escape';
-import { art, saveKey, type RoomId } from './model';
+import { saveKey, type RoomId } from './model';
+import { art, hasArt, type Scene } from './pictures';
 type Target = {id:string;x:number;y:number;label:string;art:string;seen?:boolean;ready?:boolean};
 
 type Point = { x: number; y: number };
@@ -28,11 +29,12 @@ function spawn(room: RoomId, run: EscapeRun, episode: Episode) {
 
 // Input is sampled at paint time. Diagonals, touch displacement and the camera use
 // room coordinates, never the size or the rotation of the physical screen.
-export function Room<T extends Target>({ episode, run, room, blocked, step, inspect, say, spots, effect }: {
-  spots:T[]; effect?: string;
+export function Room<T extends Target>({ episode, run, room, blocked: paused, step, inspect, say, spots, effect, scene }: {
+  spots:T[]; scene: Scene; effect?: string;
   episode: Episode; run: EscapeRun; room: RoomId; blocked: boolean; step: () => void; inspect: (spot: T) => void; say: (text: string) => void;
 }) {
-
+  // Only the floor and one standing pose hold the door. Other poses join as they arrive.
+  const blocked = paused || !scene.ready;
   const windowRef = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null);
   const hero = useRef<HTMLDivElement>(null), knob = useRef<HTMLDivElement>(null);
   const [initial] = useState(() => spawn(room, run, episode));
@@ -143,7 +145,8 @@ export function Room<T extends Target>({ episode, run, room, blocked, step, insp
     if (distance(foot.current, s) > 27) { say(s.label + ' 쪽으로 더 가까이 걸어가 봐.'); return; }
     inspect(s);
   }
-  const sprite = offsets[pose.direction] + pose.frame;
+  const standing = offsets[pose.direction], drawn = hasArt('courier' + (standing + pose.frame));
+  const sprite = drawn ? standing + pose.frame : hasArt('courier' + standing) ? standing : 0;
   return <>
     <div className="eg-window" ref={windowRef}>
       <div className="eg-scene" ref={stage}>
@@ -159,10 +162,14 @@ export function Room<T extends Target>({ episode, run, room, blocked, step, insp
         </button>)}
         <div ref={hero} className={'eg-courier facing-' + pose.direction} aria-label="배달부 모루" role="img">
           <img src={art('courier' + sprite)} alt="" />
-          {pose.frame === 2 && pose.direction !== 'left' && pose.direction !== 'right' &&
+          {drawn && pose.frame === 2 && pose.direction !== 'left' && pose.direction !== 'right' &&
             <img className="eg-stride" src={art('courier' + sprite)} alt="" />}
         </div>
       </div>
+      {!scene.ready && <div className="eg-loading" role={scene.failed ? 'alert' : 'status'}>
+        {scene.failed ? <>그림을 받지 못했어요.<br />연결을 확인하고 다시 시도해 주세요.
+          <button className="secondary-button" onClick={scene.retry}>다시 시도</button></> : '방을 여는 중…'}
+      </div>}
     </div>
     <div className="eg-controls">
       <div className="eg-stick" role="group" aria-label="이동 조이스틱" onPointerDown={e => {

@@ -142,8 +142,10 @@ self.addEventListener('fetch', event => {
 // Assets requested before the first page was controlled should also work offline.
 self.addEventListener('message', event => {
   if (!Array.isArray(event.data?.loadedAssets)) return;
-  const paths = [...new Set(event.data.loadedAssets)].filter(path => typeof path === 'string' && path !== '/' && known(path));
-  event.waitUntil(Promise.all(paths.map(path => asset(new Request(new URL(path, self.location.origin)), path).catch(() => {}))));
+  // Keep a version query: the browser already holds the file under exactly that address.
+  const urls = [...new Set(event.data.loadedAssets)].filter(path => typeof path === 'string').map(path => new URL(path, self.location.origin))
+    .filter(url => url.origin === self.location.origin && url.pathname !== '/' && known(url.pathname));
+  event.waitUntil(Promise.all(urls.map(url => asset(new Request(url), url.pathname).catch(() => {}))));
 });
 
 ${await readFile(new URL('./push-sw.js', import.meta.url), 'utf8')}

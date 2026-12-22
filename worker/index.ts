@@ -18,6 +18,7 @@ import { SantaError, finishSantaRun, getSantaState, getSantaSummary, startSantaR
 import { SubwayError, finishSubwayRun, getSubwayState, getSubwaySummary, startSubwayRun } from './subway';
 import { MysteryError, actMystery, getMysterySeason, getMysteryState, keepMystery, startMysteryRun } from './mystery';
 import { EscapeError, playEscape } from './escape';
+import { allowGuestStart, newGuest, readGuest } from './escape-guest';
 import { ArcadeError, finishArcadeSet, getArcadeState, getArcadeSummaries, startArcadeSet } from './arcade';
 import { BingoError, bingoRoute, readAdminBingoConfig, readBingoSummary, saveAdminBingoConfig } from './bingo';
 import { openaiBingoWords } from './bingo-ai';
@@ -663,12 +664,15 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
   // A public game never reads an arcade session or accepts a client-selected audience.
   if (url.pathname === '/api/escape/public') {
     const input = await escapeInput(request);
-    const guest = /(?:^|;\s*)escape_guest=([a-f0-9]{64})(?:;|$)/.exec(request.headers.get('Cookie') ?? '')?.[1];
-    if (input && !guest) throw new HttpError(409, 'NO_GUEST', '쿠키를 허용한 뒤 페이지를 새로고침해 주세요.');
-    const token = guest ?? randomToken();
-    const result = await playEscape(env.DB, { audience: 'public', owner: await hashToken(token) }, input, Date.now(), url.searchParams.get('episode'));
-    return json(result, 200, guest ? undefined : { 'Set-Cookie':
-      `escape_guest=${token}; Path=/api/escape; HttpOnly; SameSite=Strict; Max-Age=31536000${url.protocol === 'https:' ? '; Secure' : ''}` });
+    const known = await readGuest(env.DB, request.headers.get('Cookie'), env.STOCK_SEED_SECRET);
+    if (input && !known) throw new HttpError(409, 'NO_GUEST', '쿠키를 허용한 뒤 페이지를 새로고침해 주세요.');
+    if (input?.type === 'start' && input.id === null
+      && !await allowGuestStart(env.DB, request.headers.get('CF-Connecting-IP') ?? 'local', now.getTime()))
+      throw new HttpError(429, 'TOO_MANY_STARTS', '같은 인터넷에서 새 게임을 너무 많이 시작했어요. 한 시간 뒤에 다시 시도해 주세요.');
+    const guest = known ?? await newGuest(env.STOCK_SEED_SECRET);
+    const result = await playEscape(env.DB, { audience: 'public', owner: guest.owner }, input, Date.now(), url.searchParams.get('episode'));
+    return json(result, 200, !guest.issue ? undefined : { 'Set-Cookie':
+      `escape_guest=${guest.issue}; Path=/api/escape; HttpOnly; SameSite=Strict; Max-Age=31536000${url.protocol === 'https:' ? '; Secure' : ''}` });
   }
   if (url.pathname === '/api/auth/login' && request.method === 'POST') return login(request, env, now);
   if (url.pathname === '/api/auth/logout' && request.method === 'POST') {

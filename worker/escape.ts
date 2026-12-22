@@ -1,5 +1,6 @@
 import { operate } from './workshop';
 import { books } from './escape-rules';
+import { shortestClear } from './escape-pace';
 import { episodes, type Episode, type Progress, finalClueAvailable, guestName, phases, score, type Clue, type EscapeRun, type EscapeScore, type EscapeState, type Names, type Phase } from '../shared/escape';
 import { GAME_OFF_MESSAGE } from '../shared/game-switches';
 
@@ -146,6 +147,9 @@ export async function playEscape(db: D1Database, player: Player, input: Input | 
     } else {
       if (!run) throw changed();
       run = advanceEscape(run, input, now, episode);
+      // Nothing is saved, so a person who somehow gets here just presses again.
+      if (run.finished !== null && now - run.started < shortestClear(episode, run))
+        throw new EscapeError(422, 'TOO_FAST', '기록을 확인하고 있어. 잠시 뒤에 다시 눌러 줘.');
     }
     // Compare-and-swap includes restart. A delayed tab can neither reset a newer run
     // nor charge the same hint twice. Refuse new runs during an operator pause.

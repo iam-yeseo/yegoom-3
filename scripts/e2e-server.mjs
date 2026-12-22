@@ -44,6 +44,11 @@ writeFileSync(configPath, JSON.stringify(config));
 const artifact = await build({
   entryPoints: ['worker/index.ts'], bundle: true, format: 'esm', platform: 'browser', write: false,
   define: { Date: 'TestDate' },
+  // With a frozen clock every escape-room run takes 0 ms. The shortest accepted
+  // time is covered with a moving clock in tests/escape.test.ts instead.
+  plugins: [{ name: 'frozen-escape-pace', setup(bundle) {
+    bundle.onLoad({ filter: /[\\/]worker[\\/]escape-pace\.ts$/ }, () => ({ contents: 'export const shortestClear = () => 0;' }));
+  } }],
   banner: { js: `class TestDate extends Date { constructor(...args) { super(...(args.length ? args : [${timestamp}])); } static now() { return ${timestamp}; } }` },
 });
 // The Worker checks achievements after it has answered (context.waitUntil).

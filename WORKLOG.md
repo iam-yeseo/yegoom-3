@@ -17,6 +17,34 @@
 
 ---
 
+## 2026-12-22 09:30 KST · Claude · claude/gracious-ride-hox00e
+
+**바뀐 것**
+
+- 코드 리뷰에서 나온 방탈출 모바일 개선 1·2순위와 랭킹 조작 방지를 구현했다. 아케이드와 공개판에 모두 적용된다. 별도로 배포된 독립 공개판은 이 저장소 밖이라 그대로다.
+- 로딩: 시작 버튼은 저장 상태만 기다린다. 들어갈 방 그림과 서 있는 주인공 그림이 준비돼야 “탐색 시작”이 열리고, 걷는 그림·뒷방·효과음·배경음은 그 뒤에 받는다(`src/escape/pictures.ts`, `audio.ts`, `EscapeGame.tsx`). 편 목록은 210×140 `*-thumb.webp`를 쓴다. 방 그림 17장과 표지를 다시 압축했다(5,141KB → 3,596KB). ep7·ep8·ep10은 이득이 작아 그대로 뒀다.
+- 소리: AudioContext와 공통 효과음을 편이 바뀌어도 다시 쓰고, 지난 편의 배경음만 버린다. `running`이 아니면 모두 다시 켜 본다(iOS의 `interrupted` 포함).
+- 캐시: `public/escape`의 그림·소리 주소에 내용 해시 `?v=`를 붙이고(`vite.config.ts`의 `VITE_ESCAPE_FILES`) `_headers`에서 30일 캐시한다. 글꼴도 30일이다.
+- 글꼴: Tmoney 두 벌을 `scripts/split-fonts.py`로 나눴다. 원본은 `scripts/fonts`로 옮겼고, 앱은 `src/tmoney.css`와 `public/fonts/tmoney-*.woff2`를 쓴다. 모든 화면에 적용된다.
+- 불안정한 통신: 그림은 두 번 더 받아 보고, 그래도 안 되면 시작 창이나 방 안에서 “다시 시도”를 보여 준다. 저장·조회 요청은 12초 동안 답이 없으면 끊고 최신 기록을 불러오게 한다.
+- 랭킹: 공개판 쿠키를 `토큰.서명`으로 바꿨다(`worker/escape-guest.ts`, 비밀값은 `STOCK_SEED_SECRET`). 서명 없는 옛 쿠키는 저장이나 기록이 있을 때만 인정하고 새 쿠키로 바꿔 준다. 공개판의 새 게임은 같은 네트워크에서 한 시간에 100번까지다(`login_attempts` 재사용). 최소 완주 시간보다 빠른 완주는 저장하지 않고 `TOO_FAST`로 거절한다(`worker/escape-pace.ts`, 편에 따라 19~30초, 옛 규칙 15초). 마이그레이션과 새 비밀값은 없다.
+- E2E 서버는 시계가 멈춰 있어 모든 완주가 0ms다. 그래서 `scripts/e2e-server.mjs`에서만 최소 시간을 0으로 바꾸고, 실제 값은 `tests/escape.test.ts`에서 움직이는 시계로 검사한다.
+
+**확인**
+
+- 타입 검사와 빌드 통과. 방탈출 E2E(`escape-season`, `escape-server`, `mystery-audio`, 새 `escape-loading`) 통과. 새 단위·통합 테스트(`tests/escape.test.ts`, `tests/escape-public.test.ts`) 통과.
+- 느린 4G(1.6Mbps)·CPU 4배 감속, 공개판 1편 첫 방문: 시작 버튼 20.0초 → 3.4~3.7초, 받는 양 3,786KB → 873KB. 바로 넘기는 사람이 방에 들어가기까지 약 5.7초.
+- 글꼴·서비스 워커·공지의 영향을 받는 E2E(`pwa-launch`, `review-state`, `notifications`, `home-ranking`, `shop-pr6`) 통과. 이때 새로 찍힌 `docs/screenshots` 28장을 최신 화면으로 바꿨다.
+- 전체 Vitest 네 묶음 중 2~4번(58개 파일, 701건) 통과. `integration.test.ts`가 든 1번 묶음과 E2E 전체는 PR #88의 GitHub 검사로 확인한다.
+
+**남은 일·주의**
+
+- 앱에 새 글자가 들어가도 화면은 나온다(나머지 묶음에서 받음). 다만 첫 화면 글자가 많이 바뀌면 `python3 scripts/split-fonts.py`를 다시 돌린다(fonttools·brotli 필요). `src/tmoney.css`는 직접 고치지 않는다.
+- 방탈출 표지를 추가하거나 바꾸면 `<이름>-thumb.webp`(210×140)도 함께 만든다.
+- E2E를 병렬로 돌리려고 포트를 바꾸면 로그인을 쓰는 테스트가 실패한다. 출처가 `http://localhost:8788`로 고정돼 있어서다. 방탈출 공개판 테스트는 바꿔도 된다.
+- 최소 시간 검사는 응답을 자동으로 바로 보내는 스크립트만 막는다. 일부러 기다렸다 보내는 스크립트는 막지 못한다.
+- 리뷰에서 나왔지만 하지 않은 것: 배터리·발열(3순위), 가로 화면 장치 창과 펌프 오입력(4순위), 화면이 가려졌을 때 빙고·변기 폴링 멈춤(`src/screens/use-game-viewer.ts`).
+
 ## 2026-12-21 18:22 KST · Codex · codex/pwa-entry-retry
 
 **바뀐 것**

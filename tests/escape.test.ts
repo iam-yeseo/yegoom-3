@@ -7,6 +7,8 @@ import { available, machineFor, scenes } from '../shared/season';
 import { solved, replay } from '../shared/machines';
 import { demos } from '../worker/demos';
 import { playEscape } from '../worker/escape';
+import { shortestClear } from '../worker/escape-pace';
+import { allowGuestStart, GUEST_START_LIMIT, network, newGuest, readGuest } from '../worker/escape-guest';
 
 describe('escape episodes, D1', () => {
   let db: D1Database;
@@ -14,6 +16,7 @@ describe('escape episodes, D1', () => {
   beforeAll(async () => {
     db = await worker.getD1Database('DB') as unknown as D1Database;
     await db.prepare('CREATE TABLE game_switches (game_id TEXT PRIMARY KEY, enabled INTEGER)').run();
+    await db.prepare('CREATE TABLE login_attempts (bucket TEXT PRIMARY KEY, attempts INTEGER NOT NULL, expires_at INTEGER NOT NULL)').run();
     const sql = await readFile(new URL('../migrations/0061_escape.sql', import.meta.url), 'utf8')
       + await readFile(new URL('../migrations/0062_escape_episodes.sql', import.meta.url), 'utf8');
     for (const statement of sql.split(';')) if (statement.trim()) await db.prepare(statement).run();
@@ -45,7 +48,7 @@ describe('escape episodes, D1', () => {
       time += ms; await solve('URRD');
       return read();
     };
-    return { read, send, start, find, solve, clear };
+    return { read, send, start, find, solve, clear, wait: (ms: number) => { time += ms; } };
   }
 
   it('uses server time, per-stage hints, the fastest replay and disjoint boards even with identical owner strings', async () => {
@@ -85,7 +88,7 @@ describe('escape episodes, D1', () => {
     const second = client('multi', false, '2'), third = client('multi', false, '3');
     await original.start();
     const old = await original.find('desk');
-    await client('multi', true).clear(5000);
+    await client('multi', true).clear(15_000);
     await member.start(); await member.find('desk');
     await third.start(); await third.send({ type: 'hint' });
     const next = await second.start();
@@ -99,15 +102,17 @@ describe('escape episodes, D1', () => {
     await second.find('slip'); await second.find('parcels'); await second.solve('231');
     await second.find('atlas'); await second.find('plane'); await second.solve('RUL');
     await expect(second.find('scope')).rejects.toMatchObject({ code: 'INVALID_ACTION' });
-    await second.solve('water'); await second.find('scope'); await second.solve('24568');
-    expect(await second.read()).toMatchObject({ best: { rank: 1, ms: 3 * HINT_MS }, top: [{ mine: true, hints: 3 }] });
+    await second.solve('water'); await second.find('scope');
+    second.wait(15_000); await second.solve('24568');
+    const time = 15_000 + 3 * HINT_MS;
+    expect(await second.read()).toMatchObject({ best: { rank: 1, ms: time }, top: [{ mine: true, hints: 3 }] });
     expect(await member.read()).toMatchObject({ names: ['시원', '민지', '예서'], top: [], run: { found: ['desk'], hints: 0 } });
     expect(await third.read()).toMatchObject({ names: ['하린', '준호', '다온'], top: [], run: { hints: 1, found: [] } });
     const legacy = await original.read();
     expect(legacy.run).toEqual(old);
-    expect(legacy.progress).toEqual({ 1: { active: true, best: null }, 2: { active: false, best: 3 * HINT_MS }, 3: { active: true, best: null } });
+    expect(legacy.progress).toEqual({ 1: { active: true, best: null }, 2: { active: false, best: time }, 3: { active: true, best: null } });
     await second.start();
-    expect((await third.read()).progress[2]).toEqual({ active: true, best: 3 * HINT_MS });
+    expect((await third.read()).progress[2]).toEqual({ active: true, best: time });
     expect((await client('multi', false, '1').read()).run).toEqual(old);
   });
 
@@ -154,36 +159,39 @@ describe('escape episodes, D1', () => {
           await expect(guest.send({type:'advice',station:p.id})).rejects.toMatchObject({code:'INVALID_ACTION'});
           expect((await guest.read()).run).toEqual(game);
         }
+        if(p===scenes[ep].at(-1))guest.wait(shortestClear(ep,game));
         game=await guest.send({type:'operate',station:p.id,moves});
       }
       expect(game.phase).toBe('done');
-      expect(await guest.read()).toMatchObject({names:['하린','준호','다온'],best:{ms:3*HINT_MS}});
+      expect(await guest.read()).toMatchObject({names:['하린','준호','다온'],best:{ms:shortestClear(ep,game)+3*HINT_MS}});
       expect(await client('seasonuser',true,String(ep)).read()).toMatchObject({names:['시원','민지','예서'],run:null});
     }
     const results = await client('seasonuser').read();
-    for(const ep of episodes) expect(results.progress[ep]).toEqual({active:false,best:3*HINT_MS});
+    for(const ep of episodes) expect(results.progress[ep]).toEqual({active:false,best:expect.any(Number)});
   }, 30000);
 
-  it('unlocks the next arcade episode on completion only, even at zero ms, and keeps it open on replay', async () => {
+  it('unlocks the next arcade episode on completion only, and keeps it open on replay', async () => {
     const owner = 'route';
     const later = client(owner, true, '10');
     const denied = { status: 403, code: 'EPISODE_LOCKED' };
     expect(await later.read()).toMatchObject({ canPlay: false, unlockedThrough: 1, run: null });
     await expect(later.start()).rejects.toMatchObject(denied);
     await expect(later.send({ type: 'start', audience: 'public', season: 1 })).rejects.toMatchObject(denied);
-    await client(owner, false).clear(0);
+    await client(owner, false).clear(15_000);
     await expect(client(owner, true, '2').start()).rejects.toMatchObject(denied);
     for (const ep of episodes) {
       const member = client(owner, true, String(ep));
       expect(await member.read()).toMatchObject({ canPlay: true, unlockedThrough: ep });
       let game = await member.send({ type: 'start', season: 1 });
       if (ep < 10) await expect(client(owner, true, String(ep + 1)).start()).rejects.toMatchObject(denied);
+      const shortest = shortestClear(ep, game);
+      member.wait(shortest);
       for (const p of scenes[ep]) {
         const d = machineFor(ep, game.workshop!, p);
         game = await member.send({ type: 'operate', station: p.id, moves: d ? demos[d.kind + ep][d.v] : [] });
       }
       expect(game.phase).toBe('done');
-      expect(await member.read()).toMatchObject({ unlockedThrough: Math.min(ep + 1, 10), best: { ms: 0 } });
+      expect(await member.read()).toMatchObject({ unlockedThrough: Math.min(ep + 1, 10), best: { ms: shortest } });
       await member.send({ type: 'start', season: 1 });
     }
     expect(await later.read()).toMatchObject({ canPlay: true, unlockedThrough: 10 });
@@ -200,11 +208,68 @@ describe('escape episodes, D1', () => {
     const update = { id: future.id, revision: 1, type: 'hint' };
     expect(await fourth.read()).toMatchObject({ canPlay: false, run: null, unlockedThrough: 1 });
     await expect(fourth.send(update)).rejects.toMatchObject({ code: 'EPISODE_LOCKED' });
-    await client(owner, true).clear(10000);
+    await client(owner, true).clear(15_000);
     expect(await fourth.read()).toMatchObject({ canPlay: false, unlockedThrough: 2 });
     await db.prepare("INSERT INTO escape_episode_bests VALUES (2, 'arcade', ?, '보관중', 11000, 0, 0)").bind(owner).run();
     expect(await fourth.read()).toMatchObject({ canPlay: true, run: future, unlockedThrough: 4 });
     expect(await fourth.send(update)).toMatchObject({ id: future.id, hints: 1 });
+  });
+
+  it('refuses a clear no person could manage, saves nothing, and accepts the same answer later', async () => {
+    for (const account of [false, true]) {
+      const script = client('script', account);
+      let game = await script.send({ type: 'start', season: 1, name: '자동완주' });
+      const final = scenes[1].at(-1)!;
+      for (const p of scenes[1].slice(0, -1)) {
+        const d = machineFor(1, game.workshop!, p);
+        game = await script.send({ type: 'operate', station: p.id, moves: d ? demos[d.kind + 1][d.v] : [] });
+      }
+      const d = machineFor(1, game.workshop!, final)!;
+      const finish = () => script.send({ type: 'operate', station: final.id, moves: demos[d.kind + 1][d.v] });
+      const shortest = shortestClear(1, game);
+      expect(shortest).toBe(19_000);
+      script.wait(shortest - 1);
+      await expect(finish()).rejects.toMatchObject({ status: 422, code: 'TOO_FAST' });
+      expect(await script.read()).toMatchObject({ best: null, run: { finished: null, revision: game.revision } });
+      script.wait(1);
+      expect((await finish()).phase).toBe('done');
+      expect((await script.read()).best?.ms).toBe(shortest);
+    }
+    // The first release's fixed answers are no shortcut either.
+    await expect(client('old-script').clear(14_999)).rejects.toMatchObject({ code: 'TOO_FAST' });
+    for (const ep of episodes) {
+      const run = await client('pace', false, String(ep)).send({ type: 'start', season: 1, name: '속도' });
+      expect(shortestClear(ep, run), 'EP' + ep).toBeLessThan(31_000);
+    }
+  });
+
+  it('accepts only guest cookies it signed, and upgrades an older cookie that has a game', async () => {
+    const secret = 'a-test-only-secret-of-32-characters!';
+    const cookie = (value: string) => 'other=1; escape_guest=' + value;
+    const issued = await newGuest(secret);
+    expect(issued.issue).toMatch(/^[a-f0-9]{64}\.[a-f0-9]{64}$/);
+    expect(await readGuest(db, cookie(issued.issue!), secret)).toEqual({ owner: issued.owner });
+    const [token] = issued.issue!.split('.');
+    for (const forged of [token, 'a'.repeat(64), token + '.' + 'b'.repeat(64), 'short', issued.issue + '0'])
+      expect(await readGuest(db, cookie(forged), secret)).toBeNull();
+    expect(await readGuest(db, cookie(issued.issue!), 'another-test-only-secret-32-chars!!')).toBeNull();
+    expect(await readGuest(db, null, secret)).toBeNull();
+    await client(issued.owner, false, '2').start();
+    expect(await readGuest(db, cookie(token), secret)).toEqual(issued);
+    // A local Worker without the secret still plays.
+    const local = await newGuest(undefined);
+    expect(await readGuest(db, cookie(local.issue!), undefined)).toEqual({ owner: local.owner });
+  });
+
+  it('limits new public games per network and recovers after the window', async () => {
+    const at = 1_000_000;
+    for (let i = 0; i < GUEST_START_LIMIT.starts; i++) expect(await allowGuestStart(db, '203.0.113.9', at + i)).toBe(true);
+    expect(await allowGuestStart(db, '203.0.113.9', at + 5000)).toBe(false);
+    expect(await allowGuestStart(db, '203.0.113.10', at + 5000)).toBe(true);
+    expect(await allowGuestStart(db, '203.0.113.9', at + GUEST_START_LIMIT.windowMs)).toBe(true);
+    expect(network('2001:db8:1:2:3:4:5:6')).toBe(network('2001:0DB8:1:2::9'));
+    expect(network('2001:db8:1::7')).toBe('2001:db8:1:0::/64');
+    expect(network('2001:db8:1:3::1')).not.toBe(network('2001:db8:1:2::1'));
   });
 
   it('blocks fresh starts on both paths when paused, but keeps an existing run', async () => {

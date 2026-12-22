@@ -53,9 +53,12 @@ test('방탈출 공개판은 새 배경음을 반복하고 효과음 설정을 �
     if (response.ok() && path.startsWith('/escape/audio/')) clips.add(path);
   });
   await page.goto('/escape/');
-  await expect.poll(() => clips.size).toBe(14);
+  // The front page fetches only its own clicks; the track and the rest follow the start.
   const start = page.getByRole('button', { name: /게임 시작/ });
+  await expect(start).toBeEnabled();
+  await expect.poll(() => clips.size).toBe(2);
   await start.click();
+  await expect.poll(() => clips.size).toBe(14);
   await expect.poll(() => playback(page)).toMatchObject({ running: 1 });
   await button(page.getByRole('dialog'), '다음').click();
   expect((await playback(page)).effects).toBeGreaterThan(0);
