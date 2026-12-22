@@ -51,26 +51,29 @@ export const isTicker = (value: unknown): value is Ticker => typeof value === 's
 
 export const STOCK_RULES = {
   openTime: '09:00', closeTime: '18:00', tickMinutes: 10,
-  /** Daily move limit against the previous close. */
-  dailyLimit: 0.15,
+  /** Daily move limit against the previous close. The market is meant to be a mess
+   * (owner's concept, 2026-12-22: "완전 개판, 코인 같은 주식"): big news every day. */
+  dailyLimit: 0.3,
   fee: 0.01, maxOrder: 500, maxHolding: 500,
-  /** Delisting: two consecutive closes below this share of the listing price (warning, then delisting). */
-  delistRatio: 0.8, relistAfterTradingDays: 10,
+  /** Delisting: two consecutive closes below this share of the listing price (warning, then
+   * delisting). At ±30% a day the old 80% took a third of the market off the board. */
+  delistRatio: 0.5, relistAfterTradingDays: 10,
   /** Per-tick log-return standard deviation by volatility class. */
-  sigma: { stable: 0.0035, normal: 0.006, wild: 0.01 } as Record<Volatility, number>,
-  /** Per-tick mean reversion toward the listing price. Tuned with the 1,000-run
-   * simulation in tests/stock-engine.test.ts (about 0.5 delistings a month, 2026-12-22;
-   * raised from 0.006 when events could first reach the daily limit). */
-  reversion: 0.007,
+  sigma: { stable: 0.005, normal: 0.009, wild: 0.015 } as Record<Volatility, number>,
+  /** Per-tick pull toward the listing price. Weak on purpose: at 0.006 every stock hovered
+   * around its listing price. This only stops runaway prices (simulated: the middle half of
+   * the market at 0.8–1.4× listing, a 4× stock every few months, about one delisting a week). */
+  reversion: 0.001,
   /** Price-moving news per trading day (the other news slots are mood pieces), and their effect
    * range (fraction) by class. Every class can reach the daily limit; `newsCurve` (see
-   * `effectSize`) keeps most news small, the calmer the class the rarer a big one. */
-  newsPerDay: [8, 14] as const,
-  newsEffect: { stable: [0.01, 0.15], normal: [0.02, 0.15], wild: [0.03, 0.15] } as Record<Volatility, readonly [number, number]>,
-  newsCurve: { stable: 6, normal: 4, wild: 3 } as Record<Volatility, number>,
-  /** 찌라시: spreads at ±2–3%; 2–4 hours (8–16 news slots) later true 60% (±4–15% the same
-   * way, mostly small) or denied (the rumor undone plus 1–2% the other way). */
-  rumor: { perDay: [2, 4], truthRate: 0.6, spread: [0.02, 0.03], confirm: [0.04, 0.15], confirmCurve: 3, deny: [0.01, 0.02], delaySlots: [8, 16] } as const,
+   * `effectSize`) keeps the calmer classes' big news rarer. */
+  newsPerDay: [14, 20] as const,
+  newsEffect: { stable: [0.02, 0.3], normal: [0.03, 0.3], wild: [0.05, 0.3] } as Record<Volatility, readonly [number, number]>,
+  newsCurve: { stable: 2.5, normal: 2, wild: 1.5 } as Record<Volatility, number>,
+  /** 찌라시: spreads at ±4–8%; 2–4 hours (8–16 news slots) later true 60% (±8–30% the same
+   * way) or denied (the rumor undone plus 5–15% the other way). Sized so that buying every
+   * good rumor and selling on its outcome roughly breaks even before fees. */
+  rumor: { perDay: [2, 4], truthRate: 0.6, spread: [0.04, 0.08], confirm: [0.08, 0.3], confirmCurve: 1.5, deny: [0.05, 0.15], delaySlots: [8, 16] } as const,
   /** One article every 15 minutes from 09:00 to 17:45 (36 a day). Slots on the hour and
    * half hour publish with that tick; :15 and :45 slots are news steps of their own. */
   newsSlots: 36, newsMinutes: 15,

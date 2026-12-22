@@ -1,5 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { STOCKS } from '../../shared/stocks';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -35,18 +36,21 @@ test('preview market lists fifteen stocks, trades with fees and shows dated news
     await expect(rows.filter({ hasText: name })).toHaveCount(1);
   }
   // The sample holdings (예굼 20주, 예도어 3주) go through the same simulated month as the
-  // prices, and a delisting on the way takes them away. Whether 예굼 was delisted before this
-  // date depends on how the engine is tuned (with today's numbers it was, and it is listed
-  // again), so the holding is read from the list and the trades below are checked against it.
-  const yegm = rows.filter({ hasText: '예굼' });
-  const held = Number(/(\d+)주 보유/.exec(await yegm.innerText())?.[1] ?? 0);
-  expect([0, 20], 'the sample holding is whole or was delisted away').toContain(held);
+  // prices, and a delisting on the way takes them away. Which stocks are delisted on this
+  // date depends on how the engine is tuned, so the trades below use 예굼 if it is listed and
+  // the first listed stock otherwise, checked against the holding read from the list.
+  const texts = await rows.allInnerTexts();
+  const company = [STOCKS.find(stock => stock.ticker === 'YEGM')!, ...STOCKS]
+    .find(stock => !texts.find(text => text.includes(stock.name))!.includes('상장폐지'))!;
+  const traded = rows.filter({ hasText: company.name });
+  const held = Number(/(\d+)주 보유/.exec(await traded.innerText())?.[1] ?? 0);
+  expect([0, 3, 20], 'the sample holding is whole or was delisted away').toContain(held);
   await expect(page.locator('main')).not.toContainText('NaN');
   await shot(page, 'list', info);
 
-  await yegm.click();
-  await expect(page).toHaveURL(/#\/preview\/stock\/YEGM$/);
-  await expect(page.getByText('세계 최초, 모기 사냥에 성공하면')).toBeVisible();
+  await traded.click();
+  await expect(page).toHaveURL(new RegExp(`#/preview/stock/${company.ticker}$`));
+  await expect(page.getByText(company.intro)).toBeVisible();
   const priceText = await page.locator('.detail-head p strong').innerText();
   const price = Number(priceText.replace(/,/g, ''));
   const goldBefore = Number((await page.locator('.game-toolbar .gold').innerText()).replace(/[^\d]/g, ''));
@@ -69,12 +73,12 @@ test('preview market lists fifteen stocks, trades with fees and shows dated news
   await expect(shares).toHaveText(`${held + 1}주`);
   for (const range of ['1주', '1개월']) {
     await page.getByRole('tab', { name: range }).click();
-    await expect(page.locator('.chart-card svg')).toHaveAttribute('aria-label', new RegExp(`최근 ${range} 예굼`));
+    await expect(page.locator('.chart-card svg')).toHaveAttribute('aria-label', new RegExp(`최근 ${range} ${company.name}`));
   }
 
   // Back on the list, the row carries what is held after the two trades.
   await page.goto('/#/preview/stock');
-  await expect(yegm).toContainText(`${held + 1}주 보유`);
+  await expect(traded).toContainText(`${held + 1}주 보유`);
 
   await page.goto('/#/preview/stock/news');
   await expect(page.locator('.stock-news-item').first()).toBeVisible();
@@ -82,7 +86,7 @@ test('preview market lists fifteen stocks, trades with fees and shows dated news
   await shot(page, 'news', info);
 
   await page.goto('/#/preview/profile');
-  await expect(page.getByText('주식 매수 · 예굼 2주')).toBeVisible();
+  await expect(page.getByText(`주식 매수 · ${company.name} 2주`)).toBeVisible();
   expect(requests).toEqual([]);
 });
 

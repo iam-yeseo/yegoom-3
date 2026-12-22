@@ -291,7 +291,7 @@ describe('stock market API', () => {
 
   it('delists after a warned close, zeroes holdings with a history row and no gold, then relists', async () => {
     const market = await Market.create(kst('2026-11-05', '17:50'));
-    await market.db.prepare(`UPDATE stock_state SET price = 300, prev_close = 300, day_open = 300, day_high = 300, day_low = 300,
+    await market.db.prepare(`UPDATE stock_state SET price = 200, prev_close = 200, day_open = 200, day_high = 200, day_low = 200,
       status = 'warning', warning_since = '2026-11-04' WHERE ticker = 'EEVA'`).run();
     await market.db.prepare("INSERT INTO stock_holdings (user_id, ticker, quantity, cost_basis) VALUES ('min', 'EEVA', 12, 6000)").run();
     const goldBefore = await market.gold('min');
@@ -310,7 +310,7 @@ describe('stock market API', () => {
     expect(relisted.data.stocks.find(stock => stock.ticker === 'EEVA')).toMatchObject({ status: 'listed', price: 500, prevClose: 500 });
     await advanceStocks(market.db as unknown as D1Database, SECRET, kst('2026-11-19', '18:00'));
     expect(await market.db.prepare("SELECT date, prev_close FROM stock_daily WHERE ticker = 'EEVA' ORDER BY date").all().then(rows => rows.results))
-      .toEqual([{ date: '2026-11-05', prev_close: 300 }, { date: '2026-11-19', prev_close: 500 }]);
+      .toEqual([{ date: '2026-11-05', prev_close: 200 }, { date: '2026-11-19', prev_close: 500 }]);
     await market.expectBalanced();
   });
 
@@ -436,9 +436,9 @@ describe('stock market API', () => {
     const now = kst('2026-11-05', '10:05');
     const view = await market.request<StockMarketView>(now, 'siwon', '/api/stock');
     const after = view.data.stocks.find(stock => stock.ticker === 'MINJ')!;
-    expect(after.price).toBe(Math.max(Math.ceil(before.prevClose * 0.85), Math.min(Math.floor(before.prevClose * 1.15), Math.round(before.price * 1.04))));
+    expect(after.price).toBe(applyEffect(before.price, before.prevClose, 0.08));
     expect(after.version).toBe(before.version + 1);
-    expect(view.data.news[0]).toMatchObject({ kind: 'game', ticker: 'MINJ', effectBp: 400, publishAt: new Date(revealed).toISOString(),
+    expect(view.data.news[0]).toMatchObject({ kind: 'game', ticker: 'MINJ', effectBp: 800, publishAt: new Date(revealed).toISOString(),
       headline: '[속보] min님 07시 30분 기상, MJ일렉트로닉스 들썩' });
     expect(await market.db.prepare("SELECT applied_at FROM stock_events WHERE id = 'game:wake:2026-11-05'").first('applied_at')).toBe(revealed);
     // The three history rounds (within the 4-day lookback) were applied at the 10:00 read.
@@ -519,12 +519,12 @@ describe('stock market API', () => {
     await runStockCron(db, SECRET, {}, close);
     const price = await db.prepare("SELECT close FROM stock_daily WHERE ticker = 'YEDO' AND date = '2026-11-06'").first<number>('close');
     expect(price).toBeGreaterThan(950);
-    expect(await event()).toEqual({ apply_at: close, applied_at: null, effect_bp: -1500 });
+    expect(await event()).toEqual({ apply_at: close, applied_at: null, effect_bp: -3000 });
     expect((await news()).results).toEqual([]);
     await runStockCron(db, SECRET, {}, open - 600_000);
     await runStockCron(db, SECRET, {}, open);
     await runStockCron(db, SECRET, {}, open);
-    expect(await event()).toEqual({ apply_at: close, applied_at: open, effect_bp: -1500 });
+    expect(await event()).toEqual({ apply_at: close, applied_at: open, effect_bp: -3000 });
     expect((await news()).results).toEqual([{ publish_at: open }]);
     const effects = await db.prepare("SELECT SUM(effect_bp) AS bp FROM stock_news WHERE ticker = 'YEDO' AND publish_at = ?").bind(open).first<number>('bp');
     expect(await db.prepare("SELECT prev_close, day_open FROM stock_state WHERE ticker = 'YEDO'").first())
@@ -538,13 +538,13 @@ describe('stock market API', () => {
       .bind(published, published).run();
     await market.request(kst('2026-11-05', '19:00'), 'siwon', '/api/stock');
     expect(await market.db.prepare("SELECT apply_at, applied_at, effect_bp FROM stock_events WHERE id = 'game:offwork:2026-11-05'").first())
-      .toEqual({ apply_at: published, applied_at: null, effect_bp: 800 });
+      .toEqual({ apply_at: published, applied_at: null, effect_bp: 1600 });
     const blocked = await market.request<StockDetailView>(kst('2026-11-06', '08:59'), 'siwon', '/api/stock/SIWN');
     expect(blocked.data.tradeBlock).toBe('오늘은 출제자라서 거래할 수 없어요 · 결과 반영 후 거래 가능');
     expect((await market.request<StockDetailView>(kst('2026-11-06', '08:59'), 'min', '/api/stock/SIWN')).data.tradeBlock).toBeNull();
     const open = await market.request<StockDetailView>(kst('2026-11-06', '09:00') + 1000, 'siwon', '/api/stock/SIWN');
     expect(open.data.news.find(item => item.kind === 'game')).toMatchObject({ publishAt: new Date(kst('2026-11-06', '09:00')).toISOString() });
-    expect(open.data.stock.dayOpen).toBe(Math.min(Math.floor(open.data.stock.prevClose * 1.15), Math.round(open.data.stock.prevClose * 1.08)));
+    expect(open.data.stock.dayOpen).toBe(applyEffect(open.data.stock.prevClose, open.data.stock.prevClose, 0.16));
     // Friday's own round is not answered yet: siwon stays locked; the game OFF unlocks.
     expect(open.data.tradeBlock).not.toBeNull();
     const trade = await market.request<{ error: { code: string } }>(kst('2026-11-06', '09:00') + 1000, 'siwon', '/api/stock/trade', 'POST',
@@ -620,12 +620,12 @@ describe('stock market API', () => {
       trade('gain', 'MDRG', 'sell', 3600, 1000, '2026-11-03'), // +2,600G
       trade('loss', 'DWSC', 'sell', 100, 1300, '2026-11-03'), // -1,200G
       trade('gone', 'RIAN', 'delist', 0, 400, '2026-11-03'),
-      // Bought SOAR on 11/4, the day it closed at the +15% limit over 11/3.
+      // Bought SOAR on 11/4, the day it closed at the +30% limit over 11/3.
       trade('soar', 'SOAR', 'buy', 750, 750, '2026-11-04'),
-      market.db.prepare("INSERT INTO stock_daily (ticker, date, open, high, low, close) VALUES ('SOAR', '2026-11-03', 750, 760, 740, 750), ('SOAR', '2026-11-04', 760, 862, 760, 862)"),
-      // Holding GEUU now while it trades at today's -15% limit.
+      market.db.prepare("INSERT INTO stock_daily (ticker, date, open, high, low, close) VALUES ('SOAR', '2026-11-03', 750, 760, 740, 750), ('SOAR', '2026-11-04', 760, 975, 760, 975)"),
+      // Holding GEUU now while it trades at today's -30% limit.
       market.db.prepare("INSERT INTO stock_holdings (user_id, ticker, quantity, cost_basis) VALUES ('min', 'GEUU', 1, 500)"),
-      market.db.prepare("UPDATE stock_state SET prev_close = 500, day_open = 480, day_high = 480, day_low = 425, price = 425 WHERE ticker = 'GEUU'"),
+      market.db.prepare("UPDATE stock_state SET prev_close = 500, day_open = 480, day_high = 480, day_low = 350, price = 350 WHERE ticker = 'GEUU'"),
     ]);
     expect(await unlocked()).toEqual(['stock_buy', 'stock_delisted', 'stock_gain_100', 'stock_gain_1000', 'stock_gain_2000', 'stock_gain_500',
       'stock_limit_down', 'stock_limit_up', 'stock_loss_100', 'stock_loss_1000', 'stock_loss_500', 'stock_sell']);
@@ -639,9 +639,9 @@ describe('stock market API', () => {
       .map(item => item.key).filter(key => key.startsWith('stock_limit_')).sort();
     await db.batch([
       db.prepare(`INSERT INTO stock_daily (ticker, date, open, high, low, close) VALUES
-        ('YEDO','2026-11-04',790,791,788,790), ('YEDO','2026-11-18',1000,1020,993,1005),
-        ('DWSC','2026-11-18',1060,1149,851,1000),
-        ('MDRG','2026-11-17',1200,1210,1190,1200), ('MDRG','2026-11-18',1180,1379,1021,1200)`),
+        ('YEDO','2026-11-04',740,741,738,740), ('YEDO','2026-11-18',1000,1020,993,1005),
+        ('DWSC','2026-11-18',1060,1299,701,1000),
+        ('MDRG','2026-11-17',1200,1210,1190,1200), ('MDRG','2026-11-18',1180,1559,841,1200)`),
       ...[['min', 'YEDO'], ['siwon', 'DWSC'], ['yeseo', 'MDRG']].map(([owner, ticker]) => db.prepare(`INSERT INTO stock_trades
         (id,user_id,request_id,ticker,side,quantity,price,fee,total,cost_basis,date,created_at)
         VALUES (?1,?1,?1,?2,'buy',1,1000,10,1010,1010,'2026-11-18','2026-11-18T00:00:01Z')`).bind(owner, ticker)),
@@ -649,7 +649,7 @@ describe('stock market API', () => {
     // Legacy candles without prev_close, including a relisting without news.
     for (const user of ['min', 'siwon', 'yeseo']) expect(await check(user)).toEqual([]);
     // An overnight fall can put a relisting's open inside the old price band.
-    await db.prepare("UPDATE stock_daily SET open = 900, low = 851, high = 1149 WHERE ticker = 'YEDO' AND date = '2026-11-18'").run();
+    await db.prepare("UPDATE stock_daily SET open = 900, low = 701, high = 1299 WHERE ticker = 'YEDO' AND date = '2026-11-18'").run();
     await db.prepare(`INSERT INTO stock_news (id, ticker, kind, publish_at, headline, body, created_at)
       VALUES ('disclosure:relist:YEDO:2026-11-18','YEDO','disclosure',0,'재상장','본문','x')`).run();
     expect(await check('min')).toEqual([]);
@@ -668,7 +668,7 @@ describe('stock market API', () => {
       market.db.prepare(`INSERT INTO stock_trades (id, user_id, request_id, ticker, side, quantity, price, fee, total, cost_basis, date, created_at)
         VALUES ('held', 'min', 'held', 'SOAR', 'buy', 1, 760, 8, 768, 768, '2026-11-04', '2026-11-04T01:00:00.000Z')`),
       market.db.prepare("INSERT INTO stock_holdings (user_id, ticker, quantity, cost_basis) VALUES ('min', 'SOAR', 1, 768)"),
-      market.db.prepare("INSERT INTO stock_daily (ticker, date, open, high, low, close) VALUES ('SOAR', '2026-11-03', 750, 760, 740, 750), ('SOAR', '2026-11-04', 760, 862, 760, 862)"),
+      market.db.prepare("INSERT INTO stock_daily (ticker, date, open, high, low, close) VALUES ('SOAR', '2026-11-03', 750, 760, 740, 750), ('SOAR', '2026-11-04', 760, 975, 760, 975)"),
     ]);
     const now = kst('2026-11-05', '18:00') + 20_000;
     const cronDb = new Proxy(market.db, { get(target, key) {

@@ -2,7 +2,7 @@ import { STOCK_RULES, type Volatility } from './stocks';
 
 /** One 10-minute move. `z` is a standard normal draw; `effect` is the summed
  * fractional effect of events applied at this tick (e.g. +0.06). The result is
- * an integer price within ±15% of the previous close and at least 1G. */
+ * an integer price within the daily limit (±30%) of the previous close and at least 1G. */
 export function stepPrice(price: number, listingPrice: number, previousClose: number, volatility: Volatility, z: number, effect = 0): number {
   const drift = STOCK_RULES.reversion * Math.log(listingPrice / price);
   const next = price * Math.exp(drift + STOCK_RULES.sigma[volatility] * z + Math.log1p(Math.max(-0.9, effect)));
