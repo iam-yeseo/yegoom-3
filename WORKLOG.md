@@ -34,12 +34,14 @@
 
 - 타입 검사와 빌드 통과. 방탈출 E2E(`escape-season`, `escape-server`, `mystery-audio`, 새 `escape-loading`) 통과. 새 단위·통합 테스트(`tests/escape.test.ts`, `tests/escape-public.test.ts`) 통과.
 - 느린 4G(1.6Mbps)·CPU 4배 감속, 공개판 1편 첫 방문: 시작 버튼 20.0초 → 3.4~3.7초, 받는 양 3,786KB → 873KB. 바로 넘기는 사람이 방에 들어가기까지 약 5.7초.
-- 전체 Vitest와 나머지 E2E는 이 커밋 시점에 아직 도는 중이거나 GitHub 검사에 맡겼다. 결과는 PR에서 확인한다.
+- 글꼴·서비스 워커·공지의 영향을 받는 E2E(`pwa-launch`, `review-state`, `notifications`, `home-ranking`, `shop-pr6`) 통과. 이때 새로 찍힌 `docs/screenshots` 28장을 최신 화면으로 바꿨다.
+- 전체 Vitest 네 묶음 중 2~4번(58개 파일, 701건) 통과. `integration.test.ts`가 든 1번 묶음과 E2E 전체는 PR #88의 GitHub 검사로 확인한다.
 
 **남은 일·주의**
 
 - 앱에 새 글자가 들어가도 화면은 나온다(나머지 묶음에서 받음). 다만 첫 화면 글자가 많이 바뀌면 `python3 scripts/split-fonts.py`를 다시 돌린다(fonttools·brotli 필요). `src/tmoney.css`는 직접 고치지 않는다.
 - 방탈출 표지를 추가하거나 바꾸면 `<이름>-thumb.webp`(210×140)도 함께 만든다.
+- E2E를 병렬로 돌리려고 포트를 바꾸면 로그인을 쓰는 테스트가 실패한다. 출처가 `http://localhost:8788`로 고정돼 있어서다. 방탈출 공개판 테스트는 바꿔도 된다.
 - 최소 시간 검사는 응답을 자동으로 바로 보내는 스크립트만 막는다. 일부러 기다렸다 보내는 스크립트는 막지 못한다.
 - 리뷰에서 나왔지만 하지 않은 것: 배터리·발열(3순위), 가로 화면 장치 창과 펌프 오입력(4순위), 화면이 가려졌을 때 빙고·변기 폴링 멈춤(`src/screens/use-game-viewer.ts`).
 
