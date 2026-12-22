@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { arrows, beam, cars, dial, level, mod, shade, type Device } from '../../shared/machines';
 import type { Sound } from './audio';
 import { Icon } from './Icon';
@@ -42,6 +42,40 @@ type Props = {
   play: (k: Sound, rate?: number) => void;
   ep: number;
 };
+/** A device answers only to the finger that touched it first. Until that finger leaves,
+ * the events of any other are stopped on their way in, before a control can see them. */
+export function useFirstFinger() {
+  const first = useRef<number | null>(null);
+  useEffect(() => {
+    // After the controls have seen it, wherever the finger is lifted.
+    const free = (e: globalThis.PointerEvent) => {
+      if (e.pointerId === first.current) first.current = null;
+    };
+    window.addEventListener('pointerup', free);
+    window.addEventListener('pointercancel', free);
+    return () => {
+      window.removeEventListener('pointerup', free);
+      window.removeEventListener('pointercancel', free);
+    };
+  }, []);
+  const others = (e: PointerEvent) => {
+    if (e.pointerId !== first.current) e.stopPropagation();
+  };
+  return {
+    onPointerDownCapture: (e: PointerEvent) => {
+      // A primary pointer is alone on the screen, so nothing can still be holding the device.
+      if (first.current === null || e.isPrimary)
+        first.current = (e.target as Element).closest('button:enabled, input:enabled, .ws-grid') ? e.pointerId : null;
+      others(e);
+    },
+    onPointerMoveCapture: others,
+    onPointerUpCapture: others,
+    onPointerCancelCapture: others,
+    onClickCapture: (e: MouseEvent) => {
+      if (e.detail && first.current !== null) e.stopPropagation();
+    },
+  };
+}
 const indexAt = (e: PointerEvent, tag: string) => {
   const h = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-' + tag + ']');
   return h && e.currentTarget.closest('.ws-machine')?.contains(h) ? Number(h.dataset[tag]) : -1;
@@ -278,6 +312,7 @@ function Hands({ s, act }: Props) {
             }}
             onPointerCancel={() => show(null)}
             onPointerUp={(e) => {
+              if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
               show(null);
               act(i * 12 + angle(e));
             }}
@@ -346,14 +381,15 @@ function Hold({ s, d, act }: Props) {
           disabled={pulse && s.length >= 4}
           aria-label={pulse ? '통신키' : '압력 올리기'}
           onPointerDown={(e) => {
-            if (began.current && value !== null) return;
             e.currentTarget.setPointerCapture(e.pointerId);
             began.current = performance.now();
             set(read());
+            clearInterval(timer.current);
             timer.current = window.setInterval(() => set(read()), 35);
           }}
           onPointerCancel={stop}
-          onPointerUp={() => {
+          onPointerUp={(e) => {
+            if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
             const v = read();
             stop();
             act(pulse ? Number(v >= 6) : v);
@@ -419,6 +455,8 @@ function RecordPlayer({ d, s, act, ep, play }: Props) {
 function Sliders({ d, s, act }: Props) {
   const [temp, show] = useState<number[]>(s);
   useEffect(() => show(s), [s]);
+  // The browser slides a second range under a second finger by itself: hold that one still.
+  const grip = useRef(-1);
   const light = d.kind === 'light';
   const error = Math.abs(temp[0] - d.goal[0]),
     gain = light ? 0 : Math.abs(temp[1] - d.goal[1]);
@@ -458,8 +496,17 @@ function Sliders({ d, s, act }: Props) {
                 min={min}
                 max={max}
                 value={v}
-                onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  grip.current = i;
+                }}
+                onLostPointerCapture={() => {
+                  if (grip.current === i) grip.current = -1;
+                  // A finger the device did not follow leaves the value where it was.
+                  if (grip.current === -1) show(s);
+                }}
                 onChange={(e) => {
+                  if (grip.current !== -1 && grip.current !== i) return;
                   const val = +e.currentTarget.value;
                   show(temp.map((x, k) => (k === i ? val : x)));
                 }}
@@ -508,6 +555,7 @@ function TrackYard({ d, s, act }: Props) {
                 set(i);
               }}
               onPointerUp={(e) => {
+                if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
                 const delta = v ? e.clientY - anchor.current[1] : e.clientX - anchor.current[0];
                 if (Math.abs(delta) > 11) act(i * 10 + Number(delta > 0));
               }}
@@ -566,7 +614,7 @@ function Field({ s, d, act, ep }: Props) {
         className={'ws-grid ' + kind}
         style={{ gridTemplateColumns: 'repeat(' + n + ',1fr)' }}
         onPointerDown={(e) => {
-          if ((!trace && !route) || !e.isPrimary) return;
+          if (!trace && !route) return;
           drag.current = e.pointerId;
           anchor.current = [e.clientX, e.clientY];
           const target = e.target as HTMLElement;
@@ -576,8 +624,9 @@ function Field({ s, d, act, ep }: Props) {
         onPointerCancel={() => (drag.current = null)}
         onPointerMove={dragPath}
         onPointerUp={(e) => {
+          const pressed = drag.current === e.pointerId;
           drag.current = null;
-          if (!route) return;
+          if (!route || !pressed) return;
           const dx = e.clientX - anchor.current[0],
             dy = e.clientY - anchor.current[1];
           if (Math.hypot(dx, dy) > 16) act(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : dy > 0 ? 2 : 0);
@@ -673,7 +722,6 @@ function Ropes({ d, s, act }: Props) {
           aria-label={i + 1 + '번 줄'}
           aria-pressed={v === d.goal[i]}
           onPointerDown={(e) => {
-            if (!e.isPrimary) return;
             e.currentTarget.setPointerCapture(e.pointerId);
             pull.current = { y: e.clientY, id: e.pointerId, dragged: false };
           }}

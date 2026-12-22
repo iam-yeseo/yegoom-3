@@ -11,7 +11,7 @@ import { available, machineFor, scenes, stageLabel, type Site } from '../../shar
 import { move, replay, solved, type Device } from '../../shared/machines';
 import { Room } from './Room';
 import { Modal } from './Panels';
-import { Controls, Symbols } from './Controls';
+import { Controls, Symbols, useFirstFinger } from './Controls';
 import { Icon } from './Icon';
 import { catalog } from './episodes';
 import type { RoomId } from './model';
@@ -114,11 +114,14 @@ function Feedback({
 }) {
   const s = useMemo(() => replay(d, history) ?? d.start, [d, history]);
   const good = solved(d, s);
+  const finger = useFirstFinger();
   return (
-    <>
-      <fieldset className={'ws-machine device-' + d.kind} disabled={busy || demo}>
-        <p>{d.help}</p>
+    <fieldset className={'ws-machine device-' + d.kind} disabled={busy || demo} {...finger}>
+      <p className="ws-help">{d.help}</p>
+      <div className="ws-panel">
         <Controls d={d} s={s} ep={ep} act={act} play={play} />
+      </div>
+      <div className="ws-side">
         <div className="ws-tools">
           <button className="eg-link" onClick={undo} disabled={!history.length}>
             ↶ 한 수 뒤로
@@ -139,9 +142,9 @@ function Feedback({
             {issue}
           </p>
         )}
-      </fieldset>
-      {children}
-    </>
+        {children}
+      </div>
+    </fieldset>
   );
 }
 

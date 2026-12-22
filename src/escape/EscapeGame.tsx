@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { episodes, type Adventure, type Episode, finalClueAvailable, formatTime, score, type Clue, type EscapeAction, type EscapeRun, type EscapeState, type Phase } from '../../shared/escape';
+import { episodes, type Adventure, type Episode, finalClueAvailable, formatClock, score, type Clue, type EscapeAction, type EscapeRun, type EscapeState, type Phase } from '../../shared/escape';
 import { useSounds, type Sounds } from './audio';
 import { loadArt, usePictures } from './pictures';
 import { layouts, visited, saveKey, spotOf, tasks, workshopOpen, type RoomId, type Spot } from './model';
@@ -12,6 +12,7 @@ import { catalog, scripts } from './episodes';
 import { Room } from './Room';
 import { WorkshopPlay } from './Workshop';
 import { scenes } from '../../shared/season';
+import { coverApp } from '../motion';
 import './escape.css';
 import './season.css';
 
@@ -20,16 +21,27 @@ const titles = { intro: '첫 번째 밤', ranking: '시간 랭킹', settings: '�
 type Panel = keyof typeof titles;
 type Screen = 'home' | 'play' | 'end';
 
+// Drawn once a second, as the second turns. The result shows the exact time.
 function Timer({ run, offset }: { run: EscapeRun; offset: number }) {
-  const [now, tick] = useState(Date.now());
+  const [shown, show] = useState(() => score(run, Date.now() + offset));
   useEffect(() => {
-    const timer = setInterval(() => tick(Date.now()), 83);
-    return () => clearInterval(timer);
-  }, []);
-  return <time className="eg-time"><Icon name="time" size={24} />{formatTime(score(run, now + offset))}</time>;
+    let timer = 0;
+    const tick = () => {
+      const ms = score(run, Date.now() + offset);
+      show(ms);
+      timer = window.setTimeout(tick, 1000 - ms % 1000);
+    };
+    tick();
+    return () => clearTimeout(timer);
+  }, [run, offset]);
+  return <time className="eg-time"><Icon name="time" size={24} />{formatClock(shown)}</time>;
 }
 
 const sprites = Array.from({ length: 9 }, (_, i) => 'courier' + i);
+/** The server answered, and said no. */
+class Refusal extends Error {
+  constructor(message: string, readonly status: number, readonly code?: string) { super(message); }
+}
 /** A request that never answers must give the screen back, not freeze it. */
 const ANSWER_MS = 12_000;
 /** Staying on an episode this long starts fetching its room; flicking past does not. */
@@ -48,7 +60,7 @@ function savedRoom(run: EscapeRun, episode: Episode): RoomId {
   try { if (sessionStorage.getItem(saveKey('room', episode)) === run.id + ':front') return 'front'; } catch { /* optional */ }
   return 'back';
 }
-interface Entry { account?: string; onBack?: () => void; gameTitle?: string }
+interface Entry { account?: string; onBack?: () => void; gameTitle?: string; onAccountChanged?: () => void }
 export default function EscapeGame(props: Entry) {
   const key = 'escape.last.' + (props.account ?? 'guest');
   const [episode, setEpisode] = useState<Episode>(() => {
@@ -64,7 +76,7 @@ export default function EscapeGame(props: Entry) {
   return <EpisodeGame key={episode} {...props} episode={episode} choose={choose} sounds={sounds} />;
 }
 
-function EpisodeGame({ account, onBack, gameTitle = '방탈출', episode, choose, sounds }: Entry & {
+function EpisodeGame({ account, onBack, onAccountChanged, gameTitle = '방탈출', episode, choose, sounds }: Entry & {
   episode: Episode; choose: (id: Episode) => void; sounds: Sounds;
 }) {
   const guest = account === undefined;
@@ -87,6 +99,11 @@ function EpisodeGame({ account, onBack, gameTitle = '방탈출', episode, choose
   const [dwelt, setDwelt] = useState(false);
   const writing = useRef(false);
   const mounted = useRef(false);
+  // The app does not poll during a run, so a changed or ended login shows up here first.
+  const lostAccount = useRef<(e: unknown) => void>(() => {});
+  lostAccount.current = e => {
+    if (!guest && e instanceof Refusal && (e.status === 401 || e.code === 'ACCOUNT_CHANGED')) onAccountChanged?.();
+  };
   const timeout = useRef(0);
   const run = state?.run;
   const legacySpots=useMemo(()=>run&&!run.workshop?(layouts[episode as keyof typeof layouts]?.[room]??[]).map(p=>({...p,seen:visited(p,run)})):[],[episode,run,room]);
@@ -117,8 +134,8 @@ function EpisodeGame({ account, onBack, gameTitle = '방탈출', episode, choose
         headers: { ...(account ? { 'X-Expected-User-Id': account } : {}), ...(data ? { 'Content-Type': 'application/json' } : {}) },
         body: data ? JSON.stringify(data) : undefined,
       });
-      const result = await response.json() as Partial<EscapeState> & { error?: { message?: string } };
-      if (!response.ok) throw Object.assign(new Error(result.error?.message ?? '게임을 불러오지 못했어요.'), { status: response.status });
+      const result = await response.json() as Partial<EscapeState> & { error?: { code?: string; message?: string } };
+      if (!response.ok) throw new Refusal(result.error?.message ?? '게임을 불러오지 못했어요.', response.status, result.error?.code);
       return result as Pick<EscapeState, 'run' | 'now'> & Partial<EscapeState>;
     } finally { clearTimeout(timer); signal?.removeEventListener('abort', stop); }
   }, [account, endpoint]);
@@ -136,7 +153,9 @@ function EpisodeGame({ account, onBack, gameTitle = '방탈출', episode, choose
       setState(result as EscapeState); setOffset(result.now - Date.now());
       return result;
     } catch (e) {
-      if (!signal?.aborted && mounted.current) setError(e instanceof Error && 'status' in e ? e.message : '연결을 확인하고 다시 불러와 주세요.');
+      if (signal?.aborted || !mounted.current) return;
+      setError(e instanceof Refusal ? e.message : '연결을 확인하고 다시 불러와 주세요.');
+      lostAccount.current(e);
     }
   }, [request, guest, episode, choose]);
   useEffect(() => {
@@ -145,6 +164,9 @@ function EpisodeGame({ account, onBack, gameTitle = '방탈출', episode, choose
     void load(cancel.signal);
     return () => { mounted.current = false; cancel.abort(); clearTimeout(timeout.current); };
   }, [load]);
+
+  const covering = screen !== 'home';
+  useEffect(() => covering ? coverApp() : undefined, [covering]);
 
   // The save comes first, then the room about to be entered, then everything behind it.
   const active = run && run.phase !== 'done';
@@ -193,10 +215,11 @@ function EpisodeGame({ account, onBack, gameTitle = '방탈출', episode, choose
       return update.run;
     } catch (e) {
       if (!mounted.current) return;
-      if (e instanceof Error && 'status' in e && [400, 422, 429].includes(Number(e.status))) {
+      if (e instanceof Refusal && [400, 422, 429].includes(e.status)) {
         sounds.play('oops'); setIssue(e.message);
       } else {
-        setError(e instanceof Error && 'status' in e ? e.message : '저장 여부를 확인할 수 없어요. 최신 기록을 불러와 주세요.');
+        setError(e instanceof Refusal ? e.message : '저장 여부를 확인할 수 없어요. 최신 기록을 불러와 주세요.');
+        lostAccount.current(e);
       }
     } finally { writing.current = false; if (mounted.current) setBusy(false); }
   }

@@ -276,11 +276,13 @@
   width: 17px;
   height: 17px;
 }
+/* Only transform and opacity move, so the compositor can run it on its own. */
 .eg-weather {
   position: absolute;
   inset: 0;
   overflow: hidden;
   pointer-events: none;
+  container-type: size;
 }
 .eg-weather i {
   position: absolute;
@@ -308,22 +310,31 @@
 }
 .eg-weather.spark i,
 .eg-weather.embers i {
-  top: 70%;
   animation-name: ws-rise;
 }
 .eg-weather.embers i {
   background: #ffb779;
 }
 .eg-weather.clouds i {
-  width: 68px;
-  height: 36px;
-  background: #fff9;
-  filter: blur(12px);
+  width: 104px;
+  height: 66px;
+  margin: -15px 0 0 -18px;
+  background: radial-gradient(closest-side, #fff9, #fff7 45%, #fff0);
+  box-shadow: none;
   animation-direction: reverse;
+}
+/* A sheet over the room hides it: hold the room still until it closes. */
+.eg:has(.eg-modal[open]) :is(.eg-weather i, .eg-spot span) {
+  animation-play-state: paused;
+}
+@media (pointer: coarse), (any-pointer: coarse) {
+  .eg-weather i:nth-child(even) {
+    display: none;
+  }
 }
 @keyframes ws-fall {
   from {
-    top: -10%;
+    transform: translateY(-10cqh);
     opacity: 0;
   }
   20%,
@@ -331,23 +342,21 @@
     opacity: 0.8;
   }
   to {
-    top: 100%;
+    transform: translate(-15px, 100cqh);
     opacity: 0;
-    translate: -15px 0;
   }
 }
 @keyframes ws-rise {
   from {
-    top: 80%;
+    transform: translateY(80cqh);
     opacity: 0;
   }
   40% {
     opacity: 1;
   }
   to {
-    top: 10%;
+    transform: translate(18px, 10cqh);
     opacity: 0;
-    translate: 18px 0;
   }
 }
 .ws-task,
@@ -427,9 +436,16 @@
   max-width: 320px;
   word-break: keep-all;
 }
-.ws-machine button,
-.ws-machine button > * {
+/* Taps leave the sheet free to scroll under the finger; drags and holds do not. */
+.ws-machine button {
+  touch-action: manipulation;
+}
+.ws-machine :is([data-tile], .ws-hold, .ws-rope button) {
   touch-action: none;
+}
+.ws-panel,
+.ws-side {
+  display: contents;
 }
 .ws-machine button:disabled {
   opacity: 0.56;
@@ -522,8 +538,11 @@
   background: #43385b;
   border: 7px solid #43385b;
   border-radius: 20px;
-  touch-action: none;
   isolation: isolate;
+}
+.ws-yard,
+.ws-grid:is(.path, .ice, .wind) {
+  touch-action: none;
 }
 .ws-grid > span,
 .ws-grid > button {
@@ -1057,6 +1076,87 @@
   }
   .eg-sheet:has(.ws-machine) {
     gap: 8px;
+  }
+}
+/* A phone on its side: the device on the left, its text and buttons on the right.
+   The right column follows the scroll, so the answer button is always in reach. */
+@media (orientation: landscape) and (max-height: 580px) {
+  .eg-modal:has(.ws-machine) {
+    width: min(94vw, 700px);
+  }
+  .ws-machine {
+    display: grid;
+    grid-template: auto 1fr / minmax(0, 1fr) minmax(176px, 34%);
+    gap: 6px 18px;
+    align-items: start;
+  }
+  .ws-panel,
+  .ws-side {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .ws-panel {
+    grid-area: 1 / 1 / 3;
+    align-self: center;
+  }
+  .ws-side {
+    position: sticky;
+    top: 50px;
+  }
+  .ws-help {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .ws-side .ws-tools {
+    margin: -3px 0;
+    gap: 0;
+  }
+  .ws-side .ws-tools button {
+    padding-inline: 6px;
+  }
+  .ws-side .primary-button {
+    width: 100%;
+  }
+  .eg .ws-side .eg-reference {
+    margin: 0;
+  }
+  .ws-machine :is(.ws-grid, .ws-yard) {
+    width: min(100%, 224px, 100dvh - 128px);
+  }
+  /* Direction, clock and car buttons stand beside the square they steer. */
+  .ws-machine:is(.device-ice, .device-wind, .device-clock, .device-yard) .ws-panel {
+    flex-direction: row;
+    justify-content: center;
+    width: 100%;
+    gap: 22px;
+  }
+  .ws-machine:is(.device-ice, .device-wind, .device-clock, .device-yard) .ws-row {
+    flex-direction: column;
+    width: 76px;
+  }
+  .ws-machine:is(.device-ice, .device-wind, .device-yard) .ws-row button {
+    width: 100%;
+    flex: none;
+    min-height: 44px;
+  }
+  .ws-machine.device-clock .ws-row {
+    width: auto;
+    gap: 16px;
+  }
+  .ws-machine.device-clock .ws-step button {
+    flex: none;
+    width: 41px;
+  }
+  .ws-machine.device-radio .ws-signal {
+    height: 74px;
+  }
+}
+@media (orientation: landscape) and (max-height: 580px) and (max-width: 640px) {
+  .ws-side .eg-reference img {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

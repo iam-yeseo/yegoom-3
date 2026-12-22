@@ -566,24 +566,29 @@ export default function App() {
   useEffect(() => {
     if (!demo && route === "/profile" && historyNeedsRefresh.current) void refresh();
   }, [demo, route, refresh]);
+  // Rapid tab switches and a still-pending read must not create extra requests.
+  const catchUp = useCallback(() => {
+    if (document.visibilityState === "visible" && navigator.onLine
+      && pendingBootstrap.current !== requestGeneration.current && Date.now() - lastBootstrapSuccessAt.current >= 10000)
+      void refresh(latestRoute.current === "/profile" ? undefined : latestData.current ?? undefined);
+  }, [refresh]);
+  // An escape run lasts many minutes with no poll: read once on the way out.
+  const escaping = !demo && route === "/play/escape";
+  useEffect(() => {
+    if (escaping) return () => { if (latestData.current) catchUp(); };
+  }, [escaping, catchUp]);
   useEffect(() => {
     // The claw screen owns event-driven reads; it must never poll.
     if (!data || demo || route.endsWith("/play/claw")) return;
-    const poll = () => {
-      // A poll re-renders the whole app: never in the middle of a full-screen run.
-      if (document.visibilityState === "visible" && navigator.onLine && !document.documentElement.dataset.playOpen
-        && pendingBootstrap.current !== requestGeneration.current && Date.now() - lastBootstrapSuccessAt.current >= 10000)
-        void refresh(route === "/profile" ? undefined : latestData.current ?? undefined);
-    };
+    // A poll re-renders the whole app: never in the middle of a full-screen run.
+    const poll = () => { if (!document.documentElement.dataset.playOpen) catchUp(); };
     const timer = window.setInterval(poll, route === "/" || route === "/ranking" ? 30000 : 60000);
-    // Rapid tab switches and a still-pending read must not create extra requests.
-    const visible = poll;
-    document.addEventListener("visibilitychange", visible);
+    document.addEventListener("visibilitychange", poll);
     return () => {
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", visible);
+      document.removeEventListener("visibilitychange", poll);
     };
-  }, [data?.user.id, refresh, demo, route]);
+  }, [data?.user.id, catchUp, demo, route]);
   const requestedPath = demo ? route.replace("/preview", "") || "/" : route;
   // The serverless preview can always open the market (sample seeds, no server).
   const stockBlocked = !FEATURES.stock && !demo && /^\/stock(?:\/|$)/.test(requestedPath);
@@ -1033,7 +1038,7 @@ export default function App() {
     onSummary={subway => setData(current => current?.user.id === me.id ? { ...current, subway } : current)}
     onPreviewChange={(summary, gold, ledger) => setPreviewSubway({ summary, gold, ledger })} />;
   else if (play === "escape") content = <EscapeGame key={demo ? "public" : me.id}
-    account={demo ? undefined : me.id} gameTitle={demo ? undefined : switchGameName("escape")} onBack={home} />;
+    account={demo ? undefined : me.id} gameTitle={demo ? undefined : switchGameName("escape")} onBack={home} onAccountChanged={accountChanged} />;
   // Saves are kept per player, and the preview's apart from them all.
   else if (play === "mystery") content = <Mystery key={demo ? "preview" : me.id} ownerKey={demo ? "preview" : me.id} demo={demo}
     viewer={{ username: me.username, displayName: me.displayName }} onBack={home} onRewarded={() => void refresh()} />;

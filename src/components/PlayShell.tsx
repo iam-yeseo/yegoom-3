@@ -1,7 +1,7 @@
 import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { LaunchDialog } from "../launch-gift";
-import { holdPageScroll } from "../motion";
+import { coverApp, holdPageScroll } from "../motion";
 import { CloseIcon } from "./UI";
 import "../play-shell.css";
 
@@ -21,15 +21,8 @@ export function PlayShell({ label, theme, stage, top, right, bottom, onClose, ch
   children?: ReactNode;
 }) {
   useEffect(() => {
-    const release = holdPageScroll();
-    // The app behind is covered: stop it painting (see .play-open in play-shell.css).
-    const root = document.documentElement;
-    root.dataset.playOpen = String(Number(root.dataset.playOpen ?? 0) + 1);
-    return () => {
-      const left = Number(root.dataset.playOpen ?? 1) - 1;
-      if (left > 0) root.dataset.playOpen = String(left); else delete root.dataset.playOpen;
-      release();
-    };
+    const release = holdPageScroll(), uncover = coverApp();
+    return () => { uncover(); release(); };
   }, []);
   return createPortal(<section className="play-shell" role="region" aria-label={label} data-tone={theme.tone ?? "dark"}
     style={{ "--play-bg": theme.background, "--play-text": theme.text ?? "#fff", "--stage-ratio": `${stage.width} / ${stage.height}`,

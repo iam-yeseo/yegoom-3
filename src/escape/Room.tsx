@@ -49,6 +49,8 @@ export function Room<T extends Target>({ episode, run, room, blocked: paused, st
     pointer.current = null; stick.current = zero;
     if (knob.current) knob.current.style.transform = '';
   }
+  // A second finger landing on the stick and leaving must not stop the walk.
+  const letGo = (e: PointerEvent) => { if (e.pointerId === pointer.current) release(); };
   useLayoutEffect(() => {
     const pressed = new Set<string>();
     let request = 0, last = 0, walking = 0, width = 0, overflow = 0;
@@ -175,7 +177,7 @@ export function Room<T extends Target>({ episode, run, room, blocked: paused, st
       <div className="eg-stick" role="group" aria-label="이동 조이스틱" onPointerDown={e => {
         if (blocked || pointer.current !== null) return;
         pointer.current = e.pointerId; e.currentTarget.setPointerCapture(e.pointerId); moveStick(e);
-      }} onPointerMove={moveStick} onLostPointerCapture={release} onPointerUp={release} onPointerCancel={release}>
+      }} onPointerMove={moveStick} onLostPointerCapture={letGo} onPointerUp={letGo} onPointerCancel={letGo}>
         <div ref={knob} />
       </div>
       <div className="eg-key-help"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 이동</div>
