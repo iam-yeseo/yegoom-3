@@ -1,17 +1,7 @@
 /* Tmoney RoundWind has two weights: 600 and below render Regular, 700–800
-   render ExtraBold. Pretendard stays as the fallback while it loads. */
-@font-face {
-  font-family: "TmoneyRoundWind";
-  src: url("/fonts/TmoneyRoundWindRegular.woff2") format("woff2");
-  font-weight: 100 650;
-  font-display: swap;
-}
-@font-face {
-  font-family: "TmoneyRoundWind";
-  src: url("/fonts/TmoneyRoundWindExtraBold.woff2") format("woff2");
-  font-weight: 651 900;
-  font-display: swap;
-}
+   render ExtraBold. Pretendard stays as the fallback while it loads. The faces
+   are split by letter (scripts/split-fonts.py), so only the used parts load. */
+@import "./tmoney.css";
 :root {
   --app-width: 560px;
   --dur-press: 120ms;

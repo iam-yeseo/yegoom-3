@@ -207,7 +207,7 @@ npm run deploy
 
 Worker 비밀값은 `npx wrangler secret put <이름> --name yegoom-3`로 넣습니다.
 
-- `STOCK_SEED_SECRET`(필수): 주가 난수 시드, 32자 이상 무작위
+- `STOCK_SEED_SECRET`(필수): 주가 난수 시드, 32자 이상 무작위. 공개판 방탈출의 게스트 쿠키 서명에도 씁니다(메시지를 구분해 서로 대신할 수 없음). 바꿔도 이미 시작한 게스트는 이어서 할 수 있습니다.
 - `OPENAI_API_KEY`(선택): 주식 AI 뉴스(기본 엔진)와 빙고 단어 생성
 - `ANTHROPIC_API_KEY`(선택): 주식 AI 뉴스를 Claude로 고를 때
 

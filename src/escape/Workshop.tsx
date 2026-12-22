@@ -16,6 +16,7 @@ import { Icon } from './Icon';
 import { catalog } from './episodes';
 import type { RoomId } from './model';
 import type { Sound } from './audio';
+import type { Scene } from './pictures';
 type Play = (k: Sound, rate?: number) => void;
 type Info = { ep: Episode; w: Workshop; names: Names };
 const getSite = (ep: Episode, id: string) => scenes[ep].find((p) => p.id === id)!;
@@ -342,6 +343,7 @@ const effects: Record<Episode, [string, string]> = {
 export function WorkshopPlay(
   props: Session & {
     room: RoomId;
+    scene: Scene;
     travel: (room: RoomId) => void;
     blocked: boolean;
     options: () => void;
@@ -350,7 +352,7 @@ export function WorkshopPlay(
     error: ReactNode;
   },
 ) {
-  const { ep, w, run, room, travel, blocked, options, busy, play, send, issue, clear, say, timer, names, error } =
+  const { ep, w, run, room, scene, travel, blocked, options, busy, play, send, issue, clear, say, timer, names, error } =
     props;
   const [panel, set] = useState<'bag' | 'guide' | 'site' | null>(null);
   const [id, select] = useState('A');
@@ -441,6 +443,7 @@ export function WorkshopPlay(
         episode={ep}
         key={room + run.id}
         room={room}
+        scene={scene}
         run={run}
         blocked={blocked || !!panel || busy}
         spots={spots}

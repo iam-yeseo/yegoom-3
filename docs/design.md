@@ -6,7 +6,7 @@
 
 | 요소 | 기준 |
 | --- | --- |
-| 글꼴 | 티머니 둥근바람체(TmoneyRoundWind) Regular·ExtraBold. 한글·숫자·영문 모두 이 글꼴로 표시한다. `public/fonts`의 WOFF2는 기존 yegoom 레포의 파일(사용자가 제공한 `01_otf.zip`을 윤곽 그대로 압축한 것)과 같다. 불러오는 동안은 Pretendard Variable |
+| 글꼴 | 티머니 둥근바람체(TmoneyRoundWind) Regular·ExtraBold. 한글·숫자·영문 모두 이 글꼴로 표시한다. 전체 글꼴은 `scripts/fonts`에 있고 기존 yegoom 레포의 파일(사용자가 제공한 `01_otf.zip`을 윤곽 그대로 압축한 것)과 같다. 앱은 `scripts/split-fonts.py`가 글자별로 나눈 `public/fonts/tmoney-*.woff2`를 쓴다. 앱에 쓰인 글자 묶음만 먼저 받고 나머지는 필요할 때 받는다. 불러오는 동안은 Pretendard Variable |
 | 바탕 | `#FFF9EE` |
 | 본문/보조 | `#3A3340` / `#7C7383` |
 | CTA | `#F47C66`, 높이 56px, radius 20px |

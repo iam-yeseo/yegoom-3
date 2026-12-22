@@ -2,6 +2,9 @@ import type { Page } from '@playwright/test';
 
 export async function travel(page: Page, x: number, y: number, touch: boolean) {
   const hero = page.locator('.eg-courier');
+  // A key pressed while the room's picture is still arriving would be lost.
+  await hero.waitFor();
+  await page.locator('.eg-loading').waitFor({ state: 'detached' });
   for (const axis of ['left', 'top'] as const) {
     const target = axis === 'left' ? x : y;
     const value = await hero.evaluate((node, axis) => parseFloat((node as HTMLElement).style[axis]), axis);

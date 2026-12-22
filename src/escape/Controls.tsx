@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from '
 import { arrows, beam, cars, dial, level, mod, shade, type Device } from '../../shared/machines';
 import type { Sound } from './audio';
 import { Icon } from './Icon';
-import { art } from './model';
+import { art } from './pictures';
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 const legends: Record<string, string> = {

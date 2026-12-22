@@ -66,4 +66,3 @@ export function visited(spot: Spot, run: EscapeRun) {
   if (spot.id === 'clock') return scopeOpen(run);
   return false;
 }
-export const art = (name: string) => '/escape/art/' + name + '.webp';

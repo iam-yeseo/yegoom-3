@@ -16,7 +16,7 @@ if ('serviceWorker' in navigator && !document.querySelector('script[src="/src/ma
     if (!sw.controller) {
       sw.addEventListener('controllerchange', () => {
         const loadedAssets = performance.getEntriesByType('resource').map(entry => new URL(entry.name))
-          .filter(url => url.origin === location.origin && !url.pathname.startsWith('/api/')).map(url => url.pathname);
+          .filter(url => url.origin === location.origin && !url.pathname.startsWith('/api/')).map(url => url.pathname + url.search);
         sw.controller?.postMessage({ loadedAssets });
       }, { once: true });
     }

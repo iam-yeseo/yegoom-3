@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { episodes, type Adventure, type Episode, finalClueAvailable, formatTime, score, type Clue, type EscapeAction, type EscapeRun, type EscapeState, type Phase } from '../../shared/escape';
-import { useSounds } from './audio';
-import { art, layouts, visited, saveKey, spotOf, tasks, workshopOpen, type RoomId, type Spot } from './model';
+import { useSounds, type Sounds } from './audio';
+import { loadArt, usePictures } from './pictures';
+import { layouts, visited, saveKey, spotOf, tasks, workshopOpen, type RoomId, type Spot } from './model';
 import { Bag, FrontPage, Hints, Intro, Modal, Ranking, Result, rewards } from './Panels';
 import { ClueView, Inspection } from './Puzzles';
 import { Icon } from './Icon';
@@ -29,6 +30,10 @@ function Timer({ run, offset }: { run: EscapeRun; offset: number }) {
 }
 
 const sprites = Array.from({ length: 9 }, (_, i) => 'courier' + i);
+/** A request that never answers must give the screen back, not freeze it. */
+const ANSWER_MS = 12_000;
+/** Staying on an episode this long starts fetching its room; flicking past does not. */
+const DWELL_MS = 900;
 function rememberRoom(id: string, room: RoomId, episode: Episode) {
   try { sessionStorage.setItem(saveKey('room', episode), id + ':' + room); } catch { /* optional */ }
 }
@@ -54,12 +59,13 @@ export default function EscapeGame(props: Entry) {
     try { localStorage.setItem(key, String(id)); } catch { /* optional */ }
     setEpisode(id);
   }, [key]);
-  // Remount to cancel outstanding network requests, close sheets and release the old soundscape.
-  return <EpisodeGame key={episode} {...props} episode={episode} choose={choose} />;
+  const sounds = useSounds(episode);
+  // Remount to cancel outstanding network requests and close sheets.
+  return <EpisodeGame key={episode} {...props} episode={episode} choose={choose} sounds={sounds} />;
 }
 
-function EpisodeGame({ account, onBack, gameTitle = '방탈출', episode, choose }: Entry & {
-  episode: Episode; choose: (id: Episode) => void;
+function EpisodeGame({ account, onBack, gameTitle = '방탈출', episode, choose, sounds }: Entry & {
+  episode: Episode; choose: (id: Episode) => void; sounds: Sounds;
 }) {
   const guest = account === undefined;
   const chapter = catalog[episode];
@@ -78,11 +84,10 @@ function EpisodeGame({ account, onBack, gameTitle = '방탈출', episode, choose
   const [issue, setIssue] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [ready, setReady] = useState(false);
+  const [dwelt, setDwelt] = useState(false);
   const writing = useRef(false);
   const mounted = useRef(false);
   const timeout = useRef(0);
-  const sounds = useSounds(episode);
   const run = state?.run;
   const legacySpots=useMemo(()=>run&&!run.workshop?(layouts[episode as keyof typeof layouts]?.[room]??[]).map(p=>({...p,seen:visited(p,run)})):[],[episode,run,room]);
   const say = (text: string) => {
@@ -96,21 +101,26 @@ function EpisodeGame({ account, onBack, gameTitle = '방탈출', episode, choose
     open(null); sounds.setActive(false); setScreen('home');
   }
   function playRoom(r: EscapeRun) {
-    open(null); setRoom(savedRoom(r, episode)); setScreen('play'); sounds.setActive(true);
+    scene.retry(); open(null); setRoom(savedRoom(r, episode)); setScreen('play'); sounds.setActive(true);
   }
   function changeRoom(r: RoomId, id: string) {
     rememberRoom(id, r, episode); setRoom(r); sounds.play('door'); open(null);
   }
 
   const request = useCallback(async (data?: object, signal?: AbortSignal) => {
-    const response = await fetch(endpoint, {
-      method: data ? 'POST' : 'GET', cache: 'no-store', signal,
-      headers: { ...(account ? { 'X-Expected-User-Id': account } : {}), ...(data ? { 'Content-Type': 'application/json' } : {}) },
-      body: data ? JSON.stringify(data) : undefined,
-    });
-    const result = await response.json() as Partial<EscapeState> & { error?: { message?: string } };
-    if (!response.ok) throw Object.assign(new Error(result.error?.message ?? '게임을 불러오지 못했어요.'), { status: response.status });
-    return result as Pick<EscapeState, 'run' | 'now'> & Partial<EscapeState>;
+    const cancel = new AbortController(), stop = () => cancel.abort();
+    signal?.addEventListener('abort', stop);
+    const timer = setTimeout(stop, ANSWER_MS);
+    try {
+      const response = await fetch(endpoint, {
+        method: data ? 'POST' : 'GET', cache: 'no-store', signal: cancel.signal,
+        headers: { ...(account ? { 'X-Expected-User-Id': account } : {}), ...(data ? { 'Content-Type': 'application/json' } : {}) },
+        body: data ? JSON.stringify(data) : undefined,
+      });
+      const result = await response.json() as Partial<EscapeState> & { error?: { message?: string } };
+      if (!response.ok) throw Object.assign(new Error(result.error?.message ?? '게임을 불러오지 못했어요.'), { status: response.status });
+      return result as Pick<EscapeState, 'run' | 'now'> & Partial<EscapeState>;
+    } finally { clearTimeout(timer); signal?.removeEventListener('abort', stop); }
   }, [account, endpoint]);
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -133,15 +143,27 @@ function EpisodeGame({ account, onBack, gameTitle = '방탈출', episode, choose
     mounted.current = true;
     const cancel = new AbortController();
     void load(cancel.signal);
-    const images = [chapter.front, chapter.back, ...sprites];
-    if (episode === 1) images.push('opened');
-    void Promise.all(images.map(src => {
-      const img = new Image(); img.src = art(src); return img.decode();
-    })).then(() => { if (!cancel.signal.aborted) setReady(true); }).catch(() => {
-      if (!cancel.signal.aborted) setError('그림을 읽지 못했어요. 새로고침해 주세요.');
-    });
     return () => { mounted.current = false; cancel.abort(); clearTimeout(timeout.current); };
-  }, [load, chapter, episode]);
+  }, [load]);
+
+  // The save comes first, then the room about to be entered, then everything behind it.
+  const active = run && run.phase !== 'done';
+  const inside = screen === 'play' || panel === 'intro';
+  const entrance = screen === 'play' ? room : active && panel !== 'intro' ? savedRoom(run, episode) : 'front';
+  const scene = usePictures([chapter[entrance], 'courier0'], !!state && (dwelt || inside));
+  useEffect(() => {
+    if (!state) return;
+    const timer = setTimeout(() => setDwelt(true), DWELL_MS);
+    return () => clearTimeout(timer);
+  }, [!state]);
+  useEffect(() => {
+    if (state) sounds.load(inside && scene.ready ? 'room' : 'menu');
+  }, [!state, inside, scene.ready]);
+  useEffect(() => {
+    if (!scene.ready) return;
+    const rest = screen === 'play' ? [...sprites, chapter.front, chapter.back, ...(episode === 1 ? ['opened'] : [])] : sprites;
+    for (const name of rest) void loadArt(name);
+  }, [scene.ready, screen, chapter, episode]);
 
   async function send(action: EscapeAction) {
     if (writing.current || !state) return;
@@ -171,7 +193,7 @@ function EpisodeGame({ account, onBack, gameTitle = '방탈출', episode, choose
       return update.run;
     } catch (e) {
       if (!mounted.current) return;
-      if (e instanceof Error && 'status' in e && (e.status === 422 || e.status === 400)) {
+      if (e instanceof Error && 'status' in e && [400, 422, 429].includes(Number(e.status))) {
         sounds.play('oops'); setIssue(e.message);
       } else {
         setError(e instanceof Error && 'status' in e ? e.message : '저장 여부를 확인할 수 없어요. 최신 기록을 불러와 주세요.');
@@ -200,14 +222,12 @@ function EpisodeGame({ account, onBack, gameTitle = '방탈출', episode, choose
     if (result) open('ranking');
     setBusy(false);
   }
-  const begin = () => { if (!state?.canPlay) return; open('intro'); sounds.setActive(true); };
+  const begin = () => { if (!state?.canPlay) return; scene.retry(); open('intro'); sounds.setActive(true); };
   const solve = (answer: string) => void send({ type: 'solve', answer });
-  const active = run && run.phase !== 'done';
   const title = panel === 'intro' ? chapter.intro : panel === 'inspect' ? spot.label : panel === 'prize' ? prizes[reward][1] : panel ? titles[panel] : '';
   const restart = () => active ? open('restart') : begin();
   const failure = error && <div role="alert" className="eg-error">{error}
     <button onClick={async () => {
-      if (!ready) { location.reload(); return; }
       const result = await load();
       if (result?.run?.finished != null) { open(null); setScreen('end'); sounds.setActive(false); }
       else if (result?.run && screen === 'play') playRoom(result.run);
@@ -215,7 +235,7 @@ function EpisodeGame({ account, onBack, gameTitle = '방탈출', episode, choose
     }}>다시 불러오기</button>
     {onBack && <button onClick={onBack}>아케이드로</button>}
   </div>;
-  return createPortal(<section className="eg" aria-label={gameTitle} onPointerDown={sounds.unlock} onKeyDown={sounds.unlock}
+  return createPortal(<section className="eg" aria-label={gameTitle} onPointerDown={sounds.unlock} onPointerUp={sounds.unlock} onKeyDown={sounds.unlock}
     onClickCapture={e => { if ((e.target as Element).closest('.primary-button, .secondary-button, .icon-button, .eg-tool')) sounds.play('tap'); }}>
     {screen === 'home' && !guest && !state && !error && episode !== 1
       ? <div className="eg-checking" role="status">진행 기록을 확인하고 있어요…</div>
@@ -225,9 +245,9 @@ function EpisodeGame({ account, onBack, gameTitle = '방탈출', episode, choose
       {!error && <div className="eg-actions">
         {state?.canPlay === false && <p>운영자는 랭킹만 확인할 수 있어요.</p>}
         <div className="eg-pair">
-          {state?.canPlay !== false && <button disabled={!ready || !state || busy} className="primary-button"
+          {state?.canPlay !== false && <button disabled={!state || busy} className="primary-button"
             onClick={() => active ? playRoom(run) : begin()}>
-            {!state || !ready ? '준비 중…' : active ? '이어하기' : run ? '다시 도전' : '게임 시작'}
+            {!state ? '준비 중…' : active ? '이어하기' : run ? '다시 도전' : '게임 시작'}
           </button>}
           <button className="secondary-button" disabled={!state || busy} onClick={ranking}><Icon name="cup" size={25} />랭킹</button>
         </div>
@@ -236,7 +256,7 @@ function EpisodeGame({ account, onBack, gameTitle = '방탈출', episode, choose
     </FrontPage>}
     {screen === 'end' && state && run && <Result episode={episode} choose={choose} key={run.id} gameTitle={gameTitle} state={state} again={begin} ranking={ranking} home={leave} />}
     {screen==='play' && active && run.workshop && state && <>
-      <WorkshopPlay key={run.id} ep={episode} run={run} w={run.workshop} names={state.names} room={room}
+      <WorkshopPlay key={run.id} ep={episode} run={run} w={run.workshop} names={state.names} room={room} scene={scene}
         travel={r=>changeRoom(r,run.id)} blocked={!!panel||!!error} options={()=>open('settings')}
         busy={busy} error={failure} play={sounds.play} say={say} send={send} issue={issue} clear={()=>setIssue('')}
         timer={<Timer run={run} offset={offset}/>} />
@@ -254,7 +274,7 @@ function EpisodeGame({ account, onBack, gameTitle = '방탈출', episode, choose
         </div>
       </header>
       <div className="eg-objective" aria-live="polite"><Icon name="star" size={18} />{run.phase === 'chest' && !run.found.includes('desk') ? chapter.first : (script?.tasks ?? tasks)[run.phase]}</div>
-      <Room spots={legacySpots} episode={episode} key={room + run.id} room={room} run={run} blocked={!!panel || busy || !!error}
+      <Room scene={scene} spots={legacySpots} episode={episode} key={room + run.id} room={room} run={run} blocked={!!panel || busy || !!error}
         step={() => sounds.play('step')} inspect={inspect} say={say} />
       {message && <div className="eg-toast" role="status">{message}</div>}
     </div>}
@@ -263,7 +283,7 @@ function EpisodeGame({ account, onBack, gameTitle = '방탈출', episode, choose
       {note && <>{episode === 1 ? <ClueView clue={note} names={state.names} />
         : <FieldNote episode={episode as Adventure} clue={note} names={state.names} />}<button className="primary-button" onClick={close}>돌아가기</button></>}
       <fieldset className="eg-content" hidden={!!note} disabled={busy || !!error}>
-        {panel === 'intro' && <Intro episode={episode} guest={guest} previous={run?.name} start={name => void send({ type: 'start', name, season:1 })} busy={busy} />}
+        {panel === 'intro' && <Intro episode={episode} guest={guest} previous={run?.name} scene={scene} start={name => void send({ type: 'start', name, season:1 })} busy={busy} />}
         {panel === 'restart' && <>
           <p>이 편을 처음부터 시작하면 이 편의 진행 기록만 사라져.<br />최고 기록은 계속 남아 있어.</p>
           <button className="primary-button" onClick={begin}>처음부터 시작</button>

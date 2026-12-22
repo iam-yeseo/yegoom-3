@@ -13,3 +13,9 @@
   Cache-Control: no-cache
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+/escape/art/*
+  Cache-Control: public, max-age=2592000
+/escape/audio/*
+  Cache-Control: public, max-age=2592000
+/fonts/*
+  Cache-Control: public, max-age=2592000
