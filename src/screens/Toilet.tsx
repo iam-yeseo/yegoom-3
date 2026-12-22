@@ -116,7 +116,7 @@ export function Toilet({ user, onBack, demo = false, onSummary, onPreviewChange,
     } catch (failure) {
       setScene("idle");
       setError(failure instanceof Error ? failure.message : "요청을 처리하지 못했어요.");
-      if (failure instanceof ApiFailure && failure.status === 409) { writing.current = false; void refresh(); }
+      if (failure instanceof ApiFailure && (failure.status === 409 || failure.code === "TIMEOUT")) { writing.current = false; void refresh(); }
     } finally { writing.current = false; setBusy(false); }
   }, [state, engine, apply, refresh, user.id, withViewer]);
 
