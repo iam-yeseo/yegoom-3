@@ -17,6 +17,23 @@
 
 ---
 
+## 2026-12-22 14:12 KST · Claude · claude/gracious-ride-hox00e (PR #91)
+
+**바뀐 것**
+
+- PR #91의 GitHub 검사 두 건 중 하나가 `tests/integration.test.ts`의 “rejects invalid credentials uniformly…”에서 `Body has already been read`로 실패했다. PR의 코드와는 무관한 테스트 환경 문제여서 `scripts/local-d1.mjs`를 고쳤다.
+- 원인: miniflare의 `dispatchFetch`는 받은 응답을 새 `Response`로 감싸고 원본을 버린다. 원본이 가비지 컬렉션되면 undici가 둘이 함께 쓰는 본문을 취소한다. 그래서 응답을 받아 두고 다른 요청을 기다린 뒤에 본문을 읽는 테스트가 드물게 실패했다.
+- `createLocalD1`이 만드는 서버는 이제 응답이 오면 본문을 끝까지 받아 둔다. 운영 코드는 바뀌지 않았다.
+
+**확인**
+
+- 새 테스트 `tests/local-d1.test.ts`는 가비지 컬렉션을 강제로 일으킨다. 고치기 전에는 CI와 같은 오류로 실패하고, 고친 뒤 통과한다.
+- 전체 Vitest와 타입 검사 통과. E2E는 PR의 GitHub 검사로 확인한다.
+
+**남은 일·주의**
+
+- 로컬 서버로 응답을 조금씩 받는 동작(스트리밍)을 시험하려면 `createLocalD1`의 `dispatchFetch`로는 안 된다. 본문을 다 받은 뒤에 돌려준다.
+
 ## 2026-12-22 13:53 KST · Claude · claude/gracious-ride-hox00e
 
 **바뀐 것**
