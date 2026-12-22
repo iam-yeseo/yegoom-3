@@ -3,6 +3,7 @@ import { episodes, type Episode, type EscapeState } from '../../shared/escape';
 import { machineFor, scenes, type Site } from '../../shared/season';
 import type { Kind } from '../../shared/machines';
 import { demos } from '../../worker/demos';
+import { walker } from './escape-travel';
 
 // What a phone player holds: battery while standing still, a screen on its side, and stray fingers.
 test.use({ serviceWorkers: 'block', hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
@@ -70,13 +71,15 @@ test('the room draws little on a phone, and nothing at all behind an open sheet'
   await visit(page);
   // Late in episode 7 the clouds are out.
   await reach(page, 7, site => site === scenes[7].at(-1));
-  await expect(page.locator('.eg-weather.clouds i:visible')).toHaveCount(8);
-  expect(await page.locator('.eg-weather i').evaluateAll(all => all.map(i => getComputedStyle(i).filter))).toEqual(Array(15).fill('none'));
+  await expect(page.locator('.eg-weather.clouds b:visible')).toHaveCount(9);
+  expect(new Set(await page.locator('.eg-weather :is(i, b)').evaluateAll(all => all.map(i => getComputedStyle(i).filter)))).toEqual(new Set(['none']));
   const motions = () => page.locator('.eg-scene').evaluate(scene => scene.getAnimations({ subtree: true })
     .filter(a => a.effect!.getComputedTiming().iterations === Infinity)
     .map(a => ({ state: a.playState, moves: (a.effect as KeyframeEffect).getKeyframes().flatMap(k => Object.keys(k)) })));
   const running = await motions();
-  expect(running.length).toBeGreaterThan(8);
+  // Three groups of clouds, and the light on each thing not looked at yet.
+  expect(running.length).toBeGreaterThan(3);
+  expect(running.length).toBeLessThan(9);
   expect(new Set(running.map(a => a.state))).toEqual(new Set(['running']));
   // Anything else would lay out or paint the room on every frame.
   expect(running.flatMap(a => a.moves).filter(k => !['transform', 'translate', 'scale', 'opacity', 'offset', 'computedOffset', 'easing', 'composite'].includes(k))).toEqual([]);
@@ -209,21 +212,52 @@ test('a second finger on the joystick does not stop the walk', async ({ page }) 
   const touch = await fingers(page);
   const stick = (await page.locator('.eg-stick').boundingBox())!;
   const x = stick.x + stick.width / 2, y = stick.y + stick.height / 2;
-  const walker = () => page.locator('.eg-courier').evaluate(node => parseFloat((node as HTMLElement).style.left));
-  const start = await walker();
+  const x0 = async () => (await walker(page)).x;
+  const start = await x0();
   const sign = start < 50 ? 1 : -1;
   const a = { x: x + sign * 40, y, id: 1 }, b = { x, y: y + 20, id: 2 };
   await touch('touchStart', [{ ...a, x }]);
   await touch('touchMove', [a]);
   await touch('touchStart', [a, b]);
   await touch('touchEnd', [b]);
-  const before = await walker();
-  await expect.poll(async () => (await walker() - before) * sign).toBeGreaterThan(6);
+  const before = await x0();
+  await expect.poll(async () => (await x0() - before) * sign).toBeGreaterThan(6);
   await touch('touchEnd', []);
   await page.waitForTimeout(100);
-  const stopped = await walker();
+  const stopped = await x0();
   await page.waitForTimeout(300);
-  expect(await walker()).toBe(stopped);
+  expect(await x0()).toBe(stopped);
+});
+
+test('walking moves finished layers only, and the walker keeps its place when the phone turns', async ({ page }) => {
+  await visit(page);
+  await reach(page, 7, site => site === scenes[7].at(-1));
+  const touch = await fingers(page);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Performance.enable');
+  const layouts = async () => (await cdp.send('Performance.getMetrics')).metrics.find(m => m.name === 'LayoutCount')!.value;
+  const states = (selector: string) => page.locator(selector).evaluateAll(all =>
+    [...new Set(all.flatMap(node => node.getAnimations({ subtree: true }).map(a => a.playState)))]);
+  const stick = (await page.locator('.eg-stick').boundingBox())!;
+  const x = stick.x + stick.width / 2, y = stick.y + stick.height / 2;
+  const from = await walker(page), count = await layouts();
+  await touch('touchStart', [{ x, y, id: 1 }]);
+  await touch('touchMove', [{ x, y: y + 40, id: 1 }]);
+  await expect.poll(async () => (await walker(page)).y - from.y).toBeGreaterThan(20);
+  // Laying out the room on every frame would take one for each of the 25 frames or more.
+  expect(await layouts() - count).toBeLessThan(15);
+  // The lights wait for the walk to end. The weather does not.
+  expect(await states('.eg-spot')).toEqual(['paused']);
+  expect(await states('.eg-weather')).toEqual(['running']);
+  await touch('touchEnd', []);
+  await expect.poll(() => states('.eg-spot')).toEqual(['running']);
+
+  const there = await walker(page);
+  await page.setViewportSize({ width: 740, height: 360 });
+  await expect.poll(async () => {
+    const now = await walker(page);
+    return Math.hypot(now.x - there.x, now.y - there.y);
+  }).toBeLessThan(.5);
 });
 
 async function login(page: Page, username: string) {

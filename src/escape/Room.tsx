@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import { memo, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent, type Ref } from 'react';
 import { catalog } from './episodes';
 import type { Episode, EscapeRun } from '../../shared/escape';
 import { saveKey, type RoomId } from './model';
@@ -7,6 +7,7 @@ type Target = {id:string;x:number;y:number;label:string;art:string;seen?:boolean
 
 type Point = { x: number; y: number };
 type Facing = 'up' | 'down' | 'left' | 'right';
+type Pose = { direction: Facing; frame: number };
 const zero = { x: 0, y: 0 };
 const clamp = (n: number, low: number, high: number) => Math.min(Math.max(n, low), high);
 const offsets: Record<Facing, number> = { down: 0, right: 3, left: 3, up: 6 };
@@ -27,6 +28,34 @@ function spawn(room: RoomId, run: EscapeRun, episode: Episode) {
   return { x: 50, y: room === 'back' ? 65 : 47 };
 }
 
+/** The walker. Its picture changes several times a second, so it is drawn apart from the room. */
+function Courier({ hero, turn }: { hero: Ref<HTMLDivElement>; turn: Ref<(pose: Pose) => void> }) {
+  const [pose, setPose] = useState<Pose>({ direction: 'down', frame: 0 });
+  useImperativeHandle(turn, () => setPose, []);
+  const standing = offsets[pose.direction], drawn = hasArt('courier' + (standing + pose.frame));
+  const sprite = drawn ? standing + pose.frame : hasArt('courier' + standing) ? standing : 0;
+  return <div ref={hero} className={'eg-courier facing-' + pose.direction} aria-label="배달부 모루" role="img">
+    <div>
+      <img src={art('courier' + sprite)} alt="" />
+      {drawn && pose.frame === 2 && pose.direction !== 'left' && pose.direction !== 'right' &&
+        <img className="eg-stride" src={art('courier' + sprite)} alt="" />}
+    </div>
+  </div>;
+}
+
+// While the walker moves, the browser works out every running animation again on each
+// frame. So the drops drift three to a group, and only the group is animated. They stay
+// close together: a wide group is mostly empty, and costs more to draw. Phones show the
+// first three groups, which span the room by themselves.
+const drifts = [[4, 2.3], [36, 3.3], [68, 2.7], [20, 1.9], [52, 3.7]].map(([left, seconds], g) => ({
+  style: { animationDuration: seconds + 's', animationDelay: -g * 1.3 + 's' },
+  drops: [0, 1, 2].map(n => ({ left: left! + n * 10 + '%', top: (g * 2 + n * 4) % 7 - 3 + 'cqh' })),
+}));
+const Weather = memo(function Weather({ effect }: { effect: string }) {
+  return <div className={'eg-weather ' + effect} aria-hidden="true">{drifts.map(({ style, drops }, g) =>
+    <i key={g} style={style}>{drops.map((drop, n) => <b key={n} style={drop} />)}</i>)}</div>;
+});
+
 // Input is sampled at paint time. Diagonals, touch displacement and the camera use
 // room coordinates, never the size or the rotation of the physical screen.
 export function Room<T extends Target>({ episode, run, room, blocked: paused, step, inspect, say, spots, effect, scene }: {
@@ -41,7 +70,7 @@ export function Room<T extends Target>({ episode, run, room, blocked: paused, st
   const foot = useRef(initial);
   const stick = useRef(zero), pointer = useRef<number | null>(null);
   const [near, setNear] = useState<T | null>(null);
-  const [pose, setPose] = useState({ direction: 'down' as Facing, frame: 0 });
+  const turn = useRef<(pose: Pose) => void>(null), stance = useRef<Pose>({ direction: 'down', frame: 0 });
   const sound = useRef(step);
   sound.current = step;
   const id = run.id;
@@ -53,12 +82,12 @@ export function Room<T extends Target>({ episode, run, room, blocked: paused, st
   const letGo = (e: PointerEvent) => { if (e.pointerId === pointer.current) release(); };
   useLayoutEffect(() => {
     const pressed = new Set<string>();
-    let request = 0, last = 0, walking = 0, width = 0, overflow = 0;
-    let direction: Facing = 'down', frame = 0;
+    let request = 0, last = 0, walking = 0, width = 0, height = 0, overflow = 0;
+    let beside: T | null | undefined;
+    // Runs on every frame of a walk: move finished layers only, and never lay out the room.
     function paint() {
       const pos = foot.current;
-      hero.current!.style.left = pos.x + '%';
-      hero.current!.style.top = pos.y + '%';
+      hero.current!.style.transform = 'translate3d(' + pos.x / 100 * width + 'px,' + pos.y / 100 * height + 'px,0)';
       const pan = clamp((pos.x / 100 - .5) * width + overflow / 2, 0, overflow);
       stage.current!.style.transform = 'translate3d(' + -pan + 'px,0,0)';
       let closest: T | null = null, best = 27;
@@ -66,10 +95,18 @@ export function Room<T extends Target>({ episode, run, room, blocked: paused, st
         const d = distance(pos, spot);
         if (d < best) { closest = spot; best = d; }
       }
-      setNear(closest);
+      if (closest !== beside) setNear(beside = closest);
+    }
+    function pose(frame: number, direction = stance.current.direction) {
+      if (direction === stance.current.direction && frame === stance.current.frame) return;
+      turn.current?.(stance.current = { direction, frame });
+    }
+    function rest() {
+      pose(0);
+      stage.current?.classList.remove('walking');
     }
     function resize() {
-      width = stage.current!.offsetWidth;
+      width = stage.current!.offsetWidth; height = stage.current!.offsetHeight;
       overflow = Math.max(0, width - windowRef.current!.clientWidth);
       paint();
     }
@@ -80,8 +117,8 @@ export function Room<T extends Target>({ episode, run, room, blocked: paused, st
     }
     function stop() {
       pressed.clear(); release(); save();
-      cancelAnimationFrame(request); request = 0; last = 0; walking = 0; frame = 0;
-      setPose(p => ({ direction: p.direction, frame: 0 }));
+      cancelAnimationFrame(request); request = 0; last = 0; walking = 0;
+      rest();
     }
     const down = (e: KeyboardEvent) => {
       if (!keys.includes(e.code) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -95,7 +132,7 @@ export function Room<T extends Target>({ episode, run, room, blocked: paused, st
       const length = Math.hypot(dx, dy);
       if (length < .12) {
         if (pointer.current === null && !pressed.size) stop();
-        else { last = 0; frame = 0; setPose(p => ({ ...p, frame: 0 })); }
+        else { last = 0; rest(); }
         return;
       }
       const speed = .051 * dt / Math.max(length, 1);
@@ -103,16 +140,14 @@ export function Room<T extends Target>({ episode, run, room, blocked: paused, st
       const x = clamp(pos.x + dx * speed / 1.5, 18, 82), y = clamp(pos.y + dy * speed, 43, 93);
       const move = Math.hypot((x - pos.x) * 1.5, y - pos.y);
       const facing = Math.abs(dx) > Math.abs(dy) ? dx > 0 ? 'right' : 'left' : dy > 0 ? 'down' : 'up';
+      stage.current!.classList.add('walking');
       if (move) {
         foot.current = { x, y }; paint();
         const phase = Math.floor(walking / 12);
         walking += move;
         if (phase !== Math.floor(walking / 12)) sound.current();
       }
-      const index = move ? [1, 0, 2, 0][Math.floor(walking / 6) % 4]! : 0;
-      if (direction !== facing || frame !== index) {
-        direction = facing; frame = index; setPose({ direction, frame });
-      }
+      pose(move ? [1, 0, 2, 0][Math.floor(walking / 6) % 4]! : 0, facing);
       request = requestAnimationFrame(frameAt);
     }
     function wake() { if (!request) request = requestAnimationFrame(frameAt); }
@@ -147,26 +182,19 @@ export function Room<T extends Target>({ episode, run, room, blocked: paused, st
     if (distance(foot.current, s) > 27) { say(s.label + ' 쪽으로 더 가까이 걸어가 봐.'); return; }
     inspect(s);
   }
-  const standing = offsets[pose.direction], drawn = hasArt('courier' + (standing + pose.frame));
-  const sprite = drawn ? standing + pose.frame : hasArt('courier' + standing) ? standing : 0;
   return <>
     <div className="eg-window" ref={windowRef}>
       <div className="eg-scene" ref={stage}>
         <img className="eg-floor" src={art(catalog[episode][room])} draggable={false} alt={catalog[episode].rooms[room]} />
         {episode === 1 && room === 'front' && (run.workshop ? run.workshop.completed.includes('C') : run.phase !== 'chest') && <img className="eg-opened-chest" src={art('opened')} alt="열린 상자" />}
-        {effect && <div className={'eg-weather '+effect} aria-hidden="true">{Array.from({length:15},(_,i)=>
-          <i key={i} style={{left:(4+i*6.6)+'%',animationDelay:(-i*.37)+'s',animationDuration:(1.7+(i%6)*.4)+'s'}} />)}</div>}
+        {effect && <Weather effect={effect} />}
         {spots.map(spot => <button key={spot.id} aria-label={spot.label} type="button" disabled={blocked}
           className={'eg-spot' + (spot === near ? ' near' : '') + (spot.seen ? ' seen' : spot.ready===false?' waiting':spot.ready?' available':'') + (spot.id === 'return' ? ' return' : '')}
           style={{ left: spot.x + '%', top: spot.y + '%' }} onClick={() => interact(spot)}>
           <span>{spot === near || spot.id === 'return' ? <img alt="" src={art(spot.id === 'return' ? spot.art : 'look')} /> : null}</span>
           {spot.id === 'return' && catalog[episode].rooms.front}
         </button>)}
-        <div ref={hero} className={'eg-courier facing-' + pose.direction} aria-label="배달부 모루" role="img">
-          <img src={art('courier' + sprite)} alt="" />
-          {drawn && pose.frame === 2 && pose.direction !== 'left' && pose.direction !== 'right' &&
-            <img className="eg-stride" src={art('courier' + sprite)} alt="" />}
-        </div>
+        <Courier hero={hero} turn={turn} />
       </div>
       {!scene.ready && <div className="eg-loading" role={scene.failed ? 'alert' : 'status'}>
         {scene.failed ? <>그림을 받지 못했어요.<br />연결을 확인하고 다시 시도해 주세요.
