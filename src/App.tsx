@@ -29,7 +29,7 @@ import { unreadNoticeCount } from "../shared/notices";
 import { NOTICES_PATH } from "./screens/notices-path";
 import { previewNotificationSummary } from "./notifications-preview";
 import { FEATURES } from "../shared/balance";
-import { ApiFailure, GAME_PAUSED_EVENT, api, accountChanged as isAccountChanged } from "./api";
+import { ANSWER_LIMIT_MS, ApiFailure, GAME_PAUSED_EVENT, api, accountChanged as isAccountChanged } from "./api";
 import { markLottoSeen, markViewedLottoDraw } from "./lotto-notice";
 import { anim } from "./motion";
 import { isIos } from "./input-zoom";
@@ -487,8 +487,10 @@ export default function App() {
   const characterImports = useRef(new Set<string>());
   const lastBootstrapSuccessAt = useRef(-Infinity);
   // Only the current generation can pause polling. An invalidated request may
-  // remain on the network after a mutation or account switch.
-  const pendingBootstrap = useRef<number | null>(null);
+  // remain on the network after a mutation or account switch. Polling waits for
+  // it until `until` at most: timers stop while a phone sleeps, so the request's
+  // own time limit cannot tell that its answer is long overdue.
+  const pendingBootstrap = useRef<{ generation: number; until: number } | null>(null);
   const latestData = useRef(data);
   latestData.current = data;
   const latestRoute = useRef(route);
@@ -498,15 +500,17 @@ export default function App() {
     if (pendingMutations.current) return null;
     const generation = ++requestGeneration.current;
     const current = () => generation === requestGeneration.current;
-    pendingBootstrap.current = generation;
+    const waiting = () => { pendingBootstrap.current = { generation, until: Date.now() + ANSWER_LIMIT_MS }; };
+    waiting();
     try {
       const response = summaryFor ? await api.bootstrapSummary(summaryFor.user.id) : await api.bootstrap();
       if (!current()) return null;
       const partial = response.ledger === undefined;
       const useSummary = partial && summaryFor?.user.id === response.user.id && latestRoute.current !== "/profile";
+      const readAll = () => { waiting(); return api.bootstrap(); };
       const next: BootstrapResponse = response.ledger !== undefined ? response : useSummary && summaryFor
         ? { ...response, ledger: summaryFor.ledger, dailyScores: summaryFor.dailyScores }
-        : await api.bootstrap();
+        : await readAll();
       if (!current()) return null;
       historyNeedsRefresh.current = useSummary;
       lastBootstrapSuccessAt.current = Date.now();
@@ -528,7 +532,7 @@ export default function App() {
       }
       return null;
     } finally {
-      if (pendingBootstrap.current === generation) pendingBootstrap.current = null;
+      if (pendingBootstrap.current?.generation === generation) pendingBootstrap.current = null;
       if (current()) setLoading(false);
     }
   }, [completeCatchmindReauth, acceptBootstrap]);
@@ -568,8 +572,9 @@ export default function App() {
   }, [demo, route, refresh]);
   // Rapid tab switches and a still-pending read must not create extra requests.
   const catchUp = useCallback(() => {
-    if (document.visibilityState === "visible" && navigator.onLine
-      && pendingBootstrap.current !== requestGeneration.current && Date.now() - lastBootstrapSuccessAt.current >= 10000)
+    const pending = pendingBootstrap.current;
+    if (pending?.generation === requestGeneration.current && Date.now() < pending.until) return;
+    if (document.visibilityState === "visible" && navigator.onLine && Date.now() - lastBootstrapSuccessAt.current >= 10000)
       void refresh(latestRoute.current === "/profile" ? undefined : latestData.current ?? undefined);
   }, [refresh]);
   // An escape run lasts many minutes with no poll: read once on the way out.

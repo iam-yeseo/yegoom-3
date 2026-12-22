@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { CatchmindAction, CatchmindGalleryResponse, CatchmindInput, CatchmindPlayer, CatchmindPollResponse, CatchmindResponse, CatchmindState, CatchmindSummary, LedgerEntry } from "../shared/types";
 import { playWindow } from "../shared/balance";
-import { api, ApiFailure } from "./api";
+import { ANSWER_LIMIT_MS, api, ApiFailure } from "./api";
 import { offsetFromAnswer } from "./clock";
 import { createCatchmindPreview } from "./catchmind-preview";
 
@@ -99,7 +99,9 @@ export function CatchmindProvider({ children, preview, viewer, accountKey, trans
   const writeInFlight = useRef(false);
   const deferredRead = useRef(false);
   const generation = useRef(0);
-  const readInFlight = useRef<number | null>(null);
+  /** The next read waits for this one, but not past `until`: timers stop while
+   * a phone sleeps, so the request's own time limit would only start again. */
+  const readInFlight = useRef<{ generation: number; until: number } | null>(null);
   const callbacks = useRef({ transact, onServerRead, onPreviewChange, onAccountChanged, viewerId: viewer.id });
   callbacks.current = { transact, onServerRead, onPreviewChange, onAccountChanged, viewerId: viewer.id };
   const accountInvalid = useRef(false);
@@ -146,9 +148,9 @@ export function CatchmindProvider({ children, preview, viewer, accountKey, trans
   const refresh = useCallback(async () => {
     if (accountInvalid.current) return;
     if (writeInFlight.current) { deferredRead.current = true; return; }
-    if (readInFlight.current === generation.current) return;
+    if (readInFlight.current?.generation === generation.current && Date.now() < readInFlight.current.until) return;
     const current = ++generation.current;
-    readInFlight.current = current;
+    readInFlight.current = { generation: current, until: Date.now() + ANSWER_LIMIT_MS };
     // Background polling must not redraw an unchanged board merely to show a
     // loading flag. Initial entry still exposes the existing loading state.
     if (!stateRef.current) setLoading(true);
@@ -168,7 +170,7 @@ export function CatchmindProvider({ children, preview, viewer, accountKey, trans
       if (e instanceof ApiFailure && e.status === 401) { invalidateAccount(); return; }
       setError(e instanceof Error ? e.message : "판을 불러오지 못했어요.");
     } finally {
-      if (readInFlight.current === current) readInFlight.current = null;
+      if (readInFlight.current?.generation === current) readInFlight.current = null;
       if (mounted.current && current === generation.current) setLoading(false);
     }
   }, [apply, sync, invalidateAccount]);

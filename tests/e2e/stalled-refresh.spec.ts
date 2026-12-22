@@ -1,14 +1,18 @@
 import { expect, request, test, type APIRequestContext, type Page, type Request } from '@playwright/test';
-import { BINGO_RULES, TOILET_RULES } from '../../shared/balance';
-import type { BingoResponse, ToiletResponse } from '../../shared/types';
+import { readFileSync } from 'node:fs';
+import { BINGO_RULES, CATCHMIND_RULES, TOILET_RULES } from '../../shared/balance';
+import type { BingoResponse, BootstrapResponse, CatchmindResponse, CatchmindRound, ToiletResponse } from '../../shared/types';
 import { releaseClock, startClockServers, type ClockServers } from './clock-servers';
 import { workerStartupTimeout } from './fixture-timeouts';
 
 /** A phone that slept or changed networks can leave a request without an
- * answer or an error. Bingo and Toilet must give it up and keep refreshing. */
+ * answer or an error. The home screen, the ranking, Catchmind, Bingo and Toilet
+ * must give it up and keep refreshing. */
 const origin = 'http://localhost:8873';
 const now = '2026-10-30T00:00:00Z';
 const LIMIT = 12_000;
+/** How often the home screen and the ranking read again. */
+const HOME_POLL = 30_000;
 let servers: ClockServers;
 let friend: APIRequestContext;
 test.use({ baseURL: origin, serviceWorkers: 'block', reducedMotion: 'reduce' });
@@ -50,9 +54,50 @@ async function friendPushed(page: Page) {
     await route.fulfill({ response, json: { ...body, stamp: 'friend-pushed', toilet: { ...body.toilet, current: { ...round, pushes: [{ by: friend, for: friend }] } } } });
   });
 }
+/** From now on the server's answers say that min has a new nickname. */
+const NEW_NAME = '새별명';
+async function renamed(page: Page) {
+  await page.route('**/api/bootstrap', async route => {
+    const response = await route.fetch(), body = await response.json() as BootstrapResponse;
+    await route.fulfill({ response, json: { ...body, user: { ...body.user, displayName: NEW_NAME },
+      players: body.players.map(player => player.username === 'min' ? { ...player, displayName: NEW_NAME } : player) } });
+  });
+}
+/** From now on the server's answers show this draft, whatever the real board is. */
+async function drafted(page: Page, by: string, number: number) {
+  const { players } = await read<BootstrapResponse>(friend, '/api/bootstrap');
+  const player = (username: string) => { const found = players.find(player => player.username === username)!; return { ...found, character: found.character ?? 'cat' as const }; };
+  const mine = by === 'min', drawer = player(by);
+  const round: CatchmindRound = { id: `draft-${number}`, number, status: 'draft', drawer, word: null, image: null, wrongCount: 0, hint: null,
+    winner: null, winnerScored: false, endReason: null, publishedAt: null, endedAt: null, guesses: [] };
+  const board = async (): Promise<CatchmindResponse> => ({ version: 1000 + number, viewerId: 'e2e-min', serverTime: now, catchmind: {
+    round, turn: drawer, nextDrawer: player(mine ? 'siwon' : 'min'), previousRound: null, canClaim: false, canPublish: mine, canGuess: false,
+    canEnd: false, canNext: false, canSkip: false, skipAvailableAt: null } });
+  await page.route(/\/api\/catchmind(\?.*)?$/, async route => route.fulfill({ json: await board() }));
+  return board;
+}
+/** A real round, published by the friend, for others to guess. */
+async function friendPublishes(): Promise<CatchmindRound> {
+  const drawing = `data:image/webp;base64,${readFileSync('tests/fixtures/drawing-canvas-680.webp').toString('base64')}`;
+  const board = async () => (await read<CatchmindResponse>(friend, '/api/catchmind')).catchmind;
+  if (!(await board()).round) await write(friend, '/api/catchmind/claim', { requestId: crypto.randomUUID(), roundId: null });
+  const { id, status } = (await board()).round!;
+  if (status === 'draft') await write(friend, '/api/catchmind/publish', { requestId: crypto.randomUUID(), roundId: id, word: '선인장', image: drawing });
+  return (await board()).round!;
+}
+async function guess(page: Page, answer: string) {
+  await page.getByRole('textbox', { name: '캐치마인드 정답', exact: true }).fill(answer);
+  await page.getByRole('button', { name: '정답', exact: true }).click();
+  await expect(page.getByRole('button', { name: '확인 중…', exact: true })).toBeDisabled();
+}
+/** The phone slept for an hour: its clock moved, but no timer ran. */
+async function wake(page: Page) {
+  await page.clock.setSystemTime(new Date(Date.parse(now) + 60 * 60_000));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+}
 /** Takes the next matching request and never answers it. With `reachServer`
  * the server does the work and only its answer is lost. */
-async function swallow(page: Page, url: string, method: 'GET' | 'POST', reachServer = false) {
+async function swallow(page: Page, url: string | RegExp, method: 'GET' | 'POST', reachServer = false) {
   const taken: Request[] = [];
   await page.route(url, async route => {
     if (taken.length || route.request().method() !== method) return route.fallback();
@@ -152,9 +197,7 @@ test('toilet: a phone that wakes up reads at once instead of waiting for the rea
   const stalled = await swallow(page, '**/api/toilet?**', 'GET');
   await pass(page, TOILET_RULES.pollIntervalMs + 1000);
   expect(stalled).toHaveLength(1);
-  // Asleep: the clock moved, but no timer ran.
-  await page.clock.setSystemTime(new Date(Date.parse(now) + 60 * 60_000));
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await wake(page);
   await expect(page.getByText(/^수위 1\//)).toBeVisible({ timeout: 3000 });
 });
 
@@ -176,4 +219,154 @@ test('toilet: when the answer to a push is lost, the screen shows what the serve
   expect(after.pushes).toHaveLength(1);
   await expect(page.locator('.toilet-stage')).toContainText(after.status === 'burst' ? '차례에 변기가 터졌어요!' : '수위 1/');
   await expect(push).toHaveCount(0);
+});
+
+for (const screen of [
+  { name: 'home', path: '/#/', person: '.room-name' },
+  { name: 'ranking', path: '/#/ranking', person: '.podium-name' },
+]) {
+  test(`${screen.name}: a read that is never answered is given up, and the next one shows what changed`, async ({ page }) => {
+    await login(page.request, 'min');
+    await page.goto(screen.path);
+    await expect(page.locator(screen.person).filter({ hasText: 'min' })).toBeVisible();
+    await renamed(page);
+    const stalled = await swallow(page, '**/api/bootstrap', 'GET');
+    await pass(page, HOME_POLL + 1000);
+    expect(stalled).toHaveLength(1);
+    await pass(page, LIMIT + HOME_POLL);
+    await expect(page.locator(screen.person).filter({ hasText: NEW_NAME })).toBeVisible({ timeout: 3000 });
+    await expect(page.locator('.connection-banner')).toHaveCount(0);
+  });
+}
+
+test('home: a phone that wakes up reads at once instead of waiting for the read it slept through', async ({ page }) => {
+  await login(page.request, 'min');
+  await page.goto('/#/');
+  await expect(page.locator('.room-name')).toContainText('min');
+  await renamed(page);
+  const stalled = await swallow(page, '**/api/bootstrap', 'GET');
+  await pass(page, HOME_POLL + 1000);
+  expect(stalled).toHaveLength(1);
+  await wake(page);
+  await expect(page.locator('.room-name')).toContainText(NEW_NAME, { timeout: 3000 });
+});
+
+test('catchmind: a read that is never answered is given up, and the next one shows that a friend is drawing', async ({ page }) => {
+  await login(page.request, 'min');
+  await page.goto('/#/play/catchmind');
+  await expect(page.getByText('게임 방법', { exact: true })).toBeVisible();
+  await expect(page.getByText('그림을 불러오는 중…')).toHaveCount(0);
+  await drafted(page, 'siwon', 77);
+  const stalled = await swallow(page, '**/api/catchmind?**', 'GET');
+  await pass(page, CATCHMIND_RULES.idlePollIntervalMs + 1000);
+  expect(stalled).toHaveLength(1);
+  await pass(page, LIMIT + CATCHMIND_RULES.idlePollIntervalMs);
+  await expect(page.getByText('제 77판')).toBeVisible({ timeout: 3000 });
+  await expect(page.locator('.cm-error')).toHaveCount(0);
+});
+
+test('catchmind: a phone that wakes up reads at once instead of waiting for the read it slept through', async ({ page }) => {
+  await login(page.request, 'min');
+  await page.goto('/#/play/catchmind');
+  await expect(page.getByText('게임 방법', { exact: true })).toBeVisible();
+  await expect(page.getByText('그림을 불러오는 중…')).toHaveCount(0);
+  await drafted(page, 'siwon', 78);
+  const stalled = await swallow(page, '**/api/catchmind?**', 'GET');
+  await pass(page, CATCHMIND_RULES.idlePollIntervalMs + 1000);
+  expect(stalled).toHaveLength(1);
+  await wake(page);
+  await expect(page.getByText('제 78판')).toBeVisible({ timeout: 3000 });
+});
+
+test('catchmind: the drawer, who does not poll, still reads again after a read that is never answered', async ({ page }) => {
+  await login(page.request, 'min');
+  await drafted(page, 'min', 79);
+  await page.goto('/#/play/catchmind');
+  await expect(page.getByLabel('그림 그리는 캔버스', { exact: true })).toBeVisible();
+  let reads = 0;
+  page.on('request', request => { if (new URL(request.url()).pathname === '/api/catchmind') reads++; });
+  const stalled = await swallow(page, '**/api/catchmind?**', 'GET');
+  // Coming back to the screen is the only thing that reads here.
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => stalled.length).toBe(1);
+  await pass(page, LIMIT + 1000);
+  await expect(page.locator('.cm-error')).toContainText('연결이 늦어지고 있어요. 다시 불러올게요.', { timeout: 3000 });
+  await pass(page, CATCHMIND_RULES.idlePollIntervalMs + 1000);
+  await expect(page.locator('.cm-error')).toHaveCount(0, { timeout: 3000 });
+  expect(reads).toBe(2);
+  await pass(page, CATCHMIND_RULES.idlePollIntervalMs * 2);
+  expect(reads).toBe(2);
+});
+
+test('catchmind: when the answer to a guess is lost, the board goes on and the same guess can be confirmed after a reload', async ({ page }) => {
+  const before = await friendPublishes();
+  await login(page.request, 'min');
+  await page.goto('/#/play/catchmind');
+  const lost = await swallow(page, '**/api/catchmind/guess', 'POST', true);
+  const answer = `오답 ${before.wrongCount + 1}`;
+  await guess(page, answer);
+  await expect.poll(() => lost.length).toBe(1);
+  await expect(page.locator('.cm-pending')).toHaveCount(0);
+  await pass(page, LIMIT + CATCHMIND_RULES.pollIntervalMs);
+  // The server did the work: the refresh shows it, and the receipt still waits.
+  await expect(page.getByRole('list', { name: '모두의 답', exact: true })).toContainText(answer, { timeout: 3000 });
+  const confirm = page.getByRole('button', { name: '처리 결과 다시 확인', exact: true });
+  await expect(confirm).toBeEnabled();
+  await page.clock.resume();
+  await page.reload();
+  const again = page.waitForRequest('**/api/catchmind/guess');
+  await confirm.click();
+  expect((await again).postDataJSON()).toEqual(lost[0]!.postDataJSON());
+  await expect(confirm).toHaveCount(0);
+  const after = (await read<CatchmindResponse>(friend, '/api/catchmind')).catchmind.round!;
+  expect(after.wrongCount).toBe(before.wrongCount + 1);
+});
+
+test('catchmind: a guess that is never answered does not stop the refresh of the home screen', async ({ page }) => {
+  await friendPublishes();
+  await login(page.request, 'min');
+  await page.goto('/#/play/catchmind');
+  const stalled = await swallow(page, '**/api/catchmind/guess', 'POST');
+  await guess(page, '답 없는 답');
+  await expect.poll(() => stalled.length).toBe(1);
+  await page.evaluate(() => { location.hash = '/'; });
+  await expect(page.locator('.room-name')).toContainText('min');
+  await renamed(page);
+  await pass(page, LIMIT + HOME_POLL);
+  await expect(page.locator('.room-name')).toContainText(NEW_NAME, { timeout: 3000 });
+});
+
+test('catchmind: a drawing has a minute to go up, and one that is never answered is sent again as it was', async ({ page }) => {
+  await login(page.request, 'min');
+  const board = await drafted(page, 'min', 80);
+  await page.goto('/#/play/catchmind');
+  await page.getByLabel('정답', { exact: true }).fill('선인장');
+  const canvas = page.getByLabel('그림 그리는 캔버스', { exact: true });
+  await canvas.scrollIntoViewIfNeeded();
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + box.width * .25, box.y + box.height * .5);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * .75, box.y + box.height * .5, { steps: 4 });
+  await page.mouse.up();
+  await page.route('**/api/catchmind/publish', async route => {
+    const draft = await board(), { word } = route.request().postDataJSON() as { word: string };
+    await route.fulfill({ json: { ...draft, version: 2000, catchmind: { ...draft.catchmind, canPublish: false, canEnd: true,
+      round: { ...draft.catchmind.round!, status: 'open', word, publishedAt: now } } } });
+  });
+  const stalled = await swallow(page, '**/api/catchmind/publish', 'POST');
+  await page.getByRole('button', { name: '그림 올리기', exact: true }).click();
+  await expect.poll(() => stalled.length).toBe(1);
+  // A slow line can need longer than an ordinary answer to carry the picture.
+  await pass(page, 50_000);
+  await expect(page.getByRole('button', { name: '그림 올리는 중…', exact: true })).toBeDisabled();
+  const confirm = page.getByRole('button', { name: '처리 결과 다시 확인', exact: true });
+  await expect(confirm).toHaveCount(0);
+  await pass(page, 11_000);
+  await expect(confirm).toBeEnabled({ timeout: 3000 });
+  await expect(canvas).toBeVisible();
+  const again = page.waitForRequest('**/api/catchmind/publish');
+  await confirm.click();
+  expect((await again).postDataJSON()).toEqual(stalled[0]!.postDataJSON());
+  await expect(page.locator('.pg-prompt')).toContainText('선인장');
+  await expect(confirm).toHaveCount(0);
 });

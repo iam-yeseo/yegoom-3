@@ -138,8 +138,9 @@ test.describe('a guesser on an open round', () => {
     // 23:55 on a tab that was hidden and comes back: still closed.
     await setHidden(page, true);
     await clock.sleepTo(LATE);
-    // Deliver the 23:55 poll after midnight, once the local timer has reopened
-    // the screen. A delayed response must not rewind the server clock.
+    // The phone is locked with this poll on its way, and the 23:55 answer is
+    // delivered after midnight. It must not rewind the server clock. (A tab that
+    // stays awake does not wait this long: it gives the poll up and asks again.)
     let release!: () => void;
     const paused = new Promise<void>(resolve => { release = resolve; });
     let received = false;
@@ -156,13 +157,16 @@ test.describe('a guesser on an open round', () => {
       await expect.poll(() => received).toBe(true);
       await expect(answer).toBeDisabled();
       await expect(page.getByText(CLOSED_NOTE)).toBeVisible();
-      await clock.advanceTo(NEXT_DAY);
+      // Hidden, the tab sends no other poll whose answer could set the clock right.
+      await setHidden(page, true);
+      await clock.sleepTo(NEXT_DAY);
     } finally { release(); }
     const late = await delayed;
     expect((await late.json()).play.closed).toBe(true);
     await expect(page.getByText(CLOSED_NOTE)).toHaveCount(0);
     await expect(answer).toBeEnabled();
     await expect(answer).toHaveValue('아직 생각 중');
+    await setHidden(page, false);
     const current = (await clock.get<CatchmindResponse>('/api/catchmind')).catchmind.round!;
     expect(current).toMatchObject({ id: round.id, status: 'open', wrongCount: 0 });
     await submit.click();

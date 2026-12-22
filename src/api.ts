@@ -89,11 +89,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 /** How long a request waits when the server should answer at once. */
 export const ANSWER_LIMIT_MS = 12_000;
+/** A drawing is up to about 400KB of text: leave a slow line (55kbps) time to send it. */
+const DRAWING_LIMIT_MS = 60_000;
 const READ_LATE = "연결이 늦어지고 있어요. 다시 불러올게요.";
 const WRITE_LATE = "응답이 늦어 결과를 받지 못했어요. 지금 화면을 확인해 주세요.";
+const CONFIRM_LATE = "응답이 늦어 결과를 받지 못했어요. 처리 결과를 다시 확인해 주세요.";
 /** A phone that slept or changed networks can leave fetch waiting for the
  * headers or the body forever, without an error. Give up after `limit`.
- * The server may have done the work: read again after a write that ends here.
+ * The server may have done the work: read again after a write that ends here,
+ * or send the same request again when it has a `requestId` (Catchmind).
  * Purchases keep their own receipts and are not bounded. */
 async function bounded<T>(limit: number, message: string, send: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController();
@@ -245,9 +249,11 @@ export const api = {
     request<ToiletPollResponse>(`/toilet${since === undefined ? "" : `?since=${encodeURIComponent(since)}`}`, { signal })),
   toiletAction: (action: ToiletAction, input: ToiletPushInput) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
     request<ToiletResponse>(`/toilet/${action}`, { method: "POST", signal, body: JSON.stringify(input) })),
-  catchmind: (since?: number) => request<CatchmindPollResponse>(`/catchmind${since === undefined ? "" : `?since=${since}`}`),
+  catchmind: (since?: number) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
+    request<CatchmindPollResponse>(`/catchmind${since === undefined ? "" : `?since=${since}`}`, { signal })),
   catchmindGallery: (before?: number) => request<CatchmindGalleryResponse>(`/catchmind/gallery${before === undefined ? "" : `?before=${before}`}`),
-  catchmindAction: (action: CatchmindAction, input: CatchmindInput) => request<CatchmindResponse>(`/catchmind/${action}`, { method: "POST", body: JSON.stringify(input) }),
+  catchmindAction: (action: CatchmindAction, input: CatchmindInput) => bounded(action === "publish" ? DRAWING_LIMIT_MS : ANSWER_LIMIT_MS, CONFIRM_LATE, signal =>
+    request<CatchmindResponse>(`/catchmind/${action}`, { method: "POST", signal, body: JSON.stringify(input) })),
   attendance: (month: string, owner: string) =>
     accountRequest<{ attendance: AttendanceState }>(owner, `/me/attendance?month=${encodeURIComponent(month)}`),
   claimAttendance: (owner: string) => accountRequest<AttendanceClaimResponse>(owner, "/me/attendance", { method: "POST", body: JSON.stringify({}) }),
@@ -283,7 +289,8 @@ export const api = {
     accountRequest<AdminState>(owner, `/admin/market-holidays/${date}`, { method: "DELETE", body: JSON.stringify({}) }),
   history: (id: GameId) => request<HistoryResponse>(`/games/${id}/history`),
   wake: (roundDate: string, owner: string) => accountRequest<GameResponse>(owner, "/games/wake/wake", { method: "POST", body: JSON.stringify({ roundDate }) }),
-  bootstrapSummary: (owner: string) => request<BootstrapSummary | BootstrapResponse>("/bootstrap", { headers: { "X-Bootstrap-Summary-For": owner } }),
+  bootstrapSummary: (owner: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
+    request<BootstrapSummary | BootstrapResponse>("/bootstrap", { signal, headers: { "X-Bootstrap-Summary-For": owner } })),
   bootstrap: () => bounded(ANSWER_LIMIT_MS, "연결이 늦어지고 있어요. 다시 연결해 주세요.", signal => request<BootstrapResponse>("/bootstrap", { signal })),
   achievements: (owner: string) => accountRequest<AchievementsResponse>(owner, "/achievements"),
   claimAchievement: (owner: string, input: AchievementClaimInput) => accountRequest<AchievementsResponse>(owner, "/achievements/claim", { method: "POST", body: JSON.stringify(input) }),
