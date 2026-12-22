@@ -132,7 +132,7 @@ export function Catchmind({ user, onBack, demo = false }: { user: User; onBack: 
   const round = game.state?.round ?? null;
   const locked = acting || game.busy || Boolean(game.pending);
   const isDrawer = round?.drawer.id === user.id && user.role === "player";
-  const pollInterval = round?.status === "draft" && isDrawer ? null
+  const pollInterval = round?.status === "draft" && isDrawer && !game.error ? null
     : round?.status === "open" ? CATCHMIND_RULES.pollIntervalMs : CATCHMIND_RULES.idlePollIntervalMs;
   useEffect(() => {
     if (document.visibilityState === "visible" && navigator.onLine) void latest.current.refresh().catch(() => {});
@@ -143,6 +143,7 @@ export function Catchmind({ user, onBack, demo = false }: { user: User; onBack: 
     };
     // Drawing has no interval. A visibility/online return still verifies the
     // session so a cookie switch cannot leave another account's private prompt.
+    // When that read fails, it is repeated until one gets through.
     const timer = pollInterval === null ? undefined : window.setInterval(refresh, pollInterval);
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("online", refresh);

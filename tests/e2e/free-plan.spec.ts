@@ -3,6 +3,8 @@ import { mkdir } from 'node:fs/promises';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 
 const NOW = '2026-10-30T00:00:00Z';
+/** The app gives up a bootstrap read that has no answer after this long. */
+const ANSWER_LIMIT = 12000;
 // Inspect route-level module loading without the offline service worker's precache.
 test.use({ serviceWorkers: 'block' });
 test.beforeEach(async ({ page }) => {
@@ -38,12 +40,19 @@ async function authenticatedClock(page: Page) {
   expect(login.status(), 'isolated polling fixture login').toBe(200);
   await page.clock.install({ time: new Date(NOW) });
   await page.clock.pauseAt(new Date(NOW));
-  let reads = 0, finished = 0;
-  page.on('request', request => { if (new URL(request.url()).pathname === '/api/bootstrap') reads++; });
+  let reads = 0, finished = 0, failed = 0, together = 0;
+  page.on('request', request => {
+    if (new URL(request.url()).pathname !== '/api/bootstrap') return;
+    reads++;
+    together = Math.max(together, reads - finished - failed);
+  });
   page.on('requestfinished', request => { if (new URL(request.url()).pathname === '/api/bootstrap') finished++; });
+  page.on('requestfailed', request => { if (new URL(request.url()).pathname === '/api/bootstrap') failed++; });
   await page.goto('/');
   await expect(page.locator('.home')).toBeVisible();
-  return Object.assign(() => reads, { finished: () => finished });
+  return Object.assign(() => reads, { finished: () => finished, failed: () => failed,
+    /** The most reads that were on the network at the same time. */
+    together: () => together });
 }
 async function capture(page: Page, name: string, info: TestInfo) {
   await mkdir('docs/screenshots', { recursive: true });
@@ -137,7 +146,8 @@ test('hidden tabs stop polling, quick returns reuse the last read, and slow requ
     await visibility(page, 'visible');
     await expect.poll(() => held).toBe(true);
     const pending = reads();
-    await page.clock.fastForward(60000);
+    // The 30-second poll comes round while the app is still waiting for this read.
+    await page.clock.fastForward(ANSWER_LIMIT - 1);
     await visibility(page, 'hidden');
     await visibility(page, 'visible');
     expect(reads()).toBe(pending);
@@ -148,6 +158,36 @@ test('hidden tabs stop polling, quick returns reuse the last read, and slow requ
     await visibility(page, 'hidden');
     await visibility(page, 'visible');
     expect(reads()).toBe(pending);
+  } finally { release(); }
+});
+
+test('a read held for a minute is given up before the next one goes out, so the two never overlap', async ({ page }) => {
+  const reads = await authenticatedClock(page);
+  await expect.poll(reads.finished).toBe(reads());
+  let release = () => {};
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let hold = true;
+  await page.route('**/api/bootstrap', async route => {
+    if (hold) { hold = false; await gate; await route.abort().catch(() => {}); return; }
+    await route.fallback();
+  });
+  const initial = reads();
+  try {
+    await page.clock.fastForward(30000);
+    await expect.poll(reads).toBe(initial + 1);
+    expect(reads.failed()).toBe(0);
+    await page.clock.fastForward(ANSWER_LIMIT);
+    await expect.poll(reads.failed).toBe(1);
+    // Giving up is not a reason to ask again at once: the next poll does.
+    expect(reads()).toBe(initial + 1);
+    await expect(page.locator('.connection-banner')).toContainText('최신 정보를 불러오지 못했어요');
+    await page.clock.fastForward(30000 - ANSWER_LIMIT);
+    await expect.poll(reads.finished).toBe(initial + 1);
+    await expect(page.locator('.connection-banner')).toHaveCount(0);
+    await page.clock.fastForward(30000);
+    await expect.poll(reads.finished).toBe(initial + 2);
+    expect(reads()).toBe(initial + 3);
+    expect(reads.together()).toBe(1);
   } finally { release(); }
 });
 
@@ -164,10 +204,17 @@ test('a held previous-account read cannot block polling after logout and login',
     await route.fulfill({ response });
   });
   try {
+    // Load the profile's code first: opening it below must not use up the time
+    // the app waits for the held read.
+    const logout = page.getByRole('button', { name: '로그아웃', exact: true });
+    holdNext = false;
+    await openPausedRoute(page, '/profile', logout);
+    await openPausedRoute(page, '/', page.locator('.home'));
+    await expect.poll(reads.finished).toBe(reads());
     await page.clock.fastForward(10000);
+    holdNext = true;
     await visibility(page, 'visible');
     await expect.poll(() => held).toBe(true);
-    const logout = page.getByRole('button', { name: '로그아웃', exact: true });
     await openPausedRoute(page, '/profile', logout);
     await logout.click({ force: true });
     await page.getByLabel('아이디', { exact: true }).fill('min');
@@ -178,11 +225,14 @@ test('a held previous-account read cannot block polling after logout and login',
     await expect(page.locator('.home')).toBeVisible();
     const baseline = reads();
 
-    // The old response is still held while the newly signed-in account polls.
+    // The old response is still held, and not given up yet, while the newly
+    // signed-in account reads.
     const polled = page.waitForResponse('**/api/bootstrap', { timeout: 5000 });
-    await page.clock.fastForward(30000);
+    await page.clock.fastForward(10000);
+    await visibility(page, 'visible');
     expect((await (await polled).json()).user.id).toBe(user.id);
     expect(reads()).toBe(baseline + 1);
+    expect(reads.failed()).toBe(0);
 
     const stale = page.waitForResponse('**/api/bootstrap');
     release();
