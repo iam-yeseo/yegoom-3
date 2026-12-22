@@ -5,11 +5,11 @@ import type { Miniflare } from 'miniflare';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addTradingDays, kstDateOf, kstTimestamp, tickTimes } from '../shared/market-calendar';
-import { dayItems } from '../shared/stock-market';
+import { dayItems, type NewsRecord } from '../shared/stock-market';
 import { sendAdminNotification } from '../worker/notifications';
 import { addMarketHoliday, advanceStocks, daySeeds, removeMarketHoliday, setStockNewsHidden } from '../worker/stocks';
 import { reserveAiCall, settleAiCall } from '../worker/ai-budget';
-import { costMicroUsd, estimateMicroUsd, readAiStatus, saveAiSettings, SYSTEM_PROMPT, validArticle, writeCloseNews, writeMorningNews, type AiResult, type AiWriter } from '../worker/stock-ai';
+import { applyLimitDrafts, costMicroUsd, estimateMicroUsd, readAiStatus, saveAiSettings, SYSTEM_PROMPT, validArticle, writeCloseNews, writeMorningNews, type AiResult, type AiWriter } from '../worker/stock-ai';
 
 const admin = { id: 'admin', sessionHash: 'admin-unit-session' };
 const SECRET = 'test-only-stock-seed-secret-2026';
@@ -63,7 +63,9 @@ function fake(respond: (prompt: string) => Partial<AiResult> | Error): AiWriter 
 const date = '2026-11-06'; // Friday
 const morning = kst(date, '08:50');
 const eventIds = (prompt: string) => [...prompt.matchAll(/"eventId":"([^"]+)"/g)].map(match => match[1]!);
+const isLimit = (id: string) => id.startsWith('x-limit_');
 const rows = async () => (await advanceStocks(db, SECRET, morning)).rows;
+const phase = async () => (await daySeeds(SECRET, ['phase'])).get('phase')!; // what the Cron passes on, as the ticks use it
 const seed = async () => (await daySeeds(SECRET, [date])).get(date)!;
 const aiNews = async () => (await db.prepare("SELECT id, publish_at, source, headline FROM stock_news WHERE source = 'ai' ORDER BY id").all<{ id: string; publish_at: number; source: string; headline: string }>()).results;
 
@@ -102,14 +104,25 @@ describe('shared stock / bingo budget', () => {
 });
 
 describe('AI morning news', () => {
-  it('writes every scheduled article ahead of time, hidden until its tick, and the tick keeps the AI text', async () => {
+  it('writes every scheduled article ahead of time, hidden until its tick, and the tick keeps the AI text; 상한가·하한가 texts wait outside the news', async () => {
     const writer = fake(prompt => ({ text: JSON.stringify({ items: eventIds(prompt).map((eventId, n) => ({ eventId, headline: `AI 기사 ${n}`, body: '짧은 본문이다.' })) }) }));
     const stocks = await rows();
-    const written = await writeMorningNews(db, { openai: writer }, await seed(), date, stocks, morning);
-    const items = dayItems(await seed(), date);
-    expect(written).toBe(items.length);
-    expect(writer.calls).toHaveLength(1);
-    expect(writer.calls[0]).not.toMatch(/\d+(\.\d+)?%/); // no exact percentages in the request
+    const written = await writeMorningNews(db, { openai: writer }, await seed(), date, stocks, morning, await phase());
+    const items = dayItems(await seed(), date, await phase());
+    // Three reporters share the events (a company's stay together), then the editor sees everything.
+    expect(writer.calls).toHaveLength(4);
+    const asked = writer.calls.map(eventIds);
+    const all = [...asked[3]!].sort();
+    expect(asked.slice(0, 3).flat().sort()).toEqual(all);
+    const limits = all.filter(isLimit);
+    expect(limits.length).toBeGreaterThan(0);
+    expect(all.filter(id => !isLimit(id))).toEqual(items.map(item => item.id).sort());
+    expect(written).toBe(all.length);
+    const companies = writer.calls.slice(0, 3).map(prompt => new Set([...prompt.matchAll(/"company":"([^"]+)"/g)].map(match => match[1]!)));
+    expect(new Set(companies.flatMap(set => [...set])).size).toBe(companies.reduce((sum, set) => sum + set.size, 0));
+    expect(writer.calls[3]).toContain('편집장');
+    expect(writer.calls[3]).toContain('"draft":{"headline":"AI 기사 0"');
+    for (const prompt of writer.calls) expect(prompt).not.toMatch(/\d+(\.\d+)?%/); // no exact percentages in the request
     const rowsBefore = await aiNews();
     expect(rowsBefore.map(row => row.id).sort()).toEqual(items.map(item => item.id).sort());
     for (const item of items) expect(rowsBefore.find(row => row.id === item.id)!.publish_at).toBe(kst(date, item.time));
@@ -122,11 +135,66 @@ describe('AI morning news', () => {
     const published = (await db.prepare(`SELECT id, source FROM stock_news WHERE id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(ids)).all<{ id: string; source: string }>()).results;
     expect(published).toHaveLength(ids.length);
     expect(published.every(row => row.source === 'ai')).toBe(true);
+    // The forecast limits really happened, with the text prepared for them.
+    const touched = (await db.prepare("SELECT id, source, headline FROM stock_news WHERE kind IN ('limit_up', 'limit_down') ORDER BY id").all<{ id: string; source: string; headline: string }>()).results;
+    expect(touched.map(row => row.id)).toEqual(limits);
+    expect(touched.every(row => row.source === 'ai' && row.headline.startsWith('AI 기사'))).toBe(true);
     // The same morning never calls twice.
     await writeMorningNews(db, { openai: writer }, await seed(), date, stocks, morning);
-    expect(writer.calls).toHaveLength(1);
+    expect(writer.calls).toHaveLength(4);
     const status = await readAiStatus(db, date, { anthropic: false, openai: true });
-    expect(status).toMatchObject({ provider: 'openai', keyConfigured: true, today: { calls: 1, costMicroUsd: costMicroUsd(usage, false, 'openai') } });
+    expect(status).toMatchObject({ provider: 'openai', keyConfigured: true, today: { calls: 4, costMicroUsd: 4 * costMicroUsd(usage, false, 'openai') } });
+  });
+
+  it('lets the editor replace drafts and fill gaps, but a bad rewrite keeps the draft', async () => {
+    const answer = (items: object[]) => ({ text: JSON.stringify({ items }) });
+    let missing = '', rewritten = '', spoiled = '';
+    const writer = fake(prompt => {
+      const ids = eventIds(prompt);
+      if (!prompt.includes('편집장')) {
+        // The first reporter skips an event, as when an article fails validation.
+        const skipped = missing ? [] : [missing = ids[0]!];
+        return answer(ids.filter(id => !skipped.includes(id)).map(eventId => ({ eventId, headline: '초안', body: '초안이다.' })));
+      }
+      [rewritten, spoiled] = ids.filter(id => id !== missing && !isLimit(id)) as [string, string];
+      expect(prompt).toContain('"draft":null');
+      return answer([{ eventId: missing, headline: '편집장이 채움', body: '본문.' }, { eventId: rewritten, headline: '편집장이 고침', body: '본문.' },
+        { eventId: spoiled, headline: '지금 사세요', body: '본문.' }]);
+    });
+    await writeMorningNews(db, { openai: writer }, await seed(), date, await rows(), morning);
+    const headline = new Map((await aiNews()).map(row => [row.id, row.headline]));
+    expect([missing, rewritten, spoiled].map(id => headline.get(id))).toEqual(['편집장이 채움', '편집장이 고침', '초안']);
+  });
+
+  it('uses a prepared 상한가 text only when the limit is reached at the forecast moment', async () => {
+    const writer = fake(prompt => ({ text: JSON.stringify({ items: eventIds(prompt).map(eventId => ({ eventId, headline: 'AI 속보', body: '본문.' })) }) }));
+    await writeMorningNews(db, { openai: writer }, await seed(), date, await rows(), morning);
+    const drafts = JSON.parse((await db.prepare('SELECT value FROM stock_settings WHERE key = ?').bind(`limit_news:${date}`).first<string>('value'))!) as { id: string; publishAt: number }[];
+    // Nothing about it is in the news before it happens.
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM stock_news WHERE kind IN ('limit_up', 'limit_down')").first('n')).toBe(0);
+    const record = (publishAt: number): NewsRecord => ({ id: drafts[0]!.id, ticker: 'YEGM', kind: 'limit_up', publishAt, headline: '템플릿', body: '템플릿 본문', effectBp: null });
+    const onTime = [record(drafts[0]!.publishAt)], late = [record(drafts[0]!.publishAt + 600_000)];
+    await applyLimitDrafts(db, onTime);
+    await applyLimitDrafts(db, late);
+    expect(onTime[0]).toMatchObject({ headline: 'AI 속보', source: 'ai' });
+    expect(late[0]).toEqual(record(drafts[0]!.publishAt + 600_000));
+    // The next morning replaces them.
+    const monday = kst('2026-11-09', '08:50');
+    const mondayRows = (await advanceStocks(db, SECRET, monday)).rows;
+    await writeMorningNews(db, { openai: writer }, (await daySeeds(SECRET, ['2026-11-09'])).get('2026-11-09')!, '2026-11-09', mondayRows, monday);
+    expect((await db.prepare("SELECT key FROM stock_settings WHERE key LIKE 'limit_news:%'").all()).results).toEqual([{ key: 'limit_news:2026-11-09' }]);
+  });
+
+  it('leaves room for the closing news even when every morning call times out', async () => {
+    const writer = fake(() => new Error('timeout'));
+    await writeMorningNews(db, { openai: writer }, await seed(), date, await rows(), morning);
+    expect(writer.calls).toHaveLength(4);
+    const spent = (await readAiStatus(db, date, { anthropic: false, openai: true })).today.costMicroUsd;
+    expect(spent).toBeGreaterThan(300_000); // all four keep their estimate
+    const closing = fake(() => ({ text: JSON.stringify({ summary: { headline: 'AI 마감', body: '본문.' }, comments: [], weekly: null }) }));
+    const close = kst(date, '18:00');
+    await writeCloseNews(db, { openai: closing }, date, (await advanceStocks(db, SECRET, close)).rows, close);
+    expect(closing.calls).toHaveLength(1);
   });
 
   it('keeps templates for items that fail validation, malformed output, refusals, errors and a missing key', async () => {
@@ -138,7 +206,7 @@ describe('AI morning news', () => {
       { eventId: items[0]!.id, headline: '중복', body: '두 번째' },
       { eventId: 'news:unknown', headline: '없는 사건', body: '본문.' },
     ] }) }));
-    expect(await writeMorningNews(db, { openai: partial }, await seed(), date, stocks, morning)).toBe(items.length - 2);
+    expect(await writeMorningNews(db, { openai: partial }, await seed(), date, stocks, morning)).toBe(items.length + eventIds(partial.calls.at(-1)!).filter(isLimit).length - 2);
     const ai = await aiNews();
     expect(ai.map(row => row.id)).not.toContain(items[0]!.id);
     expect(ai.map(row => row.id)).not.toContain(items[1]!.id);
@@ -147,7 +215,9 @@ describe('AI morning news', () => {
     expect(validArticle({ headline: '제목', body: '예굼과 에바참치' }, ['YEGM'])).toBe(false);
     expect(validArticle({ headline: '제목', body: '예굼 사냥 성공' }, ['YEGM'])).toBe(true);
     expect(validArticle({ headline: '제목', body: '가'.repeat(201) }, 'all')).toBe(false);
-    expect(validArticle({ headline: '제목', body: '이 종목 팔아라' }, 'all')).toBe(false);
+    for (const body of ['이 종목 팔아라', '지금 사라!', '대표는 사라고 외쳤다.', '시발', '이런 시발']) expect(validArticle({ headline: '제목', body }, 'all'), body).toBe(false);
+    // Ordinary words that merely contain a banned one.
+    for (const body of ['모기가 사라졌다.', '보일러가 사라진 날', '신제품 출시발표', '즉시발송했다.', '사건의 시발점']) expect(validArticle({ headline: '제목', body }, 'all'), body).toBe(true);
 
     for (const [day, writer] of [
       ['2026-11-09', fake(() => ({ text: '{"items": [' }))],
@@ -157,11 +227,11 @@ describe('AI morning news', () => {
       const at = kst(day, '08:50');
       const dayRows = (await advanceStocks(db, SECRET, at)).rows;
       expect(await writeMorningNews(db, { openai: writer }, (await daySeeds(SECRET, [day])).get(day)!, day, dayRows, at)).toBe(0);
-      expect(writer.calls).toHaveLength(1);
+      expect(writer.calls).toHaveLength(4);
     }
     const calls = await db.prepare('SELECT date, calls FROM ai_usage ORDER BY date').all();
     // Refusals settle normally. A timeout keeps its original estimate reserved.
-    expect(calls.results).toEqual([{ date, calls: 1 }, { date: '2026-11-09', calls: 1 }, { date: '2026-11-10', calls: 1 }, { date: '2026-11-11', calls: 1 }]);
+    expect(calls.results).toEqual([date, '2026-11-09', '2026-11-10', '2026-11-11'].map(day => ({ date: day, calls: 4 })));
     expect(await db.prepare("SELECT estimate FROM ai_reservations WHERE date = '2026-11-11' AND actual IS NULL").first('estimate')).toBeGreaterThan(0);
     const noKey = (await advanceStocks(db, SECRET, kst('2026-11-12', '08:50'))).rows;
     expect(await writeMorningNews(db, {}, (await daySeeds(SECRET, ['2026-11-12'])).get('2026-11-12')!, '2026-11-12', noKey, kst('2026-11-12', '08:50'))).toBe(0);
@@ -232,8 +302,8 @@ describe('shared AI reservations and administrator writes', () => {
   it('keeps the estimate for a response without metering and admits the next day independently', async () => {
     const writer = fake(() => ({ usage: null, text: '{"items":[]}' }));
     await writeMorningNews(db, { openai: writer }, await seed(), date, await rows(), morning);
-    expect(writer.calls).toHaveLength(1);
-    const held = await db.prepare('SELECT estimate, actual FROM ai_reservations WHERE date = ?').bind(date).first<{ estimate: number; actual: number | null }>();
+    expect(writer.calls).toHaveLength(4);
+    const held = await db.prepare('SELECT SUM(estimate) AS estimate, MAX(actual) AS actual FROM ai_reservations WHERE date = ?').bind(date).first<{ estimate: number; actual: number | null }>();
     expect(held?.actual).toBeNull();
     expect((await readAiStatus(db, date, { anthropic: false, openai: true })).today.costMicroUsd).toBe(held!.estimate);
     expect(await reserveAiCall(db, 'next-day', '2026-11-07', 800000)).toBe(true);
@@ -247,17 +317,18 @@ describe('AI engine choice', () => {
     const openai = fake(respond), anthropic = fake(respond);
     // Default engine: OpenAI.
     await writeMorningNews(db, { openai, anthropic }, await seed(), date, stocks, morning);
-    expect([openai.calls.length, anthropic.calls.length]).toEqual([1, 0]);
+    expect([openai.calls.length, anthropic.calls.length]).toEqual([4, 0]);
     await saveAiSettings(db, admin, { provider: 'anthropic' }, morning);
     const monday = kst('2026-11-09', '08:50');
     const mondayRows = (await advanceStocks(db, SECRET, monday)).rows;
     await writeMorningNews(db, { openai, anthropic }, (await daySeeds(SECRET, ['2026-11-09'])).get('2026-11-09')!, '2026-11-09', mondayRows, monday);
-    expect([openai.calls.length, anthropic.calls.length]).toEqual([1, 1]);
+    // Claude costs too much per call to split within the daily cap: one call writes everything.
+    expect([openai.calls.length, anthropic.calls.length]).toEqual([4, 1]);
     // Claude chosen but only an OpenAI key: templates, no call to OpenAI.
     const tuesday = kst('2026-11-10', '08:50');
     const tuesdayRows = (await advanceStocks(db, SECRET, tuesday)).rows;
     expect(await writeMorningNews(db, { openai }, (await daySeeds(SECRET, ['2026-11-10'])).get('2026-11-10')!, '2026-11-10', tuesdayRows, tuesday)).toBe(0);
-    expect(openai.calls).toHaveLength(1);
+    expect(openai.calls).toHaveLength(4);
     expect(await readAiStatus(db, '2026-11-10', { anthropic: false, openai: true })).toMatchObject({ enabled: true, provider: 'anthropic', keyConfigured: false });
     await saveAiSettings(db, admin, { enabled: false, provider: 'openai' }, tuesday);
     expect(await readAiStatus(db, '2026-11-10', { anthropic: false, openai: true })).toMatchObject({ enabled: false, provider: 'openai', keyConfigured: true });

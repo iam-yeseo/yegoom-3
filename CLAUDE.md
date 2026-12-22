@@ -14,6 +14,7 @@
 | 별명 태그 | 등급(S·A·B·C)별 확률·모양·문구 | `shared/nickname-tags.ts` (진화 확률·비용은 시트에 없고 `shared/balance.ts`의 `TAG_EVOLUTION_RULES`) |
 | 캐치마인드 제시어 | 번호·제시어·글자 수·단어 수 (4행이 헤더) | `shared/catchmind-words.ts` (출제자 정답 칸 아래 추천 제시어) |
 | 주식 리스트 | 종목명·티커·상장가·기업규모·업종·연동 게임·회사 소개 (2행이 헤더) | `shared/stocks.ts`, `shared/stock-news-templates.ts`, `migrations/0015_stock_market.sql` |
+| 주식 뉴스 | 유형(뉴스·해프닝·상한가·하한가·찌라시·게임 결과·모기 사냥·큰손·공시)·종목·방향·제목·내용 (2행이 헤더, 유형과 종목은 묶음의 첫 행에만) | `shared/stock-news-templates.ts`, `shared/stock-lifecycle.ts`의 `FEATURES`, `shared/stock-games.ts`의 `GAME_LINES`·`MOSQUITO` (AI가 기사를 못 쓴 날과 장중 게임 결과에 쓰고, `worker/stock-ai.ts`가 예시로도 씀) |
 | 도전과제 | 유형·제목·달성조건·보상(골드)·반복 (2행이 헤더, 유형은 묶음의 첫 행에만) | `shared/achievements.ts`(문구·보상·반복), `worker/achievements.ts`(달성 판정) |
 | 금고 털기 | 유형(칭호·사건 보고서·알림·홈)·달성조건/상황·제목·내용 (2행이 헤더, 유형은 묶음의 첫 행에만) | `shared/vault.ts`의 `VAULT_TITLES`·`vaultStory`, `shared/notifications.ts`, `src/screens/Home.tsx`의 `vaultRow` (게임 규칙·숫자는 `shared/balance.ts`의 `VAULT_RULES`) |
 | 붕어빵 타이쿤 | 유형(소·반죽·화력·단골·단골 선물·장비·꾸미기·칭호)·이름·ID·해금 레벨·가격(모의 골드)·수치·설명 (2행이 헤더, 유형은 묶음의 첫 행에만) | `shared/bungeo.ts`의 `FLAVORS`·`MIXES`·`HEATS`·`REGULARS`·`ITEMS`·`titleAt` (경험치·판매가·품질 같은 규칙·숫자도 같은 파일) |

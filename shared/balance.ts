@@ -32,7 +32,7 @@ export const mysteryRewardGold = (episodeId: string): number => mysteryStars(epi
  * answers, the higher Opus rates ($5/$25/$6.25/$0.50) are charged to be safe.
  * The daily cap keeps spending under the user's $1/day limit. */
 export const AI_RULES = {
-  model: 'claude-opus-5-5', effort: 'medium', maxTokens: 16000, timeoutMs: 90_000,
+  model: 'claude-opus-5-5', effort: 'medium', maxTokens: 16000, timeoutMs: 120_000,
   dailyCapMicroUsd: 800_000,
   microUsdPerToken: { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
   fallbackMicroUsdPerToken: { input: 5, output: 25, cacheWrite: 6.25, cacheRead: 0.5 },
@@ -42,7 +42,11 @@ export const AI_RULES = {
    * Prompt caching is automatic; reasoning tokens are billed as output. */
   openai: { model: 'gpt-6.1-sol', reasoningEffort: 'medium', microUsdPerToken: { input: 2, output: 10, cacheWrite: 2, cacheRead: 0.2 } },
   providers: ['openai', 'anthropic'],
-  headlineMax: 40, bodyMax: 200, commentMax: 120, recentHeadlines: 20,
+  headlineMax: 40, bodyMax: 200, commentMax: 120, recentHeadlines: 40,
+  /** 08:50: the day's articles are written in this many parallel calls, then an editor call
+   * rewrites the weak ones and fills in what is missing. An engine too expensive for that
+   * within the daily cap (see `writeMorningNews`) writes everything in one call instead. */
+  morning: { batches: 3, maxTokens: 8000 },
   /** Whale trades: anonymous news, no price effect, once an hour per person and stock. */
   whaleGold: 20_000, whaleShares: 100,
 } as const;

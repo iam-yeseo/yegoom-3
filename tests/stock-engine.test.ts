@@ -6,7 +6,8 @@ import { advanceMarket, advanceStart, dayItems, initialRows, marketSteps, NEWS_S
 import { companyPhase, featureArticle, PHASES, type Phase } from '../shared/stock-lifecycle';
 import { gameArticle, gameEffectBp, usualScore, usualTime } from '../shared/stock-games';
 import { applyEffect } from '../shared/stock-engine';
-import { newsArticle, NEWS_TEMPLATES, subjectParticle } from '../shared/stock-news-templates';
+import { HAPPENINGS, limitArticle, newsArticle, NEWS_TEMPLATES, rumorArticle, subjectParticle } from '../shared/stock-news-templates';
+import { validArticle } from '../worker/stock-ai';
 import { stockCronDue } from '../worker/stocks';
 
 const none = new Map<string, string>();
@@ -267,11 +268,11 @@ describe('template news', () => {
     const upShare = (phase: Phase) => tally[phase]![0] / (tally[phase]![0] + tally[phase]![1]);
     expect(upShare('crisis')).toBeLessThan(upShare('growth'));
     for (const phase of Object.keys(PHASES) as Phase[]) {
-      for (let variant = 0; variant < 3; variant++) {
-        const article = featureArticle('YEDO', phase, variant);
-        expect(article.headline.length).toBeLessThanOrEqual(40);
-        expect(article.body).not.toContain('이(가)');
-      }
+      const told = Array.from({ length: 12 }, (_, variant) => featureArticle('YEDO', phase, variant));
+      for (const article of told) expect(validArticle(article, ['YEDO']), article.headline).toBe(true);
+      // Three pieces of the phase and the company's own two.
+      expect(new Set(told.map(article => article.body)).size).toBe(5);
+      expect(told.map(article => article.headline)).toContain(HAPPENINGS.YEDO[1][0]);
     }
   });
   it('has short articles for every stock and direction, never telling anyone to buy or sell', () => {
@@ -283,12 +284,71 @@ describe('template news', () => {
           expect(headline.length).toBeLessThanOrEqual(40);
           expect(body.length).toBeLessThanOrEqual(200);
           expect(`${headline}${body}`).not.toMatch(/사세요|파세요|매수하|매도하/);
+          expect(validArticle({ headline, body }, [stock.ticker]), headline).toBe(true);
+        }
+        for (let variant = 0; variant < 8; variant++) {
+          const limit = limitArticle(stock.ticker, direction === 'up', variant);
+          // The label is only on the newest screens: the headline has to say it too.
+          expect(limit.headline).toContain(direction === 'up' ? '상한가' : '하한가');
+          expect(limit.headline).toContain(stock.name);
+          for (const article of [limit, ...(['rumor', 'confirm', 'denied'] as const).map(kind => rumorArticle(stock.ticker, kind, direction === 'up', variant))]) {
+            expect(validArticle(article, [stock.ticker]), article.headline).toBe(true);
+          }
         }
       }
     }
     expect(newsArticle('YEGM', true, 7).headline).toContain('예굼');
     expect(subjectParticle('예굼')).toBe('이');
     expect(subjectParticle('에바참치')).toBe('가');
+  });
+});
+
+describe('상한가·하한가 속보', () => {
+  const date = '2026-11-05';
+  const limits = (news: { kind: string }[]) => news.filter(item => item.kind === 'limit_up' || item.kind === 'limit_down');
+  it('is published once per stock, day and direction, at the moment of the first touch and right after its cause', () => {
+    let rows = initialRows(at('2026-11-04', '18:00'));
+    let from = at('2026-11-04', '18:00'), seen = 0;
+    for (let day = date, n = 0; n < 40; day = addTradingDays(day, 1), n++) {
+      const result = advanceMarket(rows, pendingTicks(from, at(day, '18:00'), none), seedOf, [], none);
+      const news = limits(result.news) as typeof result.news;
+      expect(new Set(news.map(item => item.id)).size).toBe(news.length);
+      for (const item of news) {
+        const up = item.kind === 'limit_up';
+        const { prevClose } = result.daily.find(row => row.ticker === item.ticker && row.date === day)!;
+        const touched = result.ticks.filter(tick => tick.ticker === item.ticker && tick.price === clampToLimit(up ? Infinity : 0, prevClose));
+        expect(item).toMatchObject({ id: `x-${item.kind}:${item.ticker}:${day}`, publishAt: touched[0]!.at, effectBp: null });
+        const cause = result.news.findIndex(other => other.ticker === item.ticker && other.publishAt === item.publishAt && other.effectBp);
+        if (cause >= 0) expect(cause).toBeLessThan(result.news.indexOf(item));
+      }
+      // Every stock that reached a limit has its article.
+      const reached = result.daily.flatMap(row => [...(row.high >= clampToLimit(Infinity, row.prevClose) ? [`limit_up:${row.ticker}`] : []), ...(row.low <= clampToLimit(0, row.prevClose) ? [`limit_down:${row.ticker}`] : [])]);
+      expect(news.map(item => `${item.kind}:${item.ticker}`).sort()).toEqual(reached.sort());
+      seen += news.length;
+      rows = result.rows; from = at(day, '18:00');
+    }
+    expect(seen).toBeGreaterThan(40);
+  });
+  it('covers a game result at the open and one in the middle of the day, once each way', () => {
+    const start = at(date, '08:00');
+    const events = [
+      { id: 'open', ticker: 'MINJ' as const, effectBp: 3000, applyAt: at(date, '08:30'), headline: '속보', body: '본문' },
+      { id: 'again', ticker: 'MINJ' as const, effectBp: 3000, applyAt: at(date, '09:03'), headline: '속보', body: '본문' },
+      { id: 'down', ticker: 'MINJ' as const, effectBp: -6000, applyAt: at(date, '09:06'), headline: '속보', body: '본문' },
+      { id: 'back', ticker: 'MINJ' as const, effectBp: 9000, applyAt: at(date, '09:07'), headline: '속보', body: '본문' },
+    ];
+    const ticks = marketSteps(start, at(date, '09:09'), none, events);
+    const news = advanceMarket(initialRows(start), ticks, seedOf, events, none).news.filter(item => item.ticker === 'MINJ');
+    expect(news.map(item => item.id).filter(id => !/^(news|rumor|confirm|denied|feature)/.test(id)))
+      .toEqual(['event:open', `x-limit_up:MINJ:${date}`, 'event:again', 'event:down', `x-limit_down:MINJ:${date}`, 'event:back']);
+  });
+  it('does not repeat a joke within a day while there is another one to tell', () => {
+    let repeats = 0;
+    for (let n = 0, day = date; n < 200; day = addTradingDays(day, 1), n++) {
+      const bodies = dayItems(seedOf(day), day).map(item => item.body);
+      repeats += bodies.length - new Set(bodies).size;
+    }
+    expect(repeats).toBeLessThan(20);
   });
 });
 

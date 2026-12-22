@@ -10,7 +10,8 @@ import { notify } from './notifications';
 import { hashToken } from './crypto';
 import { syncMarketAchievements } from './achievements';
 import { AI_RULES } from '../shared/balance';
-import { writeCloseNews, writeMorningNews, type AiWriters } from './stock-ai';
+import { applyLimitDrafts, writeCloseNews, writeMorningNews, type AiWriters } from './stock-ai';
+import { whaleBody } from '../shared/stock-news-templates';
 import type { Candle, MarketClock, MarketHoliday, StockDetailView, StockHomeSummary, StockMarketView, StockNewsItem, StockNewsKind, StockNewsPage, StockQuote, StockTradeResponse, StockTradeView, StockUnchanged } from '../shared/stock-types';
 
 export interface StockUser { id: string; role: 'player' | 'admin'; username: string }
@@ -86,7 +87,7 @@ async function createGameEvents(db: D1Database, rounds: readonly PublishedRound[
     const usual = round.game_id === 'luck' ? usualScore(answers) : usualTime(answers, round.game_id);
     const effectBp = gameEffectBp(round.game_id, round.answer, usual);
     const name = (person!.results[0] as { display_name: string } | undefined)?.display_name ?? author;
-    const article = gameArticle(round.game_id, round.answer, name, usual, effectBp);
+    const article = gameArticle(round.game_id, round.answer, name, usual, effectBp, Math.floor(Date.parse(round.round_date) / 86_400_000));
     inserts.push(db.prepare(`INSERT OR IGNORE INTO stock_events (id, ticker, kind, effect_bp, apply_at, context_json, created_at)
       VALUES (?, ?, 'game', ?, ?, ?, ?)`).bind(`game:${round.game_id}:${round.round_date}`, GAME_STOCK[round.game_id], effectBp, round.published_at,
       JSON.stringify({ game: round.game_id, date: round.round_date, answer: round.answer, usual, ...article }), new Date(now).toISOString()));
@@ -125,6 +126,7 @@ export async function advanceStocks(db: D1Database, secret: string, now: number)
   // 'phase' seeds the hidden company life cycles (HMAC of "stock|phase").
   const seeds = await daySeeds(secret, [...new Set(ticks.map(tick => tick.date)), 'phase']);
   const result = advanceMarket(rows, ticks, date => seeds.get(date)!, events, holidays, seeds.get('phase')!);
+  await applyLimitDrafts(db, result.news);
   const token = crypto.randomUUID();
   const createdAt = new Date(now).toISOString();
   const won = 'EXISTS (SELECT 1 FROM stock_state WHERE writer = ?)';
@@ -146,7 +148,7 @@ export async function advanceStocks(db: D1Database, secret: string, now: number)
     .bind(JSON.stringify(result.daily), token));
   if (result.news.length) statements.push(db.prepare(`INSERT OR IGNORE INTO stock_news (id, event_id, ticker, kind, publish_at, headline, body, effect_bp, source, created_at)
     SELECT ${field('id')}, CASE WHEN ${field('id')} LIKE 'event:%' THEN substr(${field('id')}, 7) END,
-      ${['ticker', 'kind', 'publishAt', 'headline', 'body', 'effectBp'].map(field).join(', ')}, 'template', ? FROM json_each(?) WHERE ${won}`)
+      ${['ticker', 'kind', 'publishAt', 'headline', 'body', 'effectBp'].map(field).join(', ')}, COALESCE(${field('source')}, 'template'), ? FROM json_each(?) WHERE ${won}`)
     .bind(createdAt, JSON.stringify(result.news), token));
   if (result.appliedEvents.length) statements.push(db.prepare(`UPDATE stock_events SET applied_at = j.at
     FROM (SELECT ${field('id')} AS id, ${field('at')} AS at FROM json_each(?)) AS j
@@ -417,7 +419,7 @@ async function placeOrder(db: D1Database, user: StockUser, order: ReturnType<typ
         SELECT 1 FROM stock_trades t WHERE t.user_id = ? AND t.ticker = ? AND t.id != ? AND t.side IN ('buy', 'sell')
           AND t.created_at >= ? AND (t.quantity >= ? OR t.price * t.quantity >= ?))`)
       .bind(`whale:${id}`, order.ticker, now, `익명의 큰손, ${name} ${q.toLocaleString('ko-KR')}주 ${buy ? '매수' : '매도'}`,
-        `한 번에 ${(row.price * q).toLocaleString('ko-KR')}G어치가 ${buy ? '사들여졌다' : '팔려 나갔다'}. 누구인지는 아무도 모른다.`, createdAt,
+        whaleBody(buy, (row.price * q).toLocaleString('ko-KR'), row.price + q), createdAt,
         user.id, order.ticker, id, new Date(now - 3_600_000).toISOString(), AI_RULES.whaleShares, AI_RULES.whaleGold).run();
     // Tied to the news row the same write just made, so the hourly limit on
     // whale news limits the notification too. It never carries who traded.

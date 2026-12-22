@@ -1,7 +1,7 @@
 import { STOCKS, STOCK_RULES, stockInfo, type Ticker } from './stocks';
 import { addTradingDays, isTradingDay, kstDateOf, kstTimestamp, nextDate, tickTimes, tradesOn, TICKS_PER_DAY } from './market-calendar';
-import { applyEffect, effectSize, normalFrom, seededRandom, stepPrice } from './stock-engine';
-import { disclosureArticle, newsArticle, rumorArticle, type DisclosureKind } from './stock-news-templates';
+import { applyEffect, effectSize, isLimitDown, isLimitUp, normalFrom, seededRandom, stepPrice } from './stock-engine';
+import { disclosureArticle, limitArticle, newsArticle, rumorArticle, type DisclosureKind } from './stock-news-templates';
 import { mosquitoArticle, STOCK_GAME_RULES } from './stock-games';
 import { companyPhase, featureArticle, PHASES, type Phase } from './stock-lifecycle';
 
@@ -24,10 +24,12 @@ export interface MarketTick { at: number; date: string; index: number; ticker?: 
 /** A price event decided elsewhere (game results; rumors in PR 12). Its article,
  * if any, is published when the price moves. */
 export interface PendingEvent { id: string; ticker: Ticker; effectBp: number; applyAt: number; kind?: string; headline?: string; body?: string }
-export type NewsKind = 'news' | 'feature' | 'disclosure' | 'game' | 'mosquito' | 'rumor' | 'confirm' | 'denied';
+export type NewsKind = 'news' | 'feature' | 'disclosure' | 'limit_up' | 'limit_down' | 'game' | 'mosquito' | 'rumor' | 'confirm' | 'denied';
 export interface NewsRecord {
   id: string; ticker: Ticker; kind: NewsKind; publishAt: number;
   headline: string; body: string; effectBp: number | null;
+  /** Set when the Worker swapped in an article the AI had prepared. */
+  source?: 'ai';
 }
 export interface TickRecord { ticker: Ticker; at: number; price: number }
 export interface DailyRecord { ticker: Ticker; date: string; prevClose: number; open: number; high: number; low: number; close: number }
@@ -141,6 +143,14 @@ export function dayItems(seed: string, date: string, phaseSeed = 'phase'): DayIt
     free.delete(slot);
     items.push({ ...item, time: NEWS_SLOTS[slot]!, phase: phaseOf.get(item.ticker)! });
   };
+  // The same joke never runs twice on a day, not even about two companies.
+  const told = new Set<string>();
+  const fresh = (write: (variant: number) => { headline: string; body: string }, variant: number) => {
+    let article = write(variant);
+    for (let next = 1; told.has(article.body) && next < 24; next++) article = write(variant + next);
+    told.add(article.body);
+    return article;
+  };
   if (!trading.length) return [];
   // 찌라시 and its confirmation/denial 2–4 hours (8–16 slots) later.
   const { perDay: [rumorMin, rumorMax], truthRate, spread, confirm, confirmCurve, deny, delaySlots: [early, late] } = STOCK_RULES.rumor;
@@ -158,9 +168,9 @@ export function dayItems(seed: string, date: string, phaseSeed = 'phase'): DayIt
     const slot = freeSlot(1, NEWS_SLOTS.length - 1 - delay);
     if (slot === null || !free.has(slot + delay)) continue;
     const id = `rumor:${date}:s${slot}`;
-    add(slot, { id, ticker: stock.ticker, effectBp, kind: 'rumor', ...rumorArticle(stock.ticker, 'rumor', sign > 0, variant) });
+    add(slot, { id, ticker: stock.ticker, effectBp, kind: 'rumor', ...fresh(v => rumorArticle(stock.ticker, 'rumor', sign > 0, v), variant) });
     add(slot + delay, { id: `${truth ? 'confirm' : 'denied'}:${date}:s${slot + delay}`, ticker: stock.ticker, effectBp: outcomeBp, kind: truth ? 'confirm' : 'denied',
-      relatedId: id, ...rumorArticle(stock.ticker, truth ? 'confirm' : 'denied', sign > 0, variant) });
+      relatedId: id, ...fresh(v => rumorArticle(stock.ticker, truth ? 'confirm' : 'denied', sign > 0, v), variant) });
   }
   // YEGM mosquito hunts (0–2) on its trading days.
   if (phaseOf.has('YEGM')) {
@@ -171,7 +181,7 @@ export function dayItems(seed: string, date: string, phaseSeed = 'phase'): DayIt
       const effectBp = Math.round((success ? 1 : -1) * effectSize(effect, curve, random()) * 10_000);
       const variant = Math.floor(random() * 1000);
       const slot = freeSlot();
-      if (slot !== null) add(slot, { id: `mosquito:${date}:s${slot}`, ticker: 'YEGM', effectBp, kind: 'mosquito', ...mosquitoArticle(success, variant) });
+      if (slot !== null) add(slot, { id: `mosquito:${date}:s${slot}`, ticker: 'YEGM', effectBp, kind: 'mosquito', ...fresh(v => mosquitoArticle(success, v), variant) });
     }
   }
   // Price-moving news (14–20), direction and size shaped by the hidden phase.
@@ -185,13 +195,13 @@ export function dayItems(seed: string, date: string, phaseSeed = 'phase'): DayIt
     const effectBp = Math.round(sign * Math.min(STOCK_RULES.dailyLimit, size) * 10_000);
     const variant = Math.floor(random() * 1000);
     const slot = freeSlot();
-    if (slot !== null) add(slot, { id: `news:${date}:s${slot}`, ticker: stock.ticker, effectBp, kind: 'news', ...newsArticle(stock.ticker, effectBp > 0, variant) });
+    if (slot !== null) add(slot, { id: `news:${date}:s${slot}`, ticker: stock.ticker, effectBp, kind: 'news', ...fresh(v => newsArticle(stock.ticker, effectBp > 0, v), variant) });
   }
   // Every remaining slot: a mood piece (no price effect).
   for (const slot of [...free].sort((a, b) => a - b)) {
     const stock = pick();
     const variant = Math.floor(random() * 1000);
-    add(slot, { id: `feature:${date}:s${slot}`, ticker: stock.ticker, effectBp: 0, kind: 'feature', ...featureArticle(stock.ticker, phaseOf.get(stock.ticker)!, variant) });
+    add(slot, { id: `feature:${date}:s${slot}`, ticker: stock.ticker, effectBp: 0, kind: 'feature', ...fresh(v => featureArticle(stock.ticker, phaseOf.get(stock.ticker)!, v), variant) });
   }
   return items.sort((a, b) => a.time.localeCompare(b.time));
 }
@@ -211,6 +221,16 @@ export function advanceMarket(input: readonly StockRow[], ticks: readonly Market
     if (event.headline && event.body) result.news.push({ id: `event:${event.id}`, ticker: event.ticker, kind: event.kind === 'mosquito' ? 'mosquito' : 'game',
       publishAt: at, headline: event.headline, body: event.body, effectBp: event.effectBp });
   };
+  // 상한가·하한가 속보: the first touch of each limit on a day. The id sorts after every
+  // other article of the same instant, so a newest-first list shows it above its cause.
+  const limitNews = (row: StockRow, tick: MarketTick, high: number | null, low: number | null) => {
+    for (const [kind, touches, before] of [['limit_up', isLimitUp, high], ['limit_down', isLimitDown, low]] as const) {
+      if (!touches(row.price, row.prevClose) || (before !== null && touches(before, row.prevClose))) continue;
+      const variant = Math.floor(seededRandom(`${seedOf(tick.date)}|${kind}|${row.ticker}`)() * 1000);
+      result.news.push({ id: `x-${kind}:${row.ticker}:${tick.date}`, ticker: row.ticker, kind, publishAt: tick.at, effectBp: null,
+        ...limitArticle(row.ticker, kind === 'limit_up', variant) });
+    }
+  };
   for (const tick of ticks) {
     const seed = seedOf(tick.date);
     let todays = itemsOf.get(tick.date);
@@ -222,6 +242,7 @@ export function advanceMarket(input: readonly StockRow[], ticks: readonly Market
       for (const item of todays.filter(candidate => candidate.time === tick.news)) {
         const row = rows.find(candidate => candidate.ticker === item.ticker)!;
         if (row.status === 'delisted' || !tradesOn(row.ticker, tick.date)) continue;
+        const { dayHigh, dayLow } = row;
         if (item.effectBp) {
           row.version += 1;
           row.price = applyEffect(row.price, row.prevClose, item.effectBp / 10_000);
@@ -231,6 +252,7 @@ export function advanceMarket(input: readonly StockRow[], ticks: readonly Market
           result.ticks.push({ ticker: row.ticker, at: tick.at, price: row.price });
         }
         result.news.push({ id: item.id, ticker: item.ticker, kind: item.kind, publishAt: tick.at, effectBp: item.effectBp, headline: item.headline, body: item.body });
+        limitNews(row, tick, dayHigh, dayLow);
       }
       continue;
     }
@@ -241,6 +263,7 @@ export function advanceMarket(input: readonly StockRow[], ticks: readonly Market
       const due = events.filter(event => event.ticker === row.ticker && event.applyAt <= tick.at && !applied.has(event.id));
       for (const event of due) { applied.add(event.id); result.appliedEvents.push({ id: event.id, at: tick.at }); }
       if (row.status === 'delisted' || !due.length) continue;
+      const { dayHigh, dayLow } = row;
       row.version += 1;
       row.price = applyEffect(row.price, row.prevClose, due.reduce((sum, event) => sum + event.effectBp, 0) / 10_000);
       row.dayOpen ??= row.price;
@@ -248,6 +271,7 @@ export function advanceMarket(input: readonly StockRow[], ticks: readonly Market
       row.dayLow = Math.min(row.dayLow ?? row.price, row.price);
       result.ticks.push({ ticker: row.ticker, at: tick.at, price: row.price });
       for (const event of due) eventNews(event, tick.at);
+      limitNews(row, tick, dayHigh, dayLow);
       continue;
     }
     for (const row of rows) {
@@ -267,6 +291,7 @@ export function advanceMarket(input: readonly StockRow[], ticks: readonly Market
       }
       const scheduled = todays.filter(item => item.ticker === row.ticker && item.time === TIMES[tick.index]);
       const effect = (due.reduce((sum, event) => sum + event.effectBp, 0) + scheduled.reduce((sum, item) => sum + item.effectBp, 0)) / 10_000;
+      const [high, low] = tick.index === 0 ? [null, null] : [row.dayHigh, row.dayLow];
       if (tick.index === 0) {
         row.prevClose = row.price;
         row.price = applyEffect(row.price, row.prevClose, effect);
@@ -282,6 +307,7 @@ export function advanceMarket(input: readonly StockRow[], ticks: readonly Market
         result.news.push({ id: item.id, ticker: item.ticker, kind: item.kind, publishAt: tick.at, effectBp: item.effectBp, headline: item.headline, body: item.body });
       }
       for (const event of due) eventNews(event, tick.at);
+      limitNews(row, tick, high, low);
       if (!closing) continue;
       result.daily.push({ ticker: row.ticker, date: tick.date, prevClose: row.prevClose,
         open: row.dayOpen!, high: row.dayHigh!, low: row.dayLow!, close: row.price });
