@@ -155,7 +155,7 @@ function NewsCard({ item, go }: { item: StockNewsItem; go?: (path: string) => vo
         <time dateTime={item.publishAt}>{kstDay(item.publishAt) === kstDay(new Date().toISOString()) ? formatTime(item.publishAt) : formatDateTime(item.publishAt).slice(6)}</time>
         {item.effectBp !== null && item.effectBp !== 0 && <b className={upDown(item.effectBp)}>{percent(item.effectBp / 100)}</b>}
       </header>
-      <h3>{item.kind === "rumor" && <span className="rumor-label">[찌라시] </span>}{(item.kind === "confirm" || item.kind === "denied") && <span className="rumor-label">[찌라시 {item.kind === "confirm" ? "확인" : "부인"}] </span>}{item.kind === "whale" && <span className="whale-label">[큰손] </span>}{item.headline}</h3>
+      <h3>{item.kind === "rumor" && <span className="rumor-label">[찌라시] </span>}{(item.kind === "confirm" || item.kind === "denied") && <span className="rumor-label">[찌라시 {item.kind === "confirm" ? "확인" : "부인"}] </span>}{(item.kind === "limit_up" || item.kind === "limit_down") && <span className={item.kind === "limit_up" ? "up" : "down"}>[{item.kind === "limit_up" ? "상한가" : "하한가"}] </span>}{item.kind === "whale" && <span className="whale-label">[큰손] </span>}{item.headline}</h3>
       <p>{item.body}</p>
     </article>
   );
