@@ -135,6 +135,17 @@ export function holdPageScroll(): () => void {
   };
 }
 
+/** A full-screen game covers the app: until this is released the app behind is not
+ * drawn (see data-play-open in styles.css) and its periodic refresh rests. */
+export function coverApp(): () => void {
+  const { dataset } = document.documentElement;
+  dataset.playOpen = String(Number(dataset.playOpen ?? 0) + 1);
+  return () => {
+    const left = Number(dataset.playOpen ?? 1) - 1;
+    if (left > 0) dataset.playOpen = String(left); else delete dataset.playOpen;
+  };
+}
+
 function lockPageScroll() {
   const root = document.documentElement;
   const body = document.body;

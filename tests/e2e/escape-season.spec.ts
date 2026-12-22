@@ -106,6 +106,7 @@ for (const ep of episodes)
       await page.getByRole('textbox').fill('여행자' + ep);
       await hit('탐색 시작');
       await expect(page.locator('.eg-courier')).toBeVisible();
+      await expect(page.locator('.eg-time')).toHaveText(/^\d{2}:\d{2}$/);
       const w = (await get()).run!.workshop!;
       expect(w).toBeTruthy();
       let room = 'front';
@@ -154,6 +155,7 @@ for (const ep of episodes)
         }
       }
       await hit('탈출 기록 보기');
+      await expect(page.locator('.eg-final-time')).toHaveText(/^\d{2}:\d{2}\.\d{3}$/);
       await hit('랭킹 보기');
       await expect(page.locator('.eg-ranks .mine')).toBeVisible();
       const final = await get();

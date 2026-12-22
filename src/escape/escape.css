@@ -84,7 +84,7 @@ html:has(.eg) { overflow: hidden; scrollbar-gutter: auto; }
 .eg-tool.alert { background: #fff4cc; box-shadow: inset 0 0 0 2px #ffd866; }
 .eg-time {
   background: #eee8fc; color: #6a4fb8; padding: 5px 15px;
-  font-size: 21px; font-weight: 800; border-radius: 18px; font-variant-numeric: tabular-nums; min-width: 168px;
+  font-size: 21px; font-weight: 800; border-radius: 18px; font-variant-numeric: tabular-nums; min-width: 124px;
 }
 .eg-objective { color: var(--text); font-size: 15px; font-weight: 800; min-height: 37px; margin-bottom: 5px; }
 .eg-window {
@@ -170,7 +170,7 @@ html:has(.eg) { overflow: hidden; scrollbar-gutter: auto; }
 @media (orientation: landscape) and (max-height: 580px), (orientation: landscape) and (pointer: coarse) {
   .eg-play { --room-w: min(calc(150dvh - 143px), 71vw); padding: 0; }
   .eg-bar { width: min(93vw, 990px); padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
-  .eg-time { font-size: 17px; padding: 5px 10px; min-width: 135px; }
+  .eg-time { font-size: 17px; padding: 5px 10px; min-width: 102px; }
   .eg-tool { min-height: 40px; font-size: 14px; padding: 4px 9px; }
   .eg-tool img { width: 26px; height: 26px; }
   .eg-objective { min-height: 27px; font-size: 13px; margin: 0 0 5px; }

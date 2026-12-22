@@ -61,4 +61,6 @@ export function formatTime(ms: number) {
   const z = (n: number) => String(Math.floor(n)).padStart(2, '0');
   return z(ms / 60000) + ':' + z(ms / 1000 % 60) + '.' + String(Math.floor(ms % 1000)).padStart(3, '0');
 }
+/** The clock shown while playing: whole seconds. Results and rankings use formatTime. */
+export const formatClock = (ms: number) => formatTime(ms).split('.')[0]!;
 export const guestName = /^[가-힣a-zA-Z0-9_]{1,12}$/;

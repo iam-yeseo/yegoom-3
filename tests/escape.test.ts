@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
-import { formatTime, HINT_MS, type Clue, type EscapeRun, type EscapeState } from '../shared/escape';
+import { formatClock, formatTime, HINT_MS, type Clue, type EscapeRun, type EscapeState } from '../shared/escape';
 import { episodes, grades, grade, type Workshop } from '../shared/escape';
 import { available, machineFor, scenes } from '../shared/season';
 import { solved, replay } from '../shared/machines';
@@ -56,6 +56,8 @@ describe('escape episodes, D1', () => {
     const first = await guest.clear(305_432, 3);
     expect(first.top).toEqual([{ mine: true, name: '손님', hints: 3, ms: 305_432 + 3 * HINT_MS }]);
     expect(formatTime(first.top[0]!.ms)).toBe('06:35.432');
+    // The clock in the room stops at seconds, and does not wrap after an hour.
+    expect([0, 999, 395_432, 6_001_999].map(formatClock)).toEqual(['00:00', '00:00', '06:35', '100:01']);
     expect((await member.read()).top).toEqual([]);
     expect((await member.clear(23_000)).top).toEqual([{ name: '내부이름', ms: 23_000, hints: 0, mine: true }]);
     await expect(guest.solve('URRD')).rejects.toMatchObject({ code: 'STALE_RUN' });
