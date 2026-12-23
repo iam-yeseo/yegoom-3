@@ -24,7 +24,8 @@ const play = (fetch: () => Promise<{ default: ComponentType<Stage> }>) => ({ fet
 const files: Record<Episode, ReturnType<typeof play>> = { 101: play(() => import('./house/Episode1')), 102: play(() => import('./house/Episode2')),
   103: play(() => import('./house/Episode3')), 104: play(() => import('./house/Episode4')),
   105: play(() => import('./house/Episode5')),
-  106: play(() => import('./house/Episode6')), 107: play(() => import('./house/Episode7')) };
+  106: play(() => import('./house/Episode6')), 107: play(() => import('./house/Episode7')),
+  108: play(() => import('./house/Episode8')) };
 
 export interface Entry { account?: string; onBack?: () => void; gameTitle?: string; onAccountChanged?: () => void }
 export default function EscapeGame(props: Entry) {

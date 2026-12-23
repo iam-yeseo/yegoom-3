@@ -231,3 +231,33 @@ export function clerk({ home, round, desks, screens, floor, lobby, nooks }: Roun
     },
   };
 }
+
+/** Episode 8: he stays with one place, and only leaves it for whoever comes into the room and can be walked to. */
+export function keeper(home: Point, room: Rect): Chief {
+  const FOLLOW = 112, STEP_MS = 640, at: Point = [...home];
+  let trail: Point[] = [], rest = GRACE_MS, look = 0, stride = 0, dread = 0, hunting = false, held = false;
+  return {
+    at, get dread() { return dread; }, get says() { return hunting ? '손님, 거기 계셨군요' : between(at, home) < 6 ? '올해도 꽃이 좋습니다' : '…'; },
+    step(dt, hero, land) {
+      const still = { moving: false, dx: 0, heels: 0, caught: false };
+      if (held || (rest -= dt) > 0) return still;
+      // A wall may have come round to where he stands.
+      if (!land.free(...at)) { [at[0], at[1]] = land.near(at); look = 0; }
+      if ((look -= dt) <= 0) {
+        look = 300;
+        const way = inside(...hero, room) ? land.route(at, hero) : [];
+        hunting = way.length > 0;
+        trail = hunting ? way : between(at, home) < 6 ? [] : land.route(at, home);
+      }
+      const distance = between(hero, at);
+      dread = hunting ? tenth(1 - (distance - 60) / 420) : 0;
+      if (!trail.length) return still;
+      const [dx] = advance(at, trail, FOLLOW * dt / 1000);
+      let heels = 0;
+      if ((stride -= dt) <= 0) { stride = STEP_MS; heels = clamp(.8 - distance / 700, .12, .7); }
+      held = hunting && between(hero, at) < REACH;
+      return { moving: true, dx, heels, caught: held };
+    },
+    reset() { [at[0], at[1]] = home; trail = []; rest = GRACE_MS; look = stride = dread = 0; hunting = held = false; },
+  };
+}
