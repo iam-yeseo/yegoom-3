@@ -56,7 +56,7 @@ test('curling: the tile opens the sheet, a direction is chosen and a swipe slide
   await tile.click();
   await expect(page).toHaveURL(/#\/preview\/play\/curling$/);
   await expect(page.getByRole('button', { name: '엔드 시작하기' })).toBeVisible();
-  await page.getByRole('button', { name: '연습하기' }).click();
+  await page.getByRole('button', { name: '연습', exact: true }).click();
   const shell = page.getByRole('region', { name: '컬링 연습' });
   await expect(shell).toBeVisible();
   // The stage keeps its shape and the controls stay on screen.
@@ -114,16 +114,16 @@ test('curling: an official end is recorded after the fifth stone and uses this s
   await expect(result).toBeVisible();
   await expect(result.locator('.play-result-status')).toHaveText('기록했어요');
   await result.getByRole('button', { name: '확인' }).click();
-  await expect(page.locator('.arcade-official')).toContainText('안착');
+  await expect(page.locator('.set-lobby-card')).toContainText('안착');
   await expect(page.getByRole('button', { name: '엔드 시작하기' })).toHaveCount(0);
-  await expect(page.locator('.arcade-official')).toContainText('다음 세트');
+  await expect(page.locator('.bottom-bar').getByRole('button', { name: /시에 열려요$/ })).toBeDisabled();
 });
 
 test('penalty: the whistle starts the clock, a swipe kicks, and the result is explained', async ({ page }) => {
   await open(page);
   await page.locator('.home-tile', { hasText: '승부차기' }).click();
   await expect(page).toHaveURL(/#\/preview\/play\/penalty$/);
-  await page.getByRole('button', { name: '연습하기' }).click();
+  await page.getByRole('button', { name: '연습', exact: true }).click();
   const shell = page.getByRole('region', { name: '승부차기 연습' });
   await expect(shell.locator('.arcade-stage')).toHaveAttribute('data-mode', 'aiming', { timeout: 4000 });
   await swipe(page, [180, 462], [70, -180]);
@@ -140,7 +140,7 @@ test('penalty: an official set is ten kicks', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-15T03:00:00Z'));
   await open(page);
   await page.goto('/#/preview/play/penalty');
-  await expect(page.locator('.arcade-official')).toContainText('킥 10번');
+  await expect(page.locator('.set-lobby-card .fact-row')).toContainText(/킥\s*10번/);
   await page.getByRole('button', { name: '승부차기 시작하기' }).click();
   const shell = page.getByRole('region', { name: '승부차기 공식 도전' });
   await expect(shell.locator('.play-progress')).toContainText('0/10');
@@ -248,8 +248,8 @@ test('signed in: curling is recorded by the server, and bingo opens with the lea
   await page.goto('/#/games');
   await expect(page.locator('.home-tile', { hasText: '컬링' })).toContainText(/(다음|내일) \d{1,2}시/);
   await page.locator('.home-tile', { hasText: '컬링' }).click();
-  await expect(page.locator('.arcade-official')).toContainText('18점 · 스톤 3개 안착');
-  await expect(page.locator('.arcade-today li.is-me')).toContainText('18점');
+  await expect(page.locator('.set-lobby-card')).toContainText('18점 · 스톤 3개 안착');
+  await expect(page.locator('.set-lobby-today li.is-me')).toContainText('18점');
 
   // Bingo: no OpenAI key on the test server, so the AI path answers 503 and the leader types the words.
   await page.goto('/#/play/bingo');

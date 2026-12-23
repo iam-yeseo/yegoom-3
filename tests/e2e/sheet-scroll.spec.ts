@@ -31,9 +31,13 @@ async function classicScrollbar(page: Page) {
   return metrics;
 }
 
+/** Mid-screen: at the edge the trigger can sit behind the pinned bottom bar,
+ * and the click itself would then scroll the page. */
+const showAboveBar = (trigger: Locator) => trigger.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+
 async function sampleEntrance(page: Page, trigger: Locator, selector: string) {
   const scrollbar = await classicScrollbar(page);
-  await trigger.scrollIntoViewIfNeeded();
+  await showAboveBar(trigger);
   const before = { ...scrollbar, ...await page.evaluate(() => {
     const app = document.querySelector('.app-shell')!.getBoundingClientRect();
     return { rootWidth: document.documentElement.getBoundingClientRect().width, bodyWidth: document.body.getBoundingClientRect().width, appTop: app.top, appLeft: app.left, scrollX, scrollY };
@@ -104,8 +108,8 @@ async function previewDrawing(page: Page) {
 
 test('desktop sheets do not create transient scrollbars or shift the page while entering', async ({ page }) => {
   await page.goto('/#/preview/play/kuji');
-  const kujiTrigger = page.getByRole('button', { name: 'A상 보상 보기', exact: true });
-  const kujiBefore = await sampleEntrance(page, kujiTrigger, '.kuji-modal');
+  const kujiTrigger = page.getByRole('button', { name: /^A상 보상 보기/ });
+  const kujiBefore = await sampleEntrance(page, kujiTrigger, '.setting-dialog');
   await closeAndRestore(page, kujiTrigger, kujiBefore);
 
   await previewDrawing(page);
@@ -173,7 +177,7 @@ test('browser back from a scrolled modal returns the destination to where it was
   await card.click();
   await expect(page).toHaveURL(/#\/preview\/play\/kuji$/);
   const trigger = page.getByRole('button', { name: '라스트원 보상 보기', exact: true });
-  await trigger.scrollIntoViewIfNeeded();
+  await showAboveBar(trigger);
   expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
   await trigger.click();
   await expect(page.getByRole('dialog', { name: '라스트원 보상', exact: true })).toBeVisible();

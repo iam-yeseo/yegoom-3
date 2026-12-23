@@ -4,6 +4,17 @@ import { releaseClock, ServerClock, startClockServers } from './clock-servers';
 test.use({ serviceWorkers: 'block' });
 const cell = (page: Page, label: string) => page.locator('.yacht-cell').filter({ hasText: label });
 const confirm = (page: Page) => page.locator('.yacht-confirm .primary-button');
+/** The dice and the main button share the screen, and the pinned bar never hides the end of the card. */
+async function expectPlayable(page: Page) {
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(page.locator('.yacht-die').first()).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('.yacht-die').last()).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('.yacht-roll')).toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const last = (await page.locator('.page-body > :last-child').boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual((await page.locator('body > .bottom-bar').boundingBox())!.y);
+  await page.evaluate(() => window.scrollTo(0, 0));
+}
 const adminRow = (page: Page) => page.getByRole('region', { name: '야추다이스 운영 설정', exact: true });
 const gameRow = (page: Page) => page.locator('.game-row', { hasText: '야추다이스' });
 
@@ -94,7 +105,8 @@ test('the games tab switch freezes a held roll, keeps the table readable and res
     await adminRow(admin).evaluate(row => row.scrollIntoView({ block: 'center' }));
     await capture(admin, info, 'yacht-admin-off');
     await expectPaused(player);
-    await expect(player.locator('.yacht-card')).toBeInViewport({ ratio: 1 });
+    await expect(player.locator('.yacht-note')).toContainText('다시 열리면 이 차례부터 이어가고');
+    await expect(player.locator('.yacht-tray')).toBeInViewport({ ratio: 1 });
     await capture(player, info, 'yacht-paused');
 
     // A new visitor also gets the frozen scorecard, not a generic closed screen.
@@ -117,7 +129,7 @@ test('the games tab switch freezes a held roll, keeps the table readable and res
     await capture(admin, info, 'yacht-admin');
     // The 15 minutes paused cannot give another player an immediate takeover.
     await expect(friend.locator('.yacht-wait')).toContainText('10:00', { timeout: 12_000 });
-    await expect(roll).toContainText('2회 남음', { timeout: 12_000 });
+    await expect(roll).toContainText('2번 남음', { timeout: 12_000 });
     await expect(die).toHaveAttribute('aria-label', held!);
     await expect(die).toHaveAttribute('aria-pressed', 'true');
     await expect(cell(player, '초이스')).toBeEnabled();
@@ -128,7 +140,7 @@ test('the games tab switch freezes a held roll, keeps the table readable and res
   }
 });
 
-test('preview keeps the scorecard on screen through holds, a proxy turn and the final standings', async ({ page }) => {
+test('preview keeps the dice and the main button on screen through holds, a proxy turn and the final standings', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.clock.install();
   await page.goto('/#/preview/games');
@@ -141,13 +153,12 @@ test('preview keeps the scorecard on screen through holds, a proxy turn and the 
   const held = await dice.first().getAttribute('aria-label');
   await roll.click();
   await expect(dice.first()).toHaveAttribute('aria-label', held!);
-  await expect(roll).toContainText('1회 남음');
+  await expect(roll).toContainText('1번 남음');
   await expect(page.locator('.yacht-cell')).toHaveCount(12);
   await page.evaluate(() => document.fonts.ready);
   for (const [width, height] of [[320, 568], [360, 740], [375, 667], [390, 844], [560, 900], [1280, 720]]) {
     await page.setViewportSize({ width, height });
-    await expect(page.locator('.yacht-card')).toBeInViewport({ ratio: 1 });
-    await expect(roll).toBeInViewport({ ratio: 1 });
+    await expectPlayable(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
   await page.setViewportSize({ width: 390, height: 844 });
@@ -217,7 +228,7 @@ test('two signed-in players share a held roll, transfer control at ten minutes a
     await friend.clock.setFixedTime(new Date(times[1]!));
     await friend.goto(`${servers.origins[1]}/#/play/yacht`);
     await friend.getByRole('button', { name: 'min님 대신 플레이' }).click();
-    await expect(friend.locator('.yacht-roll')).toContainText('2회 남음');
+    await expect(friend.locator('.yacht-roll')).toContainText('2번 남음');
     await expect(friend.locator('.yacht-die[aria-pressed="true"]')).toHaveCount(2);
     await friend.locator('.yacht-roll').click();
     await expect(friend.locator('.yacht-die').first()).toHaveAttribute('aria-label', (await held.getAttribute('aria-label'))!);

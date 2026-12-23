@@ -179,26 +179,26 @@ test('bingo: opening a game waits for the AI, then lets the leader ask again for
 test('toilet: a read that is never answered is given up, and the next one shows the new water level', async ({ page }) => {
   await login(page.request, 'min');
   await page.goto('/#/play/toilet');
-  await expect(page.getByText(/^수위 0\//)).toBeVisible();
+  await expect(page.getByText(/^수위 0 \//)).toBeVisible();
   await friendPushed(page);
   const stalled = await swallow(page, '**/api/toilet?**', 'GET');
   await pass(page, TOILET_RULES.pollIntervalMs + 1000);
   expect(stalled).toHaveLength(1);
-  await expect(page.getByText(/^수위 0\//)).toBeVisible();
+  await expect(page.getByText(/^수위 0 \//)).toBeVisible();
   await pass(page, LIMIT + TOILET_RULES.pollIntervalMs);
-  await expect(page.getByText(/^수위 1\//)).toBeVisible({ timeout: 3000 });
+  await expect(page.getByText(/^수위 1 \//)).toBeVisible({ timeout: 3000 });
 });
 
 test('toilet: a phone that wakes up reads at once instead of waiting for the read it slept through', async ({ page }) => {
   await login(page.request, 'min');
   await page.goto('/#/play/toilet');
-  await expect(page.getByText(/^수위 0\//)).toBeVisible();
+  await expect(page.getByText(/^수위 0 \//)).toBeVisible();
   await friendPushed(page);
   const stalled = await swallow(page, '**/api/toilet?**', 'GET');
   await pass(page, TOILET_RULES.pollIntervalMs + 1000);
   expect(stalled).toHaveLength(1);
   await wake(page);
-  await expect(page.getByText(/^수위 1\//)).toBeVisible({ timeout: 3000 });
+  await expect(page.getByText(/^수위 1 \//)).toBeVisible({ timeout: 3000 });
 });
 
 test('toilet: when the answer to a push is lost, the screen shows what the server did', async ({ page }) => {
@@ -217,7 +217,7 @@ test('toilet: when the answer to a push is lost, the screen shows what the serve
   // One push in thirty bursts at once: either way the screen follows the server.
   const after = (await read<ToiletResponse>(friend, '/api/toilet')).toilet.current!;
   expect(after.pushes).toHaveLength(1);
-  await expect(page.locator('.toilet-stage')).toContainText(after.status === 'burst' ? '차례에 변기가 터졌어요!' : '수위 1/');
+  await expect(page.locator('.toilet-stage')).toContainText(after.status === 'burst' ? '차례에 변기가 터졌어요!' : '수위 1 /');
   await expect(push).toHaveCount(0);
 });
 
