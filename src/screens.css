@@ -140,21 +140,6 @@
   align-items: center;
   gap: 2px;
 }
-.card-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-}
-.card-head h2 {
-  font-size: var(--fs-card-title);
-  font-weight: 800;
-}
-.card-head > span {
-  font-size: 12px;
-  font-weight: 600;
-  color: #ada4b3;
-}
 .chip {
   height: 24px;
   padding: 0 9px;
@@ -316,19 +301,6 @@
   height: 100%;
   border-radius: 3px;
 }
-.reward-chip {
-  flex: none;
-  width: 76px;
-  height: 28px;
-  border-radius: 999px;
-  background: #fff4cc;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  font-size: 13px;
-  font-weight: 800;
-}
 .games-tab,
 .shop-main {
   min-height: 100%;
@@ -393,19 +365,8 @@
   display: flex;
   align-items: center;
 }
-.detail-head .muted-number span,
-.detail-head small {
-  color: #ada4b3;
-}
 
 /* Shop */
-.countdown-number {
-  font-size: 40px;
-  font-weight: 800;
-  letter-spacing: -1.2px;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
 
 @keyframes pulse {
   0%,
@@ -420,10 +381,6 @@
   .game-row {
     gap: 10px;
     padding-right: 12px;
-  }
-  .reward-chip {
-    width: 66px;
-    font-size: 12px;
   }
 }
 
@@ -653,9 +610,7 @@
   grid-template-columns: 1fr 1.4fr;
   gap: 10px;
 }
-
-.detail-change em,
-.detail-head em.big {
+.detail-change em {
   position: relative;
 }
 .podium-block,

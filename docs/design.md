@@ -123,6 +123,8 @@ Claude Design의 `Yegoom Motion Spec`과 `yegoom-motion.js`를 `src/motion.ts`�
 
 ## 슬롯머신·별명 태그 (2026-11-05)
 
+2026-12-24에 두 화면을 피그마 시안으로 다시 바꿨다. 레버와 전구를 없애고 아래 고정 버튼으로만 돌리며, 별명 태그는 뽑기와 인벤토리를 탭으로 나눴다(`src/slot.css`, `src/tag-shop.css`). 아래에서 등급별 색은 그대로 쓰고, 레버·전구·결과 줄·`별명 떼기` 자리는 예전 내용이다.
+
 Claude Design `Yegoom Stock and Shop`의 3i·3j·3k와 `Yegoom Ranking and Me`의 4c를 따른다. 기존의 굵은 테두리 레트로 스타일 대신 예굼방 톤(테두리 없는 파스텔, 부드러운 그림자)으로 다시 그렸다.
 
 - 별명 태그: 테두리를 없애고 S는 파스텔 홀로그램(#6A4FB8 글자), A는 연노랑(#7A5A00), B는 연회색(#5C5162), C는 흰 바탕에 옅은 안쪽 선(#EDE5DD)이다. S·A의 반짝임은 유지한다.

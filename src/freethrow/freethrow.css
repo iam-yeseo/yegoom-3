@@ -57,7 +57,6 @@
 .freethrow-clock.is-ending .freethrow-clock-time { color: #d9604c; }
 .freethrow-clock.is-ending .freethrow-clock-bar i { background: #d9604c; }
 @media (prefers-reduced-motion: reduce) { .freethrow-coach i { animation: none; } }
-.freethrow-dot { width: 7px; height: 7px; border-radius: 50%; background: #f47c66; }
 .freethrow-lock { position: absolute; inset: auto 0 6% 0; display: flex; justify-content: center; pointer-events: none; }
 .freethrow-lock span { border-radius: 999px; padding: 8px 14px; background: rgba(58, 51, 64, 0.78); color: #fff; font-size: 13px; font-weight: 800; }
 

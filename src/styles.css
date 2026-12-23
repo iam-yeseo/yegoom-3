@@ -598,12 +598,6 @@ details:not(.ticket-day) > summary::after {
   width: 100%;
   height: 100%;
 }
-.game-actions {
-  padding: 16px 16px 28px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
 /* Supporting account views. */
 @keyframes bob {
   0%,

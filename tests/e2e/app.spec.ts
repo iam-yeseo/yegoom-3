@@ -194,7 +194,6 @@ test('preview seconds, history and help work without API access at both target w
   expect(await page.locator('.hero-character').evaluate(element => element.getAnimations().some(animation => animation.effect?.getTiming().iterations === Infinity))).toBe(false);
   for (const route of ['/preview', '/preview/ranking']) {
     await page.goto(`/#${route}`);
-    await expect(page.locator('.reward-chip')).toHaveCount(0);
     await expect(page.locator('main')).not.toContainText(/3,000G|1,800G|1,000G/);
   }
   expect(requests).toEqual([]);
