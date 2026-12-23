@@ -13,7 +13,7 @@ export interface Level {
   /** Another episode's painting, for a place that is visited twice. */
   painting?: string;
   floor: Floor;
-  /** Pieces of the painting that hide whoever walks behind them: the height of their foot, then the outline. */
+  /** Pieces of the painting that hide whoever is behind them: where their back stands on the floor, then the outline. */
   front: [number, Point[]][];
   rooms: Room[];
   /** The room that begins where no other one does. */
