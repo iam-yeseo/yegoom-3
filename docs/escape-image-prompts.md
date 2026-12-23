@@ -1,5 +1,7 @@
 # 방탈출 시즌 1 그림과 소리
 
+> **지금 게임이 쓰는 것은 아래 '새 시즌 1 — 1편 그림과 소리'부터다.** 그 앞의 절들은 2026-12-23에 게임에서 내린 지난 시즌(모루의 여행 열 편)의 생성 기록이다. 그 파일은 저장소에서 지웠고 깃 기록(`9e2c276` 이전)에 남아 있다. 지난 시즌에서 계속 쓰는 파일은 그림 `courier0~8`·`bag`·`cup`·`gear`·`hint`·`journal`·`lock`·`look`·`radio`·`star`·`time`, 소리 `step`·`tap`·`turn`·`paper`·`unlock`·`door`·`pickup`·`oops`·`clear`·`clack`·`glint`다.
+
 2026-12-21 KST에 방탈출용으로 직접 생성했다. 그림은 내장 이미지 생성 도구를, 효과음과 배경 루프는 ElevenLabs Sound Effects v2를 사용했다. 앱은 변환한 파일을 자체 제공한다. 런타임 키나 외부 미디어 주소는 필요 없다.
 
 ## 1편과 공통 그림
@@ -107,6 +109,7 @@ ElevenLabs 프로젝트 `sbsWKWajhCVk5913ZrVz`에서 생성한 음원 중 아래
 | `c1-i-*` | `Aw14Vuaq7dTcVdstTwWs`, 장화 `lDzVey4UM6lHnJnUNJEm` | 가방 물건 |
 | `c1-cover` `c1-cover-thumb` | `T2HZsfF8fvKYqb2BWAOE` | 표지 |
 | `c1-open` `c1-butler` `c1-flee` `c1-cellar` | `Z3gpmJQJ2iDFmJTSlzSl` | 도입, 두루미 등장, 계단, 결말 |
+| `tile` | 새로 만들지 않음 | 홈 화면 타일. `c1-portrait`에서 영정 부분을 잘라 210px로 줄였다 |
 
 - 여러 장을 한 그림에 칸으로 나눠 만든 뒤 잘랐다. 인물과 물건은 투명 배경으로 받았다.
 - 지도를 바꾸면 `src/escape/house/ep01.ts`의 좌표를 함께 고친다. `tests/escape-case.test.ts`가 모든 자리까지 걸어갈 수 있는지 검사한다.
@@ -122,7 +125,7 @@ ElevenLabs 프로젝트 `sbsWKWajhCVk5913ZrVz`에서 생성한 음원 중 아래
 
 ## 적용
 
-- `migrations/0061_escape.sql`은 진행 상태와 개인 최고 기록을 위한 테이블을 추가한다. `0062_escape_episodes.sql`은 2편 이후의 테이블을 추가한다. 5~10편을 위해 추가할 스키마는 없다. 1편은 기존 경로와 테이블을 그대로 사용하며 이후 편만 `?episode=2`처럼 구분한다. 아케이드 코드 배포 전에 두 마이그레이션을 적용한다. 독립 공개판은 별도의 DB에 `drizzle/0000_pilot.sql`, `drizzle/0001_episodes.sql`을 사용한다.
+- 저장은 `escape_episode_runs`·`escape_episode_bests`(`migrations/0062_escape_episodes.sql`)에 101번부터 한다. 새 편을 더해도 DB는 바꾸지 않는다. `0061_escape.sql`의 표는 지난 시즌 1편 것이라 새로 쓰지 않는다.
 - 로그인한 플레이어는 `/#/play/escape`에서 시작한다. 아케이드는 계정 ID, 공개 페이지 `/escape/`는 익명 쿠키로 구분한다. 게스트 닉네임은 공개 랭킹에만 표시한다. 쿠키를 지우거나 브라우저를 바꾸면 이전 게스트 기록과 연결되지 않는다.
-- 처음 열린 힌트마다 30초를 가산한다. 시계는 탐색 시작부터 마지막 정답까지 서버 시각으로 계산한다. 다른 편으로 이동해도 시계가 멈추지 않는다. 편마다 가장 빠른 기록을 남기고 동점이면 먼저 완주한 순서로 정렬한다. 30일간 갱신되지 않은 진행 상태만 정리하고 최고 기록은 유지한다.
-- `npm test -- tests/escape.test.ts`로 기록 계산, 동시 요청, 운영 중지 동작을 검사한다. `npm run build` 후 `npm run test:e2e -- tests/e2e/mystery-server.spec.ts`로 이전 저장 기록의 완주를 검사한다. `npm run test:e2e -- tests/e2e/escape-season.spec.ts`로 새 열 편과 조작을 검사한다. 장치를 수정했다면 `node scripts/generate-escape-demos.mjs`로 풀이 시범을 갱신한다.
+- 처음 열린 힌트마다 30초를 가산한다. 시계는 시작부터 마지막 행동까지 서버 시각으로 계산하고, 나가 있어도 멈추지 않는다. 편마다 가장 빠른 기록을 남기고 동점이면 먼저 완주한 순서로 정렬한다. 30일간 갱신되지 않은 진행 상태만 정리하고 최고 기록은 유지한다.
+- 검사: `npm test -- tests/escape.test.ts tests/escape-case.test.ts tests/escape-public.test.ts`, `npm run build` 후 `npm run test:e2e -- tests/e2e/escape-server.spec.ts tests/e2e/escape-loading.spec.ts tests/e2e/escape-phone.spec.ts`.

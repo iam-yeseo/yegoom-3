@@ -437,11 +437,11 @@ describe('Worker and D1 integration', () => {
     const writes = [
       ...['kuji', 'lotto', 'speetto', 'speetto/reveal', 'slot', 'tag'].map(kind => [`/api/shop/${kind}`, 'POST']),
       ['/api/me/nickname-tag', 'PUT'], ['/api/me/nickname-tag/discard', 'POST'], ['/api/me/nickname-tag/evolve', 'POST'],
-      ['/api/mystery/runs', 'POST'], ['/api/escape/arcade', 'POST'],
+      ['/api/mystery/runs', 'POST'], ['/api/escape/arcade?episode=101', 'POST'],
     ];
     for (const [path, method] of writes) {
       for (const expectedUserId of [null, 'siwon']) {
-        const response = await request(path, { method, cookie, expectedUserId, body: path.endsWith('/runs') ? detective : path.endsWith('/arcade') ? start : purchase });
+        const response = await request(path, { method, cookie, expectedUserId, body: path.endsWith('/runs') ? detective : path.includes('/arcade') ? start : purchase });
         expect(response.status, path).toBe(409);
         expect(await response.json()).toMatchObject({ error: { code: 'ACCOUNT_CHANGED' } });
       }
@@ -451,14 +451,14 @@ describe('Worker and D1 integration', () => {
     expect(await db.prepare('SELECT COUNT(*) AS n FROM mystery_runs').first('n')).toBe(0);
     expect((await request('/api/shop/lotto', { method: 'POST', cookie, expectedUserId: user.id, body: purchase })).status).toBe(200);
     expect((await request('/api/me/nickname-tag', { method: 'PUT', cookie, expectedUserId: user.id, body: { tagId: null } })).status).toBe(200);
-    expect(await db.prepare('SELECT COUNT(*) AS n FROM escape_runs').first('n')).toBe(0);
-    expect((await request('/api/escape/arcade', { method: 'POST', cookie, expectedUserId: user.id, body: start })).status).toBe(200);
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM escape_episode_runs').first('n')).toBe(0);
+    expect((await request('/api/escape/arcade?episode=101', { method: 'POST', cookie, expectedUserId: user.id, body: start })).status).toBe(200);
     expect((await request('/api/mystery/runs', { method: 'POST', cookie, expectedUserId: user.id, body: detective })).status).toBe(200);
   });
 
   it('keeps the guest pilot independent of the arcade session and the private cast', async () => {
     const { cookie, user } = await login('min');
-    const publicPath = '/api/escape/public', arcadePath = '/api/escape/arcade';
+    const publicPath = '/api/escape/public?episode=101', arcadePath = '/api/escape/arcade?episode=101';
     const lobby = await request(publicPath, { cookie });
     const guest = lobby.headers.get('set-cookie')!.split(';')[0]!;
     expect(guest).toMatch(/^escape_guest=/);
@@ -470,20 +470,14 @@ describe('Worker and D1 integration', () => {
     expect((await request(publicPath, { method: 'POST', cookie: guest, body })).status).toBe(200);
     expect(await (await request(arcadePath, { cookie })).json()).toMatchObject({ names: ['시원', '민지', '예서'], run: null });
     expect(await (await request(publicPath, { cookie: guest })).json()).toMatchObject({ run: { name: '방문자' } });
-    const third = publicPath + '?episode=3';
-    expect(await (await request(third, { cookie: guest })).json()).toMatchObject({ run: null, progress: { 1: { active: true } } });
-    expect((await request(third, { method: 'POST', cookie: guest, body: { ...body, name: '새방문자' } })).status).toBe(200);
-    const locked = arcadePath + '?episode=3';
-    expect(await (await request(locked, { cookie })).json()).toMatchObject({
-      names: ['시원', '민지', '예서'], run: null, unlockedThrough: 1, canPlay: false,
-    });
-    const skipped = await request(locked, { method: 'POST', cookie, expectedUserId: user.id, body: { ...body, audience: 'public', season: 1 } });
-    expect(skipped.status).toBe(403);
-    expect(await skipped.json()).toMatchObject({ error: { code: 'EPISODE_LOCKED' } });
-    expect(await (await request(publicPath, { cookie: guest })).json()).toMatchObject({
-      run: { name: '방문자' }, progress: { 1: { active: true }, 3: { active: true } },
-    });
-    expect((await request(publicPath + '?episode=11', { cookie: guest })).status).toBe(404);
+    expect((await request(arcadePath, { method: 'POST', cookie, expectedUserId: user.id, body: { ...body, audience: 'public' } })).status).toBe(200);
+    expect(await (await request(arcadePath, { cookie })).json()).toMatchObject({ run: { name: user.displayName }, progress: { 101: { active: true } } });
+    expect(await (await request(publicPath, { cookie: guest })).json()).toMatchObject({ run: { name: '방문자' }, progress: { 101: { active: true } } });
+    // A tab opened before the season changed is told to reload.
+    const old = await request('/api/escape/public', { cookie: guest });
+    expect(old.status).toBe(410);
+    expect(await old.json()).toMatchObject({ error: { code: 'SEASON_OVER' } });
+    expect((await request('/api/escape/public?episode=11', { cookie: guest })).status).toBe(404);
   });
 
   it('keeps a vault choice bound to the displayed account and private on both the home and game routes', async () => {

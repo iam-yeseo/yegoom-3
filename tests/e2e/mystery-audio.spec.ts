@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { EPISODE_IDS } from '../../shared/mystery/types';
 import { recordKey } from '../../src/mystery/local-client';
+import { prologue, sign, visit } from './escape-steps';
 import { close, dialog, face, startRun, target } from './mystery-steps';
 
 test.use({ serviceWorkers: 'block' });
@@ -54,23 +55,26 @@ test('방탈출 공개판은 새 배경음을 반복하고 효과음 설정을 �
   });
   await page.goto('/escape/');
   // The front page fetches only its own clicks; the track and the rest follow the start.
-  const start = page.getByRole('button', { name: /게임 시작/ });
-  await expect(start).toBeEnabled();
+  await expect(button(page.locator('.eg'), '빈소 들어가기')).toBeEnabled();
   await expect.poll(() => clips.size).toBe(2);
-  await start.click();
-  await expect.poll(() => clips.size).toBe(14);
+  await sign(page, '소리손님');
   await expect.poll(() => playback(page)).toMatchObject({ running: 1 });
-  await button(page.getByRole('dialog'), '다음').click();
+  await expect.poll(() => clips.size).toBe(15);
+  await prologue(page);
   expect((await playback(page)).effects).toBeGreaterThan(0);
-  await button(page.getByRole('dialog'), '닫기').click();
+  // Leaving ends the music, and coming back starts the same piece again.
+  await button(page.locator('.eg'), '설정 및 나가기').click();
+  await button(page.getByRole('dialog'), '첫 화면으로').click();
   await expect.poll(() => playback(page)).toMatchObject({ running: 0, stopped: 1 });
-  await page.getByRole('button', { name: '설정', exact: true }).click();
+  await button(page.locator('.eg'), '이어하기').click();
+  await expect.poll(() => playback(page)).toMatchObject({ running: 1 });
+  expect(new Set((await playback(page)).tracks).size).toBe(1);
+  await button(page.locator('.eg'), '설정 및 나가기').click();
   await page.getByRole('switch', { name: /효과음/ }).click();
   await page.reload();
-  await start.click();
+  await button(page.locator('.eg'), '이어하기').click();
+  await visit(page, '현관문');
   await expect.poll(() => playback(page)).toMatchObject({ running: 1, effects: 0 });
-  await button(page.getByRole('dialog'), '다음').click();
-  expect((await playback(page)).effects).toBe(0);
 });
 
 async function controls(scope: Locator, music: boolean, effects: boolean) {
@@ -212,17 +216,4 @@ test('예굼탐정단: missing audio leaves captions, investigation and saving a
   await button(page.locator('.mystery-page'), '이어하기').click();
   await expect(page.locator('.mystery-top strong')).toHaveText('동쪽');
   expect(errors).toEqual([]);
-});
-
-test('방탈출 열 편은 서로 다른 배경음을 재생하고 편을 바꿀 때 이전 소리를 끈다', async ({ page }) => {
-  test.setTimeout(75000);
-  await page.goto('/escape/');
-  for (const id of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
-    await page.getByRole('button', { name: new RegExp('^EP. ' + String(id).padStart(2,'0') + ' ') }).click();
-    await page.getByRole('button', { name: '게임 시작', exact: true }).click();
-    await expect.poll(() => playback(page)).toMatchObject({ running: 1 });
-    expect(new Set((await playback(page)).tracks).size).toBe(id);
-    await button(page.getByRole('dialog'), '닫기').click();
-    await expect.poll(() => playback(page)).toMatchObject({ running: 0, stopped: id });
-  }
 });

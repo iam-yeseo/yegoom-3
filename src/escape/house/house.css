@@ -81,7 +81,7 @@
 .hs-choices button.heard { background: #f5f1ee; color: var(--muted); font-weight: 500; }
 .hs-choices button.quiet { background: transparent; box-shadow: inset 0 0 0 1.5px #ebe3dc; color: var(--muted); }
 .hs-choices img { width: 26px; height: 26px; }
-.hs :is(.hs-next, .hs-choices button):focus-visible { outline: 3px solid #b9a3f0; outline-offset: 2px; }
+.eg :is(.hs-next, .hs-choices button):focus-visible { outline: 3px solid #b9a3f0; outline-offset: 2px; }
 
 .hs-things { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; width: 100%; }
 .hs-things > * { display: grid; justify-items: center; align-content: start; gap: 3px; padding: 13px 8px 12px; border-radius: 20px; background: white; box-shadow: var(--card-shadow); }
@@ -134,9 +134,10 @@
 .hs-turns { display: flex; justify-content: center; gap: 12px; width: 100%; }
 .hs-turns div { display: flex; align-items: center; gap: 9px; padding: 5px; border-radius: 18px; background: #f1ece6; }
 .hs-turns button { width: 44px; height: 42px; border-radius: 14px; background: white; font-size: 21px; color: #a8462f; }
-.hs-end > img { width: calc(100% + 24px); margin-top: -12px; border-radius: 18px; }
-.eg-finale .hs-end { width: min(calc(100% - 32px), 460px); }
 
+/* A sheet hides the map: hold it still until the sheet closes. */
+.eg:has(.eg-modal[open]) :is(.hs-person img, .hs-mark span) { animation-play-state: paused; }
+@keyframes eg-float { 50% { translate: 0 -5px; } }
 @keyframes hs-breathe { 50% { transform: scale(1.012, .982); } }
 @keyframes hs-tap { from { opacity: .95; transform: scale(.4); } to { opacity: 0; transform: scale(1.25); } }
 @keyframes hs-in { from { opacity: 0; } }
@@ -174,7 +175,6 @@
   .hs-side .hs-clock { position: absolute; left: 0; top: 0; width: min(var(--side) * 1.3, 48vw); }
   .hs-side .hs-turns { gap: 8px; }
   .hs-plan { width: min(100%, calc((94dvh - 175px) * 1.333)); }
-  .hs-end > img { height: 44dvh; object-fit: cover; }
 }
 @media (max-width: 360px) and (orientation: portrait) {
   .hs-play .eg-place { flex-direction: row; }

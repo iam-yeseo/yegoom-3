@@ -17,6 +17,34 @@
 
 ---
 
+## 2026-12-23 11:52 KST · Claude · claude/determined-planck-jj5pgg
+
+**바뀐 것**
+
+- 사용자 요청 "2편 작업하기 전에 기존 에피는 다 없애고 새 에피로 채울 준비를 하고, 그거 포함해서 PR하고 머지하자". **지난 시즌 열 편(모루의 여행)을 게임에서 없애고 새 시즌 1편 〈고인 오셨어요?〉를 모두에게 공개했다.** 옛 편만 없애면 게임이 비기 때문이다. 바로 아래 항목의 "새 1~5편이 다 되면 바꿔 공개", "운영자에게만 보인다"는 이제 맞지 않는다. `CASE_PUBLIC` 스위치도 없앴다.
+- **지운 것:** 옛 화면(`src/escape/`의 `Adventure`·`Controls`·`Puzzles`·`Workshop`·`Room`·`episodes`·`model`·`season.css`), 옛 규칙(`shared/machines.ts`, 옛 `shared/season.ts`, `worker/`의 `workshop`·`demos`·`escape-rules`), `scripts/generate-escape-demos.mjs`, 옛 E2E 네 파일, 옛 그림·소리 115개. 모두 깃 기록(`9e2c276` 이전)에 있다.
+- **새 틀:** `shared/season.ts`(편 목록. 한 줄 더하면 선반의 칸이 열린다), `src/escape/EscapeGame.tsx`(첫 화면과 편별 화면 등록), `Panels.tsx`(선반·이름·설정·랭킹·결과), `save.ts`(저장), `worker/escape.ts`(새 시즌 전용으로 다시 씀). 새 편을 더하는 순서는 `docs/plan-escape-season1.md`의 "새 편을 더할 때"에 적었다.
+- **서버:** 1~10편이나 편 번호 없는 요청은 410과 "새 시즌이 열렸어요! 새로고침…"을 돌려준다(옛 화면을 켜 둔 탭용). 손님은 닉네임을 적고 시작하고, 운영자의 완주는 순위에 안 남는다. 마이그레이션은 없다.
+- **고친 버그 세 가지(1편):** 저장 실패 안내가 이야기 장면 밑에 깔려 "다시 불러오기"를 누를 수 없던 것, 이야기 장면에서 시작 저장이 실패하면 빈 화면에 갇히던 것, 추격 중에 다른 기기에서 이어하면 고이 실장 바로 앞에서 시작해 곧장 잡히던 것.
+- 홈 타일 그림 `public/escape/art/tile.webp`(영정 그림을 자른 것)과 문구, 공지 `2026-12-23-escape-season`.
+- **구글 시트에 새 탭 〈방탈출〉**(215줄)을 만들어 1편 문구를 모두 옮겼다. 이제 문구의 원본은 시트다. CLAUDE.md 표에도 더했다.
+- 문서: 기획서, `docs/decisions.md`, `docs/escape-image-prompts.md`, `docs/asset-provenance.md`, README.
+
+**확인**
+
+- `npx tsc --noEmit`, `npm run build` 통과.
+- 단위 테스트 전체 1,673개 통과(나눠서 실행).
+- E2E: `escape-server` 4개, `escape-loading` 5개, `escape-phone` 5개, `pwa-launch` 7개, `mystery-audio` 4개, `notifications` 2개, `admin-console`·`review-state` 17개 통과. 앞의 세 파일은 새 1편에 맞춰 다시 썼다. 전체 E2E는 PR 검사로 확인한다.
+- 홈 타일, 첫 화면, 이름 창, 추격, 결과, 랭킹을 390×844·844×390·1280×800에서 눈으로 확인했다.
+
+**남은 일·주의**
+
+- **main에 머지하면 Cloudflare가 자동으로 배포한다.** 이번 변경에는 `shared/stock*`·`worker/stock*`가 없어 장중에도 머지할 수 있다(`git diff origin/main --stat`로 확인).
+- **원격 DB의 지난 시즌 기록은 지우지 않았다**(`escape_runs`·`escape_bests`의 1편, `escape_episode_*`의 2~10편). 화면에만 안 나온다. 지우려면 사용자에게 먼저 묻는다. 30일 넘은 진행은 원래 있던 정리 작업이 지운다.
+- 다음은 2편 〈안치실에서는 조용히〉. 사용자가 시작하자고 하면 한다. 앞 편을 깨야 다음 편이 열리게 할지도 그때 정한다.
+- 실제 휴대폰에서는 해 보지 않았고, 소리는 귀로 듣지 못했다.
+- 비공개 미리 보기 아티팩트는 지난 작업 때 것이라 새 첫 화면이 들어 있지 않다.
+
 ## 2026-12-23 10:58 KST · Claude · claude/determined-planck-jj5pgg
 
 **바뀐 것**

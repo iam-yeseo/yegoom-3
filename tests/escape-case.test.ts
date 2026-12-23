@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
-import { boardFor, CASE_PUBLIC, caseEpisodes, facts, fill, knows, pack, stageOf, stages, unpack, wired, type Fact, type Line } from '../shared/case';
+import { boardFor, facts, fill, knows, pack, stageOf, stages, unpack, wired, type Fact, type Line } from '../shared/case';
 import type { EscapeRun, EscapeState, Names } from '../shared/escape';
 import { asides, doorstep, fled, floor, homes, looks, notes, opening, places, returned, start, talks } from '../src/escape/house/ep01';
 import { ground, type Point } from '../src/escape/house/walk';
@@ -10,10 +10,9 @@ import { wiring } from '../worker/case';
 import { playEscape } from '../worker/escape';
 import { shortestClear } from '../worker/escape-pace';
 
-type Reply = EscapeState & { reply?: Line[]; pages: Record<string, Line[]> };
 const names: Names = ['시원', '민지', '예서'], publicNames: Names = ['하린', '준호', '다온'];
 
-describe('the new season, on D1', () => {
+describe('episode 1, on D1', () => {
   let db: D1Database;
   const worker = createLocalD1();
   beforeAll(async () => {
@@ -24,53 +23,40 @@ describe('the new season, on D1', () => {
   });
   afterAll(() => worker.dispose());
 
-  function operator(owner: string, admin = true) {
+  function player(owner: string) {
     let time = 1_000_000, run: EscapeRun | null = null;
-    const player = { audience: 'arcade' as const, owner, displayName: '운영', admin };
+    const who = { audience: 'arcade' as const, owner, displayName: '손님', admin: false };
     const send = async (input: Record<string, unknown>) => {
-      const result = await playEscape(db, player, { id: run?.id ?? null, revision: run?.revision ?? 0, ...input }, time, '101') as Reply;
+      const result = await playEscape(db, who, { id: run?.id ?? null, revision: run?.revision ?? 0, ...input }, time, '101') as EscapeState;
       run = result.run;
       return result;
     };
     return {
-      send, read: () => playEscape(db, player, null, time, '101') as Promise<Reply>, wait: (ms: number) => { time += ms; },
+      send, read: () => playEscape(db, who, null, time, '101') as Promise<EscapeState>, wait: (ms: number) => { time += ms; },
       run: () => run!, learn: async (ids: string) => { for (const id of ids) await send({ type: 'operate', station: id, moves: [] }); },
       show: (who: string, item: string) => send({ type: 'show', who, item }),
     };
   }
 
-  it('stays behind the operator switch, and leaves the ten old episodes alone', async () => {
-    expect(CASE_PUBLIC).toBe(false);
-    const member = operator('member', false);
-    await expect(member.read()).rejects.toMatchObject({ status: 404 });
-    await expect(member.send({ type: 'start' })).rejects.toMatchObject({ status: 404 });
-    await expect(playEscape(db, { audience: 'public', owner: 'guest' }, null, 1, '101')).rejects.toMatchObject({ status: 404 });
-    const old = (owner: string, admin: boolean) => playEscape(db, { audience: 'arcade', owner, displayName: 'x', admin }, null, 1, '1') as Promise<EscapeState>;
-    expect((await old('member', false)).preview).toBeUndefined();
-    expect(await old('boss', true)).toMatchObject({ preview: true, canPlay: false });
-  });
-
-  it('can be finished, tells each secret only once it is earned, and never ranks an operator', async () => {
-    const p = operator('boss');
+  it('can be finished, and tells each secret only once it is earned', async () => {
+    const p = player('boss');
     expect((await p.send({ type: 'start' })).pages).toEqual({});
     await p.learn('AFCDEGHI');
     expect((await p.read()).pages).toEqual({});
     expect((await p.show('si', 'boots')).pages.J!.at(-1)!.text).toContain('시계 열쇠');
-    await p.send({ type: 'operate', station: 'K', moves: pack(wiring(p.run().workshop!.seed)) });
+    await p.send({ type: 'operate', station: 'K', moves: pack(wiring(p.run().seed)) });
     expect((await p.send({ type: 'operate', station: 'L', moves: [6, 0] })).pages.L).toBeTruthy();
     await p.learn('M');
     await expect(p.learn('N')).rejects.toMatchObject({ code: 'TOO_FAST' });
-    p.wait(shortestClear(101, p.run()));
+    p.wait(shortestClear(101));
     const end = await p.send({ type: 'operate', station: 'N', moves: [] });
-    expect(end.run).toMatchObject({ phase: 'done', hints: 0 });
-    expect(end.top).toEqual([]);
+    expect(end.run).toMatchObject({ finished: expect.any(Number), hints: 0 });
+    expect(end.best).toMatchObject({ rank: 1 });
     expect(Object.keys((await p.read()).pages)).toEqual(['J', 'L', 'M', 'N']);
-    expect((await db.prepare('SELECT COUNT(*) AS n FROM escape_episode_bests').first<{ n: number }>())!.n).toBe(0);
-    expect((await db.prepare('SELECT episode FROM escape_episode_runs').first<{ episode: number }>())!.episode).toBe(101);
   });
 
   it('answers a wrong guess with a joke and saves nothing', async () => {
-    const p = operator('guesser');
+    const p = player('guesser');
     await p.send({ type: 'start' });
     await p.learn('HC');
     const before = p.run().revision;
@@ -89,7 +75,7 @@ describe('the new season, on D1', () => {
     await p.show('si', 'boots');
     await expect(p.send({ type: 'operate', station: 'K', moves: [0, 1, 2] })).rejects.toMatchObject({ code: 'WRONG' });
     await expect(p.send({ type: 'operate', station: 'L', moves: [6, 0] })).rejects.toMatchObject({ code: 'INVALID_ACTION' });
-    await p.send({ type: 'operate', station: 'K', moves: pack(wiring(p.run().workshop!.seed)) });
+    await p.send({ type: 'operate', station: 'K', moves: pack(wiring(p.run().seed)) });
     const saved = p.run().revision;
     for (let hour = 0; hour < 12; hour++) for (const minute of [0, 6]) if (hour !== 6 || minute)
       expect((await p.send({ type: 'operate', station: 'L', moves: [hour, minute] })).reply!.length).toBeGreaterThan(0);
@@ -98,23 +84,23 @@ describe('the new season, on D1', () => {
   });
 
   it('gives three hints for whatever is missing, thirty seconds each', async () => {
-    const p = operator('hinter');
+    const p = player('hinter');
     await p.send({ type: 'start' });
     for (let i = 0; i < 3; i++) await p.send({ type: 'advice', station: 'next' });
-    expect(p.run()).toMatchObject({ hints: 3, workshop: { tips: { 'next:A': { lines: [expect.any(String), expect.any(String), expect.any(String)] } } } });
+    expect(p.run()).toMatchObject({ hints: 3, tips: { 'next:A': { lines: [expect.any(String), expect.any(String), expect.any(String)] } } });
     await expect(p.send({ type: 'advice', station: 'next' })).rejects.toMatchObject({ code: 'INVALID_ACTION' });
     await expect(p.send({ type: 'advice', station: 'K' })).rejects.toMatchObject({ code: 'INVALID_ACTION' });
     await p.learn('A');
     for (let i = 0; i < 3; i++) await p.send({ type: 'advice', station: 'K' });
-    expect(wired(boardFor(p.run().workshop!.seed), unpack(p.run().workshop!.tips.K!.demo!))).toBe(true);
+    expect(wired(boardFor(p.run().seed), unpack(p.run().tips.K!.demo!))).toBe(true);
     // Another tab holding an older revision changes nothing.
     await expect(p.send({ type: 'operate', station: 'B', moves: [], revision: 1 })).rejects.toMatchObject({ status: 409 });
   });
 });
 
-describe('the new season, without a server', () => {
+describe('episode 1, without a server', () => {
   const list = facts[101], ids = list.map(f => f.id).join('');
-  const save = (completed: string[]) => ({ workshop: { seed: 0, completed, tips: {} } }) as unknown as EscapeRun;
+  const save = (known: string[]) => ({ seed: 0, known, tips: {} }) as unknown as EscapeRun;
 
   it('never leaves the player stuck, in any order', () => {
     for (let round = 0; round < 300; round++) {
@@ -179,6 +165,5 @@ describe('the new season, without a server', () => {
     const code = outputFiles.map(f => f.text).join('');
     expect(code).toContain('고인은 발인 시각'); // the bundle really holds this episode
     for (const secret of ['1등 해 본 거 처음', '보통은 누워서', '배전반. 전선 세 가닥', '장화 사진을 보여 줘', '아직 아니야', '10, 15, 16, 17, 18, 13']) expect(code).not.toContain(secret);
-    expect(caseEpisodes).toEqual([101]);
   });
 });

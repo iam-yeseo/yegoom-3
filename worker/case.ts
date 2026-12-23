@@ -1,11 +1,12 @@
-import { boardFor, facts, flip, holds, knows, pack, stageOf, unpack, wired, type CaseEpisode, type Friend, type Item, type Line } from '../shared/case';
+import { boardFor, ending, facts, flip, holds, knows, pack, stageOf, unpack, wired, type Friend, type Item, type Line } from '../shared/case';
 import type { EscapeRun } from '../shared/escape';
+import type { Episode } from '../shared/season';
 
 /** What only the server may tell: which accusation is right, what follows it, and every hint. */
 const n = (text: string, more: Partial<Line> = {}): Line => ({ text, ...more });
 const say = (who: Line['who'], text: string, face: 0 | 1 | 2 = 0, more: Partial<Line> = {}): Line => ({ who, face, text, ...more });
 
-const pages: Record<CaseEpisode, Record<string, Line[]>> = {
+const pages: Record<Episode, Record<string, Line[]>> = {
   101: {
     J: [
       say('moru', '비는 11시 20분부터 왔대. 그런데 네 장화는 바닥까지 말랐어.'),
@@ -41,8 +42,8 @@ const pages: Record<CaseEpisode, Record<string, Line[]>> = {
   },
 };
 /** Every scene this save has already earned, so a reload can show it again. */
-export const earned = (episode: CaseEpisode, run: EscapeRun | null) =>
-  Object.fromEntries(Object.entries(pages[episode]).filter(([id]) => run?.workshop?.completed.includes(id)));
+export const earned = (episode: Episode, run: EscapeRun | null) =>
+  Object.fromEntries(Object.entries(pages[episode]).filter(([id]) => run?.known.includes(id)));
 
 const shrug: Record<Friend, Record<Item, Line>> = {
   si: {
@@ -88,7 +89,7 @@ function wrongTime(hour: number, minute: number): Line[] {
   return [n(`건물이 ${hour || 12}시 ${minute ? minute * 5 + '분' : '정각'}이 됐다. 아무 일도 없다. 고인에게는 정말 시간이 많다.`)];
 }
 
-const guide: Record<CaseEpisode, Record<string, [string, string, string]>> = { 101: {
+const guide: Record<Episode, Record<string, [string, string, string]>> = { 101: {
   A: ['나가는 문은 저쪽이야! 퇴장은 아직 이르지만.', '현관문이 언제 열리는지 단말에 적혀 있어. 흐엉.', '현관문 옆 단말. 읽어.'],
   F: ['방명록에 누가 언제 왔는지 다 적혀 있어. {min이} 그냥은 안 보여 주지만.', '돈이 없으면 소파 틈을 봐. 나도 자주 그래.', '휴게실 초록 소파. 500원.'],
   CDE: ['셋한테 똑같은 걸 물어봐. 대답이 재밌을 거야.', '누가 제일 먼저 왔는지… 나한테도 물어봐 줘. 떨린다.', '우리 셋한테 전부 “누가 제일 먼저 왔어?”'],
@@ -113,22 +114,19 @@ export function wiring(seed: number) {
 
 type Reject = (code: string, message: string) => never;
 /** Returns the same run object when nothing needs saving, such as a harmless wrong guess. */
-export function playCase(episode: CaseEpisode, run: EscapeRun, input: Record<string, unknown>, now: number, reject: Reject): { run: EscapeRun; reply?: Line[] } {
-  const w = run.workshop!, known = (ids: string) => knows(run, ids);
+export function playCase(episode: Episode, run: EscapeRun, input: Record<string, unknown>, now: number, reject: Reject): { run: EscapeRun; reply?: Line[] } {
+  const known = (ids: string) => knows(run, ids);
   const next = (change: Partial<EscapeRun>): EscapeRun => ({ ...run, revision: run.revision + 1, ...change });
-  const learn = (id: string): EscapeRun => {
-    const last = id === 'N';
-    return next({ workshop: { ...w, completed: [...w.completed, id] }, phase: last ? 'done' : 'chest', finished: last ? now : null });
-  };
+  const learn = (id: string) => next({ known: [...run.known, id], finished: id === ending(episode) ? now : null });
   if (input.type === 'advice') {
     const machine = input.station === 'K';
     if (machine ? !known('A') || known('K') : input.station !== 'next') return reject('INVALID_ACTION', '지금은 힌트가 필요 없어.');
     const stage = stageOf(episode, run), words = guide[episode][stage]!, key = machine ? 'K' : 'next:' + stage;
-    const lines = w.tips[key]?.lines ?? [];
+    const lines = run.tips[key]?.lines ?? [];
     if (lines.length >= 3) return reject('INVALID_ACTION', '모든 힌트를 확인했어요.');
     const line = machine ? fuse[lines.length] ?? '정답 시범을 재생하면 세 가닥이 차례로 이어져.' : words[lines.length]!;
-    const demo = machine && lines.length === 2 ? pack(wiring(w.seed)) : undefined;
-    return { run: next({ hints: run.hints + 1, workshop: { ...w, tips: { ...w.tips, [key]: { lines: [...lines, line], ...(demo ? { demo } : {}) } } } }) };
+    const demo = machine && lines.length === 2 ? pack(wiring(run.seed)) : undefined;
+    return { run: next({ hints: run.hints + 1, tips: { ...run.tips, [key]: { lines: [...lines, line], ...(demo ? { demo } : {}) } } }) };
   }
   if (input.type === 'show') {
     const { who, item } = input as { who: Friend; item: Item };
@@ -142,7 +140,7 @@ export function playCase(episode: CaseEpisode, run: EscapeRun, input: Record<str
     return reject('INVALID_ACTION', '지금 할 수 없는 행동이에요.');
   const moves = input.moves as unknown[];
   if (fact.kind === 'wires') {
-    if (!wired(boardFor(w.seed), unpack(moves))) return reject('WRONG', '아직 이어지지 않은 전선이 있어.');
+    if (!wired(boardFor(run.seed), unpack(moves))) return reject('WRONG', '아직 이어지지 않은 전선이 있어.');
   } else if (fact.kind === 'clock') {
     const [hour, minute] = moves as number[];
     if (moves.length !== 2 || ![hour, minute].every(v => Number.isInteger(v) && v! >= 0 && v! < 12)) return reject('INVALID_ACTION', '바늘을 다시 맞춰 줘.');

@@ -1,11 +1,7 @@
-/** The rebuilt season: one walkable building per episode, with people to question.
- * Saves use episode numbers from 101, so the ten earlier episodes keep theirs. */
+/** How an episode is put together: what can be found out, in what order, and the rules of its puzzles.
+ * Shared, so the screen can offer only what the server will accept. Answers stay in worker/case.ts. */
 import type { EscapeRun, Names } from './escape';
-
-export const caseEpisodes = [101] as const;
-export type CaseEpisode = typeof caseEpisodes[number];
-/** Until this turns true only an operator can see or play the new season. */
-export const CASE_PUBLIC: boolean = false;
+import type { Episode } from './season';
 
 export type Friend = 'si' | 'min' | 'ye';
 export type Speaker = Friend | 'goi' | 'moru';
@@ -30,7 +26,7 @@ export interface Fact {
   extra?: true;
 }
 const fact = (id: string, kind: Fact['kind'], needs = '', extra?: true): Fact => ({ id, kind, needs, ...(extra ? { extra } : {}) });
-export const facts: Record<CaseEpisode, Fact[]> = {
+export const facts: Record<Episode, Fact[]> = {
   101: [
     fact('A', 'look'), // the exit terminal: 06:00 only
     fact('B', 'look', '', true), // the portrait
@@ -44,19 +40,20 @@ export const facts: Record<CaseEpisode, Fact[]> = {
     fact('K', 'wires', 'A'),
     fact('L', 'clock', 'JK'),
     fact('M', 'door', 'L'),
-    fact('N', 'door', 'M'), // last
+    fact('N', 'door', 'M'), // the way out
     fact('Q', 'look', 'K', true), fact('R', 'look', '', true), fact('S', 'look', '', true), fact('T', 'look', '', true),
   ],
 };
-export const knows = (run: EscapeRun, ids: string) => [...ids].every(id => run.workshop!.completed.includes(id));
+export const knows = (run: EscapeRun, ids: string) => [...ids].every(id => run.known.includes(id));
 export const holds = (run: EscapeRun, item: Item) => ({
   letter: true, coin: knows(run, 'F') && !knows(run, 'G'), boots: knows(run, 'H'),
   book: knows(run, 'G'), rain: knows(run, 'I'), key: knows(run, 'J'),
 })[item];
 
-/** What a save is missing, in the order hints follow. */
-export const stages: Record<CaseEpisode, string[]> = { 101: ['A', 'CDE', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N'] };
-export const stageOf = (episode: CaseEpisode, run: EscapeRun) => stages[episode].find(ids => !knows(run, ids)) ?? 'N';
+/** What a save is missing, in the order hints follow. The last one ends the episode. */
+export const stages: Record<Episode, string[]> = { 101: ['A', 'CDE', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N'] };
+export const ending = (episode: Episode) => stages[episode][stages[episode].length - 1]!;
+export const stageOf = (episode: Episode, run: EscapeRun) => stages[episode].find(ids => !knows(run, ids)) ?? ending(episode);
 
 /** Three loose wires on a five by five board. Same colours meet, and no two wires share a cell. */
 export interface Board { size: number; ends: [number, number][]; wall: number[] }

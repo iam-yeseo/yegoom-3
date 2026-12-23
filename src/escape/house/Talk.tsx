@@ -67,7 +67,7 @@ export function Talk({ script, names, who, busy, play, size }: {
         className={(c.heard ? 'heard' : '') + (c.quiet ? ' quiet' : '')} onClick={c.act}>
         {c.icon && <img src={art(c.icon)} alt="" />}{names(c.label)}</button>)}</div>
         : <div className="hs-foot">
-          {skip && <button type="button" className="eg-link" onClick={skip}>이야기 건너뛰기</button>}
+          {skip && <button type="button" className="eg-link" disabled={busy} onClick={skip}>이야기 건너뛰기</button>}
           <button type="button" className="hs-next" ref={next} disabled={busy} onClick={forward}>{busy ? '…' : last && !choices?.length ? '닫기' : '다음'}</button>
         </div>}
     </section>

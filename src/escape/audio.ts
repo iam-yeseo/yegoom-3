@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { CaseEpisode } from '../../shared/case';
-import type { Episode } from '../../shared/escape';
+import type { Episode } from '../../shared/season';
 import { soundFile } from './pictures';
 
-const tracks = { 1: 'night', 2: 'garden', 3: 'tide', 4: 'rail', 5:'sugar', 6:'coast', 7:'wind', 8:'tick', 9:'curtain', 10:'orbit', 101:'wake' } as const;
-const extra = { 1: [], 2: ['drip'], 3: ['bell'], 4: ['punch'], 5:['drip'], 6:[], 7:['drip'], 8:['bell'], 9:['bell'], 10:['bell'], 101:['chime','heels','blip'] } as const;
-const levels = { step: .24, tap: .32, turn: .55, paper: .56, unlock: .86, drawer: .65, door: .72,
-  pickup: .64, oops: .3, clear: .55, drip: .57, bell: .46, punch: .66, night: .22, garden: .24, tide: .21, rail: .21, sugar:.19, coast:.23, wind:.18, tick:.19, curtain:.2, orbit:.2, clack:.46, slide:.55, glint:.5, wake:.34, chime:.6, heels:.7, blip:.13 };
-export type Sound = Exclude<keyof typeof levels, typeof tracks[keyof typeof tracks]>;
-// The front page needs only its own clicks. The rest waits until a room is entered.
+const levels = { step: .24, tap: .32, turn: .55, paper: .56, unlock: .86, door: .72, pickup: .64, oops: .3, clear: .55,
+  clack: .46, glint: .5, chime: .6, heels: .7, blip: .13, wake: .34 };
+type Track = 'wake';
+export type Sound = Exclude<keyof typeof levels, Track>;
+/** Each episode's own music, and the effects only it uses. */
+const scores: Record<Episode, { track: Track; effects: Sound[] }> = { 101: { track: 'wake', effects: ['chime', 'heels', 'blip'] } };
+// The front page needs only its own clicks. The rest waits until an episode is entered.
 const menu: Sound[] = ['tap', 'turn'];
-const common: Sound[] = ['step', 'tap', 'turn', 'paper', 'unlock', 'drawer', 'door', 'pickup', 'oops', 'clear', 'clack','slide','glint'];
+const common: Sound[] = ['step', 'tap', 'turn', 'paper', 'unlock', 'door', 'pickup', 'oops', 'clear', 'clack', 'glint'];
 type Channel = 'music' | 'effects';
 /** How much of the soundscape to download. */
 export type SoundSet = 'none' | 'menu' | 'room';
@@ -23,8 +23,8 @@ function enabled(channel: Channel) {
 // One context and one set of decoded effects for the whole visit: changing episodes
 // only fetches the new track. Web Audio can overlap rapid clicks and unlock on the
 // very first gesture on iOS.
-export function useSounds(episode: Episode | CaseEpisode) {
-  const track = tracks[episode];
+export function useSounds(episode: Episode) {
+  const { track } = scores[episode];
   const [prefs, setPrefs] = useState(() => ({ music: enabled('music'), effects: enabled('effects') }));
   const [active, setActive] = useState(false);
   const [wanted, load] = useState<SoundSet>('none');
@@ -59,7 +59,7 @@ export function useSounds(episode: Episode | CaseEpisode) {
     const ac = context.current;
     if (!ac || wanted === 'none') return;
     const cancel = new AbortController();
-    const names = wanted === 'menu' ? menu : [...common, track, ...extra[episode]];
+    const names = wanted === 'menu' ? menu : [...common, track, ...scores[episode].effects];
     for (const key of names) {
       if (clips.current.has(key)) continue;
       void fetch(soundFile(key), { signal: cancel.signal, priority: 'low' })

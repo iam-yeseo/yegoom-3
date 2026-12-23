@@ -342,6 +342,12 @@ sh scripts/prepare-mystery-s3.sh ../generated_images/mystery-s3
 
 배경음악 〈살금살금 예굼은행〉과 효과음 7개는 ElevenLabs로 생성했다. [게임 음원 출처](sound-sources.md)에 용도와 편집 방법을 기록했다.
 
+## 방탈출 새 시즌 1 (2026-12-23)
+
+1편 〈고인 오셨어요?〉의 그림 `public/escape/art/c1-*.webp`와 소리 `wake`·`chime`·`heels`·`blip`은 ElevenLabs로 직접 생성했다. 홈 타일 `tile.webp`는 `c1-portrait.webp`를 자른 것이다. 배달부 모루와 아이콘 열 개, 효과음 열한 개는 지난 시즌에 직접 생성한 것을 이어 쓴다. [생성 기록](escape-image-prompts.md)에 파일별 출처가 있다.
+
 ## 방탈출 시즌 1 EP.01~10 (2026-12-21)
+
+2026-12-23에 게임에서 내렸다. 새 시즌이 이어 쓰는 것 말고는 저장소에서 지웠고 깃 기록(`9e2c276` 이전)에 남아 있다.
 
 시즌 1에서 직접 생성한 WebP 109장과 ElevenLabs MP3 26개를 사용한다. 첫 네 편에 쓰던 WebP 78장, MP3 17개에 표지 6장, 방 9장, 아이콘 16장, 배경음 6개, 장치 효과음 3개를 더했다. [원화 구도와 음원 생성 기록](escape-image-prompts.md)에 각 파일의 출처와 처리 방법을 적었다.

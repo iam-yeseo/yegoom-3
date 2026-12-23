@@ -1,7 +1,7 @@
 import { memo, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type Ref } from 'react';
 import type { Friend } from '../../../shared/case';
 import { art, type Scene } from '../pictures';
-import { Courier, type Facing, type Pose } from '../Room';
+import { Courier, type Facing, type Pose } from './Courier';
 import { dark, doorstep, floor, front, homes, places, returned, rooms, start, wallClock, type Place, type RoomId } from './ep01';
 import { ground, inside, type Ground, type Point } from './walk';
 
@@ -61,6 +61,8 @@ export function HouseMap({ id, scene, people, mark, lit, dawn, chasing, blocked,
       const saved = JSON.parse(sessionStorage.getItem('escape.house') ?? 'null');
       if (saved?.id === id && land.free(saved.x, saved.y)) [x, y] = [saved.x, saved.y];
     } catch { /* begin at the entrance */ }
+    // A save opened in the middle of the chase must not begin in the chief's arms.
+    if (now.current.chasing && Math.hypot(x - homes.goi.at[0], y - homes.goi.at[1]) < 120) [x, y] = returned;
     const pressed = new Set<string>();
     const cam = { x: 0, y: 0 };
     let k = 1, w = 0, h = 0, pads = [0, 0], placed = false;
