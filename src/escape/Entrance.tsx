@@ -5,10 +5,15 @@ import type { Sound } from './audio';
 import { Icon } from './Icon';
 import { art, loadArt } from './pictures';
 
-/** Each episode is entered by its own door: two that slide, one that is pulled out, two that fold back. */
-const doors: Record<Episode, { kind: 'slide' | 'drawer' | 'flaps'; sound: Sound }> = {
-  101: { kind: 'slide', sound: 'door' }, 102: { kind: 'drawer', sound: 'drawer' }, 103: { kind: 'flaps', sound: 'paper' } };
-const picture = (episode: Episode) => 'c' + numberOf(episode) + '-gate';
+/** Each episode is entered by its own door: two that slide apart, two that fold back, or one that is pulled out, rolled up or swung open. */
+const doors: Record<Episode, { kind: 'slide' | 'drawer' | 'flaps' | 'shutter' | 'vault'; sound: Sound }> = {
+  101: { kind: 'slide', sound: 'door' }, 102: { kind: 'drawer', sound: 'drawer' }, 103: { kind: 'flaps', sound: 'paper' }, 104: { kind: 'shutter', sound: 'reel' },
+  105: { kind: 'slide', sound: 'door' },
+  106: { kind: 'slide', sound: 'lift' }, 107: { kind: 'vault', sound: 'unlock' },
+  108: { kind: 'slide', sound: 'swing' }, 109: { kind: 'flaps', sound: 'door' }, 110: { kind: 'slide', sound: 'door' } };
+const single = ['drawer', 'shutter', 'vault'];
+/** The last episode goes back in through the first one's door. */
+const picture = (episode: Episode) => 'c' + (episode === 110 ? 1 : numberOf(episode)) + '-gate';
 /** Fetched behind the front page, like the episode itself. */
 export const loadDoor = (episode: Episode) => void loadArt(picture(episode));
 
@@ -76,6 +81,8 @@ export function Door({ episode, ready, sound, dark, open, done }: {
       const ends = [...leaves].map((leaf, i) => {
         const side = i ? 1 : -1, o = { dur: OPEN_MS, ease: 'inOut' };
         if (kind === 'slide') return anim(leaf, [{ translate: '0 0' }, { translate: `${side * 101}% 0` }], o);
+        if (kind === 'shutter') return anim(leaf, [{ translate: '0 0' }, { translate: '0 2%', offset: .16 }, { translate: '0 -101%' }], o);
+        if (kind === 'vault') return anim(leaf, [{ transform: 'perspective(1700px) rotateY(0deg)' }, { transform: 'perspective(1700px) rotateY(-7deg)', offset: .34 }, { transform: 'perspective(1700px) rotateY(-103deg)' }], { ...o, dur: OPEN_MS + 160 });
         if (kind === 'drawer') return anim(leaf, [{ translate: '0 0', scale: '1' }, { translate: '0 0', scale: '1.08', offset: .3 }, { translate: '0 112%', scale: '1.2' }], o);
         return anim(leaf, [{ transform: 'perspective(1500px) rotateY(0deg)' }, { transform: `perspective(1500px) rotateY(${side * 9}deg)`, offset: .28 }, { transform: `perspective(1500px) rotateY(${side * 104}deg)` }], o);
       });
@@ -87,7 +94,7 @@ export function Door({ episode, ready, sound, dark, open, done }: {
   const src = art(picture(episode));
   return <div ref={root} className={'eg-door ' + kind} data-episode={numberOf(episode)} onPointerDown={() => hurry.current()}>
     <div className="eg-veil" />
-    {(kind === 'drawer' ? ['whole'] : ['left', 'right']).map(side => <div key={side} className={'eg-leaf ' + side}><img src={src} alt="" /></div>)}
+    {(single.includes(kind) ? ['whole'] : ['left', 'right']).map(side => <div key={side} className={'eg-leaf ' + side}><img src={src} alt="" /></div>)}
     <p className="eg-hour" role="status"><b><Icon name="time" size={34} />{clock}</b>{place}</p>
   </div>;
 }

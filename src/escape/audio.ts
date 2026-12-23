@@ -5,14 +5,22 @@ import { soundFile } from './pictures';
 
 const levels = { step: .24, tap: .32, turn: .55, paper: .56, unlock: .86, door: .72, pickup: .64, oops: .3, clear: .55,
   clack: .46, glint: .5, chime: .6, heels: .7, blip: .13, phone: .5, belt: .5, drawer: .6,
-  quack: .62, bell: .5, sold: .55, wake: .34, cold: .34, live: .44 };
-type Track = 'wake' | 'cold' | 'live';
+  quack: .62, bell: .5, sold: .55, stamp: .62, ding: .5, reel: .5, pour: .5, popper: .62, ring: .42, roll: .55, munch: .62, swing: .5, lift: .5, pen: .5, blow: .5,
+  wake: .34, cold: .34, live: .44, civil: .36, rest: .36, line: .32, stacks: .34, model: .36, office: .34, dawn: .4 };
+type Track = 'wake' | 'cold' | 'live' | 'civil' | 'rest' | 'line' | 'stacks' | 'model' | 'office' | 'dawn';
 export type Sound = Exclude<keyof typeof levels, Track>;
 /** Each episode's own music, and the effects only it uses. */
 const scores: Record<Episode, { track: Track; effects: Sound[] }> = {
   101: { track: 'wake', effects: ['chime', 'heels', 'blip'] },
   102: { track: 'cold', effects: ['chime', 'heels', 'blip', 'phone', 'belt', 'drawer'] },
   103: { track: 'live', effects: ['chime', 'blip', 'quack', 'bell', 'sold'] },
+  104: { track: 'civil', effects: ['blip', 'ding', 'stamp', 'reel', 'pen'] },
+  105: { track: 'rest', effects: ['blip', 'pour', 'popper', 'paper', 'chime'] },
+  106: { track: 'line', effects: ['blip', 'heels', 'ring', 'phone', 'popper', 'lift'] },
+  107: { track: 'stacks', effects: ['blip', 'roll', 'munch', 'pour', 'pen', 'lift', 'heels'] },
+  108: { track: 'model', effects: ['blip', 'popper', 'swing', 'glint', 'ding', 'lift', 'heels'] },
+  109: { track: 'office', effects: ['blip', 'lift', 'ding', 'pen', 'chime', 'swing', 'drawer', 'heels'] },
+  110: { track: 'dawn', effects: ['chime', 'heels', 'clack', 'reel', 'pen', 'stamp', 'drawer', 'popper', 'blow', 'phone'] },
 };
 // The front page needs only its own clicks. The rest waits until an episode is entered.
 const menu: Sound[] = ['tap', 'turn'];
