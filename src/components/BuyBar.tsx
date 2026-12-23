@@ -22,9 +22,13 @@ export function useTicketQuantity(tickets: number, pending: { quantity?: number 
 /** A centered result modal (draw numbers, scratch result, evolution result). */
 export function ResultDialog({ label, className = "", onClose, children }: { label: string; className?: string; onClose: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => openSheet(dialog.current!), []);
+  const openedAt = useRef(0);
+  useEffect(() => { openedAt.current = performance.now(); return openSheet(dialog.current!); }, []);
   return <dialog ref={dialog} className={`launch-dialog result-dialog ${className}`} aria-label={label}
-    onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+    onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => {
+      // A finger still scratching when the result appears must not close it unread.
+      if (event.target === event.currentTarget && performance.now() - openedAt.current > 500) onClose();
+    }}>
     {children}
   </dialog>;
 }

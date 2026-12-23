@@ -14,7 +14,6 @@
   display: flex; flex-direction: column; gap: 12px;
   padding: 0 16px calc(36px + max(var(--bottom-bar, 0px), env(safe-area-inset-bottom)));
 }
-.with-buy-bar .screen-body { padding-bottom: calc(36px + var(--bottom-bar, 0px)); }
 .page-body > .segmented { flex: none; }
 .page-note { color: var(--muted); font-size: 13px; line-height: 1.6; text-align: center; word-break: keep-all; }
 
@@ -35,6 +34,7 @@
 .tab-card-head > span:not(.tab-chip) { flex: none; color: var(--muted); font-size: 13px; }
 .tab-card-head:has(> .tab-chip, > button) { align-items: center; }
 .tab-card-head > button { position: relative; flex: none; background: none; color: var(--muted); font-size: 14px; font-weight: 800; }
+.tab-card-head > button:not(.small-button) { padding: 0; }
 .tab-card-head > button:not(.small-button)::after { content: ""; position: absolute; inset: -12px -10px; }
 .tab-chip { display: inline-flex; flex: none; align-items: center; height: 24px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap; }
 .tab-chip.yellow { background: #fff4cc; color: #7a5a00; }
@@ -96,6 +96,8 @@
 .bottom-bar-actions > button { flex: 1; min-width: 0; padding: 0 12px; }
 .bottom-bar-actions > .secondary-button { flex: 0 0 104px; padding: 0 8px; font-size: 14px; }
 .bottom-bar-actions > .secondary-button.half { flex: 1; }
+/* What is still missing stays readable: "1개 더 골라 주세요". */
+.bottom-bar-actions > .primary-button:disabled { color: var(--muted); }
 .bottom-bar-actions .primary-button > small { margin-left: 6px; font-size: 13px; font-weight: 600; opacity: .9; }
 .bottom-bar-more { display: block; width: 100%; min-height: 44px; margin: 4px 0 -16px; background: none; color: var(--muted); font-size: 14px; font-weight: 800; }
 

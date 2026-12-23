@@ -583,6 +583,12 @@ async function chooseLottoNumbers(page: Page, numbers: number[]) {
 }
 /** Lotto and speetto show one pay button: an 이용권 while any is held (today's
  * free ones and owned ones together), the gold button only once none is left. */
+/** The first few of today's 스피또 show; the rest wait behind one button. */
+async function showEveryTicket(history: Locator) {
+  const more = history.getByRole('button', { name: /^\d+장 더 보기$/ });
+  await expect(history.locator('.speetto-ticket-row').first()).toBeVisible();
+  if (await more.count()) await more.click();
+}
 const ticketPayButton = (page: Page) => page.getByRole('button', { name: /^이용권으로 사기 · 1장 · 보유 \d+장$/ });
 async function heldTickets(page: Page) {
   return Number((await ticketPayButton(page).getAttribute('aria-label'))!.match(/보유 (\d+)장$/)![1]);
@@ -675,7 +681,7 @@ test('shop previews run purchases and grade dialogs without API access at both t
   await ticketPayButton(page).click();
   await confirmPurchase(page);
   // The purchase day unfolds by itself to show the new ticket.
-  await expect(page.locator('.lotto-tickets details.shop-history-group[open] .ticket').first()).toContainText('추첨 대기');
+  await expect(page.locator('.lotto-tickets details.ticket-day[open] .lotto-ticket').first()).toContainText('추첨 전');
   await expect(ticketPayButton(page)).toHaveAccessibleName(`이용권으로 사기 · 1장 · 보유 ${heldBefore - 1}장`);
   await expect(page.locator('.game-toolbar .gold')).toContainText(startGold.toLocaleString('ko-KR'));
   // With no 이용권 left the same place holds the gold button.
@@ -686,7 +692,7 @@ test('shop previews run purchases and grade dialogs without API access at both t
   expect(beforeGold).toBe(startGold);
   await page.getByRole('button', { name: '골드로 사기 · 500G', exact: true }).click();
   await confirmPurchase(page);
-  await expect(page.locator('.lotto-tickets .ticket').first()).toContainText('추첨 대기');
+  await expect(page.locator('.lotto-tickets .lotto-ticket').first()).toContainText('추첨 전');
   await expect(page.locator('.game-toolbar .gold')).toContainText((beforeGold - 500).toLocaleString('ko-KR'));
   await page.goto('/#/preview');
   const attendance = page.locator('.attendance-card');
@@ -718,12 +724,12 @@ test('shop previews run purchases and grade dialogs without API access at both t
   await confirmPurchase(page);
   await expect(page.locator('.scratch-card')).toBeVisible();
   await expect(page.locator('.scratch-area canvas')).not.toHaveClass(/revealed/);
-  const speettoHistory = page.getByRole('region', { name: '오늘의 스피또', exact: true });
+  const speettoHistory = page.getByRole('region', { name: '오늘 산 표', exact: true });
   await expect(speettoHistory.locator('.speetto-ticket-row')).toHaveText(/긁기 전/);
   await page.getByRole('button', { name: '한 번에 긁기', exact: true }).click();
   const speettoWon = (await confirmSpeettoResult(page, /^(당첨! \+1,500G|아쉽지만 낙첨이에요)$/)).startsWith('당첨');
   await expect(page.locator('.scratch-area canvas')).toHaveClass(/revealed/);
-  await expect(speettoHistory.locator('.speetto-ticket-row')).toHaveText(speettoWon ? /\+1,500G/ : /낙첨/);
+  await expect(speettoHistory.locator('.speetto-ticket-row')).toHaveText(speettoWon ? /\+1,500G/ : /꽝/);
   // No gold was spent; a win was paid at purchase.
   await expect(page.locator('.game-toolbar .gold')).toContainText((speettoGold + (speettoWon ? 1500 : 0)).toLocaleString('ko-KR'));
   await expect(page.getByRole('button', { name: '한 번에 긁기', exact: true })).toHaveCount(0);
@@ -801,15 +807,15 @@ test('daily lotto shows past winnings and retries a lost purchase response once 
   await page.goto('/#/shop/lotto');
   await expect(page.getByRole('heading', { name: '데일리 로또', exact: true })).toBeVisible();
   // A purchase day is folded until its row is pressed.
-  const history = page.locator(`.ticket[data-ticket-id="${SAVED_LOTTO_ID}"]`);
-  const savedDay = page.locator('details.shop-history-group[data-purchase-date="2026-10-29"]');
-  await expect(savedDay.locator('.shop-history-heading')).toContainText('당첨 +5,000G');
+  const history = page.locator(`.lotto-ticket[data-ticket-id="${SAVED_LOTTO_ID}"]`);
+  const savedDay = page.locator('details.ticket-day[data-purchase-date="2026-10-29"]');
+  await expect(savedDay.locator('summary')).toContainText('+5,000G');
   await expect(history).toHaveCount(0);
   await savedDay.locator('summary').click();
   await expect(history.locator('.ticket-result')).toContainText('1등');
   await expect(history.locator('.ticket-balls i[style]')).toHaveCount(5);
   await expect(history).toContainText('+5,000G');
-  await expect(page.locator('.lotto-target')).toContainText('2026년 10월 30일');
+  await expect(page.locator('.lotto-target')).toHaveText('오늘 17시 30분 추첨');
   const before = await shopSnapshot<LottoResponse>(page, 'lotto');
   const attempts: LottoPurchaseInput[] = [];
   let dropped = false;
@@ -873,8 +879,8 @@ test('daily lotto shows past winnings and retries a lost purchase response once 
   const paidData = await paidResponse.json() as LottoResponse;
   expect(paidData.purchase).toMatchObject({ payment: 'gold', cost: 500, drawDate: '2026-10-30', numbers: [6, 7, 8, 9, 10] });
   // Today's purchases unfold by themselves after buying here.
-  await expect(page.locator('details.shop-history-group[data-purchase-date="2026-10-30"]')).toHaveAttribute('open', '');
-  await expect(page.locator(`.ticket[data-ticket-id="${paidData.purchase!.id}"]`)).toContainText('추첨 대기');
+  await expect(page.locator('details.ticket-day[data-purchase-date="2026-10-30"]')).toHaveAttribute('open', '');
+  await expect(page.locator(`.lotto-ticket[data-ticket-id="${paidData.purchase!.id}"]`)).toContainText('추첨 전');
   expect((await snapshot(page)).user.gold).toBe(before.gold - 500);
   await captureWidths(page, 'authenticated-lotto', info, 3);
   await page.goto('/#/profile');
@@ -893,11 +899,12 @@ test('speetto pays at purchase, restores owned tickets after leaving and scratch
   const cover = page.locator('.scratch-area canvas');
   const scratchAll = page.getByRole('button', { name: '한 번에 긁기', exact: true });
   const resultDialog = page.locator('dialog.speetto-result-dialog');
-  const history = page.getByRole('region', { name: '오늘의 스피또', exact: true });
+  const history = page.getByRole('region', { name: '오늘 산 표', exact: true });
   const restored = await shopSnapshot<SpeettoResponse>(page, 'speetto');
   // Only today's tickets are listed: yesterday's fixture ticket is finished business.
   expect(restored.speetto.tickets).toEqual([]);
-  await expect(card).toHaveCount(0);
+  await expect(cover).toHaveCount(0);
+  await expect(card).toContainText('표를 사면 여기에서 바로 긁을 수 있어요.');
   await expect(history).toContainText('오늘 산 표가 아직 없어요.');
   await expect(history.locator(`[data-ticket-id="${SAVED_SPEETTO_ID}"]`)).toHaveCount(0);
   const result = (won: boolean) => won ? '당첨! +1,500G' : '아쉽지만 낙첨이에요';
@@ -934,7 +941,7 @@ test('speetto pays at purchase, restores owned tickets after leaving and scratch
   await confirmSpeettoResult(page, result(first.won));
   expect((await firstSaved).status()).toBe(200);
   await expect(cover).toHaveClass(/revealed/);
-  await expect(history.locator(`[data-ticket-id="${first.id}"]`)).toContainText(first.won ? '+1,500G' : '낙첨');
+  await expect(history.locator(`[data-ticket-id="${first.id}"]`)).toContainText(first.won ? '+1,500G' : '꽝');
   expect((await snapshot(page)).user.gold).toBe(afterCoupon);
   await captureWidths(page, 'authenticated-speetto', info, 3);
   // Scratching is remembered by the server: a reload shows it open, with no modal.
@@ -962,9 +969,10 @@ test('speetto pays at purchase, restores owned tickets after leaving and scratch
   expect((await snapshot(page)).user.gold).toBe(beforePaid);
   await page.reload();
   // Scratched elsewhere means scratched here: nothing is covered or announced again.
+  await showEveryTicket(history);
   await expect(history.locator('.speetto-ticket-row')).toHaveCount(drained.speetto.tickets.length);
   await expect(history.getByText('긁기 전', { exact: true })).toHaveCount(0);
-  for (const entry of elsewhere) await expect(history.locator(`[data-ticket-id="${entry.id}"]`)).toContainText(entry.won ? '+1,500G' : '낙첨');
+  for (const entry of elsewhere) await expect(history.locator(`[data-ticket-id="${entry.id}"]`)).toContainText(entry.won ? '+1,500G' : '꽝');
   await expect(cover).toHaveClass(/revealed/);
   await expect(scratchAll).toHaveCount(0);
   await expect(resultDialog).toHaveCount(0);
@@ -996,15 +1004,16 @@ test('speetto pays at purchase, restores owned tickets after leaving and scratch
   await confirmSpeettoResult(page, result(ticket.won));
   expect((await saved).status()).toBe(200);
   expect((await snapshot(page)).user.gold).toBe(afterPurchase);
-  // Rows count down to 1 at the bottom, in the order the server lists them.
+  // Every ticket, in the order the server lists them.
+  await showEveryTicket(history);
   const rows = history.locator('.speetto-ticket-row');
   const count = data.speetto.tickets.length;
   expect(count).toBe(drained.speetto.tickets.length + 1);
-  await expect(rows.locator('.shop-ticket-order')).toHaveText(Array.from({ length: count }, (_, index) => String(count - index)));
+  await expect(rows).toHaveCount(count);
   expect(await rows.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-ticket-id'))))
     .toEqual((await shopSnapshot<SpeettoResponse>(page, 'speetto')).speetto.tickets.map(entry => entry.id));
-  await expect(history.locator(`[data-ticket-id="${ticket.id}"]`)).toContainText(ticket.won ? '+1,500G' : '낙첨');
-  await expect(history.locator(`[data-ticket-id="${first.id}"]`)).toContainText(first.won ? '+1,500G' : '낙첨');
+  await expect(history.locator(`[data-ticket-id="${ticket.id}"]`)).toContainText(ticket.won ? '+1,500G' : '꽝');
+  await expect(history.locator(`[data-ticket-id="${first.id}"]`)).toContainText(first.won ? '+1,500G' : '꽝');
   await expect(history.getByText('긁기 전', { exact: true })).toHaveCount(0);
 });
 
@@ -1015,8 +1024,8 @@ test('administrators cannot purchase any shop item through UI or API', async ({ 
   const kuji = await shopSnapshot<KujiResponse>(page, 'kuji');
   for (const [route, selector] of [
     ['/play/kuji', '.kuji-board button'],
-    ['/shop/lotto', '.shop-purchase-actions button'],
-    ['/shop/speetto', '.shop-purchase-actions button'],
+    ['/shop/lotto', '.bottom-bar-actions button'],
+    ['/shop/speetto', '.bottom-bar-actions button'],
   ]) {
     await page.goto(`/#${route}`);
     await expect(page.locator(selector).first()).toBeVisible();
@@ -1076,7 +1085,7 @@ for (const outcome of ['success', 'conflict'] as const) {
       expect((await completed).status()).toBe(outcome === 'success' ? 200 : 409);
       expect((await loaded).status()).toBe(200);
       await expect(ticketPayButton(page)).toBeEnabled();
-      await expect(page.locator('.inventory-card')).toContainText('스피또 이용권');
+      await expect(page.locator('.bottom-bar-note')).toContainText(/보유 \d+장/);
     } finally { release(); }
   });
 }

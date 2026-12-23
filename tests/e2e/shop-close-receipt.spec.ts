@@ -61,7 +61,7 @@ test('a slot spin stored at 23:49:59 is shown when its request is retried after 
   await clock.moveTo(CLOSED);
   spins.lose = false;
   await retry.click();
-  await expect(page.locator('.slot-result')).toHaveText(stored[0]!.prize > 0 ? /^7 7 7!/ : '아쉬워요, 다음 기회에!');
+  await expect(page.locator('.slot-result')).toHaveText(stored[0]!.prize > 0 ? /^잭팟!/ : '아쉬워요, 다음 기회에!');
   await expect(page.locator(`.slot-history-row[data-spin-id="${stored[0]!.id}"]`)).toHaveCount(1);
   expect(spins.sent.map(sent => sent.requestId)).toEqual([spins.sent[0]!.requestId, spins.sent[0]!.requestId]);
   expect(await page.evaluate(() => sessionStorage.getItem('yegoom3:shop:pending:e2e-min'))).toBeNull();
