@@ -17,6 +17,60 @@
 
 ---
 
+## 2026-12-23 13:30 KST · Claude · claude/determined-planck-jj5pgg
+
+**바뀐 것**
+
+- 사용자가 2편 공개를 요청해 [PR #96](https://github.com/iam-yeseo/yegoom-3/pull/96)을 열었다("2편 PR하고 머지"). 검사가 통과하면 머지한다.
+- **3편 〈유품 정리 중입니다〉 이야기 초안**을 `docs/plan-escape-season1.md` 7절에 다시 썼다. **사용자 확인 전이다.** 긴 물물교환 대신, 모루의 집이 새벽 방송에서 팔리고 모루가 마지막 상품이 되는 이야기다. 새 인물 다담아 반장, 다락 메모, 복선표, 4편으로 이어지는 숫자(시원 잔액 2만 7천 원)를 함께 적었다.
+- `docs/escape-concept/verify.py`에 3편 퍼즐(볼 속 물건, 맞바꿀 물건, 빌린 물건의 주인)을 더했다.
+- 사용자 요청으로 **방탈출에 들어갈 때 움직임이 없는 원인**을 찾아 같은 절의 "3편과 함께 고칠 것"에 적었다. `EscapeGame.tsx`가 `createPortal`로 `body`에 그려져 `App.tsx`의 `useScreenTransition`을 받지 못한다. 코드는 아직 고치지 않았다.
+- 사용자가 보는 비공개 기획 페이지(움직임 견본 포함): https://claude.ai/artifact/7QuMuxwpqPqaVP5HqwhRUD
+
+**확인**
+
+- `python3 docs/escape-concept/verify.py` 통과(3편은 답이 하나씩). 게임 코드는 바뀌지 않아 단위 테스트와 E2E는 돌리지 않았다.
+- 기획 페이지는 1200px와 390px 폭에서 눈으로 보고, 별점 경매와 들어가는 움직임을 눌러 확인했다.
+
+**남은 일·주의**
+
+- 3편은 사용자가 이야기를 확정한 뒤에 만든다. 정할 것 세 가지는 기획서 3편 절 끝에 있다.
+- 들어가는 움직임은 3편을 적용할 때 함께 넣는다.
+
+## 2026-12-23 13:09 KST · Claude · claude/determined-planck-jj5pgg
+
+**바뀐 것**
+
+- [PR #95](https://github.com/iam-yeseo/yegoom-3/pull/95)를 머지했다(12:52, CI 통과). Cloudflare가 자동으로 배포했고 `Workers Builds: yegoom-3`가 성공했다. **새 시즌 1편이 실서비스에 열렸다.**
+- 사용자가 2편 이야기를 승인했다("이 스토리로 진행"). **2편 〈안치실에서는 조용히〉를 처음부터 끝까지 구현했다.** 아직 PR은 없고 실서비스에도 없다.
+- **놀이 방식:** 유리 정원을 도는 고이 실장을 피하고, 배전반과 벽 전화로 불을 두 개까지 켜서 실장을 다른 방으로 보내고, 반출증 네 칸을 채워 짐으로 접수하고, 마지막에는 버튼이 나와도 누르지 않는다. 불·순찰·붙잡힘은 브라우저에서만 돌고(`chief.ts`, `Basement.tsx`), 반출증 판정·서명·힌트는 서버에 있다(`worker/cases/102.ts`).
+- **편마다 나눈 틀:** `HouseGame.tsx`를 공용 틀 `House.tsx`와 `Episode1.tsx`로 나눴다. `worker/case.ts`는 판정 틀만 남기고 편별 글은 `worker/cases/101.ts`·`102.ts`로 옮겼다. 새 편을 더하는 순서는 `docs/plan-escape-season1.md`에 고쳐 적었다.
+- **새 인물 오한기**(17호 서랍에 사는 펭귄), 그림 25장(`public/escape/art/c2-*.webp`), 소리 4개(`cold`·`drawer`·`phone`·`belt`). 만든 기록은 `docs/escape-image-prompts.md`, `docs/asset-provenance.md`.
+- **구글 시트 〈방탈출〉 탭** 218~518행에 2편 문구 301줄을 넣었다(탭을 600행으로 늘렸다). 새 유형 `반출증 칸`·`반려 사유`를 `CLAUDE.md` 표에 더했다. 넣은 뒤 다시 읽어 확인했다.
+- 시트에 옮기며 대사 두 줄을 고쳤다. {min}이 시간표를 보고 하는 말이 정답("곰 인형")을 미리 알려 주고 있었고, 힌트 문구가 실제 선택지("세 번이나 떨어졌다고요?")와 달랐다.
+- 공지 `2026-12-23-escape-season`에 2편 항목 두 개를 더했다.
+- 결정은 `docs/decisions.md`, 확정된 이야기와 복선은 `docs/plan-escape-season1.md`.
+- 비공개 미리 보기 페이지를 1·2편으로 업데이트했다(사용자만 볼 수 있음): https://claude.ai/artifact/M1oHYhQpTRoGJBmYkPoBbo
+
+**확인**
+
+- `npm run build`(타입 검사 포함) 통과.
+- 단위 테스트 전체 1,682개 통과(나눠서 실행). 새로 만든 것은 `tests/escape-basement.test.ts` 9개.
+- E2E: `escape-basement` 2개(손님이 처음부터 끝까지, 불빛 아래 서 있다가 붙잡히기), `escape-loading` 5개, `escape-phone` 5개, `pwa-launch` 7개, `mystery-audio` 4개, `notifications` 2개, `admin-console`·`review-state` 17개, `escape-server` 4개 통과. `escape-server`는 대사 두 줄을 고치기 전 빌드로 돌렸다. 나머지 E2E는 PR 검사로 확인한다.
+- `escape-loading`의 첫 화면 테스트는 기대값을 고쳤다. 책장에 2편 칸이 열리면서 작은 표지 한 장을 더 받는다. 큰 표지는 고른 편 것만 받고, 다른 편의 방 그림은 받지 않는지도 본다.
+- 미리 보기 페이지를 390×844, 844×390, 1280×800, 360×640에서 자동으로 완주했다(붙잡힌 횟수 0). 화면도 눈으로 확인했다.
+- 순찰 모의실험: 어두운 곳에서는 붙잡히지 않고, 불빛 아래 서 있으면 18초 안에 붙잡힌다.
+
+**남은 일·주의**
+
+- **2편은 PR을 열어 머지해야 공개된다.** 사용자가 해 보고 요청하면 연다. 이번 변경에도 `shared/stock*`·`worker/stock*`와 마이그레이션은 없다.
+- **2편을 12월 23일이 아닌 날에 공개하면** 공지를 새 글로 떼어 낸다. 1편 공지를 이미 읽은 사람에게는 같은 글에 더한 항목이 새 공지로 뜨지 않는다.
+- 편 잠금은 두지 않았다. 1편을 안 깨도 2편을 할 수 있다.
+- `tests/integration.test.ts`(373개)는 한 번에 돌리면 오래 걸린다(다른 테스트와 함께 돌리다 6분 제한에 걸려 멈춘 적이 있다). `-t`로 묶음을 나눠 동시에 돌리면 된다.
+- E2E 전에는 `npx vite build`가 아니라 `npm run build`를 쓴다. 앞의 것은 `sw.js`를 만들지 않아 `pwa-launch`가 실패한다.
+- 실제 휴대폰에서는 해 보지 않았고, 소리는 귀로 듣지 못했다.
+- 지도 그림을 바꾸면 `src/escape/house/ep02.ts`의 좌표와 순찰 길(`ring`)을 함께 고친다. 순찰 방향을 바꾸면 첫 복도에서 바로 붙잡힌다.
+
 ## 2026-12-23 12:01 KST · Claude · claude/determined-planck-jj5pgg
 
 **바뀐 것**

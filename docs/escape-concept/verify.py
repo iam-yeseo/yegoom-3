@@ -59,6 +59,25 @@ forms = [f for f in product(['모루', '배달부', '곰', '곰 인형'], sender
     and (f[3] == '착불' or 2000 >= 30000)]  # the sender has 2,000 won left
 print('EP2 반출증', forms); assert forms == [('곰 인형', '시원', '고인 자택', '착불')]
 
+# ---------- EP3: whose is it? ----------
+# small things in the company's own photographs that are gone from the rooms now, with the weights on the appraisal sheet
+gone = {'다락 열쇠': 35, '고무 오리': 28, '병따개': 19, '알람 시계': 46, '손톱깎이': 12}
+clocked_in, now = 120, 202                 # the foreman's own weigh-in, and the bathroom scale on air
+full = [set(c) for r in range(len(gone) + 1) for c in combinations(gone, r) if sum(gone[x] for x in c) == now - clocked_in]
+print('EP3 볼주머니', full); assert full == [{'다락 열쇠', '고무 오리', '병따개'}]
+# he tips over unless what he gives back is replaced by the same weight, and only one thing in the bag is the player's to give
+bag = {'번진 봉투': (6, '배송 중'), '손난로': (35, '사후 취득'), '업체 사진': (9, '업체'), '빌린 휴대폰': (180, '시원')}
+swap = [k for k, (w, owner) in bag.items() if w == gone['다락 열쇠'] and owner == '사후 취득']
+print('EP3 맞바꿀 것', swap); assert swap == ['손난로']
+# five things in the house were never his. Each friend remembers lending one, without saying to whom
+marks = {'우산': {'손잡이에 양파 껍질'}, '만두 찜기': {'바닥에 3,800원 딱지', '먹는 것'}, '마이크': {'큐 카드 반쪽', '작년 그날'},
+    '도서관 책': {'도서관 도장'}, '화분': {'옆집 호수'}}
+lent = {'시원': {'손잡이에 양파 껍질'}, '민지': {'바닥에 3,800원 딱지', '먹는 것'}, '예서': {'큐 카드 반쪽', '작년 그날'}}
+owners = [t for t in permutations(marks, 3) if all(lent[f] <= marks[x] for f, x in zip(lent, t))]
+print('EP3 빌린 물건', owners); assert owners == [('우산', '만두 찜기', '마이크')]
+# the money: 2,000 won left after episode 2, the return postage, then the night's wage. Episode 4 needs this number
+assert 2000 - 2000 + 27000 == 27000
+
 # ---------- EP4: which counter first? ----------
 docs = {   # result: alternatives of what the counter takes
     '생존확인서': [{'신분증', '체온표'}, {'임시 신분증', '체온표'}],

@@ -5,7 +5,7 @@ import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { ending, facts, pack, stages } from '../shared/case';
 import { formatClock, formatTime, HINT_MS, type EscapeRun, type EscapeState } from '../shared/escape';
 import { chapters, following, numberOf, season } from '../shared/season';
-import { wiring } from '../worker/case';
+import { wiring } from '../worker/cases/101';
 import { playEscape } from '../worker/escape';
 import { allowGuestStart, GUEST_START_LIMIT, network, newGuest, readGuest } from '../worker/escape-guest';
 import { shortestClear } from '../worker/escape-pace';
@@ -98,7 +98,7 @@ describe('escape saves and rankings, on D1', () => {
       await expect(tab.read()).rejects.toMatchObject({ status: 410, code: 'SEASON_OVER' });
       await expect(tab.start()).rejects.toMatchObject({ status: 410 });
     }
-    for (const wrong of ['', '0', '02', '11', '0101', '102', 'x']) await expect(client('x', 'guest', wrong).read()).rejects.toMatchObject({ status: 404, code: 'NO_EPISODE' });
+    for (const wrong of ['', '0', '02', '11', '0101', '111', 'x']) await expect(client('x', 'guest', wrong).read()).rejects.toMatchObject({ status: 404, code: 'NO_EPISODE' });
     expect(await db.prepare("SELECT COUNT(*) AS n FROM escape_episode_runs WHERE owner = 'old-tab'").first('n')).toBe(0);
   });
 

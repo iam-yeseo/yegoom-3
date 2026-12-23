@@ -19,7 +19,7 @@ export interface Stage {
 }
 // One file per episode, so a visit downloads only the one it plays.
 const play = (fetch: () => Promise<{ default: ComponentType<Stage> }>) => ({ fetch, Play: lazyScreen(fetch) });
-const files: Record<Episode, ReturnType<typeof play>> = { 101: play(() => import('./house/HouseGame')) };
+const files: Record<Episode, ReturnType<typeof play>> = { 101: play(() => import('./house/Episode1')), 102: play(() => import('./house/Episode2')) };
 
 export interface Entry { account?: string; onBack?: () => void; gameTitle?: string; onAccountChanged?: () => void }
 export default function EscapeGame(props: Entry) {

@@ -123,9 +123,159 @@ ElevenLabs 프로젝트 `sbsWKWajhCVk5913ZrVz`에서 생성한 음원 중 아래
 | `heels.mp3` | `XoS2Zef5rAhVrXO0GNEF` | 고이 실장의 구두 소리 |
 | `blip.mp3` | `y72TL5eJBbgBEcBay4KI` | 대사가 찍히는 소리. 인물마다 높이를 바꾼다 |
 
+## 새 시즌 1 — 2편 그림과 소리 (2026-12-23 KST)
+
+1편과 같은 flow(`fhqcQlDSHL3qib3hs1Kp`), 같은 모델(`gpt-image-2.5-sunburst`, quality high)로 만들었다. 참고 이미지는 1편의 지도·표지·인물이라 그림체와 얼굴이 이어진다. 프롬프트에 실제 이름과 게임 이름은 넣지 않았다. 약 3,500크레딧을 썼다.
+
+| 파일(`public/escape/art`) | 생성 ID | 설정 | 내용 |
+| --- | --- | --- | --- |
+| `c2-han` `0~2` | `1Bl4VHbU3RFypga7yIhh` | 3:2, 2K, 투명 | 잠옷에 수면 안대를 쓴 펭귄. 보통·당황·활짝 |
+| `c2-i-*` | `pjRD6V9MHnS3PjLH05JV` | 3:2, 1K, 투명 | 반려 서류, 반출증, 벽 전화, 전구, 손난로, 꼬리표 |
+| `c2-map` `c2-plan` | `n6H6zjHEqAvIT7UXDY03` | 4:3, 2K | 2048×1536 평면도, 가방의 약도와 배전반 그림 |
+| `c2-breaker` `c2-papers` `c2-scale` `c2-board` | `86CMD6mJ5Z1pD87KFaO4` | 4:3, 2K | 가까이 보기 A |
+| `c2-lunchbox` `c2-garden` `c2-store` `c2-shutter` | `znHw3MbNy8Ohpi7gAO2Y` | 4:3, 2K | 가까이 보기 B |
+| `c2-open` `c2-lunch` `c2-doll` `c2-truck` | `wpe4CuQ3EyMeeqkNhp0C` | 3:2, 2K | 도입, 서랍 틈으로 본 도시락, 인형인 척, 결말 |
+| `c2-cover` `c2-cover-thumb` | `sFAVsuAySa1NwYf2O8vx` | 3:2, 2K | 표지 |
+
+- 지도의 어둠과 불빛, 고이 실장의 시야는 그림이 아니라 게임이 그린다(`src/escape/house/Basement.tsx`의 `gloom`). 지도는 모든 불이 켜진 모습으로 만들었다.
+- 지도를 바꾸면 `src/escape/house/ep02.ts`의 좌표를 함께 고친다. `tests/escape-basement.test.ts`가 모든 자리까지 걸어갈 수 있는지, 순찰 길이 막히지 않는지 검사한다.
+
+| 파일(`public/escape/audio`) | 생성 ID | 설정 | 용도 |
+| --- | --- | --- | --- |
+| `cold.mp3` | `K3kMSg5mUIfMYup7CCok` | 18초, 반복 | 지하 배경음. 약 −17 LUFS로 올렸다 |
+| `phone.mp3` | `kgGWHVlHfykwr6SAp5cz` | 2초 | 벽 전화 |
+| `belt.mp3` | `eLPTPMkfBmdKXxAtvjXH` | 5초 | 컨베이어. 끝을 서서히 줄였다 |
+| `drawer.mp3` | `WAsWCGXYWEssa4xMLlqw` | 2초 | 서랍 |
+
+<details><summary>프롬프트 원문</summary>
+
+`c2-han`
+
+```text
+Character expression sheet for a cosy mobile game. Image 1 is the existing character sheet, image 2 the hero: keep exactly the same toy family, matte soft-vinyl clay surface, proportions (huge soft round head, tiny stubby body), tiny dot eyes, round coral blush and gentle studio light.
+
+Design ONE NEW mascot of this family: a sleepy little penguin who lives in a cool basement drawer like a relaxed tenant. Dusty slate-blue body, cream face and belly, small butter-yellow beak, short flippers. It wears a soft mint satin sleep mask pushed up on its forehead, a loose cream-and-mint striped pyjama top, and fluffy coral slippers. Not sad, not scary: perfectly at home.
+
+Transparent background. A strict grid of 3 columns and 1 row: the same penguin three times, full body, each centred in its cell, all on the same baseline, wide empty space between them, nothing touching or cropped, no floor shadow.
+(1) calm and drowsy, half-closed eyes, tiny content smile, holding a small plain mug with a wisp of steam.
+(2) wide awake for the first time, both dot eyes round and big, beak a little open, flippers lifted to its cheeks, the sleep mask sliding askew.
+(3) warmly delighted, happy closed curved eyes, one flipper raised in a lazy wave.
+
+No text, no letters, no numbers, no outlines.
+```
+
+`c2-i-*`
+
+```text
+Item icon sheet for the cosy mobile game shown in the reference image, same rounded chubby 3D toy rendering, warm soft light, pastel colours. Transparent background. A strict grid of 3 columns and 2 rows with six separate objects, each centred in its cell with wide empty space, nothing touching, no floor shadow.
+Top row: three slightly crumpled cream paper slips fanned out, each with one round coral-red rubber stamp mark (a simple blank ring with a diagonal bar); one clean cream shipping form with empty grey ruled lines, a dashed tear-off edge and a tiny ribbon seal; a chubby coral retro wall telephone with a curly cord.
+Bottom row: a glowing round butter-yellow light bulb; a small plush lilac hand-warmer pouch with a soft orange glow; a kraft-paper gift tag tied with a coral ribbon bow.
+No text, no letters, no numbers.
+```
+
+`c2-map`
+
+```text
+Image 1 is a flat-colour floor plan block-out of a basement, used as a walkable top-down game map. Image 2 is the finished map of the floor above in the same game.
+
+Turn image 1 into a finished map in exactly the rendering style, camera and lighting of image 2: classic RPG map view, orthographic, looking down with the back wall of every room visible as an upright wall face, no perspective convergence; rounded chubby handcrafted 3D toy furniture, soft glowing lamps, clean pastel walls, tiny decorative details, bright and cosy, evenly lit in every room.
+
+Preserve the layout of image 1 exactly, same framing, same pixel positions: collision coordinates already exist. Five separate rooms with cream wall rims around a ring-shaped corridor. Every doorway is a straight open passage without a door. Keep every floor empty where it is empty now.
+
+What the shapes are:
+- Upper-left cold room, pale icy teal: the back wall is a neat grid of small rounded steel drawers with little handles, six columns and three rows. One lower drawer is pulled open with a warm light, a mint blanket and a pillow inside, and a pair of fluffy coral slippers on the floor in front of it. A big cream refrigerator on the right of the wall. On the left a lilac side table with one candle, below it a teal bench.
+- Upper-middle shipping room, lilac wall and honey-wood floor: a wooden desk with a cream parcel scale, a green notice board with three blank paper strips, stacked parcels lower left, and a grey roller conveyor belt that runs to the right through an opening in the wall.
+- Upper-right loading bay, peach wall and stone floor: the conveyor belt arrives from the left and ends before a closed pale roller shutter in the back wall with a yellow line on the floor in front of it; wooden crates lower right, a coral hand cart lower left.
+- Middle: the ring corridor with a honey-wood floor. In its centre a long low glass greenhouse garden with rounded mint frame, green moss, white flowers and a small pond, seen from above through the glass. Two wooden benches against the corridor's back wall, a potted plant in each upper corner, warm wall lamps, and on the left edge a wooden staircase going up with a coral rope across it.
+- Lower-left flower store, mint wall and wooden floor: round funeral wreaths of white and pink flowers on wooden stands along the back wall, a lilac cabinet lower left, one wreath lying on the floor, and lower right one very large cream gift box tied with a coral ribbon.
+- Lower-right machine room, butter-yellow wall and grey floor: a cream breaker panel with four coral levers on the back wall, a big rounded blue-grey cooling machine with one round fan at the right, a red boiler upper left, an orange barrel lower left, a copper pipe.
+- The small coral boxes on the walls are chubby retro wall telephones, exactly one in each of the five rooms.
+Outside the building: one smooth plain dusky teal colour (#3f7f83), nothing else.
+
+No people, no animals, no text, no letters, no numbers.
+```
+
+가까이 보기 A
+
+```text
+Close-up story illustrations for a cosy mobile game, in exactly the rendering style of the two reference images: rounded chubby 3D toy objects, warm glow, soft bokeh, pastel lilac, mint, coral and butter yellow, cute. This floor is a cool basement, so the walls are soft icy teal and the light is warm.
+
+One sheet with a strict 2 by 2 grid of four equal landscape scenes separated by plain white gutters:
+Top left: an open cream breaker panel on a butter-yellow wall with exactly four chubby coral levers in a row, a small round amber lamp above each lever, two lamps glowing and two dark; beside it a thick cable leads to a big humming mint refrigerator.
+Top right: three crumpled cream paper forms laid side by side on a teal blanket, only soft grey scribble lines on them, each with one big coral-red rubber stamp ring with a diagonal bar; a pair of fluffy coral slippers at the edge.
+Bottom left: a honey-wood desk with a chubby cream parcel scale whose round face looks a little like a stern machine, with one small red lamp; in front of it one clean empty shipping form with grey ruled lines, a pen on a chain and a stamp pad.
+Bottom right: a green notice board on a lilac wall with three horizontal wooden slots; each slot has one small toy picture at its left end: a white flower, a small teddy-shaped parcel, a grey bin; next to each picture an empty cream paper strip.
+
+No text, no letters, no numbers, no people.
+```
+
+가까이 보기 B
+
+```text
+Close-up story illustrations for a cosy mobile game with gentle dark comedy, in exactly the rendering style of images 1 and 3: rounded chubby 3D toy objects, warm glow, soft bokeh, pastel lilac, mint, coral and butter yellow, cute. Image 2 is the character sheet. This floor is a cool basement with soft icy teal walls.
+
+One sheet with a strict 2 by 2 grid of four equal landscape scenes separated by plain white gutters:
+Top left: looking into one open steel drawer from above: a neat wrapped lunch box with a folded omelette roll beside it, a small vase with one white flower, and behind them a huge tidy stack of hundreds of tiny blank tear-off calendar slips filling the drawer.
+Top right: a long glass greenhouse garden at night with moss, white flowers and a little pond; on the far side behind the glass stands the plump white crane butler from image 2, making a small polite bow towards us, softly blurred by the glass, dim corridor lamps behind. Slightly eerie but cute.
+Bottom left: a dim flower store: round funeral wreaths of white and pink flowers with long blank satin ribbons, and hidden among them one very large cream gift box tied with a coral ribbon, a faint sweet golden glow from its lid seam.
+Bottom right: a closed pale roller shutter in a peach wall, a yellow line on the floor, a big round green push button beside it that is dark, moonlight leaking under the shutter.
+
+No text, no letters, no numbers.
+```
+
+장면 네 장
+
+```text
+Story illustrations for a cosy mobile mystery game with gentle dark comedy. Image 1 is existing art of the game: match its rendering, glow, colours and cute mood exactly. Image 2 is the character sheet, image 4 the sleepy penguin, image 3 the hero, a small white bear courier with blue star cap, coral scarf, blue coat and brown satchel. Use these exact mascots with the same proportions and colours.
+
+One sheet with a strict 2 by 2 grid of four equal landscape scenes separated by plain white gutters:
+Top left: a soft icy-teal basement wall of rounded steel drawers lit by one candle. One drawer is open with warm light and a mint blanket; the sleepy penguin sits up in it, mask on the forehead, one flipper raised politely. In front the bear courier, the cream cat, the mint axolotl and the lilac bunny huddle together with astonished comic faces.
+Top right: seen from inside a dark drawer through its narrow open gap: the plump white crane butler stands in the pale teal room, bowing gently to another closed drawer and holding out a small wrapped lunch box with both white gloves. Quiet, a little touching, slightly eerie.
+Bottom left: on a grey conveyor belt stands an open cardboard box with soft tissue paper. The bear courier sits inside pretending to be a plush toy: stiff arms, blank dot eyes, a kraft gift tag with a coral ribbon on its cap, one drop of sweat. The crane butler leans in very close from the side with a friendly smile and both tiny eyes wide open, studying it.
+Bottom right: inside a dark parcel truck at night, soft blue moonlight through the open back door; the bear courier peeks out of its cardboard box holding a small glowing lilac hand-warmer pouch, next to one very large cream gift box tied with a coral ribbon. Outside the door, far away, a warm lit loading bay with three tiny silhouettes of the cat, the axolotl and the bunny whispering together.
+
+Funny, warm, slightly eerie, never scary. No text, no letters, no numbers.
+```
+
+`c2-cover`
+
+```text
+Key art for the second episode of a cosy mobile mystery game with gentle dark comedy. Image 1 is the existing cover art style: match its rendering, glow, colours and cute mood exactly. Image 2 is the character sheet, image 4 the sleepy penguin, image 3 the hero, a small white bear courier with blue star cap, coral scarf, blue coat and brown satchel. Use these exact mascots, same proportions and colours.
+
+Scene: a cool blue-teal basement corridor at night around a glowing glass garden with white flowers. In the foreground, large and centred, the bear courier tiptoes through the dark with one paw at its mouth making a hush sign and the other holding a small candle, looking back over its shoulder. Behind it, on the other side of the glass garden, the plump white crane butler strolls calmly through the only lit doorway, hands folded, friendly smile, one eye open. On the left a wall of rounded steel drawers; from one open drawer with warm light the sleepy penguin with a mint sleep mask peeks out over a mint blanket.
+
+Strong contrast between teal darkness and pools of butter-yellow light. Funny, warm, slightly eerie, never scary. Keep the upper left area calmer for a title. No text, no letters, no numbers.
+```
+
+`cold`
+
+```text
+Seamless looping ambience of a cool quiet basement at night: soft low refrigerator hum, very faint slow music-box notes far away in the reverb, occasional tiny water drop from an indoor garden. Gentle, slightly eerie, cosy. No voices.
+```
+
+`phone`
+
+```text
+Old wall telephone handset picked up, one short soft bell ding and a click of the line connecting. Close, dry, cute. No voices.
+```
+
+`belt`
+
+```text
+Small conveyor belt starting up and rolling a cardboard box over soft rubbery rollers for four seconds, then slowly stopping. Gentle toy-like machine, indoor. No voices.
+```
+
+`drawer`
+
+```text
+A big cabinet drawer on smooth metal rails sliding open slowly and stopping with a soft muffled thud, small room reverb. No voices.
+```
+
+</details>
+
 ## 적용
 
 - 저장은 `escape_episode_runs`·`escape_episode_bests`(`migrations/0062_escape_episodes.sql`)에 101번부터 한다. 새 편을 더해도 DB는 바꾸지 않는다. `0061_escape.sql`의 표는 지난 시즌 1편 것이라 새로 쓰지 않는다.
 - 로그인한 플레이어는 `/#/play/escape`에서 시작한다. 아케이드는 계정 ID, 공개 페이지 `/escape/`는 익명 쿠키로 구분한다. 게스트 닉네임은 공개 랭킹에만 표시한다. 쿠키를 지우거나 브라우저를 바꾸면 이전 게스트 기록과 연결되지 않는다.
 - 처음 열린 힌트마다 30초를 가산한다. 시계는 시작부터 마지막 행동까지 서버 시각으로 계산하고, 나가 있어도 멈추지 않는다. 편마다 가장 빠른 기록을 남기고 동점이면 먼저 완주한 순서로 정렬한다. 30일간 갱신되지 않은 진행 상태만 정리하고 최고 기록은 유지한다.
-- 검사: `npm test -- tests/escape.test.ts tests/escape-case.test.ts tests/escape-public.test.ts`, `npm run build` 후 `npm run test:e2e -- tests/e2e/escape-server.spec.ts tests/e2e/escape-loading.spec.ts tests/e2e/escape-phone.spec.ts`.
+- 검사: `npm test -- tests/escape.test.ts tests/escape-case.test.ts tests/escape-basement.test.ts tests/escape-public.test.ts`, `npm run build` 후 `npm run test:e2e -- tests/e2e/escape-server.spec.ts tests/e2e/escape-basement.spec.ts tests/e2e/escape-loading.spec.ts tests/e2e/escape-phone.spec.ts`.

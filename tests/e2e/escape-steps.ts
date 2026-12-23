@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { EscapeState } from '../../shared/escape';
 import { pack } from '../../shared/case';
-import { wiring } from '../../worker/case';
+import { wiring } from '../../worker/cases/101';
 
 /** What the escape tests share: getting in, reading on, and walking through episode 1. */
-export const guestApi = '/api/escape/public?episode=101', arcadeApi = '/api/escape/arcade?episode=101';
+export const guestApi = '/api/escape/public?episode=101', arcadeApi = '/api/escape/arcade?episode=101', basementApi = '/api/escape/public?episode=102';
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 export const origin = () => new URL(test.info().project.use.baseURL!).origin;
 export const state = async (page: Page, api: string) => (await page.request.get(api)).json() as Promise<EscapeState>;
@@ -21,7 +21,7 @@ export const talk = (page: Page) => page.locator('.hs-talk');
 /** Read on until there is something to choose, or nothing left to read. */
 export async function read(page: Page) {
   for (let i = 0; i < 80 && await talk(page).count() && !await page.locator('.hs-choices').count(); i++)
-    await page.locator('.hs-next').click({ timeout: 2_000 }).catch(() => {});
+    await page.locator('.hs-foot:not(.hs-still) .hs-next').click({ timeout: 2_000 }).catch(() => {}); // Never the button that is there to be left alone.
 }
 export async function say(page: Page, text: string) { await page.locator('.hs-choices button', { hasText: text }).first().click(); await read(page); }
 /** Anything on the map can be pressed from anywhere: the courier walks there first. */
