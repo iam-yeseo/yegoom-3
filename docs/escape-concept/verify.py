@@ -78,27 +78,59 @@ print('EP3 빌린 물건', owners); assert owners == [('우산', '만두 찜기'
 # the money: 2,000 won left after episode 2, the return postage, then the night's wage. Episode 4 needs this number
 assert 2000 - 2000 + 27000 == 27000
 
-# ---------- EP4: which counter first? ----------
-docs = {   # result: alternatives of what the counter takes
-    '생존확인서': [{'신분증', '체온표'}, {'임시 신분증', '체온표'}],
-    '신분증': [{'생존확인서'}],
-    '임시 신분증': [{'얼굴 사진', '보증 서명'}],
-    '체온표': [set()], '얼굴 사진': [{'영정'}], '보증 서명': [{'예서'}],
-    '취소 신청서': [{'생존확인서', '신고인 동의'}], '신고인 동의': [{'임시 신분증'}, {'신분증'}],
+# ---------- EP4: the counter that is not there ----------
+# what each counter takes, and what it gives. Counter 2 takes either kind of card
+counters = {
+    1: ([{'생존확인서', '얼굴 사진'}], '신분증'),
+    2: ([{'신분증', '체온표'}, {'임시 신분증', '체온표'}], '생존확인서'),
+    3: ([set()], '체온표'),
+    4: ([{'체온표', '얼굴 사진', '보증 서명'}], '임시 신분증'),        # for the dead, who are never asked who they are
+    5: ([{'신분증', '생존확인서', '신고인 동의'}], '접수증'),
 }
-def reach(have, rules):
-    have = set(have); order = []
-    while True:
-        new = [d for d, alts in rules.items() if d not in have and any(a <= have for a in alts)]
-        if not new: return order, have
-        order += [sorted(new)]; have |= set(new)
-print('EP4', reach({'영정', '예서'}, docs)[0])
-blocked = {k: v for k, v in docs.items() if k != '임시 신분증'}
-assert '취소 신청서' not in reach({'영정', '예서'}, blocked)[1], 'the ordinary route must loop'
-# guarantor: not chief mourner, balance of at least 30,000, has not taken a ticket for someone else tonight
-friends = {'시원': (True, 27000, False), '민지': (False, 412000, True), '예서': (False, 38000, False)}
-ok = [n for n, (m, won, proxy) in friends.items() if not m and won >= 30000 and not proxy]
-print('EP4 보증인', ok); assert ok == ['예서']
+def works(order):
+    have = {'얼굴 사진', '보증 서명', '신고인 동의'}                 # all that can be had without a counter
+    for c in order:
+        takes, gives = counters[c]
+        if not any(need <= have for need in takes): return False
+        have.add(gives)
+    return '접수증' in have
+known = [o for o in permutations([1, 2, 3, 5]) if works(o)]
+every = [o for o in permutations(counters) if works(o)]
+print('EP4 창구 순서', len(known), every); assert not known and every == [(3, 4, 2, 1, 5)]
+# the guarantor: not chief mourner, holds 30,000 won, has taken no one else's ticket, and did not report the death
+room = {'시원': (True, 27000, False, True), '민지': (False, 412000, True, True), '예서': (False, 38000, False, True), '고이 실장': (False, 60000, False, False)}
+seen_ok = [n for n, (m, won, proxy, _) in room.items() if not m and won >= 30000 and not proxy]      # the fourth line is behind a flowerpot
+all_ok = [n for n in seen_ok if not room[n][3]]
+print('EP4 보증인', seen_ok, '→', all_ok); assert [n for n in seen_ok if n in people] == ['예서'] and all_ok == ['고이 실장']
+
+# the waiting line: 6 by 4 spots. Between two spots the belt is always open '.', always shut '#', or open while one ticket button is on
+# a = for myself, b = for somebody else, c = for the dead. A friend at the machine presses; everyone may walk while it is lit
+RIGHT, DOWN = ['cc#cb', 'abaaa', '.c.a.', 'b#aaa'], ['cc##ba', 'cca.c.', 'babc.b']
+IN, FOUR, CHIEF = (0, 3), (3, 0), (5, 3)
+def reachable(at, lit):
+    seen, todo = {at}, [at]
+    while todo:
+        x, y = todo.pop()
+        for (nx, ny), belt in (((x + 1, y), RIGHT[y][x] if x < 5 else '#'), ((x - 1, y), RIGHT[y][x - 1] if x else '#'),
+                               ((x, y + 1), DOWN[y][x] if y < 3 else '#'), ((x, y - 1), DOWN[y - 1][x] if y else '#')):
+            if belt in ('.', lit) and (nx, ny) not in seen: seen.add((nx, ny)); todo.append((nx, ny))
+    return seen
+def shortest(at, lit, stops):                                       # stops: where this person may stand after a press
+    q, seen, wins = deque([(at, lit, lit)]), {(at, lit)}, []
+    if FOUR in reachable(at, lit): return [lit]
+    q = deque((s, lit, lit) for s in stops(at, lit))
+    while q:
+        at, lit, path = q.popleft()
+        if wins and len(path) > len(wins[0]): break
+        if at == FOUR: wins.append(path); continue
+        for n in 'abc':
+            if n != lit:
+                for s in stops(at, n):
+                    if (s, n) not in seen: seen.add((s, n)); q.append((s, n, path + n))
+    return sorted(set(wins))
+nearest = lambda at, lit: [min(reachable(at, lit), key=lambda p: (abs(p[0] - FOUR[0]) + abs(p[1] - FOUR[1]), p[1], p[0]))]
+mine, his = shortest(IN, 'a', lambda at, lit: sorted(reachable(at, lit))), shortest(CHIEF, 'c', nearest)
+print('EP4 대기선 모루', mine, '고이 실장', his); assert mine == ['abcabc'] and his == ['cbcbc']
 
 # ---------- EP5: three people, three hours, three places ----------
 places = ['빵집', '사진관', '행사 창구']; hours = [19, 20, 21]
