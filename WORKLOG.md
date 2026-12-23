@@ -17,6 +17,31 @@
 
 ---
 
+## 2026-12-23 14:35 KST · Claude · claude/escape-ep03
+
+**바뀐 것**
+
+- 방탈출 3편 〈유품 정리 중입니다〉를 만들었다. 지도와 대사 `src/escape/house/ep03.ts`, 진행 `Episode3.tsx`, 새 화면(사진 견주기·볼 맞히기·별점·방송 채팅·팔린 방) `Clearing.tsx`, 단서와 힌트 순서 `shared/case.ts`, 정답과 숨긴 대사 `worker/cases/103.ts`. 팔린 방은 같은 지도의 빈 그림(`c3-bare`)을 그 방 자리에만 덮는다.
+- 방탈출에 들어가고 나올 때의 움직임을 넣었다(사용자 요청). `src/escape/Entrance.tsx`: 첫 화면이 올라오고, 편을 시작하면 시각·장소 카드 뒤에 편마다 다른 문이 열린다(빈소 문·서랍·택배 상자). 누르면 넘어가고, 이어하기와 '움직임 줄이기'에서는 불만 켜진다. 문에 뜨는 글은 `shared/season.ts`의 `clock`·`place`.
+- 그림 `c3-*`·`c1-gate`·`c2-gate`와 소리 `live`·`quack`·`sold`·`bell`을 새로 만들었다. 만든 방법은 `docs/escape-image-prompts.md`, 출처는 `docs/asset-provenance.md`.
+- 가로로 눕힌 휴대폰에서 방송 채팅은 왼쪽 위에 따로 보인다(무대 위에 두면 시계에 가려진다). WASD 안내가 두 줄로 접히던 것도 고쳤다.
+- 저장소 밖: 구글 시트 〈방탈출〉 탭에 행 400개를 더하고 519~916행에 3편 문구 398줄을 넣었다.
+- 저장소 밖: 2편 PR 96을 14:27에 main으로 머지했고 14:28에 배포됐다.
+- 공지는 그날 글(`2026-12-23-escape-season`)에 3편과 문 움직임을 더했다. `CLAUDE.md` 표, `README.md`, 기획서도 고쳤다.
+
+**확인**
+
+- `npx tsc --noEmit`, `npx vite build` 통과. `npx vitest run` 82개 파일 1,692개 통과(이 뒤로 바꾼 것은 문서·공지와 채팅 자리·CSS. `escape-clearing`·`escape-public`은 다시 돌려 통과).
+- E2E: `escape-clearing` 2, `escape-phone` 5, `escape-basement` 2, `escape-loading` 5, `escape-server` 4, `notifications` 2 모두 통과. 그 밖의 E2E는 돌리지 않았다.
+- 1200×800, 390×844, 844×390, 667×375 화면을 눈으로 확인했다.
+
+**남은 일·주의**
+
+- 3편은 아직 머지 전이다. PR은 사용자가 요청하면 연다.
+- 3편이 12월 24일 이후에 배포되면 공지에서 3편 항목과 '문이 열려요'를 떼어 새 글(`날짜-escape-ep03`)로 옮긴다. 이미 읽은 공지에 더하면 배지가 뜨지 않는다. 남는 글은 요약의 '3편까지'와 '4편부터는 준비 중'도 되돌린다.
+- `notifications.spec.ts`는 주소가 8788로 고정돼 있어 다른 포트에서 돌리면 로그인에서 실패한다.
+- `c3-map`과 `c3-bare`는 겹쳐 쓰므로 한쪽만 바꾸지 않는다.
+
 ## 2026-12-23 13:34 KST · Claude · claude/escape-ep03
 
 **바뀐 것**

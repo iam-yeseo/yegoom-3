@@ -9,7 +9,8 @@ export interface Choice { label: string; act: () => void; heard?: boolean; icon?
 export interface Script { lines: Line[]; choices?: Choice[]; menu?: Guest; done?: () => void; skip?: () => void; /** The button of a line with `hold` was pressed. */ slip?: (at: number) => void }
 const TICK_MS = 26, HOLD_MS = 3_200;
 /** Pictures that show a whole scene, not one thing. */
-const wide = ['open', 'butler', 'flee', 'cellar', 'cover', 'lunch', 'doll', 'truck'];
+const wide = ['open', 'butler', 'flee', 'cellar', 'cover', 'lunch', 'doll', 'truck',
+  'weigh', 'cheeks', 'sell', 'below', 'visit', 'empty', 'hole'];
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** One speech at a time, then whatever can be said back. The whole line is always in the page,

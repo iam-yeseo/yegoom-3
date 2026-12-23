@@ -25,4 +25,4 @@ export interface Level {
   waiting: string;
 }
 /** The picture of a face. Each belongs to the episode in which its owner first appears. */
-export const faceArt = (who: Guest | 'goi', face: number) => (who === 'han' ? 'c2-' : 'c1-') + who + face;
+export const faceArt = (who: Guest | 'goi', face: number) => ({ han: 'c2-', dam: 'c3-' }[who as string] ?? 'c1-') + who + face;

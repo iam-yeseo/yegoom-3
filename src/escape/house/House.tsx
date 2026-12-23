@@ -19,7 +19,7 @@ const titles: Record<Sheet, string> = { settings: '설정', hint: '친구들의 
 const voices: Friend[] = ['ye', 'si', 'min'];
 
 /** What every walkable episode keeps track of. `Panel` names the sheets only this one has. */
-export function useHouse<Panel extends string>({ save, sounds, names: cast, entry, leave }: Stage, { episode, level, first, later, opening }: {
+export function useHouse<Panel extends string>({ save, sounds, names: cast, entry, shut, leave }: Stage, { episode, level, first, later, opening }: {
   episode: Episode; level: Level;
   /** Pictures the map cannot open without, and those that may follow. */ first: string[]; later: string[]; opening: Line[];
 }) {
@@ -45,7 +45,7 @@ export function useHouse<Panel extends string>({ save, sounds, names: cast, entr
 
   useEffect(() => { for (const line of opening) if (line.pic) void loadArt(/^c\d+-/.test(line.pic) ? line.pic : level.art + line.pic); }, []);
   useEffect(() => { if (scene.ready) for (const name of later) void loadArt(name); }, [scene.ready]);
-  useEffect(() => { if (entry) say(opening, { done: () => void begin(), skip: () => void begin() }); }, []);
+  useEffect(() => { if (entry && !shut) say(opening, { done: () => void begin(), skip: () => void begin() }); }, [shut]);
 
   /** Things read or heard are shown at once and saved behind the scenes. */
   function learn(id: string | undefined) {

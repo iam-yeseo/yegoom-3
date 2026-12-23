@@ -1,4 +1,4 @@
-import { form, knows, n, say, type Guest, type Line } from '../../shared/case';
+import { form, knows, n, say, type Friend, type Line } from '../../shared/case';
 import type { Case } from '../case';
 
 /** Episode 2, "안치실에서는 조용히": the form that is accepted, what is overheard, and every hint. */
@@ -59,7 +59,7 @@ const pages: Case['pages'] = {
   ],
 };
 
-const show: Record<Guest, Record<string, Line | ((run: Parameters<typeof knows>[0]) => Line | string)>> = {
+const show: Record<Friend | 'han', Record<string, Line | ((run: Parameters<typeof knows>[0]) => Line | string)>> = {
   si: {
     letter: say('si', '그거 아직도 안 배달했어? 나처럼 미루면 안 돼.', 1),
     papers: say('si', '반려 도장 색 예쁘다. 내 통장에도 이 색 많아.', 2),

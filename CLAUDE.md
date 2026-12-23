@@ -18,7 +18,7 @@
 | 도전과제 | 유형·제목·달성조건·보상(골드)·반복 (2행이 헤더, 유형은 묶음의 첫 행에만) | `shared/achievements.ts`(문구·보상·반복), `worker/achievements.ts`(달성 판정) |
 | 금고 털기 | 유형(칭호·사건 보고서·알림·홈)·달성조건/상황·제목·내용 (2행이 헤더, 유형은 묶음의 첫 행에만) | `shared/vault.ts`의 `VAULT_TITLES`·`vaultStory`, `shared/notifications.ts`, `src/screens/Home.tsx`의 `vaultRow` (게임 규칙·숫자는 `shared/balance.ts`의 `VAULT_RULES`) |
 | 붕어빵 타이쿤 | 유형(소·반죽·화력·단골·단골 선물·장비·꾸미기·칭호)·이름·ID·해금 레벨·가격(모의 골드)·수치·설명 (2행이 헤더, 유형은 묶음의 첫 행에만) | `shared/bungeo.ts`의 `FLAVORS`·`MIXES`·`HEATS`·`REGULARS`·`ITEMS`·`titleAt` (경험치·판매가·품질 같은 규칙·숫자도 같은 파일) |
-| 방탈출 | 편·유형(시즌·편 소개·프롤로그·살펴보기·상황·대화·수첩·사건·보여 주기·틀린 시각·반출증 칸·반려 사유·힌트·결말)·상황·말하는 이·내용 (2행이 헤더, 편과 유형은 묶음의 첫 행에만. `{si}`·`{min}`·`{ye}`는 경로마다 다른 세 이름) | `shared/season.ts`(제목·소개), 편마다 `src/escape/house/ep01.ts`·`ep02.ts`(대사·수첩), `worker/cases/101.ts`·`102.ts`(고백·힌트·보여 주기 반응. 정답이 드러나는 글은 서버에만 둔다), `src/escape/house/Episode1.tsx`·`Episode2.tsx`(결말 화면·목표), 2편 반출증의 칸은 `shared/case.ts`의 `form` |
+| 방탈출 | 편·유형(시즌·편 소개·프롤로그·살펴보기·상황·대화·수첩·사건·보여 주기·틀린 시각·반출증 칸·반려 사유·사진 견주기·볼 맞히기·별점·방송 채팅·힌트·결말)·상황·말하는 이·내용 (2행이 헤더, 편과 유형은 묶음의 첫 행에만. `{si}`·`{min}`·`{ye}`는 경로마다 다른 세 이름) | `shared/season.ts`(제목·소개·문에 뜨는 시각과 장소), 편마다 `src/escape/house/ep01.ts`·`ep02.ts`·`ep03.ts`(대사·수첩·3편 사진과 채팅), `worker/cases/101.ts`·`102.ts`·`103.ts`(고백·힌트·보여 주기 반응. 정답이 드러나는 글은 서버에만 둔다), `src/escape/house/Episode1.tsx`·`Episode2.tsx`·`Episode3.tsx`(결말 화면·목표), 2편 반출증의 칸은 `shared/case.ts`의 `form` |
 
 운영 문구(도전과제 제목 등)는 주식 리스트의 회사 소개 말투를 따릅니다: 태연하게 황당한 설정, 살짝 비튼 패러디 이름, 끝에서 한 번 비틀기, 요즘 유행어를 섞은 가벼운 농담.
 
