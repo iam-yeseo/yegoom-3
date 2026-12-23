@@ -6,6 +6,9 @@ import {
 } from "../../shared/bungeo";
 import { soloClockLabel, soloHoursText } from "../../shared/solo-hours";
 import type { BungeoHistory, BungeoView } from "../../shared/bungeo-api";
+import { BottomBar } from "../components/BottomBar";
+import { Cover } from "../components/Cover";
+import { SettingRow } from "../components/SettingSheet";
 import { Chevron, Gold, Segmented } from "../components/UI";
 import { LaunchDialog } from "../launch-gift";
 import "./lobby.css";
@@ -63,73 +66,53 @@ export default function Lobby({ view, setup, start, retry, busy, pending, nickna
   const ready = !!run || canStart(profile, now);
   const deadline = waveEnd(slot, hours);
   const short = deadline - now < DURATION - (run?.elapsed ?? 0);
-  return <div className="screen-body bgl-body">
-    <section className="card bgl-hero" aria-label="내 붕어빵 가게">
-      <div className="bgl-stall">
-        <img src="/bungeo/shop.webp" alt="눈 내리는 밤, 불을 밝힌 붕어빵 포장마차" />
-        <div className="bgl-row">
-          <button className="bgl-level" onClick={() => show("levels")} aria-label={`Lv.${level} ${titleAt(level)} · 성장 기록`}>
-            <b>Lv.{level}</b><Chevron direction="right" size={14} />
-          </button>
-          <div className="bgl-wallet">모의<Gold value={gold} /></div>
-        </div>
-        <div className="bgl-row bgl-sign">
-          <h2>{name || nickname + "붕어빵"}</h2>
-          {editable && <button disabled={busy} onClick={() => show("name")}>이름 {name ? "바꾸기" : "짓기"}</button>}
-        </div>
-      </div>
-      <div className="bgl-shift">
-        <div className="bgl-row">
-          <div>
-            <strong>{closed ? (slot > now ? "영업 준비 중" : "오늘 영업 마감") : `${hour(slot)} 영업${settled || unsaved ? " 마감" : run ? " 중" : ""}`}</strong>
-            <small>{closed || settled ? `다음 손님은 ${next}에 와요.`
-              : unsaved ? `${unsaved.stats.sold}마리 판매 · 정산 저장 대기 중`
-              : run ? `${run.stats.sold}마리 판매 · ${duration(Math.min(deadline - now, DURATION - run.elapsed))} 남음`
-              : `최대 ${DURATION / 60000}분 · 손님 ${first ? "20" : "20~40"}명`}</small>
-          </div>
-          <button className="text-button bgl-link" onClick={() => show("guide")}>게임 방법 <Chevron direction="right" size={16} /></button>
-        </div>
-        {settled ? <button className="secondary-button" onClick={() => setReport(settled)}>
-          {settled.stats.sold}마리 판매 · {signed(settled.stats.profit)}G 정산서 <Chevron direction="right" size={16} />
-        </button> : pending ? <>
-          {!busy && <p className="bgl-warning">{unsaved ? "정산을" : "영업 내용을"} 아직 저장하지 못했어요. 연결을 확인하고 다시 저장해 주세요.</p>}
-          <button type="button" className="primary-button" disabled={busy} onClick={retry}>
-            {busy ? "저장하는 중이에요" : "다시 저장하기"}
-          </button>
-        </> : !closed && <>
-          {short && <p className="bgl-warning">이번 영업은 {duration(deadline - now)} 뒤에 마감해요.</p>}
-          {!ready && <p className="bgl-warning">{canStart({ ...profile, heat: 0, mix: 0 }, now)
-            ? "모의 골드가 부족해요. 더 저렴한 화력이나 반죽을 골라 주세요."
-            : "영업비가 부족해 오늘은 폐업했어요. 내일 다시 열 수 있어요."}</p>}
-          <button type="button" className="primary-button" disabled={busy || !ready || deadline - now < 1500} onClick={start}>
-            {run ? "영업 이어하기" : `영업 시작 · 가스비 ${heat.cost}G`}
-          </button>
-        </>}
-        <p className="bgl-lab">실험실 · 실제 골드·점수 보상 없음</p>
-      </div>
+  /** Where this hour's trade stands, once there is something to tell. */
+  const status = closed ? (slot > now ? "아직 영업 준비 중이에요" : "오늘 영업을 마감했어요")
+    : settled ? `${hour(slot)} 영업 마감 · ${settled.stats.sold}마리 판매`
+    : unsaved ? `${hour(slot)} 영업 마감 · ${unsaved.stats.sold}마리 판매 · 정산 저장 대기 중`
+    : run ? `${hour(slot)} 영업 중 · ${run.stats.sold}마리 판매 · ${duration(Math.min(deadline - now, DURATION - run.elapsed))} 남음` : null;
+  const warning = settled || closed ? null
+    : pending ? !busy && `${unsaved ? "정산을" : "영업 내용을"} 아직 저장하지 못했어요. 연결을 확인하고 다시 저장해 주세요.`
+    : !ready ? canStart({ ...profile, heat: 0, mix: 0 }, now) ? "모의 골드가 부족해요. 더 저렴한 화력이나 반죽을 골라 주세요." : "영업비가 부족해 오늘은 폐업했어요. 내일 다시 열 수 있어요."
+    : short && `이번 영업은 ${duration(deadline - now)} 뒤에 마감해요.`;
+  return <div className="page-body bgl-body">
+    <Cover label="내 붕어빵 가게" height={220} picture={<img src="/bungeo/shop.webp" alt="눈 내리는 밤, 불을 밝힌 붕어빵 포장마차" />}
+      left={<span className="tab-chip lavender left">Lv.{level}</span>} right={<span className="tab-chip grey right">실험실 · 실제 골드 아님</span>}
+      title={name || nickname + "붕어빵"} aside={editable && <button className="bgl-rename" disabled={busy} onClick={() => show("name")}>이름 {name ? "바꾸기" : "짓기"}</button>}
+      line={status} />
+
+    <div className="bgl-menu">
+      <img src={`/bungeo/flavor-${special}.webp`} alt="" />
+      <b>오늘의 맛은 {FLAVORS[special].name}</b>
+      <span>판매가 +20%</span>
+    </div>
+
+    {closed || live ? <section className="card tab-card bgl-prep">
+      <div className="tab-card-head"><h2>{closed ? "다음 영업 준비" : "사용 중인 재료"}</h2>{live && <span>틀 {live.molds.length}구</span>}</div>
+      <p className="bgl-hint">{closed || !live ? `${next}부터 매장을 정비하고 영업할 수 있어요.`
+        : <>{mixName(live.mix)} · {HEATS[live.heat].name}<br />{unsaved ? "정산을 저장하면 매장을 정비할 수 있어요." : "이번 영업이 끝나면 매장을 정비할 수 있어요."}</>}</p>
+    </section> : <Supplies {...shop} />}
+
+    <section className="card setting-list" aria-label="매장 관리">
+      <SettingRow label="장비와 꾸미기" value={`틀 ${moldCount(profile)}구 · 진열대 ${rackSize(profile)}칸`} onClick={() => show("gear")} />
+      <SettingRow label="단골 수첩" value={profile.invite >= 0 ? REGULARS[profile.invite].name + " 초대" : `${REGULARS.filter(r => level >= r.level).length} / ${REGULARS.length}명`} onClick={() => show("regulars")} />
+      <SettingRow label="가게 성장" value={`Lv.${level} · ${number(profile.xp)} XP`} onClick={() => show("levels")} />
+      <SettingRow label="영업 기록" value={`${profile.plays}회`} onClick={() => show("history")} />
+      <SettingRow label="재료비와 판매가" onClick={() => show("supplies")} />
+      <SettingRow label="게임 방법" onClick={() => show("guide")} />
     </section>
 
-    <section className="card bgl-prep">
-      <div className="bgl-row">
-        <h2>{live ? "사용 중인 재료" : settled || closed ? "다음 영업 준비" : "영업 준비"}</h2>
-        <button className="text-button bgl-link" onClick={() => show("supplies")}>재료비와 판매가 <Chevron direction="right" size={16} /></button>
-      </div>
-      <div className="bgl-menu">
-        <img src={`/bungeo/flavor-${special}.webp`} alt="" />
-        <b>오늘의 맛 · {FLAVORS[special].name}</b>
-        <small>판매가·점수 +20%</small>
-      </div>
-      {closed ? <p className="bgl-hint">{next}부터 매장을 정비하고 영업할 수 있어요.</p>
-        : live ? <p className="bgl-hint">{mixName(live.mix)} · {HEATS[live.heat].name} · 틀 {live.molds.length}구<br />
-          {unsaved ? "정산을 저장하면 매장을 정비할 수 있어요." : "이번 영업이 끝나면 매장을 정비할 수 있어요."}</p>
-        : <Supplies {...shop} />}
-    </section>
-    <section className="card bgl-links" aria-label="매장 관리">
-      <button onClick={() => show("gear")}><b>장비와 꾸미기</b><span>틀 {moldCount(profile)}구 · 진열대 {rackSize(profile)}칸</span><Chevron direction="right" size={18} /></button>
-      <button onClick={() => show("regulars")}><b>단골 수첩</b><span>{profile.invite >= 0 ? REGULARS[profile.invite].name + " 초대" : `${REGULARS.filter(r => level >= r.level).length} / ${REGULARS.length}명`}</span><Chevron direction="right" size={18} /></button>
-      <button onClick={() => show("levels")}><b>가게 성장</b><span>Lv.{level} · {number(profile.xp)} XP</span><Chevron direction="right" size={18} /></button>
-      <button onClick={() => show("history")}><b>모의 영업 기록</b><span>{profile.plays}회 영업</span><Chevron direction="right" size={18} /></button>
-    </section>
+    <BottomBar label="영업" split className="bgl-shift" above={warning && <p className="bgl-warning">{warning}</p>}
+      note={<><span>{run ? "마지막으로 저장한 곳에서 이어요" : settled || closed || unsaved ? "실제 골드·점수 보상 없음" : `최대 ${DURATION / 60000}분 · 손님 ${first ? "20" : "20~40"}명`}</span><b>모의 골드 {number(gold)}G</b></>}>
+      {settled ? <>
+        <button type="button" className="secondary-button half" onClick={() => setReport(settled)}>정산서 {signed(settled.stats.profit)}G</button>
+        <button type="button" className="primary-button" disabled>다음 손님 {next}</button>
+      </> : closed ? <button type="button" className="primary-button" disabled>다음 손님은 {next}에 와요</button>
+        : pending ? <button type="button" className="primary-button" disabled={busy} onClick={retry}>{busy ? "저장하는 중이에요" : "다시 저장하기"}</button>
+        : <button type="button" className="primary-button" disabled={busy || !ready || deadline - now < 1500} onClick={start}>
+          {run ? "영업 이어하기" : `영업 시작 · 가스비 ${heat.cost}G`}
+        </button>}
+    </BottomBar>
 
     {panel === "name" && editable && <ShopName current={name} nickname={nickname} busy={busy} setup={setup} close={close} />}
     {panel === "guide" && <LaunchDialog className="bgl-dialog" title="게임 방법" onClose={close}><Guide close={close} hours={hours} /></LaunchDialog>}
@@ -137,7 +120,7 @@ export default function Lobby({ view, setup, start, retry, busy, pending, nickna
     {panel === "gear" && <LaunchDialog className="bgl-dialog" title="장비와 꾸미기" onClose={close}><Gear {...shop} /></LaunchDialog>}
     {panel === "regulars" && <LaunchDialog className="bgl-dialog" title="단골 수첩" onClose={close}><Regulars {...shop} /></LaunchDialog>}
     {panel === "levels" && <LaunchDialog className="bgl-dialog" title="가게 성장" onClose={close}><Growth xp={profile.xp} /></LaunchDialog>}
-    {panel === "history" && <LaunchDialog className="bgl-dialog" title="모의 영업 기록" onClose={close}>
+    {panel === "history" && <LaunchDialog className="bgl-dialog" title="영업 기록" onClose={close}>
       <p>가게에서 번 골드와 점수는 실험실에만 남아요.</p>
       {!history.length && <p>첫 영업을 마치면 정산서가 생겨요.</p>}
       <div className="bgl-links">{history.map(entry => <button key={entry.slot} onClick={() => setReport(entry)}>
@@ -173,22 +156,22 @@ function ShopName({ current, nickname, setup, busy, close }: Pick<Props, "nickna
 }
 
 function Supplies({ profile, setup, busy }: ShopProps) {
-  return <>
-    <div className="bgl-row"><b>반죽</b><small>한 마리마다 소 값이 더해져요.</small></div>
+  return <section className="card tab-card bgl-prep" aria-label="영업 준비">
+    <div className="tab-card-head"><h2>반죽</h2><span>한 마리마다</span></div>
     <div className="bgl-grid" role="group" aria-label="반죽">
       {MIXES.map((mix, index) => <button key={mix.name} title={mix.name} disabled={busy}
         onClick={() => { if (profile.mix !== index) setup({ type: "mix", index }); }} aria-pressed={profile.mix === index}>
-        <b>{mixName(index)}</b><small>최고 {maxGrade(index)} · {mix.cost}G</small>
+        <b>{mixName(index).replace(" 반죽", "")}</b><small>최고 {maxGrade(index)} · {mix.cost}G</small>
       </button>)}
     </div>
-    <div className="bgl-row"><b>화력</b><small>한 면 굽는 시간 · 영업당 가스비</small></div>
+    <div className="tab-card-head"><h2>화력</h2><span>한 면 굽는 시간</span></div>
     <div className="bgl-grid" role="group" aria-label="화력">
       {HEATS.map((heat, index) => <button key={heat.name} disabled={busy}
         onClick={() => { if (profile.heat !== index) setup({ type: "heat", index }); }} aria-pressed={profile.heat === index}>
         <b>{heat.name.replace(" 화력", "")}</b><small>{heat.seconds}초 · {heat.cost}G</small>
       </button>)}
     </div>
-  </>;
+  </section>;
 }
 
 function Prices({ mix, slot }: { mix: number; slot: number }) {

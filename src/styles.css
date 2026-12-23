@@ -440,12 +440,13 @@ details:not(.shop-history-group) > summary::after {
   border-radius: var(--radius-input);
   padding: 16px;
   color: #3a3340;
-  font-size: 15px;
+  /* Below 16px an iPhone zooms into the field. */
+  font-size: 16px;
   font-weight: 500;
 }
 .field-label input::placeholder,
 .field-label textarea::placeholder {
-  color: #ada4b3;
+  color: #7c7383;
 }
 .field-label textarea {
   min-height: 100px;
@@ -516,91 +517,64 @@ details:not(.shop-history-group) > summary::after {
   line-height: 1.5;
 }
 /* Entry */
+/* Everything fits one phone screen: the characters give way first when it is short. */
 .login-page {
+  display: flex;
+  flex-direction: column;
   min-height: 100dvh;
-  background: linear-gradient(180deg, #eee8fc 0%, #fff0e4 44%, #fff9ee 72%);
-  padding: 36px 24px 24px;
+  padding: calc(clamp(28px, 12.5vh, 105px) + env(safe-area-inset-top) / 2) 24px calc(24px + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, #e8dffc 0, var(--cream) 400px) no-repeat, var(--cream);
 }
-.login-hero {
-  position: relative;
-  text-align: center;
-}
+.login-hero { text-align: center; }
 .login-hero > .wordmark {
-  font-size: 29px;
-  margin: 0 0 16px;
+  gap: 12px;
+  margin: 0;
+  font-size: 30px;
+  line-height: 42px;
+}
+.login-hero > .wordmark > span {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 12px;
+  background: var(--coral);
+  font-size: 22px;
+  transform: none;
 }
 .login-characters {
-  position: relative;
-  height: 190px;
   display: flex;
   align-items: flex-end;
-  justify-content: center;
-  margin: 0 -16px;
+  justify-content: space-between;
+  height: clamp(84px, 17.5vh, 148px);
+  margin: 0 -8px;
 }
 .login-characters .character {
-  width: 145px;
-  height: 145px;
-  position: absolute;
-  bottom: 0;
+  flex: none;
+  width: auto;
+  height: 74%;
+  aspect-ratio: 1;
 }
-.login-characters .character:nth-child(1) {
-  --sprite-delay: 0s;
-  left: -8px;
-  bottom: 4px;
-  transform: rotate(-8deg);
-}
-.login-characters .character:nth-child(2) {
-  --sprite-delay: -0.6s;
-  width: 190px;
-  height: 190px;
-  left: 50%;
-  margin-left: -95px;
-  z-index: 2;
-}
-.login-characters .character:nth-child(3) {
-  --sprite-delay: -1.2s;
-  right: -8px;
-  bottom: 4px;
-  transform: rotate(8deg);
-}
-.login-hero h1 {
-  font-size: 27px;
-  font-weight: 850;
-  line-height: 1.3;
-  letter-spacing: -1px;
-  margin: 16px 0 10px;
-}
-.login-hero p {
-  font-size: 14px;
-  color: #7c7383;
-  line-height: 1.5;
-}
-.login-spark {
-  position: absolute;
-  font-size: 25px;
-  color: #f2c94c;
-  top: 100px;
-}
-.spark-one {
-  left: 20px;
-}
-.spark-two {
-  right: 26px;
-  top: 70px;
-  color: #b9a3f0;
-  font-size: 20px;
-}
+.login-characters .character:nth-child(1) { --sprite-delay: 0s; }
+.login-characters .character:nth-child(2) { --sprite-delay: -0.6s; height: 94%; }
+.login-characters .character:nth-child(3) { --sprite-delay: -1.2s; }
 .login-form {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  margin-top: 30px;
+  gap: 20px;
+  margin-top: clamp(20px, 7vh, 58px);
 }
-.login-form .primary-button {
-  margin-top: 6px;
+.login-form .form-message { margin: 0; }
+@media (max-height: 600px) {
+  .login-page { padding-top: 16px; padding-bottom: 8px; }
+  .login-form { gap: 12px; margin-top: 12px; }
 }
 .login-form .text-button {
-  padding: 8px;
+  align-self: center;
+  min-height: 44px;
+  padding: 8px 16px;
+  color: var(--muted);
 }
 .password-field {
   position: relative;
@@ -619,12 +593,6 @@ details:not(.shop-history-group) > summary::after {
   font-size: 12px;
   color: #7c7383;
   border-radius: 12px;
-}
-.login-footer {
-  text-align: center;
-  margin-top: 24px;
-  font-size: 11px;
-  color: #ada4b3;
 }
 /* Home is derived from the supplied game's tokens. */
 .prediction-page {
@@ -1206,23 +1174,9 @@ details:not(.shop-history-group) > summary::after {
   .result-guess {
     font-size: 21px;
   }
-  .login-characters .character:nth-child(1) {
-    left: -12px;
-    width: 130px;
-    height: 130px;
-  }
-  .login-characters .character:nth-child(3) {
-    right: -12px;
-    width: 130px;
-    height: 130px;
-  }
-  .login-characters .character:nth-child(2) {
-    width: 170px;
-    height: 170px;
-    margin-left: -85px;
-  }
-  .login-hero h1 {
-    font-size: 25px;
+  .login-hero > .wordmark {
+    gap: 8px;
+    font-size: 26px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -142,7 +142,9 @@ test('예굼탐정단 시즌 3: a returning player can investigate EP.13–18 th
     }));
   }, SEASONS.slice(0, 2).flatMap(entry => entry.episodes.map(episode => recordKey('preview', episode.episodeId))));
   await page.goto('/#/preview/play/mystery');
-  const cards = page.getByRole('list', { name: '시즌 3 에피소드' }).locator('.mystery-episode');
+  // The season with a case to solve is the one that opens.
+  await expect(page.getByRole('tab', { name: '시즌 3' })).toHaveAttribute('aria-selected', 'true');
+  const cards = page.locator('.mystery-episode');
   await expect(cards).toHaveCount(6);
   await expect(cards.and(page.locator(':disabled'))).toHaveCount(5);
   await cards.first().click();

@@ -70,7 +70,7 @@
 .person-text small { color: var(--muted); font-size: 13px; line-height: 18px; word-break: keep-all; }
 .person-side { display: flex; flex: none; align-items: baseline; gap: 10px; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .person-side > span:not(.tab-chip) { color: var(--muted); }
-.person-side .score { font-size: 16px; }
+.person-side > span.score { color: var(--text); font-size: 16px; }
 .person-side .score small { margin-left: 2px; color: var(--muted); font-size: 13px; font-weight: 500; }
 .person-side .plus { color: #b5432f; }
 .person-row.is-me .person-text strong { color: #6a4fb8; }
@@ -94,7 +94,7 @@
 .bottom-bar-note button::after { content: ""; position: absolute; inset: -12px -8px; }
 .bottom-bar-actions { display: flex; gap: 10px; }
 .bottom-bar-actions > button { flex: 1; min-width: 0; padding: 0 12px; }
-.bottom-bar-actions > .secondary-button { flex: 0 0 104px; font-size: 14px; }
+.bottom-bar-actions > .secondary-button { flex: 0 0 104px; padding: 0 8px; font-size: 14px; }
 .bottom-bar-actions > .secondary-button.half { flex: 1; }
 .bottom-bar-actions .primary-button > small { margin-left: 6px; font-size: 13px; font-weight: 600; opacity: .9; }
 .bottom-bar-more { display: block; width: 100%; min-height: 44px; margin: 4px 0 -16px; background: none; color: var(--muted); font-size: 14px; font-weight: 800; }

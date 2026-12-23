@@ -45,7 +45,7 @@ test('the bungeo lab is marked on home and games, closes at 23:50 KST and reopen
   await expect(page).toHaveURL(/#\/preview\/play\/bungeo$/);
   await expect(page.getByRole('navigation', { name: '주요 메뉴' })).toBeHidden();
   await expect(page.getByRole('heading', { name: /붕어빵 타이쿤/ })).toBeVisible();
-  await expect(page.getByRole('region', { name: '내 붕어빵 가게' })).toContainText('실험실 · 실제 골드·점수 보상 없음');
+  await expect(page.getByRole('region', { name: '내 붕어빵 가게' })).toContainText('실험실 · 실제 골드 아님');
   expect(calls).toEqual([]);
 });
 

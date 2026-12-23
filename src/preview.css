@@ -489,36 +489,6 @@
   border-radius: 50%;
 }
 
-.pg-claw {
-  background: linear-gradient(180deg, #e3f1fc 0%, #fff9ee 55%);
-}
-
-.pg-machine {
-  width: calc(100% - 32px);
-  margin: 0 auto;
-}
-.pg-machine {
-  border-radius: 32px;
-  background: #ffb9a6;
-  padding: 12px;
-  box-shadow: 0 10px 30px rgba(224, 100, 78, 0.18);
-}
-
-/* The rope overshoots on the way down; the arms snap shut with a spring. */
-
-@keyframes carry-wobble {
-  from {
-    rotate: -9deg;
-  }
-  to {
-    rotate: 9deg;
-  }
-}
-
-.pg-claw.won {
-  background: linear-gradient(180deg, #fff1c2 0%, #fff9ee 60%);
-}
-
 @keyframes pg-bob {
   0%,
   100% {

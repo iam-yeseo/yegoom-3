@@ -28,13 +28,13 @@ export function useArrival(root: RefObject<HTMLElement | null>, how: 'rise' | 'a
     if (!page || !how) return;
     const cover = page.querySelector('.eg-cover > img');
     if (how === 'turn') {
-      const info = page.querySelectorAll('.eg-cover-info > :not(.eg-actions)');
+      const info = page.querySelectorAll('.eg-cover-info > *');
       const list = [anim(cover, [{ opacity: 0, scale: '1.06' }, { opacity: 1, scale: '1' }], { dur: 420, fill: 'none' }),
         ...[...info].map(e => anim(e, [{ opacity: 0, translate: '14px 0' }, { opacity: 1, translate: '0 0' }], { dur: 300, fill: 'none' }))];
       return () => list.forEach(a => a?.cancel());
     }
     if (reduced()) { const a = anim(page, [{ opacity: 0 }, { opacity: 1 }], { dur: 200, fill: 'none' }); return () => a?.cancel(); }
-    const parts = page.querySelectorAll('.eg-season-head, .eg-cover-info > *, .eg-shelf, .eg-shelf + .eg-caption, .eg-guide'), from = how === 'rise' ? 170 : 0;
+    const parts = page.querySelectorAll('.eg-season-head, .eg-cover-info > *, .eg-shelf, .eg-shelf + .eg-caption, .eg-front .setting-list'), from = how === 'rise' ? 170 : 0;
     const list = [how === 'rise' && anim(page, [{ translate: '0 100%' }, { translate: '0 0' }], { dur: 420, fill: 'none' }),
       anim(cover, [{ scale: '1.16' }, { scale: '1' }], { dur: 900, delay: from, fill: 'backwards' }),
       ...[...parts].map((e, i) => anim(e, [{ opacity: 0, translate: '0 20px' }, { opacity: 1, translate: '0 0' }], { dur: 380, delay: from + 60 + i * 45, fill: 'backwards' }))];

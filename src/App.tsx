@@ -338,22 +338,14 @@ function Login({
   return (
     <div className="login-page">
       <div className="login-hero">
-        <span className="wordmark">
+        <h1 className="wordmark">
           예굼방 아케이드<span>3</span>
-        </span>
-        <span className="login-spark spark-one">✦</span>
-        <span className="login-spark spark-two">✦</span>
-        <div className="login-characters">
+        </h1>
+        <div className="login-characters" aria-hidden="true">
           <CharacterSprite username="min" state="idle" />
           <CharacterSprite username="yeseo" state="idle" />
           <CharacterSprite username="siwon" state="idle" />
         </div>
-        <h1>
-          어서 와,
-          <br />
-          우리의 작은 놀이터에.
-        </h1>
-        <p>함께 맞히고, 그리고, 웃는 하루.</p>
       </div>
       <form className="login-form" onSubmit={submit}>
         <label className="field-label">
@@ -384,13 +376,15 @@ function Login({
               required
               maxLength={128}
             />
-            <button
-              type="button"
-              onClick={() => setShow((v) => !v)}
-              aria-label={show ? "비밀번호 숨기기" : "비밀번호 보기"}
-            >
-              {show ? "숨김" : "보기"}
-            </button>
+            {password && (
+              <button
+                type="button"
+                onClick={() => setShow((v) => !v)}
+                aria-label={show ? "비밀번호 숨기기" : "비밀번호 보기"}
+              >
+                {show ? "숨김" : "보기"}
+              </button>
+            )}
           </span>
         </label>
         {error && (
@@ -406,10 +400,9 @@ function Login({
           type="button"
           onClick={() => navigate("/preview")}
         >
-          먼저 체험해 보기 <span aria-hidden="true">→</span>
+          먼저 체험해 보기
         </button>
       </form>
-      <p className="login-footer">우리끼리, 매일 조금 더 즐겁게.</p>
     </div>
   );
 }

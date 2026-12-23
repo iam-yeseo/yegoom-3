@@ -15,7 +15,7 @@ test('a guest is sold, praised, and sent back with one star', async ({ page }) =
   const known = async () => (await state(page, clearingApi)).run!.known;
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/escape/');
-  await page.locator('.eg-shelf').getByRole('button', { name: /^EP. 03 유품 정리 중입니다/ }).tap();
+  await page.locator('.eg-shelf').getByRole('button', { name: /^EP.03 유품 정리 중입니다/ }).tap();
   await button(page, '상자 열기').tap();
   await page.getByRole('textbox').fill('곰인형');
   await button(page, '시작하기').tap();
@@ -93,7 +93,7 @@ test('a guest is sold, praised, and sent back with one star', async ({ page }) =
 
 test('an episode is entered by its door, which a tap hurries along, and nobody speaks until it opens', async ({ page }) => {
   await page.goto('/escape/');
-  await page.locator('.eg-shelf').getByRole('button', { name: /^EP. 03/ }).tap();
+  await page.locator('.eg-shelf').getByRole('button', { name: /^EP.03/ }).tap();
   await button(page, '상자 열기').tap();
   await page.getByRole('textbox').fill('문지기');
   // The door is worth a short wait on a slow connection.
