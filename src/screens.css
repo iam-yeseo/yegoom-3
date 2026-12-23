@@ -54,7 +54,7 @@
 .tabbar {
   position: fixed;
   z-index: 10;
-  bottom: var(--tabbar-bottom);
+  bottom: calc(var(--column-gap) + var(--tabbar-bottom));
   /* Centered without a transform: a transformed fixed bar gets its own layer,
      which iOS home-screen apps can carry along with a page transition. */
   left: 0;
@@ -421,7 +421,7 @@
   position: fixed;
   z-index: 60;
   left: 50%;
-  bottom: max(calc(104px + env(safe-area-inset-bottom)), calc(var(--bottom-bar, 0px) + 14px));
+  bottom: max(calc(104px + var(--column-gap) + env(safe-area-inset-bottom)), calc(var(--bottom-bar, 0px) + 14px));
   translate: -50% 0;
   width: max-content;
   max-width: calc(100% - 32px);
@@ -441,7 +441,7 @@
   pointer-events: none;
 }
 /* In the top layer (see toast()): undo the popover defaults, keep the same place. */
-.fx-toast[popover] { inset: auto auto max(calc(104px + env(safe-area-inset-bottom)), calc(var(--bottom-bar, 0px) + 14px)) 50%; margin: 0; border: 0; overflow: visible; }
+.fx-toast[popover] { inset: auto auto max(calc(104px + var(--column-gap) + env(safe-area-inset-bottom)), calc(var(--bottom-bar, 0px) + 14px)) 50%; margin: 0; border: 0; overflow: visible; }
 .fx-toast-wrap {
   width: max-content;
   max-width: calc(100vw - 32px);
