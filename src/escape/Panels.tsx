@@ -23,7 +23,8 @@ export function Modal({ title, close, children, busy }: { title: string; close: 
   </dialog>;
 }
 
-export function FrontPage({ episode, choose, gameTitle, state, guest, onBack, settings, disabled, children }: {
+export function FrontPage({ episode, choose, gameTitle, state, guest, onBack, settings, disabled, preview, children }: {
+  preview?: () => void;
   episode: Episode; choose: (id: Episode) => void; gameTitle: string; state: EscapeState | null; guest: boolean; onBack?: () => void;
   settings: () => void; disabled: boolean; children: ReactNode;
 }) {
@@ -43,6 +44,11 @@ export function FrontPage({ episode, choose, gameTitle, state, guest, onBack, se
         </header>
       </div>
       <div className="screen-body">
+        {preview && <button type="button" className="card eg-preview" onClick={preview} disabled={disabled}>
+          <img src={art('c1-cover-thumb')} alt="" />
+          <span><small>운영자에게만 보여요</small><b>새 시즌 1편 미리 보기</b>모루 씨, 사망하셨습니다</span>
+          <i aria-hidden="true">›</i>
+        </button>}
         <div className="eg-season-head"><h2>시즌 1 <span>모루의 여행</span></h2>
           <span><Icon name="cup" size={20} />{episodes.filter(id=>state?.progress[id]?.best!=null).length} / 10</span>
         </div>

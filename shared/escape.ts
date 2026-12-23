@@ -35,6 +35,7 @@ export type EscapeAction =
   | { type: 'start'; name?: string; season?: 1 }
   | { type: 'operate'; station: string; moves: number[] }
   | { type: 'advice'; station: string }
+  | { type: 'show'; who: string; item: string }
   | { type: 'find'; clue: Clue }
   | { type: 'hint' }
   | { type: 'solve'; answer: string };
@@ -54,6 +55,8 @@ export interface EscapeState {
   top: EscapeScore[];
   best: { ms: number; rank: number } | null;
   canPlay: boolean;
+  /** This account may open the season that is still being built. */
+  preview?: boolean;
 }
 export const elapsed = (run: EscapeRun, now: number) => Math.max(0, (run.finished ?? now) - run.started);
 export const score = (run: EscapeRun, now: number) => elapsed(run, now) + run.hints * HINT_MS;

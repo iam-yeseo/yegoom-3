@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import type { CaseEpisode } from '../../shared/case';
 import type { Episode } from '../../shared/escape';
 import { soundFile } from './pictures';
 
-const tracks = { 1: 'night', 2: 'garden', 3: 'tide', 4: 'rail', 5:'sugar', 6:'coast', 7:'wind', 8:'tick', 9:'curtain', 10:'orbit' } as const;
-const extra = { 1: [], 2: ['drip'], 3: ['bell'], 4: ['punch'], 5:['drip'], 6:[], 7:['drip'], 8:['bell'], 9:['bell'], 10:['bell'] } as const;
+const tracks = { 1: 'night', 2: 'garden', 3: 'tide', 4: 'rail', 5:'sugar', 6:'coast', 7:'wind', 8:'tick', 9:'curtain', 10:'orbit', 101:'wake' } as const;
+const extra = { 1: [], 2: ['drip'], 3: ['bell'], 4: ['punch'], 5:['drip'], 6:[], 7:['drip'], 8:['bell'], 9:['bell'], 10:['bell'], 101:['chime','heels','blip'] } as const;
 const levels = { step: .24, tap: .32, turn: .55, paper: .56, unlock: .86, drawer: .65, door: .72,
-  pickup: .64, oops: .3, clear: .55, drip: .57, bell: .46, punch: .66, night: .22, garden: .24, tide: .21, rail: .21, sugar:.19, coast:.23, wind:.18, tick:.19, curtain:.2, orbit:.2, clack:.46, slide:.55, glint:.5 };
-export type Sound = Exclude<keyof typeof levels, typeof tracks[Episode]>;
+  pickup: .64, oops: .3, clear: .55, drip: .57, bell: .46, punch: .66, night: .22, garden: .24, tide: .21, rail: .21, sugar:.19, coast:.23, wind:.18, tick:.19, curtain:.2, orbit:.2, clack:.46, slide:.55, glint:.5, wake:.34, chime:.6, heels:.7, blip:.13 };
+export type Sound = Exclude<keyof typeof levels, typeof tracks[keyof typeof tracks]>;
 // The front page needs only its own clicks. The rest waits until a room is entered.
 const menu: Sound[] = ['tap', 'turn'];
 const common: Sound[] = ['step', 'tap', 'turn', 'paper', 'unlock', 'drawer', 'door', 'pickup', 'oops', 'clear', 'clack','slide','glint'];
@@ -22,7 +23,7 @@ function enabled(channel: Channel) {
 // One context and one set of decoded effects for the whole visit: changing episodes
 // only fetches the new track. Web Audio can overlap rapid clicks and unlock on the
 // very first gesture on iOS.
-export function useSounds(episode: Episode) {
+export function useSounds(episode: Episode | CaseEpisode) {
   const track = tracks[episode];
   const [prefs, setPrefs] = useState(() => ({ music: enabled('music'), effects: enabled('effects') }));
   const [active, setActive] = useState(false);
@@ -71,13 +72,13 @@ export function useSounds(episode: Episode) {
     return () => cancel.abort();
   }, [wanted, episode, track]);
 
-  function play(key: keyof typeof levels, rate = 1) {
+  function play(key: keyof typeof levels, rate = 1, volume = 1) {
     const ac = context.current, clip = clips.current.get(key);
     if (!ac || !clip || (key !== track && !prefs.effects)) return;
     const source = ac.createBufferSource(), gain = ac.createGain();
     source.buffer = clip;
     source.loop = key === track;
-    gain.gain.value = levels[key];
+    gain.gain.value = levels[key] * volume;
     source.playbackRate.value = key === 'step' ? .93 + Math.random() * .16 : rate;
     source.connect(gain).connect(ac.destination);
     source.start();

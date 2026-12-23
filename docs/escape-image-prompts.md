@@ -82,7 +82,7 @@ ElevenLabs 프로젝트 `sbsWKWajhCVk5913ZrVz`에서 생성한 음원 중 아래
 | slide.mp3 | `Rh7rdJ7Fk6na6vdQPKrm` | 밀고 옮기기 | 0.84 |
 | glint.mp3 | `GOL8TBmciLw6TyVZWlQZ` | 빛과 장치 완성 | 1.36 |
 
-## 새 시즌 1 시안 (2026-12-23 KST, 게임에는 아직 안 씀)
+## 새 시즌 1 시안 (2026-12-23 KST, 게임에는 쓰지 않음)
 
 기획서 `docs/plan-escape-season1.md`의 1편 지도와 인물 시안이다. 파일은 `docs/escape-concept/`에 있고 앱이 읽지 않는다. Magnific 무료 생성(자동 모델, 1k)으로 만들어 유료 크레딧은 쓰지 않았다. 프롬프트에 실제 이름과 게임 이름은 넣지 않았다.
 
@@ -91,6 +91,34 @@ ElevenLabs 프로젝트 `sbsWKWajhCVk5913ZrVz`에서 생성한 음원 중 아래
 - 첫 결과에는 사무실 출입구가 없고 벽시계에 바늘이 있었다. 그 두 곳과 신발장만 고치라고 다시 요청한 뒤, 달라진 네 구역만 첫 그림에 부드럽게 이어 붙였다. 다시 그린 그림을 통째로 쓰면 식탁과 영정이 사라지니 주의한다.
 - `rabbit.webp` `cat.webp` `raccoon.webp` `crane.webp`는 배달부 원화를 참고해 한 장에 넷을 세우고, 배경을 지운 뒤 나눴다. 두루미의 빨간 모자는 붉은 정수리를 잘못 그린 것인데 의전실 제모처럼 보여 그대로 뒀다.
 - `ep01-map.json`은 이 지도에서 걸을 수 있는 곳과 가구 앞뒤를 그림의 픽셀로 적은 좌표다. 그림을 바꾸면 함께 고친다.
+
+## 새 시즌 1 — 1편 그림과 소리 (2026-12-23 KST)
+
+위 시안 대신 게임에 넣은 그림이다. 사용자가 "기존 예굼방 톤에 맞추라"고 해서 캐릭터·지도·표지를 모두 다시 만들었다. ElevenLabs의 이미지 모델 `gpt-image-2.5-sunburst`(flow `fhqcQlDSHL3qib3hs1Kp`)에 지금 게임의 배달부 원화와 표지, 방 원화를 참고 이미지로 넣었다. 프롬프트에 실제 이름과 게임 이름은 넣지 않았다. 약 4,000크레딧을 썼다.
+
+| 파일(`public/escape/art`) | 생성 ID | 내용 |
+| --- | --- | --- |
+| `c1-ye`·`c1-si`·`c1-min`·`c1-goi` `0~2` | `AlsPc7OriePe9gnE0iVD` | 토끼·고양이·우파루파·두루미. 보통·당황·활짝 |
+| `c1-map` `c1-plan` | `IpR84TWXyBtXhOVVmqKi` | 2048×1536 평면도, 가방의 약도 |
+| `c1-portrait` `c1-book` `c1-radio` `c1-awards` | `ZcGP5ruxBJymGpw77tRP` | 가까이 보기 A |
+| `c1-soup` `c1-sofa` `c1-stairs` `c1-clock` | `NaOMYOfN0lYq4c6xqaox` | 가까이 보기 B. 시계는 바늘이 없고 게임이 그린다 |
+| `c1-fuse` `c1-door` `c1-letter` | `HYXFd8tDS7b1Nv9z2TWv` | 가까이 보기 C |
+| `c1-shoes` | `LgQPRuHPcQJp3yYW4kRp` | 신발장. 지도와 같은 신발이 되게 다시 만들었다 |
+| `c1-i-*` | `Aw14Vuaq7dTcVdstTwWs`, 장화 `lDzVey4UM6lHnJnUNJEm` | 가방 물건 |
+| `c1-cover` `c1-cover-thumb` | `T2HZsfF8fvKYqb2BWAOE` | 표지 |
+| `c1-open` `c1-butler` `c1-flee` `c1-cellar` | `Z3gpmJQJ2iDFmJTSlzSl` | 도입, 두루미 등장, 계단, 결말 |
+
+- 여러 장을 한 그림에 칸으로 나눠 만든 뒤 잘랐다. 인물과 물건은 투명 배경으로 받았다.
+- 지도를 바꾸면 `src/escape/house/ep01.ts`의 좌표를 함께 고친다. `tests/escape-case.test.ts`가 모든 자리까지 걸어갈 수 있는지 검사한다.
+
+소리는 Sound Effects(`eleven_text_to_sound_v3`)로 만들고 FFmpeg로 음량을 맞췄다.
+
+| 파일(`public/escape/audio`) | 생성 ID | 용도 |
+| --- | --- | --- |
+| `wake.mp3` | `p0Jv37Dfbt02i3JUtXUX` | 빈소 배경음, 18초 반복 |
+| `chime.mp3` | `1EnpoBoSZtreDtjqH21H` | 안내 방송 신호음 |
+| `heels.mp3` | `XoS2Zef5rAhVrXO0GNEF` | 고이 실장의 구두 소리 |
+| `blip.mp3` | `y72TL5eJBbgBEcBay4KI` | 대사가 찍히는 소리. 인물마다 높이를 바꾼다 |
 
 ## 적용
 

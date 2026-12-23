@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { episodes, type Adventure, type Episode, finalClueAvailable, formatClock, score, type Clue, type EscapeAction, type EscapeRun, type EscapeState, type Phase } from '../../shared/escape';
+import { episodes, type Adventure, type Episode, finalClueAvailable, type Clue, type EscapeAction, type EscapeRun, type EscapeState, type Phase } from '../../shared/escape';
 import { useSounds, type Sounds } from './audio';
 import { loadArt, usePictures } from './pictures';
 import { layouts, visited, saveKey, spotOf, tasks, workshopOpen, type RoomId, type Spot } from './model';
@@ -11,39 +11,22 @@ import { Explore, FieldNote } from './Adventure';
 import { catalog, scripts } from './episodes';
 import { Room } from './Room';
 import { WorkshopPlay } from './Workshop';
+import { ask, Refusal } from './request';
+import { Timer } from './Timer';
 import { scenes } from '../../shared/season';
 import { coverApp } from '../motion';
 import './escape.css';
 import './season.css';
+
+// The rebuilt season. Only those who may open it download it.
+const HouseGame = lazy(() => import('./house/HouseGame'));
 
 const titles = { intro: '첫 번째 밤', ranking: '시간 랭킹', settings: '설정', bag: '우편 가방', hint: '힌트',
   prize: '조사 완료', inspect: '', restart: '처음부터 시작할까?' };
 type Panel = keyof typeof titles;
 type Screen = 'home' | 'play' | 'end';
 
-// Drawn once a second, as the second turns. The result shows the exact time.
-function Timer({ run, offset }: { run: EscapeRun; offset: number }) {
-  const [shown, show] = useState(() => score(run, Date.now() + offset));
-  useEffect(() => {
-    let timer = 0;
-    const tick = () => {
-      const ms = score(run, Date.now() + offset);
-      show(ms);
-      timer = window.setTimeout(tick, 1000 - ms % 1000);
-    };
-    tick();
-    return () => clearTimeout(timer);
-  }, [run, offset]);
-  return <time className="eg-time"><Icon name="time" size={24} />{formatClock(shown)}</time>;
-}
-
 const sprites = Array.from({ length: 9 }, (_, i) => 'courier' + i);
-/** The server answered, and said no. */
-class Refusal extends Error {
-  constructor(message: string, readonly status: number, readonly code?: string) { super(message); }
-}
-/** A request that never answers must give the screen back, not freeze it. */
-const ANSWER_MS = 12_000;
 /** Staying on an episode this long starts fetching its room; flicking past does not. */
 const DWELL_MS = 900;
 function rememberRoom(id: string, room: RoomId, episode: Episode) {
@@ -60,7 +43,7 @@ function savedRoom(run: EscapeRun, episode: Episode): RoomId {
   try { if (sessionStorage.getItem(saveKey('room', episode)) === run.id + ':front') return 'front'; } catch { /* optional */ }
   return 'back';
 }
-interface Entry { account?: string; onBack?: () => void; gameTitle?: string; onAccountChanged?: () => void }
+export interface Entry { account?: string; onBack?: () => void; gameTitle?: string; onAccountChanged?: () => void }
 export default function EscapeGame(props: Entry) {
   const key = 'escape.last.' + (props.account ?? 'guest');
   const [episode, setEpisode] = useState<Episode>(() => {
@@ -71,13 +54,15 @@ export default function EscapeGame(props: Entry) {
     try { localStorage.setItem(key, String(id)); } catch { /* optional */ }
     setEpisode(id);
   }, [key]);
-  const sounds = useSounds(episode);
+  const [house, enter] = useState(false);
+  const sounds = useSounds(house ? 101 : episode);
+  if (house) return <Suspense fallback={null}><HouseGame {...props} sounds={sounds} onLeave={() => enter(false)} /></Suspense>;
   // Remount to cancel outstanding network requests and close sheets.
-  return <EpisodeGame key={episode} {...props} episode={episode} choose={choose} sounds={sounds} />;
+  return <EpisodeGame key={episode} {...props} episode={episode} choose={choose} sounds={sounds} openHouse={() => enter(true)} />;
 }
 
-function EpisodeGame({ account, onBack, onAccountChanged, gameTitle = '방탈출', episode, choose, sounds }: Entry & {
-  episode: Episode; choose: (id: Episode) => void; sounds: Sounds;
+function EpisodeGame({ account, onBack, onAccountChanged, gameTitle = '방탈출', episode, choose, sounds, openHouse }: Entry & {
+  episode: Episode; choose: (id: Episode) => void; sounds: Sounds; openHouse: () => void;
 }) {
   const guest = account === undefined;
   const chapter = catalog[episode];
@@ -124,21 +109,7 @@ function EpisodeGame({ account, onBack, onAccountChanged, gameTitle = '방탈출
     rememberRoom(id, r, episode); setRoom(r); sounds.play('door'); open(null);
   }
 
-  const request = useCallback(async (data?: object, signal?: AbortSignal) => {
-    const cancel = new AbortController(), stop = () => cancel.abort();
-    signal?.addEventListener('abort', stop);
-    const timer = setTimeout(stop, ANSWER_MS);
-    try {
-      const response = await fetch(endpoint, {
-        method: data ? 'POST' : 'GET', cache: 'no-store', signal: cancel.signal,
-        headers: { ...(account ? { 'X-Expected-User-Id': account } : {}), ...(data ? { 'Content-Type': 'application/json' } : {}) },
-        body: data ? JSON.stringify(data) : undefined,
-      });
-      const result = await response.json() as Partial<EscapeState> & { error?: { code?: string; message?: string } };
-      if (!response.ok) throw new Refusal(result.error?.message ?? '게임을 불러오지 못했어요.', response.status, result.error?.code);
-      return result as Pick<EscapeState, 'run' | 'now'> & Partial<EscapeState>;
-    } finally { clearTimeout(timer); signal?.removeEventListener('abort', stop); }
-  }, [account, endpoint]);
+  const request = useCallback((data?: object, signal?: AbortSignal) => ask(endpoint, account, data, signal), [account, endpoint]);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setError('');
@@ -263,7 +234,7 @@ function EpisodeGame({ account, onBack, onAccountChanged, gameTitle = '방탈출
     {screen === 'home' && !guest && !state && !error && episode !== 1
       ? <div className="eg-checking" role="status">진행 기록을 확인하고 있어요…</div>
       : screen === 'home' && <FrontPage episode={episode} choose={choose} gameTitle={gameTitle} guest={guest} state={state} onBack={onBack}
-      settings={() => open('settings')} disabled={busy || (!state && !error)}>
+      settings={() => open('settings')} disabled={busy || (!state && !error)} preview={state?.preview ? openHouse : undefined}>
       {!panel && failure}
       {!error && <div className="eg-actions">
         {state?.canPlay === false && <p>운영자는 랭킹만 확인할 수 있어요.</p>}

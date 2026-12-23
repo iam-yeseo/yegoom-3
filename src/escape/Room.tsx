@@ -6,8 +6,8 @@ import { art, hasArt, type Scene } from './pictures';
 type Target = {id:string;x:number;y:number;label:string;art:string;seen?:boolean;ready?:boolean};
 
 type Point = { x: number; y: number };
-type Facing = 'up' | 'down' | 'left' | 'right';
-type Pose = { direction: Facing; frame: number };
+export type Facing = 'up' | 'down' | 'left' | 'right';
+export type Pose = { direction: Facing; frame: number };
 const zero = { x: 0, y: 0 };
 const clamp = (n: number, low: number, high: number) => Math.min(Math.max(n, low), high);
 const offsets: Record<Facing, number> = { down: 0, right: 3, left: 3, up: 6 };
@@ -29,7 +29,7 @@ function spawn(room: RoomId, run: EscapeRun, episode: Episode) {
 }
 
 /** The walker. Its picture changes several times a second, so it is drawn apart from the room. */
-function Courier({ hero, turn }: { hero: Ref<HTMLDivElement>; turn: Ref<(pose: Pose) => void> }) {
+export function Courier({ hero, turn }: { hero: Ref<HTMLDivElement>; turn: Ref<(pose: Pose) => void> }) {
   const [pose, setPose] = useState<Pose>({ direction: 'down', frame: 0 });
   useImperativeHandle(turn, () => setPose, []);
   const standing = offsets[pose.direction], drawn = hasArt('courier' + (standing + pose.frame));

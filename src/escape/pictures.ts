@@ -3,8 +3,9 @@ import { useEffect, useReducer, useState } from 'react';
 // The version (vite.config.ts) changes with any file in public/escape, so phones may
 // keep these files without asking again, and never mix old art with a new release.
 const version = '?v=' + import.meta.env.VITE_ESCAPE_FILES;
-export const art = (name: string) => '/escape/art/' + name + '.webp' + version;
-export const soundFile = (name: string) => '/escape/audio/' + name + '.mp3' + version;
+const base = import.meta.env.BASE_URL + 'escape/';
+export const art = (name: string) => base + 'art/' + name + '.webp' + version;
+export const soundFile = (name: string) => base + 'audio/' + name + '.mp3' + version;
 
 const STALLED_MS = 30_000;
 const RETRY_AFTER_MS = [500, 2_000];

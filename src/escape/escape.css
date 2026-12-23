@@ -192,6 +192,14 @@ html:has(.eg) { overflow: hidden; scrollbar-gutter: auto; }
   .eg-bar { grid-template-columns: auto 1fr auto; gap: 6px; }
 }
 
+/* The way into the season under construction, for operators */
+.eg-preview { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px 10px 10px; text-align: left; background: #eee8fc; color: var(--text); }
+.eg-preview img { width: 78px; height: 58px; object-fit: cover; border-radius: 15px; }
+.eg-preview span { flex: 1; font-size: var(--fs-small); font-weight: 500; color: #6a5b86; }
+.eg-preview b { display: block; font-size: var(--fs-body); color: var(--text); }
+.eg-preview small { display: block; color: #7556c4; font-size: var(--fs-caption); line-height: 1.4; }
+.eg-preview i { font-style: normal; font-size: 24px; color: #7556c4; }
+
 /* Inspection, notebook and title-page sheets */
 .eg-modal {
   width: min(calc(100% - 32px), 400px); padding: 0; border: none; color: var(--text); background: var(--cream);
