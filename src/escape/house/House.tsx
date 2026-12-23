@@ -59,7 +59,7 @@ export function useHouse<Panel extends string>({ save, sounds, names: cast, entr
     const list = [lines].flat().map(line => ({ ...line }));
     setScript({ lines: list, done: () => setScript(null), ...more });
     const mood: Partial<Record<Guest, Face>> = {};
-    for (const l of list) if (l.who && l.who !== 'moru' && l.who !== 'goi') mood[l.who] = l.face ?? 0;
+    for (const l of list) if (l.who && l.who !== 'moru' && l.who !== 'oh') mood[l.who] = l.face ?? 0;
     setFaces(old => ({ ...old, ...mood }));
   };
   const quiet = () => { setScript(null); setFaces({}); };
@@ -85,6 +85,7 @@ export function useHouse<Panel extends string>({ save, sounds, names: cast, entr
     enter: (r: string) => { setRoom(r); visit(list => list.includes(r) ? list : [...list, r]); },
     count: (ids: string) => [...ids].filter(id => has(id)).length,
     face: (who: Guest, otherwise: Face = 0): Face => faces[who] ?? otherwise,
+    label: (who: Guest) => castName(who, cast),
     blocked: !!script || !!panel || save.busy || !!save.error || !scene.ready,
   };
 }
@@ -181,7 +182,7 @@ export function House<Panel extends string>({ g, stage, goal, menu, things, show
 function Plan<Panel extends string>({ g, children }: { g: Game<Panel>; children?: ReactNode }) {
   const { level, visited, room } = g, [w, h] = level.floor.size, at = g.walk.current?.at();
   const spot = ([x, y]: readonly [number, number]) => ({ left: x / w * 100 + '%', top: y / h * 100 + '%' });
-  return <div className={'hs-plan ' + level.art + 'floor'}><img src={art(level.art + 'plan')} alt="약도" />
+  return <div className={'hs-plan ' + level.art + 'floor'}><img src={art((level.painting ?? level.art) + 'plan')} alt="약도" />
     {level.rooms.map(r => <span key={r.id} className={r.id === room ? 'here' : visited.includes(r.id) ? '' : 'unseen'} style={spot(r.pin)}>{visited.includes(r.id) ? r.name : '?'}</span>)}
     {children}
     {at && <img className="hs-here" src={art('courier0')} alt="지금 있는 곳" style={spot(at)} />}</div>;

@@ -1,24 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { button, clearingApi, prologue, read, state, talk } from './escape-steps';
+import { ask, button, clearingApi, go, prologue, read, state, talk } from './escape-steps';
 
 // Episode 3: a house sold room by room, photos to compare, two full cheeks, and one star for oneself.
 test.use({ serviceWorkers: 'block', hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 test.setTimeout(180_000);
 
-/** Go up to something: either it speaks, or a sheet opens. */
-async function go(page: Page, name: string) {
-  const mark = page.locator(`.hs-mark[aria-label="${name}"]`);
-  await expect(mark).toBeEnabled();
-  await mark.evaluate(e => (e as HTMLElement).click());
-  await expect(page.locator('.hs-talk, .eg-modal[open]')).toBeVisible({ timeout: 20_000 });
-}
 const visit = async (page: Page, name: string) => { await go(page, name); await read(page); };
-async function ask(page: Page, text: string) {
-  const choice = page.locator('.hs-choices button', { hasText: text });
-  await choice.click();
-  await expect(choice).toHaveCount(0); // A choice the server answers stays until it has.
-  await read(page);
-}
 const press = (page: Page, sheet: string, ...names: string[]) => (async () => { for (const name of names) await page.locator(sheet).getByRole('button', { name }).tap(); })();
 
 test('a guest is sold, praised, and sent back with one star', async ({ page }) => {

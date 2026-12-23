@@ -2,6 +2,8 @@
 
 > **지금 게임이 쓰는 것은 아래 '새 시즌 1 — 1편 그림과 소리'부터다.** 그 앞의 절들은 2026-12-23에 게임에서 내린 지난 시즌(모루의 여행 열 편)의 생성 기록이다. 그 파일은 저장소에서 지웠고 깃 기록(`9e2c276` 이전)에 남아 있다. 지난 시즌에서 계속 쓰는 파일은 그림 `courier0~8`·`bag`·`cup`·`gear`·`hint`·`journal`·`lock`·`look`·`radio`·`star`·`time`, 소리 `step`·`tap`·`turn`·`paper`·`unlock`·`door`·`pickup`·`oops`·`clear`·`clack`·`glint`다.
 
+4~10편의 그림과 소리는 [escape-image-prompts-ep04-10.md](escape-image-prompts-ep04-10.md)에 따로 적었다.
+
 2026-12-21 KST에 방탈출용으로 직접 생성했다. 그림은 내장 이미지 생성 도구를, 효과음과 배경 루프는 ElevenLabs Sound Effects v2를 사용했다. 앱은 변환한 파일을 자체 제공한다. 런타임 키나 외부 미디어 주소는 필요 없다.
 
 ## 1편과 공통 그림
@@ -548,4 +550,4 @@ No characters, no text, no letters, no numbers, no barcode, the label is blank.
 - 저장은 `escape_episode_runs`·`escape_episode_bests`(`migrations/0062_escape_episodes.sql`)에 101번부터 한다. 새 편을 더해도 DB는 바꾸지 않는다. `0061_escape.sql`의 표는 지난 시즌 1편 것이라 새로 쓰지 않는다.
 - 로그인한 플레이어는 `/#/play/escape`에서 시작한다. 아케이드는 계정 ID, 공개 페이지 `/escape/`는 익명 쿠키로 구분한다. 게스트 닉네임은 공개 랭킹에만 표시한다. 쿠키를 지우거나 브라우저를 바꾸면 이전 게스트 기록과 연결되지 않는다.
 - 처음 열린 힌트마다 30초를 가산한다. 시계는 시작부터 마지막 행동까지 서버 시각으로 계산하고, 나가 있어도 멈추지 않는다. 편마다 가장 빠른 기록을 남기고 동점이면 먼저 완주한 순서로 정렬한다. 30일간 갱신되지 않은 진행 상태만 정리하고 최고 기록은 유지한다.
-- 검사: `npm test -- tests/escape.test.ts tests/escape-case.test.ts tests/escape-basement.test.ts tests/escape-clearing.test.ts tests/escape-public.test.ts`, `npm run build` 후 `npm run test:e2e -- tests/e2e/escape-server.spec.ts tests/e2e/escape-basement.spec.ts tests/e2e/escape-clearing.spec.ts tests/e2e/escape-loading.spec.ts tests/e2e/escape-phone.spec.ts`.
+- 검사: `npm test -- tests/escape.test.ts tests/escape-case.test.ts tests/escape-basement.test.ts tests/escape-clearing.test.ts tests/escape-season.test.ts tests/escape-rooms.test.ts tests/escape-public.test.ts`, `npm run build` 후 `npm run test:e2e -- tests/e2e/escape-server.spec.ts tests/e2e/escape-basement.spec.ts tests/e2e/escape-clearing.spec.ts tests/e2e/escape-season.spec.ts tests/e2e/escape-loading.spec.ts tests/e2e/escape-phone.spec.ts`.

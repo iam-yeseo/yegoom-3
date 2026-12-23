@@ -3,7 +3,7 @@ import { withName, type Guest } from '../../../shared/case';
 import { art, type Scene } from '../pictures';
 import type { Chief } from './chief';
 import { Courier, type Facing, type Pose } from './Courier';
-import { faceArt, type Level, type Place } from './level';
+import { faceArt, mapArt, type Level, type Place, type Prop } from './level';
 import { ground, inside, type Ground, type Point } from './walk';
 
 export interface Person { id: Guest; at: Point; face: 0 | 1 | 2; label: string }
@@ -19,7 +19,7 @@ const keys: Record<string, Point> = {
   ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
 };
 const clamp = (n: number, low: number, high: number) => Math.min(Math.max(n, low), high);
-const px = (n: number) => `calc(var(--k) * ${n}px)`;
+export const px = (n: number) => `calc(var(--k) * ${n}px)`;
 const facing = (dx: number, dy: number): Facing => Math.abs(dx) > Math.abs(dy) ? dx > 0 ? 'right' : 'left' : dy > 0 ? 'down' : 'up';
 
 /** Furniture drawn again over whoever stands behind it. Only its own small area becomes a layer. */
@@ -36,12 +36,19 @@ const Floor = memo(function Floor({ picture }: { picture: string }) {
   return <img className="hs-floor" src={art(picture)} alt="" draggable={false} />;
 });
 
-export function HouseMap({ id, level, scene, people, solid = true, mark, lit = {}, dawn = false, chief, night, blocked, lift, names, walk, step, heels, enter, visit, caught, children }: {
-  id: string; level: Level; scene: Scene; people: Person[]; /** Whether the friends are in the way. */ solid?: boolean;
+/** Small things left lying about, over the painting: the icon, the middle of its foot, and how wide it is. */
+export type Bit = [icon: string, x: number, y: number, wide: number];
+export const Bits = ({ list }: { list: (Bit | false)[] }) => <>{list.filter(b => !!b).map(([icon, x, y, wide]) =>
+  <img key={icon + x + y} className="hs-bit" src={art(icon)} alt="" style={{ left: px(x), top: px(y), width: px(wide) }} />)}</>;
+
+const nothing: Prop[] = [];
+export function HouseMap({ id, level, scene, people, props = nothing, solid = true, mark, lit = {}, dawn = false, chief, night, blocked, lift, focus, names, walk, step, heels, enter, visit, caught, lost, children }: {
+  id: string; level: Level; scene: Scene; people: Person[]; props?: Prop[]; /** Whether the friends are in the way. */ solid?: boolean;
   mark: (place: Place) => Mark; lit?: Partial<Record<string, boolean>>; dawn?: boolean;
   /** Goi, while he is about. */ chief: Chief | null; night?: Night;
-  blocked: boolean; lift: number; names: (text: string) => string; walk: Ref<Walk>;
+  blocked: boolean; lift: number; /** What to look at instead of the walker. */ focus?: Point | null; names: (text: string) => string; walk: Ref<Walk>;
   step: () => void; heels: (volume: number) => void; enter: (room: string) => void; visit: (place: Place) => void; caught: () => void;
+  /** There is no way to where a finger pointed. */ lost?: () => void;
   children?: ReactNode;
 }) {
   const { floor, rooms, places, dark, start, returned, tall } = level, [W, H] = floor.size;
@@ -54,8 +61,8 @@ export function HouseMap({ id, level, scene, people, solid = true, mark, lit = {
   const [room, setRoom] = useState(() => roomAt(...start));
   const stick = useRef<Point>([0, 0]), finger = useRef<number | null>(null);
   // Read by the frame loop, so a new dialogue or a new save never restarts it.
-  const now = useRef({ blocked, lift, chief, night, people, solid, pieces, places, step, heels, enter, visit, caught });
-  now.current = { blocked, lift, chief, night, people, solid, pieces, places, step, heels, enter, visit, caught };
+  const now = useRef({ blocked, lift, focus, chief, night, people, props, solid, pieces, places, step, heels, enter, visit, caught, lost });
+  now.current = { blocked, lift, focus, chief, night, people, props, solid, pieces, places, step, heels, enter, visit, caught, lost };
   const engine = useRef<{ wake: () => void; go: (to: Point, place?: Place) => void; put: (to: Point) => void; at: () => Point; world: (x: number, y: number) => Point; land: (g: Ground) => void; meet: () => void } | null>(null);
   useImperativeHandle(walk, () => ({ at: () => engine.current?.at() ?? start, put: to => engine.current?.put(to) }), []);
   const settled = people.map(p => p.at.join()).join(' ');
@@ -79,7 +86,7 @@ export function HouseMap({ id, level, scene, people, solid = true, mark, lit = {
     let beside: Place | null = null, here = '', dread = -1, says = '', fading = false;
     const gloom = veil.current?.getContext('2d') ?? null;
     gloom?.setTransform(NIGHT, 0, 0, NIGHT, 0, 0);
-    const depth = (foot: number) => 2 * [...now.current.pieces.map(p => p.foot), ...now.current.people.map(p => p.at[1])].filter(d => d <= foot).length + 1;
+    const depth = (foot: number) => 2 * [...now.current.pieces.map(p => p.foot), ...now.current.people.map(p => p.at[1]), ...now.current.props.map(p => p.foot)].filter(d => d <= foot).length + 1;
 
     const stand = (frame: number, direction = pose.direction) => {
       if (frame !== pose.frame || direction !== pose.direction) turn.current?.(pose = { direction, frame });
@@ -92,7 +99,7 @@ export function HouseMap({ id, level, scene, people, solid = true, mark, lit = {
       for (const p of now.current.places) {
         const person = p.who && now.current.people.find(who => who.id === p.who);
         const d = person ? Math.min(Math.hypot(person.at[0] - x, person.at[1] - y), !now.current.solid ? Infinity : Math.hypot(p.stand[0] - x, p.stand[1] - y))
-          : Math.hypot(p.stand[0] - x, p.stand[1] - y);
+          : Math.min(Math.hypot(p.stand[0] - x, p.stand[1] - y), p.also ? Math.hypot(p.also[0] - x, p.also[1] - y) : Infinity);
         if (d < best) { best = d; closest = p; }
       }
       if (closest !== beside) setNear(beside = closest);
@@ -101,10 +108,10 @@ export function HouseMap({ id, level, scene, people, solid = true, mark, lit = {
     }
     /** Returns whether the camera is still on its way. */
     function drawCamera(dt: number) {
-      const vw = w / k, vh = h / k, side = 24;
-      const tx = vw >= W + side * 2 ? (W - vw) / 2 : clamp(x - vw / 2, -side, W + side - vw);
+      const vw = w / k, vh = h / k, side = 24, [fx, fy] = now.current.focus ?? [x, y];
+      const tx = vw >= W + side * 2 ? (W - vw) / 2 : clamp(fx - vw / 2, -side, W + side - vw);
       const top = -pads[0]! / k, bottom = H + (pads[1]! + now.current.lift) / k;
-      const ty = vh >= bottom - top ? (top + bottom - vh) / 2 : clamp(y - 36 - vh * .47 + now.current.lift / k * (h > w ? .5 : .3), top, bottom - vh);
+      const ty = vh >= bottom - top ? (top + bottom - vh) / 2 : clamp(fy - 36 - vh * .47 + now.current.lift / k * (h > w ? .5 : .3), top, bottom - vh);
       const pull = placed ? 1 - Math.pow(.86, dt / 16) : 1;
       placed = true;
       cam.x += (tx - cam.x) * pull; cam.y += (ty - cam.y) * pull;
@@ -206,7 +213,7 @@ export function HouseMap({ id, level, scene, people, solid = true, mark, lit = {
     }
     engine.current = {
       wake, at: () => [x, y],
-      land: g => { land = g; drawHero(); },
+      land: g => { land = g; [x, y] = land.near([x, y]); drawHero(); },
       world: (cx, cy) => { const r = view.current!.getBoundingClientRect(); return [(cx - r.left) / k + cam.x, (cy - r.top) / k + cam.y]; },
       put: to => { [x, y] = to; path = []; goal = undefined; stand(0, 'down'); back(); save(); wake(); },
       meet: back,
@@ -215,6 +222,13 @@ export function HouseMap({ id, level, scene, people, solid = true, mark, lit = {
         if (place && (beside?.id === place.id || person && Math.hypot(person.at[0] - x, person.at[1] - y) < NEAR)) { path = []; greet(place); return; }
         if (person && !now.current.solid) to = [person.at[0] - 34, person.at[1]];
         path = land.route([x, y], to); goal = place; stuck = 0;
+        if (place?.also) {
+          // Whichever side can really be reached, and the nearer one if both can.
+          const far = (way: Point[], end: Point) => { const last = way[way.length - 1]; return !last || Math.hypot(last[0] - end[0], last[1] - end[1]) > 8 ? Infinity : way.reduce((sum, p, i) => { const from = i ? way[i - 1]! : [x, y]; return sum + Math.hypot(p[0] - from[0]!, p[1] - from[1]!); }, 0); };
+          const other = land.route([x, y], place.also), here = far(path, to), there = far(other, place.also);
+          if (there < here) path = other; else if (here === Infinity) path = [];
+        }
+        if (!path.length) now.current.lost?.();
         const end = path[path.length - 1];
         if (!place && end) {
           const ring = tap.current!;
@@ -243,7 +257,7 @@ export function HouseMap({ id, level, scene, people, solid = true, mark, lit = {
   }, [id]);
   useEffect(() => { engine.current?.land(ground(floor, solid ? people.map(p => p.at) : [])); engine.current?.wake(); }, [settled, solid, level]);
   useEffect(() => { engine.current?.meet(); engine.current?.wake(); }, [chief]);
-  useEffect(() => { engine.current?.wake(); }, [blocked, lift, scene.ready, night]);
+  useEffect(() => { engine.current?.wake(); }, [blocked, lift, focus?.join(), scene.ready, night]);
 
   function moveStick(e: PointerEvent<HTMLDivElement>) {
     if (e.pointerId !== finger.current) return;
@@ -257,7 +271,7 @@ export function HouseMap({ id, level, scene, people, solid = true, mark, lit = {
     if (e.pointerId !== finger.current) return;
     finger.current = null; stick.current = [0, 0]; knob.current!.style.transform = '';
   };
-  const feet = [...pieces.map(p => p.foot), ...people.map(p => p.at[1])];
+  const feet = [...pieces.map(p => p.foot), ...people.map(p => p.at[1]), ...props.map(p => p.foot)];
   const layer = (foot: number) => 2 * feet.filter(f => f < foot).length + 2;
   const unlit = (r: string) => !!dark[r] && !lit[r] && room !== r;
   const act = (place: Place) => { if (!blocked) engine.current?.go(place.stand, place); };
@@ -267,12 +281,13 @@ export function HouseMap({ id, level, scene, people, solid = true, mark, lit = {
       engine.current?.go(engine.current.world(e.clientX, e.clientY));
     }}>
       <div className="hs-world" ref={world} style={{ width: px(W), height: px(H) }}>
-        <Floor picture={level.art + 'map'} />
+        <Floor picture={mapArt(level)} />
         <div className="hs-edge" />
         {children}
         <div className="hs-tap" ref={tap} />
-        {pieces.map((p, i) => <div key={i} className="hs-front" style={{ ...p.style, backgroundImage: `url("${art(level.art + 'map')}")`, zIndex: layer(p.foot) }} />)}
-        {people.map(p => <div key={p.id} className={'hs-person ' + p.id} style={{ left: px(p.at[0]), top: px(p.at[1]), height: px(tall[p.id]!), zIndex: layer(p.at[1]) }}>
+        {pieces.map((p, i) => <div key={i} className="hs-front" style={{ ...p.style, backgroundImage: `url("${art(mapArt(level))}")`, zIndex: layer(p.foot) }} />)}
+        {props.map(p => <img key={p.id} className={'hs-prop ' + (p.look ?? '')} src={art(p.art)} alt="" draggable={false} style={{ left: px(p.x), top: px(p.foot - p.tall), width: px(p.wide), height: px(p.tall), zIndex: layer(p.foot) }} />)}
+        {people.map(p => <div key={p.id} className={'hs-person ' + (p.id === 'goi' ? 'calm' : p.id)} style={{ left: px(p.at[0]), top: px(p.at[1]), height: px(tall[p.id]!), zIndex: layer(p.at[1]) }}>
           <img src={art(faceArt(p.id, p.face))} alt="" /></div>)}
         {chief && <div ref={goi} className="hs-person goi" style={{ height: px(tall.goi!), marginTop: px(-tall.goi!) }}><img src={art('c1-goi2')} alt="고이 실장" /><span ref={murmur} className="hs-murmur" /></div>}
         <Courier hero={hero} turn={turn} />
@@ -288,8 +303,8 @@ export function HouseMap({ id, level, scene, people, solid = true, mark, lit = {
           const person = p.who && people.find(who => who.id === p.who), state = mark(p);
           const [mx, my] = person ? [person.at[0], person.at[1] - tall[person.id]! - 14] : p.mark;
           return <button key={p.id} type="button" tabIndex={-1} aria-label={names(p.name)} disabled={blocked}
-            className={`hs-mark ${state}${p === near ? ' near' : ''}${p.who ? ' talk' : ''}`} hidden={unlit(p.room) && !person}
-            style={{ left: px(mx), top: px(my) }} onClick={() => act(p)}><span>{p === near && !p.who ? <img src={art('look')} alt="" /> : p.who ? <i>…</i> : null}</span></button>;
+            className={`hs-mark ${state}${p === near ? ' near' : ''}${p.who || p.sign ? ' talk' : ''}${p.sign ? ' sign' : ''}`} hidden={unlit(p.room) && !person}
+            style={{ left: px(mx), top: px(my) }} onClick={() => act(p)}><span>{p.sign ? <i>{p.sign}</i> : p === near && !p.who ? <img src={art('look')} alt="" /> : p.who ? <i>…</i> : null}</span></button>;
         })}
       </div>
       <div className="hs-shade" /><div className="hs-fear" ref={fear} />
@@ -305,7 +320,7 @@ export function HouseMap({ id, level, scene, people, solid = true, mark, lit = {
       }} onPointerMove={moveStick} onLostPointerCapture={letGo} onPointerUp={letGo} onPointerCancel={letGo}><div ref={knob} /></div>
       <div className="eg-key-help"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 또는 바닥 누르기</div>
       <button type="button" className="eg-near" disabled={!near || blocked} onClick={() => near && act(near)}>
-        <img src={art(near?.who ? 'c1-i-letter' : 'look')} alt="" hidden={!!near?.who} />{near ? near.who ? withName(people.find(p => p.id === near.who)?.label ?? names(near.name)) + ' 이야기하기' : near.name + ' 살펴보기' : '가까이 가면 살펴볼 수 있어'}
+        <img src={art(near?.who ? 'c1-i-letter' : 'look')} alt="" hidden={!!near?.who || !!near?.sign} />{near ? near.who ? withName(people.find(p => p.id === near.who)?.label ?? names(near.name)) + ' 이야기하기' : near.name + (near.sign ? '' : ' 살펴보기') : '가까이 가면 살펴볼 수 있어'}
       </button>
     </div>
   </>;

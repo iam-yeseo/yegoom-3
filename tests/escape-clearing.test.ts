@@ -194,6 +194,6 @@ describe('episode 3, without a server', () => {
     const { outputFiles } = await build({ entryPoints: ['src/escape/EscapeGame.tsx'], bundle: true, write: false, format: 'esm', outdir: 'out', charset: 'utf8', loader: { '.css': 'empty' }, define: { 'import.meta.env': '{}' }, logLevel: 'silent' });
     const code = outputFiles.map(f => f.text).join('');
     expect(code).toContain('추억까지 깔끔하게'); // the bundle really holds this episode
-    for (const secret of ['분실 방지예요', '사후에 받으신 건', '발소리가 셋이던데요', '맞긴 다 맞네', '칼은 내가 챙길게', '칭찬을 많이 하자', '그거 내 우산인데', '반품 운임 2천 원', '통풍이 잘되겠다', '82그램']) expect(code.includes(secret), secret).toBe(false);
+    for (const secret of ['분실 방지예요', '사후에 받으신 건', '발소리가 셋이던데요', '맞긴 다 맞네', '그날 다른 약속 없음', '칭찬을 많이 하자', '그거 내 우산인데', '반품 운임 2천 원', '통풍이 잘되겠다', '82그램']) expect(code.includes(secret), secret).toBe(false);
   });
 });
