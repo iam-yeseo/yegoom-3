@@ -17,6 +17,22 @@
 
 ---
 
+## 2026-12-23 13:34 KST · Claude · claude/escape-ep03
+
+**바뀐 것**
+
+- 사용자가 정한 **브랜치 이름 규칙**을 `CLAUDE.md`에 적었다. Claude는 `claude/`로 시작하고 뒤에 작업 내용을 짧게 쓴다(예: `claude/escape-ep03`). Codex는 지금까지 해 온 대로 `codex/`를 쓴다.
+- 2편 PR 검사가 끊기지 않게 3편은 새 브랜치 `claude/escape-ep03`에서 만든다. 2편 브랜치 끝(`612b1c3`)에서 땄다.
+- 3편 이야기를 확정했다. 다락을 본 모루는 못 따지고 4편으로 넘어가고, 고이 실장은 도시락통만 사서 돌아간다. 기획서의 "초안" 표시를 바꿨다.
+
+**확인**
+
+- 문서만 바뀌어 테스트는 돌리지 않았다.
+
+**남은 일·주의**
+
+- PR #96이 머지되기 전에는 `claude/determined-planck-jj5pgg`에 푸시하지 않는다.
+
 ## 2026-12-23 13:30 KST · Claude · claude/determined-planck-jj5pgg
 
 **바뀐 것**
