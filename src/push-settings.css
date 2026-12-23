@@ -1,12 +1,9 @@
-.push-settings {
-  padding: 12px var(--card-pad) var(--card-pad);
-}
 .push-settings p:not(.form-message) {
   color: var(--muted);
   font-size: var(--fs-caption);
   line-height: 1.6;
 }
-.push-heading, .push-switch {
+.push-switch {
   display: flex;
   align-items: center;
   width: 100%;
@@ -18,23 +15,6 @@
   font-size: var(--fs-card-title);
   font-weight: 800;
 }
-.push-heading > span {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 13px;
-  background: #fff4cc;
-  color: #94700a;
-}
-.push-heading > svg {
-  margin-left: auto;
-  color: var(--muted);
-  transform: rotate(90deg);
-}
-.push-heading[aria-expanded="true"] > svg { transform: rotate(-90deg); }
-.push-settings > p { padding-left: 44px; }
-#push-panel { padding-top: 10px; }
 .push-device, .push-quiet {
   padding: 4px 14px 12px;
   border-radius: var(--radius-input);
@@ -151,5 +131,5 @@
   .push-hours input { padding-inline: 2px; font-size: var(--fs-small); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .push-heading > svg, .push-switch > span::after { transition: transform var(--dur-s) var(--ease-out); }
+  .push-switch > span::after { transition: transform var(--dur-s) var(--ease-out); }
 }

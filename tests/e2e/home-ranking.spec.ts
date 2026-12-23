@@ -104,8 +104,8 @@ test('the home rank chip covers every tie case and share competition ranks with 
         await page.locator('.rank-chip').click();
         await expect(page).toHaveURL(/#\/ranking$/);
         await expect(page.locator('.podium-name')).toHaveText(['시원', '예서', '민']);
-        await expect(page.locator('.podium-rank')).toHaveText(['1', '1', '3']);
-        await expect(page.locator('.daily-card .card-head span')).toHaveText('예서');
+        await expect(page.locator('.podium-rank')).toHaveText(['1위', '1위', '3위']);
+        await expect(page.locator('.daily-card .tab-card-head span')).toHaveText('예서');
         await capture(page, 'ranking', info);
       }
     });
@@ -185,8 +185,8 @@ test('morning and evening previews retain honorific sentences, plain ranking lab
     await capture(page, name, info);
     await navigate(page, '/preview/ranking');
     await expect(page.locator('.podium-name')).toHaveText(['yeseo', 'siwon', 'min']);
-    await expect(page.locator('.daily-card .card-head span')).toHaveText('yeseo');
-    await expect(page.locator('.last-week .list-row strong')).toHaveText(['siwon', 'yeseo', 'min']);
+    await expect(page.locator('.daily-card .tab-card-head span')).toHaveText('yeseo');
+    await expect(page.locator('.last-week .place-row strong')).toHaveText(['siwon', 'yeseo', 'min']);
   }
   expect(requests).toEqual([]);
 });

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ART_KEYS, defaultCharacter, isArtKey, type ArtKey } from "../../shared/characters";
-import { anim, useOnChange } from "../motion";
+import { anim, useCountUp, useOnChange } from "../motion";
 import "../profile-photo.css";
 import "../nickname-tags.css";
 import { honorific, plainName } from '../names';
@@ -442,6 +442,30 @@ export function CloseIcon({ size = 20 }: { size?: number }) {
 }
 /** The slot reserves the toolbar's space. Once content scrolls underneath
  * it the bar needs a solid background, even inside a short hero. */
+/** Whether the top of the page has scrolled past the element's place. */
+function useStuck(mark: { current: HTMLElement | null }) {
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    let frame = 0;
+    const measure = () => { frame = 0; const node = mark.current; if (node) setStuck(node.getBoundingClientRect().top < 0); };
+    const queue = () => { if (!frame) frame = requestAnimationFrame(measure); };
+    measure();
+    window.addEventListener("scroll", queue, { passive: true });
+    window.addEventListener("resize", queue);
+    return () => { cancelAnimationFrame(frame); window.removeEventListener("scroll", queue); window.removeEventListener("resize", queue); };
+  }, [mark]);
+  return stuck;
+}
+/** The title of a tab screen: no back arrow, since the tab bar is always there.
+ * It lets the page's own colour through until the page scrolls under it. */
+export function TabHeader({ title, gold }: { title: string; gold: number }) {
+  const mark = useRef<HTMLElement>(null);
+  const stuck = useStuck(mark);
+  return <>
+    <i ref={mark} className="tab-header-mark" aria-hidden="true" />
+    <header className={`tab-header${stuck ? " is-stuck" : ""}`}><h1>{title}</h1><Gold value={useCountUp(gold)} /></header>
+  </>;
+}
 export function Toolbar({
   title,
   onBack,
@@ -454,16 +478,7 @@ export function Toolbar({
   right?: ReactNode;
 }) {
   const slot = useRef<HTMLDivElement>(null);
-  const [stuck, setStuck] = useState(false);
-  useEffect(() => {
-    let frame = 0;
-    const measure = () => { frame = 0; const node = slot.current; if (node) setStuck(node.getBoundingClientRect().top < 0); };
-    const queue = () => { if (!frame) frame = requestAnimationFrame(measure); };
-    measure();
-    window.addEventListener("scroll", queue, { passive: true });
-    window.addEventListener("resize", queue);
-    return () => { cancelAnimationFrame(frame); window.removeEventListener("scroll", queue); window.removeEventListener("resize", queue); };
-  }, []);
+  const stuck = useStuck(slot);
   return (
     <div className="game-toolbar-slot" ref={slot}>
       <header className={`game-toolbar${stuck ? " is-stuck" : ""}`}>

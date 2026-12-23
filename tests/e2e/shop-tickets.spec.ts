@@ -34,7 +34,7 @@ test('lotto 이용권 can be used again and again on the same screen, today\'s f
   const held = before.inventory.lottoTickets + before.dailyFree.lotto;
   expect(before.dailyFree.lotto).toBe(DAILY_FREE.lotto);
   await page.goto('/#/shop');
-  await expect(page.locator('.inventory-card p').filter({ hasText: '데일리 로또 이용권' }).locator('strong')).toHaveText(`${held}장`);
+  await expect(page.locator('.shop-item').filter({ hasText: '데일리 로또' })).toContainText(`보유 ${held}장`);
   await page.goto('/#/shop/lotto');
   // One payment button, pinned to the bottom of the screen: 이용권 while any is held.
   const actions = page.locator('body > .shop-buy-bar .shop-purchase-actions');

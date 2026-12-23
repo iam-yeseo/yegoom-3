@@ -26,7 +26,6 @@ test('preview market lists fifteen stocks, trades with fees and shows dated news
   await page.goto('/#/preview/games');
   const tile = page.getByRole('button').filter({ hasText: '주식 시장' });
   await expect(tile).toContainText('장 열림');
-  await expect(tile).toContainText('내 손익');
   await tile.click();
   await expect(page).toHaveURL(/#\/preview\/stock$/);
   const rows = page.getByRole('region', { name: '종목' }).getByRole('button');

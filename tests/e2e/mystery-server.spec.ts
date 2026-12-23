@@ -46,7 +46,7 @@ test('예굼탐정단 signed in: the run is kept by the server and picked up on 
   const errors: string[] = [];
   phone.on('pageerror', error => errors.push(error.message));
   await phone.goto('/#/games');
-  await phone.locator('.solo-tile', { hasText: '예굼탐정단' }).click();
+  await phone.locator('.home-tile', { hasText: '탐정단' }).click();
   await expect(phone).toHaveURL(/#\/play\/mystery$/);
   await expect(phone.locator('.mystery-episode')).toHaveCount(18);
   await begin(phone, ROUTE);

@@ -357,7 +357,6 @@ test('a real administrator switches a game off at once: players see it resting a
     await navigate(player, '/games');
     const row = player.locator('.game-row').filter({ hasText: '빙고' });
     await expect(row).toContainText('쉬는 중');
-    await expect(row).toContainText('잠시 쉬는 중이에요');
     await row.click();
     await expect(player.getByRole('heading', { name: '잠시 쉬어 가는 중이에요', exact: true })).toBeVisible();
     await expect(player.locator('.bingo-page, .bingo')).toHaveCount(0);

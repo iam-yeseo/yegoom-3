@@ -43,11 +43,11 @@ test('preview draws a tag, wears it and shows it before the nickname without API
   const apiCalls: string[] = [];
   page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) apiCalls.push(request.url()); });
   await page.goto('/#/preview/shop');
-  const tile = page.locator('.shop-tile').filter({ hasText: '별명 태그 뽑기' });
+  const tile = page.locator('.shop-item').filter({ hasText: '별명 태그' });
   await expect(tile).toContainText('1회 300G');
   await expect(tile).toContainText('나를 가장 잘 나타내는 그 한 단어');
   // Every player was granted five draw tickets, plus today's three: one 뽑기권 count.
-  await expect(tile).toContainText('뽑기권 8장');
+  await expect(tile).toContainText('보유 8장');
   await tile.click();
   await expect(page.locator('h1').first()).toHaveText('별명 태그 뽑기');
   await expect(page.locator('.tag-shop-odds')).toContainText('S등급');
@@ -75,17 +75,14 @@ test('preview draws a tag, wears it and shows it before the nickname without API
   await expect(page.locator('.ranking-preview-row').filter({ hasText: 'yeseo' }).locator('.nick-tag')).toHaveText(text);
   await capture(page, 'preview-home', info);
   await navigate(page, '/preview/profile');
-  // 내 정보 only shows the tag worn now; wearing and removing live in the inventory.
-  const collection = page.locator('section[aria-label="내 별명 태그"]');
-  await expect(collection.locator('.nick-tag')).toHaveText(text);
-  await expect(collection.getByRole('button')).toHaveCount(0);
-  await expect(collection).toContainText('모은 태그 1개');
-  await collection.scrollIntoViewIfNeeded();
+  // 내 정보 shows the worn tag by the name; wearing and removing live in the inventory.
+  const worn = page.locator('.profile-summary h1 .nick-tag');
+  await expect(worn).toHaveText(text);
+  const inventoryRow = page.locator('section[aria-label="내 별명 태그"]').getByRole('button', { name: '별명 태그 인벤토리 1개', exact: true });
+  await inventoryRow.scrollIntoViewIfNeeded();
   await capture(page, 'preview-profile', info);
   await page.setViewportSize({ width: 390, height: 900 });
-  const inventoryLink = collection.getByRole('link', { name: '별명 태그 인벤토리 열기', exact: true });
-  await expect(inventoryLink).toHaveAttribute('href', '#/preview/shop/tag/inventory');
-  await inventoryLink.click();
+  await inventoryRow.click();
   await expect(page).toHaveURL(/#\/preview\/shop\/tag\/inventory$/);
   await expect(page.getByRole('tab', { name: '인벤토리 1', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('tab', { name: '뽑기', exact: true })).toHaveAttribute('aria-selected', 'false');
@@ -127,8 +124,7 @@ test('preview draws a tag, wears it and shows it before the nickname without API
   await navigate(page, '/preview');
   await expect(page.locator('.room-name .nick-tag')).toHaveCount(0);
   await navigate(page, '/preview/profile');
-  await expect(collection.locator('.nick-tag')).toHaveCount(0);
-  await expect(collection).toContainText('지금은 별명 태그를 달고 있지 않아요.');
+  await expect(worn).toHaveCount(0);
   // A tag that is not worn can be thrown away from its sheet.
   await navigate(page, '/preview/shop/tag/inventory');
   await owned.click();
@@ -179,10 +175,7 @@ test('a signed-in player draws and wears a tag that other players then see', asy
   await navigate(page, '/profile');
   await expect(page.locator('.profile-summary h1 .nick-tag')).toHaveText(text);
   // 내 정보 links to the inventory, where the worn tag is the pressed one.
-  const collection = page.locator('section[aria-label="내 별명 태그"]');
-  await expect(collection.locator('.nick-tag')).toHaveText(text);
-  await expect(collection.getByRole('link', { name: '별명 태그 인벤토리 열기', exact: true })).toHaveAttribute('href', '#/shop/tag/inventory');
-  await collection.getByRole('link', { name: '별명 태그 인벤토리 열기', exact: true }).click();
+  await page.getByRole('button', { name: /^별명 태그 인벤토리 \d+개$/ }).click();
   await expect(page).toHaveURL(/#\/shop\/tag\/inventory$/);
   await expect(page.getByRole('tab', { name: /^인벤토리 \d+$/ })).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('section[aria-label="지금 내 별명"] .nick-tag')).toHaveText(text);
@@ -196,8 +189,8 @@ test('a signed-in player draws and wears a tag that other players then see', asy
     await viewer.goto('/');
     await expect(viewer.locator('.ranking-preview-row').filter({ hasText: text }).locator('.nick-tag')).toHaveText(text);
     await navigate(viewer, '/ranking');
-    await expect(viewer.locator('.ranking-table .nick-tag').filter({ hasText: text })).toHaveCount(1);
-    // The podium shows the tag too, above the nickname and below the photo.
+    await expect(viewer.locator('.podium .nick-tag').filter({ hasText: text })).toHaveCount(1);
+    // The podium shows the tag too above the nickname.
     const place = viewer.locator('.podium-place').filter({ hasText: 'yeseo' });
     await expect(place.locator('.podium-name .nick-tag')).toHaveText(text);
     await expect(place.locator('.podium-name')).toContainText('yeseo');

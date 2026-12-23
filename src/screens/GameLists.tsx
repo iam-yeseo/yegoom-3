@@ -1,7 +1,7 @@
 import { switchGameName } from "../../shared/game-switches";
 import type { YachtSummary } from "../../shared/yacht";
 import { vaultClosingTime, type VaultSummary } from "../../shared/vault";
-import { useRef, type ReactNode } from "react";
+import { useRef } from "react";
 import { CATCHMIND_RULES, KUJI_RULES, YACHT_RULES } from "../../shared/balance";
 import { usePlayClosed } from "../play-window";
 import { formatTime, formatTimeSeconds } from "../format";
@@ -11,32 +11,30 @@ import type { ArcadeSummary, BingoSummary, CatchmindSummary, ToiletSummary, Claw
 import { santaTileText, useSantaPhase } from "../santa/summary";
 import { SUBWAY_ART } from "../subway/art";
 import { subwayTileText } from "../subway/summary";
-import type { StockHomeSummary } from "../../shared/stock-types";
-import { STOCKS } from "../../shared/stocks";
-import { SectionTitle, art, artSrc, honorific, useDisplayNameLookup, type ArtKey } from "../components/UI";
-import { kstDateText, kstParts } from "../sample";
+import { art, artSrc, honorific, type ArtKey } from "../components/UI";
+import { kstParts } from "../sample";
 import { flip, useOnChange } from "../motion";
 import { chapters } from "../../shared/season";
 import { art as escapeArt } from "../escape/pictures";
-import type { HomeData } from "./Home";
 
 /** Every game with its picture and state: one row each on the 게임 tab and in
  * the operator's list. Home takes its icons from the same rows. */
 type Go = (path: string) => void;
 
 const chips = {
-  recruiting: ["모집 중", "#FFE6DF", "#C9533E"],
-  entered: ["참여 완료", "#E3F6EE", "#2E8C6E"],
-  avail: ["예측 가능", "#E3F6EE", "#2E8C6E"],
-  closed: ["마감", "#F3EEE8", "#8A8190"],
-  done: ["결과 공개", "#FFF1C7", "#94700A"],
-  try: ["도전 가능", "#E3F6EE", "#2E8C6E"],
-  open: ["진행 중", "#E3F1FC", "#3B7FB3"],
+  recruiting: ["모집 중", "#FFE6DF", "#B5432F"],
+  entered: ["참여 완료", "#E3F6EE", "#256F55"],
+  avail: ["예측 가능", "#E3F6EE", "#256F55"],
+  closed: ["마감", "#F3EEE8", "#6B6272"],
+  done: ["결과 공개", "#FFF4CC", "#7A5A00"],
+  try: ["도전 가능", "#E3F6EE", "#256F55"],
+  turn: ["내 차례", "#E3F6EE", "#256F55"],
+  open: ["진행 중", "#E3F1FC", "#2F6A99"],
   host: ["출제", "#EEE8FC", "#7556C4"],
-  waiting: ["새 판 대기", "#F3EEE8", "#8A8190"],
-  off: ["오늘은 쉬어요", "#F3EEE8", "#8A8190"],
-  rest: ["휴무", "#F3EEE8", "#8A8190"],
-  paused: ["쉬는 중", "#F3EEE8", "#8A8190"],
+  waiting: ["새 판 대기", "#F3EEE8", "#6B6272"],
+  off: ["오늘은 쉬어요", "#F3EEE8", "#6B6272"],
+  rest: ["휴무", "#F3EEE8", "#6B6272"],
+  paused: ["쉬는 중", "#F3EEE8", "#6B6272"],
 } as const;
 export type ChipKind = keyof typeof chips;
 export const chipStyle = (kind: ChipKind) => chips[kind];
@@ -58,15 +56,10 @@ const icons: Record<GameState["id"], ArtKey> = {
 
 export const isEvening = () => kstParts().hour >= 18;
 
-function left(deadline: string, roundDate: string) {
-  const at = /^\d{2}:\d{2}:\d{2}$/.test(deadline)
-    ? Date.parse(`${roundDate}T${deadline}+09:00`)
-    : Date.parse(deadline);
-  const minutes = Math.max(0, Math.floor((at - Date.now()) / 60_000));
-  const h = Math.floor(minutes / 60);
-  return h ? `${h}시간 ${minutes % 60}분 남음` : `${minutes}분 남음`;
-}
-function predictionRow(game: GameState, me: string): GameRow {
+/** Who today's answer is about, asked the way the game is played. */
+const question = (id: GameState["id"], who: string) =>
+  id === "wake" ? `${who}은 몇 시에 일어날까?` : id === "offwork" ? `${who}은 몇 시에 퇴근할까?` : `${who}의 행운 점수는 몇 점일까?`;
+function predictionRow(game: GameState, me: string, displayNameOf: DisplayNameLookup): GameRow {
   const unit = (value: string | null) =>
     value === null ? "" : game.id === "luck" ? `${value}점` : formatTimeSeconds(value);
   const row = {
@@ -115,7 +108,7 @@ function predictionRow(game: GameState, me: string): GameRow {
       ? `내 예측 ${unit(game.prediction)}`
       : game.id === "luck" && game.hint
         ? `힌트 「${game.hint.split(/[.。]/)[0]}」`
-        : left(game.rules.deadline, game.roundDate),
+        : question(game.id, honorific(displayNameOf(game.authorUsername, game.authorDisplayName))),
     right: formatTime(game.rules.deadline),
   };
 }
@@ -125,7 +118,7 @@ type DisplayNameLookup = (username: string, fallback?: string) => string;
 function catchmindRow(game: CatchmindSummary, me: string, displayNameOf: DisplayNameLookup): GameRow {
   const row = { path: "/play/catchmind", name: "캐치마인드", icon: "bread" as const, right: "" };
   if (game.status === "idle") return {
-    ...row, chip: "try", sub: game.turn ? `${honorific(displayNameOf(game.turn.username, game.turn.displayName))}의 그리기 차례` : "먼저 그리기를 맡아 보세요",
+    ...row, chip: game.turn?.username === me ? "turn" : "try", sub: game.turn?.username === me ? "내가 그릴 차례" : game.turn ? `${honorific(displayNameOf(game.turn.username, game.turn.displayName))}의 그리기 차례` : "먼저 그리기를 맡아 보세요",
   };
   const drawer = honorific(game.drawer ? displayNameOf(game.drawer.username, game.drawer.displayName) : "출제자");
   const mine = game.drawer?.username === me;
@@ -165,7 +158,7 @@ export function bingoRow(game: BingoSummary, me: string, displayNameOf: DisplayN
   if (game.status === "filling") return { ...row, chip: game.joined ? "open" : "try", sub: `「${game.topic}」 · ${game.joined ? `판 제출 완료 · ${game.players}명 참여` : "빙고판을 채워 주세요"}` };
   if (game.status === "playing") {
     const mine = game.turn?.username === me;
-    return { ...row, chip: mine ? "try" : "open", sub: `「${game.topic}」 · ${mine ? "내가 단어를 지울 차례" : `${who(game.turn)} 차례`}` };
+    return { ...row, chip: mine ? "turn" : "open", sub: `「${game.topic}」 · ${mine ? "내가 단어를 지울 차례" : `${who(game.turn)} 차례`}` };
   }
   const next = game.leader ? (game.leader.username === me ? "내가 다음 리더예요" : `다음 리더 ${who(game.leader)}`) : "첫 판을 열어 보세요";
   if (game.status === "ended") return { ...row, chip: game.leader?.username === me ? "host" : "done", sub: `「${game.topic}」 ${game.winner?.username === me ? "내가 1등" : `${who(game.winner)} 1등`} · ${next}` };
@@ -181,7 +174,7 @@ export function yachtRow(game: YachtSummary, me: string, displayNameOf: DisplayN
   const who = (player: YachtSummary["turn"]) => player ? honorific(displayNameOf(player.username, player.displayName)) : "친구";
   const text = game.controller?.id === game.turn?.id ? `${mine ? "내" : who(game.turn)} 차례`
     : mine ? `${who(game.turn)} 대신 굴리는 중` : `${who(game.controller)}이 대신 굴리는 중`;
-  return { ...row, chip: mine ? "try" : "open", sub: `${game.round}라운드 · ${text}` };
+  return { ...row, chip: mine ? "turn" : "open", sub: `${game.round}라운드 · ${text}` };
 }
 /** The 변기 폭파 row: whose turn it is in this half day's round, or how it ended. */
 export function toiletRow(game: ToiletSummary, me: string, displayNameOf: DisplayNameLookup): GameRow {
@@ -196,11 +189,11 @@ export function toiletRow(game: ToiletSummary, me: string, displayNameOf: Displa
   if (game.status === "void") return { ...row, chip: "waiting", sub: `${game.label} 판은 무효예요` };
   const mine = game.turn?.username === me;
   const turn = mine ? "내가 볼일 볼 차례 · " : game.turn ? `${who(game.turn)} 차례 · ` : "";
-  return { ...row, chip: mine ? "try" : "open", sub: `${game.label} 판 · ${turn}수위 ${game.pushes}/${game.slots}` };
+  return { ...row, chip: mine ? "turn" : "open", sub: `${game.label} 판 · ${turn}수위 ${game.pushes}/${game.slots}` };
 }
 export function gameRows(games: GameState[], me: string, catchmind: CatchmindSummary, kuji: KujiSummary | null, displayNameOf: DisplayNameLookup = (username, fallback) => fallback ?? username, bingo?: BingoSummary, toilet?: ToiletSummary, vault?: VaultSummary, gamesOff: readonly string[] = [], yacht?: YachtSummary): GameRow[] {
   const rows: GameRow[] = [
-    ...games.map((game) => predictionRow(game, me)),
+    ...games.map((game) => predictionRow(game, me, displayNameOf)),
     catchmindRow(catchmind, me, displayNameOf),
     ...(vault ? [vaultRow(vault)] : []),
     ...(bingo ? [bingoRow(bingo, me, displayNameOf)] : []),
@@ -219,33 +212,13 @@ export function gameRows(games: GameState[], me: string, catchmind: CatchmindSum
   return rows.map(row => gamesOff.includes(row.path.replace("/play/", "")) ? { ...row, chip: "paused", sub: PAUSED_TEXT, right: "" } : row);
 }
 
-export function TodayGames({ data, go }: { data: HomeData; go: Go }) {
-  const displayNameOf = useDisplayNameLookup();
-  const rows = gameRows(data.games, data.username, data.catchmind, data.kuji, displayNameOf, data.bingo, data.toilet, data.vault, data.gamesOff, data.yacht);
-  // Catchmind rounds can span several days; their result is not today's total.
-  const earned = data.games.reduce(
-    (sum, game) => sum + (game.phase === "revealed" ? game.results.find(result => result.username === data.username)?.score ?? 0 : 0),
-    0,
-  );
-  return (
-    <>
-      <SectionTitle
-        title="오늘의 게임"
-        right={isEvening() ? `오늘 +${earned}점` : kstDateText()}
-      />
-      {rows.map((row) => (
-        <GameRowButton key={row.path} row={row} go={go} />
-      ))}
-    </>
-  );
-}
 /** A game row whose status chip flips when its state changes. */
-function GameRowButton({ row, go }: { row: GameRow; go: Go }) {
+export function GameRowButton({ row, go }: { row: GameRow; go: Go }) {
   const [label, bg, fg] = chips[row.chip];
   const chip = useRef<HTMLSpanElement>(null);
   useOnChange(label, () => flip(chip.current));
   return (
-          <button className="card game-row" onClick={() => go(row.path)}>
+          <button type="button" className="card game-row" onClick={() => go(row.path)}>
             <span className="game-row-icon" style={{ background: row.image?.tint ?? art[row.icon].tint }}>
               <img className="character" src={row.image?.src ?? artSrc(row.icon)} alt=""
                 onError={event => { const fallback = artSrc(row.icon); if (row.image && !event.currentTarget.src.endsWith(fallback)) event.currentTarget.src = fallback; }} />
@@ -309,129 +282,4 @@ export function useSoloRows({ claw, freethrow, santa, subway, arcade, mystery = 
     { id: "yacht-single", name: "야추다이스 싱글", icon: "axolotl" as const, image: YACHT_IMAGE, sub: yachtSingleTileText(claw.isAdmin) },
   ];
   return rows.map(row => ({ path: `/play/${row.id}`, ...row, sub: gamesOff.includes(row.id) ? PAUSED_TEXT : row.sub }));
-}
-export function SoloGames({ go, claw, freethrow, santa, subway, arcade, stock, mystery = false, gamesOff = [] }: { go: Go; gamesOff?: readonly string[]; claw: ClawSummary; freethrow: FreeThrowSummary; santa: SantaSummary; subway: SubwaySummary; arcade: { curling: ArcadeSummary; penalty: ArcadeSummary }; stock: StockHomeSummary | null;
-  /** Shows the 예굼탐정단 prototype tile (the preview, or once FEATURES.mystery is on). */
-  mystery?: boolean }) {
-  const nextGrant = formatTime(new Date(claw.nextGrantAt).toISOString());
-  const santaPhase = useSantaPhase(santa.serverNow);
-  const recap = santaPhase === "recap";
-  const closed = usePlayClosed();
-  const open = !!stock?.open;
-  const pnl = stock ? stock.value - stock.cost : 0;
-  const pnlText = `${pnl > 0 ? "+" : pnl < 0 ? "−" : ""}${Math.abs(pnl).toLocaleString("ko-KR")}G`;
-  const tile = (game: string) => `card solo-tile${gamesOff.includes(game) ? " paused" : ""}`;
-  const line = (game: string, text: ReactNode) => gamesOff.includes(game) ? PAUSED_TEXT : text;
-  return (
-    <>
-      <SectionTitle title="혼자 하기" />
-      <div className="tile-grid">
-        <button className={`${tile("bungeo")} bungeo-tile`} onClick={() => go("/play/bungeo")}>
-          <span className="solo-icon" style={{ background: "#FFECCB" }}>
-            <img className="character" src="/bungeo/icon.webp" alt="" />
-          </span>
-          <span className="solo-text">
-            <strong>붕어빵 타이쿤</strong>
-            <small>{line("bungeo", closed ? "오늘 영업 마감" : "최대 5분 · 보상 없음")}</small>
-          </span>
-          <span className="bungeo-tile-badge lavender">실험실</span>
-        </button>
-        {santaPhase !== "ended" && (santaPhase === "play" || !santa.isAdmin) && <button className={`${tile("santa")} santa-tile`} onClick={() => go("/play/santa")}>
-          <span className="solo-icon" style={{ background: "#FFE3DE" }}>
-            <img className="character" src={recap ? "/santa/result.webp" : "/santa/tile.webp"} alt="" />
-          </span>
-          <span className="solo-text">
-            <strong>{recap ? "나의 크리스마스 결산" : "산타 선물 배달"}</strong>
-            <small>{line("santa", santaTileText(santa, santaPhase))}</small>
-          </span>
-          {(recap || (santaPhase === "play" && santa.available)) && !gamesOff.includes("santa") && <span className="santa-tile-badge">{recap ? "결산" : "이벤트"}</span>}
-        </button>}
-        <button className={tile("subway")} onClick={() => go("/play/subway")}>
-          <span className="solo-icon" style={{ background: "#DCE9F7" }}>
-            {SUBWAY_ART.tile && <img className="character" src={SUBWAY_ART.tile} alt="" />}
-          </span>
-          <span className="solo-text">
-            <strong>초속 0cm</strong>
-            <small>{line("subway", subwayTileText(subway))}</small>
-          </span>
-        </button>
-        <button className={tile(escapeTile.id)} onClick={() => go("/play/escape")}>
-          <span className="solo-icon" style={{ background: escapeTile.image.tint }}>
-            <img className="character" src={escapeTile.image.src} alt="" />
-          </span>
-          <span className="solo-text">
-            <strong>{escapeTile.name}</strong>
-            <small>{line(escapeTile.id, escapeTile.sub)}</small>
-          </span>
-        </button>
-        {mystery && <button className={tile("mystery")} onClick={() => go("/play/mystery")}>
-          <span className="solo-icon" style={{ background: "#F6E7CB" }}>
-            <img className="character" src="/mystery/tile.webp" alt="" />
-          </span>
-          <span className="solo-text">
-            <strong>예굼탐정단</strong>
-            <small>{line("mystery", "시즌 1~3 · 추리 방탈출")}</small>
-          </span>
-        </button>}
-        <button className={tile("claw")} onClick={() => go("/play/claw")}>
-          <span className="solo-icon" style={{ background: "#FFF4CC" }}>
-            <img className="character" src={artSrc("cat")} alt="" />
-          </span>
-          <span className="solo-text">
-            <strong>캐릭터 뽑기</strong>
-            <small>{line("claw", claw.isAdmin ? "무제한 플레이 · 보상 없음" : <>코인 {claw.coins}개 · <span className="home-schedule">{nextGrant} 충전</span></>)}</small>
-          </span>
-        </button>
-        <button className={tile("freethrow")} onClick={() => go("/play/freethrow")}>
-          <span className="solo-icon" style={{ background: "#FFE7DF" }}>
-            <img className="character" src="/freethrow/tile.webp" alt="" />
-          </span>
-          <span className="solo-text">
-            <strong>자유투 익스트림</strong>
-            <small>{line("freethrow", freeThrowTileText(freethrow))}</small>
-          </span>
-        </button>
-        <button className={tile("curling")} onClick={() => go("/play/curling")}>
-          <span className="solo-icon" style={{ background: "#DCECF4" }}>
-            <img className="character" src="/curling/tile.webp" alt="" />
-          </span>
-          <span className="solo-text">
-            <strong>컬링</strong>
-            <small>{line("curling", arcadeTileText(arcade.curling, "개"))}</small>
-          </span>
-        </button>
-        <button className={tile("penalty")} onClick={() => go("/play/penalty")}>
-          <span className="solo-icon" style={{ background: "#DDF3E2" }}>
-            <img className="character" src="/penalty/tile.webp" alt="" />
-          </span>
-          <span className="solo-text">
-            <strong>승부차기</strong>
-            <small>{line("penalty", arcadeTileText(arcade.penalty, "골"))}</small>
-          </span>
-        </button>
-        <button className={tile("yacht-single")} onClick={() => go("/play/yacht-single")}>
-          <span className="solo-icon" style={{ background: YACHT_IMAGE.tint }}>
-            <img className="character" src={YACHT_IMAGE.src} alt="" />
-          </span>
-          <span className="solo-text">
-            <strong>야추다이스 싱글</strong>
-            <small>{line("yacht-single", yachtSingleTileText(claw.isAdmin))}</small>
-          </span>
-        </button>
-        <button className="card solo-tile" onClick={() => go("/stock")}>
-          <span className="solo-icon" style={{ background: stockTint(open) }}>
-            <StockMark open={open} />
-          </span>
-          <span className="solo-text">
-            <strong>주식 시장</strong>
-            <small>{!stock ? "곧 문을 열어요" : stock.cost || stock.value ? `내 손익 ${pnlText}` : open ? "지금 거래할 수 있어요" : `${STOCKS.length}종목 상장 중`}</small>
-          </span>
-          <span className={`market-state ${open ? "open" : ""}`}>
-            <i />
-            {!stock ? "준비 중" : open ? "장 열림" : stock.holiday ? `휴장(${stock.holiday})` : "장 마감"}
-          </span>
-        </button>
-      </div>
-    </>
-  );
 }

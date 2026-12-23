@@ -121,17 +121,21 @@ test('desktop sheets do not create transient scrollbars or shift the page while 
   await page.getByRole('navigation', { name: '주요 메뉴' }).getByRole('button', { name: '내 정보', exact: true }).click();
   const passwordTrigger = page.getByRole('button', { name: '비밀번호 변경', exact: true });
   const passwordBefore = await sampleEntrance(page, passwordTrigger, '.password-dialog');
-  // A file chooser can finish after another modal opens. Closing the resulting
-  // photo sheet must leave the underlying password sheet's page lock intact.
+  await closeAndRestore(page, passwordTrigger, passwordBefore);
+
+  // The crop sheet opens over the profile sheet. Closing it must leave the
+  // underlying sheet's page lock intact.
+  const editorTrigger = page.getByRole('button', { name: /^프로필 사진과 닉네임/ });
+  const editorBefore = await sampleEntrance(page, editorTrigger, '.setting-dialog');
   await page.locator('.profile-photo-input').setInputFiles('tests/fixtures/photo-square.webp');
   const photo = page.getByRole('dialog', { name: '프로필 사진 자르기', exact: true });
   await expect(photo).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(photo).toHaveCount(0);
-  await expect(page.getByRole('dialog', { name: '비밀번호 변경', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '프로필 사진과 닉네임', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden');
   expect(await page.evaluate(() => document.body.style.position)).toBe('fixed');
-  await closeAndRestore(page, passwordTrigger, passwordBefore);
+  await closeAndRestore(page, editorTrigger, editorBefore);
 });
 
 test('a short viewport keeps real sheet content scrollable after opening and reopening', async ({ page }) => {

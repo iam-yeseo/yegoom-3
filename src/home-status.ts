@@ -94,6 +94,23 @@ function openStatus(id: string, data: HomeData, nameOf: NameOf, evening: boolean
   }
 }
 
+/** Nothing to wait for: whoever comes first opens the round. */
+const FREE = ["출제 가능", "시작 가능", "첫 판 열기"];
+export const canStart = (status: string) => FREE.includes(status);
+/** What a game in 기다리는 중 is waiting for: a full line, unlike the few
+ * letters under an icon. */
+export function waitingText(id: string, status: string, data: HomeData): string {
+  const game = data.games.find(entry => entry.id === id);
+  if (game && !game.dayOff && status !== PAUSED) {
+    const opens = game.rules.revealTime ? `${Number(game.rules.revealTime.slice(0, 2))}시 공개` : "";
+    if (game.phase === "revealed") return status.startsWith("+") ? `결과 공개 · ${status}` : status;
+    if (game.authorUsername === data.username) return opens ? `내가 출제 · ${opens}` : "내가 출제";
+    if (game.phase === "open" && game.prediction !== null)
+      return `내 예측 ${id === "luck" ? `${game.prediction}점` : formatTime(game.prediction)}`;
+  }
+  return id === "vault" && data.vault.open && data.vault.mine !== null ? `${status} · ${vaultClosingTime(data.vault.open.closesAt)} 마감` : status;
+}
+
 const nextAt = (time: number, now: number) => {
   const label = soloClockLabel(time, now);
   return label.includes(" ") ? label : `다음 ${label}`;

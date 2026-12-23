@@ -9,8 +9,8 @@ test('santa runs full screen: the sky and the throw button fit without scrolling
   await page.route('**/api/**', route => route.abort());
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#/preview/games');
-  const tile = page.locator('.solo-tile', { hasText: '산타 선물 배달' });
-  await expect(tile).toContainText('지금 출발할 수 있어요');
+  const tile = page.locator('.home-tile', { hasText: '산타 배달' });
+  await expect(tile).toContainText('출발 가능');
   await tile.click();
   await expect(page).toHaveURL(/#\/preview\/play\/santa$/);
   await mkdir('docs/screenshots', { recursive: true });

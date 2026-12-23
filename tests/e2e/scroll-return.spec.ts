@@ -46,7 +46,7 @@ for (const names of ['by the browser', 'by the app']) test(`the back arrow and t
 test('a tab opens at its top, and the open tab goes back to its top', async ({ page }) => {
   await scrollTo(page, '방탈출');
   await tab(page, '게임').click();
-  await expect(page.getByRole('heading', { name: '오늘의 게임' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '지금 할 수 있어요' })).toBeVisible();
   await settled(page);
   expect(await top(page)).toBe(0);
   // The arrow of a game opened from this tab leads back to it, not to home.

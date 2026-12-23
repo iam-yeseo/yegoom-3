@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import type { BootstrapResponse } from '../../shared/types';
 import type { StockDetailView, StockTradeInput, StockTradeResponse } from '../../shared/stock-types';
+import { logOut } from './profile-steps';
 
 // The isolated Worker fixture is frozen at Friday 2026-10-30 09:00 KST: the market just opened.
 const TEST_NOW = '2026-10-30T00:00:00Z';
@@ -23,7 +24,7 @@ async function login(page: Page, username: string) {
 }
 async function logout(page: Page) {
   await page.evaluate(() => { location.hash = '/profile'; });
-  await page.getByRole('button', { name: '로그아웃', exact: true }).click();
+  await logOut(page);
   await expect(page.getByRole('button', { name: '예굼방 들어가기' })).toBeVisible();
 }
 const open = (page: Page, path: string) => page.evaluate(value => { location.hash = value; }, path);

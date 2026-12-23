@@ -33,3 +33,14 @@ export function formatDateTime(value: string): string {
   const p = parts(value);
   return p?.year && p.hour ? `${p.year}년 ${p.month}월 ${p.day}일 ${p.hour}시 ${p.minute}분` : value;
 }
+/** "오늘 20시 52분", "어제 17시 48분", then "12월 20일 …": for lists of what just happened. */
+export function formatRecent(value: string, now = Date.now()): string {
+  const p = parts(value), today = parts(new Date(now).toISOString())!;
+  if (!p?.year || !p.hour) return value;
+  const day = (q: Record<string, string>) => Date.UTC(Number(q.year), Number(q.month) - 1, Number(q.day)) / 86_400_000;
+  const ago = day(today) - day(p);
+  const time = `${p.hour}시 ${p.minute}분`;
+  if (ago === 0) return `오늘 ${time}`;
+  if (ago === 1) return `어제 ${time}`;
+  return `${p.year === today.year ? "" : `${p.year}년 `}${Number(p.month)}월 ${Number(p.day)}일 ${time}`;
+}

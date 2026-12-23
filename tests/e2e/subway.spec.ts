@@ -103,8 +103,8 @@ test('subway preview: the cab view and the brake handle fit any screen, and the 
   await page.clock.setFixedTime(now);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#/preview/games');
-  const tile = page.locator('.solo-tile', { hasText: '초속 0cm' });
-  await expect(tile).toContainText('지금 운행할 수 있어요');
+  const tile = page.locator('.home-tile', { hasText: '초속 0cm' });
+  await expect(tile).toContainText('운행 가능');
   await expect(tile.locator('img')).toHaveAttribute('src', '/subway/tile.webp');
   await tile.click();
   await expect(page).toHaveURL(/#\/preview\/play\/subway$/);

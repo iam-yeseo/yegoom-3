@@ -1,25 +1,22 @@
 import type { YachtSummary } from "../../shared/yacht";
 import type { VaultSummary } from "../../shared/vault";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { LAUNCH_GIFT, PLAY_RULES, attendanceRewardLabel } from "../../shared/balance";
 import { unreadLabel } from "../../shared/notifications";
 import type { StockHomeSummary } from "../../shared/stock-types";
 import type { ArcadeSummary, BingoSummary, CatchmindSummary, ClawSummary, FreeThrowSummary, GameState, KujiSummary, LottoNotice, SantaSummary, SubwaySummary, ToiletSummary } from "../../shared/types";
 import { useAttendance } from "../attendance";
-import { useServerOffset } from "../clock";
-import { Avatar, CharacterSprite, Chevron, PersonName, art, artSrc, preloadSprites, useCharacter, useDisplayNameLookup, type CharState } from "../components/UI";
-import { PAUSED, SHORT_NAMES, gameIdOf, gameTodos, soloStatus, togetherStatus, type Todo } from "../home-status";
+import { Avatar, CharacterSprite, Chevron, PersonName, preloadSprites, useCharacter, useDisplayNameLookup, type CharState } from "../components/UI";
+import { gameIdOf, type Todo } from "../home-status";
 import { useLaunchGift, waitForAttendanceEffects } from "../launch-gift";
 import { advanceNoticeOffset, hasSeenLotto, lottoSeenKey, markLottoSeen, nextKstMidnight, noticeDate } from "../lotto-notice";
-import { anim, coinFly, rise, toast, useCountUp, useOnChange } from "../motion";
-import { usePlayClosed } from "../play-window";
+import { coinFly, toast, useCountUp, useOnChange } from "../motion";
 import { rankSummary, standings, type RankedPlayer, type RankingPlayer } from "../ranking";
 import { kstParts } from "../sample";
-import { useSantaPhase } from "../santa/summary";
-import { StockMark, gameRows, isEvening, stockTint, useSoloRows, type GameRow } from "./GameLists";
+import type { GameRow } from "./GameLists";
+import { ExpandButton, GameTile, Section, TileIcon, useExpanded, useGames, useListMotion, type GridTile } from "./GameTiles";
 import { NOTICES_PATH } from "./notices-path";
 import "../home-shop.css";
-import "../home.css";
 
 export type HomePlayer = RankingPlayer;
 export interface HomeData {
@@ -54,47 +51,6 @@ export interface HomeData {
 }
 type Go = (path: string) => void;
 
-function HomeSection({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
-  return <section className="home-section" aria-label={title}>
-    <div className="home-section-title"><h2>{title}</h2>{note && <span>{note}</span>}</div>
-    {children}
-  </section>;
-}
-
-/** Sections left open stay open while the app runs, so a game opened from one
- * of the extra rows is still there on the way back. */
-const opened = new Set<string>();
-function useExpanded(id: string) {
-  const [open, setOpen] = useState(() => opened.has(id));
-  const toggle = () => {
-    if (open) opened.delete(id); else opened.add(id);
-    setOpen(!open);
-  };
-  return [open, toggle] as const;
-}
-function ExpandButton({ count, open, dot = false, controls, onClick }: { count: number; open: boolean; dot?: boolean; controls: string; onClick: () => void }) {
-  return <button type="button" className="home-expand" aria-expanded={open} aria-controls={controls} onClick={onClick}>
-    {open ? "접기" : `${count}개 더 펼치기`}
-    {dot && !open && <><i className="home-dot" aria-hidden="true" /><span className="sr-only">할 일 있음</span></>}
-    <Chevron direction="right" size={16} width={2.6} />
-  </button>;
-}
-/** Items that stay slide to their new place; the ones that just came rise in. */
-function useListMotion(list: RefObject<HTMLElement | null>, keys: string) {
-  const places = useRef<Map<Element, number> | null>(null);
-  useLayoutEffect(() => {
-    const before = places.current;
-    places.current = new Map([...(list.current?.children ?? [])].map(item => [item, (item as HTMLElement).offsetTop]));
-    if (!before) return;
-    let fresh = 0;
-    for (const [item, top] of places.current) {
-      const from = before.get(item);
-      if (from === undefined) rise(item, { delay: Math.min(fresh++, 6) * 30, fill: "backwards" });
-      else if (from !== top) anim(item, [{ translate: `0 ${from - top}px` }, { translate: "0 0" }], { dur: 260, fill: "none" });
-    }
-  }, [list, keys]);
-}
-
 /** The result of today's lotto draw, until this account has looked at it. */
 function useLottoNotice(data: HomeData): LottoNotice | null {
   const notice = data.lottoNotice;
@@ -118,17 +74,6 @@ function useLottoNotice(data: HomeData): LottoNotice | null {
   return notice && current && !hasSeenLotto(data.userId, notice.drawDate) ? notice : null;
 }
 
-type Tile = Pick<GameRow, "path" | "icon" | "image"> & {
-  /** The market has a drawn mark instead of a picture. */
-  market?: "open" | "closed" };
-function TileIcon({ tile }: { tile: Tile }) {
-  const fallback = artSrc(tile.icon);
-  return <span className="home-icon" style={{ background: tile.market ? stockTint(tile.market === "open") : tile.image?.tint ?? art[tile.icon].tint }}>
-    {tile.market ? <StockMark open={tile.market === "open"} />
-      : <img className={tile.image ? "picture" : undefined} src={tile.image?.src ?? fallback} alt="" loading="lazy" decoding="async"
-        onError={event => { if (!event.currentTarget.src.endsWith(fallback)) event.currentTarget.src = fallback; }} />}
-  </span>;
-}
 function TodoText({ name, sub, urgent = false, alert = false }: { name: string; sub: string; urgent?: boolean; alert?: boolean }) {
   return <span className="todo-text">
     <strong>{name}</strong>
@@ -225,11 +170,10 @@ function TodoCard({ data, todos, tiles, go, onClaimed }: { data: HomeData; todos
         </span>
         <Chevron direction="right" size={16} />
       </button>}
-    {extra > 0 && <ExpandButton count={extra} open={open} controls="home-todo" onClick={toggle} />}
+    {extra > 0 && <ExpandButton label={`${extra}개 더 펼치기`} open={open} controls="home-todo" onClick={toggle} />}
   </div>;
 }
 
-interface GridTile { tile: Tile; id: string; name: string; status: string; todo: boolean; paused: boolean }
 const TILES_SHOWN = 4;
 function GameGrid({ id, tiles, go }: { id: string; tiles: GridTile[]; go: Go }) {
   const [open, toggle] = useExpanded(id);
@@ -239,15 +183,9 @@ function GameGrid({ id, tiles, go }: { id: string; tiles: GridTile[]; go: Go }) 
   useListMotion(grid, shown.map(tile => tile.id).join());
   return <div className="card home-card">
     <div className="home-grid" id={`home-${id}`} ref={grid}>
-      {shown.map(({ tile, id: game, name, status, todo, paused }) =>
-        <button type="button" key={game} className={`home-tile${paused ? " paused" : ""}`} onClick={() => go(tile.path)}>
-          <span className="home-tile-icon"><TileIcon tile={tile} />{todo && <i className="home-dot" aria-hidden="true" />}</span>
-          <strong>{name}</strong>
-          <small>{status}</small>
-          {todo && <span className="sr-only">할 일 있음</span>}
-        </button>)}
+      {shown.map(tile => <GameTile key={tile.id} tile={tile} go={go} />)}
     </div>
-    {rest.length > 0 && <ExpandButton count={rest.length} open={open} dot={rest.some(tile => tile.todo)} controls={`home-${id}`} onClick={toggle} />}
+    {rest.length > 0 && <ExpandButton label={`${rest.length}개 더 펼치기`} open={open} dot={rest.some(tile => tile.todo)} controls={`home-${id}`} onClick={toggle} />}
   </div>;
 }
 
@@ -368,20 +306,11 @@ function Room({ data, evening, jumpRequest, onJumpDone, go, unreadNotices, child
   );
 }
 
-/** Draws again every minute, so a closing time counts down on an open screen. */
-function useMinute() {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") tick(value => value + 1); }, 60_000);
-    return () => clearInterval(timer);
-  }, []);
-}
-
 export function Home({ data, go, unreadNotices = 0, mystery = false }: { data: HomeData; go: Go;
   /** 공지 not opened yet: they keep the bell's dot on until each one is read. */
   unreadNotices?: number; mystery?: boolean }) {
   const displayNameOf = useDisplayNameLookup();
-  const evening = isEvening();
+  const { rows, together, alone, todos, closed, evening } = useGames(data, mystery);
   const [jumpRequest, setJumpRequest] = useState(0);
   const jumpFinished = useRef<(() => void) | null>(null);
   const finishJump = useCallback(() => {
@@ -400,30 +329,6 @@ export function Home({ data, go, unreadNotices = 0, mystery = false }: { data: H
   const score = useCountUp(table.find(player => player.username === data.username)?.weeklyScore ?? 0);
   const summary = rankSummary(table, data.username);
 
-  useMinute();
-  const now = Date.now() + useServerOffset(data.serverTime);
-  const closed = usePlayClosed();
-  const phase = useSantaPhase(data.santa.serverNow);
-  // After 23:50 nothing can be played, so no game is waiting for anyone.
-  const todos = closed ? [] : gameTodos(data, displayNameOf, now);
-  const waiting = new Set(todos.map(todo => todo.id));
-  const rows = gameRows(data.games, data.username, data.catchmind, data.kuji, displayNameOf, data.bingo, data.toilet, data.vault, data.gamesOff, data.yacht);
-  const together = rows.map((tile): GridTile => {
-    const id = gameIdOf(tile.path);
-    const status = togetherStatus(id, data, displayNameOf, { evening, closed });
-    return { tile, id, name: SHORT_NAMES[id] ?? tile.name, status, todo: waiting.has(id), paused: status === PAUSED };
-  });
-  const recap = phase === "recap";
-  const alone = [
-    ...useSoloRows({ claw: data.claw, freethrow: data.freethrow, santa: data.santa, subway: data.subway, arcade: data.arcade, mystery, gamesOff: data.gamesOff }),
-    { id: "stock", path: "/stock", icon: "cat" as const, image: undefined },
-  ].flatMap(({ id, path, icon, image }): GridTile[] => {
-    if (!path) return [];
-    const { text, todo } = soloStatus(id, data, { phase, closed });
-    return [{ id, tile: { path, icon, image: id === "santa" && recap && image ? { ...image, src: "/santa/result.webp" } : image,
-      ...(id === "stock" ? { market: data.stock?.open ? "open" as const : "closed" as const } : {}) },
-      name: id === "santa" && recap ? "내 결산" : SHORT_NAMES[id]!, status: text, todo, paused: text === PAUSED }];
-  });
   return (
     <div className={`home ${evening ? "evening" : ""}`}>
       <Room data={data} evening={evening} jumpRequest={jumpRequest} onJumpDone={finishJump} go={go} unreadNotices={unreadNotices}>
@@ -435,12 +340,12 @@ export function Home({ data, go, unreadNotices = 0, mystery = false }: { data: H
       </Room>
       <div className="home-body">
         {closed && <p className="connection-banner play-closed-banner" role="status">{PLAY_RULES.closedMessage}</p>}
-        <HomeSection title="지금 할 일" note="급한 것부터">
+        <Section title="지금 할 일" note="급한 것부터">
           <TodoCard data={data} todos={todos} tiles={new Map(rows.map(row => [gameIdOf(row.path), row]))} go={go} onClaimed={celebrateClaim} />
-        </HomeSection>
-        <HomeSection title="같이 하기" note="빨간 점은 오늘 할 게 남은 게임"><GameGrid id="together" tiles={together} go={go} /></HomeSection>
-        <HomeSection title="혼자 하기"><GameGrid id="alone" tiles={alone} go={go} /></HomeSection>
-        <HomeSection title="이번 주 랭킹" note={settleText()}><RankingCard table={table} me={data.username} go={go} /></HomeSection>
+        </Section>
+        <Section title="같이 하기" note="빨간 점은 오늘 할 게 남은 게임"><GameGrid id="together" tiles={together} go={go} /></Section>
+        <Section title="혼자 하기"><GameGrid id="alone" tiles={alone} go={go} /></Section>
+        <Section title="이번 주 랭킹" note={settleText()}><RankingCard table={table} me={data.username} go={go} /></Section>
       </div>
     </div>
   );

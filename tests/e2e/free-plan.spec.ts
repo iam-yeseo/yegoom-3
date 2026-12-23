@@ -217,6 +217,7 @@ test('a held previous-account read cannot block polling after logout and login',
     await expect.poll(() => held).toBe(true);
     await openPausedRoute(page, '/profile', logout);
     await logout.click({ force: true });
+    await page.getByRole('button', { name: '로그아웃하기', exact: true }).click({ force: true });
     await page.getByLabel('아이디', { exact: true }).fill('min');
     await page.getByLabel('비밀번호', { exact: true }).fill('e2e-only-password-2026');
     const loginResponse = page.waitForResponse('**/api/auth/login');

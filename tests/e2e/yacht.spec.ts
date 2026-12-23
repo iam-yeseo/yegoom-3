@@ -100,7 +100,7 @@ test('the games tab switch freezes a held roll, keeps the table readable and res
     // A new visitor also gets the frozen scorecard, not a generic closed screen.
     await Promise.all(clocks.map(clock => clock.moveTo(2)));
     await friend.goto(origin + '/#/games');
-    await expect(gameRow(friend)).toContainText('잠시 쉬는 중이에요');
+    await expect(gameRow(friend)).toContainText('쉬는 중');
     await expect(friend.getByRole('switch', { name: '야추다이스 운영' })).toHaveCount(0);
     await gameRow(friend).click();
     await expectPaused(friend);

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AchievementsResponse } from '../shared/achievements';
 import { notificationText } from '../shared/notifications';
-import { achievementSummary, collectAchievements } from '../src/achievement-claims';
+import { achievementSummary, collectAchievements, waitingAchievements } from '../src/achievement-claims';
 import { ApiFailure } from '../src/api';
 
 describe('collecting repeated achievements', () => {
@@ -49,4 +49,18 @@ describe('collecting repeated achievements', () => {
     expect(await collectAchievements({ load: vi.fn(), claim }, unlocked, () => current)).toBeNull();
     expect(claim).toHaveBeenCalledOnce();
   });
+});
+
+it('lists the rewards to collect newest first, with how many times each one pays', () => {
+  const row = (key: string, periodKey: string, unlockedAt: string, claimedAt: string | null = null) => ({ key, periodKey, unlockedAt, claimedAt });
+  const waiting = waitingAchievements({ claimedCounts: {}, progress: [
+    row('welcome', '', '2026-10-01T00:00:00Z'),
+    row('attend_first', '', '2026-10-05T00:00:00Z', '2026-10-05T00:00:00Z'),
+    row('wake_near', '2026-10-02', '2026-10-02T00:00:00Z'),
+    row('wake_near', '2026-10-03', '2026-10-03T00:00:00Z'),
+    row('font_size', '', '2026-10-04T00:00:00Z'),
+  ] } as AchievementsResponse);
+  expect(waiting.map(({ item, owed }) => [item.key, owed])).toEqual([['font_size', 1], ['wake_near', 2], ['welcome', 1]]);
+  // Pressing a row collects its oldest reward first.
+  expect(waiting[1]!.item.periodKey).toBe('2026-10-02');
 });

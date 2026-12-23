@@ -3,6 +3,7 @@ import type { BootstrapResponse, KujiResponse } from '../../shared/types';
 
 const NOW = '2026-10-30T00:00:00Z';
 const card = (page: Page) => page.locator('.game-row').filter({ hasText: '예굼쿠지' });
+const state = (page: Page) => card(page).locator('> span').last();
 /** The home tile sits in the part of 같이 하기 that opens. */
 async function homeTile(page: Page) {
   const more = page.getByRole('region', { name: '같이 하기', exact: true }).getByRole('button', { name: /더 펼치기/ });
@@ -36,7 +37,7 @@ for (const failRefresh of [false, true]) {
     expect(remaining).toBeGreaterThan(1);
     await expect((await homeTile(page)).locator('small')).toHaveText(`${remaining}칸 남음`);
     await tab(page, '게임').click();
-    await expect(card(page).locator('small')).toHaveText(`남은 쿠지 ${remaining} / 100`);
+    await expect(state(page)).toHaveText(`${remaining}칸 남음`);
 
     const loaded = page.waitForResponse(response => response.url().endsWith('/api/shop/kuji') && response.request().method() === 'GET');
     await card(page).click();
@@ -56,7 +57,7 @@ for (const failRefresh of [false, true]) {
     await page.getByRole('dialog', { name: '뽑은 쿠지', exact: true }).getByRole('button', { name: '닫기', exact: true }).click();
     await page.getByRole('button', { name: '뒤로 가기', exact: true }).click();
     // The kuji was opened from the 게임 tab, so the arrow leads back there.
-    await expect(card(page).locator('small')).toHaveText(`남은 쿠지 ${remaining - 1} / 100`);
+    await expect(state(page)).toHaveText(`${remaining - 1}칸 남음`);
     await tab(page, '홈').click();
     await expect((await homeTile(page)).locator('small')).toHaveText(`${remaining - 1}칸 남음`);
     if (failRefresh) await page.unroute('**/api/bootstrap');
@@ -67,7 +68,7 @@ for (const failRefresh of [false, true]) {
     // Real counts also survive the evening presentation branch.
     await page.clock.setFixedTime(new Date('2026-10-30T10:00:00Z'));
     await tab(page, '게임').click();
-    await expect(card(page).locator('small')).toHaveText(`남은 쿠지 ${remaining - 1} / 100`);
+    await expect(state(page)).toHaveText(`${remaining - 1}칸 남음`);
     await tab(page, '홈').click();
     await expect((await homeTile(page)).locator('small')).toHaveText(`${remaining - 1}칸 남음`);
   });
@@ -83,8 +84,7 @@ test('cards distinguish a missing board from a sold-out board awaiting the next 
     await page.reload();
     await expect((await homeTile(page)).locator('small')).toHaveText(kuji.remaining === 0 ? '새 판 대기' : '100칸 남음');
     await tab(page, '게임').click();
-    await expect(card(page).locator('small')).toHaveText(`남은 쿠지 ${kuji.remaining} / 100`);
-    await expect(card(page).locator('.chip')).toHaveText(kuji.remaining === 0 ? '새 판 대기' : '진행 중');
+    await expect(state(page)).toHaveText(kuji.remaining === 0 ? '새 판 대기' : '100칸 남음');
     await tab(page, '홈').click();
     await page.unroute('**/api/bootstrap');
   }
@@ -98,7 +98,7 @@ test('serverless previews retain their daytime and evening example cards', async
     await page.goto('/#/preview');
     await expect((await homeTile(page)).locator('small')).toHaveText(`${label}칸 남음`);
     await page.goto('/#/preview/games');
-    await expect(card(page).locator('small')).toHaveText(`${label} / 100칸 남음`);
+    await expect(state(page)).toHaveText(`${label}칸 남음`);
   }
   expect(requests).toEqual([]);
 });

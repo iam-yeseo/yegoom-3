@@ -6,11 +6,13 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
 });
 
-const panel = (page: Page) => page.getByRole('region', { name: '알림 설정' });
+const panel = (page: Page) => page.getByRole('dialog', { name: '알림 설정', exact: true });
 const toggle = (page: Page, name: string) => panel(page).getByRole('switch', { name, exact: true });
 const device = (page: Page) => toggle(page, '이 기기에서 알림 받기');
 const save = (page: Page) => panel(page).getByRole('button', { name: '알림 설정 저장' });
-const expand = (page: Page) => panel(page).getByRole('button', { name: '알림 설정', exact: true }).click();
+const row = (page: Page) => page.getByRole('button', { name: /^알림 설정/ }).first();
+const expand = (page: Page) => row(page).click();
+const fold = (page: Page) => panel(page).getByRole('button', { name: '닫기', exact: true }).click();
 
 // No device prompt, network subscription or production endpoint in this suite.
 async function mockBrowser(page: Page, mode: 'ios' | 'unsupported' | 'denied' | 'old-worker' | 'supported' = 'supported') {
@@ -128,7 +130,8 @@ test('only a tap registers this device, account changes save separately and surv
   await expect(device(page)).toBeEnabled();
   expect(await page.evaluate(() => localStorage.getItem('removed'))).toBe('yes');
   expect(calls).toEqual(['/api/push', '/api/push/subscribe', '/api/push/settings', '/api/push/unsubscribe']);
-  await expand(page);
+  await fold(page);
+  await expect(row(page)).toHaveText('알림 설정꺼짐');
   await expand(page);
   await expect(toggle(page, '야추다이스')).not.toBeChecked();
   await expect(toggle(page, '당첨·보상')).toBeChecked();

@@ -17,6 +17,17 @@ export function achievementSummary(data: AchievementsResponse | null) {
   return { views, unlocked, count: views.filter(achieved).length, waiting: unlocked.reduce((sum, item) => sum + item.reward, 0) };
 }
 
+/** What can be collected, one row per definition with how many payments it is
+ * owed (a daily one left for three days pays three times). Newest first: the
+ * one a toast just announced is at the top, not behind the fold. */
+export function waitingAchievements(data: AchievementsResponse): { item: AchievementView; owed: number }[] {
+  const open = data.progress.filter(row => row.claimedAt === null);
+  return achievementSummary(data).views.filter(item => item.status === "unlocked").map(item => {
+    const rows = open.filter(row => row.key === item.key);
+    return { item, owed: rows.length, at: rows.map(row => row.unlockedAt).sort().at(-1) ?? "" };
+  }).sort((a, b) => b.at.localeCompare(a.at)).map(({ item, owed }) => ({ item, owed }));
+}
+
 export async function collectAchievements(client: AchievementClient, items: AchievementView[], isCurrent: () => boolean) {
   let next: AchievementsResponse | undefined;
   let earned = 0;
@@ -36,3 +47,9 @@ export async function collectAchievements(client: AchievementClient, items: Achi
   if (!isCurrent()) return null;
   return { next: next ?? await client.load(), earned };
 }
+
+/** How many each account has earned, as last seen: 내 정보 shows the number
+ * without waiting for the whole list on every visit. */
+const earnedCounts = new Map<string, { count: number; at: number }>();
+export const rememberAchieved = (userId: string, count: number) => { earnedCounts.set(userId, { count, at: Date.now() }); };
+export const knownAchieved = (userId: string) => earnedCounts.get(userId);

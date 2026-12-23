@@ -306,12 +306,11 @@ details:not(.shop-history-group) > summary::after {
 .gold {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   height: 32px;
-  padding: 0 11px 0 5px;
+  padding: 0 12px 0 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.85);
-  box-shadow: 0 4px 14px rgba(120, 90, 60, 0.08);
+  background: #fff;
   font-size: 14px;
   font-weight: 800;
   white-space: nowrap;

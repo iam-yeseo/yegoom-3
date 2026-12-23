@@ -2,6 +2,7 @@ import { revealPausedScreen } from './paused-clock';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import type { BootstrapResponse, CatchmindResponse, KujiResponse, LottoPurchaseInput, LottoResponse, ShopState, SpeettoResponse } from '../../shared/types';
+import { openRecords, logOut } from './profile-steps';
 
 /** Shop purchases ask "정말 살까요?" first (2026-11-07 update); answer yes. */
 async function confirmPurchase(page: Page) {
@@ -132,7 +133,7 @@ async function captureWidths(page: Page, name: string, info: TestInfo, phase = 1
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
     await page.evaluate(() => document.fonts.ready);
     if (width === 390) {
-      const titles = page.locator('.shop-tile strong').filter({ hasText: /^데일리 로또$/ });
+      const titles = page.locator('.shop-item strong').filter({ hasText: /^데일리 로또$/ });
       const layouts = await titles.evaluateAll(elements => elements.map(element => {
         const text = element.firstChild;
         if (!text || text.nodeType !== Node.TEXT_NODE) throw new Error('Daily lotto title must have readable text');
@@ -244,14 +245,16 @@ test('offwork author saves seconds privately and rewards appear in results, home
     await player.goto('/#/');
     await expectGold(player, after.user.gold);
     await player.goto('/#/profile');
-    await expect(player.locator('.profile-summary .stats')).toContainText(after.user.gold.toLocaleString('ko-KR'));
+    await expect(player.locator('.tab-header .gold')).toContainText(after.user.gold.toLocaleString('ko-KR'));
     await expect(player.locator('.profile-summary .stats')).toContainText(`${after.user.weeklyScore}점`);
+    await openRecords(player);
     await expect(player.locator('.history-row').filter({ hasText: '퇴근시간 맞히기 참여' })).toContainText('+100G');
     await player.getByRole('tab', { name: '점수', exact: true }).click();
+    await openRecords(player);
     await expect(player.locator('.history-row').filter({ hasText: '퇴근시간 맞히기 예측 점수' }).first()).toContainText('+25점');
   } finally { await other.close(); }
   await page.goto('/#/profile');
-  await page.getByRole('button', { name: '로그아웃', exact: true }).click();
+  await logOut(page);
   await expect(page.getByRole('button', { name: '예굼방 들어가기' })).toBeVisible();
   expect((await page.request.get('/api/auth/me')).status()).toBe(401);
 });
@@ -374,7 +377,7 @@ test('a delayed bootstrap cannot restore the previous user after logout', async 
     return held;
   }).toBe(true);
   await page.goto('/#/profile');
-  await page.getByRole('button', { name: '로그아웃', exact: true }).click();
+  await logOut(page);
   await expect(page.getByRole('button', { name: '예굼방 들어가기' })).toBeVisible();
   const completed = page.waitForResponse('**/api/bootstrap');
   release();
@@ -424,6 +427,7 @@ test('seventh attendance claim waits for the celebration, collapses and loads pa
   await expect(page.getByLabel('2026년 09월 28일 미출석', { exact: true })).toBeVisible();
   await page.goto('/#/profile');
   await expect(page.locator('.profile-summary .stats')).toContainText('7일');
+  await openRecords(page);
   await expect(page.locator('.history-row').filter({ hasText: '출석' }).first()).toContainText('+500G');
 });
 
@@ -503,7 +507,7 @@ test('character import runs only for a null server choice and selected character
     expect((await snapshot(anotherDevice)).user.character).toBe('bread');
     expect(await anotherDevice.evaluate(() => localStorage.getItem('yegoom3:character:siwon'))).toBeNull();
     expect(unwantedImport).toBe(false);
-    await anotherDevice.getByRole('button', { name: '로그아웃', exact: true }).click();
+    await logOut(anotherDevice);
     await login(anotherDevice, 'min');
     const data = await snapshot(anotherDevice);
     expect(data.players.find(player => player.username === 'siwon')?.character).toBe('bread');
@@ -633,7 +637,7 @@ test('shop previews run purchases and grade dialogs without API access at both t
   const requests: string[] = [];
   await page.route('**/api/**', route => { requests.push(route.request().url()); return route.abort(); });
   await page.goto('/#/preview/shop');
-  await expect(page.locator('.inventory-card')).toContainText('데일리 로또 이용권');
+  await expect(page.locator('.shop-item').filter({ hasText: '데일리 로또' })).toContainText('보유');
   await expect(page.getByText('데일리 로또', { exact: true })).toBeVisible();
   await captureWidths(page, 'preview-shop', info, 3);
   await page.goto('/#/preview/play/kuji');
@@ -691,7 +695,8 @@ test('shop previews run purchases and grade dialogs without API access at both t
   await captureWidths(page, 'preview-lotto', info, 3);
   await page.goto('/#/preview');
   await page.goto('/#/preview/profile');
-  await expect(page.locator('.profile-summary .stats')).toContainText(finalGold.toLocaleString('ko-KR'));
+  await expect(page.locator('.tab-header .gold')).toContainText(finalGold.toLocaleString('ko-KR'));
+  await openRecords(page);
   const attendanceLedger = page.locator('.history-row').filter({ hasText: '출석 체크' });
   await expect(attendanceLedger).toHaveCount(1);
   await expect(attendanceLedger).toContainText(`+${reward}G`);
@@ -721,8 +726,8 @@ test('kuji grade modals close accessibly and a multi-purchase updates real gold,
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await login(page, 'min');
   await page.goto('/#/shop');
-  await expect(page.locator('.inventory-card')).toContainText('데일리 로또 이용권');
-  await expect(page.locator('.inventory-card')).toContainText('스피또 이용권');
+  await expect(page.locator('.shop-item').filter({ hasText: '데일리 로또' })).toContainText('보유');
+  await expect(page.locator('.shop-item').filter({ hasText: '스피또' })).toContainText('보유');
   await captureWidths(page, 'authenticated-shop', info, 3);
   await page.goto('/#/play/kuji');
   const before = await snapshot(page);
@@ -772,8 +777,10 @@ test('kuji grade modals close accessibly and a multi-purchase updates real gold,
   await expectGold(page, after.user.gold);
   await expect(page.locator('.home-score strong').first()).toHaveText(String(after.user.weeklyScore));
   await page.goto('/#/profile');
+  await openRecords(page);
   await expect(page.locator('.history-row').filter({ hasText: '예굼쿠지 구매' }).first()).toContainText('600G');
   await page.getByRole('tab', { name: '점수', exact: true }).click();
+  await openRecords(page);
   await expect(page.locator('.history-row').filter({ hasText: '예굼쿠지 등급 보상' }).first()).toContainText('+10점');
 });
 
@@ -861,6 +868,7 @@ test('daily lotto shows past winnings and retries a lost purchase response once 
   expect((await snapshot(page)).user.gold).toBe(before.gold - 500);
   await captureWidths(page, 'authenticated-lotto', info, 3);
   await page.goto('/#/profile');
+  await openRecords(page);
   await expect(page.locator('.history-row').filter({ hasText: '데일리 로또 1등' })).toContainText('+5,000G');
   await expect(page.locator('.history-row').filter({ hasText: '데일리 로또 구매' }).first()).toContainText('500G');
 });
@@ -1083,7 +1091,8 @@ test('a shop read refreshes home and profile after a purchase by another HTTP cl
   await page.goto('/#/');
   await expectGold(page, receipt.gold);
   await page.goto('/#/profile');
-  await expect(page.locator('.profile-summary .stats')).toContainText(receipt.gold.toLocaleString('ko-KR'));
+  await expect(page.locator('.tab-header .gold')).toContainText(receipt.gold.toLocaleString('ko-KR'));
+  await openRecords(page);
   await expect(page.locator('.history-row').filter({ hasText: '데일리 로또 구매' }).first()).toContainText('500G');
 });
 
@@ -1178,9 +1187,11 @@ test('catchmind preview keeps hints, rewards, drawing tools and color selection 
   await expect(page.locator('.home-score strong').first()).toHaveText(String(beforeScore + 3));
   await page.goto('/#/preview/profile');
   const rewardRows = page.locator('.history-row').filter({ hasText: '캐치마인드 정답' });
+  await openRecords(page);
   await expect(rewardRows).toHaveCount(1);
   await expect(rewardRows).toContainText('+5G');
   await page.getByRole('tab', { name: '점수', exact: true }).click();
+  await openRecords(page);
   await expect(rewardRows).toHaveCount(1);
   await expect(rewardRows).toContainText('+3점');
   await page.goto('/#/preview/shop/lotto');
@@ -1469,8 +1480,10 @@ test('real catchmind keeps prompts private, publishes a square drawing and pays 
     await expect(page.locator('.pg-winner')).toContainText('yeseo님');
     await expect(page.getByRole('button', { name: '다음 그림 그리기', exact: true })).toHaveCount(0);
     await guesser.goto('/#/profile');
+    await openRecords(guesser);
     await expect(guesser.locator('.history-row').filter({ hasText: '캐치마인드' }).first()).toContainText('+5G');
     await guesser.getByRole('tab', { name: '점수', exact: true }).click();
+    await openRecords(guesser);
     await expect(guesser.locator('.history-row').filter({ hasText: '캐치마인드' }).first()).toContainText('+3점');
     await guesser.goto('/#/play/catchmind');
     await expect(guesser.getByRole('button', { name: '다음 그림 그리기', exact: true })).toHaveCount(0);

@@ -60,7 +60,7 @@ import {
   previewViewer,
 } from "./sample";
 import { Home, type HomeData } from "./screens/Home";
-import { SoloGames, TodayGames } from "./screens/GameLists";
+import { PlayTab } from "./screens/PlayTab";
 import { ShopProvider } from "./shop";
 import { CatchmindProvider } from "./catchmind";
 import { LaunchGiftProvider, StockNotice } from "./launch-gift";
@@ -71,7 +71,7 @@ import { previewStockOrders, stockOrders } from "./stock-orders";
 import type { AchievementClient } from "./screens/Achievements";
 import { createPreviewAchievements } from "./achievements-preview";
 import { ACHIEVEMENTS_PATH } from "../shared/achievements";
-import { Gold, Segmented } from "./components/UI";
+import { Segmented, TabHeader } from "./components/UI";
 
 const Attendance = lazyScreen(() => import("./screens/Attendance").then(module => ({ default: module.Attendance })));
 const Profile = lazyScreen(() => import("./screens/Profile").then(module => ({ default: module.Profile })));
@@ -1164,10 +1164,7 @@ export default function App() {
     const achievementsOpen = path === ACHIEVEMENTS_PATH;
     content = (
       <div className="games-tab">
-        <header className="tab-header with-gold">
-          <h1>{achievementsOpen ? "도전과제" : "게임"}</h1>
-          <Gold value={me.gold} />
-        </header>
+        <TabHeader title="게임" gold={me.gold} />
         <div className="games-toggle">
           <Segmented label="게임 또는 도전과제" value={achievementsOpen ? "achievements" : "games"}
             options={[{ value: "games", label: "게임" }, { value: "achievements", label: "도전과제" }]}
@@ -1178,10 +1175,7 @@ export default function App() {
           : adminAllowed ? <AdminGames key={adminDemo ? "preview-admin" : me.id} view={view} go={go} mystery={FEATURES.mystery || demo} {...adminLoaded}
             onSaveGame={saveAdminGame} onSaveClaw={saveAdminClaw} onSaveBingo={saveAdminBingo} onSaveSwitch={saveAdminSwitch} onSaveOperation={saveAdminOperation}
             onSaveHoliday={saveAdminHoliday} onSetStockAi={setStockAi} onHideStockNews={hideStockNews} />
-          : <div className="screen-body stack">
-            <TodayGames data={view} go={go} />
-            <SoloGames go={go} claw={view.claw} freethrow={view.freethrow} santa={view.santa} subway={view.subway} arcade={view.arcade} stock={view.stock} mystery={FEATURES.mystery || demo} gamesOff={view.gamesOff} />
-          </div>}
+          : <PlayTab data={view} go={go} mystery={FEATURES.mystery || demo} />}
       </div>
     );
   }
@@ -1195,7 +1189,6 @@ export default function App() {
         serverTime={demo ? undefined : new Date(Date.now() + serverClockOffset.current).toISOString()}
         lastWeek={demo ? previewLastWeek : null}
         demo={demo}
-        onBack={back}
       />
     );
   else if (path === "/notifications" || path === NOTICES_PATH)
@@ -1217,8 +1210,9 @@ export default function App() {
         weeklyScore={me.weeklyScore}
         ledger={demo ? [...previewShop.ledger, ...previewCatchmind.ledger, ...previewClaw.ledger, ...previewFreeThrow.ledger, ...previewSanta.ledger, ...previewSubway.ledger, ...previewExtras.flatMap(extra => extra.ledger), ...(previewVault?.ledger ?? []), ...previewBingoState.ledger, ...previewSingleLedger, ...previewYachtState.ledger, ...previewToiletState.ledger, ...previewStock.ledger, ...previewLedger(previewAttendance.attendance)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : (data?.ledger ?? [])}
         others={view.players.map((p) => p.username).filter((u) => u !== view.username)}
-        tagShopHref={demo ? "#/preview/shop/tag/inventory" : "#/shop/tag/inventory"}
-        onBack={back}
+        go={go}
+        userId={me.id}
+        achievements={demo ? previewAchievements : serverAchievements}
         onDisplayNameChange={async displayName => {
           if (demo) {
             const result = normalizeNickname(displayName);

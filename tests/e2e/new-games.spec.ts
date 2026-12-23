@@ -28,19 +28,17 @@ test('the bungeo lab is marked on home and games, closes at 23:50 KST and reopen
   page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) calls.push(request.url()); });
   await page.clock.setFixedTime(new Date('2026-12-14T14:49:00Z'));
   await open(page);
-  const tile = page.locator('.solo-tile', { hasText: '붕어빵 타이쿤' });
+  const tile = page.locator('.home-tile', { hasText: '붕어빵' });
   await expect(tile).toContainText('실험실');
-  await expect(tile).toContainText('보상 없음');
   await page.clock.setFixedTime(new Date('2026-12-14T14:50:00Z'));
-  const homeTile = page.locator('.home-tile', { hasText: '붕어빵' });
+  const homeTile = tile;
   await page.goto('/#/preview');
   await expect(homeTile).toContainText('영업 마감');
   await page.goto('/#/preview/games');
-  await expect(tile).toContainText('실험실');
-  await expect(tile).toContainText('오늘 영업 마감');
+  await expect(tile).toContainText('영업 마감');
   await page.clock.setFixedTime(new Date('2026-12-14T15:00:00Z'));
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await expect(tile).toContainText('보상 없음');
+  await expect(tile).toContainText('실험실');
   await page.goto('/#/preview');
   await expect(homeTile).toContainText('실험실');
   await homeTile.click();
@@ -53,8 +51,8 @@ test('the bungeo lab is marked on home and games, closes at 23:50 KST and reopen
 
 test('curling: the tile opens the sheet, a direction is chosen and a swipe slides the stone', async ({ page }) => {
   await open(page);
-  const tile = page.locator('.solo-tile', { hasText: '컬링' });
-  await expect(tile).toContainText('이번 세트 도전 가능');
+  const tile = page.locator('.home-tile', { hasText: '컬링' });
+  await expect(tile).toContainText('도전 가능');
   await tile.click();
   await expect(page).toHaveURL(/#\/preview\/play\/curling$/);
   await expect(page.getByRole('button', { name: '엔드 시작하기' })).toBeVisible();
@@ -123,7 +121,7 @@ test('curling: an official end is recorded after the fifth stone and uses this s
 
 test('penalty: the whistle starts the clock, a swipe kicks, and the result is explained', async ({ page }) => {
   await open(page);
-  await page.locator('.solo-tile', { hasText: '승부차기' }).click();
+  await page.locator('.home-tile', { hasText: '승부차기' }).click();
   await expect(page).toHaveURL(/#\/preview\/play\/penalty$/);
   await page.getByRole('button', { name: '연습하기' }).click();
   const shell = page.getByRole('region', { name: '승부차기 연습' });
@@ -248,8 +246,8 @@ test('signed in: curling is recorded by the server, and bingo opens with the lea
   expect(kicked.set.tries).toHaveLength(10);
   expect((await page.request.post('/api/arcade/nothing/sets', { headers, data: {} })).status()).toBe(404);
   await page.goto('/#/games');
-  await expect(page.locator('.solo-tile', { hasText: '컬링' })).toContainText('이번 세트 3개');
-  await page.locator('.solo-tile', { hasText: '컬링' }).click();
+  await expect(page.locator('.home-tile', { hasText: '컬링' })).toContainText(/(다음|내일) \d{1,2}시/);
+  await page.locator('.home-tile', { hasText: '컬링' }).click();
   await expect(page.locator('.arcade-official')).toContainText('18점 · 스톤 3개 안착');
   await expect(page.locator('.arcade-today li.is-me')).toContainText('18점');
 
@@ -311,7 +309,7 @@ test('signed in: curling is recorded by the server, and bingo opens with the lea
   expect(updated.bingo.game.plus.mine.hand).toEqual(['freeze', 'peek']);
   expect(updated.bingo.game.seats[0].cells).toEqual(state.bingo.game.seats[0].cells);
   await page.goto('/#/games');
-  await expect(page.locator('.game-row', { hasText: '빙고' })).toContainText('판 제출 완료');
+  await expect(page.locator('.game-row', { hasText: '빙고' })).toContainText('제출 완료');
   // The leader calls it off so later specs find an empty table.
   await page.goto('/#/play/bingo');
   await page.getByRole('button', { name: '이번 판 취소하기' }).click();

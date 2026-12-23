@@ -2,7 +2,8 @@ import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "reac
 import { DAILY_FREE, LOTTO_RULES, NICKNAME_TAG_RULES, SHOP_HISTORY_DAYS, SLOT_RULES, SPEETTO_RULES } from "../../shared/balance";
 import { SHOP_OFF_MESSAGE } from "../../shared/game-switches";
 import type { LottoTicket, ShopKind, ShopPayment, SpeettoTicket } from "../../shared/types";
-import { Gold, SectionTitle, Toolbar, art, artSrc } from "../components/UI";
+import { TabHeader, Toolbar, art, artSrc } from "../components/UI";
+import "../tabs.css";
 import { BuyBar, ResultDialog, useTicketQuantity } from "../components/BuyBar";
 import { usePurchaseConfirm } from "../components/PurchaseConfirm";
 import { ScratchTicket } from "../components/ScratchTicket";
@@ -10,19 +11,18 @@ import { anim, confetti, reduced, shake, toast, tween, useCountUp } from "../mot
 import { ticketCount, useShop } from "../shop";
 import { formatDate, formatTime } from "../format";
 
-function InventoryCard({ kind }: { kind?: "lotto" | "speetto" }) {
+/** What is held for the item being bought, on its own page. */
+function InventoryCard({ kind }: { kind: "lotto" | "speetto" }) {
   const shop = useShop();
   const limits = shop.freeLimits ?? DAILY_FREE;
-  const rows = ([["lotto", "데일리 로또 이용권"], ["speetto", "스피또 이용권"], ["slot", "슬롯머신 이용권"], ["tag", "별명 뽑기권"]] as const)
-    .filter(([item]) => !kind || item === kind);
   return <section className="card inventory-card" aria-label="보유 이용권">
     <h2>보유 이용권</h2>
-    {rows.map(([item, label]) => <p key={item}>
-      <span>{label}{shop.canPurchase && <small className="inventory-note">{limits[item] > 0
-        ? `오늘 무료 ${shop.free?.[item] ?? 0}/${limits[item]}장 남음` : "오늘 무료 지급 없음"}</small>}</span>
-      <strong>{ticketCount(item, shop)}장</strong>
-    </p>)}
-    {shop.canPurchase && rows.some(([item]) => limits[item] > 0) && <p className="inventory-note">오늘 받은 무료 이용권부터 써요. 남은 무료 이용권은 자정에 사라져요.</p>}
+    <p>
+      <span>{kind === "lotto" ? "데일리 로또 이용권" : "스피또 이용권"}{shop.canPurchase && <small className="inventory-note">{limits[kind] > 0
+        ? `오늘 무료 ${shop.free?.[kind] ?? 0}/${limits[kind]}장 남음` : "오늘 무료 지급 없음"}</small>}</span>
+      <strong>{ticketCount(kind, shop)}장</strong>
+    </p>
+    {shop.canPurchase && limits[kind] > 0 && <p className="inventory-note">오늘 받은 무료 이용권부터 써요. 남은 무료 이용권은 자정에 사라져요.</p>}
   </section>;
 }
 function ShopNotice({ kind, error }: { kind?: ShopKind; error?: string }) {
@@ -59,53 +59,60 @@ function useLoadShop(kind?: ShopKind) {
   useEffect(() => { void latest.current.refresh(kind).catch(() => {}); }, [kind]);
   return shop;
 }
-/** Shop tab descriptions (operations update 2026-11-07). */
-const SHOP_DESCRIPTIONS = {
-  lotto: "혹시 당첨 되겠어? 라는 생각은 버리고 일단 사보세요!",
-  speetto: "언제 17시 30분까지 기다립니까? 지금 바로 긁어서 당첨되세요!",
-  slot: "카지노 가는 게 죄책감이 든다면 예굼방 아케이드에서.",
-  tag: "나를 가장 잘 나타내는 그 한 단어를 바로 내 이름 옆에 달아보세요.",
-} as const;
+/** The shelf, with the shop tab descriptions (operations update 2026-11-07). */
+const ITEMS = [
+  { kind: "lotto", title: "데일리 로또", price: `1장 ${LOTTO_RULES.price}G`, desc: "혹시 당첨되겠어? 라는 생각은 버리고 일단 사 보세요!" },
+  { kind: "speetto", title: "스피또", price: `1장 ${SPEETTO_RULES.price}G`, desc: "언제 17시 30분까지 기다립니까? 지금 바로 긁어서 당첨되세요!" },
+  { kind: "slot", title: "슬롯머신", price: `1회 ${SLOT_RULES.price}G`, desc: "카지노 가는 게 죄책감이 든다면 예굼방 아케이드에서." },
+  { kind: "tag", title: "별명 태그", price: `1회 ${NICKNAME_TAG_RULES.price}G`, desc: "나를 가장 잘 나타내는 그 한 단어를 바로 내 이름 옆에 달아 보세요." },
+] as const;
+const itemIcons = {
+  lotto: <span className="shop-icon shop-icon-lotto" aria-hidden="true"><i /><i /><i /></span>,
+  speetto: <span className="shop-icon shop-icon-speetto" aria-hidden="true"><i><b /></i></span>,
+  slot: <span className="shop-icon shop-icon-slot" aria-hidden="true"><i /><i /><i /></span>,
+  tag: <span className="shop-icon shop-icon-tag" aria-hidden="true"><i /></span>,
+};
+/** How many of today's free uses are left on the shelf, before anything else. */
+function FreeToday() {
+  const shop = useShop();
+  const limits = shop.freeLimits ?? DAILY_FREE;
+  const open = ITEMS.filter(({ kind }) => limits[kind] > 0 && !shop.off.includes(kind));
+  if (!shop.canPurchase || !shop.free || !open.length) return null;
+  const left = open.reduce((sum, { kind }) => sum + (shop.free?.[kind] ?? 0), 0);
+  return <p className={`shop-free${left ? "" : " used"}`} role="note">
+    <strong>{left ? `오늘 무료 이용권 ${left}장이 남았어요` : "오늘 무료 이용권을 다 썼어요"}</strong>
+    <span>{left ? "무료부터 먼저 쓰고, 남은 건 자정에 사라져요" : "자정이 지나면 새로 채워져요"}</span>
+  </p>;
+}
 function ShopCards({ go }: { go: (path: string) => void }) {
   const shop = useShop();
-  const once = (price: number) => `1회 ${price.toLocaleString("ko-KR")}G`;
-  const tiles = [
-    { path: "/shop/lotto", title: "데일리 로또", price: null, icon: "lotto" },
-    { path: "/shop/speetto", title: "스피또", price: null, icon: "speetto" },
-    { path: "/shop/slot", title: "슬롯머신", price: once(SLOT_RULES.price), icon: "slot" },
-    { path: "/shop/tag", title: "별명 태그 뽑기", price: once(NICKNAME_TAG_RULES.price), icon: "tag" },
-  ] as const;
-  return (
-    <div className="shop-item-list">
-      {tiles.map(({ path, title, price, icon }) => {
-        const paused = shop.off.includes(icon);
-        const tickets = ticketCount(icon, shop);
-        const held = tickets === null ? null : `${icon === "tag" ? "뽑기권" : "이용권"} ${tickets}장`;
-        return <button key={path} className={`card shop-tile shop-item${paused ? " paused" : ""}`} onClick={() => go(path)}>
-          {icon === "lotto" ? <span className="lotto-icon" aria-hidden="true"><i>7</i><i>12</i><i>21</i></span>
-            : icon === "speetto" ? <span className="speetto-icon" aria-hidden="true"><i><b /></i></span>
-            : icon === "tag" ? <span className="tag-tile-icon" aria-hidden="true"><i /></span>
-            : <span className="slot-tile-icon" aria-hidden="true"><i /><i /><i /></span>}
-          <span className="solo-text">
-            <strong>{title}</strong>
-            <small className="shop-item-desc">{SHOP_DESCRIPTIONS[icon]}</small>
-            <small className="shop-item-meta">{paused ? "잠시 쉬는 중이에요" : [price, held].filter(Boolean).join(" · ")}</small>
-          </span>
-        </button>;
-      })}
-    </div>
-  );
+  return <div className="shop-item-list">
+    {ITEMS.map(({ kind, title, price, desc }) => {
+      const paused = shop.off.includes(kind);
+      const free = shop.free?.[kind] ?? 0;
+      return <button type="button" key={kind} className={`card shop-item${paused ? " paused" : ""}`} onClick={() => go(`/shop/${kind}`)}>
+        {itemIcons[kind]}
+        <span className="shop-item-text"><strong>{title}</strong><span>{desc}</span></span>
+        <span className="shop-item-meta">
+          {paused ? <span className="tab-chip grey">잠시 쉬는 중이에요</span> : shop.canPurchase && <>
+            <span className="tab-chip lavender">보유 {ticketCount(kind, shop)}장</span>
+            {free > 0 && <span className="tab-chip mint">오늘 무료 {free}장</span>}
+          </>}
+          <b>{price}</b>
+        </span>
+      </button>;
+    })}
+  </div>;
 }
 export function ShopMain({ go, gold, admin }: { go: (path: string) => void; gold: number;
   /** The operator's sales switches, shown above the shelf. */
   admin?: ReactNode }) {
   useLoadShop();
   return <div className="shop-main">
-    <header className="tab-header with-gold"><h1>상점</h1><Gold value={gold} /></header>
-    <div className="screen-body stack">
+    <TabHeader title="상점" gold={gold} />
+    <div className="tab-body">
       {admin}
-      <InventoryCard />
-      <SectionTitle title="구매 가능한 아이템" />
+      <FreeToday />
       <ShopCards go={go} />
       <ShopNotice />
     </div>

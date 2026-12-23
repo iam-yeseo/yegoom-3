@@ -58,8 +58,8 @@ test('free-throw practice plays full screen in preview without the server and ex
   await page.route('**/api/**', route => { api.push(route.request().url()); return route.abort(); });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#/preview/games');
-  const tile = page.getByRole('button', { name: /자유투 익스트림/ });
-  await expect(tile).toContainText('이번 세트 도전 가능');
+  const tile = page.locator('.home-tile', { hasText: '자유투' });
+  await expect(tile).toContainText('도전 가능');
   await tile.click();
   await expect(page).toHaveURL(/#\/preview\/play\/freethrow$/);
   await expect(page.getByRole('heading', { name: '자유투 익스트림' })).toBeVisible();
@@ -206,7 +206,7 @@ test('an official preview set runs for 30 seconds, counts every ball thrown in t
   expect(await gold()).toBe(before + goals * 5);
   await expect(page.locator('.freethrow-today li.is-me')).toContainText(`${goals}골`);
   await page.goto('/#/preview/games');
-  await expect(page.locator('.solo-tile', { hasText: '자유투 익스트림' })).toContainText(`이번 세트 ${goals}골`);
+  await expect(page.locator('.home-tile', { hasText: '자유투' })).toContainText(/(다음|내일) \d{1,2}시/);
 });
 
 test('an official set on the server is recorded once at the end, even across a lost response and a reload', async ({ page }) => {
@@ -259,7 +259,7 @@ test('an official set on the server is recorded once at the end, even across a l
   expect(state.current).toMatchObject({ completed: true, made: 0 });
   expect(state.current.shots.map((shot: { kind: string }) => shot.kind)).toEqual(Array(thrown).fill('short'));
   await page.goto('/#/games');
-  await expect(page.locator('.solo-tile', { hasText: '자유투 익스트림' })).toContainText('이번 세트 0골');
+  await expect(page.locator('.home-tile', { hasText: '자유투' })).toContainText(/(다음|내일) \d{1,2}시/);
 });
 
 test('leaving an official set midway asks first and ends it unfinished', async ({ page }) => {

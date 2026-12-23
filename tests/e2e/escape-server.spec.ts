@@ -23,9 +23,9 @@ test('a member logs in, plays on two devices, takes a place on the board and ear
   // The retired season's last choice is still remembered on this device.
   await page.evaluate(() => localStorage.setItem('escape.last.e2e-siwon', '10'));
   await page.goto('/#/games');
-  const tile = page.locator('.solo-tile', { hasText: '예굼방탈출' });
+  const tile = page.locator('.home-tile', { hasText: '방탈출' });
   await expect(tile).toHaveCount(1);
-  await expect(tile).toContainText('시즌 1 · 10편 공개');
+  await expect(tile).toContainText('10편 공개');
   await tile.click();
   await expect(page.locator('.eg-season-head')).toContainText('모루 씨, 사망하셨습니다');
   await expect(page.locator('.eg-shelf button')).toHaveCount(10);

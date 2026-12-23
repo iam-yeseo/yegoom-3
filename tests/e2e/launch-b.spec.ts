@@ -5,6 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { isToastWorthy } from '../../shared/notifications';
 import { expect, test, type Page, type TestInfo, type Locator } from '@playwright/test';
 import type { BootstrapResponse, LuckPhotoResponse, LottoResponse } from '../../shared/types';
+import { openEditor } from './profile-steps';
 
 const NOW = '2026-10-30T00:00:00Z';
 const ORIGIN = 'http://localhost:8790';
@@ -144,7 +145,8 @@ async function fixturePhoto(page: Page, evidence = false) {
   return { name: evidence ? 'fortune-77.jpg' : 'iphone-oriented.jpg', mimeType: 'image/jpeg', buffer };
 }
 async function beginCrop(page: Page) {
-  await page.locator('input[aria-label="프로필 사진 선택"]').setInputFiles(await fixturePhoto(page));
+  const editor = await openEditor(page);
+  await editor.locator('input[aria-label="프로필 사진 선택"]').setInputFiles(await fixturePhoto(page));
   const dialog = page.getByRole('dialog', { name: '프로필 사진 자르기', exact: true });
   await expect(dialog).toBeVisible(); await expect(dialog.getByRole('slider', { name: '확대 정도' })).toBeEnabled();
   await finished(dialog); return dialog;
@@ -178,10 +180,10 @@ test('real profile crop respects EXIF, shares nickname and photo, and deletes ba
   test.setTimeout(90000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await login(page, 'min'); await dismissAnnouncements(page); await navigate(page, '/profile');
-  await page.getByLabel('닉네임', { exact: true }).fill('  해피민  ');
+  await openEditor(page); await page.getByLabel('닉네임', { exact: true }).fill('  해피민  ');
   await page.getByRole('button', { name: '닉네임 저장', exact: true }).click();
   await expect(page.locator('.profile-summary h1')).toHaveText('해피민님');
-  await expect(page.getByLabel('닉네임', { exact: true })).toHaveValue('해피민');
+  await openEditor(page); await expect(page.getByLabel('닉네임', { exact: true })).toHaveValue('해피민');
   expect((await snapshot(page)).user.username).toBe('min');
   const dialog = await beginCrop(page);
   for (const width of [390, 560]) await capture(page, 'authenticated', 'crop', width, info);
@@ -207,9 +209,8 @@ test('real profile crop respects EXIF, shares nickname and photo, and deletes ba
     await expect(row.locator('img.avatar-photo')).toHaveAttribute('src', url);
     for (const width of [390, 560]) await capture(viewer, 'authenticated', 'ranking', width, info);
     await navigate(viewer, '/ranking'); await expect(viewer.locator('.podium-name').filter({ hasText: '해피민' })).toHaveText('해피민');
-    // The podium stacks the photo above the tag + nickname; the large character stays a sprite.
-    await expect(viewer.locator('.podium-place').filter({ hasText: '해피민' }).locator('img.avatar-photo')).toHaveAttribute('src', url);
-    await expect(viewer.locator('.podium-character img.avatar-photo')).toHaveCount(0);
+    // Everyone stands on the podium as their character; the photo is in the lists below it.
+    await expect(viewer.locator('.podium img.avatar-photo')).toHaveCount(0);
     await navigate(viewer, '/game/wake'); await expect(viewer.locator('.prediction-hero')).toContainText('해피민님');
     await expect(viewer.locator('.prediction-hero img.avatar-photo')).toHaveCount(0);
     await mutate(page, '/games/offwork/prediction', { roundDate: '2026-10-30', value: '18:12:30' });
@@ -223,7 +224,7 @@ test('real profile crop respects EXIF, shares nickname and photo, and deletes ba
     await noApiCache(page);
     const anonymous = await browser.newContext();
     try { expect((await anonymous.request.get(`${ORIGIN}${url}`)).status()).toBe(401); } finally { await anonymous.close(); }
-    await navigate(page, '/profile'); await page.getByRole('button', { name: '사진 삭제', exact: true }).click();
+    await navigate(page, '/profile'); await openEditor(page); await page.getByRole('button', { name: '사진 삭제', exact: true }).click();
     await expect(page.locator('.profile-editor img.avatar-photo')).toHaveCount(0);
     await expect(page.locator('.profile-editor [data-character]')).toHaveCount(1);
     await viewer.goto(`${ORIGIN}/`); await viewer.reload(); await dismissAnnouncements(viewer);
@@ -257,10 +258,10 @@ test('preview profile supports drag, pinch and keyboard zoom without API calls a
     await context.route('**/api/**', route => { requests.push(route.request().url()); return route.abort(); });
     try {
       await page.goto(`${ORIGIN}/#/preview/profile`);
-      await page.getByLabel('닉네임', { exact: true }).fill('사진예서');
+      await openEditor(page); await page.getByLabel('닉네임', { exact: true }).fill('사진예서');
       await page.getByRole('button', { name: '닉네임 저장', exact: true }).click();
       await expect(page.locator('.profile-summary h1')).toHaveText('사진예서님');
-      await expect(page.getByLabel('닉네임', { exact: true })).toHaveValue('사진예서');
+      await openEditor(page); await expect(page.getByLabel('닉네임', { exact: true })).toHaveValue('사진예서');
       const dialog = await beginCrop(page); const canvas = dialog.locator('canvas'); const range = dialog.getByRole('slider', { name: '확대 정도' });
       const original = await canvas.evaluate((node: HTMLCanvasElement) => node.toDataURL());
       const box = (await canvas.boundingBox())!;
@@ -290,7 +291,7 @@ test('preview profile supports drag, pinch and keyboard zoom without API calls a
       await navigate(page, '/preview/game/offwork');
       await expect(page.locator('.result-list .result-card').filter({ hasText: '사진예서님' }).locator('img.avatar-photo')).toHaveAttribute('src', url);
       await capture(page, 'preview', 'result', width, info);
-      await navigate(page, '/preview/profile'); await page.getByRole('button', { name: '사진 삭제', exact: true }).click();
+      await navigate(page, '/preview/profile'); await openEditor(page); await page.getByRole('button', { name: '사진 삭제', exact: true }).click();
       await expect(page.locator('.profile-editor img.avatar-photo')).toHaveCount(0);
       await expect(page.locator('.profile-editor [data-character]')).toHaveCount(1);
       const cancelled = await beginCrop(page); await page.keyboard.press('Escape'); await expect(cancelled).toHaveCount(0);
