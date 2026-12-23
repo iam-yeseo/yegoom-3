@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { KUJI_RULES, kujiCost } from "../../shared/balance";
 import type { KujiDraw, KujiGrade, KujiPurchase } from "../../shared/types";
 import { refusedByServer } from "../api";
-import { BuyBar } from "../components/BuyBar";
+import { BottomBar } from "../components/BottomBar";
 import { Avatar, PersonName, Toolbar, artSrc, honorific, useDisplayNameByIdLookup, useUsernameByIdLookup } from "../components/UI";
 import { formatTime } from "../format";
 import { anim, confetti, flipY, hop, openSheet, pop, reduced, sparkle } from "../motion";
@@ -201,13 +201,13 @@ export function Kuji({ onBack }: { onBack: () => void }) {
         {!shop.canPurchase && <p className="form-message">운영자 계정은 쿠지를 구매할 수 없어요.</p>}
         <button className="text-button" disabled={busy} onClick={retry}>쿠지판 새로고침</button>
       </div>
-      <BuyBar label="쿠지 뽑기">
+      <BottomBar label="쿠지 뽑기">
         {(error || shop.error) && <p className="form-message error" role="alert">{error || shop.error}</p>}
         {anotherPending && <p className="form-message">진행 중인 다른 구매 결과를 먼저 확인해 주세요.</p>}
         <button className="primary-button" disabled={busy || !shop.canPurchase || anotherPending || (!pendingPurchase && selected.length === 0)} onClick={() => void buy()}>
           {busy ? "쿠지를 확인하는 중…" : pendingPurchase ? "구매 결과 다시 확인" : selected.length ? `${selected.length}장 뽑기 · ${cost.toLocaleString("ko-KR")}G` : "쿠지를 골라주세요"}
         </button>
-      </BuyBar>
+      </BottomBar>
       {detail && <Sheet title={detail === "last" ? "라스트원 보상" : `${detail}상 보상`} onClose={() => setDetail(null)}>
         {detailRule ? <><p className="kuji-sheet-note">남은 쿠지 {kuji.remainingByGrade[detailRule.grade]} / {KUJI_RULES.grades[gradeIndex(detailRule.grade)].count}장</p><Rewards reward={detailRule} /></> : kuji.rewards.lastOneGold ? <>
           <p className="kuji-sheet-note">남은 보상 {kuji.remaining > 0 ? 1 : 0}개</p>

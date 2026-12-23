@@ -87,7 +87,7 @@ test('preview draws a tag, wears it and shows it before the nickname without API
   await expect(page.getByRole('tab', { name: '인벤토리 1', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('tab', { name: '뽑기', exact: true })).toHaveAttribute('aria-selected', 'false');
   // The draw button belongs to the 뽑기 tab only.
-  await expect(page.locator('.shop-buy-bar')).toHaveCount(0);
+  await expect(page.locator('.bottom-bar')).toHaveCount(0);
   const now = page.locator('section[aria-label="지금 내 별명"]');
   await expect(now.locator('.nick-tag')).toHaveText(text);
   const grade = (await page.locator('.tag-collection button[aria-pressed="true"]').getAttribute('aria-label'))!.slice(0, 1);

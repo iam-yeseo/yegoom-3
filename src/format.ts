@@ -44,3 +44,14 @@ export function formatRecent(value: string, now = Date.now()): string {
   if (ago === 1) return `어제 ${time}`;
   return `${p.year === today.year ? "" : `${p.year}년 `}${Number(p.month)}월 ${Number(p.day)}일 ${time}`;
 }
+/** "방금", "12분 전", "3시간 전", and from a day on the date and time. */
+export function formatAgo(value: string, now = Date.now()): string {
+  const minutes = Math.floor((now - Date.parse(value)) / 60_000);
+  if (!(minutes >= 0 && minutes < 24 * 60)) return minutes < 0 ? "방금" : formatRecent(value, now);
+  if (minutes < 2) return "방금";
+  return minutes < 60 ? `${minutes}분 전` : `${Math.floor(minutes / 60)}시간 전`;
+}
+/** The day a list is grouped under: "오늘", "어제", then "12월 20일". */
+export function formatDay(value: string, now = Date.now()): string {
+  return formatRecent(value, now).replace(/ \d{2}시 \d{2}분$/, "");
+}

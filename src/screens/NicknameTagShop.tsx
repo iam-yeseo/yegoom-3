@@ -5,7 +5,8 @@ import { SHOP_OFF_MESSAGE } from "../../shared/game-switches";
 import type { NicknameTag, TagEvolution, TagEvolveInput } from "../../shared/types";
 import { refusedByServer } from "../api";
 import { NickTag, Segmented, Toolbar, honorific, useNameParts } from "../components/UI";
-import { BuyBar, ResultDialog, useTicketQuantity } from "../components/BuyBar";
+import { BottomBar } from "../components/BottomBar";
+import { ResultDialog, useTicketQuantity } from "../components/BuyBar";
 import { confetti, flipY, openSheet, reduced, toast, useCountUp } from "../motion";
 import { ticketCount, useShop } from "../shop";
 import { usePurchaseConfirm } from "../components/PurchaseConfirm";
@@ -369,13 +370,13 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
       {message && <p className="form-message error" role="alert">{message}</p>}
       {unresolved && !evolving && <button type="button" className="text-button" onClick={() => void evolve(unresolved.input, unresolved.tag)}>진화 결과 다시 확인</button>}
     </div>
-    {view === "draw" && <BuyBar label="별명 태그 뽑기" controls={controls}>
+    {view === "draw" && <BottomBar label="별명 태그 뽑기" above={controls}>
       {shop.canPurchase && !pending && left <= 0 && <p className="subtle-note">오늘은 모두 뽑았어요. 내일 다시 뽑을 수 있어요.</p>}
       {shop.canPurchase && !pending && left > 0 && tickets <= 0 && shop.gold < NICKNAME_TAG_RULES.price && <p className="subtle-note">뽑기권과 골드가 부족해요.</p>}
       <button type="button" className="primary-button" disabled={!canDraw} onClick={() => void draw()}>
         {busy ? "뽑는 중…" : pending ? "뽑기 결과 다시 확인" : tickets > 0 ? `뽑기 · 뽑기권 ${quantity}장 (보유 ${tickets}장)` : `뽑기 · ${NICKNAME_TAG_RULES.price.toLocaleString("ko-KR")}G`}
       </button>
-    </BuyBar>}
+    </BottomBar>}
     {result && <DrawResult tag={result} name={name} drawsToday={drawsToday} busy={equipping}
       duplicate={list.some(tag => tag.id !== result.id && tag.text === result.text)}
       onEquip={() => void wear(result.id).then(done => { if (done) setDraws([{ ...result, equipped: true }]); })} onDiscard={() => discard(result)} onClose={() => setDraws([])} />}

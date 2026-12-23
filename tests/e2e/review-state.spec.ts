@@ -25,6 +25,7 @@ async function login(page: Page, username: string) {
 test('an older receipt cannot unmark the second notice', async ({ page }) => {
   await login(page, 'yeseo');
   await page.goto('/#/notifications/notices');
+  await page.getByRole('button', { name: /^공지 \d+개 더 펼치기$/ }).click();
   const posts = page.locator('.notice-head');
   await expect(posts).toHaveCount(NOTICES.length);
   let release!: () => void;

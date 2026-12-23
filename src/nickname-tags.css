@@ -80,7 +80,6 @@
 .tag-draw-actions { display: flex; gap: 10px; width: 100%; }
 .tag-draw-actions .secondary-button { flex: 1; box-shadow: none; padding-inline: 8px; font-size: 14px; white-space: nowrap; }
 .tag-draw-actions .primary-button { flex: 1.5; }
-.tag-shop.with-buy-bar .screen-body { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
 .tag-batch-result ul {
   width: 100%; max-height: 48dvh; overflow-y: auto; list-style: none; margin: 0; padding: 0 12px;
   background: #fff; border-radius: 20px;

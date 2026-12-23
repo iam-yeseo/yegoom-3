@@ -4,7 +4,7 @@ import { SHOP_OFF_MESSAGE } from "../../shared/game-switches";
 import type { SlotSpin, SlotSpinInput, SlotSymbol } from "../../shared/types";
 import { refusedByServer } from "../api";
 import { Toolbar } from "../components/UI";
-import { BuyBar } from "../components/BuyBar";
+import { BottomBar } from "../components/BottomBar";
 import { formatDate, formatTime } from "../format";
 import { anim, coinFly, confetti, reduced, shake, useCountUp } from "../motion";
 import { useShop } from "../shop";
@@ -269,10 +269,10 @@ export function Slot({ onBack }: { onBack: () => void }) {
       {pending && !busy && <p className="subtle-note">같은 요청으로 다시 확인하면 처음 결과를 불러와요.</p>}
       <SlotHistory spins={shownRecent} loading={shop.loading} />
     </div>
-    <BuyBar label="슬롯머신 돌리기">
+    <BottomBar label="슬롯머신 돌리기">
       <button type="button" className="primary-button slot-spin-button" onClick={() => void spin()} disabled={disabled} aria-label={buttonLabel}>
         {busy ? phase === "checking" ? "결과 확인 중…" : "돌아가는 중…" : buttonLabel}
       </button>
-    </BuyBar>
+    </BottomBar>
   </div>;
 }

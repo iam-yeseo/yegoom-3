@@ -111,7 +111,7 @@
 .stack {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   padding-bottom: 32px;
 }
 /* Tab titles stay at the top while their page scrolls. At the top of the page
@@ -260,94 +260,6 @@
   color: #7c7383;
 }
 
-/* 알림센터 */
-.notification-list {
-  padding: 8px 10px;
-}
-.notification-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  width: 100%;
-  padding: 12px 8px;
-  border: 0;
-  border-radius: 16px;
-  background: none;
-  font: inherit;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-}
-.notification-row + .notification-row {
-  border-top: 1px solid #f3eee8;
-  border-radius: 0 0 16px 16px;
-}
-.notification-row.unread {
-  background: #fff6f2;
-}
-.notification-emoji {
-  flex: none;
-  font-size: 22px;
-  line-height: 1.3;
-}
-.notification-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  word-break: keep-all;
-}
-.notification-text strong {
-  font-size: 15px;
-  font-weight: 800;
-  line-height: 1.5;
-}
-.notification-text span {
-  font-size: 13px;
-  color: #7c7383;
-}
-.notification-text small {
-  font-size: 12px;
-  color: #ada4b3;
-}
-.notification-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  margin-top: 8px;
-  border-radius: 50%;
-  background: #f47c66;
-}
-.notification-more {
-  display: block;
-  margin: 6px auto 4px;
-}
-/* 알림 | 공지 */
-.notifications-toggle { padding: 0 16px 14px; }
-.segmented-badge {
-  display: inline-flex; align-items: center; justify-content: center;
-  min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px;
-  border-radius: 999px; background: #f47c66; color: #fff;
-  font-size: 11px; font-weight: 800; line-height: 1; vertical-align: 2px;
-}
-.notice-post { padding: 0; overflow: hidden; }
-.notice-head {
-  display: grid; gap: 6px; width: 100%; padding: 18px;
-  border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
-  word-break: keep-all;
-}
-.notice-meta { display: flex; align-items: center; gap: 8px; color: #ada4b3; font-size: 12px; font-weight: 700; }
-.notice-new { border-radius: 999px; padding: 2px 7px; background: #f47c66; color: #fff; font-size: 10px; font-style: normal; font-weight: 800; letter-spacing: .3px; }
-.notice-head strong { font-size: var(--fs-card-title); font-weight: 800; line-height: 1.4; }
-.notice-summary { color: #7c7383; font-size: 13px; line-height: 1.55; }
-.notice-more { color: #e0644e; font-size: 13px; font-weight: 800; }
-.notice-post.unread { box-shadow: inset 0 0 0 2px #ffd9cf; }
-.notice-body { padding: 0 18px 18px; }
-.notice-body ul { display: grid; gap: 14px; margin: 0; padding: 14px 0 0; border-top: 1px solid #f3eee8; list-style: none; }
-.notice-body li strong { display: block; font-size: 14px; font-weight: 800; line-height: 1.5; }
-.notice-body li p { margin-top: 3px; color: #7c7383; font-size: 13px; line-height: 1.65; word-break: keep-all; }
-.attendance-reward { font-size: 14px; line-height: 1.6; color: #7c7383; margin-top: 10px; }
 .game-row {
   width: 100%;
   padding: 18px 16px 18px 14px;
@@ -471,164 +383,6 @@
 .games-tab,
 .shop-main {
   min-height: 100%;
-}
-
-/* Attendance */
-.attendance-hero {
-  background: linear-gradient(180deg, #e3f6ee 0%, #fff9ee 100%);
-}
-.claim-big {
-  height: 44px;
-  margin-bottom: 2px;
-  padding: 0 18px 0 8px;
-  border-radius: 999px;
-  background: #f47c66;
-  color: #fff;
-  font-size: 16px;
-  font-weight: 800;
-  box-shadow: 0 6px 16px rgba(244, 124, 102, 0.3);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.claim-big.done {
-  padding: 0 18px;
-  background: #e3f6ee;
-  color: #2e8c6e;
-  box-shadow: none;
-}
-.streak-card {
-  padding: 16px 18px 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.streak-path {
-  position: relative;
-  aspect-ratio: 322 / 214;
-}
-.streak-path svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.streak-node {
-  position: absolute;
-  width: 72px;
-  margin-left: -36px;
-  margin-top: -26px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-}
-.streak-node span {
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  background: #f1ece6;
-  color: #c9c0c8;
-  font-size: 16px;
-  font-weight: 800;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.streak-node small {
-  font-size: 12px;
-  font-weight: 700;
-  color: #ada4b3;
-}
-.streak-node.done span {
-  background: #8fd9c0;
-  color: #fff;
-  font-size: 20px;
-}
-.streak-node.done small {
-  color: #7c7383;
-}
-.streak-node.avail span {
-  background: #ff8e7a;
-  color: #fff;
-  animation: pulse 1.8s ease-in-out infinite;
-}
-.streak-node.avail small {
-  color: #e0644e;
-}
-.streak-node.bonus span {
-  background: #fff4cc;
-  color: #94700a;
-}
-.calendar {
-  padding: 16px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.calendar-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 4px;
-}
-.calendar-head h2 {
-  font-size: var(--fs-card-title);
-  font-weight: 800;
-}
-.calendar-head button {
-  background: none;
-  display: flex;
-}
-.calendar-grid {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  row-gap: 6px;
-}
-.dow {
-  text-align: center;
-  font-size: 12px;
-  font-weight: 700;
-  color: #ada4b3;
-  padding-bottom: 4px;
-}
-.dow.sun {
-  color: #e0644e;
-}
-.calendar-day {
-  height: 42px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.calendar-day i {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-style: normal;
-  font-size: 14px;
-  font-weight: 700;
-  color: #ada4b3;
-}
-.calendar-day i.missed {
-  color: #d4ccd2;
-}
-.calendar-day i.attended {
-  background: #e3f6ee;
-  color: #2e8c6e;
-}
-.calendar-day i.today {
-  background: #ff8e7a;
-  color: #fff;
-  font-weight: 800;
-}
-.calendar-day i.attended.today {
-  background: #e3f6ee;
-  color: #2e8c6e;
-  box-shadow: 0 0 0 2px #8fd9c0;
 }
 
 .history-row {
@@ -1317,7 +1071,7 @@ em.delisted {
   position: fixed;
   z-index: 60;
   left: 50%;
-  bottom: calc(104px + env(safe-area-inset-bottom));
+  bottom: max(calc(104px + env(safe-area-inset-bottom)), calc(var(--bottom-bar, 0px) + 14px));
   translate: -50% 0;
   width: max-content;
   max-width: calc(100% - 32px);
@@ -1337,7 +1091,7 @@ em.delisted {
   pointer-events: none;
 }
 /* In the top layer (see toast()): undo the popover defaults, keep the same place. */
-.fx-toast[popover] { inset: auto auto calc(104px + env(safe-area-inset-bottom)) 50%; margin: 0; border: 0; overflow: visible; }
+.fx-toast[popover] { inset: auto auto max(calc(104px + env(safe-area-inset-bottom)), calc(var(--bottom-bar, 0px) + 14px)) 50%; margin: 0; border: 0; overflow: visible; }
 .fx-toast-wrap {
   width: max-content;
   max-width: calc(100vw - 32px);
@@ -1644,11 +1398,6 @@ em.ring::after {
     width: var(--app-width);
   }
 }
-.attendance .streak-path { margin-right: 18px; margin-bottom: 24px; }
-.attendance .streak-node { width: 52px; margin-left: -26px; }
-.attendance .streak-node small { font-size: 12px; line-height: 1.3; text-align: center; white-space: nowrap; }
-.attendance .hero-number-row > .subtle-note { max-width: 150px; text-align: right; }
-.claim-big:disabled { opacity: .65; }
 
 /* Phase 3 shop cards keep the existing palette and typography. */
 .inventory-card { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; }

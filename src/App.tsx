@@ -1281,7 +1281,7 @@ export default function App() {
   // Sub-pages have their own back button instead of the tab bar.
   const subPage =
  !!play || !!gameId || !!stockId ||
-    ["/attendance", "/stock", "/stock/news", "/shop/lotto", "/shop/speetto", "/shop/slot", "/shop/tag", "/shop/tag/inventory"].includes(path);
+    ["/attendance", "/notifications", NOTICES_PATH, "/stock", "/stock/news", "/shop/lotto", "/shop/speetto", "/shop/slot", "/shop/tag", "/shop/tag/inventory"].includes(path);
   const showTabs = !!view && !!me && !subPage;
   const screenRef = useScreenTransition(path);
   useStatusBarColor(screenRef, `${path}|${loading}|${!!data}`);

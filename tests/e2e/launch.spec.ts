@@ -122,7 +122,7 @@ for (const [width, username, motion] of [[390, 'min', 'no-preference'], [560, 's
     if (motion === 'reduce') await navigate(page, '/attendance');
     const claimResponse = page.waitForResponse(response => response.url().endsWith('/api/me/attendance') && response.request().method() === 'POST');
     const started = await page.evaluate(() => performance.now());
-    if (motion === 'reduce') await page.getByRole('button', { name: `받기 +${before.attendance.reward}G`, exact: true }).click();
+    if (motion === 'reduce') await page.getByRole('button', { name: `오늘 출석하고 ${before.attendance.reward}G 받기`, exact: true }).click();
     else await page.locator('.attendance-card').getByRole('button', { name: '받기', exact: true }).click();
     await claimResponse;
     if (motion === 'no-preference') {

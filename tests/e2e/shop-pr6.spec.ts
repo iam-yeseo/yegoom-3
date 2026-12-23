@@ -117,7 +117,7 @@ async function confirmResult(page: Page, text: string) {
 /** One pay button, in the bar pinned to the bottom of the viewport: an 이용권
  * while any is held, so no gold button next to it. */
 async function oneTicketButton(page: Page) {
-  const bar = page.locator('body > .shop-buy-bar');
+  const bar = page.locator('body > .bottom-bar');
   const actions = bar.locator('.shop-purchase-actions');
   await expect(actions.getByRole('button')).toHaveCount(1);
   await expect(page.locator('.shop-purchase-actions')).toHaveCount(1);

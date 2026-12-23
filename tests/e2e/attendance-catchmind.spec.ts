@@ -91,7 +91,7 @@ test('seventh-day attendance shows 500G with coupons; gallery loads more and sur
   await expect(page.locator('.attendance-card')).toContainText('500G + 로또 1 + 스피또 1');
   await navigate(page, '/attendance');
   await expect(page.locator('.attendance-reward')).toContainText('500G + 로또 1 + 스피또 1');
-  await page.getByRole('button', { name: '받기 +500G', exact: true }).click();
+  await page.getByRole('button', { name: '오늘 출석하고 500G 받기', exact: true }).click();
   await expect(page.locator('.fx-toast')).toContainText('500G + 로또 1 + 스피또 1 받았어요');
   await navigate(page, '/play/catchmind/gallery');
   await expect(page.locator('.cm-gallery-tile')).toHaveCount(9);
@@ -129,7 +129,7 @@ for (const mode of ['authenticated', 'preview'] as const) for (const width of [3
     await navigate(page, `${prefix}/attendance`);
     await expect(page.locator('.attendance-reward')).toHaveText('오늘의 보상 · 100G + 로또 1 + 스피또 1');
     await capture(page, mode, 'attendance-screen', width, info);
-    await page.getByRole('button', { name: '받기 +100G', exact: true }).click();
+    await page.getByRole('button', { name: '오늘 출석하고 100G 받기', exact: true }).click();
     await expect(page.locator('.fx-toast')).toContainText('+100G + 로또 1 + 스피또 1 받았어요');
     if (!preview) {
       const view = await (await page.request.get(`${ORIGIN}/api/bootstrap`)).json() as BootstrapResponse;

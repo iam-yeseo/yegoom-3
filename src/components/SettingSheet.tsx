@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { openSheet } from "../motion";
 import { Chevron } from "./UI";
+import "../password.css";
 
 /** One line of a settings card: what it is, how it is set now, and the way in. */
 export function SettingRow({ label, value, disabled = false, onClick }: { label: string; value?: ReactNode; disabled?: boolean; onClick: () => void }) {

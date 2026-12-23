@@ -68,15 +68,6 @@
 .podium-name .nick-tag, .podium-name .tagged-name__text { max-width: 100%; }
 .podium-name .tagged-name__text { overflow: hidden; text-overflow: ellipsis; }
 .podium-block strong { font-size: 20px; font-weight: 800; line-height: 27px; letter-spacing: -.4px; }
-.tab-card { padding: 20px 18px; }
-.tab-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.tab-card-head h2, .tab-card-head strong { min-width: 0; font-size: 16px; font-weight: 800; line-height: 22px; letter-spacing: -.2px; }
-.tab-card-head > span:not(.tab-chip) { flex: none; color: #6b6272; font-size: 13px; }
-.tab-chip { display: inline-flex; flex: none; align-items: center; height: 24px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap; }
-.tab-chip.yellow { background: #fff4cc; color: #7a5a00; }
-.tab-chip.lavender { background: #eee8fc; color: #7556c4; }
-.tab-chip.grey { background: #f3eee8; color: #6b6272; }
-.tab-chip.mint { background: #e3f6ee; color: #256f55; }
 .standing-card { display: flex; flex-direction: column; gap: 16px; }
 .standing-card .tab-card-head { align-items: center; }
 .daily-card { display: flex; flex-direction: column; gap: 18px; }

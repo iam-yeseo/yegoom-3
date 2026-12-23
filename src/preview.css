@@ -359,7 +359,7 @@
   background: linear-gradient(180deg, #ffe6df 0%, #fff9ee 210px);
 }
 /* Room for the pinned buy button (and a message above it) under the last card. */
-.pg-kuji.with-buy-bar { padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
+.pg-kuji.with-buy-bar { padding-bottom: calc(36px + var(--bottom-bar, 0px)); }
 .pg-kuji-heading {
   padding: 0 20px 14px;
   display: flex;

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { MAX_TICKET_BATCH } from "../../shared/balance";
 import { openSheet } from "../motion";
 
@@ -18,17 +17,6 @@ export function useTicketQuantity(tickets: number, pending: { quantity?: number 
     </button>
   </div>;
   return { quantity, controls, reset: () => setCount(1) };
-}
-
-/** The use/buy button of a shop item, pinned to the bottom of the viewport so
- * it stays in reach however far the page is scrolled. It is rendered outside
- * the screen container: a screen transition transforms that container, and a
- * transformed ancestor would un-pin a fixed child. */
-export function BuyBar({ children, label, controls }: { children: ReactNode; label: string; controls?: ReactNode }) {
-  return createPortal(<div className="shop-buy-bar" role="group" aria-label={label}>
-    {controls}
-    <div className="shop-purchase-actions">{children}</div>
-  </div>, document.body);
 }
 
 /** A centered result modal (draw numbers, scratch result, evolution result). */

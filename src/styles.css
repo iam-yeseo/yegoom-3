@@ -35,7 +35,7 @@
   text-wrap: pretty;
   --cream: #fff9ee;
   --text: #3a3340;
-  --muted: #7c7383;
+  --muted: #6b6272;
   --faint: #ada4b3;
   --coral: #f47c66;
   --card-shadow: 0 6px 24px rgba(120, 90, 60, 0.06);
@@ -44,8 +44,8 @@
   --fs-caption: calc(12px * var(--font-scale, 1));
   --fs-small: calc(13px * var(--font-scale, 1));
   --fs-body: calc(14px * var(--font-scale, 1));
-  --fs-card-title: calc(17px * var(--font-scale, 1));
-  --fs-sheet-title: calc(20px * var(--font-scale, 1));
+  --fs-card-title: calc(16px * var(--font-scale, 1));
+  --fs-sheet-title: calc(18px * var(--font-scale, 1));
   --radius-card: 24px;
   --radius-button: 20px;
   --radius-input: 16px;

@@ -13,6 +13,8 @@ export interface Notice {
   title: string;
   summary: string;
   items: readonly { title: string; body: string }[];
+  /** Picture over the newest post (under public/). Without one the characters stand there. */
+  image?: string;
 }
 
 export const NOTICES: readonly Notice[] = [
@@ -35,6 +37,7 @@ export const NOTICES: readonly Notice[] = [
     date: '2026-12-23',
     title: '〈예굼방탈출〉 새 시즌: 모루 씨, 사망하셨습니다',
     summary: '이야기, 지도, 추리를 처음부터 다시 만들었어요. 1편부터 마지막 10편까지 모두 열렸어요.',
+    image: '/escape/art/c1-cover.webp',
     items: [
       { title: '1편 〈고인 오셨어요?〉', body: '마지막 배달지가 하필 내 빈소예요. 새벽 6시 발인 전에 걸어서 나가세요. 처음이라면 10~20분쯤 걸려요.' },
       { title: '2편 〈안치실에서는 조용히〉', body: '이번에는 지하 안치실이에요. 고인은 못 나가지만 짐은 나갈 수 있대요. 처음이라면 15~25분쯤 걸려요.' },

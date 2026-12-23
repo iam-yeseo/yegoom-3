@@ -74,10 +74,19 @@ test('the preview home bell carries the badge and opens the centre without APIs'
   else await expect(notices.locator('.segmented-badge')).toHaveCount(0);
   await capture(page, 'preview-notice-open', info);
   await page.setViewportSize({ width: 390, height: 900 });
+  // The newest five show; the rest open below them.
+  await expect(page.locator('.notice-post')).toHaveCount(5);
+  await page.getByRole('button', { name: `공지 ${POSTS - 5}개 더 펼치기` }).click();
+  await expect(page.locator('.notice-post')).toHaveCount(POSTS);
   for (let i = 1; i < POSTS; i++) await page.locator('.notice-post').nth(i).locator('.notice-head').click();
   await expect(notices.locator('.segmented-badge')).toHaveCount(0);
   await page.getByRole('tab', { name: '알림' }).click();
   await expect(page).toHaveURL(/#\/preview\/notifications$/);
+  // 모두 읽음 files the new alarms under the day they came.
+  await expect(page.getByRole('region', { name: '새 알림' }).locator('.notification-row')).toHaveCount(3);
+  await page.getByRole('button', { name: '모두 읽음' }).click();
+  await expect(page.getByRole('region', { name: '새 알림' })).toHaveCount(0);
+  await expect(rows).toHaveCount(7);
   // A notice with a link opens the screen it is about.
   await rows.nth(2).click();
   await expect(page).toHaveURL(/#\/preview\/ranking$/);
@@ -114,7 +123,7 @@ test('an administrator notice reaches a player and opening the centre clears the
       await more.click();
       await expect(rows.nth(previous)).toBeVisible();
     }
-    await expect(message).toContainText('일요일에 다시 열려요.');
+    await expect(message).toContainText('일요일에 다시 열려요');
     // The visit is the read mark for alarms. The 공지 nobody opened yet keeps the badge on.
     await viewer.getByRole('button', { name: '뒤로 가기', exact: true }).click();
     await expect(viewer.locator('.room-bell')).toHaveAttribute('aria-label', `알림 ${POSTS}개 안 읽음 (공지 ${POSTS}개 포함)`);
@@ -126,6 +135,7 @@ test('an administrator notice reaches a player and opening the centre clears the
     await viewer.goto('/');
     await expect(viewer.locator('.room-bell')).toHaveAttribute('aria-label', new RegExp(`알림 ${POSTS}개 안 읽음`));
     await viewer.goto('/#/notifications/notices');
+    await viewer.getByRole('button', { name: /^공지 \d+개 더 펼치기$/ }).click();
     for (let i = 0; i < POSTS; i++) {
       const post = viewer.locator('.notice-post').nth(i);
       await expect(post.locator('.notice-new')).toBeVisible();

@@ -422,7 +422,7 @@ test('seventh attendance claim waits for the celebration, collapses and loads pa
   const previousMonth = page.waitForResponse(response => response.url().includes('/api/me/attendance?month=2026-09'));
   await page.getByRole('button', { name: '이전 달', exact: true }).click();
   expect((await previousMonth).status()).toBe(200);
-  await expect(page.getByRole('heading', { name: '2026년 09월' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '2026년 9월' })).toBeVisible();
   await expect(page.getByLabel('2026년 09월 29일 출석', { exact: true })).toBeVisible();
   await expect(page.getByLabel('2026년 09월 28일 미출석', { exact: true })).toBeVisible();
   await page.goto('/#/profile');
@@ -657,7 +657,7 @@ test('shop previews run purchases and grade dialogs without API access at both t
   await page.goto('/#/preview/shop/lotto');
   await expect(page.getByRole('heading', { name: '데일리 로또', exact: true })).toBeVisible();
   // While an 이용권 is held it is the only way to pay, and it costs no gold.
-  await expect(page.locator('.shop-buy-bar .shop-purchase-actions button')).toHaveCount(1);
+  await expect(page.locator('.bottom-bar .bottom-bar-actions button')).toHaveCount(1);
   await expect(page.getByRole('button', { name: /^골드로 사기/ })).toHaveCount(0);
   const startGold = await displayedGold(page, '.game-toolbar .gold');
   const heldBefore = await heldTickets(page);
@@ -670,7 +670,7 @@ test('shop previews run purchases and grade dialogs without API access at both t
   await expect(page.locator('.game-toolbar .gold')).toContainText(startGold.toLocaleString('ko-KR'));
   // With no 이용권 left the same place holds the gold button.
   expect(await useUpLottoTickets(page)).toBe(heldBefore - 1);
-  await expect(page.locator('.shop-buy-bar .shop-purchase-actions button')).toHaveCount(1);
+  await expect(page.locator('.bottom-bar .bottom-bar-actions button')).toHaveCount(1);
   await chooseLottoNumbers(page, [1, 2, 3, 4, 5]);
   const beforeGold = await displayedGold(page, '.game-toolbar .gold');
   expect(beforeGold).toBe(startGold);
@@ -702,7 +702,7 @@ test('shop previews run purchases and grade dialogs without API access at both t
   await expect(attendanceLedger).toContainText(`+${reward}G`);
   await page.goto('/#/preview/shop/speetto');
   // The preview still holds speetto 이용권, so that is the one pay button; it costs no gold.
-  await expect(page.locator('.shop-buy-bar .shop-purchase-actions button')).toHaveCount(1);
+  await expect(page.locator('.bottom-bar .bottom-bar-actions button')).toHaveCount(1);
   const speettoGold = await displayedGold(page, '.game-toolbar .gold');
   await ticketPayButton(page).click();
   await confirmPurchase(page);
@@ -844,7 +844,7 @@ test('daily lotto shows past winnings and retries a lost purchase response once 
   expect(afterRetry.lotto.tickets).toHaveLength(before.lotto.tickets.length + 1);
   // While any 이용권 is held there is no gold button at all.
   await expect(page.getByRole('button', { name: /^골드로 사기/ })).toHaveCount(0);
-  await expect(page.locator('.shop-buy-bar .shop-purchase-actions button')).toHaveCount(1);
+  await expect(page.locator('.bottom-bar .bottom-bar-actions button')).toHaveCount(1);
   // Spend the rest elsewhere; this screen then offers gold instead.
   const drained = await drainTickets<LottoResponse>(page, 'lotto', 'e2e-yeseo');
   expect(drained.gold).toBe(before.gold);
@@ -854,7 +854,7 @@ test('daily lotto shows past winnings and retries a lost purchase response once 
   await expect(page.getByRole('heading', { name: '데일리 로또', exact: true })).toBeVisible();
   await chooseLottoNumbers(page, [6, 7, 8, 9, 10]);
   await expect(ticketPayButton(page)).toHaveCount(0);
-  await expect(page.locator('.shop-buy-bar .shop-purchase-actions button')).toHaveCount(1);
+  await expect(page.locator('.bottom-bar .bottom-bar-actions button')).toHaveCount(1);
   const paid = purchaseResponse(page, 'lotto');
   await page.getByRole('button', { name: '골드로 사기 · 500G', exact: true }).click();
   await confirmPurchase(page);
@@ -894,7 +894,7 @@ test('speetto pays at purchase, restores owned tickets after leaving and scratch
   const revealResponse = () => page.waitForResponse(response => new URL(response.url()).pathname === '/api/shop/speetto/reveal' && response.request().method() === 'POST');
 
   // An 이용권 is the only pay button while any is held; today's free one goes first.
-  await expect(page.locator('.shop-buy-bar .shop-purchase-actions button')).toHaveCount(1);
+  await expect(page.locator('.bottom-bar .bottom-bar-actions button')).toHaveCount(1);
   await expect(page.getByRole('button', { name: /^골드로 사기/ })).toHaveCount(0);
   const coupon = purchaseResponse(page, 'speetto');
   await ticketPayButton(page).click();
@@ -959,7 +959,7 @@ test('speetto pays at purchase, restores owned tickets after leaving and scratch
   await expect(scratchAll).toHaveCount(0);
   await expect(resultDialog).toHaveCount(0);
   await expect(ticketPayButton(page)).toHaveCount(0);
-  await expect(page.locator('.shop-buy-bar .shop-purchase-actions button')).toHaveCount(1);
+  await expect(page.locator('.bottom-bar .bottom-bar-actions button')).toHaveCount(1);
   const paid = purchaseResponse(page, 'speetto');
   await page.getByRole('button', { name: '골드로 사기 · 300G', exact: true }).click();
   await confirmPurchase(page);

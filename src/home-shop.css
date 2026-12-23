@@ -6,34 +6,6 @@
 .purchase-confirm-detail { margin: 0; font-size: 13px; line-height: 1.5; color: #7c7383; word-break: keep-all; }
 .purchase-confirm .sheet-actions { width: 100%; margin-top: 6px; }
 
-/* 2026-11 shop UX: one use/buy button pinned to the bottom of the viewport. */
-.shop-buy-bar {
-  position: fixed; z-index: 9; left: 0; right: 0; bottom: 0; margin: 0 auto; width: min(100%, var(--app-width));
-  padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); box-sizing: border-box;
-  background: rgba(255, 249, 238, .94); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-  border-radius: 24px 24px 0 0; box-shadow: 0 -6px 24px rgba(120, 90, 60, .08);
-}
-.shop-buy-bar .shop-purchase-actions { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.shop-buy-bar .shop-purchase-actions > p { text-align: center; font-size: 13px; }
-.shop-buy-bar .shop-purchase-actions > button { width: 100%; min-height: 52px; font-size: 16px; }
-.shop-buy-bar .primary-button > small { font-size: 12px; font-weight: 600; opacity: .85; }
-/* Room for the bar (and its note line) under the page's last card. */
-.with-buy-bar .screen-body, .lotto.with-buy-bar .screen-body, .speetto.with-buy-bar .screen-body, .slot.with-buy-bar .screen-body {
-  padding-bottom: calc(132px + env(safe-area-inset-bottom));
-}
-
-.ticket-quantity { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 14px; font-weight: 700; }
-.ticket-quantity > span { margin-right: auto; padding-left: 4px; color: #7c7383; }
-.ticket-quantity button {
-  min-width: 44px; height: 44px; padding: 0; border: 0; border-radius: 16px;
-  color: #6a4fb8; background: #eee8fc; font-weight: 800; font-size: 20px;
-}
-.ticket-quantity button:disabled { background: #f1ece6; color: #ada4b3; }
-.ticket-quantity output { min-width: 42px; text-align: center; font-weight: 800; font-size: 16px; }
-.ticket-quantity .ticket-max { padding: 0 10px; font-size: 14px; }
-.ticket-quantity + .shop-purchase-actions > p { padding: 0; }
-.shop-buy-bar:has(.ticket-quantity) ~ .fx-toast { bottom: calc(172px + env(safe-area-inset-bottom)); }
-.lotto.with-buy-bar .screen-body, .speetto.with-buy-bar .screen-body { padding-bottom: calc(180px + env(safe-area-inset-bottom)); }
 .scratch-now { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; font-size: 15px; color: var(--text); font-weight: 700; }
 .scratch-now input { width: 20px; height: 20px; margin: 0; accent-color: #7556c4; }
 

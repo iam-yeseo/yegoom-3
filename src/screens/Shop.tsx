@@ -4,7 +4,8 @@ import { SHOP_OFF_MESSAGE } from "../../shared/game-switches";
 import type { LottoTicket, ShopKind, ShopPayment, SpeettoTicket } from "../../shared/types";
 import { TabHeader, Toolbar, art, artSrc } from "../components/UI";
 import "../tabs.css";
-import { BuyBar, ResultDialog, useTicketQuantity } from "../components/BuyBar";
+import { BottomBar } from "../components/BottomBar";
+import { ResultDialog, useTicketQuantity } from "../components/BuyBar";
 import { usePurchaseConfirm } from "../components/PurchaseConfirm";
 import { ScratchTicket } from "../components/ScratchTicket";
 import { anim, confetti, reduced, shake, toast, tween, useCountUp } from "../motion";
@@ -355,11 +356,11 @@ export function Lotto({ onBack }: { gold?: number; onBack: () => void }) {
         <table><thead><tr><th>일치</th><th>당첨금</th></tr></thead><tbody>{Object.entries(LOTTO_RULES.prizes).reverse().map(([matches, prize]) => <tr key={matches}><td>{matches}개</td><td>{prize.toLocaleString("ko-KR")}G</td></tr>)}</tbody></table>
       </details>
     </div>
-    <BuyBar label="데일리 로또 구매" controls={controls}>
+    <BottomBar label="데일리 로또 구매" above={controls}>
       {quantity > 1 ? <p className="subtle-note">{!selected.length ? "모두 자동으로 골라요" : "고른 번호는 첫 장에, 나머지는 자동으로"}</p> : !full && <p className="subtle-note">{LOTTO_RULES.pickCount - selected.length}개 더 골라주세요</p>}
       {full && shop.canPurchase && !pending && lottoTickets <= 0 && shop.gold < LOTTO_RULES.price && <p className="subtle-note">골드와 이용권이 부족해요.</p>}
       <PayButton quantity={quantity} price={LOTTO_RULES.price} tickets={lottoTickets} available={available} busy={busy} pending={pending?.payment ?? null} gold={shop.gold} onPay={payment => void purchase(payment)} />
-    </BuyBar>
+    </BottomBar>
     {drawOpen && draw && <DrawDialog date={draw.date} numbers={draw.numbers} tickets={round?.tickets ?? []} onClose={() => setDrawOpen(false)} />}
     {confirmSheet}
   </div>;
@@ -511,10 +512,10 @@ export function Speetto({ onBack }: { gold?: number; onBack: () => void }) {
         <p className="subtle-note shop-history-note">오늘 산 표만 보여요</p>
       </section>
     </div>
-    <BuyBar label="스피또 구매" controls={controls}>
+    <BottomBar label="스피또 구매" above={controls}>
       {shop.canPurchase && !pending && speettoTickets <= 0 && shop.gold < SPEETTO_RULES.price && <p className="subtle-note">골드와 이용권이 부족해요.</p>}
       <PayButton quantity={quantity} price={SPEETTO_RULES.price} tickets={speettoTickets} available={available} busy={busy} pending={pending?.payment ?? null} gold={shop.gold} onPay={payment => void purchase(payment)} />
-    </BuyBar>
+    </BottomBar>
     {result && <SpeettoResultDialog tickets={result} onClose={() => setResult(null)} />}
     {confirmSheet}
   </div>;
