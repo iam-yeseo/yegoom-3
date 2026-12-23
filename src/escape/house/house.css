@@ -9,6 +9,7 @@
 .c4-floor { --deep: #566f5c; }
 .c5-floor { --deep: #27335a; }
 .c6-floor { --deep: #6b4660; }
+.c7-floor { --deep: #69503f; }
 .hs-view { --k: 1; position: absolute; inset: 0; overflow: hidden; isolation: isolate; cursor: pointer; }
 .hs-world { position: absolute; left: 0; top: 0; will-change: transform; isolation: isolate; }
 .hs-floor { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill !important; z-index: 0; }
@@ -42,6 +43,7 @@
 .hs-mark span img { width: 72%; }
 .hs-mark.talk span { width: auto; height: auto; min-width: 34px; padding: 0 9px 4px; border-radius: 14px; background: white; box-shadow: 0 3px 9px #3e263540; }
 .hs-mark.talk i { font-style: normal; font-weight: 800; font-size: 17px; line-height: 1.25; color: #b7abc4; }
+.hs-mark.sign i { color: var(--coral); font-size: 17px; font-weight: 900; }
 .hs-mark.talk.new span { background: #fff4cc; box-shadow: 0 0 0 2px #ffd866, 0 3px 10px #3e263540; }
 .hs-mark.talk.new i { color: #94700a; }
 .hs-mark.talk.near span { background: var(--coral); box-shadow: 0 0 0 3px #fff, 0 4px 11px #3e263566; }
@@ -85,6 +87,9 @@
 .hs-name.dam { background: #ffeccb; color: #b0640c; }
 .hs-name.mun { background: #fde3ea; color: #b14a6c; }
 .hs-name.ahn { background: #efe6db; color: #7d5b34; }
+.hs-name.bit { background: #fbe3d6; color: #a8512f; }
+.hs-name.nam { background: #f3e6fb; color: #87509f; }
+.hs-name.oh { background: #e6eed6; color: #5d7330; }
 .hs-name.moru { background: #e3f1fc; color: #3b7fb3; }
 .hs-line { min-height: 3.2em; font-size: 17px; line-height: 1.6; font-weight: 700; white-space: pre-line; word-break: keep-all; overflow-wrap: anywhere; }
 .hs-line.told { color: #655c6d; font-weight: 500; }
@@ -302,6 +307,30 @@
 @keyframes c6-ring { from { rotate: -11deg; } to { rotate: 11deg; } }
 @keyframes c6-gone { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .c6-wave i { animation: none; } .c6-bell { animation: c6-gone .3s 4.2s forwards; } }
+
+/* Episode 7: rail shelves pushed by hand, and signatures over a lamp. */
+.c7-light { position: relative; width: 100%; padding: 16px 12px 10px; border-radius: 22px; background: radial-gradient(circle at 50% 42%, #fffdf2 0 30%, #ffe9ae 78%, #f6d489); box-shadow: inset 0 0 0 5px #b98a5d, var(--card-shadow); }
+.c7-light svg { display: block; width: 100%; }
+.c7-light output { display: block; font-size: 15px; font-weight: 800; color: #7d5b34; }
+.c7-light .same { color: #c9533e; }
+.c7-slide { display: grid; gap: 4px; width: 100%; font-size: 14px; font-weight: 700; color: var(--muted); }
+.c7-slide input { appearance: none; width: 100%; height: 36px; margin: 0; background: none; }
+.c7-slide input::-webkit-slider-runnable-track { height: 12px; border-radius: 6px; background: #ebe0d2; }
+.c7-slide input::-moz-range-track { height: 12px; border-radius: 6px; background: #ebe0d2; }
+.c7-slide input::-webkit-slider-thumb { appearance: none; width: 32px; height: 32px; margin-top: -10px; border-radius: 50%; background: var(--coral); box-shadow: inset 0 -4px 0 #0002, 0 2px 5px #0002; }
+.c7-slide input::-moz-range-thumb { width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--coral); }
+.c7-row { display: grid; gap: 4px; width: 100%; font-size: 14px; text-align: left; }
+.c7-row > div { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.c7-row button { min-height: 44px; padding: 0; border-radius: 12px; background: white; font-size: 14px; font-weight: 800; letter-spacing: -.3px; box-shadow: var(--card-shadow); }
+.c7-row button:disabled { opacity: .35; }
+.c7-row.a [aria-pressed=true] { background: #e2ecfb; box-shadow: inset 0 0 0 3px #5b8fe0; }
+.c7-row.b [aria-pressed=true] { background: #fff3ee; box-shadow: inset 0 0 0 3px var(--coral); }
+.c7-titles { display: grid; gap: 3px; width: 100%; margin: 0; padding: 0; list-style: none; font-size: 14px; text-align: left; }
+.c7-titles b { margin-right: 7px; }
+.c7-dial { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 100%; padding: 12px; border-radius: 24px; background: #7b4a35; box-shadow: inset 0 -6px 0 #5d3527; }
+.c7-dial > div { display: grid; gap: 5px; }
+.c7-dial button { min-height: 44px; border-radius: 14px; background: #f3cf7c; color: #6b4a12; font-size: 15px; box-shadow: inset 0 -3px 0 #cf9f43; }
+.c7-dial output { padding: 8px 0; border-radius: 14px; background: #fff9ee; font-size: 34px; font-weight: 800; line-height: 1.1; color: #5d3527; }
 
 .hs-wires { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); width: min(100%, 310px); aspect-ratio: 1; padding: 0; border-radius: 22px; background: #ded3ea; box-shadow: inset 0 3px 10px #5b3f7a26, 0 0 0 7px #f7f1ea, 0 6px 16px 7px #785a3c1f; margin: 8px 0; touch-action: none; cursor: grab; }
 .hs-wires button { margin: 3px; padding: 0; border-radius: 13px; background: #f6f1fb; pointer-events: none; }

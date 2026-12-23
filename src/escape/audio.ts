@@ -17,6 +17,7 @@ const scores: Record<Episode, { track: Track; effects: Sound[] }> = {
   104: { track: 'civil', effects: ['blip', 'ding', 'stamp', 'reel', 'pen'] },
   105: { track: 'rest', effects: ['blip', 'pour', 'popper', 'paper', 'chime'] },
   106: { track: 'line', effects: ['blip', 'heels', 'ring', 'phone', 'popper', 'lift'] },
+  107: { track: 'stacks', effects: ['blip', 'roll', 'munch', 'pour', 'pen', 'lift', 'heels'] },
 };
 // The front page needs only its own clicks. The rest waits until an episode is entered.
 const menu: Sound[] = ['tap', 'turn'];

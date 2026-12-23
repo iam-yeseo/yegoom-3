@@ -1,7 +1,7 @@
 import type { Guest, Speaker } from '../../../shared/case';
 import type { Floor, Point, Rect } from './walk';
 
-export interface Place { id: string; name: string; room: string; mark: Point; stand: Point; who?: Guest; /** Another spot it can be reached from. */ also?: Point }
+export interface Place { id: string; name: string; room: string; mark: Point; stand: Point; who?: Guest; /** Another spot it can be reached from. */ also?: Point; /** What is done there, when it is not looked at: a sign over it, and the name says the rest. */ sign?: string }
 export const place = (id: string, name: string, room: string, mark: Point, stand: Point, who?: Guest): Place => ({ id, name, room, mark, stand, who });
 /** Something that stands on the floor and can move: its picture, the left end and the height of its foot, and its size. */
 export interface Prop { id: string; art: string; x: number; foot: number; wide: number; tall: number; look?: string }

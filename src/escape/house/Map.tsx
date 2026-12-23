@@ -303,8 +303,8 @@ export function HouseMap({ id, level, scene, people, props = nothing, solid = tr
           const person = p.who && people.find(who => who.id === p.who), state = mark(p);
           const [mx, my] = person ? [person.at[0], person.at[1] - tall[person.id]! - 14] : p.mark;
           return <button key={p.id} type="button" tabIndex={-1} aria-label={names(p.name)} disabled={blocked}
-            className={`hs-mark ${state}${p === near ? ' near' : ''}${p.who ? ' talk' : ''}`} hidden={unlit(p.room) && !person}
-            style={{ left: px(mx), top: px(my) }} onClick={() => act(p)}><span>{p === near && !p.who ? <img src={art('look')} alt="" /> : p.who ? <i>…</i> : null}</span></button>;
+            className={`hs-mark ${state}${p === near ? ' near' : ''}${p.who || p.sign ? ' talk' : ''}${p.sign ? ' sign' : ''}`} hidden={unlit(p.room) && !person}
+            style={{ left: px(mx), top: px(my) }} onClick={() => act(p)}><span>{p.sign ? <i>{p.sign}</i> : p === near && !p.who ? <img src={art('look')} alt="" /> : p.who ? <i>…</i> : null}</span></button>;
         })}
       </div>
       <div className="hs-shade" /><div className="hs-fear" ref={fear} />
@@ -320,7 +320,7 @@ export function HouseMap({ id, level, scene, people, props = nothing, solid = tr
       }} onPointerMove={moveStick} onLostPointerCapture={letGo} onPointerUp={letGo} onPointerCancel={letGo}><div ref={knob} /></div>
       <div className="eg-key-help"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 또는 바닥 누르기</div>
       <button type="button" className="eg-near" disabled={!near || blocked} onClick={() => near && act(near)}>
-        <img src={art(near?.who ? 'c1-i-letter' : 'look')} alt="" hidden={!!near?.who} />{near ? near.who ? withName(people.find(p => p.id === near.who)?.label ?? names(near.name)) + ' 이야기하기' : near.name + ' 살펴보기' : '가까이 가면 살펴볼 수 있어'}
+        <img src={art(near?.who ? 'c1-i-letter' : 'look')} alt="" hidden={!!near?.who || !!near?.sign} />{near ? near.who ? withName(people.find(p => p.id === near.who)?.label ?? names(near.name)) + ' 이야기하기' : near.name + (near.sign ? '' : ' 살펴보기') : '가까이 가면 살펴볼 수 있어'}
       </button>
     </div>
   </>;
