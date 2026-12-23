@@ -15,38 +15,49 @@ for order in permutations(people):
         answers.append(order)
 print('EP1 orders', answers); assert answers == [('시원', '예서', '민지')]
 
-# ---------- EP2: two live circuits, one patrol that walks toward the light ----------
-# rooms: M machine room, B corridor, D cold room, E wreath store, F loading bay
-# circuits: 1 corridor light, 2 cold-room door, 3 conveyor (has a lamp), 4 shutter
-def patrol(on): return 'B' if 1 in on else 'E' if 3 in on else 'D' if 2 in on else '-'
-def legal(room, cart, on): return patrol(on) != room
+# ---------- EP2: two lights at most, and he walks to the one lit last ----------
+# rooms: M machine room, W wreath store (no lights of their own), C cold room, S shipping room, L loading bay, B corridor
+# he sees nothing in the dark, so only a lit room with him in it is dangerous. With every light off he stays put.
 def nexts(s):
-    room, on, cart = s                                            # cart: D, with you, E, F
-    # ask your friend at the breakers over the wall phone: swap or switch one circuit
-    for c in (1, 2, 3, 4):
-        new = on ^ {c}
-        if len(new) <= 2:
-            t = (room, frozenset(new), 'F' if cart == 'E' and 3 in new else cart)
-            if legal(room, cart, new): yield ('전화:' + ('끄기' if c in on else '켜기') + str(c), t)
-    doors = {('M', 'B'): None, ('B', 'D'): 2, ('B', 'E'): None, ('E', 'F'): 4}
-    for (a, b), need in doors.items():
-        for u, v in ((a, b), (b, a)):
-            if room == u and (need is None or need in on) and patrol(on) != v:
-                yield ('이동:' + v, (v, on, cart))
-    if room == 'D' and cart == 'D': yield ('카트 잡기', (room, on, 'you'))
-    if room == 'E' and cart == 'you': yield ('카트를 컨베이어에', (room, on, 'F' if 3 in on else 'E'))
-# the stairs from EP1 end in the machine room; the corridor light is on, so the patrol is one door away
-start = ('M', frozenset({1}), 'D')
-q, seen = deque([start]), {start: None}
-end = None
+    room, on, him, paper, ready = s        # on: lit rooms, oldest first. paper: a blank form. ready: signed, with the big box
+    danger = lambda r, lit, at: r in lit and at == r
+    if room != 'B':                        # a wall phone in every room, none in the corridor
+        for c in 'BCSL':
+            new = tuple(x for x in on if x != c) if c in on else on + (c,)
+            at = new[-1] if new else him
+            if len(new) <= 2 and not danger(room, new, at):
+                yield ('끄기 ' if c in on else '켜기 ') + c, (room, new, at, paper, ready)
+    for v in ('MWCSL' if room == 'B' else 'B'):
+        if not danger(v, on, him): yield '이동 ' + v, (v, on, him, paper, ready)
+    if room == 'S' and 'S' in on and not paper: yield '반출증 용지', (room, on, him, True, ready)
+    if room == 'C' and 'C' in on and paper and not ready: yield '서명과 상자', (room, on, him, paper, True)
+start = ('M', ('B',), 'B', False, False)   # they have followed him round the ring to the breakers
+q, seen, end = deque([start]), {start: None}, None
 while q:
     s = q.popleft()
-    if s[0] == 'F' and s[2] == 'F': end = s; break
+    if end is None and s[0] == 'S' and s[4]: end = s
     for label, t in nexts(s):
         if t not in seen: seen[t] = (s, label); q.append(t)
-path = []
-while seen[end]: end, label = seen[end]; path.append(label)
+path, s = [], end
+while seen[s]: s, label = seen[s]; path.append(label)
 print('EP2', len(path), '수:', ' → '.join(reversed(path)))
+# reading and signing need their own light first and the lure second, never the other way round
+for room, done in (('S', 3), ('C', 4)):
+    works = {on for r, on, him, *flags in seen if r == room and room in on}
+    assert works and all(len(on) == 2 and on[0] == room for on in works), works
+# the belt (S) and the shutter (L) take both lights, so no lure is left: he comes to one end of the belt or the other
+last = {(on, on[-1]) for on in (('S', 'L'), ('L', 'S'))}
+assert {him for _, him in last} == {'S', 'L'}
+print('EP2 마지막 두 불', last)
+# the form. Three refused forms of the tenant in drawer 17 teach one rule a year
+living = {'모루', '배달부', '곰'}; senders = ['모루', '시원', '민지', '예서', '오한기', '오래오']
+trucks = {'꽃시장': '화환', '고인 자택': '유품', '소각장': '폐기물'}
+forms = [f for f in product(['모루', '배달부', '곰', '곰 인형'], senders, trucks, ['선불', '착불'])
+    if f[0] not in living                  # year 1: people are not luggage; year 2: neither is anything alive
+    and f[1] == '시원'                      # year 3: only the chief mourner sends belongings, and episode 1 settled who that is
+    and trucks[f[2]] == '유품'              # timetable
+    and (f[3] == '착불' or 2000 >= 30000)]  # the sender has 2,000 won left
+print('EP2 반출증', forms); assert forms == [('곰 인형', '시원', '고인 자택', '착불')]
 
 # ---------- EP4: which counter first? ----------
 docs = {   # result: alternatives of what the counter takes
