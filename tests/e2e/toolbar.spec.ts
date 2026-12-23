@@ -46,8 +46,10 @@ test('Bingo keeps back, title and gold in place on every frame of scroll and ret
     expect(samples.original).toHaveLength(3);
     expect(samples.frames, width + 'px').toEqual([JSON.stringify(samples.original)]);
   }
+  // Opened from the 게임 tab, so the arrow leads back there.
   await page.getByRole('button', { name: '뒤로 가기' }).click();
-  await expect(page.locator('.room')).toBeVisible();
+  await expect(page).toHaveURL(/#\/preview\/games$/);
+  await expect(page.locator('.game-row', { hasText: '빙고 플러스' })).toBeVisible();
 });
 
 test('the toolbar stays over content past a short hero and respects the desktop column', async ({ page }) => {
