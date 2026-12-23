@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 // The "정말 살까요?" sheet is a <dialog class="kuji-modal">. Its frame used to be
-// styled only in preview.css, which the shop never loads, so opening the shop
+// styled only in a stylesheet the shop never loaded, so opening the shop
 // first (with no kuji, claw or catchmind visit before it) showed the browser's
 // bare dialog: a white box with a black border around the card.
 test.use({ serviceWorkers: 'block' });

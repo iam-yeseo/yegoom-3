@@ -550,7 +550,7 @@ test('preview attendance and character choices stay local at both target widths'
   await expect(card).toHaveCount(0);
   await captureWidths(page, 'preview-home', info, 3);
   await page.goto('/#/preview/attendance');
-  await expect(page.locator('.claim-big')).toContainText('500');
+  await expect(page.locator('.attendance-done')).toContainText('+500G 받음');
   await captureWidths(page, 'preview-attendance', info, 2);
   await page.goto('/#/preview/profile');
   const moon = page.getByRole('button', { name: /^달빛/ });

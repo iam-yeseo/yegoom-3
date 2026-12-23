@@ -266,7 +266,7 @@ npm run deploy:check             # 원격 배포 없이 Worker 패키징 검사
 | `scripts/prepare-characters.py` | 최종 캐릭터 시트를 프레임·정지 PNG·웹 스프라이트·QA 자료로 분리 |
 | `scripts/prepare-character-thumbs.py` | 정지 PNG를 목록·프로필용 작은 WebP로 축소 |
 | `scripts/cutout-characters.py` | 캐릭터 원본의 크림색 배경 제거 (이전 임시 아트용) |
-| `src/styles.css`, `src/preview.css`, `src/screens.css` | 시안에서 옮긴 디자인 값과 반응형 화면 |
+| `src/styles.css`, `src/screens.css`, `src/pages.css` | 시안에서 옮긴 디자인 값과 화면이 함께 쓰는 모양(`docs/design.md` 참고) |
 | `shared/types.ts` | 프런트엔드/Worker API 계약 |
 | `shared/balance.ts` | 예측·출석·상점·캐치마인드·뽑기 공개 경제 규칙과 보상 단일 소스 |
 | `shared/claw-physics.ts` | 원본과 계산이 같은 결정적 뽑기 물리 엔진 |
