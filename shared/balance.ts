@@ -45,8 +45,9 @@ export const AI_RULES = {
   headlineMax: 40, bodyMax: 200, commentMax: 120, recentHeadlines: 40,
   /** 08:50: the day's articles are written in this many parallel calls, then an editor call
    * rewrites the weak ones and fills in what is missing. An engine too expensive for that
-   * within the daily cap (see `writeMorningNews`) writes everything in one call instead. */
-  morning: { batches: 3, maxTokens: 8000 },
+   * within the daily cap (see `writeMorningNews`) writes everything in one call instead.
+   * The editor reads every draft, so it gets longer: 2 + 4 minutes still end before 09:00. */
+  morning: { batches: 3, maxTokens: 8000, editorTimeoutMs: 240_000 },
   /** Whale trades: anonymous news, no price effect, once an hour per person and stock. */
   whaleGold: 20_000, whaleShares: 100,
 } as const;

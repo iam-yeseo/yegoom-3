@@ -119,13 +119,19 @@ export type DayItemKind = 'news' | 'feature' | 'mosquito' | 'rumor' | 'confirm' 
  * rewrites these before they are published. `phase` is internal (never shown). */
 export interface DayItem { id: string; ticker: Ticker; time: string; effectBp: number; kind: DayItemKind; headline: string; body: string; relatedId?: string; phase: Phase }
 
+/** Stocks that sit out all of `date`: delisted on an earlier day and not back yet. The answer
+ * is the same at 08:50 and at every tick of the day, whatever is delisted at its close. */
+export const offMarket = (rows: readonly StockRow[], date: string): ReadonlySet<Ticker> =>
+  new Set(rows.filter(row => row.status === 'delisted' && row.delistedOn! < date && (!row.relistOn || row.relistOn > date)).map(row => row.ticker));
+
 /** A day's 36 articles. Price-moving items keep their usual number (rumors and
  * their outcome, YEGM mosquito hunts, 14–20 news); every other slot is a mood
  * piece with no price effect. Hidden company phases decide who makes the news
- * and whether moving news is good or bad. */
-export function dayItems(seed: string, date: string, phaseSeed = 'phase'): DayItem[] {
+ * and whether moving news is good or bad. `out` are the stocks off the market that day
+ * (`offMarket`): they make no news, so none of the 36 is lost to them. */
+export function dayItems(seed: string, date: string, phaseSeed = 'phase', out: ReadonlySet<Ticker> = new Set()): DayItem[] {
   const random = seededRandom(`${seed}|slots`);
-  const trading = STOCKS.filter(stock => tradesOn(stock.ticker, date));
+  const trading = STOCKS.filter(stock => tradesOn(stock.ticker, date) && !out.has(stock.ticker));
   const phaseOf = new Map(trading.map(stock => [stock.ticker, companyPhase(phaseSeed, stock.ticker, date)]));
   const pick = () => {
     const total = trading.reduce((sum, stock) => sum + PHASES[phaseOf.get(stock.ticker)!].weight, 0);
@@ -234,7 +240,7 @@ export function advanceMarket(input: readonly StockRow[], ticks: readonly Market
   for (const tick of ticks) {
     const seed = seedOf(tick.date);
     let todays = itemsOf.get(tick.date);
-    if (!todays) itemsOf.set(tick.date, todays = dayItems(seed, tick.date, phaseSeed));
+    if (!todays) itemsOf.set(tick.date, todays = dayItems(seed, tick.date, phaseSeed, offMarket(rows, tick.date)));
     const closing = tick.index === TICKS_PER_DAY - 1;
     if (tick.news) {
       // News step (:15/:45): publish the slot's article; only its stock moves, by the article's effect.

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { STOCKS, STOCK_RULES, tradeFee } from '../shared/stocks';
 import { addTradingDays, holidayName, isTradingDay, kstTimeOf, kstTimestamp, marketStatus, tickTimes, tradesOn, TICKS_PER_DAY } from '../shared/market-calendar';
 import { clampToLimit, effectSize, stepPrice } from '../shared/stock-engine';
-import { advanceMarket, advanceStart, dayItems, initialRows, marketSteps, NEWS_SLOTS, nextTickAt, pendingTicks, type StockRow } from '../shared/stock-market';
+import { advanceMarket, advanceStart, dayItems, initialRows, marketSteps, NEWS_SLOTS, nextTickAt, offMarket, pendingTicks, type StockRow } from '../shared/stock-market';
 import { companyPhase, featureArticle, PHASES, type Phase } from '../shared/stock-lifecycle';
 import { gameArticle, gameEffectBp, usualScore, usualTime } from '../shared/stock-games';
 import { applyEffect } from '../shared/stock-engine';
@@ -155,6 +155,21 @@ describe('delisting', () => {
     const relisted = advanceMarket(quiet.rows, pendingTicks(at('2026-11-18', '18:00'), at('2026-11-19', '09:00'), none), seedOf, [], none);
     expect(relisted.rows.find(row => row.ticker === 'EEVA')).toMatchObject({ status: 'listed', price: 500, prevClose: 500, relistOn: null });
     expect(relisted.news.map(item => item.headline)).toContain('[공시] 에바참치, 재상장');
+  });
+  it('gives the slots of a delisted stock to the others, the same all day long', () => {
+    const rows = close(base(200, 'warning')).rows; // EEVA is delisted at this close, back on 2026-11-19
+    expect([...offMarket(rows, '2026-11-05')]).toEqual([]); // it still traded that day
+    expect([...offMarket(rows, '2026-11-06')]).toEqual(['EEVA']);
+    expect([...offMarket(rows, '2026-11-19')]).toEqual([]);
+    const slots = (news: readonly { id: string }[]) => news.filter(item => /:s\d+$/.test(item.id)).map(item => item.id);
+    const day = (from: string) => pendingTicks(at('2026-11-05', '18:00'), at('2026-11-06', from), none);
+    const whole = advanceMarket(rows, day('18:00'), seedOf, [], none);
+    expect(slots(whole.news)).toHaveLength(NEWS_SLOTS.length);
+    expect(whole.news.some(item => item.ticker === 'EEVA')).toBe(false);
+    // Two calls, as the Cron makes them, publish the same articles.
+    const first = advanceMarket(rows, day('12:00'), seedOf, [], none);
+    const second = advanceMarket(first.rows, pendingTicks(at('2026-11-06', '12:00'), at('2026-11-06', '18:00'), none), seedOf, [], none);
+    expect([...slots(first.news), ...slots(second.news)]).toEqual(slots(whole.news));
   });
   it('releases the warning when the close recovers', () => {
     const recovered = close(base(300, 'warning'));

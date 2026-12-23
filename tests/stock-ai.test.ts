@@ -1,15 +1,15 @@
-import { BINGO_RULES } from '../shared/balance';
+import { AI_RULES, BINGO_RULES } from '../shared/balance';
 import { openaiBingoWords } from '../worker/bingo-ai';
 import { readFile, readdir, rm } from 'node:fs/promises';
 import type { Miniflare } from 'miniflare';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addTradingDays, kstDateOf, kstTimestamp, tickTimes } from '../shared/market-calendar';
-import { dayItems, type NewsRecord } from '../shared/stock-market';
+import { dayItems, NEWS_SLOTS, type NewsRecord } from '../shared/stock-market';
 import { sendAdminNotification } from '../worker/notifications';
 import { addMarketHoliday, advanceStocks, daySeeds, removeMarketHoliday, setStockNewsHidden } from '../worker/stocks';
 import { reserveAiCall, settleAiCall } from '../worker/ai-budget';
-import { applyLimitDrafts, costMicroUsd, estimateMicroUsd, readAiStatus, saveAiSettings, SYSTEM_PROMPT, validArticle, writeCloseNews, writeMorningNews, type AiResult, type AiWriter } from '../worker/stock-ai';
+import { applyLimitDrafts, costMicroUsd, estimateMicroUsd, FORMATS, readAiStatus, saveAiSettings, SYSTEM_PROMPT, validArticle, writeCloseNews, writeMorningNews, type AiResult, type AiWriter } from '../worker/stock-ai';
 
 const admin = { id: 'admin', sessionHash: 'admin-unit-session' };
 const SECRET = 'test-only-stock-seed-secret-2026';
@@ -164,6 +164,41 @@ describe('AI morning news', () => {
     await writeMorningNews(db, { openai: writer }, await seed(), date, await rows(), morning);
     const headline = new Map((await aiNews()).map(row => [row.id, row.headline]));
     expect([missing, rewritten, spoiled].map(id => headline.get(id))).toEqual(['편집장이 채움', '편집장이 고침', '초안']);
+  });
+
+  it('fills every slot from the listed companies, tells no two articles in the same format, and the ticks publish the same set', async () => {
+    await db.prepare("UPDATE stock_state SET status = 'delisted', delisted_on = '2026-11-05', relist_on = '2026-11-19' WHERE ticker IN ('YKHX', 'MDRG')").run();
+    const writer = fake(prompt => ({ text: JSON.stringify({ items: eventIds(prompt).map(eventId => ({ eventId, headline: 'AI 기사', body: '본문.' })) }) }));
+    await writeMorningNews(db, { openai: writer }, await seed(), date, await rows(), morning, await phase());
+    expect(writer.calls[3]).not.toMatch(/"company":"(YK하이커스|민두래곤)"/);
+    const slots = (id: string) => id.split(':s')[1];
+    expect(new Set((await aiNews()).map(row => slots(row.id))).size).toBe(NEWS_SLOTS.length);
+    const formats = [...writer.calls[3]!.matchAll(/"format":"([^"]+)"/g)].map(match => match[1]!);
+    expect(FORMATS.length).toBeGreaterThanOrEqual(NEWS_SLOTS.length);
+    expect(new Set(formats).size).toBe(formats.length);
+    await advanceStocks(db, SECRET, kst(date, '18:00'));
+    const day = (await db.prepare("SELECT source FROM stock_news WHERE id LIKE ? ").bind(`%:${date}:s%`).all<{ source: string }>()).results;
+    expect(day.map(row => row.source)).toEqual(Array(NEWS_SLOTS.length).fill('ai'));
+  });
+
+  it('gives the editor longer, and keeps why a call failed without the provider message', async () => {
+    const limits: number[] = [];
+    const writer = (async ({ prompt, timeoutMs }: { prompt: string; timeoutMs: number }) => {
+      limits.push(timeoutMs);
+      if (prompt.includes('편집장')) throw Object.assign(new Error('Incorrect API key provided: sk-secret'), { status: 401 });
+      return { text: limits.length === 1 ? '{"items": [' : JSON.stringify({ items: eventIds(prompt).map(eventId => ({ eventId, headline: '초안', body: '본문.' })) }), refused: false, fallback: false, usage };
+    }) as unknown as AiWriter;
+    await writeMorningNews(db, { openai: writer }, await seed(), date, await rows(), morning);
+    expect(limits).toEqual([AI_RULES.timeoutMs, AI_RULES.timeoutMs, AI_RULES.timeoutMs, AI_RULES.morning.editorTimeoutMs]);
+    const value = (await db.prepare('SELECT value FROM stock_settings WHERE key = ?').bind(`ai_run:morning:${date}`).first<string>('value'))!;
+    expect(value).not.toContain('sk-');
+    const calls = JSON.parse(value) as { role: string; asked: number; kept: number; problem?: string }[];
+    expect(calls.map(call => [call.role, call.problem ?? null])).toEqual([['reporter', 'cut off'], ['reporter', null], ['reporter', null], ['editor', 'status 401']]);
+    expect(calls[1]!.kept).toBe(calls[1]!.asked);
+    // The reporters' drafts survive.
+    expect((await aiNews()).length).toBeGreaterThan(0);
+    // Both waits, one after the other, end before the first article at 09:00.
+    expect(kst(date, '08:50') + AI_RULES.timeoutMs + AI_RULES.morning.editorTimeoutMs).toBeLessThan(kst(date, '09:00') - 120_000);
   });
 
   it('uses a prepared 상한가 text only when the limit is reached at the forecast moment', async () => {
