@@ -96,7 +96,7 @@ export function SetLobby({ title, tone, gold, onBack, art, phase, noun = "세트
     const sets = records!.filter(entry => entry.username === username);
     return { username, sets, best: Math.max(...sets.map(entry => entry.value)) };
   }).sort((a, b) => b.best - a.best || a.username.localeCompare(b.username));
-  const mine = board.find(player => player.username === me)?.best ?? 0;
+  const mine = board.find(player => player.username === me)?.best;
 
   return <section className="page set-lobby" data-tone={tone}>
     <Toolbar title={title} onBack={onBack} gold={gold} />
@@ -118,7 +118,7 @@ export function SetLobby({ title, tone, gold, onBack, art, phase, noun = "세트
       </section>}
       {syncError && <p className="card set-lobby-alert" role="alert">{syncError}</p>}
       {records !== undefined && <section className="card tab-card set-lobby-today" aria-label="오늘의 기록">
-        <div className="tab-card-head"><h2>오늘의 기록</h2>{phase !== "admin" && records && <span>내 최고 {mine}{unit}</span>}</div>
+        <div className="tab-card-head"><h2>오늘의 기록</h2>{phase !== "admin" && records && <span>{mine === undefined ? "내 기록 없음" : `내 최고 ${mine}${unit}`}</span>}</div>
         {!records ? <p className="list-empty">오늘 기록을 불러오는 중…</p>
           : !board.length ? <p className="list-empty">아직 오늘 기록이 없어요. 첫 기록의 주인공이 되어 보세요!</p>
           : <ol className="person-list">{board.map(player => <PersonRow key={player.username} username={player.username} me={player.username === me}

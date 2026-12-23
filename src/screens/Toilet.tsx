@@ -164,7 +164,7 @@ function Stage({ round, me, myTurn, scene }: { round: ToiletRoundView; me: strin
   const last = round.pushes[round.pushes.length - 1];
   const lastBy = last ? round.order.find(player => player.id === last.by) : null, lastFor = last ? round.order.find(player => player.id === last.for) : null;
   const mine = round.results.find(entry => entry.player.id === me);
-  const before = lastBy ? ` 방금 ${lastFor && lastFor.id !== lastBy.id ? `${lastBy.id === me ? "내가" : `${who(lastBy)}이`} ${who(lastFor)} 대신` : topic(who(lastBy))} 무사히 내렸어요.` : "";
+  const before = lastBy ? <span>{`방금 ${lastFor && lastFor.id !== lastBy.id ? `${lastBy.id === me ? "내가" : `${who(lastBy)}이`} ${who(lastFor)} 대신` : topic(who(lastBy))} 무사히 내렸어요.`}</span> : null;
   return <section className="card tab-card stack-card toilet-stage" aria-label={`${round.label} 변기`}>
     <div className="tab-card-head"><h2>{round.label} 변기</h2>
       <span className={`tab-chip ${burst ? "peach" : over ? "grey" : "sky"}`}>{over ? (burst ? "펑!" : "무효") : `${clock(round.endsAt)}까지`}</span></div>
@@ -185,8 +185,8 @@ function Stage({ round, me, myTurn, scene }: { round: ToiletRoundView; me: strin
         : round.status === "void" ? "이번 판은 끝까지 안 터져서 무효예요."
           : scene === "drop" ? "끄응…"
             : scene === "flush" ? "휴, 무사히 내려갔어요."
-              : myTurn ? `내 차례예요!${before}`
-                : round.turn ? `${round.turn.id === me ? "내" : `${who(round.turn)}의`} 차례예요.${before}` : null
+              : myTurn ? <>내 차례예요! {before}</>
+                : round.turn ? <>{round.turn.id === me ? "내" : `${who(round.turn)}의`} 차례예요. {before}</> : null
     }</p>
     {burst && mine && <Art className="toilet-result-art" src={mine.points < 0 ? "/toilet/result-lose.webp" : "/toilet/result-safe.webp"} fallback={mine.points < 0 ? "🪠" : "🧻"} />}
   </section>;

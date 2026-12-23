@@ -2,6 +2,7 @@
 .toilet-note, .toilet-error { padding: 18px 16px; color: var(--muted); font-size: 14px; line-height: 1.6; text-align: center; word-break: keep-all; }
 .toilet-error { color: #b5432f; font-weight: 700; }
 .toilet-status { min-height: 21px; font-size: 14px; font-weight: 700; line-height: 21px; text-align: center; word-break: keep-all; text-wrap: balance; }
+.toilet-status > span { display: inline-block; }
 
 /* The scene: the toilet, a poop dropping in, a flush swirl, the burst. */
 .toilet-scene { position: relative; display: grid; place-items: end center; height: 240px; overflow: hidden; border-radius: 24px; background: #e3f1fc; transition: height var(--dur-m) var(--ease-out); }
