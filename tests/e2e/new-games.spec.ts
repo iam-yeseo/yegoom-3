@@ -19,7 +19,7 @@ async function swipe(page: Page, from: [number, number], by: [number, number]) {
 async function open(page: Page) {
   await page.route('**/api/**', route => route.abort());
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/#/preview');
+  await page.goto('/#/preview/games');
   await mkdir('docs/screenshots', { recursive: true });
 }
 
@@ -32,13 +32,18 @@ test('the bungeo lab is marked on home and games, closes at 23:50 KST and reopen
   await expect(tile).toContainText('실험실');
   await expect(tile).toContainText('보상 없음');
   await page.clock.setFixedTime(new Date('2026-12-14T14:50:00Z'));
+  const homeTile = page.locator('.home-tile', { hasText: '붕어빵' });
+  await page.goto('/#/preview');
+  await expect(homeTile).toContainText('영업 마감');
   await page.goto('/#/preview/games');
   await expect(tile).toContainText('실험실');
   await expect(tile).toContainText('오늘 영업 마감');
   await page.clock.setFixedTime(new Date('2026-12-14T15:00:00Z'));
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(tile).toContainText('보상 없음');
-  await tile.click();
+  await page.goto('/#/preview');
+  await expect(homeTile).toContainText('실험실');
+  await homeTile.click();
   await expect(page).toHaveURL(/#\/preview\/play\/bungeo$/);
   await expect(page.getByRole('navigation', { name: '주요 메뉴' })).toBeHidden();
   await expect(page.getByRole('heading', { name: /붕어빵 타이쿤/ })).toBeVisible();
@@ -46,7 +51,7 @@ test('the bungeo lab is marked on home and games, closes at 23:50 KST and reopen
   expect(calls).toEqual([]);
 });
 
-test('curling: the home tile opens the sheet, a direction is chosen and a swipe slides the stone', async ({ page }) => {
+test('curling: the tile opens the sheet, a direction is chosen and a swipe slides the stone', async ({ page }) => {
   await open(page);
   const tile = page.locator('.solo-tile', { hasText: '컬링' });
   await expect(tile).toContainText('이번 세트 도전 가능');
@@ -242,7 +247,7 @@ test('signed in: curling is recorded by the server, and bingo opens with the lea
   expect(kicked.set).toMatchObject({ made: 0, completed: true, points: 0, gold: 0 });
   expect(kicked.set.tries).toHaveLength(10);
   expect((await page.request.post('/api/arcade/nothing/sets', { headers, data: {} })).status()).toBe(404);
-  await page.goto('/#/');
+  await page.goto('/#/games');
   await expect(page.locator('.solo-tile', { hasText: '컬링' })).toContainText('이번 세트 3개');
   await page.locator('.solo-tile', { hasText: '컬링' }).click();
   await expect(page.locator('.arcade-official')).toContainText('18점 · 스톤 3개 안착');
@@ -305,7 +310,7 @@ test('signed in: curling is recorded by the server, and bingo opens with the lea
   const updated = await (await page.request.get('/api/bingo')).json();
   expect(updated.bingo.game.plus.mine.hand).toEqual(['freeze', 'peek']);
   expect(updated.bingo.game.seats[0].cells).toEqual(state.bingo.game.seats[0].cells);
-  await page.goto('/#/');
+  await page.goto('/#/games');
   await expect(page.locator('.game-row', { hasText: '빙고' })).toContainText('판 제출 완료');
   // The leader calls it off so later specs find an empty table.
   await page.goto('/#/play/bingo');

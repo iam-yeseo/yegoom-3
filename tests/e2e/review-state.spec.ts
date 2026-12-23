@@ -83,7 +83,7 @@ test('a new alarm received after opening the centre survives a delayed read resp
   await expect(list).toBeVisible();
   await expect(list).not.toContainText('알림을 불러오는 중');
   await page.getByRole('button', { name: '뒤로 가기', exact: true }).click();
-  await expect(page.locator('.room-bell-badge')).toHaveText(String(NOTICES.length + 1));
+  await expect(page.locator('.room-bell')).toHaveAttribute('aria-label', new RegExp(`알림 ${NOTICES.length + 1}개 안 읽음`));
 });
 
 async function personalScores(page: Page) {

@@ -8,7 +8,7 @@ test('santa runs full screen: the sky and the throw button fit without scrolling
   await page.clock.setFixedTime(new Date('2026-12-01T09:30:00+09:00'));
   await page.route('**/api/**', route => route.abort());
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/#/preview');
+  await page.goto('/#/preview/games');
   const tile = page.locator('.solo-tile', { hasText: '산타 선물 배달' });
   await expect(tile).toContainText('지금 출발할 수 있어요');
   await tile.click();
@@ -72,10 +72,10 @@ test('leaving a santa run midway asks first, ends it unfinished and does not off
 test('the Santa tile waits for the last run and opens a three-day recap, including an empty season', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-26T00:09:30+09:00') });
   await page.goto('/#/preview');
-  const tile = page.locator('.santa-tile');
+  const tile = page.locator('.home-tile', { has: page.locator('img[src^="/santa/"]') });
   await expect(tile).toContainText('결산 준비 중');
   await page.clock.fastForward(31_000);
-  await expect(tile).toContainText('나의 크리스마스 결산');
+  await expect(tile).toContainText('내 결산');
   await tile.click();
   await expect(page.getByRole('article')).toContainText('저장된 배달 기록이 없어요');
   await expect(page.getByRole('button', { name: /산타 출발/ })).toHaveCount(0);

@@ -97,7 +97,7 @@ async function capture(page: Page, mode: 'authenticated' | 'preview', state: str
     const height = await page.evaluate(() => document.documentElement.scrollHeight);
     await page.setViewportSize({ width, height });
   }
-  if (state === 'off-home') await page.locator('.game-row').filter({ hasText: '퇴근시간' }).evaluate(row => row.scrollIntoView({ block: 'center' }));
+  if (state === 'off-home') await page.locator('.home-tile').filter({ hasText: '퇴근시간' }).evaluate(row => row.scrollIntoView({ block: 'center' }));
   else if (state === 'claw-settings') await page.getByRole('region', { name: '캐릭터 뽑기 운영 설정' }).scrollIntoViewIfNeeded();
   else await page.evaluate(() => scrollTo(0, 0));
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -147,8 +147,8 @@ async function showOffHome(page: Page, form: Locator, prefix: string, mode: 'aut
   await form.getByRole('button', { name: '퇴근시간 설정 저장', exact: true }).click();
   await expect(form.locator('.admin-form-success')).toContainText('오늘 판에 적용');
   await page.getByRole('navigation', { name: '주요 메뉴' }).getByRole('button', { name: '홈', exact: true }).click();
-  const row = page.locator('.game-row').filter({ hasText: '퇴근시간' });
-  await expect(row).toContainText('오늘은 쉬어요');
+  const row = page.locator('.home-tile').filter({ hasText: '퇴근시간' });
+  await expect(row).toContainText('쉬는 중');
   await capture(page, mode, 'off-home', width, info);
   await row.click();
   await expect(page.getByRole('heading', { name: '오늘은 이 게임을 쉬어요', exact: true })).toBeVisible();
@@ -354,6 +354,7 @@ test('a real administrator switches a game off at once: players see it resting a
   const context = await browser.newContext({ reducedMotion: 'reduce' });
   try {
     const player = await context.newPage(); await login(player, 'min');
+    await navigate(player, '/games');
     const row = player.locator('.game-row').filter({ hasText: '빙고' });
     await expect(row).toContainText('쉬는 중');
     await expect(row).toContainText('잠시 쉬는 중이에요');
@@ -368,7 +369,7 @@ test('a real administrator switches a game off at once: players see it resting a
     await toggle.click();
     await expect(toggle).toBeChecked();
     await expect(summary).not.toContainText('쉬는 중');
-    await navigate(player, '/'); await player.reload();
+    await navigate(player, '/games'); await player.reload();
     await expect(player.locator('.game-row').filter({ hasText: '빙고' })).not.toContainText('쉬는 중');
     expect((await snapshot(player)).gamesOff).toEqual([]);
   } finally { await context.close(); }

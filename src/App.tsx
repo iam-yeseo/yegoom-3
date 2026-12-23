@@ -32,7 +32,7 @@ import { FEATURES } from "../shared/balance";
 import { ANSWER_LIMIT_MS, ApiFailure, GAME_PAUSED_EVENT, api, accountChanged as isAccountChanged } from "./api";
 import { markLottoSeen, markViewedLottoDraw } from "./lotto-notice";
 import { anim } from "./motion";
-import { moveTo, settleScroll, startScrollMemory } from "./scroll-memory";
+import { moveTo, openedFrom, settleScroll, startScrollMemory } from "./scroll-memory";
 import { isIos } from "./input-zoom";
 import { ProfileDirectoryProvider, CharacterProvider, CharacterSprite, TabBar, tabs, readLegacyCharacter, clearLegacyCharacter, choosePreviewCharacter } from "./components/UI";
 import { AttendanceProvider, clearLegacyAttendance, usePreviewAttendance } from "./attendance";
@@ -59,7 +59,8 @@ import {
   previewScores,
   previewViewer,
 } from "./sample";
-import { Home, SoloGames, TodayGames, type HomeData } from "./screens/Home";
+import { Home, type HomeData } from "./screens/Home";
+import { SoloGames, TodayGames } from "./screens/GameLists";
 import { ShopProvider } from "./shop";
 import { CatchmindProvider } from "./catchmind";
 import { LaunchGiftProvider, StockNotice } from "./launch-gift";
@@ -107,6 +108,9 @@ const StockDetail = lazyScreen(() => import("./screens/Stock").then(module => ({
 const StockNews = lazyScreen(() => import("./screens/Stock").then(module => ({ default: module.StockNews })));
 
 const currentRoute = () => window.location.hash.slice(1) || "/";
+/** The app's own path: the preview keeps its screens under /preview. */
+const pathOf = (route: string) => route.replace(/^\/preview(?=\/|$)/, "") || "/";
+const isTab = (path: string) => tabs.some(tab => tab.path === path);
 /** The route navigate() is on its way to, until its hashchange arrives. */
 let heading: string | null = null;
 function navigate(path: string) {
@@ -121,7 +125,7 @@ function useRoute() {
     const stopMemory = startScrollMemory(currentRoute());
     const changed = () => {
       const next = currentRoute();
-      moveTo(next, { inApp: heading === next, tab: tabs.some(tab => tab.path === (next.replace(/^\/preview(?=\/|$)/, "") || "/")) });
+      moveTo(next, { inApp: heading === next, tab: isTab(pathOf(next)) });
       heading = null;
       setRoute(next);
     };
@@ -671,6 +675,11 @@ export default function App() {
     navigate(demo ? `/preview${to === "/" ? "" : to}` : to);
   };
   const home = () => go("/");
+  /** The arrow at the top of a game: back to the tab it was opened from. */
+  const back = () => {
+    const from = pathOf(openedFrom() ?? "/");
+    go(isTab(from) ? from : "/");
+  };
   const accountChanged = useCallback(() => {
     if (demo) return;
     navigate("/");
@@ -1043,27 +1052,27 @@ export default function App() {
   else if (!view || !me) content = null;
   // A switched-off game is closed to players; the operator can still look in.
   // Keep an existing scorecard readable even while the dice are paused.
-  else if (pausedGame && me.role !== "admin" && !(pausedGame === "yacht" && view.yacht.status !== "idle")) content = <GameOff title={switchGameName(pausedGame)} gold={me.gold} onBack={home} />;
-  else if (play === "kuji") content = <Kuji onBack={home} />;
+  else if (pausedGame && me.role !== "admin" && !(pausedGame === "yacht" && view.yacht.status !== "idle")) content = <GameOff title={switchGameName(pausedGame)} gold={me.gold} onBack={back} />;
+  else if (play === "kuji") content = <Kuji onBack={back} />;
   else if (path === "/play/catchmind/gallery") content = <CatchmindGallery demo={demo} gold={me.gold} onBack={() => go("/play/catchmind")} />;
-  else if (play === "catchmind") content = <Catchmind user={me} demo={demo} onBack={home} />;
-  else if (play === "claw") content = <Claw user={me} demo={demo} onBack={home} />;
-  else if (play === "bungeo") content = <BungeoGame key={me.id} userId={me.id} nickname={me.displayName} preview={demo} onBack={home} />;
-  else if (play === "freethrow") content = <FreeThrow key={me.id} user={me} demo={demo} onBack={home} transact={transactFreeThrow} onRevealed={() => void refresh()}
+  else if (play === "catchmind") content = <Catchmind user={me} demo={demo} onBack={back} />;
+  else if (play === "claw") content = <Claw user={me} demo={demo} onBack={back} />;
+  else if (play === "bungeo") content = <BungeoGame key={me.id} userId={me.id} nickname={me.displayName} preview={demo} onBack={back} />;
+  else if (play === "freethrow") content = <FreeThrow key={me.id} user={me} demo={demo} onBack={back} transact={transactFreeThrow} onRevealed={() => void refresh()}
     onSummary={freethrow => setData(current => current?.user.id === me.id ? { ...current, freethrow } : current)}
     onPreviewChange={(summary, gold, score, ledger) => setPreviewFreeThrow({ summary, gold, score, ledger })} />;
-  else if (play === "santa") content = <Santa key={me.id} user={me} demo={demo} onBack={home} transact={transactFreeThrow} onRevealed={() => void refresh()}
+  else if (play === "santa") content = <Santa key={me.id} user={me} demo={demo} onBack={back} transact={transactFreeThrow} onRevealed={() => void refresh()}
     onSummary={santa => setData(current => current?.user.id === me.id ? { ...current, santa } : current)}
     onPreviewChange={(summary, gold, score, ledger) => setPreviewSanta({ summary, gold, score, ledger })} />;
-  else if (play === "subway") content = <Subway key={me.id} user={me} demo={demo} onBack={home} transact={transactFreeThrow} onRevealed={() => void refresh()}
+  else if (play === "subway") content = <Subway key={me.id} user={me} demo={demo} onBack={back} transact={transactFreeThrow} onRevealed={() => void refresh()}
     onSummary={subway => setData(current => current?.user.id === me.id ? { ...current, subway } : current)}
     onPreviewChange={(summary, gold, ledger) => setPreviewSubway({ summary, gold, ledger })} />;
   else if (play === "escape") content = <EscapeGame key={demo ? "public" : me.id}
-    account={demo ? undefined : me.id} gameTitle={demo ? undefined : switchGameName("escape")} onBack={home} onAccountChanged={accountChanged} />;
+    account={demo ? undefined : me.id} gameTitle={demo ? undefined : switchGameName("escape")} onBack={back} onAccountChanged={accountChanged} />;
   // Saves are kept per player, and the preview's apart from them all.
   else if (play === "mystery") content = <Mystery key={demo ? "preview" : me.id} ownerKey={demo ? "preview" : me.id} demo={demo}
-    viewer={{ username: me.username, displayName: me.displayName }} onBack={home} onRewarded={() => void refresh()} />;
-  else if (play === "vault" || vaultReportId) content = <Vault key={me.id} user={me} onBack={home} demo={demo}
+    viewer={{ username: me.username, displayName: me.displayName }} onBack={back} onRewarded={() => void refresh()} />;
+  else if (play === "vault" || vaultReportId) content = <Vault key={me.id} user={me} onBack={back} demo={demo}
     reportId={vaultReportId}
     preview={previewVault} onPreview={setPreviewVault} onRefresh={() => void refresh()}
     onEnter={async (roundId, amount) => {
@@ -1076,19 +1085,19 @@ export default function App() {
       void refresh();
       return receipt;
     }} />;
-  else if (play === "bingo") content = <Bingo key={me.id} user={me} onAccountChanged={accountChanged} demo={demo} previewConfig={demo ? previewAdminStateRef.current.bingo : undefined} onBack={home} onScored={() => void refresh()}
+  else if (play === "bingo") content = <Bingo key={me.id} user={me} onAccountChanged={accountChanged} demo={demo} previewConfig={demo ? previewAdminStateRef.current.bingo : undefined} onBack={back} onScored={() => void refresh()}
     onSummary={bingo => setData(current => current?.user.id === me.id ? { ...current, bingo } : current)}
     onPreviewChange={(summary, score, ledger) => setPreviewBingoState({ summary, score, ledger })} />;
-  else if (play === "yacht" || play === "yacht-single") content = <Yacht key={`${play}:${me.id}`} single={play === "yacht-single"} user={me} demo={demo} onBack={home} onScored={() => void refresh()}
+  else if (play === "yacht" || play === "yacht-single") content = <Yacht key={`${play}:${me.id}`} single={play === "yacht-single"} user={me} demo={demo} onBack={back} onScored={() => void refresh()}
     previewEnabled={adminDemo ? previewAdminState.switches[play] : undefined} onSinglePreviewChange={setPreviewSingleLedger}
     onSummary={yacht => setData(current => current?.user.id === me.id ? { ...current, yacht } : current)}
     onPreviewChange={(summary, score, ledger) => { if (!adminDemo) setPreviewYachtState({ summary, score, ledger }); }} />;
-  else if (play === "toilet") content = <Toilet key={me.id} user={me} onAccountChanged={accountChanged} demo={demo} onBack={home} onScored={() => void refresh()}
+  else if (play === "toilet") content = <Toilet key={me.id} user={me} onAccountChanged={accountChanged} demo={demo} onBack={back} onScored={() => void refresh()}
     onSummary={toilet => setData(current => current?.user.id === me.id ? { ...current, toilet } : current)}
     onPreviewChange={(summary, score, ledger) => setPreviewToiletState({ summary, score, ledger })} />;
   else if (play === "curling" || play === "penalty") {
     const game = play, Screen = game === "curling" ? Curling : Penalty;
-    content = <Screen key={me.id} user={me} demo={demo} onBack={home} transact={transactFreeThrow} onRevealed={() => void refresh()}
+    content = <Screen key={me.id} user={me} demo={demo} onBack={back} transact={transactFreeThrow} onRevealed={() => void refresh()}
       onSummary={summary => setData(current => current?.user.id === me.id ? { ...current, arcade: { ...current.arcade, [game]: summary } } : current)}
       onPreviewChange={(summary, gold, score, ledger) => setPreviewArcade(current => ({ ...current, [game]: { summary, gold, score, ledger } }))} />;
   }
@@ -1101,7 +1110,7 @@ export default function App() {
         user={{ ...me, username: viewer, displayName: viewer === me.username ? me.displayName : viewer }}
         serverTime={new Date(`${previewGame(gameId).roundDate}T09:12:36+09:00`).toISOString()}
         demo
-        onBack={home}
+        onBack={back}
         onSave={async () => {}}
         onReveal={async () => {}}
         onWake={async () => {}}
@@ -1117,7 +1126,7 @@ export default function App() {
         serverTime={new Date(
           Date.now() + serverClockOffset.current,
         ).toISOString()}
-        onBack={home}
+        onBack={back}
         onSave={(value, hint, author) => mutate(async () => {
           await (author ? api.answer(gameId, value, hint, game.roundDate, data.user.id) : api.predict(gameId, value, game.roundDate, data.user.id));
           return api.bootstrap();
@@ -1186,16 +1195,16 @@ export default function App() {
         serverTime={demo ? undefined : new Date(Date.now() + serverClockOffset.current).toISOString()}
         lastWeek={demo ? previewLastWeek : null}
         demo={demo}
-        onBack={home}
+        onBack={back}
       />
     );
   else if (path === "/notifications" || path === NOTICES_PATH)
-    content = <Notifications key={me.id} onRead={markNotificationsRead} demo={demo} viewerId={me.id} onBack={home} go={go} tab={path === NOTICES_PATH ? "notices" : "notifications"}
+    content = <Notifications key={me.id} onRead={markNotificationsRead} demo={demo} viewerId={me.id} onBack={back} go={go} tab={path === NOTICES_PATH ? "notices" : "notifications"}
       noticesRead={noticesRead} onNoticesRead={markNoticesRead}
       admin={adminAllowed ? <AdminNotice onSend={sendNotice} /> : undefined} />;
   else if (path === "/attendance")
     content = (
-      <Attendance attendanceKey={view.attendanceKey} gold={me.gold} onBack={home} />
+      <Attendance attendanceKey={view.attendanceKey} gold={me.gold} onBack={back} />
     );
   else if (path === "/profile")
     content = (
@@ -1209,7 +1218,7 @@ export default function App() {
         ledger={demo ? [...previewShop.ledger, ...previewCatchmind.ledger, ...previewClaw.ledger, ...previewFreeThrow.ledger, ...previewSanta.ledger, ...previewSubway.ledger, ...previewExtras.flatMap(extra => extra.ledger), ...(previewVault?.ledger ?? []), ...previewBingoState.ledger, ...previewSingleLedger, ...previewYachtState.ledger, ...previewToiletState.ledger, ...previewStock.ledger, ...previewLedger(previewAttendance.attendance)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : (data?.ledger ?? [])}
         others={view.players.map((p) => p.username).filter((u) => u !== view.username)}
         tagShopHref={demo ? "#/preview/shop/tag/inventory" : "#/shop/tag/inventory"}
-        onBack={home}
+        onBack={back}
         onDisplayNameChange={async displayName => {
           if (demo) {
             const result = normalizeNickname(displayName);
@@ -1256,7 +1265,7 @@ export default function App() {
       />
     );
   else if (path === "/stock")
-    content = <StockMarket key={me.id} client={stockClient} orders={demo ? previewStockOrders : stockOrders} account={demo ? "preview" : me.id} gold={me.gold} onBack={home} go={go}
+    content = <StockMarket key={me.id} client={stockClient} orders={demo ? previewStockOrders : stockOrders} account={demo ? "preview" : me.id} gold={me.gold} onBack={back} go={go}
       onTraded={() => { if (!demo) void refresh(); }} onAccountChanged={() => { if (!demo) void refresh(); }} />;
   else if (path === "/stock/news")
     content = <StockNews key={me.id} client={stockClient} onBack={() => go("/stock")} go={go} />;

@@ -25,7 +25,7 @@ test('금고 털기 keeps a real entry secret until close and pays once on a sha
   await page.getByLabel('비밀번호', { exact: true }).fill('e2e-only-password-2026');
   await page.getByRole('button', { name: '예굼방 들어가기' }).click();
   await expect(page.locator('.room-name')).toContainText('min님');
-  const tile = page.locator('.game-row', { hasText: '금고 털기' });
+  const tile = page.locator('.todo-vault');
   await expect(tile).toContainText('17,500G');
   await expect(tile).toContainText('16시 마감');
   await tile.click();

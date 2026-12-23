@@ -36,12 +36,11 @@ test('the preview home bell carries the badge and opens the centre without APIs'
   const apiCalls: string[] = [];
   page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) apiCalls.push(request.url()); });
   await page.goto('/#/preview');
-  // The hero shows the nickname only; the bell owns the top right corner.
-  await expect(page.locator('.room-identity .gold')).toHaveCount(0);
   const bell = page.locator('.room-bell');
-  await expect(bell).toHaveAttribute('aria-label', /안 읽음/);
-  // Three unread alarms and the 공지 that have not been opened yet.
-  await expect(page.locator('.room-bell-badge')).toHaveText(String(3 + POSTS));
+  // Three unread alarms and the 공지 that have not been opened yet. The bell
+  // shows a dot; the count is in its name.
+  await expect(bell).toHaveAttribute('aria-label', new RegExp(`알림 ${3 + POSTS}개 안 읽음`));
+  await expect(page.locator('.room-bell-badge')).toBeVisible();
   await bell.click();
   await expect(page).toHaveURL(/#\/preview\/notifications$/);
   await expect(page.locator('h1').first()).toHaveText('알림');
@@ -83,7 +82,7 @@ test('the preview home bell carries the badge and opens the centre without APIs'
   await rows.nth(2).click();
   await expect(page).toHaveURL(/#\/preview\/ranking$/);
   await page.goto('/#/preview');
-  await expect(page.locator('.room-bell-badge')).toHaveText('3');
+  await expect(bell).toHaveAttribute('aria-label', /알림 3개 안 읽음/);
   expect(apiCalls).toEqual([]);
 });
 
@@ -100,10 +99,8 @@ test('an administrator notice reaches a player and opening the centre clears the
     await viewer.clock.setFixedTime(new Date(MORNING));
     await login(viewer, 'min');
     await viewer.goto('/');
-    const badge = viewer.locator('.room-bell-badge');
-    await expect(badge).toHaveText(/\d+/);
-    const before = Number(await badge.textContent());
-    expect(before).toBeGreaterThan(0);
+    await expect(viewer.locator('.room-bell-badge')).toBeVisible();
+    await expect(viewer.locator('.room-bell')).toHaveAttribute('aria-label', /알림 \d+개 안 읽음/);
     await viewer.locator('.room-bell').click();
     await expect(viewer.locator('h1').first()).toHaveText('알림');
     // In isolation the first sign-in can fill page one with achievements
@@ -120,15 +117,14 @@ test('an administrator notice reaches a player and opening the centre clears the
     await expect(message).toContainText('일요일에 다시 열려요.');
     // The visit is the read mark for alarms. The 공지 nobody opened yet keeps the badge on.
     await viewer.getByRole('button', { name: '뒤로 가기', exact: true }).click();
-    await expect(viewer.locator('.room-bell-badge')).toHaveText(String(POSTS));
-    await expect(viewer.locator('.room-bell')).toHaveAttribute('aria-label', new RegExp(`공지 ${POSTS}개 포함`));
+    await expect(viewer.locator('.room-bell')).toHaveAttribute('aria-label', `알림 ${POSTS}개 안 읽음 (공지 ${POSTS}개 포함)`);
     // With only a notice left, the bell opens on the 공지 side.
     await viewer.locator('.room-bell').click();
     await expect(viewer).toHaveURL(/#\/notifications\/notices$/);
     await expect(viewer.getByRole('tab', { name: /공지/ })).toHaveAttribute('aria-selected', 'true');
     // Looking at the list is not reading: the post has to be opened.
     await viewer.goto('/');
-    await expect(viewer.locator('.room-bell-badge')).toHaveText(String(POSTS));
+    await expect(viewer.locator('.room-bell')).toHaveAttribute('aria-label', new RegExp(`알림 ${POSTS}개 안 읽음`));
     await viewer.goto('/#/notifications/notices');
     for (let i = 0; i < POSTS; i++) {
       const post = viewer.locator('.notice-post').nth(i);

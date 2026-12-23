@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { DAILY_FREE, LOTTO_RULES, SHOP_HISTORY_DAYS, SPEETTO_RULES } from "../../shared/balance";
+import { DAILY_FREE, LOTTO_RULES, NICKNAME_TAG_RULES, SHOP_HISTORY_DAYS, SLOT_RULES, SPEETTO_RULES } from "../../shared/balance";
 import { SHOP_OFF_MESSAGE } from "../../shared/game-switches";
 import type { LottoTicket, ShopKind, ShopPayment, SpeettoTicket } from "../../shared/types";
 import { Gold, SectionTitle, Toolbar, art, artSrc } from "../components/UI";
@@ -9,7 +9,6 @@ import { ScratchTicket } from "../components/ScratchTicket";
 import { anim, confetti, reduced, shake, toast, tween, useCountUp } from "../motion";
 import { ticketCount, useShop } from "../shop";
 import { formatDate, formatTime } from "../format";
-import { ShopCards } from "./Home";
 
 function InventoryCard({ kind }: { kind?: "lotto" | "speetto" }) {
   const shop = useShop();
@@ -60,6 +59,43 @@ function useLoadShop(kind?: ShopKind) {
   useEffect(() => { void latest.current.refresh(kind).catch(() => {}); }, [kind]);
   return shop;
 }
+/** Shop tab descriptions (operations update 2026-11-07). */
+const SHOP_DESCRIPTIONS = {
+  lotto: "혹시 당첨 되겠어? 라는 생각은 버리고 일단 사보세요!",
+  speetto: "언제 17시 30분까지 기다립니까? 지금 바로 긁어서 당첨되세요!",
+  slot: "카지노 가는 게 죄책감이 든다면 예굼방 아케이드에서.",
+  tag: "나를 가장 잘 나타내는 그 한 단어를 바로 내 이름 옆에 달아보세요.",
+} as const;
+function ShopCards({ go }: { go: (path: string) => void }) {
+  const shop = useShop();
+  const once = (price: number) => `1회 ${price.toLocaleString("ko-KR")}G`;
+  const tiles = [
+    { path: "/shop/lotto", title: "데일리 로또", price: null, icon: "lotto" },
+    { path: "/shop/speetto", title: "스피또", price: null, icon: "speetto" },
+    { path: "/shop/slot", title: "슬롯머신", price: once(SLOT_RULES.price), icon: "slot" },
+    { path: "/shop/tag", title: "별명 태그 뽑기", price: once(NICKNAME_TAG_RULES.price), icon: "tag" },
+  ] as const;
+  return (
+    <div className="shop-item-list">
+      {tiles.map(({ path, title, price, icon }) => {
+        const paused = shop.off.includes(icon);
+        const tickets = ticketCount(icon, shop);
+        const held = tickets === null ? null : `${icon === "tag" ? "뽑기권" : "이용권"} ${tickets}장`;
+        return <button key={path} className={`card shop-tile shop-item${paused ? " paused" : ""}`} onClick={() => go(path)}>
+          {icon === "lotto" ? <span className="lotto-icon" aria-hidden="true"><i>7</i><i>12</i><i>21</i></span>
+            : icon === "speetto" ? <span className="speetto-icon" aria-hidden="true"><i><b /></i></span>
+            : icon === "tag" ? <span className="tag-tile-icon" aria-hidden="true"><i /></span>
+            : <span className="slot-tile-icon" aria-hidden="true"><i /><i /><i /></span>}
+          <span className="solo-text">
+            <strong>{title}</strong>
+            <small className="shop-item-desc">{SHOP_DESCRIPTIONS[icon]}</small>
+            <small className="shop-item-meta">{paused ? "잠시 쉬는 중이에요" : [price, held].filter(Boolean).join(" · ")}</small>
+          </span>
+        </button>;
+      })}
+    </div>
+  );
+}
 export function ShopMain({ go, gold, admin }: { go: (path: string) => void; gold: number;
   /** The operator's sales switches, shown above the shelf. */
   admin?: ReactNode }) {
@@ -70,7 +106,7 @@ export function ShopMain({ go, gold, admin }: { go: (path: string) => void; gold
       {admin}
       <InventoryCard />
       <SectionTitle title="구매 가능한 아이템" />
-      <ShopCards go={go} detailed />
+      <ShopCards go={go} />
       <ShopNotice />
     </div>
   </div>;

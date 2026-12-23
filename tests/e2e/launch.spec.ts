@@ -126,12 +126,12 @@ for (const [width, username, motion] of [[390, 'min', 'no-preference'], [560, 's
     else await page.locator('.attendance-card').getByRole('button', { name: '받기', exact: true }).click();
     await claimResponse;
     if (motion === 'no-preference') {
-      await expect(page.locator('.attendance-card')).toHaveAttribute('aria-busy', 'true');
+      await expect(page.locator('.todo-card')).toHaveAttribute('aria-busy', 'true');
       await expect(gift(page)).toHaveCount(0);
     }
     await expect(gift(page)).toBeVisible({ timeout: 10000 });
     if (motion === 'no-preference') expect(await page.evaluate(() => performance.now()) - started).toBeGreaterThanOrEqual(700);
-    if (motion === 'no-preference') await expect(page.locator('.attendance-card')).toHaveAttribute('aria-busy', 'false');
+    if (motion === 'no-preference') await expect(page.locator('.todo-card')).toHaveAttribute('aria-busy', 'false');
     expect(await page.evaluate(() => [...document.querySelectorAll('.home, .attendance, .fx-layer')]
       .flatMap(element => element.getAnimations({ subtree: true }))
       .filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity && animation.playState === 'running').length)).toBe(0);
@@ -239,7 +239,8 @@ test('launch gifts stay unavailable outside the event date and for administrator
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(gift(page)).toHaveCount(0);
   await page.reload();
-  await expect(page.locator('.attendance-summary')).toContainText('오늘 출석 완료');
+  await expect(page.locator('.todo-card')).toBeVisible();
+  await expect(page.locator('.attendance-card')).toHaveCount(0);
   await expect(gift(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: '선물 받기', exact: true })).toHaveCount(0);
   expect(requests).toEqual([]);

@@ -21,11 +21,16 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('.home')).toBeVisible();
 });
 
+/** Opens the rest of a home section. */
+const expand = (page: Page, section: string) => page.getByRole('region', { name: section, exact: true }).getByRole('button', { name: /더 펼치기/ }).click();
+
 for (const names of ['by the browser', 'by the app']) test(`the back arrow and the browser back button both return to where the list was left (entries named ${names})`, async ({ page }) => {
   // Older browsers do not name their history entries.
   if (names === 'by the app') { await page.addInitScript(() => { delete (window as { navigation?: unknown }).navigation; }); await page.reload(); }
   expect(await page.evaluate(() => 'navigation' in window)).toBe(names === 'by the browser');
   for (const back of ['arrow', 'browser'] as const) {
+    // The section stays open between visits, so its extra games are still there.
+    if (back === 'arrow') await expand(page, '혼자 하기');
     const left = await scrollTo(page, '승부차기');
     await row(page, '승부차기').click();
     await expect(page.locator('.game-toolbar h1')).toHaveText('승부차기');
@@ -39,13 +44,19 @@ for (const names of ['by the browser', 'by the app']) test(`the back arrow and t
 });
 
 test('a tab opens at its top, and the open tab goes back to its top', async ({ page }) => {
-  await scrollTo(page, '승부차기');
+  await scrollTo(page, '방탈출');
   await tab(page, '게임').click();
   await expect(page.getByRole('heading', { name: '오늘의 게임' })).toBeVisible();
   await settled(page);
   expect(await top(page)).toBe(0);
-  // A game opened from this tab goes back to home, which was left through a tab.
-  await scrollTo(page, '예굼쿠지');
+  // The arrow of a game opened from this tab leads back to it, not to home.
+  const left = await scrollTo(page, '승부차기');
+  await row(page, '승부차기').click();
+  await expect(page.locator('.game-toolbar h1')).toHaveText('승부차기');
+  await page.getByRole('button', { name: '뒤로 가기', exact: true }).click();
+  await expect(page).toHaveURL(/#\/preview\/games$/);
+  await settled(page);
+  expect(await top(page)).toBe(left);
   await tab(page, '게임').click();
   await expect.poll(() => top(page)).toBe(0);
   await tab(page, '홈').click();
@@ -73,6 +84,7 @@ test('a list that is still loading is followed until it is tall enough', async (
 });
 
 test('the kuji buy button stays on screen while cells are picked', async ({ page }) => {
+  await expand(page, '같이 하기');
   await row(page, '예굼쿠지').click();
   const bar = page.locator('body > .shop-buy-bar');
   await expect(bar.getByRole('button', { name: '쿠지를 골라주세요' })).toBeDisabled();

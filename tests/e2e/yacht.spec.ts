@@ -41,7 +41,9 @@ test('the administrator preview can pause Yacht locally and inspect it from the 
   await setAvailability(page, false);
   await expect(adminRow(page)).toContainText('잠시 쉬는 중이에요');
   await page.getByRole('navigation', { name: '주요 메뉴' }).getByRole('button', { name: '홈', exact: true }).click();
-  await expect(gameRow(page)).toContainText('잠시 쉬는 중이에요');
+  const more = page.getByRole('region', { name: '같이 하기', exact: true }).getByRole('button', { name: /더 펼치기/ });
+  if (await more.count()) await more.click();
+  await expect(page.locator('.home-tile', { hasText: '야추다이스' })).toContainText('쉬는 중');
   await page.goto('/#/preview/games');
   await adminRow(page).locator('.admin-row-open').click();
   await expectPaused(page);

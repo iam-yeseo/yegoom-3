@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
   // Keep the demo clear of the real hour boundary, even on slow runners.
   await page.clock.setFixedTime(new Date('2026-12-14T02:15:22Z'));
   await page.route('**/api/**', route => route.abort());
-  await page.goto('/#/preview');
+  await page.goto('/#/preview/games');
   await page.locator('.game-row', { hasText: '금고 털기' }).click();
   await expect(page.locator('.vault-time')).toHaveText('44:38 남음');
   await expect(page.locator('.vault-stage img')).toHaveJSProperty('complete', true);

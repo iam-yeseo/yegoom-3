@@ -47,7 +47,7 @@ test('preview names, dates and second-precision results share the display rules 
   });
   await page.goto('/#/preview');
   await expect(page.locator('.room-name').filter({ hasText: 'yeseo님' })).toBeVisible();
-  await expect(page.locator('.game-row').filter({ hasText: '기상시간' })).toContainText('10시 30분');
+  await expect(page.locator('.todo-wake')).toContainText('10시 30분 마감');
   await captureWidths(page, 'preview-home', info);
 
   await navigate(page, '/preview/game/offwork');

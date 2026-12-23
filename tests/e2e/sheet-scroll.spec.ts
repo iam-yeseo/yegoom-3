@@ -161,7 +161,7 @@ test('a short viewport keeps real sheet content scrollable after opening and reo
 
 test('browser back from a scrolled modal returns the destination to where it was left and restores page styles', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 600 });
-  await page.goto('/#/preview');
+  await page.goto('/#/preview/games');
   const card = page.locator('.game-row').filter({ hasText: '예굼쿠지' });
   await card.scrollIntoViewIfNeeded();
   const left = await page.evaluate(() => scrollY);
@@ -176,8 +176,8 @@ test('browser back from a scrolled modal returns the destination to where it was
   expect(await page.evaluate(() => document.body.style.position)).toBe('fixed');
 
   await page.goBack();
-  await expect(page).toHaveURL(/#\/preview$/);
-  await expect(page.locator('.home')).toBeVisible();
+  await expect(page).toHaveURL(/#\/preview\/games$/);
+  await expect(card).toBeVisible();
   await expect(page.locator('dialog:modal')).toHaveCount(0);
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   expect(await page.evaluate(() => ({

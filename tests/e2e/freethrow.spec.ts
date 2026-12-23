@@ -57,7 +57,7 @@ test('free-throw practice plays full screen in preview without the server and ex
   const api: string[] = [];
   await page.route('**/api/**', route => { api.push(route.request().url()); return route.abort(); });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/#/preview');
+  await page.goto('/#/preview/games');
   const tile = page.getByRole('button', { name: /자유투 익스트림/ });
   await expect(tile).toContainText('이번 세트 도전 가능');
   await tile.click();
@@ -205,7 +205,7 @@ test('an official preview set runs for 30 seconds, counts every ball thrown in t
   expect(await page.evaluate(() => [document.body.style.overflow, document.body.style.position, document.documentElement.style.overflowY, document.documentElement.dataset.playOpen ?? ''])).toEqual(['', '', '', '']);
   expect(await gold()).toBe(before + goals * 5);
   await expect(page.locator('.freethrow-today li.is-me')).toContainText(`${goals}골`);
-  await page.getByRole('button', { name: '뒤로 가기' }).click();
+  await page.goto('/#/preview/games');
   await expect(page.locator('.solo-tile', { hasText: '자유투 익스트림' })).toContainText(`이번 세트 ${goals}골`);
 });
 
@@ -258,7 +258,7 @@ test('an official set on the server is recorded once at the end, even across a l
   state = await (await page.request.get('/api/freethrow')).json();
   expect(state.current).toMatchObject({ completed: true, made: 0 });
   expect(state.current.shots.map((shot: { kind: string }) => shot.kind)).toEqual(Array(thrown).fill('short'));
-  await page.goto('/#/');
+  await page.goto('/#/games');
   await expect(page.locator('.solo-tile', { hasText: '자유투 익스트림' })).toContainText('이번 세트 0골');
 });
 

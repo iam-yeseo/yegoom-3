@@ -56,7 +56,7 @@ test('mobile and desktop previews render all game screens without errors or over
           expect(await page.locator('.pg-machine').evaluate(element => element.getBoundingClientRect().width)).toBe(appWidth - 32);
         }
         if (await page.locator('.tabbar:not([hidden])').count()) {
-          expect(await page.locator('.tabbar:not([hidden])').evaluate(element => element.getBoundingClientRect().width)).toBe(appWidth);
+          expect(await page.locator('.tabbar:not([hidden])').evaluate(element => element.getBoundingClientRect().width)).toBe(appWidth - 40);
         }
       }
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
@@ -389,16 +389,13 @@ test('seventh attendance claim waits for the celebration, collapses and loads pa
   const before = await snapshot(page);
   expect(before.attendance).toMatchObject({ today: '2026-10-30', claimed: false, cycleDay: 7, reward: 500, monthCount: 6 });
   const card = page.locator('.attendance-card');
-  await expect(card).toContainText('500G');
-  await expect(card.locator('.week-day')).toHaveCount(7);
+  await expect(card).toContainText('7일째 · 500G');
   await card.getByRole('button', { name: '받기', exact: true }).click();
   await expect(page.locator('.fx-coin').first()).toBeVisible();
-  await expect(card.locator('.week-path')).toBeVisible();
   await expect(page.locator('.room-character')).toHaveAttribute('data-state', 'jump');
-  await expect(card.locator('.week-path')).toBeVisible();
-  const toggle = card.getByRole('button', { name: '오늘 출석 완료 · 7일째', exact: true });
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(card.locator('.week-path')).not.toBeVisible();
+  // The row stays through the celebration, then leaves the list.
+  await expect(card.getByRole('button', { name: '받음', exact: true })).toBeVisible();
+  await expect(card).toHaveCount(0);
   const after = await snapshot(page);
   expect(after.user.gold).toBe(before.user.gold + 500);
   expect(after.attendance).toMatchObject({ claimed: true, streak: 7, cycleDay: 7, reward: 500, monthCount: 7 });
@@ -406,12 +403,10 @@ test('seventh attendance claim waits for the celebration, collapses and loads pa
     expect.objectContaining({ currency: 'gold', amount: 500 }),
   ]);
   await expectGold(page, after.user.gold);
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await expect(card.locator('.week-path')).toBeVisible();
   await captureWidths(page, 'authenticated-home', info, 3);
   await page.reload();
-  await expect(card.getByRole('button', { name: '오늘 출석 완료 · 7일째', exact: true })).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.todo-card')).toBeVisible();
+  await expect(card).toHaveCount(0);
   const duplicate = await page.request.post('/api/me/attendance', { data: {}, headers: { Origin: new URL(page.url()).origin } });
   expect(duplicate.status()).toBe(200);
   expect(await duplicate.json()).toMatchObject({ awarded: false, user: { gold: after.user.gold } });
@@ -444,13 +439,14 @@ test('legacy attendance is discarded and a reduced-motion claim pays only the se
   const paid = page.waitForResponse(response => response.url().endsWith('/api/me/attendance') && response.request().method() === 'POST');
   await card.getByRole('button', { name: '받기', exact: true }).click();
   expect((await paid).status()).toBe(200);
-  await expect(card.getByRole('button', { name: '오늘 출석 완료 · 1일째', exact: true })).toHaveAttribute('aria-expanded', 'false', { timeout: 1000 });
+  await expect(card).toHaveCount(0, { timeout: 1000 });
   await expect(page.locator('.fx-coin')).toHaveCount(0);
   const after = await snapshot(page);
   expect(after.user.gold).toBe(before.user.gold + 100);
   expect(after.attendance).toMatchObject({ claimed: true, streak: 1, monthCount: 1 });
   await page.reload();
-  await expect(card.getByRole('button', { name: '오늘 출석 완료 · 1일째', exact: true })).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.todo-card')).toBeVisible();
+  await expect(card).toHaveCount(0);
   expect((await snapshot(page)).user.gold).toBe(after.user.gold);
 });
 
@@ -459,8 +455,8 @@ test('administrators cannot claim attendance through the screen or the API', asy
   await login(page, 'admin');
   const before = await snapshot(page);
   expect(before.attendance.canClaim).toBe(false);
-  const homeClaims = page.locator('.attendance-card button').filter({ hasText: /^받기$/ });
-  expect(await homeClaims.count() === 0 || await homeClaims.first().isDisabled()).toBe(true);
+  await expect(page.locator('.todo-card')).toBeVisible();
+  await expect(page.locator('.attendance-card')).toHaveCount(0);
   await page.goto('/#/attendance');
   await expect(page.getByRole('heading', { name: '출석 체크', exact: true })).toBeVisible();
   const claims = page.getByRole('button', { name: /^받기/ });
@@ -537,9 +533,7 @@ test('preview attendance and character choices stay local at both target widths'
   const card = page.locator('.attendance-card');
   await expect(card).toContainText('500G');
   await card.getByRole('button', { name: '받기', exact: true }).click();
-  await expect(card.getByRole('button', { name: '오늘 출석 완료 · 7일째', exact: true })).toHaveAttribute('aria-expanded', 'false');
-  await card.getByRole('button', { name: '오늘 출석 완료 · 7일째', exact: true }).click();
-  await expect(card.locator('.week-path')).toBeVisible();
+  await expect(card).toHaveCount(0);
   await captureWidths(page, 'preview-home', info, 3);
   await page.goto('/#/preview/attendance');
   await expect(page.locator('.claim-big')).toContainText('500');
@@ -682,9 +676,9 @@ test('shop previews run purchases and grade dialogs without API access at both t
   await expect(page.locator('.game-toolbar .gold')).toContainText((beforeGold - 500).toLocaleString('ko-KR'));
   await page.goto('/#/preview');
   const attendance = page.locator('.attendance-card');
-  const reward = Number((await attendance.locator('.attendance-title small').innerText()).match(/(\d+)G/)![1]);
+  const reward = Number((await attendance.locator('small').innerText()).match(/(\d+)G/)![1]);
   await attendance.getByRole('button', { name: '받기', exact: true }).click();
-  await expect(attendance.locator('.attendance-summary')).toHaveAttribute('aria-expanded', 'false');
+  await expect(attendance).toHaveCount(0);
   await page.goto('/#/preview/shop/lotto');
   await expect(page.locator('.game-toolbar .gold')).toContainText((beforeGold - 500 + reward).toLocaleString('ko-KR'));
   // Attendance may hand out 이용권 again; they are spent before gold is asked for.
@@ -1859,7 +1853,8 @@ for (const mode of ['preview', 'authenticated'] as const) {
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate(() => { scrollTo(0, 0); return document.fonts.ready; });
       await page.clock.runFor(500);
-      const point = { x: width / 2 + 35, y: 315 };
+      // Between the title of 지금 할 일 and its note: nothing there opens a screen.
+      const point = { x: width / 2 + 35, y: 272 };
       await page.mouse.click(point.x, point.y);
       await pauseTouchEffects(page);
       await expect(page.locator('.fx-touch-effect')).toHaveCount(1);

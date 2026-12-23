@@ -62,12 +62,12 @@ async function finishAndReplay(page: Page, paidBalance: number, screenshot?: str
   await expect(gold(page)).toContainText(paidBalance.toLocaleString('ko-KR'));
 }
 
-test('the solo home tile opens a full preview game with one daily reward and a personal best', async ({ page }, info) => {
+test('the solo tile opens a full preview game with one daily reward and a personal best', async ({ page }, info) => {
   await page.clock.setFixedTime(new Date(now));
   await page.setViewportSize({ width: 320, height: 568 });
   const requests: string[] = [];
   await page.route('**/api/**', route => { requests.push(route.request().url()); return route.abort(); });
-  await page.goto('/#/preview');
+  await page.goto('/#/preview/games');
   const tile = page.locator('.solo-tile', { hasText: '야추다이스 싱글' });
   await expect(tile).toContainText('100G');
   await tile.click();

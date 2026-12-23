@@ -216,7 +216,7 @@ test('real claw pointer controls replay the server catch, update rewards, and bu
   await waitForMachineScreen(page);
   await expect(page.getByRole('region', { name: '내 코인' })).toContainText('무료 4개 · 구매 6개');
   await expect(canvas(page)).toHaveAccessibleName(/인형 29개/);
-  await page.evaluate(() => { location.hash = '/'; });
+  await page.evaluate(() => { location.hash = '/games'; });
   await expect(page.locator('.solo-tile').filter({ hasText: '캐릭터 뽑기' })).toContainText('코인 10개');
   await info.attach('single-catch-server-receipt', { body: JSON.stringify(receipt, null, 2), contentType: 'application/json' });
 });
@@ -356,7 +356,7 @@ test('claw preview stays serverless, preserves sound preference, and auto-drops 
   await expect(page.getByRole('region', { name: '내 코인' })).toContainText('무료 4개 · 구매 1개');
   expect(apiRequests).toEqual([]);
   await button(page, '확인').click({ force: true });
-  await page.evaluate(() => { location.hash = '/preview'; });
+  await page.evaluate(() => { location.hash = '/preview/games'; });
   await expect(page.locator('.solo-tile').filter({ hasText: '캐릭터 뽑기' })).toContainText('코인 5개');
   await page.reload();
   await page.evaluate(() => { location.hash = '/preview/play/claw'; });

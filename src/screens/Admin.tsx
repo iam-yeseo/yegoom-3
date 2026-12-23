@@ -6,7 +6,8 @@ import { scoreThresholdLabel, validatePredictionRules } from "../../shared/game-
 import type { GameId } from "../../shared/types";
 import { SectionTitle, Segmented, art, artSrc, honorific, useDisplayNameLookup } from "../components/UI";
 import { formatDateTime, formatTime, formatTimeSeconds } from "../format";
-import { chipStyle, gameRows, useSoloRows, type ChipKind, type GameRow, type HomeData } from "./Home";
+import { chipStyle, gameRows, useSoloRows, type ChipKind, type GameRow } from "./GameLists";
+import type { HomeData } from "./Home";
 import { DEFAULT_BINGO_ITEM_COUNT, bingoHandLimit } from "../../shared/bingo-plus";
 import { isOperationTarget, isSoloTarget } from "../../shared/operation-settings";
 import { OperationPanel, operationChanges, operationLabel, operationToggle, type SaveOperation } from "./AdminOperations";

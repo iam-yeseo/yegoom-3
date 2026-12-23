@@ -83,7 +83,7 @@ async function fixture(page: Page, tickets: { lotto?: LottoTicket[]; speetto?: S
     },
   };
 }
-const notice = (page: Page) => page.getByRole('region', { name: '데일리 로또 결과 안내', exact: true });
+const notice = (page: Page) => page.locator('.todo-lotto');
 const cover = (page: Page) => page.locator('.scratch-area canvas');
 async function go(page: Page, path: string) { await page.evaluate(value => { location.hash = value; }, path); }
 async function readyCover(page: Page) {
@@ -150,14 +150,17 @@ for (const width of [390, 560]) test(`home notice, one pinned pay button, folded
   await page.setViewportSize({ width, height: 900 });
   const data = await fixture(page);
   await page.goto('/#/');
-  await expect(notice(page)).toContainText('오늘 산 데일리 로또 3장의 추첨이 끝났어요');
+  await expect(notice(page)).toContainText('오늘 산 3장 추첨 완료');
   await expect(notice(page)).not.toContainText(/10,000|6,000|5,000|1,000|당첨금|1등/);
+  // Right after 출석, ahead of every game.
   expect(await notice(page).evaluate(node => {
     const attendance = document.querySelector('.attendance-card');
-    return Boolean(attendance && attendance.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const game = document.querySelector('[class*="todo-row todo-"]:not(.todo-lotto)');
+    return (!attendance || Boolean(attendance.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING))
+      && (!game || Boolean(game.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_PRECEDING));
   })).toBe(true);
   await capture(page, 'home-lotto-notice', width, info);
-  await notice(page).getByRole('button', { name: /^오늘 산/ }).click();
+  await notice(page).click();
   await expect(page).toHaveURL(/#\/shop\/lotto$/);
   // The first visit after the draw opens today's numbers in a modal, once.
   await expect(drawDialog(page)).toBeVisible();
@@ -378,10 +381,13 @@ test('lotto notice dismissal is scoped to account and draw date and entry also m
   await page.clock.setFixedTime(new Date(NOW));
   await page.reload();
   await expect(notice(page)).toBeVisible();
-  await notice(page).getByRole('button', { name: '데일리 로또 안내 닫기', exact: true }).click();
+  await notice(page).click();
+  await expect(page).toHaveURL(/#\/shop\/lotto$/);
   const yeseoKey = `yegoom3:lotto-seen:${data.snapshot.user.id}:${TODAY}`;
   expect(await page.evaluate(key => localStorage.getItem(key), yeseoKey)).not.toBeNull();
+  await page.goto('/#/');
   await page.reload();
+  await expect(page.locator('.todo-card')).toBeVisible();
   await expect(notice(page)).toHaveCount(0);
   await data.switchAccount('min');
   await page.reload();
@@ -404,10 +410,10 @@ test('lotto notice dismissal is scoped to account and draw date and entry also m
   data.replace({ serverTime: '2026-11-05T19:00:00+09:00', lottoNotice: { drawDate: '2026-11-05', tickets: 2, winners: 0, prize: 0 } });
   await page.clock.setFixedTime(new Date('2026-11-05T19:00:00+09:00'));
   await page.reload();
-  await expect(notice(page)).toContainText('2장의 추첨이 끝났어요');
+  await expect(notice(page)).toContainText('오늘 산 2장 추첨 완료');
 });
 
-test('blocked localStorage keeps notice navigation and closing usable without cross-reload persistence', async ({ page }) => {
+test('blocked localStorage keeps the finished draw out of the list once it was opened, without cross-reload persistence', async ({ page }) => {
   await page.addInitScript(() => {
     const set = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
@@ -417,28 +423,23 @@ test('blocked localStorage keeps notice navigation and closing usable without cr
   });
   await fixture(page);
   await page.goto('/#/');
-  await notice(page).getByRole('button', { name: '데일리 로또 안내 닫기', exact: true }).click();
+  await notice(page).click();
+  await expect(page).toHaveURL(/#\/shop\/lotto$/);
+  await go(page, '/');
+  await expect(page.locator('.todo-card')).toBeVisible();
   await expect(notice(page)).toHaveCount(0);
   await page.reload();
   await expect(notice(page)).toBeVisible();
-  await notice(page).getByRole('button', { name: /^오늘 산/ }).click();
-  await expect(page).toHaveURL(/#\/shop\/lotto$/);
 });
 
-test('preview lotto notice and 17:30 cards stay serverless and keep each schedule on one line', async ({ page }) => {
+test('the preview lotto notice stays serverless and keeps its text on one line', async ({ page }) => {
   const requests: string[] = [];
   await page.route('**/api/**', route => { requests.push(route.request().url()); return route.abort(); });
   await page.goto('/#/preview');
   await expect(notice(page)).toBeVisible();
-  await notice(page).getByRole('button', { name: /^오늘 산/ }).click();
-  await expect(page.locator('.lotto-meta')).toContainText('17시 30분');
-  await go(page, '/preview');
-  await expect(notice(page)).toHaveCount(0);
   for (const width of [390, 560]) {
     await page.setViewportSize({ width, height: 900 });
-    const schedule = page.locator('.home-schedule').filter({ hasText: '17시 30분 추첨' });
-    await expect(schedule).toBeVisible();
-    const layout = await schedule.evaluate(node => {
+    const layout = await notice(page).locator('small').evaluate(node => {
       const range = document.createRange(); range.selectNodeContents(node);
       const lines = new Set(Array.from(range.getClientRects()).filter(rect => rect.width > 0).map(rect => Math.round(rect.top)));
       const box = node.getBoundingClientRect(), parent = node.closest('.card')!.getBoundingClientRect();
@@ -446,6 +447,11 @@ test('preview lotto notice and 17:30 cards stay serverless and keep each schedul
     });
     expect(layout).toEqual({ lines: 1, contained: true });
   }
+  await notice(page).click();
+  await expect(page.locator('.lotto-meta')).toContainText('17시 30분');
+  await go(page, '/preview');
+  await expect(page.locator('.todo-card')).toBeVisible();
+  await expect(notice(page)).toHaveCount(0);
   expect(requests).toEqual([]);
 });
 
