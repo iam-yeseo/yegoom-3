@@ -82,6 +82,16 @@ ElevenLabs 프로젝트 `sbsWKWajhCVk5913ZrVz`에서 생성한 음원 중 아래
 | slide.mp3 | `Rh7rdJ7Fk6na6vdQPKrm` | 밀고 옮기기 | 0.84 |
 | glint.mp3 | `GOL8TBmciLw6TyVZWlQZ` | 빛과 장치 완성 | 1.36 |
 
+## 새 시즌 1 시안 (2026-12-23 KST, 게임에는 아직 안 씀)
+
+기획서 `docs/plan-escape-season1.md`의 1편 지도와 인물 시안이다. 파일은 `docs/escape-concept/`에 있고 앱이 읽지 않는다. Magnific 무료 생성(자동 모델, 1k)으로 만들어 유료 크레딧은 쓰지 않았다. 프롬프트에 실제 이름과 게임 이름은 넣지 않았다.
+
+- `ep01-blockout.png`는 직접 그린 25×20칸 평면도 뼈대다. 이 그림을 첫 번째, `front.webp`를 두 번째, 배달부 원화를 세 번째 참고 이미지로 넣었다.
+- `ep01-map.webp` 1280×960. 핵심 지시: "Turn the first image (a flat-colour floor plan block-out) into a finished top-down RPG game map. Keep its layout exactly … Camera: classic 16-bit RPG map view, orthographic, looking down with the back walls of each room visible as upright wall faces, no perspective convergence. Art style from the second image: cozy handcrafted 3D clay toy … Outside the rooms: plain solid dark dusty-plum colour … No people, no text, no letters, no numbers."
+- 첫 결과에는 사무실 출입구가 없고 벽시계에 바늘이 있었다. 그 두 곳과 신발장만 고치라고 다시 요청한 뒤, 달라진 네 구역만 첫 그림에 부드럽게 이어 붙였다. 다시 그린 그림을 통째로 쓰면 식탁과 영정이 사라지니 주의한다.
+- `rabbit.webp` `cat.webp` `raccoon.webp` `crane.webp`는 배달부 원화를 참고해 한 장에 넷을 세우고, 배경을 지운 뒤 나눴다. 두루미의 빨간 모자는 붉은 정수리를 잘못 그린 것인데 의전실 제모처럼 보여 그대로 뒀다.
+- `ep01-map.json`은 이 지도에서 걸을 수 있는 곳과 가구 앞뒤를 그림의 픽셀로 적은 좌표다. 그림을 바꾸면 함께 고친다.
+
 ## 적용
 
 - `migrations/0061_escape.sql`은 진행 상태와 개인 최고 기록을 위한 테이블을 추가한다. `0062_escape_episodes.sql`은 2편 이후의 테이블을 추가한다. 5~10편을 위해 추가할 스키마는 없다. 1편은 기존 경로와 테이블을 그대로 사용하며 이후 편만 `?episode=2`처럼 구분한다. 아케이드 코드 배포 전에 두 마이그레이션을 적용한다. 독립 공개판은 별도의 DB에 `drizzle/0000_pilot.sql`, `drizzle/0001_episodes.sql`을 사용한다.
