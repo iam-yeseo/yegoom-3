@@ -226,7 +226,9 @@ html:has(.eg) { overflow: hidden; scrollbar-gutter: auto; }
 .eg-leaf { position: absolute; inset: 0; overflow: hidden; will-change: transform; background: #b0692f; }
 .eg-leaf.left { right: 50%; transform-origin: 0 50%; }
 .eg-leaf.right { left: 50%; transform-origin: 100% 50%; }
-.eg-leaf.whole { background: #3f8f8b; }
+.eg-leaf.whole { background: #3f8f8b; transform-origin: 0 50%; }
+.shutter > .eg-leaf { background: #7d9a84; }
+.vault > .eg-leaf { background: #8a6a52; }
 .eg-leaf > img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
 .eg-leaf:is(.left, .right) > img { width: 200%; max-width: none; }
 .eg-leaf.right > img { left: -100%; }

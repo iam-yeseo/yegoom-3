@@ -5,8 +5,11 @@ import type { Episode } from './season';
 
 export type Friend = 'si' | 'min' | 'ye';
 /** Everyone who can be talked to. Not all of them are in every episode. */
-export type Guest = Friend | 'han' | 'dam';
-export type Speaker = Guest | 'goi' | 'moru';
+export type Guest = Friend | 'han' | 'dam' | 'mun' | 'ahn' | 'bit' | 'nam' | 'goi';
+/** `oh` is heard and read, never met. */
+export type Speaker = Guest | 'moru' | 'oh';
+type Noise = 'chime' | 'heels' | 'pickup' | 'door' | 'unlock' | 'phone' | 'belt' | 'drawer' | 'quack' | 'bell' | 'sold'
+  | 'paper' | 'clack' | 'glint' | 'stamp' | 'ding' | 'reel' | 'pour' | 'popper' | 'ring' | 'roll' | 'munch' | 'swing' | 'lift' | 'pen' | 'blow';
 export interface Line {
   /** Absent: the narrator, or a device named by `name`. */
   who?: Speaker;
@@ -15,7 +18,7 @@ export interface Line {
   name?: string;
   text: string;
   pic?: string;
-  sound?: 'chime' | 'heels' | 'pickup' | 'door' | 'unlock' | 'phone' | 'belt' | 'drawer' | 'quack' | 'bell' | 'sold';
+  sound?: Noise;
   /** A button that must be left alone until the line has passed, and what follows if it is not. */
   hold?: { label: string; slip: string };
 }
@@ -25,7 +28,7 @@ export const say = (who: Speaker, text: string, face: 0 | 1 | 2 = 0, more: Parti
 
 export interface Fact {
   id: string;
-  kind: 'look' | 'talk' | 'show' | 'wires' | 'clock' | 'door' | 'form';
+  kind: 'look' | 'talk' | 'show' | 'wires' | 'clock' | 'door' | 'form' | 'device';
   /** Facts that must be known first. */
   needs: string;
   /** Not required to finish. */
@@ -86,6 +89,55 @@ export const facts: Record<Episode, Fact[]> = {
     fact('Q', 'look', '', true), fact('Y', 'look', '', true),
     fact('1', 'show', '', true), // what the foreman makes of the envelope
   ],
+  104: [
+    fact('A', 'look'), // 99 is 66
+    ...[...'BCDE'].map(id => fact(id, 'look', 'A')), // windows 1, 2, 3 and 5: what each wants first
+    fact('F', 'talk', 'A'), // eight arms, seven at work
+    fact('G', 'look', 'BCDEF'), // a wall as wide as a window
+    fact('I', 'look', 'G'), // the third button, under a sticker
+    fact('K', 'door', 'I'), // through the line to window 4
+    fact('L', 'talk', 'K'), // a photo, frame and all
+    fact('N', 'look'), // who has how much
+    fact('M', 'form', 'KLN'), // the friend who fits what can be read
+    fact('O', 'look', 'M'), // a fourth line, behind the plant
+    fact('P', 'look', 'O'), // who reported him dead
+    fact('Q', 'form', 'P'), // the one who fits all four
+    fact('R', 'device', 'Q'), // Goi is called through the same line
+    fact('S', 'look', 'R'), fact('T', 'look', 'S'), fact('U', 'look', 'T'), // the ring, undone: 2, 1, 5
+    fact('V', 'door', 'U'), // the first bus
+    fact('H', 'talk', 'N', true), // eggs, eggs, eggs
+    fact('J', 'talk', '', true), // why 68 and not 67
+    ...[...'WXYZ'].map(id => fact(id, 'look', '', true)), // flyers, the big box, the cooler, the sample form
+    fact('1', 'show', '', true),
+  ],
+  105: [
+    fact('A', 'talk'), // the driver takes nobody who sits apart
+    ...[...'BCD'].map(id => fact(id, 'talk', 'A')), // nobody tells on himself, everybody on the others
+    fact('G', 'look', 'A'), fact('L', 'look', 'A'), fact('M', 'look', 'A'), // a receipt, an envelope, a stub
+    fact('E', 'form', 'BCDGLM'), // who was where last evening
+    fact('F', 'device', 'E'), // the copy slipped by one line
+    fact('H', 'look', 'F'), // the big box, open
+    fact('I', 'form', 'H'), // six frightening sayings, six harmless things
+    fact('K', 'device', 'I'), // four cups each
+    fact('V', 'door', 'K'), // the bus leaves, and there is news
+    fact('J', 'talk', '', true), // why Goi sits by the window
+    ...[...'WXYZ'].map(id => fact(id, 'look', '', true)), // the slow mailbox, the claw, the booth, the trunk
+    fact('1', 'show', '', true), // the postmark on the envelope
+  ],
+  106: [
+    fact('A', 'look'), // a cordless phone on the bench
+    ...[...'CDEF'].map(id => fact(id, 'look', 'A')), // desks 2, 8, 5 and #, by ringing them
+    fact('J', 'talk'), // cancelled only by telephone, and only after three other desks
+    fact('G', 'look'), // in which order those three pick up
+    fact('H', 'look'), // a caller who never hangs up
+    fact('I', 'device', 'AH'), // Goi is on the line
+    fact('K', 'device', 'CDEFGIJ'), // three friends at three desks
+    fact('L', 'device', 'K'), // noes upon noes
+    fact('V', 'door', 'L'), // down to the archive
+    ...[...'XYZ'].map(id => fact(id, 'look', '', true)), // the president's line, Goi's desk, the coffee machine
+    fact('W', 'talk', 'I', true), // what the caller and Goi talk about
+    fact('1', 'show', '', true),
+  ],
 };
 export const knows = (run: EscapeRun, ids: string) => [...ids].every(id => run.known.includes(id));
 /** What is in the bag: the fact that puts it there, and the one that takes it away again. */
@@ -93,6 +145,9 @@ const bags: Record<Episode, Record<string, [string, string?]>> = {
   101: { letter: [''], coin: ['F', 'G'], boots: ['H'], book: ['G'], rain: ['I'], key: ['J'] },
   102: { letter: [''], papers: ['C'], blank: ['F', 'I'], times: ['G'], form: ['I'] },
   103: { letter: [''], warm: ['', 'L'], snaps: ['A', 'K'], list: ['H', 'K'], key: ['L', 'M'], wallet: ['P'] },
+  104: { letter: [''], wallet: ['', 'T'], ticket: ['', 'K'], temp: ['D', 'S'], bank: ['N', 'R'], portrait: ['L', 'T'], pass: ['R', 'T'], alive: ['S', 'U'], card: ['T'] },
+  105: { letter: [''], card: [''], bakery: ['G', 'F'], photos: ['L', 'F'], claim: ['M', 'F'], form: ['E', 'I'], umbrella: ['Z'] },
+  106: { letter: [''], card: [''], umbrella: [''], handset: ['A'], memo: ['H', 'I'], cancel: ['L'] },
 };
 export const holds = (episode: Episode, run: EscapeRun, item: string) => {
   const [from, until] = Object.hasOwn(bags[episode], item) ? bags[episode][item]! : [null];
@@ -104,6 +159,9 @@ export const stages: Record<Episode, string[]> = {
   101: ['A', 'CDE', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N'],
   102: ['A', 'B', 'C', 'FG', 'I', 'J', 'K', 'L', 'M', 'N'],
   103: ['A', 'CDEF', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'NR', 'P', 'S', 'T', 'U', 'W'],
+  104: ['A', 'BCDE', 'F', 'G', 'I', 'K', 'L', 'N', 'M', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V'],
+  105: ['A', 'BCD', 'GLM', 'E', 'F', 'H', 'I', 'K', 'V'],
+  106: ['A', 'CDEF', 'J', 'G', 'H', 'I', 'K', 'L', 'V'],
 };
 export const ending = (episode: Episode) => stages[episode][stages[episode].length - 1]!;
 export const stageOf = (episode: Episode, run: EscapeRun) => stages[episode].find(ids => !knows(run, ids)) ?? ending(episode);
@@ -163,8 +221,8 @@ export const borrowed = [
 ] as const;
 
 const order: Friend[] = ['si', 'min', 'ye'];
-export const castName = (who: Speaker, names: Names) =>
-  who === 'moru' ? '모루' : who === 'goi' ? '고이 실장' : who === 'han' ? '오한기' : who === 'dam' ? '다담아 반장' : names[order.indexOf(who)]!;
+const titles: Record<Exclude<Speaker, Friend>, string> = { moru: '모루', goi: '고이 실장', han: '오한기', dam: '다담아 반장', mun: '문서팔 주임', ahn: '안서둘 기사', bit: '한입만 대리', nam: '남향이 팀장', oh: '오래오 대표' };
+export const castName = (who: Speaker, names: Names) => who in titles ? titles[who as keyof typeof titles] : names[order.indexOf(who as Friend)]!;
 const particles: Record<string, string> = { 은: '는', 이: '가', 을: '를', 과: '와', 아: '야', 이랑: '랑', 이라: '라' };
 const closed = (word: string) => { const code = word.charCodeAt(word.length - 1) - 0xac00; return code >= 0 && code < 11172 && code % 28 > 0; };
 /** "…와 함께", with the particle that fits the name. */

@@ -13,14 +13,15 @@ const corners: Point[] = [[-WIDE, -DEEP], [WIDE, -DEEP], [-WIDE, DEEP], [WIDE, D
 
 export function ground({ size, walk, block }: Floor, people: Point[] = []) {
   const solid: Rect[] = [...block, ...people.map(([x, y]): Rect => [x - 24, y - 9, x + 24, y + 7])];
-  const free = (x: number, y: number) => corners.every(([a, b]) => walk.some(r => inside(x + a, y + b, r)))
-    && !solid.some(r => x + WIDE > r[0] && x - WIDE < r[2] && y + DEEP > r[1] && y - DEEP < r[3]);
+  /** `spare`: how much farther than its own size a foot keeps from things. */
+  const free = (x: number, y: number, spare = 0) => corners.every(([a, b]) => walk.some(r => inside(x + a, y + b, r)))
+    && !solid.some(r => x + WIDE + spare > r[0] && x - WIDE - spare < r[2] && y + DEEP + spare > r[1] && y - DEEP - spare < r[3]);
   const W = Math.ceil(size[0] / CELL), H = Math.ceil(size[1] / CELL);
   const middle = (i: number): Point => [(i % W + .5) * CELL, (Math.floor(i / W) + .5) * CELL];
   const grid = Array.from({ length: W * H }, (_, i) => free(...middle(i)));
-  const clear = (a: Point, b: Point) => {
+  const clear = (a: Point, b: Point, spare = 0) => {
     const steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4);
-    for (let i = 1; i <= steps; i++) if (!free(a[0] + (b[0] - a[0]) * i / steps, a[1] + (b[1] - a[1]) * i / steps)) return false;
+    for (let i = 1; i <= steps; i++) if (!free(a[0] + (b[0] - a[0]) * i / steps, a[1] + (b[1] - a[1]) * i / steps, spare)) return false;
     return true;
   };
   function nearest(x: number, y: number) {
@@ -52,11 +53,14 @@ export function ground({ size, walk, block }: Floor, people: Point[] = []) {
     let at = from;
     for (let i = 0; i < cells.length;) {
       let j = cells.length - 1;
-      while (j > i && !clear(at, cells[j]!)) j--;
+      // Between two looks a slanted line could clip a corner and stop there, so it keeps a little away.
+      while (j > i && !clear(at, cells[j]!, at[0] === cells[j]![0] || at[1] === cells[j]![1] ? 0 : 2)) j--;
       path.push(at = cells[j]!); i = j + 1;
     }
     return path;
   }
-  return { free, route };
+  /** The closest spot a foot fits, for someone the floor has just closed under. */
+  const near = (at: Point): Point => { const cell = free(...at) ? -1 : nearest(...at); return cell < 0 ? at : middle(cell); };
+  return { free, route, near };
 }
 export type Ground = ReturnType<typeof ground>;

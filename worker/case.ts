@@ -4,6 +4,9 @@ import type { Episode } from '../shared/season';
 import { one } from './cases/101';
 import { two } from './cases/102';
 import { three } from './cases/103';
+import { four } from './cases/104';
+import { five } from './cases/105';
+import { six } from './cases/106';
 
 type Reject = (code: string, message: string) => never;
 type Words = [string, string, string];
@@ -15,13 +18,13 @@ export interface Case {
   guide: Record<string, Words>;
   /** Machines with hints of their own, once the fact before them is known. */
   machines?: Record<string, { words: Words; demo: (run: EscapeRun) => number[] }>;
-  /** Who says what to which thing. A string is the fact that showing it proves. */
+  /** Who says what to which thing. A string is the fact that showing it proves. '' answers whatever has no line of its own. */
   show: Record<string, Record<string, Line | ((run: EscapeRun) => Line | string)>>;
   /** Checks the moves of a fact that needs an answer. Lines are what a wrong guess is told. */
   judge: Record<string, (run: EscapeRun, moves: unknown[], reject: Reject) => Line[] | undefined>;
 }
 
-const cases: Record<Episode, Case> = { 101: one, 102: two, 103: three };
+const cases: Record<Episode, Case> = { 101: one, 102: two, 103: three, 104: four, 105: five, 106: six };
 /** Every scene this save has already earned, so a reload can show it again. */
 export const earned = (episode: Episode, run: EscapeRun | null) =>
   Object.fromEntries(Object.entries(cases[episode].pages).filter(([id]) => run?.known.includes(id)));
@@ -44,9 +47,10 @@ export function playCase(episode: Episode, run: EscapeRun, input: Record<string,
   }
   if (input.type === 'show') {
     const { who, item } = input;
-    if (typeof who !== 'string' || typeof item !== 'string' || !Object.hasOwn(show, who) || !Object.hasOwn(show[who]!, item)
-      || !holds(episode, run, item)) return reject('INVALID_ACTION', '보여 줄 수 없는 물건이야.');
-    const said = show[who]![item]!, answer = typeof said === 'function' ? said(run) : said;
+    if (typeof who !== 'string' || typeof item !== 'string' || !item || !Object.hasOwn(show, who) || !holds(episode, run, item)) return reject('INVALID_ACTION', '보여 줄 수 없는 물건이야.');
+    const lines = show[who]!, said = Object.hasOwn(lines, item) ? lines[item]! : lines[''];
+    if (!said) return reject('INVALID_ACTION', '보여 줄 수 없는 물건이야.');
+    const answer = typeof said === 'function' ? said(run) : said;
     return typeof answer === 'string' ? { run: learn(answer) } : { run, reply: [answer] };
   }
   const fact = find(input.station);

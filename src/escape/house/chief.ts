@@ -64,6 +64,24 @@ export interface Beat {
 }
 export const SIGHT = 235, WIDTH = .92;
 const STROLL = 88, BRISK = 124, CHASE = 158, TURN = 7;
+type Open = (x: number, y: number) => boolean;
+const apart = (to: number, angle: number) => Math.atan2(Math.sin(to - angle), Math.cos(to - angle));
+/** Whether nothing tall stands between two spots. */
+function clear(at: Point, to: Point, open: Open) {
+  const steps = Math.ceil(between(at, to) / 12);
+  for (let i = 1; i < steps; i++) if (!open(at[0] + (to[0] - at[0]) * i / steps, at[1] + (to[1] - at[1]) * i / steps)) return false;
+  return true;
+}
+function cone(at: Point, angle: number, open: Open) {
+  const edge: Point[] = [[...at]];
+  for (let i = -8; i <= 8; i++) {
+    const a = angle + WIDTH * i / 8, dx = Math.cos(a), dy = Math.sin(a);
+    let far = 0;
+    while (far < SIGHT && open(at[0] + dx * (far + 13), at[1] + dy * (far + 13))) far += 13;
+    edge.push([at[0] + dx * far, at[1] + dy * far]);
+  }
+  return edge;
+}
 export interface Watchman extends Chief {
   /** The lamps that are on, oldest first. */
   lights: string[];
@@ -86,12 +104,7 @@ export function watchman(beat: Beat, lights: string[]): Watchman {
   const zone = (p: Point) => Object.keys(beat.lamps).find(id => beat.lamps[id]!.some(r => inside(p[0], p[1], r)));
   const open = (x: number, y: number) => beat.floor.some(r => inside(x, y, r)) && !beat.screens.some(r => inside(x, y, r));
   const speak = (words: string) => { says = words; quiet = 1_700; };
-  function clear(to: Point) {
-    const steps = Math.ceil(between(at, to) / 12);
-    for (let i = 1; i < steps; i++) if (!open(at[0] + (to[0] - at[0]) * i / steps, at[1] + (to[1] - at[1]) * i / steps)) return false;
-    return true;
-  }
-  const off = (to: number) => Math.atan2(Math.sin(to - angle), Math.cos(to - angle));
+  const off = (to: number) => apart(to, angle);
   const me: Watchman = {
     at, lights, get dread() { return dread; }, get says() { return says; }, get angle() { return angle; }, get hunting() { return hunting; },
     get target() { return me.lights[me.lights.length - 1]; },
@@ -103,7 +116,7 @@ export function watchman(beat: Beat, lights: string[]): Watchman {
       if ((quiet -= dt) <= 0) says = '';
       polite -= dt; heard -= dt;
       const distance = between(hero, at), visible = !!me.lit(hero) && distance < SIGHT
-        && (distance < 52 || Math.abs(off(Math.atan2(hero[1] - at[1], hero[0] - at[0]))) < WIDTH) && clear(hero);
+        && (distance < 52 || Math.abs(off(Math.atan2(hero[1] - at[1], hero[0] - at[0]))) < WIDTH) && clear(at, hero, open);
       dread = tenth((1 - (distance - 60) / 330) * (hunting ? 1 : me.lit(hero) ? .6 : .35));
       if (!me.lit(hero) && distance < 50 && polite <= 0) { speak('실례합니다'); polite = 5_000; }
       if ((rest -= dt) > 0) return still;
@@ -135,19 +148,86 @@ export function watchman(beat: Beat, lights: string[]): Watchman {
       held = hunting && !!me.lit(hero) && between(hero, at) < REACH;
       return { moving: true, dx, heels, caught: held };
     },
-    cone() {
-      const edge: Point[] = [[...at]];
-      for (let i = -8; i <= 8; i++) {
-        const a = angle + WIDTH * i / 8, dx = Math.cos(a), dy = Math.sin(a);
-        let far = 0;
-        while (far < SIGHT && open(at[0] + dx * (far + 13), at[1] + dy * (far + 13))) far += 13;
-        edge.push([at[0] + dx * far, at[1] + dy * far]);
-      }
-      return edge;
-    },
+    cone: () => cone(at, angle, open),
     reset() {
       [at[0], at[1]] = beat.home; path = []; goal = says = ''; rest = GRACE_MS; stop = look = heard = dread = lost = angle = 0; held = hunting = false;
     },
   };
   return me;
+}
+
+/** Where he walks when nothing rings, and where he stands to answer. */
+export interface Rounds {
+  home: Point; round: Point[]; desks: Record<string, Point>;
+  /** What he cannot look through. */ screens: Rect[]; floor: Rect[];
+  /** Where guests may be. */ lobby: Rect;
+  /** Rooms he does not look into, unless he is already after somebody. */ nooks: Rect[];
+}
+export interface Clerk extends Chief {
+  /** Rings a desk. He never lets it ring for long. */
+  ring(desk: string): void;
+  /** The desk that rings, or that he is talking at. */
+  readonly line: string;
+  readonly talking: boolean;
+  readonly angle: number;
+  readonly hunting: boolean;
+  cone(): Point[];
+}
+export const CALL_MS = 11_000;
+/** Episode 6: he walks his rounds, but a telephone comes first, whoever he has just seen. */
+export function clerk({ home, round, desks, screens, floor, lobby, nooks }: Rounds): Clerk {
+  const HURRY = 150, at: Point = [...home];
+  let path: Point[] = [], stop = 0, next = 0, joined = false, line = '', call = 0, rest = GRACE_MS, look = 0, heard = 0, dread = 0, held = false;
+  let angle = Math.PI, hunting = false, lost = 0, says = '', quiet = 0, polite = 0;
+  const open: Open = (x, y) => floor.some(r => inside(x, y, r)) && !screens.some(r => inside(x, y, r));
+  const speak = (words: string, ms = 1_700) => { says = words; quiet = ms; };
+  return {
+    at, get dread() { return dread; }, get says() { return says; }, get line() { return line; }, get talking() { return call > 0; }, get angle() { return angle; }, get hunting() { return hunting; },
+    ring(desk) { line = desk; call = 0; path = []; hunting = joined = false; lost = 0; look = 0; rest = Math.min(rest, 250); speak('전화가 왔군요'); },
+    step(dt, hero, land) {
+      const still = { moving: false, dx: 0, heels: 0, caught: false };
+      if (held) return still;
+      if ((quiet -= dt) <= 0) says = '';
+      polite -= dt; heard -= dt;
+      const distance = between(hero, at);
+      dread = tenth((1 - (distance - 60) / 330) * (hunting ? 1 : line ? .25 : .6));
+      if (call > 0) {
+        angle = -Math.PI / 2;
+        if ((call -= dt) > 0) return still;
+        line = ''; call = 0; rest = 900; speak('끊으셨군요');
+        return still;
+      }
+      if ((rest -= dt) > 0) return still;
+      if (line) {
+        if (distance < 46 && polite <= 0) { speak('실례합니다. 벨이 울려서요'); polite = 5_000; }
+        const desk = desks[line]!;
+        if (!path.length && between(at, desk) > 3) path = land.route(at, desk);
+        if (!path.length || between(at, desk) <= 3) { call = CALL_MS; path = []; speak('네, 영영상조입니다', 2_600); return still; }
+      } else {
+        const shy = inside(hero[0], hero[1], lobby) || !hunting && nooks.some(r => inside(hero[0], hero[1], r));
+        const visible = !shy && distance < SIGHT && (distance < 52 || Math.abs(apart(Math.atan2(hero[1] - at[1], hero[0] - at[0]), angle)) < WIDTH) && clear(at, hero, open);
+        if (visible && !hunting) { hunting = true; rest = 520; path = []; look = 0; joined = false; speak('고객님?'); angle = Math.atan2(hero[1] - at[1], hero[0] - at[0]); return still; }
+        if (hunting) {
+          lost = visible ? 0 : lost + dt;
+          if (lost > 1_000 || shy) { hunting = false; lost = 0; path = []; rest = 900; speak(shy ? '로비가 편하시지요' : '잘못 봤네요'); return still; }
+          if (visible && ((look -= dt) <= 0 || !path.length)) { look = 220; path = land.route(at, hero); }
+        } else if (!path.length && (stop -= dt) <= 0) {
+          // Joins the round where it is nearest, then follows it, with a look about at every corner.
+          next = joined ? (next + 1) % round.length : round.reduce((best, p, i) => between(p, at) < between(round[best]!, at) ? i : best, 0);
+          joined = true; stop = 700; path = land.route(at, round[next]!);
+        }
+      }
+      if (!path.length) return still;
+      const [dx, dy] = advance(at, path, (hunting ? CHASE : line ? HURRY : STROLL) * dt / 1000);
+      if (dx || dy) { const turn = apart(Math.atan2(dy, dx), angle), most = TURN * dt / 1000; angle += clamp(turn, -most, most); }
+      let heels = 0;
+      if (heard <= 0) { heard = HEELS_MS; heels = clamp(1.05 - distance / 720, .12, 1); }
+      held = hunting && between(hero, at) < REACH;
+      return { moving: true, dx, heels, caught: held };
+    },
+    cone: () => cone(at, angle, open),
+    reset() {
+      [at[0], at[1]] = home; path = []; line = says = ''; rest = GRACE_MS; stop = next = call = look = heard = dread = lost = 0; angle = Math.PI; held = hunting = joined = false;
+    },
+  };
 }

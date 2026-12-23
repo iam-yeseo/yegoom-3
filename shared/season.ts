@@ -22,6 +22,12 @@ export const chapters = [
     hook: '고인은 이 건물을 나갈 수 없다. 짐은 나갈 수 있다. 불은 두 개까지, 고이 실장은 가장 나중에 켜진 불로 온다.' },
   { id: 103, title: '유품 정리 중입니다', minutes: '20~30', cover: 'c3-cover', coverAlt: '거실 방송 무대 위에 값표를 달고 앉은 모루와 다담아 반장, 카메라 뒤의 친구 셋', enter: '상자 열기', clock: '01:10', place: '모루의 집',
     hook: '내 집이 새벽 라이브 방송에서 통째로 팔린다. 마지막 상품은 나. 칭찬을 받을수록 비싸지고, 비싸지면 팔린다.' },
+  { id: 104, title: '본인이 오셔야 합니다', minutes: '20~30', cover: 'c4-cover', coverAlt: '번호표를 든 모루와, 창구마다 다리를 하나씩 내민 문어 주임', enter: '번호표 뽑기', clock: '02:00', place: '주민센터 야간 민원실',
+    hook: '신분증을 만들려면 신분증이 필요하다. 살아 있다고 우기면 한 걸음도 못 간다. 돌아가신 분 창구에는 방석이 있다.' },
+  { id: 105, title: '새벽 휴게소', minutes: '20~30', cover: 'c5-cover', coverAlt: '새벽 휴게소의 장의버스 앞, 커다란 상자를 사이에 두고 떨어져 선 모루와 친구 셋', enter: '첫차에 타기', clock: '03:04', place: '새벽 휴게소',
+    hook: '6분 달리고 15분 쉬는 버스. 화해하지 않은 일행은 태워 주지 않는다. 칼, 끈, 그리고 한 번에 다 꺼. 이제 물어볼 때가 됐다.' },
+  { id: 106, title: '고객님의 사망은 소중합니다', minutes: '20~30', cover: 'c6-cover', coverAlt: '한밤의 콜센터, 울리는 전화들 사이로 숨은 모루와 전화를 받으러 가는 고이 실장', enter: '본사에 들어가기', clock: '03:20', place: '본사 콜센터',
+    hook: '해지하려면 전화로만. 부서 세 곳을 거쳐야 하고, 야간에는 직원이 한 명뿐이다. 그 한 명이 지금 이쪽으로 걸어온다.' },
 ] as const satisfies readonly Chapter[];
 export type Episode = typeof chapters[number]['id'];
 
