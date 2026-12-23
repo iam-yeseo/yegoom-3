@@ -164,6 +164,19 @@ export const facts: Record<Episode, Fact[]> = {
     ...[...'XYZ'].map(id => fact(id, 'look', '', true)), // the hero's own niche, a window, a radio
     fact('1', 'show', '', true), // whose address is on the envelope
   ],
+  109: [
+    fact('A', 'look'), // a lift for one, and floors that may not be empty
+    fact('C', 'look', 'A'), // the lift's own book, washed with tears
+    fact('D', 'look', 'A'), // a doctor's hand, read by whoever reads receipts
+    fact('E', 'look', 'A'), // one tape for seven years, heard by an actor
+    fact('B', 'look', 'A'), // the machine that signs
+    fact('F', 'look', 'BCDE'), // an empty chair, and Goi with a lunch box
+    fact('G', 'form', 'F'), fact('H', 'form', 'G'), fact('I', 'form', 'H'), fact('J', 'form', 'I'), // four sayings, four things that leave no other story
+    fact('V', 'door', 'J'), // back to where it began
+    fact('W', 'talk', 'J', true), // what the president was like
+    ...[...'XYZ'].map(id => fact(id, 'look', '', true)), // lunches, a calendar, a wreath: all of it can be explained away
+    fact('1', 'show', '', true),
+  ],
 };
 export const knows = (run: EscapeRun, ids: string) => [...ids].every(id => run.known.includes(id));
 /** What is in the bag: the fact that puts it there, and the one that takes it away again. */
@@ -176,6 +189,7 @@ const bags: Record<Episode, Record<string, [string, string?]>> = {
   106: { letter: [''], card: [''], umbrella: [''], handset: ['A'], memo: ['H', 'I'], cancel: ['L'] },
   107: { letter: [''], card: [''], cancel: ['', 'F'], umbrella: ['', 'F'], signed: ['B', 'F'], torch: ['C'], deed: ['E'], list: ['H'], note: ['H'] },
   108: { letter: [''], card: [''], deed: [''], list: [''], gold: ['D'], remote: ['E'] },
+  109: { letter: [''], card: [''], deed: [''], list: [''], radio: ['A'], log: ['C'], visit: ['D'], reel: ['E'], ink: ['B'], lunches: ['X'], calendar: ['Y'], wreath: ['Z'] },
 };
 export const holds = (episode: Episode, run: EscapeRun, item: string) => {
   const [from, until] = Object.hasOwn(bags[episode], item) ? bags[episode][item]! : [null];
@@ -192,6 +206,7 @@ export const stages: Record<Episode, string[]> = {
   106: ['A', 'CDEF', 'J', 'G', 'H', 'I', 'K', 'L', 'V'],
   107: ['A', 'B', 'CG', 'D', 'E', 'F', 'H', 'V'],
   108: ['A', 'B', 'D', 'C', 'E', 'F', 'V'],
+  109: ['A', 'C', 'D', 'E', 'B', 'F', 'G', 'H', 'I', 'J', 'V'],
 };
 export const ending = (episode: Episode) => stages[episode][stages[episode].length - 1]!;
 export const stageOf = (episode: Episode, run: EscapeRun) => stages[episode].find(ids => !knows(run, ids)) ?? ending(episode);

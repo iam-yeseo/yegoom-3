@@ -32,6 +32,8 @@ export const chapters = [
     hook: '파쇄기가 고장 나서 직원이 직접 먹는다. 내 계약서는 04시 20분, 후식이다. 길은 책장을 밀어야 열린다.' },
   { id: 108, title: '역세권 봉안당', minutes: '20~30', cover: 'c8-cover', coverAlt: '견본관 모형을 둘러싼 모루와 친구들, 헤드셋을 쓴 미어캣 팀장과 모형 속 작은 고이 실장', enter: '구경하는 집 보기', clock: '04:20', place: '분양 견본관',
     hook: '저승역 도보 3분, 전 세대 남향. 모형의 벽을 돌리면 진짜 벽이 돌아간다. 좌우는 반대다. 모형 속 작은 인형 하나가 이쪽으로 걸어온다.' },
+  { id: 109, title: '대표님은 부재중', minutes: '20~30', cover: 'c9-cover', coverAlt: '한밤의 대표실, 책상 뒤에 숨은 모루와 친구들, 혼자 서명하는 기계와 의자 옆에 선 고이 실장', enter: '대표실에 올라가기', clock: '04:50', place: '본사 3층 대표실',
+    hook: '승강기 정원은 한 명, 빈 층은 불이 꺼진다. 대표님은 매일 출근하신다는데 의자는 늘 등을 돌리고 있다. 네 번의 거짓말, 네 개의 증거.' },
 ] as const satisfies readonly Chapter[];
 export type Episode = typeof chapters[number]['id'];
 

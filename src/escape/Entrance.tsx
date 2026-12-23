@@ -10,7 +10,7 @@ const doors: Record<Episode, { kind: 'slide' | 'drawer' | 'flaps' | 'shutter' | 
   101: { kind: 'slide', sound: 'door' }, 102: { kind: 'drawer', sound: 'drawer' }, 103: { kind: 'flaps', sound: 'paper' }, 104: { kind: 'shutter', sound: 'reel' },
   105: { kind: 'slide', sound: 'door' },
   106: { kind: 'slide', sound: 'lift' }, 107: { kind: 'vault', sound: 'unlock' },
-  108: { kind: 'slide', sound: 'swing' } };
+  108: { kind: 'slide', sound: 'swing' }, 109: { kind: 'flaps', sound: 'door' } };
 const single = ['drawer', 'shutter', 'vault'];
 const picture = (episode: Episode) => 'c' + numberOf(episode) + '-gate';
 /** Fetched behind the front page, like the episode itself. */
