@@ -16,7 +16,7 @@
 | 주식 리스트 | 종목명·티커·상장가·기업규모·업종·연동 게임·회사 소개 (2행이 헤더) | `shared/stocks.ts`, `shared/stock-news-templates.ts`, `migrations/0015_stock_market.sql` |
 | 주식 뉴스 | 유형(뉴스·해프닝·상한가·하한가·찌라시·게임 결과·모기 사냥·큰손·공시)·종목·방향·제목·내용 (2행이 헤더, 유형과 종목은 묶음의 첫 행에만) | `shared/stock-news-templates.ts`, `shared/stock-lifecycle.ts`의 `FEATURES`, `shared/stock-games.ts`의 `GAME_LINES`·`MOSQUITO` (AI가 기사를 못 쓴 날과 장중 게임 결과에 쓰고, `worker/stock-ai.ts`가 예시로도 씀) |
 | 도전과제 | 유형·제목·달성조건·보상(골드)·반복 (2행이 헤더, 유형은 묶음의 첫 행에만) | `shared/achievements.ts`(문구·보상·반복), `worker/achievements.ts`(달성 판정) |
-| 금고 털기 | 유형(칭호·사건 보고서·알림·홈)·달성조건/상황·제목·내용 (2행이 헤더, 유형은 묶음의 첫 행에만) | `shared/vault.ts`의 `VAULT_TITLES`·`vaultStory`, `shared/notifications.ts`, `src/screens/Home.tsx`의 `vaultRow` (게임 규칙·숫자는 `shared/balance.ts`의 `VAULT_RULES`) |
+| 금고 털기 | 유형(칭호·사건 보고서·알림·홈)·달성조건/상황·제목·내용 (2행이 헤더, 유형은 묶음의 첫 행에만) | `shared/vault.ts`의 `VAULT_TITLES`·`vaultStory`, `shared/notifications.ts`, `src/screens/GameLists.tsx`의 `vaultRow`와 `src/home-status.ts`(홈과 게임 탭의 짧은 문구) (게임 규칙·숫자는 `shared/balance.ts`의 `VAULT_RULES`) |
 | 붕어빵 타이쿤 | 유형(소·반죽·화력·단골·단골 선물·장비·꾸미기·칭호)·이름·ID·해금 레벨·가격(모의 골드)·수치·설명 (2행이 헤더, 유형은 묶음의 첫 행에만) | `shared/bungeo.ts`의 `FLAVORS`·`MIXES`·`HEATS`·`REGULARS`·`ITEMS`·`titleAt` (경험치·판매가·품질 같은 규칙·숫자도 같은 파일) |
 | 방탈출 | 편·유형(시즌·편 소개·프롤로그·살펴보기·상황·대화·수첩·장치·사건·보여 주기·틀렸을 때·힌트·결말. 2·3편에는 틀린 시각·반출증 칸·반려 사유·사진 견주기·볼 맞히기·별점·방송 채팅도 있다)·상황·말하는 이·내용 (2행이 헤더, 편과 유형은 묶음의 첫 행에만. `{si}`·`{min}`·`{ye}`는 경로마다 다른 세 이름, ` / `는 줄바꿈) | `shared/season.ts`(제목·소개·문에 뜨는 시각과 장소), 편마다 `src/escape/house/ep01.ts`~`ep10.ts`(대사·수첩), `worker/cases/101.ts`~`110.ts`(고백·힌트·보여 주기 반응·틀렸을 때. 정답이 드러나는 글은 서버에만 둔다), `src/escape/house/Episode1.tsx`~`Episode10.tsx`(결말 화면·목표·가방 물건 이름), 장치에 적힌 글은 `shared/case.ts`의 `form`(2편)과 `shared/puzzles/`(4~10편) |
 

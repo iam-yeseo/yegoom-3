@@ -122,16 +122,16 @@ for (const [width, username, motion] of [[390, 'min', 'no-preference'], [560, 's
     if (motion === 'reduce') await navigate(page, '/attendance');
     const claimResponse = page.waitForResponse(response => response.url().endsWith('/api/me/attendance') && response.request().method() === 'POST');
     const started = await page.evaluate(() => performance.now());
-    if (motion === 'reduce') await page.getByRole('button', { name: `받기 +${before.attendance.reward}G`, exact: true }).click();
+    if (motion === 'reduce') await page.getByRole('button', { name: `오늘 출석하고 ${before.attendance.reward}G 받기`, exact: true }).click();
     else await page.locator('.attendance-card').getByRole('button', { name: '받기', exact: true }).click();
     await claimResponse;
     if (motion === 'no-preference') {
-      await expect(page.locator('.attendance-card')).toHaveAttribute('aria-busy', 'true');
+      await expect(page.locator('.todo-card')).toHaveAttribute('aria-busy', 'true');
       await expect(gift(page)).toHaveCount(0);
     }
     await expect(gift(page)).toBeVisible({ timeout: 10000 });
     if (motion === 'no-preference') expect(await page.evaluate(() => performance.now()) - started).toBeGreaterThanOrEqual(700);
-    if (motion === 'no-preference') await expect(page.locator('.attendance-card')).toHaveAttribute('aria-busy', 'false');
+    if (motion === 'no-preference') await expect(page.locator('.todo-card')).toHaveAttribute('aria-busy', 'false');
     expect(await page.evaluate(() => [...document.querySelectorAll('.home, .attendance, .fx-layer')]
       .flatMap(element => element.getAnimations({ subtree: true }))
       .filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity && animation.playState === 'running').length)).toBe(0);
@@ -171,8 +171,8 @@ for (const [width, username, motion] of [[390, 'min', 'no-preference'], [560, 's
     expect(await duplicate.json()).toMatchObject({ awarded: false, inventory: receipt.inventory });
     await navigate(page, '/shop');
     // One 이용권 count: owned tickets plus today's free ones.
-    await expect(page.locator('.inventory-card p').filter({ hasText: '데일리 로또 이용권' }).locator('strong')).toHaveText(`${receipt.inventory.lottoTickets + DAILY_FREE.lotto}장`);
-    await expect(page.locator('.inventory-card p').filter({ hasText: '스피또 이용권' }).locator('strong')).toHaveText(`${receipt.inventory.speettoTickets + DAILY_FREE.speetto}장`);
+    await expect(page.locator('.shop-item').filter({ hasText: '데일리 로또' })).toContainText(`보유 ${receipt.inventory.lottoTickets + DAILY_FREE.lotto}장`);
+    await expect(page.locator('.shop-item').filter({ hasText: '스피또' })).toContainText(`보유 ${receipt.inventory.speettoTickets + DAILY_FREE.speetto}장`);
     await navigate(page, '/');
     await expect(gift(page)).toHaveCount(0);
   });
@@ -199,13 +199,13 @@ test('preview launch gifts stay local and the new tickets can be spent at both w
       await gift(page).getByRole('button', { name: '확인', exact: true }).click();
       await navigate(page, '/preview/shop');
       // Seven owned plus today's three, as one 이용권 count.
-      await expect(page.locator('.inventory-card p').filter({ hasText: '데일리 로또 이용권' }).locator('strong')).toHaveText('10장');
-      await expect(page.locator('.inventory-card p').filter({ hasText: '스피또 이용권' }).locator('strong')).toHaveText('10장');
+      await expect(page.locator('.shop-item').filter({ hasText: '데일리 로또' })).toContainText('보유 10장');
+      await expect(page.locator('.shop-item').filter({ hasText: '스피또' })).toContainText('보유 10장');
       await navigate(page, '/preview/shop/lotto');
       for (const number of [1, 2, 3, 4, 5]) await page.getByRole('button', { name: `번호 ${number}`, exact: true }).click();
       await page.getByRole('button', { name: /^이용권으로 사기 · 1장/ }).click();
       await confirmPurchase(page);
-      await expect(page.locator('.inventory-card p').filter({ hasText: '데일리 로또 이용권' }).locator('strong')).toHaveText('9장');
+      await expect(page.locator('.bottom-bar-note')).toContainText('보유 9장');
       await navigate(page, '/preview');
       await expect(gift(page)).toHaveCount(0);
       await expect(page.getByRole('button', { name: '선물 받기', exact: true })).toHaveCount(0);
@@ -239,7 +239,8 @@ test('launch gifts stay unavailable outside the event date and for administrator
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(gift(page)).toHaveCount(0);
   await page.reload();
-  await expect(page.locator('.attendance-summary')).toContainText('오늘 출석 완료');
+  await expect(page.locator('.todo-card')).toBeVisible();
+  await expect(page.locator('.attendance-card')).toHaveCount(0);
   await expect(gift(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: '선물 받기', exact: true })).toHaveCount(0);
   expect(requests).toEqual([]);

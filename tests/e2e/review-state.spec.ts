@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { NOTICES } from '../../shared/notices';
 import { releaseClock, startClockServers, type ClockServers } from './clock-servers';
 import { workerStartupTimeout } from './fixture-timeouts';
+import { logOut } from './profile-steps';
 
 const origin = 'http://localhost:8872';
 const headers = { Origin: origin, 'CF-Connecting-IP': '192.0.2.241' };
@@ -24,6 +25,7 @@ async function login(page: Page, username: string) {
 test('an older receipt cannot unmark the second notice', async ({ page }) => {
   await login(page, 'yeseo');
   await page.goto('/#/notifications/notices');
+  await page.getByRole('button', { name: /^공지 \d+개 더 펼치기$/ }).click();
   const posts = page.locator('.notice-head');
   await expect(posts).toHaveCount(NOTICES.length);
   let release!: () => void;
@@ -83,7 +85,7 @@ test('a new alarm received after opening the centre survives a delayed read resp
   await expect(list).toBeVisible();
   await expect(list).not.toContainText('알림을 불러오는 중');
   await page.getByRole('button', { name: '뒤로 가기', exact: true }).click();
-  await expect(page.locator('.room-bell-badge')).toHaveText(String(NOTICES.length + 1));
+  await expect(page.locator('.room-bell')).toHaveAttribute('aria-label', new RegExp(`알림 ${NOTICES.length + 1}개 안 읽음`));
 });
 
 async function personalScores(page: Page) {
@@ -104,13 +106,13 @@ test('a user change invalidates cached personal ranking buckets', async ({ page 
   await login(page, 'min');
   const first = await personalScores(page);
   await page.evaluate(() => { location.hash = '/profile'; });
-  await page.getByRole('button', { name: '로그아웃', exact: true }).click();
+  await logOut(page);
   await page.getByLabel('아이디', { exact: true }).fill('siwon');
   await page.getByLabel('비밀번호', { exact: true }).fill('e2e-only-password-2026');
   await page.getByRole('button', { name: '예굼방 들어가기', exact: true }).click();
   await expect(page.locator('.home')).toBeVisible();
   await page.evaluate(() => { location.hash = '/ranking'; });
-  await expect(page.locator('.daily-card .card-head')).toContainText('siwon');
+  await expect(page.locator('.daily-card .tab-card-head')).toContainText('siwon');
   await expect(first).toHaveText('13');
 });
 
@@ -138,7 +140,7 @@ test('the ranking projection follows the account after renaming', async ({ page 
     await route.fulfill({ response, json });
   });
   await page.goto('/#/ranking');
-  await expect(page.locator('.daily-card .card-head')).toContainText('새이름');
+  await expect(page.locator('.daily-card .tab-card-head')).toContainText('새이름');
   await page.locator('details.ranking-rules summary').click();
   await expect(page.locator('.ranking-rules-projection')).toBeVisible();
 });

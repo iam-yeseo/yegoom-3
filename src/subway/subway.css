@@ -1,83 +1,35 @@
-.subway-page { padding-bottom: 28px; }
-.subway-run, .subway-previews, .subway-today, .subway-sync, .subway-guide { width: calc(100% - 32px); margin: 0 auto 12px; }
-.subway-run, .subway-previews, .subway-today { padding: 16px; }
-.subway-run, .subway-hero { display: grid; gap: 12px; }
-.subway-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.subway-head strong { font-size: 18px; font-weight: 800; }
-.subway-head small { color: var(--muted); font-size: var(--fs-caption); }
-.subway-head.is-done { flex-direction: column; gap: 4px; }
-.subway-head.is-done strong { color: #e0644e; font-size: 22px; }
-.subway-note { margin: 0; color: var(--muted); font-size: var(--fs-small); line-height: 1.6; }
-.subway-warn { color: var(--muted); font-size: var(--fs-caption); text-align: center; }
-.subway-start { gap: 7px; }
-.subway-next { color: var(--muted); font-size: var(--fs-small); font-weight: 700; }
+.subway-run .subway-icon { flex: none; width: 56px; height: 56px; margin: -8px 0; object-fit: contain; }
+.subway-run .form-message { margin-top: 12px; }
+.subway-sync { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 14px 18px; color: var(--muted); font-size: 14px; text-align: center; word-break: keep-all; }
+.subway-sync[role="alert"] { justify-content: space-between; color: #b5432f; text-align: left; }
+.subway-today .person-list { margin-top: 8px; margin-bottom: -10px; }
 
-/* Station names stay on the card so the same labels work on every route. */
+/* 구간 미리 보기: six stations to come, three to a line. */
+.subway-previews { padding-inline: 16px; }
+.subway-preview-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 8px; margin-top: 16px; }
+.subway-preview-button { display: flex; flex-direction: column; gap: 7px; min-width: 0; background: none; font-size: 13px; line-height: 18px; text-align: center; word-break: keep-all; }
+.subway-preview-button .subway-picture { aspect-ratio: 1.55; width: 100%; border-radius: 14px; }
+.subway-preview-button small { position: absolute; top: 6px; left: 6px; padding: 3px 7px; border-radius: 999px; background: #fffffff2; font-size: 12px; font-weight: 800; line-height: 16px; }
+
+/* The same picture and name in the preview dialog and on the result. */
+.subway-hero { display: grid; gap: 12px; }
 .subway-station { display: flex; align-items: center; gap: 9px; text-align: left; }
-.subway-icon { width: 52px; height: 52px; }
-.subway-station div { flex: 1; }
+.subway-station div { flex: 1; min-width: 0; }
 .subway-station div b { font-size: var(--fs-card-title); font-weight: 800; }
-.subway-station small { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-caption); }
-.subway-line, .subway-station .subway-line {
-  display: grid; place-items: center; flex-shrink: 0; width: 30px; height: 30px; border-radius: 50%;
-  color: #fff; font-size: 16px; font-weight: 800;
-}
+.subway-station small { display: block; margin-top: 3px; color: var(--muted); font-size: 13px; }
+.subway-line { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: #fff; font-size: 16px; font-weight: 800; }
 .subway-picture { position: relative; display: block; overflow: hidden; border-radius: var(--radius-input); background: #e3f1fc; }
 .subway-picture img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .subway-hero .subway-picture { height: clamp(108px, 32vw, 168px); }
-.subway-picture .pill { position: absolute; right: 10px; bottom: 10px; }
-.subway-course { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; text-align: center; }
-.subway-course div + div { border-left: 1px solid #f1ece6; }
-.subway-course dt { color: var(--muted); font-size: var(--fs-caption); }
-.subway-course dd { margin: 4px 0 0; font-size: 16px; font-weight: 800; }
-
-.subway-head h2, .subway-today h2 { margin: 0; font-size: var(--fs-card-title); font-weight: 800; }
-.subway-preview-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; margin-top: 12px; }
-.subway-preview-button { display: grid; gap: 5px; padding: 0; border: 0; background: none; font-size: var(--fs-small); }
-.subway-preview-button .subway-picture { aspect-ratio: 1.55; width: 100%; border-radius: 12px; }
-.subway-preview-button small {
-  position: absolute; top: 4px; left: 4px; padding: 3px 6px; border-radius: 999px;
-  background: #fffffff2; font-size: 11px; font-weight: 800;
-}
-.subway-preview-dialog p { margin: 12px 0 16px; color: var(--muted); }
-.subway-preview-dialog .subway-course { margin-bottom: 20px; }
-.play-result-lines .subway-hero {
-  display: flex; justify-content: space-between; align-items: center;
-  margin-top: 10px; padding: 10px 12px; border-radius: var(--radius-input); background: #fff;
-}
+.subway-preview-dialog p { margin: 14px 0 16px; color: var(--muted); }
+.subway-preview-dialog .fact-row { margin-bottom: 20px; }
+.play-result-lines .subway-hero { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; padding: 10px 12px; border-radius: var(--radius-input); background: #fff; }
 .play-result-lines .subway-picture { width: 72px; height: 44px; border-radius: 10px; }
 .play-result-lines .subway-station div b { font-size: var(--fs-body); }
-@media (max-width: 374px) {
-  .subway-icon { width: 40px; height: 40px; }
-  .subway-station { gap: 6px; }
-  .subway-station div b { font-size: 15px; }
-  .subway-station .pill { padding-inline: 8px; }
-  .subway-course dd { font-size: var(--fs-small); }
-  .subway-preview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .subway-preview-button img { transition: transform var(--dur-m) var(--ease-out); }
   .subway-preview-button:hover img { transform: scale(1.06); }
 }
-.subway-sync { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 12px 16px; color: var(--muted); font-size: var(--fs-small); text-align: center; }
-.subway-sync[role="alert"] { color: #d9604c; }
-.subway-today ol { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.subway-today h2 { margin-bottom: 10px; }
-.subway-today li { display: flex; align-items: center; gap: 10px; }
-.subway-today li.is-me .subway-today-name strong { color: #e0644e; }
-.subway-today-name { display: grid; flex: 1; min-width: 0; }
-.subway-today-name strong { overflow: hidden; font-size: var(--fs-body); text-overflow: ellipsis; white-space: nowrap; }
-.subway-today-name small { color: var(--muted); font-size: 11px; }
-.subway-today li > b { font-size: 18px; font-weight: 800; white-space: nowrap; }
-.subway-guide { padding: 14px 16px; font-size: var(--fs-small); line-height: 1.6; }
-.subway-guide summary { font-weight: 800; cursor: pointer; }
-.subway-guide ol { margin: 10px 0 8px; padding-left: 18px; }
-.subway-guide p { margin: 0; color: var(--muted); }
-.subway-rewards { width: 100%; margin: 4px 0 10px; border-collapse: collapse; }
-.subway-rewards th, .subway-rewards td { padding: 6px 2px; border-bottom: 1px solid #efe8e0; }
-.subway-rewards th { font-weight: 500; text-align: left; }
-.subway-rewards td { font-weight: 800; text-align: right; }
-.subway-rewards tr:last-child th, .subway-rewards tr:last-child td { border-bottom: 0; }
 
 /* PlayShell provides the light toolbar, stage corners and app typeface. */
 .subway-top { display: flex; align-items: center; gap: 8px; }

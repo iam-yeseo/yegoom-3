@@ -6,7 +6,10 @@ import type { LedgerEntry, SubwayFinishInput, SubwayFinishResponse, SubwayKind, 
 import { pendingStart } from "../arcade/pending-start";
 import { api, ApiFailure, refusedByServer } from "../api";
 import { PlayShell, QuitDialog, ResultDialog, type RecordStatus } from "../components/PlayShell";
-import { Avatar, Toolbar, useDisplayNameLookup } from "../components/UI";
+import { BottomBar } from "../components/BottomBar";
+import { Cover } from "../components/Cover";
+import { FactRow, InfoRow, PersonRow } from "../components/Page";
+import { Toolbar, useDisplayNameLookup } from "../components/UI";
 import { LaunchDialog } from "../launch-gift";
 import { SUBWAY_ART, LINE_COLORS, STAGE, routeImage } from "../subway/art";
 import type { SubwayController, SubwayHud, SubwayMode } from "../subway/controller";
@@ -187,25 +190,30 @@ export function Subway({ user, onBack, demo = false, transact, onSummary, onPrev
   const run = state?.current ?? null;
   const unfinished = !!run && !run.completed && !pending.current && !playing;
   const copy = result ? stopCopy(result.kind, result.errorCm) : null;
-  return <section className="subway-page">
+  return <section className="page subway-page" data-tone="sky">
     <Toolbar title="초속 0cm" onBack={onBack} gold={user.gold} />
-    <RunPanel recovering={startReceipt.recoverable(state)} state={state} admin={admin} unfinished={unfinished} starting={starting} error={loadError} onStart={() => void start()} />
-    {(syncing || syncError) && <div className="subway-sync card" role={syncError ? "alert" : "status"}>
-      {syncError ? <><span>{syncError}</span>{pending.current && <button type="button" className="text-button" onClick={() => pending.current && void send(pending.current)}>다시 보내기</button>}</> : <span>운행 기록을 보내는 중…</span>}
-    </div>}
-    {state && <RoutePreviews key={`${state.date}:${state.slot}:${state.nextSlotAt}`} state={state} />}
-    {state && <TodayBoard state={state} me={user.username} name={name} />}
-    <details className="subway-guide card"><summary>게임 방법 &amp; 보상</summary><ol>
-      <li>지상 3곳과 지하 3곳 중 이번 열차의 구간이 자동으로 정해져요. 구간을 미리 봐도 기회는 줄지 않아요.</li>
-      <li>[출발하기]를 누르면 열차가 역을 향해 달려요. 운전실에서 제동 핸들만 조작해요.</li>
-      <li>제동은 N(풀림) → B1 ~ B7 → EB(비상제동) 순서로 강해져요. 아래 단수를 바로 누르거나 [풀기]·[제동] 버튼으로 한 단씩 움직여요.</li>
-      <li>PC에서는 방향키로도 돼요. ↑는 제동을 한 단 강하게, ↓는 한 단 풀기, 스페이스 바는 비상제동이에요.</li>
-      <li>제동은 핸들을 움직인 뒤 조금 늦게 따라와요. 내리막에서는 덜 듣고 오르막에서는 더 잘 들어요.</li>
-      <li>열차 앞머리를 노란 정지선에 맞춰 세워요. 다시 출발할 수는 없으니, 서는 순간이 곧 기록이에요.</li>
-      <li>제한 시간이 지나면 비상제동이 자동으로 걸려요. 느릿느릿 기어가는 건 승객들이 싫어해요.</li>
-    </ol>
-    <RewardTable />
-    <p>연습 모드는 없어요. {state && <>오늘은 한국 시간으로 {state.hours ? soloHoursText(state.hours) : "매시 정각"}에 새 열차가 와요. </>}열차마다 한 번씩 출발할 수 있고, 쓰지 않은 기회는 다음 열차가 오면 사라져요. 역·진입 속도·거리·경사는 열차마다 달라지고 같은 열차는 모두 같은 구간을 달려요. 이 게임은 점수 없이 골드만 받아요. <strong>중간에 나가면 그 운행은 미완료로 끝나고</strong> 골드를 받지 못해요. 다른 앱을 잠깐 봤다 오는 건 괜찮아요(멈춘 자리에서 다시 달려요). 늦게 출발했다면 출발할 때 안내된 다음 열차 시각에서 {graceMs / 60_000}분 안에 마치면 돼요. 밤 11시 50분부터 자정까지는 출발할 수 없어요.</p></details>
+    <div className="page-body">
+      <RunPanel recovering={startReceipt.recoverable(state)} state={state} admin={admin} unfinished={unfinished} starting={starting} error={loadError} onStart={() => void start()} />
+      {(syncing || syncError) && <div className="subway-sync card" role={syncError ? "alert" : "status"}>
+        {syncError ? <><span>{syncError}</span>{pending.current && <button type="button" className="small-button" onClick={() => pending.current && void send(pending.current)}>다시 보내기</button>}</> : <span>운행 기록을 보내는 중…</span>}
+      </div>}
+      {state && <TodayBoard state={state} me={user.username} name={name} />}
+      {state && <RoutePreviews key={`${state.date}:${state.slot}:${state.nextSlotAt}`} state={state} />}
+      <section className="card setting-list" aria-label="도움말"><InfoRow label="게임 방법과 보상">
+        <ol className="rule-list">
+          <li>지상 3곳과 지하 3곳 중 이번 열차의 구간이 자동으로 정해져요. 구간을 미리 봐도 기회는 줄지 않아요.</li>
+          <li>[출발하기]를 누르면 열차가 역을 향해 달려요. 운전실에서 제동 핸들만 조작해요.</li>
+          <li>제동은 N(풀림) → B1 ~ B7 → EB(비상제동) 순서로 강해져요. 아래 단수를 바로 누르거나 [풀기]·[제동] 버튼으로 한 단씩 움직여요.</li>
+          <li>PC에서는 방향키로도 돼요. ↑는 제동을 한 단 강하게, ↓는 한 단 풀기, 스페이스 바는 비상제동이에요.</li>
+          <li>제동은 핸들을 움직인 뒤 조금 늦게 따라와요. 내리막에서는 덜 듣고 오르막에서는 더 잘 들어요.</li>
+          <li>열차 앞머리를 노란 정지선에 맞춰 세워요. 다시 출발할 수는 없으니, 서는 순간이 곧 기록이에요.</li>
+          <li>제한 시간이 지나면 비상제동이 자동으로 걸려요. 느릿느릿 기어가는 건 승객들이 싫어해요.</li>
+        </ol>
+        <h3>보상</h3>
+        <RewardTable />
+        <p className="rule-text">연습 모드는 없어요. {state && <>오늘은 한국 시간으로 {state.hours ? soloHoursText(state.hours) : "매시 정각"}에 새 열차가 와요. </>}열차마다 한 번씩 출발할 수 있고, 쓰지 않은 기회는 다음 열차가 오면 사라져요. 역·진입 속도·거리·경사는 열차마다 달라지고 같은 열차는 모두 같은 구간을 달려요. 이 게임은 점수 없이 골드만 받아요. <strong>중간에 나가면 그 운행은 미완료로 끝나고</strong> 골드를 받지 못해요. 다른 앱을 잠깐 봤다 오는 건 괜찮아요(멈춘 자리에서 다시 달려요). 늦게 출발했다면 출발할 때 안내된 다음 열차 시각에서 {graceMs / 60_000}분 안에 마치면 돼요. 밤 11시 50분부터 자정까지는 출발할 수 없어요.</p>
+      </InfoRow></section>
+    </div>
     {playing && <SubwayPlay key={playing.attempt.requestId} course={playing.course} effects={playing.effects}
       onReady={() => confirmStart(playing)}
       onStarted={receipt => {
@@ -226,12 +234,12 @@ export function Subway({ user, onBack, demo = false, transact, onSummary, onPrev
 }
 
 function RewardTable() {
-  return <table className="subway-rewards"><tbody>
-    {tiers.map((tier, index) => <tr key={tier.maxCm}>
-      <th>{tier.maxCm === 0 ? "0cm" : `${(tiers[index - 1]?.maxCm ?? 0) + 1}~${tier.maxCm}cm`}</th><td>{tier.gold.toLocaleString("ko-KR")}G</td>
-    </tr>)}
-    <tr><th>그 외 · 무정차 통과</th><td>{otherGold}G</td></tr>
-  </tbody></table>;
+  return <dl className="rule-table">
+    {tiers.map((tier, index) => <div key={tier.maxCm}>
+      <dt>{tier.maxCm === 0 ? "0cm" : `${(tiers[index - 1]?.maxCm ?? 0) + 1}~${tier.maxCm}cm`}</dt><dd>{tier.gold.toLocaleString("ko-KR")}G</dd>
+    </div>)}
+    <div><dt>그 외 · 무정차 통과</dt><dd>{otherGold}G</dd></div>
+  </dl>;
 }
 
 /** Numbers on the driver's desk, written straight to the page every frame. */
@@ -402,26 +410,19 @@ function LineNumber({ course }: { course: SubwayCourse }) {
   return <span role="img" className="subway-line" style={{ backgroundColor: LINE_COLORS[course.line] }} aria-label={`${course.line + 1}호선`}>{course.line + 1}</span>;
 }
 
-function RouteHero({ course, when, reward, icon = SUBWAY_ART.tile }: { course: SubwayCourse; when?: string; reward?: boolean; icon?: string }) {
+/** The station with its line and picture, in the preview and on the result. */
+function RouteHero({ course }: { course: SubwayCourse }) {
   return <div className="subway-hero">
     <div className="subway-station">
-      {when ? <img className="subway-icon" src={icon} alt="" /> : <LineNumber course={course} />}
-      <div><b>{course.station}역</b><small>{when && `${course.line + 1}호선 · `}{areaText(course)} · {course.route.title}</small></div>
-      {when && <b className="pill sky">{when} 열차</b>}
+      <LineNumber course={course} />
+      <div><b>{course.station}역</b><small>{areaText(course)} · {course.route.title}</small></div>
     </div>
-    <div className="subway-picture">
-      <img src={routeImage(course.route.id)} alt="" />
-      {reward && <small className="pill yellow">최대 {tiers[0].gold.toLocaleString("ko-KR")}G</small>}
-    </div>
+    <div className="subway-picture"><img src={routeImage(course.route.id)} alt="" /></div>
   </div>;
 }
 
 function CourseStats({ course }: { course: SubwayCourse }) {
-  return <dl className="subway-course">
-    <div><dt>진입 속도</dt><dd>{course.speedKmh}km/h</dd></div>
-    <div><dt>정지선까지</dt><dd>{course.distance}m</dd></div>
-    <div><dt>선로 경사</dt><dd>{gradeText(course.grade)}</dd></div>
-  </dl>;
+  return <FactRow label="운행 정보" facts={[["들어오는 속도", `${course.speedKmh}km/h`], ["정지선까지", `${course.distance}m`], ["선로", gradeText(course.grade)]]} />;
 }
 
 const routeDescriptions: Record<SubwayCourse["route"]["id"], string> = {
@@ -444,8 +445,8 @@ function RoutePreviews({ state }: { state: SubwayState }) {
   const departures = state.departures ?? subwayTimetable(state.serverNow).departures;
   const routes = departures.map(train => subwayCourse(train.slot, train.line));
   const when = (course: SubwayCourse) => subwayHour(subwaySlotStart(course.slot), state.serverNow);
-  return <section className="subway-previews card" aria-label="구간 미리 보기">
-    <div className="subway-head"><h2>구간 미리 보기</h2><small>지상 3곳 · 지하 3곳</small></div>
+  return <section className="subway-previews tab-card card" aria-label="구간 미리 보기">
+    <div className="tab-card-head"><h2>구간 미리 보기</h2><span>지상 3 · 지하 3</span></div>
     <div className="subway-preview-grid">
       {routes.map(course => <button type="button" key={course.route.id} data-route={course.route.id}
         className="subway-preview-button" onClick={() => setPreview(course)} aria-haspopup="dialog"
@@ -466,51 +467,59 @@ function RoutePreviews({ state }: { state: SubwayState }) {
   </section>;
 }
 
+/** This hour's train: the station while it can be driven, and how the run went after it. */
 function RunPanel({ recovering, state, admin, unfinished, starting, error, onStart }: {
   recovering: boolean; state: SubwayState | null; admin: boolean; unfinished: boolean; starting: boolean; error: string; onStart(): void;
 }) {
   const run = state?.current ?? null;
-  let body;
-  if (!state) body = <p className="subway-note">{error || "운행 기록을 불러오는 중…"}</p>;
-  else if (admin) body = <p className="subway-note">운영자는 열차를 운행하지 않아요. 친구들의 오늘 기록만 볼 수 있어요.</p>;
-  else if (state.available || recovering) {
+  const failure = state && error && <p className="form-message error" role="alert">{error}</p>;
+  const plain = (text: string) => <section className="subway-run card tab-card" aria-label="이번 운행"><p className="list-empty">{text}</p>{failure}</section>;
+  if (!state) return plain(error || "운행 기록을 불러오는 중…");
+  if (admin) return plain("운영자는 열차를 운행하지 않아요. 친구들의 오늘 기록만 볼 수 있어요.");
+  const place = (course: SubwayCourse) => `${course.line + 1}호선 · ${areaText(course)} · ${course.route.title}`;
+  const train = (slotStart: number) => <span className="tab-chip sky left">{subwayHour(slotStart, state.serverNow)} 열차</span>;
+  if (state.available || recovering) {
     const course = scheduledCourse(state, recovering && run ? run.slot : state.slot);
-    body = <>
-      <RouteHero course={course} when={subwayHour(subwaySlotStart(course.slot), state.serverNow)} reward />
-      <CourseStats course={course} />
-      <button type="button" className="primary-button subway-start" onClick={onStart} disabled={starting}>
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-          <rect x="4" y="2" width="16" height="16" rx="4" /><path d="M5 11h14M10 6h4M8 18l-3 4m11-4 3 4M8 14.5h.5m7 0h.5" />
-        </svg>
-        {starting ? "열차 준비 중…" : recovering ? "시작한 게임 열기" : "출발하기"}
-      </button>
-      <small className="subway-warn">열차마다 한 번 · 다음 열차 {subwayHour(state.nextSlotAt, state.serverNow)}</small>
+    return <>
+      <Cover className="subway-run" label="이번 운행" src={routeImage(course.route.id)} height={190} title={`${course.station}역`} line={place(course)}
+        left={train(subwaySlotStart(course.slot))} right={<span className="tab-chip yellow right">최대 {tiers[0].gold.toLocaleString("ko-KR")}G</span>}>
+        <CourseStats course={course} />
+        {failure}
+      </Cover>
+      <BottomBar label="열차 출발" note={`열차마다 한 번 · 다음 열차 ${subwayHour(state.nextSlotAt, state.serverNow)}`}>
+        <button type="button" className="primary-button" onClick={onStart} disabled={starting}>{starting ? "열차 준비 중…" : recovering ? "시작한 게임 열기" : "출발하기"}</button>
+      </BottomBar>
     </>;
   }
-  else if (run && run.completed && run.kind && run.errorCm !== null) {
-    const copy = stopCopy(run.kind, run.errorCm);
-    body = <>
-      <RouteHero course={scheduledCourse(state, run.slot)} when={subwayHour(run.slotStart, state.serverNow)} icon={stopArt(run.kind, run.errorCm)} />
-      <div className="subway-head is-done"><strong>{run.kind === "pass" ? "무정차 통과" : `정지위치 ${subwayErrorLabel(run.errorCm)}`}</strong>
-        <small>{copy.title} · +{run.gold.toLocaleString("ko-KR")}G 받았어요</small></div>
-      <NextRun state={state} />
+  const next = <BottomBar label="열차 출발" note={`다음 역은 ${scheduledCourse(state, subwaySlot(state.nextSlotAt)).station}역이에요`}>
+    <button type="button" className="primary-button" disabled>다음 열차 {subwayHour(state.nextSlotAt, state.serverNow)}</button>
+  </BottomBar>;
+  if (run && run.completed && run.kind && run.errorCm !== null) {
+    const course = scheduledCourse(state, run.slot);
+    return <>
+      <Cover className="subway-run" label="이번 운행" src={routeImage(course.route.id)} height={190}
+        title={run.kind === "pass" ? "무정차 통과" : `정지위치 ${subwayErrorLabel(run.errorCm)}`}
+        aside={<img className="subway-icon" src={stopArt(run.kind, run.errorCm)} alt="" />}
+        line={<>{stopCopy(run.kind, run.errorCm).title}<br />{course.station}역 · {place(course)}</>}
+        left={train(run.slotStart)} right={<span className="tab-chip yellow right">+{run.gold.toLocaleString("ko-KR")}G</span>}>{failure}</Cover>
+      {next}
     </>;
   }
-  else if (run && unfinished) body = <>
-    <RouteHero course={scheduledCourse(state, run.slot)} when={subwayHour(run.slotStart, state.serverNow)} />
-    <div className="subway-head"><strong>미완료로 끝났어요</strong></div>
-    <p className="subway-note">중간에 나가서 이번 운행은 기록되지 않았어요. 골드도 없어요.</p>
-    <NextRun state={state} />
-  </>;
-  else if (run) body = <p className="subway-note">운행 기록을 보내는 중…</p>;
-  else body = <p className="subway-note">{PLAY_RULES.closedMessage}</p>;
-  return <section className="subway-run card" aria-label="이번 운행">
-    {body}
-    {state && error && <p className="form-message error" role="alert">{error}</p>}
-  </section>;
+  if (run && unfinished) {
+    const course = scheduledCourse(state, run.slot);
+    return <>
+      <Cover className="subway-run" label="이번 운행" src={routeImage(course.route.id)} height={190} title="미완료로 끝났어요" left={train(run.slotStart)}
+        line="중간에 나가서 이번 운행은 기록되지 않았어요. 골드도 없어요.">{failure}</Cover>
+      {next}
+    </>;
+  }
+  return plain(run ? "운행 기록을 보내는 중…" : PLAY_RULES.closedMessage);
 }
-function NextRun({ state }: { state: SubwayState }) {
-  return <div className="subway-next">다음 열차 {subwayHour(state.nextSlotAt, state.serverNow)} · {scheduledCourse(state, subwaySlot(state.nextSlotAt)).station}역</div>;
+
+/** "+7cm" with its unit set small; 통과 stays as it is. */
+function StopScore({ kind, errorCm }: { kind: SubwayKind; errorCm: number }) {
+  const text = subwayStopLabel(kind, errorCm);
+  return <span className="score">{text.replace(/cm$/, "")}{text.endsWith("cm") && <small>cm</small>}</span>;
 }
 
 function TodayBoard({ state, me, name }: { state: SubwayState; me: string; name: (username: string) => string }) {
@@ -520,14 +529,13 @@ function TodayBoard({ state, me, name }: { state: SubwayState; me: string; name:
     const best = runs.reduce((closest, entry) => (distance(entry) < distance(closest) ? entry : closest));
     return { username, runs, best, gold: runs.reduce((sum, entry) => sum + entry.gold, 0) };
   }).sort((a, b) => distance(a.best) - distance(b.best) || a.username.localeCompare(b.username));
-  return <section className="subway-today card" aria-label="오늘의 기록">
-    <h2>오늘의 기록</h2>
-    {!players.length ? <p className="subway-note">아직 오늘 운행한 사람이 없어요. 첫 열차의 기관사가 되어 보세요!</p>
-      : <ol>{players.map(player => <li key={player.username} className={player.username === me ? "is-me" : ""}>
-        <Avatar username={player.username} size={34} nameFormat="plain" />
-        <span className="subway-today-name"><strong>{name(player.username)}</strong>
-          <small>{player.runs.length}번 운행 · 모두 {player.gold.toLocaleString("ko-KR")}G</small></span>
-        <b>{subwayStopLabel(player.best.kind, player.best.errorCm)}</b>
-      </li>)}</ol>}
+  const mine = players.find(player => player.username === me);
+  return <section className="subway-today tab-card card" aria-label="오늘의 기록">
+    <div className="tab-card-head"><h2>오늘의 기록</h2>
+      {!state.isAdmin && <span>{mine ? `내 최고 ${subwayStopLabel(mine.best.kind, mine.best.errorCm)}` : "내 기록 없음"}</span>}</div>
+    {!players.length ? <p className="list-empty">아직 오늘 운행한 사람이 없어요.<br />첫 열차의 기관사가 되어 보세요!</p>
+      : <ol className="person-list">{players.map((player, index) => <PersonRow key={player.username} username={player.username} name={name(player.username)}
+        place={index + 1} me={player.username === me} detail={`${player.runs.length}번 운행 · ${player.gold.toLocaleString("ko-KR")}G`}
+        side={<StopScore kind={player.best.kind} errorCm={player.best.errorCm} />} />)}</ol>}
   </section>;
 }

@@ -42,11 +42,11 @@ async function fixtureMachine(page: Page, holdBootstrap = false) {
   await expect(machine(page)).toHaveAttribute('data-state', 'idle');
   // The frozen server date differs from the browser date. The first loaded
   // clock label must already use the server offset, before its one-second tick.
-  expect(await page.locator('.claw-wallet-detail small').textContent()).toContain('다음 충전까지');
+  expect(await page.locator('.claw-wallet-detail small').textContent()).toContain('다음 무료');
   return { release, held: () => held };
 }
 async function capture(page: Page, name: string, info: TestInfo) {
-  await expect(page.locator('.claw-wallet-detail small')).toContainText('다음 충전까지');
+  await expect(page.locator('.claw-wallet-detail small')).toContainText('다음 무료');
   await expect(page.locator('.fx-toast')).toHaveCount(0);
   for (let index = 0; index < 5 && await page.locator('.announcement-banner').count(); index++) await page.locator('.announcement-close').click();
   await expect(page.locator('.announcement-banner')).toHaveCount(0);
@@ -86,16 +86,17 @@ for (const width of [390, 560]) test(`claw uses the full app width for idle, con
   await expect(machine(page)).toHaveAttribute('data-state', 'idle');
 });
 
-test('short 390 by 700 viewport keeps all enabled machine controls above the tab bar', async ({ page }, info) => {
+test('short 390 by 700 viewport keeps the machine and all its controls in view', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 700 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await fixtureMachine(page);
   await page.getByRole('button', { name: '코인 넣기', exact: true }).click();
   await fullWidth(page);
-  const bounds = await page.locator('.claw-console').evaluate(node => ({ bottom: node.getBoundingClientRect().bottom, top: node.getBoundingClientRect().top,
-    limit: document.querySelector('.tabbar:not([hidden])')?.getBoundingClientRect().top ?? innerHeight }));
-  expect(bounds.top).toBeGreaterThanOrEqual(0);
-  expect(bounds.bottom).toBeLessThanOrEqual(bounds.limit);
+  // The whole machine shows above the buttons, and the buttons above the edge of the screen.
+  await expect(page.locator('.claw-console')).toBeInViewport({ ratio: 1 });
+  const glass = (await page.locator('.claw-glass').boundingBox())!, bar = (await page.locator('.claw-console').boundingBox())!;
+  expect(glass.y).toBeGreaterThanOrEqual(0);
+  expect(glass.y + glass.height).toBeLessThanOrEqual(bar.y);
   await expect(page.getByRole('button', { name: '집게 내리기', exact: true })).toBeEnabled();
   await capture(page, 'low-height-390x700', info);
 });

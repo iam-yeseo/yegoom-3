@@ -43,21 +43,37 @@ async function next(page: Page, title: string) {
 
 test('예굼탐정단 시즌: a new detective sees three seasons and can open only the first episode', async ({ page }) => {
   await page.goto(ROUTE);
-  await expect(page.locator('.mystery-season-block')).toHaveCount(3);
-  await expect(page.locator('.mystery-season-block').nth(1)).toContainText('오늘 저녁, 골목극장');
-  await expect(page.locator('.mystery-season-block').nth(2)).toContainText('여섯 시의 빈칸');
-  await expect(page.locator('.mystery-episode')).toHaveCount(18);
-  await expect(page.locator('.mystery-episode').first()).toBeEnabled();
-  for (let index = 1; index < 18; index++) {
-    await expect(page.locator('.mystery-episode').nth(index)).toBeDisabled();
-    await expect(page.locator('.mystery-episode').nth(index)).toContainText('잠김');
+  await expect(page.getByRole('tab')).toHaveText(['시즌 1', '시즌 2', '시즌 3']);
+  const cases = page.locator('.mystery-episode');
+  for (const [index, title] of [[2, '오늘 저녁, 골목극장'], [3, '여섯 시의 빈칸'], [1, '']] as const) {
+    await page.getByRole('tab', { name: `시즌 ${index}` }).click();
+    await expect(page.locator('.mystery-season')).toContainText(title);
+    // One case to go on with and five more, each with its cover.
+    await expect(cases).toHaveCount(6);
+    await expect(page.locator('.mystery-episode img')).toHaveCount(6);
+    await picturesLoaded(page, 6);
+    for (let row = 1; row < 6; row++) {
+      await expect(cases.nth(row)).toBeDisabled();
+      await expect(cases.nth(row)).toContainText('잠김');
+    }
+    const start = page.locator('.bottom-bar .primary-button');
+    if (index === 1) {
+      await expect(cases.first()).toContainText('새 사건');
+      await expect(start).toHaveText('사건 조사하기');
+      await expect(start).toBeEnabled();
+    } else {
+      await expect(cases.first()).toContainText('잠김');
+      await expect(cases.first().getByRole('button')).toHaveCount(0);
+      await expect(start).toBeDisabled();
+    }
+    expect(await noOverflow(page)).toBe(true);
   }
-  await expect(page.locator('.mystery-gallery')).toContainText('0/6');
+  const photo = page.getByRole('button', { name: /함께 찍은 사진/ });
+  await expect(photo).toContainText('0 / 6장');
+  await photo.click();
+  await expect(page.locator('.mystery-gallery')).toContainText('모두 찾으면 열려요');
   await expect(page.locator('.mystery-gallery.is-open')).toHaveCount(0);
-  // Every episode shows its cover.
-  await expect(page.locator('.mystery-episode-cover img')).toHaveCount(18);
-  await picturesLoaded(page, 18);
-  expect(await noOverflow(page)).toBe(true);
+  await page.getByRole('button', { name: '닫기', exact: true }).click();
 });
 
 test('예굼탐정단 시즌: EP.02 to EP.06 along the documented route, each to its hidden ending', async ({ page }) => {
@@ -283,11 +299,16 @@ test('예굼탐정단 시즌: EP.02 to EP.06 along the documented route, each to
   // All six hidden stories of season 1 found: the season list opens its gallery, and season 2 opens.
   await page.getByRole('button', { name: '에피소드 로비로' }).click();
   await page.getByRole('button', { name: '뒤로 가기' }).click();
-  await expect(page.locator('.mystery-episode')).toHaveCount(18);
-  await expect(page.locator('.mystery-episode-state.is-done')).toHaveCount(6);
+  // Season 2 has the next thing to do, so it is the one shown.
+  await expect(page.getByRole('tab', { name: '시즌 2' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.mystery-episode').first()).toContainText('새 사건');
+  await expect(page.locator('.bottom-bar .primary-button')).toBeEnabled();
+  await expect(page.locator('.mystery-episode').nth(1)).toBeDisabled();
+  await page.getByRole('tab', { name: '시즌 1' }).click();
+  await expect(page.locator('.mystery-episode .tab-chip.mint').filter({ hasText: '해결' })).toHaveCount(6);
+  await page.getByRole('button', { name: /함께 찍은 사진/ }).click();
   await expect(page.locator('.mystery-gallery.is-open')).toBeVisible();
-  await expect(page.locator('.mystery-episode').nth(6)).toBeEnabled();
-  await expect(page.locator('.mystery-episode').nth(7)).toBeDisabled();
+  await page.getByRole('button', { name: '닫기', exact: true }).click();
   expect(await noOverflow(page)).toBe(true);
   expect(errors).toEqual([]);
 });

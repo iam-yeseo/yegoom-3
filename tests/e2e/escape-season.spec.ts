@@ -17,7 +17,7 @@ async function begin(page: Page, episode: Episode, until: string, size: keyof ty
   await page.setViewportSize(sizes[size]);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/escape/');
-  await page.locator('.eg-shelf').getByRole('button', { name: new RegExp(`^EP. ${String(episode - 100).padStart(2, '0')} ${title.replace('?', '\\?')}`) }).tap();
+  await page.locator('.eg-shelf').getByRole('button', { name: new RegExp(`^EP.${String(episode - 100).padStart(2, '0')} ${title.replace('?', '\\?')}`) }).tap();
   await button(page, enter).tap();
   await page.getByRole('textbox').fill('손님' + episode);
   await button(page, '시작하기').tap();

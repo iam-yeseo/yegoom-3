@@ -852,8 +852,7 @@ describe('Worker and D1 integration', () => {
         };
         const empty = await snapshot();
         expect(empty.players).toHaveLength(4);
-        expect(rankSummary(standings(empty.players), 'yeseo'))
-          .toEqual({ line: '아직 이번 주 점수가 없어요', chip: null });
+        expect(rankSummary(standings(empty.players), 'yeseo')).toBe('아직 이번 주 점수가 없어요');
         const score = async (userId: string, amount: number, reference: string, week = '2026-10-26') => {
           await database.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at, week_start)
             VALUES (?, ?, 'score', ?, 'home rank fixture', ?, ?, ?)`)
@@ -871,17 +870,14 @@ describe('Worker and D1 integration', () => {
           .toEqual([['min', 100, 1], ['siwon', 100, 1], ['fourth', 80, 3], ['yeseo', 80, 3]]);
         expect(lowerTie.user.weeklyScore).toBe(80);
         expect(lowerTie.user.gold).toBe(0);
-        expect(rankSummary(lowerTable, 'yeseo'))
-          .toEqual({ line: '넷째님과 공동 3등 · 1위 민님 외 1명까지 20점', chip: '주간 공동 3위' });
+        expect(rankSummary(lowerTable, 'yeseo')).toBe('주간 공동 3위 · 1위까지 20점');
         await score('yeseo', 20, 'home:yeseo:catchup'); await score('fourth', 20, 'home:fourth:catchup');
         const fourWay = await snapshot();
-        expect(rankSummary(standings(fourWay.players), 'yeseo'))
-          .toEqual({ line: '넷째님 외 2명과 공동 1등', chip: '주간 공동 1위' });
+        expect(rankSummary(standings(fourWay.players), 'yeseo')).toBe('주간 공동 1위');
         await database.prepare("UPDATE users SET active = 0 WHERE id = 'min'").run();
         const inactiveExcluded = await snapshot();
         expect(inactiveExcluded.players.map(player => player.username)).toEqual(['fourth', 'siwon', 'yeseo']);
-        expect(rankSummary(standings(inactiveExcluded.players), 'yeseo'))
-          .toEqual({ line: '넷째님, 시원님과 공동 1등', chip: '주간 공동 1위' });
+        expect(rankSummary(standings(inactiveExcluded.players), 'yeseo')).toBe('주간 공동 1위');
         expect(inactiveExcluded.players.every(player => !player.displayName.endsWith('님'))).toBe(true);
         await expectBalanced(database);
       } finally { await instance.dispose(); }

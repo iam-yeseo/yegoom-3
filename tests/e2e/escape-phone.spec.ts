@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { advance, arcadeApi, button, guestApi, login, origin, read, talk, visit, walker } from './escape-steps';
+import { advance, arcadeApi, button, guestApi, login, origin, read, say, talk, visit, walker } from './escape-steps';
 
 // What a phone player holds: battery while standing still, a screen on its side, and stray fingers.
 test.use({ serviceWorkers: 'block', hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
@@ -80,6 +80,78 @@ test('a second finger on the joystick does not stop the walk', async ({ page }) 
   const stopped = (await walker(page)).x;
   await page.waitForTimeout(300);
   expect((await walker(page)).x).toBeCloseTo(stopped, 3);
+});
+
+test('the joystick comes to rest when a talk opens over it, and works again even if its finger was never reported gone', async ({ page }) => {
+  // An iPhone may say nothing at all about a finger that leaves a control while it is hidden.
+  await page.addInitScript(() => {
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'touchend', 'touchcancel'])
+      window.addEventListener(type, e => { if (document.documentElement.dataset.deaf) e.stopImmediatePropagation(); }, true);
+  });
+  const deaf = (on: boolean) => page.evaluate(on => { if (on) document.documentElement.dataset.deaf = '1'; else delete document.documentElement.dataset.deaf; }, on);
+  await arrive(page);
+  const touch = await fingers(page), knob = page.locator('.eg-stick > div');
+  const push = async (dx: number) => {
+    const { x, y } = await middle(page, '.eg-stick'), from = (await walker(page)).x;
+    await touch('touchStart', [{ x, y, id: 1 }]);
+    await touch('touchMove', [{ x: x + dx, y, id: 1 }]);
+    await expect.poll(async () => ((await walker(page)).x - from) * Math.sign(dx)).toBeGreaterThan(4);
+  };
+  const resting = async () => {
+    expect(await knob.evaluate(e => (e as HTMLElement).style.transform)).toBe('');
+    const at = await walker(page);
+    await page.waitForTimeout(300);
+    const now = await walker(page);
+    expect(Math.hypot(now.x - at.x, now.y - at.y)).toBeLessThan(.01);
+  };
+
+  // One thumb walks while the other opens a talk, and both leave the glass behind it.
+  await push(-40);
+  await deaf(true);
+  await page.locator('.eg-near').evaluate(e => (e as HTMLElement).click());
+  await expect(talk(page)).toBeVisible();
+  await touch('touchEnd', []);
+  await deaf(false);
+  await read(page);
+  if (await talk(page).count()) await say(page, '그만');
+  await expect(talk(page)).toHaveCount(0);
+  await resting();
+
+  // Lost in the middle of a walk, the next press takes the joystick over.
+  await push(-40);
+  await deaf(true);
+  await touch('touchEnd', []);
+  await deaf(false);
+  await push(40);
+  await touch('touchEnd', []);
+  await resting();
+});
+
+test('nobody is cut in half: the walker stands in front of a desk beside them, and a speaker is whole when the choices come', async ({ page }) => {
+  await arrive(page);
+  // Left of the reception desk, where its corner used to be painted over them.
+  // The old page notes the place once more as it leaves, so the new one is told before it looks.
+  await page.addInitScript(() => {
+    const saved = JSON.parse(sessionStorage.getItem('escape.house') ?? 'null');
+    if (saved) sessionStorage.setItem('escape.house', JSON.stringify({ ...saved, x: 490, y: 458 }));
+  });
+  await page.reload();
+  await resume(page);
+  expect((await walker(page)).x).toBeCloseTo(490 / 1280 * 100, 0);
+  const height = (selector: string) => page.locator(selector).first().evaluate(e => Number(getComputedStyle(e).zIndex));
+  expect(await height('.eg-courier')).toBeGreaterThan(await height('.hs-front'));
+  // Whoever sits behind it is still behind it.
+  expect(await height('.hs-person.min')).toBeLessThan(await height('.hs-front'));
+
+  await page.locator('.hs-mark.talk').nth(1).evaluate(e => (e as HTMLElement).click());
+  await expect(talk(page)).toBeVisible({ timeout: 15_000 });
+  await read(page);
+  await expect(page.locator('.hs-choices')).toBeVisible();
+  const face = (await page.locator('.hs-face').boundingBox())!, card = (await page.locator('.hs-box').boundingBox())!;
+  // The feet rest on the edge of the card, wherever that edge has moved.
+  expect(face.y + face.height - card.y).toBeCloseTo(16, 0);
+  // A finished layer moves as it is. Painted with the card, half of it stayed behind on iPhones.
+  await expect(page.locator('.hs-face')).toHaveCSS('will-change', 'transform');
 });
 
 test('walking moves finished layers only, and the walker keeps its place when the phone turns', async ({ page }) => {

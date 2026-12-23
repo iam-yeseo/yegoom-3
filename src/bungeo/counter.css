@@ -1,6 +1,3 @@
-.bun-page .game-toolbar { grid-template-columns: 40px minmax(0, 1fr) auto; }
-.bun-page .game-toolbar h1 { padding-left: 4px; text-align: left; }
-.bun-tools { display: flex; align-items: center; gap: 4px; color: #7053af; }
 .bun-lab { background: #eee8fc; color: #6a4fb8; font-size: var(--fs-caption); white-space: nowrap; font-weight: 800; border-radius: 40px; padding: 5px 9px; }
 .bun-status, .bun-opening { display: grid; justify-items: center; gap: 10px; margin: 16px; padding: 16px; text-align: center; color: var(--muted); font-size: var(--fs-body); }
 .bun-opening img { animation: bun-bob 1.5s ease-in-out infinite; }

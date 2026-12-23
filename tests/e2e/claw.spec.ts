@@ -156,7 +156,7 @@ test('real claw pointer controls replay the server catch, update rewards, and bu
   page.on('console', message => { if (message.type() === 'warning') warnings.push(message.text()); });
   await login(page, 'min');
   const before = await bootstrap(page);
-  await expect(page.getByRole('region', { name: '내 코인' })).toContainText('무료 5개 · 구매 0개');
+  await expect(page.getByRole('region', { name: '내 코인' })).toContainText(/무료 5개 · 다음 무료/);
   await captures(page, 'authenticated', 'idle', info);
   await page.setViewportSize({ width: 390, height: 900 });
   const displayedPosition = await moveToMiddle(page, 'pointer');
@@ -216,8 +216,8 @@ test('real claw pointer controls replay the server catch, update rewards, and bu
   await waitForMachineScreen(page);
   await expect(page.getByRole('region', { name: '내 코인' })).toContainText('무료 4개 · 구매 6개');
   await expect(canvas(page)).toHaveAccessibleName(/인형 29개/);
-  await page.evaluate(() => { location.hash = '/'; });
-  await expect(page.locator('.solo-tile').filter({ hasText: '캐릭터 뽑기' })).toContainText('코인 10개');
+  await page.evaluate(() => { location.hash = '/games'; });
+  await expect(page.locator('.home-tile').filter({ hasText: '캐릭터 뽑기' })).toContainText('코인 10개');
   await info.attach('single-catch-server-receipt', { body: JSON.stringify(receipt, null, 2), contentType: 'application/json' });
 });
 
@@ -297,7 +297,7 @@ test('real claw early stop fails without a reward and reduced motion shortens re
   await expect(page.locator('.claw-result-confetti')).toHaveCount(0);
   await expect(machine(page)).not.toHaveClass(/is-celebrating/);
   await expect(page.locator('.claw-result-art img')).not.toHaveAttribute('src', /sprites/);
-  expect(await page.locator('.claw-bulbs i').evaluateAll(nodes => nodes.every(node => getComputedStyle(node).animationName === 'none'))).toBe(true);
+  expect(await machine(page).evaluate(node => [node, ...node.querySelectorAll('*')].every(part => getComputedStyle(part).animationName === 'none'))).toBe(true);
   await captures(page, 'authenticated', 'failure', info);
   const after = await bootstrap(page);
   expect(after.user.gold).toBe(before.user.gold);
@@ -313,11 +313,11 @@ test('claw preview stays serverless, preserves sound preference, and auto-drops 
   await page.route('**/api/**', route => { apiRequests.push(route.request().url()); return route.abort(); });
   await page.goto('/#/preview/play/claw');
   await waitForMachine(page);
-  await expect(button(page, '소리 켜짐')).toHaveAttribute('aria-pressed', 'true');
+  await expect(button(page, '소리 켜짐')).toBeVisible();
   await button(page, '소리 켜짐').click({ force: true });
   await page.reload();
   await waitForMachine(page);
-  await expect(button(page, '소리 꺼짐')).toHaveAttribute('aria-pressed', 'false');
+  await expect(button(page, '소리 꺼짐')).toBeVisible();
   await page.clock.runFor(500);
   await captures(page, 'preview', 'idle', info);
   await page.setViewportSize({ width: 560, height: 900 });
@@ -340,7 +340,7 @@ test('claw preview stays serverless, preserves sound preference, and auto-drops 
   const untilLastTenth = insertedAt + 9900 - await page.evaluate(() => performance.now());
   await page.clock.runFor(untilLastTenth);
   await expect(machine(page)).toHaveAttribute('data-state', 'ready');
-  await expect(page.getByRole('timer')).toContainText('01');
+  await expect(page.getByRole('timer')).toHaveText('1초');
   await page.clock.runFor(132);
   await expect(machine(page)).toHaveAttribute('data-state', 'descending');
   const elapsed = await page.evaluate(() => performance.now()) - insertedAt;
@@ -356,12 +356,12 @@ test('claw preview stays serverless, preserves sound preference, and auto-drops 
   await expect(page.getByRole('region', { name: '내 코인' })).toContainText('무료 4개 · 구매 1개');
   expect(apiRequests).toEqual([]);
   await button(page, '확인').click({ force: true });
-  await page.evaluate(() => { location.hash = '/preview'; });
-  await expect(page.locator('.solo-tile').filter({ hasText: '캐릭터 뽑기' })).toContainText('코인 5개');
+  await page.evaluate(() => { location.hash = '/preview/games'; });
+  await expect(page.locator('.home-tile').filter({ hasText: '캐릭터 뽑기' })).toContainText('코인 5개');
   await page.reload();
   await page.evaluate(() => { location.hash = '/preview/play/claw'; });
   await waitForMachine(page);
-  await expect(page.getByRole('region', { name: '내 코인' })).toContainText('무료 5개 · 구매 0개');
+  await expect(page.getByRole('region', { name: '내 코인' })).toContainText(/무료 5개 · 다음 무료/);
   await expect(button(page, '소리 꺼짐')).toBeVisible();
   expect(apiRequests).toEqual([]);
   const highDpr = await browser.newContext({ baseURL, viewport: { width: 390, height: 900 }, deviceScaleFactor: 4 });

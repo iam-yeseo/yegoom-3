@@ -5,12 +5,13 @@ import { startClockServers } from './clock-servers';
 
 test.use({ serviceWorkers: 'block', reducedMotion: 'reduce' });
 const now = '2026-10-30T09:00:00+09:00';
-const stats = (page: Page) => page.locator('.yacht-single-stats');
+const best = (page: Page) => page.getByRole('button', { name: /^내 최고 기록과 순위표/ });
+const reward = (page: Page) => page.locator('.yacht-tray .tab-chip');
 const gold = (page: Page) => page.locator('.game-toolbar .gold');
 const roll = (page: Page) => page.locator('.yacht-roll');
-const leaders = (page: Page) => page.getByRole('dialog', { name: '야추다이스 싱글 리더보드' });
+const leaders = (page: Page) => page.getByRole('dialog', { name: '싱글 순위표' });
 async function openLeaders(page: Page) {
-  await page.getByRole('button', { name: '리더보드' }).click();
+  await best(page).click();
   await expect(leaders(page)).toBeVisible();
 }
 async function closeLeaders(page: Page) {
@@ -20,14 +21,14 @@ async function closeLeaders(page: Page) {
 
 async function begin(page: Page, balance: number) {
   await expect(page.locator('.game-toolbar h1')).toHaveText('야추다이스 싱글');
-  await expect(stats(page)).toContainText('오늘 첫 굴림 +100G');
-  await expect(stats(page)).toContainText('최고 기록 —');
+  await expect(reward(page)).toHaveText('오늘 첫 굴림 +100G');
+  await expect(best(page)).toContainText('아직 없어요');
   await expect(gold(page)).toContainText(balance.toLocaleString('ko-KR'));
   await page.getByRole('button', { name: '게임 시작하기' }).click();
   await expect(page.locator('.yacht-die:enabled')).toHaveCount(5);
   await expect(roll(page)).toContainText('다시 굴리기');
-  await expect(roll(page)).toContainText('2회 남음');
-  await expect(stats(page)).toContainText('오늘 100G 받음');
+  await expect(roll(page)).toContainText('2번 남음');
+  await expect(reward(page)).toHaveCount(0);
   await expect(gold(page)).toContainText((balance + 100).toLocaleString('ko-KR'));
   await expect(page.locator('.yacht-players, .yacht-wait')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /대신 플레이|족보 보기/ })).toHaveCount(0);
@@ -46,29 +47,30 @@ async function finishAndReplay(page: Page, paidBalance: number, screenshot?: str
   await expect(page.locator('.yacht-tray h2')).toHaveText('최종 점수');
   await expect(page.locator('.yacht-results, .yacht-players')).toHaveCount(0);
   const total = await page.locator('.yacht-single-result strong').innerText();
-  await expect(page.locator('.yacht-card-head b')).toHaveText(`총 ${total}`);
-  await expect(stats(page)).toContainText(`최고 기록 ${total}`);
+  await expect(page.locator('.yacht-card .tab-chip').first()).toHaveText(`모두 ${total}`);
+  await expect(best(page)).toContainText(total);
+  await expect(reward(page)).toHaveText('오늘 100G 받았어요');
   await expect(page.locator('.yacht-single-result .yacht-hint')).toContainText(/현재 \d+위/);
   await openLeaders(page);
   const mine = leaders(page).locator('li.is-me');
   await expect(mine).toHaveCount(1);
-  await expect(mine.locator('strong')).toHaveText(total);
+  await expect(mine.locator('.score')).toHaveText(total);
   if (screenshot) await page.screenshot({ path: screenshot, animations: 'disabled' });
   await closeLeaders(page);
   await page.getByRole('button', { name: '새 판 시작하기' }).click();
   await expect(page.locator('.yacht-cell:enabled')).toHaveCount(12);
-  await expect(stats(page)).toContainText(`최고 기록 ${total}`);
-  await expect(stats(page)).toContainText('오늘 100G 받음');
+  await expect(best(page)).toContainText(total);
+  await expect(reward(page)).toHaveCount(0);
   await expect(gold(page)).toContainText(paidBalance.toLocaleString('ko-KR'));
 }
 
-test('the solo home tile opens a full preview game with one daily reward and a personal best', async ({ page }, info) => {
+test('the solo tile opens a full preview game with one daily reward and a personal best', async ({ page }, info) => {
   await page.clock.setFixedTime(new Date(now));
   await page.setViewportSize({ width: 320, height: 568 });
   const requests: string[] = [];
   await page.route('**/api/**', route => { requests.push(route.request().url()); return route.abort(); });
-  await page.goto('/#/preview');
-  const tile = page.locator('.solo-tile', { hasText: '야추다이스 싱글' });
+  await page.goto('/#/preview/games');
+  const tile = page.locator('.home-tile', { hasText: '야추 싱글' });
   await expect(tile).toContainText('100G');
   await tile.click();
   await expect(page).toHaveURL(/#\/preview\/play\/yacht-single$/);
@@ -79,10 +81,10 @@ test('the solo home tile opens a full preview game with one daily reward and a p
   await expect(die).toHaveAttribute('aria-pressed', 'true');
   const held = await die.getAttribute('aria-label');
   await roll(page).click();
-  await expect(roll(page)).toContainText('1회 남음');
+  await expect(roll(page)).toContainText('1번 남음');
   await expect(die).toHaveAttribute('aria-label', held!);
   await page.evaluate(() => document.fonts.ready);
-  await expect(page.locator('.yacht-card')).toBeInViewport({ ratio: 1 });
+  await expect(die).toBeInViewport({ ratio: 1 });
   await expect(roll(page)).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.screenshot({ path: info.outputPath('single.png'), animations: 'disabled' });
@@ -112,7 +114,7 @@ test('signed-in solo play restores held dice and credits 100G once without chang
     const shared = await get<YachtResponse>('/api/yacht');
     const before = (await get<BootstrapResponse>('/api/bootstrap')).user;
     await page.goto(origin + '/#/play/yacht-single');
-    await expect(stats(page)).toBeVisible();
+    await expect(best(page)).toBeVisible();
     expect((await get<BootstrapResponse>('/api/bootstrap')).user.gold).toBe(before.gold);
     await openLeaders(page);
     await expect(leaders(page)).toContainText('첫 기록에 도전해 보세요!');
@@ -126,11 +128,11 @@ test('signed-in solo play restores held dice and credits 100G once without chang
     await page.reload();
     await expect(die).toHaveAttribute('aria-label', held!);
     await expect(die).toHaveAttribute('aria-pressed', 'true');
-    await expect(stats(page)).toContainText('오늘 100G 받음');
+    await expect(reward(page)).toHaveCount(0);
     await finishAndReplay(page, before.gold + 100);
     await page.reload();
     await openLeaders(page);
-    await expect(leaders(page).locator('li.is-me b')).toHaveText('1위');
+    await expect(leaders(page).locator('li.is-me').getByLabel('1위')).toBeVisible();
     await closeLeaders(page);
     expect((await get<BootstrapResponse>('/api/bootstrap')).user).toMatchObject({ gold: before.gold + 100, weeklyScore: before.weeklyScore });
     expect((await get<YachtResponse>('/api/yacht')).yacht).toEqual(shared.yacht);
@@ -144,7 +146,7 @@ test('the solo player can start an unfinished card over after confirming, keepin
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/#/preview/play/yacht-single');
   const restart = page.getByRole('button', { name: '처음부터 다시 하기' });
-  const sheet = page.getByRole('dialog', { name: '처음부터 다시 하기' });
+  const sheet = page.getByRole('dialog', { name: '처음부터 다시 할까요?' });
   await expect(page.getByRole('button', { name: '게임 시작하기' })).toBeVisible();
   await expect(restart).toHaveCount(0);
   const balance = Number((await gold(page).innerText()).replace(/\D/g, ''));
@@ -161,9 +163,9 @@ test('the solo player can start an unfinished card over after confirming, keepin
   await restart.click();
   await sheet.getByRole('button', { name: '다시 하기', exact: true }).click();
   await expect(page.locator('.yacht-cell.is-filled')).toHaveCount(0);
-  await expect(page.locator('.yacht-tray-head > span')).toContainText('1 / 12');
-  await expect(roll(page)).toContainText('2회 남음');
-  await expect(stats(page)).toContainText('최고 기록 —');
-  await expect(stats(page)).toContainText('오늘 100G 받음');
+  await expect(page.locator('.yacht-round')).toContainText('1 / 12');
+  await expect(roll(page)).toContainText('2번 남음');
+  await expect(best(page)).toContainText('아직 없어요');
+  await expect(reward(page)).toHaveCount(0);
   await expect(gold(page)).toContainText((balance + 100).toLocaleString('ko-KR'));
 });

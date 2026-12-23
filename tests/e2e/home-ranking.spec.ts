@@ -62,20 +62,20 @@ function withPlayers(snapshot: BootstrapResponse, people: readonly Person[]): Bo
     user: { ...snapshot.user, displayName: me.displayName, weeklyScore: me.weeklyScore, photoVersion: null } };
 }
 
-test('home rank sentences cover every tie case and share competition ranks with ranking labels', async ({ page }, info) => {
+test('the home rank chip covers every tie case and share competition ranks with ranking labels', async ({ page }, info) => {
   test.setTimeout(60000);
   const snapshot = await signedInSnapshot(page);
-  const cases: { name: string; people: Person[]; line: string; chip: string | null }[] = [
-    { name: 'sole first, one runner-up', people: [['yeseo', '예서', 30], ['siwon', '시원', 18]], line: '2위 시원님과 12점 차', chip: '주간 1위' },
-    { name: 'sole first, tied runners-up', people: [['yeseo', '예서', 30], ['siwon', '시원', 18], ['min', '민', 18]], line: '2위 시원님 외 1명과 12점 차', chip: '주간 1위' },
-    { name: 'only player', people: [['yeseo', '예서', 30]], line: '이번 주 1위', chip: '주간 1위' },
-    { name: 'two joint leaders', people: [['yeseo', '예서', 30], ['siwon', '시원', 30], ['min', '민', 10]], line: '시원님과 공동 1등', chip: '주간 공동 1위' },
-    { name: 'three joint leaders', people: [['yeseo', '예서', 30], ['siwon', '시원', 30], ['min', '민', 30]], line: '시원님, 민님과 공동 1등', chip: '주간 공동 1위' },
-    { name: 'four joint leaders', people: [['yeseo', '예서', 30], ['siwon', '시원', 30], ['min', '민', 30], ['jun', '준', 30]], line: '시원님 외 2명과 공동 1등', chip: '주간 공동 1위' },
-    { name: 'all zero', people: [['yeseo', '예서', 0], ['siwon', '시원', 0], ['min', '민', 0]], line: '아직 이번 주 점수가 없어요', chip: null },
-    { name: 'sole second', people: [['yeseo', '예서', 22], ['min', '민', 30], ['siwon', '시원', 10]], line: '1위 민님까지 8점', chip: '주간 2위' },
-    { name: 'joint second', people: [['yeseo', '예서', 22], ['siwon', '시원', 22], ['min', '민', 30]], line: '시원님과 공동 2등 · 1위 민님까지 8점', chip: '주간 공동 2위' },
-    { name: 'below joint leaders', people: [['yeseo', '예서', 22], ['min', '민', 30], ['siwon', '시원', 30]], line: '1위 민님 외 1명까지 8점', chip: '주간 3위' },
+  const cases: { name: string; people: Person[]; chip: string }[] = [
+    { name: 'sole first, one runner-up', people: [['yeseo', '예서', 30], ['siwon', '시원', 18]], chip: '주간 1위 · 2위와 12점 차' },
+    { name: 'sole first, tied runners-up', people: [['yeseo', '예서', 30], ['siwon', '시원', 18], ['min', '민', 18]], chip: '주간 1위 · 2위와 12점 차' },
+    { name: 'only player', people: [['yeseo', '예서', 30]], chip: '주간 1위' },
+    { name: 'two joint leaders', people: [['yeseo', '예서', 30], ['siwon', '시원', 30], ['min', '민', 10]], chip: '주간 공동 1위' },
+    { name: 'three joint leaders', people: [['yeseo', '예서', 30], ['siwon', '시원', 30], ['min', '민', 30]], chip: '주간 공동 1위' },
+    { name: 'four joint leaders', people: [['yeseo', '예서', 30], ['siwon', '시원', 30], ['min', '민', 30], ['jun', '준', 30]], chip: '주간 공동 1위' },
+    { name: 'all zero', people: [['yeseo', '예서', 0], ['siwon', '시원', 0], ['min', '민', 0]], chip: '아직 이번 주 점수가 없어요' },
+    { name: 'sole second', people: [['yeseo', '예서', 22], ['min', '민', 30], ['siwon', '시원', 10]], chip: '주간 2위 · 1위까지 8점' },
+    { name: 'joint second', people: [['yeseo', '예서', 22], ['siwon', '시원', 22], ['min', '민', 30]], chip: '주간 공동 2위 · 1위까지 8점' },
+    { name: 'below joint leaders', people: [['yeseo', '예서', 22], ['min', '민', 30], ['siwon', '시원', 30]], chip: '주간 3위 · 1위까지 8점' },
   ];
   let payload = snapshot;
   await page.route('**/api/bootstrap', route => route.fulfill({ json: payload }));
@@ -95,19 +95,17 @@ test('home rank sentences cover every tie case and share competition ranks with 
       await expect(page.locator('.room-name')).toHaveText('예서님');
       await expect(page.locator('.home h1')).toHaveText('이번 주 점수');
       await expect(page.locator('.home h1')).toHaveCount(1);
-      await expect(page.locator('.rank-line')).toHaveText(scenario.line);
-      if (scenario.chip) await expect(page.locator('.rank-chip')).toHaveText(scenario.chip);
-      else await expect(page.locator('.rank-chip')).toHaveCount(0);
+      await expect(page.locator('.rank-chip')).toHaveText(scenario.chip);
       const sorted = [...scenario.people].sort((a, b) => b[2] - a[2]);
       await expect(page.locator('.ranking-preview-main strong')).toHaveText(sorted.map(person => person[1]));
       if (scenario.name === 'two joint leaders') {
-        await expect(page.locator('.ranking-preview .rank-dot')).toHaveText(['1', '1', '3']);
+        await expect(page.locator('.ranking-preview-rank')).toHaveText(['1', '1', '3']);
         await capture(page, 'joint-first', info);
-        await page.locator('.rank-line').click();
+        await page.locator('.rank-chip').click();
         await expect(page).toHaveURL(/#\/ranking$/);
         await expect(page.locator('.podium-name')).toHaveText(['시원', '예서', '민']);
-        await expect(page.locator('.podium-rank')).toHaveText(['1', '1', '3']);
-        await expect(page.locator('.daily-card .card-head span')).toHaveText('예서');
+        await expect(page.locator('.podium-rank')).toHaveText(['1위', '1위', '3위']);
+        await expect(page.locator('.daily-card .tab-card-head span')).toHaveText('예서');
         await capture(page, 'ranking', info);
       }
     });
@@ -141,16 +139,15 @@ test('home identity uses the current profile photo and truncates a long nickname
           const bell = top.querySelector('.room-bell')!.getBoundingClientRect();
           const avatar = top.querySelector('.avatar')!.getBoundingClientRect();
           const style = getComputedStyle(name);
-          // The hero shows only the name; the bell keeps the corner and no gold chip is drawn.
-          return { separated: identity.right <= bell.left, goldInside: top.querySelector('.gold') === null,
+          // The gold sits under the name; the bell keeps the corner.
+          return { separated: identity.right <= bell.left, gold: top.querySelector('.room-gold')!.textContent,
             avatarWidth: avatar.width,
             overflow: style.overflow, ellipsis: style.textOverflow, noWrap: style.whiteSpace,
             documentOverflow: document.documentElement.scrollWidth > innerWidth };
         });
         expect(layout.separated).toBe(true);
-        expect(layout.goldInside).toBe(true);
-        expect(layout.avatarWidth).toBeGreaterThanOrEqual(28);
-        expect(layout.avatarWidth).toBeLessThanOrEqual(32);
+        expect(layout.gold).toContain('123,456,789G');
+        expect(layout.avatarWidth).toBe(36);
         expect(layout).toMatchObject({ overflow: 'hidden', ellipsis: 'ellipsis', noWrap: 'nowrap', documentOverflow: false });
       }
     }
@@ -160,7 +157,7 @@ test('home identity uses the current profile photo and truncates a long nickname
   }
 });
 
-test('morning and evening previews retain honorific sentences, plain ranking labels and intact card times without APIs', async ({ page }, info) => {
+test('morning and evening previews retain honorific sentences, plain ranking labels and whole to-do times without APIs', async ({ page }, info) => {
   const requests: string[] = [];
   await page.route('**/api/**', route => { requests.push(route.request().url()); return route.abort(); });
   for (const [name, now] of [['morning-home', MORNING], ['evening-home', EVENING]]) {
@@ -168,28 +165,28 @@ test('morning and evening previews retain honorific sentences, plain ranking lab
     await page.goto('/#/preview');
     await expect(page.locator('.room-name')).toHaveText('yeseo님');
     await expect(page.locator('.home h1')).toHaveText('이번 주 점수');
-    await expect(page.locator('.rank-line')).toContainText('siwon님');
+    await expect(page.locator('.rank-chip')).toHaveText('주간 2위 · 1위까지 72점');
     await expect(page.locator('.ranking-preview-main strong')).toHaveText(['siwon', 'yeseo', 'min']);
     await expect(page.locator('.room-identity .avatar')).toHaveCount(1);
     await expect(page.locator('.room-identity .character')).toHaveCount(1);
     for (const width of [390, 560]) {
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate(() => document.fonts.ready);
-      const times = await page.locator('.home-schedule').evaluateAll(elements => elements.map(element => {
+      const times = await page.locator('.todo-text small').evaluateAll(elements => elements.map(element => {
         const range = document.createRange(); range.selectNodeContents(element);
         const lines = new Set(Array.from(range.getClientRects()).filter(rect => rect.width > 0).map(rect => Math.round(rect.top)));
         const box = element.getBoundingClientRect();
         const card = element.closest('.card')!.getBoundingClientRect();
         return { text: element.textContent, lines: lines.size, contained: box.left >= card.left && box.right <= card.right };
       }));
-      expect(times.some(time => time.text?.includes('17시 30분 추첨'))).toBe(true);
+      expect(times.some(time => /\d+시( \d+분)? 마감/.test(time.text ?? ''))).toBe(true);
       for (const time of times) expect(time).toMatchObject({ lines: 1, contained: true });
     }
     await capture(page, name, info);
     await navigate(page, '/preview/ranking');
     await expect(page.locator('.podium-name')).toHaveText(['yeseo', 'siwon', 'min']);
-    await expect(page.locator('.daily-card .card-head span')).toHaveText('yeseo');
-    await expect(page.locator('.last-week .list-row strong')).toHaveText(['siwon', 'yeseo', 'min']);
+    await expect(page.locator('.daily-card .tab-card-head span')).toHaveText('yeseo');
+    await expect(page.locator('.last-week .place-row strong')).toHaveText(['siwon', 'yeseo', 'min']);
   }
   expect(requests).toEqual([]);
 });

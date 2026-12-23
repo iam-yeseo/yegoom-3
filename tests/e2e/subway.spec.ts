@@ -20,7 +20,7 @@ async function login(page: Page, ip: string) {
 }
 
 async function expectPicture(panel: Locator, route: SubwayRoute) {
-  const picture = panel.locator('.subway-hero .subway-picture img');
+  const picture = panel.locator('.subway-hero .subway-picture img, .cover-picture img');
   await expect(picture).toHaveAttribute('src', `/subway/routes/${route.id}.webp`);
   await expect(picture).toBeVisible();
   await picture.evaluate((image: HTMLImageElement) => image.decode());
@@ -102,15 +102,14 @@ test('subway preview: the cab view and the brake handle fit any screen, and the 
   const current = subwayCourse(subwaySlot(now.getTime())).route;
   await page.clock.setFixedTime(now);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/#/preview');
-  const tile = page.locator('.solo-tile', { hasText: '초속 0cm' });
-  await expect(tile).toContainText('지금 운행할 수 있어요');
+  await page.goto('/#/preview/games');
+  const tile = page.locator('.home-tile', { hasText: '초속 0cm' });
+  await expect(tile).toContainText('운행 가능');
   await expect(tile.locator('img')).toHaveAttribute('src', '/subway/tile.webp');
   await tile.click();
   await expect(page).toHaveURL(/#\/preview\/play\/subway$/);
-  await expect(page.locator('.subway-course')).toContainText('km/h');
+  await expect(page.locator('.subway-run .fact-row')).toContainText('km/h');
   await expectPicture(page.locator('.subway-run'), current);
-  await expect(page.locator('.subway-icon')).toHaveAttribute('src', '/subway/tile.webp');
   await mkdir('docs/screenshots', { recursive: true });
   await page.screenshot({ path: 'docs/screenshots/subway-lobby-390.png', fullPage: true });
   await page.getByRole('button', { name: /출발하기/ }).click();
@@ -169,7 +168,8 @@ test('subway preview: the cab view and the brake handle fit any screen, and the 
   await result.getByRole('button', { name: '확인' }).click();
   await expect(shell(page)).toHaveCount(0);
   await expect(page.locator('.subway-run')).toContainText('정지위치');
-  await expect(page.locator('.subway-run')).toContainText('다음 열차');
+  await expect(page.locator('.bottom-bar .primary-button')).toContainText('다음 열차');
+  await expect(page.locator('.bottom-bar .primary-button')).toBeDisabled();
   await expect(page.locator('.subway-icon')).toHaveAttribute('src', '/subway/result-oops.webp');
   await expect(page.getByRole('button', { name: /출발하기/ })).toHaveCount(0);
 });

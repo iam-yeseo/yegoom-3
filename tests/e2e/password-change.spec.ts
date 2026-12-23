@@ -154,9 +154,10 @@ test('preview explains the disabled password change at both widths without API r
   for (const width of [390, 560]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`${ORIGIN}/#/preview/profile`);
-    await expect(page.getByRole('button', { name: '비밀번호 변경', exact: true })).toBeDisabled();
-    await expect(page.locator('.profile-password')).toContainText('미리보기에서는 비밀번호를 바꿀 수 없어요.');
-    await page.locator('.profile-password').evaluate(node => node.scrollIntoView({ block: 'center' }));
+    const row = page.getByRole('button', { name: /^비밀번호 변경/ });
+    await expect(row).toBeDisabled();
+    await expect(row).toContainText('로그인하면 바꿀 수 있어요');
+    await row.evaluate(node => node.scrollIntoView({ block: 'center' }));
     await screenshot(page, `preview-${width}`, info);
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }

@@ -1,12 +1,15 @@
 import { useServerOffset } from "../clock";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { GameHistoryRound, GameId, GameResult, GameState, PhotoMetadata, User } from "../../shared/types";
 import type { PredictionRules } from "../../shared/admin";
 import { predictionPointsForRules, scoreThresholdLabel, durationLabel } from "../../shared/game-settings";
 import { api } from "../api";
-import { formatDate, formatTime, formatTimeSeconds } from "../format";
+import { formatTime, formatTimeSeconds } from "../format";
 import { previewHistory, rankOf } from "../sample";
+import { ExpandButton, useExpanded } from "../screens/GameTiles";
+import { BottomBar } from "./BottomBar";
 import { LuckPhotoCard, LuckPhotoPicker } from "./LuckEvidence";
+import { InfoRow, PageHero, PersonRow } from "./Page";
 import {
   anim,
   confetti,
@@ -22,16 +25,15 @@ import {
 import {
   Avatar,
   CharacterSprite,
-  Coin,
   Toolbar,
   honorific,
   PersonName,
-  playerColor,
   preloadSprites,
   useCharacter,
   useDisplayNameLookup,
   type CharState,
 } from "./UI";
+import "../prediction.css";
 
 type Props = {
   game: GameState;
@@ -44,12 +46,18 @@ type Props = {
   onWake: () => Promise<void>;
   onPhotoUpload?: (image: string) => Promise<PhotoMetadata>;
 };
+const TONE: Record<GameId, string> = { wake: "mint", offwork: "lavender", luck: "yellow" };
 const question = (id: GameId, name: string) => id === "wake" ? `${honorific(name)}은 몇 시에 일어날까?`
   : id === "offwork" ? `${honorific(name)}은 몇 시에 퇴근할까?` : `${honorific(name)}의 오늘 행운 점수는?`;
 function predictionLabel(id: GameId, value: string | null) {
   if (value === null) return "—";
   return id === "luck" ? `${value}점` : formatTimeSeconds(value);
 }
+/** "08:31:00" as it is, for the places where the time stands in a column. */
+const shortLabel = (id: GameId, value: string | null) => value === null ? "—" : id === "luck" ? `${value}점` : value;
+/** "17시 마감", and the minutes only when there are any. */
+const shortTime = (value: string) => formatTime(value).replace(/ 00분$/, "");
+const monthDay = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
 function clock(seconds: number) {
   const n = Math.max(0, seconds);
   return [Math.floor(n / 3600), Math.floor((n % 3600) / 60), n % 60]
@@ -123,8 +131,8 @@ function WheelColumn({
         key={i}
         className={`wheel-item ${distance < 0.5 ? "near" : ""}`}
         style={{
-          transform: `translateY(${y}px) rotateX(${(-y / ROW) * 18}deg) scale(${1 - Math.min(distance, 2) * 0.12})`,
-          opacity: 1 - Math.min(distance, 2.6) * 0.32,
+          transform: `translateY(${y}px) rotateX(${(-y / ROW) * 12}deg) scale(${1 - Math.min(distance, 2) * 0.08})`,
+          opacity: 1 - Math.min(distance, 2.6) * 0.18,
         }}
         aria-hidden="true"
       >
@@ -221,88 +229,54 @@ function TimeWheel({
       <span className="wheel-unit" aria-hidden="true">시</span>
       <span className="wheel-unit" aria-hidden="true">분</span>
       <span className="wheel-unit" aria-hidden="true">초</span>
-      <span className="wheel-colon" aria-hidden="true">:</span>
-      <span className="wheel-colon second" aria-hidden="true">:</span>
     </div>
   );
 }
-/** A submission row whose status chip pops when it turns to 제출 완료. */
-function SubmissionRow({
-  player,
-  me,
-}: {
-  player: GameState["participants"][number];
-  me: boolean;
-}) {
+/** Someone else's line: whether today's prediction is in. The chip pops when it lands. */
+function SubmissionRow({ player, me }: { player: GameState["participants"][number]; me: boolean }) {
   const chip = useRef<HTMLSpanElement>(null);
-  const displayName = useDisplayNameLookup();
   useOnChange(player.submitted, () => player.submitted && pop(chip.current, 1.2));
-  return (
-    <div className="submission-card">
-      <Avatar username={player.username} userId={player.playerId} photoVersion={player.photoVersion} />
-      <strong>
-        <PersonName username={player.username} fallback={player.displayName} />
-        {me ? " (나)" : ""}
-      </strong>
-      <span ref={chip} className={`pill ${player.submitted ? "mint" : "muted"}`}>
-        {player.submitted ? "제출 완료" : "아직"}
-      </span>
-    </div>
-  );
+  return <PersonRow as="li" className="submission-card" username={player.username} userId={player.playerId}
+    name={<><PersonName username={player.username} fallback={player.displayName} />{me ? " (나)" : ""}</>}
+    side={<span ref={chip} className={`tab-chip ${player.submitted ? "mint" : "grey"}`}>{player.submitted ? "냈어요" : "아직이에요"}</span>} />;
 }
 function differenceText(id: GameId, difference: number) {
   if (difference === 0) return "정확히 맞힘";
   return `${id === "luck" ? `${difference}점` : durationLabel(difference)} 차이`;
 }
-function ResultCards({ id, results, username, demo }: { id: GameId; results: GameResult[]; username: string; demo?: boolean }) {
-  const displayName = useDisplayNameLookup();
-  return results.length ? results.map((result) => {
-    const rank = rankOf(results, result);
-    return <article className="card result-card" key={result.playerId}>
-      <div className="result-player">
-        <span className={`rank-badge ${result.isFirst ? "first" : ""}`}>{rank}</span>
-        <Avatar username={result.username} userId={result.playerId} photoVersion={result.photoVersion} artKey={demo ? undefined : result.character} size={46} />
-        <div className="result-name">
-          <strong><PersonName username={result.username} fallback={result.displayName} />{result.username === username ? " (나)" : ""}</strong>
-          <span>{differenceText(id, result.difference)}</span>
-        </div>
-        <strong className="result-guess">{predictionLabel(id, result.value)}</strong>
-      </div>
-      <div className="result-rewards">
-        <span className="reward points">{result.score > 0 ? "+" : ""}{result.score}점</span>
-        <span className="reward gold"><Coin size={20} />+{result.participationGold} 참여</span>
-        {result.isFirst && <span className="reward bonus"><Coin size={20} />+{result.firstGold} 1등 보너스</span>}
-      </div>
-    </article>;
-  }) : <div className="card empty-state">이번 라운드에는 제출한 예측이 없어요.</div>;
+const plus = (score: number) => `${score > 0 ? "+" : ""}${score}점`;
+/** One round, a line per player: place, who, how far off, their answer and the points. */
+function ResultRows({ id, results, username, today = false }: { id: GameId; results: GameResult[]; username: string; today?: boolean }) {
+  if (!results.length) return <p className="list-empty">{today ? "오늘은 아무도 예측하지 않았어요." : "이날은 아무도 예측하지 않았어요."}</p>;
+  return <ul className="person-list">{results.map(result => <PersonRow key={result.playerId} className="prediction-row" place={rankOf(results, result)} size={32}
+    username={result.username} userId={result.playerId} me={result.username === username}
+    name={<PersonName username={result.username} fallback={result.displayName} honorific={false} />} detail={differenceText(id, result.difference)}
+    side={<><span className="prediction-value">{shortLabel(id, result.value)}</span><b className="plus">{plus(result.score)}</b></>} />)}</ul>;
 }
-/** A finished round in two lines per player: rank, who, their answer, how far
- * off and the points. The date and the answer share the heading line. */
-function HistoryRound({ id, round, username, demo }: { id: GameId; round: GameHistoryRound; username: string; demo?: boolean }) {
-  return <section className="history-round" key={round.roundDate}>
-    <div className="history-heading"><h3>{formatDate(round.roundDate)}</h3><span>정답 <strong>{predictionLabel(id, round.answer)}</strong></span></div>
-    {round.results.length ? <div className="card history-results">
-      {round.results.map(result => {
-        const rank = rankOf(round.results, result);
-        return <div className={`history-result${result.username === username ? " me" : ""}`} key={result.playerId}>
-          <span className={`rank-badge ${result.isFirst ? "first" : ""}`}>{rank}</span>
-          <Avatar username={result.username} userId={result.playerId} photoVersion={result.photoVersion} artKey={demo ? undefined : result.character} size={32} />
-          <span className="history-result-name">
-            <strong><PersonName username={result.username} fallback={result.displayName} honorific={false} />{result.username === username ? " (나)" : ""}</strong>
-            <small>{differenceText(id, result.difference)}</small>
-          </span>
-          <span className="history-result-value">{predictionLabel(id, result.value)}</span>
-          <b className="history-result-score">{result.score > 0 ? "+" : ""}{result.score}점</b>
-        </div>;
-      })}
-    </div> : <p className="card empty-state compact">이 라운드에는 제출한 예측이 없어요.</p>}
+/** How I did today, larger than the list of everyone under it. */
+function MyResult({ id, results, result }: { id: GameId; results: GameResult[]; result: GameResult }) {
+  return <section className="card tab-card my-result" aria-label="내 결과">
+    <div className="my-result-line">
+      <Avatar username={result.username} userId={result.playerId} photoVersion={result.photoVersion} size={46} />
+      <div><h2>{rankOf(results, result)}등이에요!</h2>
+        <p>{id === "luck" ? `${result.value}점으로` : `${result.value}로`} 냈어요. {result.difference === 0 ? "정확히 맞혔어요!" : `${differenceText(id, result.difference)}예요.`}</p></div>
+    </div>
+    <div className="my-result-rewards">
+      <span className="tab-chip peach">{plus(result.score)}</span>
+      {result.participationGold > 0 && <span className="tab-chip yellow">참여 +{result.participationGold}G</span>}
+      {result.isFirst && result.firstGold > 0 && <span className="tab-chip yellow">1등 +{result.firstGold}G</span>}
+    </div>
   </section>;
 }
+const answerLine = (id: GameId, round: GameHistoryRound) => `${monthDay(round.roundDate)} · 정답 ${shortLabel(id, round.answer)}`;
+/** The latest finished round; the ones before it are folded under a button. */
 function GameHistory({ game, username, demo }: { game: GameState; username: string; demo?: boolean }) {
   const [history, setHistory] = useState<GameHistoryRound[]>(() => demo ? previewHistory(game.id) : []);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(!demo);
   const [retry, setRetry] = useState(0);
+  const [open, toggle] = useExpanded(`history-${game.id}`);
+  const older = useId();
   useEffect(() => {
     if (demo) { setHistory(previewHistory(game.id)); setLoading(false); return; }
     let active = true;
@@ -315,28 +289,37 @@ function GameHistory({ game, username, demo }: { game: GameState; username: stri
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [game.id, game.roundDate, demo, retry]);
-  return <section className="screen-body prediction-history" aria-label="최근 결과 기록">
-    <h2>최근 결과 기록</h2>
-    {loading ? <p className="subtle-note" role="status">기록을 불러오는 중…</p> : error ?
-      <div className="card empty-state"><p role="alert">{error}</p><button className="text-button" onClick={() => setRetry(n => n + 1)}>다시 시도</button></div> :
-      history.length ? history.map(round => <HistoryRound key={round.roundDate} id={game.id} round={round} username={username} demo={demo} />)
-        : <p className="card empty-state">아직 공개된 지난 기록이 없어요.</p>}
+  const [latest, ...rest] = history;
+  const ready = !loading && !error && latest;
+  return <section className="card tab-card prediction-history" aria-label="지난 결과">
+    <div className="tab-card-head"><h2>지난 결과</h2>{ready && <span>{answerLine(game.id, latest)}</span>}</div>
+    {loading ? <p className="list-empty" role="status">기록을 불러오는 중…</p> : error ?
+      <div className="history-error"><p className="form-message error" role="alert">{error}</p><button className="small-button" onClick={() => setRetry(n => n + 1)}>다시 시도</button></div> :
+      !latest ? <p className="list-empty">아직 지난 결과가 없어요.</p> : <>
+        <div className="history-round"><ResultRows id={game.id} results={latest.results} username={username} /></div>
+        {open && <div id={older}>{rest.map(round => <div className="history-round" key={round.roundDate}>
+          <h3>{answerLine(game.id, round)}</h3>
+          <ResultRows id={game.id} results={round.results} username={username} />
+        </div>)}</div>}
+        {rest.length > 0 && <ExpandButton label="지난 결과 더 펼치기" open={open} controls={older} onClick={toggle} />}
+      </>}
   </section>;
 }
 function GameHelp({ id, authorName, rules }: { id: GameId; authorName: string; rules: PredictionRules }) {
-  return <div className="screen-body prediction-help"><details className="card">
-    <summary>게임 방법</summary>
-    <div className="help-content">
-      <p>매일 {formatTime(rules.deadline)} (KST)까지 예측할 수 있어요. 정답이 먼저 공개되면 예측도 바로 마감돼요.</p>
-      <p>{id === "wake" ? `${honorific(authorName)}이 “기상했어요”를 누른 서버 시각이 정답이 되어 바로 공개돼요.` : id === "offwork" ? `${honorific(authorName)}이 정한 퇴근 시각에 자동 공개돼요. 미리 공개할 수도 있어요.` : `${honorific(authorName)}의 점수와 힌트를 보고 예측해요. ${formatTime(rules.revealTime ?? "")}에 자동 공개되며 미리 공개할 수도 있어요.`}</p>
-      <p>{rules.participationGold > 0 ? `첫 예측 저장 즉시 참여 보상 ${rules.participationGold}G를 받아요. 수정해도 다시 지급되지 않아요.` : "이번 판은 참여 골드 보상이 없어요."} {rules.firstGold > 0 ? `정답과 가장 가까운 1등은 ${rules.firstGold}G를 받고, 동점이면 모두 받아요.` : "이번 판은 1등 골드 보상이 없어요."}</p>
-      <table><caption>정답과의 차이에 따른 점수</caption><thead><tr><th scope="col">차이</th><th scope="col">점수</th></tr></thead><tbody>
-        {rules.scoreTable.map(tier => <tr key={tier.maxDifference}><th scope="row">{scoreThresholdLabel(id, tier.maxDifference)}</th><td>{tier.points}점</td></tr>)}
-        <tr><th scope="row">그 밖</th><td>{predictionPointsForRules(rules, Infinity)}점</td></tr>
-      </tbody></table>
-      <p>출제자는 자기 게임을 예측할 수 없어요. 정답이 없는 날은 결과 대기 상태로 남고 참여 보상은 유지돼요.</p>
-    </div>
-  </details></div>;
+  return <section className="card setting-list"><InfoRow label="게임 방법과 보상">
+    <ul className="rule-list">
+      <li>매일 {formatTime(rules.deadline)}까지 예측할 수 있어요. 정답이 먼저 나오면 예측도 바로 마감돼요.</li>
+      <li>{id === "wake" ? `${honorific(authorName)}이 ‘기상했어요’를 누른 시각이 정답이 되고, 바로 공개돼요.` : id === "offwork" ? `${honorific(authorName)}이 정한 퇴근 시각에 자동으로 공개돼요. 미리 공개할 수도 있어요.` : `${honorific(authorName)}의 점수를 힌트를 보고 맞혀요. ${formatTime(rules.revealTime ?? "")}에 자동으로 공개되고, 미리 공개할 수도 있어요.`}</li>
+      <li>{rules.participationGold > 0 ? <>처음 예측을 내면 바로 <strong>참여 보상 {rules.participationGold}G</strong>를 받아요. 고쳐 내도 다시 주지는 않아요.</> : "이번 판은 참여 골드 보상이 없어요."}</li>
+      <li>{rules.firstGold > 0 ? <>정답과 가장 가까운 <strong>1등은 {rules.firstGold}G</strong>를 받고, 동점이면 모두 받아요.</> : "이번 판은 1등 골드 보상이 없어요."}</li>
+      <li>출제자는 자기 게임을 예측할 수 없어요. 정답이 없는 날은 결과를 기다리는 채로 남고, 참여 보상은 그대로예요.</li>
+    </ul>
+    <h3>정답과의 차이에 따른 점수</h3>
+    <dl className="rule-table">
+      {rules.scoreTable.map(tier => <div key={tier.maxDifference}><dt>{scoreThresholdLabel(id, tier.maxDifference)}</dt><dd>{tier.points}점</dd></div>)}
+      <div><dt>그 밖</dt><dd>{predictionPointsForRules(rules, Infinity)}점</dd></div>
+    </dl>
+  </InfoRow></section>;
 }
 /** A rest day (weekend): no round today, only the time left until the next one. */
 function DayOffGame({ game, user, serverTime, onBack }: Props) {
@@ -350,27 +333,42 @@ function DayOffGame({ game, user, serverTime, onBack }: Props) {
   }, [offset]);
   const left = Math.max(0, Math.ceil((opensAt - now) / 1000));
   const days = Math.floor(left / 86_400);
-  return <div className={`prediction-page ${game.id}`}>
+  return <div className="page prediction-page" data-tone={TONE[game.id]}>
     <Toolbar title={game.title} onBack={onBack} gold={user.gold} />
-    <div className="screen-body"><section className="card empty-state prediction-off prediction-dayoff" aria-label="휴무">
-      <span className="dayoff-chip">휴무</span>
-      <h2>주말에는 이 게임을 쉬어요</h2>
-      <p>다음 게임까지 남은 시간</p>
-      <strong className="dayoff-countdown countdown-number" role="timer" aria-live="off">{days > 0 && <span>{days}일 </span>}{clock(left % 86_400)}</strong>
-      <small>{formatDate(new Date(opensAt + 9 * 3_600_000).toISOString().slice(0, 10))}에 다시 열려요</small>
-    </section></div>
+    <div className="page-body">
+      <PageHero caption="다음 게임까지" art={<CharacterSprite username={game.authorUsername} state="idle" />}>
+        <strong role="timer" aria-live="off">{days > 0 && <span className="hero-days">{days}일 </span>}{clock(left % 86_400)}</strong>
+        <span className="tab-chip white">{monthDay(new Date(opensAt + 9 * 3_600_000).toISOString().slice(0, 10))}에 다시 열려요</span>
+      </PageHero>
+      <section className="card tab-card rest-card" aria-label="휴무">
+        <h2>주말에는 이 게임을 쉬어요</h2>
+        <p>맞히는 사람도, 문제 내는 사람도 쉬는 날이에요.</p>
+      </section>
+    </div>
   </div>;
 }
 export function PredictionGame(props: Props) {
   if (props.game.dayOff) return <DayOffGame {...props} />;
-  if (!props.game.rules.enabled) return <div className={`prediction-page ${props.game.id}`}>
+  if (!props.game.rules.enabled) return <div className="page prediction-page" data-tone={TONE[props.game.id]}>
     <Toolbar title={props.game.title} onBack={props.onBack} gold={props.user.gold} />
-    <div className="screen-body"><section className="card empty-state prediction-off" aria-label="오늘은 쉬어요">
+    <div className="page-body"><section className="card tab-card rest-card" aria-label="오늘은 쉬어요">
       <h2>오늘은 이 게임을 쉬어요</h2>
+      <p>다시 열리면 홈에서 바로 알 수 있어요.</p>
     </section></div>
   </div>;
   return <ActivePredictionGame {...props} />;
 }
+const LUCK_STEPS = ["사진", "점수", "힌트"] as const;
+/** What is left before today's question can go out. */
+function AuthorSteps({ done }: { done: readonly boolean[] }) {
+  const current = done.indexOf(false);
+  return <ol className="card author-steps" aria-label="문제 내는 순서">{LUCK_STEPS.map((label, i) =>
+    <li key={label} className={done[i] ? "done" : i === current ? "current" : ""} aria-current={i === current ? "step" : undefined}>
+      <i aria-hidden="true">{done[i] ? <Check size={16} width={4} /> : i + 1}</i><span>{label}{done[i] && <span className="sr-only"> 완료</span>}</span>
+    </li>)}</ol>;
+}
+const Check = ({ size = 18, width = 3.2, className }: { size?: number; width?: number; className?: string }) =>
+  <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength="1" /></svg>;
 function ActivePredictionGame({ game, user, serverTime, demo, onBack, onSave, onReveal, onWake, onPhotoUpload }: Props) {
   const rules = game.rules;
   const author = user.role === "player" && user.username === game.authorUsername;
@@ -412,10 +410,16 @@ function ActivePredictionGame({ game, user, serverTime, demo, onBack, onSave, on
   const revealed = game.phase === "revealed" || Boolean(demo && author && previewPublished);
   const [savedValue, setSavedValue] = useState<string | null>(null);
   const answer = demo && author && previewPublished ? savedValue : game.answer;
-  const saved = (savedValue ?? initial) === value && (savedValue ?? initial) !== null;
+  const [savedHint, setSavedHint] = useState<string | null>(null);
+  const submitted = (savedValue ?? initial) !== null;
+  const saved = submitted && (savedValue ?? initial) === value && (!author || game.id !== "luck" || hint === (savedHint ?? game.hint));
+  /** The luck author has looked at the score, so the steps move on to the hint. */
+  const [scored, setScored] = useState(false);
   const urgent = !revealed && left > 0 && left < 600;
   const countdownRef = useRef<HTMLElement>(null);
   const luckNumber = useRef<HTMLLabelElement>(null);
+  const formId = useId();
+  const hintId = useId();
   const heroKey = useCharacter(game.authorUsername);
   const [oneShot, setOneShot] = useState<CharState | null>(null);
   const playJump = useCallback(() => { setOneShot(state => state === "jump" ? state : "jump"); }, []);
@@ -440,18 +444,18 @@ function ActivePredictionGame({ game, user, serverTime, demo, onBack, onSave, on
   useEffect(() => {
     if (!revealed) return;
     flipY(answerRef.current);
-    const cards = [...(results.current?.querySelectorAll(".result-card") ?? [])];
-    cards.forEach((card, i) => rise(card, { delay: 520 + i * 140 }));
-    const chips = [...(results.current?.querySelectorAll(".reward") ?? [])];
-    chips.forEach((chip, i) => anim(chip, [{ scale: ".6", opacity: 0 }, { scale: "1", opacity: 1 }], { dur: 420, ease: "spring", delay: 520 + cards.length * 140 + i * 110 }));
-    const done = 520 + cards.length * 140 + chips.length * 110 + 200;
+    const lines = [...(results.current?.querySelectorAll(".my-result, .result-list .person-row") ?? [])];
+    lines.forEach((line, i) => rise(line, { delay: 520 + i * 140 }));
+    const chips = [...(results.current?.querySelectorAll(".my-result-rewards .tab-chip") ?? [])];
+    chips.forEach((chip, i) => anim(chip, [{ scale: ".6", opacity: 0 }, { scale: "1", opacity: 1 }], { dur: 420, ease: "spring", delay: 520 + lines.length * 140 + i * 110 }));
+    const done = 520 + lines.length * 140 + chips.length * 110 + 200;
     const t = setTimeout(() => {
-      if (cards.length) confetti(cards[0].querySelector(".rank-badge"));
+      if (lines.length) confetti(results.current?.querySelector(".person-place.first"));
       playJump();
     }, reduced() ? 0 : done);
     return () => clearTimeout(t);
   }, [revealed, playJump]);
-  const update = (next: string) => { setValue(next); setError(""); };
+  const update = (next: string) => { setValue(next); setScored(true); setError(""); };
   async function uploadPhoto(image: string): Promise<PhotoMetadata> {
     if (!author || game.id !== "luck" || !editable || revealed) throw new Error("공개 전 출제자 화면에서 사진을 바꿀 수 있어요.");
     const date = game.roundDate;
@@ -473,7 +477,8 @@ function ActivePredictionGame({ game, user, serverTime, demo, onBack, onSave, on
     try {
       await onSave(value, hint, author);
       setSavedValue(value);
-      toast(author ? "정답을 저장했어요" : "예측을 저장했어요");
+      setSavedHint(hint);
+      toast(author ? "오늘의 문제를 냈어요" : "예측을 저장했어요");
     } catch (e) { setError(e instanceof Error ? e.message : "저장하지 못했어요. 다시 시도해 주세요."); }
     finally { setBusy(false); }
   }
@@ -489,73 +494,83 @@ function ActivePredictionGame({ game, user, serverTime, demo, onBack, onSave, on
     } catch (e) { setError(e instanceof Error ? e.message : "공개하지 못했어요."); confirmation.current?.close(); }
     finally { setBusy(false); }
   }
-  const participants = <div className="card submission-list">{[...game.participants]
-    .sort((a, b) => Number(a.username === user.username) - Number(b.username === user.username))
-    .map(player => <SubmissionRow key={player.playerId} player={demo && player.username === user.username && savedValue !== null ? { ...player, submitted: true } : player} me={player.username === user.username} />)}</div>;
-  return <div className={`prediction-page ${game.id} ${revealed ? "revealed" : ""}`}>
-    <div className="prediction-hero">
-      <Toolbar title={game.title} onBack={onBack} gold={user.gold} />
-      <div className="character-stage">
-        <div className="character-shadow" />
-        <button type="button" className="hero-character-button" aria-label={`${honorific(authorName)}의 캐릭터`} data-nopress onClick={playJump}>
-          <span className="hero-character-wrap"><CharacterSprite username={game.authorUsername} state={oneShot ?? "idle"} className="hero-character" onDone={finish} /></span>
-        </button>
-        <span className="author-pill" style={{ color: playerColor[game.authorUsername] }}>출제 {honorific(authorName)}</span>
-      </div>
-    </div>
-    {author && <p className="author-date">{formatDate(game.roundDate)} · {formatTime(rules.deadline)} 마감 · 내가 출제하는 게임</p>}
-    <div className="countdown-row">
-      <div className="countdown"><span>{revealed ? "정답" : author ? "예측 마감까지" : "마감까지"}</span>
-        <strong ref={revealed ? answerRef : countdownRef} className={revealed ? "answer-number" : urgent ? "urgent" : ""}>{revealed ? predictionLabel(game.id, answer) : clock(left)}</strong>
-      </div>
-      <div className="deadline-block">
-        <span className={`pill ${revealed ? "yellow" : "mint"}`}>{revealed ? "결과 공개" : `${formatTime(rules.deadline)} 마감`}</span>
-        {game.id === "luck" && !revealed && <small>{formatTime(rules.revealTime ?? "")} 공개</small>}
-      </div>
-    </div>
-    {revealed ? <div className="screen-body result-list" ref={results}>
-      {game.id === "luck" && photo && <LuckPhotoCard photo={photo} label="오늘의 증거" />}
-      <ResultCards id={game.id} results={game.results} username={user.username} demo={demo} />
-      <div className="result-caption"><span />{honorific(authorName)} {predictionLabel(game.id, answer)}{game.id === "offwork" ? " 퇴근" : game.id === "wake" ? " 기상" : ""}<span /></div>
-    </div> : <form onSubmit={submit}>
-      <div className="screen-body input-cards">
-        {game.id === "luck" && !author && <div className="hint-card"><span aria-hidden="true">“</span><p>{game.hint || `${honorific(authorName)}이 오늘의 힌트를 준비하고 있어요.`}</p></div>}
-        {author && game.id === "wake" ? <section className="card wake-author">
+  const mine = game.results.find(result => result.username === user.username);
+  const canReveal = author && (game.canReveal || demo && game.id === "luck" && savedValue !== null);
+  const ownValue = savedValue ?? initial;
+  const caption = !revealed ? author ? "오늘은 내가 문제를 내요" : left > 0 ? "마감까지" : "예측이 마감됐어요"
+    : game.id === "wake" ? `${honorific(authorName)}이 일어났어요` : game.id === "offwork" ? `${honorific(authorName)}이 퇴근했어요` : `${honorific(authorName)}의 오늘 행운 점수`;
+  const closing = `${shortTime(rules.deadline)} 마감${game.id === "luck" ? ` · ${shortTime(rules.revealTime ?? "")} 공개` : ""}`;
+  const title = author ? game.id === "luck" ? "오늘의 행운 점수" : "오늘의 퇴근 시각" : question(game.id, authorName);
+  const save = busy ? "저장 중…" : author ? saved ? "문제를 냈어요" : submitted ? "바꾼 문제 저장하기" : "오늘의 문제 내기"
+    : saved ? "예측을 냈어요" : `${predictionLabel(game.id, value)}${game.id === "luck" ? "으로" : "로"} 예측`;
+  let input: ReactNode;
+  if (!editable) input = <section className="card tab-card prediction-input is-closed">
+    <h2>{title}</h2>
+    {ownValue !== null && <p className="closed-value"><small>{author ? "내가 정한 답" : "내 예측"}</small><strong>{predictionLabel(game.id, ownValue)}</strong></p>}
+    <p role="status">{user.role === "admin" ? "운영자 계정은 게임에 참여하지 않아요." : author ? "정답 입력이 마감됐어요." : ownValue === null ? "예측이 마감됐어요. 다음 판에서 만나요." : "예측이 마감됐어요. 결과를 기다려 주세요."}</p>
+  </section>;
+  else if (game.id === "luck") input = <section className="card tab-card prediction-input">
+    <h2>{title}</h2>
+    <label className="luck-number" ref={luckNumber}><span className="sr-only">{author ? "정답 점수" : "예측 점수"}</span>
+      <input type="number" inputMode="numeric" min="0" max="100" step="1" value={value} disabled={busy} onChange={e => update(e.target.value)} /><span>점</span>
+    </label>
+    <input aria-label="행운 점수 슬라이더" className="luck-slider" type="range" min="0" max="100" value={Number(value) || 0} disabled={busy} onChange={e => update(e.target.value)} style={{ "--progress": `${Number(value) || 0}%` } as React.CSSProperties} />
+    <div className="range-labels" aria-hidden="true"><span>0</span><span>50</span><span>100</span></div>
+  </section>;
+  else input = <section className="card tab-card prediction-input">
+    <h2>{title}</h2>
+    <TimeWheel value={value} onChange={update} disabled={busy} />
+    {author && <p className="page-note">{game.answer ? `${formatTimeSeconds(game.answer)}에 자동 공개돼요.` : "저장하면 그 시각에 자동 공개돼요."}</p>}
+  </section>;
+  return <div className={`page prediction-page ${game.id}${revealed ? " revealed" : ""}`} data-tone={TONE[game.id]}>
+    <Toolbar title={game.title} onBack={onBack} gold={user.gold} />
+    <div className="page-body">
+      <PageHero caption={caption} art={<button type="button" className="hero-character-button" aria-label={`${honorific(authorName)}의 캐릭터`} data-nopress onClick={playJump}>
+        <CharacterSprite username={game.authorUsername} state={oneShot ?? "idle"} className="hero-character" onDone={finish} />
+      </button>}>
+        <strong ref={revealed ? answerRef : countdownRef} className={revealed ? "answer-number" : urgent ? "urgent" : ""}>{!revealed ? clock(left)
+          : game.id === "luck" && answer !== null ? <>{answer}<small>점</small></> : shortLabel(game.id, answer)}</strong>
+        <span className={`tab-chip ${revealed ? "yellow" : TONE[game.id]}`}>{revealed ? "결과 공개" : closing}</span>
+      </PageHero>
+      {revealed ? <div className="prediction-results" ref={results}>
+        {mine && <MyResult id={game.id} results={game.results} result={mine} />}
+        {game.id === "luck" && photo && <LuckPhotoCard photo={photo} label="오늘의 증거" />}
+        <section className="card tab-card result-list" aria-label="오늘 순위">
+          <div className="tab-card-head"><h2>오늘 순위</h2></div>
+          <ResultRows id={game.id} results={game.results} username={user.username} today />
+        </section>
+      </div> : <form id={formId} className="prediction-form" onSubmit={submit}>
+        {author && game.id === "luck" && editable && <>
+          <AuthorSteps done={[Boolean(photo), scored || submitted, submitted || Boolean(photo) && scored && Boolean(hint.trim())]} />
+          <LuckPhotoPicker photo={photo} disabled={busy} onUpload={uploadPhoto} onBusyChange={setPhotoBusy} />
+        </>}
+        {game.id === "luck" && !author && <section className="card tab-card hint-card"><h2>{honorific(authorName)}의 힌트</h2><p>{game.hint || `${honorific(authorName)}이 오늘의 힌트를 준비하고 있어요.`}</p></section>}
+        {author && game.id === "wake" ? <section className="card tab-card wake-author">
           <h2>오늘도 잘 잤나요?</h2>
-          <span className="subtle-note">현재 시각 (KST)</span>
+          <p>지금 시각</p>
           <strong className="wake-clock">{formatTimeSeconds(new Date(now).toISOString())}</strong>
-          <button className="primary-button" type="button" disabled={!editable || busy} onClick={() => setConfirmationOpen(true)}>기상했어요</button>
-          <p className="subtle-note">확인하는 순간의 시각이 정답으로 바로 공개돼요.</p>
-        </section> : <section className="card prediction-input">
-          <h2>{author ? game.id === "luck" ? "오늘의 행운 점수" : "오늘의 퇴근 시각" : question(game.id, authorName)}</h2>
-          {author && game.id === "luck" && <LuckPhotoPicker photo={photo} disabled={!editable || busy} onUpload={uploadPhoto} onBusyChange={setPhotoBusy} />}
-          {game.id === "luck" ? <div className="luck-input">
-            <label className="luck-number" ref={luckNumber}><span className="sr-only">{author ? "정답 점수" : "예측 점수"}</span>
-              <input type="number" inputMode="numeric" min="0" max="100" step="1" value={value} disabled={!editable || busy} onChange={e => update(e.target.value)} /><span>점</span>
-            </label>
-            <input aria-label="행운 점수 슬라이더" className="luck-slider" type="range" min="0" max="100" value={Number(value) || 0} disabled={!editable || busy} onChange={e => update(e.target.value)} style={{ "--progress": `${Number(value) || 0}%` } as React.CSSProperties} />
-            <div className="range-labels"><span>0</span><span>50</span><span>100</span></div>
-          </div> : <TimeWheel value={value} onChange={update} disabled={!editable || busy} />}
-          {author && game.id === "luck" && <label className="field-label">함께 볼 힌트
-            <textarea value={hint} onChange={e => setHint(e.target.value)} placeholder="오늘의 기분은 어때요?" maxLength={200} disabled={!editable || busy} />
-            <span className="subtle-note">{hint.length}/200</span>
-          </label>}
-          {author && <p className="subtle-note">{game.id === "luck" ? `${formatTime(rules.revealTime ?? "")}에 자동 공개` : game.answer ? `${formatTimeSeconds(game.answer)}에 자동 공개` : "퇴근 시각을 저장하면 그 시각에 자동 공개돼요."}</p>}
+          <p>{editable ? "버튼을 누르는 순간의 시각이 정답으로 바로 공개돼요." : "정답 입력이 마감됐어요."}</p>
+        </section> : input}
+        {author && game.id === "luck" && editable && <section className="card tab-card hint-input">
+          <div className="tab-card-head"><h2 id={hintId}>함께 볼 힌트</h2><span>{hint.length} / 200</span></div>
+          <textarea aria-labelledby={hintId} value={hint} onChange={e => setHint(e.target.value)} placeholder="오늘의 기분은 어때요?" maxLength={200} disabled={busy} />
         </section>}
-        {game.participants.length > 0 && participants}
-        {error && <p className="form-message error" role="alert">{error}</p>}
-        {!editable && <p className="form-message" role="status">{user.role === "admin" ? "운영자 계정은 게임에 참여하지 않아요." : author ? "정답 입력이 마감되었어요." : "예측이 마감되었어요. 결과를 기다려 주세요."}</p>}
-      </div>
-      {!(author && game.id === "wake") && <div className="game-actions">
-        <button className={`primary-button ${saved ? "saved" : ""}`} disabled={!editable || busy || photoBusy || needsPhoto} type="submit">
-          {saved && !author && <svg className="saved-check" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength="1" /></svg>}
-          <span key={busy ? "busy" : saved ? "saved" : "idle"} className="button-label">{busy ? "저장 중…" : author ? "정답 저장" : saved ? "제출 완료 · 마감 전까지 수정 가능" : `${predictionLabel(game.id, value)}${game.id === "luck" ? "으로" : "로"} 예측`}</span>
-        </button>
-        {author && (game.canReveal || demo && game.id === "luck" && savedValue !== null) && <><button className="secondary-button reveal-button" type="button" onClick={() => void reveal()} disabled={busy || photoBusy}>지금 공개</button><p className="subtle-note">공개하면 지금부터 예측을 받을 수 없어요.</p></>}
-      </div>}
-    </form>}
-    <GameHistory game={game} username={user.username} demo={demo} />
-    <GameHelp id={game.id} authorName={authorName} rules={rules} />
+        {game.participants.length > 0 && <section className="card tab-card submission-list" aria-label="누가 냈나요"><ul className="person-list">{[...game.participants]
+          .sort((a, b) => Number(a.username === user.username) - Number(b.username === user.username))
+          .map(player => <SubmissionRow key={player.playerId} player={demo && player.username === user.username && savedValue !== null ? { ...player, submitted: true } : player} me={player.username === user.username} />)}</ul></section>}
+      </form>}
+      <GameHistory game={game} username={user.username} demo={demo} />
+      <GameHelp id={game.id} authorName={authorName} rules={rules} />
+    </div>
+    {!revealed && editable && <BottomBar label={author ? "문제 내기" : "예측 내기"} note={error ? <span className="bottom-bar-error" role="alert">{error}</span>
+      : needsPhoto ? "증거 사진을 올리면 문제를 낼 수 있어요." : canReveal ? "공개하면 그때부터는 예측을 받을 수 없어요." : saved ? author ? undefined : "마감 전까지 바꿀 수 있어요." : undefined}>
+      {canReveal && <button className="secondary-button" type="button" onClick={() => void reveal()} disabled={busy || photoBusy}>지금 공개</button>}
+      {author && game.id === "wake" ? <button className="primary-button" type="button" disabled={busy} onClick={() => setConfirmationOpen(true)}>기상했어요</button>
+        : <button className={`primary-button${saved ? " saved" : ""}`} form={formId} disabled={busy || photoBusy || needsPhoto} type="submit">
+          {saved && !busy && <Check className="saved-check" />}
+          <span key={busy ? "busy" : saved ? "saved" : "idle"} className="button-label">{save}</span>
+        </button>}
+    </BottomBar>}
     <dialog className="wake-confirmation" ref={confirmation} onClose={event => { if (!event.currentTarget.open) setConfirmationOpen(false); }} aria-labelledby="wake-confirm-title" aria-describedby="wake-confirm-description" onClick={e => { if (e.target === e.currentTarget && !busy) e.currentTarget.close(); }} onCancel={e => { if (busy) e.preventDefault(); }}>
       <h2 id="wake-confirm-title">기상 시각을 공개할까요?</h2>
       <p id="wake-confirm-description">확인을 누른 순간의 서버 시각이 정답이 돼요. 공개 후에는 되돌릴 수 없고 예측도 마감돼요.</p>

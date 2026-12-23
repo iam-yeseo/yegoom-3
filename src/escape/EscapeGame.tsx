@@ -6,8 +6,7 @@ import { lazyScreen } from '../components/ScreenLoadBoundary';
 import { anim, coverApp, reduced } from '../motion';
 import { useSounds, type Sounds } from './audio';
 import { Door, Lights, loadDoor, useArrival } from './Entrance';
-import { Icon } from './Icon';
-import { Failure, FrontPage, Modal, NameForm, Ranking, Settings } from './Panels';
+import { Failure, FrontPage, Guide, Modal, NameForm, Ranking, Settings } from './Panels';
 import { useSave, type Save } from './save';
 import './escape.css';
 
@@ -46,7 +45,7 @@ export default function EscapeGame(props: Entry) {
   return <EpisodeGame key={episode} {...props} episode={episode} choose={choose} sounds={sounds} turned={seen.current} />;
 }
 
-const titles = { name: '방명록에 이름 남기기', restart: '처음부터 시작할까?', ranking: '시간 랭킹', settings: '설정' };
+const titles = { name: '방명록에 이름 남기기', restart: '처음부터 시작할까?', ranking: '시간 랭킹', settings: '소리', guide: '게임 방법' };
 
 function EpisodeGame({ account, onBack, onAccountChanged, gameTitle = '방탈출', episode, choose, sounds, turned }: Entry & {
   episode: Episode; choose: (id: Episode) => void; sounds: Sounds; turned: boolean;
@@ -90,18 +89,15 @@ function EpisodeGame({ account, onBack, onAccountChanged, gameTitle = '방탈출
     setOpening(false);
   }
   return createPortal(<section ref={root} className="eg" aria-label={gameTitle} onPointerDown={sounds.unlock} onPointerUp={sounds.unlock} onKeyDown={sounds.unlock}
-    onClickCapture={e => { if ((e.target as Element).closest('.primary-button, .secondary-button, .icon-button, .eg-tool, .eg-shelf button, .hs-choices button')) sounds.play('tap'); }}>
-    {!inside && <FrontPage episode={episode} choose={choose} gameTitle={gameTitle} guest={guest} state={state} onBack={back}
-      settings={() => open('settings')} disabled={!state && !error}>
+    onClickCapture={e => { if ((e.target as Element).closest('.primary-button, .secondary-button, .icon-button, .eg-tool, .eg-shelf button, .setting-row, .hs-choices button')) sounds.play('tap'); }}>
+    {!inside && <FrontPage episode={episode} choose={choose} gameTitle={gameTitle} state={state} onBack={back}
+      show={open} ranking={ranking} sound={sounds.prefs.music || sounds.prefs.effects ? '켜짐' : '꺼짐'} disabled={!state || opening}
+      actions={!error && <>
+        {active && <button className="secondary-button" aria-label="처음부터 시작" onClick={() => open('restart')}>처음부터</button>}
+        <button className="primary-button" disabled={!state || opening} onClick={() => active ? go(null) : begin()}>
+          {!state ? '준비 중…' : active ? '이어하기' : run ? '다시 도전' : chapter.enter}</button>
+      </>}>
       <Failure save={save} onBack={back} />
-      {!error && <div className="eg-actions">
-        <div className="eg-pair">
-          <button className="primary-button" disabled={!state || opening} onClick={() => active ? go(null) : begin()}>
-            {!state ? '준비 중…' : active ? '이어하기' : run ? '다시 도전' : chapter.enter}</button>
-          <button className="secondary-button" disabled={!state || opening} onClick={ranking}><Icon name="cup" size={25} />랭킹</button>
-        </div>
-        {active && <button className="eg-link" onClick={() => open('restart')}>처음부터 시작</button>}
-      </div>}
     </FrontPage>}
     {inside && state && <Suspense fallback={<div className="eg-checking" role="status">문을 여는 중…</div>}>
       <Play key={inside.turn} save={save} sounds={sounds} names={state.names} gameTitle={gameTitle} entry={inside.entry} shut={way?.by === 'door' && !way.open} onBack={back}
@@ -110,7 +106,7 @@ function EpisodeGame({ account, onBack, onAccountChanged, gameTitle = '방탈출
     {way?.by === 'door' && <Door key={way.turn} episode={episode} ready={fetch} sound={sounds.play} dark={() => step(way.entry)}
       open={() => setWay(now => now && { ...now, open: true })} done={() => setWay(null)} />}
     {way?.by === 'lights' && <Lights key={way.turn} done={() => setWay(null)} />}
-    {panel && state && <Modal title={titles[panel]} close={() => open(null)} busy={busy}>
+    {panel && (state || panel === 'guide' || panel === 'settings') && <Modal title={titles[panel]} close={() => open(null)} busy={busy}>
       <div className="eg-content">
         {panel === 'name' && <NameForm previous={run?.name} start={name => go({ name })} />}
         {panel === 'restart' && <>
@@ -118,7 +114,8 @@ function EpisodeGame({ account, onBack, onAccountChanged, gameTitle = '방탈출
           <button className="primary-button" onClick={() => go({ name: guest ? run?.name : undefined })}>처음부터 시작</button>
           <button className="eg-link" onClick={() => open(null)}>취소</button>
         </>}
-        {panel === 'ranking' && <Ranking episode={episode} state={state} guest={guest} />}
+        {panel === 'ranking' && state && <Ranking episode={episode} state={state} guest={guest} />}
+        {panel === 'guide' && <><Guide guest={guest} /><button className="primary-button" onClick={() => open(null)}>알겠어요</button></>}
         {panel === 'settings' && <Settings sounds={sounds} close={() => open(null)} />}
       </div>
     </Modal>}

@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Character, Coin, Segmented, Toolbar } from "../components/UI";
+import { BottomBar } from "../components/BottomBar";
 import { anim, openSheet, pop, toast, useCountUp, useMountMotion, useOnChange } from "../motion";
-import { formatDate, formatDateTime, formatTime } from "../format";
+import { formatDay, formatRecent, formatTime } from "../format";
 import { STOCK_RULES, stockInfo, tradeFee, type StockInfo } from "../../shared/stocks";
 import { isLimitDown, isLimitUp } from "../../shared/stock-engine";
 import type { Candle, MarketClock, StockDetailView, StockMarketView, StockNewsItem, StockQuote, StockTradeResponse } from "../../shared/stock-types";
 import type { StockClient } from "../stock-preview";
 import type { PendingStockOrder, StockOrderOutcome, StockOrders } from "../stock-orders";
+import { ExpandButton, useExpanded, useListMotion } from "./GameTiles";
+import "../password.css";
 import "../stock.css";
 
 const won = (n: number) => n.toLocaleString("ko-KR");
@@ -21,7 +24,13 @@ const upDown = (n: number) => (n > 0 ? "up" : n < 0 ? "down" : "");
 const changeOf = (stock: StockQuote) => ((stock.price - stock.prevClose) / stock.prevClose) * 100;
 const info = (ticker: string) => stockInfo(ticker)!;
 const LIMIT = STOCK_RULES.dailyLimit;
+const DAY = 86_400_000;
 const kstDay = (iso: string) => new Date(Date.parse(iso) + 9 * 3_600_000).toISOString().slice(0, 10);
+const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
+const WEEKDAYS = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
+/** "18시", "17시 45분". */
+const clockText = (value: string) => formatTime(value).replace(" 00분", "");
+const monthDay = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
 
 /** `again`: read once more after this many milliseconds even though no tick is due. */
 type Clocked = { market: MarketClock; serverTime: string; again?: number } | null;
@@ -48,15 +57,15 @@ function useTickPolling(load: () => Promise<Clocked>) {
 }
 
 function badge(stock: StockQuote) {
-  if (stock.status === "delisted") return { label: "상장폐지", className: "delisted" };
-  if (stock.halted) return { label: "거래 정지", className: "halted" };
-  if (stock.dayOpen !== null && isLimitUp(stock.price, stock.prevClose)) return { label: "상한가", className: "limit-up" };
-  if (stock.dayOpen !== null && isLimitDown(stock.price, stock.prevClose)) return { label: "하한가", className: "limit-down" };
-  if (stock.status === "warning") return { label: "관리종목", className: "warning" };
+  if (stock.status === "delisted") return { label: "상장폐지", className: "grey" };
+  if (stock.halted) return { label: "거래 정지", className: "grey" };
+  if (stock.dayOpen !== null && isLimitUp(stock.price, stock.prevClose)) return { label: "상한가", className: "peach" };
+  if (stock.dayOpen !== null && isLimitDown(stock.price, stock.prevClose)) return { label: "하한가", className: "sky" };
+  if (stock.status === "warning") return { label: "관리종목", className: "yellow" };
   return null;
 }
 /** A badge that pulses once with a spreading ring when it appears. */
-function Badge({ stock, big }: { stock: StockQuote; big?: boolean }) {
+function Badge({ stock }: { stock: StockQuote }) {
   const tag = badge(stock);
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -67,14 +76,14 @@ function Badge({ stock, big }: { stock: StockQuote; big?: boolean }) {
     ref.current.classList.add("ring");
   }, [tag?.label]);
   if (!tag) return null;
-  return <em ref={ref} className={`${tag.className} ${big ? "big" : ""}`}>{tag.label}</em>;
+  return <em ref={ref} className={`tab-chip ${tag.className}`}>{tag.label}</em>;
 }
-/** The company logo (public/stocks/<ticker>.webp) on its pastel circle. If the
- * image cannot load, the ticker's two letters stay visible instead. */
-export function StockBadge({ stock, size = "row", gray }: { stock: StockInfo; size?: "row" | "detail" | "small"; gray?: boolean }) {
+/** The company logo (public/stocks/<ticker>.webp). If the image cannot load,
+ * the ticker's two letters show on its pastel circle instead. */
+function StockBadge({ stock, size = "row", gray }: { stock: StockInfo; size?: "row" | "detail" | "small"; gray?: boolean }) {
   const [failed, setFailed] = useState(false);
   return (
-    <span className={`stock-badge ${size} ${gray ? "gray" : ""} ${failed ? "" : "logo"}`} style={gray ? undefined : { background: stock.tint, color: stock.ink }} aria-hidden="true">
+    <span className={`stock-badge ${size} ${gray ? "gray" : ""} ${failed ? "" : "logo"}`} style={gray || !failed ? undefined : { background: stock.tint, color: stock.ink }} aria-hidden="true">
       {failed ? stock.badge : <img src={`/stocks/${stock.ticker}.webp`} alt="" draggable={false} decoding="async" onError={() => setFailed(true)} />}
     </span>
   );
@@ -98,7 +107,7 @@ function StockRow({ stock, go }: { stock: StockQuote; go: (path: string) => void
           <strong>{company.name}</strong>
           <Badge stock={stock} />
         </span>
-        <small>{delisted ? stock.relistOn ? `${formatDate(stock.relistOn)} 재상장` : "거래 중지" : stock.held ? `${won(stock.held)}주 보유` : company.sector}</small>
+        <small>{delisted ? stock.relistOn ? `${monthDay(stock.relistOn)} 재상장` : "거래 중지" : stock.held ? `${won(stock.held)}주 보유` : company.sector}</small>
       </span>
       <span className="stock-price">
         <strong>{delisted ? "—" : won(price)}</strong>
@@ -114,49 +123,94 @@ function HoldingRow({ stock, go }: { stock: StockQuote; go: (path: string) => vo
   const delisted = stock.status === "delisted";
   const value = delisted ? 0 : stock.held * stock.price;
   const pnl = value - stock.costBasis;
-  const rate = stock.costBasis ? (pnl / stock.costBasis) * 100 : 0;
-  const average = stock.held ? Math.round(stock.costBasis / stock.held) : 0;
   return (
     <button onClick={() => go(`/stock/${stock.ticker}`)} className={`stock-row holding-row ${delisted ? "delisted" : ""}`}>
       <StockBadge stock={company} gray={delisted} />
       <span className="stock-name">
         <span><strong>{company.name}</strong><Badge stock={stock} /></span>
-        <small>{won(stock.held)}주 · 평균 {won(average)}G</small>
+        <small>{won(stock.held)}주 · 평균 {won(Math.round(stock.costBasis / stock.held))}G</small>
       </span>
       <span className="stock-price">
         <strong>{won(value)}G</strong>
-        <small className={upDown(pnl)}>{signed(pnl)}G ({percent(rate)})</small>
+        <small className={upDown(pnl)}>{signed(pnl)}G ({percent(stock.costBasis ? (pnl / stock.costBasis) * 100 : 0)})</small>
       </span>
     </button>
   );
 }
-type ListMode = "all" | "mine";
-const LIST_MODE_KEY = "yegoom3:stock-list-mode";
-function readListMode(): ListMode {
-  try { return localStorage.getItem(LIST_MODE_KEY) === "mine" ? "mine" : "all"; } catch { return "all"; }
+/** Orders of the list; the button goes round them. */
+const SORTS = [
+  { id: "up", label: "많이 오른 순", compare: (a: StockQuote, b: StockQuote) => changeOf(b) - changeOf(a) },
+  { id: "down", label: "많이 내린 순", compare: (a: StockQuote, b: StockQuote) => changeOf(a) - changeOf(b) },
+  { id: "price", label: "비싼 순", compare: (a: StockQuote, b: StockQuote) => b.price - a.price },
+  { id: "name", label: "이름 순", compare: (a: StockQuote, b: StockQuote) => info(a.ticker).name.localeCompare(info(b.ticker).name, "ko") },
+];
+/** Every stock. The delisted ones wait folded under the rest. */
+function StockList({ stocks, go }: { stocks: StockQuote[]; go: (path: string) => void }) {
+  const [sortId, setSort] = useStored("yegoom3:stock-sort", SORTS.map(entry => entry.id));
+  const [open, toggle] = useExpanded("stock-resting");
+  const index = Math.max(0, SORTS.findIndex(entry => entry.id === sortId));
+  const sort = SORTS[index]!;
+  const listed = stocks.filter(stock => stock.status !== "delisted").sort(sort.compare);
+  const resting = stocks.filter(stock => stock.status === "delisted");
+  const list = useRef<HTMLDivElement>(null);
+  useListMotion(list, listed.map(stock => stock.ticker).join());
+  return (
+    <section className="card tab-card stock-list" aria-label="종목">
+      <div className="stock-list-head"><span aria-live="polite">{sort.label}</span>
+        <button type="button" onClick={() => setSort(SORTS[(index + 1) % SORTS.length]!.id)}>정렬 바꾸기</button></div>
+      <div ref={list}>{listed.map(stock => <StockRow key={stock.ticker} stock={stock} go={go} />)}</div>
+      {resting.length > 0 && <>
+        <div id="stock-resting">{open && resting.map(stock => <StockRow key={stock.ticker} stock={stock} go={go} />)}</div>
+        <ExpandButton label={`쉬는 종목 ${resting.length}개 보기`} open={open} controls="stock-resting" onClick={toggle} />
+      </>}
+    </section>
+  );
 }
-function useListMode() {
-  const [mode, setMode] = useState<ListMode>(readListMode);
-  const change = useCallback((next: ListMode) => {
-    setMode(next);
-    try { localStorage.setItem(LIST_MODE_KEY, next); } catch { /* private mode */ }
-  }, []);
-  return [mode, change] as const;
+/** One of a few choices, remembered on this device. */
+function useStored(key: string, options: readonly string[]) {
+  const [value, setValue] = useState(() => {
+    try { return options.find(option => option === localStorage.getItem(key)) ?? options[0]!; } catch { return options[0]!; }
+  });
+  const change = useCallback((next: string) => {
+    setValue(next);
+    try { localStorage.setItem(key, next); } catch { /* private mode */ }
+  }, [key]);
+  return [value, change] as const;
 }
 
-function NewsCard({ item, go }: { item: StockNewsItem; go?: (path: string) => void }) {
+/** What the headline is, when it is not plain news. */
+function newsLabel({ kind, headline }: StockNewsItem) {
+  if (kind === "rumor") return <span className="rumor-label">[찌라시] </span>;
+  if (kind === "confirm" || kind === "denied") return <span className="rumor-label">[찌라시 {kind === "confirm" ? "확인" : "부인"}] </span>;
+  const limit = kind === "limit_up" ? "상한가" : kind === "limit_down" ? "하한가" : null;
+  // Many of these headlines say it themselves.
+  if (limit && !headline.includes(limit)) return <span className={kind === "limit_up" ? "up" : "down"}>[{limit}] </span>;
+  if (kind === "whale") return <span className="whale-label">[큰손] </span>;
+  return null;
+}
+const MARKET_NEWS: Partial<Record<StockNewsItem["kind"], string>> = { close: "오늘의 시황", weekly: "주간 실적" };
+/** One article. The headline opens its text; with `preview` two lines of the
+ * text show before that. The company's name leads to its page. */
+function NewsRow({ item, go, preview = false, grouped = false }: {
+  item: StockNewsItem; go?: (path: string) => void; preview?: boolean;
+  /** Listed under its day, so the hour is enough. */
+  grouped?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
   const company = item.ticker ? info(item.ticker) : null;
+  const today = kstDay(item.publishAt) === kstDay(new Date().toISOString());
   return (
     <article className={`stock-news-item ${item.kind}`}>
       <header>
-        {company && (go
-          ? <button className="news-stock" onClick={() => go(`/stock/${company.ticker}`)}><StockBadge stock={company} size="small" />{company.name}</button>
-          : <span className="news-stock"><StockBadge stock={company} size="small" />{company.name}</span>)}
-        <time dateTime={item.publishAt}>{kstDay(item.publishAt) === kstDay(new Date().toISOString()) ? formatTime(item.publishAt) : formatDateTime(item.publishAt).slice(6)}</time>
+        {company ? go
+          ? <button type="button" className="news-stock" onClick={() => go(`/stock/${company.ticker}`)}><StockBadge stock={company} size="small" /><span>{company.name}</span></button>
+          : <span className="news-stock"><StockBadge stock={company} size="small" /><span>{company.name}</span></span>
+          : <span className="news-stock">{MARKET_NEWS[item.kind] ?? "주식 시장"}</span>}
+        <time dateTime={item.publishAt}>{grouped || today ? clockText(item.publishAt) : formatRecent(item.publishAt).replace(" 00분", "")}</time>
         {item.effectBp !== null && item.effectBp !== 0 && <b className={upDown(item.effectBp)}>{percent(item.effectBp / 100)}</b>}
       </header>
-      <h3>{item.kind === "rumor" && <span className="rumor-label">[찌라시] </span>}{(item.kind === "confirm" || item.kind === "denied") && <span className="rumor-label">[찌라시 {item.kind === "confirm" ? "확인" : "부인"}] </span>}{(item.kind === "limit_up" || item.kind === "limit_down") && <span className={item.kind === "limit_up" ? "up" : "down"}>[{item.kind === "limit_up" ? "상한가" : "하한가"}] </span>}{item.kind === "whale" && <span className="whale-label">[큰손] </span>}{item.headline}</h3>
-      <p>{item.body}</p>
+      <h3><button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{newsLabel(item)}{item.headline}</button></h3>
+      {(preview || open) && <p className={open ? "open" : undefined}>{item.body}</p>}
     </article>
   );
 }
@@ -174,16 +228,24 @@ function holdingsTotal(stocks: StockQuote[]) {
 const CLOSING_WAIT = { every: 30_000, until: 15 * 60_000 };
 function awaitingClosingArticle(view: StockMarketView, serverTime: string): boolean {
   const { market } = view;
-  const day = new Date(`${market.date}T00:00:00Z`).getUTCDay();
+  const day = weekday(market.date);
   const sinceClose = Date.parse(serverTime) - Date.parse(market.closesAt);
   return !market.open && !market.holiday && day !== 0 && day !== 6 && sinceClose >= 0 && sinceClose < CLOSING_WAIT.until
     && view.closing?.summary?.publishAt !== market.closesAt;
 }
 function closedLabel(market: MarketClock, serverTime: string) {
   if (market.holiday) return `휴장 · ${market.holiday}`;
-  const day = new Date(`${market.date}T00:00:00Z`).getUTCDay();
-  if (day === 0 || day === 6) return "주말 휴장";
+  if (weekday(market.date) % 6 === 0) return "주말 휴장";
   return Date.parse(serverTime) < Date.parse(market.opensAt) ? "개장 전" : "장 마감";
+}
+
+/** "내일 09시에 열려요", "월요일 09시에 열려요". */
+function openingText(market: MarketClock, serverTime: string) {
+  if (!market.nextTickAt) return `평일 ${clockText("09:00")}에 열려요`;
+  const date = kstDay(market.nextTickAt);
+  const ahead = Math.round((Date.parse(date) - Date.parse(kstDay(serverTime))) / DAY);
+  const day = ahead <= 0 ? "오늘" : ahead === 1 ? "내일" : ahead < 7 ? WEEKDAYS[weekday(date)] : monthDay(date);
+  return `${day} ${clockText(market.nextTickAt)}에 열려요`;
 }
 
 /** Toasts for articles published while the screen is open. */
@@ -319,115 +381,80 @@ export function StockMarket({ client, orders, account, gold, onBack, go, onTrade
     void load();
   });
   const pendingNotice = order.pending && <PendingOrderNotice order={order.pending} checking={order.checking} notice={order.notice} onRecheck={() => void order.recheck()} />;
-  const [mode, setMode] = useListMode();
+  const [mode, setMode] = useStored("yegoom3:stock-list-mode", ["all", "mine"]);
   const totals = holdingsTotal(view?.stocks ?? []);
   const value = useCountUp(totals.value);
   if (!view) {
     return (
-      <div className="stock">
-        <div className="stock-hero"><Toolbar title="주식 시장" onBack={onBack} gold={gold} /></div>
-        <div className="screen-body stack">
+      <div className="stock page" data-tone="lavender">
+        <Toolbar title="주식 시장" onBack={onBack} gold={gold} />
+        <div className="page-body">
           {pendingNotice}
-          <p className="stock-loading" role={error ? "alert" : "status"}>{error || "시장을 불러오는 중…"}</p>
+          <p className="list-empty" role={error ? "alert" : "status"}>{error || "시장을 불러오는 중…"}</p>
           {error && <button className="secondary-button" onClick={() => void load()}>다시 시도</button>}
         </div>
       </div>
     );
   }
-  const { market } = view;
+  const { market, closing } = view;
   const pnl = totals.value - totals.cost;
   const dayChange = view.stocks.reduce((sum, stock) => sum + (stock.status === "delisted" || stock.dayOpen === null ? 0 : stock.held * (stock.price - stock.prevClose)), 0);
-  const newsCard = (
-    <section className="card stock-news">
-      <div className="card-head">
-        <h2>최근 뉴스</h2>
-        <button className="text-button" onClick={() => go("/stock/news")}>뉴스 전체 보기</button>
-      </div>
-      {view.news.length ? view.news.map((item) => <NewsCard key={item.id} item={item} go={go} />) : <p className="empty">아직 뉴스가 없어요.</p>}
-    </section>
-  );
+  const tradedToday = !market.holiday && weekday(market.date) % 6 !== 0 && Date.parse(view.serverTime) >= Date.parse(market.opensAt);
   const mine = view.stocks.filter((stock) => stock.held > 0);
-  const toggle = (
-    <Segmented label="종목 보기" value={mode}
-      options={[{ value: "all", label: "전체 종목" }, { value: "mine", label: `내 주식${mine.length ? ` ${mine.length}` : ""}` }]}
-      onChange={(next) => setMode(next as ListMode)} />
-  );
-  const list = mode === "mine" ? (
-    <section className="card stock-list mine" aria-label="내 주식">
-      {mine.length ? <>
-        <div className="holding-summary">
-          <span>평가금액 <strong>{won(totals.value)}G</strong></span>
-          <span>수익률 <strong className={upDown(pnl)}>{percent(totals.cost ? (pnl / totals.cost) * 100 : 0)}</strong></span>
-        </div>
-        {mine.map((stock) => <HoldingRow key={stock.ticker} stock={stock} go={go} />)}
-      </> : <p className="empty">아직 가진 주식이 없어요. 전체 종목에서 골라 보세요.</p>}
-    </section>
-  ) : (
-    <section className="card stock-list" aria-label="종목">
-      {view.stocks.map((stock) => <StockRow key={stock.ticker} stock={stock} go={go} />)}
-    </section>
-  );
-  if (!market.open) {
-    return (
-      <div className="stock closed">
-        <div className="stock-hero closed">
-          <Toolbar title="주식 시장" onBack={onBack} gold={view.gold} />
-          <div className="closed-moon"><Character artKey="moon" className="bob-slow" /></div>
-          <div className="closed-copy">
-            <h2>{closedLabel(market, view.serverTime)}</h2>
-            <p>{market.nextTickAt ? `${formatDateTime(market.nextTickAt)} 개장` : `평일 ${formatTime("09:00")} 개장`}</p>
-          </div>
-        </div>
-        <div className="screen-body stack">
-          {pendingNotice}
-          {view.closing?.summary && (
-            <section className="card stock-closing">
-              <span className="closing-label">오늘의 시황</span>
-              <h3>{view.closing.summary.headline}</h3>
-              <p>{view.closing.summary.body}</p>
-              {view.closing.comment && <p className="closing-comment">{view.closing.comment.body}</p>}
-            </section>
-          )}
-          <section className="card stock-summary">
-            <div><span>내 주식</span><strong>{won(totals.value)}G</strong></div>
-            <div><span>평가손익</span><strong className={upDown(pnl)}>{totals.count ? `${signed(pnl)}G` : "—"}</strong></div>
-            <div><span>마지막 거래일 변동</span><strong className={upDown(dayChange)}>{totals.count ? `${signed(dayChange)}G` : "—"}</strong></div>
-          </section>
-          {view.closing?.weekly && (
-            <section className="card stock-closing weekly">
-              <span className="closing-label">주간 실적</span>
-              <h3>{view.closing.weekly.headline}</h3>
-              <p>{view.closing.weekly.body}</p>
-            </section>
-          )}
-          {toggle}
-          {list}
-          {newsCard}
-        </div>
-      </div>
-    );
-  }
   return (
-    <div className="stock">
-      <div className="stock-hero">
-        <Toolbar title="주식 시장" onBack={onBack} gold={view.gold} />
-        <div className="hero-number">
-          <div className="hero-number-top">
-            <span>내 주식</span>
-            <span className="market-pill"><i />장 열림 · {formatTime(market.closesAt)} 마감</span>
-          </div>
-          <p><strong>{won(value)}</strong><span>G</span></p>
-          <b className={upDown(pnl)}>{signed(pnl)}G ({percent(totals.cost ? (pnl / totals.cost) * 100 : 0)})</b>
-        </div>
-      </div>
-      <div className="screen-body stack">
+    <div className="stock page" data-tone={market.open ? "mint" : "lavender"}>
+      <Toolbar title="주식 시장" onBack={onBack} gold={view.gold} />
+      <div className="page-body">
         {error && <p className="form-message error" role="alert">{error}</p>}
         {pendingNotice}
-        {toggle}
-        {list}
-        {newsCard}
+        <section className="card tab-card stock-mine" aria-label="보유 요약">
+          <div className="stock-mine-value"><span>내 주식</span><p><strong>{won(value)}</strong><small>G</small></p></div>
+          <Character artKey={market.open ? "axolotl" : "moon"} className="bob-slow" />
+          <dl>
+            <div><dt>평가손익</dt><dd className={upDown(pnl)}>{totals.count ? `${signed(pnl)}G` : "—"}</dd></div>
+            <div><dt>{tradedToday ? "오늘" : "지난 거래일"}</dt><dd className={upDown(dayChange)}>{totals.count ? `${signed(dayChange)}G` : "—"}</dd></div>
+          </dl>
+        </section>
+        <div className={`market-strip${market.open ? " open" : ""}`}>
+          <strong>{market.open ? <><i aria-hidden="true" />장 열림 · {clockText(market.closesAt)}에 닫아요</> : `${closedLabel(market, view.serverTime)} · ${openingText(market, view.serverTime)}`}</strong>
+          <span>{clockText(market.opensAt)}~{clockText(market.closesAt)}</span>
+        </div>
+        {(closing?.summary || closing?.weekly) && (
+          <section className="card tab-card stock-closing" aria-label="시황">
+            {closing.summary && <ClosingArticle label="오늘의 시황" item={closing.summary} comment={closing.comment?.body} />}
+            {closing.weekly && <ClosingArticle label="주간 실적" item={closing.weekly} />}
+          </section>
+        )}
+        <Segmented label="종목 보기" value={mode}
+          options={[{ value: "all", label: "전체 종목" }, { value: "mine", label: `내 주식${mine.length ? ` ${mine.length}` : ""}` }]}
+          onChange={setMode} />
+        {mode === "all" ? <StockList stocks={view.stocks} go={go} /> : (
+          <section className="card tab-card stock-list" aria-label="내 주식">
+            {mine.length ? <>
+              <div className="stock-list-head"><span>{mine.length}종목</span><span>수익률 <b className={upDown(pnl)}>{percent(totals.cost ? (pnl / totals.cost) * 100 : 0)}</b></span></div>
+              {mine.map((stock) => <HoldingRow key={stock.ticker} stock={stock} go={go} />)}
+            </> : <p className="list-empty">아직 가진 주식이 없어요.<br />전체 종목에서 골라 보세요.</p>}
+          </section>
+        )}
+        <section className="card tab-card stock-news" aria-label="최근 뉴스">
+          <div className="tab-card-head"><h2>최근 뉴스</h2><button type="button" onClick={() => go("/stock/news")}>전체 보기</button></div>
+          {view.news.length ? view.news.slice(0, 3).map((item) => <NewsRow key={item.id} item={item} go={go} />) : <p className="list-empty">아직 뉴스가 없어요.</p>}
+        </section>
       </div>
     </div>
+  );
+}
+/** The day's (or week's) wrap-up: its headline, and the text once opened. The
+ * line written for this player shows right away. */
+function ClosingArticle({ label, item, comment }: { label: string; item: StockNewsItem; comment?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <article>
+      <span className={`tab-chip ${item.kind === "weekly" ? "yellow" : "lavender"}`}>{label}</span>
+      <h3><button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{item.headline}</button></h3>
+      {open && <p>{item.body}</p>}
+      {comment && <p className="closing-comment">{comment}</p>}
+    </article>
   );
 }
 
@@ -454,7 +481,8 @@ function Chart({ detail, range }: { detail: StockDetailView; range: Range }) {
   const path = line(all, 330, 150, low, high, slots);
   const y = (v: number) => 150 - ((v - low) / (high - low || 1)) * 150;
   const lastX = slots > 1 ? ((all.length - 1) / (slots - 1)) * 330 : 330;
-  const color = all[all.length - 1]! >= base ? "#F47C66" : "#5FA3D6";
+  const rising = all[all.length - 1]! >= base;
+  const color = rising ? "#F47C66" : "#5AA7DB";
   const svg = useMountMotion<SVGSVGElement>((el) => {
     anim(el.querySelector(".chart-line"), [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { dur: 900, ease: "inOut" });
     anim(el.querySelector(".chart-area"), [{ opacity: 0 }, { opacity: 1 }], { dur: 500, delay: 400 });
@@ -462,60 +490,110 @@ function Chart({ detail, range }: { detail: StockDetailView; range: Range }) {
   const label = { day: "하루", week: "최근 1주", month: "최근 1개월" }[range];
   return (
     <svg ref={svg} viewBox="0 0 334 150" role="img" aria-label={`${label} ${company.name} 가격 흐름`}>
-      <defs>
-        <linearGradient id="chart-fill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={color} stopOpacity=".28" />
-          <stop offset="1" stopColor={color} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      {limits.map((value, i) => <path key={i} d={`M0 ${y(value).toFixed(1)}H334`} stroke={i ? "#C6E2F6" : "#FFD2C8"} strokeWidth="1.5" strokeDasharray="4 5" />)}
-      {day && <path d={`M0 ${y(stock.prevClose).toFixed(1)}H334`} stroke="#E6DFE8" strokeWidth="1" />}
-      {all.length > 1 && <path className="chart-area" d={`${path} L${lastX.toFixed(1)} 150 L0 150 Z`} fill="url(#chart-fill)" />}
+      {limits.map((value, i) => <path key={i} d={`M0 ${y(value).toFixed(1)}H334`} stroke={i ? "#D5E8F7" : "#FBDDD5"} strokeWidth="1.5" strokeDasharray="4 5" />)}
+      {day && <path d={`M0 ${y(stock.prevClose).toFixed(1)}H334`} stroke="#EDE7E1" strokeWidth="1" />}
+      {all.length > 1 && <path className="chart-area" d={`${path} L${lastX.toFixed(1)} 150 L0 150 Z`} fill={rising ? "#FFE9E3" : "#DFF0FB"} />}
       <path className="chart-line" d={path} pathLength={1} strokeDasharray="1" fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
       <circle className="chart-end" cx={lastX} cy={y(all[all.length - 1]!)} r="5" fill={color} stroke="#fff" strokeWidth="2.5" />
     </svg>
   );
 }
+/** Hours along the trading day, each where the price line has it. */
+const HOURS = [9, 11, 13, 15, 18];
 function ChartCard({ detail }: { detail: StockDetailView }) {
   const [range, setRange] = useState<Range>("day");
   const candles = detail.daily.slice(range === "week" ? -5 : -22);
-  const md = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
-  const axis = range === "day" ? ["09:00", "11:00", "13:00", "15:00", "18:00"].map(formatTime)
-    : candles.length ? [md(candles[0]!.date), md(candles[candles.length - 1]!.date)] : [];
+  const axis = range === "day" ? HOURS.map(hour => ({ label: `${String(hour).padStart(2, "0")}시`, at: (hour - 9) / 9 }))
+    : candles.length ? [{ label: monthDay(candles[0]!.date), at: 0 }, { label: monthDay(candles[candles.length - 1]!.date), at: 1 }] : [];
   return (
-    <section className="card chart-card">
+    <section className="card tab-card stack-card chart-card">
       <Segmented label="차트 기간" options={[{ value: "day", label: "1일" }, { value: "week", label: "1주" }, { value: "month", label: "1개월" }]} value={range} onChange={setRange} />
       <Chart key={range} detail={detail} range={range} />
-      <div className="chart-axis">{axis.map((label, i) => <span key={i}>{label}</span>)}</div>
+      <div className="chart-axis">{axis.map(({ label, at }) => <span key={at} style={{ left: `${at * 100}%`, translate: `${at * -100}%` }}>{label}</span>)}</div>
     </section>
   );
 }
 
-function ConfirmSheet({ stock, side, qty, onCancel, onConfirm, busy }: {
-  stock: StockQuote; side: "buy" | "sell"; qty: number; onCancel: () => void; onConfirm: () => void; busy: boolean;
+const orderCost = (price: number, quantity: number) => price * quantity + tradeFee(price * quantity);
+/** How many this player can buy or sell in one order: at least 1, so that a
+ * price they cannot pay still shows. */
+function orderLimit(stock: StockQuote, side: "buy" | "sell", gold: number) {
+  if (side === "sell") return Math.max(1, Math.min(STOCK_RULES.maxOrder, stock.held));
+  let max = Math.min(STOCK_RULES.maxOrder, STOCK_RULES.maxHolding - stock.held, Math.floor(gold / (stock.price * (1 + STOCK_RULES.fee))));
+  // The fee is rounded up to whole gold.
+  while (max > 1 && orderCost(stock.price, max) > gold) max--;
+  return Math.max(1, max);
+}
+/** Buying and selling happen in this sheet: how many, what it comes to, and the
+ * button that places the order. */
+function TradeSheet({ stock, side, gold, busy, blocked, onClose, onTrade }: {
+  stock: StockQuote; side: "buy" | "sell"; gold: number; busy: boolean; blocked: string | null; onClose: () => void; onTrade: (quantity: number) => void;
 }) {
   const sheet = useRef<HTMLDialogElement>(null);
-  useEffect(() => { if (sheet.current) return openSheet(sheet.current); }, []);
-  const company = info(stock.ticker);
-  const amount = stock.price * qty;
+  useEffect(() => openSheet(sheet.current!), []);
+  const [qty, setQty] = useState(1);
+  const [direction, setDirection] = useState(0);
+  const buying = side === "buy";
+  const max = orderLimit(stock, side, gold);
+  const quantity = Math.min(qty, max);
+  const amount = quantity * stock.price;
   const fee = tradeFee(amount);
+  const total = buying ? amount + fee : Math.max(0, amount - fee);
+  const set = (next: number) => { const to = Math.min(max, Math.max(1, next)); setDirection(Math.sign(to - quantity)); setQty(to); };
+  const reason = blocked ?? (!buying && !stock.held ? "보유한 주식이 없어요"
+    : buying && stock.held >= STOCK_RULES.maxHolding ? `${STOCK_RULES.maxHolding}주까지 가질 수 있어요`
+      : buying && gold < total ? "골드가 부족해요" : null);
+  const close = () => { if (!busy) onClose(); };
+  const title = `${info(stock.ticker).name} ${buying ? "사기" : "팔기"}`;
   return (
-    <dialog className="kuji-modal" ref={sheet} aria-label="거래 확인" onCancel={(event) => { event.preventDefault(); onCancel(); }} onClick={(event) => { if (event.target === event.currentTarget) onCancel(); }}>
-      <div className="kuji-sheet trade-sheet">
-        <StockBadge stock={company} size="detail" />
-        <strong>{company.name} {won(qty)}주 {side === "buy" ? "사기" : "팔기"}</strong>
-        <dl className="trade-receipt">
-          <div><dt>{won(stock.price)}G × {won(qty)}주</dt><dd>{won(amount)}G</dd></div>
-          <div><dt>수수료 1%</dt><dd>{side === "buy" ? "+" : "−"}{won(fee)}G</dd></div>
-          <div className="total"><dt>{side === "buy" ? "내는 골드" : "받는 골드"}</dt><dd>{won(side === "buy" ? amount + fee : Math.max(0, amount - fee))}G</dd></div>
-        </dl>
-        <p className="trade-note">주문하는 순간의 서버 가격으로 체결돼요.</p>
-        <div className="sheet-actions">
-          <button className="secondary-button cancel-button" onClick={onCancel} disabled={busy}>취소</button>
-          <button className={`primary-button ${side === "sell" ? "sell" : ""}`} onClick={onConfirm} disabled={busy}>{busy ? "주문 중…" : "확인"}</button>
+    <dialog className="password-dialog trade-dialog" ref={sheet} aria-label={title} aria-busy={busy}
+      onCancel={(event) => { event.preventDefault(); close(); }} onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
+      <div className="trade-sheet">
+        <button type="button" className="sheet-handle" aria-label="닫기" disabled={busy} onClick={close}><i /></button>
+        <div className="trade-title"><h2>{title}</h2><span>보유 {won(stock.held)}주</span></div>
+        <div className="qty">
+          <button type="button" aria-label="수량 줄이기" disabled={busy || quantity <= 1} onClick={() => set(quantity - 1)}>−</button>
+          <output aria-label="수량"><strong key={quantity} className={direction > 0 ? "slide-up" : direction < 0 ? "slide-down" : ""}>{won(quantity)}주</strong></output>
+          <button type="button" aria-label="수량 늘리기" disabled={busy || quantity >= max} onClick={() => set(quantity + 1)}>+</button>
         </div>
+        <div className="qty-quick" role="group" aria-label="빠른 수량">
+          <button type="button" disabled={busy} onClick={() => set(1)}>1주</button>
+          <button type="button" disabled={busy || max < 10} onClick={() => set(10)}>10주</button>
+          <button type="button" disabled={busy || max < 2} onClick={() => set(Math.floor(max / 2))}>절반</button>
+          <button type="button" disabled={busy} onClick={() => set(max)}>최대 {won(max)}주</button>
+        </div>
+        <dl className="trade-receipt">
+          <div><dt>주식 값</dt><dd>{won(amount)}G</dd></div>
+          <div><dt>수수료 {STOCK_RULES.fee * 100}%</dt><dd>{buying ? "" : "−"}{won(fee)}G</dd></div>
+          {!(buying && gold < total) && <div><dt>{buying ? "사고 나면" : "팔고 나면"}</dt><dd>{buying ? `${won(gold - total)}G 남아요` : `${won(gold + total)}G가 돼요`}</dd></div>}
+        </dl>
+        <button type="button" className="primary-button" disabled={busy || !!reason} onClick={() => onTrade(quantity)}>
+          {busy ? "주문 중…" : reason ?? (buying ? `${won(total)}G로 ${won(quantity)}주 사기` : `${won(total)}G 받고 ${won(quantity)}주 팔기`)}
+        </button>
       </div>
     </dialog>
+  );
+}
+/** The company in three lines, and the rest on request. */
+function CompanyIntro({ company, note }: { company: StockInfo; note: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="card tab-card stock-intro">
+      <div className="tab-card-head"><h2>어떤 회사예요?</h2><span>{note}</span></div>
+      <p className={open ? undefined : "clamp"} id="stock-intro">{company.intro}</p>
+      <button type="button" aria-expanded={open} aria-controls="stock-intro" onClick={() => setOpen(!open)}>{open ? "접기" : "더 읽기"}</button>
+    </section>
+  );
+}
+const SHOWN_NEWS = 3;
+function CompanyNews({ ticker, news }: { ticker: string; news: StockNewsItem[] }) {
+  const [open, toggle] = useExpanded(`stock-news:${ticker}`);
+  return (
+    <section className="card tab-card stock-news" aria-label="이 회사 뉴스">
+      <div className="tab-card-head"><h2>이 회사 뉴스</h2></div>
+      <div id="company-news">{news.length ? (open ? news : news.slice(0, SHOWN_NEWS)).map((item) => <NewsRow key={item.id} item={item} />) : <p className="list-empty">아직 뉴스가 없어요.</p>}</div>
+      {news.length > SHOWN_NEWS && <ExpandButton label={`뉴스 ${news.length - SHOWN_NEWS}개 더 펼치기`} open={open} controls="company-news" onClick={toggle} />}
+    </section>
   );
 }
 
@@ -525,10 +603,7 @@ export function StockDetail({ client, orders, account, ticker, onBack, onTraded,
 }) {
   const [detail, setDetail] = useState<StockDetailView | null>(null);
   const [error, setError] = useState("");
-  const [side, setSide] = useState<"buy" | "sell">("buy");
-  const [qty, setQty] = useState(1);
-  const [qtyDir, setQtyDir] = useState(0);
-  const [confirm, setConfirm] = useState(false);
+  const [side, setSide] = useState<"buy" | "sell" | null>(null);
   const [busy, setBusy] = useState(false);
   const announce = useNewsToasts();
   const load = useCallback(async (): Promise<Clocked> => {
@@ -560,146 +635,132 @@ export function StockDetail({ client, orders, account, ticker, onBack, onTraded,
     void load();
   });
   const company = stockInfo(ticker);
-  if (!company) return <div className="stock"><Toolbar title="주식 시장" onBack={onBack} /><p className="stock-loading" role="alert">없는 종목이에요.</p></div>;
+  if (!company) return <div className="stock page"><Toolbar title="주식 시장" onBack={onBack} /><p className="list-empty" role="alert">없는 종목이에요.</p></div>;
+  const pendingNotice = order.pending && !busy && <PendingOrderNotice order={order.pending} checking={order.checking} notice={order.notice} onRecheck={() => void order.recheck()} />;
   if (!detail) {
     return (
-      <div className="stock">
+      <div className="stock page" data-tone="sky">
         <Toolbar title={company.name} onBack={onBack} />
-        <div className="screen-body stack">
-          {order.pending && <PendingOrderNotice order={order.pending} checking={order.checking} notice={order.notice} onRecheck={() => void order.recheck()} />}
-          <p className="stock-loading" role={error ? "alert" : "status"}>{error || "불러오는 중…"}</p>
+        <div className="page-body">
+          {pendingNotice}
+          <p className="list-empty" role={error ? "alert" : "status"}>{error || "불러오는 중…"}</p>
           {error && <button className="secondary-button" onClick={() => void load()}>다시 시도</button>}
         </div>
       </div>
     );
   }
   const { stock, market } = detail;
-  const newsList = (
-    <section className="card stock-news">
-      <div className="card-head"><h2>{company.name} 뉴스</h2></div>
-      {detail.news.length ? detail.news.map((item) => <NewsCard key={item.id} item={item} />) : <p className="empty">아직 뉴스가 없어요.</p>}
-    </section>
-  );
   if (stock.status === "delisted") {
     const lost = detail.trades.find((trade) => trade.side === "delist");
     return (
-      <div className="stock delisted-page">
+      <div className="stock page delisted-page">
         <Toolbar title={company.name} onBack={onBack} gold={detail.gold} />
-        <div className="detail-head">
-          <div>
-            <Badge stock={stock} big />
-            <p className="muted-number"><strong>0</strong><span>G</span></p>
-            <small>{stock.delistedOn ? `${formatDate(stock.delistedOn)} 상장폐지` : "상장폐지"} · 마지막 {won(stock.price)}G</small>
+        <div className="page-body">
+          <div className="page-hero stock-hero">
+            <div className="page-hero-text">
+              <span>{company.sector}</span>
+              <p className="gone"><strong>0</strong><small>G</small></p>
+              <span className="detail-change"><Badge stock={stock} />{stock.delistedOn ? `${monthDay(stock.delistedOn)} · ` : ""}마지막 {won(stock.price)}G</span>
+            </div>
+            <StockBadge stock={company} size="detail" gray />
           </div>
-          <StockBadge stock={company} size="detail" gray />
-        </div>
-        <div className="screen-body stack">
-          {order.pending && <PendingOrderNotice order={order.pending} checking={order.checking} notice={order.notice} onRecheck={() => void order.recheck()} />}
+          {pendingNotice}
           {lost && (
-            <section className="card loss-card">
-              <div><span>보유했던 {won(lost.quantity)}주</span><strong>−{won(lost.costBasis)}G</strong></div>
-              <span>평균 {won(Math.round(lost.costBasis / lost.quantity))}G</span>
+            <section className="card tab-card holding" aria-label="잃은 주식">
+              <div><span>보유</span><strong>{won(lost.quantity)}주</strong></div>
+              <div><span>평균가</span><strong>{won(Math.round(lost.costBasis / lost.quantity))}G</strong></div>
+              <div><span>잃은 골드</span><strong className="down">−{won(lost.costBasis)}G</strong></div>
             </section>
           )}
-          <section className="card stock-intro">
-            <p>{stock.relistOn ? `${formatDate(stock.relistOn)} ${formatTime("09:00")}에 상장가 ${won(company.listingPrice)}G로 다시 상장해요.` : company.intro}</p>
-          </section>
-          {newsList}
+          {stock.relistOn && <p className="stock-warning" role="note">{monthDay(stock.relistOn)} {clockText("09:00")}에 상장가 {won(company.listingPrice)}G로 다시 상장해요.</p>}
+          <CompanyIntro company={company} note={`상장가 ${won(company.listingPrice)}G`} />
+          <CompanyNews ticker={ticker} news={detail.news} />
         </div>
-        <div className="game-actions"><button className="primary-button" disabled>거래할 수 없어요</button></div>
+        <BottomBar label="주식 거래"><button type="button" className="primary-button" disabled>거래할 수 없어요</button></BottomBar>
       </div>
     );
   }
   const change = changeOf(stock);
-  const perShare = stock.price * (1 + STOCK_RULES.fee);
-  const maxBuy = Math.max(1, Math.min(STOCK_RULES.maxOrder, STOCK_RULES.maxHolding - stock.held, Math.floor(detail.gold / perShare)));
-  const max = side === "buy" ? maxBuy : Math.max(1, Math.min(STOCK_RULES.maxOrder, stock.held));
-  const quantity = Math.min(qty, max);
-  const amount = quantity * stock.price;
-  const fee = tradeFee(amount);
-  const set = (next: number, dir = 0) => { setQtyDir(dir); setQty(Math.min(max, Math.max(1, next))); };
   // No second order while the first one's result is unknown.
   const awaiting = order.pending && !busy ? "이전 주문 결과를 먼저 확인해 주세요" : null;
   const blocked = !detail.canTrade ? "운영자는 거래할 수 없어요"
     : awaiting ?? detail.tradeBlock ?? (!market.open ? closedLabel(market, detail.serverTime) : stock.halted ? "거래 정지 · 겨울 근무 중" : null);
-  const cannotSell = side === "sell" && !stock.held;
-  const full = side === "buy" && stock.held >= STOCK_RULES.maxHolding;
-  const poor = side === "buy" && detail.gold < amount + fee;
-  const submit = async () => {
-    if (busy || order.pending) return;
+  const submit = async (quantity: number) => {
+    if (busy || order.pending || !side) return;
     setBusy(true);
     // The order id and its whole input are saved before the request leaves. If
     // the answer is lost, the same order is asked again; a new id is only made
     // once this one has been answered.
-    const outcome = await order.submit({ requestId: crypto.randomUUID(), ticker: stock.ticker, side, quantity, expectedVersion: stock.version });
+    await order.submit({ requestId: crypto.randomUUID(), ticker: stock.ticker, side, quantity, expectedVersion: stock.version });
     setBusy(false);
-    setConfirm(false);
-    if (outcome?.status === "filled") setQty(1);
+    setSide(null);
   };
-  const avg = stock.held ? Math.round(stock.costBasis / stock.held) : 0;
   const pnl = stock.held * stock.price - stock.costBasis;
   return (
-    <div className="stock">
+    <div className="stock page" data-tone="sky">
       <Toolbar title={company.name} onBack={onBack} right={<span className="gold"><Coin /><QuoteAmount value={detail.gold} /><span className="sr-only"> 골드</span></span>} />
-      <div className="detail-head">
-        <div>
-          <p><strong><QuoteAmount value={stock.price} ms={320} /></strong><span>G</span></p>
-          <span className="detail-change">
-            <b className={upDown(change)}>{signed(stock.price - stock.prevClose)} ({percent(change)})</b>
-            <Badge stock={stock} />
-          </span>
+      <div className="page-body">
+        <div className="page-hero stock-hero">
+          <div className="page-hero-text">
+            <span>{company.sector}</span>
+            <p><strong><QuoteAmount value={stock.price} ms={320} /></strong><small>G</small></p>
+            <span className="detail-change">
+              <b className={upDown(change)}>{signed(stock.price - stock.prevClose)} ({percent(change)})</b>
+              <Badge stock={stock} />
+            </span>
+          </div>
+          <StockBadge stock={company} size="detail" />
         </div>
-        <StockBadge stock={company} size="detail" />
-      </div>
-      <div className="screen-body stack">
-        {order.pending && !busy && <PendingOrderNotice order={order.pending} checking={order.checking} notice={order.notice} onRecheck={() => void order.recheck()} />}
+        {pendingNotice}
         {stock.status === "warning" && <p className="stock-warning" role="note">관리종목이에요. 다음 종가도 {won(Math.ceil(company.listingPrice * STOCK_RULES.delistRatio))}G 아래면 상장폐지돼요.</p>}
         <ChartCard detail={detail} />
-        <section className="card holding">
+        <section className="card tab-card holding" aria-label="내 보유">
           <div><span>보유</span><strong>{won(stock.held)}주</strong></div>
-          <div><span>평균가</span><strong>{stock.held ? won(avg) : "—"}</strong></div>
-          <div><span>평가손익</span><strong className={stock.held ? upDown(pnl) : ""}>{stock.held ? signed(pnl) : "—"}</strong></div>
+          <div><span>평균가</span><strong>{stock.held ? `${won(Math.round(stock.costBasis / stock.held))}G` : "—"}</strong></div>
+          <div><span>평가손익</span><strong className={stock.held ? upDown(pnl) : ""}>{stock.held ? `${signed(pnl)}G` : "—"}</strong></div>
         </section>
-        <section className="card trade">
-          <Segmented label="거래 종류" options={[{ value: "buy", label: "사기" }, { value: "sell", label: "팔기" }]}
-            colors={{ buy: "#E0644E", sell: "#3B87BF" }} value={side}
-            onChange={(value) => { setSide(value); setQty(1); setQtyDir(0); }} />
-          <div className="qty">
-            <button aria-label="수량 줄이기" onClick={() => set(quantity - 1, -1)}>−</button>
-            <div>
-              <strong key={quantity} className={qtyDir > 0 ? "slide-up" : qtyDir < 0 ? "slide-down" : ""}>{won(quantity)}주</strong>
-              <span>{won(amount)}G · 수수료 {won(fee)}G</span>
-            </div>
-            <button aria-label="수량 늘리기" onClick={() => set(quantity + 1, 1)}>+</button>
-          </div>
-          <div className="qty-quick" role="group" aria-label="빠른 수량">
-            <button onClick={() => set(1, -1)}>1주</button>
-            <button onClick={() => set(10, 1)}>10주</button>
-            <button onClick={() => set(max, 1)}>최대</button>
-          </div>
-          <p className="trade-total">{side === "buy" ? "내는 골드" : "받는 골드"} <b>{won(side === "buy" ? amount + fee : Math.max(0, amount - fee))}G</b></p>
-        </section>
-        <section className="card stock-intro">
-          <div className="card-head"><h2>{company.sector}</h2><span>상장가 {won(company.listingPrice)}G</span></div>
-          <p>{company.intro}</p>
-        </section>
-        {newsList}
+        <CompanyIntro company={company} note={`상장가 ${won(company.listingPrice)}G`} />
+        <CompanyNews ticker={ticker} news={detail.news} />
       </div>
-      <div className="game-actions">
-        <button className={`primary-button ${side === "sell" ? "sell" : ""}`} disabled={!!blocked || cannotSell || full || poor} onClick={() => setConfirm(true)}>
-          {blocked ?? (cannotSell ? "보유한 주식이 없어요" : full ? `${STOCK_RULES.maxHolding}주까지 가질 수 있어요` : poor ? "골드가 부족해요" : `${won(quantity)}주 ${side === "buy" ? "사기" : "팔기"}`)}
-        </button>
-      </div>
-      {confirm && <ConfirmSheet stock={stock} side={side} qty={quantity} busy={busy} onCancel={() => setConfirm(false)} onConfirm={() => void submit()} />}
+      <BottomBar label="주식 거래" className="stock-bar">
+        {blocked ? <button type="button" className="primary-button" disabled>{blocked}</button> : <>
+          <button type="button" className="secondary-button half" disabled={!stock.held} title={stock.held ? undefined : "보유한 주식이 없어요"} onClick={() => setSide("sell")}>팔기</button>
+          <button type="button" className="primary-button" onClick={() => setSide("buy")}>사기</button>
+        </>}
+      </BottomBar>
+      {side && <TradeSheet key={side} stock={stock} side={side} gold={detail.gold} busy={busy} blocked={busy ? null : blocked} onClose={() => setSide(null)} onTrade={(quantity) => void submit(quantity)} />}
     </div>
   );
 }
 
+const NEWS_FILTERS = [{ value: "all", label: "전체" }, { value: "mine", label: "내 주식" }, { value: "disclosure", label: "공시" }] as const;
+type NewsFilter = (typeof NEWS_FILTERS)[number]["value"];
+/** Articles of a day shown before the rest unfold, and the fewest a filter
+ * tries to find by reading older pages itself. */
+const SHOWN_DAY_NEWS = 4, FILTER_FILL = 4, FILTER_PAGES = 4;
+/** One day of news under its date. */
+function DayNews({ date, items, go }: { date: string; items: StockNewsItem[]; go: (path: string) => void }) {
+  const [open, toggle] = useExpanded(`stock-day:${date}`);
+  const day = formatDay(`${date}T12:00:00+09:00`), id = `news-${date}`;
+  const named = !/\d/.test(day);
+  return (
+    <section className="stock-day" aria-label={`${day} 뉴스`}>
+      <div className="stock-day-head"><h2>{day}</h2><span>{named ? monthDay(date) : WEEKDAYS[weekday(date)]}</span></div>
+      <div className="card tab-card stock-news">
+        <div id={id}>{(open ? items : items.slice(0, SHOWN_DAY_NEWS)).map((item) => <NewsRow key={item.id} item={item} go={go} preview grouped />)}</div>
+        {items.length > SHOWN_DAY_NEWS && <ExpandButton label={`${day} 뉴스 더 펼치기`} open={open} controls={id} onClick={toggle} />}
+      </div>
+    </section>
+  );
+}
 export function StockNews({ client, onBack, go }: { client: StockClient; onBack: () => void; go: (path: string) => void }) {
   const [news, setNews] = useState<StockNewsItem[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [filter, setFilter] = useState<NewsFilter>("all");
+  const [held, setHeld] = useState<ReadonlySet<string> | null>(null);
+  const searched = useRef(0);
   const more = useCallback(async (before?: string) => {
     setBusy(true);
     try {
@@ -714,25 +775,38 @@ export function StockNews({ client, onBack, go }: { client: StockClient; onBack:
     }
   }, [client]);
   useEffect(() => { void more(); }, [more]);
+  useEffect(() => {
+    if (filter !== "mine" || held) return;
+    let alive = true;
+    client.market().then(view => { if (alive && !("unchanged" in view)) setHeld(new Set(view.stocks.filter(stock => stock.held > 0).map(stock => stock.ticker))); })
+      .catch((failure: unknown) => { if (alive) setError(failure instanceof Error ? failure.message : "내 주식을 불러오지 못했어요."); });
+    return () => { alive = false; };
+  }, [client, filter, held]);
+  const waiting = news === null || (filter === "mine" && !held);
+  const shown = (news ?? []).filter(item => filter === "all" || (filter === "disclosure" ? item.kind === "disclosure" : !!item.ticker && !!held?.has(item.ticker)));
+  const none = filter === "mine" && held?.size === 0;
+  // A filter may match little of the page read so far: look a few pages back.
+  const looking = filter !== "all" && !waiting && !none && !error && !!next && shown.length < FILTER_FILL && searched.current < FILTER_PAGES;
+  useEffect(() => {
+    if (!looking || busy) return;
+    searched.current++;
+    void more(next!);
+  }, [looking, busy, next, more]);
   const days = new Map<string, StockNewsItem[]>();
-  for (const item of news ?? []) {
-    const date = new Date(Date.parse(item.publishAt) + 9 * 3_600_000).toISOString().slice(0, 10);
+  for (const item of shown) {
+    const date = kstDay(item.publishAt);
     days.set(date, [...(days.get(date) ?? []), item]);
   }
   return (
-    <div className="stock">
+    <div className="stock page">
       <Toolbar title="주식 뉴스" onBack={onBack} />
-      <div className="screen-body stack">
+      <div className="page-body">
+        <Segmented label="뉴스 종류" options={NEWS_FILTERS} value={filter} onChange={(value) => { searched.current = 0; setError(""); setFilter(value); }} />
         {error && <p className="form-message error" role="alert">{error}</p>}
-        {news === null && !error && <p className="stock-loading" role="status">불러오는 중…</p>}
-        {news?.length === 0 && <p className="empty">아직 뉴스가 없어요.</p>}
-        {[...days].map(([date, items]) => (
-          <section key={date} className="card stock-news">
-            <div className="card-head"><h2>{formatDate(date)}</h2></div>
-            {items.map((item) => <NewsCard key={item.id} item={item} go={go} />)}
-          </section>
-        ))}
-        {next && <button className="secondary-button" disabled={busy} onClick={() => void more(next)}>{busy ? "불러오는 중…" : "더 보기"}</button>}
+        {waiting && !error && <p className="list-empty" role="status">불러오는 중…</p>}
+        {!waiting && !shown.length && !looking && <p className="list-empty">{none ? "아직 가진 주식이 없어요." : filter === "all" ? "아직 뉴스가 없어요." : "최근 뉴스 중에는 없어요."}</p>}
+        {[...days].map(([date, items]) => <DayNews key={date} date={date} items={items} go={go} />)}
+        {next && !none && !waiting && <button className="secondary-button" disabled={busy} onClick={() => void more(next)}>{busy ? "불러오는 중…" : "지난 뉴스 더 보기"}</button>}
       </div>
     </div>
   );

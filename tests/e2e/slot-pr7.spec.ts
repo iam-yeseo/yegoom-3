@@ -124,17 +124,14 @@ for (const width of [390, 560]) test(`slot tiles, motion states and purchase-day
   await page.setViewportSize({ width, height: 900 });
   const data = await fixture(page);
   await page.goto('/#/');
-  const homeTile = page.locator('.shop-tile').filter({ hasText: '슬롯머신' });
-  await expect(homeTile).toContainText('1회 500G');
-  // The slot machine's only 이용권 are the daily ones, used up in this fixture.
-  await expect(homeTile).toContainText('이용권 0장');
-  await expect(page.locator('.shop-tile')).toHaveCount(4); // + 별명 태그 뽑기 (PR 9)
-  expect(await homeTile.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
-  await capture(page, 'home-slot-tile', width, info);
+  await expect(page.locator('.home')).toBeVisible();
   await go(page, '/shop');
-  const shopTile = page.locator('.shop-tile').filter({ hasText: '슬롯머신' });
+  const shopTile = page.locator('.shop-item').filter({ hasText: '슬롯머신' });
   await expect(shopTile).toContainText('1회 500G');
-  await expect(page.locator('.shop-tile')).toHaveCount(4); // + 별명 태그 뽑기 (PR 9)
+  // The slot machine's only 이용권 are the daily ones, used up in this fixture.
+  await expect(shopTile).toContainText('보유 0장');
+  expect(await shopTile.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await expect(page.locator('.shop-item')).toHaveCount(4); // + 별명 태그 뽑기 (PR 9)
   await capture(page, 'shop-slot-tile', width, info);
   await shopTile.click();
   await expect(page).toHaveURL(/#\/shop\/slot$/);
@@ -142,13 +139,13 @@ for (const width of [390, 560]) test(`slot tiles, motion states and purchase-day
   await expect(machine(page)).toHaveAttribute('data-phase', 'idle');
   await expect(page.locator('.tabbar:not([hidden])')).toHaveCount(0);
   // Lotto/speetto tickets never pay for a spin; with today's slot 이용권 used up, only gold does.
-  await expect(page.locator('.slot').getByRole('button', { name: /이용권/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /이용권/ })).toHaveCount(0);
   await capture(page, 'slot-idle', width, info);
 
   let release!: () => void;
   const held = new Promise<void>(resolve => { release = resolve; });
   data.queue({ reels: JACKPOT, wait: held });
-  await page.getByRole('button', { name: '슬롯머신 레버 당기기', exact: true }).click();
+  await play(page).click();
   await expect(machine(page)).toHaveAttribute('data-phase', 'spinning');
   await expect(page.locator('.slot-spin-button')).toBeDisabled();
   await expect.poll(() => data.attempts.length).toBe(1);
@@ -158,7 +155,7 @@ for (const width of [390, 560]) test(`slot tiles, motion states and purchase-day
   await result(page, JACKPOT, 'won');
   await expect(page.locator('.slot-result')).toContainText('+2,000G');
   await expect(page.locator('.fx-coin')).toHaveCount(6);
-  expect(await page.locator('.slot-bulbs').evaluate(node => node.getAnimations({ subtree: true }).length)).toBeGreaterThan(0);
+  expect(await page.locator('.slot-reels').evaluate(node => node.getAnimations().length)).toBeGreaterThan(0);
   await expect(page.locator('.game-toolbar .gold')).toContainText('13,500');
   await capture(page, 'slot-jackpot', width, info);
 
@@ -172,10 +169,12 @@ for (const width of [390, 560]) test(`slot tiles, motion states and purchase-day
   await go(page, '/shop/slot');
   await ready(page);
   const history = page.locator('.slot-history');
-  await expect(history.locator('.shop-history-group')).toHaveCount(3);
-  await expect(history.locator('[data-purchase-date="2026-11-04"] .shop-history-heading strong')).toHaveText('당첨 +4,000G');
-  await expect(history.locator('[data-purchase-date="2026-11-03"] .shop-history-heading strong')).toHaveCount(0);
-  await expect(history.locator('[data-purchase-date="2026-11-02"] .shop-history-heading strong')).toHaveCount(0);
+  // Newest first, one line per spin; the oldest waits behind the button.
+  const rows = history.locator('.slot-history-row');
+  await expect(rows.locator(':scope > :last-child')).toHaveText(['꽝', '+2,000G', '꽝', '+2,000G', '꽝']);
+  await history.getByRole('button', { name: '1번 더 보기', exact: true }).click();
+  await expect(rows).toHaveCount(6);
+  await expect(rows.last()).toContainText('11월 2일');
   await expect(history).toContainText('최근 7일');
   await capture(page, 'slot-history', width, info);
   expect(data.debits).toBe(2);
@@ -245,7 +244,7 @@ test('reels start with the request, stop on server symbols in order and slow the
   await expect(page.locator('.slot-result')).toContainText('아쉬워요');
 });
 
-test('reduced motion uses a short result fade without looping reels or lever motion', async ({ page }) => {
+test('reduced motion uses a short result fade without looping reels', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await observeMotion(page);
   const data = await fixture(page);
@@ -306,7 +305,7 @@ test('a lost response keeps the same pending request across reload and retries b
   expect(data.receipts.size).toBe(1);
   expect(data.gold).toBe(0);
   await expect(play(page)).toBeDisabled();
-  await expect(page.locator('.slot')).toContainText('골드가 부족해요');
+  await expect(page.locator('.bottom-bar')).toContainText('골드가 부족해요');
   await expect(retry(page)).toHaveCount(0);
 });
 
@@ -400,6 +399,6 @@ test('slot preview spends a free spin first, then gold, without any API requests
   // Today's free spin costs nothing; only the prize is added.
   await expect(page.locator('.game-toolbar .gold')).toContainText((initialGold + SLOT_RULES.jackpotPrize).toLocaleString('ko-KR'));
   await expect(page.getByRole('button', { name: '돌리기 · 이용권 1장 (보유 2장)', exact: true })).toBeEnabled();
-  await expect(page.locator('.slot-history .shop-history-heading strong')).toHaveText('당첨 +2,000G');
+  await expect(page.locator('.slot-history-row .tab-chip')).toHaveText('+2,000G');
   expect(requests).toEqual([]);
 });

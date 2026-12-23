@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ART_KEYS, defaultCharacter, isArtKey, type ArtKey } from "../../shared/characters";
-import { anim, useOnChange } from "../motion";
+import { anim, useCountUp, useOnChange } from "../motion";
 import "../profile-photo.css";
 import "../nickname-tags.css";
 import { honorific, plainName } from '../names';
@@ -84,7 +84,10 @@ export const art = {
 } as const satisfies Record<ArtKey, { tint: string; name: string }>;
 export type { ArtKey } from "../../shared/characters";
 export const artKeys = ART_KEYS;
-export const artSrc = (key: ArtKey) => `/characters/${key}.png`;
+/** A character drawn up to about 100px wide: avatars, lists, tickets. */
+export const artSrc = (key: ArtKey) => `/characters/small/${key}.webp`;
+/** The 512px original, for the few places that draw a still character large. */
+export const largeArtSrc = (key: ArtKey) => `/characters/${key}.png`;
 
 export const charStates = ["idle", "happy", "sleepy", "greet", "jump"] as const;
 export type CharState = (typeof charStates)[number];
@@ -226,18 +229,21 @@ export function Character({
   artKey,
   className = "",
   alt = "",
+  large = false,
 }: {
   username?: string;
   artKey?: ArtKey;
   className?: string;
   alt?: string;
+  /** Drawn wider than about 100px. */
+  large?: boolean;
 }) {
   const chosen = useCharacter(username ?? "");
   const key = artKey ?? chosen;
   return (
     <img
       className={`character ${className}`}
-      src={artSrc(key)}
+      src={large ? largeArtSrc(key) : artSrc(key)}
       alt={alt}
       draggable={false}
     />
@@ -286,6 +292,8 @@ function SpriteFrames({
 
   const playing = status === "ready" && !reducedMotion && !blocked;
   const playback = spritePlayback[state];
+  // The small still only fills in while the sprite is on its way.
+  const still = status === "loading" && !reducedMotion ? artSrc : largeArtSrc;
   return (
     <span
       key={playing ? "sprite" : "still"}
@@ -295,7 +303,7 @@ function SpriteFrames({
       data-state={state}
       data-ready={status === "ready"}
       style={{
-        backgroundImage: `url("${playing ? src : artSrc(artKey)}")`,
+        backgroundImage: `url("${playing ? src : still(artKey)}")`,
         backgroundSize: playing ? "600% 100%" : "contain",
         animationDuration: `${playback.duration}ms`,
         animationIterationCount: playback.loop ? "infinite" : "1",
@@ -371,7 +379,7 @@ export function Avatar({
     >
       {source && source !== failedSource
         ? <img className="avatar-photo" src={source} alt={profile ? `${(nameFormat === 'plain' ? plainName : honorific)(profile.displayName)} 프로필 사진` : "프로필 사진"} onError={() => setFailedSource(source)} />
-        : <Character artKey={key} />}
+        : <Character artKey={key} large={size > 80} />}
     </span>
   );
 }
@@ -434,6 +442,30 @@ export function CloseIcon({ size = 20 }: { size?: number }) {
 }
 /** The slot reserves the toolbar's space. Once content scrolls underneath
  * it the bar needs a solid background, even inside a short hero. */
+/** Whether the top of the page has scrolled past the element's place. */
+function useStuck(mark: { current: HTMLElement | null }) {
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    let frame = 0;
+    const measure = () => { frame = 0; const node = mark.current; if (node) setStuck(node.getBoundingClientRect().top < 0); };
+    const queue = () => { if (!frame) frame = requestAnimationFrame(measure); };
+    measure();
+    window.addEventListener("scroll", queue, { passive: true });
+    window.addEventListener("resize", queue);
+    return () => { cancelAnimationFrame(frame); window.removeEventListener("scroll", queue); window.removeEventListener("resize", queue); };
+  }, [mark]);
+  return stuck;
+}
+/** The title of a tab screen: no back arrow, since the tab bar is always there.
+ * It lets the page's own colour through until the page scrolls under it. */
+export function TabHeader({ title, gold }: { title: string; gold: number }) {
+  const mark = useRef<HTMLElement>(null);
+  const stuck = useStuck(mark);
+  return <>
+    <i ref={mark} className="tab-header-mark" aria-hidden="true" />
+    <header className={`tab-header${stuck ? " is-stuck" : ""}`}><h1>{title}</h1><Gold value={useCountUp(gold)} /></header>
+  </>;
+}
 export function Toolbar({
   title,
   onBack,
@@ -446,16 +478,7 @@ export function Toolbar({
   right?: ReactNode;
 }) {
   const slot = useRef<HTMLDivElement>(null);
-  const [stuck, setStuck] = useState(false);
-  useEffect(() => {
-    let frame = 0;
-    const measure = () => { frame = 0; const node = slot.current; if (node) setStuck(node.getBoundingClientRect().top < 0); };
-    const queue = () => { if (!frame) frame = requestAnimationFrame(measure); };
-    measure();
-    window.addEventListener("scroll", queue, { passive: true });
-    window.addEventListener("resize", queue);
-    return () => { cancelAnimationFrame(frame); window.removeEventListener("scroll", queue); window.removeEventListener("resize", queue); };
-  }, []);
+  const stuck = useStuck(slot);
   return (
     <div className="game-toolbar-slot" ref={slot}>
       <header className={`game-toolbar${stuck ? " is-stuck" : ""}`}>

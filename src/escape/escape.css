@@ -24,38 +24,26 @@ html:has(.eg) { overflow: hidden; scrollbar-gutter: auto; }
 /* Scrolling lives inside the portal, so pin the bar to its own column. */
 .eg-front .game-toolbar-slot { position: sticky; top: 0; }
 .eg-front .game-toolbar { position: absolute; background: var(--cream); }
-.eg-front .screen-body { display: grid; gap: 12px; text-align: left; padding-bottom: 24px; }
-.eg-ticket { overflow: hidden; }
-.eg-cover { position: relative; width: 100%; aspect-ratio: 1.5; max-height: max(290px, 34dvh); background: #29244d; }
+.eg-front .app-shell { display: flex; flex-direction: column; min-height: 100%; }
+.eg-front .screen-body { flex: 1 0 auto; display: flex; flex-direction: column; gap: 12px; text-align: left; padding-bottom: 36px; }
+.eg-cover { flex: none; width: 100%; aspect-ratio: 358 / 232; background: #29244d; }
 .eg-cover > img { position: absolute; inset: 0; object-fit: cover; object-position: 50% 58%; width: 100%; height: 100%; }
-.eg-cover .pill { position: absolute; bottom: 12px; left: 12px; }
-.eg-cover-info { padding: 14px 16px 16px; }
-.eg-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.eg-meta h2 { margin-right: auto; font-size: 21px; letter-spacing: -.5px; }
-.eg-meta .pill { gap: 4px; padding-inline: 9px; }
-.eg-cover-info > p { color: var(--muted); font-size: var(--fs-body); margin: 3px 0 14px; }
-.eg-actions { text-align: center; }
-.eg-actions .primary-button + .secondary-button { flex: 0 0 32%; }
-.eg-actions .eg-link { margin: 5px 0 -9px; }
-.eg-cover-info > small { display: block; text-align: center; margin-top: 12px; font-weight: 800; }
-.eg-guide { padding: var(--card-pad); display: grid; gap: 13px; }
-.eg-guide h2 { font-size: var(--fs-card-title); }
-.eg-guide div { display: flex; align-items: center; gap: 12px; }
-.eg-guide p { font-size: var(--fs-small); color: var(--muted); }
-.eg-guide b { display: block; font-size: var(--fs-body); color: var(--text); }
+.eg-cover-info h2 { font-size: 20px; font-weight: 800; line-height: 28px; letter-spacing: -.4px; }
+.eg-cover-info > p { margin-top: 6px; color: var(--muted); font-size: 14px; line-height: 21px; word-break: keep-all; }
+.eg-cover-info > .eg-error { margin-top: 14px; }
+/* The page scrolls inside the portal, so its button sticks to the bottom of this page rather than of the window. */
+.eg-front .bottom-bar { position: sticky; flex: none; width: 100%; animation: none; }
+.eg-guide { display: grid; gap: 18px; text-align: left; }
+.eg-guide div { display: flex; align-items: center; gap: 14px; }
+.eg-guide p { color: var(--muted); font-size: 14px; line-height: 1.6; word-break: keep-all; }
+.eg-guide b { display: block; font-size: 14px; color: var(--text); }
 .eg-touch { display: none; }
-@media (min-width: 600px) and (max-height: 820px) {
-  .eg-guide { gap: 8px; padding-block: 14px; }
-}
 @media (any-pointer: coarse) {
   .eg-touch { display: inline; }
   .eg-mouse { display: none; }
 }
 @media (max-width: 360px), (orientation: landscape) and (max-height: 580px) {
-  .eg-meta h2 { font-size: 18px; }
-  .eg-meta .pill { padding-inline: 6px; gap: 2px; }
-  .eg-cover-info { padding: 12px; }
-  .eg-actions .primary-button + .secondary-button { flex-basis: 86px; }
+  .eg-cover-info { padding: 16px 14px; }
 }
 @media (orientation: landscape) and (max-height: 580px) {
   .eg-front .app-shell { max-width: 760px; min-height: 100dvh; margin: 0 auto; border-radius: 0; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
@@ -63,7 +51,7 @@ html:has(.eg) { overflow: hidden; scrollbar-gutter: auto; }
   .eg-ticket { display: grid; grid-template-columns: 45% 1fr; }
   .eg-cover { aspect-ratio: auto; min-height: min(64dvh, 250px); max-height: none; }
   .eg-cover-info { align-self: center; }
-  .eg-actions .eg-pair button { height: 46px; }
+  .eg-front .bottom-bar { padding-block: 10px 12px; }
 }
 
 /* Field and camera */
@@ -243,45 +231,33 @@ html:has(.eg) { overflow: hidden; scrollbar-gutter: auto; }
 @media (max-height: 580px) { .eg-door > .eg-hour { top: 8%; } }
 
 /* The season: ten places, five to a row. Empty ones keep their place and wait. */
-.eg-season-head { display: flex; align-items: center; justify-content: space-between; gap: 7px; padding-inline: 3px; }
-.eg-season-head h2 { color: #4a4052; font-size: 17px; }
-.eg-season-head span { flex-shrink: 0; color: #896222; font-size: 14px; font-weight: 800; }
-.eg-shelf { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
-.eg-shelf > * { position: relative; height: clamp(45px, 12vw, 62px); padding: 3px; border-radius: 14px; overflow: hidden; }
-.eg-shelf button { background: white; box-shadow: var(--card-shadow); }
-.eg-shelf button[aria-pressed=true] { background: #fff3ee; box-shadow: inset 0 0 0 2px var(--coral); }
-.eg-shelf button > img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 11px; }
+.eg-season-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 8px 4px 0; }
+.eg-season-head h2 { font-size: 16px; font-weight: 800; line-height: 22px; letter-spacing: -.2px; word-break: keep-all; }
+.eg-season-head span { flex-shrink: 0; color: #7a5a00; font-size: 13px; font-weight: 800; }
+.eg-shelf { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px 8px; }
+.eg-shelf > * { position: relative; height: clamp(48px, 16vw, 62px); padding: 0; border-radius: 18px; overflow: hidden; }
+.eg-shelf button { background: white; }
+.eg-shelf button[aria-pressed=true]::after { content: ""; position: absolute; inset: 0; border: 3px solid var(--coral); border-radius: inherit; }
+.eg-shelf button > img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .eg-shelf .eg-empty { display: grid; place-items: center; background: #f1ebe4; }
 .eg-empty > img { opacity: .5; margin-left: 9px; }
 .eg-shelf + .eg-caption { margin-top: 7px; text-align: center; }
-.eg-shelf span { position: absolute; left: 4px; bottom: 4px; padding: 1px 5px; border-radius: 8px; background: #382844d9; color: white; font-size: 11px; font-weight: 800; line-height: 1.5; }
-.eg-shelf button[aria-pressed=true] > span { background: #d7523d; }
+.eg-shelf span { position: absolute; left: 6px; bottom: 6px; display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 4px; border-radius: 11px; background: #fff; color: var(--text); font-size: 12px; font-weight: 800; }
+.eg-shelf button[aria-pressed=true] > span { background: #d7523d; color: #fff; }
 .eg-shelf .eg-empty > span { background: none; color: #857866; }
-.eg-shelf small { position: absolute; top: 4px; right: 4px; padding: 1px 4px; font-size: 9px; border-radius: 10px; background: #dcf9e9; color: #216447; }
+.eg-shelf small { position: absolute; top: 5px; right: 5px; padding: 1px 6px; font-size: 11px; font-weight: 800; border-radius: 10px; background: #e3f6ee; color: #256f55; }
 .eg-shelf small.active { background: #fff4cc; color: #835612; }
 .eg-checking { display: grid; height: 100%; place-items: center; color: var(--muted); }
 .eg-next img { object-fit: cover; border-radius: 12px; margin-right: 4px; }
 .eg-place { white-space: nowrap; }
 .eg-issue { position: sticky; bottom: 0; z-index: 2; }
 @media (max-width: 373px) {
-  .eg-meta { gap: 4px; }
-  .eg-meta h2 { font-size: 17px; }
-  .eg-meta .pill { font-size: 11px; padding-inline: 6px; }
-  .eg-shelf { gap: 3px; }
+  .eg-shelf { gap: 8px 6px; }
   .eg-season-head h2 { font-size: 15px; }
-}
-@media (max-height: 725px) and (orientation: portrait) {
-  .eg-front .screen-body { gap: 8px; }
-  .eg-cover { max-height: 30dvh; }
-  .eg-shelf > * { height: 44px; }
-  .eg-cover-info { padding: 10px 13px 13px; }
-  .eg-cover-info > p { margin-bottom: 9px; }
-  .eg-actions .eg-pair button { height: 46px; }
 }
 @media (orientation: landscape) and (max-height: 580px) {
   .eg-front .screen-body { gap: 8px; }
   .eg-finale main > img { height: 44dvh; object-fit: cover; }
   .eg-shelf { grid-template-columns: repeat(10, minmax(0, 1fr)); }
   .eg-shelf > * { height: 40px; padding: 2px; }
-  .eg-actions .eg-link { min-height: 32px; font-size: var(--fs-small); padding-block: 4px; }
 }

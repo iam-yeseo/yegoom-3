@@ -75,7 +75,8 @@ export function Talk({ script, series, names, who, busy, play, size }: {
     {line.pic && <figure className={'hs-shot' + (wide.has(shot!) ? ' wide' : '')} key={line.pic}>
       <img src={art(shot!)} alt="" /></figure>}
     <section className="hs-box" ref={box} role="dialog" aria-label="대화">
-      {!line.pic && speaker && <img className={'hs-face ' + speaker} key={speaker} src={art(face ?? 'courier0')} alt="" />}
+      <div className="hs-card" />
+      {!line.pic && speaker && <div className={'hs-face ' + speaker} key={speaker}><img src={art(face ?? 'courier0')} alt="" /></div>}
       {(speaker || line.name) && <b className={'hs-name ' + (speaker ?? 'thing')}>{speaker ? who(speaker) : names(line.name!)}</b>}
       <p className={'hs-line' + (speaker ? '' : ' told')} aria-live="polite">
         {text.slice(0, typed)}<span className="hs-wait">{text.slice(typed)}</span></p>

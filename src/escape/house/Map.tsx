@@ -55,7 +55,7 @@ export function HouseMap({ id, level, scene, people, props = nothing, solid = tr
   const pieces = useMemo(() => cutouts(level), [level]);
   const roomAt = (x: number, y: number) => rooms.find(r => inside(x, y - 14, r.at))?.id ?? level.hall;
   const view = useRef<HTMLDivElement>(null), world = useRef<HTMLDivElement>(null), hero = useRef<HTMLDivElement>(null);
-  const goi = useRef<HTMLDivElement>(null), murmur = useRef<HTMLSpanElement>(null), veil = useRef<HTMLCanvasElement>(null), fear = useRef<HTMLDivElement>(null), tap = useRef<HTMLDivElement>(null), knob = useRef<HTMLDivElement>(null);
+  const goi = useRef<HTMLDivElement>(null), murmur = useRef<HTMLSpanElement>(null), veil = useRef<HTMLCanvasElement>(null), fear = useRef<HTMLDivElement>(null), tap = useRef<HTMLDivElement>(null), pad = useRef<HTMLDivElement>(null), knob = useRef<HTMLDivElement>(null);
   const turn = useRef<(pose: Pose) => void>(null);
   const [near, setNear] = useState<Place | null>(null);
   const [room, setRoom] = useState(() => roomAt(...start));
@@ -65,6 +65,7 @@ export function HouseMap({ id, level, scene, people, props = nothing, solid = tr
   now.current = { blocked, lift, focus, chief, night, people, props, solid, pieces, places, step, heels, enter, visit, caught, lost };
   const engine = useRef<{ wake: () => void; go: (to: Point, place?: Place) => void; put: (to: Point) => void; at: () => Point; world: (x: number, y: number) => Point; land: (g: Ground) => void; meet: () => void } | null>(null);
   useImperativeHandle(walk, () => ({ at: () => engine.current?.at() ?? start, put: to => engine.current?.put(to) }), []);
+  function letGo() { finger.current = null; stick.current = [0, 0]; if (knob.current) knob.current.style.transform = ''; }
   const settled = people.map(p => p.at.join()).join(' ');
 
   useLayoutEffect(() => {
@@ -202,7 +203,7 @@ export function HouseMap({ id, level, scene, people, props = nothing, solid = tr
     }
     const wake = () => { request ||= requestAnimationFrame(frame); };
     const save = () => { try { sessionStorage.setItem('escape.house', JSON.stringify({ id, x, y })); } catch { /* optional */ } };
-    function halt() { pressed.clear(); stick.current = [0, 0]; finger.current = null; path = []; if (knob.current) knob.current.style.transform = ''; save(); wake(); }
+    function halt() { pressed.clear(); letGo(); path = []; save(); wake(); }
     function resize() {
       const box = view.current!; w = box.clientWidth; h = box.clientHeight;
       k = Math.max(.86, Math.min(1.3, w / 760), Math.min(2, Math.max(w / W, h / H)));
@@ -245,18 +246,27 @@ export function HouseMap({ id, level, scene, people, props = nothing, solid = tr
       e.preventDefault(); pressed.add(e.code); wake();
     };
     const up = (e: KeyboardEvent) => { pressed.delete(e.code); };
+    // Phones do not always tell the joystick that its finger has gone, for one when a talk opens over it and hides it.
+    // So whenever any finger comes or goes, look whether one of them is still the joystick's.
+    const count = (e: TouchEvent) => { if (finger.current !== null && ![...e.touches].some(t => pad.current?.contains(t.target as Node))) letGo(); };
+    const lifted = (e: globalThis.PointerEvent) => { if (e.pointerId === finger.current) letGo(); };
     const observer = new ResizeObserver(resize);
     observer.observe(view.current!); resize();
     window.addEventListener('keydown', down); window.addEventListener('keyup', up);
     window.addEventListener('blur', halt); window.addEventListener('pagehide', halt); document.addEventListener('visibilitychange', halt);
+    for (const type of ['touchstart', 'touchend', 'touchcancel'] as const) window.addEventListener(type, count, { capture: true, passive: true });
+    for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, lifted, true);
     return () => {
       cancelAnimationFrame(request); observer.disconnect(); save(); engine.current = null;
       window.removeEventListener('keydown', down); window.removeEventListener('keyup', up);
       window.removeEventListener('blur', halt); window.removeEventListener('pagehide', halt); document.removeEventListener('visibilitychange', halt);
+      for (const type of ['touchstart', 'touchend', 'touchcancel'] as const) window.removeEventListener(type, count, true);
+      for (const type of ['pointerup', 'pointercancel'] as const) window.removeEventListener(type, lifted, true);
     };
   }, [id]);
   useEffect(() => { engine.current?.land(ground(floor, solid ? people.map(p => p.at) : [])); engine.current?.wake(); }, [settled, solid, level]);
   useEffect(() => { engine.current?.meet(); engine.current?.wake(); }, [chief]);
+  useLayoutEffect(() => { if (blocked) letGo(); }, [blocked]);
   useEffect(() => { engine.current?.wake(); }, [blocked, lift, focus?.join(), scene.ready, night]);
 
   function moveStick(e: PointerEvent<HTMLDivElement>) {
@@ -267,10 +277,6 @@ export function HouseMap({ id, level, scene, people, props = nothing, solid = tr
     knob.current!.style.transform = `translate(${dx / far * max}px,${dy / far * max}px)`;
     engine.current?.wake();
   }
-  const letGo = (e: PointerEvent) => {
-    if (e.pointerId !== finger.current) return;
-    finger.current = null; stick.current = [0, 0]; knob.current!.style.transform = '';
-  };
   const feet = [...pieces.map(p => p.foot), ...people.map(p => p.at[1]), ...props.map(p => p.foot)];
   const layer = (foot: number) => 2 * feet.filter(f => f < foot).length + 2;
   const unlit = (r: string) => !!dark[r] && !lit[r] && room !== r;
@@ -314,10 +320,13 @@ export function HouseMap({ id, level, scene, people, props = nothing, solid = tr
       </div>}
     </div>
     <div className="hs-controls" hidden={blocked}>
-      <div className="eg-stick" role="group" aria-label="이동 조이스틱" onPointerDown={e => {
-        if (blocked || finger.current !== null) return;
-        finger.current = e.pointerId; e.currentTarget.setPointerCapture(e.pointerId); moveStick(e);
-      }} onPointerMove={moveStick} onLostPointerCapture={letGo} onPointerUp={letGo} onPointerCancel={letGo}><div ref={knob} /></div>
+      <div className="eg-stick" ref={pad} role="group" aria-label="이동 조이스틱" onPointerDown={e => {
+        // The first finger on the screen always gets the joystick: whoever had it before must be gone.
+        if (blocked || finger.current !== null && !e.isPrimary) return;
+        finger.current = e.pointerId;
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* The finger has gone already. */ }
+        moveStick(e);
+      }} onPointerMove={moveStick} onLostPointerCapture={e => { if (e.pointerId === finger.current) letGo(); }}><div ref={knob} /></div>
       <div className="eg-key-help"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 또는 바닥 누르기</div>
       <button type="button" className="eg-near" disabled={!near || blocked} onClick={() => near && act(near)}>
         <img src={art(near?.who ? 'c1-i-letter' : 'look')} alt="" hidden={!!near?.who || !!near?.sign} />{near ? near.who ? withName(people.find(p => p.id === near.who)?.label ?? names(near.name)) + ' 이야기하기' : near.name + (near.sign ? '' : ' 살펴보기') : '가까이 가면 살펴볼 수 있어'}

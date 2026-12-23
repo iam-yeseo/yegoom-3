@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { arrivalScrollTop, freezeScrollTop } from "./scroll-memory";
 
 // Motion tokens and helpers from the Claude Design motion spec
 // (Yegoom Motion Spec, yegoom-motion.js). Everything animates transform
@@ -162,13 +163,16 @@ function lockPageScroll() {
   Object.assign(body.style, {
     position: "fixed", top: `${-scrollY}px`, left: `${-scrollX}px`, width: "100%", overflow: "hidden",
   });
+  freezeScrollTop(scrollY);
   return () => {
+    freezeScrollTop(null);
     Object.assign(body.style, previous);
     root.style.overflowY = overflowY;
-    // Route navigation scrolls the new screen to the top. A sheet unmounting
-    // during that transition must not restore the previous screen's position.
+    // Route navigation gives the new screen its own position, which could not be
+    // applied while the page was held. A sheet unmounting during that transition
+    // must not restore the previous screen's.
     const samePage = window.location.href === pageUrl;
-    window.scrollTo({ left: samePage ? scrollX : 0, top: samePage ? scrollY : 0, behavior: "instant" });
+    window.scrollTo({ left: samePage ? scrollX : 0, top: samePage ? scrollY : arrivalScrollTop(), behavior: "instant" });
   };
 }
 

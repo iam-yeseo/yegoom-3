@@ -17,7 +17,7 @@ export interface MachineView {
 }
 type Client = ReturnType<typeof useClaw>;
 type Direction = "left" | "right";
-const initialStatus = `코인을 넣으면 ${CLAW_RULES.controlDurationMs / 1000}초 동안 집게를 움직일 수 있어요.`;
+const initialStatus = `코인을 넣으면 ${CLAW_RULES.controlDurationMs / 1000}초 동안 집게를 움직일 수 있어요`;
 export const initialView = (): MachineView => ({ mode: "idle", status: initialStatus, timer: CLAW_RULES.controlDurationMs / 1000,
   x: MACHINE.home, dolls: 0, muted: false, now: Date.now(), flashing: false, insertion: 0, result: null, replayMessage: "", held: [] });
 
