@@ -8,7 +8,7 @@ import type { Point } from './walk';
  * Who the envelope is for, what the report concludes, and the letter itself are in worker/cases/110.ts. */
 /** Where Goi goes when he would rather not be handed anything. */
 export const retreats: { at: Point; stand: Point; room: string }[] = [
-  { at: [812, 312], stand: [812, 350], room: 'hall' }, { at: [300, 300], stand: [300, 334], room: 'lounge' }, { at: [292, 690], stand: [292, 724], room: 'office' },
+  { at: [812, 312], stand: [812, 350], room: 'hall' }, { at: [380, 290], stand: [380, 326], room: 'lounge' }, { at: [292, 690], stand: [292, 724], room: 'office' },
   { at: [600, 720], stand: [600, 754], room: 'kitchen' }, { at: [1040, 440], stand: [1000, 466], room: 'entrance' },
 ];
 const around: Record<Exclude<Guest, 'goi'>, Point> = {
@@ -79,9 +79,9 @@ export const tale: Tale = {
       again: n('이제 진짜 비었다. 소파도 오늘은 퇴근이다.') },
   },
   asides: {
-    list: n('직원 312명의 명단. 뒷장의 메모는 이제 몇 줄 외웠다. “회사가 문을 닫으면 이분들은 어디로 모셔야 할까.”', { pic: 'c7-list' }),
+    list: n('직원 312명의 명단. 뒷장의 메모는 이제 외웠다. 오늘 밤에 답을 드리게 될 것 같다.', { pic: 'c7-list' }),
     letter: n('“오●● 귀하. 로열층 1호.” 밤새 들고 다녔더니 이제는 잘 말랐다. 글씨는 여전히 번져 있다.', { pic: 'c1-letter' }),
-    known: n('“오래오 귀하.” 알고 보면 그렇게 읽힌다. 모르고 볼 때는 왜 그렇게 안 보였을까.', { pic: 'c1-letter' }),
+    known: n('번진 세 글자가 또렷하다. 알고 보면 그렇게 읽힌다. 모르고 볼 때는 왜 그렇게 안 보였을까.', { pic: 'c1-letter' }),
     form: n('사망 신고서. 결론 세 줄은 다 썼다. 신고인 칸이 비어 있다. 상주만 쓸 수 있다.'),
     band: n('노란 줄무늬 완장. 안쪽에 “상주: 제일 먼저 온 사람”이라고 박음질되어 있다.'),
     photo: n('대표님 사진이다. 웃고 계신다. 액자 뒤에 “아직은 걸 수 없음. 고이”라고 적혀 있다.'),
@@ -160,7 +160,7 @@ export const notes = [
   { id: 'H', from: 'thing', title: '돌아앉은 액자', text: '표창장 뒤에 대표님 사진이 벽을 보고 걸려 있었다. “아직은 걸 수 없음. 고이.”' },
   { id: 'I', from: 'thing', title: '새 영정', text: '제자리에 제 사진이 걸렸다. 고이 실장은 그 뒤로 나를 정중하게 피한다.' },
   { id: 'J', from: 'thing', title: '문 여섯 개', text: '여섯 분이 문마다 섰다. 고이 실장은 빈소 한가운데에 있다.' },
-  { id: 'K', from: 'talk', title: '7년 늦은 배달', text: '받는 분: 오래오. 받은 분: 상주 고이. 배달 완료.' },
+  { id: 'K', from: 'talk', title: '7년 늦은 배달', text: '7년 걸렸다. 받는 분 대신 상주가 받았다. 배달 완료.' },
   { id: 'W', from: 'talk', title: '상주 칸', text: '고이 실장은 상주가 정해지지 않았다고 했다. 7년째.' },
   { id: 'X', from: 'thing', title: '국솥 쪽지의 답', text: '“초는 여섯 개만. 케이크가 작아.”' },
   { id: 'Y', from: 'thing', title: '라디오의 끝', text: '“고이 실장, 자네도 앉아서 듣게.”' },

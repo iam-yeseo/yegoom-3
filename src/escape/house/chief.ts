@@ -202,7 +202,9 @@ export function clerk({ home, round, desks, screens, floor, lobby, nooks }: Roun
         if (distance < 46 && polite <= 0) { speak('실례합니다. 벨이 울려서요'); polite = 5_000; }
         const desk = desks[line]!;
         if (!path.length && between(at, desk) > 3) path = land.route(at, desk);
-        if (!path.length || between(at, desk) <= 3) { call = CALL_MS; path = []; speak('네, 영영상조입니다', 2_600); return still; }
+        // Beside the desk will do, when somebody sits at it.
+        const end = path[path.length - 1];
+        if (!end || between(at, desk) <= 3 || between(at, end) <= 3) { call = CALL_MS; path = []; speak('네, 영영상조입니다', 2_600); return still; }
       } else {
         const shy = inside(hero[0], hero[1], lobby) || !hunting && nooks.some(r => inside(hero[0], hero[1], r));
         const visible = !shy && distance < SIGHT && (distance < 52 || Math.abs(apart(Math.atan2(hero[1] - at[1], hero[0] - at[0]), angle)) < WIDTH) && clear(at, hero, open);

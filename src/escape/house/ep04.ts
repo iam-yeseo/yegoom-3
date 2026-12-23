@@ -15,7 +15,7 @@ export const belts: Belt[] = [
   ...queue.right.flatMap((row, y) => [...row].map((colour, x) => ({ colour, upright: true, at: [LEFT + WIDE * (x + 1), TOP + TALL * y, LEFT + WIDE * (x + 1), TOP + TALL * (y + 1)] as Rect }))),
   ...queue.down.flatMap((row, y) => [...row].map((colour, x) => ({ colour, upright: false, at: [LEFT + WIDE * x, TOP + TALL * (y + 1), LEFT + WIDE * (x + 1), TOP + TALL * (y + 1)] as Rect }))),
   ...[0, 1, 2, 3].flatMap(y => [0, queue.cols].map(x => ({ colour: '#', upright: true, at: [LEFT + WIDE * x, TOP + TALL * y, LEFT + WIDE * x, TOP + TALL * (y + 1)] as Rect }))),
-  ...[1, 2, 3, 4].map(x => ({ colour: '#', upright: false, at: [LEFT + WIDE * x, TOP + TALL * 4, LEFT + WIDE * (x + 1), TOP + TALL * 4] as Rect })),
+  ...[1, 2, 3, 4, 5].map(x => ({ colour: '#', upright: false, at: [LEFT + WIDE * x, TOP + TALL * 4, LEFT + WIDE * (x + 1), TOP + TALL * 4] as Rect })),
 ].filter(b => b.colour !== '.');
 export const posts: Point[] = Array.from({ length: 35 }, (_, i): Point => [LEFT + WIDE * (i % 7), TOP + TALL * Math.floor(i / 7)]).filter(([, y]) => y > TOP);
 /** The belts in the way: none at all once the line has been put away. */
@@ -219,8 +219,8 @@ export const notes = [
   { id: 'K', from: 'talk', title: '4번 돌아가신 분', text: '받는 것: 체온표, 얼굴 사진, 보증인 서명. 주는 것: 임시 신분증. 본인이냐고 안 묻는다.' },
   { id: 'N', from: 'thing', title: '명세표 네 장', text: '{si} 27,000원, {min} 412,000원, {ye} 38,000원, 고이 실장 60,000원.' },
   { id: 'O', from: 'thing', title: '화분 뒤의 네 번째 조건', text: '사망을 신고한 사람은 보증인이 될 수 없다.' },
-  { id: 'P', from: 'thing', title: '사망 신고서', text: '자리 담당 {ye}, 사진 담당 {si}, 도장 담당 {min}. “원래는 12시에 다 말하려고 했어.”' },
-  { id: 'R', from: 'talk', title: '보증인', text: '고이 실장. 끝까지 책임지겠다고 했다. 끝은 06시다.' },
+  { id: 'P', from: 'thing', title: '사망 신고서', text: '신고인 칸에 이름이 셋. 자리 담당, 사진 담당, 도장 담당. 셋 다 내가 아는 글씨다.' },
+  { id: 'R', from: 'talk', title: '보증인', text: '끝까지 책임지겠다고 했다. 끝은 06시다.' },
   { id: 'H', from: 'talk', title: '계란말이 여섯 개', text: '고이 실장이 매일 도시락을 싼다. 받는 사람은 7년째 한 번도 안 먹었다.' },
   { id: 'J', from: 'talk', title: '67번', text: '다음 분을 위해 비워 뒀다고 한다. 항상 계신다고 한다.' },
   { id: 'X', from: 'thing', title: '특대 상자 옆에서 들은 말', text: '흔들면 얼굴이 쏠린다. 이름은 멀리서도 보이게 크게 썼다.' },

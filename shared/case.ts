@@ -193,7 +193,7 @@ export const facts: Record<Episode, Fact[]> = {
 };
 export const knows = (run: EscapeRun, ids: string) => [...ids].every(id => run.known.includes(id));
 /** What is in the bag: the fact that puts it there, and the one that takes it away again. */
-const bags: Record<Episode, Record<string, [string, string?]>> = {
+export const bags: Record<Episode, Record<string, [string, string?]>> = {
   101: { letter: [''], coin: ['F', 'G'], boots: ['H'], book: ['G'], rain: ['I'], key: ['J'] },
   102: { letter: [''], papers: ['C'], blank: ['F', 'I'], times: ['G'], form: ['I'] },
   103: { letter: [''], warm: ['', 'L'], snaps: ['A', 'K'], list: ['H', 'K'], key: ['L', 'M'], wallet: ['P'] },

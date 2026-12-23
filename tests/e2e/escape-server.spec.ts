@@ -25,13 +25,13 @@ test('a member logs in, plays on two devices, takes a place on the board and ear
   await page.goto('/#/games');
   const tile = page.locator('.solo-tile', { hasText: '예굼방탈출' });
   await expect(tile).toHaveCount(1);
-  await expect(tile).toContainText('시즌 1 · 3편 공개');
+  await expect(tile).toContainText('시즌 1 · 10편 공개');
   await tile.click();
   await expect(page.locator('.eg-season-head')).toContainText('모루 씨, 사망하셨습니다');
-  await expect(page.locator('.eg-shelf button')).toHaveCount(3);
+  await expect(page.locator('.eg-shelf button')).toHaveCount(10);
   await expect(page.locator('.eg-shelf button').first()).toHaveAttribute('aria-label', /^EP. 01 고인 오셨어요\?/);
-  await expect(page.locator('.eg-shelf .eg-empty')).toHaveCount(7);
-  await expect(page.getByRole('img', { name: 'EP. 10 준비 중' })).toBeVisible();
+  await expect(page.locator('.eg-shelf .eg-empty')).toHaveCount(0);
+  await expect(page.locator('.eg-shelf button').last()).toHaveAttribute('aria-label', /^EP. 10 발인/);
 
   await button(page, '빈소 들어가기').click();
   await expect(page.getByRole('textbox')).toHaveCount(0); // The account's own name is used.

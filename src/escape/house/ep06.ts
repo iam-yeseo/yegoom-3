@@ -25,7 +25,7 @@ type Folk = 'han' | 'si' | 'min' | 'ye';
 /** Oh sits at #. The others wait by the lift until Goi has somebody to talk to, then take their desks. */
 export const cast = (has: Has): Record<Folk, Point> & { goi?: Point } => ({
   han: seat('#'),
-  ...(has('K') ? { si: seat('2'), min: seat('8'), ye: seat('5') } : has('I') ? { si: [1300, 846], min: [1360, 860], ye: [1420, 846] } : { si: [112, 906], min: [166, 988], ye: [222, 912] }),
+  ...(has('K') ? { si: seat('2'), min: seat('8'), ye: seat('5') } : has('I') ? { si: [1420, 868], min: [1326, 946], ye: [1412, 960] } : { si: [112, 906], min: [166, 988], ye: [222, 912] }),
   ...(has('I') ? { goi: seat('9') } : {}),
 });
 const below = ([x, y]: Point, dx = 0, dy = 28): Point => [x + dx, y + dy];

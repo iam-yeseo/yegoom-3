@@ -50,7 +50,7 @@ export default function Episode10(stage: Stage) {
     : !has('GH') ? `진짜 상주와 진짜 영정 찾기 ${g.count('GH')}/2` : !has('I') ? '빈소의 영정 바꿔 걸기' : !has('J') ? '고이 실장이 못 나가게 문 여섯 개 막기' : !has('K') ? '고이 실장에게 봉투 전하기' : '벽시계를 파티 시각으로 맞추기';
   const note = (id: string) => () => say(tale.asides[id]!);
   const things: Thing[] = [
-    { id: 'letter', name: has('E') ? '대표님의 편지' : '번진 봉투', icon: has('K') ? 'c10-i-opened' : 'c10-i-letter', note: has('K') ? '배달 완료' : has('E') ? '오래오 귀하' : '오●● 귀하', look: note(has('E') ? 'known' : 'letter') },
+    { id: 'letter', name: has('E') ? '주인을 찾은 편지' : '번진 봉투', icon: has('K') ? 'c10-i-opened' : 'c10-i-letter', note: has('K') ? '배달 완료' : has('E') ? '이제 전하기만 하면 된다' : '오●● 귀하', look: note(has('E') ? 'known' : 'letter') },
     { id: 'list', name: '직원 명단', icon: 'c7-i-list', note: '312명', look: note('list') },
     { id: 'form', name: '사망 신고서', icon: 'c2-i-form', note: has('K') ? '접수 완료' : '신고인 칸이 비었음', look: note('form') },
     { id: 'band', name: '상주 완장', icon: 'c10-i-band', note: '제일 먼저 온 사람의 것', look: note('band') },

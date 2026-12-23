@@ -13,7 +13,7 @@ const first = ['c5-map', 'courier0', 'c1-si0', 'c1-min0', 'c1-ye0', 'c1-goi0', '
 const later = ['c5-ahn1', 'c5-ahn2', ...Array.from({ length: 8 }, (_, i) => 'courier' + (i + 1)), ...['ye', 'si', 'min', 'goi'].flatMap(w => [1, 2].map(n => `c1-${w}${n}`)),
   ...['photos', 'trunk', 'post', 'claw', 'dash', 'witness', 'carbon', 'memory', 'box', 'cake', 'hug', 'sleep', 'coffee', 'toast', 'news'].map(n => 'c5-' + n), 'c1-letter'];
 const end = { picture: 'c5-hug', alt: '가로등 아래에서 서로 끌어안은 모루와 친구 셋, 뒤에서 손수건으로 눈가를 누르는 고이 실장', title: '화해 완료!', soon: '고객님의 사망은 소중합니다',
-  text: '깜짝 파티 신청서가 먹지 한 장 때문에 장례 신청서가 됐다. 오해는 풀렸고, 계약은 안 풀렸다. 원본 파쇄까지 한 시간. 이제 네 명의 장례가 걸렸다.' };
+  text: '전부 먹지 한 장 때문이었다. 오해는 풀렸고, 계약은 안 풀렸다. 원본 파쇄까지 한 시간. 이제 네 명의 장례가 걸렸다.' };
 
 export default function Episode5(stage: Stage) {
   const run = stage.save.state?.run, known = ['F', 'I', 'K'].filter(id => run?.known.includes(id)).join('');
