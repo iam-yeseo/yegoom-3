@@ -159,10 +159,14 @@ test('a short viewport keeps real sheet content scrollable after opening and reo
   }
 });
 
-test('browser back from a scrolled modal leaves the destination at the top and restores page styles', async ({ page }) => {
+test('browser back from a scrolled modal returns the destination to where it was left and restores page styles', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 600 });
   await page.goto('/#/preview');
-  await page.locator('.game-row').filter({ hasText: '예굼쿠지' }).click();
+  const card = page.locator('.game-row').filter({ hasText: '예굼쿠지' });
+  await card.scrollIntoViewIfNeeded();
+  const left = await page.evaluate(() => scrollY);
+  expect(left).toBeGreaterThan(0);
+  await card.click();
   await expect(page).toHaveURL(/#\/preview\/play\/kuji$/);
   const trigger = page.getByRole('button', { name: '라스트원 보상 보기', exact: true });
   await trigger.scrollIntoViewIfNeeded();
@@ -181,5 +185,5 @@ test('browser back from a scrolled modal leaves the destination at the top and r
     position: document.body.style.position, top: document.body.style.top,
     left: document.body.style.left, width: document.body.style.width,
     overflow: document.body.style.overflow, rootOverflowY: document.documentElement.style.overflowY,
-  }))).toEqual({ x: 0, y: 0, position: '', top: '', left: '', width: '', overflow: '', rootOverflowY: '' });
+  }))).toEqual({ x: 0, y: left, position: '', top: '', left: '', width: '', overflow: '', rootOverflowY: '' });
 });

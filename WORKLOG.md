@@ -17,6 +17,30 @@
 
 ---
 
+## 2026-12-23 20:00 KST · Claude · claude/ux-polish
+
+**바뀐 것**
+
+- 뒤로 가면 보던 자리로 돌아간다. `src/scroll-memory.ts`(새 파일)가 방문 기록마다 떠난 위치를 기억하고, `src/App.tsx`의 `useRoute`가 화면이 바뀔 때 그 자리로 맞춘다. 브라우저 뒤로/앞으로 가기와 화면 안 뒤로 버튼 모두 적용되고, 탭과 새로 연 화면은 맨 위에서 시작한다. 시트가 열린 채 화면이 바뀌는 경우는 `src/motion.ts`의 `lockPageScroll`이 맡는다.
+  - 방문 기록은 브라우저의 `navigation.currentEntry.key`로 구분하고, 없는 브라우저에서만 `history.replaceState`로 표시를 남긴다. 처음에는 모든 이동에 표시를 남겼는데, 부하가 큰 상태에서 연달아 이동하고 새로 고치면 앞 화면이 뜨는 일이 25번 중 8번 나왔다(원래 빌드는 3번). 바꾼 뒤에는 부하 중 70번에 1번, 원래 빌드는 2번이었다.
+- 예굼쿠지 뽑기 버튼을 상점처럼 화면 아래에 고정했다(`src/screens/Kuji.tsx`, `BuyBar`). 오류와 진행 중인 구매 안내는 버튼 위에, 운영자 안내와 새로고침은 본문에 있다.
+- 작게 쓰는 캐릭터 그림을 256px WebP로 바꿨다(8장 약 1,169KB → 67KB). `public/characters/small/`, `scripts/prepare-character-thumbs.py`(새 파일), `artSrc`·`largeArtSrc`(`src/components/UI.tsx`). `docs/design.md`와 `README.md`에 적었다.
+- `sheet-scroll.spec.ts`의 뒤로 가기 검사는 "맨 위"에서 "보던 자리"로 기대값을 바꿨다. 의도한 동작 변경이다.
+- 공지 `2026-12-23-escape-season`에 항목 세 개를 더했다.
+- 저장소 밖: 피그마 [Yegoom-3](https://www.figma.com/design/glt1G8LB0h97MnI976PTp9/Yegoom-3?node-id=0-1)에 홈 시안 A(할 일 먼저)·B(게임 한눈에)와 색 변수·글자 스타일·부품을 만들었다. 홈 코드는 바꾸지 않았다.
+
+**확인**
+
+- 타입 검사, 빌드 통과. 새 E2E `scroll-return` 5개 통과. 쿠지·내 정보·랭킹 화면을 이전 빌드와 나란히 비교했다.
+- 단위 테스트 1,327개는 스크롤 표시 방식과 쿠지 안내 위치를 고치기 전에 통과했다. 고친 뒤에는 공지·캐릭터 검사만 돌렸다.
+- 전체 E2E 288개는 도는 중에 커밋했다. 이 시점까지 실패 없음. `tests/integration.test.ts`는 아직 돌리지 않았다.
+
+**남은 일·주의**
+
+- main에 PR 98이 들어와 합쳐야 한다. 합친 뒤 전체 테스트를 다시 확인한다.
+- 홈 개편은 사용자가 시안을 고른 뒤에 시작한다. 로또 추첨 알림의 자리는 두 시안에 아직 없다.
+- E2E는 `docs/screenshots/`를 다시 찍는다. 커밋 전에 되돌린다.
+
 ## 2026-12-23 15:32 KST · Claude · claude/escape-ep03 (PR 97)
 
 **바뀐 것**

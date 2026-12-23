@@ -32,6 +32,7 @@ import { FEATURES } from "../shared/balance";
 import { ANSWER_LIMIT_MS, ApiFailure, GAME_PAUSED_EVENT, api, accountChanged as isAccountChanged } from "./api";
 import { markLottoSeen, markViewedLottoDraw } from "./lotto-notice";
 import { anim } from "./motion";
+import { moveTo, settleScroll, startScrollMemory } from "./scroll-memory";
 import { isIos } from "./input-zoom";
 import { ProfileDirectoryProvider, CharacterProvider, CharacterSprite, TabBar, tabs, readLegacyCharacter, clearLegacyCharacter, choosePreviewCharacter } from "./components/UI";
 import { AttendanceProvider, clearLegacyAttendance, usePreviewAttendance } from "./attendance";
@@ -105,20 +106,35 @@ const StockMarket = lazyScreen(() => import("./screens/Stock").then(module => ({
 const StockDetail = lazyScreen(() => import("./screens/Stock").then(module => ({ default: module.StockDetail })));
 const StockNews = lazyScreen(() => import("./screens/Stock").then(module => ({ default: module.StockNews })));
 
+const currentRoute = () => window.location.hash.slice(1) || "/";
+/** The route navigate() is on its way to, until its hashchange arrives. */
+let heading: string | null = null;
 function navigate(path: string) {
+  // The tab already open: nothing changes, so take the player back to its top.
+  if (path === currentRoute()) window.scrollTo({ top: 0 });
+  else heading = path;
   window.location.hash = path;
-  window.scrollTo({ top: 0 });
 }
 function useRoute() {
-  const [route, setRoute] = useState(window.location.hash.slice(1) || "/");
+  const [route, setRoute] = useState(currentRoute);
   useEffect(() => {
+    const stopMemory = startScrollMemory(currentRoute());
     const changed = () => {
-      setRoute(window.location.hash.slice(1) || "/");
-      window.scrollTo({ top: 0 });
+      const next = currentRoute();
+      moveTo(next, { inApp: heading === next, tab: tabs.some(tab => tab.path === (next.replace(/^\/preview(?=\/|$)/, "") || "/")) });
+      heading = null;
+      setRoute(next);
     };
     window.addEventListener("hashchange", changed);
-    return () => window.removeEventListener("hashchange", changed);
+    return () => { window.removeEventListener("hashchange", changed); stopMemory(); };
   }, []);
+  // Before the first paint of the new screen, so it never shows at the wrong place.
+  const drawn = useRef(route);
+  useLayoutEffect(() => {
+    if (drawn.current === route) return;
+    drawn.current = route;
+    settleScroll();
+  }, [route]);
   return route;
 }
 const previewUser: User = {

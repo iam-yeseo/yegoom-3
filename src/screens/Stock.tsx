@@ -372,7 +372,7 @@ export function StockMarket({ client, orders, account, gold, onBack, go, onTrade
       <div className="stock closed">
         <div className="stock-hero closed">
           <Toolbar title="주식 시장" onBack={onBack} gold={view.gold} />
-          <div className="closed-moon"><Character artKey="moon" className="bob-slow" /></div>
+          <div className="closed-moon"><Character artKey="moon" className="bob-slow" large /></div>
           <div className="closed-copy">
             <h2>{closedLabel(market, view.serverTime)}</h2>
             <p>{market.nextTickAt ? `${formatDateTime(market.nextTickAt)} 개장` : `평일 ${formatTime("09:00")} 개장`}</p>

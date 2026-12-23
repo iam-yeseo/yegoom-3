@@ -24,6 +24,8 @@
 
 `scripts/prepare-characters.py`는 칸을 자르고 이어 붙이거나 포맷을 변환할 뿐, 앱에 쓰는 프레임을 리샘플하거나 이동·보정하지 않는다. `idle`의 f0을 그대로 저장한 512px RGBA PNG 8장을 `public/characters/<key>.png`에, 6프레임을 가로로 이어 붙인 3072×512px WebP 40장을 `public/characters/sprites/<key>-<state>.webp`에 둔다. WebP는 RGB quality 85와 무손실 alpha를 사용한다. 키·캐릭터 이름·tint는 유지한다. 분리한 프레임, 미리보기 GIF, 검사 시트와 `manifest.csv`는 [characterImg_web](https://drive.google.com/drive/folders/1mtBQMxxZqBEpQ2uk532ZtcuBg98o8FER)에 보관한다.
 
+작게 쓰는 정지 그림은 따로 둔다. `scripts/prepare-character-thumbs.py`가 512px PNG 8장을 256px WebP로 줄여 `public/characters/small/<key>.webp`에 넣는다(8장 합계 약 1,169KB → 67KB). 원본 PNG를 바꾸면 이 스크립트도 다시 돌린다. `artSrc`가 작은 그림을, `largeArtSrc`가 원본 PNG를 가리킨다. `Character`는 `large`를 켰을 때, `Avatar`는 80px보다 클 때 원본을 쓴다.
+
 `src/components/UI.tsx`의 `CharacterSprite`는 `background-position-x`를 `steps(6, jump-none)`으로 옮겨 6프레임을 같은 시간씩 표시한다. 재생 설정은 한 곳에 모은다.
 
 | state | 길이 | 재생 |
@@ -34,9 +36,9 @@
 | `greet` | 900ms | 1회 후 기본 state로 복귀 |
 | `jump` | 680ms | 1회 후 기본 state로 복귀 |
 
-홈 방은 아침에 `greet` 후 `idle`, 저녁에 인사 없이 `sleepy`를 재생하며 탭하면 `jump` 후 해당 기본 state로 돌아온다. 예측 게임 히어로는 기존 지연 시간을 유지해 진입 인사와 공개 후 점프를 재생한다. 로그인 3마리는 `idle`을 0·−0.6·−1.2초 지연으로 시작하고, 랭킹 시상대는 착지 후 1위가 `happy`, 2·3위가 `idle`을 반복한다. 내 정보는 `idle`, 뽑기 성공 화면은 착지 후 `happy`를 반복한다. Avatar, 캐릭터 선택 그리드, 목록·배너·방 액자, 주식·상점·쿠지, 뽑기 기계 안과 집게의 인형은 정지 PNG를 사용한다.
+홈 방은 아침에 `greet` 후 `idle`, 저녁에 인사 없이 `sleepy`를 재생하며 탭하면 `jump` 후 해당 기본 state로 돌아온다. 예측 게임 히어로는 기존 지연 시간을 유지해 진입 인사와 공개 후 점프를 재생한다. 로그인 3마리는 `idle`을 0·−0.6·−1.2초 지연으로 시작하고, 랭킹 시상대는 착지 후 1위가 `happy`, 2·3위가 `idle`을 반복한다. 내 정보는 `idle`, 뽑기 성공 화면은 착지 후 `happy`를 반복한다. Avatar, 캐릭터 선택 그리드, 목록·배너·방 액자, 주식·상점·쿠지, 뽑기 기계 안과 집게의 인형은 정지 이미지를 사용한다.
 
-스프라이트가 로드되기 전이나 FAIL 판정일 때는 정지 이미지를 표시하며, 1회 재생은 로드가 끝난 뒤 시작한다. `prefers-reduced-motion: reduce`에서는 f0 정지 이미지만 표시하고 1회 재생 완료 콜백을 바로 호출한다. 스프라이트에는 같은 의미의 `bob`·`sway`나 기존 인사·점프 모션을 겹치지 않는다. `dropIn`, 내 정보의 캐릭터 교체, `popIn`은 바깥 요소에서 유지한다. Rive/Lottie는 후속 작업이다.
+스프라이트가 로드되기 전에는 작은 정지 이미지를, FAIL 판정일 때는 원본 정지 이미지를 표시하며, 1회 재생은 로드가 끝난 뒤 시작한다. `prefers-reduced-motion: reduce`에서는 f0 정지 이미지만 표시하고 1회 재생 완료 콜백을 바로 호출한다. 스프라이트에는 같은 의미의 `bob`·`sway`나 기존 인사·점프 모션을 겹치지 않는다. `dropIn`, 내 정보의 캐릭터 교체, `popIn`은 바깥 요소에서 유지한다. Rive/Lottie는 후속 작업이다.
 
 Pretendard 라이선스는 `public/fonts/OFL.txt`에 포함한다. 캐릭터는 사용자 제공 자료로서 별도 재배포 라이선스를 임의 부여하지 않는다. 앱 아이콘은 별도 SVG로 만들었으며 `scripts/build-icons.mjs`로 PNG를 재생성할 수 있다.
 

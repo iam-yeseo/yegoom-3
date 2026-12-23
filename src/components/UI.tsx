@@ -84,7 +84,10 @@ export const art = {
 } as const satisfies Record<ArtKey, { tint: string; name: string }>;
 export type { ArtKey } from "../../shared/characters";
 export const artKeys = ART_KEYS;
-export const artSrc = (key: ArtKey) => `/characters/${key}.png`;
+/** A character drawn up to about 100px wide: avatars, lists, tickets. */
+export const artSrc = (key: ArtKey) => `/characters/small/${key}.webp`;
+/** The 512px original, for the few places that draw a still character large. */
+export const largeArtSrc = (key: ArtKey) => `/characters/${key}.png`;
 
 export const charStates = ["idle", "happy", "sleepy", "greet", "jump"] as const;
 export type CharState = (typeof charStates)[number];
@@ -226,18 +229,21 @@ export function Character({
   artKey,
   className = "",
   alt = "",
+  large = false,
 }: {
   username?: string;
   artKey?: ArtKey;
   className?: string;
   alt?: string;
+  /** Drawn wider than about 100px. */
+  large?: boolean;
 }) {
   const chosen = useCharacter(username ?? "");
   const key = artKey ?? chosen;
   return (
     <img
       className={`character ${className}`}
-      src={artSrc(key)}
+      src={large ? largeArtSrc(key) : artSrc(key)}
       alt={alt}
       draggable={false}
     />
@@ -286,6 +292,8 @@ function SpriteFrames({
 
   const playing = status === "ready" && !reducedMotion && !blocked;
   const playback = spritePlayback[state];
+  // The small still only fills in while the sprite is on its way.
+  const still = status === "loading" && !reducedMotion ? artSrc : largeArtSrc;
   return (
     <span
       key={playing ? "sprite" : "still"}
@@ -295,7 +303,7 @@ function SpriteFrames({
       data-state={state}
       data-ready={status === "ready"}
       style={{
-        backgroundImage: `url("${playing ? src : artSrc(artKey)}")`,
+        backgroundImage: `url("${playing ? src : still(artKey)}")`,
         backgroundSize: playing ? "600% 100%" : "contain",
         animationDuration: `${playback.duration}ms`,
         animationIterationCount: playback.loop ? "infinite" : "1",
@@ -371,7 +379,7 @@ export function Avatar({
     >
       {source && source !== failedSource
         ? <img className="avatar-photo" src={source} alt={profile ? `${(nameFormat === 'plain' ? plainName : honorific)(profile.displayName)} 프로필 사진` : "프로필 사진"} onError={() => setFailedSource(source)} />
-        : <Character artKey={key} />}
+        : <Character artKey={key} large={size > 80} />}
     </span>
   );
 }

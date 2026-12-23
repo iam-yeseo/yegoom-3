@@ -1,0 +1,89 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const top = (page: Page) => page.evaluate(() => Math.round(scrollY));
+const row = (page: Page, name: string) => page.locator('.screen').getByRole('button').filter({ hasText: name }).first();
+const tab = (page: Page, name: string) => page.getByRole('navigation', { name: '주요 메뉴' }).getByRole('button', { name, exact: true });
+/** Brings a row to the middle of the screen and says where the page then is. */
+async function scrollTo(page: Page, name: string) {
+  await row(page, name).evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const y = await top(page);
+  expect(y).toBeGreaterThan(0);
+  return y;
+}
+/** Waits out the screen transition: a click during it makes Playwright scroll. */
+const settled = (page: Page) => page.evaluate(async () => {
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  await Promise.all(document.querySelector('.screen')!.getAnimations().map(animation => animation.finished.catch(() => {})));
+});
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/#/preview');
+  await expect(page.locator('.home')).toBeVisible();
+});
+
+for (const names of ['by the browser', 'by the app']) test(`the back arrow and the browser back button both return to where the list was left (entries named ${names})`, async ({ page }) => {
+  // Older browsers do not name their history entries.
+  if (names === 'by the app') { await page.addInitScript(() => { delete (window as { navigation?: unknown }).navigation; }); await page.reload(); }
+  expect(await page.evaluate(() => 'navigation' in window)).toBe(names === 'by the browser');
+  for (const back of ['arrow', 'browser'] as const) {
+    const left = await scrollTo(page, '승부차기');
+    await row(page, '승부차기').click();
+    await expect(page.locator('.game-toolbar h1')).toHaveText('승부차기');
+    expect(await top(page)).toBe(0);
+    if (back === 'arrow') await page.getByRole('button', { name: '뒤로 가기', exact: true }).click();
+    else await page.goBack();
+    await expect(page.locator('.home')).toBeVisible();
+    await settled(page);
+    expect(await top(page), back).toBe(left);
+  }
+});
+
+test('a tab opens at its top, and the open tab goes back to its top', async ({ page }) => {
+  await scrollTo(page, '승부차기');
+  await tab(page, '게임').click();
+  await expect(page.getByRole('heading', { name: '오늘의 게임' })).toBeVisible();
+  await settled(page);
+  expect(await top(page)).toBe(0);
+  // A game opened from this tab goes back to home, which was left through a tab.
+  await scrollTo(page, '예굼쿠지');
+  await tab(page, '게임').click();
+  await expect.poll(() => top(page)).toBe(0);
+  await tab(page, '홈').click();
+  await expect(page.locator('.home')).toBeVisible();
+  await settled(page);
+  expect(await top(page)).toBe(0);
+});
+
+test('a list that is still loading is followed until it is tall enough', async ({ page }) => {
+  await page.goto('/#/preview/shop');
+  await expect(page.locator('.shop-item').first()).toBeVisible();
+  const item = page.getByRole('button', { name: /슬롯머신/ }).first();
+  await item.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const left = await top(page);
+  expect(left).toBeGreaterThan(0);
+  await item.click();
+  await expect(page.locator('.game-toolbar h1')).toHaveText('슬롯머신');
+  // Hold the shop back by a moment: it starts shorter than the place to return to.
+  await page.addStyleTag({ content: '.shop-item-list { display: none !important; }' });
+  await page.getByRole('button', { name: '뒤로 가기', exact: true }).click();
+  await settled(page);
+  expect(await top(page)).toBeLessThan(left);
+  await page.locator('style').last().evaluate(node => node.remove());
+  await expect.poll(() => top(page)).toBe(left);
+});
+
+test('the kuji buy button stays on screen while cells are picked', async ({ page }) => {
+  await row(page, '예굼쿠지').click();
+  const bar = page.locator('body > .shop-buy-bar');
+  await expect(bar.getByRole('button', { name: '쿠지를 골라주세요' })).toBeDisabled();
+  await page.locator('.pg-kuji-board button:not(:disabled)').first().click();
+  const buy = bar.getByRole('button', { name: /^1장 뽑기 ·/ });
+  await expect(buy).toBeEnabled();
+  await expect(buy).toBeInViewport({ ratio: 1 });
+  // Nothing on the page ends up behind the bar.
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const refresh = (await page.getByRole('button', { name: '쿠지판 새로고침' }).boundingBox())!;
+  expect(refresh.y + refresh.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
+  await buy.click();
+  await expect(page.getByRole('dialog', { name: '뽑은 쿠지', exact: true })).toBeVisible();
+});
