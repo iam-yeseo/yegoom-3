@@ -78,7 +78,7 @@ test('ten chances, the fifth-answer hint, waiting and skipping show the new rule
   await page.goto('/#/play/catchmind');
   const slots = page.locator('.pg-fail-nodes > span');
   await expect(slots).toHaveCount(10);
-  await expect(page.locator('.pg-fails')).toContainText('힌트까지 5번');
+  await expect(page.locator('.pg-fails')).toContainText('5번 더 틀리면 힌트');
   await capture(page, 'ten-chances', info);
   for (const width of [390, 560]) {
     await page.setViewportSize({ width, height: 900 });
@@ -91,7 +91,7 @@ test('ten chances, the fifth-answer hint, waiting and skipping show the new rule
   current = fixture(snapshot, 5);
   await page.reload();
   await expect(page.locator('.pg-hint')).toHaveAttribute('aria-label', '첫 글자 힌트: 인, 2글자');
-  await expect(page.locator('.pg-fails')).toContainText('종료까지 5번');
+  await expect(page.locator('.pg-fails')).toContainText('5번 더 틀리면 끝');
   await capture(page, 'hint', info);
 
   current = fixture(snapshot, 5, true);

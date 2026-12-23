@@ -24,15 +24,16 @@ function EnlargedPhoto({ photo, label, onClose }: { photo: PhotoMetadata; label:
   </dialog>;
 }
 
-export function LuckPhotoCard({ photo, label, compact = false }: { photo: PhotoMetadata; label: string; compact?: boolean }) {
+/** Today's evidence on the day it is revealed: the picture itself, opened large by a tap. */
+export function LuckPhotoCard({ photo, label }: { photo: PhotoMetadata; label: string }) {
   const [open, setOpen] = useState(false);
-  return <div className={`luck-photo-card${compact ? " is-compact" : ""}`}>
-    <button className="luck-photo-thumbnail" type="button" aria-label={`${label} 크게 보기`} onClick={() => setOpen(true)}>
+  return <section className="card tab-card luck-photo-card">
+    <div className="tab-card-head"><h2>{label}</h2></div>
+    <button className="luck-photo-picture" type="button" aria-label={`${label} 크게 보기`} onClick={() => setOpen(true)}>
       <img key={`${photo.url}:${photo.version}`} src={photo.url} alt="" loading="lazy" />
-      <span>{label}<span aria-hidden="true">크게 보기 ↗</span></span>
     </button>
     {open && <EnlargedPhoto photo={photo} label={label} onClose={() => setOpen(false)} />}
-  </div>;
+  </section>;
 }
 
 export function LuckPhotoPicker({ photo, disabled, onUpload, onBusyChange }: {
@@ -50,6 +51,7 @@ export function LuckPhotoPicker({ photo, disabled, onUpload, onBusyChange }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; generation.current++; };
@@ -78,13 +80,20 @@ export function LuckPhotoPicker({ photo, disabled, onUpload, onBusyChange }: {
     }
   }
 
-  return <section className="luck-photo-picker" aria-label="행운 점수 증거 사진" aria-busy={busy}>
-    {photo ? <LuckPhotoCard photo={photo} label="행운 점수 증거 사진" />
-      : <div className="luck-photo-empty"><strong>행운 점수 증거 사진</strong><p>점수를 확인할 수 있는 사진을 올려 주세요. 증거 사진이 있어야 점수와 힌트를 저장할 수 있어요.</p></div>}
+  return <section className="card tab-card luck-photo-picker" aria-label="행운 점수 증거 사진" aria-busy={busy}>
+    <div className="luck-photo-line">
+      {photo ? <button className="luck-photo-thumbnail" type="button" aria-label="행운 점수 증거 사진 크게 보기" onClick={() => setOpen(true)}>
+        <img key={`${photo.url}:${photo.version}`} src={photo.url} alt="" />
+      </button> : <span className="luck-photo-thumbnail empty" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+      </span>}
+      <span className="person-text"><strong>{photo ? "증거 사진을 올렸어요" : "증거 사진을 올려 주세요"}</strong>
+        <small>{busy ? "사진을 저장하는 중…" : photo ? "정답이 나올 때 함께 보여요" : "점수가 보이는 사진이면 돼요"}</small></span>
+      <button className="small-button" type="button" disabled={disabled || busy} onClick={() => input.current?.click()}>{photo ? "바꾸기" : "고르기"}</button>
+    </div>
     <input ref={input} type="file" accept="image/*" aria-label="행운 점수 증거 사진" hidden disabled={disabled || busy} onChange={event => void select(event)} />
-    <button className="luck-photo-select" type="button" disabled={disabled || busy} onClick={() => input.current?.click()}>{photo ? "다시 고르기" : "사진 선택"}</button>
-    {busy ? <p className="luck-photo-status" role="status">사진을 저장하는 중…</p>
-      : saved && <p className="luck-photo-status is-saved" role="status">증거 사진을 저장했어요</p>}
+    {(busy || saved) && <span className={`sr-only luck-photo-status${busy ? "" : " is-saved"}`} role="status">{busy ? "사진을 저장하는 중…" : "증거 사진을 저장했어요"}</span>}
     {error && <p className="form-message error" role="alert">{error}</p>}
+    {open && photo && <EnlargedPhoto photo={photo} label="행운 점수 증거 사진" onClose={() => setOpen(false)} />}
   </section>;
 }

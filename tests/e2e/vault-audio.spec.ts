@@ -28,8 +28,18 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+/** Turns one channel on or off in the 소리와 음악 sheet. */
+async function toggle(page: Page, channel: '배경음악' | '효과음', on: boolean) {
+  await page.getByRole('button', { name: /^소리와 음악/ }).click();
+  const setting = page.getByRole('switch', { name: channel });
+  await expect(setting).toHaveAttribute('aria-checked', String(!on));
+  await setting.click();
+  await expect(setting).toHaveAttribute('aria-checked', String(on));
+  await page.getByRole('button', { name: '닫기', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+}
 async function confirm(page: Page) {
-  await button(page, '100G로 참여하기').click();
+  await button(page, '100G 챙기기').click();
   await button(page, '확정하기').click();
   await expect(page.locator('.vault-sealed')).toContainText('100G');
 }
@@ -55,27 +65,26 @@ test('금고 털기 starts one loop on interaction, plays the choice, seal and r
 
 test('금고 털기 remembers music and effects independently and respects each setting on reload', async ({ page }) => {
   await page.goto(route);
-  await button(page, '효과음 끄기').click();
+  await toggle(page, '효과음', false);
   expect(await playback(page)).toEqual({ tracks: 0, running: 0, effects: 0 });
   await page.reload();
-  await expect(button(page, '효과음 켜기')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^소리와 음악/ })).toContainText('음악만');
   await button(page, '+100').click();
   await expect.poll(() => playback(page)).toEqual({ tracks: 1, running: 1, effects: 0 });
-  await button(page, '배경음악 끄기').click();
+  await toggle(page, '배경음악', false);
   await expect.poll(() => playback(page)).toEqual({ tracks: 1, running: 0, effects: 0 });
-  await button(page, '효과음 켜기').click();
+  await toggle(page, '효과음', true);
   await expect.poll(() => playback(page)).toEqual({ tracks: 1, running: 0, effects: 1 });
   await page.reload();
-  await expect(button(page, '효과음 끄기')).toBeVisible();
-  await expect(button(page, '배경음악 켜기')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^소리와 음악/ })).toContainText('효과음만');
   await button(page, '+100').click();
   await expect.poll(() => playback(page)).toEqual({ tracks: 0, running: 0, effects: 1 });
-  await button(page, '배경음악 켜기').click();
+  await toggle(page, '배경음악', true);
   await expect.poll(() => playback(page)).toEqual({ tracks: 1, running: 1, effects: 1 });
   // The coin is already decoded. Muting must still silence it on this visit.
-  await button(page, '효과음 끄기').click();
+  await toggle(page, '효과음', false);
   await button(page, '+100').click();
-  await button(page, '200G로 참여하기').click();
+  await button(page, '200G 챙기기').click();
   await button(page, '확정하기').click();
   await expect(page.locator('.vault-sealed')).toContainText('200G');
   expect(await playback(page)).toEqual({ tracks: 1, running: 1, effects: 1 });
@@ -86,7 +95,7 @@ test('금고 털기 reveals each choice and plays only the verdict when the anim
   await page.goto(route);
   await button(page, '냄새만 맡기').click();
   await expect.poll(() => playback(page)).toMatchObject({ effects: 1 });
-  await button(page, '0G로 참여하기').click();
+  await button(page, '0G 챙기기').click();
   await button(page, '확정하기').click();
   await expect.poll(() => playback(page)).toMatchObject({ effects: 2 });
   await button(page, '미리보기 · 지금 마감하기').click();

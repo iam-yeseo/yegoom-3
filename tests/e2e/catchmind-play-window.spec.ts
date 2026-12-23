@@ -57,7 +57,7 @@ test.describe('the drawer of a draft (no polling)', () => {
     const clock = await login(page, servers, 'min');
     await open(page, '/play/catchmind');
     await page.getByRole('button', { name: '그리기 맡기', exact: true }).click();
-    const word = page.getByLabel('정답', { exact: true });
+    const word = page.getByLabel('친구들이 맞힐 정답', { exact: true });
     await word.fill('피사의 사탑');
     await drawLine(page);
     const publish = page.getByRole('button', { name: '그림 올리기', exact: true });

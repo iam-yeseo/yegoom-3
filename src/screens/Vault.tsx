@@ -4,8 +4,8 @@ import { VAULT_RULES } from "../../shared/balance";
 import { vaultClosingTime, vaultReportCursor, type VaultResponse, type VaultResult, type VaultSummary } from "../../shared/vault";
 import { api, ApiFailure } from "../api";
 import { useServerOffset } from "../clock";
-import { MusicIcon, SoundIcon } from "../components/SoundIcon";
-import { Coin, Gold, Segmented, Toolbar } from "../components/UI";
+import { InfoRow } from "../components/Page";
+import { Coin, Toolbar } from "../components/UI";
 import { useVaultSound } from "../vault/audio";
 import { countdown, gold } from "../vault/format";
 import { closePreview, createVaultPreview, enterPreview, reopenPreview, type VaultPreview } from "../vault/preview";
@@ -19,8 +19,6 @@ type Props = {
   onPreview: (game: VaultPreview) => void; onRefresh: () => void;
   onEnter: (roundId: string, amount: number) => Promise<VaultResponse>;
 };
-const tabs = [{ value: "cases", label: "사건 기록" }, { value: "mine", label: "내 기록" }] as const;
-
 export function Vault(props: Props) {
   const { user, onBack, demo, preview } = props;
   const sound = useVaultSound();
@@ -31,7 +29,6 @@ export function Vault(props: Props) {
   const [busy, setBusy] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [report, setReport] = useState<VaultResult | null>(null);
-  const [tab, setTab] = useState<"cases" | "mine">("cases");
   const generation = useRef(0), writing = useRef(false);
   const latest = useRef({ data, props });
   latest.current = { data, props };
@@ -126,7 +123,6 @@ export function Vault(props: Props) {
     const next = closePreview(props.preview ?? sample!, props.user);
     props.onPreview(next);
     setReport(next.history[0]);
-    setTab("cases");
   }, [sample]);
   useEffect(() => {
     if (!data) return;
@@ -167,35 +163,28 @@ export function Vault(props: Props) {
     }
   }
 
-  return <section className="vault-page">
-    <Toolbar title="금고 털기" onBack={onBack} right={<div className="vault-tools">
-      <div role="group" aria-label="소리 설정">
-        {(["music", "effects"] as const).map(channel => {
-          const on = sound[channel];
-          const label = (channel === "music" ? "배경음악" : "효과음") + (on ? " 끄기" : " 켜기");
-          return <button key={channel} className="icon-button" data-on={on} aria-label={label} title={label}
-            onClick={() => sound.toggle(channel)}>
-            {channel === "music" ? <MusicIcon muted={!on} /> : <SoundIcon muted={!on} />}
-          </button>;
-        })}
-      </div>
-      <Gold value={user.gold} />
-    </div>} />
-    <div className="screen-body vault-body" onClickCapture={sound.activate}
-      onKeyDownCapture={event => { if (event.key !== "Tab" && !event.repeat) sound.activate(); }}>
-      {error && <div className="card vault-panel vault-error" role="alert">{error}
-        <button className="text-button" onClick={() => { setError(""); void load(); }}>다시 확인</button></div>}
+  // A sound setting must not start the music it is about to turn off.
+  const wake = (target: EventTarget) => { if (!(target as Element).closest(".vault-settings")) sound.activate(); };
+  return <section className="page vault-page" data-tone="yellow">
+    <Toolbar title="금고 털기" onBack={onBack} gold={user.gold} />
+    <div className="page-body vault-body" onClickCapture={event => wake(event.target)}
+      onKeyDownCapture={event => { if (event.key !== "Tab" && !event.repeat) wake(event.target); }}>
+      {error && <div className="card tab-card vault-error" role="alert"><p>{error}</p>
+        <button className="small-button" onClick={() => { setError(""); void load(); }}>다시 확인</button></div>}
       {data ? <>
         <VaultStage summary={data.summary} seconds={remaining} admin={admin}
           last={data.history[0]} onSelect={setReport} />
         {open && !admin && remaining > 0 && data.summary.mine === null &&
           <VaultEntryForm key={open.id} round={open} balance={user.gold} busy={busy} play={sound.play} onEnter={amount => void enter(amount)} />}
-        {demo && <button className="vault-demo" disabled={busy} onClick={() => {
+        {demo && <button className="text-button vault-demo" disabled={busy} onClick={() => {
           if (open) finishDemo();
           else { props.onPreview(reopenPreview(preview ?? sample!)); setNow(Date.now()); }
         }}>미리보기 · {open ? "지금 마감하기" : "다음 금고 열기"}</button>}
-        <details className="card vault-help"><summary>게임 방법 &amp; 벌금</summary>
-          <ol>
+        <VaultHistory history={data.history} onSelect={setReport}
+          onMore={data.nextBefore ? () => void load(data.nextBefore!) : undefined} loading={loadingMore || busy} />
+        <section className="card setting-list vault-settings">
+          <InfoRow label="내 기록" value={data.stats.played ? `${data.stats.played}번 참여` : "아직 없어요"}><VaultRecord stats={data.stats} /></InfoRow>
+          <InfoRow label="게임 방법과 보상"><ul className="rule-list">
             <li>{data.summary.roundsToday ? <>오늘은 총 {data.summary.roundsToday}회 열려요. {data.hours.firstHour === data.hours.lastHour
               ? `${data.hours.firstHour}시 정각` : `${data.hours.firstHour}시부터 ${data.hours.lastHour}시 사이 정각`}에 시작해요.</>
               : "오늘은 더 열리는 금고가 없어요."} 한 번 열리면 {data.hours.durationMinutes}분 동안 참여할 수 있어요.</li>
@@ -204,16 +193,17 @@ export function Vault(props: Props) {
             <li>한 사람당 한 번, 1G 단위로 골라요. 냄새만 맡으면 0G예요. 확정한 뒤에는 바꿀 수 없어요.</li>
             <li>누가 얼마를 골랐는지는 마감까지 비밀! 합계가 금고 총액과 같거나 적으면 고른 만큼 받아요. 1G라도 넘으면 모두 빈손이에요.</li>
             <li>혼자서 금고 총액을 넘기면 즉시 체포돼요. 벌금 {gold(VAULT_RULES.fine)}를 내고 합계에서 빠져요. {gold(VAULT_RULES.fine)}가 없으면 총액까지만 고를 수 있어요.</li>
-            <li>합계가 금고 총액을 넘으면 참여자 모두 정산 시 보유 골드의 {VAULT_RULES.failureFinePercent}%를 벌금으로 내요. 0G를 고른 사람과 체포 벌금을 이미 낸 사람도 포함돼요. 주식 평가액은 제외하고 벌금은 1G 미만을 버려요.</li>
+            <li>합계가 금고 총액을 넘으면 참여자 모두 정산할 때 가진 골드의 {VAULT_RULES.failureFinePercent}%를 벌금으로 내요. 0G를 고른 사람과 체포 벌금을 이미 낸 사람도 포함돼요. 주식 평가액은 제외하고 벌금은 1G 미만을 버려요.</li>
             <li>자리를 비워도 마감과 함께 정산돼요. 참여하지 않아도 지난 사건에서 닉네임과 선택 금액을 볼 수 있어요.</li>
-          </ol>
-        </details>
-        <Segmented options={tabs} value={tab} onChange={setTab} label="금고 기록" />
-        {tab === "mine" ? <VaultRecord stats={data.stats} /> : <VaultHistory history={data.history} onSelect={setReport}
-          onMore={data.nextBefore ? () => void load(data.nextBefore!) : undefined} loading={loadingMore || busy} />}
+          </ul></InfoRow>
+          <InfoRow label="소리와 음악" value={sound.music && sound.effects ? "켜짐" : sound.music ? "음악만" : sound.effects ? "효과음만" : "꺼짐"}>
+            <div className="vault-sounds">{([["music", "배경음악"], ["effects", "효과음"]] as const).map(([channel, label]) =>
+              <button key={channel} type="button" role="switch" aria-checked={sound[channel]} onClick={() => sound.toggle(channel)}>{label}<i aria-hidden="true" /></button>)}</div>
+          </InfoRow>
+        </section>
         {report && <VaultReport key={report.id} result={report} viewer={user.id} play={sound.play}
           onClose={() => { sound.silence(); setReport(null); }} />}
-      </> : !error && <p className="card vault-panel vault-hint">금고를 살펴보는 중…</p>}
+      </> : !error && <p className="page-note" role="status">금고를 살펴보는 중…</p>}
     </div>
   </section>;
 }
@@ -226,31 +216,30 @@ function VaultStage({ summary, seconds, admin, last, onSelect }: {
   const full = open?.carries === VAULT_RULES.maxCarries;
   const art = !open ? "closed" : full ? "gold" : "open";
   const caught = open && mine !== null && mine > open.total;
-  return <section className={`card vault-stage is-${art}`} aria-label="예굼은행 금고">
-    <div className="vault-line">
-      <h2>{open ? mine === null ? "털이범 모집 중" : "내 선택은 비밀!" : "예굼은행 금고"}</h2>
-      {open ? <span className="pill peach vault-time" role="timer">{seconds ? `${countdown(seconds)} 남음` : "정산 중"}</span>
-        : <span className="pill lavender">{roundsToday ? `오늘 ${completedToday} / ${roundsToday}회` : "오늘 마감"}</span>}
+  return <section className={`card tab-card vault-stage is-${art}`} aria-label="예굼은행 금고">
+    <div className="tab-card-head">
+      <h2>{open ? mine === null ? "털이범 모집 중" : "내 선택은 비밀!" : closed ? "오늘 영업은 끝났어요" : "지금은 금고가 잠겨 있어요"}</h2>
+      {open ? <b className="tab-chip peach vault-time" role="timer">{seconds ? `${countdown(seconds)} 남음` : "정산 중"}</b>
+        : <b className="tab-chip lavender">{roundsToday ? `오늘 ${completedToday} / ${roundsToday}회` : "오늘 마감"}</b>}
     </div>
     <div className="vault-scene" key={open?.id ?? art} aria-hidden="true">
       <img src={`/vault/${art}.webp`} alt="" fetchPriority="high" />
       {open && <><CoinBurst /><i className="vault-beacon" /><i className="vault-star" /><i className="vault-star" /><i className="vault-star" /></>}
     </div>
     {open ? <>
-      <div className="vault-number"><Coin size={28} />{gold(open.total)}</div>
-      <div className="vault-breakdown"><span>기본 {gold(open.base)}</span><b>+</b><span>{full ? "마지막 이월" : open.carries ? `${open.carries}번째 이월` : "이월"} {gold(open.carry)}</span></div>
-      {full && <p className="vault-hint vault-last">{VAULT_RULES.maxCarries}번째 이월이에요. 이번에 남기면 사라져요!</p>}
-      {admin ? <p className="vault-hint">운영자는 구경만 할 수 있어요.</p> : mine !== null ?
+      <div className="vault-number"><Coin size={22} />{gold(open.total)}</div>
+      {full && <p className="vault-last">{VAULT_RULES.maxCarries}번째 이월이에요. 이번에 남기면 사라져요!</p>}
+      <p className="vault-breakdown">기본 {gold(open.base)} + {!full && !!open.carries && `${open.carries}번째 `}이월 {gold(open.carry)}</p>
+      {admin ? <p className="vault-breakdown">운영자는 구경만 할 수 있어요.</p> : mine !== null ?
         <div className={`vault-sealed${caught ? " is-caught" : ""}`} role="status">
           <strong>{caught ? "현장에서 체포됐어요!" : mine === 0 ? "돈 냄새만 맡고 왔어요" : `${gold(mine)}로 참여했어요`}</strong>
           <p>{caught ? `${gold(mine)}를 골라 벌금 ${gold(VAULT_RULES.fine)}를 냈어요.` : `${vaultClosingTime(open.closesAt)}에 모두의 선택을 공개해요.`}</p>
-        </div> : !seconds && <p className="vault-hint">가방을 열어 보고 있어요…</p>}
+        </div> : !seconds && <p className="vault-breakdown" role="status">가방을 열어 보고 있어요…</p>}
     </> : <>
-      <h3>{closed ? "오늘 영업은 끝났어요" : "지금은 금고가 잠겨 있어요"}</h3>
-      <p className="vault-hint">{closed ? "내일 다시 만나요." : "문이 열리면 예굼방 알림이 울려요."}
+      <p className="vault-breakdown">{closed ? "내일 다시 만나요." : "문이 열리면 예굼방 알림이 울려요."}
         {!!last?.carryOut && <><br />다음 금고에 {gold(last.carryOut)}가 넘어가요.</>}
         {!!last?.expired && <><br />이월 {VAULT_RULES.maxCarries}번을 다 써서 남은 {gold(last.expired)}는 사라졌어요.</>}</p>
-      {last && <button className="secondary-button" onClick={() => onSelect(last)}>최근 사건 보고서 보기</button>}
+      {last && <button className="small-button vault-latest" onClick={() => onSelect(last)}>최근 사건 보고서 보기</button>}
     </>}
   </section>;
 }

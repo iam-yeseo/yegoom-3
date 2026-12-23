@@ -168,16 +168,18 @@ test('bingo: the leader draws and reshuffles a board, keeps the items, and confi
   await expect(page.locator('.bingo-making-head')).toContainText(/단어 \d+\/50개/);
   // Filling: individual words cannot be added or removed.
   await expect(page.locator('.bingo-chip').first()).toHaveText('5줄 빙고');
-  await expect(page.getByRole('region', { name: '이번 빙고' })).toContainText('단어 50개 중 25개를 무작위로');
+  const bar = page.locator('.bottom-bar');
+  await expect(bar).toContainText('단어 50개 중 25개를 무작위로');
   await expect(page.locator('.bingo-pool, .bingo-board button')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '비우기' })).toHaveCount(0);
   const cells = page.getByRole('gridcell');
   await expect(cells).toHaveCount(25);
   const submit = page.getByRole('button', { name: '이 판으로 내기' });
-  await expect(submit).toBeDisabled();
+  await expect(submit).toHaveCount(0);
   await page.getByRole('button', { name: '랜덤 채우기' }).click();
-  await expect(page.locator('.bingo-count')).toHaveText('25/25');
+  await expect(cells.filter({ hasText: /./ })).toHaveCount(25);
   await expect(submit).toBeDisabled();
+  await expect(bar).toContainText('시작 아이템을 2개 골라 주세요.');
   let draw = await cells.allTextContents();
   await cells.first().click();
   await expect(cells).toHaveText(draw);
@@ -200,12 +202,12 @@ test('bingo: the leader draws and reshuffles a board, keeps the items, and confi
   await expect(page.getByText('내 차례예요!')).toBeVisible({ timeout: 5000 });
   await expect(cells).toHaveText(draw);
   await expect(page.getByRole('button', { name: '다시 섞기' })).toHaveCount(0);
-  const confirm = page.getByRole('button', { name: /지울 단어를 골라 주세요|지우기 확정/ });
+  const confirm = page.getByRole('button', { name: /지울 단어를 골라 주세요|’ 지우기$/ });
   await expect(confirm).toBeDisabled();
   const cell = page.locator('.bingo-board button.bingo-cell:not([disabled])').first();
   const word = await cell.innerText();
   await cell.click();
-  await expect(confirm).toHaveText(`「${word}」 지우기 확정`);
+  await expect(confirm).toHaveText(`‘${word}’ 지우기`);
   await confirm.click();
   await expect(page.locator('.bingo-board .bingo-cell.is-called', { hasText: word })).toBeVisible();
   await expect(page.locator('.bingo-pool.is-called')).toContainText(word);
@@ -269,9 +271,9 @@ test('signed in: curling is recorded by the server, and bingo opens with the lea
   await expect(page.getByText('단어 직접 적기 (50/50)')).toBeVisible();
   await page.getByRole('button', { name: '이 단어로 빙고 열기' }).click();
   await page.getByRole('button', { name: '랜덤 채우기' }).click();
-  await expect(page.locator('.bingo-count')).toHaveText('25/25');
-  await expect(page.locator('.bingo-pool, .bingo-board button')).toHaveCount(0);
   const cells = page.getByRole('gridcell');
+  await expect(cells.filter({ hasText: /./ })).toHaveCount(25);
+  await expect(page.locator('.bingo-pool, .bingo-board button')).toHaveCount(0);
   const first = await cells.allTextContents();
   expect(first.every(word => words.includes(word))).toBe(true);
   await page.getByRole('button', { name: /자리 바꾸기/ }).click();

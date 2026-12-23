@@ -3,22 +3,27 @@ import { VAULT_RULES } from "../../shared/balance";
 import { VAULT_TITLES, vaultStory, type VaultResult, type VaultStats } from "../../shared/vault";
 import { Avatar, Chevron, CloseIcon, useDisplayNameByIdLookup, useUsernameByIdLookup } from "../components/UI";
 import { openSheet, reduced, useCountUp } from "../motion";
+import { ExpandButton } from "../screens/GameTiles";
 import type { VaultPlay } from "./audio";
 import { CoinBurst } from "./CoinBurst";
 import { gold, vaultDate } from "./format";
 
+/** Cases on show before the list is opened. */
+const SHOWN = 2;
 export function VaultHistory({ history, onSelect, onMore, loading }: {
   history: VaultResult[]; onSelect: (result: VaultResult) => void; onMore?: () => void; loading: boolean;
 }) {
-  return <section className="card vault-panel vault-history">
-    <h2>지난 사건</h2>
-    {!history.length && <p className="vault-hint">아직 사건이 없어요. 예굼은행은 평화롭습니다.</p>}
-    {history.map(result => <button className="vault-case" key={result.id} onClick={() => onSelect(result)}>
-      <span className="vault-case-date"><b>{vaultDate(result.opensAt)}</b>
+  const [open, setOpen] = useState(false);
+  return <section className="card tab-card vault-history" aria-label="지난 사건">
+    <div className="tab-card-head"><h2>지난 사건</h2></div>
+    {!history.length && <p className="list-empty">아직 사건이 없어요. 예굼은행은 평화롭습니다.</p>}
+    <div id="vault-cases">{history.slice(0, open ? undefined : SHOWN).map(result => <button className="vault-case" key={result.id} onClick={() => onSelect(result)}>
+      <span className="person-text"><strong>{vaultDate(result.opensAt)}</strong>
         <small>{result.entries.length ? `털이범 ${result.entries.length}명` : "아무도 안 왔어요"}</small></span>
-      <strong>{gold(result.total)}</strong><Chevron direction="right" size={18} color="#ada4b3" />
-    </button>)}
-    {onMore && <button className="secondary-button" disabled={loading} onClick={onMore}>{loading ? "불러오는 중…" : "이전 사건 더 보기"}</button>}
+      <b>{gold(result.total)}</b><Chevron direction="right" size={16} width={3.2} />
+    </button>)}</div>
+    {open && onMore && <button className="small-button grey" disabled={loading} onClick={onMore}>{loading ? "불러오는 중…" : "이전 사건 더 보기"}</button>}
+    {(history.length > SHOWN || (!open && onMore)) && <ExpandButton label="지난 사건 더 펼치기" open={open} controls="vault-cases" onClick={() => setOpen(!open)} />}
   </section>;
 }
 
@@ -104,22 +109,21 @@ export function VaultRecord({ stats }: { stats: VaultStats }) {
     ["한 번에 가장 많이 챙긴 돈", gold(stats.best)], ["총 획득", gold(stats.earned)], ["총 벌금", gold(stats.fines)],
   ];
   const titles = VAULT_TITLES.map(({ title, detail, stat, goal }) => [title, detail, stats[stat], goal] as const);
-  return <><section className="card vault-panel vault-record">
-    <div className="vault-line"><h2>내 범죄 이력서</h2><span className="pill lavender">나만 보기</span></div>
-    <dl>{lines.map(([label, value]) => <div className="vault-line" key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-      <div className="vault-line"><dt>순수익</dt><dd className={stats.earned >= stats.fines ? "vault-gain" : "vault-danger"}>{gold(stats.earned - stats.fines)}</dd></div>
+  return <>
+    <p className="rule-text">나만 볼 수 있는 이력서예요. 마감한 사건만 집계해요.</p>
+    <dl className="rule-table vault-record">{lines.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+      <div><dt>순수익</dt><dd className={stats.earned >= stats.fines ? "vault-gain" : "vault-danger"}>{gold(stats.earned - stats.fines)}</dd></div>
     </dl>
-    <p className="vault-hint">마감한 사건만 집계해요.</p>
-  </section>
-  <section className="card vault-panel vault-titles">
-    <div className="vault-line"><h2>금고 털기 칭호</h2>
-      <span className="pill yellow">{titles.filter(([, , n, goal]) => n >= goal).length} / {titles.length}개</span>
+    <div className="vault-titles">
+      <div className="tab-card-head"><h3>금고 털기 칭호</h3>
+        <b className="tab-chip yellow">{titles.filter(([, , n, goal]) => n >= goal).length} / {titles.length}개</b>
+      </div>
+      <p>이력서에만 남는 기념 칭호예요.</p>
+      <ul>{titles.map(([title, detail, n, goal]) =>
+        <li key={title} className={n >= goal ? "is-earned" : ""}>
+          <div><b>{title}</b><small>{detail}</small></div>
+          <span>{n >= goal ? "달성" : goal === 1 ? "미달성" : `${n.toLocaleString("ko-KR")} / ${goal.toLocaleString("ko-KR")}`}</span>
+        </li>)}</ul>
     </div>
-    <p className="vault-hint">이력서에만 남는 기념 칭호예요.</p>
-    <ul>{titles.map(([title, detail, n, goal]) =>
-      <li key={title} className={n >= goal ? "is-earned" : ""}>
-        <div><b>{title}</b><small>{detail}</small></div>
-        <span>{n >= goal ? "달성" : goal === 1 ? "미달성" : `${n.toLocaleString("ko-KR")} / ${goal.toLocaleString("ko-KR")}`}</span>
-      </li>)}</ul>
-  </section></>;
+  </>;
 }
