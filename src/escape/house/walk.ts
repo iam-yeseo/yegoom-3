@@ -8,13 +8,14 @@ export interface Floor {
   block: Rect[];
 }
 export const inside = (x: number, y: number, r: Rect) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3];
-const CELL = 8, WIDE = 11, DEEP = 4;
-const corners: Point[] = [[-WIDE, -DEEP], [WIDE, -DEEP], [-WIDE, DEEP], [WIDE, DEEP]];
+/** A foot, and how much of it may hang over an edge. Ways are planned without that, so nobody walking one is held up by a hair. */
+const CELL = 8, WIDE = 11, DEEP = 4, GIVE = .5;
+const signs: Point[] = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
 
 export function ground({ size, walk, block }: Floor, people: Point[] = []) {
   const solid: Rect[] = [...block, ...people.map(([x, y]): Rect => [x - 24, y - 9, x + 24, y + 7])];
   /** `spare`: how much farther than its own size a foot keeps from things. */
-  const free = (x: number, y: number, spare = 0) => corners.every(([a, b]) => walk.some(r => inside(x + a, y + b, r)))
+  const free = (x: number, y: number, spare = 0) => signs.every(([a, b]) => walk.some(r => inside(x + a * (WIDE + Math.min(spare, 0)), y + b * (DEEP + Math.min(spare, 0)), r)))
     && !solid.some(r => x + WIDE + spare > r[0] && x - WIDE - spare < r[2] && y + DEEP + spare > r[1] && y - DEEP - spare < r[3]);
   const W = Math.ceil(size[0] / CELL), H = Math.ceil(size[1] / CELL);
   const middle = (i: number): Point => [(i % W + .5) * CELL, (Math.floor(i / W) + .5) * CELL];
@@ -61,6 +62,6 @@ export function ground({ size, walk, block }: Floor, people: Point[] = []) {
   }
   /** The closest spot a foot fits, for someone the floor has just closed under. */
   const near = (at: Point): Point => { const cell = free(...at) ? -1 : nearest(...at); return cell < 0 ? at : middle(cell); };
-  return { free, route, near };
+  return { free: (x: number, y: number) => free(x, y, -GIVE), route, near };
 }
 export type Ground = ReturnType<typeof ground>;

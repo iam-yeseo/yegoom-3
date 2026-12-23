@@ -34,6 +34,8 @@ export const chapters = [
     hook: '저승역 도보 3분, 전 세대 남향. 모형의 벽을 돌리면 진짜 벽이 돌아간다. 좌우는 반대다. 모형 속 작은 인형 하나가 이쪽으로 걸어온다.' },
   { id: 109, title: '대표님은 부재중', minutes: '20~30', cover: 'c9-cover', coverAlt: '한밤의 대표실, 책상 뒤에 숨은 모루와 친구들, 혼자 서명하는 기계와 의자 옆에 선 고이 실장', enter: '대표실에 올라가기', clock: '04:50', place: '본사 3층 대표실',
     hook: '승강기 정원은 한 명, 빈 층은 불이 꺼진다. 대표님은 매일 출근하신다는데 의자는 늘 등을 돌리고 있다. 네 번의 거짓말, 네 개의 증거.' },
+  { id: 110, title: '발인', minutes: '20~30', cover: 'c10-cover', coverAlt: '새벽빛이 드는 빈소, 봉투를 든 모루와 친구들, 조문 온 여섯 손님과 고이 실장', enter: '마지막 배달 가기', clock: '05:30', place: '영영상조 1호 빈소',
+    hook: '마감까지 30분, 밤새 만난 손님들이 조문을 왔다. 가방에는 번진 봉투 하나. 이번에는 고이 실장이 도망치고, 모루가 다가간다.' },
 ] as const satisfies readonly Chapter[];
 export type Episode = typeof chapters[number]['id'];
 

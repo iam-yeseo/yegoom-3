@@ -177,6 +177,19 @@ export const facts: Record<Episode, Fact[]> = {
     ...[...'XYZ'].map(id => fact(id, 'look', '', true)), // lunches, a calendar, a wreath: all of it can be explained away
     fact('1', 'show', '', true),
   ],
+  110: [
+    fact('A', 'look'), // four people the envelope could be for
+    ...[...'BCD'].map(id => fact(id, 'talk', 'A')), // three mourners, one struck out by each
+    fact('E', 'form', 'BCD'), // the receiver, and what a courier does when there is none
+    fact('F', 'form', 'E'), // three sentences that undo seven years
+    fact('G', 'talk', 'F'), // whoever comes first is the chief mourner
+    fact('H', 'look', 'F'), // a photograph facing the wall
+    fact('I', 'door', 'H'), // the right face over the altar
+    fact('J', 'form', 'GI'), // six ways out, six people who are good at exactly one thing
+    fact('K', 'show', 'J'), // the delivery
+    fact('V', 'clock', 'K'), // back to midnight
+    fact('W', 'talk', '', true), ...[...'XYZ'].map(id => fact(id, 'look', '', true)),
+  ],
 };
 export const knows = (run: EscapeRun, ids: string) => [...ids].every(id => run.known.includes(id));
 /** What is in the bag: the fact that puts it there, and the one that takes it away again. */
@@ -190,6 +203,7 @@ const bags: Record<Episode, Record<string, [string, string?]>> = {
   107: { letter: [''], card: [''], cancel: ['', 'F'], umbrella: ['', 'F'], signed: ['B', 'F'], torch: ['C'], deed: ['E'], list: ['H'], note: ['H'] },
   108: { letter: [''], card: [''], deed: [''], list: [''], gold: ['D'], remote: ['E'] },
   109: { letter: [''], card: [''], deed: [''], list: [''], radio: ['A'], log: ['C'], visit: ['D'], reel: ['E'], ink: ['B'], lunches: ['X'], calendar: ['Y'], wreath: ['Z'] },
+  110: { letter: [''], list: [''], form: ['F'], band: ['G', 'K'], photo: ['H', 'I'] },
 };
 export const holds = (episode: Episode, run: EscapeRun, item: string) => {
   const [from, until] = Object.hasOwn(bags[episode], item) ? bags[episode][item]! : [null];
@@ -207,6 +221,7 @@ export const stages: Record<Episode, string[]> = {
   107: ['A', 'B', 'CG', 'D', 'E', 'F', 'H', 'V'],
   108: ['A', 'B', 'D', 'C', 'E', 'F', 'V'],
   109: ['A', 'C', 'D', 'E', 'B', 'F', 'G', 'H', 'I', 'J', 'V'],
+  110: ['A', 'BCD', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'V'],
 };
 export const ending = (episode: Episode) => stages[episode][stages[episode].length - 1]!;
 export const stageOf = (episode: Episode, run: EscapeRun) => stages[episode].find(ids => !knows(run, ids)) ?? ending(episode);

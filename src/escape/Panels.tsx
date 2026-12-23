@@ -159,6 +159,6 @@ export function Finale({ episode, gameTitle, state, picture, alt, title, soon, c
       }}>기록 복사</button></div>
     {share && <p role="status">{share}</p>}
     {next ? <button className="secondary-button eg-next" onClick={() => choose(next.id)}><Icon name={next.cover + '-thumb'} size={38} />다음 이야기 · {next.title}</button>
-      : <blockquote>다음 이야기 〈{soon}〉<br />아직 준비하고 있어요.</blockquote>}
+      : <blockquote>{soon ? <>다음 이야기 〈{soon}〉<br />아직 준비하고 있어요.</> : <>시즌 1을 끝까지 함께해 주셔서 고마워요.<br />모루는 오늘 휴가예요.</>}</blockquote>}
   </main></div>;
 }

@@ -25,7 +25,7 @@ const files: Record<Episode, ReturnType<typeof play>> = { 101: play(() => import
   103: play(() => import('./house/Episode3')), 104: play(() => import('./house/Episode4')),
   105: play(() => import('./house/Episode5')),
   106: play(() => import('./house/Episode6')), 107: play(() => import('./house/Episode7')),
-  108: play(() => import('./house/Episode8')), 109: play(() => import('./house/Episode9')) };
+  108: play(() => import('./house/Episode8')), 109: play(() => import('./house/Episode9')), 110: play(() => import('./house/Episode10')) };
 
 export interface Entry { account?: string; onBack?: () => void; gameTitle?: string; onAccountChanged?: () => void }
 export default function EscapeGame(props: Entry) {

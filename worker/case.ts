@@ -10,6 +10,7 @@ import { six } from './cases/106';
 import { seven } from './cases/107';
 import { eight } from './cases/108';
 import { nine } from './cases/109';
+import { ten } from './cases/110';
 
 type Reject = (code: string, message: string) => never;
 type Words = [string, string, string];
@@ -27,7 +28,7 @@ export interface Case {
   judge: Record<string, (run: EscapeRun, moves: unknown[], reject: Reject) => Line[] | undefined>;
 }
 
-const cases: Record<Episode, Case> = { 101: one, 102: two, 103: three, 104: four, 105: five, 106: six, 107: seven, 108: eight, 109: nine };
+const cases: Record<Episode, Case> = { 101: one, 102: two, 103: three, 104: four, 105: five, 106: six, 107: seven, 108: eight, 109: nine, 110: ten };
 /** Every scene this save has already earned, so a reload can show it again. */
 export const earned = (episode: Episode, run: EscapeRun | null) =>
   Object.fromEntries(Object.entries(cases[episode].pages).filter(([id]) => run?.known.includes(id)));
