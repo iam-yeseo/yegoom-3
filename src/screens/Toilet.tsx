@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { TOILET_RULES } from "../../shared/balance";
 import type { CatchmindPlayer, LedgerEntry, ToiletAction, ToiletPollResponse, ToiletRoundView, ToiletState, ToiletSummary, User } from "../../shared/types";
 import { api, ApiFailure } from "../api";
-import { Avatar, Toolbar, honorific, useDisplayNameLookup } from "../components/UI";
+import { BottomBar } from "../components/BottomBar";
+import { InfoRow, PersonRow } from "../components/Page";
+import { Toolbar, honorific, useDisplayNameLookup } from "../components/UI";
 import { previewToilet } from "../toilet-preview";
 import { useGameViewer } from "./use-game-viewer";
 import "../toilet.css";
@@ -123,45 +125,49 @@ export function Toilet({ user, onBack, demo = false, onSummary, onPreviewChange,
   const round = state?.current ?? null;
   // A new round starts with a calm toilet.
   useEffect(() => { setScene("idle"); }, [round?.id]);
-  return <section className="toilet-page">
+  return <section className="page" data-tone="sky">
     <Toolbar title="변기 폭파" onBack={onBack} gold={user.gold} />
-    {!state ? <p className="toilet-note card">{error || "변기를 살펴보는 중…"}</p> : <>
-      {error && <p className="toilet-error card" role="alert">{error}</p>}
-      {round ? <Stage round={round} state={state} me={user.id} admin={admin} busy={busy} now={now} scene={scene} act={act} />
-        : <section className="toilet-card card" aria-label="변기 폭파">
-          <Art className="toilet-art is-small" src="/toilet/calm.webp" fallback="🚽" />
-          <p className="toilet-hint toilet-center">{Date.parse(state.nextOpensAt) - now < 15 * 60_000
-            ? "오늘 변기는 문을 닫았어요. 자정에 오전 판이 열려요."
-            : `플레이어가 ${TOILET_RULES.minPlayers}명은 있어야 변기가 열려요.`}</p>
-        </section>}
-      {round && <Seats round={round} me={user.id} />}
-      {state.previous && <Previous round={state.previous} me={user.id} />}
-      <Rules />
-    </>}
+    <div className="page-body">
+      {!state ? <p className="toilet-note card">{error || "변기를 살펴보는 중…"}</p> : <>
+        {error && <p className="toilet-error card" role="alert">{error}</p>}
+        {round ? <Stage round={round} me={user.id} myTurn={state.canPush} scene={scene} />
+          : <section className="card tab-card stack-card" aria-label="변기 폭파">
+            <div className="toilet-scene is-calm"><Art className="toilet-art" src="/toilet/calm.webp" fallback="🚽" /></div>
+            <p className="toilet-status">{Date.parse(state.nextOpensAt) - now < 15 * 60_000
+              ? "오늘 변기는 문을 닫았어요."
+              : `플레이어가 ${TOILET_RULES.minPlayers}명은 있어야 변기가 열려요.`}</p>
+          </section>}
+        {round && <Seats round={round} me={user.id} />}
+        {state.previous && <Previous round={state.previous} me={user.id} />}
+        <section className="card setting-list"><InfoRow label="게임 방법과 보상"><Rules /></InfoRow></section>
+      </>}
+    </div>
+    {state && <Controls round={round} state={state} me={user.id} admin={admin} busy={busy} now={now} act={act} />}
   </section>;
 }
 const LOAD_ERROR = "변기 상황을 불러오지 못했어요.";
 
-/** The toilet, its level, whose turn it is, and the button. */
-function Stage({ round, state, me, admin, busy, now, scene, act }: {
-  round: ToiletRoundView; state: ToiletState; me: string; admin: boolean; busy: boolean; now: number; scene: Scene; act: (action: ToiletAction) => Promise<void>;
-}) {
+/** "나는", "min님은". */
+const topic = (name: string) => `${name}${name === "나" ? "는" : "은"}`;
+function useWho(me: string) {
   const name = useDisplayNameLookup();
-  const who = (player: CatchmindPlayer) => (player.id === me ? "나" : honorific(name(player.username, player.displayName)));
+  return (player: CatchmindPlayer) => (player.id === me ? "나" : honorific(name(player.username, player.displayName)));
+}
+
+/** The toilet, how likely it is to burst next, and whose turn it is. */
+function Stage({ round, me, myTurn, scene }: { round: ToiletRoundView; me: string; myTurn: boolean; scene: Scene }) {
+  const who = useWho(me);
   const burst = round.status === "burst", over = burst || round.status === "void";
-  const myTurn = state.canPush;
   const nervous = !over && round.pushes.length >= round.slots * TOILET_RULES.nervousShare;
   const mood = burst || scene === "boom" ? "boom" : nervous ? "nervous" : "calm";
   const level = Math.min(1, round.pushes.length / round.slots);
-  const skipAt = state.skipAvailableAt ? Date.parse(state.skipAvailableAt) : NaN;
-  const seated = round.order.some(player => player.id === me);
-  const canSkip = !admin && seated && !!round.turn && round.turn.id !== me && (state.canSkip || now >= skipAt);
   const last = round.pushes[round.pushes.length - 1];
   const lastBy = last ? round.order.find(player => player.id === last.by) : null, lastFor = last ? round.order.find(player => player.id === last.for) : null;
   const mine = round.results.find(entry => entry.player.id === me);
-  return <section className={`toilet-card card toilet-stage ${myTurn && !busy ? "is-my-turn" : ""}`} aria-label={`${round.label} 변기`}>
-    <div className="toilet-head"><strong>{round.label} 변기</strong>
-      <span className="toilet-chip">{over ? (burst ? "펑!" : "무효") : `${clock(round.endsAt)}까지`}</span></div>
+  const before = lastBy ? ` 방금 ${lastFor && lastFor.id !== lastBy.id ? `${lastBy.id === me ? "내가" : `${who(lastBy)}이`} ${who(lastFor)} 대신` : topic(who(lastBy))} 무사히 내렸어요.` : "";
+  return <section className="card tab-card stack-card toilet-stage" aria-label={`${round.label} 변기`}>
+    <div className="tab-card-head"><h2>{round.label} 변기</h2>
+      <span className={`tab-chip ${burst ? "peach" : over ? "grey" : "sky"}`}>{over ? (burst ? "펑!" : "무효") : `${clock(round.endsAt)}까지`}</span></div>
     <div className={`toilet-scene is-${mood} scene-${scene}`}>
       {mood === "boom"
         ? <Art key="boom" className="toilet-art is-boom" src="/toilet/boom.webp" fallback="💥" />
@@ -170,27 +176,46 @@ function Stage({ round, state, me, admin, busy, now, scene, act }: {
       {scene === "flush" && <span className="toilet-swirl" aria-hidden="true" />}
     </div>
     {!over && <div className="toilet-gauge">
-      <div className="toilet-gauge-head"><span>수위 {round.pushes.length}/{round.slots}</span><b>다음에 터질 확률 {percent(round.chance)}</b></div>
+      <span>다음에 터질 확률</span>
+      <div><strong>{percent(round.chance)}</strong><span>수위 {round.pushes.length} / {round.slots}</span></div>
       <div className="toilet-gauge-bar" role="progressbar" aria-label="변기 수위" aria-valuemin={0} aria-valuemax={round.slots} aria-valuenow={round.pushes.length}><i style={{ width: `${level * 100}%` }} /></div>
     </div>}
     <p className="toilet-status" role="status" aria-live="polite">{
-      burst ? <>{round.loser ? <b>{who(round.loser)}</b> : "누군가"}의 차례에 변기가 터졌어요!{mine ? ` ${mine.points > 0 ? `+${mine.points}` : mine.points}점` : ""}</>
+      burst ? <>{round.loser ? round.loser.id === me ? "내" : `${who(round.loser)}의` : "누군가의"} 차례에 변기가 터졌어요!{mine ? ` ${mine.points > 0 ? `+${mine.points}` : mine.points}점` : ""}</>
         : round.status === "void" ? "이번 판은 끝까지 안 터져서 무효예요."
           : scene === "drop" ? "끄응…"
             : scene === "flush" ? "휴, 무사히 내려갔어요."
-              : myTurn ? <b>내 차례예요! 볼일을 보고 물을 내려 주세요.</b>
-                : round.turn ? <><b>{who(round.turn)}</b>의 차례예요.</> : null
+              : myTurn ? `내 차례예요!${before}`
+                : round.turn ? `${round.turn.id === me ? "내" : `${who(round.turn)}의`} 차례예요.${before}` : null
     }</p>
-    {last && !burst && scene === "idle" && <p className="toilet-last">방금 {lastBy ? who(lastBy) : "누군가"}{lastFor && lastBy && lastFor.id !== lastBy.id ? `이 ${who(lastFor)} 대신` : "이"} 볼일을 보고 무사히 물을 내렸어요.</p>}
     {burst && mine && <Art className="toilet-result-art" src={mine.points < 0 ? "/toilet/result-lose.webp" : "/toilet/result-safe.webp"} fallback={mine.points < 0 ? "🪠" : "🧻"} />}
-    {myTurn && <button type="button" className="primary-button toilet-push" disabled={busy} onClick={() => void act("push")}>{busy ? "볼일 보는 중…" : "💩 볼일 보고 물 내리기"}</button>}
-    {!myTurn && !over && canSkip && round.turn && <button type="button" className="secondary-button" disabled={busy} onClick={() => void act("skip")}>
-      {busy ? "누르는 중…" : `${who(round.turn)} 대신 누르기`}</button>}
-    {!myTurn && !over && !canSkip && seated && round.turn && round.turn.id !== me && Number.isFinite(skipAt) && skipAt - now < TOILET_RULES.skipAfterMs - 60_000
-      && <small className="toilet-hint toilet-center">{minutesLeft(skipAt, now)}분 뒤부터 대신 누를 수 있어요. 대신 눌러도 터지면 원래 차례인 사람이 져요.</small>}
-    {!over && !seated && !admin && <small className="toilet-hint toilet-center">이번 판이 시작된 뒤에 들어와서 다음 판부터 참여해요.</small>}
-    {admin && <small className="toilet-hint toilet-center">운영자는 변기 폭파에 참여하지 않아요. 구경만 할 수 있어요.</small>}
   </section>;
+}
+
+/** The pinned button: my push, a push for someone who left, or when the next round opens. */
+function Controls({ round, state, me, admin, busy, now, act }: {
+  round: ToiletRoundView | null; state: ToiletState; me: string; admin: boolean; busy: boolean; now: number; act: (action: ToiletAction) => Promise<void>;
+}) {
+  const who = useWho(me);
+  const over = !round || round.status === "burst" || round.status === "void";
+  const skipAt = state.skipAvailableAt ? Date.parse(state.skipAvailableAt) : NaN;
+  const seated = !!round?.order.some(player => player.id === me);
+  const waitingFor = round?.turn && round.turn.id !== me ? round.turn : null;
+  const canSkip = !admin && seated && !!waitingFor && (state.canSkip || now >= skipAt);
+  let note: ReactNode = admin ? "운영자는 구경만 할 수 있어요." : "", button: ReactNode;
+  if (over) {
+    const opens = clock(state.nextOpensAt);
+    button = <button type="button" className="primary-button" disabled>{opens === "0시" ? "자정" : opens}에 다음 판이 열려요</button>;
+  } else if (state.canPush) button = <button type="button" className="primary-button" disabled={busy} onClick={() => void act("push")}>{busy ? "볼일 보는 중…" : "볼일 보고 물 내리기"}</button>;
+  else if (canSkip) {
+    note = `대신 눌러도 터지면 ${who(waitingFor!)}이 져요.`;
+    button = <button type="button" className="primary-button" disabled={busy} onClick={() => void act("skip")}>{busy ? "누르는 중…" : `${who(waitingFor!)} 대신 누르기`}</button>;
+  } else {
+    if (!admin) note = !seated ? "이번 판이 시작된 뒤에 들어와서 다음 판부터 참여해요."
+      : waitingFor && Number.isFinite(skipAt) && skipAt - now < TOILET_RULES.skipAfterMs - 60_000 ? `${minutesLeft(skipAt, now)}분 뒤부터 대신 누를 수 있어요.` : "";
+    button = <button type="button" className="primary-button" disabled>{waitingFor ? `${who(waitingFor)} 차례예요` : "차례를 확인하고 있어요"}</button>;
+  }
+  return <BottomBar label="변기 폭파 진행" note={note}>{button}</BottomBar>;
 }
 
 /** Turn order: whose go it is, how often each has pushed, and what the burst paid. */
@@ -198,17 +223,17 @@ function Seats({ round, me }: { round: ToiletRoundView; me: string }) {
   const name = useDisplayNameLookup();
   const counts = new Map<string, number>();
   for (const push of round.pushes) counts.set(push.for, (counts.get(push.for) ?? 0) + 1);
-  return <section className="toilet-card card" aria-label="차례">
-    <h2>이번 판 순서</h2>
-    <ol className="toilet-seats">{round.order.map((player, index) => {
-      const result = round.results.find(entry => entry.player.id === player.id);
-      return <li key={player.id} className={`${player.id === me ? "is-me" : ""} ${round.turn?.id === player.id ? "is-turn" : ""} ${round.loser?.id === player.id ? "is-loser" : ""}`}>
+  return <section className="card tab-card" aria-label="차례">
+    <div className="tab-card-head"><h2>이번 판 순서</h2></div>
+    <ol className="person-list toilet-seats">{round.order.map((player, index) => {
+      const result = round.results.find(entry => entry.player.id === player.id), pushed = counts.get(player.id) ?? 0;
+      const turn = round.turn?.id === player.id, mine = player.id === me;
+      return <li key={player.id} className={turn ? "is-turn" : round.loser?.id === player.id ? "is-loser" : undefined}>
         <span className="toilet-seat-number">{index + 1}</span>
-        <Avatar username={player.username} size={34} nameFormat="plain" />
-        <span className="toilet-seat-name"><strong>{name(player.username, player.displayName)}</strong>
-          <small>{round.loser?.id === player.id ? "여기서 펑!" : `${counts.get(player.id) ?? 0}번 무사히 내림`}</small></span>
-        {result ? <b className={result.points < 0 ? "toilet-lose" : "toilet-gain"}>{result.points > 0 ? `+${result.points}` : result.points}점</b>
-          : round.turn?.id === player.id && <b className="toilet-now">차례</b>}
+        <PersonRow as="div" username={player.username} userId={player.id} name={`${name(player.username, player.displayName)}${mine ? " (나)" : ""}`}
+          detail={round.loser?.id === player.id ? "여기서 펑!" : pushed ? `${pushed}번 무사히 내림` : "아직 안 내렸어요"}
+          side={result ? <b className={result.points < 0 ? "toilet-lose" : "toilet-gain"}>{result.points > 0 ? `+${result.points}` : result.points}점</b>
+            : turn ? <b className="toilet-now">{mine ? "내 차례" : "지금 차례"}</b> : undefined} />
       </li>;
     })}</ol>
   </section>;
@@ -217,9 +242,9 @@ function Seats({ round, me }: { round: ToiletRoundView; me: string }) {
 function Previous({ round, me }: { round: ToiletRoundView; me: string }) {
   const name = useDisplayNameLookup();
   const mine = round.results.find(entry => entry.player.id === me);
-  return <section className="toilet-card card" aria-label="지난 판">
-    <h2>지난 판 · {round.label}</h2>
-    <p className="toilet-hint">{round.status === "burst" && round.loser
+  return <section className="card tab-card toilet-previous" aria-label="지난 판">
+    <div className="tab-card-head"><h2>지난 판</h2><span>{round.label}</span></div>
+    <p>{round.status === "burst" && round.loser
       ? `${round.loser.id === me ? "내" : `${honorific(name(round.loser.username, round.loser.displayName))}의`} 차례에 ${round.pushes.length}번째로 터졌어요.${mine ? ` 나는 ${mine.points > 0 ? `+${mine.points}` : mine.points}점.` : ""}`
       : `${round.pushes.length}번 볼일을 봤지만 끝까지 안 터져서 무효가 됐어요.`}</p>
   </section>;
@@ -227,12 +252,12 @@ function Previous({ round, me }: { round: ToiletRoundView; me: string }) {
 
 function Rules() {
   const slots = TOILET_RULES.slotsPerPlayer;
-  return <details className="toilet-rules card"><summary>게임 방법 &amp; 점수</summary><ol>
+  return <ol className="rule-list">
     <li>오전(0시~12시)과 오후(12시~밤 11시 50분)에 한 판씩 열려요. 활성 플레이어는 모두 자동으로 참여해요.</li>
     <li>정해진 순서대로 한 명씩 볼일을 보고 물을 내려요. 첫 차례는 판마다 한 칸씩 돌아가요(1-2-3 → 2-3-1 → 3-1-2).</li>
     <li>변기는 참가자 수 × {slots}번 안에 반드시 한 번 터져요. 물을 내릴수록 다음에 터질 확률이 올라가요. 누가 걸릴지는 모두 똑같이 운이에요.</li>
     <li>터진 차례의 사람은 {Math.abs(TOILET_RULES.loseScore)}점을 잃고, 나머지는 모두 {TOILET_RULES.winScore}점을 받아요.</li>
     <li>차례가 10분 넘게 멈춰 있으면 다른 참가자가 대신 누를 수 있어요. 대신 누르다 터지면 원래 차례인 사람이 져요.</li>
     <li>판이 끝날 때까지 안 터지면 그 판은 무효예요. 점수는 아무도 받지 않아요.</li>
-  </ol></details>;
+  </ol>;
 }

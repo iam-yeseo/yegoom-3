@@ -642,7 +642,7 @@ test('shop previews run purchases and grade dialogs without API access at both t
   await captureWidths(page, 'preview-shop', info, 3);
   await page.goto('/#/preview/play/kuji');
   await expect(page.getByRole('group', { name: '쿠지판 100장' }).getByRole('button')).toHaveCount(100);
-  await expect(page.locator('.pg-kuji-heading')).toContainText('남은 쿠지');
+  await expect(page.locator('.kuji-page .page-hero')).toContainText('남은 쿠지');
   await expect(page.locator('main')).not.toContainText('남은 칸');
   await page.getByRole('button', { name: '라스트원 보상 보기', exact: true }).click();
   const last = page.getByRole('dialog', { name: '라스트원 보상', exact: true });
@@ -650,7 +650,7 @@ test('shop previews run purchases and grade dialogs without API access at both t
   await page.keyboard.press('Escape');
   await expect(last).toHaveCount(0);
   await captureWidths(page, 'preview-kuji', info, 3);
-  await page.locator('.pg-kuji-board button:not(:disabled)').first().click();
+  await page.locator('.kuji-board button:not(:disabled)').first().click();
   await page.getByRole('button', { name: /^1장 뽑기/ }).click();
   await expect(page.getByRole('dialog', { name: '뽑은 쿠지', exact: true })).toContainText('받은 보상');
   await page.getByRole('dialog', { name: '뽑은 쿠지', exact: true }).getByRole('button', { name: '닫기', exact: true }).click();
@@ -732,8 +732,8 @@ test('kuji grade modals close accessibly and a multi-purchase updates real gold,
   await page.goto('/#/play/kuji');
   const before = await snapshot(page);
   const shopBefore = await shopSnapshot<KujiResponse>(page, 'kuji');
-  await expect(page.locator('.pg-kuji-heading')).toContainText(`제${shopBefore.kuji.boardId}판`);
-  await page.getByRole('button', { name: 'A상 보상 보기', exact: true }).click();
+  await expect(page.locator('.kuji-page .page-hero')).toContainText(`제${shopBefore.kuji.boardId}판`);
+  await page.getByRole('button', { name: /^A상 보상 보기/ }).click();
   const grade = page.getByRole('dialog', { name: 'A상 보상', exact: true });
   await expect(grade).toContainText('+10점');
   await expect(grade).toContainText('+100G');
@@ -744,7 +744,7 @@ test('kuji grade modals close accessibly and a multi-purchase updates real gold,
   await expect(last).toContainText('1,000G');
   await page.keyboard.press('Escape');
   await expect(last).toHaveCount(0);
-  await page.getByRole('button', { name: 'A상 보상 보기', exact: true }).click();
+  await page.getByRole('button', { name: /^A상 보상 보기/ }).click();
   await page.mouse.click(5, 5);
   await expect(grade).toHaveCount(0);
   const positions = shopBefore.kuji.cells.filter(cell => cell.grade === null).slice(0, 2).map(cell => cell.position);
@@ -1004,7 +1004,7 @@ test('administrators cannot purchase any shop item through UI or API', async ({ 
   const before = await snapshot(page);
   const kuji = await shopSnapshot<KujiResponse>(page, 'kuji');
   for (const [route, selector] of [
-    ['/play/kuji', '.pg-kuji-board button'],
+    ['/play/kuji', '.kuji-board button'],
     ['/shop/lotto', '.shop-purchase-actions button'],
     ['/shop/speetto', '.shop-purchase-actions button'],
   ]) {
@@ -2025,7 +2025,7 @@ test('touch feedback appears above native dialogs without intercepting focus or 
   const requests: string[] = [];
   await page.route('**/api/**', route => { requests.push(route.request().url()); return route.abort(); });
   await page.goto('/#/preview/play/kuji');
-  const showPrize = page.getByRole('button', { name: 'A상 보상 보기', exact: true });
+  const showPrize = page.getByRole('button', { name: /^A상 보상 보기/ });
   await revealPausedScreen(page, showPrize);
   await showPrize.click();
   const dialog = page.getByRole('dialog', { name: 'A상 보상', exact: true });
@@ -2037,12 +2037,12 @@ test('touch feedback appears above native dialogs without intercepting focus or 
   await close.focus();
   const box = await heading.boundingBox();
   const point = { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 };
-  expect(await touchPointer(page, { selector: '.kuji-sheet h2', ...point })).toEqual({ accepted: true, prevented: false });
+  expect(await touchPointer(page, { selector: '.setting-sheet h2', ...point })).toEqual({ accepted: true, prevented: false });
   const effect = page.locator('.fx-touch-effect:popover-open');
   await expect(effect).toHaveCount(1);
   await expect(dialog).toBeVisible();
   expect(await close.evaluate(element => document.activeElement === element)).toBe(true);
-  expect(await page.evaluate(point => document.elementFromPoint(point.x, point.y) === document.querySelector('.kuji-sheet h2'), point)).toBe(true);
+  expect(await page.evaluate(point => document.elementFromPoint(point.x, point.y) === document.querySelector('.setting-sheet h2'), point)).toBe(true);
   const placement = await effect.evaluate(element => {
     const bounds = element.getBoundingClientRect();
     return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2, width: bounds.width, height: bounds.height, pointerEvents: getComputedStyle(element).pointerEvents, backdropPointerEvents: getComputedStyle(element, '::backdrop').pointerEvents };

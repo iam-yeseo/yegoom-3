@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PLAY_RULES, YACHT_RULES as rules, playClosed } from "../../shared/balance";
 import { kstDateOf } from "../../shared/market-calendar";
 import { defaultCharacter } from "../../shared/characters";
@@ -10,9 +10,11 @@ import {
 } from "../../shared/yacht";
 import { api } from "../api";
 import { useServerOffset } from "../clock";
-import { MusicIcon, SoundIcon } from "../components/SoundIcon";
-import { Avatar, Coin, Gold, Toolbar, honorific, useDisplayNameLookup } from "../components/UI";
-import { confetti, openSheet, reduced } from "../motion";
+import { BottomBar } from "../components/BottomBar";
+import { InfoRow, PersonRow } from "../components/Page";
+import { SettingRow, SettingSheet } from "../components/SettingSheet";
+import { Avatar, Toolbar, honorific, useDisplayNameLookup } from "../components/UI";
+import { confetti, reduced } from "../motion";
 import { previewSingleYacht } from "../yacht-single-preview";
 import { previewYacht } from "../yacht-preview";
 import { useYachtSound, type YachtPlay } from "../yacht-audio";
@@ -21,7 +23,7 @@ import "../yacht.css";
 const categories: Record<YachtCategory, [string, string]> = {
   ones: ["에이스", "1의 합"], twos: ["듀얼", "2의 합"], threes: ["트리플", "3의 합"],
   fours: ["쿼드", "4의 합"], fives: ["펜타", "5의 합"], sixes: ["헥사", "6의 합"],
-  choice: ["초이스", "모든 눈의 합"], fourKind: ["포카드", "같은 눈 4개 이상"], fullHouse: ["풀하우스", "같은 눈 3개 + 2개"],
+  choice: ["초이스", "모든 눈의 합"], fourKind: ["포카드", "같은 눈 4개 이상"], fullHouse: ["풀하우스", "같은 눈 3개+2개"],
   smallStraight: ["S.스트레이트", `4개 연속 · ${rules.smallStraight}점`], largeStraight: ["L.스트레이트", `5개 연속 · ${rules.largeStraight}점`],
   yacht: ["야추", `모두 같은 눈 · ${rules.yacht}점`],
 };
@@ -185,76 +187,62 @@ export function Yacht(props: YachtProps) {
   const sound = useYachtSound(props.single);
   const { state, busy, act, now, error, refresh } = useYacht(props, sound.play);
   const [showLeaders, setShowLeaders] = useState(false);
-  return <section className="yacht-page" onClickCapture={sound.activate}
+  const settings = <>
+    <InfoRow label="게임 방법과 점수"><Rules single={props.single} /></InfoRow>
+    <SoundRow sound={sound} />
+  </>;
+  return <section className="page" data-tone="lavender" onClickCapture={sound.activate}
     onKeyDownCapture={event => { if (event.key !== "Tab" && !event.repeat) sound.activate(); }}>
-    <Toolbar title={props.single ? "야추다이스 싱글" : "야추다이스"} onBack={props.onBack} right={<div className="yacht-tools">
-      <div role="group" aria-label="소리 설정">
-        {(["music", "effects"] as const).map(channel => {
-          const on = sound[channel];
-          const label = (channel === "music" ? "배경음악" : "효과음") + (on ? " 끄기" : " 켜기");
-          return <button key={channel} className="icon-button" data-on={on} aria-label={label} title={label}
-            onClick={() => sound.toggle(channel)}>
-            {channel === "music" ? <MusicIcon muted={!on} /> : <SoundIcon muted={!on} />}
-          </button>;
-        })}
-      </div>
-      <Gold value={props.user.gold} />
-    </div>} />
-    <div className="yacht-body">
-      {error && <div className="card yacht-error" role="alert">{error}<button className="text-button" onClick={refresh}>새로고침</button></div>}
-      {state ? <Board key={state.game?.id ?? "idle"} state={state} user={props.user} busy={busy} act={act} now={now} play={sound.play}
+    <Toolbar title={props.single ? "야추다이스 싱글" : "야추다이스"} onBack={props.onBack} gold={props.user.gold} />
+    <div className="page-body yacht-body">
+      {error && <div className="card yacht-error" role="alert"><span>{error}</span><button type="button" className="small-button" onClick={refresh}>새로고침</button></div>}
+      {state ? <Board key={state.game?.id ?? "idle"} state={state} user={props.user} busy={busy} act={act} now={now} play={sound.play} settings={settings}
           openLeaders={() => { setShowLeaders(true); refresh(); }} closed={!props.demo && playClosed(now)} />
-        : !error && <p className="card yacht-note" role="status">주사위를 준비하고 있어요…</p>}
+        : <>
+          {!error && <p className="card yacht-note" role="status">주사위를 준비하고 있어요…</p>}
+          <section className="card setting-list">{settings}</section>
+        </>}
     </div>
     {state?.single && showLeaders && <Leaderboard leaders={state.single.leaders ?? []} me={props.user.id}
       error={error} onClose={() => setShowLeaders(false)} />}
   </section>;
 }
 
+function SoundRow({ sound }: { sound: ReturnType<typeof useYachtSound> }) {
+  const { music, effects } = sound;
+  return <InfoRow label="소리와 음악" value={music && effects ? "켜짐" : music ? "음악만 켜짐" : effects ? "효과음만 켜짐" : "꺼짐"}>
+    <div className="yacht-switches">
+      {([["music", "배경음악"], ["effects", "효과음"]] as const).map(([channel, label]) => <button key={channel} type="button" role="switch" aria-checked={sound[channel]}
+        onClick={() => sound.toggle(channel)}>{label}<span aria-hidden="true" /></button>)}
+    </div>
+  </InfoRow>;
+}
+
 function Leaderboard({ leaders, me, error, onClose }: {
   leaders: YachtLeader[]; me: string; error: string; onClose: () => void;
 }) {
-  const sheet = useRef<HTMLDialogElement>(null);
   const name = useDisplayNameLookup();
-  useEffect(() => openSheet(sheet.current!), []);
-  return <dialog ref={sheet} className="kuji-modal" aria-label="야추다이스 싱글 리더보드"
-    onCancel={event => { event.preventDefault(); onClose(); }}
-    onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-    <div className="kuji-sheet yacht-leaders">
-      <h2><CategoryIcon index={11} />리더보드</h2>
-      <p>각자 완주한 판 중 역대 최고점으로 겨뤄요.<br />동점은 공동 순위예요.</p>
-      {error && <p role="alert">최신 순위를 불러오지 못했어요.</p>}
-      {!leaders.length ? <strong>첫 기록에 도전해 보세요!</strong> : <ol>
-        {leaders.map(({ player, rank, best }) => <li key={player.id} data-rank={rank} className={player.id === me ? "is-me" : ""}>
-          <b>{rank}위</b>
-          <Avatar username={player.username} userId={player.id} photoVersion={player.photoVersion} nameFormat="plain" size={34} />
-          {personLine(name(player.username, player.displayName), player.id === me ? " (나)" : "")}
-          <strong>{best}점</strong>
-        </li>)}
-      </ol>}
-      <button className="primary-button" onClick={onClose}>닫기</button>
-    </div>
-  </dialog>;
+  return <SettingSheet title="싱글 순위표" onClose={onClose}>
+    <p className="setting-note">끝까지 채운 판 중 가장 높은 점수로 겨뤄요. 점수가 같으면 순위도 같아요.</p>
+    {error && <p className="yacht-sheet-error" role="alert">최신 순위를 불러오지 못했어요.</p>}
+    {!leaders.length ? <p className="list-empty">첫 기록에 도전해 보세요!</p> : <ol className="person-list yacht-leaders">
+      {leaders.map(({ player, rank, best }) => <PersonRow key={player.id} place={rank} username={player.username} userId={player.id} me={player.id === me}
+        name={personLine(name(player.username, player.displayName), player.id === me ? " (나)" : "")}
+        side={<b className="score">{best}<small>점</small></b>} />)}
+    </ol>}
+  </SettingSheet>;
 }
 
 function RestartSheet({ filled, onClose, onConfirm }: { filled: number; onClose: () => void; onConfirm: () => void }) {
-  const sheet = useRef<HTMLDialogElement>(null);
-  useEffect(() => openSheet(sheet.current!), []);
-  return <dialog ref={sheet} className="kuji-modal" aria-label="처음부터 다시 하기"
-    onCancel={event => { event.preventDefault(); onClose(); }}
-    onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-    <div className="kuji-sheet yacht-restart-sheet">
-      <h2>처음부터 다시 할까요?</h2>
-      <p>{filled ? `이번 판에 적은 ${filled}칸이 모두 지워지고` : "이번 판을 접고"} 새 주사위를 굴려요.<br />최고 기록은 그대로예요.</p>
-      <div className="yacht-confirm">
-        <button className="secondary-button" onClick={onClose}>계속하기</button>
-        <button className="primary-button" onClick={onConfirm}>다시 하기</button>
-      </div>
-    </div>
-  </dialog>;
+  return <SettingSheet title="처음부터 다시 할까요?" closeLabel="계속하기" onClose={onClose}>
+    <p className="setting-note">{filled ? `이번 판에 적은 ${filled}칸이 모두 지워지고` : "이번 판을 접고"} 새 주사위를 굴려요. 최고 기록은 그대로예요.</p>
+    <button type="button" className="primary-button" onClick={onConfirm}>다시 하기</button>
+  </SettingSheet>;
 }
 
-function Board({ state, user, busy, act, now, closed, openLeaders, play }: {
+function Board({ state, user, busy, act, now, closed, openLeaders, play, settings }: {
+  /** The page's own rows, listed after what this game adds. */
+  settings: ReactNode;
   openLeaders: () => void; play: YachtPlay;
   state: YachtState; user: User; busy?: YachtInput["action"]; act: (move: Action) => void; now: number; closed: boolean;
 }) {
@@ -300,6 +288,13 @@ function Board({ state, user, busy, act, now, closed, openLeaders, play }: {
   useEffect(() => { if (jackpot && !over) play("yacht"); }, [jackpot, over, play]);
   useEffect(() => { if (over) play("end"); }, [over, play]);
 
+  /** The dice may be scrolled away while the card is read: bring them back for a roll. */
+  function roll() {
+    const node = tray.current;
+    if (node && node.getBoundingClientRect().top < 0) node.scrollIntoView({ block: "start", behavior: reduced() ? "auto" : "smooth" });
+    act({ action: "roll" });
+  }
+
   function status() {
     if (!enabled && !over) return "잠시 쉬어요";
     if (single) {
@@ -322,48 +317,47 @@ function Board({ state, user, busy, act, now, closed, openLeaders, play }: {
       return left ? "10분이 지났어요. 대신 굴리고 기록할 수 있어요!" : "10분이 지났어요. 대신 족보에 기록할 수 있어요!";
     }
     if (watching) return "다른 사람의 족보를 보고 있어요";
-    if (selected) {
-      const question = ` 족보에 ${categories[selected][0]} ${yachtScore(selected, dice)}점을 기록할까요?`;
-      return proxy ? personLine(who(owner!), "의" + question) : "내" + question;
-    }
     if (jackpot) return "야추! 다섯 개가 전부 같아요!";
     if (!single && remaining < 60_000) return remaining > 0 ? `${clock(remaining)} 뒤 다른 사람이 대신할 수 있어요` : "지금은 다른 참가자도 차례를 가져갈 수 있어요";
-    if (!dice.length) return proxy ? personLine(who(owner!), "의 족보에 점수가 기록돼요") : "주사위를 굴려 이번 차례를 시작하세요";
-    if (!left || locked) return "점수를 기록할 족보 한 칸을 골라 주세요";
-    return "남길 주사위를 누르거나 족보를 골라요";
+    if (!dice.length) return proxy ? personLine(who(owner!), "의 족보에 점수가 기록돼요") : "주사위를 굴려 이번 차례를 시작해요";
+    if (!left || locked) return "점수를 적을 족보 한 칸을 골라요";
+    return "남길 주사위를 누르고 다시 굴려요";
   }
-  function controls() {
-    if (single && admin) return <p className="yacht-note card">플레이어만 혼자 도전할 수 있어요.</p>;
-    if (!enabled) return <p className="yacht-note card" role="status">{playing
+  /** Why there is nothing to press right now. */
+  function notice() {
+    if (single && admin) return "플레이어만 혼자 도전할 수 있어요.";
+    if (!enabled) return playing
       ? single ? "다시 열리면 여기서 이어서 할 수 있어요." : "다시 열리면 이 차례부터 이어가고, 10분을 새로 세요."
-      : over ? "잠시 쉬어요. 다시 열리면 새 판을 시작할 수 있어요." : "지금은 족보와 게임 방법을 볼 수 있어요."}</p>;
-    if (admin) return <p className="yacht-note card">운영자는 관전만 할 수 있어요.</p>;
-    if (closed) return <p className="yacht-note card">{PLAY_RULES.closedMessage}</p>;
-    if (!playing) return canStart ? <button className="primary-button" disabled={!!busy} onClick={() => act({ action: "start" })}>
-      {over ? "새 판 시작하기" : "게임 시작하기"}</button> : <p className="yacht-note card">두 명 이상 모이면 시작할 수 있어요.</p>;
-    if (!seated) return <p className="yacht-note card">다음 판부터 참여할 수 있어요.</p>;
-    if (canTake) return <button className="primary-button" disabled={!!busy} onClick={() => act({ action: "takeover" })}
-      aria-label={owner === user.id ? "내 차례 이어서 하기" : `${who(owner!)} 대신 플레이`}>
-      {owner === user.id ? "내 차례 이어서 하기" : personLine(who(owner!), " 대신 플레이")}</button>;
-    if (!mine) return <p className="yacht-wait card"><b>{personLine(who(game.controllerId!), proxy ? " 플레이 중" : " 차례")}</b>
-      <span><strong>{clock(remaining)}</strong> 뒤 {owner === user.id ? "이어서 하기" : "대신 플레이 가능"}</span></p>;
-    if (watching) return <button className="secondary-button" onClick={() => inspect(undefined)}>{owner === user.id ? "내 족보로 돌아가기" : personLine(who(owner!), " 족보로 돌아가기")}</button>;
-    if (selected) return <div className="yacht-confirm">
-      <button className="secondary-button" disabled={!!busy} onClick={() => pick(undefined)}>취소</button>
-      <button className="primary-button" disabled={!!busy} onClick={() => act({ action: "score", category: selected })}>
-        {categories[selected][0]} {yachtScore(selected, dice)}점 기록</button>
-    </div>;
-    return <button className="primary-button yacht-roll" disabled={!!busy || !left || locked} onClick={() => act({ action: "roll" })}>
-      {!left || locked ? "족보를 선택해 주세요" : <>
-        <DieIcon face={5} />{busy === "roll" ? "굴리는 중…" : dice.length ? "다시 굴리기" : "주사위 굴리기"}<span>{left}회 남음</span>
-      </>}
-    </button>;
+      : over ? "잠시 쉬어요. 다시 열리면 새 판을 시작할 수 있어요." : "지금은 족보와 게임 방법을 볼 수 있어요.";
+    if (admin) return "운영자는 관전만 할 수 있어요.";
+    if (closed) return PLAY_RULES.closedMessage;
+    if (!playing) return canStart ? "" : "두 명 이상 모이면 시작할 수 있어요.";
+    return seated ? "" : "다음 판부터 참여할 수 있어요.";
   }
+  /** The pinned bar: one main button for whatever this turn needs next. */
+  function controls(): { className?: string; note?: ReactNode; buttons: ReactNode } {
+    if (!playing) return { buttons: <button type="button" className="primary-button" disabled={!!busy} onClick={() => act({ action: "start" })}>{over ? "새 판 시작하기" : "게임 시작하기"}</button> };
+    if (canTake) return { note: "10분 동안 움직임이 없었어요.", buttons: <button type="button" className="primary-button" disabled={!!busy} onClick={() => act({ action: "takeover" })}
+      aria-label={owner === user.id ? "내 차례 이어서 하기" : `${who(owner!)} 대신 플레이`}>
+      {owner === user.id ? "내 차례 이어서 하기" : personLine(who(owner!), " 대신 플레이")}</button> };
+    if (!mine) return { className: "yacht-wait", note: <span><b>{clock(remaining)}</b> 뒤 {owner === user.id ? "이어서 할 수 있어요" : "대신 플레이할 수 있어요"}</span>,
+      buttons: <button type="button" className="primary-button" disabled>{personLine(who(game.controllerId!), proxy ? " 플레이 중" : " 차례예요")}</button> };
+    if (watching) return { buttons: <button type="button" className="secondary-button half" onClick={() => inspect(undefined)}>{owner === user.id ? "내 족보로 돌아가기" : personLine(who(owner!), " 족보로 돌아가기")}</button> };
+    if (selected) return { className: "yacht-confirm", note: proxy ? personLine(who(owner!), "의 족보에 적어요. 한 번 적으면 바꿀 수 없어요.") : "한 번 적은 칸은 바꿀 수 없어요.", buttons: <>
+      <button type="button" className="secondary-button" disabled={!!busy} onClick={() => pick(undefined)}>취소</button>
+      <button type="button" className="primary-button" disabled={!!busy} onClick={() => act({ action: "score", category: selected })}>
+        {categories[selected][0]} {yachtScore(selected, dice)}점 기록</button>
+    </> };
+    return { buttons: <button type="button" className="primary-button yacht-roll" disabled={!!busy || !left || locked} onClick={roll}>
+      {!left || locked ? "적을 족보를 골라 주세요" : `${busy === "roll" ? "굴리는 중…" : dice.length ? "다시 굴리기" : "주사위 굴리기"} · ${left}번 남음`}
+    </button> };
+  }
+  const stopped = notice();
+  const bar = stopped ? null : controls();
   return <>
-    {single && !admin && <div className="yacht-single-stats card">
-      <span><CategoryIcon index={11} />최고 기록 <b>{single.best === null ? "—" : `${single.best}점`}</b></span>
-      <span aria-live="polite"><Coin size={18} />{rewarded ? `오늘 ${rules.singleGold}G 받음` : `오늘 첫 굴림 +${rules.singleGold}G`}</span>
-    </div>}
+    {single && !admin && <section className="card setting-list">
+      <SettingRow label="내 최고 기록과 순위표" value={single.best === null ? "아직 없어요" : `${single.best}점`} disabled={!!busy} onClick={openLeaders} />
+    </section>}
     {!single && seats.length > 0 && <div className="yacht-players card" role="group" aria-label="참가자 족보 보기">
       {seats.map(({ player, card }) => <PlayerTab key={player.id} player={player} total={yachtTotals(card).total}
         selected={player.id === viewed?.player.id} turn={owner === player.id} me={user.id === player.id}
@@ -372,10 +366,8 @@ function Board({ state, user, busy, act, now, closed, openLeaders, play }: {
     <div ref={tray} className="yacht-tray">
       <div className="yacht-tray-head">
         <h2 role="status">{status()}</h2>
-        {single && <button className="yacht-leaders-button" aria-haspopup="dialog" disabled={!!busy} onClick={openLeaders}>
-          리더보드 <span aria-hidden="true">›</span>
-        </button>}
-        <span>{playing ? <><b>{game.round}</b> / {YACHT_CATEGORIES.length} 라운드</> : over ? "게임 종료" : "12라운드"}</span>
+        {single && !admin && (!playing || !rewarded) && <span className="tab-chip yellow">{rewarded ? `오늘 ${rules.singleGold}G 받았어요` : `오늘 첫 굴림 +${rules.singleGold}G`}</span>}
+        {(playing || !single) && <span className="yacht-round">{playing ? `${game.round} / ${YACHT_CATEGORIES.length} 라운드` : over ? "게임 종료" : "12라운드"}</span>}
       </div>
       {over && single ? <div className="yacht-single-result">
         <strong>{yachtTotals(game.seats[0]!.card).total}점</strong>
@@ -388,19 +380,20 @@ function Board({ state, user, busy, act, now, closed, openLeaders, play }: {
         <p className="yacht-hint" aria-live="polite">{hint()}</p>
       </>}
     </div>
+    {stopped && <p className="card yacht-note" role="status">{stopped}</p>}
     <Scorecard playerName={!viewed || viewed.player.id === user.id ? undefined : who(viewed.player.id)}
       card={viewed?.card ?? {}} playedBy={viewed?.playedBy} who={id => id === user.id ? "내가 기록" : who(id) + "이 기록"}
       dice={watching ? [] : dice} selected={selected} canPick={canAct && !busy && !!dice.length}
       choose={category => pick(category === selected ? undefined : { category, version: state.version })} />
-    {controls()}
-    {canRestart && <button className="text-button yacht-restart" aria-haspopup="dialog" disabled={!!busy}
-      onClick={() => { pick(undefined); setRestarting(true); }}>처음부터 다시 하기</button>}
+    {last && <p className="page-note yacht-last">방금 {last.by === user.id ? "내가" : `${who(last.by)}이`} {last.by !== last.for ? `${who(last.for)} 대신` : "적은 칸"}
+      {" · "}{categories[last.category][0]} {last.score}점</p>}
+    <section className="card setting-list">
+      {canRestart && <SettingRow label="처음부터 다시 하기" disabled={!!busy} onClick={() => { pick(undefined); setRestarting(true); }} />}
+      {settings}
+    </section>
     {restarting && <RestartSheet filled={Object.keys(game?.seats[0]?.card ?? {}).length} onClose={() => setRestarting(false)}
       onConfirm={() => { setRestarting(false); act({ action: "restart" }); }} />}
-    {last && <p className="yacht-last"><b>직전 기록</b><span>
-      {last.by !== last.for ? `${last.by === user.id ? "내가" : who(last.by) + "이"} ${who(last.for)} 대신` : who(last.for)}
-      {" · "}{categories[last.category][0]} {last.score}점</span></p>}
-    <Rules single={!!single} />
+    {bar && <BottomBar label="야추다이스 진행" className={bar.className} note={bar.note}>{bar.buttons}</BottomBar>}
   </>;
 }
 
@@ -416,16 +409,16 @@ function PlayerTab({ player, selected, total, me, turn, onClick }: {
   }, [selected]);
   return <button ref={button} aria-pressed={selected} className={turn ? "is-turn" : ""} onClick={onClick}
     aria-label={`${name}${me ? " (나)" : ""} ${total}점${turn ? " 차례" : ""} 족보 보기`}>
-    <Avatar username={player.username} userId={player.id} photoVersion={player.photoVersion} size={36} nameFormat="plain" />
-    <span><small>{me ? "나" : personLine(name, "")}</small><strong>{total}<span>점</span></strong></span>
+    <Avatar username={player.username} userId={player.id} photoVersion={player.photoVersion} size={32} nameFormat="plain" />
+    <span><small>{me ? "나" : personLine(name, "")}</small><strong>{total}</strong></span>
   </button>;
 }
 
 const pips = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
 function DieIcon({ face }: { face: number }) {
-  return <svg aria-hidden="true" viewBox="0 0 36 36" fill="currentColor">
+  return <svg aria-hidden="true" viewBox="0 0 36 36" fill="currentColor" data-face={face}>
     {pips[face]!.map(pip => <circle key={pip} cx={8 + (pip % 3) * 10} cy={8 + Math.floor(pip / 3) * 10}
-      r={face === 1 ? 5 : 3.35} />)}
+      r={face === 1 ? 4.6 : 3.35} />)}
   </svg>;
 }
 
@@ -439,37 +432,10 @@ function Dice({ game, rolling, canHold, hold }: {
       return <button key={index} className="yacht-die" aria-pressed={held} disabled={!canHold} onClick={() => hold(index)}
         aria-label={empty ? `${index + 1}번 주사위 대기 중` : `${index + 1}번 주사위 ${face}눈${canHold ? held ? " 고정 풀기" : " 고정" : held ? " 고정됨" : ""}`}>
         <span className="yacht-face"><DieIcon face={face} /></span>
-        {held && <span className="yacht-lock" aria-hidden="true"><svg viewBox="0 0 18 18" fill="none">
-          <path d="M5.5 8V5a3.5 3.5 0 0 1 7 0v3" stroke="currentColor" strokeWidth="2.3"/>
-          <rect x="2.5" y="7" width="13" height="10" rx="3" fill="currentColor" />
-        </svg></span>}
+        {held && <span className="yacht-kept" aria-hidden="true">남김</span>}
       </button>;
     })}
   </div>;
-}
-
-function CategoryIcon({ index }: { index: number }) {
-  if (index < 6) return <span className="yacht-mini-die"><DieIcon face={index + 1} /></span>;
-  const category = YACHT_CATEGORIES[index];
-  const large = category === "largeStraight";
-  return <svg aria-hidden="true" viewBox="0 0 24 24" className="yacht-category-icon">
-    {category === "choice" ? <path fill="#FBC34C" stroke="#FBC34C" strokeWidth="3" strokeLinejoin="round"
-      d="m12 2 3 6 7 1-5 5 1 7-6-3.3L6 21l1-7-5-5 7-1z" />
-      : category === "fourKind" ? <g fill="#F58B94">
-        {[2, 13].map(x => [2, 13].map(y => <rect key={x + "-" + y} x={x} y={y} width="9" height="9" rx="3" />))}
-      </g> : category === "fullHouse" ? <>
-        <rect x="3.5" y="8" width="17" height="14" rx="3.5" fill="#FFB878" />
-        <path d="M2.5 11 12 3l9.5 8" fill="#F47C66" stroke="#F47C66" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
-        <path fill="#FFF8E7" d="M9 22v-5a3 3 0 1 1 6 0v5z" />
-      </> : category === "yacht" ? <>
-        <path d="m2 6 5.5 5L12 3l4.5 8L22 6l-2.5 13H4.5z" fill="#FFD352" stroke="#FFC33D" strokeWidth="2.5" strokeLinejoin="round"/>
-        <path d="M5 20h14" stroke="#F7A530" strokeWidth="3" strokeLinecap="round"/>
-        <circle cx="12" cy="13" r="2.4" fill="#F47C66"/>
-      </> : <g fill={large ? "#77B9F5" : "#64C9AB"}>
-        {Array.from({ length: large ? 4 : 3 }, (_, i) => <rect key={i} x={2 + i * (large ? 5.4 : 7.2)}
-          y={15 - i * (large ? 4.3 : 5.5)} width={large ? 4 : 5.5} height={7 + i * (large ? 4.3 : 5.5)} rx="2" />)}
-      </g>}
-  </svg>;
 }
 
 function Scorecard({ playerName, card, playedBy, who, dice, selected, canPick, choose }: {
@@ -478,51 +444,46 @@ function Scorecard({ playerName, card, playedBy, who, dice, selected, canPick, c
 }) {
   const { upper, bonus, total } = yachtTotals(card);
   return <section className="yacht-card card" aria-label={playerName ? `${playerName}의 족보` : "내 족보"}>
-    <div className="yacht-card-head">
+    <div className="tab-card-head">
       <h2>{playerName ? personLine(playerName, "의 족보") : "내 족보"}</h2>
-      {dice.length > 0 && <small><i />예상 점수</small>}
-      <b>총 {total}점</b>
+      <span className={`tab-chip ${total ? "peach" : "grey"}`}>모두 {total}점</span>
     </div>
-    <div className="yacht-grid">
-      {YACHT_CATEGORIES.map((category, i) => {
+    <div className={`yacht-grid${dice.length ? " has-dice" : ""}`}>
+      {YACHT_CATEGORIES.map(category => {
         const [title, description] = categories[category];
         const by = playedBy?.[category];
         const detail = by ? who(by) : description;
         const filled = card[category] !== undefined;
         const points = filled ? card[category] : dice.length ? yachtScore(category, dice) : undefined;
         const style = filled ? "is-filled" : points ? "is-possible" : "is-open";
-        return <button key={category} className={`yacht-cell ${style}`} disabled={filled || !canPick} onClick={() => choose(category)}
+        return <button key={category} type="button" className={`yacht-cell ${style}`} disabled={filled || !canPick} onClick={() => choose(category)}
           aria-pressed={selected === category} aria-label={`${title} ${detail} ${points === undefined ? "빈칸" : `${filled ? "기록" : "예상"} ${points}점`}`}>
-          <CategoryIcon index={i} />
           <span className="yacht-cell-label"><strong>{title}</strong><small title={detail}>{detail}</small></span>
           <b>{points ?? "–"}</b>
         </button>;
       })}
     </div>
-    <div className={`yacht-bonus${bonus ? " is-earned" : ""}`}>
-      <span>숫자 합계</span><strong>{upper} <span>/ {rules.bonusThreshold}</span></strong>
+    <div className="yacht-bonus">
+      <span>숫자 합 {upper}</span>
       <span className="yacht-meter"><i style={{ width: `${Math.min(100, 100 * upper / rules.bonusThreshold)}%` }} /></span>
-      <b>{bonus ? "획득" : "보너스"} +{rules.bonus}점</b>
+      <span className="tab-chip yellow">{bonus ? `+${rules.bonus} 받았어요` : `${rules.bonusThreshold} 채우면 +${rules.bonus}`}</span>
     </div>
   </section>;
 }
 
 function Rules({ single }: { single: boolean }) {
-  return <details className="card yacht-rules">
-    <summary>게임 방법 &amp; 점수</summary>
-    <ol>
-      {single ? <li>게임을 시작하면 첫 주사위를 굴려요. 혼자서 12라운드 동안 족보를 채워요. 중간에 나가도 이어서 할 수 있어요.</li>
-        : <li>한 명이 시작하면 활성 플레이어 모두가 참여해요. 시작한 사람부터 돌아가며 열두 번씩 플레이해요.</li>}
-      <li>내 차례에는 주사위 다섯 개를 최대 세 번까지 굴려요. 남길 주사위는 눌러서 고정하고, 다시 누르면 풀려요.</li>
-      <li>한 번이라도 굴렸다면 빈칸 한 곳을 골라 기록할 수 있어요. 조건에 맞지 않아도 0점으로 기록할 수 있고, 한 번 적은 칸은 바꿀 수 없어요.</li>
-      <li>왼쪽 여섯 칸에는 해당하는 눈만 더해요. 이 합이 {rules.bonusThreshold}점 이상이면 보너스 {rules.bonus}점을 받아요.</li>
-      <li>초이스는 모든 눈의 합이에요. 포카드와 풀하우스도 조건을 채우면 모든 눈을 더해요. 야추는 둘 다 인정돼요.</li>
-      <li>스몰 스트레이트는 연속된 눈 네 개, 라지 스트레이트는 다섯 개예요. 순서는 상관없어요.</li>
-      {single ? <li>매일 첫 굴림에만 {rules.singleGold}G를 받아요. 한국 시간 자정에 보상이 다시 열려요. 몇 판이든 도전할 수 있어요.</li> : <>
-        <li>10분간 굴리기나 고정·해제, 기록이 없으면 다른 참가자가 남은 기회를 이어받아요. 대신 기록한 점수는 원래 차례인 사람에게 돌아가요.</li>
-        <li>총점 순으로 {rules.rankScores.map((points, index) => `${index + 1}등 ${points}점`).join(" · ")}을 랭킹에 더해요. 동점은 공동 순위예요.</li>
-      </>}
-      {single && <li>12칸을 모두 채우면 내 최고점이 리더보드에 올라가요. 전체 랭킹 점수에는 반영되지 않아요.</li>}
-    </ol>
-  </details>;
+  return <ol className="rule-list">
+    {single ? <li>게임을 시작하면 첫 주사위를 굴려요. 혼자서 12라운드 동안 족보를 채워요. 중간에 나가도 이어서 할 수 있어요.</li>
+      : <li>한 명이 시작하면 활성 플레이어 모두가 참여해요. 시작한 사람부터 돌아가며 열두 번씩 플레이해요.</li>}
+    <li>내 차례에는 주사위 다섯 개를 최대 세 번까지 굴려요. 남길 주사위는 눌러서 고정하고, 다시 누르면 풀려요.</li>
+    <li>주사위를 굴리면 보라색 칸에 지금 받을 수 있는 점수가 보여요. 빈칸 한 곳을 골라 기록해요. 조건에 맞지 않아도 0점으로 기록할 수 있고, 한 번 적은 칸은 바꿀 수 없어요.</li>
+    <li>왼쪽 여섯 칸에는 해당하는 눈만 더해요. 이 합이 {rules.bonusThreshold}점 이상이면 보너스 {rules.bonus}점을 받아요.</li>
+    <li>초이스는 모든 눈의 합이에요. 포카드와 풀하우스도 조건을 채우면 모든 눈을 더해요. 야추는 둘 다 인정돼요.</li>
+    <li>스몰 스트레이트는 연속된 눈 네 개, 라지 스트레이트는 다섯 개예요. 순서는 상관없어요.</li>
+    {single ? <li>매일 첫 굴림에만 {rules.singleGold}G를 받아요. 한국 시간 자정에 보상이 다시 열려요. 몇 판이든 도전할 수 있어요.</li> : <>
+      <li>10분간 굴리기나 고정·해제, 기록이 없으면 다른 참가자가 남은 기회를 이어받아요. 대신 기록한 점수는 원래 차례인 사람에게 돌아가요.</li>
+      <li>총점 순으로 {rules.rankScores.map((points, index) => `${index + 1}등 ${points}점`).join(" · ")}을 랭킹에 더해요. 동점은 공동 순위예요.</li>
+    </>}
+    {single && <li>12칸을 모두 채우면 내 최고점이 순위표에 올라가요. 전체 랭킹 점수에는 반영되지 않아요.</li>}
+  </ol>;
 }

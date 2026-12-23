@@ -60,7 +60,7 @@ test('preview names, dates and second-precision results share the display rules 
   await captureWidths(page, 'preview-prediction-result', info);
 
   await navigate(page, '/preview/play/kuji');
-  await page.getByRole('button', { name: 'A상 보상 보기', exact: true }).click();
+  await page.getByRole('button', { name: /^A상 보상 보기/ }).click();
   const dialog = page.getByRole('dialog', { name: 'A상 보상', exact: true });
   await expect(dialog).toBeVisible();
   expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden');

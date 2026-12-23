@@ -65,7 +65,7 @@ test('free-throw practice plays full screen in preview without the server and ex
   await expect(page.getByRole('heading', { name: '자유투 익스트림' })).toBeVisible();
   await mkdir('docs/screenshots', { recursive: true });
   await page.screenshot({ path: 'docs/screenshots/freethrow-lobby-390.png', fullPage: true });
-  await page.getByRole('button', { name: '연습하기' }).click();
+  await page.getByRole('button', { name: '연습', exact: true }).click();
   const shell = page.getByRole('region', { name: '자유투 연습' });
   await expect(shell).toBeVisible();
   await expect(court(page)).toHaveAttribute('data-mode', 'idle');
@@ -108,7 +108,7 @@ test('free-throw practice plays full screen in preview without the server and ex
 test('practice moves the board and rim on the first grab, repeats all five stages and never locks', async ({ page }) => {
   await page.clock.install();
   await page.goto('/#/preview/play/freethrow');
-  await page.getByRole('button', { name: '연습하기' }).click();
+  await page.getByRole('button', { name: '연습', exact: true }).click();
   await idle(page);
   await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 6000));
   const stage = page.locator('.freethrow-stage');
@@ -147,11 +147,11 @@ test('free-throw sound preference survives a reload and the court fits short and
   await page.route('**/api/**', route => route.abort());
   await page.setViewportSize({ width: 560, height: 980 });
   await page.goto('/#/preview/play/freethrow');
-  await page.getByRole('button', { name: '연습하기' }).click();
+  await page.getByRole('button', { name: '연습', exact: true }).click();
   await expect(page.getByRole('button', { name: '소리 끄기' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: '소리 끄기' }).click();
   await page.reload();
-  await page.getByRole('button', { name: '연습하기' }).click();
+  await page.getByRole('button', { name: '연습', exact: true }).click();
   await expect(page.getByRole('button', { name: '소리 켜기' })).toHaveAttribute('aria-pressed', 'false');
   for (const [width, height] of [[560, 980], [390, 600], [1280, 720]] as const) {
     await page.setViewportSize({ width, height });
@@ -198,13 +198,13 @@ test('an official preview set runs for 30 seconds, counts every ball thrown in t
   await page.screenshot({ path: 'docs/screenshots/freethrow-official-result-390.png' });
   await result.getByRole('button', { name: '확인' }).click();
   await expect(page.locator('.play-shell')).toHaveCount(0);
-  await expect(page.locator('.freethrow-official')).toContainText(`${goals}골 성공!`);
-  await expect(page.locator('.freethrow-official')).toContainText(`${thrown}구를 던졌어요`);
-  await expect(page.locator('.freethrow-balls i')).toHaveCount(thrown);
+  await expect(page.locator('.set-lobby-card')).toContainText(`${goals}골 성공!`);
+  await expect(page.locator('.set-lobby-card')).toContainText(`${thrown}구를 던졌어요`);
+  await expect(page.locator('.set-marks i')).toHaveCount(thrown);
   // The page behind scrolls again: nothing of the play view's lock is left.
   expect(await page.evaluate(() => [document.body.style.overflow, document.body.style.position, document.documentElement.style.overflowY, document.documentElement.dataset.playOpen ?? ''])).toEqual(['', '', '', '']);
   expect(await gold()).toBe(before + goals * 5);
-  await expect(page.locator('.freethrow-today li.is-me')).toContainText(`${goals}골`);
+  await expect(page.locator('.set-lobby-today li.is-me')).toContainText(`${goals}골`);
   await page.goto('/#/preview/games');
   await expect(page.locator('.home-tile', { hasText: '자유투' })).toContainText(/(다음|내일) \d{1,2}시/);
 });
@@ -254,7 +254,7 @@ test('an official set on the server is recorded once at the end, even across a l
   await page.unroute('**/api/freethrow/finish');
   // A reload re-sends the finished set before anything else.
   await page.reload();
-  await expect(page.locator('.freethrow-official')).toContainText('0골 성공!', { timeout: 8000 });
+  await expect(page.locator('.set-lobby-card')).toContainText('0골 성공!', { timeout: 8000 });
   state = await (await page.request.get('/api/freethrow')).json();
   expect(state.current).toMatchObject({ completed: true, made: 0 });
   expect(state.current.shots.map((shot: { kind: string }) => shot.kind)).toEqual(Array(thrown).fill('short'));
@@ -279,6 +279,6 @@ test('leaving an official set midway asks first and ends it unfinished', async (
   await page.getByRole('button', { name: '나가기' }).click();
   await page.getByRole('button', { name: '그만두기' }).click();
   await expect(page.locator('.play-shell')).toHaveCount(0);
-  await expect(page.locator('.freethrow-official')).toContainText('미완료로 끝났어요');
+  await expect(page.locator('.set-lobby-card')).toContainText('미완료로 끝났어요');
   await expect(page.getByRole('button', { name: '세트 시작하기' })).toHaveCount(0);
 });

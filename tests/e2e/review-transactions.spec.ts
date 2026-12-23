@@ -162,7 +162,7 @@ test('a lost curling start and automatic retry can still be confirmed after relo
   expect(state).toMatchObject({ current: first, played: true, available: false, completed: false });
   // Once the start was confirmed, leaving mid-game cannot grant a restart.
   await page.reload();
-  await expect(page.locator('.arcade-official')).toContainText('미완료로 끝났어요');
+  await expect(page.locator('.set-lobby-card')).toContainText('미완료로 끝났어요');
   await expect(confirm).toHaveCount(0);
 });
 

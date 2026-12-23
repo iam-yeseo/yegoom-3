@@ -6,7 +6,8 @@ import type { LedgerEntry, SantaFinishInput, SantaFinishResponse, SantaRun, Sant
 import { api, ApiFailure, refusedByServer } from "../api";
 import { useOfficialStart } from "../official-start";
 import { PlayProgress, PlayShell, QuitDialog, ResultDialog, type RecordStatus } from "../components/PlayShell";
-import { Avatar, Toolbar, useDisplayNameLookup } from "../components/UI";
+import { SetLobby, SetMarks, setPhase } from "../arcade/lobby";
+import { Toolbar, useDisplayNameLookup } from "../components/UI";
 import { anim, reduced } from "../motion";
 import { SantaController, type SantaMode } from "../santa/controller";
 import { previewSantaEngine } from "../santa/preview";
@@ -73,7 +74,6 @@ export function Santa({ user, onBack, demo = false, transact, onSummary, onPrevi
   /** The run being played right now, held only in memory. */
   const [playing, setPlaying] = useState<{ run: SantaRun; course: SantaHouse[] } | null>(null);
   const [result, setResult] = useState<Result | null>(null);
-  const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState("");
   const [visible, setVisible] = useState(!document.hidden);
   const pending = useRef<SantaFinishInput | null>(null);
@@ -101,7 +101,7 @@ export function Santa({ user, onBack, demo = false, transact, onSummary, onPrevi
 
   const send = useCallback(async (input: SantaFinishInput) => {
     pending.current = input; writePending(user.id, input);
-    setSyncing(true); setSyncError("");
+    setSyncError("");
     setResult(current => current && current.runId === input.runId ? { ...current, status: "saving" } : current);
     try {
       const response = await sourceRef.current.finish(input);
@@ -120,7 +120,7 @@ export function Santa({ user, onBack, demo = false, transact, onSummary, onPrevi
         setResult(current => current && current.runId === input.runId ? { ...current, status: "retry" } : current);
         setSyncError("배달 기록을 보내지 못했어요. 다시 보내기를 눌러 주세요.");
       }
-    } finally { setSyncing(false); }
+    }
   }, [user.id, apply, demo]);
   const load = useCallback(async () => {
     if (pending.current && phase !== "recap" && phase !== "ended") return;
@@ -173,41 +173,47 @@ export function Santa({ user, onBack, demo = false, transact, onSummary, onPrevi
   function quit() { setPlaying(null); void load(); }
 
   const run = state?.current ?? null;
-  const unfinished = !!run && !run.completed && !pending.current && !playing;
   if (state && !playing && (phase === "ended" || phase === "recap")) {
-    return <section className="santa-page">
+    return <section className="page" data-tone="peach">
       <Toolbar title="나의 크리스마스 결산" onBack={onBack} />
-      {phase === "ended" || admin
-        ? <p className="santa-run card">{admin ? "산타 결산은 참여자 본인만 볼 수 있어요." : "올해의 결산 공개가 끝났어요. 내년 크리스마스에 만나요!"}</p>
+      <div className="page-body">{phase === "ended" || admin
+        ? <p className="card tab-card santa-wait">{admin ? "산타 결산은 참여자 본인만 볼 수 있어요." : "올해의 결산 공개가 끝났어요. 내년 크리스마스에 만나요!"}</p>
         : state.recap ? <ChristmasRecap recap={state.recap} name={name(user.username, user.displayName)} />
-        : <div className="santa-run card" role="status">{loadError || "마지막 배달을 정리하고 있어요…"}
-          {(loadError || santaPhase(state.serverNow) === "recap") && <button className="text-button" onClick={() => void load()}>다시 불러오기</button>}
-        </div>}
+        : <div className="card tab-card santa-wait" role="status">{loadError || "마지막 배달을 정리하고 있어요…"}
+          {(loadError || santaPhase(state.serverNow) === "recap") && <button type="button" className="small-button" onClick={() => void load()}>다시 불러오기</button>}
+        </div>}</div>
     </section>;
   }
-  const settling = !!state && phase === "settling";
-  return <section className="santa-page">
-    <Toolbar title="산타 선물 배달" onBack={onBack} gold={user.gold} />
-    {settling ? <section className="santa-run card" role="status">
-      <strong>마지막 썰매가 돌아오고 있어요</strong>
-      <p className="santa-note">올해의 마지막 썰매가 출발했어요. 12월 26일 0시 10분부터 3일간 나의 크리스마스 결산을 볼 수 있어요.</p>
-    </section> : <section className="santa-event card" aria-label="이벤트 안내">
-      <strong>🎄 크리스마스 한정</strong>
-      <small>12월 25일까지 · 오전·오후 1번씩</small>
-    </section>}
-    {(!settling || run) && <RunPanel recovering={retrying} state={state} admin={admin} unfinished={unfinished} starting={starting} error={loadError} onStart={() => void start()} />}
-    {(syncing || syncError) && <div className="santa-sync card" role={syncError ? "alert" : "status"}>
-      {syncError ? <><span>{syncError}</span>{pending.current && <button type="button" className="text-button" onClick={() => pending.current && void send(pending.current)}>다시 보내기</button>}</> : <span>배달 기록을 보내는 중…</span>}
-    </div>}
-    {state?.open && <TodayBoard state={state} me={user.username} name={name} />}
-    <details className="santa-guide card"><summary>게임 방법 &amp; 보상</summary><ol>
+  const settling = phase === "settling";
+  const lobby = setPhase({ state, admin, retrying, pending: !!pending.current || !!playing, error: loadError });
+  const last = !!state && state.nextSlotAt >= state.endsAt;
+  const closed = !state ? undefined
+    : settling ? { title: "마지막 썰매가 돌아오고 있어요", text: "올해의 마지막 썰매가 출발했어요. 12월 26일 0시 10분부터 3일간 나의 크리스마스 결산을 볼 수 있어요." }
+    : !state.open ? { title: "올해 배달은 끝났어요", text: "산타는 내년 크리스마스에 다시 출발해요!" }
+    : last && !state.available ? { title: "올해 배달은 모두 끝났어요", text: "마지막 굴뚝까지 수고했어요. 메리 크리스마스!" } : undefined;
+  return <SetLobby title="산타 선물 배달" tone="peach" gold={user.gold} onBack={onBack} noun="배달"
+    art={run?.completed ? run.hits >= houses / 2 ? "/santa/result.webp" : "/santa/oops.webp" : "/santa/tile.webp"}
+    phase={lobby} slot={state ? santaHalf((retrying || lobby === "sending") && run ? run.slot : state.slot) : ""} next={state && !last ? santaOpensAt(state.nextSlotAt) : null} closed={closed}
+    about={"굴뚝을 잘 맞춰\n선물을 떨어뜨려요"} openChip={["peach", "12월 25일까지"]}
+    facts={[["굴뚝 1곳", `${hitScore}점`], ["모두 성공", `+${perfectBonus}점`], ["완료", `${clearGold}G`]]}
+    startNote={state ? `출발하면 ${santaHalf(state.slot)} 기회를 써요. 끝까지 배달해야 기록돼요.` : ""} startLabel="산타 출발!" busyLabel="썰매 준비 중…" recoverLabel="시작한 게임 열기"
+    done={run?.completed ? {
+      title: run.hits === houses ? "완벽한 배달!" : `${run.hits}곳 배달 성공`,
+      text: `${run.points ? `+${run.points}점 · ` : ""}+${run.gold}G 받았어요`,
+      marks: <SetMarks results={run.drops.map(entry => entry.hit)} label={`${houses}곳 중 ${run.hits}곳 성공`} />,
+    } : undefined}
+    starting={starting} onStart={() => void start()} onReload={() => void load()}
+    onResend={syncError && pending.current ? () => pending.current && void send(pending.current) : undefined}
+    error={loadError} syncError={syncError} me={user.username} unit="곳" hideBar={!!playing}
+    records={state ? state.open ? state.today.map(entry => ({ username: entry.username, when: santaHalf(entry.slot), value: entry.hits })) : undefined : loadError ? undefined : null}
+    guide={<><ol className="rule-list">
       <li>[산타 출발!]을 누르면 화면 전체에서 썰매가 집 {houses}곳 위를 차례로 날아가요.</li>
       <li>굴뚝이 다가올 때 아래 [선물 던지기]를 누르면 선물이 떨어져요. 하늘을 눌러도, PC에서는 스페이스 바를 눌러도 돼요.</li>
       <li>선물은 썰매와 같은 속도로 앞으로 가면서 떨어져요. 굴뚝 바로 위가 아니라 조금 앞에서 던져야 해요.</li>
       <li>굴뚝 높이가 집마다 달라요. 높은 굴뚝은 금방 닿으니 늦게, 낮은 굴뚝은 오래 떨어지니 일찍 던져요.</li>
       <li>집마다 선물은 한 번만 던질 수 있어요. 뒤로 갈수록 썰매가 조금씩 빨라져요.</li>
     </ol>
-    <p>연습 모드는 없어요. 한국 시간 오전(0~12시)과 오후(12~24시)에 한 번씩 배달할 수 있어요. 출발하면 그 시간의 기회를 쓴 거예요. 10곳을 다 돌면 한 번에 기록돼요. 굴뚝에 들어간 선물 1개마다 {hitScore}점, {houses}곳 모두 성공하면 보너스 {perfectBonus}점을 받고 랭킹 점수에 들어가요. 성공 수와 상관없이 끝까지 배달하면 {clearGold}G를 받아요. <strong>중간에 나가면 그 배달은 미완료로 끝나고</strong> 점수·골드를 받지 못해요. 다른 앱을 잠깐 봤다 오는 건 괜찮아요(그 집부터 다시 출발해요). 늦게 출발했다면 시간이 끝난 뒤 {graceMs / 60_000}분 안에 마치면 돼요. 밤 11시 50분 이후 기록은 점수에 들어가지 않아요. 이벤트는 12월 25일까지예요.</p></details>
+    <p className="rule-text">연습 모드는 없어요. 한국 시간 오전(0~12시)과 오후(12~24시)에 한 번씩 배달할 수 있어요. 출발하면 그 시간의 기회를 쓴 거예요. 10곳을 다 돌면 한 번에 기록돼요. 굴뚝에 들어간 선물 1개마다 {hitScore}점, {houses}곳 모두 성공하면 보너스 {perfectBonus}점을 받고 랭킹 점수에 들어가요. 성공 수와 상관없이 끝까지 배달하면 {clearGold}G를 받아요. <strong>중간에 나가면 그 배달은 미완료로 끝나고</strong> 점수·골드를 받지 못해요. 다른 앱을 잠깐 봤다 오는 건 괜찮아요(그 집부터 다시 출발해요). 늦게 출발했다면 시간이 끝난 뒤 {graceMs / 60_000}분 안에 마치면 돼요. 밤 11시 50분 이후 기록은 점수에 들어가지 않아요. 이벤트는 12월 25일까지예요.</p></>}>
     {playing && <SantaPlay key={playing.run.id} course={playing.course}
       onFinish={(releases, hits) => finished(playing.run.id, releases, hits)} onQuit={quit} />}
     {result && <ResultDialog title={result.hits === houses ? "완벽한 배달!" : `${result.hits}곳 배달 성공!`}
@@ -218,7 +224,7 @@ export function Santa({ user, onBack, demo = false, transact, onSummary, onPrevi
       </>}
       status={result.status} message={result.message} onRetry={() => pending.current && void send(pending.current)}
       onClose={() => { setResult(null); setPlaying(null); }} />}
-  </section>;
+  </SetLobby>;
 }
 
 /** The full-screen run: the sky, a progress bar on top and the throw button below.
@@ -305,70 +311,4 @@ function SantaPlay({ course, onFinish, onQuit }: { course: SantaHouse[]; onFinis
     {confirming && <QuitDialog title="배달을 그만둘까요?" detail="지금 나가면 이번 배달은 미완료로 끝나요. 점수와 골드를 받지 못하고, 이번 시간에는 다시 출발할 수 없어요."
       stay="계속 배달하기" onStay={stay} onQuit={() => { setConfirming(false); onQuit(); }} />}
   </PlayShell>;
-}
-
-
-function RunPanel({ recovering, state, admin, unfinished, starting, error, onStart }: {
-  recovering: boolean; state: SantaState | null; admin: boolean; unfinished: boolean; starting: boolean; error: string; onStart(): void;
-}) {
-  const run = state?.current ?? null;
-  let body;
-  if (!state) body = <p className="santa-note">{error || "배달 기록을 불러오는 중…"}</p>;
-  else if (admin) body = <p className="santa-note">운영자는 배달에 참여하지 않아요. 친구들의 오늘 기록만 볼 수 있어요.</p>;
-  else if (recovering || state.available) body = <>
-    <div className="santa-head"><strong>{santaHalf(recovering && run ? run.slot : state.slot)} 배달</strong><small>굴뚝 1곳 {hitScore}점 · 모두 성공 +{perfectBonus}점 · 완료 {clearGold}G</small></div>
-    <img className="santa-hero" src="/santa/tile.webp" alt="" />
-    <button type="button" className="primary-button santa-start" onClick={onStart} disabled={starting}>{starting ? "썰매 준비 중…" : recovering ? "시작한 게임 열기" : "🛷 산타 출발!"}</button>
-    <small className="santa-warn">출발하면 이번 시간의 기회를 써요. 끝까지 배달해야 기록돼요!</small>
-  </>;
-  else if (run && run.completed) {
-    const perfect = run.hits === houses;
-    body = <>
-      <div className="santa-done">
-        <img src={run.hits >= houses / 2 ? "/santa/result.webp" : "/santa/oops.webp"} alt="" />
-        <div className="santa-head is-done"><strong>{perfect ? "완벽한 배달!" : `${run.hits}곳 배달 성공`}</strong>
-          <small>{`${run.points ? `+${run.points}점 · ` : ""}+${run.gold}G 받았어요`}</small></div>
-      </div>
-      <HouseRow marks={run.drops.map(entry => entry.hit)} />
-      <NextRun state={state} />
-    </>;
-  }
-  else if (run && unfinished) body = <>
-    <div className="santa-head"><strong>미완료로 끝났어요</strong></div>
-    <p className="santa-note">중간에 나가서 이번 배달은 기록되지 않았어요. 점수와 골드도 없어요.</p>
-    <NextRun state={state} />
-  </>;
-  else if (run) body = <p className="santa-note">배달 기록을 보내는 중…</p>;
-  else if (!state.open) body = <p className="santa-note">올해 크리스마스 배달은 끝났어요. 산타는 내년에 다시 출발해요!</p>;
-  else body = <p className="santa-note">{state.nextSlotAt >= state.endsAt ? "올해 배달은 모두 끝났어요. 메리 크리스마스!" : `다음 배달은 ${santaOpensAt(state.nextSlotAt)}에 열려요.`}</p>;
-  return <section className="santa-run card" aria-label="이번 배달">
-    {body}
-    {state && error && <p className="form-message error" role="alert">{error}</p>}
-  </section>;
-}
-function NextRun({ state }: { state: SantaState }) {
-  return <div className="santa-next">{state.nextSlotAt >= state.endsAt ? <span>올해 배달은 이게 마지막이었어요. 메리 크리스마스!</span> : <span>다음 배달 {santaOpensAt(state.nextSlotAt)}</span>}</div>;
-}
-function HouseRow({ marks }: { marks: (boolean | null)[] }) {
-  return <span className="santa-houses">{Array.from({ length: houses }, (_, i) => {
-    const mark = marks[i];
-    return <i key={i} className={mark === true ? "is-hit" : mark === false ? "is-miss" : ""} />;
-  })}</span>;
-}
-
-function TodayBoard({ state, me, name }: { state: SantaState; me: string; name: (username: string) => string }) {
-  const players = [...new Set(state.today.map(entry => entry.username))].map(username => {
-    const runs = state.today.filter(entry => entry.username === username);
-    return { username, runs, best: Math.max(...runs.map(entry => entry.hits)) };
-  }).sort((a, b) => b.best - a.best || a.username.localeCompare(b.username));
-  return <section className="santa-today card" aria-label="오늘의 기록">
-    <h2>오늘의 기록</h2>
-    {!players.length ? <p className="santa-note">아직 오늘 배달한 사람이 없어요. 첫 배달의 주인공이 되어 보세요!</p>
-      : <ol>{players.map(player => <li key={player.username} className={player.username === me ? "is-me" : ""}>
-        <Avatar username={player.username} size={34} nameFormat="plain" />
-        <span className="santa-today-name"><strong>{name(player.username)}</strong>
-          <small>{player.runs.map(entry => `${santaHalf(entry.slot)} ${entry.hits}`).join(" · ")}</small></span>
-        <b>{player.best}<span>곳</span></b>
-      </li>)}</ol>}
-  </section>;
 }

@@ -87,15 +87,15 @@ test('the kuji buy button stays on screen while cells are picked', async ({ page
   await expand(page, '같이 하기');
   await row(page, '예굼쿠지').click();
   const bar = page.locator('body > .bottom-bar');
-  await expect(bar.getByRole('button', { name: '쿠지를 골라주세요' })).toBeDisabled();
-  await page.locator('.pg-kuji-board button:not(:disabled)').first().click();
+  await expect(bar.getByRole('button', { name: '쿠지를 골라 주세요' })).toBeDisabled();
+  await page.locator('.kuji-board button:not(:disabled)').first().click();
   const buy = bar.getByRole('button', { name: /^1장 뽑기 ·/ });
   await expect(buy).toBeEnabled();
   await expect(buy).toBeInViewport({ ratio: 1 });
   // Nothing on the page ends up behind the bar.
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  const refresh = (await page.getByRole('button', { name: '쿠지판 새로고침' }).boundingBox())!;
-  expect(refresh.y + refresh.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
+  const last = (await page.locator('.kuji-page .page-body > :last-child').boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
   await buy.click();
   await expect(page.getByRole('dialog', { name: '뽑은 쿠지', exact: true })).toBeVisible();
 });

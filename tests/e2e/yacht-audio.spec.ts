@@ -2,6 +2,17 @@ import { expect, test, type Page } from '@playwright/test';
 
 test.use({ serviceWorkers: 'block', reducedMotion: 'reduce' });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const soundRow = (page: Page) => page.getByRole('button', { name: /^소리와 음악/ });
+/** The switches live in the sheet behind the 소리와 음악 row. */
+async function toggle(page: Page, name: '배경음악' | '효과음', on: boolean) {
+  await soundRow(page).click();
+  const sheet = page.getByRole('dialog', { name: '소리와 음악' });
+  await expect(sheet.getByRole('switch', { name })).toBeChecked({ checked: !on });
+  await sheet.getByRole('switch', { name }).click();
+  await expect(sheet.getByRole('switch', { name })).toBeChecked({ checked: on });
+  await sheet.getByRole('button', { name: '닫기' }).click();
+  await expect(sheet).toHaveCount(0);
+}
 const cell = (page: Page, label: string) => page.locator('.yacht-cell').filter({ hasText: label });
 const confirm = (page: Page) => page.locator('.yacht-confirm .primary-button');
 const roll = (page: Page) => page.locator('.yacht-roll');
@@ -74,22 +85,21 @@ test('야추다이스 plays the together track and the cues for rolls, holds, sc
 
 test('야추다이스 싱글 rolls on start over its own track and remembers each switch', async ({ page }) => {
   await page.goto('/#/preview/play/yacht-single');
-  await button(page, '효과음 끄기').click();
+  await toggle(page, '효과음', false);
   await page.reload();
-  await expect(button(page, '효과음 켜기')).toBeVisible();
+  await expect(soundRow(page)).toContainText('음악만 켜짐');
   await button(page, '게임 시작하기').click();
   await expect(page.locator('.yacht-die:enabled')).toHaveCount(5);
   await expect.poll(() => playback(page)).toEqual({ effects: [], tracks: ['single'], running: 1 });
-  await button(page, '배경음악 끄기').click();
+  await toggle(page, '배경음악', false);
   await expect.poll(async () => (await playback(page)).running).toBe(0);
-  await button(page, '효과음 켜기').click();
+  await toggle(page, '효과음', true);
   await expect.poll(async () => (await playback(page)).effects).toEqual(['hold']);
   await page.locator('.yacht-die').first().click();
   await roll(page).click();
   await expect.poll(async () => (await playback(page)).effects).toEqual(['hold', 'hold', 'roll']);
   await page.reload();
-  await expect(button(page, '배경음악 켜기')).toBeVisible();
-  await expect(button(page, '효과음 끄기')).toBeVisible();
+  await expect(soundRow(page)).toContainText('효과음만 켜짐');
   // The preview game starts over on reload; its first roll comes with the start.
   await button(page, '게임 시작하기').click();
   await expect.poll(async () => (await playback(page)).effects).toEqual(['roll']);

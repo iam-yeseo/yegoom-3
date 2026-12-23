@@ -56,7 +56,7 @@ test('leaving a santa run midway asks first, ends it unfinished and does not off
   await page.getByRole('button', { name: '나가기' }).click();
   await page.getByRole('button', { name: '그만두기' }).click();
   await expect(shell(page)).toHaveCount(0);
-  await expect(page.locator('.santa-run')).toContainText('미완료로 끝났어요');
+  await expect(page.locator('.set-lobby-card')).toContainText('미완료로 끝났어요');
   // The page behind scrolls again: nothing of the play view's lock is left.
   expect(await page.evaluate(() => [document.body.style.overflow, document.body.style.position, document.documentElement.style.overflowY, document.documentElement.dataset.playOpen ?? ''])).toEqual(['', '', '', '']);
   await expect(page.getByRole('button', { name: /산타 출발/ })).toHaveCount(0);
@@ -66,7 +66,7 @@ test('leaving a santa run midway asks first, ends it unfinished and does not off
   expect(state).toMatchObject({ available: false, played: true, completed: false });
   expect(state.current.drops).toEqual([]);
   await page.reload();
-  await expect(page.locator('.santa-run')).toContainText('미완료로 끝났어요');
+  await expect(page.locator('.set-lobby-card')).toContainText('미완료로 끝났어요');
 });
 
 test('the Santa tile waits for the last run and opens a three-day recap, including an empty season', async ({ page }) => {
@@ -112,7 +112,7 @@ test('the personal delivery card follows server time, even on a device with a di
   const card = page.getByRole('article', { name: '2026 산타 활동 보고서' });
   for (const text of ['347개', '82.6%', '25%', '4,200G', '371점', '24곳', '12월 24일', '77.7%', '88%', '44곳', '성실한 산타'])
     await expect(card).toContainText(text);
-  await expect(page.locator('.santa-run, .santa-today, .santa-start')).toHaveCount(0);
+  await expect(page.locator('.set-lobby-card, .set-lobby-today, .bottom-bar')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
   const dismiss = page.getByRole('button', { name: '알림 닫기', exact: true });
   while (await dismiss.isVisible()) await dismiss.click();
