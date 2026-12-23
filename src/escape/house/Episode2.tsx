@@ -4,13 +4,13 @@ import type { Stage } from '../EscapeGame';
 import { art } from '../pictures';
 import { gloom, Lamps, roomName, Slip } from './Basement';
 import { watchman } from './chief';
-import { asides, backstage, beat, homes, level, looks, notes, opening, talks, type Lamp } from './ep02';
+import { asides, backstage, beat, homes, level, looks, notes, opening, talks, type Cast, type Lamp } from './ep02';
 import { House, useHouse, type Thing } from './House';
 import type { Place } from './level';
 import { HouseMap, type Mark } from './Map';
 import type { Choice } from './Talk';
 
-const guests: Guest[] = ['han', 'si', 'min', 'ye'];
+const guests: Cast[] = ['han', 'si', 'min', 'ye'];
 const first = ['c2-map', 'courier0', 'c1-si0', 'c1-min0', 'c1-ye0', 'c2-han0', 'c1-goi2'];
 const later = ['c2-han1', 'c2-han2', ...Array.from({ length: 8 }, (_, i) => 'courier' + (i + 1)), ...['ye', 'si', 'min'].flatMap(w => [1, 2].map(n => `c1-${w}${n}`)), 'c1-goi0', 'c1-goi1',
   ...['garden', 'papers', 'breaker', 'plan', 'board', 'scale', 'lunch', 'lunchbox', 'shutter', 'store', 'doll', 'truck'].map(n => 'c2-' + n), 'c1-letter'];
@@ -48,7 +48,7 @@ export default function Episode2(stage: Stage) {
 
   const menu = (who: Guest): Choice[] => [
     ...(who === 'si' && has('I') && !has('J') ? [{ label: '여기 서명 좀 해 줘', act: () => void sign() }] : []),
-    ...talks[who].topics.filter(t => (!t.needs || has(t.needs)) && !(t.until && has(t.until))).map(t => ({
+    ...talks[who as Cast].topics.filter(t => (!t.needs || has(t.needs)) && !(t.until && has(t.until))).map(t => ({
       label: t.ask, heard: t.fact ? has(t.fact) : heard.includes(who + t.id),
       act: () => {
         if (t.id === 'lights') { breaker({ menu: who }); return; }
@@ -110,7 +110,7 @@ export default function Episode2(stage: Stage) {
   }
   function inspect(place: Place) {
     if (busy || error) return;
-    if (place.who) { say(talks[place.who].hello(has), { menu: place.who }); return; }
+    if (place.who) { say(talks[place.who as Cast].hello(has), { menu: place.who }); return; }
     play('tap');
     const { id } = place;
     if (id.startsWith('phone')) { if (has('B')) panel(true); else say(asides.phoneEarly); }
@@ -162,7 +162,7 @@ export default function Episode2(stage: Stage) {
   const boarding = has('L') && !has('N');
   const mark = (place: Place): Mark => {
     const { id, who } = place;
-    if (who) return who === 'si' && has('I') && !has('J') || talks[who].topics.some(t => t.fact && !has(t.fact) && (!t.needs || has(t.needs)) && !(t.until && has(t.until))) ? 'new' : 'seen';
+    if (who) return who === 'si' && has('I') && !has('J') || talks[who as Cast].topics.some(t => t.fact && !has(t.fact) && (!t.needs || has(t.needs)) && !(t.until && has(t.until))) ? 'new' : 'seen';
     const ready: Record<string, boolean> = { breaker: !has('B'), scale: has('CFG') && !has('I'), spare: has('J') && !has('K'), belt: boarding, blank: has('B') && !has('F'), board: has('B') && !has('G') };
     if (ready[id]) return 'ready';
     if (id === 'one') return has('K') && !has('H') ? 'new' : 'seen';

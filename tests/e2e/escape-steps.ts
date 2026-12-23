@@ -4,7 +4,7 @@ import { pack } from '../../shared/case';
 import { wiring } from '../../worker/cases/101';
 
 /** What the escape tests share: getting in, reading on, and walking through episode 1. */
-export const guestApi = '/api/escape/public?episode=101', arcadeApi = '/api/escape/arcade?episode=101', basementApi = '/api/escape/public?episode=102';
+export const guestApi = '/api/escape/public?episode=101', arcadeApi = '/api/escape/arcade?episode=101', basementApi = '/api/escape/public?episode=102', clearingApi = '/api/escape/public?episode=103';
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 export const origin = () => new URL(test.info().project.use.baseURL!).origin;
 export const state = async (page: Page, api: string) => (await page.request.get(api)).json() as Promise<EscapeState>;

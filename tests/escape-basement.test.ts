@@ -1,6 +1,6 @@
 import { build } from 'esbuild';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { facts, fill, form, knows, stageOf, stages, type Fact, type Guest, type Line } from '../shared/case';
+import { facts, fill, form, knows, stageOf, stages, type Fact, type Line } from '../shared/case';
 import type { EscapeRun, Names } from '../shared/escape';
 import { watchman } from '../src/escape/house/chief';
 import { asides, backstage, beat, homes, lamps, level, looks, notes, opening, talks } from '../src/escape/house/ep02';
@@ -170,7 +170,7 @@ describe('episode 2, without a server', () => {
       Object.values(talks).flatMap(t => [...states.map(t.hello), ...t.topics.flatMap(x => x.lines)])].flat() as Line[];
     for (const cast of [names, publicNames]) for (const text of [...lines.flatMap(l => [l.text, l.name ?? '']), ...notes.flatMap(n => [n.title, n.text]), ...form.flatMap(r => r.choices), ...level.places.map(p => p.name)])
       expect(fill(text, cast)).not.toMatch(/[{}]/);
-    expect(Object.keys(talks).sort()).toEqual((['han', 'min', 'si', 'ye'] satisfies Guest[]).sort());
+    expect(Object.keys(talks).sort()).toEqual(['han', 'min', 'si', 'ye']);
   });
 
   it('keeps every answer out of the files the browser downloads', async () => {

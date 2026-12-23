@@ -273,9 +273,279 @@ A big cabinet drawer on smooth metal rails sliding open slowly and stopping with
 
 </details>
 
+## 새 시즌 1 — 3편 그림과 소리, 편마다 여는 문 (2026-12-23 KST)
+
+1·2편과 같은 flow(`fhqcQlDSHL3qib3hs1Kp`), 같은 모델(`gpt-image-2.5-sunburst`, quality high)로 만들었다. 프롬프트에 실제 이름과 게임 이름은 넣지 않았다.
+
+| 파일(`public/escape/art`) | 생성 ID | 설정 | 내용 |
+| --- | --- | --- | --- |
+| `c3-dam` `0~2` | `8BBRGkRqMVb9Zv7C2u2p` | 3:2, 2K, 투명 | 노란 조끼를 입은 햄스터 반장. 보통·당황·활짝 |
+| `c3-i-*` | `qsrnoh5McfYkFXK5o4AF` | 1:1, 2K, 투명 | 사라진 물건 다섯, 빌린 물건 다섯, 가방 물건과 휴대폰·체중계·도시락통 |
+| `c3-map` `c3-plan` | `GIagCw9FG1f635sDki8I` | 4:3, 2K | 2048×1536 평면도, 가방의 약도 |
+| `c3-bare` | `8Cmf2o2w5MNZIqJEReyp` | 4:3, 2K | 살림이 다 팔린 같은 지도. 팔린 방만 이 그림으로 바뀐다 |
+| `c3-door` | `XJq7vEWovwkHOHVeQcpz` | 1:1, 1K, 투명 | 옷장 뒤 다락문 |
+| `c3-p0~3` | `UoLjPq75Bu0vb7XTYrpk` | 4:3, 2K | 정리 전 사진(거실·부엌·욕실·침실) |
+| `c3-n0~3` | `6Xw02nhSccm8RRwvqOou` | 4:3, 2K | 같은 구도의 지금 모습. 사라진 것 다섯만 지웠다 |
+| `c3-wall` `c3-size` `c3-memo` `c3-wallet` | `vD7Do4ks8QsHHjv5mA0i` | 4:3, 2K | 다락의 사진·파란 종이·쪽지·지갑 |
+| `c3-roster` `c3-table` `c3-basket` `c3-phones` | `hZIbSVZmjlaLhq22NpVG` | 4:3, 2K | 가까이 보기 |
+| `c3-open` `c3-weigh` `c3-cheeks` `c3-sell` | `mHgLe1Gidz6kzpSrmdHf` | 3:2, 2K | 장면 A |
+| `c3-below` `c3-visit` `c3-empty` `c3-hole` | `OEyMtqKha4UqWZf88MOd` | 3:2, 2K | 장면 B |
+| `c3-cover` `c3-cover-thumb` | `olAU4KpPhO4dLaml6X4O` | 3:2, 2K | 표지. 첫 장(`MJR8jb9SVcexK5mSnwUE`)에서 창밖의 고이 실장만 고쳤다 |
+| `c1-gate` | `UnfCgP0BdTmeLUfQR6W4` | 3:2, 2K | 1편을 열 때 좌우로 열리는 빈소 문 |
+| `c2-gate` | `B4WuGB690Szb50SpkIRV` | 1:1, 2K | 2편을 열 때 아래로 빠지는 서랍 |
+| `c3-gate` | `QF6zkwgbEYz6BdF4yMGL` | 3:2, 2K | 3편을 열 때 벌어지는 택배 상자 뚜껑 |
+
+- 지도를 바꾸면 `src/escape/house/ep03.ts`의 좌표를 함께 고친다. `c3-map`과 `c3-bare`는 같은 자리에 겹쳐 쓰므로 한쪽만 바꾸면 벽이 어긋난다. `tests/escape-clearing.test.ts`가 모든 단계의 자리까지 걸어갈 수 있는지 검사한다.
+- 사진 견주기의 네모 좌표(`photos`)는 800×600 기준이다. 사진을 바꾸면 함께 고친다.
+- 문이 열리는 움직임은 `src/escape/Entrance.tsx`와 `escape.css`의 `.eg-door`에 있다. 새 편을 더하면 `c4-gate`를 만들고 `Entrance.tsx`에 여는 방법을 더한다.
+
+| 파일(`public/escape/audio`) | 생성 ID | 설정 | 용도 |
+| --- | --- | --- | --- |
+| `live.mp3` | `Eneuyr8eE53uog1i8qw8` | 18초, 반복 | 방송 배경음. 첫 시도는 소리가 너무 작아 다시 만들었다 |
+| `quack.mp3` | `z4MvTUyx64w7F8tIB9Qr` | 1초 | 볼 속 오리 |
+| `sold.mp3` | `7Lya4oMIb2HDj0qQNKt8` | 2초 | 판매 완료 |
+| `bell.mp3` | `1bstEEaqNmaj07bLtNQX` | 3초 | 초인종 |
+
+<details><summary>프롬프트 원문</summary>
+
+`c3-dam`
+
+```text
+Character expression sheet for a cosy mobile game. Image 1 is the existing character sheet, image 2 the hero, image 3 another mascot of the same game: keep exactly the same toy family, matte soft-vinyl clay surface, proportions (huge soft round head, tiny stubby body), tiny dot eyes, round coral blush and gentle studio light.
+
+Design ONE NEW mascot of this family: a chubby little hamster who is the foreman of a house-clearance company. Warm apricot-and-cream fur, tiny round ears, two buck teeth, and extremely round stuffed cheeks, clearly bulging because small things are hidden inside. It wears a tidy butter-yellow work vest with a small plain clipboard tucked under one arm, a little tool belt, and a mint headset microphone on one ear. A cheerful professional who always looks a tiny bit guilty.
+
+Transparent background. A strict grid of 3 columns and 1 row: the same hamster three times, full body, each centred in its cell, all on the same baseline, wide empty space between them, nothing touching or cropped, no floor shadow.
+(1) polite salesperson smile with closed full mouth, one paw raised in greeting.
+(2) caught out: eyes round, both paws pressed on its bulging cheeks to keep something from falling out, one drop of sweat, the outline of a small round object pushing against one cheek from inside.
+(3) delighted, happy closed curved eyes, arms wide open like finishing a sale.
+
+No text, no letters, no numbers, no outlines.
+```
+
+`c3-i-*`
+
+```text
+Item icon sheet for the cosy mobile game shown in the reference image, same rounded chubby 3D toy rendering, warm soft light, pastel colours. Transparent background. A strict grid of 4 columns and 4 rows with sixteen separate objects, each centred in its own cell with wide empty space around it, nothing touching, no floor shadow.
+Row 1: a small old brass key with a plain round wooden tag on a loop; a yellow rubber duck; a chubby silver-and-coral bottle opener; a round mint twin-bell alarm clock with hands but a blank face.
+Row 2: a small rounded nail clipper; a folded sky-blue umbrella with a curved wooden handle and one thin curl of papery onion skin stuck on the handle; a round bamboo dumpling steamer with its lid ajar and a little steam, a small blank round price sticker on the side; a chubby lilac handheld microphone with one torn half of a blank cream cue card tied to it by a ribbon.
+Row 3: a thick teal library book with a blank paper pocket and a round blank stamp on the cover; a terracotta pot with a small round green cactus and a blank door-number plate stuck in the soil; a small stack of three instant photos with white borders showing tiny blurry rooms; a worn brown leather wallet with a star button.
+Row 4: a chubby mint smartphone held upright whose dark screen shows one single yellow star; a small cream bathroom scale with a round dial; a neat two-tier lunch box wrapped in a coral checked cloth; a cream clipboard with a grey ruled sheet and a tiny weight-shaped paperweight.
+No text, no letters, no numbers.
+```
+
+`c3-p*` 정리 전 사진
+
+```text
+Close-up pictures of a small lived-in home for a cosy mobile game, in exactly the rendering style of the two reference images: rounded chubby 3D toy objects, warm glow, soft bokeh, pastel lilac, mint, coral and butter yellow, cute.
+
+One sheet with a strict 2 by 2 grid of four equal landscape scenes separated by plain white gutters. Straight-on eye-level view, every object clearly separated from its neighbours, medium sized, easy to tap:
+Top left, a peach living-room wall with a honey-wood sideboard: on the left, one large wooden picture frame that is completely empty (only bare backing board); in the middle, a row of three wall hooks where only the middle hook holds a small old brass key with a round wooden tag; on the right, a small lamp and a coral rotary telephone.
+Top right, a butter-yellow kitchen with a cream sink counter: on the left a mint kettle; in the middle the sink with exactly three used cups standing beside it, one peach, one mint, one lilac; on the right wall one hook with a chubby silver-and-coral bottle opener hanging on it, and next to it a small potted herb.
+Bottom left, a pale mint bathroom: on the left the rounded rim of a white bathtub with one yellow rubber duck sitting on it; in the middle a round mirror above a small washbasin with one single toothbrush in a glass; on the right a small wooden shelf with a folded towel, and a small silver nail clipper lying alone in a pink soap dish.
+Bottom right, a lilac bedroom at night: on the left the corner of a bed with a sky-blue blanket; in the middle a wooden nightstand with one round mint twin-bell alarm clock with a blank face, a glass of water and a small stack of two books; on the right a window with a crescent moon.
+
+No text, no letters, no numbers, no people, no animals.
+```
+
+`c3-map`
+
+```text
+Image 1 is a flat-colour floor plan block-out of a small home, used as a walkable top-down game map. Image 2 is a finished map of another building in the same game.
+
+Turn image 1 into a finished map in exactly the rendering style, camera and lighting of image 2: classic RPG map view, orthographic, looking down with the back wall of every room visible as an upright wall face, no perspective convergence; rounded chubby handcrafted 3D toy furniture, soft glowing lamps, clean pastel walls, tiny decorative details, bright and cosy, evenly lit in every room.
+
+Preserve the layout of image 1 exactly, same framing, same pixel positions: collision coordinates already exist. Seven separate areas with cream wall rims. Every doorway is a straight open passage without a door. Keep every floor empty where it is empty now.
+
+What the shapes are:
+- Upper-left attic, warm brown wooden walls and floor: a string of small glowing fairy lights along the top of the back wall; pinned on the wall three blank instant photos, one blank pale blue paper pattern of a small coat, and four small blank pastel sticky notes; a dark low wooden table at the right with a small brown leather wallet on it; three round floor cushions side by side at the left, cream, mint and lilac; one cardboard box in the back right corner.
+- A short wooden staircase leads down from the attic to the bedroom.
+- Middle-left bedroom, lilac wall and honey-wood floor: a bed with white pillow and sky-blue blanket at the left; a big two-door wooden wardrobe standing in front of the staircase, covering its lower end; a wooden nightstand desk at the right with a small round lamp, a window above it.
+- Large centre living room, peach wall and honey-wood floor, turned into a tiny home-shopping broadcast stage: coral curtain on the back wall, a low round-cornered cream stage with a pink front edge, a glowing ring light on a stand at its left, a chubby camera on a tripod in front of the stage, a flat television screen glowing pale blue on the back wall at the right, a small wooden sideboard in the upper left corner with an empty picture frame above it and a little key hook rack, a lilac appraiser's table at the right with one paper on it, a mint sofa seen from above at the lower left, a low wooden table behind the sofa with ten small smartphones laid out in two rows, a wooden crate with a blanket in the lower right corner.
+- Right kitchen, butter-yellow wall and cream tiled floor: a cream sink counter along the back wall with three small cups, one peach, one mint, one lilac; a mint refrigerator at the right; a wooden shelf on the wall; a small round-cornered wooden dining table with one plate.
+- Lower-left bathroom, pale mint wall and pale tiles: a white bathtub with water at the left, a small washbasin with a round mirror, a small white bathroom scale on the floor at the lower right.
+- Lower-middle hall, warm beige wall and wooden floor: a low wooden shoe cabinet at the upper left, a green framed notice board with one blank sheet on the wall at the right, a small blue umbrella stand in the upper right corner, two stacked cardboard boxes lower left.
+- Lower-right front step outdoors at night: dark blue night wall with one small glowing round lamp, stone paving, a coral letter box at the left on the wall, one very large cream gift box tied with a coral ribbon at the right, one long low stone step at the bottom.
+Outside the building: one smooth plain dusty brick-rose colour (#9a5f55), nothing else.
+
+No people, no animals, no text, no letters, no numbers.
+```
+
+가까이 보기
+
+```text
+Close-up story illustrations for a cosy mobile game with gentle dark comedy, in exactly the rendering style of images 1 and 3: rounded chubby 3D toy objects, warm glow, soft bokeh, cute. Image 2 is the hero, a small white bear courier. This place is a dim wooden attic lit only by small butter-yellow fairy lights: warm brown wood, a little eerie, never scary.
+
+One sheet with a strict 2 by 2 grid of four equal landscape scenes separated by plain white gutters:
+Top left: a wooden wall with three instant photos with white borders pinned in a row and joined by a pink string. The photos show the bear courier from image 2, always from behind or from far away: walking with its bag, sleeping on a sofa, waiting at a crossing. Fairy lights above.
+Top right: a pinned pale blue paper sewing pattern of a small coat and a cone-shaped hood, a soft yellow measuring tape curling around it, a pair of rounded scissors on a hook and a spool of pink ribbon.
+Bottom left: four blank pastel sticky notes, pink, cream, mint and lilac, pinned on the wooden wall, a coil of pink string and a small torch lying on the ledge below them, one warm light above.
+Bottom right: a low dark wooden table with a worn brown leather wallet with a star button lying exactly in the centre of a neat blank paper, three different cups around it, a vacuum flask, and three round floor cushions, cream, mint and lilac, each with a soft dent as if someone sat there a moment ago.
+
+No text, no letters, no numbers, no people.
+```
+
+다락
+
+```text
+Close-up story illustrations for a cosy mobile game, in exactly the rendering style of the two reference images: rounded chubby 3D toy objects, warm glow, soft bokeh, pastel peach, mint, coral, lilac and butter yellow, cute.
+
+One sheet with a strict 2 by 2 grid of four equal landscape scenes separated by plain white gutters:
+Top left: a green-framed notice board on a warm beige wall with one cream attendance sheet of plain grey ruled lines, a round pink paw-print stamp on its first line, a pencil on a string, and a tiny yellow work vest hanging on a hook beside it.
+Top right: a lilac appraiser's table with a small round-faced kitchen scale, a magnifying glass, a cream sheet with grey ruled lines, a little calculator with blank keys and a bundle of blank paper price tags on strings.
+Bottom left: a wooden crate lined with a cream blanket holding exactly five things side by side, clearly separated: a folded sky-blue umbrella with a curved wooden handle, a round bamboo dumpling steamer, a chubby lilac handheld microphone, a thick teal book, a terracotta pot with a small round cactus.
+Bottom right: a low wooden table in front of a mint sofa with ten small smartphones laid out in two neat rows of five, every screen showing one simple coral heart, soft blue light on the table, one empty gap at the end where another phone could lie.
+
+No text, no letters, no numbers, no people, no animals.
+```
+
+장면 A
+
+```text
+Story illustrations for a cosy mobile mystery game with gentle dark comedy. Image 1 is existing art of the game: match its rendering, glow, colours and cute mood exactly. Image 2 is the character sheet, image 3 the hero, a small white bear courier with blue star cap, coral scarf, blue coat and brown satchel, image 4 the hamster foreman with a yellow vest and stuffed cheeks. Use these exact mascots with the same proportions and colours. The place is a cosy peach living room at night turned into a tiny home-shopping broadcast stage: coral curtain, cream round stage, ring light, chubby camera.
+
+One sheet with a strict 2 by 2 grid of four equal landscape scenes separated by plain white gutters:
+Top left: on the stage a cardboard box has just been opened; the bear courier sits inside with a kraft gift tag with a coral ribbon on its cap, blinded by the ring light, comically astonished. The lilac bunny presents it with a flourish, holding a microphone; the hamster foreman applauds beside it; behind, the mint axolotl looks through a magnifying glass and the cream cat waves two smartphones with too much enthusiasm.
+Top right: the hamster foreman stands on a small cream bathroom scale on the stage, cheeks bulging hugely, sweating, both paws pressed on its cheeks; the lilac bunny gestures at the dial like a show host; the mint axolotl notes something on a clipboard with a tiny satisfied smile.
+Bottom left: the hamster foreman, mouth open, has dropped three wet small things onto a mint velvet cushion: an old brass key with a round wooden tag, a yellow rubber duck and a bottle opener. The hamster looks away innocently, the bear courier stares at the cushion.
+Bottom right: under one bright spotlight on the dark stage the bear courier sits stiffly like a plush toy on a round pedestal, a kraft tag with coral ribbon on its cap, one drop of sweat, secretly holding a small mint smartphone behind its back. In front the cream cat, the mint axolotl and the lilac bunny admire it with sparkling eyes, hands clasped.
+
+Funny, warm, slightly eerie, never scary. No text, no letters, no numbers.
+```
+
+장면 B
+
+```text
+Story illustrations for a cosy mobile mystery game with gentle dark comedy. Image 1 is existing art of the game: match its rendering, glow, colours and cute mood exactly. Image 2 is the character sheet, image 3 the hero, a small white bear courier with blue star cap, coral scarf, blue coat and brown satchel, image 4 the hamster foreman. Use these exact mascots with the same proportions and colours.
+
+One sheet with a strict 2 by 2 grid of four equal landscape scenes separated by plain white gutters:
+Top left: seen from the top of dark wooden attic stairs looking down into warm light: the bear courier crouches at the top in the dark with one paw over its mouth, and on the lit wall below fall three soft whispering shadows, one of a cat, one of an axolotl with frilly gills and one of a bunny with long ears, heads close together. Eerie and funny.
+Top right: an open front door at night, blue moonlight outside: the plump white crane butler in its dark suit stands on the doorstep, bowing politely, both white gloves holding a two-tier lunch box wrapped in a coral checked cloth; the hamster foreman beside it holds out a small paper bag. In the background on a shelf sits the bear courier, frozen stiff like a plush toy, looking sideways.
+Bottom left: the same home now completely empty at night, bare peach walls with pale rectangles where furniture and pictures used to be, a few tape marks on the wooden floor, one cardboard box, moonlight through a window; the bear courier stands small in the middle with its back to us.
+Bottom right: outside on a stone front step under the moon the four friends sit side by side, cream cat, mint axolotl, bear courier in the centre, lilac bunny; the bear holds up a small blank identity card with one perfectly round hole punched in its middle, and a thin beam of moonlight falls through the hole onto its nose. The axolotl looks away, whistling. Next to them stands one very large cream gift box tied with a coral ribbon.
+
+Funny, warm, slightly eerie, never scary. No text, no letters, no numbers.
+```
+
+`c3-cover` 첫 장
+
+```text
+Key art for the third episode of a cosy mobile mystery game with gentle dark comedy. Image 1 is the existing cover art style: match its rendering, glow, colours and cute mood exactly. Image 2 is the character sheet, image 3 the hero, a small white bear courier with blue star cap, coral scarf, blue coat and brown satchel, image 4 the hamster foreman. Use these exact mascots, same proportions and colours.
+
+Scene: a cosy home at midnight that has been turned into a tiny home-shopping broadcast stage, warm brick-rose and coral colours. In the foreground, large and centred, the bear courier sits on a round cream pedestal under a spotlight like a plush toy for sale, a big kraft price tag with a coral ribbon hanging from its cap, stiff smile, one drop of sweat. On the right the hamster foreman with huge stuffed cheeks proudly presents it with both paws. On the left, behind a chubby camera with a small red lamp, the lilac bunny with a microphone, the mint axolotl with a magnifying glass and the cream cat waving smartphones all lean in with sparkling eyes. Behind them half of the room is already empty, with cardboard boxes stacked high; in the dark window at the back the silhouette of the white crane butler stands outside in the moonlight, politely raising one glove.
+
+Strong contrast between the bright stage and the dark empty room. Funny, warm, slightly eerie, never scary. Keep the upper left area calmer for a title. No text, no letters, no numbers.
+```
+
+`live` 첫 시도(쓰지 않음)
+
+```text
+Seamless looping background of a tiny late-night home shopping show heard in a small living room: soft slow bossa-like toy keyboard and marimba, slightly too cheerful and a little off, very quiet audience room tone, faint hum of a studio light. Gentle, cosy, slightly eerie. No voices.
+```
+
+`quack`
+
+```text
+One short muffled squeak of a rubber duck squeezed inside a closed mouth, followed by a tiny metallic jingle. Close, dry, comic, cute. No voices.
+```
+
+`sold`
+
+```text
+Home shopping sale jingle hit: one bright small bell, a soft cash register ding and a quick shimmer going up. Short, cute, dry. No voices.
+```
+
+`bell`
+
+```text
+Old house doorbell, two slow soft notes, ding dong, heard from inside a quiet empty room with long natural reverb. Polite, slightly eerie. No voices.
+```
+
+`c3-bare` 빈 집
+
+```text
+Edit this top-down game map. Keep the framing, every wall, every cream wall rim, every doorway, every floor and the camera exactly where they are, pixel for pixel. Everything has been sold: remove all furniture and all objects from four rooms, so that only bare walls and bare floors remain.
+
+- Large centre living room: remove curtain, stage, ring light, camera, television, sideboard, picture frame, hooks, phone table, sofa, purple table and crate. Leave a few small pieces of pale tape as marks on the wooden floor and faint paler rectangles on the wall where things used to hang.
+- Bedroom at the middle left: remove bed, wardrobe, nightstand and lamp. The wooden staircase from the attic now arrives in the bedroom through an open doorway in the back wall, exactly as wide as the staircase, steps continuing down to the bedroom floor. Keep the small window, but show a dark blue night sky with a crescent moon in it.
+- Kitchen at the right: remove shelf, cups, plant, sink counter, refrigerator, dining table and plate. Faint paler shapes on the wall where they stood.
+- Bathroom at the lower left: remove bathtub, washbasin, cabinet, mirror, plant and bathroom scale. Faint paler shapes on the wall where they stood.
+
+Do not change the attic, the hall in the lower middle or the front step in the lower right. No people, no text, no letters, no numbers.
+```
+
+`c3-n*` 지금 사진
+
+```text
+Edit this sheet of four rooms. Keep the framing, the grid, the camera, every wall and every remaining object exactly where they are, pixel for pixel. Only remove these five small things and leave the clean empty spot where each was:
+Top left living room: remove the small brass key with its round wooden tag from the middle hook. All three hooks stay, all empty.
+Top right kitchen: remove the bottle opener from the wall hook. The hook stays, empty.
+Bottom left bathroom: remove the yellow rubber duck from the rim of the bathtub. Remove the silver nail clipper from the pink soap dish. The pink dish stays, empty.
+Bottom right bedroom: remove the round mint alarm clock from the nightstand. The glass of water and the books stay.
+Change nothing else. No text, no letters, no numbers.
+```
+
+`c3-door`
+
+```text
+One single game prop in exactly the rendering style, camera and lighting of this map: a small closed attic door seen straight from the front, upright, filling the picture from edge to edge. A slightly crooked old dark-brown plank door inside a chubby cream wooden frame of the same cream colour as the wall rims in the map, a big round brass keyhole plate, a thin line of warm yellow light shining out under the door. Almost square proportions, a little taller than wide. Transparent background, no floor shadow, nothing else. No text, no letters, no numbers.
+```
+
+`c3-cover` 고친 표지
+
+```text
+Edit image 1. Change only the figure standing outside the dark window at the upper right: remove the tall thin bird with the top hat and the long beak, and put in its place the plump crane butler from the top right scene of image 2: round white head with a red round patch on top, short yellow beak, closed smiling eyes, black suit with bow tie, no hat, politely raising one white glove. It stands outside in the blue moonlight, dimmer than the room, smaller than the friends inside. Keep everything else in image 1 exactly as it is, pixel for pixel. No text, no letters, no numbers.
+```
+
+`live`
+
+```text
+Instrumental music loop, clear and full volume: slow late-night lounge bossa played on toy marimba, soft electric organ and brushed shaker, simple four-chord vamp in a minor key, cheerful on the surface and slightly eerie underneath, like the hold music of a tiny home shopping show at 1 a.m. Steady 84 bpm, seamless loop. No voices.
+```
+
+`c1-gate`
+
+```text
+A full-screen transition picture for a cosy mobile game, in exactly the rendering style of the two reference images: rounded chubby 3D toy objects, matte clay with a soft sheen, warm glow, soft pastel colours.
+
+Subject: a pair of closed sliding doors of an old-fashioned small-town parlour at night, seen perfectly straight from the front, flat, no perspective. The two doors fill the whole picture from edge to edge: nothing of the wall, the floor or the ceiling is visible. Each door is a chunky rounded honey-wood frame holding large panes of frosted milky glass. Warm amber lamplight glows softly through the glass from behind, with a gentle lilac night tint at the outer edges.
+
+Layout: the seam where the two doors meet is an exactly vertical line in the exact horizontal centre of the picture, running the full height. Left and right halves are mirror images. On each side, close to the seam and at half height, one small rounded brass pull handle. Keep everything important within the middle fifth of the width, because the sides will be cropped on phones.
+
+No characters, no silhouettes, no text, no signs, no letters, no numbers.
+```
+
+`c2-gate`
+
+```text
+A full-screen transition picture for a cosy mobile game, in exactly the rendering style of the two reference images: rounded chubby 3D toy objects, matte clay with a soft sheen, soft pastel colours.
+
+Subject: the closed front of one single big metal cabinet drawer, seen perfectly straight from the front, flat, no perspective, filling the whole picture from edge to edge so that nothing around it is visible. The panel is smooth, cool teal and mint painted metal with softly rounded pressed edges and four chubby round rivets near the corners. A faint cool mist and a little frost along the lower edge. In the exact centre, one wide rounded chrome pull handle, and just above it a small empty cream paper label in a rounded metal holder. Quiet dark blue-green light at the edges, a soft warm highlight in the middle.
+
+Keep the handle and the label within the middle quarter of the width, because the sides will be cropped on phones.
+
+No characters, no text, no letters, no numbers, the label is blank.
+```
+
+`c3-gate`
+
+```text
+A full-screen transition picture for a cosy mobile game, in exactly the rendering style of the two reference images: rounded chubby 3D toy objects, matte clay with a soft sheen, warm light, soft pastel colours.
+
+Subject: the top of a closed cardboard parcel box seen perfectly straight from above, flat, no perspective, filling the whole picture from edge to edge so that nothing around the box is visible. Two warm honey-brown cardboard flaps meet in the middle, with slightly soft rounded edges and a gentle paper texture.
+
+Layout: the seam where the two flaps meet is an exactly vertical line in the exact horizontal centre of the picture, running the full height, with a tiny dark gap. A strip of slightly glossy cream packing tape runs along the whole seam, centred on it. Left and right halves are close to mirror images. Stuck on the left flap near the seam, one small coral heart sticker; on the right flap near the seam, one small blank cream shipping label.
+
+Keep the sticker and the label within the middle quarter of the width, because the sides will be cropped on phones.
+
+No characters, no text, no letters, no numbers, no barcode, the label is blank.
+```
+
+</details>
+
 ## 적용
 
 - 저장은 `escape_episode_runs`·`escape_episode_bests`(`migrations/0062_escape_episodes.sql`)에 101번부터 한다. 새 편을 더해도 DB는 바꾸지 않는다. `0061_escape.sql`의 표는 지난 시즌 1편 것이라 새로 쓰지 않는다.
 - 로그인한 플레이어는 `/#/play/escape`에서 시작한다. 아케이드는 계정 ID, 공개 페이지 `/escape/`는 익명 쿠키로 구분한다. 게스트 닉네임은 공개 랭킹에만 표시한다. 쿠키를 지우거나 브라우저를 바꾸면 이전 게스트 기록과 연결되지 않는다.
 - 처음 열린 힌트마다 30초를 가산한다. 시계는 시작부터 마지막 행동까지 서버 시각으로 계산하고, 나가 있어도 멈추지 않는다. 편마다 가장 빠른 기록을 남기고 동점이면 먼저 완주한 순서로 정렬한다. 30일간 갱신되지 않은 진행 상태만 정리하고 최고 기록은 유지한다.
-- 검사: `npm test -- tests/escape.test.ts tests/escape-case.test.ts tests/escape-basement.test.ts tests/escape-public.test.ts`, `npm run build` 후 `npm run test:e2e -- tests/e2e/escape-server.spec.ts tests/e2e/escape-basement.spec.ts tests/e2e/escape-loading.spec.ts tests/e2e/escape-phone.spec.ts`.
+- 검사: `npm test -- tests/escape.test.ts tests/escape-case.test.ts tests/escape-basement.test.ts tests/escape-clearing.test.ts tests/escape-public.test.ts`, `npm run build` 후 `npm run test:e2e -- tests/e2e/escape-server.spec.ts tests/e2e/escape-basement.spec.ts tests/e2e/escape-clearing.spec.ts tests/e2e/escape-loading.spec.ts tests/e2e/escape-phone.spec.ts`.

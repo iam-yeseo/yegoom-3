@@ -97,7 +97,8 @@ test('금고 털기 reveals each choice and plays only the verdict when the anim
   await button(page, '확인').click();
   await page.locator('.vault-case').nth(1).click();
   await button(page, '건너뛰기').click();
-  await expect(page.locator('.vault-report')).toContainText('누가 1G 가져갔어?');
+  // The first report may still be fading out, and a closing dialog is no longer one to a reader.
+  await expect(page.getByRole('dialog', { name: '금고 털기 사건 보고서' })).toContainText('누가 1G 가져갔어?');
   await expect.poll(() => playback(page)).toMatchObject({ tracks: 1, effects: 6 });
 });
 

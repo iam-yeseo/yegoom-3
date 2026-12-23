@@ -17,6 +17,65 @@
 
 ---
 
+## 2026-12-23 15:32 KST · Claude · claude/escape-ep03 (PR 97)
+
+**바뀐 것**
+
+- PR 97 검사에서 E2E 두 개가 실패해 검사 쪽의 타이밍 문제를 고쳤다. 게임 코드는 바꾸지 않았다.
+  - `tests/e2e/escape-phone.spec.ts`(로그인이 바뀌는 검사): 열려 있는 페이지의 해시만 바꾼 뒤 새로 고쳤는데, 그 사이 앱이 "로그인이 바뀌었다"며 먼저 홈으로 보내면 홈을 새로 고치게 된다. 빈 페이지를 거쳐 새 문서로 들어오게 했다. 2편을 머지하기 전 main(`684d205`)에서도 같은 까닭으로 한 번 실패했다.
+  - `tests/e2e/vault-audio.spec.ts`: 닫히는 중인 보고서(`.sheet-exit` 안의 그림)까지 `.vault-report`로 잡혀 두 개가 됐다. 화면 낭독기와 같은 기준(`getByRole('dialog')`)으로 찾는다.
+
+**확인**
+
+- 고치기 전 검사에 1.5초 지연을 넣어 CI와 같은 줄에서 실패하는 것을 확인했고, 고친 뒤에는 같은 지연에서도 통과했다.
+- E2E `escape-phone` 5, `vault-audio`·`vault` 두 번씩 12 통과. 나머지는 CI에서 돈다.
+
+**남은 일·주의**
+
+- 없음.
+
+## 2026-12-23 14:35 KST · Claude · claude/escape-ep03
+
+**바뀐 것**
+
+- 방탈출 3편 〈유품 정리 중입니다〉를 만들었다. 지도와 대사 `src/escape/house/ep03.ts`, 진행 `Episode3.tsx`, 새 화면(사진 견주기·볼 맞히기·별점·방송 채팅·팔린 방) `Clearing.tsx`, 단서와 힌트 순서 `shared/case.ts`, 정답과 숨긴 대사 `worker/cases/103.ts`. 팔린 방은 같은 지도의 빈 그림(`c3-bare`)을 그 방 자리에만 덮는다.
+- 방탈출에 들어가고 나올 때의 움직임을 넣었다(사용자 요청). `src/escape/Entrance.tsx`: 첫 화면이 올라오고, 편을 시작하면 시각·장소 카드 뒤에 편마다 다른 문이 열린다(빈소 문·서랍·택배 상자). 누르면 넘어가고, 이어하기와 '움직임 줄이기'에서는 불만 켜진다. 문에 뜨는 글은 `shared/season.ts`의 `clock`·`place`.
+- 그림 `c3-*`·`c1-gate`·`c2-gate`와 소리 `live`·`quack`·`sold`·`bell`을 새로 만들었다. 만든 방법은 `docs/escape-image-prompts.md`, 출처는 `docs/asset-provenance.md`.
+- 가로로 눕힌 휴대폰에서 방송 채팅은 왼쪽 위에 따로 보인다(무대 위에 두면 시계에 가려진다). WASD 안내가 두 줄로 접히던 것도 고쳤다.
+- 저장소 밖: 구글 시트 〈방탈출〉 탭에 행 400개를 더하고 519~916행에 3편 문구 398줄을 넣었다.
+- 저장소 밖: 2편 PR 96을 14:27에 main으로 머지했고 14:28에 배포됐다.
+- 서버 없이 해 보는 미리 보기(`scripts/escape-preview.mjs`)를 3편까지 새로 만들어 비공개 페이지 https://claude.ai/artifact/M1oHYhQpTRoGJBmYkPoBbo 를 업데이트했다. 미리 보기에서 3편을 끝까지 풀어 확인했다.
+- 공지는 그날 글(`2026-12-23-escape-season`)에 3편과 문 움직임을 더했다. `CLAUDE.md` 표, `README.md`, 기획서도 고쳤다.
+
+**확인**
+
+- `npx tsc --noEmit`, `npx vite build` 통과. `npx vitest run` 82개 파일 1,692개 통과(이 뒤로 바꾼 것은 문서·공지와 채팅 자리·CSS. `escape-clearing`·`escape-public`은 다시 돌려 통과).
+- E2E: `escape-clearing` 2, `escape-phone` 5, `escape-basement` 2, `escape-loading` 5, `escape-server` 4, `notifications` 2 모두 통과. 그 밖의 E2E는 돌리지 않았다.
+- 1200×800, 390×844, 844×390, 667×375 화면을 눈으로 확인했다.
+
+**남은 일·주의**
+
+- 3편은 아직 머지 전이다. PR은 사용자가 요청하면 연다.
+- 3편이 12월 24일 이후에 배포되면 공지에서 3편 항목과 '문이 열려요'를 떼어 새 글(`날짜-escape-ep03`)로 옮긴다. 이미 읽은 공지에 더하면 배지가 뜨지 않는다. 남는 글은 요약의 '3편까지'와 '4편부터는 준비 중'도 되돌린다.
+- `notifications.spec.ts`는 주소가 8788로 고정돼 있어 다른 포트에서 돌리면 로그인에서 실패한다.
+- `c3-map`과 `c3-bare`는 겹쳐 쓰므로 한쪽만 바꾸지 않는다.
+
+## 2026-12-23 13:34 KST · Claude · claude/escape-ep03
+
+**바뀐 것**
+
+- 사용자가 정한 **브랜치 이름 규칙**을 `CLAUDE.md`에 적었다. Claude는 `claude/`로 시작하고 뒤에 작업 내용을 짧게 쓴다(예: `claude/escape-ep03`). Codex는 지금까지 해 온 대로 `codex/`를 쓴다.
+- 2편 PR 검사가 끊기지 않게 3편은 새 브랜치 `claude/escape-ep03`에서 만든다. 2편 브랜치 끝(`612b1c3`)에서 땄다.
+- 3편 이야기를 확정했다. 다락을 본 모루는 못 따지고 4편으로 넘어가고, 고이 실장은 도시락통만 사서 돌아간다. 기획서의 "초안" 표시를 바꿨다.
+
+**확인**
+
+- 문서만 바뀌어 테스트는 돌리지 않았다.
+
+**남은 일·주의**
+
+- PR #96이 머지되기 전에는 `claude/determined-planck-jj5pgg`에 푸시하지 않는다.
+
 ## 2026-12-23 13:30 KST · Claude · claude/determined-planck-jj5pgg
 
 **바뀐 것**

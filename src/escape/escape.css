@@ -216,6 +216,30 @@ html:has(.eg) { overflow: hidden; scrollbar-gutter: auto; }
   .eg *, .eg *::before, .eg *::after { animation: none !important; transition: none !important; }
 }
 
+/* The way in: lights, the hour and the place, and one door for each episode. */
+.eg-door, .eg-veil { position: absolute; inset: 0; }
+.eg-door { z-index: 40; overflow: hidden; }
+.eg-door.open, .eg-veil.lights { pointer-events: none; }
+.eg-veil { background: #1d1626; }
+.eg-veil.lights { z-index: 40; }
+.eg-door > .eg-veil, .eg-leaf, .eg-hour { opacity: 0; }
+.eg-leaf { position: absolute; inset: 0; overflow: hidden; will-change: transform; background: #b0692f; }
+.eg-leaf.left { right: 50%; transform-origin: 0 50%; }
+.eg-leaf.right { left: 50%; transform-origin: 100% 50%; }
+.eg-leaf.whole { background: #3f8f8b; }
+.eg-leaf > img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+.eg-leaf:is(.left, .right) > img { width: 200%; max-width: none; }
+.eg-leaf.right > img { left: -100%; }
+.eg-hour {
+  position: absolute; left: 0; right: 0; top: 21%; width: max-content; margin-inline: auto; min-width: 220px; padding: 13px 24px 16px; border-radius: 26px;
+  background: #fffaf0; box-shadow: 0 10px 30px #1d162666; color: #6f6178; font-size: 17px; font-weight: 800; line-height: 1.4;
+}
+.eg-hour b { display: flex; align-items: center; justify-content: center; gap: 8px; color: #6a4fb8; font-size: 40px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+/* Laid over the drawer's own name plate. */
+.drawer > .eg-hour { top: 23%; }
+@media (min-aspect-ratio: 1) { .drawer > .eg-hour { top: 13%; } }
+@media (max-height: 580px) { .eg-door > .eg-hour { top: 8%; } }
+
 /* The season: ten places, five to a row. Empty ones keep their place and wait. */
 .eg-season-head { display: flex; align-items: center; justify-content: space-between; gap: 7px; padding-inline: 3px; }
 .eg-season-head h2 { color: #4a4052; font-size: 17px; }

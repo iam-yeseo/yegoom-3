@@ -13,7 +13,7 @@ test('the front page asks for one full cover and no rooms, and each later file i
     const url = new URL(request.url());
     if (/^\/(escape\/(art|audio)|fonts)\//.test(url.pathname)) files.push(url.pathname.split('/').pop()! + (url.search ? '?' : ''));
   });
-  const map = (name: string) => /^(c\d+-(?!cover|i-)|courier[1-8])/.test(name);
+  const map = (name: string) => /^(c\d+-(?!cover|gate|i-)|courier[1-8])/.test(name);
   // Hold the map back: the front page and the prologue may not wait for it.
   let release = () => {};
   const held = new Promise<void>(resolve => { release = resolve; });

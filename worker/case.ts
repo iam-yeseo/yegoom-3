@@ -3,6 +3,7 @@ import type { EscapeRun } from '../shared/escape';
 import type { Episode } from '../shared/season';
 import { one } from './cases/101';
 import { two } from './cases/102';
+import { three } from './cases/103';
 
 type Reject = (code: string, message: string) => never;
 type Words = [string, string, string];
@@ -20,7 +21,7 @@ export interface Case {
   judge: Record<string, (run: EscapeRun, moves: unknown[], reject: Reject) => Line[] | undefined>;
 }
 
-const cases: Record<Episode, Case> = { 101: one, 102: two };
+const cases: Record<Episode, Case> = { 101: one, 102: two, 103: three };
 /** Every scene this save has already earned, so a reload can show it again. */
 export const earned = (episode: Episode, run: EscapeRun | null) =>
   Object.fromEntries(Object.entries(cases[episode].pages).filter(([id]) => run?.known.includes(id)));

@@ -1,10 +1,11 @@
-import { Suspense, useCallback, useEffect, useState, type ComponentType } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
 import { createPortal } from 'react-dom';
 import type { Names } from '../../shared/escape';
 import { chapterOf, chapters, type Episode } from '../../shared/season';
 import { lazyScreen } from '../components/ScreenLoadBoundary';
-import { coverApp } from '../motion';
+import { anim, coverApp, reduced } from '../motion';
 import { useSounds, type Sounds } from './audio';
+import { Door, Lights, loadDoor, useArrival } from './Entrance';
 import { Icon } from './Icon';
 import { Failure, FrontPage, Modal, NameForm, Ranking, Settings } from './Panels';
 import { useSave, type Save } from './save';
@@ -15,11 +16,13 @@ export interface Stage {
   save: Save; sounds: Sounds; names: Names; gameTitle: string;
   /** Null picks up the saved run. Otherwise a new one begins, under this name if a guest plays. */
   entry: { name?: string } | null;
+  /** The door is still closing or closed: nobody speaks yet. */ shut: boolean;
   onBack?: () => void; leave: () => void; again: () => void; ranking: () => void; choose: (id: Episode) => void;
 }
 // One file per episode, so a visit downloads only the one it plays.
 const play = (fetch: () => Promise<{ default: ComponentType<Stage> }>) => ({ fetch, Play: lazyScreen(fetch) });
-const files: Record<Episode, ReturnType<typeof play>> = { 101: play(() => import('./house/Episode1')), 102: play(() => import('./house/Episode2')) };
+const files: Record<Episode, ReturnType<typeof play>> = { 101: play(() => import('./house/Episode1')), 102: play(() => import('./house/Episode2')),
+  103: play(() => import('./house/Episode3')) };
 
 export interface Entry { account?: string; onBack?: () => void; gameTitle?: string; onAccountChanged?: () => void }
 export default function EscapeGame(props: Entry) {
@@ -33,14 +36,17 @@ export default function EscapeGame(props: Entry) {
     setEpisode(id);
   }, [key]);
   const sounds = useSounds(episode);
+  // The first page arrives, every later one is turned to.
+  const seen = useRef(false);
+  useEffect(() => { seen.current = true; }, []);
   // Remount to drop the other episode's requests, sheets and screen.
-  return <EpisodeGame key={episode} {...props} episode={episode} choose={choose} sounds={sounds} />;
+  return <EpisodeGame key={episode} {...props} episode={episode} choose={choose} sounds={sounds} turned={seen.current} />;
 }
 
 const titles = { name: '방명록에 이름 남기기', restart: '처음부터 시작할까?', ranking: '시간 랭킹', settings: '설정' };
 
-function EpisodeGame({ account, onBack, onAccountChanged, gameTitle = '방탈출', episode, choose, sounds }: Entry & {
-  episode: Episode; choose: (id: Episode) => void; sounds: Sounds;
+function EpisodeGame({ account, onBack, onAccountChanged, gameTitle = '방탈출', episode, choose, sounds, turned }: Entry & {
+  episode: Episode; choose: (id: Episode) => void; sounds: Sounds; turned: boolean;
 }) {
   const guest = account === undefined, chapter = chapterOf(episode), { fetch, Play } = files[episode];
   const save = useSave(episode, account, () => sounds.play('oops'), onAccountChanged);
@@ -48,28 +54,43 @@ function EpisodeGame({ account, onBack, onAccountChanged, gameTitle = '방탈출
   const [panel, open] = useState<keyof typeof titles | null>(null);
   const [inside, enter] = useState<{ entry: Stage['entry']; turn: number } | null>(null);
   const [opening, setOpening] = useState(false);
+  /** What covers the change between the front page and the episode. */
+  const [way, setWay] = useState<{ by: 'door' | 'lights'; entry: Stage['entry']; open: boolean; turn: number } | null>(null);
+  const root = useRef<HTMLElement>(null), leaving = useRef(false);
+  useArrival(root, turned ? 'turn' : onBack ? 'rise' : 'appear');
 
   useEffect(() => inside ? coverApp() : undefined, [!inside]);
-  useEffect(() => { if (state) sounds.load(inside ? 'room' : 'menu'); }, [!state, !inside]);
+  useEffect(() => { if (state) sounds.load(inside || way ? 'room' : 'menu'); }, [!state, !inside && !way]);
   // Fetched behind the front page, so the door opens at once. A failure is met again, and shown, on entering.
-  useEffect(() => { if (state) void fetch().catch(() => {}); }, [!state, fetch]);
+  useEffect(() => { if (state) { void fetch().catch(() => {}); loadDoor(episode); } }, [!state, fetch]);
 
   function go(entry: Stage['entry']) {
+    if (way?.by === 'door' && !way.open) return;
     open(null); save.setIssue(''); sounds.setActive(true);
-    enter(last => ({ entry, turn: (last?.turn ?? 0) + 1 }));
+    // A new story comes in by its door. A saved one is only lit again, and so is anyone who asked for less movement.
+    const by = entry && !reduced() ? 'door' : 'lights';
+    setWay(last => ({ by, entry, open: false, turn: (last?.turn ?? 0) + 1 }));
+    if (by === 'lights') step(entry);
   }
-  const leave = () => { sounds.setActive(false); enter(null); };
+  const step = (entry: Stage['entry']) => enter(last => ({ entry, turn: (last?.turn ?? 0) + 1 }));
+  const leave = () => { sounds.setActive(false); enter(null); setWay(last => ({ by: 'lights', entry: null, open: true, turn: (last?.turn ?? 0) + 1 })); };
+  const back = onBack && (() => {
+    if (leaving.current) return;
+    leaving.current = true;
+    const slide = anim(root.current, [{ translate: '0 0' }, { translate: '0 100%' }], { dur: 260, ease: 'inOut' });
+    if (slide) slide.finished.then(onBack, onBack); else onBack();
+  });
   const begin = () => guest ? open('name') : go({});
   async function ranking() {
     setOpening(true);
     if (await save.load()) open('ranking');
     setOpening(false);
   }
-  return createPortal(<section className="eg" aria-label={gameTitle} onPointerDown={sounds.unlock} onPointerUp={sounds.unlock} onKeyDown={sounds.unlock}
+  return createPortal(<section ref={root} className="eg" aria-label={gameTitle} onPointerDown={sounds.unlock} onPointerUp={sounds.unlock} onKeyDown={sounds.unlock}
     onClickCapture={e => { if ((e.target as Element).closest('.primary-button, .secondary-button, .icon-button, .eg-tool, .eg-shelf button, .hs-choices button')) sounds.play('tap'); }}>
-    {!inside && <FrontPage episode={episode} choose={choose} gameTitle={gameTitle} guest={guest} state={state} onBack={onBack}
+    {!inside && <FrontPage episode={episode} choose={choose} gameTitle={gameTitle} guest={guest} state={state} onBack={back}
       settings={() => open('settings')} disabled={!state && !error}>
-      <Failure save={save} onBack={onBack} />
+      <Failure save={save} onBack={back} />
       {!error && <div className="eg-actions">
         <div className="eg-pair">
           <button className="primary-button" disabled={!state || opening} onClick={() => active ? go(null) : begin()}>
@@ -80,9 +101,12 @@ function EpisodeGame({ account, onBack, onAccountChanged, gameTitle = '방탈출
       </div>}
     </FrontPage>}
     {inside && state && <Suspense fallback={<div className="eg-checking" role="status">문을 여는 중…</div>}>
-      <Play key={inside.turn} save={save} sounds={sounds} names={state.names} gameTitle={gameTitle} entry={inside.entry} onBack={onBack}
+      <Play key={inside.turn} save={save} sounds={sounds} names={state.names} gameTitle={gameTitle} entry={inside.entry} shut={way?.by === 'door' && !way.open} onBack={back}
         leave={leave} again={() => go({ name: guest ? run?.name : undefined })} ranking={ranking} choose={choose} />
     </Suspense>}
+    {way?.by === 'door' && <Door key={way.turn} episode={episode} ready={fetch} sound={sounds.play} dark={() => step(way.entry)}
+      open={() => setWay(now => now && { ...now, open: true })} done={() => setWay(null)} />}
+    {way?.by === 'lights' && <Lights key={way.turn} done={() => setWay(null)} />}
     {panel && state && <Modal title={titles[panel]} close={() => open(null)} busy={busy}>
       <div className="eg-content">
         {panel === 'name' && <NameForm previous={run?.name} start={name => go({ name })} />}

@@ -1,4 +1,4 @@
-import { n, say, type Guest, type Line } from '../../../shared/case';
+import { n, say, type Friend, type Line } from '../../../shared/case';
 import type { Beat } from './chief';
 import { place, type Level } from './level';
 import type { Floor, Point, Rect } from './walk';
@@ -54,7 +54,9 @@ const rooms: Level['rooms'] = [
   { id: 'machine', name: '기계실', at: [856, 790, 1390, 1100], pin: [1110, 980] },
   { id: 'ring', name: '복도', at: [310, 380, 1226, 800], pin: [768, 750] },
 ];
-export const homes: Record<Guest, Point> = { han: [351, 236], si: [250, 300], min: [1206, 1010], ye: [470, 1002] };
+/** Who is about in this episode. */
+export type Cast = Friend | 'han';
+export const homes: Record<Cast, Point> = { han: [351, 236], si: [250, 300], min: [1206, 1010], ye: [470, 1002] };
 /** The performer waits by the belt once the lesson is over. */
 export const backstage: Point = [846, 318];
 
@@ -200,7 +202,7 @@ export const asides = {
 } satisfies Record<string, Line | Line[]>;
 
 export interface Topic { id: string; ask: string; fact?: string; needs?: string; until?: string; lines: Line[] }
-export const talks: Record<Guest, { hello: (has: (ids: string) => boolean) => Line; topics: Topic[] }> = {
+export const talks: Record<Cast, { hello: (has: (ids: string) => boolean) => Line; topics: Topic[] }> = {
   han: {
     hello: has => has('M') ? say('han', '조심히 가세요. 저는 3시에 출근이라 배웅은 못 해요.', 2)
       : has('K') ? say('han', '계란말이 냄새 나면 배고프죠? 저는 3년째 배고파요.')
