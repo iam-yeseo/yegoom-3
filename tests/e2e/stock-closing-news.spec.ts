@@ -36,7 +36,7 @@ test('the closing article stored after the last tick appears on the open market 
   expect(market.closing).toEqual({ summary: null, comment: null, weekly: null });
 
   await page.evaluate(() => { location.hash = '/stock'; });
-  await expect(page.locator('.closed-copy h2')).toHaveText('장 마감');
+  await expect(page.locator('.market-strip')).toContainText('장 마감 · 월요일 09시에 열려요');
   await expect(page.locator('.stock-closing')).toHaveCount(0);
   const reads: string[] = [];
   page.on('request', request => { if (new URL(request.url()).pathname === '/api/stock') reads.push(new URL(request.url()).search); });

@@ -49,8 +49,8 @@ async function interceptTrades(page: Page) {
 }
 const notice = (page: Page) => page.getByRole('status', { name: '결과를 확인 중인 주문' });
 async function orderOne(page: Page) {
-  await page.getByRole('button', { name: '1주 사기' }).click();
-  await page.getByRole('dialog', { name: '거래 확인' }).getByRole('button', { name: '확인' }).click();
+  await page.getByRole('button', { name: '사기', exact: true }).click();
+  await page.locator('dialog.trade-dialog').getByRole('button', { name: /G로 1주 사기$/ }).click();
 }
 
 test('an order whose answer was lost fills once: the screen asks again with the same order', async ({ page }) => {
@@ -77,7 +77,7 @@ test('an order whose answer was lost fills once: the screen asks again with the 
   await expect(page.locator('.fx-toast').filter({ hasText: '민두래곤 1주를' })).toBeVisible();
   await expect(notice(page)).toHaveCount(0);
   await expect(page.locator('.holding')).toContainText(`${before.held + 1}주`);
-  await expect(page.getByRole('button', { name: '1주 사기' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '사기', exact: true })).toBeEnabled();
   expect(trades.sent.length).toBeGreaterThanOrEqual(2);
   for (const sent of trades.sent) expect(sent).toEqual(trades.sent[0]);
   expect(await savedOrder(page, 'e2e-yeseo')).toBeNull();
@@ -138,7 +138,7 @@ test('another account on the same browser neither sees nor sends the order; its 
   const sentBefore = trades.sent.length;
   const siwonBefore = await serverState(page, 'EEVA', '주식 매수 · 에바참치 1주');
   await open(page, '/stock/EEVA');
-  await expect(page.getByRole('button', { name: '1주 사기' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '사기', exact: true })).toBeEnabled();
   await expect(notice(page)).toHaveCount(0);
   await open(page, '/stock');
   await expect(page.getByRole('region', { name: '종목' })).toBeVisible();
@@ -182,7 +182,7 @@ test('a refusal the server confirms clears the order, and the next order is a ne
 
   // Nothing is pending, so a new order goes out under a new id and fills once.
   stale = false;
-  await expect(page.getByRole('button', { name: '1주 사기' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '사기', exact: true })).toBeEnabled();
   await orderOne(page);
   await expect(page.locator('.fx-toast').filter({ hasText: '리안뷰티 1주를' })).toBeVisible();
   expect(sent).toHaveLength(2);

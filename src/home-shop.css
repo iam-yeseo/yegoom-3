@@ -18,39 +18,8 @@
 .result-dialog p { margin: 0; }
 .result-dialog p strong { color: var(--text); font-size: 16px; }
 .result-dialog-eyebrow { font-size: 12px; font-weight: 700; color: #ada4b3; }
-.lotto-draw-dialog { overflow: hidden; }
-.lotto-draw-dialog .draw { padding: 6px 0 4px; width: 100%; }
-.lotto-draw-dialog .draw > div { gap: 6px; width: 100%; justify-content: center; }
-.lotto-draw-dialog .draw i { width: min(52px, 17%); height: auto; aspect-ratio: 1; flex-shrink: 0; }
-.lotto-draw-summary { min-height: 52px; }
-.lotto-draw .draw { padding-bottom: 10px; gap: 10px; }
-.lotto-draw .text-button { font-size: 13px; }
-.speetto-result-symbols { display: flex; gap: 8px; }
-.speetto-result-symbols span { width: 76px; height: 76px; border-radius: 22px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
-.speetto-result-symbols img { width: 92px; height: 92px; max-width: none; }
-.speetto-result-dialog.won h2 { color: #c9533e; }
-.speetto-result-dialog.lost h2 { color: #7c7383; }
-
-.speetto-results { margin: 0; padding: 0 12px; width: 100%; max-height: 45dvh; overflow-y: auto; background: #fff; border-radius: 18px; }
-.speetto-results li { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; color: #7c7383; font-size: 14px; }
-.speetto-results li + li { border-top: 1px solid #f3eee8; }
-.speetto-results strong { color: #c9533e; }
-.speetto-results .speetto-result-symbols { gap: 5px; }
-.speetto-results .speetto-result-symbols span { width: 36px; height: 36px; border-radius: 11px; }
-.speetto-results .speetto-result-symbols img { width: 44px; height: 44px; }
-.speetto-result-dialog > button { flex-shrink: 0; }
 
 /* Lotto history: one closed row per purchase day. */
-details.shop-history-group > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 44px; }
-details.shop-history-group > summary::-webkit-details-marker { display: none; }
-details.shop-history-group > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: 0 4px 3px 2px; border-right: 2px solid #ada4b3; border-bottom: 2px solid #ada4b3; transform: rotate(45deg); transition: transform .2s; }
-details.shop-history-group[open] > summary::after { transform: rotate(225deg); margin-bottom: -3px; }
-details.shop-history-group > summary .shop-history-heading { flex: 1; margin: 0; }
-details.shop-history-group > summary .shop-history-heading h3 { font-size: 14px; }
-details.shop-history-group + details.shop-history-group { padding-top: 8px; }
-.speetto-history .shop-history-heading h2 { margin: 0; font-size: var(--fs-card-title); }
-.speetto-history .shop-history-heading { margin: 0; }
-.balls button[aria-pressed="true"] { box-shadow: 0 4px 10px rgba(120, 90, 60, .22); }
 
 /* Prediction games rest on weekends. */
 .prediction-dayoff { display: flex; flex-direction: column; align-items: center; gap: 10px; }

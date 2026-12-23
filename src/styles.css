@@ -273,18 +273,16 @@ button svg {
 .calendar-head button,
 .section-title > button,
 button.news-stock,
-.auto-button,
 .pg-fail-nodes > span.who > button,
-details:not(.shop-history-group) > summary {
+details:not(.ticket-day) > summary {
   position: relative;
 }
 .icon-button::after,
 .calendar-head button::after,
 .section-title > button::after,
 button.news-stock::after,
-.auto-button::after,
 .pg-fail-nodes > span.who > button::after,
-details:not(.shop-history-group) > summary::after {
+details:not(.ticket-day) > summary::after {
   content: "";
   position: absolute;
   top: 50%;

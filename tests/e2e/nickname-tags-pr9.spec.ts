@@ -27,6 +27,8 @@ async function login(page: Page, username: string) {
   });
   expect(response.status(), 'isolated fixture login').toBe(200);
 }
+/** 나올 확률: what each grade's chance is, and how often I drew today. */
+const odds = (page: Page) => page.getByRole('region', { name: '등급별 확률', exact: true });
 async function capture(page: Page, name: string, info: TestInfo, fullPage = true) {
   await mkdir('docs/screenshots', { recursive: true });
   for (const width of [390, 560]) {
@@ -49,7 +51,7 @@ test('preview draws a tag, wears it and shows it before the nickname without API
   // Every player was granted five draw tickets, plus today's three: one 뽑기권 count.
   await expect(tile).toContainText('보유 8장');
   await tile.click();
-  await expect(page.locator('h1').first()).toHaveText('별명 태그 뽑기');
+  await expect(page.locator('h1').first()).toHaveText('별명 태그');
   await expect(page.locator('.tag-shop-odds')).toContainText('S등급');
   await capture(page, 'preview-shop', info);
   await page.setViewportSize({ width: 390, height: 900 });
@@ -67,7 +69,8 @@ test('preview draws a tag, wears it and shows it before the nickname without API
   await sheet.getByRole('button', { name: '지금 달기' }).click();
   await expect(sheet).toContainText('지금 달고 있어요.');
   await sheet.getByRole('button', { name: '닫기' }).click();
-  await expect(page.locator('.subtle-note').filter({ hasText: '오늘 1/5회' })).toContainText('뽑기권 7장');
+  await expect(odds(page)).toContainText('오늘 1 / 5번');
+  await expect(page.locator('.bottom-bar-note')).toContainText('보유 7장');
 
   await navigate(page, '/preview');
   await expect(page.locator('.room-name .nick-tag')).toHaveText(text);
@@ -88,18 +91,18 @@ test('preview draws a tag, wears it and shows it before the nickname without API
   await expect(page.getByRole('tab', { name: '뽑기', exact: true })).toHaveAttribute('aria-selected', 'false');
   // The draw button belongs to the 뽑기 tab only.
   await expect(page.locator('.bottom-bar')).toHaveCount(0);
-  const now = page.locator('section[aria-label="지금 내 별명"]');
+  const now = page.locator('section[aria-label="지금 내 이름"]');
   await expect(now.locator('.nick-tag')).toHaveText(text);
-  const grade = (await page.locator('.tag-collection button[aria-pressed="true"]').getAttribute('aria-label'))!.slice(0, 1);
+  const grade = (await page.locator('.tag-item[aria-pressed="true"]').getAttribute('aria-label'))!.slice(0, 1);
   expect(grade).toMatch(/^[SABC]$/);
-  // Tags are grouped by grade; the worn one is pressed.
-  const owned = page.locator(`section[aria-label="${grade}등급 별명 태그"] ul.tag-collection button`);
-  await expect(page.locator('ul.tag-collection button')).toHaveCount(1);
+  // One line per phrase and grade; the worn one is pressed.
+  const owned = page.getByRole('region', { name: '모은 태그', exact: true }).getByRole('button', { name: new RegExp(`^${grade}등급.* 1개`) });
+  const more = page.locator('.tag-more');
   await expect(owned).toHaveCount(1);
   await expect(owned).toHaveAttribute('aria-pressed', 'true');
   await expect(owned.locator('.nick-tag')).toHaveText(text);
   const tagSheet = page.locator('dialog.tag-draw-dialog');
-  await owned.click();
+  await more.click();
   await expect(tagSheet.locator('.nick-tag')).toHaveText(text);
   // One tag has no twin to evolve with, and a worn tag cannot be thrown away.
   await expect(tagSheet.getByRole('button', { name: '진화 도전', exact: true })).toBeDisabled();
@@ -109,9 +112,16 @@ test('preview draws a tag, wears it and shows it before the nickname without API
   await expect(owned).toHaveAttribute('aria-pressed', 'false');
   await expect(now).toContainText('별명 없음');
   await expect(now.getByRole('button', { name: '별명 떼기', exact: true })).toBeDisabled();
-  await owned.click();
+  await more.click();
   await expect(tagSheet.getByRole('button', { name: '버리기', exact: true })).toBeEnabled();
   await tagSheet.getByRole('button', { name: '이 별명 달기', exact: true }).click();
+  await expect(tagSheet).toHaveCount(0);
+  await expect(owned).toHaveAttribute('aria-pressed', 'true');
+  // Pressing the line itself takes the tag off and puts it on, with no sheet between.
+  await owned.click();
+  await expect(owned).toHaveAttribute('aria-pressed', 'false');
+  await expect(now).toContainText('별명 없음');
+  await owned.click();
   await expect(tagSheet).toHaveCount(0);
   await expect(owned).toHaveAttribute('aria-pressed', 'true');
   await expect(now.locator('.nick-tag')).toHaveText(text);
@@ -119,7 +129,7 @@ test('preview draws a tag, wears it and shows it before the nickname without API
   await expect(page.locator('.room-name .nick-tag')).toHaveText(text);
   await navigate(page, '/preview/shop/tag/inventory');
   await now.getByRole('button', { name: '별명 떼기', exact: true }).click();
-  await expect(page.locator('.tag-collection button[aria-pressed="true"]')).toHaveCount(0);
+  await expect(page.locator('.tag-item[aria-pressed="true"]')).toHaveCount(0);
   await expect(owned).toHaveCount(1);
   await navigate(page, '/preview');
   await expect(page.locator('.room-name .nick-tag')).toHaveCount(0);
@@ -127,10 +137,10 @@ test('preview draws a tag, wears it and shows it before the nickname without API
   await expect(worn).toHaveCount(0);
   // A tag that is not worn can be thrown away from its sheet.
   await navigate(page, '/preview/shop/tag/inventory');
-  await owned.click();
+  await more.click();
   await tagSheet.getByRole('button', { name: '버리기', exact: true }).click();
   await expect(tagSheet).toHaveCount(0);
-  await expect(page.locator('ul.tag-collection button')).toHaveCount(0);
+  await expect(page.locator('.tag-item')).toHaveCount(0);
   await expect(page.getByRole('tab', { name: '인벤토리 0', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.tag-shop')).toContainText('아직 모은 별명 태그가 없어요');
   expect(apiCalls).toEqual([]);
@@ -142,7 +152,8 @@ test('today\'s draws are spent first, then an owned ticket, then gold, as one �
   expect(before.inventory.tagTickets).toBe(2);
   expect(before.dailyFree.tag).toBe(3);
   await page.goto('/#/shop/tag');
-  await expect(page.locator('.subtle-note').filter({ hasText: '오늘 0/5회' })).toContainText('뽑기권 5장');
+  await expect(odds(page)).toContainText('오늘 0 / 5번');
+  await expect(page.locator('.bottom-bar-note')).toContainText('보유 5장 · 오늘 무료 3장');
   const sheet = page.locator('dialog.tag-draw-dialog');
   for (const held of [5, 4, 3, 2]) {
     await page.getByRole('button', { name: new RegExp(`^뽑기 · 뽑기권 1장 \\(보유 ${held}장\\)$|^뽑기 결과 다시 확인$`) }).click();
@@ -151,7 +162,8 @@ test('today\'s draws are spent first, then an owned ticket, then gold, as one �
     await sheet.getByRole('button', { name: '보관하기' }).click();
     await expect(sheet).toHaveCount(0);
   }
-  await expect(page.locator('.subtle-note').filter({ hasText: '오늘 4/5회' })).toContainText('뽑기권 1장');
+  await expect(odds(page)).toContainText('오늘 4 / 5번');
+  await expect(page.locator('.bottom-bar-note')).toHaveText('보유 1장');
   const after = await (await page.request.get('/api/bootstrap')).json() as { user: { gold: number }; inventory: { tagTickets: number }; dailyFree: { tag: number } };
   // Three of today's and one owned ticket; no gold.
   expect(after.dailyFree.tag).toBe(0);
@@ -178,8 +190,8 @@ test('a signed-in player draws and wears a tag that other players then see', asy
   await page.getByRole('button', { name: /^별명 태그 인벤토리 \d+개$/ }).click();
   await expect(page).toHaveURL(/#\/shop\/tag\/inventory$/);
   await expect(page.getByRole('tab', { name: /^인벤토리 \d+$/ })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('section[aria-label="지금 내 별명"] .nick-tag')).toHaveText(text);
-  await expect(page.locator('ul.tag-collection button[aria-pressed="true"] .nick-tag')).toHaveText(text);
+  await expect(page.locator('section[aria-label="지금 내 이름"] .nick-tag')).toHaveText(text);
+  await expect(page.locator('.tag-item[aria-pressed="true"] .nick-tag')).toHaveText(text);
 
   const other = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 900 }, serviceWorkers: 'block' });
   try {
@@ -199,9 +211,9 @@ test('a signed-in player draws and wears a tag that other players then see', asy
 
   // Take it off again in the inventory, so later suites see the untagged fixture names.
   const removed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/me/nickname-tag' && response.request().method() === 'PUT');
-  await page.locator('section[aria-label="지금 내 별명"]').getByRole('button', { name: '별명 떼기', exact: true }).click();
+  await page.locator('section[aria-label="지금 내 이름"]').getByRole('button', { name: '별명 떼기', exact: true }).click();
   expect((await removed).status()).toBe(200);
-  await expect(page.locator('ul.tag-collection button[aria-pressed="true"]')).toHaveCount(0);
+  await expect(page.locator('.tag-item[aria-pressed="true"]')).toHaveCount(0);
   await navigate(page, '/');
   await expect(page.locator('.room-name .nick-tag')).toHaveCount(0);
   const off = await page.request.put('/api/me/nickname-tag', { headers: { Origin: ORIGIN, 'X-Expected-User-Id': 'e2e-yeseo' }, data: { tagId: null } });
@@ -214,14 +226,14 @@ test('bulk tag draws cap the quantity at today’s limit and let me wear one whi
   const bar = page.getByRole('group', { name: '별명 태그 뽑기' });
   const pay = bar.getByRole('button', { name: /^뽑기 · / });
   await bar.getByRole('button', { name: '수량 늘리기' }).click();
-  await expect(pay).toHaveText('뽑기 · 뽑기권 2장 (보유 8장)');
+  await expect(pay).toHaveAccessibleName('뽑기 · 뽑기권 2장 (보유 8장)');
   await pay.click();
   const confirm = page.getByRole('dialog', { name: '구매 확인' });
   await expect(confirm).toContainText('오늘 3회 더');
   await confirm.getByRole('button', { name: '취소' }).click();
   await bar.getByRole('button', { name: '최대 5장' }).click();
   await expect(bar.getByRole('button', { name: '수량 늘리기' })).toBeDisabled();
-  await expect(pay).toHaveText('뽑기 · 뽑기권 5장 (보유 8장)');
+  await expect(pay).toHaveAccessibleName('뽑기 · 뽑기권 5장 (보유 8장)');
   await page.screenshot({ path: info.outputPath('tag-quantity.png'), animations: 'disabled' });
   await pay.click();
   await expect(confirm).toContainText('뽑기권 5장');
@@ -237,9 +249,10 @@ test('bulk tag draws cap the quantity at today’s limit and let me wear one whi
   await result.getByRole('button', { name: '확인' }).click();
   await expect(pay).toBeDisabled();
   await expect(bar).toContainText('오늘은 모두 뽑았어요');
-  await expect(page.locator('.tag-shop')).toContainText('뽑기권 3장 · 오늘 5/5회');
+  await expect(odds(page)).toContainText('오늘 5 / 5번');
   await page.getByRole('tab', { name: '인벤토리 5' }).click();
-  await expect(page.locator('.tag-collection button')).toHaveCount(5);
+  // The same phrase twice is one line that counts 2.
+  expect(await page.locator('.tag-collection li').evaluateAll(lines => lines.reduce((sum, line) => sum + Number(line.getAttribute('data-count')), 0))).toBe(5);
   await expect(page.locator('.tag-inventory-preview .nick-tag')).toHaveText(text);
 });
 
@@ -267,6 +280,8 @@ test('bulk tag receipt survives a lost response and reload with no tickets left'
   expect(attempts[0].quantity).toBe(3);
   expect(attempts[1]).toEqual(attempts[0]);
   await result.getByRole('button', { name: '확인' }).click();
-  await expect(page.locator('.tag-shop')).toContainText('뽑기권 0장 · 오늘 3/5회 · 모은 태그 3개');
+  await expect(odds(page)).toContainText('오늘 3 / 5번');
+  await expect(page.locator('.bottom-bar-note')).toHaveText('뽑기권을 다 써서 골드로 뽑아요');
+  await expect(page.getByRole('tab', { name: '인벤토리 3', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '뽑기 · 300G' })).toBeEnabled();
 });

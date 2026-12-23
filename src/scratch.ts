@@ -1,8 +1,9 @@
 /** Display geometry stays in CSS pixels even when the backing bitmap is frozen
  * after scratching starts and a later viewport resize scales that bitmap. */
 export const SCRATCH_RADIUS = 17;
-export const SCRATCH_LABEL = "여기를 긁어보세요";
-export const SCRATCH_FONT = "800 20px TmoneyRoundWind";
+/** Drawn on each covered cell. */
+export const SCRATCH_LABEL = "?";
+export const SCRATCH_FONT = "800 24px TmoneyRoundWind";
 
 export function scratchBitmapSize(width: number, height: number, deviceRatio: number) {
   const ratio = Number.isFinite(deviceRatio) && deviceRatio > 0 ? Math.min(deviceRatio, 2) : 1;

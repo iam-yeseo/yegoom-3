@@ -1,0 +1,76 @@
+/* 데일리 로또와 스피또 (시안, 2026-12-24): the numbers to pick, the ticket to
+   scratch, and the records of both. */
+
+/* One line per day or ticket: when and what on the left, the result on the right. */
+.record-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 0; border-radius: 0; background: none; color: inherit; text-align: left; }
+.record-text { display: flex; flex: 1; flex-direction: column; gap: 5px; min-width: 0; }
+.record-text strong, .record-text time { font-size: 14px; font-weight: 800; line-height: 20px; }
+.record-text small { color: var(--muted); font-size: 13px; line-height: 18px; word-break: keep-all; }
+.record-none { flex: none; color: var(--muted); font-size: 14px; font-weight: 800; }
+.record-list { margin: 8px 0 -8px; padding: 0; list-style: none; }
+.record-list > li + li, .ticket-day + .ticket-day { border-top: 1px solid #f3eee8; }
+
+/* 데일리 로또 */
+.lotto-top { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 0 12px; }
+.lotto-target { margin-bottom: 22px; }
+.lotto-picker { gap: 18px; }
+.lotto-picker .tab-card-head { min-height: 44px; }
+.lotto-picker .tab-card-head .lotto-count { margin-left: auto; color: #6a4fb8; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.balls { display: grid; grid-template-columns: repeat(5, minmax(0, 50px)); justify-content: space-between; gap: 16px 6px; }
+.balls button { aspect-ratio: 1; border-radius: 50%; background: #f3eee8; color: var(--muted); font-size: 17px; font-weight: 800; transition: background-color .15s, color .15s; }
+.balls button[aria-pressed="true"] { background: #6a4fb8; color: #fff; }
+.draw-balls { display: flex; justify-content: space-between; gap: 6px; }
+.draw-balls i { display: flex; flex: 0 1 50px; align-items: center; justify-content: center; aspect-ratio: 1; border-radius: 50%; font-size: 17px; font-style: normal; font-weight: 800; }
+.lotto-draw { display: flex; flex-direction: column; gap: 18px; }
+.ticket-days { margin: 8px 0 -8px; }
+.ticket-day > summary { cursor: pointer; list-style: none; }
+.ticket-day > summary::-webkit-details-marker { display: none; }
+.ticket-day > summary svg { flex: none; margin-left: -4px; color: var(--muted); transform: rotate(90deg); transition: transform var(--dur-m) var(--ease-out); }
+.ticket-day[open] > summary svg { transform: rotate(-90deg); }
+.ticket-list { display: grid; gap: 14px; margin: 0 0 14px; padding: 14px; border-radius: 18px; background: var(--cream); list-style: none; }
+.lotto-ticket { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ticket-balls { display: flex; gap: 5px; }
+.ticket-balls i { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: #fff; color: var(--muted); font-size: 12px; font-style: normal; font-weight: 800; }
+.ticket-outcome { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; }
+.ticket-result { font-size: 13px; font-weight: 800; white-space: nowrap; }
+.ticket-result.gain, .speetto-total { color: #b5432f; }
+.ticket-result.none { color: var(--muted); }
+.ticket-date { color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+.lotto-draw-dialog { overflow: hidden; }
+.lotto-draw-dialog .draw-balls { justify-content: center; width: 100%; padding: 6px 0 4px; }
+.lotto-draw-summary { min-height: 52px; }
+
+/* 스피또 */
+.speetto-total { margin-right: 8px; font-weight: 800; }
+.scratch-ticket-slot { scroll-margin-top: 76px; }
+.scratch-area { position: relative; width: 100%; max-width: 420px; margin: 0 auto; }
+.scratch-symbols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.scratch-symbols span { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; overflow: hidden; border-radius: 20px; background: var(--cream); }
+.scratch-symbols img { width: 88%; height: 88%; object-fit: contain; }
+.scratch-symbols.empty span { background: #f3eee8; color: #b9b0bd; font-size: 24px; font-weight: 800; }
+.scratch-area canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; transition: opacity .5s; }
+.scratch-area canvas.revealed { opacity: 0; pointer-events: none; }
+.scratch-hint { color: var(--muted); font-size: 14px; line-height: 1.6; text-align: center; word-break: keep-all; }
+.scratch-actions { display: flex; justify-content: center; gap: 8px; }
+.scratch-actions > button { flex: 1; max-width: 240px; padding: 0 10px; }
+.speetto-ticket-row[aria-pressed="true"] .record-text time { color: #6a4fb8; }
+.speetto-ticket-row:focus-visible, .ticket-day > summary:focus-visible { outline: 3px solid #6a4fb8; outline-offset: 2px; border-radius: 12px; }
+
+.speetto-result-symbols { display: flex; gap: 8px; }
+.speetto-result-symbols span { display: flex; align-items: center; justify-content: center; width: 76px; height: 76px; border-radius: 22px; overflow: hidden; }
+.speetto-result-symbols img { width: 92px; height: 92px; max-width: none; }
+.speetto-result-dialog.won h2 { color: #b5432f; }
+.speetto-result-dialog.lost h2 { color: var(--muted); }
+.speetto-results { margin: 0; padding: 0 12px; width: 100%; max-height: 45dvh; overflow-y: auto; background: #fff; border-radius: 18px; }
+.speetto-results li { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; color: var(--muted); font-size: 14px; }
+.speetto-results li + li { border-top: 1px solid #f3eee8; }
+.speetto-results strong { color: #b5432f; }
+.speetto-results .speetto-result-symbols { gap: 5px; }
+.speetto-results .speetto-result-symbols span { width: 36px; height: 36px; border-radius: 11px; }
+.speetto-results .speetto-result-symbols img { width: 44px; height: 44px; }
+.speetto-result-dialog > button { flex-shrink: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .scratch-area canvas { transition-duration: 180ms; }
+}

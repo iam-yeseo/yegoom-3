@@ -1,13 +1,15 @@
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { DAILY_FREE, SHOP_HISTORY_DAYS, SLOT_RULES } from "../../shared/balance";
 import { SHOP_OFF_MESSAGE } from "../../shared/game-switches";
 import type { SlotSpin, SlotSpinInput, SlotSymbol } from "../../shared/types";
 import { refusedByServer } from "../api";
 import { Toolbar } from "../components/UI";
 import { BottomBar } from "../components/BottomBar";
-import { formatDate, formatTime } from "../format";
+import { formatDay, formatRecent } from "../format";
 import { anim, coinFly, confetti, reduced, shake, useCountUp } from "../motion";
 import { useShop } from "../shop";
+import { ExpandButton, useExpanded } from "./GameTiles";
+import "../lottery.css";
 import "../slot.css";
 
 const labels: Record<SlotSymbol, string> = {
@@ -23,34 +25,20 @@ const SlotToolbar = memo(function SlotToolbar({ gold, onBack }: { gold: number; 
   return <Toolbar title="슬롯머신" onBack={onBack} gold={shown} />;
 });
 
+/** Spins shown before the older ones unfold. */
+const SHOWN_SPINS = 5;
 const SlotHistory = memo(function SlotHistory({ spins, loading }: { spins: SlotSpin[]; loading: boolean }) {
-  const groups = useMemo(() => {
-    const days = new Map<string, { date: string; spins: SlotSpin[]; prize: number }>();
-    for (const spin of spins) {
-      let day = days.get(spin.date);
-      if (!day) { day = { date: spin.date, spins: [], prize: 0 }; days.set(spin.date, day); }
-      day.spins.push(spin);
-      day.prize += spin.prize;
-    }
-    return [...days.values()].sort((a, b) => b.date.localeCompare(a.date));
-  }, [spins]);
-  return <section className="card slot-history shop-ticket-history" aria-label="내 슬롯머신 기록">
-    <h2>최근 기록</h2>
-    {groups.map(day => <section className="shop-history-group" data-purchase-date={day.date} key={day.date}>
-      <div className="shop-history-heading"><h3>{formatDate(day.date)} <span>· {day.spins.length}회</span></h3>
-        {day.prize > 0 && <strong>당첨 +{day.prize.toLocaleString("ko-KR")}G</strong>}
-      </div>
-      <ol className="shop-ticket-list">{day.spins.map((spin, index) => <li className="slot-history-row" data-spin-id={spin.id} key={spin.id}>
-        <span className="shop-ticket-order" aria-hidden="true">{index + 1}</span>
-        <time dateTime={spin.createdAt}>{formatTime(spin.createdAt)}</time>
-        <span className="slot-history-symbols" role="img" aria-label={spin.reels.map(symbol => labels[symbol]).join(" · ")}>
-          {spin.reels.map((symbol, i) => <span key={i}><img src={`/slot/${symbol}.svg`} alt="" width="20" height="20" /></span>)}
-        </span>
-        <strong className={spin.prize > 0 ? "gain" : "none"}>{spin.prize > 0 ? `+${spin.prize.toLocaleString("ko-KR")}G` : "낙첨"}</strong>
-      </li>)}</ol>
-    </section>)}
-    {!spins.length && !loading && <p className="empty-state">아직 돌린 기록이 없어요.</p>}
-    <p className="subtle-note shop-history-note">최근 {SHOP_HISTORY_DAYS}일 · 최대 {SLOT_RULES.historyLimit}회 기록만 보여요</p>
+  const [all, toggleAll] = useExpanded("slot-spins");
+  const today = spins[0] && formatDay(new Date().toISOString());
+  return <section className="card tab-card slot-history" aria-label="내 슬롯머신 기록">
+    <div className="tab-card-head"><h2>최근 기록</h2><span>최근 {SHOP_HISTORY_DAYS}일</span></div>
+    <ol className="record-list" id="slot-spins">{(all ? spins : spins.slice(0, SHOWN_SPINS)).map(spin => <li className="record-row slot-history-row" data-spin-id={spin.id} key={spin.id}>
+      <span className="record-text"><time dateTime={spin.createdAt}>{formatRecent(spin.createdAt).replace(`${today} `, "")}</time>
+        <small>{spin.reels.map(symbol => labels[symbol]).join(" · ")}</small></span>
+      {spin.prize > 0 ? <span className="tab-chip peach">+{spin.prize.toLocaleString("ko-KR")}G</span> : <span className="record-none">꽝</span>}
+    </li>)}</ol>
+    {!spins.length && !loading && <p className="list-empty">아직 돌린 기록이 없어요.</p>}
+    {spins.length > SHOWN_SPINS && <ExpandButton label={`${spins.length - SHOWN_SPINS}번 더 보기`} open={all} controls="slot-spins" onClick={toggleAll} />}
   </section>;
 });
 
@@ -69,7 +57,6 @@ export function Slot({ onBack }: { onBack: () => void }) {
   const [shownRecent, setShownRecent] = useState(() => shop.slot?.recent.filter(spin => spin.requestId !== (shop.pending?.kind === "slot" ? shop.pending.input.requestId : null)) ?? []);
   const machine = useRef<HTMLElement>(null);
   const resultLine = useRef<HTMLDivElement>(null);
-  const lever = useRef<HTMLSpanElement>(null);
   const strips = useRef<(HTMLDivElement | null)[]>([]);
   const faces = useRef<(HTMLDivElement | null)[]>([]);
   const loops = useRef<(Animation | null)[]>([null, null, null]);
@@ -145,10 +132,9 @@ export function Slot({ onBack }: { onBack: () => void }) {
     setPhase(pending ? "checking" : "spinning");
     setSpinning([!motionReduced, !motionReduced, !motionReduced]);
     if (!motionReduced) {
-      track(anim(lever.current, [{ rotate: "0deg" }, { rotate: "28deg", offset: .4 }, { rotate: "0deg" }], { dur: 420, ease: "inOut", fill: "none" }));
       loops.current = strips.current.map(strip => {
         if (!strip) return null;
-        const cell = strip.firstElementChild?.getBoundingClientRect().height ?? 96;
+        const cell = strip.firstElementChild?.getBoundingClientRect().height ?? 112;
         return track(strip.animate([{ transform: "translateY(0)" }, { transform: `translateY(-${cell * SLOT_RULES.symbols.length}px)` }], {
           duration: 420, iterations: Infinity, easing: "linear",
         }));
@@ -225,53 +211,45 @@ export function Slot({ onBack }: { onBack: () => void }) {
   const buttonLabel = pending && phase !== "spinning" ? "같은 요청으로 다시 확인"
     : freeSpins > 0 ? `돌리기 · 이용권 1장 (보유 ${freeSpins}장)` : `돌리기 · ${SLOT_RULES.price.toLocaleString("ko-KR")}G`;
   const message = error || shop.error || (missingRequest ? "이전 요청 번호를 확인할 수 없어요. 최근 기록을 다시 불러와 확인해 주세요." : "");
-  return <div className="slot with-buy-bar">
+  const price = `${SLOT_RULES.price.toLocaleString("ko-KR")}G`;
+  const jackpot = `${SLOT_RULES.jackpotPrize.toLocaleString("ko-KR")}G`;
+  const [line, detail] = phase === "won" ? [`잭팟! +${prize.toLocaleString("ko-KR")}G`, "골드에 바로 넣었어요"]
+    : phase === "lost" ? ["아쉬워요, 다음 기회에!"]
+    : phase === "checking" ? ["결과 확인 중"]
+    : phase === "spinning" ? [anticipating ? "마지막 한 칸, 두근두근" : "두근두근…"]
+    : ["돌리기를 눌러 행운을 만나 보세요"];
+  return <div className="slot page" data-tone="yellow">
     <SlotToolbar gold={gold} onBack={onBack} />
-    <div className="screen-body stack">
-      <p className="slot-intro">과일 사이에 숨어 있는 오늘의 행운</p>
-      <section ref={machine} className="slot-machine" data-phase={phase} data-anticipating={anticipating} aria-label="슬롯머신">
-        <div className="slot-bulbs" aria-hidden="true">{Array.from({ length: 9 }, (_, index) => <i key={index} style={{ "--i": index } as CSSProperties} />)}</div>
-        <div className="slot-marquee"><strong>예굼 슬롯</strong><span className="slot-jackpot">7 · 7 · 7 = +{SLOT_RULES.jackpotPrize.toLocaleString("ko-KR")}G</span></div>
-        <div className="slot-cabinet">
-          <div className="slot-reels" aria-label="슬롯 결과">
-            {symbols.map((symbol, index) => <div className="slot-reel" key={index} data-symbol={symbol} data-spinning={spinning[index]}
-              role="img" aria-label={`${index + 1}번째 릴: ${spinning[index] ? "회전 중" : labels[symbol]}`}>
-              <div className="slot-reel-face" ref={element => { faces.current[index] = element; }}><img src={`/slot/${symbol}.svg`} alt="" width="80" height="80" /></div>
-              <div className="slot-strip" ref={element => { strips.current[index] = element; }} aria-hidden="true">
-                {stripSymbols.map((entry, i) => <div className="slot-strip-cell" key={i}><img src={`/slot/${entry}.svg`} alt="" width="80" height="80" /></div>)}
-              </div>
-            </div>)}
-          </div>
-          <button className="slot-lever-button" type="button" aria-label="슬롯머신 레버 당기기" onClick={() => void spin()} disabled={disabled} data-nopress data-notouchfx>
-            <span className="slot-lever" ref={lever} aria-hidden="true"><i /><b /></span>
-            <span className="slot-lever-base" aria-hidden="true" />
-          </button>
+    <div className="page-body">
+      <section ref={machine} className="card tab-card slot-machine" data-phase={phase} data-anticipating={anticipating} aria-label="슬롯머신">
+        <div className="tab-card-head"><h2>예굼 슬롯</h2><span className="tab-chip yellow">7 · 7 · 7 = {jackpot}</span></div>
+        <div className="slot-reels" aria-label="슬롯 결과">
+          {symbols.map((symbol, index) => <div className="slot-reel" key={index} data-symbol={symbol} data-spinning={spinning[index]}
+            role="img" aria-label={`${index + 1}번째 릴: ${spinning[index] ? "회전 중" : labels[symbol]}`}>
+            <div className="slot-reel-face" ref={element => { faces.current[index] = element; }}><img src={`/slot/${symbol}.svg`} alt="" width="80" height="80" /></div>
+            <div className="slot-strip" ref={element => { strips.current[index] = element; }} aria-hidden="true">
+              {stripSymbols.map((entry, i) => <div className="slot-strip-cell" key={i}><img src={`/slot/${entry}.svg`} alt="" width="80" height="80" /></div>)}
+            </div>
+          </div>)}
         </div>
-        <div ref={resultLine} className="slot-result" role="status" aria-live="polite" aria-atomic="true">
-          {phase === "won" ? `7 7 7! +${prize.toLocaleString("ko-KR")}G`
-            : phase === "lost" ? "아쉬워요, 다음 기회에!"
-            : phase === "checking" ? "결과 확인 중"
-            : phase === "spinning" ? anticipating ? "마지막 한 칸, 두근두근" : "두근두근…"
-            : "레버를 당겨 행운을 만나 보세요"}
-        </div>
+        <div ref={resultLine} className="slot-result" role="status" aria-live="polite" aria-atomic="true"><strong>{line}</strong>{detail && <span>{detail}</span>}</div>
       </section>
-      <p className="slot-rule"><strong>7 7 7이 나오면 {SLOT_RULES.jackpotPrize.toLocaleString("ko-KR")}G</strong><span>당첨 확률 {SLOT_RULES.jackpotPercent}% · 1회 {SLOT_RULES.price.toLocaleString("ko-KR")}G{SLOT_RULES.dailyLimit === null ? " · 횟수 제한 없음" : ""}</span></p>
-      {!shop.canPurchase && !shop.loading && <p className="subtle-note">운영자 계정은 구매에 참여하지 않아요.</p>}
-      {shop.off.includes("slot") && <p className="subtle-note" role="status">{SHOP_OFF_MESSAGE}</p>}
-      {!pending && freeSpins <= 0 && shop.gold < SLOT_RULES.price && shop.canPurchase && <p className="subtle-note">이용권과 골드가 부족해요</p>}
-      {shop.canPurchase && <p className="subtle-note">{dailySpins > 0
-        ? `오늘 무료 이용권 ${freeSpins}/${dailySpins}장 남음 · 다 쓰면 골드로 돌려요.`
-        : "오늘은 무료 이용권이 없어요. 골드로 돌릴 수 있어요."}</p>}
-      {shop.loading && !busy && <p className="subtle-note" role="status">상점 정보를 불러오는 중…</p>}
+      {!shop.canPurchase && !shop.loading && <p className="page-note">운영자 계정은 구매에 참여하지 않아요.</p>}
+      {shop.off.includes("slot") && <p className="page-note" role="status">{SHOP_OFF_MESSAGE}</p>}
+      {shop.loading && !busy && <p className="page-note" role="status">상점 정보를 불러오는 중…</p>}
       {message && <p className="form-message error" role="alert">{message}</p>}
       {(!shop.slot || missingRequest) && !busy && message && <button type="button" className="text-button" onClick={() => void shop.refresh("slot").catch(() => {})}>다시 불러오기</button>}
-      {shop.pending && shop.pending.kind !== "slot" && <p className="subtle-note" role="status">진행 중인 구매 화면에서 구매 결과를 먼저 확인해 주세요.</p>}
-      {pending && !busy && <p className="subtle-note">같은 요청으로 다시 확인하면 처음 결과를 불러와요.</p>}
+      {shop.pending && shop.pending.kind !== "slot" && <p className="page-note" role="status">진행 중인 구매 화면에서 구매 결과를 먼저 확인해 주세요.</p>}
+      {pending && !busy && <p className="page-note">같은 요청으로 다시 확인하면 처음 결과를 불러와요.</p>}
       <SlotHistory spins={shownRecent} loading={shop.loading} />
+      <p className="page-note">당첨 확률 {SLOT_RULES.jackpotPercent}%.{SLOT_RULES.dailyLimit === null && " 횟수 제한은 없어요."}</p>
     </div>
-    <BottomBar label="슬롯머신 돌리기">
+    <BottomBar label="슬롯머신 돌리기" split={freeSpins > 0} note={!shop.canPurchase || shop.loading && !shop.slot ? null
+      : freeSpins > 0 ? <><span>오늘 무료 이용권 {freeSpins}장</span><span>다 쓰면 1회 {price}</span></>
+      : !pending && shop.gold < SLOT_RULES.price ? "이용권과 골드가 부족해요"
+      : dailySpins > 0 ? "오늘 무료 이용권을 다 썼어요" : "오늘은 무료 이용권이 없어요"}>
       <button type="button" className="primary-button slot-spin-button" onClick={() => void spin()} disabled={disabled} aria-label={buttonLabel}>
-        {busy ? phase === "checking" ? "결과 확인 중…" : "돌아가는 중…" : buttonLabel}
+        {busy ? phase === "checking" ? "결과 확인 중…" : "돌아가는 중…" : !pending && freeSpins > 0 ? "돌리기 · 이용권 1장" : buttonLabel}
       </button>
     </BottomBar>
   </div>;

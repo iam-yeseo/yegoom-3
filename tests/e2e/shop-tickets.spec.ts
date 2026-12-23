@@ -107,9 +107,9 @@ test('bulk lotto keeps chosen numbers on the first line and can fill every line 
   await confirmPurchase(page);
   const { purchases }: LottoResponse = await (await receipt).json();
   expect(purchases).toHaveLength(held);
-  const tickets = page.locator(purchases!.map(({ id }) => `.lotto-ticket-row[data-ticket-id="${id}"]`).join(', '));
+  const tickets = page.locator(purchases!.map(({ id }) => `.lotto-ticket[data-ticket-id="${id}"]`).join(', '));
   await expect(tickets).toHaveCount(held);
-  await expect(tickets.first().locator('i')).toHaveText(['02', '03', '05', '07', '11']);
+  await expect(tickets.first().locator('i')).toHaveText(['2', '3', '5', '7', '11']);
   await expect(bar.getByRole('button', { name: /골드로 사기/ })).toBeDisabled();
   const after: BootstrapResponse = await (await page.request.get('/api/bootstrap')).json();
   expect(after.user.gold).toBe(before.user.gold);
@@ -158,6 +158,9 @@ test('bulk speetto can be scratched on purchase or later with no additional paym
   await expect(results).toContainText(`${held - 2}장 중`);
   await page.screenshot({ path: info.outputPath('speetto-results.png'), animations: 'disabled' });
   await results.getByRole('button', { name: '확인' }).click();
+  // Four rows show at first; the rest unfold.
+  const more = page.getByRole('button', { name: `${held - 4}장 더 보기`, exact: true });
+  await more.click();
   await expect(rows).toHaveCount(held);
   await expect(rows.filter({ hasText: '긁기 전' })).toHaveCount(2);
   const wallet = async (): Promise<BootstrapResponse> => (await page.request.get('/api/bootstrap')).json();
@@ -167,6 +170,7 @@ test('bulk speetto can be scratched on purchase or later with no additional paym
   await expect(results.locator('li')).toHaveCount(2);
   await results.getByRole('button', { name: '확인' }).click();
   await page.reload();
+  await more.click();
   await expect(rows).toHaveCount(held);
   await expect(rows.filter({ hasText: '긁기 전' })).toHaveCount(0);
   expect((await wallet()).user.gold).toBe(paid.user.gold);
