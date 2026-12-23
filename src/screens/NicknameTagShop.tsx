@@ -59,7 +59,7 @@ function DrawResult({ tag, name, drawsToday, busy, duplicate, onEquip, onDiscard
     if (!reduced() && (tag.grade === "S" || tag.grade === "A")) confetti(chip.current, { spread: 140 });
     return close;
   }, [tag.grade]);
-  return <dialog className="color-picker-dialog" ref={dialog} aria-labelledby="tag-draw-title"
+  return <dialog className="color-picker-dialog tag-draw-dialog" ref={dialog} aria-labelledby="tag-draw-title"
     onClose={event => { if (!event.currentTarget.open) onClose(); }}>
     <div className={`tag-draw-sheet ${gradeClass(tag.grade)}`}>
       <h2 id="tag-draw-title" className="sr-only">새 별명 태그를 뽑았어요</h2>
@@ -121,7 +121,7 @@ function TagSheet({ tag, name, materials, spare, busy, onWear, onEvolve, onDisca
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => openSheet(dialog.current!), []);
   const top = !nextTagGrade(tag.grade);
-  return <dialog className="color-picker-dialog" ref={dialog} aria-labelledby="tag-sheet-title"
+  return <dialog className="color-picker-dialog tag-draw-dialog" ref={dialog} aria-labelledby="tag-sheet-title"
     onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div className={`tag-draw-sheet ${gradeClass(tag.grade)}`}>
       <h2 id="tag-sheet-title" className="sr-only">{gradeLabel(tag.grade)} {tag.text}</h2>
@@ -151,7 +151,7 @@ function EvolveSheet({ tag, materials, freeLeft, gold, onStart, onClose }: {
   const chance = material ? evolutionChance(tag.grade, material.grade, TAG_EVOLUTION_RULES) : null;
   const cost = freeLeft > 0 ? 0 : TAG_EVOLUTION_RULES.price;
   const short = gold < cost;
-  return <dialog className="color-picker-dialog" ref={dialog} aria-labelledby="tag-evolve-title"
+  return <dialog className="color-picker-dialog tag-draw-dialog" ref={dialog} aria-labelledby="tag-evolve-title"
     onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="tag-draw-sheet tag-evolve-sheet">
       <h2 id="tag-evolve-title">별명 태그 진화</h2>
