@@ -1,0 +1,94 @@
+/* 기상시간 · 퇴근시간 · 행운 점수 맞히기 (시안, 2026-12-24) */
+.prediction-form, .prediction-results { display: flex; flex-direction: column; gap: 12px; }
+.prediction-page h2, .rest-card h2 { font-size: 16px; font-weight: 800; line-height: 22px; letter-spacing: -.2px; word-break: keep-all; }
+.page-hero-text > strong.urgent { color: #b5432f; }
+.page-hero-text .hero-days { font-size: 24px; letter-spacing: 0; }
+.hero-character-button { display: block; width: 100%; height: 100%; padding: 0; background: none; }
+.hero-character-button .hero-character { width: 100%; height: 100%; }
+.page-hero-art > .character-sprite { width: 100%; height: 100%; }
+.bottom-bar-error { color: #a74031; font-weight: 700; }
+.wake-confirmation { padding: 26px; width: min(400px, calc(100% - 32px)); border: 0; border-radius: 24px; color: var(--text); background: var(--cream); box-shadow: var(--card-shadow); }
+.wake-confirmation::backdrop { background: rgba(58, 51, 64, .4); }
+.wake-confirmation h2 { margin-bottom: 12px; font-size: var(--fs-sheet-title); }
+.wake-confirmation p { margin-bottom: 20px; color: var(--muted); font-size: 14px; line-height: 1.7; word-break: keep-all; }
+.wake-confirmation .text-button { display: block; margin: 12px auto 0; }
+
+/* 시각 바퀴: five rows of 40px, the unit under each column. */
+.time-wheel { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 8px; }
+.wheel-selection { position: absolute; inset: 80px 0 auto; height: 40px; border-radius: 16px; background: #e3f6ee; }
+.time-column { position: relative; height: 200px; overflow: hidden; perspective: 300px; touch-action: none; cursor: grab; user-select: none; }
+.time-column.dragging { cursor: grabbing; }
+.time-column.disabled { cursor: default; }
+.wheel-active, .wheel-item { position: absolute; top: 80px; right: 0; left: 0; display: flex; align-items: center; justify-content: center; height: 40px; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wheel-item { color: var(--muted); pointer-events: none; }
+.wheel-active input { width: 100%; height: 40px; padding: 0; border: 0; border-radius: 16px; background: transparent; color: #256f55; font-size: 24px; font-weight: 800; line-height: 40px; text-align: center; appearance: textfield; -moz-appearance: textfield; font-variant-numeric: tabular-nums; }
+.wheel-active input::-webkit-inner-spin-button, .wheel-active input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.wheel-item.near { color: #256f55; font-size: 24px; font-weight: 800; }
+.offwork .wheel-selection { background: #eee8fc; }
+.offwork .wheel-active input, .offwork .wheel-item.near { color: #6a4fb8; }
+.wheel-unit { color: var(--muted); font-size: 13px; line-height: 24px; text-align: center; }
+.prediction-input .page-note { margin-top: 14px; }
+.prediction-input.is-closed { display: flex; flex-direction: column; gap: 14px; }
+.prediction-input.is-closed > p:last-child { color: var(--muted); font-size: 14px; line-height: 1.6; word-break: keep-all; }
+.closed-value { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; padding: 14px 16px; border-radius: 18px; background: var(--cream); }
+.closed-value small { color: var(--muted); font-size: 13px; }
+.closed-value strong { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* 행운 점수 */
+.luck-number { display: flex; align-items: baseline; justify-content: center; gap: 4px; margin-top: 12px; }
+.luck-number input { width: 3ch; min-width: 0; padding: 0; border: 0; background: none; color: #6a4fb8; font-size: 24px; font-weight: 800; line-height: 36px; text-align: right; appearance: textfield; -moz-appearance: textfield; font-variant-numeric: tabular-nums; field-sizing: content; }
+.luck-number input::-webkit-inner-spin-button, .luck-number input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.luck-number > span:last-child { color: var(--muted); font-size: 16px; font-weight: 700; }
+.luck-slider { display: block; width: 100%; height: 44px; margin: 8px 0 6px; appearance: none; background: transparent; cursor: pointer; touch-action: none; }
+.luck-slider::-webkit-slider-runnable-track { height: 12px; border-radius: 6px; background: linear-gradient(#b9a3f0, #b9a3f0) 0 0 / var(--progress) 100% no-repeat, #f3eee8; }
+.luck-slider::-moz-range-track { height: 12px; border-radius: 6px; background: #f3eee8; }
+.luck-slider::-moz-range-progress { height: 12px; border-radius: 6px; background: #b9a3f0; }
+.luck-slider::-webkit-slider-thumb {
+  width: 36px; height: 36px; margin-top: -12px; appearance: none; border-radius: 50%; background: #fff; box-shadow: 0 4px 12px rgba(117, 86, 196, .24);
+  transition: box-shadow var(--dur-m);
+}
+.luck-slider::-moz-range-thumb { width: 36px; height: 36px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 4px 12px rgba(117, 86, 196, .24); }
+.luck-slider:active::-webkit-slider-thumb { box-shadow: 0 0 0 8px rgba(185, 163, 240, .25), 0 4px 12px rgba(117, 86, 196, .24); }
+.luck-slider:active::-moz-range-thumb { box-shadow: 0 0 0 8px rgba(185, 163, 240, .25), 0 4px 12px rgba(117, 86, 196, .24); }
+.range-labels { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; }
+.hint-card { display: flex; flex-direction: column; gap: 14px; }
+.hint-card p { padding: 16px; border-radius: 18px; background: #fff4cc; color: #5c4300; font-size: 15px; font-weight: 700; line-height: 1.6; overflow-wrap: anywhere; }
+.hint-input textarea { display: block; width: 100%; min-height: 84px; margin-top: 14px; padding: 14px 16px; border: 0; border-radius: 18px; background: #f3eee8; color: var(--text); font-size: 16px; line-height: 1.6; resize: vertical; }
+.hint-input textarea::placeholder { color: #857b8b; }
+.card.author-steps { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; padding: 20px 18px 16px; list-style: none; }
+.author-steps li { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; line-height: 20px; }
+.author-steps i { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: #f3eee8; font-size: 14px; font-style: normal; font-weight: 800; transition: background-color var(--dur-m); }
+.author-steps .done i { background: #8fd9c0; color: #1d3a30; }
+.author-steps .current i { background: #6a4fb8; color: #fff; }
+.author-steps .done, .author-steps .current { color: var(--text); }
+
+/* 기상 출제자 */
+.wake-author { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.wake-author p { color: var(--muted); font-size: 13px; line-height: 1.6; word-break: keep-all; }
+.wake-author h2 { margin-bottom: 10px; }
+.wake-clock { margin-bottom: 8px; font-size: 24px; font-weight: 800; line-height: 32px; font-variant-numeric: tabular-nums; }
+
+/* 결과 */
+.my-result { display: flex; flex-direction: column; gap: 16px; }
+.my-result-line { display: flex; align-items: center; gap: 12px; }
+.my-result-line .avatar { flex: none; }
+.my-result-line > div { min-width: 0; }
+.prediction-page .my-result h2 { font-size: 20px; line-height: 28px; letter-spacing: -.4px; }
+.my-result p { color: var(--muted); font-size: 14px; line-height: 1.6; word-break: keep-all; }
+.my-result-rewards { display: flex; flex-wrap: wrap; gap: 6px; }
+.submission-list.tab-card { padding-top: 10px; padding-bottom: 10px; }
+.result-list .person-list, .prediction-history .person-list { margin-top: 6px; }
+.result-list.tab-card { padding-bottom: 10px; }
+.prediction-history .person-list > .person-row + .person-row { border-top: 0; }
+.person-row.prediction-row { gap: 10px; }
+.prediction-value { white-space: nowrap; }
+.history-round h3 { margin-top: 12px; padding-top: 16px; border-top: 1px solid #f3eee8; color: var(--muted); font-size: 13px; font-weight: 700; }
+.history-error { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 14px; }
+.history-error .form-message { width: 100%; }
+.rest-card.tab-card { padding-top: 24px; padding-bottom: 24px; text-align: center; }
+.rest-card p { margin-top: 8px; color: var(--muted); font-size: 14px; line-height: 1.6; word-break: keep-all; }
+@media (max-width: 350px) {
+  .page-hero-text:has(.hero-days) > strong { font-size: 28px; }
+  .person-row.prediction-row { gap: 8px; }
+  .person-row.prediction-row .person-side { flex-direction: column; align-items: flex-end; gap: 2px; }
+}

@@ -33,7 +33,8 @@ async function classicScrollbar(page: Page) {
 
 async function sampleEntrance(page: Page, trigger: Locator, selector: string) {
   const scrollbar = await classicScrollbar(page);
-  await trigger.scrollIntoViewIfNeeded();
+  // Clear of the bar fixed to the bottom, so the click itself does not scroll.
+  await trigger.evaluate(element => { element.scrollIntoView({ block: 'center' }); });
   const before = { ...scrollbar, ...await page.evaluate(() => {
     const app = document.querySelector('.app-shell')!.getBoundingClientRect();
     return { rootWidth: document.documentElement.getBoundingClientRect().width, bodyWidth: document.body.getBoundingClientRect().width, appTop: app.top, appLeft: app.left, scrollX, scrollY };

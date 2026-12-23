@@ -95,7 +95,7 @@ test('seventh-day attendance shows 500G with coupons; gallery loads more and sur
   await expect(page.locator('.fx-toast')).toContainText('500G + 로또 1 + 스피또 1 받았어요');
   await navigate(page, '/play/catchmind/gallery');
   await expect(page.locator('.cm-gallery-tile')).toHaveCount(9);
-  await page.getByRole('button', { name: '더 보기', exact: true }).click();
+  await page.getByRole('button', { name: '그림 더 펼치기', exact: true }).click();
   await expect(page.locator('.cm-gallery-tile')).toHaveCount(12);
   const response = await page.request.post(`${ORIGIN}/api/catchmind/end`, { headers: { Origin: ORIGIN }, data: { requestId: crypto.randomUUID(), roundId: 'fixture-gallery-13' } });
   expect(response.status()).toBe(200);
@@ -103,14 +103,14 @@ test('seventh-day attendance shows 500G with coupons; gallery loads more and sur
   expect(ended.catchmind.turn).toMatchObject({ username: 'siwon', displayName: '시원' });
   await navigate(page, '/play/catchmind');
   await expect(page.locator('.pg-result-picture')).toContainText('비공개제시어');
-  await expect(page.getByRole('region', { name: '지난 판' })).toContainText('제 12판');
+  await expect(page.getByRole('button', { name: '지난 판 제 12판 크게 보기' })).toBeVisible();
   await expect(page.getByRole('button', { name: '다음 그림 그리기', exact: true })).toHaveCount(0);
   await expect(page.locator('.pg-next-player')).toContainText(`${ended.catchmind.turn!.displayName}님`);
   await page.request.post(`${ORIGIN}/api/auth/logout`, { data: {}, headers: { Origin: ORIGIN } });
   await login(page, 'siwon');
   await navigate(page, '/play/catchmind');
   await page.getByRole('button', { name: '다음 그림 그리기', exact: true }).click();
-  await expect(page.getByRole('region', { name: '지난 판' })).toContainText('제 13판');
+  await expect(page.getByRole('button', { name: '지난 판 제 13판 크게 보기' })).toBeVisible();
 });
 
 for (const mode of ['authenticated', 'preview'] as const) for (const width of [390, 560]) {
@@ -147,12 +147,11 @@ for (const mode of ['authenticated', 'preview'] as const) for (const width of [3
     expect(older).toBeDefined();
     await navigate(page, `${prefix}/play/catchmind`);
     const previous = page.getByRole('region', { name: '지난 판', exact: true });
-    await expect(previous).toContainText(`제 ${previousNumber}판`);
+    const previousButton = previous.getByRole('button', { name: `지난 판 제 ${previousNumber}판 크게 보기` });
+    await expect(previousButton).toBeVisible();
     if (previousRound) {
-      await expect(previous).toContainText(`${previousRound.drawer.displayName}님`);
-      if (previousRound.drawer.photoVersion !== null) {
-        await expect(previous.locator(`img[src="/api/users/${previousRound.drawer.id}/photo?v=${previousRound.drawer.photoVersion}"]`)).toBeVisible();
-      }
+      await expect(previous).toContainText(`지난 정답은 ‘${previousRound.answer}’`);
+      await expect(previous).toContainText(previousRound.drawer.id === current!.viewerId ? '내가 그' : `${previousRound.drawer.displayName}님이 그`);
       const active = current!.catchmind.round;
       // A full run rotates the new draft to siwon; a focused run retains min's
       // seeded round. The authenticated drawer may see its own published answer
@@ -160,7 +159,7 @@ for (const mode of ['authenticated', 'preview'] as const) for (const width of [3
       // have no private prompt UI.
       if (active && active.status === 'draft' && current!.viewerId === active.drawer.id) {
         expect(active.word).toBeNull();
-        await expect(page.getByRole('textbox', { name: '정답', exact: true })).toBeVisible();
+        await expect(page.getByRole('textbox', { name: '친구들이 맞힐 정답', exact: true })).toBeVisible();
       } else if (active && active.status !== 'ended') {
         if (current!.viewerId === active.drawer.id) {
           expect(active.word).toEqual(expect.any(String));
@@ -173,9 +172,12 @@ for (const mode of ['authenticated', 'preview'] as const) for (const width of [3
       }
     }
     await capture(page, mode, 'previous-round', width, info);
-    const previousButton = previous.getByRole('button', { name: `지난 판 제 ${previousNumber}판 크게 보기` });
     await previousButton.click();
-    await expect(page.getByRole('dialog', { name: `제 ${previousNumber}판`, exact: true })).toBeVisible();
+    const opened = page.getByRole('dialog', { name: `제 ${previousNumber}판`, exact: true });
+    await expect(opened).toBeVisible();
+    if (previousRound && previousRound.drawer.photoVersion !== null) {
+      await expect(opened.locator(`img[src="/api/users/${previousRound.drawer.id}/photo?v=${previousRound.drawer.photoVersion}"]`).first()).toBeVisible();
+    }
     // Opening the picture and loading its gallery neighbours are separate reads.
     await expect(page.getByRole('button', { name: '이전 판', exact: true })).toBeEnabled();
     await page.keyboard.press('ArrowLeft');
@@ -191,7 +193,7 @@ for (const mode of ['authenticated', 'preview'] as const) for (const width of [3
     await expect(page).toHaveURL(new RegExp(`${prefix}/play/catchmind/gallery$`));
     await expect(page.locator('.cm-gallery-tile')).toHaveCount(9);
     expect(await page.locator('.cm-gallery-tile').evaluateAll(tiles => tiles.slice(0, 3).every(tile => tile.getBoundingClientRect().top === tiles[0].getBoundingClientRect().top) && tiles[3].getBoundingClientRect().top > tiles[0].getBoundingClientRect().top)).toBe(true);
-    await expect(page.locator('.cm-gallery-tile').first()).toHaveAccessibleName(`${rounds[0].number}판 · ${rounds[0].solved ? '맞힌 판' : '못 맞힌 판'} 크게 보기`);
+    await expect(page.locator('.cm-gallery-tile').first()).toHaveAccessibleName(new RegExp(`^.+ · ${rounds[0].number}판 · ${rounds[0].solved ? '맞힌 판' : '못 맞힌 판'} 크게 보기$`));
     await expect(page.locator('.cm-gallery-tile img').first()).toHaveAttribute('loading', 'lazy');
     await capture(page, mode, 'gallery', width, info);
     await page.locator('.cm-gallery-tile').first().click();
@@ -212,7 +214,7 @@ for (const mode of ['authenticated', 'preview'] as const) for (const width of [3
     await page.mouse.click(2, 2);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.locator('.cm-gallery-tile')).toHaveCount(rounds.length);
-    await expect(page.getByRole('button', { name: '더 보기', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '그림 더 펼치기', exact: true })).toHaveCount(0);
     if (preview) expect(apiRequests).toEqual([]);
   });
 }

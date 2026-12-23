@@ -162,29 +162,34 @@ test('preview seconds, history and help work without API access at both target w
   await fillTime(page, '8', '37', '42');
   await expect(page.getByRole('spinbutton', { name: '초', exact: true })).toHaveValue('42');
   await expect(page.locator('input[type="time"]')).toHaveCount(0);
-  const help = page.locator('.prediction-help details');
-  await expect(help).not.toHaveAttribute('open');
-  const history = page.getByRole('region', { name: '최근 결과 기록' });
-  await expect(history.locator('.history-round')).toHaveCount(3);
+  const help = page.getByRole('dialog', { name: '게임 방법과 보상', exact: true });
+  await expect(help).toHaveCount(0);
+  // The last finished day is open; the ones before it unfold under a button.
+  const history = page.getByRole('region', { name: '지난 결과' });
+  await expect(history.locator('.history-round')).toHaveCount(1);
   await captureWidths(page, 'preview-input', info);
-  await page.getByText('게임 방법', { exact: true }).click();
-  await expect(help).toHaveAttribute('open', '');
+  await history.getByRole('button', { name: '지난 결과 더 펼치기', exact: true }).click();
+  await expect(history.locator('.history-round')).toHaveCount(3);
+  const openHelp = () => page.getByRole('button', { name: '게임 방법과 보상', exact: true }).click();
+  const tier = (threshold: string) => help.locator('.rule-table > div').filter({ has: page.getByText(threshold, { exact: true }) }).locator('dd');
+  await openHelp();
+  await expect(help).toBeVisible();
   await expect(help).toContainText('10시 30분');
   await expect(help).toContainText('참여 보상 100G');
   await expect(help).toContainText('동점이면 모두');
-  await expect(help.getByRole('row', { name: '1분 이내 25점' })).toBeVisible();
-  await expect(help.getByRole('row', { name: '1시간 이내 5점' })).toBeVisible();
-  await expect(help.getByRole('row', { name: '정확히 일치 30점' })).toBeVisible();
+  await expect(tier('1분 이내')).toHaveText('25점');
+  await expect(tier('1시간 이내')).toHaveText('5점');
+  await expect(tier('정확히 일치')).toHaveText('30점');
   await captureWidths(page, 'help-wake', info, 2);
   await page.goto('/#/preview/game/offwork');
-  await expect(page.locator('.result-list .result-card')).not.toHaveCount(0);
+  await expect(page.locator('.result-list .person-row')).not.toHaveCount(0);
   await captureWidths(page, 'preview-results', info);
-  await page.getByText('게임 방법', { exact: true }).click();
-  await expect(help.getByRole('row', { name: '15초 이내 25점' })).toBeVisible();
+  await openHelp();
+  await expect(tier('15초 이내')).toHaveText('25점');
   await page.goto('/#/preview/game/luck');
-  await page.getByText('게임 방법', { exact: true }).click();
-  await expect(help.getByRole('row', { name: '10점 차이 이내 2점' })).toBeVisible();
-  await expect(help.getByRole('row', { name: '정확히 일치 15점' })).toBeVisible();
+  await openHelp();
+  await expect(tier('10점 차이 이내')).toHaveText('2점');
+  await expect(tier('정확히 일치')).toHaveText('15점');
   // Reduced motion has no indefinitely repeating sprite animations.
   expect(await page.locator('.hero-character').evaluate(element => element.getAnimations().some(animation => animation.effect?.getTiming().iterations === Infinity))).toBe(false);
   for (const route of ['/preview', '/preview/ranking']) {
@@ -202,8 +207,8 @@ test('offwork author saves seconds privately and rewards appear in results, home
   await page.goto('/#/game/offwork');
   await expect(page.getByRole('heading', { name: '오늘의 퇴근 시각' })).toBeVisible();
   await fillTime(page, '18', '37', '42');
-  await page.getByRole('button', { name: '정답 저장', exact: true }).click();
-  await expect(page.locator('.fx-toast').filter({ hasText: '정답을 저장했어요' })).toBeVisible();
+  await page.getByRole('button', { name: '오늘의 문제 내기', exact: true }).click();
+  await expect(page.locator('.fx-toast').filter({ hasText: '오늘의 문제를 냈어요' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('spinbutton', { name: '초', exact: true })).toHaveValue('42');
   await expect(page.locator('.prediction-input')).toContainText('18시 37분 42초에 자동 공개');
@@ -212,35 +217,40 @@ test('offwork author saves seconds privately and rewards appear in results, home
   const other = await browser.newContext({ reducedMotion: 'reduce' });
   try {
     const player = await other.newPage();
+    const submit = player.locator('.bottom-bar button[type="submit"]');
     await login(player, 'yeseo');
     const before = await snapshot(player);
     expect(before.games.find(game => game.id === 'offwork')?.answer).toBeNull();
     await player.goto('/#/game/offwork');
     await fillTime(player, '18', '37', '42');
-    await player.locator('.game-actions button[type="submit"]').click();
+    await submit.click();
     await expect(player.locator('.fx-toast').filter({ hasText: '예측을 저장했어요' })).toBeVisible();
     expect((await snapshot(player)).user.gold).toBe(before.user.gold + 100);
     await fillTime(player, '18', '37', '43');
-    await player.locator('.game-actions button[type="submit"]').click();
-    await expect(player.locator('.game-actions button[type="submit"]')).toContainText('제출 완료');
+    await submit.click();
+    await expect(submit).toHaveText('예측을 냈어요');
     expect((await snapshot(player)).user.gold).toBe(before.user.gold + 100);
     await page.reload();
     const submitted = page.locator('.submission-card').filter({ hasText: 'yeseo님' });
-    await expect(submitted).toContainText('제출 완료');
+    await expect(submitted).toContainText('냈어요');
     await expect(submitted).not.toContainText('18시 37분 43초');
     await page.getByRole('button', { name: '지금 공개', exact: true }).click();
-    await expect(page.locator('.answer-number')).toHaveText('18시 37분 42초');
+    await expect(page.locator('.answer-number')).toHaveText('18:37:42');
     await player.reload();
-    const result = player.locator('.result-list .result-card');
+    const result = player.locator('.result-list .person-row');
     await expect(result).toHaveCount(1);
     await expect(result).toContainText('1초 차이');
-    await expect(result.locator('.reward.points')).toHaveText('+25점');
-    await expect(result.locator('.reward.gold')).toContainText('+100 참여');
-    await expect(result.locator('.reward.bonus')).toContainText('+100 1등 보너스');
+    await expect(result.locator('.plus')).toHaveText('+25점');
+    const mine = player.getByRole('region', { name: '내 결과', exact: true });
+    await expect(mine.getByRole('heading', { name: '1등이에요!', exact: true })).toBeVisible();
+    await expect(mine.locator('.my-result-rewards .tab-chip')).toHaveText(['+25점', '참여 +100G', '1등 +100G']);
     const after = await snapshot(player);
     expect(after.user.gold).toBe(before.user.gold + 200);
     expect(after.user.weeklyScore).toBe(before.user.weeklyScore + 25);
-    await expect(player.getByRole('region', { name: '최근 결과 기록' }).locator('.history-heading h3')).toHaveText(['2026년 10월 29일', '2026년 10월 27일', '2026년 10월 24일']);
+    const history = player.getByRole('region', { name: '지난 결과' });
+    await expect(history.locator('.tab-card-head span')).toContainText('10월 29일 · 정답 ');
+    await history.getByRole('button', { name: '지난 결과 더 펼치기', exact: true }).click();
+    await expect(history.locator('.history-round h3')).toHaveText([/^10월 27일 · 정답 /, /^10월 24일 · 정답 /]);
     await captureWidths(player, 'authenticated-results', info);
     await player.goto('/#/');
     await expectGold(player, after.user.gold);
@@ -263,7 +273,7 @@ test('wake author confirms once, shows the server clock and cannot undo the reve
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await login(page, 'min');
   await page.goto('/#/game/wake');
-  await expect(page.locator('.author-date')).toContainText('2026년 10월 30일');
+  await expect(page.locator('.page-hero')).toContainText('오늘은 내가 문제를 내요');
   await expect(page.locator('.wake-clock')).toHaveText(/09시 00분 \d{2}초/);
   await expect(page.getByRole('spinbutton')).toHaveCount(0);
   await captureWidths(page, 'authenticated-wake-author', info);
@@ -276,10 +286,10 @@ test('wake author confirms once, shows the server clock and cannot undo the reve
   await expect(dialog).not.toBeVisible();
   await page.getByRole('button', { name: '기상했어요', exact: true }).click();
   await dialog.getByRole('button', { name: '기상 시각 확정', exact: true }).click();
-  await expect(page.locator('.answer-number')).toHaveText('09시 00분 00초');
+  await expect(page.locator('.answer-number')).toHaveText('09:00:00');
   await expect(page.getByRole('button', { name: '기상했어요', exact: true })).toHaveCount(0);
   await page.reload();
-  await expect(page.locator('.answer-number')).toHaveText('09시 00분 00초');
+  await expect(page.locator('.answer-number')).toHaveText('09:00:00');
   await expect(page.getByRole('button', { name: '기상했어요', exact: true })).toHaveCount(0);
 });
 
@@ -287,7 +297,7 @@ test('luck author edits a bounded hint and publishes the saved score', async ({ 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await login(page, 'yeseo');
   await page.goto('/#/game/luck');
-  await expect(page.locator('.prediction-input')).toContainText('18시 00분에 자동 공개');
+  await expect(page.locator('.page-hero')).toContainText('18시 공개');
   await page.getByRole('spinbutton', { name: /^정답 점수/ }).fill('77');
   const hint = page.getByLabel('함께 볼 힌트');
   await expect(hint).toHaveAttribute('maxlength', '200');
@@ -302,9 +312,9 @@ test('luck author edits a bounded hint and publishes the saved score', async ({ 
   await page.locator('input[type=file][aria-label="행운 점수 증거 사진"]').setInputFiles({
     name: 'luck-evidence.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(evidence.split(',')[1], 'base64'),
   });
-  await expect(page.getByRole('button', { name: '정답 저장', exact: true })).toBeEnabled();
-  await page.getByRole('button', { name: '정답 저장', exact: true }).click();
-  await expect(page.locator('.fx-toast').filter({ hasText: '정답을 저장했어요' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '오늘의 문제 내기', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: '오늘의 문제 내기', exact: true }).click();
+  await expect(page.locator('.fx-toast').filter({ hasText: '오늘의 문제를 냈어요' })).toBeVisible();
   const other = await browser.newContext({ reducedMotion: 'reduce' });
   try {
     const player = await other.newPage();
@@ -316,7 +326,7 @@ test('luck author edits a bounded hint and publishes the saved score', async ({ 
     expect(hidden?.results).toEqual([]);
     await page.getByRole('spinbutton', { name: /^정답 점수/ }).fill('78');
     await hint.fill('조금 더 행운이 가득한 하루');
-    await page.getByRole('button', { name: '정답 저장', exact: true }).click();
+    await page.getByRole('button', { name: '바꾼 문제 저장하기', exact: true }).click();
     await expect(page.getByRole('button', { name: '지금 공개', exact: true })).toBeEnabled();
     await page.getByRole('button', { name: '지금 공개', exact: true }).click();
     await expect(page.locator('.answer-number')).toHaveText('78점');
@@ -512,7 +522,7 @@ test('character import runs only for a null server choice and selected character
     const data = await snapshot(anotherDevice);
     expect(data.players.find(player => player.username === 'siwon')?.character).toBe('bread');
     await anotherDevice.goto('/#/game/luck');
-    const row = anotherDevice.getByRole('region', { name: '최근 결과 기록' }).locator('.history-result').filter({ hasText: 'siwon' }).first();
+    const row = anotherDevice.getByRole('region', { name: '지난 결과' }).locator('.person-row').filter({ hasText: 'siwon' }).first();
     await expect(row.locator('[data-character="bread"]')).toBeVisible();
     // Duplicate choices are permitted; ownership labels are informational.
     await anotherDevice.goto('/#/profile');
@@ -1153,7 +1163,7 @@ async function guessCatchmind(page: Page, answer: string) {
   await page.getByRole('button', { name: '정답', exact: true }).click();
 }
 /** The drawer's answer box above the canvas. */
-const answerBox = (page: Page) => page.getByRole('textbox', { name: '정답', exact: true });
+const answerBox = (page: Page) => page.getByRole('textbox', { name: '친구들이 맞힐 정답', exact: true });
 async function previewDrawing(page: Page) {
   await page.goto('/#/preview/play/catchmind');
   await guessCatchmind(page, '선 인 장');
@@ -1457,7 +1467,7 @@ test('real catchmind keeps prompts private, publishes a square drawing and pays 
     await guesser.goto('/#/profile');
     await guesser.goto('/#/play/catchmind');
     await guesser.reload();
-    await expect(guesser.locator('.pg-winner')).toContainText('yeseo님');
+    await expect(guesser.locator('.pg-winner')).toContainText('내가 맞혔어요!');
     const retried = catchmindResponse(guesser, 'guess');
     await guesser.getByRole('button', { name: '처리 결과 다시 확인', exact: true }).click();
     expect((await retried).status()).toBe(200);
@@ -1465,7 +1475,7 @@ test('real catchmind keeps prompts private, publishes a square drawing and pays 
     expect(winningAttempts[1]).toEqual(winningAttempts[0]);
     await expect(guesser.getByRole('button', { name: '처리 결과 다시 확인', exact: true })).toHaveCount(0);
     await expect(guesser.getByRole('list', { name: '모두의 답', exact: true }).getByRole('listitem')).toHaveCount(6);
-    await expect(guesser.locator('.pg-winner')).toContainText('yeseo님');
+    await expect(guesser.locator('.pg-winner')).toContainText('내가 맞혔어요!');
     await expect(guesser.locator('.pg-winner')).toContainText('+3점');
     await expect(guesser.locator('.pg-winner')).toContainText('+5G');
     const after = await snapshot(guesser);
@@ -1523,7 +1533,7 @@ test('ten misses and a manual end rotate the drawer in username order without aw
       if (count === 5) await expect(guesser.locator('.pg-hint')).toBeVisible();
     }
     await expect(guesser.locator('.pg-ended')).toContainText('아무도 맞히지 못했어요');
-    await expect(guesser.locator('.pg-ended')).toContainText('다음은 yeseo님이 그려요');
+    await expect(guesser.locator('.pg-next-player')).toContainText('yeseo님');
     await expect(guesser.locator('.pg-fail-nodes > span')).toHaveCount(10);
     await expect(guesser.getByRole('textbox', { name: '캐치마인드 정답', exact: true })).toHaveCount(0);
     const ended = await catchmindState(guesser);

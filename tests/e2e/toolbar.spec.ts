@@ -14,7 +14,8 @@ test('Bingo keeps back, title and gold in place on every frame of scroll and ret
   await page.goto('/#/preview/games');
   await page.locator('.game-row', { hasText: '빙고 플러스' }).click();
   await ready(page);
-  await page.locator('details.bingo-rules', { hasText: '게임 방법' }).evaluate(el => { (el as HTMLDetailsElement).open = true; });
+  // The word field makes the page long enough to scroll.
+  await page.getByRole('button', { name: '단어를 직접 적을래요' }).click();
   const cdp = browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
   for (const width of [320, 430, 580]) {
     const top = cdp && width === 430 ? 60 : 0;

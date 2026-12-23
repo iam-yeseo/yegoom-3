@@ -52,11 +52,11 @@ test('preview names, dates and second-precision results share the display rules 
   await captureWidths(page, 'preview-home', info);
 
   await navigate(page, '/preview/game/offwork');
-  await expect(page.locator('.answer-number')).toHaveText('18시 12분 30초');
-  await expect(page.locator('.result-list .result-name strong')).toHaveText(['yeseo님 (나)', 'min님']);
-  await expect(page.locator('.result-list .result-guess')).toHaveText(['18시 12분 45초', '18시 13분 31초']);
-  await expect(page.locator('.history-heading h3').first()).toHaveText('2026년 10월 29일');
-  await expect(page.locator('.history-heading strong').first()).toHaveText('18시 02분 30초');
+  await expect(page.locator('.answer-number')).toHaveText('18:12:30');
+  await expect(page.locator('.result-list .person-text strong')).toHaveText(['yeseo', 'min']);
+  await expect(page.locator('.result-list .person-row').first()).toHaveClass(/is-me/);
+  await expect(page.locator('.result-list .prediction-value')).toHaveText(['18:12:45', '18:13:31']);
+  await expect(page.locator('.prediction-history .tab-card-head span')).toHaveText('10월 29일 · 정답 18:02:30');
   await captureWidths(page, 'preview-prediction-result', info);
 
   await navigate(page, '/preview/play/kuji');
@@ -95,7 +95,8 @@ test('nickname values remain raw while sentences retain the honorific and rankin
   await expect(page.locator('.podium-name')).toHaveText(['별님', 'siwon', 'min']);
   await expect(page.locator('.daily-card .tab-card-head span')).toHaveText('별님');
   await navigate(page, '/preview/game/offwork');
-  await expect(page.locator('.result-list .result-name strong').first()).toHaveText('별님님 (나)');
+  await expect(page.locator('.result-list .person-text strong').first()).toHaveText('별님');
+  await expect(page.locator('.page-hero')).toContainText('siwon님이 퇴근했어요');
 });
 
 test('authenticated names and ISO ledger timestamps use the same KST display rules', async ({ page }, info) => {

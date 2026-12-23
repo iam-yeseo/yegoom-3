@@ -6,12 +6,14 @@ import { createPortal } from "react-dom";
  * container: a screen transition transforms that container, and a transformed
  * ancestor would un-pin a fixed child. The page leaves as much room at its end
  * as the bar takes (--bottom-bar), whatever is in it. */
-export function BottomBar({ label, above, note, split = false, keyboard = false, className = "", children }: {
+export function BottomBar({ label, above, note, more, split = false, keyboard = false, className = "", children }: {
   label: string;
   /** Controls over the button, such as how many tickets to use. */
   above?: ReactNode;
   /** One line over the button. `split` sends its two parts to the edges. */
   note?: ReactNode;
+  /** A quieter way on, under the button. */
+  more?: ReactNode;
   split?: boolean;
   /** Has a text field: rides up on the software keyboard. */
   keyboard?: boolean;
@@ -45,5 +47,6 @@ export function BottomBar({ label, above, note, split = false, keyboard = false,
     {above}
     {note && <div className={`bottom-bar-note${split ? " split" : ""}`}>{note}</div>}
     <div className="bottom-bar-actions">{children}</div>
+    {more}
   </div>, document.body);
 }

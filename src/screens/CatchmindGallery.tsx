@@ -1,15 +1,16 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { CATCHMIND_RULES } from "../../shared/balance";
 import type { CatchmindGalleryResponse, CatchmindGalleryRound, CatchmindPlayer } from "../../shared/types";
 import { useCatchmind } from "../catchmind";
-import { honorific, Avatar, PersonName, Chevron, Toolbar, useDisplayNameLookup } from "../components/UI";
+import { honorific, Avatar, PersonName, Chevron, Segmented, Toolbar, useDisplayNameLookup } from "../components/UI";
 import { formatDateTime } from "../format";
 import { openSheet } from "../motion";
-import "../preview.css";
+import { ExpandButton } from "./GameTiles";
+import "../catchmind.css";
 
 const emptyMessage = "아직 완성된 그림이 없어요. 첫 그림의 주인공이 되어 보세요!";
 
 function Person({ player, demo }: { player: CatchmindPlayer; demo: boolean }) {
-  const displayNameOf = useDisplayNameLookup();
   return <span className="cm-history-person"><Avatar username={player.username} userId={player.id} photoVersion={player.photoVersion}
     artKey={demo ? undefined : player.character} size={28} /><PersonName username={player.username} fallback={player.displayName} /></span>;
 }
@@ -91,7 +92,7 @@ function GalleryModal({ selected, rounds, gallery, demo, onSelect, onClose }: {
   });
   return <dialog ref={dialog} className="cm-gallery-modal" aria-labelledby="cm-gallery-title" onClose={event => { if (!event.currentTarget.open) onClose(); }}
     onClick={event => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
-    <div className="cm-gallery-modal-head"><h2 id="cm-gallery-title">제 {selected.number}판</h2><button className="text-button" onClick={() => dialog.current?.close()} autoFocus>닫기</button></div>
+    <div className="cm-gallery-modal-head"><h2 id="cm-gallery-title">제 {selected.number}판</h2><button className="small-button grey" onClick={() => dialog.current?.close()} autoFocus>닫기</button></div>
     <img className="cm-gallery-picture" src={selected.image} width={512} height={512} alt={`제 ${selected.number}판 그림`} />
     <Details round={selected} demo={demo} />
     {gallery.error && <p className="form-message error" role="alert">{gallery.error}<button className="text-button" onClick={() => void gallery.retry()}>다시 불러오기</button></p>}
@@ -111,42 +112,59 @@ function PreviousRoundModal({ initial, demo, onClose }: { initial: CatchmindGall
   return <GalleryModal selected={selected} rounds={rounds} gallery={gallery} demo={demo} onSelect={setSelected} onClose={onClose} />;
 }
 
-export const PreviousCatchmindRound = memo(function PreviousCatchmindRound({ round, demo, galleryHref, loading }: {
-  round: CatchmindGalleryRound | null; demo: boolean; galleryHref: string; loading: boolean;
+/** The last finished round in one line; the picture opens large. */
+export const PreviousCatchmindRound = memo(function PreviousCatchmindRound({ round, userId, demo, galleryHref, loading }: {
+  round: CatchmindGalleryRound | null; userId: string; demo: boolean; galleryHref: string; loading: boolean;
 }) {
+  const displayNameOf = useDisplayNameLookup();
   const [selected, setSelected] = useState<CatchmindGalleryRound | null>(null);
-  return <section className="pg-card cm-previous-round" aria-label="지난 판">
-    <div className="cm-history-head"><h2>지난 판</h2><a className="text-button" href={galleryHref}>갤러리 보기</a></div>
+  const who = (player: CatchmindPlayer) => player.id === userId ? "내가" : `${honorific(displayNameOf(player.username, player.displayName))}이`;
+  return <section className="card cm-previous-round" aria-label="지난 판">
     {round ? <>
       <button className="cm-previous-open" aria-label={`지난 판 제 ${round.number}판 크게 보기`} onClick={() => setSelected(round)}>
-        <img src={round.image} width={100} height={100} loading="lazy" decoding="async" alt={`제 ${round.number}판 그림`} />
-        <span><strong>제 {round.number}판</strong><span>{round.answer}</span><small>그림 크게 보기 <Chevron direction="right" size={14} /></small></span>
+        <img src={round.image} width={56} height={56} loading="lazy" decoding="async" alt="" />
       </button>
-      <Details round={round} demo={demo} />
+      <span className="person-text"><strong>지난 정답은 ‘{round.answer}’</strong><small>{round.winner ? `${who(round.drawer)} 그리고 ${who(round.winner)} 맞혔어요` : `${who(round.drawer)} 그렸고 아무도 못 맞혔어요`}</small></span>
     </> : <p className="cm-gallery-empty" role="status">{loading ? "지난 판을 불러오는 중…" : emptyMessage}</p>}
+    <a href={galleryHref} aria-label="갤러리 보기">갤러리</a>
     {selected && <PreviousRoundModal initial={selected} demo={demo} onClose={() => setSelected(null)} />}
   </section>;
 });
 
-export function CatchmindGallery({ demo, gold, onBack }: { demo: boolean; gold: number; onBack: () => void }) {
+const FILTERS = [{ value: "all", label: "전체" }, { value: "drawn", label: "내가 그림" }, { value: "solved", label: "내가 맞힘" }] as const;
+type Filter = (typeof FILTERS)[number]["value"];
+const EMPTY: Record<Filter, string> = { all: emptyMessage, drawn: "아직 내가 그린 그림이 없어요.", solved: "아직 내가 맞힌 그림이 없어요." };
+const PAGE = CATCHMIND_RULES.galleryPageSize;
+export function CatchmindGallery({ demo, gold, userId, onBack }: { demo: boolean; gold: number; userId: string; onBack: () => void }) {
   const gallery = useGallery();
+  const { rounds, nextBefore, loading, error, load } = gallery;
   const [selected, setSelected] = useState<CatchmindGalleryRound | null>(null);
-  return <section className="preview-game cm-gallery">
+  const [filter, setFilter] = useState<Filter>("all");
+  /** How many pictures the reader has asked for. */
+  const [wanted, setWanted] = useState<number>(PAGE);
+  const shown = rounds.filter(round => filter === "all" || (filter === "drawn" ? round.drawer : round.winner)?.id === userId);
+  // The server hands out pages of everyone's rounds. A filter keeps only some
+  // of each page, so pages are read until there is a screenful to show.
+  const short = nextBefore !== null && shown.length < wanted;
+  useEffect(() => {
+    if (short && !loading && !error) void load(nextBefore!);
+  }, [short, loading, error, nextBefore, load]);
+  return <section className="page cm-gallery">
     <Toolbar title="캐치마인드 갤러리" onBack={onBack} gold={gold} />
-    <div className="pg-stack">
-      <p className="cm-gallery-intro">함께 그린 그림과 정답을 모았어요.</p>
-      <div className="cm-gallery-grid" aria-label="완성된 그림">
-        {gallery.rounds.map(round => <button key={round.id} className="cm-gallery-tile" onClick={() => setSelected(round)} aria-label={`${round.number}판 · ${round.winner ? "맞힌 판" : "못 맞힌 판"} 크게 보기`}>
-          <img src={round.image} alt={`제 ${round.number}판 그림`} width={160} height={160} loading="lazy" decoding="async" />
-          <span className="cm-gallery-number">{round.number}판</span>
-          <span className={`cm-gallery-outcome ${round.winner ? "correct" : "missed"}`} aria-hidden="true">{round.winner ? "✓ 맞힘" : "− 못 맞힘"}</span>
+    <div className="page-body">
+      <Segmented label="그림 고르기" options={FILTERS} value={filter} onChange={next => { setFilter(next); setWanted(PAGE); }} />
+      <div className="cm-gallery-grid" id="cm-gallery-grid" role="group" aria-label="완성된 그림">
+        {shown.map(round => <button key={round.id} className="cm-gallery-tile" onClick={() => setSelected(round)} aria-label={`${round.answer} · ${round.number}판 · ${round.winner ? "맞힌 판" : "못 맞힌 판"} 크게 보기`}>
+          <span><img src={round.image} alt="" width={160} height={160} loading="lazy" decoding="async" /></span>
+          <strong>{round.answer}</strong>
+          <small className={round.winner ? "correct" : ""}>{round.number}판 · {round.winner ? "맞힘" : "못 맞힘"}</small>
         </button>)}
       </div>
-      {gallery.error && <div className="cm-error"><p className="form-message error" role="alert">{gallery.error}</p><button className="text-button" onClick={() => void gallery.retry()}>다시 불러오기</button></div>}
-      {gallery.loading && <p className="subtle-note" role="status">그림을 불러오는 중…</p>}
-      {!gallery.loading && !gallery.error && !gallery.rounds.length && <p className="cm-gallery-empty" role="status">{emptyMessage}</p>}
-      {gallery.nextBefore !== null && <button className="secondary-button" disabled={gallery.loading} onClick={() => void gallery.load(gallery.nextBefore!)}>더 보기</button>}
+      {error && <div className="cm-error"><p className="form-message error" role="alert">{error}</p><button className="small-button" onClick={() => void gallery.retry()}>다시 불러오기</button></div>}
+      {loading && <p className="page-note" role="status">그림을 불러오는 중…</p>}
+      {!loading && !error && !short && !shown.length && <p className="cm-gallery-empty" role="status">{EMPTY[filter]}</p>}
+      {nextBefore !== null && !loading && !error && <ExpandButton label="그림 더 펼치기" open={false} controls="cm-gallery-grid" onClick={() => setWanted(shown.length + PAGE)} />}
     </div>
-    {selected && <GalleryModal selected={selected} rounds={gallery.rounds} gallery={gallery} demo={demo} onSelect={setSelected} onClose={() => setSelected(null)} />}
+    {selected && <GalleryModal selected={selected} rounds={shown} gallery={filter === "all" ? gallery : { ...gallery, nextBefore: null }} demo={demo} onSelect={setSelected} onClose={() => setSelected(null)} />}
   </section>;
 }

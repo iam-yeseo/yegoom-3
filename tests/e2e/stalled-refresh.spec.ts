@@ -124,7 +124,7 @@ test('bingo: when the first read is never answered, the screen says so and then 
   await pass(page, LIMIT + 1000);
   await expect(page.locator('.bingo-page')).toContainText('연결이 늦어지고 있어요. 다시 불러올게요.', { timeout: 3000 });
   await pass(page, BINGO_RULES.idlePollIntervalMs);
-  await expect(page.getByText('게임 방법 & 점수')).toBeVisible({ timeout: 3000 });
+  await expect(page.getByText('게임 방법과 점수')).toBeVisible({ timeout: 3000 });
   await expect(page.getByText('연결이 늦어지고 있어요')).toHaveCount(0);
 });
 
@@ -254,7 +254,7 @@ test('home: a phone that wakes up reads at once instead of waiting for the read 
 test('catchmind: a read that is never answered is given up, and the next one shows that a friend is drawing', async ({ page }) => {
   await login(page.request, 'min');
   await page.goto('/#/play/catchmind');
-  await expect(page.getByText('게임 방법', { exact: true })).toBeVisible();
+  await expect(page.getByText('게임 방법과 보상', { exact: true })).toBeVisible();
   await expect(page.getByText('그림을 불러오는 중…')).toHaveCount(0);
   await drafted(page, 'siwon', 77);
   const stalled = await swallow(page, '**/api/catchmind?**', 'GET');
@@ -268,7 +268,7 @@ test('catchmind: a read that is never answered is given up, and the next one sho
 test('catchmind: a phone that wakes up reads at once instead of waiting for the read it slept through', async ({ page }) => {
   await login(page.request, 'min');
   await page.goto('/#/play/catchmind');
-  await expect(page.getByText('게임 방법', { exact: true })).toBeVisible();
+  await expect(page.getByText('게임 방법과 보상', { exact: true })).toBeVisible();
   await expect(page.getByText('그림을 불러오는 중…')).toHaveCount(0);
   await drafted(page, 'siwon', 78);
   const stalled = await swallow(page, '**/api/catchmind?**', 'GET');
@@ -340,7 +340,7 @@ test('catchmind: a drawing has a minute to go up, and one that is never answered
   await login(page.request, 'min');
   const board = await drafted(page, 'min', 80);
   await page.goto('/#/play/catchmind');
-  await page.getByLabel('정답', { exact: true }).fill('선인장');
+  await page.getByLabel('친구들이 맞힐 정답', { exact: true }).fill('선인장');
   const canvas = page.getByLabel('그림 그리는 캔버스', { exact: true });
   await canvas.scrollIntoViewIfNeeded();
   const box = (await canvas.boundingBox())!;

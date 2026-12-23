@@ -152,7 +152,7 @@ async function showOffHome(page: Page, form: Locator, prefix: string, mode: 'aut
   await capture(page, mode, 'off-home', width, info);
   await row.click();
   await expect(page.getByRole('heading', { name: '오늘은 이 게임을 쉬어요', exact: true })).toBeVisible();
-  await expect(page.locator('.prediction-input, .game-actions, .prediction-history')).toHaveCount(0);
+  await expect(page.locator('.prediction-input, .bottom-bar, .prediction-history')).toHaveCount(0);
   await navigate(page, `${prefix}/games`);
   await expect(page.getByRole('region', { name: '퇴근시간 운영 설정', exact: true })).toContainText('오늘은 쉬어요');
 }
@@ -397,7 +397,7 @@ test('a game switched off under an open screen keeps that screen until the next 
     await expect(closed).toHaveCount(0);
     // The next play is refused, and the closed sign takes over.
     await opener.getByRole('textbox').first().fill('분식집 메뉴');
-    await opener.getByRole('button', { name: /^AI로 단어 \d+개 만들기$/ }).click();
+    await player.getByRole('button', { name: /^AI로 단어 \d+개 만들기$/ }).click();
     await expect(closed).toBeVisible();
     await expect(player.locator('.bingo-page')).toHaveCount(0);
     // Leaving and coming back while it is still off shows the sign at once.

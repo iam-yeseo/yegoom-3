@@ -30,7 +30,7 @@ async function enter(page: Page, first: string, second: string) {
 
 async function nextTurn(page: Page) {
   await page.locator('button.bingo-cell:enabled').first().click();
-  await button(page, /지우기 확정/).click();
+  await button(page, /’ 지우기$/).click();
   await expect(page.getByText('내 차례예요!')).toHaveCount(0);
   await page.clock.setFixedTime(new Date(start + 4_000)); // two preview friends
   await expect(page.getByText('내 차례예요!')).toBeVisible();

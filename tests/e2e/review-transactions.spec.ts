@@ -69,7 +69,7 @@ test('a bingo board prepared by the old viewer cannot seat the new account', asy
   expect(created.status()).toBe(200);
   await page.goto('/#/play/bingo');
   await page.getByRole('button', { name: '랜덤 채우기' }).click();
-  await expect(page.locator('.bingo-count')).toHaveText('25/25');
+  await expect(page.getByRole('gridcell').filter({ hasText: /./ })).toHaveCount(25);
   await page.getByRole('button', { name: /자리 바꾸기/ }).click();
   await page.getByRole('button', { name: /얼음 땡/ }).click();
   const submit = page.getByRole('button', { name: '이 판으로 내기' });
