@@ -50,6 +50,7 @@ import {
 import { rankSummary, standings, type RankingPlayer } from "../ranking";
 import { unreadLabel } from "../../shared/notifications";
 import { NOTICES_PATH } from "./notices-path";
+import { chapters } from "../../shared/season";
 import { art as escapeArt } from "../escape/pictures";
 
 export type HomePlayer = RankingPlayer;
@@ -338,8 +339,8 @@ export function freeThrowTileText(summary: FreeThrowSummary): string {
 const yachtSingleTileText = (isAdmin: boolean) => isAdmin ? "플레이어 리더보드" : `매일 첫 굴림 ${YACHT_RULES.singleGold}G`;
 
 const escapeTile = {
-  id: "escape", name: switchGameName("escape"), icon: "moon", sub: "시즌 1 · 총 10편",
-  image: { src: escapeArt("chest"), tint: "#F6E7CB" },
+  id: "escape", name: switchGameName("escape"), icon: "moon", sub: `시즌 1 · ${chapters.length}편 공개`,
+  image: { src: escapeArt("tile"), tint: "#EEE8FC" },
 } as const;
 
 /** The solo games one per line, for the operator's game list. Same order, names and status lines as the tiles. */

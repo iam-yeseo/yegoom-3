@@ -1,133 +1,138 @@
-import { expect, test, type Page } from '@playwright/test';
-import type { EscapeState } from '../../shared/escape';
+import { expect, test } from '@playwright/test';
+import { button, guestApi, prologue, read, sign, state, talk, visit } from './escape-steps';
 
 // A phone on a poor connection: slow pictures, dropped pictures and a silent server.
 test.use({ serviceWorkers: 'block', hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 test.setTimeout(60_000);
-const api = '/api/escape/public';
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-async function toName(page: Page, name: string) {
-  await button(page, '게임 시작').tap();
-  await button(page, '이야기 건너뛰기').tap();
-  await page.getByRole('textbox').fill(name);
-}
-const save = async (page: Page) => (await (await page.request.get(api)).json()) as EscapeState;
+test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: 'reduce' }));
 
-test('the front page is ready with covers only, and each later file is fetched once', async ({ page }) => {
+test('the front page asks for its cover only, and each later file is fetched once', async ({ page }) => {
   const files: string[] = [];
   page.on('request', request => {
     const url = new URL(request.url());
     if (/^\/(escape\/(art|audio)|fonts)\//.test(url.pathname)) files.push(url.pathname.split('/').pop()! + (url.search ? '?' : ''));
   });
-  const rooms = /^(front|back|gardenFront|gardenBack)\.webp/;
-  // Hold the rooms back: the start button may not wait for them.
+  const map = (name: string) => /^(c1-(map|open|plan|clock|si|min|ye|goi)|courier[1-8])/.test(name);
+  // Hold the map back: the front page and the prologue may not wait for it.
   let release = () => {};
   const held = new Promise<void>(resolve => { release = resolve; });
-  await page.route(url => rooms.test(url.pathname.split('/').pop()!), async route => { await held; await route.continue(); });
+  await page.route(url => url.pathname.endsWith('/c1-map.webp'), async route => { await held; await route.continue(); });
   await page.goto('/escape/');
-  await expect(button(page, '게임 시작')).toBeEnabled();
-  expect(files.filter(name => name.includes('-thumb.webp'))).toHaveLength(10);
-  expect(files.filter(name => /over\.webp|^ep\d/.test(name) && !name.includes('thumb'))).toEqual(['cover.webp?']);
+  await expect(button(page, '빈소 들어가기')).toBeEnabled();
+  await page.waitForLoadState('networkidle');
+  expect(files.filter(name => /cover/.test(name)).sort()).toEqual(['c1-cover-thumb.webp?', 'c1-cover.webp?']);
+  expect(files.filter(map)).toEqual([]);
   expect(files.filter(name => name.endsWith('.mp3?')).length).toBeLessThanOrEqual(2);
   expect(files.filter(name => /woff2/.test(name) && !/^tmoney-\w+-core\./.test(name))).toEqual([]);
-  // Browsing on to another episode asks for its cover, not for its room.
-  await page.getByRole('button', { name: /^EP. 02 / }).tap();
-  await expect(button(page, '게임 시작')).toBeEnabled();
-  expect(files.filter(name => name.startsWith('garden') && !rooms.test(name))).toEqual(['gardenCover-thumb.webp?', 'gardenCover.webp?']);
-  await toName(page, '느린손님');
-  await expect(button(page, '방을 준비하고 있어요…')).toBeDisabled();
-  expect((await save(page)).progress[2]).toBeUndefined();
+
+  await sign(page, '느린손님');
+  await expect(talk(page)).toBeVisible();
+  await read(page);
+  await expect(page.locator('.eg-loading')).toBeVisible();
+  await expect(button(page, '설정 및 나가기')).toBeEnabled();
   release();
-  await button(page, '탐색 시작').tap();
-  await expect(page.locator('.eg-courier')).toBeVisible();
   await expect(page.locator('.eg-loading')).toHaveCount(0);
-  await expect.poll(() => files.filter(name => name === 'gardenBack.webp?').length).toBe(1);
-  await expect.poll(() => files.filter(name => name === 'garden.mp3?').length).toBe(1);
-  expect(files.filter(name => /^(front|back)\./.test(name)).length).toBeLessThanOrEqual(1);
-  for (const name of files.filter(name => name.endsWith('.mp3?'))) expect(files.filter(other => other === name), name).toHaveLength(1);
-  const art = await page.request.get('/escape/art/front.webp');
+  await visit(page, '현관문');
+  for (const name of ['c1-map.webp?', 'c1-open.webp?', 'c1-door.webp?', 'wake.mp3?']) await expect.poll(() => files.filter(f => f === name).length, name).toBe(1);
+  await page.waitForLoadState('networkidle');
+  // Holding a request switches the browser's cache off, so the one picture shared by
+  // the tab, the speaker and the walker is asked for by each of them here.
+  expect(files.filter((name, i) => files.indexOf(name) !== i && name !== 'courier0.webp?')).toEqual([]);
+  const art = await page.request.get('/escape/art/c1-map.webp');
   expect(art.headers()['cache-control']).toBe('public, max-age=2592000');
 });
 
-test('a dropped picture is fetched again, and a lost one can be retried in place', async ({ page }) => {
+test('a dropped picture is fetched again, and a lost map can be retried in place', async ({ page }) => {
   const dropped = new Map<string, number>();
-  let down = true;
+  let down = true, documents = 0;
   await page.route('**/escape/art/*.webp*', async route => {
     const name = new URL(route.request().url()).pathname.split('/').pop()!;
-    if (name === 'courier7.webp' && !dropped.has(name)) { dropped.set(name, 1); return route.abort(); }
-    if (name === 'front.webp' && down) { dropped.set(name, (dropped.get(name) ?? 0) + 1); return route.abort(); }
+    if (name === 'c1-si0.webp' && !dropped.has(name)) { dropped.set(name, 1); return route.abort(); }
+    if (name === 'c1-map.webp' && down) { dropped.set(name, (dropped.get(name) ?? 0) + 1); return route.abort(); }
     return route.continue();
   });
-  let documents = 0;
   page.on('request', request => { if (request.resourceType() === 'document') documents++; });
   await page.goto('/escape/');
-  await expect(button(page, '게임 시작')).toBeEnabled();
-  await toName(page, '끊긴손님');
-  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('그림을 받지 못했어요', { timeout: 15_000 });
-  expect(dropped.get('front.webp')).toBeGreaterThanOrEqual(3);
-  await expect(button(page, '탐색 시작')).toHaveCount(0);
+  await sign(page, '끊긴손님');
+  await expect(talk(page)).toBeVisible();
+  await read(page);
+  const cover = page.locator('.eg-loading');
+  await expect(cover).toContainText('그림을 받지 못했어요', { timeout: 15_000 });
+  expect(dropped.get('c1-map.webp')).toBeGreaterThanOrEqual(3);
+  await expect(page.locator('.hs-mark[aria-label="현관문"]')).toBeDisabled();
   down = false;
-  await button(page, '다시 시도').tap();
-  await button(page, '탐색 시작').tap();
-  await expect(page.locator('.eg-courier')).toBeVisible();
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await cover.getByRole('button', { name: '다시 시도' }).tap();
+  await expect(cover).toHaveCount(0);
+  await visit(page, '현관문');
   expect(documents).toBe(1);
-});
 
-test('a resumed room offers a retry inside the room when its picture is lost', async ({ page }) => {
-  await page.goto('/escape/');
-  await toName(page, '이어손님');
-  await button(page, '탐색 시작').tap();
-  await expect(page.locator('.eg-courier')).toBeVisible();
-  let down = true;
-  await page.route('**/escape/art/front.webp*', route => down ? route.abort() : route.continue());
+  // The same after coming back to a saved game.
+  down = true;
   await page.reload();
   await button(page, '이어하기').tap();
-  const cover = page.locator('.eg-loading');
-  await expect(cover).toBeVisible();
-  await expect(button(page, '접수 책상')).toBeDisabled();
-  await expect(button(page, '설정 및 나가기')).toBeEnabled();
   await expect(cover).toContainText('그림을 받지 못했어요', { timeout: 15_000 });
   down = false;
   await cover.getByRole('button', { name: '다시 시도' }).tap();
   await expect(cover).toHaveCount(0);
-  await button(page, '접수 책상').tap();
-  await expect(page.locator('.eg-saved')).toBeVisible();
+  await visit(page, '신발장');
 });
 
 test('a write nobody answers gives the screen back and resumes the saved game', async ({ page }) => {
   await page.goto('/escape/');
-  await toName(page, '멈춘손님');
   let silent = true;
   // The server receives the write, but its answer never reaches the phone.
-  await page.route('**' + api + '*', async route => {
+  await page.route('**' + guestApi, async route => {
     if (!silent || route.request().method() !== 'POST') return route.continue();
     await route.fetch();
   });
-  await button(page, '탐색 시작').tap();
-  const dialog = page.getByRole('dialog');
-  await expect(button(page, '닫기')).toBeDisabled();
-  await expect(dialog.getByRole('alert')).toContainText('저장 여부를 확인할 수 없어요', { timeout: 16_000 });
-  await expect(button(page, '닫기')).toBeEnabled();
+  await sign(page, '멈춘손님');
+  await expect(talk(page)).toBeVisible();
+  await button(page, '이야기 건너뛰기').tap();
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('저장 여부를 확인할 수 없어요', { timeout: 16_000 });
   silent = false;
-  await button(page, '다시 불러오기').tap();
-  await expect(button(page, '이어하기')).toBeVisible();
+  await alert.getByRole('button', { name: '다시 불러오기' }).tap();
+  // The start did go through, so the front page offers to go on.
   await button(page, '이어하기').tap();
   await expect(page.locator('.eg-courier')).toBeVisible();
-  expect((await save(page)).run?.name).toBe('멈춘손님');
+  expect((await state(page, guestApi)).run?.name).toBe('멈춘손님');
+
+  // The same in the middle of a game: what was found is still there afterwards.
+  silent = true;
+  await visit(page, '현관문');
+  await expect(alert).toContainText('저장 여부를 확인할 수 없어요', { timeout: 16_000 });
+  silent = false;
+  await alert.getByRole('button', { name: '다시 불러오기' }).tap();
+  await expect(alert).toHaveCount(0);
+  await expect(page.locator('.eg-objective')).toContainText('벽시계');
+  expect((await state(page, guestApi)).run?.known).toEqual(['A']);
+});
+
+test('a start that never reached the server returns to the front page, and works the second time', async ({ page }) => {
+  await page.goto('/escape/');
+  await page.route('**' + guestApi, route => route.request().method() === 'POST' ? route.abort() : route.continue());
+  await sign(page, '두번손님');
+  await expect(talk(page)).toBeVisible();
+  await button(page, '이야기 건너뛰기').tap();
+  await page.getByRole('alert').getByRole('button', { name: '다시 불러오기' }).tap();
+  await expect(button(page, '빈소 들어가기')).toBeEnabled();
+  await page.unroute('**' + guestApi);
+  await sign(page, '두번손님');
+  await prologue(page);
+  expect((await state(page, guestApi)).run?.name).toBe('두번손님');
 });
 
 test('invented guest cookies cannot start a game', async ({ request, baseURL }) => {
-  const start = (cookie: string) => request.post(api, {
+  const start = (cookie: string) => request.post(guestApi, {
     headers: { Origin: new URL(baseURL!).origin, Cookie: cookie },
-    data: { type: 'start', season: 1, name: '가짜손님', id: null, revision: 0 },
+    data: { type: 'start', name: '가짜손님', id: null, revision: 0 },
   });
   for (const value of ['a'.repeat(64), 'a'.repeat(64) + '.' + 'b'.repeat(64)]) {
     const response = await start('escape_guest=' + value);
     expect(response.status()).toBe(409);
     expect(await response.json()).toMatchObject({ error: { code: 'NO_GUEST' } });
   }
-  const lobby = await request.get(api);
+  const lobby = await request.get(guestApi);
   const cookie = lobby.headers()['set-cookie'].split(';')[0]!;
   expect(cookie).toMatch(/^escape_guest=[a-f0-9]{64}\.[a-f0-9]{64}$/);
   expect((await start(cookie)).status()).toBe(200);

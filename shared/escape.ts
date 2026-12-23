@@ -1,43 +1,28 @@
-/** Both entry points share episode IDs. Only the server chooses the cast and judges answers. */
-export const episodes = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
-export type Episode = typeof episodes[number];
-export type Adventure = 2 | 3 | 4;
-export type Original = 1 | Adventure;
-export const chapterNumber = (id: Episode) => String(id).padStart(2,'0');
-export const grades = ['아주 쉬움','쉬움','보통','어려움','아주 어려움'] as const;
-export const grade = (id: Episode) => Math.floor((id-1)/2);
-export type Workshop = {
-  seed: number;
-  completed: string[];
-  tips: Record<string, { lines: string[]; demo?: number[] }>;
-};
+import type { Line } from './case';
+import type { Episode } from './season';
+
+/** Both entry points share episode ids. Only the server chooses the cast and judges answers. */
 export type Progress = Partial<Record<Episode, { active: boolean; best: number | null }>>;
 export const HINT_MS = 30_000;
-export const phases = ['chest', 'gate', 'press', 'clock', 'stamp', 'exit', 'done'] as const;
-export type Phase = typeof phases[number];
-export const finalClueAvailable = (episode: Episode, phase: Phase) =>
-  phase === 'exit' || phase === 'done' || (episode === 1 && phase === 'stamp');
-export type Clue = 'desk' | 'post' | 'slip' | 'parcels' | 'atlas' | 'plane' | 'scope';
 export type Names = [string, string, string];
 export interface EscapeRun {
-  workshop?: Workshop;
   id: string;
   revision: number;
   started: number;
   finished: number | null;
-  phase: Phase;
-  found: Clue[];
-  hints: number;
-  tips: string[];
   name: string;
+  hints: number;
+  /** Chooses the puzzle layouts of this attempt. */
+  seed: number;
+  /** What has been found out so far: ids from `facts` in shared/case.ts. */
+  known: string[];
+  tips: Record<string, { lines: string[]; demo?: number[] }>;
 }
 export type EscapeAction =
-  | { type: 'start'; name?: string; season?: 1 }
+  | { type: 'start'; name?: string }
   | { type: 'operate'; station: string; moves: number[] }
   | { type: 'advice'; station: string }
-  | { type: 'find'; clue: Clue }
-  | { type: 'hint' }
-  | { type: 'solve'; answer: string };
+  | { type: 'show'; who: string; item: string };
 export interface EscapeScore {
   name: string;
   ms: number;
@@ -45,15 +30,18 @@ export interface EscapeScore {
   mine: boolean;
 }
 export interface EscapeState {
-  /** Highest episode available to this arcade account. Absent for free selection and admin browsing. */
-  unlockedThrough?: Episode;
   progress: Progress;
   now: number;
   names: Names;
   run: EscapeRun | null;
   top: EscapeScore[];
   best: { ms: number; rank: number } | null;
-  canPlay: boolean;
+  /** False for an operator, whose clears never take a place on the board. */
+  ranked: boolean;
+  /** Scenes this run has earned, by fact id. */
+  pages: Record<string, Line[]>;
+  /** What was said back to an action that changed nothing. */
+  reply?: Line[];
 }
 export const elapsed = (run: EscapeRun, now: number) => Math.max(0, (run.finished ?? now) - run.started);
 export const score = (run: EscapeRun, now: number) => elapsed(run, now) + run.hints * HINT_MS;

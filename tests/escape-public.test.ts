@@ -4,11 +4,10 @@ import type { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import type { EscapeState } from '../shared/escape';
-import { scenes } from '../shared/season';
 import { GUEST_START_LIMIT } from '../worker/escape-guest';
 
 // The guest page's API as deployed: the real Worker with its cookie-signing secret.
-const ORIGIN = 'https://example.test', PATH = '/api/escape/public';
+const ORIGIN = 'https://example.test', PATH = '/api/escape/public?episode=101';
 let instance: Miniflare;
 let db: Awaited<ReturnType<Miniflare['getD1Database']>>;
 
@@ -33,7 +32,7 @@ const call = (cookie: string, body?: object, ip = '198.51.100.1') => instance.di
   body: body && JSON.stringify(body),
 });
 const newCookie = async () => (await call('')).headers.get('set-cookie')!.split(';')[0]!;
-const start = { type: 'start', season: 1, id: null, revision: 0, name: '손님' };
+const start = { type: 'start', id: null, revision: 0, name: '손님' };
 
 it('plays with a signed cookie and refuses an invented one', async () => {
   const lobby = await call('');
@@ -44,7 +43,7 @@ it('plays with a signed cookie and refuses an invented one', async () => {
     expect(refused.status).toBe(409);
     expect(await refused.json()).toMatchObject({ error: { code: 'NO_GUEST' } });
   }
-  expect(await db.prepare('SELECT COUNT(*) AS n FROM escape_runs').first('n')).toBe(0);
+  expect(await db.prepare('SELECT COUNT(*) AS n FROM escape_episode_runs').first('n')).toBe(0);
   const started = await call(cookie, start);
   expect(started.status).toBe(200);
   expect(started.headers.get('set-cookie')).toBeNull();
@@ -63,5 +62,5 @@ it('answers 429 after too many new games from one network, without stopping game
   expect(refused.status).toBe(429);
   expect(await refused.json()).toMatchObject({ error: { code: 'TOO_MANY_STARTS' } });
   expect((await call(next, start, '198.51.100.3')).status).toBe(200);
-  expect((await call(cookie, { type: 'operate', station: scenes[1][0]!.id, moves: [], id: run!.id, revision: run!.revision }, ip)).status).toBe(200);
+  expect((await call(cookie, { type: 'operate', station: 'A', moves: [], id: run!.id, revision: run!.revision }, ip)).status).toBe(200);
 });

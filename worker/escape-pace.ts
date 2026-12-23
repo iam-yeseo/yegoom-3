@@ -1,12 +1,7 @@
-import type { Episode, EscapeRun } from '../shared/escape';
-import { scenes } from '../shared/season';
+import type { Episode } from '../shared/season';
 
-const READ_MS = 1_000, DEVICE_MS = 4_000, FIRST_RELEASE_MS = 15_000;
-
-/** The least time a person needs to clear an episode: walk to every object, open it,
- * and work each device by hand. Kept well under a fast human, because its only job is
- * to keep scripts that answer in milliseconds off the ranking. */
-export function shortestClear(episode: Episode, run: EscapeRun): number {
-  if (!run.workshop) return FIRST_RELEASE_MS;
-  return scenes[episode].reduce((ms, site) => ms + (site.kind === 'note' || site.kind === 'door' ? READ_MS : DEVICE_MS), 0);
-}
+/** The least time a person needs to clear an episode: walking to everything without reading a word.
+ * Kept well under a fast human, because its only job is to keep scripts that answer in
+ * milliseconds off the ranking. */
+const SHORTEST: Record<Episode, number> = { 101: 30_000 };
+export const shortestClear = (episode: Episode) => SHORTEST[episode];

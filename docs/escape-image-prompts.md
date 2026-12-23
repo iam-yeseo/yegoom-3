@@ -1,5 +1,7 @@
 # 방탈출 시즌 1 그림과 소리
 
+> **지금 게임이 쓰는 것은 아래 '새 시즌 1 — 1편 그림과 소리'부터다.** 그 앞의 절들은 2026-12-23에 게임에서 내린 지난 시즌(모루의 여행 열 편)의 생성 기록이다. 그 파일은 저장소에서 지웠고 깃 기록(`9e2c276` 이전)에 남아 있다. 지난 시즌에서 계속 쓰는 파일은 그림 `courier0~8`·`bag`·`cup`·`gear`·`hint`·`journal`·`lock`·`look`·`radio`·`star`·`time`, 소리 `step`·`tap`·`turn`·`paper`·`unlock`·`door`·`pickup`·`oops`·`clear`·`clack`·`glint`다.
+
 2026-12-21 KST에 방탈출용으로 직접 생성했다. 그림은 내장 이미지 생성 도구를, 효과음과 배경 루프는 ElevenLabs Sound Effects v2를 사용했다. 앱은 변환한 파일을 자체 제공한다. 런타임 키나 외부 미디어 주소는 필요 없다.
 
 ## 1편과 공통 그림
@@ -82,9 +84,48 @@ ElevenLabs 프로젝트 `sbsWKWajhCVk5913ZrVz`에서 생성한 음원 중 아래
 | slide.mp3 | `Rh7rdJ7Fk6na6vdQPKrm` | 밀고 옮기기 | 0.84 |
 | glint.mp3 | `GOL8TBmciLw6TyVZWlQZ` | 빛과 장치 완성 | 1.36 |
 
+## 새 시즌 1 시안 (2026-12-23 KST, 게임에는 쓰지 않음)
+
+기획서 `docs/plan-escape-season1.md`의 1편 지도와 인물 시안이다. 파일은 `docs/escape-concept/`에 있고 앱이 읽지 않는다. Magnific 무료 생성(자동 모델, 1k)으로 만들어 유료 크레딧은 쓰지 않았다. 프롬프트에 실제 이름과 게임 이름은 넣지 않았다.
+
+- `ep01-blockout.png`는 직접 그린 25×20칸 평면도 뼈대다. 이 그림을 첫 번째, `front.webp`를 두 번째, 배달부 원화를 세 번째 참고 이미지로 넣었다.
+- `ep01-map.webp` 1280×960. 핵심 지시: "Turn the first image (a flat-colour floor plan block-out) into a finished top-down RPG game map. Keep its layout exactly … Camera: classic 16-bit RPG map view, orthographic, looking down with the back walls of each room visible as upright wall faces, no perspective convergence. Art style from the second image: cozy handcrafted 3D clay toy … Outside the rooms: plain solid dark dusty-plum colour … No people, no text, no letters, no numbers."
+- 첫 결과에는 사무실 출입구가 없고 벽시계에 바늘이 있었다. 그 두 곳과 신발장만 고치라고 다시 요청한 뒤, 달라진 네 구역만 첫 그림에 부드럽게 이어 붙였다. 다시 그린 그림을 통째로 쓰면 식탁과 영정이 사라지니 주의한다.
+- `rabbit.webp` `cat.webp` `raccoon.webp` `crane.webp`는 배달부 원화를 참고해 한 장에 넷을 세우고, 배경을 지운 뒤 나눴다. 두루미의 빨간 모자는 붉은 정수리를 잘못 그린 것인데 의전실 제모처럼 보여 그대로 뒀다.
+- `ep01-map.json`은 이 지도에서 걸을 수 있는 곳과 가구 앞뒤를 그림의 픽셀로 적은 좌표다. 그림을 바꾸면 함께 고친다.
+
+## 새 시즌 1 — 1편 그림과 소리 (2026-12-23 KST)
+
+위 시안 대신 게임에 넣은 그림이다. 사용자가 "기존 예굼방 톤에 맞추라"고 해서 캐릭터·지도·표지를 모두 다시 만들었다. ElevenLabs의 이미지 모델 `gpt-image-2.5-sunburst`(flow `fhqcQlDSHL3qib3hs1Kp`)에 지금 게임의 배달부 원화와 표지, 방 원화를 참고 이미지로 넣었다. 프롬프트에 실제 이름과 게임 이름은 넣지 않았다. 약 4,000크레딧을 썼다.
+
+| 파일(`public/escape/art`) | 생성 ID | 내용 |
+| --- | --- | --- |
+| `c1-ye`·`c1-si`·`c1-min`·`c1-goi` `0~2` | `AlsPc7OriePe9gnE0iVD` | 토끼·고양이·우파루파·두루미. 보통·당황·활짝 |
+| `c1-map` `c1-plan` | `IpR84TWXyBtXhOVVmqKi` | 2048×1536 평면도, 가방의 약도 |
+| `c1-portrait` `c1-book` `c1-radio` `c1-awards` | `ZcGP5ruxBJymGpw77tRP` | 가까이 보기 A |
+| `c1-soup` `c1-sofa` `c1-stairs` `c1-clock` | `NaOMYOfN0lYq4c6xqaox` | 가까이 보기 B. 시계는 바늘이 없고 게임이 그린다 |
+| `c1-fuse` `c1-door` `c1-letter` | `HYXFd8tDS7b1Nv9z2TWv` | 가까이 보기 C |
+| `c1-shoes` | `LgQPRuHPcQJp3yYW4kRp` | 신발장. 지도와 같은 신발이 되게 다시 만들었다 |
+| `c1-i-*` | `Aw14Vuaq7dTcVdstTwWs`, 장화 `lDzVey4UM6lHnJnUNJEm` | 가방 물건 |
+| `c1-cover` `c1-cover-thumb` | `T2HZsfF8fvKYqb2BWAOE` | 표지 |
+| `c1-open` `c1-butler` `c1-flee` `c1-cellar` | `Z3gpmJQJ2iDFmJTSlzSl` | 도입, 두루미 등장, 계단, 결말 |
+| `tile` | 새로 만들지 않음 | 홈 화면 타일. `c1-portrait`에서 영정 부분을 잘라 210px로 줄였다 |
+
+- 여러 장을 한 그림에 칸으로 나눠 만든 뒤 잘랐다. 인물과 물건은 투명 배경으로 받았다.
+- 지도를 바꾸면 `src/escape/house/ep01.ts`의 좌표를 함께 고친다. `tests/escape-case.test.ts`가 모든 자리까지 걸어갈 수 있는지 검사한다.
+
+소리는 Sound Effects(`eleven_text_to_sound_v3`)로 만들고 FFmpeg로 음량을 맞췄다.
+
+| 파일(`public/escape/audio`) | 생성 ID | 용도 |
+| --- | --- | --- |
+| `wake.mp3` | `p0Jv37Dfbt02i3JUtXUX` | 빈소 배경음, 18초 반복 |
+| `chime.mp3` | `1EnpoBoSZtreDtjqH21H` | 안내 방송 신호음 |
+| `heels.mp3` | `XoS2Zef5rAhVrXO0GNEF` | 고이 실장의 구두 소리 |
+| `blip.mp3` | `y72TL5eJBbgBEcBay4KI` | 대사가 찍히는 소리. 인물마다 높이를 바꾼다 |
+
 ## 적용
 
-- `migrations/0061_escape.sql`은 진행 상태와 개인 최고 기록을 위한 테이블을 추가한다. `0062_escape_episodes.sql`은 2편 이후의 테이블을 추가한다. 5~10편을 위해 추가할 스키마는 없다. 1편은 기존 경로와 테이블을 그대로 사용하며 이후 편만 `?episode=2`처럼 구분한다. 아케이드 코드 배포 전에 두 마이그레이션을 적용한다. 독립 공개판은 별도의 DB에 `drizzle/0000_pilot.sql`, `drizzle/0001_episodes.sql`을 사용한다.
+- 저장은 `escape_episode_runs`·`escape_episode_bests`(`migrations/0062_escape_episodes.sql`)에 101번부터 한다. 새 편을 더해도 DB는 바꾸지 않는다. `0061_escape.sql`의 표는 지난 시즌 1편 것이라 새로 쓰지 않는다.
 - 로그인한 플레이어는 `/#/play/escape`에서 시작한다. 아케이드는 계정 ID, 공개 페이지 `/escape/`는 익명 쿠키로 구분한다. 게스트 닉네임은 공개 랭킹에만 표시한다. 쿠키를 지우거나 브라우저를 바꾸면 이전 게스트 기록과 연결되지 않는다.
-- 처음 열린 힌트마다 30초를 가산한다. 시계는 탐색 시작부터 마지막 정답까지 서버 시각으로 계산한다. 다른 편으로 이동해도 시계가 멈추지 않는다. 편마다 가장 빠른 기록을 남기고 동점이면 먼저 완주한 순서로 정렬한다. 30일간 갱신되지 않은 진행 상태만 정리하고 최고 기록은 유지한다.
-- `npm test -- tests/escape.test.ts`로 기록 계산, 동시 요청, 운영 중지 동작을 검사한다. `npm run build` 후 `npm run test:e2e -- tests/e2e/mystery-server.spec.ts`로 이전 저장 기록의 완주를 검사한다. `npm run test:e2e -- tests/e2e/escape-season.spec.ts`로 새 열 편과 조작을 검사한다. 장치를 수정했다면 `node scripts/generate-escape-demos.mjs`로 풀이 시범을 갱신한다.
+- 처음 열린 힌트마다 30초를 가산한다. 시계는 시작부터 마지막 행동까지 서버 시각으로 계산하고, 나가 있어도 멈추지 않는다. 편마다 가장 빠른 기록을 남기고 동점이면 먼저 완주한 순서로 정렬한다. 30일간 갱신되지 않은 진행 상태만 정리하고 최고 기록은 유지한다.
+- 검사: `npm test -- tests/escape.test.ts tests/escape-case.test.ts tests/escape-public.test.ts`, `npm run build` 후 `npm run test:e2e -- tests/e2e/escape-server.spec.ts tests/e2e/escape-loading.spec.ts tests/e2e/escape-phone.spec.ts`.
