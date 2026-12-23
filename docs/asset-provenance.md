@@ -344,7 +344,7 @@ sh scripts/prepare-mystery-s3.sh ../generated_images/mystery-s3
 
 ## 방탈출 새 시즌 1 (2026-12-23)
 
-1편 〈고인 오셨어요?〉의 그림 `public/escape/art/c1-*.webp`와 소리 `wake`·`chime`·`heels`·`blip`은 ElevenLabs로 직접 생성했다. 홈 타일 `tile.webp`는 `c1-portrait.webp`를 자른 것이다. 2편 〈안치실에서는 조용히〉의 그림 `c2-*.webp`와 소리 `cold`·`phone`·`belt`·`drawer`도 같은 방법으로 직접 생성했다. 3편 〈유품 정리 중입니다〉의 그림 `c3-*.webp`와 소리 `live`·`quack`·`sold`·`bell`, 편을 열 때 나오는 문 그림 `c1-gate`·`c2-gate`·`c3-gate`도 마찬가지다. 배달부 모루와 아이콘 열 개, 효과음 열한 개는 지난 시즌에 직접 생성한 것을 이어 쓴다. [생성 기록](escape-image-prompts.md)에 파일별 출처가 있다.
+1편 〈고인 오셨어요?〉의 그림 `public/escape/art/c1-*.webp`와 소리 `wake`·`chime`·`heels`·`blip`은 ElevenLabs로 직접 생성했다. 홈 타일 `tile.webp`는 `c1-portrait.webp`를 자른 것이다. 2편 〈안치실에서는 조용히〉의 그림 `c2-*.webp`와 소리 `cold`·`phone`·`belt`·`drawer`도 같은 방법으로 직접 생성했다. 3편 〈유품 정리 중입니다〉의 그림 `c3-*.webp`와 소리 `live`·`quack`·`sold`·`bell`, 편을 열 때 나오는 문 그림 `c1-gate`·`c2-gate`·`c3-gate`도 마찬가지다. 4~10편의 그림 `c4-*.webp`~`c10-*.webp`와 `crate`, 소리 `civil`·`rest`·`line`·`stacks`·`model`·`office`·`dawn`과 효과음 열두 개도 직접 생성했다([4~10편 생성 기록](escape-image-prompts-ep04-10.md)). `c10-portrait.webp`는 1편 지도와 10편 그림을 직접 합성한 것이다. 배달부 모루와 아이콘 열 개, 효과음 열한 개는 지난 시즌에 직접 생성한 것을 이어 쓴다. [생성 기록](escape-image-prompts.md)에 파일별 출처가 있다.
 
 ## 방탈출 시즌 1 EP.01~10 (2026-12-21)
 
