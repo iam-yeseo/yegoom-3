@@ -16,6 +16,43 @@ const pictures = typeof document !== "undefined" && "startViewTransition" in doc
 export const covering = () => pictures && !reduced();
 export const passing = () => document.documentElement.dataset.passage;
 
+const CONTROLS = "button, a, input, textarea, select, label, summary, [role=button]";
+/** While the pictures move, the browser gives every press to the page's root
+ * instead of the control on show under the finger. Such a press ends the
+ * passage and reaches that control: what is seen is what is pressed. */
+function pressThrough(passage: ViewTransition, how: "rise" | "drop") {
+  const root = document.documentElement;
+  const moved = (picture: "old" | "new") => new DOMMatrix(getComputedStyle(root, `::view-transition-${picture}(root)`).transform).f;
+  const press = (down: PointerEvent) => {
+    if (down.target !== root || !down.isPrimary || down.button) return;
+    // On the old screen: that one is on its way out.
+    const y = how === "rise" ? down.clientY - moved("new") : down.clientY < moved("old") ? down.clientY : -1;
+    if (y < 0) return;
+    passage.skipTransition();
+    const control = document.elementFromPoint(down.clientX, y)?.closest<HTMLElement>(CONTROLS);
+    if (!control) return;
+    const over = new AbortController(), { signal } = over;
+    const mine = (event: PointerEvent) => event.pointerId === down.pointerId;
+    window.addEventListener("pointercancel", event => { if (mine(event)) over.abort(); }, { signal });
+    window.addEventListener("pointerup", event => {
+      if (!mine(event)) return;
+      over.abort();
+      if (Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) > 10) return;
+      // The browser may still send a click of its own for this press: one is enough.
+      const next = new AbortController();
+      const stop = () => next.abort();
+      window.addEventListener("click", own => { if (own.isTrusted) { own.stopPropagation(); own.preventDefault(); stop(); } }, { capture: true, signal: next.signal });
+      window.addEventListener("pointerdown", stop, { capture: true, signal: next.signal });
+      setTimeout(stop, 400);
+      if (control.matches("input, textarea, select")) control.focus();
+      control.click();
+    }, { capture: true, signal });
+  };
+  passage.ready.then(() => window.addEventListener("pointerdown", press, true), () => {});
+  const done = () => window.removeEventListener("pointerdown", press, true);
+  passage.finished.then(done, done);
+}
+
 let latest: ViewTransition | null = null;
 /** Draws the next screen. `change` has been called by the time of the next frame. */
 export function passTo({ how }: Passage, change: () => void) {
@@ -24,8 +61,8 @@ export function passTo({ how }: Passage, change: () => void) {
   const passage = document.startViewTransition(() => flushSync(change));
   latest = passage;
   root.dataset.passage = how;
-  // Interrupted by the next change, or not possible after all: the screen is there either way.
-  passage.ready.catch(() => {});
+  // Also takes an interruption by the next change, or a passage that is not possible after all: the screen is there either way.
+  pressThrough(passage, how);
   const over = () => { if (latest === passage) { latest = null; delete root.dataset.passage; } };
   passage.finished.then(over, over);
 }

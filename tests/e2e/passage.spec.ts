@@ -61,6 +61,55 @@ test('a deeper screen rises over the old one and goes back down, with its bars s
   expect(Math.max(...turning.map(frame => frame.parts))).toBeGreaterThan(2);
 });
 
+/** Stops the moving picture part of the way; answers how far down it stands. */
+const halfway = (page: Page, how: 'rise' | 'drop', time: number) => page.evaluate(async ([name, at]) => {
+  for (;;) {
+    const moving = document.getAnimations().find(animation => (animation as CSSAnimation).animationName === name);
+    if (moving) {
+      moving.pause();
+      moving.currentTime = Number(at);
+      const picture = name === 'passage-rise' ? 'new' : 'old';
+      return new DOMMatrix(getComputedStyle(document.documentElement, `::view-transition-${picture}(root)`).transform).f;
+    }
+    await new Promise(requestAnimationFrame);
+  }
+}, [`passage-${how}`, time] as const);
+
+test('a press while one screen covers another reaches what is on show under the finger', async ({ page }) => {
+  const html = page.locator('html');
+  await page.goto('/#/preview/shop');
+  await expect(page.locator('.shop-item').first()).toBeVisible();
+  const card = (await page.locator('.shop-item').first().boundingBox())!;
+  await page.locator('.shop-item').nth(2).click();
+  await expect(page).toHaveURL(/#\/preview\/shop\/slot$/);
+  const lift = await halfway(page, 'rise', 90);
+  expect(lift).toBeGreaterThan(80);
+  // The old screen still shows above the new one, but it is on its way out.
+  await page.mouse.click(card.x + 40, lift - 20);
+  await expect(html).toHaveAttribute('data-passage', 'rise');
+  await expect(page).toHaveURL(/#\/preview\/shop\/slot$/);
+  const back = (await page.getByRole('button', { name: '뒤로 가기' }).boundingBox())!;
+  const arrow = { x: back.x + back.width / 2, y: back.y + back.height / 2 + lift };
+  // A finger that slides away presses nothing; the screen is simply there at once.
+  await page.mouse.move(arrow.x, arrow.y);
+  await page.mouse.down();
+  await expect(html).not.toHaveAttribute('data-passage');
+  await page.mouse.move(arrow.x + 40, arrow.y);
+  await page.mouse.up();
+  await expect(page).toHaveURL(/#\/preview\/shop\/slot$/);
+  await page.getByRole('button', { name: '뒤로 가기' }).click();
+  await expect(page).toHaveURL(/#\/preview\/shop$/);
+  // Going down, the old screen uncovers the list from the top.
+  const edge = await halfway(page, 'drop', 200);
+  expect(edge).toBeGreaterThan(card.y + 20);
+  await page.mouse.click(card.x + 40, card.y + 10);
+  await expect(page).toHaveURL(/#\/preview\/shop\/lotto$/);
+  await halfway(page, 'rise', 90).then(async top => page.mouse.click(arrow.x, back.y + back.height / 2 + top));
+  await expect(page).toHaveURL(/#\/preview\/shop$/);
+  await expect(page.locator('.shop-item').first()).toBeVisible();
+  await expect(html).not.toHaveAttribute('data-passage');
+});
+
 test('two moves at once end on the last screen, each at its own place', async ({ page }) => {
   await page.goto('/#/preview/ranking');
   await expect(page.locator('.podium')).toBeVisible();
