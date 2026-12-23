@@ -17,6 +17,26 @@
 
 ---
 
+## 2026-12-23 13:30 KST · Claude · claude/determined-planck-jj5pgg
+
+**바뀐 것**
+
+- 사용자가 2편 공개를 요청해 [PR #96](https://github.com/iam-yeseo/yegoom-3/pull/96)을 열었다("2편 PR하고 머지"). 검사가 통과하면 머지한다.
+- **3편 〈유품 정리 중입니다〉 이야기 초안**을 `docs/plan-escape-season1.md` 7절에 다시 썼다. **사용자 확인 전이다.** 긴 물물교환 대신, 모루의 집이 새벽 방송에서 팔리고 모루가 마지막 상품이 되는 이야기다. 새 인물 다담아 반장, 다락 메모, 복선표, 4편으로 이어지는 숫자(시원 잔액 2만 7천 원)를 함께 적었다.
+- `docs/escape-concept/verify.py`에 3편 퍼즐(볼 속 물건, 맞바꿀 물건, 빌린 물건의 주인)을 더했다.
+- 사용자 요청으로 **방탈출에 들어갈 때 움직임이 없는 원인**을 찾아 같은 절의 "3편과 함께 고칠 것"에 적었다. `EscapeGame.tsx`가 `createPortal`로 `body`에 그려져 `App.tsx`의 `useScreenTransition`을 받지 못한다. 코드는 아직 고치지 않았다.
+- 사용자가 보는 비공개 기획 페이지(움직임 견본 포함): https://claude.ai/artifact/7QuMuxwpqPqaVP5HqwhRUD
+
+**확인**
+
+- `python3 docs/escape-concept/verify.py` 통과(3편은 답이 하나씩). 게임 코드는 바뀌지 않아 단위 테스트와 E2E는 돌리지 않았다.
+- 기획 페이지는 1200px와 390px 폭에서 눈으로 보고, 별점 경매와 들어가는 움직임을 눌러 확인했다.
+
+**남은 일·주의**
+
+- 3편은 사용자가 이야기를 확정한 뒤에 만든다. 정할 것 세 가지는 기획서 3편 절 끝에 있다.
+- 들어가는 움직임은 3편을 적용할 때 함께 넣는다.
+
 ## 2026-12-23 13:09 KST · Claude · claude/determined-planck-jj5pgg
 
 **바뀐 것**
