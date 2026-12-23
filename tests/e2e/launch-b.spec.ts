@@ -183,6 +183,8 @@ test('real profile crop respects EXIF, shares nickname and photo, and deletes ba
   await openEditor(page); await page.getByLabel('닉네임', { exact: true }).fill('  해피민  ');
   await page.getByRole('button', { name: '닉네임 저장', exact: true }).click();
   await expect(page.locator('.profile-summary h1')).toHaveText('해피민님');
+  // The name changes a moment before the sheet closes.
+  await expect(page.getByRole('dialog', { name: '프로필 사진과 닉네임', exact: true })).toHaveCount(0);
   await openEditor(page); await expect(page.getByLabel('닉네임', { exact: true })).toHaveValue('해피민');
   expect((await snapshot(page)).user.username).toBe('min');
   const dialog = await beginCrop(page);
@@ -261,6 +263,8 @@ test('preview profile supports drag, pinch and keyboard zoom without API calls a
       await openEditor(page); await page.getByLabel('닉네임', { exact: true }).fill('사진예서');
       await page.getByRole('button', { name: '닉네임 저장', exact: true }).click();
       await expect(page.locator('.profile-summary h1')).toHaveText('사진예서님');
+      // The name changes a moment before the sheet closes.
+      await expect(page.getByRole('dialog', { name: '프로필 사진과 닉네임', exact: true })).toHaveCount(0);
       await openEditor(page); await expect(page.getByLabel('닉네임', { exact: true })).toHaveValue('사진예서');
       const dialog = await beginCrop(page); const canvas = dialog.locator('canvas'); const range = dialog.getByRole('slider', { name: '확대 정도' });
       const original = await canvas.evaluate((node: HTMLCanvasElement) => node.toDataURL());
