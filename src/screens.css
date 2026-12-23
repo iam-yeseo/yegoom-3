@@ -6,12 +6,7 @@
 .color-picker-sheet button:focus-visible, .color-picker-sheet input:focus-visible, .color-picker-sv:focus-visible {
   outline: 3px solid #b9a3f0; outline-offset: 3px;
 }
-.color-picker-dialog {
-  position: fixed; inset: auto 0 0; width: min(100%, var(--app-width)); max-width: 100%; max-height: calc(100% - 20px);
-  margin: 0 auto; padding: 0; border: 0; border-radius: 28px 28px 0 0; overflow-y: auto; color: var(--text); background: transparent;
-}
-.color-picker-dialog::backdrop { background: rgba(58,51,64,.28); }
-.color-picker-sheet { display: flex; flex-direction: column; gap: 18px; padding: 20px 24px calc(24px + env(safe-area-inset-bottom)); background: var(--cream); }
+.color-picker-sheet { display: flex; flex-direction: column; gap: 18px; padding: 20px 22px 24px; }
 .color-picker-heading { display: flex; align-items: center; justify-content: space-between; }
 .color-picker-heading h2 { font-size: var(--fs-sheet-title); font-weight: 800; }
 .color-picker-heading button { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: #f6f1eb; color: var(--muted); }
@@ -37,19 +32,20 @@
 .color-picker-hex label { font-size: 12px; font-weight: 800; color: var(--faint); }
 .color-picker-hex input { min-width: 0; width: 100%; border: 0; background: none; color: var(--text); font: inherit; font-weight: 700; text-align: right; }
 .color-picker-hex input[aria-invalid="true"] { color: var(--coral); }
-.color-picker-swatches { display: flex; gap: 14px; align-items: center; min-height: 34px; }
+.color-picker-swatches { display: flex; gap: clamp(8px, calc(20% - 40.8px), 14px); align-items: center; min-height: 34px; }
 .color-picker-swatches button { width: 34px; height: 34px; flex: none; border-radius: 50%; }
 .color-picker-swatches button[aria-pressed="true"] { box-shadow: 0 0 0 3px #fff9ee, 0 0 0 5px var(--swatch-color); }
 .color-picker-recents { display: flex; flex-direction: column; gap: 12px; }
 .color-picker-recents > span { color: var(--muted); font-size: 13px; font-weight: 700; }
 
-/* The tab bar floats: a white capsule 20px from the sides and the bottom. On a
-   phone with a home indicator it sits just above the indicator, still 20px up. */
+/* The tab bar floats: a white capsule as far from the sides as the cards. On a
+   phone with a home indicator it sits just above the indicator. */
 .app-shell {
-  --tabbar-bottom: max(20px, calc(env(safe-area-inset-bottom) - 14px));
+  --tabbar-height: 58px;
+  --tabbar-bottom: max(14px, calc(env(safe-area-inset-bottom) - 18px));
 }
 .app-shell.with-tabs {
-  padding-bottom: calc(62px + var(--tabbar-bottom));
+  padding-bottom: calc(var(--tabbar-height) + var(--tabbar-bottom));
 }
 .tabbar {
   position: fixed;
@@ -60,21 +56,38 @@
   left: 0;
   right: 0;
   margin: 0 auto;
-  width: calc(min(100%, var(--app-width)) - 40px);
-  height: 62px;
+  width: calc(min(100%, var(--app-width)) - 32px);
+  height: var(--tabbar-height);
   padding: 3px;
   border: 1px solid #f3eee8;
   border-radius: 999px;
   background: #fff;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
+  /* A finger drawn along the bar chooses a tab; up and down still scrolls. */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
 }
+/* The capsule behind the chosen tab. TabBar slides it, and it follows the finger. */
+.tabbar-pill {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / 5);
+  border-radius: 999px;
+  background: #f3eee8;
+  transition: scale var(--dur-m) var(--ease-spring);
+}
+.tabbar[data-held] .tabbar-pill { scale: 1.06 1.1; }
 .tabbar button {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   padding: 0 0 2px;
   border-radius: 999px;
   background: none;
@@ -83,11 +96,14 @@
   font-weight: 500;
   line-height: 13px;
 }
+.tabbar button svg { transition: scale var(--dur-m) var(--ease-spring); }
+.tabbar button[data-under] svg { scale: 1.14; }
 .tabbar button.on {
-  background: #f3eee8;
   color: #b5432f;
   font-weight: 800;
 }
+.tabbar[data-dragged] button { color: #6b6272; }
+.tabbar[data-dragged] button[data-under] { color: #b5432f; }
 .tabbar button:focus-visible { outline-offset: -3px; }
 .tabbar[hidden] { display: none; }
 
@@ -95,7 +111,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding-bottom: 32px;
+  padding-bottom: 26px;
 }
 /* Tab titles stay at the top while their page scrolls. At the top of the page
    they are see-through, so a coloured hero reaches the status bar. */
@@ -123,7 +139,7 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  padding: 20px 4px 6px;
+  padding: 16px 4px 4px;
 }
 .section-title h2 {
   font-size: 20px;
@@ -395,11 +411,11 @@
 }
 /* The shell already leaves room for the tab bar: a short tab must not scroll. */
 .with-tabs > .screen {
-  min-height: calc(100dvh - 62px - var(--tabbar-bottom));
+  min-height: calc(100dvh - var(--tabbar-height) - var(--tabbar-bottom));
 }
 @media (min-width: 600px) {
   .with-tabs > .screen {
-    min-height: calc(100dvh - 126px - var(--tabbar-bottom));
+    min-height: calc(100dvh - 64px - var(--tabbar-height) - var(--tabbar-bottom));
   }
 }
 .fx-coin {
@@ -569,9 +585,7 @@
 
 .kuji-sheet {
   width: 100%;
-  padding: 24px 16px calc(24px + env(safe-area-inset-bottom));
-  border-radius: 28px 28px 0 0;
-  background: #fff9ee;
+  padding: 26px 20px 22px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -618,35 +632,9 @@
   transform-origin: 50% 100%;
 }
 
-@media (min-width: 600px) {
-  .kuji-sheet {
-    width: var(--app-width);
-  }
-}
-
 /* Phase 3 shop cards keep the existing palette and typography. */
 .shop-error { text-align: center; }
 
 /* 내 정보 › 글자 크기 */
-/* The bottom-sheet dialog that hosts .kuji-sheet. Shared by the kuji, the shop's
-   purchase confirm (PurchaseConfirm.tsx), so it lives in the
-   stylesheet every screen loads, not with one lazily loaded screen. */
-.kuji-modal {
-  position: fixed;
-  top: auto;
-  bottom: 0;
-  margin: 0 auto;
-  padding: 0;
-  width: min(100%, var(--app-width));
-  max-width: 100%;
-  max-height: calc(100% - 24px);
-  border: 0;
-  border-radius: 28px 28px 0 0;
-  color: #3a3340;
-  background: transparent;
-  overflow: auto;
-}
-.kuji-modal::backdrop { background: rgba(58, 51, 64, .28); }
-.kuji-modal .kuji-sheet { width: 100%; }
 .kuji-modal h2 { font-size: var(--fs-sheet-title); margin: 0; }
 .kuji-modal .primary-button { width: 100%; }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Character, Coin, Segmented, Toolbar } from "../components/UI";
+import { Character, CloseIcon, Coin, Segmented, Toolbar } from "../components/UI";
 import { BottomBar } from "../components/BottomBar";
 import { anim, openSheet, pop, toast, useCountUp, useMountMotion, useOnChange } from "../motion";
 import { formatDay, formatRecent, formatTime } from "../format";
@@ -549,7 +549,7 @@ function TradeSheet({ stock, side, gold, busy, blocked, onClose, onTrade }: {
     <dialog className="password-dialog trade-dialog" ref={sheet} aria-label={title} aria-busy={busy}
       onCancel={(event) => { event.preventDefault(); close(); }} onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
       <div className="trade-sheet">
-        <button type="button" className="sheet-handle" aria-label="닫기" disabled={busy} onClick={close}><i /></button>
+        <button type="button" className="launch-dialog-close" aria-label="닫기" disabled={busy} onClick={close}><CloseIcon size={20} /></button>
         <div className="trade-title"><h2>{title}</h2><span>보유 {won(stock.held)}주</span></div>
         <div className="qty">
           <button type="button" aria-label="수량 줄이기" disabled={busy || quantity <= 1} onClick={() => set(quantity - 1)}>−</button>

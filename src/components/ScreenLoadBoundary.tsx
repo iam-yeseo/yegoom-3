@@ -1,12 +1,29 @@
-import { Component, lazy, type ReactNode } from "react";
+import { Component, createElement, lazy, useState, type ComponentProps, type ComponentType, type ReactNode } from "react";
 
 class ScreenLoadError extends Error {}
 
-/** Mark failed screen imports so rendering bugs still reach the normal error handler. */
-export const lazyScreen: typeof lazy = loader => lazy(async () => {
-  try { return await loader(); }
-  catch (cause) { throw new ScreenLoadError("화면을 불러오지 못했어요.", { cause }); }
-});
+/** A screen in a file of its own. `fetch` brings the file ahead of the visit: a
+ * screen that is already here is drawn at once, without its placeholder first.
+ * Failed imports are marked so rendering bugs still reach the normal error handler. */
+export function lazyScreen<T extends ComponentType<any>>(loader: () => Promise<{ default: T }>) {
+  type P = ComponentProps<T>;
+  let here: T | null = null;
+  const fetch = async () => {
+    const module = await loader();
+    here = module.default;
+    return module;
+  };
+  const Later = lazy(async () => {
+    try { return await fetch(); }
+    catch (cause) { throw new ScreenLoadError("화면을 불러오지 못했어요.", { cause }); }
+  });
+  // Chosen once per visit: swapping one for the other would start the screen over.
+  const Screen = (props: P) => {
+    const [chosen] = useState<{ it: ComponentType<P> }>(() => ({ it: (here ?? Later) as ComponentType<P> }));
+    return createElement(chosen.it, props);
+  };
+  return Object.assign(Screen, { fetch });
+}
 
 interface Props { route: string; online: boolean; onHome: () => void; children: ReactNode }
 

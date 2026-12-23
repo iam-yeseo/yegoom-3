@@ -1,4 +1,5 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { lazyScreen, ScreenLoadBoundary } from "./components/ScreenLoadBoundary";
 import type {
   BootstrapResponse,
@@ -31,7 +32,8 @@ import { previewNotificationSummary } from "./notifications-preview";
 import { FEATURES } from "../shared/balance";
 import { ANSWER_LIMIT_MS, ApiFailure, GAME_PAUSED_EVENT, api, accountChanged as isAccountChanged } from "./api";
 import { markLottoSeen, markViewedLottoDraw } from "./lotto-notice";
-import { anim } from "./motion";
+import { reduced } from "./motion";
+import { passTo, settleIn, type Passage } from "./passage";
 import { moveTo, openedFrom, settleScroll, startScrollMemory } from "./scroll-memory";
 import { isIos } from "./input-zoom";
 import { ProfileDirectoryProvider, CharacterProvider, CharacterSprite, TabBar, tabs, readLegacyCharacter, clearLegacyCharacter, choosePreviewCharacter } from "./components/UI";
@@ -107,6 +109,20 @@ const StockMarket = lazyScreen(() => import("./screens/Stock").then(module => ({
 const StockDetail = lazyScreen(() => import("./screens/Stock").then(module => ({ default: module.StockDetail })));
 const StockNews = lazyScreen(() => import("./screens/Stock").then(module => ({ default: module.StockNews })));
 
+/** Which file draws a screen. Home, the games tab and the predictions are part of the app itself. */
+const files: [RegExp, { fetch: () => Promise<unknown> }][] = [
+  [/^\/achievements$/, Achievements], [/^\/ranking$/, Ranking], [/^\/shop$/, ShopMain], [/^\/profile$/, Profile],
+  [/^\/attendance$/, Attendance], [/^\/notifications/, Notifications],
+  [/^\/shop\/lotto$/, Lotto], [/^\/shop\/speetto$/, Speetto], [/^\/shop\/slot$/, Slot], [/^\/shop\/tag/, NicknameTagShop],
+  [/^\/stock$/, StockMarket], [/^\/stock\/news$/, StockNews], [/^\/stock\/[A-Z]{4}$/, StockDetail],
+  [/^\/play\/kuji$/, Kuji], [/^\/play\/catchmind$/, Catchmind], [/^\/play\/catchmind\/gallery$/, CatchmindGallery],
+  [/^\/play\/claw$/, Claw], [/^\/play\/vault/, Vault], [/^\/play\/bungeo$/, BungeoGame], [/^\/play\/yacht/, Yacht], [/^\/play\/bingo$/, Bingo],
+  [/^\/play\/toilet$/, Toilet], [/^\/play\/curling$/, Curling], [/^\/play\/penalty$/, Penalty], [/^\/play\/freethrow$/, FreeThrow],
+  [/^\/play\/santa$/, Santa], [/^\/play\/subway$/, Subway], [/^\/play\/escape$/, EscapeGame], [/^\/play\/mystery$/, Mystery],
+];
+/** How long the old screen waits for the new one's file before a placeholder takes over. */
+const PATIENCE_MS = 200;
+
 const currentRoute = () => window.location.hash.slice(1) || "/";
 /** The app's own path: the preview keeps its screens under /preview. */
 const pathOf = (route: string) => route.replace(/^\/preview(?=\/|$)/, "") || "/";
@@ -121,16 +137,47 @@ function navigate(path: string) {
 }
 function useRoute() {
   const [route, setRoute] = useState(currentRoute);
+  /** How the screen on show came in. None: it was there from the start, or the phone moved it itself. */
+  const passage = useRef<Passage | null>(null);
   useEffect(() => {
     const stopMemory = startScrollMemory(currentRoute());
+    let from = currentRoute(), swiped = false;
+    /** The change still waiting for its file or for the browser's next frame. */
+    let waiting: (() => void) | null = null;
+    // Going back by a swipe: the phone has already slid the old screen away.
+    const popped = (event: PopStateEvent) => { swiped = event.hasUAVisualTransition === true; };
     const changed = () => {
-      const next = currentRoute();
-      moveTo(next, { inApp: heading === next, tab: isTab(pathOf(next)) });
+      // Two moves in a row: the first one's screen takes its place at once, so
+      // that the position noted for it is its own.
+      if (waiting) flushSync(waiting);
+      const next = currentRoute(), inApp = heading === next;
+      moveTo(next, { inApp, tab: isTab(pathOf(next)) });
       heading = null;
-      setRoute(next);
+      const how = swiped || (!inApp && isIos(navigator)) ? null : passageBetween(pathOf(from), pathOf(next));
+      from = next;
+      swiped = false;
+      const show = () => {
+        if (waiting !== show) return;
+        waiting = null;
+        passage.current = how;
+        setRoute(next);
+      };
+      waiting = show;
+      let begun = false;
+      const begin = () => {
+        if (begun || waiting !== show) return;
+        begun = true;
+        if (how) passTo(how, show); else show();
+      };
+      const file = files.find(([path]) => path.test(pathOf(next)))?.[1];
+      if (!file) { begin(); return; }
+      const late = setTimeout(begin, PATIENCE_MS);
+      const ready = () => { clearTimeout(late); begin(); };
+      file.fetch().then(ready, ready);
     };
+    window.addEventListener("popstate", popped);
     window.addEventListener("hashchange", changed);
-    return () => { window.removeEventListener("hashchange", changed); stopMemory(); };
+    return () => { waiting = null; window.removeEventListener("popstate", popped); window.removeEventListener("hashchange", changed); stopMemory(); };
   }, []);
   // Before the first paint of the new screen, so it never shows at the wrong place.
   const drawn = useRef(route);
@@ -139,7 +186,7 @@ function useRoute() {
     drawn.current = route;
     settleScroll();
   }, [route]);
-  return route;
+  return [route, passage] as const;
 }
 const previewUser: User = {
   id: "preview",
@@ -212,31 +259,33 @@ function homeData(data: BootstrapResponse): HomeData {
     serverTime: data.serverTime,
   };
 }
-/** Navigation depth: tab pages 0, sub-pages 1, a stock's detail 2. */
+/** Navigation depth: tab pages 0, sub-pages 1, what those open (a stock, the gallery) 2. */
 function depthOf(path: string) {
-  if (/^\/stock\/./.test(path)) return 2;
+  if (/^\/stock\/./.test(path) || path === "/play/catchmind/gallery") return 2;
   if (tabs.some((t) => t.path === path) || path === ACHIEVEMENTS_PATH) return 0;
   return path === "/login" ? 0 : 1;
 }
-/** Pushes deeper pages in from the right, pops back from the left and fades tab switches. */
-function useScreenTransition(path: string) {
-  const ref = useRef<HTMLDivElement>(null);
-  const previous = useRef(path);
+/** Screens that lie side by side, from left to right. */
+const ROW: string[] = ["/", "/games", ACHIEVEMENTS_PATH, "/ranking", "/shop", "/profile", "/notifications", NOTICES_PATH, "/shop/tag", "/shop/tag/inventory"];
+function passageBetween(from: string, to: string): Passage | null {
+  // An incident report only opens a window over the vault.
+  if (from.startsWith("/play/vault") && to.startsWith("/play/vault")) return null;
+  const deeper = depthOf(to) - depthOf(from);
+  if (deeper) return { how: deeper > 0 ? "rise" : "drop" };
+  const [old, next] = [ROW.indexOf(from), ROW.indexOf(to)];
+  return old < 0 || next < 0 ? { how: "appear" } : { how: "turn", side: next > old ? 1 : -1 };
+}
+/** Sits inside the loading boundary, so it is the screen itself that comes in and not its placeholder. */
+function Arrival({ path, passage, screen, children }: { path: string; passage: RefObject<Passage | null>; screen: RefObject<HTMLElement | null>; children: ReactNode }) {
+  const drawn = useRef(path);
   useLayoutEffect(() => {
-    const from = previous.current;
-    previous.current = path;
-    if (from === path || !ref.current) return;
-    // Translating the screen changes the containing block of its fixed bars.
-    // Keep them attached to the viewport through iOS navigation and fast backs.
-    const delta = isIos(navigator) ? 0 : depthOf(path) - depthOf(from);
-    const animation = delta > 0
-      ? anim(ref.current, [{ translate: "100% 0" }, { translate: "0 0" }], { dur: 300, ease: "out", fill: "none" })
-      : delta < 0
-        ? anim(ref.current, [{ translate: "-24% 0", opacity: 0.6 }, { translate: "0 0", opacity: 1 }], { dur: 260, ease: "inOut", fill: "none" })
-        : anim(ref.current, [{ opacity: 0 }, { opacity: 1 }], { dur: 240, ease: "inOut", fill: "none" });
-    return () => animation?.cancel();
+    if (drawn.current === path) return;
+    drawn.current = path;
+    if (!passage.current || !screen.current) return;
+    const motions = settleIn(screen.current, passage.current);
+    return () => motions.forEach(motion => motion?.cancel());
   }, [path]);
-  return ref;
+  return children;
 }
 /** The colour painted at the top of the app column, for the phone's status bar. */
 function topColor(shell: Element): string {
@@ -283,9 +332,9 @@ function useStatusBarColor(screen: { current: HTMLElement | null }, path: string
       });
     };
     update();
-    // Again once the push/pop transition has settled, and whenever the
+    // Again once the new screen has come in, and whenever the
     // screen changes its own backgrounds (character swap, claw win…).
-    const settle = setTimeout(update, 360);
+    const settle = setTimeout(update, 460);
     const observer = new MutationObserver(update);
     observer.observe(node, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style"] });
     return () => {
@@ -407,7 +456,7 @@ function Login({
   );
 }
 export default function App() {
-  const route = useRoute();
+  const [route, passage] = useRoute();
   const [data, setData] = useState<BootstrapResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [bootError, setBootError] = useState("");
@@ -1276,7 +1325,7 @@ export default function App() {
  !!play || !!gameId || !!stockId ||
     ["/attendance", "/notifications", NOTICES_PATH, "/stock", "/stock/news", "/shop/lotto", "/shop/speetto", "/shop/slot", "/shop/tag", "/shop/tag/inventory", "/play/catchmind/gallery"].includes(path);
   const showTabs = !!view && !!me && !subPage;
-  const screenRef = useScreenTransition(path);
+  const screenRef = useRef<HTMLDivElement>(null);
   useStatusBarColor(screenRef, `${path}|${loading}|${!!data}`);
   return (
     <ProfileDirectoryProvider profiles={profileDirectory} preview={demo}>
@@ -1363,12 +1412,13 @@ export default function App() {
           serverTime={new Date(Date.now() + (demo ? 0 : serverClockOffset.current)).toISOString()} />
         <div className="screen" ref={screenRef}>
           <ScreenLoadBoundary route={route} online={online} onHome={home}>
-            <Suspense fallback={<Skeleton />}>{content}</Suspense>
+            <Suspense fallback={<Skeleton />}><Arrival path={path} passage={passage} screen={screenRef}>{content}</Arrival></Suspense>
           </ScreenLoadBoundary>
         </div>
         {/* Stays mounted while signed in, so returning from a sub-page never
             re-inserts (and visibly shifts) the bar; sub-pages only hide it. */}
-        {!!view && !!me && <TabBar active={tab ?? "/"} onNavigate={go} hidden={!showTabs} />}
+        {!!view && !!me && <TabBar active={tab ?? "/"} hidden={!showTabs}
+          onNavigate={to => { if (to === path) window.scrollTo({ top: 0, behavior: reduced() ? "instant" : "smooth" }); else go(to); }} />}
         {stockNoticeOpen && <StockNotice onClose={() => setStockNoticeOpen(false)} />}
         {!demo && path === "/" && !stockNoticeOpen && me?.role === "player" && !!data?.rankResults?.length && <RankResultDialog results={data.rankResults}
           onClose={() => closeRankResults(data.rankResults)} onRanking={() => { closeRankResults(data.rankResults); go("/ranking"); }} />}

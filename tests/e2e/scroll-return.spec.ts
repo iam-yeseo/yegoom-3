@@ -12,7 +12,7 @@ async function scrollTo(page: Page, name: string) {
 }
 /** Waits out the screen transition: a click during it makes Playwright scroll. */
 const settled = (page: Page) => page.evaluate(async () => {
-  await new Promise(resolve => requestAnimationFrame(resolve));
+  do await new Promise(resolve => requestAnimationFrame(resolve)); while (document.documentElement.dataset.passage);
   await Promise.all(document.querySelector('.screen')!.getAnimations().map(animation => animation.finished.catch(() => {})));
 });
 
@@ -55,6 +55,8 @@ test('a tab opens at its top, and the open tab goes back to its top', async ({ p
   await expect(page.locator('.game-toolbar h1')).toHaveText('승부차기');
   await page.getByRole('button', { name: '뒤로 가기', exact: true }).click();
   await expect(page).toHaveURL(/#\/preview\/games$/);
+  // The address changes a moment before the screen does.
+  await expect(page.getByRole('heading', { name: '지금 할 수 있어요' })).toBeVisible();
   await settled(page);
   expect(await top(page)).toBe(left);
   await tab(page, '게임').click();
@@ -66,6 +68,8 @@ test('a tab opens at its top, and the open tab goes back to its top', async ({ p
 });
 
 test('a list that is still loading is followed until it is tall enough', async ({ page }) => {
+  // Short enough that the shop has somewhere to scroll to.
+  await page.setViewportSize({ width: 390, height: 620 });
   await page.goto('/#/preview/shop');
   await expect(page.locator('.shop-item').first()).toBeVisible();
   const item = page.getByRole('button', { name: /슬롯머신/ }).first();

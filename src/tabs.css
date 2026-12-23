@@ -1,6 +1,6 @@
 /* The four tabs beside home (시안, 2026-12-24): 게임, 랭킹, 상점 and 내 정보.
    They share home's sections and tiles; this holds what is theirs. */
-.tab-body { display: flex; flex-direction: column; gap: 12px; padding: 0 16px 20px; }
+.tab-body { display: flex; flex-direction: column; gap: 12px; padding: 0 16px 16px; }
 .tab-body > .primary-button { width: 100%; }
 .games-toggle { padding: 8px 16px 0; }
 .games-tab .tab-body, .games-tab .admin-page { padding-top: 12px; }
@@ -11,8 +11,8 @@
 .play-cards .game-row-icon img { width: 100%; height: 100%; }
 .play-cards .game-row-text small { white-space: normal; line-height: 1.4; word-break: keep-all; }
 .play-cards { display: flex; flex-direction: column; gap: 12px; }
-.play-none { padding: 24px 18px; color: #6b6272; font-size: 14px; line-height: 1.6; text-align: center; }
-.waiting-list { padding: 16px; }
+.play-none { padding: 20px 18px; color: #6b6272; font-size: 14px; line-height: 1.6; text-align: center; }
+.waiting-list { padding: 13px 16px; }
 .waiting-list .waiting-row { gap: 10px; min-height: 48px; padding: 6px 0; background: none; }
 .waiting-list .waiting-row:hover { box-shadow: none; }
 .waiting-row > strong { flex: none; font-size: 14px; font-weight: 800; }
@@ -21,11 +21,11 @@
 .waiting-icon img { width: 104%; height: 104%; max-width: none; object-fit: contain; }
 
 /* 게임 › 도전과제 */
-.achievement-summary { display: flex; flex-direction: column; gap: 18px; padding: 20px 18px; }
+.achievement-summary { display: flex; flex-direction: column; gap: 15px; padding: 17px 18px; }
 .achievement-summary p { color: #6b6272; font-size: 14px; line-height: 29px; }
 .achievement-count { margin-right: 2px; line-height: 1; color: var(--text); font-size: 24px; font-weight: 800; letter-spacing: -.6px; }
 .achievement-waiting { padding: 12px 16px 16px; }
-.achievement-row { display: flex; align-items: center; gap: 10px; min-height: 67px; padding: 12px 0; }
+.achievement-row { display: flex; align-items: center; gap: 10px; min-height: 62px; padding: 10px 0; }
 .achievement-waiting .achievement-row { min-height: 72px; }
 .achievement-mark { display: flex; flex: none; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #fff4cc; }
 .achievement-text { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
@@ -68,9 +68,9 @@
 .podium-name .nick-tag, .podium-name .tagged-name__text { max-width: 100%; }
 .podium-name .tagged-name__text { overflow: hidden; text-overflow: ellipsis; }
 .podium-block strong { font-size: 20px; font-weight: 800; line-height: 27px; letter-spacing: -.4px; }
-.standing-card { display: flex; flex-direction: column; gap: 16px; }
+.standing-card { display: flex; flex-direction: column; gap: 14px; }
 .standing-card .tab-card-head { align-items: center; }
-.daily-card { display: flex; flex-direction: column; gap: 18px; }
+.daily-card { display: flex; flex-direction: column; gap: 15px; }
 .daily-bars { display: grid; align-items: end; gap: 14px; height: 112px; }
 .daily-bars.many { gap: 6px; }
 .daily-bars > div { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; height: 100%; }
@@ -83,12 +83,12 @@
 .daily-bars .today small { color: var(--text); font-weight: 800; }
 .daily-empty { display: grid; place-items: center; height: 112px; padding: 0; }
 .record-card { padding-bottom: 16px; }
-.record-card .tab-card-head { padding-bottom: 10px; }
-.record-card .history-row, .ledger-card .history-row { padding: 12px 0; }
+.record-card .tab-card-head { padding-bottom: 8px; }
+.record-card .history-row, .ledger-card .history-row { padding: 10px 0; }
 .record-card .avatar { flex: none; border-radius: 50% !important; }
 .record-more { display: flex; gap: 8px; }
-.last-week .tab-card-head, .ranking-table .tab-card-head { padding-bottom: 10px; }
-.place-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; font-size: 14px; }
+.last-week .tab-card-head, .ranking-table .tab-card-head { padding-bottom: 8px; }
+.place-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; font-size: 14px; }
 .place-row > b { flex: none; min-width: 10px; font-weight: 800; text-align: center; }
 .place-row > strong { flex: 1; min-width: 0; overflow: hidden; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
 .place-row > span:last-child { flex: none; font-weight: 800; }
@@ -105,12 +105,12 @@
 
 /* 상점 */
 .shop-main .tab-body { padding-top: 8px; }
-.shop-free { display: flex; flex-direction: column; gap: 6px; padding: 18px; border-radius: 20px; background: #e3f6ee; color: #256f55; }
+.shop-free { display: flex; flex-direction: column; gap: 6px; padding: 15px 18px; border-radius: 20px; background: #e3f6ee; color: #256f55; }
 .shop-free strong { font-size: 14px; font-weight: 800; line-height: 20px; }
 .shop-free span { font-size: 13px; line-height: 18px; word-break: keep-all; }
 .shop-free.used { background: #f3eee8; color: #6b6272; }
 .shop-item-list { display: flex; flex-direction: column; gap: 12px; }
-.shop-item { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 18px 14px; width: 100%; padding: 20px 18px; color: inherit; text-align: left; }
+.shop-item { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 14px 14px; width: 100%; padding: 17px 18px; color: inherit; text-align: left; }
 .shop-item-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .shop-item-text strong { font-size: 16px; font-weight: 800; line-height: 22px; letter-spacing: -.2px; }
 .shop-item-text span { color: #6b6272; font-size: 14px; line-height: 21px; word-break: keep-all; text-wrap: balance; }
@@ -138,20 +138,20 @@
 /* 내 정보: the top takes the colour of the character worn. */
 @property --tint { syntax: "<color>"; inherits: true; initial-value: #eee8fc; }
 .profile { background: linear-gradient(180deg, var(--tint) 0, #fff9ee 360px); transition: --tint .4s var(--ease-in-out); }
-.profile-summary { display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 20px; }
+.profile-summary { display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: 14px; }
 .profile-character { display: block; width: 168px; height: 168px; }
 .profile-summary h1 { display: flex; justify-content: center; max-width: 100%; margin-bottom: 10px; font-size: 20px; font-weight: 800; line-height: 26px; letter-spacing: -.4px; }
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; padding: 10px; }
 .stats > button { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 10px 4px; border-radius: 14px; background: none; color: inherit; }
 .stats span { color: #6b6272; font-size: 13px; line-height: 18px; }
 .stats strong { font-size: 16px; font-weight: 800; line-height: 23px; letter-spacing: -.2px; }
-.character-picker { display: flex; flex-direction: column; gap: 18px; }
-.character-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 9px; }
+.character-picker { display: flex; flex-direction: column; gap: 15px; }
+.character-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 9px; }
 .character-grid button { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 1; border-radius: 18px; transition: box-shadow var(--dur-s) var(--ease-out); }
 .character-grid button[aria-pressed="true"] { box-shadow: inset 0 0 0 3px #f47c66; }
 .character-grid img { width: 100%; height: 100%; object-fit: contain; }
 .character-grid .owner { position: absolute; bottom: 2px; left: 50%; max-width: 100%; padding: 0 8px; overflow: hidden; border-radius: 999px; background: #fff; color: var(--text); font-size: 11px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; translate: -50% 0; }
-.ledger-card { display: flex; flex-direction: column; gap: 8px; padding: 20px 16px; }
+.ledger-card { display: flex; flex-direction: column; gap: 8px; padding: 17px 16px; }
 .ledger-card .gain { color: #b5432f; }
 .ledger-card .loss { color: #2f6a99; }
 .record-card .gain { color: #256f55; }

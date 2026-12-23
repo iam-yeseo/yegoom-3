@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent, type ReactNode } from "react";
 import { ART_KEYS, defaultCharacter, isArtKey, type ArtKey } from "../../shared/characters";
 import { anim, useCountUp, useOnChange } from "../motion";
 import "../profile-photo.css";
@@ -533,26 +533,110 @@ export function TabBar({
   hidden?: boolean;
 }) {
   const nav = useRef<HTMLElement>(null);
+  const pill = useRef<HTMLElement>(null);
   // While hidden on a sub-page the bar keeps the tab it came from, so coming
   // back to that tab does not replay the icon hop.
   const lastShown = useRef(active);
   if (!hidden) lastShown.current = active;
   const current = hidden ? lastShown.current : active;
-  useOnChange(current, () => {
-    const icon = nav.current?.querySelector("button.on svg");
+  const at = tabs.findIndex((tab) => tab.path === current);
+  const hop = (index: number, delay = 0) =>
     anim(
-      icon,
+      nav.current?.querySelectorAll("button svg")[index],
       [
         { translate: "0 0", scale: "1 1" },
         { translate: "0 -7px", scale: ".92 1.1", offset: 0.35 },
         { translate: "0 0", scale: "1.1 .9", offset: 0.7 },
         { translate: "0 0", scale: "1 1" },
       ],
-      { dur: 420, ease: "inOut", fill: "none" },
+      { dur: 420, delay, ease: "inOut", fill: "none" },
     );
+  /** The capsule runs to its tab: stretched on the way, squashed as it stops. */
+  const running = useRef<Animation | null>(null);
+  const slide = (from: number, to: number) => {
+    const stretch = 1 + Math.min(Math.abs(to - from), 2) * 0.12;
+    running.current = anim(
+      pill.current,
+      [
+        { translate: `${from * 100}% 0`, scale: "1 1" },
+        { translate: `${(from + (to - from) * 0.62) * 100}% 0`, scale: `${stretch} .88`, offset: 0.3 },
+        { translate: `${(to + Math.sign(to - from) * 0.05) * 100}% 0`, scale: ".95 1.05", offset: 0.65 },
+        { translate: `${to * 100}% 0`, scale: "1 1" },
+      ],
+      { dur: 420, ease: "linear", fill: "none" },
+    );
+  };
+  /** Where the capsule is now, counted in tabs from the left. */
+  const place = () => {
+    const bar = nav.current!.getBoundingClientRect(), box = pill.current!.getBoundingClientRect();
+    return (box.left + box.width / 2 - bar.left - 4) / ((bar.width - 8) / tabs.length) - 0.5;
+  };
+  useOnChange(current, (old) => {
+    const from = dropped.current ?? (running.current?.playState === "running" ? place() : tabs.findIndex((tab) => tab.path === old));
+    dropped.current = null;
+    slide(from, at);
+    hop(at, 60);
   });
+
+  /** A finger on the bar. Drawn sideways it takes the capsule along, and the tab under it opens on release. */
+  const finger = useRef<{ id: number; x: number; over: number; dragged: boolean } | null>(null);
+  /** Where a drag let go of the capsule, for the run from there. */
+  const dropped = useRef<number | null>(null);
+  const swallow = useRef(false);
+  const under = (index: number | null) =>
+    nav.current?.querySelectorAll("button").forEach((button, i) => button.toggleAttribute("data-under", i === index));
+  const press = (event: PointerEvent<HTMLElement>) => {
+    if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+    // A new finger is a new tap, however soon it comes after a drag.
+    swallow.current = false;
+    const over = tabUnder(event);
+    finger.current = { id: event.pointerId, x: event.clientX, over, dragged: false };
+    nav.current!.toggleAttribute("data-held", over === at);
+    under(over);
+  };
+  const tabUnder = (event: PointerEvent<HTMLElement>) => {
+    const bar = nav.current!.getBoundingClientRect();
+    return Math.max(0, Math.min(tabs.length - 1, Math.floor(((event.clientX - bar.left - 4) / (bar.width - 8)) * tabs.length)));
+  };
+  const move = (event: PointerEvent<HTMLElement>) => {
+    const held = finger.current;
+    if (!held || held.id !== event.pointerId) return;
+    if (!held.dragged) {
+      if (Math.abs(event.clientX - held.x) < 8) return;
+      held.dragged = true;
+      nav.current!.setPointerCapture(event.pointerId);
+      nav.current!.toggleAttribute("data-held", true);
+      nav.current!.toggleAttribute("data-dragged", true);
+      running.current?.cancel();
+    }
+    const bar = nav.current!.getBoundingClientRect();
+    const spot = ((event.clientX - bar.left - 4) / (bar.width - 8)) * tabs.length - 0.5;
+    pill.current!.style.translate = `${Math.max(0, Math.min(tabs.length - 1, spot)) * 100}% 0`;
+    held.over = tabUnder(event);
+    under(held.over);
+  };
+  const letGo = (event: PointerEvent<HTMLElement>) => {
+    const held = finger.current;
+    if (!held || held.id !== event.pointerId) return;
+    finger.current = null;
+    under(null);
+    const from = held.dragged ? place() : at;
+    for (const name of ["data-held", "data-dragged"]) nav.current!.removeAttribute(name);
+    if (!held.dragged) return;
+    // The click some browsers send after a drag is not a tap on a tab.
+    swallow.current = true;
+    setTimeout(() => { swallow.current = false; }, 300);
+    pill.current!.style.translate = `${at * 100}% 0`;
+    if (event.type === "pointerup" && held.over !== at) {
+      dropped.current = from;
+      onNavigate(tabs[held.over].path);
+    } else slide(from, at);
+  };
   return (
-    <nav className={`tabbar${hidden ? " tabbar-hidden" : ""}`} aria-label="주요 메뉴" ref={nav} hidden={hidden}>
+    <nav className={`tabbar${hidden ? " tabbar-hidden" : ""}`} aria-label="주요 메뉴" ref={nav} hidden={hidden} data-nopress
+      onPointerDown={press} onPointerMove={move} onPointerUp={letGo} onPointerCancel={letGo}
+      onClickCapture={(event) => { if (swallow.current) event.stopPropagation(); }}>
+      <i className="tabbar-pill" ref={pill} aria-hidden="true" style={{ translate: `${at * 100}% 0` }} />
       {tabs.map((tab) => {
         const on = tab.path === current;
         return (
@@ -560,7 +644,7 @@ export function TabBar({
             key={tab.path}
             className={on ? "on" : ""}
             aria-current={on ? "page" : undefined}
-            onClick={() => onNavigate(tab.path)}
+            onClick={() => { if (on) hop(at); onNavigate(tab.path); }}
           >
             <svg
               width="24"
