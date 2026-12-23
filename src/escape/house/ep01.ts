@@ -1,8 +1,9 @@
-import type { Friend, Line, Speaker } from '../../../shared/case';
-import type { Floor, Point, Rect } from './walk';
+import { n, say, type Friend, type Line } from '../../../shared/case';
+import { place, type Level } from './level';
+import type { Floor, Point } from './walk';
 
 /** Episode 1, "고인 오셨어요?". Coordinates belong to public/escape/art/c1-map.webp at 1280 by 960.
- * What must not reach the browser early (the confession, the way out, every hint) is in worker/case.ts. */
+ * What must not reach the browser early (the confession, the way out, every hint) is in worker/cases/101.ts. */
 export const floor: Floor = {
   size: [1280, 960],
   walk: [
@@ -25,19 +26,18 @@ export const floor: Floor = {
   ],
 };
 /** Pieces of the painting that hide whoever walks behind them: the height of their foot, then the outline. */
-export const front: [number, Point[]][] = [
+const front: Level['front'] = [
   [465, [[506, 384], [597, 384], [599, 352], [624, 344], [626, 384], [633, 390], [633, 466], [506, 466]]],
   [516, [[839, 462], [848, 456], [857, 462], [858, 478], [852, 486], [851, 498], [860, 505], [858, 512], [848, 515], [838, 512], [836, 505], [845, 498], [844, 486], [838, 478]]],
 ];
-export type RoomId = 'hall' | 'lounge' | 'entrance' | 'office' | 'kitchen';
-export const rooms: { id: RoomId; name: string; at: Rect; pin: Point }[] = [
+const rooms: Level['rooms'] = [
   { id: 'office', name: '사무실', at: [102, 530, 430, 860], pin: [270, 700] },
   { id: 'kitchen', name: '식당', at: [532, 530, 1042, 862], pin: [787, 690] },
   { id: 'lounge', name: '휴게실', at: [100, 200, 502, 520], pin: [290, 330] },
   { id: 'entrance', name: '현관', at: [930, 340, 1200, 520], pin: [1066, 440] },
   { id: 'hall', name: '1호 빈소', at: [502, 200, 930, 520], pin: [716, 420] },
 ];
-export const dark: Partial<Record<RoomId, Rect>> = { office: [102, 546, 428, 861], kitchen: [532, 546, 1042, 863] };
+const dark: Level['dark'] = { office: [102, 546, 428, 861], kitchen: [532, 546, 1042, 863] };
 /** The clock on the lounge wall: centre and radius. Its hands are drawn once it is set. */
 export const wallClock: [number, number, number] = [280, 128, 24];
 
@@ -51,9 +51,7 @@ export const fled: Record<Friend, Point> = { ye: [244, 676], min: [326, 734], si
 /** Where the walker stands when the door opens. */
 export const doorstep: Point = [942, 474];
 
-export interface Place { id: string; name: string; room: RoomId; mark: Point; stand: Point; who?: Friend }
-const place = (id: string, name: string, room: RoomId, mark: Point, stand: Point, who?: Friend): Place => ({ id, name, room, mark, stand, who });
-export const places: Place[] = [
+export const places: Level['places'] = [
   place('ye', '{ye}', 'hall', [896, 384], [972, 496], 'ye'),
   place('min', '{min}', 'hall', [566, 306], [548, 488], 'min'),
   place('si', '{si}', 'hall', [694, 240], [694, 446], 'si'),
@@ -69,9 +67,9 @@ export const places: Place[] = [
   place('stairs', '지하 계단', 'office', [150, 782], [230, 792]),
   place('soup', '국솥', 'kitchen', [828, 590], [830, 684]),
 ];
+export const level: Level = { art: 'c1-', floor, front, rooms, hall: 'hall', dark, places, start, returned, waiting: '빈소를 여는 중…',
+  tall: { ye: homes.ye.tall, min: homes.min.tall, si: homes.si.tall, goi: homes.goi.tall } };
 
-const n = (text: string, more: Partial<Line> = {}): Line => ({ text, ...more });
-const say = (who: Speaker, text: string, face: 0 | 1 | 2 = 0, more: Partial<Line> = {}): Line => ({ who, face, text, ...more });
 const moru = (text: string, more: Partial<Line> = {}) => say('moru', text, 0, more);
 
 export const opening: Line[] = [

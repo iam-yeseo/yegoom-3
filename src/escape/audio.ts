@@ -4,11 +4,14 @@ import type { Episode } from '../../shared/season';
 import { soundFile } from './pictures';
 
 const levels = { step: .24, tap: .32, turn: .55, paper: .56, unlock: .86, door: .72, pickup: .64, oops: .3, clear: .55,
-  clack: .46, glint: .5, chime: .6, heels: .7, blip: .13, wake: .34 };
-type Track = 'wake';
+  clack: .46, glint: .5, chime: .6, heels: .7, blip: .13, phone: .5, belt: .5, drawer: .6, wake: .34, cold: .34 };
+type Track = 'wake' | 'cold';
 export type Sound = Exclude<keyof typeof levels, Track>;
 /** Each episode's own music, and the effects only it uses. */
-const scores: Record<Episode, { track: Track; effects: Sound[] }> = { 101: { track: 'wake', effects: ['chime', 'heels', 'blip'] } };
+const scores: Record<Episode, { track: Track; effects: Sound[] }> = {
+  101: { track: 'wake', effects: ['chime', 'heels', 'blip'] },
+  102: { track: 'cold', effects: ['chime', 'heels', 'blip', 'phone', 'belt', 'drawer'] },
+};
 // The front page needs only its own clicks. The rest waits until an episode is entered.
 const menu: Sound[] = ['tap', 'turn'];
 const common: Sound[] = ['step', 'tap', 'turn', 'paper', 'unlock', 'door', 'pickup', 'oops', 'clear', 'clack', 'glint'];

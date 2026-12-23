@@ -1,42 +1,19 @@
-import { readFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { boardFor, facts, fill, knows, pack, stageOf, stages, unpack, wired, type Fact, type Line } from '../shared/case';
-import type { EscapeRun, EscapeState, Names } from '../shared/escape';
+import type { EscapeRun, Names } from '../shared/escape';
 import { asides, doorstep, fled, floor, homes, looks, notes, opening, places, returned, start, talks } from '../src/escape/house/ep01';
 import { ground, type Point } from '../src/escape/house/walk';
-import { wiring } from '../worker/case';
-import { playEscape } from '../worker/escape';
+import { wiring } from '../worker/cases/101';
 import { shortestClear } from '../worker/escape-pace';
+import { arcade } from './escape-player';
 
 const names: Names = ['시원', '민지', '예서'], publicNames: Names = ['하린', '준호', '다온'];
 
 describe('episode 1, on D1', () => {
-  let db: D1Database;
-  const worker = createLocalD1();
-  beforeAll(async () => {
-    db = await worker.getD1Database('DB') as unknown as D1Database;
-    await db.prepare('CREATE TABLE game_switches (game_id TEXT PRIMARY KEY, enabled INTEGER)').run();
-    const sql = await readFile(new URL('../migrations/0061_escape.sql', import.meta.url), 'utf8') + await readFile(new URL('../migrations/0062_escape_episodes.sql', import.meta.url), 'utf8');
-    for (const statement of sql.split(';')) if (statement.trim()) await db.prepare(statement).run();
-  });
-  afterAll(() => worker.dispose());
-
-  function player(owner: string) {
-    let time = 1_000_000, run: EscapeRun | null = null;
-    const who = { audience: 'arcade' as const, owner, displayName: '손님', admin: false };
-    const send = async (input: Record<string, unknown>) => {
-      const result = await playEscape(db, who, { id: run?.id ?? null, revision: run?.revision ?? 0, ...input }, time, '101') as EscapeState;
-      run = result.run;
-      return result;
-    };
-    return {
-      send, read: () => playEscape(db, who, null, time, '101') as Promise<EscapeState>, wait: (ms: number) => { time += ms; },
-      run: () => run!, learn: async (ids: string) => { for (const id of ids) await send({ type: 'operate', station: id, moves: [] }); },
-      show: (who: string, item: string) => send({ type: 'show', who, item }),
-    };
-  }
+  const { open, close, player } = arcade('101');
+  beforeAll(open);
+  afterAll(close);
 
   it('can be finished, and tells each secret only once it is earned', async () => {
     const p = player('boss');

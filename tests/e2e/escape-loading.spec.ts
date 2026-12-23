@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { chapters } from '../../shared/season';
 import { button, guestApi, prologue, read, sign, state, talk, visit } from './escape-steps';
 
 // A phone on a poor connection: slow pictures, dropped pictures and a silent server.
@@ -6,13 +7,13 @@ test.use({ serviceWorkers: 'block', hasTouch: true, isMobile: true, viewport: { 
 test.setTimeout(60_000);
 test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: 'reduce' }));
 
-test('the front page asks for its cover only, and each later file is fetched once', async ({ page }) => {
+test('the front page asks for one full cover and no rooms, and each later file is fetched once', async ({ page }) => {
   const files: string[] = [];
   page.on('request', request => {
     const url = new URL(request.url());
     if (/^\/(escape\/(art|audio)|fonts)\//.test(url.pathname)) files.push(url.pathname.split('/').pop()! + (url.search ? '?' : ''));
   });
-  const map = (name: string) => /^(c1-(map|open|plan|clock|si|min|ye|goi)|courier[1-8])/.test(name);
+  const map = (name: string) => /^(c\d+-(?!cover|i-)|courier[1-8])/.test(name);
   // Hold the map back: the front page and the prologue may not wait for it.
   let release = () => {};
   const held = new Promise<void>(resolve => { release = resolve; });
@@ -20,7 +21,7 @@ test('the front page asks for its cover only, and each later file is fetched onc
   await page.goto('/escape/');
   await expect(button(page, '빈소 들어가기')).toBeEnabled();
   await page.waitForLoadState('networkidle');
-  expect(files.filter(name => /cover/.test(name)).sort()).toEqual(['c1-cover-thumb.webp?', 'c1-cover.webp?']);
+  expect(files.filter(name => /cover/.test(name)).sort()).toEqual([...chapters.map(c => c.cover + '-thumb.webp?'), 'c1-cover.webp?'].sort());
   expect(files.filter(map)).toEqual([]);
   expect(files.filter(name => name.endsWith('.mp3?')).length).toBeLessThanOrEqual(2);
   expect(files.filter(name => /woff2/.test(name) && !/^tmoney-\w+-core\./.test(name))).toEqual([]);
