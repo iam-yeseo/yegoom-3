@@ -20,6 +20,22 @@
 | 본문 여백 | 16px, 카드 간격 12px |
 | 제목/카운트다운 | 17px 800 / 44px 800 |
 
+## 피그마 디자인 시스템
+
+위 값과 앱에서 쓰는 부품은 피그마 [Yegoom-3](https://www.figma.com/design/glt1G8LB0h97MnI976PTp9/Yegoom-3?node-id=0-1)에도 있다. 코드의 값이나 부품을 바꾸면 피그마도 함께 바꾼다.
+
+| 페이지 | 내용 |
+| --- | --- |
+| 홈 시안 | 홈 개편 시안 A·B. 아래 컴포넌트로 그렸다 |
+| 디자인 토큰 | 색·글자·간격·모서리·높이·그림자·움직임 견본. 변수 컬렉션은 `예굼방 3 / 색`과 `예굼방 3 / 크기` |
+| 컴포넌트 | 아이콘, 그림, 버튼, 입력창, 칩, 카드, 게임 줄, 위 막대, 탭 막대, 시트 등. 설명 칸에 앱의 CSS 클래스나 React 컴포넌트 이름을 적었다 |
+
+- 색 변수에는 모드가 둘 있다. `지금 앱`은 코드의 값이고, `대비 개선`은 흐린 글자를 더 진하게 바꾼 **제안**이다. `대비 개선`은 아직 코드에 넣지 않았다.
+- 코드에 CSS 변수가 있는 값은 피그마 변수의 코드 이름에 `var(--…)`로 적었다.
+- `작은 버튼`, `할 일 줄`, `기다리는 줄`, `게임 칸`은 홈 시안에서 새로 제안한 부품이라 앱에는 없다.
+
+## 캐릭터 그림
+
 캐릭터 8종은 사용자가 완성한 투명 RGBA 아트다. 원본은 Google Drive의 [YEGOOM 3/characterImg](https://drive.google.com/drive/folders/1PTne7e8qwR8GlWlDRXyHTMHcZ_MDo71O)에 읽기 전용으로 보관한다. 캐릭터마다 `idle`, `happy`, `sleepy`, `greet`, `jump` 시트가 하나씩 있으며, 각 시트는 1536×1024px, 3열×2행의 512×512px 칸 6개로 구성된다. 프레임 순서는 좌→우, 위→아래이며 발 기준선은 칸 안의 y=470이다. 공중 프레임과 포즈별 차이를 포함해 원본 위치를 그대로 유지한다.
 
 `scripts/prepare-characters.py`는 칸을 자르고 이어 붙이거나 포맷을 변환할 뿐, 앱에 쓰는 프레임을 리샘플하거나 이동·보정하지 않는다. `idle`의 f0을 그대로 저장한 512px RGBA PNG 8장을 `public/characters/<key>.png`에, 6프레임을 가로로 이어 붙인 3072×512px WebP 40장을 `public/characters/sprites/<key>-<state>.webp`에 둔다. WebP는 RGB quality 85와 무손실 alpha를 사용한다. 키·캐릭터 이름·tint는 유지한다. 분리한 프레임, 미리보기 GIF, 검사 시트와 `manifest.csv`는 [characterImg_web](https://drive.google.com/drive/folders/1mtBQMxxZqBEpQ2uk532ZtcuBg98o8FER)에 보관한다.
