@@ -136,8 +136,9 @@ test('the app rests during a run, catches up on the way out, and follows a chang
   /** Come back to a run that was begun elsewhere. */
   const enter = async (username: string) => {
     await advance(page, arcadeApi, 'start', undefined, 'e2e-' + username);
+    // A fresh page, not a new hash on the open one: that one may first go home over the changed login.
+    await page.goto('about:blank');
     await page.goto('/#/play/escape');
-    await page.reload();
     await resume(page);
   };
   const look = () => page.locator('.hs-mark[aria-label="현관문"]').evaluate(e => (e as HTMLElement).click());
