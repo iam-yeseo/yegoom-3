@@ -31,19 +31,19 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('.home')).toBeVisible();
 });
 
-/** Opens the rest of a home section. */
-const expand = (page: Page, section: string) => page.getByRole('region', { name: section, exact: true }).getByRole('button', { name: /더 보기/ }).click();
+/** Unfolds the whole to-do list, which makes home longer. */
+const expand = (page: Page) => page.getByRole('region', { name: '지금 할 일', exact: true }).getByRole('button', { name: /더 펼치기/ }).click();
 
 for (const names of ['by the browser', 'by the app']) test(`the back arrow and the browser back button both return to where the list was left (entries named ${names})`, async ({ page }) => {
   // Older browsers do not name their history entries.
   if (names === 'by the app') { await page.addInitScript(() => { delete (window as { navigation?: unknown }).navigation; }); await page.reload(); }
   expect(await page.evaluate(() => 'navigation' in window)).toBe(names === 'by the browser');
   for (const back of ['arrow', 'browser'] as const) {
-    // The section stays open between visits, so its extra games are still there.
-    if (back === 'arrow') await expand(page, '혼자 하기');
-    const left = await scrollTo(page, '승부차기');
-    await row(page, '승부차기').click();
-    await expect(page.locator('.game-toolbar h1')).toHaveText('승부차기');
+    // The list stays open between visits, so the page is as long as it was.
+    if (back === 'arrow') await expand(page);
+    const left = await scrollTo(page, '초속 0cm');
+    await row(page, '초속 0cm').click();
+    await expect(page.locator('.game-toolbar h1')).toHaveText('초속 0cm');
     expect(await top(page)).toBe(0);
     if (back === 'arrow') await page.getByRole('button', { name: '뒤로 가기', exact: true }).click();
     else await page.goBack();
@@ -100,7 +100,6 @@ test('a list that is still loading is followed until it is tall enough', async (
 });
 
 test('the kuji buy button stays on screen while cells are picked', async ({ page }) => {
-  await expand(page, '같이 하기');
   await row(page, '예굼쿠지').click();
   const bar = page.locator('body > .bottom-bar');
   await expect(bar.getByRole('button', { name: '쿠지를 골라 주세요' })).toBeDisabled();

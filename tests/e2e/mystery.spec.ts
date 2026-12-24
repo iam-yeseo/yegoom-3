@@ -1,9 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
+import { FEATURES } from '../../shared/balance';
 import { EP01 } from '../../src/mystery/episodes/ep01.public';
 import { begin as start, close, deduce, dialog, enter, face, hearEveryone, look, openCase, openDrawer, openSafe, target, tool, useFromBag } from './mystery-steps';
 
 // 예굼탐정단 runs entirely in the serverless preview: no sign-in, saves in this browser.
 // The service worker is kept out so a test can make the pictures fail to load.
+test.skip(!FEATURES.mystery, '예굼탐정단 is closed (FEATURES.mystery is off)');
 test.use({ serviceWorkers: 'block' });
 const ROUTE = '/#/preview/play/mystery';
 const begin = (page: Page) => start(page, ROUTE);

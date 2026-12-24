@@ -6,6 +6,15 @@ export interface RankingPlayer {
 }
 export type RankedPlayer<T extends RankingPlayer = RankingPlayer> = T & { rank: number };
 
+/** Block, text and bar colours of 1st to 4th place, on home and the ranking screen. */
+const places = [
+  { tone: "yellow", block: "#FFF4CC", ink: "#7A5A00", bar: "#FFD866" },
+  { tone: "lavender", block: "#EEE8FC", ink: "#7556C4", bar: "#B9A3F0" },
+  { tone: "mint", block: "#E3F6EE", ink: "#256F55", bar: "#8FD9C0" },
+  { tone: "sky", block: "#E3F1FC", ink: "#2F6A99", bar: "#8CC8F2" },
+] as const;
+export const placeOf = (rank: number) => places[Math.min(rank, places.length) - 1]!;
+
 /** Competition ranking: equal scores share a rank and skip the occupied places.
  * Stable sorting preserves the incoming order within a tie. */
 export function standings<T extends RankingPlayer>(players: readonly T[]): RankedPlayer<T>[] {

@@ -96,6 +96,7 @@ const AdminGames = lazyScreen(() => import("./screens/Admin").then(module => ({ 
 const AdminShop = lazyScreen(() => import("./screens/Admin").then(module => ({ default: module.AdminShop })));
 const AdminNotice = lazyScreen(() => import("./screens/Admin").then(module => ({ default: module.AdminNotice })));
 const Notifications = lazyScreen(() => import("./screens/Notifications").then(module => ({ default: module.Notifications })));
+const Chat = lazyScreen(() => import("./screens/Chat").then(module => ({ default: module.Chat })));
 const Claw = lazyScreen(() => import("./screens/Claw").then(module => ({ default: module.Claw })));
 const Vault = lazyScreen(() => import("./screens/Vault").then(module => ({ default: module.Vault })));
 const Quiz = lazyScreen(() => import("./screens/Quiz").then(module => ({ default: module.Quiz })));
@@ -117,7 +118,7 @@ const StockNews = lazyScreen(() => import("./screens/Stock").then(module => ({ d
 /** Which file draws a screen. Home, the games tab and the predictions are part of the app itself. */
 const files: [RegExp, { fetch: () => Promise<unknown> }][] = [
   [/^\/achievements$/, Achievements], [/^\/ranking$/, Ranking], [/^\/shop$/, ShopMain], [/^\/profile$/, Profile],
-  [/^\/attendance$/, Attendance], [/^\/notifications/, Notifications],
+  [/^\/attendance$/, Attendance], [/^\/notifications/, Notifications], [/^\/chat$/, Chat],
   [/^\/shop\/lotto$/, Lotto], [/^\/shop\/speetto$/, Speetto], [/^\/shop\/slot$/, Slot], [/^\/shop\/tag/, NicknameTagShop],
   [/^\/stock$/, StockMarket], [/^\/stock\/news$/, StockNews], [/^\/stock\/[A-Z]{4}$/, StockDetail],
   [/^\/play\/kuji$/, Kuji], [/^\/play\/catchmind$/, Catchmind], [/^\/play\/catchmind\/gallery$/, CatchmindGallery],
@@ -671,8 +672,8 @@ export default function App() {
   // The serverless preview can always open the market (sample seeds, no server).
   const stockBlocked = !FEATURES.stock && !demo && /^\/stock(?:\/|$)/.test(requestedPath);
   const adminBlocked = /^\/admin(?:\/|$)/.test(requestedPath) && !adminAllowed && !loading && !!data;
-  // The mystery prototype is preview-only until its flag is turned on.
-  const mysteryBlocked = !FEATURES.mystery && !demo && requestedPath === "/play/mystery";
+  // 예굼탐정단 is closed (2026-12-25), in the preview too. Its code stays for later.
+  const mysteryBlocked = !FEATURES.mystery && requestedPath === "/play/mystery";
   // The 운영 tab is gone: its tools sit on the 게임 and 상점 tabs, so an old link lands on 게임.
   const adminMoved = /^\/admin(?:\/|$)/.test(requestedPath) && adminAllowed;
   const path = stockBlocked || adminBlocked || mysteryBlocked ? "/" : adminMoved ? "/games" : requestedPath;
@@ -682,7 +683,7 @@ export default function App() {
     if (path === "/shop/lotto" && noticeUserId && noticeDrawDate) markLottoSeen(noticeUserId, noticeDrawDate);
   }, [path, noticeUserId, noticeDrawDate]);
   useEffect(() => {
-    if (adminBlocked || mysteryBlocked) window.location.replace("#/");
+    if (adminBlocked || mysteryBlocked) window.location.replace(demo ? "#/preview" : "#/");
     else if (adminMoved) window.location.replace(demo ? "#/preview/games" : "#/games");
   }, [adminBlocked, mysteryBlocked, adminMoved, demo]);
   const reloadAdmin = useCallback(async () => {
@@ -1018,7 +1019,7 @@ export default function App() {
       quiz: { ...(previewQuiz?.summary ?? previewQuizSummary()), mine: null },
       gamesOff: SWITCHES.filter(item => !previewAdminState.switches[item.id]).map(item => item.id),
       games: previewAdminState.games.map(game => previewGame(game.id, game.rules)),
-      claw: { ...previewClaw.summary, coins: 0, freeCoins: 0, purchasedCoins: 0, isAdmin: true },
+      claw: { ...previewClaw.summary, coins: 0, isAdmin: true },
       freethrow: { ...previewFreeThrow.summary, available: false, played: false, completed: false, isAdmin: true },
       santa: { ...previewSanta.summary, available: false, played: false, completed: false, isAdmin: true },
       subway: { ...previewSubway.summary, available: false, played: false, completed: false, isAdmin: true },
@@ -1242,10 +1243,10 @@ export default function App() {
         </div>
         {achievementsOpen
           ? <Achievements key={demo ? "preview" : me.id} viewerId={me.id} client={demo ? previewAchievements : serverAchievements} />
-          : adminAllowed ? <AdminGames key={adminDemo ? "preview-admin" : me.id} view={view} go={go} mystery={FEATURES.mystery || demo} {...adminLoaded}
+          : adminAllowed ? <AdminGames key={adminDemo ? "preview-admin" : me.id} view={view} go={go} mystery={FEATURES.mystery} {...adminLoaded}
             onSaveGame={saveAdminGame} onSaveClaw={saveAdminClaw} onSaveBingo={saveAdminBingo} onSaveSwitch={saveAdminSwitch} onSaveOperation={saveAdminOperation}
             onSaveHoliday={saveAdminHoliday} onSetStockAi={setStockAi} onHideStockNews={hideStockNews} />
-          : <PlayTab data={view} go={go} mystery={FEATURES.mystery || demo} />}
+          : <PlayTab data={view} go={go} mystery={FEATURES.mystery} />}
       </div>
     );
   }
@@ -1265,6 +1266,8 @@ export default function App() {
     content = <Notifications key={me.id} onRead={markNotificationsRead} demo={demo} viewerId={me.id} onBack={back} go={go} tab={path === NOTICES_PATH ? "notices" : "notifications"}
       noticesRead={noticesRead} onNoticesRead={markNoticesRead}
       admin={adminAllowed ? <AdminNotice onSend={sendNotice} /> : undefined} />;
+  else if (path === "/chat")
+    content = <Chat key={me.id} user={me} demo={demo} onBack={back} onAccountChanged={accountChanged} />;
   else if (path === "/attendance")
     content = (
       <Attendance attendanceKey={view.attendanceKey} gold={me.gold} onBack={back} />
@@ -1347,11 +1350,11 @@ export default function App() {
   else if (path === "/shop/tag" || path === "/shop/tag/inventory")
     content = <NicknameTagShop key={path} username={view.username} displayName={view.displayName} inventory={path === "/shop/tag/inventory"}
       onBack={() => go(path === "/shop/tag/inventory" ? "/profile" : "/shop")} />;
-  else content = <Home data={view} go={go} unreadNotices={unreadNoticeCount(noticesRead)} mystery={FEATURES.mystery || demo} />;
+  else content = <Home data={view} go={go} unreadNotices={unreadNoticeCount(noticesRead)} mystery={FEATURES.mystery} />;
   // Sub-pages have their own back button instead of the tab bar.
   const subPage =
  !!play || !!vaultReportId || quizOpen || !!gameId || !!stockId ||
-    ["/attendance", "/notifications", NOTICES_PATH, "/stock", "/stock/news", "/shop/lotto", "/shop/speetto", "/shop/slot", "/shop/tag", "/shop/tag/inventory", "/play/catchmind/gallery"].includes(path);
+    ["/chat", "/attendance", "/notifications", NOTICES_PATH, "/stock", "/stock/news", "/shop/lotto", "/shop/speetto", "/shop/slot", "/shop/tag", "/shop/tag/inventory", "/play/catchmind/gallery"].includes(path);
   const showTabs = !!view && !!me && !subPage;
   const screenRef = useRef<HTMLDivElement>(null);
   useStatusBarColor(screenRef, `${path}|${loading}|${!!data}`);

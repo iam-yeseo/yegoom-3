@@ -56,10 +56,11 @@
   margin: 0 auto;
   width: calc(min(100%, var(--app-width)) - 32px);
   height: var(--tabbar-height);
-  padding: 3px;
-  border: 1px solid #f3eee8;
+  padding: 4px;
   border-radius: 999px;
   background: #fff;
+  /* Cards pass right under it: the shadow is what tells them apart. */
+  box-shadow: 0 1px 4px rgba(120, 90, 60, .1), 0 6px 20px rgba(120, 90, 60, .18);
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   /* A finger drawn along the bar chooses a tab; up and down still scrolls. */
@@ -70,10 +71,10 @@
 /* The capsule behind the chosen tab. TabBar slides it, and it follows the finger. */
 .tabbar-pill {
   position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 3px;
-  width: calc((100% - 6px) / 5);
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / 5);
   border-radius: 999px;
   background: #f3eee8;
   transition: scale var(--dur-m) var(--ease-spring);
@@ -94,7 +95,7 @@
   font-weight: 500;
   line-height: 14px;
 }
-/* A tab is pressed anywhere in its cell, the bar's padding and line included. */
+/* A tab is pressed anywhere in its cell, the bar's padding included. */
 .tabbar button::after { content: ""; position: absolute; inset: -4px 0; }
 .tabbar button:first-of-type::after { left: -4px; }
 .tabbar button:last-of-type::after { right: -4px; }

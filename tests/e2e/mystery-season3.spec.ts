@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { FEATURES } from '../../shared/balance';
 import { EPISODES } from '../../shared/mystery/episodes';
 import { PUZZLE_IDS, SCENE_ORDER, type PuzzleAnswer } from '../../shared/mystery/types';
 import { SEASONS } from '../../src/mystery/episodes';
@@ -7,6 +8,7 @@ import { recordKey, saveKey } from '../../src/mystery/local-client';
 import { MYSTERY_ROUTES } from '../mystery-routes';
 import { accuse, arrange, close, combine, dialog, enter, face, open, readAll, startRun, useFromBag } from './mystery-steps';
 
+test.skip(!FEATURES.mystery, '예굼탐정단 is closed (FEATURES.mystery is off)');
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, hasTouch: true });
 const season = SEASONS.find(entry => entry.id === 's3')!;
 const direction = { north: '북쪽', east: '동쪽', south: '남쪽', west: '서쪽' } as const;

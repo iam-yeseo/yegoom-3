@@ -88,7 +88,8 @@
 .record-card .history-row, .ledger-card .history-row { padding: 10px 0; }
 .record-card .avatar { flex: none; border-radius: 50% !important; }
 .record-more { display: flex; gap: 8px; }
-.last-week .tab-card-head, .ranking-table .tab-card-head { padding-bottom: 8px; }
+.last-week .tab-card-head { padding-bottom: 8px; }
+.ranking-table { padding: 2px 18px; }
 .place-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; font-size: 14px; }
 .place-row > b { flex: none; min-width: 10px; font-weight: 800; text-align: center; }
 .place-row > strong { flex: 1; min-width: 0; font-weight: 800; line-height: 20px; overflow-wrap: anywhere; }

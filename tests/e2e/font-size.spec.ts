@@ -52,9 +52,8 @@ test('작게 stops where text is still readable: 12px anywhere, 11px on the tabs
   expect(await px(page, '.home h1')).toBe(12); // 13px at 크게, 11.2px without the stop
   expect(await px(page, '.tabbar button')).toBe(11);
   expect(await px(page, '.home-tile strong')).toBe(12);
-  expect(await px(page, '.home-tile small')).toBe(12);
   // An iPhone zooms into a field under 16px.
-  for (const [path, field] of [['/play/bingo', '.bingo-field input'], ['/play/catchmind', '.pg-answer input'], ['/game/luck', '.hint-input textarea']]) {
+  for (const [path, field] of [['/chat', '.chat-write textarea'], ['/play/bingo', '.bingo-field input'], ['/play/catchmind', '.pg-answer input'], ['/game/luck', '.hint-input textarea']]) {
     await page.goto(`/#/preview${path}`);
     await expect(page.locator(field!)).toBeVisible();
     expect(await px(page, field!), path).toBe(16);

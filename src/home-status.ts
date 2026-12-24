@@ -138,7 +138,7 @@ export function soloStatus(id: string, data: HomeData, { phase, closed }: { phas
     case "subway": return set(data.subway, "운행 가능", "기록 보기");
     case "escape": return say(`${chapters.length}편 공개`);
     case "mystery": return say("시즌 1~3");
-    case "claw": return data.claw.isAdmin ? say("무제한") : data.claw.coins ? say(`코인 ${data.claw.coins}개`, true) : say(nextAt(data.claw.nextGrantAt, data.claw.serverNow));
+    case "claw": return data.claw.isAdmin ? say("무제한") : data.claw.coins ? say(`${data.claw.coins}번 남음`, true) : say("3회 1,000G");
     case "freethrow": return set(data.freethrow, "도전 가능");
     case "curling": return set(data.arcade.curling, "도전 가능");
     case "penalty": return set(data.arcade.penalty, "도전 가능");

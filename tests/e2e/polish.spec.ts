@@ -97,7 +97,7 @@ for (const [width, height] of SIZES) test(`claw at ${width}x${height}: it starts
   await page.setViewportSize({ width, height });
   await page.goto('/#/preview/play/claw');
   await expect(page.locator('.claw-glass')).not.toContainText('PRIZE');
-  await page.getByRole('button', { name: '코인 넣기' }).click();
+  await page.getByRole('button', { name: '뽑기 시작' }).click();
   await expect(page.locator('.claw-status')).toHaveText('10초 안에 오른쪽으로 옮겨 친구를 골라요!');
   expect(await page.locator('.claw-status').evaluate(node => { const range = document.createRange(); range.selectNodeContents(node); return range.getClientRects().length; })).toBe(1);
   await page.getByRole('button', { name: /집게 내리기/ }).click();

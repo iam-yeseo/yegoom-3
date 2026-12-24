@@ -48,7 +48,7 @@ beforeEach(() => {
 afterEach(() => { controller?.destroy(); controller = undefined; vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 function createClient(): Client {
-  const state: ClawResponse = { coins: 5, freeCoins: 5, purchasedCoins: 0, nextGrantAt: Date.now() + 3_600_000,
+  const state: ClawResponse = { coins: 5,
     serverNow: Date.now(), isAdmin: false, board: original.createBoard(1, 1792405194),
     version: 0, generation: 1, nextPlayAt: 0 };
   return { preview: false, state, loading: false, busy: false, error: '', pendingPlay: null, pendingPurchase: null,

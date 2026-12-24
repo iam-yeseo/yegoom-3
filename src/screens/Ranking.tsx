@@ -10,17 +10,9 @@ import { RANKING_REWARDS, multiplierLabel, rankingReward, type RewardPeriod } fr
 import type { RankingHistoryEntry, RankingResponse } from "../../shared/types";
 import { kstParts } from "../sample";
 import { anim, confetti, countStep, dropIn, reduced, tween } from "../motion";
-import { standingLine, standings, type RankedPlayer, type RankingPlayer } from "../ranking";
+import { placeOf, standingLine, standings, type RankedPlayer, type RankingPlayer } from "../ranking";
 import { ExpandButton, useListMotion } from "./GameTiles";
 import "../tabs.css";
-
-/** Block and text colours of 1st, 2nd and 3rd place, with their bars. */
-const places = [
-  { tone: "yellow", block: "#FFF4CC", ink: "#7A5A00", bar: "#FFD866" },
-  { tone: "lavender", block: "#EEE8FC", ink: "#7556C4", bar: "#B9A3F0" },
-  { tone: "mint", block: "#E3F6EE", ink: "#256F55", bar: "#8FD9C0" },
-] as const;
-const placeOf = (rank: number) => places[Math.min(rank, 3) - 1]!;
 
 function weekOfMonth(date = new Date()) {
   const t = kstParts(date);
@@ -302,6 +294,10 @@ export function Ranking({
           })}
           {!table.length && <p className="history-empty podium-empty">{loaded || ranking.error ? "아직 참여한 플레이어가 없어요" : "순위를 불러오는 중…"}</p>}
         </div>
+        {/* The podium holds three; anyone after them stands right below it. */}
+        {table.length > 3 && <section className="card ranking-table" aria-label="나머지 순위">
+          {table.slice(3).map(row => <PlaceRow key={row.username} row={row} />)}
+        </section>}
         {ranking.error && <p className="form-message error" role="alert">{ranking.error}</p>}
         {/* Held in place while another period loads, so nothing below it jumps. */}
         {!table.length && !loaded && !ranking.error && <section className="card tab-card standing-card" aria-hidden="true">
@@ -310,11 +306,6 @@ export function Ranking({
         {standing && <section className="card tab-card standing-card" aria-label="내 순위">
           <div className="tab-card-head"><strong>{standing.text}</strong>{standing.place && <span className={`tab-chip ${placeOf(standing.rank).tone}`}>{standing.place}</span>}</div>
           <span className="tab-bar-track"><i style={{ width: `${standing.share * 100}%`, background: placeOf(standing.rank).bar }} /></span>
-        </section>}
-        {/* The podium holds three; anyone after them is listed here. */}
-        {table.length > 3 && <section className="card tab-card ranking-table" aria-label="나머지 순위">
-          <div className="tab-card-head"><h2>그다음 순위</h2></div>
-          {table.slice(3).map(row => <PlaceRow key={row.username} row={row} />)}
         </section>}
         <section className="card tab-card daily-card">
           <div className="tab-card-head"><h2>{chartTitle[period]}</h2><span>{plainName(me)}</span></div>

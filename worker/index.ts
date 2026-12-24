@@ -26,6 +26,8 @@ import { yachtSingleRoute } from './yacht-single';
 import { YachtError, readYachtSummary, yachtRoute } from './yacht';
 import { ToiletError, readToiletSummary, toiletRoute } from './toilet';
 import { BungeoError, bungeoRoute } from './bungeo';
+import { ChatError, readChat, readChatPhoto, reactToChat, sendChat } from './chat';
+import { CHAT_RULES } from '../shared/chat';
 import { advanceVault, readVaultSummary, VaultError, vaultRoute } from './vault';
 import { advanceQuiz, quizArchive, QuizError, quizRoute, readQuizSummary } from './quiz';
 import { refillQuiz } from './quiz-ai';
@@ -60,7 +62,7 @@ interface UnsettledRound extends RoundRow { game_id: GameId; round_date: string 
 class HttpError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
 }
-const SESSION_AGE_SECONDS = 7 * 24 * 60 * 60;
+const SESSION_AGE_SECONDS = 90 * 24 * 60 * 60;
 const COOKIE_NAME = 'yegoom_session';
 const json = (data: unknown, status = 200, headers?: HeadersInit) => {
   const responseHeaders = new Headers(headers);
@@ -514,7 +516,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
     readAttendance(env.DB, user, now),
     readKujiSummary(env.DB),
     readCatchmindSummary(env.DB),
-    getClawSummary(env.DB, user, now.getTime(), windows),
+    getClawSummary(env.DB, user, now.getTime()),
     getFreeThrowSummary(env.DB, user, now.getTime(), windows),
     getSantaSummary(env.DB, user, now.getTime()),
     getSubwaySummary(env.DB, user, now.getTime(), windows),
@@ -690,8 +692,8 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
   const user = await requireUser(request, env, now.getTime());
   const expectedUserId = request.headers.get('X-Expected-User-Id');
   const needsAccount = (request.method === 'POST' && (
-    url.pathname.startsWith('/api/shop/') || url.pathname.startsWith('/api/me/nickname-tag/') || url.pathname === '/api/mystery/runs' || url.pathname === '/api/escape/arcade' || url.pathname === '/api/vault/enter' || url.pathname.startsWith('/api/quiz/') || url.pathname === '/api/bungeo'
-  )) || (request.method === 'PUT' && url.pathname === '/api/me/nickname-tag');
+    url.pathname.startsWith('/api/shop/') || url.pathname.startsWith('/api/me/nickname-tag/') || url.pathname === '/api/mystery/runs' || url.pathname === '/api/escape/arcade' || url.pathname === '/api/vault/enter' || url.pathname.startsWith('/api/quiz/') || url.pathname === '/api/bungeo' || url.pathname === '/api/chat'
+  )) || (request.method === 'PUT' && (url.pathname === '/api/me/nickname-tag' || url.pathname.startsWith('/api/chat/')));
   const action = pushAction(url.pathname);
   if ((needsAccount || action || expectedUserId !== null) && expectedUserId !== user.id) {
     throw new HttpError(409, 'ACCOUNT_CHANGED', '현재 로그인한 계정을 확인하려면 화면을 새로고침해 주세요.');
@@ -709,6 +711,8 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
   const response = await authenticatedApi(request, env, url, user, now);
   // Experimental shop activity cannot unlock achievements or trigger scans.
   if (url.pathname === '/api/bungeo') return response;
+  // Neither can talking, and a message sends no notification.
+  if (url.pathname.startsWith('/api/chat')) return response;
   // Any successful player write may have completed an achievement, of the
   // activity that write belongs to: only that activity's facts are read. The
   // check runs after the response has gone out, so the write itself is not
@@ -820,6 +824,19 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     if (request.method !== 'GET' && request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
     return json(await bungeoRoute(env.DB, user, bungeo));
   }
+  if (url.pathname === '/api/chat') {
+    if (request.method === 'GET') return json(await readChat(env.DB, user, url.searchParams, now.getTime()));
+    if (request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+    const input = await body(request, Math.ceil(CHAT_RULES.photo.maxBytes / 3) * 4 + 4096);
+    return json(await sendChat(env.DB, user, input));
+  }
+  const chatMatch = /^\/api\/chat\/(\d{1,15})\/(photo|reaction)$/.exec(url.pathname);
+  if (chatMatch) {
+    const id = Number(chatMatch[1]);
+    if (request.method === 'GET' && chatMatch[2] === 'photo') return readChatPhoto(env.DB, id, now.getTime());
+    if (request.method === 'PUT' && chatMatch[2] === 'reaction') return json(await reactToChat(env.DB, user, id, await body(request)));
+    throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+  }
   if (url.pathname === '/api/me/password') {
     if (request.method !== 'PUT') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
     return changePassword(request, env, user);
@@ -868,7 +885,7 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
   }
   if (url.pathname === '/api/claw/coins' || url.pathname === '/api/claw/play') {
     if (request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
-    if (url.pathname.endsWith('/coins') && user.role !== 'player') throw new HttpError(403, 'CANNOT_PLAY', '플레이어만 코인을 구매할 수 있어요.');
+    if (url.pathname.endsWith('/coins') && user.role !== 'player') throw new HttpError(403, 'CANNOT_PLAY', '플레이어만 횟수를 살 수 있어요.');
     const input = await body(request);
     return json(await (url.pathname.endsWith('/coins')
       ? purchaseClawCoins(env.DB, user, input, Date.now())
@@ -1192,7 +1209,7 @@ export default {
     }
     try { return await api(request, env, context); }
     catch (error) {
-      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof GameSwitchError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof EscapeError || error instanceof ArcadeError || error instanceof BingoError || error instanceof BungeoError || error instanceof YachtError || error instanceof VaultError || error instanceof QuizError || error instanceof ToiletError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': '900' } : undefined);
+      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof GameSwitchError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof EscapeError || error instanceof ArcadeError || error instanceof BingoError || error instanceof BungeoError || error instanceof ChatError || error instanceof YachtError || error instanceof VaultError || error instanceof QuizError || error instanceof ToiletError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': '900' } : undefined);
       console.error('API request failed', error instanceof Error ? error.name : 'UnknownError');
       return json({ error: { code: 'INTERNAL_ERROR', message: '잠시 문제가 생겼어요. 다시 시도해 주세요.' } }, 500);
     }

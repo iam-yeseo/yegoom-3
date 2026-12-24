@@ -122,7 +122,7 @@ const clawFixtureAccounts = [
 if (process.env.E2E_PROFILE === 'admin-console') clawFixtureAccounts.push(['admin', 1, 1792405759]);
 for (const [username, generation, seed] of clawFixtureAccounts) {
   const board = JSON.stringify(createBoard(generation, seed));
-  statements.push(`INSERT INTO claw_accounts (user_id, free_coins, purchased_coins, last_grant_slot, board_json, generation, version, next_play_at, power_counter) VALUES ('e2e-${username}', ${username === 'admin' ? 0 : 5}, 0, ${Math.floor(timestamp / 10800000)}, '${board}', ${generation}, 0, 0, 9);`);
+  statements.push(`INSERT INTO claw_accounts (user_id, free_coins, purchased_coins, last_grant_slot, board_json, generation, version, next_play_at, power_counter) VALUES ('e2e-${username}', 0, ${username === 'admin' ? 0 : 5}, ${Math.floor(timestamp / 10800000)}, '${board}', ${generation}, 0, 0, 9);`);
 }
 // A complete, valid board makes browser reward assertions and screenshots
 // deterministic. Production board creation still uses crypto randomness.

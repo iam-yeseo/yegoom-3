@@ -165,7 +165,7 @@ async function setRange(page: Page, name: string, value: number) {
 }
 async function editClaw(page: Page, mode: 'authenticated' | 'preview', widths: number[], info: TestInfo) {
   const card = await openCard(page, '캐릭터 뽑기');
-  await expect(card).toContainText('플레이어마다 넣은 코인을 세어, 정한 횟수째 판에 강집게(100%)가 나와요.');
+  await expect(card).toContainText('플레이어마다 뽑은 횟수를 세어, 정한 횟수째 판에 강집게(100%)가 나와요.');
   await setRange(page, '강집게 주기', 7);
   await setRange(page, '약집게 들어 올리는 힘', 55);
   await setRange(page, '약집게 옮기는 힘', 65);
@@ -177,7 +177,7 @@ async function editClaw(page: Page, mode: 'authenticated' | 'preview', widths: n
 async function playAdmin(page: Page, mode: 'authenticated' | 'preview', widths: number[], info: TestInfo) {
   await page.getByRole('button', { name: '운영자 기계 플레이', exact: true }).click();
   await expect(page.getByRole('region', { name: '운영자 테스트', exact: true })).toContainText('무제한');
-  await expect(page.getByRole('button', { name: /코인 .* 사기/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /회 사기/ })).toHaveCount(0);
   await page.getByRole('checkbox', { name: '이번 판 강집게로', exact: true }).check();
   await page.getByRole('button', { name: '테스트 시작', exact: true }).click();
   await expect(page.locator('.claw-cabinet')).toHaveAttribute('data-state', 'ready');
@@ -486,13 +486,12 @@ test('operating controls persist in the game and shop tabs, with scheduling, val
     await kuji.getByLabel('A등급 점수').fill('18');
     await kuji.getByLabel('마지막 한 장 추가 골드').fill('550');
     await save(kuji, '쿠지 보상 저장');
-    for (const name of ['자유투 익스트림', '컬링', '승부차기', '캐릭터 뽑기', '초속 0cm', '붕어빵 타이쿤']) {
+    for (const name of ['자유투 익스트림', '컬링', '승부차기', '초속 0cm', '붕어빵 타이쿤']) {
       const game = await openCard(page, name);
-      const coin = name === '캐릭터 뽑기';
-      await game.getByLabel(coin ? '첫 코인 충전' : '첫 도전 시각').selectOption('9');
-      await game.getByLabel(coin ? '충전 간격' : '도전 간격').selectOption('5');
+      await game.getByLabel('첫 도전 시각').selectOption('9');
+      await game.getByLabel('도전 간격').selectOption('5');
       await expect(game.locator('.operation-hours span')).toHaveText(['09시', '14시', '19시']);
-      await save(game, coin ? '코인 충전 시간 저장' : '도전 시간 저장');
+      await save(game, '도전 시간 저장');
       await expect(game.locator('.admin-card-toggle')).toContainText('09시부터 5시간마다');
     }
     await navigate(page, '/shop');
@@ -509,7 +508,7 @@ test('operating controls persist in the game and shop tabs, with scheduling, val
     expect(state.operations.kuji.current.grades[0].score).toBe(18);
     expect(state.operations.kuji.current.lastOneGold).toBe(550);
     expect(state.operations.dailyFree.scheduled).toMatchObject({ lotto: 5, slot: 0 });
-    for (const key of ['freethrow', 'curling', 'penalty', 'claw', 'subway', 'bungeo'] as const) {
+    for (const key of ['freethrow', 'curling', 'penalty', 'subway', 'bungeo'] as const) {
       expect(state.operations[key].current).toEqual(original.operations[key].current);
       expect(state.operations[key].scheduled).toEqual({ startHour: 9, intervalHours: 5 });
     }

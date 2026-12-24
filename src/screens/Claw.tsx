@@ -1,48 +1,26 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { CLAW_RULES } from "../../shared/balance";
-import { defaultOperation } from "../../shared/operation-settings";
-import { soloHoursText, soloRefreshDelay } from "../../shared/solo-hours";
 import { DOLL_COUNT, DOLL_TYPES, MACHINE } from "../../shared/claw-physics";
 import type { ClawResult, User } from "../../shared/types";
 import { useClaw } from "../claw-state";
 import { BottomBar } from "../components/BottomBar";
 import { InfoRow } from "../components/Page";
 import { SettingRow } from "../components/SettingSheet";
-import { Avatar, Chevron, Coin, Toolbar } from "../components/UI";
+import { Avatar, Chevron, Toolbar } from "../components/UI";
 import { anim, openSheet, reduced, toast } from "../motion";
 import { ClawController, initialView } from "../claw/controller";
 import { dollSrc } from "../claw/render";
 import "../claw/claw.css";
 
 /** These clock labels change without rerendering an otherwise resting machine. */
-function useLabelClock(update: (checkBoundary: boolean) => void) {
+function useLabelClock(update: () => void) {
   useLayoutEffect(() => {
-    update(false);
-    const timer = window.setInterval(() => { if (!document.hidden) update(true); }, 1000);
-    // Entry and visibility already perform a machine read in the screen effect.
-    const visible = () => update(false);
-    document.addEventListener("visibilitychange", visible);
-    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", visible); };
+    update();
+    const timer = window.setInterval(() => { if (!document.hidden) update(); }, 1000);
+    document.addEventListener("visibilitychange", update);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", update); };
   }, [update]);
 }
-function refillLabel(next: number | null, now: number) {
-  if (next === null) return "코인을 확인하고 있어요";
-  const seconds = Math.max(0, Math.ceil((next - now) / 1000));
-  return seconds ? `다음 무료 ${Math.floor(seconds / 3600) ? `${Math.floor(seconds / 3600)}시간 ` : ""}${Math.floor(seconds % 3600 / 60)}분 ${String(seconds % 60).padStart(2, "0")}초` : "충전 확인 중…";
-}
-const RefillClock = memo(function RefillClock({ next, now, refreshAt, onDue }: {
-  next: number | null; now: () => number; refreshAt: number | null; onDue: (boundary: number) => void;
-}) {
-  const label = useRef<HTMLElement>(null);
-  const update = useCallback((checkBoundary: boolean) => {
-    if (document.hidden) return;
-    const time = now(), text = refillLabel(next, time);
-    if (label.current && label.current.textContent !== text) label.current.textContent = text;
-    if (checkBoundary && refreshAt !== null && time >= refreshAt) onDue(refreshAt);
-  }, [next, now, refreshAt, onDue]);
-  useLabelClock(update);
-  return <small ref={label}>{refillLabel(next, now())}</small>;
-});
 /** Counts down the rest between two plays on its own label. */
 const PrimaryButton = memo(function PrimaryButton({ mode, label, disabled, pending, nextPlayAt, now, onActivate }: {
   mode: string; label: string; disabled: boolean; pending: boolean; nextPlayAt: number;
@@ -132,14 +110,7 @@ export function Claw({ user, onBack, demo = false }: { user: User; onBack: () =>
   const [localError, setLocalError] = useState("");
   const [buying, setBuying] = useState(false);
   const purchaseLock = useRef(false);
-  const refillAttempt = useRef<number | null>(null);
   const serverNow = useCallback(() => Date.now() + clock.current.offset, []);
-  const refillDue = useCallback((boundary: number) => {
-    const current = latest.current;
-    if (current.state?.isAdmin || document.hidden || !controller.current?.idle || current.busy || current.loading || current.pendingPlay || current.pendingPurchase || refillAttempt.current === boundary) return;
-    refillAttempt.current = boundary;
-    void current.load().catch(() => {});
-  }, []);
   const activate = useCallback(() => controller.current?.primary(), []);
   useEffect(() => {
     let runtime: ClawController;
@@ -179,17 +150,15 @@ export function Claw({ user, onBack, demo = false }: { user: User; onBack: () =>
     return () => clearInterval(timer);
   }, [view.mode, view.dolls]);
   const state = game.state;
-  // A new schedule may start at midnight without a coin grant at that hour.
-  const refreshAt = state ? state.serverNow + soloRefreshDelay({ nextSlotAt: state.nextGrantAt, serverNow: state.serverNow }) : null;
   const admin = user.role === "admin" || state?.isAdmin;
   const idle = view.mode === "idle";
-  const primaryLabel = view.mode === "ready" ? "집게 내리기" : view.mode === "descending" ? "멈추기" : !idle ? "뽑는 중…" : game.pendingPlay ? "결과 확인" : admin ? "테스트 시작" : "코인 넣기";
+  const primaryLabel = view.mode === "ready" ? "집게 내리기" : view.mode === "descending" ? "멈추기" : !idle ? "뽑는 중…" : game.pendingPlay ? "결과 확인" : admin ? "테스트 시작" : "뽑기 시작";
   const primaryDisabled = Boolean((!state && !game.pendingPlay) || game.busy || buying || game.pendingPurchase || localError || (idle ? !game.pendingPlay && ((!admin && (state?.coins ?? 0) < 1) || game.loading) : !["ready", "descending"].includes(view.mode)));
   const buyDisabled = Boolean(admin || !state || !idle || game.busy || game.loading || buying || game.pendingPlay || game.pendingPurchase);
-  async function buy(quantity: 1 | 5) {
+  async function buy(quantity: number) {
     if (purchaseLock.current || !idle || admin) return;
     purchaseLock.current = true; setBuying(true);
-    try { await game.buy(quantity); toast(`코인 ${quantity}개를 샀어요`); } catch { /* Provider exposes a recoverable error. */ }
+    try { await game.buy(quantity); toast(`뽑기 ${quantity}회를 샀어요`); } catch { /* Provider exposes a recoverable error. */ }
     finally { purchaseLock.current = false; setBuying(false); }
   }
   function hold(direction: "left" | "right", event: ReactPointerEvent<HTMLButtonElement>) {
@@ -203,15 +172,14 @@ export function Claw({ user, onBack, demo = false }: { user: User; onBack: () =>
   return <section className="page claw-page" data-tone="sky">
     <Toolbar title="캐릭터 뽑기" onBack={onBack} gold={user.gold} />
     <div className="page-body">
-      <section className="claw-wallet card tab-card" aria-label={admin ? "운영자 테스트" : "내 코인"}>
-        <div className="claw-wallet-heading"><Coin size={40} />
-          {admin ? <div><strong>무제한 테스트</strong><p>코인을 쓰지 않고, 점수·골드 보상도 없어요.</p></div>
-            : <div><strong>내 코인 {state?.coins ?? "—"}개</strong>
-              <p className="claw-wallet-detail"><span>무료 {state?.freeCoins ?? "—"}개{state?.purchasedCoins ? ` · 구매 ${state.purchasedCoins}개` : ""}</span><i> · </i><RefillClock next={state?.nextGrantAt ?? null} now={serverNow} refreshAt={refreshAt} onDue={refillDue} /></p></div>}
+      <section className="claw-wallet card tab-card" aria-label={admin ? "운영자 테스트" : "남은 횟수"}>
+        <div className="claw-wallet-heading">
+          {admin ? <div><strong>무제한 테스트</strong><p>횟수를 쓰지 않고, 점수·골드 보상도 없어요.</p></div>
+            : <><div><strong>남은 횟수</strong><p>산 횟수는 사라지지 않아요</p></div><b>{state ? `${state.coins}회` : "—"}</b></>}
         </div>
         {admin ? <label className="claw-admin-force"><input type="checkbox" checked={game.pendingPlay?.input.forceStrong ?? game.forceStrong} onChange={event => game.setForceStrong(event.target.checked)} disabled={!state || !idle || game.busy || game.loading || Boolean(game.pendingPlay)} />이번 판 강집게로</label> : <>
-          <div className="claw-coin-purchases">{CLAW_RULES.purchaseQuantities.map(quantity => <button type="button" className="secondary-button" key={quantity} aria-label={`코인 ${quantity}개 사기 · ${quantity * CLAW_RULES.coinPrice}G`}
-            disabled={buyDisabled || user.gold < quantity * CLAW_RULES.coinPrice} onClick={() => void buy(quantity)}>{quantity}개 {quantity * CLAW_RULES.coinPrice}G</button>)}</div>
+          <div className="claw-packs">{CLAW_RULES.packs.map(pack => <button type="button" className="secondary-button" key={pack.plays} aria-label={`${pack.plays}회 사기 · ${pack.gold.toLocaleString("ko-KR")}G`}
+            disabled={buyDisabled || user.gold < pack.gold} onClick={() => void buy(pack.plays)}>{pack.plays}회<small>{pack.gold.toLocaleString("ko-KR")}G</small></button>)}</div>
           {game.pendingPurchase && <button className="text-button" disabled={game.busy || buying || !idle} onClick={() => void buy(game.pendingPurchase!.input.quantity)}>구매 결과 확인</button>}
         </>}
       </section>
@@ -225,15 +193,15 @@ export function Claw({ user, onBack, demo = false }: { user: User; onBack: () =>
       <section className="card setting-list claw-guide" aria-label="도움말과 설정">
         <InfoRow label="게임 규칙과 보상">
           <ol className="rule-list">
-            <li>{admin ? "테스트를 시작하면" : "코인을 넣으면"} {CLAW_RULES.controlDurationMs / 1000}초 안에 화살표 버튼으로 집게를 옮겨요. 시간이 다 되면 그 자리에서 내려가요.</li>
-            <li>{admin ? "운영자 테스트에서는 코인을 쓰지 않아요." : "집게 내리기를 누르면 1코인을 써요."} 내려가는 중에 한 번 더 누르면 그 높이에서 멈춰 집어요.</li>
+            <li>{admin ? "테스트를 시작하면" : "뽑기 시작을 누르면"} {CLAW_RULES.controlDurationMs / 1000}초 안에 화살표 버튼으로 집게를 옮겨요. 시간이 다 되면 그 자리에서 내려가요.</li>
+            <li>{admin ? "운영자 테스트에서는 횟수를 쓰지 않아요." : "집게 내리기를 누르면 1회를 써요."} 내려가는 중에 한 번 더 누르면 그 높이에서 멈춰 집어요.</li>
             <li>인형 가운데를 깊숙이 감싸야 잘 잡혀요. 옆 인형에 집게발이 걸리지 않는 자리를 노려 보세요.</li>
             <li>집게 힘은 판마다 달라요. 크고 무거운 인형은 더 잘 미끄러져요. 떨어진 인형은 그 자리에 남아요.</li>
             {admin ? <li>운영자 전용 기계로 무제한 테스트할 수 있어요. 보상과 당첨 소식은 생기지 않으며, 인형을 모두 뽑으면 새 기계가 준비돼요.</li> : <>
-              <li>오늘은 한국 시간 {soloHoursText(state?.hours ?? defaultOperation("claw"))}에 무료 코인이 {CLAW_RULES.freeCoins}개로 채워져요. 남은 코인은 이월되지 않아요. 구매 코인은 계속 보관하고 무료 코인부터 사용해요.</li>
+              <li>{CLAW_RULES.packs.map(pack => `${pack.plays}회 ${pack.gold.toLocaleString("ko-KR")}G`).join(", ")}에 살 수 있어요. 산 횟수는 쓸 때까지 남아 있어요.</li>
               <li>인형 1개마다 {CLAW_RULES.dollScore}점과 {CLAW_RULES.dollGold}G! 한 번에 여러 개가 굴러 들어가면 모두 보상받아요.</li>
               <li>{DOLL_TYPES}종 중 무작위로 채운 {DOLL_COUNT}개를 모두 뽑으면 추가 {CLAW_RULES.clearScore}점과 {CLAW_RULES.clearGold}G, 새 기계가 준비돼요.</li></>}
-            <li className="claw-key-hint">키보드로는 ← →로 옮기고 스페이스로 {admin ? "시작하고" : "코인을 넣고"} 내리고 멈춰요.</li>
+            <li className="claw-key-hint">키보드로는 ← →로 옮기고 스페이스로 시작하고, 내리고, 멈춰요.</li>
           </ol>
         </InfoRow>
         <SettingRow label="소리" value={view.muted ? "꺼짐" : "켜짐"} onClick={() => controller.current?.toggleSound()} />

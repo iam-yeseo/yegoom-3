@@ -31,7 +31,7 @@ const box = async (locator: Locator) => (await locator.boundingBox())!;
 test('the button bar and the tabs end with the app, also in a wide window', async ({ browser }) => {
   for (const size of [SMALL, PHONE, WIDE]) await at(browser, size, async page => {
     const end = size[0] < 600 ? size[1] : size[1] - COLUMN_GAP;
-    for (const [path, pinned, gap] of [['/games', '.tabbar', 14], ['/play/vault', '.bottom-bar', 0]] as const) {
+    for (const [path, pinned, gap] of [['/games', '.tabbar', 16], ['/play/vault', '.bottom-bar', 0]] as const) {
       await open(page, path);
       const bottom = (selector: string) => page.locator(selector).evaluate(node => node.getBoundingClientRect().bottom);
       expect(await bottom(pinned), `${path} at the top`).toBeCloseTo(end - gap, 0);

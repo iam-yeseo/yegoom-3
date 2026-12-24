@@ -180,7 +180,7 @@ PWA 푸시는 **내 정보 → 알림 설정**에서 기기별로 켭니다. 게
 
 ## 계정 관리
 
-같은 사용자명으로 `user:create`를 실행하면 비밀번호와 표시 이름을 갱신하고 기존 세션을 모두 해제합니다. 새 사용자명으로 실행하면 플레이어를 추가합니다. 운영자 비밀번호를 초기화할 때도 `--role admin`을 반드시 함께 지정합니다. 기존 기록을 보존하면서 계정을 중지하려면:
+같은 사용자명으로 `user:create`를 실행하면 비밀번호와 표시 이름을 갱신하고 기존 세션을 모두 해제합니다. 새 사용자명으로 실행하면 플레이어를 추가합니다. `--gold 10000`을 붙이면 정착금을 한 번만 줍니다(같은 명령을 다시 실행해도 더 주지 않습니다). 운영자 비밀번호를 초기화할 때도 `--role admin`을 반드시 함께 지정합니다. 기존 기록을 보존하면서 계정을 중지하려면:
 
 ```sh
 npm run user:create -- --username siwon --deactivate
@@ -247,6 +247,7 @@ npm run deploy:check             # 원격 배포 없이 Worker 패키징 검사
 | `src/screens/Penalty.tsx`, `src/penalty/*`, `shared/penalty-engine.ts` | 승부차기 화면·골대 캔버스·조작, 골키퍼와 킥 판정 |
 | `src/arcade/*`, `worker/arcade.ts`, `shared/arcade-judge.ts` | 컬링·승부차기 공용: 대기 화면·기록 전송·미리보기, 세트 시작·기록·재판정 |
 | [붕어빵 타이쿤 실험실](docs/plan-bungeo.md) · `src/bungeo/`, `shared/bungeo.ts`, `worker/bungeo.ts` | 보상 없는 시범 영업, 매장 성장과 [영업 통계](docs/bungeo-metrics.sql) |
+| [수다방](docs/plan-chat.md) · `src/screens/Chat.tsx`, `src/chat/`, `shared/chat.ts`, `worker/chat.ts`, `migrations/0066_chat.sql` | 모두가 함께 쓰는 단체방 하나: 글·사진·답장·반응. 사진은 7일 뒤 지운다. 배포 전 운영 D1에 0066 적용 필요 |
 | [벼락퀴즈대회](docs/plan-quiz.md) · `src/screens/Quiz.tsx`, `src/quiz/`, `shared/quiz.ts`, `worker/quiz.ts`, `worker/quiz-ai.ts`, `migrations/0063_quiz.sql` | 하루 10~20번 예고 없이 열리는 20초 퀴즈, AI 출제·검수와 상금 이월. 배포 전 운영 D1에 0063 적용 필요 |
 | [금고 털기](docs/plan-vault.md) · `src/screens/Vault.tsx`, `src/vault/`, `shared/vault.ts`, `worker/vault.ts` | 하루 두 번 비밀 선택, 금고 잔액 이월과 사건 보고서 |
 | `shared/game-switches.ts`, `worker/game-switches.ts`, `migrations/0047_game_switches.sql` | 운영 화면의 게임별 켜기·끄기: 꺼 둔 게임은 홈에 ‘쉬는 중’으로 보이고 새 판을 받지 않음 |
@@ -283,7 +284,7 @@ npm run deploy:check             # 원격 배포 없이 Worker 패키징 검사
 | `src/components/PhotoPicker.tsx`, `src/image-processing.ts` | EXIF 방향·정사각형 자르기·사진 축소 |
 | `worker/launch-gift.ts` | 당일 출석 확인·런칭 이용권 원자 지급·수령 상태 |
 | `scripts/launch-reset.sql`, `scripts/launch-reset.mjs` | 운영자 확인 후 기록 초기화와 검증 출력 |
-| `worker/claw.ts` | 개인 기계·무료/구매 코인·비공개 확률기·물리 플레이·원자적 보상 |
+| `worker/claw.ts` | 개인 기계·구매한 횟수·비공개 확률기·물리 플레이·원자적 보상 |
 | `scripts/prepare-claw-dolls.py` | 원본 인형 PNG 11장의 투명 WebP 최적화·검증 |
 | `worker/rules.ts` | 초 단위 입력 검증·차이 계산·KST 날짜 정책 |
 | `migrations/` | 명시적인 D1 스키마 변경 |

@@ -44,7 +44,7 @@ test('mobile and desktop previews render all game screens without errors or over
   page.on('pageerror', error => errors.push(error.message));
   for (const width of [320, 390, 560, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const route of ['/preview','/preview/games','/preview/ranking','/preview/attendance','/preview/profile','/preview/game/wake','/preview/game/luck','/preview/game/offwork','/preview/play/catchmind','/preview/play/kuji','/preview/play/claw','/preview/stock','/preview/stock/YEGM','/preview/stock/EEVA','/preview/stock/news','/preview/shop','/preview/shop/lotto','/preview/shop/speetto','/preview/shop/slot']) {
+    for (const route of ['/preview','/preview/chat','/preview/games','/preview/ranking','/preview/attendance','/preview/profile','/preview/game/wake','/preview/game/luck','/preview/game/offwork','/preview/play/catchmind','/preview/play/kuji','/preview/play/claw','/preview/stock','/preview/stock/YEGM','/preview/stock/EEVA','/preview/stock/news','/preview/shop','/preview/shop/lotto','/preview/shop/speetto','/preview/shop/slot']) {
       await page.goto(`/#${route}`);
       await expect(page.locator('main')).toBeVisible();
       // The address changes first: until the next screen is drawn, the last one is still there to be measured.
@@ -1895,7 +1895,7 @@ for (const mode of ['preview', 'authenticated'] as const) {
       await page.evaluate(() => { scrollTo(0, 0); return document.fonts.ready; });
       await page.clock.runFor(500);
       // Between the title of 지금 할 일 and its note: nothing there opens a screen.
-      const point = { x: width / 2 + 35, y: 272 };
+      const point = { x: width / 2 + 35, y: 232 };
       await page.mouse.click(point.x, point.y);
       await pauseTouchEffects(page);
       await expect(page.locator('.fx-touch-effect')).toHaveCount(1);

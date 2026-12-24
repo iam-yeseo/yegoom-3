@@ -138,17 +138,17 @@ test('home identity uses the current profile photo and truncates a long nickname
           const name = top.querySelector('.room-name')!;
           const bell = top.querySelector('.room-bell')!.getBoundingClientRect();
           const avatar = top.querySelector('.avatar')!.getBoundingClientRect();
-          const style = getComputedStyle(name);
+          const words = document.createRange(); words.selectNodeContents(name);
           // The gold sits under the name; the bell keeps the corner.
           return { separated: identity.right <= bell.left, gold: top.querySelector('.room-gold')!.textContent,
             avatarWidth: avatar.width,
-            overflow: style.overflow, ellipsis: style.textOverflow, noWrap: style.whiteSpace,
+            whole: words.getBoundingClientRect().right <= top.querySelector('.room-chat')!.getBoundingClientRect().left,
             documentOverflow: document.documentElement.scrollWidth > innerWidth };
         });
         expect(layout.separated).toBe(true);
         expect(layout.gold).toContain('123,456,789G');
         expect(layout.avatarWidth).toBe(36);
-        expect(layout).toMatchObject({ overflow: 'hidden', ellipsis: 'ellipsis', noWrap: 'nowrap', documentOverflow: false });
+        expect(layout).toMatchObject({ whole: true, documentOverflow: false });
       }
     }
   } finally {
@@ -166,7 +166,7 @@ test('morning and evening previews retain honorific sentences, plain ranking lab
     await expect(page.locator('.room-name')).toHaveText('yeseo님');
     await expect(page.locator('.home h1')).toHaveText('이번 주 점수');
     await expect(page.locator('.rank-chip')).toHaveText('주간 2위 · 1위까지 72점');
-    await expect(page.locator('.ranking-preview-main strong')).toHaveText(['siwon', 'yeseo', 'min']);
+    await expect(page.locator('.ranking-preview-main strong')).toHaveText(['siwon', 'yeseo', 'min', 'soeun']);
     await expect(page.locator('.room-identity .avatar')).toHaveCount(1);
     await expect(page.locator('.room-identity .character')).toHaveCount(1);
     for (const width of [390, 560]) {
@@ -186,7 +186,7 @@ test('morning and evening previews retain honorific sentences, plain ranking lab
     await navigate(page, '/preview/ranking');
     await expect(page.locator('.podium-name')).toHaveText(['yeseo', 'siwon', 'min']);
     await expect(page.locator('.daily-card .tab-card-head span')).toHaveText('yeseo');
-    await expect(page.locator('.last-week .place-row strong')).toHaveText(['siwon', 'yeseo', 'min']);
+    await expect(page.locator('.last-week .place-row strong')).toHaveText(['siwon', 'yeseo', 'min', 'soeun']);
   }
   expect(requests).toEqual([]);
 });

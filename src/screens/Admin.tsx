@@ -241,7 +241,7 @@ function Chip({ kind }: { kind: ChipKind }) {
   return <span className="chip" style={{ background, color }}>{label}</span>;
 }
 
-const clawExplanation = "플레이어마다 넣은 코인을 세어, 정한 횟수째 판에 강집게(100%)가 나와요. 강집게가 나오거나 캐릭터를 뽑으면 처음부터 다시 세요. 나머지 판은 약집게 힘으로 잡고, 매 판 ±10% 흔들려요. 결과는 이 힘으로 돌린 물리 시뮬레이션이 정해요. 1로 두면 항상 강집게예요. 이 설정은 플레이어에게 보이지 않아요.";
+const clawExplanation = "플레이어마다 뽑은 횟수를 세어, 정한 횟수째 판에 강집게(100%)가 나와요. 강집게가 나오거나 캐릭터를 뽑으면 처음부터 다시 세요. 나머지 판은 약집게 힘으로 잡고, 매 판 ±10% 흔들려요. 결과는 이 힘으로 돌린 물리 시뮬레이션이 정해요. 1로 두면 항상 강집게예요. 이 설정은 플레이어에게 보이지 않아요.";
 function ClawPanel({ config, disabled, onSave, onPlay }: { config: AdminClawConfig; disabled: boolean; onSave: Props["onSaveClaw"]; onPlay: () => void }) {
   const [draft, setDraft] = useState(config);
   const [saving, setSaving] = useState(false);
@@ -270,7 +270,7 @@ function ClawPanel({ config, disabled, onSave, onPlay }: { config: AdminClawConf
       {message && <p className="admin-form-success" role="status">{message}</p>}
       <button className="primary-button admin-save" type="submit" disabled={disabled || saving}>{saving ? "저장 중…" : "집게 힘 저장"}</button>
     </form>
-    <div className="admin-claw-play"><p>운영자 기계는 코인 없이 플레이해요.<br />골드와 점수 보상은 없어요.</p><button className="secondary-button" type="button" onClick={onPlay}>운영자 기계 플레이</button></div>
+    <div className="admin-claw-play"><p>운영자 기계는 횟수 제한이 없어요.<br />골드와 점수 보상은 없어요.</p><button className="secondary-button" type="button" onClick={onPlay}>운영자 기계 플레이</button></div>
   </>;
 }
 
@@ -355,7 +355,7 @@ function Changes({ changes }: { changes: AdminChange[] }) {
       const game = gameForTarget(change.target); const summary = changeSummary(change); const id = switchOf(change.target);
       const target = change.target.startsWith("operation:") ? change.target.slice(10) : "";
       return <li className="card" key={change.id}>
-        <div className="admin-change-heading"><strong>{game ? names[game] : change.target === "claw" ? "캐릭터 뽑기" : change.target === "bingo" ? "빙고 플러스" : id ? switchGameName(id) : isOperationTarget(target) ? operationLabel(target) : change.target}</strong><time dateTime={change.createdAt}>{formatDateTime(change.createdAt)}</time></div>
+        <div className="admin-change-heading"><strong>{game ? names[game] : change.target === "claw" ? "캐릭터 뽑기" : change.target === "bingo" ? "빙고 플러스" : id ? switchGameName(id) : target ? operationLabel(target) : change.target}</strong><time dateTime={change.createdAt}>{formatDateTime(change.createdAt)}</time></div>
         <p className="admin-change-by">{honorific(change.adminName)} · {change.effectiveFrom.length === 10 ? `${shortDate(change.effectiveFrom)}부터 적용` : change.target.startsWith("switch:") ? "바로 적용" : target === "kuji" || change.target === "bingo" ? "다음 판부터 적용" : "다음 플레이부터 적용"}</p>
         <ul>{summary.map((line, index) => <li key={index}>{line}</li>)}</ul>
       </li>;
@@ -449,7 +449,7 @@ function LoadState({ state, error, onReload, preview }: Loaded) {
  */
 export function AdminGames({ view, go, mystery, state, loading, error, onReload, preview = false, ...actions }: Loaded & AdminActions & {
   view: HomeData; go: Go;
-  /** Whether 예굼탐정단 is on the list (the preview, or once its flag is on). */
+  /** Whether 예굼탐정단 is on the list (FEATURES.mystery). */
   mystery: boolean;
 }) {
   const displayNameOf = useDisplayNameLookup();
@@ -496,11 +496,10 @@ export function AdminGames({ view, go, mystery, state, loading, error, onReload,
     </section>
     <section className="admin-list" aria-label="혼자 하기 운영">
       <SectionTitle title="혼자 하기" />
-      {solo.map(row => <AdminRow key={row.id} row={row} go={go} {...switched(row.id)} summary={state && isSoloTarget(row.id) ? operationToggle(state, row.id) : undefined}>
-        {state && isSoloTarget(row.id) ? <>
-          <OperationPanel state={state} target={row.id} disabled={loading} onSave={actions.onSaveOperation} />
-          {row.id === "claw" && <ClawPanel config={state.claw} disabled={loading} onSave={actions.onSaveClaw} onPlay={() => go("/play/claw")} />}
-        </> : undefined}
+      {solo.map(row => <AdminRow key={row.id} row={row} go={go} {...switched(row.id)}
+        summary={!state ? undefined : isSoloTarget(row.id) ? operationToggle(state, row.id) : row.id === "claw" ? `집게 힘 · 강집게 ${state.claw.payoutEvery}판마다` : undefined}>
+        {!state ? undefined : isSoloTarget(row.id) ? <OperationPanel state={state} target={row.id} disabled={loading} onSave={actions.onSaveOperation} />
+          : row.id === "claw" ? <ClawPanel config={state.claw} disabled={loading} onSave={actions.onSaveClaw} onPlay={() => go("/play/claw")} /> : undefined}
       </AdminRow>)}
       <AdminRow go={go} row={{ name: "주식 시장", icon: "monkey", path: stock ? "/stock" : undefined, image: { src: "", tint: marketOpen ? "#E3F6EE" : "#F3EEE8" },
         sub: !stock ? "곧 문을 열어요" : marketOpen ? "장 열림" : stock.holiday ? `휴장(${stock.holiday})` : "장 마감",

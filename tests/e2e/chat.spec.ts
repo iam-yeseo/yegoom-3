@@ -1,0 +1,217 @@
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
+
+test.use({ serviceWorkers: 'block' });
+const ORIGIN = 'http://localhost:8788';
+const NOW = '2026-10-30T03:41:00Z'; // 12:41 KST, the day the server stands at
+const PHOTO = 'tests/fixtures/photo-wide.webp';
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const field = (page: Page) => page.getByRole('textbox', { name: '메시지', exact: true });
+const bubble = (page: Page, text: string) => page.locator('.chat-line', { hasText: text });
+const menu = (page: Page) => page.getByRole('dialog', { name: '메시지 메뉴' });
+async function say(page: Page, text: string) {
+  await field(page).fill(text);
+  await button(page, '보내기').click();
+}
+const atEnd = (page: Page) => page.locator('.chat-list').evaluate(node => node.scrollHeight - node.scrollTop - node.clientHeight < 2);
+
+test.describe('without a server', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.route('**/api/**', route => { throw new Error(`The preview asked for ${route.request().url()}`); });
+    await page.setViewportSize({ width: 390, height: 844 });
+  });
+
+  test('home opens 수다방, which fills the screen without the tab bar and ends at the newest message', async ({ page }) => {
+    await page.goto('/#/preview');
+    await button(page, '수다방').click();
+    await expect(page).toHaveURL(/#\/preview\/chat$/);
+    await expect(page.getByRole('heading', { name: '수다방' })).toBeVisible();
+    await expect(page.locator('.tabbar')).toBeHidden();
+    for (const [width, height] of [[390, 844], [320, 568], [1280, 800]] as const) {
+      await page.setViewportSize({ width, height });
+      await expect.poll(() => atEnd(page), `${width}`).toBe(true);
+      const input = (await page.locator('.chat-input').boundingBox())!, app = (await page.locator('.app-shell').boundingBox())!;
+      expect(input.y + input.height, `${width}`).toBeCloseTo(app.y + app.height, 0);
+      expect(input.y + input.height, `${width}`).toBeLessThanOrEqual(height);
+      expect(await page.evaluate(() => [document.documentElement.scrollWidth <= innerWidth, scrollY]), `${width}`).toEqual([true, 0]);
+    }
+    await button(page, '뒤로 가기').click();
+    await expect(page.locator('.home')).toBeVisible();
+  });
+
+  test('holding a message opens its reactions, and one person has one reaction', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
+    const page = await context.newPage();
+    await page.goto(`${ORIGIN}/#/preview/chat`);
+    const line = bubble(page, '야추 이긴 사람이');
+    const box = (await line.locator('.chat-bubble').boundingBox())!;
+    const touch = await context.newCDPSession(page);
+    const point = { x: box.x + 30, y: box.y + 15 };
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    await expect(menu(page)).toBeVisible();
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    // Letting go does not press anything, and nothing looks picked.
+    await expect(menu(page)).toBeVisible();
+    await expect(menu(page).locator('[aria-pressed=true]')).toHaveCount(0);
+    await expect(menu(page)).toBeFocused();
+    await menu(page).getByRole('button', { name: '웃음', exact: true }).tap();
+    await expect(menu(page)).toHaveCount(0);
+    const chips = line.locator('.chat-reactions button');
+    await expect(chips).toHaveText(['1']);
+    await expect(chips).toHaveAttribute('aria-pressed', 'true');
+    // Another one takes its place, and pressing the chip takes it back.
+    await line.locator('.chat-bubble').dispatchEvent('contextmenu');
+    await menu(page).getByRole('button', { name: '하트', exact: true }).tap();
+    await expect(chips).toHaveCount(1);
+    await expect(chips).toHaveAccessibleName(/^하트 1명, yeseo/);
+    await chips.tap();
+    await expect(chips).toHaveCount(0);
+    // A scroll is not a hold.
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: point.x, y: point.y - 40 }] });
+    await page.waitForTimeout(500);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(menu(page)).toHaveCount(0);
+    await context.close();
+  });
+
+  test('a computer answers with Enter, and a photo is looked at, chosen and sent on its own', async ({ page }) => {
+    await page.goto('/#/preview/chat');
+    const line = bubble(page, '점심에 진짜');
+    await line.locator('.chat-row').hover();
+    await line.getByRole('button', { name: '답장하기' }).click();
+    await expect(page.locator('.chat-replying')).toContainText('min에게 답장');
+    await expect(field(page)).toBeFocused();
+    await expect(button(page, '보내기')).toBeDisabled();
+    await field(page).pressSequentially('나도');
+    await page.keyboard.press('Shift+Enter');
+    await field(page).pressSequentially('https://example.com/menu 여기');
+    await page.keyboard.press('Enter');
+    const sent = page.locator('.chat-group.mine').last();
+    await expect(sent.locator('.chat-quote')).toHaveText('min에게 답장점심에 진짜 붕어빵 먹음');
+    await expect(sent.locator('.chat-text')).toHaveText('나도\nhttps://example.com/menu 여기');
+    await expect(sent.getByRole('link')).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(page.locator('.chat-replying')).toHaveCount(0);
+    await expect(field(page)).toHaveValue('');
+    await expect.poll(() => atEnd(page)).toBe(true);
+
+    await page.locator('input[type=file]').setInputFiles({ name: 'large.jpg', mimeType: 'image/jpeg', buffer: Buffer.alloc(5 * 1024 * 1024 + 1) });
+    await expect(page.getByRole('alert')).toHaveText('사진은 5MB까지 보낼 수 있어요');
+    await page.locator('input[type=file]').setInputFiles({ name: 'broken.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not a photo') });
+    await expect(page.getByRole('alert')).not.toHaveText('사진은 5MB까지 보낼 수 있어요');
+    await page.locator('input[type=file]').setInputFiles(PHOTO);
+    await expect(page.locator('.chat-picked')).toContainText('사진 1장7일 뒤에 사라져요');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await button(page, '사진 보내기').click();
+    const photo = page.locator('.chat-group.mine').last().getByRole('button', { name: '사진 크게 보기' });
+    await photo.click();
+    const viewer = page.getByRole('dialog', { name: 'yeseo의 사진' });
+    await expect(viewer.locator('footer')).toHaveText(/^\d+월 \d+일에 사라져요$/);
+    await page.keyboard.press('Escape');
+    await expect(viewer).toHaveCount(0);
+  });
+});
+
+test.describe('signed in', () => {
+  async function enter(browser: Browser, username: string, ip: string) {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', serviceWorkers: 'block', extraHTTPHeaders: { 'CF-Connecting-IP': ip } });
+    const page = await context.newPage();
+    const response = await page.request.post(`${ORIGIN}/api/auth/login`, { headers: { Origin: ORIGIN }, data: { username, password: 'e2e-only-password-2026' } });
+    expect(response.status()).toBe(200);
+    await page.goto(`${ORIGIN}/#/chat`);
+    await expect(field(page)).toBeEnabled();
+    return page;
+  }
+  const line = (page: Page, text: string): Locator => bubble(page, text);
+
+  test('what one says, answers and reacts reaches the other by itself', async ({ browser }) => {
+    test.setTimeout(60_000);
+    const min = await enter(browser, 'min', '192.0.2.71'), siwon = await enter(browser, 'siwon', '192.0.2.72');
+    await expect(button(min, '사진 고르기')).toBeEnabled();
+    await say(min, '붕어빵 먹을 사람');
+    await expect(line(min, '붕어빵 먹을 사람').locator('.chat-time')).toBeVisible();
+    await expect(line(siwon, '붕어빵 먹을 사람')).toBeVisible();
+    await expect(siwon.getByRole('group', { name: 'min의 말' })).toBeVisible();
+
+    await line(siwon, '붕어빵 먹을 사람').locator('.chat-bubble').click({ button: 'right' });
+    await menu(siwon).getByRole('button', { name: '답장', exact: true }).click();
+    await expect(field(siwon)).toBeFocused();
+    await say(siwon, '나 두 개');
+    await expect(line(min, '나 두 개').locator('.chat-quote')).toHaveText('min에게 답장붕어빵 먹을 사람');
+    await line(siwon, '나 두 개').waitFor();
+    await line(siwon, '붕어빵 먹을 사람').first().locator('.chat-bubble').click({ button: 'right' });
+    await menu(siwon).getByRole('button', { name: '엄지 척', exact: true }).click();
+    await expect(line(min, '붕어빵 먹을 사람').first().locator('.chat-reactions button')).toHaveAccessibleName('엄지 척 1명, siwon');
+
+    // A photo arrives as a picture the other side can open.
+    await min.locator('input[type=file]').setInputFiles(PHOTO);
+    await button(min, '사진 보내기').click();
+    const photo = siwon.getByRole('button', { name: '사진 크게 보기' }).last();
+    await expect(photo.locator('img')).toHaveJSProperty('complete', true);
+    expect(await photo.locator('img').evaluate(node => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await photo.click();
+    await expect(siwon.getByRole('dialog', { name: 'min의 사진' })).toBeVisible();
+    // No bell for a chat message.
+    const { notifications } = await (await siwon.request.get(`${ORIGIN}/api/bootstrap`)).json() as { notifications: { recent: { title: string }[] } };
+    expect(JSON.stringify(notifications.recent)).not.toContain('붕어빵 먹을 사람');
+    await Promise.all([min, siwon].map(page => page.context().close()));
+  });
+
+  test('a message that did not get through waits for 다시 보내기 and is stored once', async ({ browser }) => {
+    const page = await enter(browser, 'yeseo', '192.0.2.73');
+    const ids: string[] = [];
+    // The first one reaches the server, and its answer is lost on the way back.
+    await page.route('**/api/chat', async route => {
+      if (route.request().method() !== 'POST') return route.continue();
+      ids.push(route.request().postDataJSON().requestId);
+      if (ids.length > 1) return route.continue();
+      await route.fetch();
+      await route.abort('failed');
+    });
+    await say(page, '한 번만 보이는 말');
+    await expect(button(page, '다시 보내기').or(line(page, '한 번만 보이는 말').locator('.chat-time'))).toBeVisible();
+    // The room may have answered meanwhile: then the message is simply there.
+    await expect(line(page, '한 번만 보이는 말').locator('.chat-time')).toBeVisible();
+    await expect(line(page, '한 번만 보이는 말')).toHaveCount(1);
+    await expect(button(page, '다시 보내기')).toHaveCount(0);
+
+    await page.route('**/api/chat', route => route.request().method() === 'POST' ? route.abort('failed') : route.continue());
+    await say(page, '못 간 말');
+    await expect(button(page, '다시 보내기')).toBeVisible();
+    await page.unroute('**/api/chat');
+    await button(page, '다시 보내기').click();
+    await expect(line(page, '못 간 말').locator('.chat-time')).toBeVisible();
+    await expect(line(page, '못 간 말')).toHaveCount(1);
+    await page.context().close();
+  });
+
+  test('the first words of an empty room, and a room that cannot be read', async ({ browser }) => {
+    const page = await enter(browser, 'yeseo', '192.0.2.74');
+    const empty = { messages: [], people: [], version: 0, older: false, serverNow: Date.parse(NOW) };
+    await page.route('**/api/chat?*', route => route.fulfill({ json: empty }));
+    await page.route('**/api/chat', route => route.fulfill({ json: empty }));
+    await page.reload();
+    await expect(page.locator('.chat-empty')).toHaveText('아직 아무 말도 없어요먼저 인사를 건네 보세요');
+    let down = true;
+    await page.unrouteAll();
+    await page.route('**/api/chat**', route => down ? route.fulfill({ status: 503, json: { error: { code: 'TEST', message: '대화를 불러오지 못했어요.' } } }) : route.continue());
+    await page.reload();
+    await expect(button(page, '다시 불러오기')).toBeVisible();
+    await expect(button(page, '사진 고르기')).toBeDisabled();
+    down = false;
+    await button(page, '다시 불러오기').click();
+    await expect(page.locator('.chat-empty', { hasText: '불러오지' })).toHaveCount(0);
+    await expect(button(page, '사진 고르기')).toBeEnabled();
+    await page.context().close();
+  });
+
+  test('the room is left for the login screen once another account has signed in', async ({ browser }) => {
+    const page = await enter(browser, 'min', '192.0.2.75');
+    await page.request.post(`${ORIGIN}/api/auth/login`, { headers: { Origin: ORIGIN }, data: { username: 'siwon', password: 'e2e-only-password-2026' } });
+    await say(page, '남의 이름으로는 못 보내요');
+    await expect(page.locator('.chat')).toHaveCount(0);
+    const { messages } = await (await page.request.get(`${ORIGIN}/api/chat`)).json() as { messages: { text: string | null }[] };
+    expect(messages.map(({ text }) => text)).not.toContain('남의 이름으로는 못 보내요');
+    await page.context().close();
+  });
+});

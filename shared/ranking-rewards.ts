@@ -3,19 +3,19 @@
  * multiplier, never below that rank's floor, so a quiet week still pays
  * something. Ranks are competition ranks (1·1·3): joint firsts both take the
  * first multiplier and the next player takes third. Ranks past the table are
- * not paid, because four or more players has not been decided yet. */
+ * not paid, because five or more players has not been decided yet. */
 export type RewardPeriod = 'week' | 'month';
 
 export const RANKING_REWARDS = {
   week: {
     label: '주간 랭킹 보상', reason: '주간 랭킹 보상',
-    multipliers: [5, 4, 3], minimums: [300, 200, 100],
+    multipliers: [5, 4, 3, 2], minimums: [300, 200, 100, 50],
     /** The first period paid: weeks whose Monday is on or after this date. */
     from: '2026-11-02',
   },
   month: {
     label: '월간 랭킹 보상', reason: '월간 랭킹 보상',
-    multipliers: [2, 1.5, 1], minimums: [600, 400, 200],
+    multipliers: [2, 1.5, 1, 0.5], minimums: [600, 400, 200, 100],
     /** The first month paid (`YYYY-MM`), settled on the first of the next month. */
     from: '2026-11',
   },

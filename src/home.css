@@ -1,4 +1,4 @@
-/* Home (시안 C, 2026-12-24): a low room with the score on its wall, what is
+/* Home (홈 최종안, 2026-12-25): a low room with the score on its wall, what is
    waiting for the reader, then the games as icons and the week's ranking. */
 .home {
   /* Paint under the floating tab bar too: the shell leaves that much room. */
@@ -16,19 +16,19 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  min-height: calc(236px + var(--room-top));
+  min-height: calc(206px + var(--room-top));
   background: linear-gradient(180deg, #ddf0fb 0%, #f4f4f2 55%, #fff9ee 100%);
 }
 .room-scene { position: absolute; inset: 0; overflow: hidden; }
 .room.evening { background: linear-gradient(180deg, #dcd3f5 0%, #f3e2ec 55%, #fbf1ee 100%); }
 .room-top {
   position: relative;
-  margin: calc(18px + var(--room-top)) 16px 0;
+  margin: calc(12px + var(--room-top)) 16px 0;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  /* Only the bell takes taps; the character behind keeps the rest. */
+  /* Only the two buttons take taps; the character behind keeps the rest. */
   pointer-events: none;
 }
 /* As tall as the bell, so the two line up; a long tag above the name only adds below. */
@@ -38,16 +38,16 @@
 .room-name {
   max-width: 100%;
   min-width: 0;
-  overflow: hidden;
   font-size: 16px;
   font-weight: 800;
   line-height: 1.25;
   letter-spacing: -.3px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* Two buttons stand beside it: the longest name takes a second line on the smallest phone. */
+  overflow-wrap: anywhere;
 }
 .room-gold { color: #7a5a00; font-size: 12px; font-weight: 800; line-height: 1.25; }
-.room-bell {
+.room-buttons { display: flex; flex: none; gap: 8px; }
+.room-chat, .room-bell {
   position: relative;
   flex: none;
   display: flex;
@@ -73,7 +73,7 @@
 }
 .room-window {
   position: absolute;
-  top: calc(74px + var(--room-top));
+  top: calc(48px + var(--room-top));
   right: 57px;
   width: 83px;
   height: 98px;
@@ -101,7 +101,7 @@
 .room-bar.h { top: 58%; left: 0; right: 0; height: 4px; }
 .room-floor {
   position: absolute;
-  top: calc(152px + var(--room-top));
+  top: calc(124px + var(--room-top));
   left: -30px;
   right: -30px;
   bottom: -84px;
@@ -111,7 +111,7 @@
 .evening .room-floor { background: #efddd6; }
 .room-rug {
   position: absolute;
-  top: calc(161px + var(--room-top));
+  top: calc(133px + var(--room-top));
   right: 45px;
   width: 165px;
   height: 41px;
@@ -121,7 +121,7 @@
 .evening .room-rug { background: #e5ccc8; }
 .room-character-button {
   position: absolute;
-  top: calc(62px + var(--room-top));
+  top: calc(34px + var(--room-top));
   right: 53px;
   width: 150px;
   height: 150px;
@@ -132,7 +132,7 @@
 .room-fade { position: absolute; left: 0; right: 0; bottom: 0; height: 44px; background: linear-gradient(180deg, rgba(255, 249, 238, 0), #fff9ee); pointer-events: none; }
 .evening .room-fade { background: linear-gradient(180deg, rgba(251, 241, 238, 0), #fbf1ee); }
 /* One group on the floor of the room: the score and the rank move together. */
-.home-score { position: relative; margin-top: auto; padding: 8px 20px 16px; pointer-events: none; }
+.home-score { position: relative; margin-top: auto; padding: 8px 20px 14px; pointer-events: none; }
 .home-score h1 { color: #6b6272; font-size: 13px; font-weight: 500; line-height: 16px; }
 .home-points { margin-top: 5px; font-size: 40px; font-weight: 800; line-height: 48px; letter-spacing: -1px; white-space: nowrap; }
 .home-points strong { font-weight: inherit; }
@@ -155,33 +155,32 @@
 /* A 44px touch area around the small chip. */
 .rank-chip::after { content: ""; position: absolute; inset: -10px 0; }
 @media (max-width: 359px) {
-  .room-character-button { top: calc(86px + var(--room-top)); right: 34px; width: 126px; height: 126px; }
+  .room-character-button { top: calc(58px + var(--room-top)); right: 34px; width: 126px; height: 126px; }
   .room-window { right: 38px; }
   .room-rug { right: 24px; width: 146px; }
 }
 
-.home-body { display: flex; flex-direction: column; gap: 12px; padding: 6px 16px 16px; }
+.home-body { display: flex; flex-direction: column; gap: 8px; padding: 4px 16px 12px; }
 .home-section { display: flex; flex-direction: column; gap: 12px; }
 .home-section-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 14px 4px 0; }
 .home-section-title h2 { font-size: 16px; font-weight: 800; line-height: 22px; letter-spacing: -.2px; }
-.home-count { margin-left: 1px; color: var(--muted); }
-.home-legend { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; line-height: 16px; }
 .home-note { margin-left: auto; color: var(--muted); font-size: 13px; text-align: right; }
-/* On home every title line is as tall as its fold button, 44px to press. */
-.home-body .home-section-title { padding: 11px 4px; }
+/* Home packs the same sections closer. */
+.home-body .home-section { gap: 8px; }
+.home-body .home-section-title { padding: 8px 4px 0; }
+/* 44px to press on a 22px line. */
 .home-more {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 3px;
   min-height: 44px;
-  margin: -11px -8px -12px auto;
+  margin: -11px -8px -11px auto;
   padding: 0 8px;
   border-radius: 14px;
   background: none;
   color: var(--muted);
-  font-size: 14px;
-  font-weight: 800;
-  line-height: 20px;
+  font-size: 13px;
+  line-height: 19px;
 }
 
 .home-icon {
@@ -197,7 +196,6 @@
 }
 .home-icon img { width: 116%; height: 116%; max-width: none; object-fit: contain; }
 .home-icon img.picture { width: 104%; height: 104%; }
-.home-dot { display: block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: #f47c66; }
 .home-expand {
   display: flex;
   align-items: center;
@@ -212,13 +210,15 @@
   font-size: 14px;
   font-weight: 800;
 }
-:is(.home-expand, .home-more) svg { transform: rotate(90deg); transition: transform var(--dur-m) var(--ease-out); }
-:is(.home-expand, .home-more)[aria-expanded="true"] svg { transform: rotate(-90deg); }
+.home-expand svg { transform: rotate(90deg); transition: transform var(--dur-m) var(--ease-out); }
+.home-expand[aria-expanded="true"] svg { transform: rotate(-90deg); }
 
 /* 지금 할 일 */
-.todo-card { padding: 13px 12px; }
+.todo-card { padding: 9px 12px; }
+.todo-card:has(> .home-expand) { padding-bottom: 12px; }
+.todo-card .home-expand { margin-top: 7px; }
 .todo-list { margin: 0; padding: 0; list-style: none; }
-.todo-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 4px; background: none; color: inherit; text-align: left; }
+.todo-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 7px 4px; background: none; color: inherit; text-align: left; }
 .todo-open { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding: 0; background: none; color: inherit; text-align: left; }
 .todo-text { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
 .todo-text strong { font-size: 14px; font-weight: 800; line-height: 20px; }
@@ -252,18 +252,24 @@
 .home-card { padding: 13px 12px; }
 .home-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; margin: 0 -4px; }
 .home-tile { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 11px 0; border-radius: 18px; background: none; color: inherit; text-align: center; }
-.home-tile-icon { position: relative; display: block; margin-bottom: 8px; }
-.home-tile-icon .home-icon { width: 60px; height: 60px; }
-.home-tile-icon .home-dot { position: absolute; top: -4px; right: -4px; width: 14px; height: 14px; border: 2px solid #fff; }
+.home-tile .home-icon { width: 60px; height: 60px; margin-bottom: 8px; }
+/* What can be played now has a red line around its icon. */
+.home-tile.todo .home-icon { box-shadow: 0 0 0 2.5px #f47c66; }
 .home-tile strong { max-width: 100%; font-size: var(--fs-caption); font-weight: 800; line-height: 16px; letter-spacing: -.2px; }
 .home-tile small { max-width: 100%; margin-top: 8px; color: #6b6272; font-size: var(--fs-caption); line-height: 16px; letter-spacing: -.2px; }
 .home-tile.paused .home-icon { filter: grayscale(.7); opacity: .6; }
+/* Home: names only, in the lighter weight and closer together. */
+.home-body .home-card { padding: 9px 8px; }
+.home-body .home-grid { gap: 4px 2px; margin: 0; }
+.home-tile.plain { padding: 5px 0; }
+.home-tile.plain .home-icon { margin-bottom: 6px; }
+.home-tile.plain strong { font-weight: 400; }
 
 /* 이번 주 랭킹 */
-.ranking-preview { display: flex; flex-direction: column; width: 100%; padding: 14px 16px; color: inherit; text-align: left; }
-.ranking-preview-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+.home-body .ranking-preview { display: flex; flex-direction: column; width: 100%; padding: 9px 16px; color: inherit; text-align: left; }
+.ranking-preview-row { display: flex; align-items: center; gap: 12px; padding: 7px 0; }
 .ranking-preview-rank { flex: none; min-width: 10px; font-size: 14px; font-weight: 800; text-align: center; }
-.ranking-preview-main { display: flex; flex: 1; flex-direction: column; gap: 9px; min-width: 0; }
+.ranking-preview-main { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; }
 .ranking-preview-main > span:first-child { display: flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 800; }
 .ranking-preview-main strong { min-width: 0; font-weight: inherit; }
 .ranking-preview-main em { flex: none; font-style: normal; }
@@ -272,7 +278,6 @@
 .ranking-preview .bar i { display: block; height: 100%; border-radius: 3px; }
 
 @media (max-width: 359px) {
-  .home-more { gap: 4px; padding-left: 4px; font-size: 13px; }
   .todo-row, .todo-open { gap: 10px; }
   .todo-row .home-icon, .todo-row .avatar { width: 44px !important; height: 44px !important; }
   .todo-action { min-width: 78px; padding: 0 10px; }

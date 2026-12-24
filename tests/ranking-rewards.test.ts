@@ -10,7 +10,9 @@ describe('ranking reward amounts', () => {
     expect(rankingReward('week', 2, 100)).toBe(400);
     expect(rankingReward('week', 3, 100)).toBe(300);
     expect(rankingReward('month', 1, 1000)).toBe(2000);
+    expect(rankingReward('week', 4, 100)).toBe(200);
     expect(rankingReward('month', 3, 1000)).toBe(1000);
+    expect(rankingReward('month', 4, 1000)).toBe(500);
   });
   it('rounds a half multiplier and never pays below the rank floor', () => {
     // 301 × 1.5 = 451.5, above the 400G floor, so the rounding is what shows.
@@ -18,9 +20,11 @@ describe('ranking reward amounts', () => {
     expect(rankingReward('week', 1, 0)).toBe(RANKING_REWARDS.week.minimums[0]);
     expect(rankingReward('week', 3, 10)).toBe(RANKING_REWARDS.week.minimums[2]);
     expect(rankingReward('month', 1, 100)).toBe(RANKING_REWARDS.month.minimums[0]);
+    expect(rankingReward('week', 4, 10)).toBe(50);
+    expect(rankingReward('month', 4, 199)).toBe(100);
   });
   it('pays nothing for a rank the table does not cover yet', () => {
-    expect(rankingReward('week', 4, 1000)).toBe(0);
+    expect(rankingReward('week', 5, 1000)).toBe(0);
     expect(rankingReward('month', 9, 1000)).toBe(0);
   });
   it('shares a rank for equal scores and skips the places they take', () => {

@@ -4,27 +4,24 @@ import { ADMIN_LIMITS, type AdminClawConfig } from '../shared/admin';
 import { CLAW, MACHINE, createBoard, simulateAttempt, type Board } from '../shared/claw-physics';
 import type { ClawCoinInput, ClawPlayInput, ClawResponse, ClawResult, ClawState, ClawSummary } from '../shared/types';
 import { weekStart } from './rules';
-import { readSoloWindow, soloSlotStart, type SoloWindow, type SoloWindows } from './solo-hours';
 
 interface Actor { id: string; role: 'player' | 'admin' }
-interface WalletRow { free_coins: number; purchased_coins: number; last_grant_slot: number }
+interface WalletRow { purchased_coins: number }
 interface AccountRow extends WalletRow {
   board_json: string | null; generation: number; version: number; next_play_at: number; power_counter: number;
 }
 interface ConfigRow { payout_every: number; weak_pickup: number; weak_carry: number }
 interface PlayRow { id: string; version: number; claw_x: number; stop: number | null; result_json: string }
-interface PurchaseRow { id: string; quantity: 1 | 5; cost: number }
+interface PurchaseRow { id: string; quantity: number; cost: number }
 export class ClawError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
 }
-// Slot IDs outside the default three-hour grid sort separately. Compare
-// actual opening times, including the last refill carried through midnight.
-const needsGrant = (row: WalletRow, window: SoloWindow) =>
-  soloSlotStart('claw', row.last_grant_slot) < window.slotStart;
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0]!;
 export function randomUnit(): number { return randomSeed() / 0x100000000; }
 const requestIdValid = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9_-]{16,80}$/.test(value);
-const walletColumns = 'free_coins, purchased_coins, last_grant_slot';
+// The five free coins every three hours ended on 2026-12-25. free_coins and
+// last_grant_slot stay in the table, and nothing reads them any more.
+const walletColumns = 'purchased_coins';
 // Only bootstrap needs a wallet without the machine. In all other paths
 // read the account once, so the wallet and the machine share one version.
 const readAccount = (db: D1Database, user: Actor) =>
@@ -65,50 +62,32 @@ export async function saveAdminClawConfig(db: D1Database, user: Actor & AdminGra
   return next;
 }
 
-async function wallet(db: D1Database, user: Actor, grant: SoloWindow): Promise<AccountRow> {
-  const { slot } = grant;
+async function wallet(db: D1Database, user: Actor): Promise<AccountRow> {
   let row = await readAccount(db, user);
   if (!row) {
     // Entering the machine or buying/playing initializes only this wallet.
-    // Bootstrap derives an available balance without creating account rows.
-    await db.prepare(`INSERT OR IGNORE INTO claw_accounts (user_id, free_coins, last_grant_slot)
-      SELECT id, ?, ? FROM users WHERE id = ? AND role = ? AND active = 1`)
-      .bind(user.role === 'admin' ? 0 : CLAW_RULES.freeCoins, slot, user.id, user.role).run();
+    await db.prepare(`INSERT OR IGNORE INTO claw_accounts (user_id, last_grant_slot)
+      SELECT id, 0 FROM users WHERE id = ? AND role = ? AND active = 1`)
+      .bind(user.id, user.role).run();
     row = await readAccount(db, user);
   }
   if (!row) throw new ClawError(403, 'CANNOT_PLAY', '활성 계정에서만 기계를 사용할 수 있어요.');
-  while (user.role === 'player' && needsGrant(row, grant)) {
-    // Replace only the exact grant we just read. If an overlapping request
-    // won the race, recheck its time before touching the wallet again.
-    const previous = row.last_grant_slot;
-    await db.prepare(`UPDATE claw_accounts SET free_coins = ?, last_grant_slot = ?
-      WHERE user_id = ? AND last_grant_slot = ?
-      AND EXISTS (SELECT 1 FROM users WHERE id = ? AND role = 'player' AND active = 1)`)
-      .bind(CLAW_RULES.freeCoins, slot, user.id, previous, user.id).run();
-    row = await readAccount(db, user);
-    if (!row || row.last_grant_slot === previous) throw new ClawError(403, 'CANNOT_PLAY', '활성 계정에서만 기계를 사용할 수 있어요.');
-  }
   return row;
 }
-function summary(user: Actor, row: WalletRow | null, now: number, grant: SoloWindow): ClawSummary {
-  // A missing or stale wallet receives the current slot's replacement grant
-  // when it is next used. Reading its availability need not persist that grant.
-  // A future watermark belongs to a newer request and must never be reset here.
-  const freeCoins = user.role === 'admin' ? 0
-    : !row || needsGrant(row, grant) ? CLAW_RULES.freeCoins : row.free_coins;
-  const purchasedCoins = user.role === 'admin' ? 0 : row?.purchased_coins ?? 0;
-  return { coins: freeCoins + purchasedCoins, freeCoins, purchasedCoins, nextGrantAt: grant.nextSlotAt, serverNow: now, isAdmin: user.role === 'admin' };
+function summary(user: Actor, row: WalletRow | null, now: number): ClawSummary {
+  const coins = user.role === 'admin' ? 0 : row?.purchased_coins ?? 0;
+  // A home screen opened before 2026-12-25 still reads the free coins and
+  // their next refill, and fails to draw without a time.
+  const old = { freeCoins: 0, purchasedCoins: coins, nextGrantAt: now };
+  return { ...old, coins, serverNow: now, isAdmin: user.role === 'admin' };
 }
-export async function getClawSummary(db: D1Database, user: Actor, now = Date.now(), windows?: SoloWindows): Promise<ClawSummary> {
-  const [grant, row] = await Promise.all([
-    windows?.claw ?? readSoloWindow(db, 'claw', now),
-    user.role === 'admin' ? null : db.prepare(`SELECT ${walletColumns} FROM claw_accounts WHERE user_id = ?`)
-      .bind(user.id).first<WalletRow>(),
-  ]);
-  return summary(user, row, now, grant);
+export async function getClawSummary(db: D1Database, user: Actor, now = Date.now()): Promise<ClawSummary> {
+  const row = user.role === 'admin' ? null
+    : await db.prepare(`SELECT ${walletColumns} FROM claw_accounts WHERE user_id = ?`).bind(user.id).first<WalletRow>();
+  return summary(user, row, now);
 }
-async function machine(db: D1Database, user: Actor, grant: SoloWindow): Promise<AccountRow> {
-  let row = await wallet(db, user, grant);
+async function machine(db: D1Database, user: Actor): Promise<AccountRow> {
+  let row = await wallet(db, user);
   if (row.board_json === null) {
     // This is one-time pile creation, not a play simulation. Existing machines
     // are read verbatim and never re-settled by GET or bootstrap.
@@ -123,11 +102,8 @@ async function machine(db: D1Database, user: Actor, grant: SoloWindow): Promise<
   return row;
 }
 export async function getClawState(db: D1Database, user: Actor, now = Date.now()): Promise<ClawState> {
-  return readClawState(db, user, now, await readSoloWindow(db, 'claw', now));
-}
-async function readClawState(db: D1Database, user: Actor, now: number, grant: SoloWindow): Promise<ClawState> {
-  const account = await machine(db, user, grant);
-  return { ...summary(user, account, now, grant), hours: grant.hours, board: JSON.parse(account.board_json!) as Board,
+  const account = await machine(db, user);
+  return { ...summary(user, account, now), board: JSON.parse(account.board_json!) as Board,
     version: account.version, generation: account.generation, nextPlayAt: account.next_play_at };
 }
 
@@ -138,16 +114,16 @@ async function priorPurchase(db: D1Database, user: Actor, input: ClawCoinInput):
   return old;
 }
 export async function purchaseClawCoins(db: D1Database, user: Actor, input: Record<string, unknown>, now = Date.now()): Promise<ClawResponse> {
-  if (user.role !== 'player') throw new ClawError(403, 'CANNOT_PURCHASE', '플레이어만 코인을 구매할 수 있어요.');
-  if (!requestIdValid(input.requestId) || !CLAW_RULES.purchaseQuantities.includes(input.quantity as 1 | 5)) {
-    throw new ClawError(400, 'INVALID_PURCHASE', '요청 번호와 구매할 코인 수를 확인해 주세요.');
+  if (user.role !== 'player') throw new ClawError(403, 'CANNOT_PURCHASE', '플레이어만 횟수를 살 수 있어요.');
+  const pack = CLAW_RULES.packs.find(item => item.plays === input.quantity);
+  if (!requestIdValid(input.requestId) || !pack) {
+    throw new ClawError(400, 'INVALID_PURCHASE', '살 수 있는 횟수가 바뀌었어요. 화면을 새로고침해 주세요.');
   }
   const purchase = input as unknown as ClawCoinInput;
-  const grant = await readSoloWindow(db, 'claw', now);
   let recorded = await priorPurchase(db, user, purchase);
-  if (recorded) return { ...await readClawState(db, user, now, grant), purchase: { requestId: purchase.requestId, quantity: recorded.quantity, cost: recorded.cost }, replayed: true };
-  await wallet(db, user, grant);
-  const id = crypto.randomUUID(); const cost = purchase.quantity * CLAW_RULES.coinPrice; const createdAt = new Date(now).toISOString();
+  if (recorded) return { ...await getClawState(db, user, now), purchase: { requestId: purchase.requestId, quantity: recorded.quantity, cost: recorded.cost }, replayed: true };
+  await wallet(db, user);
+  const id = crypto.randomUUID(); const cost = pack.gold; const createdAt = new Date(now).toISOString();
   await db.batch([
     db.prepare(`INSERT OR IGNORE INTO claw_coin_purchases (id, user_id, request_id, quantity, cost, created_at)
       SELECT ?, u.id, ?, ?, ?, ? FROM users u JOIN claw_accounts a ON a.user_id = u.id
@@ -155,7 +131,7 @@ export async function purchaseClawCoins(db: D1Database, user: Actor, input: Reco
       AND COALESCE((SELECT gold FROM user_balances WHERE user_id = u.id), 0) >= ?`)
       .bind(id, purchase.requestId, purchase.quantity, cost, createdAt, user.id, cost),
     db.prepare(`INSERT OR IGNORE INTO ledger (id, user_id, currency, amount, reason, reference, created_at)
-      SELECT ?, user_id, 'gold', -cost, '뽑기 코인 구매', 'claw:coins:' || user_id || ':' || request_id, created_at
+      SELECT ?, user_id, 'gold', -cost, '뽑기 횟수 구매', 'claw:coins:' || user_id || ':' || request_id, created_at
       FROM claw_coin_purchases WHERE id = ?`).bind(crypto.randomUUID(), id),
     db.prepare(`UPDATE claw_accounts SET purchased_coins = purchased_coins + ?
       WHERE user_id = ? AND EXISTS (SELECT 1 FROM claw_coin_purchases WHERE id = ?)`)
@@ -164,10 +140,10 @@ export async function purchaseClawCoins(db: D1Database, user: Actor, input: Reco
   recorded = await priorPurchase(db, user, purchase);
   if (!recorded) {
     const active = await db.prepare("SELECT 1 FROM users WHERE id = ? AND active = 1 AND role = 'player'").bind(user.id).first();
-    if (!active) throw new ClawError(403, 'CANNOT_PURCHASE', '플레이어만 코인을 구매할 수 있어요.');
-    throw new ClawError(409, 'INSUFFICIENT_GOLD', '코인을 구매할 골드가 부족해요.');
+    if (!active) throw new ClawError(403, 'CANNOT_PURCHASE', '플레이어만 횟수를 살 수 있어요.');
+    throw new ClawError(409, 'INSUFFICIENT_GOLD', '횟수를 살 골드가 부족해요.');
   }
-  return { ...await readClawState(db, user, now, grant), purchase: { requestId: purchase.requestId, quantity: recorded.quantity, cost: recorded.cost }, replayed: recorded.id !== id };
+  return { ...await getClawState(db, user, now), purchase: { requestId: purchase.requestId, quantity: recorded.quantity, cost: recorded.cost }, replayed: recorded.id !== id };
 }
 
 /** Keep the original input bounds and two-decimal stop normalization. */
@@ -186,9 +162,9 @@ async function priorPlay(db: D1Database, user: Actor, input: ClawPlayInput, stop
     || Boolean((JSON.parse(old.result_json) as { forceStrong?: boolean }).forceStrong) !== (input.forceStrong === true))) throw new ClawError(409, 'REQUEST_CONFLICT', '이미 다른 플레이에 사용한 요청 번호예요.');
   return old;
 }
-async function replay(db: D1Database, user: Actor, old: PlayRow, now: number, grant: SoloWindow, replayed = true): Promise<ClawResponse> {
+async function replay(db: D1Database, user: Actor, old: PlayRow, now: number, replayed = true): Promise<ClawResponse> {
   const { forceStrong: _forceStrong, ...result } = JSON.parse(old.result_json) as ClawResult & { forceStrong?: boolean };
-  return { ...await readClawState(db, user, now, grant), result, replayed };
+  return { ...await getClawState(db, user, now), result, replayed };
 }
 export async function playClaw(db: D1Database, user: Actor, input: Record<string, unknown>, now = Date.now(), random: () => number = randomUnit): Promise<ClawResponse> {
   const admin = user.role === 'admin';
@@ -198,21 +174,20 @@ export async function playClaw(db: D1Database, user: Actor, input: Record<string
   if (invalid) throw new ClawError(400, 'INVALID_PLAY', invalid);
   const play = input as unknown as ClawPlayInput;
   const stop = play.stop == null ? null : Number(play.stop.toFixed(2));
-  const grant = await readSoloWindow(db, 'claw', now);
   const old = await priorPlay(db, user, play, stop);
-  if (old) return replay(db, user, old, now, grant);
+  if (old) return replay(db, user, old, now);
   if (playClosed(now)) throw new ClawError(409, 'PLAY_CLOSED', PLAY_RULES.closedMessage);
   const [account, config] = await Promise.all([
-    machine(db, user, grant),
+    machine(db, user),
     db.prepare('SELECT payout_every, weak_pickup, weak_carry FROM claw_config WHERE id = 1').first<ConfigRow>(),
   ]);
   const blocked = account.version !== play.version ? '기계 상태가 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.'
-    : !admin && account.free_coins + account.purchased_coins < 1 ? '코인이 부족해요. 다음 코인 지급을 기다려 주세요.'
+    : !admin && account.purchased_coins < 1 ? '남은 횟수가 없어요. 횟수를 먼저 사 주세요.'
     : account.next_play_at > now ? '집게가 아직 움직이고 있어요. 잠시 기다려 주세요.' : null;
   if (blocked) {
     // A concurrent retry may have committed since the first receipt lookup.
     const raced = await priorPlay(db, user, play, stop);
-    if (raced) return replay(db, user, raced, now, grant);
+    if (raced) return replay(db, user, raced, now);
     throw new ClawError(409, 'PLAY_UNAVAILABLE', blocked);
   }
   if (!config) throw new Error('Missing claw configuration');
@@ -235,14 +210,12 @@ export async function playClaw(db: D1Database, user: Actor, input: Record<string
       SELECT ?, a.user_id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM claw_accounts a JOIN users u ON u.id = a.user_id
       WHERE a.user_id = ? AND u.role = ? AND u.active = 1 AND a.version = ?
         AND a.next_play_at <= ?
-        AND (u.role = 'admin' OR (a.free_coins + a.purchased_coins >= 1 AND a.last_grant_slot = ?
-          AND unixepoch('now') * 1000 >= ? AND unixepoch('now') * 1000 < ?))`)
+        AND (u.role = 'admin' OR a.purchased_coins >= 1)`)
       .bind(id, play.requestId, account.generation, account.version, play.x, stop, sim.prizes.length, result.points, result.gold, clearBonus, JSON.stringify({ ...result, forceStrong: play.forceStrong === true }), createdAt,
-        user.id, user.role, play.version, now, grant.slot, grant.slotStart, grant.nextSlotAt),
-    db.prepare(`UPDATE claw_accounts SET purchased_coins = purchased_coins - CASE WHEN ? = 0 AND free_coins = 0 THEN 1 ELSE 0 END,
-      free_coins = CASE WHEN ? = 1 THEN free_coins ELSE MAX(0, free_coins - 1) END, board_json = ?, generation = ?, version = version + 1, next_play_at = ?, power_counter = ?
+        user.id, user.role, play.version, now),
+    db.prepare(`UPDATE claw_accounts SET purchased_coins = purchased_coins - ?, board_json = ?, generation = ?, version = version + 1, next_play_at = ?, power_counter = ?
       WHERE user_id = ? AND version = ? AND EXISTS (SELECT 1 FROM claw_plays WHERE id = ?)`)
-      .bind(Number(admin), Number(admin), JSON.stringify(nextBoard), generation, now + CLAW_RULES.playDurationMs, powerCounter, user.id, play.version, id),
+      .bind(admin ? 0 : 1, JSON.stringify(nextBoard), generation, now + CLAW_RULES.playDurationMs, powerCounter, user.id, play.version, id),
   ];
   // The original play-id prefix identifies the reward; each currency needs its
   // own suffix because this repository's ledger reference is globally UNIQUE.
@@ -261,7 +234,7 @@ export async function playClaw(db: D1Database, user: Actor, input: Record<string
   if (!recorded) {
     const active = await db.prepare("SELECT 1 FROM users WHERE id = ? AND active = 1 AND role = ?").bind(user.id, user.role).first();
     if (!active) throw new ClawError(403, 'CANNOT_PLAY', '활성 계정에서만 기계를 사용할 수 있어요.');
-    throw new ClawError(409, 'PLAY_UNAVAILABLE', '코인 지급 시각이나 기계 상태가 바뀌었어요. 새로고침하고 다시 시도해 주세요.');
+    throw new ClawError(409, 'PLAY_UNAVAILABLE', '남은 횟수나 기계 상태가 바뀌었어요. 새로고침하고 다시 시도해 주세요.');
   }
-  return replay(db, user, recorded, now, grant, recorded.id !== id);
+  return replay(db, user, recorded, now, recorded.id !== id);
 }

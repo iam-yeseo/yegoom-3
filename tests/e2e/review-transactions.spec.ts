@@ -37,7 +37,7 @@ const bootstrap = (page: Page) => get<BootstrapResponse>(page, '/api/bootstrap')
 test('a stale claw screen cannot spend the new account’s gold or discard the original request', async ({ page }) => {
   await login(page, 'min');
   await page.goto('/#/play/claw');
-  const buy = page.getByRole('button', { name: '코인 1개 사기 · 100G' });
+  const buy = page.getByRole('button', { name: '3회 사기 · 1,000G' });
   await expect(buy).toBeEnabled();
   const original = await bootstrap(page);
   await login(page, 'siwon');
@@ -55,7 +55,7 @@ test('a stale claw screen cannot spend the new account’s gold or discard the o
   expect(JSON.parse(saved!).purchase.input).toEqual(result.request().postDataJSON());
   const after = await bootstrap(page);
   expect(after.user.gold).toBe(other.user.gold);
-  expect(after.claw.purchasedCoins).toBe(other.claw.purchasedCoins);
+  expect(after.claw.coins).toBe(other.claw.coins);
   await login(page, 'min');
   expect((await bootstrap(page)).user.gold).toBe(original.user.gold);
 });
@@ -169,7 +169,7 @@ test('a lost curling start and automatic retry can still be confirmed after relo
 test('a truncated 200 receipt can be recovered after reload without another coin purchase', async ({ page }) => {
   await login(page, 'yeseo');
   await page.goto('/#/play/claw');
-  const buy = page.getByRole('button', { name: '코인 1개 사기 · 100G' });
+  const buy = page.getByRole('button', { name: '3회 사기 · 1,000G' });
   await expect(buy).toBeEnabled();
   const before = await bootstrap(page);
   await page.route('**/api/claw/coins', async route => {
@@ -183,17 +183,17 @@ test('a truncated 200 receipt can be recovered after reload without another coin
   const confirm = page.getByRole('button', { name: '구매 결과 확인', exact: true });
   await expect(confirm).toBeEnabled();
   const paid = await bootstrap(page);
-  expect(paid.user.gold).toBe(before.user.gold - 100);
-  expect(paid.claw.purchasedCoins).toBe(before.claw.purchasedCoins + 1);
+  expect(paid.user.gold).toBe(before.user.gold - 1000);
+  expect(paid.claw.coins).toBe(before.claw.coins + 3);
   await page.reload();
   const second = page.waitForResponse('**/api/claw/coins');
   await confirm.click();
   const result = await second;
   expect(result.request().postDataJSON()).toEqual(input);
-  expect(await result.json()).toMatchObject({ replayed: true, purchase: { ...input, cost: 100 } });
+  expect(await result.json()).toMatchObject({ replayed: true, purchase: { ...input, cost: 1000 } });
   await expect(buy).toBeEnabled();
   const after = await bootstrap(page);
   expect(after.user.gold).toBe(paid.user.gold);
-  expect(after.claw.purchasedCoins).toBe(paid.claw.purchasedCoins);
-  expect(after.ledger.filter(row => row.reason === '뽑기 코인 구매')).toHaveLength(1);
+  expect(after.claw.coins).toBe(paid.claw.coins);
+  expect(after.ledger.filter(row => row.reason === '뽑기 횟수 구매')).toHaveLength(1);
 });

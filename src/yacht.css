@@ -26,15 +26,15 @@
 :is(.yacht-results, .yacht-leaders) .yacht-person { justify-content: flex-start; }
 
 .yacht-tray {
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: 15px; padding: 17px 16px; scroll-margin-top: 4px;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 15px; padding: 17px 12px; scroll-margin-top: 4px;
   border-radius: var(--radius-card); background: #6b4fb8; color: #fff;
 }
-.yacht-tray-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 24px; }
+.yacht-tray-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 24px; padding: 0 4px; }
 .yacht-tray-head h2 { min-width: 0; margin-right: auto; font-size: 16px; font-weight: 800; line-height: 22px; letter-spacing: -.2px; }
 .yacht-round { flex: none; font-size: 14px; font-weight: 800; white-space: nowrap; }
-.yacht-dice { display: flex; justify-content: space-between; width: 100%; max-width: 400px; margin: 0 auto; padding: 0 0 20px; }
+.yacht-dice { display: flex; justify-content: space-between; width: 100%; max-width: 420px; margin: 0 auto; padding: 0 0 20px; }
 .yacht-dice.is-empty { padding-bottom: 0; }
-.yacht-die { position: relative; display: grid; flex: 0 1 17%; place-items: center; max-width: 64px; aspect-ratio: 1; padding: 0; background: transparent; }
+.yacht-die { position: relative; display: grid; flex: 0 1 17.4%; place-items: center; max-width: 72px; aspect-ratio: 1; padding: 0; background: transparent; }
 .yacht-face {
   display: grid; place-items: center; width: 100%; height: 100%; border-radius: 28%;
   background: #fff; color: #3a3340; transition: box-shadow var(--dur-s) var(--ease-out), transform .18s var(--ease-spring);
@@ -104,8 +104,7 @@
 @media (hover: hover) { .yacht-cell.is-open:enabled:hover { box-shadow: inset 0 0 0 2px #7556c4; } }
 /* Picked: after the hover rule, which must not take its line away. */
 .yacht-cell.is-open[aria-pressed="true"], .yacht-cell.is-open[aria-pressed="true"]:enabled:hover { background: #fff1ec; box-shadow: inset 0 0 0 2.5px #b5432f; }
-[aria-pressed="true"] .yacht-points { padding-block: 4px; background: #b5432f; color: #fff; }
-.yacht-points small { font-size: 11px; font-weight: 800; line-height: 13px; }
+[aria-pressed="true"] .yacht-points { background: #b5432f; color: #fff; }
 .yacht-bonus { display: flex; align-items: center; gap: 10px; min-height: 24px; color: var(--muted); font-size: 14px; white-space: nowrap; }
 .yacht-meter { flex: 1; height: 8px; overflow: hidden; border-radius: 999px; background: #f3eee8; }
 .yacht-meter i { display: block; height: 100%; border-radius: inherit; background: #ffd866; transition: width .3s var(--ease-out); }

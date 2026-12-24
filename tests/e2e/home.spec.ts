@@ -18,7 +18,7 @@ test('지금 할 일 lists the closest deadline first, opens in place, and drops
   // A 벼락퀴즈 closes within ten minutes, so it comes before every other game.
   expect(await names(page)).toEqual(['출석체크', '벼락퀴즈대회', '금고 털기']);
   await expect(todo.locator('.todo-vault small')).toHaveText(/^[\d,]+G · 10시 마감$/);
-  const more = todo.getByRole('button', { name: /더 보기/ });
+  const more = todo.getByRole('button', { name: '3개 더 펼치기', exact: true });
   await expect(more).toHaveAttribute('aria-expanded', 'false');
   await more.click();
   await expect(todo.getByRole('button', { name: '접기', exact: true })).toHaveAttribute('aria-expanded', 'true');
@@ -41,18 +41,38 @@ test('지금 할 일 lists the closest deadline first, opens in place, and drops
   await expect(todo.getByRole('button', { name: '접기', exact: true })).toBeVisible();
 });
 
-test('a red dot marks the games left for today, also behind a closed section', async ({ page }) => {
+test('a red line marks the games left for today, and 전체 보기 leads to every solo game', async ({ page }) => {
   const together = section(page, '같이 하기'), alone = section(page, '혼자 하기');
-  await expect(together.locator('.home-tile')).toHaveCount(4);
-  await expect(alone.locator('.home-tile')).toHaveCount(4);
-  await expect(alone.getByRole('button', { name: /더 보기/ })).toContainText('할 일 있음');
-  await expect(together.locator('.home-tile', { hasText: '기상시간' })).toContainText('할 일 있음');
-  await expect(together.locator('.home-tile', { hasText: '퇴근시간' })).not.toContainText('할 일 있음');
-  await alone.getByRole('button', { name: /더 보기/ }).click();
-  await expect(alone.locator('.home-tile')).toHaveCount(11);
-  await expect(alone.getByRole('button', { name: '접기', exact: true })).not.toContainText('할 일 있음');
-  await alone.getByRole('button', { name: '접기', exact: true }).click();
-  await expect(alone.locator('.home-tile')).toHaveCount(4);
+  await expect(together.locator('.home-tile')).toHaveCount(10);
+  await expect(alone.locator('.home-tile strong')).toHaveText(['붕어빵', '산타 배달', '초속 0cm', '방탈출']);
+  await expect(together).toContainText('빨간 테두리는 지금 할 수 있는 게임');
+  const wake = together.locator('.home-tile', { hasText: '기상시간' }), offwork = together.locator('.home-tile', { hasText: '퇴근시간' });
+  await expect(wake).toHaveAccessibleName('기상시간 지금 할 수 있음');
+  await expect(offwork).toHaveAccessibleName('퇴근시간');
+  await expect(wake.locator('.home-icon')).toHaveCSS('box-shadow', 'rgb(244, 124, 102) 0px 0px 0px 2.5px');
+  await expect(offwork.locator('.home-icon')).toHaveCSS('box-shadow', 'none');
+  // Names only, and in the regular weight: what a game waits for is told in the 게임 tab.
+  await expect(page.locator('.home .home-tile small')).toHaveCount(0);
+  expect(await wake.locator('strong').evaluate(node => getComputedStyle(node).fontWeight)).toBe('400');
+  await alone.getByRole('button', { name: '혼자 하기 전체 보기', exact: true }).click();
+  await expect(page).toHaveURL(/#\/preview\/games$/);
+  await expect(alone.locator('.home-tile')).toHaveCount(10);
+  await expect(alone.locator('.home-tile small')).toHaveCount(10);
+  await expect(alone.getByRole('heading', { name: '혼자 하기' })).toBeInViewport();
+  // The tab itself still opens at its top.
+  await page.locator('.tabbar button', { hasText: '홈' }).click();
+  await page.locator('.tabbar button', { hasText: '게임' }).click();
+  await expect(page.getByRole('heading', { name: '지금 할 수 있어요' })).toBeInViewport();
+  await expect(page.locator('html[data-passage]')).toHaveCount(0);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+});
+
+test('예굼탐정단 is closed: no tile leads to it and its address opens home', async ({ page }) => {
+  await page.goto('/#/preview/games');
+  await expect(section(page, '혼자 하기').locator('.home-tile', { hasText: '승부차기' })).toBeVisible();
+  await expect(page.locator('.home-tile', { hasText: '탐정단' })).toHaveCount(0);
+  await page.goto('/#/preview/play/mystery');
+  await expect(page.locator('.home')).toBeVisible();
 });
 
 test('after 23:50 no game is waiting and the closing notice is up', async ({ page }) => {
@@ -60,7 +80,8 @@ test('after 23:50 no game is waiting and the closing notice is up', async ({ pag
   await page.reload();
   await expect(page.locator('.play-closed-banner')).toBeVisible();
   expect((await names(page)).filter(name => !['출석체크', '데일리 로또'].includes(name))).toEqual([]);
-  await expect(page.locator('.home .home-dot')).toHaveCount(0);
+  await expect(page.locator('.home-tile').first()).toBeVisible();
+  await expect(page.locator('.home .home-tile.todo')).toHaveCount(0);
 });
 
 test('the tab bar floats in line with the cards and nothing ends up under it', async ({ page }) => {
@@ -73,13 +94,14 @@ test('the tab bar floats in line with the cards and nothing ends up under it', a
     expect(bar.left - shell.left, `${width}`).toBeCloseTo(16, 0);
     expect(shell.right - bar.right, `${width}`).toBeCloseTo(16, 0);
     // A wide window ends the column 32px early, and the bar stays inside it.
-    expect(height - bar.bottom, `${width}`).toBeCloseTo(width < 600 ? 14 : 46, 0);
+    expect(height - bar.bottom, `${width}`).toBeCloseTo(width < 600 ? 16 : 48, 0);
     expect(bar.height).toBe(62);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const last = (await page.locator('.ranking-preview').boundingBox())!;
     const top = (await page.locator('.tabbar').boundingBox())!.y;
     const end = (await page.locator('.app-shell').boundingBox())!;
-    expect(end.y + end.height - (top + bar.height), `${width}`).toBeCloseTo(14, 0);
+    // The page can end in the middle of a pixel.
+    expect(Math.abs(end.y + end.height - (top + bar.height) - 16), `${width}`).toBeLessThan(1);
     expect(last.y + last.height, `${width}`).toBeLessThanOrEqual(top - 12);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   }

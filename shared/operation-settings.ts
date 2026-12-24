@@ -1,4 +1,4 @@
-import { ARCADE_RULES, CLAW_RULES, DAILY_FREE, FREETHROW_RULES, KUJI_RULES, NICKNAME_TAG_RULES, SUBWAY_RULES, VAULT_RULES } from './balance';
+import { ARCADE_RULES, DAILY_FREE, FREETHROW_RULES, KUJI_RULES, NICKNAME_TAG_RULES, SUBWAY_RULES, VAULT_RULES } from './balance';
 import { SLOT_MS as BUNGEO_SLOT_MS } from './bungeo';
 import type { DailyFreeLeft, KujiGrade } from './types';
 
@@ -15,7 +15,7 @@ export interface KujiOperation {
   lastOneGold: number;
   grades: Array<{ grade: KujiGrade; score: number; gold: number; lottoTickets: number; speettoTickets: number }>;
 }
-export const SOLO_TARGETS = ['freethrow', 'curling', 'penalty', 'claw', 'subway', 'bungeo'] as const;
+export const SOLO_TARGETS = ['freethrow', 'curling', 'penalty', 'subway', 'bungeo'] as const;
 export type SoloTarget = typeof SOLO_TARGETS[number];
 export interface OperationSettings extends Record<SoloTarget, SoloHours> {
   vault: VaultOperation;
@@ -41,7 +41,6 @@ const defaults: OperationSettings = {
   subway: { startHour: 0, intervalHours: SUBWAY_RULES.slotMs / HOUR },
   bungeo: { startHour: 0, intervalHours: BUNGEO_SLOT_MS / HOUR },
   freethrow: { startHour: 0, intervalHours: FREETHROW_RULES.setIntervalMs / HOUR },
-  claw: { startHour: 0, intervalHours: CLAW_RULES.coinIntervalMs / HOUR },
   curling: { startHour: ARCADE_RULES.curling.offsetMs / HOUR, intervalHours: ARCADE_RULES.curling.slotMs / HOUR },
   penalty: { startHour: ARCADE_RULES.penalty.offsetMs / HOUR, intervalHours: ARCADE_RULES.penalty.slotMs / HOUR },
   vault: { firstHour: VAULT_RULES.firstHour, lastHour: VAULT_RULES.lastHour, rounds: 2,
