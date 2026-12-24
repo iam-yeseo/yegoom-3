@@ -1,0 +1,417 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { CHAT_REACTIONS, CHAT_RULES, chatLength, chatText, type ChatMessage, type ChatReaction } from "../../shared/chat";
+import { accountChanged, ApiFailure, refusedByServer } from "../api";
+import { offsetFromAnswer } from "../clock";
+import { previewChat, serverChat, type ChatClient } from "../chat/client";
+import { clockOf, dateOf, daysOf, merge, partsOf, photoSize, reactionsOf, whenOf, withMessages, type Entry, type Outgoing, type Room } from "../chat/room";
+import { Avatar, Character, Toolbar, useNicknameLookup } from "../components/UI";
+import { shrinkPhoto } from "../image-processing";
+import { toast } from "../motion";
+import "../chat/chat.css";
+
+/** The room as it was left, so that coming back does not start from an empty screen. */
+let left: { userId: string; room: Room } | null = null;
+const label = (kind: ChatReaction) => CHAT_REACTIONS.find(reaction => reaction.kind === kind)!.label;
+const art = (kind: ChatReaction) => `/chat/${kind}.webp`;
+const signedOut = (error: unknown) => accountChanged(error) || error instanceof ApiFailure && error.status === 401;
+const reasonOf = (error: unknown, fallback: string) => error instanceof Error && error.message ? error.message : fallback;
+
+const Icon = ({ d, size = 24, width = 2 }: { d: string; size?: number; width?: number }) =>
+  <svg width={size} height={size} viewBox={size === 20 || size === 18 ? "0 0 20 20" : "0 0 24 24"} fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
+const CROSS = "M6 6L18 18M18 6L6 18";
+const REPLY = "M7.92 5L3.75 9.17L7.92 13.33M4.17 9.17H11.25C12.58 9.17 13.85 9.69 14.79 10.63C15.72 11.57 16.25 12.84 16.25 14.17V15.42";
+const COPY = "M5.42 12.08H4.58V3.75H12.08V4.58M7.92 7.92H15.42V16.25H7.92V7.92Z";
+const PICTURE = "M4.5 16.5L8.7 12.3L12 15.6L14.7 12.9L19.7 17.7M15 9.2H15.01M5.5 5H18.5A1.5 1.5 0 0 1 20 6.5V17.5A1.5 1.5 0 0 1 18.5 19H5.5A1.5 1.5 0 0 1 4 17.5V6.5A1.5 1.5 0 0 1 5.5 5Z";
+
+/** The room, asked for again every few seconds while it is on screen. */
+function useRoom(client: ChatClient, userId: string, onSignedOut: () => void) {
+  const [room, setRoom] = useState<Room | null>(() => left?.userId === userId ? left.room : null);
+  const [error, setError] = useState("");
+  const [outbox, setOutbox] = useState<Outgoing[]>([]);
+  const version = useRef(room?.version);
+  // Photos last seven days by the server's clock, whatever this device's own says.
+  const offset = useRef<number | null>(null);
+  const clock = useCallback(() => Date.now() + (offset.current ?? 0), []);
+  const poll = useRef(() => {});
+  const leave = useRef(onSignedOut);
+  leave.current = onSignedOut;
+  useEffect(() => { if (room) left = { userId, room }; }, [room, userId]);
+  useEffect(() => {
+    let timer = 0, reading = false, stopped = false, news = Date.now();
+    poll.current = async () => {
+      clearTimeout(timer);
+      if (stopped || reading || document.hidden) return;
+      reading = true;
+      const asked = Date.now();
+      try {
+        const update = await client.read({ since: version.current });
+        if (stopped) return;
+        offset.current = offsetFromAnswer(offset.current, new Date(update.serverNow).toISOString(), asked, Date.now());
+        if (!("unchanged" in update)) {
+          news = Date.now();
+          version.current = update.version;
+          setRoom(current => merge(current, update));
+        }
+        setError("");
+      } catch (failure) {
+        if (stopped) return;
+        if (signedOut(failure)) return leave.current();
+        setError(reasonOf(failure, "대화를 불러오지 못했어요."));
+      } finally { reading = false; }
+      timer = window.setTimeout(poll.current, Date.now() - news > CHAT_RULES.quietAfterMs ? CHAT_RULES.quietPollMs : CHAT_RULES.pollMs);
+    };
+    const wake = () => poll.current();
+    wake();
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("online", wake);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("online", wake);
+    };
+  }, [client]);
+
+  const digging = useRef(false);
+  const loadOlder = async () => {
+    if (digging.current || !room?.older) return;
+    digging.current = true;
+    try {
+      const page = await client.read({ before: room.messages[0]!.id });
+      if (!("unchanged" in page)) setRoom(current => merge(current, page, true));
+    } catch { /* Scrolling up again asks again. */ } finally { digging.current = false; }
+  };
+
+  // One at a time, so that messages arrive in the order they were written.
+  const queue = useRef(Promise.resolve());
+  const send = (item: Outgoing, onRefused: (reason: string) => void) => {
+    const change = (values: Partial<Outgoing>) => setOutbox(list => list.map(other => other.requestId === item.requestId ? { ...other, ...values } : other));
+    setOutbox(list => [...list.filter(other => other.requestId !== item.requestId), { ...item, failed: false, progress: 0 }]);
+    queue.current = queue.current.then(async () => {
+      try {
+        const { message } = await client.send({ requestId: item.requestId,
+          ...(item.image ? { image: item.image } : { text: item.text!, ...(item.replyTo ? { replyTo: item.replyTo.id } : {}) }) }, progress => change({ progress }));
+        setRoom(current => current && withMessages(current, [message]));
+        setOutbox(list => list.filter(other => other.requestId !== item.requestId));
+      } catch (failure) {
+        if (signedOut(failure)) return leave.current();
+        change({ failed: true });
+        if (refusedByServer(failure)) onRefused(reasonOf(failure, "보내지 못했어요."));
+      }
+    });
+  };
+  const react = async (message: ChatMessage, kind: ChatReaction, onRefused: (reason: string) => void) => {
+    const mine = message.reactions.find(reaction => reaction.userId === userId)?.kind;
+    const next = mine === kind ? null : kind;
+    setRoom(current => current && withMessages(current, [{ ...message,
+      reactions: [...message.reactions.filter(reaction => reaction.userId !== userId), ...(next ? [{ userId, kind: next }] : [])] }]));
+    try {
+      const { message: saved } = await client.react(message.id, next);
+      setRoom(current => current && withMessages(current, [saved]));
+    } catch (failure) {
+      if (signedOut(failure)) return leave.current();
+      setRoom(current => current && withMessages(current, [message]));
+      onRefused("반응을 남기지 못했어요. 다시 눌러 주세요.");
+    }
+  };
+  return { room, error, outbox, clock, loadOlder, send, react, retry: () => poll.current() };
+}
+
+/** iPhones lay the keyboard over the page: the room then takes only the part still in view. */
+function useKeyboard(screen: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const view = window.visualViewport, node = screen.current!;
+    if (!view) return;
+    const fit = () => {
+      const covered = view.scale < 1.01 && window.innerHeight - view.height > 80;
+      node.classList.toggle("over-keyboard", covered);
+      node.style.setProperty("--chat-height", covered ? `${view.height}px` : "");
+      node.style.setProperty("--chat-top", covered ? `${view.offsetTop}px` : "");
+    };
+    fit();
+    view.addEventListener("resize", fit);
+    view.addEventListener("scroll", fit);
+    return () => { view.removeEventListener("resize", fit); view.removeEventListener("scroll", fit); };
+  }, [screen]);
+}
+
+/** The menu opens under the finger that is still down: lifting it must not press what has come up there. */
+function skipClickOfThisTouch() {
+  const skip = (event: Event) => { event.preventDefault(); event.stopPropagation(); }, made = ["mousedown", "mouseup", "click"];
+  const lifted = () => window.setTimeout(done, 400);
+  const done = () => {
+    for (const type of made) window.removeEventListener(type, skip, true);
+    window.removeEventListener("pointerdown", done, true);
+    window.removeEventListener("pointerup", lifted, true);
+    window.removeEventListener("pointercancel", lifted, true);
+  };
+  for (const type of made) window.addEventListener(type, skip, true);
+  window.addEventListener("pointerdown", done, true);
+  window.addEventListener("pointerup", lifted, true);
+  window.addEventListener("pointercancel", lifted, true);
+}
+
+/** Holding a bubble opens its menu, as a right click does on a computer. */
+function useHold(onHold?: (bubble: HTMLElement) => void) {
+  const timer = useRef(0), start = useRef({ x: 0, y: 0 }), held = useRef(false);
+  const cancel = () => clearTimeout(timer.current);
+  useEffect(() => cancel, []);
+  if (!onHold) return {};
+  const lift = () => { cancel(); held.current = false; };
+  const open = (node: HTMLElement) => { cancel(); if (!held.current) { held.current = true; onHold(node); } };
+  return {
+    onPointerDown: (event: PointerEvent<HTMLElement>) => {
+      cancel();
+      held.current = false;
+      if (event.pointerType === "mouse") return;
+      const node = event.currentTarget;
+      start.current = { x: event.clientX, y: event.clientY };
+      timer.current = window.setTimeout(() => { skipClickOfThisTouch(); open(node); }, 380);
+    },
+    onPointerMove: (event: PointerEvent) => { if (Math.hypot(event.clientX - start.current.x, event.clientY - start.current.y) > 10) cancel(); },
+    onPointerUp: lift, onPointerCancel: lift,
+    onContextMenu: (event: MouseEvent<HTMLElement>) => { event.preventDefault(); open(event.currentTarget); },
+  };
+}
+
+function Bubble({ entry, mine, tail, nameOf, src, now, onHold, onPhoto, style }: {
+  entry: Entry; mine: boolean; tail?: boolean; nameOf: (id: string) => string; src: string; now: number;
+  onHold?: (bubble: HTMLElement) => void; onPhoto?: () => void; style?: CSSProperties;
+}) {
+  const hold = useHold(onHold);
+  const { photo, outgoing, replyTo } = entry;
+  if (photo && photo.until > now) {
+    const size = photoSize(photo);
+    return <button type="button" className={`chat-bubble chat-photo${outgoing ? " sending" : ""}`} style={{ ...size, ...style }} disabled={!!outgoing || !onPhoto} onClick={onPhoto} {...hold}
+      aria-label={outgoing ? "보내는 사진" : "사진 크게 보기"}>
+      <img src={src} alt="" draggable={false} />
+      {outgoing && !outgoing.failed && <span className="chat-progress">보내는 중 {Math.round(outgoing.progress * 100)}%</span>}
+    </button>;
+  }
+  if (photo) return <div className="chat-bubble chat-gone" style={style} {...hold}><Icon d={PICTURE} size={20} />{CHAT_RULES.photoDays}일이 지나 사라진 사진이에요</div>;
+  return <div className={`chat-bubble${mine ? " mine" : ""}${outgoing?.failed ? " failed" : ""}`} style={style} {...hold}>
+    {tail && <svg className="chat-tail" width="12" height="15" viewBox="0 0 12 15" fill="currentColor" aria-hidden="true">
+      <path d={mine ? "M0 1C2.5 2.6 6.5 3.2 11.1 2.3C11.6 2.2 11.9 2.7 11.7 3.1C9.8 8 5.5 12.5 0 14V1Z" : "M12 1C9.5 2.6 5.5 3.2 0.9 2.3C0.4 2.2 0.1 2.7 0.3 3.1C2.2 8 6.5 12.5 12 14V1Z"} />
+    </svg>}
+    {replyTo && <span className="chat-quote"><b>{nameOf(replyTo.userId)}에게 답장</b><span>{replyTo.text ?? "사진"}</span></span>}
+    <span className="chat-text">{partsOf(entry.text ?? "").map((part, index) => part.link
+      ? <a key={index} href={part.text} target="_blank" rel="noopener noreferrer">{part.text}</a> : part.text)}</span>
+  </div>;
+}
+
+/** Closes from the outside, and gives the focus back by itself. */
+function Overlay({ className, label: name, onClose, children }: { className: string; label: string; onClose: () => void; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null), pressed = useRef(false);
+  useLayoutEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    // The window itself, or its first button would look picked.
+    node.focus();
+    return () => node.close();
+  }, []);
+  return <dialog ref={dialog} tabIndex={-1} className={`chat-overlay ${className}`} aria-label={name}
+    onCancel={event => { event.preventDefault(); onClose(); }}
+    onPointerDown={event => { pressed.current = event.target === event.currentTarget; }}
+    onClick={event => { if (pressed.current && event.target === event.currentTarget) onClose(); }}>{children}</dialog>;
+}
+
+const BAR = { width: 276, height: 52 }, ROW = 48, GAP = 10, EDGE = 12;
+/** The bubble stays lit where it is, unless the bar and the menu need the room. */
+function MessageMenu({ entry, mine, bubble, column, own, children, onClose, onReact, onReply, onCopy }: {
+  entry: Entry; mine: boolean; bubble: DOMRect; column: DOMRect; own?: ChatReaction; children: (style: CSSProperties) => ReactNode;
+  onClose: () => void; onReact: (kind: ChatReaction) => void; onReply: () => void; onCopy: () => void;
+}) {
+  const menuHeight = 8 + ROW * (entry.text ? 2 : 1), screenHeight = window.innerHeight;
+  const height = Math.min(bubble.height, screenHeight - BAR.height - menuHeight - 2 * GAP - 2 * EDGE);
+  const top = Math.min(Math.max(bubble.top, EDGE + BAR.height + GAP), screenHeight - EDGE - menuHeight - GAP - height);
+  const side = (width: number) => Math.min(Math.max(mine ? bubble.right - width : bubble.left, column.left + EDGE), column.right - EDGE - width);
+  return <Overlay className="chat-menu" label="메시지 메뉴" onClose={onClose}>
+    <div className="chat-react-bar" role="group" aria-label="반응 고르기" style={{ left: side(BAR.width), top: top - GAP - BAR.height }}>
+      {CHAT_REACTIONS.map(({ kind, label: name }) => <button key={kind} type="button" aria-label={name} aria-pressed={own === kind} onClick={() => onReact(kind)}>
+        <img src={art(kind)} alt="" width="34" height="34" draggable={false} /></button>)}
+    </div>
+    <div className="chat-lit" inert>{children({ position: "absolute", left: bubble.left, top, width: bubble.width, height, maxWidth: "none", overflow: height < bubble.height ? "hidden" : undefined })}</div>
+    <div className="chat-menu-list" style={{ left: side(180), top: top + height + GAP }}>
+      <button type="button" onClick={onReply}>답장<Icon d={REPLY} size={20} /></button>
+      {entry.text && <button type="button" onClick={onCopy}>복사<Icon d={COPY} size={20} /></button>}
+    </div>
+  </Overlay>;
+}
+
+export function Chat({ user, demo, onBack, onAccountChanged }: {
+  user: { id: string; username: string }; demo: boolean; onBack: () => void; onAccountChanged: () => void;
+}) {
+  const client = useMemo(() => demo ? previewChat(user) : serverChat(user.id), [demo, user.id, user.username]);
+  const { room, error, outbox, clock, loadOlder, send, react, retry } = useRoom(client, user.id, onAccountChanged);
+  const screen = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null), field = useRef<HTMLTextAreaElement>(null), file = useRef<HTMLInputElement>(null);
+  useKeyboard(screen);
+  const nickname = useNicknameLookup();
+  const people = useMemo(() => new Map(room?.people.map(person => [person.id, person])), [room?.people]);
+  const nameOf = (id: string) => { const person = people.get(id); return person ? nickname(person.username, person.displayName) : "알 수 없음"; };
+  const days = useMemo(() => room ? daysOf(room, outbox, user.id) : [], [room, outbox, user.id]);
+  const now = clock();
+
+  const [draft, setDraft] = useState("");
+  const [reply, setReply] = useState<ChatMessage | null>(null);
+  const [picked, setPicked] = useState<{ url: string; width: number; height: number } | null>(null);
+  const [notice, setNotice] = useState("");
+  const [menu, setMenu] = useState<{ entry: Entry; mine: boolean; bubble: DOMRect; column: DOMRect } | null>(null);
+  const [viewed, setViewed] = useState<Entry | null>(null);
+  // Photos sent just now are shown from this device, not fetched back.
+  const [ownPhotos] = useState(() => new Map<string, string>());
+  const srcOf = (entry: Entry) => entry.outgoing?.image ?? ownPhotos.get(entry.requestId ?? "") ?? client.photo(entry.id);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), 6000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  // Stay at the newest message, or where the reader has scrolled to.
+  const atEnd = useRef(true), fromEnd = useRef(0), first = useRef<number | undefined>(undefined);
+  const settle = useCallback(() => {
+    const node = list.current;
+    if (node && atEnd.current) node.scrollTop = node.scrollHeight;
+  }, []);
+  useLayoutEffect(() => {
+    const node = list.current!, top = room?.messages[0]?.id;
+    if (!atEnd.current && top !== first.current) node.scrollTop = node.scrollHeight - fromEnd.current;
+    first.current = top;
+    settle();
+  }, [days, room, settle]);
+  useEffect(() => {
+    const watch = new ResizeObserver(settle);
+    watch.observe(list.current!);
+    return () => watch.disconnect();
+  }, [settle]);
+  const scrolled = () => {
+    const node = list.current!;
+    fromEnd.current = node.scrollHeight - node.scrollTop;
+    atEnd.current = fromEnd.current - node.clientHeight < 48;
+    if (node.scrollTop < 400) void loadOlder();
+  };
+
+  useLayoutEffect(() => {
+    const node = field.current;
+    if (!node) return;
+    node.style.height = "auto";
+    node.style.height = `${node.scrollHeight}px`;
+  }, [draft, picked]);
+  const text = chatText(draft), tooLong = chatLength(text) > CHAT_RULES.textMax;
+  const post = (item: Pick<Outgoing, "text" | "image" | "width" | "height" | "replyTo">) => {
+    const requestId = crypto.randomUUID();
+    if (item.image) ownPhotos.set(requestId, item.image);
+    atEnd.current = true;
+    setNotice("");
+    send({ ...item, requestId, at: clock(), failed: false, progress: 0 }, setNotice);
+  };
+  const submit = () => {
+    if (!room) return;
+    if (picked) {
+      post({ text: null, image: picked.url, width: picked.width, height: picked.height, replyTo: null });
+      setPicked(null);
+    } else if (tooLong) setNotice(`한 번에 ${CHAT_RULES.textMax}자까지 보낼 수 있어요`);
+    else if (text) {
+      post({ text, image: null, width: 0, height: 0, replyTo: reply && { id: reply.id, userId: reply.userId, text: reply.text } });
+      setDraft("");
+      setReply(null);
+    }
+  };
+  const typed = (event: KeyboardEvent) => {
+    // Enter also finishes a Korean syllable; on a phone it only starts a new line.
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || !matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    event.preventDefault();
+    submit();
+  };
+  const pick = async (photo?: File) => {
+    if (!photo) return;
+    setNotice("");
+    if (photo.size > CHAT_RULES.pickMaxBytes) return setNotice(`사진은 ${CHAT_RULES.pickMaxBytes / 1024 / 1024}MB까지 보낼 수 있어요`);
+    try { setPicked(await shrinkPhoto(photo, CHAT_RULES.photo)); }
+    catch (failure) { setNotice(reasonOf(failure, "사진을 읽지 못했어요. 다른 사진을 골라 주세요.")); }
+  };
+  const answer = (message: ChatMessage) => {
+    setMenu(null);
+    setPicked(null);
+    setReply(message);
+    // The field is out of reach until the menu, a modal window, has closed.
+    document.querySelector<HTMLDialogElement>(".chat-menu")?.close();
+    field.current?.focus();
+  };
+  const copy = async (words: string) => {
+    setMenu(null);
+    try { await navigator.clipboard.writeText(words); toast("복사했어요."); } catch { setNotice("복사하지 못했어요. 다시 눌러 주세요."); }
+  };
+  const openMenu = (entry: Entry, mine: boolean, bubble: HTMLElement) =>
+    setMenu({ entry, mine, bubble: bubble.getBoundingClientRect(), column: screen.current!.getBoundingClientRect() });
+
+  return <div className="chat" ref={screen}>
+    <Toolbar title="수다방" onBack={onBack} />
+    <div className="chat-list" ref={list} onScroll={scrolled}>
+      <div className="chat-log" role="log" aria-label="수다방 대화" aria-busy={!room}>
+        {room && !days.length && <div className="chat-empty"><Character username={user.username} large /><b>아직 아무 말도 없어요</b><p>먼저 인사를 건네 보세요</p></div>}
+        {!room && error && <div className="chat-empty"><b>{error}</b><button type="button" className="chat-again" onClick={retry}>다시 불러오기</button></div>}
+        {days.map(day => <section key={day.key} className="chat-day-group">
+          <p className="chat-day"><span>{day.label}</span></p>
+          {day.groups.map(group => <div key={group.key} className={`chat-group${group.mine ? " mine" : ""}`} role="group" aria-label={group.mine ? "내 말" : `${nameOf(group.userId)}의 말`}>
+            {!group.mine && <Avatar username={people.get(group.userId)?.username} userId={group.userId} size={40} />}
+            <div className="chat-lines">
+              {!group.mine && <span className="chat-name">{nameOf(group.userId)}</span>}
+              {group.entries.map((entry, index) => {
+                const last = index === group.entries.length - 1, real = !entry.outgoing;
+                return <div key={entry.key} className="chat-line">
+                  <div className="chat-row">
+                    <Bubble entry={entry} mine={group.mine} tail={index === 0} nameOf={nameOf} src={srcOf(entry)} now={now}
+                      onHold={real ? node => openMenu(entry, group.mine, node) : undefined} onPhoto={() => setViewed(entry)} />
+                    {real && last && <time className="chat-time" dateTime={new Date(entry.createdAt).toISOString()}>{clockOf(entry.createdAt)}</time>}
+                    {real && <span className="chat-tools">
+                      <button type="button" aria-label="반응 남기기" onClick={event => openMenu(entry, group.mine, event.currentTarget.closest(".chat-row")!.querySelector<HTMLElement>(".chat-bubble")!)}><img src={art("laugh")} alt="" width="20" height="20" /></button>
+                      <button type="button" aria-label="답장하기" onClick={() => answer(entry)}><Icon d={REPLY} size={18} /></button>
+                    </span>}
+                    {entry.outgoing?.failed && <button type="button" className="chat-again" onClick={() => send(entry.outgoing!, setNotice)}>다시 보내기</button>}
+                  </div>
+                  {entry.reactions.length > 0 && <div className="chat-reactions">
+                    {reactionsOf(entry).map(([kind, who]) => <button key={kind} type="button" aria-pressed={who.includes(user.id)} title={who.map(nameOf).join(", ")}
+                      aria-label={`${label(kind)} ${who.length}명, ${who.map(nameOf).join(", ")}`} onClick={() => void react(entry, kind, setNotice)}>
+                      <img src={art(kind)} alt="" width="18" height="18" />{who.length}</button>)}
+                  </div>}
+                </div>;
+              })}
+            </div>
+          </div>)}
+        </section>)}
+      </div>
+    </div>
+    <form className="chat-input" onSubmit={event => { event.preventDefault(); submit(); }}>
+      {notice && <p className="chat-notice" role="alert">{notice}</p>}
+      {picked ? <div className="chat-picked">
+        <button type="button" className="chat-key" aria-label="사진 빼기" onClick={() => setPicked(null)}><Icon d={CROSS} /></button>
+        <img src={picked.url} alt="고른 사진" />
+        <span><b>사진 1장</b>{CHAT_RULES.photoDays}일 뒤에 사라져요</span>
+        <button className="chat-send ready" aria-label="사진 보내기"><Icon d="M12 19V5.5M6 11.2L12 5.2L18 11.2" /></button>
+      </div> : <>
+        {reply && <div className="chat-replying">
+          <span><b>{nameOf(reply.userId)}에게 답장</b><span>{reply.text ?? "사진"}</span></span>
+          <button type="button" className="chat-key" aria-label="답장 그만두기" onClick={() => setReply(null)}><Icon d={CROSS} /></button>
+        </div>}
+        <div className="chat-write">
+          <button type="button" className="chat-key" aria-label="사진 고르기" disabled={!room} onClick={() => file.current!.click()}><Icon d="M12 6V18M6 12H18" width={2.8} /></button>
+          <textarea ref={field} rows={1} value={draft} placeholder="메시지 보내기" aria-label="메시지" enterKeyHint="enter" onChange={event => setDraft(event.target.value)} onKeyDown={typed} />
+          {/* Pressing it leaves the keyboard open for the next message. */}
+          <button className={`chat-send${text ? " ready" : ""}`} aria-label="보내기" disabled={!room || !text} onPointerDown={event => event.preventDefault()} onMouseDown={event => event.preventDefault()}><Icon d="M12 19V5.5M6 11.2L12 5.2L18 11.2" /></button>
+        </div>
+      </>}
+      <input ref={file} type="file" accept="image/*" hidden onChange={event => { void pick(event.target.files?.[0]); event.target.value = ""; }} />
+    </form>
+    {menu && <MessageMenu {...menu} own={menu.entry.reactions.find(reaction => reaction.userId === user.id)?.kind} onClose={() => setMenu(null)}
+      onReact={kind => { setMenu(null); void react(room!.messages.find(message => message.id === menu.entry.id) ?? menu.entry, kind, setNotice); }}
+      onReply={() => answer(menu.entry)} onCopy={() => void copy(menu.entry.text!)}>
+      {style => <Bubble entry={menu.entry} mine={menu.mine} nameOf={nameOf} src={srcOf(menu.entry)} now={now} style={style} />}
+    </MessageMenu>}
+    {viewed?.photo && <Overlay className="chat-viewer" label={`${nameOf(viewed.userId)}의 사진`} onClose={() => setViewed(null)}>
+      <header><button type="button" aria-label="닫기" onClick={() => setViewed(null)}><Icon d={CROSS} /></button>
+        <p><b>{nameOf(viewed.userId)}</b>{whenOf(viewed.createdAt, now)}</p></header>
+      <img src={srcOf(viewed)} alt={`${nameOf(viewed.userId)}의 사진`} />
+      <footer>{dateOf(viewed.photo.until)}에 사라져요</footer>
+    </Overlay>}
+  </div>;
+}

@@ -52,10 +52,6 @@ test('the administrator preview can pause Yacht locally and inspect it from the 
   await setAvailability(page, false);
   await expect(adminRow(page)).toContainText('잠시 쉬는 중이에요');
   await page.getByRole('navigation', { name: '주요 메뉴' }).getByRole('button', { name: '홈', exact: true }).click();
-  const more = page.getByRole('region', { name: '같이 하기', exact: true }).getByRole('button', { name: /더 보기/ });
-  // Home may not be drawn yet: count the button only once its tiles are there.
-  await expect(page.locator('.home-tile').first()).toBeVisible();
-  if (await more.count()) await more.click();
   await expect(page.locator('.home-tile', { hasText: '야추다이스' })).toContainText('쉬는 중');
   await page.goto('/#/preview/games');
   await adminRow(page).locator('.admin-row-open').click();
@@ -225,7 +221,7 @@ test('a written 0 and a 0 still to take are told apart, and the picked cell stay
   await taken.click();
   await expect(page.locator('.yacht-cell[aria-pressed="true"]')).toHaveCount(1);
   await expect(taken).toHaveAttribute('aria-pressed', 'true');
-  await expect(taken.locator('.yacht-points')).toHaveText('+0선택');
+  await expect(taken.locator('.yacht-points')).toHaveText('+0');
   // The bar has grown over the lowest cells: the page has moved them 8px clear of it.
   await expect.poll(async () => {
     const [cell, bar] = [(await taken.boundingBox())!, (await page.locator('body > .bottom-bar').boundingBox())!];

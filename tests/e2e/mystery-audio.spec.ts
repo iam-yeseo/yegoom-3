@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { FEATURES } from '../../shared/balance';
 import { EPISODE_IDS } from '../../shared/mystery/types';
 import { recordKey } from '../../src/mystery/local-client';
 import { prologue, sign, visit } from './escape-steps';
@@ -96,6 +97,7 @@ async function unlockPastSeasons(page: Page) {
 }
 
 test('예굼탐정단: each season starts its own music in play and stops it on exit', async ({ page }) => {
+  test.skip(!FEATURES.mystery, '예굼탐정단 is closed (FEATURES.mystery is off)');
   const requested = new Set<string>();
   page.on('request', request => {
     const path = new URL(request.url()).pathname;
@@ -129,6 +131,7 @@ test('예굼탐정단: each season starts its own music in play and stops it on 
 });
 
 test('예굼탐정단: lobby and play controls persist independently across reloads and continuing', async ({ page }) => {
+  test.skip(!FEATURES.mystery, '예굼탐정단 is closed (FEATURES.mystery is off)');
   await page.goto(route);
   await openCase(page, 'EP.01');
   const lobby = page.locator('.mystery-page'), top = page.locator('.play-top');
@@ -190,6 +193,7 @@ test('예굼탐정단: lobby and play controls persist independently across relo
 });
 
 test('예굼탐정단: missing audio leaves captions, investigation and saving available', async ({ page }) => {
+  test.skip(!FEATURES.mystery, '예굼탐정단 is closed (FEATURES.mystery is off)');
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await unlockPastSeasons(page);

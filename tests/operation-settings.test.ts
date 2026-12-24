@@ -16,7 +16,7 @@ describe('운영 설정', () => {
   it('stops at the last KST opening for all allowed daily schedules', () => {
     for (let first = 0; first < 24; first++) for (let every = 1; every <= 24; every++) {
       const hours = { startHour: first, intervalHours: every };
-      expect(validateOperation('claw', hours)).toEqual({ settings: hours });
+      expect(validateOperation('freethrow', hours)).toEqual({ settings: hours });
       const list = soloHourList(hours);
       expect(list[0]).toBe(first);
       expect(list.at(-1)).toBeLessThan(24);

@@ -336,6 +336,10 @@ sh scripts/prepare-mystery-s3.sh ../generated_images/mystery-s3
 
 재생 버튼과 선택 듣기의 소리는 `public/mystery/audio/`의 ElevenLabs 효과음을 이어 붙여 들려준다. 출처와 변환 방법은 [게임 음원 출처](sound-sources.md)에 있다. 모든 조사에 글로 읽을 수 있는 설명이 함께 있다.
 
+## 수다방 (2026-12-24)
+
+`public/chat/`의 반응 이모지 여섯 개는 ElevenLabs로 한 번에 직접 생성해 `scripts/prepare-chat-art.py`로 나누고 WebP로 변환했다. [프롬프트와 생성 기록](chat-image-prompts.md)을 함께 남겼다.
+
 ## 벼락퀴즈대회 (2026-12-24)
 
 `public/quiz/`의 벼락 마스코트 네 장면은 ElevenLabs로 한 번에 직접 생성해 나누고 WebP로 변환했다. 목록 아이콘 `tile.webp`는 버저를 누르는 장면을 줄인 것이다. [프롬프트와 생성 기록](quiz-image-prompts.md)을 함께 남겼다.

@@ -12,12 +12,15 @@ import { gameIdOf, type Todo } from "../home-status";
 import { useLaunchGift, waitForAttendanceEffects } from "../launch-gift";
 import { advanceNoticeOffset, hasSeenLotto, lottoSeenKey, markLottoSeen, nextKstMidnight, noticeDate } from "../lotto-notice";
 import { coinFly, toast, useCountUp, useOnChange } from "../motion";
-import { rankSummary, standings, type RankedPlayer, type RankingPlayer } from "../ranking";
+import { placeOf, rankSummary, standings, type RankedPlayer, type RankingPlayer } from "../ranking";
 import { kstParts } from "../sample";
+import { SHOP_ART } from "../shop-art";
 import type { GameRow } from "./GameLists";
-import { ExpandButton, GameTile, Section, TileIcon, useExpanded, useGames, useListMotion, type GridTile } from "./GameTiles";
+import { ExpandButton, GameTile, Section, TODO_NOTE, TileIcon, openSoloGames, useExpanded, useGames, useListMotion, type GridTile } from "./GameTiles";
 import { NOTICES_PATH } from "./notices-path";
 import "../home-shop.css";
+
+const LOTTO_TILE = { path: "/shop/lotto", icon: "bread", image: SHOP_ART.lotto } as const;
 
 export type HomePlayer = RankingPlayer;
 export interface HomeData {
@@ -145,7 +148,7 @@ function TodoCard({ data, todos, tiles, go, onClaimed }: { data: HomeData; todos
   </div> });
   if (gift.available && !busy) items.push({ id: "gift", row: <div className="todo-row">
     <span className="todo-open">
-      <span className="home-icon lotto-icon" aria-hidden="true"><i>7</i><i>12</i><i>21</i></span>
+      <TileIcon tile={LOTTO_TILE} />
       <TodoText name="런칭 선물" sub={`로또·스피또 이용권 ${LAUNCH_GIFT.lottoTickets}장씩`} />
     </span>
     <button type="button" className="todo-action yellow" onClick={gift.openGift}>선물 받기</button>
@@ -155,7 +158,7 @@ function TodoCard({ data, todos, tiles, go, onClaimed }: { data: HomeData; todos
       <span className="todo-open">{icon}{text}</span>
       <span className={`todo-action ${tone}`}>{action}</span>
     </button> });
-  if (lotto) items.push(row("lotto", <span className="home-icon lotto-icon" aria-hidden="true"><i>7</i><i>12</i><i>21</i></span>,
+  if (lotto) items.push(row("lotto", <TileIcon tile={LOTTO_TILE} />,
     <TodoText name="데일리 로또" sub={`오늘 산 ${lotto.tickets}장 추첨 완료`} />, "결과 보기", "yellow",
     () => { markLottoSeen(data.userId, lotto.drawDate); go("/shop/lotto"); }));
   // Only the one that closes first gets the strong button.
@@ -168,8 +171,7 @@ function TodoCard({ data, todos, tiles, go, onClaimed }: { data: HomeData; todos
   const shown = open ? items : items.slice(0, TODO_SHOWN);
   const extra = items.length - TODO_SHOWN;
   useListMotion(list, shown.map(item => item.id).join());
-  return <Section title="지금 할 일" count={items.length} note={extra <= 0 && items.length > 1 ? "급한 것부터" : undefined}
-    more={extra > 0 && <ExpandButton inTitle label={`${extra}개 더 보기`} open={open} controls="home-todo" onClick={toggle} />}>
+  return <Section title="지금 할 일" note={items.length > 1 ? "급한 것부터" : undefined}>
     <div className="card home-card todo-card" ref={card} aria-busy={busy}>
       {items.length ? <ul className="todo-list" id="home-todo" ref={list}>{shown.map(item => <li key={item.id}>{item.row}</li>)}</ul>
         : <button type="button" className="todo-row todo-empty" onClick={() => go("/attendance")}>
@@ -180,32 +182,22 @@ function TodoCard({ data, todos, tiles, go, onClaimed }: { data: HomeData; todos
           </span>
           <Chevron direction="right" size={16} />
         </button>}
+      {extra > 0 && <ExpandButton label={`${extra}개 더 펼치기`} open={open} controls="home-todo" onClick={toggle} />}
     </div>
   </Section>;
 }
 
-const TILES_SHOWN = 4;
-function GameGrid({ id, title, tiles, go }: { id: string; title: string; tiles: GridTile[]; go: Go }) {
-  const [open, toggle] = useExpanded(id);
-  const grid = useRef<HTMLDivElement>(null);
-  const shown = open ? tiles : tiles.slice(0, TILES_SHOWN);
-  const rest = tiles.slice(TILES_SHOWN);
-  useListMotion(grid, shown.map(tile => tile.id).join());
-  return <Section title={title} count={tiles.length} dot={tiles.some(tile => tile.todo)}
-    more={rest.length > 0 && <ExpandButton inTitle label={`${rest.length}개 더 보기`} open={open} dot={rest.some(tile => tile.todo)} controls={`home-${id}`} onClick={toggle} />}>
+/** Names only: what each game waits for is in 지금 할 일 and in the 게임 tab. */
+function GameGrid({ title, note, more, tiles, go }: { title: string; note?: string; more?: ReactNode; tiles: GridTile[]; go: Go }) {
+  return <Section title={title} note={note} more={more}>
     <div className="card home-card">
-      <div className="home-grid" id={`home-${id}`} ref={grid}>
-        {shown.map(tile => <GameTile key={tile.id} tile={tile} go={go} />)}
-      </div>
+      <div className="home-grid">{tiles.map(tile => <GameTile key={tile.id} tile={tile} plain go={go} />)}</div>
     </div>
   </Section>;
 }
+/** The solo games on home; the rest are in the 게임 tab. */
+const ALONE_SHOWN = 4;
 
-const rankColors = [
-  ["#7A5A00", "#FFD866"],
-  ["#7556C4", "#B9A3F0"],
-  ["#256F55", "#8FD9C0"],
-];
 function settleText() {
   const days = 6 - kstParts().weekday;
   return days ? `종료까지 ${days}일` : "오늘 밤 11시 50분 마감";
@@ -214,9 +206,9 @@ function RankingCard({ table, me, go }: { table: RankedPlayer<HomePlayer>[]; me:
   const max = Math.max(table[0]?.weeklyScore ?? 0, 1);
   return <button type="button" className="card home-card ranking-preview" onClick={() => go("/ranking")}>
     {table.map(player => {
-      const [color, bar] = rankColors[Math.min(player.rank, 3) - 1];
+      const { ink, bar } = placeOf(player.rank);
       return <span className="ranking-preview-row" key={player.username}>
-        <b className="ranking-preview-rank" style={{ color }}>{player.rank}</b>
+        <b className="ranking-preview-rank" style={{ color: ink }}>{player.rank}</b>
         <Avatar username={player.username} size={40} radius="16px" nameFormat="plain" />
         <span className="ranking-preview-main">
           <span>
@@ -307,14 +299,21 @@ function Room({ data, evening, jumpRequest, onJumpDone, go, unreadNotices, child
             <span className="room-gold"><span className="sr-only">보유 골드 </span>{gold.toLocaleString("ko-KR")}G</span>
           </span>
         </span>
-        {/* With nothing new but a notice, the bell opens straight on the 공지 side. */}
-        <button type="button" className="room-bell" onClick={() => go(unreadNotices > 0 && !data.unreadNotifications ? NOTICES_PATH : "/notifications")}
-          aria-label={unread > 0 ? `알림 ${unreadLabel(unread)}개 안 읽음${unreadNotices > 0 ? ` (공지 ${unreadNotices}개 포함)` : ""}` : "알림"}>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" />
-          </svg>
-          {unread > 0 && <span className="room-bell-badge" />}
-        </button>
+        <span className="room-buttons">
+          <button type="button" className="room-chat" aria-label="수다방" onClick={() => go("/chat")}>
+            <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M11 3.85c-4.49 0-8.07 2.93-8.07 6.6 0 2.2 1.29 4.13 3.3 5.32l-.73 2.75 3.39-1.93c.64.1 1.38.19 2.11.19 4.49 0 8.07-2.85 8.07-6.33S15.49 3.85 11 3.85Z" />
+            </svg>
+          </button>
+          {/* With nothing new but a notice, the bell opens straight on the 공지 side. */}
+          <button type="button" className="room-bell" onClick={() => go(unreadNotices > 0 && !data.unreadNotifications ? NOTICES_PATH : "/notifications")}
+            aria-label={unread > 0 ? `알림 ${unreadLabel(unread)}개 안 읽음${unreadNotices > 0 ? ` (공지 ${unreadNotices}개 포함)` : ""}` : "알림"}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" />
+            </svg>
+            {unread > 0 && <span className="room-bell-badge" />}
+          </button>
+        </span>
       </div>
       {children}
     </div>
@@ -357,8 +356,9 @@ export function Home({ data, go, unreadNotices = 0, mystery = false }: { data: H
       <div className="home-body">
         {closed && <p className="connection-banner play-closed-banner" role="status">{PLAY_RULES.closedMessage}</p>}
         <TodoCard data={data} todos={todos} tiles={new Map(rows.map(row => [gameIdOf(row.path), row]))} go={go} onClaimed={celebrateClaim} />
-        <GameGrid id="together" title="같이 하기" tiles={together} go={go} />
-        <GameGrid id="alone" title="혼자 하기" tiles={alone} go={go} />
+        <GameGrid title="같이 하기" note={TODO_NOTE} tiles={together} go={go} />
+        <GameGrid title="혼자 하기" tiles={alone.slice(0, ALONE_SHOWN)} go={go}
+          more={<button type="button" className="home-more" aria-label="혼자 하기 전체 보기" onClick={() => openSoloGames(go)}>전체 보기<Chevron direction="right" size={12} width={3.2} /></button>} />
         <Section title="이번 주 랭킹" note={settleText()}><RankingCard table={table} me={data.username} go={go} /></Section>
       </div>
     </div>

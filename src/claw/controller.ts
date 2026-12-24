@@ -17,7 +17,7 @@ export interface MachineView {
 }
 type Client = ReturnType<typeof useClaw>;
 type Direction = "left" | "right";
-const initialStatus = `코인을 넣으면 ${CLAW_RULES.controlDurationMs / 1000}초 동안 집게를 움직일 수 있어요`;
+const initialStatus = `시작하면 ${CLAW_RULES.controlDurationMs / 1000}초 동안 집게를 움직일 수 있어요`;
 export const initialView = (): MachineView => ({ mode: "idle", status: initialStatus, timer: CLAW_RULES.controlDurationMs / 1000,
   x: MACHINE.home, dolls: 0, muted: false, now: Date.now(), flashing: false, insertion: 0, result: null, replayMessage: "", held: [] });
 
@@ -79,9 +79,9 @@ export class ClawController {
   private notify() {
     if (!this.alive) return;
     const client = this.client();
-    const status = this.mode === "idle" ? client.pendingPlay ? "같은 시도의 결과를 다시 확인해 주세요. 코인은 중복 사용되지 않아요."
-      : this.state?.isAdmin ? "운영자 테스트는 코인 없이 이용해요. 점수와 골드 보상은 없어요."
-      : this.state && this.state.coins < 1 ? "코인이 모두 떨어졌어요. 다음 충전을 기다리거나 코인을 살 수 있어요." : this.status : this.status;
+    const status = this.mode === "idle" ? client.pendingPlay ? "같은 시도의 결과를 다시 확인해 주세요. 횟수는 한 번만 써요."
+      : this.state?.isAdmin ? "운영자 테스트는 횟수 제한이 없어요. 점수와 골드 보상은 없어요."
+      : this.state && this.state.coins < 1 ? "남은 횟수가 없어요. 위에서 횟수를 살 수 있어요." : this.status : this.status;
     const next: MachineView = { mode: this.mode, status, timer: this.mode === "ready" ? Math.max(0, Math.ceil((this.deadline - performance.now()) / 1000)) : CLAW_RULES.controlDurationMs / 1000,
       x: this.scene.claw.x, dolls: this.scene.view.dolls.length + Number(Boolean(this.scene.view.held)), muted: this.sound.muted,
       now: this.now(), flashing: !reduced() && performance.now() < this.scene.prizeFlashUntil, insertion: this.insertion,

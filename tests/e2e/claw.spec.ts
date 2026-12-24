@@ -26,7 +26,7 @@ async function waitForMachineScreen(page: Page) {
     return machine(page).count();
   }, { intervals: [50] }).toBe(1);
 }
-async function waitForMachine(page: Page, name = '코인 넣기') {
+async function waitForMachine(page: Page, name = '뽑기 시작') {
   // React's lazy-screen retry runs on a timer; keep the controlled clock moving
   // until the downloaded module has committed, before measuring game physics.
   await expect.poll(async () => {
@@ -107,7 +107,7 @@ async function captures(page: Page, mode: 'authenticated' | 'preview', state: st
   await page.clock.runFor(16);
 }
 async function moveToMiddle(page: Page, input: 'pointer' | 'keyboard') {
-  await button(page, '코인 넣기').click({ force: true });
+  await button(page, '뽑기 시작').click({ force: true });
   await expect(machine(page)).toHaveAttribute('data-state', 'ready');
   await expect(page.getByRole('timer')).toContainText('10');
   const right = button(page, '집게 오른쪽으로 이동');
@@ -158,7 +158,7 @@ test('real claw pointer controls replay the server catch, update rewards, and bu
   page.on('console', message => { if (message.type() === 'warning') warnings.push(message.text()); });
   await login(page, 'min');
   const before = await bootstrap(page);
-  await expect(page.getByRole('region', { name: '내 코인' })).toContainText(/무료 5개 · 다음 무료/);
+  await expect(page.getByRole('region', { name: '남은 횟수' })).toContainText('5회');
   await captures(page, 'authenticated', 'idle', info);
   await page.setViewportSize({ width: 390, height: 900 });
   const displayedPosition = await moveToMiddle(page, 'pointer');
@@ -176,7 +176,7 @@ test('real claw pointer controls replay the server catch, update rewards, and bu
   expect(receipt.result!.stop).toBeGreaterThanOrEqual(115);
   expect(receipt.result!.stop).toBeLessThanOrEqual(132);
   expect(receipt.board).toHaveLength(29);
-  expect(receipt.freeCoins).toBe(4);
+  expect(receipt.coins).toBe(4);
   await expect(machine(page)).toHaveAttribute('data-state', 'playing');
   await advanceUntil(page, () => machine(page).evaluate(element => element.classList.contains('is-celebrating')));
   await expect(page.locator('.claw-status')).toContainText('배출구로 쏙');
@@ -201,25 +201,25 @@ test('real claw pointer controls replay the server catch, update rewards, and bu
     if (!failedRefresh) { failedRefresh = true; await route.abort('failed'); }
     else await route.continue();
   });
-  await button(page, '코인 1개 사기 · 100G').click({ force: true });
-  await expect(page.getByRole('region', { name: '내 코인' })).toContainText('무료 4개 · 구매 1개');
+  await button(page, '3회 사기 · 1,000G').click({ force: true });
+  await expect(page.getByRole('region', { name: '남은 횟수' })).toContainText('7회');
   expect(failedRefresh).toBe(true);
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await expect(page.locator('.game-toolbar .gold')).toContainText((after.user.gold - 100).toLocaleString('ko-KR'));
+  await expect(page.locator('.game-toolbar .gold')).toContainText((after.user.gold - 1000).toLocaleString('ko-KR'));
   await page.unroute('**/api/bootstrap');
-  await button(page, '코인 5개 사기 · 500G').click({ force: true });
-  await expect(page.getByRole('region', { name: '내 코인' })).toContainText('무료 4개 · 구매 6개');
+  await button(page, '6회 사기 · 2,000G').click({ force: true });
+  await expect(page.getByRole('region', { name: '남은 횟수' })).toContainText('13회');
   await page.clock.runFor(3000);
   await captures(page, 'authenticated', 'coin-purchase', info);
   const bought = await bootstrap(page);
-  expect(bought.user.gold).toBe(after.user.gold - 600);
-  expect(bought.ledger.filter(row => row.reason === '뽑기 코인 구매').map(row => row.amount).sort((a, b) => a - b)).toEqual([-500, -100]);
+  expect(bought.user.gold).toBe(after.user.gold - 3000);
+  expect(bought.ledger.filter(row => row.reason === '뽑기 횟수 구매').map(row => row.amount).sort((a, b) => a - b)).toEqual([-2000, -1000]);
   await page.reload();
   await waitForMachineScreen(page);
-  await expect(page.getByRole('region', { name: '내 코인' })).toContainText('무료 4개 · 구매 6개');
+  await expect(page.getByRole('region', { name: '남은 횟수' })).toContainText('13회');
   await expect(canvas(page)).toHaveAccessibleName(/인형 29개/);
   await page.evaluate(() => { location.hash = '/games'; });
-  await expect(page.locator('.home-tile').filter({ hasText: '캐릭터 뽑기' })).toContainText('코인 10개');
+  await expect(page.locator('.home-tile').filter({ hasText: '캐릭터 뽑기' })).toContainText('13번 남음');
   await info.attach('single-catch-server-receipt', { body: JSON.stringify(receipt, null, 2), contentType: 'application/json' });
 });
 
@@ -249,7 +249,7 @@ test('real claw keyboard play recovers a lost response after reload and a failed
   expect(committed!.result!.prizes.map(doll => doll.id)).toEqual(['7-29', '7-24']);
   expect(committed!.result!.x).toBe(requests[0].x);
   expect(Math.abs(committed!.result!.x - displayedPosition / 100)).toBeLessThanOrEqual(.015);
-  expect(committed!.freeCoins).toBe(4);
+  expect(committed!.coins).toBe(4);
   await page.route('**/api/claw', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: '브라우저 테스트: 기계 읽기 연결 중단' }) }));
   await page.reload();
   await waitForMachineScreen(page);
@@ -260,7 +260,7 @@ test('real claw keyboard play recovers a lost response after reload and a failed
   const replay: ClawResponse = await (await replayResponse).json();
   expect(requests).toHaveLength(2);
   expect(requests[1]).toEqual(requests[0]);
-  expect(replay).toMatchObject({ replayed: true, freeCoins: 4, version: 1, result: { points: 2, gold: 20 } });
+  expect(replay).toMatchObject({ replayed: true, coins: 4, version: 1, result: { points: 2, gold: 20 } });
   await expect(machine(page)).toHaveAttribute('data-state', 'playing');
   await finishReplay(page);
   await expect(page.getByRole('dialog', { name: '한 번에 2개!' })).toBeVisible();
@@ -275,9 +275,9 @@ test('real claw keyboard play recovers a lost response after reload and a failed
   await expect(canvas(page)).toHaveAccessibleName(/인형 28개/);
   await page.reload();
   await waitForMachineScreen(page);
-  await expect(page.getByRole('region', { name: '내 코인' })).toContainText('무료 4개');
+  await expect(page.getByRole('region', { name: '남은 횟수' })).toContainText('4회');
   await expect(button(page, '결과 확인')).toHaveCount(0);
-  expect((await readClaw(page)).freeCoins).toBe(4);
+  expect((await readClaw(page)).coins).toBe(4);
   await info.attach('lost-response-recovery', { body: JSON.stringify({ requests, committed, replay }, null, 2), contentType: 'application/json' });
 });
 
@@ -286,7 +286,7 @@ test('real claw early stop fails without a reward and reduced motion shortens re
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await login(page, 'yeseo');
   const before = await bootstrap(page);
-  await button(page, '코인 넣기').click({ force: true });
+  await button(page, '뽑기 시작').click({ force: true });
   const response = page.waitForResponse(value => value.url().endsWith('/api/claw/play'));
   await stopDescent(page, 32);
   const receipt: ClawResponse = await (await response).json();
@@ -305,7 +305,7 @@ test('real claw early stop fails without a reward and reduced motion shortens re
   expect(after.user.gold).toBe(before.user.gold);
   expect(after.user.weeklyScore).toBe(before.user.weeklyScore);
   expect(after.ledger.filter(row => row.reason === '캐릭터 뽑기 인형 획득')).toHaveLength(0);
-  expect(receipt.freeCoins).toBe(4);
+  expect(receipt.coins).toBe(4);
   await info.attach('reduced-motion-failure', { body: JSON.stringify({ replayDuration, receipt }, null, 2), contentType: 'application/json' });
 });
 
@@ -324,9 +324,9 @@ test('claw preview stays serverless, preserves sound preference, and auto-drops 
   await captures(page, 'preview', 'idle', info);
   await page.setViewportSize({ width: 560, height: 900 });
   const beforeGold = Number((await page.locator('.game-toolbar .gold').innerText()).replace(/\D/g, ''));
-  await button(page, '코인 1개 사기 · 100G').click({ force: true });
-  await expect(page.getByRole('region', { name: '내 코인' })).toContainText('무료 5개 · 구매 1개');
-  await expect(page.locator('.game-toolbar .gold')).toContainText((beforeGold - 100).toLocaleString('ko-KR'));
+  await button(page, '3회 사기 · 1,000G').click({ force: true });
+  await expect(page.getByRole('region', { name: '남은 횟수' })).toContainText('6회');
+  await expect(page.locator('.game-toolbar .gold')).toContainText((beforeGold - 1000).toLocaleString('ko-KR'));
   // Space from the page itself, then a held left key, exercises the keyboard
   // path independently of clicking the console's primary button.
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -355,15 +355,15 @@ test('claw preview stays serverless, preserves sound preference, and auto-drops 
   await finishReplay(page);
   await expect(page.getByRole('dialog', { name: '여기는 배출구 위예요!' })).toContainText('오른쪽 화살표로');
   await captures(page, 'preview', 'result', info);
-  await expect(page.getByRole('region', { name: '내 코인' })).toContainText('무료 4개 · 구매 1개');
+  await expect(page.getByRole('region', { name: '남은 횟수' })).toContainText('5회');
   expect(apiRequests).toEqual([]);
   await button(page, '확인').click({ force: true });
   await page.evaluate(() => { location.hash = '/preview/games'; });
-  await expect(page.locator('.home-tile').filter({ hasText: '캐릭터 뽑기' })).toContainText('코인 5개');
+  await expect(page.locator('.home-tile').filter({ hasText: '캐릭터 뽑기' })).toContainText('5번 남음');
   await page.reload();
   await page.evaluate(() => { location.hash = '/preview/play/claw'; });
   await waitForMachine(page);
-  await expect(page.getByRole('region', { name: '내 코인' })).toContainText(/무료 5개 · 다음 무료/);
+  await expect(page.getByRole('region', { name: '남은 횟수' })).toContainText('3회');
   await expect(button(page, '소리 꺼짐')).toBeVisible();
   expect(apiRequests).toEqual([]);
   const highDpr = await browser.newContext({ baseURL, viewport: { width: 390, height: 900 }, deviceScaleFactor: 4 });
@@ -371,7 +371,7 @@ test('claw preview stays serverless, preserves sound preference, and auto-drops 
     const sharp = await highDpr.newPage();
     sharp.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url()); });
     await sharp.goto('/#/preview/play/claw');
-    await expect(button(sharp, '코인 넣기')).toBeEnabled();
+    await expect(button(sharp, '뽑기 시작')).toBeEnabled();
     const dimensions = await checkCanvasBuffer(sharp);
     expect(dimensions.dpr).toBe(4);
     await sharp.evaluate(async () => { await navigator.serviceWorker.ready; });
@@ -396,7 +396,7 @@ test('claw reads on entry and visibility, never polls, and gives administrators 
   await expect(page.getByRole('region', { name: '운영자 테스트' })).toContainText('무제한');
   await expect(button(page, '테스트 시작')).toBeEnabled();
   await expect(page.getByRole('checkbox', { name: '이번 판 강집게로' })).toBeVisible();
-  await expect(button(page, '코인 1개 사기 · 100G')).toHaveCount(0);
+  await expect(button(page, '3회 사기 · 1,000G')).toHaveCount(0);
   expect(reads).toBe(1);
   await page.clock.runFor(16000);
   expect(reads).toBe(1);
@@ -404,7 +404,7 @@ test('claw reads on entry and visibility, never polls, and gives administrators 
   await expect.poll(() => reads).toBe(2);
   const requestId = 'browser-claw-admin-request';
   const headers = { Origin: new URL(page.url()).origin };
-  expect((await page.request.post('/api/claw/coins', { headers, data: { requestId, quantity: 1 } })).status()).toBe(403);
+  expect((await page.request.post('/api/claw/coins', { headers, data: { requestId, quantity: 3 } })).status()).toBe(403);
   const before = await bootstrap(page);
   const state = await readClaw(page);
   const played = await page.request.post('/api/claw/play', { headers, data: { requestId, version: state.version, x: .5, stop: null, forceStrong: true } });

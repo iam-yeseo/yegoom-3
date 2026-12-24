@@ -13,18 +13,12 @@ import "../home.css";
 /** What the tab screens are built from: a titled section, the fold button, and
  * the games as icons. Home and the 게임 tab draw the same tiles from here. */
 
-export function Section({ title, count = 0, dot = false, note, more, children }: { title: string;
-  /** How many there are in all, folded ones too. */
-  count?: number;
-  /** Something here has the red dot: say what it means. */
-  dot?: boolean;
-  note?: string;
-  /** The fold button. It keeps its place while the section opens and closes below it. */
+export function Section({ title, note, more, children }: { title: string; note?: string;
+  /** A button on the title's line, in place of the note. */
   more?: ReactNode; children: ReactNode }) {
   return <section className="home-section" aria-label={title}>
     <div className="home-section-title">
-      <h2>{title}{count > 0 && <> <span className="home-count">{count}<span className="sr-only">개</span></span></>}</h2>
-      {dot && <span className="home-legend"><i className="home-dot" aria-hidden="true" />할 일 있음</span>}
+      <h2>{title}</h2>
       {note && <span className="home-note">{note}</span>}
       {more}
     </div>
@@ -43,11 +37,10 @@ export function useExpanded(id: string) {
   };
   return [open, toggle] as const;
 }
-/** Sits under a long list. `inTitle` puts it on the title's line instead. */
-export function ExpandButton({ label, open, dot = false, inTitle = false, controls, onClick }: { label: string; open: boolean; dot?: boolean; inTitle?: boolean; controls: string; onClick: () => void }) {
-  return <button type="button" className={inTitle ? "home-more" : "home-expand"} aria-expanded={open} aria-controls={controls} onClick={onClick}>
+/** Sits under a long list. */
+export function ExpandButton({ label, open, controls, onClick }: { label: string; open: boolean; controls: string; onClick: () => void }) {
+  return <button type="button" className="home-expand" aria-expanded={open} aria-controls={controls} onClick={onClick}>
     {open ? "접기" : label}
-    {dot && !open && <><i className="home-dot" aria-hidden="true" /><span className="sr-only">할 일 있음</span></>}
     <Chevron direction="right" size={16} width={3.2} />
   </button>;
 }
@@ -79,14 +72,29 @@ export function TileIcon({ tile }: { tile: Tile }) {
   </span>;
 }
 
+/** The legend of the red line around an icon, on home and in the 게임 tab. */
+export const TODO_NOTE = "빨간 테두리는 지금 할 수 있는 게임";
 export interface GridTile { tile: Tile; id: string; name: string; status: string; todo: boolean; paused: boolean }
-export function GameTile({ tile: { tile, name, status, todo, paused }, go }: { tile: GridTile; go: (path: string) => void }) {
-  return <button type="button" className={`home-tile${paused ? " paused" : ""}`} onClick={() => go(tile.path)}>
-    <span className="home-tile-icon"><TileIcon tile={tile} />{todo && <i className="home-dot" aria-hidden="true" />}</span>
+/** `plain` leaves the status line out: home shows names only. */
+export function GameTile({ tile: { tile, name, status, todo, paused }, plain = false, go }: { tile: GridTile; plain?: boolean; go: (path: string) => void }) {
+  return <button type="button" className={`home-tile${plain ? " plain" : ""}${todo ? " todo" : ""}${paused ? " paused" : ""}`} onClick={() => go(tile.path)}>
+    <TileIcon tile={tile} />
     <strong>{name}</strong>
-    <small>{status}</small>
-    {todo && <span className="sr-only">할 일 있음</span>}
+    {!plain && <small>{status}</small>}
+    {todo ? <span className="sr-only">지금 할 수 있음</span> : plain && paused && <span className="sr-only">{status}</span>}
   </button>;
+}
+
+/** 전체 보기 on home opens the 게임 tab at its solo games. */
+let soloFirst = false;
+export function openSoloGames(go: (path: string) => void) {
+  soloFirst = true;
+  go("/games");
+}
+export function takeSoloFirst() {
+  const first = soloFirst;
+  soloFirst = false;
+  return first;
 }
 
 /** Draws again every minute, so a closing time counts down on an open screen,

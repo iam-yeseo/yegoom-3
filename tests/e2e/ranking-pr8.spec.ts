@@ -47,8 +47,9 @@ test('preview ranking toggles day, week and month, remembers the choice and page
   // This week's preview totals equal the home preview's weekly scores.
   await expect(page.locator('.podium-name')).toHaveText(['yeseo', 'siwon', 'min']);
   await expect(page.locator('.podium-block > strong')).toHaveText(['340', '412', '285']);
-  // Three players all stand on the podium, so no list repeats them.
-  await expect(page.locator('.ranking-table')).toHaveCount(0);
+  // Three stand on the podium, and the fourth is listed right below it.
+  await expect(page.locator('.ranking-table')).toContainText('soeun');
+  await expect(page.locator('.ranking-table')).toContainText('198');
   await expect(page.getByRole('region', { name: '내 순위' })).toContainText('1위까지 72점 남았어요');
   await expect(page.getByRole('region', { name: '내 순위' })).toContainText('주간 2위');
   await expect(page.locator('.daily-card h2')).toHaveText('요일별 점수');
@@ -59,11 +60,11 @@ test('preview ranking toggles day, week and month, remembers the choice and page
   await expect(rules.locator('ul')).toBeHidden();
   await rules.locator('summary').click();
   await expect(rules.locator('ul')).toBeVisible();
-  await expect(rules).toContainText('주간 보상은 그 주 점수 × 순위 배수(1위 ×5 · 2위 ×4 · 3위 ×3)');
-  await expect(rules).toContainText('월간 보상은 그 달 점수 × 순위 배수(1위 ×2 · 2위 ×1.5 · 3위 ×1)');
+  await expect(rules).toContainText('주간 보상은 그 주 점수 × 순위 배수(1위 ×5 · 2위 ×4 · 3위 ×3 · 4위 ×2)');
+  await expect(rules).toContainText('월간 보상은 그 달 점수 × 순위 배수(1위 ×2 · 2위 ×1.5 · 3위 ×1 · 4위 ×0.5)');
   // The preview viewer sits second with 340 points: 340 × 4 = 1,360G.
   await expect(rules.locator('.ranking-rules-projection')).toContainText('1,360G');
-  // Every player stands on the podium as their character; no "님" in rankings.
+  // The first three stand on the podium as their characters; no "님" in rankings.
   await expect(page.locator('.podium-character [data-character]')).toHaveCount(3);
   await expect(page.locator('.podium')).not.toContainText('님');
   const log = page.locator('.ranking-history');

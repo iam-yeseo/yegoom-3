@@ -3,14 +3,13 @@ import type { AdminClawConfig } from '../shared/admin';
 import { CLAW, MACHINE, createBoard, simulateAttempt, type Board } from '../shared/claw-physics';
 import type { ClawCoinInput, ClawPlayInput, ClawResponse, ClawResult, ClawSummary, LedgerEntry } from '../shared/types';
 
-const coinSlot = (now: number) => Math.floor(now / CLAW_RULES.coinIntervalMs);
-const nextGrantAt = (now: number) => (coinSlot(now) + 1) * CLAW_RULES.coinIntervalMs;
 const randomSeed = () => typeof globalThis.crypto !== 'undefined'
   ? crypto.getRandomValues(new Uint32Array(1))[0] : Math.floor(Math.random() * 0x100000000);
 const randomUnit = () => randomSeed() / 0x100000000;
 const validRequest = (value: string) => typeof value === 'string' && /^[a-zA-Z0-9_-]{16,80}$/.test(value);
 
-export { previewClawSummary } from './claw-summary';
+import { previewClawSummary } from './claw-summary';
+export { previewClawSummary };
 
 /** One offline visit owns its machine, wallet and receipts. Nothing is persisted
  * or uploaded. Player preview grip is sampled independently of server settings;
@@ -18,9 +17,7 @@ export { previewClawSummary } from './claw-summary';
 export function createClawPreview(options: { admin?: boolean; getConfig?: () => AdminClawConfig | undefined } = {}) {
   const admin = Boolean(options.admin);
   let powerCounter = 0;
-  let freeCoins: number = admin ? 0 : CLAW_RULES.freeCoins;
-  let purchasedCoins = 0;
-  let lastGrantSlot = coinSlot(Date.now());
+  let coins = admin ? 0 : previewClawSummary().coins;
   let generation = 1;
   let version = 0;
   let nextPlayAt = 0;
@@ -31,14 +28,8 @@ export function createClawPreview(options: { admin?: boolean; getConfig?: () => 
   const plays = new Map<string, { payload: string; result: ClawResult }>();
   const purchases = new Map<string, NonNullable<ClawResponse['purchase']>>();
 
-  function grant(now: number) {
-    const slot = coinSlot(now);
-    if (!admin && slot > lastGrantSlot) { freeCoins = CLAW_RULES.freeCoins; lastGrantSlot = slot; }
-  }
   function summary(now = Date.now()): ClawSummary {
-    grant(now);
-    return { coins: freeCoins + purchasedCoins, freeCoins, purchasedCoins,
-      nextGrantAt: nextGrantAt(now), serverNow: now, isAdmin: admin };
+    return { coins, serverNow: now, isAdmin: admin };
   }
   function state(now: number): ClawResponse {
     const wallet = summary(now);
@@ -54,21 +45,21 @@ export function createClawPreview(options: { admin?: boolean; getConfig?: () => 
   function read(): ClawResponse { return state(Date.now()); }
 
   function buy(input: ClawCoinInput, availableGold: number): ClawResponse {
-    if (admin) throw new Error('운영자 테스트는 코인을 구매하지 않아요.');
+    if (admin) throw new Error('운영자 테스트는 횟수를 사지 않아요.');
     if (!validRequest(input.requestId)) throw new Error('구매 요청 번호를 확인해 주세요.');
-    if (!CLAW_RULES.purchaseQuantities.includes(input.quantity)) throw new Error('코인은 1개 또는 5개씩 살 수 있어요.');
+    const pack = CLAW_RULES.packs.find(item => item.plays === input.quantity);
+    if (!pack) throw new Error('살 수 있는 횟수를 확인해 주세요.');
     const now = Date.now();
-    grant(now);
     const old = purchases.get(input.requestId);
     if (old) {
       if (old.quantity !== input.quantity) throw new Error('다른 구매에 사용한 요청 번호예요.');
       return { ...state(now), purchase: { ...old }, replayed: true };
     }
-    const cost = input.quantity * CLAW_RULES.coinPrice;
+    const cost = pack.gold;
     if (!Number.isFinite(availableGold) || availableGold < cost) throw new Error('골드가 부족해요.');
     const purchase = { requestId: input.requestId, quantity: input.quantity, cost };
-    record('gold', -cost, `캐릭터 뽑기 코인 ${input.quantity}개 구매`, `claw:coins:${input.requestId}`, now);
-    purchasedCoins += input.quantity;
+    record('gold', -cost, `캐릭터 뽑기 ${input.quantity}회 구매`, `claw:coins:${input.requestId}`, now);
+    coins += input.quantity;
     purchases.set(input.requestId, purchase);
     return { ...state(now), purchase: { ...purchase }, replayed: false };
   }
@@ -80,7 +71,6 @@ export function createClawPreview(options: { admin?: boolean; getConfig?: () => 
     if (!Number.isFinite(input.x) || input.x < MACHINE.clawMin || input.x > MACHINE.clawMax) throw new Error('집게 위치가 올바르지 않아요.');
     if (input.stop != null && (!Number.isFinite(input.stop) || input.stop < CLAW.top || input.stop > MACHINE.height)) throw new Error('집게 높이가 올바르지 않아요.');
     const now = Date.now();
-    grant(now);
     const stop = input.stop == null ? null : Number(input.stop.toFixed(2));
     const payload = JSON.stringify({ version: input.version, x: input.x, stop, forceStrong: input.forceStrong === true });
     const old = plays.get(input.requestId);
@@ -89,7 +79,7 @@ export function createClawPreview(options: { admin?: boolean; getConfig?: () => 
       return { ...state(now), result: structuredClone(old.result), replayed: true };
     }
     if (input.version !== version) throw new Error('기계 상태가 바뀌었어요. 다시 확인해 주세요.');
-    if (!admin && freeCoins + purchasedCoins < 1) throw new Error('코인이 부족해요. 다음 충전을 기다려 주세요.');
+    if (!admin && coins < 1) throw new Error('남은 횟수가 없어요. 횟수를 먼저 사 주세요.');
     if (nextPlayAt > now) throw new Error('집게가 아직 움직이고 있어요. 잠시 기다려 주세요.');
     board ??= createBoard(generation, randomSeed());
     // Player demos never read the private server payout cadence or config.
@@ -113,10 +103,7 @@ export function createClawPreview(options: { admin?: boolean; getConfig?: () => 
       points: admin ? 0 : count * CLAW_RULES.dollScore + clearBonus, gold: admin ? 0 : count * CLAW_RULES.dollGold + clearGold,
       clearBonus, clearGold, cleared, released: simulation.released, reason: simulation.reason,
     };
-    if (!admin) {
-      if (freeCoins > 0) freeCoins -= 1;
-      else purchasedCoins -= 1;
-    }
+    if (!admin) coins -= 1;
     powerCounter = strong || count > 0 ? 0 : powerCounter + 1;
     board = nextBoard;
     generation = nextGeneration;

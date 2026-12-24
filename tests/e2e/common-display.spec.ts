@@ -50,7 +50,7 @@ test('preview names, dates and second-precision results share the display rules 
   await expect(page.locator('.room-name').filter({ hasText: 'yeseo님' })).toBeVisible();
   await captureWidths(page, 'preview-home', info);
   // Only the three things that end first are unfolded.
-  await page.getByRole('region', { name: '지금 할 일' }).getByRole('button', { name: /더 보기/ }).click();
+  await page.getByRole('region', { name: '지금 할 일' }).getByRole('button', { name: /더 펼치기/ }).click();
   await expect(page.locator('.todo-wake')).toContainText('10시 30분 마감');
 
   await navigate(page, '/preview/game/offwork');
@@ -92,7 +92,7 @@ test('nickname values remain raw while sentences retain the honorific and rankin
   await expect(page.locator('.profile-summary h1')).toHaveText('별님님');
   await navigate(page, '/preview');
   await expect(page.locator('.room-name').filter({ hasText: '별님님' })).toBeVisible();
-  await expect(page.locator('.ranking-preview-main strong')).toContainText(['siwon', '별님', 'min']);
+  await expect(page.locator('.ranking-preview-main strong')).toContainText(['siwon', '별님', 'min', 'soeun']);
   await navigate(page, '/preview/ranking');
   await expect(page.locator('.podium-name')).toHaveText(['별님', 'siwon', 'min']);
   await expect(page.locator('.daily-card .tab-card-head span')).toHaveText('별님');

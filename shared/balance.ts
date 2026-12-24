@@ -2,9 +2,9 @@ import type { GameId, Inventory } from './types';
 
 export const ANNOUNCEMENT_RULES = { recentMs: 10 * 60_000, limit: 5, displayMs: 4000, lottoRanks: [1, 2, 3] as const } as const;
 
-/** `mystery` (예굼탐정단): when false it opens only in the serverless preview
- * (#/preview/play/mystery); signed-in players do not see it and /api/mystery answers 404. */
-export const FEATURES = { stock: true, mystery: true };
+/** `mystery` (예굼탐정단): closed on 2026-12-25, in the serverless preview too. Nobody
+ * sees it or can open its address, and /api/mystery answers 404. The code stays. */
+export const FEATURES = { stock: true, mystery: false };
 /** 예굼탐정단: each episode has a difficulty of 1 to 5 stars, and a player's first
  * clear of it pays `goldPerStar` for every star, once. Replays pay nothing and
  * are not put on the board. `released` says which episodes signed-in players
@@ -130,8 +130,8 @@ export const CATCHMIND_RULES = {
 } as const;
 /** Public claw economy only; grip settings and counters stay in the server DB. */
 export const CLAW_RULES = {
-  coinIntervalMs: 3 * 60 * 60 * 1000, freeCoins: 5,
-  coinPrice: 100, purchaseQuantities: [1, 5],
+  /** One play costs one coin; coins are sold in these packs and never expire. */
+  packs: [{ plays: 3, gold: 1000 }, { plays: 6, gold: 2000 }, { plays: 10, gold: 3000 }],
   dollScore: 1, dollGold: 10, clearScore: 5, clearGold: 300,
   playDurationMs: 6000, controlDurationMs: 10000, engine: 2,
 } as const;

@@ -600,15 +600,15 @@ export interface SubwayFinishResponse extends SubwayState {
 }
 
 export interface ClawSummary {
-  coins: number; freeCoins: number; purchasedCoins: number;
-  nextGrantAt: number; serverNow: number; isAdmin: boolean;
+  /** Plays left. One coin is one play, whatever pack it came from. */
+  coins: number; serverNow: number; isAdmin: boolean;
 }
 export interface ClawState extends ClawSummary {
-  hours?: import('./operation-settings').SoloHours;
   board: Board; version: number; generation: number; nextPlayAt: number;
 }
 export interface ClawPlayInput { requestId: string; version: number; x: number; stop?: number | null; forceStrong?: boolean }
-export interface ClawCoinInput { requestId: string; quantity: 1 | 5 }
+/** `quantity` is the number of plays in one of CLAW_RULES.packs. */
+export interface ClawCoinInput { requestId: string; quantity: number }
 export interface ClawResult {
   requestId: string; playId: string; engine: number; x: number; stop: number | null;
   grip: { pickup: number; carry: number; strong: boolean };
@@ -621,7 +621,7 @@ export interface ClawResult {
 }
 export interface ClawResponse extends ClawState {
   result?: ClawResult; replayed?: boolean;
-  purchase?: { requestId: string; quantity: 1 | 5; cost: number };
+  purchase?: { requestId: string; quantity: number; cost: number };
 }
 
 export interface RankingStanding {

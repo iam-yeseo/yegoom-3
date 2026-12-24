@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Board } from "../shared/claw-physics";
+import { CLAW_RULES } from "../shared/balance";
 import type { AdminClawConfig } from "../shared/admin";
 import type { ClawCoinInput, ClawPlayInput, ClawResponse, ClawSummary, LedgerEntry } from "../shared/types";
 import { accountChanged, api, refusedByServer } from "./api";
@@ -12,7 +13,7 @@ interface ClawContextValue {
   pendingPlay: PendingClawPlay | null; pendingPurchase: PendingClawPurchase | null;
   forceStrong: boolean; setForceStrong(value: boolean): void;
   load(): Promise<ClawResponse | void>;
-  buy(quantity: 1 | 5): Promise<ClawResponse>;
+  buy(quantity: number): Promise<ClawResponse>;
   play(input: ClawPlayInput): Promise<ClawResponse>;
   retryPlay(): Promise<ClawResponse>;
   completePlay(): void;
@@ -30,16 +31,16 @@ function restore(key: string): { play: PendingClawPlay | null; purchase: Pending
     const purchase = saved?.purchase;
     return {
       play: typeof play?.input?.requestId === "string" && Array.isArray(play.board) ? play : null,
-      purchase: typeof purchase?.input?.requestId === "string" && [1, 5].includes(purchase.input.quantity) ? purchase : null,
+      purchase: typeof purchase?.input?.requestId === "string" && CLAW_RULES.packs.some(pack => pack.plays === purchase.input.quantity) ? purchase : null,
     };
   } catch { return { play: null, purchase: null }; }
 }
 export function clawSummaryOf(state: ClawSummary): ClawSummary {
-  const { coins, freeCoins, purchasedCoins, nextGrantAt, serverNow, isAdmin } = state;
-  return { coins, freeCoins, purchasedCoins, nextGrantAt, serverNow, isAdmin };
+  const { coins, serverNow, isAdmin } = state;
+  return { coins, serverNow, isAdmin };
 }
 /** Keep request identities and the pre-play board across navigation/reloads.
- * Screen entry/visibility/refill events own reads; there is no polling here. */
+ * Screen entry and visibility events own reads; there is no polling here. */
 export function ClawProvider({ children, preview, adminPreview = false, previewConfig, accountKey, gold, transact, onServerRead, onPreviewChange, onAccountChanged }: {
   children: ReactNode; preview: boolean; adminPreview?: boolean; previewConfig?: AdminClawConfig; accountKey: string; gold: number;
   transact: <T>(action: () => Promise<T>) => Promise<T>;
@@ -140,7 +141,7 @@ export function ClawProvider({ children, preview, adminPreview = false, previewC
     return play(pending.input);
   }, [play]);
   const completePlay = useCallback(() => { if (!writing.current) { remember(null, purchaseRef.current); setForceStrong(false); } }, [remember]);
-  const buy = useCallback(async (quantity: 1 | 5) => {
+  const buy = useCallback(async (quantity: number) => {
     if (writing.current || playRef.current) throw new Error("진행 중인 요청 결과를 먼저 확인해 주세요.");
     const previous = purchaseRef.current;
     if (previous && previous.input.quantity !== quantity) throw new Error("이전 구매 결과를 먼저 확인해 주세요.");

@@ -60,15 +60,15 @@ export function encodePhoto(canvas: HTMLCanvasElement, maxBytes: number): string
   throw new Error("사진을 저장할 크기로 줄이지 못했어요. 다른 사진을 골라 주세요.");
 }
 
-/** Evidence photos preserve the full image and aspect ratio; no square crop. */
-export async function shrinkPhoto(file: File | Blob): Promise<string> {
+/** Evidence and 수다방 photos preserve the full image and aspect ratio; no square crop. */
+export async function shrinkPhoto(file: File | Blob, limit: { maxSide: number; maxBytes: number } = LUCK_PHOTO): Promise<{ url: string; width: number; height: number }> {
   const photo = await loadPhoto(file);
   try {
-    const ratio = Math.min(1, LUCK_PHOTO.maxSide / Math.max(photo.width, photo.height));
+    const ratio = Math.min(1, limit.maxSide / Math.max(photo.width, photo.height));
     const width = Math.max(1, Math.round(photo.width * ratio));
     const height = Math.max(1, Math.round(photo.height * ratio));
     const { canvas, context } = photoCanvas(width, height);
     context.drawImage(photo.image, 0, 0, width, height);
-    return encodePhoto(canvas, LUCK_PHOTO.maxBytes);
+    return { url: encodePhoto(canvas, limit.maxBytes), width, height };
   } finally { photo.close(); }
 }

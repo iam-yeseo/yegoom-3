@@ -71,7 +71,7 @@ test('leaving a santa run midway asks first, ends it unfinished and does not off
 
 test('the Santa tile waits for the last run and opens a three-day recap, including an empty season', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-26T00:09:30+09:00') });
-  await page.goto('/#/preview');
+  await page.goto('/#/preview/games');
   const tile = page.locator('.home-tile', { has: page.locator('img[src^="/santa/"]') });
   await expect(tile).toContainText('결산 준비 중');
   await page.clock.fastForward(31_000);
@@ -83,7 +83,7 @@ test('the Santa tile waits for the last run and opens a three-day recap, includi
   await expect(page.getByText(/결산 공개가 끝났어요/)).toBeVisible();
   await expect(page.getByRole('article')).toHaveCount(0);
   await page.getByRole('button', { name: '뒤로 가기' }).click();
-  await expect(page).toHaveURL(/#\/preview$/);
+  await expect(page).toHaveURL(/#\/preview\/games$/);
   await expect(tile).toHaveCount(0);
 });
 

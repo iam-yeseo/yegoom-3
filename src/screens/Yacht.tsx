@@ -497,7 +497,7 @@ function Scorecard({ section, guide, playerName, card, playedBy, who, dice, sele
         return <button key={category} type="button" className={`yacht-cell ${filled ? "is-filled" : dice ? "is-open" : "is-empty"}`} disabled={filled || !dice || busy} onClick={() => choose(category)}
           aria-pressed={chosen} aria-label={`${title} ${detail} ${points === undefined ? "빈칸" : `${filled ? "기록" : "예상"} ${points}점`}`}>
           <span className="yacht-cell-label"><strong>{title}</strong><small title={detail}>{by ? detail : detail.split(" · ").map(part => <span key={part}>{part}</span>)}</small></span>
-          <span className="yacht-points">{filled && <CheckMark />}<b>{points === undefined ? "–" : filled ? points : `+${points}`}</b>{chosen && <small>선택</small>}</span>
+          <span className="yacht-points">{filled && <CheckMark />}<b>{points === undefined ? "–" : filled ? points : `+${points}`}</b></span>
         </button>;
       })}
     </div>

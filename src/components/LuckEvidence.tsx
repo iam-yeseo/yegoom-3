@@ -68,7 +68,7 @@ export function LuckPhotoPicker({ photo, disabled, onUpload, onBusyChange }: {
     setBusy(true); setError(""); setSaved(false);
     callbacks.current.onBusyChange(true);
     try {
-      const image = await shrinkPhoto(file);
+      const { url: image } = await shrinkPhoto(file);
       if (!active()) return;
       await upload(image);
       if (active()) setSaved(true);

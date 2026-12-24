@@ -1,8 +1,8 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { artSrc, art } from "../components/UI";
 import { canStart, gameIdOf, waitingText } from "../home-status";
 import { GameRowButton } from "./GameLists";
-import { GameTile, Section, useGames, useListMotion } from "./GameTiles";
+import { GameTile, Section, TODO_NOTE, takeSoloFirst, useGames, useListMotion } from "./GameTiles";
 import type { HomeData } from "./Home";
 import "../tabs.css";
 
@@ -12,6 +12,11 @@ export function PlayTab({ data: home, go, mystery = false }: { data: HomeData; g
   const { data, rows, together, alone, todos, closed } = useGames(home, mystery);
   const cards = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const solo = useRef<HTMLDivElement>(null);
+  // Opened from 전체 보기 on home. The screen has been put at its top by now.
+  useEffect(() => {
+    if (takeSoloFirst()) solo.current?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, []);
   const status = new Map(together.map(tile => [tile.id, tile.status]));
   const order = [...todos.map(todo => todo.id), ...together.filter(tile => canStart(tile.status)).map(tile => tile.id)];
   const ready = [...new Set(order)].flatMap(id => rows.filter(row => gameIdOf(row.path) === id));
@@ -37,8 +42,10 @@ export function PlayTab({ data: home, go, mystery = false }: { data: HomeData; g
         </button>)}
       </div>
     </Section>}
-    <Section title="혼자 하기" note="빨간 점은 오늘 할 게 남은 게임">
-      <div className="card home-card"><div className="home-grid">{alone.map(tile => <GameTile key={tile.id} tile={tile} go={go} />)}</div></div>
-    </Section>
+    <div ref={solo}>
+      <Section title="혼자 하기" note={TODO_NOTE}>
+        <div className="card home-card"><div className="home-grid">{alone.map(tile => <GameTile key={tile.id} tile={tile} go={go} />)}</div></div>
+      </Section>
+    </div>
   </div>;
 }

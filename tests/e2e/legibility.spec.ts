@@ -1,11 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
+import { FEATURES } from '../../shared/balance';
 import { begin } from './mystery-steps';
 
 // Text that stands out from what is behind it, controls a thumb can hit and nothing written under 12px, on every screen of the preview.
-const SCREENS = ['', '/games', '/games/achievements', '/ranking', '/shop', '/profile', '/attendance', '/notifications', '/notifications/notices', '/stock', '/stock/news', '/stock/YKHX',
+const SCREENS = ['', '/chat', '/games', '/games/achievements', '/ranking', '/shop', '/profile', '/attendance', '/notifications', '/notifications/notices', '/stock', '/stock/news', '/stock/YKHX',
   '/shop/lotto', '/shop/speetto', '/shop/slot', '/shop/tag', '/shop/tag/inventory', '/game/wake', '/game/offwork', '/game/luck', '/play/bingo', '/play/yacht', '/play/yacht-single',
   '/play/vault', '/play/vault/2026-10-30:1', '/play/quiz', '/play/quiz/2026-12-23:1320', '/play/toilet', '/play/kuji', '/play/catchmind', '/play/catchmind/gallery', '/play/claw', '/play/freethrow', '/play/santa', '/play/subway',
-  '/play/curling', '/play/penalty', '/play/mystery', '/play/escape', '/play/bungeo'];
+  '/play/curling', '/play/penalty', ...(FEATURES.mystery ? ['/play/mystery'] : []), '/play/escape', '/play/bungeo'];
 
 // The words and numbers that stand on the solid coral, or one of its two neighbours: white, by choice, and below the
 // contrast asked of everything else. Any other text on that coral is a mistake, and so is a dark one here.
@@ -126,8 +127,14 @@ test('and so it is while a game is on, and in the colour picker', async ({ page 
   await expect(page.locator('.arcade-practice-stats')).toBeVisible();
   await check('the kicks', '.play-shell');
 
-  await begin(page, '/#/preview/play/mystery');
-  await check('the case', '.play-shell');
+  if (FEATURES.mystery) {
+    await begin(page, '/#/preview/play/mystery');
+    await check('the case', '.play-shell');
+  }
+
+  await page.goto('/#/preview/chat');
+  await page.locator('.chat-bubble', { hasText: '점심에' }).click({ button: 'right' });
+  await check('the menu of a message', '.chat-menu');
 
   await page.goto('/#/preview/play/catchmind');
   await page.locator('.pg-answer input').fill('선인장');

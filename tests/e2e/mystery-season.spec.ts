@@ -1,8 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
+import { FEATURES } from '../../shared/balance';
 import { accuse, arrange, begin, choose, close, combine, dialog, enter, face, hearAll, look, open, readAll, startRun, target, tool, useFromBag } from './mystery-steps';
 
 // The later episodes of 예굼탐정단 in the serverless preview: every kind of puzzle
 // they add is played in a real browser, along the documented route. Spoilers.
+test.skip(!FEATURES.mystery, '예굼탐정단 is closed (FEATURES.mystery is off)');
 test.use({ serviceWorkers: 'block' });
 const ROUTE = '/#/preview/play/mystery';
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);

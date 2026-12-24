@@ -12,7 +12,8 @@ function argument(name, fallback) {
   return index === -1 ? fallback : args[index + 1];
 }
 if (args.includes('--help')) {
-  console.log('Usage: npm run user:create -- --username min --display-name 민 [--role player|admin] [--local|--remote]');
+  console.log('Usage: npm run user:create -- --username min --display-name 민 [--role player|admin] [--gold 10000] [--local|--remote]');
+  console.log('--gold pays a new player once, however often the command is repeated.');
   console.log('Password is prompted privately, or read from YEGOOM_PASSWORD. Min. 12 characters.');
   console.log('Reusing a username resets its password and revokes all its sessions.');
   console.log('Deactivate: npm run user:create -- --username min --deactivate [--local|--remote]');
@@ -21,11 +22,14 @@ if (args.includes('--help')) {
 const username = argument('--username', '');
 const displayName = argument('--display-name', username);
 const role = argument('--role', 'player');
+const gold = Number(argument('--gold', '0'));
 const target = args.includes('--remote') ? '--remote' : '--local';
 if (args.includes('--local') && args.includes('--remote')) throw new Error('Choose --local or --remote, not both.');
 if (!/^[a-z0-9_-]{2,32}$/.test(username)) throw new Error('Username must contain 2–32 lowercase letters, digits, underscores or hyphens.');
 if (!displayName || displayName.length > 40) throw new Error('Display name must contain 1–40 characters.');
 if (!['player', 'admin'].includes(role)) throw new Error('Role must be player or admin.');
+if (!Number.isSafeInteger(gold) || gold < 0 || gold > 100_000) throw new Error('Gold must be a whole number from 0 to 100000.');
+if (gold && role !== 'player') throw new Error('Only a player can receive gold.');
 if (['min', 'siwon', 'yeseo'].includes(username) && role !== 'player') throw new Error('The three game author accounts must retain the player role.');
 const quote = value => `'${value.replaceAll("'", "''")}'`;
 function readPassword() {
@@ -68,6 +72,10 @@ if (args.includes('--deactivate')) {
   sql = `INSERT INTO users (id, username, display_name, password_hash, role) VALUES (${quote(randomUUID())}, ${quote(username)}, ${quote(displayName)}, ${quote(encoded)}, ${quote(role)})
 ON CONFLICT(username) DO UPDATE SET display_name = excluded.display_name, password_hash = excluded.password_hash, role = excluded.role, active = 1;
 DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE username = ${quote(username)});`;
+  // The reference is unique, so the grant is paid once per account.
+  if (gold) sql += `
+INSERT OR IGNORE INTO ledger (id, user_id, currency, amount, reason, reference, created_at)
+SELECT ${quote(randomUUID())}, id, 'gold', ${gold}, '정착금', 'welcome:gold:' || id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now') FROM users WHERE username = ${quote(username)};`;
 }
 const directory = await mkdtemp(join(tmpdir(), 'yegoom-provision-'));
 try {

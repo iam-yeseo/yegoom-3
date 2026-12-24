@@ -14,7 +14,7 @@ async function fixtureMachine(page: Page, holdBootstrap = false) {
   expect(login.status()).toBe(200);
   const bootstrap = await (await page.request.get('/api/bootstrap')).json() as BootstrapResponse;
   const now = Date.parse(bootstrap.serverTime);
-  let state: ClawResponse = { coins: 5, freeCoins: 5, purchasedCoins: 0, nextGrantAt: now + CLAW_RULES.coinIntervalMs,
+  let state: ClawResponse = { coins: 5,
     serverNow: now, isAdmin: false, board: createBoard(1, 1792405194), generation: 1, version: 0, nextPlayAt: 0 };
   let played = false, held = false;
   let release = () => {};
@@ -29,7 +29,7 @@ async function fixtureMachine(page: Page, holdBootstrap = false) {
   await page.route('**/api/claw/play', route => {
     const input = route.request().postDataJSON() as ClawPlayInput;
     const sim = simulateAttempt(state.board, { x: input.x, stop: input.stop, pickup: 1, carry: 1 });
-    state = { ...state, coins: 4, freeCoins: 4, version: state.version + 1, board: sim.board,
+    state = { ...state, coins: 4, version: state.version + 1, board: sim.board,
       result: { requestId: input.requestId, playId: `fixture-${input.requestId}`, engine: CLAW_RULES.engine, x: input.x, stop: input.stop ?? null,
         grip: { pickup: 1, carry: 1, strong: true }, caught: sim.prizes.length > 0, prizes: sim.prizes, doll: sim.prizes[0] ?? null,
         target: sim.target, points: sim.prizes.length * CLAW_RULES.dollScore, gold: sim.prizes.length * CLAW_RULES.dollGold,
@@ -38,15 +38,12 @@ async function fixtureMachine(page: Page, holdBootstrap = false) {
     return route.fulfill({ json: state });
   });
   await page.goto('/#/play/claw');
-  await expect(page.getByRole('button', { name: '코인 넣기', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '뽑기 시작', exact: true })).toBeEnabled();
   await expect(machine(page)).toHaveAttribute('data-state', 'idle');
-  // The frozen server date differs from the browser date. The first loaded
-  // clock label must already use the server offset, before its one-second tick.
-  expect(await page.locator('.claw-wallet-detail small').textContent()).toContain('다음 무료');
+  await expect(page.getByRole('region', { name: '남은 횟수' })).toContainText('5회');
   return { release, held: () => held };
 }
 async function capture(page: Page, name: string, info: TestInfo) {
-  await expect(page.locator('.claw-wallet-detail small')).toContainText('다음 무료');
   await expect(page.locator('.fx-toast')).toHaveCount(0);
   for (let index = 0; index < 5 && await page.locator('.announcement-banner').count(); index++) await page.locator('.announcement-close').click();
   await expect(page.locator('.announcement-banner')).toHaveCount(0);
@@ -75,7 +72,7 @@ for (const width of [390, 560]) test(`claw uses the full app width for idle, con
   await fixtureMachine(page);
   await fullWidth(page);
   await capture(page, `idle-${width}`, info);
-  await page.getByRole('button', { name: '코인 넣기', exact: true }).click();
+  await page.getByRole('button', { name: '뽑기 시작', exact: true }).click();
   await expect(machine(page)).toHaveAttribute('data-state', 'ready');
   await page.keyboard.down('ArrowRight'); await page.waitForTimeout(500); await page.keyboard.up('ArrowRight');
   await capture(page, `control-${width}`, info);
@@ -90,7 +87,7 @@ test('short 390 by 700 viewport keeps the machine and all its controls in view',
   await page.setViewportSize({ width: 390, height: 700 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await fixtureMachine(page);
-  await page.getByRole('button', { name: '코인 넣기', exact: true }).click();
+  await page.getByRole('button', { name: '뽑기 시작', exact: true }).click();
   await fullWidth(page);
   // The whole machine shows above the buttons, and the buttons above the edge of the screen.
   await expect(page.locator('.claw-console')).toBeInViewport({ ratio: 1 });
@@ -104,7 +101,7 @@ test('short 390 by 700 viewport keeps the machine and all its controls in view',
 test('a saved claw response begins replay while the subsequent balance bootstrap is still pending', async ({ page }) => {
   const fixture = await fixtureMachine(page, true);
   try {
-    await page.getByRole('button', { name: '코인 넣기', exact: true }).click();
+    await page.getByRole('button', { name: '뽑기 시작', exact: true }).click();
     await page.getByRole('button', { name: '집게 내리기', exact: true }).click();
     await expect.poll(fixture.held).toBe(true);
     await expect(machine(page)).toHaveAttribute('data-state', 'playing');
@@ -117,7 +114,7 @@ test('player and administrator preview share the wider machine and capped DPR wi
   const requests: string[] = [];
   await page.route('**/api/**', route => { requests.push(route.request().url()); return route.abort(); });
   await page.goto('/#/preview/play/claw');
-  await expect(page.getByRole('button', { name: '코인 넣기', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '뽑기 시작', exact: true })).toBeEnabled();
   await fullWidth(page);
   await page.goto('/#/preview/admin');
   await expect(page.getByText('운영 화면 미리보기', { exact: true })).toBeVisible();

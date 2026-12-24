@@ -107,7 +107,7 @@ try {
     metrics.finish = () => { const phase = metrics.phases[metrics.phase]; phase.end = performance.now(); metrics.phase = null; };
   });
   const now = Date.parse(bootstrap.serverTime);
-  let state = { coins: 5, freeCoins: 5, purchasedCoins: 0, nextGrantAt: now + 10800000, serverNow: now, isAdmin: false,
+  let state = { coins: 5, serverNow: now, isAdmin: false,
     board: physics.createBoard(1, 1792405194), generation: 1, version: 0, nextPlayAt: 0 };
   let played = false;
   const apiRequests = [];
@@ -128,7 +128,7 @@ try {
         grip: { pickup: 1, carry: 1, strong: true }, caught: Boolean(sim.prizes.length), prizes: sim.prizes, doll: sim.prizes[0] ?? null,
         target: sim.target, points: sim.prizes.length * CLAW_RULES.dollScore, gold: sim.prizes.length * CLAW_RULES.dollGold,
         clearBonus: 0, clearGold: 0, cleared: false, released: sim.released, reason: sim.reason };
-      state = { ...state, board: sim.board, coins: 4, freeCoins: 4, version: 1, result };
+      state = { ...state, board: sim.board, coins: 4, version: 1, result };
       played = true;
       return route.fulfill({ json: state });
     }
@@ -137,7 +137,7 @@ try {
   const moduleUrl = new URL('/__claw-measured-physics.js', url).href;
   await page.route('**/__claw-measured-physics.js', route => route.fulfill({ contentType: 'application/javascript', body: physicsArtifact.outputFiles[0].text }));
   await page.goto(`${url}/#/play/claw`);
-  await page.getByRole('button', { name: '코인 넣기', exact: true }).waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: '뽑기 시작', exact: true }).waitFor({ state: 'visible' });
   await page.waitForFunction(() => !document.querySelector('.claw-drop').disabled && window.__clawMeasure.runtime);
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(() => Promise.all(Array.from(document.images, image => image.decode().catch(() => {}))));
@@ -153,7 +153,7 @@ try {
   await page.evaluate(() => window.__clawMeasure.start('idle'));
   await page.waitForTimeout(3000);
   await page.evaluate(() => window.__clawMeasure.finish());
-  await page.getByRole('button', { name: '코인 넣기', exact: true }).click();
+  await page.getByRole('button', { name: '뽑기 시작', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('.claw-cabinet')?.dataset.state === 'ready');
   await page.evaluate(() => window.__clawMeasure.start('control'));
   await page.keyboard.down('ArrowRight'); await page.waitForTimeout(1200); await page.keyboard.up('ArrowRight');
