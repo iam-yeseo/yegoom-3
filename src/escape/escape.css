@@ -18,6 +18,12 @@ html:has(.eg) { overflow: hidden; scrollbar-gutter: auto; }
 .eg-pair > button { flex: 1; min-width: 0; padding-inline: 7px; }
 .eg small, .eg-caption { color: var(--muted); font-size: var(--fs-small); line-height: 1.6; }
 .eg-front, .eg-finale { position: absolute; inset: 0; overflow-y: auto; }
+/* The arcade's pages keep room for the window's scrollbar; with the same room the
+   front page's column stands exactly where theirs does. So does the arcade's name
+   beside it: fixed to the window it would count that room and stand 7px off, so
+   it stays in the page and holds its place as the page scrolls under it. */
+.eg-front { scrollbar-gutter: stable; }
+.eg-front > .desktop-brand { position: sticky; left: auto; height: 0; margin-left: calc(50% - var(--app-width) / 2 - 250px); }
 @media (min-width: 600px) {
   .eg-front { background: #f4efe8; }
 }
@@ -47,6 +53,8 @@ html:has(.eg) { overflow: hidden; scrollbar-gutter: auto; }
 }
 @media (orientation: landscape) and (max-height: 580px) {
   .eg-front .app-shell { max-width: 760px; min-height: 100dvh; margin: 0 auto; border-radius: 0; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+  /* The wider column leaves the arcade's name no room beside it. */
+  .eg-front > .desktop-brand { display: none; }
   .eg-front .game-toolbar-slot { --bar-top: 4px; height: 52px; }
   .eg-ticket { display: grid; grid-template-columns: 45% 1fr; }
   .eg-cover { aspect-ratio: auto; min-height: min(64dvh, 250px); max-height: none; }
