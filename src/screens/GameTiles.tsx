@@ -12,9 +12,21 @@ import "../home.css";
 /** What the tab screens are built from: a titled section, the fold button, and
  * the games as icons. Home and the 게임 tab draw the same tiles from here. */
 
-export function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+export function Section({ title, count = 0, dot = false, note, more, children }: { title: string;
+  /** How many there are in all, folded ones too. */
+  count?: number;
+  /** Something here has the red dot: say what it means. */
+  dot?: boolean;
+  note?: string;
+  /** The fold button. It keeps its place while the section opens and closes below it. */
+  more?: ReactNode; children: ReactNode }) {
   return <section className="home-section" aria-label={title}>
-    <div className="home-section-title"><h2>{title}</h2>{note && <span>{note}</span>}</div>
+    <div className="home-section-title">
+      <h2>{title}{count > 0 && <> <span className="home-count">{count}<span className="sr-only">개</span></span></>}</h2>
+      {dot && <span className="home-legend"><i className="home-dot" aria-hidden="true" />할 일 있음</span>}
+      {note && <span className="home-note">{note}</span>}
+      {more}
+    </div>
     {children}
   </section>;
 }
@@ -30,8 +42,9 @@ export function useExpanded(id: string) {
   };
   return [open, toggle] as const;
 }
-export function ExpandButton({ label, open, dot = false, controls, onClick }: { label: string; open: boolean; dot?: boolean; controls: string; onClick: () => void }) {
-  return <button type="button" className="home-expand" aria-expanded={open} aria-controls={controls} onClick={onClick}>
+/** Sits under a long list. `inTitle` puts it on the title's line instead. */
+export function ExpandButton({ label, open, dot = false, inTitle = false, controls, onClick }: { label: string; open: boolean; dot?: boolean; inTitle?: boolean; controls: string; onClick: () => void }) {
+  return <button type="button" className={inTitle ? "home-more" : "home-expand"} aria-expanded={open} aria-controls={controls} onClick={onClick}>
     {open ? "접기" : label}
     {dot && !open && <><i className="home-dot" aria-hidden="true" /><span className="sr-only">할 일 있음</span></>}
     <Chevron direction="right" size={16} width={3.2} />

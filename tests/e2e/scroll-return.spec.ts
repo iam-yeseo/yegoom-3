@@ -32,7 +32,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 /** Opens the rest of a home section. */
-const expand = (page: Page, section: string) => page.getByRole('region', { name: section, exact: true }).getByRole('button', { name: /더 펼치기/ }).click();
+const expand = (page: Page, section: string) => page.getByRole('region', { name: section, exact: true }).getByRole('button', { name: /더 보기/ }).click();
 
 for (const names of ['by the browser', 'by the app']) test(`the back arrow and the browser back button both return to where the list was left (entries named ${names})`, async ({ page }) => {
   // Older browsers do not name their history entries.

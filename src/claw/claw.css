@@ -4,7 +4,7 @@
 .claw-wallet-detail small { display: inline-block; font-size: inherit; }
 .claw-wallet-detail i { font-style: normal; }
 .claw-coin-purchases { display: flex; gap: 8px; margin-top: 18px; }
-.claw-coin-purchases .secondary-button { flex: 1; height: 44px; font-size: 14px; border-radius: 16px; }
+.claw-coin-purchases .secondary-button { flex: 1; min-height: 44px; font-size: 14px; border-radius: 16px; }
 .claw-wallet > .text-button { display: block; margin: 8px auto 0; }
 .claw-error { text-align: center; }
 
@@ -23,7 +23,7 @@
 
 .claw-console .bottom-bar-note { min-height: 20px; word-break: keep-all; }
 .claw-console .bottom-bar-actions { align-items: center; }
-.claw-console .bottom-bar-actions > .claw-arrow { display: grid; place-items: center; flex: 0 0 64px; height: 64px; padding: 0; border-radius: 20px; color: var(--text); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: background-color var(--dur-press), scale var(--dur-press); }
+.claw-console .bottom-bar-actions > .claw-arrow { display: grid; place-items: center; flex: 0 0 64px; height: 64px; padding: 0; border-radius: var(--radius-button); color: var(--text); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: background-color var(--dur-press), scale var(--dur-press); }
 .claw-console .claw-arrow.is-held { background: #d9cbf8; scale: .94; }
 .claw-arrow:disabled { opacity: .5; }
 .claw-drop { touch-action: manipulation; }
@@ -31,7 +31,7 @@
 .claw-guide .rule-list { text-align: left; }
 @media (hover: none) { .claw-key-hint { display: none; } }
 
-.claw-result { width: min(360px, calc(100% - 32px)); padding: 25px; max-height: calc(100% - 32px); overflow: auto; border: 0; border-radius: 28px; background: #fff9ee; color: #3a3340; box-shadow: var(--card-shadow); text-align: center; }
+.claw-result { width: min(360px, calc(100% - 32px)); padding: 25px; max-height: calc(100% - 32px); overflow: auto; border: 0; border-radius: var(--radius-dialog); background: #fff9ee; color: #3a3340; box-shadow: var(--card-shadow); text-align: center; }
 .claw-result::backdrop { background: rgba(58,51,64,.28); }
 .claw-result-art { position: relative; display: flex; align-items: center; justify-content: center; min-height: 150px; margin-bottom: 13px; border-radius: 23px; background: #fff4cc; }
 .claw-result-art > img { width: 128px; height: 136px; object-fit: contain; }

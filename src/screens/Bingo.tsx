@@ -9,9 +9,9 @@ import { previewBingo } from "../bingo-preview";
 import { useGameViewer } from "./use-game-viewer";
 import { BottomBar } from "../components/BottomBar";
 import { InfoRow, PersonRow } from "../components/Page";
-import { Avatar, Segmented, Toolbar, honorific, useDisplayNameLookup } from "../components/UI";
+import { Avatar, Chevron, Segmented, Toolbar, honorific, useDisplayNameLookup, useNicknameLookup } from "../components/UI";
 import { ItemEvents, ItemGuide, ItemHand, StartingItems, TargetPicker, itemPrompt, type ItemTarget } from "./BingoItems";
-import { ExpandButton } from "./GameTiles";
+import { useListMotion } from "./GameTiles";
 import "../bingo.css";
 
 /** What the home row needs, taken from the board the screen already holds. */
@@ -25,10 +25,11 @@ function summaryOf(state: BingoState, me: string): BingoSummary {
     joined: !!game?.seats.some(seat => seat.player.id === me), players: game?.seats.length ?? 0,
   };
 }
-/** 라면을, 떡볶이를. Anything but Hangul reads as if it ended in a vowel. */
+/** 라면을, 떡볶이를. Anything but Hangul reads as if it ended in a vowel.
+ * The joiner keeps a line from breaking between the word and its particle. */
 const withParticle = (word: string, closed: string, open: string) => {
   const code = word.charCodeAt(word.length - 1) - 0xac00;
-  return `‘${word}’${code >= 0 && code < 11172 && code % 28 ? closed : open}`;
+  return `‘${word}’\u2060${code >= 0 && code < 11172 && code % 28 ? closed : open}`;
 };
 const minutesLeft = (until: number, now: number) => Math.max(1, Math.ceil((until - now) / 60_000));
 
@@ -288,30 +289,30 @@ function MakingProgress({ making }: { making: { words: number; of: number; since
 
 /** Everyone at the table side by side while the game is on. */
 function Players({ game, me }: { game: BingoGameView; me: string }) {
-  const name = useDisplayNameLookup();
+  const nickname = useNicknameLookup();
   const columns = game.seats.length > 4 ? 3 : game.seats.length;
   return <ol className="bingo-seats" aria-label="참가자" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
     {game.seats.map(seat => <li key={seat.player.id} className={seat.player.id === game.turn?.id ? "is-turn" : ""} aria-current={seat.player.id === game.turn?.id || undefined}>
       <Avatar username={seat.player.username} size={40} nameFormat="plain" />
-      <strong>{seat.player.id === me ? "나" : name(seat.player.username, seat.player.displayName)}</strong>
+      <strong>{seat.player.id === me ? "나" : nickname(seat.player.username, seat.player.displayName)}</strong>
       <small>{seat.rank ? <b>{seat.rank}등{seat.points ? ` · +${seat.points}점` : ""}</b> : <>{seat.lines}줄{seat.protected && " · 보호 중"}</>}</small>
     </li>)}
   </ol>;
 }
 
 /** A 5x5 board. `called` words are crossed off; cells on a finished line are tinted. */
-function Board({ cells, called, stamped, frozen, swapping, selected, onPick, small = false }: {
+function Board({ cells, called, stamped, frozen, swapping, selected, onPick, small = false, label: title = "빙고판" }: {
   cells: (string | null)[]; called?: ReadonlySet<string>; stamped?: string[]; frozen?: string; swapping?: boolean;
-  selected?: number[]; onPick?: (index: number) => void; small?: boolean;
+  selected?: number[]; onPick?: (index: number) => void; small?: boolean; label?: string;
 }) {
   const marked = bingoMarks(called ?? new Set(), stamped);
   const full = cells.every(cell => cell !== null) ? completedLines(cells as string[], marked) : [];
   const lined = new Set(full.flatMap(line => BINGO_LINES[line]!));
-  return <div className={`bingo-board ${small ? "is-small" : ""}`} role="grid" aria-label="빙고판">
+  return <div className={`bingo-board ${small ? "is-small" : ""}`} role="grid" aria-label={title}>
     {cells.map((cell, index) => {
       const crossed = !!cell && marked.has(cell), picked = !!selected?.includes(index);
       const icy = cell === frozen && !crossed, stamp = !!cell && stamped?.includes(cell);
-      const state = `${crossed ? "is-called" : ""} ${lined.has(index) ? "is-line" : ""} ${picked ? "is-picked" : ""} ${cell ? "" : "is-empty"} ${icy ? "is-frozen" : ""} ${stamp ? "is-stamped" : ""} ${cell && cell.length > 4 ? "is-long" : ""}`;
+      const state = `${crossed ? "is-called" : ""} ${lined.has(index) ? "is-line" : ""} ${picked ? "is-picked" : ""} ${cell ? "" : "is-empty"} ${icy ? "is-frozen" : ""} ${stamp ? "is-stamped" : ""} ${cell && cell.length > 4 ? "is-long" : ""} ${cell?.includes(" ") ? "is-phrase" : ""}`;
       const label = icy ? `${cell} · 얼음 땡` : stamp ? `${cell} · 행운의 도장` : crossed ? `${cell} · 지움` : undefined;
       return onPick
         ? <button type="button" key={index} role="gridcell" className={`bingo-cell ${state}`} aria-label={label} aria-selected={picked} disabled={swapping ? lined.has(index) : crossed || icy} onClick={() => onPick(index)}>{cell ?? ""}</button>
@@ -391,6 +392,8 @@ interface PlayProps {
 }
 function Playing({ game, state, version, me, busy, closed, now, attempt }: PlayProps & { state: BingoState; now: number }) {
   const name = useDisplayNameLookup();
+  // Like the seats above it, the line about the turn has no room for tags.
+  const nickname = useNicknameLookup();
   const mine = game.seats.find(seat => seat.player.id === me) ?? null;
   const myTurn = state.canCall && !mine?.rank;
   // The board to fill was a long page; the game starts at its top.
@@ -400,12 +403,12 @@ function Playing({ game, state, version, me, busy, closed, now, attempt }: PlayP
   const turn = game.turn;
   const skipAt = state.skipAvailableAt ? Date.parse(state.skipAvailableAt) : NaN;
   const canSkip = !!mine && !!turn && turn.id !== me && (state.canSkip || now >= skipAt);
-  const before = last && `방금 ${caller ? caller.id === me ? "내가" : `${honorific(name(caller.username, caller.displayName))}이` : "누군가"} ${withParticle(last.word, "을", "를")} 지웠어요`;
+  const before = last && `방금 ${caller ? caller.id === me ? "내가" : `${honorific(nickname(caller.username, caller.displayName))}이` : "누군가"} ${withParticle(last.word, "을", "를")} 지웠어요`;
   return <>
     <section className="card tab-card bingo-table" aria-label="진행 상황">
       <Players game={game} me={me} />
       {turn && <p className={myTurn ? "bingo-turn is-mine" : "bingo-turn"} role="status" aria-live="polite">{myTurn ? <>내 차례예요! {game.plus?.mine?.used ? "이제 지울 단어를 골라 주세요" : before ?? "지울 단어를 골라 주세요"}</>
-        : <>{honorific(name(turn.username, turn.displayName))}이 지울 단어를 고르고 있어요{before && <small>{before}</small>}</>}</p>}
+        : <>{honorific(nickname(turn.username, turn.displayName))}이 지울 단어를 고르고 있어요{before && <small>{before}</small>}</>}</p>}
       {closed && <p className="bingo-hint">밤 11시 50분부터 자정까지는 잠시 쉬어 가요. 자정에 이어서 해요.</p>}
       {!canSkip && mine && turn && turn.id !== me && Number.isFinite(skipAt) && skipAt - now < BINGO_RULES.skipAfterMs - 60_000 && <p className="bingo-hint">{minutesLeft(skipAt, now)}분 뒤부터 이 차례를 넘길 수 있어요.</p>}
     </section>
@@ -463,7 +466,9 @@ function Move({ game, version, cells, me, busy, closed, attempt, myTurn, goal, r
 
 function Result({ game, me }: { game: BingoGameView; me: string }) {
   const name = useDisplayNameLookup();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<readonly string[]>([me]);
+  const list = useRef<HTMLOListElement>(null);
+  useListMotion(list, open.join());
   const called = useMemo(() => new Set(game.calls.map(call => call.word)), [game.calls]);
   const mine = game.seats.find(seat => seat.player.id === me);
   return <>
@@ -472,12 +477,16 @@ function Result({ game, me }: { game: BingoGameView; me: string }) {
       <h2>{mine?.rank ? `${mine.rank}등으로 마쳤어요` : "빙고가 끝났어요"}</h2>
       <p>{game.number}번째 빙고 ‘{game.topic}’ · 단어 {game.calls.length}개를 지웠어요</p>
       {!!mine?.points && <span className="tab-chip peach">+{mine.points}점</span>}
-      <ol className="person-list">{[...game.seats].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99)).map(seat => <PersonRow key={seat.player.id} username={seat.player.username} userId={seat.player.id}
-        place={seat.rank ?? undefined} me={seat.player.id === me} name={name(seat.player.username, seat.player.displayName)} detail={`${seat.lines}줄 · ${seat.marked}칸 지움`}
-        side={seat.points ? <span className="plus">+{seat.points}점</span> : undefined} />)}</ol>
-      <div id="bingo-boards" className="bingo-reveal" hidden={!open}>{open && game.seats.map(seat => seat.cells && <div key={seat.player.id}>
-        <h3>{name(seat.player.username, seat.player.displayName)} · {seat.lines}줄</h3><Board cells={seat.cells} called={called} stamped={seat.stamped} small /></div>)}</div>
-      <ExpandButton label="모두의 빙고판 보기" open={open} controls="bingo-boards" onClick={() => setOpen(!open)} />
+      <ol className="bingo-finals" ref={list}>{[...game.seats].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99)).map(seat => {
+        const { id, username, displayName } = seat.player, shown = open.includes(id), who = name(username, displayName);
+        const row = <PersonRow as="span" username={username} userId={id} place={seat.rank ?? undefined} me={id === me} name={who} detail={`${seat.lines}줄 · ${seat.marked}칸 지움`}
+          side={seat.points ? <span className="plus">+{seat.points}점</span> : undefined} />;
+        return <li key={id}>{!seat.cells ? row : <>
+          <button type="button" aria-expanded={shown} aria-controls={`bingo-board-${id}`} onClick={() => setOpen(shown ? open.filter(other => other !== id) : [...open, id])}>
+            {row}<span className="sr-only">빙고판 보기</span><Chevron direction="right" size={16} width={3.2} /></button>
+          <div id={`bingo-board-${id}`} hidden={!shown}>{shown && <Board cells={seat.cells} called={called} stamped={seat.stamped} small label={`${honorific(who)}의 빙고판`} />}</div>
+        </>}</li>;
+      })}</ol>
     </section>
     <ItemEvents game={game} />
   </>;

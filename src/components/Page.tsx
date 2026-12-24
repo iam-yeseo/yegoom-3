@@ -18,7 +18,7 @@ export function FactRow({ facts, label }: { facts: readonly (readonly [string, R
 /** One person in a list: their place, face, name, what they did, and the result. */
 export function PersonRow({ username, userId, name, detail, place, size = 40, me = false, side, as: Tag = "li", className = "" }: {
   username?: string; userId?: string; name: ReactNode; detail?: ReactNode; place?: number; size?: number; me?: boolean; side?: ReactNode;
-  as?: "li" | "div"; className?: string;
+  as?: "li" | "div" | "span"; className?: string;
 }) {
   return <Tag className={`person-row${me ? " is-me" : ""} ${className}`}>
     {place !== undefined && <span className={`person-place${place === 1 ? " first" : ""}`} aria-label={`${place}위`}>{place}</span>}

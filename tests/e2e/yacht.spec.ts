@@ -52,7 +52,7 @@ test('the administrator preview can pause Yacht locally and inspect it from the 
   await setAvailability(page, false);
   await expect(adminRow(page)).toContainText('잠시 쉬는 중이에요');
   await page.getByRole('navigation', { name: '주요 메뉴' }).getByRole('button', { name: '홈', exact: true }).click();
-  const more = page.getByRole('region', { name: '같이 하기', exact: true }).getByRole('button', { name: /더 펼치기/ });
+  const more = page.getByRole('region', { name: '같이 하기', exact: true }).getByRole('button', { name: /더 보기/ });
   // Home may not be drawn yet: count the button only once its tiles are there.
   await expect(page.locator('.home-tile').first()).toBeVisible();
   if (await more.count()) await more.click();
@@ -174,7 +174,7 @@ test('preview keeps the dice and the main button on screen through holds, a prox
   await page.getByRole('button', { name: 'min님 대신 플레이' }).click();
   await expect(page.locator('.yacht-card h2')).toHaveText('min님의 족보');
   await roll.click();
-  await page.locator('.yacht-cell.is-open').first().click();
+  await page.locator('.yacht-cell.is-open').filter({ hasText: '+0' }).first().click();
   await expect(confirm(page)).toContainText(' 0점 기록');
   await confirm(page).click();
   await page.clock.fastForward(5000);
@@ -193,6 +193,64 @@ test('preview keeps the dice and the main button on screen through holds, a prox
   await expect(page.locator('.yacht-cell.is-filled')).toHaveCount(12);
   await page.getByText('새 판 시작하기').click();
   await expect(page.locator('.yacht-cell.is-filled')).toHaveCount(0);
+});
+
+test('a written 0 and a 0 still to take are told apart, and the picked cell stays marked and in view', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.clock.install();
+  await page.route('**/api/**', route => route.abort());
+  await page.goto('/#/preview/play/yacht');
+  await page.getByText('게임 시작하기').click();
+  const roll = page.locator('.yacht-roll'), zeros = page.locator('.yacht-cell.is-open').filter({ hasText: '+0' });
+  const named = (name: string) => page.locator('.yacht-cell').filter({ has: page.locator('strong', { hasText: new RegExp(`^${name}$`) }) });
+  await roll.click();
+  const written = named(await zeros.first().locator('strong').innerText());
+  await written.click();
+  await confirm(page).click();
+  // The first friend is away in the first round.
+  await page.getByRole('button', { name: 'min님 대신 플레이' }).click();
+  await roll.click();
+  await page.locator('.yacht-cell:enabled').first().click();
+  await confirm(page).click();
+  await page.clock.fastForward(5000);
+
+  await roll.click();
+  const taken = named(await zeros.last().locator('strong').innerText());
+  await expect(written).toHaveClass(/is-filled/);
+  await expect(written).toBeDisabled();
+  await expect(written.locator('.yacht-points')).toHaveText('0');
+  await expect(written).toHaveAccessibleName(/기록 0점$/);
+  await expect(taken).toHaveAccessibleName(/예상 0점$/);
+  await taken.click();
+  await expect(page.locator('.yacht-cell[aria-pressed="true"]')).toHaveCount(1);
+  await expect(taken).toHaveAttribute('aria-pressed', 'true');
+  await expect(taken.locator('.yacht-points')).toHaveText('+0선택');
+  // The bar has grown over the lowest cells: the page has moved them 8px clear of it.
+  await expect.poll(async () => {
+    const [cell, bar] = [(await taken.boundingBox())!, (await page.locator('body > .bottom-bar').boundingBox())!];
+    return bar.y - (cell.y + cell.height);
+  }).toBeGreaterThanOrEqual(8);
+  // Neither the mouse nor the keyboard's own line takes the mark away.
+  const mark = 'rgb(181, 67, 47) 0px 0px 0px 2.5px inset';
+  await expect(taken).toHaveCSS('box-shadow', mark);
+  await page.mouse.move(2, 2);
+  await expect(taken).toHaveCSS('box-shadow', mark);
+  await page.getByRole('button', { name: '취소', exact: true }).press('Enter');
+  await expect(confirm(page)).toHaveCount(0);
+  await expect(taken).toBeFocused();
+  // Browsers put the parts of the shorthand in different orders.
+  await expect(taken).toHaveCSS('outline-width', '3px');
+  await expect(taken).toHaveCSS('outline-style', 'solid');
+  await expect(taken).toHaveCSS('outline-color', 'rgb(117, 86, 196)');
+  await expect(taken).not.toHaveCSS('box-shadow', mark);
+  await taken.press('Enter');
+  await expect(taken).toHaveCSS('box-shadow', mark);
+  await expect(confirm(page)).toContainText(' 0점 기록');
+  await confirm(page).click();
+  await page.clock.fastForward(5000);
+  await expect(taken).toHaveAccessibleName(/기록 0점$/);
+  await expect(page.locator('.yacht-cell.is-filled')).toHaveCount(2);
 });
 
 test('two signed-in players share a held roll, transfer control at ten minutes and record on the original card', async ({ browser }) => {
@@ -235,13 +293,20 @@ test('two signed-in players share a held roll, transfer control at ten minutes a
     await friend.locator('.yacht-roll').click();
     await expect(friend.locator('.yacht-die').first()).toHaveAttribute('aria-label', (await held.getAttribute('aria-label'))!);
     await cell(friend, '초이스').click();
-    const points = await cell(friend, '초이스').locator('b').innerText();
+    // The cell offers the score as "+21". Once it is written down it is 21.
+    const offered = cell(friend, '초이스').locator('b');
+    await expect(offered).toHaveText(/^\+\d+$/);
+    const points = (await offered.innerText()).slice(1);
     await confirm(friend).click();
     await expect(friend.locator('.yacht-last')).toContainText(`min님 대신 · 초이스 ${points}점`);
     await owner.reload();
     await owner.getByRole('button', { name: /min .*족보 보기/ }).click();
     await expect(cell(owner, '초이스')).toContainText('yeseo님이 기록');
     await expect(cell(owner, '초이스')).toHaveAttribute('aria-label', new RegExp(`기록 ${points}점$`));
+    await expect(cell(owner, '초이스').locator('b')).toHaveText(points);
+    // The total beside the title and the one over the player's name have it too.
+    await expect(owner.locator('.yacht-card .tab-card-head')).toContainText(`모두 ${points}점`);
+    await expect(owner.getByRole('button', { name: new RegExp(`min .*${points}점 .*족보 보기`) })).toBeVisible();
     await owner.getByRole('button', { name: /yeseo .*족보 보기/ }).click();
     await expect(cell(owner, '초이스')).toHaveAttribute('aria-label', /빈칸/);
   } finally {

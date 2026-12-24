@@ -37,6 +37,11 @@ export function useDisplayNameLookup() {
     return profile?.tag?.text ? `${profile.tag.text} ${name}` : name;
   }, [profiles]);
 }
+/** The nickname alone, for a spot too small for a tag. */
+export function useNicknameLookup() {
+  const { profiles } = useContext(ProfileDirectory);
+  return useCallback((username: string, fallback?: string) => profiles.find(entry => entry.username === username)?.displayName ?? fallback ?? username, [profiles]);
+}
 /** Same text form, looked up by account id (server notices carry ids). */
 export function useDisplayNameByIdLookup() {
   const { profiles } = useContext(ProfileDirectory);

@@ -119,16 +119,18 @@
   background: white;
   color: var(--text);
   border: 1px solid #e6e0f7;
-  border-radius: 12px;
+  border-radius: var(--radius-input);
   text-align: center;
-  font-size: var(--fs-body);
+  font-size: var(--fs-input);
 }
 .push-settings .form-message, .push-settings .secondary-button { margin-top: 10px; }
 @media (max-width: 359px) {
   .push-options button { padding: 6px 8px; gap: 5px; }
   .push-device, .push-quiet { padding-inline: 9px; }
   .push-hours { gap: 6px; }
-  .push-hours input { padding-inline: 2px; font-size: var(--fs-small); }
+  .push-hours input { padding-inline: 2px; }
+  /* The time needs the whole field here; a tap anywhere on it opens the picker. */
+  .push-hours input::-webkit-calendar-picker-indicator { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .push-switch > span::after { transition: transform var(--dur-s) var(--ease-out); }

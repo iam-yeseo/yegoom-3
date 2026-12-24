@@ -11,4 +11,4 @@
 .cover-line { margin-top: 4px; color: var(--muted); font-size: 14px; line-height: 21px; word-break: keep-all; }
 .cover-body > .fact-row { margin-top: 14px; }
 .cover-open { position: absolute; inset: 0; width: 100%; border-radius: inherit; background: none; }
-.cover-open:focus-visible { outline: 3px solid var(--lavender); outline-offset: -3px; }
+.cover-open:focus-visible { outline-offset: -3px; }

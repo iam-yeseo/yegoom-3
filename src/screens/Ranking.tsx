@@ -168,7 +168,8 @@ function useRankingData(period: RankingPeriod, demo: boolean, viewerId: string, 
 }
 
 const RECORDS_SHOWN = 5;
-/** The newest five, then the rest of what was loaded, then older pages. */
+/** The newest five, then the rest of what was loaded, then older pages. The game
+ * comes first, so every row starts alike and the points line up; who and when follow. */
 function ScoreHistory({ entries, nextBefore, loading, now, onMore }: {
   entries: RankingHistoryEntry[]; nextBefore: string | null; loading: boolean; now: number; onMore: () => void;
 }) {
@@ -181,8 +182,9 @@ function ScoreHistory({ entries, nextBefore, loading, now, onMore }: {
     <div id="ranking-records" ref={list}>
       {shown.map(entry => <HistoryRow key={entry.id}
         leading={<Avatar userId={entry.userId} username={entry.username} size={40} nameFormat="plain" />}
-        title={<><PersonName username={entry.username} fallback={entry.displayName} honorific={false} /><span className="ranking-history-game"> · {entry.label}</span></>}
-        detail={formatRecent(entry.createdAt, now)} amount={entry.amount} unit="점" />)}
+        title={entry.label}
+        detail={<span className="history-who"><span><PersonName username={entry.username} fallback={entry.displayName} honorific={false} /></span> <span>{formatRecent(entry.createdAt, now)}</span></span>}
+        amount={entry.amount} unit="점" />)}
     </div>
     {!entries.length && <p className="history-empty">아직 이 기간에 얻은 점수가 없어요</p>}
     {entries.length > RECORDS_SHOWN && <div className="record-more">

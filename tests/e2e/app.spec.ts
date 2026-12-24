@@ -365,6 +365,8 @@ test('PWA caches the app shell and previews offline but never caches authenticat
   await recovery.getByRole('button', { name: '홈으로' }).click();
   await expect(page.locator('.room-name')).toContainText('yeseo님');
   await page.goto('/#/preview/play/subway');
+  // Going there asks for the file again. Back online too soon, that one arrives and nothing is left to try again.
+  await expect(recovery.getByRole('button', { name: '다시 시도' })).toBeDisabled();
   await context.setOffline(false);
   await recovery.getByRole('button', { name: '다시 시도' }).click();
   await expect(page.getByRole('heading', { name: '초속 0cm', exact: true })).toBeVisible();

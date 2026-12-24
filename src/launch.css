@@ -4,7 +4,7 @@
   overflow: auto;
   padding: 32px 24px 24px;
   border: 0;
-  border-radius: 26px;
+  border-radius: var(--radius-dialog);
   background: var(--cream);
   color: var(--text);
   box-shadow: var(--card-shadow);

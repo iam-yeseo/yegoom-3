@@ -43,7 +43,7 @@
 
 /* 스피또 */
 .speetto-total { margin-right: 8px; font-weight: 800; }
-.scratch-ticket-slot { scroll-margin-top: 76px; }
+.scratch-ticket-slot { scroll-margin-top: 8px; }
 .scratch-area { position: relative; width: 100%; max-width: 420px; margin: 0 auto; }
 .scratch-symbols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .scratch-symbols span { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; overflow: hidden; border-radius: 20px; background: var(--cream); }

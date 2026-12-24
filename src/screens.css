@@ -4,7 +4,7 @@
 
 /* The colour sheet of the 캐치마인드 canvas. */
 .color-picker-sheet button:focus-visible, .color-picker-sheet input:focus-visible, .color-picker-sv:focus-visible {
-  outline: 3px solid #b9a3f0; outline-offset: 3px;
+  outline: 3px solid var(--focus); outline-offset: 3px;
 }
 .color-picker-sheet { display: flex; flex-direction: column; gap: 18px; padding: 20px 22px 24px; }
 .color-picker-heading { display: flex; align-items: center; justify-content: space-between; }
@@ -40,10 +40,6 @@
 
 /* The tab bar floats: a white capsule as far from the sides as the cards. On a
    phone with a home indicator it sits just above the indicator. */
-.app-shell {
-  --tabbar-height: 58px;
-  --tabbar-bottom: max(14px, calc(env(safe-area-inset-bottom) - 18px));
-}
 .app-shell.with-tabs {
   padding-bottom: calc(var(--tabbar-height) + var(--tabbar-bottom));
 }
@@ -92,10 +88,14 @@
   border-radius: 999px;
   background: none;
   color: #6b6272;
-  font-size: 11px;
+  font-size: var(--fs-tab);
   font-weight: 500;
-  line-height: 13px;
+  line-height: 14px;
 }
+/* A tab is pressed anywhere in its cell, the bar's padding and line included. */
+.tabbar button::after { content: ""; position: absolute; inset: -4px 0; }
+.tabbar button:first-of-type::after { left: -4px; }
+.tabbar button:last-of-type::after { right: -4px; }
 .tabbar button svg { transition: scale var(--dur-m) var(--ease-spring); }
 .tabbar button[data-under] svg { scale: 1.14; }
 .tabbar button.on {
@@ -130,7 +130,7 @@
 .tab-header h1 {
   font-size: 20px;
   font-weight: 800;
-  line-height: 32px;
+  line-height: 28px;
   letter-spacing: -0.4px;
 }
 /* Section titles keep air both above and below, so the card under a title
@@ -191,7 +191,8 @@
   left: 4px;
   width: calc((100% - 8px) / var(--count, 2));
   transform: translateX(calc(100% * var(--index, 0)));
-  border-radius: 13px;
+  /* 16px outside less the 4px of padding. */
+  border-radius: 12px;
   background: #fff;
   box-shadow: 0 2px 8px rgba(120, 90, 60, 0.08);
   transition: transform var(--dur-l) var(--ease-spring);
@@ -200,9 +201,9 @@
   position: relative;
   transition: color var(--dur-s);
   height: 38px;
-  border-radius: 13px;
+  border-radius: 12px;
   background: transparent;
-  color: #766d7e;
+  color: var(--muted);
   font-size: 14px;
   font-weight: 800;
 }
@@ -359,7 +360,34 @@
   font-size: 13px;
   color: #6b6272;
 }
+/* Who · when. A long nickname takes a line of its own: the time moves down
+   whole, and a dot at the start of a line falls outside the box. */
+.history-text small:has(> .history-who) {
+  overflow: hidden;
+}
+.history-who {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -1em;
+}
+.history-who > span {
+  position: relative;
+  max-width: 100%;
+  padding-left: 1em;
+}
+.history-who > span + span::before {
+  content: "·";
+  position: absolute;
+  left: .4em;
+}
+/* The tag gives way down to about four letters before it moves to its own line. */
+.history-who .nick-tag {
+  flex: 1 1 5em;
+  max-width: max-content;
+  font-size: .8em;
+}
 .history-row > b {
+  flex: none;
   font-size: 14px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
@@ -437,7 +465,7 @@
   position: fixed;
   z-index: 60;
   left: 50%;
-  bottom: max(calc(104px + var(--column-gap) + env(safe-area-inset-bottom)), calc(var(--bottom-bar, 0px) + 14px));
+  bottom: calc(var(--column-gap) + max(104px + env(safe-area-inset-bottom), var(--bottom-bar, 0px) + 14px));
   translate: -50% 0;
   width: max-content;
   max-width: calc(100% - 32px);
@@ -457,7 +485,7 @@
   pointer-events: none;
 }
 /* In the top layer (see toast()): undo the popover defaults, keep the same place. */
-.fx-toast[popover] { inset: auto auto max(calc(104px + var(--column-gap) + env(safe-area-inset-bottom)), calc(var(--bottom-bar, 0px) + 14px)) 50%; margin: 0; border: 0; overflow: visible; }
+.fx-toast[popover] { inset: auto auto calc(var(--column-gap) + max(104px + env(safe-area-inset-bottom), var(--bottom-bar, 0px) + 14px)) 50%; margin: 0; border: 0; overflow: visible; }
 .fx-toast-wrap {
   width: max-content;
   max-width: calc(100vw - 32px);
@@ -495,7 +523,7 @@
   position: relative;
   height: 82px;
   padding: 0 16px;
-  border-radius: 24px;
+  border-radius: var(--radius-card);
   background: #fff;
   box-shadow: var(--card-shadow);
   overflow: hidden;

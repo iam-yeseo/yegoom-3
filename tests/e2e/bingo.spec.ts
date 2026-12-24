@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 test.use({ serviceWorkers: 'block' });
 const start = Date.parse('2026-12-15T03:00:00Z');
@@ -79,4 +79,130 @@ test('a peek expires with the turn, then an automatic shield blocks an attack an
   await expect(page.getByRole('group', { name: '아이템 사용 기록' })).toContainText('방어막으로 막음');
   await expect(page.locator('.bingo-seats li', { hasText: 'siwon' })).toContainText('보호 중');
   await expect(page.getByText('내 차례예요!')).toBeVisible();
+});
+
+/** Every cell of a board square, every word inside its cell, and the last row over the bar once the page is scrolled down. */
+async function expectSquare(board: Locator, size: string) {
+  const look = await board.evaluate(node => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const cells = [...node.querySelectorAll('.bingo-cell')].map(cell => {
+      const box = cell.getBoundingClientRect(), range = document.createRange();
+      range.selectNodeContents(cell);
+      const text = range.getBoundingClientRect();
+      return { skew: Math.abs(box.width - box.height), spill: Math.max(box.left - text.left, text.right - box.right, box.top - text.top, text.bottom - box.bottom), bottom: box.bottom };
+    });
+    const bar = document.querySelector('body > .bottom-bar');
+    return { cells: cells.length, skew: Math.max(...cells.map(cell => cell.skew)), spill: Math.max(...cells.map(cell => cell.spill)),
+      over: Math.max(...cells.map(cell => cell.bottom)) - (bar ? bar.getBoundingClientRect().top : innerHeight), wide: document.documentElement.scrollWidth - innerWidth };
+  });
+  expect(look.cells, size).toBe(25);
+  expect(look.skew, `${size}: a cell is not square`).toBeLessThanOrEqual(0.1);
+  expect(look.spill, `${size}: a word leaves its cell`).toBeLessThanOrEqual(0);
+  expect(look.over, `${size}: the last row is under the bar`).toBeLessThanOrEqual(0);
+  expect(look.wide, `${size}: sideways scroll`).toBeLessThanOrEqual(0);
+}
+
+/** On the reader's turn, before any scrolling: the whole board is at least 16px over the bar, also when the
+ * line above it takes two rows to say what a friend crossed off, and with every player shielded. */
+async function expectClear(page: Page) {
+  for (const [width, height] of [[320, 640], [360, 640], [375, 667], [390, 700], [390, 844], [1280, 850]]) {
+    await page.setViewportSize({ width: width!, height: height! });
+    const { clear, note } = await page.evaluate(() => {
+      window.scrollTo(0, 0);
+      // The friends attack at random, and a shield may take a second line beside a name.
+      const shields = [...document.querySelectorAll('.bingo-seats small')].filter(line => !line.textContent!.includes('보호 중'))
+        .map(line => line.appendChild(Object.assign(document.createElement('span'), { textContent: ' · 보호 중' })));
+      const top = document.querySelector('body > .bottom-bar')!.getBoundingClientRect().top;
+      const clear = top - document.querySelector('.bingo-board')!.getBoundingClientRect().bottom;
+      shields.forEach(shield => shield.remove());
+      return { clear, note: document.querySelector('.bingo-turn')!.textContent };
+    });
+    expect(clear, `${width}×${height}: ${note}`).toBeGreaterThanOrEqual(16);
+  }
+}
+
+test.describe('on a phone', () => {
+  test.use({ isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  test('ten-letter words keep every cell square, and the standings open the other boards', async ({ page }) => {
+    test.setTimeout(60_000);
+    const everySize = async (board: Locator) => {
+      for (const [width, height] of [[320, 640], [1280, 850], [390, 844]]) {
+        await page.setViewportSize({ width: width!, height: height! });
+        await expectSquare(board, `${width}×${height}`);
+      }
+    };
+    let now = start;
+    await page.clock.setFixedTime(new Date(now));
+    await page.route('**/api/**', route => route.abort());
+    await page.goto('/#/preview/play/bingo');
+    await page.getByPlaceholder(/분식집/).fill('열 글자');
+    await button(page, '단어를 직접 적을래요').click();
+    // 50 different words, each ten full syllables.
+    await page.locator('.bingo-field textarea').fill(Array.from({ length: 50 }, (_, i) => '가나다라마바사아자' + String.fromCharCode(0xac00 + i * 28)).join('\n'));
+    await button(page, '이 단어로 빙고 열기').click();
+    await button(page, '랜덤 채우기').click();
+    await expect(button(page, '다시 섞기')).toBeEnabled();
+    const board = page.locator('.bingo-board');
+    await everySize(board);
+    const choices = page.getByRole('region', { name: '시작 아이템' }).getByRole('button');
+    await choices.nth(0).click();
+    await choices.nth(1).click();
+    await button(page, '이 판으로 내기').click();
+    const mine = page.getByText('내 차례예요!'), results = page.locator('.bingo-result');
+    await expect(mine).toBeVisible();
+    await everySize(board);
+
+    // Three lines win: always call from the row that is closest to one.
+    for (let turn = 0; !await results.count(); turn++) {
+      if (turn < 4) await expectClear(page);
+      await page.evaluate(() => {
+        const cells = [...document.querySelectorAll<HTMLButtonElement>('button.bingo-cell')];
+        const open = [0, 1, 2, 3, 4].map(row => cells.slice(row * 5, row * 5 + 5).filter(cell => !cell.disabled)).filter(row => row.length);
+        open.sort((a, b) => a.length - b.length)[0]![0]!.click();
+      });
+      await button(page, /’ 지우기$/).click();
+      await expect(mine).toHaveCount(0);
+      // The friends move on their own, also after the reader has won.
+      await expect.poll(async () => {
+        await page.clock.setFixedTime(new Date(now += 1_500));
+        return mine.or(results).count();
+      }, { intervals: [350], timeout: 20_000 }).toBeGreaterThan(0);
+    }
+    // The reader's own board is open; a tap on a name opens that player's.
+    const rows = page.locator('.bingo-finals button'), boards = page.locator('.bingo-finals').getByRole('grid');
+    await expect(rows).toHaveCount(3);
+    await expect(boards).toHaveCount(1);
+    await expect(boards).toHaveAccessibleName('yeseo님의 빙고판');
+    await page.locator('.bingo-finals button[aria-expanded="false"]').first().click();
+    await expect(boards).toHaveCount(2);
+    for (const open of await boards.all()) {
+      const cells = await open.locator('.bingo-cell').evaluateAll(list => list.map(cell => { const { width, height } = cell.getBoundingClientRect(); return Math.abs(width - height); }));
+      expect(cells).toHaveLength(25);
+      expect(Math.max(...cells)).toBeLessThanOrEqual(0.1);
+    }
+  });
+  test('a phrase breaks at its space and never inside a word that fits on a line', async ({ page }) => {
+    await page.clock.setFixedTime(new Date(start));
+    await page.route('**/api/**', route => route.abort());
+    await page.goto('/#/preview/play/bingo');
+    await page.getByPlaceholder(/분식집/).fill('카페 메뉴');
+    await button(page, '단어를 직접 적을래요').click();
+    await page.locator('.bingo-field textarea').fill(Array.from({ length: 50 }, (_, i) => '아이스 아메리카' + String.fromCharCode(0xac00 + i * 28)).join('\n'));
+    await button(page, '이 단어로 빙고 열기').click();
+    await button(page, '랜덤 채우기').click();
+    await expect(button(page, '다시 섞기')).toBeEnabled();
+    for (const [width, height] of [[360, 780], [390, 844], [1280, 850]]) {
+      await page.setViewportSize({ width: width!, height: height! });
+      const broken = await page.locator('.bingo-cell').evaluateAll(cells => cells.map(cell => cell.textContent!).filter((text, i) => {
+        const node = cells[i]!.firstChild!, space = text.indexOf(' ');
+        return [[0, space], [space + 1, text.length]].some(([from, to]) => {
+          const word = document.createRange();
+          word.setStart(node, from!);
+          word.setEnd(node, to!);
+          return word.getClientRects().length > 1;
+        });
+      }));
+      expect(broken, `${width}×${height}`).toEqual([]);
+    }
+  });
 });

@@ -70,7 +70,11 @@ test('preview ranking toggles day, week and month, remembers the choice and page
   await expect(log.locator('h2')).toHaveText('점수 기록');
   await expect(log.locator('.history-row')).toHaveCount(5);
   await expect(log.locator('.history-row').first().locator('.avatar')).toHaveCount(1);
-  await expect(log.locator('.history-row small').first()).toHaveText(/^오늘 \d{2}시 \d{2}분$/);
+  // The game first, then who and when; the points end on one line whatever the name's length.
+  await expect(log.locator('.history-text > strong').first()).toHaveText('기상시간 맞히기');
+  await expect(log.locator('.history-text > small').first()).toHaveText(/^\S+ 오늘 \d{2}시 \d{2}분$/);
+  const ends = await log.locator('.history-row > b').evaluateAll(all => all.map(node => Math.round(node.getBoundingClientRect().right)));
+  expect(new Set(ends).size).toBe(1);
   await capture(page, 'preview-week', info);
   await page.setViewportSize({ width: 390, height: 900 });
   await log.getByRole('button', { name: '15개 더 펼치기' }).click();

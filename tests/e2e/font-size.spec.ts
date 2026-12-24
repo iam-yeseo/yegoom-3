@@ -43,3 +43,20 @@ test('내 정보 글자 크기: 크게 is the original size, smaller choices shr
     await info.attach(`small-home-${width}`, { path, contentType: 'image/png' });
   }
 });
+
+test('작게 stops where text is still readable: 11px tabs, 12px on a game tile, 16px in a field', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('yegoom3:font-size', 'small'));
+  await page.route('**/api/**', route => route.abort());
+  await page.goto('/#/preview');
+  await expect(page.locator('.home-tile').first()).toBeVisible();
+  expect(await px(page, '.home h1')).toBeCloseTo(13 * 0.86, 1);
+  expect(await px(page, '.tabbar button')).toBe(11);
+  expect(await px(page, '.home-tile strong')).toBe(12);
+  expect(await px(page, '.home-tile small')).toBe(12);
+  // An iPhone zooms into a field under 16px.
+  for (const [path, field] of [['/play/bingo', '.bingo-field input'], ['/play/catchmind', '.pg-answer input'], ['/game/luck', '.hint-input textarea']]) {
+    await page.goto(`/#/preview${path}`);
+    await expect(page.locator(field!)).toBeVisible();
+    expect(await px(page, field!), path).toBe(16);
+  }
+});

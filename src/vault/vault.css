@@ -32,8 +32,8 @@
 .vault-form .tab-card-head > button { padding: 0; }
 .vault-form .tab-card-head > button:disabled { opacity: .5; }
 .vault-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.vault-input { display: flex; align-items: center; gap: 8px; margin-top: 16px; padding: 0 18px; border-radius: 18px; background: #f3eee8; }
-.vault-input:focus-within { box-shadow: inset 0 0 0 2px #b9a3f0; }
+.vault-input { display: flex; align-items: center; gap: 8px; margin-top: 16px; padding: 0 18px; border-radius: var(--radius-input); background: #f3eee8; }
+.vault-input:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 3px; }
 .vault-input.is-warning { box-shadow: inset 0 0 0 2px var(--coral); }
 .vault-input input { flex: 1; min-width: 0; height: 62px; padding: 0; border: 0; outline: none; background: transparent; color: var(--text); font-size: 20px; font-weight: 800; }
 .vault-input input::placeholder { color: var(--muted); font-size: 16px; font-weight: 500; }

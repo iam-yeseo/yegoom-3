@@ -40,11 +40,11 @@
 .pg-hint span:first-child { background: #fff0b8; color: #5c4300; font-size: 20px; font-weight: 800; }
 
 /* 정답 칸: sits in the bottom bar and rides up on the keyboard. */
-.pg-answer { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; height: 56px; padding: 0 6px 0 18px; border-radius: 20px; background: #fff; box-shadow: var(--card-shadow); }
-.pg-answer:focus-within { outline: 2px solid #f47c66; }
-.pg-answer input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 16px; font-weight: 700; }
+.pg-answer { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; height: 56px; padding: 0 6px 0 18px; border-radius: var(--radius-button); background: #fff; box-shadow: var(--card-shadow); }
+.pg-answer:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 3px; }
+.pg-answer input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-size: var(--fs-input); font-weight: 700; }
 .pg-answer input::placeholder { color: var(--muted); font-weight: 500; }
-.pg-answer button { flex: none; height: 44px; padding: 0 16px; border-radius: 16px; background: #f47c66; color: #fff; font-size: 14px; font-weight: 800; transition: background-color var(--dur-m), color var(--dur-m); }
+.pg-answer button { flex: none; height: 44px; padding: 0 16px; border-radius: 14px; background: #f47c66; color: #fff; font-size: 14px; font-weight: 800; transition: background-color var(--dur-m), color var(--dur-m); }
 .pg-answer button:disabled { background: #ffe6df; color: #b5432f; }
 
 /* 결과와 다음 차례 */
@@ -62,7 +62,7 @@
 .cm-pending, .cm-error { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
 .cm-pending p { color: var(--muted); font-size: 14px; line-height: 1.6; word-break: keep-all; }
 .cm-error .form-message { width: 100%; }
-.cm-confirmation { width: min(400px, calc(100% - 32px)); padding: 26px; border: 0; border-radius: 24px; background: var(--cream); color: var(--text); box-shadow: var(--card-shadow); }
+.cm-confirmation { width: min(400px, calc(100% - 32px)); padding: 26px; border: 0; border-radius: var(--radius-dialog); background: var(--cream); color: var(--text); box-shadow: var(--card-shadow); }
 .cm-confirmation::backdrop, .cm-gallery-modal::backdrop { background: rgba(58, 51, 64, .28); }
 .catchmind-page .cm-confirmation h2 { margin-bottom: 12px; font-size: var(--fs-sheet-title); }
 .cm-confirmation p { margin-bottom: 20px; color: var(--muted); font-size: 14px; line-height: 1.7; word-break: keep-all; }
@@ -80,7 +80,7 @@
 /* 출제: the answer, with a suggestion quietly underneath, then the canvas and tools. */
 .cm-word.tab-card { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px 12px; }
 .cm-word label { font-size: 16px; font-weight: 800; line-height: 22px; letter-spacing: -.2px; }
-.cm-word input { width: 100%; height: 48px; padding: 0 16px; border: 0; border-radius: 16px; background: #f3eee8; color: var(--text); font-size: 16px; font-weight: 800; }
+.cm-word input { width: 100%; height: 54px; padding: 0 16px; border: 0; border-radius: var(--radius-input); background: #f3eee8; color: var(--text); font-size: var(--fs-input); font-weight: 800; }
 .cm-word input::placeholder { color: var(--muted); font-weight: 500; }
 .cm-suggestion { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--muted); font-size: 13px; }
 .cm-suggestion-word { min-height: 44px; padding: 0 16px; border-radius: 16px; background: #eee8fc; color: #6a4fb8; font-size: 14px; font-weight: 800; }
@@ -103,20 +103,20 @@
 .drawing-width-row .drawing-undo { margin-left: auto; }
 @media (max-width: 350px) { .drawing-width-row button { padding: 0 4px; font-size: 12px; line-height: 1.25; white-space: normal; word-break: keep-all; } }
 .drawing-error { color: #a74031; font-weight: 700; }
-.drawing-tools button:focus-visible { outline: 3px solid #b9a3f0; outline-offset: 3px; }
+.drawing-tools button:focus-visible { outline-offset: 3px; }
 
 /* 갤러리 */
 .cm-gallery-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; }
 .cm-gallery-grid:empty { display: none; }
 .cm-gallery-tile { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 8px 8px 12px; border-radius: 20px; background: #fff; box-shadow: var(--card-shadow); text-align: center; }
-.cm-gallery-tile > span { display: block; width: 100%; aspect-ratio: 1; margin-bottom: 10px; overflow: hidden; border-radius: 14px; background: var(--cream); }
+.cm-gallery-tile > span { display: block; width: 100%; aspect-ratio: 1; margin-bottom: 10px; overflow: hidden; border-radius: 12px; background: var(--cream); }
 .cm-gallery-tile img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .cm-gallery-tile strong { width: 100%; overflow: hidden; font-size: 14px; font-weight: 800; line-height: 19px; text-overflow: ellipsis; white-space: nowrap; }
 .cm-gallery-tile small { margin-top: 4px; color: var(--muted); font-size: 12px; line-height: 17px; white-space: nowrap; }
 .cm-gallery-tile small.correct { color: #256f55; font-weight: 700; }
 .cm-gallery .home-expand { margin-top: 0; }
 .cm-gallery-empty { padding: 20px 4px; color: var(--muted); font-size: 14px; line-height: 1.6; text-align: center; word-break: keep-all; }
-.cm-gallery-modal { width: min(520px, calc(100% - 24px)); max-height: calc(100dvh - 32px); padding: 18px; overflow: auto; border: 0; border-radius: 24px; background: var(--cream); color: var(--text); }
+.cm-gallery-modal { width: min(520px, calc(100% - 24px)); max-height: calc(100dvh - 32px); padding: 18px; overflow: auto; border: 0; border-radius: var(--radius-dialog); background: var(--cream); color: var(--text); }
 .cm-gallery-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .cm-gallery-modal-head h2 { font-size: var(--fs-sheet-title); font-weight: 800; }
 .cm-gallery-picture { display: block; width: 100%; height: auto; aspect-ratio: 1; margin: 14px 0; border-radius: 18px; background: #fff; object-fit: contain; }

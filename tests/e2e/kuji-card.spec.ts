@@ -6,7 +6,7 @@ const card = (page: Page) => page.locator('.game-row').filter({ hasText: '예굼
 const state = (page: Page) => card(page).locator('> span').last();
 /** The home tile sits in the part of 같이 하기 that opens. */
 async function homeTile(page: Page) {
-  const more = page.getByRole('region', { name: '같이 하기', exact: true }).getByRole('button', { name: /더 펼치기/ });
+  const more = page.getByRole('region', { name: '같이 하기', exact: true }).getByRole('button', { name: /더 보기/ });
   await expect(page.locator('.home-tile').first()).toBeVisible();
   if (await more.count()) await more.click();
   return page.locator('.home-tile').filter({ hasText: '예굼쿠지' });
