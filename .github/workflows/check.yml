@@ -3,7 +3,7 @@ name: Check
 # without a pull request starts nothing.
 on:
   push:
-    branches: [main, claude/faster-ci]
+    branches: [main]
   pull_request:
 permissions:
   contents: read
