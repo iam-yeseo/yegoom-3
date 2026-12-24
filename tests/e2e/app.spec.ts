@@ -57,7 +57,7 @@ test('mobile and desktop previews render all game screens without errors or over
           expect(await page.locator('.claw-cabinet').evaluate(element => element.getBoundingClientRect().width)).toBe(appWidth - 32);
         }
         if (await page.locator('.tabbar:not([hidden])').count()) {
-          expect(await page.locator('.tabbar:not([hidden])').evaluate(element => element.getBoundingClientRect().width)).toBe(appWidth - 40);
+          expect(await page.locator('.tabbar:not([hidden])').evaluate(element => element.getBoundingClientRect().width)).toBe(appWidth - 32);
         }
       }
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);

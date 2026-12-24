@@ -13,7 +13,7 @@
 .bingo-hero img { width: 132px; height: 132px; object-fit: contain; }
 .bingo-page .bingo-hero h2 { margin-top: 8px; font-size: 20px; line-height: 28px; letter-spacing: -.4px; }
 .bingo-hero p { margin-top: 6px; color: var(--muted); font-size: 14px; line-height: 20px; word-break: keep-all; }
-.bingo-new { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.bingo-new { display: grid; grid-template-columns: minmax(0, 1fr); gap: 17px; }
 .bingo-new .bingo-hint { margin-top: 4px; }
 .bingo-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .bingo-field > span { font-size: 14px; font-weight: 800; line-height: 20px; }

@@ -62,24 +62,50 @@ test('after 23:50 no game is waiting and the closing notice is up', async ({ pag
   await expect(page.locator('.home .home-dot')).toHaveCount(0);
 });
 
-test('the tab bar floats 20px off three edges and nothing ends up under it', async ({ page }) => {
+test('the tab bar floats in line with the cards and nothing ends up under it', async ({ page }) => {
   for (const [width, height] of [[320, 640], [390, 844], [900, 800]]) {
     await page.setViewportSize({ width, height });
     const { bar, shell } = await page.evaluate(() => {
       const box = (selector: string) => { const { left, right, bottom, height } = document.querySelector(selector)!.getBoundingClientRect(); return { left, right, bottom, height }; };
       return { bar: box('.tabbar'), shell: box('.app-shell') };
     });
-    expect(bar.left - shell.left, `${width}`).toBeCloseTo(20, 0);
-    expect(shell.right - bar.right, `${width}`).toBeCloseTo(20, 0);
+    expect(bar.left - shell.left, `${width}`).toBeCloseTo(16, 0);
+    expect(shell.right - bar.right, `${width}`).toBeCloseTo(16, 0);
     // A wide window ends the column 32px early, and the bar stays inside it.
-    expect(height - bar.bottom, `${width}`).toBeCloseTo(width < 600 ? 20 : 52, 0);
-    expect(bar.height).toBe(62);
+    expect(height - bar.bottom, `${width}`).toBeCloseTo(width < 600 ? 14 : 46, 0);
+    expect(bar.height).toBe(58);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const last = (await page.locator('.ranking-preview').boundingBox())!;
     const top = (await page.locator('.tabbar').boundingBox())!.y;
     const end = (await page.locator('.app-shell').boundingBox())!;
-    expect(end.y + end.height - (top + bar.height), `${width}`).toBeCloseTo(20, 0);
+    expect(end.y + end.height - (top + bar.height), `${width}`).toBeCloseTo(14, 0);
     expect(last.y + last.height, `${width}`).toBeLessThanOrEqual(top - 12);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   }
+});
+
+test('a finger drawn along the tab bar opens the tab it lets go on, and a tab opens from its side', async ({ page }) => {
+  const bar = (await page.locator('.tabbar').boundingBox())!;
+  const tab = (index: number) => [bar.x + bar.width * (index + .5) / 5, bar.y + bar.height / 2] as const;
+  await page.mouse.move(...tab(0));
+  await page.mouse.down();
+  await page.mouse.move(...tab(3), { steps: 8 });
+  // The capsule is under the finger, and nothing has opened yet.
+  await expect(page.locator('.tabbar button[data-under]')).toHaveText('상점');
+  const pill = (await page.locator('.tabbar-pill').boundingBox())!;
+  expect(Math.abs(pill.x + pill.width / 2 - tab(3)[0])).toBeLessThan(3);
+  await expect(page).toHaveURL(/#\/preview\/?$/);
+  await page.mouse.up();
+  await expect(page).toHaveURL(/#\/preview\/shop$/);
+  await expect(page.locator('.tabbar button.on')).toHaveText('상점');
+  await expect(page.locator('.tabbar button[data-under]')).toHaveCount(0);
+  // Drawn away and back again, it stays where it was; the next tap works as ever.
+  await page.mouse.move(...tab(3));
+  await page.mouse.down();
+  await page.mouse.move(...tab(1), { steps: 6 });
+  await page.mouse.move(...tab(3), { steps: 6 });
+  await page.mouse.up();
+  await expect(page).toHaveURL(/#\/preview\/shop$/);
+  await page.locator('.tabbar button', { hasText: '랭킹' }).click();
+  await expect(page).toHaveURL(/#\/preview\/ranking$/);
 });

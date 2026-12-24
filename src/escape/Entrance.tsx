@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { chapterOf, numberOf, type Episode } from '../../shared/season';
-import { anim, reduced } from '../motion';
+import { anim, arrive, reduced } from '../motion';
+import { passing } from '../passage';
 import type { Sound } from './audio';
 import { Icon } from './Icon';
 import { art, loadArt } from './pictures';
@@ -20,8 +21,9 @@ export const loadDoor = (episode: Episode) => void loadArt(picture(episode));
 const LIGHTS_MS = 400, READ_MS = 760, OPEN_MS = 640, PATIENCE_MS = 6_000;
 const sleep = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
 
-/** The arcade's own screen change never reaches a game drawn over it, so the front page arrives by itself:
- * up from below, the cover settling, and its parts one after another. A guest's page has nowhere to rise from. */
+/** The front page arrives like every screen of the arcade: up from below, the cover settling, and its parts one after
+ * another. Where the arcade itself brings the page up (src/passage.ts) only the rest is done here. A guest's page has
+ * nowhere to rise from. */
 export function useArrival(root: RefObject<HTMLElement | null>, how: 'rise' | 'appear' | 'turn' | null) {
   useLayoutEffect(() => {
     const page = root.current;
@@ -35,10 +37,9 @@ export function useArrival(root: RefObject<HTMLElement | null>, how: 'rise' | 'a
     }
     if (reduced()) { const a = anim(page, [{ opacity: 0 }, { opacity: 1 }], { dur: 200, fill: 'none' }); return () => a?.cancel(); }
     const parts = page.querySelectorAll('.eg-season-head, .eg-cover-info > *, .eg-shelf, .eg-shelf + .eg-caption, .eg-front .setting-list'), from = how === 'rise' ? 170 : 0;
-    const list = [how === 'rise' && anim(page, [{ translate: '0 100%' }, { translate: '0 0' }], { dur: 420, fill: 'none' }),
-      anim(cover, [{ scale: '1.16' }, { scale: '1' }], { dur: 900, delay: from, fill: 'backwards' }),
-      ...[...parts].map((e, i) => anim(e, [{ opacity: 0, translate: '0 20px' }, { opacity: 1, translate: '0 0' }], { dur: 380, delay: from + 60 + i * 45, fill: 'backwards' }))];
-    return () => list.forEach(a => a && a.cancel());
+    const list = [how === 'rise' && !passing() ? anim(page, [{ translate: '0 100%' }, { translate: '0 0' }], { dur: 420, fill: 'none' }) : null,
+      ...arrive(parts, cover, from)];
+    return () => list.forEach(a => a?.cancel());
   }, []);
 }
 

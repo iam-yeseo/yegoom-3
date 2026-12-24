@@ -12,7 +12,7 @@ export function SettingRow({ label, value, disabled = false, onClick }: { label:
   </button>;
 }
 
-/** The bottom sheet a settings row opens. It stays put while something is being saved. */
+/** The window a settings row opens. It stays put while something is being saved. */
 export function SettingSheet({ title, busy = false, closeLabel = "닫기", onClose, children }: { title: string; busy?: boolean; closeLabel?: string; onClose: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();

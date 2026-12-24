@@ -4,6 +4,7 @@ import type { Names } from '../../shared/escape';
 import { chapterOf, chapters, type Episode } from '../../shared/season';
 import { lazyScreen } from '../components/ScreenLoadBoundary';
 import { anim, coverApp, reduced } from '../motion';
+import { covering } from '../passage';
 import { useSounds, type Sounds } from './audio';
 import { Door, Lights, loadDoor, useArrival } from './Entrance';
 import { Failure, FrontPage, Guide, Modal, NameForm, Ranking, Settings } from './Panels';
@@ -19,7 +20,7 @@ export interface Stage {
   onBack?: () => void; leave: () => void; again: () => void; ranking: () => void; choose: (id: Episode) => void;
 }
 // One file per episode, so a visit downloads only the one it plays.
-const play = (fetch: () => Promise<{ default: ComponentType<Stage> }>) => ({ fetch, Play: lazyScreen(fetch) });
+const play = (load: () => Promise<{ default: ComponentType<Stage> }>) => { const Play = lazyScreen(load); return { fetch: Play.fetch, Play }; };
 const files: Record<Episode, ReturnType<typeof play>> = { 101: play(() => import('./house/Episode1')), 102: play(() => import('./house/Episode2')),
   103: play(() => import('./house/Episode3')), 104: play(() => import('./house/Episode4')),
   105: play(() => import('./house/Episode5')),
@@ -79,6 +80,8 @@ function EpisodeGame({ account, onBack, onAccountChanged, gameTitle = '방탈출
   const back = onBack && (() => {
     if (leaving.current) return;
     leaving.current = true;
+    // The app takes this page down by itself, uncovering the screen it was opened from.
+    if (covering()) { onBack(); return; }
     const slide = anim(root.current, [{ translate: '0 0' }, { translate: '0 100%' }], { dur: 260, ease: 'inOut' });
     if (slide) slide.finished.then(onBack, onBack); else onBack();
   });

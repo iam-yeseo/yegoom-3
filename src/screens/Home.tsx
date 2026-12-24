@@ -123,8 +123,12 @@ function TodoCard({ data, todos, tiles, go, onClaimed }: { data: HomeData; todos
       if (mounted.current) setError(e instanceof Error ? e.message : "출석하지 못했어요. 다시 시도해 주세요.");
     } finally {
       pending.current = false;
+      if (mounted.current) {
+        setStep("idle");
+        // The row that takes its place comes to rest before a gift opens over it.
+        await waitForAttendanceEffects(card.current?.closest(".home") ?? null);
+      }
       finishGiftWait();
-      if (mounted.current) setStep("idle");
     }
   }
   const items: { id: string; row: ReactNode }[] = [];

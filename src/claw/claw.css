@@ -8,7 +8,7 @@
 .claw-wallet > .text-button { display: block; margin: 8px auto 0; }
 .claw-error { text-align: center; }
 
-.claw-cabinet { padding: 20px 14px; border-radius: 28px; background: var(--coral); box-shadow: 0 10px 30px rgba(224,100,78,.18); }
+.claw-cabinet { padding: 17px 14px; border-radius: 28px; background: var(--coral); box-shadow: 0 10px 30px rgba(224,100,78,.18); }
 .claw-cabinet.is-celebrating { animation: claw-glow 700ms ease-in-out infinite; }
 .claw-sign { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; color: #fff; }
 .claw-sign strong { font-size: 20px; font-weight: 800; line-height: 28px; letter-spacing: -.4px; }

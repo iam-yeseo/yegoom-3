@@ -28,7 +28,7 @@ export function PersonRow({ username, userId, name, detail, place, size = 40, me
   </Tag>;
 }
 
-/** A settings line that opens its text in a bottom sheet: 게임 방법과 보상, 당첨금 보기. */
+/** A settings line that opens its text in a window: 게임 방법과 보상, 당첨금 보기. */
 export function InfoRow({ label, title = label, value, children }: { label: string; title?: string; value?: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return <>

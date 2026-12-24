@@ -55,7 +55,7 @@
 .hint-card p { padding: 16px; border-radius: 18px; background: #fff4cc; color: #5c4300; font-size: 15px; font-weight: 700; line-height: 1.6; overflow-wrap: anywhere; }
 .hint-input textarea { display: block; width: 100%; min-height: 84px; margin-top: 14px; padding: 14px 16px; border: 0; border-radius: 18px; background: #f3eee8; color: var(--text); font-size: 16px; line-height: 1.6; resize: vertical; }
 .hint-input textarea::placeholder { color: #857b8b; }
-.card.author-steps { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; padding: 20px 18px 16px; list-style: none; }
+.card.author-steps { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; padding: 17px 18px 14px; list-style: none; }
 .author-steps li { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; line-height: 20px; }
 .author-steps i { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: #f3eee8; font-size: 14px; font-style: normal; font-weight: 800; transition: background-color var(--dur-m); }
 .author-steps .done i { background: #8fd9c0; color: #1d3a30; }
