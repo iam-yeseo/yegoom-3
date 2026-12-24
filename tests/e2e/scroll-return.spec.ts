@@ -3,8 +3,16 @@ import { expect, test, type Page } from '@playwright/test';
 const top = (page: Page) => page.evaluate(() => Math.round(scrollY));
 const row = (page: Page, name: string) => page.locator('.screen').getByRole('button').filter({ hasText: name }).first();
 const tab = (page: Page, name: string) => page.getByRole('navigation', { name: '주요 메뉴' }).getByRole('button', { name, exact: true });
+/** Text drawn before its font has arrived wraps differently, which moves everything below it. */
+const lettered = (page: Page) => page.evaluate(async () => {
+  // Two frames: the first one lays out the new text, which is when its fonts are asked for.
+  const frame = () => new Promise(requestAnimationFrame);
+  do { await frame(); await frame(); await document.fonts.ready; } while (document.fonts.status === 'loading');
+});
 /** Brings a row to the middle of the screen and says where the page then is. */
 async function scrollTo(page: Page, name: string) {
+  await lettered(page);
+  await settled(page);
   await row(page, name).evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
   const y = await top(page);
   expect(y).toBeGreaterThan(0);
@@ -12,8 +20,10 @@ async function scrollTo(page: Page, name: string) {
 }
 /** Waits out the screen transition: a click during it makes Playwright scroll. */
 const settled = (page: Page) => page.evaluate(async () => {
-  await new Promise(resolve => requestAnimationFrame(resolve));
-  await Promise.all(document.querySelector('.screen')!.getAnimations().map(animation => animation.finished.catch(() => {})));
+  do await new Promise(resolve => requestAnimationFrame(resolve)); while (document.documentElement.dataset.passage);
+  // The cards come in one by one; what a character does all day long is no part of it.
+  await Promise.all(document.querySelector('.screen')!.getAnimations({ subtree: true })
+    .filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity).map(animation => animation.finished.catch(() => {})));
 });
 
 test.beforeEach(async ({ page }) => {
@@ -55,6 +65,8 @@ test('a tab opens at its top, and the open tab goes back to its top', async ({ p
   await expect(page.locator('.game-toolbar h1')).toHaveText('승부차기');
   await page.getByRole('button', { name: '뒤로 가기', exact: true }).click();
   await expect(page).toHaveURL(/#\/preview\/games$/);
+  // The address changes a moment before the screen does.
+  await expect(page.getByRole('heading', { name: '지금 할 수 있어요' })).toBeVisible();
   await settled(page);
   expect(await top(page)).toBe(left);
   await tab(page, '게임').click();
@@ -66,8 +78,12 @@ test('a tab opens at its top, and the open tab goes back to its top', async ({ p
 });
 
 test('a list that is still loading is followed until it is tall enough', async ({ page }) => {
+  // Short enough that the shop has somewhere to scroll to.
+  await page.setViewportSize({ width: 390, height: 620 });
   await page.goto('/#/preview/shop');
   await expect(page.locator('.shop-item').first()).toBeVisible();
+  await lettered(page);
+  await settled(page);
   const item = page.getByRole('button', { name: /슬롯머신/ }).first();
   await item.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
   const left = await top(page);

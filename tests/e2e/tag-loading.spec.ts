@@ -49,7 +49,10 @@ async function ensureTags(page: Page, count: number, owner: string) {
 }
 /** Opens the inventory while its re-read is held back: the cached tags show. */
 async function openInventoryWithSlowRead(page: Page, reads: Awaited<ReturnType<typeof gate>>) {
+  // Opening the shop reads the tags too: that read has to be over before the next one is held.
+  const first = page.waitForResponse(response => new URL(response.url()).pathname === '/api/shop/tag' && response.request().method() === 'GET');
   await page.goto('/#/shop/tag');
+  await first;
   await expect(drawButton(page)).toBeEnabled(); // tags are cached now
   reads.state.hold = true;
   await navigate(page, '/shop/tag/inventory');

@@ -15,7 +15,7 @@ em.ring::after { content: ""; position: absolute; inset: 0; border-radius: inher
 .bob-slow { animation: bob 4s ease-in-out infinite; }
 
 /* 주식 시장 */
-.stock-mine { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 18px 12px; }
+.stock-mine { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 15px 12px; }
 .stock-mine-value { display: grid; gap: 6px; }
 .stock-mine-value > span, .stock-mine dt { color: var(--muted); font-size: 14px; }
 .stock-mine p { display: flex; align-items: baseline; gap: 4px; }
@@ -30,7 +30,7 @@ em.ring::after { content: ""; position: absolute; inset: 0; border-radius: inher
 .market-strip strong { font-size: 14px; font-weight: 800; line-height: 1.5; word-break: keep-all; }
 .market-strip strong i { display: inline-block; width: 7px; height: 7px; margin: 0 7px 1px 0; border-radius: 50%; background: currentColor; }
 .market-strip span { flex: none; font-size: 13px; }
-.stock-closing { display: grid; gap: 18px; }
+.stock-closing { display: grid; gap: 15px; }
 .stock-closing article { display: grid; justify-items: start; gap: 8px; position: relative; }
 .stock-closing article + article { padding-top: 18px; border-top: 1px solid #f3eee8; }
 .stock-closing p { color: var(--muted); font-size: 14px; line-height: 1.6; word-break: keep-all; }
@@ -115,9 +115,9 @@ button.news-stock::after { content: ""; position: absolute; inset: -12px -4px -8
 
 /* 사기·팔기 */
 .trade-dialog { background: #fff; }
-.trade-sheet { display: grid; gap: 20px; padding: 0 18px max(32px, calc(env(safe-area-inset-bottom) + 4px)); }
-.trade-sheet .sheet-handle { justify-self: center; width: 88px; height: 28px; margin-bottom: -10px; padding: 0; background: none; }
-.trade-sheet .sheet-handle i { display: block; width: 40px; height: 5px; margin: 0 auto; border-radius: 3px; background: #ece6e0; }
+.trade-sheet { position: relative; display: grid; gap: 18px; padding: 24px 20px 20px; }
+.trade-sheet .launch-dialog-close { top: 19px; right: 10px; }
+.trade-title { padding-right: 34px; }
 .trade-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .trade-title h2 { margin: 0; font-size: var(--fs-sheet-title); font-weight: 800; line-height: 26px; letter-spacing: -.3px; }
 .trade-title span { flex: none; color: var(--muted); font-size: 13px; }

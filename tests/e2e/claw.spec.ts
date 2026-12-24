@@ -34,6 +34,8 @@ async function waitForMachine(page: Page, name = '코인 넣기') {
     const target = button(page, name);
     return await target.count() > 0 && await target.isEnabled();
   }, { intervals: [50] }).toBe(true);
+  // These tests press by position: the machine first has to stand still.
+  await expect(page.locator('html')).not.toHaveAttribute('data-passage');
 }
 async function login(page: Page, username: string) {
   await page.goto('/');

@@ -47,7 +47,7 @@ export function useListMotion(list: RefObject<HTMLElement | null>, keys: string)
     let fresh = 0;
     for (const [item, top] of places.current) {
       const from = before.get(item);
-      if (from === undefined) rise(item, { delay: Math.min(fresh++, 6) * 30, fill: "backwards" });
+      if (from === undefined) rise(item, { delay: Math.min(fresh++, 6) * 45, fill: "backwards" });
       else if (from !== top) anim(item, [{ translate: `0 ${from - top}px` }, { translate: "0 0" }], { dur: 260, fill: "none" });
     }
   }, [list, keys]);

@@ -13,7 +13,7 @@
 /* 데일리 로또 */
 .lotto-top { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 0 12px; }
 .lotto-target { margin-bottom: 22px; }
-.lotto-picker { gap: 18px; }
+.lotto-picker { gap: 15px; }
 .lotto-picker .tab-card-head { min-height: 44px; }
 .lotto-picker .tab-card-head .lotto-count { margin-left: auto; color: #6a4fb8; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .balls { display: grid; grid-template-columns: repeat(5, minmax(0, 50px)); justify-content: space-between; gap: 16px 6px; }

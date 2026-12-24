@@ -16,10 +16,12 @@ async function navigate(page: Page, path: string) {
   await page.evaluate(value => { location.hash = value; }, path);
 }
 /** Route loading uses React's real scheduling. Advance the paused browser clock to its rendered
- * destination, and return that time so the poll assertion stays anchored to navigation. */
+ * destination, and return that time so the poll assertion stays anchored to the change of screen. */
 async function openPausedRoute(page: Page, path: string, ready: Locator) {
   const started = await page.evaluate(value => new Promise<number>(resolve => {
-    window.addEventListener('hashchange', () => resolve(Date.now()), { once: true });
+    // The old screen stays until the new one's file is here; the tab bar turns with the screen.
+    new MutationObserver((_, seen) => { seen.disconnect(); resolve(Date.now()); })
+      .observe(document.querySelector('.tabbar')!, { subtree: true, attributeFilter: ['aria-current'] });
     location.hash = value;
   }), path);
   await revealPausedScreen(page, ready);

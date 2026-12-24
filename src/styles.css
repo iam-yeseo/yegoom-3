@@ -63,6 +63,18 @@ html {
 dialog {
   overscroll-behavior: contain;
 }
+/* Every window stands in the middle of the screen, like those of the escape room
+   (.eg-modal), and pops where it stands (openSheet in motion.ts).
+   --keyboard-inset is set there while the software keyboard covers the bottom of
+   the layout viewport: the window shrinks by that much and moves to the middle of
+   what is left, so every field, the button and the error stay reachable. */
+.password-dialog, .color-picker-dialog, .kuji-modal {
+  width: min(400px, calc(100% - 32px)); max-width: 100%; max-height: calc(100dvh - 32px - var(--keyboard-inset, 0px));
+  margin: auto; padding: 0; overflow: auto; border: 0; border-radius: 26px;
+  background: var(--cream); color: var(--text); box-shadow: var(--card-shadow);
+  translate: 0 calc(var(--keyboard-inset, 0px) / -2);
+}
+:is(.password-dialog, .color-picker-dialog, .kuji-modal)::backdrop { background: rgba(58, 51, 64, .28); }
 /* A closed sheet fading out (leaveSheet in motion.ts). It is no longer an open
    modal dialog, so the layer shows it and gives it back the placement the
    browser gives a modal one; :where keeps these weaker than any sheet's own
@@ -756,6 +768,20 @@ details:not(.ticket-day) > summary::after {
   height: 6px;
   border-radius: 50%;
 }
+
+/* The lights coming up on a game, or on the app it leaves (lights in motion.ts). */
+.fx-lights { position: fixed; inset: 0; z-index: 80; background: #1d1626; pointer-events: none; }
+
+/* One screen over another (src/passage.ts): the new one rises over the old, and
+   goes back down to uncover it. The page itself is never moved, only the
+   browser's pictures of it, so fixed bars stay where they are. */
+::view-transition { pointer-events: none; }
+::view-transition-image-pair(root) { isolation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+:root[data-passage="rise"]::view-transition-new(root) { animation: passage-rise 420ms var(--ease-out) both; }
+:root[data-passage="drop"]::view-transition-old(root) { z-index: 1; animation: passage-drop 260ms var(--ease-in-out) both; }
+@keyframes passage-rise { from { transform: translateY(100%); } }
+@keyframes passage-drop { to { transform: translateY(100%); } }
 
 /* While a play view covers the screen the app behind it is not drawn at all:
    its looping animations (shining tags, the blurred tab bar) would otherwise

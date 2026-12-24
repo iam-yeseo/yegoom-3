@@ -1,5 +1,5 @@
 /* 슬롯머신 (시안, 2026-12-24): one card with the three reels and the result. */
-.slot-machine { display: flex; flex-direction: column; gap: 20px; }
+.slot-machine { display: flex; flex-direction: column; gap: 17px; }
 .slot-machine .tab-card-head h2 { font-size: 20px; line-height: 28px; letter-spacing: -.4px; }
 .slot-reels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; padding: 14px 12px; border-radius: 24px; background: #fff1c9; }
 .slot-reel { --slot-cell: clamp(96px, 29vw, 128px); position: relative; min-width: 0; height: var(--slot-cell); overflow: hidden; border-radius: 18px; background: #fff; }

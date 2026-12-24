@@ -62,7 +62,6 @@ function DrawResult({ tag, name, drawsToday, busy, duplicate, onEquip, onDiscard
   return <dialog className="color-picker-dialog tag-draw-dialog" ref={dialog} aria-labelledby="tag-draw-title"
     onClose={event => { if (!event.currentTarget.open) onClose(); }}>
     <div className={`tag-draw-sheet ${gradeClass(tag.grade)}`}>
-      <span className="sheet-handle" aria-hidden="true" />
       <h2 id="tag-draw-title" className="sr-only">새 별명 태그를 뽑았어요</h2>
       <small className="tag-draw-grade">{gradeLabel(tag.grade)}</small>
       <div className="tag-draw-card" ref={chip}><NickTag tag={tag} /><strong>{name}</strong></div>
@@ -125,7 +124,6 @@ function TagSheet({ tag, name, materials, spare, busy, onWear, onEvolve, onDisca
   return <dialog className="color-picker-dialog tag-draw-dialog" ref={dialog} aria-labelledby="tag-sheet-title"
     onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div className={`tag-draw-sheet ${gradeClass(tag.grade)}`}>
-      <span className="sheet-handle" aria-hidden="true" />
       <h2 id="tag-sheet-title" className="sr-only">{gradeLabel(tag.grade)} {tag.text}</h2>
       <small className="tag-draw-grade">{gradeLabel(tag.grade)}</small>
       <div className="tag-draw-card"><NickTag tag={tag} /><strong>{name}</strong></div>
@@ -156,7 +154,6 @@ function EvolveSheet({ tag, materials, freeLeft, gold, onStart, onClose }: {
   return <dialog className="color-picker-dialog tag-draw-dialog" ref={dialog} aria-labelledby="tag-evolve-title"
     onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="tag-draw-sheet tag-evolve-sheet">
-      <span className="sheet-handle" aria-hidden="true" />
       <h2 id="tag-evolve-title">별명 태그 진화</h2>
       <div className="tag-evolve-path" aria-label={`${gradeName(tag.grade)}에서 ${gradeName(target)}으로`}>
         <span><NickTag tag={tag} /><small>{gradeName(tag.grade)}</small></span>
