@@ -172,7 +172,7 @@ function TodoCard({ data, todos, tiles, go, onClaimed }: { data: HomeData; todos
   const extra = items.length - TODO_SHOWN;
   useListMotion(list, shown.map(item => item.id).join());
   return <Section title="지금 할 일" note={items.length > 1 ? "급한 것부터" : undefined}>
-    <div className="card home-card todo-card" ref={card} aria-busy={busy}>
+    <div className="todo-card" ref={card} aria-busy={busy}>
       {items.length ? <ul className="todo-list" id="home-todo" ref={list}>{shown.map(item => <li key={item.id}>{item.row}</li>)}</ul>
         : <button type="button" className="todo-row todo-empty" onClick={() => go("/attendance")}>
           <span className="todo-open">
@@ -190,13 +190,11 @@ function TodoCard({ data, todos, tiles, go, onClaimed }: { data: HomeData; todos
 /** Names only: what each game waits for is in 지금 할 일 and in the 게임 tab. */
 function GameGrid({ title, note, more, tiles, go }: { title: string; note?: string; more?: ReactNode; tiles: GridTile[]; go: Go }) {
   return <Section title={title} note={note} more={more}>
-    <div className="card home-card">
-      <div className="home-grid">{tiles.map(tile => <GameTile key={tile.id} tile={tile} plain go={go} />)}</div>
-    </div>
+    <div className="home-grid five">{tiles.map(tile => <GameTile key={tile.id} tile={tile} plain go={go} />)}</div>
   </Section>;
 }
-/** The solo games on home; the rest are in the 게임 tab. */
-const ALONE_SHOWN = 4;
+/** The solo games on home, one line of them; the rest are in the 게임 tab. */
+const ALONE_SHOWN = 5;
 
 function settleText() {
   const days = 6 - kstParts().weekday;
@@ -204,7 +202,7 @@ function settleText() {
 }
 function RankingCard({ table, me, go }: { table: RankedPlayer<HomePlayer>[]; me: string; go: Go }) {
   const max = Math.max(table[0]?.weeklyScore ?? 0, 1);
-  return <button type="button" className="card home-card ranking-preview" onClick={() => go("/ranking")}>
+  return <button type="button" className="ranking-preview" onClick={() => go("/ranking")}>
     {table.map(player => {
       const { ink, bar } = placeOf(player.rank);
       return <span className="ranking-preview-row" key={player.username}>

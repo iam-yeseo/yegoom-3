@@ -6,8 +6,8 @@ import { GameTile, Section, TODO_NOTE, takeSoloFirst, useGames, useListMotion } 
 import type { HomeData } from "./Home";
 import "../tabs.css";
 
-/** 게임 tab: what can be played now as cards, most urgent first, then one short
- * list of the games that wait for someone else, then the solo games as icons. */
+/** 게임 tab: what can be played now, most urgent first, then a shorter list of
+ * the games that wait for someone else, then the solo games as icons. */
 export function PlayTab({ data: home, go, mystery = false }: { data: HomeData; go: (path: string) => void; mystery?: boolean }) {
   const { data, rows, together, alone, todos, closed } = useGames(home, mystery);
   const cards = useRef<HTMLDivElement>(null);
@@ -27,12 +27,12 @@ export function PlayTab({ data: home, go, mystery = false }: { data: HomeData; g
     <Section title="지금 할 수 있어요" note={ready.length ? `${ready.length}개` : undefined}>
       <div className="play-cards" ref={cards}>
         {ready.map(row => <GameRowButton key={row.path} row={row} go={go} />)}
-        {!ready.length && <p className="card play-none">{closed ? <>오늘 게임은 모두 마감했어요.<br />자정에 다시 열려요.</>
+        {!ready.length && <p className="play-none">{closed ? <>오늘 게임은 모두 마감했어요.<br />자정에 다시 열려요.</>
           : <>같이 하는 게임은 모두 다음 차례를 기다리고 있어요.<br />그동안 혼자 하기는 어때요?</>}</p>}
       </div>
     </Section>
     {waiting.length > 0 && <Section title="기다리는 중" note={`${waiting.length}개`}>
-      <div className="card waiting-list" ref={list}>
+      <div className="waiting-list" ref={list}>
         {waiting.map(row => <button type="button" className="game-row waiting-row" key={row.path} onClick={() => go(row.path)}>
           <span className="waiting-icon" style={{ background: row.image?.tint ?? art[row.icon].tint }}>
             <img src={row.image?.src ?? artSrc(row.icon)} alt="" loading="lazy" decoding="async" />
@@ -44,7 +44,7 @@ export function PlayTab({ data: home, go, mystery = false }: { data: HomeData; g
     </Section>}
     <div ref={solo}>
       <Section title="혼자 하기" note={TODO_NOTE}>
-        <div className="card home-card"><div className="home-grid">{alone.map(tile => <GameTile key={tile.id} tile={tile} go={go} />)}</div></div>
+        <div className="home-grid">{alone.map(tile => <GameTile key={tile.id} tile={tile} go={go} />)}</div>
       </Section>
     </div>
   </div>;

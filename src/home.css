@@ -160,14 +160,13 @@
   .room-rug { right: 24px; width: 146px; }
 }
 
-.home-body { display: flex; flex-direction: column; gap: 8px; padding: 4px 16px 12px; }
-.home-section { display: flex; flex-direction: column; gap: 12px; }
-.home-section-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 14px 4px 0; }
+.home-body { display: flex; flex-direction: column; gap: 10px; padding: 6px 16px 12px; }
+/* A white card with its title inside. What is in it starts right under the title
+   and brings its own room; the card leaves 16px beside it. */
+.home-section { padding: 17px 16px 9px; }
+.home-section-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
 .home-section-title h2 { font-size: 16px; font-weight: 800; line-height: 22px; letter-spacing: -.2px; }
 .home-note { margin-left: auto; color: var(--muted); font-size: 13px; text-align: right; }
-/* Home packs the same sections closer. */
-.home-body .home-section { gap: 8px; }
-.home-body .home-section-title { padding: 8px 4px 0; }
 /* 44px to press on a 22px line. */
 .home-more {
   display: flex;
@@ -214,11 +213,10 @@
 .home-expand[aria-expanded="true"] svg { transform: rotate(-90deg); }
 
 /* 지금 할 일 */
-.todo-card { padding: 9px 12px; }
-.todo-card:has(> .home-expand) { padding-bottom: 12px; }
-.todo-card .home-expand { margin-top: 7px; }
+.todo-card { padding-top: 5px; }
+.todo-card .home-expand { width: calc(100% + 8px); margin: 7px -4px 5px; }
 .todo-list { margin: 0; padding: 0; list-style: none; }
-.todo-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 7px 4px; background: none; color: inherit; text-align: left; }
+.todo-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 7px 0; background: none; color: inherit; text-align: left; }
 .todo-open { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding: 0; background: none; color: inherit; text-align: left; }
 .todo-text { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
 .todo-text strong { font-size: 14px; font-weight: 800; line-height: 20px; }
@@ -245,12 +243,11 @@
 .todo-action.green { background: #e3f6ee; color: #256f55; }
 .todo-action.done { background: #f3eee8; color: #6b6272; }
 .todo-action:disabled:not(.done) { opacity: .65; }
-.todo-empty { padding: 6px 4px; }
+.todo-empty { padding: 6px 0; }
 .todo-empty > svg { color: #766d7e; }
 
 /* 같이 하기 · 혼자 하기 */
-.home-card { padding: 13px 12px; }
-.home-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; margin: 0 -4px; }
+.home-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; margin: 3px -8px -5px; }
 .home-tile { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 11px 0; border-radius: 18px; background: none; color: inherit; text-align: center; }
 .home-tile .home-icon { width: 60px; height: 60px; margin-bottom: 8px; }
 /* What can be played now has a red line around its icon. */
@@ -258,15 +255,16 @@
 .home-tile strong { max-width: 100%; font-size: var(--fs-caption); font-weight: 800; line-height: 16px; letter-spacing: -.2px; }
 .home-tile small { max-width: 100%; margin-top: 8px; color: #6b6272; font-size: var(--fs-caption); line-height: 16px; letter-spacing: -.2px; }
 .home-tile.paused .home-icon { filter: grayscale(.7); opacity: .6; }
-/* Home: names only, in the lighter weight and closer together. */
-.home-body .home-card { padding: 9px 8px; }
-.home-body .home-grid { gap: 4px 2px; margin: 0; }
+/* Home: five in a line, names only, in the lighter weight and closer together. */
+.home-grid.five { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px 2px; margin: 9px -8px 1px; }
 .home-tile.plain { padding: 5px 0; }
-.home-tile.plain .home-icon { margin-bottom: 6px; }
-.home-tile.plain strong { font-weight: 400; }
+.home-tile.plain .home-icon { width: 52px; height: 52px; margin-bottom: 6px; border-radius: 16px; }
+/* A long name stays on its line and may reach a little past its fifth of the card. */
+.home-tile.plain strong { max-width: none; font-weight: 400; white-space: nowrap; }
 
 /* 이번 주 랭킹 */
-.home-body .ranking-preview { display: flex; flex-direction: column; width: 100%; padding: 9px 16px; color: inherit; text-align: left; }
+/* The whole card under the title can be pressed. */
+.ranking-preview { display: flex; flex-direction: column; width: calc(100% + 32px); margin: 0 -16px -9px; padding: 9px 16px; border-radius: var(--radius-card); background: none; color: inherit; text-align: left; }
 .ranking-preview-row { display: flex; align-items: center; gap: 12px; padding: 7px 0; }
 .ranking-preview-rank { flex: none; min-width: 10px; font-size: 14px; font-weight: 800; text-align: center; }
 .ranking-preview-main { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; }
@@ -281,4 +279,6 @@
   .todo-row, .todo-open { gap: 10px; }
   .todo-row .home-icon, .todo-row .avatar { width: 44px !important; height: 44px !important; }
   .todo-action { min-width: 78px; padding: 0 10px; }
+  .home-tile.plain .home-icon { width: 46px; height: 46px; border-radius: 15px; }
+  .home-tile.plain strong { letter-spacing: -.6px; }
 }

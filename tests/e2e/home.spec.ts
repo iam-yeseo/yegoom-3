@@ -44,7 +44,7 @@ test('지금 할 일 lists the closest deadline first, opens in place, and drops
 test('a red line marks the games left for today, and 전체 보기 leads to every solo game', async ({ page }) => {
   const together = section(page, '같이 하기'), alone = section(page, '혼자 하기');
   await expect(together.locator('.home-tile')).toHaveCount(10);
-  await expect(alone.locator('.home-tile strong')).toHaveText(['붕어빵', '산타 배달', '초속 0cm', '방탈출']);
+  await expect(alone.locator('.home-tile strong')).toHaveText(['붕어빵', '산타 배달', '초속 0cm', '방탈출', '캐릭터 뽑기']);
   await expect(together).toContainText('빨간 테두리는 지금 할 수 있는 게임');
   const wake = together.locator('.home-tile', { hasText: '기상시간' }), offwork = together.locator('.home-tile', { hasText: '퇴근시간' });
   await expect(wake).toHaveAccessibleName('기상시간 지금 할 수 있음');
@@ -65,6 +65,44 @@ test('a red line marks the games left for today, and 전체 보기 leads to ever
   await expect(page.getByRole('heading', { name: '지금 할 수 있어요' })).toBeInViewport();
   await expect(page.locator('html[data-passage]')).toHaveCount(0);
   expect(await page.evaluate(() => scrollY)).toBe(0);
+});
+
+test('every title is inside its white card, and the games on home stand five in a line', async ({ page }) => {
+  for (const [path, titles] of [
+    ['/#/preview', ['지금 할 일', '같이 하기', '혼자 하기', '이번 주 랭킹']],
+    ['/#/preview/games', ['지금 할 수 있어요', '기다리는 중', '혼자 하기']],
+    ['/#/preview/games/achievements', ['받을 수 있어요', '모아 보기']],
+  ] as const) {
+    await page.goto(path);
+    for (const title of titles) {
+      const card = section(page, title);
+      await expect(card).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+      const [left, top] = await card.evaluate(node => {
+        const outer = node.getBoundingClientRect(), inner = node.querySelector('h2')!.getBoundingClientRect();
+        return [inner.left - outer.left, inner.top - outer.top];
+      });
+      expect(left, title).toBeCloseTo(16, 0);
+      expect(top, title).toBeCloseTo(17, 0);
+      // One card, not cards in a card.
+      await expect(card.locator('.card')).toHaveCount(0);
+    }
+  }
+  await page.goto('/#/preview');
+  await expect(section(page, '같이 하기').locator('.home-tile')).toHaveCount(10);
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 360, 390, 560]) {
+    await page.setViewportSize({ width, height: 844 });
+    const lines = await section(page, '같이 하기').locator('.home-tile').evaluateAll(tiles => {
+      const rows = new Map<number, DOMRect[]>();
+      for (const tile of tiles) {
+        const name = tile.querySelector('strong')!.getBoundingClientRect();
+        rows.set(Math.round(name.top), [...rows.get(Math.round(name.top)) ?? [], name]);
+      }
+      return [...rows.values()].map(names => ({ count: names.length, oneLine: names.every(name => name.height < 20), apart: names.every((name, index) => !index || name.left >= names[index - 1]!.right) }));
+    });
+    expect(lines, `${width}`).toEqual([{ count: 5, oneLine: true, apart: true }, { count: 5, oneLine: true, apart: true }]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${width}`).toBe(true);
+  }
 });
 
 test('예굼탐정단 is closed: no tile leads to it and its address opens home', async ({ page }) => {

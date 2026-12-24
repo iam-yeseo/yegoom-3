@@ -232,7 +232,7 @@ export function GameRowButton({ row, go }: { row: GameRow; go: Go }) {
   const chip = useRef<HTMLSpanElement>(null);
   useOnChange(label, () => flip(chip.current));
   return (
-          <button type="button" className="card game-row" onClick={() => go(row.path)}>
+          <button type="button" className="game-row" onClick={() => go(row.path)}>
             <span className="game-row-icon" style={{ background: row.image?.tint ?? art[row.icon].tint }}>
               <img className="character" src={row.image?.src ?? artSrc(row.icon)} alt=""
                 onError={event => { const fallback = artSrc(row.icon); if (row.image && !event.currentTarget.src.endsWith(fallback)) event.currentTarget.src = fallback; }} />

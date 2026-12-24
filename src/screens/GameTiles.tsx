@@ -13,10 +13,11 @@ import "../home.css";
 /** What the tab screens are built from: a titled section, the fold button, and
  * the games as icons. Home and the 게임 tab draw the same tiles from here. */
 
+/** A white card with its title inside, at the top. */
 export function Section({ title, note, more, children }: { title: string; note?: string;
   /** A button on the title's line, in place of the note. */
   more?: ReactNode; children: ReactNode }) {
-  return <section className="home-section" aria-label={title}>
+  return <section className="card home-section" aria-label={title}>
     <div className="home-section-title">
       <h2>{title}</h2>
       {note && <span className="home-note">{note}</span>}
