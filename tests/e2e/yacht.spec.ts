@@ -239,7 +239,10 @@ test('a written 0 and a 0 still to take are told apart, and the picked cell stay
   await page.getByRole('button', { name: '취소', exact: true }).press('Enter');
   await expect(confirm(page)).toHaveCount(0);
   await expect(taken).toBeFocused();
-  await expect(taken).toHaveCSS('outline', '3px solid rgb(117, 86, 196)');
+  // Browsers put the parts of the shorthand in different orders.
+  await expect(taken).toHaveCSS('outline-width', '3px');
+  await expect(taken).toHaveCSS('outline-style', 'solid');
+  await expect(taken).toHaveCSS('outline-color', 'rgb(117, 86, 196)');
   await expect(taken).not.toHaveCSS('box-shadow', mark);
   await taken.press('Enter');
   await expect(taken).toHaveCSS('box-shadow', mark);

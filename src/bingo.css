@@ -162,11 +162,11 @@ button.bingo-cell { touch-action: manipulation; transition: background-color var
   .bingo-page .tab-card:has(> .bingo-board) { padding-top: 13px; }
   .tab-card-head + .bingo-board { margin-top: 12px; }
 }
-/* 320 x 640 with the smallest board: the last few pixels, for a friend who is also shielded. */
-@media (max-width: 359px) and (max-height: 756px) {
-  .bingo-table.tab-card { padding-block: 8px 10px; }
+/* A shielded friend takes a second line in the row of players on any phone: these pixels pay for it. */
+@media (max-width: 599px) and (max-height: 756px) {
+  .bingo-table.tab-card { padding-block: 8px 9px; }
   .bingo-seats li { padding-block: 4px; }
-  .bingo-turn { margin-top: 5px; font-size: 13px; line-height: 18px; }
+  .bingo-turn { margin-top: 4px; font-size: 13px; line-height: 18px; }
   .bingo-page .tab-card:has(> .bingo-board) { padding-top: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .bingo-making-bar i, button.bingo-cell { transition: none; } }

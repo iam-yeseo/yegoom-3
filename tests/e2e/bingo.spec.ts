@@ -103,14 +103,19 @@ async function expectSquare(board: Locator, size: string) {
 }
 
 /** On the reader's turn, before any scrolling: the whole board is at least 16px over the bar, also when the
- * line above it takes two rows to say what a friend crossed off. */
+ * line above it takes two rows to say what a friend crossed off, and with every player shielded. */
 async function expectClear(page: Page) {
-  for (const [width, height] of [[320, 640], [360, 640], [375, 667], [390, 844], [1280, 850]]) {
+  for (const [width, height] of [[320, 640], [360, 640], [375, 667], [390, 700], [390, 844], [1280, 850]]) {
     await page.setViewportSize({ width: width!, height: height! });
     const { clear, note } = await page.evaluate(() => {
       window.scrollTo(0, 0);
+      // The friends attack at random, and a shield may take a second line beside a name.
+      const shields = [...document.querySelectorAll('.bingo-seats small')].filter(line => !line.textContent!.includes('보호 중'))
+        .map(line => line.appendChild(Object.assign(document.createElement('span'), { textContent: ' · 보호 중' })));
       const top = document.querySelector('body > .bottom-bar')!.getBoundingClientRect().top;
-      return { clear: top - document.querySelector('.bingo-board')!.getBoundingClientRect().bottom, note: document.querySelector('.bingo-turn')!.textContent };
+      const clear = top - document.querySelector('.bingo-board')!.getBoundingClientRect().bottom;
+      shields.forEach(shield => shield.remove());
+      return { clear, note: document.querySelector('.bingo-turn')!.textContent };
     });
     expect(clear, `${width}×${height}: ${note}`).toBeGreaterThanOrEqual(16);
   }
