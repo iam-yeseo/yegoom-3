@@ -77,14 +77,19 @@ test('every title is inside its white card, and the games on home stand five in 
     for (const title of titles) {
       const card = section(page, title);
       await expect(card).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-      const outer = (await card.boundingBox())!, inner = (await card.getByRole('heading', { name: title, exact: true }).boundingBox())!;
-      expect(inner.x - outer.x, title).toBeCloseTo(16, 0);
-      expect(inner.y - outer.y, title).toBeCloseTo(17, 0);
+      const [left, top] = await card.evaluate(node => {
+        const outer = node.getBoundingClientRect(), inner = node.querySelector('h2')!.getBoundingClientRect();
+        return [inner.left - outer.left, inner.top - outer.top];
+      });
+      expect(left, title).toBeCloseTo(16, 0);
+      expect(top, title).toBeCloseTo(17, 0);
       // One card, not cards in a card.
       await expect(card.locator('.card')).toHaveCount(0);
     }
   }
   await page.goto('/#/preview');
+  await expect(section(page, '같이 하기').locator('.home-tile')).toHaveCount(10);
+  await page.evaluate(() => document.fonts.ready);
   for (const width of [320, 360, 390, 560]) {
     await page.setViewportSize({ width, height: 844 });
     const lines = await section(page, '같이 하기').locator('.home-tile').evaluateAll(tiles => {
