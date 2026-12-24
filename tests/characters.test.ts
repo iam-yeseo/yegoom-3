@@ -46,8 +46,8 @@ describe('character image files', () => {
     expect(webp.readUIntLE(27, 3) + 1).toBe(256);
   });
 
-  it('contains only the eight stills, their small copies and forty sprite strips', async () => {
-    expect(artKeys).toHaveLength(8);
+  it('contains only the twelve stills, their small copies and sixty sprite strips', async () => {
+    expect(artKeys).toHaveLength(12);
     expect(charStates).toHaveLength(5);
     expect((await readdir(directory)).sort()).toEqual([...stills, 'small', 'sprites'].sort());
     expect((await readdir(join(directory, 'small'))).sort()).toEqual([...smalls].sort());

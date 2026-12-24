@@ -14,10 +14,13 @@ import { advanceNoticeOffset, hasSeenLotto, lottoSeenKey, markLottoSeen, nextKst
 import { coinFly, toast, useCountUp, useOnChange } from "../motion";
 import { rankSummary, standings, type RankedPlayer, type RankingPlayer } from "../ranking";
 import { kstParts } from "../sample";
+import { SHOP_ART } from "../shop-art";
 import type { GameRow } from "./GameLists";
 import { ExpandButton, GameTile, Section, TileIcon, useExpanded, useGames, useListMotion, type GridTile } from "./GameTiles";
 import { NOTICES_PATH } from "./notices-path";
 import "../home-shop.css";
+
+const LOTTO_TILE = { path: "/shop/lotto", icon: "bread", image: SHOP_ART.lotto } as const;
 
 export type HomePlayer = RankingPlayer;
 export interface HomeData {
@@ -145,7 +148,7 @@ function TodoCard({ data, todos, tiles, go, onClaimed }: { data: HomeData; todos
   </div> });
   if (gift.available && !busy) items.push({ id: "gift", row: <div className="todo-row">
     <span className="todo-open">
-      <span className="home-icon lotto-icon" aria-hidden="true"><i>7</i><i>12</i><i>21</i></span>
+      <TileIcon tile={LOTTO_TILE} />
       <TodoText name="런칭 선물" sub={`로또·스피또 이용권 ${LAUNCH_GIFT.lottoTickets}장씩`} />
     </span>
     <button type="button" className="todo-action yellow" onClick={gift.openGift}>선물 받기</button>
@@ -155,7 +158,7 @@ function TodoCard({ data, todos, tiles, go, onClaimed }: { data: HomeData; todos
       <span className="todo-open">{icon}{text}</span>
       <span className={`todo-action ${tone}`}>{action}</span>
     </button> });
-  if (lotto) items.push(row("lotto", <span className="home-icon lotto-icon" aria-hidden="true"><i>7</i><i>12</i><i>21</i></span>,
+  if (lotto) items.push(row("lotto", <TileIcon tile={LOTTO_TILE} />,
     <TodoText name="데일리 로또" sub={`오늘 산 ${lotto.tickets}장 추첨 완료`} />, "결과 보기", "yellow",
     () => { markLottoSeen(data.userId, lotto.drawDate); go("/shop/lotto"); }));
   // Only the one that closes first gets the strong button.

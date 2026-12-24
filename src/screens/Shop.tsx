@@ -10,6 +10,7 @@ import { usePurchaseConfirm } from "../components/PurchaseConfirm";
 import { ScratchTicket } from "../components/ScratchTicket";
 import { anim, confetti, reduced, shake, toast, tween, useCountUp } from "../motion";
 import { ticketCount, useShop } from "../shop";
+import { SHOP_ART } from "../shop-art";
 import { formatDate, formatTime } from "../format";
 import { ExpandButton, useExpanded } from "./GameTiles";
 import "../tabs.css";
@@ -69,12 +70,6 @@ const ITEMS = [
   { kind: "slot", title: "슬롯머신", unit: "1회", price: SLOT_RULES.price, desc: "카지노 가는 게 죄책감이 든다면 예굼방 아케이드에서." },
   { kind: "tag", title: "별명 태그", unit: "1회", price: NICKNAME_TAG_RULES.price, desc: "나를 가장 잘 나타내는 그 한 단어를 바로 내 이름 옆에 달아 보세요." },
 ] as const;
-const itemIcons = {
-  lotto: <span className="shop-icon shop-icon-lotto" aria-hidden="true"><i /><i /><i /></span>,
-  speetto: <span className="shop-icon shop-icon-speetto" aria-hidden="true"><i><b /></i></span>,
-  slot: <span className="shop-icon shop-icon-slot" aria-hidden="true"><i /><i /><i /></span>,
-  tag: <span className="shop-icon shop-icon-tag" aria-hidden="true"><i /></span>,
-};
 /** How many of today's free uses are left on the shelf, before anything else. */
 function FreeToday() {
   const shop = useShop();
@@ -95,7 +90,7 @@ function ShopCards({ go }: { go: (path: string) => void }) {
       const held = shop.canPurchase && !paused ? ticketCount(kind, shop) : 0;
       const free = shop.free?.[kind] ?? 0;
       return <button type="button" key={kind} className={`card shop-item${paused ? " paused" : ""}`} onClick={() => go(`/shop/${kind}`)}>
-        {itemIcons[kind]}
+        <span className="shop-icon" style={{ background: SHOP_ART[kind].tint }}><img src={SHOP_ART[kind].src} alt="" width={50} height={50} decoding="async" /></span>
         <span className="shop-item-text"><strong>{title}</strong><span>{desc}</span></span>
         <span className="shop-item-meta">
           {paused ? <span className="tab-chip grey">잠시 쉬는 중이에요</span> : shop.canPurchase && <>

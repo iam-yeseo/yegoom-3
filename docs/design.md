@@ -108,11 +108,13 @@
 
 ## 캐릭터 그림
 
-캐릭터 8종은 사용자가 완성한 투명 RGBA 아트다. 원본은 Google Drive의 [YEGOOM 3/characterImg](https://drive.google.com/drive/folders/1PTne7e8qwR8GlWlDRXyHTMHcZ_MDo71O)에 읽기 전용으로 보관한다. 캐릭터마다 `idle`, `happy`, `sleepy`, `greet`, `jump` 시트가 하나씩 있으며, 각 시트는 1536×1024px, 3열×2행의 512×512px 칸 6개로 구성된다. 프레임 순서는 좌→우, 위→아래이며 발 기준선은 칸 안의 y=470이다. 공중 프레임과 포즈별 차이를 포함해 원본 위치를 그대로 유지한다.
+캐릭터는 12종이다. 처음 8종은 사용자가 완성한 투명 RGBA 아트고, 뒤의 4종은 아래에 따로 적었다. 8종의 원본은 Google Drive의 [YEGOOM 3/characterImg](https://drive.google.com/drive/folders/1PTne7e8qwR8GlWlDRXyHTMHcZ_MDo71O)에 읽기 전용으로 보관한다. 캐릭터마다 `idle`, `happy`, `sleepy`, `greet`, `jump` 시트가 하나씩 있으며, 각 시트는 1536×1024px, 3열×2행의 512×512px 칸 6개로 구성된다. 프레임 순서는 좌→우, 위→아래이며 발 기준선은 칸 안의 y=470이다. 공중 프레임과 포즈별 차이를 포함해 원본 위치를 그대로 유지한다.
 
-`scripts/prepare-characters.py`는 칸을 자르고 이어 붙이거나 포맷을 변환할 뿐, 앱에 쓰는 프레임을 리샘플하거나 이동·보정하지 않는다. `idle`의 f0을 그대로 저장한 512px RGBA PNG 8장을 `public/characters/<key>.png`에, 6프레임을 가로로 이어 붙인 3072×512px WebP 40장을 `public/characters/sprites/<key>-<state>.webp`에 둔다. WebP는 RGB quality 85와 무손실 alpha를 사용한다. 키·캐릭터 이름·tint는 유지한다. 분리한 프레임, 미리보기 GIF, 검사 시트와 `manifest.csv`는 [characterImg_web](https://drive.google.com/drive/folders/1mtBQMxxZqBEpQ2uk532ZtcuBg98o8FER)에 보관한다.
+`scripts/prepare-characters.py`는 칸을 자르고 이어 붙이거나 포맷을 변환할 뿐, 앱에 쓰는 프레임을 리샘플하거나 이동·보정하지 않는다. `idle`의 f0을 그대로 저장한 512px RGBA PNG를 `public/characters/<key>.png`에, 6프레임을 가로로 이어 붙인 3072×512px WebP 5장을 `public/characters/sprites/<key>-<state>.webp`에 둔다. WebP는 RGB quality 85와 무손실 alpha를 사용한다. 키·캐릭터 이름·tint는 유지한다. 분리한 프레임, 미리보기 GIF, 검사 시트와 `manifest.csv`는 [characterImg_web](https://drive.google.com/drive/folders/1mtBQMxxZqBEpQ2uk532ZtcuBg98o8FER)에 보관한다.
 
-작게 쓰는 정지 그림은 따로 둔다. `scripts/prepare-character-thumbs.py`가 512px PNG 8장을 256px WebP로 줄여 `public/characters/small/<key>.webp`에 넣는다(8장 합계 약 1,169KB → 67KB). 원본 PNG를 바꾸면 이 스크립트도 다시 돌린다. `artSrc`가 작은 그림을, `largeArtSrc`가 원본 PNG를 가리킨다. `Character`는 `large`를 켰을 때, `Avatar`는 80px보다 클 때 원본을 쓴다.
+2026년 12월에 더한 4종(`sheep` 몽실, `frog` 개굴, `hedgehog` 베리, `chick` 삐약)은 [캐릭터 그림 프롬프트](character-image-prompts.md)로 만든 그림 두 장(정지 그림, 동작 그림)에서 `scripts/build-character-sprites.py`가 정지 그림과 20장의 WebP를 만든다. 칸 크기, 발 위치(칸 안의 y=472), 6프레임 구성과 저장 방식은 처음 8종과 같다. 눈 깜빡임·졸린 눈·웃는 눈은 정지 그림 위에 그려서 몸이 떨리지 않고, 손 흔들기·만세·점프만 동작 그림을 쓴다. 동작 그림의 색은 정지 그림에 맞춘다. 캐릭터를 더하면 `shared/characters.ts`와 함께 `users.character`의 CHECK 조건도 마이그레이션으로 넓혀야 한다.
+
+작게 쓰는 정지 그림은 따로 둔다. `scripts/prepare-character-thumbs.py`가 512px PNG를 256px WebP로 줄여 `public/characters/small/<key>.webp`에 넣는다(12장 합계 약 1,749KB → 99KB). 원본 PNG를 바꾸면 이 스크립트도 다시 돌린다. `artSrc`가 작은 그림을, `largeArtSrc`가 원본 PNG를 가리킨다. `Character`는 `large`를 켰을 때, `Avatar`는 80px보다 클 때 원본을 쓴다.
 
 `src/components/UI.tsx`의 `CharacterSprite`는 `background-position-x`를 `steps(6, jump-none)`으로 옮겨 6프레임을 같은 시간씩 표시한다. 재생 설정은 한 곳에 모은다.
 
@@ -166,4 +168,4 @@ Claude Design `Yegoom Stock and Shop`의 3i·3j·3k와 `Yegoom Ranking and Me`�
 - 슬롯머신: 흰 카드(radius 32px) 안에 전구 9개, `예굼 슬롯` 제목과 `7 · 7 · 7 = +2,000G` 칩, 크림색 릴 상자와 오른쪽 레버, 상태별 색이 바뀌는 결과 줄을 둔다. 과일 SVG도 같은 톤으로 바꿨다. 화면 바탕은 노랑에서 크림으로 이어진다.
 - 별명 태그 뽑기: 라벤더 바탕, 등급별 색 칸, 결과 시트는 등급 칩 → 태그+닉네임 카드 → 가격·횟수 → `닫기`·`지금 달기` 순서다.
 - 내 별명 태그: 크림 칩에 등급 글자를 붙이고, 단 태그는 코랄 테두리와 `단 태그`로 표시한다. 아래에 `별명 떼기`·`상점에서 뽑기`를 나란히 둔다.
-- 상점 타일의 슬롯머신·별명 태그 아이콘은 테두리 없는 작은 릴·태그 그림이다.
+- 상점 아이콘 네 개(데일리 로또·스피또·슬롯머신·별명 태그)는 얼굴이 있는 클레이 그림이다. 그림과 바탕색의 짝은 `src/shop-art.ts`에 있고, 홈의 지금 할 일과 알림 목록도 같은 그림을 쓴다([그림 프롬프트](shop-image-prompts.md)).

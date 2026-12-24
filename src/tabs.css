@@ -120,22 +120,7 @@
 @media (max-width: 350px) { .shop-item-meta b { font-size: 13px; } }
 .shop-item.paused .shop-icon { filter: grayscale(.7); opacity: .6; }
 .shop-icon { position: relative; display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 18px; }
-.shop-icon-lotto { background: #e3f1fc; }
-.shop-icon-lotto i { position: absolute; border-radius: 50%; }
-.shop-icon-lotto i:nth-child(1) { top: 10px; left: 10px; width: 21px; height: 21px; background: #ffd866; }
-.shop-icon-lotto i:nth-child(2) { top: 19px; right: 10px; width: 19px; height: 19px; background: #f47c66; }
-.shop-icon-lotto i:nth-child(3) { bottom: 10px; left: 16px; width: 18px; height: 18px; background: #b9a3f0; }
-.shop-icon-speetto { background: #ffe6df; }
-.shop-icon-speetto i { display: flex; align-items: center; width: 39px; height: 25px; padding: 0 3px; border-radius: 7px; background: #fff; }
-.shop-icon-speetto b { flex: 1; height: 11px; border-radius: 6px; background: linear-gradient(90deg, #d9d3dc 0 62%, #ffd866 62%); }
-.shop-icon-slot { gap: 3px; background: #fff4cc; }
-.shop-icon-slot i { display: flex; align-items: center; justify-content: center; width: 12px; height: 28px; border-radius: 5px; background: #fff; }
-.shop-icon-slot i::after { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #f47c66; }
-.shop-icon-slot i:nth-child(2)::after { background: #ffd866; }
-.shop-icon-slot i:nth-child(3)::after { background: #b9a3f0; }
-.shop-icon-tag { background: #eee8fc; }
-.shop-icon-tag i { display: flex; align-items: center; justify-content: center; width: 42px; height: 18px; border-radius: 9px; background: linear-gradient(90deg, #ffd3e6, #fff0b8, #cdf3e2, #e6d6ff); }
-.shop-icon-tag i::after { content: ""; width: 26px; height: 4px; border-radius: 2px; background: #6a4fb8; }
+.shop-icon img { display: block; width: 50px; height: 50px; }
 
 /* 내 정보: the top takes the colour of the character worn. */
 @property --tint { syntax: "<color>"; inherits: true; initial-value: #eee8fc; }
