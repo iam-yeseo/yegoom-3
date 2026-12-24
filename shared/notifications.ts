@@ -19,6 +19,7 @@ import { subjectParticle } from './stock-news-templates';
 import { ACHIEVEMENT_BY_KEY, ACHIEVEMENTS_PATH } from './achievements';
 import { VAULT_RULES } from './balance';
 import { vaultClosingTime } from './vault';
+import { quizPeople, quizTime } from './quiz';
 
 export type NotificationKind = 'lotto' | 'speetto' | 'rank' | 'game' | 'stock' | 'admin' | 'achievement';
 
@@ -33,6 +34,9 @@ export type NotificationPayload =
   | { kind: 'toilet'; half: 'am' | 'pm'; points: number }
   | { kind: 'vault'; event: 'open'; roundId: string; total: number; carry: number; carries: number; closesAt: string }
   | { kind: 'vault'; event: 'result'; roundId: string }
+  | { kind: 'quiz'; event: 'open'; roundId: string; total: number; carry: number; score: number; closesAt: string }
+  /** answer: the right option, 1–5. gold: the reader's share, 0 when wrong or late. */
+  | { kind: 'quiz'; event: 'result'; roundId: string; answer: number; winners: number; total: number; gold: number }
   | { kind: 'stock'; event: 'delisted' | 'whale'; ticker: string; name: string; detail: string }
   | { kind: 'admin'; title: string; body: string }
   /** Titles may change. The gold amount belongs to the original unlock. */
@@ -114,6 +118,15 @@ export function notificationText(notification: AppNotification, name: (userId: s
       return { title: '금고 털이범을 모집해요!', body: `금고에 ${gold(payload.total)}가 들어 있어요. ${closes}까지 몰래 골라 주세요.`,
         link: '#/play/vault', emoji: '💰' };
     }
+    case 'quiz': {
+      if (payload.event === 'open') return { title: `벼락퀴즈가 열렸어요! 상금 ${gold(payload.total)}`,
+        body: `${payload.carry ? `지난 문제의 ${gold(payload.carry)}까지 얹혔어요. ` : ''}${quizTime(payload.closesAt)}까지, 풀 시간은 30초!`, link: '#/play/quiz', emoji: '⚡' };
+      const link = `#/play/quiz/${payload.roundId}`;
+      if (payload.gold) return { title: `벼락퀴즈 정답! ${gold(payload.gold)}를 받았어요`,
+        body: payload.winners === 1 ? '혼자 맞혀서 상금을 통째로 가져왔어요.' : `${quizPeople(payload.winners)}이 ${gold(payload.total)}를 나눴어요.`, link, emoji: '⚡' };
+      return { title: '벼락퀴즈 결과가 나왔어요', body: `정답은 ${payload.answer}번이에요. ${payload.winners ? '해설도 확인해 보세요.'
+        : `아무도 못 맞혀서 ${gold(payload.total)}가 다음 문제로 넘어갔어요.`}`, link, emoji: '⚡' };
+    }
     case 'stock':
       return payload.event === 'delisted'
         ? { title: `${payload.name}${subjectParticle(payload.name)} 상장폐지됐어요`, body: payload.detail, link: '#/stock', emoji: '📉' }
@@ -133,10 +146,10 @@ export function notificationText(notification: AppNotification, name: (userId: s
 }
 
 /** Only news worth interrupting someone for pops up: a prize another player
- * just won, a vault opening or result, an administrator's notice and my own newly achieved challenge.
+ * just won, a vault or quiz opening or result, an administrator's notice and my own newly achieved challenge.
  * Everything else — a revealed answer, a market event, a reward or a turn that
  * is already mine — waits in the centre behind the bell. */
-const TOAST_KINDS: ReadonlySet<NotificationPayload['kind']> = new Set(['lotto', 'speetto', 'admin', 'achievement', 'vault']);
+const TOAST_KINDS: ReadonlySet<NotificationPayload['kind']> = new Set(['lotto', 'speetto', 'admin', 'achievement', 'vault', 'quiz']);
 export function isToastWorthy(notification: AppNotification, viewerId: string, serverNow: number): boolean {
   const age = serverNow - Date.parse(notification.createdAt);
   const kind = notification.payload.kind;

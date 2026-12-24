@@ -477,7 +477,7 @@ export function Toolbar({
   gold,
   right,
 }: {
-  title: string;
+  title: ReactNode;
   onBack: () => void;
   gold?: number;
   right?: ReactNode;

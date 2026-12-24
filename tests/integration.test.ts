@@ -78,8 +78,11 @@ const luckPhotoPath = (date: string, version: number) => `/api/games/luck/rounds
  * 금고 털기 row reads today's two rounds,
  * the reader's two choices and the latest settled and scheduled keys. The
  * operator's switches are one statement over at most one row per game.
- * Yacht reuses the roster and switches, reading one state row by key. */
-const STOCK_HOME = { prepares: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, queries: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, bindingCalls: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, rowsRead: 12 + 2 + 12 + 2 + 4 + 14 + 6 + 2 + 6 + 14 + 1, rowsWritten: 0 } as const;
+ * Yacht reuses the roster and switches, reading one state row by key.
+ * The 벼락퀴즈대회 row reads the open round with its question and the reader's
+ * entry, today's rounds and the last result (one statement; two probes when
+ * no round was ever drawn). */
+const STOCK_HOME = { prepares: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, queries: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, bindingCalls: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, rowsRead: 12 + 2 + 12 + 2 + 4 + 14 + 6 + 2 + 6 + 14 + 1 + 2, rowsWritten: 0 } as const;
 const stockAllowance = (route: string, field: keyof typeof STOCK_HOME) => route.includes('bootstrap') ? STOCK_HOME[field] : 0;
 /** Every successful player write is followed by the achievement check of that
  * write's activity: one batch that reads the player and the rows they already

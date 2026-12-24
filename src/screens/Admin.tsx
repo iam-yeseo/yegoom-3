@@ -453,7 +453,7 @@ export function AdminGames({ view, go, mystery, state, loading, error, onReload,
   mystery: boolean;
 }) {
   const displayNameOf = useDisplayNameLookup();
-  const today = gameRows(view.games, view.username, view.catchmind, view.kuji, displayNameOf, view.bingo, view.toilet, view.vault, view.gamesOff, view.yacht);
+  const today = gameRows(view.games, view.username, view.catchmind, view.kuji, displayNameOf, view.bingo, view.toilet, view.vault, view.gamesOff, view.yacht, view.quiz);
   const solo = useSoloRows({ claw: view.claw, freethrow: view.freethrow, santa: view.santa, subway: view.subway, arcade: view.arcade, mystery, gamesOff: view.gamesOff });
   const control = useSwitches(state?.switches, actions.onSaveSwitch);
   const idOf = (path: string | undefined) => path?.replace(/^\/(?:play|game)\//, "") ?? "";

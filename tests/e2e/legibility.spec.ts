@@ -4,7 +4,7 @@ import { begin } from './mystery-steps';
 // Text that stands out from what is behind it, controls a thumb can hit and nothing written under 12px, on every screen of the preview.
 const SCREENS = ['', '/games', '/games/achievements', '/ranking', '/shop', '/profile', '/attendance', '/notifications', '/notifications/notices', '/stock', '/stock/news', '/stock/YKHX',
   '/shop/lotto', '/shop/speetto', '/shop/slot', '/shop/tag', '/shop/tag/inventory', '/game/wake', '/game/offwork', '/game/luck', '/play/bingo', '/play/yacht', '/play/yacht-single',
-  '/play/vault', '/play/vault/2026-10-30:1', '/play/toilet', '/play/kuji', '/play/catchmind', '/play/catchmind/gallery', '/play/claw', '/play/freethrow', '/play/santa', '/play/subway',
+  '/play/vault', '/play/vault/2026-10-30:1', '/play/quiz', '/play/quiz/2026-12-23:1320', '/play/toilet', '/play/kuji', '/play/catchmind', '/play/catchmind/gallery', '/play/claw', '/play/freethrow', '/play/santa', '/play/subway',
   '/play/curling', '/play/penalty', '/play/mystery', '/play/escape', '/play/bungeo'];
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });

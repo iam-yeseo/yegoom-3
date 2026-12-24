@@ -12,7 +12,7 @@ import { NOTICES_PATH } from "./notices-path";
 import "../notifications.css";
 
 const GAME_ART: Record<string, ArtKey> = { wake: "moon", offwork: "manta", luck: "monkey", catchmind: "bread" };
-const TILES: Record<string, string> = { bingo: "/bingo/tile.webp", "bingo-lead": "/bingo/tile.webp", toilet: "/toilet/tile.webp", yacht: "/yacht/tile.webp", vault: "/vault/tile.webp" };
+const TILES: Record<string, string> = { bingo: "/bingo/tile.webp", "bingo-lead": "/bingo/tile.webp", toilet: "/toilet/tile.webp", yacht: "/yacht/tile.webp", vault: "/vault/tile.webp", quiz: "/quiz/tile.webp" };
 /** What it is about, as a small round picture. */
 function RowIcon({ payload }: { payload: NotificationPayload }) {
   if (payload.kind === "lotto") return <span className="notification-icon lotto" aria-hidden="true"><i /><i /><i /></span>;

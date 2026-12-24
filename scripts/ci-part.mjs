@@ -26,7 +26,7 @@ const SECONDS = {
   'escape-season': 240, 'escape-server': 140, app: 125, 'mystery-season3': 120, 'mystery-season': 120, mystery: 115,
   'escape-basement': 95, 'escape-clearing': 95, freethrow: 80, yacht: 75, 'claw-pr5': 70, 'launch-b': 55, subway: 55,
   'attendance-catchmind': 55, 'stalled-refresh': 55, 'catchmind-play-window': 45, 'password-change': 45, 'mystery-server': 40,
-  'stock-closing-news': 30, 'yacht-single': 30, 'shop-close-receipt': 30, 'vault-server': 25, 'drawing-performance': 20,
+  'stock-closing-news': 30, 'yacht-single': 30, 'shop-close-receipt': 30, 'vault-server': 25, 'quiz-server': 25, 'drawing-performance': 20,
 };
 const SECONDS_PER_TEST = 5;
 function specs(total) {

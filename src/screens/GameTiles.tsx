@@ -108,7 +108,7 @@ export function useGames(data: HomeData, mystery: boolean) {
   // After 23:50 nothing can be played, so no game is waiting for anyone.
   const todos = closed ? [] : gameTodos(data, nameOf, now);
   const waiting = new Set(todos.map(todo => todo.id));
-  const rows = gameRows(data.games, data.username, data.catchmind, data.kuji, nameOf, data.bingo, data.toilet, data.vault, data.gamesOff, data.yacht);
+  const rows = gameRows(data.games, data.username, data.catchmind, data.kuji, nameOf, data.bingo, data.toilet, data.vault, data.gamesOff, data.yacht, data.quiz);
   const together = rows.map((tile): GridTile => {
     const id = gameIdOf(tile.path);
     const status = togetherStatus(id, data, nameOf, { evening, closed });
