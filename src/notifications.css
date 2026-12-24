@@ -11,14 +11,8 @@
 .notification-icon img { width: 88%; height: 88%; object-fit: contain; }
 .notification-icon.tile { background: #f3eee8; }
 .notification-icon.tile img { width: 100%; height: 100%; object-fit: cover; }
-.notification-icon.lotto { background: #e3f1fc; }
-.notification-icon.lotto i { position: absolute; border-radius: 50%; }
-.notification-icon.lotto i:nth-child(1) { top: 9px; left: 8px; width: 15px; height: 15px; background: #ffd866; }
-.notification-icon.lotto i:nth-child(2) { top: 15px; right: 7px; width: 14px; height: 14px; background: #f47c66; }
-.notification-icon.lotto i:nth-child(3) { bottom: 7px; left: 13px; width: 12px; height: 12px; background: #b9a3f0; }
-.notification-icon.speetto { background: #ffe6df; }
-.notification-icon.speetto i { display: flex; align-items: center; width: 28px; height: 18px; padding: 0 3px; border-radius: 6px; background: #fff; }
-.notification-icon.speetto b { flex: 1; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #d9d3dc 0 62%, #ffd866 62%); }
+/* Wide pictures: smaller, so the round edge does not cut their corners. */
+.notification-icon.shop img { width: 80%; height: 80%; }
 .notification-icon.stock { background: #e3f6ee; }
 .notification-icon.stock svg { width: 22px; height: 17px; }
 .notification-text { display: flex; flex: 1; flex-direction: column; gap: 5px; min-width: 0; word-break: keep-all; }

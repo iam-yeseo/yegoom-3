@@ -270,45 +270,6 @@
   font-weight: 800;
   letter-spacing: -0.2px;
 }
-.lotto-icon {
-  width: 48px;
-  height: 48px;
-  flex: none;
-  border-radius: 16px;
-  position: relative;
-}
-.lotto-icon {
-  background: #e3f1fc;
-}
-.lotto-icon i {
-  position: absolute;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  font-style: normal;
-  font-size: 10px;
-  font-weight: 800;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-}
-.lotto-icon i:nth-child(1) {
-  left: 6px;
-  top: 7px;
-  background: #ffd866;
-  color: #7a5a00;
-}
-.lotto-icon i:nth-child(2) {
-  right: 6px;
-  top: 12px;
-  background: #ff8e7a;
-}
-.lotto-icon i:nth-child(3) {
-  left: 14px;
-  bottom: 5px;
-  background: #b9a3f0;
-}
 .bar {
   height: 6px;
   border-radius: 3px;

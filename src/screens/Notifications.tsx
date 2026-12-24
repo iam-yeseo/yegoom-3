@@ -6,6 +6,7 @@ import { api } from "../api";
 import { useServerOffset } from "../clock";
 import { formatAgo, formatDay } from "../format";
 import { previewNotifications } from "../notifications-preview";
+import { SHOP_ART } from "../shop-art";
 import { StockMark } from "./GameLists";
 import { ExpandButton, useExpanded } from "./GameTiles";
 import { NOTICES_PATH } from "./notices-path";
@@ -15,8 +16,10 @@ const GAME_ART: Record<string, ArtKey> = { wake: "moon", offwork: "manta", luck:
 const TILES: Record<string, string> = { bingo: "/bingo/tile.webp", "bingo-lead": "/bingo/tile.webp", toilet: "/toilet/tile.webp", yacht: "/yacht/tile.webp", vault: "/vault/tile.webp", quiz: "/quiz/tile.webp" };
 /** What it is about, as a small round picture. */
 function RowIcon({ payload }: { payload: NotificationPayload }) {
-  if (payload.kind === "lotto") return <span className="notification-icon lotto" aria-hidden="true"><i /><i /><i /></span>;
-  if (payload.kind === "speetto") return <span className="notification-icon speetto" aria-hidden="true"><i><b /></i></span>;
+  if (payload.kind === "lotto" || payload.kind === "speetto") {
+    const { src, tint } = SHOP_ART[payload.kind];
+    return <span className="notification-icon shop" style={{ background: tint }} aria-hidden="true"><img src={src} alt="" /></span>;
+  }
   if (payload.kind === "stock") return <span className="notification-icon stock" aria-hidden="true"><StockMark open /></span>;
   const tile = TILES["game" in payload ? payload.game : payload.kind];
   if (tile) return <span className="notification-icon tile" aria-hidden="true"><img src={tile} alt="" /></span>;
