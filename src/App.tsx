@@ -1410,7 +1410,7 @@ export default function App() {
         )}
         <NotificationToast notifications={data?.notifications.recent ?? []} userId={data?.user.id ?? null} preview={demo} go={go}
           serverTime={new Date(Date.now() + (demo ? 0 : serverClockOffset.current)).toISOString()} />
-        <div className="screen" ref={screenRef}>
+        <div className="screen" ref={screenRef} data-route={route}>
           <ScreenLoadBoundary route={route} online={online} onHome={home}>
             <Suspense fallback={<Skeleton />}><Arrival path={path} passage={passage} screen={screenRef}>{content}</Arrival></Suspense>
           </ScreenLoadBoundary>

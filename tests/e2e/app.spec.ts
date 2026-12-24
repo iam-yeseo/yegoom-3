@@ -47,6 +47,8 @@ test('mobile and desktop previews render all game screens without errors or over
     for (const route of ['/preview','/preview/games','/preview/ranking','/preview/attendance','/preview/profile','/preview/game/wake','/preview/game/luck','/preview/game/offwork','/preview/play/catchmind','/preview/play/kuji','/preview/play/claw','/preview/stock','/preview/stock/YEGM','/preview/stock/EEVA','/preview/stock/news','/preview/shop','/preview/shop/lotto','/preview/shop/speetto','/preview/shop/slot']) {
       await page.goto(`/#${route}`);
       await expect(page.locator('main')).toBeVisible();
+      // The address changes first: until the next screen is drawn, the last one is still there to be measured.
+      await expect(page.locator('.screen')).toHaveAttribute('data-route', route);
       // Screens load on demand: check the screen itself, not its loading placeholder.
       await expect(page.locator('.skeleton-page')).toHaveCount(0);
       await expect(page.locator('main')).not.toContainText('NaN');
