@@ -11,7 +11,7 @@
      the page's own button bar (--bottom-bar, measured by BottomBar.tsx). */
   --bar-inset: env(safe-area-inset-top);
   --bar-top: calc(var(--bar-inset) + clamp(10px, var(--bar-inset), 26px));
-  --tabbar-height: 58px;
+  --tabbar-height: 62px;
   --tabbar-bottom: max(14px, calc(env(safe-area-inset-bottom) - 18px));
   --dur-press: 120ms;
   --dur-s: 200ms;

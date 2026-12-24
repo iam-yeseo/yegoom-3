@@ -74,7 +74,7 @@ test('the tab bar floats in line with the cards and nothing ends up under it', a
     expect(shell.right - bar.right, `${width}`).toBeCloseTo(16, 0);
     // A wide window ends the column 32px early, and the bar stays inside it.
     expect(height - bar.bottom, `${width}`).toBeCloseTo(width < 600 ? 14 : 46, 0);
-    expect(bar.height).toBe(58);
+    expect(bar.height).toBe(62);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const last = (await page.locator('.ranking-preview').boundingBox())!;
     const top = (await page.locator('.tabbar').boundingBox())!.y;
