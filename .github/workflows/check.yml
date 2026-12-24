@@ -1,5 +1,10 @@
 name: Check
-on: [push, pull_request]
+# A pull request is checked once, and main again after a merge. Pushing a branch
+# without a pull request starts nothing.
+on:
+  push:
+    branches: [main]
+  pull_request:
 permissions:
   contents: read
 # A new push to the same branch cancels the run still going for the old commit,
@@ -7,8 +12,9 @@ permissions:
 concurrency:
   group: check-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+# The jobs run side by side. scripts/ci-part.mjs decides which test is in which part.
 jobs:
-  validate:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,13 +23,49 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run check
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - run: npm run build
       - run: npx wrangler deploy --dry-run
+  unit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/4, 2/4, 3/4, 4/4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/ci-part.mjs unit ${{ matrix.part }}
+  e2e:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/8, 2/8, 3/8, 4/8, 5/8, 6/8, 7/8, 8/8]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Types are checked by the build job.
+      - run: npx vite build && node scripts/build-sw.mjs
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/ci-part.mjs e2e ${{ matrix.part }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-results
+          name: playwright-results-${{ strategy.job-index }}
           path: test-results/
           retention-days: 7
+  # One result to look at: green only when every job above is.
+  validate:
+    needs: [build, unit, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.build.result }} ${{ needs.unit.result }} ${{ needs.e2e.result }}" = "success success success"
