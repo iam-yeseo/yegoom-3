@@ -3,7 +3,7 @@
 .notification-day { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 14px 4px 12px; }
 .notification-day h2 { font-size: 16px; font-weight: 800; line-height: 20px; }
 .notification-day button { position: relative; background: none; color: var(--muted); font-size: 13px; }
-.notification-day button::after { content: ""; position: absolute; inset: -14px -8px; }
+.notification-day button::after { content: ""; position: absolute; inset: 50% -8px auto; height: 44px; translate: 0 -50%; }
 .notification-list { padding: 8px 16px; }
 .notification-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 66px; padding: 12px 0; border-radius: 0; background: none; color: inherit; text-align: left; }
 .notification-row + .notification-row { border-top: 1px solid #f3eee8; }

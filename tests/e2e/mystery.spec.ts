@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { EP01 } from '../../src/mystery/episodes/ep01.public';
-import { begin as start, close, deduce, dialog, enter, face, hearEveryone, look, openDrawer, openSafe, target, tool, useFromBag } from './mystery-steps';
+import { begin as start, close, deduce, dialog, enter, face, hearEveryone, look, openCase, openDrawer, openSafe, target, tool, useFromBag } from './mystery-steps';
 
 // 예굼탐정단 runs entirely in the serverless preview: no sign-in, saves in this browser.
 // The service worker is kept out so a test can make the pictures fail to load.
@@ -280,7 +280,7 @@ test('예굼탐정단: another tab is never overwritten, and a damaged save is r
   // The same save, advanced in a second tab.
   const other = await context.newPage();
   await other.goto(ROUTE);
-  await other.locator('.mystery-episode').filter({ hasText: '사라진 황금 쿠지' }).click();
+  await openCase(other, '사라진 황금 쿠지');
   await other.getByRole('button', { name: '이어하기' }).click();
   await look(other, '남쪽', '소파');
   const theirs = await saved(other);

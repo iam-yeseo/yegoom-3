@@ -255,8 +255,8 @@
 .home-tile-icon { position: relative; display: block; margin-bottom: 8px; }
 .home-tile-icon .home-icon { width: 60px; height: 60px; }
 .home-tile-icon .home-dot { position: absolute; top: -4px; right: -4px; width: 14px; height: 14px; border: 2px solid #fff; }
-.home-tile strong { max-width: 100%; font-size: var(--fs-status); font-weight: 800; line-height: 16px; letter-spacing: -.2px; }
-.home-tile small { max-width: 100%; margin-top: 8px; color: #6b6272; font-size: var(--fs-status); line-height: 16px; letter-spacing: -.2px; }
+.home-tile strong { max-width: 100%; font-size: var(--fs-caption); font-weight: 800; line-height: 16px; letter-spacing: -.2px; }
+.home-tile small { max-width: 100%; margin-top: 8px; color: #6b6272; font-size: var(--fs-caption); line-height: 16px; letter-spacing: -.2px; }
 .home-tile.paused .home-icon { filter: grayscale(.7); opacity: .6; }
 
 /* 이번 주 랭킹 */

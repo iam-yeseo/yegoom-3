@@ -13,7 +13,7 @@ import { ExpandButton } from "./GameTiles";
 import "../kuji.css";
 
 const gradeColors = ["#FFD866", "#FF8E7A", "#B9A3F0", "#8CC8F2", "#8FD9C0", "#FFE6DF", "#EEE8FC", "#E3F1FC"];
-const gradeText = ["#5C4300", "#fff", "#fff", "#fff", "#fff", "#C9533E", "#7556C4", "#3B7FB3"];
+const gradeText = ["#5C4300", "var(--text)", "var(--text)", "var(--text)", "var(--text)", "#B5432F", "#7556C4", "#2f6a99"];
 /** The same eight colours in small print: a chip or a name on cream. */
 const gradeTones = ["yellow", "peach", "lavender", "sky", "mint", "peach", "lavender", "sky"] as const;
 const gradeIndex = (grade: KujiGrade) => KUJI_RULES.grades.findIndex(rule => rule.grade === grade);

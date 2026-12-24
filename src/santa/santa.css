@@ -1,11 +1,11 @@
 .santa-banner { position: absolute; left: 50%; top: 42%; translate: -50% -50%; pointer-events: none; }
-.santa-banner strong { display: block; border-radius: 999px; padding: 10px 22px; background: #ef6b5b; color: #fff; font-size: 24px; font-weight: 800; white-space: nowrap; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); animation: santa-pop 420ms var(--ease-out) both; }
+.santa-banner strong { display: block; border-radius: 999px; padding: 10px 22px; background: #c93f2e; color: #fff; font-size: 24px; font-weight: 800; white-space: nowrap; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); animation: santa-pop 420ms var(--ease-out) both; }
 .santa-banner.is-small strong { padding: 8px 16px; background: rgba(58, 51, 64, 0.82); font-size: 15px; }
 @keyframes santa-pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 .santa-callout { position: absolute; left: 50%; top: 30%; translate: -50% 0; display: grid; justify-items: center; gap: 6px; width: 86%; pointer-events: none; text-align: center; }
 .santa-callout small { border-radius: 12px; padding: 5px 10px; background: rgba(28, 33, 80, 0.62); color: #fff; font-size: 12px; line-height: 1.45; word-break: keep-all; }
 .santa-callout strong { display: block; border-radius: 999px; padding: 8px 16px; background: rgba(255, 255, 255, 0.94); color: var(--text); font-size: 17px; font-weight: 800; white-space: nowrap; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); }
-.santa-callout.is-hit strong { background: #ef6b5b; color: #fff; }
+.santa-callout.is-hit strong { background: #c93f2e; color: #fff; }
 @media (prefers-reduced-motion: reduce) { .santa-banner strong { animation: none; } }
 
 .santa-canvas { cursor: pointer; }

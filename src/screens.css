@@ -20,20 +20,22 @@
 }
 .color-picker-slider { display: flex; flex-direction: column; gap: 8px; }
 .color-picker-slider label { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; font-weight: 700; }
-.color-picker-slider input { appearance: none; -webkit-appearance: none; width: 100%; height: 22px; margin: 0; border: 0; border-radius: 999px; touch-action: none; cursor: pointer; }
+/* The line is 22px thick in a touch area of 44px. */
+.color-picker-slider input { appearance: none; -webkit-appearance: none; width: 100%; height: 44px; margin: -11px 0; padding: 11px 0; border: 0; border-radius: 11px / 22px; background-clip: content-box; touch-action: none; cursor: pointer; }
 .color-picker-slider input::-webkit-slider-thumb { appearance: none; -webkit-appearance: none; width: 26px; height: 26px; border: 3px solid #fff; border-radius: 50%; background: transparent; box-shadow: 0 1px 5px rgba(58,51,64,.35); }
 .color-picker-slider input::-moz-range-thumb { width: 20px; height: 20px; border: 3px solid #fff; border-radius: 50%; background: transparent; box-shadow: 0 1px 5px rgba(58,51,64,.35); }
 .color-picker-hue { background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
 .color-picker-alpha { background: linear-gradient(to right, transparent, var(--picked-color)), repeating-conic-gradient(#e7e1da 0% 25%, #fff 0% 50%) 0 / 12px 12px; }
 .color-picker-slider input:disabled { opacity: .4; cursor: default; }
-.color-picker-slider small, .color-picker-swatches small { color: var(--faint); font-size: 12px; }
-.color-picker-hex { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 16px; background: #fff; }
+.color-picker-slider small, .color-picker-swatches small { color: var(--muted); font-size: 12px; }
+.color-picker-hex { display: flex; align-items: center; gap: 12px; padding: 2px 14px; border-radius: 16px; background: #fff; }
 .color-picker-preview { width: 28px; height: 28px; border-radius: 9px; flex: none; }
-.color-picker-hex label { font-size: 12px; font-weight: 800; color: var(--faint); }
-.color-picker-hex input { min-width: 0; width: 100%; border: 0; background: none; color: var(--text); font: inherit; font-weight: 700; text-align: right; }
-.color-picker-hex input[aria-invalid="true"] { color: var(--coral); }
+.color-picker-hex label { font-size: 12px; font-weight: 800; color: var(--muted); }
+.color-picker-hex input { min-width: 0; width: 100%; height: 44px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 700; text-align: right; }
+.color-picker-hex input[aria-invalid="true"] { color: #b5432f; }
 .color-picker-swatches { display: flex; gap: clamp(8px, calc(20% - 40.8px), 14px); align-items: center; min-height: 34px; }
-.color-picker-swatches button { width: 34px; height: 34px; flex: none; border-radius: 50%; }
+.color-picker-swatches button { position: relative; width: 34px; height: 34px; flex: none; border-radius: 50%; }
+.color-picker-swatches button::after { content: ""; position: absolute; inset: -5px -4px; }
 .color-picker-swatches button[aria-pressed="true"] { box-shadow: 0 0 0 3px #fff9ee, 0 0 0 5px var(--swatch-color); }
 .color-picker-recents { display: flex; flex-direction: column; gap: 12px; }
 .color-picker-recents > span { color: var(--muted); font-size: 13px; font-weight: 700; }
@@ -150,7 +152,7 @@
 .section-title > button {
   font-size: 13px;
   font-weight: 600;
-  color: #ada4b3;
+  color: var(--muted);
   background: none;
   display: inline-flex;
   align-items: center;
@@ -168,11 +170,11 @@
 }
 .gain,
 .up {
-  color: #e0644e;
+  color: #b5432f;
 }
 .down,
 .loss {
-  color: #3b87bf;
+  color: #2f6a99;
 }
 .segmented {
   position: relative;
@@ -200,7 +202,7 @@
 .segmented button {
   position: relative;
   transition: color var(--dur-s);
-  height: 38px;
+  height: 44px;
   border-radius: 12px;
   background: transparent;
   color: var(--muted);
@@ -384,7 +386,7 @@
 .history-who .nick-tag {
   flex: 1 1 5em;
   max-width: max-content;
-  font-size: .8em;
+  font-size: max(.8em, 10px);
 }
 .history-row > b {
   flex: none;

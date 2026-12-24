@@ -146,7 +146,7 @@ function useServerNow(serverTime: string) {
 }
 /** The KST calendar day of a moment. */
 const kstDate = (time: number) => new Date(time + 9 * 3_600_000).toISOString().slice(0, 10);
-const ballStyle = (index: number) => ({ background: winColors[index % winColors.length], color: index % winColors.length ? "#fff" : "#5C4300" });
+const ballStyle = (index: number) => ({ background: winColors[index % winColors.length], color: index % winColors.length ? "var(--text)" : "#5C4300" });
 /** The winning balls; `animate` rolls them in one at a time. */
 function DrawBalls({ numbers, animate, onDone }: { numbers: number[]; animate: boolean; onDone?: () => void }) {
   const [rolled, setRolled] = useState(animate && !reduced() ? 0 : numbers.length);

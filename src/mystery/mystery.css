@@ -7,8 +7,8 @@
 /* Both pictures are 16:9; the box keeps that shape while one loads. */
 .mystery-cover-image, .mystery-ending-image { display: block; width: 100%; height: 100%; object-fit: cover; }
 .mystery-case-line { display: inline-flex; align-items: center; gap: 8px; }
-.mystery-stars { color: #f2b93b; font-size: 13px; letter-spacing: 1px; white-space: nowrap; }
-.mystery-stars i { color: #e9e1d6; font-style: normal; }
+.mystery-stars { color: #bd7d00; font-size: 13px; letter-spacing: 1px; white-space: nowrap; }
+.mystery-stars i { color: #cdc2b4; font-style: normal; }
 /* The other cases, one line each: picture, name, stars and how it stands. */
 .mystery-cases .person-list { margin: 8px 0 -12px; }
 .mystery-cases li + li { border-top: 1px solid #f3eee8; }
@@ -84,7 +84,7 @@
 .mystery-scene.is-revealed .mystery-hotspot-label, .mystery-hotspot:focus-visible .mystery-hotspot-label { display: block; }
 .mystery-hotspot-badge {
   position: absolute; right: 4px; bottom: 4px; padding: 2px 8px; border-radius: 999px;
-  background: #2e8c6e; color: #fff; font-size: 11px; font-weight: 800; white-space: nowrap;
+  background: #256f55; color: #fff; font-size: 11px; font-weight: 800; white-space: nowrap;
 }
 
 /* The controls may be taller than a small or zoomed-in screen: they scroll, the stage keeps what is left. */
@@ -109,7 +109,7 @@
 .mystery-tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .mystery-tools button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 4px 2px; }
 .mystery-tools em { padding: 0 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.2); font-style: normal; font-size: 11px; line-height: 1.5; }
-.mystery-tools em.is-new { background: #ef6b5b; color: #fff; }
+.mystery-tools em.is-new { background: #c93f2e; color: #fff; }
 
 /* ── Dialogs (on top of .launch-dialog) ── */
 .launch-dialog.mystery-dialog { width: min(440px, calc(100% - 24px)); max-height: calc(100% - 24px); padding: 28px 18px 18px; text-align: left; user-select: text; -webkit-user-select: text; }
@@ -121,7 +121,7 @@
 .mystery-dialog .text-button { width: 100%; padding: 10px; }
 .launch-dialog.mystery-dialog .mystery-note { padding: 10px 12px; border-radius: 14px; background: #eee8fc; color: #4f3a94; font-weight: 700; }
 .launch-dialog.mystery-dialog .mystery-empty { padding: 18px 0; text-align: center; color: var(--muted); }
-.launch-dialog.mystery-dialog .mystery-locked { padding: 10px 12px; border-radius: 14px; background: #fff4cc; color: #94700a; font-weight: 800; text-align: center; }
+.launch-dialog.mystery-dialog .mystery-locked { padding: 10px 12px; border-radius: 14px; background: #fff4cc; color: #7a5a00; font-weight: 800; text-align: center; }
 .launch-dialog.mystery-dialog .mystery-keypad-note { font-size: 12px; color: var(--muted); text-align: center; }
 .mystery-paper { margin: 0; padding: 14px 16px; border-radius: 6px 16px 16px 6px; border-left: 5px solid #e6cfa3; background: #fff; box-shadow: var(--card-shadow); font-size: 15px; font-weight: 700; line-height: 1.75; }
 .mystery-howto-row { display: inline-flex; flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: 10px; width: 100%; vertical-align: middle; }
@@ -148,8 +148,8 @@
 .mystery-chip-button { min-height: 44px; padding: 0 16px; border-radius: 14px; background: #eee8fc; color: #6a4fb8; font-size: 14px; font-weight: 800; }
 .mystery-gains li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; background: #e3f6ee; }
 .mystery-gains li > span:nth-child(2) { flex: 1; display: grid; min-width: 0; }
-.mystery-gains small { font-size: 12px; color: #2e8c6e; }
-.mystery-gains .mystery-chip-button { background: #fff; color: #2e8c6e; }
+.mystery-gains small { font-size: 12px; color: #256f55; }
+.mystery-gains .mystery-chip-button { background: #fff; color: #256f55; }
 .mystery-gain-doc { flex-shrink: 0; width: 26px; height: 32px; border-radius: 4px; background: linear-gradient(#fff 0 0) 5px 8px / 16px 2px no-repeat, linear-gradient(#fff 0 0) 5px 14px / 16px 2px no-repeat, linear-gradient(#fff 0 0) 5px 20px / 10px 2px no-repeat, #e0b96a; }
 .mystery-item-image { flex-shrink: 0; object-fit: contain; }
 
@@ -160,7 +160,7 @@
 .mystery-keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .mystery-keys button { min-height: 48px; border-radius: 14px; background: #fff; color: var(--text); font-size: 20px; font-weight: 800; box-shadow: var(--card-shadow); }
 .mystery-keys button.is-action { font-size: 14px; background: #f1ece6; color: var(--muted); box-shadow: none; }
-.mystery-keys button.is-submit:not(:disabled) { background: #f47c66; color: #fff; }
+.mystery-keys button.is-submit:not(:disabled) { background: #f47c66; color: var(--text); }
 .mystery-keys button:disabled { opacity: .55; }
 
 .mystery-items { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
@@ -174,7 +174,7 @@
 .mystery-actions { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px; }
 .mystery-records button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 14px; border-radius: 16px; background: #fff; color: var(--text); font-size: 15px; text-align: left; }
 .mystery-records strong { flex: 1; min-width: 0; }
-.mystery-records em { padding: 2px 8px; border-radius: 999px; background: #ffe6df; color: #c9533e; font-style: normal; font-size: 11px; font-weight: 800; white-space: nowrap; }
+.mystery-records em { padding: 2px 8px; border-radius: 999px; background: #ffe6df; color: #b5432f; font-style: normal; font-size: 11px; font-weight: 800; white-space: nowrap; }
 
 .launch-dialog.mystery-dialog .mystery-question { font-size: 15px; font-weight: 800; }
 .mystery-question small { margin-left: 6px; font-size: 12px; color: var(--muted); }
@@ -183,11 +183,11 @@
 .mystery-choice-group button { display: grid; justify-items: center; gap: 6px; min-height: 48px; padding: 10px 6px; border-radius: 16px; background: #fff; color: var(--text); font-size: 14px; font-weight: 800; }
 .mystery-choice-group button[aria-checked="true"] { background: #ffe6df; box-shadow: inset 0 0 0 2px #f47c66; }
 .mystery-choice-group button[aria-disabled="true"] { opacity: .5; }
-.launch-dialog.mystery-dialog .mystery-solved-mark { justify-self: center; padding: 6px 16px; border-radius: 999px; background: #e3f6ee; color: #2e8c6e; font-weight: 800; }
+.launch-dialog.mystery-dialog .mystery-solved-mark { justify-self: center; padding: 6px 16px; border-radius: 999px; background: #e3f6ee; color: #256f55; font-weight: 800; }
 .mystery-locked-list li { padding: 10px 12px; border-radius: 14px; background: #fff; font-size: 14px; line-height: 1.6; }
 .mystery-hints li { display: grid; gap: 8px; justify-items: start; padding: 12px 14px; border-radius: 16px; background: #fff; }
 .mystery-hints h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 800; }
-.mystery-hints h3 em { padding: 2px 8px; border-radius: 999px; background: #e3f6ee; color: #2e8c6e; font-style: normal; font-size: 11px; }
+.mystery-hints h3 em { padding: 2px 8px; border-radius: 999px; background: #e3f6ee; color: #256f55; font-style: normal; font-size: 11px; }
 .launch-dialog.mystery-dialog .mystery-hint-text { display: grid; gap: 2px; }
 .mystery-hint-text small { font-size: 12px; color: var(--muted); }
 
@@ -214,7 +214,7 @@
 
 /* ── Season list ── */
 .mystery-photo { display: grid; gap: 10px; justify-items: center; margin-bottom: 10px; padding: 22px 14px; border-radius: 16px; background: #fff4cc; text-align: center; }
-.mystery-photo span { font-size: 12px; line-height: 1.6; color: #94700a; }
+.mystery-photo span { font-size: 12px; line-height: 1.6; color: #7a5a00; }
 .mystery-photo b { padding: 6px 18px; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 2px #e6cfa3; font-size: 16px; font-weight: 800; }
 
 /* ── Ending: the scene, and what leads on ── */
@@ -244,14 +244,14 @@
 .mystery-order, .mystery-steps { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .mystery-order li { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; border-radius: 14px; background: #fff; }
 .mystery-order strong { flex: 1; min-width: 0; font-size: 14px; }
-.mystery-order-rank { flex-shrink: 0; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #fff4cc; color: #94700a; font-size: 12px; font-weight: 800; }
+.mystery-order-rank { flex-shrink: 0; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #fff4cc; color: #7a5a00; font-size: 12px; font-weight: 800; }
 .mystery-order-rank.is-slot { width: auto; min-width: 24px; padding: 0 8px; border-radius: 12px; white-space: nowrap; }
 .mystery-preview { display: grid; gap: 4px; margin: 0; padding: 10px 12px; border-radius: 14px; border: 2px dashed #d8c8f4; background: #faf7ff; font-size: 13px; line-height: 1.6; }
 .mystery-preview strong { color: #6a4fb8; font-size: 12px; }
 .mystery-order button { flex-shrink: 0; width: 44px; height: 44px; border-radius: 12px; background: #eee8fc; color: #6a4fb8; font-size: 14px; }
 .mystery-order button:disabled { opacity: .35; }
 .mystery-steps li { display: grid; gap: 6px; justify-items: start; padding: 12px 14px; border-radius: 14px; background: #fff; font-size: 14px; line-height: 1.6; }
-.mystery-steps li.is-done { background: #e3f6ee; color: #2e8c6e; }
+.mystery-steps li.is-done { background: #e3f6ee; color: #256f55; }
 .mystery-steps .mystery-chip-button:disabled { opacity: .45; }
 
 /* Listening is always opt-in. Keep the written version beside the control. */
@@ -261,7 +261,7 @@
 .mystery-sample small { color: #745432; font-size: 12px; }
 .mystery-audio { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
 .mystery-audio.is-compact { flex-wrap: nowrap; gap: 4px; }
-.mystery-audio .mystery-chip-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 40px; padding-inline: 10px; white-space: nowrap; font-size: 13px; }
+.mystery-audio .mystery-chip-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding-inline: 10px; white-space: nowrap; font-size: 13px; }
 .mystery-audio .mystery-chip-button[data-on="true"],
 .mystery-choice-group button[aria-pressed="true"] { background: #ffefbd; color: #513324; box-shadow: inset 0 0 0 1px #ecbb55; }
 .mystery-audio .play-icon-button[data-on="false"] { background: #211710; color: #e3cbb9; }

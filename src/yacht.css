@@ -43,7 +43,7 @@
 .yacht-face svg[data-face="1"] { color: #f47c66; }
 .yacht-die:enabled:active .yacht-face { transform: scale(.94); }
 .yacht-die[aria-pressed="true"] .yacht-face { box-shadow: 0 0 0 4px #ffd866; }
-.yacht-kept { position: absolute; top: calc(100% + 7px); left: 50%; color: #ffd866; font-size: 12px; font-weight: 800; line-height: 16px; white-space: nowrap; translate: -50% 0; }
+.yacht-kept { position: absolute; top: calc(100% + 7px); left: 50%; color: #ffe08a; font-size: 12px; font-weight: 800; line-height: 16px; white-space: nowrap; translate: -50% 0; }
 .yacht-dice.is-rolling [aria-pressed="false"] .yacht-face { animation: yacht-roll 420ms var(--ease-out) both; }
 .yacht-dice.is-rolling :nth-child(even) .yacht-face { animation-delay: 35ms; }
 @keyframes yacht-roll {

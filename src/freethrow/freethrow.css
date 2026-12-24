@@ -26,7 +26,7 @@
 }
 .freethrow-callout { position: absolute; left: 50%; top: 50%; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
 .freethrow-callout strong { border-radius: 999px; padding: 8px 16px; background: rgba(255, 255, 255, 0.94); color: var(--text); font-size: 18px; font-weight: 800; white-space: nowrap; box-shadow: 0 6px 18px rgba(58, 51, 64, 0.12); }
-.freethrow-callout.is-made strong { background: #f47c66; color: #fff; }
+.freethrow-callout.is-made strong { background: #f47c66; }
 .freethrow-callout em { border-radius: 999px; padding: 4px 10px; background: #ffd866; color: #6b4e00; font-size: 13px; font-style: normal; font-weight: 800; }
 .freethrow-coach { position: absolute; left: 50%; bottom: 2.5%; translate: -50% 0; display: grid; justify-items: center; gap: 6px; pointer-events: none; color: var(--muted); font-size: 12px; font-weight: 800; }
 .freethrow-coach i { width: 14px; height: 14px; border-radius: 50%; background: rgba(58, 51, 64, 0.32); box-shadow: 0 0 0 6px rgba(58, 51, 64, 0.08); animation: freethrow-coach 1800ms var(--ease-in-out) infinite; }
@@ -53,8 +53,8 @@
 .freethrow-clock b { font-size: 17px; font-weight: 800; white-space: nowrap; }
 .freethrow-clock b span { margin-left: 1px; font-size: 12px; font-weight: 700; opacity: .7; }
 .freethrow-clock-time { min-width: 38px; text-align: right; }
-.freethrow-clock-goals { border-radius: 999px; padding: 3px 10px; background: #fff; color: #e0644e; }
-.freethrow-clock.is-ending .freethrow-clock-time { color: #d9604c; }
+.freethrow-clock-goals { border-radius: 999px; padding: 3px 10px; background: #fff; color: #b5432f; }
+.freethrow-clock.is-ending .freethrow-clock-time { color: #b5432f; }
 .freethrow-clock.is-ending .freethrow-clock-bar i { background: #d9604c; }
 @media (prefers-reduced-motion: reduce) { .freethrow-coach i { animation: none; } }
 .freethrow-lock { position: absolute; inset: auto 0 6% 0; display: flex; justify-content: center; pointer-events: none; }

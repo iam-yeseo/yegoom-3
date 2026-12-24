@@ -41,11 +41,11 @@
 .claw-result-confetti i:nth-child(4n+1) { background: #ffd866; }
 .claw-result-confetti i:nth-child(4n+2) { background: #8fd9c0; }
 .claw-result-confetti i:nth-child(4n+3) { background: #b9a3f0; }
-.claw-result-eyebrow { font-size: 11px; font-weight: 800; letter-spacing: .08em; color: #c9533e; }
+.claw-result-eyebrow { font-size: 11px; font-weight: 800; letter-spacing: .08em; color: #b5432f; }
 .claw-result h2 { font-size: 23px; margin: 9px 0 12px; word-break: keep-all; }
 .claw-result p { font-size: 14px; line-height: 1.7; color: var(--muted); word-break: keep-all; }
-.claw-result-rewards { display: flex; justify-content: center; gap: 18px; margin: 18px 0; color: #c9533e; font-size: 26px; }
-.claw-result .claw-clear-bonus { font-size: 12px; color: #94700a; margin: -6px 0 16px; }
+.claw-result-rewards { display: flex; justify-content: center; gap: 18px; margin: 18px 0; color: #b5432f; font-size: 26px; }
+.claw-result .claw-clear-bonus { font-size: 12px; color: #7a5a00; margin: -6px 0 16px; }
 .claw-result .primary-button { width: 100%; margin-top: 15px; }
 /* On a short screen the machine shrinks so that all of it shows above the buttons.
    The canvas keeps its shape: its physics use 600:420 coordinates. */
