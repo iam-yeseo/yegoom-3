@@ -247,3 +247,21 @@ test('the app rests during a run, catches up on the way out, and follows a chang
   await expect(page.locator('input[name=username]')).toBeVisible();
   await expect(page.locator('.eg')).toHaveCount(0);
 });
+
+test('a line told to hurry stays whole, and what can be answered stays with it', async ({ page }) => {
+  await arrive(page);
+  await page.locator('.hs-mark.talk').nth(1).evaluate(e => (e as HTMLElement).click());
+  await expect(talk(page)).toBeVisible({ timeout: 15_000 });
+  // Pressed while the letters are still coming, then watched on every frame for as long as they would have taken.
+  const seen = await page.evaluate(async () => {
+    const waiting = () => document.querySelector('.hs-wait')!.textContent!.length, states = new Set<string>(), before = waiting();
+    document.querySelector<HTMLElement>('.hs-next')!.click();
+    for (const end = performance.now() + 700; performance.now() < end;) {
+      await new Promise(requestAnimationFrame);
+      states.add(`${waiting()} letters waiting, ${document.querySelectorAll('.hs-choices').length} list`);
+    }
+    return { before, states: [...states] };
+  });
+  expect(seen.before).toBeGreaterThan(0);
+  expect(seen.states).toEqual(['0 letters waiting, 1 list']);
+});
