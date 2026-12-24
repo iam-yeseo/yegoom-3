@@ -13,6 +13,7 @@ import {
   artSrc,
   useCharacterLookup,
   useDisplayNameLookup,
+  useNicknameLookup,
   useProfile,
   honorific,
   plainName,
@@ -102,6 +103,7 @@ export function Profile({
 }) {
   const characterOf = useCharacterLookup();
   const displayNameOf = useDisplayNameLookup();
+  const nicknameOf = useNicknameLookup();
   const profile = useProfile(username);
   const [nickname, setNickname] = useState(displayName);
   const [profileBusy, setProfileBusy] = useState(false);
@@ -185,7 +187,7 @@ export function Profile({
   const owners = new Map<ArtKey, string[]>();
   for (const name of others) {
     const key = characterOf(name);
-    owners.set(key, [...(owners.get(key) ?? []), plainName(displayNameOf(name))]);
+    owners.set(key, [...(owners.get(key) ?? []), name]);
   }
   const rows = ledger.filter((entry) => entry.currency === currency);
   const records = allRecords ? rows : rows.slice(0, RECORDS_SHOWN);
@@ -222,12 +224,12 @@ export function Profile({
                 key={key}
                 style={{ background: art[key].tint }}
                 aria-pressed={key === mine}
-                aria-label={`${art[key].name}${owners.has(key) ? `, ${owners.get(key)!.map(honorific).join(", ")}의 캐릭터` : ""}`}
+                aria-label={`${art[key].name}${owners.has(key) ? `, ${owners.get(key)!.map(name => honorific(displayNameOf(name))).join(", ")}의 캐릭터` : ""}`}
                 disabled={characterBusy || busy}
                 onClick={() => void pick(key)}
               >
                 <img className="character" src={artSrc(key)} alt="" />
-                {owners.has(key) && <span className="owner">{owners.get(key)!.join(", ")}</span>}
+                {owners.has(key) && <span className="owner">{owners.get(key)!.map(name => nicknameOf(name)).join(", ")}</span>}
               </button>
             ))}
           </div>

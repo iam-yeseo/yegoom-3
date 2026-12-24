@@ -7,7 +7,7 @@
 .hero-character-button .hero-character { width: 100%; height: 100%; }
 .page-hero-art > .character-sprite { width: 100%; height: 100%; }
 .bottom-bar-error { color: #a74031; font-weight: 700; }
-.wake-confirmation { padding: 26px; width: min(400px, calc(100% - 32px)); border: 0; border-radius: 24px; color: var(--text); background: var(--cream); box-shadow: var(--card-shadow); }
+.wake-confirmation { padding: 26px; width: min(400px, calc(100% - 32px)); border: 0; border-radius: var(--radius-dialog); color: var(--text); background: var(--cream); box-shadow: var(--card-shadow); }
 .wake-confirmation::backdrop { background: rgba(58, 51, 64, .4); }
 .wake-confirmation h2 { margin-bottom: 12px; font-size: var(--fs-sheet-title); }
 .wake-confirmation p { margin-bottom: 20px; color: var(--muted); font-size: 14px; line-height: 1.7; word-break: keep-all; }
@@ -53,8 +53,8 @@
 .range-labels { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; }
 .hint-card { display: flex; flex-direction: column; gap: 14px; }
 .hint-card p { padding: 16px; border-radius: 18px; background: #fff4cc; color: #5c4300; font-size: 15px; font-weight: 700; line-height: 1.6; overflow-wrap: anywhere; }
-.hint-input textarea { display: block; width: 100%; min-height: 84px; margin-top: 14px; padding: 14px 16px; border: 0; border-radius: 18px; background: #f3eee8; color: var(--text); font-size: 16px; line-height: 1.6; resize: vertical; }
-.hint-input textarea::placeholder { color: #857b8b; }
+.hint-input textarea { display: block; width: 100%; min-height: 84px; margin-top: 14px; padding: 14px 16px; border: 0; border-radius: var(--radius-input); background: #f3eee8; color: var(--text); font-size: var(--fs-input); line-height: 1.6; resize: vertical; }
+.hint-input textarea::placeholder { color: var(--muted); }
 .card.author-steps { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; padding: 17px 18px 14px; list-style: none; }
 .author-steps li { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; line-height: 20px; }
 .author-steps i { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: #f3eee8; font-size: 14px; font-style: normal; font-weight: 800; transition: background-color var(--dur-m); }

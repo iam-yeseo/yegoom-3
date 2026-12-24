@@ -66,7 +66,7 @@
 .person-place.first { background: #ffd866; color: #4d3a00; }
 .person-row .avatar { flex: none; border-radius: 50% !important; }
 .person-text { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
-.person-text strong { overflow: hidden; font-size: 14px; font-weight: 800; line-height: 19px; text-overflow: ellipsis; white-space: nowrap; }
+.person-text strong { font-size: 14px; font-weight: 800; line-height: 19px; overflow-wrap: anywhere; }
 .person-text small { color: var(--muted); font-size: 13px; line-height: 18px; word-break: keep-all; }
 .person-side { display: flex; flex: none; align-items: baseline; gap: 10px; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .person-side > span:not(.tab-chip) { color: var(--muted); }
@@ -79,9 +79,9 @@
 /* 아래 고정 버튼: the page's main button never scrolls away. BottomBar.tsx
    keeps --bottom-bar at its height, so the page and the toast clear it. */
 .bottom-bar {
-  position: fixed; z-index: 9; right: 0; bottom: 0; left: 0; width: min(100%, var(--app-width)); margin: 0 auto;
+  position: fixed; z-index: 9; right: 0; bottom: var(--column-gap); left: 0; width: min(100%, var(--app-width)); margin: 0 auto;
   padding: 14px 16px max(26px, env(safe-area-inset-bottom));
-  border-radius: 24px 24px 0 0; background: var(--cream); box-shadow: 0 -6px 24px rgba(120, 90, 60, .08);
+  border-radius: var(--radius-card) var(--radius-card) 0 0; background: var(--cream); box-shadow: 0 -6px 24px rgba(120, 90, 60, .08);
   translate: 0 calc(-1 * var(--keyboard-inset, 0px));
   animation: bottom-bar-in var(--dur-m) var(--ease-out) backwards;
 }
@@ -89,16 +89,18 @@
 @keyframes bottom-bar-in { from { transform: translateY(24px); opacity: 0; } }
 .bottom-bar-note { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 20px; margin-bottom: 8px; color: var(--muted); font-size: 13px; line-height: 1.5; text-align: center; word-break: keep-all; }
 .bottom-bar-note.split { justify-content: space-between; text-align: left; }
+.bottom-bar-note:has(> button) { margin-bottom: 12px; }
 .bottom-bar-note b { color: #7a5a00; font-weight: 800; }
 .bottom-bar-note button { position: relative; background: none; color: var(--muted); font-size: 14px; font-weight: 800; }
-.bottom-bar-note button::after { content: ""; position: absolute; inset: -12px -8px; }
+/* 44px tall, ending 3px above the button below. */
+.bottom-bar-note button::after { content: ""; position: absolute; inset: -14px -8px -9px; }
 .bottom-bar-actions { display: flex; gap: 10px; }
 .bottom-bar-actions > button { flex: 1; min-width: 0; padding: 0 12px; }
 .bottom-bar-actions > .secondary-button { flex: 0 0 104px; padding: 0 8px; font-size: 14px; }
-.bottom-bar-actions > .secondary-button.half { flex: 1; }
+.bottom-bar-actions > .secondary-button.half { flex: 1; padding: 0 12px; }
 /* What is still missing stays readable: "1개 더 골라 주세요". */
 .bottom-bar-actions > .primary-button:disabled { color: var(--muted); }
-.bottom-bar-actions .primary-button > small { margin-left: 6px; font-size: 13px; font-weight: 600; opacity: .9; }
+.bottom-bar-actions .primary-button > small { margin-left: 6px; font-size: 13px; font-weight: 600; }
 .bottom-bar-more { display: block; width: 100%; min-height: 44px; margin: 4px 0 -12px; background: none; color: var(--muted); font-size: 14px; font-weight: 800; }
 
 .ticket-quantity { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; font-size: 14px; font-weight: 700; }
@@ -108,6 +110,19 @@
 .ticket-quantity output { min-width: 42px; font-size: 14px; font-weight: 800; text-align: center; }
 .ticket-quantity .ticket-max { padding: 0 10px; font-size: 14px; }
 
+/* On a wide screen the app column ends above the window's edge, and the bar
+   ends with it. The strip under it keeps the rest of a long page from showing. */
+@media (min-width: 600px) {
+  .bottom-bar { border-radius: var(--radius-card) var(--radius-card) 28px 28px; background: none; box-shadow: none; }
+  .bottom-bar::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: var(--cream); box-shadow: 0 -6px 24px rgba(120, 90, 60, .08), 0 14px 28px -14px rgba(120, 90, 60, .22); }
+  .bottom-bar::after {
+    content: ""; position: absolute; z-index: -2; top: calc(100% - 28px); left: 50%; width: 100vw; height: calc(28px + var(--column-gap)); translate: -50% 0;
+    /* Solid behind the bar's round corners and below them; beside the column it fades the column's shadow out. */
+    background: linear-gradient(#f4efe8, #f4efe8) 50% 0 / var(--app-width) 28px no-repeat, linear-gradient(180deg, rgba(244, 239, 232, 0), #f4efe8 28px);
+  }
+  .bottom-bar.over-keyboard { bottom: 0; }
+  .bottom-bar.over-keyboard::after { content: none; }
+}
 @media (max-width: 350px) {
   .page-hero-text > strong { font-size: 34px; }
   .page-hero-art { width: 84px; height: 84px; }

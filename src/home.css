@@ -14,24 +14,25 @@
 .room {
   --room-top: env(safe-area-inset-top);
   position: relative;
-  height: calc(236px + var(--room-top));
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: calc(236px + var(--room-top));
   background: linear-gradient(180deg, #ddf0fb 0%, #f4f4f2 55%, #fff9ee 100%);
 }
+.room-scene { position: absolute; inset: 0; overflow: hidden; }
 .room.evening { background: linear-gradient(180deg, #dcd3f5 0%, #f3e2ec 55%, #fbf1ee 100%); }
 .room-top {
-  position: absolute;
-  top: calc(18px + var(--room-top));
-  left: 16px;
-  right: 16px;
+  position: relative;
+  margin: calc(18px + var(--room-top)) 16px 0;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
   /* Only the bell takes taps; the character behind keeps the rest. */
   pointer-events: none;
 }
-.room-identity { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* As tall as the bell, so the two line up; a long tag above the name only adds below. */
+.room-identity { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; }
 .room-identity .avatar { flex: none; }
 .room-identity-text { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
 .room-name {
@@ -103,7 +104,7 @@
   top: calc(152px + var(--room-top));
   left: -30px;
   right: -30px;
-  height: 168px;
+  bottom: -84px;
   border-radius: 50%;
   background: #f7e9d4;
 }
@@ -130,23 +131,25 @@
 .room-character { width: 100%; height: 100%; transform-origin: 50% 100%; }
 .room-fade { position: absolute; left: 0; right: 0; bottom: 0; height: 44px; background: linear-gradient(180deg, rgba(255, 249, 238, 0), #fff9ee); pointer-events: none; }
 .evening .room-fade { background: linear-gradient(180deg, rgba(251, 241, 238, 0), #fbf1ee); }
-.home-score { position: absolute; top: calc(117px + var(--room-top)); left: 20px; pointer-events: none; }
+/* One group on the floor of the room: the score and the rank move together. */
+.home-score { position: relative; margin-top: auto; padding: 8px 20px 16px; pointer-events: none; }
 .home-score h1 { color: #6b6272; font-size: 13px; font-weight: 500; line-height: 16px; }
-.home-score p { margin-top: 5px; font-size: 40px; font-weight: 800; line-height: 48px; letter-spacing: -1px; white-space: nowrap; }
-.home-score p strong { font-weight: inherit; }
+.home-points { margin-top: 5px; font-size: 40px; font-weight: 800; line-height: 48px; letter-spacing: -1px; white-space: nowrap; }
+.home-points strong { font-weight: inherit; }
 .rank-chip {
   position: relative;
   display: inline-flex;
   align-items: center;
-  height: 24px;
+  max-width: 100%;
+  min-height: 24px;
   margin-top: 10px;
-  padding: 0 9px;
-  border-radius: 999px;
+  padding: 3px 9px;
+  border-radius: 12px;
   background: #eee8fc;
   color: #7556c4;
   font-size: 12px;
   font-weight: 800;
-  white-space: nowrap;
+  line-height: 18px;
   pointer-events: auto;
 }
 /* A 44px touch area around the small chip. */
@@ -155,16 +158,31 @@
   .room-character-button { top: calc(86px + var(--room-top)); right: 34px; width: 126px; height: 126px; }
   .room-window { right: 38px; }
   .room-rug { right: 24px; width: 146px; }
-  .todo-row, .todo-open { gap: 10px; }
-  .todo-row .home-icon, .todo-row .avatar { width: 44px !important; height: 44px !important; }
-  .todo-action { padding: 0 12px; }
 }
 
 .home-body { display: flex; flex-direction: column; gap: 12px; padding: 6px 16px 16px; }
 .home-section { display: flex; flex-direction: column; gap: 12px; }
-.home-section-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 14px 4px 0; }
-.home-section-title h2 { font-size: 16px; font-weight: 800; line-height: 1.25; letter-spacing: -.2px; }
-.home-section-title span { color: #766d7e; font-size: 13px; text-align: right; }
+.home-section-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 14px 4px 0; }
+.home-section-title h2 { font-size: 16px; font-weight: 800; line-height: 22px; letter-spacing: -.2px; }
+.home-count { margin-left: 1px; color: var(--muted); }
+.home-legend { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; line-height: 16px; }
+.home-note { margin-left: auto; color: var(--muted); font-size: 13px; text-align: right; }
+/* On home every title line is as tall as its fold button, 44px to press. */
+.home-body .home-section-title { padding: 11px 4px; }
+.home-more {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: -11px -8px -12px auto;
+  padding: 0 8px;
+  border-radius: 14px;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 20px;
+}
 
 .home-icon {
   position: relative;
@@ -194,8 +212,8 @@
   font-size: 14px;
   font-weight: 800;
 }
-.home-expand svg { transform: rotate(90deg); transition: transform var(--dur-m) var(--ease-out); }
-.home-expand[aria-expanded="true"] svg { transform: rotate(-90deg); }
+:is(.home-expand, .home-more) svg { transform: rotate(90deg); transition: transform var(--dur-m) var(--ease-out); }
+:is(.home-expand, .home-more)[aria-expanded="true"] svg { transform: rotate(-90deg); }
 
 /* 지금 할 일 */
 .todo-card { padding: 13px 12px; }
@@ -203,23 +221,27 @@
 .todo-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 4px; background: none; color: inherit; text-align: left; }
 .todo-open { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding: 0; background: none; color: inherit; text-align: left; }
 .todo-text { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
-.todo-text strong { font-size: 14px; font-weight: 800; line-height: 1.3; }
-.todo-text small { color: #6b6272; font-size: 13px; line-height: 1.4; }
-.todo-text small.urgent { color: #b5432f; }
+.todo-text strong { font-size: 14px; font-weight: 800; line-height: 20px; }
+.todo-text small { color: #6b6272; font-size: 13px; line-height: 18px; }
+.todo-text small.urgent { color: #b5432f; font-weight: 800; }
 .todo-action {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
+  /* One width for the usual labels, so the buttons stand in a column. */
+  min-width: 86px;
   min-height: 44px;
-  padding: 0 16px;
+  padding: 0 12px;
   border-radius: 16px;
   font-size: 14px;
   font-weight: 800;
   white-space: nowrap;
 }
-.todo-action.yellow { background: #ffd866; color: #3a3340; }
+/* Pale, all but the one that closes first: that one is the main button's coral. */
+.todo-action.strong { background: #f47c66; color: #3a3340; }
 .todo-action.coral { background: #ffe6df; color: #b5432f; }
+.todo-action.yellow { background: #fff4cc; color: #704e00; }
 .todo-action.green { background: #e3f6ee; color: #256f55; }
 .todo-action.done { background: #f3eee8; color: #6b6272; }
 .todo-action:disabled:not(.done) { opacity: .65; }
@@ -233,8 +255,8 @@
 .home-tile-icon { position: relative; display: block; margin-bottom: 8px; }
 .home-tile-icon .home-icon { width: 60px; height: 60px; }
 .home-tile-icon .home-dot { position: absolute; top: -4px; right: -4px; width: 14px; height: 14px; border: 2px solid #fff; }
-.home-tile strong { max-width: 100%; font-size: 12px; font-weight: 800; line-height: 1.35; letter-spacing: -.2px; }
-.home-tile small { max-width: 100%; margin-top: 8px; color: #6b6272; font-size: 12px; line-height: 1.35; letter-spacing: -.2px; }
+.home-tile strong { max-width: 100%; font-size: var(--fs-status); font-weight: 800; line-height: 16px; letter-spacing: -.2px; }
+.home-tile small { max-width: 100%; margin-top: 8px; color: #6b6272; font-size: var(--fs-status); line-height: 16px; letter-spacing: -.2px; }
 .home-tile.paused .home-icon { filter: grayscale(.7); opacity: .6; }
 
 /* 이번 주 랭킹 */
@@ -248,3 +270,10 @@
 .ranking-preview-main > span > b { margin-left: auto; padding-left: 8px; font-weight: inherit; }
 .ranking-preview .bar { display: block; height: 6px; overflow: hidden; border-radius: 3px; background: #f3eee8; }
 .ranking-preview .bar i { display: block; height: 100%; border-radius: 3px; }
+
+@media (max-width: 359px) {
+  .home-more { gap: 4px; padding-left: 4px; font-size: 13px; }
+  .todo-row, .todo-open { gap: 10px; }
+  .todo-row .home-icon, .todo-row .avatar { width: 44px !important; height: 44px !important; }
+  .todo-action { min-width: 78px; padding: 0 10px; }
+}

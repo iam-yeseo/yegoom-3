@@ -46,10 +46,11 @@ test('preview draws a tag, wears it and shows it before the nickname without API
   page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) apiCalls.push(request.url()); });
   await page.goto('/#/preview/shop');
   const tile = page.locator('.shop-item').filter({ hasText: '별명 태그' });
-  await expect(tile).toContainText('1회 300G');
   await expect(tile).toContainText('나를 가장 잘 나타내는 그 한 단어');
-  // Every player was granted five draw tickets, plus today's three: one 뽑기권 count.
+  // Every player was granted five draw tickets, plus today's three: one 뽑기권 count,
+  // so the price is what a draw costs once they are used up.
   await expect(tile).toContainText('보유 8장');
+  await expect(tile).toContainText('다 쓰면 300G');
   await tile.click();
   await expect(page.locator('h1').first()).toHaveText('별명 태그');
   await expect(page.locator('.tag-shop-odds')).toContainText('S등급');

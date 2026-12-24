@@ -62,7 +62,8 @@ em.ring::after { content: ""; position: absolute; inset: 0; border-radius: inher
 .stock-news-item header b { margin-left: auto; padding-left: 8px; font-size: 14px; font-weight: 800; }
 .news-stock { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 0; background: none; color: inherit; font-size: 13px; font-weight: 400; }
 .news-stock > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-button.news-stock::after { content: ""; position: absolute; inset: -12px -4px -8px -8px; }
+/* 44px tall, and never past the line above, the headline below or the next row. */
+button.news-stock::after { content: ""; position: absolute; inset: -14px -4px -6px -8px; }
 .stock-news-item time::before { content: "·"; margin: 0 4px; }
 .stock-news-item h3, .stock-closing h3 { margin: 0; font-size: 14px; line-height: 22px; }
 .stock-closing h3 { font-size: 16px; }
@@ -106,7 +107,7 @@ button.news-stock::after { content: ""; position: absolute; inset: -12px -4px -8
 .stock-intro > button { position: relative; padding: 0; background: none; color: var(--muted); font-size: 14px; font-weight: 800; }
 .stock-intro > button::after { content: ""; position: absolute; inset: -12px; }
 /* Why trading is off can be a whole sentence. */
-.stock-bar .primary-button:disabled { height: auto; min-height: 56px; padding-block: 10px; font-size: 15px; line-height: 1.4; white-space: normal; word-break: keep-all; }
+.stock-bar .primary-button:disabled { padding-block: 10px; font-size: 15px; line-height: 1.4; white-space: normal; word-break: keep-all; }
 .stock-pending { display: grid; gap: 8px; padding: 18px; }
 .stock-pending strong { font-size: 15px; font-weight: 800; }
 .stock-pending p { font-size: 14px; line-height: 1.5; word-break: keep-all; }

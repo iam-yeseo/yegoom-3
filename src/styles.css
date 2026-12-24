@@ -7,6 +7,12 @@
   /* How far the app column ends above the window's bottom edge. What floats
      over the column (tab bar, toast) starts from here. */
   --column-gap: 0px;
+  /* What stays put over the page: the header of a detail page, the tab bar and
+     the page's own button bar (--bottom-bar, measured by BottomBar.tsx). */
+  --bar-inset: env(safe-area-inset-top);
+  --bar-top: calc(var(--bar-inset) + clamp(10px, var(--bar-inset), 26px));
+  --tabbar-height: 58px;
+  --tabbar-bottom: max(14px, calc(env(safe-area-inset-bottom) - 18px));
   --dur-press: 120ms;
   --dur-s: 200ms;
   --dur-m: 260ms;
@@ -49,9 +55,17 @@
   --fs-body: calc(14px * var(--font-scale, 1));
   --fs-card-title: calc(16px * var(--font-scale, 1));
   --fs-sheet-title: calc(18px * var(--font-scale, 1));
+  /* 글자 크기 can turn text down to .86. These three stop where they are still
+     easy to read, and an iPhone zooms into a field under 16px. */
+  --fs-tab: max(11px, calc(11px * var(--font-scale, 1)));
+  --fs-status: max(12px, calc(12px * var(--font-scale, 1)));
+  --fs-input: max(16px, calc(16px * var(--font-scale, 1)));
   --radius-card: 24px;
   --radius-button: 20px;
   --radius-input: 16px;
+  --radius-dialog: 26px;
+  /* The line around whatever the keyboard is on, fields included. */
+  --focus: #7556c4;
   --card-pad: 18px;
 }
 * {
@@ -59,9 +73,16 @@
 }
 html {
   scrollbar-gutter: stable;
+  /* What is focused or scrolled to stops clear of the fixed header and of what
+     is pinned to the bottom: 8px, room for the focus ring. */
+  scroll-padding-top: calc(var(--bar-top) + 58px);
+  scroll-padding-bottom: calc(max(var(--bottom-bar, 0px), env(safe-area-inset-bottom)) + var(--column-gap) + 8px);
   /* Phones must not pull the hero away from the top (rubber-band) and show
      the page colour above it; the status-bar colour covers any remaining bounce. */
   overscroll-behavior-y: none;
+}
+html:has(.with-tabs) {
+  scroll-padding-bottom: calc(var(--tabbar-height) + var(--tabbar-bottom) + var(--column-gap) + 8px);
 }
 dialog {
   overscroll-behavior: contain;
@@ -73,7 +94,7 @@ dialog {
    what is left, so every field, the button and the error stay reachable. */
 .password-dialog, .color-picker-dialog, .kuji-modal {
   width: min(400px, calc(100% - 32px)); max-width: 100%; max-height: calc(100dvh - 32px - var(--keyboard-inset, 0px));
-  margin: auto; padding: 0; overflow: auto; border: 0; border-radius: 26px;
+  margin: auto; padding: 0; overflow: auto; border: 0; border-radius: var(--radius-dialog);
   background: var(--cream); color: var(--text); box-shadow: var(--card-shadow);
   translate: 0 calc(var(--keyboard-inset, 0px) / -2);
 }
@@ -126,8 +147,12 @@ button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 textarea:focus-visible {
-  outline: 3px solid #7556c4;
+  outline: 3px solid var(--focus);
   outline-offset: 4px;
+}
+input:focus-visible,
+textarea:focus-visible {
+  outline-offset: 3px;
 }
 a {
   color: inherit;
@@ -236,8 +261,6 @@ button svg {
 /* On phones with a top inset, leave the status bar edge clear of the controls.
    Keep the 8px gap before the first card in the slot, outside the grid. */
 .game-toolbar-slot {
-  --bar-inset: env(safe-area-inset-top);
-  --bar-top: calc(var(--bar-inset) + clamp(10px, var(--bar-inset), 26px));
   position: relative;
   z-index: 20;
   height: calc(var(--bar-top) + 58px);
@@ -248,9 +271,11 @@ button svg {
   height: calc(var(--bar-top) + 50px);
   padding: var(--bar-top) 12px 10px;
   display: grid;
-  grid-template-columns: 86px minmax(0, 1fr) 86px;
+  /* Both sides take the same room, so the title stands in the middle. Only an
+     amount too long for its half pushes the title aside, never over it. */
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  column-gap: 6px;
   align-items: center;
-  gap: 0;
   transition: box-shadow var(--dur-s) var(--ease-out);
 }
 /* Only the desktop margin or a connection banner can push the slot below
@@ -265,6 +290,7 @@ button svg {
 .game-toolbar h1 {
   font-size: 17px;
   font-weight: 800;
+  line-height: 24px;
   letter-spacing: -0.5px;
   text-align: center;
   white-space: nowrap;
@@ -287,7 +313,6 @@ button svg {
 .icon-button,
 .calendar-head button,
 .section-title > button,
-button.news-stock,
 .pg-fail-nodes > span.who > button,
 details:not(.ticket-day) > summary {
   position: relative;
@@ -295,7 +320,6 @@ details:not(.ticket-day) > summary {
 .icon-button::after,
 .calendar-head button::after,
 .section-title > button::after,
-button.news-stock::after,
 .pg-fail-nodes > span.who > button::after,
 details:not(.ticket-day) > summary::after {
   content: "";
@@ -390,13 +414,16 @@ details:not(.ticket-day) > summary::after {
   align-items: center;
   justify-content: center;
   width: 100%;
-  height: 56px;
+  min-height: 56px;
+  padding-block: 4px;
   border: 0;
   border-radius: var(--radius-button);
   background: #f47c66;
-  color: #fff;
+  /* White on this coral is only 2.65:1. */
+  color: var(--text);
   font-size: 17px;
   font-weight: 800;
+  line-height: 24px;
   box-shadow: 0 8px 20px rgba(244, 124, 102, 0.3);
   transition:
     background-color 0.15s,
@@ -453,8 +480,7 @@ details:not(.ticket-day) > summary::after {
   border-radius: var(--radius-input);
   padding: 16px;
   color: #3a3340;
-  /* Below 16px an iPhone zooms into the field. */
-  font-size: 16px;
+  font-size: var(--fs-input);
   font-weight: 500;
 }
 .field-label input::placeholder,
@@ -543,10 +569,6 @@ details:not(.ticket-day) > summary::after {
   transform: none;
 }
 .login-form .form-message { margin: 0; }
-@media (max-height: 600px) {
-  .login-page { padding-top: 16px; padding-bottom: 8px; }
-  .login-form { gap: 12px; margin-top: 12px; }
-}
 .login-page {
   display: flex;
   flex-direction: column;
@@ -583,6 +605,12 @@ details:not(.ticket-day) > summary::after {
   gap: 20px;
   margin-top: clamp(20px, 7vh, 58px);
 }
+@media (max-height: 600px) {
+  .login-page { padding-top: max(16px, env(safe-area-inset-top)); padding-bottom: 8px; }
+  .login-form { gap: 12px; margin-top: 12px; }
+}
+/* What a phone keyboard leaves: the two fields and the button. */
+@media (max-height: 460px) { .login-characters { display: none; } }
 .login-form .text-button {
   align-self: center;
   min-height: 44px;
@@ -682,7 +710,7 @@ details:not(.ticket-day) > summary::after {
   .desktop-brand p {
     margin-top: 18px;
     font-size: 15px;
-    color: #9a8f9a;
+    color: var(--muted);
     line-height: 1.7;
     letter-spacing: -0.3px;
   }
@@ -706,7 +734,6 @@ details:not(.ticket-day) > summary::after {
 }
 @media (max-width: 360px) {
   .game-toolbar {
-    grid-template-columns: 55px minmax(0, 1fr) 70px;
     padding-left: 8px;
     padding-right: 8px;
   }

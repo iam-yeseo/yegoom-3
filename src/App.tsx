@@ -290,7 +290,10 @@ function Arrival({ path, passage, screen, children }: { path: string; passage: R
 /** The colour painted at the top of the app column, for the phone's status bar. */
 function topColor(shell: Element): string {
   const rect = shell.getBoundingClientRect();
-  let el = document.elementFromPoint(rect.left + rect.width / 2, Math.max(rect.top, 0) + 1);
+  // Once the page is scrolled under its bar, the colour is still the one behind the bar's own place.
+  // On a computer the bar reaches the top a frame late, and a button passing there would lend it its colour.
+  const bar = shell.querySelector(".game-toolbar-slot, .tab-header-mark");
+  let el = bar && bar.getBoundingClientRect().top < 0 ? bar : document.elementFromPoint(rect.left + rect.width / 2, Math.max(rect.top, 0) + 1);
   for (; el && el !== document.documentElement; el = el.parentElement) {
     const style = getComputedStyle(el);
     // A gradient counts by its first stop unless that stop is see-through.
@@ -1322,7 +1325,7 @@ export default function App() {
   else content = <Home data={view} go={go} unreadNotices={unreadNoticeCount(noticesRead)} mystery={FEATURES.mystery || demo} />;
   // Sub-pages have their own back button instead of the tab bar.
   const subPage =
- !!play || !!gameId || !!stockId ||
+ !!play || !!vaultReportId || !!gameId || !!stockId ||
     ["/attendance", "/notifications", NOTICES_PATH, "/stock", "/stock/news", "/shop/lotto", "/shop/speetto", "/shop/slot", "/shop/tag", "/shop/tag/inventory", "/play/catchmind/gallery"].includes(path);
   const showTabs = !!view && !!me && !subPage;
   const screenRef = useRef<HTMLDivElement>(null);

@@ -64,10 +64,10 @@ function useLoadShop(kind?: ShopKind) {
 }
 /** The shelf, with the shop tab descriptions (operations update 2026-11-07). */
 const ITEMS = [
-  { kind: "lotto", title: "데일리 로또", price: `1장 ${LOTTO_RULES.price}G`, desc: "혹시 당첨되겠어? 라는 생각은 버리고 일단 사 보세요!" },
-  { kind: "speetto", title: "스피또", price: `1장 ${SPEETTO_RULES.price}G`, desc: "언제 17시 30분까지 기다립니까? 지금 바로 긁어서 당첨되세요!" },
-  { kind: "slot", title: "슬롯머신", price: `1회 ${SLOT_RULES.price}G`, desc: "카지노 가는 게 죄책감이 든다면 예굼방 아케이드에서." },
-  { kind: "tag", title: "별명 태그", price: `1회 ${NICKNAME_TAG_RULES.price}G`, desc: "나를 가장 잘 나타내는 그 한 단어를 바로 내 이름 옆에 달아 보세요." },
+  { kind: "lotto", title: "데일리 로또", unit: "1장", price: LOTTO_RULES.price, desc: "혹시 당첨되겠어? 라는 생각은 버리고 일단 사 보세요!" },
+  { kind: "speetto", title: "스피또", unit: "1장", price: SPEETTO_RULES.price, desc: "언제 17시 30분까지 기다립니까? 지금 바로 긁어서 당첨되세요!" },
+  { kind: "slot", title: "슬롯머신", unit: "1회", price: SLOT_RULES.price, desc: "카지노 가는 게 죄책감이 든다면 예굼방 아케이드에서." },
+  { kind: "tag", title: "별명 태그", unit: "1회", price: NICKNAME_TAG_RULES.price, desc: "나를 가장 잘 나타내는 그 한 단어를 바로 내 이름 옆에 달아 보세요." },
 ] as const;
 const itemIcons = {
   lotto: <span className="shop-icon shop-icon-lotto" aria-hidden="true"><i /><i /><i /></span>,
@@ -90,18 +90,20 @@ function FreeToday() {
 function ShopCards({ go }: { go: (path: string) => void }) {
   const shop = useShop();
   return <div className="shop-item-list">
-    {ITEMS.map(({ kind, title, price, desc }) => {
+    {ITEMS.map(({ kind, title, unit, price, desc }) => {
       const paused = shop.off.includes(kind);
+      const held = shop.canPurchase && !paused ? ticketCount(kind, shop) : 0;
       const free = shop.free?.[kind] ?? 0;
       return <button type="button" key={kind} className={`card shop-item${paused ? " paused" : ""}`} onClick={() => go(`/shop/${kind}`)}>
         {itemIcons[kind]}
         <span className="shop-item-text"><strong>{title}</strong><span>{desc}</span></span>
         <span className="shop-item-meta">
           {paused ? <span className="tab-chip grey">잠시 쉬는 중이에요</span> : shop.canPurchase && <>
-            <span className="tab-chip lavender">보유 {ticketCount(kind, shop)}장</span>
+            <span className="tab-chip lavender">보유 {held}장</span>
             {free > 0 && <span className="tab-chip mint">오늘 무료 {free}장</span>}
           </>}
-          <b>{price}</b>
+          {/* All of them, then the ones gone at midnight, then what it costs once they are used up. */}
+          <b>{held > 0 ? `다 쓰면 ${won(price)}` : `${unit} ${won(price)}`}</b>
         </span>
       </button>;
     })}

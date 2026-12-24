@@ -27,7 +27,7 @@ button.admin-row-open { cursor: pointer; }
 .admin-panel h3 small { color: var(--muted); font-size: 12px; font-weight: 600; }
 .admin-panel .admin-holiday-list, .admin-panel .admin-ai-usage, .admin-panel .admin-ai-engine, .admin-panel .admin-holiday-form .admin-fieldset { margin: 0; }
 .admin-panel .admin-holiday-form { display: grid; gap: 12px; }
-.admin-panel > .secondary-button { height: 46px; font-size: 14px; border-radius: 14px; }
+.admin-panel > .secondary-button { min-height: 46px; font-size: 14px; border-radius: 14px; }
 .admin-shop { display: grid; gap: 12px; padding: 16px; }
 .admin-shop-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .admin-shop-head strong { font-size: 16px; font-weight: 800; }
@@ -52,7 +52,7 @@ button.admin-row-open { cursor: pointer; }
 .admin-score-tier { min-width: 0; padding-bottom: 10px; border-bottom: 1px solid #f3eee8; }
 .admin-page input[type=number] { width: 100%; min-width: 0; height: 42px; border: 1px solid #eee8fc; border-radius: 10px; padding: 7px 4px; background: var(--cream); color: var(--text); text-align: center; font-size: 14px; font-variant-numeric: tabular-nums; appearance: textfield; }
 .admin-page input[type=number]::-webkit-inner-spin-button, .admin-page input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-.admin-page input:focus-visible, .admin-page button:focus-visible { outline: 3px solid #b9a3f0; outline-offset: 3px; }
+.admin-page input:focus-visible, .admin-page button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .admin-time-input { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; min-width: 0; }
 .admin-time-input > label { display: flex; min-width: 0; gap: 2px; align-items: center; }
 .admin-time-input > label > span { flex: none; font-size: 11px; color: var(--muted); }
@@ -81,7 +81,7 @@ button.admin-row-open { cursor: pointer; }
 .admin-effective-date strong { font-size: 13px; }
 .admin-effective-date small { color: var(--muted); font-size: 11px; }
 .admin-effective-date .is-unavailable { background: #f3eee8; color: var(--muted); }
-.admin-save.primary-button { height: 50px; min-height: 50px; font-size: 15px; border-radius: 16px; }
+.admin-save.primary-button { min-height: 50px; font-size: 15px; border-radius: 16px; }
 .admin-form-error, .admin-form-success { margin: 0; padding: 12px 14px; font-size: 12px; line-height: 1.7; border-radius: 12px; word-break: keep-all; }
 .admin-form-error { color: #c9533e; background: #ffe6df; }
 .admin-form-success { color: #2e8c6e; background: #e3f6ee; }
@@ -94,7 +94,7 @@ button.admin-row-open { cursor: pointer; }
 .admin-range small { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
 .admin-claw-play { padding: 0 18px 20px; }
 .admin-claw-play p { margin: 0 0 12px; color: var(--muted); font-size: 12px; line-height: 1.8; text-align: center; }
-.admin-claw-play .secondary-button { height: 48px; font-size: 14px; border-radius: 16px; }
+.admin-claw-play .secondary-button { min-height: 48px; font-size: 14px; border-radius: 16px; }
 .admin-changes { padding-top: 8px; }
 .admin-changes h2 { margin: 0 0 14px 4px; font-size: 20px; font-weight: 800; letter-spacing: -0.4px; }
 .admin-changes > ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
@@ -107,7 +107,7 @@ button.admin-row-open { cursor: pointer; }
 .admin-empty { margin: 0; padding: 24px 18px; color: var(--muted); font-size: 13px; line-height: 1.7; text-align: center; }
 .admin-load-error { padding: 20px; }
 .admin-load-error p { color: #c9533e; font-size: 13px; line-height: 1.7; }
-.admin-load-error .secondary-button { height: 44px; font-size: 14px; }
+.admin-load-error .secondary-button { min-height: 44px; font-size: 14px; }
 @media (min-width: 480px) {
   .admin-game-form, .admin-claw-form { padding-inline: 24px; }
   .admin-score-head, .admin-score-row { grid-template-columns: minmax(0, 1fr) 64px 44px; gap: 12px; }
@@ -274,7 +274,7 @@ button.admin-row-open { cursor: pointer; }
   font: inherit; font-size: 16px; font-weight: 800; color: var(--text); background: white; border: 1.5px solid #ebe5e0; border-radius: 12px;
 }
 .operation-select select { cursor: pointer; }
-.operation-amount > span:last-child:focus-within, .operation-select select:focus-visible { outline: 2px solid #a48be7; outline-offset: 2px; }
+.operation-amount > span:last-child:focus-within, .operation-select select:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .operation-amount input[type=number] { min-width: 0; width: 100%; padding: 0; border: none; background: none; font: inherit; color: inherit; outline: none; appearance: textfield; }
 .operation-amount input::-webkit-inner-spin-button, .operation-amount input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 .operation-amount small { flex: none; color: #7556c4; font-size: 12px; }

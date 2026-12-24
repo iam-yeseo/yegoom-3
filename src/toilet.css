@@ -5,7 +5,7 @@
 .toilet-status > span { display: inline-block; }
 
 /* The scene: the toilet, a poop dropping in, a flush swirl, the burst. */
-.toilet-scene { position: relative; display: grid; place-items: end center; height: 240px; overflow: hidden; border-radius: 24px; background: #e3f1fc; transition: height var(--dur-m) var(--ease-out); }
+.toilet-scene { position: relative; display: grid; place-items: end center; height: 240px; overflow: hidden; border-radius: var(--radius-card); background: #e3f1fc; transition: height var(--dur-m) var(--ease-out); }
 /* Every toilet frame is cut to the same anchor (scripts/prepare-toilet-art.py), so at one width they line up. */
 /* The burst throws everything upward: the plate grows by what the gauge leaves free. */
 .toilet-scene.is-boom { height: 310px; }

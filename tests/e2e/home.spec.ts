@@ -18,7 +18,7 @@ test('지금 할 일 lists the closest deadline first, opens in place, and drops
   expect(await names(page)).toEqual(['출석체크', '금고 털기', '기상시간 맞히기']);
   await expect(todo.locator('.todo-vault small')).toHaveText(/^[\d,]+G · 10시 마감$/);
   await expect(todo.locator('.todo-wake small')).toHaveText('10시 30분 마감');
-  const more = todo.getByRole('button', { name: /더 펼치기/ });
+  const more = todo.getByRole('button', { name: /더 보기/ });
   await expect(more).toHaveAttribute('aria-expanded', 'false');
   await more.click();
   await expect(todo.getByRole('button', { name: '접기', exact: true })).toHaveAttribute('aria-expanded', 'true');
@@ -44,10 +44,10 @@ test('a red dot marks the games left for today, also behind a closed section', a
   const together = section(page, '같이 하기'), alone = section(page, '혼자 하기');
   await expect(together.locator('.home-tile')).toHaveCount(4);
   await expect(alone.locator('.home-tile')).toHaveCount(4);
-  await expect(alone.getByRole('button', { name: /더 펼치기/ })).toContainText('할 일 있음');
+  await expect(alone.getByRole('button', { name: /더 보기/ })).toContainText('할 일 있음');
   await expect(together.locator('.home-tile', { hasText: '기상시간' })).toContainText('할 일 있음');
   await expect(together.locator('.home-tile', { hasText: '퇴근시간' })).not.toContainText('할 일 있음');
-  await alone.getByRole('button', { name: /더 펼치기/ }).click();
+  await alone.getByRole('button', { name: /더 보기/ }).click();
   await expect(alone.locator('.home-tile')).toHaveCount(11);
   await expect(alone.getByRole('button', { name: '접기', exact: true })).not.toContainText('할 일 있음');
   await alone.getByRole('button', { name: '접기', exact: true }).click();

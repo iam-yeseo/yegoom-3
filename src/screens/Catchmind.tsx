@@ -279,7 +279,7 @@ export function Catchmind({ user, onBack, demo = false }: { user: User; onBack: 
       {state.canNext ? <button className="primary-button" disabled={locked} onClick={() => void run("next", mutation())}>다음 그림 그리기</button>
         : <button className="secondary-button half" disabled={locked} onClick={() => { if (state.turn) void run("skip", { ...mutation(), expectedTurnId: state.turn.id }); }}>차례 넘기기</button>}
     </BottomBar>}
-    {state && round?.status === "open" && user.role === "player" && !isDrawer && <BottomBar label="정답 적기" keyboard
+    {state && round?.status === "open" && user.role === "player" && !isDrawer && <BottomBar label="정답 적기"
       note={closed ? PLAY_RULES.closedMessage : !fresh && `지난 날 그림이라 맞혀도 점수는 없고 ${CATCHMIND_RULES.gold}G만 받아요.`}>
       <form className="pg-answer" onSubmit={guess} ref={form}>
         <input aria-label="캐치마인드 정답" value={answer} onChange={event => setAnswer(event.target.value)} placeholder="정답을 적어 보세요" maxLength={CATCHMIND_RULES.maxAnswerLength}

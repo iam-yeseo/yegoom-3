@@ -6,14 +6,15 @@
   scrollbar-width: thin; scrollbar-color: #d9cdf2 transparent;
 }
 .yacht-players button {
-  display: flex; flex: 1 0 28%; align-items: center; justify-content: center; gap: 8px;
+  display: flex; flex: 1 0 28%; flex-wrap: wrap; align-content: center; align-items: center; justify-content: center; gap: 2px 8px;
   min-width: 92px; min-height: 60px; padding: 8px 6px; border-radius: 20px; background: transparent; text-align: left;
   transition: background-color var(--dur-s) var(--ease-out);
 }
 .yacht-players button[aria-pressed="true"] { background: #eee8fc; }
 .yacht-players button.is-turn[aria-pressed="true"] { background: #ffe6df; }
-.yacht-players button > span + span { display: grid; gap: 2px; min-width: 0; }
-.yacht-players small { overflow: hidden; color: var(--muted); font-size: 13px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+/* Ten letters take two lines of this, beside the character or, on a narrow phone, under it. */
+.yacht-players button > span + span { display: grid; gap: 2px; min-width: 0; max-width: 62px; }
+.yacht-players small { color: var(--muted); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; text-wrap: balance; }
 .yacht-players strong { font-size: 16px; font-weight: 800; line-height: 20px; white-space: nowrap; }
 .yacht-players .is-turn strong { color: #b5432f; }
 
@@ -22,10 +23,10 @@
 .yacht-person bdi { overflow: hidden; text-overflow: ellipsis; }
 .yacht-person .yacht-tag { flex-shrink: 1000; white-space: pre; }
 .yacht-person > span { white-space: pre; }
-:is(.yacht-results, .yacht-players, .yacht-leaders) .yacht-person { justify-content: flex-start; }
+:is(.yacht-results, .yacht-leaders) .yacht-person { justify-content: flex-start; }
 
 .yacht-tray {
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: 15px; padding: 17px 16px; scroll-margin-top: 12px;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 15px; padding: 17px 16px; scroll-margin-top: 4px;
   border-radius: var(--radius-card); background: #6b4fb8; color: #fff;
 }
 .yacht-tray-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 24px; }
@@ -65,23 +66,46 @@
 
 .yacht-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 17px 14px; }
 .yacht-card > .tab-card-head, .yacht-bonus { padding: 0 4px; }
-.yacht-grid { display: grid; grid-template-rows: repeat(6, auto); grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: column; gap: 10px 8px; }
+/* What the marks mean, or whose turn it is: one line that is always there, so the cells never jump. */
+.yacht-guide { min-height: 18px; margin: 0; padding: 0 4px; color: var(--muted); font-size: 12px; line-height: 18px; word-break: keep-all; }
+.yacht-marks { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.yacht-marks > span { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.yacht-check { flex: none; width: 16px; height: 16px; fill: #256f55; }
+.yacht-check path { fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.yacht-marks i { display: grid; flex: none; place-items: center; width: 16px; height: 16px; border-radius: 50%; font-size: 13px; font-style: normal; font-weight: 800; line-height: 1; }
+.yacht-marks i.is-open { background: #f4efff; box-shadow: inset 0 0 0 1.5px #b9a3f0; color: #5b3fa6; }
+.yacht-marks i.is-picked { border-radius: 5px; background: #ffe6df; box-shadow: inset 0 0 0 2px #b5432f; }
+.yacht-grid { display: grid; grid-template-rows: repeat(6, auto); grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: column; gap: 8px; }
 .yacht-cell {
-  display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 8px 12px; border-radius: 16px; background: var(--cream); text-align: left;
+  display: flex; align-items: center; gap: 6px; min-height: 60px; padding: 4px 8px 4px 10px; border-radius: 16px; background: var(--cream); text-align: left;
   transition: background-color var(--dur-s) var(--ease-out), box-shadow var(--dur-s) var(--ease-out);
 }
-.yacht-cell-label { display: grid; gap: 2px; min-width: 0; margin-right: auto; }
+.yacht-cell-label { display: grid; gap: 1px; min-width: 0; margin-right: auto; }
 .yacht-cell-label strong { font-size: 14px; font-weight: 800; line-height: 19px; letter-spacing: -.3px; white-space: nowrap; }
-.yacht-cell-label small { overflow: hidden; color: var(--muted); font-size: 12px; line-height: 16px; letter-spacing: -.2px; text-overflow: ellipsis; white-space: nowrap; }
-.yacht-cell b { font-size: 16px; font-weight: 800; }
-.yacht-cell.is-filled strong { color: var(--muted); }
-.yacht-cell.is-open b { color: #a59cab; }
-/* The card in play: every empty cell can take the dice, even for 0. */
-.has-dice .yacht-cell:not(.is-filled) { background: #eee8fc; }
-.has-dice .yacht-cell:not(.is-filled) b { color: #7556c4; }
-.yacht-grid .yacht-cell[aria-pressed="true"] { background: #ffe6df; box-shadow: inset 0 0 0 2px #f47c66; }
-.yacht-grid .yacht-cell[aria-pressed="true"] b { color: #b5432f; }
-@media (hover: hover) { .yacht-cell:enabled:hover { box-shadow: inset 0 0 0 2px #cbbaf2; } }
+/* The rule reads whole: two lines on a narrow card. */
+.yacht-cell-label small {
+  display: -webkit-box; overflow: hidden; color: var(--muted); font-size: 12px; line-height: 15px; letter-spacing: -.2px;
+  -webkit-box-orient: vertical; -webkit-line-clamp: 2; word-break: keep-all; overflow-wrap: anywhere;
+}
+/* The dot stands between two parts on one line. A part that starts a line has it outside, where it is cut. */
+.yacht-cell-label small:has(> span) { display: flex; flex-wrap: wrap; column-gap: 9px; }
+.yacht-cell-label small span { position: relative; }
+.yacht-cell-label small span:not(:only-child) { white-space: nowrap; }
+.yacht-cell-label small span::before { content: "·"; position: absolute; left: -9px; width: 9px; text-align: center; }
+.yacht-points { display: grid; flex: none; justify-items: center; min-width: 37px; color: var(--muted); }
+.yacht-points b { font-size: 16px; font-weight: 800; line-height: 20px; }
+/* Written: a check and the points, 0 as well. */
+.yacht-cell.is-filled { background: #eff4f0; }
+.yacht-cell.is-filled strong { color: #465b53; }
+.yacht-cell.is-filled .yacht-points { color: #1c5a44; }
+/* Can take the dice now, for 0 as well: the points wear a plus. */
+.yacht-cell.is-open { background: #faf7ff; box-shadow: inset 0 0 0 1.5px #b9a3f0; }
+.is-open .yacht-points { padding: 5px 4px; border-radius: 10px; background: #eae1ff; color: #5b3fa6; }
+@media (hover: hover) { .yacht-cell.is-open:enabled:hover { box-shadow: inset 0 0 0 2px #7556c4; } }
+/* Picked: after the hover rule, which must not take its line away. */
+.yacht-cell.is-open[aria-pressed="true"], .yacht-cell.is-open[aria-pressed="true"]:enabled:hover { background: #fff1ec; box-shadow: inset 0 0 0 2.5px #b5432f; }
+[aria-pressed="true"] .yacht-points { padding-block: 4px; background: #b5432f; color: #fff; }
+.yacht-points small { font-size: 11px; font-weight: 800; line-height: 13px; }
 .yacht-bonus { display: flex; align-items: center; gap: 10px; min-height: 24px; color: var(--muted); font-size: 14px; white-space: nowrap; }
 .yacht-meter { flex: 1; height: 8px; overflow: hidden; border-radius: 999px; background: #f3eee8; }
 .yacht-meter i { display: block; height: 100%; border-radius: inherit; background: #ffd866; transition: width .3s var(--ease-out); }
@@ -99,9 +123,10 @@
 .yacht-switches [aria-checked="true"] span::after { transform: translateX(20px); }
 
 @media (max-width: 350px) {
-  .yacht-players button { min-width: 80px; gap: 6px; padding-inline: 4px; }
+  .yacht-players button { min-width: 80px; column-gap: 6px; padding-inline: 4px; }
   .yacht-card { padding-inline: 10px; }
-  .yacht-cell { gap: 4px; padding-inline: 9px; }
+  .yacht-marks { justify-content: space-between; column-gap: 6px; }
+  .yacht-cell { gap: 4px; padding-inline: 8px; }
   .yacht-cell-label strong { font-size: 13px; letter-spacing: -.5px; }
   .yacht-hint { font-size: 13px; }
 }

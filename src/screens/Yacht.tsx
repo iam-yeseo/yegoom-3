@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { PLAY_RULES, YACHT_RULES as rules, playClosed } from "../../shared/balance";
 import { kstDateOf } from "../../shared/market-calendar";
 import { defaultCharacter } from "../../shared/characters";
@@ -13,17 +13,18 @@ import { useServerOffset } from "../clock";
 import { BottomBar } from "../components/BottomBar";
 import { InfoRow, PersonRow } from "../components/Page";
 import { SettingRow, SettingSheet } from "../components/SettingSheet";
-import { Avatar, Toolbar, honorific, useDisplayNameLookup } from "../components/UI";
+import { Avatar, Toolbar, honorific, useDisplayNameLookup, useNicknameLookup } from "../components/UI";
 import { confetti, reduced } from "../motion";
 import { previewSingleYacht } from "../yacht-single-preview";
 import { previewYacht } from "../yacht-preview";
 import { useYachtSound, type YachtPlay } from "../yacht-audio";
 import "../yacht.css";
 
+/** " · " parts a rule from its points; the joiner keeps "3개+2개" on one line. */
 const categories: Record<YachtCategory, [string, string]> = {
   ones: ["에이스", "1의 합"], twos: ["듀얼", "2의 합"], threes: ["트리플", "3의 합"],
   fours: ["쿼드", "4의 합"], fives: ["펜타", "5의 합"], sixes: ["헥사", "6의 합"],
-  choice: ["초이스", "모든 눈의 합"], fourKind: ["포카드", "같은 눈 4개 이상"], fullHouse: ["풀하우스", "같은 눈 3개+2개"],
+  choice: ["초이스", "모든 눈의 합"], fourKind: ["포카드", "같은 눈 4개 이상"], fullHouse: ["풀하우스", "같은 눈 3개\u2060+2개"],
   smallStraight: ["S.스트레이트", `4개 연속 · ${rules.smallStraight}점`], largeStraight: ["L.스트레이트", `5개 연속 · ${rules.largeStraight}점`],
   yacht: ["야추", `모두 같은 눈 · ${rules.yacht}점`],
 };
@@ -246,7 +247,7 @@ function Board({ state, user, busy, act, now, closed, openLeaders, play, setting
   openLeaders: () => void; play: YachtPlay;
   state: YachtState; user: User; busy?: YachtInput["action"]; act: (move: Action) => void; now: number; closed: boolean;
 }) {
-  const name = useDisplayNameLookup();
+  const name = useDisplayNameLookup(), nickname = useNicknameLookup();
   const { game, players, enabled, single } = state;
   const rewarded = single?.rewardDate === kstDateOf(now);
   const myRank = single?.leaders?.find(entry => entry.player.id === user.id)?.rank;
@@ -278,10 +279,26 @@ function Board({ state, user, busy, act, now, closed, openLeaders, play, setting
   const left = rules.rolls - (game?.rolls ?? 0);
   const locked = game?.held.every(Boolean);
   const canAct = enabled && mine && !closed && !watching;
+  /** The dice on the table can go into this card now, for 0 points as well. */
+  const canPick = canAct && !!dice.length;
   const last = game?.lastScore;
   const canStart = !admin && (single || players.length >= rules.minPlayers) && players.some(p => p.id === user.id);
   useEffect(() => { inspect(undefined); }, [owner, game?.controllerId]);
-  const tray = useRef<HTMLDivElement>(null);
+  const tray = useRef<HTMLDivElement>(null), page = useRef<HTMLElement>(null);
+  // The bar grows a line once a cell is picked. When its new height is known, move
+  // the page just enough to show that cell whole between the header and the bar.
+  useEffect(() => {
+    if (!selected) return;
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => pickedCell()?.scrollIntoView({ block: "nearest", behavior: reduced() ? "auto" : "smooth" })); });
+    return () => cancelAnimationFrame(frame);
+  }, [selected]);
+  const pickedCell = () => page.current?.querySelector<HTMLElement>('.yacht-cell[aria-pressed="true"]');
+  /** Leaves the dice and the rolls as they are. The keyboard goes back to the cell. */
+  function cancel() {
+    const cell = pickedCell();
+    pick(undefined);
+    cell?.focus({ preventScroll: true });
+  }
   const jackpot = yachtScore("yacht", dice) > 0;
   useEffect(() => { if (jackpot || over) confetti(tray.current); }, [jackpot, over]);
   // Opening the screen on a finished game stays quiet: sound starts on a tap.
@@ -344,7 +361,7 @@ function Board({ state, user, busy, act, now, closed, openLeaders, play, setting
       buttons: <button type="button" className="primary-button" disabled>{personLine(who(game.controllerId!), proxy ? " 플레이 중" : " 차례예요")}</button> };
     if (watching) return { buttons: <button type="button" className="secondary-button half" onClick={() => inspect(undefined)}>{owner === user.id ? "내 족보로 돌아가기" : personLine(who(owner!), " 족보로 돌아가기")}</button> };
     if (selected) return { className: "yacht-confirm", note: proxy ? personLine(who(owner!), "의 족보에 적어요. 한 번 적으면 바꿀 수 없어요.") : "한 번 적은 칸은 바꿀 수 없어요.", buttons: <>
-      <button type="button" className="secondary-button" disabled={!!busy} onClick={() => pick(undefined)}>취소</button>
+      <button type="button" className="secondary-button" disabled={!!busy} onClick={cancel}>취소</button>
       <button type="button" className="primary-button" disabled={!!busy} onClick={() => act({ action: "score", category: selected })}>
         {categories[selected][0]} {yachtScore(selected, dice)}점 기록</button>
     </> };
@@ -354,6 +371,10 @@ function Board({ state, user, busy, act, now, closed, openLeaders, play, setting
   }
   const stopped = notice();
   const bar = stopped ? null : controls();
+  const count = Object.keys(viewed?.card ?? {}).length;
+  /** Under the card's title: what its marks mean, or why there is nothing to press yet. */
+  const guide = !playing ? undefined : canPick ? <MarkGuide /> : canAct ? "주사위를 굴려 주세요"
+    : mine ? `12칸 중 ${count}칸을 적었어요` : personLine(who(owner!), ` 차례예요 · ${count} / 12칸 기록`);
   return <>
     {single && !admin && <section className="card setting-list">
       <SettingRow label="내 최고 기록과 순위표" value={single.best === null ? "아직 없어요" : `${single.best}점`} disabled={!!busy} onClick={openLeaders} />
@@ -381,9 +402,12 @@ function Board({ state, user, busy, act, now, closed, openLeaders, play, setting
       </>}
     </div>
     {stopped && <p className="card yacht-note" role="status">{stopped}</p>}
-    <Scorecard playerName={!viewed || viewed.player.id === user.id ? undefined : who(viewed.player.id)}
-      card={viewed?.card ?? {}} playedBy={viewed?.playedBy} who={id => id === user.id ? "내가 기록" : who(id) + "이 기록"}
-      dice={watching ? [] : dice} selected={selected} canPick={canAct && !busy && !!dice.length}
+    <Scorecard section={page} guide={guide} playerName={!viewed || viewed.player.id === user.id ? undefined : who(viewed.player.id)}
+      card={viewed?.card ?? {}} playedBy={viewed?.playedBy} who={id => {
+        const person = seats.find(seat => seat.player.id === id)?.player;
+        return id === user.id ? "내가 기록" : `${person ? honorific(nickname(person.username, person.displayName)) : "친구"}이 기록`;
+      }}
+      dice={canPick ? dice : undefined} selected={selected} busy={!!busy}
       choose={category => pick(category === selected ? undefined : { category, version: state.version })} />
     {last && <p className="page-note yacht-last">방금 {last.by === user.id ? "내가" : `${who(last.by)}이`} {last.by !== last.for ? `${who(last.for)} 대신` : "적은 칸"}
       {" · "}{categories[last.category][0]} {last.score}점</p>}
@@ -401,6 +425,7 @@ function PlayerTab({ player, selected, total, me, turn, onClick }: {
   player: CatchmindPlayer; selected: boolean; total: number; me: boolean; turn: boolean; onClick: () => void;
 }) {
   const name = useDisplayNameLookup()(player.username, player.displayName);
+  const nickname = useNicknameLookup()(player.username, player.displayName);
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const node = button.current, strip = node?.parentElement;
@@ -410,7 +435,7 @@ function PlayerTab({ player, selected, total, me, turn, onClick }: {
   return <button ref={button} aria-pressed={selected} className={turn ? "is-turn" : ""} onClick={onClick}
     aria-label={`${name}${me ? " (나)" : ""} ${total}점${turn ? " 차례" : ""} 족보 보기`}>
     <Avatar username={player.username} userId={player.id} photoVersion={player.photoVersion} size={32} nameFormat="plain" />
-    <span><small>{me ? "나" : personLine(name, "")}</small><strong>{total}</strong></span>
+    <span><small>{me ? "나" : nickname}</small><strong>{total}</strong></span>
   </button>;
 }
 
@@ -438,28 +463,41 @@ function Dice({ game, rolling, canHold, hold }: {
   </div>;
 }
 
-function Scorecard({ playerName, card, playedBy, who, dice, selected, canPick, choose }: {
-  playedBy?: YachtSeat["playedBy"]; who: (id: string) => string;
-  playerName?: string; card: YachtCard; dice: number[]; selected?: YachtCategory; canPick: boolean; choose: (category: YachtCategory) => void;
+function CheckMark() {
+  return <svg className="yacht-check" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" /><path d="m4.8 8.2 2.2 2.3 4.2-4.8" /></svg>;
+}
+/** Every cell says the same in its own label, so this is for the eyes only. */
+function MarkGuide() {
+  return <span className="yacht-marks" aria-hidden="true">
+    <span><CheckMark />기록 완료</span><span><i className="is-open">+</i>지금 넣을 점수</span><span><i className="is-picked" />선택 중</span>
+  </span>;
+}
+
+/** A cell is written, can take the dice (0 points too), or waits. `dice` come only when
+ * the reader may write now, so another player's roll never looks like points to take. */
+function Scorecard({ section, guide, playerName, card, playedBy, who, dice, selected, busy, choose }: {
+  playedBy?: YachtSeat["playedBy"]; who: (id: string) => string; section: RefObject<HTMLElement | null>; guide?: ReactNode;
+  playerName?: string; card: YachtCard; dice?: number[]; selected?: YachtCategory; busy: boolean; choose: (category: YachtCategory) => void;
 }) {
   const { upper, bonus, total } = yachtTotals(card);
-  return <section className="yacht-card card" aria-label={playerName ? `${playerName}의 족보` : "내 족보"}>
+  return <section ref={section} className="yacht-card card" aria-label={playerName ? `${playerName}의 족보` : "내 족보"}>
     <div className="tab-card-head">
       <h2>{playerName ? personLine(playerName, "의 족보") : "내 족보"}</h2>
       <span className={`tab-chip ${total ? "peach" : "grey"}`}>모두 {total}점</span>
     </div>
-    <div className={`yacht-grid${dice.length ? " has-dice" : ""}`}>
+    {guide && <p className="yacht-guide">{guide}</p>}
+    <div className="yacht-grid">
       {YACHT_CATEGORIES.map(category => {
         const [title, description] = categories[category];
         const by = playedBy?.[category];
         const detail = by ? who(by) : description;
         const filled = card[category] !== undefined;
-        const points = filled ? card[category] : dice.length ? yachtScore(category, dice) : undefined;
-        const style = filled ? "is-filled" : points ? "is-possible" : "is-open";
-        return <button key={category} type="button" className={`yacht-cell ${style}`} disabled={filled || !canPick} onClick={() => choose(category)}
-          aria-pressed={selected === category} aria-label={`${title} ${detail} ${points === undefined ? "빈칸" : `${filled ? "기록" : "예상"} ${points}점`}`}>
-          <span className="yacht-cell-label"><strong>{title}</strong><small title={detail}>{detail}</small></span>
-          <b>{points ?? "–"}</b>
+        const points = filled ? card[category] : dice && yachtScore(category, dice);
+        const chosen = selected === category;
+        return <button key={category} type="button" className={`yacht-cell ${filled ? "is-filled" : dice ? "is-open" : "is-empty"}`} disabled={filled || !dice || busy} onClick={() => choose(category)}
+          aria-pressed={chosen} aria-label={`${title} ${detail} ${points === undefined ? "빈칸" : `${filled ? "기록" : "예상"} ${points}점`}`}>
+          <span className="yacht-cell-label"><strong>{title}</strong><small title={detail}>{by ? detail : detail.split(" · ").map(part => <span key={part}>{part}</span>)}</small></span>
+          <span className="yacht-points">{filled && <CheckMark />}<b>{points === undefined ? "–" : filled ? points : `+${points}`}</b>{chosen && <small>선택</small>}</span>
         </button>;
       })}
     </div>
@@ -476,7 +514,7 @@ function Rules({ single }: { single: boolean }) {
     {single ? <li>게임을 시작하면 첫 주사위를 굴려요. 혼자서 12라운드 동안 족보를 채워요. 중간에 나가도 이어서 할 수 있어요.</li>
       : <li>한 명이 시작하면 활성 플레이어 모두가 참여해요. 시작한 사람부터 돌아가며 열두 번씩 플레이해요.</li>}
     <li>내 차례에는 주사위 다섯 개를 최대 세 번까지 굴려요. 남길 주사위는 눌러서 고정하고, 다시 누르면 풀려요.</li>
-    <li>주사위를 굴리면 보라색 칸에 지금 받을 수 있는 점수가 보여요. 빈칸 한 곳을 골라 기록해요. 조건에 맞지 않아도 0점으로 기록할 수 있고, 한 번 적은 칸은 바꿀 수 없어요.</li>
+    <li>주사위를 굴리면 지금 넣을 수 있는 점수가 보여요. 체크가 있는 칸은 이미 기록했어요. +가 붙은 점수 중 하나를 고르세요. +0도 기록할 수 있어요. 한 번 적은 칸은 바꿀 수 없어요.</li>
     <li>왼쪽 여섯 칸에는 해당하는 눈만 더해요. 이 합이 {rules.bonusThreshold}점 이상이면 보너스 {rules.bonus}점을 받아요.</li>
     <li>초이스는 모든 눈의 합이에요. 포카드와 풀하우스도 조건을 채우면 모든 눈을 더해요. 야추는 둘 다 인정돼요.</li>
     <li>스몰 스트레이트는 연속된 눈 네 개, 라지 스트레이트는 다섯 개예요. 순서는 상관없어요.</li>

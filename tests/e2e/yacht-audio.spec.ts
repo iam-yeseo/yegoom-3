@@ -64,7 +64,7 @@ test('야추다이스 plays the together track and the cues for rolls, holds, sc
   // Taking over is my own move; the turn cue is for a turn that comes back to me.
   await page.getByRole('button', { name: 'min님 대신 플레이' }).click();
   await roll(page).click();
-  await page.locator('.yacht-cell.is-open').first().click();
+  await page.locator('.yacht-cell.is-open').filter({ hasText: '+0' }).first().click();
   await expect(confirm(page)).toContainText(' 0점 기록');
   await confirm(page).click();
   await page.clock.fastForward(5000);
