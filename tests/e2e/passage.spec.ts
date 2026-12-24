@@ -2,6 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 // How screens, windows and games come and go (src/passage.ts, docs/design.md 모션).
 test.use({ serviceWorkers: 'block', reducedMotion: 'no-preference' });
+// Noon in Korea: from 17:30 the first visit to the lotto opens the day's draw over the screen.
+test.beforeEach(async ({ page }) => { await page.clock.setFixedTime(new Date('2026-12-15T03:00:00Z')); });
 
 interface Frame { passage?: string; pictures: string[]; parts: number; bar: string }
 /** Notes, on every frame for a while, which screen pictures move and where the top bar stands. */
@@ -201,6 +203,20 @@ test.describe('on a computer', () => {
     await expect(page.locator('html')).not.toHaveAttribute('data-passage');
     expect(await page.evaluate(() => scrollY)).toBe(300);
   });
+});
+
+test('after the draw the lotto opens its numbers over the risen screen, and the way back works once they close', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-15T09:00:00Z'));
+  await page.goto('/#/preview/shop');
+  await page.locator('.shop-item').first().click();
+  const draw = page.getByRole('dialog', { name: '데일리 로또 당첨 번호' });
+  await expect(draw).toBeVisible();
+  await expect(page.locator('html')).not.toHaveAttribute('data-passage');
+  await draw.getByRole('button', { name: /건너뛰기|확인/ }).click();
+  await expect(draw).toHaveCount(0);
+  await page.getByRole('button', { name: '뒤로 가기' }).click();
+  await expect(page).toHaveURL(/#\/preview\/shop$/);
+  await expect(page.locator('.shop-item').first()).toBeVisible();
 });
 
 test('two moves at once end on the last screen, each at its own place', async ({ page }) => {
