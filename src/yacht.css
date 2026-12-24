@@ -127,6 +127,9 @@
   .yacht-marks { justify-content: space-between; column-gap: 6px; }
   .yacht-cell { gap: 4px; padding-inline: 8px; }
   .yacht-cell-label strong { font-size: 13px; letter-spacing: -.5px; }
+  /* Two digits and a plus must leave S.스트레이트 its whole name. */
+  .yacht-points { min-width: 33px; }
+  .is-open .yacht-points { padding-inline: 2px; }
   .yacht-hint { font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) {

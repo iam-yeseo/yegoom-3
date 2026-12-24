@@ -263,14 +263,21 @@ test('on a phone every yacht cell keeps its name and its whole rule clear of the
   for (const size of [SMALL, [360, 780], PHONE] as const) await at(browser, size, async page => {
     await open(page, '/play/yacht');
     await page.getByText('게임 시작하기').click();
-    await page.locator('.yacht-roll').click();
-    await expect(page.locator('.yacht-cell:enabled')).toHaveCount(12);
-    expect(await page.locator('.yacht-cell').evaluateAll(cells => cells.filter(cell => {
-      const rule = cell.querySelector('small')!, room = rule.getBoundingClientRect(), points = cell.querySelector('.yacht-points')!.getBoundingClientRect();
-      const text = document.createRange();
-      text.selectNodeContents(cell.querySelector('.yacht-cell-label')!);
-      const parts = [...text.getClientRects()];
-      return room.height > 31 || parts.some(part => part.bottom > room.bottom + 1 || part.right > points.left);
-    }).map(cell => cell.getAttribute('aria-label')))).toEqual([]);
+    // Fixed dice, so every rule gets its two digits in one of the rolls.
+    for (const dice of [[1, 2, 3, 4, 5], [6, 6, 6, 6, 6], [6, 6, 6, 5, 5]]) {
+      await page.evaluate(values => { let next = 0; Math.random = () => (values[next++ % values.length]! - .5) / 6; }, dice);
+      await page.locator('.yacht-roll').click();
+      const cells = page.locator('.yacht-cell');
+      await expect(cells.filter({ hasText: '초이스' })).toContainText(`+${dice.reduce((sum, value) => sum + value, 0)}`);
+      await page.evaluate(() => document.fonts.ready);
+      expect(await cells.evaluateAll(all => all.filter(cell => {
+        const rule = cell.querySelector('small')!, room = rule.getBoundingClientRect(), points = cell.querySelector('.yacht-points')!.getBoundingClientRect();
+        const text = document.createRange();
+        text.selectNodeContents(cell.querySelector('.yacht-cell-label')!);
+        const parts = [...text.getClientRects()];
+        // Letters come out a pixel wider on some devices, so two must be left.
+        return room.height > 31 || parts.some(part => part.bottom > room.bottom + 1 || part.right > points.left - 2);
+      }).map(cell => cell.getAttribute('aria-label'))), dice.join('')).toEqual([]);
+    }
   });
 });
