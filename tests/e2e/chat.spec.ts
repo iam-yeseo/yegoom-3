@@ -81,7 +81,8 @@ test.describe('without a server', () => {
       await expect(field(page)).toHaveCSS('transform', 'none');
       await keyboard(336);
       await expect.poll(seen).toEqual({ title, input: 508 });
-      expect(await atEnd(page)).toBe(true);
+      // The list follows its new height in the next frame.
+      await expect.poll(() => atEnd(page)).toBe(true);
       // Dragging the page up while the keyboard is open does not take the title away either.
       if (pushed !== 'moved') {
         await page.evaluate(() => window.scrollTo(0, 200));
