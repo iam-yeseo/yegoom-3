@@ -27,6 +27,7 @@ export function Talk({ script, series, names, who, busy, play, size }: {
   // Kept together with what they count, so a new script or line starts from zero at once.
   const [page, turn] = useState({ lines, at: 0 }), [ink, write] = useState<{ line: Line | null; n: number }>({ line: null, n: 0 });
   const at = page.lines === lines ? page.at : 0;
+  const typing = useRef(0); // The timer putting out the letters.
   const box = useRef<HTMLElement>(null), next = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null);
   const line = lines[at]!, text = names(line.text), typed = ink.line === line ? ink.n : 0, full = typed >= text.length;
   const type = (n: number) => write({ line, n });
@@ -39,7 +40,7 @@ export function Talk({ script, series, names, who, busy, play, size }: {
     if (calm()) { type(text.length); return; }
     type(0);
     let n = 0;
-    const timer = setInterval(() => {
+    const timer = typing.current = window.setInterval(() => {
       n += 1; type(n);
       if (n % 3 === 1 && line.who) sound.current('blip');
       if (n >= text.length) clearInterval(timer);
@@ -65,7 +66,8 @@ export function Talk({ script, series, names, who, busy, play, size }: {
   }, []);
   function forward() {
     if (busy) return;
-    if (!full) { type(text.length); return; }
+    // Stopped first: its next letter would take the line back to where it was.
+    if (!full) { clearInterval(typing.current); type(text.length); return; }
     if (!last) { turn({ lines, at: at + 1 }); return; }
     if (!choices?.length) done?.();
   }

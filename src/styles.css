@@ -4,6 +4,9 @@
 @import "./tmoney.css";
 :root {
   --app-width: 560px;
+  /* How far the app column ends above the window's bottom edge. What floats
+     over the column (tab bar, toast) starts from here. */
+  --column-gap: 0px;
   --dur-press: 120ms;
   --dur-s: 200ms;
   --dur-m: 260ms;
@@ -644,6 +647,9 @@ details:not(.ticket-day) > summary::after {
   }
 }
 @media (min-width: 600px) {
+  :root {
+    --column-gap: 32px;
+  }
   .game-toolbar:not(.is-stuck) {
     position: absolute;
   }
@@ -653,7 +659,7 @@ details:not(.ticket-day) > summary::after {
   }
   .app-shell {
     max-width: var(--app-width);
-    margin: 32px auto;
+    margin: var(--column-gap) auto;
     min-height: calc(100dvh - 64px);
     border-radius: 28px;
     box-shadow: 0 8px 32px rgba(120, 90, 60, 0.1);
