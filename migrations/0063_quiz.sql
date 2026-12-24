@@ -40,7 +40,7 @@ CREATE TABLE quiz_rounds (
 CREATE INDEX quiz_pending ON quiz_rounds(opens_at) WHERE winners IS NULL;
 CREATE INDEX quiz_history ON quiz_rounds(id DESC) WHERE winners IS NOT NULL AND skipped = 0;
 
--- A row means the 30 seconds started. No answer means they ran out.
+-- A row means the player's seconds started. No answer means they ran out.
 CREATE TABLE quiz_entries (
   round_id TEXT NOT NULL REFERENCES quiz_rounds(id),
   user_id TEXT NOT NULL REFERENCES users(id),

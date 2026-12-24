@@ -1,7 +1,7 @@
 import { QUIZ_RULES, YACHT_RULES } from "../shared/balance";
 import { chapters } from "../shared/season";
 import { soloClockLabel } from "../shared/solo-hours";
-import { quizHours, quizTime } from "../shared/quiz";
+import { quizAt, quizHours, quizTime } from "../shared/quiz";
 import { vaultClosingTime } from "../shared/vault";
 import type { GameState } from "../shared/types";
 import { formatTime } from "./format";
@@ -177,9 +177,11 @@ export function gameTodos(data: HomeData, nameOf: NameOf, now: number): Todo[] {
     else if (game.canPredict && game.prediction === null && minutes > 0)
       add(game.id, closing, "예측하기", at, minutes <= 60);
   }
-  const { catchmind, vault, quiz, bingo, yacht, toilet } = data;
-  if (quiz.open && (quiz.mine === "new" || quiz.mine === "solving") && Date.parse(quiz.open.closesAt) > now)
-    add("quiz", `${quiz.open.total.toLocaleString("ko-KR")}G · ${quizTime(quiz.open.closesAt)} 마감`, quiz.mine === "new" ? "풀기" : "이어 풀기", Date.parse(quiz.open.closesAt), true);
+  const { catchmind, vault, bingo, yacht, toilet } = data, quiz = quizAt(data.quiz, now);
+  // My own seconds, once started, usually end long before the round does.
+  if (quiz.open && (quiz.mine === "new" || quiz.mine === "solving"))
+    add("quiz", `${quiz.open.total.toLocaleString("ko-KR")}G · ${quiz.mine === "new" ? `${quizTime(quiz.open.closesAt)} 마감` : "시간이 가고 있어요"}`,
+      quiz.mine === "new" ? "풀기" : "이어 풀기", Date.parse(quiz.solveUntil ?? quiz.open.closesAt), true);
   if (vault.open && vault.mine === null)
     add("vault", `${vault.open.total.toLocaleString("ko-KR")}G · ${vaultClosingTime(vault.open.closesAt)} 마감`, "참여하기", Date.parse(vault.open.closesAt), true);
   if (toilet.turn?.username === me && toilet.slots && (toilet.status === "waiting" || toilet.status === "playing"))

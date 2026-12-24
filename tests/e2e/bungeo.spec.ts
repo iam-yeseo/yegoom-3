@@ -45,3 +45,33 @@ test('prepare, flip once, reopen an interrupted counter and record a simulated s
   await expect(page.locator('.bgl-shift .primary-button')).toBeDisabled();
   await expect(page.locator('.bgl-shift .primary-button')).toContainText('다음 손님');
 });
+
+for (const [width, height] of [[320, 640], [390, 844], [1280, 850]] as const) {
+  test(`a pan pressed without a filling says so in the play view at ${width}x${height}, and nothing is left for the lobby`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.clock.install({ time: new Date('2026-12-14T03:17:00Z') });
+    await page.goto('/#/preview/play/bungeo');
+    await page.locator('.bgl-shift .primary-button').click();
+    const guidance = page.locator('.bun-guidance'), tastes = page.locator('.bun-tastes');
+    await expect(tastes.locator('button')).toHaveCount(10);
+    await page.locator('.bun-cell').first().click();
+    await expect(page.getByRole('status').filter({ hasText: '아래에서 소를 골라 주세요.' })).toHaveCount(1);
+    await expect(guidance).toBeInViewport({ ratio: 1 });
+    expect(await guidance.evaluate(node => { const { left, top, width, height } = node.getBoundingClientRect(); return node.contains(document.elementFromPoint(left + width / 2, top + height / 2 + 2)); })).toBe(true);
+    await expect(tastes).toHaveAttribute('data-call', 'true');
+    await expect(page.locator('.fx-toast')).toHaveCount(0);
+    // It passes on its own, or as soon as a filling is chosen.
+    await page.clock.fastForward(2_500);
+    await expect(guidance).not.toContainText('소를 골라 주세요');
+    await page.locator('.bun-cell').first().click();
+    await tastes.locator('button').first().click();
+    await expect(tastes).toHaveAttribute('data-call', 'false');
+    await tastes.locator('button').first().click();
+    await page.locator('.bun-cell').first().click();
+    await expect(guidance).toContainText('소를 골라 주세요');
+    await page.getByRole('button', { name: '나가기', exact: true }).click();
+    await expect(page.locator('.bgl-shift')).toBeVisible();
+    await page.clock.fastForward(1_000);
+    await expect(page.getByText('소를 골라 주세요')).toHaveCount(0);
+  });
+}

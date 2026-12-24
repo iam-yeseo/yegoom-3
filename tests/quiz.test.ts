@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { QUIZ_RULES } from '../shared/balance';
 import { notificationText, type NotificationPayload } from '../shared/notifications';
-import { isQuizCursor, isQuizId, nextQuizSlot, quizCursor, quizHours, quizKey, quizPeople, quizSchedule, quizShare, quizTime, quizUntil, shuffleOptions, usableQuestion } from '../shared/quiz';
+import { isQuizCursor, isQuizId, nextQuizSlot, quizAt, quizCursor, quizCut, quizHours, quizKey, quizPeople, quizSchedule, quizShare, quizTime, quizUntil, shuffleOptions, usableQuestion, type QuizSummary } from '../shared/quiz';
 import { agreed, readQuestions } from '../worker/quiz-ai';
 
 const DAY = '2026-12-24';
@@ -53,10 +53,21 @@ describe('하루 추첨', () => {
 });
 
 describe('시각과 말', () => {
-  it('ends the 30 seconds early when the round closes first', () => {
+  it('gives twenty seconds, fewer when the round closes first', () => {
+    expect(QUIZ_RULES.solveMs).toBe(20_000);
     const closes = `${DAY}T05:20:00.000Z`;
-    expect(quizUntil(`${DAY}T05:10:00.000Z`, closes)).toBe(`${DAY}T05:10:30.000Z`);
+    expect(quizUntil(`${DAY}T05:10:00.000Z`, closes)).toBe(`${DAY}T05:10:20.000Z`);
     expect(quizUntil(`${DAY}T05:19:50.000Z`, closes)).toBe(closes);
+    expect([`${DAY}T05:19:40.000Z`, `${DAY}T05:19:41.000Z`].map(startedAt => quizCut(startedAt, closes))).toEqual([false, true]);
+  });
+  it('reads an older summary by the clock: my time and the round both run out on their own', () => {
+    const at = (time: string) => Date.parse(`${DAY}T${time}Z`);
+    const open = { id: `${DAY}:1410`, opensAt: `${DAY}T05:10:00.000Z`, closesAt: `${DAY}T05:20:00.000Z`, prize: 720, carry: 0, total: 720, score: 12, category: '음식', level: '보통' } as const;
+    const summary: QuizSummary = { open, mine: 'solving', solveUntil: `${DAY}T05:11:20.000Z`, players: 1, openedToday: 1, carry: 0, lastId: null };
+    expect(quizAt(summary, at('05:11:19'))).toBe(summary);
+    expect(quizAt(summary, at('05:11:20'))).toEqual({ ...summary, mine: 'late', solveUntil: null });
+    for (const mine of ['new', 'answered', null] as const) expect(quizAt({ ...summary, mine, solveUntil: null }, at('05:19:59'))).toMatchObject({ open, mine });
+    expect(quizAt(summary, at('05:20:00'))).toEqual({ ...summary, open: null, mine: null, solveUntil: null, players: 0 });
   });
   it('knows the hours, the next slot and the id of a round', () => {
     expect([`${DAY}T08:59:59+09:00`, `${DAY}T09:00:00+09:00`, `${DAY}T21:59:59+09:00`, `${DAY}T22:00:00+09:00`].map(at => quizHours(Date.parse(at))))
@@ -73,7 +84,7 @@ describe('시각과 말', () => {
   it('words an opening and a result without giving the answer away early', () => {
     const say = (payload: NotificationPayload) => notificationText({ id: 1, actorId: null, payload, createdAt: '', unread: true }, () => '');
     expect(say({ kind: 'quiz', event: 'open', roundId: `${DAY}:1410`, total: 720, carry: 480, score: 12, closesAt: `${DAY}T05:20:00.000Z` }))
-      .toMatchObject({ title: '벼락퀴즈가 열렸어요! 상금 720G', body: '지난 문제의 480G까지 얹혔어요. 14시 20분까지, 풀 시간은 30초!', link: '#/play/quiz' });
+      .toMatchObject({ title: '벼락퀴즈가 열렸어요! 상금 720G', body: '지난 문제의 480G까지 얹혔어요. 14시 20분까지, 풀 시간은 20초!', link: '#/play/quiz' });
     const result = { kind: 'quiz', event: 'result', roundId: `${DAY}:1410`, answer: 2, total: 720 } as const;
     expect(say({ ...result, winners: 2, gold: 360 })).toMatchObject({ title: '벼락퀴즈 정답! 360G를 받았어요', body: '두 명이 720G를 나눴어요.', link: `#/play/quiz/${DAY}:1410` });
     expect(say({ ...result, winners: 1, gold: 720 }).body).toContain('통째로');

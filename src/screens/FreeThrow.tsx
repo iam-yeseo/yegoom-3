@@ -326,7 +326,6 @@ function FreeThrowPlay({ playing, onFinish, onQuit }: { playing: Playing; onFini
       <div ref={callout} className={`freethrow-callout ${last?.result.made ? "is-made" : "is-miss"}`} aria-hidden={!copy}>
         {copy && <><strong>{copy.title}</strong>{last!.streak >= 2 && <em>{last!.streak}연속!</em>}</>}
       </div>
-      {!thrown && !timeUp && throwMode === "idle" && <div className="freethrow-coach" aria-hidden="true"><i /><span>{official && startedAt === null ? `공을 잡으면 ${SECONDS}초 시작!` : "당겼다가 위로 슉!"}</span></div>}
       {timeUp && <div className="freethrow-lock"><span>{done ? `시간 끝! ${stats.made}골` : "시간 끝! 마지막 공이 날아가는 중…"}</span></div>}
       {error && <p className="freethrow-play-error" role="alert">{error}</p>}
     </div> }}

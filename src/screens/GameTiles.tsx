@@ -1,5 +1,6 @@
 import { useLayoutEffect, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Chevron, art, artSrc, useDisplayNameLookup } from "../components/UI";
+import { quizAt } from "../../shared/quiz";
 import { useServerOffset } from "../clock";
 import { PAUSED, SHORT_NAMES, gameIdOf, gameTodos, soloStatus, togetherStatus } from "../home-status";
 import { anim, rise } from "../motion";
@@ -88,9 +89,15 @@ export function GameTile({ tile: { tile, name, status, todo, paused }, go }: { t
   </button>;
 }
 
-/** Draws again every minute, so a closing time counts down on an open screen. */
-function useMinute() {
+/** Draws again every minute, so a closing time counts down on an open screen,
+ * and at `next`, the moment something can no longer be played. */
+function useMinute(next: number | null) {
   const [, tick] = useState(0);
+  useEffect(() => {
+    if (next === null) return;
+    const timer = window.setTimeout(() => tick(value => value + 1), Math.max(0, next - Date.now()) + 20);
+    return () => clearTimeout(timer);
+  }, [next]);
   useEffect(() => {
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") tick(value => value + 1); }, 60_000);
     return () => clearInterval(timer);
@@ -98,10 +105,13 @@ function useMinute() {
 }
 
 /** Every game as it stands this minute: the rows and tiles, and what is waiting for the reader. */
-export function useGames(data: HomeData, mystery: boolean) {
+export function useGames(home: HomeData, mystery: boolean) {
   const nameOf = useDisplayNameLookup();
-  useMinute();
-  const now = Date.now() + useServerOffset(data.serverTime);
+  const offset = useServerOffset(home.serverTime), now = Date.now() + offset;
+  // The quiz runs out between two answers from the server.
+  const quiz = quizAt(home.quiz, now), data = quiz === home.quiz ? home : { ...home, quiz };
+  const ends = quiz.solveUntil ?? quiz.open?.closesAt;
+  useMinute(ends ? Date.parse(ends) - offset : null);
   const closed = usePlayClosed();
   const evening = isEvening();
   const phase = useSantaPhase(data.santa.serverNow);
@@ -125,5 +135,5 @@ export function useGames(data: HomeData, mystery: boolean) {
       ...(id === "stock" ? { market: data.stock?.open ? "open" as const : "closed" as const } : {}) },
       name: id === "santa" && recap ? "내 결산" : SHORT_NAMES[id]!, status: text, todo, paused: text === PAUSED }];
   });
-  return { rows, together, alone, todos, closed, evening, nameOf };
+  return { data, rows, together, alone, todos, closed, evening, nameOf };
 }

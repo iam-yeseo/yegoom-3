@@ -24,6 +24,15 @@ function floorY(z: number) {
 export const REST = project(COURT.release.x, COURT.release.y, COURT.release.z);
 export const BALL_REST_RADIUS = COURT.ballRadius * REST.scale;
 
+/** The hand can pull the ball further than the court goes down. The picture gives way
+ * softly instead, so the ball is always whole and keeps this far from the edge; the
+ * swipe, the flight and the score never see it. */
+const EDGE = 8;
+export function shownBall(y: number, r: number) {
+  const knee = STAGE.height - 2 * EDGE - r, over = Math.max(0, y - knee);
+  return { y: Math.min(y, knee) + EDGE * over / (over + EDGE), squash: Math.min(.14, over / 600) };
+}
+
 export interface BallState {
   ball: ShotFrame;
   /** Offset in logical pixels while the ball is held or just released. */
@@ -200,8 +209,8 @@ export class FreeThrowRenderer {
     ctx.stroke();
   }
   private ballPoint(scene: BallState) {
-    const p = project(scene.ball.x, scene.ball.y, scene.ball.z);
-    return { x: p.x + scene.offset.x, y: p.y + scene.offset.y, r: COURT.ballRadius * p.scale };
+    const p = project(scene.ball.x, scene.ball.y, scene.ball.z), r = COURT.ballRadius * p.scale;
+    return { x: p.x + scene.offset.x, r, ...shownBall(p.y + scene.offset.y, r) };
   }
   private shadow(scene: BallState) {
     const { ctx } = this, { ball } = scene;
@@ -212,9 +221,11 @@ export class FreeThrowRenderer {
     ctx.beginPath(); ctx.ellipse(p.x + scene.offset.x * 0.4, floorY(ball.z), r, r * 0.32, 0, 0, Math.PI * 2); ctx.fill();
   }
   private ball(scene: BallState) {
-    const { ctx } = this, { x, y, r } = this.ballPoint(scene);
+    const { ctx } = this, { x, y, r, squash } = this.ballPoint(scene);
     ctx.save();
     ctx.globalAlpha = scene.alpha;
+    // Pulled down, it presses into the floor: lower and a little wider, on the same foot.
+    if (squash) { ctx.translate(x, y + r); ctx.scale(1 + squash * .6, 1 - squash); ctx.translate(-x, -y - r); }
     if (this.sprite) {
       if (!this.ballCopy) {
         const size = Math.max(1, Math.ceil(BALL_REST_RADIUS * 2 * this.ratio));

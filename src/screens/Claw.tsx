@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type P
 import { CLAW_RULES } from "../../shared/balance";
 import { defaultOperation } from "../../shared/operation-settings";
 import { soloHoursText, soloRefreshDelay } from "../../shared/solo-hours";
-import { DOLL_COUNT, DOLL_TYPES } from "../../shared/claw-physics";
+import { DOLL_COUNT, DOLL_TYPES, MACHINE } from "../../shared/claw-physics";
 import type { ClawResult, User } from "../../shared/types";
 import { useClaw } from "../claw-state";
 import { BottomBar } from "../components/BottomBar";
@@ -67,16 +67,19 @@ function resultCopy(result: ClawResult, admin: boolean) {
   const cleared = result.cleared ?? Boolean(result.clearBonus);
   const dropped = result.reason === "lift-drop" || result.reason === "travel-drop";
   const close = result.reason === "travel-drop" && result.released && result.released.x < .35;
+  // Nothing lies under the claw left of the divider: no doll there could have been missed.
+  const chute = !won.length && !dropped && result.x * MACHINE.width < MACHINE.leftWall;
   return {
     eyebrow: cleared ? "ALL CLEAR!" : won.length > 1 ? "DOUBLE CATCH!" : won.length ? "GOOD CATCH!" : close ? "SO CLOSE!" : "ONE MORE TRY!",
     title: cleared ? `${DOLL_COUNT}개 모두 뽑았어요!` : won.length > 1 ? `한 번에 ${won.length}개!` : won.length ? "인형 뽑기 성공!"
-      : result.reason === "lift-drop" ? "들어 올리다 미끄러졌어요" : result.reason === "travel-drop" ? (close ? "아깝다, 배출구 바로 앞!" : "옮기다가 떨어졌어요") : "조금만 더 가까이!",
+      : result.reason === "lift-drop" ? "들어 올리다 미끄러졌어요" : result.reason === "travel-drop" ? (close ? "아깝다, 배출구 바로 앞!" : "옮기다가 떨어졌어요") : chute ? "여기는 배출구 위예요!" : "조금만 더 가까이!",
     description: admin ? cleared ? "모든 인형을 뽑았어요! 새 기계를 준비했어요. 운영자 테스트는 보상 없이 진행해요."
       : "운영자 테스트는 점수·골드 보상이 없고 랭킹과 내역에도 반영되지 않아요."
       : cleared ? `마지막 인형에 클리어 보너스 ${CLAW_RULES.clearScore}점과 ${CLAW_RULES.clearGold}G까지! 새 친구들을 채워둘게요.`
       : won.length > 1 ? "옮기던 인형과 걸쳐 있던 인형이 함께 굴러 들어갔어요. 모두 점수로 기록했어요."
       : won.length ? "귀여운 친구를 무사히 데려왔어요. 랭킹에도 점수를 기록했어요."
       : dropped ? "떨어진 인형은 그 자리에 그대로 남아요. 배출구 쪽으로 옮겨 놓았다면 다음 판에 노려 보세요!"
+      : chute ? "집게가 빈 배출구로 내려갔어요. 오른쪽 화살표로 인형 위까지 옮긴 다음 내려 보세요."
       : result.stop !== null ? "집게를 너무 일찍 멈췄을지도 몰라요. 인형의 가운데를 깊숙이 감싸야 해요."
       : "집게가 인형을 제대로 감싸지 못했어요. 옆 인형에 집게발이 걸리지 않는 자리를 노려 보세요.",
   };
@@ -217,7 +220,7 @@ export function Claw({ user, onBack, demo = false }: { user: User; onBack: () =>
         <div className="claw-sign"><strong>예굼 인형뽑기</strong>
           <span className="claw-timer" role="timer" aria-label="남은 시간(초)"><b className={view.mode === "ready" && view.timer <= 5 ? "is-urgent" : ""}>{idle || view.mode === "ready" ? `${view.timer}초` : "--"}</b>
             {view.insertion > 0 && <i key={view.insertion} aria-hidden="true" />}</span></div>
-        <div className="claw-glass" data-notouchfx><div className="claw-glass-meta"><span>PRIZE OUT ↙</span><span>인형 {view.dolls}개</span></div><canvas ref={canvas} width={600} height={420} role="img" aria-label={`왼쪽에 배출구, 오른쪽에 인형 ${view.dolls}개가 쌓인 인형뽑기 기계. 집게 위치는 왼쪽에서 ${Math.round(view.x * 100)}퍼센트입니다.`} data-notouchfx /></div>
+        <div className="claw-glass" data-notouchfx><div className="claw-glass-meta">인형 {view.dolls}개</div><canvas ref={canvas} width={600} height={420} role="img" aria-label={`왼쪽에 배출구, 오른쪽에 인형 ${view.dolls}개가 쌓인 인형뽑기 기계. 집게 위치는 왼쪽에서 ${Math.round(view.x * 100)}퍼센트입니다.`} data-notouchfx /></div>
       </section>
       <section className="card setting-list claw-guide" aria-label="도움말과 설정">
         <InfoRow label="게임 규칙과 보상">

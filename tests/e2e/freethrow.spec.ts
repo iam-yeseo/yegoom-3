@@ -183,7 +183,7 @@ test('an official preview set runs for 30 seconds, counts every ball thrown in t
   await expect(page.getByRole('region', { name: '자유투 공식 도전' })).toBeVisible();
   // The clock waits for the first ball.
   await expect(page.locator('.freethrow-clock-time')).toHaveText('30초');
-  await expect(page.locator('.freethrow-coach')).toContainText('공을 잡으면 30초 시작!');
+  await expect(page.locator('.freethrow-status')).toContainText('첫 공을 잡는 순간부터 30초예요.');
   // 1.3 falls short with margin above the too-slow cutoff even on a busy machine.
   const { thrown, goals } = await throwSet(page, i => (i % 2 ? 1.3 : 2.45));
   // Far more than the old ten balls fit in 30 seconds, and balls overlap in the air.

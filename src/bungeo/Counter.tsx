@@ -5,7 +5,7 @@ import {
 } from '../../shared/bungeo';
 import { PlayShell } from '../components/PlayShell';
 import { playBungeoSound, sizzleBungeo } from '../bungeoSound';
-import { sparkle, toast } from '../motion';
+import { sparkle } from '../motion';
 
 type Props = {
   now: number; run: Run; profile: Profile; nickname: string; play: (action: Action) => Run | undefined;
@@ -108,6 +108,9 @@ function GrillCell({run, mold, index, onTap}: {
 export default function Counter({now, run, profile, nickname, play, pause, sound, badge, error}: Props) {
   const [flavor, pick] = useState<number | null>(null);
   const [discard, mark] = useState<number>();
+  /** Said in the play view itself, for a moment; `tray` points at the fillings under it. */
+  const [notice, setNotice] = useState<{ text: string; tray?: boolean }>();
+  const say = (text: string, tray = false) => setNotice({ text, tray });
   const stage = useRef<HTMLDivElement>(null);
   const before = useRef(run);
   useEffect(() => {
@@ -127,10 +130,15 @@ export default function Counter({now, run, profile, nickname, play, pause, sound
     const timer = window.setTimeout(() => mark(undefined), 2400);
     return () => window.clearTimeout(timer);
   }, [discard]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(undefined), 2400);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   const all = (selector:string, index:number) => stage.current?.querySelectorAll(selector)[index] ?? null;
   const bake = (i: number, f: number, source: Element | null) => {
-    if (i < 0) return toast('빈 틀이 없어요. 먼저 구운 빵을 꺼내 주세요.');
-    if (materialCost(run.mix, f) > run.budget + run.stats.profit) return toast('가게 자금이 부족해요. 구운 빵부터 팔아 보세요.');
+    if (i < 0) return say('빈 틀이 없어요. 먼저 구운 빵을 꺼내 주세요.');
+    if (materialCost(run.mix, f) > run.budget + run.stats.profit) return say('가게 자금이 부족해요. 구운 빵부터 팔아 보세요.');
     if (!play({type:'bake', mold:i, flavor:f})) return;
     fly(source, all('.bun-cell',i), ingredient(f));
     playBungeoSound('pour');
@@ -152,7 +160,7 @@ export default function Counter({now, run, profile, nickname, play, pause, sound
     const fish = run.rack.find(f => f.flavor === guest.flavor);
     if (fish || cooked(run,guest.flavor) !== -1) serve(guest,fish);
     else if (run.molds.filter(m=>m?.flavor === guest.flavor).length >= run.customers.filter(c=>c.flavor === guest.flavor).length)
-      toast(taste(guest.flavor) + ' 주문은 이미 굽고 있어요.', {hold:800});
+      say(taste(guest.flavor) + ' 주문은 이미 굽고 있어요.');
     else bake(run.molds.indexOf(null), guest.flavor, el);
   };
   const rack = (fish:Fish) => {
@@ -165,10 +173,10 @@ export default function Counter({now, run, profile, nickname, play, pause, sound
   };
   const griddle = (i:number, el:HTMLElement) => {
     const m = run.molds[i];
-    if (!m) return flavor === null ? toast('아래에서 소를 골라 주세요.') :
+    if (!m) return flavor === null ? say('아래에서 소를 골라 주세요.', true) :
       bake(i, flavor, document.querySelector('.bun-tastes [aria-pressed="true"]'));
-    if (!ready(run,m)) return toast('게이지가 가득 차면 눌러 주세요.', {hold:800});
-    if (m.side === 2 && run.rack.length >= run.rackSize) return toast('진열대가 가득 찼어요. 손님을 눌러 바로 팔아 보세요.');
+    if (!ready(run,m)) return say('게이지가 가득 차면 눌러 주세요.');
+    if (m.side === 2 && run.rack.length >= run.rackSize) return say('진열대가 가득 찼어요. 손님을 눌러 바로 팔아 보세요.');
     if (!play({type:m.side === 1 ? 'flip' : 'take',mold:i})) return;
     playBungeoSound(m.side === 1 ? 'flip' : 'bag');
     if (m.side === 2) fly(el,all('.bun-shelf button',run.rack.length),bun);
@@ -225,9 +233,9 @@ export default function Counter({now, run, profile, nickname, play, pause, sound
       </div>
     </div>}}
     bottom={<div className="bun-tray">
-      <p className="bun-guidance" role="status" data-error={!!error}>{error ? '저장 대기 중 · 다시 연결되면 자동으로 저장해요' : hint}</p>
-      <div className="bun-tastes">{FLAVORS.map(({name},i)=>
-        <button key={name} onClick={()=>pick(flavor===i ? null : i)} aria-pressed={flavor===i} aria-label={name+' 소'}>
+      <p className="bun-guidance" role="status" data-error={!!error} data-notice={!error && !!notice}>{error ? '저장 대기 중 · 다시 연결되면 자동으로 저장해요' : notice?.text ?? hint}</p>
+      <div className="bun-tastes" data-call={!!notice?.tray}>{FLAVORS.map(({name},i)=>
+        <button key={name} onClick={()=>{ pick(flavor===i ? null : i); setNotice(undefined); }} aria-pressed={flavor===i} aria-label={name+' 소'}>
           <img src={ingredient(i)} alt="" draggable={false}/><span>{name}</span>{run.menu === i && <b>인기</b>}
         </button>)}</div>
     </div>}/>

@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { QUIZ_RULES } from "../../shared/balance";
-import { quizHours, quizPeople, quizTime, type QuizResponse, type QuizResult } from "../../shared/quiz";
+import { quizCut, quizHours, quizPeople, quizTime, type QuizResponse, type QuizResult } from "../../shared/quiz";
 import { BottomBar } from "../components/BottomBar";
 import { FactRow, InfoRow, PageHero } from "../components/Page";
 import { ExpandButton } from "../screens/GameTiles";
-import { gold, span, when } from "./format";
+import { useFit } from "./fit";
+import { gold, missed, span, when } from "./format";
 import { QuizOptions, QuizPeople, QuizPrize, QuizSolution, QuizTags, QuizTried } from "./parts";
 
 const { firstHour, lastHour, minRounds, maxRounds } = QUIZ_RULES;
@@ -37,8 +38,11 @@ function Struck({ data, now, left, admin }: Props & { left: number }) {
   const mineLeft = solveUntil ? Math.max(0, Math.ceil((Date.parse(solveUntil) - now) / 1000)) : 0;
   const [title, body] = admin ? ["운영자는 구경만 할 수 있어요", "문제와 정답은 닫힌 뒤에 모두에게 공개돼요."]
     : mine === "solving" ? [`${mineLeft}초 남았어요`, "나와 있는 동안에도 시간은 계속 가요. 얼른 돌아가세요."]
+    : !left ? [missed(true), "곧 정답과 결과를 보여 드려요."]
     : left < SOLVE ? [`지금 누르면 ${left}초만 쓸 수 있어요`, "문제가 닫히면 답을 낼 수 없어요. 벼락보다 빨라야 해요."]
     : [`누르는 순간 ${SOLVE}초가 시작돼요`, "페이지를 나가도 시간은 계속 가요. 시간을 넘기면 이번 문제는 안 푼 걸로 남아요."];
+  // What pressing the button costs has to be read before it is pressed.
+  useFit(".quiz-strip", 3, `${open.id} ${mine} ${title} ${data.tried.length}`);
   return <>
     <section className="card tab-card quiz-card quiz-stage" aria-label="열린 문제">
       <div className="tab-card-head"><h2>벼락이 떨어졌어요!</h2><b className="tab-chip peach" role="timer">{left ? `${span(left)} 남음` : "닫히는 중"}</b></div>
@@ -55,11 +59,11 @@ function Struck({ data, now, left, admin }: Props & { left: number }) {
 /** My part is over. Whether it was right is told only when the round closes. */
 function Waiting({ data, left }: { data: QuizResponse; left: number }) {
   const { summary: { mine }, paper, myAnswer, tried } = data, open = data.summary.open!;
-  const late = mine === "late", at = quizTime(open.closesAt);
+  const late = mine === "late", at = quizTime(open.closesAt), cut = !!paper && quizCut(paper.startedAt, open.closesAt);
   const chip = left ? `${span(left)} 뒤 공개` : "결과를 여는 중";
   return <>
     <section className="card tab-card quiz-card quiz-stage" aria-label="내 도전">
-      <div className="tab-card-head"><h2>{late ? `${SOLVE}초가 지나갔어요` : "답을 냈어요"}</h2>
+      <div className="tab-card-head"><h2>{late ? missed(cut) : "답을 냈어요"}</h2>
         <b className={`tab-chip ${late ? "grey" : "lavender"}`} role="timer">{chip}</b></div>
       {late ? <><img className="quiz-art" src="/quiz/carry.webp" alt="" width={130} height={130} />
         <p className="quiz-note">이번 문제는 안 푼 걸로 남아요.<br />정답은 {at}에 공개해요.</p></>
@@ -103,7 +107,7 @@ function QuizHistory({ history, viewer, now, onOpen, onMore, loadingMore, hidden
     <div className="tab-card-head"><h2>지난 문제</h2></div>
     <div id="quiz-past">{history.slice(0, open ? undefined : SHOWN).map(result => {
       const mine = result.entries.find(entry => entry.userId === viewer);
-      const [tag, tone] = !result.winners ? ["이월", "yellow"] : !mine ? ["안 풀었어요", "grey"] : mine.answer === null ? ["시간 초과", "grey"]
+      const [tag, tone] = !result.winners ? ["이월", "yellow"] : !mine ? ["안 풀었어요", "grey"] : mine.answer === null ? [mine.cut ? "문제 마감" : "시간 초과", "grey"]
         : mine.answer === result.answer ? ["정답", "mint"] : ["오답", "peach"];
       return <button type="button" key={result.id} className="quiz-past" onClick={() => onOpen(result.id)}>
         <span className="person-text"><strong>{result.question}</strong>

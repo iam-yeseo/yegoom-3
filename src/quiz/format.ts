@@ -15,3 +15,5 @@ export function when(at: string, now: number): string {
 export const LEVEL_TONE: Record<QuizLevel, string> = {
   "매우 쉬움": "mint", "쉬움": "mint", "보통": "sky", "어려움": "yellow", "매우 어려움": "peach", "극악": "peach",
 };
+/** Why there is no answer. The round can close before my own seconds are up. */
+export const missed = (cut: boolean) => cut ? "문제가 마감됐어요" : "시간 안에 답을 내지 못했어요";

@@ -17,7 +17,7 @@ export const NOTIFICATION_RULES = {
 
 import { subjectParticle } from './stock-news-templates';
 import { ACHIEVEMENT_BY_KEY, ACHIEVEMENTS_PATH } from './achievements';
-import { VAULT_RULES } from './balance';
+import { QUIZ_RULES, VAULT_RULES } from './balance';
 import { vaultClosingTime } from './vault';
 import { quizPeople, quizTime } from './quiz';
 
@@ -120,7 +120,7 @@ export function notificationText(notification: AppNotification, name: (userId: s
     }
     case 'quiz': {
       if (payload.event === 'open') return { title: `벼락퀴즈가 열렸어요! 상금 ${gold(payload.total)}`,
-        body: `${payload.carry ? `지난 문제의 ${gold(payload.carry)}까지 얹혔어요. ` : ''}${quizTime(payload.closesAt)}까지, 풀 시간은 30초!`, link: '#/play/quiz', emoji: '⚡' };
+        body: `${payload.carry ? `지난 문제의 ${gold(payload.carry)}까지 얹혔어요. ` : ''}${quizTime(payload.closesAt)}까지, 풀 시간은 ${QUIZ_RULES.solveMs / 1000}초!`, link: '#/play/quiz', emoji: '⚡' };
       const link = `#/play/quiz/${payload.roundId}`;
       if (payload.gold) return { title: `벼락퀴즈 정답! ${gold(payload.gold)}를 받았어요`,
         body: payload.winners === 1 ? '혼자 맞혀서 상금을 통째로 가져왔어요.' : `${quizPeople(payload.winners)}이 ${gold(payload.total)}를 나눴어요.`, link, emoji: '⚡' };

@@ -146,7 +146,7 @@ export default function Episode1(stage: Stage) {
         {hints('막혔어, 도와줘', 'K')}</> },
       clock: { title: '벽시계', side: true, body: () => <WallClock hands={hands} busy={busy} set={setHands} play={play} confirm={() => void setClock()} /> },
     }}>
-    {known && <HouseMap key={known.id} id={known.id} level={level} scene={g.scene} people={people} solid={!chasing} chief={chief} mark={mark}
+    {known && <HouseMap key={known.id} id={known.id} level={level} scene={g.scene} people={people} solid={!chasing} chief={chief} mark={mark} aim={has('A') ? undefined : 'door'}
       lit={{ office: g.visited.includes('office'), kitchen: has('K') }} dawn={dawn} names={names} walk={walk} lift={g.lift} blocked={g.blocked}
       step={() => play('step')} heels={volume => { play('heels', 1, volume); }} enter={g.enter} visit={inspect}
       caught={() => say(asides.caught, { done: () => { walk.current?.put(level.returned); quiet(); } })}>

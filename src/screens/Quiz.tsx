@@ -24,12 +24,12 @@ type Props = {
 const LOBBY = "/play/quiz";
 
 /** 벼락퀴즈대회: one clock and one copy of the state behind its three pages, so
- * moving between them neither asks again nor restarts the 30 seconds. */
+ * moving between them neither asks again nor restarts my seconds. */
 export function Quiz(props: Props) {
   const { user, demo, preview, solving, resultId } = props;
   const [sample] = useState(() => demo ? preview ?? createQuizPreview(user) : null);
   const [live, setLive] = useState<QuizResponse | null>(null);
-  const data = demo ? preview ?? sample : live;
+  const received = demo ? preview ?? sample : live;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -38,6 +38,13 @@ export function Quiz(props: Props) {
   const offset = useRef<number | null>(null);
   const clock = () => Date.now() + (offset.current ?? 0);
   const [now, setNow] = useState(clock);
+  // My time runs out here first; the server says so a moment later. Once over
+  // it stays over, even if the next answer sets the clock back a little.
+  const spent = useRef("");
+  const { open, mine: told, solveUntil } = received?.summary ?? {};
+  if (open && told === "solving" && solveUntil && now >= Date.parse(solveUntil)) spent.current = open.id;
+  const mine = told === "solving" && spent.current === open!.id ? "late" : told;
+  const data = received && mine !== told ? { ...received, summary: { ...received.summary, mine: mine!, solveUntil: null } } : received;
   const generation = useRef(0), writing = useRef(false);
   const latest = useRef({ data, props });
   latest.current = { data, props };
@@ -96,9 +103,8 @@ export function Quiz(props: Props) {
     };
   }, [load, demo]);
 
-  const open = data?.summary.open, mine = data?.summary.mine;
   // The clocks run here. The server is asked again only when something ends:
-  // my 30 seconds, the round, or the ten-minute mark a new one can open on.
+  // my seconds, the round, or the ten-minute mark a new one can open on.
   useEffect(() => {
     if (!open) return;
     const timer = window.setInterval(() => setNow(clock()), mine === "solving" ? 200 : 1000);
@@ -112,20 +118,22 @@ export function Quiz(props: Props) {
     if (game.summary.mine && game.summary.mine !== "new") setSheet(next.history[0]!);
   }, [sample]);
   useEffect(() => {
-    if (!data || (demo && !open)) return;
-    const { solveUntil } = data.summary, current = clock();
-    const end = mine === "solving" && solveUntil ? Date.parse(solveUntil) : open ? Date.parse(open.closesAt) : nextQuizSlot(current);
-    const wait = end - current;
-    const timer = window.setTimeout(() => {
+    if (!received || (demo && !open)) return;
+    const { open: round, mine, solveUntil } = received.summary, current = clock();
+    const at = (end: number, sampled: () => void) => window.setTimeout(() => {
+      if (demo) sampled();
+      else if (!document.hidden) void load();
+    }, end > current ? end - current + 150 : 1000);
+    const closes = round ? Date.parse(round.closesAt) : nextQuizSlot(current), mineEnds = mine === "solving" && solveUntil ? Date.parse(solveUntil) : closes;
+    const timers = [at(closes, closeDemo)];
+    if (mineEnds < closes) timers.push(at(mineEnds, () => {
       const { props } = latest.current;
-      if (!demo) { if (!document.hidden) void load(); }
-      else if (mine === "solving") props.onPreview(latePreview(props.preview ?? sample!));
-      else closeDemo();
-    }, wait > 0 ? wait + 150 : 1000);
-    return () => clearTimeout(timer);
-  }, [data, demo, open, mine, load, closeDemo, sample]);
+      props.onPreview(latePreview(props.preview ?? sample!));
+    }));
+    return () => timers.forEach(clearTimeout);
+  }, [received, demo, open, load, closeDemo, sample]);
 
-  // The question page is only for someone whose 30 seconds are running.
+  // The question page is only for someone whose seconds are running.
   const over = solving && !!data && mine !== "solving";
   useEffect(() => { if (over) latest.current.props.leave(LOBBY); }, [over]);
 
@@ -169,19 +177,19 @@ export function Quiz(props: Props) {
     return !failed;
   }
   async function start() {
-    if (!open || busy) return;
+    if (!open || busy || mine !== "new" || clock() >= Date.parse(open.closesAt)) return;
     if (demo) props.onPreview(startPreview(preview ?? sample!, user));
     else if (!await write(() => api.quizStart(user.id, open.id))) return;
     setNow(clock());
     props.go(`${LOBBY}/solve`);
   }
   async function answer(choice: number) {
-    if (!open || busy) return;
+    if (!open || busy || mine !== "solving") return;
     if (demo) props.onPreview(answerPreview(preview ?? sample!, choice));
     else await write(() => api.quizAnswer(user.id, open.id, choice));
   }
 
-  // The moment the 30 seconds are over the lobby stands here, before the address follows.
+  // The moment my seconds are over the lobby stands here, before the address follows.
   const lobby = !resultId && (!solving || over);
   const paper = solving && mine === "solving" ? data?.paper : null;
   return <section className={`page quiz-page${paper ? " is-solving" : ""}`} data-tone="yellow">

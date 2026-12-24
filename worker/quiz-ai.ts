@@ -10,7 +10,7 @@ import { costMicroUsd, estimateMicroUsd, type AiWriter } from './stock-ai';
  * with exactly the same single answer goes into the bank. */
 const { batch: BATCH, lowWater, dayMicroUsd, recent: RECENT, writeTokens, checkTokens } = QUIZ_RULES.ai;
 
-export const WRITE_SYSTEM = `너는 친구들끼리 하는 한국어 깜짝 퀴즈의 출제자다. 사람들은 문제를 보자마자 30초 안에 보기 다섯 개 중 하나를 고른다.
+export const WRITE_SYSTEM = `너는 친구들끼리 하는 한국어 깜짝 퀴즈의 출제자다. 사람들은 문제를 보자마자 ${QUIZ_RULES.solveMs / 1000}초 안에 보기 다섯 개 중 하나를 고른다.
 
 분야와 난이도
 - 분야는 ${QUIZ_CATEGORIES.join(', ')} 가운데 하나다.

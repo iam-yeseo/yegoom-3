@@ -57,8 +57,9 @@ test.describe('the drawer of a draft (no polling)', () => {
     const clock = await login(page, servers, 'min');
     await open(page, '/play/catchmind');
     await page.getByRole('button', { name: '그리기 맡기', exact: true }).click();
-    const word = page.getByLabel('친구들이 맞힐 정답', { exact: true });
-    await word.fill('피사의 사탑');
+    await page.getByLabel('친구들이 맞힐 정답', { exact: true }).fill('피사의 사탑');
+    // Written down, the answer folds into one line as the drawing begins.
+    const word = page.getByRole('region', { name: '내가 정한 정답' });
     await drawLine(page);
     const publish = page.getByRole('button', { name: '그림 올리기', exact: true });
     await expect(publish).toBeEnabled();
@@ -73,7 +74,7 @@ test.describe('the drawer of a draft (no polling)', () => {
     await expect(page.getByText(CLOSED_NOTE)).toBeVisible();
     await expect(publish).toBeDisabled();
     await expect(canvas(page)).toHaveAttribute('aria-disabled', 'true');
-    await expect(word).toHaveValue('피사의 사탑');
+    await expect(word).toContainText('피사의 사탑');
     expect(await inkAtCentre(page)).toBe(drawn);
     // The screen asked the server once at the boundary, and the board had not changed.
     await expect.poll(() => reads.length).toBeGreaterThanOrEqual(1);
@@ -88,7 +89,7 @@ test.describe('the drawer of a draft (no polling)', () => {
     // Back on the tab at 00:00:05: open again, same draft, nothing lost.
     await expect(page.getByText(CLOSED_NOTE)).toHaveCount(0);
     await expect(publish).toBeEnabled();
-    await expect(word).toHaveValue('피사의 사탑');
+    await expect(word).toContainText('피사의 사탑');
     expect(await inkAtCentre(page)).toBe(drawn);
     expect((await clock.get<CatchmindResponse>('/api/catchmind')).catchmind.round).toMatchObject({ id: round.id, status: 'draft' });
 

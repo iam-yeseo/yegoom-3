@@ -1,5 +1,5 @@
 import type { LedgerEntry, User } from "../../shared/types";
-import { quizShare, quizUntil, type QuizEntry, type QuizQuestion, type QuizResponse, type QuizResult, type QuizRound } from "../../shared/quiz";
+import { quizCut, quizShare, quizUntil, type QuizEntry, type QuizQuestion, type QuizResponse, type QuizResult, type QuizRound } from "../../shared/quiz";
 import { previewQuizSummary } from "./summary";
 
 /** 벼락퀴즈대회 without a server: the same rules over a few sample questions. */
@@ -21,7 +21,7 @@ const PAST: [string, QuizQuestion, number, number, [string, number | null, numbe
     480, 18, [["me", 0, 9], ["siwon", null, 0]]],
   ["1150", ask("음식", "어려움", "이탈리아 말로 '식사 전'이라는 뜻의 전채 요리는 무엇일까요?", ["돌체", "콘토르노", "안티파스토", "세콘도", "젤라토"], 2,
     "안티는 '앞', 파스토는 '식사'예요. 여기서 배를 채우면 뒤에 나올 파스타가 서운해해요."),
-    360, 6, [["me", 2, 14], ["min", 2, 21], ["siwon", 0, 8]]],
+    360, 6, [["me", 2, 14], ["min", 2, 17], ["siwon", 0, 8]]],
   ["1030", ask("역사/지리", "매우 쉬움", "대한민국에서 가장 높은 산은 어디일까요?", ["지리산", "설악산", "덕유산", "한라산", "계방산"], 3,
     "제주도 한라산이 1,947m로 가장 높아요. 지리산은 1,915m라서 아깝게 구름 한 겹 차이예요."),
     600, 12, [["min", 3, 5], ["me", 0, 3]]],
@@ -31,9 +31,9 @@ const PAST: [string, QuizQuestion, number, number, [string, number | null, numbe
 ];
 const iso = (at: number) => new Date(at).toISOString();
 
-function settle(round: QuizRound, item: QuizQuestion, tries: [string, string, number | null, number][]): QuizResult {
+function settle(round: QuizRound, item: QuizQuestion, tries: [string, string, number | null, number][], cut = false): QuizResult {
   const winners = tries.filter(([, , answer]) => answer === item.answer).length;
-  const entries = tries.map(([userId, displayName, answer, seconds]): QuizEntry => ({ userId, displayName, answer, seconds: answer === null ? null : seconds,
+  const entries = tries.map(([userId, displayName, answer, seconds]): QuizEntry => ({ userId, displayName, answer, seconds: answer === null ? null : seconds, cut: answer === null && cut,
     gold: answer === item.answer ? quizShare(round.total, winners) : 0, points: answer === item.answer ? quizShare(round.score, winners) : 0 }));
   const place = (entry: QuizEntry) => entry.answer === item.answer ? 0 : entry.answer === null ? 2 : 1;
   entries.sort((a, b) => place(a) - place(b) || (a.seconds ?? 0) - (b.seconds ?? 0));
@@ -71,11 +71,12 @@ export function closePreview(state: QuizPreview, user: User): QuizPreview {
   const { open, openedToday } = state.summary;
   if (!open) return state;
   const item = itemOf(state), at = iso(Date.now());
-  const tries: [string, string, number | null, number][] = [["siwon", "siwon", item.answer, 24], ["min", "min", (item.answer + 1) % 5, 17]];
+  const tries: [string, string, number | null, number][] = [["siwon", "siwon", item.answer, 14], ["min", "min", (item.answer + 1) % 5, 9]];
   if (state.paper) tries.push([user.id, user.displayName, state.myAnswer,
     Math.max(1, Math.round((Date.parse(state.paper.until) - Date.parse(state.paper.startedAt)) / 1000))]);
   // The second sample round is one nobody gets right, so its prize rolls over.
-  const result = settle(open, item, state.round % 3 === 1 ? tries.map(([id, name, answer, seconds]) => [id, name, id === "siwon" ? (item.answer + 2) % 5 : answer, seconds]) : tries);
+  const result = settle(open, item, state.round % 3 === 1 ? tries.map(([id, name, answer, seconds]) => [id, name, id === "siwon" ? (item.answer + 2) % 5 : answer, seconds]) : tries,
+    !!state.paper && (quizCut(state.paper.startedAt, open.closesAt) || Date.parse(at) < Date.parse(state.paper.until)));
   const own = result.entries.find(entry => entry.userId === user.id);
   const paid: LedgerEntry[] = own?.gold ? [
     { id: `quiz-${state.round}-gold`, currency: "gold", amount: own.gold, reason: "벼락퀴즈대회 정답", createdAt: at },

@@ -67,7 +67,7 @@ describe('벼락퀴즈대회 in D1', () => {
     expect(JSON.stringify(view)).not.toContain(`${DAY}:`);
   });
 
-  it('keeps the question from everyone until their own 30 seconds start', async () => {
+  it('keeps the question from everyone until their own 20 seconds start', async () => {
     await rounds();
     const lobby = await read('min', OPEN);
     expect(lobby.summary).toMatchObject({ open: { id: FIRST, prize: 720, carry: 0, total: 720, score: 12, category: '과학/IT', level: '보통' }, mine: 'new', players: 0, openedToday: 1 });
@@ -75,7 +75,7 @@ describe('벼락퀴즈대회 in D1', () => {
     expect(JSON.stringify(lobby)).not.toContain('번째');
     const begun = await start('min', OPEN + 5 * SECOND);
     expect(begun.paper).toEqual({ roundId: FIRST, question: '1번째 문제일까요?', options: ['가', '나', '다', '라', '마'],
-      startedAt: new Date(OPEN + 5 * SECOND).toISOString(), until: new Date(OPEN + 35 * SECOND).toISOString() });
+      startedAt: new Date(OPEN + 5 * SECOND).toISOString(), until: new Date(OPEN + 25 * SECOND).toISOString() });
     expect(begun.summary).toMatchObject({ mine: 'solving', solveUntil: begun.paper!.until, players: 1 });
     // Not the answer, not the explanation, and nothing at all to the others.
     expect(JSON.stringify(begun)).not.toContain('해설');
@@ -87,21 +87,22 @@ describe('벼락퀴즈대회 in D1', () => {
     expect(JSON.stringify(await read('siwon', OPEN + 16 * SECOND))).not.toMatch(/번째|myAnswer":\d/);
   });
 
-  it('runs one 30-second clock per player, whatever the device or page does', async () => {
+  it('runs one 20-second clock per player, whatever the device or page does', async () => {
     await rounds();
     await start('min', OPEN);
     // Leaving, coming back and pressing again all keep the first start.
-    expect((await start('min', OPEN + 20 * SECOND)).paper!.until).toBe(new Date(OPEN + 30 * SECOND).toISOString());
-    expect((await read('min', OPEN + 31 * SECOND)).summary).toMatchObject({ mine: 'late', solveUntil: null });
-    await expect(answer('min', 2, OPEN + 33 * SECOND)).rejects.toMatchObject({ code: 'QUIZ_LATE' });
+    expect((await start('min', OPEN + 12 * SECOND)).paper!.until).toBe(new Date(OPEN + 20 * SECOND).toISOString());
+    expect((await read('min', OPEN + 21 * SECOND)).summary).toMatchObject({ mine: 'late', solveUntil: null });
+    await expect(answer('min', 2, OPEN + 23 * SECOND)).rejects.toMatchObject({ code: 'QUIZ_LATE' });
     // A choice sent in time and slowed by the network still counts.
     await start('siwon', OPEN);
-    expect((await answer('siwon', 2, OPEN + 31 * SECOND)).summary.mine).toBe('answered');
+    expect((await answer('siwon', 2, OPEN + 21 * SECOND)).summary.mine).toBe('answered');
     // Starting ten seconds before the end leaves ten seconds.
     expect((await start('yeseo', CLOSE - 10 * SECOND)).paper!.until).toBe(new Date(CLOSE).toISOString());
     await expect(answer('yeseo', 2, CLOSE)).rejects.toMatchObject({ code: 'QUIZ_CLOSED' });
     const [result] = (await read('min', CLOSE)).history;
-    expect(result!.entries.map(entry => [entry.userId, entry.answer, entry.seconds, entry.gold])).toEqual([['siwon', 2, 30, 720], ['min', null, null, 0], ['yeseo', null, null, 0]]);
+    expect(result!.entries.map(entry => [entry.userId, entry.answer, entry.seconds, entry.gold, entry.cut]))
+      .toEqual([['siwon', 2, 20, 720, false], ['min', null, null, 0, false], ['yeseo', null, null, 0, true]]);
   });
 
   it('seals one answer: a lost response may retry, a change may not', async () => {

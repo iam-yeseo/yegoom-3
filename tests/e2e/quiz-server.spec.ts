@@ -3,8 +3,8 @@ import type { QuizResponse } from '../../shared/quiz';
 import type { BootstrapResponse } from '../../shared/types';
 import { releaseClock, ServerClock, startClockServers, type ClockServers } from './clock-servers';
 
-// Three real Workers over one local D1: the question is open, 20 seconds later, and just closed.
-const INSTANTS = ['2026-10-30T05:11:00Z', '2026-10-30T05:11:20Z', '2026-10-30T05:20:01Z'] as const;
+// Three real Workers over one local D1: the question is open, 12 seconds later, and just closed.
+const INSTANTS = ['2026-10-30T05:11:00Z', '2026-10-30T05:11:12Z', '2026-10-30T05:20:01Z'] as const;
 let servers: ClockServers;
 test.use({ serviceWorkers: 'block' });
 test.beforeAll(async ({}, info) => {
@@ -48,10 +48,10 @@ test('벼락퀴즈대회 starts one clock, keeps answers sealed until the close 
   await page.getByRole('button', { name: '문제 풀기' }).click();
   await expect(page).toHaveURL(/#\/play\/quiz\/solve$/);
   await expect(page.locator('.quiz-question')).toContainText('햇빛이');
-  // 20 seconds go by on the server. Loading the page again does not win them back.
+  // 12 of the 20 seconds go by on the server. Loading the page again does not win them back.
   await clock.advanceTo(1);
   await page.reload();
-  await expect(page.locator('.quiz-clock')).toContainText(/(10|9|8) *초 남았어요/);
+  await expect(page.locator('.quiz-clock')).toContainText(/(8|7|6) *초 남았어요/);
   await page.locator('.quiz-option', { hasText: '약 8분 20초' }).click();
   await page.getByRole('button', { name: '3번으로 정답 내기' }).click();
   await expect(page).toHaveURL(/#\/play\/quiz$/);
@@ -69,9 +69,9 @@ test('벼락퀴즈대회 starts one clock, keeps answers sealed until the close 
   await result.getByRole('button', { name: '해설 보기' }).click();
   await expect(page).toHaveURL(/#\/play\/quiz\/2026-10-30:1410$/);
   await expect(page.locator('.quiz-why')).toContainText('약 500초가 걸려요.');
-  await expect(page.locator('.quiz-people')).toContainText('20초 만에 정답');
+  await expect(page.locator('.quiz-people')).toContainText('3번 · 정답 · 12초');
   await expect(page.locator('.quiz-page .gold')).toContainText((gold + total).toLocaleString('ko-KR'));
-  expect((await observe()).history[0]).toMatchObject({ id: '2026-10-30:1410', winners: 1, answer: 2, entries: [{ userId: 'e2e-min', gold: total, points: 12, seconds: 20 }] });
+  expect((await observe()).history[0]).toMatchObject({ id: '2026-10-30:1410', winners: 1, answer: 2, entries: [{ userId: 'e2e-min', gold: total, points: 12, seconds: 12 }] });
   const after = await clock.get<BootstrapResponse>('/api/bootstrap');
   expect(after.user.gold).toBe(gold + total);
   expect(after.ledger.filter(row => row.reason === '벼락퀴즈대회 정답')).toHaveLength(2);

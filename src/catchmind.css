@@ -85,14 +85,22 @@
 .cm-suggestion { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--muted); font-size: 13px; }
 .cm-suggestion-word { min-height: 44px; padding: 0 16px; border-radius: 16px; background: #eee8fc; color: #6a4fb8; font-size: 14px; font-weight: 800; }
 .cm-suggestion-change { min-height: 44px; margin-left: auto; padding: 0 4px; background: none; color: var(--muted); font-size: 14px; font-weight: 800; }
-.drawing-workspace { display: flex; flex-direction: column; gap: 12px; }
+/* Written: one line, with the answer and the way back to it. */
+.cm-word.is-set { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 4px 4px 4px 18px; }
+.cm-word.is-set > span { flex: none; color: var(--muted); font-size: 13px; }
+.cm-word.is-set > strong { flex: 1; min-width: 0; font-size: 16px; font-weight: 800; line-height: 20px; overflow-wrap: anywhere; }
+/* The canvas is the largest square that leaves its tools over the button bar: the window
+   less the bar, the frame's margins and what stands above and below the square. While the
+   answer is being written there is less room, and on a low window the page scrolls. */
+.drawing-workspace { --drawing-side: calc(100dvh - var(--bottom-bar, 96px) - 2 * var(--column-gap) - 292px); display: flex; flex-direction: column; gap: 12px; }
+.cm-word:not(.is-set) ~ .drawing-workspace { --drawing-side: max(240px, 100dvh - max(var(--bottom-bar, 0px), 124px + env(safe-area-inset-bottom)) - 2 * var(--column-gap) - 410px); }
 .drawing-workspace canvas { touch-action: none; }
 .pg-canvas-card { padding: 10px; }
-.pg-canvas-card canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 18px; background: #fffdf8; cursor: crosshair; }
+.pg-canvas-card canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 12px; background: #fffdf8; cursor: crosshair; }
 /* Keep live ink updates inside the square, independently of the card and tools. */
-.drawing-layers { position: relative; border-radius: 18px; outline: 2px solid #f3eee8; contain: layout paint; }
+.drawing-layers { position: relative; width: min(100%, max(160px, var(--drawing-side))); margin: 0 auto; border-radius: 12px; outline: 2px solid #f3eee8; contain: layout paint; }
 .drawing-stroke-overlay { will-change: transform; }
-.drawing-tools { display: flex; flex-direction: column; gap: 10px; padding: 16px 14px; }
+.drawing-tools { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; }
 .drawing-tool-row, .drawing-width-row { display: flex; align-items: center; gap: 6px; }
 .drawing-tool-row button, .drawing-width-row button { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; height: 44px; padding: 0 9px; border-radius: 16px; background: #f3eee8; color: var(--muted); font-size: 13px; font-weight: 800; white-space: nowrap; }
 .drawing-tool-row button[aria-pressed="true"], .drawing-width-row button[aria-pressed="true"] { background: #eee8fc; color: #6a4fb8; }
@@ -101,7 +109,7 @@
 .drawing-color-button > span { width: 28px; height: 28px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(58, 51, 64, .1); }
 .drawing-width-row > button > span { display: block; border-radius: 50%; background: currentColor; }
 .drawing-width-row .drawing-undo { margin-left: auto; }
-@media (max-width: 350px) { .drawing-width-row button { padding: 0 4px; font-size: 12px; line-height: 1.25; white-space: normal; word-break: keep-all; } }
+@media (max-width: 350px) { .drawing-width-row { gap: 4px; } .drawing-width-row button { padding: 0 4px; font-size: 12px; line-height: 1.25; white-space: normal; word-break: keep-all; } }
 .drawing-error { color: #a74031; font-weight: 700; }
 .drawing-tools button:focus-visible { outline-offset: 3px; }
 

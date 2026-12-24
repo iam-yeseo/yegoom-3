@@ -61,6 +61,10 @@ describe("gameTodos", () => {
     expect(list.map(todo => todo.id)).toEqual(["quiz", "wake"]);
     expect(list[0]).toMatchObject({ sub: "720G · 9시 30분 마감", action: "풀기", urgent: true });
     expect(todos({ quiz: quiz({ open: struck, mine: "solving" }) })[0]).toMatchObject({ action: "이어 풀기", urgent: true });
+    // My own seconds end long before the round: the row says so, and leaves when they are over.
+    const running = { quiz: quiz({ open: struck, mine: "solving", solveUntil: "2026-12-24T09:20:20+09:00" }) };
+    expect(todos(running)[0]).toMatchObject({ sub: "720G · 시간이 가고 있어요", at: NOW + 20_000 });
+    expect(todos(running, NOW + 20_000)).toEqual([]);
     for (const mine of ["answered", "late", null] as const) expect(todos({ quiz: quiz({ open: struck, mine }) }), String(mine)).toEqual([]);
     expect(todos({ quiz: quiz({ open: struck, mine: "new" }) }, Date.parse(struck!.closesAt))).toEqual([]);
     expect(todos({ quiz: quiz({ open: struck, mine: "new" }), gamesOff: ["quiz"] })).toEqual([]);

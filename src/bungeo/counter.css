@@ -107,14 +107,17 @@
 .bun-tray { display:grid; gap:6px; }
 .bun-guidance { font-size:var(--fs-small); text-align:center; padding-top:6px; color:#ffebc8; }
 .bun-guidance[data-error=true] { color:#ffa795; }
+.bun-guidance[data-notice=true] { color:#fff; font-weight:800; }
 .bun-tastes { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; }
 .bun-tastes button { position:relative; display:grid; place-items:center; gap:2px; padding:4px 0 6px; color:var(--text);
   background:var(--cream); border-radius: var(--radius-input); box-shadow:inset 0 -3px #f4d8bd; font-size:clamp(11px,3.1vw,14px); font-weight:800; }
+.bun-tastes[data-call=true] button { box-shadow:0 0 0 3px #ffd36c; animation:bun-call .5s ease-in-out 2 alternate; }
 .bun-tastes [aria-pressed=true] { background:#ffdf80; box-shadow:inset 0 0 0 3px var(--coral); }
 .bun-tastes img { width:clamp(22px,4dvh,38px); height:clamp(22px,4dvh,38px); filter:drop-shadow(0 2px 1px #71452629); }
 .bun-tastes b { position:absolute; top:-4px; right:-2px; border-radius:9px; background:#c74638; color:#fff; padding:2px 4px; font-size:10px; }
 .bun-fly { position:fixed; z-index:180; top:-20px; left:-24px; width:48px; height:40px; object-fit:contain; pointer-events:none; }
 @keyframes bun-in { from { opacity:0; transform: translateY(12px) scale(.8); } }
+@keyframes bun-call { to { transform: translateY(-4px); } }
 @keyframes bun-pop { to { transform: translateY(-3px) scale(1.05); } }
 @keyframes bun-bob { 0%,100% { transform:rotate(-2deg); } 50% { transform: translateY(-2px) rotate(2deg); } }
 @keyframes bun-shake { 0%,45%,100% { transform:none; } 15% { transform:rotate(-5deg); } 30% { transform:rotate(5deg); } }

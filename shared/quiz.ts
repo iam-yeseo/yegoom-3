@@ -12,14 +12,14 @@ export interface QuizRound {
   prize: number; carry: number; total: number; score: number;
   category: QuizCategory; level: QuizLevel;
 }
-/** `new`: not opened yet. `solving`: the 30 seconds are running.
- * `answered`: sealed until the round closes. `late`: the 30 seconds ran out. */
+/** `new`: not opened yet. `solving`: my seconds are running.
+ * `answered`: sealed until the round closes. `late`: they ran out. */
 export type QuizMine = 'new' | 'solving' | 'answered' | 'late';
 /** Neither the coming times nor how many rounds are left today: only what has
  * already happened. Who answered what stays hidden until the round closes. */
 export interface QuizSummary {
   open: QuizRound | null; mine: QuizMine | null;
-  /** When my 30 seconds end, while they run. */
+  /** When my seconds end, while they run. */
   solveUntil: string | null;
   /** How many have opened the question of the open round. */
   players: number;
@@ -28,12 +28,14 @@ export interface QuizSummary {
   carry: number;
   lastId: string | null;
 }
-/** The question itself, only for someone whose 30 seconds have started. */
+/** The question itself, only for someone whose seconds have started. */
 export interface QuizPaper { roundId: string; question: string; options: string[]; startedAt: string; until: string }
 export interface QuizEntry {
   userId: string; displayName: string;
-  /** The option chosen, 0–4; null when the 30 seconds ran out. */
+  /** The option chosen, 0–4; null when there was no answer in time. */
   answer: number | null;
+  /** No answer because the round closed before this player's own time was up. */
+  cut: boolean;
   seconds: number | null;
   gold: number; points: number;
 }
@@ -97,9 +99,22 @@ const COUNTS = ['', '한', '두', '세', '네', '다섯', '여섯', '일곱', '�
 export const quizPeople = (count: number): string => `${COUNTS[count] || count} 명`;
 /** Equal shares. With four or more winners what does not divide is dropped. */
 export const quizShare = (amount: number, winners: number): number => winners ? Math.floor(amount / winners) : 0;
-/** When this player's answer stops counting: 30 seconds, or the round's end. */
+/** When this player's answer stops counting: their own time (`solveMs`), or the round's end. */
 export const quizUntil = (startedAt: string, closesAt: string): string =>
   new Date(Math.min(Date.parse(startedAt) + QUIZ_RULES.solveMs, Date.parse(closesAt))).toISOString();
+
+/** The round closes before this player has had the whole time. */
+export const quizCut = (startedAt: string, closesAt: string): boolean => Date.parse(startedAt) + QUIZ_RULES.solveMs > Date.parse(closesAt);
+/** The summary as it stands at `now`, on the server's clock. A screen left open,
+ * or an answer that is a while old, still says a question can be solved: once
+ * my time or the round is over it no longer can. What the next question
+ * inherits is known only when the server has settled the round. */
+export function quizAt(summary: QuizSummary, now: number): QuizSummary {
+  const { open, mine, solveUntil } = summary;
+  if (!open) return summary;
+  if (now >= Date.parse(open.closesAt)) return { ...summary, open: null, mine: null, solveUntil: null, players: 0 };
+  return mine === 'solving' && solveUntil && now >= Date.parse(solveUntil) ? { ...summary, mine: 'late', solveUntil: null } : summary;
+}
 
 export interface QuizQuestion { category: QuizCategory; level: QuizLevel; question: string; options: string[]; answer: number; explanation: string }
 /** Letters and digits only: "8분 20초" and "8분20초." are the same option. */

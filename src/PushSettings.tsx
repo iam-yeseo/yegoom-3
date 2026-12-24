@@ -213,6 +213,7 @@ export function PushSettings({ userId }: { userId?: string }) {
                 onClick={() => edit({ categories: { ...values.categories, [key]: !values.categories[key] } })}>
                 <span aria-hidden="true" />{titles[key]}
               </button>)}</div>
+            {keys.includes("quiz") && <p>벼락퀴즈를 켜면 문제가 열릴 때와 내가 푼 문제의 결과가 나올 때 모두 알려드려요.</p>}
           </div>)}
         <div className="push-quiet">
           <Switch title="방해 금지" checked={values.quietEnabled} disabled={!!busy}

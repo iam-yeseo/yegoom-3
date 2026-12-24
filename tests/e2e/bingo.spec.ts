@@ -103,9 +103,10 @@ async function expectSquare(board: Locator, size: string) {
 }
 
 /** On the reader's turn, before any scrolling: the whole board is at least 16px over the bar, also when the
- * line above it takes two rows to say what a friend crossed off, and with every player shielded. */
+ * line above it takes two rows to say what a friend crossed off, and with every player shielded. On a wide window the
+ * board has the card's width instead, and the page scrolls (below). */
 async function expectClear(page: Page) {
-  for (const [width, height] of [[320, 640], [360, 640], [375, 667], [390, 700], [390, 844], [1280, 850]]) {
+  for (const [width, height] of [[320, 640], [360, 640], [375, 667], [390, 700], [390, 844]]) {
     await page.setViewportSize({ width: width!, height: height! });
     const { clear, note } = await page.evaluate(() => {
       window.scrollTo(0, 0);
@@ -120,6 +121,81 @@ async function expectClear(page: Page) {
     expect(clear, `${width}×${height}: ${note}`).toBeGreaterThanOrEqual(16);
   }
 }
+
+const WIDE = [[600, 710], [1280, 720], [1280, 850], [1440, 1000]] as const;
+/** The board against the row of its title, and its cells. */
+const frame = (page: Page) => page.evaluate(() => {
+  const board = document.querySelector('.bingo-board')!, head = board.previousElementSibling!.getBoundingClientRect(), box = board.getBoundingClientRect();
+  const style = getComputedStyle(board), cell = board.querySelector('.bingo-cell')!;
+  return { left: Math.abs(box.left - head.left), right: Math.abs(box.right - head.right), width: box.width, gap: style.columnGap, corner: getComputedStyle(cell).borderRadius,
+    inner: getComputedStyle(board).overflowY, cell: cell.getBoundingClientRect().width };
+});
+
+test.describe('on a wide window', () => {
+  test.use({ reducedMotion: 'reduce', viewport: { width: 1280, height: 850 } });
+  test('the board has the edges of its title at any height, and its last cell can be chosen after scrolling', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.clock.setFixedTime(new Date(start));
+    await page.route('**/api/**', route => route.abort());
+    await page.goto('/#/preview/play/bingo');
+    await page.getByPlaceholder(/분식집/).fill('열 글자');
+    await button(page, '단어를 직접 적을래요').click();
+    await page.locator('.bingo-field textarea').fill(Array.from({ length: 50 }, (_, i) => '가나다라마바사아자' + String.fromCharCode(0xac00 + i * 28)).join('\n'));
+    await button(page, '이 단어로 빙고 열기').click();
+    await button(page, '랜덤 채우기').click();
+    await expect(button(page, '다시 섞기')).toBeEnabled();
+    const board = page.locator('.bingo-board');
+    const wide = async () => {
+      for (const [width, height] of WIDE) {
+        await page.setViewportSize({ width, height });
+        const look = await frame(page);
+        expect(look.left, `${width}×${height}`).toBeLessThanOrEqual(1);
+        expect(look.right, `${width}×${height}`).toBeLessThanOrEqual(1);
+        expect(look.width, `${width}×${height}: only the card decides`).toBeCloseTo(492, 0);
+        expect([look.gap, look.corner, look.inner]).toEqual(['4px', '14px', 'visible']);
+        await expectSquare(board, `${width}×${height}`);
+      }
+    };
+    await wide();
+    const choices = page.getByRole('region', { name: '시작 아이템' }).getByRole('button');
+    await choices.nth(0).click();
+    await choices.nth(1).click();
+    await button(page, '이 판으로 내기').click();
+    await expect(page.getByText('내 차례예요!')).toBeVisible();
+    // The game starts at its top; nothing scrolls on its own after that.
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+    await wide();
+    // One pixel less is a phone's board.
+    await page.setViewportSize({ width: 599, height: 850 });
+    expect((await frame(page)).width).toBeLessThanOrEqual(356);
+    await page.setViewportSize({ width: 600, height: 850 });
+    expect((await frame(page)).width).toBeCloseTo(492, 0);
+    const last = board.locator('.bingo-cell').last();
+    for (const [width, height] of WIDE) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => scrollTo(0, 0));
+      await page.mouse.move(width / 2, height / 3);
+      const room = () => page.evaluate(() => document.querySelector('body > .bottom-bar')!.getBoundingClientRect().top - document.querySelector('.bingo-board')!.getBoundingClientRect().bottom);
+      const short = 16 - await room();
+      if (short > 0) await page.mouse.wheel(0, Math.ceil(short));
+      await expect.poll(room, `${width}×${height}`).toBeGreaterThanOrEqual(16);
+      const at = await page.evaluate(() => scrollY), box = (await last.boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height - 4);
+      await expect(last).toHaveAttribute('aria-selected', 'true');
+      await expect(button(page, /’ 지우기$/)).toBeInViewport({ ratio: 1 });
+      expect(await page.evaluate(() => scrollY)).toBe(at);
+      await last.click();
+      await expect(last).toHaveAttribute('aria-selected', 'false');
+    }
+    // Reached with the keyboard, the last cell stands clear of the bar as well.
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.evaluate(() => scrollTo(0, 0));
+    await board.locator('.bingo-cell').nth(23).focus();
+    await page.keyboard.press('Tab');
+    await expect(last).toBeFocused();
+    await expect.poll(() => last.evaluate(cell => document.querySelector('body > .bottom-bar')!.getBoundingClientRect().top - cell.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(8);
+  });
+});
 
 test.describe('on a phone', () => {
   test.use({ isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
@@ -179,6 +255,22 @@ test.describe('on a phone', () => {
       const cells = await open.locator('.bingo-cell').evaluateAll(list => list.map(cell => { const { width, height } = cell.getBoundingClientRect(); return Math.abs(width - height); }));
       expect(cells).toHaveLength(25);
       expect(Math.max(...cells)).toBeLessThanOrEqual(0.1);
+    }
+    // On a wide window the open boards share the edges of the rows above them.
+    for (const [width, height] of WIDE) {
+      await page.setViewportSize({ width, height });
+      const looks = await page.locator('.bingo-finals').evaluate(list => [...list.querySelectorAll('.bingo-board')].map(open => {
+        const row = open.closest('li')!.querySelector('button')!.getBoundingClientRect(), box = open.getBoundingClientRect(), cells = [...open.querySelectorAll('.bingo-cell')].map(cell => cell.getBoundingClientRect());
+        return { edges: Math.max(Math.abs(row.left - box.left), Math.abs(row.right - box.right)), width: Math.round(box.width), gap: getComputedStyle(open).columnGap, corner: getComputedStyle(open.firstElementChild!).borderRadius,
+          skew: Math.max(...cells.map(cell => Math.abs(cell.width - cell.height))) };
+      }));
+      expect(looks).toHaveLength(2);
+      for (const look of looks) {
+        expect(look, `${width}×${height}`).toMatchObject({ width: 492, gap: '3px', corner: '10px' });
+        expect(look.edges).toBeLessThanOrEqual(1);
+        expect(look.skew).toBeLessThanOrEqual(0.1);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     }
   });
   test('a phrase breaks at its space and never inside a word that fits on a line', async ({ page }) => {

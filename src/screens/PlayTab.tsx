@@ -8,8 +8,8 @@ import "../tabs.css";
 
 /** 게임 tab: what can be played now as cards, most urgent first, then one short
  * list of the games that wait for someone else, then the solo games as icons. */
-export function PlayTab({ data, go, mystery = false }: { data: HomeData; go: (path: string) => void; mystery?: boolean }) {
-  const { rows, together, alone, todos, closed } = useGames(data, mystery);
+export function PlayTab({ data: home, go, mystery = false }: { data: HomeData; go: (path: string) => void; mystery?: boolean }) {
+  const { data, rows, together, alone, todos, closed } = useGames(home, mystery);
   const cards = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const status = new Map(together.map(tile => [tile.id, tile.status]));

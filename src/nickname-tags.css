@@ -7,7 +7,7 @@
   letter-spacing: -.02em; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); background: #fff;
   box-shadow: inset 0 0 0 1.5px #ede5dd; vertical-align: .08em;
 }
-.nick-tag--a { color: #7a5a00; background: linear-gradient(180deg, #fff3c4, #ffdd7a); box-shadow: none; }
+.nick-tag--a { color: #7a5a00; background: linear-gradient(180deg, #fff3c4, #ffdd7a); box-shadow: none; isolation: isolate; }
 .nick-tag--b { color: #5c5162; background: linear-gradient(180deg, #f7f5f9, #e2dee8); box-shadow: none; }
 /* The holo and the sheen move with transform only, so they run on the
    compositor: many tagged names in a list cost no repaint while they shine. */
@@ -17,8 +17,9 @@
   background: linear-gradient(110deg, #ffd3e6, #fff0b8, #cdf3e2, #cfe0ff, #e6d6ff, #ffd3e6) 0 0 / 50% 100%;
   animation: nick-holo 4s linear infinite; will-change: transform;
 }
+/* Under the letters: a name must read even while the light passes. */
 .nick-tag--s::after, .nick-tag--a::after {
-  content: ''; position: absolute; inset: 0 auto 0 0; width: 250%; pointer-events: none;
+  content: ''; position: absolute; inset: 0 auto 0 0; z-index: -1; width: 250%; pointer-events: none;
   background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, .8) 50%, transparent 65%);
   animation: nick-sheen 2.6s ease-in-out infinite; will-change: transform;
 }

@@ -47,6 +47,8 @@
   --muted: #6b6272;
   --faint: #ada4b3;
   --coral: #f47c66;
+  /* Words and numbers on that coral: white, although it is only 2.65:1 (docs/design.md). */
+  --on-coral: #fff;
   --card-shadow: 0 6px 24px rgba(120, 90, 60, 0.06);
   /* Shared scale: every card title, control and corner reads from here, so a
      screen added later lands on the same sizes as the rest. */
@@ -433,8 +435,7 @@ details:not(.ticket-day) > summary::after {
   border: 0;
   border-radius: var(--radius-button);
   background: #f47c66;
-  /* White on this coral is only 2.65:1. */
-  color: var(--text);
+  color: var(--on-coral);
   font-size: 17px;
   font-weight: 800;
   line-height: 24px;

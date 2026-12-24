@@ -247,7 +247,7 @@ npm run deploy:check             # 원격 배포 없이 Worker 패키징 검사
 | `src/screens/Penalty.tsx`, `src/penalty/*`, `shared/penalty-engine.ts` | 승부차기 화면·골대 캔버스·조작, 골키퍼와 킥 판정 |
 | `src/arcade/*`, `worker/arcade.ts`, `shared/arcade-judge.ts` | 컬링·승부차기 공용: 대기 화면·기록 전송·미리보기, 세트 시작·기록·재판정 |
 | [붕어빵 타이쿤 실험실](docs/plan-bungeo.md) · `src/bungeo/`, `shared/bungeo.ts`, `worker/bungeo.ts` | 보상 없는 시범 영업, 매장 성장과 [영업 통계](docs/bungeo-metrics.sql) |
-| [벼락퀴즈대회](docs/plan-quiz.md) · `src/screens/Quiz.tsx`, `src/quiz/`, `shared/quiz.ts`, `worker/quiz.ts`, `worker/quiz-ai.ts`, `migrations/0063_quiz.sql` | 하루 10~20번 예고 없이 열리는 30초 퀴즈, AI 출제·검수와 상금 이월. 배포 전 운영 D1에 0063 적용 필요 |
+| [벼락퀴즈대회](docs/plan-quiz.md) · `src/screens/Quiz.tsx`, `src/quiz/`, `shared/quiz.ts`, `worker/quiz.ts`, `worker/quiz-ai.ts`, `migrations/0063_quiz.sql` | 하루 10~20번 예고 없이 열리는 20초 퀴즈, AI 출제·검수와 상금 이월. 배포 전 운영 D1에 0063 적용 필요 |
 | [금고 털기](docs/plan-vault.md) · `src/screens/Vault.tsx`, `src/vault/`, `shared/vault.ts`, `worker/vault.ts` | 하루 두 번 비밀 선택, 금고 잔액 이월과 사건 보고서 |
 | `shared/game-switches.ts`, `worker/game-switches.ts`, `migrations/0047_game_switches.sql` | 운영 화면의 게임별 켜기·끄기: 꺼 둔 게임은 홈에 ‘쉬는 중’으로 보이고 새 판을 받지 않음 |
 | `src/screens/Bingo.tsx`, `src/bingo-preview.ts`, `shared/bingo.ts` | 빙고 화면·서버 없는 미리보기, 줄 계산·차례·등수 정산 |

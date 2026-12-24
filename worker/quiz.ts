@@ -1,6 +1,6 @@
 import { QUIZ_RULES } from '../shared/balance';
 import {
-  isQuizCursor, quizHours, quizSchedule, quizShare, quizUntil,
+  isQuizCursor, quizCut, quizHours, quizSchedule, quizShare, quizUntil,
   type QuizCategory, type QuizEntry, type QuizLevel, type QuizMine, type QuizPaper, type QuizResponse, type QuizResult, type QuizSummary,
 } from '../shared/quiz';
 import { kstDate, weekStart } from './rules';
@@ -135,14 +135,14 @@ export async function readQuizSummary(db: D1Database, user: Actor, now: Date): P
 }
 
 const closed = () => new QuizError(409, 'QUIZ_CLOSED', '이 문제는 닫혔어요. 결과를 확인해 보세요.');
-const late = () => new QuizError(409, 'QUIZ_LATE', '30초가 지나서 답을 낼 수 없어요.');
+const late = () => new QuizError(409, 'QUIZ_LATE', `${QUIZ_RULES.solveMs / 1000}초가 지나서 답을 낼 수 없어요.`);
 const denied = () => new QuizError(403, 'CANNOT_PLAY', '활성 플레이어만 문제를 풀 수 있어요.');
 const roundIdOf = (input: Record<string, unknown>, now: Date): string => {
   if (typeof input.roundId !== 'string' || !input.roundId.startsWith(`${kstDate(now)}:`)) throw closed();
   return input.roundId;
 };
 
-/** The server's clock starts the 30 seconds, once. Asking again returns the
+/** The server's clock starts the player's seconds, once. Asking again returns the
  * same start, so a lost response or a second device wins no time. */
 async function start(db: D1Database, user: Actor, input: Record<string, unknown>, now: Date) {
   if (user.role !== 'player') throw denied();
@@ -198,7 +198,7 @@ async function response(db: D1Database, user: Actor, now: Date, before: string |
       LEFT JOIN quiz_entries e ON e.round_id = r.id LEFT JOIN users u ON u.id = e.user_id
       ORDER BY r.id DESC, e.answer IS NULL, e.answer <> q.answer, julianday(e.answered_at) - julianday(e.started_at), e.user_id`)
       .bind(before ?? '9999', PAGE + 1),
-    // Only someone whose 30 seconds have started may read the question.
+    // Only someone whose seconds have started may read the question.
     db.prepare(`SELECT e.round_id, e.started_at, e.answer, r.closes_at, q.question, q.options_json
       FROM quiz_entries e JOIN quiz_rounds r ON r.id = e.round_id JOIN quiz_questions q ON q.id = r.question_id
       WHERE e.round_id = ? AND e.user_id = ? AND r.winners IS NULL`).bind(summary.open?.id ?? '', user.id),
@@ -217,7 +217,7 @@ async function response(db: D1Database, user: Actor, now: Date, before: string |
     if (row.user_id === null) continue;
     const right = row.chosen === row.answer;
     const entry: QuizEntry = {
-      userId: row.user_id, displayName: row.display_name!, answer: row.chosen,
+      userId: row.user_id, displayName: row.display_name!, answer: row.chosen, cut: row.chosen === null && quizCut(row.started_at!, row.closes_at),
       // The grace is for the network, not something to show off.
       seconds: row.answered_at ? Math.min(QUIZ_RULES.solveMs / 1000, Math.max(1, Math.round((Date.parse(row.answered_at) - Date.parse(row.started_at!)) / 1000))) : null,
       gold: right ? quizShare(total, row.winners) : 0, points: right ? quizShare(row.score, row.winners) : 0,

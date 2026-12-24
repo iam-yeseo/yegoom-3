@@ -50,7 +50,7 @@
 .hs-mark.talk.new span { background: #fff4cc; box-shadow: 0 0 0 2px #ffd866, 0 3px 10px #3e263540; }
 .hs-mark.talk.new i { color: #7a5a00; }
 .hs-mark.talk.near span { background: var(--coral); box-shadow: 0 0 0 3px #fff, 0 4px 11px #3e263566; }
-.hs-mark.talk.near i { color: var(--text); }
+.hs-mark.talk.near i { color: var(--on-coral); }
 .hs-play.talking :is(.hs-mark, .hs-sign, .hs-dark span) { visibility: hidden; }
 .hs-hands { position: absolute; fill: none; stroke: #6b4a34; stroke-width: 3; stroke-linecap: round; }
 .hs-tap { position: absolute; width: 34px; height: 20px; margin: -10px 0 0 -17px; border: 3px solid white; border-radius: 50%; opacity: 0; pointer-events: none; }
@@ -137,7 +137,7 @@
 .hs-plan > img:first-child { display: block; width: 100%; }
 .hs-plan span { position: absolute; translate: -50% -50%; padding: 3px 9px; border-radius: 12px; background: #fff9eeee; color: #6a4fb8; font-size: 12px; font-weight: 800; white-space: nowrap; }
 .hs-plan .unseen { background: #3a2857cc; color: white; }
-.hs-plan .here { background: var(--coral); color: var(--text); }
+.hs-plan .here { background: var(--coral); color: var(--on-coral); }
 .hs-here { position: absolute; width: 11%; translate: -50% -92%; }
 .hs-bulb { position: absolute; width: 9%; translate: -50% -50%; }
 /* The breaker panel is the plan itself: press a room. */
@@ -308,7 +308,7 @@
 .c6-ask { margin: 0; padding: 14px 16px; border-radius: 20px; background: #fff4cc; font-size: 17px; font-weight: 800; line-height: 1.5; text-wrap: balance; }
 .c6-yes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
 .c6-yes button { min-height: 76px; border-radius: 40px; background: #55bfa0; color: #0c3d30; font-size: 19px; box-shadow: inset 0 -5px 0 #2f8f74; }
-.c6-yes button + button { background: #f07f6c; color: #5a1a10; box-shadow: inset 0 -5px 0 #c4543f; }
+.c6-yes button + button { background: #f07f6c; color: var(--on-coral); box-shadow: inset 0 -5px 0 #c4543f; }
 .c6-bell { position: absolute; z-index: 930; translate: -50% -100%; pointer-events: none; transform-origin: 50% 100%; animation: c6-ring .16s linear 26 alternate, c6-gone .3s 4.2s forwards; }
 @keyframes c6-voice { to { scale: 1 .35; } }
 @keyframes c6-ring { from { rotate: -11deg; } to { rotate: 11deg; } }

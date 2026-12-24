@@ -34,10 +34,10 @@ test('from home: the lobby hides the question, one answer is sealed, and the res
   await expect(button(page, '보기를 골라 주세요')).toBeDisabled();
   // Leaving does not stop the clock.
   await button(page, '뒤로 가기').click();
-  await page.clock.runFor(12_000);
-  await expect(page.locator('.quiz-strip')).toContainText(/1\d초 남았어요/);
+  await page.clock.runFor(6_000);
+  await expect(page.locator('.quiz-strip')).toContainText(/1[1-4]초 남았어요/);
   await button(page, '이어서 풀기').click();
-  await expect(page.locator('.quiz-clock')).toContainText(/1\d초 남았어요/);
+  await expect(page.locator('.quiz-clock')).toContainText(/(1[0-4]|9)초 남았어요/);
   await option(page, '약 1분').click();
   await expect(button(page, '2번으로 정답 내기')).toBeEnabled();
   await page.keyboard.press('ArrowDown');
@@ -65,7 +65,7 @@ test('from home: the lobby hides the question, one answer is sealed, and the res
   await expect(page.getByRole('region', { name: '직전 문제' })).toContainText('햇빛이');
 });
 
-test('30 seconds without an answer count as not solved, and an unclaimed prize rolls over', async ({ page }) => {
+test('20 seconds without an answer count as not solved, and an unclaimed prize rolls over', async ({ page }) => {
   await page.goto('/#/preview/play/quiz');
   await button(page, /지금 마감하기/).click();
   // I did not try, so nothing opens over the page.
@@ -74,18 +74,20 @@ test('30 seconds without an answer count as not solved, and an unclaimed prize r
   await button(page, /다음 문제 열기/).click();
   await button(page, '문제 풀기').click();
   await option(page, '절규').click();
-  await page.clock.runFor(31_000);
+  await expect(page.locator('.quiz-clock')).toContainText(/(20|1\d)초 남았어요/);
+  await page.clock.runFor(21_000);
   await expect(page).toHaveURL(/\/play\/quiz$/);
-  await expect(page.getByRole('region', { name: '내 도전' })).toContainText('30초가 지나갔어요');
+  await expect(page.getByRole('region', { name: '내 도전' })).toContainText('시간 안에 답을 내지 못했어요');
   await expect(page.locator('.quiz-page')).toContainText('이번 문제는 안 푼 걸로 남아요');
   // There is no second go, not even by the address.
   await page.goto('/#/preview/play/quiz/solve');
   await expect(page).toHaveURL(/\/play\/quiz$/);
   await button(page, /지금 마감하기/).click();
-  await expect(page.getByRole('dialog', { name: '30초가 지나갔어요' })).toContainText('다음 문제에 얹혀요');
+  await expect(page.getByRole('dialog', { name: '시간 안에 답을 내지 못했어요' })).toContainText('다음 문제에 얹혀요');
   await button(page, '닫기').click();
   await expect(page.locator('.page-hero')).toContainText('다음 문제에 얹힐 상금');
-  await expect(page.getByRole('region', { name: '참가자' })).toContainText('맞힌 사람이 없어요');
+  await expect(page.getByRole('region', { name: '참가자' })).toContainText('맞힌 사람이 없어서 상금이 다음 문제로 넘어가요');
+  await expect(page.getByRole('region', { name: '참가자' })).toContainText('답 없음 · 시간 초과');
   const carried = await page.locator('.page-hero strong').innerText();
   await button(page, /다음 문제 열기/).click();
   await expect(page.locator('.quiz-carry')).toContainText(`${carried.replace(/\s/g, '')}가 넘어와`);

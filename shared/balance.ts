@@ -242,7 +242,7 @@ export const VAULT_RULES = {
 export const QUIZ_RULES = {
   firstHour: 9, lastHour: 22, slotMs: 10 * 60_000, minRounds: 10, maxRounds: 20,
   unit: 6, minPrize: 60, maxPrize: 1_200, minScore: 6, maxScore: 18,
-  solveMs: 30_000, graceMs: 2_000, options: 5,
+  solveMs: 20_000, graceMs: 2_000, options: 5,
   /** The cron asks for `batch` questions whenever fewer than `lowWater` are
    * left, at most `dayMicroUsd` a day. That share leaves the day's cap in
    * AI_RULES to the stock news and the bingo words. */

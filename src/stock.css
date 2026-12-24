@@ -42,15 +42,16 @@ em.ring::after { content: ""; position: absolute; inset: 0; border-radius: inher
 .stock-list-head button { min-height: 44px; padding: 0 0 0 14px; background: none; color: #6a4fb8; font-size: 14px; font-weight: 800; }
 .stock-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; padding: 12px 0; background: none; color: inherit; text-align: left; }
 .stock-row + .stock-row, #stock-resting > :first-child { border-top: 1px solid #f3eee8; }
-.stock-row.delisted > * { opacity: .7; }
 .stock-name { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
-.stock-name > span { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* A chip that does not fit beside the name goes under it: the name is never cut for it. */
+.stock-name > span { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
 .stock-name strong { overflow: hidden; font-size: 14px; font-weight: 800; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .stock-name small { color: var(--muted); font-size: 13px; line-height: 19px; }
 .stock-price { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 4px; font-variant-numeric: tabular-nums; }
 .stock-price strong { font-size: 15px; font-weight: 800; line-height: 20px; }
 .stock-price small { font-size: 14px; font-weight: 800; line-height: 19px; white-space: nowrap; }
-.holding-row .stock-price small { font-size: 13px; }
+.holding-row .stock-price small { font-size: 13px; text-align: right; }
+@media (max-width: 379px) { .holding-row .stock-price small span { display: block; } }
 .stock-list > .home-expand { margin: 8px 0 12px; }
 .stock-list > .list-empty { padding: 24px 0; }
 

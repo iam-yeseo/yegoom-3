@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { CATCHMIND_RULES, PLAY_RULES } from "../../shared/balance";
 import { kstDateOf } from "../../shared/ranking-periods";
 import { todayKst } from "../play-window";
@@ -108,6 +108,68 @@ function Result({ state, user, demo }: { state: CatchmindState; user: User; demo
   </>;
 }
 
+/** The answer the drawer writes. Once written it folds into one line, which leaves the
+ * screen to the canvas and its tools; 바꾸기 opens it again. */
+function WordCard({ number, word, onWord, previous, locked }: {
+  number: number; word: string; onWord: (word: string) => void;
+  /** The last round's answer, which is not suggested again. */
+  previous?: string; locked: boolean;
+}) {
+  const [writing, setWriting] = useState(true);
+  const [suggestion, setSuggestion] = useState(() => suggestCatchmindWord([previous]));
+  const card = useRef<HTMLElement>(null);
+  /** Who gets the focus when the card turns: it goes with what had it. */
+  const focus = useRef(false);
+  const written = !catchmindWordProblem(word);
+  function turn(next: boolean) {
+    focus.current = next || !!card.current?.contains(document.activeElement);
+    setWriting(next);
+  }
+  useLayoutEffect(() => {
+    if (focus.current) card.current!.querySelector<HTMLElement>("input, button")!.focus({ preventScroll: true });
+    focus.current = false;
+    if (!writing) window.scrollTo(0, 0);
+  }, [writing]);
+  // Leaving the card folds it, but the page moves then: a press on the canvas or a tool
+  // is first let through to its click, and strokes in quick succession to the last one.
+  useEffect(() => {
+    if (!writing || !written) return;
+    const inside = (target: EventTarget | null) => target instanceof Node && !!card.current?.contains(target);
+    // Within until something else is pressed: the click that opened the card is still on its way.
+    let down = false, within = true, timer = 0;
+    const soon = () => { clearTimeout(timer); timer = window.setTimeout(() => { if (!down) turn(false); }, 350); };
+    const listeners: [string, (event: Event) => void][] = [
+      ["pointerdown", event => { down = true; within = inside(event.target); clearTimeout(timer); }],
+      ["pointerup", () => { down = false; if (!within) soon(); }],
+      ["pointercancel", () => { down = false; }],
+      ["click", () => { if (!within) turn(false); }],
+      ["keydown", () => { within = false; }],
+      ["focusout", event => { if (!down && !within && inside(event.target) && !inside((event as FocusEvent).relatedTarget)) soon(); }],
+    ];
+    for (const [name, listener] of listeners) document.addEventListener(name, listener);
+    return () => { clearTimeout(timer); for (const [name, listener] of listeners) document.removeEventListener(name, listener); };
+  }, [writing, written]);
+  if (!writing) return <section className="card cm-word is-set" ref={card} aria-label="내가 정한 정답">
+    <span>정답</span><strong>{cleanCatchmindWord(word)}</strong>
+    <button type="button" className="small-button" aria-label="정답 바꾸기" disabled={locked} onClick={() => turn(true)}>바꾸기</button>
+  </section>;
+  return <section className="card tab-card cm-word" ref={card}>
+    <div className="tab-card-head"><label htmlFor="cm-word-input">친구들이 맞힐 정답</label><span id="cm-word-note"><span className="cm-round-label">제 {number}판</span> · 나에게만 보여요</span></div>
+    <input id="cm-word-input" value={word} onChange={event => onWord(event.target.value)} placeholder="정답을 적어 주세요" aria-describedby="cm-word-note"
+      onKeyDown={event => {
+        if (event.key !== "Enter" || event.nativeEvent.isComposing || !written) return;
+        event.preventDefault(); // or the same key presses 바꾸기, which gets the focus
+        turn(false);
+      }}
+      maxLength={CATCHMIND_RULES.maxWordLength} disabled={locked} autoComplete="off" enterKeyHint="done" />
+    <div className="cm-suggestion">
+      <span>추천</span>
+      <button type="button" className="cm-suggestion-word" disabled={locked} aria-label={`추천 제시어 ${suggestion} 정답 칸에 쓰기`} onClick={() => { onWord(suggestion); turn(false); }}>{suggestion}</button>
+      <button type="button" className="cm-suggestion-change" disabled={locked} onClick={() => setSuggestion(current => suggestCatchmindWord([current, word]))}>다른 제시어</button>
+    </div>
+  </section>;
+}
+
 export function Catchmind({ user, onBack, demo = false }: { user: User; onBack: () => void; demo?: boolean }) {
   const displayNameOf = useDisplayNameLookup();
   const game = useCatchmind();
@@ -122,7 +184,6 @@ export function Catchmind({ user, onBack, demo = false }: { user: User; onBack: 
   const [word, setWord] = useState("");
   const wordRef = useRef(word);
   wordRef.current = word;
-  const [suggestion, setSuggestion] = useState(() => suggestCatchmindWord());
   const [acting, setActing] = useState(false);
   const actionInFlight = useRef(false);
   const form = useRef<HTMLFormElement>(null);
@@ -172,12 +233,8 @@ export function Catchmind({ user, onBack, demo = false }: { user: User; onBack: 
     return () => window.clearTimeout(timer);
   }, [game.state?.skipAvailableAt, game.state?.turn?.id, game.serverNow]);
   useEffect(() => { setAnswer(""); }, [round?.id]);
-  // A new draft starts blank (a draft from the old prompt flow keeps its prompt)
-  // with a fresh suggestion that is not the previous round's answer.
-  useEffect(() => {
-    setWord(round?.status === "draft" ? round.word ?? "" : "");
-    setSuggestion(current => suggestCatchmindWord([current, latest.current.state?.previousRound?.answer]));
-  }, [round?.id]);
+  // A new draft starts blank (a draft from the old prompt flow keeps its prompt).
+  useEffect(() => { setWord(round?.status === "draft" ? round.word ?? "" : ""); }, [round?.id]);
   useEffect(() => { if (!game.state?.canEnd) confirmation.current?.close(); }, [game.state?.canEnd]);
   useEffect(() => {
     if (confirming && confirmation.current) return openSheet(confirmation.current);
@@ -234,16 +291,7 @@ export function Catchmind({ user, onBack, demo = false }: { user: User; onBack: 
         <h2>누가 먼저 그려볼까요?</h2><p>그릴 차례를 맡으면 정답을 직접 정하고 그림을 그려요.</p>
       </section>}
       {state && round?.status === "draft" && (isDrawer ? <>
-        <section className="card tab-card cm-word">
-          <div className="tab-card-head"><label htmlFor="cm-word-input">친구들이 맞힐 정답</label><span id="cm-word-note"><span className="cm-round-label">제 {round.number}판</span> · 나에게만 보여요</span></div>
-          <input id="cm-word-input" value={word} onChange={event => setWord(event.target.value)} placeholder="정답을 적어 주세요" aria-describedby="cm-word-note"
-            maxLength={CATCHMIND_RULES.maxWordLength} disabled={locked} autoComplete="off" enterKeyHint="done" />
-          <div className="cm-suggestion">
-            <span>추천</span>
-            <button type="button" className="cm-suggestion-word" disabled={locked} aria-label={`추천 제시어 ${suggestion} 정답 칸에 쓰기`} onClick={() => setWord(suggestion)}>{suggestion}</button>
-            <button type="button" className="cm-suggestion-change" disabled={locked} onClick={() => setSuggestion(current => suggestCatchmindWord([current, word]))}>다른 제시어</button>
-          </div>
-        </section>
+        <WordCard key={`word-${round.id}`} number={round.number} word={word} onWord={setWord} previous={state.previousRound?.answer} locked={locked} />
         <DrawingCanvas key={round.id} disabled={locked || !state.canPublish || closed} blockedReason={wordProblem ?? undefined} notice={closed ? PLAY_RULES.closedMessage : undefined}
           publishing={game.busy && game.pending?.action === "publish"} onPublish={publish} />
       </> : <section className="card tab-card cm-waiting">

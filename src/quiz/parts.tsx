@@ -31,18 +31,21 @@ export function QuizSolution({ result, viewer, title }: { result: QuizResult; vi
   </section>;
 }
 
-const did = (entry: QuizEntry) => entry.answer === null ? "30초를 넘겼어요"
-  : entry.gold || entry.points ? `${entry.seconds}초 만에 정답` : `${entry.answer + 1}번을 골랐어요`;
+/** "3번 · 정답 · 14초". Someone who gave no answer has no number to show. */
+const did = ({ answer, seconds, cut }: QuizEntry, right: number) => answer === null ? `답 없음 · ${cut ? "문제 마감" : "시간 초과"}`
+  : `${answer + 1}번 · ${answer === right ? "정답" : "오답"} · ${seconds}초`;
+/** Everyone who opened the question, right or wrong, and what each really got. */
 export function QuizPeople({ result, viewer }: { result: QuizResult; viewer: string }) {
   const name = useDisplayNameByIdLookup(), username = useUsernameByIdLookup();
   const { winners, entries, total, score } = result;
   return <section className="card tab-card quiz-people" aria-label="참가자">
     <div className="tab-card-head">
-      <h2>{winners ? "상금을 받은 사람" : entries.length ? "맞힌 사람이 없어요" : "아무도 풀지 않았어요"}</h2>
+      <h2>{entries.length ? `참가자 ${entries.length}명` : "아무도 풀지 않았어요"}</h2>
       {winners ? <b className="tab-chip mint">{gold(total)} · {score}점</b> : <b className="tab-chip yellow">{gold(total)} 이월</b>}
     </div>
+    {!winners && entries.length > 0 && <p className="quiz-note">맞힌 사람이 없어서 상금이 다음 문제로 넘어가요.</p>}
     {entries.length > 0 && <ul className="person-list">{entries.map(entry => <PersonRow key={entry.userId} userId={entry.userId} username={username(entry.userId) ?? undefined}
-      name={name(entry.userId, entry.displayName)} detail={did(entry)} me={entry.userId === viewer}
+      name={name(entry.userId, entry.displayName)} detail={did(entry, result.answer)} me={entry.userId === viewer}
       side={entry.gold || entry.points ? <span className="quiz-gain"><b>+{gold(entry.gold)}</b>{entry.points > 0 && <small>+{entry.points}점</small>}</span> : undefined} />)}</ul>}
   </section>;
 }
