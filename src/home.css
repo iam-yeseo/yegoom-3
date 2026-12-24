@@ -239,7 +239,7 @@
   white-space: nowrap;
 }
 /* Pale, all but the one that closes first: that one is the main button's coral. */
-.todo-action.strong { background: #f47c66; color: #3a3340; }
+.todo-action.strong { background: #f47c66; color: var(--on-coral); }
 .todo-action.coral { background: #ffe6df; color: #b5432f; }
 .todo-action.yellow { background: #fff4cc; color: #704e00; }
 .todo-action.green { background: #e3f6ee; color: #256f55; }

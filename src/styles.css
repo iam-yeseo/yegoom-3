@@ -47,6 +47,8 @@
   --muted: #6b6272;
   --faint: #ada4b3;
   --coral: #f47c66;
+  /* Words and numbers on that coral: white, although it is only 2.65:1 (docs/design.md). */
+  --on-coral: #fff;
   --card-shadow: 0 6px 24px rgba(120, 90, 60, 0.06);
   /* Shared scale: every card title, control and corner reads from here, so a
      screen added later lands on the same sizes as the rest. */
@@ -433,8 +435,7 @@ details:not(.ticket-day) > summary::after {
   border: 0;
   border-radius: var(--radius-button);
   background: #f47c66;
-  /* White on this coral is only 2.65:1. */
-  color: var(--text);
+  color: var(--on-coral);
   font-size: 17px;
   font-weight: 800;
   line-height: 24px;
@@ -718,6 +719,9 @@ details:not(.ticket-day) > summary::after {
     left: calc(50% - var(--app-width) / 2 - 40px - 210px);
     top: 100px;
     width: 210px;
+    /* It looks the same on whatever screen shows it (the escape room centres its own text). */
+    line-height: normal;
+    text-align: start;
   }
   .desktop-brand .wordmark {
     font-size: 26px;
@@ -830,6 +834,18 @@ details:not(.ticket-day) > summary::after {
 :root[data-passage="drop"]::view-transition-old(root) { z-index: 1; animation: passage-drop 260ms var(--ease-in-out) both; }
 @keyframes passage-rise { from { transform: translateY(100%); } }
 @keyframes passage-drop { to { transform: translateY(100%); } }
+/* On a computer the window around the app column is a frame that stands still:
+   of the picture that moves only the column is shown, and it comes and goes at
+   the column's lower edge as it does at a phone's. passage.ts measures it.
+   Where the old column reached further than the new one (a scrolled page), the
+   old picture is cut around the new column and the frame is drawn behind it. */
+:root[data-passage-column]::view-transition-group(root) { background: #f4efe8 var(--passage-ground, none) no-repeat; }
+:root[data-passage="rise"][data-passage-column]::view-transition-old(root) { clip-path: var(--passage-rest, none); }
+/* The cut is also the picture's own, for a browser that moves it without changing the cut under way. */
+:root[data-passage="rise"][data-passage-column]::view-transition-new(root) { animation-name: passage-rise-column; clip-path: var(--passage-card); }
+:root[data-passage="drop"][data-passage-column]::view-transition-old(root) { animation-name: passage-drop-column; clip-path: var(--passage-card); }
+@keyframes passage-rise-column { from { transform: translateY(var(--passage-travel)); clip-path: var(--passage-away); } to { clip-path: var(--passage-card); } }
+@keyframes passage-drop-column { from { clip-path: var(--passage-card); } to { transform: translateY(var(--passage-travel)); clip-path: var(--passage-away); } }
 
 /* While a play view covers the screen the app behind it is not drawn at all:
    its looping animations (shining tags, the blurred tab bar) would otherwise

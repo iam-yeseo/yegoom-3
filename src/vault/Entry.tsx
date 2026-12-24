@@ -53,7 +53,7 @@ export function VaultEntryForm({ round, balance, busy, onEnter, play }: {
       <strong>모두 합쳐 금고보다 많으면 실패해요</strong>
       <p>{failureWarning}</p>
     </div>
-    <BottomBar label="금고 털기 참여" note={warning && <span className="vault-danger" id="vault-problem" role="status">{warning}</span>}>
+    <BottomBar label="금고 털기 참여" keep=".vault-input" note={warning && <span className="vault-danger" id="vault-problem" role="status">{warning}</span>}>
       <button className="primary-button" type="submit" form="vault-form" disabled={disabled}>
         {busy ? "선택을 숨기는 중…" : valid ? `${gold(amount)} 챙기기` : "금액을 골라 주세요"}
       </button>

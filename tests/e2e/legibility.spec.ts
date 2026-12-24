@@ -4,8 +4,14 @@ import { begin } from './mystery-steps';
 // Text that stands out from what is behind it, controls a thumb can hit and nothing written under 12px, on every screen of the preview.
 const SCREENS = ['', '/games', '/games/achievements', '/ranking', '/shop', '/profile', '/attendance', '/notifications', '/notifications/notices', '/stock', '/stock/news', '/stock/YKHX',
   '/shop/lotto', '/shop/speetto', '/shop/slot', '/shop/tag', '/shop/tag/inventory', '/game/wake', '/game/offwork', '/game/luck', '/play/bingo', '/play/yacht', '/play/yacht-single',
-  '/play/vault', '/play/vault/2026-10-30:1', '/play/toilet', '/play/kuji', '/play/catchmind', '/play/catchmind/gallery', '/play/claw', '/play/freethrow', '/play/santa', '/play/subway',
+  '/play/vault', '/play/vault/2026-10-30:1', '/play/quiz', '/play/quiz/2026-12-23:1320', '/play/toilet', '/play/kuji', '/play/catchmind', '/play/catchmind/gallery', '/play/claw', '/play/freethrow', '/play/santa', '/play/subway',
   '/play/curling', '/play/penalty', '/play/mystery', '/play/escape', '/play/bungeo'];
+
+// The words and numbers that stand on the solid coral, or one of its two neighbours: white, by choice, and below the
+// contrast asked of everything else. Any other text on that coral is a mistake, and so is a dark one here.
+const ON_CORAL = '.primary-button, .todo-action.strong, .streak-node.avail span, .calendar-day i.today, .bingo-cell.is-picked, .quiz-option.is-miss > i, .draw-balls i, .ticket-balls i,'
+  + '.arcade-callout.is-made strong, .curling-sweep.is-on, .freethrow-callout.is-made strong, .hs-mark.talk.near i, .hs-plan .here, .hs-next, .eg-near, .c6-yes button, .kuji-ticket,'
+  + '.mystery-keys .is-submit, .pg-answer button';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 test.beforeEach(async ({ page }) => {
@@ -28,8 +34,8 @@ const still = (page: Page) => page.evaluate(async () => {
 });
 
 /** What is hard to read or to hit on the page as it stands, with 글자 크기 at 작게. A game or a dialog covers the rest of the page: look `within` it. */
-const problems = (page: Page, within = 'body') => page.evaluate(async within => {
-  const found = new Set<string>(), root = document.documentElement, scope = document.querySelector(within)!;
+const problems = (page: Page, within = 'body') => page.evaluate(async ([within, onCoral]) => {
+  const found = new Set<string>(), root = document.documentElement, scope = document.querySelector(within!)!;
   // What is still fading in counts as hidden, so let it arrive first.
   await Promise.all(scope.getAnimations({ subtree: true }).filter(({ playState, effect }) => playState === 'running' && effect!.getComputedTiming().endTime !== Infinity)
     .map(({ finished }) => finished.catch(() => null)));
@@ -63,13 +69,12 @@ const problems = (page: Page, within = 'body') => page.evaluate(async within => 
   for (const [node, px] of small) if (px < size(node)) found.add(`${label(node)}: ${px}px, and ${size(node)}px at 크게`);
   root.style.setProperty('--font-scale', scale);
 
-  // Contrast: only where the text stands on one plain colour. The sign over the claw machine is drawn, not written,
-  // and white was chosen for the coral buttons at the foot of the screen.
+  // Contrast: only where the text stands on one plain colour. The sign over the claw machine is drawn, not written.
   const parts = (color: string) => color.match(/[\d.]+/g)!.map(Number);
   const light = (color: number[]) => color.slice(0, 3).map(part => part / 255).map(part => part <= .03928 ? part / 12.92 : ((part + .055) / 1.055) ** 2.4)
     .reduce((sum, part, index) => sum + part * [.2126, .7152, .0722][index]!, 0);
   for (const node of texts) {
-    if (node.closest(':disabled, .claw-sign, .bottom-bar-actions .primary-button, .play-bottom .primary-button, .pg-answer button')) continue;
+    if (node.closest(':disabled, .claw-sign')) continue;
     const style = getComputedStyle(node);
     let behind: number[] | null = null;
     for (let box: Element | null = node; box && !behind; box = box.parentElement) {
@@ -78,6 +83,11 @@ const problems = (page: Page, within = 'body') => page.evaluate(async within => 
       if ((color[3] ?? 1) === 1) behind = color;
     }
     if (!behind) continue;
+    if (['244,124,102', '255,142,122', '240,127,108'].includes(behind.slice(0, 3).join())) {
+      if (!node.closest(onCoral!)) found.add(`${label(node)}: on coral, but not one of ON_CORAL`);
+      if (parts(style.color).slice(0, 3).join() !== '255,255,255') found.add(`${label(node)}: ${style.color} on coral`);
+      continue;
+    }
     const [less, more] = [light(parts(style.color)), light(behind)].sort((a, b) => a - b), ratio = (more! + .05) / (less! + .05);
     // 3 is enough for large text (24px, or 18.66px in bold) and for the stars, which count as a picture.
     const px = parseFloat(style.fontSize), large = px >= 24 || px >= 18.66 && +style.fontWeight >= 700 || node.matches('.mystery-stars');
@@ -85,7 +95,7 @@ const problems = (page: Page, within = 'body') => page.evaluate(async within => 
     if (ratio < (large ? 3 : 4.5) - .02) found.add(`${label(node)}: ${ratio.toFixed(2)} to 1`);
   }
   return [...found];
-}, within);
+}, [within, ON_CORAL]);
 
 test('on every screen the text is dark enough and 12px or more at 작게, and a control takes a touch in 44px', async ({ page }) => {
   test.setTimeout(120_000);

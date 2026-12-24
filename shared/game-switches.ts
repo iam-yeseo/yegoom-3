@@ -3,6 +3,7 @@
 export const SWITCH_GAMES = [
   { id: 'catchmind', name: '캐치마인드' },
   { id: 'vault', name: '금고 털기' },
+  { id: 'quiz', name: '벼락퀴즈대회' },
   { id: 'bingo', name: '빙고 플러스' },
   { id: 'yacht', name: '야추다이스' },
   { id: 'toilet', name: '변기 폭파' },
@@ -62,7 +63,7 @@ export function switchShopForPath(pathname: string): SwitchShop | null {
  */
 export function blockedWhileOff(pathname: string, method: string): SwitchId | null {
   if (method === 'GET' || method === 'HEAD' || !pathname.startsWith('/api/')) return null;
-  if (/\/finish$/.test(pathname) || pathname === '/api/mystery/actions' || pathname === '/api/mystery/keep') return null;
+  if (/\/finish$/.test(pathname) || pathname === '/api/mystery/actions' || pathname === '/api/mystery/keep' || pathname === '/api/quiz/answer') return null;
   if (pathname === '/api/shop/speetto/reveal') return null;
   return switchGameForPath(pathname) ?? switchShopForPath(pathname);
 }

@@ -1,0 +1,98 @@
+/* 벼락퀴즈대회 (시안, 2026-12-24) */
+.quiz-body { font-variant-numeric: tabular-nums; }
+.quiz-card { display: flex; flex-direction: column; gap: 16px; padding: 20px 18px; }
+.quiz-stage { align-items: center; text-align: center; }
+.quiz-stage > .tab-card-head, .quiz-stage > .fact-row { width: 100%; text-align: left; }
+.quiz-stage > .fact-row { background: #f3eee8; text-align: center; }
+.quiz-art { display: block; object-fit: contain; }
+.quiz-art.is-struck { animation: quiz-strike 560ms var(--ease-spring) both; }
+@keyframes quiz-strike { from { opacity: 0; transform: translateY(-46px) rotate(-7deg) scale(.86); } }
+.quiz-prize { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 24px; font-weight: 800; line-height: 32px; letter-spacing: -.4px; }
+.quiz-carry { margin-top: -4px; color: #7a5a00; font-size: 14px; font-weight: 800; line-height: 20px; word-break: keep-all; }
+.quiz-note { color: var(--muted); font-size: 14px; line-height: 1.6; word-break: keep-all; }
+.quiz-tried { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; min-height: 28px; color: var(--muted); font-size: 13px; }
+.quiz-tried .avatar { flex: none; }
+
+/* One coloured plate with what matters now. */
+.quiz-strip { padding: 18px; border-radius: 20px; word-break: keep-all; }
+.quiz-strip strong { display: block; font-size: 14px; font-weight: 800; line-height: 20px; }
+.quiz-strip p { margin-top: 4px; font-size: 13px; line-height: 1.5; }
+
+.quiz-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.quiz-question { font-size: 18px; font-weight: 800; line-height: 26px; letter-spacing: -.3px; overflow-wrap: anywhere; word-break: keep-all; }
+.quiz-options { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.quiz-option { position: relative; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 16px 10px 14px; border-radius: 16px; background: #f3eee8; font-size: 14px; font-weight: 800; line-height: 20px; }
+.quiz-option > i { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #fff; font-size: 13px; font-style: normal; }
+.quiz-option > span { flex: 1; min-width: 0; overflow-wrap: anywhere; word-break: keep-all; }
+.quiz-option > b { flex: none; font-size: 12px; font-weight: 800; }
+label.quiz-option { cursor: pointer; transition: background-color var(--dur-s) var(--ease-out), box-shadow var(--dur-s) var(--ease-out); -webkit-tap-highlight-color: transparent; }
+label.quiz-option:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 3px; }
+label.quiz-option:has(input:disabled) { cursor: default; }
+.quiz-option.is-past { color: var(--muted); }
+.quiz-option.is-picked { background: #eee8fc; box-shadow: inset 0 0 0 2px #6a4fb8; }
+.quiz-option.is-picked > i { background: #6a4fb8; color: #fff; }
+.quiz-option.is-picked > b { color: #6a4fb8; }
+.quiz-option.is-answer { background: #e3f6ee; }
+.quiz-option.is-answer > i { background: #8fd9c0; }
+.quiz-option.is-answer > b { color: #256f55; }
+.quiz-option.is-miss { background: #ffe6df; }
+.quiz-option.is-miss > i { background: #f47c66; color: var(--on-coral); }
+.quiz-option.is-miss > b { color: #b5432f; }
+.quiz-why { padding: 14px 16px; border-radius: 16px; background: #fff4cc; }
+.quiz-why strong { color: #7a5a00; font-size: 14px; font-weight: 800; line-height: 20px; }
+.quiz-why p { margin-top: 4px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; word-break: keep-all; }
+
+.quiz-people { padding-top: 20px; }
+.quiz-people .person-list { margin-top: 8px; }
+.person-side > .quiz-gain { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; color: var(--text); }
+.quiz-gain b { font-weight: 800; line-height: 19px; }
+.quiz-gain small { color: var(--muted); font-size: 13px; font-weight: 500; line-height: 18px; }
+
+.quiz-history.tab-card { padding: 20px 18px 14px; }
+.quiz-past { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px; padding: 14px 0; border-radius: 0; background: none; color: inherit; text-align: left; }
+.quiz-past + .quiz-past { border-top: 1px solid #f3eee8; }
+.quiz-history > .small-button { width: 100%; margin-top: 8px; }
+.quiz-error { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.quiz-error p { color: #a74031; font-size: 14px; line-height: 1.6; word-break: keep-all; }
+.bottom-bar-error { color: #a74031; font-weight: 700; }
+.quiz-demo { align-self: center; }
+
+/* My seconds stay in sight however long the question is. */
+.quiz-clock { position: sticky; z-index: 19; top: calc(var(--bar-top) + 50px); margin: 0 -16px; padding: 4px 16px 10px; }
+.game-toolbar-slot:has(> .is-stuck) + .page-body > .quiz-clock { background: var(--top-color, var(--cream)); box-shadow: 0 6px 18px rgba(58, 51, 64, .08); }
+.is-solving .game-toolbar.is-stuck { box-shadow: none; }
+.quiz-clock p { display: flex; align-items: baseline; gap: 6px; color: var(--muted); font-size: 14px; font-weight: 800; }
+.quiz-clock b { color: var(--text); font-size: 40px; line-height: 48px; letter-spacing: -1px; }
+.quiz-clock > div { height: 10px; overflow: hidden; border-radius: 999px; background: #fff; }
+.quiz-clock i { display: block; height: 100%; border-radius: inherit; background: #ffd866; transform-origin: 0 50%; transition: transform 200ms linear; }
+.quiz-clock.is-last p, .quiz-clock.is-last b { color: #b5432f; }
+.quiz-clock.is-last i { background: #f47c66; }
+
+.quiz-result img { display: block; margin: 0 auto; object-fit: contain; }
+.quiz-rules { display: grid; gap: 14px; margin: 0; word-break: keep-all; }
+.quiz-rules dt { font-size: 14px; font-weight: 800; line-height: 20px; }
+.quiz-rules dd { margin: 2px 0 0; color: #6b6272; font-size: 13px; line-height: 1.5; }
+/* What comes to the top of the page or is chosen stays clear of the clock (4 + 48 + 10 + 10px, or 40px packed). */
+.quiz-option { scroll-margin-top: 64px; }
+@media (max-width: 350px) {
+  .quiz-wide { display: none; }
+}
+/* Too little height for the page over its button bar, on a small phone or in a
+   low window: fit.ts measures it and packs the page. No words are left
+   out and an option keeps 44px. */
+.quiz-page[data-tight] .quiz-body { gap: 10px; }
+.quiz-page[data-tight] .quiz-card { gap: 10px; padding-block: 12px; }
+.quiz-page[data-tight] .quiz-strip { padding-block: 12px; }
+.quiz-page[data-tight] .quiz-stage > .quiz-art { width: 102px; height: 102px; }
+.quiz-page[data-tight="2"] .quiz-stage > .quiz-art { width: 56px; height: 56px; }
+.quiz-page[data-tight="3"] .quiz-stage > .quiz-art { display: none; }
+.quiz-page[data-tight] .quiz-options { gap: 6px; }
+.quiz-page[data-tight] .quiz-option { min-height: 44px; padding-block: 8px; scroll-margin-top: 48px; }
+.quiz-page[data-tight] .quiz-clock { display: flex; align-items: center; gap: 12px; height: 40px; padding-block: 4px; }
+.quiz-page[data-tight] .quiz-clock > p { flex: none; font-size: 13px; }
+.quiz-page[data-tight] .quiz-clock b { font-size: 24px; line-height: 32px; letter-spacing: -.4px; }
+.quiz-page[data-tight] .quiz-clock > div { flex: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .quiz-art.is-struck { animation: none; }
+  .quiz-clock i { transition: none; }
+}

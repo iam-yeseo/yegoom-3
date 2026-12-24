@@ -27,6 +27,8 @@ import { YachtError, readYachtSummary, yachtRoute } from './yacht';
 import { ToiletError, readToiletSummary, toiletRoute } from './toilet';
 import { BungeoError, bungeoRoute } from './bungeo';
 import { advanceVault, readVaultSummary, VaultError, vaultRoute } from './vault';
+import { advanceQuiz, quizArchive, QuizError, quizRoute, readQuizSummary } from './quiz';
+import { refillQuiz } from './quiz-ai';
 import { readAdminOperations, saveOperation } from './operation-settings';
 import { readHomeSchedule } from './solo-hours';
 import { GameSwitchError, isGameOff, readGameSwitches, saveGameSwitch } from './game-switches';
@@ -45,7 +47,7 @@ import { expiredLoginAttempts, maintainDatabase } from './maintenance';
 import { AchievementError, achievementScopesFor, claimAchievement, readAchievements, recordAchievementEvent, syncAchievements, syncAchievementsFor } from './achievements';
 import { RankResultError, markRankResultsSeen, readRankResults, settleDueRankingRewards } from './ranking-rewards';
 import { StockError, addMarketHoliday, advanceStocks, readAdminStockNews, readMarketHolidays, readStockDetail, readStockHome, readStockMarket, readStockNews, removeMarketHoliday, runStockCron, setStockNewsHidden, stockCronDue, stockPricesMoved, stockSecret, tradeStock } from './stocks';
-import { aiWriters, isAiProvider, readAiStatus, saveAiSettings } from './stock-ai';
+import { aiWriters, isAiProvider, openaiWriter, readAiStatus, saveAiSettings } from './stock-ai';
 import { BINGO_RULES, FEATURES, PLAY_RULES, isArcadeGame, nextPredictionOpenAt, playClosed, predictionDayOff, scoreCounts } from '../shared/balance';
 
 export interface Env extends PushEnv { DB: D1Database; ASSETS: Fetcher; STOCK_SEED_SECRET?: string; ANTHROPIC_API_KEY?: string; OPENAI_API_KEY?: string }
@@ -492,7 +494,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
   // Complete payments before reading balances and weekly rankings in parallel.
   await settlePublishedRounds(env.DB, now);
   await settleDueLotto(env.DB, now);
-  const [vault, { windows, gamesOff }] = await Promise.all([readVaultSummary(env.DB, user, now), readHomeSchedule(env.DB, now.getTime())]);
+  const [vault, quiz, { windows, gamesOff }] = await Promise.all([readVaultSummary(env.DB, user, now), readQuizSummary(env.DB, user, now), readHomeSchedule(env.DB, now.getTime())]);
   // Keep inactive authors' names available while excluding them from current
   // participants/standings. Historical result participants are read separately.
   const profiles = env.DB.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.active, u.character,
@@ -535,7 +537,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
       character: player.character ?? defaultCharacter(player.username), photoVersion: player.photo_version, weeklyScore: player.weeklyScore, tag: tagOf(player) }));
   const summary: BootstrapSummary = { user: userView(user, viewer), players, games, attendance,
     inventory: { lottoTickets: viewer?.lottoTickets ?? 0, speettoTickets: viewer?.speettoTickets ?? 0, tagTickets: viewer?.tagTickets ?? 0 }, ...dailyFree,
-    kuji, lottoNotice, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, vault, toilet, launchGift, notifications, noticesRead: parseNoticesRead(user.notices_read_json),
+    kuji, lottoNotice, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, vault, quiz, toilet, launchGift, notifications, noticesRead: parseNoticesRead(user.notices_read_json),
     rankResults, stock, gamesOff, serverTime: now.toISOString(), timeZone: TIME_ZONE };
   return ledger && dailyScores ? { ...summary, ledger: ledger.results, dailyScores } : summary;
 }
@@ -674,6 +676,11 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
     return json(result, 200, !guest.issue ? undefined : { 'Set-Cookie':
       `escape_guest=${guest.issue}; Path=/api/escape; HttpOnly; SameSite=Strict; Max-Age=31536000${url.protocol === 'https:' ? '; Secure' : ''}` });
   }
+  // The operator's spreadsheet reads the questions already closed, without signing in.
+  if (url.pathname === '/api/quiz/archive.csv' && request.method === 'GET') {
+    return new Response(await quizArchive(env.DB, now.getTime()), { headers: { 'Content-Type': 'text/csv; charset=utf-8',
+      'Cache-Control': 'public, max-age=600', 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff' } });
+  }
   if (url.pathname === '/api/auth/login' && request.method === 'POST') return login(request, env, now);
   if (url.pathname === '/api/auth/logout' && request.method === 'POST') {
     const token = sessionToken(request);
@@ -683,7 +690,7 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
   const user = await requireUser(request, env, now.getTime());
   const expectedUserId = request.headers.get('X-Expected-User-Id');
   const needsAccount = (request.method === 'POST' && (
-    url.pathname.startsWith('/api/shop/') || url.pathname.startsWith('/api/me/nickname-tag/') || url.pathname === '/api/mystery/runs' || url.pathname === '/api/escape/arcade' || url.pathname === '/api/vault/enter' || url.pathname === '/api/bungeo'
+    url.pathname.startsWith('/api/shop/') || url.pathname.startsWith('/api/me/nickname-tag/') || url.pathname === '/api/mystery/runs' || url.pathname === '/api/escape/arcade' || url.pathname === '/api/vault/enter' || url.pathname.startsWith('/api/quiz/') || url.pathname === '/api/bungeo'
   )) || (request.method === 'PUT' && url.pathname === '/api/me/nickname-tag');
   const action = pushAction(url.pathname);
   if ((needsAccount || action || expectedUserId !== null) && expectedUserId !== user.id) {
@@ -712,7 +719,7 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
     context.waitUntil(syncAchievements(env.DB, user.id, new Date(), url.pathname === '/api/me/password' ? ['password'] : [], achievementScopesFor(url.pathname)).catch(error => {
       console.error('Achievement sync failed', error instanceof Error ? error.name : 'UnknownError');
     }).then(() => dispatchPush(env)));
-  } else if (pushConfig(env) && response.ok && (write || /^\/api\/(bootstrap|notifications|achievements|shop|games|stock|vault)(\/|$)/.test(url.pathname))) {
+  } else if (pushConfig(env) && response.ok && (write || /^\/api\/(bootstrap|notifications|achievements|shop|games|stock|vault|quiz)(\/|$)/.test(url.pathname))) {
     // These reads can post a settlement, achievement or other new inbox entry.
     // The high-frequency multiplayer polls do not need a queue lookup.
     context.waitUntil(dispatchPush(env));
@@ -933,6 +940,11 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     const input = request.method === 'POST' ? await body(request) : undefined;
     return json(await vaultRoute(env.DB, user, action, request.method, input, new Date(), url.searchParams.get('before')));
   }
+  const quizMatch = /^\/api\/quiz(?:\/(start|answer))?$/.exec(url.pathname);
+  if (quizMatch) {
+    const input = request.method === 'POST' ? await body(request) : undefined;
+    return json(await quizRoute(env.DB, user, quizMatch[1], request.method, input, new Date(), url.searchParams.get('before')));
+  }
   const bingoMatch = /^\/api\/bingo(?:\/([a-z]+))?$/.exec(url.pathname);
   if (bingoMatch) {
     const sinceText = url.searchParams.get('since');
@@ -1152,6 +1164,9 @@ export default {
     const settlements: Promise<unknown>[] = [settleRankingsAfterPredictions(env.DB, at)];
     // Every whole hour falls on this cron. Later ticks repair a missed opening or payout.
     settlements.push(advanceVault(env.DB, at));
+    // A question opens and closes on this ten-minute mark. New ones are written after that.
+    settlements.push(advanceQuiz(env.DB, at));
+    if (env.OPENAI_API_KEY) context.waitUntil(refillQuiz(env.DB, openaiWriter(env.OPENAI_API_KEY), at));
     if (FEATURES.stock && env.STOCK_SEED_SECRET && stockCronDue(at.getTime())) {
       const writers = aiWriters({ anthropic: env.ANTHROPIC_API_KEY, openai: env.OPENAI_API_KEY });
       settlements.push(runStockCron(env.DB, env.STOCK_SEED_SECRET, writers, at.getTime()).then(() => undefined, error => {
@@ -1177,7 +1192,7 @@ export default {
     }
     try { return await api(request, env, context); }
     catch (error) {
-      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof GameSwitchError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof EscapeError || error instanceof ArcadeError || error instanceof BingoError || error instanceof BungeoError || error instanceof YachtError || error instanceof VaultError || error instanceof ToiletError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': '900' } : undefined);
+      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof GameSwitchError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof EscapeError || error instanceof ArcadeError || error instanceof BingoError || error instanceof BungeoError || error instanceof YachtError || error instanceof VaultError || error instanceof QuizError || error instanceof ToiletError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': '900' } : undefined);
       console.error('API request failed', error instanceof Error ? error.name : 'UnknownError');
       return json({ error: { code: 'INTERNAL_ERROR', message: '잠시 문제가 생겼어요. 다시 시도해 주세요.' } }, 500);
     }

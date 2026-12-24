@@ -46,6 +46,8 @@ const preserved = ['users', 'sessions', 'd1_migrations', 'claw_config', 'user_ph
   'escape_runs', 'escape_bests', 'escape_episode_runs', 'escape_episode_bests',
   // 금고 털기 rounds and sealed choices (0046).
   'vault_rounds', 'vault_entries',
+  // 벼락퀴즈대회 questions, rounds and answers (0063).
+  'quiz_questions', 'quiz_rounds', 'quiz_entries',
   // The operator's game on/off switches (0047).
   'game_switches', 'operation_settings',
   // Lab checkpoints and per-slot reports (0048).
@@ -170,6 +172,9 @@ describe('launch reset in an isolated local D1', () => {
       db.prepare("INSERT INTO toilet_rounds (id, round_date, half, order_json, slots, pushes_json, push_count, turn, turn_started_at, status, token, created_at) VALUES ('2026-11-23:pm', '2026-11-23', 'pm', '[\"min\"]', 3, '[]', 1, 0, '2026-11-23T04:00:00Z', 'playing', 'retained-toilet', '2026-11-23T04:00:00Z')"),
       db.prepare("INSERT INTO vault_rounds (id, opens_at, closes_at, base, carry) VALUES ('2027-01-04:1', '2027-01-04T00:00:00.000Z', '2027-01-04T01:00:00.000Z', 3000, 0)"),
       db.prepare("INSERT INTO vault_entries (round_id, user_id, amount, entered_at) VALUES ('2027-01-04:1', 'min', 0, '2027-01-04T00:00:01.000Z')"),
+      db.prepare("INSERT INTO quiz_questions (id, category, level, question, question_key, options_json, answer, explanation, created_at, round_id) VALUES (1, '음식', '쉬움', '문제', '문제', '[\"가\",\"나\",\"다\",\"라\",\"마\"]', 0, '해설', '2027-01-04T00:00:00.000Z', '2027-01-04:0900')"),
+      db.prepare("INSERT INTO quiz_rounds (id, opens_at, closes_at, prize, score, carry, question_id) VALUES ('2027-01-04:0900', '2027-01-04T00:00:00.000Z', '2027-01-04T00:10:00.000Z', 60, 6, 0, 1)"),
+      db.prepare("INSERT INTO quiz_entries (round_id, user_id, started_at) VALUES ('2027-01-04:0900', 'min', '2027-01-04T00:00:01.000Z')"),
       db.prepare("INSERT INTO bungeo_shops (user_id, revision, profile_json, is_admin, request_id, request_hash, updated_at) VALUES ('min', 1, '{}', 0, 'req', 'hash', 1)"),
       db.prepare("INSERT INTO bungeo_runs (user_id, slot, is_admin, started_at, finished_at, expired, elapsed, action_count, level, heat, mix, molds, visitors, stats_json) VALUES ('min', 0, 0, 1, 2, 0, 1, 0, 1, 1, 0, 4, 20, '{}')"),
       db.prepare(`INSERT INTO operation_settings (target, effective_from, settings_json, updated_at, updated_by)

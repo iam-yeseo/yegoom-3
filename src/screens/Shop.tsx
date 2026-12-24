@@ -125,6 +125,7 @@ export function ShopMain({ go, gold, admin }: { go: (path: string) => void; gold
 }
 
 const winColors = ["#FFD866", "#F47C66", "#B9A3F0", "#8CC8F2", "#8FD9C0"];
+const winText = ["#5C4300", "var(--on-coral)", "var(--text)", "var(--text)", "var(--text)"];
 function clock(seconds: number) {
   const safe = Math.max(0, seconds);
   return [Math.floor(safe / 3600), Math.floor((safe % 3600) / 60), safe % 60]
@@ -146,7 +147,7 @@ function useServerNow(serverTime: string) {
 }
 /** The KST calendar day of a moment. */
 const kstDate = (time: number) => new Date(time + 9 * 3_600_000).toISOString().slice(0, 10);
-const ballStyle = (index: number) => ({ background: winColors[index % winColors.length], color: index % winColors.length ? "var(--text)" : "#5C4300" });
+const ballStyle = (index: number) => ({ background: winColors[index % winColors.length], color: winText[index % winText.length] });
 /** The winning balls; `animate` rolls them in one at a time. */
 function DrawBalls({ numbers, animate, onDone }: { numbers: number[]; animate: boolean; onDone?: () => void }) {
   const [rolled, setRolled] = useState(animate && !reduced() ? 0 : numbers.length);

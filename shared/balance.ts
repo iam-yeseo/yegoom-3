@@ -232,6 +232,22 @@ export const VAULT_RULES = {
   minBase: 3_000, maxBase: 10_000, maxCarry: 30_000, maxCarries: 3, fine: 500, failureFinePercent: 10, maxAmount: 999_999_999,
   durationMs: 60 * 60_000, gapHours: 3, firstHour: 9, lastHour: 22, peakEndHour: 18, bothPeakPercent: 60,
 } as const;
+/** 벼락퀴즈대회 (docs/plan-quiz.md). A day has `minRounds`–`maxRounds` questions
+ * between `firstHour` and `lastHour`:00 KST, each open for `slotMs`. A round
+ * starts on a ten-minute mark, because that is when the cron runs, with at
+ * least one empty slot between two rounds. Prizes and points are drawn as
+ * multiples of `unit` (2×3), so two or three winners always split them evenly.
+ * An unclaimed prize rolls over without a limit; points never do. An answer may
+ * land `graceMs` late, for the time it travels. */
+export const QUIZ_RULES = {
+  firstHour: 9, lastHour: 22, slotMs: 10 * 60_000, minRounds: 10, maxRounds: 20,
+  unit: 6, minPrize: 60, maxPrize: 1_200, minScore: 6, maxScore: 18,
+  solveMs: 20_000, graceMs: 2_000, options: 5,
+  /** The cron asks for `batch` questions whenever fewer than `lowWater` are
+   * left, at most `dayMicroUsd` a day. That share leaves the day's cap in
+   * AI_RULES to the stock news and the bingo words. */
+  ai: { batch: 12, lowWater: 24, dayMicroUsd: 400_000, recent: 80, writeTokens: 14_000, checkTokens: 9_000 },
+} as const;
 /** Santa's gift delivery, a limited Christmas event (docs/plan-santa.md). One run
  * of `houses` chimneys per KST half day (오전 00–12시, 오후 12–24시). Each gift in a
  * chimney pays hitScore, all of them adds perfectBonus, and finishing the run

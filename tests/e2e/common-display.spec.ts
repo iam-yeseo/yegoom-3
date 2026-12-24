@@ -48,8 +48,10 @@ test('preview names, dates and second-precision results share the display rules 
   });
   await page.goto('/#/preview');
   await expect(page.locator('.room-name').filter({ hasText: 'yeseo님' })).toBeVisible();
-  await expect(page.locator('.todo-wake')).toContainText('10시 30분 마감');
   await captureWidths(page, 'preview-home', info);
+  // Only the three things that end first are unfolded.
+  await page.getByRole('region', { name: '지금 할 일' }).getByRole('button', { name: /더 보기/ }).click();
+  await expect(page.locator('.todo-wake')).toContainText('10시 30분 마감');
 
   await navigate(page, '/preview/game/offwork');
   await expect(page.locator('.answer-number')).toHaveText('18:12:30');

@@ -19,7 +19,7 @@
 .claw-glass { position: relative; border-radius: 20px; overflow: hidden; background: #e3f1fc; }
 .claw-glass::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(125deg,transparent 36%,#ffffff20 36.2%,#ffffff20 38.5%,transparent 38.7%,transparent 73%,#ffffff15 73.2%,#ffffff15 74.5%,transparent 74.7%); }
 .claw-glass canvas { display: block; width: 100%; aspect-ratio: 600 / 420; touch-action: none; }
-.claw-glass-meta { position: absolute; top: 17px; left: 10px; right: 10px; display: flex; justify-content: space-between; pointer-events: none; z-index: 1; color: #6b6272; font-size: 10px; font-weight: 800; }
+.claw-glass-meta { position: absolute; top: 17px; right: 10px; pointer-events: none; z-index: 1; color: #6b6272; font-size: 10px; font-weight: 800; }
 
 .claw-console .bottom-bar-note { min-height: 20px; word-break: keep-all; }
 .claw-console .bottom-bar-actions { align-items: center; }

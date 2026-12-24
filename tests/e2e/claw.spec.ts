@@ -295,7 +295,7 @@ test('real claw early stop fails without a reward and reduced motion shortens re
   await expect(machine(page)).toHaveAttribute('data-state', 'playing');
   const replayDuration = await advanceUntil(page, async () => await machine(page).getAttribute('data-state') === 'result');
   expect(replayDuration).toBeLessThan(2500);
-  await expect(page.getByRole('dialog', { name: '조금만 더 가까이!' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '여기는 배출구 위예요!' })).toContainText('오른쪽 화살표로');
   await expect(page.locator('.claw-result-confetti')).toHaveCount(0);
   await expect(machine(page)).not.toHaveClass(/is-celebrating/);
   await expect(page.locator('.claw-result-art img')).not.toHaveAttribute('src', /sprites/);
@@ -353,7 +353,7 @@ test('claw preview stays serverless, preserves sound preference, and auto-drops 
   await page.clock.runFor(16);
   await expect(machine(page)).toHaveAttribute('data-state', 'playing');
   await finishReplay(page);
-  await expect(page.getByRole('dialog', { name: '조금만 더 가까이!' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '여기는 배출구 위예요!' })).toContainText('오른쪽 화살표로');
   await captures(page, 'preview', 'result', info);
   await expect(page.getByRole('region', { name: '내 코인' })).toContainText('무료 4개 · 구매 1개');
   expect(apiRequests).toEqual([]);

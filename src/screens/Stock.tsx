@@ -5,7 +5,8 @@ import { anim, openSheet, pop, toast, useCountUp, useMountMotion, useOnChange } 
 import { formatDay, formatRecent, formatTime } from "../format";
 import { STOCK_RULES, stockInfo, tradeFee, type StockInfo } from "../../shared/stocks";
 import { isLimitDown, isLimitUp } from "../../shared/stock-engine";
-import type { Candle, MarketClock, StockDetailView, StockMarketView, StockNewsItem, StockQuote, StockTradeResponse } from "../../shared/stock-types";
+import type { MarketClock, StockDetailView, StockMarketView, StockNewsItem, StockQuote, StockTradeResponse } from "../../shared/stock-types";
+import { dailyCloses } from "../stock-chart";
 import type { StockClient } from "../stock-preview";
 import type { PendingStockOrder, StockOrderOutcome, StockOrders } from "../stock-orders";
 import { ExpandButton, useExpanded, useListMotion } from "./GameTiles";
@@ -132,7 +133,7 @@ function HoldingRow({ stock, go }: { stock: StockQuote; go: (path: string) => vo
       </span>
       <span className="stock-price">
         <strong>{won(value)}G</strong>
-        <small className={upDown(pnl)}>{signed(pnl)}G ({percent(stock.costBasis ? (pnl / stock.costBasis) * 100 : 0)})</small>
+        <small className={upDown(pnl)}><span>{signed(pnl)}G</span> <span>({percent(stock.costBasis ? (pnl / stock.costBasis) * 100 : 0)})</span></small>
       </span>
     </button>
   );
@@ -459,6 +460,8 @@ function ClosingArticle({ label, item, comment }: { label: string; item: StockNe
 }
 
 type Range = "day" | "week" | "month";
+/** How many candles the longer ranges look back. */
+const DAYS = { week: 5, month: 22 };
 function line(values: number[], width: number, height: number, low: number, high: number, slots = values.length) {
   return values.map((v, i) => `${i ? "L" : "M"}${(slots > 1 ? (i / (slots - 1)) * width : width).toFixed(1)} ${(height - ((v - low) / (high - low || 1)) * height).toFixed(1)}`).join(" ");
 }
@@ -468,10 +471,7 @@ function Chart({ detail, range }: { detail: StockDetailView; range: Range }) {
   const { stock } = detail;
   const company = info(stock.ticker);
   const day = range === "day";
-  const candles: Candle[] = detail.daily.slice(range === "week" ? -5 : -22);
-  const today = detail.market.date;
-  const values = day ? detail.ticks.map((tick) => tick.price)
-    : [...candles.filter((candle) => candle.date !== today).map((candle) => candle.close), ...(stock.dayOpen !== null ? [stock.price] : [])];
+  const values = (range === "day" ? detail.ticks : dailyCloses(detail, DAYS[range])).map(({ price }) => price);
   const base = day ? stock.prevClose : values[0] ?? stock.price;
   const limits = day ? [Math.floor(stock.prevClose * (1 + LIMIT)), Math.ceil(stock.prevClose * (1 - LIMIT))] : [];
   const all = values.length ? values : [stock.price];
@@ -482,7 +482,8 @@ function Chart({ detail, range }: { detail: StockDetailView; range: Range }) {
   const y = (v: number) => 150 - ((v - low) / (high - low || 1)) * 150;
   const lastX = slots > 1 ? ((all.length - 1) / (slots - 1)) * 330 : 330;
   const rising = all[all.length - 1]! >= base;
-  const color = rising ? "#F47C66" : "#5AA7DB";
+  // The colours of the change beside it: at least 3:1 on the card and on the fill under the line.
+  const color = rising ? "#B5432F" : "#2F6A99";
   const svg = useMountMotion<SVGSVGElement>((el) => {
     anim(el.querySelector(".chart-line"), [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { dur: 900, ease: "inOut" });
     anim(el.querySelector(".chart-area"), [{ opacity: 0 }, { opacity: 1 }], { dur: 500, delay: 400 });
@@ -502,9 +503,9 @@ function Chart({ detail, range }: { detail: StockDetailView; range: Range }) {
 const HOURS = [9, 11, 13, 15, 18];
 function ChartCard({ detail }: { detail: StockDetailView }) {
   const [range, setRange] = useState<Range>("day");
-  const candles = detail.daily.slice(range === "week" ? -5 : -22);
+  const closes = range === "day" ? [] : dailyCloses(detail, DAYS[range]);
   const axis = range === "day" ? HOURS.map(hour => ({ label: `${String(hour).padStart(2, "0")}시`, at: (hour - 9) / 9 }))
-    : candles.length ? [{ label: monthDay(candles[0]!.date), at: 0 }, { label: monthDay(candles[candles.length - 1]!.date), at: 1 }] : [];
+    : closes.filter((_, i) => i === 0 || i === closes.length - 1).map(({ date }, i) => ({ label: monthDay(date), at: i }));
   return (
     <section className="card tab-card stack-card chart-card">
       <Segmented label="차트 기간" options={[{ value: "day", label: "1일" }, { value: "week", label: "1주" }, { value: "month", label: "1개월" }]} value={range} onChange={setRange} />

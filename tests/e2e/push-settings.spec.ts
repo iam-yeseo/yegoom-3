@@ -79,7 +79,7 @@ async function mockProfile(page: Page, defaults: Partial<PushSettingsResponse> =
   return { state, calls };
 }
 
-test('preview is local, all nine topics and overnight quiet hours fit a narrow phone', async ({ page }, info) => {
+test('preview is local, all ten topics and overnight quiet hours fit a narrow phone', async ({ page }, info) => {
   await mockBrowser(page);
   const requests: string[] = [];
   page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) requests.push(request.url()); });
@@ -87,7 +87,9 @@ test('preview is local, all nine topics and overnight quiet hours fit a narrow p
   await expand(page);
   await device(page).click();
   await expect(device(page)).toBeChecked();
-  await expect(panel(page).getByRole('switch')).toHaveCount(11);
+  await expect(panel(page).getByRole('switch')).toHaveCount(12);
+  await expect(toggle(page, '벼락퀴즈')).toBeChecked();
+  await expect(panel(page)).toContainText('문제가 열릴 때와 내가 푼 문제의 결과가 나올 때 모두 알려드려요');
   await expect(toggle(page, '야추다이스')).toBeChecked();
   await expect(toggle(page, '게임 결과')).not.toBeChecked();
   await expect(page.getByLabel('방해 금지 시작')).toHaveValue('23:00');

@@ -1,5 +1,6 @@
 import type { YachtSummary } from "../../shared/yacht";
 import type { VaultSummary } from "../../shared/vault";
+import type { QuizSummary } from "../../shared/quiz";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { LAUNCH_GIFT, PLAY_RULES, attendanceRewardLabel } from "../../shared/balance";
 import { unreadLabel } from "../../shared/notifications";
@@ -37,6 +38,7 @@ export interface HomeData {
   subway: SubwaySummary;
   arcade: { curling: ArcadeSummary; penalty: ArcadeSummary };
   vault: VaultSummary;
+  quiz: QuizSummary;
   bingo: BingoSummary;
   yacht: YachtSummary;
   toilet: ToiletSummary;

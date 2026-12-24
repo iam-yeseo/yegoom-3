@@ -50,7 +50,7 @@
 .bingo-item[aria-pressed="true"] b { font-weight: 800; }
 .bingo-choices .bingo-item:disabled:not([aria-pressed="true"]) .bingo-item-art { opacity: .6; }
 
-/* 판: 25 square cells, all of them above the button bar. A low window gets tighter
+/* 판: 25 square cells, on a phone all of them above the button bar. A low window gets tighter
    cards above the board (the last rules of this file), then a smaller board, down to 264px. */
 .bingo-board {
   display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-inline: auto;
@@ -71,7 +71,7 @@ button.bingo-cell { touch-action: manipulation; transition: background-color var
 .bingo-cell.is-stamped { background: #fff0b8; color: #6b4f00; }
 .bingo-cell.is-line { background: #b9e6d5; color: #1c5a44; font-weight: 800; }
 .bingo-cell.is-frozen { background: #ddf0fd; color: #23628e; box-shadow: inset 0 0 0 2px #8cc8f2; }
-.bingo-cell.is-picked { background: #f47c66; color: var(--text); font-weight: 800; }
+.bingo-cell.is-picked { background: #f47c66; color: var(--on-coral); font-weight: 800; }
 .bingo-board.is-small { gap: 3px; width: min(100%, 356px); }
 .bingo-board.is-small .bingo-cell { border-radius: 10px; font-size: 11px; }
 
@@ -168,5 +168,12 @@ button.bingo-cell { touch-action: manipulation; transition: background-color var
   .bingo-seats li { padding-block: 4px; }
   .bingo-turn { margin-top: 4px; font-size: 13px; line-height: 18px; }
   .bingo-page .tab-card:has(> .bingo-board) { padding-top: 12px; }
+}
+/* From here on the frame has the width: a board is as wide as its card, on the edges of the title, and the page
+   scrolls to its last row. A row someone peeks at stays small. */
+@media (min-width: 600px) {
+  .bingo-page .tab-card > .bingo-board,
+  .bingo-page .bingo-finals,
+  .bingo-page .bingo-finals .bingo-board.is-small { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .bingo-making-bar i, button.bingo-cell { transition: none; } }

@@ -167,6 +167,16 @@ if (process.env.E2E_PROFILE === 'vault') {
     ('2026-10-30:1','2026-10-30T00:00:00.000Z','2026-10-30T01:00:00.000Z',10000),
     ('2026-10-30:2','2026-10-30T06:00:00.000Z','2026-10-30T07:00:00.000Z',7500);`);
 }
+if (process.env.E2E_PROFILE === 'quiz') {
+  // The questions and the draw are fixed. Nobody solved the first round, so the
+  // Worker adds its 480G to the second, which it opens and closes itself.
+  statements.push(`INSERT INTO quiz_questions (category, level, question, question_key, options_json, answer, explanation, created_at, round_id) VALUES
+    ('스포츠', '매우 어려움', '제1회 아테네 올림픽에서 1위 선수가 받은 메달은 무엇으로 만들었을까요?', 'e2e1', '["금","은","동","철","주석"]', 1, '1위에게 은메달을 줬어요.', '2026-10-30T00:00:00.000Z', '2026-10-30:1320'),
+    ('과학/IT', '보통', '햇빛이 태양을 떠나 지구에 닿기까지 걸리는 시간은 약 얼마일까요?', 'e2e2', '["약 8초","약 1분","약 8분 20초","약 1시간","약 하루"]', 2, '약 500초가 걸려요.', '2026-10-30T00:00:00.000Z', NULL);`);
+  statements.push(`INSERT INTO quiz_rounds (id, opens_at, closes_at, prize, score, carry, question_id, winners, token) VALUES
+    ('2026-10-30:1320','2026-10-30T04:20:00.000Z','2026-10-30T04:30:00.000Z',480,18,0,(SELECT id FROM quiz_questions WHERE round_id = '2026-10-30:1320'),0,'fixture'),
+    ('2026-10-30:1410','2026-10-30T05:10:00.000Z','2026-10-30T05:20:00.000Z',240,12,NULL,NULL,NULL,NULL);`);
+}
 if (process.env.E2E_PROFILE === 'launch-b') {
   // Isolated browser scenarios for the launch-B suite, never seeded into the
   // baseline suites or production. Real settlement still creates the latest

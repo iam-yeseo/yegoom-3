@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { previewGame } from "../src/sample";
 import { gameIdOf, gameTodos, soloStatus, togetherStatus } from "../src/home-status";
+import { gameRows } from "../src/screens/GameLists";
 import type { HomeData } from "../src/screens/Home";
+import type { QuizSummary } from "../shared/quiz";
 import type { GameState } from "../shared/types";
 
 const NOW = Date.parse("2026-12-24T09:20:00+09:00");
@@ -13,11 +15,16 @@ const prediction = (id: GameState["id"], deadline: string, change: Partial<GameS
   ...previewGame(id), roundDate: "2026-12-24", phase: "open", authorUsername: "siwon", answerEntered: true, canEditAnswer: false, canPredict: true,
   prediction: null, results: [], ...change, rules: { ...previewGame(id).rules, enabled: true, deadline },
 });
+const quiz = (change: Partial<QuizSummary> = {}): QuizSummary =>
+  ({ open: null, mine: null, solveUntil: null, players: 0, openedToday: 0, carry: 0, lastId: null, ...change });
+const struck: QuizSummary["open"] = { id: "2026-12-24:0920", opensAt: "2026-12-24T09:20:00+09:00", closesAt: "2026-12-24T09:30:00+09:00",
+  prize: 240, carry: 480, total: 720, score: 12, category: "음식", level: "보통" };
 function data(change: Record<string, unknown> = {}): HomeData {
   return {
     username: "me", gamesOff: [], games: [],
     catchmind: { status: "idle", drawer: null, turn: null, wrongCount: 0 },
     vault: { open: null, mine: null, completedToday: 0, roundsToday: 4 },
+    quiz: quiz(),
     bingo: { status: "idle", joined: false, turn: null, leader: null, topic: "" },
     yacht: { enabled: true, status: "idle", controller: null, round: 1 },
     toilet: { status: "waiting", slots: 0, pushes: 0, turn: null },
@@ -46,6 +53,21 @@ describe("gameTodos", () => {
     expect(todos(wake, NOW + 10 * 60_000)[0]).toMatchObject({ sub: "60분 뒤 마감", urgent: true });
     expect(todos(wake, NOW + 69 * 60_000 + 30_000)[0]).toMatchObject({ sub: "1분 뒤 마감", urgent: true });
     expect(todos(wake, NOW + 70 * 60_000)).toEqual([]);
+  });
+
+  it("asks for the struck question first, and only while it can still be solved", () => {
+    const wake = [prediction("wake", "09:40")];
+    const list = todos({ games: wake, quiz: quiz({ open: struck, mine: "new" }) });
+    expect(list.map(todo => todo.id)).toEqual(["quiz", "wake"]);
+    expect(list[0]).toMatchObject({ sub: "720G · 9시 30분 마감", action: "풀기", urgent: true });
+    expect(todos({ quiz: quiz({ open: struck, mine: "solving" }) })[0]).toMatchObject({ action: "이어 풀기", urgent: true });
+    // My own seconds end long before the round: the row says so, and leaves when they are over.
+    const running = { quiz: quiz({ open: struck, mine: "solving", solveUntil: "2026-12-24T09:20:20+09:00" }) };
+    expect(todos(running)[0]).toMatchObject({ sub: "720G · 시간이 가고 있어요", at: NOW + 20_000 });
+    expect(todos(running, NOW + 20_000)).toEqual([]);
+    for (const mine of ["answered", "late", null] as const) expect(todos({ quiz: quiz({ open: struck, mine }) }), String(mine)).toEqual([]);
+    expect(todos({ quiz: quiz({ open: struck, mine: "new" }) }, Date.parse(struck!.closesAt))).toEqual([]);
+    expect(todos({ quiz: quiz({ open: struck, mine: "new" }), gamesOff: ["quiz"] })).toEqual([]);
   });
 
   it("keeps asking the author for an answer after the deadline", () => {
@@ -77,6 +99,22 @@ describe("status lines", () => {
     expect(together("yacht", { yacht: { enabled: true, status: "playing", controller: mine, round: 1 } })).toBe("내 차례");
     expect(together("kuji")).toBe("12칸 남음");
     expect(together("bingo", { gamesOff: ["bingo"] })).toBe("쉬는 중");
+  });
+
+  it("says what the lightning quiz is doing, open or not", () => {
+    const at = (change: Partial<QuizSummary>, serverTime = "2026-12-24T09:20:00+09:00") => together("quiz", { quiz: quiz(change), serverTime });
+    expect(["new", "solving", "answered", "late", null].map(mine => at({ open: struck, mine: mine as QuizSummary["mine"] })))
+      .toEqual(["720G", "푸는 중", "공개 대기", "공개 대기", "진행 중"]);
+    expect([at({}), at({ openedToday: 5 }), at({}, "2026-12-24T08:59:00+09:00"), at({ openedToday: 12 }, "2026-12-24T22:00:00+09:00")])
+      .toEqual(["대기 중", "5번 열림", "9시부터", "오늘 마감"]);
+    const row = (change: Partial<QuizSummary>) => {
+      const { chip, sub, right } = gameRows([], "me", data().catchmind, null, undefined, undefined, undefined, undefined, [], undefined, quiz(change)).find(item => item.path === "/play/quiz")!;
+      return [chip, sub, right];
+    };
+    expect(row({ open: struck, mine: "new" })).toEqual(["solve", "720G · 12점", "9시 30분"]);
+    expect(row({ open: struck, mine: "answered", players: 3 })).toEqual(["reveal", "세 명이 도전했어요", "9시 30분"]);
+    expect(row({ carry: 480 })).toEqual(["waiting", "다음 문제에 480G가 얹혀요", ""]);
+    expect(row({ openedToday: 5 })).toEqual(["waiting", "오늘 5번 열렸어요", ""]);
   });
 
   it("marks a solo game only while it can still be played", () => {

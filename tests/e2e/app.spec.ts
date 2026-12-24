@@ -1386,6 +1386,9 @@ test('real catchmind keeps prompts private, publishes a square drawing and pays 
     await expect(suggestion).not.toHaveText(firstSuggestion);
     const secondSuggestion = (await suggestion.textContent())!;
     await suggestion.click();
+    // Taken, it folds into one line; 바꾸기 opens it with the answer in it.
+    await expect(page.getByRole('region', { name: '내가 정한 정답' })).toContainText(secondSuggestion);
+    await page.getByRole('button', { name: '정답 바꾸기', exact: true }).click();
     await expect(answerBox(page)).toHaveValue(secondSuggestion);
     page.off('request', record);
     expect(requests).toEqual([]);
@@ -1408,6 +1411,9 @@ test('real catchmind keeps prompts private, publishes a square drawing and pays 
     const picker = await openPicker(page);
     await captureWidths(page, 'authenticated-picker', info, 4);
     await picker.getByRole('button', { name: '색상 선택 닫기', exact: true }).click();
+    // The answer folded away when the drawing began, and opens again to be changed.
+    await expect(page.getByRole('region', { name: '내가 정한 정답' })).toContainText(word);
+    await page.getByRole('button', { name: '정답 바꾸기', exact: true }).click();
     // Without an answer the drawing stays, but it cannot be published.
     await answerBox(page).fill('   ');
     await expect(page.getByRole('button', { name: '그림 올리기', exact: true })).toBeDisabled();

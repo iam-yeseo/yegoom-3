@@ -222,13 +222,12 @@ export function Profile({
               <button
                 type="button"
                 key={key}
-                style={{ background: art[key].tint }}
                 aria-pressed={key === mine}
                 aria-label={`${art[key].name}${owners.has(key) ? `, ${owners.get(key)!.map(name => honorific(displayNameOf(name))).join(", ")}의 캐릭터` : ""}`}
                 disabled={characterBusy || busy}
                 onClick={() => void pick(key)}
               >
-                <img className="character" src={artSrc(key)} alt="" />
+                <span className="face" style={{ background: art[key].tint }}><img className="character" src={artSrc(key)} alt="" /></span>
                 {owners.has(key) && <span className="owner">{owners.get(key)!.map(name => nicknameOf(name)).join(", ")}</span>}
               </button>
             ))}

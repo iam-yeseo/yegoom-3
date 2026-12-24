@@ -98,8 +98,6 @@
 .bottom-bar-actions > button { flex: 1; min-width: 0; padding: 0 12px; }
 .bottom-bar-actions > .secondary-button { flex: 0 0 104px; padding: 0 8px; font-size: 14px; }
 .bottom-bar-actions > .secondary-button.half { flex: 1; padding: 0 12px; }
-/* White was chosen for the coral buttons at the foot of the screen, here and in a game (play-shell.css): on this coral it is only 2.65:1. */
-.bottom-bar-actions > .primary-button:not(:disabled, .saved) { color: #fff; }
 /* What is still missing stays readable: "1개 더 골라 주세요". */
 .bottom-bar-actions > .primary-button:disabled { color: var(--muted); }
 .bottom-bar-actions .primary-button > small { margin-left: 6px; font-size: 13px; font-weight: 600; }

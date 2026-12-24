@@ -160,7 +160,7 @@
 .mystery-keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .mystery-keys button { min-height: 48px; border-radius: 14px; background: #fff; color: var(--text); font-size: 20px; font-weight: 800; box-shadow: var(--card-shadow); }
 .mystery-keys button.is-action { font-size: 14px; background: #f1ece6; color: var(--muted); box-shadow: none; }
-.mystery-keys button.is-submit:not(:disabled) { background: #f47c66; color: var(--text); }
+.mystery-keys button.is-submit:not(:disabled) { background: #f47c66; color: var(--on-coral); }
 .mystery-keys button:disabled { opacity: .55; }
 
 .mystery-items { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }

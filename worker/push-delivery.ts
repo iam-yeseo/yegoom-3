@@ -1,7 +1,7 @@
 import { notificationText, type NotificationPayload } from '../shared/notifications';
 import { playWindow } from '../shared/balance';
 import { toiletWindow } from '../shared/toilet';
-import { isPushPreferences, pushCategory, type PushPreferences } from '../shared/push';
+import { completePushPreferences, isPushPreferences, pushCategory, type PushPreferences } from '../shared/push';
 import { isCurrentTurn } from './push-turn';
 import { pushConfig, type PushEnv } from './push';
 import { sendWebPush, type VapidConfig } from './web-push';
@@ -25,7 +25,7 @@ export function pushTtl(payload: NotificationPayload, atEvent: PushPreferences, 
   if (!atEvent.categories[category] || !current.categories[category]) return 0;
   const expiry = created + (payload.kind === 'turn' ? 10 : 60) * MINUTE;
   let closes = Infinity;
-  if (payload.kind === 'vault' && payload.event === 'open') closes = Date.parse(payload.closesAt);
+  if ((payload.kind === 'vault' || payload.kind === 'quiz') && payload.event === 'open') closes = Date.parse(payload.closesAt);
   if (payload.kind === 'turn') {
     if (payload.game === 'toilet') closes = toiletWindow(created)?.endsAt ?? created;
     if (payload.game === 'yacht' || payload.game === 'bingo') {
@@ -51,7 +51,7 @@ async function deliver(db: D1Database, row: Pending, config: VapidConfig, send: 
   const now = clock();
   if (!row.active || row.expires_at <= now || row.attempts > 3) return done;
   const payload: NotificationPayload = JSON.parse(row.payload_json);
-  const original = JSON.parse(row.preferences_json), current = JSON.parse(row.current_json);
+  const [original, current] = [row.preferences_json, row.current_json].map(json => completePushPreferences(JSON.parse(json)) as PushPreferences) as [PushPreferences, PushPreferences];
   const created = Date.parse(row.created_at);
   const ttl = (at: number) => Math.min(pushTtl(payload, original, current, created, at), Math.floor((row.expires_at - at) / 1000));
   if (!(ttl(now) > 0)) return done;

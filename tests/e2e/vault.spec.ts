@@ -95,3 +95,48 @@ test('preview: a group failure costs 10% once, separately from the next overbid 
   await expect(page.locator('.vault-record > div', { hasText: '총 벌금' })).toContainText('1,748G');
   await expect(page.locator('.vault-record > div', { hasText: '순수익' })).toContainText('-1,748G');
 });
+
+test('the amount being typed stays clear of the bar when the fine makes it taller', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const input = page.locator('#vault-input'), problem = page.locator('#vault-problem');
+  /** From the outline of the field to the bar, once the page has come to rest. */
+  const gap = async () => {
+    let before = NaN;
+    await expect.poll(async () => {
+      const now = await page.evaluate(() => document.querySelector('body > .bottom-bar')!.getBoundingClientRect().top - document.querySelector('.vault-input')!.getBoundingClientRect().bottom);
+      const still = now === before; before = now; return still;
+    }).toBe(true);
+    return before;
+  };
+  for (const [width, height] of [[320, 640], [360, 640], [390, 664]] as const) {
+    const size = `${width}×${height}`;
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => scrollTo(0, 0));
+    await input.click();
+    for (const digit of '50000') {
+      await page.keyboard.type(digit);
+      expect(await gap(), `${size}: ${await input.inputValue()}`).toBeGreaterThanOrEqual(8);
+    }
+    await expect(problem).toContainText('벌금 500G');
+    await expect(problem).toBeInViewport({ ratio: 1 });
+    await expect(button(page, '50,000G 챙기기')).toBeInViewport({ ratio: 1 });
+    // The next key changes no height, so it moves nothing.
+    const at = await page.evaluate(() => scrollY);
+    await page.keyboard.type('0');
+    await gap();
+    expect(await page.evaluate(() => scrollY)).toBe(at);
+    for (const text of ['100', '50000', '-1', '100', '99999999999']) {
+      await input.fill(text);
+      expect(await gap(), `${size}: ${text}`).toBeGreaterThanOrEqual(8);
+    }
+    await button(page, '지우기').click();
+    await expect(problem).toHaveCount(0);
+    // A button types too: all of it, and a little more than there is.
+    await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); scrollTo(0, 0); });
+    await button(page, '전부 가져가기').click();
+    await button(page, '+100').click();
+    await expect(problem).toBeVisible();
+    expect(await gap(), `${size}: +100`).toBeGreaterThanOrEqual(8);
+    await button(page, '지우기').click();
+  }
+});

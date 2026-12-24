@@ -1,7 +1,7 @@
 /* Shared by the curling and penalty screens (src/arcade/screen.tsx); the same layout as the free throw. */
 .arcade-callout { position: absolute; left: 50%; top: 50%; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
 .arcade-callout strong { border-radius: 999px; padding: 8px 16px; background: rgba(255, 255, 255, 0.94); color: var(--text); font-size: 18px; font-weight: 800; white-space: nowrap; box-shadow: 0 6px 18px rgba(58, 51, 64, 0.12); }
-.arcade-callout.is-made strong { background: #f47c66; }
+.arcade-callout.is-made strong { background: #f47c66; color: var(--on-coral); }
 .arcade-callout em { border-radius: 999px; padding: 4px 10px; background: #ffd866; color: #6b4e00; font-size: 13px; font-style: normal; font-weight: 800; }
 .arcade-status { min-height: 38px; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; text-align: center; word-break: keep-all; }
 .arcade-readout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 10px 14px; border-radius: 18px; padding: 12px 16px; background: #fff; }
@@ -32,4 +32,4 @@
 .arcade-practice-stats.is-dark, .arcade-practice-stats.is-dark strong, .arcade-practice-stats.is-dark b { color: #fff; }
 .arcade-readout { color: var(--text); }
 .curling-sweep { bottom: auto; top: 3%; transition: background-color var(--dur-m) var(--ease-out), color var(--dur-m) var(--ease-out); }
-.curling-sweep.is-on { background: #f47c66; color: var(--text); }
+.curling-sweep.is-on { background: #f47c66; color: var(--on-coral); }

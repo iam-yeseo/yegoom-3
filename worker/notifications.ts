@@ -48,7 +48,7 @@ export function notifyPrize(db: D1Database, kind: 'lotto' | 'speetto', payoutRef
 
 /** Bell badge and toast queue in one indexed read, and always one row: the
  * capped unread count plus the notices the toast may actually show (another
- * player's prize, vault news, an administrator's notice or my own achievement, from the
+ * player's prize, vault and quiz news, an administrator's notice or my own achievement, from the
  * last ten minutes). Carrying only those keeps a busy day of game and market
  * news from pushing a win out of the window, and keeps this read small. */
 export async function readNotificationSummary(db: D1Database, userId: string, now: Date): Promise<NotificationSummary> {
@@ -61,7 +61,7 @@ export async function readNotificationSummary(db: D1Database, userId: string, no
     (SELECT json_group_array(json_object('id', id, 'actorId', actor_id, 'payload', json(payload_json),
         'createdAt', created_at, 'unread', json(CASE WHEN created_at > ${WATERMARK} THEN 'true' ELSE 'false' END)))
       FROM (SELECT * FROM (SELECT n.id, n.actor_id, n.payload_json, n.created_at FROM notifications n
-          WHERE ${VISIBLE} AND (n.kind IN ('lotto', 'speetto', 'admin') OR n.reference GLOB 'notification:vault:*')
+          WHERE ${VISIBLE} AND (n.kind IN ('lotto', 'speetto', 'admin') OR n.reference GLOB 'notification:vault:*' OR n.reference GLOB 'notification:quiz:*')
             AND n.created_at > ? AND n.created_at <= ? AND (n.actor_id IS NULL OR n.actor_id != ?)
           ORDER BY n.created_at DESC, n.id DESC LIMIT ?)
         UNION ALL

@@ -1,8 +1,9 @@
 import { switchGameName } from "../../shared/game-switches";
 import type { YachtSummary } from "../../shared/yacht";
 import { vaultClosingTime, type VaultSummary } from "../../shared/vault";
+import { quizPeople, quizTime, type QuizSummary } from "../../shared/quiz";
 import { useRef } from "react";
-import { CATCHMIND_RULES, KUJI_RULES, YACHT_RULES } from "../../shared/balance";
+import { CATCHMIND_RULES, KUJI_RULES, QUIZ_RULES, YACHT_RULES } from "../../shared/balance";
 import { usePlayClosed } from "../play-window";
 import { formatTime, formatTimeSeconds } from "../format";
 import { arcadeTileText } from "../arcade/summary";
@@ -23,6 +24,8 @@ type Go = (path: string) => void;
 
 const chips = {
   recruiting: ["모집 중", "#FFE6DF", "#B5432F"],
+  solve: ["풀기 가능", "#FFE6DF", "#B5432F"],
+  reveal: ["공개 대기", "#EEE8FC", "#7556C4"],
   entered: ["참여 완료", "#E3F6EE", "#256F55"],
   avail: ["예측 가능", "#E3F6EE", "#256F55"],
   closed: ["마감", "#F3EEE8", "#6B6272"],
@@ -151,6 +154,16 @@ export function vaultRow({ open, mine, completedToday, roundsToday }: VaultSumma
   return { ...row, chip: completedToday ? "done" : "waiting",
     sub: completedToday && completedToday >= roundsToday ? "오늘 금고는 모두 마감했어요" : visits + "깜짝 개방!" };
 }
+export function quizRow({ open, mine, players, openedToday, carry }: QuizSummary): GameRow {
+  const row = { path: "/play/quiz", name: "벼락퀴즈대회", icon: "moon" as const, image: { src: "/quiz/tile.webp", tint: "#E3F1FC" }, right: "" };
+  if (open) {
+    const waiting = mine === "answered" || mine === "late";
+    return { ...row, chip: waiting ? "reveal" : mine ? "solve" : "open", right: quizTime(open.closesAt),
+      sub: waiting ? `${quizPeople(players)}이 도전했어요` : `${open.total.toLocaleString("ko-KR")}G · ${open.score}점` };
+  }
+  return { ...row, chip: "waiting", sub: carry ? `다음 문제에 ${carry.toLocaleString("ko-KR")}G가 얹혀요`
+    : openedToday ? `오늘 ${openedToday}번 열렸어요` : `하루 ${QUIZ_RULES.minRounds}~${QUIZ_RULES.maxRounds}번, 예고 없이!` };
+}
 /** The bingo row: what the reader can do there right now. */
 export function bingoRow(game: BingoSummary, me: string, displayNameOf: DisplayNameLookup): GameRow {
   const row = { path: "/play/bingo", name: "빙고 플러스", icon: "bunny" as const, image: { src: "/bingo/tile.webp", tint: "#FFF1D6" }, right: "" };
@@ -191,11 +204,12 @@ export function toiletRow(game: ToiletSummary, me: string, displayNameOf: Displa
   const turn = mine ? "내가 볼일 볼 차례 · " : game.turn ? `${who(game.turn)} 차례 · ` : "";
   return { ...row, chip: mine ? "turn" : "open", sub: `${game.label} 판 · ${turn}수위 ${game.pushes}/${game.slots}` };
 }
-export function gameRows(games: GameState[], me: string, catchmind: CatchmindSummary, kuji: KujiSummary | null, displayNameOf: DisplayNameLookup = (username, fallback) => fallback ?? username, bingo?: BingoSummary, toilet?: ToiletSummary, vault?: VaultSummary, gamesOff: readonly string[] = [], yacht?: YachtSummary): GameRow[] {
+export function gameRows(games: GameState[], me: string, catchmind: CatchmindSummary, kuji: KujiSummary | null, displayNameOf: DisplayNameLookup = (username, fallback) => fallback ?? username, bingo?: BingoSummary, toilet?: ToiletSummary, vault?: VaultSummary, gamesOff: readonly string[] = [], yacht?: YachtSummary, quiz?: QuizSummary): GameRow[] {
   const rows: GameRow[] = [
     ...games.map((game) => predictionRow(game, me, displayNameOf)),
     catchmindRow(catchmind, me, displayNameOf),
     ...(vault ? [vaultRow(vault)] : []),
+    ...(quiz ? [quizRow(quiz)] : []),
     ...(bingo ? [bingoRow(bingo, me, displayNameOf)] : []),
     ...(yacht ? [yachtRow(yacht, me, displayNameOf)] : []),
     ...(toilet ? [toiletRow(toilet, me, displayNameOf)] : []),

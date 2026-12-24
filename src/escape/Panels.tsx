@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { elapsed, formatTime, guestName, HINT_MS, score, type EscapeState } from '../../shared/escape';
 import { chapterOf, chapters, following, numberOf, season, type Episode } from '../../shared/season';
+import { DesktopBrand } from '../components/DesktopBrand';
 import type { Sounds } from './audio';
 import { Icon } from './Icon';
 import { art } from './pictures';
@@ -67,6 +68,8 @@ export function FrontPage({ episode, choose, gameTitle, state, onBack, show, ran
 }) {
   const chapter = chapterOf(episode);
   return <div className="eg-front">
+    {/* In the arcade this is one more screen in the app column: the window around it stays as it was. */}
+    {onBack && <DesktopBrand />}
     <main className="app-shell">
       <div className="game-toolbar-slot">
         <header className="game-toolbar">

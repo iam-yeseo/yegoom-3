@@ -265,3 +265,37 @@ test('a line told to hurry stays whole, and what can be answered stays with it',
   expect(seen.before).toBeGreaterThan(0);
   expect(seen.states).toEqual(['0 letters waiting, 1 list']);
 });
+
+test('the first thing to do is the first thing in reach, by the button, by the door itself and by a key', async ({ page, browser }) => {
+  const near = (page: Page) => page.locator('.eg-near');
+  const guest = async (width: number, height: number) => {
+    const other = await browser.newPage({ viewport: { width, height }, serviceWorkers: 'block' });
+    await arrive(other);
+    await expect(other.locator('.eg-objective')).toContainText('현관문 살펴보기');
+    await expect(near(other)).toContainText('현관문 살펴보기');
+    return other;
+  };
+  // The goal, the button and the magnifier all say the door, though the shoes are nearer.
+  await arrive(page);
+  await expect(page.locator('.eg-objective')).toContainText('현관문 살펴보기');
+  await expect(near(page)).toContainText('현관문 살펴보기');
+  await expect(page.locator('.hs-mark.near')).toHaveAttribute('aria-label', '현관문');
+  await near(page).click();
+  await expect(talk(page)).toBeVisible(); await read(page);
+  // Once the door has been seen, whatever is nearest comes first again.
+  await expect(near(page)).toContainText('신발장 살펴보기');
+
+  const desk = await guest(1280, 850);
+  await desk.keyboard.press('e');
+  await expect(talk(desk)).toBeVisible(); await read(desk);
+  await expect(near(desk)).toContainText('신발장 살펴보기');
+  await desk.close();
+
+  // Nothing is forced: the shoes can still be looked at first, and the door pressed on the map.
+  const small = await guest(320, 640);
+  await visit(small, '신발장');
+  await expect(near(small)).toContainText('신발장 살펴보기');
+  await visit(small, '현관문');
+  await expect(small.locator('.eg-objective')).not.toContainText('현관문');
+  await small.close();
+});

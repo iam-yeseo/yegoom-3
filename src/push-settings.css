@@ -21,6 +21,7 @@
   background: #fff8ef;
 }
 .push-device p, .push-quiet p { margin-top: 2px; }
+.push-group > p { margin-top: 8px; }
 .push-switch {
   justify-content: space-between;
   font-size: 15px;

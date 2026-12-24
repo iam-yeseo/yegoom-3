@@ -1,5 +1,6 @@
 import type { YachtInput, YachtPollResponse, YachtResponse } from "../shared/yacht";
 import type { VaultResponse } from "../shared/vault";
+import type { QuizResponse } from "../shared/quiz";
 import type { BungeoRequest, BungeoView } from "../shared/bungeo-api";
 import type {
   ApiError,
@@ -236,6 +237,12 @@ export const api = {
   vaultEnter: (viewerId: string, roundId: string, amount: number) => accountRequest<VaultResponse>(viewerId, "/vault/enter", {
     method: "POST", body: JSON.stringify({ roundId, amount }),
   }),
+  quiz: (viewerId: string, before?: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
+    accountRequest<QuizResponse>(viewerId, `/quiz${before ? `?before=${encodeURIComponent(before)}` : ""}`, { signal })),
+  quizStart: (viewerId: string, roundId: string) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
+    accountRequest<QuizResponse>(viewerId, "/quiz/start", { method: "POST", signal, body: JSON.stringify({ roundId }) })),
+  quizAnswer: (viewerId: string, roundId: string, answer: number) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
+    accountRequest<QuizResponse>(viewerId, "/quiz/answer", { method: "POST", signal, body: JSON.stringify({ roundId, answer }) })),
   bingo: (viewerId: string, since?: number) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
     accountRequest<BingoPollResponse>(viewerId, `/bingo${since === undefined ? "" : `?since=${since}`}`, { signal })),
   bingoCreate,

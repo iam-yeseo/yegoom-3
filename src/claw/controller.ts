@@ -128,7 +128,7 @@ export class ClawController {
     this.replayMessage = "";
     this.insertion++;
     this.sound.coin(); this.sound.music(true); this.sound.buzz(20);
-    this.setStatus(`${CLAW_RULES.controlDurationMs / 1000}초 안에 집게를 원하는 친구 위로 옮겨 주세요!`);
+    this.setStatus(`${CLAW_RULES.controlDurationMs / 1000}초 안에 오른쪽으로 옮겨 친구를 골라요!`);
     this.setMode("ready");
   }
   private startDescent() {

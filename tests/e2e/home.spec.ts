@@ -15,14 +15,15 @@ test.beforeEach(async ({ page }) => {
 
 test('지금 할 일 lists the closest deadline first, opens in place, and drops what is done', async ({ page }) => {
   const todo = section(page, '지금 할 일');
-  expect(await names(page)).toEqual(['출석체크', '금고 털기', '기상시간 맞히기']);
+  // A 벼락퀴즈 closes within ten minutes, so it comes before every other game.
+  expect(await names(page)).toEqual(['출석체크', '벼락퀴즈대회', '금고 털기']);
   await expect(todo.locator('.todo-vault small')).toHaveText(/^[\d,]+G · 10시 마감$/);
-  await expect(todo.locator('.todo-wake small')).toHaveText('10시 30분 마감');
   const more = todo.getByRole('button', { name: /더 보기/ });
   await expect(more).toHaveAttribute('aria-expanded', 'false');
   await more.click();
   await expect(todo.getByRole('button', { name: '접기', exact: true })).toHaveAttribute('aria-expanded', 'true');
-  expect((await names(page)).slice(3)).toEqual(['행운 점수 맞히기', '캐치마인드']);
+  expect((await names(page)).slice(3)).toEqual(['기상시간 맞히기', '행운 점수 맞히기', '캐치마인드']);
+  await expect(todo.locator('.todo-wake small')).toHaveText('10시 30분 마감');
 
   // Receiving 출석 pays on the spot and takes the row away.
   const gold = page.locator('.room-gold');
@@ -30,7 +31,7 @@ test('지금 할 일 lists the closest deadline first, opens in place, and drops
   await todo.getByRole('button', { name: '받기', exact: true }).click();
   await expect(page.locator('.attendance-card')).toHaveCount(0);
   await expect(gold).not.toContainText('12,480G');
-  expect((await names(page))[0]).toBe('금고 털기');
+  expect((await names(page))[0]).toBe('벼락퀴즈대회');
 
   // The whole row leads to the game, and the list is still open on the way back.
   await todo.locator('.todo-wake').click();

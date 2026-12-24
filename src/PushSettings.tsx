@@ -14,7 +14,7 @@ const news = PUSH_CATEGORIES.filter(key => !turns.includes(key));
 const titles: Record<PushCategory, string> = {
   bingo: switchGameName("bingo"), yacht: switchGameName("yacht"),
   toilet: switchGameName("toilet"), catchmind: switchGameName("catchmind"),
-  results: "게임 결과", rewards: "당첨·보상", achievements: "도전과제", stocks: "주식", admin: "운영자 공지",
+  quiz: "벼락퀴즈", results: "게임 결과", rewards: "당첨·보상", achievements: "도전과제", stocks: "주식", admin: "운영자 공지",
 };
 const denied = "알림이 차단돼 있어요. 브라우저나 기기 설정에서 예굼방 알림을 허용한 뒤 이 설정을 다시 열어 주세요.";
 const unavailable = "알림을 준비하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.";
@@ -213,6 +213,7 @@ export function PushSettings({ userId }: { userId?: string }) {
                 onClick={() => edit({ categories: { ...values.categories, [key]: !values.categories[key] } })}>
                 <span aria-hidden="true" />{titles[key]}
               </button>)}</div>
+            {keys.includes("quiz") && <p>벼락퀴즈를 켜면 문제가 열릴 때와 내가 푼 문제의 결과가 나올 때 모두 알려드려요.</p>}
           </div>)}
         <div className="push-quiet">
           <Switch title="방해 금지" checked={values.quietEnabled} disabled={!!busy}

@@ -2,7 +2,7 @@
 .avatar-photo { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; outline: 1px solid oklch(0 0 0 / 0.1); outline-offset: -1px; }
 .profile-photo-controls { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
 .profile-photo-controls > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.profile-photo-controls button { border: 0; border-radius: 12px; padding: 10px 12px; background: #eee8fc; color: #7556c4; font-size: 13px; font-weight: 800; }
+.profile-photo-controls button { min-height: 44px; border: 0; border-radius: 12px; padding: 10px 12px; background: #eee8fc; color: #7556c4; font-size: 13px; font-weight: 800; }
 .profile-photo-controls button + button { background: transparent; color: var(--muted); }
 .profile-photo-input { display: none; }
 .profile-nickname-label { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 800; }

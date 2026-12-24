@@ -1,6 +1,7 @@
-import { YACHT_RULES } from "../shared/balance";
+import { QUIZ_RULES, YACHT_RULES } from "../shared/balance";
 import { chapters } from "../shared/season";
 import { soloClockLabel } from "../shared/solo-hours";
+import { quizAt, quizHours, quizTime } from "../shared/quiz";
 import { vaultClosingTime } from "../shared/vault";
 import type { GameState } from "../shared/types";
 import { formatTime } from "./format";
@@ -17,7 +18,7 @@ type Person = { username: string; displayName: string } | null;
 
 /** Names that fit under a 60px icon. The full names stay on the game screens. */
 export const SHORT_NAMES: Record<string, string> = {
-  wake: "기상시간", offwork: "퇴근시간", luck: "행운 점수", catchmind: "캐치마인드", vault: "금고 털기", bingo: "빙고",
+  wake: "기상시간", offwork: "퇴근시간", luck: "행운 점수", catchmind: "캐치마인드", vault: "금고 털기", quiz: "벼락퀴즈", bingo: "빙고",
   yacht: "야추다이스", toilet: "변기 폭파", kuji: "예굼쿠지",
   bungeo: "붕어빵", santa: "산타 배달", subway: "초속 0cm", escape: "방탈출", mystery: "탐정단", claw: "캐릭터 뽑기",
   freethrow: "자유투", curling: "컬링", penalty: "승부차기", "yacht-single": "야추 싱글", stock: "주식 시장",
@@ -69,6 +70,12 @@ function openStatus(id: string, data: HomeData, nameOf: NameOf, evening: boolean
       if (open) return mine === null ? "모집 중" : "참여 완료";
       return completedToday && completedToday >= roundsToday ? "오늘 마감" : "깜짝 개방";
     }
+    case "quiz": {
+      const { open, mine, openedToday } = data.quiz;
+      if (open) return mine === "new" ? `${open.total.toLocaleString("ko-KR")}G` : mine === "solving" ? "푸는 중" : mine ? "공개 대기" : "진행 중";
+      const hours = quizHours(Date.parse(data.serverTime));
+      return hours === "before" ? `${QUIZ_RULES.firstHour}시부터` : hours === "after" ? "오늘 마감" : openedToday ? `${openedToday}번 열림` : "대기 중";
+    }
     case "bingo": {
       const { status, joined, turn, leader } = data.bingo;
       if (status === "filling") return joined ? "제출 완료" : "모집 중";
@@ -108,6 +115,7 @@ export function waitingText(id: string, status: string, data: HomeData): string 
     if (game.phase === "open" && game.prediction !== null)
       return `내 예측 ${id === "luck" ? `${game.prediction}점` : formatTime(game.prediction)}`;
   }
+  if (id === "quiz" && data.quiz.open && (data.quiz.mine === "answered" || data.quiz.mine === "late")) return `${quizTime(data.quiz.open.closesAt)}에 정답 공개`;
   return id === "vault" && data.vault.open && data.vault.mine !== null ? `${status} · ${vaultClosingTime(data.vault.open.closesAt)} 마감` : status;
 }
 
@@ -169,7 +177,11 @@ export function gameTodos(data: HomeData, nameOf: NameOf, now: number): Todo[] {
     else if (game.canPredict && game.prediction === null && minutes > 0)
       add(game.id, closing, "예측하기", at, minutes <= 60);
   }
-  const { catchmind, vault, bingo, yacht, toilet } = data;
+  const { catchmind, vault, bingo, yacht, toilet } = data, quiz = quizAt(data.quiz, now);
+  // My own seconds, once started, usually end long before the round does.
+  if (quiz.open && (quiz.mine === "new" || quiz.mine === "solving"))
+    add("quiz", `${quiz.open.total.toLocaleString("ko-KR")}G · ${quiz.mine === "new" ? `${quizTime(quiz.open.closesAt)} 마감` : "시간이 가고 있어요"}`,
+      quiz.mine === "new" ? "풀기" : "이어 풀기", Date.parse(quiz.solveUntil ?? quiz.open.closesAt), true);
   if (vault.open && vault.mine === null)
     add("vault", `${vault.open.total.toLocaleString("ko-KR")}G · ${vaultClosingTime(vault.open.closesAt)} 마감`, "참여하기", Date.parse(vault.open.closesAt), true);
   if (toilet.turn?.username === me && toilet.slots && (toilet.status === "waiting" || toilet.status === "playing"))
