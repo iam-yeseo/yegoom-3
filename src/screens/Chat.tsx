@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, type TouchEvent } from "react";
 import { CHAT_REACTIONS, CHAT_RULES, chatLength, chatText, type ChatMessage, type ChatReaction } from "../../shared/chat";
 import { accountChanged, ApiFailure, refusedByServer } from "../api";
 import { offsetFromAnswer } from "../clock";
@@ -6,6 +6,7 @@ import { previewChat, serverChat, type ChatClient } from "../chat/client";
 import { clockOf, dateOf, daysOf, merge, partsOf, photoSize, reactionsOf, whenOf, withMessages, type Entry, type Outgoing, type Room } from "../chat/room";
 import { Avatar, Character, Toolbar, useNicknameLookup } from "../components/UI";
 import { shrinkPhoto } from "../image-processing";
+import { isIos } from "../input-zoom";
 import { toast } from "../motion";
 import "../chat/chat.css";
 
@@ -117,22 +118,53 @@ function useRoom(client: ChatClient, userId: string, onSignedOut: () => void) {
   return { room, error, outbox, clock, loadOlder, send, react, retry: () => poll.current() };
 }
 
-/** iPhones lay the keyboard over the page: the room then takes only the part still in view. */
+/** iPhones lay the keyboard over the page and push the page up under it. The
+ * room then takes only the part still in view, so its title stays on top. */
 function useKeyboard(screen: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
     const view = window.visualViewport, node = screen.current!;
     if (!view) return;
+    let open = false;
     const fit = () => {
-      const covered = view.scale < 1.01 && window.innerHeight - view.height > 80;
+      // innerHeight may leave the keyboard out as well; the page keeps its own height.
+      const page = Math.max(window.innerHeight, document.documentElement.clientHeight);
+      const covered = view.scale < 1.01 && page - view.height > 80;
+      // The room is all there is: nothing further down to stay pushed up for.
+      if ((covered || open) && view.pageTop > 0) window.scrollTo(0, 0);
+      open = covered;
+      const start = node.parentElement!.getBoundingClientRect().top + window.scrollY, top = Math.max(0, view.pageTop - start);
       node.classList.toggle("over-keyboard", covered);
-      node.style.setProperty("--chat-height", covered ? `${view.height}px` : "");
-      node.style.setProperty("--chat-top", covered ? `${view.offsetTop}px` : "");
+      node.style.setProperty("--chat-top", covered ? `${top}px` : "");
+      node.style.setProperty("--chat-height", covered ? `${view.pageTop + view.height - start - top}px` : "");
     };
     fit();
     view.addEventListener("resize", fit);
     view.addEventListener("scroll", fit);
-    return () => { view.removeEventListener("resize", fit); view.removeEventListener("scroll", fit); };
+    // The page itself may be what was pushed up, which the view does not report.
+    window.addEventListener("scroll", fit);
+    return () => { view.removeEventListener("resize", fit); view.removeEventListener("scroll", fit); window.removeEventListener("scroll", fit); };
   }, [screen]);
+}
+/** An iPhone pushes the page up unless the field it focuses is near the top of
+ * the screen, so for that moment (never painted) the field is moved there. */
+function focusInPlace(field: HTMLElement) {
+  if (isIos(navigator)) {
+    field.style.transform = "translateY(-2000px)";
+    requestAnimationFrame(() => { field.style.transform = ""; });
+  }
+  field.focus({ preventScroll: true });
+}
+/** A tap has to focus the field here, before the iPhone does it by itself. A drag or a long press is not a tap. */
+let touched = { x: 0, y: 0, at: 0 };
+function touchStarted({ touches, timeStamp }: TouchEvent<HTMLElement>) {
+  touched = { x: touches[0]!.clientX, y: touches[0]!.clientY, at: timeStamp };
+}
+function focusByTouch(event: TouchEvent<HTMLElement>) {
+  const touch = event.changedTouches[0]!;
+  if (!isIos(navigator) || !event.cancelable || document.activeElement === event.currentTarget) return;
+  if (Math.hypot(touch.clientX - touched.x, touch.clientY - touched.y) > 10 || event.timeStamp - touched.at > 500) return;
+  event.preventDefault();
+  focusInPlace(event.currentTarget);
 }
 
 /** The menu opens under the finger that is still down: lifting it must not press what has come up there. */
@@ -335,7 +367,7 @@ export function Chat({ user, demo, onBack, onAccountChanged }: {
     setReply(message);
     // The field is out of reach until the menu, a modal window, has closed.
     document.querySelector<HTMLDialogElement>(".chat-menu")?.close();
-    field.current?.focus();
+    if (field.current) focusInPlace(field.current);
   };
   const copy = async (words: string) => {
     setMenu(null);
@@ -395,7 +427,7 @@ export function Chat({ user, demo, onBack, onAccountChanged }: {
         </div>}
         <div className="chat-write">
           <button type="button" className="chat-key" aria-label="사진 고르기" disabled={!room} onClick={() => file.current!.click()}><Icon d="M12 6V18M6 12H18" width={2.8} /></button>
-          <textarea ref={field} rows={1} value={draft} placeholder="메시지 보내기" aria-label="메시지" enterKeyHint="enter" onChange={event => setDraft(event.target.value)} onKeyDown={typed} />
+          <textarea ref={field} rows={1} value={draft} placeholder="메시지 보내기" aria-label="메시지" enterKeyHint="enter" onChange={event => setDraft(event.target.value)} onKeyDown={typed} onTouchStart={touchStarted} onTouchEnd={focusByTouch} />
           {/* Pressing it leaves the keyboard open for the next message. */}
           <button className={`chat-send${text ? " ready" : ""}`} aria-label="보내기" disabled={!room || !text} onPointerDown={event => event.preventDefault()} onMouseDown={event => event.preventDefault()}><Icon d="M12 19V5.5M6 11.2L12 5.2L18 11.2" /></button>
         </div>
