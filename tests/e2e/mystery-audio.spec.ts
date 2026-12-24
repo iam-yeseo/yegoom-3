@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { EPISODE_IDS } from '../../shared/mystery/types';
 import { recordKey } from '../../src/mystery/local-client';
 import { prologue, sign, visit } from './escape-steps';
-import { close, dialog, face, startRun, target } from './mystery-steps';
+import { close, dialog, face, openCase, startRun, target } from './mystery-steps';
 
 test.use({ serviceWorkers: 'block' });
 const route = '/#/preview/play/mystery';
@@ -106,8 +106,8 @@ test('예굼탐정단: each season starts its own music in play and stops it on 
 
   for (const season of [1, 2, 3]) {
     await page.getByRole('tab', { name: `시즌 ${season}` }).click();
-    const first = page.locator('.mystery-episode').filter({ hasText: ['EP.01', 'EP.07', 'EP.13'][season - 1] });
-    await first.click();
+    const number = ['EP.01', 'EP.07', 'EP.13'][season - 1]!;
+    await openCase(page, number);
     await controls(page.locator('.mystery-page'), true, true);
     expect((await playback(page)).tracks).toHaveLength(season - 1);
 
@@ -123,14 +123,14 @@ test('예굼탐정단: each season starts its own music in play and stops it on 
     await quit(page);
     await expect.poll(() => playback(page)).toMatchObject({ running: 0, stopped: season });
     await page.getByRole('button', { name: '뒤로 가기', exact: true }).click();
-    await expect(first).toBeVisible();
+    await expect(page.locator('.mystery-episode').filter({ hasText: number })).toBeVisible();
     expect((await playback(page)).tracks).toHaveLength(season);
   }
 });
 
 test('예굼탐정단: lobby and play controls persist independently across reloads and continuing', async ({ page }) => {
   await page.goto(route);
-  await page.locator('.mystery-episode').first().click();
+  await openCase(page, 'EP.01');
   const lobby = page.locator('.mystery-page'), top = page.locator('.play-top');
   await controls(lobby, true, true);
   await button(lobby, '효과음 끄기').click();
@@ -196,7 +196,7 @@ test('예굼탐정단: missing audio leaves captions, investigation and saving a
   await page.route('**/mystery/audio/*.mp3', request => request.abort());
   await page.goto(route);
   await page.getByRole('tab', { name: '시즌 3' }).click();
-  await page.locator('.mystery-episode').filter({ hasText: 'EP.13' }).click();
+  await openCase(page, 'EP.13');
   await startRun(page);
   await target(page, '여울의 헤드폰').click();
   const panel = dialog(page);

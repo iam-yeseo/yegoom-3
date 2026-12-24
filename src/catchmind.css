@@ -75,7 +75,7 @@
 .cm-previous-round .person-text strong { white-space: normal; overflow-wrap: anywhere; }
 .cm-previous-round .cm-gallery-empty { flex: 1; padding: 0; text-align: left; }
 .cm-previous-round > a { position: relative; flex: none; color: #6a4fb8; font-size: 14px; font-weight: 800; text-decoration: none; }
-.cm-previous-round > a::after { content: ""; position: absolute; inset: -14px -12px; }
+.cm-previous-round > a::after { content: ""; position: absolute; inset: 50% -12px auto; height: 44px; translate: 0 -50%; }
 
 /* 출제: the answer, with a suggestion quietly underneath, then the canvas and tools. */
 .cm-word.tab-card { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px 12px; }

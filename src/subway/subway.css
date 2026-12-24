@@ -17,7 +17,8 @@
 .subway-station div { flex: 1; min-width: 0; }
 .subway-station div b { font-size: var(--fs-card-title); font-weight: 800; }
 .subway-station small { display: block; margin-top: 3px; color: var(--muted); font-size: 13px; }
-.subway-line { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: #fff; font-size: 16px; font-weight: 800; }
+/* White on a line colour is easy to read from 19px up, at any 글자 크기. */
+.subway-line { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: #fff; font-size: max(19px, calc(19px * var(--font-scale, 1))); font-weight: 800; line-height: 1; }
 .subway-picture { position: relative; display: block; overflow: hidden; border-radius: var(--radius-input); background: #e3f1fc; }
 .subway-picture img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .subway-hero .subway-picture { height: clamp(108px, 32vw, 168px); }
@@ -40,7 +41,7 @@
 .subway-top small { color: var(--muted); font-size: var(--fs-caption); }
 .subway-clock { text-align: right; font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
 .subway-clock b { margin-right: 3px; font-size: 18px; font-weight: 800; }
-.subway-clock b.is-low { color: #c9533e; }
+.subway-clock b.is-low { color: #b5432f; }
 .subway-canvas { background: #05060a; }
 .subway-loading { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
@@ -56,8 +57,8 @@
 .subway-banner strong { font-size: 22px; font-weight: 800; }
 .subway-banner span { color: var(--muted); font-size: var(--fs-small); }
 .subway-verdict strong { font-size: var(--fs-sheet-title); font-weight: 800; }
-.subway-verdict.is-good strong { color: #2e8c6e; }
-.subway-alarm { background: #ffe6df; color: #c9533e; font-weight: 800; }
+.subway-verdict.is-good strong { color: #256f55; }
+.subway-alarm { background: #ffe6df; color: #b5432f; font-weight: 800; }
 @keyframes subway-pop { from { transform: translateY(-6px); opacity: 0; } to { transform: none; opacity: 1; } }
 
 /* Separate the live readings from the picture: they stay legible at any stage size. */
@@ -67,7 +68,7 @@
 .subway-gauge + .subway-gauge { border-left: 1px solid #f1ece6; }
 .subway-gauge small { font-size: var(--fs-caption); }
 .subway-gauge b { color: var(--text); font-size: 26px; line-height: 1.1; font-weight: 800; }
-.subway-gauge b.is-past { color: #c9533e; }
+.subway-gauge b.is-past { color: #b5432f; }
 .subway-pressure { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: var(--fs-caption); }
 .subway-pressure b { min-width: 2em; color: var(--text); text-align: right; }
 .subway-pressure span { flex: 1; height: 8px; border-radius: 999px; background: #f1ece6; }
@@ -80,11 +81,11 @@
   transition: background-color var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-out);
 }
 .subway-notch.is-below { background: #fff4cc; color: #846305; }
-.subway-notch.is-n { background: #e3f6ee; color: #2e8c6e; }
-.subway-notch.is-eb { background: #ffe6df; color: #c9533e; }
+.subway-notch.is-n { background: #e3f6ee; color: #256f55; }
+.subway-notch.is-eb { background: #ffe6df; color: #b5432f; }
 .subway-notch.is-current { background: #ffd866; color: #5e4300; box-shadow: inset 0 0 0 2px currentColor; }
 .subway-notch.is-n.is-current { background: #8fd9c0; color: #225745; }
-.subway-notch.is-eb.is-current { background: #c9533e; color: #fff; }
+.subway-notch.is-eb.is-current { background: #b5432f; color: #fff; }
 .subway-notch:disabled:not(.is-current) { opacity: .6; }
 .subway-notch:active:not(:disabled) { transform: scale(.94); }
 .subway-steps { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; }
@@ -94,7 +95,7 @@
 @media (max-width: 360px), (max-width: 630px) and (max-height: 540px) {
   .play-top:has(.subway-top) { padding-inline: 8px; gap: 6px; }
   .subway-top { gap: 5px; }
-  .subway-top .subway-line { width: 26px; height: 26px; font-size: var(--fs-body); }
+  .subway-top .subway-line { width: 26px; height: 26px; }
   .subway-top strong { font-size: var(--fs-body); }
   .subway-top small { font-size: 11px; }
   .subway-notches { gap: 2px; }
@@ -106,7 +107,6 @@
   .subway-controls { gap: 6px; }
   .subway-desk { padding-block: 7px; row-gap: 4px; border-radius: var(--radius-input); }
   .subway-gauge b { font-size: 21px; }
-  .subway-notch { min-height: 40px; }
   .subway-steps .subway-step { height: 46px; min-height: 46px; }
 }
 /* Keep the view large enough for the instruments when a phone is rotated. */

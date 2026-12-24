@@ -44,12 +44,12 @@ test('내 정보 글자 크기: 크게 is the original size, smaller choices shr
   }
 });
 
-test('작게 stops where text is still readable: 11px tabs, 12px on a game tile, 16px in a field', async ({ page }) => {
+test('작게 stops where text is still readable: 12px anywhere, 11px on the tabs, 16px in a field', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('yegoom3:font-size', 'small'));
   await page.route('**/api/**', route => route.abort());
   await page.goto('/#/preview');
   await expect(page.locator('.home-tile').first()).toBeVisible();
-  expect(await px(page, '.home h1')).toBeCloseTo(13 * 0.86, 1);
+  expect(await px(page, '.home h1')).toBe(12); // 13px at 크게, 11.2px without the stop
   expect(await px(page, '.tabbar button')).toBe(11);
   expect(await px(page, '.home-tile strong')).toBe(12);
   expect(await px(page, '.home-tile small')).toBe(12);

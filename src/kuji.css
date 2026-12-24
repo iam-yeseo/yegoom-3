@@ -7,7 +7,7 @@
 
 /* A hundred tickets: yellow ones can be drawn, the rest show what they were. */
 .kuji-board { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; padding: 17px 14px; }
-.kuji-board button { display: flex; align-items: center; justify-content: center; min-width: 0; aspect-ratio: 1; padding: 0; border-radius: 9px; background: #fff1cc; color: #fff; }
+.kuji-board button { display: flex; align-items: center; justify-content: center; min-width: 0; aspect-ratio: 1; padding: 0; border-radius: 9px; background: #fff1cc; }
 .kuji-board button.drawn { background: #f3eee8; color: var(--muted); font-size: 12px; }
 .kuji-board button.selected { background: #f47c66; }
 .kuji-board svg { width: 42%; fill: none; stroke: #3a3340; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
@@ -22,7 +22,7 @@
 .kuji-grades [data-tone="yellow"] strong { color: #7a5a00; }
 .kuji-grades [data-tone="peach"] strong { color: #b5432f; }
 .kuji-grades [data-tone="lavender"] strong { color: #7556c4; }
-.kuji-grades [data-tone="sky"] strong { color: #2f6a96; }
+.kuji-grades [data-tone="sky"] strong { color: #2f6a99; }
 .kuji-grades [data-tone="mint"] strong { color: #256f55; }
 .kuji-grades .gone { background: #f3eee8; }
 .kuji-grades .gone strong { color: var(--muted); }

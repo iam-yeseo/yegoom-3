@@ -35,14 +35,14 @@
 .tab-card-head:has(> .tab-chip, > button) { align-items: center; }
 .tab-card-head > button { position: relative; flex: none; background: none; color: var(--muted); font-size: 14px; font-weight: 800; }
 .tab-card-head > button:not(.small-button) { padding: 0; }
-.tab-card-head > button:not(.small-button)::after { content: ""; position: absolute; inset: -12px -10px; }
+.tab-card-head > button:not(.small-button)::after { content: ""; position: absolute; inset: 50% -10px auto; height: 44px; translate: 0 -50%; }
 .tab-chip { display: inline-flex; flex: none; align-items: center; height: 24px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap; }
 .tab-chip.yellow { background: #fff4cc; color: #7a5a00; }
 .tab-chip.lavender { background: #eee8fc; color: #7556c4; }
 .tab-chip.grey { background: #f3eee8; color: var(--muted); }
 .tab-chip.mint { background: #e3f6ee; color: #256f55; }
 .tab-chip.peach { background: #ffe6df; color: #b5432f; }
-.tab-chip.sky { background: #e3f1fc; color: #2f6a96; }
+.tab-chip.sky { background: #e3f1fc; color: #2f6a99; }
 .tab-chip.white { background: #fff; color: var(--text); }
 .stack-card { display: flex; flex-direction: column; gap: 14px; }
 /* A lavender button inside a card: 바꾸기, 다시 섞기, 자동. */
@@ -93,11 +93,13 @@
 .bottom-bar-note b { color: #7a5a00; font-weight: 800; }
 .bottom-bar-note button { position: relative; background: none; color: var(--muted); font-size: 14px; font-weight: 800; }
 /* 44px tall, ending 3px above the button below. */
-.bottom-bar-note button::after { content: ""; position: absolute; inset: -14px -8px -9px; }
+.bottom-bar-note button::after { content: ""; position: absolute; inset: auto -8px -9px; height: 44px; }
 .bottom-bar-actions { display: flex; gap: 10px; }
 .bottom-bar-actions > button { flex: 1; min-width: 0; padding: 0 12px; }
 .bottom-bar-actions > .secondary-button { flex: 0 0 104px; padding: 0 8px; font-size: 14px; }
 .bottom-bar-actions > .secondary-button.half { flex: 1; padding: 0 12px; }
+/* White was chosen for the coral buttons at the foot of the screen, here and in a game (play-shell.css): on this coral it is only 2.65:1. */
+.bottom-bar-actions > .primary-button:not(:disabled, .saved) { color: #fff; }
 /* What is still missing stays readable: "1개 더 골라 주세요". */
 .bottom-bar-actions > .primary-button:disabled { color: var(--muted); }
 .bottom-bar-actions .primary-button > small { margin-left: 6px; font-size: 13px; font-weight: 600; }

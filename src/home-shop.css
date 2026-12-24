@@ -2,7 +2,7 @@
 .purchase-confirm { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
 .purchase-confirm > strong { font-size: 18px; font-weight: 800; }
 .purchase-confirm-cost { margin: 0; padding: 8px 16px; border-radius: 999px; background: #fff4cc; color: #7a5a00; font-size: 15px; font-weight: 800; }
-.purchase-confirm-detail { margin: 0; font-size: 13px; line-height: 1.5; color: #7c7383; word-break: keep-all; }
+.purchase-confirm-detail { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); word-break: keep-all; }
 .purchase-confirm .sheet-actions { width: 100%; margin-top: 6px; }
 
 .scratch-now { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; font-size: 15px; color: var(--text); font-weight: 700; }
@@ -16,4 +16,4 @@
 .result-dialog h2 { margin: 0; }
 .result-dialog p { margin: 0; }
 .result-dialog p strong { color: var(--text); font-size: 16px; }
-.result-dialog-eyebrow { font-size: 12px; font-weight: 700; color: #ada4b3; }
+.result-dialog-eyebrow { font-size: 12px; font-weight: 700; color: var(--muted); }

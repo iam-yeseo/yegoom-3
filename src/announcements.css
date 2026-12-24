@@ -34,7 +34,7 @@
 }
 .announcement-celebration { flex: none; font-size: 26px; }
 .announcement-message { flex: 1; min-width: 0; font-size: 14px; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
-.announcement-message strong { display: block; color: #94700a; font-weight: 800; }
+.announcement-message strong { display: block; color: #7a5a00; font-weight: 800; }
 .announcement-close { flex: none; display: flex; align-items: center; justify-content: center; width: 48px; padding: 0; background: transparent; color: var(--muted); cursor: pointer; }
 @keyframes announcement-enter {
   from { opacity: 0; transform: translateY(-12px); }

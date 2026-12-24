@@ -50,15 +50,15 @@
   --card-shadow: 0 6px 24px rgba(120, 90, 60, 0.06);
   /* Shared scale: every card title, control and corner reads from here, so a
      screen added later lands on the same sizes as the rest. */
-  --fs-caption: calc(12px * var(--font-scale, 1));
-  --fs-small: calc(13px * var(--font-scale, 1));
+  --fs-caption: max(12px, calc(12px * var(--font-scale, 1)));
+  --fs-small: max(12px, calc(13px * var(--font-scale, 1)));
   --fs-body: calc(14px * var(--font-scale, 1));
   --fs-card-title: calc(16px * var(--font-scale, 1));
   --fs-sheet-title: calc(18px * var(--font-scale, 1));
-  /* 글자 크기 can turn text down to .86. These three stop where they are still
-     easy to read, and an iPhone zooms into a field under 16px. */
+  /* 글자 크기 can turn text down to .86, but not under 12px (vite.config.ts does the
+     same for sizes written in place). The tab bar's labels are 11px at any setting,
+     and a field stays at 16px: an iPhone zooms into a smaller one. */
   --fs-tab: max(11px, calc(11px * var(--font-scale, 1)));
-  --fs-status: max(12px, calc(12px * var(--font-scale, 1)));
   --fs-input: max(16px, calc(16px * var(--font-scale, 1)));
   --radius-card: 24px;
   --radius-button: 20px;
@@ -311,14 +311,28 @@ button svg {
 /* Small controls keep their size on screen and take touches in a 44px area.
    Each area stops short of the nearest other control. */
 .icon-button,
+.play-close,
+.play-icon-button,
+.mystery-save,
+.mystery-toggle,
+.mystery-using button,
+.color-picker-heading button,
 .calendar-head button,
+.admin-switch,
 .section-title > button,
 .pg-fail-nodes > span.who > button,
 details:not(.ticket-day) > summary {
   position: relative;
 }
 .icon-button::after,
+.play-close::after,
+.play-icon-button::after,
+.mystery-save::after,
+.mystery-toggle::after,
+.mystery-using button::after,
+.color-picker-heading button::after,
 .calendar-head button::after,
+.admin-switch::after,
 .section-title > button::after,
 .pg-fail-nodes > span.who > button::after,
 details:not(.ticket-day) > summary::after {
@@ -386,11 +400,11 @@ details:not(.ticket-day) > summary::after {
 }
 .mint {
   background: #e3f6ee;
-  color: #2e8c6e;
+  color: #256f55;
 }
 .peach {
   background: #ffe6df;
-  color: #c9533e;
+  color: #b5432f;
 }
 .lavender {
   background: #eee8fc;
@@ -398,15 +412,15 @@ details:not(.ticket-day) > summary::after {
 }
 .yellow {
   background: #fff4cc;
-  color: #94700a;
+  color: #7a5a00;
 }
 .sky {
   background: #e3f1fc;
-  color: #3b7fb3;
+  color: #2f6a99;
 }
 .muted {
   background: #f3eee8;
-  color: #ada4b3;
+  color: var(--muted);
 }
 .primary-button,
 .secondary-button {
@@ -436,7 +450,7 @@ details:not(.ticket-day) > summary::after {
 }
 .primary-button.saved {
   background: #e3f6ee;
-  color: #2e8c6e;
+  color: #256f55;
   box-shadow: none;
   font-size: 14px;
 }
@@ -455,14 +469,15 @@ details:not(.ticket-day) > summary::after {
 .secondary-button.cancel-button,
 .cancel-button {
   background: #f1ece6;
-  color: #7c7383;
+  color: var(--muted);
 }
 .text-button {
+  min-height: 44px;
   padding: 14px;
   background: transparent;
   font-size: 14px;
   font-weight: 700;
-  color: #7c7383;
+  color: var(--muted);
 }
 .field-label {
   display: flex;
@@ -485,7 +500,7 @@ details:not(.ticket-day) > summary::after {
 }
 .field-label input::placeholder,
 .field-label textarea::placeholder {
-  color: #7c7383;
+  color: var(--muted);
 }
 .field-label textarea {
   min-height: 100px;
@@ -497,7 +512,7 @@ details:not(.ticket-day) > summary::after {
   padding: 12px 14px;
   border-radius: 14px;
   background: #f3eee8;
-  color: #7c7383;
+  color: var(--muted);
   font-size: 13px;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -508,13 +523,13 @@ details:not(.ticket-day) > summary::after {
 }
 .form-message.success {
   background: #e3f6ee;
-  color: #2e8c6e;
+  color: #256f55;
 }
 .subtle-note {
   font-size: 12px;
   font-weight: 500;
   line-height: 1.6;
-  color: #7c7383;
+  color: var(--muted);
   text-align: center;
   padding: 6px 10px;
 }
@@ -540,7 +555,7 @@ details:not(.ticket-day) > summary::after {
 .empty-state {
   font-size: 14px;
   line-height: 1.7;
-  color: #7c7383;
+  color: var(--muted);
   text-align: center;
   padding: 30px 18px;
 }
@@ -632,7 +647,7 @@ details:not(.ticket-day) > summary::after {
   background: transparent;
   padding: 0 12px;
   font-size: 12px;
-  color: #7c7383;
+  color: var(--muted);
   border-radius: 12px;
 }
 /* Home is derived from the supplied game's tokens. */

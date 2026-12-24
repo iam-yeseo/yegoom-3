@@ -4,7 +4,7 @@
 .bgl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .bgl-dialog small, .bgl-report-stats { display: block; color: var(--muted); font-size: 13px; line-height: 1.5; font-weight: 500; }
 .bgl-rename { position: relative; flex: none; background: none; color: var(--muted); font-size: 14px; font-weight: 800; }
-.bgl-rename::after { content: ""; position: absolute; inset: -14px -10px; }
+.bgl-rename::after { content: ""; position: absolute; inset: 50% -10px auto; height: 44px; translate: 0 -50%; }
 .bgl-menu { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 8px 18px 8px 14px; border-radius: 22px; background: #fff0c4; font-size: 14px; }
 .bgl-menu img { width: 44px; height: 44px; object-fit: contain; }
 .bgl-menu b { min-width: 0; word-break: keep-all; }
@@ -49,7 +49,7 @@
 .bgl-list .bgl-row > div { flex: 1; min-width: 0; }
 .bgl-list small { margin-top: 2px; }
 .bgl-list .secondary-button { width: 78px; min-height: 44px; flex-shrink: 0; font-size: var(--fs-small); border-radius: 14px; padding-inline: 4px; }
-.bgl-list .secondary-button[data-active=true] { background: #e3f6ee; color: #2e8c6e; }
+.bgl-list .secondary-button[data-active=true] { background: #e3f6ee; color: #256f55; }
 .bgl-list .secondary-button:disabled, .bgl-list .pill.muted { color: var(--muted); }
 .bgl-balance { margin-bottom: 12px; }
 .bgl-guest { width: 52px; height: 56px; object-fit: contain; }

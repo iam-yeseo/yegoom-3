@@ -444,7 +444,7 @@ test('blocked localStorage keeps the finished draw out of the list once it was o
   await fixture(page);
   await page.goto('/#/');
   await notice(page).click();
-  await expect(page).toHaveURL(/#\/shop\/lotto$/);
+  await expect(page.locator('.screen')).toHaveAttribute('data-route', '/shop/lotto'); // The address changes a moment before the screen does.
   await go(page, '/');
   await expect(page.locator('.todo-card')).toBeVisible();
   await expect(notice(page)).toHaveCount(0);
