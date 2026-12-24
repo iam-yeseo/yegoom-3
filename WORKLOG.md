@@ -2,6 +2,22 @@
 
 이 저장소에서 일하는 모든 작업자(Claude, Codex, 사람)가 함께 쓰는 기록입니다. 번갈아 작업해도 빠지는 부분이 없도록, **무엇을 언제 바꿨는지**를 여기에 남깁니다. 규칙의 원본은 `CLAUDE.md`의 "작업 로그" 절입니다.
 
+## 2026-12-24 09:22 KST · Claude · claude/pc-tabbar
+
+**바뀐 것**
+
+- 08:33 항목의 PC 하단바 수정을 PR 100이 들어간 main에 맞췄다. 하단바는 높이 58px, 칸 끝에서 14px이다. 창 바닥에서는 휴대폰 14px, PC 46px(`--column-gap` 32px + 14px)이다. 휴대폰 위치는 PR 100에서 정한 그대로다.
+- 충돌은 `docs/design.md`, `tests/e2e/home.spec.ts`, `WORKLOG.md`에서만 났다. PR 100의 값에 PC 간격만 더했다.
+
+**확인**
+
+- 타입 검사, 빌드. 1280·600·390px에서 다섯 탭의 하단바와 칸 자리를 재고 1280px 화면을 눈으로 봤다.
+- 브라우저 테스트 `home`·`scroll-return`·`toolbar`·`achievements`·`passage`와 `app`의 미리 보기 화면 테스트 통과. 전체는 PR 검사로 확인한다.
+
+**남은 일·주의**
+
+- 화면 아래에 띄우는 것을 새로 만들면 `bottom`에 `--column-gap`을 더해야 PC에서 앱 칸 안에 들어온다. 창 바닥까지 이어지는 아래 고정 버튼(`.bottom-bar`)은 더하지 않는다.
+
 ## 2026-12-24 09:00 KST · Claude · claude/faster-ci
 
 **바뀐 것**
