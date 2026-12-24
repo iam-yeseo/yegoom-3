@@ -273,7 +273,7 @@ npm run deploy:check             # 원격 배포 없이 Worker 패키징 검사
 | `shared/claw-physics.ts` | 원본과 계산이 같은 결정적 뽑기 물리 엔진 |
 | `shared/catchmind-words.ts` | 기존 yegoom에서 가져온 제시어 400개(출제자 추천용)와 원본 blob 식별자 |
 | `shared/catchmind.ts` | 정답 비교(띄어쓰기 무시)·정답 입력 검사·추천 제시어 뽑기 |
-| `shared/characters.ts` | 캐릭터 8종과 기본 매핑 |
+| `shared/characters.ts` | 캐릭터 12종과 기본 매핑 |
 | `src/attendance.ts` | 서버 출석 상태와 서버 없이 동작하는 미리보기 출석 |
 | `worker/index.ts` | 인증, 권한 검사, D1 저장·조회·예측 보상 정산 |
 | `worker/shop.ts` | 원자적 구매·이용권·쿠지판·로또 정산·스피또 결과 |

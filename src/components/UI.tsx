@@ -86,6 +86,10 @@ export const art = {
   manta: { tint: "#E3F1FC", name: "만타" },
   moon: { tint: "#EEE8FC", name: "달빛" },
   monkey: { tint: "#FFF4CC", name: "별숭이" },
+  sheep: { tint: "#E3F1FC", name: "몽실" },
+  frog: { tint: "#E3F6EE", name: "개굴" },
+  hedgehog: { tint: "#FFE6DF", name: "베리" },
+  chick: { tint: "#FFF4CC", name: "삐약" },
 } as const satisfies Record<ArtKey, { tint: string; name: string }>;
 export type { ArtKey } from "../../shared/characters";
 export const artKeys = ART_KEYS;
@@ -106,7 +110,7 @@ export const spritePlayback = {
 export const spriteSrc = (key: ArtKey, state: CharState) =>
   `/characters/sprites/${key}-${state}.webp`;
 
-// The reviewed 40 sheets contain PASS/FLAG results only. Record future FAIL
+// The reviewed 60 sheets contain PASS/FLAG results only. Record future FAIL
 // states here before publishing assets, so they never request a broken strip.
 const failedSprites: Partial<Record<ArtKey, readonly CharState[]>> = {};
 interface SpriteLoad {

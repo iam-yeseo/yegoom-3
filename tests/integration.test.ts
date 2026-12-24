@@ -10,6 +10,7 @@ import { build } from 'esbuild';
 import type { Miniflare } from 'miniflare';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { NOTICES } from '../shared/notices';
+import { ART_KEYS } from '../shared/characters';
 import { defaultOperation, defaultOperations } from '../shared/operation-settings';
 import { SHOP_OFF_MESSAGE, SWITCHES } from '../shared/game-switches';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -5695,15 +5696,15 @@ describe('Worker and D1 integration', () => {
     it('persists every permitted character and allows players to share the same character', async () => {
       const min = await login('min');
       const siwon = await login('siwon');
-      for (const character of ['axolotl', 'drop', 'cat', 'bunny', 'bread', 'manta', 'moon', 'monkey']) {
+      for (const character of ART_KEYS) {
         const response = await request('/api/me/character', { method: 'PUT', cookie: min.cookie, body: { character } });
         expect(response.status, character).toBe(200);
         expect((await response.json() as { user: User }).user.character).toBe(character);
         expect(await db.prepare('SELECT character FROM users WHERE id = ?').bind('min').first('character')).toBe(character);
       }
-      expect((await request('/api/me/character', { method: 'PUT', cookie: siwon.cookie, body: { character: 'monkey' } })).status).toBe(200);
+      expect((await request('/api/me/character', { method: 'PUT', cookie: siwon.cookie, body: { character: ART_KEYS.at(-1) } })).status).toBe(200);
       const view = await bootstrap(min.cookie);
-      expect(view.players.filter(player => ['min', 'siwon'].includes(player.username)).map(player => player.character)).toEqual(['monkey', 'monkey']);
+      expect(view.players.filter(player => ['min', 'siwon'].includes(player.username)).map(player => player.character)).toEqual([ART_KEYS.at(-1), ART_KEYS.at(-1)]);
       expect(await ledgerRows()).toEqual([]);
     });
 
