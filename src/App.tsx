@@ -25,6 +25,7 @@ import type { AdminState, AdminBingoConfig, AdminClawConfig, PredictionRules } f
 import { createAdminPreview, savePreviewGame, savePreviewClaw, savePreviewBingo, savePreviewOperation, savePreviewSwitch } from "./admin-preview";
 import { SWITCHES, isSwitchGame, switchGameName, type SwitchId } from "../shared/game-switches";
 import { GameOff } from "./components/GameOff";
+import { DesktopBrand } from "./components/DesktopBrand";
 import { NotificationToast } from "./NotificationToast";
 import { unreadNoticeCount } from "../shared/notices";
 import { NOTICES_PATH } from "./screens/notices-path";
@@ -1384,21 +1385,7 @@ export default function App() {
     <LaunchGiftProvider preview={demo} role={me?.role} state={data?.launchGift ?? { available: false, claimed: false }}
       serverTime={new Date(Date.now() + (demo ? 0 : serverClockOffset.current)).toISOString()}
       path={path} suspended={stockNoticeOpen || stockBlocked} claim={claimLaunchGift}>
-      <aside className="desktop-brand" aria-hidden="true">
-        <span className="wordmark">
-          예굼방 아케이드<span>3</span>
-        </span>
-        <p>
-          조금 더 가까워지는
-          <br />
-          우리만의 작은 놀이터.
-        </p>
-        <div className="brand-dots">
-          <i />
-          <i />
-          <i />
-        </div>
-      </aside>
+      <DesktopBrand />
       <main className={`app-shell ${showTabs ? "with-tabs" : ""}`}>
         {!online && (
           <div className="connection-banner" role="status">
