@@ -39,6 +39,60 @@ test.describe('without a server', () => {
     await expect(page.locator('.home')).toBeVisible();
   });
 
+  // An iPhone lays its keyboard over the page and pushes the page up: by scrolling
+  // it, by moving the view over it, or while innerHeight leaves the keyboard out too.
+  for (const pushed of ['scrolled', 'moved', 'scrolled with a smaller innerHeight'] as const) {
+    test(`the title and the field both stay in view over an iPhone keyboard (${pushed})`, async ({ browser }) => {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce', serviceWorkers: 'block',
+        userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' });
+      const page = await context.newPage();
+      await page.addInitScript(() => {
+        const view = Object.assign(new EventTarget(), { width: 390, height: 844, offsetTop: 0, offsetLeft: 0, pageLeft: 0, scale: 1 });
+        Object.defineProperty(view, 'pageTop', { get: () => view.offsetTop + scrollY });
+        Object.defineProperty(window, 'visualViewport', { value: view });
+      });
+      await page.goto(`${ORIGIN}/#/preview/chat`);
+      await expect.poll(() => atEnd(page)).toBe(true);
+      const keyboard = (height: number) => page.evaluate(({ height, pushed }) => {
+        const view = window.visualViewport as unknown as { height: number; offsetTop: number } & EventTarget;
+        view.height = 844 - height;
+        if (pushed.includes('innerHeight')) Object.defineProperty(window, 'innerHeight', { value: 844 - height, configurable: true });
+        if (pushed === 'moved') view.offsetTop = height;
+        else {
+          document.body.style.paddingBottom = `${height}px`;
+          window.scrollTo(0, height);
+        }
+        view.dispatchEvent(new Event('resize'));
+      }, { height, pushed });
+      /** Distances from the top of what is in view. */
+      const seen = () => page.evaluate(() => {
+        const place = (selector: string) => document.querySelector(selector)!.getBoundingClientRect(), { offsetTop } = window.visualViewport!;
+        return { title: Math.round(place('.chat h1').top - offsetTop), input: Math.round(place('.chat-input').bottom - offsetTop) };
+      });
+      const { title } = await seen();
+      const box = (await field(page).boundingBox())!, finger = await context.newCDPSession(page);
+      const at = (dy: number) => [{ x: box.x + 60, y: box.y + box.height / 2 - dy }];
+      await finger.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+      await finger.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(40) });
+      await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await expect(field(page), 'a drag is not a tap').not.toBeFocused();
+      await field(page).tap();
+      await expect(field(page)).toBeFocused();
+      await expect(field(page)).toHaveCSS('transform', 'none');
+      await keyboard(336);
+      await expect.poll(seen).toEqual({ title, input: 508 });
+      expect(await atEnd(page)).toBe(true);
+      // Dragging the page up while the keyboard is open does not take the title away either.
+      if (pushed !== 'moved') {
+        await page.evaluate(() => window.scrollTo(0, 200));
+        await expect.poll(seen).toEqual({ title, input: 508 });
+      }
+      await keyboard(0);
+      await expect.poll(seen).toEqual({ title, input: 844 });
+      await context.close();
+    });
+  }
+
   test('holding a message opens its reactions, and one person has one reaction', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
     const page = await context.newPage();
