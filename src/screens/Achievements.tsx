@@ -115,7 +115,7 @@ export function Achievements({ client, viewerId }: { client: AchievementClient; 
         <span className="tab-bar-track"><i style={{ width: `${(count / ACHIEVEMENTS.length) * 100}%` }} /></span>
       </section>
       {ready.length > 0 && <Section title="받을 수 있어요" note={`${unlocked.length}개`}>
-        <div className="card achievement-waiting">
+        <div className="achievement-waiting">
           <div id="achievements-waiting" ref={waitingList}>
             {shown.map(({ item, owed }) => <WaitingRow key={item.key} item={item} owed={owed} busy={busy} onClaim={button => void claim([item], button)} />)}
           </div>
@@ -125,7 +125,7 @@ export function Achievements({ client, viewerId }: { client: AchievementClient; 
         </div>
       </Section>}
       <Section title="모아 보기">
-        <div className="card achievement-groups" ref={groupList}>
+        <div className="achievement-groups" ref={groupList}>
           {groups.map(({ id, color, items }) => {
             const done = items.filter(achieved).length;
             const rest = items.filter(item => item.status !== "unlocked");
