@@ -22,7 +22,15 @@ test.beforeAll(async ({}, info) => {
   friend = await request.newContext({ baseURL: origin, extraHTTPHeaders: { Origin: origin, 'CF-Connecting-IP': '192.0.2.243' } });
   await login(friend, 'siwon');
 });
-test.beforeEach(async ({ page }) => { await page.clock.install({ time: new Date(now) }); });
+/** Reads and writes still waiting for the server, without the ones a test swallowed. */
+const waiting = new Set<Request>();
+test.beforeEach(async ({ page }) => {
+  waiting.clear();
+  page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) waiting.add(request); });
+  page.on('requestfinished', request => { waiting.delete(request); });
+  page.on('requestfailed', request => { waiting.delete(request); });
+  await page.clock.install({ time: new Date(now) });
+});
 test.afterEach(async ({ page }) => { await releaseClock(page); });
 test.afterAll(async () => { await friend?.dispose(); await servers?.stop(); });
 
@@ -103,16 +111,20 @@ async function swallow(page: Page, url: string | RegExp, method: 'GET' | 'POST',
     if (taken.length || route.request().method() !== method) return route.fallback();
     if (reachServer) await route.fetch();
     taken.push(route.request());
+    waiting.delete(route.request());
   });
   return taken;
 }
 /** Time passes on the device in steps, so real answers can arrive on the way.
- * The clock stops first: a slow test machine must not add its own time. */
+ * The clock stops first: a slow test machine must not add its own time. It also
+ * stands still while the server answers, or a quarter of a second there would be
+ * the twelve seconds after which the app gives up. */
 async function pass(page: Page, ms: number) {
   await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000);
   for (let left = ms - 1000; left > 0; left -= 1000) {
     await page.clock.runFor(Math.min(left, 1000));
     await new Promise(resolve => setTimeout(resolve, 20));
+    await expect.poll(() => waiting.size, { intervals: [10], timeout: 5000 }).toBe(0);
   }
 }
 
