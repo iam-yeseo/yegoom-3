@@ -120,24 +120,47 @@ function useRoom(client: ChatClient, userId: string, onSignedOut: () => void) {
   return { room, error, outbox, clock, loadOlder, send, react, retry: () => poll.current() };
 }
 
+/** Less than this in view has no room for the title, the conversation and the field: a phone on its side with its keyboard open. */
+const LOW = 220;
+/** A phone has the same short side however it is held, unlike a small window. */
+const onPhone = () => Math.min(window.screen.width, window.screen.height) < 600;
+const heldNow = () => window.innerWidth > Math.min(window.screen.width, window.screen.height) ? "sideways" : "upright";
+/** How much of an iPhone the keyboard and the bar over it take: as measured on iOS 27, then as last told. */
+const keyboards = { upright: 396, sideways: 292 };
+/** An app on the home screen that has been turned with the keyboard open may be told only of the bar over
+ * the keyboard until it starts again. How much more is covered than the part it is told of. */
+function untold(part: number) {
+  if (!isIos(navigator) || !onPhone() || !("standalone" in navigator && navigator.standalone)) return 0;
+  if (part > 120) keyboards[heldNow()] = part;
+  return part > 40 && part <= 120 ? keyboards[heldNow()] - part : 0;
+}
 /** iPhones lay the keyboard over the page and push the page up under it, and some
  * leave it pushed up once the keyboard has gone. The room takes the part in view,
- * whichever that is, so its title and its field stay at the two ends of the screen. */
+ * whichever that is, so its title and its field stay at the two ends of the screen.
+ * From iOS 27 on the page shrinks to that part by itself (interactive-widget). */
 function useKeyboard(screen: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
     const view = window.visualViewport, node = screen.current!;
     if (!view) return;
+    const typing = () => node.contains(document.activeElement) && document.activeElement!.tagName === "TEXTAREA";
+    // What is in view, however far it is zoomed in, and what was before the keyboard opened.
+    const inView = () => view.height * view.scale;
+    let before = inView(), held = heldNow();
     const fit = () => {
+      if (!typing()) { before = inView(); held = heldNow(); }
+      const more = held === heldNow() ? untold(before - inView()) : 0;
+      node.classList.toggle("keyboard-open", before - inView() + more > 80);
+      node.classList.toggle("is-low", inView() - more < LOW);
       // innerHeight may leave the keyboard out as well; the page keeps its own height.
       const page = Math.max(window.innerHeight, document.documentElement.clientHeight);
-      const zoomed = view.scale >= 1.01, covered = !zoomed && page - view.height > 80;
+      const zoomed = view.scale >= 1.01, covered = !zoomed && page - view.height + more > 80;
       // The room is all there is: nothing further down to stay pushed up for.
       if (!zoomed && view.pageTop > 0) window.scrollTo(0, 0);
       const start = node.parentElement!.getBoundingClientRect().top + window.scrollY, top = Math.max(0, view.pageTop - start);
       const moved = covered || !zoomed && top >= 1;
       node.classList.toggle("over-keyboard", covered);
       node.style.setProperty("--chat-top", moved ? `${top}px` : "");
-      node.style.setProperty("--chat-height", moved ? `${view.pageTop + view.height - start - top}px` : "");
+      node.style.setProperty("--chat-height", moved ? `${Math.max(0, view.pageTop + view.height - more - start - top)}px` : "");
     };
     // By then the screen left behind has given its place in the page back.
     const first = requestAnimationFrame(fit);
@@ -145,7 +168,21 @@ function useKeyboard(screen: RefObject<HTMLElement | null>) {
     view.addEventListener("scroll", fit);
     // The page itself may be what was pushed up, which the view does not report.
     window.addEventListener("scroll", fit);
-    return () => { cancelAnimationFrame(first); view.removeEventListener("resize", fit); view.removeEventListener("scroll", fit); window.removeEventListener("scroll", fit); };
+    // An iPhone turned with the keyboard open tells of a height that is wrong: too low in an app, and
+    // at times almost all of the page in Safari. Closing the keyboard puts the page right, but not
+    // while the screen still turns: it then stays too low.
+    let turn = 0;
+    const turned = () => {
+      if (!isIos(navigator) || !onPhone()) return;
+      clearTimeout(turn);
+      turn = window.setTimeout(() => { if (typing()) (document.activeElement as HTMLElement).blur(); }, 700);
+    };
+    window.addEventListener("orientationchange", turned);
+    return () => {
+      cancelAnimationFrame(first); clearTimeout(turn);
+      view.removeEventListener("resize", fit); view.removeEventListener("scroll", fit);
+      window.removeEventListener("scroll", fit); window.removeEventListener("orientationchange", turned);
+    };
   }, [screen]);
 }
 /** An iPhone pushes the page up unless the field it focuses is near the top of
@@ -354,11 +391,23 @@ function Reaction({ kind, who, own, names, moving, landing, onPress }: {
     <img ref={picture} src={art(kind)} alt="" width="18" height="18" /><span ref={count}>{who}</span></button>;
 }
 
+/** Only then does a drag on it scroll what has been written (chat.css). */
+const markLong = (node: HTMLTextAreaElement) => node.toggleAttribute("data-long", node.scrollHeight > node.clientHeight);
 function fitDraft(node: HTMLTextAreaElement) {
+  // One line high while it is measured, it would leave the conversation taller for that moment
+  // and off its end from then on: its row stays as high as it was.
+  const row = node.parentElement!;
+  row.style.minHeight = `${row.offsetHeight}px`;
   node.style.height = "auto";
   node.style.height = `${node.scrollHeight}px`;
-  // Only then does a drag on it scroll what has been written (chat.css).
-  node.toggleAttribute("data-long", node.scrollHeight > node.clientHeight);
+  markLong(node);
+  row.style.minHeight = "";
+}
+/** Where a bubble is while nothing presses it: the finger that holds it has made it smaller (chat.css), towards its tail. */
+function boxAtRest(bubble: HTMLElement, mine: boolean) {
+  const box = bubble.getBoundingClientRect(), style = getComputedStyle(bubble), width = parseFloat(style.width), height = parseFloat(style.height);
+  const tail = parseFloat(style.transformOrigin.split(" ")[1]!);
+  return new DOMRect(mine ? box.right - width : box.left, box.top - tail * (1 - box.width / width), width, height);
 }
 
 export function Chat({ user, demo, onBack, onAccountChanged }: {
@@ -436,18 +485,49 @@ export function Chat({ user, demo, onBack, onAccountChanged }: {
   }, [days, room, settle, user.id]);
   // Kept until the reactions have seen that one is on its way to them.
   useEffect(() => { flight.current = null; }, [days]);
-  useEffect(() => {
-    const watch = new ResizeObserver(settle);
-    watch.observe(list.current!);
-    return () => watch.disconnect();
-  }, [settle]);
-  const scrolled = () => {
+  /** How the list stood when it was last looked at. */
+  const stood = useRef({ width: 0, height: 0, top: 0 });
+  const place = useCallback(() => {
     // The log's own height: one that is gliding up reaches further down than it is long.
     const node = list.current!, below = log.current!.offsetHeight - node.scrollTop - node.clientHeight;
+    stood.current = { width: node.clientWidth, height: node.clientHeight, top: node.scrollTop };
     fromEnd.current = below + node.clientHeight;
     atEnd.current = below < 48;
     setAway(below > 200);
     if (atEnd.current) setUnread(null);
+  }, []);
+  useEffect(() => {
+    const node = list.current!;
+    let frame = 0;
+    const fit = () => { settle(); place(); };
+    const watch = new ResizeObserver(() => {
+      const stay = atEnd.current;
+      fit();
+      if (!stay || !isIos(navigator)) return;
+      // An iPhone goes on with a glide or a bounce from where it was, over what has just
+      // been set, unless the list cannot be scrolled for a moment.
+      cancelAnimationFrame(frame);
+      node.style.overflowY = "hidden";
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          node.style.overflowY = "";
+          atEnd.current = true;
+          fit();
+        });
+      });
+    });
+    watch.observe(node);
+    return () => { cancelAnimationFrame(frame); watch.disconnect(); };
+  }, [settle, place]);
+  const scrolled = () => {
+    // The keyboard makes the list shorter, and a scroll can be told of before the observer above
+    // has put it back at its end. The reader has left the end only by going up, further than the
+    // list goes by itself at any height it may have had since, which is never more than the window's.
+    // Nobody goes anywhere in the moment the screen turns.
+    const node = list.current!, { width, height, top } = stood.current;
+    if (node.clientWidth !== width || node.clientHeight !== height
+      && (node.scrollTop >= top || log.current!.offsetHeight - node.scrollTop - Math.max(window.innerHeight, height) < 48)) return;
+    place();
     if (node.scrollTop < 400) void loadOlder();
   };
 
@@ -480,9 +560,13 @@ export function Chat({ user, demo, onBack, onAccountChanged }: {
     if (!node) return;
     let width = node.clientWidth;
     const watch = new ResizeObserver(() => {
-      if (node.clientWidth === width) return;
-      width = node.clientWidth;
-      fitDraft(node);
+      if (node.clientWidth === width) markLong(node);
+      else {
+        width = node.clientWidth;
+        fitDraft(node);
+      }
+      // A field that became lower keeps its first lines in view: show the one being written.
+      if (document.activeElement === node && node.selectionEnd === node.value.length) node.scrollTop = node.scrollHeight;
     });
     watch.observe(node);
     return () => watch.disconnect();
@@ -541,10 +625,10 @@ export function Chat({ user, demo, onBack, onAccountChanged }: {
   });
   const openMenu = (entry: Entry, mine: boolean, bubble: HTMLElement) => {
     release();
-    setMenu({ entry, mine, bubble: bubble.getBoundingClientRect(), column: screen.current!.getBoundingClientRect() });
+    setMenu({ entry, mine, bubble: boxAtRest(bubble, mine), column: screen.current!.getBoundingClientRect() });
   };
 
-  return <div className="chat" ref={screen} {...swipe}>
+  return <div className={onPhone() ? "chat on-phone" : "chat"} ref={screen} {...swipe}>
     <Toolbar title="수다방" onBack={onBack} />
     <div className="chat-list" ref={list} onScroll={scrolled} onScrollEnd={stopJump} onPointerDown={stopJump} onWheel={stopJump} onKeyDown={stopJump}>
       <div className="chat-log" ref={log} role="log" aria-label="수다방 대화" aria-busy={!room}>

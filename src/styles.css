@@ -33,6 +33,9 @@
   color: #3a3340;
   background: #f4efe8;
   font-synthesis: none;
+  /* An iPhone on its side enlarges some of the text by itself. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   font-weight: 500;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
