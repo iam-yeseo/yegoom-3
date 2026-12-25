@@ -1,7 +1,7 @@
 import { ADMIN_GRANT_SQL, grantBindings, requireAdminGrant, type AdminGrant } from './admin-grant';
 import { STOCK_RULES, isTicker, stockInfo, type Ticker } from '../shared/stocks';
 import { isTradingDay, isWeekend, kstDateOf, kstTimestamp, marketStatus, tradesOn } from '../shared/market-calendar';
-import { advanceMarket, advanceStart, latestTickAt, marketSteps, marketVersion, nextTickAt, type PendingEvent, type StockRow, type StockStatus } from '../shared/stock-market';
+import { advanceMarket, advanceStart, latestTickAt, marketSteps, marketVersion, nextTickAt, pendingTicks, type PendingEvent, type StockRow, type StockStatus } from '../shared/stock-market';
 import { GAME_STOCK, STOCK_GAME_RULES, gameArticle, gameEffectBp, gameForTicker, isAuthorOf, usualScore, usualTime } from '../shared/stock-games';
 import { GAME_RULES } from '../shared/balance';
 import type { GameId } from '../shared/types';
@@ -524,6 +524,10 @@ export async function runStockCron(db: D1Database, secret: string, writers: AiWr
   if (!isTradingDay(date, holidays)) return;
   const time = new Date(now + 9 * 3_600_000).toISOString().slice(11, 16);
   if (time === '08:50') {
+    // A capped replay may still be missing yesterday's delistings. In that
+    // case let the ticks publish templates from the actual trading set.
+    const from = advanceStart(Math.min(...rows.map(row => row.lastTickAt)), now);
+    if (pendingTicks(from, now, holidays, 1).length) return;
     const seeds = await daySeeds(secret, [date, 'phase']);
     await writeMorningNews(db, writers, seeds.get(date)!, date, rows, now, seeds.get('phase')!);
   }

@@ -244,6 +244,7 @@ describe('문제 만들기', () => {
     const writer = fake(call => written(12, call * 12));
     expect(await refillQuiz(db, writer, new Date(NOW))).toBe(12);
     expect(writer).toHaveBeenCalledTimes(2);
+    expect(writer.mock.calls.map(([request]) => request.timeoutMs)).toEqual([AI_RULES.timeoutMs, AI_RULES.timeoutMs]);
     // The checker is never shown which option was marked.
     expect(writer.mock.calls[1]![0].prompt).not.toMatch(/answer|정답/);
     const row = await db.prepare('SELECT options_json, answer FROM quiz_questions LIMIT 1').first<{ options_json: string; answer: number }>();

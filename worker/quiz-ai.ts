@@ -1,4 +1,4 @@
-import { QUIZ_RULES } from '../shared/balance';
+import { AI_RULES, QUIZ_RULES } from '../shared/balance';
 import { QUIZ_CATEGORIES, QUIZ_LEVELS, quizHours, quizKey, shuffleOptions, usableQuestion, type QuizQuestion } from '../shared/quiz';
 import { reserveAiCall, settleAiCall } from './ai-budget';
 import { kstDate } from './rules';
@@ -119,7 +119,7 @@ export async function refillQuiz(db: D1Database, writer: AiWriter | undefined, n
     // The count in the id is the lease: a second cron at this point gets the same id and stops.
     const id = `${prefix}${state.calls}:${step}`, estimate = estimateMicroUsd(system, prompt, 'openai', schema, maxTokens);
     if (spent + estimate > dayMicroUsd || !await reserveAiCall(db, id, date, estimate)) return null;
-    const result = await writer({ system, prompt, schema, maxTokens });
+    const result = await writer({ system, prompt, schema, maxTokens, timeoutMs: AI_RULES.timeoutMs });
     const cost = result.usage ? costMicroUsd(result.usage, result.fallback, 'openai') : estimate;
     spent += cost;
     if (result.usage) await settleAiCall(db, id, result.usage, cost);

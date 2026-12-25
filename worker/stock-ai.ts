@@ -5,7 +5,7 @@ import { reserveAiCall, settleAiCall } from './ai-budget';
 import { AI_RULES } from '../shared/balance';
 import { STOCKS, stockInfo, type Ticker } from '../shared/stocks';
 import { kstDateOf, kstTimestamp, tradesOn } from '../shared/market-calendar';
-import { advanceMarket, dayItems, pendingTicks, type DayItem, type NewsRecord, type PendingEvent, type StockRow } from '../shared/stock-market';
+import { advanceMarket, dayItems, offMarket, pendingTicks, type DayItem, type NewsRecord, type PendingEvent, type StockRow } from '../shared/stock-market';
 import { seededRandom } from '../shared/stock-engine';
 import { HAPPENINGS, LIMIT_TEMPLATES, NEWS_TEMPLATES, subjectParticle } from '../shared/stock-news-templates';
 import { PHASES } from '../shared/stock-lifecycle';
@@ -15,7 +15,7 @@ import { PHASES } from '../shared/stock-lifecycle';
  * budget or switched off falls back to the template article. */
 export interface AiUsage { input: number; output: number; cacheWrite: number; cacheRead: number }
 export interface AiResult { text: string | null; refused: boolean; fallback: boolean; usage: AiUsage | null }
-export type AiWriter = (request: { system: string; prompt: string; schema: Record<string, unknown>; maxTokens: number }) => Promise<AiResult>;
+export type AiWriter = (request: { system: string; prompt: string; schema: Record<string, unknown>; maxTokens: number; timeoutMs: number }) => Promise<AiResult>;
 /** The engine the administrator picked: Claude (Anthropic) or OpenAI. */
 export type AiProvider = 'anthropic' | 'openai';
 export type AiWriters = Partial<Record<AiProvider, AiWriter>>;
@@ -27,15 +27,16 @@ export function aiWriters(keys: { anthropic?: string; openai?: string }): AiWrit
 /** OpenAI writer: Chat Completions with a strict JSON schema, medium reasoning
  * effort and automatic prompt caching (the stable system prompt comes first). */
 export function openaiWriter(apiKey: string): AiWriter {
-  const client = new OpenAI({ apiKey, timeout: AI_RULES.timeoutMs, maxRetries: 0 });
-  return async ({ system, prompt, schema, maxTokens }) => {
+  const client = new OpenAI({ apiKey, maxRetries: 0 });
+  return async ({ system, prompt, schema, maxTokens, timeoutMs }) => {
     const response = await client.chat.completions.create({
       model: AI_RULES.openai.model,
       max_completion_tokens: maxTokens,
       reasoning_effort: AI_RULES.openai.reasoningEffort,
       messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }],
       response_format: { type: 'json_schema', json_schema: { name: 'stock_news', strict: true, schema } },
-    });
+      // The SDK's timeout ends at the headers; the signal bounds the body too.
+    }, { timeout: timeoutMs, signal: AbortSignal.timeout(timeoutMs) });
     const cached = response.usage?.prompt_tokens_details?.cached_tokens ?? 0;
     const usage: AiUsage | null = response.usage ? { input: response.usage.prompt_tokens - cached, output: response.usage.completion_tokens, cacheWrite: 0, cacheRead: cached } : null;
     const message = response.choices[0]?.message;
@@ -47,8 +48,8 @@ export function openaiWriter(apiKey: string): AiWriter {
 /** The real writer: Claude Opus 5.5, medium effort, structured JSON output, the
  * server-side refusal fallback, and a cached stable system prompt. */
 export function anthropicWriter(apiKey: string): AiWriter {
-  const client = new Anthropic({ apiKey, timeout: AI_RULES.timeoutMs, maxRetries: 0 });
-  return async ({ system, prompt, schema, maxTokens }) => {
+  const client = new Anthropic({ apiKey, maxRetries: 0 });
+  return async ({ system, prompt, schema, maxTokens, timeoutMs }) => {
     const response = await client.beta.messages.create({
       model: AI_RULES.model,
       max_tokens: maxTokens,
@@ -57,7 +58,7 @@ export function anthropicWriter(apiKey: string): AiWriter {
       system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: prompt }],
       output_config: { effort: AI_RULES.effort, format: { type: 'json_schema', schema } },
-    });
+    }, { timeout: timeoutMs, signal: AbortSignal.timeout(timeoutMs) });
     const usage: AiUsage = { input: response.usage.input_tokens, output: response.usage.output_tokens,
       cacheWrite: response.usage.cache_creation_input_tokens ?? 0, cacheRead: response.usage.cache_read_input_tokens ?? 0 };
     const fallback = response.model !== AI_RULES.model;
@@ -137,13 +138,18 @@ const EXAMPLES = ([
   ['limit_up', 'up', LIMIT_TEMPLATES.GOOG.up], ['limit_down', 'down', LIMIT_TEMPLATES.EEVA.down],
 ] as const).map(([kind, direction, [headline, body]]) => JSON.stringify({ kind, direction, headline, body })).join('\n');
 
-/** How each article is told. The server deals these out so that a day's articles do not
- * all come out in the same shape. */
-const FORMATS = [
-  '목격담: 지나가던 사람이 봤다는 이야기', '당사자의 엉뚱한 한마디', '긴급 기자회견: 대표가 뜬금없는 말을 한다', '사과문: 사과할수록 더 이상해진다',
-  '전문가 분석: 직함부터 황당하다', '고객 후기: 별점과 한 줄 평', '사내 공지 유출', '세계 신기록 도전: 기록이 쓸데없다', '동물이 끼어든다',
-  '신제품 공개: 쓸모가 의심스럽다', '사소한 실수가 어마어마하게 커진다', '할머니 주주의 일침', '신입 사원의 활약 또는 사고', '추리극: 범인은 뜻밖의 인물',
-  '연구 결과 발표: 결론이 하찮다', '스포츠 중계 같은 현장 생중계', '법정 공방: 다투는 이유가 하찮다', '외계인·유령·로봇 같은 뜻밖의 손님',
+/** How each article is told. The server deals these out, each at most once a day (there is
+ * one for every slot): the reporters cannot see each other's drafts, so this is what keeps
+ * two of them from sending in the same grandmother or the same leaked memo. */
+export const FORMATS = [
+  '목격담: 산책하던 사람이 본 믿기 힘든 장면', '긴급 기자회견: 질문과 상관없는 대답', '사과문: 사과할수록 더 이상해진다', '전문가 분석: 직함부터 황당하다',
+  '고객 후기: 별점과 한 줄 평', '사내 공지 유출', '세계 신기록 도전: 기록이 쓸데없다', '동물 한 마리가 끼어든다', '신제품 공개: 쓸모가 의심스럽다',
+  '사소한 실수가 어마어마하게 커진다', '할머니 주주의 일침', '신입 사원의 첫 출근', '추리극: 범인은 뜻밖의 인물', '연구 결과 발표: 결론이 하찮다',
+  '스포츠 중계 같은 현장 생중계', '법정 공방: 다투는 이유가 하찮다', '외계인 손님의 방문', '유령이 낸 민원', '로봇이 사람보다 사람 같다',
+  '어린이 주주의 질문에 모두 말문이 막힌다', '분실물 보관함에 들어온 이상한 물건', '일기 예보처럼 전하는 소식', '교통 정보처럼 전하는 소동',
+  '자연 다큐멘터리 해설처럼 전하는 하루', '요리 방송처럼 전하는 소식', '잘못 보낸 문자 한 통', '배달 기사님이 겪은 일', '엘리베이터에 갇힌 사람들',
+  '타임캡슐에서 나온 물건', '동네 대회: 심사 기준이 이상하다', '사내 동아리의 수상한 활동', '오래된 미신이 사실로 밝혀진다', '번역 실수 하나가 부른 일',
+  '경쟁사 직원의 어설픈 잠입', '사물이 주인공이다: 의자, 우산, 자판기 같은 것', '꿈에서 들은 대로 했더니 벌어진 일',
 ];
 
 /** Stable system prompt: identical bytes every call so the prefix is cached. */
@@ -160,7 +166,7 @@ ${STOCKS.map(stock => `- ${stock.name} (${stock.ticker}, ${stock.sector}): ${sto
 
 ## 웃기는 법
 1. 회사 소개의 황당한 설정을 끝까지 밀어붙인다. 그 회사가 아니면 성립하지 않는 이야기일수록 좋다.
-2. 장면 하나를 구체적으로 보여 준다. 누가(대표, 신입, 경비 아저씨, 할머니 주주, 비둘기) 무엇을 했는지, 뜻밖의 물건이나 대사 한마디가 있어야 한다.
+2. 장면 하나를 구체적으로 보여 준다. 누가 무엇을 했는지, 뜻밖의 물건이나 대사 한마디가 있어야 한다. 주인공은 기사마다 다르게 한다. 대표가 나오는 기사는 네가 쓰는 것 가운데 두 개까지만.
 3. 마지막 문장에서 한 번 더 비튼다. 웃긴 이유를 설명하지 말고 장면으로 끝낸다.
 4. 기자는 절대 웃지 않는다. 황당할수록 태연하게 쓴다.
 5. 요즘 유행어는 어울릴 때만, 한 기사에 하나까지.
@@ -170,10 +176,12 @@ ${STOCKS.map(stock => `- ${stock.name} (${stock.ticker}, ${stock.sector}): ${sto
 - 진짜 회사 같은 이야기: 비용 부담, 수익성, 실적, 고정비, 계약 조항, 공정 개선, 출하 물량, 납품 지연.
 - 사무실 정물화: 직원들이 서류, 메모, 안내문, 목록, 이름표, 도장을 살피거나 정리하는 풍경.
 - "~하는 모습이다", "~하는 분위기다", "~인 셈이다", "~라는 평가다"로 끝내기.
-- 같은 소재나 같은 농담 구조를 되풀이하기.
+- 같은 소재나 같은 농담 구조를 되풀이하기. 한 기사에 쓴 인물, 사물, 장소는 다른 기사에 다시 쓰지 않는다(relatedTo로 이어진 기사는 빼고).
+- "대표가 버튼을 누르자 침대가 도착했다"처럼 "~하자 ~했다"로 이어 붙인 문장. 습관처럼 나오니 열 기사에 두 번까지만 쓴다. 대사, 짧은 단문, 뜻밖의 숫자로도 끝내 본다.
 
 ## 지킬 것
 - 제목은 40자 이내, 본문은 200자 이내의 2~3문장. 문장은 짧게 쓴다.
+- 한 문장에는 일 하나만 담는다. 한 번 읽어서 그림이 그려지지 않으면 버린다. "집단 반사가담 거부"처럼 한자어를 이어 붙인 말은 쓰지 않는다.
 - 한 기사에는 그 사건의 회사 이름만 쓴다. 다른 회사는 이름 대신 "경쟁사"처럼 돌려 말한다.
 - "사라/팔아라" 같은 투자 권유, 매수·매도 추천은 절대 쓰지 않는다.
 - 멤버 닉네임을 쓸 때는 반드시 뒤에 "님"을 붙인다(예: 민님). 멤버의 외모, 건강, 연애, 실제 직장, 가족 같은 사적인 내용은 쓰지 않는다.
@@ -220,23 +228,39 @@ async function claimRun(db: D1Database, run: string, now: number): Promise<boole
     .bind(`ai_run:${run}`, 'claimed', new Date(now).toISOString()).run();
   return result.meta.changes === 1;
 }
+/** How a run went, kept in its claim row: Worker logs expire and a failed call only shows up
+ * as an unsettled cost, so this is where to look when a day's articles are templates.
+ * The articles come first: a report that cannot be saved is only logged. */
+async function reportRun(db: D1Database, run: string, calls: readonly object[]): Promise<void> {
+  await db.prepare('UPDATE stock_settings SET value = ? WHERE key = ?').bind(JSON.stringify(calls), `ai_run:${run}`).run()
+    .catch(error => { console.error('AI run report failed', error instanceof Error ? error.name : 'UnknownError'); });
+}
+interface AiAnswer { output: unknown | null; seconds: number; problem: string | null }
 /** Call the writer if the switch is on, a key exists and the estimate fits today's budget. */
-async function callAi(db: D1Database, writers: AiWriters, date: string, system: string, prompt: string, schema: Record<string, unknown>, maxTokens: number = AI_RULES.maxTokens): Promise<unknown | null> {
+async function callAi(db: D1Database, writers: AiWriters, date: string, system: string, prompt: string, schema: Record<string, unknown>,
+  { maxTokens = AI_RULES.maxTokens, timeoutMs = AI_RULES.timeoutMs }: { maxTokens?: number; timeoutMs?: number } = {}): Promise<AiAnswer> {
   const settings = await readAiSettings(db);
   const writer = writers[settings.provider];
+  const failed = (problem: string, seconds = 0): AiAnswer => ({ output: null, seconds, problem });
   // Off, or the chosen engine has no key: templates (never silently switch engines).
-  if (!settings.enabled || !writer) return null;
+  if (!settings.enabled || !writer) return failed('off');
   const id = crypto.randomUUID();
-  if (!await reserveAiCall(db, id, date, estimateMicroUsd(system, prompt, settings.provider, schema, maxTokens))) return null;
+  if (!await reserveAiCall(db, id, date, estimateMicroUsd(system, prompt, settings.provider, schema, maxTokens))) return failed('budget');
+  const started = Date.now();
+  const elapsed = () => Math.round((Date.now() - started) / 1000);
   let result: AiResult;
-  try { result = await writer({ system, prompt, schema, maxTokens }); }
+  try { result = await writer({ system, prompt, schema, maxTokens, timeoutMs }); }
   catch (error) {
-    console.error('AI news call failed', error instanceof Error ? error.name : 'UnknownError');
-    return null;
+    // The status or the class only: a provider's message can quote part of the key.
+    const status = (error as { status?: unknown } | null)?.status;
+    const problem = Date.now() - started >= timeoutMs ? 'timeout' : typeof status === 'number' ? `status ${status}` : error instanceof Error ? error.constructor.name : 'UnknownError';
+    console.error('AI news call failed', problem);
+    return failed(problem, elapsed());
   }
   if (result.usage) await settleAiCall(db, id, result.usage, costMicroUsd(result.usage, result.fallback, settings.provider));
-  if (result.refused || !result.text) return null;
-  try { return JSON.parse(result.text) as unknown; } catch { return null; }
+  if (result.refused) return failed('refused', elapsed());
+  if (!result.text) return failed('empty', elapsed());
+  try { return { output: JSON.parse(result.text) as unknown, seconds: elapsed(), problem: null }; } catch { return failed('cut off', elapsed()); }
 }
 
 const sizeOf = (bp: number) => Math.abs(bp) >= 2000 ? '아주 크게' : Math.abs(bp) >= 1000 ? '크게' : Math.abs(bp) >= 500 ? '보통' : '작게';
@@ -294,14 +318,11 @@ const eventLine = (event: MorningEvent, draft?: Article | null) => JSON.stringif
  * in `stock_settings` until the price really gets there. Templates fill anything missing. */
 export async function writeMorningNews(db: D1Database, writers: AiWriters, seed: string, date: string, rows: readonly StockRow[], now: number, phaseSeed = 'phase'): Promise<number> {
   if (!await claimRun(db, `morning:${date}`, now)) return 0;
-  const listed = (ticker: Ticker) => {
-    const row = rows.find(item => item.ticker === ticker)!;
-    return tradesOn(ticker, date) && (row.status !== 'delisted' || (!!row.relistOn && row.relistOn <= date));
-  };
-  const scheduled = dayItems(seed, date, phaseSeed).filter(item => listed(item.ticker));
+  const out = offMarket(rows, date);
+  const scheduled = dayItems(seed, date, phaseSeed, out);
   const overnight = (await db.prepare(`SELECT id, ticker, effect_bp, apply_at, context_json FROM stock_events
     WHERE applied_at IS NULL AND kind = 'game' AND apply_at <= ?`).bind(kstTimestamp(date, '09:00')).all<{ id: string; ticker: Ticker; effect_bp: number; apply_at: number; context_json: string }>()).results
-    .filter(event => listed(event.ticker));
+    .filter(event => tradesOn(event.ticker, date) && !out.has(event.ticker));
   // Deal the formats out in a shuffled order, so none repeats until all are used.
   const random = seededRandom(`${date}|formats`);
   const formats = FORMATS.map(format => ({ format, order: random() })).sort((a, b) => a.order - b.order).map(item => item.format);
@@ -332,16 +353,21 @@ export async function writeMorningNews(db: D1Database, writers: AiWriters, seed:
 ${batch.map(event => eventLine(event)).join('\n')}`;
 
   const written = new Map<string, Article>();
+  const calls: object[] = [];
   /** One call; keeps every valid article it answered. */
-  const write = async (prompt: string, wanted: readonly MorningEvent[], maxTokens: number) => {
-    const output = await callAi(db, writers, date, SYSTEM_PROMPT, prompt, ARTICLES_SCHEMA, maxTokens) as { items?: { eventId?: unknown; headline?: unknown; body?: unknown }[] } | null;
-    const answered = Array.isArray(output?.items) ? output!.items : [];
+  const write = async (role: string, prompt: string, wanted: readonly MorningEvent[], options: { maxTokens?: number; timeoutMs?: number } = {}) => {
+    const { output, seconds, problem } = await callAi(db, writers, date, SYSTEM_PROMPT, prompt, ARTICLES_SCHEMA, options);
+    const items = (output as { items?: { eventId?: unknown; headline?: unknown; body?: unknown }[] } | null)?.items;
+    const answered = Array.isArray(items) ? items : [];
+    let kept = 0;
     for (const item of answered) {
       const event = wanted.find(candidate => candidate.id === item.eventId);
       // An event answered twice is ambiguous: keep what it had.
       if (!event || answered.filter(other => other.eventId === event.id).length !== 1 || !validArticle(item, [event.ticker])) continue;
       written.set(event.id, { headline: (item.headline as string).trim(), body: (item.body as string).trim() });
+      kept += 1;
     }
+    calls.push({ role, asked: wanted.length, answered: answered.length, kept, seconds, ...(problem ? { problem } : {}) });
   };
   const { provider } = await readAiSettings(db);
   const batches = splitEvents(events, AI_RULES.morning.batches);
@@ -349,18 +375,21 @@ ${batch.map(event => eventLine(event)).join('\n')}`;
   // Even if every call is charged at its estimate, the closing news must still fit today's cap.
   const worst = (batches.length + 1) * Math.max(...batches.map(batch => estimate(reporterPrompt(batch), ARTICLES_SCHEMA, AI_RULES.morning.maxTokens)))
     + estimate('', CLOSE_SCHEMA, AI_RULES.maxTokens);
-  if (worst > AI_RULES.dailyCapMicroUsd) await write(reporterPrompt(events), events, AI_RULES.maxTokens);
+  const { maxTokens, editorTimeoutMs } = AI_RULES.morning;
+  if (worst > AI_RULES.dailyCapMicroUsd) await write('all', reporterPrompt(events), events);
   else {
-    await Promise.all(batches.map(batch => write(reporterPrompt(batch), batch, AI_RULES.morning.maxTokens)));
-    await write(`${heading} 이번에는 편집장이다. 아래는 오늘 실릴 기사 초안 전체다.
+    await Promise.all(batches.map(batch => write('reporter', reporterPrompt(batch), batch, { maxTokens })));
+    await write('editor', `${heading} 이번에는 편집장이다. 아래는 오늘 실릴 기사 초안 전체다.
 - draft가 null인 사건은 기사를 새로 쓴다.
-- 초안 가운데 덜 웃긴 것, 진짜 경제 기사 같거나 사무실 풍경으로 끝난 것, 다른 기사와 소재나 농담이 겹치는 것을 약한 순서대로 열 개 안팎 골라 훨씬 더 웃기게 새로 쓴다.
+- 기자들은 서로의 초안을 못 봤다. 같은 인물, 사물, 상황이 두 기사에 나오면 하나만 남기고 나머지를 새로 쓴다.
+- 덜 웃긴 것, 문장이 꼬여 한 번에 안 읽히는 것, 진짜 경제 기사 같거나 사무실 풍경으로 끝난 것도 새로 쓴다. 모두 합쳐 약한 순서대로 열 개 안팎만 고른다.
 - relatedTo로 이어진 기사를 고칠 때는 이야기가 계속 이어져야 한다. 필요하면 둘 다 고친다.
 - 새로 쓴 기사만 답한다. 그대로 둘 기사는 답에 넣지 않는다.
 
 사건과 초안:
-${events.map(event => eventLine(event, written.get(event.id) ?? null)).join('\n')}`, events, AI_RULES.morning.maxTokens);
+${events.map(event => eventLine(event, written.get(event.id) ?? null)).join('\n')}`, events, { maxTokens, timeoutMs: editorTimeoutMs });
   }
+  await reportRun(db, `morning:${date}`, calls);
   if (!written.size) return 0;
   const createdAt = new Date(now).toISOString();
   const done = events.filter(event => written.has(event.id));
@@ -437,7 +466,9 @@ export async function writeCloseNews(db: D1Database, writers: AiWriters, date: s
 플레이어: ${JSON.stringify([...holders.values()].map(holder => ({ userId: holder.userId, nickname: holder.name,
     holdings: holder.holdings.map(item => ({ company: stockInfo(item.ticker)!.name, shares: item.quantity, profit: goldText(item.value - item.cost) })) })))}
 ${friday ? `이번 주 등락: ${JSON.stringify(weekly.map(item => ({ company: item.name, change: percentText(item.change) })))}` : ''}`;
-  const output = (traded.length ? await callAi(db, writers, date, SYSTEM_PROMPT, prompt, CLOSE_SCHEMA) : null) as {
+  const answer = traded.length ? await callAi(db, writers, date, SYSTEM_PROMPT, prompt, CLOSE_SCHEMA) : null;
+  if (answer) await reportRun(db, `close:${date}`, [{ role: 'close', seconds: answer.seconds, ...(answer.problem ? { problem: answer.problem } : {}) }]);
+  const output = (answer?.output ?? null) as {
     summary?: { headline?: unknown; body?: unknown }; comments?: { userId?: unknown; body?: unknown }[]; weekly?: { headline?: unknown; body?: unknown } | null } | null;
   let finalSummary = summary;
   if (output?.summary && validArticle(output.summary, 'all')) {
