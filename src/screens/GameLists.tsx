@@ -49,7 +49,7 @@ export interface GameRow {
   name: string;
   icon: ArtKey;
   /** A picture of its own instead of a character, with the colour behind it. */
-  image?: { src: string; tint: string };
+  image?: { src: string; tint: string; fullBleed?: boolean };
   chip: ChipKind;
   sub: string;
   right: string;
@@ -275,7 +275,7 @@ const yachtSingleTileText = (isAdmin: boolean) => isAdmin ? "플레이어 리더
 
 const escapeTile = {
   id: "escape", name: switchGameName("escape"), icon: "moon", sub: `시즌 1 · ${chapters.length}편 공개`,
-  image: { src: escapeArt("tile"), tint: "#EEE8FC" },
+  image: { src: escapeArt("tile"), tint: "#EEE8FC", fullBleed: true },
 } as const;
 
 /** The solo games one per line, for the operator's game list. Same order, names and status lines as the tiles. */

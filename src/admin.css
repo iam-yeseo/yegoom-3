@@ -11,6 +11,7 @@
 .admin-row-open { display: flex; flex: 1; min-width: 0; align-items: center; gap: 12px; padding: 2px; border: 0; border-radius: 16px; background: none; color: inherit; font: inherit; text-align: left; }
 button.admin-row-open { cursor: pointer; }
 .admin-row-open .game-row-icon { width: 48px; height: 48px; border-radius: 16px; }
+.admin-row-open .game-row-icon > img.full-bleed { flex: none; width: 56px; height: 56px; }
 .admin-row-side { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 6px; }
 .admin-row-side .pill { min-height: 24px; padding: 3px 9px; font-size: 11px; }
 .admin-row-error { margin: 0 14px 12px; }

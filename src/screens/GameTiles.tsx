@@ -69,7 +69,7 @@ export function TileIcon({ tile }: { tile: Tile }) {
   const fallback = artSrc(tile.icon);
   return <span className="home-icon" style={{ background: tile.market ? stockTint(tile.market === "open") : tile.image?.tint ?? art[tile.icon].tint }}>
     {tile.market ? <StockMark open={tile.market === "open"} />
-      : <img src={tile.image?.src ?? fallback} alt="" loading="lazy" decoding="async"
+      : <img className={tile.image?.fullBleed ? "full-bleed" : undefined} src={tile.image?.src ?? fallback} alt="" loading="lazy" decoding="async"
         onError={event => { if (!event.currentTarget.src.endsWith(fallback)) event.currentTarget.src = fallback; }} />}
   </span>;
 }

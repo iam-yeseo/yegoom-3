@@ -311,7 +311,8 @@ test('ticket outcomes move together below the five numbers only when space runs 
   });
 });
 
-test('game art has a clear inset on all sides, independent of tile size', async ({ browser }) => {
+test('game art is centred at 80%, except for the 104% 방탈출 grid tile', async ({ browser }) => {
+  const escapeArt = '.home-tile > .home-icon > img[src*="/escape/art/tile.webp"]';
   for (const size of [SMALL, PHONE]) await at(browser, size, async page => {
     for (const [path, selector] of [
       ['', '.home-icon'], ['/games', '.game-row-icon, .waiting-icon, .home-icon'],
@@ -320,12 +321,31 @@ test('game art has a clear inset on all sides, independent of tile size', async 
       await open(page, path);
       const icons = page.locator(`:is(${selector}) > img`);
       await expect(icons.first()).toBeVisible();
-      const crowded = await icons.evaluateAll(images => images.filter(img => {
+      if (path === '' || path === '/games') await expect(page.locator(escapeArt)).toHaveCount(1);
+      const mismatches = await icons.evaluateAll((images, escape) => images.filter(img => {
         const art = img.getBoundingClientRect(), tile = img.parentElement!.getBoundingClientRect();
-        const gaps = [art.left - tile.left, art.top - tile.top, tile.right - art.right, tile.bottom - art.bottom];
-        return gaps.some(gap => Math.abs(gap - tile.width * .1) > .5) || getComputedStyle(img).objectFit !== 'contain';
-      }).map(img => img.getAttribute('src')));
-      expect(crowded, path).toEqual([]);
+        const scale = img.matches(escape) ? 1.04 : .8;
+        return Math.abs(art.width - tile.width * scale) > .1 || Math.abs(art.height - tile.height * scale) > .1
+          || Math.abs((art.left - tile.left) - (tile.right - art.right)) > 1
+          || Math.abs((art.top - tile.top) - (tile.bottom - art.bottom)) > 1
+          || getComputedStyle(img).objectFit !== 'contain';
+      }).map(img => img.getAttribute('src')), escapeArt);
+      expect(mismatches, path || '/').toEqual([]);
+    }
+  });
+});
+
+test('home and games grids leave exactly 8px from each icon to the game name', async ({ browser }) => {
+  for (const size of [SMALL, PHONE]) await at(browser, size, async page => {
+    for (const path of ['', '/games']) {
+      await open(page, path);
+      const tiles = page.locator('.home-grid .home-tile');
+      await expect(tiles.first()).toBeVisible();
+      const gaps = await tiles.evaluateAll(nodes => nodes.map(tile => {
+        const icon = tile.querySelector(':scope > .home-icon')!, name = tile.querySelector(':scope > strong')!;
+        return { name: name.textContent, gap: name.getBoundingClientRect().top - icon.getBoundingClientRect().bottom };
+      }));
+      for (const { name, gap } of gaps) expect(gap, `${path || '/'} ${name}`).toBe(8);
     }
   });
 });
