@@ -1,3 +1,4 @@
+import { SettingRow } from "../components/SettingSheet";
 import { SoundIcon } from "../components/SoundIcon";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SANTA_RULES, santaHalf, santaPhase } from "../../shared/balance";
@@ -12,7 +13,8 @@ import { anim, reduced } from "../motion";
 import { SantaController, type SantaMode } from "../santa/controller";
 import { previewSantaEngine } from "../santa/preview";
 import { STAGE } from "../santa/render";
-import { createSantaSound, type SantaSound } from "../santa/sound";
+import { useGameMusic, type GameSound } from "../audio/game-music";
+import { createSantaSound, SANTA_MUSIC, SANTA_SOUND, type SantaSound } from "../santa/sound";
 import { santaOpensAt, useSantaPhase } from "../santa/summary";
 import { ChristmasRecap } from "../santa/Recap";
 import "../santa/santa.css";
@@ -73,6 +75,7 @@ export function Santa({ user, onBack, demo = false, transact, onSummary, onPrevi
   const [starting, setStarting] = useState(false);
   /** The run being played right now, held only in memory. */
   const [playing, setPlaying] = useState<{ run: SantaRun; course: SantaHouse[] } | null>(null);
+  const sound = useGameMusic(SANTA_SOUND, SANTA_MUSIC);
   const [result, setResult] = useState<Result | null>(null);
   const [syncError, setSyncError] = useState("");
   const [visible, setVisible] = useState(!document.hidden);
@@ -181,7 +184,11 @@ export function Santa({ user, onBack, demo = false, transact, onSummary, onPrevi
         : state.recap ? <ChristmasRecap recap={state.recap} name={name(user.username, user.displayName)} />
         : <div className="card tab-card santa-wait" role="status">{loadError || "마지막 배달을 정리하고 있어요…"}
           {(loadError || santaPhase(state.serverNow) === "recap") && <button type="button" className="small-button" onClick={() => void load()}>다시 불러오기</button>}
-        </div>}</div>
+        </div>}
+        <section className="card setting-list">
+          <SettingRow label="소리" value={sound.muted ? "꺼짐" : "켜짐"} onClick={sound.toggle} />
+        </section>
+      </div>
     </section>;
   }
   const settling = phase === "settling";
@@ -204,7 +211,7 @@ export function Santa({ user, onBack, demo = false, transact, onSummary, onPrevi
     } : undefined}
     starting={starting} onStart={() => void start()} onReload={() => void load()}
     onResend={syncError && pending.current ? () => pending.current && void send(pending.current) : undefined}
-    error={loadError} syncError={syncError} me={user.username} unit="곳" hideBar={!!playing}
+    error={loadError} syncError={syncError} me={user.username} unit="곳" hideBar={!!playing} sound={sound}
     records={state ? state.open ? state.today.map(entry => ({ username: entry.username, when: santaHalf(entry.slot), value: entry.hits })) : undefined : loadError ? undefined : null}
     guide={<><ol className="rule-list">
       <li>[산타 출발!]을 누르면 화면 전체에서 썰매가 집 {houses}곳 위를 차례로 날아가요.</li>
@@ -214,7 +221,7 @@ export function Santa({ user, onBack, demo = false, transact, onSummary, onPrevi
       <li>집마다 선물은 한 번만 던질 수 있어요. 뒤로 갈수록 썰매가 조금씩 빨라져요.</li>
     </ol>
     <p className="rule-text">연습 모드는 없어요. 한국 시간 오전(0~12시)과 오후(12~24시)에 한 번씩 배달할 수 있어요. 출발하면 그 시간의 기회를 쓴 거예요. 10곳을 다 돌면 한 번에 기록돼요. 굴뚝에 들어간 선물 1개마다 {hitScore}점, {houses}곳 모두 성공하면 보너스 {perfectBonus}점을 받고 랭킹 점수에 들어가요. 성공 수와 상관없이 끝까지 배달하면 {clearGold}G를 받아요. <strong>중간에 나가면 그 배달은 미완료로 끝나고</strong> 점수·골드를 받지 못해요. 다른 앱을 잠깐 봤다 오는 건 괜찮아요(그 집부터 다시 출발해요). 늦게 출발했다면 시간이 끝난 뒤 {graceMs / 60_000}분 안에 마치면 돼요. 밤 11시 50분 이후 기록은 점수에 들어가지 않아요. 이벤트는 12월 25일까지예요.</p></>}>
-    {playing && <SantaPlay key={playing.run.id} course={playing.course}
+    {playing && <SantaPlay key={playing.run.id} course={playing.course} sound={sound}
       onFinish={(releases, hits) => finished(playing.run.id, releases, hits)} onQuit={quit} />}
     {result && <ResultDialog title={result.hits === houses ? "완벽한 배달!" : `${result.hits}곳 배달 성공!`}
       art={result.hits >= houses / 2 ? "/santa/result.webp" : "/santa/oops.webp"}
@@ -229,10 +236,10 @@ export function Santa({ user, onBack, demo = false, transact, onSummary, onPrevi
 
 /** The full-screen run: the sky, a progress bar on top and the throw button below.
  * Outcomes stay on the device until the last house; then the whole run is handed over. */
-function SantaPlay({ course, onFinish, onQuit }: { course: SantaHouse[]; onFinish: (releases: number[], hits: number) => void; onQuit: () => void }) {
+function SantaPlay({ course, sound, onFinish, onQuit }: { course: SantaHouse[]; sound: GameSound; onFinish: (releases: number[], hits: number) => void; onQuit: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const controller = useRef<SantaController | null>(null);
-  const sound = useRef<SantaSound | null>(null);
+  const effectsRef = useRef<SantaSound | null>(null);
   const callout = useRef<HTMLDivElement>(null);
   const releases = useRef<number[]>([]);
   const marksRef = useRef<(boolean | null)[]>([]);
@@ -242,14 +249,13 @@ function SantaPlay({ course, onFinish, onQuit }: { course: SantaHouse[]; onFinis
   const [throwable, setThrowable] = useState(false);
   const [marks, setMarks] = useState<(boolean | null)[]>([]);
   const [last, setLast] = useState<{ index: number; result: DropResult } | null>(null);
-  const [muted, setMuted] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
   const confirmingRef = useRef(confirming); confirmingRef.current = confirming;
 
   useEffect(() => {
-    const effects = createSantaSound();
-    sound.current = effects; setMuted(effects.muted);
+    const effects = createSantaSound(sound.muted);
+    effectsRef.current = effects; effects.activate();
     let runtime: SantaController;
     try {
       runtime = new SantaController(canvas.current!, effects, {
@@ -268,7 +274,11 @@ function SantaPlay({ course, onFinish, onQuit }: { course: SantaHouse[]; onFinis
           finishRef.current(Array.from({ length: houses }, (_, i) => releases.current[i] ?? -1), hits);
         },
       });
-    } catch (failure) { setError(failure instanceof Error ? failure.message : "하늘을 표시하지 못했어요."); return; }
+    } catch (failure) {
+      effects.dispose(); effectsRef.current = null;
+      setError(failure instanceof Error ? failure.message : "하늘을 표시하지 못했어요.");
+      return;
+    }
     controller.current = runtime;
     runtime.run(course, 0);
     // Another app for a moment: freeze, then start that house over.
@@ -280,20 +290,20 @@ function SantaPlay({ course, onFinish, onQuit }: { course: SantaHouse[]; onFinis
       runtime.throwGift(event.timeStamp);
     };
     window.addEventListener("keydown", key);
-    return () => { runtime.destroy(); effects.dispose(); controller.current = null; document.removeEventListener("visibilitychange", visibility); window.removeEventListener("keydown", key); };
+    return () => { runtime.destroy(); effects.dispose(); effectsRef.current = null; controller.current = null; document.removeEventListener("visibilitychange", visibility); window.removeEventListener("keydown", key); };
   }, [course]);
   function askQuit() {
     if (controller.current?.current === "done") { onQuit(); return; }
     controller.current?.pause(); setConfirming(true);
   }
   function stay() { setConfirming(false); controller.current?.resume(); }
-  function toggleSound() { const next = !muted; sound.current?.setMuted(next); setMuted(next); }
+  useEffect(() => { effectsRef.current?.setMuted(sound.muted); }, [sound.muted]);
   const copy = last ? dropCopy(last.index, last.result) : null;
   const running = mode === "countdown" || mode === "flying" || mode === "waiting";
   return <PlayShell label="산타 선물 배달" theme={{ background: "linear-gradient(180deg, #1c2150 0%, #3c3772 60%, #6b5c9a 100%)" }} onClose={askQuit}
     top={<PlayProgress marks={marks} total={houses} current={running ? index : null} label="배달한 집" />}
-    right={<button type="button" className="play-icon-button" aria-pressed={!muted} aria-label={muted ? "소리 켜기" : "소리 끄기"} onClick={toggleSound}>
-      <SoundIcon muted={muted} />
+    right={<button type="button" className="play-icon-button" aria-pressed={!sound.muted} aria-label={sound.muted ? "소리 켜기" : "소리 끄기"} onClick={sound.toggle}>
+      <SoundIcon muted={sound.muted} />
     </button>}
     stage={{ width: STAGE.width, height: STAGE.height, content: <>
       <canvas ref={canvas} width={STAGE.width} height={STAGE.height} role="img" className="santa-canvas"

@@ -588,7 +588,7 @@ details:not(.ticket-day) > summary::after {
 .login-page {
   display: flex;
   flex-direction: column;
-  min-height: 100dvh;
+  min-height: calc(100dvh - env(safe-area-inset-bottom));
   padding: calc(clamp(28px, 12.5vh, 105px) + env(safe-area-inset-top) / 2) 24px calc(24px + env(safe-area-inset-bottom));
   background: linear-gradient(180deg, #e8dffc 0, var(--cream) 400px) no-repeat, var(--cream);
 }

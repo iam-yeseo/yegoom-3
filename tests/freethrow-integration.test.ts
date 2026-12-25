@@ -230,7 +230,7 @@ describe('free-throw official sets', () => {
     const set = await start();
     const shots = [
       { ...MAKE, t: 15_000, made: true, kind: 'swish' },
-      { ...MAKE, aim: -64, t: 19_000 },
+      { ...MAKE, aim: -27, t: 19_000 },
       { ...MAKE, t: 25_500 },
       { ...MAKE, t: 29_600 },
     ];
@@ -261,6 +261,15 @@ describe('free-throw official sets', () => {
     expect(saved.set).toMatchObject({ engine: 2, made: 1, points: 0.5, gold: 5 });
     expect((await finish('min', set.id, shots)).replayed).toBe(true);
     expect((await ledger(set.id)).map(row => row.reason)).toEqual(['자유투 대결 골', '자유투 대결 골']);
+  });
+
+  it('finishes a set opened before throws leaned further with the lean it was thrown with', async () => {
+    const set = await start();
+    await db.prepare('UPDATE freethrow_sets SET engine = 3 WHERE id = ?').bind(set.id).run();
+    const saved = await finish('min', set.id, [{ ...MAKE, aim: -64, t: 19_000 }, { ...MAKE, aim: -27, t: 20_000 }]);
+    expect(saved.set).toMatchObject({ engine: 3, made: 1, gold: 5 });
+    expect(saved.set.shots.map(shot => shot.made)).toEqual([true, false]);
+    expect((await ledger(set.id)).map(row => row.reason)).toEqual(['자유투 익스트림 골', '자유투 익스트림 골']);
   });
 
   it('closes sets recorded with an unknown engine instead of re-simulating them differently', async () => {

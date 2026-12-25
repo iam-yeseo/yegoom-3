@@ -340,6 +340,10 @@ sh scripts/prepare-mystery-s3.sh ../generated_images/mystery-s3
 
 `public/chat/`의 반응 이모지 여섯 개는 ElevenLabs로 한 번에 직접 생성해 `scripts/prepare-chat-art.py`로 나누고 WebP로 변환했다. [프롬프트와 생성 기록](chat-image-prompts.md)을 함께 남겼다.
 
+## 기상시간·퇴근시간·행운점수 (2026-12-25)
+
+`public/prediction/`의 아이콘 세 개는 ElevenLabs로 한 번에 직접 생성해 `scripts/prepare-prediction-art.py`로 나누고 WebP로 변환했다. [프롬프트와 생성 기록](prediction-image-prompts.md)을 함께 남겼다.
+
 ## 벼락퀴즈대회 (2026-12-24)
 
 `public/quiz/`의 벼락 마스코트 네 장면은 ElevenLabs로 한 번에 직접 생성해 나누고 WebP로 변환했다. 목록 아이콘 `tile.webp`는 버저를 누르는 장면을 줄인 것이다. [프롬프트와 생성 기록](quiz-image-prompts.md)을 함께 남겼다.

@@ -3,7 +3,7 @@ import { ARCADE_RULES } from "../../shared/balance";
 import { CURLING_ZONES, inHouse, sheetPoints, stonePoints, type StoneInput, type StonePosition, type ThrowResult } from "../../shared/curling-physics";
 import { ArcadeScreen, type ArcadeCopy, type ArcadePlayProps, type ArcadeScreenProps } from "../arcade/screen";
 import { createArcadeSound, type ArcadeSound } from "../arcade/sound";
-import { CURLING_CLIPS } from "../curling/sound";
+import { CURLING_CLIPS, CURLING_MUSIC, CURLING_SOUND } from "../curling/sound";
 import { PlayProgress, PlayShell, QuitDialog } from "../components/PlayShell";
 import { CurlingController, type SheetMode } from "../curling/controller";
 import { STAGE } from "../curling/render";
@@ -57,7 +57,7 @@ const COPY: ArcadeCopy = {
 };
 
 export function Curling(props: ArcadeScreenProps) {
-  return <ArcadeScreen game="curling" copy={COPY} {...props} play={play => <CurlingPlay key={`${play.mode}:${play.slot}`} {...play} />} />;
+  return <ArcadeScreen game="curling" copy={COPY} music={[CURLING_SOUND, CURLING_MUSIC]} {...props} play={play => <CurlingPlay key={`${play.mode}:${play.slot}`} {...play} />} />;
 }
 
 /** What the stone just thrown is worth where it stopped (it is the newest one left on the sheet). */
@@ -69,10 +69,10 @@ function lastPoints(result: ThrowResult, sheet: readonly StonePosition[]): numbe
 
 /** The full-screen sheet. An official end's throws stay on the device until
  * the last stone stops; then the whole end is handed over. */
-function CurlingPlay({ mode, onFinish, onQuit }: ArcadePlayProps) {
+function CurlingPlay({ mode, onFinish, onQuit, sound }: ArcadePlayProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const controller = useRef<CurlingController | null>(null);
-  const sound = useRef<ArcadeSound | null>(null);
+  const effectsRef = useRef<ArcadeSound | null>(null);
   const callout = useRef<HTMLDivElement>(null);
   const inputs = useRef<StoneInput[]>([]);
   const finishRef = useRef(onFinish); finishRef.current = onFinish;
@@ -85,14 +85,13 @@ function CurlingPlay({ mode, onFinish, onQuit }: ArcadePlayProps) {
   const [lastInput, setLastInput] = useState<StoneInput | null>(null);
   const [hint, setHint] = useState("");
   const [sweeping, setSweeping] = useState(false);
-  const [muted, setMuted] = useState(false);
   const [visible, setVisible] = useState(!document.hidden);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const effects = createArcadeSound("yegoom3:curling:muted", CURLING_CLIPS);
-    sound.current = effects; setMuted(effects.muted);
+    const effects = createArcadeSound(sound.muted, CURLING_CLIPS);
+    effectsRef.current = effects; effects.activate();
     let runtime: CurlingController;
     try {
       runtime = new CurlingController(canvas.current!, effects, {
@@ -110,12 +109,15 @@ function CurlingPlay({ mode, onFinish, onQuit }: ArcadePlayProps) {
           if (official && inputs.current.length === tries) finishRef.current(inputs.current.slice(0, tries), left.filter(inHouse).length, sheetPoints(left));
         },
       }, tries);
-    } catch (failure) { setError(failure instanceof Error ? failure.message : "시트를 표시하지 못했어요."); return; }
+    } catch (failure) {
+      effects.dispose(); effectsRef.current = null;
+      setError(failure instanceof Error ? failure.message : "시트를 표시하지 못했어요.");
+      return;
+    }
     controller.current = runtime;
-    const warmUp = window.setTimeout(() => effects.prepare(), 120);
     const visibility = () => setVisible(!document.hidden);
     document.addEventListener("visibilitychange", visibility);
-    return () => { clearTimeout(warmUp); runtime.destroy(); effects.dispose(); controller.current = null; document.removeEventListener("visibilitychange", visibility); };
+    return () => { runtime.destroy(); effects.dispose(); effectsRef.current = null; controller.current = null; document.removeEventListener("visibilitychange", visibility); };
   }, [official]);
   const over = thrown >= tries;
   const throwable = visible && !confirming && !over;
@@ -129,7 +131,7 @@ function CurlingPlay({ mode, onFinish, onQuit }: ArcadePlayProps) {
     inputs.current = []; setSheet([]); setThrown(0); setLast(null); setLastInput(null); setHint("");
     controller.current?.reset();
   }
-  function toggleSound() { const next = !muted; sound.current?.setMuted(next); setMuted(next); }
+  useEffect(() => { effectsRef.current?.setMuted(sound.muted); }, [sound.muted]);
   const nudge = (step: number) => controller.current?.setAim(aim + step);
   const copy = last ? stoneCopy(last, lastPoints(last, sheet)) : null;
   const housed = sheet.filter(inHouse).length, total = sheetPoints(sheet);
@@ -139,7 +141,7 @@ function CurlingPlay({ mode, onFinish, onQuit }: ArcadePlayProps) {
   return <PlayShell label={official ? "컬링 공식 도전" : "컬링 연습"} theme={{ background: "#dcecf4", text: "#3a3340", tone: "light" }} onClose={askQuit}
     top={official ? <PlayProgress marks={marks} total={tries} current={over ? null : thrown} label="민 스톤" />
       : <div className="arcade-practice-stats" aria-label="연습 기록"><strong>연습</strong><span>스톤 <b>{Math.min(thrown + 1, tries)}/{tries}</b></span><span>지금 <b>{total}점</b></span></div>}
-    right={<button type="button" className="play-icon-button" aria-pressed={!muted} aria-label={muted ? "소리 켜기" : "소리 끄기"} onClick={toggleSound}><SoundIcon muted={muted} /></button>}
+    right={<button type="button" className="play-icon-button" aria-pressed={!sound.muted} aria-label={sound.muted ? "소리 켜기" : "소리 끄기"} onClick={sound.toggle}><SoundIcon muted={sound.muted} /></button>}
     stage={{ width: STAGE.width, height: STAGE.height, content: <div className="arcade-stage" data-mode={sheetMode} data-sweeping={sweeping || undefined}>
       <canvas ref={canvas} width={STAGE.width} height={STAGE.height} role="img"
         aria-label="위에서 내려다본 컬링 시트. 얼음을 눌러 방향을 정하고, 아래의 스톤을 위로 쓸어 올리며 놓으면 하우스를 향해 미끄러져요." />

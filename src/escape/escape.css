@@ -29,7 +29,7 @@ html:has(.eg) { overflow: hidden; scrollbar-gutter: auto; }
 }
 /* Scrolling lives inside the portal, so pin the bar to its own column. */
 .eg-front .game-toolbar-slot { position: sticky; top: 0; }
-.eg-front .game-toolbar { position: absolute; background: var(--cream); }
+.eg-front .game-toolbar { position: absolute; max-width: none; background: var(--cream); }
 .eg-front .app-shell { display: flex; flex-direction: column; min-height: 100%; }
 .eg-front .screen-body { flex: 1 0 auto; display: flex; flex-direction: column; gap: 12px; text-align: left; padding-bottom: 28px; }
 .eg-cover { flex: none; width: 100%; aspect-ratio: 358 / 232; background: #29244d; }
@@ -39,6 +39,18 @@ html:has(.eg) { overflow: hidden; scrollbar-gutter: auto; }
 .eg-cover-info > .eg-error { margin-top: 14px; }
 /* The page scrolls inside the portal, so its button sticks to the bottom of this page rather than of the window. */
 .eg-front .bottom-bar { position: sticky; flex: none; width: 100%; animation: none; }
+/* On a phone only what lies between the bars scrolls. Bars inside the scroller would be pulled
+   along when an iPhone stretches the page past its end; everywhere else in the app they stand still. */
+@media (max-width: 599px), (orientation: landscape) and (max-height: 580px) {
+  .eg-front { overflow: hidden; }
+  /* The room for the home indicator is in the bar already, or at the end of the page without one. */
+  .eg-front .app-shell { height: 100%; min-height: 0; padding-bottom: 0; }
+  .eg-front .screen-body { flex: 1 1 0; min-height: 0; padding-bottom: calc(28px + env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior-y: contain; }
+  .eg-front .screen-body > * { flex: none; }
+  .eg-front .bottom-bar { position: relative; bottom: 0; }
+  /* The page runs on behind the bar's round corners. */
+  .eg-front .screen-body:has(+ .bottom-bar) { margin-bottom: -28px; padding-bottom: 44px; }
+}
 .eg-guide { display: grid; gap: 18px; text-align: left; }
 .eg-guide div { display: flex; align-items: center; gap: 14px; }
 .eg-guide p { color: var(--muted); font-size: 14px; line-height: 1.6; word-break: keep-all; }
@@ -52,14 +64,14 @@ html:has(.eg) { overflow: hidden; scrollbar-gutter: auto; }
   .eg-cover-info { padding: 16px 14px; }
 }
 @media (orientation: landscape) and (max-height: 580px) {
-  .eg-front .app-shell { max-width: 760px; min-height: 100dvh; margin: 0 auto; border-radius: 0; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+  .eg-front .app-shell { max-width: 760px; margin: 0 auto; border-radius: 0; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
   /* The wider column leaves the arcade's name no room beside it. */
   .eg-front > .desktop-brand { display: none; }
   .eg-front .game-toolbar-slot { --bar-top: 4px; height: 52px; }
   .eg-ticket { display: grid; grid-template-columns: 45% 1fr; }
   .eg-cover { aspect-ratio: auto; min-height: min(64dvh, 250px); max-height: none; }
   .eg-cover-info { align-self: center; }
-  .eg-front .bottom-bar { bottom: 0; padding-block: 10px 12px; border-radius: 24px 24px 0 0; }
+  .eg-front .bottom-bar { bottom: 0; padding-block: 10px max(12px, env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; }
   .eg-front .bottom-bar::after { content: none; }
 }
 

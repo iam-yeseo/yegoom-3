@@ -1,6 +1,6 @@
-// Background music for a game: one looping clip that fades in when the player
-// first makes a sound, fades out when the sound is switched off or the game
-// closes, and goes quiet while the page is hidden. The track itself lives in
+// Background music for a game: one looping clip that fades in as the game's
+// page opens, fades out when the sound is switched off or the page is left,
+// and goes quiet while the page is hidden. The track itself lives in
 // the game's ClipSet under `name` (docs/sound-sources.md).
 import type { Clips } from "./clips";
 
@@ -34,7 +34,8 @@ export function createMusic(clips: Clips, name = "music") {
       if (wanted || !clips.has(name)) return;
       wanted = true; ctx = ac;
       const id = ++request;
-      // The first touch may come before the file is decoded: start once it is ready.
+      clips.load(ac, [name]);
+      // The page opens before the file is decoded: start once it is ready.
       void clips.ready(name).then(() => {
         if (id !== request || playing) return;
         const loop = clips.loop(ac, destination, name);

@@ -54,8 +54,12 @@ const LAUNCH_COS = 0.615661475;
 const LAUNCH_SIN = 0.788010754;
 /** Swipe power 0–100 maps linearly onto this release speed range (m/s). */
 export const SPEED = { min: 6.4, max: 8.0 } as const;
-/** Full aim (±100) tilts the throw sideways by this ratio (≈ ±6°). */
-export const AIM_RATIO = 0.105;
+/** Full aim (±100) tilts the throw sideways by this ratio (≈ ±14°): the ball passes the hoop
+ * 1.05 m to the side, which is the edge of the picture, so it visibly goes where it was thrown. */
+export const AIM_RATIO = 0.25;
+/** Engines 2 and 3 leaned by ≈ 6° at most. A set started with them is finished with them. */
+const NARROW_AIM_RATIO = 0.105;
+const aimRatio = (engine: number) => engine <= 3 ? NARROW_AIM_RATIO : AIM_RATIO;
 const STEP = 1 / 240;
 const STEPS_PER_FRAME = 4;
 export const FRAME_DT = STEP * STEPS_PER_FRAME;
@@ -79,7 +83,7 @@ export interface HoopMotion {
 }
 
 // Turning points [ms since the first grab, metres right of centre]. Even at
-// 40 cm the hoop is inside the ±44 cm reachable at the free-throw line.
+// 40 cm the hoop is well inside the ±1.05 m reachable at the free-throw line.
 const STILL = { x: COURT.rim.x, vx: 0, stage: 0 } as const;
 const TRACK = [
   [5_000, 0], [6_400, 0.16], [9_200, -0.16], [12_000, 0.16],
@@ -141,14 +145,14 @@ export function cleanShots(value: unknown): FreeThrowShotInput[] | string {
 /** Replay using the set's original slot, even during the next slot's grace period. */
 export function replayShots(shots: FreeThrowShotInput[], slot: number, engine: number): FreeThrowShotRecord[] {
   return shots.map((shot, index) => {
-    const result = simulateShot(shot, engine === FREETHROW_RULES.fixedEngine ? 0 : shot.t, slot);
+    const result = simulateShot(shot, engine === FREETHROW_RULES.fixedEngine ? 0 : shot.t, slot, aimRatio(engine));
     return { index, power: shot.power, aim: shot.aim, made: result.made, kind: result.kind };
   });
 }
 
-export function launchVelocity(input: ShotInput): ShotFrame {
+export function launchVelocity(input: ShotInput, ratio: number = AIM_RATIO): ShotFrame {
   const speed = SPEED.min + (SPEED.max - SPEED.min) * input.power / 100;
-  const side = AIM_RATIO * input.aim / 100;
+  const side = ratio * input.aim / 100;
   const flat = speed * LAUNCH_COS;
   const norm = Math.sqrt(1 + side * side);
   return { x: flat * side / norm, y: speed * LAUNCH_SIN, z: flat / norm };
@@ -156,14 +160,14 @@ export function launchVelocity(input: ShotInput): ShotFrame {
 
 /** elapsedMs is the release time, measured from the first grab. With the
  * default zero, the full five-second simulation stays on the original court. */
-export function simulateShot(raw: ShotInput, elapsedMs = 0, slot = 0): ShotResult {
+export function simulateShot(raw: ShotInput, elapsedMs = 0, slot = 0, ratio: number = AIM_RATIO): ShotResult {
   const input = clampShot(raw);
   const { ballRadius: r, gravity: g, rim, board, net } = COURT;
   const reach = r + rim.tube;
   const frontEdge = rim.z - rim.radius - reach;
   const boardBottom = board.bottom - r * 0.5;
   const p: ShotFrame = { ...COURT.release };
-  const v = launchVelocity(input);
+  const v = launchVelocity(input, ratio);
   const frames: ShotFrame[] = [{ x: p.x, y: p.y, z: p.z }];
   const events: ShotEvent[] = [];
   let rimHits = 0, boardHits = 0, touchingRim = false, touchingBoard = false;

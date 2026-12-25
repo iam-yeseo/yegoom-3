@@ -71,3 +71,21 @@ test('the tab header stays over content and respects the desktop column', async 
     expect((await bar.boundingBox())!.y).toBe((await page.locator('.app-shell').boundingBox())!.y);
   }
 });
+
+test('a screen shorter than the phone does not scroll by the room of the home indicator', async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 34 } });
+  for (const path of ['attendance', 'shop/slot', 'play/freethrow', 'play/catchmind/gallery']) {
+    await page.goto(`/#/preview/${path}`);
+    await expect(page.locator('.game-toolbar h1')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight), path).toBe(0);
+  }
+  // Every start button stands at the same height over it, the escape room's too.
+  const button = () => page.locator('.bottom-bar-actions').evaluate(node => innerHeight - node.getBoundingClientRect().bottom);
+  await page.goto('/#/preview/play/freethrow');
+  await expect.poll(button).toBe(34);
+  await page.goto('/#/preview/play/escape');
+  await expect(page.locator('.eg-front .bottom-bar-actions')).toBeVisible();
+  await expect.poll(button).toBe(34);
+});

@@ -112,7 +112,7 @@ test('a guest signs the book, pays once per hint, resumes, finishes on a phone a
   await escape(page, '하린', (await state(page, guestApi)).run!.seed);
   await clean();
   const final = await state(page, guestApi);
-  expect(final.top.filter(row => row.mine)).toEqual([{ mine: true, name: '달밤손님', ms: final.run!.finished! - final.run!.started + HINT_MS, hints: 1 }]);
+  expect(final.top.filter(row => row.mine)).toEqual([{ mine: true, name: '달밤손님', ms: final.run!.played + HINT_MS, hints: 1 }]);
   expect(final.names).toEqual(guestCast);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 

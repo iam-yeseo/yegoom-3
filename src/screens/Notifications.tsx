@@ -6,22 +6,22 @@ import { api } from "../api";
 import { useServerOffset } from "../clock";
 import { formatAgo, formatDay } from "../format";
 import { previewNotifications } from "../notifications-preview";
+import { PREDICTION_ART } from "../prediction-art";
 import { SHOP_ART } from "../shop-art";
 import { StockMark } from "./GameLists";
 import { ExpandButton, useExpanded } from "./GameTiles";
 import { NOTICES_PATH } from "./notices-path";
 import "../notifications.css";
 
-const GAME_ART: Record<string, ArtKey> = { wake: "moon", offwork: "manta", luck: "monkey", catchmind: "bread" };
+const GAME_ART: Record<string, ArtKey> = { catchmind: "bread" };
+const PICTURES: Record<string, { src: string; tint: string }> = { ...PREDICTION_ART, lotto: SHOP_ART.lotto, speetto: SHOP_ART.speetto };
 const TILES: Record<string, string> = { bingo: "/bingo/tile.webp", "bingo-lead": "/bingo/tile.webp", toilet: "/toilet/tile.webp", yacht: "/yacht/tile.webp", vault: "/vault/tile.webp", quiz: "/quiz/tile.webp" };
 /** What it is about, as a small round picture. */
 function RowIcon({ payload }: { payload: NotificationPayload }) {
-  if (payload.kind === "lotto" || payload.kind === "speetto") {
-    const { src, tint } = SHOP_ART[payload.kind];
-    return <span className="notification-icon shop" style={{ background: tint }} aria-hidden="true"><img src={src} alt="" /></span>;
-  }
+  const about = "game" in payload ? payload.game : payload.kind, picture = PICTURES[about];
+  if (picture) return <span className="notification-icon picture" style={{ background: picture.tint }} aria-hidden="true"><img src={picture.src} alt="" /></span>;
   if (payload.kind === "stock") return <span className="notification-icon stock" aria-hidden="true"><StockMark open /></span>;
-  const tile = TILES["game" in payload ? payload.game : payload.kind];
+  const tile = TILES[about];
   if (tile) return <span className="notification-icon tile" aria-hidden="true"><img src={tile} alt="" /></span>;
   const key: ArtKey = "game" in payload ? GAME_ART[payload.game] ?? "axolotl" : payload.kind === "achievement" ? "bunny" : payload.kind === "rank" ? "cat" : payload.kind === "admin" ? "drop" : "axolotl";
   return <span className="notification-icon" style={{ background: art[key].tint }} aria-hidden="true"><img src={artSrc(key)} alt="" /></span>;

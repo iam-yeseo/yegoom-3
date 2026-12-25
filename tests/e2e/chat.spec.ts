@@ -39,6 +39,73 @@ test.describe('without a server', () => {
     await expect(page.locator('.home')).toBeVisible();
   });
 
+  // The home indicator's room (34px) used to make the page longer than the screen, on iPhones only.
+  test('on a phone with a home indicator nothing but the conversation can be dragged', async ({ browser }) => {
+    // Low enough for the conversation to be longer than the room.
+    const context = await browser.newContext({ viewport: { width: 390, height: 620 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
+    const page = await context.newPage(), finger = await context.newCDPSession(page);
+    await finger.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 34 } });
+    await page.goto(`${ORIGIN}/#/preview/chat`);
+    await expect.poll(() => atEnd(page)).toBe(true);
+    const drag = async (from: number, by: number) => {
+      const at = (y: number) => [{ x: 195, y }];
+      await finger.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(from) });
+      for (let step = 1; step <= 8; step++) await finger.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(from + by * step / 8) });
+      await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    /** How far the page has been at most, and where the two ends of the room are now. */
+    const ends = () => page.evaluate(() => {
+      const place = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      return { moved: Number(document.documentElement.dataset.moved), bar: Math.round(place('.chat .game-toolbar').top), field: Math.round(place('.chat-input').bottom) };
+    });
+    await page.evaluate(() => {
+      const { dataset } = document.documentElement;
+      dataset.moved = '0';
+      addEventListener('scroll', () => { dataset.moved = String(Math.max(Number(dataset.moved), scrollY)); });
+    });
+    for (const [from, by] of [[30, 200], [576, -300], [564, 40], [400, -300]] as const) await drag(from, by);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBe(0);
+    expect(await ends()).toEqual({ moved: 0, bar: 0, field: 620 });
+    const list = page.locator('.chat-list'), before = await list.evaluate(node => node.scrollTop);
+    await drag(200, 200);
+    await expect.poll(() => list.evaluate(node => node.scrollTop)).toBeLessThan(before);
+    // A banner above takes from the conversation: the field stays where it is.
+    await context.setOffline(true);
+    const banner = page.locator('.connection-banner');
+    await expect(banner).toBeVisible();
+    const { height } = (await banner.boundingBox())!;
+    expect(await ends()).toEqual({ moved: 0, bar: Math.round(height), field: 620 });
+    await context.close();
+  });
+
+  test('rotating a phone lets a wrapped draft scroll without another keystroke', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
+    const page = await context.newPage(), finger = await context.newCDPSession(page);
+    await page.goto(`${ORIGIN}/#/preview/chat`);
+    await expect(page.locator('.chat-photo')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const draft = field(page);
+    await draft.fill('한글'.repeat(52));
+    await draft.blur();
+    const overflow = () => draft.evaluate(node => node.scrollHeight - node.clientHeight);
+    await expect.poll(overflow).toBe(0);
+    await expect(draft).toHaveCSS('touch-action', 'pinch-zoom');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(overflow).toBeGreaterThan(0);
+    await expect(draft).toHaveCSS('touch-action', /pan-y/);
+    await draft.evaluate(node => { node.scrollTop = 0; });
+    const box = (await draft.boundingBox())!;
+    const point = (dy: number) => [{ x: box.x + 40, y: box.y + box.height - 10 - dy }];
+    await finger.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(0) });
+    for (let step = 1; step <= 5; step++) await finger.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(step * 18) });
+    await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(() => draft.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect.poll(overflow).toBe(0);
+    await expect(draft).toHaveCSS('touch-action', 'pinch-zoom');
+    await context.close();
+  });
+
   // An iPhone lays its keyboard over the page and pushes the page up: by scrolling
   // it, by moving the view over it, or while innerHeight leaves the keyboard out too.
   for (const pushed of ['scrolled', 'moved', 'scrolled with a smaller innerHeight'] as const) {
@@ -90,6 +157,9 @@ test.describe('without a server', () => {
       }
       await keyboard(0);
       await expect.poll(seen).toEqual({ title, input: 844 });
+      // Some leave the view pushed up a little after the keyboard has gone.
+      await page.evaluate(() => { Object.assign(window.visualViewport!, { offsetTop: 24 }); window.visualViewport!.dispatchEvent(new Event('scroll')); });
+      await expect.poll(seen).toEqual({ title, input: 844 });
       await context.close();
     });
   }
@@ -130,6 +200,72 @@ test.describe('without a server', () => {
     await context.close();
   });
 
+  test('a second finger or a long press cancels swipe to reply', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
+    const page = await context.newPage();
+    await page.goto(`${ORIGIN}/#/preview/chat`);
+    const photo = page.locator('.chat-photo');
+    await photo.scrollIntoViewIfNeeded();
+    const box = (await photo.boundingBox())!, point = (by: number, id = 1) => ({ x: box.x + box.width - 22 - by, y: box.y + 22, id });
+    const touch = await context.newCDPSession(page);
+    const pull = async () => {
+      for (const by of [32, 82]) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point(by)] });
+    };
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point(0)] });
+    await pull();
+    await expect(page.locator('.chat-line[data-armed]')).toHaveCount(1);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point(82), point(20, 2)] });
+    await expect(page.locator('.chat-line[data-pulling]')).toHaveCount(0);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(page.locator('.chat-replying')).toHaveCount(0);
+    await expect(menu(page)).toHaveCount(0);
+
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point(0)] });
+    await expect(menu(page)).toBeVisible();
+    await pull();
+    await expect(page.locator('.chat-line[data-pulling]')).toHaveCount(0);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(menu(page)).toBeVisible();
+    await expect(page.locator('.chat-replying')).toHaveCount(0);
+    await context.close();
+  });
+
+  test('a cancelled pull restores the photo and a pinch lets the reader zoom and pan', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
+    const page = await context.newPage();
+    await page.goto(`${ORIGIN}/#/preview/chat`);
+    const viewer = page.locator('.chat-viewer'), picture = viewer.locator('img'), header = viewer.locator('header');
+    await page.locator('.chat-photo').tap();
+    await expect(viewer).toBeVisible();
+    const touch = await context.newCDPSession(page);
+    const pull = async () => {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 164, y: 210 }] });
+      for (const y of [340, 416]) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 164, y }] });
+    };
+    await pull();
+    await expect(header).toHaveCSS('opacity', '0');
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+    await expect(picture).toHaveCSS('translate', 'none');
+    await expect(header).toHaveCSS('opacity', '1');
+    await pull();
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(viewer).toHaveCount(0);
+
+    await page.locator('.chat-photo').tap();
+    await expect(viewer).toBeVisible();
+    const pinch = (by: number) => [{ id: 1, x: 145 - by, y: 430 }, { id: 2, x: 245 + by, y: 430 }];
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pinch(0) });
+    for (const by of [15, 30, 45, 60, 75]) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pinch(by) });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(() => page.evaluate(() => window.visualViewport!.scale)).toBeGreaterThan(1);
+    await expect(picture).toHaveCSS('touch-action', 'auto');
+    await pull();
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(picture).toHaveCSS('translate', 'none');
+    await expect(header).toHaveCSS('opacity', '1');
+    await context.close();
+  });
+
   test('a computer answers with Enter, and a photo is looked at, chosen and sent on its own', async ({ page }) => {
     await page.goto('/#/preview/chat');
     const line = bubble(page, '점심에 진짜');
@@ -167,6 +303,66 @@ test.describe('without a server', () => {
   });
 });
 
+// With its movements, on a phone: the other tests look at the room without them.
+test('a message is answered by pulling it to the left, and the answer leads back to it', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 640 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+  const page = await context.newPage();
+  await page.goto(`${ORIGIN}/#/preview/chat`);
+  await expect.poll(() => atEnd(page)).toBe(true);
+  // The first one: its answer carries the same words.
+  const line = bubble(page, '야추 이긴 사람이').first();
+  const touch = await context.newCDPSession(page);
+  const pull = async (by: number, down = 0) => {
+    const box = (await line.locator('.chat-bubble').boundingBox())!;
+    const from = { x: box.x + 120, y: box.y + 15 };
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
+    // Move past the hold tolerance on the first event, even on a slow test machine.
+    for (const part of [.5, .75, 1]) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x - by * part, y: from.y + down * part }] });
+    const armed = await line.getAttribute('data-armed');
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    return armed !== null;
+  };
+  // Not far enough.
+  expect(await pull(40)).toBe(false);
+  await expect(page.locator('.chat-replying')).toHaveCount(0);
+  await expect(menu(page)).toHaveCount(0);
+  expect(await pull(90)).toBe(true);
+  await expect(page.locator('.chat-replying')).toContainText('siwon에게 답장');
+  await expect(field(page)).toBeFocused();
+  await expect(menu(page)).toHaveCount(0);
+  await say(page, '콜');
+  await expect(page.locator('.chat-replying')).toHaveCount(0);
+  await expect.poll(() => atEnd(page)).toBe(true);
+  // Everything that moved has come to rest where it belongs.
+  await expect.poll(() => page.evaluate(() => document.querySelector('.chat')!.getAnimations({ subtree: true }).length)).toBe(0);
+  const sent = page.locator('.chat-group.mine').last();
+  expect(await sent.locator('.chat-bubble').evaluate(node => [getComputedStyle(node).scale, getComputedStyle(node).opacity])).toEqual(['none', '1']);
+  // The way down shows further up, and goes away at the end.
+  const down = page.locator('.chat-down');
+  await expect(down).not.toHaveAttribute('data-on');
+  await page.locator('.chat-list').evaluate(node => { node.scrollTop = 0; });
+  await button(page, '맨 아래로').tap();
+  await expect.poll(() => atEnd(page)).toBe(true);
+  await expect(down).not.toHaveAttribute('data-on');
+  await sent.locator('.chat-quote').tap();
+  await expect(line.locator('.chat-bubble')).toHaveAttribute('data-found');
+  await expect(line.locator('.chat-bubble')).toBeInViewport({ ratio: 1 });
+  await expect(line.locator('.chat-bubble')).not.toHaveAttribute('data-found');
+  // A reaction flies to its place and leaves nothing behind.
+  await sent.locator('.chat-bubble').dispatchEvent('contextmenu');
+  await menu(page).getByRole('button', { name: '하트', exact: true }).tap();
+  await expect(sent.locator('.chat-reactions button')).toHaveText(['1']);
+  await expect(page.locator('.chat-flying')).toHaveCount(0);
+  await expect(sent.locator('.chat-reactions button')).toHaveCSS('opacity', '1');
+  // A scroll that leans to the side only scrolls.
+  await line.scrollIntoViewIfNeeded();
+  const before = await page.locator('.chat-list').evaluate(node => node.scrollTop);
+  expect(await pull(60, 60)).toBe(false);
+  await expect(page.locator('.chat-replying')).toHaveCount(0);
+  await expect.poll(() => page.locator('.chat-list').evaluate(node => node.scrollTop)).toBeLessThan(before);
+  await context.close();
+});
+
 test.describe('signed in', () => {
   async function enter(browser: Browser, username: string, ip: string) {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', serviceWorkers: 'block', extraHTTPHeaders: { 'CF-Connecting-IP': ip } });
@@ -178,6 +374,79 @@ test.describe('signed in', () => {
     return page;
   }
   const line = (page: Page, text: string): Locator => bubble(page, text);
+
+  async function openHistory(browser: Browser, ip: string) {
+    const page = await enter(browser, 'min', ip);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.setViewportSize({ width: 390, height: 420 });
+    const now = Date.parse(NOW), userId = 'other';
+    const messages = Array.from({ length: 80 }, (_, i) => ({
+      id: i + 1, userId, createdAt: now - (80 - i) * 60_000, text: `메시지 ${i + 1}`, photo: null, reactions: [],
+      replyTo: i === 79 ? { id: 41, userId, text: '메시지 41' } : null,
+    }));
+    // The first visible message joins the preceding group when the older page arrives.
+    messages[39]!.createdAt = messages[40]!.createdAt;
+    await page.route('**/api/chat**', route => {
+      const query = new URL(route.request().url()).searchParams;
+      const base = { serverNow: now, version: 80 };
+      if (query.has('since')) return route.fulfill({ json: { ...base, unchanged: true } });
+      const older = query.get('before') === '41';
+      return route.fulfill({ json: { ...base, people: [{ id: userId, username: 'siwon', displayName: 'siwon' }],
+        messages: older ? messages.slice(0, 40) : messages.slice(40), older: !older } });
+    });
+    await page.reload();
+    await expect(page.locator('.chat-line')).toHaveCount(40);
+    await expect.poll(() => atEnd(page)).toBe(true);
+    return page;
+  }
+
+  test('following a quote reaches and highlights the original even when earlier messages regroup it', async ({ browser }) => {
+    const page = await openHistory(browser, '192.0.2.76');
+    await page.locator('.chat-quote').click();
+    const original = page.locator('.chat-group:has([data-id="40"]) [data-id="41"] .chat-bubble');
+    await expect(original).toHaveAttribute('data-found');
+    await expect(page.locator('.chat-line')).toHaveCount(80);
+    await expect(original).toBeInViewport({ ratio: 1 });
+    await expect(original).not.toHaveAttribute('data-found');
+    await page.context().close();
+  });
+
+  for (const news of [false, true]) {
+    const name = news ? 'siwon의 새 메시지 보기' : '맨 아래로';
+    test(`${name} reaches the end when earlier messages arrive mid-scroll`, async ({ browser }) => {
+      const page = await openHistory(browser, news ? '192.0.2.78' : '192.0.2.77');
+      // Hold the fully received page in the browser until the first frame of the
+      // downward scroll. A round trip to the test runner can outlast the animation.
+      await page.locator('.chat-list').evaluate(node => new Promise<void>(ready => {
+        const read = window.fetch;
+        window.fetch = async (...args: Parameters<typeof fetch>) => {
+          const response = await read(...args);
+          if (!response.url.endsWith('/api/chat?before=41')) return response;
+          window.fetch = read;
+          await response.clone().arrayBuffer();
+          await new Promise<void>(release => {
+            node.addEventListener('scroll', () => release(), { once: true });
+            ready();
+          });
+          return response;
+        };
+        node.scrollTop = 250;
+      }));
+      if (news) {
+        const now = Date.parse(NOW);
+        await page.route('**/api/chat?since=80', route => route.fulfill({ json: {
+          serverNow: now, version: 81, people: [{ id: 'other', username: 'siwon', displayName: 'siwon' }],
+          messages: [{ id: 81, userId: 'other', createdAt: now, text: '새 소식', photo: null, reactions: [], replyTo: null }],
+        } }));
+        await page.evaluate(() => window.dispatchEvent(new Event('online')));
+      }
+      await button(page, name).click();
+      await expect(page.locator('.chat-line')).toHaveCount(news ? 81 : 80);
+      await expect.poll(() => atEnd(page)).toBe(true);
+      await expect(page.locator('.chat-down')).not.toHaveAttribute('data-on');
+      await page.context().close();
+    });
+  }
 
   test('what one says, answers and reacts reaches the other by itself', async ({ browser }) => {
     test.setTimeout(60_000);
@@ -206,6 +475,18 @@ test.describe('signed in', () => {
     expect(await photo.locator('img').evaluate(node => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
     await photo.click();
     await expect(siwon.getByRole('dialog', { name: 'min의 사진' })).toBeVisible();
+    await siwon.keyboard.press('Escape');
+    await expect(siwon.getByRole('dialog')).toHaveCount(0);
+    // Someone reading further up stays there and is told of what has come.
+    await siwon.setViewportSize({ width: 390, height: 420 });
+    await siwon.locator('.chat-list').evaluate(node => { node.scrollTop = 0; });
+    await expect(button(siwon, '맨 아래로')).toBeVisible();
+    await say(min, '식기 전에 와');
+    await expect(button(siwon, 'min의 새 메시지 보기')).toContainText('식기 전에 와');
+    expect(await siwon.locator('.chat-list').evaluate(node => node.scrollTop)).toBe(0);
+    await button(siwon, 'min의 새 메시지 보기').click();
+    await expect.poll(() => atEnd(siwon)).toBe(true);
+    await expect(siwon.locator('.chat-down')).toHaveAttribute('inert');
     // No bell for a chat message.
     const { notifications } = await (await siwon.request.get(`${ORIGIN}/api/bootstrap`)).json() as { notifications: { recent: { title: string }[] } };
     expect(JSON.stringify(notifications.recent)).not.toContain('붕어빵 먹을 사람');

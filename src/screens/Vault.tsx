@@ -163,12 +163,9 @@ export function Vault(props: Props) {
     }
   }
 
-  // A sound setting must not start the music it is about to turn off.
-  const wake = (target: EventTarget) => { if (!(target as Element).closest(".vault-settings")) sound.activate(); };
   return <section className="page vault-page" data-tone="yellow">
     <Toolbar title="금고 털기" onBack={onBack} gold={user.gold} />
-    <div className="page-body vault-body" onClickCapture={event => wake(event.target)}
-      onKeyDownCapture={event => { if (event.key !== "Tab" && !event.repeat) wake(event.target); }}>
+    <div className="page-body vault-body">
       {error && <div className="card tab-card vault-error" role="alert"><p>{error}</p>
         <button className="small-button" onClick={() => { setError(""); void load(); }}>다시 확인</button></div>}
       {data ? <>
@@ -182,7 +179,9 @@ export function Vault(props: Props) {
         }}>미리보기 · {open ? "지금 마감하기" : "다음 금고 열기"}</button>}
         <VaultHistory history={data.history} onSelect={setReport}
           onMore={data.nextBefore ? () => void load(data.nextBefore!) : undefined} loading={loadingMore || busy} />
-        <section className="card setting-list vault-settings">
+      </> : !error && <p className="page-note" role="status">금고를 살펴보는 중…</p>}
+      <section className="card setting-list vault-settings">
+        {data && <>
           <InfoRow label="내 기록" value={data.stats.played ? `${data.stats.played}번 참여` : "아직 없어요"}><VaultRecord stats={data.stats} /></InfoRow>
           <InfoRow label="게임 방법과 보상"><ul className="rule-list">
             <li>{data.summary.roundsToday ? <>오늘은 총 {data.summary.roundsToday}회 열려요. {data.hours.firstHour === data.hours.lastHour
@@ -196,14 +195,14 @@ export function Vault(props: Props) {
             <li>합계가 금고 총액을 넘으면 참여자 모두 정산할 때 가진 골드의 {VAULT_RULES.failureFinePercent}%를 벌금으로 내요. 0G를 고른 사람과 체포 벌금을 이미 낸 사람도 포함돼요. 주식 평가액은 제외하고 벌금은 1G 미만을 버려요.</li>
             <li>자리를 비워도 마감과 함께 정산돼요. 참여하지 않아도 지난 사건에서 닉네임과 선택 금액을 볼 수 있어요.</li>
           </ul></InfoRow>
-          <InfoRow label="소리와 음악" value={sound.music && sound.effects ? "켜짐" : sound.music ? "음악만" : sound.effects ? "효과음만" : "꺼짐"}>
-            <div className="vault-sounds">{([["music", "배경음악"], ["effects", "효과음"]] as const).map(([channel, label]) =>
-              <button key={channel} type="button" role="switch" aria-checked={sound[channel]} onClick={() => sound.toggle(channel)}>{label}<i aria-hidden="true" /></button>)}</div>
-          </InfoRow>
-        </section>
-        {report && <VaultReport key={report.id} result={report} viewer={user.id} play={sound.play}
-          onClose={() => { sound.silence(); setReport(null); }} />}
-      </> : !error && <p className="page-note" role="status">금고를 살펴보는 중…</p>}
+        </>}
+        <InfoRow label="소리와 음악" value={sound.music && sound.effects ? "켜짐" : sound.music ? "음악만" : sound.effects ? "효과음만" : "꺼짐"}>
+          <div className="vault-sounds">{([["music", "배경음악"], ["effects", "효과음"]] as const).map(([channel, label]) =>
+            <button key={channel} type="button" role="switch" aria-checked={sound[channel]} onClick={() => sound.toggle(channel)}>{label}<i aria-hidden="true" /></button>)}</div>
+        </InfoRow>
+      </section>
+      {report && <VaultReport key={report.id} result={report} viewer={user.id} play={sound.play}
+        onClose={() => { sound.silence(); setReport(null); }} />}
     </div>
   </section>;
 }

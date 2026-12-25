@@ -1,59 +1,54 @@
-// Recorded effects (docs/sound-sources.md) for the arcade games, played
-// through Web Audio. Each game passes its own clips; cheer and sad are
-// shared names. The audio context starts only after the player touches the game.
+// Recorded effects (docs/sound-sources.md) for the solo games, played through
+// Web Audio. Each game passes its own clips; cheer and sad are shared names.
+// The music belongs to the game's page (src/audio/game-music.ts).
 
-import { createClips, type ClipSet, type PlayOptions } from "../audio/clips";
-import { createMusic } from "../audio/music";
+import { createClips, type Clips, type ClipSet, type PlayOptions } from "../audio/clips";
+import { openAudio, type OpenAudio } from "../audio/context";
 
-export function createArcadeSound(storageKey: string, clipSet: ClipSet = {}) {
-  let ctx: AudioContext | null = null;
-  let master: GainNode | null = null;
-  let muted = false;
+// The page's switch can differ from storage when a write failed.
+export function createArcadeSound(muted: boolean, clipSet: ClipSet) {
+  let active: { audio: OpenAudio; clips: Clips } | null = null;
   let disposed = false;
-  try { muted = localStorage.getItem(storageKey) === "1"; } catch { /* Storage is optional. */ }
-  const clips = createClips(clipSet, { eager: !muted });
-  /** The game's background music, when its clips have one named "music". */
-  const music = createMusic(clips);
 
-  /** Builds the audio graph without starting it (opening the device takes a moment on phones). */
-  function prepare() {
+  /** Opening the audio device takes a moment on phones, and decoding does too:
+   * done as the game opens, neither holds up the first touch of the ball. */
+  function activate() {
     if (muted || disposed) return null;
-    try {
-      if (!ctx) {
-        const Context = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-        if (!Context) return null;
-        ctx = new Context();
-        master = ctx.createGain(); master.gain.value = .7; master.connect(ctx.destination);
-        clips.load(ctx);
-      }
-      return ctx;
-    } catch { return null; }
+    if (!active) {
+      const audio = openAudio(.7);
+      if (!audio) return null;
+      const clips = createClips(clipSet);
+      clips.load(audio.ctx);
+      active = { audio, clips };
+    }
+    return active;
   }
-  function audio() {
-    const ac = prepare();
-    if (ac?.state === "suspended") void ac.resume().catch(() => {});
-    if (ac && master) music.start(ac, master);
-    return ac;
+  function close() {
+    if (!active) return;
+    active.clips.close();
+    active.audio.close();
+    active = null;
   }
   /** Plays one of this game's clips (nothing if it has none by that name). */
   function play(name: string, options: PlayOptions = {}) {
-    const ac = audio();
-    if (ac && master) clips.play(ac, master, name, options);
+    const open = activate();
+    if (open?.audio.audible) open.clips.play(open.audio.ctx, open.audio.out, name, options);
   }
   const vibrate = (pattern: VibratePattern) => { if (!muted && !disposed) try { navigator.vibrate?.(pattern); } catch { /* Unsupported. */ } };
   return {
-    get muted() { return muted; },
-    prepare, activate: audio, play, vibrate,
+    activate, play, vibrate,
     setMuted(value: boolean) {
       muted = value;
-      try { localStorage.setItem(storageKey, value ? "1" : "0"); } catch { /* Storage is optional. */ }
-      // Switching the sound on is a tap, so the music may start straight away.
-      if (value) music.stop(); else audio();
+      if (!muted) { activate(); return; }
+      // Silence scheduled sources immediately and discard pending decodes,
+      // even if the player switches sound straight back on.
+      if (active) active.audio.out.gain.value = 0;
+      close();
     },
     /** The crowd grows louder with `level` (0–2). */
     cheer(level = 1) { play("cheer", { gain: Math.min(1, .6 + .2 * level) }); },
     sad() { play("sad"); },
-    dispose() { music.dispose(); disposed = true; clips.close(); if (ctx) void ctx.close().catch(() => {}); },
+    dispose() { disposed = true; close(); },
   };
 }
 export type ArcadeSound = ReturnType<typeof createArcadeSound>;

@@ -76,7 +76,7 @@ function EpisodeGame({ account, onBack, onAccountChanged, gameTitle = '방탈출
     if (by === 'lights') step(entry);
   }
   const step = (entry: Stage['entry']) => enter(last => ({ entry, turn: (last?.turn ?? 0) + 1 }));
-  const leave = () => { sounds.setActive(false); enter(null); setWay(last => ({ by: 'lights', entry: null, open: true, turn: (last?.turn ?? 0) + 1 })); };
+  const leave = () => { sounds.setActive(true); enter(null); setWay(last => ({ by: 'lights', entry: null, open: true, turn: (last?.turn ?? 0) + 1 })); };
   const back = onBack && (() => {
     if (leaving.current) return;
     leaving.current = true;
@@ -86,18 +86,25 @@ function EpisodeGame({ account, onBack, onAccountChanged, gameTitle = '방탈출
     if (slide) slide.finished.then(onBack, onBack); else onBack();
   });
   const begin = () => guest ? open('name') : go({});
+  async function resume() {
+    // A second device may have saved more time since this front page opened.
+    setOpening(true);
+    const latest = await save.load();
+    setOpening(false);
+    if (latest?.run?.finished === null && !leaving.current) go(null);
+  }
   async function ranking() {
     setOpening(true);
     if (await save.load()) open('ranking');
     setOpening(false);
   }
-  return createPortal(<section ref={root} className="eg" aria-label={gameTitle} onPointerDown={sounds.unlock} onPointerUp={sounds.unlock} onKeyDown={sounds.unlock}
+  return createPortal(<section ref={root} className="eg" aria-label={gameTitle}
     onClickCapture={e => { if ((e.target as Element).closest('.primary-button, .secondary-button, .icon-button, .eg-tool, .eg-shelf button, .setting-row, .hs-choices button')) sounds.play('tap'); }}>
     {!inside && <FrontPage episode={episode} choose={choose} gameTitle={gameTitle} state={state} onBack={back}
       show={open} ranking={ranking} sound={sounds.prefs.music || sounds.prefs.effects ? '켜짐' : '꺼짐'} disabled={!state || opening}
       actions={!error && <>
-        {active && <button className="secondary-button" aria-label="처음부터 시작" onClick={() => open('restart')}>처음부터</button>}
-        <button className="primary-button" disabled={!state || opening} onClick={() => active ? go(null) : begin()}>
+        {active && <button className="secondary-button" aria-label="처음부터 시작" disabled={opening} onClick={() => open('restart')}>처음부터</button>}
+        <button className="primary-button" disabled={!state || opening} onClick={() => active ? void resume() : begin()}>
           {!state ? '준비 중…' : active ? '이어하기' : run ? '다시 도전' : chapter.enter}</button>
       </>}>
       <Failure save={save} onBack={back} />

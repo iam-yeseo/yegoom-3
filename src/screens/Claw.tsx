@@ -10,6 +10,8 @@ import { Avatar, Chevron, Toolbar } from "../components/UI";
 import { anim, openSheet, reduced, toast } from "../motion";
 import { ClawController, initialView } from "../claw/controller";
 import { dollSrc } from "../claw/render";
+import { CLAW_MUSIC, CLAW_SOUND } from "../claw/sound";
+import { useGameMusic } from "../audio/game-music";
 import "../claw/claw.css";
 
 /** These clock labels change without rerendering an otherwise resting machine. */
@@ -112,6 +114,7 @@ export function Claw({ user, onBack, demo = false }: { user: User; onBack: () =>
   const purchaseLock = useRef(false);
   const serverNow = useCallback(() => Date.now() + clock.current.offset, []);
   const activate = useCallback(() => controller.current?.primary(), []);
+  const sound = useGameMusic(CLAW_SOUND, CLAW_MUSIC);
   useEffect(() => {
     let runtime: ClawController;
     try { runtime = new ClawController(canvas.current!, () => latest.current, setView); controller.current = runtime; }
@@ -135,6 +138,7 @@ export function Claw({ user, onBack, demo = false }: { user: User; onBack: () =>
       document.removeEventListener("visibilitychange", visibility);
     };
   }, []);
+  useEffect(() => { controller.current?.setMuted(sound.muted); }, [sound.muted]);
   useEffect(() => { controller.current?.sync(); }, [game.state, game.pendingPlay, game.error]);
   // Position is descriptive canvas metadata, so moving it need not rerender the
   // controls. A resting machine has neither this timer nor React clock updates.
@@ -204,7 +208,7 @@ export function Claw({ user, onBack, demo = false }: { user: User; onBack: () =>
             <li className="claw-key-hint">키보드로는 ← →로 옮기고 스페이스로 시작하고, 내리고, 멈춰요.</li>
           </ol>
         </InfoRow>
-        <SettingRow label="소리" value={view.muted ? "꺼짐" : "켜짐"} onClick={() => controller.current?.toggleSound()} />
+        <SettingRow label="소리" value={sound.muted ? "꺼짐" : "켜짐"} onClick={sound.toggle} />
       </section>
     </div>
     <BottomBar label="집게 조종" className="claw-console" note={<span className="claw-status" role="status" aria-live="polite">{view.status}</span>}>

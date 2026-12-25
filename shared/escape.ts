@@ -10,6 +10,8 @@ export interface EscapeRun {
   revision: number;
   started: number;
   finished: number | null;
+  /** Time spent with the episode on the screen, up to this save. */
+  played: number;
   name: string;
   hints: number;
   /** Chooses the puzzle layouts of this attempt. */
@@ -23,6 +25,9 @@ export type EscapeAction =
   | { type: 'operate'; station: string; moves: number[] }
   | { type: 'advice'; station: string }
   | { type: 'show'; who: string; item: string };
+export type EscapeCommand = EscapeAction | { type: 'clock' };
+/** total is cumulative for this run. active is the delta for servers predating clock saves. */
+export type EscapeRequest = EscapeCommand & { id: string | null; revision: number; active: number; total: number };
 export interface EscapeScore {
   name: string;
   ms: number;
@@ -31,6 +36,7 @@ export interface EscapeScore {
 }
 export interface EscapeState {
   progress: Progress;
+  /** For tabs opened before the clock stopped for players who are away (2026-12-25). */
   now: number;
   names: Names;
   run: EscapeRun | null;
@@ -43,8 +49,7 @@ export interface EscapeState {
   /** What was said back to an action that changed nothing. */
   reply?: Line[];
 }
-export const elapsed = (run: EscapeRun, now: number) => Math.max(0, (run.finished ?? now) - run.started);
-export const score = (run: EscapeRun, now: number) => elapsed(run, now) + run.hints * HINT_MS;
+export const score = (run: EscapeRun) => run.played + run.hints * HINT_MS;
 export function formatTime(ms: number) {
   const z = (n: number) => String(Math.floor(n)).padStart(2, '0');
   return z(ms / 60000) + ':' + z(ms / 1000 % 60) + '.' + String(Math.floor(ms % 1000)).padStart(3, '0');

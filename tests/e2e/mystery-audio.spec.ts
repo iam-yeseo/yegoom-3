@@ -55,22 +55,28 @@ test('방탈출 공개판은 새 배경음을 반복하고 효과음 설정을 �
     if (response.ok() && path.startsWith('/escape/audio/')) clips.add(path);
   });
   await page.goto('/escape/');
-  // The front page fetches only its own clicks; the track and the rest follow the start.
+  // The front page fetches its own clicks and the music; the rest follows the start.
   await expect(button(page.locator('.eg'), '빈소 들어가기')).toBeEnabled();
-  await expect.poll(() => clips.size).toBe(2);
+  await expect.poll(() => clips.size).toBe(3);
   await sign(page, '소리손님');
   await expect.poll(() => playback(page)).toMatchObject({ running: 1 });
   await expect.poll(() => clips.size).toBe(15);
   await prologue(page);
   expect((await playback(page)).effects).toBeGreaterThan(0);
-  // Leaving ends the music, and coming back starts the same piece again.
+  // The front page has the same music, so going there and back does not interrupt it.
   await button(page.locator('.eg'), '설정 및 나가기').click();
   await button(page.getByRole('dialog'), '첫 화면으로').click();
-  await expect.poll(() => playback(page)).toMatchObject({ running: 0, stopped: 1 });
   await button(page.locator('.eg'), '이어하기').click();
-  await expect.poll(() => playback(page)).toMatchObject({ running: 1 });
-  expect(new Set((await playback(page)).tracks).size).toBe(1);
   await button(page.locator('.eg'), '설정 및 나가기').click();
+  const one = await playback(page);
+  expect(one).toMatchObject({ running: 1, stopped: 0 });
+  expect(one.tracks).toHaveLength(1);
+  // The switch ends it, and starts the same piece again.
+  await page.getByRole('switch', { name: /배경음/ }).click();
+  await expect.poll(() => playback(page)).toMatchObject({ running: 0, stopped: 1 });
+  await page.getByRole('switch', { name: /배경음/ }).click();
+  await expect.poll(() => playback(page)).toMatchObject({ running: 1 });
+  expect((await playback(page)).tracks).toEqual([one.tracks[0], one.tracks[0]]);
   await page.getByRole('switch', { name: /효과음/ }).click();
   await page.reload();
   await button(page.locator('.eg'), '이어하기').click();

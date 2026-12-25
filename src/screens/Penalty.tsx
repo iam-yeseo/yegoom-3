@@ -3,7 +3,7 @@ import { ARCADE_RULES } from "../../shared/balance";
 import { KICK, penaltyKeepers, type KickInput, type KickResult } from "../../shared/penalty-engine";
 import { ArcadeScreen, type ArcadeCopy, type ArcadePlayProps, type ArcadeScreenProps } from "../arcade/screen";
 import { createArcadeSound, type ArcadeSound } from "../arcade/sound";
-import { PENALTY_CLIPS } from "../penalty/sound";
+import { PENALTY_CLIPS, PENALTY_MUSIC, PENALTY_SOUND } from "../penalty/sound";
 import { PlayProgress, PlayShell, QuitDialog } from "../components/PlayShell";
 import { anim, reduced } from "../motion";
 import { PenaltyController, type KickMode } from "../penalty/controller";
@@ -51,15 +51,15 @@ const COPY: ArcadeCopy = {
 };
 
 export function Penalty(props: ArcadeScreenProps) {
-  return <ArcadeScreen game="penalty" copy={COPY} {...props} play={play => <PenaltyPlay key={`${play.mode}:${play.slot}`} {...play} />} />;
+  return <ArcadeScreen game="penalty" copy={COPY} music={[PENALTY_SOUND, PENALTY_MUSIC]} {...props} play={play => <PenaltyPlay key={`${play.mode}:${play.slot}`} {...play} />} />;
 }
 
 /** The full-screen goal. An official set's kicks stay on the device until the
  * last one is over; then the whole set is handed over. */
-function PenaltyPlay({ mode, slot, onFinish, onQuit }: ArcadePlayProps) {
+function PenaltyPlay({ mode, slot, onFinish, onQuit, sound }: ArcadePlayProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const controller = useRef<PenaltyController | null>(null);
-  const sound = useRef<ArcadeSound | null>(null);
+  const effectsRef = useRef<ArcadeSound | null>(null);
   const callout = useRef<HTMLDivElement>(null);
   const inputs = useRef<KickInput[]>([]);
   const marksRef = useRef<boolean[]>([]);
@@ -70,14 +70,13 @@ function PenaltyPlay({ mode, slot, onFinish, onQuit }: ArcadePlayProps) {
   const [stats, setStats] = useState({ kicks: 0, goals: 0 });
   const [last, setLast] = useState<KickResult | null>(null);
   const [hint, setHint] = useState("");
-  const [muted, setMuted] = useState(false);
   const [visible, setVisible] = useState(!document.hidden);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const effects = createArcadeSound("yegoom3:penalty:muted", PENALTY_CLIPS);
-    sound.current = effects; setMuted(effects.muted);
+    const effects = createArcadeSound(sound.muted, PENALTY_CLIPS);
+    effectsRef.current = effects; effects.activate();
     // An official set meets its slot's keepers; practice meets new ones every set of kicks.
     const keepersFor = () => penaltyKeepers(official ? slot : Math.floor(Math.random() * 0x7fffffff), tries);
     let runtime: PenaltyController;
@@ -95,12 +94,15 @@ function PenaltyPlay({ mode, slot, onFinish, onQuit }: ArcadePlayProps) {
           if (official && marksRef.current.length === tries) finishRef.current(inputs.current.slice(0, tries), marksRef.current.filter(Boolean).length);
         },
       }, keepersFor, !official);
-    } catch (failure) { setError(failure instanceof Error ? failure.message : "경기장을 표시하지 못했어요."); return; }
+    } catch (failure) {
+      effects.dispose(); effectsRef.current = null;
+      setError(failure instanceof Error ? failure.message : "경기장을 표시하지 못했어요.");
+      return;
+    }
     controller.current = runtime;
-    const warmUp = window.setTimeout(() => effects.prepare(), 120);
     const visibility = () => setVisible(!document.hidden);
     document.addEventListener("visibilitychange", visibility);
-    return () => { clearTimeout(warmUp); runtime.destroy(); effects.dispose(); controller.current = null; document.removeEventListener("visibilitychange", visibility); };
+    return () => { runtime.destroy(); effects.dispose(); effectsRef.current = null; controller.current = null; document.removeEventListener("visibilitychange", visibility); };
   }, [official, slot]);
   const done = official && marks.length >= tries;
   // The last kick's ball and keeper keep moving behind the result; the controller stops by itself.
@@ -111,7 +113,7 @@ function PenaltyPlay({ mode, slot, onFinish, onQuit }: ArcadePlayProps) {
     if (!official || done) { onQuit(); return; }
     setConfirming(true);
   }
-  function toggleSound() { const next = !muted; sound.current?.setMuted(next); setMuted(next); }
+  useEffect(() => { effectsRef.current?.setMuted(sound.muted); }, [sound.muted]);
   const copy = last ? kickCopy(last) : null;
   const shown = copy && (kickMode === "after" || kickMode === "over");
   const lastInput = last && last.kind !== "timeout" ? last.input : null;
@@ -120,7 +122,7 @@ function PenaltyPlay({ mode, slot, onFinish, onQuit }: ArcadePlayProps) {
   return <PlayShell label={official ? "승부차기 공식 도전" : "승부차기 연습"} theme={{ background: "#298152", text: "#fff", tone: "dark" }} onClose={askQuit}
     top={official ? <PlayProgress marks={marks} total={tries} current={done ? null : current} label="찬 킥" />
       : <div className="arcade-practice-stats is-dark" aria-label="연습 기록"><strong>연습</strong><span>골 <b>{stats.goals}/{stats.kicks}</b></span><span>{rate}%</span><span>골키퍼 <b>{current + 1}</b>번</span></div>}
-    right={<button type="button" className="play-icon-button" aria-pressed={!muted} aria-label={muted ? "소리 켜기" : "소리 끄기"} onClick={toggleSound}><SoundIcon muted={muted} /></button>}
+    right={<button type="button" className="play-icon-button" aria-pressed={!sound.muted} aria-label={sound.muted ? "소리 켜기" : "소리 끄기"} onClick={sound.toggle}><SoundIcon muted={sound.muted} /></button>}
     stage={{ width: STAGE.width, height: STAGE.height, content: <div className="arcade-stage" data-mode={kickMode}>
       <canvas ref={canvas} width={STAGE.width} height={STAGE.height} role="img"
         aria-label="공 뒤에서 바라본 골대와 좌우로 움직이는 골키퍼. 공을 잡고 차고 싶은 쪽으로 쓸어 올리며 놓으면 슛이 나가요." />

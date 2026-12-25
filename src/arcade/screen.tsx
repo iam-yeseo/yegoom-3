@@ -5,6 +5,8 @@ import { soloClockLabel, soloHoursText, soloRefreshDelay } from "../../shared/so
 import type { ArcadeFinishInput, ArcadeFinishResponse, ArcadeSet, ArcadeStartInput, ArcadeState, ArcadeSummary, LedgerEntry, User } from "../../shared/types";
 import { api, ApiFailure, refusedByServer } from "../api";
 import { useOfficialStart } from "../official-start";
+import { useGameMusic, type GameSound } from "../audio/game-music";
+import type { SoundClip } from "../audio/clips";
 import { ResultDialog, type RecordStatus } from "../components/PlayShell";
 import { SetLobby, SetMarks, setPhase } from "./lobby";
 import { previewArcade } from "./preview";
@@ -53,6 +55,8 @@ export interface ArcadePlayProps {
    * given by games that score each try by itself. */
   onFinish(inputs: unknown[], made: number, points?: number): void;
   onQuit(): void;
+  /** The page's music goes on under the game; its switch is the game's too. */
+  sound: GameSound;
 }
 interface Source {
   load(): Promise<ArcadeState>;
@@ -76,10 +80,11 @@ interface Result { setId: string; made: number; points: number; gold: number; st
 
 /** A set game's screen: its rules around the shared waiting screen (lobby.tsx).
  * `play` draws the full-screen game itself. */
-export function ArcadeScreen({ game, copy, play, user, onBack, demo = false, transact, onSummary, onPreviewChange, onRevealed }: ArcadeScreenProps & {
-  game: ArcadeGame; copy: ArcadeCopy; play: (props: ArcadePlayProps) => ReactNode;
+export function ArcadeScreen({ game, copy, music, play, user, onBack, demo = false, transact, onSummary, onPreviewChange, onRevealed }: ArcadeScreenProps & {
+  game: ArcadeGame; copy: ArcadeCopy; music: readonly [storageKey: string, track: SoundClip]; play: (props: ArcadePlayProps) => ReactNode;
 }) {
   const rules = ARCADE_RULES[game];
+  const sound = useGameMusic(...music);
   const [official, setOfficial] = useState<ArcadeState | null>(null);
   const [loadError, setLoadError] = useState("");
   const opening = useOfficialStart(game, user.id, rules.engine, demo);
@@ -196,12 +201,12 @@ export function ArcadeScreen({ game, copy, play, user, onBack, demo = false, tra
     } : undefined}
     starting={starting} onStart={() => void startSet()} onPractice={() => setPlaying({ mode: "practice" })} onReload={() => void load()}
     onResend={syncError && pending.current ? () => pending.current && void send(pending.current) : undefined}
-    error={loadError} syncError={syncError} me={user.username} unit={copy.rankUnit ?? copy.unit} hideBar={!!playing}
+    error={loadError} syncError={syncError} me={user.username} unit={copy.rankUnit ?? copy.unit} hideBar={!!playing} sound={sound}
     records={official ? official.today.map(entry => ({ username: entry.username, when: clock(entry.slotStart), value: ranked(entry) })) : loadError ? undefined : null}
     guide={copy.guide(soloHoursText(official?.hours ?? defaultOperation(game)))}>
     {playing && play({
       mode: playing.mode, slot: playing.mode === "official" ? playing.set.slot : 0,
-      onFinish: (inputs, made, points) => { if (playing.mode === "official") finished(playing.set.id, inputs, made, points); }, onQuit: quit,
+      onFinish: (inputs, made, points) => { if (playing.mode === "official") finished(playing.set.id, inputs, made, points); }, onQuit: quit, sound,
     })}
     {result && <ResultDialog title={copy.resultTitle(result.made, result.points)} art={copy.art}
       lines={<>
