@@ -30,6 +30,7 @@ import { ChatError, readChat, readChatPhoto, reactToChat, sendChat } from './cha
 import { CHAT_RULES } from '../shared/chat';
 import { advanceVault, readVaultSummary, VaultError, vaultRoute } from './vault';
 import { advanceQuiz, quizArchive, QuizError, quizRoute, readQuizSummary } from './quiz';
+import { advanceSnack, readSnackSummary, SnackError, snackRoute } from './snack';
 import { refillQuiz } from './quiz-ai';
 import { readAdminOperations, saveOperation } from './operation-settings';
 import { readHomeSchedule } from './solo-hours';
@@ -496,7 +497,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
   // Complete payments before reading balances and weekly rankings in parallel.
   await settlePublishedRounds(env.DB, now);
   await settleDueLotto(env.DB, now);
-  const [vault, quiz, { windows, gamesOff }] = await Promise.all([readVaultSummary(env.DB, user, now), readQuizSummary(env.DB, user, now), readHomeSchedule(env.DB, now.getTime())]);
+  const [vault, quiz, snack, { windows, gamesOff }] = await Promise.all([readVaultSummary(env.DB, user, now), readQuizSummary(env.DB, user, now), readSnackSummary(env.DB, user, now), readHomeSchedule(env.DB, now.getTime())]);
   // Keep inactive authors' names available while excluding them from current
   // participants/standings. Historical result participants are read separately.
   const profiles = env.DB.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.active, u.character,
@@ -539,7 +540,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
       character: player.character ?? defaultCharacter(player.username), photoVersion: player.photo_version, weeklyScore: player.weeklyScore, tag: tagOf(player) }));
   const summary: BootstrapSummary = { user: userView(user, viewer), players, games, attendance,
     inventory: { lottoTickets: viewer?.lottoTickets ?? 0, speettoTickets: viewer?.speettoTickets ?? 0, tagTickets: viewer?.tagTickets ?? 0 }, ...dailyFree,
-    kuji: { ...kuji, nextPrice: kujiNextPrice }, lottoNotice, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, vault, quiz, toilet, launchGift, notifications, noticesRead: parseNoticesRead(user.notices_read_json),
+    kuji: { ...kuji, nextPrice: kujiNextPrice }, lottoNotice, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, vault, quiz, snack, toilet, launchGift, notifications, noticesRead: parseNoticesRead(user.notices_read_json),
     rankResults, stock, gamesOff, serverTime: now.toISOString(), timeZone: TIME_ZONE };
   return ledger && dailyScores ? { ...summary, ledger: ledger.results, dailyScores } : summary;
 }
@@ -692,7 +693,7 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
   const user = await requireUser(request, env, now.getTime());
   const expectedUserId = request.headers.get('X-Expected-User-Id');
   const needsAccount = (request.method === 'POST' && (
-    url.pathname.startsWith('/api/shop/') || url.pathname.startsWith('/api/me/nickname-tag/') || url.pathname === '/api/mystery/runs' || url.pathname === '/api/escape/arcade' || url.pathname === '/api/vault/enter' || url.pathname.startsWith('/api/quiz/') || url.pathname === '/api/bungeo' || url.pathname === '/api/chat'
+    url.pathname.startsWith('/api/shop/') || url.pathname.startsWith('/api/me/nickname-tag/') || url.pathname === '/api/mystery/runs' || url.pathname === '/api/escape/arcade' || url.pathname === '/api/vault/enter' || url.pathname.startsWith('/api/quiz/') || url.pathname === '/api/snack/order' || url.pathname === '/api/bungeo' || url.pathname === '/api/chat'
   )) || (request.method === 'PUT' && (url.pathname === '/api/me/nickname-tag' || url.pathname.startsWith('/api/chat/')));
   const action = pushAction(url.pathname);
   if ((needsAccount || action || expectedUserId !== null) && expectedUserId !== user.id) {
@@ -723,7 +724,7 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
     context.waitUntil(syncAchievements(env.DB, user.id, new Date(), url.pathname === '/api/me/password' ? ['password'] : [], achievementScopesFor(url.pathname)).catch(error => {
       console.error('Achievement sync failed', error instanceof Error ? error.name : 'UnknownError');
     }).then(() => dispatchPush(env)));
-  } else if (pushConfig(env) && response.ok && (write || /^\/api\/(bootstrap|notifications|achievements|shop|games|stock|vault|quiz)(\/|$)/.test(url.pathname))) {
+  } else if (pushConfig(env) && response.ok && (write || /^\/api\/(bootstrap|notifications|achievements|shop|games|stock|vault|quiz|snack)(\/|$)/.test(url.pathname))) {
     // These reads can post a settlement, achievement or other new inbox entry.
     // The high-frequency multiplayer polls do not need a queue lookup.
     context.waitUntil(dispatchPush(env));
@@ -957,6 +958,12 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     const input = request.method === 'POST' ? await body(request) : undefined;
     return json(await vaultRoute(env.DB, user, action, request.method, input, new Date(), url.searchParams.get('before')));
   }
+  if (url.pathname === '/api/snack' || url.pathname === '/api/snack/order') {
+    const order = url.pathname === '/api/snack/order';
+    if (request.method !== (order ? 'POST' : 'GET')) throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+    const input = order ? await body(request, 1024) : undefined;
+    return json(await snackRoute(env.DB, user, input, new Date()));
+  }
   const quizMatch = /^\/api\/quiz(?:\/(start|answer))?$/.exec(url.pathname);
   if (quizMatch) {
     const input = request.method === 'POST' ? await body(request) : undefined;
@@ -1155,13 +1162,13 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
   if (gameMatch && isGameId(gameMatch[1]!)) return mutateGame(request, env, user, gameMatch[1]!, gameMatch[2]!, now);
   throw new HttpError(404, 'NOT_FOUND', '요청한 기능을 찾을 수 없어요.');
 }
-/** Post every published prediction answer's scores before ranking, so a round
+/** Post predictions and overnight snack scores before ranking, so a round
  * revealed late on the last day counts even if nobody opened the app after it.
  * Errors are logged with their message and rethrown so the invocation reports
  * an exception instead of a silent success. */
-async function settleRankingsAfterPredictions(db: D1Database, at: Date): Promise<void> {
+async function settleRankingsAfterGames(db: D1Database, at: Date): Promise<void> {
   try {
-    await settlePublishedRounds(db, at);
+    await Promise.all([settlePublishedRounds(db, at), advanceSnack(db, at)]);
     await settleDueRankingRewards(db, at);
   } catch (error) {
     console.error('Ranking reward settlement failed', error instanceof Error ? `${error.name}: ${error.message}` : 'UnknownError');
@@ -1178,7 +1185,7 @@ export default {
     else context.waitUntil(expiredLoginAttempts(env.DB, at).run());
     // Every run, not only the first after midnight: a failed or missed payout
     // is retried ten minutes later, and a quiet run is one indexed read.
-    const settlements: Promise<unknown>[] = [settleRankingsAfterPredictions(env.DB, at)];
+    const settlements: Promise<unknown>[] = [settleRankingsAfterGames(env.DB, at)];
     // Every whole hour falls on this cron. Later ticks repair a missed opening or payout.
     settlements.push(advanceVault(env.DB, at));
     // A question opens and closes on this ten-minute mark. New ones are written after that.
@@ -1209,7 +1216,7 @@ export default {
     }
     try { return await api(request, env, context); }
     catch (error) {
-      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof GameSwitchError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof EscapeError || error instanceof ArcadeError || error instanceof BingoError || error instanceof BungeoError || error instanceof ChatError || error instanceof YachtError || error instanceof VaultError || error instanceof QuizError || error instanceof ToiletError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': '900' } : undefined);
+      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof GameSwitchError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof EscapeError || error instanceof ArcadeError || error instanceof BingoError || error instanceof BungeoError || error instanceof ChatError || error instanceof YachtError || error instanceof VaultError || error instanceof QuizError || error instanceof SnackError || error instanceof ToiletError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': '900' } : undefined);
       console.error('API request failed', error instanceof Error ? error.name : 'UnknownError');
       return json({ error: { code: 'INTERNAL_ERROR', message: '잠시 문제가 생겼어요. 다시 시도해 주세요.' } }, 500);
     }

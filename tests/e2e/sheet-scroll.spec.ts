@@ -169,13 +169,15 @@ test('a short viewport keeps real sheet content scrollable after opening and reo
 
 test('browser back from a scrolled modal returns the destination to where it was left and restores page styles', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 600 });
-  await page.goto('/#/preview/games');
-  const card = page.locator('.game-row').filter({ hasText: '예굼쿠지' });
-  await card.scrollIntoViewIfNeeded();
+  await page.goto('/#/preview/shop');
+  const card = page.locator('.shop-item').filter({ hasText: '예굼쿠지' });
+  await expect(card).toBeVisible();
+  // The first item is still on screen after scrolling past the free-ticket banner.
+  await page.evaluate(() => window.scrollTo(0, 60));
   const left = await page.evaluate(() => scrollY);
   expect(left).toBeGreaterThan(0);
   await card.click();
-  await expect(page).toHaveURL(/#\/preview\/play\/kuji$/);
+  await expect(page).toHaveURL(/#\/preview\/shop\/kuji$/);
   const trigger = page.getByRole('button', { name: '라스트원 보상 보기', exact: true });
   await showAboveBar(trigger);
   expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
@@ -184,7 +186,7 @@ test('browser back from a scrolled modal returns the destination to where it was
   expect(await page.evaluate(() => document.body.style.position)).toBe('fixed');
 
   await page.goBack();
-  await expect(page).toHaveURL(/#\/preview\/games$/);
+  await expect(page).toHaveURL(/#\/preview\/shop$/);
   await expect(card).toBeVisible();
   await expect(page.locator('dialog:modal')).toHaveCount(0);
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));

@@ -2,10 +2,9 @@ import { useLayoutEffect, useEffect, useRef, useState, type ReactNode, type RefO
 import { Chevron, art, artSrc, useDisplayNameLookup } from "../components/UI";
 import { quizAt } from "../../shared/quiz";
 import { useServerOffset } from "../clock";
-import { PAUSED, SHORT_NAMES, gameIdOf, gameTodos, kujiOffer, previewKuji, soloStatus, togetherStatus } from "../home-status";
+import { PAUSED, SHORT_NAMES, gameIdOf, gameTodos, soloStatus, togetherStatus } from "../home-status";
 import { anim, rise } from "../motion";
 import { usePlayClosed } from "../play-window";
-import { useShop } from "../shop";
 import { useSantaPhase } from "../santa/summary";
 import { StockMark, gameRows, isEvening, stockTint, useSoloRows, type GameRow } from "./GameLists";
 import type { HomeData } from "./Home";
@@ -81,6 +80,7 @@ export interface GridTile { tile: Tile; id: string; name: string; status: string
 export function GameTile({ tile: { tile, name, status, todo, paused }, plain = false, go }: { tile: GridTile; plain?: boolean; go: (path: string) => void }) {
   return <button type="button" className={`home-tile${plain ? " plain" : ""}${todo ? " todo" : ""}${paused ? " paused" : ""}`} onClick={() => go(tile.path)}>
     <TileIcon tile={tile} />
+    {plain && status === "휴무" && <span className="home-rest">{status}</span>}
     <strong className={plain && !name.includes(" ") ? "single-word" : undefined}>{name}</strong>
     {!plain && <small>{status}</small>}
     {todo ? <span className="sr-only">지금 할 수 있음</span> : plain && paused && <span className="sr-only">{status}</span>}
@@ -121,23 +121,20 @@ export function useGames(home: HomeData, mystery: boolean) {
   // The quiz runs out between two answers from the server.
   const quiz = quizAt(home.quiz, now), data = quiz === home.quiz ? home : { ...home, quiz };
   const ends = quiz.solveUntil ?? quiz.open?.closesAt;
-  useMinute(ends ? Date.parse(ends) - offset : null);
+  const snackEnds = home.snack?.status === "open" ? Date.parse(home.snack.closesAt) : Infinity;
+  const next = Math.min(ends ? Date.parse(ends) : Infinity, snackEnds > now ? snackEnds : Infinity);
+  useMinute(Number.isFinite(next) ? next - offset : null);
   const closed = usePlayClosed();
   const evening = isEvening();
   const phase = useSantaPhase(data.santa.serverNow);
   // After 23:50 nothing can be played, so no game is waiting for anyone.
   const todos = closed ? [] : gameTodos(data, nameOf, now);
   const marked = new Set(todos.map(todo => todo.id));
-  const shop = useShop();
-  // The preview starts with an example count. After a visit use its live
-  // board, including the price from the most recent purchase.
-  const board = data.kuji ?? shop.kuji ?? previewKuji(evening);
-  const kuji = kujiOffer(data, board, { now, closed, canPurchase: shop.canPurchase && !data.claw.isAdmin, pending: shop.pending?.kind });
-  if (kuji.available) marked.add("kuji");
-  const rows = gameRows(data.games, data.username, data.catchmind, kuji, nameOf, data.bingo, data.toilet, data.vault, data.gamesOff, data.yacht, data.quiz);
+  const rows = gameRows(data, nameOf);
   const together = rows.map((tile): GridTile => {
     const id = gameIdOf(tile.path);
-    const status = id === "kuji" ? kuji.blocked ?? tile.sub : togetherStatus(id, data, nameOf, { evening, closed });
+    const status = id === "snack" && snackEnds <= now && !data.gamesOff.includes(id) ? "주문 마감"
+      : togetherStatus(id, data, nameOf, { closed });
     return { tile, id, name: SHORT_NAMES[id] ?? tile.name, status, todo: marked.has(id), paused: status === PAUSED };
   });
   const recap = phase === "recap";

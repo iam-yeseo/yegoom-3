@@ -14,7 +14,7 @@ const covers = (answer: ShopResponse, kind: ReadKind) => kind === "shop" || SECT
 interface ShopContextValue extends ShopState {
   /** Names this account's device-local notes (e.g. which draw was already shown). */
   accountKey: string;
-  /** Products the operator has stopped selling for now (`lotto`, `speetto`, `slot`, `tag`). */
+  /** Products the operator has stopped selling for now (`kuji`, `lotto`, `speetto`, `slot`, `tag`). */
   off: readonly string[];
   kuji: KujiState | null;
   lotto: LottoState | null;

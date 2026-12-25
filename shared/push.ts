@@ -20,7 +20,7 @@ export interface PushSubscriptionInput { endpoint: string; keys: { auth: string;
 export function pushCategory(payload: NotificationPayload): PushCategory {
   switch (payload.kind) {
     case 'turn': return payload.game === 'bingo-lead' ? 'bingo' : payload.game;
-    case 'toilet': case 'game': case 'vault': return 'results';
+    case 'toilet': case 'game': case 'vault': case 'snack': return 'results';
     case 'quiz': return 'quiz';
     case 'rank': case 'lotto': case 'speetto': return 'rewards';
     case 'stock': return 'stocks';

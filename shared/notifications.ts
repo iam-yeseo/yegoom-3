@@ -37,6 +37,7 @@ export type NotificationPayload =
   | { kind: 'quiz'; event: 'open'; roundId: string; total: number; carry: number; score: number; closesAt: string }
   /** answer: the right option, 1–5. gold: the reader's share, 0 when wrong or late. */
   | { kind: 'quiz'; event: 'result'; roundId: string; answer: number; winners: number; total: number; gold: number }
+  | { kind: 'snack'; roundDate: string }
   | { kind: 'stock'; event: 'delisted' | 'whale'; ticker: string; name: string; detail: string }
   | { kind: 'admin'; title: string; body: string }
   /** Titles may change. The gold amount belongs to the original unlock. */
@@ -127,6 +128,8 @@ export function notificationText(notification: AppNotification, name: (userId: s
       return { title: '벼락퀴즈 결과가 나왔어요', body: `정답은 ${payload.answer}번이에요. ${payload.winners ? '해설도 확인해 보세요.'
         : `아무도 못 맞혀서 ${gold(payload.total)}가 다음 문제로 넘어갔어요.`}`, link, emoji: '⚡' };
     }
+    case 'snack':
+      return { title: '예기요 · 문 앞에 야식이 도착했어요', body: '배달 봉투를 열어 보세요.', link: '#/play/snack', emoji: '🛵' };
     case 'stock':
       return payload.event === 'delisted'
         ? { title: `${payload.name}${subjectParticle(payload.name)} 상장폐지됐어요`, body: payload.detail, link: '#/stock', emoji: '📉' }
@@ -146,10 +149,10 @@ export function notificationText(notification: AppNotification, name: (userId: s
 }
 
 /** Only news worth interrupting someone for pops up: a prize another player
- * just won, a vault or quiz opening or result, an administrator's notice and my own newly achieved challenge.
+ * just won, a vault or quiz opening or result, a delivery, an administrator's notice and my own newly achieved challenge.
  * Everything else — a revealed answer, a market event, a reward or a turn that
  * is already mine — waits in the centre behind the bell. */
-const TOAST_KINDS: ReadonlySet<NotificationPayload['kind']> = new Set(['lotto', 'speetto', 'admin', 'achievement', 'vault', 'quiz']);
+const TOAST_KINDS: ReadonlySet<NotificationPayload['kind']> = new Set(['lotto', 'speetto', 'admin', 'achievement', 'vault', 'quiz', 'snack']);
 export function isToastWorthy(notification: AppNotification, viewerId: string, serverNow: number): boolean {
   const age = serverNow - Date.parse(notification.createdAt);
   const kind = notification.payload.kind;

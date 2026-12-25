@@ -52,6 +52,9 @@ import type { VaultPreview } from "./vault/preview";
 import { previewVaultSummary } from "./vault/summary";
 import { isQuizId, type QuizResponse } from "../shared/quiz";
 import type { QuizPreview } from "./quiz/preview";
+import type { SnackResponse } from "../shared/snack";
+import type { SnackPreview } from "./snack/preview";
+import { previewSnackSummary } from "./snack/summary";
 import { previewQuizSummary } from "./quiz/summary";
 import { yachtSummary, type YachtSummary } from "../shared/yacht";
 import { previewBingoSummary } from "./bingo-preview";
@@ -87,6 +90,7 @@ const ShopMain = lazyScreen(() => import("./screens/Shop").then(module => ({ def
 const Speetto = lazyScreen(() => import("./screens/Shop").then(module => ({ default: module.Speetto })));
 const Slot = lazyScreen(() => import("./screens/Slot").then(module => ({ default: module.Slot })));
 const NicknameTagShop = lazyScreen(() => import("./screens/NicknameTagShop").then(module => ({ default: module.NicknameTagShop })));
+const SnackController = lazyScreen(() => import("./snack/controller"));
 const Kuji = lazyScreen(() => import("./screens/Kuji").then(module => ({ default: module.Kuji })));
 const Catchmind = lazyScreen(() => import("./screens/Catchmind").then(module => ({ default: module.Catchmind })));
 const CatchmindGallery = lazyScreen(() => import("./screens/CatchmindGallery").then(module => ({ default: module.CatchmindGallery })));
@@ -121,7 +125,7 @@ const files: [RegExp, { fetch: () => Promise<unknown> }][] = [
   [/^\/attendance$/, Attendance], [/^\/notifications/, Notifications], [/^\/chat$/, Chat],
   [/^\/shop\/lotto$/, Lotto], [/^\/shop\/speetto$/, Speetto], [/^\/shop\/slot$/, Slot], [/^\/shop\/tag/, NicknameTagShop],
   [/^\/stock$/, StockMarket], [/^\/stock\/news$/, StockNews], [/^\/stock\/[A-Z]{4}$/, StockDetail],
-  [/^\/play\/kuji$/, Kuji], [/^\/play\/catchmind$/, Catchmind], [/^\/play\/catchmind\/gallery$/, CatchmindGallery],
+  [/^\/(play|shop)\/kuji$/, Kuji], [/^\/play\/snack$/, SnackController], [/^\/play\/catchmind$/, Catchmind], [/^\/play\/catchmind\/gallery$/, CatchmindGallery],
   [/^\/play\/claw$/, Claw], [/^\/play\/vault/, Vault], [/^\/play\/quiz/, Quiz], [/^\/play\/bungeo$/, BungeoGame], [/^\/play\/yacht/, Yacht], [/^\/play\/bingo$/, Bingo],
   [/^\/play\/toilet$/, Toilet], [/^\/play\/curling$/, Curling], [/^\/play\/penalty$/, Penalty], [/^\/play\/freethrow$/, FreeThrow],
   [/^\/play\/santa$/, Santa], [/^\/play\/subway$/, Subway], [/^\/play\/escape$/, EscapeGame], [/^\/play\/mystery$/, Mystery],
@@ -207,7 +211,7 @@ const previewUser: User = {
 };
 const gameIds: GameId[] = ["wake", "offwork", "luck"];
 const emptyCatchmind: CatchmindSummary = { roundId: null, status: "idle", drawer: null, turn: null, wrongCount: 0, winner: null, winnerScored: false, answer: null };
-function previewHome(vault = previewVaultSummary(), quiz = previewQuizSummary()): HomeData {
+function previewHome(vault = previewVaultSummary(), quiz = previewQuizSummary(), snack = previewSnackSummary()): HomeData {
   return {
     userId: previewUser.id,
     username: previewUser.username,
@@ -221,6 +225,7 @@ function previewHome(vault = previewVaultSummary(), quiz = previewQuizSummary())
     })),
     games: gameIds.map((id) => previewGame(id)),
     kuji: null,
+    snack,
     stock: null,
     catchmind: emptyCatchmind,
     claw: previewClawSummary(),
@@ -249,6 +254,7 @@ function homeData(data: BootstrapResponse): HomeData {
     players: data.players,
     games: data.games,
     kuji: data.kuji,
+    snack: data.snack,
     catchmind: data.catchmind,
     claw: data.claw,
     freethrow: data.freethrow,
@@ -489,6 +495,7 @@ export default function App() {
   const [previewSanta, setPreviewSanta] = useState<{ summary: SantaSummary; gold: number; score: number; ledger: LedgerEntry[] }>(() => ({ summary: previewSantaSummary(), gold: 0, score: 0, ledger: [] }));
   const [previewSubway, setPreviewSubway] = useState<{ summary: SubwaySummary; gold: number; ledger: LedgerEntry[] }>(() => ({ summary: previewSubwaySummary(), gold: 0, ledger: [] }));
   const [previewVault, setPreviewVault] = useState<VaultPreview | null>(null);
+  const [previewSnack, setPreviewSnack] = useState<SnackPreview | null>(null);
   const [previewQuiz, setPreviewQuiz] = useState<QuizPreview | null>(null);
   const [previewSingleLedger, setPreviewSingleLedger] = useState<LedgerEntry[]>([]);
   const [previewYachtState, setPreviewYachtState] = useState<{ summary: YachtSummary; score: number; ledger: LedgerEntry[] }>(() => ({ summary: yachtSummary(null, previewUser.id), score: 0, ledger: [] }));
@@ -719,6 +726,7 @@ export default function App() {
   }, [stockBlocked, demo, route]);
   const gameId = path.match(/^\/game\/(wake|offwork|luck)$/)?.[1] as
     GameId | undefined;
+  const kujiOpen = path === "/shop/kuji" || path === "/play/kuji";
   const playId = path.match(/^\/play\/([a-z-]+)$/)?.[1];
   const play = isSwitchGame(playId) ? playId : undefined;
   const incident = path.startsWith("/play/vault/") ? path.slice("/play/vault/".length) : "";
@@ -1012,7 +1020,7 @@ export default function App() {
     + previewSingleLedger.reduce((sum, entry) => sum + entry.amount, 0);
   const previewExtraScore = previewExtras.reduce((sum, extra) => sum + extra.score, 0) + previewBingoState.score + previewYachtState.score + previewToiletState.score + (previewQuiz?.score ?? 0);
   const previewArcadeView = { curling: previewArcade.curling.summary, penalty: previewArcade.penalty.summary };
-  const view = demo ? { ...previewHome(previewVault?.summary, previewQuiz?.summary), displayName: previewProfile.displayName, gold: previewShop.gold + previewAttendance.goldBonus + previewCatchmind.gold + previewClaw.gold + previewFreeThrow.gold + previewSanta.gold + previewSubway.gold + previewExtraGold + previewStock.gold + previewAchievementGold,
+  const view = demo ? { ...previewHome(previewVault?.summary, previewQuiz?.summary, adminDemo ? undefined : previewSnack?.summary), displayName: previewProfile.displayName, gold: previewShop.gold + previewAttendance.goldBonus + previewCatchmind.gold + previewClaw.gold + previewFreeThrow.gold + previewSanta.gold + previewSubway.gold + previewExtraGold + previewStock.gold + previewAchievementGold,
     catchmind: previewCatchmind.summary, claw: previewClaw.summary, freethrow: previewFreeThrow.summary, santa: previewSanta.summary, subway: previewSubway.summary, arcade: previewArcadeView, bingo: previewBingoState.summary, yacht: previewYachtState.summary, toilet: previewToiletState.summary, lottoNotice: previewShop.lottoNotice, stock: previewStockHome(),
     ...(adminDemo ? { userId: "preview-admin", username: "preview-admin", displayName: "운영 미리보기", lottoNotice: null,
       yacht: yachtSummary(null, "preview-admin", previewAdminState.switches.yacht),
@@ -1112,7 +1120,17 @@ export default function App() {
   // A switched-off game is closed to players; the operator can still look in.
   // Keep an existing scorecard readable even while the dice are paused.
   else if (pausedGame && me.role !== "admin" && !(pausedGame === "yacht" && view.yacht.status !== "idle")) content = <GameOff title={switchGameName(pausedGame)} gold={me.gold} onBack={back} />;
-  else if (play === "kuji") content = <Kuji onBack={back} />;
+  else if (kujiOpen) content = <Kuji onBack={() => go("/shop")} />;
+  else if (play === "snack") content = <SnackController key={me.id} user={me} onBack={back} demo={demo}
+    preview={adminDemo ? null : previewSnack} onPreview={setPreviewSnack} onAccountChanged={accountChanged}
+    onRefresh={() => void refresh()} transact={async action => {
+      let receipt!: SnackResponse;
+      await mutate(action, next => {
+        receipt = next;
+        setData(current => current?.user.id === me.id ? { ...current, snack: next.summary } : current);
+      });
+      return receipt;
+    }} />;
   else if (path === "/play/catchmind/gallery") content = <CatchmindGallery key={me.id} demo={demo} gold={me.gold} userId={me.id} onBack={() => go("/play/catchmind")} />;
   else if (play === "catchmind") content = <Catchmind user={me} demo={demo} onBack={back} />;
   else if (play === "claw") content = <Claw user={me} demo={demo} onBack={back} />;
@@ -1339,7 +1357,7 @@ export default function App() {
   else if (stockId)
     content = <StockDetail key={`${me.id}:${stockId}`} client={stockClient} orders={demo ? previewStockOrders : stockOrders} account={demo ? "preview" : me.id} ticker={stockId} onBack={() => go("/stock")}
       onTraded={() => { if (!demo) void refresh(); }} onAccountChanged={() => { if (!demo) void refresh(); }} />;
-  else if (path === "/shop") content = <ShopMain go={go} gold={me.gold}
+  else if (path === "/shop") content = <ShopMain go={go} gold={me.gold} kuji={view.kuji} serverTime={view.serverTime}
     admin={adminAllowed ? <AdminShop key={adminDemo ? "preview-admin" : me.id} {...adminLoaded} onSaveSwitch={saveAdminSwitch} onSaveOperation={saveAdminOperation} /> : undefined} />;
   else if (path === "/shop/lotto")
     content = <Lotto gold={me.gold} onBack={() => go("/shop")} />;
@@ -1353,7 +1371,7 @@ export default function App() {
   else content = <Home data={view} go={go} unreadNotices={unreadNoticeCount(noticesRead)} mystery={FEATURES.mystery} />;
   // Sub-pages have their own back button instead of the tab bar.
   const subPage =
- !!play || !!vaultReportId || quizOpen || !!gameId || !!stockId ||
+ !!play || kujiOpen || !!vaultReportId || quizOpen || !!gameId || !!stockId ||
     ["/chat", "/attendance", "/notifications", NOTICES_PATH, "/stock", "/stock/news", "/shop/lotto", "/shop/speetto", "/shop/slot", "/shop/tag", "/shop/tag/inventory", "/play/catchmind/gallery"].includes(path);
   const showTabs = !!view && !!me && !subPage;
   const screenRef = useRef<HTMLDivElement>(null);

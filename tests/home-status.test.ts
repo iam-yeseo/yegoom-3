@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { previewGame } from "../src/sample";
-import { gameIdOf, gameTodos, kujiOffer, soloStatus, togetherStatus } from "../src/home-status";
-import { gameRows } from "../src/screens/GameLists";
+import { gameIdOf, gameTodos, soloStatus, togetherStatus, waitingText } from "../src/home-status";
+import { kujiOffer, kujiStock } from "../src/kuji-offer";
+import { gameRows, snackRow } from "../src/screens/GameLists";
 import type { HomeData } from "../src/screens/Home";
+import type { SnackSummary } from "../shared/snack";
 import type { QuizSummary } from "../shared/quiz";
 import type { GameState } from "../shared/types";
 
@@ -12,11 +14,13 @@ const other = { userId: "u-siwon", username: "siwon", displayName: "시원" };
 const mine = { userId: "u-me", username: "me", displayName: "나" };
 
 const prediction = (id: GameState["id"], deadline: string, change: Partial<GameState> = {}): GameState => ({
-  ...previewGame(id), roundDate: "2026-12-24", phase: "open", authorUsername: "siwon", answerEntered: true, canEditAnswer: false, canPredict: true,
+  ...previewGame(id), roundDate: "2026-12-24", dayOff: null, phase: "open", authorUsername: "siwon", answerEntered: true, canEditAnswer: false, canPredict: true,
   prediction: null, results: [], ...change, rules: { ...previewGame(id).rules, enabled: true, deadline },
 });
 const quiz = (change: Partial<QuizSummary> = {}): QuizSummary =>
   ({ open: null, mine: null, solveUntil: null, players: 0, openedToday: 0, carry: 0, lastId: null, ...change });
+const snack: SnackSummary = { roundDate: "2026-12-24", closesAt: "2026-12-24T12:00:00Z", nextOpenAt: "2026-12-24T15:00:00Z",
+  status: "open", ordered: false, players: 2 };
 const struck: QuizSummary["open"] = { id: "2026-12-24:0920", opensAt: "2026-12-24T09:20:00+09:00", closesAt: "2026-12-24T09:30:00+09:00",
   prize: 240, carry: 480, total: 720, score: 12, category: "음식", level: "보통" };
 function data(change: Record<string, unknown> = {}): HomeData {
@@ -24,7 +28,7 @@ function data(change: Record<string, unknown> = {}): HomeData {
     username: "me", gamesOff: [], games: [],
     catchmind: { status: "idle", drawer: null, turn: null, wrongCount: 0 },
     vault: { open: null, mine: null, completedToday: 0, roundsToday: 4 },
-    quiz: quiz(),
+    quiz: quiz(), snack: { ...snack, ordered: true },
     bingo: { status: "idle", joined: false, turn: null, leader: null, topic: "" },
     yacht: { enabled: true, status: "idle", controller: null, round: 1 },
     toilet: { status: "waiting", slots: 0, pushes: 0, turn: null },
@@ -70,6 +74,17 @@ describe("gameTodos", () => {
     expect(todos({ quiz: quiz({ open: struck, mine: "new" }), gamesOff: ["quiz"] })).toEqual([]);
   });
 
+  it("asks only players without a snack order, up to 21:00 KST", () => {
+    const end = Date.parse(snack.closesAt);
+    expect(todos({ snack })).toEqual([{ id: "snack", sub: "21시 주문 마감", action: "주문하기", urgent: false, at: end }]);
+    expect(todos({ snack }, end - 1000)[0]).toMatchObject({ sub: "1분 뒤 주문 마감", urgent: true });
+    expect(todos({ snack }, end)).toEqual([]);
+    for (const status of ["closed", "weekend", "cancelled"]) expect(todos({ snack: { ...snack, status } })).toEqual([]);
+    expect(todos({ snack: { ...snack, ordered: true } })).toEqual([]);
+    expect(todos({ snack, gamesOff: ["snack"] })).toEqual([]);
+    expect(todos({ snack, claw: { isAdmin: true } })).toEqual([]);
+  });
+
   it("keeps asking the author for an answer after the deadline", () => {
     const own = { games: [prediction("luck", "17:00", { authorUsername: "me", canPredict: false, canEditAnswer: true, answerEntered: false })] };
     expect(todos(own)[0]).toMatchObject({ sub: "내가 출제 · 17시 마감", action: "출제하기", urgent: false });
@@ -99,8 +114,8 @@ describe("optional Kuji draws", () => {
     for (const kuji of [board, { ...board, boardId: null, remaining: 100 }, { ...board, remaining: 0 }]) {
       const offer = kujiOffer(user, kuji, active);
       expect(offer.available).toBe(true);
-      const row = gameRows([], "me", data().catchmind, offer).find(item => item.path === "/play/kuji");
-      expect(row).toMatchObject({ chip: "draw", sub: kuji.remaining ? `${kuji.remaining}칸 남음` : "새 판 열기", right: "1장 300G" });
+      expect(kujiStock(offer.remaining)).toBe(kuji.remaining ? `${kuji.remaining}칸 남음` : "새 판 열기");
+      expect(gameRows(data({ kuji })).some(item => item.name === "예굼쿠지")).toBe(false);
       expect(todos({ ...user, kuji })).toEqual([]);
     }
   });
@@ -114,7 +129,7 @@ describe("optional Kuji draws", () => {
   });
 
   it("withholds the draw for pauses, closing time, operators and unconfirmed purchases", () => {
-    expect(kujiOffer({ ...user, gamesOff: ["kuji"] }, board, active).blocked).toBe("쉬는 중");
+    expect(kujiOffer({ ...user, gamesOff: ["kuji"] }, board, active).blocked).toBe("잠시 쉬는 중이에요");
     expect(kujiOffer(user, board, { ...active, closed: true }).blocked).toBe("자정 오픈");
     expect(kujiOffer(user, board, { ...active, canPurchase: false }).available).toBe(false);
     expect(kujiOffer(user, board, { ...active, pending: "kuji" }).blocked).toBe("구매 결과 확인");
@@ -123,13 +138,12 @@ describe("optional Kuji draws", () => {
 });
 
 describe("status lines", () => {
-  const together = (id: string, change: Record<string, unknown> = {}) => togetherStatus(id, data(change), nameOf, { evening: false, closed: false });
+  const together = (id: string, change: Record<string, unknown> = {}) => togetherStatus(id, data(change), nameOf, { closed: false });
   it("says whose turn it is and whether the player is done", () => {
     expect(together("wake", { games: [prediction("wake", "10:30")] })).toBe("예측 가능");
     expect(together("wake", { games: [prediction("wake", "10:30", { prediction: "08:30:00" })] })).toBe("예측 완료");
     expect(together("yacht", { yacht: { enabled: true, status: "playing", controller: other, round: 1 } })).toBe("시원님 차례");
     expect(together("yacht", { yacht: { enabled: true, status: "playing", controller: mine, round: 1 } })).toBe("내 차례");
-    expect(together("kuji")).toBe("12칸 남음");
     expect(together("bingo", { gamesOff: ["bingo"] })).toBe("쉬는 중");
   });
 
@@ -140,13 +154,26 @@ describe("status lines", () => {
     expect([at({}), at({ openedToday: 5 }), at({}, "2026-12-24T08:59:00+09:00"), at({ openedToday: 12 }, "2026-12-24T22:00:00+09:00")])
       .toEqual(["대기 중", "5번 열림", "9시부터", "오늘 마감"]);
     const row = (change: Partial<QuizSummary>) => {
-      const { chip, sub, right } = gameRows([], "me", data().catchmind, null, undefined, undefined, undefined, undefined, [], undefined, quiz(change)).find(item => item.path === "/play/quiz")!;
+      const { chip, sub, right } = gameRows(data({ quiz: quiz(change) })).find(item => item.path === "/play/quiz")!;
       return [chip, sub, right];
     };
     expect(row({ open: struck, mine: "new" })).toEqual(["solve", "720G · 12점", "9시 30분"]);
     expect(row({ open: struck, mine: "answered", players: 3 })).toEqual(["reveal", "세 명이 도전했어요", "9시 30분"]);
     expect(row({ carry: 480 })).toEqual(["waiting", "다음 문제에 480G가 얹혀요", ""]);
     expect(row({ openedToday: 5 })).toEqual(["waiting", "오늘 5번 열렸어요", ""]);
+  });
+
+  it("shows orders, weekend rest and delivery status without the scores", () => {
+    const ordered = { ...snack, ordered: true };
+    expect(snackRow(snack)).toMatchObject({ name: "예기요", path: "/play/snack", chip: "order", sub: "2명 주문 완료", right: "21시 마감" });
+    expect(together("snack", { snack })).toBe("주문 가능");
+    expect(together("snack", { snack: ordered })).toBe("주문 완료");
+    expect(waitingText("snack", "주문 완료", data({ snack: ordered }))).toBe("주문 완료 · 21시 배달");
+    expect(together("snack", { snack: { ...ordered, status: "closed" } })).toBe("배달 도착");
+    expect(together("snack", { snack: { ...snack, status: "cancelled" } })).toBe("주문 취소");
+    expect(together("snack", { snack: { ...snack, status: "weekend" } })).toBe("휴무");
+    expect(together("snack", { snack, gamesOff: ["snack"] })).toBe("쉬는 중");
+    expect(waitingText("snack", "쉬는 중", data({ snack: ordered }))).toBe("쉬는 중");
   });
 
   it("marks a solo game only while it can still be played", () => {

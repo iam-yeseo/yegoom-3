@@ -453,7 +453,7 @@ export function AdminGames({ view, go, mystery, state, loading, error, onReload,
   mystery: boolean;
 }) {
   const displayNameOf = useDisplayNameLookup();
-  const today = gameRows(view.games, view.username, view.catchmind, view.kuji, displayNameOf, view.bingo, view.toilet, view.vault, view.gamesOff, view.yacht, view.quiz);
+  const today = gameRows(view, displayNameOf);
   const solo = useSoloRows({ claw: view.claw, freethrow: view.freethrow, santa: view.santa, subway: view.subway, arcade: view.arcade, mystery, gamesOff: view.gamesOff });
   const control = useSwitches(state?.switches, actions.onSaveSwitch);
   const idOf = (path: string | undefined) => path?.replace(/^\/(?:play|game)\//, "") ?? "";
@@ -490,7 +490,7 @@ export function AdminGames({ view, go, mystery, state, loading, error, onReload,
         return <AdminRow key={row.path} row={row} go={go} {...switched(id)} summary={id === "bingo" && state ? `시작 아이템 ${state.bingo.itemCount ?? DEFAULT_BINGO_ITEM_COUNT}개 · 단어 ${state.bingo.wordCount}개`
             : state && isOperationTarget(id) ? operationToggle(state, id) : undefined}>
           {id === "bingo" && state ? <BingoPanel config={state.bingo} disabled={loading} onSave={actions.onSaveBingo} />
-            : (id === "vault" || id === "kuji") && state ? <OperationPanel state={state} target={id} disabled={loading} onSave={actions.onSaveOperation} /> : undefined}
+            : id === "vault" && state ? <OperationPanel state={state} target={id} disabled={loading} onSave={actions.onSaveOperation} /> : undefined}
         </AdminRow>;
       })}
     </section>
@@ -521,6 +521,8 @@ export function AdminGames({ view, go, mystery, state, loading, error, onReload,
 /** The operator's part of the 상점 tab: what is on sale. */
 export function AdminShop({ state, loading, error, onReload, preview = false, onSaveSwitch, onSaveOperation }: Loaded & Pick<AdminActions, "onSaveSwitch" | "onSaveOperation">) {
   const control = useSwitches(state?.switches, onSaveSwitch);
+  const [kujiOpen, setKujiOpen] = useState(false);
+  const kujiPanel = useId();
   return <section className="card admin-shop" aria-label="상점 판매 관리">
     <div className="admin-shop-head"><strong>판매 관리</strong><span className="pill lavender">{preview ? "운영 화면 미리보기" : "운영자 전용"}</span></div>
     <LoadState state={state} loading={loading} error={error} onReload={onReload} preview={preview} />
@@ -531,6 +533,12 @@ export function AdminShop({ state, loading, error, onReload, preview = false, on
       {control.failed && <p className="admin-form-error" role="alert">{control.failed.message}</p>}
       <p className="admin-claw-explanation">끄면 바로 상점에 "쉬는 중"으로 보이고 새로 살 수 없어요. 이미 산 스피또는 긁을 수 있고, 이미 산 로또는 그대로 추첨해요. 꺼 둔 날의 무료 이용권은 쓰지 못한 채 자정에 사라져요. 바꾼 기록은 게임 탭 아래에 남아요.</p>
       <OperationPanel state={state} target="dailyFree" disabled={loading} onSave={onSaveOperation} />
+      <section aria-label="예굼쿠지 운영 설정">
+        <button className="admin-card-toggle" type="button" aria-expanded={kujiOpen} aria-controls={kujiPanel} onClick={() => setKujiOpen(open => !open)}>
+          <span>예굼쿠지 · {operationToggle(state, "kuji")}</span><span className="admin-card-chevron" aria-hidden="true">{kujiOpen ? "−" : "+"}</span>
+        </button>
+        <div id={kujiPanel} hidden={!kujiOpen}><OperationPanel state={state} target="kuji" disabled={loading} onSave={onSaveOperation} /></div>
+      </section>
     </>}
   </section>;
 }

@@ -100,6 +100,7 @@ test('a list that is still loading is followed until it is tall enough', async (
 });
 
 test('the kuji buy button stays on screen while cells are picked', async ({ page }) => {
+  await tab(page, '상점').click();
   await row(page, '예굼쿠지').click();
   const bar = page.locator('body > .bottom-bar');
   await expect(bar.getByRole('button', { name: '쿠지를 골라 주세요' })).toBeDisabled();

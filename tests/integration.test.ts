@@ -82,8 +82,9 @@ const luckPhotoPath = (date: string, version: number) => `/api/games/luck/rounds
  * Yacht reuses the roster and switches, reading one state row by key.
  * The 벼락퀴즈대회 row reads the open round with its question and the reader's
  * entry, today's rounds and the last result (one statement; two probes when
- * no round was ever drawn). */
-const STOCK_HOME = { prepares: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, queries: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, bindingCalls: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, rowsRead: 12 + 2 + 12 + 2 + 4 + 14 + 6 + 2 + 6 + 14 + 1 + 2, rowsWritten: 0 } as const;
+ * no round was ever drawn). 예기요 probes one round's orders, the viewer's
+ * own order and any overdue round in one statement. */
+const STOCK_HOME = { prepares: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, queries: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, bindingCalls: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, rowsRead: 12 + 2 + 12 + 2 + 4 + 14 + 6 + 2 + 6 + 14 + 1 + 2 + 6, rowsWritten: 0 } as const;
 const stockAllowance = (route: string, field: keyof typeof STOCK_HOME) => route.includes('bootstrap') ? STOCK_HOME[field] : 0;
 /** Every successful player write is followed by the achievement check of that
  * write's activity: one batch that reads the player and the rows they already
@@ -485,6 +486,31 @@ describe('Worker and D1 integration', () => {
     expect((await request('/api/escape/public?episode=11', { cookie: guest })).status).toBe(404);
   });
 
+  it('accepts only the displayed player’s snack order and keeps it private on the game and home routes', async () => {
+    expect((await request('/api/snack')).status).toBe(401);
+    const { cookie } = await login('min'), peer = await login('siwon'), admin = await login('admin');
+    const body = { roundDate: TODAY, cards: [3, 4, 2, 1, 5], request: 5 };
+    const submit = (expectedUserId: string | null, session = cookie) =>
+      request('/api/snack/order', { method: 'POST', cookie: session, expectedUserId, body });
+    for (const id of [null, 'siwon']) expect(await (await submit(id)).json()).toMatchObject({ error: { code: 'ACCOUNT_CHANGED' } });
+    expect((await submit('admin', admin.cookie)).status).toBe(403);
+    expect((await request('/api/snack/order', { cookie })).status).toBe(405);
+    const saved = await submit('min');
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({ mine: { cards: body.cards, request: 5 }, summary: { players: 1, ordered: true } });
+    expect((await bootstrap(cookie)).snack.ordered).toBe(true);
+    for (const session of [peer.cookie, admin.cookie]) {
+      const summary = (await bootstrap(session)).snack;
+      expect(summary).toMatchObject({ players: 1, ordered: false, status: 'open' });
+      const page = await (await request('/api/snack', { cookie: session })).json();
+      expect(page).toMatchObject({ summary, mine: null, history: [] });
+      expect(JSON.stringify(page)).not.toMatch(/"cards"|"request"|"effectBp"|"market"/);
+    }
+    await db.prepare("INSERT INTO game_switches VALUES ('snack',0,?,'admin')").bind(new Date().toISOString()).run();
+    expect(await (await submit('min')).json()).toMatchObject({ error: { code: 'GAME_PAUSED' } });
+    expect((await request('/api/snack', { cookie })).status).toBe(200);
+  });
+
   it('keeps a vault choice bound to the displayed account and private on both the home and game routes', async () => {
     await db.prepare(`INSERT INTO vault_rounds (id, opens_at, closes_at, base) VALUES
       (?, ?, ?, 10000), (?, ?, ?, 9876)`).bind(
@@ -614,7 +640,7 @@ describe('Worker and D1 integration', () => {
 
     // A set already under way can be closed; only a new one is refused.
     for (const game of ['freethrow', 'curling', 'kuji', 'vault', 'catchmind']) expect((await flip(admin.cookie, game, false)).status).toBe(200);
-    expect((await bootstrap(player.cookie)).gamesOff).toEqual(['catchmind', 'vault', 'kuji', 'claw', 'freethrow', 'curling']);
+    expect((await bootstrap(player.cookie)).gamesOff).toEqual(['catchmind', 'vault', 'claw', 'freethrow', 'curling', 'kuji']);
     for (const path of ['/api/freethrow/sets', '/api/arcade/curling/sets', '/api/shop/kuji', '/api/vault/enter', '/api/catchmind/claim']) {
       const refused = await request(path, { method: 'POST', cookie: player.cookie, expectedUserId: 'min', body: {} });
       expect([refused.status, await code(refused)], path).toEqual([409, 'GAME_PAUSED']);

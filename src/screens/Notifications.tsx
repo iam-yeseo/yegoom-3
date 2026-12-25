@@ -15,7 +15,7 @@ import "../notifications.css";
 
 const GAME_ART: Record<string, ArtKey> = { catchmind: "bread" };
 const PICTURES: Record<string, { src: string; tint: string }> = { ...PREDICTION_ART, lotto: SHOP_ART.lotto, speetto: SHOP_ART.speetto };
-const TILES: Record<string, string> = { bingo: "/bingo/tile.webp", "bingo-lead": "/bingo/tile.webp", toilet: "/toilet/tile.webp", yacht: "/yacht/tile.webp", vault: "/vault/tile.webp", quiz: "/quiz/tile.webp" };
+const TILES: Record<string, string> = { bingo: "/bingo/tile.webp", "bingo-lead": "/bingo/tile.webp", toilet: "/toilet/tile.webp", yacht: "/yacht/tile.webp", vault: "/vault/tile.webp", quiz: "/quiz/tile.webp", snack: "/snack/rider.webp" };
 /** What it is about, as a small round picture. */
 function RowIcon({ payload }: { payload: NotificationPayload }) {
   const about = "game" in payload ? payload.game : payload.kind, picture = PICTURES[about];

@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DAILY_FREE, LOTTO_RULES, NICKNAME_TAG_RULES, SHOP_HISTORY_DAYS, SLOT_RULES, SPEETTO_RULES } from "../../shared/balance";
 import { SHOP_OFF_MESSAGE } from "../../shared/game-switches";
-import type { LottoTicket, ShopKind, ShopPayment, SpeettoTicket } from "../../shared/types";
+import type { KujiSummary, LottoTicket, ShopKind, ShopPayment, SpeettoTicket } from "../../shared/types";
 import { Chevron, TabHeader, Toolbar, art, artSrc } from "../components/UI";
 import { BottomBar } from "../components/BottomBar";
 import { ResultDialog, useTicketQuantity } from "../components/BuyBar";
@@ -11,6 +11,10 @@ import { ScratchTicket } from "../components/ScratchTicket";
 import { anim, confetti, reduced, shake, toast, tween, useCountUp } from "../motion";
 import { ticketCount, useShop } from "../shop";
 import { SHOP_ART } from "../shop-art";
+import { useServerOffset } from "../clock";
+import { usePlayClosed } from "../play-window";
+import { kujiOffer, kujiStock, previewKuji } from "../kuji-offer";
+import { kstParts } from "../sample";
 import { formatDate, formatTime } from "../format";
 import { ExpandButton, useExpanded } from "./GameTiles";
 import "../tabs.css";
@@ -85,9 +89,32 @@ function FreeToday() {
     <span>{left ? "무료부터 먼저 쓰고, 남은 건 자정에 사라져요" : "자정이 지나면 새로 채워져요"}</span>
   </p>;
 }
-function ShopCards({ go }: { go: (path: string) => void }) {
+interface ShelfProps { go: (path: string) => void; gold: number; kuji: KujiSummary | null; serverTime: string }
+
+/** Kuji has a shared board, a price per player and no daily free tickets. */
+function KujiCard({ go, gold, kuji, serverTime }: ShelfProps) {
+  const shop = useShop();
+  const closed = usePlayClosed();
+  const now = Date.now() + useServerOffset(shop.serverTime);
+  const board = kuji ?? shop.kuji ?? previewKuji(kstParts().hour >= 18);
+  const offer = kujiOffer({ gold, gamesOff: shop.off, serverTime }, board,
+    { now, closed, canPurchase: shop.canPurchase, pending: shop.pending?.kind });
+  return <button type="button" className={`card shop-item${shop.off.includes("kuji") ? " paused" : ""}`} onClick={() => go("/shop/kuji")}>
+    <span className="shop-icon" style={{ background: art.drop.tint }}><img src={artSrc("drop")} alt="" width={50} height={50} decoding="async" /></span>
+    <span className="shop-item-text"><strong>예굼쿠지</strong><span>다 같이 뽑는 한 판. 마지막 한 장에는 라스트원 보상도 있어요.</span></span>
+    <span className="shop-item-meta">
+      <span className="tab-chip lavender">{kujiStock(offer.remaining)}</span>
+      <span className={`tab-chip ${offer.available ? "mint" : "grey"}`}>{offer.blocked ?? "뽑기 가능"}</span>
+      <b>1장 {won(offer.nextPrice)}</b>
+    </span>
+  </button>;
+}
+
+function ShopCards(props: ShelfProps) {
+  const { go } = props;
   const shop = useShop();
   return <div className="shop-item-list">
+    <KujiCard {...props} />
     {ITEMS.map(({ kind, title, unit, price, desc }) => {
       const paused = shop.off.includes(kind);
       const held = shop.canPurchase && !paused ? ticketCount(kind, shop) : 0;
@@ -107,16 +134,16 @@ function ShopCards({ go }: { go: (path: string) => void }) {
     })}
   </div>;
 }
-export function ShopMain({ go, gold, admin }: { go: (path: string) => void; gold: number;
+export function ShopMain({ admin, ...shelf }: ShelfProps & {
   /** The operator's sales switches, shown above the shelf. */
   admin?: ReactNode }) {
   useLoadShop();
   return <div className="shop-main">
-    <TabHeader title="상점" gold={gold} />
+    <TabHeader title="상점" gold={shelf.gold} />
     <div className="tab-body">
       {admin}
       <FreeToday />
-      <ShopCards go={go} />
+      <ShopCards {...shelf} />
       <ShopNotice />
     </div>
   </div>;
