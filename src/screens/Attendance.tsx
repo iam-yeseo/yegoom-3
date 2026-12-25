@@ -3,11 +3,11 @@ import { ATTENDANCE_RULES, attendanceRewardLabel } from "../../shared/balance";
 import { useAttendance } from "../attendance";
 import { formatDate } from "../format";
 import { useLaunchGift, waitForAttendanceEffects } from "../launch-gift";
-import { Chevron, Coin, Gold, Toolbar } from "../components/UI";
+import { BottomBar } from "../components/BottomBar";
+import { PageHero } from "../components/Page";
+import { Chevron, Gold, Toolbar } from "../components/UI";
 import { anim, coinFly, pop, sparkle, toast, useCountUp, useOnChange } from "../motion";
-
-const nodes = [[30, 52], [107, 52], [184, 52], [262, 52], [314, 104], [184, 156], [62, 156]];
-const segments = ["M30 52H107", "H184", "H262", "A52 52 0 0 1 314 104", "A52 52 0 0 1 262 156H184", "H62"];
+import "../attendance.css";
 
 export function Attendance({ attendanceKey, gold, onBack }: {
   attendanceKey: string;
@@ -77,7 +77,6 @@ export function Attendance({ attendanceKey, gold, onBack }: {
       { scale: "2", rotate: "-24deg", opacity: 0 },
       { scale: "1", rotate: "0deg", opacity: 1 },
     ], { dur: 480, ease: "out" });
-    anim(root.current.querySelector(".streak-fill"), [{ opacity: 0 }, { opacity: 1 }], { dur: 200 });
     const node = root.current.querySelector(".streak-node.today span");
     pop(node, 1.25, { delay: 500 });
     if (cycleDay === ATTENDANCE_RULES.cycleLength) sparkle(node, { n: 8, r: 40, delay: 600 });
@@ -87,44 +86,35 @@ export function Attendance({ attendanceKey, gold, onBack }: {
   const calendarDays = current ? days : new Set(history?.month === month ? history.days : []);
   const shift = (delta: number) => setMonth(new Date(Date.UTC(year, monthNumber - 1 + delta, 1)).toISOString().slice(0, 7));
   const calendarLoading = !current && (loading || !historyError && history?.month !== month);
-  return <div className="attendance" ref={root}>
-    <div className="attendance-hero">
-      <Toolbar title="출석 체크" onBack={onBack} right={<Gold value={shownGold} />} />
-      <div className="hero-number-row">
-        <div className="hero-number"><span>{Number(currentMonth.slice(5))}월 출석</span><p><strong>{shownCount}</strong><span>일</span></p></div>
-        {claimed && !busy ? <span className="claim-big done">+{reward}G 받음</span> : canClaim || busy ?
-          <button className="claim-big" disabled={busy} onClick={e => void receive(e.currentTarget)}>
-            <Coin size={28} />{busy ? "받는 중…" : error ? `다시 받기 +${reward}G` : `받기 +${reward}G`}
-          </button> : <span className="subtle-note">운영자는 출석에 참여하지 않아요.</span>}
-      </div>
-    </div>
-    <div className="screen-body stack">
+  const label = attendanceRewardLabel(reward, today);
+  return <div className="attendance page" data-tone="mint" ref={root}>
+    <Toolbar title="출석 체크" onBack={onBack} right={<Gold value={shownGold} />} />
+    <div className="page-body">
+      <PageHero caption={`${Number(currentMonth.slice(5))}월 출석`}><strong>{shownCount}<small>일</small></strong></PageHero>
       {error && <p className="form-message error" role="alert">{error}</p>}
       {gift.available && !busy && <button className="attendance-gift-button" type="button" onClick={gift.openGift}>선물 받기</button>}
-      <section className="card streak-card">
-        <div className="card-head"><h2>{cycleDay}일째</h2><span>{ATTENDANCE_RULES.cycleLength}일째 +{ATTENDANCE_RULES.cycleGold}G</span></div>
-        <p className="attendance-reward">오늘의 보상 · {attendanceRewardLabel(reward, today)}{claimed ? " 받음" : ""}</p>
-        <div className="streak-path" aria-label={`${ATTENDANCE_RULES.cycleLength}일 출석 진행`}>
-          <svg viewBox="0 0 322 214" aria-hidden="true">
-            <path d="M30 52H262A52 52 0 0 1 262 156H30" fill="none" stroke="#F1ECE6" strokeWidth="10" strokeLinecap="round" />
-            {completed > 1 && <path className="streak-fill" d={segments.slice(0, completed - 1).join(" ")} fill="none" stroke="#A7E3CF" strokeWidth="10" strokeLinecap="round" />}
-          </svg>
-          {nodes.map(([x, y], i) => {
+      <section className="card tab-card streak-card">
+        <div className="tab-card-head"><h2>오늘은 {cycleDay}일째, {reward}G</h2>{cycleDay !== ATTENDANCE_RULES.cycleLength && <span>{ATTENDANCE_RULES.cycleLength}일째 +{ATTENDANCE_RULES.cycleGold}G</span>}</div>
+        {label !== `${reward}G` && <p className="attendance-reward">오늘의 보상 · {label}</p>}
+        <ol className="streak-path" aria-label={`${ATTENDANCE_RULES.cycleLength}일 출석 진행`}>
+          {Array.from({ length: ATTENDANCE_RULES.cycleLength }, (_, i) => {
             const isDone = i < completed;
             const avail = canClaim && i + 1 === cycleDay;
             const last = i + 1 === ATTENDANCE_RULES.cycleLength;
-            return <div key={i} className={`streak-node ${isDone ? "done" : avail ? "avail" : last ? "bonus" : ""} ${claimed && i + 1 === cycleDay ? "today" : ""}`} style={{ left: `${(x / 322) * 100}%`, top: `${(y / 214) * 100}%` }} aria-label={`${i + 1}일째 ${isDone ? "출석 완료" : avail ? "출석 가능" : "출석 전"}`}>
-              <span>{isDone ? "✓" : avail ? "G" : i + 1}</span>
-              <small>{i + 1}일째<br />+{last ? ATTENDANCE_RULES.cycleGold : ATTENDANCE_RULES.dailyGold}G</small>
-            </div>;
+            return <li key={i} className={`streak-node ${isDone ? "done" : avail ? "avail" : last ? "bonus" : ""} ${claimed && i + 1 === cycleDay ? "today" : ""}`} aria-label={`${i + 1}일째 ${last ? ATTENDANCE_RULES.cycleGold : ATTENDANCE_RULES.dailyGold}G, ${isDone ? "출석 완료" : avail ? "출석 가능" : "출석 전"}`}>
+              <span aria-hidden="true">{isDone ? <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg> : avail ? "G" : i + 1}</span>
+              <small aria-hidden="true">{last ? ATTENDANCE_RULES.cycleGold : ATTENDANCE_RULES.dailyGold}</small>
+            </li>;
           })}
-        </div>
+        </ol>
+        {claimed && !busy ? <p className="attendance-done">오늘 출석했어요. +{reward}G 받음</p>
+          : !canClaim && !busy && <p className="page-note">운영자는 출석에 참여하지 않아요.</p>}
       </section>
-      <section className="card calendar" aria-busy={calendarLoading}>
+      <section className="card tab-card calendar" aria-busy={calendarLoading}>
         <div className="calendar-head">
-          <button aria-label="이전 달" onClick={() => shift(-1)}><Chevron size={20} color="#ADA4B3" /></button>
-          <h2>{year}년 {String(monthNumber).padStart(2, "0")}월</h2>
-          <button aria-label="다음 달" disabled={current} onClick={() => shift(1)}><Chevron direction="right" size={20} color={current ? "#DDD6DC" : "#ADA4B3"} /></button>
+          <button aria-label="이전 달" onClick={() => shift(-1)}><Chevron size={18} width={3.2} /></button>
+          <h2>{year}년 {monthNumber}월</h2>
+          <button aria-label="다음 달" disabled={current} onClick={() => shift(1)}><Chevron direction="right" size={18} width={3.2} /></button>
         </div>
         {calendarLoading ? <p className="subtle-note" role="status">출석 기록을 불러오는 중…</p> : historyError && !current ?
           <div><p className="form-message error" role="alert">{historyError}</p><button className="text-button" onClick={() => setRetry(n => n + 1)}>다시 시도</button></div> :
@@ -143,5 +133,10 @@ export function Attendance({ attendanceKey, gold, onBack }: {
           </div>}
       </section>
     </div>
+    {(canClaim || busy) && <BottomBar label="출석">
+      <button className="primary-button" disabled={busy} onClick={e => void receive(e.currentTarget)}>
+        {busy ? "받는 중…" : error ? `다시 시도하고 ${reward}G 받기` : `오늘 출석하고 ${reward}G 받기`}
+      </button>
+    </BottomBar>}
   </div>;
 }

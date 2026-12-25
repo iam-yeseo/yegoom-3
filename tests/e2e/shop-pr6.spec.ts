@@ -83,7 +83,7 @@ async function fixture(page: Page, tickets: { lotto?: LottoTicket[]; speetto?: S
     },
   };
 }
-const notice = (page: Page) => page.getByRole('region', { name: '데일리 로또 결과 안내', exact: true });
+const notice = (page: Page) => page.locator('.todo-lotto');
 const cover = (page: Page) => page.locator('.scratch-area canvas');
 async function go(page: Page, path: string) { await page.evaluate(value => { location.hash = value; }, path); }
 async function readyCover(page: Page) {
@@ -117,14 +117,15 @@ async function confirmResult(page: Page, text: string) {
 /** One pay button, in the bar pinned to the bottom of the viewport: an 이용권
  * while any is held, so no gold button next to it. */
 async function oneTicketButton(page: Page) {
-  const bar = page.locator('body > .shop-buy-bar');
-  const actions = bar.locator('.shop-purchase-actions');
+  const bar = page.locator('body > .bottom-bar');
+  const actions = bar.locator('.bottom-bar-actions');
   await expect(actions.getByRole('button')).toHaveCount(1);
-  await expect(page.locator('.shop-purchase-actions')).toHaveCount(1);
-  await expect(actions.getByRole('button', { name: /^이용권으로 사기 · 1장 · 보유 \d+장$/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /^골드로 사기/ })).toHaveCount(0);
+  await expect(page.locator('.bottom-bar-actions')).toHaveCount(1);
+  await expect(actions.getByRole('button')).toHaveAccessibleName('이용권 1장 쓰기');
+  await expect(actions.getByRole('button')).toHaveAccessibleDescription(/^이용권 보유 \d+장$/);
+  await expect(page.getByRole('button', { name: /^\d+G로 1장 사기$/ })).toHaveCount(0);
   const layout = await bar.evaluate(node => {
-    const box = node.getBoundingClientRect(), button = node.querySelector('.shop-purchase-actions button')!, inner = button.getBoundingClientRect();
+    const box = node.getBoundingClientRect(), button = node.querySelector('.bottom-bar-actions button')!, inner = button.getBoundingClientRect();
     return { position: getComputedStyle(node).position, bottom: box.bottom, left: box.left, right: box.right, viewportHeight: innerHeight, viewportWidth: innerWidth,
       buttonInside: inner.top >= box.top && inner.bottom <= box.bottom && inner.left >= box.left && inner.right <= box.right,
       overflow: button.scrollWidth > button.clientWidth };
@@ -150,14 +151,17 @@ for (const width of [390, 560]) test(`home notice, one pinned pay button, folded
   await page.setViewportSize({ width, height: 900 });
   const data = await fixture(page);
   await page.goto('/#/');
-  await expect(notice(page)).toContainText('오늘 산 데일리 로또 3장의 추첨이 끝났어요');
+  await expect(notice(page)).toContainText('오늘 산 3장 추첨 완료');
   await expect(notice(page)).not.toContainText(/10,000|6,000|5,000|1,000|당첨금|1등/);
+  // Right after 출석, ahead of every game.
   expect(await notice(page).evaluate(node => {
     const attendance = document.querySelector('.attendance-card');
-    return Boolean(attendance && attendance.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const game = document.querySelector('[class*="todo-row todo-"]:not(.todo-lotto)');
+    return (!attendance || Boolean(attendance.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING))
+      && (!game || Boolean(game.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_PRECEDING));
   })).toBe(true);
   await capture(page, 'home-lotto-notice', width, info);
-  await notice(page).getByRole('button', { name: /^오늘 산/ }).click();
+  await notice(page).click();
   await expect(page).toHaveURL(/#\/shop\/lotto$/);
   // The first visit after the draw opens today's numbers in a modal, once.
   await expect(drawDialog(page)).toBeVisible();
@@ -168,40 +172,39 @@ for (const width of [390, 560]) test(`home notice, one pinned pay button, folded
   expect(await page.evaluate(key => localStorage.getItem(key), drawShownKey(data.snapshot.user.id))).toBe('1');
   await drawDialog(page).getByRole('button', { name: '확인', exact: true }).click();
   await expect(drawDialog(page)).toHaveCount(0);
-  await expect(page.locator('.lotto-meta')).toContainText('17시 30분');
-  // The same numbers stay on the page, above the picker.
+  await expect(page.locator('.lotto-target')).toHaveText('내일 17시 30분 추첨');
+  // The same numbers stay on the page, after the picker.
   const drawCard = page.locator('.lotto-draw');
   await expect(drawCard.locator('.draw-balls i')).toHaveText(WINNING.map(String));
-  expect(await drawCard.evaluate(node => Boolean(node.compareDocumentPosition(document.querySelector('.lotto-picker')!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+  expect(await drawCard.evaluate(node => Boolean(node.compareDocumentPosition(document.querySelector('.lotto-picker')!) & Node.DOCUMENT_POSITION_PRECEDING))).toBe(true);
   for (const number of [6, 7, 8, 9, 10]) await page.getByRole('button', { name: `번호 ${number}`, exact: true }).click();
-  await expect(page.locator('.balls button[aria-pressed="true"][style]')).toHaveCount(5);
+  await expect(page.locator('.balls button[aria-pressed="true"]')).toHaveCount(5);
   await oneTicketButton(page);
-  await expect(page.getByRole('button', { name: /^이용권으로 사기 · 1장/ })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '이용권 1장 쓰기', exact: true })).toBeEnabled();
   await capture(page, 'lotto-buttons', width, info);
-  const lottoHistory = page.locator('.lotto-tickets.shop-ticket-history');
-  const day = (date: string) => lottoHistory.locator(`details.shop-history-group[data-purchase-date="${date}"]`);
-  await expect(lottoHistory.locator('.shop-history-group')).toHaveCount(3);
+  const lottoHistory = page.locator('.lotto-tickets');
+  const day = (date: string) => lottoHistory.locator(`details.ticket-day[data-purchase-date="${date}"]`);
+  await expect(lottoHistory.locator('.ticket-day')).toHaveCount(3);
   // Every purchase day starts folded: its heading only, no ticket rows.
-  await expect(lottoHistory.locator('details.shop-history-group[open]')).toHaveCount(0);
-  await expect(lottoHistory.locator('.ticket')).toHaveCount(0);
+  await expect(lottoHistory.locator('details.ticket-day[open]')).toHaveCount(0);
+  await expect(lottoHistory.locator('.lotto-ticket')).toHaveCount(0);
   await expect(day('2026-11-04')).toContainText('3장');
-  await expect(day('2026-11-04').locator('.shop-history-heading strong')).toHaveText('당첨 +5,000G');
-  await expect(day('2026-11-03').locator('.shop-history-heading strong')).toHaveText('당첨 +5,000G');
+  await expect(day('2026-11-04').locator('.tab-chip')).toHaveText('+5,000G');
+  await expect(day('2026-11-03').locator('.tab-chip')).toHaveText('+5,000G');
   await day('2026-11-04').locator('summary').click();
-  await expect(day('2026-11-04').locator('.ticket')).toHaveCount(3);
-  await expect(lottoHistory.locator('.ticket')).toHaveCount(3);
+  await expect(day('2026-11-04').locator('.lotto-ticket')).toHaveCount(3);
+  await expect(lottoHistory.locator('.lotto-ticket')).toHaveCount(3);
   await day('2026-11-03').locator('summary').click();
   await day('2026-11-02').locator('summary').click();
-  await expect(lottoHistory.locator('.ticket')).toHaveCount(5);
-  await expect(lottoHistory.locator('.ticket.card')).toHaveCount(0);
-  await expect(lottoHistory.locator('[data-ticket-id="lotto-tomorrow"] .ticket-date')).toContainText('11월 05일 추첨');
+  await expect(lottoHistory.locator('.lotto-ticket')).toHaveCount(5);
+  await expect(lottoHistory.locator('[data-ticket-id="lotto-tomorrow"] .ticket-date')).toContainText('11월 5일 추첨');
   await expect(lottoHistory.locator('[data-ticket-id="lotto-yesterday-late"] .ticket-result')).toContainText('1등 · +5,000G');
-  await expect(lottoHistory.locator('[data-ticket-id="lotto-yesterday-late"] .ticket-date')).toContainText('11월 04일 추첨');
-  await expect(lottoHistory).toContainText('최근 7일 기록만 보여요');
+  await expect(lottoHistory.locator('[data-ticket-id="lotto-yesterday-late"] .ticket-date')).toContainText('11월 4일 추첨');
+  await expect(lottoHistory).toContainText('최근 7일');
   await capture(page, 'lotto-history', width, info);
   // Folding a day again takes its rows away.
   await day('2026-11-02').locator('summary').click();
-  await expect(lottoHistory.locator('.ticket')).toHaveCount(4);
+  await expect(lottoHistory.locator('.lotto-ticket')).toHaveCount(4);
   // A second visit does not open the draw modal again; the card can replay it.
   await page.reload();
   await expect(drawCard).toBeVisible();
@@ -216,19 +219,18 @@ for (const width of [390, 560]) test(`home notice, one pinned pay button, folded
   await oneTicketButton(page);
   await capture(page, 'speetto-buttons', width, info);
   const first = '00000000-0000-4000-8000-000000000101', second = '00000000-0000-4000-8000-000000000102';
-  const history = page.getByRole('region', { name: '오늘의 스피또', exact: true });
-  const total = history.locator('.shop-history-heading strong');
+  const history = page.getByRole('region', { name: '오늘 산 표', exact: true });
+  const total = history.locator('.speetto-total');
   await expect(history).toHaveClass(/speetto-history/);
-  await expect(history.locator('.shop-history-group')).toHaveCount(0);
-  await expect(history.locator('h2')).toHaveText('오늘의 스피또 2장');
+  await expect(history.locator('.tab-card-head')).toHaveText('오늘 산 표2장');
   await expect(history.locator('.speetto-ticket-row')).toHaveCount(2);
-  // Newest first, numbered from the oldest.
-  await expect(history.locator('.speetto-ticket-row .shop-ticket-order')).toHaveText(['2', '1']);
+  // Newest first.
+  expect(await history.locator('.speetto-ticket-row').evaluateAll(rows => rows.map(row => row.getAttribute('data-ticket-id')))).toEqual([first, second]);
   await expect(history.getByText('긁기 전', { exact: true })).toHaveCount(2);
   await expect(total).toHaveCount(0);
   // The newest ticket still covered is the one offered.
   await expect(page.locator('.scratch-card')).toHaveAttribute('data-ticket-id', first);
-  await expect(page.locator('.scratch-result')).toHaveCount(0);
+  await expect(page.locator('.scratch-card')).toContainText('0 / 3 열었어요');
   // Chosen by hand from here on, so the card stays on this ticket once it is scratched.
   await history.locator(`[data-ticket-id="${first}"]`).click();
   await expect(history.locator(`[data-ticket-id="${first}"]`)).toHaveAttribute('aria-pressed', 'true');
@@ -246,22 +248,21 @@ for (const width of [390, 560]) test(`home notice, one pinned pay button, folded
   await confirmResult(page, '당첨! +1,500G');
   await expect(page.getByRole('button', { name: '한 번에 긁기', exact: true })).toHaveCount(0);
   await expect(history.locator(`[data-ticket-id="${first}"]`)).toContainText('+1,500G');
-  await expect(total).toHaveText('당첨 +1,500G');
+  await expect(total).toHaveText('+1,500G');
   await history.locator(`[data-ticket-id="${second}"]`).click();
   await readyCover(page);
   await expect(page.locator('.scratch-card')).toHaveAttribute('data-ticket-id', second);
   await expect(cover(page)).not.toHaveClass(/revealed/);
   await page.getByRole('button', { name: '한 번에 긁기', exact: true }).click();
   await confirmResult(page, '아쉽지만 낙첨이에요');
-  await expect(history.locator(`[data-ticket-id="${second}"]`)).toContainText('낙첨');
+  await expect(history.locator(`[data-ticket-id="${second}"]`)).toContainText('꽝');
   // Going back to a scratched ticket shows it open and announces nothing again.
   await history.locator(`[data-ticket-id="${first}"]`).click();
   await expect(page.locator('.scratch-card')).toHaveAttribute('data-ticket-id', first);
   await expect(cover(page)).toHaveClass(/revealed/);
   await expect(page.getByRole('button', { name: '한 번에 긁기', exact: true })).toHaveCount(0);
   await expect(resultDialog(page)).toHaveCount(0);
-  await expect(total).toHaveText('당첨 +1,500G');
-  await expect(history).toContainText('오늘 산 표만 보여요');
+  await expect(total).toHaveText('+1,500G');
   await capture(page, 'speetto-history', width, info);
   await expect(page.locator('.game-toolbar .gold')).toContainText(data.snapshot.user.gold.toLocaleString('ko-KR'));
   // Scratching saved each ticket once and bought nothing.
@@ -270,8 +271,8 @@ for (const width of [390, 560]) test(`home notice, one pinned pay button, folded
   await page.reload();
   await expect(page.locator('.scratch-card')).toHaveAttribute('data-ticket-id', first);
   await expect(cover(page)).toHaveClass(/revealed/);
-  await expect(history.locator('.speetto-ticket-row strong')).toHaveText(['+1,500G', '낙첨']);
-  await expect(total).toHaveText('당첨 +1,500G');
+  await expect(history.locator('.speetto-ticket-row > :last-child')).toHaveText(['+1,500G', '꽝']);
+  await expect(total).toHaveText('+1,500G');
   await expect(page.getByRole('button', { name: '한 번에 긁기', exact: true })).toHaveCount(0);
   await expect(resultDialog(page)).toHaveCount(0);
   expect(data.reveals).toEqual([first, second]);
@@ -297,6 +298,29 @@ test('a speetto offered by default stays on screen while its result is announced
   expect(data.writes).toEqual([]);
 });
 
+test('the three cells open one by one, and the last one announces the result', async ({ page }) => {
+  const first = '00000000-0000-4000-8000-000000000101';
+  const data = await fixture(page);
+  await page.goto('/#/shop/speetto');
+  await readyCover(page);
+  const count = page.locator('.scratch-card .tab-chip');
+  await expect(count).toHaveText('0 / 3 열었어요');
+  for (const [index, x] of [.17, .5, .83].entries()) {
+    await expect(resultDialog(page)).toHaveCount(0);
+    expect(data.reveals).toEqual([]);
+    // Rub the cell from top to bottom until it opens.
+    for (const dx of [-.11, -.04, .04, .11]) {
+      if ((await count.textContent())!.startsWith(`${index + 1} `)) break;
+      await scratchLine(page, [x + dx, .04], [x + dx, .96], 8);
+    }
+    await expect(count).toHaveText(`${index + 1} / 3 열었어요`);
+  }
+  await expect(cover(page)).toHaveClass(/revealed/);
+  await confirmResult(page, '당첨! +1,500G');
+  await expect.poll(() => data.reveals).toEqual([first]);
+  expect(data.writes).toEqual([]);
+});
+
 test('history headings hide zero totals and count only revealed speetto wins', async ({ page }) => {
   const firstWin = '00000000-0000-4000-8000-000000000101';
   const loss = '00000000-0000-4000-8000-000000000102';
@@ -311,19 +335,19 @@ test('history headings hide zero totals and count only revealed speetto wins', a
   // This device already saw today's draw: no modal covers the page.
   await page.addInitScript(key => { localStorage.setItem(key, '1'); }, drawShownKey(data.snapshot.user.id));
   await page.goto('/#/shop/lotto');
-  const lottoHistory = page.locator('.lotto-tickets.shop-ticket-history');
-  await expect(lottoHistory.locator('.shop-history-group')).toHaveCount(2);
+  const lottoHistory = page.locator('.lotto-tickets');
+  await expect(lottoHistory.locator('.ticket-day')).toHaveCount(2);
   await expect(drawDialog(page)).toHaveCount(0);
-  await expect(lottoHistory.locator('.shop-history-heading strong')).toHaveCount(0);
-  await expect(lottoHistory.locator('.ticket')).toHaveCount(0);
+  await expect(lottoHistory.locator('.tab-chip')).toHaveCount(0);
+  await expect(lottoHistory.locator('.lotto-ticket')).toHaveCount(0);
   for (const date of [TODAY, '2026-11-03']) await lottoHistory.locator(`[data-purchase-date="${date}"] summary`).click();
-  await expect(lottoHistory.locator('[data-ticket-id="lotto-pending"] .ticket-result')).toHaveText('추첨 대기');
-  await expect(lottoHistory.locator('[data-ticket-id="lotto-lost"] .ticket-result')).toHaveText('낙첨');
+  await expect(lottoHistory.locator('[data-ticket-id="lotto-pending"] .ticket-result')).toHaveText('추첨 전');
+  await expect(lottoHistory.locator('[data-ticket-id="lotto-lost"] .ticket-result')).toHaveText('꽝');
 
   await go(page, '/shop/speetto');
   await readyCover(page);
-  const history = page.locator('.speetto-history.shop-ticket-history');
-  const todayTotal = history.locator('.shop-history-heading strong');
+  const history = page.locator('.speetto-history');
+  const todayTotal = history.locator('.speetto-total');
   const row = (id: string) => history.locator(`[data-ticket-id="${id}"]`);
   const reveal = async (id: string, text: string) => {
     await row(id).click();
@@ -332,31 +356,31 @@ test('history headings hide zero totals and count only revealed speetto wins', a
     await page.getByRole('button', { name: '한 번에 긁기', exact: true }).click();
     await confirmResult(page, text);
   };
-  await expect(history.locator('.speetto-ticket-row .shop-ticket-order')).toHaveText(['3', '2', '1']);
+  await expect(history.locator('.speetto-ticket-row')).toHaveCount(3);
   await expect(history.getByText('긁기 전', { exact: true })).toHaveCount(3);
   await expect(todayTotal).toHaveCount(0);
   await reveal(loss, '아쉽지만 낙첨이에요');
-  await expect(row(loss)).toContainText('낙첨');
+  await expect(row(loss)).toContainText('꽝');
   await expect(todayTotal).toHaveCount(0);
   await expect(row(firstWin)).toContainText('긁기 전');
   await expect(row(secondWin)).toContainText('긁기 전');
 
   await reveal(firstWin, '당첨! +1,500G');
-  await expect(todayTotal).toHaveText('당첨 +1,500G');
+  await expect(todayTotal).toHaveText('+1,500G');
   await expect(row(secondWin)).toContainText('긁기 전');
   await row(secondWin).click();
   await readyCover(page);
   await expect(cover(page)).not.toHaveClass(/revealed/);
   await expect(resultDialog(page)).toHaveCount(0);
-  await expect(todayTotal).toHaveText('당첨 +1,500G');
+  await expect(todayTotal).toHaveText('+1,500G');
   await page.getByRole('button', { name: '한 번에 긁기', exact: true }).click();
   await confirmResult(page, '당첨! +1,500G');
-  await expect(todayTotal).toHaveText('당첨 +3,000G');
+  await expect(todayTotal).toHaveText('+3,000G');
   await row(firstWin).click();
   await expect(page.locator('.scratch-card')).toHaveAttribute('data-ticket-id', firstWin);
   await expect(cover(page)).toHaveClass(/revealed/);
   await expect(resultDialog(page)).toHaveCount(0);
-  await expect(todayTotal).toHaveText('당첨 +3,000G');
+  await expect(todayTotal).toHaveText('+3,000G');
   // Each scratch was saved once; nothing was bought.
   await expect.poll(() => data.reveals).toEqual([loss, firstWin, secondWin]);
   expect(data.writes).toEqual([]);
@@ -368,7 +392,7 @@ test('lotto notice dismissal is scoped to account and draw date and entry also m
   data.replace({ serverTime: `${TODAY}T17:29:59+09:00`, lottoNotice: null });
   await page.clock.setFixedTime(new Date(`${TODAY}T17:29:59+09:00`));
   await page.goto('/#/shop/lotto');
-  await expect(page.locator('.lotto-target')).toContainText('2026년 11월 04일');
+  await expect(page.locator('.lotto-target')).toHaveText('오늘 17시 30분 추첨');
   expect(await page.evaluate(key => localStorage.getItem(key), earlyKey)).toBeNull();
   // Leave before advancing time; an open lotto page correctly sees the draw
   // at the boundary and would otherwise mark that newly viewed result seen.
@@ -378,10 +402,13 @@ test('lotto notice dismissal is scoped to account and draw date and entry also m
   await page.clock.setFixedTime(new Date(NOW));
   await page.reload();
   await expect(notice(page)).toBeVisible();
-  await notice(page).getByRole('button', { name: '데일리 로또 안내 닫기', exact: true }).click();
+  await notice(page).click();
+  await expect(page).toHaveURL(/#\/shop\/lotto$/);
   const yeseoKey = `yegoom3:lotto-seen:${data.snapshot.user.id}:${TODAY}`;
   expect(await page.evaluate(key => localStorage.getItem(key), yeseoKey)).not.toBeNull();
+  await page.goto('/#/');
   await page.reload();
+  await expect(page.locator('.todo-card')).toBeVisible();
   await expect(notice(page)).toHaveCount(0);
   await data.switchAccount('min');
   await page.reload();
@@ -404,10 +431,10 @@ test('lotto notice dismissal is scoped to account and draw date and entry also m
   data.replace({ serverTime: '2026-11-05T19:00:00+09:00', lottoNotice: { drawDate: '2026-11-05', tickets: 2, winners: 0, prize: 0 } });
   await page.clock.setFixedTime(new Date('2026-11-05T19:00:00+09:00'));
   await page.reload();
-  await expect(notice(page)).toContainText('2장의 추첨이 끝났어요');
+  await expect(notice(page)).toContainText('오늘 산 2장 추첨 완료');
 });
 
-test('blocked localStorage keeps notice navigation and closing usable without cross-reload persistence', async ({ page }) => {
+test('blocked localStorage keeps the finished draw out of the list once it was opened, without cross-reload persistence', async ({ page }) => {
   await page.addInitScript(() => {
     const set = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
@@ -417,28 +444,23 @@ test('blocked localStorage keeps notice navigation and closing usable without cr
   });
   await fixture(page);
   await page.goto('/#/');
-  await notice(page).getByRole('button', { name: '데일리 로또 안내 닫기', exact: true }).click();
+  await notice(page).click();
+  await expect(page.locator('.screen')).toHaveAttribute('data-route', '/shop/lotto'); // The address changes a moment before the screen does.
+  await go(page, '/');
+  await expect(page.locator('.todo-card')).toBeVisible();
   await expect(notice(page)).toHaveCount(0);
   await page.reload();
   await expect(notice(page)).toBeVisible();
-  await notice(page).getByRole('button', { name: /^오늘 산/ }).click();
-  await expect(page).toHaveURL(/#\/shop\/lotto$/);
 });
 
-test('preview lotto notice and 17:30 cards stay serverless and keep each schedule on one line', async ({ page }) => {
+test('the preview lotto notice stays serverless and keeps its text on one line', async ({ page }) => {
   const requests: string[] = [];
   await page.route('**/api/**', route => { requests.push(route.request().url()); return route.abort(); });
   await page.goto('/#/preview');
   await expect(notice(page)).toBeVisible();
-  await notice(page).getByRole('button', { name: /^오늘 산/ }).click();
-  await expect(page.locator('.lotto-meta')).toContainText('17시 30분');
-  await go(page, '/preview');
-  await expect(notice(page)).toHaveCount(0);
   for (const width of [390, 560]) {
     await page.setViewportSize({ width, height: 900 });
-    const schedule = page.locator('.home-schedule').filter({ hasText: '17시 30분 추첨' });
-    await expect(schedule).toBeVisible();
-    const layout = await schedule.evaluate(node => {
+    const layout = await notice(page).locator('small').evaluate(node => {
       const range = document.createRange(); range.selectNodeContents(node);
       const lines = new Set(Array.from(range.getClientRects()).filter(rect => rect.width > 0).map(rect => Math.round(rect.top)));
       const box = node.getBoundingClientRect(), parent = node.closest('.card')!.getBoundingClientRect();
@@ -446,11 +468,16 @@ test('preview lotto notice and 17:30 cards stay serverless and keep each schedul
     });
     expect(layout).toEqual({ lines: 1, contained: true });
   }
+  await notice(page).click();
+  await expect(page.locator('.lotto-target')).toHaveText('내일 17시 30분 추첨');
+  await go(page, '/preview');
+  await expect(page.locator('.todo-card')).toBeVisible();
+  await expect(notice(page)).toHaveCount(0);
   expect(requests).toEqual([]);
 });
 
 declare global {
-  interface Window { __pr6ScratchLabels: { measuredPixels: number; width: number; fontReady: boolean; scaleX: number; scaleY: number }[] }
+  interface Window { __pr6ScratchLabels: { measuredPixels: number; fontReady: boolean; scaleX: number; scaleY: number }[] }
 }
 test('scratch cover uses actual pixels and font metrics, and keeps scratched pixels across a resize', async ({ page }) => {
   test.setTimeout(45000);
@@ -458,9 +485,9 @@ test('scratch cover uses actual pixels and font metrics, and keeps scratched pix
     window.__pr6ScratchLabels = [];
     const fill = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function (text, x, y, maxWidth?) {
-      if (text === '여기를 긁어보세요') {
+      if (text === '?') {
         const matrix = this.getTransform();
-        window.__pr6ScratchLabels.push({ measuredPixels: this.measureText(text).width * Math.abs(matrix.a), width: this.canvas.width,
+        window.__pr6ScratchLabels.push({ measuredPixels: this.measureText(text).width * Math.abs(matrix.a),
           fontReady: document.fonts.check('800 20px TmoneyRoundWind'), scaleX: matrix.a, scaleY: matrix.d });
       }
       if (maxWidth === undefined) return fill.call(this, text, x, y);
@@ -482,11 +509,15 @@ test('scratch cover uses actual pixels and font metrics, and keeps scratched pix
     }).toBe(true);
     const d = await dimensions();
     expect(d.dpr).toBe(3);
-    expect(Math.abs(d.width / d.cssWidth - d.height / d.cssHeight)).toBeLessThan(.01);
+    // Both directions share one scale, up to rounding the bitmap to whole pixels.
+    expect(Math.abs(d.width / d.cssWidth - d.height / d.cssHeight)).toBeLessThanOrEqual(.5 / d.cssWidth + .5 / d.cssHeight);
     const labels = await page.evaluate(() => window.__pr6ScratchLabels);
     expect(labels.length).toBeGreaterThan(0);
     expect(labels.at(-1)!.fontReady).toBe(true);
-    expect(labels.at(-1)!.measuredPixels).toBeLessThanOrEqual(labels.at(-1)!.width * .8 + 1);
+    // One mark per cell, at most half as wide as its cell.
+    const cell = await page.locator('.scratch-symbols > span').first().evaluate(node => node.getBoundingClientRect().width);
+    expect(labels.length % 3).toBe(0);
+    expect(labels.at(-1)!.measuredPixels).toBeLessThanOrEqual(cell * (d.width / d.cssWidth) * .5 + 1);
   }
   await checkDimensions();
   const first = await dimensions();

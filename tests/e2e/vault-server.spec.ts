@@ -14,6 +14,31 @@ test.beforeAll(async ({}, info) => {
 test.afterEach(async ({ page }) => { await releaseClock(page); });
 test.afterAll(async () => { await servers?.stop(); });
 
+test('a report opened from a notification leaves nothing over the button once it is closed', async ({ page }) => {
+  const clock = await ServerClock.attach(page, servers, INSTANTS);
+  const login = await page.request.post(clock.origin + '/api/auth/login', {
+    headers: { Origin: clock.origin }, data: { username: 'yeseo', password: 'e2e-only-password-2026' },
+  });
+  expect(login.status()).toBe(200);
+  await page.goto(clock.origin + '/#/play/vault/2026-10-30:1');
+  const report = page.getByRole('dialog', { name: '금고 털기 사건 보고서' }), sure = page.getByRole('dialog', { name: '금액 확정' });
+  await report.getByRole('button', { name: '확인' }).click();
+  await expect(report).toHaveCount(0);
+  // The address is still the report's, but this is no tab: only the page's own bar is at the bottom.
+  await expect(page.locator('.tabbar')).toBeHidden();
+  const amount = page.getByLabel('얼마를 챙길까요?');
+  await amount.fill('3000');
+  const button = (await page.getByRole('button', { name: '3,000G 챙기기' }).boundingBox())!;
+  for (const y of [2, button.height / 2, button.height - 2]) {
+    await page.mouse.click(button.x + button.width / 2, button.y + y);
+    await expect(sure).toContainText('3,000G');
+    await sure.getByRole('button', { name: '다시 고르기' }).click();
+    await expect(sure).toHaveCount(0);
+    await expect(amount).toHaveValue('3,000');
+  }
+  await expect(page.locator('.vault-page')).toBeVisible();
+});
+
 test('금고 털기 keeps a real entry secret until close and pays once on a shared server clock', async ({ page, request }) => {
   test.setTimeout(90_000);
   const errors: string[] = [];
@@ -25,7 +50,7 @@ test('금고 털기 keeps a real entry secret until close and pays once on a sha
   await page.getByLabel('비밀번호', { exact: true }).fill('e2e-only-password-2026');
   await page.getByRole('button', { name: '예굼방 들어가기' }).click();
   await expect(page.locator('.room-name')).toContainText('min님');
-  const tile = page.locator('.game-row', { hasText: '금고 털기' });
+  const tile = page.locator('.todo-vault');
   await expect(tile).toContainText('17,500G');
   await expect(tile).toContainText('16시 마감');
   await tile.click();
@@ -49,7 +74,7 @@ test('금고 털기 keeps a real entry secret until close and pays once on a sha
   expect(before.summary.mine).toBeNull();
   const gold = (await clock.get<BootstrapResponse>('/api/bootstrap')).user.gold;
   await page.getByLabel('얼마를 챙길까요?').fill('12345');
-  await page.getByRole('button', { name: '12,345G로 참여하기' }).click();
+  await page.getByRole('button', { name: '12,345G 챙기기' }).click();
   await page.getByRole('dialog', { name: '금액 확정' }).getByRole('button', { name: '확정하기' }).click();
   await expect(page.locator('.vault-sealed')).toContainText('12,345G');
   await expect(page.locator('.vault-form')).toHaveCount(0);

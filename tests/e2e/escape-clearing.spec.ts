@@ -1,24 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { button, clearingApi, prologue, read, state, talk } from './escape-steps';
+import { ask, button, clearingApi, go, prologue, read, state, talk } from './escape-steps';
 
 // Episode 3: a house sold room by room, photos to compare, two full cheeks, and one star for oneself.
 test.use({ serviceWorkers: 'block', hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 test.setTimeout(180_000);
 
-/** Go up to something: either it speaks, or a sheet opens. */
-async function go(page: Page, name: string) {
-  const mark = page.locator(`.hs-mark[aria-label="${name}"]`);
-  await expect(mark).toBeEnabled();
-  await mark.evaluate(e => (e as HTMLElement).click());
-  await expect(page.locator('.hs-talk, .eg-modal[open]')).toBeVisible({ timeout: 20_000 });
-}
 const visit = async (page: Page, name: string) => { await go(page, name); await read(page); };
-async function ask(page: Page, text: string) {
-  const choice = page.locator('.hs-choices button', { hasText: text });
-  await choice.click();
-  await expect(choice).toHaveCount(0); // A choice the server answers stays until it has.
-  await read(page);
-}
 const press = (page: Page, sheet: string, ...names: string[]) => (async () => { for (const name of names) await page.locator(sheet).getByRole('button', { name }).tap(); })();
 
 test('a guest is sold, praised, and sent back with one star', async ({ page }) => {
@@ -28,7 +15,7 @@ test('a guest is sold, praised, and sent back with one star', async ({ page }) =
   const known = async () => (await state(page, clearingApi)).run!.known;
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/escape/');
-  await page.locator('.eg-shelf').getByRole('button', { name: /^EP. 03 유품 정리 중입니다/ }).tap();
+  await page.locator('.eg-shelf').getByRole('button', { name: /^EP.03 유품 정리 중입니다/ }).tap();
   await button(page, '상자 열기').tap();
   await page.getByRole('textbox').fill('곰인형');
   await button(page, '시작하기').tap();
@@ -106,7 +93,7 @@ test('a guest is sold, praised, and sent back with one star', async ({ page }) =
 
 test('an episode is entered by its door, which a tap hurries along, and nobody speaks until it opens', async ({ page }) => {
   await page.goto('/escape/');
-  await page.locator('.eg-shelf').getByRole('button', { name: /^EP. 03/ }).tap();
+  await page.locator('.eg-shelf').getByRole('button', { name: /^EP.03/ }).tap();
   await button(page, '상자 열기').tap();
   await page.getByRole('textbox').fill('문지기');
   // The door is worth a short wait on a slow connection.

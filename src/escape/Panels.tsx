@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { elapsed, formatTime, guestName, HINT_MS, score, type EscapeState } from '../../shared/escape';
+import { formatTime, guestName, HINT_MS, score, type EscapeState } from '../../shared/escape';
 import { chapterOf, chapters, following, numberOf, season, type Episode } from '../../shared/season';
+import { DesktopBrand } from '../components/DesktopBrand';
 import type { Sounds } from './audio';
 import { Icon } from './Icon';
 import { art } from './pictures';
 import type { Save } from './save';
+import '../cover.css';
+import '../password.css';
 
-export const label = (id: number) => 'EP. ' + String(numberOf(id)).padStart(2, '0');
+export const label = (id: number) => 'EP.' + String(numberOf(id)).padStart(2, '0');
 
 export function Modal({ title, close, children, busy }: { title: string; close: () => void; children: ReactNode; busy: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -50,47 +53,67 @@ function Shelf({ episode, state, choose, disabled }: { episode: Episode; state: 
   </div>;
 }
 
-export function FrontPage({ episode, choose, gameTitle, state, guest, onBack, settings, disabled, children }: {
-  episode: Episode; choose: (id: Episode) => void; gameTitle: string; state: EscapeState | null; guest: boolean; onBack?: () => void;
-  settings: () => void; disabled: boolean; children: ReactNode;
+/** A line of the front page's settings card. The guest page is a small file of its own, so it brings no arcade parts. */
+const Line = ({ label, value, onClick, disabled }: { label: string; value?: string; onClick: () => void; disabled?: boolean }) =>
+  <button type="button" className="setting-row" onClick={onClick} disabled={disabled}>
+    <strong>{label}</strong>{value && <span>{value}</span>}
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+  </button>;
+
+export function FrontPage({ episode, choose, gameTitle, state, onBack, show, ranking, sound, disabled, children, actions }: {
+  episode: Episode; choose: (id: Episode) => void; gameTitle: string; state: EscapeState | null; onBack?: () => void;
+  show: (panel: 'guide' | 'settings') => void; ranking: () => void; /** 켜짐 or 꺼짐 */ sound: string; disabled: boolean;
+  /** Under the story, when the save could not be read. */ children: ReactNode;
+  /** The buttons that begin the episode, pinned to the bottom. */ actions?: ReactNode;
 }) {
-  const chapter = chapterOf(episode);
-  return <div className="eg-front">
+  const chapter = chapterOf(episode), [stuck, setStuck] = useState(false);
+  // Fires for the page and, on a phone, for the part between the bars.
+  return <div className="eg-front" onScrollCapture={e => { if (e.target instanceof Element && e.target.matches('.eg-front, .screen-body')) setStuck(e.target.scrollTop > 0); }}>
+    {/* In the arcade this is one more screen in the app column: the window around it stays as it was. */}
+    {onBack && <DesktopBrand />}
     <main className="app-shell">
       <div className="game-toolbar-slot">
-        <header className="game-toolbar">
+        <header className={'game-toolbar' + (stuck ? ' is-stuck' : '')}>
           {onBack ? <button className="icon-button" onClick={onBack} aria-label="아케이드로 돌아가기">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"
               strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
           </button> : <span />}
           <h1>{gameTitle}</h1>
-          <button className="icon-button" aria-label="설정" onClick={settings} disabled={disabled}><Icon name="gear" size={28} /></button>
+          <span />
         </header>
       </div>
       <div className="screen-body">
-        <div className="eg-season-head"><h2>{season.title}</h2><span>시즌 1 · {chapters.length}/{season.length}편 공개</span></div>
-        <section className="card eg-ticket" aria-label={chapter.title}>
-          <div className="eg-cover">
+        <div className="eg-season-head"><h2>{season.title}</h2><span>시즌 1 · {chapters.length < season.length ? `${chapters.length}/${season.length}편 공개` : `${season.length}편`}</span></div>
+        <section className="card cover-card eg-ticket" aria-label={chapter.title}>
+          <div className="cover-picture eg-cover">
             <img src={art(chapter.cover)} alt={chapter.coverAlt} fetchPriority="high" />
-            <span className="pill lavender">{label(episode)}</span>
+            <span className="tab-chip lavender left">{label(episode)}</span>
+            <span className="tab-chip mint right">{chapter.minutes}분</span>
           </div>
-          <div className="eg-cover-info">
-            <div className="eg-meta"><h2>{chapter.title}</h2><span className="pill mint"><Icon name="time" size={17} />{chapter.minutes}분</span></div>
+          <div className="cover-body eg-cover-info">
+            <h2>{chapter.title}</h2>
             <p>{chapter.hook}</p>
             {children}
-            {state?.best && <small>내 최고 기록　{formatTime(state.best.ms)} · {state.best.rank}위</small>}
           </div>
         </section>
         <Shelf episode={episode} state={state} choose={choose} disabled={disabled} />
-        <section className="card eg-guide">
-          <h2>게임 방법</h2>
-          <div><Icon name="c1-i-plan" size={38} /><p><b>돌아다니기</b>바닥이나 물건을 누르면 걸어가요. <span className="eg-mouse">WASD와 방향키도 돼요.</span><span className="eg-touch">조이스틱도 돼요.</span></p></div>
-          <div><Icon name="c1-i-band" size={38} /><p><b>친구들과 대화</b>묻고, 가방 속 물건을 보여 줘요. 누군가는 거짓말을 하고 있어요.</p></div>
-          <div><Icon name="hint" size={38} /><p><b>힌트</b>친구에게 물어볼 때마다 기록에 {HINT_MS / 1000}초가 더해져요.</p></div>
-          <div><Icon name="cup" size={38} /><p><b>{guest ? '공개' : '아케이드'} 랭킹</b>{guest ? '브라우저' : '계정'}마다 편별 최고 기록 하나가 올라가요.</p></div>
+        <section className="card setting-list" aria-label="도움말과 설정">
+          <Line label="시간 랭킹" value={state?.best ? `내 최고 ${formatTime(state.best.ms)} · ${state.best.rank}위` : undefined} onClick={ranking} disabled={disabled} />
+          <Line label="게임 방법" onClick={() => show('guide')} />
+          <Line label="소리" value={sound} onClick={() => show('settings')} />
         </section>
       </div>
+      {actions && <div className="bottom-bar eg-actions" role="group" aria-label="시작"><div className="bottom-bar-actions">{actions}</div></div>}
     </main>
+  </div>;
+}
+
+export function Guide({ guest }: { guest: boolean }) {
+  return <div className="eg-guide">
+    <div><Icon name="c1-i-plan" size={38} /><p><b>돌아다니기</b>바닥이나 물건을 누르면 걸어가요. <span className="eg-mouse">WASD와 방향키도 돼요.</span><span className="eg-touch">조이스틱도 돼요.</span></p></div>
+    <div><Icon name="c1-i-band" size={38} /><p><b>친구들과 대화</b>묻고, 가방 속 물건을 보여 줘요. 누군가는 거짓말을 하고 있어요.</p></div>
+    <div><Icon name="hint" size={38} /><p><b>힌트</b>친구에게 물어볼 때마다 기록에 {HINT_MS / 1000}초가 더해져요.</p></div>
+    <div><Icon name="cup" size={38} /><p><b>{guest ? '공개' : '아케이드'} 랭킹</b>{guest ? '브라우저' : '계정'}마다 편별 최고 기록 하나가 올라가요. 시간은 이 화면에 있을 때만 가요.</p></div>
   </div>;
 }
 
@@ -105,7 +128,7 @@ export function NameForm({ previous, start }: { previous?: string; start: (name:
       {!!name && !valid && <small>공백이나 특수문자 없이 적어 주세요.</small>}
     </label>
     <button className="primary-button" disabled={!valid}>시작하기</button>
-    <small>시작하면 나가 있는 동안에도 시간이 흘러요.</small>
+    <small>나가 있는 동안에는 시간이 멈춰요.</small>
   </form>;
 }
 
@@ -116,7 +139,7 @@ export function Settings({ sounds, leave, close }: { sounds: Sounds; leave?: () 
       {c === 'music' ? '배경음' : '효과음'}<span>{sounds.prefs[c] ? '켜짐' : '꺼짐'}</span>
     </button>)}
     {leave && <>
-      <p className="eg-caption">진행은 자동 저장돼요. 창을 닫아도 시간은 계속 흘러요.</p>
+      <p className="eg-caption">진행은 자동 저장돼요. 나가 있는 동안에는 시간이 멈춰요.</p>
       <button className="secondary-button" onClick={leave}>첫 화면으로</button>
     </>}
     <button className="primary-button" onClick={close}>돌아가기</button>
@@ -142,7 +165,7 @@ export function Finale({ episode, gameTitle, state, picture, alt, title, soon, c
   episode: Episode; gameTitle: string; state: EscapeState; picture: string; alt: string; title: string; soon: string; children: ReactNode;
   again: () => void; ranking: () => void; home: () => void; choose: (id: Episode) => void;
 }) {
-  const run = state.run!, ms = score(run, state.now), next = following(episode);
+  const run = state.run!, ms = score(run), next = following(episode);
   const [share, setShare] = useState('');
   const caption = `${gameTitle} · ${chapterOf(episode).title} | ${formatTime(ms)} | 힌트 ${run.hints}회`;
   return <div className="eg-finale"><main className="card">
@@ -150,7 +173,7 @@ export function Finale({ episode, gameTitle, state, picture, alt, title, soon, c
     <h2>{title}</h2>
     <p>{children}</p>
     <strong className="eg-final-time">{formatTime(ms)}</strong>
-    <p>플레이 {formatTime(elapsed(run, state.now))}<br />힌트 {run.hints}회　+{run.hints * HINT_MS / 1000}초</p>
+    <p>플레이 {formatTime(run.played)}<br />힌트 {run.hints}회　+{run.hints * HINT_MS / 1000}초</p>
     {state.best && <div className="eg-personal">내 최고 기록 {state.best.rank}위 · {state.best.ms === ms ? '이번 기록' : formatTime(state.best.ms)}</div>}
     <div className="eg-pair"><button className="secondary-button" onClick={ranking}>랭킹 보기</button><button className="primary-button" onClick={again}>다시 도전</button></div>
     <div className="eg-pair"><button className="eg-link" onClick={home}>첫 화면으로</button>
@@ -159,6 +182,6 @@ export function Finale({ episode, gameTitle, state, picture, alt, title, soon, c
       }}>기록 복사</button></div>
     {share && <p role="status">{share}</p>}
     {next ? <button className="secondary-button eg-next" onClick={() => choose(next.id)}><Icon name={next.cover + '-thumb'} size={38} />다음 이야기 · {next.title}</button>
-      : <blockquote>다음 이야기 〈{soon}〉<br />아직 준비하고 있어요.</blockquote>}
+      : <blockquote>{soon ? <>다음 이야기 〈{soon}〉<br />아직 준비하고 있어요.</> : <>시즌 1을 끝까지 함께해 주셔서 고마워요.<br />모루는 오늘 휴가예요.</>}</blockquote>}
   </main></div>;
 }

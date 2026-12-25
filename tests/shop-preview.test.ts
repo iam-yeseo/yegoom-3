@@ -232,7 +232,9 @@ describe('lotto notice account and date memory', () => {
   it('survives blocked storage and expires at KST midnight', () => {
     vi.stubGlobal('localStorage', { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } });
     expect(() => markLottoSeen('min', '2026-11-04')).not.toThrow();
-    expect(hasSeenLotto('min', '2026-11-04')).toBe(false);
+    // Kept for this visit only: a reload starts from nothing.
+    expect(hasSeenLotto('min', '2026-11-04')).toBe(true);
+    expect(hasSeenLotto('yeseo', '2026-11-04')).toBe(false);
     const time = Date.parse('2026-11-04T23:59:59+09:00');
     expect(noticeDate(time)).toBe('2026-11-04');
     expect(nextKstMidnight(time)).toBe(Date.parse('2026-11-05T00:00:00+09:00'));

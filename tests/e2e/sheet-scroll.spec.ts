@@ -31,9 +31,13 @@ async function classicScrollbar(page: Page) {
   return metrics;
 }
 
+/** Mid-screen: at the edge the trigger can sit behind the pinned bottom bar,
+ * and the click itself would then scroll the page. */
+const showAboveBar = (trigger: Locator) => trigger.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+
 async function sampleEntrance(page: Page, trigger: Locator, selector: string) {
   const scrollbar = await classicScrollbar(page);
-  await trigger.scrollIntoViewIfNeeded();
+  await showAboveBar(trigger);
   const before = { ...scrollbar, ...await page.evaluate(() => {
     const app = document.querySelector('.app-shell')!.getBoundingClientRect();
     return { rootWidth: document.documentElement.getBoundingClientRect().width, bodyWidth: document.body.getBoundingClientRect().width, appTop: app.top, appLeft: app.left, scrollX, scrollY };
@@ -104,8 +108,8 @@ async function previewDrawing(page: Page) {
 
 test('desktop sheets do not create transient scrollbars or shift the page while entering', async ({ page }) => {
   await page.goto('/#/preview/play/kuji');
-  const kujiTrigger = page.getByRole('button', { name: 'A상 보상 보기', exact: true });
-  const kujiBefore = await sampleEntrance(page, kujiTrigger, '.kuji-modal');
+  const kujiTrigger = page.getByRole('button', { name: /^A상 보상 보기/ });
+  const kujiBefore = await sampleEntrance(page, kujiTrigger, '.setting-dialog');
   await closeAndRestore(page, kujiTrigger, kujiBefore);
 
   await previewDrawing(page);
@@ -121,17 +125,21 @@ test('desktop sheets do not create transient scrollbars or shift the page while 
   await page.getByRole('navigation', { name: '주요 메뉴' }).getByRole('button', { name: '내 정보', exact: true }).click();
   const passwordTrigger = page.getByRole('button', { name: '비밀번호 변경', exact: true });
   const passwordBefore = await sampleEntrance(page, passwordTrigger, '.password-dialog');
-  // A file chooser can finish after another modal opens. Closing the resulting
-  // photo sheet must leave the underlying password sheet's page lock intact.
+  await closeAndRestore(page, passwordTrigger, passwordBefore);
+
+  // The crop sheet opens over the profile sheet. Closing it must leave the
+  // underlying sheet's page lock intact.
+  const editorTrigger = page.getByRole('button', { name: /^프로필 사진과 닉네임/ });
+  const editorBefore = await sampleEntrance(page, editorTrigger, '.setting-dialog');
   await page.locator('.profile-photo-input').setInputFiles('tests/fixtures/photo-square.webp');
   const photo = page.getByRole('dialog', { name: '프로필 사진 자르기', exact: true });
   await expect(photo).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(photo).toHaveCount(0);
-  await expect(page.getByRole('dialog', { name: '비밀번호 변경', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '프로필 사진과 닉네임', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden');
   expect(await page.evaluate(() => document.body.style.position)).toBe('fixed');
-  await closeAndRestore(page, passwordTrigger, passwordBefore);
+  await closeAndRestore(page, editorTrigger, editorBefore);
 });
 
 test('a short viewport keeps real sheet content scrollable after opening and reopening', async ({ page }) => {
@@ -159,21 +167,25 @@ test('a short viewport keeps real sheet content scrollable after opening and reo
   }
 });
 
-test('browser back from a scrolled modal leaves the destination at the top and restores page styles', async ({ page }) => {
+test('browser back from a scrolled modal returns the destination to where it was left and restores page styles', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 600 });
-  await page.goto('/#/preview');
-  await page.locator('.game-row').filter({ hasText: '예굼쿠지' }).click();
+  await page.goto('/#/preview/games');
+  const card = page.locator('.game-row').filter({ hasText: '예굼쿠지' });
+  await card.scrollIntoViewIfNeeded();
+  const left = await page.evaluate(() => scrollY);
+  expect(left).toBeGreaterThan(0);
+  await card.click();
   await expect(page).toHaveURL(/#\/preview\/play\/kuji$/);
   const trigger = page.getByRole('button', { name: '라스트원 보상 보기', exact: true });
-  await trigger.scrollIntoViewIfNeeded();
+  await showAboveBar(trigger);
   expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
   await trigger.click();
   await expect(page.getByRole('dialog', { name: '라스트원 보상', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.body.style.position)).toBe('fixed');
 
   await page.goBack();
-  await expect(page).toHaveURL(/#\/preview$/);
-  await expect(page.locator('.home')).toBeVisible();
+  await expect(page).toHaveURL(/#\/preview\/games$/);
+  await expect(card).toBeVisible();
   await expect(page.locator('dialog:modal')).toHaveCount(0);
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   expect(await page.evaluate(() => ({
@@ -181,5 +193,5 @@ test('browser back from a scrolled modal leaves the destination at the top and r
     position: document.body.style.position, top: document.body.style.top,
     left: document.body.style.left, width: document.body.style.width,
     overflow: document.body.style.overflow, rootOverflowY: document.documentElement.style.overflowY,
-  }))).toEqual({ x: 0, y: 0, position: '', top: '', left: '', width: '', overflow: '', rootOverflowY: '' });
+  }))).toEqual({ x: 0, y: left, position: '', top: '', left: '', width: '', overflow: '', rootOverflowY: '' });
 });

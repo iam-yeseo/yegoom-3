@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { FEATURES } from '../../shared/balance';
 import { EPISODES } from '../../shared/mystery/episodes';
 import { PUZZLE_IDS, SCENE_ORDER, type PuzzleAnswer } from '../../shared/mystery/types';
 import { SEASONS } from '../../src/mystery/episodes';
@@ -7,6 +8,7 @@ import { recordKey, saveKey } from '../../src/mystery/local-client';
 import { MYSTERY_ROUTES } from '../mystery-routes';
 import { accuse, arrange, close, combine, dialog, enter, face, open, readAll, startRun, useFromBag } from './mystery-steps';
 
+test.skip(!FEATURES.mystery, '예굼탐정단 is closed (FEATURES.mystery is off)');
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, hasTouch: true });
 const season = SEASONS.find(entry => entry.id === 's3')!;
 const direction = { north: '북쪽', east: '동쪽', south: '남쪽', west: '서쪽' } as const;
@@ -142,7 +144,9 @@ test('예굼탐정단 시즌 3: a returning player can investigate EP.13–18 th
     }));
   }, SEASONS.slice(0, 2).flatMap(entry => entry.episodes.map(episode => recordKey('preview', episode.episodeId))));
   await page.goto('/#/preview/play/mystery');
-  const cards = page.getByRole('list', { name: '시즌 3 에피소드' }).locator('.mystery-episode');
+  // The season with a case to solve is the one that opens.
+  await expect(page.getByRole('tab', { name: '시즌 3' })).toHaveAttribute('aria-selected', 'true');
+  const cards = page.locator('.mystery-episode');
   await expect(cards).toHaveCount(6);
   await expect(cards.and(page.locator(':disabled'))).toHaveCount(5);
   await cards.first().click();

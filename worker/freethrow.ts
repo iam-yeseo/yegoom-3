@@ -122,7 +122,8 @@ export async function finishFreeThrowSet(db: D1Database, user: Actor, input: Rec
     if (set.inputs_json === inputsJson) return respond(set, true);
     throw new FreeThrowError(409, 'SET_CONFLICT', '이 세트는 이미 다르게 기록됐어요. 화면을 새로고침해 주세요.');
   }
-  if (set.engine !== engine && set.engine !== fixedEngine) throw new FreeThrowError(409, 'ENGINE_CHANGED', '게임이 업데이트됐어요. 이 세트는 마감됐어요.');
+  // Engine 3 differs only in how far a throw leans, and replayShots still knows how.
+  if (set.engine < fixedEngine || set.engine > engine) throw new FreeThrowError(409, 'ENGINE_CHANGED', '게임이 업데이트됐어요. 이 세트는 마감됐어요.');
   const deadline = deadlineOf(set);
   if (now >= deadline) throw new FreeThrowError(409, 'SET_CLOSED', '이 세트의 시간이 끝나서 미완료로 기록됐어요.');
   const results = replayShots(shots, set.slot, set.engine);

@@ -8,7 +8,7 @@ import { build } from 'esbuild';
 import type { Miniflare } from 'miniflare';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { ATTENDANCE_RULES, CLAW_RULES, KUJI_RULES } from '../shared/balance';
+import { ATTENDANCE_RULES, KUJI_RULES } from '../shared/balance';
 import { defaultPredictionRules } from '../shared/game-settings';
 import { DEFAULT_PUSH_PREFERENCES } from '../shared/push';
 import type { AttendanceClaimResponse, BootstrapResponse, ClawResponse, KujiResponse } from '../shared/types';
@@ -46,6 +46,8 @@ const preserved = ['users', 'sessions', 'd1_migrations', 'claw_config', 'user_ph
   'escape_runs', 'escape_bests', 'escape_episode_runs', 'escape_episode_bests',
   // 금고 털기 rounds and sealed choices (0046).
   'vault_rounds', 'vault_entries',
+  // 벼락퀴즈대회 questions, rounds and answers (0063).
+  'quiz_questions', 'quiz_rounds', 'quiz_entries',
   // The operator's game on/off switches (0047).
   'game_switches', 'operation_settings',
   // Lab checkpoints and per-slot reports (0048).
@@ -53,7 +55,9 @@ const preserved = ['users', 'sessions', 'd1_migrations', 'claw_config', 'user_ph
   // 야추다이스 shared game (0055) and private scorecards (0057).
   'yacht_state', 'yacht_single_state',
   // Web push (0056) belongs to preserved users, sessions and notifications.
-  'push_preferences', 'push_subscriptions', 'push_queue'];
+  'push_preferences', 'push_subscriptions', 'push_queue',
+  // 수다방 messages, their photos and reactions (0066).
+  'chat_messages', 'chat_photos', 'chat_reactions'];
 const appendOnly = ['ledger_no_update', 'ledger_no_delete', 'inventory_no_update', 'inventory_no_delete'];
 const now = Date.parse('2026-11-02T00:00:00Z');
 const token = 'ca'.repeat(32);
@@ -170,6 +174,12 @@ describe('launch reset in an isolated local D1', () => {
       db.prepare("INSERT INTO toilet_rounds (id, round_date, half, order_json, slots, pushes_json, push_count, turn, turn_started_at, status, token, created_at) VALUES ('2026-11-23:pm', '2026-11-23', 'pm', '[\"min\"]', 3, '[]', 1, 0, '2026-11-23T04:00:00Z', 'playing', 'retained-toilet', '2026-11-23T04:00:00Z')"),
       db.prepare("INSERT INTO vault_rounds (id, opens_at, closes_at, base, carry) VALUES ('2027-01-04:1', '2027-01-04T00:00:00.000Z', '2027-01-04T01:00:00.000Z', 3000, 0)"),
       db.prepare("INSERT INTO vault_entries (round_id, user_id, amount, entered_at) VALUES ('2027-01-04:1', 'min', 0, '2027-01-04T00:00:01.000Z')"),
+      db.prepare("INSERT INTO quiz_questions (id, category, level, question, question_key, options_json, answer, explanation, created_at, round_id) VALUES (1, '음식', '쉬움', '문제', '문제', '[\"가\",\"나\",\"다\",\"라\",\"마\"]', 0, '해설', '2027-01-04T00:00:00.000Z', '2027-01-04:0900')"),
+      db.prepare("INSERT INTO quiz_rounds (id, opens_at, closes_at, prize, score, carry, question_id) VALUES ('2027-01-04:0900', '2027-01-04T00:00:00.000Z', '2027-01-04T00:10:00.000Z', 60, 6, 0, 1)"),
+      db.prepare("INSERT INTO quiz_entries (round_id, user_id, started_at) VALUES ('2027-01-04:0900', 'min', '2027-01-04T00:00:01.000Z')"),
+      db.prepare("INSERT INTO chat_messages (id, user_id, request_id, photo_width, photo_height, photo_until, version, created_at) VALUES (1, 'min', 'chat-one', 1, 1, 9, 1, 1)"),
+      db.prepare("INSERT INTO chat_photos (message_id, mime, data, expires_at) VALUES (1, 'image/webp', x'00', 9)"),
+      db.prepare("INSERT INTO chat_reactions (message_id, user_id, kind, created_at) VALUES (1, 'min', 'heart', 1)"),
       db.prepare("INSERT INTO bungeo_shops (user_id, revision, profile_json, is_admin, request_id, request_hash, updated_at) VALUES ('min', 1, '{}', 0, 'req', 'hash', 1)"),
       db.prepare("INSERT INTO bungeo_runs (user_id, slot, is_admin, started_at, finished_at, expired, elapsed, action_count, level, heat, mix, molds, visitors, stats_json) VALUES ('min', 0, 0, 1, 2, 0, 1, 0, 1, 1, 0, 4, 20, '{}')"),
       db.prepare(`INSERT INTO operation_settings (target, effective_from, settings_json, updated_at, updated_by)
@@ -231,7 +241,7 @@ describe('launch reset in an isolated local D1', () => {
     expect(retainedPhoto.status).toBe(200);
     expect(Buffer.from(await retainedPhoto.arrayBuffer())).toEqual(await readFile(new URL('./fixtures/photo-square.webp', import.meta.url)));
     expect(bootstrap.attendance).toMatchObject({ claimed: false, streak: 1, cycleDay: 1 });
-    expect(bootstrap.claw).toMatchObject({ freeCoins: CLAW_RULES.freeCoins, purchasedCoins: 0 });
+    expect(bootstrap.claw).toMatchObject({ coins: 0 });
     const kujiResponse = await request('/api/shop/kuji');
     expect(kujiResponse.status).toBe(200);
     const { kuji } = await kujiResponse.json() as KujiResponse;
@@ -239,7 +249,7 @@ describe('launch reset in an isolated local D1', () => {
     expect(kuji.cells.every(cell => cell.grade === null && cell.buyerId === null)).toBe(true);
     const clawResponse = await request('/api/claw');
     expect(clawResponse.status).toBe(200);
-    expect(await clawResponse.json() as ClawResponse).toMatchObject({ freeCoins: CLAW_RULES.freeCoins, purchasedCoins: 0, generation: 1, version: 0 });
+    expect(await clawResponse.json() as ClawResponse).toMatchObject({ coins: 0, generation: 1, version: 0 });
     const attendanceResponse = await request('/api/me/attendance', 'POST');
     expect(attendanceResponse.status).toBe(200);
     expect(await attendanceResponse.json() as AttendanceClaimResponse).toMatchObject({ awarded: true, attendance: { claimed: true, streak: 1, cycleDay: 1 }, user: { gold: ATTENDANCE_RULES.dailyGold } });

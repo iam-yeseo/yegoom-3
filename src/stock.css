@@ -1,312 +1,149 @@
-/* 예굼방 주식: ticker badges, news, trade details (docs/plan-stock.md §9). */
-.stock-badge {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 15px;
-  font-weight: 800;
-  letter-spacing: -0.3px;
-}
-.stock-badge.detail {
-  width: 72px;
-  height: 72px;
-  font-size: 24px;
-}
-.stock-badge.small {
-  width: 22px;
-  height: 22px;
-  font-size: 10px;
-}
-.stock-badge.gray {
-  background: #eee9e4;
-  color: #ada4b3;
-}
-.stock-badge.logo img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  pointer-events: none;
-  user-select: none;
-}
-.stock-badge.logo:not(.small) img {
-  transform: scale(1.08);
-}
-.stock-badge.small.logo {
-  background: transparent !important;
-}
-.stock-badge.gray img {
-  filter: grayscale(1);
-  opacity: 0.55;
-}
-em.halted {
-  background: #ada4b3;
-}
-em.warning {
-  background: #f2b84b;
-}
-.stock-loading {
-  padding: 32px 0;
-  text-align: center;
-  font-size: 15px;
-  font-weight: 600;
-  color: #7c7383;
-}
-.stock .empty {
-  padding: 14px 4px;
-  font-size: 14px;
-  color: #ada4b3;
-}
-.stock-summary {
-  padding: 16px 18px;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.stock-summary > div {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.stock-summary > div { min-width: 0; }
-.stock-summary span {
-  word-break: keep-all;
-  font-size: 12px;
-  font-weight: 600;
-  color: #ada4b3;
-}
-.stock-summary strong {
-  font-size: 18px;
-  font-weight: 800;
-}
-.stock-news {
-  padding: 16px 18px 6px;
-}
-.stock-news .card-head .text-button {
-  font-size: 13px;
-}
-.stock-news-item {
-  padding: 12px 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.stock-news-item + .stock-news-item {
-  border-top: 1px solid #f3eee8;
-}
-.stock-news-item header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #ada4b3;
-}
-.stock-news-item header b {
-  margin-left: auto;
-  font-size: 13px;
-}
-.news-stock {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: #5c5162;
-  font-weight: 700;
-}
-.stock-news-item h3 {
-  font-size: 15px;
-  font-weight: 800;
-  line-height: 1.4;
-  word-break: keep-all;
-}
-.stock-news-item p {
-  font-size: 14px;
-  line-height: 1.55;
-  color: #7c7383;
-  word-break: keep-all;
-}
-.stock-news-item.disclosure h3 {
-  color: #5c5162;
-}
-.rumor-label {
-  color: #c9533e;
-}
-.stock-intro {
-  padding: 16px 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.stock-intro p {
-  font-size: 14px;
-  line-height: 1.6;
-  color: #5c5162;
-  word-break: keep-all;
-}
-.stock-warning {
-  padding: 12px 14px;
-  border-radius: 16px;
-  background: #fff4cc;
-  color: #94700a;
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.5;
-}
-.chart-card [role="tablist"] {
-  margin: 0 4px;
-}
-.qty-quick {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-.qty-quick button {
-  height: 38px;
-  border-radius: 12px;
-  background: #f6f1eb;
-  font-size: 14px;
-  font-weight: 700;
-  color: #7c7383;
-}
-.trade-total {
-  display: flex;
-  justify-content: space-between;
-  padding: 0 4px;
-  font-size: 14px;
-  font-weight: 600;
-  color: #7c7383;
-}
-.trade-total b {
-  font-size: 16px;
-  font-weight: 800;
-  color: #3a3340;
-}
-.trade-receipt {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 4px 6px;
-}
-.trade-receipt > div {
-  display: flex;
-  justify-content: space-between;
-  font-size: 14px;
-  color: #7c7383;
-}
-.trade-receipt dd {
-  font-weight: 700;
-  color: #3a3340;
-}
-.trade-receipt .total {
-  padding-top: 8px;
-  border-top: 1px solid #f3eee8;
-  font-weight: 700;
-}
-.trade-receipt .total dd {
-  font-size: 17px;
-  font-weight: 800;
-}
-.trade-sheet .trade-note {
-  font-size: 13px;
-  color: #ada4b3;
-}
+/* 예굼방 주식: the market, a stock's page, the buying sheet and the news (시안, 2026-12-24). */
+.stock .up { color: #b5432f; }
+.stock .down { color: #2f6a99; }
+.stock-badge { display: flex; flex: none; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; font-size: 14px; font-weight: 800; }
+.stock-badge.detail { width: 88px; height: 88px; font-size: 26px; }
+.stock-badge.small { width: 24px; height: 24px; font-size: 10px; }
+.stock-badge.gray { background: #eee9e4; color: var(--muted); }
+.stock-badge.logo { background: none; }
+.stock-badge.logo img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; user-select: none; }
+.stock-badge.gray img { filter: grayscale(1); opacity: .55; }
+.stock em.tab-chip { position: relative; font-style: normal; }
+/* A chip that has just appeared sends out one ring. */
+em.ring::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; opacity: 0; animation: badge-ring .7s var(--ease-out); pointer-events: none; }
+@keyframes badge-ring { from { opacity: .5; } to { scale: 1.6 2; opacity: 0; } }
+.bob-slow { animation: bob 4s ease-in-out infinite; }
 
-.stock-pending {
-  padding: 16px 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  background: #fff9ee;
-}
-.stock-pending strong {
-  font-size: 15px;
-  font-weight: 800;
-}
-.stock-pending p {
-  font-size: 14px;
-  line-height: 1.5;
-  color: #5c5162;
-  word-break: keep-all;
-}
-.stock-pending .stock-pending-note {
-  font-size: 13px;
-  color: #7c7383;
-}
-.stock-pending .secondary-button {
-  margin-top: 6px;
-}
-.stock-closing {
-  padding: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.closing-label {
-  align-self: flex-start;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: #eee8fc;
-  color: #6a4fb8;
-  font-size: 12px;
-  font-weight: 800;
-}
-.stock-closing.weekly .closing-label {
-  background: #fff4cc;
-  color: #94700a;
-}
-.stock-closing h3 {
-  font-size: 16px;
-  font-weight: 800;
-  line-height: 1.4;
-  word-break: keep-all;
-}
-.stock-closing p {
-  font-size: 14px;
-  line-height: 1.55;
-  color: #5c5162;
-  word-break: keep-all;
-}
-.stock-closing .closing-comment {
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: #f8f4f0;
-  color: #3a3340;
-  font-weight: 600;
-}
-.stock-summary:has(> div:nth-child(3)) {
-  grid-template-columns: 1fr 1fr 1fr;
-}
-.whale-label {
-  color: #2a7f9e;
-}
-/* 내 주식 view: totals strip, then one row per holding. */
-.stock-list.mine .holding-summary {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 4px 4px 12px;
-  border-bottom: 1px solid #f3eee8;
-  margin-bottom: 4px;
-  font-size: 13px;
-  color: #7c7383;
-}
-.stock-list.mine .holding-summary strong {
-  margin-left: 6px;
-  font-size: 15px;
-}
-.stock-list.mine .holding-summary strong:not(.up):not(.down) {
-  color: #3a3340;
-}
-.stock-list.mine .empty {
-  padding: 20px 8px;
-  text-align: center;
-  color: #ada4b3;
-  font-size: 14px;
-}
-.holding-row .stock-price small {
-  white-space: nowrap;
+/* 주식 시장 */
+.stock-mine { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 15px 12px; }
+.stock-mine-value { display: grid; gap: 6px; }
+.stock-mine-value > span, .stock-mine dt { color: var(--muted); font-size: 14px; }
+.stock-mine p { display: flex; align-items: baseline; gap: 4px; }
+.stock-mine p strong { font-size: 24px; font-weight: 800; line-height: 30px; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+.stock-mine p small { color: var(--muted); font-size: 16px; font-weight: 700; }
+.stock-mine .character { width: 72px; height: 72px; object-fit: contain; }
+.stock-mine dl { display: grid; grid-column: 1 / -1; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
+.stock-mine dl > div { display: grid; gap: 6px; min-width: 0; }
+.stock-mine dd { margin: 0; font-size: 16px; font-weight: 800; line-height: 20px; }
+.market-strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 12px 16px; border-radius: 18px; background: #eee8fc; color: #6a4fb8; }
+.market-strip.open { background: #d8f2e7; color: #256f55; }
+.market-strip strong { font-size: 14px; font-weight: 800; line-height: 1.5; word-break: keep-all; }
+.market-strip strong i { display: inline-block; width: 7px; height: 7px; margin: 0 7px 1px 0; border-radius: 50%; background: currentColor; }
+.market-strip span { flex: none; font-size: 13px; }
+.stock-closing { display: grid; gap: 15px; }
+.stock-closing article { display: grid; justify-items: start; gap: 8px; position: relative; }
+.stock-closing article + article { padding-top: 18px; border-top: 1px solid #f3eee8; }
+.stock-closing p { color: var(--muted); font-size: 14px; line-height: 1.6; word-break: keep-all; }
+.stock-closing .closing-comment { width: 100%; padding: 12px 14px; border-radius: 16px; background: var(--cream); color: var(--text); }
+
+.stock-list { padding: 8px 16px; }
+.stock-list-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 46px; color: var(--muted); font-size: 14px; font-weight: 700; }
+.stock-list-head b { margin-left: 4px; font-weight: 800; }
+.stock-list-head button { min-height: 44px; padding: 0 0 0 14px; background: none; color: #6a4fb8; font-size: 14px; font-weight: 800; }
+.stock-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; padding: 12px 0; background: none; color: inherit; text-align: left; }
+.stock-row + .stock-row, #stock-resting > :first-child { border-top: 1px solid #f3eee8; }
+.stock-name { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
+/* A chip that does not fit beside the name goes under it: the name is never cut for it. */
+.stock-name > span { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.stock-name strong { overflow: hidden; font-size: 14px; font-weight: 800; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.stock-name small { color: var(--muted); font-size: 13px; line-height: 19px; }
+.stock-price { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 4px; font-variant-numeric: tabular-nums; }
+.stock-price strong { font-size: 15px; font-weight: 800; line-height: 20px; }
+.stock-price small { font-size: 14px; font-weight: 800; line-height: 19px; white-space: nowrap; }
+.holding-row .stock-price small { font-size: 13px; text-align: right; }
+@media (max-width: 379px) { .holding-row .stock-price small span { display: block; } }
+.stock-list > .home-expand { margin: 8px 0 12px; }
+.stock-list > .list-empty { padding: 24px 0; }
+
+/* 뉴스: company and hour, then the headline; it opens the text under it. */
+.stock-news-item { position: relative; display: grid; gap: 6px; padding: 16px 0; }
+.stock-news-item + .stock-news-item { border-top: 1px solid #f3eee8; }
+.stock-news-item header { display: flex; align-items: center; min-height: 24px; color: var(--muted); font-size: 13px; }
+.stock-news-item header time, .stock-news-item header b { flex: none; }
+.stock-news-item header b { margin-left: auto; padding-left: 8px; font-size: 14px; font-weight: 800; }
+.news-stock { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 0; background: none; color: inherit; font-size: 13px; font-weight: 400; }
+.news-stock > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 44px tall, and never past the line above, the headline below or the next row. */
+button.news-stock::after { content: ""; position: absolute; inset: -14px -4px -6px -8px; }
+.stock-news-item time::before { content: "·"; margin: 0 4px; }
+.stock-news-item h3, .stock-closing h3 { margin: 0; font-size: 14px; line-height: 22px; }
+.stock-closing h3 { font-size: 16px; }
+.stock-news-item h3 button, .stock-closing h3 button { width: 100%; padding: 0; background: none; color: inherit; font-size: inherit; font-weight: 800; line-height: inherit; text-align: left; word-break: keep-all; }
+.stock-news-item h3 button::after, .stock-closing h3 button::after { content: ""; position: absolute; inset: 0; }
+.stock-news-item p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--muted); font-size: 14px; line-height: 21px; word-break: keep-all; }
+.stock-news-item p.open { display: block; }
+.rumor-label { color: #b5432f; }
+.whale-label { color: #2f6a99; }
+.stock-news { padding-bottom: 8px; }
+.stock-news > .home-expand { margin: 4px 0 12px; }
+.stock-news .list-empty { padding-bottom: 14px; }
+.stock-news > .tab-card-head + * { margin-top: 4px; }
+/* The first article, all of it a button, starts right below: the touch area reaches up instead. */
+.stock-news > .tab-card-head > button::after { inset: auto -10px -4px; translate: none; }
+.stock-day { display: grid; gap: 10px; }
+.stock-day + .stock-day { margin-top: 10px; }
+.stock-day-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 10px 4px 0; }
+.stock-day-head h2 { font-size: 16px; font-weight: 800; line-height: 24px; }
+.stock-day-head span { color: var(--muted); font-size: 13px; }
+.stock-day .stock-news { padding-top: 6px; }
+
+/* 종목 상세 */
+.stock-hero { min-height: 96px; }
+.stock-hero p { display: flex; align-items: baseline; gap: 4px; }
+.stock-hero p strong { font-size: 26px; font-weight: 800; line-height: 32px; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+.stock-hero p small { color: var(--muted); font-size: 17px; font-weight: 700; }
+.stock-hero .gone strong { color: var(--muted); }
+.page-hero-text > .detail-change { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 24px; }
+.detail-change b { font-size: 14px; font-weight: 800; }
+.stock-warning { padding: 14px 16px; border-radius: 18px; background: #fff4cc; color: #7a5a00; font-size: 14px; font-weight: 700; line-height: 1.6; word-break: keep-all; }
+.stock-stale { display: grid; gap: 6px; padding: 17px 16px; border-radius: var(--radius-input); background: #ffe6df; color: var(--text); font-size: var(--fs-small); line-height: 19px; }
+.stock-stale strong { color: #b5432f; font-size: var(--fs-card-title); font-weight: 800; line-height: 22px; }
+.stock-stale b { font-weight: 800; }
+.chart-card svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart-axis { position: relative; height: 18px; margin-top: -4px; color: var(--muted); font-size: 13px; line-height: 18px; }
+.chart-axis span { position: absolute; white-space: nowrap; }
+.holding { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.holding > div { display: grid; gap: 5px; }
+.holding span { color: var(--muted); font-size: 13px; line-height: 18px; }
+.holding strong { font-size: 16px; font-weight: 800; line-height: 22px; overflow-wrap: anywhere; }
+.stock-intro { display: grid; justify-items: start; gap: 12px; }
+.stock-intro .tab-card-head { width: 100%; }
+.stock-intro p { color: var(--muted); font-size: 14px; line-height: 21px; word-break: keep-all; }
+.stock-intro p.clamp { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.stock-intro > button { position: relative; padding: 0; background: none; color: var(--muted); font-size: 14px; font-weight: 800; }
+.stock-intro > button::after { content: ""; position: absolute; inset: 50% -12px auto; height: 44px; translate: 0 -50%; }
+/* Why trading is off can be a whole sentence. */
+.stock-bar .primary-button:disabled { padding-block: 10px; font-size: 15px; line-height: 1.4; white-space: normal; word-break: keep-all; }
+.stock-pending { display: grid; gap: 8px; padding: 18px; }
+.stock-pending strong { font-size: 15px; font-weight: 800; }
+.stock-pending p { font-size: 14px; line-height: 1.5; word-break: keep-all; }
+.stock-pending .stock-pending-note { color: var(--muted); font-size: 13px; }
+.stock-pending .secondary-button { margin-top: 6px; }
+
+/* 사기·팔기 */
+.trade-dialog { background: #fff; }
+.trade-sheet { position: relative; display: grid; gap: 18px; padding: 24px 20px 20px; }
+.trade-sheet .launch-dialog-close { top: 19px; right: 10px; }
+.trade-title { padding-right: 34px; }
+.trade-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.trade-title h2 { margin: 0; font-size: var(--fs-sheet-title); font-weight: 800; line-height: 26px; letter-spacing: -.3px; }
+.trade-title span { flex: none; color: var(--muted); font-size: 13px; }
+.qty { display: flex; align-items: center; justify-content: space-between; }
+.qty button { width: 48px; height: 48px; padding: 0; border-radius: 16px; background: #f3eee8; color: var(--text); font-size: 24px; font-weight: 800; }
+.qty button:disabled, .qty-quick button:disabled { color: #a59cab; }
+.qty strong { display: block; font-size: 24px; font-weight: 800; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+.qty strong.slide-up { animation: qty-up 220ms var(--ease-out); }
+.qty strong.slide-down { animation: qty-down 220ms var(--ease-out); }
+@keyframes qty-up { from { translate: 0 12px; opacity: 0; } }
+@keyframes qty-down { from { translate: 0 -12px; opacity: 0; } }
+.qty-quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.qty-quick button { height: 44px; padding: 0 2px; border-radius: 14px; background: #f3eee8; color: var(--text); font-size: 14px; font-weight: 800; white-space: nowrap; }
+.trade-receipt { display: grid; gap: 14px; margin: 0; }
+.trade-receipt > div { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; line-height: 19px; }
+.trade-receipt dt { color: var(--muted); }
+.trade-receipt dd { margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; }
+.trade-sheet > .primary-button { width: 100%; }
+@media (max-width: 350px) {
+  .qty-quick { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .qty-quick button:last-child { grid-column: 1 / -1; }
 }

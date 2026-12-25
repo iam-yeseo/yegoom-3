@@ -1,14 +1,17 @@
 /** A notice belongs to one account and one KST draw, never to a browser-wide day. */
 export const lottoSeenKey = (userId: string, drawDate: string) => `yegoom3:lotto-seen:${userId}:${drawDate}`;
 
+/** Kept for this visit where the browser refuses to store anything. */
+const seenHere = new Set<string>();
 export function hasSeenLotto(userId: string, drawDate: string): boolean {
+  if (seenHere.has(lottoSeenKey(userId, drawDate))) return true;
   try { return localStorage.getItem(lottoSeenKey(userId, drawDate)) === "1"; }
   catch { return false; }
 }
 
 export function markLottoSeen(userId: string, drawDate: string): void {
   try { localStorage.setItem(lottoSeenKey(userId, drawDate), "1"); }
-  catch { /* The current card can close; a later visit may show it again. */ }
+  catch { seenHere.add(lottoSeenKey(userId, drawDate)); /* A later visit may show it again. */ }
 }
 
 /** A result can reach the lotto screen before the next bootstrap notice does. */

@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import type { BootstrapResponse } from '../../shared/types';
 import type { StockDetailView, StockTradeInput, StockTradeResponse } from '../../shared/stock-types';
+import { logOut } from './profile-steps';
 
 // The isolated Worker fixture is frozen at Friday 2026-10-30 09:00 KST: the market just opened.
 const TEST_NOW = '2026-10-30T00:00:00Z';
@@ -11,9 +12,10 @@ const savedOrder = (page: Page, userId: string) => page.evaluate(id => {
 }, userId);
 test.use({ serviceWorkers: 'block' });
 
-async function login(page: Page, username: string) {
+async function login(page: Page, username: string, advanceTicks = false) {
   await page.setExtraHTTPHeaders({ 'CF-Connecting-IP': '192.0.2.41' });
-  await page.clock.setFixedTime(new Date(TEST_NOW));
+  if (advanceTicks) await page.clock.install({ time: new Date(TEST_NOW) });
+  else await page.clock.setFixedTime(new Date(TEST_NOW));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   await page.getByLabel('아이디', { exact: true }).fill(username);
@@ -23,7 +25,7 @@ async function login(page: Page, username: string) {
 }
 async function logout(page: Page) {
   await page.evaluate(() => { location.hash = '/profile'; });
-  await page.getByRole('button', { name: '로그아웃', exact: true }).click();
+  await logOut(page);
   await expect(page.getByRole('button', { name: '예굼방 들어가기' })).toBeVisible();
 }
 const open = (page: Page, path: string) => page.evaluate(value => { location.hash = value; }, path);
@@ -48,9 +50,56 @@ async function interceptTrades(page: Page) {
 }
 const notice = (page: Page) => page.getByRole('status', { name: '결과를 확인 중인 주문' });
 async function orderOne(page: Page) {
-  await page.getByRole('button', { name: '1주 사기' }).click();
-  await page.getByRole('dialog', { name: '거래 확인' }).getByRole('button', { name: '확인' }).click();
+  await page.getByRole('button', { name: '사기', exact: true }).click();
+  await page.locator('dialog.trade-dialog').getByRole('button', { name: /G로 1주 사기$/ }).click();
 }
+
+test('a missed tick closes the trade sheet until a fresh quote and restarts the tick schedule', async ({ page }) => {
+  await login(page, 'yeseo', true);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await open(page, '/stock/YKHX');
+  const buy = page.getByRole('button', { name: '사기', exact: true });
+  const retry = page.getByRole('button', { name: '시세 다시 불러오기' });
+  await buy.click();
+  await expect(page.locator('dialog.trade-dialog')).toBeVisible();
+  await page.route('**/api/stock/YKHX', route => route.abort('connectionreset'));
+  await page.clock.fastForward(606_000);
+  await expect(page.locator('.stock-stale time')).toHaveText('오늘 09시 00분');
+  await expect(page.locator('.stock-hero')).toBeVisible();
+  await expect(page.locator('dialog.trade-dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^(사기|팔기)$/ })).toHaveCount(0);
+  await expect(retry).toBeInViewport();
+
+  await page.unroute('**/api/stock/YKHX');
+  await retry.click();
+  await expect(buy).toBeEnabled();
+  await expect(page.locator('dialog.trade-dialog')).toHaveCount(0);
+  await expect(page.locator('.stock-stale')).toHaveCount(0);
+
+  // A manual retry must not leave the next automatic refresh unscheduled.
+  await page.route('**/api/stock/YKHX', route => route.abort('connectionreset'));
+  await page.clock.fastForward(606_000);
+  await expect(retry).toBeEnabled();
+  await page.unroute('**/api/stock/YKHX');
+  await page.clock.fastForward(31_000);
+  await expect(buy).toBeEnabled();
+});
+
+test('the market marks old quotes, then recovers automatically even if prices are unchanged', async ({ page }) => {
+  await login(page, 'yeseo', true);
+  await open(page, '/stock');
+  await expect(page.locator('.market-strip')).toBeVisible();
+  const updates = /\/api\/stock\?since=/;
+  await page.route(updates, route => route.abort('connectionreset'));
+  await page.clock.fastForward(606_000);
+  await expect(page.locator('.stock-stale time')).toHaveText('오늘 09시 00분');
+  await expect(page.locator('.market-strip')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: '종목' })).toBeVisible();
+  await page.unroute(updates);
+  await page.clock.fastForward(31_000);
+  await expect(page.locator('.market-strip')).toBeVisible();
+  await expect(page.locator('.stock-stale')).toHaveCount(0);
+});
 
 test('an order whose answer was lost fills once: the screen asks again with the same order', async ({ page }) => {
   test.setTimeout(60_000);
@@ -70,13 +119,20 @@ test('an order whose answer was lost fills once: the screen asks again with the 
   expect(saved?.input).toEqual(trades.sent[0]);
   expect(saved?.input).toMatchObject({ ticker: 'MDRG', side: 'buy', quantity: 1, expectedUserId: 'e2e-yeseo' });
 
-  // The retry from the screen carries the same id and input, and shows the one trade.
+  // When the quote also goes stale, only the existing order can be rechecked.
+  await page.route('**/api/stock/MDRG', route => route.abort('connectionreset'));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator('.stock-stale')).toBeVisible();
+  await expect(notice(page).getByRole('button', { name: '주문 결과 다시 확인' })).toBeEnabled();
   trades.lose = false;
   await notice(page).getByRole('button', { name: '주문 결과 다시 확인' }).click();
   await expect(page.locator('.fx-toast').filter({ hasText: '민두래곤 1주를' })).toBeVisible();
   await expect(notice(page)).toHaveCount(0);
   await expect(page.locator('.holding')).toContainText(`${before.held + 1}주`);
-  await expect(page.getByRole('button', { name: '1주 사기' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '사기', exact: true })).toHaveCount(0);
+  await page.unroute('**/api/stock/MDRG');
+  await page.getByRole('button', { name: '시세 다시 불러오기' }).click();
+  await expect(page.getByRole('button', { name: '사기', exact: true })).toBeEnabled();
   expect(trades.sent.length).toBeGreaterThanOrEqual(2);
   for (const sent of trades.sent) expect(sent).toEqual(trades.sent[0]);
   expect(await savedOrder(page, 'e2e-yeseo')).toBeNull();
@@ -137,7 +193,7 @@ test('another account on the same browser neither sees nor sends the order; its 
   const sentBefore = trades.sent.length;
   const siwonBefore = await serverState(page, 'EEVA', '주식 매수 · 에바참치 1주');
   await open(page, '/stock/EEVA');
-  await expect(page.getByRole('button', { name: '1주 사기' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '사기', exact: true })).toBeEnabled();
   await expect(notice(page)).toHaveCount(0);
   await open(page, '/stock');
   await expect(page.getByRole('region', { name: '종목' })).toBeVisible();
@@ -181,7 +237,7 @@ test('a refusal the server confirms clears the order, and the next order is a ne
 
   // Nothing is pending, so a new order goes out under a new id and fills once.
   stale = false;
-  await expect(page.getByRole('button', { name: '1주 사기' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '사기', exact: true })).toBeEnabled();
   await orderOne(page);
   await expect(page.locator('.fx-toast').filter({ hasText: '리안뷰티 1주를' })).toBeVisible();
   expect(sent).toHaveLength(2);

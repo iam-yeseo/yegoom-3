@@ -2,9 +2,9 @@ import type { GameId, Inventory } from './types';
 
 export const ANNOUNCEMENT_RULES = { recentMs: 10 * 60_000, limit: 5, displayMs: 4000, lottoRanks: [1, 2, 3] as const } as const;
 
-/** `mystery` (예굼탐정단): when false it opens only in the serverless preview
- * (#/preview/play/mystery); signed-in players do not see it and /api/mystery answers 404. */
-export const FEATURES = { stock: true, mystery: true };
+/** `mystery` (예굼탐정단): closed on 2026-12-25, in the serverless preview too. Nobody
+ * sees it or can open its address, and /api/mystery answers 404. The code stays. */
+export const FEATURES = { stock: true, mystery: false };
 /** 예굼탐정단: each episode has a difficulty of 1 to 5 stars, and a player's first
  * clear of it pays `goldPerStar` for every star, once. Replays pay nothing and
  * are not put on the board. `released` says which episodes signed-in players
@@ -131,8 +131,8 @@ export const CATCHMIND_RULES = {
 } as const;
 /** Public claw economy only; grip settings and counters stay in the server DB. */
 export const CLAW_RULES = {
-  coinIntervalMs: 3 * 60 * 60 * 1000, freeCoins: 5,
-  coinPrice: 100, purchaseQuantities: [1, 5],
+  /** One play costs one coin; coins are sold in these packs and never expire. */
+  packs: [{ plays: 3, gold: 1000 }, { plays: 6, gold: 2000 }, { plays: 10, gold: 3000 }],
   dollScore: 1, dollGold: 10, clearScore: 5, clearGold: 300,
   playDurationMs: 6000, controlDurationMs: 10000, engine: 2,
 } as const;
@@ -149,7 +149,7 @@ export const CLAW_RULES = {
 export const FREETHROW_RULES = {
   durationMs: 30_000, reloadMs: 300, minGapMs: 250,
   setIntervalMs: 3 * 60 * 60 * 1000, graceMs: 10 * 60 * 1000,
-  goalScore: 0.5, goalGold: 5, engine: 3, fixedEngine: 2, officialOpen: true,
+  goalScore: 0.5, goalGold: 5, engine: 4, fixedEngine: 2, officialOpen: true,
 } as const;
 /** The most balls one set can hold. */
 export const FREETHROW_MAX_SHOTS = Math.floor(FREETHROW_RULES.durationMs / FREETHROW_RULES.minGapMs) + 1;
@@ -232,6 +232,22 @@ export const TOILET_RULES = {
 export const VAULT_RULES = {
   minBase: 3_000, maxBase: 10_000, maxCarry: 30_000, maxCarries: 3, fine: 500, failureFinePercent: 10, maxAmount: 999_999_999,
   durationMs: 60 * 60_000, gapHours: 3, firstHour: 9, lastHour: 22, peakEndHour: 18, bothPeakPercent: 60,
+} as const;
+/** 벼락퀴즈대회 (docs/plan-quiz.md). A day has `minRounds`–`maxRounds` questions
+ * between `firstHour` and `lastHour`:00 KST, each open for `slotMs`. A round
+ * starts on a ten-minute mark, because that is when the cron runs, with at
+ * least one empty slot between two rounds. Prizes and points are drawn as
+ * multiples of `unit` (2×3), so two or three winners always split them evenly.
+ * An unclaimed prize rolls over without a limit; points never do. An answer may
+ * land `graceMs` late, for the time it travels. */
+export const QUIZ_RULES = {
+  firstHour: 9, lastHour: 22, slotMs: 10 * 60_000, minRounds: 10, maxRounds: 20,
+  unit: 6, minPrize: 60, maxPrize: 1_200, minScore: 6, maxScore: 18,
+  solveMs: 20_000, graceMs: 2_000, options: 5,
+  /** The cron asks for `batch` questions whenever fewer than `lowWater` are
+   * left, at most `dayMicroUsd` a day. That share leaves the day's cap in
+   * AI_RULES to the stock news and the bingo words. */
+  ai: { batch: 12, lowWater: 24, dayMicroUsd: 400_000, recent: 80, writeTokens: 14_000, checkTokens: 9_000 },
 } as const;
 /** Santa's gift delivery, a limited Christmas event (docs/plan-santa.md). One run
  * of `houses` chimneys per KST half day (오전 00–12시, 오후 12–24시). Each gift in a

@@ -16,10 +16,12 @@ async function navigate(page: Page, path: string) {
   await page.evaluate(value => { location.hash = value; }, path);
 }
 /** Route loading uses React's real scheduling. Advance the paused browser clock to its rendered
- * destination, and return that time so the poll assertion stays anchored to navigation. */
+ * destination, and return that time so the poll assertion stays anchored to the change of screen. */
 async function openPausedRoute(page: Page, path: string, ready: Locator) {
   const started = await page.evaluate(value => new Promise<number>(resolve => {
-    window.addEventListener('hashchange', () => resolve(Date.now()), { once: true });
+    // The old screen stays until the new one's file is here; the tab bar turns with the screen.
+    new MutationObserver((_, seen) => { seen.disconnect(); resolve(Date.now()); })
+      .observe(document.querySelector('.tabbar')!, { subtree: true, attributeFilter: ['aria-current'] });
     location.hash = value;
   }), path);
   await revealPausedScreen(page, ready);
@@ -101,8 +103,8 @@ test('bootstrap polls home and ranking every 30 seconds, other screens every 60,
     await page.clock.runFor(50);
     // Earlier browser specs may leave this account cooling down. Polling does
     // not depend on being allowed to start another play, only on loaded state.
-    const wallet = page.locator('.claw-wallet-detail');
-    return await wallet.count() > 0 && /무료 \d+개 · 구매 \d+개/.test(await wallet.innerText());
+    const wallet = page.locator('.claw-wallet b');
+    return await wallet.count() > 0 && /\d+회/.test(await wallet.innerText());
   }, { intervals: [50] }).toBe(true);
   baseline = reads();
   await page.clock.fastForward(120000);
@@ -217,6 +219,7 @@ test('a held previous-account read cannot block polling after logout and login',
     await expect.poll(() => held).toBe(true);
     await openPausedRoute(page, '/profile', logout);
     await logout.click({ force: true });
+    await page.getByRole('button', { name: '로그아웃하기', exact: true }).click({ force: true });
     await page.getByLabel('아이디', { exact: true }).fill('min');
     await page.getByLabel('비밀번호', { exact: true }).fill('e2e-only-password-2026');
     const loginResponse = page.waitForResponse('**/api/auth/login');
@@ -259,15 +262,15 @@ test('preview loads admin and machine modules on entry, keeps its wallet, and ma
   expect(modules.some(path => /\/(Admin|Stock|Claw|claw-physics|claw-preview)-/.test(path))).toBe(false);
 
   await navigate(page, '/preview/play/claw');
-  await expect(page.getByRole('button', { name: '코인 넣기', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '뽑기 시작', exact: true })).toBeEnabled();
   expect(modules.some(path => /\/Claw-/.test(path))).toBe(true);
   expect(modules.some(path => /\/claw-physics-/.test(path))).toBe(true);
-  await page.getByRole('button', { name: '코인 1개 사기 · 100G', exact: true }).click();
-  await expect(page.locator('.claw-wallet-detail')).toContainText('무료 5개 · 구매 1개');
+  await page.getByRole('button', { name: '3회 사기 · 1,000G', exact: true }).click();
+  await expect(page.locator('.claw-wallet b')).toHaveText('6회');
   await navigate(page, '/preview');
   await expect(page.locator('.home')).toBeVisible();
   await navigate(page, '/preview/play/claw');
-  await expect(page.locator('.claw-wallet-detail')).toContainText('무료 5개 · 구매 1개');
+  await expect(page.locator('.claw-wallet b')).toHaveText('6회');
   await expect(page.locator('.fx-toast')).toHaveCount(0);
   await capture(page, 'preview-claw', info);
 

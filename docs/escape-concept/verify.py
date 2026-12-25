@@ -78,27 +78,59 @@ print('EP3 빌린 물건', owners); assert owners == [('우산', '만두 찜기'
 # the money: 2,000 won left after episode 2, the return postage, then the night's wage. Episode 4 needs this number
 assert 2000 - 2000 + 27000 == 27000
 
-# ---------- EP4: which counter first? ----------
-docs = {   # result: alternatives of what the counter takes
-    '생존확인서': [{'신분증', '체온표'}, {'임시 신분증', '체온표'}],
-    '신분증': [{'생존확인서'}],
-    '임시 신분증': [{'얼굴 사진', '보증 서명'}],
-    '체온표': [set()], '얼굴 사진': [{'영정'}], '보증 서명': [{'예서'}],
-    '취소 신청서': [{'생존확인서', '신고인 동의'}], '신고인 동의': [{'임시 신분증'}, {'신분증'}],
+# ---------- EP4: the counter that is not there ----------
+# what each counter takes, and what it gives. Counter 2 takes either kind of card
+counters = {
+    1: ([{'생존확인서', '얼굴 사진'}], '신분증'),
+    2: ([{'신분증', '체온표'}, {'임시 신분증', '체온표'}], '생존확인서'),
+    3: ([set()], '체온표'),
+    4: ([{'체온표', '얼굴 사진', '보증 서명'}], '임시 신분증'),        # for the dead, who are never asked who they are
+    5: ([{'신분증', '생존확인서', '신고인 동의'}], '접수증'),
 }
-def reach(have, rules):
-    have = set(have); order = []
-    while True:
-        new = [d for d, alts in rules.items() if d not in have and any(a <= have for a in alts)]
-        if not new: return order, have
-        order += [sorted(new)]; have |= set(new)
-print('EP4', reach({'영정', '예서'}, docs)[0])
-blocked = {k: v for k, v in docs.items() if k != '임시 신분증'}
-assert '취소 신청서' not in reach({'영정', '예서'}, blocked)[1], 'the ordinary route must loop'
-# guarantor: not chief mourner, balance of at least 30,000, has not taken a ticket for someone else tonight
-friends = {'시원': (True, 27000, False), '민지': (False, 412000, True), '예서': (False, 38000, False)}
-ok = [n for n, (m, won, proxy) in friends.items() if not m and won >= 30000 and not proxy]
-print('EP4 보증인', ok); assert ok == ['예서']
+def works(order):
+    have = {'얼굴 사진', '보증 서명', '신고인 동의'}                 # all that can be had without a counter
+    for c in order:
+        takes, gives = counters[c]
+        if not any(need <= have for need in takes): return False
+        have.add(gives)
+    return '접수증' in have
+known = [o for o in permutations([1, 2, 3, 5]) if works(o)]
+every = [o for o in permutations(counters) if works(o)]
+print('EP4 창구 순서', len(known), every); assert not known and every == [(3, 4, 2, 1, 5)]
+# the guarantor: not chief mourner, holds 30,000 won, has taken no one else's ticket, and did not report the death
+room = {'시원': (True, 27000, False, True), '민지': (False, 412000, True, True), '예서': (False, 38000, False, True), '고이 실장': (False, 60000, False, False)}
+seen_ok = [n for n, (m, won, proxy, _) in room.items() if not m and won >= 30000 and not proxy]      # the fourth line is behind a flowerpot
+all_ok = [n for n in seen_ok if not room[n][3]]
+print('EP4 보증인', seen_ok, '→', all_ok); assert [n for n in seen_ok if n in people] == ['예서'] and all_ok == ['고이 실장']
+
+# the waiting line: 6 by 4 spots. Between two spots the belt is always open '.', always shut '#', or open while one ticket button is on
+# a = for myself, b = for somebody else, c = for the dead. A friend at the machine presses; everyone may walk while it is lit
+RIGHT, DOWN = ['cc#cb', 'abaaa', '.c.a.', 'b#aaa'], ['cc##ba', 'cca.c.', 'babc.b']
+IN, FOUR, CHIEF = (0, 3), (3, 0), (5, 3)
+def reachable(at, lit):
+    seen, todo = {at}, [at]
+    while todo:
+        x, y = todo.pop()
+        for (nx, ny), belt in (((x + 1, y), RIGHT[y][x] if x < 5 else '#'), ((x - 1, y), RIGHT[y][x - 1] if x else '#'),
+                               ((x, y + 1), DOWN[y][x] if y < 3 else '#'), ((x, y - 1), DOWN[y - 1][x] if y else '#')):
+            if belt in ('.', lit) and (nx, ny) not in seen: seen.add((nx, ny)); todo.append((nx, ny))
+    return seen
+def shortest(at, lit, stops):                                       # stops: where this person may stand after a press
+    q, seen, wins = deque([(at, lit, lit)]), {(at, lit)}, []
+    if FOUR in reachable(at, lit): return [lit]
+    q = deque((s, lit, lit) for s in stops(at, lit))
+    while q:
+        at, lit, path = q.popleft()
+        if wins and len(path) > len(wins[0]): break
+        if at == FOUR: wins.append(path); continue
+        for n in 'abc':
+            if n != lit:
+                for s in stops(at, n):
+                    if (s, n) not in seen: seen.add((s, n)); q.append((s, n, path + n))
+    return sorted(set(wins))
+nearest = lambda at, lit: [min(reachable(at, lit), key=lambda p: (abs(p[0] - FOUR[0]) + abs(p[1] - FOUR[1]), p[1], p[0]))]
+mine, his = shortest(IN, 'a', lambda at, lit: sorted(reachable(at, lit))), shortest(CHIEF, 'c', nearest)
+print('EP4 대기선 모루', mine, '고이 실장', his); assert mine == ['abcabc'] and his == ['cbcbc']
 
 # ---------- EP5: three people, three hours, three places ----------
 places = ['빵집', '사진관', '행사 창구']; hours = [19, 20, 21]
@@ -115,12 +147,96 @@ print('EP5', len(sols), sols); assert len(sols) == 1
 order = sorted(people, key=lambda p: next(h for h in hours if sols[0][p][h] == '행사 창구'))
 print('EP5 창구 순서', order)
 
-# ---------- EP9: three proofs with no other explanation ----------
-proofs = {  # evidence: (claim, still has an innocent explanation)
-    '7년째 뜯지 않은 생신 화환': ('얼굴을 본 사람이 없다', True), '승강기 운행 기록 0회': ('얼굴을 본 사람이 없다', False),
-    '모두 똑같은 결재 서명': ('서명은 기계가 했다', True), '잉크를 갈아 끼운 서명기': ('서명은 기계가 했다', False),
-    '멈춘 달력': ('7년 전에 별세했다', True), '의사가 남긴 왕진 기록': ('7년 전에 별세했다', False),
-    '식은 도시락': ('얼굴을 본 사람이 없다', True)}
-need = {c for c, _ in proofs.values()}
-good = [t for t in combinations(proofs, 3) if {proofs[e][0] for e in t} == need and not any(proofs[e][1] for e in t)]
-print('EP9', good); assert len(good) == 1
+# the carbon copy sits one line too low: pushed up by one, every tick lands on a line that can be ticked
+form5 = ['1', '결혼', '생일', '장례', '2', '비밀로 합니다', '알릴 방법이 없습니다', '3', '초', '향', '4', '뒷정리', '유품 정리']
+ticks = [3, 6, 9, 12]
+fits = [d for d in (-3, -2, -1, 0, 1) if all(0 <= t + d < len(form5) and not form5[t + d].isdigit() for t in ticks)]
+print('EP5 먹지', [(d, [form5[t + d] for t in ticks]) for d in fits]); assert fits == [-1, 0]     # 0 is how it was filed: a funeral
+# coffee: 8, 5 and 3 cups without a mark, into four and four
+def pour(now, a, b):
+    size, k = (8, 5, 3), min(now[a], (8, 5, 3)[b] - now[b]); out = list(now); out[a] -= k; out[b] += k; return tuple(out)
+q, steps = deque([(8, 0, 0)]), {(8, 0, 0): 0}
+while q:
+    now = q.popleft()
+    for a, b in permutations(range(3), 2):
+        t = pour(now, a, b)
+        if t not in steps: steps[t] = steps[now] + 1; q.append(t)
+print('EP5 커피', steps[(4, 4, 0)], '번'); assert steps[(4, 4, 0)] == 7
+
+# ---------- EP6: three questions made of noes ----------
+# every 않·없·아니·그만두 turns the sentence over once
+asks = ['해지를 원하지 않으시는 것이 아닙니다', '해지를 그만두지 않으실 생각이 없으십니다', '해지하지 않으시는 것을 원하지 않으신다는 말씀이 아닌 것이 아니십니다']
+noes = [sum(a.count(w) for w in ('않', '없', '아닙', '아닌', '아니', '그만두')) for a in asks]
+print('EP6 확인 멘트', noes, ['네' if n % 2 == 0 else '아니요' for n in noes]); assert [n % 2 for n in noes] == [0, 1, 0]
+
+# ---------- EP7: rail shelves ----------
+# three rows with one gap each, four aisles, pillars that cut aisles 1 and 2. A row is pushed from the aisle beside its gap
+pillars, slots = [[], [4], [1, 4], []], 6
+part = lambda aisle, slot: sum(cut <= slot for cut in pillars[aisle])
+def moves(state):
+    aisle, at, gaps = state
+    for row in (aisle - 1, aisle):
+        if not 0 <= row < 3: continue
+        gap = gaps[row]
+        if part(aisle, gap) == at: to = aisle - 1 if row < aisle else aisle + 1; yield 0, (to, part(to, gap), gaps)       # walk through
+        for to in (gap - 1, gap + 1):
+            if 0 <= to < slots and part(aisle, to) == at: yield 1, (aisle, at, gaps[:row] + (to,) + gaps[row + 1:])       # push
+def pushes_to(start, goal):                                         # fewest pushes, walking is free
+    best, q = {start: 0}, deque([start])
+    while q:
+        s = q.popleft()
+        for cost, t in moves(s):
+            if best[s] + cost < best.get(t, 99): best[t] = best[s] + cost; (q.append if cost else q.appendleft)(t)
+    return min(best[s] for s in best if s[:2] == goal), best
+start = (0, 0, (0, 3, 3)); rooms7 = {'금고방': (3, 0), '열람실': (2, 0), '서류방': (1, 1)}
+need = {name: pushes_to(start, goal)[0] for name, goal in rooms7.items()}
+print('EP7 책장', need); assert need['열람실'] > 0 and need['서류방'] > 0
+assert all(pushes_to(s, goal)[0] < 99 for s in pushes_to(start, (3, 0))[1] for goal in [*rooms7.values(), (0, 0)])         # never stuck
+
+# ---------- EP8: the model and the room ----------
+# five by five squares, six walls that turn on their middles, four that do not
+pivots = [(3, 1), (1, 1), (4, 2), (2, 2), (4, 4), (2, 4)]; fixed = {('R', 1, 0), ('D', 0, 2), ('D', 1, 2), ('R', 0, 3)}
+DOOR, NICHE, LIFT = (0, 4), (1, 0), (4, 0)
+def shut(walls): return fixed | {e for (c, r), up in zip(pivots, walls) for e in ((('R', c - 1, r - 1), ('R', c - 1, r)) if up else (('D', c - 1, r - 1), ('D', c, r - 1)))}
+def open_from(walls, at):
+    no, seen, todo = shut(walls), {at}, [at]
+    while todo:
+        c, r = todo.pop()
+        for t, e in (((c + 1, r), ('R', c, r)), ((c - 1, r), ('R', c - 1, r)), ((c, r + 1), ('D', c, r)), ((c, r - 1), ('D', c, r - 1))):
+            if 0 <= t[0] < 5 and 0 <= t[1] < 5 and e not in no and t not in seen: seen.add(t); todo.append(t)
+    return seen
+sun = lambda walls: not {('R', c, 1) for c in range(4)} & shut(walls) and ('D', 4, 0) not in shut(walls)      # straight along row 1, then up the mirror
+every8 = list(product((0, 1), repeat=6)); way = {w: open_from(w, DOOR) for w in every8}
+niche = [w for w in every8 if NICHE in way[w]]; final = [w for w in every8 if sun(w) and LIFT in way[w]]
+print('EP8 로열층', len(niche), '햇빛과 승강기', final)
+assert (1, 1, 0, 1, 0, 1) not in niche + final and (0, 1, 1, 0, 1, 0) in niche and (0, 0, 0, 0, 1, 0) in final and not set(niche) & set(final)
+
+# ---------- EP9: four things he says, and what leaves no other explanation ----------
+claims = ['매일 출근', '매주 새로 녹음', '손수 결재', '지금 주무심']
+proofs = {  # evidence: (what it speaks about, whether something else could explain it)
+    '승강기 운행 장부': (0, False), '도시락 일곱 개': (0, True), '녹음 원본': (1, False), '서명 기계의 잉크': (2, False),
+    '왕진 기록': (3, False), '안 뜯은 화환': (3, True), '멈춘 달력': (3, True)}
+good = [[p for p, (c, other) in proofs.items() if c == i and not other] for i in range(4)]
+print('EP9', dict(zip(claims, good))); assert all(len(g) == 1 for g in good)
+# four people, three floors, a lift for one, and no floor left empty: every job can always be reached
+def rides(at):
+    for i in range(4):
+        if sum(x == at[i] for x in at) > 1:
+            for f in (1, 2, 3):
+                if f != at[i]: yield at[:i] + (f,) + at[i + 1:]
+seen9, todo = {(3, 3, 1, 2)}, [(3, 3, 1, 2)]                          # moru, 시원, 민지, 예서
+while todo:
+    for t in rides(todo.pop()):
+        if t not in seen9: seen9.add(t); todo.append(t)
+jobs = [(1, 1), (2, 2), (3, 3), (0, 2), (0, 3)]                       # 시원 1층, 민지 2층, 예서 3층, then moru on 2 and back on 3
+print('EP9 승강기', len(seen9), '자리'); assert all(any(at[i] == f for at in seen9) for i, f in jobs)
+
+# ---------- EP10: who is the envelope for, and who holds which door ----------
+# (was here seven years ago, dead on paper, complaints a day)
+oh = {'오늘만': (False, False, 0), '오한기': (False, True, 0), '오래오': (True, False, 0), '오지마': (True, False, 3)}
+who = [n for n, (then, dead, letters) in oh.items() if then and not dead and not letters]
+print('EP10 받는 분', who); assert who == ['오래오']
+doors = {'현관문': {'안서둘'}, '휴게실': {'남향이'}, '사무실': {'문서팔'}, '지하 계단': {'오한기'}, '식당': {'한입만'}, '신발장': {'다담아'}}   # slow / never stops talking / no exceptions / dead on paper / never leaves the soup / cheeks
+guards = ['남향이', '안서둘', '다담아', '문서팔', '한입만', '오한기']
+posts = [t for t in permutations(guards) if all(g in doors[d] for d, g in zip(doors, t))]
+print('EP10 문', posts); assert len(posts) == 1

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClips } from "../audio/clips";
+import { openAudio } from "../audio/context";
 import { createMusic } from "../audio/music";
 
 const gains = { coin: .28, tick: .54, seal: .68, sniff: .48, win: .53, fail: .58, busted: .25 };
@@ -14,17 +15,18 @@ function enabled(channel: Channel) {
   try { return localStorage.getItem(key(channel)) !== "1"; } catch { return true; }
 }
 
-// Created on a gesture inside the vault. A clock tick, a fetched report or
-// a notification alone should never turn on the speakers.
+// Created as the vault opens, unless both switches are off.
 function createSound() {
-  const ctx = new AudioContext();
+  const audio = openAudio();
+  if (!audio) return null;
+  const { ctx, out } = audio;
   const bank = createClips(clips, { eager: false });
   const music = createMusic(bank);
   const backing = ctx.createGain();
-  backing.connect(ctx.destination);
+  backing.connect(out);
   let current: { source: AudioBufferSourceNode; volume: GainNode } | null = null;
   let request = 0;
-  let audible = false;
+  let audible = false, musicEnabled = false;
   function release() {
     if (!current) return;
     // A quick second tap can cut through the previous coin's ringing tail.
@@ -38,38 +40,30 @@ function createSound() {
     request++;
     release();
   }
-  function resume() {
-    if (ctx.state !== "running" && !document.hidden) void ctx.resume().catch(() => {});
-  }
-  function hide() {
-    silence();
-    void ctx.suspend().catch(() => {});
-  }
-  const visibility = () => document.hidden ? hide() : resume();
-  document.addEventListener("visibilitychange", visibility);
-  window.addEventListener("pagehide", hide);
-  window.addEventListener("pageshow", visibility);
+  // Coming back must not finish a sound from before leaving.
+  const hide = () => { if (document.hidden) silence(); };
+  document.addEventListener("visibilitychange", hide);
   return {
     update(musicOn: boolean, effectsOn: boolean) {
-      resume();
       audible = effectsOn;
       if (effectsOn) bank.load(ctx, Object.keys(gains));
       else silence();
-      if (musicOn) {
-        bank.load(ctx, ["music"]);
-        music.start(ctx, backing);
-      } else music.stop();
+      musicEnabled = musicOn;
+      if (musicOn) music.start(ctx, backing); else music.stop();
     },
     silence,
     play(name: Cue, rate = 1) {
-      if (!audible || document.hidden) return;
+      if (!audio.audible) return;
+      if (musicEnabled) music.start(ctx, backing);
+      if (!audible) return;
+      bank.load(ctx, [name]);
       // A late decode must never replay an earlier reveal over the verdict.
       const id = ++request, at = performance.now();
       void bank.ready(name).then(buffer => {
         if (!buffer || request !== id || document.hidden || performance.now() - at > 600) return;
         release();
         const volume = ctx.createGain();
-        volume.connect(ctx.destination);
+        volume.connect(out);
         const source = bank.play(ctx, volume, name, { rate });
         if (!source) return;
         current = { source, volume };
@@ -85,13 +79,11 @@ function createSound() {
       }).catch(() => { /* Audio never changes a choice or a payout. */ });
     },
     dispose() {
-      document.removeEventListener("visibilitychange", visibility);
-      window.removeEventListener("pagehide", hide);
-      window.removeEventListener("pageshow", visibility);
+      document.removeEventListener("visibilitychange", hide);
       silence();
       music.dispose();
       bank.close();
-      void ctx.close().catch(() => {});
+      audio.close();
     },
   };
 }
@@ -99,25 +91,23 @@ function createSound() {
 export function useVaultSound() {
   const [settings, setSettings] = useState(() => ({ music: enabled("music"), effects: enabled("effects") }));
   const graph = useRef<ReturnType<typeof createSound> | null>(null);
-  useEffect(() => () => {
-    graph.current?.dispose();
-    graph.current = null;
-  }, []);
-  function activate({ music, effects } = settings) {
-    try {
-      if (music || effects) graph.current ??= createSound();
-      graph.current?.update(music, effects);
-    } catch { /* The game is still playable without Web Audio. */ }
+  function apply({ music, effects }: typeof settings) {
+    if (music || effects) graph.current ??= createSound();
+    graph.current?.update(music, effects);
   }
+  useEffect(() => {
+    apply(settings);
+    return () => { graph.current?.dispose(); graph.current = null; };
+  }, []);
   function toggle(channel: Channel) {
     const next = { ...settings, [channel]: !settings[channel] };
     setSettings(next);
     try { localStorage.setItem(key(channel), next[channel] ? "0" : "1"); } catch { /* Session only. */ }
-    if (graph.current || next[channel]) activate(next);
+    apply(next);
     if (channel === "effects" && next.effects) graph.current?.play("tick");
   }
   const play = useCallback((name: Cue, rate?: number) => graph.current?.play(name, rate), []);
   const silence = useCallback(() => graph.current?.silence(), []);
-  return { ...settings, play, silence, toggle, activate: () => activate() };
+  return { ...settings, play, silence, toggle };
 }
 export type VaultPlay = ReturnType<typeof useVaultSound>["play"];

@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent, type ReactNode } from "react";
 import { ART_KEYS, defaultCharacter, isArtKey, type ArtKey } from "../../shared/characters";
-import { anim, useOnChange } from "../motion";
+import { anim, useCountUp, useOnChange } from "../motion";
 import "../profile-photo.css";
 import "../nickname-tags.css";
 import { honorific, plainName } from '../names';
@@ -36,6 +36,11 @@ export function useDisplayNameLookup() {
     const name = profile?.displayName ?? fallback ?? username;
     return profile?.tag?.text ? `${profile.tag.text} ${name}` : name;
   }, [profiles]);
+}
+/** The nickname alone, for a spot too small for a tag. */
+export function useNicknameLookup() {
+  const { profiles } = useContext(ProfileDirectory);
+  return useCallback((username: string, fallback?: string) => profiles.find(entry => entry.username === username)?.displayName ?? fallback ?? username, [profiles]);
 }
 /** Same text form, looked up by account id (server notices carry ids). */
 export function useDisplayNameByIdLookup() {
@@ -81,10 +86,17 @@ export const art = {
   manta: { tint: "#E3F1FC", name: "만타" },
   moon: { tint: "#EEE8FC", name: "달빛" },
   monkey: { tint: "#FFF4CC", name: "별숭이" },
+  sheep: { tint: "#E3F1FC", name: "몽실" },
+  frog: { tint: "#E3F6EE", name: "개굴" },
+  hedgehog: { tint: "#FFE6DF", name: "베리" },
+  chick: { tint: "#FFF4CC", name: "삐약" },
 } as const satisfies Record<ArtKey, { tint: string; name: string }>;
 export type { ArtKey } from "../../shared/characters";
 export const artKeys = ART_KEYS;
-export const artSrc = (key: ArtKey) => `/characters/${key}.png`;
+/** A character drawn up to about 100px wide: avatars, lists, tickets. */
+export const artSrc = (key: ArtKey) => `/characters/small/${key}.webp`;
+/** The 512px original, for the few places that draw a still character large. */
+export const largeArtSrc = (key: ArtKey) => `/characters/${key}.png`;
 
 export const charStates = ["idle", "happy", "sleepy", "greet", "jump"] as const;
 export type CharState = (typeof charStates)[number];
@@ -98,7 +110,7 @@ export const spritePlayback = {
 export const spriteSrc = (key: ArtKey, state: CharState) =>
   `/characters/sprites/${key}-${state}.webp`;
 
-// The reviewed 40 sheets contain PASS/FLAG results only. Record future FAIL
+// The reviewed 60 sheets contain PASS/FLAG results only. Record future FAIL
 // states here before publishing assets, so they never request a broken strip.
 const failedSprites: Partial<Record<ArtKey, readonly CharState[]>> = {};
 interface SpriteLoad {
@@ -226,18 +238,21 @@ export function Character({
   artKey,
   className = "",
   alt = "",
+  large = false,
 }: {
   username?: string;
   artKey?: ArtKey;
   className?: string;
   alt?: string;
+  /** Drawn wider than about 100px. */
+  large?: boolean;
 }) {
   const chosen = useCharacter(username ?? "");
   const key = artKey ?? chosen;
   return (
     <img
       className={`character ${className}`}
-      src={artSrc(key)}
+      src={large ? largeArtSrc(key) : artSrc(key)}
       alt={alt}
       draggable={false}
     />
@@ -286,6 +301,8 @@ function SpriteFrames({
 
   const playing = status === "ready" && !reducedMotion && !blocked;
   const playback = spritePlayback[state];
+  // The small still only fills in while the sprite is on its way.
+  const still = status === "loading" && !reducedMotion ? artSrc : largeArtSrc;
   return (
     <span
       key={playing ? "sprite" : "still"}
@@ -295,7 +312,7 @@ function SpriteFrames({
       data-state={state}
       data-ready={status === "ready"}
       style={{
-        backgroundImage: `url("${playing ? src : artSrc(artKey)}")`,
+        backgroundImage: `url("${playing ? src : still(artKey)}")`,
         backgroundSize: playing ? "600% 100%" : "contain",
         animationDuration: `${playback.duration}ms`,
         animationIterationCount: playback.loop ? "infinite" : "1",
@@ -371,7 +388,7 @@ export function Avatar({
     >
       {source && source !== failedSource
         ? <img className="avatar-photo" src={source} alt={profile ? `${(nameFormat === 'plain' ? plainName : honorific)(profile.displayName)} 프로필 사진` : "프로필 사진"} onError={() => setFailedSource(source)} />
-        : <Character artKey={key} />}
+        : <Character artKey={key} large={size > 80} />}
     </span>
   );
 }
@@ -434,28 +451,43 @@ export function CloseIcon({ size = 20 }: { size?: number }) {
 }
 /** The slot reserves the toolbar's space. Once content scrolls underneath
  * it the bar needs a solid background, even inside a short hero. */
+/** Whether the top of the page has scrolled past the element's place. */
+function useStuck(mark: { current: HTMLElement | null }) {
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    let frame = 0;
+    const measure = () => { frame = 0; const node = mark.current; if (node) setStuck(node.getBoundingClientRect().top < 0); };
+    const queue = () => { if (!frame) frame = requestAnimationFrame(measure); };
+    measure();
+    window.addEventListener("scroll", queue, { passive: true });
+    window.addEventListener("resize", queue);
+    return () => { cancelAnimationFrame(frame); window.removeEventListener("scroll", queue); window.removeEventListener("resize", queue); };
+  }, [mark]);
+  return stuck;
+}
+/** The title of a tab screen: no back arrow, since the tab bar is always there.
+ * It lets the page's own colour through until the page scrolls under it. */
+export function TabHeader({ title, gold }: { title: string; gold: number }) {
+  const mark = useRef<HTMLElement>(null);
+  const stuck = useStuck(mark);
+  return <>
+    <i ref={mark} className="tab-header-mark" aria-hidden="true" />
+    <header className={`tab-header${stuck ? " is-stuck" : ""}`}><h1>{title}</h1><Gold value={useCountUp(gold)} /></header>
+  </>;
+}
 export function Toolbar({
   title,
   onBack,
   gold,
   right,
 }: {
-  title: string;
+  title: ReactNode;
   onBack: () => void;
   gold?: number;
   right?: ReactNode;
 }) {
   const slot = useRef<HTMLDivElement>(null);
-  const [stuck, setStuck] = useState(false);
-  useEffect(() => {
-    let frame = 0;
-    const measure = () => { frame = 0; const node = slot.current; if (node) setStuck(node.getBoundingClientRect().top < 0); };
-    const queue = () => { if (!frame) frame = requestAnimationFrame(measure); };
-    measure();
-    window.addEventListener("scroll", queue, { passive: true });
-    window.addEventListener("resize", queue);
-    return () => { cancelAnimationFrame(frame); window.removeEventListener("scroll", queue); window.removeEventListener("resize", queue); };
-  }, []);
+  const stuck = useStuck(slot);
   return (
     <div className="game-toolbar-slot" ref={slot}>
       <header className={`game-toolbar${stuck ? " is-stuck" : ""}`}>
@@ -510,26 +542,110 @@ export function TabBar({
   hidden?: boolean;
 }) {
   const nav = useRef<HTMLElement>(null);
+  const pill = useRef<HTMLElement>(null);
   // While hidden on a sub-page the bar keeps the tab it came from, so coming
   // back to that tab does not replay the icon hop.
   const lastShown = useRef(active);
   if (!hidden) lastShown.current = active;
   const current = hidden ? lastShown.current : active;
-  useOnChange(current, () => {
-    const icon = nav.current?.querySelector("button.on svg");
+  const at = tabs.findIndex((tab) => tab.path === current);
+  const hop = (index: number, delay = 0) =>
     anim(
-      icon,
+      nav.current?.querySelectorAll("button svg")[index],
       [
         { translate: "0 0", scale: "1 1" },
         { translate: "0 -7px", scale: ".92 1.1", offset: 0.35 },
         { translate: "0 0", scale: "1.1 .9", offset: 0.7 },
         { translate: "0 0", scale: "1 1" },
       ],
-      { dur: 420, ease: "inOut", fill: "none" },
+      { dur: 420, delay, ease: "inOut", fill: "none" },
     );
+  /** The capsule runs to its tab: stretched on the way, squashed as it stops. */
+  const running = useRef<Animation | null>(null);
+  const slide = (from: number, to: number) => {
+    const stretch = 1 + Math.min(Math.abs(to - from), 2) * 0.12;
+    running.current = anim(
+      pill.current,
+      [
+        { translate: `${from * 100}% 0`, scale: "1 1" },
+        { translate: `${(from + (to - from) * 0.62) * 100}% 0`, scale: `${stretch} .88`, offset: 0.3 },
+        { translate: `${(to + Math.sign(to - from) * 0.05) * 100}% 0`, scale: ".95 1.05", offset: 0.65 },
+        { translate: `${to * 100}% 0`, scale: "1 1" },
+      ],
+      { dur: 420, ease: "linear", fill: "none" },
+    );
+  };
+  /** Where the capsule is now, counted in tabs from the left. */
+  const place = () => {
+    const bar = nav.current!.getBoundingClientRect(), box = pill.current!.getBoundingClientRect();
+    return (box.left + box.width / 2 - bar.left - 4) / ((bar.width - 8) / tabs.length) - 0.5;
+  };
+  useOnChange(current, (old) => {
+    const from = dropped.current ?? (running.current?.playState === "running" ? place() : tabs.findIndex((tab) => tab.path === old));
+    dropped.current = null;
+    slide(from, at);
+    hop(at, 60);
   });
+
+  /** A finger on the bar. Drawn sideways it takes the capsule along, and the tab under it opens on release. */
+  const finger = useRef<{ id: number; x: number; over: number; dragged: boolean } | null>(null);
+  /** Where a drag let go of the capsule, for the run from there. */
+  const dropped = useRef<number | null>(null);
+  const swallow = useRef(false);
+  const under = (index: number | null) =>
+    nav.current?.querySelectorAll("button").forEach((button, i) => button.toggleAttribute("data-under", i === index));
+  const press = (event: PointerEvent<HTMLElement>) => {
+    if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+    // A new finger is a new tap, however soon it comes after a drag.
+    swallow.current = false;
+    const over = tabUnder(event);
+    finger.current = { id: event.pointerId, x: event.clientX, over, dragged: false };
+    nav.current!.toggleAttribute("data-held", over === at);
+    under(over);
+  };
+  const tabUnder = (event: PointerEvent<HTMLElement>) => {
+    const bar = nav.current!.getBoundingClientRect();
+    return Math.max(0, Math.min(tabs.length - 1, Math.floor(((event.clientX - bar.left - 4) / (bar.width - 8)) * tabs.length)));
+  };
+  const move = (event: PointerEvent<HTMLElement>) => {
+    const held = finger.current;
+    if (!held || held.id !== event.pointerId) return;
+    if (!held.dragged) {
+      if (Math.abs(event.clientX - held.x) < 8) return;
+      held.dragged = true;
+      nav.current!.setPointerCapture(event.pointerId);
+      nav.current!.toggleAttribute("data-held", true);
+      nav.current!.toggleAttribute("data-dragged", true);
+      running.current?.cancel();
+    }
+    const bar = nav.current!.getBoundingClientRect();
+    const spot = ((event.clientX - bar.left - 4) / (bar.width - 8)) * tabs.length - 0.5;
+    pill.current!.style.translate = `${Math.max(0, Math.min(tabs.length - 1, spot)) * 100}% 0`;
+    held.over = tabUnder(event);
+    under(held.over);
+  };
+  const letGo = (event: PointerEvent<HTMLElement>) => {
+    const held = finger.current;
+    if (!held || held.id !== event.pointerId) return;
+    finger.current = null;
+    under(null);
+    const from = held.dragged ? place() : at;
+    for (const name of ["data-held", "data-dragged"]) nav.current!.removeAttribute(name);
+    if (!held.dragged) return;
+    // The click some browsers send after a drag is not a tap on a tab.
+    swallow.current = true;
+    setTimeout(() => { swallow.current = false; }, 300);
+    pill.current!.style.translate = `${at * 100}% 0`;
+    if (event.type === "pointerup" && held.over !== at) {
+      dropped.current = from;
+      onNavigate(tabs[held.over].path);
+    } else slide(from, at);
+  };
   return (
-    <nav className={`tabbar${hidden ? " tabbar-hidden" : ""}`} aria-label="주요 메뉴" ref={nav} hidden={hidden}>
+    <nav className={`tabbar${hidden ? " tabbar-hidden" : ""}`} aria-label="주요 메뉴" ref={nav} hidden={hidden} data-nopress
+      onPointerDown={press} onPointerMove={move} onPointerUp={letGo} onPointerCancel={letGo}
+      onClickCapture={(event) => { if (swallow.current) event.stopPropagation(); }}>
+      <i className="tabbar-pill" ref={pill} aria-hidden="true" style={{ translate: `${at * 100}% 0` }} />
       {tabs.map((tab) => {
         const on = tab.path === current;
         return (
@@ -537,7 +653,7 @@ export function TabBar({
             key={tab.path}
             className={on ? "on" : ""}
             aria-current={on ? "page" : undefined}
-            onClick={() => onNavigate(tab.path)}
+            onClick={() => { if (on) hop(at); onNavigate(tab.path); }}
           >
             <svg
               width="24"

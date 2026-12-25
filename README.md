@@ -162,7 +162,7 @@ npm run dev
 - **야추다이스 싱글**은 혼자 하기에서 엽니다. 미리보기 경로는 `#/preview/play/yacht-single`입니다. 게임 시작과 동시에 주사위 5개를 굴리고, 기존 야추와 같은 규칙으로 혼자 족보 12칸을 채웁니다. 한국 시간 기준 하루 첫 굴림에만 100G를 받습니다. 전날 하던 판에서 다시 굴려도 받을 수 있습니다. 계정별 진행 상황과 최고점을 저장합니다. 횟수 제한 없이 다시 도전할 수 있고, 진행 중인 판은 확인을 거쳐 처음부터 다시 할 수 있습니다(`POST /api/yacht-single/restart`, 버린 판은 최고점에 들어가지 않고 첫 굴림 보상은 하루 한 번 그대로). 싱글 리더보드에는 활성 플레이어별 완주 최고점만 올라가며 동점은 공동 순위입니다. 전체 랭킹 점수에는 반영되지 않습니다. [게임 화면](docs/screenshots/yacht-single-320.png) · [리더보드](docs/screenshots/yacht-leaders-320.png)
 - **야추다이스** 미리보기는 `#/preview/play/yacht`에서 엽니다. 첫 상대의 첫 차례에 10분이 지난 상황을 바로 체험할 수 있습니다. 실제 게임은 2명 이상일 때 활성 플레이어 전원이 참가합니다. 주사위 5개를 최대 3번 굴리고 12개 족보 중 빈칸 하나에 기록합니다. 10분간 조작이 없으면 다른 참가자가 주사위와 남은 기회를 이어받아 원래 차례인 사람의 족보에 기록할 수 있습니다. 운영자 **게임** 탭의 스위치로 일시 정지하고 다시 켜면 10분을 새로 셉니다. [게임 화면](docs/screenshots/yacht-play-390.png) · [운영 스위치](docs/screenshots/yacht-admin-390.png)
 - **빙고 플러스** 미리보기는 `#/preview/play/bingo`에서 엽니다. 단어가 준비되면 **랜덤 채우기**로 25칸을 채웁니다. 시작 전까지 횟수 제한 없이 다시 섞을 수 있습니다. [판 채우기 화면](docs/screenshots/bingo-plus-items-390.png) · [빙고 규칙](docs/plan-bingo.md)
-- **예굼방탈출**은 로그인 후 혼자 하기(`/#/play/escape`)에서 엽니다. 공개 페이지 `/escape/`는 닉네임만 입력하면 시작할 수 있습니다. 새 시즌 1 〈모루 씨, 사망하셨습니다〉는 열 편으로 계획했고 지금은 1편 〈고인 오셨어요?〉, 2편 〈안치실에서는 조용히〉, 3편 〈유품 정리 중입니다〉가 있습니다([기획서](docs/plan-escape-season1.md)). 방이 이어진 지도를 걸어 다니며 물건을 살펴보고, 세 친구에게 묻고, 찾은 물건을 보여 줍니다. PC에서는 WASD와 클릭, 모바일에서는 조이스틱과 터치로 플레이합니다. 등장하는 세 이름은 경로에 따라 달라집니다. 아케이드는 계정별로, 공개판은 브라우저 쿠키별로 진행 상황과 최고 기록을 따로 저장합니다. 시작한 편의 시계는 나가 있어도 계속 갑니다. 새 힌트 한 단계에 30초를 더해 순위를 매기고, 운영자의 기록은 순위에 올리지 않습니다. 두 경로 모두 서버 연결이 필요합니다. 새 편을 더하는 방법은 기획서의 '새 편을 더할 때'에 있습니다.
+- **예굼방탈출**은 로그인 후 혼자 하기(`/#/play/escape`)에서 엽니다. 공개 페이지 `/escape/`는 닉네임만 입력하면 시작할 수 있습니다. 새 시즌 1 〈모루 씨, 사망하셨습니다〉는 1편 〈고인 오셨어요?〉부터 10편 〈발인〉까지 모두 열 편입니다([기획서](docs/plan-escape-season1.md)). 방이 이어진 지도를 걸어 다니며 물건을 살펴보고, 세 친구에게 묻고, 찾은 물건을 보여 줍니다. PC에서는 WASD와 클릭, 모바일에서는 조이스틱과 터치로 플레이합니다. 등장하는 세 이름은 경로에 따라 달라집니다. 아케이드는 계정별로, 공개판은 브라우저 쿠키별로 진행 상황과 최고 기록을 따로 저장합니다. 시작한 편의 시계는 나가 있어도 계속 갑니다. 새 힌트 한 단계에 30초를 더해 순위를 매기고, 운영자의 기록은 순위에 올리지 않습니다. 두 경로 모두 서버 연결이 필요합니다. 새 편을 더하는 방법은 기획서의 '새 편을 더할 때'에 있습니다.
 
 `npm run dev`는 Vite와 로컬 Worker를 함께 실행합니다. 처음에는 정적 파일을 빌드한 뒤 시작합니다. 프런트엔드 변경은 Vite가 바로 반영하고 Worker 변경은 Wrangler가 반영합니다. 로컬 D1은 `.wrangler/state`에 보존되며 Git에서 제외됩니다.
 
@@ -180,7 +180,7 @@ PWA 푸시는 **내 정보 → 알림 설정**에서 기기별로 켭니다. 게
 
 ## 계정 관리
 
-같은 사용자명으로 `user:create`를 실행하면 비밀번호와 표시 이름을 갱신하고 기존 세션을 모두 해제합니다. 새 사용자명으로 실행하면 플레이어를 추가합니다. 운영자 비밀번호를 초기화할 때도 `--role admin`을 반드시 함께 지정합니다. 기존 기록을 보존하면서 계정을 중지하려면:
+같은 사용자명으로 `user:create`를 실행하면 비밀번호와 표시 이름을 갱신하고 기존 세션을 모두 해제합니다. 새 사용자명으로 실행하면 플레이어를 추가합니다. `--gold 10000`을 붙이면 정착금을 한 번만 줍니다(같은 명령을 다시 실행해도 더 주지 않습니다). 운영자 비밀번호를 초기화할 때도 `--role admin`을 반드시 함께 지정합니다. 기존 기록을 보존하면서 계정을 중지하려면:
 
 ```sh
 npm run user:create -- --username siwon --deactivate
@@ -247,6 +247,8 @@ npm run deploy:check             # 원격 배포 없이 Worker 패키징 검사
 | `src/screens/Penalty.tsx`, `src/penalty/*`, `shared/penalty-engine.ts` | 승부차기 화면·골대 캔버스·조작, 골키퍼와 킥 판정 |
 | `src/arcade/*`, `worker/arcade.ts`, `shared/arcade-judge.ts` | 컬링·승부차기 공용: 대기 화면·기록 전송·미리보기, 세트 시작·기록·재판정 |
 | [붕어빵 타이쿤 실험실](docs/plan-bungeo.md) · `src/bungeo/`, `shared/bungeo.ts`, `worker/bungeo.ts` | 보상 없는 시범 영업, 매장 성장과 [영업 통계](docs/bungeo-metrics.sql) |
+| [수다방](docs/plan-chat.md) · `src/screens/Chat.tsx`, `src/chat/`, `shared/chat.ts`, `worker/chat.ts`, `migrations/0066_chat.sql` | 모두가 함께 쓰는 단체방 하나: 글·사진·답장·반응. 사진은 7일 뒤 지운다. 배포 전 운영 D1에 0066 적용 필요 |
+| [벼락퀴즈대회](docs/plan-quiz.md) · `src/screens/Quiz.tsx`, `src/quiz/`, `shared/quiz.ts`, `worker/quiz.ts`, `worker/quiz-ai.ts`, `migrations/0063_quiz.sql` | 하루 10~20번 예고 없이 열리는 20초 퀴즈, AI 출제·검수와 상금 이월. 배포 전 운영 D1에 0063 적용 필요 |
 | [금고 털기](docs/plan-vault.md) · `src/screens/Vault.tsx`, `src/vault/`, `shared/vault.ts`, `worker/vault.ts` | 하루 두 번 비밀 선택, 금고 잔액 이월과 사건 보고서 |
 | `shared/game-switches.ts`, `worker/game-switches.ts`, `migrations/0047_game_switches.sql` | 운영 화면의 게임별 켜기·끄기: 꺼 둔 게임은 홈에 ‘쉬는 중’으로 보이고 새 판을 받지 않음 |
 | `src/screens/Bingo.tsx`, `src/bingo-preview.ts`, `shared/bingo.ts` | 빙고 화면·서버 없는 미리보기, 줄 계산·차례·등수 정산 |
@@ -264,14 +266,15 @@ npm run deploy:check             # 원격 배포 없이 Worker 패키징 검사
 | `src/sample.ts` | 후속 게임의 잠정값(`BALANCE`)과 공통 규칙을 참조하는 미리보기 데이터 |
 | `src/motion.ts` | 모션 토큰·캐릭터 동작·컨페티·토스트 (Claude Design 모션 스펙) |
 | `scripts/prepare-characters.py` | 최종 캐릭터 시트를 프레임·정지 PNG·웹 스프라이트·QA 자료로 분리 |
+| `scripts/prepare-character-thumbs.py` | 정지 PNG를 목록·프로필용 작은 WebP로 축소 |
 | `scripts/cutout-characters.py` | 캐릭터 원본의 크림색 배경 제거 (이전 임시 아트용) |
-| `src/styles.css`, `src/preview.css`, `src/screens.css` | 시안에서 옮긴 디자인 값과 반응형 화면 |
+| `src/styles.css`, `src/screens.css`, `src/pages.css` | 시안에서 옮긴 디자인 값과 화면이 함께 쓰는 모양(`docs/design.md` 참고) |
 | `shared/types.ts` | 프런트엔드/Worker API 계약 |
 | `shared/balance.ts` | 예측·출석·상점·캐치마인드·뽑기 공개 경제 규칙과 보상 단일 소스 |
 | `shared/claw-physics.ts` | 원본과 계산이 같은 결정적 뽑기 물리 엔진 |
 | `shared/catchmind-words.ts` | 기존 yegoom에서 가져온 제시어 400개(출제자 추천용)와 원본 blob 식별자 |
 | `shared/catchmind.ts` | 정답 비교(띄어쓰기 무시)·정답 입력 검사·추천 제시어 뽑기 |
-| `shared/characters.ts` | 캐릭터 8종과 기본 매핑 |
+| `shared/characters.ts` | 캐릭터 12종과 기본 매핑 |
 | `src/attendance.ts` | 서버 출석 상태와 서버 없이 동작하는 미리보기 출석 |
 | `worker/index.ts` | 인증, 권한 검사, D1 저장·조회·예측 보상 정산 |
 | `worker/shop.ts` | 원자적 구매·이용권·쿠지판·로또 정산·스피또 결과 |
@@ -281,7 +284,7 @@ npm run deploy:check             # 원격 배포 없이 Worker 패키징 검사
 | `src/components/PhotoPicker.tsx`, `src/image-processing.ts` | EXIF 방향·정사각형 자르기·사진 축소 |
 | `worker/launch-gift.ts` | 당일 출석 확인·런칭 이용권 원자 지급·수령 상태 |
 | `scripts/launch-reset.sql`, `scripts/launch-reset.mjs` | 운영자 확인 후 기록 초기화와 검증 출력 |
-| `worker/claw.ts` | 개인 기계·무료/구매 코인·비공개 확률기·물리 플레이·원자적 보상 |
+| `worker/claw.ts` | 개인 기계·구매한 횟수·비공개 확률기·물리 플레이·원자적 보상 |
 | `scripts/prepare-claw-dolls.py` | 원본 인형 PNG 11장의 투명 WebP 최적화·검증 |
 | `worker/rules.ts` | 초 단위 입력 검증·차이 계산·KST 날짜 정책 |
 | `migrations/` | 명시적인 D1 스키마 변경 |

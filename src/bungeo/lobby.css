@@ -1,105 +1,22 @@
-/* Match the shared toolbar, game cards, controls and launch sheets. */
-.bgl-body, .bgl-shift, .bgl-prep, .bgl-dialog form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-}
-.bgl-body, .bgl-dialog {
-  font-size: var(--fs-body);
-  font-variant-numeric: tabular-nums;
-}
-.bgl-body { padding-bottom: 32px; }
+/* The shop before it opens: shared cards and settings lines, plus the choices of 반죽 and 화력. */
+.bgl-dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.bgl-body, .bgl-dialog { font-size: 14px; font-variant-numeric: tabular-nums; }
 .bgl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.bgl-body h2 { font-size: var(--fs-card-title); }
-.bgl-body small, .bgl-dialog small, .bgl-lab, .bgl-hint, .bgl-report-stats {
-  display: block;
-  color: var(--muted);
-  font-size: var(--fs-caption);
-  line-height: 1.5;
-  font-weight: 500;
-}
-.bgl-hero { overflow: hidden; }
-.bgl-stall {
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  aspect-ratio: 3 / 2;
-  padding: 8px 12px;
-  background: #76482f;
-}
-.bgl-stall > img, .bgl-stall::after {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  z-index: -1;
-}
-.bgl-stall::after { content: ""; background: linear-gradient(transparent 68%, #291322a6); }
-.bgl-wallet { background: var(--cream); border-radius: 30px; display: inline-flex; align-items: center; padding-left: 10px; font-size: var(--fs-caption); font-weight: 800; color: var(--muted); }
-.bgl-stall .gold, .bgl-level, .bgl-sign button { background: var(--cream); }
-.bgl-level, .bgl-sign button {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  min-height: 32px;
-  border-radius: 999px;
-  padding: 4px 12px;
-  font-size: var(--fs-caption);
-  color: #6a4fb8;
-  font-weight: 800;
-}
-.bgl-level { padding-right: 6px; font-size: var(--fs-small); background: #eee8fc; gap: 2px; }
-.bgl-sign { min-height: 44px; }
-.bgl-sign h2 { margin-left: 4px; font-size: var(--fs-sheet-title); color: white; text-shadow: 0 1px 6px #30160b; overflow-wrap: anywhere; }
-.bgl-sign button { color: var(--text); }
-.bgl-shift, .bgl-prep { padding: 12px 16px; }
-.bgl-shift { gap: 10px; }
-.bgl-shift strong { font-size: var(--fs-card-title); }
-.bgl-shift small { margin-top: 2px; font-size: var(--fs-small); }
-.bgl-link {
-  position: relative;
-  display: flex;
-  align-items: center;
-  flex-shrink: 0;
-  padding: 6px 0;
-  color: #7053af;
-  font-size: var(--fs-small);
-}
-.bgl-link::after, .bgl-sign button::after, .bgl-level::after { content: ""; position: absolute; inset: 50% 0 auto; height: 44px; translate: 0 -50%; }
-.bgl-lab { text-align: center; }
-.bgl-warning { color: #a74031; font-size: var(--fs-small); line-height: 1.5; }
-
-.bgl-prep { gap: 8px; padding-bottom: 16px; }
-.bgl-menu {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  padding: 5px 10px;
-  border-radius: var(--radius-input);
-  background: #fff3e0;
-  font-size: var(--fs-small);
-}
-.bgl-menu img { width: 32px; height: 32px; object-fit: contain; }
-.bgl-menu small { color: #b4452f; margin-left: auto; text-align: right; }
-.bgl-grid { display: grid; gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.bgl-grid + .bgl-row { margin-top: 6px; }
-.bgl-grid button {
-  display: grid;
-  align-content: center;
-  gap: 3px;
-  min-height: 56px;
-  padding: 6px 2px;
-  background: #faf7f2;
-  box-shadow: 0 0 0 1px #f0e6dc inset;
-  border-radius: 14px;
-  font-size: var(--fs-small);
-  transition: background-color var(--dur-press), box-shadow var(--dur-press);
-}
-.bgl-grid button[aria-pressed=true] { background: #fff3ec; box-shadow: 0 0 0 2px var(--coral) inset; color: #b4452f; }
+.bgl-dialog small, .bgl-report-stats { display: block; color: var(--muted); font-size: 13px; line-height: 1.5; font-weight: 500; }
+.bgl-rename { position: relative; flex: none; background: none; color: var(--muted); font-size: 14px; font-weight: 800; }
+.bgl-rename::after { content: ""; position: absolute; inset: 50% -10px auto; height: 44px; translate: 0 -50%; }
+.bgl-menu { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 8px 18px 8px 14px; border-radius: 22px; background: #fff0c4; font-size: 14px; }
+.bgl-menu img { width: 44px; height: 44px; object-fit: contain; }
+.bgl-menu b { min-width: 0; word-break: keep-all; }
+.bgl-menu span { flex: none; margin-left: auto; color: #7a5a00; font-weight: 800; }
+.bgl-hint { margin-top: 10px; color: var(--muted); font-size: 14px; line-height: 1.6; word-break: keep-all; }
+.bgl-warning { color: #b5432f; font-size: 13px; line-height: 1.5; text-align: center; word-break: keep-all; }
+.bgl-shift > .bgl-warning { margin-bottom: 10px; }
+.bgl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; margin-top: 16px; }
+.bgl-grid + .tab-card-head { margin-top: 24px; }
+.bgl-grid button { display: grid; align-content: center; gap: 4px; min-height: 65px; padding: 8px 2px; border-radius: 18px; background: var(--cream); font-size: 14px; transition: background-color var(--dur-press), box-shadow var(--dur-press); }
+.bgl-grid small { color: var(--muted); font-size: 13px; line-height: 18px; }
+.bgl-grid button[aria-pressed=true] { background: #ffe6df; box-shadow: 0 0 0 2px var(--coral) inset; color: #b5432f; }
 .bgl-grid button[aria-pressed=true] small { color: inherit; }
 .bgl-links { padding-inline: 16px; }
 .bgl-links button {
@@ -125,14 +42,14 @@
 }
 .bgl-dialog h2 { font-size: var(--fs-sheet-title); }
 .bgl-dialog p { font-size: var(--fs-small); margin-bottom: 12px; }
-.bgl-dialog input { font-size: 16px; }
+.bgl-dialog input { font-size: var(--fs-input); }
 .bgl-dialog .bgl-links, .bgl-list { background: #fff; border-radius: var(--radius-input); padding: 0 12px; }
 .bgl-list { margin-top: 12px; text-align: left; }
 .bgl-list .bgl-row { padding: 12px 0; }
 .bgl-list .bgl-row > div { flex: 1; min-width: 0; }
 .bgl-list small { margin-top: 2px; }
-.bgl-list .secondary-button { width: 78px; height: 44px; flex-shrink: 0; font-size: var(--fs-small); border-radius: 14px; padding-inline: 4px; }
-.bgl-list .secondary-button[data-active=true] { background: #e3f6ee; color: #2e8c6e; }
+.bgl-list .secondary-button { width: 78px; min-height: 44px; flex-shrink: 0; font-size: var(--fs-small); border-radius: 14px; padding-inline: 4px; }
+.bgl-list .secondary-button[data-active=true] { background: #e3f6ee; color: #256f55; }
 .bgl-list .secondary-button:disabled, .bgl-list .pill.muted { color: var(--muted); }
 .bgl-balance { margin-bottom: 12px; }
 .bgl-guest { width: 52px; height: 56px; object-fit: contain; }
@@ -155,12 +72,9 @@
 .bgl-profit { border-top: 1px dashed #d8d0c5; margin-top: 4px; padding-top: 10px; font-size: var(--fs-card-title); font-weight: 800; }
 .bgl-report-stats { margin-block: 12px; display: grid; gap: 3px; }
 @media (max-width: 359px) {
-  .bgl-prep, .bgl-shift, .bgl-links, .launch-dialog.bgl-dialog { padding-inline: 12px; }
-  .bgl-menu { font-size: var(--fs-caption); padding-inline: 7px; gap: 4px; }
-  .bgl-menu img { width: 28px; }
-  .bgl-menu small { white-space: nowrap; }
-  .bgl-grid small, .bgl-menu small { font-size: 11px; }
-  .bgl-links button > span, .bgl-shift small { font-size: var(--fs-caption); }
+  .bgl-prep, .bgl-links, .launch-dialog.bgl-dialog { padding-inline: 12px; }
+  .bgl-grid { gap: 8px 6px; }
+  .bgl-grid small { font-size: 12px; letter-spacing: -.3px; }
   .bgl-guest { width: 36px; }
   .bgl-list .secondary-button { width: 62px; }
   .bgl-prices { font-size: var(--fs-caption); }

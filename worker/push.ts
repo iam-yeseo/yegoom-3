@@ -1,4 +1,4 @@
-import { DEFAULT_PUSH_PREFERENCES, isPushPreferences, type PushSettingsResponse } from '../shared/push';
+import { completePushPreferences, DEFAULT_PUSH_PREFERENCES, isPushPreferences, type PushPreferences, type PushSettingsResponse } from '../shared/push';
 import { NotificationError } from './notifications';
 import { validateSubscription, type VapidConfig } from './web-push';
 
@@ -27,12 +27,13 @@ export async function pushSettings(db: D1Database, userId: string, session: stri
   const account = [session, userId, now.getTime()] as const;
   const writes: D1PreparedStatement[] = [];
   if (action === 'settings') {
-    if (!isPushPreferences(input.preferences)) {
+    const preferences = completePushPreferences(input.preferences);
+    if (!isPushPreferences(preferences)) {
       throw new NotificationError(400, 'INVALID_PUSH_SETTINGS', '알림 종류와 방해 금지 시작·종료 시간을 확인해 주세요.');
     }
     writes.push(db.prepare(`INSERT INTO push_preferences (user_id, preferences_json) SELECT ?, ? WHERE EXISTS (${live})
       ON CONFLICT(user_id) DO UPDATE SET preferences_json = excluded.preferences_json`)
-      .bind(userId, JSON.stringify(input.preferences), ...account));
+      .bind(userId, JSON.stringify(preferences), ...account));
   } else if (action === 'subscribe') {
     if (!config) throw new NotificationError(503, 'PUSH_UNAVAILABLE', '아직 푸시 알림을 준비 중이에요.');
     const subscription = await validateSubscription(input.subscription);
@@ -61,6 +62,6 @@ export async function pushSettings(db: D1Database, userId: string, session: stri
   const row = results.at(-1)!.results[0] as { preferences_json: string | null; subscribed: number } | undefined;
   if (!row) throw new NotificationError(401, 'UNAUTHENTICATED', '다시 로그인해 주세요.');
   if (action === 'subscribe' && !row.subscribed) throw new NotificationError(409, 'PUSH_CONFLICT', '이 기기의 알림 권한을 다시 확인해 주세요.');
-  return { preferences: row.preferences_json ? JSON.parse(row.preferences_json) : DEFAULT_PUSH_PREFERENCES,
+  return { preferences: row.preferences_json ? completePushPreferences(JSON.parse(row.preferences_json)) as PushPreferences : DEFAULT_PUSH_PREFERENCES,
     publicKey: config?.publicKey ?? null, subscribed: !!row.subscribed };
 }

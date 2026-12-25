@@ -1,4 +1,5 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { lazyScreen, ScreenLoadBoundary } from "./components/ScreenLoadBoundary";
 import type {
   BootstrapResponse,
@@ -24,6 +25,7 @@ import type { AdminState, AdminBingoConfig, AdminClawConfig, PredictionRules } f
 import { createAdminPreview, savePreviewGame, savePreviewClaw, savePreviewBingo, savePreviewOperation, savePreviewSwitch } from "./admin-preview";
 import { SWITCHES, isSwitchGame, switchGameName, type SwitchId } from "../shared/game-switches";
 import { GameOff } from "./components/GameOff";
+import { DesktopBrand } from "./components/DesktopBrand";
 import { NotificationToast } from "./NotificationToast";
 import { unreadNoticeCount } from "../shared/notices";
 import { NOTICES_PATH } from "./screens/notices-path";
@@ -31,7 +33,9 @@ import { previewNotificationSummary } from "./notifications-preview";
 import { FEATURES } from "../shared/balance";
 import { ANSWER_LIMIT_MS, ApiFailure, GAME_PAUSED_EVENT, api, accountChanged as isAccountChanged } from "./api";
 import { markLottoSeen, markViewedLottoDraw } from "./lotto-notice";
-import { anim } from "./motion";
+import { reduced } from "./motion";
+import { passTo, settleIn, type Passage } from "./passage";
+import { moveTo, openedFrom, settleScroll, startScrollMemory } from "./scroll-memory";
 import { isIos } from "./input-zoom";
 import { ProfileDirectoryProvider, CharacterProvider, CharacterSprite, TabBar, tabs, readLegacyCharacter, clearLegacyCharacter, choosePreviewCharacter } from "./components/UI";
 import { AttendanceProvider, clearLegacyAttendance, usePreviewAttendance } from "./attendance";
@@ -46,6 +50,9 @@ import { previewArcadeSummary } from "./arcade/summary";
 import { isVaultId, type VaultResponse } from "../shared/vault";
 import type { VaultPreview } from "./vault/preview";
 import { previewVaultSummary } from "./vault/summary";
+import { isQuizId, type QuizResponse } from "../shared/quiz";
+import type { QuizPreview } from "./quiz/preview";
+import { previewQuizSummary } from "./quiz/summary";
 import { yachtSummary, type YachtSummary } from "../shared/yacht";
 import { previewBingoSummary } from "./bingo-preview";
 import { previewToiletSummary } from "./toilet-preview";
@@ -58,7 +65,8 @@ import {
   previewScores,
   previewViewer,
 } from "./sample";
-import { Home, SoloGames, TodayGames, type HomeData } from "./screens/Home";
+import { Home, type HomeData } from "./screens/Home";
+import { PlayTab } from "./screens/PlayTab";
 import { ShopProvider } from "./shop";
 import { CatchmindProvider } from "./catchmind";
 import { LaunchGiftProvider, StockNotice } from "./launch-gift";
@@ -69,7 +77,7 @@ import { previewStockOrders, stockOrders } from "./stock-orders";
 import type { AchievementClient } from "./screens/Achievements";
 import { createPreviewAchievements } from "./achievements-preview";
 import { ACHIEVEMENTS_PATH } from "../shared/achievements";
-import { Gold, Segmented } from "./components/UI";
+import { Segmented, TabHeader } from "./components/UI";
 
 const Attendance = lazyScreen(() => import("./screens/Attendance").then(module => ({ default: module.Attendance })));
 const Profile = lazyScreen(() => import("./screens/Profile").then(module => ({ default: module.Profile })));
@@ -88,8 +96,10 @@ const AdminGames = lazyScreen(() => import("./screens/Admin").then(module => ({ 
 const AdminShop = lazyScreen(() => import("./screens/Admin").then(module => ({ default: module.AdminShop })));
 const AdminNotice = lazyScreen(() => import("./screens/Admin").then(module => ({ default: module.AdminNotice })));
 const Notifications = lazyScreen(() => import("./screens/Notifications").then(module => ({ default: module.Notifications })));
+const Chat = lazyScreen(() => import("./screens/Chat").then(module => ({ default: module.Chat })));
 const Claw = lazyScreen(() => import("./screens/Claw").then(module => ({ default: module.Claw })));
 const Vault = lazyScreen(() => import("./screens/Vault").then(module => ({ default: module.Vault })));
+const Quiz = lazyScreen(() => import("./screens/Quiz").then(module => ({ default: module.Quiz })));
 const BungeoGame = lazyScreen(() => import("./bungeo/BungeoGame"));
 const Yacht = lazyScreen(() => import("./screens/Yacht").then(module => ({ default: module.Yacht })));
 const Bingo = lazyScreen(() => import("./screens/Bingo").then(module => ({ default: module.Bingo })));
@@ -105,21 +115,84 @@ const StockMarket = lazyScreen(() => import("./screens/Stock").then(module => ({
 const StockDetail = lazyScreen(() => import("./screens/Stock").then(module => ({ default: module.StockDetail })));
 const StockNews = lazyScreen(() => import("./screens/Stock").then(module => ({ default: module.StockNews })));
 
+/** Which file draws a screen. Home, the games tab and the predictions are part of the app itself. */
+const files: [RegExp, { fetch: () => Promise<unknown> }][] = [
+  [/^\/achievements$/, Achievements], [/^\/ranking$/, Ranking], [/^\/shop$/, ShopMain], [/^\/profile$/, Profile],
+  [/^\/attendance$/, Attendance], [/^\/notifications/, Notifications], [/^\/chat$/, Chat],
+  [/^\/shop\/lotto$/, Lotto], [/^\/shop\/speetto$/, Speetto], [/^\/shop\/slot$/, Slot], [/^\/shop\/tag/, NicknameTagShop],
+  [/^\/stock$/, StockMarket], [/^\/stock\/news$/, StockNews], [/^\/stock\/[A-Z]{4}$/, StockDetail],
+  [/^\/play\/kuji$/, Kuji], [/^\/play\/catchmind$/, Catchmind], [/^\/play\/catchmind\/gallery$/, CatchmindGallery],
+  [/^\/play\/claw$/, Claw], [/^\/play\/vault/, Vault], [/^\/play\/quiz/, Quiz], [/^\/play\/bungeo$/, BungeoGame], [/^\/play\/yacht/, Yacht], [/^\/play\/bingo$/, Bingo],
+  [/^\/play\/toilet$/, Toilet], [/^\/play\/curling$/, Curling], [/^\/play\/penalty$/, Penalty], [/^\/play\/freethrow$/, FreeThrow],
+  [/^\/play\/santa$/, Santa], [/^\/play\/subway$/, Subway], [/^\/play\/escape$/, EscapeGame], [/^\/play\/mystery$/, Mystery],
+];
+/** How long the old screen waits for the new one's file before a placeholder takes over. */
+const PATIENCE_MS = 200;
+
+const currentRoute = () => window.location.hash.slice(1) || "/";
+/** The app's own path: the preview keeps its screens under /preview. */
+const pathOf = (route: string) => route.replace(/^\/preview(?=\/|$)/, "") || "/";
+const isTab = (path: string) => tabs.some(tab => tab.path === path);
+/** The route navigate() is on its way to, until its hashchange arrives. */
+let heading: string | null = null;
 function navigate(path: string) {
+  // The tab already open: nothing changes, so take the player back to its top.
+  if (path === currentRoute()) window.scrollTo({ top: 0 });
+  else heading = path;
   window.location.hash = path;
-  window.scrollTo({ top: 0 });
 }
 function useRoute() {
-  const [route, setRoute] = useState(window.location.hash.slice(1) || "/");
+  const [route, setRoute] = useState(currentRoute);
+  /** How the screen on show came in. None: it was there from the start, or the phone moved it itself. */
+  const passage = useRef<Passage | null>(null);
   useEffect(() => {
+    const stopMemory = startScrollMemory(currentRoute());
+    let from = currentRoute(), swiped = false;
+    /** The change still waiting for its file or for the browser's next frame. */
+    let waiting: (() => void) | null = null;
+    // Going back by a swipe: the phone has already slid the old screen away.
+    const popped = (event: PopStateEvent) => { swiped = event.hasUAVisualTransition === true; };
     const changed = () => {
-      setRoute(window.location.hash.slice(1) || "/");
-      window.scrollTo({ top: 0 });
+      // Two moves in a row: the first one's screen takes its place at once, so
+      // that the position noted for it is its own.
+      if (waiting) flushSync(waiting);
+      const next = currentRoute(), inApp = heading === next;
+      moveTo(next, { inApp, tab: isTab(pathOf(next)) });
+      heading = null;
+      const how = swiped || (!inApp && isIos(navigator)) ? null : passageBetween(pathOf(from), pathOf(next));
+      from = next;
+      swiped = false;
+      const show = () => {
+        if (waiting !== show) return;
+        waiting = null;
+        passage.current = how;
+        setRoute(next);
+      };
+      waiting = show;
+      let begun = false;
+      const begin = () => {
+        if (begun || waiting !== show) return;
+        begun = true;
+        if (how) passTo(how, show); else show();
+      };
+      const file = files.find(([path]) => path.test(pathOf(next)))?.[1];
+      if (!file) { begin(); return; }
+      const late = setTimeout(begin, PATIENCE_MS);
+      const ready = () => { clearTimeout(late); begin(); };
+      file.fetch().then(ready, ready);
     };
+    window.addEventListener("popstate", popped);
     window.addEventListener("hashchange", changed);
-    return () => window.removeEventListener("hashchange", changed);
+    return () => { waiting = null; window.removeEventListener("popstate", popped); window.removeEventListener("hashchange", changed); stopMemory(); };
   }, []);
-  return route;
+  // Before the first paint of the new screen, so it never shows at the wrong place.
+  const drawn = useRef(route);
+  useLayoutEffect(() => {
+    if (drawn.current === route) return;
+    drawn.current = route;
+    settleScroll();
+  }, [route]);
+  return [route, passage] as const;
 }
 const previewUser: User = {
   id: "preview",
@@ -134,7 +207,7 @@ const previewUser: User = {
 };
 const gameIds: GameId[] = ["wake", "offwork", "luck"];
 const emptyCatchmind: CatchmindSummary = { roundId: null, status: "idle", drawer: null, turn: null, wrongCount: 0, winner: null, winnerScored: false, answer: null };
-function previewHome(vault = previewVaultSummary()): HomeData {
+function previewHome(vault = previewVaultSummary(), quiz = previewQuizSummary()): HomeData {
   return {
     userId: previewUser.id,
     username: previewUser.username,
@@ -156,6 +229,7 @@ function previewHome(vault = previewVaultSummary()): HomeData {
     subway: previewSubwaySummary(),
     arcade: { curling: previewArcadeSummary("curling"), penalty: previewArcadeSummary("penalty") },
     vault,
+    quiz,
     bingo: previewBingoSummary(),
     yacht: yachtSummary(null, previewUser.id),
     toilet: previewToiletSummary(),
@@ -182,6 +256,7 @@ function homeData(data: BootstrapResponse): HomeData {
     subway: data.subway,
     arcade: data.arcade,
     vault: data.vault,
+    quiz: data.quiz,
     bingo: data.bingo,
     yacht: data.yacht,
     toilet: data.toilet,
@@ -192,36 +267,41 @@ function homeData(data: BootstrapResponse): HomeData {
     serverTime: data.serverTime,
   };
 }
-/** Navigation depth: tab pages 0, sub-pages 1, a stock's detail 2. */
+/** Navigation depth: tab pages 0, sub-pages 1, what those open (a stock, the gallery) 2. */
 function depthOf(path: string) {
-  if (/^\/stock\/./.test(path)) return 2;
+  if (/^\/stock\/./.test(path) || path === "/play/catchmind/gallery" || path.startsWith("/play/quiz/")) return 2;
   if (tabs.some((t) => t.path === path) || path === ACHIEVEMENTS_PATH) return 0;
   return path === "/login" ? 0 : 1;
 }
-/** Pushes deeper pages in from the right, pops back from the left and fades tab switches. */
-function useScreenTransition(path: string) {
-  const ref = useRef<HTMLDivElement>(null);
-  const previous = useRef(path);
+/** Screens that lie side by side, from left to right. */
+const ROW: string[] = ["/", "/games", ACHIEVEMENTS_PATH, "/ranking", "/shop", "/profile", "/notifications", NOTICES_PATH, "/shop/tag", "/shop/tag/inventory"];
+function passageBetween(from: string, to: string): Passage | null {
+  // An incident report only opens a window over the vault.
+  if (from.startsWith("/play/vault") && to.startsWith("/play/vault")) return null;
+  const deeper = depthOf(to) - depthOf(from);
+  if (deeper) return { how: deeper > 0 ? "rise" : "drop" };
+  const [old, next] = [ROW.indexOf(from), ROW.indexOf(to)];
+  return old < 0 || next < 0 ? { how: "appear" } : { how: "turn", side: next > old ? 1 : -1 };
+}
+/** Sits inside the loading boundary, so it is the screen itself that comes in and not its placeholder. */
+function Arrival({ path, passage, screen, children }: { path: string; passage: RefObject<Passage | null>; screen: RefObject<HTMLElement | null>; children: ReactNode }) {
+  const drawn = useRef(path);
   useLayoutEffect(() => {
-    const from = previous.current;
-    previous.current = path;
-    if (from === path || !ref.current) return;
-    // Translating the screen changes the containing block of its fixed bars.
-    // Keep them attached to the viewport through iOS navigation and fast backs.
-    const delta = isIos(navigator) ? 0 : depthOf(path) - depthOf(from);
-    const animation = delta > 0
-      ? anim(ref.current, [{ translate: "100% 0" }, { translate: "0 0" }], { dur: 300, ease: "out", fill: "none" })
-      : delta < 0
-        ? anim(ref.current, [{ translate: "-24% 0", opacity: 0.6 }, { translate: "0 0", opacity: 1 }], { dur: 260, ease: "inOut", fill: "none" })
-        : anim(ref.current, [{ opacity: 0 }, { opacity: 1 }], { dur: 240, ease: "inOut", fill: "none" });
-    return () => animation?.cancel();
+    if (drawn.current === path) return;
+    drawn.current = path;
+    if (!passage.current || !screen.current) return;
+    const motions = settleIn(screen.current, passage.current);
+    return () => motions.forEach(motion => motion?.cancel());
   }, [path]);
-  return ref;
+  return children;
 }
 /** The colour painted at the top of the app column, for the phone's status bar. */
 function topColor(shell: Element): string {
   const rect = shell.getBoundingClientRect();
-  let el = document.elementFromPoint(rect.left + rect.width / 2, Math.max(rect.top, 0) + 1);
+  // Once the page is scrolled under its bar, the colour is still the one behind the bar's own place.
+  // On a computer the bar reaches the top a frame late, and a button passing there would lend it its colour.
+  const bar = shell.querySelector(".game-toolbar-slot, .tab-header-mark");
+  let el = bar && bar.getBoundingClientRect().top < 0 ? bar : document.elementFromPoint(rect.left + rect.width / 2, Math.max(rect.top, 0) + 1);
   for (; el && el !== document.documentElement; el = el.parentElement) {
     const style = getComputedStyle(el);
     // A gradient counts by its first stop unless that stop is see-through.
@@ -263,9 +343,9 @@ function useStatusBarColor(screen: { current: HTMLElement | null }, path: string
       });
     };
     update();
-    // Again once the push/pop transition has settled, and whenever the
+    // Again once the new screen has come in, and whenever the
     // screen changes its own backgrounds (character swap, claw win…).
-    const settle = setTimeout(update, 360);
+    const settle = setTimeout(update, 460);
     const observer = new MutationObserver(update);
     observer.observe(node, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style"] });
     return () => {
@@ -318,22 +398,14 @@ function Login({
   return (
     <div className="login-page">
       <div className="login-hero">
-        <span className="wordmark">
+        <h1 className="wordmark">
           예굼방 아케이드<span>3</span>
-        </span>
-        <span className="login-spark spark-one">✦</span>
-        <span className="login-spark spark-two">✦</span>
-        <div className="login-characters">
+        </h1>
+        <div className="login-characters" aria-hidden="true">
           <CharacterSprite username="min" state="idle" />
           <CharacterSprite username="yeseo" state="idle" />
           <CharacterSprite username="siwon" state="idle" />
         </div>
-        <h1>
-          어서 와,
-          <br />
-          우리의 작은 놀이터에.
-        </h1>
-        <p>함께 맞히고, 그리고, 웃는 하루.</p>
       </div>
       <form className="login-form" onSubmit={submit}>
         <label className="field-label">
@@ -364,13 +436,15 @@ function Login({
               required
               maxLength={128}
             />
-            <button
-              type="button"
-              onClick={() => setShow((v) => !v)}
-              aria-label={show ? "비밀번호 숨기기" : "비밀번호 보기"}
-            >
-              {show ? "숨김" : "보기"}
-            </button>
+            {password && (
+              <button
+                type="button"
+                onClick={() => setShow((v) => !v)}
+                aria-label={show ? "비밀번호 숨기기" : "비밀번호 보기"}
+              >
+                {show ? "숨김" : "보기"}
+              </button>
+            )}
           </span>
         </label>
         {error && (
@@ -386,15 +460,14 @@ function Login({
           type="button"
           onClick={() => navigate("/preview")}
         >
-          먼저 체험해 보기 <span aria-hidden="true">→</span>
+          먼저 체험해 보기
         </button>
       </form>
-      <p className="login-footer">우리끼리, 매일 조금 더 즐겁게.</p>
     </div>
   );
 }
 export default function App() {
-  const route = useRoute();
+  const [route, passage] = useRoute();
   const [data, setData] = useState<BootstrapResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [bootError, setBootError] = useState("");
@@ -416,6 +489,7 @@ export default function App() {
   const [previewSanta, setPreviewSanta] = useState<{ summary: SantaSummary; gold: number; score: number; ledger: LedgerEntry[] }>(() => ({ summary: previewSantaSummary(), gold: 0, score: 0, ledger: [] }));
   const [previewSubway, setPreviewSubway] = useState<{ summary: SubwaySummary; gold: number; ledger: LedgerEntry[] }>(() => ({ summary: previewSubwaySummary(), gold: 0, ledger: [] }));
   const [previewVault, setPreviewVault] = useState<VaultPreview | null>(null);
+  const [previewQuiz, setPreviewQuiz] = useState<QuizPreview | null>(null);
   const [previewSingleLedger, setPreviewSingleLedger] = useState<LedgerEntry[]>([]);
   const [previewYachtState, setPreviewYachtState] = useState<{ summary: YachtSummary; score: number; ledger: LedgerEntry[] }>(() => ({ summary: yachtSummary(null, previewUser.id), score: 0, ledger: [] }));
   const [previewBingoState, setPreviewBingoState] = useState<{ summary: BingoSummary; score: number; ledger: LedgerEntry[] }>(() => ({ summary: previewBingoSummary(), score: 0, ledger: [] }));
@@ -598,8 +672,8 @@ export default function App() {
   // The serverless preview can always open the market (sample seeds, no server).
   const stockBlocked = !FEATURES.stock && !demo && /^\/stock(?:\/|$)/.test(requestedPath);
   const adminBlocked = /^\/admin(?:\/|$)/.test(requestedPath) && !adminAllowed && !loading && !!data;
-  // The mystery prototype is preview-only until its flag is turned on.
-  const mysteryBlocked = !FEATURES.mystery && !demo && requestedPath === "/play/mystery";
+  // 예굼탐정단 is closed (2026-12-25), in the preview too. Its code stays for later.
+  const mysteryBlocked = !FEATURES.mystery && requestedPath === "/play/mystery";
   // The 운영 tab is gone: its tools sit on the 게임 and 상점 tabs, so an old link lands on 게임.
   const adminMoved = /^\/admin(?:\/|$)/.test(requestedPath) && adminAllowed;
   const path = stockBlocked || adminBlocked || mysteryBlocked ? "/" : adminMoved ? "/games" : requestedPath;
@@ -609,7 +683,7 @@ export default function App() {
     if (path === "/shop/lotto" && noticeUserId && noticeDrawDate) markLottoSeen(noticeUserId, noticeDrawDate);
   }, [path, noticeUserId, noticeDrawDate]);
   useEffect(() => {
-    if (adminBlocked || mysteryBlocked) window.location.replace("#/");
+    if (adminBlocked || mysteryBlocked) window.location.replace(demo ? "#/preview" : "#/");
     else if (adminMoved) window.location.replace(demo ? "#/preview/games" : "#/games");
   }, [adminBlocked, mysteryBlocked, adminMoved, demo]);
   const reloadAdmin = useCallback(async () => {
@@ -649,12 +723,21 @@ export default function App() {
   const play = isSwitchGame(playId) ? playId : undefined;
   const incident = path.startsWith("/play/vault/") ? path.slice("/play/vault/".length) : "";
   const vaultReportId = isVaultId(incident) ? incident : undefined;
+  const quizPage = path.startsWith("/play/quiz/") ? path.slice("/play/quiz/".length) : "";
+  const quizSolving = quizPage === "solve";
+  const quizResultId = isQuizId(quizPage) ? quizPage : undefined;
+  const quizOpen = path === "/play/quiz" || quizSolving || !!quizResultId;
   const stockId = path.match(/^\/stock\/([A-Z]{4})$/)?.[1];
   const go = (to: string) => {
     if (!FEATURES.stock && !demo && /^\/stock(?:\/|$)/.test(to)) { setStockNoticeOpen(true); return; }
     navigate(demo ? `/preview${to === "/" ? "" : to}` : to);
   };
   const home = () => go("/");
+  /** The arrow at the top of a game: back to the tab it was opened from. */
+  const back = () => {
+    const from = pathOf(openedFrom() ?? "/");
+    go(isTab(from) ? from : "/");
+  };
   const accountChanged = useCallback(() => {
     if (demo) return;
     navigate("/");
@@ -778,7 +861,7 @@ export default function App() {
         // Keep the card current even if the follow-up bootstrap is unavailable.
         // A saved receipt can refer to an older board, so never move backwards.
         kuji: balances.kuji && balances.kuji.boardId >= (current.kuji.boardId ?? 0)
-          ? { boardId: balances.kuji.boardId, remaining: balances.kuji.remaining } : current.kuji } : current);
+          ? { boardId: balances.kuji.boardId, remaining: balances.kuji.remaining, nextPrice: balances.kuji.nextPrice } : current.kuji } : current);
     });
     // A successful purchase remains successful if this follow-up read fails.
     // The receipt already carries current funds; refresh reports its own error.
@@ -925,17 +1008,18 @@ export default function App() {
       ? { ...current, notifications: { ...current.notifications, unread } } : current);
   }, []);
   const previewExtras = ARCADE_GAMES.map(game => previewArcade[game]);
-  const previewExtraGold = previewExtras.reduce((sum, extra) => sum + extra.gold, 0) + (previewVault?.delta ?? 0)
+  const previewExtraGold = previewExtras.reduce((sum, extra) => sum + extra.gold, 0) + (previewVault?.delta ?? 0) + (previewQuiz?.delta ?? 0)
     + previewSingleLedger.reduce((sum, entry) => sum + entry.amount, 0);
-  const previewExtraScore = previewExtras.reduce((sum, extra) => sum + extra.score, 0) + previewBingoState.score + previewYachtState.score + previewToiletState.score;
+  const previewExtraScore = previewExtras.reduce((sum, extra) => sum + extra.score, 0) + previewBingoState.score + previewYachtState.score + previewToiletState.score + (previewQuiz?.score ?? 0);
   const previewArcadeView = { curling: previewArcade.curling.summary, penalty: previewArcade.penalty.summary };
-  const view = demo ? { ...previewHome(previewVault?.summary), displayName: previewProfile.displayName, gold: previewShop.gold + previewAttendance.goldBonus + previewCatchmind.gold + previewClaw.gold + previewFreeThrow.gold + previewSanta.gold + previewSubway.gold + previewExtraGold + previewStock.gold + previewAchievementGold,
+  const view = demo ? { ...previewHome(previewVault?.summary, previewQuiz?.summary), displayName: previewProfile.displayName, gold: previewShop.gold + previewAttendance.goldBonus + previewCatchmind.gold + previewClaw.gold + previewFreeThrow.gold + previewSanta.gold + previewSubway.gold + previewExtraGold + previewStock.gold + previewAchievementGold,
     catchmind: previewCatchmind.summary, claw: previewClaw.summary, freethrow: previewFreeThrow.summary, santa: previewSanta.summary, subway: previewSubway.summary, arcade: previewArcadeView, bingo: previewBingoState.summary, yacht: previewYachtState.summary, toilet: previewToiletState.summary, lottoNotice: previewShop.lottoNotice, stock: previewStockHome(),
     ...(adminDemo ? { userId: "preview-admin", username: "preview-admin", displayName: "운영 미리보기", lottoNotice: null,
       yacht: yachtSummary(null, "preview-admin", previewAdminState.switches.yacht),
+      quiz: { ...(previewQuiz?.summary ?? previewQuizSummary()), mine: null },
       gamesOff: SWITCHES.filter(item => !previewAdminState.switches[item.id]).map(item => item.id),
       games: previewAdminState.games.map(game => previewGame(game.id, game.rules)),
-      claw: { ...previewClaw.summary, coins: 0, freeCoins: 0, purchasedCoins: 0, isAdmin: true },
+      claw: { ...previewClaw.summary, coins: 0, isAdmin: true },
       freethrow: { ...previewFreeThrow.summary, available: false, played: false, completed: false, isAdmin: true },
       santa: { ...previewSanta.summary, available: false, played: false, completed: false, isAdmin: true },
       subway: { ...previewSubway.summary, available: false, played: false, completed: false, isAdmin: true },
@@ -988,7 +1072,7 @@ export default function App() {
     state: adminDemo ? previewAdminState : me && adminData?.owner === me.id ? adminData.state : null,
     loading: adminLoading, error: adminError, onReload: () => void reloadAdmin(), preview: adminDemo,
   };
-  const pausedTarget = vaultReportId ? "vault" : play;
+  const pausedTarget = vaultReportId ? "vault" : quizOpen ? "quiz" : play;
   const offNow = isSwitchGame(pausedTarget) && !!view?.gamesOff.includes(pausedTarget);
   const stayKey = pausedTarget && me ? `${me.id}:${pausedTarget}` : "";
   if (stay.current.key !== stayKey) stay.current = { key: stayKey, seenOn: false, refused: false };
@@ -1027,27 +1111,27 @@ export default function App() {
   else if (!view || !me) content = null;
   // A switched-off game is closed to players; the operator can still look in.
   // Keep an existing scorecard readable even while the dice are paused.
-  else if (pausedGame && me.role !== "admin" && !(pausedGame === "yacht" && view.yacht.status !== "idle")) content = <GameOff title={switchGameName(pausedGame)} gold={me.gold} onBack={home} />;
-  else if (play === "kuji") content = <Kuji onBack={home} />;
-  else if (path === "/play/catchmind/gallery") content = <CatchmindGallery demo={demo} gold={me.gold} onBack={() => go("/play/catchmind")} />;
-  else if (play === "catchmind") content = <Catchmind user={me} demo={demo} onBack={home} />;
-  else if (play === "claw") content = <Claw user={me} demo={demo} onBack={home} />;
-  else if (play === "bungeo") content = <BungeoGame key={me.id} userId={me.id} nickname={me.displayName} preview={demo} onBack={home} />;
-  else if (play === "freethrow") content = <FreeThrow key={me.id} user={me} demo={demo} onBack={home} transact={transactFreeThrow} onRevealed={() => void refresh()}
+  else if (pausedGame && me.role !== "admin" && !(pausedGame === "yacht" && view.yacht.status !== "idle")) content = <GameOff title={switchGameName(pausedGame)} gold={me.gold} onBack={back} />;
+  else if (play === "kuji") content = <Kuji onBack={back} />;
+  else if (path === "/play/catchmind/gallery") content = <CatchmindGallery key={me.id} demo={demo} gold={me.gold} userId={me.id} onBack={() => go("/play/catchmind")} />;
+  else if (play === "catchmind") content = <Catchmind user={me} demo={demo} onBack={back} />;
+  else if (play === "claw") content = <Claw user={me} demo={demo} onBack={back} />;
+  else if (play === "bungeo") content = <BungeoGame key={me.id} userId={me.id} nickname={me.displayName} preview={demo} onBack={back} />;
+  else if (play === "freethrow") content = <FreeThrow key={me.id} user={me} demo={demo} onBack={back} transact={transactFreeThrow} onRevealed={() => void refresh()}
     onSummary={freethrow => setData(current => current?.user.id === me.id ? { ...current, freethrow } : current)}
     onPreviewChange={(summary, gold, score, ledger) => setPreviewFreeThrow({ summary, gold, score, ledger })} />;
-  else if (play === "santa") content = <Santa key={me.id} user={me} demo={demo} onBack={home} transact={transactFreeThrow} onRevealed={() => void refresh()}
+  else if (play === "santa") content = <Santa key={me.id} user={me} demo={demo} onBack={back} transact={transactFreeThrow} onRevealed={() => void refresh()}
     onSummary={santa => setData(current => current?.user.id === me.id ? { ...current, santa } : current)}
     onPreviewChange={(summary, gold, score, ledger) => setPreviewSanta({ summary, gold, score, ledger })} />;
-  else if (play === "subway") content = <Subway key={me.id} user={me} demo={demo} onBack={home} transact={transactFreeThrow} onRevealed={() => void refresh()}
+  else if (play === "subway") content = <Subway key={me.id} user={me} demo={demo} onBack={back} transact={transactFreeThrow} onRevealed={() => void refresh()}
     onSummary={subway => setData(current => current?.user.id === me.id ? { ...current, subway } : current)}
     onPreviewChange={(summary, gold, ledger) => setPreviewSubway({ summary, gold, ledger })} />;
   else if (play === "escape") content = <EscapeGame key={demo ? "public" : me.id}
-    account={demo ? undefined : me.id} gameTitle={demo ? undefined : switchGameName("escape")} onBack={home} onAccountChanged={accountChanged} />;
+    account={demo ? undefined : me.id} gameTitle={demo ? undefined : switchGameName("escape")} onBack={back} onAccountChanged={accountChanged} />;
   // Saves are kept per player, and the preview's apart from them all.
   else if (play === "mystery") content = <Mystery key={demo ? "preview" : me.id} ownerKey={demo ? "preview" : me.id} demo={demo}
-    viewer={{ username: me.username, displayName: me.displayName }} onBack={home} onRewarded={() => void refresh()} />;
-  else if (play === "vault" || vaultReportId) content = <Vault key={me.id} user={me} onBack={home} demo={demo}
+    viewer={{ username: me.username, displayName: me.displayName }} onBack={back} onRewarded={() => void refresh()} />;
+  else if (play === "vault" || vaultReportId) content = <Vault key={me.id} user={me} onBack={back} demo={demo}
     reportId={vaultReportId}
     preview={previewVault} onPreview={setPreviewVault} onRefresh={() => void refresh()}
     onEnter={async (roundId, amount) => {
@@ -1060,19 +1144,31 @@ export default function App() {
       void refresh();
       return receipt;
     }} />;
-  else if (play === "bingo") content = <Bingo key={me.id} user={me} onAccountChanged={accountChanged} demo={demo} previewConfig={demo ? previewAdminStateRef.current.bingo : undefined} onBack={home} onScored={() => void refresh()}
+  else if (quizOpen) content = <Quiz key={me.id} user={me} onBack={back} demo={demo} solving={quizSolving} resultId={quizResultId}
+    go={go} leave={to => window.location.replace(`#${demo ? "/preview" : ""}${to}`)}
+    preview={previewQuiz} onPreview={setPreviewQuiz} onRefresh={() => void refresh()}
+    transact={async action => {
+      let receipt!: QuizResponse;
+      await mutate(action, next => {
+        receipt = next;
+        setData(current => current?.user.id === next.viewerId
+          ? { ...current, quiz: next.summary, user: { ...current.user, gold: next.gold } } : current);
+      });
+      return receipt;
+    }} />;
+  else if (play === "bingo") content = <Bingo key={me.id} user={me} onAccountChanged={accountChanged} demo={demo} previewConfig={demo ? previewAdminStateRef.current.bingo : undefined} onBack={back} onScored={() => void refresh()}
     onSummary={bingo => setData(current => current?.user.id === me.id ? { ...current, bingo } : current)}
     onPreviewChange={(summary, score, ledger) => setPreviewBingoState({ summary, score, ledger })} />;
-  else if (play === "yacht" || play === "yacht-single") content = <Yacht key={`${play}:${me.id}`} single={play === "yacht-single"} user={me} demo={demo} onBack={home} onScored={() => void refresh()}
+  else if (play === "yacht" || play === "yacht-single") content = <Yacht key={`${play}:${me.id}`} single={play === "yacht-single"} user={me} demo={demo} onBack={back} onScored={() => void refresh()}
     previewEnabled={adminDemo ? previewAdminState.switches[play] : undefined} onSinglePreviewChange={setPreviewSingleLedger}
     onSummary={yacht => setData(current => current?.user.id === me.id ? { ...current, yacht } : current)}
     onPreviewChange={(summary, score, ledger) => { if (!adminDemo) setPreviewYachtState({ summary, score, ledger }); }} />;
-  else if (play === "toilet") content = <Toilet key={me.id} user={me} onAccountChanged={accountChanged} demo={demo} onBack={home} onScored={() => void refresh()}
+  else if (play === "toilet") content = <Toilet key={me.id} user={me} onAccountChanged={accountChanged} demo={demo} onBack={back} onScored={() => void refresh()}
     onSummary={toilet => setData(current => current?.user.id === me.id ? { ...current, toilet } : current)}
     onPreviewChange={(summary, score, ledger) => setPreviewToiletState({ summary, score, ledger })} />;
   else if (play === "curling" || play === "penalty") {
     const game = play, Screen = game === "curling" ? Curling : Penalty;
-    content = <Screen key={me.id} user={me} demo={demo} onBack={home} transact={transactFreeThrow} onRevealed={() => void refresh()}
+    content = <Screen key={me.id} user={me} demo={demo} onBack={back} transact={transactFreeThrow} onRevealed={() => void refresh()}
       onSummary={summary => setData(current => current?.user.id === me.id ? { ...current, arcade: { ...current.arcade, [game]: summary } } : current)}
       onPreviewChange={(summary, gold, score, ledger) => setPreviewArcade(current => ({ ...current, [game]: { summary, gold, score, ledger } }))} />;
   }
@@ -1085,7 +1181,7 @@ export default function App() {
         user={{ ...me, username: viewer, displayName: viewer === me.username ? me.displayName : viewer }}
         serverTime={new Date(`${previewGame(gameId).roundDate}T09:12:36+09:00`).toISOString()}
         demo
-        onBack={home}
+        onBack={back}
         onSave={async () => {}}
         onReveal={async () => {}}
         onWake={async () => {}}
@@ -1101,7 +1197,7 @@ export default function App() {
         serverTime={new Date(
           Date.now() + serverClockOffset.current,
         ).toISOString()}
-        onBack={home}
+        onBack={back}
         onSave={(value, hint, author) => mutate(async () => {
           await (author ? api.answer(gameId, value, hint, game.roundDate, data.user.id) : api.predict(gameId, value, game.roundDate, data.user.id));
           return api.bootstrap();
@@ -1139,10 +1235,7 @@ export default function App() {
     const achievementsOpen = path === ACHIEVEMENTS_PATH;
     content = (
       <div className="games-tab">
-        <header className="tab-header with-gold">
-          <h1>{achievementsOpen ? "도전과제" : "게임"}</h1>
-          <Gold value={me.gold} />
-        </header>
+        <TabHeader title="게임" gold={me.gold} />
         <div className="games-toggle">
           <Segmented label="게임 또는 도전과제" value={achievementsOpen ? "achievements" : "games"}
             options={[{ value: "games", label: "게임" }, { value: "achievements", label: "도전과제" }]}
@@ -1150,13 +1243,10 @@ export default function App() {
         </div>
         {achievementsOpen
           ? <Achievements key={demo ? "preview" : me.id} viewerId={me.id} client={demo ? previewAchievements : serverAchievements} />
-          : adminAllowed ? <AdminGames key={adminDemo ? "preview-admin" : me.id} view={view} go={go} mystery={FEATURES.mystery || demo} {...adminLoaded}
+          : adminAllowed ? <AdminGames key={adminDemo ? "preview-admin" : me.id} view={view} go={go} mystery={FEATURES.mystery} {...adminLoaded}
             onSaveGame={saveAdminGame} onSaveClaw={saveAdminClaw} onSaveBingo={saveAdminBingo} onSaveSwitch={saveAdminSwitch} onSaveOperation={saveAdminOperation}
             onSaveHoliday={saveAdminHoliday} onSetStockAi={setStockAi} onHideStockNews={hideStockNews} />
-          : <div className="screen-body stack">
-            <TodayGames data={view} go={go} />
-            <SoloGames go={go} claw={view.claw} freethrow={view.freethrow} santa={view.santa} subway={view.subway} arcade={view.arcade} stock={view.stock} mystery={FEATURES.mystery || demo} gamesOff={view.gamesOff} />
-          </div>}
+          : <PlayTab data={view} go={go} mystery={FEATURES.mystery} />}
       </div>
     );
   }
@@ -1170,16 +1260,17 @@ export default function App() {
         serverTime={demo ? undefined : new Date(Date.now() + serverClockOffset.current).toISOString()}
         lastWeek={demo ? previewLastWeek : null}
         demo={demo}
-        onBack={home}
       />
     );
   else if (path === "/notifications" || path === NOTICES_PATH)
-    content = <Notifications key={me.id} onRead={markNotificationsRead} demo={demo} viewerId={me.id} onBack={home} go={go} tab={path === NOTICES_PATH ? "notices" : "notifications"}
+    content = <Notifications key={me.id} onRead={markNotificationsRead} demo={demo} viewerId={me.id} onBack={back} go={go} tab={path === NOTICES_PATH ? "notices" : "notifications"}
       noticesRead={noticesRead} onNoticesRead={markNoticesRead}
       admin={adminAllowed ? <AdminNotice onSend={sendNotice} /> : undefined} />;
+  else if (path === "/chat")
+    content = <Chat key={me.id} user={me} demo={demo} onBack={back} onAccountChanged={accountChanged} />;
   else if (path === "/attendance")
     content = (
-      <Attendance attendanceKey={view.attendanceKey} gold={me.gold} onBack={home} />
+      <Attendance attendanceKey={view.attendanceKey} gold={me.gold} onBack={back} />
     );
   else if (path === "/profile")
     content = (
@@ -1190,10 +1281,11 @@ export default function App() {
         attendanceKey={view.attendanceKey}
         gold={me.gold}
         weeklyScore={me.weeklyScore}
-        ledger={demo ? [...previewShop.ledger, ...previewCatchmind.ledger, ...previewClaw.ledger, ...previewFreeThrow.ledger, ...previewSanta.ledger, ...previewSubway.ledger, ...previewExtras.flatMap(extra => extra.ledger), ...(previewVault?.ledger ?? []), ...previewBingoState.ledger, ...previewSingleLedger, ...previewYachtState.ledger, ...previewToiletState.ledger, ...previewStock.ledger, ...previewLedger(previewAttendance.attendance)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : (data?.ledger ?? [])}
+        ledger={demo ? [...previewShop.ledger, ...previewCatchmind.ledger, ...previewClaw.ledger, ...previewFreeThrow.ledger, ...previewSanta.ledger, ...previewSubway.ledger, ...previewExtras.flatMap(extra => extra.ledger), ...(previewVault?.ledger ?? []), ...(previewQuiz?.ledger ?? []), ...previewBingoState.ledger, ...previewSingleLedger, ...previewYachtState.ledger, ...previewToiletState.ledger, ...previewStock.ledger, ...previewLedger(previewAttendance.attendance)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : (data?.ledger ?? [])}
         others={view.players.map((p) => p.username).filter((u) => u !== view.username)}
-        tagShopHref={demo ? "#/preview/shop/tag/inventory" : "#/shop/tag/inventory"}
-        onBack={home}
+        go={go}
+        userId={me.id}
+        achievements={demo ? previewAchievements : serverAchievements}
         onDisplayNameChange={async displayName => {
           if (demo) {
             const result = normalizeNickname(displayName);
@@ -1240,7 +1332,7 @@ export default function App() {
       />
     );
   else if (path === "/stock")
-    content = <StockMarket key={me.id} client={stockClient} orders={demo ? previewStockOrders : stockOrders} account={demo ? "preview" : me.id} gold={me.gold} onBack={home} go={go}
+    content = <StockMarket key={me.id} client={stockClient} orders={demo ? previewStockOrders : stockOrders} account={demo ? "preview" : me.id} gold={me.gold} onBack={back} go={go}
       onTraded={() => { if (!demo) void refresh(); }} onAccountChanged={() => { if (!demo) void refresh(); }} />;
   else if (path === "/stock/news")
     content = <StockNews key={me.id} client={stockClient} onBack={() => go("/stock")} go={go} />;
@@ -1258,13 +1350,13 @@ export default function App() {
   else if (path === "/shop/tag" || path === "/shop/tag/inventory")
     content = <NicknameTagShop key={path} username={view.username} displayName={view.displayName} inventory={path === "/shop/tag/inventory"}
       onBack={() => go(path === "/shop/tag/inventory" ? "/profile" : "/shop")} />;
-  else content = <Home data={view} go={go} unreadNotices={unreadNoticeCount(noticesRead)} mystery={FEATURES.mystery || demo} />;
+  else content = <Home data={view} go={go} unreadNotices={unreadNoticeCount(noticesRead)} mystery={FEATURES.mystery} />;
   // Sub-pages have their own back button instead of the tab bar.
   const subPage =
- !!play || !!gameId || !!stockId ||
-    ["/attendance", "/stock", "/stock/news", "/shop/lotto", "/shop/speetto", "/shop/slot", "/shop/tag", "/shop/tag/inventory"].includes(path);
+ !!play || !!vaultReportId || quizOpen || !!gameId || !!stockId ||
+    ["/chat", "/attendance", "/notifications", NOTICES_PATH, "/stock", "/stock/news", "/shop/lotto", "/shop/speetto", "/shop/slot", "/shop/tag", "/shop/tag/inventory", "/play/catchmind/gallery"].includes(path);
   const showTabs = !!view && !!me && !subPage;
-  const screenRef = useScreenTransition(path);
+  const screenRef = useRef<HTMLDivElement>(null);
   useStatusBarColor(screenRef, `${path}|${loading}|${!!data}`);
   return (
     <ProfileDirectoryProvider profiles={profileDirectory} preview={demo}>
@@ -1311,7 +1403,7 @@ export default function App() {
         if (data) markViewedLottoDraw(data.user.id, path, "lotto" in state ? state.lotto.todayDraw : null, state.serverTime);
         if (data && (state.gold !== data.user.gold || state.inventory.lottoTickets !== data.inventory.lottoTickets || state.inventory.speettoTickets !== data.inventory.speettoTickets
           || state.inventory.tagTickets !== data.inventory.tagTickets
-          || "kuji" in state && (state.kuji.boardId !== data.kuji.boardId || state.kuji.remaining !== data.kuji.remaining))) void refresh();
+          || "kuji" in state && (state.kuji.boardId !== data.kuji.boardId || state.kuji.remaining !== data.kuji.remaining || state.kuji.nextPrice !== data.kuji.nextPrice))) void refresh();
       }}
       onPreviewChange={(state, ledger, score, lottoNotice, tag) => {
         markViewedLottoDraw(adminDemo ? "preview-admin" : previewUser.id, path, "lotto" in state ? state.lotto.todayDraw : null, state.serverTime);
@@ -1320,21 +1412,7 @@ export default function App() {
     <LaunchGiftProvider preview={demo} role={me?.role} state={data?.launchGift ?? { available: false, claimed: false }}
       serverTime={new Date(Date.now() + (demo ? 0 : serverClockOffset.current)).toISOString()}
       path={path} suspended={stockNoticeOpen || stockBlocked} claim={claimLaunchGift}>
-      <aside className="desktop-brand" aria-hidden="true">
-        <span className="wordmark">
-          예굼방 아케이드<span>3</span>
-        </span>
-        <p>
-          조금 더 가까워지는
-          <br />
-          우리만의 작은 놀이터.
-        </p>
-        <div className="brand-dots">
-          <i />
-          <i />
-          <i />
-        </div>
-      </aside>
+      <DesktopBrand />
       <main className={`app-shell ${showTabs ? "with-tabs" : ""}`}>
         {!online && (
           <div className="connection-banner" role="status">
@@ -1349,14 +1427,15 @@ export default function App() {
         )}
         <NotificationToast notifications={data?.notifications.recent ?? []} userId={data?.user.id ?? null} preview={demo} go={go}
           serverTime={new Date(Date.now() + (demo ? 0 : serverClockOffset.current)).toISOString()} />
-        <div className="screen" ref={screenRef}>
+        <div className="screen" ref={screenRef} data-route={route}>
           <ScreenLoadBoundary route={route} online={online} onHome={home}>
-            <Suspense fallback={<Skeleton />}>{content}</Suspense>
+            <Suspense fallback={<Skeleton />}><Arrival path={path} passage={passage} screen={screenRef}>{content}</Arrival></Suspense>
           </ScreenLoadBoundary>
         </div>
         {/* Stays mounted while signed in, so returning from a sub-page never
             re-inserts (and visibly shifts) the bar; sub-pages only hide it. */}
-        {!!view && !!me && <TabBar active={tab ?? "/"} onNavigate={go} hidden={!showTabs} />}
+        {!!view && !!me && <TabBar active={tab ?? "/"} hidden={!showTabs}
+          onNavigate={to => { if (to === path) window.scrollTo({ top: 0, behavior: reduced() ? "instant" : "smooth" }); else go(to); }} />}
         {stockNoticeOpen && <StockNotice onClose={() => setStockNoticeOpen(false)} />}
         {!demo && path === "/" && !stockNoticeOpen && me?.role === "player" && !!data?.rankResults?.length && <RankResultDialog results={data.rankResults}
           onClose={() => closeRankResults(data.rankResults)} onRanking={() => { closeRankResults(data.rankResults); go("/ranking"); }} />}

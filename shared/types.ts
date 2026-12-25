@@ -1,6 +1,7 @@
 import type { YachtSummary } from './yacht';
 import type { StockHomeSummary } from './stock-types';
 import type { VaultSummary } from './vault';
+import type { QuizSummary } from './quiz';
 import type { ArtKey } from './characters';
 import type { KUJI_RULES, SPEETTO_RULES, SLOT_RULES } from './balance';
 import type { Board, Doll, AttemptResult } from './claw-physics';
@@ -110,6 +111,7 @@ export interface BootstrapResponse {
   bingo: BingoSummary;
   yacht: YachtSummary;
   vault: VaultSummary;
+  quiz: QuizSummary;
   toilet: ToiletSummary;
   /** Today's free uses left; each item's 이용권 count adds them to owned tickets. */
   dailyFree: DailyFreeLeft;
@@ -170,7 +172,7 @@ export interface ShopState { gold: number; inventory: Inventory; canPurchase: bo
 export type KujiGrade = typeof KUJI_RULES.grades[number]['grade'];
 export interface KujiCell { position: number; grade: KujiGrade | null; buyerId: string | null }
 /** Read-only card summary. No board yet: null/100; sold out awaiting creation: id/0. */
-export interface KujiSummary { boardId: number | null; remaining: number }
+export interface KujiSummary { boardId: number | null; remaining: number; nextPrice: number }
 /** One purchase on the board, newest first: who drew which grades. */
 export interface KujiDraw { id: string; userId: string; createdAt: string; cells: { position: number; grade: KujiGrade }[]; lastOne: boolean }
 export interface KujiState {
@@ -598,15 +600,15 @@ export interface SubwayFinishResponse extends SubwayState {
 }
 
 export interface ClawSummary {
-  coins: number; freeCoins: number; purchasedCoins: number;
-  nextGrantAt: number; serverNow: number; isAdmin: boolean;
+  /** Plays left. One coin is one play, whatever pack it came from. */
+  coins: number; serverNow: number; isAdmin: boolean;
 }
 export interface ClawState extends ClawSummary {
-  hours?: import('./operation-settings').SoloHours;
   board: Board; version: number; generation: number; nextPlayAt: number;
 }
 export interface ClawPlayInput { requestId: string; version: number; x: number; stop?: number | null; forceStrong?: boolean }
-export interface ClawCoinInput { requestId: string; quantity: 1 | 5 }
+/** `quantity` is the number of plays in one of CLAW_RULES.packs. */
+export interface ClawCoinInput { requestId: string; quantity: number }
 export interface ClawResult {
   requestId: string; playId: string; engine: number; x: number; stop: number | null;
   grip: { pickup: number; carry: number; strong: boolean };
@@ -619,7 +621,7 @@ export interface ClawResult {
 }
 export interface ClawResponse extends ClawState {
   result?: ClawResult; replayed?: boolean;
-  purchase?: { requestId: string; quantity: 1 | 5; cost: number };
+  purchase?: { requestId: string; quantity: number; cost: number };
 }
 
 export interface RankingStanding {

@@ -3,11 +3,11 @@
    for S and a sheen on S/A. C keeps a soft inset ring instead of the dark border. */
 .nick-tag {
   position: relative; display: inline-block; max-width: 11em; padding: .12em .6em; overflow: hidden;
-  border-radius: .62em; font-size: .74em; font-weight: 800; line-height: 1.45;
-  letter-spacing: -.02em; white-space: nowrap; text-overflow: ellipsis; color: #7c7383; background: #fff;
+  border-radius: .62em; font-size: max(.74em, 10px); font-weight: 800; line-height: 1.45;
+  letter-spacing: -.02em; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); background: #fff;
   box-shadow: inset 0 0 0 1.5px #ede5dd; vertical-align: .08em;
 }
-.nick-tag--a { color: #7a5a00; background: linear-gradient(180deg, #fff3c4, #ffdd7a); box-shadow: none; }
+.nick-tag--a { color: #7a5a00; background: linear-gradient(180deg, #fff3c4, #ffdd7a); box-shadow: none; isolation: isolate; }
 .nick-tag--b { color: #5c5162; background: linear-gradient(180deg, #f7f5f9, #e2dee8); box-shadow: none; }
 /* The holo and the sheen move with transform only, so they run on the
    compositor: many tagged names in a list cost no repaint while they shine. */
@@ -17,144 +17,20 @@
   background: linear-gradient(110deg, #ffd3e6, #fff0b8, #cdf3e2, #cfe0ff, #e6d6ff, #ffd3e6) 0 0 / 50% 100%;
   animation: nick-holo 4s linear infinite; will-change: transform;
 }
+/* Under the letters: a name must read even while the light passes. */
 .nick-tag--s::after, .nick-tag--a::after {
-  content: ''; position: absolute; inset: 0 auto 0 0; width: 250%; pointer-events: none;
+  content: ''; position: absolute; inset: 0 auto 0 0; z-index: -1; width: 250%; pointer-events: none;
   background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, .8) 50%, transparent 65%);
   animation: nick-sheen 2.6s ease-in-out infinite; will-change: transform;
 }
 .nick-tag--a::after { animation-duration: 3.8s; opacity: .7; }
 .tagged-name { display: inline-flex; align-items: center; gap: .32em; max-width: 100%; min-width: 0; vertical-align: middle; }
 .tagged-name .nick-tag { flex: 0 1 auto; min-width: 2.6em; margin: 0; vertical-align: 0; }
-.tagged-name__text { flex: 0 0 auto; }
+.tagged-name__text { flex: 0 0 auto; max-width: 100%; }
+/* Where there is room below, nothing of a name is cut: a tag and a nickname that
+   do not fit on one line take two, the tag first. */
+:is(.place-row, .person-text, .history-who, .room-name, .profile-summary, .ranking-preview-main) .tagged-name { flex-wrap: wrap; row-gap: 3px; }
+.profile-summary .tagged-name { justify-content: center; }
 @keyframes nick-holo { to { transform: translateX(-50%); } }
 @keyframes nick-sheen { 0% { transform: translateX(-72%); } 60%, 100% { transform: translateX(12%); } }
 @media (prefers-reduced-motion: reduce) { .nick-tag::before, .nick-tag::after { animation: none; } }
-
-/* 내 정보 — collected tags; pressing one wears it (Claude Design "Ranking and Me" 4c). */
-.tag-collection-card { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-.tag-collection-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 2px; }
-.tag-collection-head h2 { font-size: var(--fs-card-title); margin: 0; }
-.tag-collection-head small { font-size: 12px; font-weight: 600; color: #ada4b3; white-space: nowrap; }
-.tag-collection { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.tag-collection button {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px; font: inherit; font-size: 15px;
-  color: #3a3340; background: #fff9ee; border: 0; border-radius: 14px; box-shadow: inset 0 0 0 1.5px #f1e8de; cursor: pointer;
-  transition: box-shadow .2s, background-color .2s;
-}
-.tag-collection button .nick-tag { max-width: 14em; }
-.tag-collection button small { font-size: 11px; font-weight: 800; color: #ada4b3; }
-.tag-collection button small.grade-s { color: #6a4fb8; }
-.tag-collection button small.grade-a { color: #94700a; }
-.tag-collection button small.grade-b { color: #7c7383; }
-.tag-collection button[aria-pressed="true"] { background: #fff0ea; box-shadow: 0 0 0 2px #ff8e7a; }
-.tag-collection button[aria-pressed="true"] small { color: #d9604a; }
-.tag-collection button:disabled { opacity: .6; cursor: default; }
-.tag-collection-actions { display: flex; gap: 8px; }
-.tag-collection-actions > * { flex: 1; height: 44px; border-radius: 15px; font-size: 15px; }
-.tag-collection-actions .tag-untag { color: #7c7383; background: #f3eee8; box-shadow: none; }
-.tag-note { font-size: 13px; color: #7c7383; margin: 0; line-height: 1.6; word-break: keep-all; }
-
-/* 상점 — 별명 태그 뽑기 (Claude Design "Stock and Shop" 3k) */
-.tag-shop { min-height: 100%; background: linear-gradient(180deg, #eee8fc 0, #fff9ee 420px); }
-.tag-shop-hero { border-radius: 28px; padding: 22px 18px 18px; display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; }
-.tag-shop-sample { font-size: 19px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
-.tag-shop-hero p { margin: 0; font-size: 13px; color: #7c7383; line-height: 1.55; word-break: keep-all; }
-.tag-shop-odds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: 100%; }
-.tag-shop-odds div { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0; border-radius: 16px; background: #fbf8f4; font-size: 12px; font-weight: 700; color: #7c7383; }
-.tag-shop-odds strong { font-size: 15px; color: #7c7383; }
-.tag-shop-odds small { font-size: 12px; font-weight: 800; color: #ada4b3; }
-.tag-shop-odds .grade-s { background: #f3eefd; } .tag-shop-odds .grade-s strong { color: #6a4fb8; }
-.tag-shop-odds .grade-a { background: #fff4cc; } .tag-shop-odds .grade-a strong { color: #94700a; }
-.tag-shop-odds .grade-b { background: #f3f1f6; } .tag-shop-odds .grade-b strong { color: #5c5162; }
-.tag-shop .subtle-note { text-align: center; }
-.tag-shop .text-button { color: #d9604a; font-weight: 800; }
-.tag-draw-sheet { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 10px 20px calc(28px + env(safe-area-inset-bottom)); text-align: center; background: var(--cream); }
-.tag-draw-sheet .sheet-handle { width: 40px; height: 5px; border-radius: 3px; background: #e6ded6; }
-.tag-draw-grade { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 999px; font-size: 13px; font-weight: 800; color: #7c7383; background: #fbf8f4; }
-.grade-s .tag-draw-grade { color: #6a4fb8; background: #f3eefd; }
-.grade-a .tag-draw-grade { color: #94700a; background: #fff4cc; }
-.grade-b .tag-draw-grade { color: #5c5162; background: #f3f1f6; }
-.tag-draw-card { display: flex; align-items: center; gap: 10px; max-width: 100%; padding: 22px 18px; border-radius: 24px; background: #fff; box-shadow: 0 8px 24px rgba(120, 90, 60, .08); }
-.tag-draw-card .nick-tag { font-size: 20px; min-width: 0; padding: .3em .8em; border-radius: .65em; }
-.tag-draw-card strong { flex: none; font-size: 22px; font-weight: 800; }
-.tag-draw-meta { margin: 0; font-size: 13px; font-weight: 600; color: #ada4b3; }
-.tag-draw-actions { display: flex; gap: 10px; width: 100%; }
-.tag-draw-actions .secondary-button { flex: 1; box-shadow: none; padding-inline: 8px; font-size: 14px; white-space: nowrap; }
-.tag-draw-actions .primary-button { flex: 1.5; }
-.tag-shop.with-buy-bar .screen-body { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
-.tag-batch-result ul {
-  width: 100%; max-height: 48dvh; overflow-y: auto; list-style: none; margin: 0; padding: 0 12px;
-  background: #fff; border-radius: 20px;
-}
-.tag-batch-result li { display: flex; align-items: center; gap: 8px; padding: 7px 0; min-height: 58px; }
-.tag-batch-result li + li { border-top: 1px solid #f3eee8; }
-.tag-batch-result .tag-draw-grade { padding: 0 8px; white-space: nowrap; font-size: 12px; }
-.tag-batch-result .nick-tag { font-size: 15px; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
-.tag-batch-result li > :last-child { flex: none; width: 56px; margin-left: auto; font-size: 13px; }
-.tag-batch-result li strong { color: #2e8c6e; }
-.tag-batch-result .secondary-button { height: 44px; padding: 0; border-radius: 15px; }
-.tag-batch-result > button { flex: none; }
-/* Shop tile: a little holo tag on lavender (Claude Design 3i). */
-.tag-tile-icon { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 16px; background: #eee8fc; flex: none; }
-.tag-tile-icon i { display: flex; align-items: center; width: 36px; height: 17px; padding-left: 7px; box-sizing: border-box; border-radius: 6px; background: linear-gradient(90deg, #ffd3e6, #cdf3e2 50%, #e6d6ff); }
-.tag-tile-icon i::after { content: ""; width: 16px; height: 4px; border-radius: 2px; background: #6a4fb8; opacity: .55; }
-
-
-/* 별명 태그 인벤토리 · 진화 (2026-11) */
-.tag-shop .segmented { margin-top: 4px; }
-.tag-inventory-now, .tag-evolve-info, .tag-grade-group { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-.tag-inventory-preview { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 64px; padding: 12px; border-radius: 18px; background: #fbf8f4; font-size: 20px; }
-.tag-inventory-preview strong { font-weight: 800; }
-.tag-inventory-none { font-size: 13px; font-weight: 700; color: #ada4b3; }
-.tag-inventory-now .tag-untag { height: 44px; border-radius: 15px; font-size: 15px; color: #7c7383; background: #f3eee8; box-shadow: none; }
-.tag-grade-group h2 span { margin-left: 4px; font-size: 12px; font-weight: 700; color: #ada4b3; }
-.tag-grade-group.grade-s h2 { color: #6a4fb8; }
-.tag-grade-group.grade-a h2 { color: #94700a; }
-.tag-grade-group.grade-b h2 { color: #5c5162; }
-.tag-collection button small.tag-evolvable { padding: 2px 6px; border-radius: 999px; color: #2e8c6e; background: #e3f6ee; }
-.tag-collection-current { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 15px; }
-.tag-evolve-rules summary { cursor: pointer; font-size: 13px; font-weight: 800; color: #7c7383; }
-.tag-evolve-rules table { width: 100%; margin: 10px 0; border-collapse: collapse; font-size: 13px; text-align: left; }
-.tag-evolve-rules td, .tag-evolve-rules th { padding: 7px 0; border-bottom: 1px solid #f3eee8; }
-.tag-note-evolve { color: #2e8c6e; font-weight: 700; }
-.tag-sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
-.tag-sheet-actions .primary-button { grid-column: 1 / -1; }
-.tag-sheet-actions .secondary-button { box-shadow: none; }
-.tag-sheet-actions .tag-evolve-button:not(:disabled) { color: #2e8c6e; background: #e3f6ee; }
-.tag-evolve-sheet h2 { margin: 0; font-size: var(--fs-sheet-title); }
-.tag-evolve-path { display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 20px; }
-.tag-evolve-path > span { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.tag-evolve-path small, .tag-evolve-materials small { font-size: 12px; font-weight: 700; color: #ada4b3; }
-.tag-evolve-path i { font-style: normal; font-weight: 800; color: #ada4b3; }
-.tag-evolve-materials { display: flex; flex-direction: column; gap: 8px; width: 100%; margin: 0; padding: 0; border: 0; text-align: left; }
-.tag-evolve-materials legend { padding: 0 2px 6px; font-size: 13px; font-weight: 800; color: #7c7383; }
-.tag-evolve-materials label { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 12px; border-radius: 14px; background: #fff; box-shadow: inset 0 0 0 1.5px #f1e8de; font-size: 16px; cursor: pointer; }
-.tag-evolve-materials label.on { background: #fff0ea; box-shadow: 0 0 0 2px #ff8e7a; }
-.tag-evolve-materials b { margin-left: auto; font-size: 12px; color: #2e8c6e; white-space: nowrap; }
-.tag-evolve-chance { margin: 0; font-size: 15px; font-weight: 700; }
-.tag-evolve-chance strong { font-size: 22px; color: #d9604a; }
-.tag-evolve-chance small { font-size: 12px; font-weight: 600; color: #ada4b3; }
-/* 진화 중: my character jumps inside two counter-rotating rings while sparks rise. */
-.tag-evolving { overflow: hidden; }
-.tag-evolving-stage { position: relative; width: 190px; height: 190px; display: grid; place-items: center; }
-.tag-evolving-ring { position: absolute; inset: 6px; border-radius: 50%; background: conic-gradient(#ffd3e6, #fff0b8, #cdf3e2, #cfe0ff, #e6d6ff, #ffd3e6); animation: tag-evolve-spin 1.6s linear infinite;
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 12px), #000 calc(100% - 11px)); mask: radial-gradient(farthest-side, transparent calc(100% - 12px), #000 calc(100% - 11px)); }
-.tag-evolving-ring.second { inset: 26px; opacity: .7; animation-duration: 2.3s; animation-direction: reverse; }
-.tag-evolving-stage b { position: absolute; left: 50%; bottom: 30px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #ffd866;
-  transform: translateX(calc((var(--i) - 2.5) * 24px)); animation: tag-evolve-spark 1.2s ease-out infinite; animation-delay: calc(var(--i) * -.2s); }
-.tag-evolving-stage b:nth-child(odd) { background: #b9a3f0; }
-.tag-evolving-stage .tag-evolving-art { position: relative; width: 132px; height: 132px; animation: tag-evolve-pulse .8s ease-in-out infinite alternate; }
-.tag-evolving-chip { font-size: 20px; animation: tag-evolve-shake .5s ease-in-out infinite; }
-.result-dialog .tag-evolve-result-art { flex: none; width: 150px; height: 150px; }
-.tag-evolve-cost { margin: 0; font-size: 12px; font-weight: 700; color: #ada4b3; }
-.tag-evolve-sheet .tag-draw-actions .primary-button { flex: 1.6; white-space: nowrap; }
-.tag-evolve-result .tag-draw-card { padding: 16px 22px; }
-.tag-evolve-result.won h2 { color: #6a4fb8; }
-.tag-evolve-result.lost h2 { color: #7c7383; }
-@keyframes tag-evolve-spin { to { transform: rotate(360deg); } }
-@keyframes tag-evolve-spark { 0% { translate: 0 0; opacity: 0; scale: .6; } 25% { opacity: 1; } 100% { translate: 0 -120px; opacity: 0; scale: 1.2; } }
-@keyframes tag-evolve-pulse { from { scale: .94; filter: brightness(1); } to { scale: 1.06; filter: brightness(1.12); } }
-@keyframes tag-evolve-shake { 0%, 100% { rotate: -3deg; } 50% { rotate: 3deg; } }
-@media (prefers-reduced-motion: reduce) {
-  .tag-evolving-ring, .tag-evolving-stage b, .tag-evolving-art, .tag-evolving-chip { animation: none; }
-}

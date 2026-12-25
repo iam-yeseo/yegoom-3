@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { MAX_TICKET_BATCH } from "../../shared/balance";
 import { openSheet } from "../motion";
 
@@ -20,23 +19,16 @@ export function useTicketQuantity(tickets: number, pending: { quantity?: number 
   return { quantity, controls, reset: () => setCount(1) };
 }
 
-/** The use/buy button of a shop item, pinned to the bottom of the viewport so
- * it stays in reach however far the page is scrolled. It is rendered outside
- * the screen container: a screen transition transforms that container, and a
- * transformed ancestor would un-pin a fixed child. */
-export function BuyBar({ children, label, controls }: { children: ReactNode; label: string; controls?: ReactNode }) {
-  return createPortal(<div className="shop-buy-bar" role="group" aria-label={label}>
-    {controls}
-    <div className="shop-purchase-actions">{children}</div>
-  </div>, document.body);
-}
-
 /** A centered result modal (draw numbers, scratch result, evolution result). */
 export function ResultDialog({ label, className = "", onClose, children }: { label: string; className?: string; onClose: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => openSheet(dialog.current!), []);
+  const openedAt = useRef(0);
+  useEffect(() => { openedAt.current = performance.now(); return openSheet(dialog.current!); }, []);
   return <dialog ref={dialog} className={`launch-dialog result-dialog ${className}`} aria-label={label}
-    onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+    onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => {
+      // A finger still scratching when the result appears must not close it unread.
+      if (event.target === event.currentTarget && performance.now() - openedAt.current > 500) onClose();
+    }}>
     {children}
   </dialog>;
 }

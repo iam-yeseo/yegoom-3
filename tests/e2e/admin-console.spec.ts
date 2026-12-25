@@ -97,7 +97,7 @@ async function capture(page: Page, mode: 'authenticated' | 'preview', state: str
     const height = await page.evaluate(() => document.documentElement.scrollHeight);
     await page.setViewportSize({ width, height });
   }
-  if (state === 'off-home') await page.locator('.game-row').filter({ hasText: '퇴근시간' }).evaluate(row => row.scrollIntoView({ block: 'center' }));
+  if (state === 'off-home') await page.locator('.home-tile').filter({ hasText: '퇴근시간' }).evaluate(row => row.scrollIntoView({ block: 'center' }));
   else if (state === 'claw-settings') await page.getByRole('region', { name: '캐릭터 뽑기 운영 설정' }).scrollIntoViewIfNeeded();
   else await page.evaluate(() => scrollTo(0, 0));
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -147,12 +147,12 @@ async function showOffHome(page: Page, form: Locator, prefix: string, mode: 'aut
   await form.getByRole('button', { name: '퇴근시간 설정 저장', exact: true }).click();
   await expect(form.locator('.admin-form-success')).toContainText('오늘 판에 적용');
   await page.getByRole('navigation', { name: '주요 메뉴' }).getByRole('button', { name: '홈', exact: true }).click();
-  const row = page.locator('.game-row').filter({ hasText: '퇴근시간' });
-  await expect(row).toContainText('오늘은 쉬어요');
+  const row = page.locator('.home-tile').filter({ hasText: '퇴근시간' });
+  await expect(row).toContainText('쉬는 중');
   await capture(page, mode, 'off-home', width, info);
   await row.click();
   await expect(page.getByRole('heading', { name: '오늘은 이 게임을 쉬어요', exact: true })).toBeVisible();
-  await expect(page.locator('.prediction-input, .game-actions, .prediction-history')).toHaveCount(0);
+  await expect(page.locator('.prediction-input, .bottom-bar, .prediction-history')).toHaveCount(0);
   await navigate(page, `${prefix}/games`);
   await expect(page.getByRole('region', { name: '퇴근시간 운영 설정', exact: true })).toContainText('오늘은 쉬어요');
 }
@@ -165,7 +165,7 @@ async function setRange(page: Page, name: string, value: number) {
 }
 async function editClaw(page: Page, mode: 'authenticated' | 'preview', widths: number[], info: TestInfo) {
   const card = await openCard(page, '캐릭터 뽑기');
-  await expect(card).toContainText('플레이어마다 넣은 코인을 세어, 정한 횟수째 판에 강집게(100%)가 나와요.');
+  await expect(card).toContainText('플레이어마다 뽑은 횟수를 세어, 정한 횟수째 판에 강집게(100%)가 나와요.');
   await setRange(page, '강집게 주기', 7);
   await setRange(page, '약집게 들어 올리는 힘', 55);
   await setRange(page, '약집게 옮기는 힘', 65);
@@ -177,7 +177,7 @@ async function editClaw(page: Page, mode: 'authenticated' | 'preview', widths: n
 async function playAdmin(page: Page, mode: 'authenticated' | 'preview', widths: number[], info: TestInfo) {
   await page.getByRole('button', { name: '운영자 기계 플레이', exact: true }).click();
   await expect(page.getByRole('region', { name: '운영자 테스트', exact: true })).toContainText('무제한');
-  await expect(page.getByRole('button', { name: /코인 .* 사기/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /회 사기/ })).toHaveCount(0);
   await page.getByRole('checkbox', { name: '이번 판 강집게로', exact: true }).check();
   await page.getByRole('button', { name: '테스트 시작', exact: true }).click();
   await expect(page.locator('.claw-cabinet')).toHaveAttribute('data-state', 'ready');
@@ -354,9 +354,9 @@ test('a real administrator switches a game off at once: players see it resting a
   const context = await browser.newContext({ reducedMotion: 'reduce' });
   try {
     const player = await context.newPage(); await login(player, 'min');
+    await navigate(player, '/games');
     const row = player.locator('.game-row').filter({ hasText: '빙고' });
     await expect(row).toContainText('쉬는 중');
-    await expect(row).toContainText('잠시 쉬는 중이에요');
     await row.click();
     await expect(player.getByRole('heading', { name: '잠시 쉬어 가는 중이에요', exact: true })).toBeVisible();
     await expect(player.locator('.bingo-page, .bingo')).toHaveCount(0);
@@ -368,7 +368,7 @@ test('a real administrator switches a game off at once: players see it resting a
     await toggle.click();
     await expect(toggle).toBeChecked();
     await expect(summary).not.toContainText('쉬는 중');
-    await navigate(player, '/'); await player.reload();
+    await navigate(player, '/games'); await player.reload();
     await expect(player.locator('.game-row').filter({ hasText: '빙고' })).not.toContainText('쉬는 중');
     expect((await snapshot(player)).gamesOff).toEqual([]);
   } finally { await context.close(); }
@@ -397,7 +397,7 @@ test('a game switched off under an open screen keeps that screen until the next 
     await expect(closed).toHaveCount(0);
     // The next play is refused, and the closed sign takes over.
     await opener.getByRole('textbox').first().fill('분식집 메뉴');
-    await opener.getByRole('button', { name: /^AI로 단어 \d+개 만들기$/ }).click();
+    await player.getByRole('button', { name: /^AI로 단어 \d+개 만들기$/ }).click();
     await expect(closed).toBeVisible();
     await expect(player.locator('.bingo-page')).toHaveCount(0);
     // Leaving and coming back while it is still off shows the sign at once.
@@ -486,13 +486,12 @@ test('operating controls persist in the game and shop tabs, with scheduling, val
     await kuji.getByLabel('A등급 점수').fill('18');
     await kuji.getByLabel('마지막 한 장 추가 골드').fill('550');
     await save(kuji, '쿠지 보상 저장');
-    for (const name of ['자유투 익스트림', '컬링', '승부차기', '캐릭터 뽑기', '초속 0cm', '붕어빵 타이쿤']) {
+    for (const name of ['자유투 익스트림', '컬링', '승부차기', '초속 0cm', '붕어빵 타이쿤']) {
       const game = await openCard(page, name);
-      const coin = name === '캐릭터 뽑기';
-      await game.getByLabel(coin ? '첫 코인 충전' : '첫 도전 시각').selectOption('9');
-      await game.getByLabel(coin ? '충전 간격' : '도전 간격').selectOption('5');
+      await game.getByLabel('첫 도전 시각').selectOption('9');
+      await game.getByLabel('도전 간격').selectOption('5');
       await expect(game.locator('.operation-hours span')).toHaveText(['09시', '14시', '19시']);
-      await save(game, coin ? '코인 충전 시간 저장' : '도전 시간 저장');
+      await save(game, '도전 시간 저장');
       await expect(game.locator('.admin-card-toggle')).toContainText('09시부터 5시간마다');
     }
     await navigate(page, '/shop');
@@ -509,7 +508,7 @@ test('operating controls persist in the game and shop tabs, with scheduling, val
     expect(state.operations.kuji.current.grades[0].score).toBe(18);
     expect(state.operations.kuji.current.lastOneGold).toBe(550);
     expect(state.operations.dailyFree.scheduled).toMatchObject({ lotto: 5, slot: 0 });
-    for (const key of ['freethrow', 'curling', 'penalty', 'claw', 'subway', 'bungeo'] as const) {
+    for (const key of ['freethrow', 'curling', 'penalty', 'subway', 'bungeo'] as const) {
       expect(state.operations[key].current).toEqual(original.operations[key].current);
       expect(state.operations[key].scheduled).toEqual({ startHour: 9, intervalHours: 5 });
     }

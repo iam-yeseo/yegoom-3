@@ -4,6 +4,17 @@ import { releaseClock, ServerClock, startClockServers } from './clock-servers';
 test.use({ serviceWorkers: 'block' });
 const cell = (page: Page, label: string) => page.locator('.yacht-cell').filter({ hasText: label });
 const confirm = (page: Page) => page.locator('.yacht-confirm .primary-button');
+/** The dice and the main button share the screen, and the pinned bar never hides the end of the card. */
+async function expectPlayable(page: Page) {
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(page.locator('.yacht-die').first()).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('.yacht-die').last()).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('.yacht-roll')).toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const last = (await page.locator('.page-body > :last-child').boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual((await page.locator('body > .bottom-bar').boundingBox())!.y);
+  await page.evaluate(() => window.scrollTo(0, 0));
+}
 const adminRow = (page: Page) => page.getByRole('region', { name: '야추다이스 운영 설정', exact: true });
 const gameRow = (page: Page) => page.locator('.game-row', { hasText: '야추다이스' });
 
@@ -41,7 +52,7 @@ test('the administrator preview can pause Yacht locally and inspect it from the 
   await setAvailability(page, false);
   await expect(adminRow(page)).toContainText('잠시 쉬는 중이에요');
   await page.getByRole('navigation', { name: '주요 메뉴' }).getByRole('button', { name: '홈', exact: true }).click();
-  await expect(gameRow(page)).toContainText('잠시 쉬는 중이에요');
+  await expect(page.locator('.home-tile', { hasText: '야추다이스' })).toContainText('쉬는 중');
   await page.goto('/#/preview/games');
   await adminRow(page).locator('.admin-row-open').click();
   await expectPaused(page);
@@ -92,13 +103,14 @@ test('the games tab switch freezes a held roll, keeps the table readable and res
     await adminRow(admin).evaluate(row => row.scrollIntoView({ block: 'center' }));
     await capture(admin, info, 'yacht-admin-off');
     await expectPaused(player);
-    await expect(player.locator('.yacht-card')).toBeInViewport({ ratio: 1 });
+    await expect(player.locator('.yacht-note')).toContainText('다시 열리면 이 차례부터 이어가고');
+    await expect(player.locator('.yacht-tray')).toBeInViewport({ ratio: 1 });
     await capture(player, info, 'yacht-paused');
 
     // A new visitor also gets the frozen scorecard, not a generic closed screen.
     await Promise.all(clocks.map(clock => clock.moveTo(2)));
     await friend.goto(origin + '/#/games');
-    await expect(gameRow(friend)).toContainText('잠시 쉬는 중이에요');
+    await expect(gameRow(friend)).toContainText('쉬는 중');
     await expect(friend.getByRole('switch', { name: '야추다이스 운영' })).toHaveCount(0);
     await gameRow(friend).click();
     await expectPaused(friend);
@@ -115,7 +127,7 @@ test('the games tab switch freezes a held roll, keeps the table readable and res
     await capture(admin, info, 'yacht-admin');
     // The 15 minutes paused cannot give another player an immediate takeover.
     await expect(friend.locator('.yacht-wait')).toContainText('10:00', { timeout: 12_000 });
-    await expect(roll).toContainText('2회 남음', { timeout: 12_000 });
+    await expect(roll).toContainText('2번 남음', { timeout: 12_000 });
     await expect(die).toHaveAttribute('aria-label', held!);
     await expect(die).toHaveAttribute('aria-pressed', 'true');
     await expect(cell(player, '초이스')).toBeEnabled();
@@ -126,7 +138,7 @@ test('the games tab switch freezes a held roll, keeps the table readable and res
   }
 });
 
-test('preview keeps the scorecard on screen through holds, a proxy turn and the final standings', async ({ page }) => {
+test('preview keeps the dice and the main button on screen through holds, a proxy turn and the final standings', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.clock.install();
   await page.goto('/#/preview/games');
@@ -139,13 +151,12 @@ test('preview keeps the scorecard on screen through holds, a proxy turn and the 
   const held = await dice.first().getAttribute('aria-label');
   await roll.click();
   await expect(dice.first()).toHaveAttribute('aria-label', held!);
-  await expect(roll).toContainText('1회 남음');
+  await expect(roll).toContainText('1번 남음');
   await expect(page.locator('.yacht-cell')).toHaveCount(12);
   await page.evaluate(() => document.fonts.ready);
   for (const [width, height] of [[320, 568], [360, 740], [375, 667], [390, 844], [560, 900], [1280, 720]]) {
     await page.setViewportSize({ width, height });
-    await expect(page.locator('.yacht-card')).toBeInViewport({ ratio: 1 });
-    await expect(roll).toBeInViewport({ ratio: 1 });
+    await expectPlayable(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
   await page.setViewportSize({ width: 390, height: 844 });
@@ -159,7 +170,7 @@ test('preview keeps the scorecard on screen through holds, a proxy turn and the 
   await page.getByRole('button', { name: 'min님 대신 플레이' }).click();
   await expect(page.locator('.yacht-card h2')).toHaveText('min님의 족보');
   await roll.click();
-  await page.locator('.yacht-cell.is-open').first().click();
+  await page.locator('.yacht-cell.is-open').filter({ hasText: '+0' }).first().click();
   await expect(confirm(page)).toContainText(' 0점 기록');
   await confirm(page).click();
   await page.clock.fastForward(5000);
@@ -178,6 +189,64 @@ test('preview keeps the scorecard on screen through holds, a proxy turn and the 
   await expect(page.locator('.yacht-cell.is-filled')).toHaveCount(12);
   await page.getByText('새 판 시작하기').click();
   await expect(page.locator('.yacht-cell.is-filled')).toHaveCount(0);
+});
+
+test('a written 0 and a 0 still to take are told apart, and the picked cell stays marked and in view', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.clock.install();
+  await page.route('**/api/**', route => route.abort());
+  await page.goto('/#/preview/play/yacht');
+  await page.getByText('게임 시작하기').click();
+  const roll = page.locator('.yacht-roll'), zeros = page.locator('.yacht-cell.is-open').filter({ hasText: '+0' });
+  const named = (name: string) => page.locator('.yacht-cell').filter({ has: page.locator('strong', { hasText: new RegExp(`^${name}$`) }) });
+  await roll.click();
+  const written = named(await zeros.first().locator('strong').innerText());
+  await written.click();
+  await confirm(page).click();
+  // The first friend is away in the first round.
+  await page.getByRole('button', { name: 'min님 대신 플레이' }).click();
+  await roll.click();
+  await page.locator('.yacht-cell:enabled').first().click();
+  await confirm(page).click();
+  await page.clock.fastForward(5000);
+
+  await roll.click();
+  const taken = named(await zeros.last().locator('strong').innerText());
+  await expect(written).toHaveClass(/is-filled/);
+  await expect(written).toBeDisabled();
+  await expect(written.locator('.yacht-points')).toHaveText('0');
+  await expect(written).toHaveAccessibleName(/기록 0점$/);
+  await expect(taken).toHaveAccessibleName(/예상 0점$/);
+  await taken.click();
+  await expect(page.locator('.yacht-cell[aria-pressed="true"]')).toHaveCount(1);
+  await expect(taken).toHaveAttribute('aria-pressed', 'true');
+  await expect(taken.locator('.yacht-points')).toHaveText('+0');
+  // The bar has grown over the lowest cells: the page has moved them 8px clear of it.
+  await expect.poll(async () => {
+    const [cell, bar] = [(await taken.boundingBox())!, (await page.locator('body > .bottom-bar').boundingBox())!];
+    return bar.y - (cell.y + cell.height);
+  }).toBeGreaterThanOrEqual(8);
+  // Neither the mouse nor the keyboard's own line takes the mark away.
+  const mark = 'rgb(181, 67, 47) 0px 0px 0px 2.5px inset';
+  await expect(taken).toHaveCSS('box-shadow', mark);
+  await page.mouse.move(2, 2);
+  await expect(taken).toHaveCSS('box-shadow', mark);
+  await page.getByRole('button', { name: '취소', exact: true }).press('Enter');
+  await expect(confirm(page)).toHaveCount(0);
+  await expect(taken).toBeFocused();
+  // Browsers put the parts of the shorthand in different orders.
+  await expect(taken).toHaveCSS('outline-width', '3px');
+  await expect(taken).toHaveCSS('outline-style', 'solid');
+  await expect(taken).toHaveCSS('outline-color', 'rgb(117, 86, 196)');
+  await expect(taken).not.toHaveCSS('box-shadow', mark);
+  await taken.press('Enter');
+  await expect(taken).toHaveCSS('box-shadow', mark);
+  await expect(confirm(page)).toContainText(' 0점 기록');
+  await confirm(page).click();
+  await page.clock.fastForward(5000);
+  await expect(taken).toHaveAccessibleName(/기록 0점$/);
+  await expect(page.locator('.yacht-cell.is-filled')).toHaveCount(2);
 });
 
 test('two signed-in players share a held roll, transfer control at ten minutes and record on the original card', async ({ browser }) => {
@@ -215,18 +284,25 @@ test('two signed-in players share a held roll, transfer control at ten minutes a
     await friend.clock.setFixedTime(new Date(times[1]!));
     await friend.goto(`${servers.origins[1]}/#/play/yacht`);
     await friend.getByRole('button', { name: 'min님 대신 플레이' }).click();
-    await expect(friend.locator('.yacht-roll')).toContainText('2회 남음');
+    await expect(friend.locator('.yacht-roll')).toContainText('2번 남음');
     await expect(friend.locator('.yacht-die[aria-pressed="true"]')).toHaveCount(2);
     await friend.locator('.yacht-roll').click();
     await expect(friend.locator('.yacht-die').first()).toHaveAttribute('aria-label', (await held.getAttribute('aria-label'))!);
     await cell(friend, '초이스').click();
-    const points = await cell(friend, '초이스').locator('b').innerText();
+    // The cell offers the score as "+21". Once it is written down it is 21.
+    const offered = cell(friend, '초이스').locator('b');
+    await expect(offered).toHaveText(/^\+\d+$/);
+    const points = (await offered.innerText()).slice(1);
     await confirm(friend).click();
     await expect(friend.locator('.yacht-last')).toContainText(`min님 대신 · 초이스 ${points}점`);
     await owner.reload();
     await owner.getByRole('button', { name: /min .*족보 보기/ }).click();
     await expect(cell(owner, '초이스')).toContainText('yeseo님이 기록');
     await expect(cell(owner, '초이스')).toHaveAttribute('aria-label', new RegExp(`기록 ${points}점$`));
+    await expect(cell(owner, '초이스').locator('b')).toHaveText(points);
+    // The total beside the title and the one over the player's name have it too.
+    await expect(owner.locator('.yacht-card .tab-card-head')).toContainText(`모두 ${points}점`);
+    await expect(owner.getByRole('button', { name: new RegExp(`min .*${points}점 .*족보 보기`) })).toBeVisible();
     await owner.getByRole('button', { name: /yeseo .*족보 보기/ }).click();
     await expect(cell(owner, '초이스')).toHaveAttribute('aria-label', /빈칸/);
   } finally {

@@ -1,0 +1,45 @@
+/* 알림 화면: 알림과 공지 (시안, 2026-12-24) */
+.notification-panel { display: flex; flex-direction: column; gap: 12px; }
+.notification-day { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 14px 4px 12px; }
+.notification-day h2 { font-size: 16px; font-weight: 800; line-height: 20px; }
+.notification-day button { position: relative; background: none; color: var(--muted); font-size: 13px; }
+.notification-day button::after { content: ""; position: absolute; inset: 50% -8px auto; height: 44px; translate: 0 -50%; }
+.notification-list { padding: 8px 16px; }
+.notification-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 66px; padding: 12px 0; border-radius: 0; background: none; color: inherit; text-align: left; }
+.notification-row + .notification-row { border-top: 1px solid #f3eee8; }
+.notification-icon { position: relative; display: flex; flex: none; align-items: center; justify-content: center; width: 40px; height: 40px; overflow: hidden; border-radius: 50%; }
+.notification-icon.tile { background: #f3eee8; }
+.notification-icon.stock { background: #e3f6ee; }
+.notification-icon.stock svg { width: 22px; height: 17px; }
+.notification-text { display: flex; flex: 1; flex-direction: column; gap: 5px; min-width: 0; word-break: keep-all; }
+.notification-text strong { font-size: 14px; font-weight: 800; line-height: 1.4; }
+.notification-text small { color: var(--muted); font-size: 13px; line-height: 1.4; }
+.notification-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #f47c66; }
+.segmented-badge { margin-left: 5px; }
+
+/* 공지 */
+.notice-post { overflow: hidden; }
+.notice-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 15px 0; background: none; color: inherit; text-align: left; word-break: keep-all; }
+.notice-head > svg { flex: none; color: var(--muted); transition: transform var(--dur-m) var(--ease-out); }
+.notice-post.open .notice-head > svg { transform: rotate(90deg); }
+.notice-line { display: flex; flex: 1; flex-direction: column; gap: 6px; min-width: 0; }
+.notice-meta { display: flex; align-items: center; gap: 7px; min-height: 24px; color: var(--muted); font-size: 13px; }
+.notice-new { font-style: normal; }
+.notice-head strong { font-size: 14px; font-weight: 800; line-height: 1.5; }
+.notice-summary { color: var(--muted); font-size: 14px; line-height: 1.5; }
+.notice-list { padding: 6px 18px 18px; }
+.notice-list .notice-post + .notice-post { border-top: 1px solid #f3eee8; }
+.notice-list .home-expand { margin-top: 8px; }
+.notice-body { padding: 0 0 20px; }
+.notice-body ul { display: grid; gap: 14px; margin: 0; padding: 14px 0 0; border-top: 1px solid #f3eee8; list-style: none; }
+.notice-body li strong { display: block; font-size: 14px; font-weight: 800; line-height: 1.5; }
+.notice-body li p { margin-top: 4px; color: var(--muted); font-size: 13px; line-height: 1.65; word-break: keep-all; }
+.notice-post.top .notice-head { position: relative; flex-direction: column; align-items: stretch; gap: 0; padding: 0; }
+.notice-post.top .notice-line { padding: 18px 44px 20px 18px; }
+.notice-post.top .notice-head > svg { position: absolute; right: 18px; bottom: 24px; }
+.notice-post.top .notice-head strong { font-size: 16px; line-height: 1.4; }
+.notice-post.top .notice-body { padding: 0 18px 20px; }
+.notice-picture { display: block; width: 100%; height: 150px; object-fit: cover; }
+.notice-picture.characters { display: flex; align-items: flex-end; justify-content: center; gap: 18px; padding: 0 20px; background: linear-gradient(180deg, #e8dffc, #fff4e4); }
+.notice-picture.characters .character { width: 84px; height: 84px; margin-bottom: 14px; object-fit: contain; }
+.notice-picture.characters .character:nth-child(2) { width: 112px; height: 112px; }

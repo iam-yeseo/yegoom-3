@@ -1,57 +1,52 @@
 /* 예굼탐정단. Everything here is scoped to .mystery-*; shared styles are untouched. */
 
 /* ── Lobby and ending (ordinary pages in the app column) ── */
-.mystery-page { padding-bottom: 28px; }
-.mystery-page > .card, .mystery-season-block > .card { margin: 0 16px 12px; padding: 18px; }
-.mystery-season-block + .mystery-season-block { margin-top: 24px; }
+.mystery-season { display: grid; gap: 5px; padding: 6px 4px 0; }
+.mystery-season h2 { font-size: 20px; font-weight: 800; line-height: 28px; letter-spacing: -.4px; }
+.mystery-season p { color: var(--muted); font-size: 14px; line-height: 20px; word-break: keep-all; }
 /* Both pictures are 16:9; the box keeps that shape while one loads. */
-.mystery-cover, .mystery-ending-art { margin: -4px -4px 14px; border-radius: 20px; overflow: hidden; background: #4a3527; aspect-ratio: 16 / 9; }
-.mystery-ending-art { background: #f6e7cb; }
 .mystery-cover-image, .mystery-ending-image { display: block; width: 100%; height: 100%; object-fit: cover; }
-.mystery-lobby-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.mystery-lobby-head h2 { flex-basis: 100%; margin-top: 6px; font-size: 22px; font-weight: 800; line-height: 1.35; }
-.mystery-lobby-head p { flex-basis: 100%; font-size: 14px; line-height: 1.6; color: var(--muted); }
-.mystery-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 14px 0; }
-.mystery-facts.is-four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.mystery-stars { color: #f2a93b; letter-spacing: 1px; }
-.mystery-stars i { font-style: normal; color: #e6dccd; }
-.mystery-facts div { padding: 10px 6px; border-radius: 16px; background: #fbf4e6; text-align: center; }
-.mystery-facts dt { font-size: 12px; color: var(--muted); }
-.mystery-facts dd { margin: 2px 0 0; font-size: 14px; font-weight: 800; }
-.mystery-lobby-note { margin: 0 0 12px; font-size: 13px; line-height: 1.6; color: var(--muted); }
-.mystery-lobby-note.is-warning { margin: 12px 0 0; padding: 10px 12px; border-radius: 14px; background: #fff4cc; color: #94700a; font-weight: 700; }
-.mystery-lobby-actions { display: grid; gap: 8px; }
-.mystery-lobby-note.is-after { margin: 12px 0 0; }
+.mystery-case-line { display: inline-flex; align-items: center; gap: 8px; }
+.mystery-stars { color: #bd7d00; font-size: 13px; letter-spacing: 1px; white-space: nowrap; }
+.mystery-stars i { color: #cdc2b4; font-style: normal; }
+/* The other cases, one line each: picture, name, stars and how it stands. */
+.mystery-cases .person-list { margin: 8px 0 -12px; }
+.mystery-cases li + li { border-top: 1px solid #f3eee8; }
+.mystery-cases .mystery-episode { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 0; background: none; color: inherit; text-align: left; }
+.mystery-episode.is-locked .mystery-episode-cover { opacity: .55; }
+.mystery-episode.is-locked strong { color: var(--muted); }
+.mystery-episode-cover { display: block; flex: none; width: 72px; height: 48px; overflow: hidden; border-radius: 14px; background: #4a3527; }
+.mystery-episode-text { display: flex; flex: 1; flex-direction: column; gap: 5px; min-width: 0; }
+.mystery-episode-text strong { font-size: 14px; font-weight: 800; line-height: 20px; word-break: keep-all; }
+.mystery-episode-text small { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; color: var(--muted); font-size: 13px; line-height: 18px; }
+.mystery-episode > .tab-chip { font-style: normal; }
+/* The lobby of one case, and its ending. */
+.mystery-lobby-note { margin-top: 14px; color: var(--muted); font-size: 13px; line-height: 1.6; word-break: keep-all; }
+.mystery-lobby-note strong { color: var(--text); }
+.mystery-lobby-note.is-warning { padding: 10px 12px; border-radius: 14px; background: #fff4cc; color: #7a5a00; font-weight: 700; }
 .mystery-inline-button { padding: 0; background: none; color: inherit; font: inherit; font-weight: 800; text-decoration: underline; }
-/* Leaderboard: first clears only, fastest first. */
-.mystery-board h2 { margin-bottom: 4px; font-size: var(--fs-card-title); font-weight: 800; }
-.mystery-board-note { margin-bottom: 12px; font-size: 12px; line-height: 1.5; color: var(--muted); }
-.mystery-board ol { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.mystery-board li { display: flex; align-items: center; gap: 10px; }
-.mystery-board-rank { flex-shrink: 0; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #f3eee8; color: var(--muted); font-size: 12px; font-weight: 800; }
-.mystery-board li:first-child .mystery-board-rank { background: #fff4cc; color: #94700a; }
-.mystery-board-name { display: grid; flex: 1; min-width: 0; }
-.mystery-board-name strong { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
-.mystery-board li.is-me .mystery-board-name strong { color: #c9533e; }
-.mystery-board-name small { color: var(--muted); font-size: 11px; line-height: 1.5; font-variant-numeric: tabular-nums; }
-.mystery-board li > b { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.mystery-registered { display: grid; gap: 2px; margin: 0 0 12px; padding: 12px 14px; border-radius: 16px; background: #e3f6ee; color: #2e8c6e; font-size: 13px; line-height: 1.6; }
-.mystery-registered strong { font-size: 15px; font-weight: 800; }
-.mystery-registered.is-replay { background: #f3eee8; color: var(--muted); }
-.mystery-page .form-message { margin-bottom: 12px; }
-.mystery-endings h2, .mystery-ending-records h3 { margin-bottom: 10px; font-size: var(--fs-card-title); font-weight: 800; }
-.mystery-endings ul, .mystery-ending-records ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.mystery-endings li { display: grid; gap: 2px; padding: 12px 14px; border-radius: 16px; background: #f3eee8; color: var(--faint); }
+.mystery-lobby .form-message { margin: 14px 0 0; }
+.mystery-board .person-list { margin: 8px 0 -12px; }
+.mystery-endings ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
+.mystery-endings li { display: grid; gap: 4px; padding: 14px; border-radius: 18px; background: #f3eee8; color: var(--muted); }
 .mystery-endings li.is-done { background: #fff4cc; color: var(--text); }
-.mystery-endings small { font-size: 12px; color: inherit; opacity: .85; }
-.mystery-guide summary { font-size: var(--fs-card-title); font-weight: 800; cursor: pointer; }
-.mystery-guide ol { display: grid; gap: 8px; margin: 12px 0 0; padding-left: 20px; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.mystery-endings strong { font-size: 14px; font-weight: 800; }
+.mystery-endings small { font-size: 13px; line-height: 1.45; word-break: keep-all; }
 .mystery-ending { text-align: center; }
-.mystery-ending h2 { margin: 10px 0 6px; font-size: 22px; font-weight: 800; }
-.mystery-ending-text { font-size: 15px; line-height: 1.7; }
-.mystery-ending-records { margin-bottom: 12px; text-align: left; }
-.mystery-ending-records ul { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
-.mystery-ending-records li { padding: 8px 10px; border-radius: 12px; background: #fbf4e6; font-size: 13px; font-weight: 700; }
+.mystery-ending-art { margin: -20px -18px 16px; overflow: hidden; border-radius: 24px 24px 0 0; background: #f6e7cb; aspect-ratio: 16 / 9; }
+.mystery-ending > h2 { margin: 10px 0 6px; font-size: 20px; font-weight: 800; }
+.mystery-ending > .fact-row { margin: 16px 0 12px; }
+.mystery-ending > .mystery-lobby-note { margin-top: 0; }
+.mystery-ending-text { font-size: 14px; line-height: 1.7; word-break: keep-all; }
+.mystery-registered { display: grid; gap: 4px; margin: 0 0 20px; padding: 14px; border-radius: 18px; background: #e3f6ee; color: #256f55; font-size: 13px; line-height: 1.6; word-break: keep-all; }
+.mystery-registered strong { font-size: 14px; font-weight: 800; }
+.mystery-registered.is-replay { background: #f3eee8; color: var(--muted); }
+.mystery-ending-records { margin-bottom: 16px; text-align: left; }
+.mystery-ending-records h3 { margin-bottom: 12px; font-size: 16px; font-weight: 800; }
+.mystery-ending-records ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.mystery-ending-records li { padding: 10px 12px; border-radius: 14px; background: var(--cream); font-size: 13px; font-weight: 700; word-break: keep-all; }
+.mystery-ending-actions { display: flex; gap: 10px; }
+.mystery-ending-actions > button { flex: 1; min-height: 48px; }
 .launch-dialog.mystery-confirm .text-button { width: 100%; }
 
 /* ── Play view (inside PlayShell) ── */
@@ -89,7 +84,7 @@
 .mystery-scene.is-revealed .mystery-hotspot-label, .mystery-hotspot:focus-visible .mystery-hotspot-label { display: block; }
 .mystery-hotspot-badge {
   position: absolute; right: 4px; bottom: 4px; padding: 2px 8px; border-radius: 999px;
-  background: #2e8c6e; color: #fff; font-size: 11px; font-weight: 800; white-space: nowrap;
+  background: #256f55; color: #fff; font-size: 11px; font-weight: 800; white-space: nowrap;
 }
 
 /* The controls may be taller than a small or zoomed-in screen: they scroll, the stage keeps what is left. */
@@ -114,7 +109,7 @@
 .mystery-tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .mystery-tools button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 4px 2px; }
 .mystery-tools em { padding: 0 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.2); font-style: normal; font-size: 11px; line-height: 1.5; }
-.mystery-tools em.is-new { background: #ef6b5b; color: #fff; }
+.mystery-tools em.is-new { background: #c93f2e; color: #fff; }
 
 /* ── Dialogs (on top of .launch-dialog) ── */
 .launch-dialog.mystery-dialog { width: min(440px, calc(100% - 24px)); max-height: calc(100% - 24px); padding: 28px 18px 18px; text-align: left; user-select: text; -webkit-user-select: text; }
@@ -126,7 +121,7 @@
 .mystery-dialog .text-button { width: 100%; padding: 10px; }
 .launch-dialog.mystery-dialog .mystery-note { padding: 10px 12px; border-radius: 14px; background: #eee8fc; color: #4f3a94; font-weight: 700; }
 .launch-dialog.mystery-dialog .mystery-empty { padding: 18px 0; text-align: center; color: var(--muted); }
-.launch-dialog.mystery-dialog .mystery-locked { padding: 10px 12px; border-radius: 14px; background: #fff4cc; color: #94700a; font-weight: 800; text-align: center; }
+.launch-dialog.mystery-dialog .mystery-locked { padding: 10px 12px; border-radius: 14px; background: #fff4cc; color: #7a5a00; font-weight: 800; text-align: center; }
 .launch-dialog.mystery-dialog .mystery-keypad-note { font-size: 12px; color: var(--muted); text-align: center; }
 .mystery-paper { margin: 0; padding: 14px 16px; border-radius: 6px 16px 16px 6px; border-left: 5px solid #e6cfa3; background: #fff; box-shadow: var(--card-shadow); font-size: 15px; font-weight: 700; line-height: 1.75; }
 .mystery-howto-row { display: inline-flex; flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: 10px; width: 100%; vertical-align: middle; }
@@ -153,8 +148,8 @@
 .mystery-chip-button { min-height: 44px; padding: 0 16px; border-radius: 14px; background: #eee8fc; color: #6a4fb8; font-size: 14px; font-weight: 800; }
 .mystery-gains li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; background: #e3f6ee; }
 .mystery-gains li > span:nth-child(2) { flex: 1; display: grid; min-width: 0; }
-.mystery-gains small { font-size: 12px; color: #2e8c6e; }
-.mystery-gains .mystery-chip-button { background: #fff; color: #2e8c6e; }
+.mystery-gains small { font-size: 12px; color: #256f55; }
+.mystery-gains .mystery-chip-button { background: #fff; color: #256f55; }
 .mystery-gain-doc { flex-shrink: 0; width: 26px; height: 32px; border-radius: 4px; background: linear-gradient(#fff 0 0) 5px 8px / 16px 2px no-repeat, linear-gradient(#fff 0 0) 5px 14px / 16px 2px no-repeat, linear-gradient(#fff 0 0) 5px 20px / 10px 2px no-repeat, #e0b96a; }
 .mystery-item-image { flex-shrink: 0; object-fit: contain; }
 
@@ -165,7 +160,7 @@
 .mystery-keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .mystery-keys button { min-height: 48px; border-radius: 14px; background: #fff; color: var(--text); font-size: 20px; font-weight: 800; box-shadow: var(--card-shadow); }
 .mystery-keys button.is-action { font-size: 14px; background: #f1ece6; color: var(--muted); box-shadow: none; }
-.mystery-keys button.is-submit:not(:disabled) { background: #f47c66; color: #fff; }
+.mystery-keys button.is-submit:not(:disabled) { background: #f47c66; color: var(--on-coral); }
 .mystery-keys button:disabled { opacity: .55; }
 
 .mystery-items { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
@@ -179,7 +174,7 @@
 .mystery-actions { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px; }
 .mystery-records button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 14px; border-radius: 16px; background: #fff; color: var(--text); font-size: 15px; text-align: left; }
 .mystery-records strong { flex: 1; min-width: 0; }
-.mystery-records em { padding: 2px 8px; border-radius: 999px; background: #ffe6df; color: #c9533e; font-style: normal; font-size: 11px; font-weight: 800; white-space: nowrap; }
+.mystery-records em { padding: 2px 8px; border-radius: 999px; background: #ffe6df; color: #b5432f; font-style: normal; font-size: 11px; font-weight: 800; white-space: nowrap; }
 
 .launch-dialog.mystery-dialog .mystery-question { font-size: 15px; font-weight: 800; }
 .mystery-question small { margin-left: 6px; font-size: 12px; color: var(--muted); }
@@ -188,11 +183,11 @@
 .mystery-choice-group button { display: grid; justify-items: center; gap: 6px; min-height: 48px; padding: 10px 6px; border-radius: 16px; background: #fff; color: var(--text); font-size: 14px; font-weight: 800; }
 .mystery-choice-group button[aria-checked="true"] { background: #ffe6df; box-shadow: inset 0 0 0 2px #f47c66; }
 .mystery-choice-group button[aria-disabled="true"] { opacity: .5; }
-.launch-dialog.mystery-dialog .mystery-solved-mark { justify-self: center; padding: 6px 16px; border-radius: 999px; background: #e3f6ee; color: #2e8c6e; font-weight: 800; }
+.launch-dialog.mystery-dialog .mystery-solved-mark { justify-self: center; padding: 6px 16px; border-radius: 999px; background: #e3f6ee; color: #256f55; font-weight: 800; }
 .mystery-locked-list li { padding: 10px 12px; border-radius: 14px; background: #fff; font-size: 14px; line-height: 1.6; }
 .mystery-hints li { display: grid; gap: 8px; justify-items: start; padding: 12px 14px; border-radius: 16px; background: #fff; }
 .mystery-hints h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 800; }
-.mystery-hints h3 em { padding: 2px 8px; border-radius: 999px; background: #e3f6ee; color: #2e8c6e; font-style: normal; font-size: 11px; }
+.mystery-hints h3 em { padding: 2px 8px; border-radius: 999px; background: #e3f6ee; color: #256f55; font-style: normal; font-size: 11px; }
 .launch-dialog.mystery-dialog .mystery-hint-text { display: grid; gap: 2px; }
 .mystery-hint-text small { font-size: 12px; color: var(--muted); }
 
@@ -207,53 +202,27 @@
   .mystery-nav strong { min-width: 0; font-size: 14px; }
   .mystery-nav button { padding: 0 4px; white-space: nowrap; }
   .mystery-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .mystery-actions, .mystery-facts { grid-template-columns: minmax(0, 1fr); }
+  .mystery-actions { grid-template-columns: minmax(0, 1fr); }
   .mystery-keys button { font-size: 17px; }
   .mystery-keys button.is-action { font-size: 12px; }
   .mystery-top { flex-direction: column; align-items: flex-start; gap: 0; }
   .mystery-save { padding: 0 10px; font-size: 12px; }
-  .mystery-board li > b { font-size: 13px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .mystery-hotspot { transition: background-color var(--dur-s) var(--ease-out), box-shadow var(--dur-s) var(--ease-out); }
 }
 
 /* ── Season list ── */
-.mystery-page-message { margin: 0 16px 12px; }
-.mystery-season h2 { margin: 8px 0 4px; font-size: 22px; font-weight: 800; line-height: 1.35; }
-.mystery-season p { font-size: 14px; line-height: 1.6; color: var(--muted); }
-.mystery-episodes { display: grid; gap: 12px; margin: 0 16px 12px; padding: 0; list-style: none; }
-.mystery-episode { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; padding: 12px; color: inherit; text-align: left; }
-.mystery-episode.is-locked { box-shadow: none; background: #f6f1ea; }
-.mystery-episode.is-locked .mystery-episode-cover, .mystery-episode.is-locked strong { opacity: .55; }
-.mystery-episode-cover { display: block; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #4a3527; }
-.mystery-episode-cover .mystery-cover-image { width: 100%; height: 100%; object-fit: cover; }
-.mystery-episode-text { display: grid; gap: 2px; min-width: 0; }
-.mystery-episode-text small { font-size: 12px; color: var(--muted); }
-.mystery-episode-text strong { font-size: 16px; font-weight: 800; line-height: 1.35; }
-.mystery-episode-text > span { font-size: 12px; line-height: 1.5; color: var(--muted); }
-.mystery-episode-state { padding: 4px 10px; border-radius: 999px; font-style: normal; font-size: 12px; font-weight: 800; white-space: nowrap; }
-.mystery-episode-state.is-new { background: #ffe6df; color: #c9533e; }
-.mystery-episode-state.is-playing { background: #eee8fc; color: #6a4fb8; }
-.mystery-episode-state.is-done { background: #e3f6ee; color: #2e8c6e; }
-.mystery-episode-state.is-locked { background: #ece6de; color: var(--muted); }
-.mystery-gallery h2 { margin-bottom: 8px; font-size: var(--fs-card-title); font-weight: 800; }
-.mystery-gallery .mystery-lobby-note { margin: 0; }
 .mystery-photo { display: grid; gap: 10px; justify-items: center; margin-bottom: 10px; padding: 22px 14px; border-radius: 16px; background: #fff4cc; text-align: center; }
-.mystery-photo span { font-size: 12px; line-height: 1.6; color: #94700a; }
+.mystery-photo span { font-size: 12px; line-height: 1.6; color: #7a5a00; }
 .mystery-photo b { padding: 6px 18px; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 2px #e6cfa3; font-size: 16px; font-weight: 800; }
-@media (max-width: 359px) {
-  .mystery-episode { grid-template-columns: 64px minmax(0, 1fr); }
-  .mystery-episode-state { grid-column: 1 / -1; justify-self: start; }
-}
 
 /* ── Ending: the scene, and what leads on ── */
 .mystery-scene-lines { display: grid; gap: 6px; margin: 12px 0; padding: 14px; border-radius: 16px; background: #fbf4e6; text-align: left; font-size: 14px; line-height: 1.7; }
-.mystery-bridge h2 { margin: 8px 0 10px; font-size: var(--fs-card-title); font-weight: 800; }
+.mystery-bridge h2 { margin: 12px 0 10px; font-size: 16px; font-weight: 800; }
 .mystery-bridge p { margin-top: 8px; font-size: 14px; line-height: 1.7; }
 .mystery-bridge.is-finale { text-align: center; background: #fff4cc; }
 .mystery-bridge.is-finale h2 { font-size: 20px; }
-.mystery-ending-actions { margin: 0 16px 12px; }
 
 /* ── Play view: goal line and the new kinds of puzzle ── */
 .mystery-goal { display: flex; gap: 8px; align-items: baseline; margin: 0; font-size: 13px; line-height: 1.5; color: #ffe9a8; }
@@ -275,14 +244,14 @@
 .mystery-order, .mystery-steps { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .mystery-order li { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; border-radius: 14px; background: #fff; }
 .mystery-order strong { flex: 1; min-width: 0; font-size: 14px; }
-.mystery-order-rank { flex-shrink: 0; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #fff4cc; color: #94700a; font-size: 12px; font-weight: 800; }
+.mystery-order-rank { flex-shrink: 0; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #fff4cc; color: #7a5a00; font-size: 12px; font-weight: 800; }
 .mystery-order-rank.is-slot { width: auto; min-width: 24px; padding: 0 8px; border-radius: 12px; white-space: nowrap; }
 .mystery-preview { display: grid; gap: 4px; margin: 0; padding: 10px 12px; border-radius: 14px; border: 2px dashed #d8c8f4; background: #faf7ff; font-size: 13px; line-height: 1.6; }
 .mystery-preview strong { color: #6a4fb8; font-size: 12px; }
 .mystery-order button { flex-shrink: 0; width: 44px; height: 44px; border-radius: 12px; background: #eee8fc; color: #6a4fb8; font-size: 14px; }
 .mystery-order button:disabled { opacity: .35; }
 .mystery-steps li { display: grid; gap: 6px; justify-items: start; padding: 12px 14px; border-radius: 14px; background: #fff; font-size: 14px; line-height: 1.6; }
-.mystery-steps li.is-done { background: #e3f6ee; color: #2e8c6e; }
+.mystery-steps li.is-done { background: #e3f6ee; color: #256f55; }
 .mystery-steps .mystery-chip-button:disabled { opacity: .45; }
 
 /* Listening is always opt-in. Keep the written version beside the control. */
@@ -292,7 +261,7 @@
 .mystery-sample small { color: #745432; font-size: 12px; }
 .mystery-audio { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
 .mystery-audio.is-compact { flex-wrap: nowrap; gap: 4px; }
-.mystery-audio .mystery-chip-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 40px; padding-inline: 10px; white-space: nowrap; font-size: 13px; }
+.mystery-audio .mystery-chip-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding-inline: 10px; white-space: nowrap; font-size: 13px; }
 .mystery-audio .mystery-chip-button[data-on="true"],
 .mystery-choice-group button[aria-pressed="true"] { background: #ffefbd; color: #513324; box-shadow: inset 0 0 0 1px #ecbb55; }
 .mystery-audio .play-icon-button[data-on="false"] { background: #211710; color: #e3cbb9; }
@@ -308,7 +277,7 @@
   .mystery-audio .mystery-chip-button { font-size: 12px; padding-inline: 7px; }
   .mystery-audio .mystery-chip-button svg { width: 16px; }
 }
-.mystery-lobby > .mystery-audio { margin-top: 14px; }
+.mystery-lobby .mystery-audio { margin-top: 16px; }
 .mystery-ending > .mystery-audio { margin-bottom: 14px; }
 .mystery-passes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .mystery-sample > .mystery-listening-time { flex: 1 0 100%; height: 4px; border-radius: 4px; background: #e7d097; overflow: hidden; }

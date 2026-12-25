@@ -79,11 +79,13 @@ export const previewScores: Record<string, number> = {
   siwon: 412,
   yeseo: 340,
   min: 285,
+  soeun: 198,
 };
 export const previewLastWeek = [
   { username: "siwon", score: 512 },
   { username: "yeseo", score: 470 },
   { username: "min", score: 401 },
+  { username: "soeun", score: 268 },
 ];
 export const previewGold = 12480;
 

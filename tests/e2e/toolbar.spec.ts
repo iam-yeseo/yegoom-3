@@ -14,7 +14,8 @@ test('Bingo keeps back, title and gold in place on every frame of scroll and ret
   await page.goto('/#/preview/games');
   await page.locator('.game-row', { hasText: '빙고 플러스' }).click();
   await ready(page);
-  await page.locator('details.bingo-rules', { hasText: '게임 방법' }).evaluate(el => { (el as HTMLDetailsElement).open = true; });
+  // The word field makes the page long enough to scroll.
+  await page.getByRole('button', { name: '단어를 직접 적을래요' }).click();
   const cdp = browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
   for (const width of [320, 430, 580]) {
     const top = cdp && width === 430 ? 60 : 0;
@@ -46,24 +47,45 @@ test('Bingo keeps back, title and gold in place on every frame of scroll and ret
     expect(samples.original).toHaveLength(3);
     expect(samples.frames, width + 'px').toEqual([JSON.stringify(samples.original)]);
   }
+  // Opened from the 게임 tab, so the arrow leads back there.
   await page.getByRole('button', { name: '뒤로 가기' }).click();
-  await expect(page.locator('.room')).toBeVisible();
+  await expect(page).toHaveURL(/#\/preview\/games$/);
+  await expect(page.locator('.game-row', { hasText: '빙고 플러스' })).toBeVisible();
 });
 
-test('the toolbar stays over content past a short hero and respects the desktop column', async ({ page }) => {
+test('the tab header stays over content and respects the desktop column', async ({ page }) => {
   await page.goto('/#/preview/profile');
-  await ready(page);
-  const bar = page.locator('.game-toolbar');
+  await expect(page.locator('.tab-header h1')).toHaveText('내 정보');
+  await page.evaluate(() => document.fonts.ready);
+  const bar = page.locator('.tab-header');
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 550 });
     await page.evaluate(() => window.scrollTo(0, 460));
     await expect(bar).toHaveClass(/is-stuck/);
-    expect((await page.locator('.profile-hero').boundingBox())!.y).toBeLessThan(-300);
+    expect((await page.locator('.profile-summary').boundingBox())!.y).toBeLessThan(-300);
     const box = (await bar.boundingBox())!, shell = (await page.locator('.app-shell').boundingBox())!;
     expect([box.x, box.width, box.y]).toEqual([shell.x, shell.width, 0]);
-    await expect(bar).toHaveCSS('background-color', await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--top-color').trim()));
+    await expect(bar).toHaveCSS('background-color', 'rgb(255, 249, 238)');
     await page.evaluate(() => window.scrollTo(0, 0));
     await expect(bar).not.toHaveClass(/is-stuck/);
     expect((await bar.boundingBox())!.y).toBe((await page.locator('.app-shell').boundingBox())!.y);
   }
+});
+
+test('a screen shorter than the phone does not scroll by the room of the home indicator', async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 34 } });
+  for (const path of ['attendance', 'shop/slot', 'play/freethrow', 'play/catchmind/gallery']) {
+    await page.goto(`/#/preview/${path}`);
+    await expect(page.locator('.game-toolbar h1')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight), path).toBe(0);
+  }
+  // Every start button stands at the same height over it, the escape room's too.
+  const button = () => page.locator('.bottom-bar-actions').evaluate(node => innerHeight - node.getBoundingClientRect().bottom);
+  await page.goto('/#/preview/play/freethrow');
+  await expect.poll(button).toBe(34);
+  await page.goto('/#/preview/play/escape');
+  await expect(page.locator('.eg-front .bottom-bar-actions')).toBeVisible();
+  await expect.poll(button).toBe(34);
 });

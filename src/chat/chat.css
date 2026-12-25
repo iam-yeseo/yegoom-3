@@ -1,0 +1,200 @@
+/* 수다방: the room fills the screen and only the conversation scrolls. The page
+   itself is never longer than the screen: the shell keeps no room of its own for
+   the home indicator (the field does), and a banner above takes from the room. */
+.app-shell:has(.chat) { display: flex; flex-direction: column; height: 100dvh; padding-bottom: 0; }
+.app-shell:has(.chat) > .screen { flex: 1; min-height: 0; }
+@media (min-width: 600px) {
+  .app-shell:has(.chat) { height: calc(100dvh - 64px); }
+}
+.chat {
+  --sky: #d6e7f4;
+  position: relative;
+  /* While an iPhone's keyboard is open, only the part above it (Chat.tsx). */
+  top: var(--chat-top, 0);
+  display: flex;
+  flex-direction: column;
+  height: var(--chat-height, 100%);
+  background: var(--sky);
+}
+/* A drag there would take the page along, not the conversation. */
+.chat .game-toolbar, .chat-input, .chat-write textarea { touch-action: pinch-zoom; }
+.chat-write textarea[data-long] { touch-action: pan-y pinch-zoom; overscroll-behavior: contain; }
+.chat .game-toolbar-slot { flex: none; height: calc(var(--bar-top) + 50px); }
+.chat .game-toolbar { position: absolute; }
+.chat-list {
+  flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain;
+  /* The screen itself keeps the place (Chat.tsx). */
+  overflow-anchor: none;
+}
+.chat-log { display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; min-height: 100%; padding: 8px 14px 14px 12px; }
+.chat-day-group { display: flex; flex-direction: column; gap: 14px; }
+.chat-day { display: flex; justify-content: center; }
+.chat-day span { padding: 5px 12px; border-radius: 13px; background: #fff; color: var(--muted); font-size: 12px; line-height: 16px; }
+.chat-group { display: flex; gap: 12px; }
+.chat-group > .avatar { flex: none; transition: opacity var(--dur-s) var(--ease-out); }
+/* The bubble is pulled over it. */
+.chat-group:has(.chat-line[data-pulling]) > .avatar { opacity: 0; }
+.chat-lines { display: flex; flex: 1; flex-direction: column; gap: 5px; min-width: 0; }
+.chat-name { color: var(--muted); font-size: 13px; line-height: 19px; }
+.chat-line { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; touch-action: pan-y pinch-zoom; }
+/* Pulled to the left to answer (lively.ts): the arrow comes up behind it. */
+.chat-line > :is(.chat-row, .chat-reactions) { translate: var(--pulled, 0) 0; transition: translate var(--dur-m) var(--ease-out); }
+.chat-line[data-pulling] > :is(.chat-row, .chat-reactions) { transition: none; }
+.chat-pull {
+  position: absolute; right: 0; top: 50%; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin-top: -16px;
+  border-radius: 50%; background: #fff; color: var(--muted); pointer-events: none;
+  opacity: var(--pull, 0); scale: calc(.4 + .6 * var(--pull, 0)); transition: opacity var(--dur-s) var(--ease-out), background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out);
+}
+.chat-line[data-armed] > .chat-pull { scale: 1.12; background: var(--coral, #f47c65); color: #fff; transition: scale var(--dur-s) var(--ease-spring), background-color var(--dur-press) var(--ease-out); }
+.chat-row { display: flex; align-items: flex-end; gap: 6px; max-width: 100%; }
+/* As much room on the left as the others' pictures take. */
+.chat-group.mine { padding-left: 40px; }
+.mine .chat-line { align-items: flex-end; }
+.mine .chat-row { flex-direction: row-reverse; }
+
+.chat-bubble {
+  position: relative; display: flex; flex-direction: column; gap: 7px; min-width: 0; max-width: 360px;
+  padding: 9px 13px; border-radius: 18px; background: #fff; color: var(--text);
+  font-size: 15px; line-height: 1.5; text-align: left;
+  /* Grows out of its tail, and gives way under a finger that stays on it. */
+  transform-origin: 0 12px; transition: scale var(--dur-s) var(--ease-spring), box-shadow var(--dur-s) var(--ease-out);
+}
+.mine .chat-bubble { transform-origin: 100% 12px; }
+.chat-bubble[data-held] { scale: .95; transition: scale 340ms ease-out 40ms; }
+/* The message an answer was about. */
+.chat-bubble[data-found] { box-shadow: 0 0 0 3px #ff9f6b; }
+.chat-bubble.mine { background: #ffe07a; }
+.chat-bubble.failed { opacity: .6; }
+.chat-tail { position: absolute; top: 7px; left: -7px; color: #fff; }
+.mine > .chat-tail { left: auto; right: -7px; color: #ffe07a; }
+.chat-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-text a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.chat-quote { display: flex; flex-direction: column; gap: 2px; max-width: 100%; padding: 0 0 7px; background: none; text-align: left; font-weight: inherit; border-radius: 0; border-bottom: 1px solid rgba(58, 51, 64, .14); color: var(--muted); font-size: 12px; line-height: 16px; }
+/* A touch lands from the top of the bubble on: two small lines alone are under 44px. */
+.chat-quote { position: relative; }
+.chat-quote::after { position: absolute; inset: -9px -13px 0; content: ""; }
+.mine > .chat-quote { color: #61586a; }
+.chat-quote b { color: var(--text); }
+.chat-quote > span, .chat-replying span > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-photo { flex: none; padding: 0; overflow: hidden; max-width: 100%; }
+.chat-photo img { width: 100%; height: 100%; object-fit: cover; }
+/* The shade is lifted from the top as the photo goes out. */
+.chat-photo.sending::after { content: ""; position: absolute; inset: 0; background: rgba(58, 51, 64, .42); clip-path: inset(calc(var(--sent, 0) * 100%) 0 0); transition: clip-path var(--dur-m) linear; }
+.chat-progress { position: absolute; z-index: 1; top: 50%; left: 50%; translate: -50% -50%; padding: 6px 14px; border-radius: 15px; background: #fff; font-size: 12px; font-weight: 800; line-height: 16px; white-space: nowrap; }
+.chat-gone { flex-direction: row; align-items: center; gap: 8px; padding: 12px 16px 12px 14px; color: var(--muted); font-size: 13px; line-height: 20px; }
+.chat-time { flex: none; color: var(--muted); font-size: 12px; line-height: 16px; white-space: nowrap; }
+.chat-again { flex: none; align-self: center; min-height: 44px; padding: 0 14px; border-radius: 22px; background: #fff; color: #b5432f; font-size: 12px; font-weight: 800; }
+
+.chat-reactions { display: flex; flex-wrap: wrap; gap: 4px; }
+.chat-reactions button {
+  position: relative; display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 9px 0 6px;
+  border: 1.5px solid #fff; border-radius: 14px; background: #fff; color: var(--muted); font-size: 12px; font-weight: 800;
+}
+.chat-reactions button::after { content: ""; position: absolute; inset: -9.5px -2px; }
+.chat-reactions button { transition: background-color var(--dur-s) var(--ease-out), border-color var(--dur-s) var(--ease-out); }
+.chat-reactions span { font-variant-numeric: tabular-nums; }
+.chat-reactions button[aria-pressed="true"] { border-color: #ffd866; background: #fff4cc; color: #7a5a00; }
+
+/* With a mouse: beside the bubble under it. On a phone the bubble is held
+   instead, and these stay for screen readers. */
+.chat-tools { display: flex; flex: none; height: 36px; border-radius: 18px; background: #fff; box-shadow: 0 4px 14px rgba(58, 51, 64, .12); }
+.chat-tools button { display: flex; align-items: center; justify-content: center; width: 40px; height: 36px; background: transparent; color: var(--text); border-radius: 18px; }
+@media (hover: hover) and (pointer: fine) {
+  .chat-tools { opacity: 0; }
+  .chat-line:hover .chat-tools, .chat-tools:focus-within { opacity: 1; }
+}
+@media not all and (hover: hover) and (pointer: fine) {
+  .chat-tools { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .chat-tools button { height: 44px; }
+  .chat-row { position: relative; }
+  .chat-bubble { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+}
+
+.chat-empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; font-size: 16px; }
+.chat-empty .character { width: 120px; height: 120px; object-fit: contain; }
+.chat-empty p { color: var(--muted); font-size: 14px; }
+
+/* Over the field while the reader is further up: the way down, and who has written since. */
+.chat-below { position: relative; z-index: 2; flex: none; height: 0; }
+.chat-down {
+  position: absolute; right: 12px; bottom: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; height: 44px;
+  border-radius: 22px; background: #fff; color: var(--text); box-shadow: 0 6px 20px rgba(58, 51, 64, .18); font-size: 13px; line-height: 20px;
+  opacity: 0; translate: 0 10px; transition: opacity var(--dur-s) var(--ease-out), translate var(--dur-m) var(--ease-spring);
+}
+.chat-down[data-on] { opacity: 1; translate: 0 0; }
+.chat-down.news { right: 12px; left: 12px; justify-content: flex-start; padding: 0 12px 0 8px; }
+.chat-down.news > svg { margin-left: auto; }
+.chat-down :is(b, .avatar, svg) { flex: none; }
+.chat-down > span:not(.avatar) { overflow: hidden; color: var(--muted); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.chat-flying { position: fixed; z-index: 120; top: 0; left: 0; pointer-events: none; }
+
+.chat-input { flex: none; padding: 8px 12px max(12px, calc(env(safe-area-inset-bottom) - 8px)) 8px; background: #fff; }
+.chat-notice, .chat-replying, .chat-picked { animation: chat-up var(--dur-s) var(--ease-out); }
+@keyframes chat-up { from { opacity: 0; translate: 0 8px; } }
+.chat-notice { padding: 4px 8px 12px 12px; color: #a74031; font-size: 13px; line-height: 19px; text-align: center; }
+.chat-write { display: flex; align-items: flex-end; gap: 4px; }
+.chat-key { display: flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 22px; background: transparent; color: var(--muted); }
+.chat-key svg { transition: rotate var(--dur-m) var(--ease-spring); }
+.chat-key:active svg { rotate: 90deg; }
+.chat-write textarea {
+  flex: 1; min-width: 0; min-height: 44px; max-height: 140px; margin-right: 8px; padding: 10px 16px; resize: none;
+  border: 0; border-radius: 22px; background: #f3eee8; color: var(--text); font: inherit; font-size: var(--fs-input); line-height: 24px;
+}
+.chat-write textarea::placeholder { color: var(--muted); opacity: 1; }
+.chat-send { display: flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 22px; background: #f1ece6; color: var(--faint); overflow: hidden; transition: background-color var(--dur-s) var(--ease-out), color var(--dur-s) var(--ease-out); }
+.chat-send svg { scale: .84; transition: scale var(--dur-l) var(--ease-spring); }
+.chat-send.ready { background: #ffe07a; color: var(--text); }
+.chat-send.ready svg { scale: 1; }
+.chat-replying { display: flex; align-items: center; gap: 8px; padding: 2px 0 8px 12px; }
+.chat-replying > span { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; color: var(--muted); font-size: 13px; line-height: 18px; }
+.chat-replying b { color: var(--text); font-size: 12px; line-height: 16px; }
+.chat-picked { display: flex; align-items: center; gap: 10px; }
+.chat-picked img { flex: none; width: 56px; height: 56px; border-radius: 14px; object-fit: cover; }
+.chat-picked > span { display: flex; flex: 1; flex-direction: column; gap: 3px; color: var(--muted); font-size: 13px; line-height: 18px; }
+.chat-picked b { color: var(--text); font-size: 14px; }
+.chat.over-keyboard .chat-input { padding-bottom: 8px; }
+/* A conversation shorter than the room must take a drag itself, or the page is
+   pushed up again: it is always a little too long. */
+.chat.over-keyboard .chat-log { min-height: calc(100% + 1px); }
+
+.chat-overlay { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; color: var(--text); }
+.chat-overlay:focus { outline: none; }
+.chat-overlay[open] { animation: chat-in 140ms var(--ease-out); }
+@keyframes chat-in { from { opacity: 0; } }
+.chat-menu { background: transparent; overflow: hidden; }
+.chat-menu::backdrop { background: rgba(58, 51, 64, .38); animation: chat-in var(--dur-s) var(--ease-out); }
+/* The bubble lifts, and the bar and the menu unfold from it. */
+.chat-menu .chat-lit > * { animation: chat-lift var(--dur-l) var(--ease-spring); transform-origin: 50% 50%; }
+@keyframes chat-lift { from { scale: .95; } }
+.chat-react-bar { transform-origin: 20px 100%; }
+.chat-menu-list { transform-origin: 20px 0; }
+.chat-menu.mine .chat-react-bar { transform-origin: calc(100% - 20px) 100%; }
+.chat-menu.mine .chat-menu-list { transform-origin: calc(100% - 20px) 0; }
+.chat-react-bar, .chat-menu-list { animation: chat-unfold var(--dur-m) var(--ease-spring); }
+@keyframes chat-unfold { from { scale: .7; opacity: 0; } }
+.chat-react-bar img { animation: chat-face 320ms var(--ease-spring) calc(40ms + var(--i) * 24ms) backwards; }
+@keyframes chat-face { from { scale: .3; translate: 0 12px; opacity: 0; } }
+.chat-lit { pointer-events: none; }
+.chat-react-bar, .chat-menu-list { position: absolute; background: #fff; box-shadow: 0 10px 30px rgba(58, 51, 64, .16); }
+.chat-react-bar { display: flex; width: 276px; height: 52px; padding: 4px 6px; border-radius: 26px; }
+.chat-react-bar button { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 22px; background: transparent; }
+.chat-react-bar button[aria-pressed="true"] { background: #fff4cc; }
+@media (hover: hover) {
+  .chat-react-bar button img { transition: scale var(--dur-s) var(--ease-spring), translate var(--dur-s) var(--ease-spring); }
+  .chat-react-bar button:hover img { scale: 1.22; translate: 0 -4px; }
+}
+.chat-menu-list { width: 180px; padding: 4px 0; border-radius: 20px; }
+.chat-menu-list button { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 48px; padding: 0 16px; background: transparent; color: var(--text); font-size: 14px; font-weight: 800; }
+.chat-menu-list svg { color: var(--muted); }
+.chat-viewer { background: rgb(58 51 64 / calc(1 - .7 * var(--pull, 0))); color: #fff; }
+.chat-viewer > :is(header, footer) { opacity: calc(1 - 2 * var(--pull, 0)); }
+.chat-viewer > img { transition: translate var(--dur-m) var(--ease-out); touch-action: pinch-zoom; }
+.chat-viewer > img[data-zoomed] { touch-action: auto; }
+.chat-viewer > img[data-pulling] { transition: none; }
+.chat-viewer[open] { display: flex; flex-direction: column; }
+.chat-viewer header { display: flex; flex: none; align-items: center; min-height: 60px; padding: env(safe-area-inset-top) 56px 0 12px; }
+.chat-viewer header button { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; background: transparent; color: #fff; }
+.chat-viewer header p { display: flex; flex: 1; flex-direction: column; gap: 2px; text-align: center; font-size: 12px; line-height: 16px; }
+.chat-viewer header b { font-size: 14px; line-height: 20px; }
+.chat-viewer > img { flex: 1; width: 100%; min-height: 0; object-fit: contain; }
+.chat-viewer footer { flex: none; padding: 16px 16px max(24px, env(safe-area-inset-bottom)); font-size: 13px; line-height: 19px; text-align: center; }

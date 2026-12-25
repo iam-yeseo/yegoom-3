@@ -43,7 +43,7 @@ test('a guest gets out as a parcel, with the lights, the form and the art of doi
   const known = async () => (await state(page, basementApi)).run!.known;
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/escape/');
-  await page.locator('.eg-shelf').getByRole('button', { name: /^EP. 02 안치실에서는 조용히/ }).tap();
+  await page.locator('.eg-shelf').getByRole('button', { name: /^EP.02 안치실에서는 조용히/ }).tap();
   await button(page, '지하로 내려가기').tap();
   await page.getByRole('textbox').fill('곰인형');
   await button(page, '시작하기').tap();
@@ -121,7 +121,7 @@ test('a guest gets out as a parcel, with the lights, the form and the art of doi
 test('standing in the light gets the courier put back in the drawer', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/escape/');
-  await page.locator('.eg-shelf').getByRole('button', { name: /^EP. 02/ }).tap();
+  await page.locator('.eg-shelf').getByRole('button', { name: /^EP.02/ }).tap();
   await button(page, '지하로 내려가기').tap();
   await page.getByRole('textbox').fill('들킨손님');
   await button(page, '시작하기').tap();

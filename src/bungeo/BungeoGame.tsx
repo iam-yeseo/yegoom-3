@@ -40,8 +40,8 @@ function Shop({nickname, userId, preview, onBack}: Props) {
   const badge = <span className="bun-lab">실험실</span>;
   if (active && view?.run) return <Counter now={now} run={view.run} profile={view.profile} nickname={nickname}
     pause={session.pause} play={session.play} sound={sound} badge={badge} error={error} />;
-  return <section className="bun-page">
-    <Toolbar title="붕어빵 타이쿤" onBack={onBack} right={<div className="bun-tools">{badge}{sound}</div>} />
+  return <section className="page bun-page">
+    <Toolbar title="붕어빵 타이쿤" onBack={onBack} right={sound} />
     {error && <div className="card bun-status" role="alert">{error}
       <button className="text-button" disabled={busy} onClick={session.retry}>다시 확인</button></div>}
     {view ? <Lobby view={view} nickname={nickname} now={now} busy={busy} pending={state.pending} setup={session.setup}

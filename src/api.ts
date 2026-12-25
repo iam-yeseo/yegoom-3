@@ -1,5 +1,6 @@
 import type { YachtInput, YachtPollResponse, YachtResponse } from "../shared/yacht";
 import type { VaultResponse } from "../shared/vault";
+import type { QuizResponse } from "../shared/quiz";
 import type { BungeoRequest, BungeoView } from "../shared/bungeo-api";
 import type {
   ApiError,
@@ -20,6 +21,7 @@ import type {
   LaunchGiftResponse, LuckPhotoResponse, PasswordChangeInput, RankingResponse, TagDrawInput, TagEvolveInput, TagResponse, NotificationsResponse, NotificationSummary,
   AchievementsResponse, AchievementClaimInput, AchievementEventInput } from "../shared/types";
 import type { NoticesReadResponse } from "../shared/notices";
+import type { ChatReaction, ChatReceipt, ChatSendInput, ChatUpdate } from "../shared/chat";
 import { BINGO_RULES, type ArcadeGame } from "../shared/balance";
 import type { RankingPeriod } from "../shared/ranking-periods";
 import type { RankResult, RankResultKey } from "../shared/ranking-rewards";
@@ -114,9 +116,7 @@ async function bounded<T>(limit: number, message: string, send: (signal: AbortSi
 async function clawRequest(path: string, expectedUserId: string, input?: ClawCoinInput | ClawPlayInput): Promise<ClawResponse> {
   const state = await accountRequest<ClawResponse>(expectedUserId, path, input && { method: "POST", body: JSON.stringify(input) });
   if (!Array.isArray(state.board) || typeof state.isAdmin !== "boolean"
-    || ![state.version, state.generation, state.serverNow, state.nextGrantAt, state.nextPlayAt,
-      state.freeCoins, state.purchasedCoins].every(Number.isSafeInteger)
-    || state.coins !== state.freeCoins + state.purchasedCoins) invalidResponse();
+    || ![state.version, state.generation, state.serverNow, state.nextPlayAt, state.coins].every(Number.isSafeInteger)) invalidResponse();
   return state;
 }
 /** Opens a bingo game. The server answers in lines while the AI writes the
@@ -162,6 +162,27 @@ async function streamBingoCreate(viewerId: string, input: BingoCreateInput, onPr
 /** Bind the operation to the account whose screen supplied its data. Browser cookies may have changed in another tab. */
 function accountRequest<T>(expectedUserId: string, path: string, init?: RequestInit): Promise<T> {
   return request<T>(path, { ...init, headers: { "X-Expected-User-Id": expectedUserId } });
+}
+/** Fetch does not tell how much of a body has gone out. A photo does, so its wait can be shown. */
+function sendPhoto<T>(expectedUserId: string, path: string, body: string, onProgress: (part: number) => void): Promise<T> {
+  if (!navigator.onLine) return Promise.reject(new ApiFailure(0, "인터넷 연결을 확인해 주세요.", "OFFLINE"));
+  return new Promise((resolve, reject) => {
+    const upload = new XMLHttpRequest();
+    upload.open("POST", `/api${path}`);
+    upload.setRequestHeader("Content-Type", "application/json");
+    upload.setRequestHeader("X-Expected-User-Id", expectedUserId);
+    upload.timeout = DRAWING_LIMIT_MS;
+    upload.upload.onprogress = event => { if (event.lengthComputable) onProgress(event.loaded / event.total); };
+    upload.onload = () => {
+      let answer: unknown = null;
+      try { answer = JSON.parse(upload.responseText); } catch { /* Refused below. */ }
+      if (upload.status >= 200 && upload.status < 300 && answer && typeof answer === "object") resolve(answer as T);
+      else reject(failure(upload.status, answer));
+    };
+    upload.onerror = () => reject(new ApiFailure(0, "연결하지 못했어요. 잠시 후 다시 시도해 주세요."));
+    upload.ontimeout = () => reject(new ApiFailure(0, WRITE_LATE, "TIMEOUT"));
+    upload.send(body);
+  });
 }
 export function getBungeo(userId: string) {
   return accountRequest<BungeoView>(userId, "/bungeo");
@@ -236,6 +257,18 @@ export const api = {
   vaultEnter: (viewerId: string, roundId: string, amount: number) => accountRequest<VaultResponse>(viewerId, "/vault/enter", {
     method: "POST", body: JSON.stringify({ roundId, amount }),
   }),
+  quiz: (viewerId: string, before?: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
+    accountRequest<QuizResponse>(viewerId, `/quiz${before ? `?before=${encodeURIComponent(before)}` : ""}`, { signal })),
+  quizStart: (viewerId: string, roundId: string) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
+    accountRequest<QuizResponse>(viewerId, "/quiz/start", { method: "POST", signal, body: JSON.stringify({ roundId }) })),
+  quizAnswer: (viewerId: string, roundId: string, answer: number) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
+    accountRequest<QuizResponse>(viewerId, "/quiz/answer", { method: "POST", signal, body: JSON.stringify({ roundId, answer }) })),
+  chat: (viewerId: string, query: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal => accountRequest<ChatUpdate>(viewerId, `/chat${query}`, { signal })),
+  sendChat: (viewerId: string, input: ChatSendInput, onProgress: (part: number) => void) => input.image
+    ? sendPhoto<ChatReceipt>(viewerId, "/chat", JSON.stringify(input), onProgress)
+    : bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal => accountRequest<ChatReceipt>(viewerId, "/chat", { method: "POST", signal, body: JSON.stringify(input) })),
+  reactToChat: (viewerId: string, id: number, kind: ChatReaction | null) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
+    accountRequest<ChatReceipt>(viewerId, `/chat/${id}/reaction`, { method: "PUT", signal, body: JSON.stringify({ kind }) })),
   bingo: (viewerId: string, since?: number) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
     accountRequest<BingoPollResponse>(viewerId, `/bingo${since === undefined ? "" : `?since=${since}`}`, { signal })),
   bingoCreate,

@@ -3,7 +3,7 @@ import { ARCADE_RULES } from "../../shared/balance";
 import { CURLING_ZONES, inHouse, sheetPoints, stonePoints, type StoneInput, type StonePosition, type ThrowResult } from "../../shared/curling-physics";
 import { ArcadeScreen, type ArcadeCopy, type ArcadePlayProps, type ArcadeScreenProps } from "../arcade/screen";
 import { createArcadeSound, type ArcadeSound } from "../arcade/sound";
-import { CURLING_CLIPS } from "../curling/sound";
+import { CURLING_CLIPS, CURLING_MUSIC, CURLING_SOUND } from "../curling/sound";
 import { PlayProgress, PlayShell, QuitDialog } from "../components/PlayShell";
 import { CurlingController, type SheetMode } from "../curling/controller";
 import { STAGE } from "../curling/render";
@@ -33,30 +33,31 @@ export function stoneCopy(result: ThrowResult, points = 0): { title: string; det
 const aimLabel = (aim: number) => (aim === 0 ? "가운데" : `${aim < 0 ? "왼쪽" : "오른쪽"} ${Math.abs(aim)}`);
 
 const COPY: ArcadeCopy = {
-  title: "컬링", unit: "개", tries: `스톤 ${tries}개`, pay: `스톤마다 최대 ${TOP}점 + ${gold}G`,
+  title: "컬링", tone: "sky", unit: "개", about: "스톤을 밀어\n과녁 한가운데에 세워요",
+  facts: [["스톤", `${tries}개`], ["스톤마다", `최대 ${TOP}점`]],
   rank: "points", rankUnit: "점",
   doneTitle: set => `${set.tries.reduce((sum, entry) => sum + (entry.points ?? 0), 0)}점 · 스톤 ${set.made}개 안착`,
-  practice: "마음껏 밀며 얼음 감을 익혀요 · 보상 없음", startLabel: "엔드 시작하기",
+  untilEnd: "끝까지 밀어야 기록돼요.", startLabel: "엔드 시작하기",
   art: "/curling/result.webp",
   nothing: "하우스에 남은 스톤이 없었어요.",
   resultTitle: (made, points) => (points === tries * TOP ? "퍼펙트 엔드!" : made ? `${points ? `${points}점 · ` : ""}스톤 ${made}개 안착!` : "스톤 0개 안착"),
   resultLine: (made, points) => (points >= tries * 6 ? "얼음을 읽는 눈이 생겼어요. 오늘의 기록판을 확인해 보세요!" : made ? "다음 엔드에서는 한 칸 더 가운데로! 연습 모드로 힘 조절을 다듬어 보세요." : "스톤들이 전부 산책을 나갔어요. 다음 엔드에서 만회해요!"),
   guide: hours => <>
-    <ol>
-      <li>얼음 위를 누르거나 끌어서 <b>방향</b>을 먼저 정해요. 점선이 스톤이 나갈 방향이에요. 아래 ◀ ▶ 로 조금씩 옮길 수도 있어요.</li>
+    <ol className="rule-list">
+      <li>얼음 위를 누르거나 끌어서 <strong>방향</strong>을 먼저 정해요. 점선이 스톤이 나갈 방향이에요. 아래 ◀ ▶ 로 조금씩 옮길 수도 있어요.</li>
       <li>스톤을 잡고 위로 쓸어 올리다가 손을 떼면 밀려 나가요. 손을 떼기 직전에 빠를수록 멀리 가요.</li>
-      <li>스톤이 미끄러지는 동안 <b>얼음을 손가락으로 문지르면</b>(스위핑) 덜 느려져서 조금 더 멀리 가요. 약하게 밀었을 때 살리는 용도예요. 너무 세게 민 스톤은 되돌릴 수 없어요.</li>
+      <li>스톤이 미끄러지는 동안 <strong>얼음을 손가락으로 문지르면</strong>(스위핑) 덜 느려져서 조금 더 멀리 가요. 약하게 밀었을 때 살리는 용도예요. 너무 세게 민 스톤은 되돌릴 수 없어요.</li>
       <li>스톤은 그대로 남아요. 먼저 놓은 스톤이 길을 막기도 하고, 부딪혀서 밀려나기도 해요.</li>
       <li>호그 라인(빨간 선)을 못 넘거나, 뒤로 지나가거나, 옆 벽에 닿은 스톤은 치워져요.</li>
-      <li>스톤 {tries}개를 다 민 뒤, 하우스(동그란 과녁)에 놓인 스톤마다 <b>가운데에 가까울수록 높은 점수</b>를 받아요.</li>
+      <li>스톤 {tries}개를 다 민 뒤, 하우스(동그란 과녁)에 놓인 스톤마다 <strong>가운데에 가까울수록 높은 점수</strong>를 받아요.</li>
       <li>{ZONE_TEXT}. 스톤 한가운데가 원 안에 있으면 “안”, 가장자리만 닿아 있으면 “걸침”이에요.</li>
     </ol>
-    <p>연습 모드는 횟수 제한도 보상도 없어요. 오늘은 한국 시간 {hours}에 새 엔드가 열려요. 시작하면 그 시간의 기회를 쓴 거예요. 스톤 {tries}개를 다 밀면 한 번에 기록되고, 스톤이 놓인 자리의 점수를 모두 더해 받아요(한 엔드 최대 {tries * TOP}점). 골드는 하우스에 남은 스톤 1개마다 {gold}G예요. 중간에 나가면 미완료로 끝나요.</p>
+    <p className="rule-text">연습 모드는 횟수 제한도 보상도 없어요. 오늘은 한국 시간 {hours}에 새 엔드가 열려요. 시작하면 그 시간의 기회를 쓴 거예요. 스톤 {tries}개를 다 밀면 한 번에 기록되고, 스톤이 놓인 자리의 점수를 모두 더해 받아요(한 엔드 최대 {tries * TOP}점). 골드는 하우스에 남은 스톤 1개마다 {gold}G예요. 중간에 나가면 미완료로 끝나요.</p>
   </>,
 };
 
 export function Curling(props: ArcadeScreenProps) {
-  return <ArcadeScreen game="curling" copy={COPY} {...props} play={play => <CurlingPlay key={`${play.mode}:${play.slot}`} {...play} />} />;
+  return <ArcadeScreen game="curling" copy={COPY} music={[CURLING_SOUND, CURLING_MUSIC]} {...props} play={play => <CurlingPlay key={`${play.mode}:${play.slot}`} {...play} />} />;
 }
 
 /** What the stone just thrown is worth where it stopped (it is the newest one left on the sheet). */
@@ -68,10 +69,10 @@ function lastPoints(result: ThrowResult, sheet: readonly StonePosition[]): numbe
 
 /** The full-screen sheet. An official end's throws stay on the device until
  * the last stone stops; then the whole end is handed over. */
-function CurlingPlay({ mode, onFinish, onQuit }: ArcadePlayProps) {
+function CurlingPlay({ mode, onFinish, onQuit, sound }: ArcadePlayProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const controller = useRef<CurlingController | null>(null);
-  const sound = useRef<ArcadeSound | null>(null);
+  const effectsRef = useRef<ArcadeSound | null>(null);
   const callout = useRef<HTMLDivElement>(null);
   const inputs = useRef<StoneInput[]>([]);
   const finishRef = useRef(onFinish); finishRef.current = onFinish;
@@ -84,14 +85,13 @@ function CurlingPlay({ mode, onFinish, onQuit }: ArcadePlayProps) {
   const [lastInput, setLastInput] = useState<StoneInput | null>(null);
   const [hint, setHint] = useState("");
   const [sweeping, setSweeping] = useState(false);
-  const [muted, setMuted] = useState(false);
   const [visible, setVisible] = useState(!document.hidden);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const effects = createArcadeSound("yegoom3:curling:muted", CURLING_CLIPS);
-    sound.current = effects; setMuted(effects.muted);
+    const effects = createArcadeSound(sound.muted, CURLING_CLIPS);
+    effectsRef.current = effects; effects.activate();
     let runtime: CurlingController;
     try {
       runtime = new CurlingController(canvas.current!, effects, {
@@ -109,12 +109,15 @@ function CurlingPlay({ mode, onFinish, onQuit }: ArcadePlayProps) {
           if (official && inputs.current.length === tries) finishRef.current(inputs.current.slice(0, tries), left.filter(inHouse).length, sheetPoints(left));
         },
       }, tries);
-    } catch (failure) { setError(failure instanceof Error ? failure.message : "시트를 표시하지 못했어요."); return; }
+    } catch (failure) {
+      effects.dispose(); effectsRef.current = null;
+      setError(failure instanceof Error ? failure.message : "시트를 표시하지 못했어요.");
+      return;
+    }
     controller.current = runtime;
-    const warmUp = window.setTimeout(() => effects.prepare(), 120);
     const visibility = () => setVisible(!document.hidden);
     document.addEventListener("visibilitychange", visibility);
-    return () => { clearTimeout(warmUp); runtime.destroy(); effects.dispose(); controller.current = null; document.removeEventListener("visibilitychange", visibility); };
+    return () => { runtime.destroy(); effects.dispose(); effectsRef.current = null; controller.current = null; document.removeEventListener("visibilitychange", visibility); };
   }, [official]);
   const over = thrown >= tries;
   const throwable = visible && !confirming && !over;
@@ -128,7 +131,7 @@ function CurlingPlay({ mode, onFinish, onQuit }: ArcadePlayProps) {
     inputs.current = []; setSheet([]); setThrown(0); setLast(null); setLastInput(null); setHint("");
     controller.current?.reset();
   }
-  function toggleSound() { const next = !muted; sound.current?.setMuted(next); setMuted(next); }
+  useEffect(() => { effectsRef.current?.setMuted(sound.muted); }, [sound.muted]);
   const nudge = (step: number) => controller.current?.setAim(aim + step);
   const copy = last ? stoneCopy(last, lastPoints(last, sheet)) : null;
   const housed = sheet.filter(inHouse).length, total = sheetPoints(sheet);
@@ -138,7 +141,7 @@ function CurlingPlay({ mode, onFinish, onQuit }: ArcadePlayProps) {
   return <PlayShell label={official ? "컬링 공식 도전" : "컬링 연습"} theme={{ background: "#dcecf4", text: "#3a3340", tone: "light" }} onClose={askQuit}
     top={official ? <PlayProgress marks={marks} total={tries} current={over ? null : thrown} label="민 스톤" />
       : <div className="arcade-practice-stats" aria-label="연습 기록"><strong>연습</strong><span>스톤 <b>{Math.min(thrown + 1, tries)}/{tries}</b></span><span>지금 <b>{total}점</b></span></div>}
-    right={<button type="button" className="play-icon-button" aria-pressed={!muted} aria-label={muted ? "소리 켜기" : "소리 끄기"} onClick={toggleSound}><SoundIcon muted={muted} /></button>}
+    right={<button type="button" className="play-icon-button" aria-pressed={!sound.muted} aria-label={sound.muted ? "소리 켜기" : "소리 끄기"} onClick={sound.toggle}><SoundIcon muted={sound.muted} /></button>}
     stage={{ width: STAGE.width, height: STAGE.height, content: <div className="arcade-stage" data-mode={sheetMode} data-sweeping={sweeping || undefined}>
       <canvas ref={canvas} width={STAGE.width} height={STAGE.height} role="img"
         aria-label="위에서 내려다본 컬링 시트. 얼음을 눌러 방향을 정하고, 아래의 스톤을 위로 쓸어 올리며 놓으면 하우스를 향해 미끄러져요." />

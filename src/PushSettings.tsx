@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { switchGameName } from "../shared/game-switches";
 import {
   DEFAULT_PUSH_PREFERENCES, PUSH_CATEGORIES,
   type PushCategory, type PushPreferences, type PushSettingsResponse,
 } from "../shared/push";
 import { api, ApiFailure } from "./api";
-import { Chevron } from "./components/UI";
+import { SettingRow, SettingSheet } from "./components/SettingSheet";
 import { isIos } from "./input-zoom";
 import "./push-settings.css";
 
@@ -14,7 +14,7 @@ const news = PUSH_CATEGORIES.filter(key => !turns.includes(key));
 const titles: Record<PushCategory, string> = {
   bingo: switchGameName("bingo"), yacht: switchGameName("yacht"),
   toilet: switchGameName("toilet"), catchmind: switchGameName("catchmind"),
-  results: "게임 결과", rewards: "당첨·보상", achievements: "도전과제", stocks: "주식", admin: "운영자 공지",
+  quiz: "벼락퀴즈", results: "게임 결과", rewards: "당첨·보상", achievements: "도전과제", stocks: "주식", admin: "운영자 공지",
 };
 const denied = "알림이 차단돼 있어요. 브라우저나 기기 설정에서 예굼방 알림을 허용한 뒤 이 설정을 다시 열어 주세요.";
 const unavailable = "알림을 준비하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.";
@@ -70,7 +70,7 @@ async function deviceState(): Promise<Device> {
   return { reason: unavailable };
 }
 
-// Read only on opening this panel. A previous login may have left a browser
+// Read only on opening the sheet. A previous login may have left a browser
 // subscription behind. Never attach it to the current account without a tap.
 async function loadSettings(userId: string) {
   const [settings, device] = await Promise.all([api.pushSettings(userId), deviceState()]);
@@ -78,6 +78,16 @@ async function loadSettings(userId: string) {
     (device.subscription && (Notification.permission !== "granted" ||
       (settings.publicKey && keyChanged(device.subscription, settings.publicKey))));
   return { settings: settings.subscribed && stale ? await api.unsubscribePush(userId) : settings, device };
+}
+
+/** Whether this device rings, for the row on 내 정보. The browser usually
+ * knows; the server is asked only when this device holds a subscription,
+ * because a login that ended may have left one behind. */
+async function ringsHere(userId: string) {
+  if (!window.Notification || Notification.permission !== "granted" || !navigator.serviceWorker) return false;
+  const registration = await navigator.serviceWorker.getRegistration();
+  if (!await registration?.pushManager?.getSubscription()) return false;
+  return (await api.pushSettings(userId)).subscribed;
 }
 
 function Switch({ title, checked, disabled, onClick }: {
@@ -97,6 +107,14 @@ export function PushSettings({ userId }: { userId?: string }) {
   const [error, setError] = useState("");
   const [deviceError, setDeviceError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [rings, setRings] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!userId) return;
+    let current = true;
+    ringsHere(userId).then(value => { if (current) setRings(value); }, () => { /* The row simply shows no state. */ });
+    return () => { current = false; };
+  }, [userId]);
+  const on = settings?.subscribed ?? rings;
 
   async function load() {
     setOpen(true);
@@ -173,19 +191,10 @@ export function PushSettings({ userId }: { userId?: string }) {
   }
 
   const reason = device.reason ?? (userId && !settings?.publicKey ? "푸시 알림을 준비 중이에요. 지금은 앱 안 알림함에서 소식을 확인해 주세요." : "");
-  return <section className="card push-settings" aria-label="알림 설정">
-    <h2><button type="button" className="push-heading" aria-expanded={open} aria-controls="push-panel"
-      onClick={() => open ? setOpen(false) : void load()}>
-      <span aria-hidden="true">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" />
-        </svg>
-      </span>
-      알림 설정
-      <Chevron direction="right" size={20} />
-    </button></h2>
-    {!open && <p>{draft ? "아직 저장하지 않은 설정이 있어요." : "앱을 닫아도 내 차례를 알려드려요."}</p>}
-    <div id="push-panel" hidden={!open} aria-busy={!!busy}>
+  return <>
+    <SettingRow label="알림 설정" value={draft ? "저장 전" : on === null ? undefined : on ? "켜짐" : "꺼짐"} onClick={() => void load()} />
+    {open && <SettingSheet title="알림 설정" busy={busy === "save"} onClose={() => setOpen(false)}>
+    <div className="push-settings" aria-busy={!!busy}>
       {busy === "load" && <p role="status">알림 설정을 불러오는 중…</p>}
       {settings && values && <>
         <div className="push-device">
@@ -204,6 +213,7 @@ export function PushSettings({ userId }: { userId?: string }) {
                 onClick={() => edit({ categories: { ...values.categories, [key]: !values.categories[key] } })}>
                 <span aria-hidden="true" />{titles[key]}
               </button>)}</div>
+            {keys.includes("quiz") && <p>벼락퀴즈를 켜면 문제가 열릴 때와 내가 푼 문제의 결과가 나올 때 모두 알려드려요.</p>}
           </div>)}
         <div className="push-quiet">
           <Switch title="방해 금지" checked={values.quietEnabled} disabled={!!busy}
@@ -229,5 +239,6 @@ export function PushSettings({ userId }: { userId?: string }) {
       {error && <p className="form-message error" role="alert">{error}</p>}
       {!settings && !busy && <button type="button" className="secondary-button" onClick={load}>다시 시도</button>}
     </div>
-  </section>;
+    </SettingSheet>}
+  </>;
 }

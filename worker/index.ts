@@ -8,7 +8,7 @@ import { defaultCharacter, isArtKey, type ArtKey } from '../shared/characters';
 import { DUMMY_HASH, hashPassword, hashToken, randomToken, verifyPassword } from './crypto';
 import { PASSWORD_RULES, validNewPassword } from '../shared/password';
 import { GAME_IDS, GAME_RULES, isGameId, kstDate, kstTime, kstTimestamp, TIME_ZONE, validValue, valueDifference, weekStart } from './rules';
-import { readDailyFreeState, readKujiSummary, readLottoNotice, settleDueLotto, ShopError, shopRoute } from './shop';
+import { readDailyShopState, readKujiSummary, readLottoNotice, settleDueLotto, ShopError, shopRoute } from './shop';
 import { RankingError, readRanking, readRankingHistory } from './ranking';
 import { equipTag, evolveTag, tagShopRoute, discardTag } from './nickname-tags';
 import type { NicknameTagGrade } from '../shared/nickname-tags';
@@ -26,7 +26,11 @@ import { yachtSingleRoute } from './yacht-single';
 import { YachtError, readYachtSummary, yachtRoute } from './yacht';
 import { ToiletError, readToiletSummary, toiletRoute } from './toilet';
 import { BungeoError, bungeoRoute } from './bungeo';
+import { ChatError, readChat, readChatPhoto, reactToChat, sendChat } from './chat';
+import { CHAT_RULES } from '../shared/chat';
 import { advanceVault, readVaultSummary, VaultError, vaultRoute } from './vault';
+import { advanceQuiz, quizArchive, QuizError, quizRoute, readQuizSummary } from './quiz';
+import { refillQuiz } from './quiz-ai';
 import { readAdminOperations, saveOperation } from './operation-settings';
 import { readHomeSchedule } from './solo-hours';
 import { GameSwitchError, isGameOff, readGameSwitches, saveGameSwitch } from './game-switches';
@@ -45,7 +49,7 @@ import { expiredLoginAttempts, maintainDatabase } from './maintenance';
 import { AchievementError, achievementScopesFor, claimAchievement, readAchievements, recordAchievementEvent, syncAchievements, syncAchievementsFor } from './achievements';
 import { RankResultError, markRankResultsSeen, readRankResults, settleDueRankingRewards } from './ranking-rewards';
 import { StockError, addMarketHoliday, advanceStocks, readAdminStockNews, readMarketHolidays, readStockDetail, readStockHome, readStockMarket, readStockNews, removeMarketHoliday, runStockCron, setStockNewsHidden, stockCronDue, stockPricesMoved, stockSecret, tradeStock } from './stocks';
-import { aiWriters, isAiProvider, readAiStatus, saveAiSettings } from './stock-ai';
+import { aiWriters, isAiProvider, openaiWriter, readAiStatus, saveAiSettings } from './stock-ai';
 import { BINGO_RULES, FEATURES, PLAY_RULES, isArcadeGame, nextPredictionOpenAt, playClosed, predictionDayOff, scoreCounts } from '../shared/balance';
 
 export interface Env extends PushEnv { DB: D1Database; ASSETS: Fetcher; STOCK_SEED_SECRET?: string; ANTHROPIC_API_KEY?: string; OPENAI_API_KEY?: string }
@@ -58,7 +62,7 @@ interface UnsettledRound extends RoundRow { game_id: GameId; round_date: string 
 class HttpError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
 }
-const SESSION_AGE_SECONDS = 7 * 24 * 60 * 60;
+const SESSION_AGE_SECONDS = 90 * 24 * 60 * 60;
 const COOKIE_NAME = 'yegoom_session';
 const json = (data: unknown, status = 200, headers?: HeadersInit) => {
   const responseHeaders = new Headers(headers);
@@ -492,7 +496,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
   // Complete payments before reading balances and weekly rankings in parallel.
   await settlePublishedRounds(env.DB, now);
   await settleDueLotto(env.DB, now);
-  const [vault, { windows, gamesOff }] = await Promise.all([readVaultSummary(env.DB, user, now), readHomeSchedule(env.DB, now.getTime())]);
+  const [vault, quiz, { windows, gamesOff }] = await Promise.all([readVaultSummary(env.DB, user, now), readQuizSummary(env.DB, user, now), readHomeSchedule(env.DB, now.getTime())]);
   // Keep inactive authors' names available while excluding them from current
   // participants/standings. Historical result participants are read separately.
   const profiles = env.DB.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.active, u.character,
@@ -504,7 +508,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
     FROM users u LEFT JOIN user_photos p ON p.user_id = u.id LEFT JOIN user_balances b ON b.user_id = u.id ${EQUIPPED_TAG_JOIN}
     WHERE (u.role = 'player' AND u.active = 1) OR u.id = ? OR u.username IN (?, ?, ?) ORDER BY u.username`)
     .bind(weekStart(now), user.id, ...GAME_IDS.map(id => GAME_RULES[id].author)).all<BootstrapProfile>().then(result => result.results);
-  const [roster, games, ledger, dailyScores, attendance, kuji, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, toilet, dailyFree, launchGift, notifications, lottoNotice, rankResults, stock] = await Promise.all([
+  const [roster, games, ledger, dailyScores, attendance, kuji, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, toilet, { kujiNextPrice, ...dailyFree }, launchGift, notifications, lottoNotice, rankResults, stock] = await Promise.all([
     profiles,
     readGames(env.DB, user, GAME_IDS, now, profiles),
     includeHistory ? env.DB.prepare('SELECT id, currency, amount, reason, created_at AS createdAt FROM ledger WHERE user_id = ? ORDER BY created_at DESC LIMIT 50').bind(user.id).all<LedgerEntry>() : null,
@@ -512,7 +516,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
     readAttendance(env.DB, user, now),
     readKujiSummary(env.DB),
     readCatchmindSummary(env.DB),
-    getClawSummary(env.DB, user, now.getTime(), windows),
+    getClawSummary(env.DB, user, now.getTime()),
     getFreeThrowSummary(env.DB, user, now.getTime(), windows),
     getSantaSummary(env.DB, user, now.getTime()),
     getSubwaySummary(env.DB, user, now.getTime(), windows),
@@ -520,7 +524,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
     readBingoSummary(env.DB, user),
     readYachtSummary(env.DB, user, profiles, !gamesOff.includes('yacht')),
     readToiletSummary(env.DB, user, now),
-    readDailyFreeState(env.DB, user, now),
+    readDailyShopState(env.DB, user, now),
     getLaunchGiftState(env.DB, user, now),
     readNotificationSummary(env.DB, user.id, now),
     readLottoNotice(env.DB, user.id, now),
@@ -535,7 +539,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
       character: player.character ?? defaultCharacter(player.username), photoVersion: player.photo_version, weeklyScore: player.weeklyScore, tag: tagOf(player) }));
   const summary: BootstrapSummary = { user: userView(user, viewer), players, games, attendance,
     inventory: { lottoTickets: viewer?.lottoTickets ?? 0, speettoTickets: viewer?.speettoTickets ?? 0, tagTickets: viewer?.tagTickets ?? 0 }, ...dailyFree,
-    kuji, lottoNotice, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, vault, toilet, launchGift, notifications, noticesRead: parseNoticesRead(user.notices_read_json),
+    kuji: { ...kuji, nextPrice: kujiNextPrice }, lottoNotice, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, vault, quiz, toilet, launchGift, notifications, noticesRead: parseNoticesRead(user.notices_read_json),
     rankResults, stock, gamesOff, serverTime: now.toISOString(), timeZone: TIME_ZONE };
   return ledger && dailyScores ? { ...summary, ledger: ledger.results, dailyScores } : summary;
 }
@@ -674,6 +678,11 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
     return json(result, 200, !guest.issue ? undefined : { 'Set-Cookie':
       `escape_guest=${guest.issue}; Path=/api/escape; HttpOnly; SameSite=Strict; Max-Age=31536000${url.protocol === 'https:' ? '; Secure' : ''}` });
   }
+  // The operator's spreadsheet reads the questions already closed, without signing in.
+  if (url.pathname === '/api/quiz/archive.csv' && request.method === 'GET') {
+    return new Response(await quizArchive(env.DB, now.getTime()), { headers: { 'Content-Type': 'text/csv; charset=utf-8',
+      'Cache-Control': 'public, max-age=600', 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff' } });
+  }
   if (url.pathname === '/api/auth/login' && request.method === 'POST') return login(request, env, now);
   if (url.pathname === '/api/auth/logout' && request.method === 'POST') {
     const token = sessionToken(request);
@@ -683,8 +692,8 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
   const user = await requireUser(request, env, now.getTime());
   const expectedUserId = request.headers.get('X-Expected-User-Id');
   const needsAccount = (request.method === 'POST' && (
-    url.pathname.startsWith('/api/shop/') || url.pathname.startsWith('/api/me/nickname-tag/') || url.pathname === '/api/mystery/runs' || url.pathname === '/api/escape/arcade' || url.pathname === '/api/vault/enter' || url.pathname === '/api/bungeo'
-  )) || (request.method === 'PUT' && url.pathname === '/api/me/nickname-tag');
+    url.pathname.startsWith('/api/shop/') || url.pathname.startsWith('/api/me/nickname-tag/') || url.pathname === '/api/mystery/runs' || url.pathname === '/api/escape/arcade' || url.pathname === '/api/vault/enter' || url.pathname.startsWith('/api/quiz/') || url.pathname === '/api/bungeo' || url.pathname === '/api/chat'
+  )) || (request.method === 'PUT' && (url.pathname === '/api/me/nickname-tag' || url.pathname.startsWith('/api/chat/')));
   const action = pushAction(url.pathname);
   if ((needsAccount || action || expectedUserId !== null) && expectedUserId !== user.id) {
     throw new HttpError(409, 'ACCOUNT_CHANGED', '현재 로그인한 계정을 확인하려면 화면을 새로고침해 주세요.');
@@ -702,6 +711,8 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
   const response = await authenticatedApi(request, env, url, user, now);
   // Experimental shop activity cannot unlock achievements or trigger scans.
   if (url.pathname === '/api/bungeo') return response;
+  // Neither can talking, and a message sends no notification.
+  if (url.pathname.startsWith('/api/chat')) return response;
   // Any successful player write may have completed an achievement, of the
   // activity that write belongs to: only that activity's facts are read. The
   // check runs after the response has gone out, so the write itself is not
@@ -712,7 +723,7 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
     context.waitUntil(syncAchievements(env.DB, user.id, new Date(), url.pathname === '/api/me/password' ? ['password'] : [], achievementScopesFor(url.pathname)).catch(error => {
       console.error('Achievement sync failed', error instanceof Error ? error.name : 'UnknownError');
     }).then(() => dispatchPush(env)));
-  } else if (pushConfig(env) && response.ok && (write || /^\/api\/(bootstrap|notifications|achievements|shop|games|stock|vault)(\/|$)/.test(url.pathname))) {
+  } else if (pushConfig(env) && response.ok && (write || /^\/api\/(bootstrap|notifications|achievements|shop|games|stock|vault|quiz)(\/|$)/.test(url.pathname))) {
     // These reads can post a settlement, achievement or other new inbox entry.
     // The high-frequency multiplayer polls do not need a queue lookup.
     context.waitUntil(dispatchPush(env));
@@ -813,6 +824,19 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     if (request.method !== 'GET' && request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
     return json(await bungeoRoute(env.DB, user, bungeo));
   }
+  if (url.pathname === '/api/chat') {
+    if (request.method === 'GET') return json(await readChat(env.DB, user, url.searchParams, now.getTime()));
+    if (request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+    const input = await body(request, Math.ceil(CHAT_RULES.photo.maxBytes / 3) * 4 + 4096);
+    return json(await sendChat(env.DB, user, input));
+  }
+  const chatMatch = /^\/api\/chat\/(\d{1,15})\/(photo|reaction)$/.exec(url.pathname);
+  if (chatMatch) {
+    const id = Number(chatMatch[1]);
+    if (request.method === 'GET' && chatMatch[2] === 'photo') return readChatPhoto(env.DB, id, now.getTime());
+    if (request.method === 'PUT' && chatMatch[2] === 'reaction') return json(await reactToChat(env.DB, user, id, await body(request)));
+    throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+  }
   if (url.pathname === '/api/me/password') {
     if (request.method !== 'PUT') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
     return changePassword(request, env, user);
@@ -861,7 +885,7 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
   }
   if (url.pathname === '/api/claw/coins' || url.pathname === '/api/claw/play') {
     if (request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
-    if (url.pathname.endsWith('/coins') && user.role !== 'player') throw new HttpError(403, 'CANNOT_PLAY', '플레이어만 코인을 구매할 수 있어요.');
+    if (url.pathname.endsWith('/coins') && user.role !== 'player') throw new HttpError(403, 'CANNOT_PLAY', '플레이어만 횟수를 살 수 있어요.');
     const input = await body(request);
     return json(await (url.pathname.endsWith('/coins')
       ? purchaseClawCoins(env.DB, user, input, Date.now())
@@ -932,6 +956,11 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     const action = url.pathname === '/api/vault/enter' ? 'enter' : undefined;
     const input = request.method === 'POST' ? await body(request) : undefined;
     return json(await vaultRoute(env.DB, user, action, request.method, input, new Date(), url.searchParams.get('before')));
+  }
+  const quizMatch = /^\/api\/quiz(?:\/(start|answer))?$/.exec(url.pathname);
+  if (quizMatch) {
+    const input = request.method === 'POST' ? await body(request) : undefined;
+    return json(await quizRoute(env.DB, user, quizMatch[1], request.method, input, new Date(), url.searchParams.get('before')));
   }
   const bingoMatch = /^\/api\/bingo(?:\/([a-z]+))?$/.exec(url.pathname);
   if (bingoMatch) {
@@ -1152,6 +1181,9 @@ export default {
     const settlements: Promise<unknown>[] = [settleRankingsAfterPredictions(env.DB, at)];
     // Every whole hour falls on this cron. Later ticks repair a missed opening or payout.
     settlements.push(advanceVault(env.DB, at));
+    // A question opens and closes on this ten-minute mark. New ones are written after that.
+    settlements.push(advanceQuiz(env.DB, at));
+    if (env.OPENAI_API_KEY) context.waitUntil(refillQuiz(env.DB, openaiWriter(env.OPENAI_API_KEY), at));
     if (FEATURES.stock && env.STOCK_SEED_SECRET && stockCronDue(at.getTime())) {
       const writers = aiWriters({ anthropic: env.ANTHROPIC_API_KEY, openai: env.OPENAI_API_KEY });
       settlements.push(runStockCron(env.DB, env.STOCK_SEED_SECRET, writers, at.getTime()).then(() => undefined, error => {
@@ -1177,7 +1209,7 @@ export default {
     }
     try { return await api(request, env, context); }
     catch (error) {
-      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof GameSwitchError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof EscapeError || error instanceof ArcadeError || error instanceof BingoError || error instanceof BungeoError || error instanceof YachtError || error instanceof VaultError || error instanceof ToiletError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': '900' } : undefined);
+      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof GameSwitchError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof EscapeError || error instanceof ArcadeError || error instanceof BingoError || error instanceof BungeoError || error instanceof ChatError || error instanceof YachtError || error instanceof VaultError || error instanceof QuizError || error instanceof ToiletError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': '900' } : undefined);
       console.error('API request failed', error instanceof Error ? error.name : 'UnknownError');
       return json({ error: { code: 'INTERNAL_ERROR', message: '잠시 문제가 생겼어요. 다시 시도해 주세요.' } }, 500);
     }

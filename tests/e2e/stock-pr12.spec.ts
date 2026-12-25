@@ -34,17 +34,17 @@ test('players open the real market, buy at the server price and see it in their 
   await expect(tile).toContainText('장 열림');
   await tile.click();
   await expect(page).toHaveURL(/#\/stock$/);
-  const rows = page.getByRole('region', { name: '종목' }).getByRole('button');
+  const rows = page.locator('.stock-row');
   await expect(rows).toHaveCount(15);
-  await expect(page.locator('.market-pill')).toContainText('장 열림');
+  await expect(page.locator('.market-strip')).toContainText('장 열림');
   await shot(page, 'list', info);
 
   await rows.filter({ hasText: 'YK하이커스' }).click();
   await expect(page).toHaveURL(/#\/stock\/YKHX$/);
-  const price = Number((await page.locator('.detail-head p strong').innerText()).replace(/,/g, ''));
+  const price = Number((await page.locator('.stock-hero p strong').innerText()).replace(/,/g, ''));
   const tradeResponse = page.waitForResponse(response => response.url().endsWith('/api/stock/trade'));
-  await page.getByRole('button', { name: '1주 사기' }).click();
-  await page.getByRole('dialog', { name: '거래 확인' }).getByRole('button', { name: '확인' }).click();
+  await page.getByRole('button', { name: '사기', exact: true }).click();
+  await page.getByRole('dialog', { name: 'YK하이커스 사기', exact: true }).getByRole('button', { name: /G로 1주 사기$/ }).click();
   const trade = await (await tradeResponse).json() as { trade: { price: number; fee: number; total: number } };
   expect(trade.trade).toMatchObject({ price, fee: Math.max(1, Math.ceil(price / 100)), total: price + Math.max(1, Math.ceil(price / 100)) });
   await expect(page.locator('.holding')).toContainText('1주');
@@ -59,7 +59,7 @@ test('a game author sees the trading lock on the linked stock, and other stocks 
   await page.evaluate(() => { location.hash = '/stock/SIWN'; });
   await expect(page.getByRole('button', { name: '오늘은 출제자라서 거래할 수 없어요 · 결과 반영 후 거래 가능' })).toBeDisabled();
   await page.evaluate(() => { location.hash = '/stock/MINJ'; });
-  await expect(page.getByRole('button', { name: '1주 사기' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '사기', exact: true })).toBeEnabled();
 });
 
 test('administrators see the stock news card and cannot trade', async ({ page }) => {

@@ -135,6 +135,99 @@ describe('escape saves and rankings, on D1', () => {
     }
   });
 
+  it('adds up only the time the episode was on the screen', async () => {
+    const game = client('clock');
+    await game.start();
+    // Two minutes went by, of which the page was open for twenty seconds.
+    game.wait(120_000);
+    expect((await game.send({ type: 'operate', station: 'A', moves: [], active: 20_000 })).played).toBe(20_000);
+    // Reading does not add anything, however late it is.
+    game.wait(3_600_000);
+    expect((await game.read()).run!.played).toBe(20_000);
+    // The clock on a phone may run fast, but no more time can have been played than has passed.
+    await game.send({ type: 'operate', station: 'F', moves: [], active: 9e9 });
+    expect((await game.read()).run!.played).toBe(3_620_000);
+    // An answer that saves nothing leaves its time for the next one.
+    game.wait(5_000);
+    expect((await game.send({ type: 'show', who: 'min', item: 'letter', active: 5_000 })).played).toBe(3_620_000);
+    game.wait(5_000);
+    expect((await game.send({ type: 'operate', station: 'C', moves: [], active: 10_000 })).played).toBe(3_630_000);
+    // A tab from before this rule, or one that claims nonsense, is charged for everything.
+    for (const [station, active] of [['D', undefined], ['E', -5], ['G', '1'], ['H', NaN]] as const) {
+      const { played } = (await game.read()).run!;
+      game.wait(7_000);
+      expect((await game.send({ type: 'operate', station, moves: [], active })).played, station).toBe(played + 7_000);
+    }
+  });
+
+  it('preserves elapsed play across alternating one-way delays all the way to the leaderboard', async () => {
+    const game = client('latency');
+    await game.start();
+    let arrival = 0;
+    for (const [station, sent, delay] of [['A', 3000, 1800], ['F', 5000, 100], ['C', 8000, 1500], ['D', 10000, 100]] as const) {
+      game.wait(sent + delay - arrival);
+      arrival = sent + delay;
+      const saved = await game.send({ type: 'operate', station, moves: [], total: sent });
+      expect(saved.played).toBe(sent);
+    }
+    for (const station of 'EGHI') await game.learn(station);
+    await game.send({ type: 'show', who: 'si', item: 'boots' });
+    await game.learn('K', pack(wiring((await game.read()).run!.seed)));
+    await game.learn('L', [6, 0]);
+    await game.learn('M');
+    game.wait(25_000);
+    await game.send({ type: 'operate', station: 'N', moves: [], total: 35_000 });
+    expect((await game.read()).best?.ms).toBe(35_000);
+  });
+
+  it('checkpoints thinking time for another device without advancing, duplicating or rolling back progress', async () => {
+    const game = client('handoff', 'member');
+    const other = client('handoff', 'member');
+    await game.start();
+    game.wait(13_000);
+    const action = await game.learn('A');
+    game.wait(90_000);
+    const checkpoint = (total: unknown) => game.send({ type: 'clock', total });
+    expect(await checkpoint(103_000)).toEqual({ ...action, played: 103_000 });
+    expect((await checkpoint(103_000)).played).toBe(103_000);
+    expect((await checkpoint(90_000)).played).toBe(103_000);
+    expect((await checkpoint(999_999)).played).toBe(103_000);
+    await expect(checkpoint(-1)).rejects.toMatchObject({ code: 'INVALID_ACTION' });
+    const resumed = (await other.read()).run!;
+    expect(resumed).toMatchObject({ played: 103_000, revision: action.revision, known: ['A'] });
+    other.wait(108_000);
+    const next = await other.send({ type: 'operate', station: 'F', moves: [], id: resumed.id, revision: resumed.revision, total: 108_000 });
+    expect(next.played).toBe(108_000);
+    await expect(checkpoint(110_000)).rejects.toMatchObject({ code: 'STALE_RUN' });
+    expect((await game.read()).run).toEqual(next);
+  });
+
+  it('starts the clock of an older save at its last action, and keeps the time of an older clear', async () => {
+    const game = client('older');
+    await game.almost();
+    const strip = () => db.prepare("UPDATE escape_episode_runs SET state = json_remove(state, '$.played') WHERE owner = 'older'").run();
+    game.wait(50_000);
+    await game.send({ type: 'advice', station: 'next' });
+    await strip();
+    game.wait(86_400_000);
+    expect((await game.read()).run!.played).toBe(50_000);
+    expect((await game.send({ type: 'operate', station: 'N', moves: [], active: 4_000 })).played).toBe(54_000);
+    expect((await game.read()).best!.ms).toBe(54_000 + HINT_MS);
+    await strip();
+    // Now it can only tell when it began and ended.
+    expect((await game.read()).run!.played).toBe(50_000 + 86_400_000);
+  });
+
+  it('refuses a clear after too little time played, however long the player was away', async () => {
+    const game = client('pauser');
+    await game.almost();
+    game.wait(3_600_000);
+    const end = (active: number) => game.send({ type: 'operate', station: 'N', moves: [], active });
+    await expect(end(29_999)).rejects.toMatchObject({ code: 'TOO_FAST' });
+    expect((await end(30_000)).finished).not.toBeNull();
+    expect((await game.read()).best!.ms).toBe(30_000);
+  });
+
   it('accepts only guest cookies it signed, and upgrades an older cookie that has a game', async () => {
     const secret = 'a-test-only-secret-of-32-characters!';
     const cookie = (value: string) => 'other=1; escape_guest=' + value;

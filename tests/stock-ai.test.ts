@@ -7,7 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { addTradingDays, kstDateOf, kstTimestamp, tickTimes } from '../shared/market-calendar';
 import { dayItems, NEWS_SLOTS, type NewsRecord } from '../shared/stock-market';
 import { sendAdminNotification } from '../worker/notifications';
-import { addMarketHoliday, advanceStocks, daySeeds, removeMarketHoliday, setStockNewsHidden } from '../worker/stocks';
+import { addMarketHoliday, advanceStocks, daySeeds, removeMarketHoliday, runStockCron, setStockNewsHidden } from '../worker/stocks';
 import { reserveAiCall, settleAiCall } from '../worker/ai-budget';
 import { applyLimitDrafts, costMicroUsd, estimateMicroUsd, FORMATS, readAiStatus, saveAiSettings, SYSTEM_PROMPT, validArticle, writeCloseNews, writeMorningNews, type AiResult, type AiWriter } from '../worker/stock-ai';
 
@@ -166,10 +166,30 @@ describe('AI morning news', () => {
     expect([missing, rewritten, spoiled].map(id => headline.get(id))).toEqual(['편집장이 채움', '편집장이 고침', '초안']);
   });
 
+  it('does not prewrite Friday news before the previous close has caught up', async () => {
+    // A two-day outage leaves Thursday's delisting beyond the first 80 steps.
+    await db.prepare('UPDATE stock_state SET last_tick_at = ?').bind(kst('2026-11-03', '18:00')).run();
+    await db.prepare("UPDATE stock_state SET price = 100, prev_close = 100 WHERE ticker = 'EEVA'").run();
+    const writer = fake(prompt => ({ text: JSON.stringify({ items: eventIds(prompt).map(eventId => ({ eventId, headline: 'AI 기사', body: '본문.' })) }) }));
+    await runStockCron(db, SECRET, { openai: writer }, morning);
+    expect(await db.prepare("SELECT status FROM stock_state WHERE ticker = 'EEVA'").first('status')).toBe('warning');
+    expect(writer.calls).toHaveLength(0);
+    expect(await aiNews()).toHaveLength(0);
+
+    // The normal ticks can now finish Thursday and publish Friday's templates.
+    await advanceStocks(db, SECRET, kst(date, '09:00'));
+    expect(await db.prepare("SELECT delisted_on FROM stock_state WHERE ticker = 'EEVA'").first('delisted_on')).toBe('2026-11-05');
+    await advanceStocks(db, SECRET, kst(date, '18:00'));
+    const published = (await db.prepare("SELECT ticker, source FROM stock_news WHERE id LIKE ?")
+      .bind(`%:${date}:s%`).all<{ ticker: string; source: string }>()).results;
+    expect(published).toHaveLength(NEWS_SLOTS.length);
+    expect(published.every(item => item.ticker !== 'EEVA' && item.source === 'template')).toBe(true);
+  });
+
   it('fills every slot from the listed companies, tells no two articles in the same format, and the ticks publish the same set', async () => {
     await db.prepare("UPDATE stock_state SET status = 'delisted', delisted_on = '2026-11-05', relist_on = '2026-11-19' WHERE ticker IN ('YKHX', 'MDRG')").run();
     const writer = fake(prompt => ({ text: JSON.stringify({ items: eventIds(prompt).map(eventId => ({ eventId, headline: 'AI 기사', body: '본문.' })) }) }));
-    await writeMorningNews(db, { openai: writer }, await seed(), date, await rows(), morning, await phase());
+    await runStockCron(db, SECRET, { openai: writer }, morning);
     expect(writer.calls[3]).not.toMatch(/"company":"(YK하이커스|민두래곤)"/);
     const slots = (id: string) => id.split(':s')[1];
     expect(new Set((await aiNews()).map(row => slots(row.id))).size).toBe(NEWS_SLOTS.length);
@@ -183,18 +203,23 @@ describe('AI morning news', () => {
 
   it('gives the editor longer, and keeps why a call failed without the provider message', async () => {
     const limits: number[] = [];
-    const writer = (async ({ prompt, timeoutMs }: { prompt: string; timeoutMs: number }) => {
+    const writer: AiWriter = async ({ prompt, timeoutMs }) => {
       limits.push(timeoutMs);
       if (prompt.includes('편집장')) throw Object.assign(new Error('Incorrect API key provided: sk-secret'), { status: 401 });
-      return { text: limits.length === 1 ? '{"items": [' : JSON.stringify({ items: eventIds(prompt).map(eventId => ({ eventId, headline: '초안', body: '본문.' })) }), refused: false, fallback: false, usage };
-    }) as unknown as AiWriter;
+      const text = limits.length === 1 ? '{"items": [' : limits.length === 2 ? null
+        : JSON.stringify({ items: eventIds(prompt).map(eventId => ({ eventId, headline: '초안', body: '본문.' })) });
+      return { text, refused: false, fallback: false, usage };
+    };
     await writeMorningNews(db, { openai: writer }, await seed(), date, await rows(), morning);
     expect(limits).toEqual([AI_RULES.timeoutMs, AI_RULES.timeoutMs, AI_RULES.timeoutMs, AI_RULES.morning.editorTimeoutMs]);
     const value = (await db.prepare('SELECT value FROM stock_settings WHERE key = ?').bind(`ai_run:morning:${date}`).first<string>('value'))!;
     expect(value).not.toContain('sk-');
     const calls = JSON.parse(value) as { role: string; asked: number; kept: number; problem?: string }[];
-    expect(calls.map(call => [call.role, call.problem ?? null])).toEqual([['reporter', 'cut off'], ['reporter', null], ['reporter', null], ['editor', 'status 401']]);
-    expect(calls[1]!.kept).toBe(calls[1]!.asked);
+    const reporters = calls.filter(call => call.role === 'reporter');
+    expect(reporters.map(call => call.problem ?? 'ok').sort()).toEqual(['cut off', 'empty', 'ok']);
+    expect(calls.at(-1)).toMatchObject({ role: 'editor', problem: 'status 401' });
+    const successful = reporters.find(call => !call.problem)!;
+    expect(successful.kept).toBe(successful.asked);
     // The reporters' drafts survive.
     expect((await aiNews()).length).toBeGreaterThan(0);
     // Both waits, one after the other, end before the first article at 09:00.

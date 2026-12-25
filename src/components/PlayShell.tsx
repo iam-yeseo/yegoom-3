@@ -1,7 +1,7 @@
 import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { LaunchDialog } from "../launch-gift";
-import { coverApp, holdPageScroll } from "../motion";
+import { coverApp, holdPageScroll, lights } from "../motion";
 import { CloseIcon } from "./UI";
 import "../play-shell.css";
 
@@ -22,7 +22,8 @@ export function PlayShell({ label, theme, stage, top, right, bottom, onClose, ch
 }) {
   useEffect(() => {
     const release = holdPageScroll(), uncover = coverApp();
-    return () => { uncover(); release(); };
+    lights();
+    return () => { uncover(); release(); lights(); };
   }, []);
   return createPortal(<section className="play-shell" role="region" aria-label={label} data-tone={theme.tone ?? "dark"}
     style={{ "--play-bg": theme.background, "--play-text": theme.text ?? "#fff", "--stage-ratio": `${stage.width} / ${stage.height}`,

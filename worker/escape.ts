@@ -49,15 +49,17 @@ async function store(db: D1Database, player: Player, episode: Episode, input: In
   const { audience, owner } = player;
   const start = input.type === 'start';
   // Compare-and-swap includes restart. A delayed tab can neither reset a newer run
-  // nor charge the same hint twice. Refuse new runs during an operator pause.
+  // nor charge the same hint twice. Clock-only saves keep the same revision, so
+  // don't overwrite a larger total committed since the read. Refuse starts during a pause.
   const args = [run.id, run.revision, JSON.stringify(run), now, audience, owner, episode];
   const enabled = "NOT EXISTS (SELECT 1 FROM game_switches WHERE game_id = 'escape' AND enabled = 0)";
   const write = input.id === null
     ? db.prepare(`INSERT OR IGNORE INTO escape_episode_runs (run_id, revision, state, updated_at, audience, owner, episode)
         SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${enabled}`).bind(...args)
     : db.prepare(`UPDATE escape_episode_runs SET run_id = ?, revision = ?, state = ?, updated_at = ?
-        WHERE audience = ? AND owner = ? AND episode = ? AND run_id = ? AND revision = ? ${start ? 'AND ' + enabled : ''}`)
-        .bind(...args, input.id, input.revision);
+        WHERE audience = ? AND owner = ? AND episode = ? AND run_id = ? AND revision = ?
+          AND ${start ? enabled : "COALESCE(json_extract(state, '$.played'), 0) <= ?"}`)
+        .bind(...args, input.id, input.revision, ...(start ? [] : [run.played]));
   const statements = [write];
   if (run.finished !== null && ranks(player)) {
     // Record only a successful final transition, in the very same transaction.
@@ -65,7 +67,7 @@ async function store(db: D1Database, player: Player, episode: Episode, input: In
       SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1
       ON CONFLICT (audience, owner, episode) DO UPDATE SET
         name = excluded.name, ms = excluded.ms, hints = excluded.hints, finished = excluded.finished
-      WHERE excluded.ms < escape_episode_bests.ms`).bind(audience, owner, run.name, score(run, now), run.hints, now, episode));
+      WHERE excluded.ms < escape_episode_bests.ms`).bind(audience, owner, run.name, score(run), run.hints, now, episode));
   }
   const [written] = await db.batch(statements);
   if (!written.meta.changes) {
@@ -73,6 +75,18 @@ async function store(db: D1Database, player: Player, episode: Episode, input: In
       throw new EscapeError(409, 'GAME_PAUSED', GAME_OFF_MESSAGE);
     throw changed();
   }
+}
+
+/** Compare like with like: two consecutive requests may have very different transit times.
+ * Never move a clock back, even if another tab already saved a larger total. */
+function playedTime(run: EscapeRun, saved: number, input: Input, now: number) {
+  const { total, active } = input;
+  if (typeof total === 'number' && Number.isFinite(total) && total >= 0)
+    return Math.max(run.played, Math.min(Math.round(total), now - run.started));
+  if (input.type === 'clock') throw new EscapeError(400, 'INVALID_ACTION', '지금 할 수 없는 행동이에요.');
+  // Older tabs send only the delta, or nothing at all. Keep their original upper bound.
+  const passed = Math.max(0, now - saved);
+  return run.played + (typeof active === 'number' && active >= 0 ? Math.min(Math.round(active), passed) : passed);
 }
 
 function runnerName(player: Player, input: Input) {
@@ -95,22 +109,34 @@ function chosen(selected: string | null): Episode {
 type Answer = Pick<EscapeState, 'run' | 'now' | 'pages'> & Partial<EscapeState>;
 export async function playEscape(db: D1Database, player: Player, input: Input | null, now: number, selected: string | null): Promise<Answer> {
   const episode = chosen(selected);
-  const saved = await db.prepare('SELECT state FROM escape_episode_runs WHERE audience = ? AND owner = ? AND episode = ?')
-    .bind(player.audience, player.owner, episode).first<string>('state');
-  let run: EscapeRun | null = saved ? JSON.parse(saved) : null;
+  const saved = await db.prepare('SELECT state, updated_at FROM escape_episode_runs WHERE audience = ? AND owner = ? AND episode = ?')
+    .bind(player.audience, player.owner, episode).first<{ state: string; updated_at: number }>();
+  let run: EscapeRun | null = saved ? JSON.parse(saved.state) : null;
+  // Saves from before 2026-12-25 only knew when they began.
+  if (run) run.played ??= (run.finished ?? saved!.updated_at) - run.started;
   if (input) {
     if (input.id !== (run?.id ?? null) || input.revision !== (run?.revision ?? 0)) throw changed();
     if (input.type === 'start') {
-      run = { id: crypto.randomUUID(), revision: 1, started: now, finished: null, name: runnerName(player, input),
+      run = { id: crypto.randomUUID(), revision: 1, started: now, finished: null, played: 0, name: runnerName(player, input),
         hints: 0, seed: crypto.getRandomValues(new Uint32Array(1))[0]!, known: [], tips: {} };
     } else {
       if (!run || run.finished !== null) throw changed();
+      const played = playedTime(run, saved!.updated_at, input, now);
+      if (input.type === 'clock') {
+        // Leaving the episode changes no answers, hints or revision. A retry is a no-op.
+        if (played > run.played) {
+          run = { ...run, played };
+          await store(db, player, episode, input, run, now);
+        }
+        return { run, now, pages: earned(episode, run) };
+      }
       const before = run;
       let reply: Line[] | undefined;
       ({ run, reply } = playCase(episode, before, input, now, (code, message) => { throw new EscapeError(code === 'WRONG' ? 422 : 400, code, message); }));
       if (run === before) return { run, now, reply, pages: earned(episode, run) };
+      run.played = played;
       // Nothing is saved, so a person who somehow gets here just presses again.
-      if (run.finished !== null && now - run.started < shortestClear(episode))
+      if (run.finished !== null && run.played < shortestClear(episode))
         throw new EscapeError(422, 'TOO_FAST', '기록을 확인하고 있어. 잠시 뒤에 다시 눌러 줘.');
     }
     await store(db, player, episode, input, run, now);

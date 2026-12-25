@@ -6,11 +6,13 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
 });
 
-const panel = (page: Page) => page.getByRole('region', { name: '알림 설정' });
+const panel = (page: Page) => page.getByRole('dialog', { name: '알림 설정', exact: true });
 const toggle = (page: Page, name: string) => panel(page).getByRole('switch', { name, exact: true });
 const device = (page: Page) => toggle(page, '이 기기에서 알림 받기');
 const save = (page: Page) => panel(page).getByRole('button', { name: '알림 설정 저장' });
-const expand = (page: Page) => panel(page).getByRole('button', { name: '알림 설정', exact: true }).click();
+const row = (page: Page) => page.getByRole('button', { name: /^알림 설정/ }).first();
+const expand = (page: Page) => row(page).click();
+const fold = (page: Page) => panel(page).getByRole('button', { name: '닫기', exact: true }).click();
 
 // No device prompt, network subscription or production endpoint in this suite.
 async function mockBrowser(page: Page, mode: 'ios' | 'unsupported' | 'denied' | 'old-worker' | 'supported' = 'supported') {
@@ -77,7 +79,7 @@ async function mockProfile(page: Page, defaults: Partial<PushSettingsResponse> =
   return { state, calls };
 }
 
-test('preview is local, all nine topics and overnight quiet hours fit a narrow phone', async ({ page }, info) => {
+test('preview is local, all ten topics and overnight quiet hours fit a narrow phone', async ({ page }, info) => {
   await mockBrowser(page);
   const requests: string[] = [];
   page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) requests.push(request.url()); });
@@ -85,7 +87,9 @@ test('preview is local, all nine topics and overnight quiet hours fit a narrow p
   await expand(page);
   await device(page).click();
   await expect(device(page)).toBeChecked();
-  await expect(panel(page).getByRole('switch')).toHaveCount(11);
+  await expect(panel(page).getByRole('switch')).toHaveCount(12);
+  await expect(toggle(page, '벼락퀴즈')).toBeChecked();
+  await expect(panel(page)).toContainText('문제가 열릴 때와 내가 푼 문제의 결과가 나올 때 모두 알려드려요');
   await expect(toggle(page, '야추다이스')).toBeChecked();
   await expect(toggle(page, '게임 결과')).not.toBeChecked();
   await expect(page.getByLabel('방해 금지 시작')).toHaveValue('23:00');
@@ -128,7 +132,8 @@ test('only a tap registers this device, account changes save separately and surv
   await expect(device(page)).toBeEnabled();
   expect(await page.evaluate(() => localStorage.getItem('removed'))).toBe('yes');
   expect(calls).toEqual(['/api/push', '/api/push/subscribe', '/api/push/settings', '/api/push/unsubscribe']);
-  await expand(page);
+  await fold(page);
+  await expect(row(page)).toHaveText('알림 설정꺼짐');
   await expand(page);
   await expect(toggle(page, '야추다이스')).not.toBeChecked();
   await expect(toggle(page, '당첨·보상')).toBeChecked();

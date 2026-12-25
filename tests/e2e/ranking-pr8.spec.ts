@@ -43,10 +43,15 @@ test('preview ranking toggles day, week and month, remembers the choice and page
   await page.goto('/#/preview/ranking');
   const tabs = page.getByRole('tablist', { name: '랭킹 기간' });
   await expect(tabs.getByRole('tab', { name: '주간' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('h1').first()).toContainText('주간 랭킹');
+  await expect(page.locator('.ranking-week')).toContainText('10월 5주차');
   // This week's preview totals equal the home preview's weekly scores.
-  await expect(page.locator('.ranking-table .list-row > b')).toHaveText(['412점', '340점', '285점']);
-  await expect(page.locator('.ranking-table .list-row > strong')).toHaveText(['siwon', 'yeseo', 'min']);
+  await expect(page.locator('.podium-name')).toHaveText(['yeseo', 'siwon', 'min']);
+  await expect(page.locator('.podium-block > strong')).toHaveText(['340', '412', '285']);
+  // Three stand on the podium, and the fourth is listed right below it.
+  await expect(page.locator('.ranking-table')).toContainText('soeun');
+  await expect(page.locator('.ranking-table')).toContainText('198');
+  await expect(page.getByRole('region', { name: '내 순위' })).toContainText('1위까지 72점 남았어요');
+  await expect(page.getByRole('region', { name: '내 순위' })).toContainText('주간 2위');
   await expect(page.locator('.daily-card h2')).toHaveText('요일별 점수');
   await expect(page.locator('.daily-bars > div')).toHaveCount(7);
   // The score and reward rules sit at the bottom, folded shut by default.
@@ -55,34 +60,36 @@ test('preview ranking toggles day, week and month, remembers the choice and page
   await expect(rules.locator('ul')).toBeHidden();
   await rules.locator('summary').click();
   await expect(rules.locator('ul')).toBeVisible();
-  await expect(rules).toContainText('주간 보상은 그 주 점수 × 순위 배수(1위 ×5 · 2위 ×4 · 3위 ×3)');
-  await expect(rules).toContainText('월간 보상은 그 달 점수 × 순위 배수(1위 ×2 · 2위 ×1.5 · 3위 ×1)');
+  await expect(rules).toContainText('주간 보상은 그 주 점수 × 순위 배수(1위 ×5 · 2위 ×4 · 3위 ×3 · 4위 ×2)');
+  await expect(rules).toContainText('월간 보상은 그 달 점수 × 순위 배수(1위 ×2 · 2위 ×1.5 · 3위 ×1 · 4위 ×0.5)');
   // The preview viewer sits second with 340 points: 340 × 4 = 1,360G.
   await expect(rules.locator('.ranking-rules-projection')).toContainText('1,360G');
-  // Photos (or the chosen character) sit next to every ranking name; no "님" in rankings.
-  await expect(page.locator('.podium-block > .avatar')).toHaveCount(3);
-  await expect(page.locator('.ranking-table .avatar')).toHaveCount(3);
-  await expect(page.locator('.ranking-table')).not.toContainText('님');
+  // The first three stand on the podium as their characters; no "님" in rankings.
+  await expect(page.locator('.podium-character [data-character]')).toHaveCount(3);
   await expect(page.locator('.podium')).not.toContainText('님');
   const log = page.locator('.ranking-history');
-  await expect(log.locator('h2')).toHaveText('점수 획득 기록');
-  await expect(log.locator('.history-row')).toHaveCount(20);
+  await expect(log.locator('h2')).toHaveText('점수 기록');
+  await expect(log.locator('.history-row')).toHaveCount(5);
   await expect(log.locator('.history-row').first().locator('.avatar')).toHaveCount(1);
-  await expect(log.locator('.history-row small').first()).toHaveText(/^2026년 10월 30일 \d{2}시 \d{2}분$/);
+  // The game first, then who and when; the points end on one line whatever the name's length.
+  await expect(log.locator('.history-text > strong').first()).toHaveText('기상시간 맞히기');
+  await expect(log.locator('.history-text > small').first()).toHaveText(/^\S+ 오늘 \d{2}시 \d{2}분$/);
+  const ends = await log.locator('.history-row > b').evaluateAll(all => all.map(node => Math.round(node.getBoundingClientRect().right)));
+  expect(new Set(ends).size).toBe(1);
   await capture(page, 'preview-week', info);
   await page.setViewportSize({ width: 390, height: 900 });
-  await log.getByRole('button', { name: '더 보기' }).click();
+  await log.getByRole('button', { name: '15개 더 펼치기' }).click();
+  await expect(log.locator('.history-row')).toHaveCount(20);
+  await log.getByRole('button', { name: '더 보기', exact: true }).click();
   await expect.poll(() => log.locator('.history-row').count()).toBeGreaterThan(20);
 
   await tabs.getByRole('tab', { name: '일간' }).click();
-  await expect(page.locator('h1').first()).toContainText('일간 랭킹');
   await expect(page.locator('.daily-card h2')).toHaveText('게임별 점수');
-  await expect(page.locator('.ranking-week')).toContainText('오늘 종료까지');
+  await expect(page.locator('.ranking-week')).toContainText('10월 30일 · 종료까지');
   // Daily rankings pay nothing, so the projection is not shown at all.
   await expect(page.locator('.ranking-rules-projection')).toHaveCount(0);
   await capture(page, 'preview-day', info);
   await tabs.getByRole('tab', { name: '월간' }).click();
-  await expect(page.locator('h1').first()).toContainText('월간 랭킹');
   await expect(page.locator('.daily-card h2')).toHaveText('주차별 점수');
   await expect(page.locator('.daily-bars small')).toHaveText(['1주차', '2주차', '3주차', '4주차', '5주차']);
   await capture(page, 'preview-month', info);
@@ -105,11 +112,12 @@ test('signed-in ranking reads each period from the server once within thirty sec
   await page.goto('/');
   await page.evaluate(() => localStorage.removeItem('yegoom3:ranking-period'));
   await navigate(page, '/ranking');
-  await expect(page.locator('.ranking-table .list-row')).toHaveCount(3);
+  await expect(page.locator('.podium-place')).toHaveCount(3);
   // Other suites share this database, so compare with the server's own answer.
   const week = await (await page.request.get('/api/ranking?period=week')).json() as { standings: { score: number }[] };
-  await expect(page.locator('.ranking-table .list-row > b')).toHaveText(week.standings.map(row => `${row.score.toLocaleString('ko-KR')}점`));
-  await expect(page.locator('.ranking-history h2')).toHaveText('점수 획득 기록');
+  const scores = week.standings.map(row => row.score.toLocaleString('ko-KR'));
+  await expect(page.locator('.podium-block > strong')).toHaveText([scores[1]!, scores[0]!, scores[2]!]);
+  await expect(page.locator('.ranking-history h2')).toHaveText('점수 기록');
   const tabs = page.getByRole('tablist', { name: '랭킹 기간' });
   await tabs.getByRole('tab', { name: '월간' }).click();
   await expect(page.locator('.daily-card h2')).toHaveText('주차별 점수');

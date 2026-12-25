@@ -22,7 +22,15 @@ test.beforeAll(async ({}, info) => {
   friend = await request.newContext({ baseURL: origin, extraHTTPHeaders: { Origin: origin, 'CF-Connecting-IP': '192.0.2.243' } });
   await login(friend, 'siwon');
 });
-test.beforeEach(async ({ page }) => { await page.clock.install({ time: new Date(now) }); });
+/** Reads and writes still waiting for the server, without the ones a test swallowed. */
+const waiting = new Set<Request>();
+test.beforeEach(async ({ page }) => {
+  waiting.clear();
+  page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) waiting.add(request); });
+  page.on('requestfinished', request => { waiting.delete(request); });
+  page.on('requestfailed', request => { waiting.delete(request); });
+  await page.clock.install({ time: new Date(now) });
+});
 test.afterEach(async ({ page }) => { await releaseClock(page); });
 test.afterAll(async () => { await friend?.dispose(); await servers?.stop(); });
 
@@ -103,16 +111,20 @@ async function swallow(page: Page, url: string | RegExp, method: 'GET' | 'POST',
     if (taken.length || route.request().method() !== method) return route.fallback();
     if (reachServer) await route.fetch();
     taken.push(route.request());
+    waiting.delete(route.request());
   });
   return taken;
 }
 /** Time passes on the device in steps, so real answers can arrive on the way.
- * The clock stops first: a slow test machine must not add its own time. */
+ * The clock stops first: a slow test machine must not add its own time. It also
+ * stands still while the server answers, or a quarter of a second there would be
+ * the twelve seconds after which the app gives up. */
 async function pass(page: Page, ms: number) {
   await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000);
   for (let left = ms - 1000; left > 0; left -= 1000) {
     await page.clock.runFor(Math.min(left, 1000));
     await new Promise(resolve => setTimeout(resolve, 20));
+    await expect.poll(() => waiting.size, { intervals: [10], timeout: 5000 }).toBe(0);
   }
 }
 
@@ -124,7 +136,7 @@ test('bingo: when the first read is never answered, the screen says so and then 
   await pass(page, LIMIT + 1000);
   await expect(page.locator('.bingo-page')).toContainText('연결이 늦어지고 있어요. 다시 불러올게요.', { timeout: 3000 });
   await pass(page, BINGO_RULES.idlePollIntervalMs);
-  await expect(page.getByText('게임 방법 & 점수')).toBeVisible({ timeout: 3000 });
+  await expect(page.getByText('게임 방법과 점수')).toBeVisible({ timeout: 3000 });
   await expect(page.getByText('연결이 늦어지고 있어요')).toHaveCount(0);
 });
 
@@ -179,26 +191,26 @@ test('bingo: opening a game waits for the AI, then lets the leader ask again for
 test('toilet: a read that is never answered is given up, and the next one shows the new water level', async ({ page }) => {
   await login(page.request, 'min');
   await page.goto('/#/play/toilet');
-  await expect(page.getByText(/^수위 0\//)).toBeVisible();
+  await expect(page.getByText(/^수위 0 \//)).toBeVisible();
   await friendPushed(page);
   const stalled = await swallow(page, '**/api/toilet?**', 'GET');
   await pass(page, TOILET_RULES.pollIntervalMs + 1000);
   expect(stalled).toHaveLength(1);
-  await expect(page.getByText(/^수위 0\//)).toBeVisible();
+  await expect(page.getByText(/^수위 0 \//)).toBeVisible();
   await pass(page, LIMIT + TOILET_RULES.pollIntervalMs);
-  await expect(page.getByText(/^수위 1\//)).toBeVisible({ timeout: 3000 });
+  await expect(page.getByText(/^수위 1 \//)).toBeVisible({ timeout: 3000 });
 });
 
 test('toilet: a phone that wakes up reads at once instead of waiting for the read it slept through', async ({ page }) => {
   await login(page.request, 'min');
   await page.goto('/#/play/toilet');
-  await expect(page.getByText(/^수위 0\//)).toBeVisible();
+  await expect(page.getByText(/^수위 0 \//)).toBeVisible();
   await friendPushed(page);
   const stalled = await swallow(page, '**/api/toilet?**', 'GET');
   await pass(page, TOILET_RULES.pollIntervalMs + 1000);
   expect(stalled).toHaveLength(1);
   await wake(page);
-  await expect(page.getByText(/^수위 1\//)).toBeVisible({ timeout: 3000 });
+  await expect(page.getByText(/^수위 1 \//)).toBeVisible({ timeout: 3000 });
 });
 
 test('toilet: when the answer to a push is lost, the screen shows what the server did', async ({ page }) => {
@@ -217,7 +229,7 @@ test('toilet: when the answer to a push is lost, the screen shows what the serve
   // One push in thirty bursts at once: either way the screen follows the server.
   const after = (await read<ToiletResponse>(friend, '/api/toilet')).toilet.current!;
   expect(after.pushes).toHaveLength(1);
-  await expect(page.locator('.toilet-stage')).toContainText(after.status === 'burst' ? '차례에 변기가 터졌어요!' : '수위 1/');
+  await expect(page.locator('.toilet-stage')).toContainText(after.status === 'burst' ? '차례에 변기가 터졌어요!' : '수위 1 /');
   await expect(push).toHaveCount(0);
 });
 
@@ -254,7 +266,7 @@ test('home: a phone that wakes up reads at once instead of waiting for the read 
 test('catchmind: a read that is never answered is given up, and the next one shows that a friend is drawing', async ({ page }) => {
   await login(page.request, 'min');
   await page.goto('/#/play/catchmind');
-  await expect(page.getByText('게임 방법', { exact: true })).toBeVisible();
+  await expect(page.getByText('게임 방법과 보상', { exact: true })).toBeVisible();
   await expect(page.getByText('그림을 불러오는 중…')).toHaveCount(0);
   await drafted(page, 'siwon', 77);
   const stalled = await swallow(page, '**/api/catchmind?**', 'GET');
@@ -268,7 +280,7 @@ test('catchmind: a read that is never answered is given up, and the next one sho
 test('catchmind: a phone that wakes up reads at once instead of waiting for the read it slept through', async ({ page }) => {
   await login(page.request, 'min');
   await page.goto('/#/play/catchmind');
-  await expect(page.getByText('게임 방법', { exact: true })).toBeVisible();
+  await expect(page.getByText('게임 방법과 보상', { exact: true })).toBeVisible();
   await expect(page.getByText('그림을 불러오는 중…')).toHaveCount(0);
   await drafted(page, 'siwon', 78);
   const stalled = await swallow(page, '**/api/catchmind?**', 'GET');
@@ -340,7 +352,7 @@ test('catchmind: a drawing has a minute to go up, and one that is never answered
   await login(page.request, 'min');
   const board = await drafted(page, 'min', 80);
   await page.goto('/#/play/catchmind');
-  await page.getByLabel('정답', { exact: true }).fill('선인장');
+  await page.getByLabel('친구들이 맞힐 정답', { exact: true }).fill('선인장');
   const canvas = page.getByLabel('그림 그리는 캔버스', { exact: true });
   await canvas.scrollIntoViewIfNeeded();
   const box = (await canvas.boundingBox())!;

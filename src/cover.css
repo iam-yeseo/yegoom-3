@@ -1,0 +1,14 @@
+/* A game's cover: its picture with small chips on it, its name and a line or two. */
+.cover-card { position: relative; overflow: hidden; padding: 0; }
+.cover-picture { position: relative; background: #f3eee8; }
+.cover-picture > :is(img, svg) { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cover-picture > .tab-chip { position: absolute; top: 14px; box-shadow: 0 2px 8px rgba(58, 51, 64, .14); }
+.cover-picture > .tab-chip.left { left: 14px; }
+.cover-picture > .tab-chip.right { right: 14px; }
+.cover-body { padding: 17px 18px; }
+.cover-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cover-head h2 { min-width: 0; font-size: 20px; font-weight: 800; line-height: 28px; letter-spacing: -.4px; overflow-wrap: anywhere; word-break: keep-all; }
+.cover-line { margin-top: 4px; color: var(--muted); font-size: 14px; line-height: 21px; word-break: keep-all; }
+.cover-body > .fact-row { margin-top: 14px; }
+.cover-open { position: absolute; inset: 0; width: 100%; border-radius: inherit; background: none; }
+.cover-open:focus-visible { outline-offset: -3px; }

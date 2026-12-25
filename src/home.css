@@ -1,0 +1,290 @@
+/* Home (홈 최종안, 2026-12-25): a low room with the score on its wall, what is
+   waiting for the reader, then the games as icons and the week's ranking. */
+.home {
+  /* Paint under the floating tab bar too: the shell leaves that much room. */
+  --under-tabbar: calc(var(--tabbar-height) + var(--tabbar-bottom));
+  margin-bottom: calc(-1 * var(--under-tabbar));
+  padding-bottom: var(--under-tabbar);
+  background: var(--cream);
+}
+.home.evening { background: linear-gradient(180deg, #fbf1ee 0, #f7eef4 900px, #ece8f8 100%); }
+
+/* The room. Everything on the right keeps its distance from the right edge, so
+   a wider screen only gets more wall between the score and the character. */
+.room {
+  --room-top: env(safe-area-inset-top);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: calc(206px + var(--room-top));
+  background: linear-gradient(180deg, #ddf0fb 0%, #f4f4f2 55%, #fff9ee 100%);
+}
+.room-scene { position: absolute; inset: 0; overflow: hidden; }
+.room.evening { background: linear-gradient(180deg, #dcd3f5 0%, #f3e2ec 55%, #fbf1ee 100%); }
+.room-top {
+  position: relative;
+  margin: calc(12px + var(--room-top)) 16px 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  /* Only the two buttons take taps; the character behind keeps the rest. */
+  pointer-events: none;
+}
+/* As tall as the bell, so the two line up; a long tag above the name only adds below. */
+.room-identity { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; }
+.room-identity .avatar { flex: none; }
+.room-identity-text { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+.room-name {
+  max-width: 100%;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -.3px;
+  /* Two buttons stand beside it: the longest name takes a second line on the smallest phone. */
+  overflow-wrap: anywhere;
+}
+.room-gold { color: #7a5a00; font-size: 12px; font-weight: 800; line-height: 1.25; }
+.room-buttons { display: flex; flex: none; gap: 8px; }
+.room-chat, .room-bell {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--text);
+  pointer-events: auto;
+}
+.room-bell-badge {
+  position: absolute;
+  top: 3px;
+  right: 2px;
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+  background: #f47c66;
+}
+.room-window {
+  position: absolute;
+  top: calc(48px + var(--room-top));
+  right: 57px;
+  width: 83px;
+  height: 98px;
+  padding: 5px;
+  border-radius: 42px 42px 14px 14px;
+  background: rgba(255, 255, 255, .9);
+}
+.room-window > div {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 37px 37px 10px 10px;
+  background: linear-gradient(180deg, #a9daf7, #ddf1fc);
+}
+.evening .room-window > div { background: linear-gradient(180deg, #9d8be3, #f5b5a6); }
+.room-window i { position: absolute; display: block; }
+.room-orb { top: 13px; left: 40px; width: 27px; height: 27px; border-radius: 50%; background: #ffe07a; box-shadow: 0 0 0 6px rgba(255, 224, 122, .35); }
+.evening .room-orb { background: #fff4cc; box-shadow: 0 0 14px 4px rgba(255, 244, 204, .6); }
+.room-cloud { border-radius: 999px; }
+.room-cloud.one { bottom: 13px; left: -8px; width: 50px; height: 16px; background: rgba(255, 255, 255, .75); }
+.room-cloud.two { right: -11px; bottom: 27px; width: 38px; height: 13px; background: rgba(255, 255, 255, .6); }
+.room-bar { background: rgba(255, 255, 255, .9); }
+.room-bar.v { top: 0; bottom: 0; left: 50%; width: 4px; margin-left: -2px; }
+.room-bar.h { top: 58%; left: 0; right: 0; height: 4px; }
+.room-floor {
+  position: absolute;
+  top: calc(124px + var(--room-top));
+  left: -30px;
+  right: -30px;
+  bottom: -84px;
+  border-radius: 50%;
+  background: #f7e9d4;
+}
+.evening .room-floor { background: #efddd6; }
+.room-rug {
+  position: absolute;
+  top: calc(133px + var(--room-top));
+  right: 45px;
+  width: 165px;
+  height: 41px;
+  border-radius: 50%;
+  background: #f0dcc0;
+}
+.evening .room-rug { background: #e5ccc8; }
+.room-character-button {
+  position: absolute;
+  top: calc(34px + var(--room-top));
+  right: 53px;
+  width: 150px;
+  height: 150px;
+  padding: 0;
+  background: none;
+}
+.room-character { width: 100%; height: 100%; transform-origin: 50% 100%; }
+.room-fade { position: absolute; left: 0; right: 0; bottom: 0; height: 44px; background: linear-gradient(180deg, rgba(255, 249, 238, 0), #fff9ee); pointer-events: none; }
+.evening .room-fade { background: linear-gradient(180deg, rgba(251, 241, 238, 0), #fbf1ee); }
+/* One group on the floor of the room: the score and the rank move together. */
+.home-score { position: relative; margin-top: auto; padding: 8px 20px 14px; pointer-events: none; }
+.home-score h1 { color: #6b6272; font-size: 13px; font-weight: 500; line-height: 16px; }
+.home-points { margin-top: 5px; font-size: 40px; font-weight: 800; line-height: 48px; letter-spacing: -1px; white-space: nowrap; }
+.home-points strong { font-weight: inherit; }
+.rank-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 24px;
+  margin-top: 10px;
+  padding: 3px 9px;
+  border-radius: 12px;
+  background: #eee8fc;
+  color: #7556c4;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 18px;
+  pointer-events: auto;
+}
+/* A 44px touch area around the small chip. */
+.rank-chip::after { content: ""; position: absolute; inset: -10px 0; }
+@media (max-width: 359px) {
+  .room-character-button { top: calc(58px + var(--room-top)); right: 34px; width: 126px; height: 126px; }
+  .room-window { right: 38px; }
+  .room-rug { right: 24px; width: 146px; }
+}
+
+.home-body { display: flex; flex-direction: column; gap: 10px; padding: 6px 16px 12px; }
+/* A white card with its title inside. What is in it starts right under the title
+   and brings its own room; the card leaves 16px beside it. */
+.home-section { padding: 17px 16px 9px; }
+.home-section-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.home-section-title h2 { font-size: 16px; font-weight: 800; line-height: 22px; letter-spacing: -.2px; }
+.home-note { margin-left: auto; color: var(--muted); font-size: 13px; text-align: right; }
+/* 44px to press on a 22px line. */
+.home-more {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 44px;
+  margin: -11px -8px -11px auto;
+  padding: 0 8px;
+  border-radius: 14px;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.home-icon {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: 18px;
+}
+/* 방탈출 is a square scene. Let the rounded tile clip its edges. */
+.home-icon > img.full-bleed { flex: none; width: 104%; height: 104%; max-width: none; }
+.home-expand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 14px;
+  border-radius: 14px;
+  background: #f3eee8;
+  color: #6b6272;
+  font-size: 14px;
+  font-weight: 800;
+}
+.home-expand svg { transform: rotate(90deg); transition: transform var(--dur-m) var(--ease-out); }
+.home-expand[aria-expanded="true"] svg { transform: rotate(-90deg); }
+
+/* 지금 할 일 */
+.todo-card { padding-top: 5px; }
+.todo-card .home-expand { width: calc(100% + 8px); margin: 7px -4px 5px; }
+.todo-list { margin: 0; padding: 0; list-style: none; }
+.todo-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 7px 0; background: none; color: inherit; text-align: left; }
+.todo-open { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding: 0; background: none; color: inherit; text-align: left; }
+.todo-text { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
+.todo-text strong { font-size: 14px; font-weight: 800; line-height: 20px; }
+.todo-text small { color: #6b6272; font-size: 13px; line-height: 18px; }
+.todo-text small.urgent { color: #b5432f; font-weight: 800; }
+.todo-action {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  /* One width for the usual labels, so the buttons stand in a column. */
+  min-width: 86px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 16px;
+  font-size: 14px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+/* Pale, all but the one that closes first: that one is the main button's coral. */
+.todo-action.strong { background: #f47c66; color: var(--on-coral); }
+.todo-action.coral { background: #ffe6df; color: #b5432f; }
+.todo-action.yellow { background: #fff4cc; color: #704e00; }
+.todo-action.green { background: #e3f6ee; color: #256f55; }
+.todo-action.done { background: #f3eee8; color: #6b6272; }
+.todo-action:disabled:not(.done) { opacity: .65; }
+.todo-empty { padding: 6px 0; }
+.todo-empty > svg { color: #766d7e; }
+
+/* 같이 하기 · 혼자 하기 */
+.home-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; margin: 3px -8px -5px; }
+.home-tile { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 11px 0; border-radius: 18px; background: none; color: inherit; text-align: center; }
+.home-tile .home-icon { width: 60px; height: 60px; margin-bottom: 8px; }
+/* What can be played now has a red line around its icon. */
+.home-tile.todo .home-icon { box-shadow: 0 0 0 2.5px #f47c66; }
+.home-tile strong { max-width: 100%; font-size: var(--fs-caption); font-weight: 800; line-height: 16px; letter-spacing: -.2px; }
+.home-tile small { max-width: 100%; margin-top: 8px; color: #6b6272; font-size: var(--fs-caption); line-height: 16px; letter-spacing: -.2px; }
+.home-tile.paused .home-icon { filter: grayscale(.7); opacity: .6; }
+/* Home: five in a line, names only, in the lighter weight and closer together. */
+.home-grid.five { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px 2px; margin: 9px -8px 1px; }
+.home-tile.plain { padding: 5px 0; }
+.home-tile.plain .home-icon { width: 52px; height: 52px; border-radius: 16px; }
+/* Keep the five columns when a player increases text spacing. */
+.home-tile.plain strong { width: 100%; font-weight: 400; text-wrap: balance; overflow-wrap: anywhere; }
+.home-tile.plain strong.single-word { word-break: normal; }
+
+/* 이번 주 랭킹 */
+/* The whole card under the title can be pressed. */
+.ranking-preview { display: flex; flex-direction: column; width: calc(100% + 32px); margin: 0 -16px -9px; padding: 9px 16px; border-radius: var(--radius-card); background: none; color: inherit; text-align: left; }
+.ranking-preview-row { display: flex; align-items: center; gap: 12px; padding: 7px 0; }
+.ranking-preview-rank { flex: none; min-width: 10px; font-size: 14px; font-weight: 800; text-align: center; }
+.ranking-preview-main { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; }
+.ranking-preview-main > span:first-child { display: flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 800; }
+.ranking-preview-main strong { min-width: 0; font-weight: inherit; }
+.ranking-preview-main em { flex: none; font-style: normal; }
+.ranking-preview-main > span > b { margin-left: auto; padding-left: 8px; font-weight: inherit; }
+.ranking-preview .bar { display: block; height: 6px; overflow: hidden; border-radius: 3px; background: #f3eee8; }
+.ranking-preview .bar i { display: block; height: 100%; border-radius: 3px; }
+
+@media (max-width: 359px) {
+  .home-grid.five { margin-inline: -12px; container-type: inline-size; }
+  .todo-row, .todo-open { gap: 10px; }
+  .todo-row .home-icon, .todo-row .avatar { width: 44px !important; height: 44px !important; }
+  .todo-action { min-width: 78px; padding: 0 10px; }
+  .home-tile.plain .home-icon { width: 46px; height: 46px; border-radius: 15px; }
+  .home-tile.plain strong { letter-spacing: -.6px; }
+}
+/* A narrow desktop window can also lose 15px to its scrollbar. */
+@container (width < 279px) {
+  .home-tile.plain strong.single-word { letter-spacing: -1.2px; }
+}

@@ -1,28 +1,18 @@
 import { useServerOffset } from "../clock";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { plainName, Avatar, PersonName, CharacterSprite, Segmented, Toolbar, preloadSprites, useCharacter, useDisplayNameLookup } from "../components/UI";
+import { plainName, Avatar, Chevron, PersonName, CharacterSprite, Segmented, TabHeader, preloadSprites, useCharacter, useDisplayNameLookup } from "../components/UI";
 import { HistoryRow } from "../components/HistoryRow";
 import { api } from "../api";
-import { formatDateTime } from "../format";
+import { formatRecent } from "../format";
 import { previewRanking } from "../ranking-preview";
 import { kstDateOf, RANKING_RULES, type RankingPeriod } from "../../shared/ranking-periods";
 import { RANKING_REWARDS, multiplierLabel, rankingReward, type RewardPeriod } from "../../shared/ranking-rewards";
 import type { RankingHistoryEntry, RankingResponse } from "../../shared/types";
 import { kstParts } from "../sample";
 import { anim, confetti, countStep, dropIn, reduced, tween } from "../motion";
-import { standings, type RankingPlayer } from "../ranking";
-
-/** Heights fit the photo, the tag + nickname line and the score, in that order. */
-const podiumStyle = {
-  1: { height: 216, bg: "#FFE7A3", fg: "#94700A", size: 140, duration: "3s" },
-  2: { height: 180, bg: "#EEE8FC", fg: "#7556C4", size: 120, duration: "3.4s" },
-  3: { height: 154, bg: "#D9F2E8", fg: "#2E8C6E", size: 110, duration: "3.8s" },
-} as const;
-const badge = [
-  ["#FFD866", "#5C4300"],
-  ["#EEE8FC", "#7556C4"],
-  ["#E3F6EE", "#2E8C6E"],
-];
+import { placeOf, standingLine, standings, type RankedPlayer, type RankingPlayer } from "../ranking";
+import { ExpandButton, useListMotion } from "./GameTiles";
+import "../tabs.css";
 
 function weekOfMonth(date = new Date()) {
   const t = kstParts(date);
@@ -30,7 +20,8 @@ function weekOfMonth(date = new Date()) {
 }
 function duration(minutes: number) {
   const safe = Math.max(0, minutes);
-  return `${Math.floor(safe / 1440) ? `${Math.floor(safe / 1440)}일 ` : ""}${Math.floor((safe % 1440) / 60)}시간 ${String(safe % 60).padStart(2, "0")}분`;
+  const days = Math.floor(safe / 1440), hours = Math.floor((safe % 1440) / 60);
+  return days ? `${days}일 ${hours}시간` : `${hours}시간 ${String(safe % 60).padStart(2, "0")}분`;
 }
 /** Minutes until the current KST day, week or month ends. */
 function periodLeft(period: RankingPeriod, now: number) {
@@ -44,7 +35,9 @@ function periodLeft(period: RankingPeriod, now: number) {
 const periodOptions = [
   { value: "day", label: "일간" }, { value: "week", label: "주간" }, { value: "month", label: "월간" },
 ] as const satisfies readonly { value: RankingPeriod; label: string }[];
-const periodTitle: Record<RankingPeriod, string> = { day: "일간 랭킹", week: "주간 랭킹", month: "월간 랭킹" };
+const periodWords: Record<RankingPeriod, { place: string; now: string }> = {
+  day: { place: "일간", now: "오늘" }, week: { place: "주간", now: "이번 주" }, month: { place: "월간", now: "이번 달" },
+};
 const chartTitle: Record<RankingPeriod, string> = { day: "게임별 점수", week: "요일별 점수", month: "주차별 점수" };
 const PERIOD_KEY = "yegoom3:ranking-period";
 function storedPeriod(): RankingPeriod {
@@ -66,7 +59,7 @@ function CountFrom({ value, delay }: { value: number; delay: number }) {
       stop();
     };
   }, [value, delay]);
-  return <>{shown}</>;
+  return <>{shown.toLocaleString("ko-KR")}</>;
 }
 /** Podium entrance: blocks rise 3rd → 2nd → 1st, characters drop onto them,
  * daily bars grow, then confetti for 1st place. */
@@ -166,19 +159,40 @@ function useRankingData(period: RankingPeriod, demo: boolean, viewerId: string, 
   return { data, error, loadMore, moreLoading };
 }
 
-function ScoreHistory({ entries, nextBefore, loading, onMore }: {
-  entries: RankingHistoryEntry[]; nextBefore: string | null; loading: boolean; onMore: () => void;
+const RECORDS_SHOWN = 5;
+/** The newest five, then the rest of what was loaded, then older pages. The game
+ * comes first, so every row starts alike and the points line up; who and when follow. */
+function ScoreHistory({ entries, nextBefore, loading, now, onMore }: {
+  entries: RankingHistoryEntry[]; nextBefore: string | null; loading: boolean; now: number; onMore: () => void;
 }) {
-  const displayNameOf = useDisplayNameLookup();
-  return <section className="card ranking-history" aria-label="점수 획득 기록">
-    <div className="card-head"><h2>점수 획득 기록</h2></div>
-    {entries.length ? entries.map(entry => <HistoryRow key={entry.id}
-      leading={<Avatar userId={entry.userId} username={entry.username} size={32} nameFormat="plain" />}
-      title={<><PersonName username={entry.username} fallback={entry.displayName} honorific={false} /><span className="ranking-history-game"> · {entry.label}</span></>}
-      detail={formatDateTime(entry.createdAt)} amount={entry.amount} unit="점" />)
-      : <p className="history-empty">아직 이 기간에 얻은 점수가 없어요</p>}
-    {nextBefore && <button type="button" className="text-button ranking-more" disabled={loading} onClick={onMore}>{loading ? "불러오는 중…" : "더 보기"}</button>}
+  const [open, setOpen] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+  const shown = open ? entries : entries.slice(0, RECORDS_SHOWN);
+  useListMotion(list, `${shown.length}:${shown[0]?.id}`);
+  return <section className="card tab-card record-card ranking-history" aria-label="점수 기록">
+    <div className="tab-card-head"><h2>점수 기록</h2><span>모두</span></div>
+    <div id="ranking-records" ref={list}>
+      {shown.map(entry => <HistoryRow key={entry.id}
+        leading={<Avatar userId={entry.userId} username={entry.username} size={40} nameFormat="plain" />}
+        title={entry.label}
+        detail={<span className="history-who"><span><PersonName username={entry.username} fallback={entry.displayName} honorific={false} /></span> <span>{formatRecent(entry.createdAt, now)}</span></span>}
+        amount={entry.amount} unit="점" />)}
+    </div>
+    {!entries.length && <p className="history-empty">아직 이 기간에 얻은 점수가 없어요</p>}
+    {entries.length > RECORDS_SHOWN && <div className="record-more">
+      {open && nextBefore && <button type="button" className="home-expand ranking-more" disabled={loading} onClick={onMore}>{loading ? "불러오는 중…" : "더 보기"}</button>}
+      <ExpandButton label={`${entries.length - RECORDS_SHOWN}개 더 펼치기`} open={open} controls="ranking-records" onClick={() => setOpen(!open)} />
+    </div>}
   </section>;
+}
+
+function PlaceRow({ row }: { row: RankedPlayer<RankingPlayer> }) {
+  return <div className="place-row">
+    <b style={{ color: placeOf(row.rank).ink }}>{row.rank}</b>
+    <Avatar username={row.username} size={40} radius="50%" nameFormat="plain" />
+    <strong><PersonName username={row.username} fallback={row.displayName} honorific={false} /></strong>
+    <span>{row.weeklyScore.toLocaleString("ko-KR")}점</span>
+  </div>;
 }
 
 /** Every number comes from the shared reward rules, so the card cannot drift
@@ -192,7 +206,7 @@ const floorLine = (period: RewardPeriod) =>
 function RankingRewards({ period, mine }: { period: RankingPeriod; mine: { rank: number; score: number } | null }) {
   const reward = period !== "day" && mine ? rankingReward(period, mine.rank, mine.score) : 0;
   return <details className="card ranking-rules">
-    <summary>점수와 보상 규칙</summary>
+    <summary>점수와 보상 규칙<Chevron direction="right" size={16} width={3.2} /></summary>
     <ul>
       <li>주간 점수는 월요일부터 일요일(한국 시간)까지 모아 순위를 정하고, 다음 주에 0점부터 새로 시작해요. 골드 잔액은 그대로 남아요.</li>
       <li><strong>주간 보상은 그 주 점수 × 순위 배수({rateLine("week")})</strong>를 월요일 0시에 골드로 받아요. 점수가 적어도 {floorLine("week")}는 받아요.</li>
@@ -213,7 +227,6 @@ export function Ranking({
   lastWeek,
   serverTime,
   demo = false,
-  onBack,
 }: {
   me: string;
   viewerId: string;
@@ -223,7 +236,6 @@ export function Ranking({
   lastWeek: { username: string; score: number }[] | null;
   serverTime?: string;
   demo?: boolean;
-  onBack: () => void;
 }) {
   const displayNameOf = useDisplayNameLookup();
   const [period, setPeriodState] = useState<RankingPeriod>(storedPeriod);
@@ -259,102 +271,57 @@ export function Ranking({
   const t = kstParts(new Date(now));
   const root = useRef<HTMLDivElement>(null);
   usePodiumEntrance(root);
-  const subtitle = period === "day" ? `${t.month}월 ${t.day}일 · 오늘 종료까지`
-    : period === "week" ? `${weekOfMonth(new Date(now))} · 이번 주 종료까지` : `${t.month}월 · 이번 달 종료까지`;
+  const standing = standingLine(table, viewerId, periodWords[period]);
+  const subtitle = period === "day" ? `${t.month}월 ${t.day}일`
+    : period === "week" ? weekOfMonth(new Date(now)) : `${t.month}월`;
   return (
     <div className="ranking" ref={root}>
-      <div className="ranking-hero">
-        <Toolbar title={periodTitle[period]} onBack={onBack} gold={gold} />
-        <div className="ranking-period">
-          <Segmented label="랭킹 기간" options={periodOptions} value={period} onChange={setPeriod} />
-        </div>
-        <div className="ranking-week">
-          <span>
-            {subtitle} <b>{periodLeft(period, now)}</b>
-          </span>
-        </div>
+      <TabHeader title="랭킹" gold={gold} />
+      <div className="tab-body">
+        <Segmented label="랭킹 기간" options={periodOptions} value={period} onChange={setPeriod} />
+        <p className="ranking-week">{subtitle} · 종료까지 {periodLeft(period, now)}</p>
         <div className="podium">
-          {podium.map((player) => {
-            const style = podiumStyle[Math.min(player.rank, 3) as 1 | 2 | 3];
-            return (
-              <div key={player.username} className="podium-place" data-rank={Math.min(player.rank, 3)}>
-                <PodiumCharacter
-                  username={player.username}
-                  rank={Math.min(player.rank, 3)}
-                />
-                <div
-                  className="podium-block"
-                  style={{ height: style.height, background: style.bg }}
-                >
-                  <span className="podium-rank" style={{ color: style.fg }}>
-                    {player.rank}
-                  </span>
-                  <Avatar username={player.username} size={28} nameFormat="plain" />
-                  <span className="podium-name">
-                    <PersonName username={player.username} fallback={player.displayName} honorific={false} />
-                  </span>
-                  <strong>
-                    <CountFrom value={player.weeklyScore} delay={(3 - Math.min(player.rank, 3)) * 160 + 500} />
-                  </strong>
-                </div>
+          {podium.map(player => {
+            const rank = Math.min(player.rank, 3), { block, ink } = placeOf(player.rank);
+            return <div key={player.username} className="podium-place" data-rank={rank}>
+              <PodiumCharacter username={player.username} rank={rank} />
+              <div className="podium-block" style={{ background: block }}>
+                <span className="podium-rank" style={{ color: ink }}>{player.rank}위</span>
+                <span className="podium-name"><PersonName username={player.username} fallback={player.displayName} honorific={false} /></span>
+                <strong><CountFrom value={player.weeklyScore} delay={(3 - rank) * 160 + 500} /></strong>
               </div>
-            );
+            </div>;
           })}
+          {!table.length && <p className="history-empty podium-empty">{loaded || ranking.error ? "아직 참여한 플레이어가 없어요" : "순위를 불러오는 중…"}</p>}
         </div>
-      </div>
-      <div className="screen-body stack">
+        {/* The podium holds three; anyone after them stands right below it. */}
+        {table.length > 3 && <section className="card ranking-table" aria-label="나머지 순위">
+          {table.slice(3).map(row => <PlaceRow key={row.username} row={row} />)}
+        </section>}
         {ranking.error && <p className="form-message error" role="alert">{ranking.error}</p>}
-        <section className="card ranking-table" aria-label="전체 순위">
-          <div className="card-head"><h2>전체 순위</h2><span>{periodTitle[period].replace(" 랭킹", "")}</span></div>
-          {table.length ? table.map(row => (
-            <div className="list-row" key={row.username}>
-              <span className="rank-dot" style={{ background: badge[Math.min(row.rank, 3) - 1][0], color: badge[Math.min(row.rank, 3) - 1][1] }}>{row.rank}</span>
-              <Avatar username={row.username} size={40} nameFormat="plain" />
-              <strong><PersonName username={row.username} fallback={row.displayName} honorific={false} /></strong>
-              <b>{row.weeklyScore.toLocaleString("ko-KR")}점</b>
-            </div>
-          )) : <p className="history-empty">{loaded || ranking.error ? "아직 참여한 플레이어가 없어요" : "순위를 불러오는 중…"}</p>}
+        {/* Held in place while another period loads, so nothing below it jumps. */}
+        {!table.length && !loaded && !ranking.error && <section className="card tab-card standing-card" aria-hidden="true">
+          <div className="tab-card-head"><strong>&nbsp;</strong></div><span className="tab-bar-track" />
+        </section>}
+        {standing && <section className="card tab-card standing-card" aria-label="내 순위">
+          <div className="tab-card-head"><strong>{standing.text}</strong>{standing.place && <span className={`tab-chip ${placeOf(standing.rank).tone}`}>{standing.place}</span>}</div>
+          <span className="tab-bar-track"><i style={{ width: `${standing.share * 100}%`, background: placeOf(standing.rank).bar }} /></span>
+        </section>}
+        <section className="card tab-card daily-card">
+          <div className="tab-card-head"><h2>{chartTitle[period]}</h2><span>{plainName(me)}</span></div>
+          {buckets.length ? <div className={`daily-bars${buckets.length > 7 ? " many" : ""}`} style={{ gridTemplateColumns: `repeat(${buckets.length}, minmax(0, 1fr))` }}>
+            {buckets.map(bucket => <div key={bucket.key} className={bucket.current ? "today" : ""}>
+              <span>{bucket.future || !bucket.score ? "" : bucket.score}</span>
+              <i className={bucket.score && !bucket.future ? undefined : "none"} style={bucket.score && !bucket.future ? { height: Math.max(10, Math.round((bucket.score / max) * 60)) } : undefined} />
+              <small>{period === "week" && bucket.current ? "오늘" : bucket.label}</small>
+            </div>)}
+          </div> : <p className="history-empty daily-empty">{loaded ? "아직 오늘 얻은 점수가 없어요" : "불러오는 중…"}</p>}
         </section>
-        <section className="card daily-card">
-          <div className="card-head">
-            <h2>{chartTitle[period]}</h2>
-            <span>{plainName(me)}</span>
-          </div>
-          {buckets.length ? <div className="daily-bars" style={{ gridTemplateColumns: `repeat(${buckets.length}, 1fr)` }}>
-            {buckets.map(bucket => (
-              <div key={bucket.key} className={bucket.current ? "today" : ""}>
-                <span>{bucket.future ? "" : bucket.score}</span>
-                <i style={{
-                  height: bucket.future ? 6 : Math.max(6, Math.round((bucket.score / max) * 70)),
-                  background: bucket.current ? "#FF8E7A" : bucket.score ? "#FFE0D8" : "#F3EEE8",
-                }} />
-                <small>{period === "week" && bucket.current ? "오늘" : bucket.label}</small>
-              </div>
-            ))}
-          </div> : <p className="history-empty">{loaded ? "아직 오늘 얻은 점수가 없어요" : "불러오는 중…"}</p>}
-        </section>
-        {loaded && <ScoreHistory entries={loaded.history} nextBefore={loaded.nextBefore} loading={ranking.moreLoading} onMore={() => void ranking.loadMore()} />}
-        {lastWeekTable && (
-          <section className="card last-week">
-            <div className="card-head">
-              <h2>지난주</h2>
-              <span>{weekOfMonth(lastWeekDate)}</span>
-            </div>
-            {lastWeekTable.map((row) => (
-              <div className="list-row" key={row.username}>
-                <span
-                  className="rank-dot"
-                  style={{ background: badge[Math.min(row.rank, 3) - 1][0], color: badge[Math.min(row.rank, 3) - 1][1] }}
-                >
-                  {row.rank}
-                </span>
-                <Avatar username={row.username} size={40} nameFormat="plain" />
-                <strong><PersonName username={row.username} fallback={row.displayName} honorific={false} /></strong>
-                <b>{row.score}점</b>
-              </div>
-            ))}
-          </section>
-        )}
+        {loaded && <ScoreHistory key={period} entries={loaded.history} nextBefore={loaded.nextBefore} loading={ranking.moreLoading} now={now} onMore={() => void ranking.loadMore()} />}
+        {lastWeekTable && <section className="card tab-card last-week">
+          <div className="tab-card-head"><h2>지난주</h2><span>{weekOfMonth(lastWeekDate)}</span></div>
+          {lastWeekTable.map(row => <PlaceRow key={row.username} row={row} />)}
+        </section>}
         <RankingRewards period={period} mine={myStanding} />
       </div>
     </div>

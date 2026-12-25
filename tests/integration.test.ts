@@ -10,12 +10,13 @@ import { build } from 'esbuild';
 import type { Miniflare } from 'miniflare';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { NOTICES } from '../shared/notices';
+import { ART_KEYS } from '../shared/characters';
 import { defaultOperation, defaultOperations } from '../shared/operation-settings';
 import { SHOP_OFF_MESSAGE, SWITCHES } from '../shared/game-switches';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { hashPassword, hashToken, verifyPassword } from '../worker/crypto';
 import { PASSWORD_RULES } from '../shared/password';
-import { CATCHMIND_RULES, LOTTO_RULES, MAX_TICKET_BATCH, NICKNAME_TAG_RULES, SLOT_RULES, SPEETTO_RULES } from '../shared/balance';
+import { FEATURES, CATCHMIND_RULES, CLAW_RULES, LOTTO_RULES, MAX_TICKET_BATCH, NICKNAME_TAG_RULES, SLOT_RULES, SPEETTO_RULES } from '../shared/balance';
 import { CATCHMIND_WORDS } from '../shared/catchmind-words';
 import { catchmindRoute } from '../worker/catchmind';
 import { catchmindImageSizeProblem } from '../shared/catchmind';
@@ -78,8 +79,11 @@ const luckPhotoPath = (date: string, version: number) => `/api/games/luck/rounds
  * 금고 털기 row reads today's two rounds,
  * the reader's two choices and the latest settled and scheduled keys. The
  * operator's switches are one statement over at most one row per game.
- * Yacht reuses the roster and switches, reading one state row by key. */
-const STOCK_HOME = { prepares: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, queries: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, bindingCalls: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, rowsRead: 12 + 2 + 12 + 2 + 4 + 14 + 6 + 2 + 6 + 14 + 1, rowsWritten: 0 } as const;
+ * Yacht reuses the roster and switches, reading one state row by key.
+ * The 벼락퀴즈대회 row reads the open round with its question and the reader's
+ * entry, today's rounds and the last result (one statement; two probes when
+ * no round was ever drawn). */
+const STOCK_HOME = { prepares: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, queries: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, bindingCalls: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, rowsRead: 12 + 2 + 12 + 2 + 4 + 14 + 6 + 2 + 6 + 14 + 1 + 2, rowsWritten: 0 } as const;
 const stockAllowance = (route: string, field: keyof typeof STOCK_HOME) => route.includes('bootstrap') ? STOCK_HOME[field] : 0;
 /** Every successful player write is followed by the achievement check of that
  * write's activity: one batch that reads the player and the rows they already
@@ -453,7 +457,8 @@ describe('Worker and D1 integration', () => {
     expect((await request('/api/me/nickname-tag', { method: 'PUT', cookie, expectedUserId: user.id, body: { tagId: null } })).status).toBe(200);
     expect(await db.prepare('SELECT COUNT(*) AS n FROM escape_episode_runs').first('n')).toBe(0);
     expect((await request('/api/escape/arcade?episode=101', { method: 'POST', cookie, expectedUserId: user.id, body: start })).status).toBe(200);
-    expect((await request('/api/mystery/runs', { method: 'POST', cookie, expectedUserId: user.id, body: detective })).status).toBe(200);
+    // Past the account check, the game itself says whether it is open.
+    expect((await request('/api/mystery/runs', { method: 'POST', cookie, expectedUserId: user.id, body: detective })).status).toBe(FEATURES.mystery ? 200 : 404);
   });
 
   it('keeps the guest pilot independent of the arcade session and the private cast', async () => {
@@ -718,24 +723,19 @@ describe('Worker and D1 integration', () => {
       await expectBalanced();
     });
 
-    it('derives fresh and pending claw grants without writing during bootstrap summaries', async () => {
+    it('counts only bought plays, for a wallet of any age, without writing during bootstrap summaries', async () => {
       const now = Date.parse(`${TODAY}T00:00:00Z`); const observed = measuredDatabase(db, now);
       const user = { id: 'min', role: 'player' as const };
-      expect(await getClawSummary(observed.binding, user, now)).toMatchObject({ freeCoins: 5, purchasedCoins: 0 });
-      expect(observed.queries.every(query => query.rowsWritten === 0)).toBe(true);
+      expect(await getClawSummary(observed.binding, user, now)).toMatchObject({ coins: 0 });
       expect(await db.prepare('SELECT COUNT(*) AS n FROM claw_accounts').first('n')).toBe(0);
       const { cookie } = await login('min'); await getClaw(cookie);
-      await db.prepare("UPDATE claw_accounts SET free_coins = 1, purchased_coins = 3, last_grant_slot = last_grant_slot - 1 WHERE user_id = 'min'").run();
+      // Free plays left over from before 2026-12-25 no longer count.
+      await db.prepare("UPDATE claw_accounts SET free_coins = 4, purchased_coins = 3, last_grant_slot = 1 WHERE user_id = 'min'").run();
       observed.reset();
-      expect(await getClawSummary(observed.binding, user, now)).toMatchObject({ freeCoins: 5, purchasedCoins: 3, coins: 8 });
+      // A home screen opened before then still reads the old fields.
+      expect(await getClawSummary(observed.binding, user, now)).toEqual({ coins: 3, freeCoins: 0, purchasedCoins: 3, nextGrantAt: now, serverNow: now, isAdmin: false });
       expect(observed.queries.every(query => query.rowsWritten === 0)).toBe(true);
-      expect(await db.prepare("SELECT free_coins FROM claw_accounts WHERE user_id = 'min'").first('free_coins')).toBe(1);
-      expect(await getClaw(cookie)).toMatchObject({ freeCoins: 5, purchasedCoins: 3, coins: 8 });
-      expect(await db.prepare("SELECT free_coins FROM claw_accounts WHERE user_id = 'min'").first('free_coins')).toBe(5);
-      await db.prepare("UPDATE claw_accounts SET free_coins = 1, last_grant_slot = last_grant_slot + 1 WHERE user_id = 'min'").run();
-      observed.reset();
-      expect(await getClawSummary(observed.binding, user, now)).toMatchObject({ freeCoins: 1, purchasedCoins: 3, coins: 4 });
-      expect(observed.queries.every(query => query.rowsWritten === 0)).toBe(true);
+      expect(await getClaw(cookie)).toMatchObject({ coins: 3 });
     });
   });
 
@@ -790,7 +790,7 @@ describe('Worker and D1 integration', () => {
       expect((await db.prepare('SELECT reference FROM notifications').all()).results.map(row => row.reference)).toEqual(['recent-notice']);
       const observed = measuredDatabase(db, now.getTime());
       await maintainDatabase(observed.binding, now);
-      expect(observed.queries).toHaveLength(8);
+      expect(observed.queries).toHaveLength(9);
       expect(observed.queries.filter(query => query.sql.includes('DELETE FROM escape_'))).toHaveLength(2);
       expect(observed.queries.every(query => query.rowsWritten === 0)).toBe(true);
     });
@@ -852,8 +852,7 @@ describe('Worker and D1 integration', () => {
         };
         const empty = await snapshot();
         expect(empty.players).toHaveLength(4);
-        expect(rankSummary(standings(empty.players), 'yeseo'))
-          .toEqual({ line: '아직 이번 주 점수가 없어요', chip: null });
+        expect(rankSummary(standings(empty.players), 'yeseo')).toBe('아직 이번 주 점수가 없어요');
         const score = async (userId: string, amount: number, reference: string, week = '2026-10-26') => {
           await database.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at, week_start)
             VALUES (?, ?, 'score', ?, 'home rank fixture', ?, ?, ?)`)
@@ -871,17 +870,14 @@ describe('Worker and D1 integration', () => {
           .toEqual([['min', 100, 1], ['siwon', 100, 1], ['fourth', 80, 3], ['yeseo', 80, 3]]);
         expect(lowerTie.user.weeklyScore).toBe(80);
         expect(lowerTie.user.gold).toBe(0);
-        expect(rankSummary(lowerTable, 'yeseo'))
-          .toEqual({ line: '넷째님과 공동 3등 · 1위 민님 외 1명까지 20점', chip: '주간 공동 3위' });
+        expect(rankSummary(lowerTable, 'yeseo')).toBe('주간 공동 3위 · 1위까지 20점');
         await score('yeseo', 20, 'home:yeseo:catchup'); await score('fourth', 20, 'home:fourth:catchup');
         const fourWay = await snapshot();
-        expect(rankSummary(standings(fourWay.players), 'yeseo'))
-          .toEqual({ line: '넷째님 외 2명과 공동 1등', chip: '주간 공동 1위' });
+        expect(rankSummary(standings(fourWay.players), 'yeseo')).toBe('주간 공동 1위');
         await database.prepare("UPDATE users SET active = 0 WHERE id = 'min'").run();
         const inactiveExcluded = await snapshot();
         expect(inactiveExcluded.players.map(player => player.username)).toEqual(['fourth', 'siwon', 'yeseo']);
-        expect(rankSummary(standings(inactiveExcluded.players), 'yeseo'))
-          .toEqual({ line: '넷째님, 시원님과 공동 1등', chip: '주간 공동 1위' });
+        expect(rankSummary(standings(inactiveExcluded.players), 'yeseo')).toBe('주간 공동 1위');
         expect(inactiveExcluded.players.every(player => !player.displayName.endsWith('님'))).toBe(true);
         await expectBalanced(database);
       } finally { await instance.dispose(); }
@@ -1362,8 +1358,9 @@ describe('Worker and D1 integration', () => {
           return response.json() as Promise<T>;
         };
         const before = await measure<BootstrapResponse>('bootstrap before machine', '/api/bootstrap');
-        expect(before.claw.coins).toBe(5);
+        expect(before.claw.coins).toBe(0);
         const fresh = await measure<ClawResponse>('GET initial machine', '/api/claw');
+        await database.prepare("UPDATE claw_accounts SET purchased_coins = 5 WHERE user_id = 'min'").run();
         const existing = await measure<ClawResponse>('GET existing machine', '/api/claw');
         expect(existing.board).toEqual(fresh.board);
         await measure<BootstrapResponse>('bootstrap existing machine', '/api/bootstrap');
@@ -1381,9 +1378,9 @@ describe('Worker and D1 integration', () => {
         expect(played.board).toEqual(expected.board);
         expect(played.result).toMatchObject({ reason: expected.reason, prizes: expected.prizes,
           grip: { pickup: 1, carry: 1, strong: true }, points: expected.prizes.length, gold: expected.prizes.length * 10 });
-        expect(played).toMatchObject({ freeCoins: 4, version: fresh.version + 1, replayed: false });
+        expect(played).toMatchObject({ coins: 4, version: fresh.version + 1, replayed: false });
         const retry = await measure<ClawResponse>('POST saved play retry', '/api/claw/play', input);
-        expect(retry).toMatchObject({ board: played.board, result: played.result, freeCoins: 4, version: played.version, replayed: true });
+        expect(retry).toMatchObject({ board: played.board, result: played.result, coins: 4, version: played.version, replayed: true });
         expect((await measure<ClawResponse>('GET after play', '/api/claw')).board).toEqual(played.board);
         const after = await measure<BootstrapResponse>('bootstrap after play', '/api/bootstrap');
         expect(after.user.gold).toBe(before.user.gold + played.result!.gold);
@@ -1517,9 +1514,10 @@ describe('Worker and D1 integration', () => {
         { user_id: 'jun', amount: 180, reason: '주간 랭킹 보상' },      // 3위 60 × 3
         { user_id: 'min', amount: 500, reason: '주간 랭킹 보상' },
         { user_id: 'siwon', amount: 320, reason: '주간 랭킹 보상' },
+        { user_id: 'yeseo', amount: 100, reason: '주간 랭킹 보상' },    // 4위 50 × 2
       ]);
       expect((await db.prepare("SELECT COUNT(*) AS count FROM notifications WHERE reference LIKE 'notification:rank:%'")
-        .first<{ count: number }>())!.count).toBe(3);
+        .first<{ count: number }>())!.count).toBe(4);
       await expectBalanced();
     });
 
@@ -1574,7 +1572,7 @@ describe('Worker and D1 integration', () => {
           { user_id: 'min', place: 1, score: 100, gold: 500, players: 4, seen_at: null },
           { user_id: 'siwon', place: 2, score: 80, gold: 320, players: 4, seen_at: null },
           { user_id: 'yeseo', place: 3, score: 50, gold: 150, players: 4, seen_at: null },
-          { user_id: 'jun', place: 4, score: 10, gold: 0, players: 4, seen_at: null },
+          { user_id: 'jun', place: 4, score: 10, gold: 50, players: 4, seen_at: null },
         ]);
         const results = async (cookie: string) => {
           const response = await request('/api/bootstrap', { cookie, instance });
@@ -1585,7 +1583,7 @@ describe('Worker and D1 integration', () => {
         const shown = await results(min);
         expect(shown).toEqual([{ period: 'week', key: '2026-11-02', start: '2026-11-02', end: '2026-11-08', place: 1, score: 100, gold: 500, players: 4 }]);
         // A player outside the podium still hears their place.
-        expect(await results((await login('jun', instance)).cookie)).toMatchObject([{ place: 4, gold: 0 }]);
+        expect(await results((await login('jun', instance)).cookie)).toMatchObject([{ place: 4, gold: 50 }]);
         const seen = await request('/api/ranking/results/seen', { method: 'POST', cookie: min, instance, body: { results: shown } });
         expect(seen.status).toBe(200);
         expect(await results(min)).toEqual([]);
@@ -2534,7 +2532,7 @@ describe('Worker and D1 integration', () => {
       const setCookie = response.headers.get('set-cookie')!;
       expect(setCookie).toContain('HttpOnly');
       expect(setCookie).toContain('SameSite=Strict');
-      expect(setCookie).toContain('Max-Age=604800');
+      expect(setCookie).toContain('Max-Age=7776000');
       const current = setCookie.split(';')[0]!;
       expect(current).not.toBe(first.cookie);
       for (const cookie of [first.cookie, other.cookie]) expect((await request('/api/auth/me', { cookie })).status).toBe(401);
@@ -2689,6 +2687,13 @@ describe('Worker and D1 integration', () => {
     const response = await request('/api/claw', { cookie, instance });
     expect(response.status).toBe(200);
     return response.json() as Promise<ClawResponse>;
+  }
+  /** A machine with five plays bought, which is what the play tests start from. */
+  async function readyClaw(cookie: string, instance?: Miniflare) {
+    const state = await getClaw(cookie, instance);
+    await (instance ? await instance.getD1Database('DB') : db).prepare('UPDATE claw_accounts SET purchased_coins = 5 WHERE user_id = ?')
+      .bind(fixtureActors.get(cookie)!).run();
+    return { ...state, coins: 5 };
   }
   async function clawPlay(cookie: string, version: number, extra: Partial<ClawPlayInput> = {}, instance?: Miniflare) {
     const response = await request('/api/claw/play', { method: 'POST', cookie, instance,
@@ -3692,30 +3697,30 @@ describe('Worker and D1 integration', () => {
         request(`/api/admin/operations/${id}`, { method: 'PUT', cookie, body: { settings, ...extra } });
       const hours = { startHour: 7, intervalHours: 5 };
       expect((await put('claw', hours, { expectedUserId: 'min' })).status).toBe(409);
-      expect((await put('claw', hours, { today: tomorrow })).status).toBe(409);
-      expect((await put('unknown', hours)).status).toBe(404);
+      expect((await put('freethrow', hours, { today: tomorrow })).status).toBe(409);
+      for (const target of ['unknown', 'claw']) expect((await put(target, hours)).status).toBe(404);
       expect((await put('freethrow', { ...hours, intervalHours: 0 })).status).toBe(400);
       expect((await put('vault', { ...defaultOperation('vault'), rounds: 7 })).status).toBe(400);
       expect((await put('dailyFree', { ...defaultOperation('dailyFree'), tag: 6 })).status).toBe(400);
       expect((await put('kuji', { ...defaultOperation('kuji'), grades: [] })).status).toBe(400);
       expect((await readAdmin(cookie)).changes).toHaveLength(0);
-      for (const id of ['freethrow', 'claw', 'curling', 'penalty'] as const) {
+      for (const id of ['freethrow', 'curling', 'penalty'] as const) {
         const response = await put(id, hours, { today: TODAY, previous: initial.operations[id].current });
         expect(response.status).toBe(200);
         const result = await response.json() as AdminState;
         expect(result.operations[id]).toEqual({ current: defaultOperation(id), scheduled: hours });
         expect(result.changes[0]).toMatchObject({ target: `operation:${id}`, before: defaultOperation(id), after: hours, effectiveFrom: tomorrow });
       }
-      expect((await put('claw', hours, { previous: initial.operations.claw.current })).status).toBe(200);
-      expect((await put('claw', { ...hours, startHour: 9 }, { previous: initial.operations.claw.current })).status).toBe(409);
+      expect((await put('freethrow', hours, { previous: initial.operations.freethrow.current })).status).toBe(200);
+      expect((await put('freethrow', { ...hours, startHour: 9 }, { previous: initial.operations.freethrow.current })).status).toBe(409);
       const current = await readAdmin(cookie);
-      expect(current.changes).toHaveLength(4);
-      expect(current.operations.claw.scheduled).toEqual(hours);
-      expect((await put('claw', defaultOperation('claw'), { previous: hours })).status).toBe(200);
+      expect(current.changes).toHaveLength(3);
+      expect(current.operations.freethrow.scheduled).toEqual(hours);
+      expect((await put('freethrow', defaultOperation('freethrow'), { previous: hours })).status).toBe(200);
       const restored = await readAdmin(cookie);
-      expect(restored.operations.claw).toEqual(initial.operations.claw);
+      expect(restored.operations.freethrow).toEqual(initial.operations.freethrow);
       expect(restored.operations.curling.scheduled).toEqual(hours);
-      expect(restored.changes[0]).toMatchObject({ before: hours, after: defaultOperation('claw') });
+      expect(restored.changes[0]).toMatchObject({ before: hours, after: defaultOperation('freethrow') });
       expect(await db.prepare('SELECT COUNT(*) FROM operation_settings WHERE effective_from < ?').bind(tomorrow).first('COUNT(*)')).toBe(0);
     });
 
@@ -4037,7 +4042,7 @@ describe('Worker and D1 integration', () => {
       for (let index = 0; index < 7; index++) {
         const previous = state;
         state = await clawPlay(cookie, state.version);
-        expect(state).toMatchObject({ isAdmin: true, coins: 0, freeCoins: 0, purchasedCoins: 0, version: previous.version + 1 });
+        expect(state).toMatchObject({ isAdmin: true, coins: 0, version: previous.version + 1 });
         expect(state.result).toMatchObject({ points: 0, gold: 0, clearBonus: 0, clearGold: 0 });
         expect((await request('/api/claw/play', { method: 'POST', cookie, body: { requestId: crypto.randomUUID(), version: state.version, x: .05 } })).status).toBe(409);
         await db.prepare("UPDATE claw_accounts SET next_play_at = 0 WHERE user_id = 'admin'").run();
@@ -4071,7 +4076,7 @@ describe('Worker and D1 integration', () => {
       const player = await getClaw(min.cookie); const state = await getClaw(admin.cookie);
       for (const forceStrong of [true, false]) expect((await request('/api/claw/play', { method: 'POST', cookie: min.cookie,
         body: { requestId: crypto.randomUUID(), version: player.version, x: .05, forceStrong } })).status).toBe(403);
-      expect((await getClaw(min.cookie)).freeCoins).toBe(5);
+      expect((await getClaw(min.cookie)).version).toBe(player.version);
       for (const forceStrong of ['true', 1, null]) expect((await request('/api/claw/play', { method: 'POST', cookie: admin.cookie,
         body: { requestId: crypto.randomUUID(), version: state.version, x: .05, forceStrong } })).status).toBe(400);
       const input = { requestId: crypto.randomUUID(), version: state.version, x: .05, forceStrong: true };
@@ -4113,7 +4118,7 @@ describe('Worker and D1 integration', () => {
 
     it('uses config changes for the next play, preserves a saved result and never exposes private config to players', async () => {
       const admin = await login('admin'); const min = await login('min');
-      const state = await getClaw(min.cookie);
+      const state = await readyClaw(min.cookie);
       const input = { requestId: crypto.randomUUID(), version: state.version, x: .05, stop: null };
       const first = await clawPlay(min.cookie, state.version, input);
       expect(first.result!.grip.strong).toBe(false);
@@ -4131,15 +4136,14 @@ describe('Worker and D1 integration', () => {
     it('creates a private 30-doll machine and keeps bootstrap wallet summaries small and config-free', async () => {
       const { cookie } = await login('min');
       const view = await bootstrap(cookie);
-      expect(view.claw).toMatchObject({ coins: 5, freeCoins: 5, purchasedCoins: 0, isAdmin: false });
+      expect(view.claw).toMatchObject({ coins: 0, isAdmin: false });
       expect(view.claw).not.toHaveProperty('board');
       expect(await db.prepare('SELECT board_json FROM claw_accounts WHERE user_id = ?').bind('min').first('board_json')).toBeNull();
       const state = await getClaw(cookie);
-      expect(state).toMatchObject({ freeCoins: 5, purchasedCoins: 0, generation: 1, version: 0, nextPlayAt: 0 });
+      expect(state).toMatchObject({ coins: 0, generation: 1, version: 0, nextPlayAt: 0 });
       expect(state.board).toHaveLength(30);
       expect(new Set(state.board.map(doll => doll.id)).size).toBe(30);
       expect(state.board.every(doll => doll.type >= 1 && doll.type <= DOLL_TYPES)).toBe(true);
-      expect(state.nextGrantAt).toBe(Date.parse(`${TODAY}T03:00:00Z`));
       expect((await getClaw(cookie)).board).toEqual(state.board);
       expect(await db.prepare('SELECT COUNT(*) AS count FROM claw_accounts').first('count')).toBe(1);
       for (const payload of [state, view.claw]) {
@@ -4147,98 +4151,77 @@ describe('Worker and D1 integration', () => {
       }
     });
 
-    it('replaces free coins at KST 09:00 without carrying missed grants and keeps purchased coins', async () => {
-      const persistence = await mkdtemp(join(tmpdir(), 'yegoom-claw-grant-'));
-      let instance = runtime(await workerAt('2026-10-29T23:59:59Z'), persistence); // 08:59:59 KST
-      try {
-        let database = await instance.getD1Database('DB');
-        await provision(database, migration, passwordHash);
-        let { cookie } = await login('min', instance);
-        await getClaw(cookie, instance);
-        await database.prepare('UPDATE claw_accounts SET free_coins = 2, purchased_coins = 7 WHERE user_id = ?').bind('min').run();
-        expect(await getClaw(cookie, instance)).toMatchObject({ freeCoins: 2, purchasedCoins: 7, nextGrantAt: Date.parse('2026-10-30T00:00:00Z') });
-        for (const instant of ['2026-10-30T00:00:00Z', '2026-11-06T00:00:00Z']) {
-          await instance.dispose();
-          instance = runtime(await workerAt(instant), persistence);
-          database = await instance.getD1Database('DB');
-          ({ cookie } = await login('min', instance));
-          const views = await Promise.all([getClaw(cookie, instance), getClaw(cookie, instance)]);
-          expect(views.every(view => view.freeCoins === 5 && view.purchasedCoins === 7 && view.coins === 12)).toBe(true);
-          await database.prepare('UPDATE claw_accounts SET free_coins = 1 WHERE user_id = ?').bind('min').run();
-          expect((await getClaw(cookie, instance)).freeCoins).toBe(1);
-        }
-      } finally { await instance.dispose(); await rm(persistence, { recursive: true, force: true }); }
+    it('gives no free plays, however much time goes by, and takes one bought play each time', async () => {
+      const user = { id: 'min', role: 'player' as const };
+      const { cookie } = await login('min');
+      await getClaw(cookie);
+      // What a wallet from before 2026-12-25 looks like.
+      await db.prepare("UPDATE claw_accounts SET free_coins = 5, purchased_coins = 1, last_grant_slot = 1 WHERE user_id = 'min'").run();
+      expect(await getClaw(cookie)).toMatchObject({ coins: 1 });
+      const played = await clawPlay(cookie, 0);
+      expect(played).toMatchObject({ coins: 0, version: 1 });
+      expect((await request('/api/claw/play', { method: 'POST', cookie, body: { requestId: crypto.randomUUID(), version: 1, x: .05, stop: null } })).status).toBe(409);
+      const week = Date.parse(`${TODAY}T00:00:00Z`) + 7 * 86_400_000;
+      expect(await getClawState(measuredDatabase(db, week).binding, user, week)).toMatchObject({ coins: 0, version: 1 });
+      expect(await getClawSummary(measuredDatabase(db, week).binding, user, week)).toMatchObject({ coins: 0 });
     });
 
-    it('spends free coins first and never reduces purchased coins on a refill', async () => {
+    it.each(CLAW_RULES.packs)('buys $plays plays for $gold gold once across repeated and concurrent identical requests', async ({ plays: quantity, gold }) => {
       const { cookie } = await login('min');
-      let state = await getClaw(cookie);
-      await db.prepare('UPDATE claw_accounts SET free_coins = 1, purchased_coins = 2 WHERE user_id = ?').bind('min').run();
-      state = await clawPlay(cookie, state.version);
-      expect(state).toMatchObject({ freeCoins: 0, purchasedCoins: 2, coins: 2 });
-      await db.prepare('UPDATE claw_accounts SET next_play_at = 0 WHERE user_id = ?').bind('min').run();
-      state = await clawPlay(cookie, state.version);
-      expect(state).toMatchObject({ freeCoins: 0, purchasedCoins: 1, coins: 1 });
-      await db.prepare('UPDATE claw_accounts SET last_grant_slot = last_grant_slot - 1 WHERE user_id = ?').bind('min').run();
-      expect(await getClaw(cookie)).toMatchObject({ freeCoins: 5, purchasedCoins: 1, coins: 6 });
-    });
-
-    it.each([1, 5] as const)('buys %s coins once across repeated and concurrent identical requests', async quantity => {
-      const { cookie } = await login('min');
-      await fund(1000);
+      await fund(gold + 500);
       const body = { requestId: crypto.randomUUID(), quantity };
       const responses = await Promise.all(Array.from({ length: 3 }, () => request('/api/claw/coins', { method: 'POST', cookie, body })));
       expect(responses.every(response => response.status === 200)).toBe(true);
       const views = await Promise.all(responses.map(response => response.json() as Promise<ClawResponse>));
-      expect(views.every(view => view.purchasedCoins === quantity)).toBe(true);
-      expect(views[0]!.purchase).toEqual({ ...body, cost: quantity * 100 });
+      expect(views.every(view => view.coins === quantity)).toBe(true);
+      expect(views[0]!.purchase).toEqual({ ...body, cost: gold });
       expect((await request('/api/claw/coins', { method: 'POST', cookie, body })).status).toBe(200);
-      expect((await getClaw(cookie)).purchasedCoins).toBe(quantity);
-      expect((await ledgerRows()).filter(row => row.amount < 0).map(row => row.amount)).toEqual([-quantity * 100]);
+      expect((await getClaw(cookie)).coins).toBe(quantity);
+      expect((await ledgerRows()).filter(row => row.amount < 0).map(row => row.amount)).toEqual([-gold]);
       expect(await db.prepare('SELECT COUNT(*) AS count FROM claw_coin_purchases').first('count')).toBe(1);
-      expect((await bootstrap(cookie)).user.gold).toBe(1000 - quantity * 100);
+      expect((await bootstrap(cookie)).user.gold).toBe(500);
     });
 
     it('rejects invalid quantities, insufficient gold and reused purchase IDs with a different quantity', async () => {
       const { cookie } = await login('min');
-      for (const quantity of [0, 2, 4, 6, -1, 1.5, '1', null]) {
+      for (const quantity of [0, 1, 5, 7, -3, 3.5, '3', null]) {
         expect((await request('/api/claw/coins', { method: 'POST', cookie, body: { requestId: crypto.randomUUID(), quantity } })).status).toBe(400);
       }
-      await fund(99);
+      await fund(999);
       const requestId = crypto.randomUUID();
-      expect((await request('/api/claw/coins', { method: 'POST', cookie, body: { requestId, quantity: 1 } })).status).toBe(409);
-      expect((await getClaw(cookie)).purchasedCoins).toBe(0);
+      expect((await request('/api/claw/coins', { method: 'POST', cookie, body: { requestId, quantity: 3 } })).status).toBe(409);
+      expect((await getClaw(cookie)).coins).toBe(0);
       expect((await ledgerRows()).filter(row => row.amount < 0)).toEqual([]);
       await fund(1);
-      expect((await request('/api/claw/coins', { method: 'POST', cookie, body: { requestId, quantity: 1 } })).status).toBe(200);
-      expect((await request('/api/claw/coins', { method: 'POST', cookie, body: { requestId, quantity: 5 } })).status).toBe(409);
+      expect((await request('/api/claw/coins', { method: 'POST', cookie, body: { requestId, quantity: 3 } })).status).toBe(200);
+      expect((await request('/api/claw/coins', { method: 'POST', cookie, body: { requestId, quantity: 6 } })).status).toBe(409);
       expect((await bootstrap(cookie)).user.gold).toBe(0);
     });
 
-    it('allows only one of two different purchases to spend the last 100G', async () => {
+    it('allows only one of two different purchases to spend the last 1,000G', async () => {
       const { cookie } = await login('min');
-      await fund(100);
+      await fund(1000);
       const responses = await Promise.all(Array.from({ length: 2 }, () => request('/api/claw/coins', { method: 'POST', cookie,
-        body: { requestId: crypto.randomUUID(), quantity: 1 } })));
+        body: { requestId: crypto.randomUUID(), quantity: 3 } })));
       expect(responses.map(response => response.status).sort()).toEqual([200, 409]);
-      expect((await getClaw(cookie)).purchasedCoins).toBe(1);
+      expect((await getClaw(cookie)).coins).toBe(3);
       expect((await bootstrap(cookie)).user.gold).toBe(0);
-      expect((await ledgerRows()).filter(row => row.amount < 0).map(row => row.amount)).toEqual([-100]);
+      expect((await ledgerRows()).filter(row => row.amount < 0).map(row => row.amount)).toEqual([-1000]);
     });
 
     it('rolls back a coin receipt and wallet increment when the gold debit fails', async () => {
       const { cookie } = await login('min');
-      await fund(100);
+      await fund(1000);
       await db.prepare(`CREATE TRIGGER reject_claw_debit BEFORE INSERT ON ledger
         WHEN NEW.amount < 0 BEGIN SELECT RAISE(ABORT, 'test debit failure'); END;`).run();
-      const body = { requestId: crypto.randomUUID(), quantity: 1 };
+      const body = { requestId: crypto.randomUUID(), quantity: 3 };
       expect((await request('/api/claw/coins', { method: 'POST', cookie, body })).status).toBe(500);
-      expect((await getClaw(cookie)).purchasedCoins).toBe(0);
+      expect((await getClaw(cookie)).coins).toBe(0);
       expect(await db.prepare('SELECT COUNT(*) AS count FROM claw_coin_purchases').first('count')).toBe(0);
-      expect((await bootstrap(cookie)).user.gold).toBe(100);
+      expect((await bootstrap(cookie)).user.gold).toBe(1000);
       await db.prepare('DROP TRIGGER reject_claw_debit').run();
       expect((await request('/api/claw/coins', { method: 'POST', cookie, body })).status).toBe(200);
-      expect((await getClaw(cookie)).purchasedCoins).toBe(1);
+      expect((await getClaw(cookie)).coins).toBe(3);
     });
 
     it('requires login and lets admins keep a private machine while rejecting coin purchases', async () => {
@@ -4247,10 +4230,10 @@ describe('Worker and D1 integration', () => {
       }
       const { cookie } = await login('admin');
       const demo = await getClaw(cookie);
-      expect(demo).toMatchObject({ isAdmin: true, coins: 0, freeCoins: 0, purchasedCoins: 0 });
+      expect(demo).toMatchObject({ isAdmin: true, coins: 0 });
       expect(demo.board).toHaveLength(30);
       expect((await getClaw(cookie)).board).toEqual(demo.board);
-      expect((await request('/api/claw/coins', { method: 'POST', cookie, body: { requestId: crypto.randomUUID(), quantity: 1 } })).status).toBe(403);
+      expect((await request('/api/claw/coins', { method: 'POST', cookie, body: { requestId: crypto.randomUUID(), quantity: 3 } })).status).toBe(403);
       expect(await db.prepare('SELECT COUNT(*) AS count FROM claw_accounts WHERE user_id = ?').bind('admin').first('count')).toBe(1);
       expect(await ledgerRows()).toEqual([]);
       expect(JSON.stringify(demo)).not.toMatch(/payout.?every|weak.?pickup|weak.?carry|power.?counter/i);
@@ -4258,7 +4241,7 @@ describe('Worker and D1 integration', () => {
 
     it('validates request IDs, version, x and stop before spending a coin', async () => {
       const { cookie } = await login('min');
-      const state = await getClaw(cookie);
+      const state = await readyClaw(cookie);
       const valid = { requestId: crypto.randomUUID(), version: state.version, x: .5, stop: null };
       const invalid = [{ x: .049 }, { x: .951 }, { x: '0.5' }, { x: null }, { stop: 47.99 }, { stop: 420.01 },
         { stop: '48' }, { requestId: 'short' }, { requestId: 'a'.repeat(81) }, { requestId: 'bad id with spaces' },
@@ -4266,13 +4249,13 @@ describe('Worker and D1 integration', () => {
       for (const extra of invalid) {
         expect((await request('/api/claw/play', { method: 'POST', cookie, body: { ...valid, ...extra } })).status).toBe(400);
       }
-      expect(await getClaw(cookie)).toMatchObject({ freeCoins: 5, version: state.version, board: state.board });
+      expect(await getClaw(cookie)).toMatchObject({ coins: 5, version: state.version, board: state.board });
       expect(await db.prepare('SELECT COUNT(*) AS count FROM claw_plays').first('count')).toBe(0);
     });
 
     it('accepts the original play input boundaries and rounds a manual stop to two decimals', async () => {
       const { cookie } = await login('min');
-      let state = await getClaw(cookie);
+      let state: ClawResponse = await readyClaw(cookie);
       for (const [x, stop] of [[.05, 48], [.95, 420], [.5, 48.126]] as const) {
         state = await clawPlay(cookie, state.version, { x, stop });
         expect(state.result).toMatchObject({ x, stop: Number(stop.toFixed(2)) });
@@ -4282,7 +4265,7 @@ describe('Worker and D1 integration', () => {
 
     it('replays simultaneous identical plays from one receipt without another coin or version change', async () => {
       const { cookie } = await login('min');
-      const state = await getClaw(cookie);
+      const state = await readyClaw(cookie);
       const body = { requestId: crypto.randomUUID(), version: state.version, x: .05, stop: null };
       const responses = await Promise.all(Array.from({ length: 3 }, () => request('/api/claw/play', { method: 'POST', cookie, body })));
       expect(responses.map(response => response.status)).toEqual([200, 200, 200]);
@@ -4290,54 +4273,38 @@ describe('Worker and D1 integration', () => {
       expect(views.every(view => JSON.stringify(view.result) === JSON.stringify(views[0]!.result))).toBe(true);
       const retry = await clawPlay(cookie, state.version, body);
       expect(retry.result).toEqual(views[0]!.result);
-      expect(retry).toMatchObject({ freeCoins: 4, version: state.version + 1, replayed: true });
+      expect(retry).toMatchObject({ coins: 4, version: state.version + 1, replayed: true });
       expect(await db.prepare('SELECT COUNT(*) AS count FROM claw_plays').first('count')).toBe(1);
     });
 
     it('allows only one of two different plays on the same version', async () => {
       const { cookie } = await login('min');
-      const state = await getClaw(cookie);
+      const state = await readyClaw(cookie);
       const responses = await Promise.all(Array.from({ length: 2 }, () => request('/api/claw/play', { method: 'POST', cookie,
         body: { requestId: crypto.randomUUID(), version: state.version, x: .05, stop: null } })));
       expect(responses.map(response => response.status).sort()).toEqual([200, 409]);
-      expect(await getClaw(cookie)).toMatchObject({ freeCoins: 4, version: state.version + 1 });
+      expect(await getClaw(cookie)).toMatchObject({ coins: 4, version: state.version + 1 });
       expect(await db.prepare('SELECT COUNT(*) AS count FROM claw_plays').first('count')).toBe(1);
     });
 
     it('rejects a stale version, a cooldown and zero coins without modifying the machine', async () => {
       const { cookie } = await login('min');
-      const state = await getClaw(cookie);
+      const state = await readyClaw(cookie);
       const played = await clawPlay(cookie, state.version);
       for (const version of [state.version, played.version]) {
         expect((await request('/api/claw/play', { method: 'POST', cookie,
           body: { requestId: crypto.randomUUID(), version, x: .05, stop: null } })).status).toBe(409);
       }
-      await db.prepare('UPDATE claw_accounts SET next_play_at = 0, free_coins = 0, purchased_coins = 0 WHERE user_id = ?').bind('min').run();
+      await db.prepare('UPDATE claw_accounts SET next_play_at = 0, purchased_coins = 0 WHERE user_id = ?').bind('min').run();
       expect((await request('/api/claw/play', { method: 'POST', cookie,
         body: { requestId: crypto.randomUUID(), version: played.version, x: .05, stop: null } })).status).toBe(409);
       expect(await getClaw(cookie)).toMatchObject({ version: played.version, board: played.board, coins: 0 });
       expect(await db.prepare('SELECT COUNT(*) AS count FROM claw_plays').first('count')).toBe(1);
     });
 
-    it('rejects a play when the SQL write crosses the free-coin slot boundary', async () => {
-      const instance = runtime(await workerAt('2026-10-29T23:59:59Z', '2026-10-30T00:00:00Z'));
-      try {
-        const database = await instance.getD1Database('DB');
-        await provision(database, migration, passwordHash);
-        const { cookie } = await login('min', instance);
-        const state = await getClaw(cookie, instance);
-        const response = await request('/api/claw/play', { method: 'POST', cookie, instance,
-          body: { requestId: crypto.randomUUID(), version: state.version, x: .05, stop: null } });
-        expect(response.status).toBe(409);
-        expect(await getClaw(cookie, instance)).toMatchObject({ coins: 5, version: state.version, board: state.board });
-        expect(await database.prepare('SELECT COUNT(*) AS count FROM claw_plays').first('count')).toBe(0);
-        expect(await ledgerRows(database)).toEqual([]);
-      } finally { await instance.dispose(); }
-    });
-
     it('accepts a new play at the exact cooldown boundary and rejects a reused receipt with changed inputs', async () => {
       const { cookie } = await login('min');
-      const state = await getClaw(cookie);
+      const state = await readyClaw(cookie);
       const body = { requestId: crypto.randomUUID(), version: state.version, x: .05, stop: null };
       const first = await clawPlay(cookie, state.version, body);
       expect(first.nextPlayAt).toBe(Date.parse(`${TODAY}T00:00:06Z`));
@@ -4347,13 +4314,13 @@ describe('Worker and D1 integration', () => {
       await db.prepare('UPDATE claw_accounts SET next_play_at = ? WHERE user_id = ?')
         .bind(Date.parse(`${TODAY}T00:00:00Z`), 'min').run();
       const second = await clawPlay(cookie, first.version);
-      expect(second).toMatchObject({ freeCoins: 3, version: first.version + 1 });
+      expect(second).toMatchObject({ coins: 3, version: first.version + 1 });
       expect(await db.prepare('SELECT COUNT(*) AS count FROM claw_plays').first('count')).toBe(2);
     });
 
     it('makes exactly the configured coin strong and resets its counter even when it misses', async () => {
       const { cookie } = await login('min');
-      let state = await getClaw(cookie);
+      let state: ClawResponse = await readyClaw(cookie);
       await db.prepare('UPDATE claw_config SET payout_every = 3 WHERE id = 1').run();
       for (const [index, strong] of [false, false, true, false].entries()) {
         state = await clawPlay(cookie, state.version);
@@ -4366,7 +4333,7 @@ describe('Worker and D1 integration', () => {
 
     it.each([{ seed: 1, x: .23, count: 1 }, { seed: 11, x: .83, count: 2 }])('pays $count real simulated prizes once in gold and weekly score', async ({ seed, x, count }) => {
       const { cookie } = await login('min');
-      const state = await getClaw(cookie);
+      const state = await readyClaw(cookie);
       await db.prepare('UPDATE claw_config SET payout_every = 1 WHERE id = 1').run();
       await seedClawBoard(db, createBoard(1, seed));
       const body = { requestId: crypto.randomUUID(), x, stop: null };
@@ -4387,13 +4354,13 @@ describe('Worker and D1 integration', () => {
 
     it('pays the final doll plus CLEAR once and prepares the next 30-doll generation', async () => {
       const { cookie } = await login('min');
-      const state = await getClaw(cookie);
+      const state = await readyClaw(cookie);
       await db.prepare('UPDATE claw_config SET payout_every = 1 WHERE id = 1').run();
       await seedClawBoard(db, [{ id: '1-1', type: 1, x: .5, y: .8, radius: 32, angle: 0 }]);
       const body = { requestId: crypto.randomUUID(), x: .5, stop: null };
       const played = await clawPlay(cookie, state.version, body);
       expect(played.result).toMatchObject({ caught: true, points: 6, gold: 310, clearBonus: 5, clearGold: 300 });
-      expect(played).toMatchObject({ generation: 2, version: state.version + 1, freeCoins: 4 });
+      expect(played).toMatchObject({ generation: 2, version: state.version + 1, coins: 4 });
       expect(played.board).toHaveLength(30);
       expect(played.board.every(doll => doll.id.startsWith('2-'))).toBe(true);
       const ledger = await ledgerRows();
@@ -4406,7 +4373,7 @@ describe('Worker and D1 integration', () => {
 
     it('rolls back the receipt, coin, board and score if a simulated prize gold reward fails', async () => {
       const { cookie } = await login('min');
-      const state = await getClaw(cookie);
+      const state = await readyClaw(cookie);
       await db.prepare('UPDATE claw_config SET payout_every = 1 WHERE id = 1').run();
       const board = createBoard(1, 1);
       await seedClawBoard(db, board);
@@ -4415,12 +4382,12 @@ describe('Worker and D1 integration', () => {
         BEGIN SELECT RAISE(ABORT, 'test prize failure'); END;`).run();
       const body = { requestId: crypto.randomUUID(), version: state.version, x: .23, stop: null };
       expect((await request('/api/claw/play', { method: 'POST', cookie, body })).status).toBe(500);
-      expect(await getClaw(cookie)).toMatchObject({ freeCoins: 5, version: state.version, board });
+      expect(await getClaw(cookie)).toMatchObject({ coins: 5, version: state.version, board });
       expect(await db.prepare('SELECT COUNT(*) AS count FROM claw_plays').first('count')).toBe(0);
       expect(await ledgerRows()).toEqual([]);
       await db.prepare('DROP TRIGGER reject_claw_reward').run();
       expect((await request('/api/claw/play', { method: 'POST', cookie, body })).status).toBe(200);
-      expect((await getClaw(cookie)).freeCoins).toBe(4);
+      expect((await getClaw(cookie)).coins).toBe(4);
     });
 
     // 23:49:59 KST is the last playable second of Sunday (games close at 23:50).
@@ -4431,7 +4398,7 @@ describe('Worker and D1 integration', () => {
           const database = await instance.getD1Database('DB');
           await provision(database, migration, passwordHash);
           const { cookie } = await login('min', instance);
-          const state = await getClaw(cookie, instance);
+          const state = await readyClaw(cookie, instance);
           await database.prepare('UPDATE claw_config SET payout_every = 1 WHERE id = 1').run();
           await seedClawBoard(database, createBoard(1, 1));
           await clawPlay(cookie, state.version, { x: .23 }, instance);
@@ -4441,7 +4408,7 @@ describe('Worker and D1 integration', () => {
 
     it.each([0, 1])('uses injected random=%s for the weak grip jitter bounds without exposing configuration', async random => {
       const { cookie } = await login('min');
-      const state = await getClaw(cookie);
+      const state = await readyClaw(cookie);
       const observed = measuredDatabase(db, Date.parse(`${TODAY}T00:00:00Z`));
       const played = await playClaw(observed.binding, { id: 'min', role: 'player' },
         { requestId: crypto.randomUUID(), version: state.version, x: .05, stop: null }, Date.parse(`${TODAY}T00:00:00Z`), () => random);
@@ -4451,7 +4418,7 @@ describe('Worker and D1 integration', () => {
 
     it('resets the counter after a weak-claw prize, independently of the guaranteed strong turn', async () => {
       const { cookie } = await login('min');
-      const state = await getClaw(cookie);
+      const state = await readyClaw(cookie);
       await db.prepare('UPDATE claw_config SET payout_every = 50, weak_pickup = 100, weak_carry = 100 WHERE id = 1').run();
       await seedClawBoard(db, createBoard(1, 1), 4);
       const now = Date.parse(`${TODAY}T00:00:00Z`);
@@ -4469,7 +4436,7 @@ describe('Worker and D1 integration', () => {
         const database = await instance.getD1Database('DB');
         await provision(database, migration, passwordHash);
         const { cookie } = await login('min', instance);
-        const state = await getClaw(cookie, instance);
+        const state = await readyClaw(cookie, instance);
         const body = { requestId: crypto.randomUUID(), version: state.version, x: .05, stop: null };
         const first = await clawPlay(cookie, state.version, body, instance);
         await instance.dispose();
@@ -4480,55 +4447,10 @@ describe('Worker and D1 integration', () => {
         expect((await request('/api/bootstrap', { cookie, instance })).status).toBe(200);
         const retried = await clawPlay(cookie, state.version, body, instance);
         expect(retried.result).toEqual(first.result);
-        expect(retried).toMatchObject({ replayed: true, freeCoins: 4, version: first.version });
+        expect(retried).toMatchObject({ replayed: true, coins: 4, version: first.version });
         const persisted = await instance.getD1Database('DB');
         expect(await persisted.prepare('SELECT COUNT(*) AS count FROM claw_plays').first('count')).toBe(1);
       } finally { await instance.dispose(); await rm(persistence, { recursive: true, force: true }); }
-    });
-
-    it('refills claw coins on custom KST hours without replacing paid coins or replaying grants', async () => {
-      const user = { id: 'min', role: 'player' as const };
-      const at = (time: string, date = TODAY) => Date.parse(`${date}T${time}+09:00`);
-      const state = (now: number) => getClawState(measuredDatabase(db, now).binding, user, now);
-      for (const [day, startHour, intervalHours] of [[TODAY, 7, 1], ['2026-10-31', 9, 5], ['2026-11-01', 0, 3]] as const) {
-        await db.prepare(`INSERT INTO operation_settings (target, effective_from, settings_json, updated_by, updated_at)
-          VALUES ('claw', ?, ?, 'admin', ?)`).bind(day, JSON.stringify({ startHour, intervalHours }), '2026-10-28T00:00:00Z').run();
-      }
-      // A pre-upgrade wallet from yesterday's final refill lasts until 07:00.
-      await db.prepare(`INSERT INTO claw_accounts (user_id, free_coins, purchased_coins, last_grant_slot)
-        VALUES ('min', 2, 7, ?)`).bind(at('21:00', '2026-10-29') / 10_800_000).run();
-      expect(await state(at('06:59:59'))).toMatchObject({ freeCoins: 2, purchasedCoins: 7, nextGrantAt: at('07:00'), hours: { startHour: 7, intervalHours: 1 } });
-      const observed = measuredDatabase(db, at('07:00'));
-      expect(await getClawSummary(observed.binding, user, at('07:00'))).toMatchObject({ freeCoins: 5, purchasedCoins: 7, nextGrantAt: at('08:00') });
-      expect(observed.queries.every(query => !query.rowsWritten)).toBe(true);
-
-      const req = { requestId: crypto.randomUUID(), version: 0, x: .05, stop: null };
-      const first = await playClaw(observed.binding, user, req, at('07:00'));
-      expect(first).toMatchObject({ freeCoins: 4, purchasedCoins: 7, nextGrantAt: at('08:00') });
-      expect(await state(at('07:59:59'))).toMatchObject({ freeCoins: 4, version: 1 });
-      const replay = await playClaw(measuredDatabase(db, at('08:00')).binding, user, req, at('08:00'));
-      expect(replay).toMatchObject({ replayed: true, freeCoins: 5, purchasedCoins: 7, nextGrantAt: at('09:00'), result: first.result });
-      // D1's own clock crosses the boundary after this request has begun.
-      await expect(playClaw(measuredDatabase(db, at('09:00')).binding, user,
-        { ...req, requestId: crypto.randomUUID(), version: 1 }, at('08:59:59'))).rejects.toMatchObject({ code: 'PLAY_UNAVAILABLE' });
-      expect(await db.prepare("SELECT COUNT(*) AS n FROM claw_plays WHERE user_id = 'min'").first('n')).toBe(1);
-      const spend = () => db.prepare("UPDATE claw_accounts SET free_coins = 1 WHERE user_id = 'min'").run();
-      await spend();
-      // 09:00 has a lower numeric ID than 08:00. Only its actual start
-      // time determines whether the wallet should receive a new grant.
-      expect(await state(at('09:00'))).toMatchObject({ freeCoins: 5, purchasedCoins: 7, version: 1 });
-      await spend();
-      expect(await state(at('08:59'))).toMatchObject({ freeCoins: 1 });
-      expect(await state(at('09:01'))).toMatchObject({ freeCoins: 1 });
-
-      const tomorrow = (time: string) => at(time, '2026-10-31');
-      expect(await state(at('23:05'))).toMatchObject({ nextGrantAt: tomorrow('09:00') });
-      await spend();
-      expect(await state(tomorrow('08:59'))).toMatchObject({ freeCoins: 1, nextGrantAt: tomorrow('09:00') });
-      expect(await state(tomorrow('09:00'))).toMatchObject({ freeCoins: 5, nextGrantAt: tomorrow('14:00') });
-      const midnight = at('00:00', '2026-11-01');
-      expect(await state(tomorrow('19:00'))).toMatchObject({ nextGrantAt: midnight });
-      expect(await state(midnight)).toMatchObject({ nextGrantAt: midnight + 10_800_000, purchasedCoins: 7 });
     });
 
     it('keeps machine and bootstrap-summary D1 reads bounded to the requesting account', async () => {
@@ -4536,7 +4458,6 @@ describe('Worker and D1 integration', () => {
       await getClaw(cookie);
       const other = await login('siwon');
       await getClaw(other.cookie);
-      await db.prepare('UPDATE claw_accounts SET free_coins = 1, last_grant_slot = last_grant_slot - 1 WHERE user_id = ?').bind('siwon').run();
       const now = Date.parse(`${TODAY}T00:00:00Z`);
       const observed = measuredDatabase(db, now);
       const user = { id: 'min', role: 'player' as const };
@@ -4549,13 +4470,9 @@ describe('Worker and D1 integration', () => {
       const summaryQueries = [...observed.queries];
       for (const queries of [machineQueries, summaryQueries]) {
         expect(queries.length).toBeGreaterThan(0);
-        expect(queries.every(query => !/SUM\(|claw_plays|claw_coin_purchases|FROM users/i.test(query.sql))).toBe(true);
-        const schedules = queries.filter(query => /FROM operation_settings/i.test(query.sql));
-        expect(schedules).toHaveLength(1);
-        expect(schedules[0]!.sql).toMatch(/target = \? AND effective_from <= \? ORDER BY effective_from DESC LIMIT 3/i);
-        expect(queries.filter(query => !schedules.includes(query)).every(query => /user_id\s*=\s*\?/i.test(query.sql))).toBe(true);
+        expect(queries.every(query => !/SUM\(|claw_plays|claw_coin_purchases|operation_settings|FROM users/i.test(query.sql))).toBe(true);
+        expect(queries.every(query => /user_id\s*=\s*\?/i.test(query.sql))).toBe(true);
       }
-      expect(await db.prepare('SELECT free_coins FROM claw_accounts WHERE user_id = ?').bind('siwon').first('free_coins')).toBe(1);
       expect(machineRowsRead).toBeLessThanOrEqual(12);
       expect(summaryRowsRead).toBeLessThanOrEqual(12);
       console.log(`Claw D1 meta rows_read: GET machine=${machineRowsRead}, bootstrap claw summary=${summaryRowsRead} (authenticated module calls; existing bootstrap queries excluded)`);
@@ -5696,15 +5613,15 @@ describe('Worker and D1 integration', () => {
     it('persists every permitted character and allows players to share the same character', async () => {
       const min = await login('min');
       const siwon = await login('siwon');
-      for (const character of ['axolotl', 'drop', 'cat', 'bunny', 'bread', 'manta', 'moon', 'monkey']) {
+      for (const character of ART_KEYS) {
         const response = await request('/api/me/character', { method: 'PUT', cookie: min.cookie, body: { character } });
         expect(response.status, character).toBe(200);
         expect((await response.json() as { user: User }).user.character).toBe(character);
         expect(await db.prepare('SELECT character FROM users WHERE id = ?').bind('min').first('character')).toBe(character);
       }
-      expect((await request('/api/me/character', { method: 'PUT', cookie: siwon.cookie, body: { character: 'monkey' } })).status).toBe(200);
+      expect((await request('/api/me/character', { method: 'PUT', cookie: siwon.cookie, body: { character: ART_KEYS.at(-1) } })).status).toBe(200);
       const view = await bootstrap(min.cookie);
-      expect(view.players.filter(player => ['min', 'siwon'].includes(player.username)).map(player => player.character)).toEqual(['monkey', 'monkey']);
+      expect(view.players.filter(player => ['min', 'siwon'].includes(player.username)).map(player => player.character)).toEqual([ART_KEYS.at(-1), ART_KEYS.at(-1)]);
       expect(await ledgerRows()).toEqual([]);
     });
 
@@ -5835,7 +5752,7 @@ describe('Worker and D1 integration', () => {
       const min = await login('min');
       const admin = await login('admin');
       const views = await Promise.all([bootstrap(min.cookie), bootstrap(admin.cookie), bootstrap(min.cookie)]);
-      for (const view of views) expect(view.kuji).toEqual({ boardId: null, remaining: 100 });
+      for (const view of views) expect(view.kuji).toEqual({ boardId: null, remaining: 100, nextPrice: 300 });
       expect(await db.prepare('SELECT COUNT(*) AS count FROM kuji_boards').first('count')).toBe(0);
       expect(await db.prepare('SELECT COUNT(*) AS count FROM kuji_claims').first('count')).toBe(0);
     });
@@ -5846,12 +5763,18 @@ describe('Worker and D1 integration', () => {
       await fund(5000);
       await fund(5000, 'siwon');
       const { kuji } = await getKuji(min.cookie);
-      expect((await bootstrap(min.cookie)).kuji).toEqual({ boardId: kuji.boardId, remaining: 100 });
+      expect((await bootstrap(min.cookie)).kuji).toEqual({ boardId: kuji.boardId, remaining: 100, nextPrice: 300 });
       await buyKuji(min.cookie, kuji.boardId, [0, 1]);
       await buyKuji(siwon.cookie, kuji.boardId, [2]);
       for (const cookie of [min.cookie, siwon.cookie]) {
-        expect((await bootstrap(cookie)).kuji).toEqual({ boardId: kuji.boardId, remaining: 97 });
+        expect((await bootstrap(cookie)).kuji).toEqual({ boardId: kuji.boardId, remaining: 97, nextPrice: 300 });
       }
+      // A player's fifth ticket changes their own next price, not the other player's.
+      await buyKuji(min.cookie, kuji.boardId, [3, 4]);
+      expect((await bootstrap(min.cookie)).kuji.nextPrice).toBe(300);
+      await buyKuji(min.cookie, kuji.boardId, [5]);
+      expect((await bootstrap(min.cookie)).kuji.nextPrice).toBe(400);
+      expect((await bootstrap(siwon.cookie)).kuji.nextPrice).toBe(300);
       expect(await db.prepare('SELECT COUNT(*) AS count FROM kuji_boards').first('count')).toBe(1);
     });
 
@@ -5860,18 +5783,18 @@ describe('Worker and D1 integration', () => {
       await fund(50000);
       const { kuji } = await getKuji(cookie);
       await buyKuji(cookie, kuji.boardId, Array.from({ length: 99 }, (_, index) => index));
-      expect((await bootstrap(cookie)).kuji).toEqual({ boardId: kuji.boardId, remaining: 1 });
+      expect((await bootstrap(cookie)).kuji).toEqual({ boardId: kuji.boardId, remaining: 1, nextPrice: 400 });
       const last = await buyKuji(cookie, kuji.boardId, [99]);
       expect(last.kuji.remaining).toBe(0);
       for (const view of await Promise.all([bootstrap(cookie), bootstrap(cookie)])) {
-        expect(view.kuji).toEqual({ boardId: kuji.boardId, remaining: 0 });
+        expect(view.kuji).toEqual({ boardId: kuji.boardId, remaining: 0, nextPrice: 400 });
       }
       expect(await db.prepare('SELECT COUNT(*) AS count FROM kuji_boards').first('count')).toBe(1);
       const next = await getKuji(cookie);
       expect(next.kuji.boardId).toBe(kuji.boardId + 1);
-      expect((await bootstrap(cookie)).kuji).toEqual({ boardId: next.kuji.boardId, remaining: 100 });
+      expect((await bootstrap(cookie)).kuji).toEqual({ boardId: next.kuji.boardId, remaining: 100, nextPrice: 400 });
       await buyKuji(cookie, next.kuji.boardId, [0]);
-      expect((await bootstrap(cookie)).kuji).toEqual({ boardId: next.kuji.boardId, remaining: 99 });
+      expect((await bootstrap(cookie)).kuji).toEqual({ boardId: next.kuji.boardId, remaining: 99, nextPrice: 400 });
     });
 
     it('reports D1 rows_read and reads only current claims even with 5000 historical claims', async () => {
@@ -7212,7 +7135,7 @@ describe('Worker and D1 integration', () => {
     const { cookie, setCookie, user } = await login('min');
     expect(setCookie).toMatch(/HttpOnly/i);
     expect(setCookie).toMatch(/SameSite=Strict/i);
-    expect(setCookie).toMatch(/Max-Age=604800/i);
+    expect(setCookie).toMatch(/Max-Age=7776000/i);
     expect(user.username).toBe('min');
     expect(user).not.toHaveProperty('password_hash');
     const resumed = await request('/api/auth/me', { cookie });

@@ -1,0 +1,140 @@
+/* 캐치마인드와 갤러리 (시안, 2026-12-24) */
+.catchmind-page h2 { font-size: 16px; font-weight: 800; line-height: 22px; letter-spacing: -.2px; word-break: keep-all; }
+.cm-round-label { color: var(--muted); font-size: 13px; }
+
+/* 그림 */
+.pg-drawing-card { display: flex; flex-direction: column; gap: 14px; padding: 18px 14px 14px; }
+.pg-author { display: flex; align-items: center; gap: 10px; padding: 0 2px; }
+.pg-author .avatar { flex: none; }
+.pg-author .person-text { gap: 1px; }
+.pg-picture { display: flex; align-items: center; justify-content: center; width: 100%; max-height: 420px; aspect-ratio: 1; overflow: hidden; border-radius: 20px; background: var(--cream); }
+/* A drawing carries its own near-white paper: multiplied, the paper takes the plate's cream. */
+.pg-picture img, .cm-previous-open img, .cm-gallery-tile img { mix-blend-mode: multiply; }
+.pg-picture img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.pg-prompt { display: flex; align-items: baseline; justify-content: center; gap: 10px; padding: 2px 8px 6px; text-align: center; }
+.pg-prompt > span { flex: none; color: var(--muted); font-size: 13px; }
+.pg-prompt strong { min-width: 0; font-size: 20px; font-weight: 800; line-height: 28px; letter-spacing: -.4px; overflow-wrap: anywhere; }
+
+/* 모두의 오답: each filled slot shows who answered; tap or hover shows the answer. */
+.pg-fails { position: relative; z-index: 1; }
+.pg-fail-nodes { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px; margin-top: 16px; }
+.pg-fail-nodes > span { position: relative; display: flex; align-items: center; justify-content: center; justify-self: center; width: 100%; max-width: 30px; aspect-ratio: 1; border-radius: 50%; background: #f3eee8; color: var(--muted); font-size: 12px; font-weight: 700; }
+.pg-fail-nodes > span.hint { background: #fff0b8; color: #6b4f00; font-size: 11px; font-weight: 800; letter-spacing: -.3px; }
+.pg-fail-nodes > span.hit { background: #ffe6df; color: #b5432f; font-size: 14px; }
+.pg-fail-nodes > span.who > button { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; padding: 0; border-radius: 50%; background: none; }
+.pg-fail-nodes > span.who .avatar { width: 100% !important; height: 100% !important; max-width: 100%; }
+.pg-fail-tip {
+  position: absolute; z-index: 5; top: calc(100% + 8px); left: 50%; display: none; width: max-content; max-width: 180px; padding: 6px 10px;
+  border-radius: 10px; background: #3a3340; color: #fff; font-size: 13px; font-style: normal; font-weight: 700; line-height: 1.35;
+  text-align: center; white-space: normal; overflow-wrap: anywhere; pointer-events: none; transform: translateX(-50%);
+}
+.pg-fail-tip::before { content: ""; position: absolute; top: -4px; left: 50%; width: 8px; height: 8px; border-radius: 2px; background: inherit; transform: translateX(-50%) rotate(45deg); }
+.pg-fail-nodes > span.left .pg-fail-tip { left: 0; transform: none; }
+.pg-fail-nodes > span.left .pg-fail-tip::before { left: 15px; }
+.pg-fail-nodes > span.right .pg-fail-tip { right: 0; left: auto; transform: none; }
+.pg-fail-nodes > span.right .pg-fail-tip::before { right: 7px; left: auto; transform: rotate(45deg); }
+.pg-fail-nodes > span.open .pg-fail-tip { display: block; }
+@media (hover: hover) { .pg-fail-nodes > span.who:hover .pg-fail-tip { display: block; } }
+.pg-hint { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 18px; }
+.pg-hint span { display: flex; align-items: center; justify-content: center; width: 44px; height: 50px; border-radius: 14px; background: #f3eee8; }
+.pg-hint span:first-child { background: #fff0b8; color: #5c4300; font-size: 20px; font-weight: 800; }
+
+/* 정답 칸: sits in the bottom bar and rides up on the keyboard. */
+.pg-answer { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; height: 56px; padding: 0 6px 0 18px; border-radius: var(--radius-button); background: #fff; box-shadow: var(--card-shadow); }
+.pg-answer:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 3px; }
+.pg-answer input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-size: var(--fs-input); font-weight: 700; }
+.pg-answer input::placeholder { color: var(--muted); font-weight: 500; }
+.pg-answer button { flex: none; height: 44px; padding: 0 16px; border-radius: 14px; background: #f47c66; color: #fff; font-size: 14px; font-weight: 800; transition: background-color var(--dur-m), color var(--dur-m); }
+.pg-answer button:disabled { background: #ffe6df; color: #b5432f; }
+
+/* 결과와 다음 차례 */
+.pg-winner { display: flex; align-items: center; gap: 12px; }
+.pg-winner .avatar { flex: none; }
+.pg-winner > div { min-width: 0; }
+.catchmind-page .pg-winner h2 { font-size: 18px; line-height: 26px; overflow-wrap: anywhere; }
+.pg-winner-points { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.pg-winner-points small { color: var(--muted); font-size: 13px; }
+.pg-ended p { margin-top: 6px; color: var(--muted); font-size: 14px; line-height: 1.6; }
+.person-card { padding: 6px 18px; }
+.cm-waiting { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.cm-waiting p { color: var(--muted); font-size: 14px; line-height: 1.6; word-break: keep-all; }
+.cm-waiting .avatar { margin: 6px 0 4px; }
+.cm-pending, .cm-error { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.cm-pending p { color: var(--muted); font-size: 14px; line-height: 1.6; word-break: keep-all; }
+.cm-error .form-message { width: 100%; }
+.cm-confirmation { width: min(400px, calc(100% - 32px)); padding: 26px; border: 0; border-radius: var(--radius-dialog); background: var(--cream); color: var(--text); box-shadow: var(--card-shadow); }
+.cm-confirmation::backdrop, .cm-gallery-modal::backdrop { background: rgba(58, 51, 64, .28); }
+.catchmind-page .cm-confirmation h2 { margin-bottom: 12px; font-size: var(--fs-sheet-title); }
+.cm-confirmation p { margin-bottom: 20px; color: var(--muted); font-size: 14px; line-height: 1.7; word-break: keep-all; }
+.cm-confirmation .text-button { display: block; margin: 10px auto 0; }
+
+/* 지난 판 */
+.cm-previous-round { display: flex; align-items: center; gap: 12px; min-height: 88px; padding: 16px 18px; }
+.cm-previous-open { flex: none; width: 56px; height: 56px; padding: 0; overflow: hidden; border-radius: 16px; background: var(--cream); }
+.cm-previous-open img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.cm-previous-round .person-text strong { white-space: normal; overflow-wrap: anywhere; }
+.cm-previous-round .cm-gallery-empty { flex: 1; padding: 0; text-align: left; }
+.cm-previous-round > a { position: relative; flex: none; color: #6a4fb8; font-size: 14px; font-weight: 800; text-decoration: none; }
+.cm-previous-round > a::after { content: ""; position: absolute; inset: 50% -12px auto; height: 44px; translate: 0 -50%; }
+
+/* 출제: the answer, with a suggestion quietly underneath, then the canvas and tools. */
+.cm-word.tab-card { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px 12px; }
+.cm-word label { font-size: 16px; font-weight: 800; line-height: 22px; letter-spacing: -.2px; }
+.cm-word input { width: 100%; height: 54px; padding: 0 16px; border: 0; border-radius: var(--radius-input); background: #f3eee8; color: var(--text); font-size: var(--fs-input); font-weight: 800; }
+.cm-word input::placeholder { color: var(--muted); font-weight: 500; }
+.cm-suggestion { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--muted); font-size: 13px; }
+.cm-suggestion-word { min-height: 44px; padding: 0 16px; border-radius: 16px; background: #eee8fc; color: #6a4fb8; font-size: 14px; font-weight: 800; }
+.cm-suggestion-change { min-height: 44px; margin-left: auto; padding: 0 4px; background: none; color: var(--muted); font-size: 14px; font-weight: 800; }
+/* Written: one line, with the answer and the way back to it. */
+.cm-word.is-set { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 4px 4px 4px 18px; }
+.cm-word.is-set > span { flex: none; color: var(--muted); font-size: 13px; }
+.cm-word.is-set > strong { flex: 1; min-width: 0; font-size: 16px; font-weight: 800; line-height: 20px; overflow-wrap: anywhere; }
+/* The canvas is the largest square that leaves its tools over the button bar: the window
+   less the bar, the frame's margins and what stands above and below the square. While the
+   answer is being written there is less room, and on a low window the page scrolls. */
+.drawing-workspace { --drawing-side: calc(100dvh - var(--bottom-bar, 96px) - 2 * var(--column-gap) - 292px); display: flex; flex-direction: column; gap: 12px; }
+.cm-word:not(.is-set) ~ .drawing-workspace { --drawing-side: max(240px, 100dvh - max(var(--bottom-bar, 0px), 124px + env(safe-area-inset-bottom)) - 2 * var(--column-gap) - 410px); }
+.drawing-workspace canvas { touch-action: none; }
+.pg-canvas-card { padding: 10px; }
+.pg-canvas-card canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 12px; background: #fffdf8; cursor: crosshair; }
+/* Keep live ink updates inside the square, independently of the card and tools. */
+.drawing-layers { position: relative; width: min(100%, max(160px, var(--drawing-side))); margin: 0 auto; border-radius: 12px; outline: 2px solid #f3eee8; contain: layout paint; }
+.drawing-stroke-overlay { will-change: transform; }
+.drawing-tools { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; }
+.drawing-tool-row, .drawing-width-row { display: flex; align-items: center; gap: 6px; }
+.drawing-tool-row button, .drawing-width-row button { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; height: 44px; padding: 0 9px; border-radius: 16px; background: #f3eee8; color: var(--muted); font-size: 13px; font-weight: 800; white-space: nowrap; }
+.drawing-tool-row button[aria-pressed="true"], .drawing-width-row button[aria-pressed="true"] { background: #eee8fc; color: #6a4fb8; }
+.drawing-tools button:disabled { opacity: .45; }
+.drawing-tool-row .drawing-color-button { gap: 7px; margin-left: auto; padding: 0 12px; }
+.drawing-color-button > span { width: 28px; height: 28px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(58, 51, 64, .1); }
+.drawing-width-row > button > span { display: block; border-radius: 50%; background: currentColor; }
+.drawing-width-row .drawing-undo { margin-left: auto; }
+@media (max-width: 350px) { .drawing-width-row { gap: 4px; } .drawing-width-row button { padding: 0 4px; font-size: 12px; line-height: 1.25; white-space: normal; word-break: keep-all; } }
+.drawing-error { color: #a74031; font-weight: 700; }
+.drawing-tools button:focus-visible { outline-offset: 3px; }
+
+/* 갤러리 */
+.cm-gallery-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; }
+.cm-gallery-grid:empty { display: none; }
+.cm-gallery-tile { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 8px 8px 12px; border-radius: 20px; background: #fff; box-shadow: var(--card-shadow); text-align: center; }
+.cm-gallery-tile > span { display: block; width: 100%; aspect-ratio: 1; margin-bottom: 10px; overflow: hidden; border-radius: 12px; background: var(--cream); }
+.cm-gallery-tile img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.cm-gallery-tile strong { width: 100%; overflow: hidden; font-size: 14px; font-weight: 800; line-height: 19px; text-overflow: ellipsis; white-space: nowrap; }
+.cm-gallery-tile small { margin-top: 4px; color: var(--muted); font-size: 12px; line-height: 17px; white-space: nowrap; }
+.cm-gallery-tile small.correct { color: #256f55; font-weight: 700; }
+.cm-gallery .home-expand { margin-top: 0; }
+.cm-gallery-empty { padding: 20px 4px; color: var(--muted); font-size: 14px; line-height: 1.6; text-align: center; word-break: keep-all; }
+.cm-gallery-modal { width: min(520px, calc(100% - 24px)); max-height: calc(100dvh - 32px); padding: 18px; overflow: auto; border: 0; border-radius: var(--radius-dialog); background: var(--cream); color: var(--text); }
+.cm-gallery-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cm-gallery-modal-head h2 { font-size: var(--fs-sheet-title); font-weight: 800; }
+.cm-gallery-picture { display: block; width: 100%; height: auto; aspect-ratio: 1; margin: 14px 0; border-radius: 18px; background: #fff; object-fit: contain; }
+.cm-history-details { display: flex; flex-direction: column; gap: 12px; margin: 0; font-size: 14px; }
+.cm-history-details > div { display: flex; align-items: center; gap: 12px; }
+.cm-history-details dt { flex-shrink: 0; width: 66px; color: var(--muted); font-size: 13px; }
+.cm-history-details dd { min-width: 0; margin: 0; line-height: 1.6; overflow-wrap: anywhere; }
+.cm-history-person { display: flex; align-items: center; gap: 8px; }
+.cm-history-person .avatar { flex-shrink: 0; }
+.cm-gallery-navigation { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 20px; }
+.cm-gallery-navigation button { display: flex; flex: 1; align-items: center; justify-content: center; gap: 4px; width: auto; min-width: 0; height: 48px; padding: 0 10px; font-size: 14px; }
+.cm-gallery-navigation button[aria-disabled="true"] { opacity: .45; }
+.cm-gallery-navigation > span { flex-shrink: 0; color: var(--muted); font-size: 13px; white-space: nowrap; }

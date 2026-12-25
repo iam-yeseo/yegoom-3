@@ -1,7 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { EscapeState } from '../../shared/escape';
-import { pack } from '../../shared/case';
+import { pack, stages } from '../../shared/case';
+import type { Episode } from '../../shared/season';
 import { wiring } from '../../worker/cases/101';
+import { played } from '../escape-solutions';
 
 /** What the escape tests share: getting in, reading on, and walking through episode 1. */
 export const guestApi = '/api/escape/public?episode=101', arcadeApi = '/api/escape/arcade?episode=101', basementApi = '/api/escape/public?episode=102', clearingApi = '/api/escape/public?episode=103';
@@ -30,6 +32,20 @@ export async function visit(page: Page, name: string) {
   await expect(mark).toBeEnabled(); // Not while the map is still being fetched.
   await mark.evaluate(e => (e as HTMLElement).click());
   await expect(talk(page)).toBeVisible({ timeout: 15_000 });
+  await read(page);
+}
+
+/** Go up to something: either it speaks, or a sheet opens. */
+export async function go(page: Page, name: string) {
+  const mark = page.locator(`.hs-mark[aria-label="${name}"]`).first();
+  await expect(mark).toBeEnabled();
+  await mark.evaluate(e => (e as HTMLElement).click());
+  await expect(page.locator('.hs-talk, .eg-modal[open]').first()).toBeVisible({ timeout: 20_000 });
+}
+export async function ask(page: Page, text: string) {
+  const choice = page.locator('.hs-choices button', { hasText: text });
+  await choice.click();
+  await expect(choice).toHaveCount(0); // A choice the server answers stays until it has.
   await read(page);
 }
 
@@ -102,6 +118,22 @@ export async function advance(page: Page, api: string, until: 'start' | 'chase' 
   await step('L', [6, 0]); await step('M');
   if (until === 'end') await step('N');
   return run!;
+}
+
+/** Episodes 4 to 10: the main story up to and including one fact, as plain requests. */
+export async function solve(page: Page, episode: Episode, until: string) {
+  const api = '/api/escape/public?episode=' + episode, { answers, shown } = played.find(p => p.episode === episode)!;
+  let { run } = await state(page, api);
+  for (const id of stages[episode].join('')) {
+    if (!run!.known.includes(id)) {
+      const step = shown[id] ? { type: 'show', who: shown[id][0], item: shown[id][1] } : { type: 'operate', station: id, moves: answers[id] ?? [] };
+      const response = await page.request.post(api, { headers: { Origin: origin() }, data: { ...step, id: run!.id, revision: run!.revision } });
+      expect(response.status(), id).toBe(200);
+      run = (await response.json() as EscapeState).run;
+    }
+    if (id === until) return run!;
+  }
+  throw Error('no fact ' + until);
 }
 
 /** Where the walker's feet are, on the map's own scale. */

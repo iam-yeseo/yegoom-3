@@ -37,7 +37,7 @@ const bootstrap = (page: Page) => get<BootstrapResponse>(page, '/api/bootstrap')
 test('a stale claw screen cannot spend the new account’s gold or discard the original request', async ({ page }) => {
   await login(page, 'min');
   await page.goto('/#/play/claw');
-  const buy = page.getByRole('button', { name: '코인 1개 사기 · 100G' });
+  const buy = page.getByRole('button', { name: '3회 사기 · 1,000G' });
   await expect(buy).toBeEnabled();
   const original = await bootstrap(page);
   await login(page, 'siwon');
@@ -55,7 +55,7 @@ test('a stale claw screen cannot spend the new account’s gold or discard the o
   expect(JSON.parse(saved!).purchase.input).toEqual(result.request().postDataJSON());
   const after = await bootstrap(page);
   expect(after.user.gold).toBe(other.user.gold);
-  expect(after.claw.purchasedCoins).toBe(other.claw.purchasedCoins);
+  expect(after.claw.coins).toBe(other.claw.coins);
   await login(page, 'min');
   expect((await bootstrap(page)).user.gold).toBe(original.user.gold);
 });
@@ -69,7 +69,7 @@ test('a bingo board prepared by the old viewer cannot seat the new account', asy
   expect(created.status()).toBe(200);
   await page.goto('/#/play/bingo');
   await page.getByRole('button', { name: '랜덤 채우기' }).click();
-  await expect(page.locator('.bingo-count')).toHaveText('25/25');
+  await expect(page.getByRole('gridcell').filter({ hasText: /./ })).toHaveCount(25);
   await page.getByRole('button', { name: /자리 바꾸기/ }).click();
   await page.getByRole('button', { name: /얼음 땡/ }).click();
   const submit = page.getByRole('button', { name: '이 판으로 내기' });
@@ -162,14 +162,14 @@ test('a lost curling start and automatic retry can still be confirmed after relo
   expect(state).toMatchObject({ current: first, played: true, available: false, completed: false });
   // Once the start was confirmed, leaving mid-game cannot grant a restart.
   await page.reload();
-  await expect(page.locator('.arcade-official')).toContainText('미완료로 끝났어요');
+  await expect(page.locator('.set-lobby-card')).toContainText('미완료로 끝났어요');
   await expect(confirm).toHaveCount(0);
 });
 
 test('a truncated 200 receipt can be recovered after reload without another coin purchase', async ({ page }) => {
   await login(page, 'yeseo');
   await page.goto('/#/play/claw');
-  const buy = page.getByRole('button', { name: '코인 1개 사기 · 100G' });
+  const buy = page.getByRole('button', { name: '3회 사기 · 1,000G' });
   await expect(buy).toBeEnabled();
   const before = await bootstrap(page);
   await page.route('**/api/claw/coins', async route => {
@@ -183,17 +183,17 @@ test('a truncated 200 receipt can be recovered after reload without another coin
   const confirm = page.getByRole('button', { name: '구매 결과 확인', exact: true });
   await expect(confirm).toBeEnabled();
   const paid = await bootstrap(page);
-  expect(paid.user.gold).toBe(before.user.gold - 100);
-  expect(paid.claw.purchasedCoins).toBe(before.claw.purchasedCoins + 1);
+  expect(paid.user.gold).toBe(before.user.gold - 1000);
+  expect(paid.claw.coins).toBe(before.claw.coins + 3);
   await page.reload();
   const second = page.waitForResponse('**/api/claw/coins');
   await confirm.click();
   const result = await second;
   expect(result.request().postDataJSON()).toEqual(input);
-  expect(await result.json()).toMatchObject({ replayed: true, purchase: { ...input, cost: 100 } });
+  expect(await result.json()).toMatchObject({ replayed: true, purchase: { ...input, cost: 1000 } });
   await expect(buy).toBeEnabled();
   const after = await bootstrap(page);
   expect(after.user.gold).toBe(paid.user.gold);
-  expect(after.claw.purchasedCoins).toBe(paid.claw.purchasedCoins);
-  expect(after.ledger.filter(row => row.reason === '뽑기 코인 구매')).toHaveLength(1);
+  expect(after.claw.coins).toBe(paid.claw.coins);
+  expect(after.ledger.filter(row => row.reason === '뽑기 횟수 구매')).toHaveLength(1);
 });

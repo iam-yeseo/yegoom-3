@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
-import { CLAW_RULES, KUJI_RULES } from "../../shared/balance";
+import { KUJI_RULES } from "../../shared/balance";
 import type { AdminState } from "../../shared/admin";
 import {
   defaultOperation, FREE_KEYS, FREE_MAX, isOperationTarget, isSoloTarget, KUJI_MAX, REWARD_KEYS, validateOperation,
@@ -7,7 +7,7 @@ import {
   type SoloHours, type VaultOperation,
 } from "../../shared/operation-settings";
 import { soloHourList } from "../../shared/solo-hours";
-import { switchGameName } from "../../shared/game-switches";
+import { switchGameName, type SwitchId } from "../../shared/game-switches";
 
 export type SaveOperation = (update: OperationUpdate) => Promise<void>;
 interface Props {
@@ -28,14 +28,15 @@ const freeSummary = (input: DailyFreeOperation) => FREE_KEYS.map(k => `${product
 const prizeSummary = (tier: KujiOperation["grades"][number]) =>
   REWARD_KEYS.filter(k => tier[k] > 0).map(k => `${rewards[k]} ${tier[k].toLocaleString("ko-KR")}`).join(" · ") || "보상 없음";
 
-export function operationLabel(target: OperationTarget) {
-  return target === "dailyFree" ? "상점 무료 지급" : switchGameName(target);
+/** Also names a schedule that is gone, like the claw's old free coins, in the change log. */
+export function operationLabel(target: string) {
+  return target === "dailyFree" ? "상점 무료 지급" : switchGameName(target as SwitchId);
 }
 export function operationToggle(state: AdminState, target: OperationTarget) {
   const prefix = state.operations[target].scheduled ? "내일 변경 · " : "";
   if (target === "kuji") return "등급별 보상 · 마지막 한 장";
   if (target === "vault") return prefix + vaultSummary(state.operations.vault.scheduled ?? state.operations.vault.current);
-  if (isSoloTarget(target)) return prefix + (target === "claw" ? "집게 힘 · 코인 충전" : "도전 시간") + " · " + soloSummary(state.operations[target].scheduled ?? state.operations[target].current);
+  if (isSoloTarget(target)) return prefix + "도전 시간 · " + soloSummary(state.operations[target].scheduled ?? state.operations[target].current);
 }
 
 export function operationChanges(target: string, before: unknown, after: unknown): string[] {
@@ -192,13 +193,12 @@ export function OperationPanel(props: Props) {
       <Pick label="시작 사이 최소 간격" unit="시간" min={1} max={24} value={value.gapHours} onChange={gapHours => change({ gapHours })} />
     </div>}
   </Editor>;
-  const coin = target === "claw";
-  return <Editor {...props} target={target} title={coin ? "코인 충전 시간" : "도전 시간"}
+  return <Editor {...props} target={target} title="도전 시간"
     currentText={soloSummary(operations[target].current)}
-    description={`한국 시간 기준 매일 첫 시각부터 밤 12시 전까지 반복해요. ${coin ? `무료 코인을 ${CLAW_RULES.freeCoins}개로 채워요.` : "시각마다 새 기회가 한 번 생겨요."}`}>
+    description="한국 시간 기준 매일 첫 시각부터 밤 12시 전까지 반복해요. 시각마다 새 기회가 한 번 생겨요.">
     {(value, change) => <><div className="operation-fields">
-      <Pick label={coin ? "첫 코인 충전" : "첫 도전 시각"} unit="시" min={0} max={23} value={value.startHour} onChange={startHour => change({ startHour })} />
-      <Pick label={coin ? "충전 간격" : "도전 간격"} unit="시간" min={1} max={24} value={value.intervalHours} onChange={intervalHours => change({ intervalHours })} />
+      <Pick label="첫 도전 시각" unit="시" min={0} max={23} value={value.startHour} onChange={startHour => change({ startHour })} />
+      <Pick label="도전 간격" unit="시간" min={1} max={24} value={value.intervalHours} onChange={intervalHours => change({ intervalHours })} />
     </div><div className="operation-hours" aria-live="polite"><strong>하루 {soloHourList(value).length}회</strong>
       {soloHourList(value).map(h => <span key={h}>{hour(h)}</span>)}</div></>}
   </Editor>;

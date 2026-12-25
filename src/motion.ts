@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState } from "react";
+import { arrivalScrollTop, freezeScrollTop } from "./scroll-memory";
 
 // Motion tokens and helpers from the Claude Design motion spec
 // (Yegoom Motion Spec, yegoom-motion.js). Everything animates transform
 // (scale / translate / rotate) or opacity through the Web Animations API, so
 // it composes with layout transforms. With reduced motion, movement is dropped
 // and only fades of 200ms or less remain; particles and loops are skipped.
+//
+// The escape room set the manner for the whole app (docs/design.md, 모션): a
+// page rises and its parts come up in turn (arrive), a neighbouring page comes
+// in from its side (turn), a window pops where it stands (openSheet), and a
+// game begins and ends with the lights (lights).
 
 const reducedQuery =
   typeof window !== "undefined" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
@@ -104,11 +110,29 @@ export const shake = (el: Element | null | undefined) =>
     { dur: dur.l, ease: "out", fill: "none" },
   );
 export const rise = (el: Element | null | undefined, o: Opts = {}) =>
-  anim(el, [{ translate: "0 14px", opacity: 0 }, { translate: "0 0", opacity: 1 }], {
-    dur: dur.l,
-    ease: "spring",
+  anim(el, [{ translate: "0 20px", opacity: 0 }, { translate: "0 0", opacity: 1 }], {
+    dur: 380,
+    ease: "out",
     ...o,
   });
+/** A page's parts come up one after another while its picture settles into the frame. */
+export const arrive = (parts: Iterable<Element>, picture?: Element | null, from = 0) => [
+  anim(picture, [{ scale: "1.16" }, { scale: "1" }], { dur: 900, delay: from, fill: "backwards" }),
+  ...[...parts].map((part, i) => rise(part, { delay: from + 60 + i * 45, fill: "backwards" })),
+];
+/** Another page of the same place: it comes in from the side it lies on (1 right, -1 left). */
+export const turn = (parts: Iterable<Element>, side = 1) => [...parts].map((part) =>
+  anim(part, [{ translate: `${side * 14}px 0`, opacity: 0 }, { translate: "0 0", opacity: 1 }], { dur: dur.l, fill: "none" }));
+/** The lights come up on a game that has just opened, or on the app it leaves. */
+export function lights() {
+  document.querySelector(".fx-lights")?.remove();
+  const veil = document.createElement("div");
+  veil.className = "fx-lights";
+  document.body.appendChild(veil);
+  const end = () => veil.remove();
+  const fade = anim(veil, [{ opacity: 1 }, { opacity: 0 }], { dur: 400, ease: "inOut" });
+  if (fade) fade.finished.then(end, end); else end();
+}
 export const fadeIn = (el: Element | null | undefined, o: Opts = {}) =>
   anim(el, [{ opacity: 0 }, { opacity: 1 }], { dur: dur.s, ...o });
 
@@ -162,16 +186,21 @@ function lockPageScroll() {
   Object.assign(body.style, {
     position: "fixed", top: `${-scrollY}px`, left: `${-scrollX}px`, width: "100%", overflow: "hidden",
   });
+  freezeScrollTop(scrollY);
   return () => {
+    freezeScrollTop(null);
     Object.assign(body.style, previous);
     root.style.overflowY = overflowY;
-    // Route navigation scrolls the new screen to the top. A sheet unmounting
-    // during that transition must not restore the previous screen's position.
+    // Route navigation gives the new screen its own position, which could not be
+    // applied while the page was held. A sheet unmounting during that transition
+    // must not restore the previous screen's.
     const samePage = window.location.href === pageUrl;
-    window.scrollTo({ left: samePage ? scrollX : 0, top: samePage ? scrollY : 0, behavior: "instant" });
+    window.scrollTo({ left: samePage ? scrollX : 0, top: samePage ? scrollY : arrivalScrollTop(), behavior: "instant" });
   };
 }
 
+/** Where a window starts from. */
+const popped: Frame = { opacity: 0, translate: "0 5px", scale: ".94" };
 /** Native dialog lifecycle shared by sheets and modals. Animate the dialog,
  * not its scrolling children, so entrance motion cannot create a scrollbar. */
 export function openSheet(dialog: HTMLDialogElement): () => void {
@@ -191,11 +220,12 @@ export function openSheet(dialog: HTMLDialogElement): () => void {
     releaseScroll();
     throw error;
   }
-  const entrance = anim(dialog, [{ translate: "0 30px", opacity: 0 }, { translate: "0 0", opacity: 1 }], {
-    dur: dur.l, ease: "out", fill: "none",
+  // It pops where it stands, like the windows of the escape room (eg-pop).
+  const entrance = anim(dialog, [popped, { opacity: 1, translate: "0 0", scale: "1" }], {
+    dur: 220, ease: "ease-out", fill: "none",
   });
   // On phones the software keyboard shrinks the visual viewport but not the
-  // layout viewport a bottom sheet is anchored to. The sheet reads this inset
+  // layout viewport a window is centred in. The window reads this inset
   // (see .password-dialog) to stay above the keyboard, and a focused field is
   // brought into view once the keyboard has finished opening.
   const viewport = window.visualViewport;
@@ -248,7 +278,7 @@ export function openSheet(dialog: HTMLDialogElement): () => void {
     viewport?.removeEventListener("resize", updateInset);
     viewport?.removeEventListener("scroll", updateInset);
     clearTimeout(reveal);
-    // Closed while still sliding in: leave from where it had got to.
+    // Closed while still popping up: leave from where it had got to.
     const shown = entrance?.playState === "running" ? entrance.effect?.getComputedTiming().progress ?? 1 : 1;
     entrance?.cancel();
     openSheets.delete(dialog);
@@ -275,8 +305,8 @@ function leaveSheet(dialog: HTMLDialogElement, o: { shown: number; backdrop: str
   // Closed by the browser itself (Esc, the back gesture): it is already hidden.
   if (reduced() || !("animate" in dialog) || !dialog.open) return finish();
   const frames: Frame[] = [
-    { opacity: o.shown, translate: `0 ${(1 - o.shown) * 30}px` },
-    { opacity: 0, translate: "0 12px" },
+    { opacity: o.shown, scale: String(0.94 + 0.06 * o.shown) },
+    { opacity: 0, scale: ".96" },
   ];
   const timing = { duration: dur.xs, easing: ease.out, fill: "forwards" as const };
 

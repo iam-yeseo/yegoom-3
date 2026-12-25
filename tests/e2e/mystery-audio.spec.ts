@@ -1,8 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { FEATURES } from '../../shared/balance';
 import { EPISODE_IDS } from '../../shared/mystery/types';
 import { recordKey } from '../../src/mystery/local-client';
 import { prologue, sign, visit } from './escape-steps';
-import { close, dialog, face, startRun, target } from './mystery-steps';
+import { close, dialog, face, openCase, startRun, target } from './mystery-steps';
 
 test.use({ serviceWorkers: 'block' });
 const route = '/#/preview/play/mystery';
@@ -54,22 +55,28 @@ test('방탈출 공개판은 새 배경음을 반복하고 효과음 설정을 �
     if (response.ok() && path.startsWith('/escape/audio/')) clips.add(path);
   });
   await page.goto('/escape/');
-  // The front page fetches only its own clicks; the track and the rest follow the start.
+  // The front page fetches its own clicks and the music; the rest follows the start.
   await expect(button(page.locator('.eg'), '빈소 들어가기')).toBeEnabled();
-  await expect.poll(() => clips.size).toBe(2);
+  await expect.poll(() => clips.size).toBe(3);
   await sign(page, '소리손님');
   await expect.poll(() => playback(page)).toMatchObject({ running: 1 });
   await expect.poll(() => clips.size).toBe(15);
   await prologue(page);
   expect((await playback(page)).effects).toBeGreaterThan(0);
-  // Leaving ends the music, and coming back starts the same piece again.
+  // The front page has the same music, so going there and back does not interrupt it.
   await button(page.locator('.eg'), '설정 및 나가기').click();
   await button(page.getByRole('dialog'), '첫 화면으로').click();
-  await expect.poll(() => playback(page)).toMatchObject({ running: 0, stopped: 1 });
   await button(page.locator('.eg'), '이어하기').click();
-  await expect.poll(() => playback(page)).toMatchObject({ running: 1 });
-  expect(new Set((await playback(page)).tracks).size).toBe(1);
   await button(page.locator('.eg'), '설정 및 나가기').click();
+  const one = await playback(page);
+  expect(one).toMatchObject({ running: 1, stopped: 0 });
+  expect(one.tracks).toHaveLength(1);
+  // The switch ends it, and starts the same piece again.
+  await page.getByRole('switch', { name: /배경음/ }).click();
+  await expect.poll(() => playback(page)).toMatchObject({ running: 0, stopped: 1 });
+  await page.getByRole('switch', { name: /배경음/ }).click();
+  await expect.poll(() => playback(page)).toMatchObject({ running: 1 });
+  expect((await playback(page)).tracks).toEqual([one.tracks[0], one.tracks[0]]);
   await page.getByRole('switch', { name: /효과음/ }).click();
   await page.reload();
   await button(page.locator('.eg'), '이어하기').click();
@@ -96,6 +103,7 @@ async function unlockPastSeasons(page: Page) {
 }
 
 test('예굼탐정단: each season starts its own music in play and stops it on exit', async ({ page }) => {
+  test.skip(!FEATURES.mystery, '예굼탐정단 is closed (FEATURES.mystery is off)');
   const requested = new Set<string>();
   page.on('request', request => {
     const path = new URL(request.url()).pathname;
@@ -105,8 +113,9 @@ test('예굼탐정단: each season starts its own music in play and stops it on 
   await page.goto(route);
 
   for (const season of [1, 2, 3]) {
-    const first = page.getByRole('list', { name: `시즌 ${season} 에피소드` }).locator('.mystery-episode').first();
-    await first.click(); // EP.01, EP.07, EP.13
+    await page.getByRole('tab', { name: `시즌 ${season}` }).click();
+    const number = ['EP.01', 'EP.07', 'EP.13'][season - 1]!;
+    await openCase(page, number);
     await controls(page.locator('.mystery-page'), true, true);
     expect((await playback(page)).tracks).toHaveLength(season - 1);
 
@@ -122,14 +131,15 @@ test('예굼탐정단: each season starts its own music in play and stops it on 
     await quit(page);
     await expect.poll(() => playback(page)).toMatchObject({ running: 0, stopped: season });
     await page.getByRole('button', { name: '뒤로 가기', exact: true }).click();
-    await expect(first).toBeVisible();
+    await expect(page.locator('.mystery-episode').filter({ hasText: number })).toBeVisible();
     expect((await playback(page)).tracks).toHaveLength(season);
   }
 });
 
 test('예굼탐정단: lobby and play controls persist independently across reloads and continuing', async ({ page }) => {
+  test.skip(!FEATURES.mystery, '예굼탐정단 is closed (FEATURES.mystery is off)');
   await page.goto(route);
-  await page.locator('.mystery-episode').first().click();
+  await openCase(page, 'EP.01');
   const lobby = page.locator('.mystery-page'), top = page.locator('.play-top');
   await controls(lobby, true, true);
   await button(lobby, '효과음 끄기').click();
@@ -163,7 +173,7 @@ test('예굼탐정단: lobby and play controls persist independently across relo
 
   await page.reload();
   await controls(lobby, false, true);
-  await button(lobby, '이어하기').click();
+  await button(page.locator('.bottom-bar'), '이어하기').click();
   await controls(top, false, true);
   const resumed = await playback(page);
   await face(page, '서쪽');
@@ -181,7 +191,7 @@ test('예굼탐정단: lobby and play controls persist independently across relo
   await quit(page);
   await expect.poll(() => playback(page)).toMatchObject({ running: 0, stopped: 1 });
   await controls(lobby, true, false);
-  await button(lobby, '이어하기').click();
+  await button(page.locator('.bottom-bar'), '이어하기').click();
   await controls(top, true, false);
   await expect.poll(() => playback(page)).toMatchObject({ running: 1, stopped: 1, tracks: [...musicOnly.tracks, ...musicOnly.tracks] });
   await quit(page);
@@ -189,12 +199,14 @@ test('예굼탐정단: lobby and play controls persist independently across relo
 });
 
 test('예굼탐정단: missing audio leaves captions, investigation and saving available', async ({ page }) => {
+  test.skip(!FEATURES.mystery, '예굼탐정단 is closed (FEATURES.mystery is off)');
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await unlockPastSeasons(page);
   await page.route('**/mystery/audio/*.mp3', request => request.abort());
   await page.goto(route);
-  await page.getByRole('list', { name: '시즌 3 에피소드' }).locator('.mystery-episode').first().click();
+  await page.getByRole('tab', { name: '시즌 3' }).click();
+  await openCase(page, 'EP.13');
   await startRun(page);
   await target(page, '여울의 헤드폰').click();
   const panel = dialog(page);
@@ -213,7 +225,7 @@ test('예굼탐정단: missing audio leaves captions, investigation and saving a
   await close(page);
   await face(page, '동쪽');
   await quit(page);
-  await button(page.locator('.mystery-page'), '이어하기').click();
+  await button(page.locator('.bottom-bar'), '이어하기').click();
   await expect(page.locator('.mystery-top strong')).toHaveText('동쪽');
   expect(errors).toEqual([]);
 });

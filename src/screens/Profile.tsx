@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { ACHIEVEMENTS_PATH } from "../../shared/achievements";
 import type { LedgerEntry } from "../../shared/types";
 import { NICKNAME_MAX, normalizeNickname } from "../../shared/profile";
 import { useAttendance } from "../attendance";
@@ -6,36 +7,55 @@ import {
   CharacterSprite,
   Avatar,
   Segmented,
-  Toolbar,
+  TabHeader,
   art,
   artKeys,
   artSrc,
   useCharacterLookup,
   useDisplayNameLookup,
+  useNicknameLookup,
   useProfile,
   honorific,
+  plainName,
   PersonName,
   type ArtKey,
 } from "../components/UI";
-import { KST, weekdayNames } from "../sample";
-import { anim, pop, reduced, useOnChange } from "../motion";
-import { formatTime } from "../format";
+import { achievementSummary, knownAchieved, rememberAchieved, type AchievementClient } from "../achievement-claims";
+import { anim, pop, reduced, toast, useOnChange } from "../motion";
+import { formatRecent } from "../format";
+import { useShop } from "../shop";
 import { PhotoPicker } from "../components/PhotoPicker";
 import { PasswordSheet } from "../components/PasswordSheet";
 import { HistoryRow, reasonIcon } from "../components/HistoryRow";
-import { TagCollection } from "../components/TagCollection";
+import { SettingRow, SettingSheet } from "../components/SettingSheet";
+import { ExpandButton, useListMotion } from "./GameTiles";
 import { PushSettings } from "../PushSettings";
 import { FONT_SIZES, readFontSize, saveFontSize, type FontSize } from "../font-size";
+import "../password.css";
+import "../tabs.css";
 
-const dateFormat = new Intl.DateTimeFormat("en-US", { timeZone: KST, month: "numeric", day: "numeric", weekday: "short" });
-function dateLabel(iso: string) {
-  const parts = Object.fromEntries(
-    dateFormat
-      .formatToParts(new Date(iso))
-      .map((p) => [p.type, p.value]),
-  );
-  const weekday = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(parts.weekday);
-  return `${parts.month}월 ${parts.day}일 ${weekdayNames[weekday]}`;
+const RECORDS_SHOWN = 5;
+type Sheet = "profile" | "font" | "password" | "logout";
+
+/** How many achievements this account has earned: what was last seen at once,
+ * and a fresh count when that is more than a minute old. */
+function useAchievementCount(userId: string, client: AchievementClient) {
+  const [count, setCount] = useState(() => knownAchieved(userId)?.count ?? null);
+  const latest = useRef(client);
+  latest.current = client;
+  useEffect(() => {
+    const known = knownAchieved(userId);
+    setCount(known?.count ?? null);
+    if (known && Date.now() - known.at < 60_000) return;
+    let current = true;
+    latest.current.load().then(data => {
+      const { count } = achievementSummary(data);
+      rememberAchieved(userId, count);
+      if (current) setCount(count);
+    }, () => { /* The number stays as it was; the screen itself reports failures. */ });
+    return () => { current = false; };
+  }, [userId]);
+  return count;
 }
 
 export function Profile({
@@ -47,7 +67,9 @@ export function Profile({
   weeklyScore,
   ledger,
   others,
-  onBack,
+  go,
+  achievements,
+  userId,
   onLogin,
   onLogout,
   onFontSizeChange,
@@ -56,7 +78,6 @@ export function Profile({
   onPhotoChange,
   onPhotoDelete,
   onPasswordChange,
-  tagShopHref = "#/shop/tag",
 }: {
   username: string;
   pushUserId?: string;
@@ -67,7 +88,9 @@ export function Profile({
   ledger: LedgerEntry[];
   /** Other players, to label the characters they use. */
   others: string[];
-  onBack: () => void;
+  go: (path: string) => void;
+  achievements: AchievementClient;
+  userId: string;
   onLogin?: () => void;
   onLogout?: () => Promise<void>;
   /** Told once the size actually changes, for the matching achievement. */
@@ -77,18 +100,17 @@ export function Profile({
   onPhotoChange: (photo: string) => Promise<void>;
   onPhotoDelete: () => Promise<void>;
   onPasswordChange?: (currentPassword: string, newPassword: string) => Promise<void>;
-  /** Link to the nickname tag shop (the preview keeps its own route prefix). */
-  tagShopHref?: string;
 }) {
   const characterOf = useCharacterLookup();
   const displayNameOf = useDisplayNameLookup();
+  const nicknameOf = useNicknameLookup();
   const profile = useProfile(username);
   const [nickname, setNickname] = useState(displayName);
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileError, setProfileError] = useState("");
   const [profileMessage, setProfileMessage] = useState("");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
-  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [sheet, setSheet] = useState<Sheet | null>(null);
   const [fontSize, setFontSize] = useState<FontSize>(readFontSize);
   const photoInput = useRef<HTMLInputElement>(null);
   const editing = useRef(false);
@@ -101,7 +123,7 @@ export function Profile({
     editing.current = true;
     setProfileBusy(true);
     setProfileError("");
-    try { await onDisplayNameChange(checked.value); setNickname(checked.value); setProfileMessage("닉네임을 저장했어요."); }
+    try { await onDisplayNameChange(checked.value); setNickname(checked.value); setSheet(null); toast("닉네임을 저장했어요."); }
     catch (cause) { setProfileError(cause instanceof Error ? cause.message : "닉네임을 저장하지 못했어요."); }
     finally { editing.current = false; setProfileBusy(false); }
   };
@@ -121,6 +143,8 @@ export function Profile({
   const stage = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const [allRecords, setAllRecords] = useState(false);
+  const earned = useAchievementCount(userId, achievements);
   const [characterBusy, setCharacterBusy] = useState(false);
   const [characterError, setCharacterError] = useState("");
   const selecting = useRef(false);
@@ -152,7 +176,7 @@ export function Profile({
       { scale: ".95 1.05", offset: 0.8 },
       { scale: "1 1", translate: "0 0", opacity: 1 },
     ], { dur: 560, ease: "inOut" });
-    pop(grid.current?.querySelector("[aria-pressed='true'] .check"), 1.35);
+    pop(grid.current?.querySelector("[aria-pressed='true']"), 1.06);
   });
   useOnChange(currency, () => {
     const dx = currency === "score" ? 28 : -28;
@@ -163,97 +187,56 @@ export function Profile({
   const owners = new Map<ArtKey, string[]>();
   for (const name of others) {
     const key = characterOf(name);
-    owners.set(key, [...(owners.get(key) ?? []), honorific(displayNameOf(name))]);
+    owners.set(key, [...(owners.get(key) ?? []), name]);
   }
   const rows = ledger.filter((entry) => entry.currency === currency);
-  let lastDate = "";
+  const records = allRecords ? rows : rows.slice(0, RECORDS_SHOWN);
+  useListMotion(list, `${currency}:${records.length}`);
+  const hasPhoto = !!(profile?.photoVersion || profile?.photoUrl);
+  const closeSheet = () => { setSheet(null); setNickname(displayName); setProfileError(""); setProfileMessage(""); setError(""); };
+  const logout = async () => {
+    if (!onLogout) return;
+    setBusy(true);
+    setError("");
+    try { await onLogout(); }
+    catch (e) { setError(e instanceof Error ? e.message : "로그아웃하지 못했어요."); }
+    finally { setBusy(false); }
+  };
   return (
-    <div className="profile">
-      <div className="profile-hero" style={{ backgroundColor: art[mine].tint }}>
-        <Toolbar title="내 정보" onBack={onBack} gold={gold} />
-        <div className="profile-stage" ref={stage}>
-          <i />
-          <span className="profile-character">
-            <CharacterSprite username={username} state="idle" />
-          </span>
-        </div>
-        <div className="profile-summary">
+    <div className="profile" style={{ "--tint": art[mine].tint } as CSSProperties}>
+      <TabHeader title="내 정보" gold={gold} />
+      <div className="tab-body">
+        <div className="profile-summary" ref={stage}>
+          <span className="profile-character"><CharacterSprite username={username} state="idle" /></span>
           <h1><PersonName username={username} fallback={displayName} /></h1>
-          <div className="stats">
-            <div>
-              <span>골드</span>
-              <strong>{gold.toLocaleString("ko-KR")}</strong>
-            </div>
-            <div>
-              <span>이번 주</span>
-              <strong>{weeklyScore}점</strong>
-            </div>
-            <div>
-              <span>출석</span>
-              <strong>{monthCount}일</strong>
-            </div>
+          <div className="card stats">
+            <button type="button" onClick={() => go("/ranking")}><span>이번 주</span><strong>{weeklyScore.toLocaleString("ko-KR")}점</strong></button>
+            <button type="button" onClick={() => go("/attendance")}><span>출석</span><strong>{monthCount}일</strong></button>
+            <button type="button" onClick={() => go(ACHIEVEMENTS_PATH)}><span>도전과제</span><strong>{earned === null ? "–" : `${earned}개`}</strong></button>
           </div>
         </div>
-      </div>
-      <div className="screen-body stack">
-        <section className="card profile-editor" aria-busy={profileBusy}>
-          <h2>프로필</h2>
-          <div className="profile-photo-controls">
-            <Avatar username={username} size={68} />
-            <div>
-              <input ref={photoInput} className="profile-photo-input" type="file" accept="image/*" aria-label="프로필 사진 선택" disabled={profileBusy || busy} onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) { setProfileError(""); setProfileMessage(""); setPhotoFile(file); } }} />
-              <button type="button" disabled={profileBusy || busy} onClick={() => photoInput.current?.click()}>{profile?.photoVersion || profile?.photoUrl ? "사진 바꾸기" : "사진 고르기"}</button>
-              {(profile?.photoVersion || profile?.photoUrl) && <button type="button" disabled={profileBusy || busy} onClick={() => void deletePhoto()}>사진 삭제</button>}
-            </div>
-          </div>
-          <form onSubmit={event => { event.preventDefault(); void saveNickname(); }}>
-            <label className="profile-nickname-label" htmlFor="profile-nickname">닉네임</label>
-            <div className="profile-nickname-row"><input id="profile-nickname" value={nickname} autoComplete="nickname" aria-describedby="profile-nickname-help" disabled={profileBusy || busy} onChange={event => { setNickname(event.target.value); setProfileError(""); setProfileMessage(""); }} /><button className="primary-button" type="submit" disabled={profileBusy || busy}>{profileBusy ? "저장 중…" : "닉네임 저장"}</button></div>
-            <p id="profile-nickname-help" className="profile-nickname-help">한글·영문·숫자로 1~{NICKNAME_MAX}글자. 로그인 아이디는 그대로예요.</p>
-          </form>
-          {profileError && <p className="form-message error" role="alert">{profileError}</p>}
-          {profileMessage && <p className="profile-edit-success" role="status">{profileMessage}</p>}
-        </section>
-        <TagCollection shopHref={tagShopHref} />
-        <section className="card font-size-setting" aria-label="글자 크기">
-          <h2>글자 크기</h2>
-          <Segmented label="글자 크기" options={FONT_SIZES.map(({ value, label }) => ({ value, label }))} value={fontSize}
-            onChange={next => { if (next === fontSize) return; setFontSize(next); saveFontSize(next); onFontSizeChange?.(next); }} />
-          <p>이 기기에만 적용돼요. 글자만 작아지고 화면 배치는 그대로예요.</p>
-        </section>
-        <PushSettings userId={pushUserId} />
-        <section className="card profile-password">
-          <button type="button" disabled={!onPasswordChange || profileBusy || busy} onClick={() => setPasswordOpen(true)}>비밀번호 변경</button>
-          {!onPasswordChange && <p>미리보기에서는 비밀번호를 바꿀 수 없어요. 로그인 후 이용해 주세요.</p>}
-        </section>
-        <section className="card character-picker" aria-busy={characterBusy}>
-          <h2>내 캐릭터</h2>
+        <section className="card tab-card character-picker" aria-label="내 캐릭터" aria-busy={characterBusy}>
+          <div className="tab-card-head"><h2>내 캐릭터</h2></div>
           <div className="character-grid" ref={grid}>
             {artKeys.map((key) => (
               <button
+                type="button"
                 key={key}
-                style={{ background: art[key].tint }}
                 aria-pressed={key === mine}
-                aria-label={`${art[key].name}${owners.has(key) ? `, ${owners.get(key)!.join(", ")}의 캐릭터` : ""}`}
+                aria-label={`${art[key].name}${owners.has(key) ? `, ${owners.get(key)!.map(name => honorific(displayNameOf(name))).join(", ")}의 캐릭터` : ""}`}
                 disabled={characterBusy || busy}
                 onClick={() => void pick(key)}
               >
-                <img className="character" src={artSrc(key)} alt="" />
-                {owners.has(key) && <span className="owner">{owners.get(key)!.join(", ")}</span>}
-                {key === mine && (
-                  <span className="check" aria-hidden="true">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M5 12.5l4.5 4.5L19 7.5" />
-                    </svg>
-                  </span>
-                )}
+                <span className="face" style={{ background: art[key].tint }}><img className="character" src={artSrc(key)} alt="" /></span>
+                {owners.has(key) && <span className="owner">{owners.get(key)!.map(name => nicknameOf(name)).join(", ")}</span>}
               </button>
             ))}
           </div>
-          {characterBusy && <p className="subtle-note" role="status">캐릭터를 저장하는 중…</p>}
+          {characterBusy && <p className="sr-only" role="status">캐릭터를 저장하는 중…</p>}
           {characterError && <p className="form-message error" role="alert">{characterError}</p>}
         </section>
-        <section className="card history">
+        <TagRow onOpen={() => go("/shop/tag/inventory")} />
+        <section className="card ledger-card" aria-label="골드와 점수 기록">
           <Segmented
             label="내역 종류"
             options={[
@@ -261,59 +244,71 @@ export function Profile({
               { value: "score", label: "점수" },
             ]}
             value={currency}
-            onChange={setCurrency}
+            onChange={next => { setCurrency(next); setAllRecords(false); }}
           />
-          <div ref={list}>
-          {rows.length ? (
-            rows.map((entry) => {
-              const date = dateLabel(entry.createdAt);
-              const header = date !== lastDate;
-              lastDate = date;
-              const icon = reasonIcon(entry.reason);
-              return (
-                <div key={entry.id}>
-                  {header && <h3 className="history-date">{date}</h3>}
-                  <HistoryRow icon={icon} title={entry.reason} detail={formatTime(entry.createdAt)}
-                    amount={entry.amount} unit={currency === "gold" ? "G" : "점"} />
-                </div>
-              );
-            })
-          ) : (
-            <p className="history-empty">아직 내역이 없어요</p>
-          )}
+          <div id="profile-records" ref={list}>
+            {records.map(entry => <HistoryRow key={entry.id} icon={reasonIcon(entry.reason)} title={entry.reason} detail={formatRecent(entry.createdAt)}
+              amount={entry.amount} unit={currency === "gold" ? "G" : "점"} />)}
           </div>
+          {!rows.length && <p className="history-empty">아직 내역이 없어요</p>}
+          {rows.length > RECORDS_SHOWN && <ExpandButton label="기록 더 펼치기" open={allRecords} controls="profile-records" onClick={() => setAllRecords(!allRecords)} />}
         </section>
-        {error && (
-          <p role="alert" className="form-message error">
-            {error}
-          </p>
-        )}
+        <section className="card setting-list" aria-label="설정">
+          <SettingRow label="프로필 사진과 닉네임" value={plainName(displayName)} disabled={busy} onClick={() => setSheet("profile")} />
+          <SettingRow label="글자 크기" value={FONT_SIZES.find(size => size.value === fontSize)?.label} onClick={() => setSheet("font")} />
+          <PushSettings userId={pushUserId} />
+          <SettingRow label="비밀번호 변경" value={onPasswordChange ? undefined : "로그인하면 바꿀 수 있어요"} disabled={!onPasswordChange || busy} onClick={() => setSheet("password")} />
+          {onLogout && <SettingRow label="로그아웃" disabled={characterBusy} onClick={() => setSheet("logout")} />}
+        </section>
         {onLogin && (
           <button className="primary-button" onClick={onLogin}>
             로그인하고 함께하기
           </button>
         )}
-        {onLogout && (
-          <button
-            className="text-button logout-button"
-            disabled={busy || characterBusy}
-            onClick={async () => {
-              setBusy(true);
-              try {
-                await onLogout();
-              } catch (e) {
-                setError(e instanceof Error ? e.message : "로그아웃하지 못했어요.");
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            {busy ? "로그아웃 중…" : "로그아웃"}
-          </button>
-        )}
       </div>
+      {sheet === "profile" && <SettingSheet title="프로필 사진과 닉네임" busy={profileBusy} onClose={closeSheet}>
+        <div className="profile-editor">
+          <div className="profile-photo-controls">
+            <Avatar username={username} size={68} />
+            <div>
+              <input ref={photoInput} className="profile-photo-input" type="file" accept="image/*" aria-label="프로필 사진 선택" disabled={profileBusy} onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) { setProfileError(""); setProfileMessage(""); setPhotoFile(file); } }} />
+              <button type="button" disabled={profileBusy} onClick={() => photoInput.current?.click()}>{hasPhoto ? "사진 바꾸기" : "사진 고르기"}</button>
+              {hasPhoto && <button type="button" disabled={profileBusy} onClick={() => void deletePhoto()}>사진 삭제</button>}
+            </div>
+          </div>
+          <form onSubmit={event => { event.preventDefault(); void saveNickname(); }}>
+            <label className="profile-nickname-label" htmlFor="profile-nickname">닉네임</label>
+            <div className="profile-nickname-row"><input id="profile-nickname" value={nickname} autoComplete="nickname" aria-describedby="profile-nickname-help" disabled={profileBusy} onChange={event => { setNickname(event.target.value); setProfileError(""); setProfileMessage(""); }} /><button className="primary-button" type="submit" disabled={profileBusy}>{profileBusy ? "저장 중…" : "닉네임 저장"}</button></div>
+            <p id="profile-nickname-help" className="profile-nickname-help">한글·영문·숫자로 1~{NICKNAME_MAX}글자. 로그인 아이디는 그대로예요.</p>
+          </form>
+          {profileError && <p className="form-message error" role="alert">{profileError}</p>}
+          {profileMessage && <p className="profile-edit-success" role="status">{profileMessage}</p>}
+        </div>
+      </SettingSheet>}
+      {sheet === "font" && <SettingSheet title="글자 크기" onClose={closeSheet}>
+        <Segmented label="글자 크기" options={FONT_SIZES.map(({ value, label }) => ({ value, label }))} value={fontSize}
+          onChange={next => { if (next === fontSize) return; setFontSize(next); saveFontSize(next); onFontSizeChange?.(next); }} />
+        <p className="setting-note">이 기기에만 적용돼요. 글자만 작아지고 화면 배치는 그대로예요.</p>
+      </SettingSheet>}
+      {sheet === "logout" && <SettingSheet title="로그아웃할까요?" busy={busy} onClose={closeSheet}>
+        <p className="setting-note">이 기기의 알림도 함께 꺼져요. 기록은 그대로 남아 있어요.</p>
+        {error && <p role="alert" className="form-message error">{error}</p>}
+        <button type="button" className="primary-button" disabled={busy} onClick={() => void logout()}>{busy ? "로그아웃 중…" : "로그아웃하기"}</button>
+      </SettingSheet>}
       {photoFile && <PhotoPicker file={photoFile} onClose={() => setPhotoFile(null)} onSave={async photo => { await onPhotoChange(photo); setProfileMessage("프로필 사진을 저장했어요."); }} />}
-      {passwordOpen && onPasswordChange && <PasswordSheet username={username} onClose={() => setPasswordOpen(false)} onChange={onPasswordChange} />}
+      {sheet === "password" && onPasswordChange && <PasswordSheet username={username} onClose={closeSheet} onChange={onPasswordChange} />}
     </div>
   );
+}
+
+/** The way to the nickname tags: choosing, evolving and discarding them all live there. */
+function TagRow({ onOpen }: { onOpen: () => void }) {
+  const shop = useShop();
+  const latest = useRef(shop);
+  latest.current = shop;
+  useEffect(() => { void latest.current.refresh("tag").catch(() => {}); }, []);
+  if (!shop.canPurchase) return null;
+  return <section className="card setting-list" aria-label="내 별명 태그">
+    <SettingRow label="별명 태그 인벤토리" value={shop.tags ? `${shop.tags.tags.length}개` : undefined} onClick={onOpen} />
+  </section>;
 }

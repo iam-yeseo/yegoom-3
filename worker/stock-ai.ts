@@ -259,8 +259,8 @@ async function callAi(db: D1Database, writers: AiWriters, date: string, system: 
   }
   if (result.usage) await settleAiCall(db, id, result.usage, costMicroUsd(result.usage, result.fallback, settings.provider));
   if (result.refused) return failed('refused', elapsed());
-  // Nothing, or half a JSON: the answer ran into `maxTokens`.
-  try { return { output: JSON.parse(result.text!) as unknown, seconds: elapsed(), problem: null }; } catch { return failed('cut off', elapsed()); }
+  if (!result.text) return failed('empty', elapsed());
+  try { return { output: JSON.parse(result.text) as unknown, seconds: elapsed(), problem: null }; } catch { return failed('cut off', elapsed()); }
 }
 
 const sizeOf = (bp: number) => Math.abs(bp) >= 2000 ? '아주 크게' : Math.abs(bp) >= 1000 ? '크게' : Math.abs(bp) >= 500 ? '보통' : '작게';

@@ -23,15 +23,15 @@ test('a member logs in, plays on two devices, takes a place on the board and ear
   // The retired season's last choice is still remembered on this device.
   await page.evaluate(() => localStorage.setItem('escape.last.e2e-siwon', '10'));
   await page.goto('/#/games');
-  const tile = page.locator('.solo-tile', { hasText: '예굼방탈출' });
+  const tile = page.locator('.home-tile', { hasText: '방탈출' });
   await expect(tile).toHaveCount(1);
-  await expect(tile).toContainText('시즌 1 · 3편 공개');
+  await expect(tile).toContainText('10편 공개');
   await tile.click();
   await expect(page.locator('.eg-season-head')).toContainText('모루 씨, 사망하셨습니다');
-  await expect(page.locator('.eg-shelf button')).toHaveCount(3);
-  await expect(page.locator('.eg-shelf button').first()).toHaveAttribute('aria-label', /^EP. 01 고인 오셨어요\?/);
-  await expect(page.locator('.eg-shelf .eg-empty')).toHaveCount(7);
-  await expect(page.getByRole('img', { name: 'EP. 10 준비 중' })).toBeVisible();
+  await expect(page.locator('.eg-shelf button')).toHaveCount(10);
+  await expect(page.locator('.eg-shelf button').first()).toHaveAttribute('aria-label', /^EP.01 고인 오셨어요\?/);
+  await expect(page.locator('.eg-shelf .eg-empty')).toHaveCount(0);
+  await expect(page.locator('.eg-shelf button').last()).toHaveAttribute('aria-label', /^EP.10 발인/);
 
   await button(page, '빈소 들어가기').click();
   await expect(page.getByRole('textbox')).toHaveCount(0); // The account's own name is used.
@@ -58,7 +58,7 @@ test('a member logs in, plays on two devices, takes a place on the board and ear
   await expect(laptop.locator('.eg-finale')).toContainText('안치실에서는 조용히');
   await button(laptop, '첫 화면으로').click();
   await expect(laptop.locator('.eg-shelf small')).toHaveText('완료');
-  await expect(laptop.locator('.eg-cover-info > small')).toContainText('내 최고 기록');
+  await expect(laptop.getByRole('button', { name: /^시간 랭킹/ })).toContainText('내 최고');
   expect((await state(laptop, arcadeApi)).best!.rank).toBeGreaterThan(0);
 
   // The first device still shows the game that has ended elsewhere: it says so, and recovers.
@@ -112,7 +112,7 @@ test('a guest signs the book, pays once per hint, resumes, finishes on a phone a
   await escape(page, '하린', (await state(page, guestApi)).run!.seed);
   await clean();
   const final = await state(page, guestApi);
-  expect(final.top.filter(row => row.mine)).toEqual([{ mine: true, name: '달밤손님', ms: final.run!.finished! - final.run!.started + HINT_MS, hints: 1 }]);
+  expect(final.top.filter(row => row.mine)).toEqual([{ mine: true, name: '달밤손님', ms: final.run!.played + HINT_MS, hints: 1 }]);
   expect(final.names).toEqual(guestCast);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 
@@ -164,7 +164,7 @@ test('members and guests have separate boards, and a tab from the retired season
   }
   await page.goto('/escape/');
   await expect(button(page, '다시 도전')).toBeEnabled();
-  await button(page, '랭킹').click();
+  await page.getByRole('button', { name: /^시간 랭킹/ }).click();
   await expect(page.getByRole('dialog').locator('.mine')).toContainText('같은기기');
   await expect(talk(page)).toHaveCount(0);
   await read(page);

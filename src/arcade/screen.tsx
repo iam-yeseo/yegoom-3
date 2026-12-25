@@ -5,27 +5,31 @@ import { soloClockLabel, soloHoursText, soloRefreshDelay } from "../../shared/so
 import type { ArcadeFinishInput, ArcadeFinishResponse, ArcadeSet, ArcadeStartInput, ArcadeState, ArcadeSummary, LedgerEntry, User } from "../../shared/types";
 import { api, ApiFailure, refusedByServer } from "../api";
 import { useOfficialStart } from "../official-start";
+import { useGameMusic, type GameSound } from "../audio/game-music";
+import type { SoundClip } from "../audio/clips";
 import { ResultDialog, type RecordStatus } from "../components/PlayShell";
-import { Avatar, Toolbar, useDisplayNameLookup } from "../components/UI";
+import { SetLobby, SetMarks, setPhase } from "./lobby";
 import { previewArcade } from "./preview";
 import "./arcade.css";
 
 /** Everything a game says about itself around the shared set rules. */
 export interface ArcadeCopy {
   title: string;
+  tone: "peach" | "sky" | "mint";
+  /** Two short lines on what to do, broken by a newline. */
+  about: string;
   /** Counter for what a set scores: "골", "개". */
   unit: string;
-  /** "5구", "스톤 5개". */
-  tries: string;
-  /** What a set pays, in full: "1골마다 1점 + 10G". */
-  pay: string;
+  /** What a set is made of and what it pays: ["킥", "10번"], ["1골마다", "1점 · 10G"]. */
+  facts: readonly (readonly [string, string])[];
   /** What the board and "오늘 내 최고" compare: tries that counted, or the set's points. */
   rank?: "made" | "points";
   /** Unit of that number when it is not `unit`: "점". */
   rankUnit?: string;
   /** Heading of a recorded set; "N골 성공!" when absent. */
   doneTitle?(set: ArcadeSet): string;
-  practice: string;
+  /** "끝까지 차야 기록돼요." */
+  untilEnd: string;
   startLabel: string;
   /** Shown when a set is over with nothing scored. */
   nothing: string;
@@ -51,6 +55,8 @@ export interface ArcadePlayProps {
    * given by games that score each try by itself. */
   onFinish(inputs: unknown[], made: number, points?: number): void;
   onQuit(): void;
+  /** The page's music goes on under the game; its switch is the game's too. */
+  sound: GameSound;
 }
 interface Source {
   load(): Promise<ArcadeState>;
@@ -72,12 +78,13 @@ const finalRefusal = (error: unknown) => error instanceof ApiFailure && refusedB
 type Playing = { mode: "practice" } | { mode: "official"; set: ArcadeSet };
 interface Result { setId: string; made: number; points: number; gold: number; status: RecordStatus; message: string }
 
-/** The waiting screen of a set game: practice, the official set of this slot,
- * today's board and the rules. `play` draws the full-screen game itself. */
-export function ArcadeScreen({ game, copy, play, user, onBack, demo = false, transact, onSummary, onPreviewChange, onRevealed }: ArcadeScreenProps & {
-  game: ArcadeGame; copy: ArcadeCopy; play: (props: ArcadePlayProps) => ReactNode;
+/** A set game's screen: its rules around the shared waiting screen (lobby.tsx).
+ * `play` draws the full-screen game itself. */
+export function ArcadeScreen({ game, copy, music, play, user, onBack, demo = false, transact, onSummary, onPreviewChange, onRevealed }: ArcadeScreenProps & {
+  game: ArcadeGame; copy: ArcadeCopy; music: readonly [storageKey: string, track: SoundClip]; play: (props: ArcadePlayProps) => ReactNode;
 }) {
   const rules = ARCADE_RULES[game];
+  const sound = useGameMusic(...music);
   const [official, setOfficial] = useState<ArcadeState | null>(null);
   const [loadError, setLoadError] = useState("");
   const opening = useOfficialStart(game, user.id, rules.engine, demo);
@@ -86,12 +93,10 @@ export function ArcadeScreen({ game, copy, play, user, onBack, demo = false, tra
   /** The set (or practice) being played right now, held only in memory. */
   const [playing, setPlaying] = useState<Playing | null>(null);
   const [result, setResult] = useState<Result | null>(null);
-  const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState("");
   const [visible, setVisible] = useState(!document.hidden);
   const pending = useRef<ArcadeFinishInput | null>(null);
   const admin = user.role === "admin";
-  const name = useDisplayNameLookup();
 
   const props = useRef({ transact, onSummary, onPreviewChange, onRevealed });
   props.current = { transact, onSummary, onPreviewChange, onRevealed };
@@ -113,7 +118,7 @@ export function ArcadeScreen({ game, copy, play, user, onBack, demo = false, tra
 
   const send = useCallback(async (input: ArcadeFinishInput) => {
     pending.current = input; writePending(game, user.id, input);
-    setSyncing(true); setSyncError("");
+    setSyncError("");
     setResult(current => current && current.setId === input.setId ? { ...current, status: "saving" } : current);
     try {
       const response = await sourceRef.current.finish(input);
@@ -132,7 +137,7 @@ export function ArcadeScreen({ game, copy, play, user, onBack, demo = false, tra
         setResult(current => current && current.setId === input.setId ? { ...current, status: "retry" } : current);
         setSyncError("세트 기록을 보내지 못했어요. 다시 보내기를 눌러 주세요.");
       }
-    } finally { setSyncing(false); }
+    }
   }, [game, user.id, apply, demo]);
   const load = useCallback(async () => {
     if (pending.current) return;
@@ -181,64 +186,27 @@ export function ArcadeScreen({ game, copy, play, user, onBack, demo = false, tra
   function quit() { setPlaying(null); void load(); }
 
   const set = official?.current ?? null;
-  const unfinished = !!set && !set.completed && !pending.current && playing?.mode !== "official";
+  const phase = setPhase({ state: official, admin, retrying, pending: !!pending.current || playing?.mode === "official", error: loadError });
   const ranked = (entry: { made: number; points: number }) => (copy.rank === "points" ? entry.points : entry.made);
-  const rankUnit = copy.rankUnit ?? copy.unit;
-  const myBest = official ? Math.max(0, ...official.today.filter(entry => entry.username === user.username).map(ranked)) : 0;
-  const next = official && <div className="arcade-official-next"><span>다음 세트 {soloClockLabel(official.nextSlotAt, official.serverNow)}</span></div>;
-  let body;
-  if (!official) body = <p className="arcade-official-note">{loadError || "공식 도전 기록을 불러오는 중…"}</p>;
-  else if (admin) body = <p className="arcade-official-note">운영자는 공식 도전에 참여하지 않아요. 친구들의 오늘 기록만 볼 수 있어요.</p>;
-  else if (retrying || official.available) body = <>
-    <div className="arcade-official-head"><strong>{soloClockLabel(retrying && set ? set.slotStart : official.slotStart, official.serverNow)} 세트</strong><small>{copy.tries} · {copy.pay}</small></div>
-    <button type="button" className="primary-button arcade-start" onClick={() => void startSet()} disabled={starting}>{starting ? "준비 중…" : retrying ? "시작 다시 확인" : copy.startLabel}</button>
-    <small className="arcade-official-warn">시작하면 이번 시간의 기회를 써요. 끝까지 해야 기록돼요!</small>
-  </>;
-  else if (set && set.completed) body = <>
-    <div className="arcade-official-head is-done"><strong>{copy.doneTitle?.(set) ?? `${set.made}${copy.unit} 성공!`}</strong><small>{set.made ? `${set.points ? `+${set.points}점 · ` : ""}+${set.gold}G 받았어요${set.points ? "" : " (밤 11시 50분 이후 기록은 점수에 들어가지 않아요)"}` : copy.nothing}</small></div>
-    <span className="arcade-balls">{set.tries.map(entry => <i key={entry.index} className={entry.made ? "is-made" : "is-miss"} />)}</span>
-    {next}
-  </>;
-  else if (set && unfinished) body = <>
-    <div className="arcade-official-head"><strong>미완료로 끝났어요</strong></div>
-    <p className="arcade-official-note">중간에 나가서 이번 세트는 기록되지 않았어요. 점수와 골드도 없어요.</p>
-    {next}
-  </>;
-  else if (set) body = <p className="arcade-official-note">세트 기록을 보내는 중…</p>;
-  else body = <p className="arcade-official-note">다음 세트는 {soloClockLabel(official.nextSlotAt, official.serverNow)}에 열려요.</p>;
-
-  const players = official ? [...new Set(official.today.map(entry => entry.username))].map(username => {
-    const sets = official.today.filter(entry => entry.username === username);
-    return { username, sets, best: Math.max(...sets.map(ranked)) };
-  }).sort((a, b) => b.best - a.best || a.username.localeCompare(b.username)) : [];
-  return <section className="arcade-page" data-game={game}>
-    <Toolbar title={copy.title} onBack={onBack} gold={user.gold} />
-    <section className="arcade-mode card" aria-label="연습 모드">
-      <div><strong>연습 모드</strong><small>{copy.practice}</small></div>
-      <button type="button" className="secondary-button arcade-practice" disabled={starting} onClick={() => setPlaying({ mode: "practice" })}>연습하기</button>
-    </section>
-    <section className="arcade-official card" aria-label="공식 도전">
-      {body}
-      {official && loadError && <p className="form-message error" role="alert">{loadError}</p>}
-      {!admin && official && <small className="arcade-official-best">오늘 내 최고 {myBest}{rankUnit}</small>}
-    </section>
-    {(syncing || syncError) && <div className="arcade-sync card" role={syncError ? "alert" : "status"}>
-      {syncError ? <><span>{syncError}</span>{pending.current && <button type="button" className="text-button" onClick={() => pending.current && void send(pending.current)}>다시 보내기</button>}</> : <span>세트 기록을 보내는 중…</span>}
-    </div>}
-    {official && <section className="arcade-today card" aria-label="오늘의 기록">
-      <h2>오늘의 기록</h2>
-      {!players.length ? <p className="arcade-official-note">아직 오늘 기록이 없어요. 첫 기록의 주인공이 되어 보세요!</p>
-        : <ol>{players.map(player => <li key={player.username} className={player.username === user.username ? "is-me" : ""}>
-          <Avatar username={player.username} size={34} nameFormat="plain" />
-          <span className="arcade-today-name"><strong>{name(player.username)}</strong>
-            <small>{player.sets.map(entry => `${soloClockLabel(entry.slotStart, official.serverNow)} ${ranked(entry)}`).join(" · ")}</small></span>
-          <b>{player.best}<span>{rankUnit}</span></b>
-        </li>)}</ol>}
-    </section>}
-    <details className="arcade-guide card"><summary>게임 방법 &amp; 보상</summary>{copy.guide(soloHoursText(official?.hours ?? defaultOperation(game)))}</details>
+  const clock = (time: number) => soloClockLabel(time, official!.serverNow);
+  const slot = official ? clock(retrying && set ? set.slotStart : phase === "sending" && set ? set.slotStart : official.slotStart) : "";
+  const next = official ? clock(official.nextSlotAt) : null;
+  return <SetLobby title={copy.title} tone={copy.tone} gold={user.gold} onBack={onBack} art={`/${game}/tile.webp`} phase={phase} slot={slot} next={next}
+    about={copy.about} facts={[...copy.facts, ["다음", next ?? "—"]]}
+    startNote={`시작하면 ${slot} 기회를 써요. ${copy.untilEnd}`} startLabel={copy.startLabel} recoverLabel="시작 다시 확인"
+    done={set?.completed ? {
+      title: copy.doneTitle?.(set) ?? `${set.made}${copy.unit} 성공!`,
+      text: set.made ? `${set.points ? `+${set.points}점 · ` : ""}+${set.gold}G 받았어요${set.points ? "" : "\n(밤 11시 50분 이후 기록은 점수에 들어가지 않아요)"}` : copy.nothing,
+      marks: <SetMarks results={set.tries.map(entry => entry.made)} label={`${set.tries.length}번 중 ${set.made}번 성공`} />,
+    } : undefined}
+    starting={starting} onStart={() => void startSet()} onPractice={() => setPlaying({ mode: "practice" })} onReload={() => void load()}
+    onResend={syncError && pending.current ? () => pending.current && void send(pending.current) : undefined}
+    error={loadError} syncError={syncError} me={user.username} unit={copy.rankUnit ?? copy.unit} hideBar={!!playing} sound={sound}
+    records={official ? official.today.map(entry => ({ username: entry.username, when: clock(entry.slotStart), value: ranked(entry) })) : loadError ? undefined : null}
+    guide={copy.guide(soloHoursText(official?.hours ?? defaultOperation(game)))}>
     {playing && play({
       mode: playing.mode, slot: playing.mode === "official" ? playing.set.slot : 0,
-      onFinish: (inputs, made, points) => { if (playing.mode === "official") finished(playing.set.id, inputs, made, points); }, onQuit: quit,
+      onFinish: (inputs, made, points) => { if (playing.mode === "official") finished(playing.set.id, inputs, made, points); }, onQuit: quit, sound,
     })}
     {result && <ResultDialog title={copy.resultTitle(result.made, result.points)} art={copy.art}
       lines={<>
@@ -247,5 +215,5 @@ export function ArcadeScreen({ game, copy, play, user, onBack, demo = false, tra
       </>}
       status={result.status} message={result.message} onRetry={() => pending.current && void send(pending.current)}
       onClose={() => { setResult(null); setPlaying(null); }} />}
-  </section>;
+  </SetLobby>;
 }

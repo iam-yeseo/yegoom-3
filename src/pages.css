@@ -1,0 +1,130 @@
+/* What every screen opened from a tab is built from (시안, 2026-12-24): the page
+   colour, the big number at the top, cards, one line per person, and the button
+   pinned to the bottom. A screen's own file holds only what is its own. */
+
+/* The page colour fades into cream behind the first card. --page-top is read
+   by the toolbar once something scrolls under it (App.tsx, topColor). */
+.page { min-height: inherit; background: linear-gradient(180deg, var(--page-tone, var(--cream)) 0, var(--cream) 250px) no-repeat; }
+.page[data-tone="mint"] { --page-tone: #e3f6ee; }
+.page[data-tone="peach"] { --page-tone: #ffe6df; }
+.page[data-tone="lavender"] { --page-tone: #e8dffc; }
+.page[data-tone="yellow"] { --page-tone: #fff0b8; }
+.page[data-tone="sky"] { --page-tone: #dcedfb; }
+.page-body {
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 0 16px calc(28px + max(var(--bottom-bar, 0px), env(safe-area-inset-bottom)));
+}
+.page-body > .segmented { flex: none; }
+.page-note { color: var(--muted); font-size: 13px; line-height: 1.6; text-align: center; word-break: keep-all; }
+
+/* The number the screen is about, outside any card: 남은 시간, 출석 일수, 남은 쿠지. */
+.page-hero { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 72px; padding: 2px 4px 8px; }
+.page-hero-text { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.page-hero-text > span:not(.tab-chip) { color: var(--muted); font-size: 14px; line-height: 20px; }
+.page-hero-text > strong { font-size: 40px; font-weight: 800; line-height: 48px; letter-spacing: -1px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.page-hero-text > strong small { margin-left: 4px; color: var(--muted); font-size: 16px; font-weight: 700; letter-spacing: 0; }
+.page-hero-text > h2 { font-size: 20px; font-weight: 800; line-height: 28px; letter-spacing: -.4px; }
+.page-hero-art { flex: none; width: 104px; height: 104px; }
+.page-hero-art .character, .page-hero-art img { display: block; width: 100%; height: 100%; object-fit: contain; }
+
+/* Cards */
+.tab-card { padding: 17px 18px; }
+.tab-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.tab-card-head h2, .tab-card-head strong { min-width: 0; font-size: 16px; font-weight: 800; line-height: 22px; letter-spacing: -.2px; word-break: keep-all; }
+.tab-card-head > span:not(.tab-chip) { flex: none; color: var(--muted); font-size: 13px; }
+.tab-card-head:has(> .tab-chip, > button) { align-items: center; }
+.tab-card-head > button { position: relative; flex: none; background: none; color: var(--muted); font-size: 14px; font-weight: 800; }
+.tab-card-head > button:not(.small-button) { padding: 0; }
+.tab-card-head > button:not(.small-button)::after { content: ""; position: absolute; inset: 50% -10px auto; height: 44px; translate: 0 -50%; }
+.tab-chip { display: inline-flex; flex: none; align-items: center; height: 24px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.tab-chip.yellow { background: #fff4cc; color: #7a5a00; }
+.tab-chip.lavender { background: #eee8fc; color: #7556c4; }
+.tab-chip.grey { background: #f3eee8; color: var(--muted); }
+.tab-chip.mint { background: #e3f6ee; color: #256f55; }
+.tab-chip.peach { background: #ffe6df; color: #b5432f; }
+.tab-chip.sky { background: #e3f1fc; color: #2f6a99; }
+.tab-chip.white { background: #fff; color: var(--text); }
+.stack-card { display: flex; flex-direction: column; gap: 14px; }
+/* A lavender button inside a card: 바꾸기, 다시 섞기, 자동. */
+.small-button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 16px; background: #eee8fc; color: #6a4fb8; font-size: 14px; font-weight: 800; white-space: nowrap; }
+.small-button.grey { background: #f3eee8; color: var(--text); }
+.small-button.yellow { background: #fff0b8; color: #6b4f00; }
+.small-button:disabled { background: #f3eee8; color: #a59cab; }
+.tab-card-head > .small-button { background: #eee8fc; color: #6a4fb8; }
+
+/* Two or three facts side by side on a cream plate: 시간 · 1골마다 · 다음. */
+.fact-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; margin: 0; padding: 12px 8px; border-radius: 18px; background: var(--cream); text-align: center; }
+.fact-row > div { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.fact-row dt { color: var(--muted); font-size: 13px; line-height: 18px; word-break: keep-all; }
+.fact-row dd { margin: 0; font-size: 14px; font-weight: 800; line-height: 20px; word-break: keep-all; }
+
+/* One line per person: place, face, name and what they did, and the result. */
+.person-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.person-row { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 9px 0; }
+.person-list > * + * > .person-row, .person-list > .person-row + .person-row { border-top: 1px solid #f3eee8; }
+.person-place { display: flex; flex: none; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: #eee8fc; color: #6a4fb8; font-size: 12px; font-weight: 800; }
+.person-place.first { background: #ffd866; color: #4d3a00; }
+.person-row .avatar { flex: none; border-radius: 50% !important; }
+.person-text { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
+.person-text strong { font-size: 14px; font-weight: 800; line-height: 19px; overflow-wrap: anywhere; }
+.person-text small { color: var(--muted); font-size: 13px; line-height: 18px; word-break: keep-all; }
+.person-side { display: flex; flex: none; align-items: baseline; gap: 10px; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.person-side > span:not(.tab-chip) { color: var(--muted); }
+.person-side > span.score { color: var(--text); font-size: 16px; }
+.person-side .score small { margin-left: 2px; color: var(--muted); font-size: 13px; font-weight: 500; }
+.person-side .plus { color: #b5432f; }
+.person-row.is-me .person-text strong { color: #6a4fb8; }
+.list-empty { padding: 14px 0 6px; color: var(--muted); font-size: 14px; line-height: 1.6; text-align: center; word-break: keep-all; }
+
+/* 아래 고정 버튼: the page's main button never scrolls away. BottomBar.tsx
+   keeps --bottom-bar at its height, so the page and the toast clear it. */
+.bottom-bar {
+  position: fixed; z-index: 9; right: 0; bottom: var(--column-gap); left: 0; width: min(100%, var(--app-width)); margin: 0 auto;
+  padding: 14px 16px max(26px, env(safe-area-inset-bottom));
+  border-radius: var(--radius-card) var(--radius-card) 0 0; background: var(--cream); box-shadow: 0 -6px 24px rgba(120, 90, 60, .08);
+  translate: 0 calc(-1 * var(--keyboard-inset, 0px));
+  animation: bottom-bar-in var(--dur-m) var(--ease-out) backwards;
+}
+.bottom-bar.over-keyboard { padding-top: 10px; padding-bottom: 10px; border-radius: 20px 20px 0 0; }
+@keyframes bottom-bar-in { from { transform: translateY(24px); opacity: 0; } }
+.bottom-bar-note { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 20px; margin-bottom: 8px; color: var(--muted); font-size: 13px; line-height: 1.5; text-align: center; word-break: keep-all; }
+.bottom-bar-note.split { justify-content: space-between; text-align: left; }
+.bottom-bar-note:has(> button) { margin-bottom: 12px; }
+.bottom-bar-note b { color: #7a5a00; font-weight: 800; }
+.bottom-bar-note button { position: relative; background: none; color: var(--muted); font-size: 14px; font-weight: 800; }
+/* 44px tall, ending 3px above the button below. */
+.bottom-bar-note button::after { content: ""; position: absolute; inset: auto -8px -9px; height: 44px; }
+.bottom-bar-actions { display: flex; gap: 10px; }
+.bottom-bar-actions > button { flex: 1; min-width: 0; padding: 0 12px; }
+.bottom-bar-actions > .secondary-button { flex: 0 0 104px; padding: 0 8px; font-size: 14px; }
+.bottom-bar-actions > .secondary-button.half { flex: 1; padding: 0 12px; }
+/* What is still missing stays readable: "1개 더 골라 주세요". */
+.bottom-bar-actions > .primary-button:disabled { color: var(--muted); }
+.bottom-bar-actions .primary-button > small { margin-left: 6px; font-size: 13px; font-weight: 600; }
+.bottom-bar-more { display: block; width: 100%; min-height: 44px; margin: 4px 0 -12px; background: none; color: var(--muted); font-size: 14px; font-weight: 800; }
+
+.ticket-quantity { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; font-size: 14px; font-weight: 700; }
+.ticket-quantity > span { margin-right: auto; color: var(--muted); }
+.ticket-quantity button { min-width: 44px; height: 44px; padding: 0; border-radius: 16px; background: #eee8fc; color: #6a4fb8; font-size: 20px; font-weight: 800; }
+.ticket-quantity button:disabled { background: #f1ece6; color: #a59cab; }
+.ticket-quantity output { min-width: 42px; font-size: 14px; font-weight: 800; text-align: center; }
+.ticket-quantity .ticket-max { padding: 0 10px; font-size: 14px; }
+
+/* On a wide screen the app column ends above the window's edge, and the bar
+   ends with it. The strip under it keeps the rest of a long page from showing. */
+@media (min-width: 600px) {
+  .bottom-bar { border-radius: var(--radius-card) var(--radius-card) 28px 28px; background: none; box-shadow: none; }
+  .bottom-bar::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: var(--cream); box-shadow: 0 -6px 24px rgba(120, 90, 60, .08), 0 14px 28px -14px rgba(120, 90, 60, .22); }
+  .bottom-bar::after {
+    content: ""; position: absolute; z-index: -2; top: calc(100% - 28px); left: 50%; width: 100vw; height: calc(28px + var(--column-gap)); translate: -50% 0;
+    /* Solid behind the bar's round corners and below them; beside the column it fades the column's shadow out. */
+    background: linear-gradient(#f4efe8, #f4efe8) 50% 0 / var(--app-width) 28px no-repeat, linear-gradient(180deg, rgba(244, 239, 232, 0), #f4efe8 28px);
+  }
+  .bottom-bar.over-keyboard { bottom: 0; }
+  .bottom-bar.over-keyboard::after { content: none; }
+}
+@media (max-width: 350px) {
+  .page-hero-text > strong { font-size: 34px; }
+  .page-hero-art { width: 84px; height: 84px; }
+  .bottom-bar-actions > .secondary-button:not(.half) { flex-basis: 84px; }
+}

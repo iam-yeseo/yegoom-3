@@ -2,11 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { accountChanged, api, ApiFailure, refusedByServer } from '../src/api';
 import type { ClawResponse } from '../shared/types';
 
-const input = { requestId: 'coin-request-owner-a', quantity: 1 } as const;
-const purchase = { ...input, cost: 100 };
+const input = { requestId: 'coin-request-owner-a', quantity: 3 } as const;
+const purchase = { ...input, cost: 1000 };
 const state: ClawResponse = {
-  board: [], generation: 1, version: 0, nextPlayAt: 0, coins: 6, freeCoins: 5,
-  purchasedCoins: 1, nextGrantAt: 10_800_000, serverNow: 300, isAdmin: false,
+  board: [], generation: 1, version: 0, nextPlayAt: 0, coins: 6, serverNow: 300, isAdmin: false,
 };
 
 describe('requests scoped to the account that opened the screen', () => {
@@ -47,7 +46,7 @@ describe('requests scoped to the account that opened the screen', () => {
       JSON.stringify({ ...state, purchase: { ...purchase, requestId: 'other' } }),
       JSON.stringify({ ...state, purchase: { ...purchase, quantity: 5 } }),
       JSON.stringify({ ...state, purchase: { ...purchase, cost: 0 } }),
-      JSON.stringify({ ...state, purchase, coins: 5 }),
+      JSON.stringify({ ...state, purchase, coins: null }),
       JSON.stringify({ ...state, purchase: input }),
     ]) {
       send.mockResolvedValueOnce(new Response(body));

@@ -6,8 +6,9 @@ describe('game on/off switches', () => {
   it('lists every game once, with the name the home screen shows', () => {
     expect(new Set(SWITCH_GAMES.map(game => game.id)).size).toBe(SWITCH_GAMES.length);
     expect(SWITCH_GAMES.map(game => game.id)).toEqual(
-      ['catchmind', 'vault', 'bingo', 'yacht', 'toilet', 'kuji', 'bungeo', 'santa', 'subway', 'escape', 'mystery', 'claw', 'freethrow', 'curling', 'penalty', 'yacht-single']);
+      ['catchmind', 'vault', 'quiz', 'bingo', 'yacht', 'toilet', 'kuji', 'bungeo', 'santa', 'subway', 'escape', 'mystery', 'claw', 'freethrow', 'curling', 'penalty', 'yacht-single']);
     expect(switchGameName('yacht-single')).toBe('야추다이스 싱글');
+    expect(switchGameName('quiz')).toBe('벼락퀴즈대회');
     expect(switchGameName('escape')).toBe('예굼방탈출');
     expect(switchGameName('mystery')).toBe('예굼탐정단');
     expect(switchGameName('subway')).toBe('초속 0cm');
@@ -21,6 +22,7 @@ describe('game on/off switches', () => {
       ['/api/claw/play', 'claw'], ['/api/catchmind', 'catchmind'], ['/api/catchmind/rounds/abc/image', 'catchmind'],
       ['/api/arcade/curling/sets', 'curling'], ['/api/arcade/penalty', 'penalty'], ['/api/shop/kuji', 'kuji'],
       ['/api/vault/enter', 'vault'], ['/api/mystery/runs', 'mystery'], ['/play/toilet', 'toilet'], ['/play/vault/2026-12-21:1', 'vault'],
+      ['/api/quiz/start', 'quiz'], ['/play/quiz/solve', 'quiz'],
       ['/api/yacht/roll', 'yacht'], ['/play/yacht', 'yacht'],
       ['/api/yacht-single/roll', 'yacht-single'], ['/play/yacht-single', 'yacht-single'],
       ['/api/bungeo', 'bungeo'], ['/play/bungeo', 'bungeo'],
@@ -37,10 +39,13 @@ describe('game on/off switches', () => {
     expect(blockedWhileOff('/api/yacht-single/start', 'POST')).toBe('yacht-single');
     expect(blockedWhileOff('/api/yacht-single/roll', 'POST')).toBe('yacht-single');
     expect(blockedWhileOff('/api/mystery/runs', 'POST')).toBe('mystery');
+    expect(blockedWhileOff('/api/quiz/start', 'POST')).toBe('quiz');
     expect(blockedWhileOff('/api/bungeo', 'POST')).toBe('bungeo');
     for (const [path, method] of [
       ['/api/bungeo', 'GET'], ['/api/yacht-single', 'GET'],
       ['/api/freethrow', 'GET'], ['/api/vault', 'GET'], ['/api/bingo', 'HEAD'],
+      // A question already opened can still be answered: its 30 seconds do not wait.
+      ['/api/quiz', 'GET'], ['/api/quiz/answer', 'POST'],
       ['/api/freethrow/finish', 'POST'], ['/api/santa/finish', 'POST'], ['/api/subway/finish', 'POST'], ['/api/arcade/curling/finish', 'POST'],
       ['/api/mystery/actions', 'POST'], ['/api/mystery/keep', 'POST'], ['/play/claw', 'POST'],
     ] as const) expect(blockedWhileOff(path, method), path).toBeNull();

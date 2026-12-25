@@ -6,6 +6,7 @@ import { artKeys, charStates } from '../src/components/UI';
 
 const directory = fileURLToPath(new URL('../public/characters/', import.meta.url));
 const stills = artKeys.map((key) => `${key}.png`);
+const smalls = artKeys.map((key) => `${key}.webp`);
 const sprites = artKeys.flatMap((key) => charStates.map((state) => `${key}-${state}.webp`));
 
 describe('character image files', () => {
@@ -35,10 +36,21 @@ describe('character image files', () => {
     expect(webp.readUIntLE(27, 3) + 1).toBe(512);
   });
 
-  it('contains only the eight stills and forty sprite strips', async () => {
-    expect(artKeys).toHaveLength(8);
+  it.each(smalls)('small/%s is a light 256px copy with transparency', async (name) => {
+    const webp = await readFile(join(directory, 'small', name));
+    expect(webp.length).toBeLessThanOrEqual(15_000);
+    expect(webp.toString('ascii', 0, 4)).toBe('RIFF');
+    expect(webp.toString('ascii', 8, 16)).toBe('WEBPVP8X');
+    expect(webp.readUInt8(20) & 0x10).toBe(0x10);
+    expect(webp.readUIntLE(24, 3) + 1).toBe(256);
+    expect(webp.readUIntLE(27, 3) + 1).toBe(256);
+  });
+
+  it('contains only the twelve stills, their small copies and sixty sprite strips', async () => {
+    expect(artKeys).toHaveLength(12);
     expect(charStates).toHaveLength(5);
-    expect((await readdir(directory)).sort()).toEqual([...stills, 'sprites'].sort());
+    expect((await readdir(directory)).sort()).toEqual([...stills, 'small', 'sprites'].sort());
+    expect((await readdir(join(directory, 'small'))).sort()).toEqual([...smalls].sort());
     expect((await readdir(join(directory, 'sprites'))).sort()).toEqual([...sprites].sort());
   });
 });

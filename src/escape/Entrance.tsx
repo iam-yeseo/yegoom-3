@@ -1,39 +1,45 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { chapterOf, numberOf, type Episode } from '../../shared/season';
-import { anim, reduced } from '../motion';
+import { anim, arrive, reduced } from '../motion';
+import { passing } from '../passage';
 import type { Sound } from './audio';
 import { Icon } from './Icon';
 import { art, loadArt } from './pictures';
 
-/** Each episode is entered by its own door: two that slide, one that is pulled out, two that fold back. */
-const doors: Record<Episode, { kind: 'slide' | 'drawer' | 'flaps'; sound: Sound }> = {
-  101: { kind: 'slide', sound: 'door' }, 102: { kind: 'drawer', sound: 'drawer' }, 103: { kind: 'flaps', sound: 'paper' } };
-const picture = (episode: Episode) => 'c' + numberOf(episode) + '-gate';
+/** Each episode is entered by its own door: two that slide apart, two that fold back, or one that is pulled out, rolled up or swung open. */
+const doors: Record<Episode, { kind: 'slide' | 'drawer' | 'flaps' | 'shutter' | 'vault'; sound: Sound }> = {
+  101: { kind: 'slide', sound: 'door' }, 102: { kind: 'drawer', sound: 'drawer' }, 103: { kind: 'flaps', sound: 'paper' }, 104: { kind: 'shutter', sound: 'reel' },
+  105: { kind: 'slide', sound: 'door' },
+  106: { kind: 'slide', sound: 'lift' }, 107: { kind: 'vault', sound: 'unlock' },
+  108: { kind: 'slide', sound: 'swing' }, 109: { kind: 'flaps', sound: 'door' }, 110: { kind: 'slide', sound: 'door' } };
+const single = ['drawer', 'shutter', 'vault'];
+/** The last episode goes back in through the first one's door. */
+const picture = (episode: Episode) => 'c' + (episode === 110 ? 1 : numberOf(episode)) + '-gate';
 /** Fetched behind the front page, like the episode itself. */
 export const loadDoor = (episode: Episode) => void loadArt(picture(episode));
 
 const LIGHTS_MS = 400, READ_MS = 760, OPEN_MS = 640, PATIENCE_MS = 6_000;
 const sleep = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
 
-/** The arcade's own screen change never reaches a game drawn over it, so the front page arrives by itself:
- * up from below, the cover settling, and its parts one after another. A guest's page has nowhere to rise from. */
+/** The front page arrives like every screen of the arcade: up from below, the cover settling, and its parts one after
+ * another. Where the arcade itself brings the page up (src/passage.ts) only the rest is done here. A guest's page has
+ * nowhere to rise from. */
 export function useArrival(root: RefObject<HTMLElement | null>, how: 'rise' | 'appear' | 'turn' | null) {
   useLayoutEffect(() => {
     const page = root.current;
     if (!page || !how) return;
     const cover = page.querySelector('.eg-cover > img');
     if (how === 'turn') {
-      const info = page.querySelectorAll('.eg-cover-info > :not(.eg-actions)');
+      const info = page.querySelectorAll('.eg-cover-info > *');
       const list = [anim(cover, [{ opacity: 0, scale: '1.06' }, { opacity: 1, scale: '1' }], { dur: 420, fill: 'none' }),
         ...[...info].map(e => anim(e, [{ opacity: 0, translate: '14px 0' }, { opacity: 1, translate: '0 0' }], { dur: 300, fill: 'none' }))];
       return () => list.forEach(a => a?.cancel());
     }
     if (reduced()) { const a = anim(page, [{ opacity: 0 }, { opacity: 1 }], { dur: 200, fill: 'none' }); return () => a?.cancel(); }
-    const parts = page.querySelectorAll('.eg-season-head, .eg-cover-info > *, .eg-shelf, .eg-shelf + .eg-caption, .eg-guide'), from = how === 'rise' ? 170 : 0;
-    const list = [how === 'rise' && anim(page, [{ translate: '0 100%' }, { translate: '0 0' }], { dur: 420, fill: 'none' }),
-      anim(cover, [{ scale: '1.16' }, { scale: '1' }], { dur: 900, delay: from, fill: 'backwards' }),
-      ...[...parts].map((e, i) => anim(e, [{ opacity: 0, translate: '0 20px' }, { opacity: 1, translate: '0 0' }], { dur: 380, delay: from + 60 + i * 45, fill: 'backwards' }))];
-    return () => list.forEach(a => a && a.cancel());
+    const parts = page.querySelectorAll('.eg-season-head, .eg-cover-info > *, .eg-shelf, .eg-shelf + .eg-caption, .eg-front .setting-list'), from = how === 'rise' ? 170 : 0;
+    const list = [how === 'rise' && !passing() ? anim(page, [{ translate: '0 100%' }, { translate: '0 0' }], { dur: 420, fill: 'none' }) : null,
+      ...arrive(parts, cover, from)];
+    return () => list.forEach(a => a?.cancel());
   }, []);
 }
 
@@ -76,6 +82,8 @@ export function Door({ episode, ready, sound, dark, open, done }: {
       const ends = [...leaves].map((leaf, i) => {
         const side = i ? 1 : -1, o = { dur: OPEN_MS, ease: 'inOut' };
         if (kind === 'slide') return anim(leaf, [{ translate: '0 0' }, { translate: `${side * 101}% 0` }], o);
+        if (kind === 'shutter') return anim(leaf, [{ translate: '0 0' }, { translate: '0 2%', offset: .16 }, { translate: '0 -101%' }], o);
+        if (kind === 'vault') return anim(leaf, [{ transform: 'perspective(1700px) rotateY(0deg)' }, { transform: 'perspective(1700px) rotateY(-7deg)', offset: .34 }, { transform: 'perspective(1700px) rotateY(-103deg)' }], { ...o, dur: OPEN_MS + 160 });
         if (kind === 'drawer') return anim(leaf, [{ translate: '0 0', scale: '1' }, { translate: '0 0', scale: '1.08', offset: .3 }, { translate: '0 112%', scale: '1.2' }], o);
         return anim(leaf, [{ transform: 'perspective(1500px) rotateY(0deg)' }, { transform: `perspective(1500px) rotateY(${side * 9}deg)`, offset: .28 }, { transform: `perspective(1500px) rotateY(${side * 104}deg)` }], o);
       });
@@ -87,7 +95,7 @@ export function Door({ episode, ready, sound, dark, open, done }: {
   const src = art(picture(episode));
   return <div ref={root} className={'eg-door ' + kind} data-episode={numberOf(episode)} onPointerDown={() => hurry.current()}>
     <div className="eg-veil" />
-    {(kind === 'drawer' ? ['whole'] : ['left', 'right']).map(side => <div key={side} className={'eg-leaf ' + side}><img src={src} alt="" /></div>)}
+    {(single.includes(kind) ? ['whole'] : ['left', 'right']).map(side => <div key={side} className={'eg-leaf ' + side}><img src={src} alt="" /></div>)}
     <p className="eg-hour" role="status"><b><Icon name="time" size={34} />{clock}</b>{place}</p>
   </div>;
 }

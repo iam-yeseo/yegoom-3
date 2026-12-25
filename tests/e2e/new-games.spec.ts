@@ -19,41 +19,43 @@ async function swipe(page: Page, from: [number, number], by: [number, number]) {
 async function open(page: Page) {
   await page.route('**/api/**', route => route.abort());
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/#/preview');
+  await page.goto('/#/preview/games');
   await mkdir('docs/screenshots', { recursive: true });
 }
 
-test('the bungeo lab is marked on home and games, closes at 23:50 KST and reopens at midnight', async ({ page }) => {
+test('the bungeo lab is marked in the 게임 tab, closes at 23:50 KST and reopens at midnight', async ({ page }) => {
   const calls: string[] = [];
   page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) calls.push(request.url()); });
   await page.clock.setFixedTime(new Date('2026-12-14T14:49:00Z'));
   await open(page);
-  const tile = page.locator('.solo-tile', { hasText: '붕어빵 타이쿤' });
+  const tile = page.locator('.home-tile', { hasText: '붕어빵' });
   await expect(tile).toContainText('실험실');
-  await expect(tile).toContainText('보상 없음');
   await page.clock.setFixedTime(new Date('2026-12-14T14:50:00Z'));
+  await page.goto('/#/preview');
+  // Home shows its name alone.
+  await expect(tile).toHaveText('붕어빵');
   await page.goto('/#/preview/games');
-  await expect(tile).toContainText('실험실');
-  await expect(tile).toContainText('오늘 영업 마감');
+  await expect(tile).toContainText('영업 마감');
   await page.clock.setFixedTime(new Date('2026-12-14T15:00:00Z'));
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await expect(tile).toContainText('보상 없음');
+  await expect(tile).toContainText('실험실');
+  await page.goto('/#/preview');
   await tile.click();
   await expect(page).toHaveURL(/#\/preview\/play\/bungeo$/);
   await expect(page.getByRole('navigation', { name: '주요 메뉴' })).toBeHidden();
   await expect(page.getByRole('heading', { name: /붕어빵 타이쿤/ })).toBeVisible();
-  await expect(page.getByRole('region', { name: '내 붕어빵 가게' })).toContainText('실험실 · 실제 골드·점수 보상 없음');
+  await expect(page.getByRole('region', { name: '내 붕어빵 가게' })).toContainText('실험실 · 실제 골드 아님');
   expect(calls).toEqual([]);
 });
 
-test('curling: the home tile opens the sheet, a direction is chosen and a swipe slides the stone', async ({ page }) => {
+test('curling: the tile opens the sheet, a direction is chosen and a swipe slides the stone', async ({ page }) => {
   await open(page);
-  const tile = page.locator('.solo-tile', { hasText: '컬링' });
-  await expect(tile).toContainText('이번 세트 도전 가능');
+  const tile = page.locator('.home-tile', { hasText: '컬링' });
+  await expect(tile).toContainText('도전 가능');
   await tile.click();
   await expect(page).toHaveURL(/#\/preview\/play\/curling$/);
   await expect(page.getByRole('button', { name: '엔드 시작하기' })).toBeVisible();
-  await page.getByRole('button', { name: '연습하기' }).click();
+  await page.getByRole('button', { name: '연습', exact: true }).click();
   const shell = page.getByRole('region', { name: '컬링 연습' });
   await expect(shell).toBeVisible();
   // The stage keeps its shape and the controls stay on screen.
@@ -111,16 +113,16 @@ test('curling: an official end is recorded after the fifth stone and uses this s
   await expect(result).toBeVisible();
   await expect(result.locator('.play-result-status')).toHaveText('기록했어요');
   await result.getByRole('button', { name: '확인' }).click();
-  await expect(page.locator('.arcade-official')).toContainText('안착');
+  await expect(page.locator('.set-lobby-card')).toContainText('안착');
   await expect(page.getByRole('button', { name: '엔드 시작하기' })).toHaveCount(0);
-  await expect(page.locator('.arcade-official')).toContainText('다음 세트');
+  await expect(page.locator('.bottom-bar').getByRole('button', { name: /시에 열려요$/ })).toBeDisabled();
 });
 
 test('penalty: the whistle starts the clock, a swipe kicks, and the result is explained', async ({ page }) => {
   await open(page);
-  await page.locator('.solo-tile', { hasText: '승부차기' }).click();
+  await page.locator('.home-tile', { hasText: '승부차기' }).click();
   await expect(page).toHaveURL(/#\/preview\/play\/penalty$/);
-  await page.getByRole('button', { name: '연습하기' }).click();
+  await page.getByRole('button', { name: '연습', exact: true }).click();
   const shell = page.getByRole('region', { name: '승부차기 연습' });
   await expect(shell.locator('.arcade-stage')).toHaveAttribute('data-mode', 'aiming', { timeout: 4000 });
   await swipe(page, [180, 462], [70, -180]);
@@ -137,7 +139,7 @@ test('penalty: an official set is ten kicks', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-15T03:00:00Z'));
   await open(page);
   await page.goto('/#/preview/play/penalty');
-  await expect(page.locator('.arcade-official')).toContainText('킥 10번');
+  await expect(page.locator('.set-lobby-card .fact-row')).toContainText(/킥\s*10번/);
   await page.getByRole('button', { name: '승부차기 시작하기' }).click();
   const shell = page.getByRole('region', { name: '승부차기 공식 도전' });
   await expect(shell.locator('.play-progress')).toContainText('0/10');
@@ -165,16 +167,18 @@ test('bingo: the leader draws and reshuffles a board, keeps the items, and confi
   await expect(page.locator('.bingo-making-head')).toContainText(/단어 \d+\/50개/);
   // Filling: individual words cannot be added or removed.
   await expect(page.locator('.bingo-chip').first()).toHaveText('5줄 빙고');
-  await expect(page.getByRole('region', { name: '이번 빙고' })).toContainText('단어 50개 중 25개를 무작위로');
+  const bar = page.locator('.bottom-bar');
+  await expect(bar).toContainText('단어 50개 중 25개를 무작위로');
   await expect(page.locator('.bingo-pool, .bingo-board button')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '비우기' })).toHaveCount(0);
   const cells = page.getByRole('gridcell');
   await expect(cells).toHaveCount(25);
   const submit = page.getByRole('button', { name: '이 판으로 내기' });
-  await expect(submit).toBeDisabled();
+  await expect(submit).toHaveCount(0);
   await page.getByRole('button', { name: '랜덤 채우기' }).click();
-  await expect(page.locator('.bingo-count')).toHaveText('25/25');
+  await expect(cells.filter({ hasText: /./ })).toHaveCount(25);
   await expect(submit).toBeDisabled();
+  await expect(bar).toContainText('시작 아이템을 2개 골라 주세요.');
   let draw = await cells.allTextContents();
   await cells.first().click();
   await expect(cells).toHaveText(draw);
@@ -197,12 +201,12 @@ test('bingo: the leader draws and reshuffles a board, keeps the items, and confi
   await expect(page.getByText('내 차례예요!')).toBeVisible({ timeout: 5000 });
   await expect(cells).toHaveText(draw);
   await expect(page.getByRole('button', { name: '다시 섞기' })).toHaveCount(0);
-  const confirm = page.getByRole('button', { name: /지울 단어를 골라 주세요|지우기 확정/ });
+  const confirm = page.getByRole('button', { name: /지울 단어를 골라 주세요|’ 지우기$/ });
   await expect(confirm).toBeDisabled();
   const cell = page.locator('.bingo-board button.bingo-cell:not([disabled])').first();
   const word = await cell.innerText();
   await cell.click();
-  await expect(confirm).toHaveText(`「${word}」 지우기 확정`);
+  await expect(confirm).toHaveText(`‘${word}’ 지우기`);
   await confirm.click();
   await expect(page.locator('.bingo-board .bingo-cell.is-called', { hasText: word })).toBeVisible();
   await expect(page.locator('.bingo-pool.is-called')).toContainText(word);
@@ -242,11 +246,11 @@ test('signed in: curling is recorded by the server, and bingo opens with the lea
   expect(kicked.set).toMatchObject({ made: 0, completed: true, points: 0, gold: 0 });
   expect(kicked.set.tries).toHaveLength(10);
   expect((await page.request.post('/api/arcade/nothing/sets', { headers, data: {} })).status()).toBe(404);
-  await page.goto('/#/');
-  await expect(page.locator('.solo-tile', { hasText: '컬링' })).toContainText('이번 세트 3개');
-  await page.locator('.solo-tile', { hasText: '컬링' }).click();
-  await expect(page.locator('.arcade-official')).toContainText('18점 · 스톤 3개 안착');
-  await expect(page.locator('.arcade-today li.is-me')).toContainText('18점');
+  await page.goto('/#/games');
+  await expect(page.locator('.home-tile', { hasText: '컬링' })).toContainText(/(다음|내일) \d{1,2}시/);
+  await page.locator('.home-tile', { hasText: '컬링' }).click();
+  await expect(page.locator('.set-lobby-card')).toContainText('18점 · 스톤 3개 안착');
+  await expect(page.locator('.set-lobby-today li.is-me')).toContainText('18점');
 
   // Bingo: no OpenAI key on the test server, so the AI path answers 503 and the leader types the words.
   await page.goto('/#/play/bingo');
@@ -266,9 +270,9 @@ test('signed in: curling is recorded by the server, and bingo opens with the lea
   await expect(page.getByText('단어 직접 적기 (50/50)')).toBeVisible();
   await page.getByRole('button', { name: '이 단어로 빙고 열기' }).click();
   await page.getByRole('button', { name: '랜덤 채우기' }).click();
-  await expect(page.locator('.bingo-count')).toHaveText('25/25');
-  await expect(page.locator('.bingo-pool, .bingo-board button')).toHaveCount(0);
   const cells = page.getByRole('gridcell');
+  await expect(cells.filter({ hasText: /./ })).toHaveCount(25);
+  await expect(page.locator('.bingo-pool, .bingo-board button')).toHaveCount(0);
   const first = await cells.allTextContents();
   expect(first.every(word => words.includes(word))).toBe(true);
   await page.getByRole('button', { name: /자리 바꾸기/ }).click();
@@ -305,8 +309,8 @@ test('signed in: curling is recorded by the server, and bingo opens with the lea
   const updated = await (await page.request.get('/api/bingo')).json();
   expect(updated.bingo.game.plus.mine.hand).toEqual(['freeze', 'peek']);
   expect(updated.bingo.game.seats[0].cells).toEqual(state.bingo.game.seats[0].cells);
-  await page.goto('/#/');
-  await expect(page.locator('.game-row', { hasText: '빙고' })).toContainText('판 제출 완료');
+  await page.goto('/#/games');
+  await expect(page.locator('.game-row', { hasText: '빙고' })).toContainText('제출 완료');
   // The leader calls it off so later specs find an empty table.
   await page.goto('/#/play/bingo');
   await page.getByRole('button', { name: '이번 판 취소하기' }).click();

@@ -9,8 +9,12 @@ export interface Choice { label: string; act: () => void; heard?: boolean; icon?
 export interface Script { lines: Line[]; choices?: Choice[]; menu?: Guest; done?: () => void; skip?: () => void; /** The button of a line with `hold` was pressed. */ slip?: (at: number) => void }
 const TICK_MS = 26, HOLD_MS = 3_200;
 /** Pictures that show a whole scene, not one thing. */
-const wide = ['open', 'butler', 'flee', 'cellar', 'cover', 'lunch', 'doll', 'truck',
-  'weigh', 'cheeks', 'sell', 'below', 'visit', 'empty', 'hole'];
+const wide = new Set(Object.entries({
+  c1: 'open butler flee cellar cover', c2: 'open lunch doll truck cover', c3: 'open weigh cheeks sell below visit empty hole cover',
+  c4: 'open round eighth queue photo three sign bus', c5: 'open witness sleep box memory hug news toast', c6: 'open answer penguin relay hold ask done down',
+  c7: 'open push umbrella refuse overlay watch spare read', c8: 'open pitch turn radar beam visit win up', c9: 'open sign argue lunch past staff sit four',
+  c10: 'open guests block party deliver read soup boxes cover',
+}).flatMap(([series, list]) => list.split(' ').map(name => `${series}-${name}`)));
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** One speech at a time, then whatever can be said back. The whole line is always in the page,
@@ -23,6 +27,7 @@ export function Talk({ script, series, names, who, busy, play, size }: {
   // Kept together with what they count, so a new script or line starts from zero at once.
   const [page, turn] = useState({ lines, at: 0 }), [ink, write] = useState<{ line: Line | null; n: number }>({ line: null, n: 0 });
   const at = page.lines === lines ? page.at : 0;
+  const typing = useRef(0); // The timer putting out the letters.
   const box = useRef<HTMLElement>(null), next = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null);
   const line = lines[at]!, text = names(line.text), typed = ink.line === line ? ink.n : 0, full = typed >= text.length;
   const type = (n: number) => write({ line, n });
@@ -35,7 +40,7 @@ export function Talk({ script, series, names, who, busy, play, size }: {
     if (calm()) { type(text.length); return; }
     type(0);
     let n = 0;
-    const timer = setInterval(() => {
+    const timer = typing.current = window.setInterval(() => {
       n += 1; type(n);
       if (n % 3 === 1 && line.who) sound.current('blip');
       if (n >= text.length) clearInterval(timer);
@@ -61,17 +66,19 @@ export function Talk({ script, series, names, who, busy, play, size }: {
   }, []);
   function forward() {
     if (busy) return;
-    if (!full) { type(text.length); return; }
+    // Stopped first: its next letter would take the line back to where it was.
+    if (!full) { clearInterval(typing.current); type(text.length); return; }
     if (!last) { turn({ lines, at: at + 1 }); return; }
     if (!choices?.length) done?.();
   }
   const speaker = line.who, face = speaker && speaker !== 'moru' ? faceArt(speaker, line.face ?? 0) : null;
   const shot = line.pic && (/^c\d+-/.test(line.pic) ? line.pic : series + line.pic);
   return <div className={'hs-talk' + (line.pic ? ' seen' : '')} onClick={e => { if (!asking && !held && !(e.target as Element).closest('button')) forward(); }}>
-    {line.pic && <figure className={'hs-shot' + (wide.includes(line.pic.replace(/^c\d+-/, '')) ? ' wide' : '')} key={line.pic}>
+    {line.pic && <figure className={'hs-shot' + (wide.has(shot!) ? ' wide' : '')} key={line.pic}>
       <img src={art(shot!)} alt="" /></figure>}
     <section className="hs-box" ref={box} role="dialog" aria-label="대화">
-      {!line.pic && speaker && <img className={'hs-face ' + speaker} key={speaker} src={art(face ?? 'courier0')} alt="" />}
+      <div className="hs-card" />
+      {!line.pic && speaker && <div className={'hs-face ' + speaker} key={speaker}><img src={art(face ?? 'courier0')} alt="" /></div>}
       {(speaker || line.name) && <b className={'hs-name ' + (speaker ?? 'thing')}>{speaker ? who(speaker) : names(line.name!)}</b>}
       <p className={'hs-line' + (speaker ? '' : ' told')} aria-live="polite">
         {text.slice(0, typed)}<span className="hs-wait">{text.slice(typed)}</span></p>

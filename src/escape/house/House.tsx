@@ -59,7 +59,7 @@ export function useHouse<Panel extends string>({ save, sounds, names: cast, entr
     const list = [lines].flat().map(line => ({ ...line }));
     setScript({ lines: list, done: () => setScript(null), ...more });
     const mood: Partial<Record<Guest, Face>> = {};
-    for (const l of list) if (l.who && l.who !== 'moru' && l.who !== 'goi') mood[l.who] = l.face ?? 0;
+    for (const l of list) if (l.who && l.who !== 'moru' && l.who !== 'oh') mood[l.who] = l.face ?? 0;
     setFaces(old => ({ ...old, ...mood }));
   };
   const quiet = () => { setScript(null); setFaces({}); };
@@ -85,6 +85,7 @@ export function useHouse<Panel extends string>({ save, sounds, names: cast, entr
     enter: (r: string) => { setRoom(r); visit(list => list.includes(r) ? list : [...list, r]); },
     count: (ids: string) => [...ids].filter(id => has(id)).length,
     face: (who: Guest, otherwise: Face = 0): Face => faces[who] ?? otherwise,
+    label: (who: Guest) => castName(who, cast),
     blocked: !!script || !!panel || save.busy || !!save.error || !scene.ready,
   };
 }
@@ -104,9 +105,11 @@ export function House<Panel extends string>({ g, stage, goal, menu, things, show
   end: { picture: string; alt: string; title: string; soon: string; text: string };
   children: ReactNode;
 }) {
-  const { save, sounds, onBack, leave, again, ranking, choose, gameTitle } = stage, { state, offset, busy, error, issue } = save;
+  const { save, sounds, onBack, leave, again, ranking, choose, gameTitle } = stage, { state, clock, busy, error, issue } = save;
   const { panel, open, script, known, names, cast, has, level, play } = g;
   const [tab, setTab] = useState<'things' | 'notes' | 'plan'>('things');
+  const timing = g.screen === 'play' && state?.run?.finished === null;
+  useEffect(() => timing ? save.watch() : undefined, [timing, save.watch]);
   const sheet = panel && panel in sheets ? sheets[panel as Panel] : null;
   const drawn = script && (script.menu ? { ...script, choices: menu(script.menu) } : script);
   const mine = things.filter(t => known && holds(g.episode, known, t.id));
@@ -114,7 +117,7 @@ export function House<Panel extends string>({ g, stage, goal, menu, things, show
   const failure = <Failure save={save} onBack={onBack} recovered={({ run }) => {
     g.setFresh([]); g.quiet(); open(null);
     // An unanswered start may or may not have gone through: the front page knows by now.
-    if (!run || g.screen === 'intro') leave(); else if (run.finished !== null) g.setScreen('end');
+    if (!run || run.id !== known?.id || g.screen === 'intro') leave(); else if (run.finished !== null) g.setScreen('end');
   }} />;
   const hints = (label: string, station = 'next') => {
     const tips = known?.tips[station === 'next' ? 'next:' + stageOf(g.episode, known) : station]?.lines ?? [];
@@ -133,7 +136,7 @@ export function House<Panel extends string>({ g, stage, goal, menu, things, show
       {children}
       <header className="eg-bar">
         <button className="eg-tool eg-place" aria-label="설정 및 나가기" onClick={() => open('settings')}><Icon name="gear" size={28} /><span>{level.rooms.find(r => r.id === g.room)!.name}</span></button>
-        <Timer run={known} offset={offset} />
+        <Timer run={known} clock={clock} submittedAt={save.submittedAt} />
         <div className="eg-tools">
           <button className="eg-tool" onClick={() => open('hint')}><Icon name="hint" size={30} />힌트</button>
           <button className="eg-tool" onClick={() => open('bag')}><Icon name="bag" size={30} />가방</button>
@@ -181,7 +184,7 @@ export function House<Panel extends string>({ g, stage, goal, menu, things, show
 function Plan<Panel extends string>({ g, children }: { g: Game<Panel>; children?: ReactNode }) {
   const { level, visited, room } = g, [w, h] = level.floor.size, at = g.walk.current?.at();
   const spot = ([x, y]: readonly [number, number]) => ({ left: x / w * 100 + '%', top: y / h * 100 + '%' });
-  return <div className={'hs-plan ' + level.art + 'floor'}><img src={art(level.art + 'plan')} alt="약도" />
+  return <div className={'hs-plan ' + level.art + 'floor'}><img src={art((level.painting ?? level.art) + 'plan')} alt="약도" />
     {level.rooms.map(r => <span key={r.id} className={r.id === room ? 'here' : visited.includes(r.id) ? '' : 'unseen'} style={spot(r.pin)}>{visited.includes(r.id) ? r.name : '?'}</span>)}
     {children}
     {at && <img className="hs-here" src={art('courier0')} alt="지금 있는 곳" style={spot(at)} />}</div>;

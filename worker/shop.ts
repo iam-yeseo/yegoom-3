@@ -133,12 +133,16 @@ export async function readShopState(db: D1Database, user: ShopUser, now: Date): 
     free, freeLimits, canPurchase: player, serverTime: now.toISOString() };
 }
 
-/** Keep the same limits and available uses when bootstrap refreshes the shop. */
-export async function readDailyFreeState(db: D1Database, user: ShopUser, now: Date) {
+/** Bootstrap only needs the next ticket price, so stop at today's price break
+ * across all boards. The purchase and claim lookups are both indexed. */
+export async function readDailyShopState(db: D1Database, user: ShopUser, now: Date) {
   const date = kstDate(now);
-  const row = await db.prepare(`SELECT ${freeColumns}, ${freeLimitsSql} AS limits FROM (SELECT ? AS id) me`)
-    .bind(date, date, date, date, date, user.id).first<FreeRow>();
-  return freeState(row, user.role === 'player');
+  const row = await db.prepare(`SELECT ${freeColumns}, ${freeLimitsSql} AS limits,
+      (SELECT COUNT(*) FROM (SELECT 1 FROM shop_purchases p JOIN kuji_claims c ON c.purchase_id = p.id
+        WHERE p.user_id = me.id AND p.date = ? AND p.kind = 'kuji' LIMIT ?)) AS kujiToday
+    FROM (SELECT ? AS id) me`)
+    .bind(date, date, date, date, date, date, KUJI_RULES.basePriceCount, user.id).first<FreeRow & { kujiToday: number }>();
+  return { ...freeState(row, user.role === 'player'), kujiNextPrice: kujiCost(row?.kujiToday ?? 0, 1) };
 }
 
 function chargeGold(db: D1Database, attempt: string, kind: ShopKind): D1PreparedStatement {
@@ -154,7 +158,7 @@ function grantGold(db: D1Database, attempt: string, amount: number, reason: stri
 }
 
 /** One snapshot, bounded by the current board's indexed claims; never creates a board. */
-export async function readKujiSummary(db: D1Database): Promise<KujiSummary> {
+export async function readKujiSummary(db: D1Database): Promise<Omit<KujiSummary, 'nextPrice'>> {
   const board = await db.prepare(`SELECT b.id AS boardId,
     (SELECT COUNT(*) FROM kuji_claims WHERE board_id = b.id) AS sold
     FROM kuji_boards b ORDER BY b.id DESC LIMIT 1`).first<{ boardId: number; sold: number }>();

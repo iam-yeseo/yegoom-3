@@ -6,6 +6,8 @@ export const dialog = (page: Page) => page.locator('dialog.mystery-dialog[open]'
 export const target = (page: Page, label: string) => page.locator('.mystery-targets li button').filter({ hasText: label });
 export const tool = (page: Page, name: string) => page.locator('.mystery-tools button').filter({ hasText: name });
 
+/** Opens a case from the season list by a part of its name. What opens the first case is laid over its card once the progress has been read, so wait for that. */
+export const openCase = (page: Page, name: string) => page.getByRole('button', { name }).click();
 /** From an episode lobby: starts a new investigation and reads the intro. */
 export async function startRun(page: Page) {
   await page.getByRole('button', { name: '조사 시작' }).click();
@@ -17,7 +19,7 @@ export async function startRun(page: Page) {
 /** Opens the game at `route`, picks an episode from the season list, starts a new investigation and reads the intro. */
 export async function begin(page: Page, route: string, title = '사라진 황금 쿠지') {
   await page.goto(route);
-  await page.locator('.mystery-episode').filter({ hasText: title }).click();
+  await openCase(page, title);
   await startRun(page);
 }
 /** Opens a thing from the target list and leaves its dialog open. */

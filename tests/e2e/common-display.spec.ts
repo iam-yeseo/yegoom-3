@@ -1,6 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import type { BootstrapResponse } from '../../shared/types';
+import { openEditor, openRecords } from './profile-steps';
 
 const NOW = '2026-10-30T00:00:00Z';
 // UTC is still October 29 here; displayed dates and clocks must remain KST.
@@ -47,19 +48,21 @@ test('preview names, dates and second-precision results share the display rules 
   });
   await page.goto('/#/preview');
   await expect(page.locator('.room-name').filter({ hasText: 'yeseo님' })).toBeVisible();
-  await expect(page.locator('.game-row').filter({ hasText: '기상시간' })).toContainText('10시 30분');
   await captureWidths(page, 'preview-home', info);
+  // Only the three things that end first are unfolded.
+  await page.getByRole('region', { name: '지금 할 일' }).getByRole('button', { name: /더 펼치기/ }).click();
+  await expect(page.locator('.todo-wake')).toContainText('10시 30분 마감');
 
   await navigate(page, '/preview/game/offwork');
-  await expect(page.locator('.answer-number')).toHaveText('18시 12분 30초');
-  await expect(page.locator('.result-list .result-name strong')).toHaveText(['yeseo님 (나)', 'min님']);
-  await expect(page.locator('.result-list .result-guess')).toHaveText(['18시 12분 45초', '18시 13분 31초']);
-  await expect(page.locator('.history-heading h3').first()).toHaveText('2026년 10월 29일');
-  await expect(page.locator('.history-heading strong').first()).toHaveText('18시 02분 30초');
+  await expect(page.locator('.answer-number')).toHaveText('18:12:30');
+  await expect(page.locator('.result-list .person-text strong')).toHaveText(['yeseo', 'min']);
+  await expect(page.locator('.result-list .person-row').first()).toHaveClass(/is-me/);
+  await expect(page.locator('.result-list .prediction-value')).toHaveText(['18:12:45', '18:13:31']);
+  await expect(page.locator('.prediction-history .tab-card-head span')).toHaveText('10월 29일 · 정답 18:02:30');
   await captureWidths(page, 'preview-prediction-result', info);
 
   await navigate(page, '/preview/play/kuji');
-  await page.getByRole('button', { name: 'A상 보상 보기', exact: true }).click();
+  await page.getByRole('button', { name: /^A상 보상 보기/ }).click();
   const dialog = page.getByRole('dialog', { name: 'A상 보상', exact: true });
   await expect(dialog).toBeVisible();
   expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden');
@@ -72,23 +75,30 @@ test('preview names, dates and second-precision results share the display rules 
 
 test('nickname values remain raw while sentences retain the honorific and ranking labels omit it', async ({ page }) => {
   await page.goto('/#/preview/profile');
+  await openEditor(page);
   const nickname = page.getByLabel('닉네임', { exact: true });
   await expect(nickname).toHaveValue('yeseo');
   await expect(page.locator('.profile-summary h1')).toHaveText('yeseo님');
   // A literal nickname ending in 님 is still a raw name, not preformatted text.
   await nickname.fill('별님');
   await page.getByRole('button', { name: '닉네임 저장', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: '닉네임을 저장했어요.' })).toBeVisible();
+  await expect(page.locator('.fx-toast').filter({ hasText: '닉네임을 저장했어요.' })).toBeVisible();
+  // Saving closes the sheet; the row and the sheet both keep the raw name.
+  await expect(nickname).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^프로필 사진과 닉네임/ })).toContainText('별님');
+  await openEditor(page);
   await expect(nickname).toHaveValue('별님');
+  await page.keyboard.press('Escape');
   await expect(page.locator('.profile-summary h1')).toHaveText('별님님');
   await navigate(page, '/preview');
   await expect(page.locator('.room-name').filter({ hasText: '별님님' })).toBeVisible();
-  await expect(page.locator('.ranking-preview-main strong')).toContainText(['siwon', '별님', 'min']);
+  await expect(page.locator('.ranking-preview-main strong')).toContainText(['siwon', '별님', 'min', 'soeun']);
   await navigate(page, '/preview/ranking');
   await expect(page.locator('.podium-name')).toHaveText(['별님', 'siwon', 'min']);
-  await expect(page.locator('.daily-card .card-head span')).toHaveText('별님');
+  await expect(page.locator('.daily-card .tab-card-head span')).toHaveText('별님');
   await navigate(page, '/preview/game/offwork');
-  await expect(page.locator('.result-list .result-name strong').first()).toHaveText('별님님 (나)');
+  await expect(page.locator('.result-list .person-text strong').first()).toHaveText('별님');
+  await expect(page.locator('.page-hero')).toContainText('siwon님이 퇴근했어요');
 });
 
 test('authenticated names and ISO ledger timestamps use the same KST display rules', async ({ page }, info) => {
@@ -104,15 +114,19 @@ test('authenticated names and ISO ledger timestamps use the same KST display rul
   const data = await response.json() as BootstrapResponse;
   await navigate(page, '/profile');
   await expect(page.locator('.profile-summary h1')).toHaveText(`${data.user.displayName}님`);
+  await openEditor(page);
   await expect(page.getByLabel('닉네임', { exact: true })).toHaveValue(data.user.displayName);
+  await page.keyboard.press('Escape');
+  await openRecords(page);
   const gold = data.ledger.filter(entry => entry.currency === 'gold');
   expect(gold.length).toBeGreaterThan(0);
   const times = gold.map(entry => {
     const kst = new Date(Date.parse(entry.createdAt) + 9 * 60 * 60 * 1000).toISOString();
-    return `${kst.slice(11, 13)}시 ${kst.slice(14, 16)}분`;
+    const day = kst.slice(0, 10) === '2026-10-30' ? '오늘' : kst.slice(0, 10) === '2026-10-29' ? '어제' : `${Number(kst.slice(5, 7))}월 ${Number(kst.slice(8, 10))}일`;
+    return `${day} ${kst.slice(11, 13)}시 ${kst.slice(14, 16)}분`;
   });
-  await expect(page.locator('.history-text small')).toHaveText(times);
+  await expect(page.locator('.ledger-card .history-text small')).toHaveText(times);
   // The fixture has midnight-UTC activity; it must show 09시 rather than the browser's 17시.
-  expect(times).toContain('09시 00분');
+  expect(times.some(time => time.endsWith('09시 00분'))).toBe(true);
   await captureWidths(page, 'authenticated-profile', info);
 });

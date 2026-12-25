@@ -23,6 +23,9 @@ export interface ThrowCallbacks {
 }
 const RETURN_MS = 260;
 const RELEASE_BLEND = 0.16;
+/** Sideways it takes most of the flight: pulled back at once, a ball thrown to the side
+ * drew a straight line up the middle however far the swipe leaned. */
+const SIDE_BLEND = 0.7;
 const FADE_IN = 0.16;
 const { durationMs, reloadMs } = FREETHROW_RULES;
 interface Flight { result: ShotResult; start: number; release: { x: number; y: number }; decideAt: number; event: number; reported: boolean; state: BallState }
@@ -234,9 +237,9 @@ export class FreeThrowController {
     const base = Math.min(frames.length - 1, Math.floor(index)), next = Math.min(frames.length - 1, base + 1), share = Math.min(1, index - base);
     const a = frames[base]!, b = frames[next]!;
     const ball: ShotFrame = { x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share, z: a.z + (b.z - a.z) * share };
-    const blend = Math.max(0, 1 - t / RELEASE_BLEND);
+    const blend = Math.max(0, 1 - t / RELEASE_BLEND), side = Math.max(0, 1 - t / SIDE_BLEND);
     state.ball = ball;
-    state.offset = { x: flight.release.x * blend, y: flight.release.y * blend };
+    state.offset = { x: flight.release.x * side, y: flight.release.y * blend };
     state.spin = -t * 9;
     while (flight.event < result.events.length && result.events[flight.event]!.t <= t) {
       const event = result.events[flight.event++]!;
