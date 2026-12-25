@@ -4,6 +4,8 @@ test.use({ serviceWorkers: 'block' });
 const ORIGIN = 'http://localhost:8788';
 const NOW = '2026-10-30T03:41:00Z'; // 12:41 KST, the day the server stands at
 const PHOTO = 'tests/fixtures/photo-wide.webp';
+const IPHONE = { hasTouch: true, isMobile: true, reducedMotion: 'reduce', serviceWorkers: 'block',
+  userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' } as const;
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const field = (page: Page) => page.getByRole('textbox', { name: '메시지', exact: true });
 const bubble = (page: Page, text: string) => page.locator('.chat-line', { hasText: text });
@@ -103,6 +105,183 @@ test.describe('without a server', () => {
     await page.setViewportSize({ width: 844, height: 390 });
     await expect.poll(overflow).toBe(0);
     await expect(draft).toHaveCSS('touch-action', 'pinch-zoom');
+    await context.close();
+  });
+
+  // From iOS 27 on the page itself gets shorter by the keyboard, and on its side hardly anything is left.
+  test('the field stays in view over the keyboard of a phone on its side', async ({ browser }) => {
+    const context = await browser.newContext({ ...IPHONE, viewport: { width: 844, height: 390 } });
+    const page = await context.newPage();
+    await page.goto(`${ORIGIN}/#/preview/chat`);
+    await expect.poll(() => atEnd(page)).toBe(true);
+    const title = page.getByRole('heading', { name: '수다방' }), input = page.locator('.chat-input');
+    const wholeScreen = async (height: number) => {
+      await expect.poll(async () => { const app = (await page.locator('.app-shell').boundingBox())!; return [app.y, app.height]; }).toEqual([0, height]);
+      await expect.poll(async () => { const box = (await input.boundingBox())!; return box.y + box.height; }).toBe(height);
+      await expect.poll(() => atEnd(page)).toBe(true);
+    };
+    await wholeScreen(390);
+    await expect(title).toBeVisible();
+    // iOS enlarges some of the text of a page on its side unless told not to.
+    await expect(page.locator('html')).toHaveCSS('text-size-adjust', '100%');
+    await field(page).tap();
+    // What was left in the app and in Safari of an iPhone 18 Pro.
+    for (const height of [110, 46]) {
+      await page.setViewportSize({ width: 844, height });
+      await wholeScreen(height);
+      await expect(title).toBeHidden();
+      const box = (await field(page).boundingBox())!;
+      expect(box.y, `${height}`).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height, `${height}`).toBeLessThanOrEqual(height);
+    }
+    // The line being written is the one in view, and what is above it can be scrolled to.
+    await field(page).fill('하나\n둘\n셋\n넷');
+    await expect.poll(async () => { const box = (await field(page).boundingBox())!; return box.y + box.height; }).toBeLessThanOrEqual(46);
+    await expect(field(page)).toHaveCSS('touch-action', /pan-y/);
+    await field(page).blur();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await wholeScreen(390);
+    await expect(title).toBeVisible();
+    await expect(field(page)).toHaveCSS('touch-action', 'pinch-zoom');
+    await context.close();
+  });
+
+  test('the field leaves room for the home indicator only while the keyboard is closed', async ({ browser }) => {
+    const context = await browser.newContext({ ...IPHONE, viewport: { width: 390, height: 844 } });
+    const page = await context.newPage(), phone = await context.newCDPSession(page);
+    await phone.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 34 } });
+    await page.goto(`${ORIGIN}/#/preview/chat`);
+    const input = page.locator('.chat-input');
+    await expect(input).toHaveCSS('padding-bottom', '26px');
+    // With a keyboard of its own the phone opens none on the screen.
+    await field(page).tap();
+    await expect(input).toHaveCSS('padding-bottom', '26px');
+    await page.setViewportSize({ width: 390, height: 460 });
+    await expect(input).toHaveCSS('padding-bottom', '12px');
+    await field(page).blur();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(input).toHaveCSS('padding-bottom', '26px');
+    await context.close();
+  });
+
+  // Turned with the keyboard open, an iPhone tells of a wrong height for it.
+  test('turning an iPhone closes its keyboard and keeps the draft', async ({ browser }) => {
+    const context = await browser.newContext({ ...IPHONE, viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await page.goto(`${ORIGIN}/#/preview/chat`);
+    await field(page).tap();
+    await field(page).fill('쓰던 말');
+    await page.setViewportSize({ width: 390, height: 416 });
+    await expect(field(page)).toBeFocused();
+    await page.evaluate(() => window.dispatchEvent(new Event('orientationchange')));
+    await expect(field(page)).not.toBeFocused();
+    await expect(field(page)).toHaveValue('쓰던 말');
+    await context.close();
+  });
+
+  test('an app told only of the bar over its keyboard has the field above the keyboard', async ({ browser }) => {
+    for (const standalone of [true, false]) {
+      const context = await browser.newContext({ ...IPHONE, viewport: { width: 390, height: 844 } });
+      const page = await context.newPage(), bottom = () => page.locator('.chat-input').evaluate(node => Math.round(node.getBoundingClientRect().bottom));
+      await page.addInitScript(standalone => Object.defineProperty(navigator, 'standalone', { value: standalone }), standalone);
+      await page.goto(`${ORIGIN}/#/preview/chat`);
+      await field(page).tap();
+      // As measured, then as last told. In Safari the bar is all there is.
+      await page.setViewportSize({ width: 390, height: 776 });
+      await expect.poll(bottom).toBe(standalone ? 448 : 776);
+      expect(await atEnd(page)).toBe(true);
+      await page.setViewportSize({ width: 390, height: 500 });
+      await expect.poll(bottom).toBe(500);
+      await page.setViewportSize({ width: 390, height: 776 });
+      await expect.poll(bottom).toBe(standalone ? 500 : 776);
+      await field(page).blur();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect.poll(bottom).toBe(844);
+      await context.close();
+    }
+  });
+
+  test('a draft of several lines leaves the newest message in view', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 420 });
+    await page.goto('/#/preview/chat');
+    await expect.poll(() => atEnd(page)).toBe(true);
+    await field(page).click();
+    // Each letter after a new line measures the draft again without making it any taller.
+    for (const key of ['ㅎ', 'Shift+Enter', 'ㄴ', 'Shift+Enter', 'ㅁ', 'Shift+Enter', 'ㅇ']) {
+      await page.keyboard.press(key).catch(() => page.keyboard.insertText(key));
+      await page.waitForTimeout(60);
+      const below = await page.locator('.chat-list').evaluate(node => node.scrollHeight - node.scrollTop - node.clientHeight);
+      expect(below, key).toBeLessThanOrEqual(1);
+    }
+    expect((await field(page).inputValue()).split('\n')).toHaveLength(4);
+  });
+
+  test('a scroll told of while the keyboard opens does not take the reader off the newest message', async ({ page }) => {
+    await page.goto('/#/preview/chat');
+    await expect.poll(() => atEnd(page)).toBe(true);
+    const list = page.locator('.chat-list'), down = button(page, '맨 아래로');
+    const resize = (height: number, goUp = false) => list.evaluate((node, { height, goUp }) => {
+      node.style.flex = 'none';
+      node.style.height = `${height}px`;
+      if (goUp) node.scrollTop = 0;
+      // Before the list is put back at its end, as on an iPhone.
+      node.dispatchEvent(new Event('scroll'));
+    }, { height, goUp });
+    for (const height of [260, 420, 200]) {
+      await resize(height);
+      await page.waitForTimeout(100);
+      expect(await atEnd(page), `${height}`).toBe(true);
+      await expect(down).not.toHaveAttribute('data-on');
+    }
+    // Turned upright, it is taller for a moment before the title and the draft take their places.
+    await list.evaluate(node => {
+      for (const height of [600, 500]) { node.style.height = `${height}px`; void node.scrollTop; }
+      node.dispatchEvent(new Event('scroll'));
+    });
+    await page.waitForTimeout(100);
+    expect(await atEnd(page)).toBe(true);
+    // As it begins to turn it has another width, still the same height, and is at the top for a moment.
+    await list.evaluate(node => {
+      node.style.width = '300px';
+      node.scrollTop = 0;
+      node.dispatchEvent(new Event('scroll'));
+    });
+    await page.waitForTimeout(100);
+    expect(await atEnd(page)).toBe(true);
+    // One who goes up just then stays there, whatever the keyboard does next, and is shown the way down.
+    await page.setViewportSize({ width: 390, height: 420 });
+    for (const height of [260, 200, 300]) {
+      await resize(height, height === 260);
+      await page.waitForTimeout(100);
+      expect(await list.evaluate(node => node.scrollTop), `${height}`).toBe(0);
+      await expect(down).toHaveAttribute('data-on');
+    }
+  });
+
+  test('the bubble under the menu is as large as the one that was held', async ({ browser }) => {
+    // With its movements: it is still smaller under the finger as the menu opens.
+    const context = await browser.newContext({ ...IPHONE, viewport: { width: 390, height: 844 }, reducedMotion: 'no-preference' });
+    const page = await context.newPage(), touch = await context.newCDPSession(page);
+    await page.goto(`${ORIGIN}/#/preview/chat`);
+    await page.evaluate(() => document.fonts.ready);
+    for (const text of ['야추 이긴 사람이', '내 가게보다']) {
+      const held = bubble(page, text).locator('.chat-bubble');
+      const before = (await held.boundingBox())!;
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: before.x + 30, y: before.y + before.height - 12 }] });
+      await expect(menu(page)).toBeVisible();
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      const lit = page.locator('.chat-lit .chat-bubble');
+      await expect.poll(async () => {
+        const after = (await lit.boundingBox())!;
+        // The last one makes room for the menu under it.
+        return ([...(text === '내 가게보다' ? ['y'] as const : []), 'x', 'width', 'height'] as const).every(side => Math.abs(after[side] - before[side]) < .6);
+      }, text).toBe(true);
+      expect(await lit.evaluate(node => node.scrollHeight - node.clientHeight), text).toBeLessThanOrEqual(0);
+      await page.keyboard.press('Escape');
+      await expect(menu(page)).toHaveCount(0);
+      // The touch that opened the menu may still swallow a click.
+      await page.waitForTimeout(450);
+    }
     await context.close();
   });
 
@@ -479,6 +658,8 @@ test.describe('signed in', () => {
     await expect(siwon.getByRole('dialog')).toHaveCount(0);
     // Someone reading further up stays there and is told of what has come.
     await siwon.setViewportSize({ width: 390, height: 420 });
+    // All of it was in view until now: there is nothing to go up from before the list is at its end again.
+    await expect.poll(() => atEnd(siwon)).toBe(true);
     await siwon.locator('.chat-list').evaluate(node => { node.scrollTop = 0; });
     await expect(button(siwon, '맨 아래로')).toBeVisible();
     await say(min, '식기 전에 와');

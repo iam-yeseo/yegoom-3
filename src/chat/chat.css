@@ -1,11 +1,13 @@
 /* 수다방: the room fills the screen and only the conversation scrolls. The page
    itself is never longer than the screen: the shell keeps no room of its own for
    the home indicator (the field does), and a banner above takes from the room. */
-.app-shell:has(.chat) { display: flex; flex-direction: column; height: 100dvh; padding-bottom: 0; }
+.app-shell:has(.chat) { display: flex; flex-direction: column; height: calc(100dvh - 2 * var(--column-gap)); padding-bottom: 0; }
 .app-shell:has(.chat) > .screen { flex: 1; min-height: 0; }
-@media (min-width: 600px) {
-  .app-shell:has(.chat) { height: calc(100dvh - 64px); }
-}
+/* A phone on its side is as wide as a window with a card in it, but has no height to spare for the card's margins. */
+:root:has(.chat.on-phone) { --column-gap: 0px; }
+.app-shell:has(.chat.on-phone) { border-radius: 0; box-shadow: none; }
+/* Seen through the bar over an iPhone's keyboard, below the room. */
+.app-shell:has(.chat.over-keyboard) { background: #d6e7f4; }
 .chat {
   --sky: #d6e7f4;
   position: relative;
@@ -152,7 +154,15 @@
 .chat-picked img { flex: none; width: 56px; height: 56px; border-radius: 14px; object-fit: cover; }
 .chat-picked > span { display: flex; flex: 1; flex-direction: column; gap: 3px; color: var(--muted); font-size: 13px; line-height: 18px; }
 .chat-picked b { color: var(--text); font-size: 14px; }
+/* The keyboard covers the home indicator. */
+.chat.keyboard-open .chat-input { padding-bottom: 12px; }
 .chat.over-keyboard .chat-input { padding-bottom: 8px; }
+/* So little is left over the keyboard of a phone on its side that the field comes
+   first: the title goes, and what is over the field is cut off before the field is. */
+.chat.is-low { justify-content: flex-end; overflow: clip; }
+.chat.is-low .game-toolbar-slot { display: none; }
+.chat.is-low .chat-input { padding-block: 4px 2px; }
+.chat.is-low .chat-write textarea { max-height: 68px; outline-offset: -3px; }
 /* A conversation shorter than the room must take a drag itself, or the page is
    pushed up again: it is always a little too long. */
 .chat.over-keyboard .chat-log { min-height: calc(100% + 1px); }
