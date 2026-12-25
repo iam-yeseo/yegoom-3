@@ -45,7 +45,7 @@
 | `src/quiz/preview.ts` | 서버 없는 미리보기 |
 | [그림과 프롬프트](quiz-image-prompts.md) | 벼락 마스코트 그림 다섯 장 |
 
-피그마 시안은 [Yegoom-3](https://www.figma.com/design/glt1G8LB0h97MnI976PTp9/Yegoom-3)의 `벼락퀴즈대회` 구역에 있다. 화면과 알림 문구의 원본은 구글 시트의 ‘벼락퀴즈대회’ 탭이다.
+피그마 시안은 [Yegoom-3](https://www.figma.com/design/glt1G8LB0h97MnI976PTp9/Yegoom-3)의 `03 같이 하기` 페이지, `벼락퀴즈대회` 묶음(03-13~03-23)에 있다. 화면과 알림 문구의 원본은 구글 시트의 ‘벼락퀴즈대회’ 탭이다.
 
 주소는 `#/play/quiz`, 문제 풀기는 `#/play/quiz/solve`, 지난 문제는 `#/play/quiz/<회차>`다. 시작하지 않고 문제 풀기 주소로 들어오면 첫 화면으로 돌려보낸다. 로컬 미리보기는 `#/preview/play/quiz`에서 연다.
 

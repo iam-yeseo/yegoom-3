@@ -63,6 +63,9 @@
 .chat-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-text a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .chat-quote { display: flex; flex-direction: column; gap: 2px; max-width: 100%; padding: 0 0 7px; background: none; text-align: left; font-weight: inherit; border-radius: 0; border-bottom: 1px solid rgba(58, 51, 64, .14); color: var(--muted); font-size: 12px; line-height: 16px; }
+/* A touch lands from the top of the bubble on: two small lines alone are under 44px. */
+.chat-quote { position: relative; }
+.chat-quote::after { position: absolute; inset: -9px -13px 0; content: ""; }
 .mine > .chat-quote { color: #61586a; }
 .chat-quote b { color: var(--text); }
 .chat-quote > span, .chat-replying span > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
