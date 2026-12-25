@@ -76,7 +76,7 @@ function EpisodeGame({ account, onBack, onAccountChanged, gameTitle = '방탈출
     if (by === 'lights') step(entry);
   }
   const step = (entry: Stage['entry']) => enter(last => ({ entry, turn: (last?.turn ?? 0) + 1 }));
-  const leave = () => { sounds.setActive(false); enter(null); setWay(last => ({ by: 'lights', entry: null, open: true, turn: (last?.turn ?? 0) + 1 })); };
+  const leave = () => { sounds.setActive(true); enter(null); setWay(last => ({ by: 'lights', entry: null, open: true, turn: (last?.turn ?? 0) + 1 })); };
   const back = onBack && (() => {
     if (leaving.current) return;
     leaving.current = true;
@@ -91,7 +91,7 @@ function EpisodeGame({ account, onBack, onAccountChanged, gameTitle = '방탈출
     if (await save.load()) open('ranking');
     setOpening(false);
   }
-  return createPortal(<section ref={root} className="eg" aria-label={gameTitle} onPointerDown={sounds.unlock} onPointerUp={sounds.unlock} onKeyDown={sounds.unlock}
+  return createPortal(<section ref={root} className="eg" aria-label={gameTitle}
     onClickCapture={e => { if ((e.target as Element).closest('.primary-button, .secondary-button, .icon-button, .eg-tool, .eg-shelf button, .setting-row, .hs-choices button')) sounds.play('tap'); }}>
     {!inside && <FrontPage episode={episode} choose={choose} gameTitle={gameTitle} state={state} onBack={back}
       show={open} ranking={ranking} sound={sounds.prefs.music || sounds.prefs.effects ? '켜짐' : '꺼짐'} disabled={!state || opening}

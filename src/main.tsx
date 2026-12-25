@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import { listenForTouch } from "./audio/context";
 import { installPressFeedback, installTouchEffect } from "./motion";
 import { applyFontSize, readFontSize } from "./font-size";
 import { preventFocusZoom } from "./input-zoom";
@@ -15,6 +16,8 @@ applyFontSize(readFontSize());
 preventFocusZoom();
 installPressFeedback();
 installTouchEffect();
+// The first tap anywhere lets every game's music start as its page opens.
+listenForTouch();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

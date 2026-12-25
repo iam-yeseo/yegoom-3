@@ -28,10 +28,14 @@ window.fetch = async (input, init) => {
   const action = JSON.parse(String(init.body)) as Record<string, unknown>;
   try {
     let reply;
-    if (action.type === 'start') save.run = { id: crypto.randomUUID(), revision: 1, started: now, finished: null, name: '나', hints: 0,
+    if (action.type === 'start') save.run = { id: crypto.randomUUID(), revision: 1, started: now, finished: null, played: 0, name: '나', hints: 0,
       seed: crypto.getRandomValues(new Uint32Array(1))[0]!, known: [], tips: {} };
-    else ({ run: save.run, reply } = playCase(episode, save.run!, action, now, (code, message) => { throw Object.assign(new Error(message), { code }); }));
-    const ms = save.run.finished === null ? null : score(save.run, now);
+    else {
+      const before = save.run!;
+      ({ run: save.run, reply } = playCase(episode, before, action, now, (code, message) => { throw Object.assign(new Error(message), { code }); }));
+      if (save.run !== before) save.run.played = (before.played ?? 0) + Number(action.active);
+    }
+    const ms = save.run.finished === null ? null : score(save.run);
     if (ms !== null && (!save.best || ms < save.best.ms)) save.best = { ms, hints: save.run.hints };
     saves[episode] = save;
     try { localStorage.setItem(KEY + '.2', JSON.stringify(saves)); } catch { /* this visit only */ }

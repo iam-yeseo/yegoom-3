@@ -2,6 +2,7 @@
 .streak-card { display: flex; flex-direction: column; }
 .attendance-reward { margin-top: 6px; color: var(--muted); font-size: 13px; line-height: 1.6; }
 .streak-path { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: 18px 0 20px; padding: 0; list-style: none; }
+.streak-path:last-child { margin-bottom: 0; }
 .streak-node { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
 .streak-node span { display: flex; align-items: center; justify-content: center; width: min(38px, 100%); aspect-ratio: 1; border-radius: 50%; background: #f3eee8; color: var(--muted); font-size: 14px; font-weight: 800; }
 .streak-node small { color: var(--muted); font-size: 12px; font-weight: 700; line-height: 16px; }
@@ -10,7 +11,6 @@
 .streak-node.bonus span { background: #ffd866; color: #4d3a00; }
 .streak-node.avail small, .streak-node.today small, .streak-node.bonus small { color: var(--text); }
 .attendance-done { display: flex; align-items: center; justify-content: center; min-height: 56px; border-radius: var(--radius-button); background: #e3f6ee; color: #256f55; font-size: 15px; font-weight: 800; }
-.claim-big:disabled { opacity: .65; }
 .calendar { display: flex; flex-direction: column; gap: 14px; }
 .calendar-head { display: flex; align-items: center; justify-content: space-between; }
 .calendar-head h2 { font-size: 16px; font-weight: 800; }

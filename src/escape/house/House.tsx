@@ -105,9 +105,10 @@ export function House<Panel extends string>({ g, stage, goal, menu, things, show
   end: { picture: string; alt: string; title: string; soon: string; text: string };
   children: ReactNode;
 }) {
-  const { save, sounds, onBack, leave, again, ranking, choose, gameTitle } = stage, { state, offset, busy, error, issue } = save;
+  const { save, sounds, onBack, leave, again, ranking, choose, gameTitle } = stage, { state, clock, busy, error, issue } = save;
   const { panel, open, script, known, names, cast, has, level, play } = g;
   const [tab, setTab] = useState<'things' | 'notes' | 'plan'>('things');
+  useEffect(() => clock.watch(), [clock]);
   const sheet = panel && panel in sheets ? sheets[panel as Panel] : null;
   const drawn = script && (script.menu ? { ...script, choices: menu(script.menu) } : script);
   const mine = things.filter(t => known && holds(g.episode, known, t.id));
@@ -134,7 +135,7 @@ export function House<Panel extends string>({ g, stage, goal, menu, things, show
       {children}
       <header className="eg-bar">
         <button className="eg-tool eg-place" aria-label="설정 및 나가기" onClick={() => open('settings')}><Icon name="gear" size={28} /><span>{level.rooms.find(r => r.id === g.room)!.name}</span></button>
-        <Timer run={known} offset={offset} />
+        <Timer run={known} clock={clock} />
         <div className="eg-tools">
           <button className="eg-tool" onClick={() => open('hint')}><Icon name="hint" size={30} />힌트</button>
           <button className="eg-tool" onClick={() => open('bag')}><Icon name="bag" size={30} />가방</button>

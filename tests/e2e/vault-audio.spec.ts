@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { muteUntilTouched } from './phone-audio';
 
 test.use({ serviceWorkers: 'block', reducedMotion: 'reduce' });
 const route = '/#/preview/play/vault';
@@ -7,6 +8,7 @@ type Playback = { tracks: number; running: number; effects: number };
 const playback = (page: Page) => page.evaluate(() => (window as Window & { vaultPlayback?: () => Playback }).vaultPlayback!());
 
 test.beforeEach(async ({ page }) => {
+  await muteUntilTouched(page);
   await page.clock.setFixedTime(new Date('2026-12-14T02:15:22Z'));
   // Observe actual decoded buffers. A request or a changed icon alone cannot
   // tell us that the loop started, stopped, or was accidentally started twice.
@@ -48,10 +50,10 @@ async function settle(page: Page) {
   await expect(page.locator('.vault-entries .is-mine')).toContainText('획득 100G');
 }
 
-test('금고 털기 starts one loop on interaction, plays the choice, seal and result, and stops on exit', async ({ page }) => {
+test('금고 털기 has its loop ready as it opens, lets the first touch start it, plays the choice, seal and result, and stops on exit', async ({ page }) => {
   await page.goto(route);
-  await expect(button(page, '+100')).toBeVisible();
-  expect(await playback(page)).toEqual({ tracks: 0, running: 0, effects: 0 });
+  // Opened from its address: the browser holds the music back until the page is touched.
+  await expect.poll(() => playback(page)).toEqual({ tracks: 1, running: 0, effects: 0 });
   await button(page, '+100').click();
   await expect.poll(() => playback(page)).toEqual({ tracks: 1, running: 1, effects: 1 });
   await confirm(page);
@@ -66,7 +68,7 @@ test('금고 털기 starts one loop on interaction, plays the choice, seal and r
 test('금고 털기 remembers music and effects independently and respects each setting on reload', async ({ page }) => {
   await page.goto(route);
   await toggle(page, '효과음', false);
-  expect(await playback(page)).toEqual({ tracks: 0, running: 0, effects: 0 });
+  await expect.poll(() => playback(page)).toEqual({ tracks: 1, running: 1, effects: 0 });
   await page.reload();
   await expect(page.getByRole('button', { name: /^소리와 음악/ })).toContainText('음악만');
   await button(page, '+100').click();

@@ -163,12 +163,9 @@ export function Vault(props: Props) {
     }
   }
 
-  // A sound setting must not start the music it is about to turn off.
-  const wake = (target: EventTarget) => { if (!(target as Element).closest(".vault-settings")) sound.activate(); };
   return <section className="page vault-page" data-tone="yellow">
     <Toolbar title="금고 털기" onBack={onBack} gold={user.gold} />
-    <div className="page-body vault-body" onClickCapture={event => wake(event.target)}
-      onKeyDownCapture={event => { if (event.key !== "Tab" && !event.repeat) wake(event.target); }}>
+    <div className="page-body vault-body">
       {error && <div className="card tab-card vault-error" role="alert"><p>{error}</p>
         <button className="small-button" onClick={() => { setError(""); void load(); }}>다시 확인</button></div>}
       {data ? <>

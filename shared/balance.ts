@@ -148,7 +148,7 @@ export const CLAW_RULES = {
 export const FREETHROW_RULES = {
   durationMs: 30_000, reloadMs: 300, minGapMs: 250,
   setIntervalMs: 3 * 60 * 60 * 1000, graceMs: 10 * 60 * 1000,
-  goalScore: 0.5, goalGold: 5, engine: 3, fixedEngine: 2, officialOpen: true,
+  goalScore: 0.5, goalGold: 5, engine: 4, fixedEngine: 2, officialOpen: true,
 } as const;
 /** The most balls one set can hold. */
 export const FREETHROW_MAX_SHOTS = Math.floor(FREETHROW_RULES.durationMs / FREETHROW_RULES.minGapMs) + 1;

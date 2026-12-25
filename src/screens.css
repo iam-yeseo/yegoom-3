@@ -307,6 +307,7 @@
   width: 46px;
   height: 46px;
 }
+.history-icon img:not(.character) { width: 32px; height: 32px; }
 .history-text {
   flex: 1;
   min-width: 0;

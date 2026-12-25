@@ -14,7 +14,9 @@ import { LaunchDialog } from "../launch-gift";
 import { SUBWAY_ART, LINE_COLORS, STAGE, routeImage } from "../subway/art";
 import type { SubwayController, SubwayHud, SubwayMode } from "../subway/controller";
 import { previewSubwayEngine } from "../subway/preview";
-import { createSubwaySound, type SubwaySound } from "../subway/sound";
+import { useGameMusic, type GameSound } from "../audio/game-music";
+import { SettingRow } from "../components/SettingSheet";
+import { createSubwaySound, SUBWAY_MUSIC, SUBWAY_SOUND, type SubwaySound } from "../subway/sound";
 import { subwayHour, subwayStopLabel } from "../subway/summary";
 import { SoundIcon } from "../components/SoundIcon";
 import "../subway/subway.css";
@@ -72,6 +74,7 @@ export function Subway({ user, onBack, demo = false, transact, onSummary, onPrev
   /** The run being driven right now, held only in memory. */
   const [playing, setPlaying] = useState<(ReturnType<typeof startReceipt.begin> & { course: SubwayCourse; effects: SubwaySound }) | null>(null);
   useEffect(() => () => playing?.effects.dispose(), [playing]);
+  const sound = useGameMusic(SUBWAY_SOUND, SUBWAY_MUSIC);
   const confirmedRun = useRef<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   /** The outside view has played: the result may be shown. */
@@ -163,7 +166,7 @@ export function Subway({ user, onBack, demo = false, transact, onSummary, onPrev
     setStarting(true); setLoadError(""); setSyncError(""); setRevealed(false);
     confirmedRun.current = null;
     const course = scheduledCourse(state, attempt.expectedSlot);
-    // Unlock audio in the tap itself, before loading the renderer or waiting for the server.
+    // The recordings load while the renderer does and the server answers.
     const effects = createSubwaySound(course.route.underground);
     effects.activate();
     setPlaying({ attempt, retrying, course, effects });
@@ -199,7 +202,7 @@ export function Subway({ user, onBack, demo = false, transact, onSummary, onPrev
       </div>}
       {state && <TodayBoard state={state} me={user.username} name={name} />}
       {state && <RoutePreviews key={`${state.date}:${state.slot}:${state.nextSlotAt}`} state={state} />}
-      <section className="card setting-list" aria-label="도움말"><InfoRow label="게임 방법과 보상">
+      <section className="card setting-list" aria-label="도움말과 설정"><InfoRow label="게임 방법과 보상">
         <ol className="rule-list">
           <li>지상 3곳과 지하 3곳 중 이번 열차의 구간이 자동으로 정해져요. 구간을 미리 봐도 기회는 줄지 않아요.</li>
           <li>[출발하기]를 누르면 열차가 역을 향해 달려요. 운전실에서 제동 핸들만 조작해요.</li>
@@ -212,9 +215,11 @@ export function Subway({ user, onBack, demo = false, transact, onSummary, onPrev
         <h3>보상</h3>
         <RewardTable />
         <p className="rule-text">연습 모드는 없어요. {state && <>오늘은 한국 시간으로 {state.hours ? soloHoursText(state.hours) : "매시 정각"}에 새 열차가 와요. </>}열차마다 한 번씩 출발할 수 있고, 쓰지 않은 기회는 다음 열차가 오면 사라져요. 역·진입 속도·거리·경사는 열차마다 달라지고 같은 열차는 모두 같은 구간을 달려요. 이 게임은 점수 없이 골드만 받아요. <strong>중간에 나가면 그 운행은 미완료로 끝나고</strong> 골드를 받지 못해요. 다른 앱을 잠깐 봤다 오는 건 괜찮아요(멈춘 자리에서 다시 달려요). 늦게 출발했다면 출발할 때 안내된 다음 열차 시각에서 {graceMs / 60_000}분 안에 마치면 돼요. 밤 11시 50분부터 자정까지는 출발할 수 없어요.</p>
-      </InfoRow></section>
+      </InfoRow>
+        <SettingRow label="소리" value={sound.muted ? "꺼짐" : "켜짐"} onClick={sound.toggle} />
+      </section>
     </div>
-    {playing && <SubwayPlay key={playing.attempt.requestId} course={playing.course} effects={playing.effects}
+    {playing && <SubwayPlay key={playing.attempt.requestId} course={playing.course} effects={playing.effects} sound={sound}
       onReady={() => confirmStart(playing)}
       onStarted={receipt => {
         apply(receipt.state); confirmedRun.current = receipt.runId;
@@ -250,8 +255,8 @@ function distanceText(remaining: number): string {
 
 /** The full-screen run: the driver's view, the desk and the brake handle below.
  * Nothing leaves the device until the train stands; then the whole record is handed over. */
-function SubwayPlay({ course, effects, onReady, onStarted, onStartError, onStop, onFinish, onQuit }: {
-  effects: SubwaySound;
+function SubwayPlay({ course, effects, sound, onReady, onStarted, onStartError, onStop, onFinish, onQuit }: {
+  effects: SubwaySound; sound: GameSound;
   onReady: () => Promise<{ state: SubwayState; runId: string }>;
   onStarted: (receipt: { state: SubwayState; runId: string }) => void; onStartError: (message: string) => void;
   course: SubwayCourse; onStop: (result: SubwayResult, inputs: SubwayInput[]) => void; onFinish: () => void; onQuit: () => void;
@@ -268,7 +273,6 @@ function SubwayPlay({ course, effects, onReady, onStarted, onStartError, onStop,
   const [forced, setForced] = useState(false);
   const [resumed, setResumed] = useState(false);
   const [outcome, setOutcome] = useState<SubwayResult | null>(null);
-  const [muted, setMuted] = useState(effects.muted);
   const [confirming, setConfirming] = useState(false);
   const confirmingRef = useRef(confirming); confirmingRef.current = confirming;
 
@@ -347,7 +351,7 @@ function SubwayPlay({ course, effects, onReady, onStarted, onStartError, onStop,
     controller.current.pause(); setConfirming(true);
   }
   function stay() { setConfirming(false); setResumed(true); controller.current?.resume(); }
-  function toggleSound() { const next = !muted; effects.setMuted(next); setMuted(next); }
+  useEffect(() => { effects.setMuted(sound.muted); }, [effects, sound.muted]);
   /** A press on the handle. Pointer presses act at once; a keyboard or assistive click follows as a click.
    * A mouse press does not take the focus, so the space bar stays the emergency brake. */
   const press = (action: (at: number) => void) => ({
@@ -366,9 +370,9 @@ function SubwayPlay({ course, effects, onReady, onStarted, onStartError, onStop,
       </div>
       <span className="subway-clock"><small>남은 시간</small><span><b ref={time}>{(course.limitTicks * SUBWAY_TICK_MS / 1000).toFixed(1)}</b>초</span></span>
     </div>}
-    right={<button type="button" className="play-icon-button" aria-pressed={!muted} aria-label={muted ? "소리 켜기" : "소리 끄기"}
-      onMouseDown={event => event.preventDefault()} onClick={toggleSound}>
-      <SoundIcon muted={muted} />
+    right={<button type="button" className="play-icon-button" aria-pressed={!sound.muted} aria-label={sound.muted ? "소리 켜기" : "소리 끄기"}
+      onMouseDown={event => event.preventDefault()} onClick={sound.toggle}>
+      <SoundIcon muted={sound.muted} />
     </button>}
     stage={{ width: STAGE.width, height: STAGE.height, content: <>
       <canvas ref={canvas} width={STAGE.width} height={STAGE.height} role="img" className="subway-canvas"

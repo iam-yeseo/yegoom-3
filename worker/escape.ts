@@ -65,7 +65,7 @@ async function store(db: D1Database, player: Player, episode: Episode, input: In
       SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1
       ON CONFLICT (audience, owner, episode) DO UPDATE SET
         name = excluded.name, ms = excluded.ms, hints = excluded.hints, finished = excluded.finished
-      WHERE excluded.ms < escape_episode_bests.ms`).bind(audience, owner, run.name, score(run, now), run.hints, now, episode));
+      WHERE excluded.ms < escape_episode_bests.ms`).bind(audience, owner, run.name, score(run), run.hints, now, episode));
   }
   const [written] = await db.batch(statements);
   if (!written.meta.changes) {
@@ -73,6 +73,13 @@ async function store(db: D1Database, player: Player, episode: Episode, input: In
       throw new EscapeError(409, 'GAME_PAUSED', GAME_OFF_MESSAGE);
     throw changed();
   }
+}
+
+/** Only the player's screen knows how long it was open, but it cannot have been open longer than
+ * the time that has passed. A tab from before 2026-12-25 does not say, and is charged for all of it. */
+function playedSince(saved: number, active: unknown, now: number) {
+  const passed = Math.max(0, now - saved);
+  return typeof active === 'number' && active >= 0 ? Math.min(Math.round(active), passed) : passed;
 }
 
 function runnerName(player: Player, input: Input) {
@@ -95,13 +102,15 @@ function chosen(selected: string | null): Episode {
 type Answer = Pick<EscapeState, 'run' | 'now' | 'pages'> & Partial<EscapeState>;
 export async function playEscape(db: D1Database, player: Player, input: Input | null, now: number, selected: string | null): Promise<Answer> {
   const episode = chosen(selected);
-  const saved = await db.prepare('SELECT state FROM escape_episode_runs WHERE audience = ? AND owner = ? AND episode = ?')
-    .bind(player.audience, player.owner, episode).first<string>('state');
-  let run: EscapeRun | null = saved ? JSON.parse(saved) : null;
+  const saved = await db.prepare('SELECT state, updated_at FROM escape_episode_runs WHERE audience = ? AND owner = ? AND episode = ?')
+    .bind(player.audience, player.owner, episode).first<{ state: string; updated_at: number }>();
+  let run: EscapeRun | null = saved ? JSON.parse(saved.state) : null;
+  // Saves from before 2026-12-25 only knew when they began.
+  if (run) run.played ??= (run.finished ?? saved!.updated_at) - run.started;
   if (input) {
     if (input.id !== (run?.id ?? null) || input.revision !== (run?.revision ?? 0)) throw changed();
     if (input.type === 'start') {
-      run = { id: crypto.randomUUID(), revision: 1, started: now, finished: null, name: runnerName(player, input),
+      run = { id: crypto.randomUUID(), revision: 1, started: now, finished: null, played: 0, name: runnerName(player, input),
         hints: 0, seed: crypto.getRandomValues(new Uint32Array(1))[0]!, known: [], tips: {} };
     } else {
       if (!run || run.finished !== null) throw changed();
@@ -109,8 +118,9 @@ export async function playEscape(db: D1Database, player: Player, input: Input | 
       let reply: Line[] | undefined;
       ({ run, reply } = playCase(episode, before, input, now, (code, message) => { throw new EscapeError(code === 'WRONG' ? 422 : 400, code, message); }));
       if (run === before) return { run, now, reply, pages: earned(episode, run) };
+      run.played = before.played + playedSince(saved!.updated_at, input.active, now);
       // Nothing is saved, so a person who somehow gets here just presses again.
-      if (run.finished !== null && now - run.started < shortestClear(episode))
+      if (run.finished !== null && run.played < shortestClear(episode))
         throw new EscapeError(422, 'TOO_FAST', '기록을 확인하고 있어. 잠시 뒤에 다시 눌러 줘.');
     }
     await store(db, player, episode, input, run, now);

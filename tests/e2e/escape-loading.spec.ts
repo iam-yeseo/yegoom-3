@@ -23,7 +23,8 @@ test('the front page asks for one full cover and no rooms, and each later file i
   await page.waitForLoadState('networkidle');
   expect(files.filter(name => /cover/.test(name)).sort()).toEqual([...chapters.map(c => c.cover + '-thumb.webp?'), 'c1-cover.webp?'].sort());
   expect(files.filter(map)).toEqual([]);
-  expect(files.filter(name => name.endsWith('.mp3?')).length).toBeLessThanOrEqual(2);
+  // Its own two clicks and the music of the episode it opens on. The other sounds wait.
+  expect(files.filter(name => name.endsWith('.mp3?')).sort()).toEqual(['tap.mp3?', 'turn.mp3?', 'wake.mp3?']);
   expect(files.filter(name => /woff2/.test(name) && !/^tmoney-\w+-core\./.test(name))).toEqual([]);
 
   await sign(page, '느린손님');

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { EscapeAction, EscapeState } from '../../shared/escape';
 import type { Episode } from '../../shared/season';
+import { Clock } from './clock';
 import { ask, Refusal, type Answer } from './request';
 
 /** One episode's save on the server: reading it, acting on it, and what to say when either fails.
@@ -8,18 +9,19 @@ import { ask, Refusal, type Answer } from './request';
 export function useSave(episode: Episode, account: string | undefined, refused: () => void, onAccountChanged?: () => void) {
   const endpoint = (account === undefined ? '/api/escape/public' : '/api/escape/arcade') + '?episode=' + episode;
   const [state, setState] = useState<EscapeState | null>(null);
-  const [offset, setOffset] = useState(0);
+  const [clock] = useState(() => new Clock(`escape.clock.${account ?? 'guest'}.${episode}`));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(''), [issue, setIssue] = useState('');
   const latest = useRef<EscapeState | null>(null), queue = useRef(Promise.resolve()), here = useRef(true);
   const hooks = useRef({ refused, onAccountChanged });
   hooks.current = { refused, onAccountChanged };
 
-  const accept = useCallback((next: Answer) => {
+  const accept = useCallback((next: Answer, sent?: number) => {
+    clock.saved(next.run, sent);
     latest.current = { ...latest.current, ...next } as EscapeState;
     if (!here.current) return;
-    setState(latest.current); setOffset(next.now - Date.now());
-  }, []);
+    setState(latest.current);
+  }, [clock]);
   const fail = useCallback((e: unknown, message: string) => {
     if (!here.current) return;
     setError(e instanceof Refusal ? e.message : message);
@@ -40,10 +42,10 @@ export function useSave(episode: Episode, account: string | undefined, refused: 
   /** Requests leave one at a time, each carrying the revision the last one returned. */
   function send(action: EscapeAction): Promise<Answer | undefined> {
     const task = queue.current.then(async () => {
-      const run = latest.current?.run ?? null;
+      const run = latest.current?.run ?? null, active = Math.round(clock.time());
       try {
-        const answer = await ask(endpoint, account, { ...action, id: run?.id ?? null, revision: run?.revision ?? 0 });
-        accept(answer);
+        const answer = await ask(endpoint, account, { ...action, id: run?.id ?? null, revision: run?.revision ?? 0, active });
+        accept(answer, active);
         return answer;
       } catch (e) {
         if (!(e instanceof Refusal && [400, 422, 429].includes(e.status))) fail(e, '저장 여부를 확인할 수 없어요. 최신 기록을 불러와 주세요.');
@@ -60,6 +62,6 @@ export function useSave(episode: Episode, account: string | undefined, refused: 
     if (here.current) setBusy(false);
     return answer;
   }
-  return { state, offset, busy, error, issue, setIssue, load, send, wait };
+  return { state, clock, busy, error, issue, setIssue, load, send, wait };
 }
 export type Save = ReturnType<typeof useSave>;

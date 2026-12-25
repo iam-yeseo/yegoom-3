@@ -52,9 +52,9 @@ test('야추다이스 plays the together track and the cues for rolls, holds, sc
   await page.goto('/#/preview/games');
   await page.locator('.game-row', { hasText: '야추다이스' }).click();
   await expect(button(page, '게임 시작하기')).toBeVisible();
-  expect(await playback(page)).toEqual({ effects: [], tracks: [], running: 0 });
-  await button(page, '게임 시작하기').click();
+  // Opened by a tap on its row: the music needs no other.
   await expect.poll(() => playback(page)).toEqual({ effects: [], tracks: ['music'], running: 1 });
+  await button(page, '게임 시작하기').click();
   await roll(page).click();
   await page.locator('.yacht-die').first().click();
   await expect.poll(async () => (await playback(page)).effects).toEqual(['roll', 'hold']);

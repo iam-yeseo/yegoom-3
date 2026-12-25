@@ -10,6 +10,7 @@ import { arcadeTileText } from "../arcade/summary";
 import { soloClockLabel } from "../../shared/solo-hours";
 import type { ArcadeSummary, BingoSummary, CatchmindSummary, ToiletSummary, ClawSummary, FreeThrowSummary, GameState, KujiSummary, SantaSummary, SubwaySummary } from "../../shared/types";
 import { santaTileText, useSantaPhase } from "../santa/summary";
+import { PREDICTION_ART } from "../prediction-art";
 import { SUBWAY_ART } from "../subway/art";
 import { subwayTileText } from "../subway/summary";
 import { art, artSrc, honorific, type ArtKey } from "../components/UI";
@@ -69,6 +70,7 @@ function predictionRow(game: GameState, me: string, displayNameOf: DisplayNameLo
     path: `/game/${game.id}`,
     name: game.title,
     icon: icons[game.id],
+    image: PREDICTION_ART[game.id],
   };
   if (game.dayOff) return { ...row, chip: "rest", sub: "월요일에 다시 열려요", right: "" };
   if (!game.rules.enabled) return { ...row, chip: "off", sub: "오늘은 이 게임을 쉬어요", right: "" };

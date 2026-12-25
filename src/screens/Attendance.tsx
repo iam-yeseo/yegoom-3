@@ -3,6 +3,7 @@ import { ATTENDANCE_RULES, attendanceRewardLabel } from "../../shared/balance";
 import { useAttendance } from "../attendance";
 import { formatDate } from "../format";
 import { useLaunchGift, waitForAttendanceEffects } from "../launch-gift";
+import { BottomBar } from "../components/BottomBar";
 import { PageHero } from "../components/Page";
 import { Chevron, Gold, Toolbar } from "../components/UI";
 import { anim, coinFly, pop, sparkle, toast, useCountUp, useOnChange } from "../motion";
@@ -107,9 +108,7 @@ export function Attendance({ attendanceKey, gold, onBack }: {
           })}
         </ol>
         {claimed && !busy ? <p className="attendance-done">오늘 출석했어요. +{reward}G 받음</p>
-          : canClaim || busy ? <button className="primary-button claim-big" disabled={busy} onClick={e => void receive(e.currentTarget)}>
-            {busy ? "받는 중…" : error ? `다시 시도하고 ${reward}G 받기` : `오늘 출석하고 ${reward}G 받기`}
-          </button> : <p className="page-note">운영자는 출석에 참여하지 않아요.</p>}
+          : !canClaim && !busy && <p className="page-note">운영자는 출석에 참여하지 않아요.</p>}
       </section>
       <section className="card tab-card calendar" aria-busy={calendarLoading}>
         <div className="calendar-head">
@@ -134,5 +133,10 @@ export function Attendance({ attendanceKey, gold, onBack }: {
           </div>}
       </section>
     </div>
+    {(canClaim || busy) && <BottomBar label="출석">
+      <button className="primary-button" disabled={busy} onClick={e => void receive(e.currentTarget)}>
+        {busy ? "받는 중…" : error ? `다시 시도하고 ${reward}G 받기` : `오늘 출석하고 ${reward}G 받기`}
+      </button>
+    </BottomBar>}
   </div>;
 }

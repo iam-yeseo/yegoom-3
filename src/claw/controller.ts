@@ -11,7 +11,7 @@ import { createReplayBuilder } from "./replay";
 export type ClawMode = "idle" | "ready" | "descending" | "waiting" | "playing" | "result";
 export interface MachineView {
   mode: ClawMode; status: string; timer: number; x: number; dolls: number;
-  muted: boolean; now: number; flashing: boolean; insertion: number;
+  now: number; flashing: boolean; insertion: number;
   result: ClawResult | null; replayMessage: string;
   held: Direction[];
 }
@@ -19,7 +19,7 @@ type Client = ReturnType<typeof useClaw>;
 type Direction = "left" | "right";
 const initialStatus = `시작하면 ${CLAW_RULES.controlDurationMs / 1000}초 동안 집게를 움직일 수 있어요`;
 export const initialView = (): MachineView => ({ mode: "idle", status: initialStatus, timer: CLAW_RULES.controlDurationMs / 1000,
-  x: MACHINE.home, dolls: 0, muted: false, now: Date.now(), flashing: false, insertion: 0, result: null, replayMessage: "", held: [] });
+  x: MACHINE.home, dolls: 0, now: Date.now(), flashing: false, insertion: 0, result: null, replayMessage: "", held: [] });
 
 /** The original control timing and deterministic replay, with a disposable lifecycle. */
 export class ClawController {
@@ -50,6 +50,7 @@ export class ClawController {
   constructor(canvas: HTMLCanvasElement, private client: () => Client, private update: (view: MachineView) => void) {
     this.renderer = createRenderer(canvas, () => { this.dirty = true; this.wake(); });
     this.replayBuilder.warm();
+    this.sound.activate();
     const initial = client().pendingPlay?.board ?? client().state?.board;
     if (initial) this.setScene(initial);
     this.sync();
@@ -83,7 +84,7 @@ export class ClawController {
       : this.state?.isAdmin ? "운영자 테스트는 횟수 제한이 없어요. 점수와 골드 보상은 없어요."
       : this.state && this.state.coins < 1 ? "남은 횟수가 없어요. 위에서 횟수를 살 수 있어요." : this.status : this.status;
     const next: MachineView = { mode: this.mode, status, timer: this.mode === "ready" ? Math.max(0, Math.ceil((this.deadline - performance.now()) / 1000)) : CLAW_RULES.controlDurationMs / 1000,
-      x: this.scene.claw.x, dolls: this.scene.view.dolls.length + Number(Boolean(this.scene.view.held)), muted: this.sound.muted,
+      x: this.scene.claw.x, dolls: this.scene.view.dolls.length + Number(Boolean(this.scene.view.held)),
       now: this.now(), flashing: !reduced() && performance.now() < this.scene.prizeFlashUntil, insertion: this.insertion,
       result: this.result, replayMessage: this.replayMessage, held: [...this.held] };
     const previous = this.lastView;
@@ -91,7 +92,7 @@ export class ClawController {
     // position directly. Neither wall-clock time nor carriage motion requires a
     // React commit of the whole machine. Countdown state changes once a second.
     if (previous && previous.mode === next.mode && previous.status === next.status && previous.timer === next.timer
-      && previous.dolls === next.dolls && previous.muted === next.muted && previous.flashing === next.flashing
+      && previous.dolls === next.dolls && previous.flashing === next.flashing
       && previous.insertion === next.insertion && previous.result === next.result && previous.replayMessage === next.replayMessage
       && previous.held.length === next.held.length && previous.held.every((key, index) => key === next.held[index])) return;
     this.lastView = next;
@@ -109,25 +110,21 @@ export class ClawController {
     this.notify();
   }
   releaseAll() { this.release("left"); this.release("right"); }
-  toggleSound() {
-    this.sound.setMuted(!this.sound.muted);
-    if (!this.sound.muted) { this.sound.activate(); if (this.mode === "ready") this.sound.music(true); }
-    this.notify();
-  }
+  setMuted(value: boolean) { this.sound.setMuted(value); }
   primary() {
     const client = this.client();
     if (client.busy || client.pendingPurchase) return;
     if (this.mode === "descending" && this.descent) { this.descent.stop = true; this.sound.clack(); return; }
     if (this.mode === "ready") { this.startDescent(); return; }
     if (this.mode !== "idle") return;
-    if (client.pendingPlay) { this.sound.activate(); void this.submit(null, client.pendingPlay.board); return; }
+    if (client.pendingPlay) { void this.submit(null, client.pendingPlay.board); return; }
     if (!this.state || (!this.state.isAdmin && this.state.coins < 1) || this.state.nextPlayAt > this.now() || client.loading) return;
     this.forceStrong = Boolean(this.state.isAdmin && client.forceStrong);
     this.deadline = performance.now() + CLAW_RULES.controlDurationMs;
     this.lastTick = CLAW_RULES.controlDurationMs / 1000;
     this.replayMessage = "";
     this.insertion++;
-    this.sound.coin(); this.sound.music(true); this.sound.buzz(20);
+    this.sound.coin(); this.sound.buzz(20);
     this.setStatus(`${CLAW_RULES.controlDurationMs / 1000}초 안에 오른쪽으로 옮겨 친구를 골라요!`);
     this.setMode("ready");
   }

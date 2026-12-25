@@ -1,6 +1,6 @@
 // Game sound clips (docs/sound-sources.md) for the games'
-// Web Audio graphs. Each game keeps its own audio context and mute switch;
-// this only fetches, decodes and plays the files.
+// Web Audio graphs. The games share one audio context (context.ts) and keep
+// their own mute switch; this only fetches, decodes and plays the files.
 
 /** A recorded clip: where it is served and how loud it plays (the files are
  * peak-normalised, not loudness-matched). `loop` marks the seamless section of

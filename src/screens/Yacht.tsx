@@ -14,7 +14,7 @@ import { BottomBar } from "../components/BottomBar";
 import { InfoRow, PersonRow } from "../components/Page";
 import { SettingRow, SettingSheet } from "../components/SettingSheet";
 import { Avatar, Toolbar, honorific, useDisplayNameLookup, useNicknameLookup } from "../components/UI";
-import { confetti, reduced } from "../motion";
+import { confetti, reduced, useOnChange } from "../motion";
 import { previewSingleYacht } from "../yacht-single-preview";
 import { previewYacht } from "../yacht-preview";
 import { useYachtSound, type YachtPlay } from "../yacht-audio";
@@ -192,8 +192,7 @@ export function Yacht(props: YachtProps) {
     <InfoRow label="게임 방법과 점수"><Rules single={props.single} /></InfoRow>
     <SoundRow sound={sound} />
   </>;
-  return <section className="page" data-tone="lavender" onClickCapture={sound.activate}
-    onKeyDownCapture={event => { if (event.key !== "Tab" && !event.repeat) sound.activate(); }}>
+  return <section className="page" data-tone="lavender">
     <Toolbar title={props.single ? "야추다이스 싱글" : "야추다이스"} onBack={props.onBack} gold={props.user.gold} />
     <div className="page-body yacht-body">
       {error && <div className="card yacht-error" role="alert"><span>{error}</span><button type="button" className="small-button" onClick={refresh}>새로고침</button></div>}
@@ -301,9 +300,9 @@ function Board({ state, user, busy, act, now, closed, openLeaders, play, setting
   }
   const jackpot = yachtScore("yacht", dice) > 0;
   useEffect(() => { if (jackpot || over) confetti(tray.current); }, [jackpot, over]);
-  // Opening the screen on a finished game stays quiet: sound starts on a tap.
-  useEffect(() => { if (jackpot && !over) play("yacht"); }, [jackpot, over, play]);
-  useEffect(() => { if (over) play("end"); }, [over, play]);
+  // Only what happens while the board is open is heard, not a yacht or an ending it opens on.
+  useOnChange(jackpot, () => { if (jackpot && !over) play("yacht"); });
+  useOnChange(over, () => { if (over) play("end"); });
 
   /** The dice may be scrolled away while the card is read: bring them back for a roll. */
   function roll() {

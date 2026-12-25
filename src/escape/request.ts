@@ -1,4 +1,4 @@
-import type { EscapeState } from '../../shared/escape';
+import type { EscapeRequest, EscapeState } from '../../shared/escape';
 
 /** The server answered, and said no. */
 export class Refusal extends Error {
@@ -10,7 +10,7 @@ const ANSWER_MS = 12_000;
 /** Every answer carries the save. Only a read, and the action that ends a run, bring the whole state. */
 export type Answer = Pick<EscapeState, 'run' | 'now' | 'pages'> & Partial<EscapeState>;
 
-export async function ask(endpoint: string, account: string | undefined, data?: object): Promise<Answer> {
+export async function ask(endpoint: string, account: string | undefined, data?: EscapeRequest): Promise<Answer> {
   const cancel = new AbortController(), timer = setTimeout(() => cancel.abort(), ANSWER_MS);
   try {
     const response = await fetch(endpoint, {
