@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { previewGame } from "../src/sample";
-import { gameIdOf, gameTodos, soloStatus, togetherStatus } from "../src/home-status";
+import { gameIdOf, gameTodos, kujiOffer, soloStatus, togetherStatus } from "../src/home-status";
 import { gameRows } from "../src/screens/GameLists";
 import type { HomeData } from "../src/screens/Home";
 import type { QuizSummary } from "../shared/quiz";
@@ -87,6 +87,38 @@ describe("gameTodos", () => {
     const off = { bingo: { status: "filling", joined: false, turn: null, leader: other, topic: "과일" } };
     expect(todos(off).map(todo => todo.id)).toEqual(["bingo"]);
     expect(todos({ ...off, gamesOff: ["bingo"] })).toEqual([]);
+  });
+});
+
+describe("optional Kuji draws", () => {
+  const user = { gold: 300, gamesOff: [], serverTime: new Date(NOW).toISOString() };
+  const board = { boardId: 3, remaining: 12, nextPrice: 300 };
+  const active = { now: NOW, closed: false, canPurchase: true };
+
+  it("offers a new board on entry and keeps the optional draw out of 지금 할 일", () => {
+    for (const kuji of [board, { ...board, boardId: null, remaining: 100 }, { ...board, remaining: 0 }]) {
+      const offer = kujiOffer(user, kuji, active);
+      expect(offer.available).toBe(true);
+      const row = gameRows([], "me", data().catchmind, offer).find(item => item.path === "/play/kuji");
+      expect(row).toMatchObject({ chip: "draw", sub: kuji.remaining ? `${kuji.remaining}칸 남음` : "새 판 열기", right: "1장 300G" });
+      expect(todos({ ...user, kuji })).toEqual([]);
+    }
+  });
+
+  it("uses the next single ticket price and resets it at KST midnight", () => {
+    const higher = { ...board, nextPrice: 400 };
+    expect(kujiOffer(user, higher, active)).toMatchObject({ available: false, blocked: "골드 부족 · 400G 필요" });
+    expect(kujiOffer({ ...user, gold: 400 }, higher, active).available).toBe(true);
+    expect(kujiOffer(user, higher, { ...active, now: Date.parse("2026-12-25T00:00:00+09:00") }))
+      .toMatchObject({ available: true, nextPrice: 300 });
+  });
+
+  it("withholds the draw for pauses, closing time, operators and unconfirmed purchases", () => {
+    expect(kujiOffer({ ...user, gamesOff: ["kuji"] }, board, active).blocked).toBe("쉬는 중");
+    expect(kujiOffer(user, board, { ...active, closed: true }).blocked).toBe("자정 오픈");
+    expect(kujiOffer(user, board, { ...active, canPurchase: false }).available).toBe(false);
+    expect(kujiOffer(user, board, { ...active, pending: "kuji" }).blocked).toBe("구매 결과 확인");
+    expect(kujiOffer(user, board, { ...active, pending: "lotto" }).available).toBe(false);
   });
 });
 

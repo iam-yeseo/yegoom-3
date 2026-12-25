@@ -18,7 +18,7 @@ export function PlayTab({ data: home, go, mystery = false }: { data: HomeData; g
     if (takeSoloFirst()) solo.current?.scrollIntoView({ block: "start", behavior: "instant" });
   }, []);
   const status = new Map(together.map(tile => [tile.id, tile.status]));
-  const order = [...todos.map(todo => todo.id), ...together.filter(tile => canStart(tile.status)).map(tile => tile.id)];
+  const order = [...todos.map(todo => todo.id), ...together.filter(tile => tile.todo || canStart(tile.status)).map(tile => tile.id)];
   const ready = [...new Set(order)].flatMap(id => rows.filter(row => gameIdOf(row.path) === id));
   const waiting = rows.filter(row => !ready.includes(row));
   useListMotion(cards, ready.map(row => row.path).join());

@@ -5752,7 +5752,7 @@ describe('Worker and D1 integration', () => {
       const min = await login('min');
       const admin = await login('admin');
       const views = await Promise.all([bootstrap(min.cookie), bootstrap(admin.cookie), bootstrap(min.cookie)]);
-      for (const view of views) expect(view.kuji).toEqual({ boardId: null, remaining: 100 });
+      for (const view of views) expect(view.kuji).toEqual({ boardId: null, remaining: 100, nextPrice: 300 });
       expect(await db.prepare('SELECT COUNT(*) AS count FROM kuji_boards').first('count')).toBe(0);
       expect(await db.prepare('SELECT COUNT(*) AS count FROM kuji_claims').first('count')).toBe(0);
     });
@@ -5763,12 +5763,18 @@ describe('Worker and D1 integration', () => {
       await fund(5000);
       await fund(5000, 'siwon');
       const { kuji } = await getKuji(min.cookie);
-      expect((await bootstrap(min.cookie)).kuji).toEqual({ boardId: kuji.boardId, remaining: 100 });
+      expect((await bootstrap(min.cookie)).kuji).toEqual({ boardId: kuji.boardId, remaining: 100, nextPrice: 300 });
       await buyKuji(min.cookie, kuji.boardId, [0, 1]);
       await buyKuji(siwon.cookie, kuji.boardId, [2]);
       for (const cookie of [min.cookie, siwon.cookie]) {
-        expect((await bootstrap(cookie)).kuji).toEqual({ boardId: kuji.boardId, remaining: 97 });
+        expect((await bootstrap(cookie)).kuji).toEqual({ boardId: kuji.boardId, remaining: 97, nextPrice: 300 });
       }
+      // A player's fifth ticket changes their own next price, not the other player's.
+      await buyKuji(min.cookie, kuji.boardId, [3, 4]);
+      expect((await bootstrap(min.cookie)).kuji.nextPrice).toBe(300);
+      await buyKuji(min.cookie, kuji.boardId, [5]);
+      expect((await bootstrap(min.cookie)).kuji.nextPrice).toBe(400);
+      expect((await bootstrap(siwon.cookie)).kuji.nextPrice).toBe(300);
       expect(await db.prepare('SELECT COUNT(*) AS count FROM kuji_boards').first('count')).toBe(1);
     });
 
@@ -5777,18 +5783,18 @@ describe('Worker and D1 integration', () => {
       await fund(50000);
       const { kuji } = await getKuji(cookie);
       await buyKuji(cookie, kuji.boardId, Array.from({ length: 99 }, (_, index) => index));
-      expect((await bootstrap(cookie)).kuji).toEqual({ boardId: kuji.boardId, remaining: 1 });
+      expect((await bootstrap(cookie)).kuji).toEqual({ boardId: kuji.boardId, remaining: 1, nextPrice: 400 });
       const last = await buyKuji(cookie, kuji.boardId, [99]);
       expect(last.kuji.remaining).toBe(0);
       for (const view of await Promise.all([bootstrap(cookie), bootstrap(cookie)])) {
-        expect(view.kuji).toEqual({ boardId: kuji.boardId, remaining: 0 });
+        expect(view.kuji).toEqual({ boardId: kuji.boardId, remaining: 0, nextPrice: 400 });
       }
       expect(await db.prepare('SELECT COUNT(*) AS count FROM kuji_boards').first('count')).toBe(1);
       const next = await getKuji(cookie);
       expect(next.kuji.boardId).toBe(kuji.boardId + 1);
-      expect((await bootstrap(cookie)).kuji).toEqual({ boardId: next.kuji.boardId, remaining: 100 });
+      expect((await bootstrap(cookie)).kuji).toEqual({ boardId: next.kuji.boardId, remaining: 100, nextPrice: 400 });
       await buyKuji(cookie, next.kuji.boardId, [0]);
-      expect((await bootstrap(cookie)).kuji).toEqual({ boardId: next.kuji.boardId, remaining: 99 });
+      expect((await bootstrap(cookie)).kuji).toEqual({ boardId: next.kuji.boardId, remaining: 99, nextPrice: 400 });
     });
 
     it('reports D1 rows_read and reads only current claims even with 5000 historical claims', async () => {

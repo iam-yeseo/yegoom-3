@@ -121,8 +121,9 @@ async function oneTicketButton(page: Page) {
   const actions = bar.locator('.bottom-bar-actions');
   await expect(actions.getByRole('button')).toHaveCount(1);
   await expect(page.locator('.bottom-bar-actions')).toHaveCount(1);
-  await expect(actions.getByRole('button', { name: /^이용권으로 사기 · 1장 · 보유 \d+장$/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /^골드로 사기/ })).toHaveCount(0);
+  await expect(actions.getByRole('button')).toHaveAccessibleName('이용권 1장 쓰기');
+  await expect(actions.getByRole('button')).toHaveAccessibleDescription(/^이용권 보유 \d+장$/);
+  await expect(page.getByRole('button', { name: /^\d+G로 1장 사기$/ })).toHaveCount(0);
   const layout = await bar.evaluate(node => {
     const box = node.getBoundingClientRect(), button = node.querySelector('.bottom-bar-actions button')!, inner = button.getBoundingClientRect();
     return { position: getComputedStyle(node).position, bottom: box.bottom, left: box.left, right: box.right, viewportHeight: innerHeight, viewportWidth: innerWidth,
@@ -179,7 +180,7 @@ for (const width of [390, 560]) test(`home notice, one pinned pay button, folded
   for (const number of [6, 7, 8, 9, 10]) await page.getByRole('button', { name: `번호 ${number}`, exact: true }).click();
   await expect(page.locator('.balls button[aria-pressed="true"]')).toHaveCount(5);
   await oneTicketButton(page);
-  await expect(page.getByRole('button', { name: /^이용권으로 사기 · 1장/ })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '이용권 1장 쓰기', exact: true })).toBeEnabled();
   await capture(page, 'lotto-buttons', width, info);
   const lottoHistory = page.locator('.lotto-tickets');
   const day = (date: string) => lottoHistory.locator(`details.ticket-day[data-purchase-date="${date}"]`);

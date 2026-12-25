@@ -35,26 +35,64 @@ const monthDay = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date
 
 /** `again`: read once more after this many milliseconds even though no tick is due. */
 type Clocked = { market: MarketClock; serverTime: string; again?: number } | null;
-/** Read once now and again just after every 10-minute tick (only while the page
- * is visible); no fixed-interval polling. */
-function useTickPolling(load: () => Promise<Clocked>) {
+/** A manual retry, coming back to this tab, and the next tick all restart the
+ * same schedule. A slower, superseded read must never restore an older quote. */
+function useTickPolling(load: (current: () => boolean) => Promise<Clocked>) {
+  const [refreshing, setRefreshing] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const refresh = useCallback(() => setAttempt(value => value + 1), []);
   useEffect(() => {
-    let alive = true;
+    let generation = 0;
     let timer = 0;
+    let retryAfter = 30_000;
     const run = async () => {
       clearTimeout(timer);
-      if (!alive || document.visibilityState !== "visible") return;
-      const result = await load();
-      if (!alive || !result || (!result.market.nextTickAt && result.again === undefined)) return;
+      if (document.visibilityState !== "visible") return;
+      const id = ++generation;
+      const current = () => id === generation;
+      setRefreshing(true);
+      const result = await load(current);
+      if (!current()) return;
+      setRefreshing(false);
+      if (!result) {
+        timer = window.setTimeout(run, retryAfter);
+        retryAfter = Math.min(2 * retryAfter, 300_000);
+        return;
+      }
+      retryAfter = 30_000;
+      if (!result.market.nextTickAt && result.again === undefined) return;
       const serverNow = Date.parse(result.serverTime);
       const wait = result.market.nextTickAt ? Date.parse(result.market.nextTickAt) - serverNow + 5_000 : Infinity;
       timer = window.setTimeout(run, Math.min(Math.max(Math.min(wait, result.again ?? Infinity), 5_000), 6 * 3_600_000));
     };
-    const visible = () => { if (document.visibilityState === "visible") void run(); };
     void run();
-    document.addEventListener("visibilitychange", visible);
-    return () => { alive = false; clearTimeout(timer); document.removeEventListener("visibilitychange", visible); };
-  }, [load]);
+    document.addEventListener("visibilitychange", run);
+    window.addEventListener("online", run);
+    return () => {
+      generation++;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", run);
+      window.removeEventListener("online", run);
+    };
+  }, [load, attempt]);
+  return { refresh, refreshing };
+}
+
+/** Only a successful server read advances the timestamp, even on a retry. */
+function StaleQuote({ lastUpdate, canTrade = false }: { lastUpdate: string; canTrade?: boolean }) {
+  return <div className="stock-stale" role="alert">
+    <strong>시세를 새로 불러오지 못했어요</strong>
+    <b>마지막 갱신은 <time dateTime={lastUpdate}>{formatRecent(lastUpdate)}</time>이에요.</b>
+    <p>지금 보이는 가격은 이전 시세예요. {canTrade ? "최신 가격을 확인하면 다시 사고팔 수 있어요." : "시세를 다시 불러와 최신 정보를 확인해 주세요."}</p>
+  </div>;
+}
+
+function QuoteRetry({ refresh, refreshing }: { refresh: () => void; refreshing: boolean }) {
+  return <BottomBar label="시세 갱신">
+    <button className="primary-button" type="button" disabled={refreshing} onClick={refresh}>
+      {refreshing ? "시세를 불러오는 중…" : "시세 다시 불러오기"}
+    </button>
+  </BottomBar>;
 }
 
 function badge(stock: StockQuote) {
@@ -351,9 +389,10 @@ export function StockMarket({ client, orders, account, gold, onBack, go, onTrade
   const versionRef = useRef<string | undefined>(undefined);
   const shown = useRef<StockMarketView | null>(null);
   const announce = useNewsToasts();
-  const load = useCallback(async (): Promise<Clocked> => {
+  const load = useCallback(async (current: () => boolean): Promise<Clocked> => {
     try {
       const next = await client.market(versionRef.current);
+      if (!current()) return null;
       setError("");
       const again = (view: StockMarketView | null) => view && awaitingClosingArticle({ ...view, market: next.market }, next.serverTime) ? CLOSING_WAIT.every : undefined;
       if ("unchanged" in next) {
@@ -366,11 +405,11 @@ export function StockMarket({ client, orders, account, gold, onBack, go, onTrade
       setView(next);
       return { ...next, again: again(next) };
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "주식 시장을 불러오지 못했어요.");
+      if (current()) setError(failure instanceof Error && failure.message || "주식 시장을 불러오지 못했어요.");
       return null;
     }
   }, [client, announce]);
-  useTickPolling(load);
+  const polling = useTickPolling(load);
   // An order left unconfirmed on a stock's page is settled from here as well.
   const order = usePendingOrder(orders, account, client, (outcome) => {
     outcomeToast(outcome);
@@ -379,7 +418,7 @@ export function StockMarket({ client, orders, account, gold, onBack, go, onTrade
     if (outcome.status === "filled") onTraded?.(outcome.result);
     // Holdings and gold changed without a price move: read everything again.
     versionRef.current = undefined;
-    void load();
+    polling.refresh();
   });
   const pendingNotice = order.pending && <PendingOrderNotice order={order.pending} checking={order.checking} notice={order.notice} onRecheck={() => void order.recheck()} />;
   const [mode, setMode] = useStored("yegoom3:stock-list-mode", ["all", "mine"]);
@@ -392,7 +431,7 @@ export function StockMarket({ client, orders, account, gold, onBack, go, onTrade
         <div className="page-body">
           {pendingNotice}
           <p className="list-empty" role={error ? "alert" : "status"}>{error || "시장을 불러오는 중…"}</p>
-          {error && <button className="secondary-button" onClick={() => void load()}>다시 시도</button>}
+          {error && <button className="secondary-button" disabled={polling.refreshing} onClick={polling.refresh}>다시 시도</button>}
         </div>
       </div>
     );
@@ -406,7 +445,7 @@ export function StockMarket({ client, orders, account, gold, onBack, go, onTrade
     <div className="stock page" data-tone={market.open ? "mint" : "lavender"}>
       <Toolbar title="주식 시장" onBack={onBack} gold={view.gold} />
       <div className="page-body">
-        {error && <p className="form-message error" role="alert">{error}</p>}
+        {error && <StaleQuote lastUpdate={view.serverTime} canTrade={market.open && view.canTrade} />}
         {pendingNotice}
         <section className="card tab-card stock-mine" aria-label="보유 요약">
           <div className="stock-mine-value"><span>내 주식</span><p><strong>{won(value)}</strong><small>G</small></p></div>
@@ -416,10 +455,10 @@ export function StockMarket({ client, orders, account, gold, onBack, go, onTrade
             <div><dt>{tradedToday ? "오늘" : "지난 거래일"}</dt><dd className={upDown(dayChange)}>{totals.count ? `${signed(dayChange)}G` : "—"}</dd></div>
           </dl>
         </section>
-        <div className={`market-strip${market.open ? " open" : ""}`}>
+        {!error && <div className={`market-strip${market.open ? " open" : ""}`}>
           <strong>{market.open ? <><i aria-hidden="true" />장 열림 · {clockText(market.closesAt)}에 닫아요</> : `${closedLabel(market, view.serverTime)} · ${openingText(market, view.serverTime)}`}</strong>
           <span>{clockText(market.opensAt)}~{clockText(market.closesAt)}</span>
-        </div>
+        </div>}
         {(closing?.summary || closing?.weekly) && (
           <section className="card tab-card stock-closing" aria-label="시황">
             {closing.summary && <ClosingArticle label="오늘의 시황" item={closing.summary} comment={closing.comment?.body} />}
@@ -442,6 +481,7 @@ export function StockMarket({ client, orders, account, gold, onBack, go, onTrade
           {view.news.length ? view.news.slice(0, 3).map((item) => <NewsRow key={item.id} item={item} go={go} />) : <p className="list-empty">아직 뉴스가 없어요.</p>}
         </section>
       </div>
+      {error && <QuoteRetry {...polling} />}
     </div>
   );
 }
@@ -607,19 +647,23 @@ export function StockDetail({ client, orders, account, ticker, onBack, onTraded,
   const [side, setSide] = useState<"buy" | "sell" | null>(null);
   const [busy, setBusy] = useState(false);
   const announce = useNewsToasts();
-  const load = useCallback(async (): Promise<Clocked> => {
+  const load = useCallback(async (current: () => boolean): Promise<Clocked> => {
     try {
       const next = await client.detail(ticker);
+      if (!current()) return null;
       setDetail(next);
       announce(next.news);
       setError("");
       return next;
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "종목을 불러오지 못했어요.");
+      if (!current()) return null;
+      setError(failure instanceof Error && failure.message || "종목을 불러오지 못했어요.");
+      // Reopen the order explicitly after the player has seen the fresh price.
+      setSide(null);
       return null;
     }
   }, [client, ticker, announce]);
-  useTickPolling(load);
+  const polling = useTickPolling(load);
   // Every result of an order lands here, whether it answered at once or was
   // asked again later (after a lost response, another screen or a reload).
   const order = usePendingOrder(orders, account, client, (outcome) => {
@@ -633,7 +677,7 @@ export function StockDetail({ client, orders, account, ticker, onBack, onTraded,
       if (result.trade.ticker === ticker) return;
     }
     // Refused (the price moved, say) or filled on another stock: show what is true now.
-    void load();
+    polling.refresh();
   });
   const company = stockInfo(ticker);
   if (!company) return <div className="stock page"><Toolbar title="주식 시장" onBack={onBack} /><p className="list-empty" role="alert">없는 종목이에요.</p></div>;
@@ -645,7 +689,7 @@ export function StockDetail({ client, orders, account, ticker, onBack, onTraded,
         <div className="page-body">
           {pendingNotice}
           <p className="list-empty" role={error ? "alert" : "status"}>{error || "불러오는 중…"}</p>
-          {error && <button className="secondary-button" onClick={() => void load()}>다시 시도</button>}
+          {error && <button className="secondary-button" disabled={polling.refreshing} onClick={polling.refresh}>다시 시도</button>}
         </div>
       </div>
     );
@@ -665,6 +709,7 @@ export function StockDetail({ client, orders, account, ticker, onBack, onTraded,
             </div>
             <StockBadge stock={company} size="detail" gray />
           </div>
+          {error && <StaleQuote lastUpdate={detail.serverTime} />}
           {pendingNotice}
           {lost && (
             <section className="card tab-card holding" aria-label="잃은 주식">
@@ -677,17 +722,18 @@ export function StockDetail({ client, orders, account, ticker, onBack, onTraded,
           <CompanyIntro company={company} note={`상장가 ${won(company.listingPrice)}G`} />
           <CompanyNews ticker={ticker} news={detail.news} />
         </div>
-        <BottomBar label="주식 거래"><button type="button" className="primary-button" disabled>거래할 수 없어요</button></BottomBar>
+        {error ? <QuoteRetry {...polling} /> :
+          <BottomBar label="주식 거래"><button type="button" className="primary-button" disabled>거래할 수 없어요</button></BottomBar>}
       </div>
     );
   }
   const change = changeOf(stock);
   // No second order while the first one's result is unknown.
-  const awaiting = order.pending && !busy ? "이전 주문 결과를 먼저 확인해 주세요" : null;
+  const awaiting = busy ? "주문 중…" : order.pending ? "이전 주문 결과를 먼저 확인해 주세요" : null;
   const blocked = !detail.canTrade ? "운영자는 거래할 수 없어요"
     : awaiting ?? detail.tradeBlock ?? (!market.open ? closedLabel(market, detail.serverTime) : stock.halted ? "거래 정지 · 겨울 근무 중" : null);
   const submit = async (quantity: number) => {
-    if (busy || order.pending || !side) return;
+    if (error || blocked || !side) return;
     setBusy(true);
     // The order id and its whole input are saved before the request leaves. If
     // the answer is lost, the same order is asked again; a new id is only made
@@ -712,6 +758,7 @@ export function StockDetail({ client, orders, account, ticker, onBack, onTraded,
           </div>
           <StockBadge stock={company} size="detail" />
         </div>
+        {error && <StaleQuote lastUpdate={detail.serverTime} canTrade={!blocked} />}
         {pendingNotice}
         {stock.status === "warning" && <p className="stock-warning" role="note">관리종목이에요. 다음 종가도 {won(Math.ceil(company.listingPrice * STOCK_RULES.delistRatio))}G 아래면 상장폐지돼요.</p>}
         <ChartCard detail={detail} />
@@ -723,12 +770,12 @@ export function StockDetail({ client, orders, account, ticker, onBack, onTraded,
         <CompanyIntro company={company} note={`상장가 ${won(company.listingPrice)}G`} />
         <CompanyNews ticker={ticker} news={detail.news} />
       </div>
-      <BottomBar label="주식 거래" className="stock-bar">
+      {error ? <QuoteRetry {...polling} /> : <BottomBar label="주식 거래" className="stock-bar">
         {blocked ? <button type="button" className="primary-button" disabled>{blocked}</button> : <>
           <button type="button" className="secondary-button half" disabled={!stock.held} title={stock.held ? undefined : "보유한 주식이 없어요"} onClick={() => setSide("sell")}>팔기</button>
           <button type="button" className="primary-button" onClick={() => setSide("buy")}>사기</button>
         </>}
-      </BottomBar>
+      </BottomBar>}
       {side && <TradeSheet key={side} stock={stock} side={side} gold={detail.gold} busy={busy} blocked={busy ? null : blocked} onClose={() => setSide(null)} onTrade={(quantity) => void submit(quantity)} />}
     </div>
   );

@@ -193,8 +193,8 @@
   overflow: hidden;
   border-radius: 18px;
 }
-.home-icon img { width: 116%; height: 116%; max-width: none; object-fit: contain; }
-.home-icon img.picture { width: 104%; height: 104%; }
+/* 방탈출 is a square scene. Let the rounded tile clip its edges. */
+.home-icon > img.full-bleed { flex: none; width: 104%; height: 104%; max-width: none; }
 .home-expand {
   display: flex;
   align-items: center;
@@ -258,9 +258,10 @@
 /* Home: five in a line, names only, in the lighter weight and closer together. */
 .home-grid.five { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px 2px; margin: 9px -8px 1px; }
 .home-tile.plain { padding: 5px 0; }
-.home-tile.plain .home-icon { width: 52px; height: 52px; margin-bottom: 6px; border-radius: 16px; }
-/* A long name stays on its line and may reach a little past its fifth of the card. */
-.home-tile.plain strong { max-width: none; font-weight: 400; white-space: nowrap; }
+.home-tile.plain .home-icon { width: 52px; height: 52px; border-radius: 16px; }
+/* Keep the five columns when a player increases text spacing. */
+.home-tile.plain strong { width: 100%; font-weight: 400; text-wrap: balance; overflow-wrap: anywhere; }
+.home-tile.plain strong.single-word { word-break: normal; }
 
 /* 이번 주 랭킹 */
 /* The whole card under the title can be pressed. */
@@ -276,9 +277,14 @@
 .ranking-preview .bar i { display: block; height: 100%; border-radius: 3px; }
 
 @media (max-width: 359px) {
+  .home-grid.five { margin-inline: -12px; container-type: inline-size; }
   .todo-row, .todo-open { gap: 10px; }
   .todo-row .home-icon, .todo-row .avatar { width: 44px !important; height: 44px !important; }
   .todo-action { min-width: 78px; padding: 0 10px; }
   .home-tile.plain .home-icon { width: 46px; height: 46px; border-radius: 15px; }
   .home-tile.plain strong { letter-spacing: -.6px; }
+}
+/* A narrow desktop window can also lose 15px to its scrollbar. */
+@container (width < 279px) {
+  .home-tile.plain strong.single-word { letter-spacing: -1.2px; }
 }

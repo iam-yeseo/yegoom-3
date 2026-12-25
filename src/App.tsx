@@ -861,7 +861,7 @@ export default function App() {
         // Keep the card current even if the follow-up bootstrap is unavailable.
         // A saved receipt can refer to an older board, so never move backwards.
         kuji: balances.kuji && balances.kuji.boardId >= (current.kuji.boardId ?? 0)
-          ? { boardId: balances.kuji.boardId, remaining: balances.kuji.remaining } : current.kuji } : current);
+          ? { boardId: balances.kuji.boardId, remaining: balances.kuji.remaining, nextPrice: balances.kuji.nextPrice } : current.kuji } : current);
     });
     // A successful purchase remains successful if this follow-up read fails.
     // The receipt already carries current funds; refresh reports its own error.
@@ -1403,7 +1403,7 @@ export default function App() {
         if (data) markViewedLottoDraw(data.user.id, path, "lotto" in state ? state.lotto.todayDraw : null, state.serverTime);
         if (data && (state.gold !== data.user.gold || state.inventory.lottoTickets !== data.inventory.lottoTickets || state.inventory.speettoTickets !== data.inventory.speettoTickets
           || state.inventory.tagTickets !== data.inventory.tagTickets
-          || "kuji" in state && (state.kuji.boardId !== data.kuji.boardId || state.kuji.remaining !== data.kuji.remaining))) void refresh();
+          || "kuji" in state && (state.kuji.boardId !== data.kuji.boardId || state.kuji.remaining !== data.kuji.remaining || state.kuji.nextPrice !== data.kuji.nextPrice))) void refresh();
       }}
       onPreviewChange={(state, ledger, score, lottoNotice, tag) => {
         markViewedLottoDraw(adminDemo ? "preview-admin" : previewUser.id, path, "lotto" in state ? state.lotto.todayDraw : null, state.serverTime);

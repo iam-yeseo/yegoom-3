@@ -172,7 +172,7 @@ export interface ShopState { gold: number; inventory: Inventory; canPurchase: bo
 export type KujiGrade = typeof KUJI_RULES.grades[number]['grade'];
 export interface KujiCell { position: number; grade: KujiGrade | null; buyerId: string | null }
 /** Read-only card summary. No board yet: null/100; sold out awaiting creation: id/0. */
-export interface KujiSummary { boardId: number | null; remaining: number }
+export interface KujiSummary { boardId: number | null; remaining: number; nextPrice: number }
 /** One purchase on the board, newest first: who drew which grades. */
 export interface KujiDraw { id: string; userId: string; createdAt: string; cells: { position: number; grade: KujiGrade }[]; lastOne: boolean }
 export interface KujiState {

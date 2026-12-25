@@ -12,9 +12,10 @@ const savedOrder = (page: Page, userId: string) => page.evaluate(id => {
 }, userId);
 test.use({ serviceWorkers: 'block' });
 
-async function login(page: Page, username: string) {
+async function login(page: Page, username: string, advanceTicks = false) {
   await page.setExtraHTTPHeaders({ 'CF-Connecting-IP': '192.0.2.41' });
-  await page.clock.setFixedTime(new Date(TEST_NOW));
+  if (advanceTicks) await page.clock.install({ time: new Date(TEST_NOW) });
+  else await page.clock.setFixedTime(new Date(TEST_NOW));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   await page.getByLabel('아이디', { exact: true }).fill(username);
@@ -53,6 +54,53 @@ async function orderOne(page: Page) {
   await page.locator('dialog.trade-dialog').getByRole('button', { name: /G로 1주 사기$/ }).click();
 }
 
+test('a missed tick closes the trade sheet until a fresh quote and restarts the tick schedule', async ({ page }) => {
+  await login(page, 'yeseo', true);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await open(page, '/stock/YKHX');
+  const buy = page.getByRole('button', { name: '사기', exact: true });
+  const retry = page.getByRole('button', { name: '시세 다시 불러오기' });
+  await buy.click();
+  await expect(page.locator('dialog.trade-dialog')).toBeVisible();
+  await page.route('**/api/stock/YKHX', route => route.abort('connectionreset'));
+  await page.clock.fastForward(606_000);
+  await expect(page.locator('.stock-stale time')).toHaveText('오늘 09시 00분');
+  await expect(page.locator('.stock-hero')).toBeVisible();
+  await expect(page.locator('dialog.trade-dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^(사기|팔기)$/ })).toHaveCount(0);
+  await expect(retry).toBeInViewport();
+
+  await page.unroute('**/api/stock/YKHX');
+  await retry.click();
+  await expect(buy).toBeEnabled();
+  await expect(page.locator('dialog.trade-dialog')).toHaveCount(0);
+  await expect(page.locator('.stock-stale')).toHaveCount(0);
+
+  // A manual retry must not leave the next automatic refresh unscheduled.
+  await page.route('**/api/stock/YKHX', route => route.abort('connectionreset'));
+  await page.clock.fastForward(606_000);
+  await expect(retry).toBeEnabled();
+  await page.unroute('**/api/stock/YKHX');
+  await page.clock.fastForward(31_000);
+  await expect(buy).toBeEnabled();
+});
+
+test('the market marks old quotes, then recovers automatically even if prices are unchanged', async ({ page }) => {
+  await login(page, 'yeseo', true);
+  await open(page, '/stock');
+  await expect(page.locator('.market-strip')).toBeVisible();
+  const updates = /\/api\/stock\?since=/;
+  await page.route(updates, route => route.abort('connectionreset'));
+  await page.clock.fastForward(606_000);
+  await expect(page.locator('.stock-stale time')).toHaveText('오늘 09시 00분');
+  await expect(page.locator('.market-strip')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: '종목' })).toBeVisible();
+  await page.unroute(updates);
+  await page.clock.fastForward(31_000);
+  await expect(page.locator('.market-strip')).toBeVisible();
+  await expect(page.locator('.stock-stale')).toHaveCount(0);
+});
+
 test('an order whose answer was lost fills once: the screen asks again with the same order', async ({ page }) => {
   test.setTimeout(60_000);
   await login(page, 'yeseo');
@@ -71,12 +119,19 @@ test('an order whose answer was lost fills once: the screen asks again with the 
   expect(saved?.input).toEqual(trades.sent[0]);
   expect(saved?.input).toMatchObject({ ticker: 'MDRG', side: 'buy', quantity: 1, expectedUserId: 'e2e-yeseo' });
 
-  // The retry from the screen carries the same id and input, and shows the one trade.
+  // When the quote also goes stale, only the existing order can be rechecked.
+  await page.route('**/api/stock/MDRG', route => route.abort('connectionreset'));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator('.stock-stale')).toBeVisible();
+  await expect(notice(page).getByRole('button', { name: '주문 결과 다시 확인' })).toBeEnabled();
   trades.lose = false;
   await notice(page).getByRole('button', { name: '주문 결과 다시 확인' }).click();
   await expect(page.locator('.fx-toast').filter({ hasText: '민두래곤 1주를' })).toBeVisible();
   await expect(notice(page)).toHaveCount(0);
   await expect(page.locator('.holding')).toContainText(`${before.held + 1}주`);
+  await expect(page.getByRole('button', { name: '사기', exact: true })).toHaveCount(0);
+  await page.unroute('**/api/stock/MDRG');
+  await page.getByRole('button', { name: '시세 다시 불러오기' }).click();
   await expect(page.getByRole('button', { name: '사기', exact: true })).toBeEnabled();
   expect(trades.sent.length).toBeGreaterThanOrEqual(2);
   for (const sent of trades.sent) expect(sent).toEqual(trades.sent[0]);

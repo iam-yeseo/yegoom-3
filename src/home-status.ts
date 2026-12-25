@@ -1,9 +1,10 @@
-import { QUIZ_RULES, YACHT_RULES } from "../shared/balance";
+import { KUJI_RULES, QUIZ_RULES, YACHT_RULES } from "../shared/balance";
 import { chapters } from "../shared/season";
 import { soloClockLabel } from "../shared/solo-hours";
 import { quizAt, quizHours, quizTime } from "../shared/quiz";
 import { vaultClosingTime } from "../shared/vault";
-import type { GameState } from "../shared/types";
+import type { GameState, KujiSummary, ShopKind } from "../shared/types";
+import { kstDateOf } from "../shared/ranking-periods";
 import { formatTime } from "./format";
 import { honorific } from "./names";
 import type { santaPhase } from "../shared/balance";
@@ -47,9 +48,30 @@ function predictionStatus(game: GameState, me: string): string {
   return game.prediction === null ? "예측 가능" : "예측 완료";
 }
 
+export const kujiStock = (remaining: number) => remaining ? `${remaining}칸 남음` : "새 판 열기";
+export const previewKuji = (evening: boolean): KujiSummary =>
+  ({ boardId: null, remaining: evening ? 41 : 63, nextPrice: KUJI_RULES.basePrice });
+
+/** Opening Kuji creates a fresh board when the last ticket has gone. The
+ * price is per player and KST day, including purchases on previous boards.
+ * A draw is optional, so it never adds a row to 지금 할 일. */
+export function kujiOffer(data: Pick<HomeData, "gold" | "gamesOff" | "serverTime">, board: KujiSummary,
+  { now, closed, canPurchase, pending }: { now: number; closed: boolean; canPurchase: boolean; pending?: ShopKind }) {
+  const nextPrice = kstDateOf(data.serverTime) < kstDateOf(new Date(now).toISOString()) ? KUJI_RULES.basePrice : board.nextPrice;
+  const blocked = data.gamesOff.includes("kuji") ? PAUSED
+    : !canPurchase ? "관람만 가능"
+    : pending === "kuji" ? "구매 결과 확인"
+    : pending ? "다른 구매 확인 중"
+    : closed ? CLOSED
+    : data.gold < nextPrice ? `골드 부족 · ${nextPrice}G 필요`
+    : null;
+  return { ...board, nextPrice, available: blocked === null, blocked };
+}
+
 /** The line under a 같이 하기 game. */
 export function togetherStatus(id: string, data: HomeData, nameOf: NameOf, { evening, closed }: { evening: boolean; closed: boolean }): string {
   const text = openStatus(id, data, nameOf, evening);
+  if (id === "kuji" && closed && text !== PAUSED) return CLOSED;
   return closed && ["예측 가능", "도전 가능", "출제 가능", "시작 가능", "첫 판 열기"].includes(text) ? CLOSED : text;
 }
 function openStatus(id: string, data: HomeData, nameOf: NameOf, evening: boolean): string {
@@ -93,10 +115,7 @@ function openStatus(id: string, data: HomeData, nameOf: NameOf, evening: boolean
       if (!slots) return "2명부터";
       return status === "burst" ? "펑! 끝" : status === "void" ? "이번 판 무효" : turnOf(turn, me, nameOf);
     }
-    case "kuji": {
-      const left = data.kuji ? data.kuji.remaining : evening ? 41 : 63;
-      return left ? `${left}칸 남음` : "새 판 대기";
-    }
+    case "kuji": return kujiStock((data.kuji ?? previewKuji(evening)).remaining);
     default: return "";
   }
 }

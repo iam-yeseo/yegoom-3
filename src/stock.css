@@ -96,6 +96,9 @@ button.news-stock::after { content: ""; position: absolute; inset: -14px -4px -6
 .page-hero-text > .detail-change { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 24px; }
 .detail-change b { font-size: 14px; font-weight: 800; }
 .stock-warning { padding: 14px 16px; border-radius: 18px; background: #fff4cc; color: #7a5a00; font-size: 14px; font-weight: 700; line-height: 1.6; word-break: keep-all; }
+.stock-stale { display: grid; gap: 6px; padding: 17px 16px; border-radius: var(--radius-input); background: #ffe6df; color: var(--text); font-size: var(--fs-small); line-height: 19px; }
+.stock-stale strong { color: #b5432f; font-size: var(--fs-card-title); font-weight: 800; line-height: 22px; }
+.stock-stale b { font-weight: 800; }
 .chart-card svg { display: block; width: 100%; height: auto; overflow: visible; }
 .chart-axis { position: relative; height: 18px; margin-top: -4px; color: var(--muted); font-size: 13px; line-height: 18px; }
 .chart-axis span { position: absolute; white-space: nowrap; }

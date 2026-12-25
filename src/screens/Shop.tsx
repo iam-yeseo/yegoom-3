@@ -43,16 +43,19 @@ function ShopNotice({ kind, error }: { kind?: ShopKind; error?: string }) {
  * retries through the 이용권 button. */
 function PayButton({ price, tickets, quantity, available, busy, pending, gold, wait, onPay }: {
   price: number; tickets: number; quantity: number; available: boolean; busy: boolean; pending: ShopPayment | null; gold: number;
-  /** What is still missing before anything can be bought. The button says it
-   * and keeps the name of what it will do. */
+  /** What is still missing before anything can be bought. */
   wait?: string; onPay(payment: ShopPayment): void;
 }) {
   const useTicket = pending ? pending !== "gold" : tickets > 0;
-  if (useTicket) return <button className="primary-button" aria-label={`이용권으로 사기 · ${quantity}장 · ${pending && !busy ? "구매 다시 확인" : `보유 ${tickets}장`}`}
-    aria-description={wait} disabled={!available || !!wait} onClick={() => onPay(pending === "free" ? "free" : "ticket")}>
+  // The visible text names the action, including an in-flight or lost receipt.
+  // Keep the remaining balance or the original amount as extra context only.
+  if (useTicket) return <button className="primary-button"
+    aria-description={busy ? `이용권 ${quantity}장` : pending ? undefined : `이용권 보유 ${tickets}장`}
+    disabled={!available || !!wait} onClick={() => onPay(pending === "free" ? "free" : "ticket")}>
     {wait ?? (busy ? "구매 확인 중…" : pending ? `이용권 ${quantity}장 구매 다시 확인` : `이용권 ${quantity}장 쓰기`)}</button>;
-  return <button className="primary-button" aria-label={`골드로 사기 · ${price}G`}
-    aria-description={wait} disabled={!available || !!wait || !pending && gold < price} onClick={() => onPay("gold")}>
+  return <button className="primary-button"
+    aria-description={wait || busy || pending ? `결제 금액 ${won(price)}` : undefined}
+    disabled={!available || !!wait || !pending && gold < price} onClick={() => onPay("gold")}>
     {wait ?? (busy ? "구매 확인 중…" : pending ? "골드 구매 다시 확인" : `${won(price)}로 1장 사기`)}</button>;
 }
 /** Fetch once on entry; the provider keeps purchase state across navigation. */

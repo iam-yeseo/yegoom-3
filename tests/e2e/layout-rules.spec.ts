@@ -245,7 +245,7 @@ test('the longest nickname and a long tag show whole on the smallest phone', asy
   });
 });
 
-test('wider text spacing keeps the points and the rank of the room on show', async ({ browser }) => {
+test('wider text spacing keeps the score, rank and every game name inside their columns', async ({ browser }) => {
   for (const size of [SMALL, PHONE]) await at(browser, size, async page => {
     await open(page);
     // The text spacing that WCAG 1.4.12 asks a page to survive.
@@ -254,6 +254,14 @@ test('wider text spacing keeps the points and the rank of the room on show', asy
     await expect(room.locator('.home-points')).toContainText('점');
     await expect(room.getByText(/주간 \d+위/)).toBeVisible();
     expect(await cut(page, '.room .home-points, .room :is(p, span, button, a):not(:has(*))')).toEqual([]);
+    const names = page.locator('.home-grid.five strong');
+    await expect(names).toHaveCount(15);
+    expect(await names.evaluateAll(labels => labels.filter(label => {
+      const tile = label.parentElement!.getBoundingClientRect();
+      const text = document.createRange();
+      text.selectNodeContents(label);
+      return Array.from(text.getClientRects()).some(r => r.left < tile.left - 0.5 || r.right > tile.right + 0.5 || r.bottom > tile.bottom);
+    }).map(label => label.textContent))).toEqual([]);
     const { y, height } = await box(room), rank = await box(room.getByText(/주간 \d+위/));
     expect(rank.y + rank.height).toBeLessThanOrEqual(y + height);
   });
@@ -278,6 +286,66 @@ test('on a phone every yacht cell keeps its name and its whole rule clear of the
         // Letters come out a pixel wider on some devices, so two must be left.
         return room.height > 31 || parts.some(part => part.bottom > room.bottom + 1 || part.right > points.left - 2);
       }).map(cell => cell.getAttribute('aria-label'))), dice.join('')).toEqual([]);
+    }
+  });
+});
+
+test('ticket outcomes move together below the five numbers only when space runs out', async ({ browser }) => {
+  for (const size of [SMALL, [360, 780], PHONE] as const) await at(browser, size, async page => {
+    await open(page, '/shop/lotto');
+    await page.locator('summary.record-row').first().click();
+    const list = page.locator('.ticket-list').first();
+    const row = list.locator('.lotto-ticket').first();
+    const balls = row.locator('.ticket-balls i');
+    await expect(balls).toHaveCount(5);
+    await expect(row.locator('.ticket-result')).toHaveText('2등 · +3,000G');
+    const tray = await box(list), first = await box(balls.first()), last = await box(balls.last());
+    const result = await box(row.locator('.ticket-result'));
+    expect(first.y).toBeCloseTo(last.y, 0);
+    expect(tray.x + tray.width - result.x - result.width).toBeCloseTo(14, 0);
+    if (size[0] === 320) expect(result.y).toBeGreaterThan(first.y + first.height);
+    else {
+      expect(result.x).toBeGreaterThan(last.x + last.width);
+      expect(result.y).toBeLessThan(first.y + first.height);
+    }
+  });
+});
+
+test('game art is centred at 80%, except for the 104% 방탈출 grid tile', async ({ browser }) => {
+  const escapeArt = '.home-tile > .home-icon > img[src*="/escape/art/tile.webp"]';
+  for (const size of [SMALL, PHONE]) await at(browser, size, async page => {
+    for (const [path, selector] of [
+      ['', '.home-icon'], ['/games', '.game-row-icon, .waiting-icon, .home-icon'],
+      ['/shop', '.shop-icon'], ['/notifications', '.notification-icon'], ['/play/freethrow', '.set-lobby-art'],
+    ] as const) {
+      await open(page, path);
+      const icons = page.locator(`:is(${selector}) > img`);
+      await expect(icons.first()).toBeVisible();
+      if (path === '' || path === '/games') await expect(page.locator(escapeArt)).toHaveCount(1);
+      const mismatches = await icons.evaluateAll((images, escape) => images.filter(img => {
+        const art = img.getBoundingClientRect(), tile = img.parentElement!.getBoundingClientRect();
+        const scale = img.matches(escape) ? 1.04 : .8;
+        return Math.abs(art.width - tile.width * scale) > .1 || Math.abs(art.height - tile.height * scale) > .1
+          || Math.abs((art.left - tile.left) - (tile.right - art.right)) > 1
+          || Math.abs((art.top - tile.top) - (tile.bottom - art.bottom)) > 1
+          || getComputedStyle(img).objectFit !== 'contain';
+      }).map(img => img.getAttribute('src')), escapeArt);
+      expect(mismatches, path || '/').toEqual([]);
+    }
+  });
+});
+
+test('home and games grids leave exactly 8px from each icon to the game name', async ({ browser }) => {
+  for (const size of [SMALL, PHONE]) await at(browser, size, async page => {
+    for (const path of ['', '/games']) {
+      await open(page, path);
+      const tiles = page.locator('.home-grid .home-tile');
+      await expect(tiles.first()).toBeVisible();
+      const gaps = await tiles.evaluateAll(nodes => nodes.map(tile => {
+        const icon = tile.querySelector(':scope > .home-icon')!, name = tile.querySelector(':scope > strong')!;
+        return { name: name.textContent, gap: name.getBoundingClientRect().top - icon.getBoundingClientRect().bottom };
+      }));
+      for (const { name, gap } of gaps) expect(gap, `${path || '/'} ${name}`).toBe(8);
     }
   });
 });

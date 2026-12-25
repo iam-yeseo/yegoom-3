@@ -217,7 +217,7 @@ function AdminRow({ row, label = row.name, go, side, error, summary, children }:
   const panel = useId();
   const body = <>
     <span className="game-row-icon" style={{ background: row.image?.tint ?? art[row.icon].tint }}>
-      {row.art ?? <img className="character" src={row.image?.src ?? artSrc(row.icon)} alt=""
+      {row.art ?? <img className={row.image?.fullBleed ? "character full-bleed" : "character"} src={row.image?.src ?? artSrc(row.icon)} alt=""
         onError={event => { const fallback = artSrc(row.icon); if (!event.currentTarget.src.endsWith(fallback)) event.currentTarget.src = fallback; }} />}
     </span>
     <span className="game-row-text"><strong>{row.name}</strong><small>{row.sub}</small></span>

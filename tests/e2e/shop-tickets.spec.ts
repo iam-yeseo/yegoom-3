@@ -38,19 +38,20 @@ test('lotto 이용권 can be used again and again on the same screen, today\'s f
   await page.goto('/#/shop/lotto');
   // One payment button, pinned to the bottom of the screen: 이용권 while any is held.
   const actions = page.locator('body > .bottom-bar .bottom-bar-actions');
-  const goldButton = page.getByRole('button', { name: '골드로 사기 · 500G', exact: true });
-  await expect(actions.getByRole('button')).toHaveCount(1);
-  await expect(actions.getByRole('button')).toHaveAccessibleName(`이용권으로 사기 · 1장 · 보유 ${held}장`);
-  await expect(goldButton).toHaveCount(0);
+  const pay = actions.getByRole('button');
+  await expect(pay).toHaveCount(1);
+  await expect(pay).toHaveAccessibleName('번호 5개를 골라 주세요');
+  await expect(pay).toHaveAccessibleDescription(`이용권 보유 ${held}장`);
   await mkdir('docs/screenshots', { recursive: true });
   for (let used = 0; used < 3; used++) {
     await pick(page, [1 + used, 6, 7, 8, 9]);
     // Without leaving the screen, the button stays usable after every purchase.
-    const button = page.getByRole('button', { name: `이용권으로 사기 · 1장 · 보유 ${held - used}장`, exact: true });
-    await expect(button).toBeEnabled();
-    await button.click();
+    await expect(pay).toHaveAccessibleName('이용권 1장 쓰기');
+    await expect(pay).toHaveAccessibleDescription(`이용권 보유 ${held - used}장`);
+    await expect(pay).toBeEnabled();
+    await pay.click();
     await confirmPurchase(page);
-    await expect(page.getByRole('button', { name: `이용권으로 사기 · 1장 · 보유 ${held - used - 1}장`, exact: true })).toBeVisible();
+    await expect(pay).toHaveAccessibleDescription(`이용권 보유 ${held - used - 1}장`);
     if (used === 0) await page.screenshot({ path: 'docs/screenshots/shop-merged-tickets-lotto-390.png', fullPage: true });
   }
   const after = (await (await page.request.get('/api/bootstrap')).json()) as BootstrapResponse;
@@ -61,23 +62,44 @@ test('lotto 이용권 can be used again and again on the same screen, today\'s f
   // The owned tickets go next, still without gold; the gold button only takes
   // the 이용권 button's place once none is left.
   for (let left = held - 3; left > 0; left--) {
-    await expect(goldButton).toHaveCount(0);
     await pick(page, [10 + left, 6, 7, 8, 9]);
-    await page.getByRole('button', { name: `이용권으로 사기 · 1장 · 보유 ${left}장`, exact: true }).click();
+    await expect(pay).toHaveAccessibleName('이용권 1장 쓰기');
+    await expect(pay).toHaveAccessibleDescription(`이용권 보유 ${left}장`);
+    await pay.click();
     await confirmPurchase(page);
     await expect(page.locator('.balls button[aria-pressed="true"]')).toHaveCount(0);
   }
-  await expect(page.getByRole('button', { name: /^이용권으로 사기/ })).toHaveCount(0);
-  await expect(actions.getByRole('button')).toHaveCount(1);
+  await expect(pay).toHaveCount(1);
+  await expect(pay).toHaveAccessibleDescription('결제 금액 500G');
   await pick(page, [1, 2, 3, 4, 5]);
-  await expect(goldButton).toBeEnabled();
+  await expect(pay).toHaveAccessibleName('500G로 1장 사기');
+  await expect(pay).toBeEnabled();
   const spent = (await (await page.request.get('/api/bootstrap')).json()) as BootstrapResponse;
   expect(spent.inventory.lottoTickets).toBe(0);
   expect(spent.dailyFree.lotto).toBe(0);
   expect(spent.user.gold).toBe(before.user.gold);
-  await goldButton.click();
-  await confirmPurchase(page);
-  await expect(goldButton).toBeVisible();
+  // Lose a gold receipt after the server commits. The same visible button
+  // must announce its changing action and recover without a second charge.
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/shop/lotto', async route => {
+    expect((await route.fetch()).status()).toBe(200);
+    await gate;
+    await route.abort('failed');
+  }, { times: 1 });
+  try {
+    await pay.click();
+    await confirmPurchase(page);
+    await expect(pay).toHaveText('구매 확인 중…');
+    await expect(pay).toHaveAccessibleName('구매 확인 중…');
+    await expect(pay).toHaveAccessibleDescription('결제 금액 500G');
+    await expect(pay).toBeDisabled();
+  } finally { release(); }
+  await expect(pay).toHaveText('골드 구매 다시 확인');
+  await expect(pay).toHaveAccessibleName('골드 구매 다시 확인');
+  await expect(pay).toHaveAccessibleDescription('결제 금액 500G');
+  await pay.click();
+  await expect(pay).toHaveAccessibleName('번호 5개를 골라 주세요');
   const paid = (await (await page.request.get('/api/bootstrap')).json()) as BootstrapResponse;
   expect(paid.user.gold).toBe(before.user.gold - 500);
   expect(paid.inventory.lottoTickets).toBe(0);
@@ -90,7 +112,7 @@ test('bulk lotto keeps chosen numbers on the first line and can fill every line 
   await page.goto('/#/shop/lotto');
   const bar = page.getByRole('group', { name: '데일리 로또 구매' });
   await bar.getByRole('button', { name: '전부' }).click();
-  const pay = bar.getByRole('button', { name: `이용권으로 사기 · ${held}장` });
+  const pay = bar.getByRole('button', { name: `이용권 ${held}장 쓰기`, exact: true });
   await expect(pay).toBeEnabled();
   await expect(bar).toContainText('모두 자동');
   await pay.click();
@@ -110,7 +132,9 @@ test('bulk lotto keeps chosen numbers on the first line and can fill every line 
   const tickets = page.locator(purchases!.map(({ id }) => `.lotto-ticket[data-ticket-id="${id}"]`).join(', '));
   await expect(tickets).toHaveCount(held);
   await expect(tickets.first().locator('i')).toHaveText(['2', '3', '5', '7', '11']);
-  await expect(bar.getByRole('button', { name: /골드로 사기/ })).toBeDisabled();
+  const waiting = bar.getByRole('button', { name: '번호 5개를 골라 주세요', exact: true });
+  await expect(waiting).toBeDisabled();
+  await expect(waiting).toHaveAccessibleDescription('결제 금액 500G');
   const after: BootstrapResponse = await (await page.request.get('/api/bootstrap')).json();
   expect(after.user.gold).toBe(before.user.gold);
   expect(after.dailyFree.lotto + after.inventory.lottoTickets).toBe(0);
@@ -121,7 +145,7 @@ test('bulk speetto can be scratched on purchase or later with no additional paym
   const held = before.inventory.speettoTickets + before.dailyFree.speetto;
   await page.goto('/#/shop/speetto');
   const bar = page.getByRole('group', { name: '스피또 구매' });
-  const pay = bar.getByRole('button', { name: /^이용권으로 사기/ });
+  const pay = bar.getByRole('button', { name: /^이용권 \d+장 쓰기$/ });
   const confirm = page.getByRole('dialog', { name: '구매 확인' });
   const results = page.getByRole('dialog', { name: '스피또 결과' });
   const rows = page.locator('.speetto-ticket-row');
@@ -149,8 +173,9 @@ test('bulk speetto can be scratched on purchase or later with no additional paym
   await confirmPurchase(page);
   await expect(page.getByText('아직 확인하지 못한 구매가 있어요.', { exact: false })).toBeVisible();
   await page.reload();
-  await expect(pay).toHaveText(`이용권 ${held - 2}장 구매 다시 확인`);
-  await pay.click();
+  const retry = bar.getByRole('button', { name: `이용권 ${held - 2}장 구매 다시 확인`, exact: true });
+  await expect(retry).toHaveText(`이용권 ${held - 2}장 구매 다시 확인`);
+  await retry.click();
   await expect(results.locator('li')).toHaveCount(held - 2);
   expect(attempts).toHaveLength(2);
   expect(attempts[0]).toMatchObject({ quantity: held - 2, payment: 'ticket', reveal: true });
