@@ -399,8 +399,13 @@
     --ease-spring: linear(0, 0.157 4.3%, 0.522 10.3%, 0.82 16.5%, 1.004 23%, 1.083 28.7%, 1.094 33%, 1.071 38.3%, 1.004 50.6%, 0.988 58.5%, 0.994 71.4%, 1);
   }
 }
+/* As tall as the shell without the room it keeps for the home indicator: a short
+   screen must not scroll by that much on an iPhone. */
 .screen {
-  min-height: inherit;
+  min-height: calc(100dvh - env(safe-area-inset-bottom));
+}
+@media (min-width: 600px) {
+  .screen { min-height: calc(100dvh - 64px - env(safe-area-inset-bottom)); }
 }
 /* The shell already leaves room for the tab bar: a short tab must not scroll. */
 .with-tabs > .screen {

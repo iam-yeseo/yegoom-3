@@ -43,8 +43,9 @@ html:has(.eg) { overflow: hidden; scrollbar-gutter: auto; }
    along when an iPhone stretches the page past its end; everywhere else in the app they stand still. */
 @media (max-width: 599px), (orientation: landscape) and (max-height: 580px) {
   .eg-front { overflow: hidden; }
-  .eg-front .app-shell { height: 100%; min-height: 0; }
-  .eg-front .screen-body { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
+  /* The room for the home indicator is in the bar already, or at the end of the page without one. */
+  .eg-front .app-shell { height: 100%; min-height: 0; padding-bottom: 0; }
+  .eg-front .screen-body { flex: 1 1 0; min-height: 0; padding-bottom: calc(28px + env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior-y: contain; }
   .eg-front .screen-body > * { flex: none; }
   .eg-front .bottom-bar { position: relative; bottom: 0; }
   /* The page runs on behind the bar's round corners. */
@@ -70,7 +71,7 @@ html:has(.eg) { overflow: hidden; scrollbar-gutter: auto; }
   .eg-ticket { display: grid; grid-template-columns: 45% 1fr; }
   .eg-cover { aspect-ratio: auto; min-height: min(64dvh, 250px); max-height: none; }
   .eg-cover-info { align-self: center; }
-  .eg-front .bottom-bar { bottom: 0; padding-block: 10px 12px; border-radius: 24px 24px 0 0; }
+  .eg-front .bottom-bar { bottom: 0; padding-block: 10px max(12px, env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; }
   .eg-front .bottom-bar::after { content: none; }
 }
 

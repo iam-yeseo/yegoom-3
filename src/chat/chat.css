@@ -1,4 +1,11 @@
-/* 수다방: the room fills the screen and only the conversation scrolls. */
+/* 수다방: the room fills the screen and only the conversation scrolls. The page
+   itself is never longer than the screen: the shell keeps no room of its own for
+   the home indicator (the field does), and a banner above takes from the room. */
+.app-shell:has(.chat) { display: flex; flex-direction: column; height: 100dvh; padding-bottom: 0; }
+.app-shell:has(.chat) > .screen { flex: 1; min-height: 0; }
+@media (min-width: 600px) {
+  .app-shell:has(.chat) { height: calc(100dvh - 64px); }
+}
 .chat {
   --sky: #d6e7f4;
   position: relative;
@@ -6,12 +13,12 @@
   top: var(--chat-top, 0);
   display: flex;
   flex-direction: column;
-  height: var(--chat-height, 100dvh);
+  height: var(--chat-height, 100%);
   background: var(--sky);
 }
-@media (min-width: 600px) {
-  .chat { height: var(--chat-height, calc(100dvh - 64px)); }
-}
+/* A drag there would take the page along, not the conversation. */
+.chat .game-toolbar, .chat-input, .chat-write textarea { touch-action: pinch-zoom; }
+.chat-write textarea[data-long] { touch-action: pan-y pinch-zoom; overscroll-behavior: contain; }
 .chat .game-toolbar-slot { flex: none; height: calc(var(--bar-top) + 50px); }
 .chat .game-toolbar { position: absolute; }
 .chat-list {
@@ -146,9 +153,8 @@
 .chat-picked > span { display: flex; flex: 1; flex-direction: column; gap: 3px; color: var(--muted); font-size: 13px; line-height: 18px; }
 .chat-picked b { color: var(--text); font-size: 14px; }
 .chat.over-keyboard .chat-input { padding-bottom: 8px; }
-/* A drag there would push the page up again. A conversation shorter than the
-   room must take the drag itself, so it is always a little too long. */
-.chat.over-keyboard .game-toolbar { touch-action: none; }
+/* A conversation shorter than the room must take a drag itself, or the page is
+   pushed up again: it is always a little too long. */
 .chat.over-keyboard .chat-log { min-height: calc(100% + 1px); }
 
 .chat-overlay { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; color: var(--text); }

@@ -39,6 +39,45 @@ test.describe('without a server', () => {
     await expect(page.locator('.home')).toBeVisible();
   });
 
+  // The home indicator's room (34px) used to make the page longer than the screen, on iPhones only.
+  test('on a phone with a home indicator nothing but the conversation can be dragged', async ({ browser }) => {
+    // Low enough for the conversation to be longer than the room.
+    const context = await browser.newContext({ viewport: { width: 390, height: 620 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
+    const page = await context.newPage(), finger = await context.newCDPSession(page);
+    await finger.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 34 } });
+    await page.goto(`${ORIGIN}/#/preview/chat`);
+    await expect.poll(() => atEnd(page)).toBe(true);
+    const drag = async (from: number, by: number) => {
+      const at = (y: number) => [{ x: 195, y }];
+      await finger.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(from) });
+      for (let step = 1; step <= 8; step++) await finger.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(from + by * step / 8) });
+      await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    /** How far the page has been at most, and where the two ends of the room are now. */
+    const ends = () => page.evaluate(() => {
+      const place = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      return { moved: Number(document.documentElement.dataset.moved), bar: Math.round(place('.chat .game-toolbar').top), field: Math.round(place('.chat-input').bottom) };
+    });
+    await page.evaluate(() => {
+      const { dataset } = document.documentElement;
+      dataset.moved = '0';
+      addEventListener('scroll', () => { dataset.moved = String(Math.max(Number(dataset.moved), scrollY)); });
+    });
+    for (const [from, by] of [[30, 200], [576, -300], [564, 40], [400, -300]] as const) await drag(from, by);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBe(0);
+    expect(await ends()).toEqual({ moved: 0, bar: 0, field: 620 });
+    const list = page.locator('.chat-list'), before = await list.evaluate(node => node.scrollTop);
+    await drag(200, 200);
+    await expect.poll(() => list.evaluate(node => node.scrollTop)).toBeLessThan(before);
+    // A banner above takes from the conversation: the field stays where it is.
+    await context.setOffline(true);
+    const banner = page.locator('.connection-banner');
+    await expect(banner).toBeVisible();
+    const { height } = (await banner.boundingBox())!;
+    expect(await ends()).toEqual({ moved: 0, bar: Math.round(height), field: 620 });
+    await context.close();
+  });
+
   // An iPhone lays its keyboard over the page and pushes the page up: by scrolling
   // it, by moving the view over it, or while innerHeight leaves the keyboard out too.
   for (const pushed of ['scrolled', 'moved', 'scrolled with a smaller innerHeight'] as const) {
@@ -89,6 +128,9 @@ test.describe('without a server', () => {
         await expect.poll(seen).toEqual({ title, input: 508 });
       }
       await keyboard(0);
+      await expect.poll(seen).toEqual({ title, input: 844 });
+      // Some leave the view pushed up a little after the keyboard has gone.
+      await page.evaluate(() => { Object.assign(window.visualViewport!, { offsetTop: 24 }); window.visualViewport!.dispatchEvent(new Event('scroll')); });
       await expect.poll(seen).toEqual({ title, input: 844 });
       await context.close();
     });

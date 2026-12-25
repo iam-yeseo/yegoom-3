@@ -120,31 +120,32 @@ function useRoom(client: ChatClient, userId: string, onSignedOut: () => void) {
   return { room, error, outbox, clock, loadOlder, send, react, retry: () => poll.current() };
 }
 
-/** iPhones lay the keyboard over the page and push the page up under it. The
- * room then takes only the part still in view, so its title stays on top. */
+/** iPhones lay the keyboard over the page and push the page up under it, and some
+ * leave it pushed up once the keyboard has gone. The room takes the part in view,
+ * whichever that is, so its title and its field stay at the two ends of the screen. */
 function useKeyboard(screen: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
     const view = window.visualViewport, node = screen.current!;
     if (!view) return;
-    let open = false;
     const fit = () => {
       // innerHeight may leave the keyboard out as well; the page keeps its own height.
       const page = Math.max(window.innerHeight, document.documentElement.clientHeight);
-      const covered = view.scale < 1.01 && page - view.height > 80;
+      const zoomed = view.scale >= 1.01, covered = !zoomed && page - view.height > 80;
       // The room is all there is: nothing further down to stay pushed up for.
-      if ((covered || open) && view.pageTop > 0) window.scrollTo(0, 0);
-      open = covered;
+      if (!zoomed && view.pageTop > 0) window.scrollTo(0, 0);
       const start = node.parentElement!.getBoundingClientRect().top + window.scrollY, top = Math.max(0, view.pageTop - start);
+      const moved = covered || !zoomed && top >= 1;
       node.classList.toggle("over-keyboard", covered);
-      node.style.setProperty("--chat-top", covered ? `${top}px` : "");
-      node.style.setProperty("--chat-height", covered ? `${view.pageTop + view.height - start - top}px` : "");
+      node.style.setProperty("--chat-top", moved ? `${top}px` : "");
+      node.style.setProperty("--chat-height", moved ? `${view.pageTop + view.height - start - top}px` : "");
     };
-    fit();
+    // By then the screen left behind has given its place in the page back.
+    const first = requestAnimationFrame(fit);
     view.addEventListener("resize", fit);
     view.addEventListener("scroll", fit);
     // The page itself may be what was pushed up, which the view does not report.
     window.addEventListener("scroll", fit);
-    return () => { view.removeEventListener("resize", fit); view.removeEventListener("scroll", fit); window.removeEventListener("scroll", fit); };
+    return () => { cancelAnimationFrame(first); view.removeEventListener("resize", fit); view.removeEventListener("scroll", fit); window.removeEventListener("scroll", fit); };
   }, [screen]);
 }
 /** An iPhone pushes the page up unless the field it focuses is near the top of
@@ -438,6 +439,8 @@ export function Chat({ user, demo, onBack, onAccountChanged }: {
     if (!node) return;
     node.style.height = "auto";
     node.style.height = `${node.scrollHeight}px`;
+    // Only then does a drag on it scroll what has been written (chat.css).
+    node.toggleAttribute("data-long", node.scrollHeight > node.clientHeight);
   }, [draft, picked]);
   const text = chatText(draft), tooLong = chatLength(text) > CHAT_RULES.textMax;
   const post = (item: Pick<Outgoing, "text" | "image" | "width" | "height" | "replyTo">) => {
