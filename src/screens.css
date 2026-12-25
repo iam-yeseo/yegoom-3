@@ -236,9 +236,11 @@
   align-items: center;
   justify-content: center;
 }
-.game-row-icon img {
-  width: 64px;
-  height: 64px;
+/* Keep 10% clear on every side without shrinking the tile or its hit area. */
+:is(.home-icon, .game-row-icon, .waiting-icon, .shop-icon, .notification-icon, .history-icon, .set-lobby-art) > img {
+  width: 80%;
+  height: 80%;
+  object-fit: contain;
 }
 .game-row-text {
   flex: 1;
@@ -303,11 +305,6 @@
   align-items: center;
   justify-content: center;
 }
-.history-icon img {
-  width: 46px;
-  height: 46px;
-}
-.history-icon img:not(.character) { width: 32px; height: 32px; }
 .history-text {
   flex: 1;
   min-width: 0;

@@ -1,8 +1,7 @@
 /* The waiting screen of 자유투·컬링·승부차기·산타 (SetLobby in lobby.tsx). */
 .set-lobby-card { padding-block: 24px; }
 .set-lobby-head { display: flex; align-items: center; gap: 14px; }
-.set-lobby-art { flex: none; width: 112px; height: 112px; overflow: hidden; border-radius: 28px; background: var(--page-tone); }
-.set-lobby-art img { display: block; width: 100%; height: 100%; padding: 5px; object-fit: contain; }
+.set-lobby-art { display: flex; align-items: center; justify-content: center; flex: none; width: 112px; height: 112px; overflow: hidden; border-radius: 28px; background: var(--page-tone); }
 .set-lobby-text { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; word-break: keep-all; }
 .set-lobby-text h2 { font-size: 20px; font-weight: 800; line-height: 28px; letter-spacing: -.4px; }
 .set-lobby-text p { color: var(--muted); font-size: 14px; line-height: 21px; white-space: pre-line; }

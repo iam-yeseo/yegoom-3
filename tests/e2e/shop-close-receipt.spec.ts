@@ -84,8 +84,7 @@ test('a speetto bought at 23:49:59 is confirmed after midnight with its stored r
   const clock = await login(page, 'siwon');
   const purchases = await loseAnswers<SpeettoPurchaseInput>(page, clock, '/api/shop/speetto');
   await open(page, '/shop/speetto');
-  const pay = page.getByRole('button', { name: /^이용권으로 사기/ });
-  await pay.click();
+  await page.getByRole('button', { name: '이용권 1장 쓰기', exact: true }).click();
   await page.getByRole('dialog', { name: '구매 확인', exact: true }).getByRole('button', { name: '구매하기' }).click();
   await expect(page.getByText('아직 확인하지 못한 구매가 있어요.')).toBeVisible();
   await expect.poll(() => purchases.stored).toBe(1);
@@ -96,8 +95,9 @@ test('a speetto bought at 23:49:59 is confirmed after midnight with its stored r
   // 00:00:10 the next day: the retry returns the purchase stored yesterday.
   await clock.moveTo(NEXT_DAY);
   purchases.lose = false;
-  await expect(pay).toBeEnabled();
-  await pay.click();
+  const retry = page.getByRole('button', { name: '이용권 1장 구매 다시 확인', exact: true });
+  await expect(retry).toBeEnabled();
+  await retry.click();
   const result = page.getByRole('dialog', { name: '스피또 결과' });
   await expect(result).toBeVisible();
   await expect(result).toContainText(ticket.won ? '당첨!' : '아쉽지만 낙첨이에요');

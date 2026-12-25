@@ -203,7 +203,7 @@ test('preview launch gifts stay local and the new tickets can be spent at both w
       await expect(page.locator('.shop-item').filter({ hasText: '스피또' })).toContainText('보유 10장');
       await navigate(page, '/preview/shop/lotto');
       for (const number of [1, 2, 3, 4, 5]) await page.getByRole('button', { name: `번호 ${number}`, exact: true }).click();
-      await page.getByRole('button', { name: /^이용권으로 사기 · 1장/ }).click();
+      await page.getByRole('button', { name: '이용권 1장 쓰기', exact: true }).click();
       await confirmPurchase(page);
       await expect(page.locator('.bottom-bar-note')).toContainText('보유 9장');
       await navigate(page, '/preview');

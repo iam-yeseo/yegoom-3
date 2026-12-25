@@ -15,6 +15,7 @@ import { SUBWAY_ART } from "../subway/art";
 import { subwayTileText } from "../subway/summary";
 import { art, artSrc, honorific, type ArtKey } from "../components/UI";
 import { kstParts } from "../sample";
+import { kujiStock, previewKuji } from "../home-status";
 import { flip, useOnChange } from "../motion";
 import { chapters } from "../../shared/season";
 import { art as escapeArt } from "../escape/pictures";
@@ -26,6 +27,7 @@ type Go = (path: string) => void;
 const chips = {
   recruiting: ["모집 중", "#FFE6DF", "#B5432F"],
   solve: ["풀기 가능", "#FFE6DF", "#B5432F"],
+  draw: ["뽑기 가능", "#E3F6EE", "#256F55"],
   reveal: ["공개 대기", "#EEE8FC", "#7556C4"],
   entered: ["참여 완료", "#E3F6EE", "#256F55"],
   avail: ["예측 가능", "#E3F6EE", "#256F55"],
@@ -206,7 +208,7 @@ export function toiletRow(game: ToiletSummary, me: string, displayNameOf: Displa
   const turn = mine ? "내가 볼일 볼 차례 · " : game.turn ? `${who(game.turn)} 차례 · ` : "";
   return { ...row, chip: mine ? "turn" : "open", sub: `${game.label} 판 · ${turn}수위 ${game.pushes}/${game.slots}` };
 }
-export function gameRows(games: GameState[], me: string, catchmind: CatchmindSummary, kuji: KujiSummary | null, displayNameOf: DisplayNameLookup = (username, fallback) => fallback ?? username, bingo?: BingoSummary, toilet?: ToiletSummary, vault?: VaultSummary, gamesOff: readonly string[] = [], yacht?: YachtSummary, quiz?: QuizSummary): GameRow[] {
+export function gameRows(games: GameState[], me: string, catchmind: CatchmindSummary, kuji: (KujiSummary & { available?: boolean }) | null, displayNameOf: DisplayNameLookup = (username, fallback) => fallback ?? username, bingo?: BingoSummary, toilet?: ToiletSummary, vault?: VaultSummary, gamesOff: readonly string[] = [], yacht?: YachtSummary, quiz?: QuizSummary): GameRow[] {
   const rows: GameRow[] = [
     ...games.map((game) => predictionRow(game, me, displayNameOf)),
     catchmindRow(catchmind, me, displayNameOf),
@@ -219,9 +221,10 @@ export function gameRows(games: GameState[], me: string, catchmind: CatchmindSum
       path: "/play/kuji",
       name: "예굼쿠지",
       icon: "drop",
-      chip: kuji?.remaining === 0 ? "waiting" : "open",
-      sub: kuji !== null ? `남은 쿠지 ${kuji.remaining} / ${KUJI_RULES.size}` : isEvening() ? "41 / 100칸 남음" : "63 / 100칸 남음",
-      right: "",
+      chip: kuji?.available ? "draw" : kuji?.remaining === 0 ? "waiting" : "open",
+      sub: kuji?.available ? kujiStock(kuji.remaining)
+        : kuji ? `남은 쿠지 ${kuji.remaining} / ${KUJI_RULES.size}` : `${previewKuji(isEvening()).remaining} / ${KUJI_RULES.size}칸 남음`,
+      right: kuji?.available ? `1장 ${kuji.nextPrice}G` : "",
     },
   ];
   // A game the operator switched off says so, whatever state it stopped in.
