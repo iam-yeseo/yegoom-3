@@ -211,23 +211,23 @@ function useHold(onHold?: (bubble: HTMLElement) => void) {
   };
 }
 
-function Bubble({ entry, mine, tail, nameOf, src, now, onHold, onPhoto, onQuote, style }: {
-  entry: Entry; mine: boolean; tail?: boolean; nameOf: (id: string) => string; src: string; now: number;
+function Bubble({ entry, mine, tail, found, nameOf, src, now, onHold, onPhoto, onQuote, style }: {
+  entry: Entry; mine: boolean; tail?: boolean; found?: boolean; nameOf: (id: string) => string; src: string; now: number;
   onHold?: (bubble: HTMLElement) => void; onPhoto?: (bubble: HTMLElement) => void; onQuote?: () => void; style?: CSSProperties;
 }) {
-  const hold = useHold(onHold);
+  const props = { ...useHold(onHold), "data-found": found || undefined };
   const { photo, outgoing, replyTo } = entry;
   if (photo && photo.until > now) {
     const size = photoSize(photo);
     return <button type="button" className={`chat-bubble chat-photo${outgoing ? " sending" : ""}`} style={{ ...size, ...(outgoing ? { "--sent": outgoing.progress } as CSSProperties : {}), ...style }}
-      disabled={!!outgoing || !onPhoto} onClick={event => onPhoto?.(event.currentTarget)} {...hold}
+      disabled={!!outgoing || !onPhoto} onClick={event => onPhoto?.(event.currentTarget)} {...props}
       aria-label={outgoing ? "보내는 사진" : "사진 크게 보기"}>
       <img src={src} alt="" draggable={false} />
       {outgoing && !outgoing.failed && <span className="chat-progress">보내는 중 {Math.round(outgoing.progress * 100)}%</span>}
     </button>;
   }
-  if (photo) return <div className="chat-bubble chat-gone" style={style} {...hold}><Icon d={PICTURE} size={20} />{CHAT_RULES.photoDays}일이 지나 사라진 사진이에요</div>;
-  return <div className={`chat-bubble${mine ? " mine" : ""}${outgoing?.failed ? " failed" : ""}`} style={style} {...hold}>
+  if (photo) return <div className="chat-bubble chat-gone" style={style} {...props}><Icon d={PICTURE} size={20} />{CHAT_RULES.photoDays}일이 지나 사라진 사진이에요</div>;
+  return <div className={`chat-bubble${mine ? " mine" : ""}${outgoing?.failed ? " failed" : ""}`} style={style} {...props}>
     {tail && <svg className="chat-tail" width="12" height="15" viewBox="0 0 12 15" fill="currentColor" aria-hidden="true">
       <path d={mine ? "M0 1C2.5 2.6 6.5 3.2 11.1 2.3C11.6 2.2 11.9 2.7 11.7 3.1C9.8 8 5.5 12.5 0 14V1Z" : "M12 1C9.5 2.6 5.5 3.2 0.9 2.3C0.4 2.2 0.1 2.7 0.3 3.1C2.2 8 6.5 12.5 12 14V1Z"} />
     </svg>}
@@ -354,6 +354,13 @@ function Reaction({ kind, who, own, names, moving, landing, onPress }: {
     <img ref={picture} src={art(kind)} alt="" width="18" height="18" /><span ref={count}>{who}</span></button>;
 }
 
+function fitDraft(node: HTMLTextAreaElement) {
+  node.style.height = "auto";
+  node.style.height = `${node.scrollHeight}px`;
+  // Only then does a drag on it scroll what has been written (chat.css).
+  node.toggleAttribute("data-long", node.scrollHeight > node.clientHeight);
+}
+
 export function Chat({ user, demo, onBack, onAccountChanged }: {
   user: { id: string; username: string }; demo: boolean; onBack: () => void; onAccountChanged: () => void;
 }) {
@@ -387,7 +394,7 @@ export function Chat({ user, demo, onBack, onAccountChanged }: {
 
   // Stay at the newest message, or where the reader has scrolled to.
   const atEnd = useRef(true), fromEnd = useRef(0), first = useRef<number | undefined>(undefined);
-  const jumpingTo = useRef<number | null>(null);
+  const jumpingTo = useRef<number | "end" | null>(null);
   const stopJump = () => { jumpingTo.current = null; };
   const bubbleOf = (id: number) => list.current!.querySelector<HTMLElement>(`[data-id="${id}"] .chat-bubble`);
   // What was there at the last look, and whether anything has been yet: a room that opens does not dance.
@@ -398,7 +405,10 @@ export function Chat({ user, demo, onBack, onAccountChanged }: {
   }, []);
   useLayoutEffect(() => {
     const node = list.current!, top = room?.messages[0]?.id;
-    if (!atEnd.current && top !== first.current) {
+    if (jumpingTo.current === "end") {
+      atEnd.current = true;
+      stopJump();
+    } else if (!atEnd.current && top !== first.current) {
       // Prepending history interrupts a smooth scroll. Finish at its destination,
       // not at the intermediate position where the older page happened to arrive.
       const target = jumpingTo.current !== null && bubbleOf(jumpingTo.current);
@@ -443,28 +453,40 @@ export function Chat({ user, demo, onBack, onAccountChanged }: {
 
   const glide = (): ScrollBehavior => reduced() ? "auto" : "smooth";
   const toEnd = () => {
-    stopJump();
+    jumpingTo.current = "end";
     list.current!.scrollTo({ top: list.current!.scrollHeight, behavior: glide() });
   };
-  /** The message that was answered, shown where it was said. */
+  // Prepending messages can move the original into a different group and replace its DOM node.
+  const [found, setFound] = useState<{ id: number } | null>(null);
+  useEffect(() => {
+    if (!found) return;
+    const timer = setTimeout(() => setFound(null), 1600);
+    return () => clearTimeout(timer);
+  }, [found]);
   const find = (id: number) => {
     const bubble = bubbleOf(id);
     if (!bubble) return toast("더 위로 올리면 있는 말이에요.");
     jumpingTo.current = id;
     bubble.scrollIntoView({ block: "center", behavior: glide() });
-    bubble.toggleAttribute("data-found", true);
+    setFound({ id });
     pop(bubble, 1.05, { delay: 280, fill: "none" });
-    setTimeout(() => bubble.removeAttribute("data-found"), 1600);
   };
 
   useLayoutEffect(() => {
+    if (field.current) fitDraft(field.current);
+  }, [draft, picked]);
+  useLayoutEffect(() => {
     const node = field.current;
     if (!node) return;
-    node.style.height = "auto";
-    node.style.height = `${node.scrollHeight}px`;
-    // Only then does a drag on it scroll what has been written (chat.css).
-    node.toggleAttribute("data-long", node.scrollHeight > node.clientHeight);
-  }, [draft, picked]);
+    let width = node.clientWidth;
+    const watch = new ResizeObserver(() => {
+      if (node.clientWidth === width) return;
+      width = node.clientWidth;
+      fitDraft(node);
+    });
+    watch.observe(node);
+    return () => watch.disconnect();
+  }, [picked]);
   const text = chatText(draft), tooLong = chatLength(text) > CHAT_RULES.textMax;
   const post = (item: Pick<Outgoing, "text" | "image" | "width" | "height" | "replyTo">) => {
     const requestId = crypto.randomUUID();
@@ -539,7 +561,7 @@ export function Chat({ user, demo, onBack, onAccountChanged }: {
                 return <div key={entry.key} className="chat-line" data-key={entry.key} data-id={entry.id || undefined} data-waiting={entry.outgoing ? "" : undefined}>
                   {real && <span className="chat-pull" aria-hidden="true"><Icon d={REPLY} size={18} /></span>}
                   <div className="chat-row">
-                    <Bubble entry={entry} mine={group.mine} tail={index === 0} nameOf={nameOf} src={srcOf(entry)} now={now}
+                    <Bubble entry={entry} mine={group.mine} tail={index === 0} found={found?.id === entry.id} nameOf={nameOf} src={srcOf(entry)} now={now}
                       onHold={real ? node => openMenu(entry, group.mine, node) : undefined} onPhoto={bubble => setViewed({ entry, from: bubble.getBoundingClientRect() })}
                       onQuote={() => find(entry.replyTo!.id)} />
                     {real && last && <time className="chat-time" dateTime={new Date(entry.createdAt).toISOString()}>{clockOf(entry.createdAt)}</time>}

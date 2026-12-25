@@ -1,5 +1,5 @@
 import { readdirSync, statSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 
 test.use({ serviceWorkers: 'block', reducedMotion: 'reduce' });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -17,6 +17,8 @@ async function toggle(page: Page, name: '배경음악' | '효과음', on: boolea
 const cell = (page: Page, label: string) => page.locator('.yacht-cell').filter({ hasText: label });
 const confirm = (page: Page) => page.locator('.yacht-confirm .primary-button');
 const roll = (page: Page) => page.locator('.yacht-roll');
+// Keep the separate yacht fanfare out of checks for ordinary rolls.
+const ordinaryRolls = () => { let die = 0; Math.random = () => (die++ % 6) / 6; };
 // The roll and fanfare are only 50 ms apart. Decoders trim MP3 padding differently.
 // Identify the encoded buffers before decoding, then observe which ones actually start.
 const clips = readdirSync('public/yacht/audio').filter(file => file.endsWith('.mp3'));
@@ -24,17 +26,20 @@ const names = Object.fromEntries(clips.map(file => [statSync('public/yacht/audio
 type Playback = { effects: string[]; tracks: string[]; running: number };
 const playback = (page: Page) => page.evaluate(() =>
   (window as Window & { yachtAudio?: () => Playback }).yachtAudio!());
+const ready = (page: Page, name: string) => page.evaluate(name =>
+  (window as Window & { yachtDecoded?: Set<string> }).yachtDecoded!.has(name), name);
 
 test.beforeEach(async ({ page }) => {
   expect(Object.keys(names)).toHaveLength(clips.length);
   await page.addInitScript(names => {
     const decoded = new WeakMap<AudioBuffer, string>(), loops = new Set<AudioBufferSourceNode>();
+    const yachtDecoded = new Set<string>();
     const effects: string[] = [], tracks: string[] = [];
     const { decodeAudioData } = BaseAudioContext.prototype;
     BaseAudioContext.prototype.decodeAudioData = function (data, done, failed) {
       const name = names[data.byteLength];
       return decodeAudioData.call(this, data, buffer => {
-        if (name) decoded.set(buffer, name);
+        if (name) { decoded.set(buffer, name); yachtDecoded.add(name); }
         done?.(buffer);
       }, failed);
     };
@@ -49,7 +54,7 @@ test.beforeEach(async ({ page }) => {
       loops.add(this);
       this.addEventListener('ended', () => loops.delete(this));
     };
-    Object.assign(window, { yachtAudio: () => ({
+    Object.assign(window, { yachtDecoded, yachtAudio: () => ({
       effects, tracks, running: [...loops].filter(node => node.context.state === 'running').length,
     }) });
   }, names);
@@ -57,6 +62,7 @@ test.beforeEach(async ({ page }) => {
 
 test('야추다이스 plays the together track and the cues for rolls, holds, scores, turns and the end', async ({ page }) => {
   test.setTimeout(90_000);
+  await page.addInitScript(ordinaryRolls);
   await page.clock.install();
   await page.goto('/#/preview/games');
   await page.locator('.game-row', { hasText: '야추다이스' }).click();
@@ -93,8 +99,7 @@ test('야추다이스 plays the together track and the cues for rolls, holds, sc
 });
 
 test('야추다이스 싱글 rolls on start over its own track and remembers each switch', async ({ page }) => {
-  // Keep the separate yacht fanfare out of this check, even on the first roll after reloading.
-  await page.addInitScript(() => { let die = 0; Math.random = () => (die++ % 6) / 6; });
+  await page.addInitScript(ordinaryRolls);
   await page.goto('/#/preview/play/yacht-single');
   await toggle(page, '효과음', false);
   await page.reload();
@@ -135,6 +140,7 @@ test('야추다이스 still rolls and scores when all audio fails', async ({ pag
 test('a yacht on the first solo roll plays the fanfare once per start and restart', async ({ page }) => {
   await page.goto('/#/preview/play/yacht-single');
   await expect.poll(async () => (await playback(page)).tracks).toEqual(['single']);
+  await expect.poll(() => ready(page, 'roll')).toBe(true);
   await page.evaluate(() => { Math.random = () => .98; });
   await button(page, '게임 시작하기').click();
   await expect(page.locator('.yacht-tray h2')).toHaveText('야추!');
@@ -151,7 +157,38 @@ test('a yacht on the first solo roll plays the fanfare once per start and restar
   expect((await playback(page)).effects).toEqual(['roll', 'yacht', 'roll', 'yacht']);
 });
 
+test('a solo roll recovered after its yacht fanfare stays silent until the next roll', async ({ page }) => {
+  await page.route('**/yacht/audio/roll.mp3', route => route.abort(), { times: 1 });
+  const failed = page.waitForEvent('requestfailed', req => req.url().endsWith('/roll.mp3'));
+  await page.goto('/#/preview/play/yacht-single');
+  await failed;
+  await expect.poll(() => ready(page, 'yacht')).toBe(true);
+  let retry: Route | undefined;
+  await page.route('**/yacht/audio/roll.mp3', route => { retry = route; }, { times: 1 });
+  // Keep the retry within the 600 ms cutoff, even on a slow test runner.
+  await page.evaluate(() => {
+    Math.random = () => .98;
+    const now = performance.now();
+    performance.now = () => now;
+  });
+  await button(page, '게임 시작하기').click();
+  await expect(page.locator('.yacht-tray h2')).toHaveText('야추!');
+  await expect.poll(async () => (await playback(page)).effects).toEqual(['yacht']);
+  await expect.poll(() => !!retry).toBe(true);
+  await page.evaluate(() => {
+    const later = performance.now() + 250;
+    performance.now = () => later;
+  });
+  await page.evaluate(ordinaryRolls);
+  await retry!.fallback();
+  await expect.poll(() => ready(page, 'roll')).toBe(true);
+  expect((await playback(page)).effects).toEqual(['yacht']);
+  await roll(page).click();
+  await expect.poll(async () => (await playback(page)).effects).toEqual(['yacht', 'roll']);
+});
+
 test('a solo roll retries the roll clip and music after a failed preload', async ({ page }) => {
+  await page.addInitScript(ordinaryRolls);
   await page.route('**/yacht/audio/roll.mp3', route => route.abort(), { times: 1 });
   await page.route('**/yacht/audio/single.mp3', route => route.abort(), { times: 1 });
   const failed = ['roll', 'single'].map(name => page.waitForEvent('requestfailed', req => req.url().endsWith('/' + name + '.mp3')));
@@ -160,6 +197,7 @@ test('a solo roll retries the roll clip and music after a failed preload', async
   const recovered = page.waitForResponse(response => response.url().endsWith('/roll.mp3') && response.ok());
   await button(page, '게임 시작하기').click();
   await recovered;
+  await expect.poll(() => ready(page, 'roll')).toBe(true);
   await expect.poll(async () => (await playback(page)).tracks).toEqual(['single']);
   // A clip that took over 600 ms must not play late. The next roll plays from cache.
   const rolls = async () => (await playback(page)).effects.filter(cue => cue === 'roll').length;

@@ -33,10 +33,12 @@ function createSound(single: boolean) {
   const backing = ctx.createGain();
   backing.connect(out);
   let audible = false, musicEnabled = false;
+  let rollGeneration = 0;
   return {
     update(musicOn: boolean, effectsOn: boolean) {
       audible = effectsOn;
       if (effectsOn) bank.load(ctx, Object.keys(gains));
+      else rollGeneration++;
       musicEnabled = musicOn;
       if (musicOn) music.start(ctx, backing); else music.stop();
     },
@@ -44,11 +46,17 @@ function createSound(single: boolean) {
       if (!audio.audible) return;
       if (musicEnabled) music.start(ctx, backing);
       if (!audible) return;
+      if (name === "roll") rollGeneration++;
+      const roll = rollGeneration;
       bank.load(ctx, [name]);
       const at = performance.now();
       void bank.ready(name).then(buffer => {
         // A sound that arrives late belongs to a moment that has passed.
         if (!buffer || !audible || document.hidden || performance.now() - at > 600) return;
+        // The fanfare ends this roll. A retry that decodes afterwards can
+        // warm the cache for the next throw, but must not follow the result.
+        if ((name === "roll" || name === "yacht") && roll !== rollGeneration) return;
+        if (name === "yacht") rollGeneration++;
         bank.play(ctx, out, name, { at: delay, vary: name === "hold" || name === "roll" });
         if (!ducked.has(name)) return;
         const now = ctx.currentTime + delay;

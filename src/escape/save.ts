@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ending } from '../../shared/case';
 import type { EscapeAction, EscapeCommand, EscapeState } from '../../shared/escape';
 import type { Episode } from '../../shared/season';
 import { Clock } from './clock';
@@ -10,14 +11,16 @@ export function useSave(episode: Episode, account: string | undefined, refused: 
   const endpoint = (account === undefined ? '/api/escape/public' : '/api/escape/arcade') + '?episode=' + episode;
   const [state, setState] = useState<EscapeState | null>(null);
   const [clock] = useState(() => new Clock(`escape.clock.${account ?? 'guest'}.${episode}`));
+  const [submittedAt, setSubmittedAt] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(''), [issue, setIssue] = useState('');
   const latest = useRef<EscapeState | null>(null), queue = useRef(Promise.resolve()), here = useRef(true);
+  const interrupted = useRef<number | null>(null);
   const hooks = useRef({ refused, onAccountChanged });
   hooks.current = { refused, onAccountChanged };
 
-  const accept = useCallback((next: Answer) => {
-    clock.saved(next.run);
+  const accept = useCallback((next: Answer, resumedAt?: number) => {
+    clock.saved(next.run, { resumedAt });
     latest.current = { ...latest.current, ...next } as EscapeState;
     if (!here.current) return;
     setState(latest.current);
@@ -28,22 +31,43 @@ export function useSave(episode: Episode, account: string | undefined, refused: 
     // The app does not poll during a run, so a changed or ended login shows up here first.
     if (account && e instanceof Refusal && (e.status === 401 || e.code === 'ACCOUNT_CHANGED')) hooks.current.onAccountChanged?.();
   }, [account]);
-  const load = useCallback(async () => {
-    setError('');
-    try {
-      await queue.current;
-      const result = await ask(endpoint, account);
-      if (!here.current) return;
-      accept(result);
-      return latest.current!;
-    } catch (e) { fail(e, '연결을 확인하고 다시 불러와 주세요.'); }
+  // Reads share the write queue. A return to the game must follow the previous
+  // checkpoint and precede any input, even if only the time changed on another device.
+  const read = useCallback((resumedAt?: number) => {
+    const task = queue.current.then(async () => {
+      const run = latest.current?.run;
+      if (resumedAt !== undefined && (run?.finished !== null || interrupted.current !== null)) return;
+      try {
+        const result = await ask(endpoint, account);
+        if (!here.current && resumedAt === undefined) return;
+        if (resumedAt !== undefined && (result.run?.id !== run?.id || result.run?.finished !== null))
+          throw new Refusal('다른 화면에서 이 판을 끝냈거나 새로 시작했어요. 최신 기록을 불러와 주세요.', 409);
+        accept(result, resumedAt ?? interrupted.current ?? undefined);
+        interrupted.current = null;
+        if (here.current) {
+          // Only an explicit reload can dismiss an earlier failure and reset the room.
+          if (resumedAt === undefined) setError('');
+          return latest.current!;
+        }
+      } catch (e) {
+        // Keep the resume instant for a retry. No queued action may use a stale save.
+        if (resumedAt !== undefined) interrupted.current = resumedAt;
+        fail(e, '연결을 확인하고 다시 불러와 주세요.');
+      }
+    });
+    queue.current = task.then(() => {});
+    return task;
   }, [endpoint, account, accept, fail]);
+  const load = useCallback(() => read(), [read]);
   useEffect(() => { here.current = true; void load(); return () => { here.current = false; }; }, [load]);
 
   /** Requests leave one at a time, each carrying the revision the last one returned. */
-  const send = useCallback((action: EscapeCommand): Promise<Answer | undefined> => {
+  const send = useCallback((action: EscapeCommand, at = clock.mark()): Promise<Answer | undefined> => {
+    const attempt = latest.current?.run?.id;
     const task = queue.current.then(async () => {
-      const run = latest.current?.run ?? null, active = Math.round(clock.time());
+      const run = latest.current?.run ?? null;
+      if (interrupted.current !== null || attempt !== run?.id) return;
+      const active = Math.round(clock.time(at));
       if (action.type === 'clock' && (!run || run.finished !== null || !active)) return;
       try {
         const answer = await ask(endpoint, account, { ...action, id: run?.id ?? null, revision: run?.revision ?? 0,
@@ -60,14 +84,19 @@ export function useSave(episode: Episode, account: string | undefined, refused: 
     queue.current = task.then(() => {});
     return task;
   }, [clock, endpoint, account, accept, fail]);
-  const watch = useCallback(() => clock.watch(() => { void send({ type: 'clock' }); }), [clock, send]);
+  const watch = useCallback(() => clock.watch(
+    () => { void send({ type: 'clock' }); },
+    at => { void read(at); },
+  ), [clock, send, read]);
   /** The same, holding the screen until the answer is in. */
   async function wait(action: EscapeAction) {
     setBusy(true); setIssue('');
-    const answer = await send(action);
-    if (here.current) setBusy(false);
+    const at = clock.mark();
+    if (action.type === 'operate' && action.station === ending(episode)) setSubmittedAt(at);
+    const answer = await send(action, at);
+    if (here.current) { setBusy(false); setSubmittedAt(null); }
     return answer;
   }
-  return { state, clock, watch, busy, error, issue, setIssue, load, send, wait };
+  return { state, clock, watch, submittedAt, busy, error, issue, setIssue, load, send, wait };
 }
 export type Save = ReturnType<typeof useSave>;

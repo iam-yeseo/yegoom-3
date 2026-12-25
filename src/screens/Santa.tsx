@@ -254,7 +254,7 @@ function SantaPlay({ course, sound, onFinish, onQuit }: { course: SantaHouse[]; 
   const confirmingRef = useRef(confirming); confirmingRef.current = confirming;
 
   useEffect(() => {
-    const effects = createSantaSound();
+    const effects = createSantaSound(sound.muted);
     effectsRef.current = effects; effects.activate();
     let runtime: SantaController;
     try {

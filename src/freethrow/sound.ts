@@ -12,8 +12,8 @@ export const FREE_THROW_CLIPS: ClipSet = {
 // kept quiet so it stays under the effects (docs/sound-sources.md).
 export const FREE_THROW_MUSIC: SoundClip = { ...sfx("music", .18), music: true, loop: { start: .25, end: .25 + 20.005 } };
 
-export function createFreeThrowSound() {
-  const sound = createArcadeSound(FREE_THROW_SOUND, FREE_THROW_CLIPS), { play, vibrate } = sound;
+export function createFreeThrowSound(muted: boolean) {
+  const sound = createArcadeSound(muted, FREE_THROW_CLIPS), { play, vibrate } = sound;
   return {
     ...sound,
     grab() { play("grab", { vary: true }); },

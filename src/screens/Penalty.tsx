@@ -75,7 +75,7 @@ function PenaltyPlay({ mode, slot, onFinish, onQuit, sound }: ArcadePlayProps) {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const effects = createArcadeSound(PENALTY_SOUND, PENALTY_CLIPS);
+    const effects = createArcadeSound(sound.muted, PENALTY_CLIPS);
     effectsRef.current = effects; effects.activate();
     // An official set meets its slot's keepers; practice meets new ones every set of kicks.
     const keepersFor = () => penaltyKeepers(official ? slot : Math.floor(Math.random() * 0x7fffffff), tries);

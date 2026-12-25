@@ -244,7 +244,7 @@ function FreeThrowPlay({ playing, sound, onFinish, onQuit }: { playing: Playing;
   const streak = useRef(0);
 
   useEffect(() => {
-    const effects = createFreeThrowSound();
+    const effects = createFreeThrowSound(sound.muted);
     effectsRef.current = effects; effects.activate();
     let runtime: FreeThrowController;
     try {

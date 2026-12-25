@@ -107,3 +107,46 @@ test('resuming from an already open front page picks up another device’s clock
   expect(active).toBeGreaterThanOrEqual(1_000);
   expect(total).toBe(103_000 + active);
 });
+
+test('the clock holds the submitted score until the final response and ticks again on refusal', async ({ page }) => {
+  const run = { id: 'final', revision: 13, played: 96_000, started: 1, finished: null, name: '나',
+    seed: 1, known: [...'AFCDEGHIJKLM'], hints: 1, tips: {} };
+  const state = { run, now: 240_000, names: ['하린', '준호', '다온'], ranked: true,
+    progress: { 101: { active: true, best: null } }, pages: {}, best: null, top: [] };
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  let refused = false;
+  await page.route('**' + guestApi, async route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: state });
+    const action = route.request().postDataJSON();
+    if (!refused) {
+      refused = true;
+      return route.fulfill({ status: 422, json: { error: { message: '다시 해 주세요.' } } });
+    }
+    await pending;
+    return route.fulfill({ json: { ...state, pages: { N: [{ text: '도착!' }] },
+      run: { ...run, played: action.total, revision: 14, finished: state.now, known: [...run.known, 'N'] } } });
+  });
+  await page.goto('/escape/');
+  await button(page, '이어하기').tap();
+  const stairs = page.locator('.hs-mark[aria-label="지하 계단"]');
+  const submit = async () => {
+    await expect(stairs).toBeEnabled();
+    const sent = page.waitForRequest(r => r.method() === 'POST' && r.url().endsWith(guestApi) && r.postDataJSON().station === 'N');
+    await stairs.evaluate(e => (e as HTMLElement).click());
+    return score({ ...run, played: (await sent).postDataJSON().total });
+  };
+  const rejected = await submit();
+  await expect.poll(() => clock(page)).toBeGreaterThan(Math.floor(rejected / 1000));
+  const submitted = await submit();
+  const timer = page.locator('.eg-time');
+  try {
+    await expect(timer).toHaveText(formatClock(submitted));
+    await page.waitForTimeout(2_100);
+    await expect(timer).toHaveText(formatClock(submitted));
+  } finally { release(); }
+  await expect(talk(page)).toBeVisible();
+  await expect(timer).toHaveText(formatClock(submitted));
+  await read(page);
+  await expect(page.locator('.eg-final-time')).toContainText(formatTime(submitted));
+});

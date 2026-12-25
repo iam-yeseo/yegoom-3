@@ -90,7 +90,7 @@ function CurlingPlay({ mode, onFinish, onQuit, sound }: ArcadePlayProps) {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const effects = createArcadeSound(CURLING_SOUND, CURLING_CLIPS);
+    const effects = createArcadeSound(sound.muted, CURLING_CLIPS);
     effectsRef.current = effects; effects.activate();
     let runtime: CurlingController;
     try {

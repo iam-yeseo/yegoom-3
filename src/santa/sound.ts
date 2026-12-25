@@ -12,8 +12,8 @@ export const SANTA_CLIPS: ClipSet = {
 // kept quiet so it stays under the effects (docs/sound-sources.md).
 export const SANTA_MUSIC: SoundClip = { ...sfx("music", .2), music: true, loop: { start: .25, end: .25 + 27.421 } };
 
-export function createSantaSound() {
-  const sound = createArcadeSound(SANTA_SOUND, SANTA_CLIPS), { play, vibrate } = sound;
+export function createSantaSound(muted: boolean) {
+  const sound = createArcadeSound(muted, SANTA_CLIPS), { play, vibrate } = sound;
   return {
     ...sound,
     /** The sleigh sets off: bells, then Santa's laugh. */

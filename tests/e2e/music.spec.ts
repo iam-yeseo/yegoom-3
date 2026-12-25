@@ -76,6 +76,35 @@ test('the Santa recap keeps its music switch after the lobby disappears', async 
   await expect.poll(async () => (await tracks(page)).running).toBe(0);
 });
 
+test('Santa starts silently when the lobby mute switch cannot be saved', async ({ page }) => {
+  await page.addInitScript(() => {
+    const { setItem } = Storage.prototype;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'yegoom3:santa:muted') throw new DOMException('quota', 'QuotaExceededError');
+      setItem.call(this, key, value);
+    };
+    const files: string[] = [], fetch = window.fetch;
+    window.fetch = (...args: Parameters<typeof fetch>) => {
+      const clip = String(args[0]).match(/\/santa\/sfx\/(bells|hohoho)\.mp3$/);
+      if (clip) files.push(clip[1]);
+      return fetch(...args);
+    };
+    Object.assign(window, { departureSounds: files });
+  });
+  const sounds = () => page.evaluate(() => (window as Window & { departureSounds?: string[] }).departureSounds);
+  await page.goto('/#/preview/play/santa');
+  await page.getByRole('button', { name: '소리 켜짐' }).tap();
+  await expect(page.getByRole('button', { name: '소리 꺼짐' })).toBeVisible();
+  await page.getByRole('button', { name: /산타 출발/ }).tap();
+  await expect(page.getByRole('progressbar', { name: '배달한 집' }).locator('.is-now')).toHaveCount(1);
+  const unmute = page.getByRole('button', { name: '소리 켜기' });
+  await expect(unmute).toHaveAttribute('aria-pressed', 'false');
+  // No departure clip should even be requested until sound is enabled again.
+  expect(await sounds()).toEqual([]);
+  await unmute.tap();
+  await expect.poll(sounds).toEqual(expect.arrayContaining(['bells', 'hohoho']));
+});
+
 test('a failed canvas setup releases its audio share when leaving each game', async ({ page }) => {
   test.setTimeout(90_000);
   await page.addInitScript(() => {

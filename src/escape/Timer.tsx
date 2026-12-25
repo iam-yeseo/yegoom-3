@@ -3,12 +3,14 @@ import { formatClock, score, type EscapeRun } from '../../shared/escape';
 import type { Clock } from './clock';
 import { Icon } from './Icon';
 
-type Props = { run: EscapeRun; clock: Clock };
+type Props = { run: EscapeRun; clock: Clock; submittedAt?: number | null };
 
 // The room stays visible during the ending dialogue, after the record is final.
-export function Timer({ run, clock }: Props) {
+export function Timer({ run, clock, submittedAt }: Props) {
   return <time className="eg-time"><Icon name="time" size={24} />
-    {run.finished === null ? <RunningTime run={run} clock={clock} /> : formatClock(score(run))}
+    {run.finished !== null ? formatClock(score(run))
+      : submittedAt != null ? formatClock(score(run) + Math.round(clock.time(submittedAt)))
+      : <RunningTime run={run} clock={clock} />}
   </time>;
 }
 

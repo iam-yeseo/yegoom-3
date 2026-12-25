@@ -78,6 +78,34 @@ test.describe('without a server', () => {
     await context.close();
   });
 
+  test('rotating a phone lets a wrapped draft scroll without another keystroke', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
+    const page = await context.newPage(), finger = await context.newCDPSession(page);
+    await page.goto(`${ORIGIN}/#/preview/chat`);
+    await expect(page.locator('.chat-photo')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const draft = field(page);
+    await draft.fill('한글'.repeat(52));
+    await draft.blur();
+    const overflow = () => draft.evaluate(node => node.scrollHeight - node.clientHeight);
+    await expect.poll(overflow).toBe(0);
+    await expect(draft).toHaveCSS('touch-action', 'pinch-zoom');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(overflow).toBeGreaterThan(0);
+    await expect(draft).toHaveCSS('touch-action', /pan-y/);
+    await draft.evaluate(node => { node.scrollTop = 0; });
+    const box = (await draft.boundingBox())!;
+    const point = (dy: number) => [{ x: box.x + 40, y: box.y + box.height - 10 - dy }];
+    await finger.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(0) });
+    for (let step = 1; step <= 5; step++) await finger.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(step * 18) });
+    await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(() => draft.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect.poll(overflow).toBe(0);
+    await expect(draft).toHaveCSS('touch-action', 'pinch-zoom');
+    await context.close();
+  });
+
   // An iPhone lays its keyboard over the page and pushes the page up: by scrolling
   // it, by moving the view over it, or while innerHeight leaves the keyboard out too.
   for (const pushed of ['scrolled', 'moved', 'scrolled with a smaller innerHeight'] as const) {
@@ -347,8 +375,8 @@ test.describe('signed in', () => {
   }
   const line = (page: Page, text: string): Locator => bubble(page, text);
 
-  test('following a quote reaches the original even as earlier messages arrive', async ({ browser }) => {
-    const page = await enter(browser, 'min', '192.0.2.76');
+  async function openHistory(browser: Browser, ip: string) {
+    const page = await enter(browser, 'min', ip);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.setViewportSize({ width: 390, height: 420 });
     const now = Date.parse(NOW), userId = 'other';
@@ -356,6 +384,8 @@ test.describe('signed in', () => {
       id: i + 1, userId, createdAt: now - (80 - i) * 60_000, text: `메시지 ${i + 1}`, photo: null, reactions: [],
       replyTo: i === 79 ? { id: 41, userId, text: '메시지 41' } : null,
     }));
+    // The first visible message joins the preceding group when the older page arrives.
+    messages[39]!.createdAt = messages[40]!.createdAt;
     await page.route('**/api/chat**', route => {
       const query = new URL(route.request().url()).searchParams;
       const base = { serverNow: now, version: 80 };
@@ -367,11 +397,56 @@ test.describe('signed in', () => {
     await page.reload();
     await expect(page.locator('.chat-line')).toHaveCount(40);
     await expect.poll(() => atEnd(page)).toBe(true);
+    return page;
+  }
+
+  test('following a quote reaches and highlights the original even when earlier messages regroup it', async ({ browser }) => {
+    const page = await openHistory(browser, '192.0.2.76');
     await page.locator('.chat-quote').click();
+    const original = page.locator('.chat-group:has([data-id="40"]) [data-id="41"] .chat-bubble');
+    await expect(original).toHaveAttribute('data-found');
     await expect(page.locator('.chat-line')).toHaveCount(80);
-    await expect(page.locator('[data-id="41"] .chat-bubble')).toBeInViewport({ ratio: 1 });
+    await expect(original).toBeInViewport({ ratio: 1 });
+    await expect(original).not.toHaveAttribute('data-found');
     await page.context().close();
   });
+
+  for (const news of [false, true]) {
+    const name = news ? 'siwon의 새 메시지 보기' : '맨 아래로';
+    test(`${name} reaches the end when earlier messages arrive mid-scroll`, async ({ browser }) => {
+      const page = await openHistory(browser, news ? '192.0.2.78' : '192.0.2.77');
+      // Hold the fully received page in the browser until the first frame of the
+      // downward scroll. A round trip to the test runner can outlast the animation.
+      await page.locator('.chat-list').evaluate(node => new Promise<void>(ready => {
+        const read = window.fetch;
+        window.fetch = async (...args: Parameters<typeof fetch>) => {
+          const response = await read(...args);
+          if (!response.url.endsWith('/api/chat?before=41')) return response;
+          window.fetch = read;
+          await response.clone().arrayBuffer();
+          await new Promise<void>(release => {
+            node.addEventListener('scroll', () => release(), { once: true });
+            ready();
+          });
+          return response;
+        };
+        node.scrollTop = 250;
+      }));
+      if (news) {
+        const now = Date.parse(NOW);
+        await page.route('**/api/chat?since=80', route => route.fulfill({ json: {
+          serverNow: now, version: 81, people: [{ id: 'other', username: 'siwon', displayName: 'siwon' }],
+          messages: [{ id: 81, userId: 'other', createdAt: now, text: '새 소식', photo: null, reactions: [], replyTo: null }],
+        } }));
+        await page.evaluate(() => window.dispatchEvent(new Event('online')));
+      }
+      await button(page, name).click();
+      await expect(page.locator('.chat-line')).toHaveCount(news ? 81 : 80);
+      await expect.poll(() => atEnd(page)).toBe(true);
+      await expect(page.locator('.chat-down')).not.toHaveAttribute('data-on');
+      await page.context().close();
+    });
+  }
 
   test('what one says, answers and reacts reaches the other by itself', async ({ browser }) => {
     test.setTimeout(60_000);

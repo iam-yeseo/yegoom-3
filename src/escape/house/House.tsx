@@ -117,7 +117,7 @@ export function House<Panel extends string>({ g, stage, goal, menu, things, show
   const failure = <Failure save={save} onBack={onBack} recovered={({ run }) => {
     g.setFresh([]); g.quiet(); open(null);
     // An unanswered start may or may not have gone through: the front page knows by now.
-    if (!run || g.screen === 'intro') leave(); else if (run.finished !== null) g.setScreen('end');
+    if (!run || run.id !== known?.id || g.screen === 'intro') leave(); else if (run.finished !== null) g.setScreen('end');
   }} />;
   const hints = (label: string, station = 'next') => {
     const tips = known?.tips[station === 'next' ? 'next:' + stageOf(g.episode, known) : station]?.lines ?? [];
@@ -136,7 +136,7 @@ export function House<Panel extends string>({ g, stage, goal, menu, things, show
       {children}
       <header className="eg-bar">
         <button className="eg-tool eg-place" aria-label="설정 및 나가기" onClick={() => open('settings')}><Icon name="gear" size={28} /><span>{level.rooms.find(r => r.id === g.room)!.name}</span></button>
-        <Timer run={known} clock={clock} />
+        <Timer run={known} clock={clock} submittedAt={save.submittedAt} />
         <div className="eg-tools">
           <button className="eg-tool" onClick={() => open('hint')}><Icon name="hint" size={30} />힌트</button>
           <button className="eg-tool" onClick={() => open('bag')}><Icon name="bag" size={30} />가방</button>
