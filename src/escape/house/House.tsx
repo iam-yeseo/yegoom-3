@@ -108,7 +108,8 @@ export function House<Panel extends string>({ g, stage, goal, menu, things, show
   const { save, sounds, onBack, leave, again, ranking, choose, gameTitle } = stage, { state, clock, busy, error, issue } = save;
   const { panel, open, script, known, names, cast, has, level, play } = g;
   const [tab, setTab] = useState<'things' | 'notes' | 'plan'>('things');
-  useEffect(() => clock.watch(), [clock]);
+  const timing = g.screen === 'play' && state?.run?.finished === null;
+  useEffect(() => timing ? save.watch() : undefined, [timing, save.watch]);
   const sheet = panel && panel in sheets ? sheets[panel as Panel] : null;
   const drawn = script && (script.menu ? { ...script, choices: menu(script.menu) } : script);
   const mine = things.filter(t => known && holds(g.episode, known, t.id));

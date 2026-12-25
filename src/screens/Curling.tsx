@@ -109,11 +109,15 @@ function CurlingPlay({ mode, onFinish, onQuit, sound }: ArcadePlayProps) {
           if (official && inputs.current.length === tries) finishRef.current(inputs.current.slice(0, tries), left.filter(inHouse).length, sheetPoints(left));
         },
       }, tries);
-    } catch (failure) { setError(failure instanceof Error ? failure.message : "시트를 표시하지 못했어요."); return; }
+    } catch (failure) {
+      effects.dispose(); effectsRef.current = null;
+      setError(failure instanceof Error ? failure.message : "시트를 표시하지 못했어요.");
+      return;
+    }
     controller.current = runtime;
     const visibility = () => setVisible(!document.hidden);
     document.addEventListener("visibilitychange", visibility);
-    return () => { runtime.destroy(); effects.dispose(); controller.current = null; document.removeEventListener("visibilitychange", visibility); };
+    return () => { runtime.destroy(); effects.dispose(); effectsRef.current = null; controller.current = null; document.removeEventListener("visibilitychange", visibility); };
   }, [official]);
   const over = thrown >= tries;
   const throwable = visible && !confirming && !over;

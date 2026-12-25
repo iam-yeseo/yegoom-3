@@ -266,11 +266,15 @@ function FreeThrowPlay({ playing, sound, onFinish, onQuit }: { playing: Playing;
           if (!reduced()) anim(callout.current, [{ scale: ".7", opacity: 0 }, { scale: "1.06", opacity: 1, offset: .6 }, { scale: "1", opacity: 1 }], { dur: 320, ease: "spring" });
         },
       }, { slot, official, movingHoop });
-    } catch (failure) { setError(failure instanceof Error ? failure.message : "코트를 표시하지 못했어요."); return; }
+    } catch (failure) {
+      effects.dispose(); effectsRef.current = null;
+      setError(failure instanceof Error ? failure.message : "코트를 표시하지 못했어요.");
+      return;
+    }
     controller.current = runtime;
     const visibility = () => setVisible(!document.hidden);
     document.addEventListener("visibilitychange", visibility);
-    return () => { runtime.destroy(); effects.dispose(); controller.current = null; document.removeEventListener("visibilitychange", visibility); };
+    return () => { runtime.destroy(); effects.dispose(); effectsRef.current = null; controller.current = null; document.removeEventListener("visibilitychange", visibility); };
   }, [official, slot, movingHoop]);
   // The clock: it runs on from the first ball whatever else happens on screen.
   useEffect(() => {

@@ -63,18 +63,12 @@ export function fly(src: string, from: DOMRect, to: DOMRect) {
 /** How far a line is pulled before letting go answers it. */
 const ANSWER_AT = 52;
 /** Pulling a line to the left answers it, as in KakaoTalk. Up and down still scrolls (touch-action). */
-export function useSwipe(answer?: () => void) {
-  const drag = useRef<{ x: number; y: number; pulling: boolean } | null>(null);
-  if (!answer) return {};
-  const pulled = (line: HTMLElement, by: number) => {
-    const armed = by >= ANSWER_AT;
-    if (armed && !("armed" in line.dataset)) buzz();
-    line.toggleAttribute("data-armed", armed);
-    // Past the point it takes more and more to go further.
-    line.style.setProperty("--pulled", `${-(armed ? ANSWER_AT + (by - ANSWER_AT) * .25 : by)}px`);
-    line.style.setProperty("--pull", String(Math.min(1, by / ANSWER_AT)));
-  };
-  const release = (line: HTMLElement) => {
+export function useSwipe(answer: (id: number) => void) {
+  // One gesture for the whole room. The second finger can land on a different line.
+  const drag = useRef<{ line: HTMLElement; finger: number; x: number; y: number; pulling: boolean; armed: boolean } | null>(null);
+  const release = () => {
+    if (!drag.current) return;
+    const { line } = drag.current;
     drag.current = null;
     line.removeAttribute("data-pulling");
     line.removeAttribute("data-armed");
@@ -82,26 +76,37 @@ export function useSwipe(answer?: () => void) {
     line.style.removeProperty("--pull");
   };
   return {
-    onTouchStart: ({ touches }: TouchEvent<HTMLElement>) => { drag.current = touches.length === 1 ? { x: touches[0]!.clientX, y: touches[0]!.clientY, pulling: false } : null; },
-    onTouchMove: ({ touches, currentTarget: line }: TouchEvent<HTMLElement>) => {
+    release,
+    onTouchStart: ({ target, touches }: TouchEvent<HTMLElement>) => {
+      release();
+      if (touches.length !== 1 || !(target instanceof Element)) return;
+      const line = target.closest<HTMLElement>(".chat-line[data-id]"), finger = touches[0]!;
+      if (line) drag.current = { line, finger: finger.identifier, x: finger.clientX, y: finger.clientY, pulling: false, armed: false };
+    },
+    onTouchMove: ({ touches }: TouchEvent<HTMLElement>) => {
       const start = drag.current;
       if (!start) return;
-      if (touches.length > 1) return release(line);
-      const x = start.x - touches[0]!.clientX, y = Math.abs(touches[0]!.clientY - start.y);
+      if (touches.length !== 1 || touches[0]!.identifier !== start.finger) return release();
+      const { line } = start, x = start.x - touches[0]!.clientX, y = Math.abs(touches[0]!.clientY - start.y);
       if (!start.pulling) {
         if (Math.max(Math.abs(x), y) < 10) return;
-        if (x < y * 1.5) { drag.current = null; return; }
+        if (x < y * 1.5) return release();
         start.pulling = true;
-        start.x -= 10;
         line.toggleAttribute("data-pulling", true);
       }
-      pulled(line, Math.max(0, start.x - touches[0]!.clientX));
+      const by = Math.max(0, x - 10), armed = by >= ANSWER_AT;
+      if (armed && !start.armed) buzz();
+      start.armed = armed;
+      line.toggleAttribute("data-armed", armed);
+      // Past the point it takes more and more to go further.
+      line.style.setProperty("--pulled", `${-(armed ? ANSWER_AT + (by - ANSWER_AT) * .25 : by)}px`);
+      line.style.setProperty("--pull", String(Math.min(1, by / ANSWER_AT)));
     },
-    onTouchEnd: ({ currentTarget: line }: TouchEvent<HTMLElement>) => {
-      const go = "armed" in line.dataset;
-      release(line);
-      if (go) answer();
+    onTouchEnd: ({ touches, changedTouches }: TouchEvent<HTMLElement>) => {
+      const start = drag.current;
+      release();
+      if (start?.armed && !touches.length && changedTouches[0]?.identifier === start.finger) answer(Number(start.line.dataset.id));
     },
-    onTouchCancel: ({ currentTarget: line }: TouchEvent<HTMLElement>) => release(line),
+    onTouchCancel: release,
   };
 }

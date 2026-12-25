@@ -155,6 +155,8 @@ function useYacht(props: YachtProps, play: YachtPlay) {
         next = await send({ action: "hold", index: queuedHolds.current.shift()!, version: next.yacht.version });
       }
       apply(next, true);
+      // A new single game already contains its first roll when the board mounts.
+      if (fresh && next.yacht.game && yachtScore("yacht", next.yacht.game.dice) > 0) play("yacht");
       if (move.action === "score" && state.game) scored(state.game, next.yacht.game, move.category);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "다시 시도해 주세요.");

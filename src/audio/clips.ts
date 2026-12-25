@@ -21,6 +21,9 @@ export interface PlayOptions {
 /** A sound asked for while its file is still loading (the first sounds of a
  * game, played as it opens) plays late, up to this long, rather than not at all. */
 const LATE_MS = 1000;
+/** Retry a failed preload on the next cue. Repeated taps during an outage
+ * should then cost at most one request per clip every two seconds. */
+const RETRY_MS = 2000;
 /** Every game's sound effects, music excepted, play at this share of their gain. */
 export const EFFECTS_VOLUME = .7;
 const level = (clip: SoundClip) => clip.gain * (clip.music ? 1 : EFFECTS_VOLUME);
@@ -29,6 +32,7 @@ export function createClips(clips: ClipSet, { eager = true } = {}) {
   const files = new Map<string, Promise<ArrayBuffer>>();
   const decoding = new Map<string, Promise<AudioBuffer | null>>();
   const buffers = new Map<string, AudioBuffer>();
+  const retryAt = new Map<string, number>();
   let closed = false;
 
   function fetchFile(name: string) {
@@ -46,8 +50,11 @@ export function createClips(clips: ClipSet, { eager = true } = {}) {
   return {
     /** Decodes the requested clips for this context (once). Defaults to the whole set. */
     load(ac: BaseAudioContext, names: readonly string[] = Object.keys(clips)) {
+      if (closed) return;
       for (const name of names) {
         if (decoding.has(name)) continue;
+        const retry = retryAt.get(name);
+        if (retry !== undefined && performance.now() < retry) continue;
         decoding.set(name, fetchFile(name)
           // decodeAudioData detaches its input, so each context decodes a copy.
           // The callback form also works in older Safari, whose decodeAudioData returns nothing.
@@ -57,6 +64,7 @@ export function createClips(clips: ClipSet, { eager = true } = {}) {
             // A later load, e.g. replaying a clue after reconnecting, can retry.
             files.delete(name);
             decoding.delete(name);
+            retryAt.set(name, retry === undefined ? 0 : performance.now() + RETRY_MS);
             return null;
           }));
       }

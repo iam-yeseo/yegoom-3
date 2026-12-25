@@ -172,6 +172,72 @@ test.describe('without a server', () => {
     await context.close();
   });
 
+  test('a second finger or a long press cancels swipe to reply', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
+    const page = await context.newPage();
+    await page.goto(`${ORIGIN}/#/preview/chat`);
+    const photo = page.locator('.chat-photo');
+    await photo.scrollIntoViewIfNeeded();
+    const box = (await photo.boundingBox())!, point = (by: number, id = 1) => ({ x: box.x + box.width - 22 - by, y: box.y + 22, id });
+    const touch = await context.newCDPSession(page);
+    const pull = async () => {
+      for (const by of [32, 82]) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point(by)] });
+    };
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point(0)] });
+    await pull();
+    await expect(page.locator('.chat-line[data-armed]')).toHaveCount(1);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point(82), point(20, 2)] });
+    await expect(page.locator('.chat-line[data-pulling]')).toHaveCount(0);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(page.locator('.chat-replying')).toHaveCount(0);
+    await expect(menu(page)).toHaveCount(0);
+
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point(0)] });
+    await expect(menu(page)).toBeVisible();
+    await pull();
+    await expect(page.locator('.chat-line[data-pulling]')).toHaveCount(0);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(menu(page)).toBeVisible();
+    await expect(page.locator('.chat-replying')).toHaveCount(0);
+    await context.close();
+  });
+
+  test('a cancelled pull restores the photo and a pinch lets the reader zoom and pan', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
+    const page = await context.newPage();
+    await page.goto(`${ORIGIN}/#/preview/chat`);
+    const viewer = page.locator('.chat-viewer'), picture = viewer.locator('img'), header = viewer.locator('header');
+    await page.locator('.chat-photo').tap();
+    await expect(viewer).toBeVisible();
+    const touch = await context.newCDPSession(page);
+    const pull = async () => {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 164, y: 210 }] });
+      for (const y of [340, 416]) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 164, y }] });
+    };
+    await pull();
+    await expect(header).toHaveCSS('opacity', '0');
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+    await expect(picture).toHaveCSS('translate', 'none');
+    await expect(header).toHaveCSS('opacity', '1');
+    await pull();
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(viewer).toHaveCount(0);
+
+    await page.locator('.chat-photo').tap();
+    await expect(viewer).toBeVisible();
+    const pinch = (by: number) => [{ id: 1, x: 145 - by, y: 430 }, { id: 2, x: 245 + by, y: 430 }];
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pinch(0) });
+    for (const by of [15, 30, 45, 60, 75]) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pinch(by) });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(() => page.evaluate(() => window.visualViewport!.scale)).toBeGreaterThan(1);
+    await expect(picture).toHaveCSS('touch-action', 'auto');
+    await pull();
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(picture).toHaveCSS('translate', 'none');
+    await expect(header).toHaveCSS('opacity', '1');
+    await context.close();
+  });
+
   test('a computer answers with Enter, and a photo is looked at, chosen and sent on its own', async ({ page }) => {
     await page.goto('/#/preview/chat');
     const line = bubble(page, '점심에 진짜');
@@ -222,7 +288,8 @@ test('a message is answered by pulling it to the left, and the answer leads back
     const box = (await line.locator('.chat-bubble').boundingBox())!;
     const from = { x: box.x + 120, y: box.y + 15 };
     await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
-    for (let step = 1; step <= 10; step++) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x - by * step / 10, y: from.y + down * step / 10 }] });
+    // Move past the hold tolerance on the first event, even on a slow test machine.
+    for (const part of [.5, .75, 1]) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x - by * part, y: from.y + down * part }] });
     const armed = await line.getAttribute('data-armed');
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     return armed !== null;
@@ -230,6 +297,7 @@ test('a message is answered by pulling it to the left, and the answer leads back
   // Not far enough.
   expect(await pull(40)).toBe(false);
   await expect(page.locator('.chat-replying')).toHaveCount(0);
+  await expect(menu(page)).toHaveCount(0);
   expect(await pull(90)).toBe(true);
   await expect(page.locator('.chat-replying')).toContainText('siwon에게 답장');
   await expect(field(page)).toBeFocused();
@@ -278,6 +346,32 @@ test.describe('signed in', () => {
     return page;
   }
   const line = (page: Page, text: string): Locator => bubble(page, text);
+
+  test('following a quote reaches the original even as earlier messages arrive', async ({ browser }) => {
+    const page = await enter(browser, 'min', '192.0.2.76');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.setViewportSize({ width: 390, height: 420 });
+    const now = Date.parse(NOW), userId = 'other';
+    const messages = Array.from({ length: 80 }, (_, i) => ({
+      id: i + 1, userId, createdAt: now - (80 - i) * 60_000, text: `메시지 ${i + 1}`, photo: null, reactions: [],
+      replyTo: i === 79 ? { id: 41, userId, text: '메시지 41' } : null,
+    }));
+    await page.route('**/api/chat**', route => {
+      const query = new URL(route.request().url()).searchParams;
+      const base = { serverNow: now, version: 80 };
+      if (query.has('since')) return route.fulfill({ json: { ...base, unchanged: true } });
+      const older = query.get('before') === '41';
+      return route.fulfill({ json: { ...base, people: [{ id: userId, username: 'siwon', displayName: 'siwon' }],
+        messages: older ? messages.slice(0, 40) : messages.slice(40), older: !older } });
+    });
+    await page.reload();
+    await expect(page.locator('.chat-line')).toHaveCount(40);
+    await expect.poll(() => atEnd(page)).toBe(true);
+    await page.locator('.chat-quote').click();
+    await expect(page.locator('.chat-line')).toHaveCount(80);
+    await expect(page.locator('[data-id="41"] .chat-bubble')).toBeInViewport({ ratio: 1 });
+    await page.context().close();
+  });
 
   test('what one says, answers and reacts reaches the other by itself', async ({ browser }) => {
     test.setTimeout(60_000);

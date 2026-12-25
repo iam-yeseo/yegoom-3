@@ -94,11 +94,15 @@ function PenaltyPlay({ mode, slot, onFinish, onQuit, sound }: ArcadePlayProps) {
           if (official && marksRef.current.length === tries) finishRef.current(inputs.current.slice(0, tries), marksRef.current.filter(Boolean).length);
         },
       }, keepersFor, !official);
-    } catch (failure) { setError(failure instanceof Error ? failure.message : "경기장을 표시하지 못했어요."); return; }
+    } catch (failure) {
+      effects.dispose(); effectsRef.current = null;
+      setError(failure instanceof Error ? failure.message : "경기장을 표시하지 못했어요.");
+      return;
+    }
     controller.current = runtime;
     const visibility = () => setVisible(!document.hidden);
     document.addEventListener("visibilitychange", visibility);
-    return () => { runtime.destroy(); effects.dispose(); controller.current = null; document.removeEventListener("visibilitychange", visibility); };
+    return () => { runtime.destroy(); effects.dispose(); effectsRef.current = null; controller.current = null; document.removeEventListener("visibilitychange", visibility); };
   }, [official, slot]);
   const done = official && marks.length >= tries;
   // The last kick's ball and keeper keep moving behind the result; the controller stops by itself.

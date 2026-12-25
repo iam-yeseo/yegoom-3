@@ -32,18 +32,19 @@ function createSound(single: boolean) {
   const music = createMusic(bank);
   const backing = ctx.createGain();
   backing.connect(out);
-  let audible = false;
+  let audible = false, musicEnabled = false;
   return {
     update(musicOn: boolean, effectsOn: boolean) {
       audible = effectsOn;
       if (effectsOn) bank.load(ctx, Object.keys(gains));
-      if (musicOn) {
-        bank.load(ctx, ["music"]);
-        music.start(ctx, backing);
-      } else music.stop();
+      musicEnabled = musicOn;
+      if (musicOn) music.start(ctx, backing); else music.stop();
     },
     play(name: YachtCue, delay = 0) {
-      if (!audible || !audio.audible) return;
+      if (!audio.audible) return;
+      if (musicEnabled) music.start(ctx, backing);
+      if (!audible) return;
+      bank.load(ctx, [name]);
       const at = performance.now();
       void bank.ready(name).then(buffer => {
         // A sound that arrives late belongs to a moment that has passed.

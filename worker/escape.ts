@@ -49,15 +49,17 @@ async function store(db: D1Database, player: Player, episode: Episode, input: In
   const { audience, owner } = player;
   const start = input.type === 'start';
   // Compare-and-swap includes restart. A delayed tab can neither reset a newer run
-  // nor charge the same hint twice. Refuse new runs during an operator pause.
+  // nor charge the same hint twice. Clock-only saves keep the same revision, so
+  // don't overwrite a larger total committed since the read. Refuse starts during a pause.
   const args = [run.id, run.revision, JSON.stringify(run), now, audience, owner, episode];
   const enabled = "NOT EXISTS (SELECT 1 FROM game_switches WHERE game_id = 'escape' AND enabled = 0)";
   const write = input.id === null
     ? db.prepare(`INSERT OR IGNORE INTO escape_episode_runs (run_id, revision, state, updated_at, audience, owner, episode)
         SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${enabled}`).bind(...args)
     : db.prepare(`UPDATE escape_episode_runs SET run_id = ?, revision = ?, state = ?, updated_at = ?
-        WHERE audience = ? AND owner = ? AND episode = ? AND run_id = ? AND revision = ? ${start ? 'AND ' + enabled : ''}`)
-        .bind(...args, input.id, input.revision);
+        WHERE audience = ? AND owner = ? AND episode = ? AND run_id = ? AND revision = ?
+          AND ${start ? enabled : "COALESCE(json_extract(state, '$.played'), 0) <= ?"}`)
+        .bind(...args, input.id, input.revision, ...(start ? [] : [run.played]));
   const statements = [write];
   if (run.finished !== null && ranks(player)) {
     // Record only a successful final transition, in the very same transaction.
@@ -75,11 +77,16 @@ async function store(db: D1Database, player: Player, episode: Episode, input: In
   }
 }
 
-/** Only the player's screen knows how long it was open, but it cannot have been open longer than
- * the time that has passed. A tab from before 2026-12-25 does not say, and is charged for all of it. */
-function playedSince(saved: number, active: unknown, now: number) {
+/** Compare like with like: two consecutive requests may have very different transit times.
+ * Never move a clock back, even if another tab already saved a larger total. */
+function playedTime(run: EscapeRun, saved: number, input: Input, now: number) {
+  const { total, active } = input;
+  if (typeof total === 'number' && Number.isFinite(total) && total >= 0)
+    return Math.max(run.played, Math.min(Math.round(total), now - run.started));
+  if (input.type === 'clock') throw new EscapeError(400, 'INVALID_ACTION', '지금 할 수 없는 행동이에요.');
+  // Older tabs send only the delta, or nothing at all. Keep their original upper bound.
   const passed = Math.max(0, now - saved);
-  return typeof active === 'number' && active >= 0 ? Math.min(Math.round(active), passed) : passed;
+  return run.played + (typeof active === 'number' && active >= 0 ? Math.min(Math.round(active), passed) : passed);
 }
 
 function runnerName(player: Player, input: Input) {
@@ -114,11 +121,20 @@ export async function playEscape(db: D1Database, player: Player, input: Input | 
         hints: 0, seed: crypto.getRandomValues(new Uint32Array(1))[0]!, known: [], tips: {} };
     } else {
       if (!run || run.finished !== null) throw changed();
+      const played = playedTime(run, saved!.updated_at, input, now);
+      if (input.type === 'clock') {
+        // Leaving the episode changes no answers, hints or revision. A retry is a no-op.
+        if (played > run.played) {
+          run = { ...run, played };
+          await store(db, player, episode, input, run, now);
+        }
+        return { run, now, pages: earned(episode, run) };
+      }
       const before = run;
       let reply: Line[] | undefined;
       ({ run, reply } = playCase(episode, before, input, now, (code, message) => { throw new EscapeError(code === 'WRONG' ? 422 : 400, code, message); }));
       if (run === before) return { run, now, reply, pages: earned(episode, run) };
-      run.played = before.played + playedSince(saved!.updated_at, input.active, now);
+      run.played = played;
       // Nothing is saved, so a person who somehow gets here just presses again.
       if (run.finished !== null && run.played < shortestClear(episode))
         throw new EscapeError(422, 'TOO_FAST', '기록을 확인하고 있어. 잠시 뒤에 다시 눌러 줘.');

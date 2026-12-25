@@ -1,3 +1,4 @@
+import { SettingRow } from "../components/SettingSheet";
 import { SoundIcon } from "../components/SoundIcon";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SANTA_RULES, santaHalf, santaPhase } from "../../shared/balance";
@@ -183,7 +184,11 @@ export function Santa({ user, onBack, demo = false, transact, onSummary, onPrevi
         : state.recap ? <ChristmasRecap recap={state.recap} name={name(user.username, user.displayName)} />
         : <div className="card tab-card santa-wait" role="status">{loadError || "마지막 배달을 정리하고 있어요…"}
           {(loadError || santaPhase(state.serverNow) === "recap") && <button type="button" className="small-button" onClick={() => void load()}>다시 불러오기</button>}
-        </div>}</div>
+        </div>}
+        <section className="card setting-list">
+          <SettingRow label="소리" value={sound.muted ? "꺼짐" : "켜짐"} onClick={sound.toggle} />
+        </section>
+      </div>
     </section>;
   }
   const settling = phase === "settling";
@@ -269,7 +274,11 @@ function SantaPlay({ course, sound, onFinish, onQuit }: { course: SantaHouse[]; 
           finishRef.current(Array.from({ length: houses }, (_, i) => releases.current[i] ?? -1), hits);
         },
       });
-    } catch (failure) { setError(failure instanceof Error ? failure.message : "하늘을 표시하지 못했어요."); return; }
+    } catch (failure) {
+      effects.dispose(); effectsRef.current = null;
+      setError(failure instanceof Error ? failure.message : "하늘을 표시하지 못했어요.");
+      return;
+    }
     controller.current = runtime;
     runtime.run(course, 0);
     // Another app for a moment: freeze, then start that house over.
@@ -281,7 +290,7 @@ function SantaPlay({ course, sound, onFinish, onQuit }: { course: SantaHouse[]; 
       runtime.throwGift(event.timeStamp);
     };
     window.addEventListener("keydown", key);
-    return () => { runtime.destroy(); effects.dispose(); controller.current = null; document.removeEventListener("visibilitychange", visibility); window.removeEventListener("keydown", key); };
+    return () => { runtime.destroy(); effects.dispose(); effectsRef.current = null; controller.current = null; document.removeEventListener("visibilitychange", visibility); window.removeEventListener("keydown", key); };
   }, [course]);
   function askQuit() {
     if (controller.current?.current === "done") { onQuit(); return; }

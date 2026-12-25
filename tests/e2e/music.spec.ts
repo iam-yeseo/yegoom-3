@@ -65,3 +65,42 @@ test('a game opened straight from its address starts the music with the first to
   await page.waitForTimeout(700);
   expect(await tracks(page)).toMatchObject({ started: 1, running: 1 });
 });
+
+test('the Santa recap keeps its music switch after the lobby disappears', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-26T04:00:00Z'));
+  await page.goto('/#/preview/play/santa');
+  await expect(page.getByRole('article')).toBeVisible();
+  await page.getByRole('article').tap();
+  await expect.poll(async () => (await tracks(page)).running).toBe(1);
+  await page.getByRole('button', { name: '소리 켜짐' }).tap();
+  await expect.poll(async () => (await tracks(page)).running).toBe(0);
+});
+
+test('a failed canvas setup releases its audio share when leaving each game', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(() => {
+    // Keep the context itself observable after the loop has stopped.
+    const { start } = AudioBufferSourceNode.prototype;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.loop) Object.assign(window, { audioState: () => this.context.state });
+      start.apply(this, args);
+    };
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: Parameters<typeof getContext>) {
+      if (this.closest('.play-shell')) return null;
+      return getContext.apply(this, args);
+    } as typeof getContext;
+  });
+  const state = () => page.evaluate(() => (window as Window & { audioState?: () => string }).audioState?.());
+  await page.goto('/#/preview/games');
+  await page.locator('.game-row').first().waitFor();
+  for (const game of ['freethrow', 'curling', 'penalty', 'santa', 'freethrow']) {
+    await page.evaluate(game => { location.hash = '#/preview/play/' + game; }, game);
+    await page.getByRole('button', { name: game === 'santa' ? /산타 출발/ : /^연습/ }).tap();
+    await expect(page.locator('.play-shell [role=alert]')).toBeVisible();
+    await expect.poll(state, game).toBe('running');
+    await page.evaluate(() => { location.hash = '#/preview/games'; });
+    await expect(page.locator('.play-shell')).toHaveCount(0);
+    await expect.poll(state, game).toBe('suspended');
+  }
+});

@@ -126,3 +126,26 @@ test('금고 털기 still accepts and settles an entry when all audio fails', as
   expect(await playback(page)).toEqual({ tracks: 0, running: 0, effects: 0 });
   expect(errors).toEqual([]);
 });
+
+test('the vault music can still be muted if the first lookup fails', async ({ page, baseURL }) => {
+  const login = await page.request.post('/api/auth/login', {
+    headers: { Origin: new URL(baseURL!).origin, 'CF-Connecting-IP': '192.0.2.179' },
+    data: { username: 'min', password: 'e2e-only-password-2026' },
+  });
+  expect(login.status()).toBe(200);
+  await page.route('**/api/vault', route => route.abort());
+  await page.goto('/#/play/vault');
+  await page.locator('.vault-error p').click();
+  await expect.poll(async () => (await playback(page)).running).toBe(1);
+  await toggle(page, '배경음악', false);
+  await expect.poll(async () => (await playback(page)).running).toBe(0);
+});
+
+test('the vault retries a coin sound that failed to preload', async ({ page }) => {
+  await page.route('**/vault/audio/coin.mp3', route => route.abort(), { times: 1 });
+  const failed = page.waitForEvent('requestfailed', req => req.url().endsWith('/coin.mp3'));
+  await page.goto(route);
+  await failed;
+  await button(page, '+100').click();
+  await expect.poll(async () => (await playback(page)).effects).toBe(1);
+});

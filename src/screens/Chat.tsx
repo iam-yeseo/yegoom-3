@@ -196,9 +196,9 @@ function useHold(onHold?: (bubble: HTMLElement) => void) {
   const open = (node: HTMLElement) => { cancel(node); if (!held.current) { held.current = true; onHold(node); } };
   return {
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
-      cancel();
+      cancel(event.currentTarget);
       held.current = false;
-      if (event.pointerType === "mouse") return;
+      if (event.pointerType === "mouse" || !event.isPrimary) return;
       const node = event.currentTarget;
       // It gives way under the finger until the menu opens.
       node.toggleAttribute("data-held", true);
@@ -287,30 +287,47 @@ function MessageMenu({ entry, mine, bubble, column, own, children, onClose, onRe
 /** A photo comes up out of its bubble, and is put away by the button or by pulling it down. */
 function PhotoViewer({ entry, from, src, name, now, onClose }: { entry: Entry; from: DOMRect; src: string; name: string; now: number; onClose: () => void }) {
   const picture = useRef<HTMLImageElement>(null), drag = useRef<number | null>(null), photo = entry.photo!;
+  const pull = (by: number) => { picture.current!.style.translate = by ? `0 ${by}px` : ""; picture.current!.closest("dialog")!.style.setProperty("--pull", String(Math.min(1, by / 240))); };
+  const restore = () => {
+    drag.current = null;
+    picture.current!.removeAttribute("data-pulling");
+    pull(0);
+  };
   useLayoutEffect(() => {
     const box = picture.current!.getBoundingClientRect(), width = photo.width * Math.min(box.width / photo.width, box.height / photo.height);
     anim(picture.current, [
       { translate: `${from.left + from.width / 2 - box.left - box.width / 2}px ${from.top + from.height / 2 - box.top - box.height / 2}px`, scale: String(from.width / width) },
       { translate: "0 0", scale: "1" },
     ], { dur: 320, fill: "none" });
+    // Once zoomed in, dragging pans the photo instead of closing the viewer.
+    const view = window.visualViewport;
+    const zoom = () => {
+      const zoomed = (view?.scale ?? 1) > 1;
+      picture.current!.toggleAttribute("data-zoomed", zoomed);
+      if (zoomed) restore();
+    };
+    zoom();
+    view?.addEventListener("resize", zoom);
+    return () => view?.removeEventListener("resize", zoom);
   }, []);
-  const pull = (by: number) => { picture.current!.style.translate = by ? `0 ${by}px` : ""; picture.current!.closest("dialog")!.style.setProperty("--pull", String(Math.min(1, by / 240))); };
   return <Overlay className="chat-viewer" label={`${name}의 사진`} onClose={onClose}>{leave => <>
     <header><button type="button" aria-label="닫기" onClick={leave}><Icon d={CROSS} /></button>
       <p><b>{name}</b>{whenOf(entry.createdAt, now)}</p></header>
     <img ref={picture} src={src} alt={`${name}의 사진`} draggable={false}
-      onTouchStart={({ touches }) => { drag.current = touches.length === 1 ? touches[0]!.clientY : null; }}
+      onTouchStart={({ touches }) => {
+        if (touches.length !== 1 || (window.visualViewport?.scale ?? 1) > 1) return restore();
+        drag.current = touches[0]!.clientY;
+      }}
       onTouchMove={({ touches, currentTarget }) => {
         if (drag.current === null) return;
-        if (touches.length > 1) drag.current = null;
-        currentTarget.toggleAttribute("data-pulling", drag.current !== null);
-        pull(drag.current === null ? 0 : Math.max(0, touches[0]!.clientY - drag.current));
+        if (touches.length !== 1) return restore();
+        currentTarget.toggleAttribute("data-pulling", true);
+        pull(Math.max(0, touches[0]!.clientY - drag.current));
       }}
-      onTouchEnd={({ changedTouches, currentTarget }) => {
-        const by = drag.current === null ? 0 : changedTouches[0]!.clientY - drag.current;
-        drag.current = null;
-        currentTarget.removeAttribute("data-pulling");
-        if (by > 90) leave(); else pull(0);
+      onTouchCancel={restore}
+      onTouchEnd={({ changedTouches, touches }) => {
+        if (!touches.length && drag.current !== null && changedTouches[0]!.clientY - drag.current > 90) leave();
+        else restore();
       }} />
     <footer>{dateOf(photo.until)}에 사라져요</footer>
   </>}</Overlay>;
@@ -335,14 +352,6 @@ function Reaction({ kind, who, own, names, moving, landing, onPress }: {
   });
   return <button ref={chip} type="button" data-kind={kind} aria-pressed={own} title={names} aria-label={`${label(kind)} ${who}명, ${names}`} onClick={onPress}>
     <img ref={picture} src={art(kind)} alt="" width="18" height="18" /><span ref={count}>{who}</span></button>;
-}
-
-/** One message with what belongs to it. A finger pulls it to the left to answer it. */
-function Line({ entry, onAnswer, children }: { entry: Entry; onAnswer?: () => void; children: ReactNode }) {
-  return <div className="chat-line" data-key={entry.key} data-id={entry.id || undefined} data-waiting={entry.outgoing ? "" : undefined} {...useSwipe(onAnswer)}>
-    {onAnswer && <span className="chat-pull" aria-hidden="true"><Icon d={REPLY} size={18} /></span>}
-    {children}
-  </div>;
 }
 
 export function Chat({ user, demo, onBack, onAccountChanged }: {
@@ -378,6 +387,9 @@ export function Chat({ user, demo, onBack, onAccountChanged }: {
 
   // Stay at the newest message, or where the reader has scrolled to.
   const atEnd = useRef(true), fromEnd = useRef(0), first = useRef<number | undefined>(undefined);
+  const jumpingTo = useRef<number | null>(null);
+  const stopJump = () => { jumpingTo.current = null; };
+  const bubbleOf = (id: number) => list.current!.querySelector<HTMLElement>(`[data-id="${id}"] .chat-bubble`);
   // What was there at the last look, and whether anything has been yet: a room that opens does not dance.
   const log = useRef<HTMLDivElement>(null), seen = useRef<Look | null>(null), moving = useRef(false), flight = useRef<Flight | null>(null);
   const settle = useCallback(() => {
@@ -386,7 +398,14 @@ export function Chat({ user, demo, onBack, onAccountChanged }: {
   }, []);
   useLayoutEffect(() => {
     const node = list.current!, top = room?.messages[0]?.id;
-    if (!atEnd.current && top !== first.current) node.scrollTop = node.scrollHeight - fromEnd.current;
+    if (!atEnd.current && top !== first.current) {
+      // Prepending history interrupts a smooth scroll. Finish at its destination,
+      // not at the intermediate position where the older page happened to arrive.
+      const target = jumpingTo.current !== null && bubbleOf(jumpingTo.current);
+      if (target) target.scrollIntoView({ block: "center", behavior: "instant" });
+      else node.scrollTop = node.scrollHeight - fromEnd.current;
+      stopJump();
+    }
     first.current = top;
     settle();
     if (!room) return;
@@ -423,11 +442,15 @@ export function Chat({ user, demo, onBack, onAccountChanged }: {
   };
 
   const glide = (): ScrollBehavior => reduced() ? "auto" : "smooth";
-  const toEnd = () => list.current!.scrollTo({ top: list.current!.scrollHeight, behavior: glide() });
+  const toEnd = () => {
+    stopJump();
+    list.current!.scrollTo({ top: list.current!.scrollHeight, behavior: glide() });
+  };
   /** The message that was answered, shown where it was said. */
   const find = (id: number) => {
-    const bubble = list.current!.querySelector<HTMLElement>(`[data-id="${id}"] .chat-bubble`);
+    const bubble = bubbleOf(id);
     if (!bubble) return toast("더 위로 올리면 있는 말이에요.");
+    jumpingTo.current = id;
     bubble.scrollIntoView({ block: "center", behavior: glide() });
     bubble.toggleAttribute("data-found", true);
     pop(bubble, 1.05, { delay: 280, fill: "none" });
@@ -490,12 +513,18 @@ export function Chat({ user, demo, onBack, onAccountChanged }: {
     setMenu(null);
     try { await navigator.clipboard.writeText(words); toast("복사했어요."); } catch { setNotice("복사하지 못했어요. 다시 눌러 주세요."); }
   };
-  const openMenu = (entry: Entry, mine: boolean, bubble: HTMLElement) =>
+  const { release, ...swipe } = useSwipe(id => {
+    const message = room?.messages.find(item => item.id === id);
+    if (message) answer(message);
+  });
+  const openMenu = (entry: Entry, mine: boolean, bubble: HTMLElement) => {
+    release();
     setMenu({ entry, mine, bubble: bubble.getBoundingClientRect(), column: screen.current!.getBoundingClientRect() });
+  };
 
-  return <div className="chat" ref={screen}>
+  return <div className="chat" ref={screen} {...swipe}>
     <Toolbar title="수다방" onBack={onBack} />
-    <div className="chat-list" ref={list} onScroll={scrolled}>
+    <div className="chat-list" ref={list} onScroll={scrolled} onScrollEnd={stopJump} onPointerDown={stopJump} onWheel={stopJump} onKeyDown={stopJump}>
       <div className="chat-log" ref={log} role="log" aria-label="수다방 대화" aria-busy={!room}>
         {room && !days.length && <div className="chat-empty"><Character username={user.username} large /><b>아직 아무 말도 없어요</b><p>먼저 인사를 건네 보세요</p></div>}
         {!room && error && <div className="chat-empty"><b>{error}</b><button type="button" className="chat-again" onClick={retry}>다시 불러오기</button></div>}
@@ -507,7 +536,8 @@ export function Chat({ user, demo, onBack, onAccountChanged }: {
               {!group.mine && <span className="chat-name">{nameOf(group.userId)}</span>}
               {group.entries.map((entry, index) => {
                 const last = index === group.entries.length - 1, real = !entry.outgoing;
-                return <Line key={entry.key} entry={entry} onAnswer={real ? () => answer(entry) : undefined}>
+                return <div key={entry.key} className="chat-line" data-key={entry.key} data-id={entry.id || undefined} data-waiting={entry.outgoing ? "" : undefined}>
+                  {real && <span className="chat-pull" aria-hidden="true"><Icon d={REPLY} size={18} /></span>}
                   <div className="chat-row">
                     <Bubble entry={entry} mine={group.mine} tail={index === 0} nameOf={nameOf} src={srcOf(entry)} now={now}
                       onHold={real ? node => openMenu(entry, group.mine, node) : undefined} onPhoto={bubble => setViewed({ entry, from: bubble.getBoundingClientRect() })}
@@ -523,7 +553,7 @@ export function Chat({ user, demo, onBack, onAccountChanged }: {
                     {reactionsOf(entry).map(([kind, who]) => <Reaction key={kind} kind={kind} who={who.length} own={who.includes(user.id)} names={who.map(nameOf).join(", ")}
                       moving={moving} landing={() => flight.current?.key === entry.key && flight.current.kind === kind} onPress={() => void react(entry, kind, setNotice)} />)}
                   </div>}
-                </Line>;
+                </div>;
               })}
             </div>
           </div>)}

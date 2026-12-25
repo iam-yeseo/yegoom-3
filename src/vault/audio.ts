@@ -26,7 +26,7 @@ function createSound() {
   backing.connect(out);
   let current: { source: AudioBufferSourceNode; volume: GainNode } | null = null;
   let request = 0;
-  let audible = false;
+  let audible = false, musicEnabled = false;
   function release() {
     if (!current) return;
     // A quick second tap can cut through the previous coin's ringing tail.
@@ -48,14 +48,15 @@ function createSound() {
       audible = effectsOn;
       if (effectsOn) bank.load(ctx, Object.keys(gains));
       else silence();
-      if (musicOn) {
-        bank.load(ctx, ["music"]);
-        music.start(ctx, backing);
-      } else music.stop();
+      musicEnabled = musicOn;
+      if (musicOn) music.start(ctx, backing); else music.stop();
     },
     silence,
     play(name: Cue, rate = 1) {
-      if (!audible || !audio.audible) return;
+      if (!audio.audible) return;
+      if (musicEnabled) music.start(ctx, backing);
+      if (!audible) return;
+      bank.load(ctx, [name]);
       // A late decode must never replay an earlier reveal over the verdict.
       const id = ++request, at = performance.now();
       void bank.ready(name).then(buffer => {

@@ -188,7 +188,8 @@
 .chat-menu-list svg { color: var(--muted); }
 .chat-viewer { background: rgb(58 51 64 / calc(1 - .7 * var(--pull, 0))); color: #fff; }
 .chat-viewer > :is(header, footer) { opacity: calc(1 - 2 * var(--pull, 0)); }
-.chat-viewer > img { transition: translate var(--dur-m) var(--ease-out); touch-action: none; }
+.chat-viewer > img { transition: translate var(--dur-m) var(--ease-out); touch-action: pinch-zoom; }
+.chat-viewer > img[data-zoomed] { touch-action: auto; }
 .chat-viewer > img[data-pulling] { transition: none; }
 .chat-viewer[open] { display: flex; flex-direction: column; }
 .chat-viewer header { display: flex; flex: none; align-items: center; min-height: 60px; padding: env(safe-area-inset-top) 56px 0 12px; }

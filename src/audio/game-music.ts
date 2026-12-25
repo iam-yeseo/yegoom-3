@@ -17,7 +17,6 @@ export function useGameMusic(storageKey: string, track: SoundClip): GameSound {
     const audio = muted ? null : openAudio(.7);
     if (!audio) return;
     const clips = createClips({ music: track }), music = createMusic(clips);
-    clips.load(audio.ctx);
     music.start(audio.ctx, audio.out);
     return () => { music.dispose(); clips.close(); audio.close(); };
   }, [muted, track]);

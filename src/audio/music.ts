@@ -34,6 +34,7 @@ export function createMusic(clips: Clips, name = "music") {
       if (wanted || !clips.has(name)) return;
       wanted = true; ctx = ac;
       const id = ++request;
+      clips.load(ac, [name]);
       // The page opens before the file is decoded: start once it is ready.
       void clips.ready(name).then(() => {
         if (id !== request || playing) return;

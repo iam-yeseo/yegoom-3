@@ -25,8 +25,9 @@ export type EscapeAction =
   | { type: 'operate'; station: string; moves: number[] }
   | { type: 'advice'; station: string }
   | { type: 'show'; who: string; item: string };
-/** What an action takes along: the save it belongs to, and the time played since that save. */
-export type EscapeRequest = EscapeAction & { id: string | null; revision: number; active: number };
+export type EscapeCommand = EscapeAction | { type: 'clock' };
+/** total is cumulative for this run. active is the delta for servers predating clock saves. */
+export type EscapeRequest = EscapeCommand & { id: string | null; revision: number; active: number; total: number };
 export interface EscapeScore {
   name: string;
   ms: number;

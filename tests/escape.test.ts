@@ -160,6 +160,48 @@ describe('escape saves and rankings, on D1', () => {
     }
   });
 
+  it('preserves elapsed play across alternating one-way delays all the way to the leaderboard', async () => {
+    const game = client('latency');
+    await game.start();
+    let arrival = 0;
+    for (const [station, sent, delay] of [['A', 3000, 1800], ['F', 5000, 100], ['C', 8000, 1500], ['D', 10000, 100]] as const) {
+      game.wait(sent + delay - arrival);
+      arrival = sent + delay;
+      const saved = await game.send({ type: 'operate', station, moves: [], total: sent });
+      expect(saved.played).toBe(sent);
+    }
+    for (const station of 'EGHI') await game.learn(station);
+    await game.send({ type: 'show', who: 'si', item: 'boots' });
+    await game.learn('K', pack(wiring((await game.read()).run!.seed)));
+    await game.learn('L', [6, 0]);
+    await game.learn('M');
+    game.wait(25_000);
+    await game.send({ type: 'operate', station: 'N', moves: [], total: 35_000 });
+    expect((await game.read()).best?.ms).toBe(35_000);
+  });
+
+  it('checkpoints thinking time for another device without advancing, duplicating or rolling back progress', async () => {
+    const game = client('handoff', 'member');
+    const other = client('handoff', 'member');
+    await game.start();
+    game.wait(13_000);
+    const action = await game.learn('A');
+    game.wait(90_000);
+    const checkpoint = (total: unknown) => game.send({ type: 'clock', total });
+    expect(await checkpoint(103_000)).toEqual({ ...action, played: 103_000 });
+    expect((await checkpoint(103_000)).played).toBe(103_000);
+    expect((await checkpoint(90_000)).played).toBe(103_000);
+    expect((await checkpoint(999_999)).played).toBe(103_000);
+    await expect(checkpoint(-1)).rejects.toMatchObject({ code: 'INVALID_ACTION' });
+    const resumed = (await other.read()).run!;
+    expect(resumed).toMatchObject({ played: 103_000, revision: action.revision, known: ['A'] });
+    other.wait(108_000);
+    const next = await other.send({ type: 'operate', station: 'F', moves: [], id: resumed.id, revision: resumed.revision, total: 108_000 });
+    expect(next.played).toBe(108_000);
+    await expect(checkpoint(110_000)).rejects.toMatchObject({ code: 'STALE_RUN' });
+    expect((await game.read()).run).toEqual(next);
+  });
+
   it('starts the clock of an older save at its last action, and keeps the time of an older clear', async () => {
     const game = client('older');
     await game.almost();

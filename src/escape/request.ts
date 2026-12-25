@@ -14,7 +14,7 @@ export async function ask(endpoint: string, account: string | undefined, data?: 
   const cancel = new AbortController(), timer = setTimeout(() => cancel.abort(), ANSWER_MS);
   try {
     const response = await fetch(endpoint, {
-      method: data ? 'POST' : 'GET', cache: 'no-store', signal: cancel.signal,
+      method: data ? 'POST' : 'GET', cache: 'no-store', signal: cancel.signal, keepalive: data?.type === 'clock',
       headers: { ...(account ? { 'X-Expected-User-Id': account } : {}), ...(data ? { 'Content-Type': 'application/json' } : {}) },
       body: data ? JSON.stringify(data) : undefined,
     });
