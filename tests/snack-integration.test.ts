@@ -28,11 +28,11 @@ function order(day: string, id: string, cards: number[], request = 0, time = '20
   } as D1Database;
   return snackRoute(binding, actor(id), { roundDate: day, cards, request }, at(day, time));
 }
-async function play(day: string) {
+async function play(day: string, cards = hands) {
   await advanceSnack(db, at(day, '00:00'));
   // Simulate a different draw made by the version deployed at midnight.
   await db.prepare('UPDATE snack_rounds SET menus_json = ? WHERE round_date = ?').bind(JSON.stringify(menus), day).run();
-  for (const [i, id] of users.entries()) await order(day, id, hands[i], i);
+  for (const [i, id] of users.entries()) await order(day, id, cards[i], i);
 }
 const count = (table: string) => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<number>('n');
 
@@ -85,6 +85,20 @@ describe('예기요 in D1', () => {
       { user_id: 'fourth', currency: 'score', amount: 10, week_start: '2026-12-21', created_at: close.toISOString() },
       { user_id: 'min', currency: 'score', amount: 4, week_start: '2026-12-21', created_at: close.toISOString() },
     ]);
+  });
+
+  it('rounds GU from 500G to 503G in the forecast, opening tick and delivered order', async () => {
+    await db.prepare('UPDATE stock_state SET last_tick_at = ?').bind(at(EVE, '18:00').getTime()).run();
+    await play(FRIDAY, [[5, 4, 3, 2, 1], [4, 5, 3, 2, 1], [3, 4, 5, 2, 1], [2, 4, 3, 5, 1]]);
+    const gu = async (date: Date) => (await read(date)).history[0].market.find(q => q.ticker === 'GEUU');
+    const expected = { effectBp: 50, totalBp: 50, applyDate: MONDAY, basePrice: 500, openPrice: 503 };
+    expect.soft(await gu(at(FRIDAY, '21:00'))).toMatchObject({ ...expected, applied: false });
+    const open = at(MONDAY, '09:00');
+    // The scheduled 09:00 news for this seed concerns SOAR, leaving GU's +50bp isolated.
+    await advanceStocks(db, 'snack-rounding-2026', open.getTime());
+    const tick = await db.prepare("SELECT price FROM stock_ticks WHERE ticker = 'GEUU' AND at = ?").bind(open.getTime()).first('price');
+    expect.soft(tick).toBe(503);
+    expect(await gu(open)).toMatchObject({ ...expected, applied: true });
   });
 
   it('opens on market holidays, rests on weekends, combines closures and catches up before the next market tick', async () => {
