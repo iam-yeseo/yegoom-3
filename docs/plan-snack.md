@@ -1,6 +1,6 @@
 # 예기요
 
-[주문부터 야식 증시까지 8개 화면](https://www.figma.com/design/glt1G8LB0h97MnI976PTp9/Yegoom-3?node-id=257-1096) · [상점 첫 상품으로 옮긴 예굼쿠지](https://www.figma.com/design/glt1G8LB0h97MnI976PTp9/Yegoom-3?node-id=179-1061)
+[주문부터 야식 증시까지 8개 화면](https://www.figma.com/design/glt1G8LB0h97MnI976PTp9/Yegoom-3?node-id=257-1096) · [상점 맨 아래로 옮긴 예굼쿠지](https://www.figma.com/design/glt1G8LB0h97MnI976PTp9/Yegoom-3?node-id=179-1061)
 
 ## 평일의 주문
 
@@ -29,7 +29,7 @@
 ## 확인과 운영
 
 - `#/preview/play/snack`에서 주말이면 **월요일 영업 미리보기**를 누른다. **한 번에 담기 → 주문서 확인하기 → 주문하기 · 무료 → 밤 9시로 건너뛰기 → 결과 한 번에 보기 → 야식 증시 보기**로 확인한다. 예시 첫 배치로는 마지막 봉투에서 1을 낸 내가 6점으로 역전한다. **이 판 다시 주문**에서 카드를 바꿔 비교할 수 있다. 미리보기는 고정된 친구 카드와 가상 시가를 쓰고 실제 계정과 시장을 바꾸지 않는다.
-- `#/shop/kuji`는 상점에서 연다. 이전 링크 `#/play/kuji`도 같은 화면으로 연결한다. 남은 칸과 다음 가격, 운영자의 판매 스위치와 등급 보상 설정도 상점으로 옮겼다. 기존 판과 결제 기록을 그대로 쓴다.
-- 배포할 때 Worker 교체 전에 `migrations/0067_snack.sql`을 적용한다. 새 테이블은 `snack_rounds`와 `snack_orders`다. 원격 DB나 운영 시트에는 이 브랜치 작업 중 변경한 내용이 없다.
+- 상점 맨 아래에서 예굼쿠지를 누르면 `#/shop/kuji`가 열린다. 이전 링크 `#/play/kuji`도 같은 화면으로 연결한다. 남은 칸과 다음 가격, 운영자의 판매 스위치와 등급 보상 설정도 상점으로 옮겼다. 기존 판과 결제 기록을 그대로 쓴다.
+- 2026-12-26에 운영 D1에 `migrations/0067_snack.sql`을 적용했다. 새 테이블은 `snack_rounds`와 `snack_orders`다. 새 환경에서는 Worker를 배포하기 전에 마이그레이션을 적용한다.
 - `GET /api/snack`과 `POST /api/snack/order`는 화면을 연 계정을 확인한다. 주문 본문은 `roundDate`, `cards`, `request` 세 필드다. 서버와 DB 시각으로 마감과 평일을 검사한다. 자정 추첨과 21시 정산은 기존 예약 작업에서 실행하며, 누락 시 다음 조회와 개장 처리에서 복구한다. 점수·알림·주가 이벤트는 판을 선점한 한 트랜잭션만 기록한다.
 - `shared/snack.ts`의 메뉴명과 [그림 순서](snack-image-prompts.md)는 지난 주문서에서도 쓰므로 기존 번호를 바꾸지 않는다. 종목 정보는 기존 `shared/stocks.ts`에서 읽는다.

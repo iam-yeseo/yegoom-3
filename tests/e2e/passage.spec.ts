@@ -105,7 +105,7 @@ test('a press while one screen covers another reaches what is on show under the 
   const edge = await halfway(page, 'drop', 200);
   expect(edge).toBeGreaterThan(card.y + 20);
   await page.mouse.click(card.x + 40, card.y + 10);
-  await expect(page).toHaveURL(/#\/preview\/shop\/kuji$/);
+  await expect(page).toHaveURL(/#\/preview\/shop\/lotto$/);
   await halfway(page, 'rise', 90).then(async top => page.mouse.click(arrow.x, back.y + back.height / 2 + top));
   await expect(page).toHaveURL(/#\/preview\/shop$/);
   await expect(page.locator('.shop-item').first()).toBeVisible();

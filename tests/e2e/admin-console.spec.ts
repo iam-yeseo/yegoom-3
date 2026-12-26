@@ -418,6 +418,7 @@ test('the shop tab holds its own sales switches: a product switched off is not s
   await login(page, 'admin'); await navigate(page, '/shop');
   const panel = page.getByRole('region', { name: '상점 판매 관리', exact: true });
   await expect(panel.getByRole('switch')).toHaveCount(SWITCH_SHOP.length);
+  await expect(panel.getByRole('switch').last()).toHaveAccessibleName('예굼쿠지 판매');
   await expect(panel.getByRole('switch', { name: '예굼쿠지 판매', exact: true })).toBeChecked();
   const toggle = panel.getByRole('switch', { name: '슬롯머신 판매', exact: true });
   await expect(toggle).toBeChecked();

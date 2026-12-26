@@ -55,10 +55,10 @@ describe('game on/off switches', () => {
   });
 
   it('switches what the shop sells apart from the games: no new purchase, but a bought ticket can still be scratched', () => {
-    expect(SWITCH_SHOP.map(item => item.id)).toEqual(['kuji', 'lotto', 'speetto', 'slot', 'tag']);
+    expect(SWITCH_SHOP.map(item => item.id)).toEqual(['lotto', 'speetto', 'slot', 'tag', 'kuji']);
     expect(new Set(SWITCHES.map(item => item.id)).size).toBe(SWITCH_GAMES.length + SWITCH_SHOP.length);
     expect(switchGameName('tag')).toBe('별명 태그 뽑기');
-    for (const id of ['kuji', 'lotto', 'speetto', 'slot', 'tag']) { expect(isSwitchId(id), id).toBe(true); expect(isSwitchGame(id), id).toBe(false); }
+    for (const { id } of SWITCH_SHOP) { expect(isSwitchId(id), id).toBe(true); expect(isSwitchGame(id), id).toBe(false); }
     for (const other of ['shop', 'stock', 'wake', '', null]) expect(isSwitchId(other)).toBe(false);
     for (const [path, product] of [['/api/shop/kuji', 'kuji'], ['/shop/kuji', 'kuji'], ['/api/shop/lotto', 'lotto'], ['/api/shop/speetto', 'speetto'], ['/api/shop/speetto/reveal', 'speetto'],
       ['/api/shop/slot', 'slot'], ['/api/shop/tag', 'tag'], ['/shop/tag/inventory', 'tag']] as const) expect(switchShopForPath(path), path).toBe(product);

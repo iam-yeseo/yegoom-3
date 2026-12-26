@@ -35,7 +35,7 @@ for (const failRefresh of [false, true]) {
     await expect(card(page).locator('.tab-chip.mint')).toHaveText('뽑기 가능');
     await expect(card(page).locator('.shop-item-meta b')).toHaveText(`1장 ${before.kuji.nextPrice}G`);
 
-    await expect(page.locator('.shop-item').first()).toContainText('예굼쿠지');
+    await expect(page.locator('.shop-item').last()).toContainText('예굼쿠지');
     const loaded = page.waitForResponse(response => response.url().endsWith('/api/shop/kuji') && response.request().method() === 'GET');
     await card(page).click();
     const board = await (await loaded).json() as KujiResponse;
@@ -101,6 +101,20 @@ test('serverless previews retain their daytime and evening example cards', async
   expect(requests).toEqual([]);
 });
 
+test('the last shop card is 예굼쿠지 and its price stays above the floating tabs', async ({ page }) => {
+  await page.goto('/#/preview/shop');
+  await expect(page.locator('.shop-item-text strong')).toHaveText(['데일리 로또', '스피또', '슬롯머신', '별명 태그', '예굼쿠지']);
+  await page.evaluate(() => document.fonts.ready);
+  for (const [width, height] of [[320, 640], [390, 844], [900, 800]]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(card(page)).toBeInViewport({ ratio: 1 });
+    const last = (await card(page).boundingBox())!;
+    expect(last.y + last.height, `${width}px`).toBeLessThanOrEqual((await page.locator('.tabbar').boundingBox())!.y);
+    expect(await card(page).evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  }
+});
+
 test('예굼쿠지 is ready but optional, and a preview draw changes the number and price together', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-24T00:20:00Z'));
   await page.goto('/#/preview');
@@ -110,7 +124,7 @@ test('예굼쿠지 is ready but optional, and a preview draw changes the number 
   await expect(page.getByRole('heading', { name: '지금 할 수 있어요' })).toBeVisible();
   await expect(page.locator('.game-row', { hasText: '예굼쿠지' })).toHaveCount(0);
   await tab(page, '상점').click();
-  await expect(page.locator('.shop-item').first()).toContainText('예굼쿠지');
+  await expect(page.locator('.shop-item').last()).toContainText('예굼쿠지');
   await expect(card(page)).toContainText('뽑기 가능');
   await expect(state(page)).toHaveText('63칸 남음');
   await expect(card(page).locator('.shop-item-meta b')).toHaveText('1장 300G');

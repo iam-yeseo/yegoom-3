@@ -172,8 +172,8 @@ test('browser back from a scrolled modal returns the destination to where it was
   await page.goto('/#/preview/shop');
   const card = page.locator('.shop-item').filter({ hasText: '예굼쿠지' });
   await expect(card).toBeVisible();
-  // The first item is still on screen after scrolling past the free-ticket banner.
-  await page.evaluate(() => window.scrollTo(0, 60));
+  await page.evaluate(() => document.fonts.ready);
+  await showAboveBar(card);
   const left = await page.evaluate(() => scrollY);
   expect(left).toBeGreaterThan(0);
   await card.click();

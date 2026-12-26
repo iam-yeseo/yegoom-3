@@ -114,7 +114,6 @@ function ShopCards(props: ShelfProps) {
   const { go } = props;
   const shop = useShop();
   return <div className="shop-item-list">
-    <KujiCard {...props} />
     {ITEMS.map(({ kind, title, unit, price, desc }) => {
       const paused = shop.off.includes(kind);
       const held = shop.canPurchase && !paused ? ticketCount(kind, shop) : 0;
@@ -132,6 +131,7 @@ function ShopCards(props: ShelfProps) {
         </span>
       </button>;
     })}
+    <KujiCard {...props} />
   </div>;
 }
 export function ShopMain({ admin, ...shelf }: ShelfProps & {

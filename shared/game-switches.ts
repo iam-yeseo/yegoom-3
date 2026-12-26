@@ -24,11 +24,11 @@ export type SwitchGame = typeof SWITCH_GAMES[number]['id'];
 // Off means nothing new is sold; a ticket already bought can still be scratched
 // and a lotto ticket already bought is still drawn.
 export const SWITCH_SHOP = [
-  { id: 'kuji', name: '예굼쿠지' },
   { id: 'lotto', name: '데일리 로또' },
   { id: 'speetto', name: '스피또' },
   { id: 'slot', name: '슬롯머신' },
   { id: 'tag', name: '별명 태그 뽑기' },
+  { id: 'kuji', name: '예굼쿠지' },
 ] as const;
 export type SwitchShop = typeof SWITCH_SHOP[number]['id'];
 /** Everything an operator can switch: the games, then the shop's products. */
