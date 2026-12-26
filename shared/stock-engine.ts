@@ -10,7 +10,11 @@ export function stepPrice(price: number, listingPrice: number, previousClose: nu
 }
 /** Apply only events (the 09:00 open and relistings carry no random move). */
 export function applyEffect(price: number, previousClose: number, effect: number): number {
-  return clampToLimit(Math.round(price * (1 + Math.max(-0.9, effect))), previousClose);
+  // Events are quoted in whole basis points. Multiply before dividing so
+  // a half-gold tie stays exact (500 * 1.005 is just below 502.5).
+  const effectBp = Math.round(Math.max(-0.9, effect) * 10_000);
+  const next = price * (10_000 + effectBp) / 10_000;
+  return clampToLimit(Math.round(next), previousClose);
 }
 export function clampToLimit(price: number, previousClose: number): number {
   const low = Math.ceil(previousClose * (1 - STOCK_RULES.dailyLimit));

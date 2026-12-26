@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { STOCKS, STOCK_RULES, tradeFee } from '../shared/stocks';
 import { addTradingDays, holidayName, isTradingDay, kstTimeOf, kstTimestamp, marketStatus, tickTimes, tradesOn, TICKS_PER_DAY } from '../shared/market-calendar';
-import { clampToLimit, effectSize, stepPrice } from '../shared/stock-engine';
+import { applyEffect, clampToLimit, effectSize, stepPrice } from '../shared/stock-engine';
 import { advanceMarket, advanceStart, dayItems, initialRows, marketSteps, NEWS_SLOTS, nextTickAt, offMarket, pendingTicks, type StockRow } from '../shared/stock-market';
 import { companyPhase, featureArticle, PHASES, type Phase } from '../shared/stock-lifecycle';
 import { gameArticle, gameEffectBp, usualScore, usualTime } from '../shared/stock-games';
-import { applyEffect } from '../shared/stock-engine';
 import { HAPPENINGS, limitArticle, newsArticle, NEWS_TEMPLATES, rumorArticle, subjectParticle } from '../shared/stock-news-templates';
 import { validArticle } from '../worker/stock-ai';
 import { stockCronDue } from '../worker/stocks';
@@ -46,6 +45,16 @@ describe('market calendar', () => {
 });
 
 describe('price engine', () => {
+  it.each([
+    [500, 49, 502],
+    [500, 50, 503],
+    [500, 51, 503],
+    [500, 150, 508],
+    [1075, -600, 1011],
+    [500, -50, 498],
+  ])('rounds %iG with a %i bp event to %iG, including exact half-gold ties', (price, bp, expected) => {
+    expect(applyEffect(price, price, bp / 10_000)).toBe(expected);
+  });
   it('keeps every move within ±30% of the previous close, as whole gold of at least 1', () => {
     expect(clampToLimit(2000, 1000)).toBe(1300);
     expect(clampToLimit(10, 1000)).toBe(700);
