@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { SHOP_OFF_MESSAGE } from "../../shared/game-switches";
+import { usePlayClosed } from "../play-window";
 import { KUJI_RULES, kujiCost } from "../../shared/balance";
 import type { KujiDraw, KujiGrade, KujiPurchase, KujiResponse } from "../../shared/types";
 import { refusedByServer } from "../api";
@@ -150,6 +152,11 @@ function Guide({ rewards }: { rewards: KujiResponse["kuji"]["rewards"] }) {
 export function Kuji({ onBack }: { onBack: () => void }) {
   const shop = useShop();
   const { kuji, pending } = shop;
+  const closed = usePlayClosed();
+  // A lost receipt can still be recovered after 23:50 without buying again.
+  const pause = shop.off.includes("kuji") ? SHOP_OFF_MESSAGE
+    : closed && pending?.kind !== "kuji" ? "자정에 다시 뽑을 수 있어요." : "";
+  const canBuy = shop.canPurchase && !pause;
   const [selected, setSelected] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
@@ -172,7 +179,7 @@ export function Kuji({ onBack }: { onBack: () => void }) {
   const cost = kuji ? kujiCost(kuji.purchasedToday, selected.length) : 0;
   const anotherPending = pending !== null && pending.kind !== "kuji";
   async function buy() {
-    if (!kuji || inFlight.current || !shop.canPurchase || anotherPending || (!pendingPurchase && selected.length === 0)) return;
+    if (!kuji || inFlight.current || !canBuy || anotherPending || (!pendingPurchase && selected.length === 0)) return;
     inFlight.current = true;
     setBusy(true);
     setError("");
@@ -192,7 +199,8 @@ export function Kuji({ onBack }: { onBack: () => void }) {
   }
   const retry = () => { setError(""); void shop.refresh("kuji").catch(() => {}); };
   const detailRule = detail && detail !== "last" ? kuji?.rewards.grades.find(rule => rule.grade === detail) : null;
-  const note = (error || shop.error) ? <span className="kuji-error" role="alert">{error || shop.error}</span>
+  const note = pause ? pause
+    : (error || shop.error) ? <span className="kuji-error" role="alert">{error || shop.error}</span>
     : anotherPending ? "진행 중인 다른 구매 결과를 먼저 확인해 주세요."
     : !kuji || pendingPurchase || !shop.canPurchase ? ""
     : selected.length ? <><span>{priceLine(kuji.purchasedToday, selected.length)}</span><button type="button" disabled={busy} onClick={() => setSelected([])}>고르기 지우기</button></>
@@ -210,7 +218,7 @@ export function Kuji({ onBack }: { onBack: () => void }) {
             const chosen = activeSelection.includes(cell.position);
             return <button key={cell.position} type="button" data-nopress
               aria-label={`${cell.position + 1}번 쿠지${cell.grade ? `, 이미 뽑힌 ${cell.grade}상` : chosen ? ", 선택됨" : ""}`}
-              aria-pressed={chosen} disabled={cell.grade !== null || busy || pending !== null || !shop.canPurchase}
+              aria-pressed={chosen} disabled={cell.grade !== null || busy || pending !== null || !canBuy}
               className={cell.grade ? "drawn" : chosen ? "selected" : ""}
               onClick={event => {
                 anim(event.currentTarget, chosen ? [{ scale: ".85" }, { scale: "1" }] : [{ scale: ".6" }, { scale: "1.15", offset: 0.6 }, { scale: "1" }], { dur: chosen ? 200 : 320, ease: "out", fill: "none" });
@@ -234,7 +242,7 @@ export function Kuji({ onBack }: { onBack: () => void }) {
         <section className="card setting-list"><InfoRow label="게임 방법과 보상"><Guide rewards={kuji.rewards} /></InfoRow></section>
       </div>
       <BottomBar label="쿠지 뽑기" split={!error && !shop.error && !anotherPending && selected.length > 0 && !pendingPurchase} note={note}>
-        <button type="button" className="primary-button" disabled={busy || !shop.canPurchase || anotherPending || (!pendingPurchase && selected.length === 0)} onClick={() => void buy()}>
+        <button type="button" className="primary-button" disabled={busy || !canBuy || anotherPending || (!pendingPurchase && selected.length === 0)} onClick={() => void buy()}>
           {busy ? "쿠지를 확인하는 중…" : pendingPurchase ? "구매 결과 다시 확인" : selected.length ? `${selected.length}장 뽑기 · ${won(cost)}` : "쿠지를 골라 주세요"}
         </button>
       </BottomBar>

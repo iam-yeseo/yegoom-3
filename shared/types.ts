@@ -2,6 +2,7 @@ import type { YachtSummary } from './yacht';
 import type { StockHomeSummary } from './stock-types';
 import type { VaultSummary } from './vault';
 import type { QuizSummary } from './quiz';
+import type { SnackSummary } from './snack';
 import type { ArtKey } from './characters';
 import type { KUJI_RULES, SPEETTO_RULES, SLOT_RULES } from './balance';
 import type { Board, Doll, AttemptResult } from './claw-physics';
@@ -112,6 +113,7 @@ export interface BootstrapResponse {
   yacht: YachtSummary;
   vault: VaultSummary;
   quiz: QuizSummary;
+  snack: SnackSummary;
   toilet: ToiletSummary;
   /** Today's free uses left; each item's 이용권 count adds them to owned tickets. */
   dailyFree: DailyFreeLeft;

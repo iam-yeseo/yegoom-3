@@ -344,6 +344,7 @@ test('a real administrator switches a game off at once: players see it resting a
   const card = page.getByRole('region', { name: '빙고 플러스 운영 설정', exact: true });
   const toggle = card.getByRole('switch', { name: '빙고 플러스 운영', exact: true });
   await expect(toggle).toBeChecked();
+  await expect(page.getByRole('switch', { name: '예기요 운영', exact: true })).toBeChecked();
   await expect(page.getByRole('switch', { name: '[실험실] 붕어빵 타이쿤 운영', exact: true })).toBeChecked();
   await expect(page.getByRole('region', { name: '퇴근시간 운영 설정', exact: true }).getByRole('switch')).toHaveCount(0);
   await toggle.click();
@@ -417,6 +418,8 @@ test('the shop tab holds its own sales switches: a product switched off is not s
   await login(page, 'admin'); await navigate(page, '/shop');
   const panel = page.getByRole('region', { name: '상점 판매 관리', exact: true });
   await expect(panel.getByRole('switch')).toHaveCount(SWITCH_SHOP.length);
+  await expect(panel.getByRole('switch').last()).toHaveAccessibleName('예굼쿠지 판매');
+  await expect(panel.getByRole('switch', { name: '예굼쿠지 판매', exact: true })).toBeChecked();
   const toggle = panel.getByRole('switch', { name: '슬롯머신 판매', exact: true });
   await expect(toggle).toBeChecked();
   await toggle.click();
@@ -482,10 +485,12 @@ test('operating controls persist in the game and shop tabs, with scheduling, val
     const bingo = await openCard(page, '빙고 플러스');
     await setRange(page, '빙고 시작 아이템 개수', 4);
     await save(bingo, '빙고 설정 저장');
+    await navigate(page, '/shop');
     const kuji = await openCard(page, '예굼쿠지');
     await kuji.getByLabel('A등급 점수').fill('18');
     await kuji.getByLabel('마지막 한 장 추가 골드').fill('550');
     await save(kuji, '쿠지 보상 저장');
+    await navigate(page, '/games');
     for (const name of ['자유투 익스트림', '컬링', '승부차기', '초속 0cm', '붕어빵 타이쿤']) {
       const game = await openCard(page, name);
       await game.getByLabel('첫 도전 시각').selectOption('9');
@@ -514,9 +519,11 @@ test('operating controls persist in the game and shop tabs, with scheduling, val
     }
     await expect(page.getByRole('region', { name: '최근 변경 기록' })).toContainText('슬롯머신 3회 → 0회');
     await page.setViewportSize({ width: 320, height: 750 });
+    await navigate(page, '/shop');
     await openCard(page, '예굼쿠지');
     await expect(page.locator('.operation-prizes').first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await navigate(page, '/games');
     const rescheduled = await openCard(page, '금고 털기');
     await rescheduled.getByRole('button', { name: '오늘 설정으로 되돌리기' }).click();
     await save(rescheduled, '내일 변경 취소');

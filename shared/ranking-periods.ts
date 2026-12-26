@@ -6,15 +6,15 @@ export const RANKING_RULES = { historyPageSize: 20, clientCacheMs: 30_000 } as c
 export const isRankingPeriod = (value: unknown): value is RankingPeriod =>
   typeof value === 'string' && (RANKING_PERIODS as readonly string[]).includes(value);
 
-export type ScoreGame = 'wake' | 'offwork' | 'luck' | 'catchmind' | 'kuji' | 'claw' | 'freethrow' | 'curling' | 'penalty' | 'bingo' | 'toilet' | 'yacht' | 'quiz' | 'santa' | 'other';
-export const SCORE_GAME_ORDER: readonly ScoreGame[] = ['wake', 'offwork', 'luck', 'catchmind', 'kuji', 'claw', 'freethrow', 'curling', 'penalty', 'bingo', 'toilet', 'yacht', 'quiz', 'santa', 'other'];
+export type ScoreGame = 'wake' | 'offwork' | 'luck' | 'catchmind' | 'kuji' | 'claw' | 'freethrow' | 'curling' | 'penalty' | 'bingo' | 'toilet' | 'yacht' | 'quiz' | 'snack' | 'santa' | 'other';
+export const SCORE_GAME_ORDER: readonly ScoreGame[] = ['wake', 'offwork', 'luck', 'catchmind', 'kuji', 'claw', 'freethrow', 'curling', 'penalty', 'bingo', 'toilet', 'yacht', 'quiz', 'snack', 'santa', 'other'];
 export const SCORE_GAME_LABELS: Record<ScoreGame, string> = {
   wake: '기상시간 맞히기', offwork: '퇴근시간 맞히기', luck: '행운 점수 맞히기',
-  catchmind: '캐치마인드', kuji: '예굼쿠지', claw: '캐릭터 뽑기', freethrow: '자유투 익스트림', curling: '컬링', penalty: '승부차기', bingo: '빙고 플러스', toilet: '변기 폭파', yacht: '야추다이스', quiz: '벼락퀴즈대회', santa: '산타 선물 배달', other: '기타',
+  catchmind: '캐치마인드', kuji: '예굼쿠지', claw: '캐릭터 뽑기', freethrow: '자유투 익스트림', curling: '컬링', penalty: '승부차기', bingo: '빙고 플러스', toilet: '변기 폭파', yacht: '야추다이스', quiz: '벼락퀴즈대회', snack: '예기요', santa: '산타 선물 배달', other: '기타',
 };
 /** Short bar labels for the daily per-game chart. */
 export const SCORE_GAME_SHORT: Record<ScoreGame, string> = {
-  wake: '기상', offwork: '퇴근', luck: '행운', catchmind: '캐치', kuji: '쿠지', claw: '뽑기', freethrow: '자유투', curling: '컬링', penalty: '승부', bingo: '빙고', toilet: '변기', yacht: '야추', quiz: '퀴즈', santa: '산타', other: '기타',
+  wake: '기상', offwork: '퇴근', luck: '행운', catchmind: '캐치', kuji: '쿠지', claw: '뽑기', freethrow: '자유투', curling: '컬링', penalty: '승부', bingo: '빙고', toilet: '변기', yacht: '야추', quiz: '퀴즈', snack: '예기요', santa: '산타', other: '기타',
 };
 
 /** The game is read from the ledger reference prefix, never from reason text.
@@ -33,6 +33,7 @@ export function scoreSource(reference: string, reason: string): { game: ScoreGam
   if (reference.startsWith('toilet:')) return { game: 'toilet', label: SCORE_GAME_LABELS.toilet };
   if (reference.startsWith('yacht:')) return { game: 'yacht', label: SCORE_GAME_LABELS.yacht };
   if (reference.startsWith('quiz:')) return { game: 'quiz', label: SCORE_GAME_LABELS.quiz };
+  if (reference.startsWith('snack:')) return { game: 'snack', label: SCORE_GAME_LABELS.snack };
   if (reference.startsWith('santa:perfect:')) return { game: 'santa', label: `${SCORE_GAME_LABELS.santa} · 10곳 모두 성공` };
   if (reference.startsWith('santa:')) return { game: 'santa', label: SCORE_GAME_LABELS.santa };
   return { game: 'other', label: reason };
@@ -69,12 +70,12 @@ export function weeksOverlapping(range: { start: string; end: string }): string[
   for (let monday = mondayOf(range.start); monday <= range.end; monday = addDays(monday, 7)) weeks.push(monday);
   return weeks;
 }
-/** The calendar date a score belongs to: a prediction's round date, a Catchmind
+/** The calendar date a score belongs to: a prediction or snack round's date, a Catchmind
  * round's publication date, otherwise the KST date it was earned. Matches the
  * week key every score row is written with. */
 export function scoreGameDate(reference: string, createdAt: string, catchmindRoundDate: string | null): string {
   return catchmindRoundDate
-    ?? /^score:(?:wake|offwork|luck):(\d{4}-\d{2}-\d{2}):/.exec(reference)?.[1]
+    ?? /^(?:score:(?:wake|offwork|luck)|snack):(\d{4}-\d{2}-\d{2}):/.exec(reference)?.[1]
     ?? kstDateOf(createdAt);
 }
 /** 1-based week of the month used by the monthly chart (days 1–7 are week 1). */

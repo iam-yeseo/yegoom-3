@@ -2,10 +2,10 @@ import { createECDH, randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { DEFAULT_PUSH_PREFERENCES as defaults, isPushPreferences, type PushPreferences } from '../shared/push';
-import type { NotificationPayload } from '../shared/notifications';
+import { isToastWorthy, type NotificationPayload } from '../shared/notifications';
 import { hashToken } from '../worker/crypto';
 import worker, { type Env } from '../worker';
-import { notify } from '../worker/notifications';
+import { notify, readNotificationSummary } from '../worker/notifications';
 import { pushSettings } from '../worker/push';
 import { drainPushQueue, pushTtl } from '../worker/push-delivery';
 import { sendWebPush } from '../worker/web-push';
@@ -102,6 +102,23 @@ async function request(path: string, device: Device, input?: object, expected = 
 }
 
 describe('push subscriptions and queued delivery', () => {
+  it('notifies the snack customer through game results and reveals no scores', async () => {
+    await register('min', { ...defaults, categories: { ...defaults.categories, results: true } });
+    await register('siwon', defaults);
+    const created = new Date(at('21:00:00'));
+    for (const userId of ['min', 'siwon']) {
+      await notify(db, { kind: 'game', audience: 'user', userId, payload: { kind: 'snack', roundDate: '2026-12-16' },
+        reference: 'notification:snack:2026-12-16:' + userId, createdAt: created.toISOString() }).run();
+    }
+    const { recent } = await readNotificationSummary(db, 'min', created);
+    expect(recent).toHaveLength(1);
+    expect(isToastWorthy(recent[0]!, 'min', created.getTime())).toBe(true);
+    await drain(created.getTime());
+    expect(send).toHaveBeenCalledOnce();
+    expect(send.mock.calls[0]![0].endpoint).toBe('https://web.push.apple.com/min');
+    expect(JSON.parse(send.mock.calls[0]![1])).toMatchObject({ title: '예기요 · 문 앞에 야식이 도착했어요', body: '배달 봉투를 열어 보세요.', link: '#/play/snack' });
+  });
+
   it('picks up the next Yacht player directly from a scoring write and retries only the failed send', async () => {
     await register('siwon', defaults);
     await register('min', defaults);

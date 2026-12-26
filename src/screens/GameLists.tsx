@@ -1,21 +1,22 @@
 import { switchGameName } from "../../shared/game-switches";
+import type { SnackSummary } from "../../shared/snack";
 import type { YachtSummary } from "../../shared/yacht";
 import { vaultClosingTime, type VaultSummary } from "../../shared/vault";
 import { quizPeople, quizTime, type QuizSummary } from "../../shared/quiz";
 import { useRef } from "react";
-import { CATCHMIND_RULES, KUJI_RULES, QUIZ_RULES, YACHT_RULES } from "../../shared/balance";
+import { CATCHMIND_RULES, QUIZ_RULES, YACHT_RULES } from "../../shared/balance";
 import { usePlayClosed } from "../play-window";
 import { formatTime, formatTimeSeconds } from "../format";
 import { arcadeTileText } from "../arcade/summary";
 import { soloClockLabel } from "../../shared/solo-hours";
-import type { ArcadeSummary, BingoSummary, CatchmindSummary, ToiletSummary, ClawSummary, FreeThrowSummary, GameState, KujiSummary, SantaSummary, SubwaySummary } from "../../shared/types";
+import type { ArcadeSummary, BingoSummary, CatchmindSummary, ToiletSummary, ClawSummary, FreeThrowSummary, GameState, SantaSummary, SubwaySummary } from "../../shared/types";
 import { santaTileText, useSantaPhase } from "../santa/summary";
 import { PREDICTION_ART } from "../prediction-art";
 import { SUBWAY_ART } from "../subway/art";
 import { subwayTileText } from "../subway/summary";
 import { art, artSrc, honorific, type ArtKey } from "../components/UI";
 import { kstParts } from "../sample";
-import { kujiStock, previewKuji } from "../home-status";
+import type { HomeData } from "./Home";
 import { flip, useOnChange } from "../motion";
 import { chapters } from "../../shared/season";
 import { art as escapeArt } from "../escape/pictures";
@@ -25,9 +26,10 @@ import { art as escapeArt } from "../escape/pictures";
 type Go = (path: string) => void;
 
 const chips = {
+  order: ["주문 가능", "#E3F6EE", "#256F55"],
+  ordered: ["주문 완료", "#EEE8FC", "#7556C4"],
   recruiting: ["모집 중", "#FFE6DF", "#B5432F"],
   solve: ["풀기 가능", "#FFE6DF", "#B5432F"],
-  draw: ["뽑기 가능", "#E3F6EE", "#256F55"],
   reveal: ["공개 대기", "#EEE8FC", "#7556C4"],
   entered: ["참여 완료", "#E3F6EE", "#256F55"],
   avail: ["예측 가능", "#E3F6EE", "#256F55"],
@@ -168,6 +170,14 @@ export function quizRow({ open, mine, players, openedToday, carry }: QuizSummary
   return { ...row, chip: "waiting", sub: carry ? `다음 문제에 ${carry.toLocaleString("ko-KR")}G가 얹혀요`
     : openedToday ? `오늘 ${openedToday}번 열렸어요` : `하루 ${QUIZ_RULES.minRounds}~${QUIZ_RULES.maxRounds}번, 예고 없이!` };
 }
+export function snackRow({ status, ordered, players, closesAt }: SnackSummary): GameRow {
+  const row = { path: "/play/snack", name: switchGameName("snack"), icon: "bunny" as const, image: { src: "/snack/rider.webp", tint: "#FFE6DF" }, right: "" };
+  if (status === "weekend") return { ...row, chip: "rest", sub: "월요일 0시에 다시 열려요" };
+  if (status === "cancelled") return { ...row, chip: "closed", sub: "두 명이 모이지 않아 주문이 취소됐어요" };
+  if (status === "closed") return { ...row, chip: "done", sub: ordered ? "문 앞에 야식이 도착했어요" : "오늘의 배달 결과를 확인해 보세요" };
+  return { ...row, chip: ordered ? "ordered" : "order", sub: players ? `${players}명 주문 완료` : "오늘의 야식에 카드를 놓아 보세요",
+    right: `${formatTime(closesAt).replace(" 00분", "")} 마감` };
+}
 /** The bingo row: what the reader can do there right now. */
 export function bingoRow(game: BingoSummary, me: string, displayNameOf: DisplayNameLookup): GameRow {
   const row = { path: "/play/bingo", name: "빙고 플러스", icon: "bunny" as const, image: { src: "/bingo/tile.webp", tint: "#FFF1D6" }, right: "" };
@@ -208,24 +218,17 @@ export function toiletRow(game: ToiletSummary, me: string, displayNameOf: Displa
   const turn = mine ? "내가 볼일 볼 차례 · " : game.turn ? `${who(game.turn)} 차례 · ` : "";
   return { ...row, chip: mine ? "turn" : "open", sub: `${game.label} 판 · ${turn}수위 ${game.pushes}/${game.slots}` };
 }
-export function gameRows(games: GameState[], me: string, catchmind: CatchmindSummary, kuji: (KujiSummary & { available?: boolean }) | null, displayNameOf: DisplayNameLookup = (username, fallback) => fallback ?? username, bingo?: BingoSummary, toilet?: ToiletSummary, vault?: VaultSummary, gamesOff: readonly string[] = [], yacht?: YachtSummary, quiz?: QuizSummary): GameRow[] {
+export function gameRows({ games, username: me, catchmind, bingo, toilet, vault, gamesOff, yacht, quiz, snack }: HomeData,
+  displayNameOf: DisplayNameLookup = (username, fallback) => fallback ?? username): GameRow[] {
   const rows: GameRow[] = [
     ...games.map((game) => predictionRow(game, me, displayNameOf)),
     catchmindRow(catchmind, me, displayNameOf),
     ...(vault ? [vaultRow(vault)] : []),
     ...(quiz ? [quizRow(quiz)] : []),
+    ...(snack ? [snackRow(snack)] : []),
     ...(bingo ? [bingoRow(bingo, me, displayNameOf)] : []),
     ...(yacht ? [yachtRow(yacht, me, displayNameOf)] : []),
     ...(toilet ? [toiletRow(toilet, me, displayNameOf)] : []),
-    {
-      path: "/play/kuji",
-      name: "예굼쿠지",
-      icon: "drop",
-      chip: kuji?.available ? "draw" : kuji?.remaining === 0 ? "waiting" : "open",
-      sub: kuji?.available ? kujiStock(kuji.remaining)
-        : kuji ? `남은 쿠지 ${kuji.remaining} / ${KUJI_RULES.size}` : `${previewKuji(isEvening()).remaining} / ${KUJI_RULES.size}칸 남음`,
-      right: kuji?.available ? `1장 ${kuji.nextPrice}G` : "",
-    },
   ];
   // A game the operator switched off says so, whatever state it stopped in.
   return rows.map(row => gamesOff.includes(row.path.replace("/play/", "")) ? { ...row, chip: "paused", sub: PAUSED_TEXT, right: "" } : row);

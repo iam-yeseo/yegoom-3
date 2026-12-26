@@ -5,6 +5,7 @@ import { advanceMarket, advanceStart, latestTickAt, marketSteps, marketVersion, 
 import { GAME_STOCK, STOCK_GAME_RULES, gameArticle, gameEffectBp, gameForTicker, isAuthorOf, usualScore, usualTime } from '../shared/stock-games';
 import { GAME_RULES } from '../shared/balance';
 import type { GameId } from '../shared/types';
+import { settleDueSnacks } from './snack';
 import { readGameRules } from './game-settings';
 import { notify } from './notifications';
 import { hashToken } from './crypto';
@@ -102,7 +103,10 @@ export async function advanceStocks(db: D1Database, secret: string, now: number)
   const pendingEvents = db.prepare(`SELECT id, ticker, kind, effect_bp AS effectBp, apply_at AS applyAt, context_json FROM stock_events
     WHERE applied_at IS NULL AND apply_at <= ? ORDER BY apply_at, id`).bind(now);
   const [stateResult, holidayResult, roundResult, eventResult] = await db.batch([
-    db.prepare('SELECT * FROM stock_state ORDER BY rowid'),
+    // A market read may be the first visit after a missed 21:00 settlement.
+    // One uncorrelated index probe alongside the state, no extra poll query.
+    db.prepare(`SELECT *, EXISTS (SELECT 1 FROM snack_rounds WHERE players IS NULL AND closes_at <= ?) AS snack_due
+      FROM stock_state ORDER BY rowid`).bind(new Date(now).toISOString()),
     db.prepare('SELECT date, reason FROM market_holidays WHERE date >= ? ORDER BY date').bind(holidayFrom),
     // Published game results that have no stock event yet (idempotent by id).
     db.prepare(`SELECT r.game_id, r.round_date, r.answer, COALESCE(r.revealed_at, r.reveal_at) AS published_at FROM game_rounds r
@@ -111,12 +115,15 @@ export async function advanceStocks(db: D1Database, secret: string, now: number)
       .bind(now, kstDateOf(now - STOCK_GAME_RULES.lookbackDays * 86_400_000)),
     pendingEvents,
   ]);
-  const rows = (stateResult!.results as StateRow[]).map(fromState);
+  const state = stateResult!.results as (StateRow & { snack_due: number })[];
+  const rows = state.map(fromState);
   const holidays = new Map((holidayResult!.results as MarketHoliday[]).map(row => [row.date, row.reason]));
   if (!rows.length) throw new StockError(503, 'STOCK_UNAVAILABLE', '주식 시장을 준비하고 있어요. 잠시 뒤 다시 와 주세요.');
   let eventRows = eventResult!.results as EventRow[];
-  if (roundResult!.results.length) {
-    await createGameEvents(db, roundResult!.results as PublishedRound[], now);
+  const snackDue = state[0]!.snack_due;
+  if (roundResult!.results.length || snackDue) {
+    if (roundResult!.results.length) await createGameEvents(db, roundResult!.results as PublishedRound[], now);
+    if (snackDue) await settleDueSnacks(db, new Date(now));
     eventRows = (await pendingEvents.all<EventRow>()).results;
   }
   const events = eventRows.map(eventOf);

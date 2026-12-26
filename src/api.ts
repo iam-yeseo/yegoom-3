@@ -1,3 +1,4 @@
+import type { SnackResponse } from "../shared/snack";
 import type { YachtInput, YachtPollResponse, YachtResponse } from "../shared/yacht";
 import type { VaultResponse } from "../shared/vault";
 import type { QuizResponse } from "../shared/quiz";
@@ -257,6 +258,10 @@ export const api = {
   vaultEnter: (viewerId: string, roundId: string, amount: number) => accountRequest<VaultResponse>(viewerId, "/vault/enter", {
     method: "POST", body: JSON.stringify({ roundId, amount }),
   }),
+  snack: (viewerId: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
+    accountRequest<SnackResponse>(viewerId, "/snack", { signal })),
+  snackOrder: (viewerId: string, roundDate: string, cards: number[], request: number) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
+    accountRequest<SnackResponse>(viewerId, "/snack/order", { method: "POST", signal, body: JSON.stringify({ roundDate, cards, request }) })),
   quiz: (viewerId: string, before?: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
     accountRequest<QuizResponse>(viewerId, `/quiz${before ? `?before=${encodeURIComponent(before)}` : ""}`, { signal })),
   quizStart: (viewerId: string, roundId: string) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>

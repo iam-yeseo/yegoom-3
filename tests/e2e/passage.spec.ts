@@ -39,7 +39,7 @@ test('a deeper screen rises over the old one and goes back down, with its bars s
   await page.goto('/#/preview/shop');
   await expect(page.locator('.shop-item').first()).toBeVisible();
   await watch(page);
-  await page.locator('.shop-item').first().click();
+  await page.locator('.shop-item', { hasText: '데일리 로또' }).click();
   await expect(page).toHaveURL(/#\/preview\/shop\/lotto$/);
   await expect(page.locator('.lotto')).toBeVisible();
   const rising = await seen(page);
@@ -82,7 +82,7 @@ test('a press while one screen covers another reaches what is on show under the 
   await page.goto('/#/preview/shop');
   await expect(page.locator('.shop-item').first()).toBeVisible();
   const card = (await page.locator('.shop-item').first().boundingBox())!;
-  await page.locator('.shop-item').nth(2).click();
+  await page.locator('.shop-item', { hasText: '슬롯머신' }).click();
   await expect(page).toHaveURL(/#\/preview\/shop\/slot$/);
   const lift = await halfway(page, 'rise', 90);
   expect(lift).toBeGreaterThan(80);
@@ -140,7 +140,7 @@ test.describe('on a computer', () => {
       await page.screenshot({ clip: { x: column.right + 40, y: 0, width: 1280 - column.right - 40, height: 800 } }),
     ];
     const still = await frame();
-    await page.locator('.shop-item').first().click();
+    await page.locator('.shop-item', { hasText: '데일리 로또' }).click();
     await expect(page).toHaveURL(/#\/preview\/shop\/lotto$/);
     const lift = await halfway(page, 'rise', 90, true);
     expect(lift).toBeGreaterThan(80);
@@ -163,7 +163,7 @@ test.describe('on a computer', () => {
     await expect(page.locator('.shop-item').first()).toBeVisible();
     await expect(html).not.toHaveAttribute('data-passage');
 
-    await page.locator('.shop-item').first().click();
+    await page.locator('.shop-item', { hasText: '데일리 로또' }).click();
     await expect(page.locator('.lotto')).toBeVisible();
     await expect(html).not.toHaveAttribute('data-passage');
     expect(await html.evaluate(root => root.style.cssText)).not.toContain('--passage');
@@ -208,7 +208,7 @@ test.describe('on a computer', () => {
 test('after the draw the lotto opens its numbers over the risen screen, and the way back works once they close', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-15T09:00:00Z'));
   await page.goto('/#/preview/shop');
-  await page.locator('.shop-item').first().click();
+  await page.locator('.shop-item', { hasText: '데일리 로또' }).click();
   const draw = page.getByRole('dialog', { name: '데일리 로또 당첨 번호' });
   await expect(draw).toBeVisible();
   await expect(page.locator('html')).not.toHaveAttribute('data-passage');
@@ -237,7 +237,7 @@ test('a browser that keeps no picture of the old screen still brings the parts u
   await page.goto('/#/preview/shop');
   await expect(page.locator('.shop-item').first()).toBeVisible();
   await watch(page);
-  await page.locator('.shop-item').first().click();
+  await page.locator('.shop-item', { hasText: '데일리 로또' }).click();
   await expect(page.locator('.lotto')).toBeVisible();
   const frames = await seen(page);
   expect(frames.every(frame => !frame.passage)).toBe(true);

@@ -131,7 +131,7 @@ for (const width of [390, 560]) test(`slot tiles, motion states and purchase-day
   // The slot machine's only 이용권 are the daily ones, used up in this fixture.
   await expect(shopTile).toContainText('보유 0장');
   expect(await shopTile.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
-  await expect(page.locator('.shop-item')).toHaveCount(4); // + 별명 태그 뽑기 (PR 9)
+  await expect(page.locator('.shop-item')).toHaveCount(5);
   await capture(page, 'shop-slot-tile', width, info);
   await shopTile.click();
   await expect(page).toHaveURL(/#\/shop\/slot$/);

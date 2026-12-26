@@ -1,10 +1,9 @@
-import { KUJI_RULES, QUIZ_RULES, YACHT_RULES } from "../shared/balance";
+import { QUIZ_RULES, YACHT_RULES } from "../shared/balance";
 import { chapters } from "../shared/season";
 import { soloClockLabel } from "../shared/solo-hours";
 import { quizAt, quizHours, quizTime } from "../shared/quiz";
 import { vaultClosingTime } from "../shared/vault";
-import type { GameState, KujiSummary, ShopKind } from "../shared/types";
-import { kstDateOf } from "../shared/ranking-periods";
+import type { GameState } from "../shared/types";
 import { formatTime } from "./format";
 import { honorific } from "./names";
 import type { santaPhase } from "../shared/balance";
@@ -19,8 +18,8 @@ type Person = { username: string; displayName: string } | null;
 
 /** Names that fit under a 60px icon. The full names stay on the game screens. */
 export const SHORT_NAMES: Record<string, string> = {
-  wake: "기상시간", offwork: "퇴근시간", luck: "행운 점수", catchmind: "캐치마인드", vault: "금고 털기", quiz: "벼락퀴즈", bingo: "빙고",
-  yacht: "야추다이스", toilet: "변기 폭파", kuji: "예굼쿠지",
+  wake: "기상시간", offwork: "퇴근시간", luck: "행운 점수", catchmind: "캐치마인드", vault: "금고 털기", quiz: "벼락퀴즈", snack: "예기요", bingo: "빙고",
+  yacht: "야추다이스", toilet: "변기 폭파",
   bungeo: "붕어빵", santa: "산타 배달", subway: "초속 0cm", escape: "방탈출", mystery: "탐정단", claw: "캐릭터 뽑기",
   freethrow: "자유투", curling: "컬링", penalty: "승부차기", "yacht-single": "야추 싱글", stock: "주식 시장",
 };
@@ -48,33 +47,12 @@ function predictionStatus(game: GameState, me: string): string {
   return game.prediction === null ? "예측 가능" : "예측 완료";
 }
 
-export const kujiStock = (remaining: number) => remaining ? `${remaining}칸 남음` : "새 판 열기";
-export const previewKuji = (evening: boolean): KujiSummary =>
-  ({ boardId: null, remaining: evening ? 41 : 63, nextPrice: KUJI_RULES.basePrice });
-
-/** Opening Kuji creates a fresh board when the last ticket has gone. The
- * price is per player and KST day, including purchases on previous boards.
- * A draw is optional, so it never adds a row to 지금 할 일. */
-export function kujiOffer(data: Pick<HomeData, "gold" | "gamesOff" | "serverTime">, board: KujiSummary,
-  { now, closed, canPurchase, pending }: { now: number; closed: boolean; canPurchase: boolean; pending?: ShopKind }) {
-  const nextPrice = kstDateOf(data.serverTime) < kstDateOf(new Date(now).toISOString()) ? KUJI_RULES.basePrice : board.nextPrice;
-  const blocked = data.gamesOff.includes("kuji") ? PAUSED
-    : !canPurchase ? "관람만 가능"
-    : pending === "kuji" ? "구매 결과 확인"
-    : pending ? "다른 구매 확인 중"
-    : closed ? CLOSED
-    : data.gold < nextPrice ? `골드 부족 · ${nextPrice}G 필요`
-    : null;
-  return { ...board, nextPrice, available: blocked === null, blocked };
-}
-
 /** The line under a 같이 하기 game. */
-export function togetherStatus(id: string, data: HomeData, nameOf: NameOf, { evening, closed }: { evening: boolean; closed: boolean }): string {
-  const text = openStatus(id, data, nameOf, evening);
-  if (id === "kuji" && closed && text !== PAUSED) return CLOSED;
+export function togetherStatus(id: string, data: HomeData, nameOf: NameOf, { closed }: { closed: boolean }): string {
+  const text = openStatus(id, data, nameOf);
   return closed && ["예측 가능", "도전 가능", "출제 가능", "시작 가능", "첫 판 열기"].includes(text) ? CLOSED : text;
 }
-function openStatus(id: string, data: HomeData, nameOf: NameOf, evening: boolean): string {
+function openStatus(id: string, data: HomeData, nameOf: NameOf): string {
   if (data.gamesOff.includes(id)) return PAUSED;
   const me = data.username;
   const prediction = data.games.find(game => game.id === id);
@@ -98,6 +76,13 @@ function openStatus(id: string, data: HomeData, nameOf: NameOf, evening: boolean
       const hours = quizHours(Date.parse(data.serverTime));
       return hours === "before" ? `${QUIZ_RULES.firstHour}시부터` : hours === "after" ? "오늘 마감" : openedToday ? `${openedToday}번 열림` : "대기 중";
     }
+    case "snack": {
+      const { status, ordered } = data.snack;
+      if (status === "weekend") return "휴무";
+      if (status === "cancelled") return "주문 취소";
+      if (status === "closed") return ordered ? "배달 도착" : "결과 공개";
+      return ordered ? "주문 완료" : "주문 가능";
+    }
     case "bingo": {
       const { status, joined, turn, leader } = data.bingo;
       if (status === "filling") return joined ? "제출 완료" : "모집 중";
@@ -115,7 +100,6 @@ function openStatus(id: string, data: HomeData, nameOf: NameOf, evening: boolean
       if (!slots) return "2명부터";
       return status === "burst" ? "펑! 끝" : status === "void" ? "이번 판 무효" : turnOf(turn, me, nameOf);
     }
-    case "kuji": return kujiStock((data.kuji ?? previewKuji(evening)).remaining);
     default: return "";
   }
 }
@@ -133,6 +117,10 @@ export function waitingText(id: string, status: string, data: HomeData): string 
     if (game.authorUsername === data.username) return opens ? `내가 출제 · ${opens}` : "내가 출제";
     if (game.phase === "open" && game.prediction !== null)
       return `내 예측 ${id === "luck" ? `${game.prediction}점` : formatTime(game.prediction)}`;
+  }
+  if (id === "snack" && status !== PAUSED) {
+    if (data.snack.status === "weekend") return "휴무 · 월요일 0시 오픈";
+    if (status === "주문 완료") return `주문 완료 · ${clock(data.snack.closesAt)} 배달`;
   }
   if (id === "quiz" && data.quiz.open && (data.quiz.mine === "answered" || data.quiz.mine === "late")) return `${quizTime(data.quiz.open.closesAt)}에 정답 공개`;
   return id === "vault" && data.vault.open && data.vault.mine !== null ? `${status} · ${vaultClosingTime(data.vault.open.closesAt)} 마감` : status;
@@ -201,6 +189,10 @@ export function gameTodos(data: HomeData, nameOf: NameOf, now: number): Todo[] {
   if (quiz.open && (quiz.mine === "new" || quiz.mine === "solving"))
     add("quiz", `${quiz.open.total.toLocaleString("ko-KR")}G · ${quiz.mine === "new" ? `${quizTime(quiz.open.closesAt)} 마감` : "시간이 가고 있어요"}`,
       quiz.mine === "new" ? "풀기" : "이어 풀기", Date.parse(quiz.solveUntil ?? quiz.open.closesAt), true);
+  if (data.snack?.status === "open" && !data.snack.ordered && !data.claw?.isAdmin) {
+    const at = Date.parse(data.snack.closesAt), minutes = Math.ceil((at - now) / 60_000);
+    if (minutes > 0) add("snack", minutes > 60 ? `${clock(data.snack.closesAt)} 주문 마감` : `${minutes}분 뒤 주문 마감`, "주문하기", at, minutes <= 60);
+  }
   if (vault.open && vault.mine === null)
     add("vault", `${vault.open.total.toLocaleString("ko-KR")}G · ${vaultClosingTime(vault.open.closesAt)} 마감`, "참여하기", Date.parse(vault.open.closesAt), true);
   if (toilet.turn?.username === me && toilet.slots && (toilet.status === "waiting" || toilet.status === "playing"))

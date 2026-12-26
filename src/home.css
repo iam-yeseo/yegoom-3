@@ -257,7 +257,8 @@
 .home-tile.paused .home-icon { filter: grayscale(.7); opacity: .6; }
 /* Home: five in a line, names only, in the lighter weight and closer together. */
 .home-grid.five { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px 2px; margin: 9px -8px 1px; }
-.home-tile.plain { padding: 5px 0; }
+.home-tile.plain { position: relative; padding: 5px 0; }
+.home-tile .home-rest { position: absolute; top: 3px; right: 0; border-radius: 9px; padding: 1px 5px; background: #6b6272; color: white; font-size: var(--fs-caption); line-height: 16px; }
 .home-tile.plain .home-icon { width: 52px; height: 52px; border-radius: 16px; }
 /* Keep the five columns when a player increases text spacing. */
 .home-tile.plain strong { width: 100%; font-weight: 400; text-wrap: balance; overflow-wrap: anywhere; }

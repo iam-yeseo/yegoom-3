@@ -43,10 +43,10 @@ export async function readRanking(db: D1Database, viewer: { id: string }, period
     cursor, now.toISOString());
 }
 
-// Mirror scoreGameDate for the SQL cursor. Only a prediction followed by a
-// YYYY-MM-DD and another colon has a game date in its reference.
+// Mirror scoreGameDate for the SQL cursor. Predictions and 예기요 followed by a
+// YYYY-MM-DD and another colon have a game date in its reference.
 const datePattern = '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]';
-const predictionDateCases = ['score:wake:', 'score:offwork:', 'score:luck:'].map(prefix =>
+const roundDateCases = ['score:wake:', 'score:offwork:', 'score:luck:', 'snack:'].map(prefix =>
   `WHEN substr(l.reference, 1, ${prefix.length}) = '${prefix}' AND substr(l.reference, ${prefix.length + 1}, 11) GLOB '${datePattern}:' THEN substr(l.reference, ${prefix.length + 1}, 10)`).join('\n');
 
 export async function readRankingHistory(db: D1Database, period: unknown, before: string | null, now: Date):
@@ -61,7 +61,7 @@ Promise<Pick<RankingResponse, 'history' | 'nextBefore'>> {
   const byWeek = weeks.map(() => 'SELECT * FROM dated WHERE week_start = ?').join(' UNION ALL ');
   const result = await db.prepare(`WITH dated AS NOT MATERIALIZED (
     SELECT l.id, l.week_start, l.user_id, u.username, u.display_name, l.amount, l.reason, l.reference, l.created_at,
-      COALESCE(r.round_date, CASE ${predictionDateCases} ELSE date(l.created_at, '+9 hours') END) AS game_date
+      COALESCE(r.round_date, CASE ${roundDateCases} ELSE date(l.created_at, '+9 hours') END) AS game_date
     FROM ledger l
     LEFT JOIN catchmind_rounds r ON r.id = CASE WHEN l.reference LIKE 'catchmind:score:%' THEN substr(l.reference, length('catchmind:score:') + 1) END
     LEFT JOIN users u ON u.id = l.user_id

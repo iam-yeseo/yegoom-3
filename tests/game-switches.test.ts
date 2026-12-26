@@ -6,8 +6,9 @@ describe('game on/off switches', () => {
   it('lists every game once, with the name the home screen shows', () => {
     expect(new Set(SWITCH_GAMES.map(game => game.id)).size).toBe(SWITCH_GAMES.length);
     expect(SWITCH_GAMES.map(game => game.id)).toEqual(
-      ['catchmind', 'vault', 'quiz', 'bingo', 'yacht', 'toilet', 'kuji', 'bungeo', 'santa', 'subway', 'escape', 'mystery', 'claw', 'freethrow', 'curling', 'penalty', 'yacht-single']);
+      ['catchmind', 'vault', 'quiz', 'snack', 'bingo', 'yacht', 'toilet', 'bungeo', 'santa', 'subway', 'escape', 'mystery', 'claw', 'freethrow', 'curling', 'penalty', 'yacht-single']);
     expect(switchGameName('yacht-single')).toBe('야추다이스 싱글');
+    expect(switchGameName('snack')).toBe('예기요');
     expect(switchGameName('quiz')).toBe('벼락퀴즈대회');
     expect(switchGameName('escape')).toBe('예굼방탈출');
     expect(switchGameName('mystery')).toBe('예굼탐정단');
@@ -20,15 +21,16 @@ describe('game on/off switches', () => {
   it('finds the game of an API path and of a screen path', () => {
     for (const [path, game] of [
       ['/api/claw/play', 'claw'], ['/api/catchmind', 'catchmind'], ['/api/catchmind/rounds/abc/image', 'catchmind'],
-      ['/api/arcade/curling/sets', 'curling'], ['/api/arcade/penalty', 'penalty'], ['/api/shop/kuji', 'kuji'],
+      ['/api/arcade/curling/sets', 'curling'], ['/api/arcade/penalty', 'penalty'],
       ['/api/vault/enter', 'vault'], ['/api/mystery/runs', 'mystery'], ['/play/toilet', 'toilet'], ['/play/vault/2026-12-21:1', 'vault'],
+      ['/api/snack/order', 'snack'], ['/play/snack', 'snack'],
       ['/api/quiz/start', 'quiz'], ['/play/quiz/solve', 'quiz'],
       ['/api/yacht/roll', 'yacht'], ['/play/yacht', 'yacht'],
       ['/api/yacht-single/roll', 'yacht-single'], ['/play/yacht-single', 'yacht-single'],
       ['/api/bungeo', 'bungeo'], ['/play/bungeo', 'bungeo'],
     ] as const) expect(switchGameForPath(path), path).toBe(game);
     for (const path of ['/api/shop/lotto', '/api/shop', '/api/games/wake/predict', '/api/stock/trade', '/api/admin/game-switches/claw',
-      '/api/me/attendance', '/api/clawx', '/play/kuji2', '/shop/slot', '/']) expect(switchGameForPath(path), path).toBeNull();
+      '/api/me/attendance', '/api/clawx', '/play/kuji2', '/shop/slot', '/api/shop/kuji', '/play/kuji', '/']) expect(switchGameForPath(path), path).toBeNull();
   });
 
   it('refuses new plays only: reads and the close of a set already under way pass', () => {
@@ -39,33 +41,33 @@ describe('game on/off switches', () => {
     expect(blockedWhileOff('/api/yacht-single/start', 'POST')).toBe('yacht-single');
     expect(blockedWhileOff('/api/yacht-single/roll', 'POST')).toBe('yacht-single');
     expect(blockedWhileOff('/api/mystery/runs', 'POST')).toBe('mystery');
+    expect(blockedWhileOff('/api/snack/order', 'POST')).toBe('snack');
     expect(blockedWhileOff('/api/quiz/start', 'POST')).toBe('quiz');
     expect(blockedWhileOff('/api/bungeo', 'POST')).toBe('bungeo');
     for (const [path, method] of [
       ['/api/bungeo', 'GET'], ['/api/yacht-single', 'GET'],
       ['/api/freethrow', 'GET'], ['/api/vault', 'GET'], ['/api/bingo', 'HEAD'],
       // A question already opened can still be answered: its 30 seconds do not wait.
-      ['/api/quiz', 'GET'], ['/api/quiz/answer', 'POST'],
+      ['/api/snack', 'GET'], ['/api/quiz', 'GET'], ['/api/quiz/answer', 'POST'],
       ['/api/freethrow/finish', 'POST'], ['/api/santa/finish', 'POST'], ['/api/subway/finish', 'POST'], ['/api/arcade/curling/finish', 'POST'],
       ['/api/mystery/actions', 'POST'], ['/api/mystery/keep', 'POST'], ['/play/claw', 'POST'],
     ] as const) expect(blockedWhileOff(path, method), path).toBeNull();
   });
 
   it('switches what the shop sells apart from the games: no new purchase, but a bought ticket can still be scratched', () => {
-    expect(SWITCH_SHOP.map(item => item.id)).toEqual(['lotto', 'speetto', 'slot', 'tag']);
+    expect(SWITCH_SHOP.map(item => item.id)).toEqual(['lotto', 'speetto', 'slot', 'tag', 'kuji']);
     expect(new Set(SWITCHES.map(item => item.id)).size).toBe(SWITCH_GAMES.length + SWITCH_SHOP.length);
     expect(switchGameName('tag')).toBe('별명 태그 뽑기');
-    for (const id of ['lotto', 'speetto', 'slot', 'tag']) { expect(isSwitchId(id), id).toBe(true); expect(isSwitchGame(id), id).toBe(false); }
+    for (const { id } of SWITCH_SHOP) { expect(isSwitchId(id), id).toBe(true); expect(isSwitchGame(id), id).toBe(false); }
     for (const other of ['shop', 'stock', 'wake', '', null]) expect(isSwitchId(other)).toBe(false);
-    for (const [path, product] of [['/api/shop/lotto', 'lotto'], ['/api/shop/speetto', 'speetto'], ['/api/shop/speetto/reveal', 'speetto'],
+    for (const [path, product] of [['/api/shop/kuji', 'kuji'], ['/shop/kuji', 'kuji'], ['/api/shop/lotto', 'lotto'], ['/api/shop/speetto', 'speetto'], ['/api/shop/speetto/reveal', 'speetto'],
       ['/api/shop/slot', 'slot'], ['/api/shop/tag', 'tag'], ['/shop/tag/inventory', 'tag']] as const) expect(switchShopForPath(path), path).toBe(product);
-    // 쿠지 is a game with its own switch; wearing or evolving a tag is not a purchase.
-    for (const path of ['/api/shop/kuji', '/api/shop', '/api/me/nickname-tag/evolve', '/api/lotto', '/api/shop/lottox']) expect(switchShopForPath(path), path).toBeNull();
-    for (const path of ['/api/shop/lotto', '/api/shop/speetto', '/api/shop/slot', '/api/shop/tag']) {
+    // Wearing or evolving a tag is not a purchase.
+    for (const path of ['/api/shop', '/api/me/nickname-tag/evolve', '/api/lotto', '/api/shop/lottox']) expect(switchShopForPath(path), path).toBeNull();
+    for (const path of ['/api/shop/kuji', '/api/shop/lotto', '/api/shop/speetto', '/api/shop/slot', '/api/shop/tag']) {
       expect(blockedWhileOff(path, 'POST'), path).toBe(path.slice(10));
       expect(blockedWhileOff(path, 'GET'), path).toBeNull();
     }
-    expect(blockedWhileOff('/api/shop/kuji', 'POST')).toBe('kuji');
     for (const path of ['/api/shop/speetto/reveal', '/api/me/nickname-tag', '/api/me/nickname-tag/discard', '/api/me/nickname-tag/evolve']) expect(blockedWhileOff(path, 'POST'), path).toBeNull();
   });
 

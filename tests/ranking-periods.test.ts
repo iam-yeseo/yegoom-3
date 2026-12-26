@@ -33,6 +33,7 @@ describe('ranking periods', () => {
     expect(scoreSource('score:offwork:2026-11-04:u1', '')).toMatchObject({ game: 'offwork' });
     expect(scoreSource('score:luck:2026-11-04:u1', '')).toMatchObject({ game: 'luck' });
     expect(scoreSource('catchmind:score:round-1', '기상')).toEqual({ game: 'catchmind', label: '캐치마인드' });
+    expect(scoreSource('snack:2026-12-25:score:u1', '')).toEqual({ game: 'snack', label: '예기요' });
     expect(scoreSource('kuji:score:abc', '')).toEqual({ game: 'kuji', label: '예굼쿠지' });
     expect(scoreSource('claw:doll:play:score', '')).toEqual({ game: 'claw', label: '캐릭터 뽑기' });
     expect(scoreSource('claw:clear:play:score', '')).toEqual({ game: 'claw', label: '캐릭터 뽑기 · 클리어 보너스' });
@@ -40,6 +41,7 @@ describe('ranking periods', () => {
   });
   it('dates a score by its game, matching the stored week key', () => {
     // Settled the next morning, but belongs to the round date.
+    expect(scoreGameDate('snack:2026-12-25:score:u1', '2026-12-26T03:00:00.000Z', null)).toBe('2026-12-25');
     expect(scoreGameDate('score:luck:2026-11-03:u1', '2026-11-04T00:30:00.000Z', null)).toBe('2026-11-03');
     expect(scoreGameDate('catchmind:score:r', '2026-11-05T01:00:00.000Z', '2026-11-03')).toBe('2026-11-03');
     // 23:30 UTC is the next KST day.
@@ -87,6 +89,13 @@ describe('ranking summary', () => {
     const day = summarizeRanking('day', today, 'u-min', results, players, null, 'now');
     expect(day.buckets).toEqual([{ key: 'yacht', label: '야추', score: 6, current: false, future: false }]);
     expect(day.history[0]).toMatchObject({ game: 'yacht', label: '야추다이스' });
+  });
+  it('counts a late 예기요 delivery in the chart and ledger of its order date', () => {
+    const delivery = row('u-min', 6, 'snack:2026-11-04:score:u-min', '2026-11-05T00:00:00.000Z');
+    const day = summarizeRanking('day', today, 'u-min', [delivery], players, null, 'now');
+    expect(day.buckets).toEqual([{ key: 'snack', label: '예기요', score: 6, current: false, future: false }]);
+    expect(day.history[0]).toMatchObject({ game: 'snack', label: '예기요', gameDate: today });
+    expect(summarizeRanking('day', '2026-11-05', 'u-min', [delivery], players, null, 'now').history).toEqual([]);
   });
   it('lists every player’s history newest first with names, including inactive players', () => {
     const day = summarizeRanking('day', today, 'u-yeseo', rows, players, null, 'now');

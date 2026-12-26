@@ -4,10 +4,10 @@ export const SWITCH_GAMES = [
   { id: 'catchmind', name: '캐치마인드' },
   { id: 'vault', name: '금고 털기' },
   { id: 'quiz', name: '벼락퀴즈대회' },
+  { id: 'snack', name: '예기요' },
   { id: 'bingo', name: '빙고 플러스' },
   { id: 'yacht', name: '야추다이스' },
   { id: 'toilet', name: '변기 폭파' },
-  { id: 'kuji', name: '예굼쿠지' },
   { id: 'bungeo', name: '[실험실] 붕어빵 타이쿤' },
   { id: 'santa', name: '산타 선물 배달' },
   { id: 'subway', name: '초속 0cm' },
@@ -28,6 +28,7 @@ export const SWITCH_SHOP = [
   { id: 'speetto', name: '스피또' },
   { id: 'slot', name: '슬롯머신' },
   { id: 'tag', name: '별명 태그 뽑기' },
+  { id: 'kuji', name: '예굼쿠지' },
 ] as const;
 export type SwitchShop = typeof SWITCH_SHOP[number]['id'];
 /** Everything an operator can switch: the games, then the shop's products. */
@@ -46,7 +47,7 @@ export const SHOP_OFF_MESSAGE = '지금은 판매를 쉬고 있어요. 다시 �
 
 /** The game an API path or a screen path (`/play/<game>`) belongs to. */
 export function switchGameForPath(pathname: string): SwitchGame | null {
-  const game = /^\/(?:api|play)\/(?:arcade\/|shop\/)?([a-z-]+)(?:\/|$)/.exec(pathname)?.[1];
+  const game = /^\/(?:api|play)\/(?:arcade\/)?([a-z-]+)(?:\/|$)/.exec(pathname)?.[1];
   return isSwitchGame(game) ? game : null;
 }
 /** The shop product an API path (`/api/shop/<product>`) or a shop screen (`/shop/<product>`) belongs to. */
