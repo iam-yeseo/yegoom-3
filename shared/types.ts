@@ -271,7 +271,8 @@ export interface CatchmindGalleryRound {
   winner: CatchmindPlayer | null; endReason: 'correct' | 'misses' | 'manual';
   endedAt: string; image: string;
 }
-export interface CatchmindGalleryResponse { rounds: CatchmindGalleryRound[]; nextBefore: number | null }
+/** `total` comes with the first page of a player's own drawings. */
+export interface CatchmindGalleryResponse { rounds: CatchmindGalleryRound[]; nextBefore: number | null; total?: number }
 export interface CatchmindSummary {
   roundId: string | null; status: 'idle' | 'draft' | 'open' | 'ended';
   drawer: CatchmindPlayer | null; turn: CatchmindPlayer | null; wrongCount: number;
@@ -608,6 +609,8 @@ export interface ClawSummary {
 export interface ClawState extends ClawSummary {
   board: Board; version: number; generation: number; nextPlayAt: number;
 }
+/** Only collected doll types are present. Keys use the machine's one-based numbering. */
+export interface ClawCollection { counts: Record<number, number> }
 export interface ClawPlayInput { requestId: string; version: number; x: number; stop?: number | null; forceStrong?: boolean }
 /** `quantity` is the number of plays in one of CLAW_RULES.packs. */
 export interface ClawCoinInput { requestId: string; quantity: number }

@@ -15,7 +15,7 @@ import type {
   ShopState, KujiResponse, KujiPurchaseInput, LottoResponse, LottoPurchaseInput,
   SpeettoResponse, SpeettoPurchaseInput, SpeettoRevealInput, SlotResponse, SlotSpinInput,
   CatchmindAction, CatchmindInput, CatchmindResponse, CatchmindPollResponse, CatchmindGalleryResponse,
-  ClawResponse, ClawPlayInput, ClawCoinInput, FreeThrowSetInput, FreeThrowFinishInput, FreeThrowFinishResponse, FreeThrowState,
+  ClawCollection, ClawResponse, ClawPlayInput, ClawCoinInput, FreeThrowSetInput, FreeThrowFinishInput, FreeThrowFinishResponse, FreeThrowState,
   ArcadeFinishInput, ArcadeFinishResponse, ArcadeStartInput, ArcadeState, BingoAction, BingoCreateInput, BingoInput, BingoPollResponse, BingoResponse, ToiletAction, ToiletPollResponse, ToiletPushInput, ToiletResponse,
   SantaFinishInput, SantaFinishResponse, SantaRunInput, SantaState,
   SubwayFinishInput, SubwayFinishResponse, SubwayRunInput, SubwayState,
@@ -223,6 +223,9 @@ export const api = {
   rankResultsSeen: (results: RankResultKey[], owner: string) =>
     accountRequest<{ results: RankResult[] }>(owner, "/ranking/results/seen", { method: "POST", body: JSON.stringify({ results: results.map(({ period, key }) => ({ period, key })) }) }),
   claw: (owner: string) => clawRequest("/claw", owner),
+  /** Dolls won so far, for the shelf in 마이룸. */
+  clawCollection: (owner: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
+    accountRequest<ClawCollection>(owner, "/claw/collection", { signal })),
   // Validate before the provider clears its pending id. A state snapshot
   // alone is not a receipt for this request.
   buyClawCoins: async (input: ClawCoinInput, owner: string) => {
@@ -290,6 +293,9 @@ export const api = {
   catchmind: (since?: number) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
     request<CatchmindPollResponse>(`/catchmind${since === undefined ? "" : `?since=${since}`}`, { signal })),
   catchmindGallery: (before?: number) => request<CatchmindGalleryResponse>(`/catchmind/gallery${before === undefined ? "" : `?before=${before}`}`),
+  /** Only this account's own finished drawings; `roundId` reads the one that hangs in 마이룸. */
+  myCatchmindGallery: (owner: string, before?: number, roundId?: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
+    accountRequest<CatchmindGalleryResponse>(owner, `/catchmind/gallery?mine=1${before === undefined ? "" : `&before=${before}`}${roundId === undefined ? "" : `&roundId=${encodeURIComponent(roundId)}`}`, { signal })),
   catchmindAction: (action: CatchmindAction, input: CatchmindInput) => bounded(action === "publish" ? DRAWING_LIMIT_MS : ANSWER_LIMIT_MS, CONFIRM_LATE, signal =>
     request<CatchmindResponse>(`/catchmind/${action}`, { method: "POST", signal, body: JSON.stringify(input) })),
   attendance: (month: string, owner: string) =>

@@ -106,10 +106,12 @@ export function createCatchmindPreview(viewer: CatchmindPlayer) {
   const receipts = new Map<string, string>();
   const isDrawer = () => round?.drawer.id === player.id;
 
-  function gallery(before = Number.MAX_SAFE_INTEGER): CatchmindGalleryResponse {
-    const rows = history.filter(item => item.number < before).sort((a, b) => b.number - a.number);
+  function gallery(before = Number.MAX_SAFE_INTEGER, mine = false, roundId?: string): CatchmindGalleryResponse {
+    const rows = history.filter(item => item.number < before && (!mine || item.drawer.id === player.id)
+      && (roundId === undefined || item.id === roundId)).sort((a, b) => b.number - a.number);
     const rounds = rows.slice(0, CATCHMIND_RULES.galleryPageSize);
-    return structuredClone({ rounds, nextBefore: rows.length > rounds.length ? rounds[rounds.length - 1].number : null });
+    return structuredClone({ rounds, nextBefore: rows.length > rounds.length ? rounds[rounds.length - 1].number : null,
+      ...(mine && before === Number.MAX_SAFE_INTEGER && roundId === undefined ? { total: rows.length } : {}) });
   }
 
   function read(): CatchmindResponse;

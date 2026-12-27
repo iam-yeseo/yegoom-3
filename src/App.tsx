@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { lazyScreen, ScreenLoadBoundary } from "./components/ScreenLoadBoundary";
 import type {
   BootstrapResponse,
@@ -35,7 +35,7 @@ import { ANSWER_LIMIT_MS, ApiFailure, GAME_PAUSED_EVENT, api, accountChanged as 
 import { markLottoSeen, markViewedLottoDraw } from "./lotto-notice";
 import { reduced } from "./motion";
 import { passTo, settleIn, type Passage } from "./passage";
-import { moveTo, openedFrom, settleScroll, startScrollMemory } from "./scroll-memory";
+import { cameFrom, moveTo, openedFrom, settleScroll, startScrollMemory } from "./scroll-memory";
 import { isIos } from "./input-zoom";
 import { ProfileDirectoryProvider, CharacterProvider, CharacterSprite, TabBar, tabs, readLegacyCharacter, clearLegacyCharacter, choosePreviewCharacter } from "./components/UI";
 import { AttendanceProvider, clearLegacyAttendance, usePreviewAttendance } from "./attendance";
@@ -118,11 +118,13 @@ const Mystery = lazyScreen(() => import("./screens/Mystery").then(module => ({ d
 const StockMarket = lazyScreen(() => import("./screens/Stock").then(module => ({ default: module.StockMarket })));
 const StockDetail = lazyScreen(() => import("./screens/Stock").then(module => ({ default: module.StockDetail })));
 const StockNews = lazyScreen(() => import("./screens/Stock").then(module => ({ default: module.StockNews })));
+const MyRoom = lazyScreen(() => import("./myroom/MyRoom"));
+const ROOM_PATH = "/myroom";
 
 /** Which file draws a screen. Home, the games tab and the predictions are part of the app itself. */
 const files: [RegExp, { fetch: () => Promise<unknown> }][] = [
   [/^\/achievements$/, Achievements], [/^\/ranking$/, Ranking], [/^\/shop$/, ShopMain], [/^\/profile$/, Profile],
-  [/^\/attendance$/, Attendance], [/^\/notifications/, Notifications], [/^\/chat$/, Chat],
+  [/^\/attendance$/, Attendance], [/^\/notifications/, Notifications], [/^\/chat$/, Chat], [/^\/myroom$/, MyRoom],
   [/^\/shop\/lotto$/, Lotto], [/^\/shop\/speetto$/, Speetto], [/^\/shop\/slot$/, Slot], [/^\/shop\/tag/, NicknameTagShop],
   [/^\/stock$/, StockMarket], [/^\/stock\/news$/, StockNews], [/^\/stock\/[A-Z]{4}$/, StockDetail],
   [/^\/(play|shop)\/kuji$/, Kuji], [/^\/play\/snack$/, SnackController], [/^\/play\/catchmind$/, Catchmind], [/^\/play\/catchmind\/gallery$/, CatchmindGallery],
@@ -504,7 +506,7 @@ export default function App() {
   /** Curling and penalty previews keep the same shape as the free throw's, one entry per game. */
   const [previewArcade, setPreviewArcade] = useState<Record<ArcadeGame, { summary: ArcadeSummary; gold: number; score: number; ledger: LedgerEntry[] }>>(() =>
     Object.fromEntries(ARCADE_GAMES.map(game => [game, { summary: previewArcadeSummary(game), gold: 0, score: 0, ledger: [] }])) as never);
-  const [previewClaw, setPreviewClaw] = useState<{ summary: ClawSummary; gold: number; score: number; ledger: LedgerEntry[] }>(() => ({ summary: previewClawSummary(), gold: 0, score: 0, ledger: [] }));
+  const [previewClaw, setPreviewClaw] = useState<{ summary: ClawSummary; gold: number; score: number; ledger: LedgerEntry[]; counts: Record<number, number> }>(() => ({ summary: previewClawSummary(), gold: 0, score: 0, ledger: [], counts: {} }));
   const [previewStock, setPreviewStock] = useState<{ gold: number; ledger: LedgerEntry[] }>({ gold: 0, ledger: [] });
   const [previewAchievementGold, setPreviewAchievementGold] = useState(0);
   const previewAchievementGoldRef = useRef(0);
@@ -534,7 +536,7 @@ export default function App() {
     if (demo) {
       setPreviewAdminState(createAdminPreview());
       setPreviewShop({ gold: previewGold, score: 0, ledger: [], lottoNotice: null, tag: null });
-      setPreviewClaw({ summary: previewClawSummary(), gold: 0, score: 0, ledger: [] });
+      setPreviewClaw({ summary: previewClawSummary(), gold: 0, score: 0, ledger: [], counts: {} });
       setPreviewStock({ gold: 0, ledger: [] });
       setPreviewAchievementGold(0);
       setPreviewAchievements(createPreviewAchievements(delta => setPreviewAchievementGold(value => value + delta), () => previewGoldRef.current));
@@ -1133,7 +1135,10 @@ export default function App() {
     }} />;
   else if (path === "/play/catchmind/gallery") content = <CatchmindGallery key={me.id} demo={demo} gold={me.gold} userId={me.id} onBack={() => go("/play/catchmind")} />;
   else if (play === "catchmind") content = <Catchmind user={me} demo={demo} onBack={back} />;
-  else if (play === "claw") content = <Claw user={me} demo={demo} onBack={back} />;
+  else if (play === "claw") content = <Claw user={me} demo={demo} onBack={() => pathOf(cameFrom() ?? "/") === ROOM_PATH ? go(ROOM_PATH) : back()} />;
+  // The room fills the whole window, wider than the app's column.
+  else if (path === ROOM_PATH) content = createPortal(<MyRoom key={me.id} gold={me.gold} onBack={back} market={stockClient.market} onClaw={() => go("/play/claw")}
+    collection={demo ? { kind: "preview", counts: adminDemo ? {} : previewClaw.counts } : { kind: "account", userId: me.id }} />, document.body);
   else if (play === "bungeo") content = <BungeoGame key={me.id} userId={me.id} nickname={me.displayName} preview={demo} onBack={back} />;
   else if (play === "freethrow") content = <FreeThrow key={me.id} user={me} demo={demo} onBack={back} transact={transactFreeThrow} onRevealed={() => void refresh()}
     onSummary={freethrow => setData(current => current?.user.id === me.id ? { ...current, freethrow } : current)}
@@ -1372,7 +1377,7 @@ export default function App() {
   // Sub-pages have their own back button instead of the tab bar.
   const subPage =
  !!play || kujiOpen || !!vaultReportId || quizOpen || !!gameId || !!stockId ||
-    ["/chat", "/attendance", "/notifications", NOTICES_PATH, "/stock", "/stock/news", "/shop/lotto", "/shop/speetto", "/shop/slot", "/shop/tag", "/shop/tag/inventory", "/play/catchmind/gallery"].includes(path);
+    ["/chat", ROOM_PATH, "/attendance", "/notifications", NOTICES_PATH, "/stock", "/stock/news", "/shop/lotto", "/shop/speetto", "/shop/slot", "/shop/tag", "/shop/tag/inventory", "/play/catchmind/gallery"].includes(path);
   const showTabs = !!view && !!me && !subPage;
   const screenRef = useRef<HTMLDivElement>(null);
   useStatusBarColor(screenRef, `${path}|${loading}|${!!data}`);
@@ -1390,7 +1395,7 @@ export default function App() {
         // or refill event, without adding a polling loop to the machine.
         if (bootError) void refresh();
       }}
-      onPreviewChange={(summary, gold, score, ledger) => setPreviewClaw({ summary, gold, score, ledger })}>
+      onPreviewChange={(summary, gold, score, ledger, counts) => setPreviewClaw({ summary, gold, score, ledger, counts })}>
     <CatchmindProvider key={demo ? "preview" : `${data?.user.id ?? "anonymous"}:${catchmindEpoch}`}
       preview={demo} accountKey={demo ? "preview" : data?.user.id ?? "anonymous"}
       viewer={{ id: me?.id ?? "anonymous", username: me?.username ?? "", displayName: me?.displayName ?? "", photoVersion: me?.photoVersion ?? null, character: me?.character ?? defaultCharacter(me?.username ?? "") }}

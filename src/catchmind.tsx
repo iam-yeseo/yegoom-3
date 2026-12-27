@@ -18,6 +18,7 @@ interface CatchmindContextValue {
   playClosed: boolean;
   refresh: () => Promise<void>;
   serverNow: () => number;
+  myGallery: (before?: number, roundId?: string) => Promise<CatchmindGalleryResponse>;
   gallery: (before?: number) => Promise<CatchmindGalleryResponse>;
   mutate: (action: CatchmindAction, input: CatchmindInput) => Promise<CatchmindResponse>;
 }
@@ -214,7 +215,10 @@ export function CatchmindProvider({ children, preview, viewer, accountKey, trans
     }
   }, [apply, remember, preview, refresh, invalidateAccount]);
   const gallery = useCallback(async (before?: number) => previewEngine.current ? previewEngine.current.gallery(before) : api.catchmindGallery(before), []);
-  const value = useMemo(() => ({ state, loading, busy, error, pending, playClosed, refresh, mutate, gallery, serverNow }),
-    [state, loading, busy, error, pending, playClosed, refresh, mutate, gallery, serverNow]);
+  const myGallery = useCallback(async (before?: number, roundId?: string) => previewEngine.current
+    ? previewEngine.current.gallery(before, true, roundId)
+    : api.myCatchmindGallery(viewer.id, before, roundId), [viewer.id]);
+  const value = useMemo(() => ({ state, loading, busy, error, pending, playClosed, refresh, mutate, gallery, myGallery, serverNow }),
+    [state, loading, busy, error, pending, playClosed, refresh, mutate, gallery, myGallery, serverNow]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

@@ -1,8 +1,8 @@
 import { ADMIN_GRANT_SQL, grantBindings, type AdminGrant } from './admin-grant';
 import { CLAW_RULES, PLAY_RULES, playClosed } from '../shared/balance';
 import { ADMIN_LIMITS, type AdminClawConfig } from '../shared/admin';
-import { CLAW, MACHINE, createBoard, simulateAttempt, type Board } from '../shared/claw-physics';
-import type { ClawCoinInput, ClawPlayInput, ClawResponse, ClawResult, ClawState, ClawSummary } from '../shared/types';
+import { CLAW, DOLL_TYPES, MACHINE, createBoard, simulateAttempt, type Board } from '../shared/claw-physics';
+import type { ClawCoinInput, ClawCollection, ClawPlayInput, ClawResponse, ClawResult, ClawState, ClawSummary } from '../shared/types';
 import { weekStart } from './rules';
 
 interface Actor { id: string; role: 'player' | 'admin' }
@@ -85,6 +85,25 @@ export async function getClawSummary(db: D1Database, user: Actor, now = Date.now
   const row = user.role === 'admin' ? null
     : await db.prepare(`SELECT ${walletColumns} FROM claw_accounts WHERE user_id = ?`).bind(user.id).first<WalletRow>();
   return summary(user, row, now);
+}
+/** Count each saved win once without creating a machine or a wallet. */
+export async function getClawCollection(db: D1Database, user: Actor): Promise<ClawCollection> {
+  const counts: Record<number, number> = {};
+  if (user.role !== 'player') return { counts };
+  // In current receipts doll duplicates prizes[0]. Only legacy wins need the fallback.
+  const { results } = await db.prepare(`
+    SELECT json_extract(prize.value, '$.type') AS doll_type, COUNT(*) AS copies
+    FROM claw_plays p, json_each(CASE
+      WHEN NOT json_valid(p.result_json) THEN '[]'
+      WHEN json_type(p.result_json, '$.prizes') = 'array' THEN json_extract(p.result_json, '$.prizes')
+      ELSE json_array(json_extract(p.result_json, '$.doll'))
+    END) prize
+    WHERE p.user_id = ? AND p.caught > 0 AND prize.type = 'object'
+      AND json_type(prize.value, '$.type') = 'integer'
+    GROUP BY doll_type HAVING doll_type BETWEEN 1 AND ?`)
+    .bind(user.id, DOLL_TYPES).all<{ doll_type: number; copies: number }>();
+  for (const row of results) counts[row.doll_type] = row.copies;
+  return { counts };
 }
 async function machine(db: D1Database, user: Actor): Promise<AccountRow> {
   let row = await wallet(db, user);

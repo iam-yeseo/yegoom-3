@@ -291,6 +291,11 @@ function Room({ data, evening, jumpRequest, onJumpDone, go, unreadNotices, child
         </span>
       </button>
       <div className="room-fade" />
+      {/* The scenery itself opens 마이룸. The pill says so, and is the one that is read out. */}
+      <button type="button" className="room-door" tabIndex={-1} aria-hidden="true" data-nopress onClick={() => go("/myroom")} />
+      <button type="button" className="room-enter" onClick={() => go("/myroom")}>내 방
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+      </button>
       <div className="room-top">
         <span className="room-identity">
           <Avatar username={data.username} size={36} />

@@ -19,6 +19,7 @@ describe('offline admin claw preview', () => {
     const input = { requestId: 'admin-preview-clear-play', version: state.version, x: .5, forceStrong: true };
     const played = preview.play(input);
     expect(played.result).toMatchObject({ caught: true, cleared: true, points: 0, gold: 0, clearBonus: 0, clearGold: 0 });
+    expect(preview.counts).toEqual({});
     expect(played.generation).toBe(2); expect(played.board).toHaveLength(30);
     expect(preview.play(input)).toMatchObject({ replayed: true, result: played.result });
     expect(() => preview.play({ ...input, forceStrong: false })).toThrow('다른 플레이');
@@ -51,6 +52,24 @@ describe('offline admin claw preview', () => {
 });
 
 describe('offline claw preview', () => {
+  it('counts every prize once across multi-catches, retries and visits to the display', () => {
+    const preview = createClawPreview();
+    const board = preview.read().board;
+    const prizes = [3, 9, 3].map((type, i) => ({ ...board[i], type }));
+    vi.spyOn(physics, 'simulateAttempt').mockReturnValueOnce({
+      prizes, target: prizes[0], bottom: 320, quality: 1, released: null, reason: 'caught',
+      board: board.slice(3), frames: null,
+    });
+    const input = { requestId: 'preview-display-multi-win', x: .5, version: 0 };
+    expect(preview.counts).toEqual({});
+    preview.play(input);
+    preview.play(input);
+    expect(preview.counts).toEqual({ 3: 2, 9: 1 });
+    preview.counts[3] = 15;
+    expect(preview.counts[3]).toBe(2);
+    expect(createClawPreview().counts).toEqual({});
+  });
+
   it('reads the home wallet without creating a physical board', () => {
     const create = vi.spyOn(physics, 'createBoard');
     const preview = createClawPreview();

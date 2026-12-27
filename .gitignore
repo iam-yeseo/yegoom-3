@@ -11,3 +11,5 @@ test-results/
 *.local
 *.sqlite*
 .DS_Store
+scripts/myroom-art/raw/
+__pycache__/

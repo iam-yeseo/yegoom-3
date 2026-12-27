@@ -4093,6 +4093,7 @@ describe('Worker and D1 integration', () => {
       expect(played.generation).toBe(2); expect(played.board).toHaveLength(30);
       expect(played.board.every(doll => doll.id.startsWith('2-'))).toBe(true);
       expect(await db.prepare("SELECT score, gold, clear_bonus FROM claw_plays WHERE user_id = 'admin'").first()).toEqual({ score: 0, gold: 0, clear_bonus: 0 });
+      expect(await (await request('/api/claw/collection', { cookie })).json()).toEqual({ counts: {} });
       expect(await ledgerRows()).toEqual([]);
       expect(await db.prepare('SELECT COUNT(*) AS n FROM announcements').first('n')).toBe(0);
     });
@@ -4159,6 +4160,40 @@ describe('Worker and D1 integration', () => {
   });
 
   describe('server claw machine', () => {
+    it('reads the collection for the current account only, without opening a machine', async () => {
+      const path = '/api/claw/collection';
+      expect((await request(path)).status).toBe(401);
+      const { cookie } = await login('min');
+      expect((await request(path, { method: 'POST', cookie, body: {} })).status).toBe(405);
+      const switched = await request(path, { cookie, expectedUserId: 'siwon' });
+      expect(switched.status).toBe(409);
+      expect(await switched.json()).toMatchObject({ error: { code: 'ACCOUNT_CHANGED' } });
+      const empty = await request(path, { cookie, expectedUserId: 'min' });
+      expect(empty.status).toBe(200);
+      expect(empty.headers.get('Cache-Control')).toBe('no-store');
+      expect(await empty.json()).toEqual({ counts: {} });
+      expect(await db.prepare('SELECT COUNT(*) AS n FROM claw_accounts').first('n')).toBe(0);
+    });
+
+    it('counts duplicate and legacy prizes, skipping misses, invalid types and other accounts', async () => {
+      const { cookie } = await login('min');
+      const receipt = (owner: string, version: number, caught: number, result: unknown) =>
+        db.prepare(`INSERT INTO claw_plays
+          (id, user_id, request_id, generation, version, claw_x, caught, score, gold, clear_bonus, result_json, created_at)
+          VALUES (?, ?, ?, 1, ?, .5, ?, 0, 0, 0, ?, ?)`)
+          .bind(crypto.randomUUID(), owner, crypto.randomUUID(), version, caught, JSON.stringify(result), TODAY);
+      await db.batch([
+        receipt('min', 0, 3, { prizes: [{ type: 1 }, { type: DOLL_TYPES }, { type: 1 }], doll: { type: 1 } }),
+        receipt('min', 1, 1, { doll: { type: DOLL_TYPES } }),
+        receipt('min', 2, 0, { target: { type: 7 }, doll: { type: 7 } }),
+        receipt('min', 3, 1, { prizes: [null, 'invalid', {}, { type: 0 }, { type: 1.5 }, { type: DOLL_TYPES + 1 }, { type: '2' }, { type: true }] }),
+        receipt('siwon', 0, 1, { prizes: [{ type: 3 }] }),
+      ]);
+      const response = await request('/api/claw/collection?userId=siwon', { cookie });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ counts: { 1: 2, [DOLL_TYPES]: 2 } });
+    });
+
     it('creates a private 30-doll machine and keeps bootstrap wallet summaries small and config-free', async () => {
       const { cookie } = await login('min');
       const view = await bootstrap(cookie);
@@ -4374,6 +4409,9 @@ describe('Worker and D1 integration', () => {
       expect(ledger.find(row => row.currency === 'gold')).toMatchObject({ amount: count * 10 });
       expect(ledger.every(row => row.reference.startsWith(`claw:doll:${played.result!.playId}`))).toBe(true);
       expect((await clawPlay(cookie, state.version, body)).result).toEqual(played.result);
+      const counts: Record<number, number> = {};
+      for (const prize of played.result!.prizes) counts[prize.type] = (counts[prize.type] ?? 0) + 1;
+      expect(await (await request('/api/claw/collection', { cookie })).json()).toEqual({ counts });
       expect(await ledgerRows()).toEqual(ledger);
       expect((await bootstrap(cookie)).user).toMatchObject({ gold: count * 10, weeklyScore: count });
     });
@@ -5156,6 +5194,42 @@ describe('Worker and D1 integration', () => {
       }
       expect((await request('/api/catchmind/gallery', { method: 'POST', cookie, body: {} })).status).toBe(405);
       expect(await db.prepare('SELECT COUNT(*) AS count FROM catchmind_rounds').first('count')).toBe(0);
+    });
+
+    it('pages only the current drawer’s completed images and restores a single eligible drawing', async () => {
+      const path = '/api/catchmind/gallery?mine=1';
+      expect((await request(path)).status).toBe(401);
+      const { cookie } = await login('min');
+      const switched = await request(path, { cookie, expectedUserId: 'siwon' });
+      expect(switched.status).toBe(409);
+      expect(await switched.json()).toMatchObject({ error: { code: 'ACCOUNT_CHANGED' } });
+      await seedGallery(db, 12);
+      await db.batch([
+        db.prepare("UPDATE catchmind_rounds SET drawer_id = 'yeseo' WHERE number IN (2, 4, 6, 8)"),
+        db.prepare("UPDATE catchmind_rounds SET image = NULL WHERE number = 9"),
+        db.prepare("UPDATE catchmind_rounds SET image = '' WHERE number = 10"),
+        db.prepare("UPDATE catchmind_rounds SET status = 'open' WHERE number = 11"),
+        db.prepare("UPDATE catchmind_rounds SET status = 'draft' WHERE number = 12"),
+      ]);
+      async function mine(query: string) {
+        const response = await request(`${path}&${query}`, { cookie, expectedUserId: 'min' });
+        expect(response.status).toBe(200);
+        return response.json() as Promise<CatchmindGalleryResponse>;
+      }
+      const first = await mine('limit=2');
+      expect(first.rounds.map(round => round.number)).toEqual([7, 5]);
+      expect(first.nextBefore).toBe(5);
+      const older = await mine(`limit=2&before=${first.nextBefore}`);
+      expect(older.rounds.map(round => round.number)).toEqual([3, 1]);
+      expect(older.nextBefore).toBeNull();
+      expect(await mine('roundId=gallery-1')).toEqual({ rounds: [older.rounds[1]], nextBefore: null });
+      for (const id of ['gallery-8', 'gallery-9', 'gallery-10', 'gallery-11', 'gallery-12', 'missing', '']) {
+        expect(await mine(`roundId=${id}`), id).toEqual({ rounds: [], nextBefore: null });
+      }
+      // A round id outside the owner filter must not change the shared gallery.
+      const shared = await request('/api/catchmind/gallery?roundId=gallery-1', { cookie });
+      const gallery = await shared.json() as CatchmindGalleryResponse;
+      expect(gallery.rounds.some(round => round.drawer.id === 'yeseo')).toBe(true);
     });
 
     it('returns only ended metadata in descending pages of nine, with stable cursors and current profiles', async () => {

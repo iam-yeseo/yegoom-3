@@ -119,5 +119,13 @@ export function createClawPreview(options: { admin?: boolean; getConfig?: () => 
   return { read, buy, play, summary,
     get gold() { return gold; }, get score() { return score; },
     get ledger() { return structuredClone(ledger); },
+    // Each request owns one receipt, even after a retry or a board reset.
+    get counts() {
+      const counts: Record<number, number> = {};
+      if (!admin) for (const { result } of plays.values()) {
+        for (const { type } of result.prizes) counts[type] = (counts[type] ?? 0) + 1;
+      }
+      return counts;
+    },
   };
 }

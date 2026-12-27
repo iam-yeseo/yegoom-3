@@ -51,6 +51,23 @@ describe('offline Catchmind rules', () => {
     expect(() => engine.mutate('skip', input(engine, { expectedTurnId: 'min' }))).toThrow();
   });
 
+  it('offers only my completed drawings for the room frame, including an exact saved round', () => {
+    const engine = createCatchmindPreview(viewer);
+    engine.mutate('guess', input(engine, { answer: '선인장' }));
+    engine.mutate('next', input(engine));
+    const id = engine.read().catchmind.round!.id;
+    engine.mutate('publish', input(engine, { word: '토끼', image }));
+    expect(engine.gallery(undefined, true).rounds).toEqual([]);
+    engine.mutate('end', input(engine));
+    const mine = engine.gallery(undefined, true);
+    expect(mine).toMatchObject({ rounds: [{ id, answer: '토끼', image }], nextBefore: null });
+    expect(mine.total).toBe(1);
+    expect(engine.gallery(undefined, true, id)).toEqual({ rounds: mine.rounds, nextBefore: null });
+    expect(engine.gallery(undefined, true, 'preview-catchmind-1').rounds).toEqual([]);
+    expect(engine.gallery(mine.rounds[0].number, true).rounds).toEqual([]);
+    expect(engine.gallery().rounds.length).toBeGreaterThan(1);
+  });
+
   it('publishes the answer the drawer wrote and accepts guesses that differ only in spaces', () => {
     const engine = createCatchmindPreview(viewer);
     engine.mutate('guess', input(engine, { answer: '선인장' }));

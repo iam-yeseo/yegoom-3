@@ -1896,7 +1896,7 @@ for (const mode of ['preview', 'authenticated'] as const) {
       await page.evaluate(() => { scrollTo(0, 0); return document.fonts.ready; });
       await page.clock.runFor(500);
       // Between the title of 지금 할 일 and its note: nothing there opens a screen.
-      const point = { x: width / 2 + 35, y: 232 };
+      const point = { x: width / 2 + 35, y: 250 };
       await page.mouse.click(point.x, point.y);
       await pauseTouchEffects(page);
       await expect(page.locator('.fx-touch-effect')).toHaveCount(1);
