@@ -206,7 +206,20 @@ function floorPose({ size }: Layout, id: Id, target: Point, turn: number, round 
     clamp(round ? snap(v) : v, own.v / 2, size - own.v / 2)), turn };
 }
 
+/** Check the whole footprint against the actual floor, with the same tolerance as walking. */
+function inBounds(layout: Layout, id: Id, p: Pose) {
+  if (piece(id).kind === 'wall') {
+    const wall = wallPose(layout, id, p, p.turn);
+    // The door's original height is rounded to the nearest artwork pixel.
+    return Math.abs(wall.x - p.x) <= 1e-9 && Math.abs(wall.y - p.y) <= (id === 'door' ? .5 : 1e-9);
+  }
+  const { u, v } = tile(p), own = footprint(id, p.turn);
+  return Math.min(u, layout.size - u) >= own.u / 2 - 1e-9 &&
+    Math.min(v, layout.size - v) >= own.v / 2 - 1e-9;
+}
+
 function valid(layout: Layout, id: Id, p: Pose) {
+  if (!inBounds(layout, id, p)) return false;
   const def = piece(id);
   if (def.kind === 'rug') return true;
   const size = footprint(id, p.turn), center = tile(p);
@@ -333,7 +346,7 @@ export function rotate(layout: Layout, id: Id): Layout | null {
 export function misplaced(layout: Layout): Id[] {
   return ids.filter(id => {
     const p = layout[id];
-    return !p.stored && !p.parent && piece(id).kind !== 'rug' && !valid(layout, id, p);
+    return !p.stored && !p.parent && !valid(layout, id, p);
   });
 }
 
@@ -351,14 +364,14 @@ export function putBack(layout: Layout, before: Layout, id: Id): Layout | null {
   if (piece(id).kind === 'wall') {
     const pending = new Set([id]);
     for (const key of pending) {
-      if (before[key].stored) return null;
+      if (before[key].stored || !inBounds(next, key, before[key])) return null;
       next[key] = before[key];
       for (const other of ids) {
         if (piece(other).kind === 'wall' && !next[other].stored && !pending.has(other) && !valid(next, other, next[other])) pending.add(other);
       }
     }
   }
-  if (piece(id).kind !== 'rug' && !valid(next, id, p)) return null;
+  if (!valid(next, id, p)) return null;
   // Props turned along with the piece, so they turn back with it as well.
   const back = (p.turn - layout[id].turn + 4) % 4;
   for (const key of ids) {
@@ -396,19 +409,24 @@ export function restore(layout: Layout, id: Id): Layout | null {
 export function resize(layout: Layout, size: number): Layout {
   if (size === layout.size) return layout;
   let next: Layout = { ...layout, size };
+  if (size > layout.size) return next;
   for (const id of ids) {
     const p = next[id];
-    if (p.stored || p.parent) continue;
-    const pose = piece(id).kind === 'wall' ? wallPose(next, id, p, p.turn) : floorPose(next, id, p, p.turn, false);
-    if (distance(pose, p) < 1) continue;
-    next = id === 'girl' ? { ...next, girl: openSpot(next, id, pose) ?? pose } : storePiece(next, id);
+    if (id !== 'girl' && !p.stored && !p.parent && !inBounds(next, id, p)) next = storePiece(next, id);
+  }
+  // Even furniture listed after the character has to be out of the way first.
+  const girl = next.girl;
+  if (!inBounds(next, 'girl', girl)) {
+    next.girl = openSpot(next, 'girl', girl) ?? floorPose(next, 'girl', girl, girl.turn, false);
+  } else if (girl.seat && next[girl.seat.id]?.stored) {
+    next.girl = { x: girl.x, y: girl.y, turn: girl.turn };
   }
   // The cabinet gives a piece back near where it stood, so that has to be a place in this room.
-  if (size < layout.size) for (const id of ids) {
+  for (const id of ids) {
     const p = next[id];
-    if (!p.stored) continue;
+    if (!p.stored || inBounds(next, id, p)) continue;
     const pose = piece(id).kind === 'wall' ? wallPose(next, id, p, p.turn) : floorPose(next, id, p, p.turn, false);
-    if (distance(pose, p) >= 1) next[id] = { ...p, ...pose };
+    next[id] = { ...p, ...pose };
   }
   return next;
 }
@@ -435,13 +453,7 @@ function fits(layout: Layout, id: Id): boolean {
   if (p.stored) return id !== 'girl';
   if (p.parent) return piece(id).kind === 'prop' && surfaces.includes(p.parent)
     && Number.isInteger(p.slot) && !!piece(p.parent).top?.slots[p.slot!] && !layout[p.parent].stored;
-  const { x, y, side } = board(layout.size);
-  return p.x > x && p.x < x + side && p.y > y && p.y < y + side;
-}
-/** On the floor of this room, and in nobody's way. */
-function free(layout: Layout, p: Pose): boolean {
-  const { u, v } = tile(p), half = footprint('girl', 0).u / 2 - .01;
-  return Math.min(u, v, layout.size - u, layout.size - v) >= half && valid(layout, 'girl', p);
+  return inBounds(layout, id, p);
 }
 
 export function loadRoom(key = storageKey): Layout {
@@ -462,7 +474,7 @@ export function loadRoom(key = storageKey): Layout {
   const steps = record(stepsKey(key)) as Pose | null;
   if (steps && sound('girl', steps)) {
     const girl: Pose = { x: steps.x, y: steps.y, turn: steps.turn, seat: steps.seat };
-    if (free(layout, girl)) layout.girl = girl;
+    if (valid(layout, 'girl', girl)) layout.girl = girl;
   }
   return layout;
 }

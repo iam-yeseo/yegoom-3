@@ -138,24 +138,95 @@ test('the preview shows all five sizes, and the largest one can be walked to its
   expect(Math.abs(y - (484 + 85 * 11))).toBeLessThan(5);
 });
 
-test('a player sees the five sizes but cannot widen the room yet, not even by asking the server', async ({ page, baseURL }) => {
+test('lab players can save all five sizes for free, but cannot purchase one', async ({ page, baseURL }) => {
   await login(page, baseURL!, '192.0.2.141');
+  const charges: string[] = [];
+  page.on('request', req => { if (req.url().endsWith('/api/myroom/expand')) charges.push(req.method()); });
   const read = page.waitForResponse('**/api/myroom');
   await enter(page);
-  expect(await (await read).json()).toMatchObject({ level: 1, levels: [{ tiles: 8 }, { tiles: 9, gold: null }, { tiles: 10 }, { tiles: 11 }, { tiles: 12, gold: null }] });
+  expect(await (await read).json()).toMatchObject({ lab: true, level: 1, levels: [{ tiles: 8 }, { tiles: 9, gold: null }, { tiles: 10 }, { tiles: 11 }, { tiles: 12, gold: null }] });
   await press(page, '꾸미기');
   await press(page, '방');
   await press(page, '크기');
   await expect(page.locator('.mr-sizes li')).toHaveCount(5);
-  await expect(page.locator('.mr-sizes button')).toHaveCount(0);
+  const sizes = page.locator('.mr-sizes button');
+  await expect(sizes).toHaveCount(5);
   await expect(page.locator('.mr-sizes [data-now=true]')).toContainText('1단계');
-  await expect(page.getByText('방 넓히기는 준비 중이에요. 열리면 한 단계씩 넓힐 수 있어요.')).toBeVisible();
-  await expect(page.getByRole('button', { name: '방 넓히기 · 준비 중' })).toBeDisabled();
+  for (let i = 1; i <= 4; i++) {
+    await sizes.nth(i).tap();
+    await expect(stage(page)).toHaveAttribute('data-size', String(i + 8));
+  }
+  await press(page, '이 크기로 꾸미기');
+  await press(page, '완료');
+  const note = page.locator('.mr-lab');
+  await expect(note).toContainText('실험실');
+  await expect(note).toContainText('무료');
+  await expect(note).toContainText('정식 출시 후엔 꾸민 방이 초기화돼요.');
+  await expect(note).toContainText('골드로 가구를 사고 방을 넓힐 수 있어요.');
+  const key = 'yegoom:myroom:user:e2e-min';
+  await page.evaluate(key => {
+    // This spot also fits in the smallest room. Only the change of room should reset it.
+    localStorage.setItem(key + ':girl', JSON.stringify({ x: 744, y: 910, turn: 0 }));
+    localStorage.setItem(key + ':dolls', JSON.stringify({ chosen: true, dolls: [null, 3, null, null, null, null] }));
+    localStorage.setItem(key + ':frame', 'trial-round');
+  }, key);
+  await page.route('**/api/catchmind/gallery*', route => route.fulfill({ json: { nextBefore: null,
+    rounds: [{ id: 'trial-round', answer: '토끼', image: '/myroom/sketch-1.svg' }] } }));
+  await page.reload();
+  await expect(note).toBeVisible();
+  const feet = page.locator('[data-shadow=girl]');
+  await expect(feet).toHaveAttribute('data-x', '744');
+  await expect(page.locator('[data-shelf-doll="3"]')).toHaveCount(1);
+  await expect(page.locator('.mr-picture')).toHaveAttribute('aria-label', '액자에 걸린 그림 토끼');
+  await expect(stage(page)).toHaveAttribute('data-size', '12');
+  await press(page, '꾸미기');
+  await press(page, '방');
+  await press(page, '크기');
+  await sizes.first().tap();
+  await expect(stage(page)).toHaveAttribute('data-size', '8');
+  await press(page, '고르기 닫기');
+  await press(page, '취소');
+  await press(page, '되돌리기');
+  await expect(stage(page)).toHaveAttribute('data-size', '12');
+  expect(charges).toEqual([]);
   const headers = { Origin: new URL(baseURL!).origin, 'X-Expected-User-Id': 'e2e-min' };
   const refused = await page.request.post('/api/myroom/expand', { headers, data: { level: 2, gold: 0 } });
   expect(refused.status()).toBe(409);
   expect(await refused.json()).toMatchObject({ error: { code: 'ROOM_NOT_READY' } });
+  await expect(stage(page)).toHaveAttribute('data-size', '12');
+  // Release must not treat a trial as a purchase, even on this same browser and account.
+  await page.route('**/api/myroom', route => route.fulfill({ json: { lab: false, level: 1,
+    levels: [8, 9, 10, 11, 12].map((tiles, i) => ({ tiles, gold: i === 0 ? 0 : null })) } }));
+  await page.reload();
+  await expect(page.locator('.myroom')).toHaveAttribute('data-lab', 'false');
+  await expect(note).toHaveCount(0);
   await expect(stage(page)).toHaveAttribute('data-size', '8');
+  await expect(page.getByRole('button', { name: '꾸미기', exact: true })).toBeVisible();
+  await expect(page.locator('[data-shelf-doll], .mr-picture')).toHaveCount(0);
+  await expect(feet).toHaveAttribute('data-x', '620');
+  await expect(feet).toHaveAttribute('data-y', '910');
+  // The reset only isolates the old choices. The original records stay intact.
+  expect(await page.evaluate(key => localStorage.getItem(key + ':frame'), key)).toBe('trial-round');
+  await press(page, '꾸미기');
+  await press(page, '방');
+  await press(page, '크기');
+  await expect(sizes).toHaveCount(0);
+  await expect(page.locator('.mr-sizes li')).toHaveCount(5);
+  await expect(page.locator('.mr-sizes [data-now=true]')).toContainText('1단계');
+  await expect(page.getByText('방 넓히기는 준비 중이에요. 열리면 한 단계씩 넓힐 수 있어요.')).toBeVisible();
+  await expect(page.getByRole('button', { name: '방 넓히기 · 준비 중' })).toBeDisabled();
+  await press(page, '고르기 닫기');
+  await press(page, '완료');
+  const live = 'yegoom:myroom:live:user:e2e-min';
+  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? 'null')?.size, live)).toBe(8);
+  await expect(page.getByRole('button', { name: '꾸미기', exact: true })).toBeVisible();
+  await page.keyboard.down('ArrowRight');
+  await expect(page.locator('[data-walking=true]')).toBeVisible();
+  await page.keyboard.up('ArrowRight');
+  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key + ':girl') ?? 'null')?.x, live)).toBeGreaterThan(620);
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key + ':girl')!).x, key)).toBe(744);
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key + ':dolls')!).dolls, key)).toEqual([null, 3, null, null, null, null]);
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).size, key)).toBe(12);
 });
 
 test('once a level has a price, it is asked about, paid once, and the furniture stays where it was', async ({ page, baseURL }) => {
@@ -164,12 +235,12 @@ test('once a level has a price, it is asked about, paid once, and the furniture 
   const levels = [8, 9, 10, 11, 12].map((tiles, i) => ({ tiles, gold: [0, 1500, 4000, null, null][i]! }));
   const asked: unknown[] = [];
   let level = 1;
-  await page.route('**/api/myroom', route => route.fulfill({ json: { level, levels } }));
+  await page.route('**/api/myroom', route => route.fulfill({ json: { lab: false, level, levels } }));
   await page.route('**/api/myroom/expand', async route => {
     asked.push(route.request().postDataJSON());
     if (asked.length === 1) return route.fulfill({ status: 409, json: { error: { code: 'NOT_ENOUGH_GOLD', message: '골드가 모자라요.' } } });
     level = 2;
-    return route.fulfill({ json: { level, levels } });
+    return route.fulfill({ json: { lab: false, level, levels } });
   });
   await enter(page);
   await press(page, '꾸미기');
@@ -276,6 +347,9 @@ for (const [width, height] of [[390, 844], [375, 667], [320, 568], [844, 390], [
   test(`the panels stay on the screen and leave the room in sight at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await preview(page);
+    const lab = page.locator('.mr-lab');
+    await expect(lab).toBeInViewport({ ratio: 1 });
+    expect(await lab.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await press(page, '꾸미기');
     const floor = async () => { const { x, y, width: w } = await box(stage(page)); return { x: x + 625 / 1254 * w, y: y + 1164 / 1254 * w, right: x + 1213 / 1254 * w }; };
     for (const [open, tab] of [['캐릭터', null], ['방', '벽지'], ['방', '바닥'], ['방', '크기']] as const) {

@@ -13,13 +13,18 @@ async function readRoom(db: D1Database, user: Actor, levels: readonly RoomLevel[
   const references = levels.slice(1).map((_, i) => paid(user.id, i + 2));
   const bought = await db.prepare('SELECT count(*) AS n FROM ledger WHERE reference IN (SELECT value FROM json_each(?))')
     .bind(JSON.stringify(references)).first<number>('n');
-  return { level: 1 + (bought ?? 0), levels: [...levels] };
+  return { lab: false, level: 1 + (bought ?? 0), levels: [...levels] };
 }
 
 /** GET reads how far the room is widened. POST widens it by one level, for the price the
  * player was shown. A level without a price (`gold: null`) is not on sale yet. */
 export async function roomRoute(db: D1Database, user: Actor, input: Record<string, unknown> | undefined, now: Date,
-  levels: readonly RoomLevel[] = ROOM_RULES.levels): Promise<RoomState> {
+  { levels, lab }: typeof ROOM_RULES = ROOM_RULES): Promise<RoomState> {
+  // A trial never reads or writes the purchase ledger, even if prices are staged early.
+  if (lab) {
+    if (input) throw new RoomError(409, 'ROOM_NOT_READY', '실험실에서는 골드를 쓰지 않고 방 크기를 바꿀 수 있어요.');
+    return { lab: true, level: 1, levels: [...levels] };
+  }
   const state = await readRoom(db, user, levels);
   if (!input) return state;
   if (user.role !== 'player') throw new RoomError(403, 'CANNOT_PLAY', '플레이어만 방을 넓힐 수 있어요.');

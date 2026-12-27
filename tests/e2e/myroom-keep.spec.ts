@@ -5,6 +5,7 @@ import { initial } from '../../src/myroom/layout';
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' });
 
 const KEY = 'yegoom:myroom:preview:1', OWN = 'yegoom:myroom:user:e2e-min';
+const LIVE = 'yegoom:myroom:live:user:e2e-min';
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const press = async (page: Page, ...names: string[]) => { for (const name of names) await button(page, name).tap(); };
 const girl = (page: Page) => page.locator('[data-piece=girl] img').first();
@@ -112,7 +113,7 @@ test('a room that was widened in another window is wide here too, and its next p
   await enter(page, baseURL!, '192.0.2.192');
   const levels = [8, 9, 10, 11, 12].map((tiles, i) => ({ tiles, gold: [0, 1500, 4000, null, null][i]! }));
   let level = 1;
-  await page.route('**/api/myroom', route => route.fulfill({ json: { level, levels } }));
+  await page.route('**/api/myroom', route => route.fulfill({ json: { lab: false, level, levels } }));
   await page.goto('/#/myroom');
   await ready(page);
   level = 2;
@@ -120,11 +121,36 @@ test('a room that was widened in another window is wide here too, and its next p
   await page.evaluate(([key, text]) => {
     localStorage.setItem(key, text);
     window.dispatchEvent(new StorageEvent('storage', { key }));
-  }, [OWN, JSON.stringify({ ...initial, size: 9 })] as const);
+  }, [LIVE, JSON.stringify({ ...initial, size: 9 })] as const);
   await expect(stage(page)).toHaveAttribute('data-size', '9');
   await wallet;
   await press(page, '꾸미기', '방', '크기');
   await expect(button(page, '방 넓히기 · 4,000골드')).toBeEnabled();
+});
+
+test('a signed-in trial follows both larger and smaller layouts without a purchase lookup', async ({ page, baseURL, context }) => {
+  await enter(page, baseURL!, '192.0.2.193');
+  await page.goto('/#/myroom');
+  await ready(page);
+  const other = await context.newPage();
+  await other.goto('/#/myroom');
+  await ready(other);
+  const calls: string[] = [];
+  context.on('request', req => {
+    const path = new URL(req.url()).pathname;
+    if (path.startsWith('/api/myroom')) calls.push(path);
+  });
+  for (const size of [12, 8]) {
+    await page.bringToFront();
+    await press(page, '꾸미기', '방', '크기');
+    await page.locator('.mr-sizes button').nth(size - 8).tap();
+    await expect(stage(page)).toHaveAttribute('data-size', String(size));
+    await press(page, '이 크기로 꾸미기', '완료');
+    await ready(page);
+    await other.bringToFront();
+    await expect(stage(other)).toHaveAttribute('data-size', String(size));
+  }
+  expect(calls).toEqual([]);
 });
 
 test('two windows that are both decorating: the later one is asked before it writes over the other', async ({ page, context }) => {
@@ -176,7 +202,7 @@ test('a purchase whose answer was lost is found again, with the gold and the roo
   const levels = [8, 9, 10, 11, 12].map((tiles, i) => ({ tiles, gold: [0, 1500, 4000, null, null][i]! }));
   const purchases: unknown[] = [];
   let level = 1, down = true, wallet = 0;
-  await page.route('**/api/myroom', route => down ? route.abort() : route.fulfill({ json: { level, levels } }));
+  await page.route('**/api/myroom', route => down ? route.abort() : route.fulfill({ json: { lab: false, level, levels } }));
   await page.route('**/api/myroom/expand', route => {
     purchases.push(route.request().postDataJSON());
     level = 2;
@@ -185,10 +211,15 @@ test('a purchase whose answer was lost is found again, with the gold and the roo
   await page.goto('/#/myroom');
   await ready(page);
   await press(page, '꾸미기', '방', '크기');
-  // The first question to the server was lost: it can be asked again, and nothing is for sale before.
+  // An offline lab build allows free trials only, until a release response arrives.
+  await expect(page.locator('.myroom')).toHaveAttribute('data-lab', 'true');
+  await expect(page.locator('.mr-sizes button')).toHaveCount(5);
+  await expect(button(page, '이 크기로 꾸미기')).toBeEnabled();
+  await expect(page.getByRole('button', { name: /방 넓히기/ })).toHaveCount(0);
+  expect(purchases).toEqual([]);
   down = false;
-  await expect(button(page, '방 넓히기 · 준비 중')).toBeDisabled();
   await page.reload();
+  await expect(page.locator('.myroom')).toHaveAttribute('data-lab', 'false');
   await ready(page);
   await press(page, '꾸미기', '방', '크기');
   await press(page, '방 넓히기 · 1,500골드');
@@ -200,7 +231,7 @@ test('a purchase whose answer was lost is found again, with the gold and the roo
   await expect(button(page, '방 넓히기 · 4,000골드')).toBeEnabled();
   expect(purchases).toEqual([{ level: 2, gold: 1500 }]);
   // The size is kept with the room at once, whatever becomes of the decorating.
-  expect((await kept(page, OWN)).size).toBe(9);
+  expect((await kept(page, LIVE)).size).toBe(9);
 });
 
 test('nothing is for sale until the server has said which room it is, and a failed check can be repeated', async ({ page, baseURL }) => {
@@ -212,7 +243,7 @@ test('nothing is for sale until the server has said which room it is, and a fail
     reads++;
     if (reads === 2) return route.abort();
     if (reads === 3) await late.wait;
-    return route.fulfill({ json: { level: 1, levels } });
+    return route.fulfill({ json: { lab: false, level: 1, levels } });
   });
   await page.route('**/api/myroom/expand', route => route.abort());
   await page.goto('/#/myroom');
@@ -231,7 +262,7 @@ test('an older answer never makes a room small again', async ({ page, baseURL })
   await enter(page, baseURL!, '192.0.2.189');
   const levels = [8, 9, 10, 11, 12].map((tiles, i) => ({ tiles, gold: [0, 1500, 4000, null, null][i]! }));
   let reads = 0;
-  await page.route('**/api/myroom', route => route.fulfill({ json: { level: ++reads === 1 ? 2 : 1, levels } }));
+  await page.route('**/api/myroom', route => route.fulfill({ json: { lab: false, level: ++reads === 1 ? 2 : 1, levels } }));
   await page.route('**/api/myroom/expand', route => route.fulfill({ status: 409, json: { error: { code: 'NOT_ENOUGH_GOLD', message: '골드가 모자라요.' } } }));
   await page.goto('/#/myroom');
   await expect(stage(page)).toHaveAttribute('data-size', '9');
@@ -295,7 +326,8 @@ test('a destination she cannot reach also ends the way to the one before it', as
 
   // The same once she is there and the window is about to open.
   await board.press('Enter');
-  await expect(notice(page)).toContainText('주식 전광판에 도착했어요.');
+  // The arrival lasts just 420ms. The default assertion can poll 500ms apart.
+  await expect.poll(() => notice(page).textContent(), { intervals: [50] }).toContain('주식 전광판에 도착했어요.');
   await shelf.press('Enter');
   await expect(notice(page)).toContainText('인형 진열장 앞이 막혀 있어요.');
   await page.waitForTimeout(900);

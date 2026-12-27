@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ROOM_RULES } from '../shared/balance';
 import { bare, placeDoll, readDisplay, tidy } from '../src/myroom/dolls';
 import {
-  board, corners, distance, ids, initial, loadRoom, misplaced, move, piece, point, position, resize, restore, rotate, storePiece, tile, turns,
+  board, corners, distance, ids, initial, loadRoom, misplaced, move, piece, point, position, putBack, resize, restore, rotate, storePiece, tile, turns,
   saveRoom, saveSteps, stepsKey, type Id, type Layout,
 } from '../src/myroom/layout';
 import { characters, floorings, plain, readLook, wallpapers } from '../src/myroom/looks';
@@ -134,6 +134,36 @@ describe('a larger room', () => {
     expect(misplaced(small)).toEqual([]);
     expect(small.sofa).toEqual(initial.sofa);
   });
+
+  it('does not send another decoration past the end of a shortened wall when putting one back', () => {
+    const large = resize(initial, 12);
+    const before = { ...large, drawing: move(large, 'drawing', { x: 1429, y: 650 }).pose };
+    const swapped = { ...resize(before, 8), stocks: initial.drawing, drawing: initial.stocks };
+    expect(misplaced(swapped)).toEqual([]);
+    expect(putBack(swapped, before, 'stocks')).toBeNull();
+  });
+
+  it('removes the closet before finding the nearest place to stand', () => {
+    const large = resize(initial, 12);
+    const spread = { ...large, girl: move(large, 'girl', point(11, 11)).pose,
+      closet: move(large, 'closet', point(8.125, 7.5)).pose };
+    expect(misplaced(spread)).toEqual([]);
+    const small = resize(spread, 8);
+    expect(small.closet.stored).toBe(true);
+    expect(small.girl).toMatchObject(point(7.62, 7.62));
+    expect(walkPath(small, small.girl, point(7, 7))).not.toBeNull();
+  });
+
+  it.each(sizes.slice(0, -1))('keeps the last fraction of a tile walkable after shrinking to %i', size => {
+    const large = resize(initial, 12), edge = size - .375;
+    const spread = { ...large, girl: move(large, 'girl', point(edge, edge)).pose };
+    const small = resize(spread, size);
+    expect(walkPath(small, small.girl, point(size - 1, size - 1))).not.toBeNull();
+    expect(misplaced(small)).toEqual([]);
+    expect(putBack(small, spread, 'girl')).toBeNull();
+    expect(resize(resize(small, 12), size)).toEqual(small);
+    expect(small.door).toEqual(initial.door);
+  });
 });
 
 describe('dolls in the cabinet', () => {
@@ -197,7 +227,8 @@ describe('a room that is kept', () => {
 
   it('leaves her where the room has her when a newer room has something standing in her place', () => {
     const { x, y } = initial.plant;
-    for (const girl of [{ x, y, turn: 0 }, { x: 625, y: 100, turn: 0 }, { x: 'a', y, turn: 0 }, { ...initial.girl, turn: 9 }, null, 7]) {
+    for (const girl of [{ x, y, turn: 0 }, { ...point(7.625, 7.625), turn: 0 }, { x: 625, y: 100, turn: 0 },
+      { x: 'a', y, turn: 0 }, { ...initial.girl, turn: 9 }, null, 7]) {
       storage({ [key]: initial, [stepsKey(key)]: girl });
       expect(loadRoom(key), JSON.stringify(girl)).toEqual(initial);
     }
@@ -238,5 +269,49 @@ describe('a room that is kept', () => {
     storage({ [key]: small });
     expect(loadRoom(key)).toEqual(small);
     expect(misplaced(restore(small, 'plant')!)).toEqual([]);
+  });
+
+  it('recovers just the pieces outside the floor, even inside the square picture', () => {
+    const outside = { ...initial, plant: { ...point(8.75, 4), turn: 1 }, rug: { ...point(7, 7), turn: 0 } };
+    expect(misplaced(outside)).toEqual(expect.arrayContaining(['plant', 'rug']));
+    storage({ [key]: outside });
+    const fixed = loadRoom(key);
+    expect(fixed.plant.stored).toBe(true);
+    expect(fixed.rug.stored).toBe(true);
+    expect(misplaced(fixed)).toEqual([]);
+  });
+
+  it('keeps a smaller room and its cabinet through reload, including a desk and everything on it', () => {
+    const large = resize(initial, 12);
+    const before: Layout = {
+      ...large, look: { who: 'baker', paper: 'sky', floor: 'choco' },
+      desk: move(large, 'desk', point(10.5, 4)).pose,
+      rug: move(large, 'rug', point(8.75, 4)).pose,
+      drawing: move(large, 'drawing', { x: 1429, y: 650 }).pose,
+    };
+    const snapshot = structuredClone(before);
+    expect(misplaced(before)).toEqual([]);
+    const small = resize(before, 8);
+    const stored: Id[] = ['desk', 'books', 'computer', 'pencils', 'rug', 'drawing'];
+    for (const id of stored) {
+      expect(small[id].stored, id).toBe(true);
+      expect(small[id].parent, id).toBeUndefined();
+    }
+    for (const id of ids) if (!stored.includes(id)) expect(small[id], id).toEqual(before[id]);
+    storage();
+    saveRoom(key, small);
+    saveSteps(key, { ...point(11, 11), turn: 0 }); // An older tab is still in the large room.
+    let loaded = loadRoom(key);
+    expect(loaded).toEqual(small);
+    expect(resize(loaded, 12)).toEqual({ ...small, size: 12 });
+    expect(putBack(loaded, before, 'books')).toBeNull();
+    for (const id of stored) {
+      loaded = restore(loaded, id)!;
+      expect(loaded[id].stored, id).toBeFalsy();
+      expect(misplaced(loaded)).toEqual([]);
+      if (!before[id].parent) expect(putBack(loaded, before, id), id).toBeNull();
+    }
+    expect(loaded.computer.parent).toBe('desk');
+    expect(before).toEqual(snapshot);
   });
 });

@@ -115,11 +115,13 @@ test('interrupt an approach, stand with the button or direction keys, and clear 
   await expect(pose).toHaveAttribute('data-pose', 'seated');
   await page.getByRole('button', { name: '일어나기', exact: true }).tap();
   await expect(pose).toHaveCount(0);
+  const approach = await feet(page);
   await tap(page, 790, 665);
   await expect(pose).toHaveAttribute('data-pose', 'seated');
-  const approach = await feet(page);
   await page.keyboard.down('ArrowRight');
-  await expect.poll(async () => (await feet(page)).x).toBeGreaterThan(approach.x + 7);
+  // The seated shadow follows the stool. Walk clear of it before tapping again
+  // so the tap can't land on the character and trigger a greeting instead.
+  await expect.poll(async () => (await feet(page)).x).toBeGreaterThan(approach.x + 60);
   await page.keyboard.up('ArrowRight');
   await expect(pose).toHaveCount(0);
   await tap(page, 790, 665);

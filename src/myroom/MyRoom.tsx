@@ -38,7 +38,29 @@ interface RoomProps {
 
 export default function GameRoom(props: RoomProps) {
   const { myGallery } = useCatchmind();
-  return <MyRoom {...props} gallery={myGallery}/>;
+  const owner = props.collection.kind === 'account' ? props.collection.userId : null;
+  // Resolve the storage key before mounting a room. A returning player must
+  // never see or update the trial layout while the launch state is in flight.
+  const [entry, setEntry] = useState<RoomState | null>();
+  useEffect(() => {
+    if (owner === null) return;
+    let active = true;
+    api.room(owner).catch(() => null).then(state => { if (active) setEntry(state); });
+    return () => { active = false; };
+  }, [owner]);
+  if (owner !== null && entry === undefined) return <main className="myroom" aria-label="내 방" aria-busy="true">
+    <span className="mr-hill" aria-hidden="true"/>
+    <header className="mr-top">
+      {props.onBack && <button type="button" className="mr-icon" aria-label="홈으로" onClick={props.onBack}><Icon name="back"/></button>}
+      <h1>내 방</h1>
+    </header>
+    <div className="mr-notice" role="status"><span data-tone="going">방을 불러오는 중이에요.</span></div>
+  </main>;
+  const lab = owner === null || (entry?.lab ?? ROOM_RULES.lab);
+  // Keep #120 rooms through the trial. The live room, steps, frame and doll
+  // choices all start under a separate key without deleting any game records.
+  const roomKey = owner === null ? storageKey : (lab ? 'yegoom:myroom:user:' : 'yegoom:myroom:live:user:') + owner;
+  return <MyRoom key={roomKey} {...props} gallery={myGallery} roomKey={roomKey} lab={lab} paid={lab ? null : entry ?? null}/>;
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -65,14 +87,15 @@ function needed(layout: Layout, looks: Looks) {
   for (const id of ids) if (id !== 'girl' && !layout[id].stored) names.push(inRoom(id, layout[id].turn, looks), shadow(id, layout[id]).name);
   return names;
 }
-/** What was chosen while decorating and is not here yet. Only the preview chooses a size. */
+/** What was chosen while decorating and is not here yet. Only trials choose a size. */
 interface Wish { look: Look; size?: number }
 const menu: { tab: Tab | null; name: string; icon: IconName }[] = [
   { tab: null, name: '가구함', icon: 'drawers' }, { tab: 'paper', name: '방', icon: 'home' }, { tab: 'who', name: '캐릭터', icon: 'person' }];
 
-export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, market }: RoomProps & { gallery?: Gallery }) {
+function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, market, roomKey, lab, paid }: RoomProps & {
+  gallery?: Gallery; roomKey: string; lab: boolean; paid: RoomState | null;
+}) {
   const owner = collection.kind === 'account' ? collection.userId : null;
-  const roomKey = owner !== null ? 'yegoom:myroom:user:' + owner : storageKey;
   const [layout, setLayout] = useState(() => loadRoom(roomKey));
   const [fresh] = useState(() => read(roomKey) === null && read(stepsKey(roomKey)) === null);
   const room = useRef(layout);
@@ -159,7 +182,7 @@ export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, mar
   }, [phase, attempt]);
   useEffect(() => {
     if (!ready) return;
-    if (fresh) say('내 방이 생겼어요. 기본 물건은 모두 무료예요.', 'done', 4200);
+    if (fresh && !lab) say('내 방이 생겼어요. 기본 물건은 모두 무료예요.', 'done', 4200);
     // A room from before places could be chosen only knows that there were dolls to see.
     if (owner !== null && read(dollKey) === '1') api.clawCollection(owner).then(({ counts }) => {
       if (read(dollKey) === '1') showDolls(tidy(bare, counts));
@@ -180,16 +203,17 @@ export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, mar
   }, [ready, names0]);
 
   // ---------- 방 크기 ----------
-  // The server knows how far the room has been widened. Until it answers, the room is as
-  // large as it was the last time, and nothing is for sale.
-  const [grown, setGrown] = useState<RoomState | null>(null), known = useRef<RoomState | null>(null);
+  // Only purchased sizes are reconciled with the server. Trial sizes belong
+  // to the saved layout, including when another window changes that layout.
+  const [grown, setGrown] = useState(paid), known = useRef(paid);
   const levels = grown?.levels ?? ROOM_RULES.levels;
   const level = grown?.level ?? levels.findIndex(({ tiles }) => tiles === layout.size) + 1;
-  const [asked, setAsked] = useState<'waiting' | 'failed' | null>(owner === null ? null : 'waiting');
+  const [asked, setAsked] = useState<'waiting' | 'failed' | null>(lab || paid ? null : 'failed');
   const [buying, setBuying] = useState(false);
   /** What the question on the screen is about. It never becomes a question about something else. */
   const [offer, setOffer] = useState<{ level: number; tiles: number; gold: number } | null>(null);
   function learn(state: RoomState) {
+    if (lab || state.lab) return;
     const had = known.current;
     // Nothing that was paid for is ever taken back, so this answer is only an older one.
     if (had && state.level < had.level) return;
@@ -199,11 +223,14 @@ export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, mar
   }
   /** Whether the server has answered. */
   async function check(): Promise<boolean> {
-    if (owner === null) return false;
+    if (owner === null || lab) return false;
     setAsked('waiting');
-    try { learn(await api.room(owner)); setAsked(null); return true; } catch { setAsked('failed'); return false; }
+    try {
+      const state = await api.room(owner);
+      if (state.lab) { setAsked('failed'); return false; }
+      learn(state); setAsked(null); return true;
+    } catch { setAsked('failed'); return false; }
   }
-  useEffect(() => { void check(); }, [owner]);
   useEffect(() => {
     const size = grown?.levels[grown.level - 1]?.tiles;
     if (!size || size === room.current.size) return;
@@ -226,12 +253,12 @@ export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, mar
   }, [grown]);
   function propose() {
     const next = levels[level];
-    if (asked || buying || !next?.gold) return;
+    if (lab || !grown || asked || buying || !next?.gold) return;
     setOffer({ level: level + 1, tiles: next.tiles, gold: next.gold });
     setAsking('expand');
   }
   async function expand() {
-    if (owner === null || !offer || buying) return;
+    if (owner === null || lab || !grown || !offer || buying) return;
     const { level: to, tiles, gold: price } = offer;
     if (asked || level + 1 !== to || levels[level]?.gold !== price) {
       setAsking(null);
@@ -349,20 +376,37 @@ export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, mar
   // What was pressed goes on only once its picture is here. Until then it is wanted, and
   // whatever is pressed meanwhile comes on top of it.
   const wanting = useRef<Wish | null>(null), [wanted, showWanted] = useState<Wish | null>(null);
+  // Keep the starting arrangement for each preview in undo/redo history until
+  // this picker closes. Trying smaller sizes must not strand items in the cabinet.
+  const comparison = useRef<WeakMap<Layout, Layout> | null>(null);
   function want(wish: Wish | null) { wanting.current = wish; showWanted(wish); }
   async function wear(change: Partial<Look>, size = wanting.current?.size) {
+    const preview = comparison.current;
     const wish: Wish = { look: { ...(wanting.current?.look ?? room.current.look), ...change }, size };
-    const worn = () => ({ ...resize(room.current, size ?? room.current.size), look: wish.look });
     want(wish);
     try {
-      await gather(worn);
-      if (wanting.current === wish) commit(worn());
+      await gather(() => ({ ...room.current, size: size ?? room.current.size, look: wish.look }));
+      if (wanting.current !== wish) return;
+      const now = room.current;
+      const original = preview?.get(now) ?? now;
+      const next = { ...resize(original, size ?? now.size), look: wish.look };
+      commit(next);
+      preview?.set(room.current, original);
+      if (now.size !== next.size) {
+        const stored = ids.filter(id => !now[id].stored && next[id].stored).length;
+        if (stored) say(`자리가 없는 물건 ${stored}개를 가구함에 넣었어요.`, 'info');
+        else hush();
+      }
     } catch { if (wanting.current === wish) say('그림을 불러오지 못했어요. 다시 눌러 주세요.', 'blocked', 3600); }
     if (wanting.current === wish) want(null);
   }
-  function openPanel(tab: Tab) { select(null); hush(); setView(homeCamera); setPanel(tab); }
+  function openPanel(tab: Tab) {
+    comparison.current = lab && tab === 'paper' ? new WeakMap() : null;
+    select(null); hush(); setView(homeCamera); setPanel(tab);
+  }
   function closePanel() {
     const name = panel === 'who' ? 'who' : 'paper';
+    comparison.current = null;
     setPanel(null);
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-menu=${name}]`)?.focus({ preventScroll: true }));
   }
@@ -375,7 +419,7 @@ export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, mar
     setPast([]); setFuture([]); select(null); setView(homeCamera);
     setBefore(room.current);
   }
-  function leave() { want(null); setPanel(null); setBefore(null); setAsking(null); setCabinet(false); setDraft(null); select(null); setView(homeCamera); }
+  function leave() { comparison.current = null; want(null); setPanel(null); setBefore(null); setAsking(null); setCabinet(false); setDraft(null); select(null); setView(homeCamera); }
   function cancel() {
     if (changed) { setAsking('undo'); return; }
     leave();
@@ -501,7 +545,7 @@ export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, mar
     if (!edit && by > 0 && view.scale === 1) say('두 손가락으로도 크고 작게 볼 수 있어요.', 'info');
   }
 
-  return <main className="myroom" aria-label="내 방" data-nopress="" data-notouchfx="" data-phase={phase} data-edit={edit} data-picked={!!selected} data-dress={panel ?? undefined}>
+  return <main className="myroom" aria-label="내 방" data-nopress="" data-notouchfx="" data-phase={phase} data-lab={lab} data-edit={edit} data-picked={!!selected} data-dress={panel ?? undefined}>
     <span className="mr-hill" aria-hidden="true"/>
     <Scene layout={layout} selected={selected} edit={edit} still={!ready} view={view} onView={setView}
       walk={walk.frame} sit={walk.sit} visit={visit?.id ?? null} looks={looks} dolls={(example ? sample : display).dolls} picture={frame.picture}
@@ -523,7 +567,7 @@ export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, mar
     </header>
     {ready && panel && <div className="mr-bottom">
       <Dress tab={panel} look={wanted?.look ?? layout.look} tiles={wanted?.size ?? layout.size} levels={levels} level={level}
-        shop={owner === null ? 'preview' : buying ? 'waiting' : asked ?? 'open'}
+        shop={lab ? 'trial' : buying ? 'waiting' : asked ?? 'open'} pending={!!wanted}
         onTab={setPanel} onLook={change => void wear(change)}
         onTry={tiles => void wear({}, tiles)} onExpand={propose} onCheck={() => void check()} close={closePanel}/>
     </div>}
@@ -541,7 +585,10 @@ export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, mar
           : <WalkStick onMove={walk.steer}/>}
       </div>
       {!edit ? <div className="mr-sheet">
-        <p>{sitting ? '다른 곳을 누르면 일어나서 걸어가요.' : '바닥을 누르면 걸어가고, 물건을 누르면 써요.'}</p>
+        {lab ? <div className="mr-lab">
+          <strong><span>실험실</span>지금은 방 확장과 꾸미기가 무료예요.</strong>
+          <p>정식 출시 후엔 꾸민 방이 초기화돼요.<br/>그때부터 골드로 가구를 사고 방을 넓힐 수 있어요.</p>
+        </div> : <p>{sitting ? '다른 곳을 누르면 일어나서 걸어가요.' : '바닥을 누르면 걸어가고, 물건을 누르면 써요.'}</p>}
         {sitting ? <button type="button" className="mr-button" onClick={walk.stand}>일어나기</button>
           : <button type="button" className="mr-button" onClick={start}>꾸미기</button>}
       </div> : <div className="mr-sheet">

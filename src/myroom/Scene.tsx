@@ -239,16 +239,16 @@ export function Scene({ layout, selected, edit, still, walk, sit, visit, looks, 
     el.addEventListener('touchstart', preventScroll, { passive: false });
     return () => el.removeEventListener('touchstart', preventScroll);
   }, []);
-  // Decorating can end while a piece is still held, with the back button for one. It is let
-  // go of right then: what the finger does after that belongs to nothing any more.
+  // A held piece also loses its original coordinates when a pending resize arrives.
+  // Discard both the temporary picture and the editor's validation of that drag.
   useLayoutEffect(() => {
     const el = field.current!, held = [...fingers.current.keys()];
     fingers.current.clear();
     grip.current = null;
     pinch.current = null;
-    setDraft(null);
+    show(null);
     for (const id of held) if (el.hasPointerCapture(id)) el.releasePointerCapture(id);
-  }, [edit]);
+  }, [edit, layout.size]);
   const active = walk ? { ...layout, girl: { ...layout.girl, ...walk.position } } : draft?.layout ?? layout;
   const goal = walk?.path.at(-1);
   // At higher zoom, keep the feet and face in frame without recentering on every step.
