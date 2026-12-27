@@ -3,15 +3,16 @@ import { footprint, ids, piece, point, tile, type Layout, type Point } from './l
 type Tile = ReturnType<typeof tile>;
 type Box = { u0: number; u1: number; v0: number; v1: number };
 const radius = footprint('girl', 0).u / 2; // Her footprint is square in every pose.
-const min = radius, max = 8 - radius;
+const min = radius;
 const epsilon = 1e-9;
 const length = (a: Tile, b: Tile) => Math.hypot(a.u - b.u, a.v - b.v);
-const onFloor = (p: Tile) => p.u >= min - epsilon && p.u <= max + epsilon &&
+const onFloor = (p: Tile, max: number) => p.u >= min - epsilon && p.u <= max + epsilon &&
   p.v >= min - epsilon && p.v <= max + epsilon;
 
 // In floor coordinates the girl can be treated as a point by growing each
 // obstacle by her half-width. Leave a hair of clearance at touching corners.
-function obstacles(layout: Layout, start: Tile) {
+interface Ground { boxes: Box[]; max: number }
+function survey(layout: Layout, start: Tile): Ground {
   const boxes: Box[] = [];
   for (const id of ids) {
     const p = layout[id], { kind } = piece(id);
@@ -27,11 +28,11 @@ function obstacles(layout: Layout, start: Tile) {
     }
     boxes.push({ u0: c.u - u, u1: c.u + u, v0: c.v - v, v1: c.v + v });
   }
-  return boxes;
+  return { boxes, max: layout.size - radius };
 }
 
-function clear(boxes: Box[], p: Tile) {
-  return onFloor(p) && !boxes.some(b => p.u > b.u0 + epsilon && p.u < b.u1 - epsilon &&
+function clear({ boxes, max }: Ground, p: Tile) {
+  return onFloor(p, max) && !boxes.some(b => p.u > b.u0 + epsilon && p.u < b.u1 - epsilon &&
     p.v > b.v0 + epsilon && p.v < b.v1 - epsilon);
 }
 
@@ -61,26 +62,27 @@ function firstHit(boxes: Box[], a: Tile, b: Tile) {
 
 // A blocked tap can approach the closest reachable face. The projection onto
 // an exposed edge is either inside it or ends at a box/room intersection.
-function approaches(boxes: Box[], goal: Tile) {
-  if (clear(boxes, goal)) return [goal];
+function approaches(ground: Ground, goal: Tile) {
+  if (clear(ground, goal)) return [goal];
+  const { boxes, max } = ground;
   const us = [goal.u, min, max], vs = [goal.v, min, max];
   for (const b of boxes) { us.push(b.u0, b.u1); vs.push(b.v0, b.v1); }
   const result: Tile[] = [];
   for (const u of us) for (const v of vs) {
-    if (length({ u, v }, goal) <= 1.2 && clear(boxes, { u, v })) result.push({ u, v });
+    if (length({ u, v }, goal) <= 1.2 && clear(ground, { u, v })) result.push({ u, v });
   }
   return result;
 }
 
 /** Waypoints in artwork pixels after start, or null for an unreachable tap. */
 export function walkPath(layout: Layout, start: Point, target: Point): Point[] | null {
-  const a = tile(start), tap = tile(target), boxes = obstacles(layout, a);
+  const a = tile(start), tap = tile(target), ground = survey(layout, a), { boxes, max } = ground;
   const clamp = (n: number) => Math.max(min, Math.min(max, n));
   const goal = { u: clamp(tap.u), v: clamp(tap.v) };
-  if (!clear(boxes, a) || !Number.isFinite(tap.u + tap.v) ||
-      Math.min(tap.u, tap.v) < -.25 || Math.max(tap.u, tap.v) > 8.25) return null;
-  const project = (p: Tile) => p === goal && onFloor(tap) ? { x: target.x, y: target.y } : point(p.u, p.v);
-  if (clear(boxes, goal) && firstHit(boxes, a, goal).time === 1)
+  if (!clear(ground, a) || !Number.isFinite(tap.u + tap.v) ||
+      Math.min(tap.u, tap.v) < -.25 || Math.max(tap.u, tap.v) > layout.size + .25) return null;
+  const project = (p: Tile) => p === goal && onFloor(tap, max) ? { x: target.x, y: target.y } : point(p.u, p.v);
+  if (clear(ground, goal) && firstHit(boxes, a, goal).time === 1)
     return length(a, goal) < epsilon ? [] : [project(goal)];
 
   // Shortest free-space routes only turn at exposed corners. With a dozen
@@ -88,11 +90,11 @@ export function walkPath(layout: Layout, start: Point, target: Point): Point[] |
   const nodes = [a];
   for (const box of boxes) {
     for (const u of [box.u0, box.u1]) for (const v of [box.v0, box.v1]) {
-      if (clear(boxes, { u, v })) nodes.push({ u, v });
+      if (clear(ground, { u, v })) nodes.push({ u, v });
     }
   }
   const corners = nodes.length;
-  nodes.push(...approaches(boxes, goal));
+  nodes.push(...approaches(ground, goal));
   const cost = nodes.map(() => Infinity), previous = nodes.map(() => -1);
   const visited = new Set<number>();
   cost[0] = 0;
@@ -131,11 +133,11 @@ export function walkPath(layout: Layout, start: Point, target: Point): Point[] |
 /** The furniture has cut her off from most of the open floor. */
 export function trapped(layout: Layout): boolean {
   if (layout.girl.stored) return false;
-  const start = tile(layout.girl), boxes = obstacles(layout, start);
+  const ground = survey(layout, tile(layout.girl)), n = layout.size, reach = ground.max - min;
   const open: Tile[] = [];
-  for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) {
-    const p = { u: min + (max - min) * i / 8, v: min + (max - min) * j / 8 };
-    if (clear(boxes, p)) open.push(p);
+  for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) {
+    const p = { u: min + reach * i / n, v: min + reach * j / n };
+    if (clear(ground, p)) open.push(p);
   }
   const reached = open.filter(p => {
     const goal = point(p.u, p.v), path = walkPath(layout, layout.girl, goal), end = path?.at(-1) ?? layout.girl;
@@ -144,7 +146,7 @@ export function trapped(layout: Layout): boolean {
   return reached.length * 2 < open.length;
 }
 
-const walls: Box[] = [
+const walls = (max: number): Box[] => [
   { u0: -Infinity, u1: min, v0: -Infinity, v1: Infinity },
   { u0: max, u1: Infinity, v0: -Infinity, v1: Infinity },
   { u0: -Infinity, u1: Infinity, v0: -Infinity, v1: min },
@@ -153,9 +155,9 @@ const walls: Box[] = [
 
 /** Integrate a keyboard displacement in artwork pixels, sliding along any face hit. */
 export function stepWalk(layout: Layout, start: Point, delta: Point): Point {
-  const a = tile(start), boxes = obstacles(layout, a);
-  if (!clear(boxes, a) || !Number.isFinite(delta.x + delta.y)) return start;
-  boxes.push(...walls);
+  const a = tile(start), ground = survey(layout, a);
+  if (!clear(ground, a) || !Number.isFinite(delta.x + delta.y)) return start;
+  const boxes = [...ground.boxes, ...walls(ground.max)];
   const target = { x: start.x + delta.x, y: start.y + delta.y };
   const b = tile(target), hit = firstHit(boxes, a, b);
   if (hit.time === 1) return target;

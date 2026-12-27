@@ -121,7 +121,7 @@ for (const [width, height] of [[874, 292], [667, 375], [568, 320]] as const) {
   test(`my room: nothing lies on another button while decorating at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.locator('img[data-piece="sofa"]').press('Enter');
-    const parts = ['.mr-pill', '.mr-zoom', '.mr-history', '.mr-top > .mr-icon', '.mr-sheet'];
+    const parts = ['.mr-menu', '.mr-zoom', '.mr-history', '.mr-top > .mr-icon', '.mr-sheet'];
     const rects = await Promise.all(parts.map(part => box(page.locator(part))));
     rects.forEach((a, i) => {
       expect(a.y, parts[i]).toBeGreaterThanOrEqual(0);

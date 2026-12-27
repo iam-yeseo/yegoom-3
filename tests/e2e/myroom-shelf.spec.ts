@@ -149,7 +149,7 @@ test('a failed collection keeps its counts to itself, offers a retry and asks no
   expect(owners).toEqual(['e2e-min', 'e2e-min']);
   // The cabinet in the room is filled from now on.
   await page.keyboard.press('Escape');
-  await expect(page.locator('img[data-piece=shelf]')).toHaveAttribute('src', '/myroom/shelf-0.webp');
+  await expect(page.locator('[data-shelf-doll="2"]')).toHaveCount(1);
 });
 
 test('the doll display shortcut returns to this room and never mixes examples into preview catches', async ({ page }) => {

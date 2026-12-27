@@ -336,7 +336,7 @@ export function achievementScopesFor(pathname: string): readonly AchievementScop
     '/api/shop/kuji': ['kuji'], '/api/shop/lotto': ['lotto'], '/api/shop/speetto': ['speetto'], '/api/shop/speetto/reveal': [], '/api/shop/slot': ['slot'],
     // A buy can also be the first holding of a stock already at today's limit.
     '/api/stock/trade': ['stock-trade', 'stock-market'],
-    '/api/events/launch-gift': [], '/api/ranking/results/seen': [], '/api/games/luck/photo': [], '/api/notices/read': [],
+    '/api/events/launch-gift': [], '/api/ranking/results/seen': [], '/api/games/luck/photo': [], '/api/notices/read': [], '/api/myroom/expand': [],
   };
   if (exact[pathname]) return exact[pathname];
   const prefixes: [string, readonly AchievementScope[]][] = [

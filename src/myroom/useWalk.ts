@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { distance, slope, type Layout, type Point } from './layout';
+import { distance, slope, type Layout, type Point, type SeatId } from './layout';
 import { planWallVisit } from './frame';
 import { planShelf } from './shelf';
 import { stepWalk, walkPath } from './navigation';
-import { planSeat, restoreSeat, type Seat, type SeatId } from './seating';
+import { planSeat, restoreSeat, type Seat } from './seating';
 import { toward } from './words';
 
-const speed = 254; // projected horizontal pixels per second at the artwork's native size
+const speed = 380; // projected horizontal pixels per second at the artwork's native size
 const floorLength = (v: Point) => Math.hypot(v.x, v.y / slope);
 const zero = { x: 0, y: 0 };
 const keys: Record<string, Point> = {
@@ -15,9 +15,12 @@ const keys: Record<string, Point> = {
 };
 
 /** What the character can walk up to and use. */
-export const places = { sofa: '소파', stool: '스툴', shelf: '인형 진열장', drawing: '캐치마인드 액자', stocks: '주식 전광판' };
+export const places = { sofa: '소파', stool: '스툴', pudding: '푸딩 소파', marsh: '마시멜로 스툴',
+  shelf: '인형 진열장', drawing: '캐치마인드 액자', stocks: '주식 전광판' };
 export type WalkAction = keyof typeof places;
 export type Visit = Exclude<WalkAction, SeatId>;
+export const seats: readonly SeatId[] = ['sofa', 'pudding', 'stool', 'marsh'];
+export const isSeat = (id: WalkAction): id is SeatId => (seats as readonly string[]).includes(id);
 /** Shown with a dot in its colour: on the way, there, for information, not possible. */
 export type Tone = 'going' | 'done' | 'info' | 'blocked';
 type Target = Seat | { id: Visit };
@@ -38,7 +41,7 @@ export interface SitFrame {
 
 function savedPose(room: Layout): SitFrame | null {
   const saved = room.girl.seat;
-  if (!saved || (saved.id !== 'sofa' && saved.id !== 'stool')) return null;
+  if (!saved || !seats.includes(saved.id)) return null;
   const seat = restoreSeat(room, saved.id, saved.slot);
   return seat ? { seat, phase: 'seated', progress: 1 } : null;
 }

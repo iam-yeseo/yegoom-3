@@ -3,6 +3,8 @@ import { DOLL_TYPES } from '../../shared/claw-physics';
 import type { ClawCollection } from '../../shared/types';
 import { api } from '../api';
 import { dollSrc } from '../claw/render';
+import { placeDoll, placeNames, tidy, type Display } from './dolls';
+import { Icon } from './Icons';
 import { Message, Waiting, Window } from './Window';
 
 export type CollectionSource = { kind: 'account'; userId: string } | ({ kind: 'preview' } & ClawCollection);
@@ -12,16 +14,18 @@ const types = Array.from({ length: DOLL_TYPES }, (_, index) => index + 1);
 const number = (n: number) => n.toLocaleString('ko-KR');
 const two = (n: number) => String(n).padStart(2, '0');
 
-export function DollDisplay({ source, close, play, seen }: {
+export function DollDisplay({ source, display, show, close, play }: {
   source: CollectionSource;
+  display: Display;
+  /** What now stands in the cabinet in the room. Sample dolls are shown there but not kept. */
+  show: (display: Display, keep: boolean) => void;
   close: () => void;
   play: () => void;
-  /** Whether there was a doll to see, so that the cabinet in the room looks the same. */
-  seen: (any: boolean) => void;
 }) {
   const [example, setExample] = useState(false);
   const [remote, setRemote] = useState<ClawCollection | 'error' | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [place, setPlace] = useState(0);
   const owner = source.kind === 'account' ? source.userId : null;
   // Only read private records after arrival. Never fall back to sample data
   // on a network failure, or let an old response update a reopened cabinet.
@@ -38,7 +42,12 @@ export function DollDisplay({ source, close, play, seen }: {
   const counts = source.kind === 'account' ? remote && remote !== 'error' ? remote.counts : null : example ? examples : source.counts;
   const owned = types.filter(type => (counts?.[type] ?? 0) > 0);
   const total = counts ? owned.reduce((sum, type) => sum + counts[type]!, 0) : 0;
-  useEffect(() => { if (counts && !example) seen(total > 0); }, [!!counts, example, total]);
+  // Dolls caught since the last visit take their places before anything is chosen.
+  useEffect(() => { if (counts) show(tidy(display, counts), !example); }, [!!counts, example]);
+
+  function choose(doll: number | null) {
+    if (counts) show(placeDoll(display, place, doll, counts), !example);
+  }
 
   return <Window title="인형 진열장" close={close} kind="mr-dolls" side={example && <span className="mr-example">예시 기록</span>}
     footer={counts ? <>
@@ -47,16 +56,33 @@ export function DollDisplay({ source, close, play, seen }: {
       <button type="button" className="mr-button" onClick={play}>인형 뽑으러 가기</button>
     </> : remote === 'error' && <button type="button" className="mr-button" onClick={() => setAttempt(n => n + 1)}>다시 불러오기</button>}>
     {counts ? <>
+      {!!total && <>
+        <ol className="mr-places" aria-label="진열장 여섯 자리">
+          {display.dolls.map((doll, i) => <li key={i}>
+            <button type="button" aria-pressed={place === i} aria-label={`${placeNames[i]} 자리, ${doll ? doll + '번 인형' : '비어 있음'}`} onClick={() => setPlace(i)}>
+              {doll ? <img src={dollSrc(doll)} alt="" draggable={false}/> : <Icon name="plus" size={20}/>}
+            </button>
+          </li>)}
+        </ol>
+        <div className="mr-place-now">
+          <p aria-live="polite">{display.dolls[place] ? `${placeNames[place]} 자리예요.` : '인형을 눌러 빈 자리에 놓아요.'}</p>
+          <button type="button" className="mr-text-button" disabled={!display.dolls[place]} onClick={() => choose(null)}>비우기</button>
+        </div>
+      </>}
       <p className="mr-summary">
         <span>모은 인형 <b>{owned.length} / {DOLL_TYPES}종</b></span><strong>모두 {number(total)}개</strong>
       </p>
       {!total && <p className="mr-aside">뽑은 인형은 진열장에 바로 놓여요.</p>}
       <ol className="mr-doll-grid" aria-label="인형별 개수">
         {types.map(type => {
-          const count = counts[type] ?? 0;
-          return <li key={type} data-doll={type} data-collected={count > 0} aria-label={`${type}번 인형 ${count ? number(count) + '개' : '아직 없음'}`}>
+          const count = counts[type] ?? 0, placed = display.dolls.includes(type);
+          const inside = <>
             <img src={dollSrc(type)} alt="" draggable={false} decoding="async"/>
             <span aria-hidden="true"><b>{two(type)}</b> · {count ? number(count) + '개' : '아직'}</span>
+          </>;
+          const label = `${type}번 인형 ${count ? number(count) + '개' : '아직 없음'}`;
+          return <li key={type} data-doll={type} data-collected={count > 0} data-placed={placed} aria-label={count ? undefined : label}>
+            {count ? <button type="button" aria-label={`${label}${placed ? ', 진열 중' : ''}. ${placeNames[place]} 자리에 놓기`} onClick={() => choose(type)}>{inside}</button> : inside}
           </li>;
         })}
       </ol>

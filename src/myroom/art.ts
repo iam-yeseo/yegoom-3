@@ -1,30 +1,42 @@
 import { people, sprites, type Box } from './sprites';
-import { tile, type Id, type Pose } from './layout';
+import { tile, type Id, type Layout, type Pose } from './layout';
+import type { Look } from './looks';
 
 // Clay renders on the 1254px board (scripts/myroom-art). The plain file is
 // sharp enough for a phone at 100%; `@2x` takes over once the room is enlarged.
 export type SpriteName = keyof typeof sprites;
-export type SheetName = keyof typeof people;
+export type Who = Look['who'];
+export type SheetName = keyof typeof people['girl'];
 export type { Box };
 
 export const asset = (file: string) => `/myroom/${file}`;
 export const spriteSrc = (name: string, sharp = false) => asset(`${name}${sharp ? '@2x' : ''}.webp`);
 export const boxOf = (name: SpriteName): Box => sprites[name];
+/** Every pose of a character in one direction. */
+export const sheetOf = (who: Who, sheet: SheetName): { box: Box; poses: readonly string[] } => people[who][sheet];
+/** The floor and the walls are two pictures, drawn for each size of the room. */
+export const floorOf = ({ look, size }: Layout) => `floor-${look.floor}-${size}` as SpriteName;
+export const wallsOf = ({ look, size }: Layout) => `walls-${look.paper}-${size}` as SpriteName;
 
 /** How many quarter turns are drawn. A round stool looks the same from every side. */
 const drawn: Record<Exclude<Id, 'girl'>, 1 | 2 | 4> = {
   sofa: 4, shelf: 4, desk: 4, trophy: 4, computer: 4, books: 4, table: 2, plant: 2, rug: 2, cake: 2, mug: 2,
   window: 2, drawing: 2, stocks: 2, door: 2, stool: 1, pencils: 1,
+  pudding: 4, bed: 4, nap: 4, closet: 4, fridge: 4, books2: 4, macaron: 1, lamp: 1, cloudpot: 2, marsh: 1, butter: 2, daisy: 1,
+  jam: 1, fishbowl: 1, radio: 4, clock: 2, mirror: 2, garland: 2,
 };
-/** The picture frame has an empty copy for the player's own drawing, the cabinet one without dolls. */
-export interface Looks { framed?: boolean; emptyShelf?: boolean }
+/** The picture frame has an empty copy that the player's own drawing is laid into. */
+export interface Looks { framed?: boolean }
 
-export function art(id: Exclude<Id, 'girl'>, turn = 0, { framed, emptyShelf }: Looks = {}): SpriteName {
+export function art(id: Exclude<Id, 'girl'>, turn = 0, { framed }: Looks = {}): SpriteName {
   const view = turn % drawn[id];
   if (id === 'drawing' && framed) return `frame-${view}` as SpriteName;
-  if (id === 'shelf' && emptyShelf && view < 2) return `shelf-empty-${view}` as SpriteName;
   return `${id}-${view}` as SpriteName;
 }
+/** In the room the cabinet is drawn empty wherever its front can be seen, and the player's
+ * own dolls are put into it (`Dolls` in Scene.tsx). */
+export const inRoom = (id: Exclude<Id, 'girl'>, turn: number, looks: Looks): SpriteName =>
+  id === 'shelf' && turn < 2 ? `shelf-empty-${turn}` as SpriteName : art(id, turn, looks);
 
 // Furniture standing against a wall also casts its shadow up that wall. Each
 // entry is one render: which way the piece faces, how far it stands from the
@@ -37,7 +49,23 @@ const againstWall: { id: Id; turn: number; wall: 'left' | 'right'; gap: number; 
   { id: 'sofa', turn: 1, wall: 'right', gap: .756, name: 'sofa-1.wall.shadow' },
   { id: 'desk', turn: 0, wall: 'right', gap: .701, name: 'desk-0.wall.shadow' },
   { id: 'desk', turn: 3, wall: 'left', gap: .701, name: 'desk-3.wall.shadow' },
+  { id: 'pudding', turn: 0, wall: 'left', gap: .756, name: 'sofa-0.wall.shadow' },
+  { id: 'pudding', turn: 1, wall: 'right', gap: .756, name: 'sofa-1.wall.shadow' },
+  { id: 'bed', turn: 0, wall: 'left', gap: 1.6, name: 'bed-0.wall.shadow' },
+  { id: 'bed', turn: 1, wall: 'right', gap: 1.6, name: 'bed-1.wall.shadow' },
+  { id: 'closet', turn: 0, wall: 'left', gap: .55, name: 'closet-0.wall.shadow' },
+  { id: 'closet', turn: 1, wall: 'right', gap: .55, name: 'closet-1.wall.shadow' },
+  { id: 'fridge', turn: 0, wall: 'left', gap: .57, name: 'fridge-0.wall.shadow' },
+  { id: 'fridge', turn: 1, wall: 'right', gap: .57, name: 'fridge-1.wall.shadow' },
+  { id: 'books2', turn: 0, wall: 'left', gap: .48, name: 'books2-0.wall.shadow' },
+  { id: 'books2', turn: 1, wall: 'right', gap: .48, name: 'books2-1.wall.shadow' },
+  { id: 'nap', turn: 0, wall: 'right', gap: .63, name: 'nap-0.wall.shadow' },
+  { id: 'nap', turn: 1, wall: 'left', gap: .63, name: 'nap-1.wall.shadow' },
+  { id: 'nap', turn: 2, wall: 'right', gap: .63, name: 'nap-2.wall.shadow' },
+  { id: 'nap', turn: 3, wall: 'left', gap: .63, name: 'nap-3.wall.shadow' },
 ];
+/** The two sofas cover the same tiles at the same height, and so does what is under them. */
+const cast = (id: Id) => id === 'pudding' ? 'sofa' : id;
 export type ShadowArea = 'floor' | 'left' | 'right' | 'room';
 
 export function shadow(id: Exclude<Id, 'girl'>, pose: Pose): { name: SpriteName; area: ShadowArea } {
@@ -46,7 +74,7 @@ export function shadow(id: Exclude<Id, 'girl'>, pose: Pose): { name: SpriteName;
     && Math.abs((row.wall === 'left' ? u : v) - row.gap) < .13
     && (row.along === undefined || Math.abs((row.wall === 'left' ? v : u) - row.along) < .2));
   if (match) return { name: match.name, area: match.along === undefined ? match.wall : 'room' };
-  return { name: `${id}-${turn}.shadow` as SpriteName, area: 'floor' };
+  return { name: `${cast(id)}-${turn}.shadow` as SpriteName, area: 'floor' };
 }
 
 // ---------- 불러오기 ----------
@@ -69,6 +97,6 @@ export async function loadQuietly(names: Iterable<string>, live: () => boolean) 
   };
   await Promise.all([next(), next(), next()]);
 }
-export const everyTurn = (Object.keys(drawn) as Exclude<Id, 'girl'>[]).flatMap(id =>
-  Array.from({ length: drawn[id] }, (_, turn) => [art(id, turn), `${id}-${turn}.shadow`]).flat());
-export const everyPose = Object.keys(people).map(name => 'girl-' + name);
+export const everyTurn = (id: Exclude<Id, 'girl'>) =>
+  Array.from({ length: drawn[id] }, (_, turn) => [inRoom(id, turn, {}), `${cast(id)}-${turn}.shadow`]).flat();
+export const everyPose = (who: Who) => Object.keys(people[who]).map(name => `${who}-${name}`);

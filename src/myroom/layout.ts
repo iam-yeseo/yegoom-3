@@ -1,9 +1,15 @@
+import { ROOM_RULES } from '../../shared/balance';
+import { plain, readLook, type Look } from './looks';
+
 // Coordinates refer to the artwork's 1254px square, independent of viewport or zoom.
 // x,y mark the center of a floor footprint (wall pieces use their visual center).
 export const SIDE = 1254;
+/** The size every room begins with, in tiles along each wall. */
+export const SMALLEST = ROOM_RULES.levels[0]!.tiles;
 const origin = { x: 625, y: 484 };
 const dx = 73.5, dy = 42.5;
 export const slope = dy / dx;
+const WALL = 446;
 export type Point = { x: number; y: number };
 export type Kind = 'wall' | 'furniture' | 'prop' | 'rug' | 'avatar';
 export interface Piece {
@@ -53,25 +59,55 @@ export const catalogue = {
   stocks: wall('주식 전광판', 154, 172),
   door: wall('민트 하트 문', 146, 344),
   girl: { name: '내 캐릭터', kind: 'avatar', width: 218, height: 306, base: 12, size: [.76, .76] },
+  pudding: { name: '푸딩 소파', kind: 'furniture', width: 272, height: 249, base: 67, size: [1.38, 2.48], turns: 4 },
+  bed: { name: '식빵 침대', kind: 'furniture', width: 379, height: 332, base: 97, size: [3.14, 1.98], turns: 4 },
+  nap: { name: '낮잠 책상', kind: 'furniture', width: 262, height: 249, base: 67, size: [2.42, 1.2], turns: 4 },
+  closet: { name: '초콜릿 옷장', kind: 'furniture', width: 213, height: 357, base: 52, size: [1.04, 1.94], turns: 4 },
+  fridge: { name: '우유갑 냉장고', kind: 'furniture', width: 150, height: 280, base: 37, size: [1.08, 1.02], turns: 4 },
+  books2: { name: '라벤더 책장', kind: 'furniture', width: 234, height: 235, base: 60, size: [.9, 2.28], turns: 4,
+    top: { elevation: 109, slots: [[0, -.72], [0, 0], [0, .72]] } },
+  macaron: { name: '마카롱 테이블', kind: 'furniture', width: 154, height: 135, base: 25, size: [1.44, 1.44],
+    turns: 4, top: { elevation: 68, slots: [[-.36, 0], [.36, 0]] } },
+  lamp: { name: '버섯 스탠드', kind: 'furniture', width: 130, height: 197, base: 23, size: [.9, .9] },
+  cloudpot: { name: '구름 화분', kind: 'furniture', width: 130, height: 133, base: 24, size: [1, 1] },
+  marsh: { name: '마시멜로 스툴', kind: 'furniture', width: 102, height: 108, base: 22, size: [.94, .94] },
+  butter: { name: '버터 러그', kind: 'rug', width: 284, height: 168, base: 81, size: [3.1, 2.3] },
+  daisy: { name: '데이지 러그', kind: 'rug', width: 266, height: 158, base: 77, size: [2.54, 2.54] },
+  jam: prop('잼병 조명', 48, 62),
+  fishbowl: prop('붕어빵 어항', 65, 65),
+  radio: { ...prop('도넛 라디오', 63, 81), base: 13, turns: 4 },
+  clock: wall('우체통 벽시계', 110, 200),
+  mirror: wall('구름 거울', 138, 215),
+  garland: wall('별 가랜드', 256, 248),
 } satisfies Record<string, Piece>;
 
 export type Id = keyof typeof catalogue;
 export const ids = Object.keys(catalogue) as Id[];
 export const piece = (id: Id): Piece => catalogue[id];
 export const turns = (id: Id) => piece(id).turns ?? 2;
+export const rugs = ids.filter(id => piece(id).kind === 'rug');
+/** What can be sat on. A bench has two places next to each other, a round seat one. */
+export type SeatId = 'sofa' | 'pudding' | 'stool' | 'marsh';
+export const isRound = (id: SeatId) => id === 'stool' || id === 'marsh';
 export interface Pose extends Point {
   turn: number;
   /** The avatar keeps a walkable floor position even while seated. */
-  seat?: { id: 'sofa' | 'stool'; slot: number };
+  seat?: { id: SeatId; slot: number };
   /** Restore this pivot when a turned piece can fit at its original position again. */
   pivot?: Point;
   stored?: boolean;
   parent?: Id;
   slot?: number;
 }
-export type Layout = Record<Id, Pose>;
+/** `size` is how many tiles long each wall is. */
+export type Layout = Record<Id, Pose> & { look: Look; size: number };
 const at = (x: number, y: number): Pose => ({ x, y, turn: 0 });
 const on = (parent: Id, slot: number): Pose => ({ ...at(0, 0), parent, slot });
+/** In the cabinet until the player takes it out, to about this spot. */
+const kept = (u: number, v: number, up = 0): Pose => {
+  const { x, y } = point(u, v);
+  return { ...at(x, y - up), stored: true };
+};
 export const initial: Layout = {
   window: at(214, 423), drawing: at(761, 314), stocks: at(947, 366), door: at(1128, 645),
   sofa: at(283, 746), shelf: at(512, 593), desk: at(880, 691),
@@ -79,10 +115,26 @@ export const initial: Layout = {
   rug: at(421, 893), girl: at(620, 910),
   trophy: on('shelf', 0), computer: on('desk', 1), books: on('desk', 0),
   pencils: on('desk', 2), cake: on('table', 0), mug: on('table', 1),
+  pudding: kept(.756, 5.4), bed: kept(1.6, 6.4), nap: kept(5.4, .63), closet: kept(.55, 4.6), fridge: kept(.57, 6.9),
+  books2: kept(.48, 5.1), macaron: kept(4.5, 6), lamp: kept(6.9, 6.9), cloudpot: kept(7, 5.6), marsh: kept(5.9, 5.9),
+  butter: kept(4.6, 5.4), daisy: kept(4.6, 5.4), jam: kept(4.5, 6), fishbowl: kept(4.5, 6), radio: kept(4.5, 6),
+  clock: kept(3.4, 0, 260), mirror: kept(4.6, 0, 270), garland: kept(2.4, 0, 340),
+  look: plain, size: SMALLEST,
 };
 
 export function point(u: number, v: number): Point {
   return { x: origin.x + (u - v) * dx, y: origin.y + (u + v) * dy };
+}
+/** Where the picture of a room of this size begins and how wide it is. The back corner
+ * and the tiles stay where they are, so what stands in the room does too. */
+export function board(size: number) {
+  const more = size - 8;
+  return { x: -dx * more, y: -32 * more, side: SIDE + 2 * dx * more };
+}
+/** The corners of the floor and of the top of the walls. */
+export function corners(size: number) {
+  const back = point(0, 0), left = point(0, size), right = point(size, 0), up = (p: Point) => ({ x: p.x, y: p.y - WALL });
+  return { back, left, right, front: point(size, size), top: up(back), leftTop: up(left), rightTop: up(right) };
 }
 export function tile(p: Point) {
   const a = (p.y - origin.y) / dy, b = (p.x - origin.x) / dx;
@@ -140,18 +192,18 @@ export function stacking(layout: Layout): Id[] {
   return order;
 }
 
-function wallPose(id: Id, target: Point, turn: number): Pose {
+function wallPose({ size }: Layout, id: Id, target: Point, turn: number): Pose {
   const { width, height } = piece(id);
-  const offset = clamp(Math.abs(target.x - origin.x), width / 2 + 5, 588 - width / 2 - 5);
+  const offset = clamp(Math.abs(target.x - origin.x), width / 2 + 5, size * dx - width / 2 - 5);
   const floor = origin.y + offset * slope, half = (height - width * slope) / 2;
   return { x: origin.x + wallSide(id, turn) * offset,
-    y: id === 'door' ? floor - half : clamp(target.y, floor - 446 + half, floor - half - 5), turn };
+    y: id === 'door' ? floor - half : clamp(target.y, floor - WALL + half, floor - half - 5), turn };
 }
 
-function floorPose(id: Id, target: Point, turn: number, round = true): Pose {
-  const { u, v } = tile(target), size = footprint(id, turn);
-  return { ...point(clamp(round ? snap(u) : u, size.u / 2, 8 - size.u / 2),
-    clamp(round ? snap(v) : v, size.v / 2, 8 - size.v / 2)), turn };
+function floorPose({ size }: Layout, id: Id, target: Point, turn: number, round = true): Pose {
+  const { u, v } = tile(target), own = footprint(id, turn);
+  return { ...point(clamp(round ? snap(u) : u, own.u / 2, size - own.u / 2),
+    clamp(round ? snap(v) : v, own.v / 2, size - own.v / 2)), turn };
 }
 
 function valid(layout: Layout, id: Id, p: Pose) {
@@ -194,8 +246,8 @@ export function move(layout: Layout, id: Id, target: Point) {
   }
   const side = Math.sign(target.x - origin.x);
   const pose = def.kind === 'wall'
-    ? wallPose(id, target, side === wallSide(id, 0) ? 0 : 1)
-    : floorPose(id, target, p.turn);
+    ? wallPose(layout, id, target, side === wallSide(id, 0) ? 0 : 1)
+    : floorPose(layout, id, target, p.turn);
   return { pose, ok: valid(layout, id, pose) };
 }
 
@@ -223,24 +275,25 @@ function displayVisible(layout: Layout, id: Id, p: Pose) {
 // open center so a player never has to manually clear space to turn a sofa.
 function openSpot(layout: Layout, id: Id, p: Pose): Pose | null {
   const wall = piece(id).kind === 'wall', place = wall ? wallPose : floorPose;
-  const start = wall ? wallPose(id, p, p.turn) : floorPose(id, p, p.turn, false);
+  const start = wall ? wallPose(layout, id, p, p.turn) : floorPose(layout, id, p, p.turn, false);
   const validStart = valid(layout, id, start);
   if (validStart && displayVisible(layout, id, start)) return start;
   let best: Pose | null = null, min = Infinity;
   function check(target: Point) {
-    const candidate = place(id, target, p.turn);
-    // One room width is greater than the distance between any two places
+    const candidate = place(layout, id, target, p.turn);
+    // The width of the room is greater than the distance between any two places
     // on this wall. If none is clear, fall back to the nearest valid spot.
-    const d = distance(start, candidate) + (displayVisible(layout, id, candidate) ? 0 : SIDE);
+    const d = distance(start, candidate) + (displayVisible(layout, id, candidate) ? 0 : board(layout.size).side);
     if (d < min && valid(layout, id, candidate)) { min = d; best = candidate; }
   }
   if (wall) {
     if (validStart) check(start);
-    for (let x = 0; x <= 588; x += 10) {
+    for (let x = 0; x <= layout.size * dx; x += 10) {
       for (let y = 0; y <= 450; y += 16) check({ x: origin.x + x, y: y + 34 + x * slope });
     }
   } else {
-    for (let i = 0; i <= 32; i++) for (let j = 0; j <= 32; j++) check(point(i / 4, j / 4));
+    const end = layout.size * 4;
+    for (let i = 0; i <= end; i++) for (let j = 0; j <= end; j++) check(point(i / 4, j / 4));
   }
   return best;
 }
@@ -330,22 +383,45 @@ export function restore(layout: Layout, id: Id): Layout | null {
     !ids.some(key => layout[key].parent === preferred.parent && layout[key].slot === preferred.slot)) {
     return { ...layout, [id]: { ...preferred, turn: layout[id].turn } };
   }
+  if (piece(id).kind === 'prop') for (const parent of surfaces) {
+    if (layout[parent].stored) continue;
+    const slot = piece(parent).top!.slots.findIndex((_, i) => !ids.some(key => layout[key].parent === parent && layout[key].slot === i));
+    if (slot >= 0) return { ...layout, [id]: { ...on(parent, slot), turn: layout[id].turn } };
+  }
   const spot = openSpot(layout, id, layout[id]);
   return spot ? { ...layout, [id]: spot } : null;
+}
+
+/** The same room with longer walls. In a smaller one, what no longer fits goes into the cabinet. */
+export function resize(layout: Layout, size: number): Layout {
+  if (size === layout.size) return layout;
+  let next: Layout = { ...layout, size };
+  for (const id of ids) {
+    const p = next[id];
+    if (p.stored || p.parent) continue;
+    const pose = piece(id).kind === 'wall' ? wallPose(next, id, p, p.turn) : floorPose(next, id, p, p.turn, false);
+    if (distance(pose, p) < 1) continue;
+    next = id === 'girl' ? { ...next, girl: openSpot(next, id, pose) ?? pose } : storePiece(next, id);
+  }
+  return next;
 }
 
 export const storageKey = 'yegoom:myroom:preview:1';
 export function loadRoom(key = storageKey): Layout {
   try {
-    const layout: Layout = JSON.parse(localStorage.getItem(key) ?? 'null');
-    if (layout && ids.every(id => {
+    const saved: Partial<Layout> | null = JSON.parse(localStorage.getItem(key) ?? 'null');
+    const size = ROOM_RULES.levels.find(({ tiles }) => tiles === saved?.size)?.tiles ?? SMALLEST;
+    // Furniture that came after the room was saved waits in the cabinet.
+    const layout: Layout = { ...initial, ...saved, look: readLook(saved?.look), size };
+    const { x: x0, y: y0, side } = board(size);
+    if (saved && ids.every(id => {
       const p = layout[id];
       if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y) ||
         !Number.isInteger(p.turn) || p.turn < 0 || p.turn >= turns(id)) return false;
       if (p.pivot && (!Number.isFinite(p.pivot.x) || !Number.isFinite(p.pivot.y))) return false;
       if (p.parent) return piece(id).kind === 'prop' && surfaces.includes(p.parent) &&
         Number.isInteger(p.slot) && !!piece(p.parent).top?.slots[p.slot!] && !layout[p.parent].stored;
-      return p.x > 0 && p.x < SIDE && p.y > 0 && p.y < SIDE;
+      return p.x > x0 && p.x < x0 + side && p.y > y0 && p.y < y0 + side;
     })) return layout;
   } catch { /* Local storage may be unavailable in private browsing. */ }
   return initial;
