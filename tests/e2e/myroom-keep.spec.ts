@@ -291,6 +291,8 @@ test('a room that was tried larger is still the same room after it is small agai
   await page.locator('.mr-sizes button').nth(4).tap();
   await expect(stage(page)).toHaveAttribute('data-size', '12');
   await press(page, '고르기 닫기');
+  // The focus goes back to the menu a frame later, and would take the keys away from the plant.
+  await expect(button(page, '방')).toBeFocused();
   // The plant goes to the far corner, step by step.
   const plant = page.locator('img[data-piece=plant]');
   await plant.focus();
