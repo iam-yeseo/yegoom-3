@@ -1,7 +1,7 @@
 import { ADMIN_GRANT_SQL, grantBindings, requireAdminGrant, type AdminGrant } from './admin-grant';
 import { STOCK_RULES, isTicker, stockInfo, type Ticker } from '../shared/stocks';
 import { isTradingDay, isWeekend, kstDateOf, kstTimestamp, marketStatus, tradesOn } from '../shared/market-calendar';
-import { advanceMarket, advanceStart, latestTickAt, marketSteps, marketVersion, nextTickAt, pendingTicks, type PendingEvent, type StockRow, type StockStatus } from '../shared/stock-market';
+import { advanceMarket, advanceStart, latestTickAt, marketSteps, marketVersion, pricedUntil, nextTickAt, pendingTicks, type PendingEvent, type StockRow, type StockStatus } from '../shared/stock-market';
 import { GAME_STOCK, STOCK_GAME_RULES, gameArticle, gameEffectBp, gameForTicker, isAuthorOf, usualScore, usualTime } from '../shared/stock-games';
 import { GAME_RULES } from '../shared/balance';
 import type { GameId } from '../shared/types';
@@ -264,7 +264,7 @@ export async function readStockMarket(db: D1Database, secret: string, user: Stoc
   ]))).slice(0, 16);
   const version = `${marketVersion(rows)}.${stamp}`;
   if (since === version) return { unchanged: true, version, market, serverTime };
-  return { market, version, stocks: rows.map(row => quote(row, market.date, held.get(row.ticker))), news: listed, closing,
+  return { market, version, pricesAt: new Date(pricedUntil(rows)).toISOString(), stocks: rows.map(row => quote(row, market.date, held.get(row.ticker))), news: listed, closing,
     gold: balance, canTrade: user.role === 'player', serverTime };
 }
 

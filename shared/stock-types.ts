@@ -33,6 +33,8 @@ export interface StockTradeView {
 export interface Candle { date: string; open: number; high: number; low: number; close: number }
 export interface StockMarketView {
   market: MarketClock; version: string; stocks: StockQuote[]; news: StockNewsItem[];
+  /** When the prices last moved. The articles about a day come later than its prices. */
+  pricesAt: string;
   /** While the market is closed: the latest close summary, the viewer's own comment and (Fridays) the weekly report. */
   closing: { summary: StockNewsItem | null; comment: StockNewsItem | null; weekly: StockNewsItem | null } | null;
   gold: number; canTrade: boolean; serverTime: string;

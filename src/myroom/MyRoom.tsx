@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ROOM_RULES } from '../../shared/balance';
 import type { RoomState } from '../../shared/types';
-import { api } from '../api';
+import { api, refusedByServer } from '../api';
 import { useCatchmind } from '../catchmind';
 import { Coin } from '../components/UI';
 import { everyPose, everyTurn, floorOf, inRoom, isLoaded, load, loadQuietly, shadow, spriteSrc, wallsOf, type Looks } from './art';
@@ -10,7 +10,7 @@ import { DollDisplay, type CollectionSource } from './DollDisplay';
 import { bare, readDisplay, tidy, type Display } from './dolls';
 import { Dress, type Tab } from './Dress';
 import { Icon, type IconName } from './Icons';
-import { distance, ids, loadRoom, misplaced, move, piece, position, putBack, resize, restore, rotate, storageKey, storePiece, type Id, type Layout } from './layout';
+import { distance, ids, loadRoom, misplaced, move, piece, position, putBack, resize, restore, rotate, saveRoom, saveSteps, stepsKey, storageKey, storePiece, type Id, type Layout } from './layout';
 import type { Look } from './looks';
 import { trapped } from './navigation';
 import { PictureFrame, useFrame, type Gallery } from './PictureFrame';
@@ -40,6 +40,12 @@ export default function GameRoom(props: RoomProps) {
   return <MyRoom {...props} gallery={myGallery}/>;
 }
 
+/** The room itself. When another window has kept a newer one, it begins again with that. */
+export function MyRoom(props: RoomProps & { gallery?: Gallery }) {
+  const [round, setRound] = useState(0);
+  return <Room key={round} {...props} again={() => setRound(n => n + 1)}/>;
+}
+
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const TIGHT = '여긴 자리가 좁아요. 조금 옮겨 볼까요?';
 /** She turns to what she came for, and only then does its window open. */
@@ -49,20 +55,31 @@ function read(key: string) { try { return localStorage.getItem(key); } catch { r
 
 /** What a look is made of. Without all of it the room would show a hole for a moment. */
 const dressed = (layout: Layout): string[] => [floorOf(layout), wallsOf(layout), layout.look.who + '-s'];
+/** Loads what a look is made of, and once more when it has become another one meanwhile. */
+async function gather(next: () => Layout) {
+  for (let had = '';;) {
+    const names = dressed(next());
+    if (names.join() === had) return;
+    had = names.join();
+    await Promise.all(names.map(name => load(spriteSrc(name))));
+  }
+}
 /** Everything the room needs before it can be shown whole. */
 function needed(layout: Layout, looks: Looks) {
   const names = [...dressed(layout), 'girl.shadow'];
   for (const id of ids) if (id !== 'girl' && !layout[id].stored) names.push(inRoom(id, layout[id].turn, looks), shadow(id, layout[id]).name);
   return names;
 }
+/** What was chosen while decorating and is not here yet. Only the preview chooses a size. */
+interface Wish { look: Look; size?: number }
 const menu: { tab: Tab | null; name: string; icon: IconName }[] = [
   { tab: null, name: '가구함', icon: 'drawers' }, { tab: 'paper', name: '방', icon: 'home' }, { tab: 'who', name: '캐릭터', icon: 'person' }];
 
-export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, market }: RoomProps & { gallery?: Gallery }) {
+function Room({ gold, onSpent, onBack, onClaw, collection, gallery, market, again }: RoomProps & { gallery?: Gallery; again: () => void }) {
   const owner = collection.kind === 'account' ? collection.userId : null;
   const roomKey = owner !== null ? 'yegoom:myroom:user:' + owner : storageKey;
   const [layout, setLayout] = useState(() => loadRoom(roomKey));
-  const [fresh] = useState(() => read(roomKey) === null);
+  const [fresh] = useState(() => read(roomKey) === null && read(stepsKey(roomKey)) === null);
   const room = useRef(layout);
   // What the room was before decorating began; null while living in it.
   const [before, setBefore] = useState<Layout | null>(null);
@@ -72,7 +89,7 @@ export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, mar
   const [draft, setDraft] = useState<Draft | null>(null);
   const [covered, setCovered] = useState(false);
   const [tip, setTip] = useState<{ text: string; bad?: boolean } | null>(null);
-  const [asking, setAsking] = useState<'undo' | 'unsaved' | 'expand' | null>(null);
+  const [asking, setAsking] = useState<'undo' | 'unsaved' | 'newer' | 'expand' | null>(null);
   const [cabinet, setCabinet] = useState(false);
   const [panel, setPanel] = useState<Tab | null>(null);
   const [visit, setVisit] = useState<{ id: Visit; open: boolean } | null>(null);
@@ -85,13 +102,23 @@ export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, mar
   const looks: Looks = { framed: !!frame.picture };
   // The cabinet in the room fills up once the player has seen their dolls in it.
   const dollKey = roomKey + ':dolls';
-  const [display, setDisplay] = useState<Display>(() => {
+  function keptDolls(): Display {
     const saved = readDisplay(read(dollKey)) ?? bare;
     return collection.kind === 'preview' ? tidy(saved, collection.counts) : saved;
-  });
-  function showDolls(next: Display, keepIt: boolean) {
+  }
+  const [display, setDisplay] = useState(keptDolls);
+  // The preview's sample dolls stand in the room as well, but in places of their own.
+  const [example, setExample] = useState(false), [sample, setSample] = useState<Display>(bare);
+  /** Whether it was kept, and not only shown. */
+  function showDolls(next: Display): boolean {
+    if (example) { setSample(next); return true; }
     setDisplay(next);
-    if (keepIt) try { localStorage.setItem(dollKey, JSON.stringify(next)); } catch { /* Chosen again next time. */ }
+    try {
+      const text = JSON.stringify(next);
+      if (text !== read(dollKey)) localStorage.setItem(dollKey, text);
+      seen.current[dollKey] = text;
+      return true;
+    } catch { return false; }
   }
 
   const say = useCallback((text: string, tone: Tone, ms = tone === 'blocked' ? 2600 : 2100) => {
@@ -103,9 +130,24 @@ export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, mar
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   function put(next: Layout) { room.current = next; setLayout(next); }
-  function keep(next: Layout) {
-    try { localStorage.setItem(roomKey, JSON.stringify(next)); return true; } catch { return false; }
-  }
+
+  // ---------- 다른 창 ----------
+  // The same room can be open in two windows. This is what was kept when this one last
+  // looked: anything else there now is the other one's.
+  const seen = useRef<Record<string, string | null>>({ [roomKey]: read(roomKey), [dollKey]: read(dollKey) });
+  function newer(key: string) { const now = read(key); return now !== null && now !== seen.current[key]; }
+  const [stale, setStale] = useState(false);
+  useEffect(() => {
+    const look = () => {
+      if (newer(roomKey)) setStale(true);
+      if (!newer(dollKey)) return;
+      seen.current[dollKey] = read(dollKey);
+      setDisplay(keptDolls());
+    };
+    window.addEventListener('storage', look);
+    document.addEventListener('visibilitychange', look);
+    return () => { window.removeEventListener('storage', look); document.removeEventListener('visibilitychange', look); };
+  }, []);
 
   // ---------- 불러오기 ----------
   const names = needed(layout, looks), names0 = names.join();
@@ -125,7 +167,7 @@ export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, mar
     if (fresh) say('내 방이 생겼어요. 기본 물건은 모두 무료예요.', 'done', 4200);
     // A room from before places could be chosen only knows that there were dolls to see.
     if (owner !== null && read(dollKey) === '1') api.clawCollection(owner).then(({ counts }) => {
-      if (read(dollKey) === '1') showDolls(tidy(bare, counts), true);
+      if (read(dollKey) === '1') showDolls(tidy(bare, counts));
     }).catch(() => { /* Asked again next time. */ });
   }, [ready]);
   // The directions she may walk in. While she is being chosen, only the one she stands in.
@@ -144,50 +186,86 @@ export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, mar
 
   // ---------- 방 크기 ----------
   // The server knows how far the room has been widened. Until it answers, the room is as
-  // large as it was the last time.
-  const [grown, setGrown] = useState<RoomState | null>(null);
+  // large as it was the last time, and nothing is for sale.
+  const [grown, setGrown] = useState<RoomState | null>(null), known = useRef<RoomState | null>(null);
   const levels = grown?.levels ?? ROOM_RULES.levels;
   const level = grown?.level ?? levels.findIndex(({ tiles }) => tiles === layout.size) + 1;
+  const [asked, setAsked] = useState<'waiting' | 'failed' | null>(owner === null ? null : 'waiting');
   const [buying, setBuying] = useState(false);
-  useEffect(() => {
-    if (owner === null) return;
-    let live = true;
-    api.room(owner).then(state => { if (live) setGrown(state); }, () => { /* The room stays as it is. */ });
-    return () => { live = false; };
-  }, [owner]);
+  /** What the question on the screen is about. It never becomes a question about something else. */
+  const [offer, setOffer] = useState<{ level: number; tiles: number; gold: number } | null>(null);
+  function learn(state: RoomState) {
+    const had = known.current;
+    // Nothing that was paid for is ever taken back, so this answer is only an older one.
+    if (had && state.level < had.level) return;
+    known.current = state;
+    setGrown(state);
+    if (had && state.level > had.level) onSpent?.();
+  }
+  /** Whether the server has answered. */
+  async function check(): Promise<boolean> {
+    if (owner === null) return false;
+    setAsked('waiting');
+    try { learn(await api.room(owner)); setAsked(null); return true; } catch { setAsked('failed'); return false; }
+  }
+  useEffect(() => { void check(); }, [owner]);
   useEffect(() => {
     const size = grown?.levels[grown.level - 1]?.tiles;
     if (!size || size === room.current.size) return;
     let live = true;
-    Promise.all(dressed({ ...room.current, size }).map(name => load(spriteSrc(name)))).then(() => {
+    gather(() => ({ ...room.current, size })).then(() => {
       if (!live) return;
       // Nothing of this can be undone, so every remembered step has the new size too.
       const wide = (one: Layout) => resize(one, size), all = (list: Layout[]) => list.map(wide);
+      const larger = size > room.current.size;
       put(wide(room.current));
       setBefore(value => value && wide(value));
       setPast(all); setFuture(all);
+      if (!larger) return;
+      // The room as it was last kept grows as well, without what is being tried out now.
+      const kept = read(roomKey);
+      const text = saveRoom(roomKey, resize(loadRoom(roomKey), size));
+      if (text && kept === seen.current[roomKey]) seen.current[roomKey] = text;
     }, () => { /* Tried again when the room is next opened. */ });
     return () => { live = false; };
   }, [grown]);
-  async function expand() {
+  function propose() {
     const next = levels[level];
-    if (owner === null || !next?.gold || buying) return;
+    if (asked || buying || !next?.gold) return;
+    setOffer({ level: level + 1, tiles: next.tiles, gold: next.gold });
+    setAsking('expand');
+  }
+  async function expand() {
+    if (owner === null || !offer || buying) return;
+    const { level: to, tiles, gold: price } = offer;
+    if (asked || level + 1 !== to || levels[level]?.gold !== price) {
+      setAsking(null);
+      say('방 넓히기 안내가 바뀌었어요. 다시 확인해 주세요.', 'blocked', 3600);
+      return;
+    }
     setBuying(true);
-    try {
-      setGrown(await api.expandRoom(owner, level + 1, next.gold));
-      say(`방이 ${next.tiles}×${next.tiles}칸으로 넓어졌어요.`, 'done', 3600);
-      onSpent?.();
-    } catch (error) {
-      say(error instanceof Error ? error.message : '방을 넓히지 못했어요. 다시 시도해 주세요.', 'blocked', 3600);
-      api.room(owner).then(setGrown, () => { /* What is on the screen is still right. */ });
-    } finally { setBuying(false); setAsking(null); }
+    let trouble = '';
+    try { learn(await api.expandRoom(owner, to, price)); }
+    catch (error) {
+      // Refused, or perhaps done with the answer lost on its way. Only the server can tell.
+      const refused = refusedByServer(error) && error instanceof Error ? error.message : null;
+      setAsking(null);
+      say(refused ?? '방이 넓어졌는지 확인하고 있어요.', refused ? 'blocked' : 'going', refused ? 3600 : 20_000);
+      if (refused) onSpent?.();
+      const answered = await check();
+      trouble = refused ?? (answered ? '방을 넓히지 못했어요. 다시 시도해 주세요.' : '방이 넓어졌는지 확인하지 못했어요. 다시 확인해 주세요.');
+    }
+    setBuying(false);
+    setAsking(null);
+    if ((known.current?.level ?? 0) >= to) say(`방이 ${tiles}×${tiles}칸으로 넓어졌어요.`, 'done', 3600);
+    else if (trouble) say(trouble, 'blocked', 3600);
   }
 
   // ---------- 걷기와 쓰기 ----------
   const walk = useWalk(ready && !edit && !visit?.open, layout, (p, seat) => {
-    const next = { ...room.current, girl: { x: p.x, y: p.y, turn: room.current.girl.turn, seat: seat && { id: seat.id, slot: seat.slot } } };
-    put(next);
-    keep(next);
+    const girl = { x: p.x, y: p.y, turn: room.current.girl.turn, seat: seat && { id: seat.id, slot: seat.slot } };
+    put({ ...room.current, girl });
+    saveSteps(roomKey, girl);
   }, say, id => { hush(); setVisit({ id, open: false }); });
   const moving = !!walk.frame || (!!walk.sit && walk.sit.phase !== 'seated');
   useEffect(() => {
@@ -206,6 +284,15 @@ export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, mar
     : target ? { text: `${toward(places[target.id])} 가는 중이에요.`, tone: 'going' as const }
     : walk.frame?.path.length ? { text: '누른 곳으로 가는 중이에요.', tone: 'going' as const } : null);
   const sitting = !!walk.sit && walk.sit.phase !== 'rising';
+  // What another window has kept comes in once nothing is going on here, and all at once.
+  const resting = ready && !edit && !visit && !moving;
+  useEffect(() => {
+    if (!stale || !resting) return;
+    let live = true;
+    Promise.all(needed(loadRoom(roomKey), looks).map(name => load(spriteSrc(name))))
+      .then(() => { if (live) again(); }, () => { if (live) setStale(false); });
+    return () => { live = false; };
+  }, [stale, resting]);
 
   // ---------- 꾸미기 ----------
   const over = misplaced(layout).filter(id => !before || !same(before[id], layout[id]));
@@ -217,6 +304,8 @@ export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, mar
     setSelected(id);
   }
   function commit(next: Layout) {
+    // Whatever was still on its way when decorating ended comes too late.
+    if (!edit) return;
     // Read now: the updater below may only run once the room has already changed.
     const now = room.current;
     if (same(next, now)) return;
@@ -236,20 +325,25 @@ export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, mar
     put(next);
     say(text, 'info');
   }
-  const undo = () => step(past, future, setPast, setFuture, '한 단계 되돌렸어요.');
-  const redo = () => step(future, past, setFuture, setPast, '한 단계 다시 했어요.');
+  function undo() {
+    // What is still on its way was the last thing done, so that is what is taken back.
+    if (wanting.current) { want(null); say('한 단계 되돌렸어요.', 'info'); }
+    else step(past, future, setPast, setFuture, '한 단계 되돌렸어요.');
+  }
+  function redo() { if (!wanting.current) step(future, past, setFuture, setPast, '한 단계 다시 했어요.'); }
   // What was pressed goes on only once its picture is here. Until then it is wanted, and
   // whatever is pressed meanwhile comes on top of it.
-  const wanting = useRef<Look | null>(null), [wanted, showWanted] = useState<Look | null>(null);
-  function want(look: Look | null) { wanting.current = look; showWanted(look); }
-  async function wear(change: Partial<Look>, size = room.current.size) {
-    const look = { ...(wanting.current ?? room.current.look), ...change };
-    want(look);
+  const wanting = useRef<Wish | null>(null), [wanted, showWanted] = useState<Wish | null>(null);
+  function want(wish: Wish | null) { wanting.current = wish; showWanted(wish); }
+  async function wear(change: Partial<Look>, size = wanting.current?.size) {
+    const wish: Wish = { look: { ...(wanting.current?.look ?? room.current.look), ...change }, size };
+    const worn = () => ({ ...resize(room.current, size ?? room.current.size), look: wish.look });
+    want(wish);
     try {
-      await Promise.all(dressed({ ...room.current, look, size }).map(name => load(spriteSrc(name))));
-      if (wanting.current === look) commit({ ...resize(room.current, size), look });
-    } catch { if (wanting.current === look) say('그림을 불러오지 못했어요. 다시 눌러 주세요.', 'blocked'); }
-    if (wanting.current === look) want(null);
+      await gather(worn);
+      if (wanting.current === wish) commit(worn());
+    } catch { if (wanting.current === wish) say('그림을 불러오지 못했어요. 다시 눌러 주세요.', 'blocked', 3600); }
+    if (wanting.current === wish) want(null);
   }
   function openPanel(tab: Tab) { select(null); hush(); setView(homeCamera); setPanel(tab); }
   function closePanel() {
@@ -259,6 +353,7 @@ export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, mar
   }
 
   function start() {
+    if (stale) { say('다른 창에서 꾸민 방을 불러오고 있어요.', 'going'); return; }
     hush();
     setVisit(null);
     walk.enterEdit();
@@ -270,15 +365,20 @@ export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, mar
     if (changed) { setAsking('undo'); return; }
     leave();
   }
-  function done() {
+  /** `anyway` is the answer to being told that another window has kept a newer room. */
+  function done(anyway = false) {
     setAsking(null);
-    if (bad.length) return;
+    if (bad.length || wanting.current) return;
     if (trapped(layout)) {
       select('girl');
       setTip({ text: '물건에 둘러싸여 걸을 수 없어요. 한쪽을 조금 비워 주세요.', bad: true });
       return;
     }
-    if (!keep(layout)) { setAsking('unsaved'); return; }
+    if (!anyway && newer(roomKey)) { setStale(true); setAsking('newer'); return; }
+    const text = saveRoom(roomKey, layout);
+    if (!text) { setAsking('unsaved'); return; }
+    seen.current[roomKey] = text;
+    setStale(false);
     // The room is kept as it is. She only has to be told what she cannot use in it.
     const blocked = seats.find(id => !layout[id].stored && !planSeat(layout, layout.girl, id, position(layout, id)));
     leave();
@@ -286,7 +386,8 @@ export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, mar
     else say('꾸민 방을 저장했어요.', 'done');
   }
   function turn() {
-    if (!selected) return;
+    // She always looks out of the room when she stands still.
+    if (!selected || selected === 'girl') return;
     const next = rotate(layout, selected), { name, kind } = piece(selected), p = layout[selected];
     if (!next) {
       const size = position(layout, selected);
@@ -362,11 +463,12 @@ export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, mar
 
   const loaded = selected ? ids.filter(id => layout[id].parent === selected).length : 0;
   const wrong = draft ? !draft.ok : !!selected && bad.includes(selected);
-  const help = wrong ? { text: TIGHT, bad: true } : tip ?? { text: covered ? '앞을 가리는 것은 흐리게 보여요.'
+  const help = wrong ? { text: TIGHT, bad: true } : wanted ? { text: '고른 그림을 불러오고 있어요.' } : tip ?? { text: covered ? '앞을 가리는 것은 흐리게 보여요.'
     : loaded ? `위에 둔 물건 ${loaded}개도 함께 움직여요.`
     : view.scale > 1 ? '크게 보면 칸을 더 정확히 고를 수 있어요.'
     : '끌어서 옮겨요. 민트색 칸이 놓일 자리예요.' };
-  const hint = bad.length ? { text: `겹쳐 놓은 ${object(piece(bad[0]!).name)} 옮겨 주세요.`, bad: true }
+  const coming = wanted && { text: '고른 그림을 불러오고 있어요.', bad: false };
+  const hint = coming ? coming : bad.length ? { text: `겹쳐 놓은 ${object(piece(bad[0]!).name)} 옮겨 주세요.`, bad: true }
     : tip ?? { text: past.length ? '옮길 물건을 눌러 주세요.' : '옮길 물건을 눌러 주세요. 가린 물건은 가구함에서 골라요.' };
 
   // ---------- 창과 뒤로 가기 ----------
@@ -387,22 +489,28 @@ export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, mar
   return <main className="myroom" aria-label="내 방" data-nopress="" data-notouchfx="" data-phase={phase} data-edit={edit} data-picked={!!selected} data-dress={panel ?? undefined}>
     <span className="mr-hill" aria-hidden="true"/>
     <Scene layout={layout} selected={selected} edit={edit} still={!ready} view={view} onView={setView}
-      walk={walk.frame} sit={walk.sit} visit={visit?.id ?? null} looks={looks} dolls={display.dolls} picture={frame.picture}
-      stopWalk={walk.stand} onWalk={(point, id) => { if (notice?.tone !== 'going') hush(); walk.walkTo(point, id); }}
+      walk={walk.frame} sit={walk.sit} visit={visit?.id ?? null} looks={looks} dolls={(example ? sample : display).dolls} picture={frame.picture}
+      stopWalk={walk.stand} onWalk={(point, id) => {
+        if (notice?.tone !== 'going') hush();
+        // Pressed again before the window has opened: she was not going there after all.
+        setVisit(null);
+        walk.walkTo(point, id);
+      }}
       onGreet={() => say('안녕! 손을 흔들었어요.', 'info')} bad={bad}
       onSelect={select} onDraft={setDraft} onCovered={setCovered} onCommit={commit} onSteps={nudge}/>
     <header className="mr-top">
       {(edit || onBack) && <button type="button" className="mr-icon" aria-label={edit ? '꾸미기 그만하기' : '홈으로'} onClick={edit ? cancel : onBack}><Icon name="back"/></button>}
       <h1>{edit ? '꾸미기' : '내 방'}</h1>
       {edit ? <div className="mr-history">
-        <button type="button" className="mr-icon" aria-label="실행 취소" disabled={!past.length} onClick={undo}><Icon name="undo"/></button>
-        <button type="button" className="mr-icon" aria-label="다시 실행" disabled={!future.length} onClick={redo}><Icon name="redo"/></button>
+        <button type="button" className="mr-icon" aria-label="실행 취소" disabled={!past.length && !wanted} onClick={undo}><Icon name="undo"/></button>
+        <button type="button" className="mr-icon" aria-label="다시 실행" disabled={!future.length || !!wanted} onClick={redo}><Icon name="redo"/></button>
       </div> : ready && gold !== undefined && <span className="mr-gold"><Coin/><span className="sr-only">보유 골드 </span>{gold.toLocaleString('ko-KR')}</span>}
     </header>
     {ready && panel && <div className="mr-bottom">
-      <Dress tab={panel} look={wanted ?? layout.look} tiles={layout.size} levels={levels} level={level} trying={owner === null}
+      <Dress tab={panel} look={wanted?.look ?? layout.look} tiles={wanted?.size ?? layout.size} levels={levels} level={level}
+        shop={owner === null ? 'preview' : buying ? 'waiting' : asked ?? 'open'}
         onTab={setPanel} onLook={change => void wear(change)}
-        onTry={tiles => void wear({}, tiles)} onExpand={() => setAsking('expand')} close={closePanel}/>
+        onTry={tiles => void wear({}, tiles)} onExpand={propose} onCheck={() => void check()} close={closePanel}/>
     </div>}
     {ready && !panel && <div className="mr-bottom">
       <div className="mr-tools">
@@ -428,14 +536,16 @@ export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, mar
             <div><strong>{piece(selected).name}</strong><p data-bad={!!help.bad} role={help.bad ? 'status' : undefined}>{help.text}</p></div>
           </div>
           <div className="mr-do">
-            <button type="button" onClick={turn}>회전</button>
-            {selected !== 'girl' && <button type="button" onClick={store}>보관</button>}
+            {selected !== 'girl' && <>
+              <button type="button" onClick={turn}>회전</button>
+              <button type="button" onClick={store}>보관</button>
+            </>}
             <button type="button" disabled={unmoved} onClick={home}>제자리로</button>
           </div>
         </> : <p data-bad={!!hint.bad}>{hint.text}</p>}
         <div className="mr-finish">
           <button type="button" className="mr-button quiet" onClick={cancel}>취소</button>
-          <button type="button" className="mr-button" disabled={!!bad.length || (!!draft && !draft.ok)} onClick={done}>완료</button>
+          <button type="button" className="mr-button" disabled={!!bad.length || (!!draft && !draft.ok) || !!wanted} onClick={() => done()}>완료</button>
         </div>
       </div>}
     </div>}
@@ -450,15 +560,18 @@ export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, mar
       {onBack && <button type="button" className="mr-button quiet" onClick={onBack}>홈으로</button>}
     </section>}
     {visit?.open && visit.id === 'stocks' && <StockBoard market={market} close={closeWindow}/>}
-    {visit?.open && visit.id === 'shelf' && <DollDisplay source={collection} display={display} show={showDolls} close={closeWindow}
+    {visit?.open && visit.id === 'shelf' && <DollDisplay source={collection} display={example ? sample : display} show={showDolls}
+      example={example} onExample={setExample} close={closeWindow}
       play={() => { afterLayers(onClaw); setVisit(null); }}/>}
     {visit?.open && visit.id === 'drawing' && <PictureFrame frame={frame} close={closeWindow} hung={text => { setVisit(null); say(text, 'done'); }}/>}
     {cabinet && <Cabinet layout={layout} choose={choose} close={() => setCabinet(false)}/>}
     {asking === 'undo' && <Ask title="바꾼 배치를 되돌릴까요?" back="계속 꾸미기" go="되돌리기" onBack={() => setAsking(null)}
       onGo={() => { put(before!); leave(); }}>꾸미기를 시작한 때로 돌아가요.<br/>지금 바꾼 것은 남지 않아요.</Ask>}
-    {asking === 'expand' && levels[level] && <Ask title="방을 넓힐까요?" back="그만두기" go={buying ? '넓히는 중' : '넓히기'} onBack={() => { if (!buying) setAsking(null); }} onGo={() => void expand()}>
-      {levels[level].tiles}×{levels[level].tiles}칸으로 넓어져요.<br/>{(levels[level].gold ?? 0).toLocaleString('ko-KR')}골드를 써요. 되돌릴 수 없어요.</Ask>}
-    {asking === 'unsaved' && <Ask title="저장하지 못했어요" back="계속 꾸미기" go="다시 저장" onBack={() => setAsking(null)} onGo={done}>
+    {asking === 'expand' && offer && <Ask title="방을 넓힐까요?" back="그만두기" go={buying ? '넓히는 중' : '넓히기'} onBack={() => { if (!buying) setAsking(null); }} onGo={() => void expand()}>
+      {offer.tiles}×{offer.tiles}칸으로 넓어져요.<br/>{offer.gold.toLocaleString('ko-KR')}골드를 써요. 되돌릴 수 없어요.</Ask>}
+    {asking === 'newer' && <Ask title="다른 창에서 방을 꾸몄어요" back="계속 꾸미기" go="이대로 저장" onBack={() => setAsking(null)} onGo={() => done(true)}>
+      이대로 저장하면 그 창에서 꾸민 방은 사라져요.<br/>그 방을 보려면 꾸미기를 취소해 주세요.</Ask>}
+    {asking === 'unsaved' && <Ask title="저장하지 못했어요" back="계속 꾸미기" go="다시 저장" onBack={() => setAsking(null)} onGo={() => done()}>
       방은 저장하기 전 그대로예요.<br/>지금 바꾼 배치는 이 화면에 남아 있어요.</Ask>}
   </main>;
 }

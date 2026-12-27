@@ -403,26 +403,78 @@ export function resize(layout: Layout, size: number): Layout {
     if (distance(pose, p) < 1) continue;
     next = id === 'girl' ? { ...next, girl: openSpot(next, id, pose) ?? pose } : storePiece(next, id);
   }
+  // The cabinet gives a piece back near where it stood, so that has to be a place in this room.
+  if (size < layout.size) for (const id of ids) {
+    const p = next[id];
+    if (!p.stored) continue;
+    const pose = piece(id).kind === 'wall' ? wallPose(next, id, p, p.turn) : floorPose(next, id, p, p.turn, false);
+    if (distance(pose, p) >= 1) next[id] = { ...p, ...pose };
+  }
   return next;
 }
 
 export const storageKey = 'yegoom:myroom:preview:1';
-export function loadRoom(key = storageKey): Layout {
+/** Where she stands or sits has a record of its own. Walking only ever writes this one, so
+ * a window that shows an older room cannot put that room back over a newer one. */
+export const stepsKey = (key: string) => key + ':girl';
+function record(key: string): Record<string, unknown> | null {
   try {
-    const saved: Partial<Layout> | null = JSON.parse(localStorage.getItem(key) ?? 'null');
-    const size = ROOM_RULES.levels.find(({ tiles }) => tiles === saved?.size)?.tiles ?? SMALLEST;
+    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
+    return saved && typeof saved === 'object' ? saved as Record<string, unknown> : null;
+  } catch { return null; /* Local storage may be unavailable in private browsing. */ }
+}
+/** Whether a saved pose can be used at all, wherever it is. */
+function sound(id: Id, p: Pose | undefined): p is Pose {
+  return !!p && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isInteger(p.turn) && p.turn >= 0 && p.turn < turns(id)
+    && (!p.pivot || (Number.isFinite(p.pivot.x) && Number.isFinite(p.pivot.y)));
+}
+/** Whether a piece can be in this room the way it was saved. In the cabinet its old place does not matter. */
+function fits(layout: Layout, id: Id): boolean {
+  const p = layout[id];
+  if (!sound(id, p)) return false;
+  if (p.stored) return id !== 'girl';
+  if (p.parent) return piece(id).kind === 'prop' && surfaces.includes(p.parent)
+    && Number.isInteger(p.slot) && !!piece(p.parent).top?.slots[p.slot!] && !layout[p.parent].stored;
+  const { x, y, side } = board(layout.size);
+  return p.x > x && p.x < x + side && p.y > y && p.y < y + side;
+}
+/** On the floor of this room, and in nobody's way. */
+function free(layout: Layout, p: Pose): boolean {
+  const { u, v } = tile(p), half = footprint('girl', 0).u / 2 - .01;
+  return Math.min(u, v, layout.size - u, layout.size - v) >= half && valid(layout, 'girl', p);
+}
+
+export function loadRoom(key = storageKey): Layout {
+  const saved = record(key), size = ROOM_RULES.levels.find(({ tiles }) => tiles === saved?.size)?.tiles ?? SMALLEST;
+  const layout: Layout = saved ? { ...initial, look: readLook(saved.look), size } : { ...initial };
+  if (saved) {
     // Furniture that came after the room was saved waits in the cabinet.
-    const layout: Layout = { ...initial, ...saved, look: readLook(saved?.look), size };
-    const { x: x0, y: y0, side } = board(size);
-    if (saved && ids.every(id => {
-      const p = layout[id];
-      if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y) ||
-        !Number.isInteger(p.turn) || p.turn < 0 || p.turn >= turns(id)) return false;
-      if (p.pivot && (!Number.isFinite(p.pivot.x) || !Number.isFinite(p.pivot.y))) return false;
-      if (p.parent) return piece(id).kind === 'prop' && surfaces.includes(p.parent) &&
-        Number.isInteger(p.slot) && !!piece(p.parent).top?.slots[p.slot!] && !layout[p.parent].stored;
-      return p.x > x0 && p.x < x0 + side && p.y > y0 && p.y < y0 + side;
-    })) return layout;
-  } catch { /* Local storage may be unavailable in private browsing. */ }
-  return initial;
+    for (const id of ids) if (saved[id] !== undefined) layout[id] = saved[id] as Pose;
+    // One entry that cannot be read does not take the rest of the room with it: that piece
+    // goes into the cabinet. What small things stand on is looked at before they are.
+    for (const id of [...ids].sort((a, b) => Number(piece(a).kind === 'prop') - Number(piece(b).kind === 'prop'))) {
+      if (fits(layout, id)) continue;
+      const { x, y } = position(initial, id);
+      layout[id] = { x, y, turn: 0, stored: true };
+    }
+    if (layout.girl.stored) layout.girl = openSpot({ ...layout, girl: initial.girl }, 'girl', initial.girl) ?? initial.girl;
+  }
+  const steps = record(stepsKey(key)) as Pose | null;
+  if (steps && sound('girl', steps)) {
+    const girl: Pose = { x: steps.x, y: steps.y, turn: steps.turn, seat: steps.seat };
+    if (free(layout, girl)) layout.girl = girl;
+  }
+  return layout;
+}
+/** Keeps the whole room, and gives back what was written, or null when it could not be. */
+export function saveRoom(key: string, layout: Layout): string | null {
+  try {
+    const text = JSON.stringify(layout);
+    localStorage.setItem(key, text);
+    localStorage.removeItem(stepsKey(key));
+    return text;
+  } catch { return null; }
+}
+export function saveSteps(key: string, girl: Pose) {
+  try { localStorage.setItem(stepsKey(key), JSON.stringify(girl)); } catch { /* She stands where she last stood. */ }
 }

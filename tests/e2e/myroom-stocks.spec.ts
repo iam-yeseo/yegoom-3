@@ -41,7 +41,7 @@ function market(...stocks: StockQuote[]): StockMarketView {
       date: '2026-10-30', open: true, holiday: null, opensAt: '2026-10-30T00:00:00Z',
       closesAt: '2026-10-30T09:00:00Z', nextTickAt: '2026-10-30T00:10:00Z',
     },
-    stocks, version: 'v1', news: [], closing: null, gold: 1000, canTrade: true, serverTime: '2026-10-30T00:00:00Z',
+    stocks, version: 'v1', pricesAt: '2026-10-30T00:00:00Z', news: [], closing: null, gold: 1000, canTrade: true, serverTime: '2026-10-30T00:00:00Z',
   };
 }
 

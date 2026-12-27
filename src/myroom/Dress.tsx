@@ -28,7 +28,7 @@ function Swatch({ name, from }: { name: SpriteName; from: [number, number, numbe
   return <Cut className="mr-swatch" src={spriteSrc(name)} box={boxOf(name)} from={from}/>;
 }
 
-export function Dress({ tab, look, tiles, levels, level, trying, onTab, onLook, onTry, onExpand, close }: {
+export function Dress({ tab, look, tiles, levels, level, shop, onTab, onLook, onTry, onExpand, onCheck, close }: {
   tab: Tab;
   look: Look;
   /** How large the room is now. */
@@ -36,19 +36,22 @@ export function Dress({ tab, look, tiles, levels, level, trying, onTab, onLook, 
   levels: readonly RoomLevel[];
   /** The level this player has reached, from 1. */
   level: number;
-  /** In the preview every size can be looked at. Nobody pays there. */
-  trying: boolean;
+  /** In the preview every size can be looked at, and nobody pays. Elsewhere a level is only
+   * sold while it is certain which one the player has. */
+  shop: 'preview' | 'open' | 'waiting' | 'failed';
   onTab: (tab: Tab) => void;
   onLook: (change: Partial<Look>) => void;
   onTry: (tiles: number) => void;
   onExpand: () => void;
+  /** Asks the server once more how large the room is. */
+  onCheck: () => void;
   close: () => void;
 }) {
   const panel = useRef<HTMLElement>(null);
   useEffect(() => { panel.current!.querySelector<HTMLElement>('[aria-pressed=true]')?.focus({ preventScroll: true }); }, []);
   // The one already chosen may lie outside a row that scrolls.
   useEffect(() => { panel.current!.querySelector('.mr-choices [aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [tab]);
-  const next = levels[level], price = next?.gold ?? null;
+  const next = levels[level], price = next?.gold ?? null, trying = shop === 'preview', shut = trying || price === null;
   return <section ref={panel} className="mr-sheet mr-dress" aria-label={tab === 'who' ? '캐릭터 고르기' : '방 꾸미기'}>
     <header>
       {tab === 'who' ? <h2>캐릭터</h2> : <div className="mr-tabs">
@@ -83,9 +86,11 @@ export function Dress({ tab, look, tiles, levels, level, trying, onTab, onLook, 
         })}
       </ol>
       <p>{trying ? '미리 보기에서는 단계를 눌러 크기를 볼 수 있어요.' : !next ? '가장 넓은 방이에요. 마음껏 채워 보세요.'
-        : price === null ? '방 넓히기는 준비 중이에요. 열리면 한 단계씩 넓힐 수 있어요.' : `${next.tiles}×${next.tiles}칸으로 넓어져요. 놓아 둔 물건은 그대로 있어요.`}</p>
-      {next && <button type="button" className="mr-button mr-expand" disabled={trying || price === null} onClick={onExpand}>
-        {trying || price === null ? '방 넓히기 · 준비 중' : `방 넓히기 · ${gold(price)}`}</button>}
+        : price === null ? '방 넓히기는 준비 중이에요. 열리면 한 단계씩 넓힐 수 있어요.'
+        : shop === 'failed' ? '방 크기를 확인하지 못했어요. 확인한 다음에 넓힐 수 있어요.' : `${next.tiles}×${next.tiles}칸으로 넓어져요. 놓아 둔 물건은 그대로 있어요.`}</p>
+      {next && (!shut && shop === 'failed' ? <button type="button" className="mr-button mr-expand" onClick={onCheck}>다시 확인하기</button>
+        : <button type="button" className="mr-button mr-expand" disabled={shut || shop !== 'open'} onClick={onExpand}>
+          {shut ? '방 넓히기 · 준비 중' : shop === 'waiting' ? '확인하고 있어요' : `방 넓히기 · ${gold(price)}`}</button>)}
     </>}
   </section>;
 }

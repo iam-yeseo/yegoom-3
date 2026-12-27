@@ -336,6 +336,7 @@ export function advanceMarket(input: readonly StockRow[], ticks: readonly Market
   return result;
 }
 
+/** The instant of the last step that is in these prices. */
+export const pricedUntil = (rows: readonly StockRow[]) => Math.max(0, ...rows.map(row => row.lastTickAt));
 /** One string that changes whenever any price or status changes. */
-export const marketVersion = (rows: readonly StockRow[]) =>
-  `${Math.max(0, ...rows.map(row => row.lastTickAt))}.${rows.reduce((sum, row) => sum + row.version, 0)}`;
+export const marketVersion = (rows: readonly StockRow[]) => `${pricedUntil(rows)}.${rows.reduce((sum, row) => sum + row.version, 0)}`;

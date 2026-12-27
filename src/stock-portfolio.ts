@@ -1,5 +1,4 @@
 import { isLimitDown, isLimitUp } from "../shared/stock-engine";
-import { isTradingDay } from "../shared/market-calendar";
 import type { MarketClock, StockMarketView, StockQuote } from "../shared/stock-types";
 import { formatTime } from "./format";
 
@@ -80,13 +79,8 @@ export const marketStatus = (market: MarketClock, serverTime: string) => market.
   : `${closedLabel(market, serverTime)} · ${openingText(market, serverTime)}`;
 
 /** "12시 00분 기준"; once trading has stopped, "금요일 18시 00분 기준": when these prices were set. */
-export function pricedAt({ market, serverTime, closing }: Pick<StockMarketView, "market" | "serverTime" | "closing">) {
+export function pricedAt({ market, serverTime, pricesAt }: Pick<StockMarketView, "market" | "serverTime" | "pricesAt">) {
   if (market.open) return `${formatTime(serverTime)} 기준`;
-  const today = kstDay(serverTime);
-  let day = closing?.summary ? kstDay(closing.summary.publishAt) : today;
-  // The day's own holiday can be one that only the server knows of.
-  if (!closing?.summary) while (!isTradingDay(day) || (day === market.date && (market.holiday || Date.parse(serverTime) < Date.parse(market.closesAt)))) {
-    day = new Date(Date.parse(day) - DAY).toISOString().slice(0, 10);
-  }
-  return `${day === today ? "" : `${WEEKDAYS[weekday(day)]} `}${formatTime(market.closesAt)} 기준`;
+  const day = kstDay(pricesAt);
+  return `${day === kstDay(serverTime) ? "" : `${WEEKDAYS[weekday(day)]} `}${formatTime(pricesAt)} 기준`;
 }

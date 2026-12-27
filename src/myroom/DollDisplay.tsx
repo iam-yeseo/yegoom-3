@@ -14,18 +14,21 @@ const types = Array.from({ length: DOLL_TYPES }, (_, index) => index + 1);
 const number = (n: number) => n.toLocaleString('ko-KR');
 const two = (n: number) => String(n).padStart(2, '0');
 
-export function DollDisplay({ source, display, show, close, play }: {
+export function DollDisplay({ source, display, show, example, onExample, close, play }: {
   source: CollectionSource;
   display: Display;
-  /** What now stands in the cabinet in the room. Sample dolls are shown there but not kept. */
-  show: (display: Display, keep: boolean) => void;
+  /** What now stands in the cabinet in the room. Answers whether that could be kept. */
+  show: (display: Display) => boolean;
+  /** The preview's sample dolls are on show, in places of their own. */
+  example: boolean;
+  onExample: (example: boolean) => void;
   close: () => void;
   play: () => void;
 }) {
-  const [example, setExample] = useState(false);
   const [remote, setRemote] = useState<ClawCollection | 'error' | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [place, setPlace] = useState(0);
+  const [lost, setLost] = useState(false);
   const owner = source.kind === 'account' ? source.userId : null;
   // Only read private records after arrival. Never fall back to sample data
   // on a network failure, or let an old response update a reopened cabinet.
@@ -43,15 +46,15 @@ export function DollDisplay({ source, display, show, close, play }: {
   const owned = types.filter(type => (counts?.[type] ?? 0) > 0);
   const total = counts ? owned.reduce((sum, type) => sum + counts[type]!, 0) : 0;
   // Dolls caught since the last visit take their places before anything is chosen.
-  useEffect(() => { if (counts) show(tidy(display, counts), !example); }, [!!counts, example]);
+  useEffect(() => { if (counts) show(tidy(display, counts)); }, [!!counts, example]);
 
   function choose(doll: number | null) {
-    if (counts) show(placeDoll(display, place, doll, counts), !example);
+    if (counts) setLost(!show(placeDoll(display, place, doll, counts)));
   }
 
   return <Window title="인형 진열장" close={close} kind="mr-dolls" side={example && <span className="mr-example">예시 기록</span>}
     footer={counts ? <>
-      {source.kind === 'preview' && (example || !total) && <button type="button" className="mr-text-button wide" onClick={() => setExample(!example)}>
+      {source.kind === 'preview' && (example || !total) && <button type="button" className="mr-text-button wide" onClick={() => onExample(!example)}>
         {example ? '내 기록 보기' : '예시 보기'}</button>}
       <button type="button" className="mr-button" onClick={play}>인형 뽑으러 가기</button>
     </> : remote === 'error' && <button type="button" className="mr-button" onClick={() => setAttempt(n => n + 1)}>다시 불러오기</button>}>
@@ -68,6 +71,7 @@ export function DollDisplay({ source, display, show, close, play }: {
           <p aria-live="polite">{display.dolls[place] ? `${placeNames[place]} 자리예요.` : '인형을 눌러 빈 자리에 놓아요.'}</p>
           <button type="button" className="mr-text-button" disabled={!display.dolls[place]} onClick={() => choose(null)}>비우기</button>
         </div>
+        {lost && !example && <p className="mr-aside" role="status">저장 공간이 부족해 바꾼 자리는 이 화면에서만 보여요.</p>}
       </>}
       <p className="mr-summary">
         <span>모은 인형 <b>{owned.length} / {DOLL_TYPES}종</b></span><strong>모두 {number(total)}개</strong>

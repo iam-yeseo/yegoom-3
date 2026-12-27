@@ -41,16 +41,16 @@ describe('market and room portfolio', () => {
   it('says when the prices on the board were set', () => {
     const market = (date: string, open = false, holiday: string | null = null) =>
       ({ open, date, holiday, opensAt: `${date}T09:00:00+09:00`, closesAt: `${date}T18:00:00+09:00`, nextTickAt: null });
-    const at = (date: string, time: string, open = false, holiday: string | null = null) =>
-      pricedAt({ market: market(date, open, holiday), serverTime: `${date}T${time}:00+09:00`, closing: null });
-    expect(at('2026-12-21', '12:00', true)).toBe('12시 00분 기준');
-    expect(at('2026-12-21', '20:10')).toBe('18시 00분 기준');
-    // Before the open and at the weekend, Friday's close is the last one.
-    expect(at('2026-12-21', '08:00')).toBe('금요일 18시 00분 기준');
-    expect(at('2026-12-20', '14:47')).toBe('금요일 18시 00분 기준');
-    // 2026-12-25 is a holiday, and an administrator can close any other day.
-    expect(at('2026-12-27', '14:47')).toBe('목요일 18시 00분 기준');
-    expect(at('2026-12-22', '20:00', false, '임시 휴장')).toBe('월요일 18시 00분 기준');
+    const at = (date: string, time: string, priced: string, open = false, holiday: string | null = null) =>
+      pricedAt({ market: market(date, open, holiday), serverTime: `${date}T${time}+09:00`, pricesAt: `${priced}+09:00` });
+    expect(at('2026-12-21', '12:00:00', '2026-12-21T12:00:00', true)).toBe('12시 00분 기준');
+    expect(at('2026-12-21', '20:10:00', '2026-12-21T18:00:00')).toBe('18시 00분 기준');
+    // Five seconds after the close nobody has written about the day yet, but these are its prices.
+    expect(at('2026-12-21', '18:00:05', '2026-12-21T18:00:00')).toBe('18시 00분 기준');
+    // Before the open, at the weekend and on a day off it is the last day that was traded.
+    expect(at('2026-12-21', '08:00:00', '2026-12-18T18:00:00')).toBe('금요일 18시 00분 기준');
+    expect(at('2026-12-20', '14:47:00', '2026-12-18T18:00:00')).toBe('금요일 18시 00분 기준');
+    expect(at('2026-12-22', '20:00:00', '2026-12-21T18:00:00', false, '임시 휴장')).toBe('월요일 18시 00분 기준');
     expect(marketStatus(market('2026-12-21', true), '2026-12-21T12:00:00+09:00')).toBe('장 열림 · 18시에 닫아요');
   });
 });
