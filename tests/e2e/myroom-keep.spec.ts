@@ -84,6 +84,49 @@ test('a window that is only looking on shows the room another one has kept', asy
   await expect(button(other, '꾸미기')).toBeEnabled();
 });
 
+test('a key that is pressed just as the other room comes in is not lost', async ({ page }) => {
+  await preview(page);
+  const lost: number[] = [];
+  // At every moment around the change, to the left and back to the right.
+  for (let i = 0; i < 24; i++) {
+    const walked = await page.evaluate(async ([key, text, wait, code]) => {
+      localStorage.setItem(key, text);
+      window.dispatchEvent(new StorageEvent('storage', { key }));
+      await new Promise(resolve => setTimeout(resolve, wait));
+      window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+      let moved = false;
+      for (let n = 0; n < 12; n++) {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        moved ||= !!document.querySelector('[data-walking=true]');
+      }
+      window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+      return moved;
+    }, [KEY, JSON.stringify({ ...initial, look: { ...initial.look, who: i % 2 ? 'girl' : 'frog' } }), Math.floor(i / 2), i % 2 ? 'ArrowRight' : 'ArrowLeft'] as const);
+    if (!walked) lost.push(i);
+    await expect(girl(page)).toHaveAttribute('src', i % 2 ? /girl-s/ : /frog-s/);
+  }
+  expect(lost).toEqual([]);
+});
+
+test('a room that was widened in another window is wide here too, and its next price is asked for again', async ({ page, baseURL }) => {
+  await enter(page, baseURL!, '192.0.2.192');
+  const levels = [8, 9, 10, 11, 12].map((tiles, i) => ({ tiles, gold: [0, 1500, 4000, null, null][i]! }));
+  let level = 1;
+  await page.route('**/api/myroom', route => route.fulfill({ json: { level, levels } }));
+  await page.goto('/#/myroom');
+  await ready(page);
+  level = 2;
+  const wallet = page.waitForRequest(request => new URL(request.url()).pathname === '/api/bootstrap');
+  await page.evaluate(([key, text]) => {
+    localStorage.setItem(key, text);
+    window.dispatchEvent(new StorageEvent('storage', { key }));
+  }, [OWN, JSON.stringify({ ...initial, size: 9 })] as const);
+  await expect(stage(page)).toHaveAttribute('data-size', '9');
+  await wallet;
+  await press(page, '꾸미기', '방', '크기');
+  await expect(button(page, '방 넓히기 · 4,000골드')).toBeEnabled();
+});
+
 test('two windows that are both decorating: the later one is asked before it writes over the other', async ({ page, context }) => {
   await preview(page);
   const other = await context.newPage();

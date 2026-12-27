@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { ROOM_RULES } from '../../shared/balance';
 import type { RoomState } from '../../shared/types';
 import { api, refusedByServer } from '../api';
@@ -40,12 +41,6 @@ export default function GameRoom(props: RoomProps) {
   return <MyRoom {...props} gallery={myGallery}/>;
 }
 
-/** The room itself. When another window has kept a newer one, it begins again with that. */
-export function MyRoom(props: RoomProps & { gallery?: Gallery }) {
-  const [round, setRound] = useState(0);
-  return <Room key={round} {...props} again={() => setRound(n => n + 1)}/>;
-}
-
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const TIGHT = '여긴 자리가 좁아요. 조금 옮겨 볼까요?';
 /** She turns to what she came for, and only then does its window open. */
@@ -75,7 +70,7 @@ interface Wish { look: Look; size?: number }
 const menu: { tab: Tab | null; name: string; icon: IconName }[] = [
   { tab: null, name: '가구함', icon: 'drawers' }, { tab: 'paper', name: '방', icon: 'home' }, { tab: 'who', name: '캐릭터', icon: 'person' }];
 
-function Room({ gold, onSpent, onBack, onClaw, collection, gallery, market, again }: RoomProps & { gallery?: Gallery; again: () => void }) {
+export function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, market }: RoomProps & { gallery?: Gallery }) {
   const owner = collection.kind === 'account' ? collection.userId : null;
   const roomKey = owner !== null ? 'yegoom:myroom:user:' + owner : storageKey;
   const [layout, setLayout] = useState(() => loadRoom(roomKey));
@@ -289,8 +284,28 @@ function Room({ gold, onSpent, onBack, onClaw, collection, gallery, market, agai
   useEffect(() => {
     if (!stale || !resting) return;
     let live = true;
-    Promise.all(needed(loadRoom(roomKey), looks).map(name => load(spriteSrc(name))))
-      .then(() => { if (live) again(); }, () => { if (live) setStale(false); });
+    async function follow() {
+      for (;;) {
+        const text = read(roomKey), next = loadRoom(roomKey);
+        await Promise.all(needed(next, looks).map(name => load(spriteSrc(name))));
+        if (!live) return;
+        // She may have set off in this very moment, before the screen shows it. Then it waits.
+        if (walk.busy()) { await new Promise(resolve => setTimeout(resolve, 100)); continue; }
+        if (read(roomKey) !== text) continue;
+        const size = known.current?.levels[known.current.level - 1]?.tiles;
+        // In one go: a key that is pressed next already belongs to the new room.
+        flushSync(() => {
+          put(size && size > next.size ? resize(next, size) : next);
+          walk.settle(room.current);
+          seen.current[roomKey] = text;
+          setStale(false);
+        });
+        // The other window has widened the room. How far, and what gold is left, the server knows.
+        if (size && size < next.size) void check();
+        return;
+      }
+    }
+    follow().catch(() => { if (live) setStale(false); });
     return () => { live = false; };
   }, [stale, resting]);
 

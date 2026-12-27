@@ -267,5 +267,10 @@ export function useWalk(enabled: boolean, layout: Layout, arrive: (p: Point, sea
     };
   }, [enabled]);
 
-  return { frame, sit, walkTo, steer, enterEdit, stand };
+  /** Whether she moves or is about to, also when `frame` does not say so yet. */
+  const busy = () => !!motion.current.frame;
+  /** The room has become another one around her: she sits if she was left sitting there. */
+  const settle = (room: Layout) => pose(savedPose(room));
+
+  return { frame, sit, walkTo, steer, enterEdit, stand, busy, settle };
 }
