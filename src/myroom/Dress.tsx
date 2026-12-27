@@ -28,7 +28,7 @@ function Swatch({ name, from }: { name: SpriteName; from: [number, number, numbe
   return <Cut className="mr-swatch" src={spriteSrc(name)} box={boxOf(name)} from={from}/>;
 }
 
-export function Dress({ tab, look, tiles, levels, level, shop, onTab, onLook, onTry, onExpand, onCheck, close }: {
+export function Dress({ tab, look, tiles, levels, level, shop, pending, onTab, onLook, onTry, onExpand, onCheck, close }: {
   tab: Tab;
   look: Look;
   /** How large the room is now. */
@@ -36,9 +36,9 @@ export function Dress({ tab, look, tiles, levels, level, shop, onTab, onLook, on
   levels: readonly RoomLevel[];
   /** The level this player has reached, from 1. */
   level: number;
-  /** In the preview every size can be looked at, and nobody pays. Elsewhere a level is only
-   * sold while it is certain which one the player has. */
-  shop: 'preview' | 'open' | 'waiting' | 'failed';
+  /** Every size is free in the lab and preview. Sales require a confirmed purchase level. */
+  shop: 'trial' | 'open' | 'waiting' | 'failed';
+  pending: boolean;
   onTab: (tab: Tab) => void;
   onLook: (change: Partial<Look>) => void;
   onTry: (tiles: number) => void;
@@ -51,7 +51,7 @@ export function Dress({ tab, look, tiles, levels, level, shop, onTab, onLook, on
   useEffect(() => { panel.current!.querySelector<HTMLElement>('[aria-pressed=true]')?.focus({ preventScroll: true }); }, []);
   // The one already chosen may lie outside a row that scrolls.
   useEffect(() => { panel.current!.querySelector('.mr-choices [aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [tab]);
-  const next = levels[level], price = next?.gold ?? null, trying = shop === 'preview', shut = trying || price === null;
+  const next = levels[level], price = next?.gold ?? null, trying = shop === 'trial', shut = price === null;
   return <section ref={panel} className="mr-sheet mr-dress" aria-label={tab === 'who' ? '캐릭터 고르기' : '방 꾸미기'}>
     <header>
       {tab === 'who' ? <h2>캐릭터</h2> : <div className="mr-tabs">
@@ -78,17 +78,19 @@ export function Dress({ tab, look, tiles, levels, level, shop, onTab, onLook, on
           const inside = <>
             <svg viewBox="0 0 52 32" aria-hidden="true"><path d={`M26 ${16 - half * .58}L${26 + half} 16L26 ${16 + half * .58}L${26 - half} 16Z`}/></svg>
             <strong>{i + 1}단계</strong><span>{one.tiles}×{one.tiles}칸</span>
-            <small>{own ? '지금' : trying ? '미리 보기' : i + 1 < level ? '넓혔어요' : one.gold === null ? '준비 중' : gold(one.gold)}</small>
+            <small>{trying ? own ? '선택됨' : '무료' : own ? '지금' : i + 1 < level ? '넓혔어요' : one.gold === null ? '준비 중' : gold(one.gold)}</small>
           </>;
           return <li key={one.tiles} data-now={own}>
             {trying ? <button type="button" aria-pressed={own} onClick={() => onTry(one.tiles)}>{inside}</button> : <div aria-current={own || undefined}>{inside}</div>}
           </li>;
         })}
       </ol>
-      <p>{trying ? '미리 보기에서는 단계를 눌러 크기를 볼 수 있어요.' : !next ? '가장 넓은 방이에요. 마음껏 채워 보세요.'
+      <p>{trying ? '방을 줄이면 자리가 없는 물건은 가구함에 보관해요.' : !next ? '가장 넓은 방이에요. 마음껏 채워 보세요.'
         : price === null ? '방 넓히기는 준비 중이에요. 열리면 한 단계씩 넓힐 수 있어요.'
         : shop === 'failed' ? '방 크기를 확인하지 못했어요. 확인한 다음에 넓힐 수 있어요.' : `${next.tiles}×${next.tiles}칸으로 넓어져요. 놓아 둔 물건은 그대로 있어요.`}</p>
-      {next && (!shut && shop === 'failed' ? <button type="button" className="mr-button mr-expand" onClick={onCheck}>다시 확인하기</button>
+      {trying ? <button type="button" className="mr-button mr-expand" disabled={pending} onClick={close}>
+        {pending ? '불러오는 중…' : '이 크기로 꾸미기'}</button>
+        : next && (!shut && shop === 'failed' ? <button type="button" className="mr-button mr-expand" onClick={onCheck}>다시 확인하기</button>
         : <button type="button" className="mr-button mr-expand" disabled={shut || shop !== 'open'} onClick={onExpand}>
           {shut ? '방 넓히기 · 준비 중' : shop === 'waiting' ? '확인하고 있어요' : `방 넓히기 · ${gold(price)}`}</button>)}
     </>}

@@ -127,7 +127,7 @@ test('a late room read cannot silently retarget an open purchase confirmation', 
   await page.route('**/api/myroom', async route => {
     const first = ++reads === 1;
     if (!first) await network.wait;
-    await route.fulfill({ json: { level: first ? 1 : 2, levels } });
+    await route.fulfill({ json: { lab: false, level: first ? 1 : 2, levels } });
   });
   await page.route('**/api/myroom/expand', route => {
     purchases.push(route.request().postDataJSON());

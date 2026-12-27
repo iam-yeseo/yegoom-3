@@ -354,10 +354,9 @@ export function lottoPrize(matches: number): number {
 export function lottoRank(matches: number): number | null {
   return lottoPrize(matches) ? LOTTO_RULES.pickCount - matches + 1 : null;
 }
-/** 마이룸: how many tiles long the walls are at each level, and the gold it takes to get
- * there from the level before. `gold: null` means the price is not decided yet. As long
- * as it is, the server refuses to widen a room and the button stays off. */
-export const ROOM_RULES: { levels: readonly RoomLevel[] } = {
+/** Lab sizes are local previews. Only a released room can buy a priced level. */
+export const ROOM_RULES: { lab: boolean; levels: readonly RoomLevel[] } = {
+  lab: true,
   levels: [
     { tiles: 8, gold: 0 }, { tiles: 9, gold: null }, { tiles: 10, gold: null }, { tiles: 11, gold: null }, { tiles: 12, gold: null },
   ],
