@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { signIn } from './room-account';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, hasTouch: true });
 
@@ -17,13 +18,7 @@ async function preview(page: Page) {
   await page.goto('/#/preview/myroom');
   await expect(page.getByRole('button', { name: '꾸미기', exact: true })).toBeVisible();
 }
-async function login(page: Page, baseURL: string, address: string) {
-  const answer = await page.request.post('/api/auth/login', {
-    headers: { Origin: new URL(baseURL).origin, 'CF-Connecting-IP': address },
-    data: { username: 'min', password: 'e2e-only-password-2026' },
-  });
-  expect(answer.status()).toBe(200);
-}
+const login = signIn;
 async function enter(page: Page) {
   await page.goto('/#/myroom');
   await expect(page.getByRole('button', { name: '꾸미기', exact: true })).toBeVisible();
@@ -197,6 +192,11 @@ test('lab players can save all five sizes for free, but cannot purchase one', as
   // Release must not treat a trial as a purchase, even on this same browser and account.
   await page.route('**/api/myroom', route => route.fulfill({ json: { lab: false, level: 1,
     levels: [8, 9, 10, 11, 12].map((tiles, i) => ({ tiles, gold: i === 0 ? 0 : null })) } }));
+  await page.route('**/api/myroom/save', route => {
+    const { lab, revision, room } = route.request().postDataJSON();
+    expect(lab).toBe(false);
+    return route.fulfill({ json: { lab, level: 1, levels: [], saved: { revision: revision + 1, savedAt: '2026-12-27T00:00:00.000Z', room } } });
+  });
   await page.reload();
   await expect(page.locator('.myroom')).toHaveAttribute('data-lab', 'false');
   await expect(note).toHaveCount(0);

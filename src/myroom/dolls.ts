@@ -1,4 +1,5 @@
 import { DOLL_TYPES } from '../../shared/claw-physics';
+import { DOLL_PLACES as PLACES } from '../../shared/myroom';
 import type { ClawCollection } from '../../shared/types';
 
 /** The number of a doll, or null for an empty place. */
@@ -11,7 +12,6 @@ export interface Display {
   chosen: boolean;
 }
 export const placeNames = ['위 칸 왼쪽', '위 칸 가운데', '위 칸 오른쪽', '아래 칸 왼쪽', '아래 칸 가운데', '아래 칸 오른쪽'];
-const PLACES = placeNames.length;
 export const bare: Display = { dolls: Array<Doll>(PLACES).fill(null), chosen: false };
 
 /** null when nothing was saved, or only that there was something to see ('1', before places could be chosen). */

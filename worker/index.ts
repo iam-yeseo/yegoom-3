@@ -30,7 +30,7 @@ import { ChatError, readChat, readChatPhoto, reactToChat, sendChat } from './cha
 import { CHAT_RULES } from '../shared/chat';
 import { advanceVault, readVaultSummary, VaultError, vaultRoute } from './vault';
 import { advanceQuiz, quizArchive, QuizError, quizRoute, readQuizSummary } from './quiz';
-import { RoomError, roomRoute } from './myroom';
+import { RoomError, roomRoute, saveRoom } from './myroom';
 import { advanceSnack, readSnackSummary, SnackError, snackRoute } from './snack';
 import { refillQuiz } from './quiz-ai';
 import { readAdminOperations, saveOperation } from './operation-settings';
@@ -694,7 +694,7 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
   const user = await requireUser(request, env, now.getTime());
   const expectedUserId = request.headers.get('X-Expected-User-Id');
   const needsAccount = (request.method === 'POST' && (
-    url.pathname.startsWith('/api/shop/') || url.pathname.startsWith('/api/me/nickname-tag/') || url.pathname === '/api/mystery/runs' || url.pathname === '/api/escape/arcade' || url.pathname === '/api/vault/enter' || url.pathname.startsWith('/api/quiz/') || url.pathname === '/api/snack/order' || url.pathname === '/api/myroom/expand' || url.pathname === '/api/bungeo' || url.pathname === '/api/chat'
+    url.pathname.startsWith('/api/shop/') || url.pathname.startsWith('/api/me/nickname-tag/') || url.pathname === '/api/mystery/runs' || url.pathname === '/api/escape/arcade' || url.pathname === '/api/vault/enter' || url.pathname.startsWith('/api/quiz/') || url.pathname === '/api/snack/order' || url.pathname === '/api/myroom/expand' || url.pathname === '/api/myroom/save' || url.pathname === '/api/bungeo' || url.pathname === '/api/chat'
   )) || (request.method === 'PUT' && (url.pathname === '/api/me/nickname-tag' || url.pathname.startsWith('/api/chat/')));
   const action = pushAction(url.pathname);
   if ((needsAccount || action || expectedUserId !== null) && expectedUserId !== user.id) {
@@ -973,6 +973,11 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     const expand = url.pathname === '/api/myroom/expand';
     if (request.method !== (expand ? 'POST' : 'GET')) throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
     return json(await roomRoute(env.DB, user, expand ? await body(request, 1024) : undefined, now));
+  }
+  if (url.pathname === '/api/myroom/save') {
+    if (request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+    // A full room is about 5KB of text.
+    return json(await saveRoom(env.DB, user, await body(request, 32_768), now));
   }
   const quizMatch = /^\/api\/quiz(?:\/(start|answer))?$/.exec(url.pathname);
   if (quizMatch) {
