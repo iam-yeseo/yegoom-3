@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { initial } from '../../src/myroom/layout';
+import { savedRoom, signIn } from './room-account';
 
 // What myroom-review.spec.ts leaves out: the same faults from the other side, and the smaller ones.
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' });
@@ -26,13 +27,7 @@ async function preview(page: Page) {
   await page.goto('/#/preview/myroom');
   await ready(page);
 }
-async function enter(page: Page, baseURL: string, address: string) {
-  const answer = await page.request.post('/api/auth/login', {
-    headers: { Origin: new URL(baseURL).origin, 'CF-Connecting-IP': address },
-    data: { username: 'min', password: 'e2e-only-password-2026' },
-  });
-  expect(answer.status()).toBe(200);
-}
+const enter = signIn;
 /** Local storage that has no room left for one record. */
 const fill = (page: Page, key: string) => page.evaluate(name => {
   const set = Storage.prototype.setItem;
@@ -150,7 +145,33 @@ test('a signed-in trial follows both larger and smaller layouts without a purcha
     await other.bringToFront();
     await expect(stage(other)).toHaveAttribute('data-size', String(size));
   }
-  expect(calls).toEqual([]);
+  expect(calls).toEqual(Array(2).fill('/api/myroom/save'));
+});
+
+test('what another window has changed is only sent from here when that window never did', async ({ page, baseURL, context }) => {
+  await enter(page, baseURL!, '192.0.2.194');
+  await page.route('**/api/claw/collection*', route => route.fulfill({ json: { counts: { 5: 1 } } }));
+  await page.goto('/#/myroom');
+  await ready(page);
+  const saves: string[] = [];
+  page.on('request', req => { if (new URL(req.url()).pathname === '/api/myroom/save') saves.push(req.postData()!); });
+  // The other window writes the parts of a room one after the other, and what the account has last.
+  // Here it stops halfway, which is what this window sees when it looks in between.
+  const other = await context.newPage();
+  await other.goto('/#/');
+  const write = (key: string, text: string) => other.evaluate(([name, value]) => localStorage.setItem(name!, value!), [key, text]);
+  await write(OWN, JSON.stringify({ ...initial, size: 12 }));
+  await expect(stage(page)).toHaveAttribute('data-size', '12');
+  const dolls = [null, 5, null, null, null, null];
+  await write(OWN + ':dolls', JSON.stringify({ dolls, chosen: true }));
+  await expect(page.locator('[data-shelf-doll="5"]')).toHaveCount(1);
+  const asked = page.waitForRequest(req => req.url().includes('drawing-1'));
+  await write(OWN + ':frame', 'drawing-1');
+  await asked;
+  // That window was closed before it could send anything. Nothing of it is lost.
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(async () => (await savedRoom(page, baseURL!))?.room).toMatchObject({ layout: { size: 12 }, dolls: { dolls }, frame: 'drawing-1' });
+  expect(saves.map(text => JSON.parse(text).room.frame)).toEqual(['drawing-1']);
 });
 
 test('two windows that are both decorating: the later one is asked before it writes over the other', async ({ page, context }) => {
@@ -273,19 +294,23 @@ test('an older answer never makes a room small again', async ({ page, baseURL })
   await expect(stage(page)).toHaveAttribute('data-size', '9');
 });
 
-test('the player is told when the places of the dolls cannot be kept', async ({ page, baseURL }) => {
+test('the places of the dolls are kept with the account, even when this browser has no room for them', async ({ page, baseURL }) => {
   await enter(page, baseURL!, '192.0.2.190');
   await page.route('**/api/claw/collection*', route => route.fulfill({ json: { counts: { 1: 3, 5: 4 } } }));
   await page.goto('/#/myroom');
   await button(page, '인형 진열장 보기').press('Enter');
   const dialog = page.getByRole('dialog', { name: '인형 진열장' }), places = dialog.locator('.mr-places button');
   await expect(places.first()).toHaveAttribute('aria-label', /번 인형/);
-  const told = dialog.getByText('저장 공간이 부족해 바꾼 자리는 이 화면에서만 보여요.');
-  await expect(told).toHaveCount(0);
   await fill(page, OWN + ':dolls');
   await dialog.getByRole('button', { name: '비우기' }).tap();
   await expect(places.first()).toHaveAttribute('aria-label', /비어 있음/);
-  await expect(told).toBeVisible();
+  await expect(dialog.getByText('저장 공간이 부족해')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  const dolls = [null, 5, null, null, null, null];
+  await expect.poll(async () => (await savedRoom(page, baseURL!))?.room.dolls).toEqual({ dolls, chosen: true });
+  await page.reload();
+  await expect(page.locator('[data-shelf-doll="5"]')).toHaveCount(1);
+  await expect(page.locator('[data-shelf-doll="1"]')).toHaveCount(0);
 });
 
 test('sample dolls have places of their own', async ({ page }) => {

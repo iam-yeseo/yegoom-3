@@ -54,6 +54,19 @@
 .mr-ask h2 { text-align: center; }
 .mr-ask p { margin: 8px 0 4px; color: var(--muted); font-size: 14px; line-height: 21px; text-align: center; }
 
+/* 두 방 가운데 하나 고르기. myroom.css comes later, so its .mr-choices has to be outweighed. */
+.mr-choose .mr-window-body { overflow-y: auto; }
+.mr-choose .mr-rooms { flex: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.mr-choose .mr-rooms button { gap: 2px; height: 100%; padding: 8px 6px 12px; border-radius: 20px; }
+.mr-choose .mr-rooms button:not([aria-pressed=true]) { background: var(--cream); }
+.mr-rooms strong { margin-top: 4px; font-size: 14px; font-weight: 800; line-height: 20px; }
+.mr-rooms small { color: var(--muted); font-size: 12px; line-height: 17px; }
+.mr-rooms small span { display: block; white-space: nowrap; }
+/* The same room as on the screen, as large as the card it is on. */
+.mr-mini { --view-top: 0px; --edit-top: 0px; --room-left: 0px; --room: 100%; position: relative; display: block; width: 100%; aspect-ratio: 1; }
+.mr-mini .mr-stand-area { transition: none; }
+.mr-ask .mr-trouble { margin: 12px 0 0; color: #a74031; font-size: 13px; line-height: 19px; }
+
 /* 인형 진열장 */
 .mr-places { display: grid; flex: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin: 0; padding: 10px; border-radius: 18px; background: #f6dcb4; list-style: none; }
 .mr-places button { display: flex; align-items: center; justify-content: center; width: 100%; height: 60px; padding: 0; border-radius: 14px; background: #fff; color: #ada4b3; }
@@ -219,3 +232,11 @@
   .mr-window-body:has(> .mr-places) > footer > button { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .mr-waiting :is(i, b, u) { animation: none; } }
+
+/* A phone held sideways has no room for the pictures below what is said. */
+@media (max-height: 520px) and (min-width: 560px) {
+  .mr-choose { width: min(calc(100% - 32px), 640px); }
+  .mr-choose .mr-window-body { display: grid; grid-template-columns: minmax(0, 1fr) 318px; grid-template-rows: 1fr auto auto auto; column-gap: 20px; }
+  .mr-choose h2 { align-self: end; }
+  .mr-choose .mr-rooms { grid-area: 1 / 2 / 5; margin-top: 0; }
+}

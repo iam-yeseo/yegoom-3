@@ -1,0 +1,116 @@
+import { readRecord, type RoomRecord, type SavedRoom } from '../../shared/myroom';
+import { api, ApiFailure, refusedByServer } from '../api';
+import { readDisplay } from './dolls';
+import { loadRoom, readRoom, stepsKey, type Layout } from './layout';
+import { read, remember, write } from './storage';
+
+// The room of a signed-in player is kept with the account. This browser has a copy of it, so
+// that the room opens without a connection, and what it last had in common with the account:
+// with that it can tell what was changed here from what was changed on another device.
+
+/** The three records a room is made of, just as they are written in the browser. */
+interface Texts { layout: string | null; dolls: string | null; frame: string | null }
+interface Common extends Texts { revision: number }
+const parts = ['layout', 'dolls', 'frame'] as const;
+const keyOf = (key: string, part: keyof Texts) => part === 'layout' ? key : `${key}:${part}`;
+const commonKey = (key: string) => key + ':account';
+
+const here = (key: string): Texts => ({ layout: read(key), dolls: read(keyOf(key, 'dolls')), frame: read(keyOf(key, 'frame')) });
+const written = ({ layout, dolls, frame }: RoomRecord): Texts =>
+  ({ layout: layout && JSON.stringify(layout), dolls: dolls && JSON.stringify(dolls), frame });
+function common(key: string): Common | null {
+  try {
+    const saved = JSON.parse(read(commonKey(key)) ?? 'null') as Common | null;
+    return saved && Number.isSafeInteger(saved.revision) ? saved : null;
+  } catch { return null; }
+}
+/** Something here has not reached the account yet. */
+export function unsent(key: string): string | null {
+  const now = here(key), base = common(key);
+  return parts.some(part => now[part] !== (base?.[part] ?? null)) ? JSON.stringify(now) : null;
+}
+/** Whether the account has never had a decorated room, but this browser does. */
+export const isNew = (key: string) => read(key) !== null && !common(key)?.layout;
+export const isLatest = (key: string, saved: SavedRoom) => common(key)?.revision === saved.revision;
+
+function keep(key: string, next: Texts, base: Common) {
+  const moved = next.layout !== read(key);
+  // Written last, and only when everything else could be: with an older one here the next
+  // visit compares the rooms again, and nothing is taken for what it is not.
+  const all = parts.map(part => write(keyOf(key, part), next[part])).every(Boolean);
+  if (moved) write(stepsKey(key), null);
+  if (all) write(commonKey(key), JSON.stringify(base)); else remember(commonKey(key), JSON.stringify(base));
+}
+/** The room of the account takes the place of the one in this browser. */
+export function adopt(key: string, saved: SavedRoom) {
+  const theirs = written(saved.room);
+  keep(key, theirs, { revision: saved.revision, ...theirs });
+}
+
+/** What a room looks like. Where she stands is no part of that. */
+function outfit(text: string | null): string | null {
+  if (text === null) return null;
+  let saved: unknown = null;
+  try { saved = JSON.parse(text); } catch { /* A room that cannot be read is the first room. */ }
+  const { girl: _, ...rest } = readRecord({ layout: readRoom(saved as Record<string, unknown> | null), dolls: null, frame: null })!.layout!;
+  return JSON.stringify(rest);
+}
+/** The dolls and the drawing, each from where it was changed. Changed in both places, the
+ * account keeps what it has. */
+function merge(mine: Texts, base: Common | null, theirs: Texts) {
+  const pick = (part: 'dolls' | 'frame') => {
+    const before = base?.[part] ?? null;
+    return mine[part] !== before && theirs[part] === before ? mine[part] : theirs[part];
+  };
+  return { dolls: pick('dolls'), frame: pick('frame') };
+}
+/** Brings the room of the account into this browser. What was only changed here is left as it
+ * is, to be sent. False when both rooms were decorated: then the player has to choose. */
+export function receive(key: string, saved: SavedRoom | null): boolean {
+  const mine = here(key), base = common(key);
+  if (!saved) { if (base) write(commonKey(key), null); return true; }
+  if (base?.revision === saved.revision && (mine.layout !== null || !saved.room.layout)) return true;
+  const theirs = written(saved.room);
+  if (mine.layout !== null && mine.layout !== base?.layout && theirs.layout !== null
+    && outfit(mine.layout) !== outfit(theirs.layout)) return false;
+  keep(key, { layout: theirs.layout ?? mine.layout, ...merge(mine, base, theirs) }, { revision: saved.revision, ...theirs });
+  return true;
+}
+
+export type Sent = { kind: 'kept' } | { kind: 'other'; saved: SavedRoom } | { kind: 'refused'; message: string } | { kind: 'failed' };
+interface Sending {
+  owner: string; key: string; lab: boolean;
+  /** The room on the screen. Without it, what this browser has kept is sent. */
+  layout?: Layout;
+  /** The room of the account that the player has chosen to give up for this one. */
+  over?: SavedRoom;
+}
+async function deliver(what: Sending, mixed?: Pick<Texts, 'dolls' | 'frame'>): Promise<Sent> {
+  const { owner, key, lab, layout, over } = what, base = common(key);
+  const own = { ...(layout && { layout: JSON.stringify(layout) }), ...mixed }, texts: Texts = { ...here(key), ...own };
+  const room = { layout: layout ?? (texts.layout === null ? null : loadRoom(key)), dolls: readDisplay(texts.dolls), frame: texts.frame };
+  try {
+    const { saved } = await api.saveRoom(owner, { lab, revision: (over ?? base)?.revision ?? 0, room });
+    if (!saved) return { kind: 'failed' };
+    // What was changed here meanwhile stays, and goes out the next time.
+    keep(key, { ...here(key), ...own }, { revision: saved.revision, ...texts });
+    return { kind: 'kept' };
+  } catch (error) {
+    if (error instanceof ApiFailure && error.code === 'ROOM_CONFLICT') {
+      const saved = await api.room(owner).then(state => state.saved, () => null);
+      if (!saved) return { kind: 'failed' };
+      const theirs = written(saved.room);
+      // The other device has only put up dolls or a drawing. Both changes fit into one room.
+      if (layout && base && !over && outfit(base.layout) === outfit(theirs.layout)) return deliver({ ...what, over: saved }, merge(texts, base, theirs));
+      return { kind: 'other', saved };
+    }
+    return refusedByServer(error) && error instanceof Error ? { kind: 'refused', message: error.message } : { kind: 'failed' };
+  }
+}
+// One after the other: each is made from the room that the one before it has kept.
+let line: Promise<unknown> = Promise.resolve();
+export function send(what: Sending): Promise<Sent> {
+  const sent = line.then(() => deliver(what));
+  line = sent.catch(() => { /* The next one goes out all the same. */ });
+  return sent;
+}

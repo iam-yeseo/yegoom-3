@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { signIn } from './room-account';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, hasTouch: true });
 
@@ -105,11 +106,7 @@ test('visiting from the sofa stands up and walks to the shelf in one tap', async
 });
 
 test('a signed-in player sees their collection counts by doll', async ({ page, baseURL }) => {
-  const login = await page.request.post('/api/auth/login', {
-    headers: { Origin: new URL(baseURL!).origin, 'CF-Connecting-IP': '192.0.2.93' },
-    data: { username: 'min', password: 'e2e-only-password-2026' },
-  });
-  expect(login.status()).toBe(200);
+  await signIn(page, baseURL!, '192.0.2.93');
   await page.route('**/api/claw/collection*', route => route.fulfill({
     json: { counts: { 1: 3, 5: 4 } },
   }));
@@ -125,11 +122,7 @@ test('a signed-in player sees their collection counts by doll', async ({ page, b
 });
 
 test('a failed collection keeps its counts to itself, offers a retry and asks nothing before arrival', async ({ page, baseURL }) => {
-  const login = await page.request.post('/api/auth/login', {
-    headers: { Origin: new URL(baseURL!).origin, 'CF-Connecting-IP': '192.0.2.96' },
-    data: { username: 'min', password: 'e2e-only-password-2026' },
-  });
-  expect(login.status()).toBe(200);
+  await signIn(page, baseURL!, '192.0.2.96');
   const owners: (string | undefined)[] = [];
   await page.route('**/api/claw/collection*', route => {
     owners.push(route.request().headers()['x-expected-user-id']);

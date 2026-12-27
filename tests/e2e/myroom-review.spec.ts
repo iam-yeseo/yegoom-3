@@ -1,6 +1,7 @@
 // Save as tests/e2e/myroom-review.spec.ts. These assertions describe the expected behavior.
 // Use the repository's disposable local test server. Purchases and gallery responses are simulated.
 import { test, expect, type Page } from '@playwright/test';
+import { signIn } from './room-account';
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block', reducedMotion: 'reduce' });
 const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true });
@@ -18,15 +19,7 @@ async function preview(p: Page) {
   await p.goto('/#/preview/myroom');
   await ready(p);
 }
-async function localLogin(p: Page, baseURL: string, address: string) {
-  const origin = new URL(baseURL);
-  expect(['localhost', '127.0.0.1']).toContain(origin.hostname);
-  const response = await p.request.post('/api/auth/login', {
-    headers: { Origin: origin.origin, 'CF-Connecting-IP': address },
-    data: { username: 'min', password: 'e2e-only-password-2026' },
-  });
-  expect(response.status()).toBe(200);
-}
+const localLogin = signIn;
 async function walk(p: Page) {
   await p.bringToFront();
   await p.keyboard.down('ArrowRight');

@@ -266,36 +266,37 @@ test('a line told to hurry stays whole, and what can be answered stays with it',
   expect(seen.states).toEqual(['0 letters waiting, 1 list']);
 });
 
-test('the first thing to do is the first thing in reach, by the button, by the door itself and by a key', async ({ page, browser }) => {
-  const near = (page: Page) => page.locator('.eg-near');
-  const guest = async (width: number, height: number) => {
-    const other = await browser.newPage({ viewport: { width, height }, serviceWorkers: 'block' });
-    await arrive(other);
-    await expect(other.locator('.eg-objective')).toContainText('현관문 살펴보기');
-    await expect(near(other)).toContainText('현관문 살펴보기');
-    return other;
-  };
-  // The goal, the button and the magnifier all say the door, though the shoes are nearer.
+// Three visits to the map, each its own test: together they came within seconds of the time limit.
+const near = (page: Page) => page.locator('.eg-near');
+/** The goal and the button both say the door, though the shoes are nearer. */
+async function arriveByTheDoor(page: Page) {
   await arrive(page);
   await expect(page.locator('.eg-objective')).toContainText('현관문 살펴보기');
   await expect(near(page)).toContainText('현관문 살펴보기');
-  await expect(page.locator('.hs-mark.near')).toHaveAttribute('aria-label', '현관문');
+}
+
+test('the first thing to do is the first thing in reach, by the button', async ({ page }) => {
+  await arriveByTheDoor(page);
+  await expect(page.locator('.hs-mark.near')).toHaveAttribute('aria-label', '현관문'); // So does the magnifier.
   await near(page).click();
   await expect(talk(page)).toBeVisible(); await read(page);
   // Once the door has been seen, whatever is nearest comes first again.
   await expect(near(page)).toContainText('신발장 살펴보기');
+});
 
-  const desk = await guest(1280, 850);
-  await desk.keyboard.press('e');
-  await expect(talk(desk)).toBeVisible(); await read(desk);
-  await expect(near(desk)).toContainText('신발장 살펴보기');
-  await desk.close();
+test('the first thing to do is the first thing in reach, by a key', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await arriveByTheDoor(page);
+  await page.keyboard.press('e');
+  await expect(talk(page)).toBeVisible(); await read(page);
+  await expect(near(page)).toContainText('신발장 살펴보기');
+});
 
-  // Nothing is forced: the shoes can still be looked at first, and the door pressed on the map.
-  const small = await guest(320, 640);
-  await visit(small, '신발장');
-  await expect(near(small)).toContainText('신발장 살펴보기');
-  await visit(small, '현관문');
-  await expect(small.locator('.eg-objective')).not.toContainText('현관문');
-  await small.close();
+test('the first thing to do is not forced: the shoes can be looked at first, and the door pressed on the map', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await arriveByTheDoor(page);
+  await visit(page, '신발장');
+  await expect(near(page)).toContainText('신발장 살펴보기');
+  await visit(page, '현관문');
+  await expect(page.locator('.eg-objective')).not.toContainText('현관문');
 });

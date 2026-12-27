@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CatchmindGalleryRound, CatchmindGalleryResponse } from '../../shared/types';
 import { DrawingCanvas } from '../components/DrawingCanvas';
 import { asset, spriteSrc } from './art';
+import { read, write } from './storage';
 import { Message, Waiting, Window } from './Window';
 
 export type Picture = Pick<CatchmindGalleryRound, 'id' | 'answer' | 'image'> & Partial<Pick<CatchmindGalleryRound, 'number' | 'endReason'>>;
@@ -24,9 +25,7 @@ function loadSketches(key: string): Picture[] {
 export function useFrame(roomKey: string, gallery: Gallery | undefined, demo: boolean) {
   const key = roomKey + ':frame';
   const [sketches, setSketches] = useState(() => demo ? loadSketches(key + ':sketches') : []);
-  const [savedId, setSavedId] = useState(() => {
-    try { return localStorage.getItem(key); } catch { return null; }
-  });
+  const [savedId, setSavedId] = useState(() => read(key));
   const [picture, setPicture] = useState<Picture | null>(() => demo
     ? [...sketches, ...examples].find(row => row.id === savedId) ?? null : null);
   // The drawing is no longer this account's to show: the first picture hangs again.
@@ -49,11 +48,18 @@ export function useFrame(roomKey: string, gallery: Gallery | undefined, demo: bo
     setSavedId(next?.id ?? null);
     setPicture(next);
     setGone(false);
-    try {
-      if (next) localStorage.setItem(key, next.id);
-      else localStorage.removeItem(key);
-      return !(temporary && next?.id.startsWith('sketch-'));
-    } catch { return false; }
+    const kept = write(key, next?.id ?? null);
+    // A player's choice goes to the account as well. The preview has only this browser.
+    return !demo || (kept && !(temporary && next?.id.startsWith('sketch-')));
+  }
+  /** Whether another drawing was chosen, in another window or on another device. Then it hangs here too. */
+  function follow(): boolean {
+    const id = read(key);
+    if (demo || id === savedId) return false;
+    setSavedId(id);
+    setPicture(null);
+    setGone(false);
+    return true;
   }
 
   // Only the preview offers a local sketchbook. These drawings never enter
@@ -74,7 +80,7 @@ export function useFrame(roomKey: string, gallery: Gallery | undefined, demo: bo
     const row = own && !picture && rows.find(({ id }) => id === savedId);
     if (row) setPicture(row);
   }
-  return { picture, savedId: own ? savedId : null, own, gallery, hang, find, demo, sketches, draw, temporary };
+  return { picture, savedId: own ? savedId : null, own, gallery, hang, follow, find, demo, sketches, draw, temporary };
 }
 
 /** What can be read under a drawing: which round it was and whether it was guessed. */

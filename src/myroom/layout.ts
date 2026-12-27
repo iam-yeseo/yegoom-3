@@ -1,5 +1,6 @@
 import { ROOM_RULES } from '../../shared/balance';
 import { plain, readLook, type Look } from './looks';
+import { read } from './storage';
 
 // Coordinates refer to the artwork's 1254px square, independent of viewport or zoom.
 // x,y mark the center of a floor footprint (wall pieces use their visual center).
@@ -437,9 +438,9 @@ export const storageKey = 'yegoom:myroom:preview:1';
 export const stepsKey = (key: string) => key + ':girl';
 function record(key: string): Record<string, unknown> | null {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
+    const saved: unknown = JSON.parse(read(key) ?? 'null');
     return saved && typeof saved === 'object' ? saved as Record<string, unknown> : null;
-  } catch { return null; /* Local storage may be unavailable in private browsing. */ }
+  } catch { return null; }
 }
 /** Whether a saved pose can be used at all, wherever it is. */
 function sound(id: Id, p: Pose | undefined): p is Pose {
@@ -456,8 +457,9 @@ function fits(layout: Layout, id: Id): boolean {
   return inBounds(layout, id, p);
 }
 
-export function loadRoom(key = storageKey): Layout {
-  const saved = record(key), size = ROOM_RULES.levels.find(({ tiles }) => tiles === saved?.size)?.tiles ?? SMALLEST;
+/** A room as it was kept, with everything in it that can stand where it was. */
+export function readRoom(saved: Record<string, unknown> | null): Layout {
+  const size = ROOM_RULES.levels.find(({ tiles }) => tiles === saved?.size)?.tiles ?? SMALLEST;
   const layout: Layout = saved ? { ...initial, look: readLook(saved.look), size } : { ...initial };
   if (saved) {
     // Furniture that came after the room was saved waits in the cabinet.
@@ -471,6 +473,10 @@ export function loadRoom(key = storageKey): Layout {
     }
     if (layout.girl.stored) layout.girl = openSpot({ ...layout, girl: initial.girl }, 'girl', initial.girl) ?? initial.girl;
   }
+  return layout;
+}
+export function loadRoom(key = storageKey): Layout {
+  const layout = readRoom(record(key));
   const steps = record(stepsKey(key)) as Pose | null;
   if (steps && sound('girl', steps)) {
     const girl: Pose = { x: steps.x, y: steps.y, turn: steps.turn, seat: steps.seat };

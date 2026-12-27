@@ -165,6 +165,8 @@ interface SceneProps {
   edit: boolean;
   /** Not everything is here yet: draw what is, and let nothing be touched. */
   still: boolean;
+  /** The room is being saved: it can be looked at, but nothing in it is moved. */
+  held?: boolean;
   walk: WalkFrame | null;
   sit: SitFrame | null;
   visit: Visit | null;
@@ -202,7 +204,7 @@ export function facing(layout: Layout, id: Visit): Heading {
 const actions = new Set<Id>(Object.keys(places) as Id[]);
 const action = (id: Id | null) => id && actions.has(id) ? id as WalkAction : undefined;
 
-export function Scene({ layout, selected, edit, still, walk, sit, visit, looks, dolls, picture, stopWalk, onWalk, onGreet, view, onView,
+export function Scene({ layout, selected, edit, still, held, walk, sit, visit, looks, dolls, picture, stopWalk, onWalk, onGreet, view, onView,
   bad, onSelect, onDraft, onCovered, onCommit, onSteps }: SceneProps) {
   const field = useRef<HTMLDivElement>(null);
   const whole = useRef<HTMLDivElement>(null);
@@ -309,7 +311,7 @@ export function Scene({ layout, selected, edit, still, walk, sit, visit, looks, 
   function show(next: Draft | null) { setDraft(next); onDraft(next); }
 
   function down(e: PointerEvent<HTMLDivElement>) {
-    if (still || e.button !== 0 || fingers.current.size >= 2) return;
+    if (still || held || e.button !== 0 || fingers.current.size >= 2) return;
     setHover(undefined);
     const p = { x: e.clientX, y: e.clientY };
     fingers.current.set(e.pointerId, p);

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { signIn } from './room-account';
 import type { CatchmindGalleryRound } from '../../shared/types';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -102,11 +103,7 @@ test('preview saves the chosen picture across reload, discards a canceled replac
 });
 
 test('the signed-in frame requests only the player’s own gallery and restores the saved round by ID', async ({ page, baseURL }) => {
-  const login = await page.request.post('/api/auth/login', {
-    headers: { Origin: new URL(baseURL!).origin, 'CF-Connecting-IP': '192.0.2.94' },
-    data: { username: 'min', password: 'e2e-only-password-2026' },
-  });
-  expect(login.status()).toBe(200);
+  await signIn(page, baseURL!, '192.0.2.94');
   const round: CatchmindGalleryRound = {
     id: 'frame-test-7', number: 7, answer: '파도', endReason: 'manual', winner: null,
     drawer: { id: 'e2e-min', username: 'min', displayName: '민', photoVersion: null, character: 'cat' },

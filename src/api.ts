@@ -19,7 +19,7 @@ import type {
   ArcadeFinishInput, ArcadeFinishResponse, ArcadeStartInput, ArcadeState, BingoAction, BingoCreateInput, BingoInput, BingoPollResponse, BingoResponse, ToiletAction, ToiletPollResponse, ToiletPushInput, ToiletResponse,
   SantaFinishInput, SantaFinishResponse, SantaRunInput, SantaState,
   SubwayFinishInput, SubwayFinishResponse, SubwayRunInput, SubwayState,
-  LaunchGiftResponse, LuckPhotoResponse, RoomState, PasswordChangeInput, RankingResponse, TagDrawInput, TagEvolveInput, TagResponse, NotificationsResponse, NotificationSummary,
+  LaunchGiftResponse, LuckPhotoResponse, RoomSaveInput, RoomState, PasswordChangeInput, RankingResponse, TagDrawInput, TagEvolveInput, TagResponse, NotificationsResponse, NotificationSummary,
   AchievementsResponse, AchievementClaimInput, AchievementEventInput } from "../shared/types";
 import type { NoticesReadResponse } from "../shared/notices";
 import type { ChatReaction, ChatReceipt, ChatSendInput, ChatUpdate } from "../shared/chat";
@@ -263,6 +263,8 @@ export const api = {
   }),
   room: (viewerId: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
     accountRequest<RoomState>(viewerId, "/myroom", { signal })),
+  saveRoom: (viewerId: string, input: RoomSaveInput) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
+    accountRequest<RoomState>(viewerId, "/myroom/save", { method: "POST", signal, body: JSON.stringify(input) })),
   /** The level the room is widened to, for the price that was shown. */
   expandRoom: (viewerId: string, level: number, gold: number) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
     accountRequest<RoomState>(viewerId, "/myroom/expand", { method: "POST", signal, body: JSON.stringify({ level, gold }) })),
