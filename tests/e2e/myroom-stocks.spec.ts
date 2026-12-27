@@ -81,6 +81,16 @@ test('tapping the board walks there before opening both preview holdings without
   expect(requests).toEqual([]);
 });
 
+test('the sums stay clear of the line below them on a phone held sideways in Safari', async ({ page }) => {
+  await page.setViewportSize({ width: 874, height: 292 });
+  await preview(page);
+  await board(page).press('Enter');
+  await expect(dialog(page)).toBeVisible();
+  const bottom = (part: string) => dialog(page).locator(part).evaluate(el => el.getBoundingClientRect().bottom);
+  expect(await bottom('.mr-total .mr-market')).toBeLessThanOrEqual(await dialog(page).locator('.mr-as-of').evaluate(el => el.getBoundingClientRect().top));
+  expect(await bottom('.mr-as-of')).toBeLessThanOrEqual(await bottom('.mr-window-body'));
+});
+
 test('editing cancels a visit and the rotated board can be visited on the opposite wall', async ({ page }) => {
   const requests = await preview(page);
   await board(page).press('Enter');

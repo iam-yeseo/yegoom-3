@@ -30,6 +30,7 @@ def pair(name,obs,anchor,shadow='floor',ext=(26,0,150,26),at=None,body=True,tag=
         catch(shadow,at); r=[reg[0]-ext[0],reg[1]-ext[1],reg[2]+ext[2],reg[3]+ext[3]]; shot(name+tag+'.shadow',r,.5,anchor,24)
 class U: pass
 def mirrored(g):                # reflect across the view axis: same light, other side
+    bpy.context.view_layer.update()   # until then matrix_world still says the corner of the room
     g.root.matrix_world=g.root.matrix_world@Matrix(((0,1,0,0),(1,0,0,0),(0,0,1,0),(0,0,0,1))); return g
 def dbl():                      # mirrored faces need flipped normals; materials are two sided so nothing else to do
     pass

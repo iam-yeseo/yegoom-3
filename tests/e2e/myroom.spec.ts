@@ -68,6 +68,72 @@ test('my room: 취소 asks only when something changed, and puts everything back
   await expect(sofa).toHaveAttribute('data-turn', '0');
 });
 
+/** Two fingers on the glass. Playwright itself has only one. */
+async function fingers(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  return (type: 'touchStart' | 'touchMove' | 'touchEnd', ...at: [number, number][]) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at.map(([x, y], id) => ({ x, y, id })) });
+}
+
+test('my room: two fingers zoom without choosing the piece under the first one', async ({ page }) => {
+  const stool = page.locator('img[data-piece="stool"]'), sofa = page.locator('img[data-piece="sofa"]');
+  const seat = await box(stool), couch = await box(sofa);
+  await page.touchscreen.tap(seat.x + seat.width / 2, seat.y + seat.height / 3);
+  await expect(stool).toHaveAttribute('data-selected', 'true');
+  const touch = await fingers(page), x = couch.x + couch.width / 2, y = couch.y + couch.height / 2;
+  await touch('touchStart', [x, y]);
+  await touch('touchStart', [x, y], [x + 60, y + 60]);
+  await touch('touchMove', [x, y], [x + 90, y + 90]);
+  await touch('touchEnd');
+  await expect(page.getByRole('button', { name: '기본 크기' })).toHaveText('150%');
+  await expect(stool).toHaveAttribute('data-selected', 'true');
+  await expect(sofa).toHaveAttribute('data-selected', 'false');
+  // One finger alone still chooses it, and drags it in the same go.
+  const large = await box(sofa), cx = large.x + large.width / 2, cy = large.y + large.height / 2;
+  await touch('touchStart', [cx, cy]);
+  await touch('touchMove', [cx + 30, cy + 20]);
+  await expect(sofa).toHaveAttribute('data-selected', 'true');
+  await touch('touchEnd');
+  await expect(page.getByRole('button', { name: '실행 취소' })).toBeEnabled();
+});
+
+test('my room: the room does not slide away when it is pinched past its largest size', async ({ page }) => {
+  const touch = await fingers(page), stage = page.locator('[data-room-stage]'), room = await box(stage);
+  // Off the middle, where a room that keeps growing on paper would run off to one side.
+  const x = room.x + room.width * .4, y = room.y + room.height * .45;
+  const held = async () => { const now = await box(stage); return [(x - now.x) / now.width, (y - now.y) / now.height]; };
+  await touch('touchStart', [x - 15, y]);
+  await touch('touchStart', [x - 15, y], [x + 15, y]);
+  await touch('touchMove', [x - 37.5, y], [x + 37.5, y]);
+  await expect(page.getByRole('button', { name: '기본 크기' })).toHaveText('250%');
+  const before = await held();
+  await touch('touchMove', [x - 110, y], [x + 110, y]);
+  await expect(page.getByRole('button', { name: '기본 크기' })).toHaveText('250%');
+  const after = await held();
+  await touch('touchEnd');
+  for (const spot of [before, after]) {
+    expect(spot[0]).toBeCloseTo(.4, 2);
+    expect(spot[1]).toBeCloseTo(.45, 2);
+  }
+});
+
+for (const [width, height] of [[874, 292], [667, 375], [568, 320]] as const) {
+  test(`my room: nothing lies on another button while decorating at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.locator('img[data-piece="sofa"]').press('Enter');
+    const parts = ['.mr-pill', '.mr-zoom', '.mr-history', '.mr-top > .mr-icon', '.mr-sheet'];
+    const rects = await Promise.all(parts.map(part => box(page.locator(part))));
+    rects.forEach((a, i) => {
+      expect(a.y, parts[i]).toBeGreaterThanOrEqual(0);
+      rects.slice(i + 1).forEach((b, j) => {
+        const over = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+        const deep = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+        expect(Math.min(over, deep), `${parts[i]} on ${parts[i + 1 + j]}`).toBeLessThanOrEqual(0);
+      });
+    });
+  });
+}
+
 test('my room: a piece that does not fit says why, blocks 완료, and goes back to its own place', async ({ page }) => {
   const press = (name: string) => page.getByRole('button', { name, exact: true }).tap();
   const stool = page.locator('img[data-piece="stool"]');

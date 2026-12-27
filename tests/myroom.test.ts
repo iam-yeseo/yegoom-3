@@ -54,6 +54,21 @@ describe('my room layout', () => {
     for (const name of ['s', 'sofa00', 'stool00'] as const) expect(people[name].poses).toEqual(expect.arrayContaining(['wave', 'wave2', 'blink']));
   });
 
+  it('stands every piece on its own tile whichever way it is turned', () => {
+    for (const id of ids) if (id !== 'girl' && piece(id).kind !== 'wall') {
+      const feet = Array.from({ length: turns(id) }, (_, turn) => {
+        const [, top, , height] = boxOf(art(id, turn, {}) as SpriteName);
+        const [, shadowTop, , shadowHeight] = boxOf(shadow(id, { ...initial[id], ...point(4, 4), turn }).name);
+        // The shadow lies around the feet, so the spot itself is always inside it.
+        expect(shadowTop, `${id}-${turn}`).toBeLessThan(0);
+        expect(shadowTop + shadowHeight, `${id}-${turn}`).toBeGreaterThan(0);
+        return top + height;
+      });
+      expect(Math.min(...feet), id).toBeGreaterThan(0);
+      expect(Math.max(...feet) - Math.min(...feet), id).toBeLessThan(20);
+    }
+  });
+
   it('casts a shadow up the wall only where a piece stands against it', () => {
     expect(shadow('sofa', initial.sofa)).toEqual({ name: 'sofa-0.wall.shadow', area: 'left' });
     expect(shadow('shelf', initial.shelf)).toEqual({ name: 'shelf-0.corner.shadow', area: 'room' });

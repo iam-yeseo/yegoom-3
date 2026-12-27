@@ -4,6 +4,7 @@ import { clamp, hexToRgb, rememberColor, type PaintColor } from "../color";
 import { CANVAS_BACKGROUND, floodFill } from "../drawing";
 import { BottomBar } from "./BottomBar";
 import { ColorPicker } from "./ColorPicker";
+import "./drawing-canvas.css";
 
 type Tool = "pen" | "eraser" | "fill";
 type Point = { x: number; y: number };

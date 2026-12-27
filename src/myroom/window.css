@@ -83,6 +83,8 @@
 .mr-frame .mr-aside .mr-text-button { display: block; margin: 0 auto; }
 .mr-sketching .mr-window-body { overflow-y: auto; }
 .mr-sketch input { width: 100%; min-height: 48px; margin-bottom: 10px; padding: 0 14px; border: 0; border-radius: var(--radius-input); background: var(--cream); color: var(--text); font-size: 16px; font-family: inherit; }
+/* What the window keeps clear around itself (48px), and all that stands in it beside the canvas. */
+.mr-sketch .drawing-workspace { --drawing-side: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 424px); }
 .drawing-in-window { margin-top: 12px; }
 .drawing-in-window > span { display: block; margin-bottom: 8px; font-size: 13px; text-align: center; }
 .drawing-in-window > .primary-button { width: 100%; }
@@ -163,7 +165,7 @@
   .mr-doll-grid span { letter-spacing: -.5px; word-spacing: -1.5px; white-space: nowrap; }
 }
 @media (max-height: 520px) and (min-width: 560px) {
-  .mr-cabinet { width: 424px; height: 100dvh; margin: 0 0 0 auto; border-radius: 26px 0 0 26px; }
+  .mr-cabinet { width: calc(424px + env(safe-area-inset-right)); height: 100dvh; margin: 0 0 0 auto; padding-right: env(safe-area-inset-right); border-radius: 26px 0 0 26px; }
   .mr-stocks:has(.mr-portfolio) { width: min(calc(100% - 48px), 680px); }
   .mr-portfolio { flex-direction: row; gap: 24px; }
   .mr-portfolio > * { flex: 1; }
@@ -175,5 +177,12 @@
   .mr-window-body:has(> .mr-doll-grid, > .mr-scroll) > header { grid-column: 1 / 3; }
   .mr-window-body:has(> .mr-doll-grid, > .mr-scroll) > :is(.mr-doll-grid, .mr-scroll) { grid-area: 2 / 2 / 5 / 3; align-content: start; }
   .mr-window-body:has(> .mr-doll-grid, > .mr-scroll) > footer { grid-row: 4; align-self: end; }
+}
+/* Under Safari's own bars the sums do not fit beside the list at their usual spacing. */
+@media (max-height: 344px) and (min-width: 560px) {
+  .mr-stocks:has(.mr-portfolio) { max-height: calc(100dvh - 16px); }
+  .mr-stocks .mr-total { overflow-y: auto; }
+  .mr-stocks .mr-total dl { margin: 4px 0 6px; }
+  .mr-stocks .mr-total .mr-market { min-height: 34px; margin-bottom: 0; padding: 4px 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .mr-waiting :is(i, b, u) { animation: none; } }

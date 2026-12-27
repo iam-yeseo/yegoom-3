@@ -68,6 +68,9 @@
 .mr-piece:focus { outline: none; }
 .mr-piece:focus-visible { filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 2px var(--focus)) drop-shadow(0 0 2px var(--focus)); }
 .mr-piece[data-invite=true] { filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 3px #ffd866) drop-shadow(0 0 5px #ffd866aa); }
+/* Safari does not repaint all of what an outlined piece leaves behind when it jumps: bits
+   of it stay on the floor. On a layer of its own nothing has to be repainted. */
+.mr-piece[data-selected=true], .mr-piece[data-valid=false] { will-change: transform; }
 /* A white line and a mint one around the very shape of the piece. */
 .mr-piece[data-selected=true] {
   --line: #6fcdb0;
@@ -274,6 +277,18 @@
   .myroom .mr-notice, .myroom[data-edit=true] .mr-notice, .myroom[data-edit=true][data-picked=true] .mr-notice, .myroom[data-phase=loading] .mr-notice {
     bottom: 17px; left: 164px; width: calc(100cqw - var(--side) - 180px); padding: 0; transform: none; }
   .mr-failed { top: 72px; }
+}
+/* Safari's own bars leave less than 300px. Over the panel the button would then lie on
+   실행 취소, so it stands beside the panel, and what is said goes over the buttons. */
+@media (max-height: 520px) and (min-width: 560px) {
+  .mr-pill { position: absolute; right: 100%; bottom: 16px; margin-right: 16px; }
+  .myroom[data-edit=true] .mr-notice, .myroom[data-edit=true][data-picked=true] .mr-notice {
+    bottom: 68px; left: 0; width: calc(100cqw - var(--side)); padding: 0 16px; }
+}
+/* Too narrow for the two next to each other. */
+@media (max-height: 520px) and (min-width: 560px) and (max-width: 599px) {
+  .mr-pill { bottom: 68px; }
+  .myroom[data-edit=true] .mr-notice, .myroom[data-edit=true][data-picked=true] .mr-notice { bottom: 120px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

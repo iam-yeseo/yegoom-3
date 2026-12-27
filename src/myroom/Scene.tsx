@@ -269,8 +269,8 @@ export function Scene({ layout, selected, edit, still, walk, sit, visit, looks, 
       pinch.current = { start: Math.max(1,distance(a,b)), center: center(a,b), view };
       return;
     }
+    // Chosen once it is dragged or let go: this may be the first of two fingers.
     const id = edit ? pick(p, e.pointerType === 'touch') : null;
-    if (id) onSelect(id);
     grip.current = { id, start: p, origin: id ? position(layout,id) : p, view, moving: false };
   }
 
@@ -286,10 +286,12 @@ export function Scene({ layout, selected, edit, still, walk, sit, visit, looks, 
     if (pinch.current && fingers.current.size === 2) {
       const [a,b] = [...fingers.current.values()];
       const mid = center(a,b), pinchStart = pinch.current;
-      const ratio = distance(a,b) / pinchStart.start;
+      // Past the largest and the smallest size the room stays where the fingers hold it.
+      const { scale } = camera(pinchStart.view.scale * distance(a,b) / pinchStart.start, 0, 0);
+      const ratio = scale / pinchStart.view.scale;
       const cx = rect.x + rect.width / 2 - view.x / unit;
       const cy = rect.y + rect.height / 2 - view.y / unit;
-      onView(camera(pinchStart.view.scale * ratio,
+      onView(camera(scale,
         (mid.x - cx) * unit - ((pinchStart.center.x - cx) * unit - pinchStart.view.x) * ratio,
         (mid.y - cy) * unit - ((pinchStart.center.y - cy) * unit - pinchStart.view.y) * ratio));
       return;
@@ -297,6 +299,7 @@ export function Scene({ layout, selected, edit, still, walk, sit, visit, looks, 
     const g = grip.current;
     const tapSlop = e.pointerType === 'touch' ? 8 : 4;
     if (!g || (!g.moving && distance(g.start, p) < tapSlop)) return;
+    if (!g.moving && g.id) onSelect(g.id);
     g.moving = true;
     const dx = (p.x - g.start.x) * unit, dy = (p.y - g.start.y) * unit;
     if (!g.id) {
@@ -317,7 +320,8 @@ export function Scene({ layout, selected, edit, still, walk, sit, visit, looks, 
       const dropped = drag(e);
       // Left on top of something it stays there, marked, until it is moved again.
       if (dropped) onCommit(dropped.layout);
-      else if (!g.moving && !g.id) {
+      else if (g.id) onSelect(g.id);
+      else if (!g.moving) {
         const rect = stage.current!.getBoundingClientRect();
         const dest = { x: (e.clientX - rect.left) * SIDE / rect.width, y: (e.clientY - rect.top) * SIDE / rect.height };
         if (!edit) {

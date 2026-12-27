@@ -147,6 +147,10 @@ test('a local drawing can be saved, hung and moved to the opposite wall without 
   const sketch = page.getByRole('dialog', { name: '그림 그리기' });
   await sketch.getByLabel('그림 제목').fill('내 그림');
   const canvas = sketch.getByLabel('그림 그리는 캔버스');
+  // Its styles come with it: nobody has been to 캐치마인드 yet. Without them a stroke scrolls the window.
+  await expect(canvas).toHaveCSS('touch-action', 'none');
+  await expect(sketch.getByRole('button', { name: '펜', exact: true })).toHaveCSS('height', '44px');
+  expect(await sketch.locator('.mr-window-body').evaluate(body => body.scrollHeight - body.clientHeight)).toBe(0);
   await canvas.tap({ position: { x: 68, y: 75 } });
   await sketch.getByRole('button', { name: '내 그림에 저장' }).tap();
   await expect(dialog.getByRole('button', { name: '내 그림', exact: true })).toHaveAttribute('aria-pressed', 'true');
