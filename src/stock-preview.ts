@@ -1,6 +1,6 @@
 import { STOCK_RULES, stockInfo, tradeFee, type Ticker } from "../shared/stocks";
 import { kstDateOf, kstTimestamp, marketStatus, tradesOn } from "../shared/market-calendar";
-import { advanceMarket, initialRows, marketVersion, nextTickAt, pendingTicks, type DailyRecord, type NewsRecord, type StockRow, type TickRecord } from "../shared/stock-market";
+import { advanceMarket, initialRows, marketVersion, nextTickAt, pendingTicks, pricedUntil, type DailyRecord, type NewsRecord, type StockRow, type TickRecord } from "../shared/stock-market";
 import type { MarketClock, StockDetailView, StockMarketView, StockNewsItem, StockNewsPage, StockQuote, StockTradeInput, StockTradeResponse, StockTradeView, StockUnchanged } from "../shared/stock-types";
 import { ApiFailure } from "./api";
 
@@ -73,7 +73,7 @@ export function createPreviewStockClient(wallet: { gold(): number; canTrade(): b
       const version = marketVersion(market.rows);
       const status = clock(now);
       if (since === version) return { unchanged: true, version, market: status, serverTime: new Date(now).toISOString() };
-      return { market: status, version, stocks: market.rows.map(row => quote(market, row, status.date)), news: newestNews(market).slice(0, 5).map(newsItem), closing: status.open ? null : { summary: null, comment: null, weekly: null },
+      return { market: status, version, pricesAt: new Date(pricedUntil(market.rows)).toISOString(), stocks: market.rows.map(row => quote(market, row, status.date)), news: newestNews(market).slice(0, 5).map(newsItem), closing: status.open ? null : { summary: null, comment: null, weekly: null },
         gold: wallet.gold(), canTrade: wallet.canTrade(), serverTime: new Date(now).toISOString() };
     },
     async detail(ticker) {

@@ -69,7 +69,12 @@ export function useFrame(roomKey: string, gallery: Gallery | undefined, demo: bo
     return row;
   }
   const own = !!savedId && !gone;
-  return { picture, savedId: own ? savedId : null, own, gallery, hang, demo, sketches, draw, temporary };
+  /** The drawing could not be asked for by itself, but here it is among the player's own. */
+  function find(rows: readonly Picture[]) {
+    const row = own && !picture && rows.find(({ id }) => id === savedId);
+    if (row) setPicture(row);
+  }
+  return { picture, savedId: own ? savedId : null, own, gallery, hang, find, demo, sketches, draw, temporary };
 }
 
 /** What can be read under a drawing: which round it was and whether it was guessed. */
@@ -108,6 +113,8 @@ export function PictureFrame({ frame, close, hung }: {
     return () => { active = false; };
   }, [gallery, request]);
 
+  useEffect(() => { frame.find(rows); }, [rows, savedId]);
+
   const mine = [...frame.sketches, ...rows];
   const chosen = choice === 'first' ? null : choice;
 
@@ -130,7 +137,8 @@ export function PictureFrame({ frame, close, hung }: {
   }
 
   function tile(id: string, on: boolean, name: string, sub: string | null, pick: Picture | 'first', art: string) {
-    const now = id === (savedId ?? 'first');
+    // What hangs there, not what was meant to: an older drawing may not have been found yet.
+    const now = id === (frame.picture?.id ?? 'first');
     return <li key={id}><button type="button" aria-label={[name, sub, now && '전시 중'].filter(Boolean).join(', ')} aria-pressed={on}
       data-first={pick === 'first'} disabled={hanging === 'busy'} onClick={() => select(now || on ? null : pick)}>
       <span className="mr-tile"><img src={art} alt="" draggable={false} loading="lazy"/>{now && !choice && <i>전시 중</i>}</span>

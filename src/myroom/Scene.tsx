@@ -239,6 +239,16 @@ export function Scene({ layout, selected, edit, still, walk, sit, visit, looks, 
     el.addEventListener('touchstart', preventScroll, { passive: false });
     return () => el.removeEventListener('touchstart', preventScroll);
   }, []);
+  // Decorating can end while a piece is still held, with the back button for one. It is let
+  // go of right then: what the finger does after that belongs to nothing any more.
+  useLayoutEffect(() => {
+    const el = field.current!, held = [...fingers.current.keys()];
+    fingers.current.clear();
+    grip.current = null;
+    pinch.current = null;
+    setDraft(null);
+    for (const id of held) if (el.hasPointerCapture(id)) el.releasePointerCapture(id);
+  }, [edit]);
   const active = walk ? { ...layout, girl: { ...layout.girl, ...walk.position } } : draft?.layout ?? layout;
   const goal = walk?.path.at(-1);
   // At higher zoom, keep the feet and face in frame without recentering on every step.
@@ -390,6 +400,8 @@ export function Scene({ layout, selected, edit, still, walk, sit, visit, looks, 
   function editing(id: Id): HTMLAttributes<HTMLElement> {
     return {
       role: 'button', tabIndex: 0, 'aria-pressed': selected === id, 'aria-label': piece(id).name + ' 고르기',
+      // A screen reader presses without a pointer. The field sees to the fingers and the mouse.
+      onClick: e => { if (e.detail === 0) onSelect(id); },
       onKeyDown: e => {
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(id); return; }
         const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');

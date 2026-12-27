@@ -170,15 +170,21 @@ describe('my room layout', () => {
     expect(restore(shelf, 'trophy')!.trophy).toEqual(initial.trophy);
   });
 
-  it('loads saved furniture but discards a layout with a dangling attachment', () => {
+  it('loads saved furniture, and puts away only what was left dangling', () => {
     const saved = storePiece(initial, 'sofa');
-    const getItem = vi.fn().mockReturnValueOnce(JSON.stringify(saved))
-      .mockReturnValueOnce(JSON.stringify({ ...saved, shelf: { ...saved.shelf, stored: true } }));
+    let kept: unknown = saved;
+    const getItem = vi.fn((key: string) => key === storageKey ? JSON.stringify(kept) : null);
     vi.stubGlobal('localStorage', { getItem });
     try {
       expect(loadRoom()).toEqual(saved);
       expect(getItem).toHaveBeenCalledWith(storageKey);
-      expect(loadRoom()).toEqual(initial);
+      // The trophy stands on a cabinet that is not in the room.
+      const { trophy, ...rest } = { ...saved, shelf: { ...saved.shelf, stored: true } };
+      kept = { ...rest, trophy };
+      const loaded = loadRoom();
+      expect(loaded.trophy).toMatchObject({ stored: true });
+      expect(loaded.trophy.parent).toBeUndefined();
+      expect(loaded).toMatchObject(rest);
     } finally {
       vi.unstubAllGlobals();
     }

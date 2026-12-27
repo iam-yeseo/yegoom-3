@@ -3,7 +3,7 @@ import { ROOM_RULES } from '../shared/balance';
 import { bare, placeDoll, readDisplay, tidy } from '../src/myroom/dolls';
 import {
   board, corners, distance, ids, initial, loadRoom, misplaced, move, piece, point, position, resize, restore, rotate, storePiece, tile, turns,
-  type Id, type Layout,
+  saveRoom, saveSteps, stepsKey, type Id, type Layout,
 } from '../src/myroom/layout';
 import { characters, floorings, plain, readLook, wallpapers } from '../src/myroom/looks';
 import { stepWalk, walkPath } from '../src/myroom/navigation';
@@ -169,5 +169,74 @@ describe('dolls in the cabinet', () => {
     for (const other of [null, '1', '0', 'x', '{}', '{"dolls":[1]}', '{"dolls":[0,1,2,3,4,5]}', '{"dolls":[1,2,3,4,5,16]}', '{"dolls":["1",2,3,4,5,6]}']) {
       expect(readDisplay(other), String(other)).toBeNull();
     }
+  });
+});
+
+describe('a room that is kept', () => {
+  const key = 'room';
+  function storage(entries: Record<string, unknown> = {}) {
+    const kept = new Map(Object.entries(entries).map(([name, value]) => [name, JSON.stringify(value)]));
+    vi.stubGlobal('localStorage', {
+      getItem: (name: string) => kept.get(name) ?? null, setItem: (name: string, text: string) => { kept.set(name, text); }, removeItem: (name: string) => { kept.delete(name); },
+    });
+    return kept;
+  }
+
+  it('remembers where she walked without touching the furniture', () => {
+    const kept = storage(), room = storePiece(initial, 'sofa');
+    saveRoom(key, room);
+    const before = kept.get(key), girl = { ...point(5, 6), turn: 0 };
+    saveSteps(key, girl);
+    expect(kept.get(key)).toBe(before);
+    expect(loadRoom(key)).toEqual({ ...room, girl });
+    // Decorating keeps her place with the rest.
+    saveRoom(key, { ...room, girl });
+    expect(kept.has(stepsKey(key))).toBe(false);
+    expect(loadRoom(key)).toEqual({ ...room, girl });
+  });
+
+  it('leaves her where the room has her when a newer room has something standing in her place', () => {
+    const { x, y } = initial.plant;
+    for (const girl of [{ x, y, turn: 0 }, { x: 625, y: 100, turn: 0 }, { x: 'a', y, turn: 0 }, { ...initial.girl, turn: 9 }, null, 7]) {
+      storage({ [key]: initial, [stepsKey(key)]: girl });
+      expect(loadRoom(key), JSON.stringify(girl)).toEqual(initial);
+    }
+  });
+
+  it('finds her again on every seat', () => {
+    for (const id of ['sofa', 'stool', 'pudding', 'marsh'] as const) {
+      const room = initial[id].stored ? restore(initial, id)! : initial, { seat } = planSeat(room, room.girl, id, room[id])!;
+      const girl = { ...seat.approach, turn: 0, seat: { id: seat.id, slot: seat.slot } };
+      storage({ [key]: room, [stepsKey(key)]: girl });
+      const loaded = loadRoom(key);
+      expect(loaded.girl).toEqual(girl);
+      expect(restoreSeat(loaded, id, seat.slot)).not.toBeNull();
+    }
+  });
+
+  it('puts away one broken entry and keeps everything else', () => {
+    const room = { ...restore(initial, 'bed')!, look: { ...plain, who: 'frog' as const } };
+    for (const broken of [null, 'sofa', { x: 1e6, y: 1, turn: 0 }, { x: 283, y: 746, turn: 7 }, { x: null, y: 2, turn: 0 }]) {
+      storage({ [key]: { ...room, sofa: broken } });
+      const loaded = loadRoom(key);
+      expect(loaded.sofa).toMatchObject({ stored: true, x: initial.sofa.x });
+      expect({ ...loaded, sofa: null }).toEqual({ ...room, sofa: null });
+    }
+    for (const text of ['[]', '"room"', '3', '{']) {
+      vi.stubGlobal('localStorage', { getItem: () => text });
+      expect(loadRoom(key), text).toEqual(initial);
+    }
+  });
+
+  it('is still there after it was tried larger and then small again', () => {
+    const large = resize(initial, 12), corner = move(large, 'plant', point(11.5, 11.5));
+    expect(corner.ok).toBe(true);
+    const small = resize({ ...large, plant: corner.pose, look: { ...plain, paper: 'star' } }, 8);
+    expect(small.plant.stored).toBe(true);
+    const { side } = board(8);
+    for (const id of ids) if (small[id].stored) expect(small[id].y, id).toBeLessThan(side);
+    storage({ [key]: small });
+    expect(loadRoom(key)).toEqual(small);
+    expect(misplaced(restore(small, 'plant')!)).toEqual([]);
   });
 });

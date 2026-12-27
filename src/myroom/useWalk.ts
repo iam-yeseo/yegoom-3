@@ -174,6 +174,14 @@ export function useWalk(enabled: boolean, layout: Layout, arrive: (p: Point, sea
     if (motion.current.pose) start();
   }
 
+  /** There is no way to what was pressed last. She does not go on to what was pressed before it either. */
+  function refuse(text: string) {
+    input.current.path = [];
+    input.current.target = null;
+    if (!motion.current.pose) stop();
+    current.current.notify(text, 'blocked');
+  }
+
   function walkTo(point: Point, id?: WalkAction) {
     if (!enabled) return;
     const room = current.current.layout, m = motion.current;
@@ -182,18 +190,18 @@ export function useWalk(enabled: boolean, layout: Layout, arrive: (p: Point, sea
     let target: Target | null = null;
     if (id === 'shelf' || id === 'drawing' || id === 'stocks') {
       const route = id === 'shelf' ? planShelf(room, from) : planWallVisit(room, from, id);
-      if (!route) { current.current.notify(`${places[id]} 앞이 막혀 있어요. 앞쪽을 비워 주세요.`, 'blocked'); return; }
+      if (!route) { refuse(`${places[id]} 앞이 막혀 있어요. 앞쪽을 비워 주세요.`); return; }
       path = route;
       target = { id };
     } else if (id) {
       const plan = planSeat(room, from, id, point);
-      if (!plan) { current.current.notify('앉을 자리가 막혀 있어요. 앞쪽을 비워 주세요.', 'blocked'); return; }
+      if (!plan) { refuse('앉을 자리가 막혀 있어요. 앞쪽을 비워 주세요.'); return; }
       if (m.pose && m.pose.seat.id === id && m.pose.seat.slot === plan.seat.slot) { stand(); return; }
       path = plan.path;
       target = plan.seat;
     } else {
       const route = walkPath(room, from, point);
-      if (!route) { current.current.notify('그쪽은 막혀 있어서 갈 수 없어요.', 'blocked'); return; }
+      if (!route) { refuse('그쪽은 막혀 있어서 갈 수 없어요.'); return; }
       if (!route.length) { stand(); return; }
       path = route;
     }
@@ -259,5 +267,10 @@ export function useWalk(enabled: boolean, layout: Layout, arrive: (p: Point, sea
     };
   }, [enabled]);
 
-  return { frame, sit, walkTo, steer, enterEdit, stand };
+  /** Whether she moves or is about to, also when `frame` does not say so yet. */
+  const busy = () => !!motion.current.frame;
+  /** The room has become another one around her: she sits if she was left sitting there. */
+  const settle = (room: Layout) => pose(savedPose(room));
+
+  return { frame, sit, walkTo, steer, enterEdit, stand, busy, settle };
 }

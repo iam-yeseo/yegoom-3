@@ -343,6 +343,8 @@ describe('stock market API', () => {
     const first = (await market.request<StockMarketView>(closed, 'min', '/api/stock')).data;
     expect(first.market.open).toBe(false);
     expect(first.closing).toEqual({ summary: null, comment: null, weekly: null });
+    // Which day the prices are from does not wait for the article.
+    expect(first.pricesAt).toBe('2026-11-05T09:00:00.000Z');
     const poll = async (timestamp: number, since: string, username = 'min') =>
       (await market.request<StockMarketView & Partial<StockUnchanged>>(timestamp, username, `/api/stock?since=${encodeURIComponent(since)}`)).data;
     expect(await poll(closed, first.version)).toMatchObject({ unchanged: true, version: first.version });
