@@ -1,11 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type PointerEvent, type ReactNode } from 'react';
-import { art, boxOf, isLoaded, load, shadow, spriteSrc, type Box, type Looks, type ShadowArea } from './art';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type PointerEvent, type ReactNode } from 'react';
+import { dollSrc } from '../claw/render';
+import { boxOf, floorOf, inRoom, isLoaded, load, shadow, sheetOf, spriteSrc, wallsOf, type Box, type Looks, type ShadowArea } from './art';
+import type { Doll } from './dolls';
+import { floorings, wallpapers } from './looks';
 import { drawn, headingOf, Person, seatHeading, seatSheet, stepPose, useWave, type Heading } from './Person';
 import type { Picture } from './PictureFrame';
-import { places, type SitFrame, type WalkFrame, type WalkAction, type Visit } from './useWalk';
-import { SIDE, distance, footprint, ids, move, piece, point, position, stacking, tile, type Layout, type Point, type Id } from './layout';
-import { people } from './sprites';
+import { isSeat, places, type SitFrame, type WalkFrame, type WalkAction, type Visit } from './useWalk';
+import { SIDE, board, corners, distance, footprint, ids, move, piece, point, position, rugs, slope, stacking, tile, type Layout, type Point, type Id } from './layout';
+import { dollSpots } from './sprites';
 
+/** Moved by x and y, where the whole picture is SIDE wide whatever the size of the room. */
 type Camera = { scale: number; x: number; y: number };
 export const homeCamera: Camera = { scale: 1, x: 0, y: 0 };
 export function camera(scale: number, x: number, y: number): Camera {
@@ -20,22 +24,32 @@ const place = ({ x, y }: Point, [left, top, width, height]: Box): CSSProperties 
   left: percent(x + left), top: percent(y + top), width: percent(width), height: percent(height),
 });
 function center(a: Point, b: Point) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
-const corners = (points: Point[]) => points.map(p => `${p.x},${p.y}`).join(' ');
+const outline = (points: Point[]) => points.map(p => `${p.x},${p.y}`).join(' ');
 
-// Shadows end where the floor or the wall they fall on ends.
-const ground = '49.84% 38.6%, 96.73% 65.71%, 49.84% 92.82%, 2.95% 65.71%';
-const areas: Record<ShadowArea, string> = {
-  floor: ground,
-  left: '49.84% 3%, 49.84% 38.6%, 96.73% 65.71%, 49.84% 92.82%, 2.95% 65.71%, 2.95% 30.1%',
-  right: '49.84% 3%, 96.73% 30.1%, 96.73% 65.71%, 49.84% 92.82%, 2.95% 65.71%, 49.84% 38.6%',
-  room: '49.84% 3%, 96.73% 30.1%, 96.73% 65.71%, 49.84% 92.82%, 2.95% 65.71%, 2.95% 30.1%',
-};
-
-/** The eight lines each way that the editor lays over the floor. */
-const lines = Array.from({ length: 9 }, (_, i) => {
-  const [a, b, c, d] = [point(i, 0), point(i, 8), point(0, i), point(8, i)];
-  return `M${a.x} ${a.y}L${b.x} ${b.y}M${c.x} ${c.y}L${d.x} ${d.y}`;
-}).join('');
+/** What depends on how large the room is. */
+function shell(size: number) {
+  const { x, y, side } = board(size), { back, left, right, front, top, leftTop, rightTop } = corners(size);
+  const clip = (...points: Point[]) => `polygon(${points.map(p => `${percent(p.x)} ${percent(p.y)}`).join()})`;
+  // Shadows end where the floor or the wall they fall on ends.
+  const areas: Record<ShadowArea, string> = {
+    floor: clip(back, right, front, left),
+    left: clip(top, back, right, front, left, leftTop),
+    right: clip(top, rightTop, right, front, left, back),
+    room: clip(top, rightTop, right, front, left, leftTop),
+  };
+  /** The lines each way that the editor lays over the floor. */
+  const lines = Array.from({ length: size + 1 }, (_, i) => {
+    const [a, b, c, d] = [point(i, 0), point(i, size), point(0, i), point(size, i)];
+    return `M${a.x} ${a.y}L${b.x} ${b.y}M${c.x} ${c.y}L${d.x} ${d.y}`;
+  }).join('');
+  // Everything in the room keeps its 1254px coordinates. Only the square they are
+  // measured in becomes a smaller part of the picture as the room grows around it.
+  const share = (n: number) => 100 * n / side + '%';
+  const frame: CSSProperties = { left: share(-x), top: share(-y), width: share(SIDE), height: share(SIDE) };
+  /** The soft patch on the ground under the room. */
+  const under: CSSProperties = { left: percent(left.x), top: percent(left.y + 41), width: percent(right.x - left.x), height: percent(.3835 * (right.x - left.x)) };
+  return { x, y, side, areas, lines, frame, under };
+}
 
 /** Where the selected piece stands: its tiles on the floor, or its outline on the wall. */
 function Spot({ layout, id, ok }: { layout: Layout; id: Id; ok: boolean }) {
@@ -43,13 +57,13 @@ function Spot({ layout, id, ok }: { layout: Layout; id: Id; ok: boolean }) {
   if (p.parent) return null;
   if (kind === 'wall') {
     const half = width / 2, tilt = Math.sign(p.x - 625) * 42.5 / 73.5, tall = (height - width * 42.5 / 73.5) / 2;
-    return <polygon className="mr-spot" data-ok={ok} points={corners([
+    return <polygon className="mr-spot" data-ok={ok} points={outline([
       { x: p.x - half, y: p.y - half * tilt - tall }, { x: p.x + half, y: p.y + half * tilt - tall },
       { x: p.x + half, y: p.y + half * tilt + tall }, { x: p.x - half, y: p.y - half * tilt + tall }])}/>;
   }
   const { u, v } = tile(p), size = footprint(id, p.turn), du = size.u / 2, dv = size.v / 2;
   return <polygon className="mr-spot" data-ok={ok}
-    points={corners([point(u - du, v - dv), point(u + du, v - dv), point(u + du, v + dv), point(u - du, v + dv)])}/>;
+    points={outline([point(u - du, v - dv), point(u + du, v - dv), point(u + du, v + dv), point(u - du, v + dv)])}/>;
 }
 
 // The sheet of paper in the frame, .15 of a tile off the wall. The player's own
@@ -62,6 +76,30 @@ function Paper({ pose, picture }: { pose: Layout['drawing']; picture: Picture })
     <image href={picture.image} x={-paper.width / 2} y={-paper.height / 2} width={paper.width} height={paper.height}
       preserveAspectRatio="xMidYMid meet" transform={`matrix(1 ${slant} 0 1 ${x} ${y})`}/>
   </svg>;
+}
+
+// The front of the cabinet in the order the dolls stand behind each other: from the end
+// farther away to the nearer one, the upper board first.
+const rows = { 0: [2, 1, 0, 5, 4, 3], 1: [0, 1, 2, 3, 4, 5] };
+/** What can be seen through the open front above each board: a slanted window that no doll
+ * reaches out of, with its height from corner to corner. */
+const openings = { 0: [[-45, -295, 157, 185], [-45, -196, 157, 172]], 1: [[-112, -295, 157, 185], [-112, -196, 157, 172]] } satisfies Record<number, Box[]>;
+/** The player's own dolls. */
+function Dolls({ dolls, at, turn, faded }: { dolls: readonly Doll[]; at: Point; turn: number; faded: boolean }) {
+  if (turn > 1) return null;
+  const front = turn as 0 | 1;
+  return openings[front].map((box, row) => {
+    const [left, top, width, height] = box, lean = 100 * slope * width / height, [a, b] = front ? [0, lean] : [lean, 0];
+    return <span key={row} className="mr-shelf-dolls" aria-hidden="true" data-faded={faded}
+      style={{ ...place(at, box), clipPath: `polygon(0 ${a}%, 100% ${b}%, 100% ${100 - a}%, 0 ${100 - b}%)` }}>
+      {rows[front].slice(3 * row, 3 * row + 3).map(i => {
+        const doll = dolls[i], spot = dollSpots[front][i]!;
+        return doll && <img key={i} data-shelf-doll={doll} src={dollSrc(doll)} alt="" draggable={false} style={{
+          left: 100 * (spot[0] - left) / width + '%', top: 100 * (spot[1] - top) / height + '%',
+          width: 100 * spot[2] / width + '%', height: 100 * spot[3] / height + '%' }}/>;
+      })}
+    </span>;
+  });
 }
 
 function characterAction(greet: () => void): HTMLAttributes<HTMLDivElement> {
@@ -131,6 +169,8 @@ interface SceneProps {
   sit: SitFrame | null;
   visit: Visit | null;
   looks: Looks;
+  /** One for each of the six places in the cabinet. */
+  dolls: readonly Doll[];
   picture: Picture | null;
   stopWalk: () => void;
   onWalk: (point: Point, id?: WalkAction) => void;
@@ -162,10 +202,12 @@ export function facing(layout: Layout, id: Visit): Heading {
 const actions = new Set<Id>(Object.keys(places) as Id[]);
 const action = (id: Id | null) => id && actions.has(id) ? id as WalkAction : undefined;
 
-export function Scene({ layout, selected, edit, still, walk, sit, visit, looks, picture, stopWalk, onWalk, onGreet, view, onView,
+export function Scene({ layout, selected, edit, still, walk, sit, visit, looks, dolls, picture, stopWalk, onWalk, onGreet, view, onView,
   bad, onSelect, onDraft, onCovered, onCommit, onSteps }: SceneProps) {
   const field = useRef<HTMLDivElement>(null);
+  const whole = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
+  const { x: x0, y: y0, side, areas, lines, frame, under } = useMemo(() => shell(layout.size), [layout.size]);
   const grip = useRef<Grip | null>(null);
   const fingers = useRef(new Map<number, Point>());
   const pinch = useRef<{ start: number; center: Point; view: Camera } | null>(null);
@@ -203,10 +245,10 @@ export function Scene({ layout, selected, edit, still, walk, sit, visit, looks, 
   useEffect(() => {
     if ((!walk && !sit) || view.scale <= 1 || fingers.current.size) return;
     const focus = walk?.position ?? { x: sit!.seat.hip.x, y: sit!.seat.hip.y + 63 };
-    const project = (coord: number, offset: number) => (coord - SIDE / 2) * view.scale + offset;
+    const project = (coord: number, offset: number) => (coord * SIDE / side - SIDE / 2) * view.scale + offset;
     const margin = (val: number, min: number, max: number) => Math.max(min, Math.min(max, val)) - val;
-    const dx = margin(project(focus.x, view.x), -475, 475);
-    const dy = margin(project(focus.y, view.y), 270 * view.scale - 617, 504);
+    const dx = margin(project(focus.x - x0, view.x), -475, 475);
+    const dy = margin(project(focus.y - y0, view.y), 270 * SIDE / side * view.scale - 617, 504);
     if (dx || dy) onView(camera(view.scale, view.x + dx, view.y + dy));
   }, [walk, sit]);
 
@@ -223,7 +265,7 @@ export function Scene({ layout, selected, edit, still, walk, sit, visit, looks, 
     const watch = new ResizeObserver(measure);
     watch.observe(el);
     return () => watch.disconnect();
-  }, [view.scale]);
+  }, [view.scale, layout.size]);
 
   // What stands in front of the selected piece turns see-through instead of
   // the piece jumping to the front, so its place in the room stays readable.
@@ -278,11 +320,11 @@ export function Scene({ layout, selected, edit, still, walk, sit, visit, looks, 
     if (!edit && !still && e.pointerType === 'mouse' && !e.buttons && !fingers.current.size) {
       setHover(action(pick({ x: e.clientX, y: e.clientY })));
     }
-    if (!fingers.current.has(e.pointerId) || !stage.current) return;
+    if (!fingers.current.has(e.pointerId) || !whole.current) return;
     const p = { x: e.clientX, y: e.clientY };
     fingers.current.set(e.pointerId, p);
-    const rect = stage.current.getBoundingClientRect();
-    const unit = SIDE / stage.current.offsetWidth;
+    const rect = whole.current.getBoundingClientRect();
+    const unit = SIDE / whole.current.offsetWidth;
     if (pinch.current && fingers.current.size === 2) {
       const [a,b] = [...fingers.current.values()];
       const mid = center(a,b), pinchStart = pinch.current;
@@ -306,7 +348,8 @@ export function Scene({ layout, selected, edit, still, walk, sit, visit, looks, 
       onView(camera(g.view.scale, g.view.x + dx, g.view.y + dy));
       return;
     }
-    const tx = g.origin.x + dx / g.view.scale, ty = g.origin.y + dy / g.view.scale;
+    // The same way on the glass is a longer one in a larger room.
+    const far = side / SIDE / g.view.scale, tx = g.origin.x + dx * far, ty = g.origin.y + dy * far;
     const { pose, ok } = move(layout, g.id, { x: tx, y: ty });
     const next = { id: g.id, ok, layout: { ...layout, [g.id]: pose } };
     show(next);
@@ -364,10 +407,10 @@ export function Scene({ layout, selected, edit, still, walk, sit, visit, looks, 
       : bad.includes(id) || bad.includes(active[id].parent!) ? false : undefined,
     'data-faded': faded.includes(id),
   });
-  const sprite = (id: Exclude<Id, 'girl'>) => art(id, active[id].turn, looks);
+  const { who } = active.look;
 
   function thing(id: Exclude<Id, 'girl'>): ReactNode {
-    const def = piece(id), p = active[id], pos = position(active, id), name = sprite(id);
+    const def = piece(id), p = active[id], pos = position(active, id), name = inRoom(id, p.turn, looks);
     if (still && !isLoaded(spriteSrc(name))) return null;
     const use = !edit && !still && action(id), occupied = sit && sit.seat.id === id;
     const reach = () => onWalk(occupied ? sit.seat.hip : pos, use as WalkAction);
@@ -375,7 +418,7 @@ export function Scene({ layout, selected, edit, still, walk, sit, visit, looks, 
       data-invite={!!use && !occupied && (walk?.target ? walk.target.id === id : hover === id)}
       {...(use ? {
         role: 'button', tabIndex: 0,
-        'aria-label': occupied ? places[use] + '에서 일어나기' : use === 'sofa' || use === 'stool' ? def.name + '에 앉기' : places[use] + ' 보기',
+        'aria-label': occupied ? places[use] + '에서 일어나기' : isSeat(use) ? def.name + '에 앉기' : places[use] + ' 보기',
         // Pointer taps are already handled by the stage with precise hit testing.
         onClick: (e: { detail: number }) => { if (e.detail === 0) reach(); },
         onKeyDown: (e: React.KeyboardEvent) => {
@@ -387,12 +430,12 @@ export function Scene({ layout, selected, edit, still, walk, sit, visit, looks, 
   function girl(): ReactNode {
     if (still) return null;
     if (seated) {
-      const sheet = drawn(seatSheet(seated)), calm = seated.phase === 'seated' && !wave;
+      const sheet = drawn(who, seatSheet(seated)), calm = seated.phase === 'seated' && !wave;
       return <div key="girl" className="mr-piece mr-person mr-seated" {...state('girl')}
         {...(seated.phase === 'seated' ? characterAction(greet) : { role: 'img', 'aria-label': piece('girl').name })}
         data-pose={seated.phase} data-seat={seated.seat.id} data-slot={seated.seat.slot} data-greeting={!!wave}
-        style={place(active[seated.seat.id], people[sheet].box)}>
-        <Person sheet={sheet} pose={wave ?? 'stand'} sharp={sharp} idle={calm}/>
+        style={place(active[seated.seat.id], sheetOf(who, sheet).box)}>
+        <Person who={who} sheet={sheet} pose={wave ?? 'stand'} sharp={sharp} idle={calm}/>
       </div>;
     }
     const at = position(active, 'girl');
@@ -407,12 +450,12 @@ export function Scene({ layout, selected, edit, still, walk, sit, visit, looks, 
       pose = stepPose(walk);
     } else if (visit) heading.current = facing(active, visit);
     else { heading.current = 's'; pose = wave ?? 'stand'; calm = !wave; }
-    const sheet = drawn(heading.current);
+    const sheet = drawn(who, heading.current);
     return <div key="girl" className="mr-piece mr-person" {...state('girl')}
       {...(edit ? editing('girl') : visit || sit ? { role: 'img', 'aria-label': piece('girl').name } : characterAction(greet))}
       data-pose={sit?.phase} data-walking={walk ? true : undefined} data-heading={heading.current} data-viewing={visit ?? undefined}
-      data-seat={sit?.seat.id} data-slot={sit?.seat.slot} data-greeting={!!wave} style={place(pos, people[sheet].box)}>
-      <Person sheet={sheet} pose={pose} sharp={sharp} idle={calm}/>
+      data-seat={sit?.seat.id} data-slot={sit?.seat.slot} data-greeting={!!wave} style={place(pos, sheetOf(who, sheet).box)}>
+      <Person who={who} sheet={sheet} pose={pose} sharp={sharp} idle={calm}/>
     </div>;
   }
 
@@ -426,7 +469,7 @@ export function Scene({ layout, selected, edit, still, walk, sit, visit, looks, 
     const { name, area } = shadow(id, active[id]);
     shades.push({ id, area: piece(id).kind === 'wall' ? 'room' : area, el: <Shade key={id} id={id} name={name} at={active[id]} faded={faded.includes(id)}/> });
   }
-  const rug = !active.rug.stored;
+  const floor = floorOf(active), walls = wallsOf(active), shown = (name: typeof floor) => !still || isLoaded(spriteSrc(name));
 
   return <div ref={field} className="mr-field" data-notouchfx="" onPointerDown={down} onPointerMove={drag}
     onPointerLeave={() => setHover(undefined)}
@@ -436,18 +479,19 @@ export function Scene({ layout, selected, edit, still, walk, sit, visit, looks, 
       onView(camera(view.scale - Math.sign(e.deltaY) * .1, view.x, view.y));
     }} data-edit={edit} data-pointing={!!hover} data-zoom={view.scale > 1}>
     <div className="mr-stand-area" data-still={still}>
-      <div ref={stage} data-room-stage="" className="mr-stage" style={{
+      <div ref={whole} className="mr-stage" style={{
         transform: `translate(${percent(view.x)},${percent(view.y)}) scale(${view.scale})`
-      }}>
-        <span className="mr-under" aria-hidden="true"/>
-        {(!still || isLoaded(spriteSrc('room'))) && <Sprite name="room" sharp={sharp} className="mr-room"
-          alt="크림색 벽과 나무 바닥이 있는 내 방" style={place({ x: 0, y: 0 }, boxOf('room'))}/>}
-        {rug && <><Shade id="rug" name={shadow('rug', active.rug).name} at={active.rug}/>{thing('rug')}</>}
+      }}><div ref={stage} data-room-stage="" data-size={active.size} className="mr-board" style={frame}>
+        <span className="mr-under" aria-hidden="true" style={under}/>
+        {shown(floor) && <Sprite name={floor} sharp={sharp} className="mr-room"
+          alt={`${wallpapers[active.look.paper]} 벽지와 ${floorings[active.look.floor]} 바닥이 있는 내 방`} style={place({ x: 0, y: 0 }, boxOf(floor))}/>}
+        {shown(walls) && <Sprite name={walls} sharp={sharp} className="mr-room" alt="" style={place({ x: 0, y: 0 }, boxOf(walls))}/>}
+        {rugs.map(id => !active[id].stored && [<Shade key={id + '-shade'} id={id} name={shadow(id as 'rug', active[id]).name} at={active[id]}/>, thing(id as 'rug')])}
         {edit && <svg className="mr-grid" viewBox={`0 0 ${SIDE} ${SIDE}`} aria-hidden="true">
           <path d={lines}/>
           {selected && !active[selected].stored && <Spot layout={active} id={selected} ok={draft ? draft.ok : !bad.includes(selected)}/>}
         </svg>}
-        {(Object.keys(areas) as ShadowArea[]).map(area => <div key={area} className="mr-shadows" style={{ clipPath: `polygon(${areas[area]})` }}>
+        {(Object.keys(areas) as ShadowArea[]).map(area => <div key={area} className="mr-shadows" style={{ clipPath: areas[area] }}>
           {shades.filter(row => row.area === area).map(row => row.el)}
         </div>)}
         {goal && <svg className="mr-waypoint" viewBox="0 0 96 58" aria-hidden="true" style={{ left: percent(goal.x), top: percent(goal.y) }}>
@@ -461,13 +505,14 @@ export function Scene({ layout, selected, edit, still, walk, sit, visit, looks, 
             parent && piece(id).kind === 'prop' && <Shade key={id + '-shade'} id={id} name={shadow(id, active[id]).name}
               at={position(active, id)} faded={faded.includes(id)}/>,
             thing(id),
+            id === 'shelf' && !still && <Dolls key="dolls" dolls={dolls} at={active.shelf} turn={active.shelf.turn} faded={faded.includes(id)}/>,
             id === 'drawing' && looks.framed && picture && <Paper key="paper" pose={active.drawing} picture={picture}/>,
             seated && seated.seat.id === id && [
               <Shade key="seat-shade" id="girl" name={`girl-${seatSheet(seated)}.shadow`} at={active[id]}/>, girl(),
             ],
           ];
         })}
-      </div>
+      </div></div>
     </div>
   </div>;
 }
@@ -478,7 +523,7 @@ function Shade({ id, name, at, faded }: { id: Id; name: string; at: Point; faded
     data-x={at.x} data-y={at.y} style={place(at, boxOf(name))}/> : null;
 }
 /** A shadow may still be on its way. It must not show as a broken picture. */
-function isKnown(name: string): name is Parameters<typeof boxOf>[0] { return !!boxOf(name as 'room'); }
+function isKnown(name: string): name is Parameters<typeof boxOf>[0] { return !!boxOf(name as 'rug-0'); }
 
 /** The plain picture first; the large one takes its place once it has arrived. */
 function Sprite({ name, sharp, alt, ...rest }: { name: Parameters<typeof boxOf>[0]; sharp: boolean; alt: string } & HTMLAttributes<HTMLImageElement>) {

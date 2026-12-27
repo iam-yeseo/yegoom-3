@@ -4,7 +4,7 @@ import type { VaultSummary } from './vault';
 import type { QuizSummary } from './quiz';
 import type { SnackSummary } from './snack';
 import type { ArtKey } from './characters';
-import type { KUJI_RULES, SPEETTO_RULES, SLOT_RULES } from './balance';
+import type { KUJI_RULES, RoomLevel, SPEETTO_RULES, SLOT_RULES } from './balance';
 import type { Board, Doll, AttemptResult } from './claw-physics';
 import type { PredictionRules } from './admin';
 import type { RankingPeriod, ScoreGame } from './ranking-periods';
@@ -611,6 +611,8 @@ export interface ClawState extends ClawSummary {
 }
 /** Only collected doll types are present. Keys use the machine's one-based numbering. */
 export interface ClawCollection { counts: Record<number, number> }
+/** 마이룸: `level` counts from 1 and is the last one paid for. The next is `levels[level]`. */
+export interface RoomState { level: number; levels: RoomLevel[] }
 export interface ClawPlayInput { requestId: string; version: number; x: number; stop?: number | null; forceStrong?: boolean }
 /** `quantity` is the number of plays in one of CLAW_RULES.packs. */
 export interface ClawCoinInput { requestId: string; quantity: number }

@@ -6,7 +6,8 @@ set -e
 cd "$(dirname "$0")"
 P=${1:-3}; shift || true
 mkdir -p raw/log
-{ if [ $# -gt 0 ]; then printf '%s\n' "$@"; else python jobs.py; fi; } | xargs -P "$P" -I{} sh -c '
-  log=raw/log/$(echo "{}" | tr ":/," "___").log
-  python app.py "{}" > "$log" 2>&1; grep -q "^OK" "$log" && echo "OK {}" || { echo "FAIL {} ($log)"; exit 1; }'
+{ if [ $# -gt 0 ]; then printf '%s\n' "$@"; else python jobs.py; fi; } | tr '\n' '\0' | xargs -0 -n 1 -P "$P" sh -c '
+  set -- $1
+  log=raw/log/$(echo "$1" | tr ":/," "___").log
+  python app.py "$@" > "$log" 2>&1; [ "$(grep -c "^OK" "$log")" = $# ] && echo "OK $1 ($#)" || { echo "FAIL $1 ($log)"; exit 1; }' sh
 [ $# -gt 0 ] || python export.py

@@ -1137,7 +1137,7 @@ export default function App() {
   else if (play === "catchmind") content = <Catchmind user={me} demo={demo} onBack={back} />;
   else if (play === "claw") content = <Claw user={me} demo={demo} onBack={() => pathOf(cameFrom() ?? "/") === ROOM_PATH ? go(ROOM_PATH) : back()} />;
   // The room fills the whole window, wider than the app's column.
-  else if (path === ROOM_PATH) content = createPortal(<MyRoom key={me.id} gold={me.gold} onBack={back} market={stockClient.market} onClaw={() => go("/play/claw")}
+  else if (path === ROOM_PATH) content = createPortal(<MyRoom key={me.id} gold={me.gold} onSpent={() => void refresh()} onBack={back} market={stockClient.market} onClaw={() => go("/play/claw")}
     collection={demo ? { kind: "preview", counts: adminDemo ? {} : previewClaw.counts } : { kind: "account", userId: me.id }} />, document.body);
   else if (play === "bungeo") content = <BungeoGame key={me.id} userId={me.id} nickname={me.displayName} preview={demo} onBack={back} />;
   else if (play === "freethrow") content = <FreeThrow key={me.id} user={me} demo={demo} onBack={back} transact={transactFreeThrow} onRevealed={() => void refresh()}

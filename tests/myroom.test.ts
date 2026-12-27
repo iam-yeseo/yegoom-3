@@ -1,12 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { art, boxOf, shadow, type SpriteName } from '../src/myroom/art';
+import { ROOM_RULES } from '../shared/balance';
+import { art, boxOf, inRoom, shadow, type SpriteName } from '../src/myroom/art';
+import { characters, floorings, wallpapers } from '../src/myroom/looks';
 import { people } from '../src/myroom/sprites';
 import { trapped } from '../src/myroom/navigation';
 import {
   footprint, ids, initial, loadRoom, misplaced, move, piece, point, position, putBack,
   restore, rotate, stacking, storageKey, storePiece, tile, turns,
 } from '../src/myroom/layout';
+
+/** Everything the room begins with. The rest waits in the cabinet. */
+const furnished = ids.filter(id => !initial[id].stored);
 
 describe('my room layout', () => {
   it('projects the floor axes and recovers fractional tile coordinates', () => {
@@ -15,7 +20,7 @@ describe('my room layout', () => {
     expect(tile(point(1.125, 6.75))).toEqual({ u: 1.125, v: 6.75 });
   });
 
-  it.each(ids)('turns %s in the furnished room and returns it to its original spot', id => {
+  it.each(furnished)('turns %s in the furnished room and returns it to its original spot', id => {
     let layout = initial;
     const count = turns(id);
     for (let i = 1; i <= count; i++) {
@@ -37,21 +42,35 @@ describe('my room layout', () => {
       expect(bytes.toString('latin1', 12, 16), name).toBe('VP8X');
       return [bytes.readUIntLE(24, 3) + 1, bytes.readUIntLE(27, 3) + 1];
     };
-    const names = new Set<string>(['room']);
+    const names = new Set<string>();
+    for (const { tiles } of ROOM_RULES.levels) {
+      for (const floor in floorings) names.add(`floor-${floor}-${tiles}`);
+      for (const paper in wallpapers) names.add(`walls-${paper}-${tiles}`);
+    }
     for (const id of ids) if (id !== 'girl') for (let turn = 0; turn < turns(id); turn++) {
-      for (const looks of [{}, { framed: true, emptyShelf: true }]) names.add(art(id, turn, looks));
+      for (const looks of [{}, { framed: true }]) names.add(art(id, turn, looks)).add(inRoom(id, turn, looks));
       expect(boxOf(shadow(id, { ...initial[id], x: 625, y: 900, turn }).name)).toBeDefined();
     }
     for (const name of names) {
       const [, , width, height] = boxOf(name as SpriteName);
       expect(size(name), name).toEqual([width, height]);
-      expect(size(name + '@2x'), name).toEqual([2 * width, 2 * height]);
+      const large = size(name + '@2x');
+      // The floor and walls of a larger room stop at the width of the smallest one, twice as sharp.
+      if (/^(floor|walls)-/.test(name)) {
+        expect(large[0], name).toBeGreaterThan(1.4 * width);
+        expect(large[0] / large[1], name).toBeCloseTo(width / height, 2);
+      } else expect(large, name).toEqual([2 * width, 2 * height]);
     }
-    for (const [name, { box, poses }] of Object.entries(people)) {
-      expect(size('girl-' + name), name).toEqual([box[2] * poses.length, box[3]]);
-      expect(poses, name).toEqual(expect.arrayContaining(['stand']));
+    expect(Object.keys(people)).toEqual(Object.keys(characters));
+    for (const [who, sheets] of Object.entries(people)) {
+      // Whoever it is can do everything the first one can.
+      expect(Object.entries(sheets).map(([name, { poses }]) => [name, poses])).toEqual(Object.entries(people.girl).map(([name, { poses }]) => [name, poses]));
+      for (const [name, { box, poses }] of Object.entries(sheets)) {
+        expect(size(`${who}-${name}`), who + name).toEqual([box[2] * poses.length, box[3]]);
+        expect(poses, who + name).toEqual(expect.arrayContaining(['stand']));
+      }
     }
-    for (const name of ['s', 'sofa00', 'stool00'] as const) expect(people[name].poses).toEqual(expect.arrayContaining(['wave', 'wave2', 'blink']));
+    for (const name of ['s', 'sofa00', 'stool00'] as const) expect(people.girl[name].poses).toEqual(expect.arrayContaining(['wave', 'wave2', 'blink']));
   });
 
   it('stands every piece on its own tile whichever way it is turned', () => {
@@ -98,7 +117,7 @@ describe('my room layout', () => {
     expect(layout.window.x).toBeGreaterThan(625);
     expect(layout.door.x).toBeLessThan(625);
     expect(layout.stocks.x).toBeLessThan(625);
-    for (const id of ids.filter(id => piece(id).kind === 'wall')) {
+    for (const id of furnished.filter(id => piece(id).kind === 'wall')) {
       expect(move(layout, id, layout[id]).ok).toBe(true);
     }
   });

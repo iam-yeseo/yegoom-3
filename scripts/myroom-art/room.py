@@ -21,20 +21,9 @@ class G:
     def box(s,c,h,r,m,seg=5): return s._(rounded_box(s.name,c,h,r,m,None,seg))
     def sdf(s,f,lo,hi,m,res=.02,sm=2): return s._(mesh(s.name,f,lo,hi,res,m,None,sm))
     def quad(s,pts,m): return s._(quad(s.name,pts,m))
-def gingham(name,a,b,c,k,ax=(0,1)):
-    m=bpy.data.materials.get(name)
-    if m: return m
-    m=mat(name,a,.7,sheen=.3); nt=m.node_tree; N,L=nt.nodes,nt.links; bs=N['Principled BSDF']
-    tc=N.new('ShaderNodeTexCoord'); sp=N.new('ShaderNodeSeparateXYZ'); L.new(tc.outputs['Object'],sp.inputs[0]); o=[]
-    for i in ax:
-        mu=N.new('ShaderNodeMath'); mu.operation='MULTIPLY'; mu.inputs[1].default_value=k; L.new(sp.outputs[i],mu.inputs[0])
-        fr=N.new('ShaderNodeMath'); fr.operation='FRACT'; L.new(mu.outputs[0],fr.inputs[0])
-        gt=N.new('ShaderNodeMath'); gt.operation='GREATER_THAN'; gt.inputs[1].default_value=.5; L.new(fr.outputs[0],gt.inputs[0]); o.append(gt)
-    ad=N.new('ShaderNodeMath'); ad.operation='ADD'; L.new(o[0].outputs[0],ad.inputs[0]); L.new(o[1].outputs[0],ad.inputs[1])
-    dv=N.new('ShaderNodeMath'); dv.operation='DIVIDE'; dv.inputs[1].default_value=2; L.new(ad.outputs[0],dv.inputs[0])
-    r=N.new('ShaderNodeValToRGB'); r.color_ramp.interpolation='CONSTANT'; e=r.color_ramp.elements
-    e[0].color=hexc(a); e[1].position=.75; e[1].color=hexc(c); x=e.new(.25); x.color=hexc(b)
-    L.new(dv.outputs[0],r.inputs[0]); L.new(r.outputs[0],bs.inputs['Base Color']); return m
+    def sdf_once(s,key,f,lo,hi,m,at,turn=0,res=.014):
+        """되풀이하는 무늬는 한 번만 깎고 자리만 옮긴다."""
+        o=s._(mesh(key,f,lo,hi,res,m,None,1,key=('once',key))); o.location=at; o.rotation_euler=(0,0,math.radians(-turn) if turn else 0); return o
 wood=lambda: mat('wood','#F1D3AB',.55,sheen=.05,coat=.08)
 woodD=lambda: mat('woodD','#DDB488',.55,sheen=.05,coat=.08)
 cream=lambda: mat('cream','#FFF3DE',.62)
@@ -45,35 +34,116 @@ gold=lambda: mat('gold','#FFD05A',.28,coat=.4)
 coral=lambda: mat('coral','#F68E7A',.5)
 lav=lambda: mat('lav','#C3B0F2',.5)
 
-def shell():
-    g=G('shell'); t=.20; w=mat('wall','#FFF6EA',.82,sheen=.05); low=mat('wallow','#FFE9DD',.8,sheen=.05)
-    base=mat('base','#FFFDF8',.6)
-    # floor slab, planks
-    g.box((4,4,-.27),(4.0+t,4.0+t,.17),.12,mat('slab','#EBCDA6',.6))
-    tones=['#F6E2C6','#F3DDBE','#F8E7CF','#F5E0C2']; n=16
-    for i in range(n):
-        a=8/n; j=(i*5)%4
-        brk=[0, 2.4+((i*37)%30)/10, 8] if i%2 else [0, 4.6+((i*23)%20)/10, 8]
-        for q in range(2):
-            y0,y1=brk[q],brk[q+1]
-            g.box((a*(i+.5),(y0+y1)/2,-.05),(a/2-.008,(y1-y0)/2-.008,.05),.018,mat('pl%d'%((j+q)%4),tones[(j+q)%4],.5,sheen=.02,coat=.12),3)
-    H=WALL
-    g.box((-t/2,(8-t)/2+.0,H/2-.05),(t/2,(8+t)/2,H/2+.05),.07,w)            # right wall (v=0)
-    g.box(((8)/2,-t/2,H/2-.05),((8)/2,t/2,H/2+.05),.07,w)            # left wall (u=0)
-    # quiet lower panel + rail + baseboard
-    g.box((.012,2.95,.76),(.022,2.95,.76),.01,low,2); g.box((4,.012,.76),(4,.022,.76),.01,low,2)
-    g.box((.03,2.95,1.55),(.045,2.95,.055),.04,base); g.box((4,.03,1.55),(4,.045,.055),.04,base)
-    g.box((.04,2.95,.16),(.055,2.95,.16),.04,base); g.box((4,.04,.16),(4,.055,.16),.04,base)
+FLOORS='wood check mint choco cloud lawn'.split()       # 바닥
+PAPERS='cream milk stripe sky star butter'.split()       # 벽지
+def shell(n=8,floor='wood',paper='cream',part=None):
+    """한 변이 n칸인 방. part='floor'·'walls'면 그쪽만 만든다. 구석(u=v=0)과 칸 크기는 크기가 달라도 그대로다."""
+    g=G('shell'); t=.20; H=WALL
+    if part!='walls': lay_floor(g,n,floor,t)
+    if part!='floor': hang_paper(g,n,paper,t,H)
     return g
-def sofa(at,turn=0):
-    g=G('sofa',at,turn); a=mat('sofa','#FBBDB2',.72,sheen=.45); b=mat('sofaL','#FFD0C6',.74,sheen=.45); f=woodD()
+def lay_floor(g,n,kind,t):
+    slab=dict(wood='#EBCDA6',check='#F6D9CF',mint='#CDEBDF',choco='#B07E5C',cloud='#D9CCF4',lawn='#B98B66')[kind]
+    g.box((n/2,n/2,-.27),(n/2+t,n/2+t,.17),.12,mat('slab',slab,.6))
+    if kind=='wood':
+        tones=['#F6E2C6','#F3DDBE','#F8E7CF','#F5E0C2']; a=.5
+        for i in range(n*2):
+            j=(i*5)%4; cut=[0]; y=2.4+((i*37)%30)/10 if i%2 else 4.6+((i*23)%20)/10
+            while y<n-1.2: cut.append(y); y+=3.1+((i*13)%16)/10
+            cut.append(n)
+            for q in range(len(cut)-1):
+                y0,y1=cut[q],cut[q+1]
+                g.box((a*(i+.5),(y0+y1)/2,-.05),(a/2-.008,(y1-y0)/2-.008,.05),.018,mat('pl%d'%((j+q)%4),tones[(j+q)%4],.5,sheen=.02,coat=.12),3)
+    elif kind in('check','mint','choco'):
+        two=dict(check=('#FFFAF1','#FCD3CB'),mint=('#D9F1E8','#BFE6D8'),choco=('#C99974','#BF8D68'))[kind]
+        for i in range(n):
+            for j in range(n):
+                m=mat('ft%d'%((i+j)%2),two[(i+j)%2],.42 if kind!='choco' else .38,sheen=.03,coat=.16)
+                g.box((i+.5,j+.5,-.05),(.488,.488,.05),.03 if kind!='choco' else .05,m,3)
+                if kind=='choco': g.box((i+.5,j+.5,-.002),(.36,.36,.012),.012,mat('fchoco','#D2A37F',.36,sheen=.03,coat=.2),3)
+                if kind=='mint' and (i+j)%2: g.sdf_once('fdot',lambda p: ell((0,0,0),(.13,.13,.02))(p),(-.2,-.2,-.05),(.2,.2,.05),mat('fmd','#FFFDF6',.6),(i+.5,j+.5,-.004))
+    elif kind=='cloud':
+        c=mat('carpet','#E9E0FB',.95,sheen=.6); bump(c,34,.18); g.box((n/2,n/2,-.05),(n/2-.01,n/2-.01,.055),.05,c)
+        e=mat('carpetE','#FFFDF8',.95,sheen=.6); bump(e,34,.18)
+        for x0,y0,x1,y1 in ((.42,.42,n-.42,.42),(.42,n-.42,n-.42,n-.42),(.42,.42,.42,n-.42),(n-.42,.42,n-.42,n-.42)): g.box(((x0+x1)/2,(y0+y1)/2,.003*(x0==x1)),((x1-x0)/2+.07,(y1-y0)/2+.07,.016),.016,e,3)
+        for i in range(n):
+            for j in range(n):
+                if (i*3+j*5)%7==2 and 0<i<n-1 and 0<j<n-1: g.sdf_once('fcl',lambda p: smin([ell((0,0,0),(.17,.17,.03)),ell((.16,-.16,0),(.12,.12,.026)),ell((-.15,.15,0),(.13,.13,.026))],.04)(p),(-.4,-.4,-.05),(.4,.4,.05),e,(i+.5,j+.5,.004))
+    else:
+        c=mat('grass','#BFE3A4',.95,sheen=.5); bump(c,26,.35); g.box((n/2,n/2,-.05),(n/2-.01,n/2-.01,.07),.06,c)
+        tuft=lambda p: smin([cap((x,-x,0),(x*2.1,-x*2.1,.10+.03*(x==0)),.022,.008) for x in (-.035,0,.035)],.02)(p)
+        flower=lambda p: smin([ell((.055*math.cos(k*1.257),.055*math.sin(k*1.257),0),(.040,.040,.018)) for k in range(5)],.01)(p); core=lambda p: sph((0,0,.012),.028)(p)
+        for i in range(n):
+            for j in range(n):
+                h=(i*7+j*11+i*j*3)%10; x,y=i+.2+(h%4)*.2,j+.25+(h*3%5)*.13
+                if h%2: g.sdf_once('tuft',tuft,(-.15,-.15,-.03),(.15,.15,.2),mat('blade','#8FCB86',.8,sheen=.3),(x,y,.015))
+                if h in(2,6): g.sdf_once('fl',flower,(-.15,-.15,-.03),(.15,.15,.05),mat('petalw','#FFFDF6',.7),(x,y,.035)); g.sdf_once('flc',core,(-.05,-.05,-.03),(.05,.05,.06),mat('petalc','#FFD25E',.6),(x,y,.04))
+def bump(m,scale,strength):
+    nt=m.node_tree
+    if nt.nodes.get('bump'): return
+    N,L=nt.nodes,nt.links; tc=N.new('ShaderNodeTexCoord'); no=N.new('ShaderNodeTexNoise'); no.inputs['Scale'].default_value=scale; no.inputs['Detail'].default_value=2
+    b=N.new('ShaderNodeBump'); b.name='bump'; b.inputs['Strength'].default_value=strength; b.inputs['Distance'].default_value=.05
+    L.new(tc.outputs['Object'],no.inputs['Vector']); L.new(no.outputs[0],b.inputs['Height']); L.new(b.outputs[0],N['Principled BSDF'].inputs['Normal'])
+def hang_paper(g,n,kind,t,H):
+    C=dict(cream=('#FFF6EA','#FFE9DD'),milk=('#FFEDE8','#FFFDF6'),stripe=('#EAF7F0','#FFF9EC'),sky=('#D6ECFA','#F3FAFE'),star=('#E3D9FA','#F5EFFF'),butter=('#FFF1C2','#FFFBEA'))[kind]
+    w=mat('wall',C[0],.82,sheen=.05); low=mat('wallow',C[1],.8,sheen=.05) if kind!='milk' else gingham('wallow','#FFFDF6','#FFDDD6','#FBC3BA',2.5,(0,2))
+    low2=low if kind!='milk' else gingham('wallow2','#FFFDF6','#FFDDD6','#FBC3BA',2.5,(1,2))
+    base=mat('base','#FFFDF8',.6); ev=lambda k: [(i+.5)*k for i in range(int(n/k))]
+    g.box((-t/2,n/2,H/2-.05),(t/2,(n+t)/2,H/2+.05),.07,w); g.box((n/2,-t/2,H/2-.05),(n/2,t/2,H/2+.05),.07,w)       # 오른쪽(v=0), 왼쪽(u=0)
+    L=n/2
+    # 문이 서는 자리와 상관없이 벽 끝까지 두른다
+    rail=1.55; g.box((.012,L,.76),(.022,L-.01,.76),.01,low2,2); g.box((L,.012,.76),(L-.01,.022,.76),.01,low,2)
+    for z,d,h in ((rail,.03,.055),(.16,.04,.16)): g.box((d,L,z),(d+.015,L-.01,h),.04,base); g.box((L,d,z),(L-.01,d+.015,h),.04,base)
+    def both(name,f,lo,hi,mt,along,z,res=.014):          # 같은 무늬를 두 벽에. 무늬는 x-z 평면에 그린다
+        g.sdf_once(name,f,lo,hi,mt,(along,.004,z),0,res); g.sdf_once(name,f,lo,hi,mt,(.004,along,z),90,res)
+    if kind=='stripe':
+        s=mat('pstripe','#CDEBDF',.8,sheen=.05)
+        for a in ev(.8): g.box((a,.004,(H+rail)/2),(.17,.010,(H-rail)/2-.02),.008,s,2); g.box((.004,a,(H+rail)/2),(.010,.17,(H-rail)/2-.02),.008,s,2)
+        for a in ev(.8): g.box((a,.036,.86),(.30,.012,.46),.012,mat('pan','#FFFDF6',.7),2); g.box((.036,a,.86),(.012,.30,.46),.012,mat('pan','#FFFDF6',.7),2)
+    elif kind=='sky':
+        c=mat('pcloud','#FFFFFF',.85,sheen=.3); f=smin([ell((0,0,0),(.34,.05,.17)),ell((-.20,0,.02),(.20,.05,.13)),ell((.20,0,.0),(.22,.05,.13)),ell((.03,0,.12),(.20,.05,.15))],.05); q=smin([ell((0,0,0),(.20,.04,.09)),ell((.03,0,.06),(.11,.04,.09))],.04)
+        for i,a in enumerate(ev(1.6)): both('pc',f,(-.5,-.06,-.25),(.5,.07,.35),c,a,2.55+[0,1.15,.35,1.5,.7][i%5]); both('pq',q,(-.3,-.06,-.15),(.3,.07,.2),c,min(a+.75,n-.4),4.35-[0,1.3,.5,1.7,.9][i%5])
+        for a in ev(.8): both('pr',cap((0,0,-.0),(0,0,.0001),.075),(-.1,-.06,-.1),(.1,.09,.1),mat('pdrop','#BFE0F5',.6),a,.86)
+    elif kind=='star':
+        from girl import star
+        A_=star((0,0,0),.12,.0); y=mat('pstar','#FFE08A',.5,coat=.1); wt=mat('pstw','#FFFDF6',.6); d=ell((0,0,0),(.045,.03,.045))
+        for i,a in enumerate(ev(.8)):
+            for k in range(3): both('ps',A_,(-.2,-.05,-.2),(.2,.05,.2),y if (i+k)%3 else wt,a,2.15+k*1.15+(.55 if i%2 else 0),.012) if 2.15+k*1.15+(.55 if i%2 else 0)<H-.3 else None; both('pd',d,(-.06,-.04,-.06),(.06,.04,.06),wt,a+.0,2.72+k*1.15-(.55 if i%2 else 0),.010) if k<2 or i%2 else None
+        for a in ev(.8): g.box((a,.036,.86),(.30,.012,.46),.012,mat('pan','#FFFDFF',.7),2); g.box((.036,a,.86),(.012,.30,.46),.012,mat('pan','#FFFDFF',.7),2)
+    elif kind=='butter':
+        fl=smin([ell((.105*math.cos(k*1.2566+.3),0,.105*math.sin(k*1.2566+.3)),(.078,.022,.078)) for k in range(5)],.015); co=ell((0,.012,0),(.058,.026,.058))
+        for i,a in enumerate(ev(.8)):
+            for k in range(4):
+                z=2.05+k*.85+(.42 if i%2 else 0)
+                if z<H-.25: both('pf',fl,(-.25,-.03,-.25),(.25,.04,.25),mat('pflw','#FFFDF6',.65),a,z,.011); both('po',co,(-.07,-.03,-.07),(.07,.06,.07),mat('pflc','#F9A797',.6),a,z,.010)
+        for a in ev(.4): g.box((a,.030,.86),(.012,.012,.62),.01,mat('pbead','#FFE9A8',.7),2); g.box((.030,a,.86),(.012,.012,.62),.01,mat('pbead','#FFE9A8',.7),2)
+    elif kind=='milk':
+        ht=mat('pheart','#FFFDF8',.6)
+        def h(p):
+            q=p/.155; x,z=np.abs(q[:,0]),q[:,2]; return smin([ell((.42,0,.25),(.62,.32,.62)),cap((.30,0,0),(0,0,-.78),.42,.12)],.1)(np.stack([x,q[:,1],z],-1))*.155
+        for i,a in enumerate(ev(1.0)):
+            for k in range(3):
+                z=2.25+k*1.05+(.52 if i%2 else 0)
+                if z<H-.3: both('ph',h,(-.26,-.07,-.26),(.26,.07,.26),ht,a,z,.011)
+def sofa(at,turn=0,look='milk'):
+    """look='pudding'은 모양이 같은 푸딩 소파: 앉은 사람 그림을 함께 쓴다."""
+    pud=look=='pudding'; g=G('sofa',at,turn); a=mat('sofa','#FFDD8C' if pud else '#FBBDB2',.62 if pud else .72,sheen=.45); b=mat('sofaL','#FFF1CC' if pud else '#FFD0C6',.74,sheen=.45); f=woodD()
     g.sdf(smin([rbox((0,-.02,.36),(1.16,.60,.20),.12)],.05),(-1.3,-.8,.1),(1.3,.8,.8),a)
-    g.sdf(smin([smin([rbox((x,-.44,.84),(.41,.22,.40),.20),ell((x,-.44,1.13),(.40,.22,.30))],.12) for x in (-.74,0,.74)],.07),(-1.35,-.8,.3),(1.35,0,1.6),a)
+    back=smin([smin([rbox((x,-.44,.84),(.41,.22,.40),.20),ell((x,-.44,1.13),(.40,.22,.30))],.12) for x in (-.74,0,.74)],.07); lo,hi=(-1.35,-.8,.3),(1.35,0,1.6)
+    if pud:
+        line=lambda p: 1.13-.15*np.maximum(0,np.sin(p[:,0]*8.6+.9))-.07*np.sin(p[:,0]*4.1)-p[:,2]
+        g.sdf(back,lo,hi,a); g.sdf(inter(grow(back,.016),lambda p: line(p)*.8),lo,hi,mat('caramel','#B9723F',.28,sheen=.05,coat=.5),.016)
+    else: g.sdf(back,lo,hi,a)
     g.sdf(smin([rbox((x,.14,.60),(.475,.50,.135),.115) for x in (-.49,.49)],0),(-1.1,-.5,.3),(1.1,.8,.9),b)
     for s in (1,-1):
         g.sdf(smin([cap((s*1.08,-.42,.78),(s*1.08,.50,.74),.19),rbox((s*1.08,.03,.46),(.17,.60,.30),.12)],.10),(s*1.08-.35,-.8,.05),(s*1.08+.35,.85,1.15),a)
     for x in (-1,1):
         for y in (-.5,.5): g.sdf(cap((x*.98,y,.04),(x*.98,y,.2),.06,.075),(x*.98-.15,y-.15,-.05),(x*.98+.15,y+.15,.35),f)
+    if pud:                     # 체리와 휘핑크림 쿠션
+        g.sdf(sph((.22,-.10,.93),.215),(-.1,-.4,.65),(.55,.2,1.25),mat('cherry','#EE6A62',.35,coat=.45),.014)
+        g.sdf(chain([(.22,-.12,1.10),(.26,-.14,1.24),(.36,-.16,1.34)],[.022,.018,.020],0),(.1,-.3,1.0),(.5,0,1.45),mat('stem','#7DBB8A',.5),.010,1)
+        g.sdf(smin([ell((-.62,-.10,.84),(.27,.20,.13)),ell((-.62,-.11,.98),(.20,.16,.11)),ell((-.62,-.12,1.10),(.11,.10,.10))],.04),(-1.0,-.4,.6),(-.25,.2,1.3),white(),.014)
+        return g
     # flower pillow + small lavender pillow, leaning on the back
     M=Matrix.Translation((.20,-.14,.98))@Matrix.Rotation(math.radians(20),4,'X')
     pet=[ell((.20*math.cos(k*math.pi/3),0,.20*math.sin(k*math.pi/3)),(.165,.085,.165)) for k in range(6)]
@@ -81,6 +151,12 @@ def sofa(at,turn=0):
     M=Matrix.Translation((-.62,-.10,.96))@Matrix.Rotation(math.radians(20),4,'X')@Matrix.Rotation(math.radians(12),4,'Y')
     o=g.sdf(rbox((0,0,0),(.27,.115,.24),.10),(-.4,-.25,-.4),(.4,.25,.4),gingham('gmint','#FFFDF6','#D3EFE4','#A5DFCB',6.5,(0,2)),.014); o.matrix_local=M
     return g
+def doll_spots(turn):
+    """진열장 인형 여섯 자리(위 칸 셋, 아래 칸 셋). 그림판은 늘 보는 사람을 향한다."""
+    f=Vector((1,1,1)).normalized(); r=Vector((-1,1,0)).normalized(); up=f.cross(r).normalized(); R=Matrix.Rotation(-math.radians(turn),3,'Z'); h=.74; out=[]
+    for i in range(6):
+        p=Vector(((1-(i%3))*.66,.36,2.08 if i<3 else 1.06))+(R@f)*.05-(R@up)*.03; rr,uu=R@r,R@up; out.append([p-rr*h/2,p+rr*h/2,p+rr*h/2+uu*h,p-rr*h/2+uu*h])
+    return out
 def shelf(at,turn=0,dolls=True):
     g=G('shelf',at,turn); w=wood(); d=woodD(); c=cream(); X,Y,H=1.21,.46,3.24
     for s in (1,-1): g.box((s*(X-.07),0,H/2),(.07,Y,H/2),.04,w)
@@ -91,14 +167,8 @@ def shelf(at,turn=0,dolls=True):
         g.box((s*.55,Y-.05,.56),(.515,.07,.36),.06,mat('drawer','#FFE3BC',.55)); g.sdf(sph((s*.55,Y+.06,.60),.062),(s*.55-.1,Y-.05,.5),(s*.55+.1,Y+.2,.7),coral(),.012)
         for y in (-.32,.32): g.sdf(cap((s*1.05,y,-.0),(s*1.05,y,.08),.07),(s*1.05-.12,y-.12,-.08),(s*1.05+.12,y+.12,.2),d)
     if dolls:
-        ids=[1,5,9,3,12,7]; f=Vector((1,1,1)).normalized(); r=Vector((-1,1,0)).normalized(); up=f.cross(r).normalized()
-        R=Matrix.Rotation(-math.radians(turn),3,'Z')
-        for i,k in enumerate(ids):
-            row=i//3; x=(1-(i%3))*.66-.10; z=(2.08 if row==0 else 1.06)
-            h=.74; wd=h; c0=Vector((x,.20,z));
-            m=image_mat('doll%d'%k,REPO+'claw/dolls/doll-%d.webp'%k,.7,True,emit=.22)
-            rr,uu=R@r,R@up; p=c0+(R@f)*.05-uu*.03
-            o=g.quad([p-rr*wd/2,p+rr*wd/2,p+rr*wd/2+uu*h,p-rr*wd/2+uu*h],m)
+        for i,pts in enumerate(doll_spots(turn)):
+            k=[1,5,9,3,12,7][i]; g.quad(pts,image_mat('doll%d'%k,REPO+'claw/dolls/doll-%d.webp'%k,.7,True,emit=.22))
     return g
 def desk(at,turn=0):
     g=G('desk',at,turn); a=mint(); l=mintL(); X,Y,H=.60,1.36,1.43

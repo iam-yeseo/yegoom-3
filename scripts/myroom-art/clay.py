@@ -75,13 +75,18 @@ def xf(f, M):
     return lambda p: f(p @ I[:3, :3].T + I[:3, 3])
 def grow(f, d): return lambda p: f(p) - d
 
-def mesh(name, f, lo, hi, res, mat, col=None, smooth=2):
+_cut = {}
+def mesh(name, f, lo, hi, res, mat, col=None, smooth=2, key=None):
+    """key를 주면 같은 모양을 한 실행 안에서 다시 깎지 않는다."""
     lo, hi = A(lo, float), A(hi, float)
-    n = np.maximum(((hi - lo) / res).astype(int) + 1, 4)
-    ax = [lo[i] + np.arange(n[i]) * res for i in range(3)]
-    G = np.stack(np.meshgrid(*ax, indexing='ij'), -1).reshape(-1, 3)
-    d = np.concatenate([f(c) for c in np.array_split(G, max(1, len(G) // 400000))]).reshape(n)
-    v, t, _, _ = measure.marching_cubes(d, 0, spacing=(res,) * 3)
+    if key is None or key not in _cut:
+        n = np.maximum(((hi - lo) / res).astype(int) + 1, 4)
+        ax = [lo[i] + np.arange(n[i]) * res for i in range(3)]
+        G = np.stack(np.meshgrid(*ax, indexing='ij'), -1).reshape(-1, 3)
+        d = np.concatenate([f(c) for c in np.array_split(G, max(1, len(G) // 400000))]).reshape(n)
+        v, t, _, _ = measure.marching_cubes(d, 0, spacing=(res,) * 3)
+        if key is not None: _cut[key] = v, t
+    else: v, t = _cut[key]
     me = bpy.data.meshes.new(name)
     me.from_pydata((v + lo).tolist(), [], t[:, ::-1].tolist()); me.update()
     me.shade_smooth()
@@ -137,6 +142,21 @@ def image_mat(name, path, rough=.6, alpha=False, emit=0.0):
     if emit:
         nt.links.new(t.outputs['Color'], b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = emit
     return m
+
+def gingham(name,a,b,c,k,ax=(0,1)):
+    m=bpy.data.materials.get(name)
+    if m: return m
+    m=mat(name,a,.7,sheen=.3); nt=m.node_tree; N,L=nt.nodes,nt.links; bs=N['Principled BSDF']
+    tc=N.new('ShaderNodeTexCoord'); sp=N.new('ShaderNodeSeparateXYZ'); L.new(tc.outputs['Object'],sp.inputs[0]); o=[]
+    for i in ax:
+        mu=N.new('ShaderNodeMath'); mu.operation='MULTIPLY'; mu.inputs[1].default_value=k; L.new(sp.outputs[i],mu.inputs[0])
+        fr=N.new('ShaderNodeMath'); fr.operation='FRACT'; L.new(mu.outputs[0],fr.inputs[0])
+        gt=N.new('ShaderNodeMath'); gt.operation='GREATER_THAN'; gt.inputs[1].default_value=.5; L.new(fr.outputs[0],gt.inputs[0]); o.append(gt)
+    ad=N.new('ShaderNodeMath'); ad.operation='ADD'; L.new(o[0].outputs[0],ad.inputs[0]); L.new(o[1].outputs[0],ad.inputs[1])
+    dv=N.new('ShaderNodeMath'); dv.operation='DIVIDE'; dv.inputs[1].default_value=2; L.new(ad.outputs[0],dv.inputs[0])
+    r=N.new('ShaderNodeValToRGB'); r.color_ramp.interpolation='CONSTANT'; e=r.color_ramp.elements
+    e[0].color=hexc(a); e[1].position=.75; e[1].color=hexc(c); x=e.new(.25); x.color=hexc(b)
+    L.new(dv.outputs[0],r.inputs[0]); L.new(r.outputs[0],bs.inputs['Base Color']); return m
 
 # ---------- plain blender primitives ----------
 def rounded_box(name, c, h, r, m, col=None, seg=5):

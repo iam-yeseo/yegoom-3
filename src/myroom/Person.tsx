@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import { isLoaded, load, spriteSrc, type SheetName } from './art';
-import { people } from './sprites';
-import { slope, type Point } from './layout';
+import { isLoaded, load, sheetOf, spriteSrc, type SheetName, type Who } from './art';
+import { isRound, slope, type Point } from './layout';
 import type { SitFrame, WalkFrame } from './useWalk';
 
 export type Heading = 'e' | 'se' | 's' | 'sw' | 'w' | 'nw' | 'n' | 'ne';
@@ -17,16 +16,16 @@ export function headingOf(direction: Point, previous: Heading): Heading {
 
 const steps = ['walk1', 'pass', 'walk2', 'pass2'];
 /** Floor pixels from one footfall to the next picture of the walk. */
-const STEP = 34;
+const STEP = 42;
 export const stepPose = (frame: WalkFrame) => steps[Math.floor(frame.travel / STEP) % steps.length]!;
 
 /** Which way someone sitting there faces: toward the open side of the seat. */
 export function seatHeading({ seat }: SitFrame): Heading {
-  if (seat.id === 'stool') return 's';
+  if (isRound(seat.id)) return 's';
   return seat.back ? seat.flip ? 'nw' : 'ne' : seat.flip ? 'sw' : 'se';
 }
 export function seatSheet({ seat }: SitFrame): SheetName {
-  if (seat.id === 'stool') return 'stool00';
+  if (isRound(seat.id)) return 'stool00';
   const turn = seat.back ? seat.flip ? 2 : 3 : seat.flip ? 1 : 0;
   return `sofa${turn}${seat.slot}` as SheetName;
 }
@@ -45,14 +44,14 @@ export function useWave(greeting: number, still: boolean) {
 }
 
 /** Directions arrive in the background after the room. Until then she is drawn from the front. */
-export const drawn = (sheet: SheetName): SheetName => isLoaded(spriteSrc('girl-' + sheet)) ? sheet : 's';
+export const drawn = (who: Who, sheet: SheetName): SheetName => isLoaded(spriteSrc(`${who}-${sheet}`)) ? sheet : 's';
 
 /** One cell of a strip that holds every pose in the same direction, so that a
  * change of pose never waits for another file. */
-export function Person({ sheet, pose, sharp, idle }: { sheet: SheetName; pose: string; sharp: boolean; idle: boolean }) {
-  const { poses } = people[sheet] as { poses: readonly string[] };
+export function Person({ who, sheet, pose, sharp, idle }: { who: Who; sheet: SheetName; pose: string; sharp: boolean; idle: boolean }) {
+  const { poses } = sheetOf(who, sheet), name = `${who}-${sheet}`;
   const at = Math.max(0, poses.indexOf(pose)), blink = poses.indexOf('blink');
-  const large = spriteSrc('girl-' + sheet, true);
+  const large = spriteSrc(name, true);
   const [, arrived] = useState(0);
   useEffect(() => {
     if (!sharp || isLoaded(large)) return;
@@ -60,7 +59,7 @@ export function Person({ sheet, pose, sharp, idle }: { sheet: SheetName; pose: s
     load(large).then(() => { if (live) arrived(n => n + 1); }, () => { /* The plain picture stays. */ });
     return () => { live = false; };
   }, [sharp, large]);
-  const src = sharp && isLoaded(large) ? large : spriteSrc('girl-' + sheet);
+  const src = sharp && isLoaded(large) ? large : spriteSrc(name);
   const cell = (index: number) => ({ width: `${100 * poses.length}%`, transform: `translateX(${-100 * index / poses.length}%)` });
   return <span className="mr-cell" data-breathing={idle}>
     <img src={src} alt="" draggable={false} decoding="sync" data-cells={poses.length} data-cell={at} style={cell(at)}/>
