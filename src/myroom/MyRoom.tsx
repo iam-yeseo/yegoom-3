@@ -205,7 +205,8 @@ function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, market, ro
   function look() {
     if (newer(roomKey)) setStale(true);
     if (newer(dollKey)) followSmall();
-    else frame.follow();
+    else if (!frame.follow()) return;
+    leaveToOther();
   }
   /** The dolls and the drawing as they are kept now. */
   function followSmall() {
@@ -219,6 +220,10 @@ function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, market, ro
   // room from before accounts kept one are sent by themselves, once nothing is going on here.
   const alive = useRef(true), tried = useRef<string | null>(null);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  /** What another window has changed is that window's to send. Seen between the room and the note
+   * that the account has it, it would go out from here once more. Should the other one never send
+   * it, it goes with the next change here, or when the app is next looked at. */
+  function leaveToOther() { tried.current = unsent(roomKey); }
   /** What the account has now. It comes in like what another window has kept. */
   function meet(saved: SavedRoom | null): boolean {
     // While decorating nothing changes underneath. Saving will find the other room.
@@ -417,6 +422,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, market, ro
           walk.settle(room.current);
           seen.current[roomKey] = text;
           setStale(false);
+          leaveToOther();
         });
         // The other window has widened the room. How far, and what gold is left, the server knows.
         if (size && size < next.size) void check();

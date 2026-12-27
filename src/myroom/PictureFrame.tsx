@@ -52,13 +52,14 @@ export function useFrame(roomKey: string, gallery: Gallery | undefined, demo: bo
     // A player's choice goes to the account as well. The preview has only this browser.
     return !demo || (kept && !(temporary && next?.id.startsWith('sketch-')));
   }
-  /** Another drawing was chosen in another window or on another device. */
-  function follow() {
+  /** Whether another drawing was chosen, in another window or on another device. Then it hangs here too. */
+  function follow(): boolean {
     const id = read(key);
-    if (demo || id === savedId) return;
+    if (demo || id === savedId) return false;
     setSavedId(id);
     setPicture(null);
     setGone(false);
+    return true;
   }
 
   // Only the preview offers a local sketchbook. These drawings never enter

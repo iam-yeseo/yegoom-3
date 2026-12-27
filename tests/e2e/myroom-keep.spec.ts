@@ -148,6 +148,32 @@ test('a signed-in trial follows both larger and smaller layouts without a purcha
   expect(calls).toEqual(Array(2).fill('/api/myroom/save'));
 });
 
+test('what another window has changed is only sent from here when that window never did', async ({ page, baseURL, context }) => {
+  await enter(page, baseURL!, '192.0.2.194');
+  await page.route('**/api/claw/collection*', route => route.fulfill({ json: { counts: { 5: 1 } } }));
+  await page.goto('/#/myroom');
+  await ready(page);
+  const saves: string[] = [];
+  page.on('request', req => { if (new URL(req.url()).pathname === '/api/myroom/save') saves.push(req.postData()!); });
+  // The other window writes the parts of a room one after the other, and what the account has last.
+  // Here it stops halfway, which is what this window sees when it looks in between.
+  const other = await context.newPage();
+  await other.goto('/#/');
+  const write = (key: string, text: string) => other.evaluate(([name, value]) => localStorage.setItem(name!, value!), [key, text]);
+  await write(OWN, JSON.stringify({ ...initial, size: 12 }));
+  await expect(stage(page)).toHaveAttribute('data-size', '12');
+  const dolls = [null, 5, null, null, null, null];
+  await write(OWN + ':dolls', JSON.stringify({ dolls, chosen: true }));
+  await expect(page.locator('[data-shelf-doll="5"]')).toHaveCount(1);
+  const asked = page.waitForRequest(req => req.url().includes('drawing-1'));
+  await write(OWN + ':frame', 'drawing-1');
+  await asked;
+  // That window was closed before it could send anything. Nothing of it is lost.
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(async () => (await savedRoom(page, baseURL!))?.room).toMatchObject({ layout: { size: 12 }, dolls: { dolls }, frame: 'drawing-1' });
+  expect(saves.map(text => JSON.parse(text).room.frame)).toEqual(['drawing-1']);
+});
+
 test('two windows that are both decorating: the later one is asked before it writes over the other', async ({ page, context }) => {
   await preview(page);
   const other = await context.newPage();
