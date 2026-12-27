@@ -18,6 +18,9 @@ test.beforeEach(async ({ page }) => {
     await expect(image).toBeVisible();
     await image.evaluate(img => (img as HTMLImageElement).decode());
   }
+  // Closing the lab notice slides the whole room into its editing position.
+  // Measure furniture only after that transition, without waiting on the avatar.
+  await page.locator('.mr-stand-area').evaluate(node => Promise.all(node.getAnimations().map(a => a.finished)));
   const room = await box(stage);
   expect(Math.abs(room.width - room.height)).toBeLessThan(1);
 });
