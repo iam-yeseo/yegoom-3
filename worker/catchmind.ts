@@ -152,19 +152,36 @@ async function board(db: D1Database): Promise<{ turn: TurnRow; round: (RoundRow 
   }
   return { turn: { drawer_id: row?.next_drawer_id ?? null, round_id: row?.current_round_id ?? null, version: row?.version ?? 0 }, round: row?.id ? row : null };
 }
-export async function readCatchmindGallery(db: D1Database, before = Number.MAX_SAFE_INTEGER, limit: number = CATCHMIND_RULES.galleryPageSize): Promise<CatchmindGalleryResponse> {
+export async function readCatchmindGallery(db: D1Database, before = Number.MAX_SAFE_INTEGER, limit: number = CATCHMIND_RULES.galleryPageSize,
+  mine?: { drawerId: string; roundId: string | null }): Promise<CatchmindGalleryResponse> {
   // Seek pagination uses (status, number). Never select image or private prompt
   // history: thumbnails and the modal use the existing immutable image route.
+  const filters = ["status = 'ended'", 'number < ?'];
+  const values: (string | number)[] = [before];
+  if (mine) {
+    filters.push("drawer_id = ?", "image <> ''");
+    values.push(mine.drawerId);
+    if (mine.roundId !== null) {
+      filters.push('id = ?');
+      values.push(mine.roundId);
+    }
+  }
   const { results } = await db.prepare(`SELECT id, number, drawer_id, word, winner_id, end_reason, ended_at
-    FROM catchmind_rounds WHERE status = 'ended' AND number < ? ORDER BY number DESC LIMIT ?`)
-    .bind(before, limit + 1).all<Pick<RoundRow, 'id' | 'number' | 'drawer_id' | 'word' | 'winner_id' | 'end_reason' | 'ended_at'>>();
+    FROM catchmind_rounds WHERE ${filters.join(' AND ')} ORDER BY number DESC LIMIT ?`)
+    .bind(...values, limit + 1).all<Pick<RoundRow, 'id' | 'number' | 'drawer_id' | 'word' | 'winner_id' | 'end_reason' | 'ended_at'>>();
   const page = results.slice(0, limit);
   const people = await players(db, page.flatMap(row => [row.drawer_id, row.winner_id]));
+  // The frame in 마이룸 says how many there are before all of them are shown.
+  const total = !mine || mine.roundId !== null || before !== Number.MAX_SAFE_INTEGER ? undefined
+    : results.length <= limit ? results.length
+    : (await db.prepare("SELECT COUNT(*) AS total FROM catchmind_rounds WHERE status = 'ended' AND drawer_id = ? AND image <> ''")
+      .bind(mine.drawerId).first<{ total: number }>())!.total;
   return {
     rounds: page.map(row => ({ id: row.id, number: row.number, drawer: people.get(row.drawer_id)!, answer: row.word,
       winner: row.winner_id ? people.get(row.winner_id)! : null, endReason: row.end_reason!, endedAt: row.ended_at!,
       image: `/api/catchmind/rounds/${encodeURIComponent(row.id)}/image` })),
     nextBefore: results.length > limit ? page[page.length - 1]!.number : null,
+    ...(total === undefined ? {} : { total }),
   };
 }
 export async function readCatchmindImage(db: D1Database, user: Actor, roundId: string): Promise<Response> {

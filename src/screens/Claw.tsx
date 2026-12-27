@@ -42,7 +42,7 @@ const PrimaryButton = memo(function PrimaryButton({ mode, label, disabled, pendi
     aria-label={label} disabled={disabled} onClick={onActivate} data-notouchfx data-nopress><span ref={text}>{words(rest(now()))}</span></button>;
 });
 
-function resultCopy(result: ClawResult, admin: boolean) {
+function resultCopy(result: ClawResult, admin: boolean, demo: boolean) {
   const won = result.prizes;
   const cleared = result.cleared ?? Boolean(result.clearBonus);
   const dropped = result.reason === "lift-drop" || result.reason === "travel-drop";
@@ -55,6 +55,7 @@ function resultCopy(result: ClawResult, admin: boolean) {
       : result.reason === "lift-drop" ? "들어 올리다 미끄러졌어요" : result.reason === "travel-drop" ? (close ? "아깝다, 배출구 바로 앞!" : "옮기다가 떨어졌어요") : chute ? "여기는 배출구 위예요!" : "조금만 더 가까이!",
     description: admin ? cleared ? "모든 인형을 뽑았어요! 새 기계를 준비했어요. 운영자 테스트는 보상 없이 진행해요."
       : "운영자 테스트는 점수·골드 보상이 없고 랭킹과 내역에도 반영되지 않아요."
+      : demo && won.length ? "마이룸 인형 전시대에서 뽑은 인형을 확인해 보세요."
       : cleared ? `마지막 인형에 클리어 보너스 ${CLAW_RULES.clearScore}점과 ${CLAW_RULES.clearGold}G까지! 새 친구들을 채워둘게요.`
       : won.length > 1 ? "옮기던 인형과 걸쳐 있던 인형이 함께 굴러 들어갔어요. 모두 점수로 기록했어요."
       : won.length ? "귀여운 친구를 무사히 데려왔어요. 랭킹에도 점수를 기록했어요."
@@ -68,7 +69,7 @@ function ResultDialog({ result, message, user, demo, onClose }: { result: ClawRe
   const dialog = useRef<HTMLDialogElement>(null);
   const particles = useRef<HTMLDivElement>(null);
   const admin = user.role === "admin";
-  const copy = resultCopy(result, admin);
+  const copy = resultCopy(result, admin, demo);
   const won = result.prizes.length > 0;
   useEffect(() => {
     const node = dialog.current!;

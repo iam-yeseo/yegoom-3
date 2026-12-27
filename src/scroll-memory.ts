@@ -23,6 +23,8 @@ export const arrivalScrollTop = () => target;
 /** The first screen on the way here: the tab this one was opened from, unless
  * it was reached by a link or a reload. */
 export const openedFrom = (): string | undefined => here.trail[0]?.route;
+/** The screen just before this one on that way. */
+export const cameFrom = (): string | undefined => here.trail.at(-1)?.route;
 
 /** The browser's own name for the current history entry. Older browsers have
  * none and get an id written into the entry instead: a last resort, because a

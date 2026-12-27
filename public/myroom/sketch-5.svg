@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <rect width="256" height="256" fill="white"/>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path fill="#ffd5a3" d="M27 58Q70 31 111 41Q176 44 224 56Q215 77 234 97L224 136L27 135L38 118L20 109L35 96L16 83Z"/>
+    <path fill="none" stroke="#ffb4b0" stroke-width="18" d="M48 40L172 29M87 56L209 47M188 60L220 58M28 67L105 57"/>
+    <path fill="none" stroke="#f28cac" stroke-width="11" d="M24 41L102 29M142 43L230 35M177 26L212 22"/>
+    <path fill="none" stroke="#ffab6d" stroke-width="16" d="M23 111L60 109M158 109L228 103M180 93L211 92M30 127L227 122"/>
+    <circle cx="96" cy="113" r="48" fill="#fff176" stroke="#f79032" stroke-width="7"/>
+    <path fill="none" stroke="#fffced" stroke-width="6" d="M68 94Q75 81 93 80M61 107L61 109"/>
+    <path fill="none" stroke="#714556" stroke-width="6" d="M125 54Q136 50 144 60Q146 50 158 49M43 71Q50 69 56 76Q58 69 65 69M177 75Q186 73 190 81Q193 73 202 72"/>
+    <path fill="#66c3d0" d="M15 132Q85 126 230 129L224 160L239 171L217 187L235 199L175 214L196 225L52 229L28 212L40 202L21 187L26 168L16 156Z"/>
+    <g fill="none">
+      <path stroke="#348cb7" stroke-width="8" d="M18 130Q145 126 234 129"/>
+      <path stroke="#529edf" stroke-width="18" d="M34 202L164 198M53 221L200 215M146 194L224 190M131 176L212 174M31 183L102 177M26 164L71 158"/>
+      <path stroke="#427bb5" stroke-width="11" d="M54 233L135 228M167 224L222 219M17 208L175 202M102 186L225 185"/>
+      <path stroke="#ffd375" stroke-width="10" d="M52 139L136 136M80 148L146 149M62 160L111 157M87 168L116 169M66 181L97 179M95 194L108 193M80 212L96 211"/>
+      <path stroke="#fff5c5" stroke-width="6" d="M81 141L124 141M66 152L95 150M95 161L124 160M79 176L100 175M94 190L110 189"/>
+      <path stroke="white" stroke-width="6" d="M22 146L34 145M31 193L54 191M45 212L60 211M167 195L199 193M135 215L155 214M221 155L239 153"/>
+    </g>
+    <g stroke="#5b3951" stroke-width="6">
+      <path fill="#fffbec" d="M183 91L185 149L143 149Z"/>
+      <path fill="#ff6d73" d="M190 105Q212 126 214 148L191 149Z"/>
+      <path fill="#c06a45" d="M136 155Q185 158 224 154L208 174Q172 177 155 173Z"/>
+    </g>
+    <path fill="none" stroke="white" stroke-width="6" d="M144 177L186 178M201 176L223 174"/>
+  </g>
+</svg>

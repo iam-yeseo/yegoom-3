@@ -36,7 +36,7 @@ import { readAdminOperations, saveOperation } from './operation-settings';
 import { readHomeSchedule } from './solo-hours';
 import { GameSwitchError, isGameOff, readGameSwitches, saveGameSwitch } from './game-switches';
 import { GAME_OFF_MESSAGE, SHOP_OFF_MESSAGE, blockedWhileOff, isSwitchGame } from '../shared/game-switches';
-import { ClawError, getClawState, getClawSummary, purchaseClawCoins, playClaw, readAdminClawConfig, saveAdminClawConfig } from './claw';
+import { ClawError, getClawCollection, getClawState, getClawSummary, purchaseClawCoins, playClaw, readAdminClawConfig, saveAdminClawConfig } from './claw';
 import { LaunchGiftError, getLaunchGiftState, claimLaunchGift } from './launch-gift';
 import { ProfileError, updateProfile, uploadProfilePhoto, deleteProfilePhoto, readProfilePhoto } from './profile';
 import { PhotoError } from './photos';
@@ -880,6 +880,10 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     await body(request);
     return json(await claimLaunchGift(env.DB, user, new Date()));
   }
+  if (url.pathname === '/api/claw/collection') {
+    if (request.method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+    return json(await getClawCollection(env.DB, user));
+  }
   if (url.pathname === '/api/claw') {
     if (request.method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
     return json(await getClawState(env.DB, user, now.getTime()));
@@ -1045,6 +1049,9 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     const before = positiveInteger(url.searchParams.get('before'), Number.MAX_SAFE_INTEGER);
     const limit = positiveInteger(url.searchParams.get('limit'), CATCHMIND_RULES.galleryPageSize);
     if (limit > CATCHMIND_RULES.galleryPageSize) throw new HttpError(400, 'INVALID_PAGE', '한 번에 불러올 그림 수를 확인해 주세요.');
+    if (url.searchParams.get('mine') === '1') {
+      return json(await readCatchmindGallery(env.DB, before, limit, { drawerId: user.id, roundId: url.searchParams.get('roundId') }));
+    }
     return json(await readCatchmindGallery(env.DB, before, limit));
   }
   if (url.pathname === '/api/notifications') {

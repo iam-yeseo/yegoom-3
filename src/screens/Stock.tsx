@@ -1,82 +1,31 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Character, CloseIcon, Coin, Segmented, Toolbar } from "../components/UI";
 import { BottomBar } from "../components/BottomBar";
+import { StockBadge } from "../components/StockBadge";
 import { anim, openSheet, pop, toast, useCountUp, useMountMotion, useOnChange } from "../motion";
 import { formatDay, formatRecent, formatTime } from "../format";
 import { STOCK_RULES, stockInfo, tradeFee, type StockInfo } from "../../shared/stocks";
-import { isLimitDown, isLimitUp } from "../../shared/stock-engine";
 import type { MarketClock, StockDetailView, StockMarketView, StockNewsItem, StockQuote, StockTradeResponse } from "../../shared/stock-types";
 import { dailyCloses } from "../stock-chart";
+import {
+  clockText, closedLabel, dayChange, holdingMetrics, holdingsTotal, kstDay, marketStatus, monthDay, percent, signed, stockTag, tradedToday, upDown,
+  WEEKDAYS, weekday, won,
+} from "../stock-portfolio";
 import type { StockClient } from "../stock-preview";
 import type { PendingStockOrder, StockOrderOutcome, StockOrders } from "../stock-orders";
+import { useTickPolling, type Clocked } from "../useTickPolling";
 import { ExpandButton, useExpanded, useListMotion } from "./GameTiles";
 import "../password.css";
 import "../stock.css";
 
-const won = (n: number) => n.toLocaleString("ko-KR");
 /** Mount after the quote is available. The first frame shows the real amount,
  * and only subsequent changes animate from the previously displayed value. */
 function QuoteAmount({ value, ms }: { value: number; ms?: number }) {
   return won(useCountUp(value, ms));
 }
-const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${won(Math.abs(n))}`;
-const percent = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)}%`;
-const upDown = (n: number) => (n > 0 ? "up" : n < 0 ? "down" : "");
 const changeOf = (stock: StockQuote) => ((stock.price - stock.prevClose) / stock.prevClose) * 100;
 const info = (ticker: string) => stockInfo(ticker)!;
 const LIMIT = STOCK_RULES.dailyLimit;
-const DAY = 86_400_000;
-const kstDay = (iso: string) => new Date(Date.parse(iso) + 9 * 3_600_000).toISOString().slice(0, 10);
-const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
-const WEEKDAYS = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
-/** "18시", "17시 45분". */
-const clockText = (value: string) => formatTime(value).replace(" 00분", "");
-const monthDay = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
-
-/** `again`: read once more after this many milliseconds even though no tick is due. */
-type Clocked = { market: MarketClock; serverTime: string; again?: number } | null;
-/** A manual retry, coming back to this tab, and the next tick all restart the
- * same schedule. A slower, superseded read must never restore an older quote. */
-function useTickPolling(load: (current: () => boolean) => Promise<Clocked>) {
-  const [refreshing, setRefreshing] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const refresh = useCallback(() => setAttempt(value => value + 1), []);
-  useEffect(() => {
-    let generation = 0;
-    let timer = 0;
-    let retryAfter = 30_000;
-    const run = async () => {
-      clearTimeout(timer);
-      if (document.visibilityState !== "visible") return;
-      const id = ++generation;
-      const current = () => id === generation;
-      setRefreshing(true);
-      const result = await load(current);
-      if (!current()) return;
-      setRefreshing(false);
-      if (!result) {
-        timer = window.setTimeout(run, retryAfter);
-        retryAfter = Math.min(2 * retryAfter, 300_000);
-        return;
-      }
-      retryAfter = 30_000;
-      if (!result.market.nextTickAt && result.again === undefined) return;
-      const serverNow = Date.parse(result.serverTime);
-      const wait = result.market.nextTickAt ? Date.parse(result.market.nextTickAt) - serverNow + 5_000 : Infinity;
-      timer = window.setTimeout(run, Math.min(Math.max(Math.min(wait, result.again ?? Infinity), 5_000), 6 * 3_600_000));
-    };
-    void run();
-    document.addEventListener("visibilitychange", run);
-    window.addEventListener("online", run);
-    return () => {
-      generation++;
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", run);
-      window.removeEventListener("online", run);
-    };
-  }, [load, attempt]);
-  return { refresh, refreshing };
-}
 
 /** Only a successful server read advances the timestamp, even on a retry. */
 function StaleQuote({ lastUpdate, canTrade = false }: { lastUpdate: string; canTrade?: boolean }) {
@@ -95,17 +44,9 @@ function QuoteRetry({ refresh, refreshing }: { refresh: () => void; refreshing: 
   </BottomBar>;
 }
 
-function badge(stock: StockQuote) {
-  if (stock.status === "delisted") return { label: "상장폐지", className: "grey" };
-  if (stock.halted) return { label: "거래 정지", className: "grey" };
-  if (stock.dayOpen !== null && isLimitUp(stock.price, stock.prevClose)) return { label: "상한가", className: "peach" };
-  if (stock.dayOpen !== null && isLimitDown(stock.price, stock.prevClose)) return { label: "하한가", className: "sky" };
-  if (stock.status === "warning") return { label: "관리종목", className: "yellow" };
-  return null;
-}
 /** A badge that pulses once with a spreading ring when it appears. */
 function Badge({ stock }: { stock: StockQuote }) {
-  const tag = badge(stock);
+  const tag = stockTag(stock);
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!tag || !ref.current) return;
@@ -117,17 +58,6 @@ function Badge({ stock }: { stock: StockQuote }) {
   if (!tag) return null;
   return <em ref={ref} className={`tab-chip ${tag.className}`}>{tag.label}</em>;
 }
-/** The company logo (public/stocks/<ticker>.webp). If the image cannot load,
- * the ticker's two letters show on its pastel circle instead. */
-function StockBadge({ stock, size = "row", gray }: { stock: StockInfo; size?: "row" | "detail" | "small"; gray?: boolean }) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <span className={`stock-badge ${size} ${gray ? "gray" : ""} ${failed ? "" : "logo"}`} style={gray || !failed ? undefined : { background: stock.tint, color: stock.ink }} aria-hidden="true">
-      {failed ? stock.badge : <img src={`/stocks/${stock.ticker}.webp`} alt="" draggable={false} decoding="async" onError={() => setFailed(true)} />}
-    </span>
-  );
-}
-
 function StockRow({ stock, go }: { stock: StockQuote; go: (path: string) => void }) {
   const company = info(stock.ticker);
   const delisted = stock.status === "delisted";
@@ -160,18 +90,17 @@ function StockRow({ stock, go }: { stock: StockQuote; go: (path: string) => void
 function HoldingRow({ stock, go }: { stock: StockQuote; go: (path: string) => void }) {
   const company = info(stock.ticker);
   const delisted = stock.status === "delisted";
-  const value = delisted ? 0 : stock.held * stock.price;
-  const pnl = value - stock.costBasis;
+  const { value, pnl, rate, average } = holdingMetrics(stock);
   return (
     <button onClick={() => go(`/stock/${stock.ticker}`)} className={`stock-row holding-row ${delisted ? "delisted" : ""}`}>
       <StockBadge stock={company} gray={delisted} />
       <span className="stock-name">
         <span><strong>{company.name}</strong><Badge stock={stock} /></span>
-        <small>{won(stock.held)}주 · 평균 {won(Math.round(stock.costBasis / stock.held))}G</small>
+        <small>{won(stock.held)}주 · 평균 {won(average)}G</small>
       </span>
       <span className="stock-price">
         <strong>{won(value)}G</strong>
-        <small className={upDown(pnl)}><span>{signed(pnl)}G</span> <span>({percent(stock.costBasis ? (pnl / stock.costBasis) * 100 : 0)})</span></small>
+        <small className={upDown(pnl)}><span>{signed(pnl)}G</span> <span>({percent(rate)})</span></small>
       </span>
     </button>
   );
@@ -254,12 +183,6 @@ function NewsRow({ item, go, preview = false, grouped = false }: {
   );
 }
 
-function holdingsTotal(stocks: StockQuote[]) {
-  const held = stocks.filter((stock) => stock.held);
-  const value = held.reduce((sum, stock) => sum + (stock.status === "delisted" ? 0 : stock.held * stock.price), 0);
-  const cost = held.reduce((sum, stock) => sum + stock.costBasis, 0);
-  return { value, cost, count: held.length };
-}
 /** The closing article is written a little after the last tick (the 18:00 Cron
  * asks the AI first), and no tick follows it until the next open. While it is
  * still missing shortly after a trading day's close, the list reads again soon;
@@ -272,21 +195,6 @@ function awaitingClosingArticle(view: StockMarketView, serverTime: string): bool
   return !market.open && !market.holiday && day !== 0 && day !== 6 && sinceClose >= 0 && sinceClose < CLOSING_WAIT.until
     && view.closing?.summary?.publishAt !== market.closesAt;
 }
-function closedLabel(market: MarketClock, serverTime: string) {
-  if (market.holiday) return `휴장 · ${market.holiday}`;
-  if (weekday(market.date) % 6 === 0) return "주말 휴장";
-  return Date.parse(serverTime) < Date.parse(market.opensAt) ? "개장 전" : "장 마감";
-}
-
-/** "내일 09시에 열려요", "월요일 09시에 열려요". */
-function openingText(market: MarketClock, serverTime: string) {
-  if (!market.nextTickAt) return `평일 ${clockText("09:00")}에 열려요`;
-  const date = kstDay(market.nextTickAt);
-  const ahead = Math.round((Date.parse(date) - Date.parse(kstDay(serverTime))) / DAY);
-  const day = ahead <= 0 ? "오늘" : ahead === 1 ? "내일" : ahead < 7 ? WEEKDAYS[weekday(date)] : monthDay(date);
-  return `${day} ${clockText(market.nextTickAt)}에 열려요`;
-}
-
 /** Toasts for articles published while the screen is open. */
 function useNewsToasts() {
   const seen = useRef<Set<string> | null>(null);
@@ -437,9 +345,8 @@ export function StockMarket({ client, orders, account, gold, onBack, go, onTrade
     );
   }
   const { market, closing } = view;
-  const pnl = totals.value - totals.cost;
-  const dayChange = view.stocks.reduce((sum, stock) => sum + (stock.status === "delisted" || stock.dayOpen === null ? 0 : stock.held * (stock.price - stock.prevClose)), 0);
-  const tradedToday = !market.holiday && weekday(market.date) % 6 !== 0 && Date.parse(view.serverTime) >= Date.parse(market.opensAt);
+  const { pnl } = totals;
+  const today = dayChange(view.stocks);
   const mine = view.stocks.filter((stock) => stock.held > 0);
   return (
     <div className="stock page" data-tone={market.open ? "mint" : "lavender"}>
@@ -452,11 +359,11 @@ export function StockMarket({ client, orders, account, gold, onBack, go, onTrade
           <Character artKey={market.open ? "axolotl" : "moon"} className="bob-slow" />
           <dl>
             <div><dt>평가손익</dt><dd className={upDown(pnl)}>{totals.count ? `${signed(pnl)}G` : "—"}</dd></div>
-            <div><dt>{tradedToday ? "오늘" : "지난 거래일"}</dt><dd className={upDown(dayChange)}>{totals.count ? `${signed(dayChange)}G` : "—"}</dd></div>
+            <div><dt>{tradedToday(market, view.serverTime) ? "오늘" : "지난 거래일"}</dt><dd className={upDown(today)}>{totals.count ? `${signed(today)}G` : "—"}</dd></div>
           </dl>
         </section>
         {!error && <div className={`market-strip${market.open ? " open" : ""}`}>
-          <strong>{market.open ? <><i aria-hidden="true" />장 열림 · {clockText(market.closesAt)}에 닫아요</> : `${closedLabel(market, view.serverTime)} · ${openingText(market, view.serverTime)}`}</strong>
+          <strong>{market.open && <i aria-hidden="true" />}{marketStatus(market, view.serverTime)}</strong>
           <span>{clockText(market.opensAt)}~{clockText(market.closesAt)}</span>
         </div>}
         {(closing?.summary || closing?.weekly) && (
@@ -471,7 +378,7 @@ export function StockMarket({ client, orders, account, gold, onBack, go, onTrade
         {mode === "all" ? <StockList stocks={view.stocks} go={go} /> : (
           <section className="card tab-card stock-list" aria-label="내 주식">
             {mine.length ? <>
-              <div className="stock-list-head"><span>{mine.length}종목</span><span>수익률 <b className={upDown(pnl)}>{percent(totals.cost ? (pnl / totals.cost) * 100 : 0)}</b></span></div>
+              <div className="stock-list-head"><span>{mine.length}종목</span><span>수익률 <b className={upDown(pnl)}>{percent(totals.rate)}</b></span></div>
               {mine.map((stock) => <HoldingRow key={stock.ticker} stock={stock} go={go} />)}
             </> : <p className="list-empty">아직 가진 주식이 없어요.<br />전체 종목에서 골라 보세요.</p>}
           </section>

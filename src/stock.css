@@ -1,13 +1,6 @@
 /* 예굼방 주식: the market, a stock's page, the buying sheet and the news (시안, 2026-12-24). */
 .stock .up { color: #b5432f; }
 .stock .down { color: #2f6a99; }
-.stock-badge { display: flex; flex: none; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; font-size: 14px; font-weight: 800; }
-.stock-badge.detail { width: 88px; height: 88px; font-size: 26px; }
-.stock-badge.small { width: 24px; height: 24px; font-size: 10px; }
-.stock-badge.gray { background: #eee9e4; color: var(--muted); }
-.stock-badge.logo { background: none; }
-.stock-badge.logo img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; user-select: none; }
-.stock-badge.gray img { filter: grayscale(1); opacity: .55; }
 .stock em.tab-chip { position: relative; font-style: normal; }
 /* A chip that has just appeared sends out one ring. */
 em.ring::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; opacity: 0; animation: badge-ring .7s var(--ease-out); pointer-events: none; }

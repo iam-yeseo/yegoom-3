@@ -131,6 +131,25 @@
 .room-character { width: 100%; height: 100%; transform-origin: 50% 100%; }
 .room-fade { position: absolute; left: 0; right: 0; bottom: 0; height: 44px; background: linear-gradient(180deg, rgba(255, 249, 238, 0), #fff9ee); pointer-events: none; }
 .evening .room-fade { background: linear-gradient(180deg, rgba(251, 241, 238, 0), #fbf1ee); }
+/* The whole scene leads to 마이룸; the character and what is written here stay above it. */
+.room-door { position: absolute; top: calc(58px + var(--room-top)); right: 0; left: 0; height: 148px; padding: 0; background: none; }
+.room-enter {
+  position: absolute;
+  z-index: 1;
+  right: 16px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 0 10px 0 16px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 10px 30px rgba(120, 90, 60, .16);
+}
 /* One group on the floor of the room: the score and the rank move together. */
 .home-score { position: relative; margin-top: auto; padding: 8px 20px 14px; pointer-events: none; }
 .home-score h1 { color: #6b6272; font-size: 13px; font-weight: 500; line-height: 16px; }

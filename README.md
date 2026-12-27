@@ -250,6 +250,7 @@ npm run deploy:check             # 원격 배포 없이 Worker 패키징 검사
 | `src/arcade/*`, `worker/arcade.ts`, `shared/arcade-judge.ts` | 컬링·승부차기 공용: 대기 화면·기록 전송·미리보기, 세트 시작·기록·재판정 |
 | [붕어빵 타이쿤 실험실](docs/plan-bungeo.md) · `src/bungeo/`, `shared/bungeo.ts`, `worker/bungeo.ts` | 보상 없는 시범 영업, 매장 성장과 [영업 통계](docs/bungeo-metrics.sql) |
 | [수다방](docs/plan-chat.md) · `src/screens/Chat.tsx`, `src/chat/`, `shared/chat.ts`, `worker/chat.ts`, `migrations/0066_chat.sql` | 모두가 함께 쓰는 단체방 하나: 글·사진·답장·반응. 사진은 7일 뒤 지운다. 배포 전 운영 D1에 0066 적용 필요 |
+| [마이룸](docs/plan-myroom.md) · `src/myroom/`, `src/stock-portfolio.ts`, `scripts/myroom-art/` | 내 방 꾸미기와 인형·액자·주식 전시. 배치는 아직 브라우저마다 저장하고, 상점과 방문은 열지 않았다. 그림과 `sprites.ts`는 스크립트가 만든다 |
 | [예기요](docs/plan-snack.md) · `src/screens/Snack.tsx`, `src/snack/`, `shared/snack.ts`, `worker/snack.ts`, `migrations/0067_snack.sql` | 평일 무작위 야식 주문과 카드 대결, 다음 거래일 식품주 연동 |
 | [벼락퀴즈대회](docs/plan-quiz.md) · `src/screens/Quiz.tsx`, `src/quiz/`, `shared/quiz.ts`, `worker/quiz.ts`, `worker/quiz-ai.ts`, `migrations/0063_quiz.sql` | 하루 10~20번 예고 없이 열리는 20초 퀴즈, AI 출제·검수와 상금 이월. 배포 전 운영 D1에 0063 적용 필요 |
 | [금고 털기](docs/plan-vault.md) · `src/screens/Vault.tsx`, `src/vault/`, `shared/vault.ts`, `worker/vault.ts` | 하루 두 번 비밀 선택, 금고 잔액 이월과 사건 보고서 |

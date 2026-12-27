@@ -20,6 +20,10 @@ interface DrawingCanvasProps {
   blockedReason?: string;
   /** Said over the button whatever is drawn, e.g. that the day has closed. */
   notice?: string;
+  /** What the button does with the picture. */
+  submitLabel?: string;
+  /** Inside a window the button stands under the canvas: the pinned bar would be behind it. */
+  inWindow?: boolean;
   onPublish: (image: string) => Promise<void>;
 }
 
@@ -55,7 +59,7 @@ function exportImage(canvas: HTMLCanvasElement): string {
   throw new Error("그림 용량이 커서 올리지 못했어요. 조금 지운 뒤 다시 시도해 주세요.");
 }
 
-export const DrawingCanvas = memo(function DrawingCanvas({ disabled = false, publishing = false, blockedReason, notice, onPublish }: DrawingCanvasProps) {
+export const DrawingCanvas = memo(function DrawingCanvas({ disabled = false, publishing = false, blockedReason, notice, submitLabel = "그림 올리기", inWindow = false, onPublish }: DrawingCanvasProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
   const fillSurface = useRef<HTMLCanvasElement | null>(null);
@@ -277,6 +281,9 @@ export const DrawingCanvas = memo(function DrawingCanvas({ disabled = false, pub
     finally { inFlight.current = false; setSending(false); }
   }
 
+  const said = error ? <span className="drawing-error" role="alert">{error}</span> : notice ? <span role="status">{notice}</span>
+    : blockedReason && hasDrawing && !busy && <span className="drawing-blocked" role="status">{blockedReason}</span>;
+  const send = <button type="button" className="primary-button" disabled={busy || Boolean(blockedReason) || !hasDrawing} onClick={() => void publish()}>{publishing || sending ? "그림 올리는 중…" : submitLabel}</button>;
   return <div className="drawing-workspace">
     <div className="card pg-canvas-card"><div className="drawing-layers"><canvas width={CATCHMIND_RULES.canvasSide} height={CATCHMIND_RULES.canvasSide} ref={canvas} data-notouchfx
       aria-label="그림 그리는 캔버스" aria-disabled={busy} onPointerDown={down} onPointerMove={move}
@@ -301,10 +308,7 @@ export const DrawingCanvas = memo(function DrawingCanvas({ disabled = false, pub
         <button type="button" disabled={busy || !hasDrawing} onClick={clear}>전체 지우기</button>
       </div>
     </div>
-    <BottomBar label="그림 올리기" note={error ? <span className="drawing-error" role="alert">{error}</span> : notice ? <span role="status">{notice}</span>
-      : blockedReason && hasDrawing && !busy && <span className="drawing-blocked" role="status">{blockedReason}</span>}>
-      <button type="button" className="primary-button" disabled={busy || Boolean(blockedReason) || !hasDrawing} onClick={() => void publish()}>{publishing || sending ? "그림 올리는 중…" : "그림 올리기"}</button>
-    </BottomBar>
+    {inWindow ? <div className="drawing-in-window">{said}{send}</div> : <BottomBar label="그림 올리기" note={said}>{send}</BottomBar>}
     {pickerOpen && <ColorPicker value={color} onChange={setColor} onCommit={remember} recentColors={recentColors}
       allowAlpha={tool !== "fill"} onClose={() => setPickerOpen(false)} />}
   </div>;

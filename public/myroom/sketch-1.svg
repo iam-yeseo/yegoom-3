@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <rect width="256" height="256" fill="white"/>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path fill="#ff6e87" d="M40 104C13 94 8 80 15 74Q24 67 33 80C39 60 54 64 54 77Q52 91 40 104Z"/>
+    <path stroke="#ffbd36" stroke-width="6" d="M202 25L207 52M192 41L218 36"/>
+    <g fill="#fffaf2" stroke="#673a35" stroke-width="7">
+      <path d="M62 208C51 184 73 139 113 141C164 132 196 174 177 211Q159 237 116 233Q78 234 62 208Z"/>
+      <path d="M68 93C48 67 38 24 58 18C79 10 94 45 99 73Q116 69 133 72C138 37 155 5 174 16C195 25 177 70 163 83C183 96 193 116 186 135C178 159 144 166 113 166C71 165 40 155 42 126Q43 106 68 93Z"/>
+      <path d="M44 206C33 174 67 172 80 198C92 223 79 240 60 231Q48 225 44 206Z"/>
+      <path d="M156 209C165 177 199 181 193 211C186 247 145 245 156 209Z"/>
+    </g>
+    <path fill="none" stroke="#ffa5af" stroke-width="12" d="M65 38Q69 56 80 72M165 34Q155 51 152 67"/>
+    <g fill="#643731">
+      <ellipse cx="82" cy="114" rx="6.7" ry="9"/>
+      <ellipse cx="146" cy="110" rx="6.8" ry="9.2"/>
+      <path d="M107 119Q113 116 121 119Q118 126 114 127Q109 126 107 119Z"/>
+    </g>
+    <path fill="none" stroke="#643731" stroke-width="5" d="M101 129Q107 138 114 127Q124 138 130 127"/>
+    <path fill="none" stroke="#ff989e" stroke-width="11" d="M65 132L77 130M153 126L165 125"/>
+    <path fill="#71c750" stroke="#4a843d" stroke-width="6" d="M168 164C171 146 181 129 194 129Q206 131 203 144C219 116 243 131 225 151Q247 149 240 165C233 179 201 179 185 182Z"/>
+    <path fill="#ff9134" stroke="#aa5529" stroke-width="7" d="M73 226Q114 175 153 155C176 142 203 170 189 193Q165 218 80 235Q65 237 73 226Z"/>
+    <path fill="none" stroke="#e36b23" stroke-width="5" d="M142 166L154 181M117 185L124 195M152 210L144 200M102 226L98 219"/>
+    <path fill="#fff9f3" stroke="#673a35" stroke-width="6" d="M84 164C76 184 105 200 114 184Q119 176 105 168M155 214C172 221 194 205 183 194Q176 185 158 199"/>
+  </g>
+</svg>

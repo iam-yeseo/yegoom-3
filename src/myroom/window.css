@@ -1,0 +1,179 @@
+/* 마이룸의 창: 전시창 3개, 되묻는 창, 가구함. */
+.mr-window {
+  width: min(calc(100% - 32px), 420px);
+  max-width: none;
+  max-height: calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-dialog);
+  background: #fff;
+  color: var(--text);
+  word-break: keep-all;
+}
+.mr-window[open] { display: flex; }
+.mr-window::backdrop, .mr-cabinet::backdrop { background: rgba(58, 51, 64, .28); }
+.mr-window-body { display: flex; flex: 1; flex-direction: column; min-width: 0; max-height: inherit; padding: 20px; }
+.mr-window h2, .mr-cabinet h2 { margin: 0; font-size: 20px; font-weight: 800; line-height: 1.3; }
+.mr-window h2:focus { outline: none; }
+.mr-window header { display: flex; flex: none; align-items: center; gap: 8px; min-height: 44px; margin: -6px -10px 8px 0; }
+.mr-window header h2 { flex: 1; min-width: 0; }
+.mr-close { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: none; color: var(--text); }
+.mr-close:disabled { opacity: .35; }
+.mr-window footer { flex: none; margin-top: 16px; }
+.mr-window footer p { margin: 0 0 10px; color: var(--muted); font-size: 13px; line-height: 20px; text-align: center; }
+.mr-window .mr-button { min-height: 52px; }
+.mr-pair { display: flex; gap: 10px; }
+.mr-pair > .mr-button { flex: 1; width: auto; }
+.mr-pair > .mr-button:not(.quiet) { font-size: 16px; }
+.mr-example { flex: none; padding: 4px 10px; border-radius: 999px; background: #eee8fc; color: #6a4fb8; font-size: 12px; font-weight: 800; }
+.mr-scroll { flex: 1; min-height: 0; margin: 0 -20px; padding: 2px 20px; overflow-y: auto; overscroll-behavior: contain; }
+.mr-aside { margin: 8px 0; color: var(--muted); font-size: 13px; line-height: 20px; text-align: center; }
+.mr-list-head { display: flex; flex: none; align-items: center; justify-content: space-between; min-height: 28px; margin: 0 0 6px; color: var(--muted); font-size: 13px; }
+.mr-list-head strong { color: var(--text); font-size: 14px; font-weight: 800; }
+
+.mr-waiting p { position: absolute; margin: 0; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
+.mr-waiting { padding: 8px 0 6px; }
+.mr-waiting span { display: grid; grid-template-columns: 42px 1fr; column-gap: 12px; align-items: center; height: 68px; }
+.mr-waiting i { grid-row: 1 / 3; width: 42px; height: 42px; border-radius: 50%; background: #f3eee8; }
+.mr-waiting :is(b, u) { height: 10px; border-radius: 5px; background: #f3eee8; }
+.mr-waiting b { align-self: end; width: 46%; margin-bottom: 5px; }
+.mr-waiting u { align-self: start; width: 70%; margin-top: 5px; }
+.mr-waiting :is(i, b, u) { animation: mr-wait 1.2s ease-in-out infinite alternate; }
+@keyframes mr-wait { from { opacity: .6; } }
+
+.mr-saying { padding: 14px 0 8px; text-align: center; }
+.mr-saying strong { display: block; font-size: 16px; font-weight: 800; line-height: 1.4; }
+.mr-saying p { margin: 6px 0 0; color: var(--muted); font-size: 13px; line-height: 20px; }
+.mr-saying-icon { display: flex; align-items: center; justify-content: center; width: 88px; height: 88px; margin: 0 auto 14px; border-radius: 22px; background: #e3f6ee; color: #256f55; }
+.mr-saying-icon img { width: 66px; height: 66px; object-fit: contain; }
+.mr-frame .mr-saying-icon { background: var(--cream); }
+
+.mr-ask { width: min(calc(100% - 32px), 358px); }
+.mr-ask h2 { text-align: center; }
+.mr-ask p { margin: 8px 0 4px; color: var(--muted); font-size: 14px; line-height: 21px; text-align: center; }
+
+/* 인형 진열장 */
+.mr-summary { display: flex; flex: none; align-items: center; justify-content: space-between; min-height: 46px; margin: 0 0 12px; padding: 8px 16px; border-radius: 18px; background: var(--cream); font-size: 13px; }
+.mr-summary b { margin-left: 4px; font-size: 16px; font-weight: 800; }
+.mr-summary strong { font-size: 13px; font-weight: 800; }
+.mr-summary + .mr-aside { margin: -4px 0 8px; }
+.mr-doll-grid { display: grid; flex: 1; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; min-height: 0; margin: 0 -20px; padding: 2px 20px; overflow-y: auto; list-style: none; }
+.mr-doll-grid li { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 76px; padding: 6px 2px; border-radius: 14px; background: var(--cream); }
+.mr-doll-grid li[data-collected=false] { background: #f3eee8; }
+.mr-doll-grid img { width: 44px; height: 44px; object-fit: contain; }
+.mr-doll-grid [data-collected=false] img { opacity: .16; }
+.mr-doll-grid span { color: var(--text); font-size: 12px; font-weight: 800; line-height: 1.3; text-align: center; }
+.mr-doll-grid b { color: var(--text); font-weight: 800; }
+.mr-doll-grid [data-collected=false] :is(span, b) { color: var(--muted); }
+
+/* 캐치마인드 액자 */
+.mr-picture-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 9px; margin: 0; padding: 0; list-style: none; }
+.mr-picture-grid button { display: block; width: 100%; padding: 0; background: none; color: var(--text); text-align: left; }
+.mr-tile { position: relative; display: block; margin-bottom: 6px; padding: 6px; border-radius: 16px; background: var(--cream); aspect-ratio: 1; box-shadow: inset 0 0 0 0 var(--coral); transition: box-shadow 200ms; }
+.mr-tile img { width: 100%; height: 100%; border-radius: 11px; background: #fff; object-fit: contain; }
+[data-first=true] .mr-tile img { padding: 8px; background: none; }
+[aria-pressed=true] > .mr-tile { box-shadow: 0 0 0 3px var(--coral); }
+.mr-tile i { position: absolute; top: 5px; left: 5px; padding: 2px 9px; border-radius: 999px; background: #e3f6ee; color: #256f55; font-size: 12px; font-style: normal; font-weight: 800; line-height: 18px; }
+.mr-picture-grid strong { display: block; overflow: hidden; font-size: 13px; font-weight: 800; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.mr-picture-grid small { display: block; color: var(--muted); font-size: 12px; font-weight: 800; line-height: 17px; }
+.mr-frame h3 { margin: 18px 0 8px; font-size: 14px; font-weight: 800; }
+.mr-frame .mr-scroll { padding-top: 4px; padding-bottom: 6px; }
+.mr-frame .mr-aside .mr-text-button { display: block; margin: 0 auto; }
+.mr-sketching .mr-window-body { overflow-y: auto; }
+.mr-sketch input { width: 100%; min-height: 48px; margin-bottom: 10px; padding: 0 14px; border: 0; border-radius: var(--radius-input); background: var(--cream); color: var(--text); font-size: 16px; font-family: inherit; }
+.drawing-in-window { margin-top: 12px; }
+.drawing-in-window > span { display: block; margin-bottom: 8px; font-size: 13px; text-align: center; }
+.drawing-in-window > .primary-button { width: 100%; }
+
+/* 주식 전광판 */
+.mr-portfolio { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.mr-total { flex: none; }
+.mr-total p { margin: 0; }
+.mr-total p > span, .mr-total dt { display: block; color: var(--muted); font-size: 13px; line-height: 18px; }
+.mr-total > p:first-child > span { font-size: 14px; }
+.mr-total p > strong { font-size: 24px; font-weight: 800; line-height: 32px; }
+.mr-total p > strong b { margin-left: 3px; color: var(--muted); font-size: 16px; }
+.mr-total dl { display: grid; grid-template-columns: 1fr 1fr; margin: 10px 0 12px; }
+.mr-total dd { margin: 2px 0 0; font-size: 16px; font-weight: 800; line-height: 22px; }
+.mr-window [data-change=up] { color: #b5432f; }
+.mr-window [data-change=down] { color: #2f6a99; }
+.mr-total .mr-market { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 47px; margin-bottom: 12px; padding: 8px 16px; border-radius: 18px; background: #f3eee8; }
+.mr-total .mr-market[data-open=true] { background: #e3f6ee; color: #256f55; }
+.mr-total .mr-market strong { font-size: 14px; line-height: 20px; }
+.mr-market[data-open=true] strong::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; background: currentColor; vertical-align: 2px; }
+.mr-total .mr-market > span { flex: none; color: inherit; }
+.mr-own { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.mr-own .mr-list-head { font-size: 14px; font-weight: 800; }
+.mr-own .mr-list-head strong { color: var(--muted); }
+.mr-holdings { margin-top: 0; margin-bottom: 0; list-style: none; }
+.mr-holdings:focus { outline: none; }
+.mr-holdings:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; border-radius: 12px; }
+.mr-holdings li { display: flex; align-items: center; gap: 12px; min-height: 69px; }
+.mr-holdings .stock-badge { width: 42px; height: 42px; }
+.mr-holdings li > div { flex: 1; min-width: 0; }
+.mr-holdings strong { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 6px; font-size: 14px; font-weight: 800; line-height: 20px; }
+.mr-holdings .mr-worth strong { display: block; }
+.mr-holdings strong i { padding: 1px 7px; border-radius: 999px; background: #f3eee8; color: var(--muted); font-size: 12px; font-style: normal; line-height: 18px; }
+.mr-holdings small { display: block; color: var(--muted); font-size: 13px; line-height: 20px; }
+.mr-holdings li > .mr-worth { flex: none; text-align: right; }
+.mr-worth small { font-weight: 800; }
+.mr-stocks footer { margin-top: 8px; margin-bottom: -8px; }
+.mr-stocks:has(.mr-saying) footer { margin-top: 16px; margin-bottom: 0; }
+.mr-as-of { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 13px; }
+
+/* 가구함 */
+.mr-cabinet {
+  width: min(100%, var(--app-width));
+  max-width: none;
+  height: calc(100dvh - max(56px, 23.2dvh));
+  max-height: none;
+  margin: auto auto 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 26px 26px 0 0;
+  background: var(--cream);
+  color: var(--text);
+  word-break: keep-all;
+}
+.mr-cabinet[open] { display: flex; }
+.mr-cabinet-body { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.mr-cabinet header { display: flex; flex: none; align-items: center; gap: 6px; padding: 18px 4px 6px 16px; }
+.mr-cabinet header h2 { flex: 1; }
+.mr-cabinet header small { color: var(--muted); font-size: 13px; }
+.mr-tabs { display: flex; flex: none; gap: 6px; padding: 8px 16px 12px; overflow-x: auto; scrollbar-width: none; }
+.mr-tabs button { flex: none; min-height: 44px; padding: 0 14px; border-radius: 999px; background: #f3eee8; color: var(--muted); font-size: 13px; font-weight: 800; }
+.mr-tabs button[aria-pressed=true] { background: #eee8fc; color: #7556c4; }
+.mr-items { display: grid; flex: 1; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: max-content; gap: 14px; margin: 0; padding: 0 16px max(26px, env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; list-style: none; }
+.mr-items button { display: flex; flex-direction: column; align-items: center; width: 100%; height: 100%; min-height: 143px; padding: 14px 4px 12px; border-radius: 20px; background: #fff; color: var(--text); }
+.mr-items .mr-thumb { width: 60px; height: 60px; margin: 2px 0; padding: 0; border-radius: 0; background: none; }
+.mr-items strong { margin: 6px 0; font-size: 13px; font-weight: 800; line-height: 18px; }
+.mr-items span { margin-top: auto; padding: 2px 10px; border-radius: 999px; background: #e3f6ee; color: #256f55; font-size: 12px; font-weight: 800; line-height: 20px; }
+.mr-items span[data-stored=true] { background: #eee8fc; color: #6a4fb8; }
+.mr-items-none { margin: auto; padding: 0 24px 72px; text-align: center; }
+.mr-items-none strong { font-size: 16px; font-weight: 800; }
+.mr-items-none p { margin: 6px 0 0; color: var(--muted); font-size: 13px; line-height: 20px; }
+
+/* A phone too narrow for the average price and the opening hours. */
+@media (max-width: 349px) {
+  .mr-holdings small > span, .mr-market > span { display: none; }
+  .mr-doll-grid { gap: 5px; }
+  .mr-doll-grid span { letter-spacing: -.5px; word-spacing: -1.5px; white-space: nowrap; }
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  .mr-cabinet { width: 424px; height: 100dvh; margin: 0 0 0 auto; border-radius: 26px 0 0 26px; }
+  .mr-stocks:has(.mr-portfolio) { width: min(calc(100% - 48px), 680px); }
+  .mr-portfolio { flex-direction: row; gap: 24px; }
+  .mr-portfolio > * { flex: 1; }
+  .mr-window { max-height: calc(100dvh - 32px); }
+  /* What it says on the left, what there is to look at on the right. */
+  .mr-window:has(.mr-doll-grid, .mr-picture-grid) { width: min(calc(100% - 48px), 680px); }
+  .mr-window-body:has(> .mr-doll-grid, > .mr-scroll) { display: grid; grid-template: auto auto auto minmax(0, 1fr) / minmax(0, 5fr) minmax(0, 8fr); column-gap: 24px; }
+  .mr-window-body:has(> .mr-doll-grid, > .mr-scroll) > * { grid-column: 1; }
+  .mr-window-body:has(> .mr-doll-grid, > .mr-scroll) > header { grid-column: 1 / 3; }
+  .mr-window-body:has(> .mr-doll-grid, > .mr-scroll) > :is(.mr-doll-grid, .mr-scroll) { grid-area: 2 / 2 / 5 / 3; align-content: start; }
+  .mr-window-body:has(> .mr-doll-grid, > .mr-scroll) > footer { grid-row: 4; align-self: end; }
+}
+@media (prefers-reduced-motion: reduce) { .mr-waiting :is(i, b, u) { animation: none; } }
