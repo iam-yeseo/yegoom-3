@@ -22,8 +22,8 @@ class G:
     def sdf(s,f,lo,hi,m,res=.02,sm=2): return s._(mesh(s.name,f,lo,hi,res,m,None,sm))
     def quad(s,pts,m): return s._(quad(s.name,pts,m))
     def sdf_once(s,key,f,lo,hi,m,at,turn=0,res=.014):
-        """되풀이하는 무늬는 한 번만 깎고 자리만 옮긴다."""
-        o=s._(mesh(key,f,lo,hi,res,m,None,1,key=('once',key))); o.location=at; o.rotation_euler=(0,0,math.radians(-turn) if turn else 0); return o
+        """되풀이하는 무늬는 한 번만 깎고 자리만 옮긴다. 방 크기마다 길이가 다른 무늬는 lo·hi가 달라 따로 깎는다."""
+        o=s._(mesh(key,f,lo,hi,res,m,None,1,key=('once',key,tuple(lo),tuple(hi)))); o.location=at; o.rotation_euler=(0,0,math.radians(-turn) if turn else 0); return o
 wood=lambda: mat('wood','#F1D3AB',.55,sheen=.05,coat=.08)
 woodD=lambda: mat('woodD','#DDB488',.55,sheen=.05,coat=.08)
 cream=lambda: mat('cream','#FFF3DE',.62)

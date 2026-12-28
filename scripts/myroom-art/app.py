@@ -1,8 +1,12 @@
 """앱에 넣을 그림: 물건·사람을 1254판 2배 크기로, 그림자는 따로. python app.py <job>
-사람은 mint/g:stand:s처럼 앞에 캐릭터를 적는다(people.py의 CAST, 없으면 girl). 그림자는 girl의 것을 모두가 함께 쓴다."""
+사람은 mint/g:stand:s처럼 앞에 캐릭터를 적는다(people.py의 CAST, 없으면 girl). 그림자는 girl의 것을 모두가 함께 쓴다.
+사람은 두 층으로도 그린다: head+bob+cherry/…(완성형은 head+mint/…)는 머리(얼굴·머리 모양·액세서리), wear+sailor/…(wear+mint/…)는 몸(옷·팔다리). 몸 위에 머리를 얹으면
+한 사람이 된다. 몸을 그릴 때 얼굴은 보이지 않게 두어 턱 밑의 그늘은 그대로 받고, 머리를 그릴 때 몸은 도려내는 틀로 두어 손을 흔들 때
+머리 앞을 지나는 팔이 가려지지 않는다. 틀은 소매가 가장 얇은 sailor로 해서 어느 옷에서도 사이가 뜨지 않는다."""
 import sys; J=sys.argv[1:]; sys.argv=[sys.argv[0]]
 from final import *
-import girl as gm, room as rm, furniture as fu, themes as th, parts
+import girl as gm, room as rm, furniture as fu, themes as th, people, numpy as np; CAST8=list(people.CAST); import parts
+from PIL import Image, ImageFilter
 MADE=lambda n: getattr(th,n,None) or getattr(fu,n)
 P=gm.POSES
 P['wave2']=dict(P['wave'],aL=((-.84,-.16,1.32),(-1.40,-.36,1.66)))
@@ -32,6 +36,27 @@ def pair(name,obs,anchor,shadow='floor',ext=(26,0,150,26),at=None,body=True,tag=
         for o in obs: o.visible_camera=False
         catch(shadow,at); r=[reg[0]-ext[0],reg[1]-ext[1],reg[2]+ext[2],reg[3]+ext[3]]; shot(name+tag+'.shadow',r,.5,anchor,24)
 class U: pass
+def person(p,fc,at,**k):        # WHO가 층이면 그 층만 보이게 한다. 돌려주는 것은 (사람, 보이는 부품)
+    f,*a=WHO.split('-'); full=WHO if not a else a[0] if a[0] in CAST8 else f'{a[0]}+sailor+{a[1]}' if f=='head' else f'bob+{a[0]}+none'
+    g=girl(p,fc,at,res=.018,who=full,**k); on=[o for o in tree(g) if f not in ('head','wear') or bool(o.get('head'))==(f=='head')]
+    for o in tree(g):
+        if o not in on:
+            if f=='head': o.is_holdout=True
+            elif '-h-' in o.name: o.hide_render=True        # 머리카락이 어깨에 닿은 자리가 검게 남지 않게 얼굴만 그늘을 드리운다
+            else: o.visible_camera=False
+    return g,on
+def seat(sd,t,sl):              # 앉을 물건, 앉는 자리, 보는 쪽, 고개. 긴 의자 셋은 앉는 높이와 자리가 같다
+    c=W(*C)
+    if sd in('sofa','navysofa','rattanbench'): q=Matrix.Rotation(math.radians(-90*t),3,'Z')@Vector((.49 if sl==0 else -.49,.10,.28)); return (rm.sofa if sd=='sofa' else MADE(sd))(c,-90*t),c+q,180-90*t,[-32,32,0,0][t]
+    if sd=='cherrychair': return MADE(sd)(c,-90*t),Vector((c.x,c.y,.30)),180-90*t,[-32,32,0,0][t]
+    return rm.stool(c),Vector((c.x,c.y,.30)),135,0
+def hip(at): c=W(*C); a,b=art(at.y,at.x,at.z),art(c.y,c.x,c.z); return [round(a[0]-b[0],1),round(a[1]-b[1],1)]
+BODIES=[*CAST8,*(f'bob+{w}+none' for w in parts.WEAR)]          # 의자 조각을 도려낼 때 세우는 몸 전부
+def piece(im,who):               # 앉은 사람과 겹치는 데만 남긴다. 도려낸 가장자리에는 검정이 번져 있어, 가는 테두리는 버리고 색은 안쪽에서 채운다
+    a=Image.fromarray(np.minimum(im[...,3],who)); core=a.filter(ImageFilter.MinFilter(5)); out=im.astype(float); out[...,3]=np.minimum(a,core.filter(ImageFilter.MaxFilter(5)))
+    k=(np.asarray(core)>250).astype(float); line=lambda x,ax: sum(np.roll(x,i,ax) for i in range(-3,4))/7; blur=lambda x: line(line(x,0),1); w=blur(k)
+    for i in range(3): out[...,i]=np.where((k<1)&(w>0),blur(out[...,i]*k)/np.maximum(w,1e-6),out[...,i])
+    return out.clip(0,255).round().astype('uint8')
 def mirrored(g):                # reflect across the view axis: same light, other side
     bpy.context.view_layer.update()   # until then matrix_world still says the corner of the room
     g.root.matrix_world=g.root.matrix_world@Matrix(((0,1,0,0),(1,0,0,0),(0,0,1,0),(0,0,0,1))); return g
@@ -39,6 +64,7 @@ def dbl():                      # mirrored faces need flipped normals; materials
     pass
 for job in J:
     WHO,job_=job.split('/') if '/' in job else ('girl',job)
+    if WHO[:5] in('head+','wear+'): WHO=WHO.replace('+','-')
     k,*a=job_.split(':'); start()
     if k=='f':                  # f:id:turn   floor furniture
         n,t=a[0],int(a[1]); F=(lambda at,r: rm.sofa(at,r,'pudding')) if n=='pudding' else MADE(n.replace('_empty','')); at=W(*C)
@@ -68,20 +94,16 @@ for job in J:
         pair(f"{n}-{t}",tree(g),an,'walls',ext=(20,60,70,20))
     elif k=='g':                # g:pose:dir[:blink]
         p,d=a[0],a[1]; bl=len(a)>2; look={'se':-10,'sw':10}.get(d,0) if p=='stand' else 0
-        g=girl(p,DIR[d],W(*C),res=.018,look=look,blink=bl,who=WHO); n=f"{WHO}-{'blink' if bl else p}-{d}"
-        obs=tree(g); reg=bounds(obs,8)
+        g,obs=person(p,DIR[d],W(*C),look=look,blink=bl); n=f"{WHO}-{'blink' if bl else p}-{d}"
+        reg=bounds(obs,8)
         if bl: reg=json.load(open(O2+f'{WHO}-{p}-{d}.json'))['region']
         f=bounce(); shot(n,reg,SC,art0(),18); bpy.data.objects.remove(f)
         if WHO=='girl' and p in('stand','rise') and not bl and d=='s':
             for o in obs: o.visible_camera=False
             catch('floor'); shot(n+'.shadow',[reg[0]-26,reg[1],reg[2]+150,reg[3]+26],.5,art0(),24)
     elif k=='s':                # s:seat:turn:slot:pose[:blink]   the sofa hides what is behind it
-        sd,t,sl,p=a[0],int(a[1]),int(a[2]),a[3]; bl=len(a)>4; c=W(*C)
-        if sd in('sofa','navysofa','rattanbench'):      # 셋 다 앉는 높이와 자리가 같다
-            s=rm.sofa(c,-90*t) if sd=='sofa' else MADE(sd)(c,-90*t); R=Matrix.Rotation(math.radians(-90*t),3,'Z'); q=R@Vector((.49 if sl==0 else -.49,.10,.28)); at=c+q; fc=180-90*t; look=[-32,32,0,0][t]
-        elif sd=='cherrychair': s=MADE(sd)(c,-90*t); at=(c.x,c.y,.30); fc=180-90*t; look=0
-        else: s=rm.stool(c); at=(c.x,c.y,.30); fc=135; look=0
-        g=girl(p,fc,at,res=.018,look=look,blink=bl,who=WHO); so,go=tree(s),tree(g); n=f"{WHO}-{sd}{t}{sl}-{'blink' if bl else p}"
+        sd,t,sl,p=a[0],int(a[1]),int(a[2]),a[3]; bl=len(a)>4; s,at,fc,look=seat(sd,t,sl)
+        g,go=person(p,fc,at,look=look,blink=bl); so=tree(s); n=f"{WHO}-{sd}{t}{sl}-{'blink' if bl else p}"
         reg=bounds(go,8)
         if bl: reg=json.load(open(O2+f'{WHO}-{sd}{t}{sl}-{p}.json'))['region']
         for o in so: o.is_holdout=True
@@ -90,6 +112,25 @@ for job in J:
             for o in so: o.is_holdout=False; o.is_shadow_catcher=True
             for o in go: o.visible_camera=False
             catch('floor'); shot(n+'.shadow',[reg[0]-20,reg[1],reg[2]+110,reg[3]+20],1.0,art0(),24)
+    elif k=='sit':              # sit:turn|s:pose[:blink]   의자 없이 앉은 모습. 어느 의자에나 앉히고 의자 조각(over)을 얹는다
+        t,p=a[0],a[1]; bl=len(a)>2; at=W(*C); fc,look=(135,0) if t=='s' else (180-90*int(t),[-32,32,0,0][int(t)])
+        g,go=person(p,fc,at,look=look,blink=bl); n=f"{WHO}-sit{t}-{'blink' if bl else p}"; reg=bounds(go,8)
+        if bl: reg=json.load(open(O2+f'{WHO}-sit{t}-{p}.json'))['region']
+        f=bounce(); shot(n,reg,SC,art0(),18); bpy.data.objects.remove(f)
+    elif k=='over':             # over:seat:turn:slot[:cat]   몸보다 앞에 있는 의자 조각(팔걸이, 돌아앉은 등받이). 몸, 조각, 머리 순서로 얹는다
+        sd,t,sl=a[0],int(a[1]),int(a[2]); s,at,fc,look=seat(sd,t,sl); so=tree(s); own=a[3] if len(a)>3 else None      # own: 긴 머리가 의자 뒤로 넘어가는 캐릭터의, 머리 위에 얹는 조각
+        n=f'{sd}-{t}.over{sl}'+(f'-{own}' if own else ''); P3=('sit','sitwave','sitwave2'); gs=[(w,p,tree(girl(p,fc,at,res=.034,look=look,who=w))) for w in ([own] if own else BODIES) for p in P3]
+        go=[o for _,_,g in gs for o in g]; ish=lambda o: bool(o.get('head')); show=[o for o in go if ish(o)==bool(own)]; reg=bounds(show,8)
+        for o in so+go: o.hide_render=o not in show
+        shot(n+'.who',reg,SC,art0(),1); who_=np.asarray(Image.open(O2+n+'.who.png').convert('RGBA').getchannel('A').filter(ImageFilter.MaxFilter(3)))
+        for o in so: o.hide_render=False
+        for w,p,g in gs:        # 그늘은 앉은 그림자(girl-…-sit.shadow)와 같게 한 사람만 드리운다
+            for o in g:
+                one=p=='sit' and w in (own,'girl'); cut=bool(own) or not ish(o); o.hide_render=not(cut or one); o.is_holdout=cut; o.visible_camera=cut
+                o.visible_diffuse=o.visible_glossy=o.visible_transmission=False; o.visible_shadow=one
+        f=bounce(); shot(n,reg,SC,art0(),20); bpy.data.objects.remove(f)
+        Image.fromarray(piece(np.asarray(Image.open(O2+n+'.png').convert('RGBA')),who_)).save(O2+n+'.png')
+        j=json.load(open(O2+n+'.json')); j['hip']=hip(at); json.dump(j,open(O2+n+'.json','w'))
     elif k=='shell':            # shell:floor|walls:kind:n   바닥과 벽은 따로 그린다
         part,kind,n=a[0],a[1],int(a[2]); g=shell(n,**{'floor':kind} if part=='floor' else {'paper':kind},part=part)
         if part=='walls':       # 바닥에서 올라오는 빛

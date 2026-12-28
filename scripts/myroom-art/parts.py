@@ -96,8 +96,12 @@ WEAR=dict(sailor=(wear_sailor,dict(shirt='#FFFDF8',main='#6A7EC2',tie2='#F47C66'
           pajama=(wear_pajama,dict(shirt='#FFFBF4',main='#A9A3E3',shoe='#FFF3DE'),dict(arm='main',long=True,leg='main',pants=1.75)),
           denim=(wear_denim,dict(shirt='#FFFDF6',main='#7FA6D9',mainL='#94B8E6',dress='#FFE3B0',shoe='#F47C66'),dict(arm='main',long=True)))
 ACC=dict(none=acc_none,cherry=acc_cherry,glasses=acc_glasses,sprout=acc_sprout)
+# 인사: 땋은 머리와 단발이 어깨 앞으로 내려와, 팔꿈치를 뒤로 빼고 팔을 더 벌린다(네 머리 모두 팔뚝과 손이 머리에 닿지 않는다).
+# 몸 층을 네 머리가 함께 쓰므로 머리마다 다르게 두지 않는다. 완성형 8종은 girl.py의 자세 그대로다.
+WAVE=dict(wave=dict(aL=((-.94,.20,1.20),(-1.60,.05,1.82))),wave2=dict(aL=((-.94,.18,1.18),(-1.74,-.06,1.48))),
+          sitwave=dict(aL=((-1.0,.20,1.32),(-1.70,.04,1.96))),sitwave2=dict(aL=((-1.0,.20,1.30),(-1.76,-.02,1.72))))
 def entry(h,w,a='none'):
-    hf,hc=HAIR[h]; wf,wc,wk=WEAR[w]; return dict(col={**SKIN,**hc,**wc},hair=lambda C: hf(C)+ACC[a](C),wear=wf,**wk)
+    hf,hc=HAIR[h]; wf,wc,wk=WEAR[w]; return dict(col={**SKIN,**hc,**wc},hair=lambda C: hf(C)+ACC[a](C),wear=wf,poses=WAVE,**wk)
 for h in HAIR:
     for w in WEAR:
         for a in ACC: CAST_[f'{h}+{w}+{a}']=entry(h,w,a)

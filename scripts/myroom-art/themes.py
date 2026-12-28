@@ -138,8 +138,8 @@ def writingdesk(at,turn=0):
     for i,(y,z,a) in enumerate(((-.88,.075,0),(-.74,.075,0),(-.60,.13,0))): g.box((-X+.14,y,H+.02+z*.6),(.09,.055,.055),.02,[mat('env1','#C9C3EE',.7),mat('env2','#FFE08A',.7),pw][i],3)
     for i,(a,x,y) in enumerate(((-9,.10,-.04),(4,.12,.02))):                            # 원고지
         M=Matrix.Translation((x,y,H+.022+i*.012))@Matrix.Rotation(math.radians(a),4,'Z'); put(g.box((0,0,0),(.27,.37,.008),.006,pw,2),M)
-    for k in range(6): put(g.box((-.20+k*.08,0,.010),(.003,.32,.003),.001,ln_,1),M)
-    for k in range(9): put(g.box((0,-.32+k*.08,.010),(.20,.003,.003),.001,ln_,1),M)
+    for k in range(6): put(g.box((0,0,0),(.003,.32,.003),.001,ln_,1),M@Matrix.Translation((-.20+k*.08,0,.010)))
+    for k in range(9): put(g.box((0,0,0),(.20,.003,.003),.001,ln_,1),M@Matrix.Translation((0,-.32+k*.08,.010)))
     for k in range(4):
         for j in range([7,8,5,3][k]): put(g.sdf_once('glyph',ell((0,0,0),(.017,.020,.006)),(-.03,-.03,-.01),(.03,.03,.01),tx,(0,0,0),0,.004),M@Matrix.Translation((-.16+k*.08,-.28+j*.08,.012)))
     g.sdf(cap((.26,.22,H+.06),(.02,.40,H+.10),.022,.018),(-.1,.1,H),(.4,.55,H+.2),ink(),.008); g.sdf(cap((.30,.19,H+.045),(.26,.22,H+.06),.006,.020),(.2,.1,H),(.4,.3,H+.12),gold(),.006,1)
@@ -368,7 +368,10 @@ def walls_(g,n,t,H,up,low,rail=1.55,trim='#FFFDF8',low2=None,up2=None):
     for z,d,h in (((rail,.03,.055),) if low else ())+((.16,.04,.16),): g.box((d,L,z),(d+.015,L-.01,h),.04,base); g.box((L,d,z),(L-.01,d+.015,h),.04,base)
 def both(g,name,f,lo,hi,mt,along,z,res=.014,off=.004): g.sdf_once(name,f,lo,hi,mt,(along,off,z),0,res); g.sdf_once(name,f,lo,hi,mt,(off,along,z),90,res)
 def pan(g,a,z,w,h,m,d=.036,r=.012): g.box((a,d,z),(w,.012,h),r,m,2); g.box((d,a,z),(.012,w,h),r,m,2)
-EV=lambda n,k: [(i+.5)*k for i in range(int(round(n/k)))]
+def STEP(n,k):
+    """되풀이 간격. k에 가깝고 벽 길이 n이 딱 나누어떨어지는 값(8~12칸 어디서도 양 끝 여백이 같다)"""
+    return n/max(1,int(n/k+.5))
+def EV(n,k): s=STEP(n,k); return [(i+.5)*s for i in range(int(round(n/s)))]
 def p_cherry(g,n,t,H):
     C_=('#FFF8F1','#FFE3DB','#FCCFC5'); walls_(g,n,t,H,gingham('pck',*C_,1.25,(0,2)),mat('pcl','#F9B7AB',.75,sheen=.05),up2=gingham('pck2',*C_,1.25,(1,2)))
     ch=smin([ell((s*.075,0,-.05-.03*(s>0)),(.062,.030,.062)) for s in (1,-1)],0); st=smin([chain([(s*.075,.005,-.01),(s*.03,.01,.09),(.0,.01,.13)],[.012]*3,0) for s in (1,-1)]+[ell((.065,.006,.125),(.055,.018,.028))],0)
@@ -390,12 +393,12 @@ def p_moonarch(g,n,t,H):
     arch=lambda r,d: (lambda p: ext2(np.where(p[:,2]>0,np.sqrt(p[:,0]**2+np.maximum(p[:,2],0)**2)-r,np.maximum(np.abs(p[:,0])-r,-p[:,2]-(Z1-Z0)-(r-W2))),np.abs(p[:,1])-d)-.012)
     fr=mat('pmf','#FFFBF0',.6); sk=mat('pms','#5F6AAE',.6,sheen=.1); y=mat('pmy','#FFE08A',.5,emit=.35); w=mat('pmst','#FFFDF0',.5,emit=.35)
     cr=crescent(.20,.022,.80,.42,.20); s4=lambda p: np.maximum(np.abs(p[:,0])**.62*.09**.38+np.abs(p[:,2])**.62*.09**.38-.09,np.abs(p[:,1])-.018)
-    for i,a in enumerate(EV(n,1.6 if n%4==0 or n==8 else n/int(n/1.6))):
+    for i,a in enumerate(EV(n,1.6)):
         both(g,'pma',arch(W2+.075,.030),(-.75,-.08,-2.1),(.75,.08,.75),fr,a,Z1,.018); both(g,'pmb',arch(W2,.022),(-.65,-.08,-2.0),(.65,.08,.65),sk,a,Z1,.018,.030)
         for q in ((0,-.60,.016,1.18),): pan(g,a,Z1+q[1],q[2],q[3]-.03,fr,.056,.008)
         pan(g,a,Z1-.70,W2,.018,fr,.056,.008)
         if i%2==0: both(g,'pmc',cr,(-.26,-.05,-.26),(.26,.06,.26),y,a+.24,Z1+.05,.010,.060)
-        else: both(g,'pmc2',sph((0,0,0),.0) if 0 else ell((0,0,0),(.17,.026,.17)),(-.2,-.05,-.2),(.2,.05,.2),y,a-.24,Z1+.08,.010,.058)
+        else: both(g,'pmc2',ell((0,0,0),(.17,.026,.17)),(-.2,-.05,-.2),(.2,.05,.2),y,a-.24,Z1+.08,.010,.058)
         for x,z in (((-.26,.12),(-.18,-.40),(.28,-.95),(-.28,-1.28)) if i%2==0 else ((.26,-.22),(-.28,-.38),(.20,-1.22),(-.20,-1.0))): both(g,'pmt',s4,(-.11,-.03,-.11),(.11,.03,.11),w,a+x,Z1+z,.008,.058)
         both(g,'pmz',rbox((0,0,0),(W2+.13,.06,.045),.03),(-.75,-.1,-.08),(.75,.1,.08),fr,a,Z0-.10,.018,.03)
     for a in EV(n,.8): pan(g,a,.86,.30,.46,mat('pmp','#99A2D9',.75))
@@ -418,18 +421,19 @@ def p_glass(g,n,t,H):
         sh=mat('pgs','#FFFFFF',.3,emit=.15); g_=smin([cap((-.14,0,-.16),(.10,0,.16),.014),cap((-.02,0,-.18),(.14,0,.04),.010)],0)
         if i%2: both(g,'pgg',g_,(-.2,-.03,-.25),(.2,.03,.25),sh,a,3.35,.010,.006)
         else: both(g,'pgg',g_,(-.2,-.03,-.25),(.2,.03,.25),sh,a,4.35,.010,.006)
-    for i in range(int(round(n/k))+1):
-        a=min(max(i*k,.05),n-.05); pan(g,a,(H+1.55)/2,.040,(H-1.55)/2,fr,.030,.02)
+    for i in range(len(EV(n,k))+1):
+        a=min(max(i*STEP(n,k),.05),n-.05); pan(g,a,(H+1.55)/2,.040,(H-1.55)/2,fr,.030,.02)
     for z in (2.72,3.86,H-.10): g.box((.026,L,z),(.012,L-.01,.036),.012,fr,2); g.box((L,.026,z),(L-.01,.012,.036),.012,fr,2)
     for a in EV(n,.4): g.box((a,.030,.86),(.150,.012,.56),.012,mat('pgp','#CBE2CC',.75),2); g.box((.030,a,.86),(.012,.150,.56),.012,mat('pgp','#CBE2CC',.75),2)
 def p_sage(g,n,t,H):
     w=mat('pww','#C9DEC7',.95,sheen=.1); bump(w,7,.55); walls_(g,n,t,H,w,mat('pwl','#FFFBF0',.8,sheen=.05)); L=n/2
     for a in EV(n,.4): g.box((a,.030,.86),(.012,.012,.62),.01,mat('pwb','#EFE7D2',.7),2); g.box((.030,a,.86),(.012,.012,.62),.01,mat('pwb','#EFE7D2',.7),2)
     A_,B_=mat('pwa','#8FBF98',.7),mat('pwc','#A9D2AE',.7); lf=ell((0,0,.10),(.050,.018,.105))
-    vine=chain([(x,0,.05*math.sin(x*math.pi/.8)) for x in np.arange(-.8,.81,.1)],[.012]*17,0)
-    for a in EV(n,1.0 if n%2 else 1.6): both(g,'pwv',lambda p: vine(p),(-.85,-.03,-.1),(.85,.03,.1),A_,a,H-.62,.010,.010)
-    for i in range(int(n/.2)):
-        a=.1+i*.2; z=H-.62+.05*math.sin((a%1.6-.8)*math.pi/.8); u=i%2; M='pwu%d'%u
+    s_=STEP(n,1.6); wave_=lambda x: .05*math.sin(x*2*math.pi/s_)              # 한 토막이 물결 한 번
+    vine=chain([(x,0,wave_(x)) for x in np.linspace(-s_/2,s_/2,17)],[.012]*17,0)
+    for a in EV(n,1.6): both(g,'pwv',vine,(-s_/2-.05,-.03,-.1),(s_/2+.05,.03,.1),A_,a,H-.62,.010,.010)
+    for i,a in enumerate(EV(n,.2)):
+        z=H-.62+wave_(a%s_-s_/2); u=i%2; M='pwu%d'%u
         both(g,M,xf(lf,Matrix.Rotation(math.radians(28 if u==0 else 152),4,'Y')),(-.2,-.03,-.25),(.2,.03,.25),B_ if i%3 else A_,a,z,.010,.012)
 def ext2(a,b): q=np.stack([a,b],-1); return ln(np.maximum(q,0))+np.minimum(q.max(-1),0)
 import room as rm_
