@@ -816,8 +816,9 @@ describe('Worker and D1 integration', () => {
       expect((await db.prepare('SELECT reference FROM notifications').all()).results.map(row => row.reference)).toEqual(['recent-notice']);
       const observed = measuredDatabase(db, now.getTime());
       await maintainDatabase(observed.binding, now);
-      expect(observed.queries).toHaveLength(9);
+      expect(observed.queries).toHaveLength(11);
       expect(observed.queries.filter(query => query.sql.includes('DELETE FROM escape_'))).toHaveLength(2);
+      expect(observed.queries.filter(query => query.sql.includes('DELETE FROM myroom_photo'))).toHaveLength(2);
       expect(observed.queries.every(query => query.rowsWritten === 0)).toBe(true);
     });
   });
