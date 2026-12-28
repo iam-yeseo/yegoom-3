@@ -16,6 +16,8 @@
   z-index: 12;
   inset: 0;
   overflow: hidden;
+  /* The hills are wider than the screen. Nothing may bring them into view by scrolling. */
+  overflow: clip;
   container-type: size;
   background: linear-gradient(180deg, #ddf0fb 0%, #f4f4f2 55%, #fff9ee 100%);
   color: var(--text);
@@ -208,8 +210,8 @@
 .mr-text-button { min-height: 44px; padding: 0 4px; background: none; color: var(--muted); font-size: 14px; font-weight: 800; }
 .mr-text-button:disabled { opacity: .5; }
 .mr-text-button.wide { display: block; width: 100%; min-height: 52px; }
-:is(.mr-button, .mr-text-button, .mr-icon, .mr-menu button, .mr-choices button, .mr-do button, .mr-tabs button, .mr-items button, .mr-close, .mr-zoom button, .mr-picture-grid button) { transition: scale var(--dur-press, 120ms) ease-out; }
-:is(.mr-button, .mr-text-button, .mr-icon, .mr-menu button, .mr-choices button, .mr-do button, .mr-tabs button, .mr-items button, .mr-close, .mr-zoom button, .mr-picture-grid button):active:not(:disabled) { scale: .97; }
+:is(.mr-button, .mr-text-button, .mr-icon, .mr-doors button, .mr-looks button, .mr-visit, .mr-menu button, .mr-choices button, .mr-do button, .mr-tabs button, .mr-items button, .mr-close, .mr-zoom button, .mr-picture-grid button) { transition: scale var(--dur-press, 120ms) ease-out; }
+:is(.mr-button, .mr-text-button, .mr-icon, .mr-doors button, .mr-looks button, .mr-visit, .mr-menu button, .mr-choices button, .mr-do button, .mr-tabs button, .mr-items button, .mr-close, .mr-zoom button, .mr-picture-grid button):active:not(:disabled) { scale: .97; }
 .mr-finish { display: flex; gap: 10px; }
 .mr-finish > .quiet { flex: 0 0 104px; width: 104px; }
 .myroom[data-edit=true] .mr-sheet > p { margin-bottom: 13px; }
@@ -254,6 +256,54 @@
 .mr-stick svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #ada4b3; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .mr-stick path[data-lit=true] { stroke: #7556c4; }
 .mr-stick-knob { position: absolute; top: 24px; left: 24px; width: 44px; height: 44px; border-radius: 50%; background: #eee8fc; pointer-events: none; }
+
+/* ---------- 다른 방으로 가는 두 단추와 구경하는 방 ---------- */
+.mr-doors { position: absolute; top: calc(var(--top) + 2px); left: 50%; display: flex; justify-content: space-between; width: min(100%, var(--app-width)); padding: 0 16px; pointer-events: none; transform: translateX(-50%); }
+.mr-doors button { min-height: 44px; padding: 0 16px; border-radius: 999px; background: #fff; color: var(--text); font-size: 13px; font-weight: 800; pointer-events: auto; box-shadow: 0 6px 24px rgba(120, 90, 60, .08); }
+@media (min-height: 521px), (max-width: 559px) {
+  .mr-guest[data-shows=true] {
+    --sheet: calc(124px + var(--floor-gap));
+    --room: min(97.75cqw, 496px, calc(100dvh - 248px - env(safe-area-inset-top) - var(--floor-gap)));
+  }
+}
+.mr-guest .mr-notice { bottom: calc(var(--sheet) + 72px); }
+.mr-looks { gap: 8px; margin-bottom: 8px; }
+.mr-looks button { flex: 1; min-width: 0; min-height: 46px; padding: 0 8px; border-radius: 16px; background: #eee8fc; color: #6a4fb8; font-size: 13px; font-weight: 800; }
+
+/* ---------- 방 목록과 안내 한 장 ---------- */
+.mr-page-scroll { position: absolute; inset: var(--top) 0 0; overflow-y: auto; overscroll-behavior: contain; }
+.mr-column { display: flex; flex-direction: column; width: min(100%, var(--app-width)); min-height: 100%; margin: 0 auto; padding: 0 16px var(--floor-gap); }
+.mr-count { margin: 8px 0 10px; color: var(--muted); font-size: 13px; line-height: 20px; }
+.mr-foot { margin: 12px 24px; text-align: center; }
+.mr-bad { color: #a74031; }
+.mr-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.mr-visit { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 84px; padding: 10px 16px 10px 12px; border-radius: 24px; background: #fff; color: var(--text); text-align: left; box-shadow: 0 6px 24px rgba(120, 90, 60, .06); }
+.mr-visit .mr-face { overflow: hidden; }
+.mr-visit > span:nth-child(2) { flex: 1; min-width: 0; }
+.mr-visit strong { display: block; overflow-wrap: anywhere; font-size: 16px; font-weight: 800; line-height: 22px; }
+.mr-visit small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; line-height: 19px; }
+.mr-visit svg { flex: none; }
+.mr-coming i { flex: none; width: 64px; height: 64px; border-radius: 16px; }
+.mr-coming :is(b, u) { display: block; height: 14px; border-radius: 7px; }
+.mr-coming b { width: 96px; }
+.mr-coming u { width: 152px; max-width: 80%; margin-top: 8px; }
+.mr-coming :is(i, b, u) { background: #f3eee8; }
+.mr-card { margin: auto 0; padding: 40px 20px 20px; border-radius: 28px; background: #fff; text-align: center; box-shadow: 0 10px 30px rgba(120, 90, 60, .08); }
+.mr-page .mr-card { transform: translateY(calc(var(--top) / -2)); }
+.mr-card h2 { margin: 0; font-size: 17px; font-weight: 800; line-height: 1.4; }
+.mr-card p { margin: 8px 0 28px; color: var(--muted); font-size: 13px; line-height: 19px; }
+.mr-card .mr-button { min-height: 52px; font-size: 16px; }
+.mr-card .mr-button.quiet { margin-top: 12px; font-size: 14px; }
+.mr-reported { padding: 12px; border-radius: 24px; background: #fff; box-shadow: 0 6px 24px rgba(120, 90, 60, .06); }
+.mr-reported > div:first-child { display: flex; gap: 14px; margin-bottom: 12px; }
+.mr-reported-photo { flex: none; width: 128px; height: 107px; overflow: hidden; border-radius: 14px; background: #f3eee8; }
+.mr-reported-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.mr-reported h2 { margin: 12px 0 2px; overflow-wrap: anywhere; font-size: 16px; font-weight: 800; line-height: 22px; }
+.mr-reported p { margin: 0; color: var(--muted); font-size: 13px; line-height: 19px; }
+.mr-reported p + p { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.mr-reported i { padding: 4px 10px; border-radius: 999px; background: #eee8fc; color: #6a4fb8; font-size: 12px; font-style: normal; font-weight: 800; line-height: 16px; }
+.mr-reported .mr-pair .mr-button { min-height: 46px; font-size: 15px; box-shadow: none; }
+.mr-reported .mr-pair .quiet { font-size: 14px; }
 
 /* ---------- 알림 한 줄 ---------- */
 .mr-notice {
@@ -311,6 +361,7 @@
 /* ---------- 키가 작은 휴대전화: 말이 사람을 가리지 않게 방 위로 올린다 ---------- */
 @media (max-height: 640px) and (max-width: 559px) {
   .myroom[data-phase=ready] .mr-notice, .myroom[data-phase=ready][data-edit=true] .mr-notice, .myroom[data-phase=ready][data-edit=true][data-picked=true] .mr-notice { top: 58px; bottom: auto; }
+  .myroom[data-phase=ready]:has(.mr-doors) .mr-notice { top: 114px; }
 }
 
 /* ---------- 키가 작으면 판도 낮아야 방이 보인다 ---------- */
@@ -343,6 +394,12 @@
     --room-left: calc((100cqw - var(--side) - var(--room)) / 2);
   }
   .mr-hill { top: 54%; }
+  .mr-doors { right: 0; left: auto; width: calc(var(--side) + env(safe-area-inset-right)); padding-right: max(16px, env(safe-area-inset-right)); transform: none; }
+  .mr-tall { display: none; }
+  .mr-page .mr-column { width: min(100%, 860px); padding: 0 max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left)); }
+  .mr-page .mr-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mr-page .mr-card { width: min(100%, 440px); margin: auto; padding-top: 24px; transform: none; }
+  .mr-page .mr-card p { margin-bottom: 16px; }
   .mr-top { width: 100%; padding-right: max(12px, env(safe-area-inset-right)); padding-left: max(12px, env(safe-area-inset-left)); }
   .myroom[data-dress] .mr-top { left: 0; width: calc(100% - var(--side) - env(safe-area-inset-right)); transform: none; padding-right: 8px; }
   .mr-bottom { right: 0; left: auto; width: calc(var(--side) + env(safe-area-inset-right)); transform: none; }
@@ -377,6 +434,6 @@
   .mr-cell, .mr-blink, .mr-waypoint { animation: none !important; }
   .mr-stand-area { transition: opacity 200ms; }
   .mr-notice span { animation-name: mr-fade; }
-  :is(.mr-button, .mr-text-button, .mr-icon, .mr-menu button, .mr-choices button, .mr-do button, .mr-tabs button, .mr-items button, .mr-close, .mr-zoom button, .mr-picture-grid button):active:not(:disabled) { scale: 1; }
+  :is(.mr-button, .mr-text-button, .mr-icon, .mr-doors button, .mr-looks button, .mr-visit, .mr-menu button, .mr-choices button, .mr-do button, .mr-tabs button, .mr-items button, .mr-close, .mr-zoom button, .mr-picture-grid button):active:not(:disabled) { scale: 1; }
 }
 @keyframes mr-fade { from { opacity: 0; } }

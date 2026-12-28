@@ -1,9 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import type { SavedRoom } from '../../shared/myroom';
 import { formatDayAndTime } from '../format';
 import { bare, readDisplay, type Doll } from './dolls';
-import { readRoom, type Layout } from './layout';
-import { hungName, type Picture } from './PictureFrame';
+import { board, readRoom, SIDE, type Layout } from './layout';
+import { hungName, type Picture } from './picture';
 import { homeCamera, Scene } from './Scene';
 import { Ask } from './Window';
 
@@ -30,8 +30,17 @@ const shown = ({ dolls, frame, picture }: Candidate) => {
   return [count ? `인형 ${count}개` : '인형 없음', `액자 · ${hungName(frame, picture)}`];
 };
 
+/** The wall with the frame, close enough to see what is in it. */
+export function Wall({ layout, dolls, picture }: Pick<Candidate, 'layout' | 'dolls' | 'picture'>) {
+  const { x, y, side } = board(layout.size), at = layout.drawing;
+  const share = (n: number) => -100 * n / side + '%';
+  return <span className="mr-wall" style={{ '--wide': 3.3 * side / SIDE } as CSSProperties} aria-hidden="true">
+    <span style={{ transform: `translate(${share(at.x - x)}, ${share(at.y - y)})` }}><RoomPicture layout={{ ...layout, drawing: { ...at, stored: undefined } }} dolls={dolls} picture={picture}/></span>
+  </span>;
+}
+
 const nothing = () => { /* A picture of a room is not a room to walk in. */ };
-function RoomPicture({ layout, dolls, picture }: Candidate) {
+function RoomPicture({ layout, dolls, picture }: Pick<Candidate, 'layout' | 'dolls' | 'picture'>) {
   return <span className="mr-mini" inert>
     <Scene layout={layout} selected={null} edit={false} still={false} walk={null} sit={null} visit={null}
       looks={{ framed: !!picture }} dolls={dolls} picture={picture} view={homeCamera} bad={[]}

@@ -21,9 +21,10 @@ export function Window({ title, close, busy = false, side, kind = '', footer, ch
   // the room, and the focus could not go back to the piece.
   useEffect(() => {
     const shut = openSheet(dialog.current!);
-    dialog.current!.querySelector<HTMLElement>('h2')!.focus();
     return shut;
   }, []);
+  // The next step of something begins at its title as well.
+  useEffect(() => dialog.current!.querySelector<HTMLElement>('h2')!.focus(), [title]);
   return <dialog ref={dialog} className={`mr-window ${kind}`} aria-labelledby={name} aria-busy={busy || undefined}
     onCancel={event => {
       if (event.target !== event.currentTarget) return;

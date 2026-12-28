@@ -5,7 +5,7 @@ import type { CatchmindGalleryRound } from '../../shared/types';
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, hasTouch: true });
 
 const frame = (page: Page) => page.getByRole('button', { name: '캐치마인드 액자 보기' });
-const gallery = (page: Page) => page.getByRole('dialog', { name: '캐치마인드 액자' });
+const gallery = (page: Page) => page.getByRole('dialog', { name: '액자', exact: true });
 // The first tile is the picture that comes with the room.
 const thumbnails = (page: Page) => gallery(page).locator('button[aria-pressed]:not([data-first=true])');
 const picture = (page: Page) => page.locator('[data-room-stage] svg.mr-picture image');

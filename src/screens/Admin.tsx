@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { api } from "../api";
 import { NOTIFICATION_RULES } from "../../shared/notifications";
 import { ADMIN_LIMITS, type AdminBingoConfig, type AdminChange, type AdminClawConfig, type AdminGameSettings, type AdminState, type PredictionRules } from "../../shared/admin";
 import { SWITCH_GAMES, SWITCH_SHOP, isSwitchGame, isSwitchId, switchGameName, type GameSwitches, type SwitchId } from "../../shared/game-switches";
@@ -544,6 +545,21 @@ export function AdminShop({ state, loading, error, onReload, preview = false, on
 }
 
 /** One notice to every player; it lands in their notification centre. */
+/** The way to the photos in 마이룸 that players have told the operators about. */
+export function AdminPhotos({ userId, onOpen }: { userId: string; onOpen: () => void }) {
+  const [count, setCount] = useState<number | null>(null);
+  useEffect(() => {
+    let active = true;
+    api.reportedPhotos(userId).then(({ photos }) => { if (active) setCount(photos.length); }, () => { /* The screen itself says what went wrong. */ });
+    return () => { active = false; };
+  }, [userId]);
+  return <section className="card admin-notice-card" aria-label="알린 사진">
+    <button className="admin-card-toggle" type="button" onClick={onOpen}>
+      <span><strong>마이룸에서 알린 사진</strong> · 운영자 전용</span><span>{count === null ? "" : count ? `${count}장` : "없음"}</span>
+    </button>
+  </section>;
+}
+
 export function AdminNotice({ onSend }: { onSend: (notice: { title: string; body: string }) => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");

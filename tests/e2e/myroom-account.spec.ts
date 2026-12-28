@@ -38,7 +38,7 @@ test('a room that was decorated on the phone is there on the computer, and only 
   await page.locator('.mr-sizes button').last().tap();
   await expect(stage(page)).toHaveAttribute('data-size', '12');
   await press(page, '이 크기로 꾸미기', '완료');
-  await expect(notice(page)).toContainText('꾸민 방을 계정에 저장했어요.');
+  await expect(notice(page)).toContainText('저장했어요. 방문한 사람도 이 방을 봐요.');
 
   const computer = await device(browser, baseURL!, '192.0.2.222');
   await open(computer);
@@ -104,7 +104,7 @@ test('decorating on two devices: nothing is written over until one of the rooms 
   expect((await savedRoom(page, baseURL!))!.room.layout).toMatchObject({ look: { who: 'frog' } });
   await cards.last().tap();
   await keep.tap();
-  await expect(notice(page)).toContainText('꾸민 방을 계정에 저장했어요.');
+  await expect(notice(page)).toContainText('저장했어요. 방문한 사람도 이 방을 봐요.');
   expect((await savedRoom(page, baseURL!))!.room.layout).toMatchObject({ look: { who: 'bunny' } });
 
   await dress(page, '민트 후드', /mint-s/);
@@ -173,7 +173,7 @@ test('while it is being saved nothing can be pressed, and what cannot be saved s
   await press(page, '완료');
   await page.unroute('**/api/myroom/save');
   await ask.getByRole('button', { name: '다시 저장' }).tap();
-  await expect(notice(page)).toContainText('꾸민 방을 계정에 저장했어요.');
+  await expect(notice(page)).toContainText('저장했어요. 방문한 사람도 이 방을 봐요.');
   expect((await savedRoom(page, baseURL!))!.room.layout).toMatchObject({ look: { who: 'bunny' } });
 });
 
@@ -188,7 +188,7 @@ test('an answer that was lost on its way is not taken for another device', async
   const { revision } = (await savedRoom(page, baseURL!))!;
   await page.unroute('**/api/myroom/save');
   await ask.getByRole('button', { name: '다시 저장' }).tap();
-  await expect(notice(page)).toContainText('꾸민 방을 계정에 저장했어요.');
+  await expect(notice(page)).toContainText('저장했어요. 방문한 사람도 이 방을 봐요.');
   expect((await savedRoom(page, baseURL!))!.revision).toBe(revision);
 });
 

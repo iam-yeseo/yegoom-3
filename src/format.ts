@@ -58,6 +58,15 @@ export function formatAgo(value: string, now = Date.now()): string {
   if (minutes < 2) return "방금";
   return minutes < 60 ? `${minutes}분 전` : `${Math.floor(minutes / 60)}시간 전`;
 }
+/** "오늘", "어제", "3일 전에", and after a month "2025년 12월 28일에": when something was last done, for whom the hour does not matter. */
+export function formatDaysAgo(value: string, now = Date.now()): string {
+  const p = parts(value), today = parts(new Date(now).toISOString())!;
+  if (!p?.year) return value;
+  const day = (q: Record<string, string>) => Date.UTC(Number(q.year), Number(q.month) - 1, Number(q.day)) / 86_400_000;
+  const ago = Math.max(0, day(today) - day(p));
+  if (ago > 30) return `${p.year}년 ${Number(p.month)}월 ${Number(p.day)}일에`;
+  return ago === 0 ? "오늘" : ago === 1 ? "어제" : `${ago}일 전에`;
+}
 /** The day a list is grouped under: "오늘", "어제", then "12월 20일". */
 export function formatDay(value: string, now = Date.now()): string {
   return formatRecent(value, now).replace(/ \d{2}시 \d{2}분$/, "");

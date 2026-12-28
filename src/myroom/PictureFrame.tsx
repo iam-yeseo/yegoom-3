@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import type { CatchmindGalleryRound, CatchmindGalleryResponse } from '../../shared/types';
+import { isPhoto } from '../../shared/myroom';
 import { DrawingCanvas } from '../components/DrawingCanvas';
 import { asset, spriteSrc } from './art';
+import { PhotoFrame, type PhotoWork } from './PhotoFrame';
+import { release, type FindPicture, type Gallery, type Picture } from './picture';
 import { read, write } from './storage';
 import { Message, Waiting, Window } from './Window';
-
-export type Picture = Pick<CatchmindGalleryRound, 'id' | 'answer' | 'image'> & Partial<Pick<CatchmindGalleryRound, 'number' | 'endReason'>>;
-export type Gallery = (before?: number, roundId?: string) => Promise<CatchmindGalleryResponse>;
 
 const examples: Picture[] = ['당근을 안은 토끼', '잠자는 강아지', '물 뿜는 고래', '딸기 케이크', '해 질 녘 바다', '해바라기']
   .map((answer, i) => ({ id: 'sample-' + i, answer, image: asset('sketch-' + (i + 1) + '.svg') }));
@@ -20,23 +19,9 @@ function loadSketches(key: string): Picture[] {
   return [];
 }
 
-/** What hangs in the frame, in words. The drawing may not be known here yet. */
-export const hungName = (id: string | null, picture: Picture | null) => id === null ? '기본 그림' : picture ? `${picture.answer} 그림` : '내 그림';
-/** A picture that is not hanging in the room on the screen, only in one of the rooms to choose from. */
-export function usePicture(id: string | null, gallery: Gallery | undefined): Picture | null {
-  const [found, setFound] = useState<Picture | null>(null);
-  useEffect(() => {
-    if (!id || !gallery) return;
-    let active = true;
-    gallery(undefined, id).then(page => { if (active) setFound(page.rounds.find(round => round.id === id) ?? null); }, () => { /* Then only its place is shown. */ });
-    return () => { active = false; };
-  }, [id, gallery]);
-  return found?.id === id ? found : null;
-}
-
-// Only the round ID is stored for a player. Revalidate it with the current
-// account before displaying an image, even if the local record was changed.
-export function useFrame(roomKey: string, gallery: Gallery | undefined, demo: boolean) {
+// Only the ID of the round or the photo is stored for a player. Revalidate it with the
+// current account before displaying an image, even if the local record was changed.
+export function useFrame(roomKey: string, gallery: Gallery | undefined, find: FindPicture | undefined, demo: boolean) {
   const key = roomKey + ':frame';
   const [sketches, setSketches] = useState(() => demo ? loadSketches(key + ':sketches') : []);
   const [savedId, setSavedId] = useState(() => read(key));
@@ -47,16 +32,16 @@ export function useFrame(roomKey: string, gallery: Gallery | undefined, demo: bo
   const [temporary, setTemporary] = useState(false);
 
   useEffect(() => {
-    if (!savedId || picture || !gallery) return;
+    if (!savedId || picture || !find) return;
     let active = true;
-    gallery(undefined, savedId).then(page => {
-      if (!active) return;
-      const row = page.rounds.find(round => round.id === savedId);
-      setPicture(row ?? null);
+    find(savedId).then(row => {
+      if (!active) { release(row); return; }
+      setPicture(row);
       setGone(!row);
     }, () => { /* The frame stays empty. Coming back to the room tries again. */ });
     return () => { active = false; };
-  }, [gallery, savedId, picture]);
+  }, [find, savedId, picture]);
+  useEffect(() => () => release(picture), [picture]);
 
   function hang(next: Picture | null) {
     setSavedId(next?.id ?? null);
@@ -66,13 +51,17 @@ export function useFrame(roomKey: string, gallery: Gallery | undefined, demo: bo
     // A player's choice goes to the account as well. The preview has only this browser.
     return !demo || (kept && !(temporary && next?.id.startsWith('sketch-')));
   }
-  /** Whether another drawing was chosen, in another window or on another device. Then it hangs here too. */
+  /** What hangs here now has been kept already. It may be known what it looks like. */
+  function settle(id: string | null, next: Picture | null) {
+    setSavedId(id);
+    setPicture(next);
+    setGone(false);
+  }
+  /** Whether another picture was chosen, in another window or on another device. Then it hangs here too. */
   function follow(): boolean {
     const id = read(key);
     if (demo || id === savedId) return false;
-    setSavedId(id);
-    setPicture(null);
-    setGone(false);
+    settle(id, null);
     return true;
   }
 
@@ -90,18 +79,20 @@ export function useFrame(roomKey: string, gallery: Gallery | undefined, demo: bo
   }
   const own = !!savedId && !gone;
   /** The drawing could not be asked for by itself, but here it is among the player's own. */
-  function find(rows: readonly Picture[]) {
+  function among(rows: readonly Picture[]) {
     const row = own && !picture && rows.find(({ id }) => id === savedId);
     if (row) setPicture(row);
   }
-  return { picture, savedId: own ? savedId : null, own, gallery, hang, follow, find, demo, sketches, draw, temporary };
+  return { picture, savedId: own ? savedId : null, own, gallery, hang, settle, follow, find: among, demo, sketches, draw, temporary };
 }
 
 /** What can be read under a drawing: which round it was and whether it was guessed. */
 const roundOf = ({ number, endReason }: Picture) => number === undefined ? null : `${number}판 · ${endReason === 'correct' ? '맞힘' : '못 맞힘'}`;
 
-export function PictureFrame({ frame, close, hung }: {
+export function PictureFrame({ frame, work, close, hung }: {
   frame: ReturnType<typeof useFrame>;
+  /** What it takes to hang a photo. The preview has only drawings. */
+  work?: PhotoWork;
   close: () => void;
   /** Called with what to say about it once the frame has changed. */
   hung: (text: string) => void;
@@ -118,6 +109,11 @@ export function PictureFrame({ frame, close, hung }: {
   const [title, setTitle] = useState('');
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  const [tab, setTab] = useState<'drawing' | 'photo'>(work && isPhoto(savedId ?? '') ? 'photo' : 'drawing');
+  const tabs = work && <div className="mr-switch" role="group" aria-label="걸 것 고르기">
+    <button type="button" aria-pressed={tab === 'drawing'} disabled={hanging === 'busy'} onClick={() => setTab('drawing')}>내 그림</button>
+    <button type="button" aria-pressed={tab === 'photo'} disabled={hanging === 'busy'} onClick={() => setTab('photo')}>내 사진</button>
+  </div>;
 
   useEffect(() => {
     if (!gallery) return;
@@ -149,6 +145,15 @@ export function PictureFrame({ frame, close, hung }: {
         await image.decode();
       }
       if (!live.current) return;
+      // A photo is only down once the account knows of it. Until then the others can see it.
+      if (work && savedId && isPhoto(savedId)) {
+        const sent = await work.hang(chosen?.id ?? null, chosen);
+        if (!live.current) return;
+        if (sent.kind === 'other') { work.follow(sent.saved); hung('다른 기기에서 액자를 먼저 바꿨어요.'); return; }
+        if (sent.kind !== 'kept') { setHanging('failed'); return; }
+        hung(chosen ? `${chosen.answer} 그림을 걸었어요.` : '사진을 내리고 기본 그림을 걸었어요.');
+        return;
+      }
       const kept = frame.hang(chosen);
       hung(!kept ? '이 창에서만 그림을 걸어 둘 수 있어요.' : chosen ? `${chosen.answer} 그림을 걸었어요.` : '기본 그림으로 바꿨어요.');
     } catch {
@@ -167,6 +172,8 @@ export function PictureFrame({ frame, close, hung }: {
   }
   const tiles = (items: Picture[]) => items.map(item => tile(item.id, chosen?.id === item.id, item.answer, roundOf(item), item, item.image));
 
+  if (work && tab === 'photo') return <PhotoFrame tabs={tabs} picture={frame.picture} work={work} close={close} hung={hung}/>;
+
   if (drawing) return <Window title="그림 그리기" kind="mr-frame mr-sketching" close={() => setDrawing(false)}>
     <div className="mr-sketch">
       <input type="text" maxLength={20} aria-label="그림 제목" placeholder="그림 제목 (선택)" value={title} onChange={e => setTitle(e.target.value)}/>
@@ -178,30 +185,32 @@ export function PictureFrame({ frame, close, hung }: {
     </div>
   </Window>;
 
-  if (hanging === 'failed') return <Window key="list" title="캐치마인드 액자" close={close} kind="mr-frame" footer={<div className="mr-pair">
+  if (hanging === 'failed') return <Window key="list" title="액자" close={close} kind="mr-frame" footer={<div className="mr-pair">
     <button type="button" className="mr-button quiet" onClick={() => { setHanging(null); select(null); }}>다른 그림 고르기</button>
     <button type="button" className="mr-button" onClick={hang}>다시 걸기</button>
-  </div>}><Message alert title="그림을 걸지 못했어요">벽에는 전에 걸어 둔 그림이<br/>그대로 있어요.</Message></Window>;
+  </div>}><Message alert title="그림을 걸지 못했어요">벽에는 전에 걸어 둔 {frame.picture?.photo ? '사진이' : '그림이'}<br/>그대로 있어요.</Message></Window>;
 
   const first = !request.before && status !== 'ready';
-  if (first && !demo) return <Window key="list" title="캐치마인드 액자" close={close} kind="mr-frame" footer={status === 'error' &&
+  if (first && !demo) return <Window key="list" title="액자" close={close} kind="mr-frame" footer={status === 'error' &&
     <button type="button" className="mr-button" onClick={() => setRequest({ ...request })}>다시 불러오기</button>}>
-    {status === 'error' ? <Message alert title="그림을 불러오지 못했어요">걸어 둔 그림은 그대로예요.<br/>다시 불러와 주세요.</Message>
+    {tabs}{status === 'error' ? <Message alert title="그림을 불러오지 못했어요">걸어 둔 그림은 그대로예요.<br/>다시 불러와 주세요.</Message>
       : <Waiting>그림을 불러오는 중…</Waiting>}
   </Window>;
 
-  if (!mine.length && !demo && !savedId) return <Window key="list" title="캐치마인드 액자" close={close} kind="mr-frame"
+  if (!mine.length && !demo && !savedId) return <Window key="list" title="액자" close={close} kind="mr-frame"
     footer={<button type="button" className="mr-button" onClick={close}>방으로 돌아가기</button>}>
-    <Message icon={<img src={spriteSrc('drawing-0')} alt=""/>} title="아직 내가 그린 그림이 없어요">캐치마인드에서 그린 그림이 여기에 모여요.<br/>지금은 기본 그림이 걸려 있어요.</Message>
+    {tabs}<Message icon={<img src={spriteSrc('drawing-0')} alt=""/>} title="아직 내가 그린 그림이 없어요">캐치마인드에서 그린 그림이 여기에 모여요.<br/>지금은 기본 그림이 걸려 있어요.</Message>
   </Window>;
 
   const busy = hanging === 'busy';
-  return <Window key="list" title="캐치마인드 액자" close={close} busy={busy} kind="mr-frame" footer={<>
+  return <Window key="list" title="액자" close={close} busy={busy} kind="mr-frame" footer={<>
     {busy ? <p role="status">{chosen ? `${chosen.answer} 그림을 거는 중이에요.` : '기본 그림으로 바꾸는 중이에요.'}</p>
-      : choice === 'first' && frame.picture && <p>{frame.picture.answer} 그림은 목록에 그대로 남아요.</p>}
+      : choice === 'first' && frame.picture ? <p>{frame.picture.photo ? '걸어 둔 사진은 내려가요. 내 기기에 있는 사진은 그대로 있어요.' : `${frame.picture.answer} 그림은 목록에 그대로 남아요.`}</p>
+      : chosen && !demo && <p>액자에 걸면 예굼방의 다른 플레이어도<br/>이 그림을 볼 수 있어요.</p>}
     <button type="button" className="mr-button" disabled={!choice || busy} onClick={hang}>
       {!choice ? '걸 그림을 골라 주세요' : chosen ? busy ? '거는 중…' : '액자에 걸기' : busy ? '바꾸는 중…' : '기본 그림으로 되돌리기'}</button>
   </>}>
+    {tabs}
     <div className="mr-list-head"><span>완성한 그림</span>
       {demo ? <button type="button" className="mr-text-button" onClick={() => setDrawing(true)}>직접 그리기</button>
         : <strong>{(total ?? mine.length).toLocaleString('ko-KR')}장</strong>}</div>

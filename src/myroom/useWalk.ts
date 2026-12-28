@@ -38,7 +38,8 @@ export interface SitFrame {
   progress: number;
 }
 
-function savedPose(room: Layout): SitFrame | null {
+/** Where she sits, if she sat down there and still can. */
+export function savedPose(room: Layout): SitFrame | null {
   const saved = room.girl.seat;
   if (!saved || !seats.includes(saved.id)) return null;
   const seat = restoreSeat(room, saved.id, saved.slot);

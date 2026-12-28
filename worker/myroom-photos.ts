@@ -35,7 +35,7 @@ export async function uploadRoomPhoto(db: D1Database, user: RoomActor, input: Re
   throw new RoomError(429, 'TOO_MANY_PHOTOS', '오늘은 사진을 더 올릴 수 없어요. 내일 다시 걸어 주세요.');
 }
 
-interface PhotoRow { user_id: string; mime: PhotoMime; data: StoredPhotoData }
+interface PhotoRow { user_id: string; mime: PhotoMime; data: StoredPhotoData; created_at?: number }
 /** Whether this photo hangs in the room of a player for everyone to see right now. It is asked for every
  * single time: the address of a photo that was taken down is worth nothing. */
 async function onShow(db: D1Database, viewer: RoomActor, id: string, lab: boolean): Promise<PhotoRow | null> {
@@ -50,12 +50,14 @@ async function onShow(db: D1Database, viewer: RoomActor, id: string, lab: boolea
 export async function readRoomPhoto(db: D1Database, user: RoomActor, id: string, { lab } = ROOM_RULES): Promise<Response> {
   if (!isPhoto(id)) throw gone();
   // Its owner sees it also before it hangs. An operator sees one that somebody has told them about.
-  const row = await db.prepare(`SELECT user_id, mime, data FROM myroom_photos p WHERE id = ?1 AND lab = ?2 AND data IS NOT NULL
+  const row = await db.prepare(`SELECT user_id, mime, data, created_at FROM myroom_photos p WHERE id = ?1 AND lab = ?2 AND data IS NOT NULL
       AND (user_id = ?3 OR (?4 AND EXISTS (SELECT 1 FROM myroom_photo_reports WHERE photo_id = p.id)))`)
     .bind(id, Number(lab), user.id, Number(user.role === 'admin')).first<PhotoRow>() ?? await onShow(db, user, id, lab);
   if (!row) throw gone();
   const response = photoResponse(row.data, row.mime);
   response.headers.set('Cache-Control', 'private, no-store');
+  // Only its owner is told since when it has been there.
+  if (row.created_at && row.user_id === user.id) response.headers.set('Last-Modified', new Date(row.created_at).toUTCString());
   return response;
 }
 export async function reportRoomPhoto(db: D1Database, user: RoomActor, id: string, input: Record<string, unknown>, now: number, { lab } = ROOM_RULES) {

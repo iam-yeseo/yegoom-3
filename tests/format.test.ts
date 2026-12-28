@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatDateTime, formatTime, formatTimeSeconds } from '../src/format';
+import { formatDate, formatDateTime, formatTime, formatTimeSeconds, formatDaysAgo } from '../src/format';
 
 describe('KST display formatting', () => {
   it('pads date and clock values without changing their KST meaning', () => {
@@ -20,5 +20,14 @@ describe('KST display formatting', () => {
     expect(formatDate('—')).toBe('—');
     expect(formatTime('')).toBe('');
     expect(formatDateTime('invalid')).toBe('invalid');
+  });
+  it('says how many days ago something was, counted in days of KST', () => {
+    const now = Date.parse('2026-10-30T00:30:00Z');
+    expect(formatDaysAgo('2026-10-29T15:00:00Z', now)).toBe('오늘');
+    expect(formatDaysAgo('2026-10-29T14:59:00Z', now)).toBe('어제');
+    expect(formatDaysAgo('2026-10-27T01:00:00Z', now)).toBe('3일 전에');
+    expect(formatDaysAgo('2026-09-30T01:00:00Z', now)).toBe('30일 전에');
+    expect(formatDaysAgo('2025-12-28T01:00:00Z', now)).toBe('2025년 12월 28일에');
+    expect(formatDaysAgo('2026-10-30T02:00:00Z', now)).toBe('오늘');
   });
 });

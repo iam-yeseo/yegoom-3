@@ -35,6 +35,7 @@ import { ANSWER_LIMIT_MS, ApiFailure, GAME_PAUSED_EVENT, api, accountChanged as 
 import { markLottoSeen, markViewedLottoDraw } from "./lotto-notice";
 import { reduced } from "./motion";
 import { passTo, settleIn, type Passage } from "./passage";
+import { roomAt, visitPath, VISITS_PATH } from "./myroom/invite";
 import { cameFrom, moveTo, openedFrom, settleScroll, startScrollMemory } from "./scroll-memory";
 import { isIos } from "./input-zoom";
 import { ProfileDirectoryProvider, CharacterProvider, CharacterSprite, TabBar, tabs, readLegacyCharacter, clearLegacyCharacter, choosePreviewCharacter } from "./components/UI";
@@ -99,6 +100,7 @@ const Achievements = lazyScreen(() => import("./screens/Achievements").then(modu
 const AdminGames = lazyScreen(() => import("./screens/Admin").then(module => ({ default: module.AdminGames })));
 const AdminShop = lazyScreen(() => import("./screens/Admin").then(module => ({ default: module.AdminShop })));
 const AdminNotice = lazyScreen(() => import("./screens/Admin").then(module => ({ default: module.AdminNotice })));
+const AdminPhotos = lazyScreen(() => import("./screens/Admin").then(module => ({ default: module.AdminPhotos })));
 const Notifications = lazyScreen(() => import("./screens/Notifications").then(module => ({ default: module.Notifications })));
 const Chat = lazyScreen(() => import("./screens/Chat").then(module => ({ default: module.Chat })));
 const Claw = lazyScreen(() => import("./screens/Claw").then(module => ({ default: module.Claw })));
@@ -119,12 +121,16 @@ const StockMarket = lazyScreen(() => import("./screens/Stock").then(module => ({
 const StockDetail = lazyScreen(() => import("./screens/Stock").then(module => ({ default: module.StockDetail })));
 const StockNews = lazyScreen(() => import("./screens/Stock").then(module => ({ default: module.StockNews })));
 const MyRoom = lazyScreen(() => import("./myroom/MyRoom"));
-const ROOM_PATH = "/myroom";
+const ReportedPhotos = lazyScreen(() => import("./myroom/ReportedPhotos"));
+const Visits = lazyScreen(() => import("./myroom/Visits"));
+const VisitRoom = lazyScreen(() => import("./myroom/VisitRoom"));
+const Invited = lazyScreen(() => import("./myroom/Invited"));
+const ROOM_PATH = "/myroom", REPORTED_PATH = "/admin/photos";
 
 /** Which file draws a screen. Home, the games tab and the predictions are part of the app itself. */
 const files: [RegExp, { fetch: () => Promise<unknown> }][] = [
   [/^\/achievements$/, Achievements], [/^\/ranking$/, Ranking], [/^\/shop$/, ShopMain], [/^\/profile$/, Profile],
-  [/^\/attendance$/, Attendance], [/^\/notifications/, Notifications], [/^\/chat$/, Chat], [/^\/myroom$/, MyRoom],
+  [/^\/attendance$/, Attendance], [/^\/notifications/, Notifications], [/^\/chat$/, Chat], [/^\/myroom$/, MyRoom], [/^\/myroom\/visits$/, Visits], [/^\/myroom\/visit\//, VisitRoom], [/^\/admin\/photos$/, ReportedPhotos],
   [/^\/shop\/lotto$/, Lotto], [/^\/shop\/speetto$/, Speetto], [/^\/shop\/slot$/, Slot], [/^\/shop\/tag/, NicknameTagShop],
   [/^\/stock$/, StockMarket], [/^\/stock\/news$/, StockNews], [/^\/stock\/[A-Z]{4}$/, StockDetail],
   [/^\/(play|shop)\/kuji$/, Kuji], [/^\/play\/snack$/, SnackController], [/^\/play\/catchmind$/, Catchmind], [/^\/play\/catchmind\/gallery$/, CatchmindGallery],
@@ -277,7 +283,8 @@ function homeData(data: BootstrapResponse): HomeData {
 }
 /** Navigation depth: tab pages 0, sub-pages 1, what those open (a stock, the gallery) 2. */
 function depthOf(path: string) {
-  if (/^\/stock\/./.test(path) || path === "/play/catchmind/gallery" || path.startsWith("/play/quiz/")) return 2;
+  if (path.startsWith("/myroom/visit/")) return 3;
+  if (/^\/stock\/./.test(path) || path === VISITS_PATH || path === "/play/catchmind/gallery" || path.startsWith("/play/quiz/")) return 2;
   if (tabs.some((t) => t.path === path) || path === ACHIEVEMENTS_PATH) return 0;
   return path === "/login" ? 0 : 1;
 }
@@ -684,7 +691,7 @@ export default function App() {
   // 예굼탐정단 is closed (2026-12-25), in the preview too. Its code stays for later.
   const mysteryBlocked = !FEATURES.mystery && requestedPath === "/play/mystery";
   // The 운영 tab is gone: its tools sit on the 게임 and 상점 tabs, so an old link lands on 게임.
-  const adminMoved = /^\/admin(?:\/|$)/.test(requestedPath) && adminAllowed;
+  const adminMoved = /^\/admin(?:\/|$)/.test(requestedPath) && adminAllowed && (demo || requestedPath !== REPORTED_PATH);
   const path = stockBlocked || adminBlocked || mysteryBlocked ? "/" : adminMoved ? "/games" : requestedPath;
   const noticeUserId = demo ? adminDemo ? "preview-admin" : previewUser.id : data?.user.id;
   const noticeDrawDate = demo ? adminDemo ? null : previewShop.lottoNotice?.drawDate : data?.lottoNotice?.drawDate;
@@ -737,6 +744,10 @@ export default function App() {
   const quizSolving = quizPage === "solve";
   const quizResultId = isQuizId(quizPage) ? quizPage : undefined;
   const quizOpen = path === "/play/quiz" || quizSolving || !!quizResultId;
+  /** The room of another player that this address leads to. An invitation waits here until its reader has signed in. */
+  const visitedId = demo ? undefined : roomAt(path);
+  const [invited, setInvited] = useState(true);
+  useEffect(() => setInvited(true), [visitedId]);
   const stockId = path.match(/^\/stock\/([A-Z]{4})$/)?.[1];
   const go = (to: string) => {
     if (!FEATURES.stock && !demo && /^\/stock(?:\/|$)/.test(to)) { setStockNoticeOpen(true); return; }
@@ -1090,6 +1101,7 @@ export default function App() {
   const pausedGame = isSwitchGame(pausedTarget) && offNow && (!stay.current.seenOn || stay.current.refused) ? pausedTarget : null;
   let content: React.ReactNode;
   if (!demo && loading) content = <Skeleton />;
+  else if (!demo && !data && visitedId && invited && !bootError) content = createPortal(<Invited onLogin={() => setInvited(false)} />, document.body);
   else if (!demo && !data)
     content = (
       <>
@@ -1111,7 +1123,7 @@ export default function App() {
               },
               (next) => {
                 applyBootstrap(next);
-                if (path !== "/play/escape") navigate("/");
+                if (path !== "/play/escape" && path !== VISITS_PATH && !visitedId) navigate("/");
               },
             )
           }
@@ -1136,8 +1148,12 @@ export default function App() {
   else if (path === "/play/catchmind/gallery") content = <CatchmindGallery key={me.id} demo={demo} gold={me.gold} userId={me.id} onBack={() => go("/play/catchmind")} />;
   else if (play === "catchmind") content = <Catchmind user={me} demo={demo} onBack={back} />;
   else if (play === "claw") content = <Claw user={me} demo={demo} onBack={() => pathOf(cameFrom() ?? "/") === ROOM_PATH ? go(ROOM_PATH) : back()} />;
-  // The room fills the whole window, wider than the app's column.
-  else if (path === ROOM_PATH) content = createPortal(<MyRoom key={me.id} gold={me.gold} onSpent={() => void refresh()} onBack={back} market={stockClient.market} onClaw={() => go("/play/claw")}
+  // The rooms fill the whole window, wider than the app's column.
+  else if (visitedId) content = createPortal(<VisitRoom key={`${me.id}:${visitedId}`} userId={me.id} roomId={visitedId} onList={() => go(VISITS_PATH)} onHome={() => go(ROOM_PATH)}
+    onMine={() => window.location.replace(`#${ROOM_PATH}`)} onAccountChanged={() => void refresh()} />, document.body);
+  else if (path === VISITS_PATH && !demo) content = createPortal(<Visits key={me.id} userId={me.id} onVisit={roomId => go(visitPath(roomId))} onHome={() => go(ROOM_PATH)}
+    onAccountChanged={() => void refresh()} />, document.body);
+  else if (path === ROOM_PATH || path.startsWith(ROOM_PATH + "/")) content = createPortal(<MyRoom key={me.id} gold={me.gold} onSpent={() => void refresh()} onBack={back} market={stockClient.market} onClaw={() => go("/play/claw")} onVisits={demo ? undefined : () => go(VISITS_PATH)}
     collection={demo ? { kind: "preview", counts: adminDemo ? {} : previewClaw.counts } : { kind: "account", userId: me.id }} />, document.body);
   else if (play === "bungeo") content = <BungeoGame key={me.id} userId={me.id} nickname={me.displayName} preview={demo} onBack={back} />;
   else if (play === "freethrow") content = <FreeThrow key={me.id} user={me} demo={demo} onBack={back} transact={transactFreeThrow} onRevealed={() => void refresh()}
@@ -1288,7 +1304,8 @@ export default function App() {
   else if (path === "/notifications" || path === NOTICES_PATH)
     content = <Notifications key={me.id} onRead={markNotificationsRead} demo={demo} viewerId={me.id} onBack={back} go={go} tab={path === NOTICES_PATH ? "notices" : "notifications"}
       noticesRead={noticesRead} onNoticesRead={markNoticesRead}
-      admin={adminAllowed ? <AdminNotice onSend={sendNotice} /> : undefined} />;
+      admin={adminAllowed ? <>{!demo && <AdminPhotos userId={me.id} onOpen={() => go(REPORTED_PATH)} />}<AdminNotice onSend={sendNotice} /></> : undefined} />;
+  else if (path === REPORTED_PATH && adminAllowed) content = createPortal(<ReportedPhotos key={me.id} userId={me.id} onBack={() => go(NOTICES_PATH)} onAccountChanged={accountChanged} />, document.body);
   else if (path === "/chat")
     content = <Chat key={me.id} user={me} demo={demo} onBack={back} onAccountChanged={accountChanged} />;
   else if (path === "/attendance")
@@ -1376,8 +1393,8 @@ export default function App() {
   else content = <Home data={view} go={go} unreadNotices={unreadNoticeCount(noticesRead)} mystery={FEATURES.mystery} />;
   // Sub-pages have their own back button instead of the tab bar.
   const subPage =
- !!play || kujiOpen || !!vaultReportId || quizOpen || !!gameId || !!stockId ||
-    ["/chat", ROOM_PATH, "/attendance", "/notifications", NOTICES_PATH, "/stock", "/stock/news", "/shop/lotto", "/shop/speetto", "/shop/slot", "/shop/tag", "/shop/tag/inventory", "/play/catchmind/gallery"].includes(path);
+ !!play || kujiOpen || path.startsWith(ROOM_PATH + "/") || !!vaultReportId || quizOpen || !!gameId || !!stockId ||
+    ["/chat", ROOM_PATH, REPORTED_PATH, "/attendance", "/notifications", NOTICES_PATH, "/stock", "/stock/news", "/shop/lotto", "/shop/speetto", "/shop/slot", "/shop/tag", "/shop/tag/inventory", "/play/catchmind/gallery"].includes(path);
   const showTabs = !!view && !!me && !subPage;
   const screenRef = useRef<HTMLDivElement>(null);
   useStatusBarColor(screenRef, `${path}|${loading}|${!!data}`);

@@ -132,6 +132,23 @@ function inLine(job: () => Promise<Sent>): Promise<Sent> {
   return sent;
 }
 export const send = (what: Sending) => inLine(() => deliver(what));
+/** Puts something into the frame, and says so only once the account has it: until then the frame shows what it did
+ * before. `over` is the room in which another device has changed the frame meanwhile, when the player has seen
+ * that and wants this one all the same. Whatever else is new in that room comes in here. */
+export const hang = (owner: string, key: string, lab: boolean, frame: string | null, over?: SavedRoom) => inLine(async () => {
+  let latest = over;
+  for (let merges = 0; ; merges++) {
+    if (latest && !receive(key, latest)) return { kind: 'other', saved: latest };
+    const sent = await deliver({ owner, key, lab }, { dolls: here(key).dolls, frame });
+    if (sent.kind !== 'other') return sent;
+    // It was this one after all: only the answer was lost.
+    if (sent.saved.room.frame === frame && receive(key, sent.saved)) return { kind: 'kept' };
+    if (merges === MERGES || isRehung(key, sent.saved)) return sent;
+    latest = sent.saved;
+  }
+});
+/** Whether the frame was changed in this room of the account since this browser last looked. */
+export const isRehung = (key: string, saved: SavedRoom) => saved.room.frame !== (common(key)?.frame ?? null);
 /** The player gives up the room here for the one of the account that they were shown. Should
  * that one have changed meanwhile, nothing happens yet: they have not seen the other one. */
 export const take = (owner: string, key: string, lab: boolean, shown: SavedRoom) => inLine(async () => {
