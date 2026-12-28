@@ -139,7 +139,12 @@ test('a device with a room of its own asks before the room opens, and leaving ch
   await page.route('**/api/myroom/save', route => route.abort());
   await cards.last().tap();
   await keep.tap();
+  await expect(ask.getByRole('alert')).toContainText('저장됐는지 확인하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');
+  // Without a connection it does not even leave this device. Then it is certain.
+  await page.evaluate(() => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }));
+  await keep.tap();
   await expect(ask.getByRole('alert')).toContainText('저장하지 못했어요. 두 방은 그대로 있어요.');
+  await page.evaluate(() => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true }));
   await page.unroute('**/api/myroom/save');
   await keep.tap();
   await expect(notice(page)).toContainText('이 기기의 방을 계정에 저장했어요.');
@@ -164,13 +169,18 @@ test('while it is being saved nothing can be pressed, and what cannot be saved s
   await sofa.focus();
   await page.keyboard.press('ArrowRight');
   release();
-  const ask = page.getByRole('alertdialog', { name: '저장하지 못했어요' });
-  await expect(ask).toBeVisible();
+  // It was sent, and the account still has the room of before. It can be on its way.
+  const unsure = page.getByRole('alertdialog', { name: '저장됐는지 확인하지 못했어요' }), ask = page.getByRole('alertdialog', { name: '저장하지 못했어요' });
+  await expect(unsure).toBeVisible();
   await expect(sofa).toHaveAttribute('style', spot!);
-  await ask.getByRole('button', { name: '계속 꾸미기' }).tap();
+  await unsure.getByRole('button', { name: '계속 꾸미기' }).tap();
   await expect(girl(page)).toHaveAttribute('src', /bunny-s/);
   expect((await savedRoom(page, baseURL!))!.room.layout).toBeNull();
+  // Without a connection it does not even leave this device. Then it is certain.
+  await page.evaluate(() => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }));
   await press(page, '완료');
+  await expect(ask).toContainText('방은 저장하기 전 그대로예요.');
+  await page.evaluate(() => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true }));
   await page.unroute('**/api/myroom/save');
   await ask.getByRole('button', { name: '다시 저장' }).tap();
   await expect(notice(page)).toContainText('저장했어요. 방문한 사람도 이 방을 봐요.');

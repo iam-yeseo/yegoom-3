@@ -23,8 +23,8 @@ export interface PhotoWork {
   /** Hangs it, or takes down what hangs there (null), and says how that went once the account has answered. `seen`
    * is what the player was shown to hang there when they decided. */
   hang: (id: string | null, picture: Picture | null, seen: string | null) => Promise<Hung>;
-  /** Asks the account what became of `wanted`. */
-  check: (wanted: string | null, seen: string | null) => Promise<Hung>;
+  /** Asks the account what became of `wanted`. `forGood`: what can still arrive is given up, so that it can say. */
+  check: (wanted: string | null, seen: string | null, forGood?: boolean) => Promise<Hung>;
   /** Leaves in the frame what the player was shown to hang there. */
   letHang: (shown: string | null) => Promise<Hung>;
   /** What another device has put there hangs here as well. */
@@ -33,8 +33,9 @@ export interface PhotoWork {
   wall: (picture: Picture) => ReactNode;
 }
 /** `check` shows it on the wall. From there on it is `photo`, what everybody will see, that goes on.
- * `unsure`: nobody has said whether it hangs there. `changed`: what was to be taken down is not what hangs there now. */
-type Step = 'start' | 'unusable' | 'fit' | 'check' | 'sending' | 'hanging' | 'failed' | 'clash' | 'down' | 'taking' | 'stuck' | 'unsure' | 'changed';
+ * `unsure`: nobody has said whether it hangs there. `changed`: what was to be taken down is not what hangs there now.
+ * `still`: neither is it, but what the player has hung there before that. */
+type Step = 'start' | 'unusable' | 'fit' | 'check' | 'sending' | 'hanging' | 'failed' | 'clash' | 'down' | 'taking' | 'stuck' | 'unsure' | 'changed' | 'still';
 
 const lines = (text: string) => text.split('\n').map((line, i) => <span key={i}>{i > 0 && <br/>}{line}</span>);
 
@@ -86,9 +87,16 @@ export function PhotoFrame({ tabs, frame, stored, work, close, hung }: {
     try { setMade({ image: develop(photo!, crop), requestId: crypto.randomUUID() }); setStep('check'); }
     catch { setStep('unusable'); }
   }
-  function unsure(frame: string | null) { wanted.current = frame; setSaid(''); setStep('unsure'); }
+  /** It may not even have been sent, with the one before it still on its way: then that is the one to ask about. */
+  function unsure(frame: string | null) { wanted.current = work.doubt() === undefined ? frame : work.doubt(); setSaid(''); setStep('unsure'); }
   /** The frame was changed again before the player could choose, or for the first time. */
   function clash(saved: SavedRoom) { setAgain(!!other); setOther(saved); pick(null); setSaid(''); setStep('clash'); }
+  /** Not what was to be taken down hangs there now. It stays until the player has seen it and says so once more. */
+  function changed(saved: SavedRoom) {
+    work.follow(saved);
+    seen.current = saved.room.frame;
+    setAgain(step === 'changed' || step === 'still'); setOther(saved); setSaid(''); setStep('changed');
+  }
   async function hang() {
     const { image, requestId } = made!, control = sending.current = new AbortController();
     try {
@@ -119,38 +127,55 @@ export function PhotoFrame({ tabs, frame, stored, work, close, hung }: {
     const result = await work.hang(null, null, was);
     if (!live.current) return;
     if (result.kind === 'kept') hung(`${was === null || isPhoto(was) ? '사진을' : '그림을'} 내리고 기본 그림을 걸었어요.`);
-    else if (result.kind === 'other') { work.follow(result.saved); seen.current = result.saved.room.frame; setOther(result.saved); setStep('changed'); }
+    else if (result.kind === 'other') changed(result.saved);
     else if (result.kind === 'unknown') unsure(null);
     else { setSaid(result.kind === 'refused' ? result.message : ''); setStep('stuck'); }
   }
-  /** Asks what became of it. `down`: whatever the answer is, a photo that hangs there comes down. */
+  /** Asks what became of it, and has it settled: it hangs there, or it never will. `down`: a photo that hangs there
+   * comes down, but only the one that this was about. The player has not been told of any other yet. */
   async function ascertain(down: boolean) {
-    const frame = wanted.current!;
+    const frame = wanted.current!, was = seen.current;
     setBusy(true); setSaid('');
-    const result = await work.check(frame, seen.current);
+    const result = await work.check(frame, was, true);
     if (!live.current) return;
     setBusy(false);
     if (result.kind === 'unknown') { setSaid('아직 확인하지 못했어요. 잠시 뒤에 다시 눌러 주세요.'); return; }
     if (result.kind === 'refused') { setSaid(result.message); return; }
     if (result.kind === 'rival') return;
     const there = seen.current = work.known(), photo = isPhoto(there ?? '');
-    if (down && photo) { void takeDown(); return; }
+    if (down && photo) {
+      if (result.kind === 'other') changed(result.saved);
+      else if (result.kind === 'kept' || !isPhoto(frame ?? '')) void takeDown();
+      else setStep('still');
+      return;
+    }
     if (result.kind === 'other') hung('다른 기기에서 액자를 먼저 바꿨어요.');
     else if (result.kind === 'kept') hung(photo ? '사진이 걸려 있어요. 다른 플레이어도 볼 수 있어요.' : frame === null ? '사진을 내리고 기본 그림을 걸었어요.' : '고른 그림을 걸었어요.');
     else if (frame === null && photo) setStep('stuck');
     else if (!down && made && sent.current?.id === frame) setStep('failed');
     else hung(photo ? '전에 걸어 둔 사진이 그대로 걸려 있어요.' : '사진은 걸려 있지 않아요.');
   }
-  async function decide() {
-    const shown = other!.room.frame;
-    if (side === 'mine') { seen.current = shown; void hang(); return; }
+  /** Leaves in the frame what the player was shown to hang there, and says so once the account has. */
+  async function letHang(shown: string | null, name: string, moved: (saved: SavedRoom) => void) {
     setBusy(true); setSaid('');
     const result = await work.letHang(shown);
     if (!live.current) return;
     setBusy(false);
-    if (result.kind === 'kept') hung(`${object(their)} 그대로 두었어요.`);
-    else if (result.kind === 'other') clash(result.saved);
+    if (result.kind === 'kept') hung(`${object(name)} 그대로 두었어요.`);
+    else if (result.kind === 'other') moved(result.saved);
     else if (result.kind !== 'rival') setSaid(result.kind === 'refused' ? result.message : '액자를 확인하지 못했어요. 잠시 뒤에 다시 눌러 주세요.');
+  }
+  function leave() {
+    void letHang(seen.current, step === 'still' ? '전에 건 사진' : their, saved => {
+      if (saved.room.frame !== null) { changed(saved); return; }
+      // Nothing is left that could be taken down.
+      work.follow(saved);
+      hung('다른 기기에서 액자를 먼저 바꿨어요.');
+    });
+  }
+  function decide() {
+    const shown = other!.room.frame;
+    if (side === 'mine') { seen.current = shown; void hang(); } else void letHang(shown, their, clash);
   }
 
   if (step === 'fit' && photo) return <Window key="photo" title="액자에 맞추기" kind="mr-photo" close={close} footer={<div className="mr-pair">
@@ -199,15 +224,21 @@ export function PhotoFrame({ tabs, frame, stored, work, close, hung }: {
     <p className="mr-small mr-bad" role="alert">{said}</p>
   </Window>;
 
-  if ((step === 'clash' || step === 'changed') && other) {
+  if (step === 'still' || (step === 'changed' && other)) {
+    const still = step === 'still', shown = still ? picture : theirs, at = still ? picture?.photo?.at ?? null : Date.parse(other!.savedAt);
+    const [day, time] = at === null ? [] : formatDayAndTime(new Date(at).toISOString()), name = still ? '전에 건 사진' : their, one = still || theirsIsPhoto ? '사진' : '그림';
+    return <Ask key={'changed-' + seen.current} kind="mr-told mr-clash" title={still ? '전에 건 사진이 걸려 있어요' : '액자가 먼저 바뀌었어요'} back="그대로 두기" go={one + ' 내리기'}
+      busy={busy} close={close} onBack={leave} onGo={() => void takeDown()}
+      more={<><div className="mr-instead"><span className="mr-two-art" data-photo={one === '사진'}>{shown && <img src={shown.image} alt=""/>}</span>
+        <strong>{name}</strong>{day && <small>{day}<br/>{time}</small>}</div>{said && <p className="mr-small mr-bad" role="alert">{said}</p>}</>}>
+      {still ? '방금 고른 사진은 걸리지 않았어요.' : again ? `그사이 다른 기기에서 ${toward(their)} 또 바꿨어요.` : `다른 기기에서 ${object(their)} 먼저 걸었어요.`}<br/>
+      이 {object(one)} 내리고 기본 그림을 걸까요?</Ask>;
+  }
+  if (step === 'clash' && other) {
     const [day, time] = formatDayAndTime(other.savedAt), art = theirs?.image ?? (other.room.frame === null ? spriteSrc('drawing-0') : null);
-    if (step === 'changed') return <Ask key="changed" kind="mr-told mr-clash" title="액자가 먼저 바뀌었어요" back="그대로 두기" go={theirsIsPhoto ? '사진 내리기' : '그림 내리기'}
-      onBack={() => hung(`${object(their)} 그대로 두었어요.`)} onGo={() => void takeDown()}
-      more={<div className="mr-instead"><span className="mr-two-art" data-photo={theirsIsPhoto}>{art && <img src={art} alt=""/>}</span><strong>{their}</strong><small>{day}<br/>{time}</small></div>}>
-      다른 기기에서 {object(their)} 먼저 걸었어요.<br/>이 {theirsIsPhoto ? '사진을' : '그림을'} 내리고 기본 그림을 걸까요?</Ask>;
     const cards = [['theirs', their, art, <>{day}<br/>{time}</>], ['mine', '고른 사진', made!.image, '이 화면']] as const;
     // One that has changed again is another question, also for whoever hears it.
-    return <Ask key={'clash-' + other.revision} kind="mr-told mr-clash" title="액자가 먼저 바뀌었어요" back="다른 사진 고르기" go="고른 쪽 걸기" ready={!!side} busy={busy} onBack={ask} onGo={() => void decide()}
+    return <Ask key={'clash-' + other.revision} kind="mr-told mr-clash" title="액자가 먼저 바뀌었어요" back="다른 사진 고르기" go="고른 쪽 걸기" ready={!!side} busy={busy} onBack={ask} onGo={decide}
       more={<><ul className="mr-choices mr-two">{cards.map(([id, label, image, from]) => <li key={id}>
         <button type="button" aria-pressed={side === id} disabled={busy} onClick={() => pick(id)}><span className="mr-two-art" data-photo={id === 'mine' || theirsIsPhoto}>{image && <img src={image} alt=""/>}</span>
           <strong>{label}</strong><small>{from}</small></button></li>)}{chooser}</ul>{said && <p className="mr-small mr-bad" role="alert">{said}</p>}</>}>

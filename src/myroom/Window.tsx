@@ -68,8 +68,10 @@ export function Message({ title, children, icon, alert = false, focus = false }:
 }
 
 /** A question or a failure over the room, with the way back and the way on. */
-export function Ask({ title, children, back, go, onBack, onGo, kind = '', more, ready = true, busy = false }: {
+export function Ask({ title, children, back, go, onBack, onGo, close, kind = '', more, ready = true, busy = false }: {
   title: ReactNode; children: ReactNode; back: string; go: string; onBack: () => void; onGo: () => void;
+  /** Leaves without an answer, where going back is one that has to be carried out as well. */
+  close?: () => void;
   kind?: string;
   /** Between what is said and the two buttons. */
   more?: ReactNode;
@@ -81,9 +83,11 @@ export function Ask({ title, children, back, go, onBack, onGo, kind = '', more, 
   const dialog = useRef<HTMLDialogElement>(null), name = useId(), text = useId();
   useEffect(() => openSheet(dialog.current!), []);
   return <dialog ref={dialog} className={`mr-window mr-ask ${kind}`} role="alertdialog" aria-labelledby={name} aria-describedby={text} aria-busy={busy || undefined}
-    onCancel={event => { event.preventDefault(); if (!busy) onBack(); }}>
+    onCancel={event => { event.preventDefault(); if (!busy) (close ?? onBack)(); }}>
     <div className="mr-window-body">
-      <h2 id={name}>{title}</h2>
+      {close ? <header><h2 id={name}>{title}</h2>
+        <button type="button" className="mr-close" aria-label="닫기" disabled={busy} onClick={close}><Icon name="close" size={20}/></button></header>
+        : <h2 id={name}>{title}</h2>}
       <p id={text}>{children}</p>
       {more}
       <footer className="mr-pair">

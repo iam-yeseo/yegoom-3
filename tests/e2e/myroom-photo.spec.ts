@@ -154,13 +154,15 @@ test('while a photo is on its way the old picture stays, and it can be stopped o
   const failed = page.getByRole('alertdialog', { name: '사진을 걸지 못했어요' });
   await expect(failed).toContainText('지금 걸린 그림은 그대로예요. 고른 사진과 맞춘 자리도 남아 있어요.');
   expect((await savedRoom(page, baseURL!))!.room.frame).toBe('drawing-1');
-  // The room does not take it either: it is there, but it does not hang.
+  // The photo is there by now, but whether the room has taken it nobody says. It does not hang.
   await page.route('**/api/myroom/save', route => route.abort());
   await press(page, '다시 걸기');
-  await expect(failed).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '걸렸는지 확인하지 못했어요' })).toBeVisible();
   const siwon = await other(browser, 'siwon');
   expect(await siwon.sees('photo-' + requests[2])).toBe(404);
   await page.unroute('**/api/myroom/save');
+  await press(page, '다시 확인');
+  await expect(failed).toBeVisible();
   await press(page, '다시 걸기');
   await said(page, '사진을 걸었어요.');
   expect(new Set(requests).size).toBe(1);

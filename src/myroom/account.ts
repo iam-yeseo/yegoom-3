@@ -13,7 +13,9 @@ import { isWritten, read, remember, write } from './storage';
 interface Texts { layout: string | null; dolls: string | null; frame: string | null }
 interface Common extends Texts {
   revision: number;
-  /** What may hang in the frame of the account since then. It was sent, the last one at the end, but no answer came. */
+  /** What was sent to the frame of the account since then, the last one at the end, while no answer came. The account
+   * keeps a room only over the revision that it was made from. As long as it still has this one, each of these can
+   * hang there at any moment; once it has a later one, whatever had not arrived by then never will. */
   doubt?: (string | null)[];
 }
 const parts = ['layout', 'dolls', 'frame'] as const;
@@ -47,8 +49,11 @@ function setDoubt(key: string, doubt: Common['doubt']) {
   if (!doubt && !base.doubt) return;
   write(commonKey(key), JSON.stringify({ ...base, doubt }));
 }
-/** The account has answered, and it is still the room that is known here: what was sent did not arrive. */
-export const clearDoubt = (key: string) => setDoubt(key, undefined);
+/** Whether something that was sent without an answer can still arrive at an account that has `saved`. */
+const pending = (key: string, saved: SavedRoom | null) => {
+  const base = common(key);
+  return !!base?.doubt && base.revision === (saved?.revision ?? 0);
+};
 /** Whether what was changed here will still be here after the app was closed. */
 export const isOnDevice = (key: string) => parts.every(part => isWritten(keyOf(key, part)));
 
@@ -58,12 +63,14 @@ export async function ask(owner: string, keyOf: (lab: boolean) => string): Promi
   const before = [true, false].map(lab => read(commonKey(keyOf(lab))));
   const state = await api.room(owner), key = keyOf(state.lab), kept = common(key);
   const revision = state.saved?.revision ?? 0;
-  const old = kept && read(commonKey(key)) !== before[state.lab ? 0 : 1] && (revision < kept.revision || (!!kept.doubt && revision === kept.revision));
+  const old = kept && read(commonKey(key)) !== before[state.lab ? 0 : 1] && revision < kept.revision;
   return old ? null : state;
 }
 
 function keep(key: string, next: Texts, base: Common) {
-  const moved = next.layout !== read(key);
+  const moved = next.layout !== read(key), before = common(key);
+  // Reading the same room once more says nothing about what is on its way to it.
+  if (before?.revision === base.revision) base = { ...base, doubt: before.doubt };
   // Written last, and only when everything else could be: with an older one here the next
   // visit compares the rooms again, and nothing is taken for what it is not.
   const all = parts.map(part => write(keyOf(key, part), next[part])).every(Boolean);
@@ -97,8 +104,8 @@ function merge(mine: Texts, base: Common | null, theirs: Texts) {
  * is, to be sent. False when both rooms were decorated: then the player has to choose. */
 export function receive(key: string, saved: SavedRoom | null): boolean {
   const mine = here(key), base = common(key);
-  if (!saved) { if (base) write(commonKey(key), null); return true; }
-  if (base?.revision === saved.revision && (mine.layout !== null || !saved.room.layout)) { clearDoubt(key); return true; }
+  if (!saved) { if (base && !pending(key, saved)) write(commonKey(key), null); return true; }
+  if (base?.revision === saved.revision && (mine.layout !== null || !saved.room.layout)) return true;
   const theirs = written(saved.room);
   if (mine.layout !== null && mine.layout !== base?.layout && theirs.layout !== null
     && outfit(mine.layout) !== outfit(theirs.layout)) return false;
@@ -107,9 +114,9 @@ export function receive(key: string, saved: SavedRoom | null): boolean {
 }
 
 export type Sent = { kind: 'kept' } | { kind: 'other'; saved: SavedRoom } | { kind: 'refused'; message: string }
-  /** `sure`: the account has said that it does not have it. */
-  | { kind: 'failed'; sure?: true }
-  /** It was sent, and nobody has said what became of it. The others may see it already. */
+  /** The account does not have it, and will not get it any more: it never left this device, or was turned away. */
+  | { kind: 'failed' }
+  /** It was sent, and nobody has said what became of it. The others may see it already, or later on. */
   | { kind: 'unknown' };
 interface Sending {
   owner: string; key: string; lab: boolean;
@@ -121,7 +128,7 @@ interface Sending {
 const reopened: Sent = { kind: 'refused', message: '내 방이 새로 열렸어요. 화면을 새로고침해 주세요.' };
 /** How often changes that fit into one room are put together before the player is asked after all. */
 const MERGES = 3;
-/** A line that broke does not stop the account from keeping what it has received just then. */
+/** A line that broke does not stop the account from keeping what it has received just then. Mostly that is done by now. */
 const SETTLING = 700;
 /** A room as the account writes it down. */
 const plain = (room: RoomRecord) => JSON.stringify(readRecord(JSON.parse(JSON.stringify(room))));
@@ -148,15 +155,15 @@ async function deliver(what: Sending, mixed?: Pick<Texts, 'dolls' | 'frame'>, la
     for (let again = false; ; again = true) {
       if (again) await new Promise(resolve => setTimeout(resolve, SETTLING));
       const state = await newest(owner);
-      if (!state) return clash ? { kind: 'failed' } : { kind: 'unknown' };
+      if (!state) return { kind: 'unknown' };
       if (state.lab !== lab) return reopened;
       saved = state.saved;
       if (clash || again || (saved?.revision ?? 0) !== revision) break;
     }
     if (!clash) {
       if (saved && plain(saved.room) === plain(room)) return kept(saved);
-      // After such a long wait it can still be on its way.
-      if ((saved?.revision ?? 0) === revision) return code === 'TIMEOUT' ? { kind: 'unknown' } : { kind: 'failed', sure: true };
+      // Still the room that it was made from: it can be on its way however long that takes.
+      if ((saved?.revision ?? 0) === revision) return { kind: 'unknown' };
     }
     if (!saved) return { kind: 'failed' };
     const theirs = written(saved.room), decorated = outfit(theirs.layout);
@@ -179,15 +186,38 @@ export const send = (what: Sending) => inLine(() => deliver(what));
 
 /** `rival`: not the frame but the furniture was changed in both places. The player chooses between the rooms. */
 export type Hung = Sent | { kind: 'rival'; saved: SavedRoom };
+const EMPTY: RoomRecord = { layout: null, dolls: null, frame: null };
+/** What the account has now, or why that cannot be said. `settle`: should something that was sent without an answer
+ * still be able to arrive, it is given up first. The account keeps the room it has once more, just as it is. Its
+ * revision has moved on then, and what comes later than that is turned away. */
+async function ascertain(owner: string, key: string, lab: boolean, settle: boolean): Promise<{ saved: SavedRoom | null } | Sent> {
+  for (let tries = 0; ; tries++) {
+    const state = await newest(owner);
+    if (!state) return { kind: 'unknown' };
+    if (state.lab !== lab) return reopened;
+    const { saved } = state;
+    if (!settle || !pending(key, saved)) return { saved };
+    if (tries) return { kind: 'unknown' };
+    try {
+      const { saved: again } = await api.saveRoom(owner, { lab, revision: saved?.revision ?? 0, format: ROOM_FORMAT, room: saved?.room ?? EMPTY });
+      if (again) return { saved: again };
+    } catch (error) {
+      // Turned away because the one before has arrived just now, or no answer to this one either: ask what there is.
+      if ((error as ApiFailure).code !== 'ROOM_CONFLICT' && refusedByServer(error)) return { kind: 'refused', message: (error as ApiFailure).message };
+    }
+  }
+}
 /** Puts something into the frame, and says so only once the account has it: until then the frame shows what it did
  * before. `seen` is what the player was shown to hang there when they decided. Should there be something else by
  * now, nothing happens yet: they have not seen that. Whatever else is new in the room of the account comes in here. */
 export const hang = (owner: string, key: string, lab: boolean, frame: string | null, seen: string | null) => inLine(async (): Promise<Hung> => {
   let doubt = common(key)?.doubt, latest: SavedRoom | null | undefined;
+  // With another one still on its way nobody can say that everything is as it was.
+  const failed = (): Sent => ({ kind: common(key)?.doubt ? 'unknown' : 'failed' });
   const known = [seen, ...doubt ?? []];
   if (knownFrame(key) !== seen) {
     const state = await newest(owner);
-    if (!state) return { kind: 'failed' };
+    if (!state) return failed();
     if (state.lab !== lab) return reopened;
     latest = state.saved;
   }
@@ -196,37 +226,40 @@ export const hang = (owner: string, key: string, lab: boolean, frame: string | n
       const there = latest.room.frame;
       if (there !== frame && !known.includes(there)) return { kind: 'other', saved: latest };
       if (!receive(key, latest)) return { kind: 'rival', saved: latest };
-      if (there === frame) return { kind: 'kept' };
-      doubt = undefined;
+      doubt = common(key)?.doubt;
+      if (there === frame && !doubt) return { kind: 'kept' };
     }
     // Written down before it goes out: the app can be closed before the answer comes.
     setDoubt(key, [...doubt ?? [], frame]);
     const sent = await deliver({ owner, key, lab }, { dolls: here(key).dolls, frame });
-    // An answer that was asked for before this one was sent may have taken the doubt away meanwhile.
-    if (sent.kind === 'unknown') setDoubt(key, [...doubt ?? [], frame]);
-    else if (sent.kind !== 'kept') setDoubt(key, sent.kind === 'other' || (sent.kind === 'failed' && sent.sure) ? undefined : doubt);
+    // Turned away for a later room, everything that was made from this one is. Otherwise only this one never arrived.
+    if (sent.kind === 'other') setDoubt(key, undefined);
+    else if (sent.kind === 'failed' || sent.kind === 'refused') setDoubt(key, doubt);
+    if (sent.kind === 'failed') return failed();
     if (sent.kind !== 'other' || merges === MERGES) return sent.kind === 'other' ? { kind: 'failed' } : sent;
     latest = sent.saved;
   }
 });
 /** Asks the account what became of `wanted`, and brings its room in here. When it is not `kept`, there still hangs
- * what did before (`failed`), or something that another device has put there (`other`). */
-export const check = (owner: string, key: string, lab: boolean, wanted: string | null, seen: string | null) => inLine(async (): Promise<Hung> => {
-  const state = await newest(owner);
-  if (!state) return { kind: 'unknown' };
-  if (state.lab !== lab) return reopened;
-  const { saved } = state, there = saved?.room.frame ?? null, known = [seen, ...common(key)?.doubt ?? []];
-  if (!receive(key, saved ?? null)) return { kind: 'rival', saved: saved! };
+ * what did before (`failed`), or something that another device has put there (`other`). As long as it can still
+ * arrive, that is `unknown`. `settle`: then it is given up, so that there is an answer for good. Nothing is hung by it. */
+export const check = (owner: string, key: string, lab: boolean, wanted: string | null, seen: string | null, settle = false) => inLine(async (): Promise<Hung> => {
+  const state = await ascertain(owner, key, lab, settle);
+  if ('kind' in state) return state;
+  const { saved } = state, there = saved?.room.frame ?? null, known = [seen, ...common(key)?.doubt ?? []], open = pending(key, saved);
+  if (!receive(key, saved)) return { kind: 'rival', saved: saved! };
+  if (open) return { kind: 'unknown' };
   if (there === wanted) return { kind: 'kept' };
-  return known.includes(there) || !saved ? { kind: 'failed', sure: true } : { kind: 'other', saved };
+  return known.includes(there) || !saved ? { kind: 'failed' } : { kind: 'other', saved };
 });
 /** The player leaves in the frame what they were shown to hang there. */
 export const letHang = (owner: string, key: string, lab: boolean, shown: string | null) => inLine(async (): Promise<Hung> => {
-  const state = await newest(owner);
-  if (!state) return { kind: 'failed' };
-  if (state.lab !== lab || !state.saved) return reopened;
-  if (state.saved.room.frame !== shown) return { kind: 'other', saved: state.saved };
-  return receive(key, state.saved) ? { kind: 'kept' } : { kind: 'rival', saved: state.saved };
+  const state = await ascertain(owner, key, lab, true);
+  if ('kind' in state) return state;
+  const { saved } = state;
+  if (!saved) return reopened;
+  if (saved.room.frame !== shown) return { kind: 'other', saved };
+  return receive(key, saved) ? { kind: 'kept' } : { kind: 'rival', saved };
 });
 /** The player gives up the room here for the one of the account that they were shown. Should
  * that one have changed meanwhile, nothing happens yet: they have not seen the other one. */

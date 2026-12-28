@@ -17,12 +17,13 @@ const put = (name: string, value: unknown) => kept.set(name, typeof value === 's
 const push = (more = {}) => account.send({ owner: 'min', key, lab: true, ...more });
 const state = () => ({ lab: true, level: 1, levels: [], saved: structuredClone(saved) });
 
-beforeEach(async () => {
-  kept = new Map(); full = false; saved = null; down = false; sent = []; lost = null; deaf = false;
-  vi.stubGlobal('localStorage', {
-    getItem: (name: string) => kept.get(name) ?? null, removeItem: (name: string) => { kept.delete(name); },
-    setItem: (name: string, text: string) => { if (full) throw new Error('full'); kept.set(name, text); },
-  });
+/** What the Worker says to a room that has arrived. It is only kept over the one that it was made from. */
+function answer({ revision, room }: RoomSaveInput): string {
+  if (revision === (saved?.revision ?? 0)) { elsewhere(structuredClone(room)); return 'kept'; }
+  return JSON.stringify(saved?.room) === JSON.stringify(room) ? 'the same' : 'ROOM_CONFLICT';
+}
+/** The app is opened, or opened again: only what is written in the browser is still there. */
+async function start() {
   vi.resetModules();
   account = await import('../src/myroom/account');
   ({ loadRoom } = await import('../src/myroom/layout'));
@@ -32,11 +33,21 @@ beforeEach(async () => {
     if (down) throw new used.ApiFailure(0, 'down');
     sent.push(structuredClone(input));
     if (lost === 'before') throw new used.ApiFailure(0, 'lost');
-    if (input.revision !== (saved?.revision ?? 0)) throw new used.ApiFailure(409, 'changed', 'ROOM_CONFLICT');
-    elsewhere(structuredClone(input.room));
+    if (answer(input) === 'ROOM_CONFLICT') throw new used.ApiFailure(409, 'changed', 'ROOM_CONFLICT');
     if (lost) throw new used.ApiFailure(0, 'lost');
     return state();
   });
+}
+
+beforeEach(async () => {
+  kept = new Map(); full = false; saved = null; down = false; sent = []; lost = null; deaf = false;
+  vi.stubGlobal('localStorage', {
+    getItem: (name: string) => kept.get(name) ?? null, removeItem: (name: string) => { kept.delete(name); },
+    setItem: (name: string, text: string) => { if (full) throw new Error('full'); kept.set(name, text); },
+  });
+  // The account is given a moment before it is asked once more. Nothing else here depends on the time.
+  vi.stubGlobal('setTimeout', (job: () => void) => { queueMicrotask(job); return 0; });
+  await start();
 });
 
 describe('a room in this browser and in the account', () => {
@@ -151,12 +162,35 @@ describe('a room in this browser and in the account', () => {
     expect([account.unsent(key), loadRoom(key)]).toEqual([null, wide]);
     lost = 'before';
     const before = new Map(kept);
-    expect(await push({ layout: bare })).toEqual({ kind: 'failed', sure: true });
+    // The account has the room of before. That is no answer: this one can still be on its way.
+    expect(await push({ layout: bare })).toEqual({ kind: 'unknown' });
     expect(kept).toEqual(before);
     expect(saved!.room.layout).toEqual(wide);
+    lost = null;
+    // Sent once more it is kept, and the first one comes too late.
+    expect(await push({ layout: bare })).toEqual({ kind: 'kept' });
+    expect([{ ...sent.at(-1)!, room: { ...sent.at(-1)!.room, layout: wide } }].map(answer)).toEqual(['ROOM_CONFLICT']);
+    expect(saved!.room.layout).toEqual(bare);
+    lost = 'before';
     // Another device came in between. That one is not taken for what was sent from here.
     vi.mocked((await import('../src/api')).api.room).mockImplementationOnce(async () => { elsewhere({ layout: resize(initial, 11) }); return state(); });
-    expect((await push({ layout: bare })).kind).toBe('other');
+    expect((await push({ layout: wide })).kind).toBe('other');
+  });
+
+  it('is only said not to be kept when it never left this device or was turned away', async () => {
+    const { api, ApiFailure } = await import('../src/api');
+    put(key, bare); await push();
+    for (const failure of [new ApiFailure(0, 'offline', 'OFFLINE'), new ApiFailure(401, 'signed out'), new ApiFailure(429, 'too many')]) {
+      vi.mocked(api.saveRoom).mockRejectedValueOnce(failure);
+      expect(await push({ layout: wide })).toEqual({ kind: 'failed' });
+    }
+    vi.mocked(api.saveRoom).mockRejectedValueOnce(new ApiFailure(409, 'too large', 'ROOM_TOO_LARGE'));
+    expect(await push({ layout: wide })).toEqual({ kind: 'refused', message: 'too large' });
+    for (const failure of [new ApiFailure(0, 'late', 'TIMEOUT'), new ApiFailure(0, 'cut'), new ApiFailure(503, 'busy')]) {
+      vi.mocked(api.saveRoom).mockRejectedValueOnce(failure);
+      expect(await push({ layout: wide })).toEqual({ kind: 'unknown' });
+    }
+    expect(saved!.revision).toBe(1);
   });
 
   it('sends one after the other, each from the room before it', async () => {
@@ -258,30 +292,121 @@ describe('the frame, which everybody can see', () => {
   const frame = () => [saved!.room.frame, kept.get(key + ':frame') ?? null];
   beforeEach(async () => { put(key, bare); put(key + ':frame', 'photo-old'); await push(); });
 
-  it('shows what the account has said, whichever answer was lost', async () => {
+  const settle = (wanted: string | null, seen: string | null) => account.check('min', key, true, wanted, seen, true);
+
+  it('shows what the account has said when only the answer was lost', async () => {
     for (const [next, seen] of [['photo-new', 'photo-old'], [null, 'photo-new'], ['photo-again', null]] as const) {
-      lost = 'before';
-      expect(await hang(next, seen)).toEqual({ kind: 'failed', sure: true });
-      expect([...frame(), account.doubtOf(key)]).toEqual([seen, seen, undefined]);
       lost = 'after';
       expect(await hang(next, seen)).toEqual({ kind: 'kept' });
       expect([...frame(), account.doubtOf(key)]).toEqual([next, next, undefined]);
     }
   });
 
-  it('stays in doubt while nobody can say what hangs there, also after the app was closed', async () => {
-    for (const [arrives, after] of [['after', 'photo-new'], ['before', 'photo-old']] as const) {
-      saved = null; kept.clear(); lost = null; put(key, bare); put(key + ':frame', 'photo-old'); await push();
-      lost = arrives; deaf = true;
-      expect(await hang('photo-new', 'photo-old')).toEqual({ kind: 'unknown' });
-      expect([...frame(), account.doubtOf(key)]).toEqual([after, 'photo-old', 'photo-new']);
-      expect(await check('photo-new', 'photo-old')).toEqual({ kind: 'unknown' });
-      vi.resetModules();
-      expect((await import('../src/myroom/account')).doubtOf(key)).toBe('photo-new');
-      deaf = false;
-      expect(await check('photo-new', 'photo-old')).toEqual(arrives === 'after' ? { kind: 'kept' } : { kind: 'failed', sure: true });
-      expect([...frame(), account.doubtOf(key)]).toEqual([after, after, undefined]);
+  const changes = [['photo-new', 'photo-old'], ['drawing-1', 'photo-old'], [null, 'photo-old']] as const;
+  for (const [next, seen] of changes) it(`stays in doubt as long as it can still arrive, and hangs there once it has (${next})`, async () => {
+    lost = 'before';
+    expect(await hang(next, seen)).toEqual({ kind: 'unknown' });
+    const late = sent.at(-1)!;
+    lost = null;
+    // However often anybody looks, the room of before is no answer, also after the app was closed.
+    for (let again = 0; again < 3; again++) {
+      expect(await check(next, seen)).toEqual({ kind: 'unknown' });
+      expect(account.receive(key, saved)).toBe(true);
+      expect([...frame(), account.doubtOf(key)]).toEqual([seen, seen, next]);
     }
+    await start();
+    expect(account.receive(key, structuredClone(saved))).toBe(true);
+    expect(account.doubtOf(key)).toBe(next);
+    expect(sent.at(-1)).toBe(late);
+    expect([late].map(answer)).toEqual(['kept']);
+    expect(await account.check('min', key, true, next, seen)).toEqual({ kind: 'kept' });
+    expect([...frame(), account.doubtOf(key)]).toEqual([next, next, undefined]);
+  });
+
+  for (const [next, seen] of changes) it(`is given up for good once that is settled, and what hung there stays (${next})`, async () => {
+    lost = 'before';
+    await hang(next, seen);
+    const late = sent.at(-1)!, { room, revision } = structuredClone(saved!);
+    // Neither can it be settled without a connection.
+    deaf = true;
+    expect(await settle(next, seen)).toEqual({ kind: 'unknown' });
+    deaf = false;
+    expect(await settle(next, seen)).toEqual({ kind: 'unknown' });
+    expect([account.doubtOf(key), saved!.revision]).toEqual([next, revision]);
+    lost = null;
+    expect(await settle(next, seen)).toEqual({ kind: 'failed' });
+    expect(saved).toMatchObject({ room, revision: revision + 1 });
+    expect([late, late].map(answer)).toEqual(['ROOM_CONFLICT', 'ROOM_CONFLICT']);
+    expect([...frame(), account.doubtOf(key)]).toEqual([seen, seen, undefined]);
+    // There is nothing left to be given up, so nothing more is sent.
+    const { length } = sent;
+    expect(await settle(next, seen)).toEqual({ kind: 'failed' });
+    expect(sent).toHaveLength(length);
+  });
+
+  it('is settled by what arrives just before it is given up', async () => {
+    lost = 'before';
+    await hang('photo-new', 'photo-old');
+    const late = sent.at(-1)!, { api } = await import('../src/api');
+    lost = null;
+    vi.mocked(api.room).mockImplementationOnce(async () => { const before = state(); answer(late); return before; });
+    expect(await settle('photo-new', 'photo-old')).toEqual({ kind: 'kept' });
+    expect([...frame(), account.doubtOf(key)]).toEqual(['photo-new', 'photo-new', undefined]);
+  });
+
+  it('is settled in an account that has no room yet', async () => {
+    saved = null; kept.clear();
+    lost = 'before';
+    expect(await hang('photo-new', null)).toEqual({ kind: 'unknown' });
+    const late = sent.at(-1)!;
+    expect(account.receive(key, saved)).toBe(true);
+    expect(account.doubtOf(key)).toBe('photo-new');
+    lost = null;
+    expect(await settle('photo-new', null)).toEqual({ kind: 'failed' });
+    expect([late].map(answer)).toEqual(['ROOM_CONFLICT']);
+    expect([...frame(), account.doubtOf(key)]).toEqual([null, null, undefined]);
+  });
+
+  it('gives up what is on its way when anything else is kept after it', async () => {
+    lost = 'before';
+    await hang('photo-new', 'photo-old');
+    const late = sent.at(-1)!;
+    lost = null;
+    // Another one is chosen, and then nothing at all: only the last one counts.
+    expect(await hang('photo-other', 'photo-old')).toEqual({ kind: 'kept' });
+    lost = 'before';
+    await hang('photo-new', 'photo-other');
+    const later = sent.at(-1)!;
+    lost = null;
+    expect(await hang(null, 'photo-other')).toEqual({ kind: 'kept' });
+    expect([late, later].map(answer)).toEqual(['ROOM_CONFLICT', 'ROOM_CONFLICT']);
+    expect([...frame(), account.doubtOf(key)]).toEqual([null, null, undefined]);
+  });
+
+  it('is not said to be as it was while the one before can still arrive', async () => {
+    const { api, ApiFailure } = await import('../src/api');
+    lost = 'before';
+    await hang('photo-new', 'photo-old');
+    lost = null;
+    vi.mocked(api.saveRoom).mockRejectedValueOnce(new ApiFailure(0, 'offline', 'OFFLINE'));
+    expect(await hang('drawing-1', 'photo-old')).toEqual({ kind: 'unknown' });
+    expect(account.doubtOf(key)).toBe('photo-new');
+    // Without such a one it is: this one never left the device.
+    expect(await settle('photo-new', 'photo-old')).toEqual({ kind: 'failed' });
+    vi.mocked(api.saveRoom).mockRejectedValueOnce(new ApiFailure(0, 'offline', 'OFFLINE'));
+    expect(await hang('drawing-1', 'photo-old')).toEqual({ kind: 'failed' });
+    expect(account.doubtOf(key)).toBeUndefined();
+  });
+
+  it('keeps what another device has hung there meanwhile', async () => {
+    lost = 'before';
+    await hang('photo-new', 'photo-old');
+    const late = sent.at(-1)!;
+    lost = null;
+    elsewhere({ frame: 'photo-theirs' });
+    expect(await settle('photo-new', 'photo-old')).toEqual({ kind: 'other', saved });
+    expect([late].map(answer)).toEqual(['ROOM_CONFLICT']);
+    expect([...frame(), account.doubtOf(key)]).toEqual(['photo-theirs', 'photo-theirs', undefined]);
   });
 
   it('can be emptied while it is not known what hangs there', async () => {

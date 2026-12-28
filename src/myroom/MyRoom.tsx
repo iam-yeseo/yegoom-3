@@ -6,7 +6,7 @@ import type { RoomState } from '../../shared/types';
 import { api, refusedByServer } from '../api';
 import { useCatchmind } from '../catchmind';
 import { Coin } from '../components/UI';
-import { ask, check as inquire, clearDoubt, doubtOf, hang, isLatest, isNew, isOnDevice, knownFrame, letHang, receive, send, take, unsent, type Hung } from './account';
+import { ask, check as inquire, doubtOf, hang, isLatest, isNew, isOnDevice, knownFrame, letHang, receive, send, take, unsent, type Hung } from './account';
 import { art, everyTurn, floorOf, inRoom, isLoaded, load, loadQuietly, looksTheSame, shadow, spriteSrc, wallsOf, type Looks } from './art';
 import { Cabinet, Thumbnail } from './Cabinet';
 import { Choice, candidate, Wall } from './Choice';
@@ -230,16 +230,14 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
   function meet(saved: SavedRoom | null): boolean {
     // While decorating nothing changes underneath. Saving will find the other room.
     if (now.current.edit || now.current.hanging || !alive.current) return false;
-    const unsure = doubtOf(roomKey) !== undefined, latest = !!saved && isLatest(roomKey, saved);
-    if (latest) clearDoubt(roomKey);
-    else {
+    const latest = !!saved && isLatest(roomKey, saved);
+    if (!latest) {
       tried.current = null;
       if (!receive(roomKey, saved)) { onRival(saved!); return false; }
       if (newer(roomKey)) setStale(true);
       followSmall();
     }
-    setDoubt(doubtOf(roomKey));
-    if (unsure && !now.current.open) say(...standing());
+    if (cleared() && !now.current.open) say(...standing());
     return !latest;
   }
   // What became of the last change to the dolls or the drawing.
@@ -252,7 +250,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
     setKept({ state: 'saving' });
     const moving = isNew(roomKey), sent = await send({ owner, key: roomKey, lab });
     if (!alive.current) return;
-    setDoubt(doubtOf(roomKey));
+    if (cleared() && !now.current.open) say(...standing());
     // Something else was chosen meanwhile. That is on its way next, and says how it went.
     const more = unsent(roomKey) !== null;
     setKept(sent.kind === 'kept' ? { state: more ? 'saving' : 'kept' } : sent.kind === 'refused' ? { state: 'refused', message: sent.message }
@@ -267,6 +265,13 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
   // A photo was sent up or down and no answer came. The others may see one, so that stays in sight.
   const [doubt, setDoubt] = useState(() => owner === null ? undefined : doubtOf(roomKey));
   const unsure = doubt !== undefined && !hanging;
+  /** Whether the account has answered meanwhile, whatever it was that was asked. The same room as before is no answer:
+   * what was sent can still arrive. */
+  function cleared(): boolean {
+    const left = doubtOf(roomKey);
+    setDoubt(left);
+    return now.current.unsure && left === undefined;
+  }
   /** What the account has said to hang there. */
   const standing = (): [string, Tone, number] => isPhoto(knownFrame(roomKey) ?? '')
     ? ['사진이 걸려 있어요. 다른 플레이어도 볼 수 있어요.', 'done', 3600] : ['사진은 걸려 있지 않아요.', 'info', 3600];
@@ -290,7 +295,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
     known: () => knownFrame(roomKey),
     doubt: () => doubtOf(roomKey),
     hang: (id, picture, seen) => settle(hang(owner, roomKey, lab, id, seen), { id, picture }),
-    check: (wanted, seen) => settle(inquire(owner, roomKey, lab, wanted, seen)),
+    check: (wanted, seen, forGood) => settle(inquire(owner, roomKey, lab, wanted, seen, forGood)),
     letHang: shown => settle(letHang(owner, roomKey, lab, shown)),
     follow(saved) {
       if (!receive(roomKey, saved)) { onRival(saved); return; }
@@ -302,9 +307,10 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
     wall: picture => <Wall layout={room.current} dolls={display.dolls} frame={picture.id} picture={picture}/>,
   } : undefined;
 
-  const open = !!visit?.open, now = useRef({ edit, hanging, open, look, meet, sync });
-  now.current = { edit, hanging, open, look, meet, sync };
-  // By itself this is asked again as well: when the connection is back, and now and then.
+  const open = !!visit?.open, now = useRef({ edit, hanging, unsure, open, look, meet, sync });
+  now.current = { edit, hanging, unsure, open, look, meet, sync };
+  // By itself this is asked again as well: when the connection is back, and now and then. It only looks. What is
+  // on its way is not given up unless the player says so.
   useEffect(() => {
     if (!unsure || edit || open || !work) return;
     const again = async () => {
@@ -675,7 +681,11 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
     if (sent.kind === 'other') await pictures([readRoom(sent.saved.room.layout)]);
     if (!alive.current) return;
     setSaving(false);
-    if (sent.kind === 'kept') { finish(read(roomKey)!); followSmall(); setKept(null); }
+    if (sent.kind === 'kept') {
+      finish(read(roomKey)!); followSmall(); setKept(null);
+      // Whatever was on its way to the frame has arrived by now or never will.
+      if (cleared()) { const [text, ...how] = standing(); say(`저장했어요. ${text}`, ...how); }
+    }
     else if (sent.kind === 'other') { setAgain(!!over); setRival(sent.saved); setAsking('rival'); }
     else if (over) setTrouble(sent.kind === 'refused' ? sent.message : sent.kind === 'unknown' ? NOT_KNOWN : NOT_KEPT);
     else if (sent.kind === 'refused') { setAsking(null); say(sent.message, 'blocked', 3600); }
@@ -706,6 +716,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
     setStale(false);
     followSmall();
     setKept(null);
+    cleared();
     say(broughtIn(again), 'done', 3600);
   }
   function turn() {

@@ -1,7 +1,8 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { startClockServers, type ClockServers } from './clock-servers';
 import { workerStartupTimeout } from './fixture-timeouts';
-import { keepRoom, savedRoom, signIn as enter } from './room-account';
+import { button, choose, openFrame, pick, players, press, said } from './photo-frame';
+import { keepRoom } from './room-account';
 
 // Others are looking at the photo in the frame, so what the player is told about it has to be what the account
 // has: with an answer that never came, a photo that could not be brought here, and another device that was quicker.
@@ -14,43 +15,11 @@ test.beforeAll(async ({}, info) => {
 test.afterAll(() => server?.stop());
 test.use({ baseURL: base, serviceWorkers: 'block', viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' });
 
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const press = async (page: Page, ...names: string[]) => { for (const name of names) await button(page, name).tap(); };
-const said = (page: Page, text: string) => expect(page.locator('.mr-notice')).toContainText(text);
-const pick = (page: Page, name: string) => page.getByLabel('액자에 걸 사진').setInputFiles(`tests/fixtures/${name}`);
-const frameOf = async (page: Page) => (await savedRoom(page, base))!.room.frame;
+const { enter, frameOf, hang, other } = players(base);
+// One player can only send so many photos a day, and this file needs more than that. Only 'min' has drawings.
+const yeseo = players(base, 'yeseo', 140);
+const enterAs = (page: Page, username: string) => enter(page, username);
 const hangs = (page: Page) => page.locator('.mr-picture');
-let address = 40;
-const enterAs = (page: Page, username: string) => enter(page, base, `192.0.2.${address++}`, { username });
-
-async function openFrame(page: Page) {
-  await expect(button(page, '꾸미기')).toBeVisible();
-  await button(page, '캐치마인드 액자 보기').press('Enter');
-  await expect(page.getByRole('heading', { name: '액자', exact: true })).toBeVisible();
-}
-async function choose(page: Page, name: string) {
-  await openFrame(page);
-  await press(page, '내 사진');
-  await pick(page, name);
-  await press(page, '방에서 보기');
-}
-async function hang(page: Page, name: string) {
-  await choose(page, name);
-  await press(page, '액자에 걸기');
-  await said(page, '사진을 걸었어요.');
-  return (await frameOf(page))!;
-}
-/** Somebody else, in a browser of their own. */
-async function other(browser: Browser) {
-  const context = await browser.newContext({ baseURL: base, serviceWorkers: 'block' }), page = await context.newPage();
-  await enter(page, base, `192.0.2.${address++}`, { username: 'siwon', room: null });
-  const get = (path: string) => page.request.get('/api' + path, { headers: { 'X-Expected-User-Id': 'e2e-siwon' } });
-  return { sees: async (id: string) => (await get('/myroom/photos/' + id)).status(), close: () => context.close(),
-    async frame(owner: Page) {
-      const { roomId } = await (await owner.request.get('/api/myroom', { headers: { 'X-Expected-User-Id': 'e2e-min' } })).json();
-      return (await (await get('/myroom/visits/' + roomId)).json()).room.picture;
-    } };
-}
 /** The next saving fails: before the server gets it, or once the server has kept it. `deaf`: afterwards the room cannot be asked for either. */
 async function breakSaving(page: Page, when: 'before' | 'after', deaf = false) {
   let kept = false;
@@ -80,15 +49,22 @@ for (const [way, { first, done, failed, unsure, heed, change, go }] of Object.en
     await change(page);
     return before;
   }
-  test(`사진을 ${way} 요청이 서버에 닿지 못하면 전에 걸린 그대로라고 알린다`, async ({ page }) => {
-    const before = await begin(page), line = await breakSaving(page, 'before');
+  test(`사진을 ${way} 요청이 이 기기를 떠나지 않았으면 전에 걸린 그대로라고 알린다`, async ({ page }) => {
+    const before = await begin(page);
+    // The app looks whether there is a connection before it sends anything. The photo is up there by then, but hangs nowhere.
+    const online = (on: boolean) => page.evaluate(on => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => on }), on);
+    let sent = 0;
+    page.on('request', request => { if (request.url().endsWith('/api/myroom/save')) sent++; });
+    await page.route('**/api/myroom/photos', async route => { const response = await route.fetch(); await online(false); await route.fulfill({ response }); });
+    if (way === '내리는') await online(false);
     await press(page, go);
     const trouble = page.getByRole('alertdialog', { name: failed });
-    await expect(trouble).toBeVisible();
-    expect(await frameOf(page)).toBe(before);
-    await line.mend();
+    await expect(trouble).toContainText(way === '내리는' ? '아직 액자에 걸려 있어서' : /지금 걸린 (그림|사진)은 그대로예요/);
+    expect([sent, await frameOf(page)]).toEqual([0, before]);
+    await online(true);
     await trouble.getByRole('button', { name: /다시/ }).tap();
     await said(page, done);
+    expect(sent).toBe(1);
     expect(await frameOf(page)).not.toBe(before);
   });
   test(`사진을 ${way} 요청이 반영된 뒤 응답만 끊기면 서버에 물어보고 된 대로 보여 준다`, async ({ page, browser }) => {
@@ -130,6 +106,7 @@ for (const [way, { first, done, failed, unsure, heed, change, go }] of Object.en
     await press(page, '다시 확인');
     const now = await frameOf(page), visitor = await other(browser);
     expect(now === before).toBe(when === 'before');
+    // A request that the server never got is given up by asking for good, so it is known by now that it will not come.
     if (way === '내리는' && when === 'before') await expect(page.getByRole('alertdialog', { name: failed })).toContainText('다른 플레이어도 볼 수 있어요.');
     else await said(page, when === 'after' ? now ? '사진이 걸려 있어요. 다른 플레이어도 볼 수 있어요.' : done
       : before.startsWith('photo-') ? '전에 걸어 둔 사진이 그대로 걸려 있어요.' : '사진은 걸려 있지 않아요.');
@@ -140,18 +117,18 @@ for (const [way, { first, done, failed, unsure, heed, change, go }] of Object.en
 }
 
 test('걸렸는지 모르는 사진은 그 자리에서 내릴 수 있다', async ({ page, browser }) => {
-  await enterAs(page, 'min');
+  await yeseo.enter(page);
   await page.goto('/#/myroom');
   await choose(page, 'photo-wide.webp');
   const line = await breakSaving(page, 'after', true);
   await press(page, '액자에 걸기');
   await expect(page.getByRole('dialog', { name: '걸렸는지 확인하지 못했어요' })).toBeVisible();
   await line.mend();
-  const up = (await frameOf(page))!, visitor = await other(browser);
+  const up = (await yeseo.frameOf(page))!, visitor = await yeseo.other(browser);
   expect(await visitor.sees(up)).toBe(200);
   await press(page, '사진 내리기');
   await said(page, '사진을 내리고 기본 그림을 걸었어요.');
-  expect([await frameOf(page), await visitor.sees(up), await visitor.frame(page)]).toEqual([null, 404, null]);
+  expect([await yeseo.frameOf(page), await visitor.sees(up), await visitor.frame(page)]).toEqual([null, 404, null]);
   await visitor.close();
 });
 
@@ -170,7 +147,7 @@ test('걸리지 않은 사진을 내리려 해도 전부터 걸린 그림은 그
 });
 
 test('연결이 돌아오면 걸렸는지 저절로 다시 확인한다', async ({ page }) => {
-  await enterAs(page, 'min');
+  await yeseo.enter(page);
   await page.goto('/#/myroom');
   await choose(page, 'photo-wide.webp');
   const line = await breakSaving(page, 'after', true);
@@ -237,9 +214,9 @@ test('사진 파일만 불러오지 못해도 걸려 있다고 알리고 내릴 
 });
 
 test('다시 불러오면 걸어 둔 사진이 보인다', async ({ page }) => {
-  await enterAs(page, 'min');
+  await yeseo.enter(page);
   await page.goto('/#/myroom');
-  await hang(page, 'photo-wide.webp');
+  await yeseo.hang(page, 'photo-wide.webp');
   await page.route('**/api/myroom/photos/*', route => route.abort('connectionreset'));
   await page.reload();
   await openFrame(page);
@@ -273,7 +250,7 @@ for (const heard of [true, false]) test(`내릴지 묻는 사이 다른 기기�
   // And once more, before the answer to that.
   await keepRoom(page, base, { frame: 'drawing-2' });
   await press(page, '그림 내리기');
-  await expect(changed).toContainText('다른 기기에서 바다 그림을 먼저 걸었어요.');
+  await expect(changed).toContainText('그사이 다른 기기에서 바다 그림으로 또 바꿨어요.');
   expect(await frameOf(page)).toBe('drawing-2');
   if (heard) {
     await press(page, '그대로 두기');
@@ -285,6 +262,79 @@ for (const heard of [true, false]) test(`내릴지 묻는 사이 다른 기기�
     await said(page, '그림을 내리고 기본 그림을 걸었어요.');
     expect(await frameOf(page)).toBeNull();
   }
+});
+
+test('그대로 두겠다고 답하는 사이 바뀐 전시는 보여 주고 다시 묻고, 확인하지 못하면 그대로 두었다고 하지 않는다', async ({ page }) => {
+  await enterAs(page, 'min');
+  await page.goto('/#/myroom');
+  await hang(page, 'photo-wide.webp');
+  const changed = page.getByRole('alertdialog', { name: '액자가 먼저 바뀌었어요' });
+  async function begin() {
+    await openFrame(page);
+    await press(page, '사진 내리기');
+    await keepRoom(page, base, { frame: 'drawing-1' });
+    await page.getByRole('dialog', { name: '사진을 내릴까요?' }).getByRole('button', { name: '사진 내리기' }).tap();
+    await expect(changed).toContainText('다른 기기에서 우산 그림을 먼저 걸었어요.');
+  }
+  await begin();
+  await keepRoom(page, base, { frame: 'drawing-2' });
+  await press(page, '그대로 두기');
+  await expect(changed).toContainText('그사이 다른 기기에서 바다 그림으로 또 바꿨어요.');
+  await expect(page.getByRole('img', { name: '액자에 걸린 그림 바다', includeHidden: true })).toBeAttached();
+  await expect(page.locator('.mr-notice')).not.toContainText('그대로 두었어요');
+  // Nobody can say now what hangs there, and nobody does. The window can still be left.
+  await page.route('**/api/myroom', route => route.abort('connectionreset'));
+  await press(page, '그대로 두기');
+  await expect(changed.getByRole('alert')).toHaveText('액자를 확인하지 못했어요. 잠시 뒤에 다시 눌러 주세요.');
+  await expect(page.locator('.mr-notice')).not.toContainText('그대로 두었어요');
+  await press(page, '닫기');
+  await expect(changed).toHaveCount(0);
+  await expect(page.locator('.mr-notice')).not.toContainText('그대로 두었어요');
+  await page.unroute('**/api/myroom');
+  // With the connection back it is what the account has that is spoken of.
+  await hang(page, 'photo-wide.webp');
+  await begin();
+  await press(page, '그대로 두기');
+  await said(page, '우산 그림을 그대로 두었어요.');
+  await expect(page.getByRole('img', { name: '액자에 걸린 그림 우산' })).toBeVisible();
+  // The other device has emptied the frame: there is nothing to be left there.
+  await hang(page, 'photo-wide.webp');
+  await begin();
+  await keepRoom(page, base, { frame: null });
+  await press(page, '그대로 두기');
+  await said(page, '다른 기기에서 액자를 먼저 바꿨어요.');
+  await expect(page.locator('img[data-piece=drawing]')).toHaveAttribute('src', /drawing-/);
+  expect(await frameOf(page)).toBeNull();
+});
+
+for (const answer of ['그대로 두기', '사진 내리기', '닫기'] as const) test(`확인하지 못한 창에서 내리려 해도 다른 기기의 새 사진은 다시 묻기 전까지 걸려 있다(${answer})`, async ({ page, browser }) => {
+  await yeseo.enter(page);
+  await page.goto('/#/myroom');
+  await choose(page, 'photo-wide.webp');
+  const line = await breakSaving(page, 'after', true);
+  await press(page, '액자에 걸기');
+  await expect(page.getByRole('dialog', { name: '걸렸는지 확인하지 못했어요' })).toBeVisible();
+  await line.mend();
+  const mine = (await yeseo.frameOf(page))!, theirs = await yeseo.elsewhere(browser, 'photo-square.jpg'), visitor = await yeseo.other(browser);
+  expect(theirs).not.toBe(mine);
+  await press(page, '사진 내리기');
+  const changed = page.getByRole('alertdialog', { name: '액자가 먼저 바뀌었어요' });
+  await expect(changed).toContainText('다른 기기에서 다른 사진을 먼저 걸었어요.');
+  await expect(changed).toContainText('이 사진을 내리고 기본 그림을 걸까요?');
+  await expect(changed.locator('.mr-two-art img')).toHaveAttribute('src', /^blob:/);
+  // Until the answer to that, everybody goes on seeing it.
+  expect([await yeseo.frameOf(page), await visitor.sees(theirs), await visitor.sees(mine)]).toEqual([theirs, 200, 404]);
+  await press(page, answer);
+  if (answer === '사진 내리기') {
+    await said(page, '사진을 내리고 기본 그림을 걸었어요.');
+    expect([await yeseo.frameOf(page), await visitor.sees(theirs), await visitor.frame(page)]).toEqual([null, 404, null]);
+  } else {
+    if (answer === '그대로 두기') await said(page, '다른 사진을 그대로 두었어요.');
+    await expect(changed).toHaveCount(0);
+    await expect(hangs(page)).toHaveCount(1);
+    expect([await yeseo.frameOf(page), await visitor.sees(theirs)]).toEqual([theirs, 200]);
+  }
+  await visitor.close();
 });
 
 for (const side of ['theirs', 'mine'] as const) test(`어느 쪽을 걸지 고르는 사이 전시가 또 바뀌면 새 전시로 다시 고른다(${side === 'theirs' ? '다른 기기 것' : '고른 사진'})`, async ({ page }) => {
