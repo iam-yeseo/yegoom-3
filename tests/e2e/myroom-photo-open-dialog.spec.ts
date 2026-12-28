@@ -165,6 +165,30 @@ for (const how of ['held', 'lost'] as const) test(`새 사진은 닫아도 남�
   await visitor.close();
 });
 
+// iOS 27.3 Safari에서 본 조건이다. 탭 A로 돌아오면 A도 방을 다시 읽는데, `late`는 그 답까지 늦는다.
+for (const read of ['heard', 'late'] as const) test(`탭으로 돌아와 다시 읽는 중에 내려도 새 사진을 먼저 보여 준다 (${read})`, async ({ page, context, browser }) => {
+  const { b } = await twoTabs(page, context), { release, second } = await hangUnheard(b, 'held'), visitor = await other(browser);
+  let answer!: () => void, asked!: () => void;
+  const hold = new Promise<void>(resolve => { answer = resolve; }), reading = new Promise<void>(resolve => { asked = resolve; });
+  if (read === 'late') await page.route('**/api/myroom', async route => { asked(); await hold; await route.continue(); }, { times: 1 });
+  const first = page.waitForResponse('**/api/myroom');
+  await comeBack(page);
+  await (read === 'late' ? reading : first);
+  await expect(page.getByRole('dialog', { name: '사진을 내릴까요?' })).toBeVisible();
+  await button(page, '사진 내리기').last().tap();
+  await expect(changed(page)).toBeVisible();
+  expect([await frameOf(page), await visitor.sees(second)]).toEqual([second, 200]);
+  // 늦은 답이 뒤이어 와도 묻는 창과 사진 2는 그대로다.
+  answer();
+  await first;
+  await expect(changed(page)).toContainText('다른 기기에서 다른 사진을 먼저 걸었어요.');
+  release();
+  await said(b, '사진을 걸었어요.');
+  await press(page, '그대로 두기');
+  expect([await frameOf(page), await visitor.sees(second)]).toEqual([second, 200]);
+  await visitor.close();
+});
+
 test('다시 묻는 창에서 바로 내리면 그 사진이 내려간다', async ({ page, context, browser }) => {
   const { b } = await twoTabs(page, context), { release, second } = await hangUnheard(b, 'held'), visitor = await other(browser);
   await button(page, '사진 내리기').last().tap();
