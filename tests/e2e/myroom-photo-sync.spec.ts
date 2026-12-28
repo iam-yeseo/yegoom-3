@@ -151,7 +151,10 @@ test('연결이 돌아오면 걸렸는지 저절로 다시 확인한다', async 
   await page.goto('/#/myroom');
   await choose(page, 'photo-wide.webp');
   const line = await breakSaving(page, 'after', true);
-  await press(page, '액자에 걸기', '닫기');
+  await press(page, '액자에 걸기');
+  // The window can be closed while the photo is still on its way, and then nothing is hung at all.
+  await expect(page.getByRole('dialog', { name: '걸렸는지 확인하지 못했어요' })).toBeVisible();
+  await press(page, '닫기');
   await expect(page.locator('.mr-kept')).toContainText('사진이 걸려 있는지 확인하지 못했어요.');
   await line.mend();
   await page.evaluate(() => window.dispatchEvent(new Event('online')));

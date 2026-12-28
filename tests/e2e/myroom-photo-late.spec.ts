@@ -184,7 +184,10 @@ test('확인하지 못한 채 방을 꾸며 저장하면 사진이 어떻게 됐
   await page.goto('/#/myroom');
   await choose(page, 'photo-wide.webp');
   const line = await hold(page);
-  await press(page, '액자에 걸기', '닫기');
+  await press(page, '액자에 걸기');
+  // The window can be closed while the photo is still on its way, and then nothing is hung at all.
+  await expect(page.getByRole('dialog', { name: '걸렸는지 확인하지 못했어요' })).toBeVisible();
+  await press(page, '닫기');
   await expect(note(page)).toBeVisible();
   await press(page, '꾸미기');
   await page.locator('img[data-piece=sofa]').press('Enter');
