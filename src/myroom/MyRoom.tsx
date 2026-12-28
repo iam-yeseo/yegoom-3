@@ -6,7 +6,7 @@ import type { RoomState } from '../../shared/types';
 import { api, refusedByServer } from '../api';
 import { useCatchmind } from '../catchmind';
 import { Coin } from '../components/UI';
-import { ask, check as inquire, doubtOf, hang, isLatest, isNew, isOnDevice, knownFrame, letHang, receive, send, take, unsent, type Hung } from './account';
+import { ask, canHang, check as inquire, doubtOf, hang, isLatest, isNew, isOnDevice, isPutAway, knownFrame, letHang, receive, send, take, unsent, type Hung } from './account';
 import { art, everyTurn, floorOf, inRoom, isLoaded, load, loadQuietly, looksTheSame, shadow, spriteSrc, wallsOf, type Looks } from './art';
 import { Cabinet, Thumbnail } from './Cabinet';
 import { Choice, candidate, Wall } from './Choice';
@@ -33,7 +33,7 @@ import { WalkStick } from './WalkStick';
 import { copy, roomLink } from './invite';
 import { LinkWindow } from './Link';
 import { Ask, Window } from './Window';
-import { object, topic, toward } from './words';
+import { object, PUT_AWAY, topic, toward } from './words';
 import './myroom.css';
 
 interface RoomProps {
@@ -206,6 +206,8 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
   const [stale, setStale] = useState(false);
   function look() {
     if (newer(roomKey)) setStale(true);
+    // The other window has heard what became of the photo.
+    if (cleared()) say(...standing());
     if (newer(dollKey)) followSmall();
     else if (!frame.follow()) return;
     leaveToOther();
@@ -237,7 +239,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
       if (newer(roomKey)) setStale(true);
       followSmall();
     }
-    if (cleared() && !now.current.open) say(...standing());
+    if (cleared()) say(...standing());
     return !latest;
   }
   // What became of the last change to the dolls or the drawing.
@@ -250,7 +252,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
     setKept({ state: 'saving' });
     const moving = isNew(roomKey), sent = await send({ owner, key: roomKey, lab });
     if (!alive.current) return;
-    if (cleared() && !now.current.open) say(...standing());
+    if (cleared()) say(...standing());
     // Something else was chosen meanwhile. That is on its way next, and says how it went.
     const more = unsent(roomKey) !== null;
     setKept(sent.kind === 'kept' ? { state: more ? 'saving' : 'kept' } : sent.kind === 'refused' ? { state: 'refused', message: sent.message }
@@ -266,22 +268,25 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
   const [doubt, setDoubt] = useState(() => owner === null ? undefined : doubtOf(roomKey));
   const unsure = doubt !== undefined && !hanging;
   /** Whether the account has answered meanwhile, whatever it was that was asked. The same room as before is no answer:
-   * what was sent can still arrive. */
+   * what was sent can still arrive. With a window open nobody could be told, so it waits until that is closed. */
   function cleared(): boolean {
+    if (now.current.open) return false;
     const left = doubtOf(roomKey);
     setDoubt(left);
     return now.current.unsure && left === undefined;
   }
-  /** What the account has said to hang there. */
-  const standing = (): [string, Tone, number] => isPhoto(knownFrame(roomKey) ?? '')
-    ? ['사진이 걸려 있어요. 다른 플레이어도 볼 수 있어요.', 'done', 3600] : ['사진은 걸려 있지 않아요.', 'info', 3600];
+  /** What the others see in the frame, as the account has said last: also whether the frame itself is out in the room. */
+  const standing = (): [string, Tone, number] => !isPhoto(knownFrame(roomKey) ?? '') ? ['사진은 걸려 있지 않아요.', 'info', 3600]
+    : isPutAway(roomKey) ? [PUT_AWAY, 'info', 3600] : ['사진이 걸려 있어요. 다른 플레이어도 볼 수 있어요.', 'done', 3600];
   /** Whatever came into this browser along with the answer shows in the room as well. */
   async function settle(job: Promise<Hung>, put?: { id: string | null; picture: Picture | null }): Promise<Hung> {
     setHanging(true);
     const sent = await job;
     if (!alive.current) return sent;
     setHanging(false);
-    setDoubt(doubtOf(roomKey));
+    // Another window may have had an answer. Nobody has told this one, so here it stays in sight until somebody has.
+    const left = doubtOf(roomKey);
+    setDoubt(last => left === undefined && sent.kind === 'unknown' ? put ? put.id : last : left);
     if (sent.kind === 'rival') { onRival(sent.saved); return sent; }
     if (sent.kind === 'kept') setKept(null);
     if (newer(roomKey)) setStale(true);
@@ -294,6 +299,8 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
     send: async (photo, requestId, progress, signal) => (await api.sendRoomPhoto(owner, { requestId, lab, photo }, progress, signal)).id,
     known: () => knownFrame(roomKey),
     doubt: () => doubtOf(roomKey),
+    putAway: () => isPutAway(roomKey),
+    ready: () => canHang(roomKey),
     hang: (id, picture, seen) => settle(hang(owner, roomKey, lab, id, seen), { id, picture }),
     check: (wanted, seen, forGood) => settle(inquire(owner, roomKey, lab, wanted, seen, forGood)),
     letHang: shown => settle(letHang(owner, roomKey, lab, shown)),
@@ -311,13 +318,18 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
   now.current = { edit, hanging, unsure, open, look, meet, sync };
   // By itself this is asked again as well: when the connection is back, and now and then. It only looks. What is
   // on its way is not given up unless the player says so.
+  const wasOpen = useRef(open);
   useEffect(() => {
+    const closed = wasOpen.current && !open;
+    wasOpen.current = open;
     if (!unsure || edit || open || !work) return;
     const again = async () => {
       if (document.visibilityState !== 'visible' || now.current.hanging) return;
       const { kind } = await work.check(doubt, knownFrame(roomKey));
       if (alive.current && kind !== 'unknown' && kind !== 'refused' && kind !== 'rival') say(...standing());
     };
+    // Another window has heard of it while the one in here was open.
+    if (closed && doubtOf(roomKey) === undefined) void again();
     const later = window.setInterval(again, AGAIN);
     window.addEventListener('online', again);
     return () => { window.clearInterval(later); window.removeEventListener('online', again); };
@@ -716,8 +728,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
     setStale(false);
     followSmall();
     setKept(null);
-    cleared();
-    say(broughtIn(again), 'done', 3600);
+    say(cleared() ? `${broughtIn(again)} ${standing()[0]}` : broughtIn(again), 'done', 3600);
   }
   function turn() {
     // She always looks out of the room when she stands still.

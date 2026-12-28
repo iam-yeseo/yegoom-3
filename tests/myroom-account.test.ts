@@ -5,6 +5,7 @@ import { initial, resize, saveSteps, stepsKey, storePiece, type Layout } from '.
 
 const key = 'room', dolls = (...list: number[]) => ({ dolls: [...list, ...Array(6 - list.length).fill(null)] as (number | null)[], chosen: true });
 const wide = resize(initial, 12), bare = storePiece(initial, 'sofa');
+let api: typeof import('../src/api').api;
 let kept: Map<string, string>, full: boolean, account: typeof import('../src/myroom/account'), loadRoom: typeof import('../src/myroom/layout').loadRoom;
 /** The account, as the Worker keeps it. */
 let saved: SavedRoom | null, down: boolean, sent: RoomSaveInput[];
@@ -22,12 +23,20 @@ function answer({ revision, room }: RoomSaveInput): string {
   if (revision === (saved?.revision ?? 0)) { elsewhere(structuredClone(room)); return 'kept'; }
   return JSON.stringify(saved?.room) === JSON.stringify(room) ? 'the same' : 'ROOM_CONFLICT';
 }
+/** The next time that the account is asked it says this, but it takes until `answer` to come. */
+function slow(given: ReturnType<typeof state>) {
+  let answer!: () => void, ask!: () => void;
+  const come = new Promise<void>(resolve => { answer = resolve; }), asked = new Promise<void>(resolve => { ask = resolve; });
+  vi.mocked(api.room).mockImplementationOnce(async () => { ask(); await come; return given; });
+  return { asked, answer };
+}
 /** The app is opened, or opened again: only what is written in the browser is still there. */
 async function start() {
   vi.resetModules();
   account = await import('../src/myroom/account');
   ({ loadRoom } = await import('../src/myroom/layout'));
   const used = await import('../src/api');
+  api = used.api;
   vi.spyOn(used.api, 'room').mockImplementation(async () => { if (down || deaf) throw new used.ApiFailure(0, 'down'); return state(); });
   vi.spyOn(used.api, 'saveRoom').mockImplementation(async (_, input) => {
     if (down) throw new used.ApiFailure(0, 'down');
@@ -235,28 +244,30 @@ describe('a room in this browser and in the account', () => {
     expect(saved!.room.layout).toEqual(wide);
   });
 
-  it('does not listen to an answer from before the room was kept', async () => {
-    const { api } = await import('../src/api'), keyFor = (lab: boolean) => lab ? key : key + '-live';
-    const slow = (what: SavedRoom | null) => {
-      let answer!: () => void;
-      vi.mocked(api.room).mockImplementationOnce(() => new Promise(resolve => { answer = () => resolve({ ...state(), saved: what }); }));
-      const asked = account.ask('min', keyFor);
-      return { answer: () => { answer(); return asked; } };
-    };
+  it('does not listen to an answer from before the room was kept, and asks once more', async () => {
+    const keyFor = (lab: boolean) => lab ? key : key + '-live';
     // Asked when the account had no room at all, then with an older one.
-    const empty = slow(null);
-    expect(await push({ layout: bare })).toEqual({ kind: 'kept' });
-    expect(await empty.answer()).toBeNull();
-    const older = slow(structuredClone(saved));
-    expect(await push({ layout: wide })).toEqual({ kind: 'kept' });
-    expect(await older.answer()).toBeNull();
+    for (const layout of [bare, wide]) {
+      const old = slow(state());
+      const asked = account.ask('min', keyFor);
+      expect(await push({ layout })).toEqual({ kind: 'kept' });
+      old.answer();
+      expect((await asked)?.saved).toEqual(saved);
+    }
     // One that came from another device meanwhile is new, however long it took.
-    const newer = slow({ ...structuredClone(saved!), revision: 9 });
+    const newer = slow({ ...state(), saved: { ...structuredClone(saved!), revision: 9 } }), asked = account.ask('min', keyFor);
     await push({ layout: bare });
-    expect((await newer.answer())?.saved?.revision).toBe(9);
+    newer.answer();
+    expect((await asked)?.saved?.revision).toBe(9);
     // The account was emptied before it was asked: that is what it has now.
     saved = null;
     expect((await account.ask('min', keyFor))!.saved).toBeNull();
+    // Overtaken every time, there is no answer. It is not asked for ever.
+    elsewhere({ layout: wide }); account.adopt(key, saved!);
+    const calls = vi.mocked(api.room).mock.calls.length;
+    vi.mocked(api.room).mockImplementation(async () => { const before = state(); elsewhere({ dolls: dolls(saved!.revision) }); account.adopt(key, saved!); return before; });
+    expect(await account.ask('min', keyFor)).toBeNull();
+    expect(vi.mocked(api.room).mock.calls.length - calls).toBe(3);
   });
 
   it('gives the room here up only for the one the player was shown', async () => {
@@ -440,6 +451,178 @@ describe('the frame, which everybody can see', () => {
     elsewhere({ layout: wide });
     expect(await hang(null, 'photo-new')).toEqual({ kind: 'rival', saved });
     expect(saved!.room.frame).toBe('photo-new');
+  });
+
+  // Two windows of one browser share what is written in it. This is the other one.
+  describe('with another window open', () => {
+    let window2: typeof account;
+    beforeEach(async () => { const first = account, used = api; await start(); window2 = account; account = first; api = used; });
+
+    /** What hangs there was sent from here and has arrived, but nobody has said so. */
+    async function arrived(before: string | null = 'photo-old') {
+      lost = 'before';
+      expect(await hang('photo-new', before)).toEqual({ kind: 'unknown' });
+      lost = null;
+      return sent.at(-1)!;
+    }
+
+    it('never goes back to an answer from before the one that the other window has heard', async () => {
+      const late = await arrived(), old = slow(state()), asked = settle('photo-new', 'photo-old');
+      await old.asked;
+      expect([late].map(answer)).toEqual(['kept']);
+      expect(window2.receive(key, structuredClone(saved))).toBe(true);
+      old.answer();
+      // It hangs there after all, so that is what is said, and what is taken down.
+      expect(await asked).toEqual({ kind: 'kept' });
+      expect([...frame(), account.doubtOf(key)]).toEqual(['photo-new', 'photo-new', undefined]);
+      expect(await hang(null, 'photo-new')).toEqual({ kind: 'kept' });
+      expect(frame()).toEqual([null, null]);
+    });
+
+    it('stays unknown when there is no other answer than the old one', async () => {
+      const late = await arrived(), old = slow(state()), asked = settle('photo-new', 'photo-old');
+      await old.asked;
+      [late].map(answer);
+      window2.receive(key, structuredClone(saved));
+      deaf = true;
+      old.answer();
+      expect(await asked).toEqual({ kind: 'unknown' });
+      expect(JSON.parse(kept.get(key + ':account')!)).toMatchObject({ revision: saved!.revision, frame: 'photo-new' });
+    });
+
+    it('is not mistaken for what the other window has hung there since', async () => {
+      for (const theirs of ['photo-theirs', 'drawing-2']) {
+        const before = saved!.room.frame, late = await arrived(before);
+        const old = slow(state()), asked = settle('photo-new', before);
+        await old.asked;
+        expect([late].map(answer)).toEqual(['kept']);
+        window2.receive(key, structuredClone(saved));
+        expect(await window2.hang('min', key, true, theirs, 'photo-new')).toEqual({ kind: 'kept' });
+        old.answer();
+        expect(await asked).toEqual({ kind: 'other', saved });
+        const left = slow({ ...state(), saved: { ...structuredClone(saved!), revision: saved!.revision - 1, room: { ...saved!.room, frame: 'photo-new' } } });
+        const letting = account.letHang('min', key, true, 'photo-new');
+        await left.asked;
+        elsewhere({ dolls: dolls(4) }); window2.receive(key, structuredClone(saved));
+        left.answer();
+        expect(await letting).toEqual({ kind: 'other', saved });
+        expect(frame()).toEqual([theirs, theirs]);
+      }
+    });
+
+    it('does not undo what the other window did after it, when the answer to it comes late', async () => {
+      for (const [mine, theirs] of [['photo-new', null], [null, 'photo-theirs']] as const) {
+        const before = saved!.room.frame, save = vi.mocked(api.saveRoom), real = save.getMockImplementation()!;
+        let come!: () => void;
+        const wait = new Promise<void>(resolve => { come = resolve; });
+        save.mockImplementationOnce(async (...what) => { const answer = await real(...what); await wait; return answer; });
+        const hung = hang(mine, before);
+        await vi.waitFor(() => expect(saved!.room.frame).toBe(mine));
+        window2.receive(key, structuredClone(saved));
+        expect(await window2.hang('min', key, true, theirs, mine)).toEqual({ kind: 'kept' });
+        come();
+        expect(await hung).toEqual({ kind: 'other', saved });
+        expect([...frame(), account.doubtOf(key)]).toEqual([theirs, theirs, undefined]);
+      }
+    });
+
+    it('is not hung once more after the other window has given it up', async () => {
+      const save = vi.mocked(api.saveRoom), real = save.getMockImplementation()!;
+      save.mockImplementationOnce(async (...what) => {
+        // Before this one gets there, it is taken down in the other window.
+        expect(await window2.check('min', key, true, 'photo-new', 'photo-old', true)).toEqual({ kind: 'failed' });
+        return real(...what);
+      });
+      expect(await hang('photo-new', 'photo-old')).toEqual({ kind: 'failed' });
+      expect([...frame(), account.doubtOf(key)]).toEqual(['photo-old', 'photo-old', undefined]);
+      expect(await hang('photo-new', 'photo-old')).toEqual({ kind: 'kept' });
+    });
+
+    it('keeps the layout of the later room, and asks when that is another one', async () => {
+      const save = vi.mocked(api.saveRoom), real = save.getMockImplementation()!;
+      const late = (after: () => unknown) => save.mockImplementationOnce(async (...what) => { const answer = await real(...what); await after(); return answer; });
+      late(() => { elsewhere({ dolls: dolls(5) }); window2.receive(key, structuredClone(saved)); });
+      expect(await push({ layout: wide })).toEqual({ kind: 'kept' });
+      expect([loadRoom(key), kept.get(key + ':dolls'), account.unsent(key)]).toEqual([wide, JSON.stringify(dolls(5)), null]);
+      late(() => { elsewhere({ layout: bare }); window2.receive(key, structuredClone(saved)); });
+      expect(await push({ layout: resize(initial, 11) })).toEqual({ kind: 'other', saved });
+      expect(loadRoom(key)).toEqual(bare);
+    });
+  });
+
+  describe('on a device without space', () => {
+    const others = () => [...kept].filter(([name]) => name.startsWith(key));
+
+    it('hangs nothing that nobody would ask about later, and does once there is space', async () => {
+      const before = others(), { length } = sent;
+      full = true;
+      expect(account.canHang(key)).toBe(false);
+      for (const next of ['photo-new', 'drawing-1']) expect(await hang(next, 'photo-old')).toEqual({ kind: 'full' });
+      expect(sent).toHaveLength(length);
+      expect([others(), ...frame(), account.doubtOf(key)]).toEqual([before, 'photo-old', 'photo-old', undefined]);
+      full = false;
+      expect(account.canHang(key)).toBe(true);
+      expect([...kept.keys()].filter(name => !name.startsWith(key))).toEqual([]);
+      expect(await hang('photo-new', 'photo-old')).toEqual({ kind: 'kept' });
+      expect(frame()).toEqual(['photo-new', 'photo-new']);
+    });
+
+    it('still takes down what hangs there, and does not forget what was sent before', async () => {
+      lost = 'before';
+      await hang('photo-new', 'photo-old');
+      const late = sent.at(-1)!;
+      full = true;
+      expect(await hang(null, 'photo-old')).toEqual({ kind: 'unknown' });
+      expect(account.doubtOf(key)).toBeNull();
+      lost = null;
+      // Opened again, the photo is still asked about.
+      await start();
+      expect(account.receive(key, structuredClone(saved))).toBe(true);
+      expect(account.doubtOf(key)).toBe('photo-new');
+      expect(await hang(null, 'photo-old')).toEqual({ kind: 'kept' });
+      expect([late].map(answer)).toEqual(['ROOM_CONFLICT']);
+      expect([saved!.room.frame, account.doubtOf(key)]).toEqual([null, undefined]);
+    });
+
+    it('writes down what it could only remember, but never over a later room of another window', async () => {
+      full = true;
+      expect(await push({ layout: wide })).toEqual({ kind: 'kept' });
+      full = false;
+      const older = new Map(kept);
+      expect(account.canHang(key)).toBe(true);
+      expect(kept.get(key)).toBe(JSON.stringify(wide));
+      // Once more, and this time another window has a later one.
+      full = true;
+      expect(await push({ layout: resize(initial, 11) })).toEqual({ kind: 'kept' });
+      full = false;
+      expect(older.get(key)).not.toBe(kept.get(key));
+      const first = account;
+      await start();
+      elsewhere({ layout: bare, frame: 'drawing-3' });
+      account.adopt(key, structuredClone(saved!));
+      expect([first.canHang(key), first.knownFrame(key), first.unsent(key)]).toEqual([true, 'drawing-3', null]);
+      expect(kept.get(key)).toBe(JSON.stringify(bare));
+    });
+  });
+
+  it('is seen by nobody else while the frame waits in the cabinet of the room that the account has', async () => {
+    expect(account.isPutAway(key)).toBe(false);
+    lost = 'after'; deaf = true;
+    await hang('photo-new', 'photo-old');
+    lost = null; deaf = false;
+    const away = storePiece(bare, 'drawing');
+    expect(await push({ layout: away })).toEqual({ kind: 'kept' });
+    expect([account.knownFrame(key), account.isPutAway(key), account.doubtOf(key)]).toEqual(['photo-new', true, undefined]);
+    // Out of it again on another device, and back into it.
+    elsewhere({ layout: bare });
+    expect(account.isPutAway(key)).toBe(true);
+    expect(await check('photo-new', 'photo-new')).toEqual({ kind: 'kept' });
+    expect(account.isPutAway(key)).toBe(false);
+    elsewhere({ layout: away });
+    expect(await check('photo-new', 'photo-new')).toEqual({ kind: 'kept' });
+    expect(account.isPutAway(key)).toBe(true);
+    kept.clear();
+    expect(account.isPutAway(key)).toBe(false);
   });
 
   it('keeps what the player chose only while it still hangs there', async () => {

@@ -117,7 +117,7 @@ export function PictureFrame({ frame, stored, work, close, hung }: {
   const [request, setRequest] = useState<{ before?: number }>({});
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(gallery ? 'loading' : 'ready');
   const [choice, select] = useState<Picture | 'first' | null>(null);
-  const [hanging, setHanging] = useState<'busy' | 'failed' | null>(null);
+  const [hanging, setHanging] = useState<'busy' | 'failed' | 'full' | null>(null);
   const [drawing, setDrawing] = useState(false);
   const [title, setTitle] = useState('');
   const live = useRef(true);
@@ -167,7 +167,7 @@ export function PictureFrame({ frame, stored, work, close, hung }: {
         if (!live.current) return;
         if (sent.kind === 'other') { work.follow(sent.saved); hung('다른 기기에서 액자를 먼저 바꿨어요.'); return; }
         if (sent.kind === 'unknown') { setHanging(null); select(null); setTab('photo'); return; }
-        if (sent.kind !== 'kept') { setHanging('failed'); return; }
+        if (sent.kind !== 'kept') { setHanging(sent.kind === 'full' ? 'full' : 'failed'); return; }
         hung(chosen ? `${chosen.answer} 그림을 걸었어요.` : '사진을 내리고 기본 그림을 걸었어요.');
         return;
       }
@@ -201,10 +201,12 @@ export function PictureFrame({ frame, stored, work, close, hung }: {
     </div>
   </Window>;
 
-  if (hanging === 'failed') return <Window key="list" title="액자" close={close} kind="mr-frame" footer={<div className="mr-pair">
+  if (hanging === 'failed' || hanging === 'full') return <Window key="list" title="액자" close={close} kind="mr-frame" footer={<div className="mr-pair">
     <button type="button" className="mr-button quiet" onClick={() => { setHanging(null); select(null); }}>다른 그림 고르기</button>
     <button type="button" className="mr-button" onClick={hang}>다시 걸기</button>
-  </div>}><Message alert title="그림을 걸지 못했어요">벽에는 전에 걸어 둔 {photo ? '사진이' : '그림이'}<br/>그대로 있어요.</Message></Window>;
+  </div>}><Message alert title="그림을 걸지 못했어요">{hanging === 'full'
+      ? <>이 기기의 저장 공간이 부족해요.<br/>공간을 비우고 다시 걸어 주세요.<br/>기본 그림을 고르면 사진은 지금 내릴 수 있어요.</>
+      : <>벽에는 전에 걸어 둔 {photo ? '사진이' : '그림이'}<br/>그대로 있어요.</>}</Message></Window>;
 
   const first = !request.before && status !== 'ready';
   if (first && !demo) return <Window key="list" title="액자" close={close} kind="mr-frame" footer={status === 'error' &&

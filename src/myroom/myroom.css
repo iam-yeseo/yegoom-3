@@ -346,6 +346,7 @@
   font-size: 13px;
   font-weight: 800;
   line-height: 1.4;
+  white-space: pre-line;
   box-shadow: 0 10px 30px rgba(120, 90, 60, .16);
   animation: mr-say 200ms var(--ease-out, ease-out) backwards;
 }

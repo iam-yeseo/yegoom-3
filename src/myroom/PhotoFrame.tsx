@@ -9,7 +9,7 @@ import { hungName, usePicture, type FindPicture, type Picture } from './picture'
 import { ACCEPT, develop, draw, enlarge, filled, LARGEST, open, RATIO, slide, type Crop, type Point } from './photo';
 import type { useFrame } from './PictureFrame';
 import { Ask, Window } from './Window';
-import { object, toward } from './words';
+import { object, PUT_AWAY, toward } from './words';
 
 /** What the frame needs from the room for a photo. */
 export interface PhotoWork {
@@ -20,6 +20,10 @@ export interface PhotoWork {
   known: () => string | null;
   /** What was sent there while no answer came. The others may see it already. undefined: there is no such doubt. */
   doubt: () => string | null | undefined;
+  /** Whether the frame waits in the cabinet of the room that the account has, so that nobody else sees what is in it. */
+  putAway: () => boolean;
+  /** Whether there is space to write down what is sent. Without it nothing is hung, and a photo need not go up. */
+  ready: () => boolean;
   /** Hangs it, or takes down what hangs there (null), and says how that went once the account has answered. `seen`
    * is what the player was shown to hang there when they decided. */
   hang: (id: string | null, picture: Picture | null, seen: string | null) => Promise<Hung>;
@@ -97,7 +101,13 @@ export function PhotoFrame({ tabs, frame, stored, work, close, hung }: {
     seen.current = saved.room.frame;
     setAgain(step === 'changed' || step === 'still'); setOther(saved); setSaid(''); setStep('changed');
   }
+  /** Nothing has gone out. It can be tried again as soon as there is space. */
+  function full() {
+    setSaid(`이 기기의 저장 공간이 부족해요. 공간을 비우고 다시 걸어 주세요. ${work.doubt() === undefined ? `지금 걸린 ${now}은 그대로예요. ` : ''}고른 사진과 맞춘 자리도 남아 있어요.`);
+    setStep('failed');
+  }
   async function hang() {
+    if (!work.ready()) { full(); return; }
     const { image, requestId } = made!, control = sending.current = new AbortController();
     try {
       if (sent.current?.requestId !== requestId) {
@@ -109,9 +119,10 @@ export function PhotoFrame({ tabs, frame, stored, work, close, hung }: {
       setPart(1); setStep('hanging');
       const { id } = sent.current!, result = await work.hang(id, { id, answer: '내 사진', image, photo: { at: Date.now() } }, seen.current);
       if (!live.current) return;
-      if (result.kind === 'kept') hung('사진을 걸었어요.');
+      if (result.kind === 'kept') hung(work.putAway() ? PUT_AWAY : '사진을 걸었어요.');
       else if (result.kind === 'other') clash(result.saved);
       else if (result.kind === 'unknown') unsure(id);
+      else if (result.kind === 'full') full();
       else { setSaid(result.kind === 'refused' ? result.message : ''); setStep('failed'); }
     } catch (error) {
       if (!live.current || control.signal.aborted) return;
@@ -150,10 +161,10 @@ export function PhotoFrame({ tabs, frame, stored, work, close, hung }: {
       return;
     }
     if (result.kind === 'other') hung('다른 기기에서 액자를 먼저 바꿨어요.');
-    else if (result.kind === 'kept') hung(photo ? '사진이 걸려 있어요. 다른 플레이어도 볼 수 있어요.' : frame === null ? '사진을 내리고 기본 그림을 걸었어요.' : '고른 그림을 걸었어요.');
+    else if (result.kind === 'kept') hung(photo ? work.putAway() ? PUT_AWAY : '사진이 걸려 있어요. 다른 플레이어도 볼 수 있어요.' : frame === null ? '사진을 내리고 기본 그림을 걸었어요.' : '고른 그림을 걸었어요.');
     else if (frame === null && photo) setStep('stuck');
     else if (!down && made && sent.current?.id === frame) setStep('failed');
-    else hung(photo ? '전에 걸어 둔 사진이 그대로 걸려 있어요.' : '사진은 걸려 있지 않아요.');
+    else hung(photo ? work.putAway() ? PUT_AWAY : '전에 걸어 둔 사진이 그대로 걸려 있어요.' : '사진은 걸려 있지 않아요.');
   }
   /** Leaves in the frame what the player was shown to hang there, and says so once the account has. */
   async function letHang(shown: string | null, name: string, moved: (saved: SavedRoom) => void) {
@@ -214,7 +225,7 @@ export function PhotoFrame({ tabs, frame, stored, work, close, hung }: {
   if (step === 'failed') return <Ask key="failed" kind="mr-told" title="사진을 걸지 못했어요" back="취소" go="다시 걸기" onBack={() => setStep('check')} onGo={() => void hang()}>
     {said || <>지금 걸린 {now}은 그대로예요. 고른 사진과 맞춘 자리도 남아 있어요.</>}</Ask>;
   if (step === 'stuck') return <Ask key="stuck" kind="mr-told" title="사진을 내리지 못했어요" back="닫기" go="다시 내리기" onBack={() => setStep('start')} onGo={() => void takeDown()}>
-    {said || '아직 액자에 걸려 있어서 다른 플레이어도 볼 수 있어요. 인터넷 연결을 확인하고 다시 내려 주세요.'}</Ask>;
+    {said || (work.putAway() ? '사진이 아직 액자에 있어요. 액자를 보관하는 동안에는 다른 플레이어에게 보이지 않아요.' : '아직 액자에 걸려 있어서 다른 플레이어도 볼 수 있어요.') + ' 인터넷 연결을 확인하고 다시 내려 주세요.'}</Ask>;
 
   if (step === 'unsure') return <Window key="unsure" title={wanted.current === null ? '내려갔는지 확인하지 못했어요' : isPhoto(wanted.current!) ? '걸렸는지 확인하지 못했어요' : '바뀌었는지 확인하지 못했어요'}
     kind="mr-ask mr-told" busy={busy} close={close} footer={<div className="mr-pair">
