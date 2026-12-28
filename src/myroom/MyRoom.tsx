@@ -6,7 +6,7 @@ import type { RoomState } from '../../shared/types';
 import { api, refusedByServer } from '../api';
 import { useCatchmind } from '../catchmind';
 import { Coin } from '../components/UI';
-import { ask, canHang, check as inquire, doubtOf, hang, isLatest, isNew, isOnDevice, isPutAway, knownFrame, letHang, receive, send, take, unsent, type Hung } from './account';
+import { ask, canHang, check as inquire, doubtOf, doubtsOf, hang, isLatest, isNew, isOnDevice, isPutAway, knownFrame, letHang, receive, send, take, unsent, type Hung } from './account';
 import { art, everyTurn, floorOf, inRoom, isLoaded, load, loadQuietly, looksTheSame, shadow, spriteSrc, wallsOf, type Looks } from './art';
 import { Cabinet, Thumbnail } from './Cabinet';
 import { Choice, candidate, Wall } from './Choice';
@@ -126,6 +126,15 @@ const ARRIVAL = 420;
 /** How long the player has to leave the dolls alone before they are sent, and how long after a
  * failure they are sent again. */
 const PAUSE = 700, AGAIN = 30_000;
+
+/** What was sent to the frame of a room without an answer, as far as the player knows of it in this window: it went out
+ * from here, or it was still open when the room was opened first. What another window sends after that is not among it. */
+const sentHere = new Map<string, Set<string | null>>();
+function ownDoubts(key: string) {
+  const own = sentHere.get(key) ?? new Set(doubtsOf(key));
+  sentHere.set(key, own);
+  return own;
+}
 
 /** What was chosen while decorating and is not here yet. Only trials choose a size. */
 interface Wish { look: Look; size?: number }
@@ -266,12 +275,18 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
   const [hanging, setHanging] = useState(false);
   // A photo was sent up or down and no answer came. The others may see one, so that stays in sight.
   const [doubt, setDoubt] = useState(() => owner === null ? undefined : doubtOf(roomKey));
+  const [own] = useState(() => ownDoubts(roomKey));
+  // Whether nobody else sees the frame, in the room that the account has. The one on the screen can be behind that: as
+  // long as a window is open it waits. What the window says about it does not.
+  const [putAway, setPutAway] = useState(() => owner !== null && isPutAway(roomKey));
   const unsure = doubt !== undefined && !hanging;
   /** Whether the account has answered meanwhile, whatever it was that was asked. The same room as before is no answer:
    * what was sent can still arrive. With a window open nobody could be told, so it waits until that is closed. */
   function cleared(): boolean {
+    setPutAway(owner !== null && isPutAway(roomKey));
     if (now.current.open) return false;
     const left = doubtOf(roomKey);
+    if (left === undefined) own.clear();
     setDoubt(left);
     return now.current.unsure && left === undefined;
   }
@@ -286,7 +301,9 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
     setHanging(false);
     // Another window may have had an answer. Nobody has told this one, so here it stays in sight until somebody has.
     const left = doubtOf(roomKey);
+    if (left === undefined && sent.kind !== 'unknown') own.clear();
     setDoubt(last => left === undefined && sent.kind === 'unknown' ? put ? put.id : last : left);
+    setPutAway(isPutAway(roomKey));
     if (sent.kind === 'rival') { onRival(sent.saved); return sent; }
     if (sent.kind === 'kept') setKept(null);
     if (newer(roomKey)) setStale(true);
@@ -301,14 +318,19 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
     doubt: () => doubtOf(roomKey),
     putAway: () => isPutAway(roomKey),
     ready: () => canHang(roomKey),
-    hang: (id, picture, seen) => settle(hang(owner, roomKey, lab, id, seen), { id, picture }),
-    check: (wanted, seen, forGood) => settle(inquire(owner, roomKey, lab, wanted, seen, forGood)),
+    hang: (id, picture, seen) => {
+      const known = [seen, ...own] as const;
+      own.add(id);
+      return settle(hang(owner, roomKey, lab, id, known), { id, picture });
+    },
+    check: (wanted, seen, forGood) => settle(inquire(owner, roomKey, lab, wanted, [seen, ...own], forGood)),
     letHang: shown => settle(letHang(owner, roomKey, lab, shown)),
     follow(saved) {
       if (!receive(roomKey, saved)) { onRival(saved); return; }
       if (newer(roomKey)) setStale(true);
       followSmall();
       setDoubt(doubtOf(roomKey));
+      setPutAway(isPutAway(roomKey));
       setKept(null);
     },
     wall: picture => <Wall layout={room.current} dolls={display.dolls} frame={picture.id} picture={picture}/>,
@@ -927,7 +949,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
     {visit?.open && visit.id === 'shelf' && <DollDisplay source={collection} display={example ? sample : display} show={showDolls} kept={kept} retry={retry}
       example={example} onExample={setExample} close={closeWindow}
       play={() => { afterLayers(onClaw); setVisit(null); }}/>}
-    {visit?.open && visit.id === 'drawing' && <PictureFrame frame={frame} stored={!!layout.drawing.stored} work={work} close={closeWindow} hung={text => { setVisit(null); say(text, 'done'); }}/>}
+    {visit?.open && visit.id === 'drawing' && <PictureFrame frame={frame} stored={owner === null ? !!layout.drawing.stored : putAway} work={work} close={closeWindow} hung={text => { setVisit(null); say(text, 'done'); }}/>}
     {cabinet && <Cabinet layout={layout} choose={choose} close={() => setCabinet(false)}/>}
     {asking === 'undo' && <Ask title="바꾼 배치를 되돌릴까요?" back="계속 꾸미기" go="되돌리기" onBack={() => setAsking(null)}
       onGo={() => { put(before!); leave(); }}>꾸미기를 시작한 때로 돌아가요.<br/>지금 바꾼 것은 남지 않아요.</Ask>}

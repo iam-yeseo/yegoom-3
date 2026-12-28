@@ -58,6 +58,8 @@ export const knownFrame = (key: string): string | null => common(key)?.frame ?? 
 /** What was sent to the frame of the account last, while nobody has said whether it hangs there (null: that
  * nothing does). undefined: there is no such doubt. */
 export const doubtOf = (key: string): string | null | undefined => common(key)?.doubt?.at(-1);
+/** Everything that was sent to the frame without an answer, from any window of this browser. */
+export const doubtsOf = (key: string): readonly (string | null)[] => common(key)?.doubt ?? [];
 /** Whether the frame waits in the cabinet, in the room that the account has: then nobody else sees what is in it. This is
  * what the server goes by as well. */
 export const isPutAway = (key: string): boolean => !!visible(parsed(common(key)?.layout ?? null)).drawing.stored;
@@ -226,6 +228,10 @@ export type Hung = Sent | { kind: 'rival'; saved: SavedRoom }
   /** Nothing was sent: this device has no space left to write down that it was. */
   | { kind: 'full' };
 const EMPTY: RoomRecord = { layout: null, dolls: null, frame: null };
+/** What the player knows of in the window that they decide in: what they were shown to hang there, and then what may have
+ * arrived since because it was sent from that window. What another window has sent is not theirs to know: it is written
+ * down for all of them, but nobody has shown it here. */
+export type Known = readonly [shown: string | null, ...sent: (string | null)[]];
 /** What the account has now, or why that cannot be said. `settle`: should something that was sent without an answer
  * still be able to arrive, it is given up first. The account keeps the room it has once more, just as it is. Its
  * revision has moved on then, and what comes later than that is turned away. */
@@ -248,14 +254,13 @@ async function ascertain(owner: string, key: string, lab: boolean, settle: boole
   }
 }
 /** Puts something into the frame, and says so only once the account has it: until then the frame shows what it did
- * before. `seen` is what the player was shown to hang there when they decided. Should there be something else by
- * now, nothing happens yet: they have not seen that. Whatever else is new in the room of the account comes in here. */
-export const hang = (owner: string, key: string, lab: boolean, frame: string | null, seen: string | null) => inLine(async (): Promise<Hung> => {
+ * before. Should there be something by now that the player does not know of, nothing happens yet: they have not seen
+ * that. Whatever else is new in the room of the account comes in here. */
+export const hang = (owner: string, key: string, lab: boolean, frame: string | null, known: Known) => inLine(async (): Promise<Hung> => {
   let latest: SavedRoom | null | undefined;
   // With another one still on its way nobody can say that everything is as it was.
   const failed = (): Sent => ({ kind: common(key)?.doubt ? 'unknown' : 'failed' });
-  const known = [seen, ...common(key)?.doubt ?? []];
-  if (knownFrame(key) !== seen) {
+  if (knownFrame(key) !== known[0]) {
     const state = await newest(owner, key);
     if (!state) return failed();
     if (state.lab !== lab) return reopened;
@@ -277,9 +282,8 @@ export const hang = (owner: string, key: string, lab: boolean, frame: string | n
     // Another window has heard of a later room meanwhile, and what was sent from here was turned away or given up there.
     // Whatever it has noted since is its own, and nothing is sent once more behind the back of the player.
     const moved = revisionOf(key) !== revision, left = common(key)?.doubt ?? [];
-    // Turned away for a later room, everything that was made from this one is. Otherwise only this one never arrived.
-    if (!moved && sent.kind === 'other') setDoubt(key, undefined);
-    else if (!moved && (sent.kind === 'failed' || sent.kind === 'refused')) setDoubt(key, left.filter((_, i) => i !== left.lastIndexOf(frame)));
+    // This one never arrived. What is left can be what hangs there now: whoever has sent that is still to be told.
+    if (!moved && (sent.kind === 'other' || sent.kind === 'failed' || sent.kind === 'refused')) setDoubt(key, left.filter((_, i) => i !== left.lastIndexOf(frame)));
     if (sent.kind === 'failed') return failed();
     if (sent.kind !== 'other') return sent;
     latest = sent.saved;
@@ -287,17 +291,17 @@ export const hang = (owner: string, key: string, lab: boolean, frame: string | n
   }
 });
 /** Asks the account what became of `wanted`, and brings its room in here. When it is not `kept`, there still hangs
- * what did before (`failed`), or something that another device has put there (`other`). As long as it can still
- * arrive, that is `unknown`. `settle`: then it is given up, so that there is an answer for good. Nothing is hung by it. */
-export const check = (owner: string, key: string, lab: boolean, wanted: string | null, seen: string | null, settle = false) => inLine(async (): Promise<Hung> => {
-  // Another window can have the answer already. What was sent from here is known all the same.
-  const known = [seen, ...common(key)?.doubt ?? []], state = await ascertain(owner, key, lab, settle);
+ * what did before (`failed`), or something that the player does not know of (`other`): also `wanted` itself, when it was
+ * another window that has sent it. As long as it can still arrive, that is `unknown`. `settle`: then it is given up, so
+ * that there is an answer for good. Nothing is hung by it. */
+export const check = (owner: string, key: string, lab: boolean, wanted: string | null, known: Known, settle = false) => inLine(async (): Promise<Hung> => {
+  const state = await ascertain(owner, key, lab, settle);
   if ('kind' in state) return state;
   const { saved } = state, there = saved?.room.frame ?? null, open = pending(key, saved);
   if (!receive(key, saved)) return { kind: 'rival', saved: saved! };
   if (open) return { kind: 'unknown' };
-  if (there === wanted) return { kind: 'kept' };
-  return known.includes(there) || !saved ? { kind: 'failed' } : { kind: 'other', saved };
+  if (saved && !known.includes(there)) return { kind: 'other', saved };
+  return { kind: there === wanted ? 'kept' : 'failed' };
 });
 /** The player leaves in the frame what they were shown to hang there. */
 export const letHang = (owner: string, key: string, lab: boolean, shown: string | null) => inLine(async (): Promise<Hung> => {

@@ -125,10 +125,12 @@ export function PictureFrame({ frame, stored, work, close, hung }: {
   const [tab, setTab] = useState<'drawing' | 'photo'>(work && (photo || work.doubt() !== undefined) ? 'photo' : 'drawing');
   // What hung there when the player chose something else for it.
   const seen = useRef<string | null>(null);
-  function choose(next: Picture | 'first' | null) { seen.current = work?.known() ?? null; select(next); }
+  function choose(next: Picture | 'first' | null) { seen.current = photo ? savedId : work?.known() ?? null; select(next); }
+  const [lost, setLost] = useState<{ wanted: string | null; seen: string | null }>();
+  function turn(to: 'drawing' | 'photo') { setLost(undefined); setTab(to); }
   const tabs = work && <div className="mr-switch" role="group" aria-label="걸 것 고르기">
-    <button type="button" aria-pressed={tab === 'drawing'} disabled={hanging === 'busy'} onClick={() => setTab('drawing')}>내 그림</button>
-    <button type="button" aria-pressed={tab === 'photo'} disabled={hanging === 'busy'} onClick={() => setTab('photo')}>내 사진</button>
+    <button type="button" aria-pressed={tab === 'drawing'} disabled={hanging === 'busy'} onClick={() => turn('drawing')}>내 그림</button>
+    <button type="button" aria-pressed={tab === 'photo'} disabled={hanging === 'busy'} onClick={() => turn('photo')}>내 사진</button>
   </div>;
 
   useEffect(() => {
@@ -166,7 +168,7 @@ export function PictureFrame({ frame, stored, work, close, hung }: {
         const sent = await work.hang(chosen?.id ?? null, chosen, seen.current);
         if (!live.current) return;
         if (sent.kind === 'other') { work.follow(sent.saved); hung('다른 기기에서 액자를 먼저 바꿨어요.'); return; }
-        if (sent.kind === 'unknown') { setHanging(null); select(null); setTab('photo'); return; }
+        if (sent.kind === 'unknown') { setHanging(null); select(null); setLost({ wanted: chosen?.id ?? null, seen: seen.current }); setTab('photo'); return; }
         if (sent.kind !== 'kept') { setHanging(sent.kind === 'full' ? 'full' : 'failed'); return; }
         hung(chosen ? `${chosen.answer} 그림을 걸었어요.` : '사진을 내리고 기본 그림을 걸었어요.');
         return;
@@ -179,16 +181,16 @@ export function PictureFrame({ frame, stored, work, close, hung }: {
   }
 
   function tile(id: string, on: boolean, name: string, sub: string | null, pick: Picture | 'first', art: string) {
-    const now = id === (savedId ?? 'first');
-    return <li key={id}><button type="button" aria-label={[name, sub, now && '전시 중'].filter(Boolean).join(', ')} aria-pressed={on}
+    const now = id === (savedId ?? 'first') && (stored ? '보관 중' : '전시 중');
+    return <li key={id}><button type="button" aria-label={[name, sub, now].filter(Boolean).join(', ')} aria-pressed={on}
       data-first={pick === 'first'} disabled={hanging === 'busy'} onClick={() => choose(now || on ? null : pick)}>
-      <span className="mr-tile"><img src={art} alt="" draggable={false} loading="lazy"/>{now && !choice && <i>전시 중</i>}</span>
+      <span className="mr-tile"><img src={art} alt="" draggable={false} loading="lazy"/>{now && !choice && <i>{now}</i>}</span>
       <strong>{name}</strong>{sub && <small>{sub}</small>}
     </button></li>;
   }
   const tiles = (items: Picture[]) => items.map(item => tile(item.id, chosen?.id === item.id, item.answer, roundOf(item), item, item.image));
 
-  if (work && tab === 'photo') return <PhotoFrame tabs={tabs} frame={frame} stored={stored} work={work} close={close} hung={hung}/>;
+  if (work && tab === 'photo') return <PhotoFrame tabs={tabs} frame={frame} stored={stored} work={work} lost={lost} close={close} hung={hung}/>;
 
   if (drawing) return <Window title="그림 그리기" kind="mr-frame mr-sketching" close={() => setDrawing(false)}>
     <div className="mr-sketch">

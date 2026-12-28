@@ -27,7 +27,8 @@ export interface PhotoWork {
   /** Hangs it, or takes down what hangs there (null), and says how that went once the account has answered. `seen`
    * is what the player was shown to hang there when they decided. */
   hang: (id: string | null, picture: Picture | null, seen: string | null) => Promise<Hung>;
-  /** Asks the account what became of `wanted`. `forGood`: what can still arrive is given up, so that it can say. */
+  /** Asks the account what became of `wanted`. `forGood`: what can still arrive is given up, so that it can say. Should
+   * another window have sent it, it is `other` here: the player has not been shown that yet. */
   check: (wanted: string | null, seen: string | null, forGood?: boolean) => Promise<Hung>;
   /** Leaves in the frame what the player was shown to hang there. */
   letHang: (shown: string | null) => Promise<Hung>;
@@ -43,19 +44,21 @@ type Step = 'start' | 'unusable' | 'fit' | 'check' | 'sending' | 'hanging' | 'fa
 
 const lines = (text: string) => text.split('\n').map((line, i) => <span key={i}>{i > 0 && <br/>}{line}</span>);
 
-export function PhotoFrame({ tabs, frame, stored, work, close, hung }: {
+export function PhotoFrame({ tabs, frame, stored, work, lost, close, hung }: {
   tabs: ReactNode;
   frame: ReturnType<typeof useFrame>;
   /** The frame itself is in the cabinet, and nobody else can see what is in it. */
   stored: boolean;
   work: PhotoWork;
+  /** A drawing was chosen just now in place of `seen`, and no answer came. */
+  lost?: { wanted: string | null; seen: string | null };
   close: () => void;
   hung: (text: string) => void;
 }) {
   // Whether a photo hangs there does not depend on whether it could be brought here to be looked at.
   const { picture, savedId } = frame, up = isPhoto(savedId ?? ''), now = up ? '사진' : '그림';
   // What the player was shown to hang there when they decided, and what they wanted there while there is no answer.
-  const seen = useRef(work.known()), asked = useRef(false), wanted = useRef(work.doubt());
+  const seen = useRef(lost ? lost.seen : work.known()), asked = useRef(false), wanted = useRef(lost ? lost.wanted : work.doubt());
   const [step, setStep] = useState<Step>(wanted.current === undefined ? 'start' : 'unsure');
   const [busy, setBusy] = useState(false), [again, setAgain] = useState(false);
   const [photo, setPhoto] = useState<DecodedPhoto | null>(null), [opening, setOpening] = useState(false);
@@ -71,9 +74,11 @@ export function PhotoFrame({ tabs, frame, stored, work, close, hung }: {
   useEffect(() => { live.current = true; return () => { live.current = false; sending.current?.abort(); }; }, []);
   useEffect(() => () => photo?.close(), [photo]);
 
+  /** What hangs there now, on the screen as well. Another window can have changed it since the last time it was drawn. */
+  const shown = () => up ? savedId : work.known();
   async function choose(file: File | undefined) {
     if (!file) return;
-    if (!asked.current) seen.current = work.known();
+    if (!asked.current) seen.current = shown();
     asked.current = false;
     setOpening(true);
     try {
@@ -84,15 +89,14 @@ export function PhotoFrame({ tabs, frame, stored, work, close, hung }: {
     if (live.current) setOpening(false);
   }
   // Another device can change the frame while the photos of this one are open.
-  const ask = () => { seen.current = work.known(); asked.current = true; input.current!.click(); };
+  const ask = () => { seen.current = shown(); asked.current = true; input.current!.click(); };
   const chooser = <input ref={input} type="file" hidden accept={ACCEPT} aria-label="액자에 걸 사진" onChange={event => { void choose(event.target.files?.[0]); event.target.value = ''; }}/>;
 
   function look() {
     try { setMade({ image: develop(photo!, crop), requestId: crypto.randomUUID() }); setStep('check'); }
     catch { setStep('unusable'); }
   }
-  /** It may not even have been sent, with the one before it still on its way: then that is the one to ask about. */
-  function unsure(frame: string | null) { wanted.current = work.doubt() === undefined ? frame : work.doubt(); setSaid(''); setStep('unsure'); }
+  function unsure(frame: string | null) { wanted.current = frame; setSaid(''); setStep('unsure'); }
   /** The frame was changed again before the player could choose, or for the first time. */
   function clash(saved: SavedRoom) { setAgain(!!other); setOther(saved); pick(null); setSaid(''); setStep('clash'); }
   /** Not what was to be taken down hangs there now. It stays until the player has seen it and says so once more. */
@@ -131,7 +135,7 @@ export function PhotoFrame({ tabs, frame, stored, work, close, hung }: {
     }
   }
   function stop() { sending.current?.abort(); setStep('check'); }
-  function sure() { seen.current = work.known(); setStep('down'); }
+  function sure() { seen.current = shown(); setStep('down'); }
   async function takeDown() {
     const was = seen.current;
     setStep('taking');
@@ -160,8 +164,9 @@ export function PhotoFrame({ tabs, frame, stored, work, close, hung }: {
       else setStep('still');
       return;
     }
-    if (result.kind === 'other') hung('다른 기기에서 액자를 먼저 바꿨어요.');
-    else if (result.kind === 'kept') hung(photo ? work.putAway() ? PUT_AWAY : '사진이 걸려 있어요. 다른 플레이어도 볼 수 있어요.' : frame === null ? '사진을 내리고 기본 그림을 걸었어요.' : '고른 그림을 걸었어요.');
+    const hangs = result.kind === 'kept' || (result.kind === 'other' && there === frame);
+    if (result.kind === 'other' && !hangs) hung('다른 기기에서 액자를 먼저 바꿨어요.');
+    else if (hangs) hung(photo ? work.putAway() ? PUT_AWAY : '사진이 걸려 있어요. 다른 플레이어도 볼 수 있어요.' : frame === null ? '사진을 내리고 기본 그림을 걸었어요.' : '고른 그림을 걸었어요.');
     else if (frame === null && photo) setStep('stuck');
     else if (!down && made && sent.current?.id === frame) setStep('failed');
     else hung(photo ? work.putAway() ? PUT_AWAY : '전에 걸어 둔 사진이 그대로 걸려 있어요.' : '사진은 걸려 있지 않아요.');

@@ -298,12 +298,13 @@ describe('a room in this browser and in the account', () => {
 });
 
 describe('the frame, which everybody can see', () => {
-  const hang = (frame: string | null, seen: string | null) => account.hang('min', key, true, frame, seen);
-  const check = (wanted: string | null, seen: string | null) => account.check('min', key, true, wanted, seen);
+  /** `sent`: what went out from this window before that, without an answer. */
+  const hang = (frame: string | null, seen: string | null, ...sent: (string | null)[]) => account.hang('min', key, true, frame, [seen, ...sent]);
+  const check = (wanted: string | null, seen: string | null) => account.check('min', key, true, wanted, [seen, wanted]);
   const frame = () => [saved!.room.frame, kept.get(key + ':frame') ?? null];
   beforeEach(async () => { put(key, bare); put(key + ':frame', 'photo-old'); await push(); });
 
-  const settle = (wanted: string | null, seen: string | null) => account.check('min', key, true, wanted, seen, true);
+  const settle = (wanted: string | null, seen: string | null) => account.check('min', key, true, wanted, [seen, wanted], true);
 
   it('shows what the account has said when only the answer was lost', async () => {
     for (const [next, seen] of [['photo-new', 'photo-old'], [null, 'photo-new'], ['photo-again', null]] as const) {
@@ -330,7 +331,7 @@ describe('the frame, which everybody can see', () => {
     expect(account.doubtOf(key)).toBe(next);
     expect(sent.at(-1)).toBe(late);
     expect([late].map(answer)).toEqual(['kept']);
-    expect(await account.check('min', key, true, next, seen)).toEqual({ kind: 'kept' });
+    expect(await check(next, seen)).toEqual({ kind: 'kept' });
     expect([...frame(), account.doubtOf(key)]).toEqual([next, next, undefined]);
   });
 
@@ -384,12 +385,12 @@ describe('the frame, which everybody can see', () => {
     const late = sent.at(-1)!;
     lost = null;
     // Another one is chosen, and then nothing at all: only the last one counts.
-    expect(await hang('photo-other', 'photo-old')).toEqual({ kind: 'kept' });
+    expect(await hang('photo-other', 'photo-old', 'photo-new')).toEqual({ kind: 'kept' });
     lost = 'before';
     await hang('photo-new', 'photo-other');
     const later = sent.at(-1)!;
     lost = null;
-    expect(await hang(null, 'photo-other')).toEqual({ kind: 'kept' });
+    expect(await hang(null, 'photo-other', 'photo-new')).toEqual({ kind: 'kept' });
     expect([late, later].map(answer)).toEqual(['ROOM_CONFLICT', 'ROOM_CONFLICT']);
     expect([...frame(), account.doubtOf(key)]).toEqual([null, null, undefined]);
   });
@@ -426,7 +427,7 @@ describe('the frame, which everybody can see', () => {
     lost = null;
     // The photo that was sent hangs there by now. It is no surprise, so nobody is asked about it.
     deaf = false;
-    expect(await hang(null, 'photo-old')).toEqual({ kind: 'kept' });
+    expect(await hang(null, 'photo-old', 'photo-new')).toEqual({ kind: 'kept' });
     expect([...frame(), account.doubtOf(key)]).toEqual([null, null, undefined]);
   });
 
@@ -497,7 +498,7 @@ describe('the frame, which everybody can see', () => {
         await old.asked;
         expect([late].map(answer)).toEqual(['kept']);
         window2.receive(key, structuredClone(saved));
-        expect(await window2.hang('min', key, true, theirs, 'photo-new')).toEqual({ kind: 'kept' });
+        expect(await window2.hang('min', key, true, theirs, ['photo-new'])).toEqual({ kind: 'kept' });
         old.answer();
         expect(await asked).toEqual({ kind: 'other', saved });
         const left = slow({ ...state(), saved: { ...structuredClone(saved!), revision: saved!.revision - 1, room: { ...saved!.room, frame: 'photo-new' } } });
@@ -519,7 +520,7 @@ describe('the frame, which everybody can see', () => {
         const hung = hang(mine, before);
         await vi.waitFor(() => expect(saved!.room.frame).toBe(mine));
         window2.receive(key, structuredClone(saved));
-        expect(await window2.hang('min', key, true, theirs, mine)).toEqual({ kind: 'kept' });
+        expect(await window2.hang('min', key, true, theirs, [mine])).toEqual({ kind: 'kept' });
         come();
         expect(await hung).toEqual({ kind: 'other', saved });
         expect([...frame(), account.doubtOf(key)]).toEqual([theirs, theirs, undefined]);
@@ -530,12 +531,62 @@ describe('the frame, which everybody can see', () => {
       const save = vi.mocked(api.saveRoom), real = save.getMockImplementation()!;
       save.mockImplementationOnce(async (...what) => {
         // Before this one gets there, it is taken down in the other window.
-        expect(await window2.check('min', key, true, 'photo-new', 'photo-old', true)).toEqual({ kind: 'failed' });
+        expect(await window2.check('min', key, true, 'photo-new', ['photo-old'], true)).toEqual({ kind: 'failed' });
         return real(...what);
       });
       expect(await hang('photo-new', 'photo-old')).toEqual({ kind: 'failed' });
       expect([...frame(), account.doubtOf(key)]).toEqual(['photo-old', 'photo-old', undefined]);
       expect(await hang('photo-new', 'photo-old')).toEqual({ kind: 'kept' });
+    });
+
+    /** The other window hangs something in place of `photo-old`, and nobody has told it that it was kept. */
+    async function theirs(frame: string | null, arrives: 'first' | 'late') {
+      lost = arrives === 'first' ? 'after' : 'before'; deaf = arrives === 'first';
+      expect(await window2.hang('min', key, true, frame, ['photo-old'])).toEqual({ kind: 'unknown' });
+      lost = null; deaf = false;
+      const late = sent.at(-1)!;
+      if (arrives === 'late') expect(answer(late)).toBe('kept');
+      expect([saved!.room.frame, account.knownFrame(key), account.doubtsOf(key)]).toEqual([frame, 'photo-old', [frame]]);
+    }
+
+    for (const arrives of ['first', 'late'] as const) it(`does not take down, or hang anything over, what the other window has not been told of yet (${arrives})`, async () => {
+      await theirs('photo-theirs', arrives);
+      const there = structuredClone(saved!);
+      for (const next of [null, 'photo-new', 'drawing-1']) {
+        expect(await hang(next, 'photo-old')).toEqual({ kind: 'other', saved: there });
+        // Neither is the other window told by this that nothing became of it.
+        expect([saved, account.doubtsOf(key)]).toEqual([there, ['photo-theirs']]);
+      }
+      // The player is shown it, and then it is theirs to take down.
+      expect(await account.letHang('min', key, true, 'photo-theirs')).toEqual({ kind: 'kept' });
+      expect([...frame(), account.doubtOf(key)]).toEqual(['photo-theirs', 'photo-theirs', undefined]);
+      expect(await hang(null, 'photo-theirs')).toEqual({ kind: 'kept' });
+      expect(frame()).toEqual([null, null]);
+    });
+
+    it('says of what the other window has sent that the player does not know it yet', async () => {
+      await theirs('photo-theirs', 'late');
+      // Asked about their own, about theirs, and about nothing being there.
+      for (const wanted of ['photo-new', 'photo-theirs', null]) {
+        expect(await account.check('min', key, true, wanted, ['photo-old'], true)).toEqual({ kind: 'other', saved });
+      }
+      expect(await account.check('min', key, true, 'photo-theirs', ['photo-old', 'photo-theirs'], true)).toEqual({ kind: 'kept' });
+      expect(await account.check('min', key, true, null, ['photo-theirs'], true)).toEqual({ kind: 'failed' });
+    });
+
+    it('takes down what the player was shown, also with something of the other window on its way', async () => {
+      // Both take down the same one: there is nothing to be asked about.
+      await theirs(null, 'late');
+      expect(await hang(null, 'photo-old')).toEqual({ kind: 'kept' });
+      expect(frame()).toEqual([null, null]);
+      expect(await hang('photo-old', null)).toEqual({ kind: 'kept' });
+      lost = 'before';
+      expect(await window2.hang('min', key, true, 'photo-theirs', ['photo-old'])).toEqual({ kind: 'unknown' });
+      const late = sent.at(-1)!;
+      lost = null;
+      expect(await hang(null, 'photo-old')).toEqual({ kind: 'kept' });
+      expect([late].map(answer)).toEqual(['ROOM_CONFLICT']);
+      expect([...frame(), account.doubtOf(key)]).toEqual([null, null, undefined]);
     });
 
     it('keeps the layout of the later room, and asks when that is another one', async () => {
