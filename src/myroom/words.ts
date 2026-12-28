@@ -6,5 +6,7 @@ function ending(word: string) {
 }
 /** "소파를", "책상을" */
 export const object = (word: string) => word + (ending(word) ? '을' : '를');
+/** "소파는", "책상은" */
+export const topic = (word: string) => word + (ending(word) ? '은' : '는');
 /** "소파로", "스툴로", "진열장으로" */
 export const toward = (word: string) => word + (ending(word) && ending(word) !== RIEUL ? '으로' : '로');

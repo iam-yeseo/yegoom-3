@@ -101,10 +101,10 @@ export async function settlePhoto(db: D1Database, admin: AdminGrant, id: string,
   return readReportedPhotos(db, rules);
 }
 
-/** Photos that hang nowhere any more, those of a trial that is over and those of accounts that are closed. */
+/** Photos that hang nowhere any more, those of a trial that is over and those of accounts that are closed. The
+ * released game can go back to the trial for a while: its photos, and what was said about them, wait for it. */
 export function expiredRoomPhotos(db: D1Database, now: Date, limit: number, { lab } = ROOM_RULES): D1PreparedStatement[] {
-  const at = now.getTime(), over = `SELECT p.id FROM myroom_photos p WHERE p.lab <> ${Number(lab)}
-    OR EXISTS (SELECT 1 FROM users u WHERE u.id = p.user_id AND u.active = 0)
+  const at = now.getTime(), over = `SELECT p.id FROM myroom_photos p WHERE ${lab ? '' : 'p.lab = 1 OR '}EXISTS (SELECT 1 FROM users u WHERE u.id = p.user_id AND u.active = 0)
     OR (p.used_at < ${at - ROOM_PHOTO.spareMs} AND COALESCE(p.removed_at, 0) < ${at - ROOM_PHOTO.toldDays * DAY}
       AND NOT EXISTS (SELECT 1 FROM myroom_rooms r WHERE ${HANGS}))
     ORDER BY p.used_at, p.id LIMIT ${limit}`;

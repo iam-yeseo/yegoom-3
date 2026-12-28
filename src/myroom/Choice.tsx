@@ -31,19 +31,19 @@ const shown = ({ dolls, frame, picture }: Candidate) => {
 };
 
 /** The wall with the frame, close enough to see what is in it. */
-export function Wall({ layout, dolls, picture }: Pick<Candidate, 'layout' | 'dolls' | 'picture'>) {
+export function Wall({ layout, dolls, frame, picture }: Pick<Candidate, 'layout' | 'dolls' | 'frame' | 'picture'>) {
   const { x, y, side } = board(layout.size), at = layout.drawing;
   const share = (n: number) => -100 * n / side + '%';
   return <span className="mr-wall" style={{ '--wide': 3.3 * side / SIDE } as CSSProperties} aria-hidden="true">
-    <span style={{ transform: `translate(${share(at.x - x)}, ${share(at.y - y)})` }}><RoomPicture layout={{ ...layout, drawing: { ...at, stored: undefined } }} dolls={dolls} picture={picture}/></span>
+    <span style={{ transform: `translate(${share(at.x - x)}, ${share(at.y - y)})` }}><RoomPicture layout={{ ...layout, drawing: { ...at, stored: undefined } }} dolls={dolls} frame={frame} picture={picture}/></span>
   </span>;
 }
 
 const nothing = () => { /* A picture of a room is not a room to walk in. */ };
-function RoomPicture({ layout, dolls, picture }: Pick<Candidate, 'layout' | 'dolls' | 'picture'>) {
+function RoomPicture({ layout, dolls, frame, picture }: Pick<Candidate, 'layout' | 'dolls' | 'frame' | 'picture'>) {
   return <span className="mr-mini" inert>
     <Scene layout={layout} selected={null} edit={false} still={false} walk={null} sit={null} visit={null}
-      looks={{ framed: !!picture }} dolls={dolls} picture={picture} view={homeCamera} bad={[]}
+      looks={{ framed: frame !== null }} dolls={dolls} picture={picture} view={homeCamera} bad={[]}
       stopWalk={nothing} onWalk={nothing} onGreet={nothing} onView={nothing} onSelect={nothing} onDraft={nothing}
       onCovered={nothing} onCommit={nothing} onSteps={nothing}/>
   </span>;

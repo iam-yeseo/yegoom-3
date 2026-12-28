@@ -85,22 +85,22 @@ export async function saveRoom(db: D1Database, user: RoomActor, input: Record<st
   const sizes = (rules.lab ? rules.levels : rules.levels.slice(0, state.level)).map(({ tiles }) => tiles);
   if (room.layout && !sizes.includes(room.layout.size)) throw new RoomError(409, 'ROOM_TOO_LARGE', '아직 넓히지 않은 크기의 방이에요.');
   await check(db, user, rules.lab, room, before?.room ?? null);
-  const format = input.format === ROOM_FORMAT ? ROOM_FORMAT : 1;
-  const row = await db.prepare(`INSERT INTO myroom_rooms (user_id, lab, revision, room_json, saved_at, format)
+  const format = input.format === ROOM_FORMAT ? ROOM_FORMAT : 1, at = now.toISOString();
+  const keep = db.prepare(`INSERT INTO myroom_rooms (user_id, lab, revision, room_json, saved_at, format)
     SELECT u.id, ?2, ?3 + 1, ?4, ?5, ?6 FROM users u
     WHERE u.id = ?1 AND u.active = 1
       AND COALESCE((SELECT revision FROM myroom_rooms WHERE user_id = u.id AND lab = ?2), 0) = ?3
       AND COALESCE((SELECT format FROM myroom_rooms WHERE user_id = u.id AND lab = ?2), 1) <= ?6
     ON CONFLICT (user_id, lab) DO UPDATE SET revision = excluded.revision, room_json = excluded.room_json, saved_at = excluded.saved_at, format = excluded.format
-    RETURNING revision, saved_at`)
-    .bind(user.id, Number(rules.lab), revision as number, text, now.toISOString(), format).first<{ revision: number; saved_at: string }>();
-  if (row) {
-    // Putting a photo up and taking it down are both a use of it: the day that a spare one is kept for begins anew.
-    const photos = [before?.room.frame ?? null, room.frame].filter(isPhoto);
-    if (photos.length) await db.prepare('UPDATE myroom_photos SET used_at = ? WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))')
-      .bind(now.getTime(), user.id, JSON.stringify(photos)).run();
-    return { ...state, saved: { revision: row.revision, savedAt: row.saved_at, room }, takenDown: room.frame ? null : state.takenDown };
-  }
+    RETURNING revision, saved_at`).bind(user.id, Number(rules.lab), revision as number, text, at, format);
+  // Putting a photo up and taking it down are both a use of it: the day that a spare one is kept for begins anew.
+  // Both are kept or neither is, and a room that was not kept uses nothing.
+  const photos = [before?.room.frame ?? null, room.frame].filter(isPhoto);
+  const use = photos.length ? [db.prepare(`UPDATE myroom_photos SET used_at = ?1 WHERE user_id = ?2 AND id IN (SELECT value FROM json_each(?3))
+    AND EXISTS (SELECT 1 FROM myroom_rooms WHERE user_id = ?2 AND lab = ?4 AND revision = ?5 + 1 AND room_json = ?6 AND saved_at = ?7)`)
+    .bind(now.getTime(), user.id, JSON.stringify(photos), Number(rules.lab), revision as number, text, at)] : [];
+  const row = (await db.batch<{ revision: number; saved_at: string }>([keep, ...use]))[0]!.results[0];
+  if (row) return { ...state, saved: { revision: row.revision, savedAt: row.saved_at, room }, takenDown: room.frame ? null : state.takenDown };
   // Another device was quicker just now, or this app is older than the one that has kept the room.
   const saved = await readSaved(db, user, rules.lab);
   if (saved && JSON.stringify(saved.room) === text) return { ...state, saved };

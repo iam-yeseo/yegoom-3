@@ -1,5 +1,5 @@
 import { sprites, type Box } from './sprites';
-import { tile, type Id, type Layout, type Pose } from './layout';
+import { distance, ids, piece, position, tile, type Id, type Layout, type Pose } from './layout';
 
 // Clay renders on the 1254px board (scripts/myroom-art). The plain file is
 // sharp enough for a phone at 100%; `@2x` takes over once the room is enlarged.
@@ -19,9 +19,9 @@ const drawn: Record<Exclude<Id, 'girl'>, 1 | 2 | 4> = {
   window: 2, drawing: 2, stocks: 2, door: 2, stool: 1, pencils: 1,
   pudding: 4, bed: 4, nap: 4, closet: 4, fridge: 4, books2: 4, macaron: 1, lamp: 1, cloudpot: 2, marsh: 1, butter: 2, daisy: 1,
   jam: 1, fishbowl: 1, radio: 4, clock: 2, mirror: 2, garland: 2,
-  cherrychair: 4, cafetable: 1, showcase: 4, cherrytart: 1, tulip: 1, menuboard: 2,
-  navysofa: 4, writingdesk: 4, starmap: 2, moonlamp: 1, inkbottle: 1, moonrug: 1,
-  rattanbench: 4, plantstand: 4, lemontree: 1, mister: 1, ivy: 2, leafrug: 4,
+  cherrychair: 4, cafetable: 1, showcase: 4, cherrytart: 4, tulip: 4, menuboard: 2,
+  navysofa: 4, writingdesk: 4, starmap: 2, moonlamp: 2, inkbottle: 4, moonrug: 4,
+  rattanbench: 4, plantstand: 4, lemontree: 4, mister: 4, ivy: 2, leafrug: 4,
 };
 /** The picture frame has an empty copy that the player's own drawing is laid into. */
 export interface Looks { framed?: boolean }
@@ -31,6 +31,12 @@ export function art(id: Exclude<Id, 'girl'>, turn = 0, { framed }: Looks = {}): 
   if (id === 'drawing' && framed) return `frame-${view}` as SpriteName;
   return `${id}-${view}` as SpriteName;
 }
+/** Whether turning it has changed nothing that can be seen: it is round, stays where it is and carries nothing. */
+export const looksTheSame = (before: Layout, after: Layout, id: Exclude<Id, 'girl'>) => {
+  const [length, depth] = piece(id).size;
+  return art(id, before[id].turn) === art(id, after[id].turn) && length === depth
+    && distance(position(before, id), position(after, id)) < .01 && ids.every(key => key === id || before[key] === after[key]);
+};
 /** In the room the cabinet is drawn empty wherever its front can be seen, and the player's
  * own dolls are put into it (`Dolls` in Scene.tsx). */
 export const inRoom = (id: Exclude<Id, 'girl'>, turn: number, looks: Looks): SpriteName =>

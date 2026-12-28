@@ -370,3 +370,34 @@ test('a character made of parts looks the same to its owner, on another device, 
   await dressed(tablet.locator('[data-piece=girl]'));
   expect(await profile()).toEqual(before);
 });
+
+// The stick takes every touch around it, and the news of the day can lie over the room for a moment.
+const screens = [[568, 320], [844, 300], [667, 375], [844, 390], [375, 667], [667, 280], [932, 360]] as const;
+for (const notice of [false, true]) test(`방 구경 버튼은 어느 화면에서나 한가운데를 눌러 열 수 있다(${notice ? '확인 못 한 사진 알림이 있을 때' : '평소'})`, async ({ page }) => {
+  await enter(page, 'min');
+  if (notice) await page.addInitScript(key => localStorage.setItem(key, JSON.stringify({ layout: null, dolls: null, frame: null, revision: 0, doubt: ['photo-lost'] })), 'yegoom:myroom:user:e2e-min:account');
+  if (notice) await page.route('**/api/myroom', route => route.abort('connectionreset'));
+  const visits = button(page, '방 구경'), copy = button(page, '초대 링크 복사'), stick = page.locator('.mr-stick');
+  for (const [width, height] of screens) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/#/myroom');
+    await expect(visits).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    if (notice) await expect(page.locator('.mr-kept')).toContainText('사진이 걸려 있는지 확인하지 못했어요.');
+    const close = page.locator('.announcement-close');
+    while (await close.isVisible()) await close.click({ timeout: 1200 }).catch(() => {});
+    const at = `${width}x${height}`, boxes = { visits: (await visits.boundingBox())!, copy: (await copy.boundingBox())!, stick: (await stick.boundingBox())!,
+      zoom: (await page.locator('.mr-zoom').boundingBox())!, sheet: (await page.locator('.mr-sheet').boundingBox())!, gold: (await page.locator('.mr-gold').boundingBox())! };
+    const all = Object.entries(boxes);
+    all.forEach(([name, a], i) => {
+      expect(a.y, `${name} ${at}`).toBeGreaterThanOrEqual(0);
+      expect(a.y + a.height, `${name} ${at}`).toBeLessThanOrEqual(height + .5);
+      for (const [other, b] of all.slice(i + 1)) expect(Math.min(Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x), Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y)), `${name} on ${other} ${at}`).toBeLessThanOrEqual(.5);
+    });
+    expect(boxes.visits.height, at).toBeGreaterThanOrEqual(44);
+    // A real touch, in the very middle of it.
+    await page.touchscreen.tap(boxes.visits.x + boxes.visits.width / 2, boxes.visits.y + boxes.visits.height / 2);
+    await title(page, '방 구경');
+    await page.goto('/#/');
+  }
+});

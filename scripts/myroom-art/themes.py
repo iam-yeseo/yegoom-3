@@ -231,17 +231,24 @@ def lemontree(at,turn=0):
     B=[(0,0,1.44,.40),(.26,-.26,1.34,.27),(-.26,.26,1.34,.27),(.22,.22,1.28,.27),(-.2,-.2,1.42,.30),(.10,-.12,1.70,.27),(-.14,.12,1.66,.25)]
     cr=smin([sph(b[:3],b[3]) for b in B],.08); g.sdf(lambda p: cr(p)-.022*np.sin(p[:,0]*19)*np.sin(p[:,1]*19)*np.sin(p[:,2]*19),(-.75,-.75,.9),(.75,.75,2.1),mat('lemonl','#86C98F',.6,sheen=.25),.018)
     F=Vector((1,1,.45)).normalized(); S=Vector((-1,1,0)).normalized(); U=F.cross(S)*-1; U=U if U.z>0 else -U; ye=mat('lemon','#FFDB57',.42,coat=.25)
-    def on(s,u,push=0):                                                                 # 나무 겉면에서 보는 사람 쪽의 한 점
-        q=Vector((0,0,1.45))+S*s+U*u+F*1.0
+    def on(s,u,push=0,R=Matrix.Identity(3)):                                             # 나무 겉면의 한 점. R이 없으면 0도일 때 보는 사람 쪽
+        f=R@F; q=Vector((0,0,1.45))+R@S*s+U_(R)*u+f*1.0
         for _ in range(60):
             d=float(cr(A3([tuple(q)]))[0]);
             if d<.004: break
-            q-=F*d*.9
-        return q+F*push
-    for i,(s,u) in enumerate(((-.30,.16),(.10,.30),(.34,-.02),(-.06,-.06),(-.42,-.16),(.18,-.30))): put(g.sdf(smin([ell((0,0,0),(.088,.088,.108)),cap((0,0,-.09),(0,0,-.128),.030,.016)],.03),(-.15,-.15,-.18),(.15,.15,.15),ye,.010),Matrix.Translation(on(s,u,.03))@Matrix.Rotation(math.radians([14,-10,20,0,-18,8][i]),4,'X')); leafat(g,aim(tuple(on(s,u,.05)+U*.10),tuple(S*(.5 if i%2 else -.5)+U*.35)),.62,leafL())
-    fw=mat('petalw','#FFFDF6',.7)
-    for s,u in ((-.14,.42),(.40,.22),(.02,-.24),(-.24,-.02)):
-        q=on(s,u,.015); g.sdf(smin([ell(tuple(q+S*.034*math.cos(k*1.257)+U*.034*math.sin(k*1.257)),(.030,.030,.030)) for k in range(5)],.01),tuple(q-Vector((.1,.1,.1))),tuple(q+Vector((.1,.1,.1))),fw,.008,1); g.sdf(sph(tuple(q+F*.022),.018),tuple(q-Vector((.06,.06,.06))),tuple(q+Vector((.06,.06,.06))),mat('petalc','#FFD25E',.6),.006,1)
+            q-=f*d*.9
+        return q+f*push
+    U_=lambda R: R@U; fw=mat('petalw','#FFFDF6',.7)
+    # 돌려도 앞에 열매와 꽃이 보인다. 첫 줄이 0도의 앞쪽이고, 0도에서는 그것만 단다(승인된 그림 그대로)
+    for k,(fruit,bloom) in enumerate((
+        (((-.30,.16,14),(.10,.30,-10),(.34,-.02,20),(-.06,-.06,0),(-.42,-.16,-18),(.18,-.30,8)),((-.14,.42),(.40,.22),(.02,-.24),(-.24,-.02))),
+        (((-.12,.26,-12),(.16,.04,16),(-.18,-.14,8),(.08,-.32,-6)),((.12,.38),(-.02,-.02))),
+        (((.26,.20,12),(-.12,.32,-8),(-.32,-.04,18),(.06,.00,-4),(.30,-.22,10),(-.14,-.30,-14)),((.04,.46),(-.34,.24),(.24,-.02),(-.04,-.18))),
+        (((.14,.28,10),(-.16,.08,-16),(.12,-.10,6),(-.10,-.30,14)),((-.10,.40),(.02,.08))))[:None if turn else 1]):
+        R=Matrix.Rotation(k*math.pi/2,3,'Z'); u_=U_(R); s_=R@S; f_=R@F; on_=lambda s,u,push: on(s,u,push,R)
+        for i,(s,u,lean) in enumerate(fruit): put(g.sdf(smin([ell((0,0,0),(.088,.088,.108)),cap((0,0,-.09),(0,0,-.128),.030,.016)],.03),(-.15,-.15,-.18),(.15,.15,.15),ye,.010),Matrix.Translation(on_(s,u,.03))@Matrix.Rotation(math.radians(lean),4,'X')); leafat(g,aim(tuple(on_(s,u,.05)+u_*.10),tuple(s_*(.5 if i%2 else -.5)+u_*.35)),.62,leafL())
+        for s,u in bloom:
+            q=on_(s,u,.015); g.sdf(smin([ell(tuple(q+s_*.034*math.cos(j*1.257)+u_*.034*math.sin(j*1.257)),(.030,.030,.030)) for j in range(5)],.01),tuple(q-Vector((.1,.1,.1))),tuple(q+Vector((.1,.1,.1))),fw,.008,1); g.sdf(sph(tuple(q+f_*.022),.018),tuple(q-Vector((.06,.06,.06))),tuple(q+Vector((.06,.06,.06))),mat('petalc','#FFD25E',.6),.006,1)
     return g
 def mister(at,turn=0):
     g=G('mister',at,turn); b=mat('mistb','#BFE3CB',.22,sheen=0,coat=.7); h=mat('misth','#FFFDF6',.45,coat=.2)

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ROOM_RULES } from '../../shared/balance';
-import type { SavedRoom } from '../../shared/myroom';
+import { isPhoto, type SavedRoom } from '../../shared/myroom';
 import type { RoomState } from '../../shared/types';
 import { api, refusedByServer } from '../api';
 import { useCatchmind } from '../catchmind';
 import { Coin } from '../components/UI';
-import { ask, hang, isLatest, isNew, isOnDevice, isRehung, receive, send, take, unsent } from './account';
-import { everyTurn, floorOf, inRoom, isLoaded, load, loadQuietly, shadow, spriteSrc, wallsOf, type Looks } from './art';
+import { ask, check as inquire, clearDoubt, doubtOf, hang, isLatest, isNew, isOnDevice, knownFrame, letHang, receive, send, take, unsent, type Hung } from './account';
+import { art, everyTurn, floorOf, inRoom, isLoaded, load, loadQuietly, looksTheSame, shadow, spriteSrc, wallsOf, type Looks } from './art';
 import { Cabinet, Thumbnail } from './Cabinet';
 import { Choice, candidate, Wall } from './Choice';
 import { DollDisplay, type CollectionSource } from './DollDisplay';
@@ -33,7 +33,7 @@ import { WalkStick } from './WalkStick';
 import { copy, roomLink } from './invite';
 import { LinkWindow } from './Link';
 import { Ask, Window } from './Window';
-import { object, toward } from './words';
+import { object, topic, toward } from './words';
 import './myroom.css';
 
 interface RoomProps {
@@ -109,13 +109,14 @@ function Entrance({ owner, roomKey, lab, saved, find, onOther, onBack, enter }: 
     setBusy(false);
     if (sent.kind === 'kept') enter(over ? '이 기기의 방을 계정에 저장했어요.' : broughtIn(again));
     else if (sent.kind === 'other') { setAgain(true); onOther(sent.saved); }
-    else setTrouble(sent.kind === 'refused' ? sent.message : over ? NOT_KEPT : NOT_FETCHED);
+    else setTrouble(sent.kind === 'refused' ? sent.message : sent.kind === 'unknown' ? NOT_KNOWN : over ? NOT_KEPT : NOT_FETCHED);
   }
   return <Choice theirs={theirs} mine={mine} revision={saved.revision} again={again} busy={busy} trouble={trouble}
     back="홈으로" onBack={() => onBack?.()} onMine={() => void choose(true)} onTheirs={() => void choose(false)}>
     계정에 저장한 방과 이 기기의 방이 달라요.<br/>고르지 않은 방은 사라져요.</Choice>;
 }
-const NOT_KEPT = '저장하지 못했어요. 두 방은 그대로 있어요.', NOT_FETCHED = '방을 불러오지 못했어요. 두 방은 그대로 있어요.';
+const NOT_KEPT = '저장하지 못했어요. 두 방은 그대로 있어요.', NOT_FETCHED = '방을 불러오지 못했어요. 두 방은 그대로 있어요.',
+  NOT_KNOWN = '저장됐는지 확인하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.';
 const broughtIn = (again: boolean) => again ? '새로 바뀐 방을 불러왔어요.' : '먼저 저장한 방을 불러왔어요.';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -156,7 +157,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
   const [draft, setDraft] = useState<Draft | null>(null);
   const [covered, setCovered] = useState(false);
   const [tip, setTip] = useState<{ text: string; bad?: boolean } | null>(null);
-  const [asking, setAsking] = useState<'undo' | 'unsaved' | 'newer' | 'rival' | 'expand' | 'taken' | 'opened' | null>(null);
+  const [asking, setAsking] = useState<'undo' | 'unsaved' | 'unsure' | 'newer' | 'rival' | 'expand' | 'taken' | 'opened' | null>(null);
   const [cabinet, setCabinet] = useState(false);
   const [panel, setPanel] = useState<Tab | null>(null);
   const [visit, setVisit] = useState<{ id: Visit; open: boolean } | null>(null);
@@ -166,7 +167,8 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
   const edit = before !== null;
 
   const frame = useFrame(roomKey, gallery, find, owner === null);
-  const looks: Looks = { framed: !!frame.picture };
+  // What hangs there may still be on its way. The picture the frame began with would say that nothing does.
+  const looks: Looks = { framed: !!frame.savedId };
   // The cabinet in the room fills up once the player has seen their dolls in it.
   const dollKey = roomKey + ':dolls';
   function keptDolls(): Display {
@@ -208,12 +210,12 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
     else if (!frame.follow()) return;
     leaveToOther();
   }
-  /** The dolls and the drawing as they are kept now. */
-  function followSmall() {
+  function followDolls() {
     seen.current[dollKey] = read(dollKey);
     setDisplay(keptDolls());
-    frame.follow();
   }
+  /** The dolls and the drawing as they are kept now. */
+  function followSmall() { followDolls(); frame.follow(); }
 
   // ---------- 계정 ----------
   // The furniture goes to the account when decorating is finished. The dolls, the drawing and a
@@ -227,12 +229,18 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
   /** What the account has now. It comes in like what another window has kept. */
   function meet(saved: SavedRoom | null): boolean {
     // While decorating nothing changes underneath. Saving will find the other room.
-    if (now.current.edit || !alive.current || (saved && isLatest(roomKey, saved))) return false;
-    tried.current = null;
-    if (!receive(roomKey, saved)) { onRival(saved!); return false; }
-    if (newer(roomKey)) setStale(true);
-    followSmall();
-    return true;
+    if (now.current.edit || now.current.hanging || !alive.current) return false;
+    const unsure = doubtOf(roomKey) !== undefined, latest = !!saved && isLatest(roomKey, saved);
+    if (latest) clearDoubt(roomKey);
+    else {
+      tried.current = null;
+      if (!receive(roomKey, saved)) { onRival(saved!); return false; }
+      if (newer(roomKey)) setStale(true);
+      followSmall();
+    }
+    setDoubt(doubtOf(roomKey));
+    if (unsure && !now.current.open) say(...standing());
+    return !latest;
   }
   // What became of the last change to the dolls or the drawing.
   const [kept, setKept] = useState<Kept | null>(null);
@@ -244,6 +252,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
     setKept({ state: 'saving' });
     const moving = isNew(roomKey), sent = await send({ owner, key: roomKey, lab });
     if (!alive.current) return;
+    setDoubt(doubtOf(roomKey));
     // Something else was chosen meanwhile. That is on its way next, and says how it went.
     const more = unsent(roomKey) !== null;
     setKept(sent.kind === 'kept' ? { state: more ? 'saving' : 'kept' } : sent.kind === 'refused' ? { state: 'refused', message: sent.message }
@@ -255,35 +264,58 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
   function retry() { tried.current = null; void sync(); }
   // A photo goes up, and comes down, only once the account says so: others are looking at it.
   const [hanging, setHanging] = useState(false);
-  /** What came into this browser along with it shows in the room as well. */
-  function settle(id: string | null, picture: Picture | null) {
-    frame.settle(id, picture);
+  // A photo was sent up or down and no answer came. The others may see one, so that stays in sight.
+  const [doubt, setDoubt] = useState(() => owner === null ? undefined : doubtOf(roomKey));
+  const unsure = doubt !== undefined && !hanging;
+  /** What the account has said to hang there. */
+  const standing = (): [string, Tone, number] => isPhoto(knownFrame(roomKey) ?? '')
+    ? ['사진이 걸려 있어요. 다른 플레이어도 볼 수 있어요.', 'done', 3600] : ['사진은 걸려 있지 않아요.', 'info', 3600];
+  /** Whatever came into this browser along with the answer shows in the room as well. */
+  async function settle(job: Promise<Hung>, put?: { id: string | null; picture: Picture | null }): Promise<Hung> {
+    setHanging(true);
+    const sent = await job;
+    if (!alive.current) return sent;
+    setHanging(false);
+    setDoubt(doubtOf(roomKey));
+    if (sent.kind === 'rival') { onRival(sent.saved); return sent; }
+    if (sent.kind === 'kept') setKept(null);
     if (newer(roomKey)) setStale(true);
-    seen.current[dollKey] = read(dollKey);
-    setDisplay(keptDolls());
-    setKept(null);
+    followDolls();
+    if (sent.kind === 'kept' && put?.picture) frame.settle(put.id, put.picture); else frame.follow();
+    return sent;
   }
   const work: PhotoWork | undefined = owner !== null && find ? {
     find,
     send: async (photo, requestId, progress, signal) => (await api.sendRoomPhoto(owner, { requestId, lab, photo }, progress, signal)).id,
-    async hang(id, picture, over) {
-      setHanging(true);
-      const sent = await hang(owner, roomKey, lab, id, over);
-      if (!alive.current) return sent;
-      setHanging(false);
-      if (sent.kind === 'kept') settle(id, picture);
-      // Not the frame but the furniture was changed in both places. The player chooses between the rooms.
-      else if (sent.kind === 'other' && !isRehung(roomKey, sent.saved) && !receive(roomKey, sent.saved)) onRival(sent.saved);
-      return sent;
-    },
+    known: () => knownFrame(roomKey),
+    doubt: () => doubtOf(roomKey),
+    hang: (id, picture, seen) => settle(hang(owner, roomKey, lab, id, seen), { id, picture }),
+    check: (wanted, seen) => settle(inquire(owner, roomKey, lab, wanted, seen)),
+    letHang: shown => settle(letHang(owner, roomKey, lab, shown)),
     follow(saved) {
-      if (receive(roomKey, saved)) settle(read(roomKey + ':frame'), null); else onRival(saved);
+      if (!receive(roomKey, saved)) { onRival(saved); return; }
+      if (newer(roomKey)) setStale(true);
+      followSmall();
+      setDoubt(doubtOf(roomKey));
+      setKept(null);
     },
-    wall: picture => <Wall layout={room.current} dolls={display.dolls} picture={picture}/>,
+    wall: picture => <Wall layout={room.current} dolls={display.dolls} frame={picture.id} picture={picture}/>,
   } : undefined;
 
-  const now = useRef({ edit, look, meet, sync });
-  now.current = { edit, look, meet, sync };
+  const open = !!visit?.open, now = useRef({ edit, hanging, open, look, meet, sync });
+  now.current = { edit, hanging, open, look, meet, sync };
+  // By itself this is asked again as well: when the connection is back, and now and then.
+  useEffect(() => {
+    if (!unsure || edit || open || !work) return;
+    const again = async () => {
+      if (document.visibilityState !== 'visible' || now.current.hanging) return;
+      const { kind } = await work.check(doubt, knownFrame(roomKey));
+      if (alive.current && kind !== 'unknown' && kind !== 'refused' && kind !== 'rival') say(...standing());
+    };
+    const later = window.setInterval(again, AGAIN);
+    window.addEventListener('online', again);
+    return () => { window.clearInterval(later); window.removeEventListener('online', again); };
+  }, [unsure, edit, open]);
   useEffect(() => {
     const changed = () => now.current.look();
     const seenAgain = () => {
@@ -645,9 +677,9 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
     setSaving(false);
     if (sent.kind === 'kept') { finish(read(roomKey)!); followSmall(); setKept(null); }
     else if (sent.kind === 'other') { setAgain(!!over); setRival(sent.saved); setAsking('rival'); }
-    else if (over) setTrouble(sent.kind === 'refused' ? sent.message : NOT_KEPT);
+    else if (over) setTrouble(sent.kind === 'refused' ? sent.message : sent.kind === 'unknown' ? NOT_KNOWN : NOT_KEPT);
     else if (sent.kind === 'refused') { setAsking(null); say(sent.message, 'blocked', 3600); }
-    else setAsking('unsaved');
+    else setAsking(sent.kind === 'unknown' ? 'unsure' : 'unsaved');
   }
   function finish(text: string) {
     seen.current[roomKey] = text;
@@ -686,6 +718,8 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
       setTip({ text: '돌려도 자리가 좁아요. 빈 바닥으로 옮겨 볼까요?', bad: true });
       return;
     }
+    // Nothing would move, so there is nothing to keep and nothing to take back either.
+    if (looksTheSame(layout, next, selected)) { say(`${topic(name)} 돌려도 모습이 같아요.`, 'info'); return; }
     commit(next);
     if (kind === 'wall') {
       say(ids.some(id => id !== selected && next[id] !== layout[id]) ? '벽이 가득 차서 겹치는 장식과 자리를 바꿨어요.'
@@ -757,7 +791,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
   const help = wrong ? { text: TIGHT, bad: true } : wanted ? { text: '고른 그림을 불러오고 있어요.' } : tip ?? { text: covered ? '앞을 가리는 것은 흐리게 보여요.'
     : loaded ? `위에 둔 물건 ${loaded}개도 함께 움직여요.`
     : view.scale > 1 ? '크게 보면 칸을 더 정확히 고를 수 있어요.'
-    : selected && piece(selected).turns === 4 ? '끌어서 옮겨요. 회전하면 네 방향으로 돌아가요.'
+    : selected && selected !== 'girl' && piece(selected).turns === 4 && art(selected, 0) !== art(selected, 1) ? '끌어서 옮겨요. 회전하면 네 방향으로 돌아가요.'
     : '끌어서 옮겨요. 민트색 칸이 놓일 자리예요.' };
   const coming = wanted && { text: '고른 그림을 불러오고 있어요.', bad: false };
   const hint = saving ? { text: '꾸민 방을 저장하는 중이에요.', bad: false } : coming ? coming : bad.length ? { text: `겹쳐 놓은 ${object(piece(bad[0]!).name)} 옮겨 주세요.`, bad: true }
@@ -825,7 +859,10 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
           : <WalkStick onMove={walk.steer}/>}
       </div>
       {!edit ? <div className="mr-sheet">
-        {isTrouble(kept) ? <KeptNote kept={kept} words={unkept} retry={retry}/> : lab ? owner === null ? <div className="mr-lab">
+        {unsure ? <div className="mr-kept" role="alert" data-state="failed">
+          <p>사진이 걸려 있는지 확인하지 못했어요.<br/>다른 플레이어에게 보일 수 있어요.</p>
+          <button type="button" onClick={() => { hush(); setVisit({ id: 'drawing', open: true }); }}>확인하기</button></div>
+        : isTrouble(kept) ? <KeptNote kept={kept} words={unkept} retry={retry}/> : lab ? owner === null ? <div className="mr-lab">
           <strong><span>실험실</span>지금은 방 확장과 꾸미기가 무료예요.</strong>
           <p>정식 출시 후엔 꾸민 방이 초기화돼요.<br/>그때부터 골드로 가구를 사고 방을 넓힐 수 있어요.</p>
         </div> : <div className="mr-lab">
@@ -868,7 +905,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
     {visit?.open && visit.id === 'shelf' && <DollDisplay source={collection} display={example ? sample : display} show={showDolls} kept={kept} retry={retry}
       example={example} onExample={setExample} close={closeWindow}
       play={() => { afterLayers(onClaw); setVisit(null); }}/>}
-    {visit?.open && visit.id === 'drawing' && <PictureFrame frame={frame} work={work} close={closeWindow} hung={text => { setVisit(null); say(text, 'done'); }}/>}
+    {visit?.open && visit.id === 'drawing' && <PictureFrame frame={frame} stored={!!layout.drawing.stored} work={work} close={closeWindow} hung={text => { setVisit(null); say(text, 'done'); }}/>}
     {cabinet && <Cabinet layout={layout} choose={choose} close={() => setCabinet(false)}/>}
     {asking === 'undo' && <Ask title="바꾼 배치를 되돌릴까요?" back="계속 꾸미기" go="되돌리기" onBack={() => setAsking(null)}
       onGo={() => { put(before!); leave(); }}>꾸미기를 시작한 때로 돌아가요.<br/>지금 바꾼 것은 남지 않아요.</Ask>}
@@ -891,6 +928,8 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
         <p>방 확장과 꾸미기가 무료예요. 정식 출시 때 꾸민 방과 전시 사진은 초기화돼요. 그때부터 골드로 가구를 사고 방을 넓힐 수 있어요.</p></div>}
     </Window>}
     {link && <LinkWindow link={link} close={() => setLink(null)} copied={copied}/>}
+    {asking === 'unsure' && <Ask title="저장됐는지 확인하지 못했어요" back="계속 꾸미기" go="다시 저장" onBack={() => setAsking(null)} onGo={() => done()}>
+      인터넷 연결을 확인하고 다시 저장해 주세요.<br/>지금 바꾼 배치는 이 화면에 남아 있어요.</Ask>}
     {asking === 'unsaved' && <Ask title="저장하지 못했어요" back="계속 꾸미기" go="다시 저장" onBack={() => setAsking(null)} onGo={() => done()}>
       방은 저장하기 전 그대로예요.<br/>지금 바꾼 배치는 이 화면에 남아 있어요.</Ask>}
   </main>;

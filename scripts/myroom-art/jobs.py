@@ -10,8 +10,8 @@ OLD=dict(
     wall='window drawing frame stocks door clock mirror garland'.split(),
     floor='wood check mint choco cloud lawn'.split(), walls='cream milk stripe sky star butter'.split())
 NEW=dict(
-    furniture=two('cherrychair:4 cafetable:1 showcase:4 tulip:1 navysofa:4 writingdesk:4 moonlamp:1 moonrug:1 rattanbench:4 plantstand:4 lemontree:1 leafrug:4'),
-    props=two('cherrytart:1 inkbottle:1 mister:1'),
+    furniture=two('cherrychair:4 cafetable:1 showcase:4 tulip:4 navysofa:4 writingdesk:4 moonlamp:2 moonrug:4 rattanbench:4 plantstand:4 lemontree:4 leafrug:4'),
+    props=two('cherrytart:4 inkbottle:4 mister:4'),
     wall='menuboard starmap ivy'.split(),
     floor='herring terrazzo oak ink glazed birch'.split(), walls='cherry tile moonarch starpanel glass sage'.split())
 SETS=(OLD,NEW)

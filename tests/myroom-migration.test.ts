@@ -108,4 +108,27 @@ describe('0069 over the rooms that are kept already', () => {
     expect(late.status).toBeGreaterThanOrEqual(400);
     expect((await ask<RoomState>('min', '/myroom')).body.saved!.room).toMatchObject({ layout: { look } });
   });
+
+  it('can hold the rooms of the new app while the one before it is back', async () => {
+    // That Worker neither knows `format` nor asks for it: this is the statement it saves with.
+    const older = (who: string, revision: number, text: string) => db.prepare(`INSERT INTO myroom_rooms (user_id, lab, revision, room_json, saved_at)
+      SELECT u.id, 1, ?2 + 1, ?3, '2026-12-29T12:00:00.000Z' FROM users u
+      WHERE u.id = ?1 AND COALESCE((SELECT revision FROM myroom_rooms WHERE user_id = u.id AND lab = 1), 0) = ?2
+      ON CONFLICT (user_id, lab) DO UPDATE SET revision = excluded.revision, room_json = excluded.room_json, saved_at = excluded.saved_at`)
+      .bind(who, revision, text).run();
+    const kept = async (who: string) => db.prepare('SELECT * FROM myroom_rooms WHERE user_id = ?').bind(who).first<{ revision: number; room_json: string; format: number }>();
+    const sql = (await readFile(new URL('../scripts/myroom-hold.sql', import.meta.url), 'utf8')).split('\n').filter(line => !line.startsWith('--')).join('\n');
+    await db.prepare(sql.trim()).run();
+    const before = await kept('min');
+    expect(before!.format).toBe(ROOM_FORMAT);
+    await expect(older('min', before!.revision, text)).rejects.toThrow('MYROOM_HOLD');
+    expect(await kept('min')).toEqual(before);
+    // A room from before goes on as ever, a new one too.
+    await older('siwon', 0, text);
+    await older('siwon', 1, text);
+    expect(await kept('siwon')).toMatchObject({ revision: 2, format: 1 });
+    await db.prepare('DROP TRIGGER myroom_hold').run();
+    const { status } = await ask<RoomState>('min', '/myroom/save', { lab: true, revision: before!.revision, format: ROOM_FORMAT, room: JSON.parse(before!.room_json) });
+    expect(status).toBe(200);
+  });
 });

@@ -378,3 +378,37 @@ for (const [width, height] of [[390, 844], [375, 667], [320, 568], [844, 390], [
     }
   });
 }
+
+test('a piece that looks the same all round says so, and one that does not shows its other side', async ({ page }) => {
+  await preview(page);
+  await press(page, '꾸미기');
+  const cabinet = page.getByRole('dialog', { name: '가구함' }), piece = (id: string) => page.locator(`img[data-piece=${id}]`);
+  const take = async (name: string) => {
+    if (await cabinet.count() === 0) await press(page, '가구함');
+    await cabinet.getByRole('button', { name: new RegExp(name) }).tap();
+    await expect(cabinet).toHaveCount(0);
+  };
+  await take('크림 카페 테이블');
+  const table = piece('cafetable'), before = await table.getAttribute('src');
+  await press(page, '회전');
+  await expect(page.getByText('크림 카페 테이블은 돌려도 모습이 같아요.')).toBeVisible();
+  await expect(page.getByText('크림 카페 테이블을 돌렸어요.')).toHaveCount(0);
+  await expect(table).toHaveAttribute('data-turn', '0');
+  await expect(table).toHaveAttribute('src', before!);
+  // Nothing was done, so what is taken back is the table itself.
+  await press(page, '실행 취소');
+  await expect(table).toHaveCount(0);
+  for (const [id, name, sides] of [['tulip', '튤립 스탠드', 4], ['moonlamp', '초승달 조명', 2], ['moonrug', '달무리 러그', 4], ['lemontree', '미니 레몬나무', 4]] as const) {
+    await take(name);
+    const seen = new Set<string>(), shadows = new Set<string>();
+    for (let turn = 0; turn < sides; turn++) {
+      await expect(piece(id)).toHaveAttribute('data-turn', String(turn));
+      seen.add((await piece(id).getAttribute('src'))!);
+      shadows.add((await page.locator(`[data-shadow=${id}]`).getAttribute('src'))!);
+      await press(page, '회전');
+      await expect(page.getByText(`${name}${name === '초승달 조명' ? '을' : '를'} 돌렸어요.`).or(page.getByText('벽이나 물건에 닿지 않게 조금 옮겨서 돌렸어요.')).first()).toBeVisible();
+    }
+    expect([seen.size, shadows.size], id).toEqual([sides, sides]);
+    await press(page, '보관');
+  }
+});

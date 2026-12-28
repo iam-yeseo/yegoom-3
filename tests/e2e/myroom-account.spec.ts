@@ -177,13 +177,30 @@ test('while it is being saved nothing can be pressed, and what cannot be saved s
   expect((await savedRoom(page, baseURL!))!.room.layout).toMatchObject({ look: { who: 'bunny' } });
 });
 
-test('an answer that was lost on its way is not taken for another device', async ({ page, baseURL }) => {
+test('an answer that was lost on its way is looked up, and is not taken for another device', async ({ page, baseURL }) => {
   await signIn(page, baseURL!, '192.0.2.228');
   await open(page);
   await dress(page, '토끼 잠옷', /bunny-s/);
-  await page.route('**/api/myroom/save', async route => { await route.fetch(); await route.abort(); });
+  const before = (await savedRoom(page, baseURL!))!.revision;
+  let sent = 0;
+  await page.route('**/api/myroom/save', async route => { sent++; await route.fetch(); await route.abort(); });
   await press(page, '완료');
-  const ask = page.getByRole('alertdialog', { name: '저장하지 못했어요' });
+  // The account has the room, so nothing went wrong for the player.
+  await expect(notice(page)).toContainText('저장했어요. 방문한 사람도 이 방을 봐요.');
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(await savedRoom(page, baseURL!)).toMatchObject({ revision: before + 1, room: { layout: { look: { who: 'bunny' } } } });
+  expect(sent).toBe(1);
+});
+
+test('a room that is kept without an answer is not kept twice when the player tries again', async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, '192.0.2.235');
+  await open(page);
+  await dress(page, '토끼 잠옷', /bunny-s/);
+  await page.route('**/api/myroom/save', async route => { await route.fetch(); await route.abort(); });
+  // Nor can the account be asked what it has now.
+  await page.route(url => url.pathname === '/api/myroom', route => route.abort());
+  await press(page, '완료');
+  const ask = page.getByRole('alertdialog', { name: '저장됐는지 확인하지 못했어요' });
   await expect(ask).toBeVisible();
   const { revision } = (await savedRoom(page, baseURL!))!;
   await page.unroute('**/api/myroom/save');

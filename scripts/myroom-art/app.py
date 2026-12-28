@@ -70,7 +70,7 @@ for job in J:
         n,t=a[0],int(a[1]); F=(lambda at,r: rm.sofa(at,r,'pudding')) if n=='pudding' else MADE(n.replace('_empty','')); at=W(*C)
         if n=='shelf_empty': g=F(at,-90*t,False)
         elif n in('plant','cloudpot') and t: g=mirrored(F(at))
-        else: g=F(at,-90*t)
+        else: g=F(at,-90*t*(2 if n=='moonlamp' else 1))      # 옆에서 보면 막대가 되는 초승달은 앞과 뒤만 그린다
         pair(f"{n.replace('_','-')}-{t}",tree(g),art0(),ext=(26,0,190 if n in('shelf','shelf_empty','closet','fridge') else 150,26))
     elif k=='d':                # d:turn   진열장 인형 여섯 자리의 네모. 그림은 그리지 않는다(인형은 앱이 놓는다)
         t=int(a[0]); at=W(*C); spots=[]; R=Matrix.Rotation(math.radians(-90*t),3,'Z')

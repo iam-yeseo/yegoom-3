@@ -60,6 +60,10 @@ export const accountChanged = (error: unknown): boolean => error instanceof ApiF
 export const refusedByServer = (error: unknown, retry = false): boolean =>
   error instanceof ApiFailure && error.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status)
   && !accountChanged(error) && error.code !== "INVALID_RESPONSE" && !(retry && error.code === "GAME_PAUSED");
+/** Not refused, but not kept either: it never left this device, nobody is signed in any more, or somebody else
+ * is, or it was one too many. Anything else that went wrong says nothing about it. */
+export const nothingKept = (error: unknown): boolean =>
+  notSent(error) || accountChanged(error) || (error instanceof ApiFailure && (error.status === 401 || error.status === 429));
 function invalidResponse(): never {
   throw new ApiFailure(0, "응답을 확인하지 못했어요. 다시 확인해 주세요.", "INVALID_RESPONSE");
 }

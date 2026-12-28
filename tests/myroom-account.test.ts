@@ -8,6 +8,8 @@ const wide = resize(initial, 12), bare = storePiece(initial, 'sofa');
 let kept: Map<string, string>, full: boolean, account: typeof import('../src/myroom/account'), loadRoom: typeof import('../src/myroom/layout').loadRoom;
 /** The account, as the Worker keeps it. */
 let saved: SavedRoom | null, down: boolean, sent: RoomSaveInput[];
+/** The next saving gets no answer: it never arrived, or it was kept all the same. `deaf`: asking gets none either. */
+let lost: 'before' | 'after' | null, deaf: boolean;
 const elsewhere = (room: Partial<SavedRoom['room']>) => {
   saved = { revision: (saved?.revision ?? 0) + 1, savedAt: '2026-12-27T05:20:00.000Z', room: { layout: null, dolls: null, frame: null, ...saved?.room, ...room } };
 };
@@ -16,7 +18,7 @@ const push = (more = {}) => account.send({ owner: 'min', key, lab: true, ...more
 const state = () => ({ lab: true, level: 1, levels: [], saved: structuredClone(saved) });
 
 beforeEach(async () => {
-  kept = new Map(); full = false; saved = null; down = false; sent = [];
+  kept = new Map(); full = false; saved = null; down = false; sent = []; lost = null; deaf = false;
   vi.stubGlobal('localStorage', {
     getItem: (name: string) => kept.get(name) ?? null, removeItem: (name: string) => { kept.delete(name); },
     setItem: (name: string, text: string) => { if (full) throw new Error('full'); kept.set(name, text); },
@@ -25,12 +27,14 @@ beforeEach(async () => {
   account = await import('../src/myroom/account');
   ({ loadRoom } = await import('../src/myroom/layout'));
   const used = await import('../src/api');
-  vi.spyOn(used.api, 'room').mockImplementation(async () => { if (down) throw new used.ApiFailure(0, 'down'); return state(); });
+  vi.spyOn(used.api, 'room').mockImplementation(async () => { if (down || deaf) throw new used.ApiFailure(0, 'down'); return state(); });
   vi.spyOn(used.api, 'saveRoom').mockImplementation(async (_, input) => {
     if (down) throw new used.ApiFailure(0, 'down');
     sent.push(structuredClone(input));
+    if (lost === 'before') throw new used.ApiFailure(0, 'lost');
     if (input.revision !== (saved?.revision ?? 0)) throw new used.ApiFailure(409, 'changed', 'ROOM_CONFLICT');
     elsewhere(structuredClone(input.room));
+    if (lost) throw new used.ApiFailure(0, 'lost');
     return state();
   });
 });
@@ -131,11 +135,28 @@ describe('a room in this browser and in the account', () => {
     put(key, bare); await push();
     down = true;
     const before = new Map(kept);
-    expect(await push({ layout: wide })).toEqual({ kind: 'failed' });
+    // Nobody says whether it arrived.
+    expect(await push({ layout: wide })).toEqual({ kind: 'unknown' });
     expect(kept).toEqual(before);
     down = false;
     expect(await push({ layout: wide })).toEqual({ kind: 'kept' });
     expect(saved!.room.layout).toEqual(wide);
+  });
+
+  it('asks what became of a room when the answer to it was lost', async () => {
+    put(key, bare); await push();
+    lost = 'after';
+    expect(await push({ layout: wide })).toEqual({ kind: 'kept' });
+    expect(sent).toHaveLength(2);
+    expect([account.unsent(key), loadRoom(key)]).toEqual([null, wide]);
+    lost = 'before';
+    const before = new Map(kept);
+    expect(await push({ layout: bare })).toEqual({ kind: 'failed', sure: true });
+    expect(kept).toEqual(before);
+    expect(saved!.room.layout).toEqual(wide);
+    // Another device came in between. That one is not taken for what was sent from here.
+    vi.mocked((await import('../src/api')).api.room).mockImplementationOnce(async () => { elsewhere({ layout: resize(initial, 11) }); return state(); });
+    expect((await push({ layout: bare })).kind).toBe('other');
   });
 
   it('sends one after the other, each from the room before it', async () => {
@@ -228,5 +249,81 @@ describe('a room in this browser and in the account', () => {
     full = true;
     write(key + ':dolls', JSON.stringify(dolls(3)));
     expect(account.isOnDevice(key)).toBe(false);
+  });
+});
+
+describe('the frame, which everybody can see', () => {
+  const hang = (frame: string | null, seen: string | null) => account.hang('min', key, true, frame, seen);
+  const check = (wanted: string | null, seen: string | null) => account.check('min', key, true, wanted, seen);
+  const frame = () => [saved!.room.frame, kept.get(key + ':frame') ?? null];
+  beforeEach(async () => { put(key, bare); put(key + ':frame', 'photo-old'); await push(); });
+
+  it('shows what the account has said, whichever answer was lost', async () => {
+    for (const [next, seen] of [['photo-new', 'photo-old'], [null, 'photo-new'], ['photo-again', null]] as const) {
+      lost = 'before';
+      expect(await hang(next, seen)).toEqual({ kind: 'failed', sure: true });
+      expect([...frame(), account.doubtOf(key)]).toEqual([seen, seen, undefined]);
+      lost = 'after';
+      expect(await hang(next, seen)).toEqual({ kind: 'kept' });
+      expect([...frame(), account.doubtOf(key)]).toEqual([next, next, undefined]);
+    }
+  });
+
+  it('stays in doubt while nobody can say what hangs there, also after the app was closed', async () => {
+    for (const [arrives, after] of [['after', 'photo-new'], ['before', 'photo-old']] as const) {
+      saved = null; kept.clear(); lost = null; put(key, bare); put(key + ':frame', 'photo-old'); await push();
+      lost = arrives; deaf = true;
+      expect(await hang('photo-new', 'photo-old')).toEqual({ kind: 'unknown' });
+      expect([...frame(), account.doubtOf(key)]).toEqual([after, 'photo-old', 'photo-new']);
+      expect(await check('photo-new', 'photo-old')).toEqual({ kind: 'unknown' });
+      vi.resetModules();
+      expect((await import('../src/myroom/account')).doubtOf(key)).toBe('photo-new');
+      deaf = false;
+      expect(await check('photo-new', 'photo-old')).toEqual(arrives === 'after' ? { kind: 'kept' } : { kind: 'failed', sure: true });
+      expect([...frame(), account.doubtOf(key)]).toEqual([after, after, undefined]);
+    }
+  });
+
+  it('can be emptied while it is not known what hangs there', async () => {
+    lost = 'after'; deaf = true;
+    await hang('photo-new', 'photo-old');
+    lost = null;
+    // The photo that was sent hangs there by now. It is no surprise, so nobody is asked about it.
+    deaf = false;
+    expect(await hang(null, 'photo-old')).toEqual({ kind: 'kept' });
+    expect([...frame(), account.doubtOf(key)]).toEqual([null, null, undefined]);
+  });
+
+  it('is not touched when something else hangs there than the player was shown', async () => {
+    elsewhere({ frame: 'drawing-1' });
+    const theirs = structuredClone(saved!);
+    // Heard of on the way, and heard of before.
+    expect(await hang(null, 'photo-old')).toEqual({ kind: 'other', saved: theirs });
+    expect(account.receive(key, saved)).toBe(true);
+    expect(await hang(null, 'photo-old')).toEqual({ kind: 'other', saved: theirs });
+    expect(saved).toEqual(theirs);
+    expect(await hang(null, 'drawing-1')).toEqual({ kind: 'kept' });
+    expect(frame()).toEqual([null, null]);
+  });
+
+  it('takes along what else is new in the account, and asks when both rooms were decorated', async () => {
+    elsewhere({ dolls: dolls(4) });
+    expect(await hang('photo-new', 'photo-old')).toEqual({ kind: 'kept' });
+    expect(saved!.room).toEqual({ layout: bare, dolls: dolls(4), frame: 'photo-new' });
+    expect(kept.get(key + ':dolls')).toBe(JSON.stringify(dolls(4)));
+    put(key, storePiece(bare, 'desk'));
+    elsewhere({ layout: wide });
+    expect(await hang(null, 'photo-new')).toEqual({ kind: 'rival', saved });
+    expect(saved!.room.frame).toBe('photo-new');
+  });
+
+  it('keeps what the player chose only while it still hangs there', async () => {
+    elsewhere({ frame: 'drawing-1' });
+    const let_ = (shown: string | null) => account.letHang('min', key, true, shown);
+    elsewhere({ frame: 'drawing-2' });
+    expect(await let_('drawing-1')).toEqual({ kind: 'other', saved });
+    expect(kept.get(key + ':frame')).toBe('photo-old');
+    expect(await let_('drawing-2')).toEqual({ kind: 'kept' });
+    expect(kept.get(key + ':frame')).toBe('drawing-2');
   });
 });

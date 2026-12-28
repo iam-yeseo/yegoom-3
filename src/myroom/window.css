@@ -131,6 +131,11 @@
 .mr-mine img { display: block; width: 100%; border-radius: 14px; background: #fff; aspect-ratio: 956 / 798; object-fit: contain; }
 .mr-mine figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; margin-top: 10px; color: var(--muted); font-size: 13px; line-height: 20px; }
 .mr-mine i { padding: 2px 9px; border-radius: 999px; background: #e3f6ee; color: #256f55; font-size: 12px; font-style: normal; font-weight: 800; }
+/* It hangs there, but it could not be brought here to be looked at. That is not an empty frame. */
+.mr-missing { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; padding: 12px; border-radius: 14px; background: #f3eee8; aspect-ratio: 956 / 798; }
+.mr-missing strong { font-size: 16px; font-weight: 800; line-height: 1.4; }
+.mr-missing p { margin: 6px 0 0; color: var(--muted); font-size: 13px; line-height: 19px; }
+.mr-missing button { min-height: 44px; margin-top: 10px; padding: 0 20px; border-radius: 22px; background: #eee8fc; color: #6a4fb8; font-size: 13px; font-weight: 800; }
 .mr-mine.mr-none { display: flex; flex-direction: column; justify-content: center; min-height: 148px; }
 .mr-none strong { font-size: 16px; font-weight: 800; line-height: 1.4; }
 .mr-none p { margin: 6px 0 0; color: var(--muted); font-size: 13px; line-height: 19px; }
@@ -166,6 +171,8 @@
 .mr-told p { margin: 8px 0 0; }
 .mr-told header + p { margin-top: 0; }
 .mr-ask .mr-small { margin-top: 10px; font-size: 13px; line-height: 19px; }
+.mr-ask .mr-bad { color: #a74031; }
+.mr-ask .mr-bad:empty { display: none; }
 .mr-hint { margin-top: 14px; padding: 12px 14px; border-radius: 16px; background: var(--cream); }
 .mr-hint strong { font-size: 13px; font-weight: 800; line-height: 20px; }
 .mr-ask .mr-hint p { margin: 2px 0 0; font-size: 13px; line-height: 19px; }
@@ -203,6 +210,10 @@
 .mr-two-art[data-photo=true] img { object-fit: cover; }
 .mr-two strong { font-size: 14px; font-weight: 800; line-height: 20px; }
 .mr-two small { color: var(--muted); font-size: 12px; line-height: 18px; }
+.mr-instead { display: flex; flex: none; flex-direction: column; align-items: center; margin-top: 14px; padding: 12px; border-radius: 20px; background: var(--cream); text-align: center; }
+.mr-instead .mr-two-art { width: 134px; }
+.mr-instead strong { font-size: 14px; font-weight: 800; line-height: 20px; }
+.mr-instead small { margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 18px; }
 .mr-clash .mr-window-body { overflow-y: auto; }
 
 /* 주식 전광판 */
@@ -358,6 +369,18 @@
   .mr-photo-now .mr-window-body > footer { align-self: end; }
   .mr-photo-now .mr-window-body > .mr-mine { grid-area: 1 / 1 / 4; align-self: center; }
   .mr-mine img { max-height: calc(100dvh - 160px); }
+  .mr-missing { max-height: calc(100dvh - 160px); aspect-ratio: auto; min-height: 150px; }
+  /* What another device has put there stands beside the question about it. */
+  .mr-clash:has(.mr-instead) { width: min(calc(100% - 32px), 520px); }
+  .mr-clash .mr-window-body:has(.mr-instead) { display: grid; grid-template: auto 1fr auto / minmax(0, 1fr) 158px; column-gap: 16px; }
+  .mr-clash .mr-instead { grid-area: 1 / 2 / 3; margin-top: 0; }
+  .mr-clash .mr-instead ~ footer { grid-column: 1 / 3; }
+  /* And the two to choose from have their words beside them: the buttons below stay in sight. */
+  .mr-clash:has(.mr-two) { width: min(calc(100% - 32px), 520px); }
+  .mr-clash .mr-two button { display: grid; grid-template: 1fr auto auto 1fr / 88px minmax(0, 1fr); column-gap: 10px; padding: 8px 10px 8px 8px; text-align: left; }
+  .mr-clash .mr-two button > .mr-two-art { grid-area: 1 / 1 / 5; margin-bottom: 0; }
+  .mr-clash .mr-two strong { grid-area: 2 / 2; }
+  .mr-clash .mr-two small { grid-area: 3 / 2; }
   .mr-frame .mr-window-body > .mr-switch { margin-bottom: 8px; }
   .mr-window.mr-look:has(.mr-mine) { width: min(calc(100% - 48px), 620px); }
   .mr-look .mr-window-body:has(> .mr-mine) { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 300fr) minmax(0, 270fr); column-gap: 20px; }

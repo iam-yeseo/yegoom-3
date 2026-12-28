@@ -28,19 +28,30 @@ export function useFrame(roomKey: string, gallery: Gallery | undefined, find: Fi
   const [picture, setPicture] = useState<Picture | null>(() => demo
     ? [...sketches, ...examples].find(row => row.id === savedId) ?? null : null);
   // The drawing is no longer this account's to show: the first picture hangs again.
-  const [gone, setGone] = useState(false);
+  const [gone, setGone] = useState(() => demo && !!savedId && !picture);
   const [temporary, setTemporary] = useState(false);
+  // It hangs there, only what it looks like could not be brought here.
+  const [lost, setLost] = useState(false), [attempt, setAttempt] = useState(0);
+  const reload = () => setAttempt(n => n + 1);
 
   useEffect(() => {
     if (!savedId || picture || !find) return;
     let active = true;
+    setLost(false);
     find(savedId).then(row => {
       if (!active) { release(row); return; }
       setPicture(row);
       setGone(!row);
-    }, () => { /* The frame stays empty. Coming back to the room tries again. */ });
+    }, () => { if (active) setLost(true); });
     return () => { active = false; };
-  }, [find, savedId, picture]);
+  }, [find, savedId, picture, attempt]);
+  useEffect(() => {
+    if (!lost || picture) return;
+    const again = () => { if (document.visibilityState === 'visible') reload(); };
+    window.addEventListener('online', again);
+    document.addEventListener('visibilitychange', again);
+    return () => { window.removeEventListener('online', again); document.removeEventListener('visibilitychange', again); };
+  }, [lost, picture]);
   useEffect(() => () => release(picture), [picture]);
 
   function hang(next: Picture | null) {
@@ -83,21 +94,23 @@ export function useFrame(roomKey: string, gallery: Gallery | undefined, find: Fi
     const row = own && !picture && rows.find(({ id }) => id === savedId);
     if (row) setPicture(row);
   }
-  return { picture, savedId: own ? savedId : null, own, gallery, hang, settle, follow, find: among, demo, sketches, draw, temporary };
+  return { picture, savedId: own ? savedId : null, lost: own && !picture && lost, reload, gallery, hang, settle, follow, find: among, demo, sketches, draw, temporary };
 }
 
 /** What can be read under a drawing: which round it was and whether it was guessed. */
 const roundOf = ({ number, endReason }: Picture) => number === undefined ? null : `${number}판 · ${endReason === 'correct' ? '맞힘' : '못 맞힘'}`;
 
-export function PictureFrame({ frame, work, close, hung }: {
+export function PictureFrame({ frame, stored, work, close, hung }: {
   frame: ReturnType<typeof useFrame>;
+  /** The frame itself is in the cabinet, and nobody else can see what is in it. */
+  stored: boolean;
   /** What it takes to hang a photo. The preview has only drawings. */
   work?: PhotoWork;
   close: () => void;
   /** Called with what to say about it once the frame has changed. */
   hung: (text: string) => void;
 }) {
-  const { gallery, demo, savedId } = frame;
+  const { gallery, demo, savedId } = frame, photo = isPhoto(savedId ?? '');
   const [rows, setRows] = useState<Picture[]>([]);
   const [total, setTotal] = useState<number | undefined>();
   const [next, setNext] = useState<number | null>(null);
@@ -109,7 +122,10 @@ export function PictureFrame({ frame, work, close, hung }: {
   const [title, setTitle] = useState('');
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
-  const [tab, setTab] = useState<'drawing' | 'photo'>(work && isPhoto(savedId ?? '') ? 'photo' : 'drawing');
+  const [tab, setTab] = useState<'drawing' | 'photo'>(work && (photo || work.doubt() !== undefined) ? 'photo' : 'drawing');
+  // What hung there when the player chose something else for it.
+  const seen = useRef<string | null>(null);
+  function choose(next: Picture | 'first' | null) { seen.current = work?.known() ?? null; select(next); }
   const tabs = work && <div className="mr-switch" role="group" aria-label="걸 것 고르기">
     <button type="button" aria-pressed={tab === 'drawing'} disabled={hanging === 'busy'} onClick={() => setTab('drawing')}>내 그림</button>
     <button type="button" aria-pressed={tab === 'photo'} disabled={hanging === 'busy'} onClick={() => setTab('photo')}>내 사진</button>
@@ -146,10 +162,11 @@ export function PictureFrame({ frame, work, close, hung }: {
       }
       if (!live.current) return;
       // A photo is only down once the account knows of it. Until then the others can see it.
-      if (work && savedId && isPhoto(savedId)) {
-        const sent = await work.hang(chosen?.id ?? null, chosen);
+      if (work && (photo || work.doubt() !== undefined)) {
+        const sent = await work.hang(chosen?.id ?? null, chosen, seen.current);
         if (!live.current) return;
         if (sent.kind === 'other') { work.follow(sent.saved); hung('다른 기기에서 액자를 먼저 바꿨어요.'); return; }
+        if (sent.kind === 'unknown') { setHanging(null); select(null); setTab('photo'); return; }
         if (sent.kind !== 'kept') { setHanging('failed'); return; }
         hung(chosen ? `${chosen.answer} 그림을 걸었어요.` : '사진을 내리고 기본 그림을 걸었어요.');
         return;
@@ -162,17 +179,16 @@ export function PictureFrame({ frame, work, close, hung }: {
   }
 
   function tile(id: string, on: boolean, name: string, sub: string | null, pick: Picture | 'first', art: string) {
-    // What hangs there, not what was meant to: an older drawing may not have been found yet.
-    const now = id === (frame.picture?.id ?? 'first');
+    const now = id === (savedId ?? 'first');
     return <li key={id}><button type="button" aria-label={[name, sub, now && '전시 중'].filter(Boolean).join(', ')} aria-pressed={on}
-      data-first={pick === 'first'} disabled={hanging === 'busy'} onClick={() => select(now || on ? null : pick)}>
+      data-first={pick === 'first'} disabled={hanging === 'busy'} onClick={() => choose(now || on ? null : pick)}>
       <span className="mr-tile"><img src={art} alt="" draggable={false} loading="lazy"/>{now && !choice && <i>전시 중</i>}</span>
       <strong>{name}</strong>{sub && <small>{sub}</small>}
     </button></li>;
   }
   const tiles = (items: Picture[]) => items.map(item => tile(item.id, chosen?.id === item.id, item.answer, roundOf(item), item, item.image));
 
-  if (work && tab === 'photo') return <PhotoFrame tabs={tabs} picture={frame.picture} work={work} close={close} hung={hung}/>;
+  if (work && tab === 'photo') return <PhotoFrame tabs={tabs} frame={frame} stored={stored} work={work} close={close} hung={hung}/>;
 
   if (drawing) return <Window title="그림 그리기" kind="mr-frame mr-sketching" close={() => setDrawing(false)}>
     <div className="mr-sketch">
@@ -188,7 +204,7 @@ export function PictureFrame({ frame, work, close, hung }: {
   if (hanging === 'failed') return <Window key="list" title="액자" close={close} kind="mr-frame" footer={<div className="mr-pair">
     <button type="button" className="mr-button quiet" onClick={() => { setHanging(null); select(null); }}>다른 그림 고르기</button>
     <button type="button" className="mr-button" onClick={hang}>다시 걸기</button>
-  </div>}><Message alert title="그림을 걸지 못했어요">벽에는 전에 걸어 둔 {frame.picture?.photo ? '사진이' : '그림이'}<br/>그대로 있어요.</Message></Window>;
+  </div>}><Message alert title="그림을 걸지 못했어요">벽에는 전에 걸어 둔 {photo ? '사진이' : '그림이'}<br/>그대로 있어요.</Message></Window>;
 
   const first = !request.before && status !== 'ready';
   if (first && !demo) return <Window key="list" title="액자" close={close} kind="mr-frame" footer={status === 'error' &&
@@ -205,7 +221,7 @@ export function PictureFrame({ frame, work, close, hung }: {
   const busy = hanging === 'busy';
   return <Window key="list" title="액자" close={close} busy={busy} kind="mr-frame" footer={<>
     {busy ? <p role="status">{chosen ? `${chosen.answer} 그림을 거는 중이에요.` : '기본 그림으로 바꾸는 중이에요.'}</p>
-      : choice === 'first' && frame.picture ? <p>{frame.picture.photo ? '걸어 둔 사진은 내려가요. 내 기기에 있는 사진은 그대로 있어요.' : `${frame.picture.answer} 그림은 목록에 그대로 남아요.`}</p>
+      : choice === 'first' && (photo || frame.picture) ? <p>{photo ? '걸어 둔 사진은 내려가요. 내 기기에 있는 사진은 그대로 있어요.' : `${frame.picture!.answer} 그림은 목록에 그대로 남아요.`}</p>
       : chosen && !demo && <p>액자에 걸면 예굼방의 다른 플레이어도<br/>이 그림을 볼 수 있어요.</p>}
     <button type="button" className="mr-button" disabled={!choice || busy} onClick={hang}>
       {!choice ? '걸 그림을 골라 주세요' : chosen ? busy ? '거는 중…' : '액자에 걸기' : busy ? '바꾸는 중…' : '기본 그림으로 되돌리기'}</button>

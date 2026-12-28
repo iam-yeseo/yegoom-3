@@ -9,7 +9,7 @@ import type { NotificationsResponse, RoomState } from '../shared/types';
 import worker from '../worker';
 import { hashToken } from '../worker/crypto';
 import { maintainDatabase } from '../worker/maintenance';
-import { readRoomPhoto, uploadRoomPhoto } from '../worker/myroom-photos';
+import { expiredRoomPhotos, readRoomPhoto, uploadRoomPhoto } from '../worker/myroom-photos';
 import { visitRoom } from '../worker/myroom-visits';
 import { onlyPicture, validatePhoto } from '../worker/photos';
 import { seedPushDatabase } from './push-database';
@@ -285,5 +285,45 @@ describe('a photo in the frame', () => {
     expect(await left()).toEqual([second]);
     const released = { ...ROOM_RULES, lab: false };
     await expect(readRoomPhoto(db, { id: 'min', role: 'player' }, second, released)).rejects.toMatchObject({ code: 'PHOTO_NOT_FOUND' });
+  });
+
+  it('of the trial goes when the trial is over, and one of the released game stays while the trial is back', async () => {
+    const now = new Date(), left = async (table = 'myroom_photos', column = 'id') =>
+      (await db.prepare(`SELECT ${column} AS id FROM ${table}`).all<{ id: string }>()).results.map(({ id }) => id).sort();
+    const clean = (lab: boolean, at = now) => db.batch(expiredRoomPhotos(db, at, 100, { ...ROOM_RULES, lab }));
+    const trial = await hang('min'), live = 'photo-live', spare = 'photo-live-spare';
+    // The released game: a room of its own, a photo in it, one that was taken down just now, and what was said about it.
+    await db.batch([
+      ...[live, spare].map(id => db.prepare('INSERT INTO myroom_photos (id, user_id, lab, mime, data, created_at, used_at) SELECT ?, user_id, 0, mime, data, created_at, used_at FROM myroom_photos WHERE id = ?').bind(id, trial)),
+      db.prepare('INSERT INTO myroom_rooms (user_id, lab, revision, room_json, saved_at, format) SELECT user_id, 0, 1, replace(room_json, ?, ?), saved_at, format FROM myroom_rooms WHERE user_id = ?').bind(trial, live, 'min'),
+      ...[live, trial].map(id => db.prepare("INSERT INTO myroom_photo_reports (photo_id, user_id, reason, created_at) VALUES (?, 'siwon', 'privacy', 1)").bind(id)),
+    ]);
+    // Back to the trial for a while: everything of the released game waits for it.
+    await clean(true);
+    expect(await left()).toEqual([live, spare, trial].sort());
+    expect(await left('myroom_photo_reports', 'photo_id')).toEqual([live, trial].sort());
+    // What hangs there stays however long that takes, and a spare one goes a day later, as it always does.
+    await clean(true, new Date(now.getTime() + 60 * DAY));
+    expect(await left()).toEqual([live, trial].sort());
+    await clean(false);
+    expect([await left(), await left('myroom_photo_reports', 'photo_id')]).toEqual([[live], [live]]);
+  });
+
+  it('is used in the same moment as the room is kept, or neither happens', async () => {
+    const used = async (id: string) => (await db.prepare('SELECT used_at FROM myroom_photos WHERE id = ?').bind(id).first<{ used_at: number }>())!.used_at;
+    const old = await hang('min'), next = await upload('min'), before = (await room('min')).saved!;
+    await db.prepare('UPDATE myroom_photos SET used_at = 5').run();
+    // The photos cannot be written: then the room is not kept either, and the old photo still hangs there.
+    await db.prepare("CREATE TRIGGER broken BEFORE UPDATE ON myroom_photos BEGIN SELECT RAISE(ABORT, 'broken'); END").run();
+    const body = { lab: true, revision: before.revision, format: ROOM_FORMAT, room: { ...before.room, frame: next } };
+    expect(await status('min', '/myroom/save', body)).toBeGreaterThanOrEqual(500);
+    expect((await room('min')).saved).toEqual(before);
+    expect([await status('siwon', '/myroom/photos/' + old), await status('siwon', '/myroom/photos/' + next)]).toEqual([200, 404]);
+    await db.prepare('DROP TRIGGER broken').run();
+    // A room that comes too late is not kept, and uses nothing.
+    expect(await status('min', '/myroom/save', { ...body, revision: before.revision - 1 })).toBe(409);
+    expect([await used(old), await used(next)]).toEqual([5, 5]);
+    expect(await status('min', '/myroom/save', body)).toBe(200);
+    expect([await used(old), await used(next)].every(at => at > 5)).toBe(true);
   });
 });

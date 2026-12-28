@@ -3,46 +3,63 @@ import { isPhoto, type SavedRoom } from '../../shared/myroom';
 import { ApiFailure } from '../api';
 import { formatDayAndTime } from '../format';
 import type { DecodedPhoto } from '../image-processing';
-import type { Sent } from './account';
+import type { Hung } from './account';
 import { spriteSrc } from './art';
 import { hungName, usePicture, type FindPicture, type Picture } from './picture';
 import { ACCEPT, develop, draw, enlarge, filled, LARGEST, open, RATIO, slide, type Crop, type Point } from './photo';
+import type { useFrame } from './PictureFrame';
 import { Ask, Window } from './Window';
-import { object } from './words';
+import { object, toward } from './words';
 
 /** What the frame needs from the room for a photo. */
 export interface PhotoWork {
   find: FindPicture;
   /** Sends the photo off without hanging it. Resolves with the id that it has from then on. */
   send: (photo: string, requestId: string, progress: (part: number) => void, signal: AbortSignal) => Promise<string>;
-  /** Hangs it, or takes down what hangs there (null), and says how that went once the account has answered. */
-  hang: (id: string | null, picture: Picture | null, over?: SavedRoom) => Promise<Sent>;
-  /** Leaves in the frame what another device has put there. */
+  /** What hangs in the frame of the account, as far as it is known here. */
+  known: () => string | null;
+  /** What was sent there while no answer came. The others may see it already. undefined: there is no such doubt. */
+  doubt: () => string | null | undefined;
+  /** Hangs it, or takes down what hangs there (null), and says how that went once the account has answered. `seen`
+   * is what the player was shown to hang there when they decided. */
+  hang: (id: string | null, picture: Picture | null, seen: string | null) => Promise<Hung>;
+  /** Asks the account what became of `wanted`. */
+  check: (wanted: string | null, seen: string | null) => Promise<Hung>;
+  /** Leaves in the frame what the player was shown to hang there. */
+  letHang: (shown: string | null) => Promise<Hung>;
+  /** What another device has put there hangs here as well. */
   follow: (saved: SavedRoom) => void;
   /** The wall of the room with this picture in the frame. */
   wall: (picture: Picture) => ReactNode;
 }
-/** `check` shows it on the wall. From there on it is `photo`, what everybody will see, that goes on. */
-type Step = 'start' | 'unusable' | 'fit' | 'check' | 'sending' | 'hanging' | 'failed' | 'clash' | 'down' | 'taking' | 'stuck';
+/** `check` shows it on the wall. From there on it is `photo`, what everybody will see, that goes on.
+ * `unsure`: nobody has said whether it hangs there. `changed`: what was to be taken down is not what hangs there now. */
+type Step = 'start' | 'unusable' | 'fit' | 'check' | 'sending' | 'hanging' | 'failed' | 'clash' | 'down' | 'taking' | 'stuck' | 'unsure' | 'changed';
 
 const lines = (text: string) => text.split('\n').map((line, i) => <span key={i}>{i > 0 && <br/>}{line}</span>);
 
-export function PhotoFrame({ tabs, picture, work, close, hung }: {
+export function PhotoFrame({ tabs, frame, stored, work, close, hung }: {
   tabs: ReactNode;
-  /** What hangs in the frame now. */
-  picture: Picture | null;
+  frame: ReturnType<typeof useFrame>;
+  /** The frame itself is in the cabinet, and nobody else can see what is in it. */
+  stored: boolean;
   work: PhotoWork;
   close: () => void;
   hung: (text: string) => void;
 }) {
-  const [step, setStep] = useState<Step>('start');
+  // Whether a photo hangs there does not depend on whether it could be brought here to be looked at.
+  const { picture, savedId } = frame, up = isPhoto(savedId ?? ''), now = up ? '사진' : '그림';
+  // What the player was shown to hang there when they decided, and what they wanted there while there is no answer.
+  const seen = useRef(work.known()), asked = useRef(false), wanted = useRef(work.doubt());
+  const [step, setStep] = useState<Step>(wanted.current === undefined ? 'start' : 'unsure');
+  const [busy, setBusy] = useState(false), [again, setAgain] = useState(false);
   const [photo, setPhoto] = useState<DecodedPhoto | null>(null), [opening, setOpening] = useState(false);
   const [crop, setCrop] = useState<Crop>({ fit: false, zoom: 1, x: 0, y: 0 });
   const [made, setMade] = useState<{ image: string; requestId: string } | null>(null);
   const [part, setPart] = useState(0), [said, setSaid] = useState('');
   const [other, setOther] = useState<SavedRoom | null>(null), [side, pick] = useState<'theirs' | 'mine' | null>(null);
   const theirs = usePicture(other?.room.frame ?? null, work.find);
-  const their = other?.room.frame && isPhoto(other.room.frame) ? '다른 사진' : hungName(other?.room.frame ?? null, theirs);
+  const theirsIsPhoto = isPhoto(other?.room.frame ?? ''), their = theirsIsPhoto ? '다른 사진' : hungName(other?.room.frame ?? null, theirs);
   const input = useRef<HTMLInputElement>(null), sending = useRef<AbortController | null>(null), live = useRef(true);
   // The id is kept with the photo: sent once more, it is the same photo and not another one.
   const sent = useRef<{ requestId: string; id: string } | null>(null);
@@ -51,22 +68,28 @@ export function PhotoFrame({ tabs, picture, work, close, hung }: {
 
   async function choose(file: File | undefined) {
     if (!file) return;
+    if (!asked.current) seen.current = work.known();
+    asked.current = false;
     setOpening(true);
     try {
       const next = await open(file);
       if (!live.current) { next.close(); return; }
-      setPhoto(next); setCrop(filled(next)); setOther(null); setStep('fit');
+      setPhoto(next); setCrop(filled(next)); setOther(null); setAgain(false); setStep('fit');
     } catch { if (live.current) setStep('unusable'); }
     if (live.current) setOpening(false);
   }
-  const ask = () => input.current!.click();
+  // Another device can change the frame while the photos of this one are open.
+  const ask = () => { seen.current = work.known(); asked.current = true; input.current!.click(); };
   const chooser = <input ref={input} type="file" hidden accept={ACCEPT} aria-label="액자에 걸 사진" onChange={event => { void choose(event.target.files?.[0]); event.target.value = ''; }}/>;
 
   function look() {
     try { setMade({ image: develop(photo!, crop), requestId: crypto.randomUUID() }); setStep('check'); }
     catch { setStep('unusable'); }
   }
-  async function hang(over?: SavedRoom) {
+  function unsure(frame: string | null) { wanted.current = frame; setSaid(''); setStep('unsure'); }
+  /** The frame was changed again before the player could choose, or for the first time. */
+  function clash(saved: SavedRoom) { setAgain(!!other); setOther(saved); pick(null); setSaid(''); setStep('clash'); }
+  async function hang() {
     const { image, requestId } = made!, control = sending.current = new AbortController();
     try {
       if (sent.current?.requestId !== requestId) {
@@ -76,10 +99,11 @@ export function PhotoFrame({ tabs, picture, work, close, hung }: {
       }
       if (!live.current || control.signal.aborted) return;
       setPart(1); setStep('hanging');
-      const { id } = sent.current!, result = await work.hang(id, { id, answer: '내 사진', image, photo: { at: Date.now() } }, over);
+      const { id } = sent.current!, result = await work.hang(id, { id, answer: '내 사진', image, photo: { at: Date.now() } }, seen.current);
       if (!live.current) return;
       if (result.kind === 'kept') hung('사진을 걸었어요.');
-      else if (result.kind === 'other') { setOther(result.saved); pick(null); setStep('clash'); }
+      else if (result.kind === 'other') clash(result.saved);
+      else if (result.kind === 'unknown') unsure(id);
       else { setSaid(result.kind === 'refused' ? result.message : ''); setStep('failed'); }
     } catch (error) {
       if (!live.current || control.signal.aborted) return;
@@ -88,18 +112,45 @@ export function PhotoFrame({ tabs, picture, work, close, hung }: {
     }
   }
   function stop() { sending.current?.abort(); setStep('check'); }
+  function sure() { seen.current = work.known(); setStep('down'); }
   async function takeDown() {
+    const was = seen.current;
     setStep('taking');
-    const result = await work.hang(null, null);
+    const result = await work.hang(null, null, was);
     if (!live.current) return;
-    if (result.kind === 'kept') hung('사진을 내리고 기본 그림을 걸었어요.');
-    else if (result.kind === 'other') { work.follow(result.saved); hung('다른 기기에서 액자를 먼저 바꿨어요.'); }
+    if (result.kind === 'kept') hung(`${was === null || isPhoto(was) ? '사진을' : '그림을'} 내리고 기본 그림을 걸었어요.`);
+    else if (result.kind === 'other') { work.follow(result.saved); seen.current = result.saved.room.frame; setOther(result.saved); setStep('changed'); }
+    else if (result.kind === 'unknown') unsure(null);
     else { setSaid(result.kind === 'refused' ? result.message : ''); setStep('stuck'); }
   }
-  function decide() {
-    if (side === 'mine') { void hang(other!); return; }
-    work.follow(other!);
-    hung(`${object(their)} 그대로 두었어요.`);
+  /** Asks what became of it. `down`: whatever the answer is, a photo that hangs there comes down. */
+  async function ascertain(down: boolean) {
+    const frame = wanted.current!;
+    setBusy(true); setSaid('');
+    const result = await work.check(frame, seen.current);
+    if (!live.current) return;
+    setBusy(false);
+    if (result.kind === 'unknown') { setSaid('아직 확인하지 못했어요. 잠시 뒤에 다시 눌러 주세요.'); return; }
+    if (result.kind === 'refused') { setSaid(result.message); return; }
+    if (result.kind === 'rival') return;
+    const there = seen.current = work.known(), photo = isPhoto(there ?? '');
+    if (down && photo) { void takeDown(); return; }
+    if (result.kind === 'other') hung('다른 기기에서 액자를 먼저 바꿨어요.');
+    else if (result.kind === 'kept') hung(photo ? '사진이 걸려 있어요. 다른 플레이어도 볼 수 있어요.' : frame === null ? '사진을 내리고 기본 그림을 걸었어요.' : '고른 그림을 걸었어요.');
+    else if (frame === null && photo) setStep('stuck');
+    else if (!down && made && sent.current?.id === frame) setStep('failed');
+    else hung(photo ? '전에 걸어 둔 사진이 그대로 걸려 있어요.' : '사진은 걸려 있지 않아요.');
+  }
+  async function decide() {
+    const shown = other!.room.frame;
+    if (side === 'mine') { seen.current = shown; void hang(); return; }
+    setBusy(true); setSaid('');
+    const result = await work.letHang(shown);
+    if (!live.current) return;
+    setBusy(false);
+    if (result.kind === 'kept') hung(`${object(their)} 그대로 두었어요.`);
+    else if (result.kind === 'other') clash(result.saved);
+    else if (result.kind !== 'rival') setSaid(result.kind === 'refused' ? result.message : '액자를 확인하지 못했어요. 잠시 뒤에 다시 눌러 주세요.');
   }
 
   if (step === 'fit' && photo) return <Window key="photo" title="액자에 맞추기" kind="mr-photo" close={close} footer={<div className="mr-pair">
@@ -129,26 +180,38 @@ export function PhotoFrame({ tabs, picture, work, close, hung }: {
       <div className="mr-photo-side">{under ? <>
         <div className="mr-going" role="progressbar" aria-label="사진을 거는 중이에요" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
           <strong>사진을 거는 중이에요</strong><b>{percent}%</b><i><span style={{ transform: `scaleX(${part})` }}/></i></div>
-        <p className="mr-aside">끝날 때까지 지금 걸린 {picture?.photo ? '사진이' : '그림이'} 그대로 보여요.</p>
+        <p className="mr-aside">끝날 때까지 지금 걸린 {now}이 그대로 보여요.</p>
       </> : <div className="mr-heed"><strong>액자에 걸면 예굼방의 다른 플레이어도 이 사진을 볼 수 있어요.</strong>
         <p>다른 사람의 얼굴이나 개인정보가 담긴 사진은 허락 없이 올리지 말아 주세요.</p></div>}</div>
     </Window>;
   }
 
-  if (step === 'failed') return <Ask key="failed" kind="mr-told" title="사진을 걸지 못했어요" back="취소" go="다시 걸기" onBack={() => setStep('check')} onGo={() => void hang(other ?? undefined)}>
-    {said || <>지금 걸린 {picture?.photo ? '사진은' : '그림은'} 그대로예요. 고른 사진과 맞춘 자리도 남아 있어요.</>}</Ask>;
+  if (step === 'failed') return <Ask key="failed" kind="mr-told" title="사진을 걸지 못했어요" back="취소" go="다시 걸기" onBack={() => setStep('check')} onGo={() => void hang()}>
+    {said || <>지금 걸린 {now}은 그대로예요. 고른 사진과 맞춘 자리도 남아 있어요.</>}</Ask>;
   if (step === 'stuck') return <Ask key="stuck" kind="mr-told" title="사진을 내리지 못했어요" back="닫기" go="다시 내리기" onBack={() => setStep('start')} onGo={() => void takeDown()}>
     {said || '아직 액자에 걸려 있어서 다른 플레이어도 볼 수 있어요. 인터넷 연결을 확인하고 다시 내려 주세요.'}</Ask>;
 
-  if (step === 'clash' && other) {
-    const [day, time] = formatDayAndTime(other.savedAt);
-    const cards = [['theirs', their, theirs?.image ?? (other.room.frame === null ? spriteSrc('drawing-0') : null), <>{day}<br/>{time}</>],
-      ['mine', '고른 사진', made!.image, '이 화면']] as const;
-    return <Ask key="clash" kind="mr-told mr-clash" title="액자가 먼저 바뀌었어요" back="다른 사진 고르기" go="고른 쪽 걸기" ready={!!side} onBack={ask} onGo={decide}
-      more={<ul className="mr-choices mr-two">{cards.map(([id, label, image, from]) => <li key={id}>
-        <button type="button" aria-pressed={side === id} onClick={() => pick(id)}><span className="mr-two-art" data-photo={id === 'mine' || !!theirs?.photo}>{image && <img src={image} alt=""/>}</span>
-          <strong>{label}</strong><small>{from}</small></button></li>)}{chooser}</ul>}>
-      다른 기기에서 {object(their)} 먼저 걸었어요.<br/>어느 쪽을 걸까요?</Ask>;
+  if (step === 'unsure') return <Window key="unsure" title={wanted.current === null ? '내려갔는지 확인하지 못했어요' : isPhoto(wanted.current!) ? '걸렸는지 확인하지 못했어요' : '바뀌었는지 확인하지 못했어요'}
+    kind="mr-ask mr-told" busy={busy} close={close} footer={<div className="mr-pair">
+      <button type="button" className="mr-button quiet" disabled={busy} onClick={() => void ascertain(true)}>사진 내리기</button>
+      <button type="button" className="mr-button" disabled={busy} onClick={() => void ascertain(false)}>{busy ? '확인하는 중…' : '다시 확인'}</button></div>}>
+    <p>{isPhoto(wanted.current ?? '') ? '걸렸다면' : '걸려 있다면'} 다른 플레이어에게 보일 수 있어요. 인터넷 연결을 확인하고 다시 확인해 주세요.</p>
+    <p className="mr-small mr-bad" role="alert">{said}</p>
+  </Window>;
+
+  if ((step === 'clash' || step === 'changed') && other) {
+    const [day, time] = formatDayAndTime(other.savedAt), art = theirs?.image ?? (other.room.frame === null ? spriteSrc('drawing-0') : null);
+    if (step === 'changed') return <Ask key="changed" kind="mr-told mr-clash" title="액자가 먼저 바뀌었어요" back="그대로 두기" go={theirsIsPhoto ? '사진 내리기' : '그림 내리기'}
+      onBack={() => hung(`${object(their)} 그대로 두었어요.`)} onGo={() => void takeDown()}
+      more={<div className="mr-instead"><span className="mr-two-art" data-photo={theirsIsPhoto}>{art && <img src={art} alt=""/>}</span><strong>{their}</strong><small>{day}<br/>{time}</small></div>}>
+      다른 기기에서 {object(their)} 먼저 걸었어요.<br/>이 {theirsIsPhoto ? '사진을' : '그림을'} 내리고 기본 그림을 걸까요?</Ask>;
+    const cards = [['theirs', their, art, <>{day}<br/>{time}</>], ['mine', '고른 사진', made!.image, '이 화면']] as const;
+    // One that has changed again is another question, also for whoever hears it.
+    return <Ask key={'clash-' + other.revision} kind="mr-told mr-clash" title="액자가 먼저 바뀌었어요" back="다른 사진 고르기" go="고른 쪽 걸기" ready={!!side} busy={busy} onBack={ask} onGo={() => void decide()}
+      more={<><ul className="mr-choices mr-two">{cards.map(([id, label, image, from]) => <li key={id}>
+        <button type="button" aria-pressed={side === id} disabled={busy} onClick={() => pick(id)}><span className="mr-two-art" data-photo={id === 'mine' || theirsIsPhoto}>{image && <img src={image} alt=""/>}</span>
+          <strong>{label}</strong><small>{from}</small></button></li>)}{chooser}</ul>{said && <p className="mr-small mr-bad" role="alert">{said}</p>}</>}>
+      {again ? <>그사이 다른 기기에서 {toward(their)} 또 바꿨어요.</> : <>다른 기기에서 {object(their)} 먼저 걸었어요.</>}<br/>어느 쪽을 걸까요?</Ask>;
   }
 
   if (step === 'unusable') return <Window key="unusable" title="이 사진은 열 수 없어요" kind="mr-ask mr-told" close={() => setStep('start')} footer={<div className="mr-pair">
@@ -166,15 +229,19 @@ export function PhotoFrame({ tabs, picture, work, close, hung }: {
     <p className="mr-small">다른 플레이어가 이미 화면을 저장했다면 그 그림까지 지울 수는 없어요.</p>
   </Window>;
 
-  const mine = picture?.photo ? picture : null;
-  return <Window key="list" title="액자" kind="mr-frame mr-photo-now" close={close} footer={mine ? <div className="mr-pair">
-    <button type="button" className="mr-button quiet" onClick={() => setStep('down')}>사진 내리기</button>
+  const image = up && picture?.photo ? picture : null, at = image?.photo?.at ?? null;
+  return <Window key="list" title="액자" kind="mr-frame mr-photo-now" close={close} footer={up ? <div className="mr-pair">
+    <button type="button" className="mr-button quiet" onClick={sure}>사진 내리기</button>
     <button type="button" className="mr-button" disabled={opening} onClick={ask}>{opening ? '여는 중…' : '사진 바꾸기'}</button></div>
     : <><button type="button" className="mr-button" disabled={opening} onClick={ask}>{opening ? '사진을 여는 중…' : '사진 고르기'}</button>
       <p>JPEG · PNG · WebP 한 장, 10MB까지 고를 수 있어요.</p></>}>
     {tabs}
-    {mine ? <figure className="mr-mine"><img src={mine.image} alt="액자에 걸어 둔 내 사진"/>
-      <figcaption><i>전시 중</i>{mine.photo!.at !== null && `${formatDayAndTime(new Date(mine.photo!.at).toISOString())[0]}에 걸었어요`}</figcaption></figure>
+    {up ? <figure className="mr-mine">{image ? <img src={image.image} alt="액자에 걸어 둔 내 사진"/>
+      : frame.lost ? <div className="mr-missing" role="alert"><strong>사진을 불러오지 못했어요</strong>
+        <p>사진은 그대로 {stored ? '있어요. 지금은 나만 볼 수 있어요.' : <>걸려 있어요.<br/>다른 플레이어에게는 보일 수 있어요.</>}</p>
+        <button type="button" onClick={frame.reload}>다시 불러오기</button></div>
+      : <div className="mr-missing" role="status"><p>사진을 불러오는 중이에요</p></div>}
+      <figcaption>{stored ? <><i data-stored="true">보관 중</i>지금은 나만 볼 수 있어요</> : <><i>전시 중</i>{!image ? '내 사진이 걸려 있어요' : at !== null && `${formatDayAndTime(new Date(at).toISOString())[0]}에 걸었어요`}</>}</figcaption></figure>
       : <div className="mr-mine mr-none"><strong>좋아하는 사진 한 장을 걸어 보세요</strong><p>고른 다음 액자 크기에 맞추고,<br/>방에서 어떻게 보이는지 먼저 확인해요.</p></div>}
     {chooser}
   </Window>;

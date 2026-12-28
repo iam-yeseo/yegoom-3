@@ -86,8 +86,8 @@ export const catalogue = {
   cafetable: { name: '크림 카페 테이블', kind: 'furniture', width: 140, height: 140, base: 26, size: [1.44, 1.44],
     turns: 4, top: { elevation: 75, slots: [[-.32, 0], [.32, 0]] } },
   showcase: { name: '쇼케이스', kind: 'furniture', width: 216, height: 258, base: 55, size: [1.06, 2.08], turns: 4 },
-  cherrytart: { ...prop('체리 타르트', 75, 60), base: 20 },
-  tulip: { name: '튤립 스탠드', kind: 'furniture', width: 88, height: 213, base: 19, size: [.74, .74] },
+  cherrytart: { ...prop('체리 타르트', 75, 60), base: 20, turns: 4 },
+  tulip: { name: '튤립 스탠드', kind: 'furniture', width: 88, height: 213, base: 19, size: [.74, .74], turns: 4 },
   menuboard: wall('메뉴판', 102, 200),
   // 한밤의 작업실
   navysofa: { name: '남색 독서 소파', kind: 'furniture', width: 266, height: 274, base: 64, size: [1.36, 2.5], turns: 4 },
@@ -95,13 +95,13 @@ export const catalogue = {
     turns: 4, top: { elevation: 117, slots: [[-.85, .12], [.1, .12], [.92, .05]] } },
   starmap: wall('별 지도', 154, 200),
   moonlamp: { name: '초승달 조명', kind: 'furniture', width: 104, height: 206, base: 18, size: [.72, .72] },
-  inkbottle: { ...prop('잉크병', 65, 86), base: 10 },
-  moonrug: { name: '달무리 러그', kind: 'rug', width: 268, height: 158, base: 77, size: [2.52, 2.52] },
+  inkbottle: { ...prop('잉크병', 65, 86), base: 10, turns: 4 },
+  moonrug: { name: '달무리 러그', kind: 'rug', width: 268, height: 158, base: 77, size: [2.52, 2.52], turns: 4 },
   // 유리 온실
   rattanbench: { name: '라탄 벤치', kind: 'furniture', width: 258, height: 228, base: 62, size: [1.24, 2.42], turns: 4 },
   plantstand: { name: '화분 받침대', kind: 'furniture', width: 210, height: 254, base: 57, size: [1.16, 2], turns: 4 },
-  lemontree: { name: '미니 레몬나무', kind: 'furniture', width: 134, height: 189, base: 13, size: [.96, .96] },
-  mister: { ...prop('분무기', 32, 54), base: 8 },
+  lemontree: { name: '미니 레몬나무', kind: 'furniture', width: 134, height: 189, base: 13, size: [.96, .96], turns: 4 },
+  mister: { ...prop('분무기', 32, 54), base: 8, turns: 4 },
   ivy: wall('담쟁이 벽걸이', 112, 190),
   leafrug: { name: '잎사귀 러그', kind: 'rug', width: 260, height: 145, base: 74, size: [2.8, 2.1], turns: 4 },
 } satisfies Record<string, Piece>;

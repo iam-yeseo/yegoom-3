@@ -8,6 +8,7 @@ import {
 import { accs, characters, floorings, hairs, plain, readLook, wallpapers, wears } from '../shared/room-looks';
 import { stepWalk, walkPath } from '../src/myroom/navigation';
 import { planSeat, restoreSeat } from '../src/myroom/seating';
+import { art, looksTheSame, shadow } from '../src/myroom/art';
 
 const added = ids.filter(id => initial[id].stored);
 /** What came with the three themes. A room saved before them knows nothing of it. */
@@ -44,6 +45,20 @@ describe('new furniture', () => {
     }
     expect(layout[id].turn).toBe(start.turn);
     expect(distance(layout[id], start)).toBeLessThan(1);
+  });
+
+  it('shows from every side what is not the same all round, and knows when nothing was turned', () => {
+    const alone = (id: Id) => restore(cleared, id)!, same = (id: Exclude<Id, 'girl'>, layout = alone(id)) => looksTheSame(layout, rotate(layout, id)!, id);
+    const themes = ['cafetable', 'cherrytart', 'tulip', 'moonlamp', 'inkbottle', 'moonrug', 'lemontree', 'mister'] as const;
+    expect(themes.filter(id => same(id))).toEqual(['cafetable']);
+    for (const id of themes) {
+      const views = new Set(Array.from({ length: turns(id) }, (_, turn) => art(id, turn)));
+      expect(views.size, id).toBe(id === 'cafetable' ? 1 : turns(id));
+      // Each of them has the shadow that belongs to it.
+      expect(new Set([...views].map((_, turn) => shadow(id, { ...alone(id)[id], ...point(4, 4), turn }).name)).size, id).toBe(views.size);
+    }
+    // With something on it the table is not the same any more.
+    expect(same('cafetable', restore(alone('cafetable'), 'mug')!)).toBe(false);
   });
 
   it('holds all of it at once in the largest room', () => {
