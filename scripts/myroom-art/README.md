@@ -25,4 +25,4 @@ scripts/myroom-art/render.sh 3
 python scripts/myroom-art/jobs.py new | tr '\n' '\0' | xargs -0 scripts/myroom-art/render.sh 3
 ```
 
-그런 다음 `python scripts/myroom-art/export.py`로 내보냅니다. `raw/`에 원본이 있는 그림만 새로 만들고, 없는 그림은 `public/myroom/`의 파일과 `sprites.ts`의 줄을 그대로 둡니다. 자세를 한 줄로 붙인 사람 그림은 그 줄의 원본이 다 있을 때만 새로 만듭니다. 표에 있는데 원본도 이전 그림도 없으면 이름을 알려 주고 실패로 끝납니다. `OUT=`(그림 폴더)과 `TS=`(`sprites.ts`)로 다른 곳에 써 볼 수 있습니다.
+그런 다음 `python scripts/myroom-art/export.py`로 내보냅니다. `raw/`에 원본이 있는 그림만 새로 만들고, 없는 그림은 `public/myroom/`의 파일과 `sprites.ts`의 줄을 그대로 둡니다. 자세를 한 줄로 붙인 사람 그림은 그 줄의 원본이 다 있을 때만 새로 만듭니다. 먼저 임시 폴더에 전부 만들어 빠진 그림·빈 파일이 없는지 확인한 뒤에만 옮깁니다. 표에 있는데 원본도 이전 그림도 없거나 그림이 비어 있으면 이름을 알려 주고 실패로 끝나며, `public/myroom/`과 `sprites.ts`는 하나도 바뀌지 않습니다. `OUT=`(그림 폴더)과 `TS=`(`sprites.ts`)로 다른 곳에 써 볼 수 있습니다.

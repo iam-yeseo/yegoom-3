@@ -1,15 +1,17 @@
 """렌더 원본(raw) → public/myroom/*.webp 와 src/myroom/sprites.ts. python export.py
 raw/에 원본이 있는 그림만 새로 만들고, 없는 그림은 저장소의 파일과 sprites.ts의 줄을 그대로 둔다. 무엇을 그릴지는 jobs.py의 표가 정한다.
-표에 있는데 원본도 이전 그림도 없으면 이름을 알려 주고 1로 끝난다. OUT=(그림 폴더)·TS=(sprites.ts)로 다른 곳에 써 볼 수 있다."""
-import sys, os, re, json, math
+모두 임시 폴더에 만들어 빠진 그림과 파일을 확인한 뒤에만 옮긴다. 표에 있는데 원본도 이전 그림도 없으면 이름을 알려 주고 1로 끝나며, 저장소의 그림과 sprites.ts는 그대로다.
+OUT=(그림 폴더)·TS=(sprites.ts)로 다른 곳에 써 볼 수 있다. 폴더 끝의 /는 있어도 없어도 된다."""
+import sys, os, re, json, math, shutil, tempfile
 from PIL import Image, ImageFilter
 import numpy as np
 from jobs import *
-HERE=os.path.dirname(os.path.abspath(__file__)); RAW=os.environ.get('RAW',HERE+'/raw').rstrip('/')+'/'; REPO=os.path.abspath(HERE+'/../..'); OUT=os.environ.get('OUT',REPO+'/public/myroom/'); os.makedirs(OUT,exist_ok=True)
+HERE=os.path.dirname(os.path.abspath(__file__)); RAW=os.path.join(os.environ.get('RAW') or HERE+'/raw',''); REPO=os.path.abspath(HERE+'/../..'); OUT=os.environ.get('OUT') or REPO+'/public/myroom'; TS=os.environ.get('TS') or REPO+'/src/myroom/sprites.ts'
+WORK=tempfile.mkdtemp(prefix='myroom-export-')
 Q=dict(quality=84,method=6,alpha_quality=90); meta={}; sizes={}
 box=lambda v: '['+', '.join(f'{x:g}' for x in v)+']'
 def load(n): return Image.open(RAW+n+'.png').convert('RGBA'), json.load(open(RAW+n+'.json'))
-def save(im,f): im.save(OUT+f,'WEBP',**Q); sizes[f]=os.path.getsize(OUT+f)
+def save(im,f): p=os.path.join(WORK,f); im.save(p,'WEBP',**Q); sizes[f]=os.path.getsize(p)
 def tight(ims,pad=3,th=8):
     a=np.max([np.asarray(i)[...,3] for i in ims],axis=0); ys,xs=np.where(a>th); h,w=a.shape
     return max(0,(xs.min()-pad)//2*2),max(0,(ys.min()-pad)//2*2),min(w,-(-(xs.max()+1+pad)//2)*2),min(h,-(-(ys.max()+1+pad)//2)*2)
@@ -121,9 +123,22 @@ ts+=table('heads',out['heads'],SHEET,'머리 층(머리 모양-액세서리). �
 ts+=table('wears',out['wears'],SHEET,'몸 층(옷). 눈을 감는 자세는 없으므로 그때도 stand를 쓴다.')
 if out['seatFronts']: ts+='\n/** 의자-방향.over자리: 몸과 머리 사이에 얹는 의자 조각과, 의자 가운데에서 잰 앉는 점. 너비가 0이면 얹을 것이 없다. -cat은 긴 머리 위에 한 번 더 얹는다. */\nexport const seatFronts = {\n'+''.join(f"  '{k}': {v},\n" for k,v in out['seatFronts'].items())+'} satisfies Record<string, { box: Box; hip: readonly [x: number, y: number] }>;\n'
 ts+='\n/** 진열장 인형 여섯 자리(위 칸 셋, 아래 칸 셋). 진열장이 0도와 90도일 때. */\nexport const dollSpots: Record<0 | 1, readonly Box[]> = {\n'+''.join(f'  {t}: {v},\n' for t,v in dolls.items())+'};\n'
-open(os.environ.get('TS',REPO+'/src/myroom/sprites.ts'),'w').write(ts)
 print(len(sizes),'files 1x',sum(v for k,v in sizes.items() if '@2x' not in k)//1024,'KB  2x',sum(v for k,v in sizes.items() if '@2x' in k)//1024,'KB')
 for k,v in sorted(sizes.items(),key=lambda t:-t[1])[:14]: print(k,v//1024)
 print('새로 만든 그림',len(meta),' 그대로 둔 그림',len(kept),' 없는 그림',len(lost))
 if part_: print('원본이 일부만 있어 새로 만들지 않은 것:',*part_)
-if lost: print('원본도 이전 그림도 없는 것:',*lost); sys.exit(1)
+# ---------- 다 갖추었을 때만 옮긴다 ----------
+def check():
+    if lost: yield '원본도 이전 그림도 없는 것: '+' '.join(lost)
+    bad=[f for f in sizes if not sizes[f]]; 
+    if bad: yield '비어 있는 파일: '+' '.join(bad)
+    names=[*out['sprites'],*(k for k,v in out['seatFronts'].items() if '[0, 0, 0, 0]' not in v),*(f'{pre}{w}-{k}' for g,pre in (('people',''),('heads','head-'),('wears','wear-')) for w,r in out[g].items() for k in r)]
+    gone=[f for n in names for f in [n+'.webp']+[n+'@2x.webp']*('.shadow' not in n) if f not in sizes and not os.path.exists(f'{REPO}/public/myroom/{f}')]
+    if gone: yield '표에는 있는데 파일이 없는 것: '+' '.join(gone)
+    if ts.count('{')!=ts.count('}') or ts.count('[')!=ts.count(']') or 'nan' in ts or 'None' in ts: yield 'sprites.ts의 형식이 맞지 않는다'
+wrong=list(check())
+if wrong: print(*wrong,sep='\n'); print('아무것도 바꾸지 않았다.'); shutil.rmtree(WORK); sys.exit(1)
+os.makedirs(OUT,exist_ok=True)
+for f in sizes: shutil.copyfile(os.path.join(WORK,f),os.path.join(OUT,f))
+with open(TS+'.new','w') as f: f.write(ts)
+os.replace(TS+'.new',TS); shutil.rmtree(WORK)
