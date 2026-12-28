@@ -2,8 +2,8 @@
 사람은 mint/g:stand:s처럼 앞에 캐릭터를 적는다(people.py의 CAST, 없으면 girl). 그림자는 girl의 것을 모두가 함께 쓴다."""
 import sys; J=sys.argv[1:]; sys.argv=[sys.argv[0]]
 from final import *
-import girl as gm, room as rm, furniture as fu
-MADE=lambda n: getattr(fu,n)
+import girl as gm, room as rm, furniture as fu, themes as th, parts
+MADE=lambda n: getattr(th,n,None) or getattr(fu,n)
 P=gm.POSES
 P['wave2']=dict(P['wave'],aL=((-.84,-.16,1.32),(-1.40,-.36,1.66)))
 P['sitwave2']=dict(P['sitwave'],aL=((-.98,-.04,1.44),(-1.76,-.06,1.92)))
@@ -77,8 +77,9 @@ for job in J:
             catch('floor'); shot(n+'.shadow',[reg[0]-26,reg[1],reg[2]+150,reg[3]+26],.5,art0(),24)
     elif k=='s':                # s:seat:turn:slot:pose[:blink]   the sofa hides what is behind it
         sd,t,sl,p=a[0],int(a[1]),int(a[2]),a[3]; bl=len(a)>4; c=W(*C)
-        if sd=='sofa':
-            s=rm.sofa(c,-90*t); R=Matrix.Rotation(math.radians(-90*t),3,'Z'); q=R@Vector((.49 if sl==0 else -.49,.10,.28)); at=c+q; fc=180-90*t; look=[-32,32,0,0][t]
+        if sd in('sofa','navysofa','rattanbench'):      # 셋 다 앉는 높이와 자리가 같다
+            s=rm.sofa(c,-90*t) if sd=='sofa' else MADE(sd)(c,-90*t); R=Matrix.Rotation(math.radians(-90*t),3,'Z'); q=R@Vector((.49 if sl==0 else -.49,.10,.28)); at=c+q; fc=180-90*t; look=[-32,32,0,0][t]
+        elif sd=='cherrychair': s=MADE(sd)(c,-90*t); at=(c.x,c.y,.30); fc=180-90*t; look=0
         else: s=rm.stool(c); at=(c.x,c.y,.30); fc=135; look=0
         g=girl(p,fc,at,res=.018,look=look,blink=bl,who=WHO); so,go=tree(s),tree(g); n=f"{WHO}-{sd}{t}{sl}-{'blink' if bl else p}"
         reg=bounds(go,8)

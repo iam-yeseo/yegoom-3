@@ -34,8 +34,8 @@ gold=lambda: mat('gold','#FFD05A',.28,coat=.4)
 coral=lambda: mat('coral','#F68E7A',.5)
 lav=lambda: mat('lav','#C3B0F2',.5)
 
-FLOORS='wood check mint choco cloud lawn'.split()       # 바닥
-PAPERS='cream milk stripe sky star butter'.split()       # 벽지
+# 바닥은 wood check mint choco cloud lawn, 벽지는 cream milk stripe sky star butter가 여기 있다
+FLOORS,PAPERS={},{}          # themes.py가 더하는 바닥과 벽지 (이름 → 만드는 함수)
 def shell(n=8,floor='wood',paper='cream',part=None):
     """한 변이 n칸인 방. part='floor'·'walls'면 그쪽만 만든다. 구석(u=v=0)과 칸 크기는 크기가 달라도 그대로다."""
     g=G('shell'); t=.20; H=WALL
@@ -43,6 +43,7 @@ def shell(n=8,floor='wood',paper='cream',part=None):
     if part!='floor': hang_paper(g,n,paper,t,H)
     return g
 def lay_floor(g,n,kind,t):
+    if kind in FLOORS: return FLOORS[kind](g,n,t)
     slab=dict(wood='#EBCDA6',check='#F6D9CF',mint='#CDEBDF',choco='#B07E5C',cloud='#D9CCF4',lawn='#B98B66')[kind]
     g.box((n/2,n/2,-.27),(n/2+t,n/2+t,.17),.12,mat('slab',slab,.6))
     if kind=='wood':
@@ -85,6 +86,7 @@ def bump(m,scale,strength):
     b=N.new('ShaderNodeBump'); b.name='bump'; b.inputs['Strength'].default_value=strength; b.inputs['Distance'].default_value=.05
     L.new(tc.outputs['Object'],no.inputs['Vector']); L.new(no.outputs[0],b.inputs['Height']); L.new(b.outputs[0],N['Principled BSDF'].inputs['Normal'])
 def hang_paper(g,n,kind,t,H):
+    if kind in PAPERS: return PAPERS[kind](g,n,t,H)
     C=dict(cream=('#FFF6EA','#FFE9DD'),milk=('#FFEDE8','#FFFDF6'),stripe=('#EAF7F0','#FFF9EC'),sky=('#D6ECFA','#F3FAFE'),star=('#E3D9FA','#F5EFFF'),butter=('#FFF1C2','#FFFBEA'))[kind]
     w=mat('wall',C[0],.82,sheen=.05); low=mat('wallow',C[1],.8,sheen=.05) if kind!='milk' else gingham('wallow','#FFFDF6','#FFDDD6','#FBC3BA',2.5,(0,2))
     low2=low if kind!='milk' else gingham('wallow2','#FFFDF6','#FFDDD6','#FBC3BA',2.5,(1,2))
