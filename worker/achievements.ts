@@ -336,12 +336,12 @@ export function achievementScopesFor(pathname: string): readonly AchievementScop
     '/api/shop/kuji': ['kuji'], '/api/shop/lotto': ['lotto'], '/api/shop/speetto': ['speetto'], '/api/shop/speetto/reveal': [], '/api/shop/slot': ['slot'],
     // A buy can also be the first holding of a stock already at today's limit.
     '/api/stock/trade': ['stock-trade', 'stock-market'],
-    '/api/events/launch-gift': [], '/api/ranking/results/seen': [], '/api/games/luck/photo': [], '/api/notices/read': [], '/api/myroom/expand': [], '/api/myroom/save': [],
+    '/api/events/launch-gift': [], '/api/ranking/results/seen': [], '/api/games/luck/photo': [], '/api/notices/read': [],
   };
   if (exact[pathname]) return exact[pathname];
   const prefixes: [string, readonly AchievementScope[]][] = [
     ['/api/games/', ['prediction']], ['/api/catchmind/', ['catchmind']], ['/api/claw/', ['claw']],
-    ['/api/freethrow/', ['freethrow']], ['/api/subway/', ['subway']], ['/api/santa/', []], ['/api/arcade/', []], ['/api/bingo', []], ['/api/toilet', []], ['/api/yacht/', []], ['/api/yacht-single/', []],
+    ['/api/freethrow/', ['freethrow']], ['/api/subway/', ['subway']], ['/api/santa/', []], ['/api/arcade/', []], ['/api/bingo', []], ['/api/toilet', []], ['/api/yacht/', []], ['/api/yacht-single/', []], ['/api/myroom/', []],
   ];
   return prefixes.find(([prefix]) => pathname.startsWith(prefix))?.[1] ?? ACHIEVEMENT_SCOPES;
 }

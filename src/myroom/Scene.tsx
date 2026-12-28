@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { dollSrc } from '../claw/render';
 import { boxOf, floorOf, inRoom, isLoaded, load, shadow, sheetOf, spriteSrc, wallsOf, type Box, type Looks, type ShadowArea } from './art';
 import type { Doll } from './dolls';
-import { floorings, wallpapers } from './looks';
+import { floorings, wallpapers } from '../../shared/room-looks';
 import { drawn, headingOf, Person, seatHeading, seatSheet, stepPose, useWave, type Heading } from './Person';
 import type { Picture } from './PictureFrame';
 import { isSeat, places, type SitFrame, type WalkFrame, type WalkAction, type Visit } from './useWalk';

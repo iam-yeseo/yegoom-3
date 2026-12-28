@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import type { RoomRecord, SavedRoom } from '../../shared/myroom';
+import { ROOM_FORMAT, type RoomRecord, type SavedRoom } from '../../shared/myroom';
 
 const nothing: RoomRecord = { layout: null, dolls: null, frame: null };
 const headers = (baseURL: string, username: string) => ({ Origin: new URL(baseURL).origin, 'X-Expected-User-Id': 'e2e-' + username });
@@ -13,7 +13,7 @@ export async function savedRoom(page: Page, baseURL: string, username = 'min'): 
 export async function keepRoom(page: Page, baseURL: string, room: Partial<RoomRecord>, username = 'min') {
   const saved = await savedRoom(page, baseURL, username);
   const answer = await page.request.post('/api/myroom/save', { headers: headers(baseURL, username),
-    data: { lab: true, revision: saved?.revision ?? 0, room: { ...nothing, ...saved?.room, ...room } } });
+    data: { lab: true, revision: saved?.revision ?? 0, format: ROOM_FORMAT, room: { ...nothing, ...saved?.room, ...room } } });
   expect(answer.status()).toBe(200);
 }
 /** Rooms stay with an account from one test to the next, so everyone who signs in begins with an empty one. */

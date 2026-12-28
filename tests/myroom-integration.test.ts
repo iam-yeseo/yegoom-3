@@ -2,12 +2,13 @@ import type { Miniflare } from 'miniflare';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { ROOM_RULES, type RoomLevel } from '../shared/balance';
-import type { RoomRecord } from '../shared/myroom';
-import { initial, resize } from '../src/myroom/layout';
+import { ROOM_FORMAT, type RoomRecord } from '../shared/myroom';
+import { initial, point, resize, storePiece, type Layout } from '../shared/room-layout';
 import { hashToken } from '../worker/crypto';
 import worker from '../worker';
 import { roomRoute, saveRoom } from '../worker/myroom';
 import { seedPushDatabase } from './push-database';
+import { catchDolls, draw } from './room-fixtures';
 
 let mf: Miniflare, db: D1Database;
 const actor = (id: string) => ({ id, role: id === 'admin' ? 'admin' as const : 'player' as const });
@@ -31,7 +32,7 @@ describe('widening 마이룸 in D1', () => {
   it('is shut for everyone while no price is decided, however much gold there is', async () => {
     await grant('min', 1_000_000);
     const state = await roomRoute(db, actor('min'), undefined, now);
-    expect(state).toEqual({ lab: true, level: 1, levels: ROOM_RULES.levels, saved: null });
+    expect(state).toEqual({ lab: true, level: 1, levels: ROOM_RULES.levels, saved: null, roomId: expect.stringMatching(/^[0-9a-f]{32}$/), takenDown: null });
     expect(state.levels.map(({ gold }) => gold)).toEqual([0, null, null, null, null]);
     for (const input of [{ level: 2, gold: 0 }, { level: 2, gold: null }, { level: 5, gold: 0 }, {}]) {
       await expect(roomRoute(db, actor('min'), input, now)).rejects.toMatchObject({ status: 409, code: 'ROOM_NOT_READY' });
@@ -88,6 +89,11 @@ describe('the room that is kept with an account', () => {
   const keep = (id: string, revision: number, room: unknown, rules: typeof ROOM_RULES = trial, lab = rules.lab) =>
     saveRoom(db, actor(id), { lab, revision, room }, now, rules);
   const kept = async (id: string, rules: typeof ROOM_RULES = trial) => (await roomRoute(db, actor(id), undefined, now, rules)).saved;
+
+  beforeEach(async () => {
+    await catchDolls(db, 'min', 1, 3, 15);
+    for (const round of ['round-1', 'round-2']) await draw(db, 'min', round);
+  });
 
   it('is the same on every device of the player, and nobody else has it', async () => {
     const { saved } = await keep('min', 0, wide);
@@ -156,6 +162,68 @@ describe('the room that is kept with an account', () => {
     await db.prepare("UPDATE users SET active = 0 WHERE id = 'siwon'").run();
     await expect(keep('siwon', 0, small)).rejects.toBeTruthy();
     expect(await kept('siwon')).toBeNull();
+  });
+
+  const put = (change: object): RoomRecord => ({ ...small, layout: { ...initial, ...change } as Layout & Record<string, unknown> });
+
+  it('has only things there are, each where it can stand', async () => {
+    await keep('min', 0, small);
+    const middle = { ...point(4, 4), turn: 0 }, on = (parent: string, slot: number) => ({ x: 0, y: 0, turn: 0, parent, slot });
+    for (const [code, change] of [
+      ['ROOM_UNKNOWN', { throne: middle }], ['ROOM_UNKNOWN', { look: { ...initial.look, who: 'pirate' } }],
+      ['ROOM_UNKNOWN', { look: { ...initial.look, parts: { hair: 'bob', wear: 'cape', acc: 'none' } } }],
+      ['ROOM_MISPLACED', { sofa: { ...point(20, 20), turn: 0 } }], ['ROOM_MISPLACED', { stool: middle, lamp: middle }],
+      ['ROOM_MISPLACED', { mug: on('sofa', 0) }], ['ROOM_MISPLACED', { mug: on('shelf', 9) }], ['ROOM_MISPLACED', { mug: on('nowhere', 0) }],
+      ['ROOM_MISPLACED', { mug: on('desk', 0), cake: on('desk', 0) }], ['ROOM_MISPLACED', { girl: { ...initial.girl, seat: { id: 'throne', slot: 0 } } }],
+    ] as const) {
+      await expect(keep('min', 1, put(change)), JSON.stringify(change)).rejects.toMatchObject({ status: 409, code });
+    }
+    expect(await kept('min')).toMatchObject({ revision: 1, room: small });
+    expect((await keep('min', 1, put({ look: { ...initial.look, parts: { hair: 'pony', wear: 'denim', acc: 'glasses' } } }))).saved!.revision).toBe(2);
+  });
+
+  it('shows no more of a doll than its owner has', async () => {
+    const show = (...dolls: (number | null)[]) => ({ ...small, dolls: { dolls: [...dolls, ...Array(6 - dolls.length).fill(null)], chosen: true } });
+    await keep('min', 0, show(1));
+    for (const more of [show(1, 1), show(2), show(1, 3, 15, 3)]) await expect(keep('min', 1, more)).rejects.toMatchObject({ status: 409, code: 'ROOM_DOLLS' });
+    // Whose dolls they are is asked of the account that is signed in.
+    await expect(keep('siwon', 0, show(1))).rejects.toMatchObject({ code: 'ROOM_DOLLS' });
+    expect((await kept('min'))!.room).toEqual(show(1));
+    await catchDolls(db, 'min', 1);
+    expect((await keep('min', 1, show(1, 1))).saved!.revision).toBe(2);
+  });
+
+  it('has a drawing in the frame only when its owner drew and finished it', async () => {
+    await keep('min', 0, { ...small, frame: 'round-1' });
+    await draw(db, 'siwon', 'theirs');
+    await draw(db, 'min', 'unfinished', { status: 'open' });
+    await draw(db, 'min', 'blank', { image: '' });
+    for (const frame of ['theirs', 'unfinished', 'blank', 'no-such-round', 'photo-of-nobody']) {
+      await expect(keep('min', 1, { ...small, frame }), frame).rejects.toMatchObject({ status: 409, code: 'ROOM_PICTURE' });
+    }
+    expect(await kept('min')).toMatchObject({ revision: 1, room: { frame: 'round-1' } });
+  });
+
+  it('can still be changed when something from before these rules is in it', async () => {
+    const old = { ...small, layout: { ...initial, lamp: { ...point(4, 4), turn: 0 }, stool: { ...point(4, 4), turn: 0 }, look: { who: 'cat', paper: 'star', floor: 'lawn' } },
+      dolls: { dolls: [9, 9, null, null, null, null], chosen: true }, frame: 'drawn-by-nobody' };
+    await db.prepare("INSERT INTO myroom_rooms (user_id, lab, revision, room_json, saved_at) VALUES ('min', 1, 5, ?, ?)").bind(JSON.stringify(old), now.toISOString()).run();
+    const next = { ...old, layout: { ...old.layout, plant: storePiece(initial, 'plant').plant } };
+    expect((await keep('min', 5, next)).saved!.revision).toBe(6);
+    await expect(keep('min', 6, { ...next, dolls: { dolls: [9, 9, 9, null, null, null], chosen: true } })).rejects.toMatchObject({ code: 'ROOM_DOLLS' });
+    await expect(keep('min', 6, { ...next, layout: { ...next.layout, lamp: { ...point(4.1, 4), turn: 0 } } })).rejects.toMatchObject({ code: 'ROOM_MISPLACED' });
+  });
+
+  it('is not written over by an app from before photos and parts, which would lose them', async () => {
+    const send = (revision: number, room: RoomRecord, format?: number) => saveRoom(db, actor('min'), { lab: true, revision, room, ...(format && { format }) }, now, trial);
+    const own = put({ look: { ...initial.look, parts: { hair: 'pony', wear: 'denim', acc: 'none' } } });
+    // An old app may go on with a room that an old app has kept.
+    await send(0, small);
+    await send(1, wide);
+    await send(2, own, ROOM_FORMAT);
+    await expect(send(3, small)).rejects.toMatchObject({ status: 409, code: 'ROOM_OUTDATED' });
+    expect(await kept('min')).toMatchObject({ revision: 3, room: own });
+    expect((await send(3, small, ROOM_FORMAT)).saved!.revision).toBe(4);
   });
 
   it('is saved through the Worker only for the account whose screen it is', async () => {

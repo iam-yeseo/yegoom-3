@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { RoomLevel } from '../../shared/balance';
 import { sheetOf, boxOf, spriteSrc, type SpriteName, type Who } from './art';
 import { Icon } from './Icons';
-import { characters, floorings, wallpapers, type Look } from './looks';
+import { characters, floorings, wallpapers, type Look } from '../../shared/room-looks';
 
 /** The panel under the room while decorating: whom to be, or what the room is made of. */
 export type Tab = 'who' | 'paper' | 'floor' | 'size';

@@ -1,6 +1,6 @@
 import { people, sprites, type Box } from './sprites';
 import { tile, type Id, type Layout, type Pose } from './layout';
-import type { Look } from './looks';
+import type { Look } from '../../shared/room-looks';
 
 // Clay renders on the 1254px board (scripts/myroom-art). The plain file is
 // sharp enough for a phone at 100%; `@2x` takes over once the room is enlarged.

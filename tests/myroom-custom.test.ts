@@ -5,7 +5,7 @@ import {
   board, corners, distance, ids, initial, loadRoom, misplaced, move, piece, point, position, putBack, resize, restore, rotate, storePiece, tile, turns,
   saveRoom, saveSteps, stepsKey, type Id, type Layout,
 } from '../src/myroom/layout';
-import { characters, floorings, plain, readLook, wallpapers } from '../src/myroom/looks';
+import { characters, floorings, plain, readLook, wallpapers } from '../shared/room-looks';
 import { stepWalk, walkPath } from '../src/myroom/navigation';
 import { planSeat, restoreSeat } from '../src/myroom/seating';
 
@@ -73,9 +73,12 @@ describe('a look', () => {
     }
   });
   it('is kept, and anything unknown in it becomes what every room begins with', () => {
-    expect(readLook({ who: 'cat', paper: 'star', floor: 'lawn' })).toEqual({ who: 'cat', paper: 'star', floor: 'lawn' });
+    expect(readLook({ who: 'cat', paper: 'star', floor: 'lawn' })).toEqual({ who: 'cat', parts: null, paper: 'star', floor: 'lawn' });
     expect(readLook({ who: 'constructor', paper: 7, floor: 'lawn' })).toEqual({ ...plain, floor: 'lawn' });
     expect(readLook(undefined)).toEqual(plain);
+    // Of a character of the player's own only what is gone is put back.
+    expect(readLook({ ...plain, parts: { hair: 'pony', wear: 'cape', acc: 'glasses' } }).parts).toEqual({ hair: 'pony', wear: 'sailor', acc: 'glasses' });
+    expect(readLook({ ...plain, parts: 'pony' }).parts).toBeNull();
   });
   it('opens a room saved before there were looks and new furniture just as it was', () => {
     const before = move(storePiece(initial, 'plant'), 'stool', point(6.5, 5.5));
@@ -85,7 +88,7 @@ describe('a look', () => {
     expect(loadRoom()).toEqual({ ...room, look: plain, size: 8 });
   });
   it('comes back with the room it was chosen in', () => {
-    const room: Layout = { ...resize(initial, 10), look: { who: 'baker', paper: 'sky', floor: 'choco' } };
+    const room: Layout = { ...resize(initial, 10), look: { who: 'baker', parts: null, paper: 'sky', floor: 'choco' } };
     saved(room);
     expect(loadRoom()).toEqual(room);
     saved({ ...room, size: 30, look: null });
@@ -284,7 +287,7 @@ describe('a room that is kept', () => {
   it('keeps a smaller room and its cabinet through reload, including a desk and everything on it', () => {
     const large = resize(initial, 12);
     const before: Layout = {
-      ...large, look: { who: 'baker', paper: 'sky', floor: 'choco' },
+      ...large, look: { who: 'baker', parts: null, paper: 'sky', floor: 'choco' },
       desk: move(large, 'desk', point(10.5, 4)).pose,
       rug: move(large, 'rug', point(8.75, 4)).pose,
       drawing: move(large, 'drawing', { x: 1429, y: 650 }).pose,

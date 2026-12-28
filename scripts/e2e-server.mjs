@@ -221,6 +221,23 @@ if (process.env.E2E_PROFILE === 'attendance-catchmind') {
   }
   statements.push(`UPDATE catchmind_turn SET drawer_id = 'e2e-min', round_id = 'fixture-gallery-13' WHERE id = 1;`);
 }
+if (process.env.E2E_PROFILE === 'myroom') {
+  // What can be on show in a room: everyone has three of doll 1 and four of doll 5, min and siwon have each
+  // finished two drawings, and siwon has left a third one. sleeper no longer plays.
+  for (const [username, name] of [['min', '민트'], ['siwon', '달빛'], ['yeseo', '구름']]) {
+    statements.push(`UPDATE users SET display_name = '${name}' WHERE username = '${username}';`);
+    const prizes = [1, 1, 1, 5, 5, 5, 5].map(type => ({ type }));
+    statements.push(`INSERT INTO claw_plays (id, user_id, request_id, generation, version, claw_x, caught, score, gold, clear_bonus, result_json, created_at)
+      VALUES ('fixture-dolls-${username}', 'e2e-${username}', 'fixture-dolls', 1, -1, 0, ${prizes.length}, 7, 70, 0, '${JSON.stringify({ prizes })}', '2026-10-20T00:00:00.000Z');`);
+  }
+  statements.push(`INSERT INTO users (id, username, display_name, password_hash, role, active) VALUES ('e2e-sleeper', 'sleeper', '쉬는 사람', '${passwordHash}', 'player', 0);`);
+  [['drawing-1', 'min', '우산'], ['drawing-2', 'min', '바다'], ['drawing-3', 'siwon', '파도'], ['drawing-4', 'siwon', '가을'], ['drawing-5', 'siwon', '비밀']].forEach(([id, username, word], i) => {
+    const image = `data:image/webp;base64,${readFileSync(`public/claw/dolls/doll-${i + 1}.webp`).toString('base64')}`, ended = id !== 'drawing-5';
+    const time = `2026-10-2${i}T00:00:00.000Z`;
+    statements.push(`INSERT INTO catchmind_rounds (id, number, drawer_id, word, normalized_word, word_history, status, image, end_reason, published_at, ended_at, created_at)
+      VALUES ('${id}', ${i + 1}, 'e2e-${username}', '${word}', '${word}', '[]', '${ended ? 'ended' : 'draft'}', '${image}', ${ended ? "'misses'" : 'NULL'}, ${ended ? `'${time}'` : 'NULL'}, ${ended ? `'${time}'` : 'NULL'}, '${time}');`);
+  });
+}
 const seedPath = `${state}/users.sql`;
 if (!attach) {
   writeFileSync(seedPath, statements.join('\n'), { mode: 0o600 });

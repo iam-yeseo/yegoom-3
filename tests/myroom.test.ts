@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { ROOM_RULES } from '../shared/balance';
 import { art, boxOf, inRoom, shadow, type SpriteName } from '../src/myroom/art';
-import { characters, floorings, wallpapers } from '../src/myroom/looks';
+import { characters, floorings, wallpapers } from '../shared/room-looks';
 import { people } from '../src/myroom/sprites';
 import { trapped } from '../src/myroom/navigation';
 import {

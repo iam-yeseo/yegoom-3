@@ -14,7 +14,7 @@ const girl = (page: Page) => page.locator('[data-piece=girl] img').first();
 const notice = (page: Page) => page.locator('.mr-notice');
 const ready = (page: Page) => expect(button(page, '꾸미기')).toBeVisible();
 const choice = (page: Page) => page.getByRole('alertdialog', { name: '어느 방을 남길까요?' });
-const frog: Layout = { ...initial, look: { ...initial.look, who: 'frog' } }, wide = resize({ ...storePiece(initial, 'sofa'), look: { who: 'cat', paper: 'star', floor: 'choco' } }, 12);
+const frog: Layout = { ...initial, look: { ...initial.look, who: 'frog' } }, wide = resize({ ...storePiece(initial, 'sofa'), look: { who: 'cat', parts: null, paper: 'star', floor: 'choco' } }, 12);
 const open = async (page: Page) => { await page.goto('/#/myroom'); await ready(page); };
 const seed = (page: Page, layout: Layout) => page.addInitScript(([key, text]) => {
   if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem(key!, text!); }

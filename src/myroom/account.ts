@@ -1,4 +1,4 @@
-import { readRecord, type RoomRecord, type SavedRoom } from '../../shared/myroom';
+import { readRecord, ROOM_FORMAT, type RoomRecord, type SavedRoom } from '../../shared/myroom';
 import type { RoomState } from '../../shared/types';
 import { api, ApiFailure, refusedByServer } from '../api';
 import { readDisplay } from './dolls';
@@ -104,7 +104,7 @@ async function deliver(what: Sending, mixed?: Pick<Texts, 'dolls' | 'frame'>, la
   const own = { ...(layout && { layout: JSON.stringify(layout) }), ...mixed }, texts: Texts = { ...here(key), ...own };
   const room = { layout: layout ?? (texts.layout === null ? null : loadRoom(key)), dolls: readDisplay(texts.dolls), frame: texts.frame };
   try {
-    const { saved } = await api.saveRoom(owner, { lab, revision: (latest ?? base)?.revision ?? 0, room });
+    const { saved } = await api.saveRoom(owner, { lab, revision: (latest ?? base)?.revision ?? 0, format: ROOM_FORMAT, room });
     if (!saved) return { kind: 'failed' };
     // What was changed here meanwhile stays, and goes out the next time.
     keep(key, { ...here(key), ...own }, { revision: saved.revision, ...texts });

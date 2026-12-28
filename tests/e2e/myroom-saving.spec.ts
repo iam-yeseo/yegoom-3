@@ -58,33 +58,6 @@ test('while decorating, giving a room up that cannot be fetched keeps the one on
   await expect(button(page, '실행 취소')).toBeEnabled();
 });
 
-test('the dolls are sent while the cabinet is still open, and once more when they could not be', async ({ page, baseURL }) => {
-  await signIn(page, baseURL!, '192.0.2.233');
-  await page.route('**/api/claw/collection*', route => route.fulfill({ json: { counts: { 1: 3, 5: 4 } } }));
-  await page.goto('/#/myroom');
-  await button(page, '인형 진열장 보기').press('Enter');
-  const dialog = page.getByRole('dialog', { name: '인형 진열장' }), places = dialog.locator('.mr-places button'), note = dialog.locator('.mr-kept');
-  await expect(places.first()).toHaveAttribute('aria-label', /1번 인형/);
-  await expect(note).toHaveCount(0);
-  await dialog.getByRole('button', { name: '비우기' }).tap();
-  await expect(note).toContainText('저장했어요. 방문한 사람도 이 진열장을 봐요.');
-  const first = [null, 5, null, null, null, null];
-  expect((await savedRoom(page, baseURL!))!.room.dolls).toEqual({ dolls: first, chosen: true });
-
-  await page.route('**/api/myroom/save', route => route.abort());
-  await places.nth(1).tap();
-  await dialog.getByRole('button', { name: '비우기' }).tap();
-  await expect(note).toContainText('아직 저장하지 못했어요. 창을 닫아도 다시 시도해요.');
-  expect((await savedRoom(page, baseURL!))!.room.dolls).toEqual({ dolls: first, chosen: true });
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.mr-sheet')).toContainText('바꾼 내용을 아직 저장하지 못했어요.');
-  await page.unroute('**/api/myroom/save');
-  await press(page, '다시 저장');
-  await expect(page.locator('.mr-sheet')).not.toContainText('저장하지 못했어요');
-  const none = Array(6).fill(null);
-  await expect.poll(async () => (await savedRoom(page, baseURL!))!.room.dolls).toEqual({ dolls: none, chosen: true });
-});
-
 for (const [width, height] of [[320, 568], [360, 740], [390, 844], [667, 320], [844, 390]] as const) {
   test(`a room kept last year says when, inside its card on ${width}×${height}`, async ({ page, baseURL }) => {
     await page.setViewportSize({ width, height });

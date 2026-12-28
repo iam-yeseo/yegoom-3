@@ -614,9 +614,15 @@ export interface ClawState extends ClawSummary {
 export interface ClawCollection { counts: Record<number, number> }
 /** 마이룸: `level` counts from 1 and is the last one paid for. The next is `levels[level]`.
  * `saved` is the room this account has kept, null before the first time. */
-export interface RoomState { lab: boolean; level: number; levels: RoomLevel[]; saved: SavedRoom | null }
+export interface RoomState {
+  lab: boolean; level: number; levels: RoomLevel[]; saved: SavedRoom | null;
+  /** The address others visit this room at. An operator's has none, and a server from before visits sends none. */
+  roomId?: string | null;
+  /** The photo that an operator has taken down, while nothing else hangs in its place. */
+  takenDown?: string | null;
+}
 /** `revision` is the one the room was made from (0 for none). `lab` is the kind of room the screen has open. */
-export interface RoomSaveInput { lab: boolean; revision: number; room: RoomRecord }
+export interface RoomSaveInput { lab: boolean; revision: number; format: number; room: RoomRecord }
 export interface ClawPlayInput { requestId: string; version: number; x: number; stop?: number | null; forceStrong?: boolean }
 /** `quantity` is the number of plays in one of CLAW_RULES.packs. */
 export interface ClawCoinInput { requestId: string; quantity: number }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { distance, slope, type Layout, type Point, type SeatId } from './layout';
+import { distance, seats, slope, type Layout, type Point, type SeatId } from './layout';
 import { planWallVisit } from './frame';
 import { planShelf } from './shelf';
 import { stepWalk, walkPath } from './navigation';
@@ -19,7 +19,6 @@ export const places = { sofa: '소파', stool: '스툴', pudding: '푸딩 소파
   shelf: '인형 진열장', drawing: '캐치마인드 액자', stocks: '주식 전광판' };
 export type WalkAction = keyof typeof places;
 export type Visit = Exclude<WalkAction, SeatId>;
-export const seats: readonly SeatId[] = ['sofa', 'pudding', 'stool', 'marsh'];
 export const isSeat = (id: WalkAction): id is SeatId => (seats as readonly string[]).includes(id);
 /** Shown with a dot in its colour: on the way, there, for information, not possible. */
 export type Tone = 'going' | 'done' | 'info' | 'blocked';

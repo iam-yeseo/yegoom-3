@@ -130,6 +130,46 @@ function jpegDimensions(bytes: Uint8Array): [number, number] {
   return invalidPhoto();
 }
 
+/** The same picture without anything else that was in the file: when and where it was taken, with what, and
+ * who has edited it. For a photo that others get to see. Its pixels are already the right way up. */
+export function onlyPicture({ data, mime }: Pick<ValidatedPhoto, 'data' | 'mime'>): Uint8Array<ArrayBuffer> {
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength), kept: Uint8Array[] = [];
+  if (mime === 'image/webp') {
+    for (let at = 12; at < data.length;) {
+      const type = String.fromCharCode(...data.subarray(at, at + 4)), size = view.getUint32(at + 4, true), end = at + 8 + size + size % 2;
+      if (['VP8 ', 'VP8L', 'ALPH', 'VP8X'].includes(type)) {
+        const chunk = data.slice(at, end);
+        // Of what is announced in front only the transparency is still there.
+        if (type === 'VP8X') chunk[8]! &= 0x10;
+        kept.push(chunk);
+      }
+      at = end;
+    }
+  } else {
+    kept.push(data.subarray(0, 2));
+    let at = 2;
+    for (;;) {
+      const start = at;
+      while (data[at] === 0xff) at++;
+      const marker = data[at++]!;
+      if (marker === 0xd9) { kept.push(data.subarray(start)); break; }
+      at += view.getUint16(at);
+      // A scan is followed by the picture itself, up to the next marker.
+      if (marker === 0xda) while (data[at] !== 0xff || data[at + 1] === 0 || (data[at + 1]! >= 0xd0 && data[at + 1]! <= 0xd7)) at++;
+      // Notes (APP1-APP15 and COM) go. APP14 says how the colours are written.
+      if (!((marker > 0xe0 && marker <= 0xef && marker !== 0xee) || marker === 0xfe)) kept.push(data.subarray(start, at));
+    }
+  }
+  const head = mime === 'image/webp' ? 12 : 0, out = new Uint8Array(head + kept.reduce((sum, part) => sum + part.length, 0));
+  let at = head;
+  for (const part of kept) { out.set(part, at); at += part.length; }
+  if (head) {
+    out.set(data.subarray(0, 12));
+    new DataView(out.buffer).setUint32(4, out.length - 8, true);
+  }
+  return out;
+}
+
 export function validatePhoto(value: unknown, options: PhotoOptions): ValidatedPhoto {
   if (typeof value !== 'string') return invalidPhoto();
   if (value.length > Math.ceil(options.maxBytes / 3) * 4 + 23) return tooLarge();
