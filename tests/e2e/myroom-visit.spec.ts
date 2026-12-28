@@ -230,6 +230,92 @@ test('a photo is seen, told about, and gone for whoever told; nothing of the roo
   await siwon.context().close(); await yeseo.context().close();
 });
 
+test('the copy of the app that opens without a connection keeps nothing of another player', async ({ page, browser }) => {
+  await enter(page, 'min', { room: { layout: furnished, dolls: null, frame: null } });
+  await page.goto('/#/myroom');
+  await expect(button(page, '꾸미기')).toBeVisible();
+  await button(page, '캐치마인드 액자 보기').press('Enter');
+  await button(page, '내 사진').tap();
+  await page.getByLabel('액자에 걸 사진').setInputFiles('tests/fixtures/' + photo.name);
+  await button(page, '방에서 보기').tap();
+  await button(page, '액자에 걸기').tap();
+  await said(page, '사진을 걸었어요.');
+  const id = (await savedRoom(page, base))!.room.frame!, room = '/#/myroom/visit/' + await roomOf(page, 'min');
+
+  const context = await browser.newContext({ ...phone, serviceWorkers: 'allow' }), first = await context.newPage();
+  await enter(first, 'siwon', { room: null });
+  await first.goto('/');
+  await first.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await first.goto(room);
+  await first.reload();
+  expect(await first.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  await expect(button(first, '걸어 둔 사진 보기')).toBeVisible();
+  const ask = (from: Page) => from.evaluate(async id => (await fetch('/api/myroom/photos/' + id, { headers: { 'X-Expected-User-Id': 'e2e-siwon' } })).status, id);
+  expect(await ask(first)).toBe(200);
+  await keepRoom(page, base, { frame: null });
+  await first.close();
+
+  const again = await context.newPage();
+  await again.goto(room);
+  await title(again, '민트의 방');
+  await expect(button(again, '걸어 둔 사진 보기')).toHaveCount(0);
+  expect(await again.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  expect(await ask(again)).toBe(404);
+  const kept = await again.evaluate(async () => (await Promise.all((await caches.keys()).map(async name =>
+    (await (await caches.open(name)).keys()).map(({ url }) => new URL(url).pathname)))).flat());
+  expect(kept.length).toBeGreaterThan(0);
+  expect(kept.filter(path => path.startsWith('/api'))).toEqual([]);
+  await context.close();
+});
+
+test('of two rooms opened one after the other only the later one is shown, and another account begins anew', async ({ page, browser }) => {
+  await enter(page, 'min', { room: { layout: furnished, dolls: { dolls: [1, null, 5, null, null, null], chosen: true }, frame: 'drawing-1' } });
+  const yeseo = await other(browser, 'yeseo', { room: { layout: { ...initial, size: 9 }, dolls: null, frame: null } });
+  const first = await roomOf(page, 'min'), second = await roomOf(yeseo, 'yeseo');
+  await yeseo.context().close();
+  const siwon = await other(browser, 'siwon');
+  let arrive = () => {};
+  const late = new Promise<void>(resolve => { arrive = resolve; });
+  await siwon.route('**/api/myroom/visits/' + first, async route => { const answer = await route.fetch(); await late; await route.fulfill({ response: answer }).catch(() => {}); });
+  await siwon.goto('/#/myroom/visit/' + first);
+  await expect(siwon.locator('main.myroom')).toHaveAttribute('data-phase', 'loading');
+  await siwon.evaluate(room => { location.hash = '#/myroom/visit/' + room; }, second);
+  await title(siwon, '구름의 방');
+  await expect(siwon.locator('[data-room-stage]')).toHaveAttribute('data-size', '9');
+  arrive();
+  await siwon.waitForTimeout(500);
+  await title(siwon, '구름의 방');
+  await expect(siwon.locator('[data-room-stage]')).toHaveAttribute('data-size', '9');
+  await expect(siwon.locator('[data-shelf-doll], .mr-picture')).toHaveCount(0);
+
+  // The board of another player says nothing about stocks. One's own does again at home.
+  const asked: string[] = [];
+  siwon.on('request', req => { const { pathname } = new URL(req.url()); if (pathname.startsWith('/api/stock')) asked.push(pathname); });
+  await expect(siwon.getByRole('button', { name: '주식 전광판 보기' })).toHaveCount(0);
+  const { x, y, width, height } = (await siwon.locator('img[data-piece=stocks]').boundingBox())!;
+  await siwon.touchscreen.tap(x + width / 2, y + height / 2);
+  await siwon.waitForTimeout(300);
+  await expect(siwon.getByRole('dialog')).toHaveCount(0);
+  expect(asked).toEqual([]);
+  await button(siwon, '내 방으로 돌아가기').tap();
+  await button(siwon, '주식 전광판 보기').press('Enter');
+  await expect(siwon.getByRole('dialog', { name: '주식 전광판' })).toBeVisible();
+  expect(asked.length).toBeGreaterThan(0);
+
+  // Somebody else signs in here in the meantime. The room is opened once more for them, and theirs is their own.
+  await siwon.goto('/#/myroom/visit/' + second);
+  await title(siwon, '구름의 방');
+  await enter(siwon, 'min', { room: null });
+  const again = siwon.waitForResponse(answer => answer.ok() && answer.url().endsWith('/api/myroom/visits/' + second) && answer.request().headers()['x-expected-user-id'] === 'e2e-min');
+  await siwon.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await again;
+  await button(siwon, '내 방으로 돌아가기').tap();
+  await title(siwon, '내 방');
+  await expect(siwon.locator('[data-room-stage]')).toHaveAttribute('data-size', '10');
+  await expect(siwon.locator('[data-shelf-doll="5"]')).toHaveCount(1);
+  await siwon.context().close();
+});
+
 test('everyone is told once that the others can see their room', async ({ page }) => {
   await enter(page, 'min', { told: false });
   await page.goto('/#/myroom');
@@ -242,4 +328,45 @@ test('everyone is told once that the others can see their room', async ({ page }
   await expect(button(page, '꾸미기')).toBeVisible();
   await page.waitForTimeout(300);
   await expect(told).toHaveCount(0);
+});
+
+test('a character made of parts looks the same to its owner, on another device, on the card and in the room', async ({ page, browser }) => {
+  const parts = { hair: 'braids', wear: 'dungaree', acc: 'glasses' } as const, mine: Layout = { ...initial, look: { ...initial.look, who: 'cat', parts } };
+  // Both pictures of whoever stands or is shown there: the clothes first, and over them the head.
+  const dressed = async (place: ReturnType<Page['locator']>, heading = 's') => {
+    const layers = place.locator('img:not(.mr-blink)');
+    await expect(layers).toHaveCount(2);
+    await expect(layers.first()).toHaveAttribute('src', new RegExp(`/wear-dungaree-${heading}(@2x)?\\.webp`));
+    await expect(layers.last()).toHaveAttribute('src', new RegExp(`/head-braids-glasses-${heading}(@2x)?\\.webp`));
+  };
+  // The character that the other games show is another matter.
+  const profile = async () => (await (await page.request.get('/api/auth/me')).json()).user;
+  await enter(page, 'min', { room: null });
+  const before = await profile();
+  await keepRoom(page, base, { layout: mine, dolls: null, frame: null });
+  await page.goto('/#/myroom');
+  await expect(button(page, '꾸미기')).toBeVisible();
+  await dressed(page.locator('[data-piece=girl]'));
+
+  const siwon = await other(browser, 'siwon');
+  await siwon.goto('/#/myroom/visits');
+  const card = siwon.getByRole('button', { name: /민트/ });
+  await dressed(card);
+  await card.tap();
+  await title(siwon, '민트의 방');
+  await dressed(siwon.locator('[data-piece=girl]'));
+
+  // Another device with a room of its own: both rooms on the cards, each with its own character.
+  const tablet = await (await browser.newContext(phone)).newPage();
+  await enter(tablet, 'min', { room: null });
+  await tablet.addInitScript(room => localStorage.setItem('yegoom:myroom:user:e2e-min', room), JSON.stringify({ ...initial, size: 9, look: { ...initial.look, who: 'frog' } }));
+  await tablet.goto('/#/myroom');
+  const cards = tablet.locator('.mr-rooms button');
+  await expect(cards).toHaveCount(2);
+  await dressed(cards.first().locator('[data-piece=girl]'));
+  await expect(cards.last().locator('[data-piece=girl] img:not(.mr-blink)')).toHaveAttribute('src', /\/frog-s/);
+  await cards.first().tap();
+  await button(tablet, '이 방 남기기').tap();
+  await dressed(tablet.locator('[data-piece=girl]'));
+  expect(await profile()).toEqual(before);
 });

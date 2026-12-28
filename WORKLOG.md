@@ -2,6 +2,22 @@
 
 이 저장소에서 일하는 모든 작업자(Claude, Codex, 사람)가 함께 쓰는 기록입니다. 번갈아 작업해도 빠지는 부분이 없도록, **무엇을 언제 바꿨는지**를 여기에 남깁니다. 규칙의 원본은 `CLAUDE.md`의 "작업 로그" 절입니다.
 
+## 2026-12-28 17:08 KST · Claude · claude/myroom-visit-style
+
+**바뀐 것** — [#123] 갈아입는 캐릭터, 새 가구 18개·벽지 6·바닥 6, 문서와 공지. 이것으로 #123의 구현이 끝났다.
+- **캐릭터**: 완성형 8종에 더해 머리 4·옷 4·액세서리 4(없음 포함)를 섞는다. 그림은 몸과 머리 두 층이고 `src/myroom/figure.ts` 한 곳에서 무엇을 겹칠지 정한다. 내 방·선택 카드·방문 화면·목록 얼굴이 모두 이것을 쓴다. 고른 조합의 그림만 받는다. ‘처음 모습으로’는 캐릭터만 되돌린다(`Dress.tsx`·`Person.tsx`).
+- **물건**: 체리 다방·한밤의 작업실·유리 온실 테마 6개씩(`shared/room-layout.ts`). 모두 가구함에서 시작한다. 체리 등받이 의자·남색 독서 소파·라탄 벤치에 앉을 수 있고, 카페 테이블과 원고 책상에는 소품이 올라간다. 가구함은 분류와 테마 두 줄로 거른다(`Cabinet.tsx`).
+- **그림**: `scripts/myroom-art/`로 렌더해 `public/myroom/`과 `src/myroom/sprites.ts`를 다시 내보냈다. 기존 그림은 그대로다. 담쟁이는 그림 가운데가 벽 자리가 되도록 `export.py`의 `MID`로 옮겼다.
+- **문서**: `docs/plan-myroom.md`(방 구경·내 사진 액자 절, 예전 공개 절차 삭제), `docs/myroom-sheet-draft.md`(시트에 더할 항목과 가격 제안, 검토용), CLAUDE.md 표, 그림 README. 공지 `2026-12-28-myroom-visit`.
+- **검사**: 0069를 #122 데이터가 든 DB에 적용하는 `myroom-migration.test.ts`, 층과 앉는 자리 그림이 다 있는지 보는 `myroom-figure.test.ts`, 화면 검사 `myroom-parts.spec.ts`, 방문자 앱의 오프라인 사본에 남의 사진이 남지 않는지와 늦게 온 이전 방·계정 전환을 보는 검사 두 개(`myroom-visit.spec.ts`), 실험실이 끝나는 날을 두 Worker로 재현하는 `myroom-launch.spec.ts`(`E2E_ROOM_RELEASED`는 테스트용 빌드에만 있는 스위치).
+- **작은 화면**: 320×568에서 꾸미기 판이 방 앞 모서리를 가리던 것을 판 높이와 간격으로 고쳤다(`myroom.css`·`window.css`). 새 물건처럼 네 방향으로 도는 것을 고르면 도움말이 그것을 알려 준다.
+- 스스로 로그인하던 `myroom-stocks.spec.ts`가 첫 방문 안내창에 가려 실패해, 다른 마이룸 검사와 같은 `signIn`을 쓰게 했다. `ci-part.mjs`에 `myroom-launch`의 시간을 적었다.
+- **0069 수정**(아직 어디에도 적용하지 않은 파일): 새 계정마다 트리거가 방 주소를 만드는데 그 줄이 계정 삭제를 막았다. `myroom_addresses.user_id`에 `ON DELETE CASCADE`를 붙이고 검사를 더했다. 전체 vitest의 `toilet-integration`이 찾아 주었다.
+
+**확인** — `tsc`, `npm run build`, vitest 마이룸 12개 파일과 launch-reset 258건 통과. 마이룸 e2e는 파일별로 나눠 모두 통과(launch·custom·parts·visit·owned·photo·myroom·walk·review·shelf·stocks·frame·saving·lab·account·sync-review·keep). 새 바탕 12종을 8~12칸에서, 테마 방 셋·판·앉은 자세를 다섯 화면 크기에서 눈으로 확인했다. 그림은 새 파일 1,040개뿐이고 기존 파일은 한 개도 바뀌지 않았다.
+
+**남은 일·주의** — 전체 vitest 재실행, 배포 전 확인(dry-run), 용량·진입 시간 비교, PR. **배포 전에 0069를 먼저 적용해야 한다.** 새 이름 41개와 가격 제안은 시트에 쓰지 않았다(`docs/myroom-sheet-draft.md` 검토 뒤 반영). 실제 휴대폰에서는 확인하지 못했다.
+
 ## 2026-12-28 14:58 KST · Claude · claude/myroom-visit-style
 
 **바뀐 것** — [#123] 내 사진 액자와 방 구경·초대 링크의 화면. 두 묶음이 `App.tsx`·`MyRoom.tsx`·스타일 파일에서 서로 얽혀 있어 한 커밋에 담았다.

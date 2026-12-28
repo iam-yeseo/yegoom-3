@@ -7,16 +7,17 @@ import { api, refusedByServer } from '../api';
 import { useCatchmind } from '../catchmind';
 import { Coin } from '../components/UI';
 import { ask, hang, isLatest, isNew, isOnDevice, isRehung, receive, send, take, unsent } from './account';
-import { everyPose, everyTurn, floorOf, inRoom, isLoaded, load, loadQuietly, shadow, spriteSrc, wallsOf, type Looks } from './art';
+import { everyTurn, floorOf, inRoom, isLoaded, load, loadQuietly, shadow, spriteSrc, wallsOf, type Looks } from './art';
 import { Cabinet, Thumbnail } from './Cabinet';
 import { Choice, candidate, Wall } from './Choice';
 import { DollDisplay, type CollectionSource } from './DollDisplay';
 import { bare, readDisplay, tidy, type Display } from './dolls';
-import { Dress, type Tab } from './Dress';
+import { Dress, isPerson, personTab, type Tab } from './Dress';
+import { everyPose } from './figure';
 import { Icon, type IconName } from './Icons';
 import { isTrouble, KeptNote, type Kept } from './Kept';
 import { distance, ids, loadRoom, misplaced, move, piece, position, putBack, readRoom, resize, restore, rotate, saveRoom, saveSteps, seats, stepsKey, storageKey, storePiece, type Id, type Layout } from './layout';
-import type { Look } from '../../shared/room-looks';
+import { plain, type Look } from '../../shared/room-looks';
 import { trapped } from './navigation';
 import { gather, needed, pictures } from './needs';
 import type { PhotoWork } from './PhotoFrame';
@@ -304,7 +305,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
   const names = needed(layout, looks), names0 = names.join();
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>(() => names.every(name => isLoaded(spriteSrc(name))) ? 'ready' : 'loading');
   const [attempt, setAttempt] = useState(0), [slow, setSlow] = useState(false), [, arrived] = useState(0);
-  const ready = phase === 'ready', { who } = layout.look;
+  const ready = phase === 'ready';
   useEffect(() => {
     if (phase !== 'loading') return;
     let live = true;
@@ -355,13 +356,14 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
     if (!alive.current) return;
     if (done) copied(); else setLink(next);
   }
-  // The directions she may walk in. While she is being chosen, only the one she stands in.
+  // The directions she may walk in and the seats she may take. While she is being chosen, only the one she stands in.
+  const poses = edit ? '' : everyPose(layout).join();
   useEffect(() => {
-    if (!ready || edit) return;
+    if (!ready || !poses) return;
     let live = true;
-    loadQuietly(everyPose(who), () => live).then(() => { if (live) arrived(n => n + 1); });
+    loadQuietly(poses.split(','), () => live).then(() => { if (live) arrived(n => n + 1); });
     return () => { live = false; };
-  }, [ready, who, edit]);
+  }, [ready, poses]);
   // What stands in the room, and then the sides it can be turned to.
   useEffect(() => {
     if (!ready) return;
@@ -572,7 +574,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
   // this picker closes. Trying smaller sizes must not strand items in the cabinet.
   const comparison = useRef<WeakMap<Layout, Layout> | null>(null);
   function want(wish: Wish | null) { wanting.current = wish; showWanted(wish); }
-  async function wear(change: Partial<Look>, size = wanting.current?.size) {
+  async function wear(change: Partial<Look>, size = wanting.current?.size, done?: string) {
     const preview = comparison.current;
     const wish: Wish = { look: { ...(wanting.current?.look ?? room.current.look), ...change }, size };
     want(wish);
@@ -584,6 +586,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
       const next = { ...resize(original, size ?? now.size), look: wish.look };
       commit(next);
       preview?.set(room.current, original);
+      if (done) say(done, 'done');
       if (now.size !== next.size) {
         const stored = ids.filter(id => !now[id].stored && next[id].stored).length;
         if (stored) say(`자리가 없는 물건 ${stored}개를 가구함에 넣었어요.`, 'info');
@@ -593,11 +596,11 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
     if (wanting.current === wish) want(null);
   }
   function openPanel(tab: Tab) {
-    comparison.current = lab && tab === 'paper' ? new WeakMap() : null;
+    comparison.current = lab && !isPerson(tab) ? new WeakMap() : null;
     select(null); hush(); setView(homeCamera); setPanel(tab);
   }
   function closePanel() {
-    const name = panel === 'who' ? 'who' : 'paper';
+    const name = panel && isPerson(panel) ? 'who' : 'paper';
     comparison.current = null;
     setPanel(null);
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-menu=${name}]`)?.focus({ preventScroll: true }));
@@ -754,6 +757,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
   const help = wrong ? { text: TIGHT, bad: true } : wanted ? { text: '고른 그림을 불러오고 있어요.' } : tip ?? { text: covered ? '앞을 가리는 것은 흐리게 보여요.'
     : loaded ? `위에 둔 물건 ${loaded}개도 함께 움직여요.`
     : view.scale > 1 ? '크게 보면 칸을 더 정확히 고를 수 있어요.'
+    : selected && piece(selected).turns === 4 ? '끌어서 옮겨요. 회전하면 네 방향으로 돌아가요.'
     : '끌어서 옮겨요. 민트색 칸이 놓일 자리예요.' };
   const coming = wanted && { text: '고른 그림을 불러오고 있어요.', bad: false };
   const hint = saving ? { text: '꾸민 방을 저장하는 중이에요.', bad: false } : coming ? coming : bad.length ? { text: `겹쳐 놓은 ${object(piece(bad[0]!).name)} 옮겨 주세요.`, bad: true }
@@ -804,6 +808,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
       <Dress tab={panel} look={wanted?.look ?? layout.look} tiles={wanted?.size ?? layout.size} levels={levels} level={level}
         shop={lab ? 'trial' : buying ? 'waiting' : asked ?? 'open'} pending={!!wanted}
         onTab={setPanel} onLook={change => void wear(change)}
+        onReset={() => void wear({ who: plain.who, parts: null }, undefined, '캐릭터만 처음 모습으로 돌렸어요.')}
         onTry={tiles => void wear({}, tiles)} onExpand={propose} onCheck={() => void check()} close={closePanel}/>
     </div>}
     {ready && !panel && <div className="mr-bottom">
@@ -814,7 +819,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
           <button type="button" aria-label="확대" disabled={view.scale >= 2.5} onClick={() => zoom(.25)}><Icon name="plus" size={18}/></button>
         </div>
         {edit ? <div className="mr-menu" role="group" aria-label="꾸밀 것 고르기">
-          {menu.map(({ tab, name, icon }) => <button type="button" key={name} data-menu={tab ?? 'cabinet'} disabled={saving} onClick={() => tab ? openPanel(tab) : setCabinet(true)}>
+          {menu.map(({ tab, name, icon }) => <button type="button" key={name} data-menu={tab ?? 'cabinet'} disabled={saving} onClick={() => tab ? openPanel(tab === 'who' ? personTab(layout.look) : tab) : setCabinet(true)}>
             <Icon name={icon} size={22}/>{name}</button>)}
         </div>
           : <WalkStick onMove={walk.steer}/>}
@@ -832,7 +837,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
       </div> : <div className="mr-sheet">
         {selected ? <>
           <div className="mr-picked">
-            <Thumbnail id={selected} who={who}/>
+            <Thumbnail id={selected} person={layout.look}/>
             <div><strong>{piece(selected).name}</strong><p data-bad={!!help.bad} role={help.bad ? 'status' : undefined}>{help.text}</p></div>
           </div>
           <div className="mr-do">

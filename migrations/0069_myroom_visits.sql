@@ -8,10 +8,11 @@ ALTER TABLE myroom_rooms ADD COLUMN format INTEGER NOT NULL DEFAULT 1;
 
 -- The address in an invitation. It cannot be guessed and says nothing about whose room it is. Everyone has
 -- one, also without a kept room, so looking at a room never writes anything. A room of the trial has an
--- address of its own, which stops working once the game is released.
+-- address of its own, which stops working once the game is released. An address nobody asked for must not
+-- keep an account from being deleted, so it goes with it.
 CREATE TABLE myroom_addresses (
   room_id TEXT PRIMARY KEY CHECK (length(room_id) = 32),
-  user_id TEXT NOT NULL REFERENCES users(id),
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   lab INTEGER NOT NULL CHECK (lab IN (0, 1)),
   UNIQUE (user_id, lab)
 ) WITHOUT ROWID;

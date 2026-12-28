@@ -30,10 +30,12 @@ _p=open(HERE+'/parts.py').read(); HAIR,WEAR,ACC=[re.findall(rf'^def {k}_(\w+)\('
 # 그림 이름은 조합 문자열이 아니라 부품마다의 ID로 짓고, 방에는 {hair, wear, acc}로 저장한다(shared/myroom.ts의 이름 규칙: 소문자와 숫자).
 # 완성형 8종도 새 의자에 앉은 모습만은 두 층이다(head-mint, wear-mint). 층의 이름 → 작업에 적는 이름
 HEADS={f'head-{h}-{a}':f'head+{h}+{a}' for h in HAIR for a in ACC}|{f'head-{w}':f'head+{w}' for w in CAST}; BODIES={f'wear-{w}':f'wear+{w}' for w in [*WEAR,*CAST]}
+PARTS=[(k,n) for k,ns in (('hair',HAIR),('wear',WEAR),('acc',ACC)) for n in ns if n!='none']      # 고르는 칸의 견본
 LONG=('cat',)                                                # 긴 머리가 등받이 뒤로 넘어가 머리 위에도 의자 조각이 필요한 캐릭터
 _bad=[n for n in [*HAIR,*WEAR,*ACC,*CAST,*(k for S in SETS for v in S.values() for k in v)] if not re.fullmatch('[a-z][a-z0-9]{0,23}',n)]; assert not _bad,f'방에 저장할 수 없는 이름: {_bad}'
 DIRS='s se sw n nw ne w e'.split(); GREET='sit sitwave sitwave2'.split()
 SOFA=[(t,s) for t in range(4) for s in (0,1)]; HOLD=[('sofa',t,s) for t,s in SOFA]+[('stool',0,0)]            # 완성형 8종만: 의자에 가려진 채로 그린 자리
+PUD=[('pudding',t,s) for t,s in SOFA]                          # 앉은 그림은 딸기우유 소파의 것을 쓰고, 갈아입는 캐릭터 앞에 얹는 조각만 제 색으로
 SEATS=[(n,t,s) for n in ('navysofa','rattanbench') for t,s in SOFA]+[('cherrychair',t,0) for t in range(4)]   # 새 의자
 WALK=[(p,d) for d in DIRS for p in 'stand walk1 walk2 pass pass2'.split()]+[('wave','s'),('wave2','s')]+[('rise',d) for d in 's se sw nw ne'.split()]
 WINK='s se sw w e'.split()                                   # 눈이 보이는 쪽
@@ -56,8 +58,9 @@ def things(S,fw):
 def jobs(new=False):
     """새것: 물건과 바탕, 새 의자에 앉을 때 쓰는 그림, 갈아입는 부품. 옛것까지: 완성형 8종의 나머지와 빈 진열장."""
     line=lambda w,who: ' '.join(f'{w}/{g}' for g in people(who)); L=[] if new else [line(w,w) for w in CAST]
-    L+=[line(w,who) for who,w in {**HEADS,**BODIES}.items()]; over=[f'over:{n}:{t}:{s}' for n,t,s in HOLD+SEATS]
+    L+=[line(w,who) for who,w in {**HEADS,**BODIES}.items()]; over=[f'over:{n}:{t}:{s}' for n,t,s in HOLD+PUD+SEATS]
     L+=[' '.join(over[i::3]) for i in range(3)]+[' '.join(f'over:{n}:{t}:{s}:{w}' for n,t,s in SEATS) for w in LONG]+[' '.join(f's:{n}:{t}:{s}:sit' for n,t,s in SEATS)]
+    L+=[' '.join(f'part:{k}:{n}' for k,n in PARTS)]
     if not new: L+=things(OLD,FW)+[f'f:shelf_empty:{t} d:{t}' for t in (0,1)]      # 빈 진열장은 앞이 보이는 두 방향만. d는 인형 자리를 읽는다
     return L+things(NEW,FW2)
 if __name__=='__main__': print('\n'.join(jobs('new' in sys.argv[1:])))

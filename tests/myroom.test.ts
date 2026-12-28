@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { ROOM_RULES } from '../shared/balance';
 import { art, boxOf, inRoom, shadow, type SpriteName } from '../src/myroom/art';
-import { characters, floorings, wallpapers } from '../shared/room-looks';
-import { people } from '../src/myroom/sprites';
+import { accs, characters, floorings, hairs, wallpapers, wears as clothes } from '../shared/room-looks';
+import { heads, people, seatFronts, wears } from '../src/myroom/sprites';
 import { trapped } from '../src/myroom/navigation';
 import {
   footprint, ids, initial, loadRoom, misplaced, move, piece, point, position, putBack,
@@ -71,6 +71,35 @@ describe('my room layout', () => {
       }
     }
     for (const name of ['s', 'sofa00', 'stool00'] as const) expect(people.girl[name].poses).toEqual(expect.arrayContaining(['wave', 'wave2', 'blink']));
+  });
+
+  it('has a head for every hair with every accessory and a body for all clothes, in the same poses', () => {
+    const size = (name: string) => {
+      const bytes = readFileSync(`public/myroom/${name}.webp`);
+      return [bytes.readUIntLE(24, 3) + 1, bytes.readUIntLE(27, 3) + 1];
+    };
+    const own = Object.keys(hairs).flatMap(hair => Object.keys(accs).map(acc => `${hair}-${acc}`)), ready = Object.keys(characters);
+    expect(new Set(Object.keys(heads))).toEqual(new Set([...own, ...ready]));
+    expect(new Set(Object.keys(wears))).toEqual(new Set([...Object.keys(clothes), ...ready]));
+    type Sheets = Record<string, { box: readonly number[]; poses: readonly string[] }>;
+    const first: Sheets = heads['bob-none'];
+    for (const [prefix, group] of [['head', heads], ['wear', wears]] as const) for (const [name, all] of Object.entries(group)) {
+      const sheets: Sheets = all;
+      // A ready-made character is taken apart only for the new seats, and stands as one picture.
+      expect(Object.keys(sheets), name).toEqual(Object.keys(first).filter(sheet => own.includes(name) || name in clothes || /^sit\d$/.test(sheet)));
+      for (const [sheet, { box, poses }] of Object.entries(sheets)) {
+        // The head and the clothes are never a different step apart. Only the head has eyes to close.
+        expect(poses, `${prefix}-${name}-${sheet}`).toEqual(first[sheet]!.poses.filter(pose => prefix === 'head' || pose !== 'blink'));
+        expect(size(`${prefix}-${name}-${sheet}`), `${prefix}-${name}-${sheet}`).toEqual([box[2]! * poses.length, box[3]]);
+        expect(size(`${prefix}-${name}-${sheet}@2x`)).toEqual([2 * box[2]! * poses.length, 2 * box[3]!]);
+      }
+    }
+    for (const [name, { box, hip }] of Object.entries(seatFronts)) {
+      expect(hip.every(Number.isFinite), name).toBe(true);
+      if (box[2]) expect(size(name), name).toEqual([box[2], box[3]]);
+    }
+    for (const [kind, list] of [['hair', hairs], ['wear', clothes], ['acc', accs]] as const)
+      for (const id in list) if (id !== 'none') { expect(size(`part-${kind}-${id}`), id).toEqual([96, 96]); expect(size(`part-${kind}-${id}@2x`), id).toEqual([192, 192]); }
   });
 
   it('stands every piece on its own tile whichever way it is turned', () => {

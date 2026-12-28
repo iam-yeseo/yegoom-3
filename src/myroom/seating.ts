@@ -1,4 +1,4 @@
-import { footprint, ids, isRound, piece, point, tile, type Layout, type Point, type SeatId } from './layout';
+import { footprint, ids, isRound, isSingle, piece, point, tile, type Layout, type Point, type SeatId } from './layout';
 import { walkPath } from './navigation';
 
 export type Seat = {
@@ -13,9 +13,10 @@ export type Seat = {
 const radius = footprint('girl', 0).u / 2;
 
 // Slot 0 follows the gingham end, slot 1 the flower end. A round stool
-// has one seat, but the girl can face any accessible edge of it.
+// has one seat, but the girl can face any accessible edge of it. A chair
+// with a back has one as well, and is only sat on from its front.
 function seats(layout: Layout, id: SeatId): Seat[] {
-  const pose = layout[id], round = isRound(id);
+  const pose = layout[id], round = isRound(id), single = isSingle(id);
   if (pose.stored || layout.girl.stored) return [];
   const center = tile(pose), front = footprint(id, 0).u / 2 + radius + .01;
   function seat(turn: number, slot: number): Seat {
@@ -24,7 +25,7 @@ function seats(layout: Layout, id: SeatId): Seat[] {
       const p = point(center.u + u, center.v + v);
       return { x: p.x, y: p.y - height };
     }
-    const side = round ? 0 : slot === 0 ? .47 : -.47;
+    const side = single ? 0 : slot === 0 ? .47 : -.47;
     return {
       id, slot, back: turn >= 2, flip: turn === 1 || turn === 2,
       hip: round ? { x: pose.x, y: pose.y - 74 } : local(.17, side, 65),
@@ -32,7 +33,7 @@ function seats(layout: Layout, id: SeatId): Seat[] {
     };
   }
   const turn = pose.turn;
-  if (!round) return [seat(turn, 0), seat(turn, 1)];
+  if (!round) return single ? [seat(turn, 0)] : [seat(turn, 0), seat(turn, 1)];
   return [turn, 1 - turn, turn + 2, 3 - turn].map(t => seat(t, 0));
 }
 

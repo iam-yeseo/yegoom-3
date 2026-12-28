@@ -45,10 +45,10 @@ def person(p,fc,at,**k):        # WHO가 층이면 그 층만 보이게 한다. 
             elif '-h-' in o.name: o.hide_render=True        # 머리카락이 어깨에 닿은 자리가 검게 남지 않게 얼굴만 그늘을 드리운다
             else: o.visible_camera=False
     return g,on
-def seat(sd,t,sl):              # 앉을 물건, 앉는 자리, 보는 쪽, 고개. 긴 의자 셋은 앉는 높이와 자리가 같다
-    c=W(*C)
-    if sd in('sofa','navysofa','rattanbench'): q=Matrix.Rotation(math.radians(-90*t),3,'Z')@Vector((.49 if sl==0 else -.49,.10,.28)); return (rm.sofa if sd=='sofa' else MADE(sd))(c,-90*t),c+q,180-90*t,[-32,32,0,0][t]
-    if sd=='cherrychair': return MADE(sd)(c,-90*t),Vector((c.x,c.y,.30)),180-90*t,[-32,32,0,0][t]
+def seat(sd,t,sl):              # 앉을 물건, 앉는 자리, 보는 쪽, 고개. 긴 의자 넷은 앉는 높이와 자리가 같다
+    c=W(*C); make=rm.sofa if sd=='sofa' else (lambda at,r: rm.sofa(at,r,'pudding')) if sd=='pudding' else MADE(sd)
+    if sd in('sofa','pudding','navysofa','rattanbench'): q=Matrix.Rotation(math.radians(-90*t),3,'Z')@Vector((.49 if sl==0 else -.49,.10,.28)); return make(c,-90*t),c+q,180-90*t,[-32,32,0,0][t]
+    if sd=='cherrychair': return make(c,-90*t),Vector((c.x,c.y,.30)),180-90*t,[-32,32,0,0][t]
     return rm.stool(c),Vector((c.x,c.y,.30)),135,0
 def hip(at): c=W(*C); a,b=art(at.y,at.x,at.z),art(c.y,c.x,c.z); return [round(a[0]-b[0],1),round(a[1]-b[1],1)]
 BODIES=[*CAST8,*(f'bob+{w}+none' for w in parts.WEAR)]          # 의자 조각을 도려낼 때 세우는 몸 전부
@@ -131,6 +131,14 @@ for job in J:
         f=bounce(); shot(n,reg,SC,art0(),20); bpy.data.objects.remove(f)
         Image.fromarray(piece(np.asarray(Image.open(O2+n+'.png').convert('RGBA')),who_)).save(O2+n+'.png')
         j=json.load(open(O2+n+'.json')); j['hip']=hip(at); json.dump(j,open(O2+n+'.json','w'))
+    elif k=='part':             # part:hair|wear|acc:id   고르는 칸에 쓰는 견본. 그 부품만 정면으로
+        kind,n=a[0],a[1]; full={'hair':f'{n}+sailor+none','wear':f'bob+{n}+none','acc':f'bob+sailor+{n}'}[kind]; g=girl('stand',135,W(*C),res=.018,who=full); keep=[]
+        for o in tree(g):
+            m=o.name.split('girl-stand-')[1].split('.')[0]; hd=m.startswith('h-') or m in('face','eyes','hl','brow','mouth','tongue')
+            if {'hair':hd,'wear':m.startswith('w-') or m in('sleeve','pants','shoes','socks'),'acc':m in('h-pin','h-pinhl','h-pinstem','h-glass','h-band','h-sprout')}[kind]: keep.append(o)
+            else: o.hide_render=True
+        if kind!='wear': g.rotation_euler=(0,0,math.radians(135)); bpy.context.view_layer.update()
+        f=bounce(); shot(f'part-{kind}-{n}',bounds(keep,6),3.0 if kind=='acc' else SC,art0(),20); bpy.data.objects.remove(f)
     elif k=='shell':            # shell:floor|walls:kind:n   바닥과 벽은 따로 그린다
         part,kind,n=a[0],a[1],int(a[2]); g=shell(n,**{'floor':kind} if part=='floor' else {'paper':kind},part=part)
         if part=='walls':       # 바닥에서 올라오는 빛

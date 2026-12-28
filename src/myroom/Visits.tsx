@@ -54,7 +54,7 @@ export default function Visits({ userId, onVisit, onHome, onAccountChanged }: {
         <p className="mr-count">구경할 수 있는 방 {rooms.length}곳 · 최근에 바꾼 순서</p>
         <ul className="mr-cards">{rooms.map(room => <li key={room.roomId}>
           <button type="button" className="mr-visit" onClick={() => { leaveList(userId, rooms, list.current!.scrollTop); onVisit(room.roomId); }}>
-            <Portrait who={readLook(room.look).who} close className="mr-face"/>
+            <Portrait person={readLook(room.look)} close className="mr-face"/>
             <span><strong>{room.name}</strong><small>{room.savedAt ? `${room.size}×${room.size}칸 · ${formatDaysAgo(room.savedAt)} 바꿨어요` : `${SMALLEST}×${SMALLEST}칸 · 아직 꾸미지 않았어요`}</small></span>
             <Icon name="next" size={20}/>
           </button>

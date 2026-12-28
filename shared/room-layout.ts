@@ -81,6 +81,29 @@ export const catalogue = {
   clock: wall('우체통 벽시계', 110, 200),
   mirror: wall('구름 거울', 138, 215),
   garland: wall('별 가랜드', 256, 248),
+  // 체리 다방
+  cherrychair: { name: '체리 등받이 의자', kind: 'furniture', width: 134, height: 218, base: 28, size: [1, 1], turns: 4 },
+  cafetable: { name: '크림 카페 테이블', kind: 'furniture', width: 140, height: 140, base: 26, size: [1.44, 1.44],
+    turns: 4, top: { elevation: 75, slots: [[-.32, 0], [.32, 0]] } },
+  showcase: { name: '쇼케이스', kind: 'furniture', width: 216, height: 258, base: 55, size: [1.06, 2.08], turns: 4 },
+  cherrytart: { ...prop('체리 타르트', 75, 60), base: 20 },
+  tulip: { name: '튤립 스탠드', kind: 'furniture', width: 88, height: 213, base: 19, size: [.74, .74] },
+  menuboard: wall('메뉴판', 102, 200),
+  // 한밤의 작업실
+  navysofa: { name: '남색 독서 소파', kind: 'furniture', width: 266, height: 274, base: 64, size: [1.36, 2.5], turns: 4 },
+  writingdesk: { name: '원고 책상', kind: 'furniture', width: 268, height: 270, base: 59, size: [2.5, 1.2],
+    turns: 4, top: { elevation: 117, slots: [[-.85, .12], [.1, .12], [.92, .05]] } },
+  starmap: wall('별 지도', 154, 200),
+  moonlamp: { name: '초승달 조명', kind: 'furniture', width: 104, height: 206, base: 18, size: [.72, .72] },
+  inkbottle: { ...prop('잉크병', 65, 86), base: 10 },
+  moonrug: { name: '달무리 러그', kind: 'rug', width: 268, height: 158, base: 77, size: [2.52, 2.52] },
+  // 유리 온실
+  rattanbench: { name: '라탄 벤치', kind: 'furniture', width: 258, height: 228, base: 62, size: [1.24, 2.42], turns: 4 },
+  plantstand: { name: '화분 받침대', kind: 'furniture', width: 210, height: 254, base: 57, size: [1.16, 2], turns: 4 },
+  lemontree: { name: '미니 레몬나무', kind: 'furniture', width: 134, height: 189, base: 13, size: [.96, .96] },
+  mister: { ...prop('분무기', 32, 54), base: 8 },
+  ivy: wall('담쟁이 벽걸이', 112, 190),
+  leafrug: { name: '잎사귀 러그', kind: 'rug', width: 260, height: 145, base: 74, size: [2.8, 2.1], turns: 4 },
 } satisfies Record<string, Piece>;
 
 export type Id = keyof typeof catalogue;
@@ -89,9 +112,12 @@ export const piece = (id: Id): Piece => catalogue[id];
 export const turns = (id: Id) => piece(id).turns ?? 2;
 export const rugs = ids.filter(id => piece(id).kind === 'rug');
 /** What can be sat on. A bench has two places next to each other, a round seat one. */
-export const seats = ['sofa', 'pudding', 'stool', 'marsh'] as const;
+export const seats = ['sofa', 'pudding', 'stool', 'marsh', 'cherrychair', 'navysofa', 'rattanbench'] as const;
 export type SeatId = typeof seats[number];
+/** Without a back it can be sat on from every side. */
 export const isRound = (id: SeatId) => id === 'stool' || id === 'marsh';
+/** Room for one. */
+export const isSingle = (id: SeatId) => isRound(id) || id === 'cherrychair';
 export interface Pose extends Point {
   turn: number;
   /** The avatar keeps a walkable floor position even while seated. */
@@ -122,6 +148,9 @@ export const initial: Layout = {
   books2: kept(.48, 5.1), macaron: kept(4.5, 6), lamp: kept(6.9, 6.9), cloudpot: kept(7, 5.6), marsh: kept(5.9, 5.9),
   butter: kept(4.6, 5.4), daisy: kept(4.6, 5.4), jam: kept(4.5, 6), fishbowl: kept(4.5, 6), radio: kept(4.5, 6),
   clock: kept(3.4, 0, 260), mirror: kept(4.6, 0, 270), garland: kept(2.4, 0, 340),
+  cherrychair: kept(5.8, 4.4), cafetable: kept(5.6, 5.8), showcase: kept(.56, 4.4), cherrytart: kept(5.6, 5.8), tulip: kept(6.9, 6.9), menuboard: kept(5.2, 0, 260),
+  navysofa: kept(.71, 5.4), writingdesk: kept(4.4, .63), starmap: kept(3.2, 0, 280), moonlamp: kept(7, 5.6), inkbottle: kept(4.4, .63), moonrug: kept(4.6, 5.4),
+  rattanbench: kept(.65, 5.4), plantstand: kept(.61, 4.6), lemontree: kept(7, 6.9), mister: kept(4.4, .63), ivy: kept(6.2, 0, 300), leafrug: kept(4.6, 5.4),
   look: plain, size: SMALLEST,
 };
 

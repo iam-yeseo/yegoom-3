@@ -1,34 +1,48 @@
 import { useEffect, useRef } from 'react';
 import type { RoomLevel } from '../../shared/balance';
-import { sheetOf, boxOf, spriteSrc, type SpriteName, type Who } from './art';
+import { boxOf, spriteSrc, type SpriteName } from './art';
+import { standing, type Person } from './figure';
 import { Icon } from './Icons';
-import { characters, floorings, wallpapers, type Look } from '../../shared/room-looks';
+import { accs, characters, firstParts, floorings, hairs, wallpapers, wears, type Look, type Parts } from '../../shared/room-looks';
 
 /** The panel under the room while decorating: whom to be, or what the room is made of. */
-export type Tab = 'who' | 'paper' | 'floor' | 'size';
-const tabs = { paper: '벽지', floor: '바닥', size: '크기' };
+const people = { who: '완성형', hair: '머리', wear: '옷', acc: '액세서리' };
+const rooms = { paper: '벽지', floor: '바닥', size: '크기' };
+export type Tab = keyof typeof people | keyof typeof rooms;
+export const isPerson = (tab: Tab): tab is keyof typeof people => tab in people;
+/** Where the panel opens: at what the character is made of now. */
+export const personTab = ({ parts }: Look): Tab => parts ? 'hair' : 'who';
+const parts = { hair: hairs, wear: wears, acc: accs };
+/** What somebody looks like, in words. */
+const wearing = ({ who, parts: own }: Person) => own ? [hairs[own.hair], wears[own.wear], ...own.acc === 'none' ? [] : [accs[own.acc]]].join(' · ') : characters[who];
 const keys = <T extends object>(from: T) => Object.keys(from) as (keyof T)[];
 const gold = (n: number) => n.toLocaleString('ko-KR') + '골드';
 
-/** A square cut out of a larger picture, given in the 1254px measure of the artwork. */
-function Cut({ src, box: [left, top, width, height], from: [x, y, size], className }: {
-  src: string; box: readonly [number, number, number, number]; from: [number, number, number]; className: string;
+/** A square cut out of larger pictures on top of each other, in the 1254px measure of the artwork. */
+function Cut({ pictures, from: [x, y, size], className }: {
+  pictures: { src: string; box: readonly [number, number, number, number] }[]; from: [number, number, number]; className: string;
 }) {
   const share = (n: number) => 100 * n / size + '%';
   return <span className={`mr-cut ${className}`} aria-hidden="true">
-    <img src={src} alt="" draggable={false} style={{ left: share(left - x), top: share(top - y), width: share(width), height: share(height) }}/>
+    {pictures.map(({ src, box: [left, top, width, height] }, i) =>
+      <img key={i} src={src} alt="" draggable={false} style={{ left: share(left - x), top: share(top - y), width: share(width), height: share(height) }}/>)}
   </span>;
 }
-/** The first cell of the strip with every pose from the front. */
-export function Portrait({ who, close = false, className = '' }: { who: Who; close?: boolean; className?: string }) {
-  const { box: [left, top, width, height], poses } = sheetOf(who, 's');
-  return <Cut className={className} src={spriteSrc(who + '-s')} box={[left, top, width * poses.length, height]} from={close ? [-108, -288, 216] : [-118, -302, 236]}/>;
+/** The first cell of the strips with every pose from the front. */
+export function Portrait({ person, close = false, className = '' }: { person: Person; close?: boolean; className?: string }) {
+  return <Cut className={className} from={close ? [-108, -288, 216] : [-118, -302, 236]} pictures={standing(person, 's').map(({ name, poses, box: [left, top, width, height] }) =>
+    ({ src: spriteSrc(name), box: [left, top, width * poses!.length, height] }))}/>;
 }
 function Swatch({ name, from }: { name: SpriteName; from: [number, number, number] }) {
-  return <Cut className="mr-swatch" src={spriteSrc(name)} box={boxOf(name)} from={from}/>;
+  return <Cut className="mr-swatch" pictures={[{ src: spriteSrc(name), box: boxOf(name) }]} from={from}/>;
+}
+/** One part of a character by itself. */
+function Part({ kind, id }: { kind: keyof Parts; id: string }) {
+  return <span className="mr-face mr-part" aria-hidden="true">{id === 'none' ? <svg viewBox="0 0 28 28" width="28" height="28"><path d="M14 1.5a12.5 12.5 0 1 1 0 25a12.5 12.5 0 0 1 0-25M5.2 5.2l17.6 17.6"/></svg>
+    : <img src={spriteSrc(`part-${kind}-${id}`)} width="64" height="64" alt="" draggable={false}/>}</span>;
 }
 
-export function Dress({ tab, look, tiles, levels, level, shop, pending, onTab, onLook, onTry, onExpand, onCheck, close }: {
+export function Dress({ tab, look, tiles, levels, level, shop, pending, onTab, onLook, onReset, onTry, onExpand, onCheck, close }: {
   tab: Tab;
   look: Look;
   /** How large the room is now. */
@@ -41,6 +55,8 @@ export function Dress({ tab, look, tiles, levels, level, shop, pending, onTab, o
   pending: boolean;
   onTab: (tab: Tab) => void;
   onLook: (change: Partial<Look>) => void;
+  /** The character is again the one that everybody begins as. */
+  onReset: () => void;
   onTry: (tiles: number) => void;
   onExpand: () => void;
   /** Asks the server once more how large the room is. */
@@ -52,17 +68,27 @@ export function Dress({ tab, look, tiles, levels, level, shop, pending, onTab, o
   // The one already chosen may lie outside a row that scrolls.
   useEffect(() => { panel.current!.querySelector('.mr-choices [aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [tab]);
   const next = levels[level], price = next?.gold ?? null, trying = shop === 'trial', shut = price === null;
-  return <section ref={panel} className="mr-sheet mr-dress" aria-label={tab === 'who' ? '캐릭터 고르기' : '방 꾸미기'}>
+  const person = isPerson(tab), tabs = person ? people : rooms;
+  return <section ref={panel} className="mr-sheet mr-dress" aria-label={person ? '캐릭터 고르기' : '방 꾸미기'}>
     <header>
-      {tab === 'who' ? <h2>캐릭터</h2> : <div className="mr-tabs">
-        {keys(tabs).map(key => <button type="button" key={key} aria-pressed={tab === key} onClick={() => onTab(key)}>{tabs[key]}</button>)}
-      </div>}
+      <div className="mr-tabs">
+        {(Object.keys(tabs) as Tab[]).map(key => <button type="button" key={key} aria-pressed={tab === key} onClick={() => onTab(key)}>{(tabs as Record<Tab, string>)[key]}</button>)}
+      </div>
       <button type="button" className="mr-close" aria-label="고르기 닫기" onClick={close}><Icon name="close" size={20}/></button>
     </header>
     {tab === 'who' && <ul className="mr-choices mr-cast">
-      {keys(characters).map(who => <li key={who}><button type="button" data-who={who} aria-pressed={look.who === who} onClick={() => onLook({ who })}>
-        <Portrait who={who} className="mr-face"/><span>{characters[who]}</span></button></li>)}
+      {keys(characters).map(who => <li key={who}><button type="button" data-who={who} aria-pressed={!look.parts && look.who === who} onClick={() => onLook({ who, parts: null })}>
+        <Portrait person={{ who, parts: null }} className="mr-face"/><span>{characters[who]}</span></button></li>)}
     </ul>}
+    {(tab === 'hair' || tab === 'wear' || tab === 'acc') && <ul className="mr-choices mr-cast">
+      {Object.entries(parts[tab]).map(([id, name]) => <li key={id}><button type="button" data-part={id} aria-pressed={look.parts?.[tab] === id}
+        onClick={() => onLook({ parts: { ...look.parts ?? firstParts, [tab]: id } })}>
+        <Part kind={tab} id={id}/><span>{name}</span></button></li>)}
+    </ul>}
+    {person && <div className="mr-now">
+      <span>{wearing(look)}</span>
+      <button type="button" onClick={onReset}>처음 모습으로</button>
+    </div>}
     {tab === 'paper' && <ul className="mr-choices mr-stuff">
       {keys(wallpapers).map(paper => <li key={paper}><button type="button" data-paper={paper} aria-pressed={look.paper === paper} onClick={() => onLook({ paper })}>
         <Swatch name={`walls-${paper}-8`} from={[668, 252, 342]}/><span>{wallpapers[paper]}</span></button></li>)}

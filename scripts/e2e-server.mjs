@@ -48,7 +48,14 @@ const artifact = await build({
   // time is covered with a moving clock in tests/escape.test.ts instead.
   plugins: [{ name: 'frozen-escape-pace', setup(bundle) {
     bundle.onLoad({ filter: /[\\/]worker[\\/]escape-pace\.ts$/ }, () => ({ contents: 'export const shortestClear = () => 0;' }));
-  } }],
+  } }, ...(process.env.E2E_ROOM_RELEASED === '1' ? [{ name: 'released-room', setup(bundle) {
+    // 마이룸 as it will be once its trial is over: the one switch that the release turns, in this artifact only.
+    bundle.onLoad({ filter: /[\\/]shared[\\/]balance\.ts$/ }, ({ path }) => {
+      const source = readFileSync(path, 'utf8'), trial = /(ROOM_RULES[^=]*= \{\s*lab: )true/;
+      if (!trial.test(source)) throw new Error('ROOM_RULES.lab was not found');
+      return { contents: source.replace(trial, '$1false'), loader: 'ts' };
+    });
+  } }] : [])],
   banner: { js: `class TestDate extends Date { constructor(...args) { super(...(args.length ? args : [${timestamp}])); } static now() { return ${timestamp}; } }` },
 });
 // The Worker checks achievements after it has answered (context.waitUntil).

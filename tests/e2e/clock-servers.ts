@@ -22,7 +22,9 @@ async function waitFor(origin: string, child: ChildProcess) {
   throw new Error(`E2E server ${origin} did not start`);
 }
 
-export async function startClockServers(name: string, firstPort: number, instants: readonly string[], profile?: string): Promise<ClockServers> {
+export async function startClockServers(name: string, firstPort: number, instants: readonly string[], profile?: string,
+  /** What only one of the servers is told, by its place in `instants`. */
+  extra: Record<number, Record<string, string>> = {}): Promise<ClockServers> {
   const persist = `.test-build/e2e-shared-${name}-${process.pid}`;
   const children: ChildProcess[] = [];
   // A hook that is cut short (a failure elsewhere, a timeout) never gets to
@@ -45,7 +47,7 @@ export async function startClockServers(name: string, firstPort: number, instant
     const log = createWriteStream(`/tmp/yegoom-${name}-${port}-${process.pid}.log`);
     const child = spawn(process.execPath, ['scripts/e2e-server.mjs'], {
       detached: true, stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, E2E_PORT: String(port), E2E_NOW: instants[index]!, E2E_PERSIST_DIR: persist, ...(index ? { E2E_ATTACH: '1' } : {}), ...(profile ? { E2E_PROFILE: profile } : {}) },
+      env: { ...process.env, E2E_PORT: String(port), E2E_NOW: instants[index]!, E2E_PERSIST_DIR: persist, ...(index ? { E2E_ATTACH: '1' } : {}), ...(profile ? { E2E_PROFILE: profile } : {}), ...extra[index] },
     });
     child.stdout!.pipe(log, { end: false });
     child.stderr!.pipe(log, { end: false });

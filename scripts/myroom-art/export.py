@@ -10,7 +10,8 @@ HERE=os.path.dirname(os.path.abspath(__file__)); RAW=os.path.join(os.environ.get
 WORK=tempfile.mkdtemp(prefix='myroom-export-')
 Q=dict(quality=84,method=6,alpha_quality=90); meta={}; sizes={}
 box=lambda v: '['+', '.join(f'{x:g}' for x in v)+']'
-def load(n): return Image.open(RAW+n+'.png').convert('RGBA'), json.load(open(RAW+n+'.json'))
+MID=dict(ivy=-51)                   # 벽 장식의 자리는 그림 가운데다. 화분에서 아래로만 늘어지는 담쟁이는 그만큼 올려 맞춘다(그림자도 함께)
+def load(n): im,j=Image.open(RAW+n+'.png').convert('RGBA'),json.load(open(RAW+n+'.json')); j['at'][1]+=MID.get(n.split('-')[0],0); return im,j
 def save(im,f): p=os.path.join(WORK,f); im.save(p,'WEBP',**Q); sizes[f]=os.path.getsize(p)
 def tight(ims,pad=3,th=8):
     a=np.max([np.asarray(i)[...,3] for i in ims],axis=0); ys,xs=np.where(a>th); h,w=a.shape
@@ -26,6 +27,9 @@ def both(im,name): im=bleed(im); save(im,name+'@2x.webp'); save(half(im),name+'.
 def body(src,name=None):
     im,j=load(src); s=j['scale']; assert s==2; x0,y0,x1,y1=tight([im]); both(im.crop((x0,y0,x1,y1)),name or src)
     meta[name or src]=box([round(j['at'][0]+x0/s,1),round(j['at'][1]+y0/s,1),(x1-x0)/s,(y1-y0)/s])
+def chip(src,fill):                 # 고르는 칸의 견본: 64px 네모 안에 맞춘다
+    im,_=load(src); im=im.crop(tight([im],0)); k=192*fill/max(im.size); im=bleed(im); w,h=round(im.width*k),round(im.height*k)
+    im=im.convert('RGBa').resize((w,h),Image.LANCZOS).convert('RGBA'); o=Image.new('RGBA',(192,192)); o.paste(im,((192-w)//2,(192-h)//2)); both(o,src); meta[src]=box([0,0,64,64])
 def front(src):                     # 앉은 사람에 얹는 의자 조각. 앞으로 나온 데가 없으면 너비가 0이고 파일이 없다
     im,j=load(src); at='['+', '.join(f'{x:g}' for x in j['hip'])+']'
     if np.asarray(im)[...,3].max()>24: body(src)
@@ -97,6 +101,7 @@ for S in SETS:
     for n in SIZES:
         for p in ('floor','walls'):
             for k in S[p]: add(f'{p}-{k}-{n}',layer,f'{p}-{k}-{n}',k)
+for k,n in PARTS: add(f'part-{k}-{n}',chip,f'part-{k}-{n}',dict(hair=.915,wear=.875,acc=.76)[k])
 T.append(('girl.shadow',['girl-stand-s.shadow'],lambda: shade('girl-stand-s.shadow','girl.shadow')))
 for n,t,s_ in HOLD+SEATS: k=f'girl-{n}{t}{s_}'; T.append((k+'.shadow',[k+'-sit.shadow'],lambda k=k: shade(k+'-sit.shadow',k+'.shadow',cap=80,gain=1,blur=2.2)))
 out={'sprites':keep(old['sprites'],T)}
@@ -108,7 +113,7 @@ def folk(names,before,strip=''):
         r[key]={k[len(w)+1:]:v for k,v in keep({f'{w}-{k}':v for k,v in before.get(key,{}).items()},todo).items()}
     return {k:v for k,v in r.items() if v}
 out['people']=folk(CAST,past['people']); out['heads']=folk(HEADS,past['heads'],'head-'); out['wears']=folk(BODIES,past['wears'],'wear-')
-fronts=[f'{n}-{t}.over{s_}' for n,t,s_ in HOLD+SEATS]+[f'{n}-{t}.over{s_}-{w}' for w in LONG for n,t,s_ in SEATS]
+fronts=[f'{n}-{t}.over{s_}' for n,t,s_ in HOLD+PUD+SEATS]+[f'{n}-{t}.over{s_}-{w}' for w in LONG for n,t,s_ in SEATS]
 out['seatFronts']=keep(old['seatFronts'],[(k,[k],lambda k=k: front(k)) for k in fronts])
 for t in '01':                      # 진열장 인형 여섯 자리의 네모
     if os.path.exists(RAW+f'shelf-spots-{t}.json'): dolls[t]='['+', '.join('['+', '.join(f'{x:.1f}' for x in b)+']' for b in json.load(open(RAW+f'shelf-spots-{t}.json')))+']'

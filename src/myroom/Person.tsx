@@ -1,17 +1,15 @@
 import { useEffect, useState } from 'react';
-import { isLoaded, load, sheetOf, spriteSrc, type SheetName, type Who } from './art';
+import { isLoaded, load, spriteSrc } from './art';
+import { around, headings, type Heading, type Layer } from './figure';
 import { isRound, slope, type Point } from './layout';
 import type { SitFrame, WalkFrame } from './useWalk';
-
-export type Heading = 'e' | 'se' | 's' | 'sw' | 'w' | 'nw' | 'n' | 'ne';
-const round: Heading[] = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'];
 
 /** The nearest of the eight drawn directions. A little past the halfway line she
  * keeps the one she has, so a path between two of them does not flicker. */
 export function headingOf(direction: Point, previous: Heading): Heading {
   const angle = Math.atan2(direction.y / slope, direction.x) / (Math.PI / 4);
-  const off = ((angle - round.indexOf(previous) + 12) % 8) - 4;
-  return Math.abs(off) < .68 ? previous : round[(Math.round(angle) + 8) % 8]!;
+  const off = ((angle - headings.indexOf(previous) + 12) % 8) - 4;
+  return Math.abs(off) < .68 ? previous : headings[(Math.round(angle) + 8) % 8]!;
 }
 
 const steps = ['walk1', 'pass', 'walk2', 'pass2'];
@@ -23,11 +21,6 @@ export const stepPose = (frame: WalkFrame) => steps[Math.floor(frame.travel / ST
 export function seatHeading({ seat }: SitFrame): Heading {
   if (isRound(seat.id)) return 's';
   return seat.back ? seat.flip ? 'nw' : 'ne' : seat.flip ? 'sw' : 'se';
-}
-export function seatSheet({ seat }: SitFrame): SheetName {
-  if (isRound(seat.id)) return 'stool00';
-  const turn = seat.back ? seat.flip ? 2 : 3 : seat.flip ? 1 : 0;
-  return `sofa${turn}${seat.slot}` as SheetName;
 }
 
 /** Her hand goes up and down a few times while she greets. */
@@ -43,14 +36,8 @@ export function useWave(greeting: number, still: boolean) {
   return greeting ? up ? 'wave' : 'wave2' : null;
 }
 
-/** Directions arrive in the background after the room. Until then she is drawn from the front. */
-export const drawn = (who: Who, sheet: SheetName): SheetName => isLoaded(spriteSrc(`${who}-${sheet}`)) ? sheet : 's';
-
-/** One cell of a strip that holds every pose in the same direction, so that a
- * change of pose never waits for another file. */
-export function Person({ who, sheet, pose, sharp, idle }: { who: Who; sheet: SheetName; pose: string; sharp: boolean; idle: boolean }) {
-  const { poses } = sheetOf(who, sheet), name = `${who}-${sheet}`;
-  const at = Math.max(0, poses.indexOf(pose)), blink = poses.indexOf('blink');
+/** The plain picture first; the large one takes its place once it has arrived. */
+export function useSharp(name: string, sharp: boolean) {
   const large = spriteSrc(name, true);
   const [, arrived] = useState(0);
   useEffect(() => {
@@ -59,10 +46,32 @@ export function Person({ who, sheet, pose, sharp, idle }: { who: Who; sheet: She
     load(large).then(() => { if (live) arrived(n => n + 1); }, () => { /* The plain picture stays. */ });
     return () => { live = false; };
   }, [sharp, large]);
-  const src = sharp && isLoaded(large) ? large : spriteSrc(name);
+  return sharp && isLoaded(large) ? large : spriteSrc(name);
+}
+
+/** One cell of a strip that holds every pose in the same direction, so that a
+ * change of pose never waits for another file. */
+function Strip({ layer: { name, poses }, pose, sharp, idle, style }: { layer: Layer; pose: string; sharp: boolean; idle: boolean; style: React.CSSProperties }) {
+  const src = useSharp(name, sharp);
+  // A piece of the seat neither breathes nor blinks.
+  if (!poses) return <img className="mr-front" src={src} alt="" draggable={false} decoding="sync" style={style}/>;
+  // The clothes have no eyes to close: they keep still while the head blinks.
+  const at = Math.max(0, poses.indexOf(pose)), blink = poses.indexOf('blink');
   const cell = (index: number) => ({ width: `${100 * poses.length}%`, transform: `translateX(${-100 * index / poses.length}%)` });
-  return <span className="mr-cell" data-breathing={idle}>
+  return <span className="mr-cell" data-breathing={idle} style={style}>
     <img src={src} alt="" draggable={false} decoding="sync" data-cells={poses.length} data-cell={at} style={cell(at)}/>
     {idle && at === 0 && blink >= 0 && <img className="mr-blink" src={src} alt="" draggable={false} decoding="sync" style={cell(blink)}/>}
   </span>;
+}
+
+/** The layers of one person on top of each other. They breathe as one, from the same point: `rest` is
+ * how far down their picture it lies. */
+export function Person({ layers, pose, sharp, idle, rest }: { layers: readonly Layer[]; pose: string; sharp: boolean; idle: boolean; rest: number }) {
+  const [left, top, width, height] = around(layers), share = (n: number) => 100 * n + '%';
+  return <>{layers.map(layer => {
+    const [x, y, w, h] = layer.box;
+    return <Strip key={layer.key} layer={layer} pose={pose} sharp={sharp} idle={idle} style={{
+      left: share((x - left) / width), top: share((y - top) / height), width: share(w / width), height: share(h / height),
+      transformOrigin: `${share((left + width / 2 - x) / w)} ${share((top + rest * height - y) / h)}` }}/>;
+  })}</>;
 }

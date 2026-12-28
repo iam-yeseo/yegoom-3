@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { StockMarketView, StockQuote } from '../../shared/stock-types';
+import { signIn } from './room-account';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, hasTouch: true });
 
@@ -46,11 +47,7 @@ function market(...stocks: StockQuote[]): StockMarketView {
 }
 
 async function signedIn(page: Page, baseURL: string, ...replies: (StockMarketView | 'error')[]) {
-  const login = await page.request.post('/api/auth/login', {
-    headers: { Origin: new URL(baseURL).origin, 'CF-Connecting-IP': '192.0.2.95' },
-    data: { username: 'min', password: 'e2e-only-password-2026' },
-  });
-  expect(login.status()).toBe(200);
+  await signIn(page, baseURL, '192.0.2.95');
   const requests: string[] = [];
   await page.route(url => url.pathname === '/api/stock', route => {
     const request = route.request(), url = new URL(request.url());
