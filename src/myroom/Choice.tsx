@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { SavedRoom } from '../../shared/myroom';
-import { formatRecent } from '../format';
+import { formatDayAndTime } from '../format';
 import { bare, readDisplay, type Doll } from './dolls';
 import { readRoom, type Layout } from './layout';
-import type { Picture } from './PictureFrame';
+import { hungName, type Picture } from './PictureFrame';
 import { homeCamera, Scene } from './Scene';
 import { Ask } from './Window';
 
@@ -11,15 +11,24 @@ import { Ask } from './Window';
 export interface Candidate {
   layout: Layout;
   dolls: readonly Doll[];
+  /** What hangs in the frame: which one, and as much of it as is known here. */
+  frame: string | null;
   picture: Picture | null;
   name: string;
-  /** When or where it was decorated. */
+  /** When or where it was decorated, in lines that are short enough for the card. */
   from: string;
+  at?: string;
 }
-export const candidate = ({ savedAt, room }: SavedRoom, picture: Picture | null): Candidate => ({
-  layout: readRoom(room.layout), dolls: (readDisplay(JSON.stringify(room.dolls)) ?? bare).dolls, picture,
-  name: '먼저 저장한 방', from: formatRecent(savedAt),
-});
+export function candidate({ savedAt, room }: SavedRoom, picture: Picture | null): Candidate {
+  const [from, at] = formatDayAndTime(savedAt);
+  return { layout: readRoom(room.layout), dolls: (readDisplay(JSON.stringify(room.dolls)) ?? bare).dolls, frame: room.frame, picture,
+    name: '먼저 저장한 방', from, at };
+}
+/** What is on show in a room, in words. */
+const shown = ({ dolls, frame, picture }: Candidate) => {
+  const count = dolls.filter(Boolean).length;
+  return [count ? `인형 ${count}개` : '인형 없음', `액자 · ${hungName(frame, picture)}`];
+};
 
 const nothing = () => { /* A picture of a room is not a room to walk in. */ };
 function RoomPicture({ layout, dolls, picture }: Candidate) {
@@ -31,11 +40,13 @@ function RoomPicture({ layout, dolls, picture }: Candidate) {
   </span>;
 }
 
-export function Choice({ theirs, mine, revision, busy, trouble, back, onBack, onTheirs, onMine, children }: {
+export function Choice({ theirs, mine, revision, again, busy, trouble, back, onBack, onTheirs, onMine, children }: {
   theirs: Candidate;
   mine: Candidate;
   /** Which room of the account this is about. */
   revision: number;
+  /** It is not the room any more that the player was first asked about. */
+  again: boolean;
   busy: boolean;
   trouble?: string;
   back: string;
@@ -47,17 +58,22 @@ export function Choice({ theirs, mine, revision, busy, trouble, back, onBack, on
   const [picked, pick] = useState<'theirs' | 'mine' | null>(null);
   // Yet another room was kept meanwhile. What was chosen was chosen over the one before.
   useEffect(() => pick(null), [revision]);
-  return <Ask title="어느 방을 남길까요?" kind="mr-choose" back={back} go={busy ? '남기는 중' : '이 방 남기기'} ready={!!picked} busy={busy}
+  const differ = theirs.frame !== mine.frame || theirs.dolls.join() !== mine.dolls.join();
+  return <Ask title={again ? <>그사이 방이 또 바뀌었어요<span className="sr-only">. 어느 방을 남길까요?</span></> : '어느 방을 남길까요?'} kind="mr-choose" back={back} go={busy ? '남기는 중' : '이 방 남기기'} ready={!!picked} busy={busy}
     onBack={onBack} onGo={() => { if (picked === 'mine') onMine(); else if (picked) onTheirs(); }} more={<>
       <ul className="mr-choices mr-rooms">
         {([['theirs', theirs], ['mine', mine]] as const).map(([id, room]) => <li key={id}>
           <button type="button" aria-pressed={picked === id} disabled={busy} onClick={() => pick(id)}>
             <RoomPicture {...room}/>
             <strong>{room.name}</strong>
-            <small><span>{room.from}</span><span>{room.layout.size}×{room.layout.size}칸</span></small>
+            <small><span>{room.from}</span><span>{room.at && room.at + ' · '}{room.layout.size}×{room.layout.size}칸</span></small>
           </button>
         </li>)}
       </ul>
+      {differ && <div className="mr-differ">
+        <strong>진열도 서로 달라요</strong>
+        {[theirs, mine].map((room, i) => <p key={i}><span className="sr-only">{room.name}: </span>{shown(room).map(line => <span key={line}>{line}</span>)}</p>)}
+      </div>}
       {trouble && <p className="mr-trouble" role="alert">{trouble}</p>}
-    </>}>{children}</Ask>;
+    </>}>{again ? <>다른 기기에서 한 번 더 저장했어요.<br/>새로 바뀐 방을 보고 다시 골라 주세요.</> : children}</Ask>;
 }

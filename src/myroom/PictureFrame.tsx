@@ -20,6 +20,20 @@ function loadSketches(key: string): Picture[] {
   return [];
 }
 
+/** What hangs in the frame, in words. The drawing may not be known here yet. */
+export const hungName = (id: string | null, picture: Picture | null) => id === null ? '기본 그림' : picture ? `${picture.answer} 그림` : '내 그림';
+/** A picture that is not hanging in the room on the screen, only in one of the rooms to choose from. */
+export function usePicture(id: string | null, gallery: Gallery | undefined): Picture | null {
+  const [found, setFound] = useState<Picture | null>(null);
+  useEffect(() => {
+    if (!id || !gallery) return;
+    let active = true;
+    gallery(undefined, id).then(page => { if (active) setFound(page.rounds.find(round => round.id === id) ?? null); }, () => { /* Then only its place is shown. */ });
+    return () => { active = false; };
+  }, [id, gallery]);
+  return found?.id === id ? found : null;
+}
+
 // Only the round ID is stored for a player. Revalidate it with the current
 // account before displaying an image, even if the local record was changed.
 export function useFrame(roomKey: string, gallery: Gallery | undefined, demo: boolean) {

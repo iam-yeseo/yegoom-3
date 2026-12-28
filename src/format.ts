@@ -33,6 +33,13 @@ export function formatDateTime(value: string): string {
   const p = parts(value);
   return p?.year && p.hour ? `${p.year}년 ${p.month}월 ${p.day}일 ${p.hour}시 ${p.minute}분` : value;
 }
+/** "2026년 12월 28일" and "오후 2:20", for two short lines instead of one long one. */
+export function formatDayAndTime(value: string): [day: string, time: string] {
+  const p = parts(value);
+  if (!p?.year || !p.hour) return [value, ""];
+  const hour = Number(p.hour);
+  return [`${p.year}년 ${Number(p.month)}월 ${Number(p.day)}일`, `${hour < 12 ? "오전" : "오후"} ${hour % 12 || 12}:${p.minute}`];
+}
 /** "오늘 20시 52분", "어제 17시 48분", then "12월 20일 …": for lists of what just happened. */
 export function formatRecent(value: string, now = Date.now()): string {
   const p = parts(value), today = parts(new Date(now).toISOString())!;

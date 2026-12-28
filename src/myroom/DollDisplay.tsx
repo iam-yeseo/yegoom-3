@@ -5,6 +5,7 @@ import { api } from '../api';
 import { dollSrc } from '../claw/render';
 import { placeDoll, placeNames, tidy, type Display } from './dolls';
 import { Icon } from './Icons';
+import { isTrouble, KeptNote, type Kept } from './Kept';
 import { Message, Waiting, Window } from './Window';
 
 export type CollectionSource = { kind: 'account'; userId: string } | ({ kind: 'preview' } & ClawCollection);
@@ -14,11 +15,17 @@ const types = Array.from({ length: DOLL_TYPES }, (_, index) => index + 1);
 const number = (n: number) => n.toLocaleString('ko-KR');
 const two = (n: number) => String(n).padStart(2, '0');
 
-export function DollDisplay({ source, display, show, example, onExample, close, play }: {
+const words = { saving: '고른 인형을 저장하고 있어요.', kept: '저장했어요. 방문한 사람도 이 진열장을 봐요.',
+  here: '아직 저장하지 못했어요. 창을 닫아도 다시 시도해요.', nowhere: '아직 저장하지 못했어요. 창을 닫거나 새로고침하면 고른 인형이 사라질 수 있어요.' };
+
+export function DollDisplay({ source, display, show, kept, retry, example, onExample, close, play }: {
   source: CollectionSource;
   display: Display;
   /** What now stands in the cabinet in the room. Answers whether that could be kept. */
   show: (display: Display) => boolean;
+  /** Whether the account of a signed-in player has it. */
+  kept: Kept | null;
+  retry: () => void;
   /** The preview's sample dolls are on show, in places of their own. */
   example: boolean;
   onExample: (example: boolean) => void;
@@ -28,7 +35,7 @@ export function DollDisplay({ source, display, show, example, onExample, close, 
   const [remote, setRemote] = useState<ClawCollection | 'error' | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [place, setPlace] = useState(0);
-  const [lost, setLost] = useState(false);
+  const [lost, setLost] = useState(false), [chose, setChose] = useState(false);
   const owner = source.kind === 'account' ? source.userId : null;
   // Only read private records after arrival. Never fall back to sample data
   // on a network failure, or let an old response update a reopened cabinet.
@@ -49,7 +56,9 @@ export function DollDisplay({ source, display, show, example, onExample, close, 
   useEffect(() => { if (counts) show(tidy(display, counts)); }, [!!counts, example]);
 
   function choose(doll: number | null) {
-    if (counts) setLost(!show(placeDoll(display, place, doll, counts)));
+    if (!counts) return;
+    setChose(true);
+    setLost(!show(placeDoll(display, place, doll, counts)));
   }
 
   return <Window title="인형 진열장" close={close} kind="mr-dolls" side={example && <span className="mr-example">예시 기록</span>}
@@ -67,6 +76,8 @@ export function DollDisplay({ source, display, show, example, onExample, close, 
             </button>
           </li>)}
         </ol>
+        {/* Dolls that took their places by themselves are nothing to report, unless they were not kept. */}
+        {owner !== null && kept && (chose || isTrouble(kept)) && <KeptNote kept={kept} words={words} retry={retry}/>}
         <div className="mr-place-now">
           <p aria-live="polite">{display.dolls[place] ? `${placeNames[place]} 자리예요.` : '인형을 눌러 빈 자리에 놓아요.'}</p>
           <button type="button" className="mr-text-button" disabled={!display.dolls[place]} onClick={() => choose(null)}>비우기</button>

@@ -6,7 +6,7 @@ import type { RoomState } from '../../shared/types';
 import { api, refusedByServer } from '../api';
 import { useCatchmind } from '../catchmind';
 import { Coin } from '../components/UI';
-import { adopt, isLatest, isNew, receive, send, unsent } from './account';
+import { ask, isLatest, isNew, isOnDevice, receive, send, take, unsent } from './account';
 import { everyPose, everyTurn, floorOf, inRoom, isLoaded, load, loadQuietly, shadow, spriteSrc, wallsOf, type Looks } from './art';
 import { Cabinet, Thumbnail } from './Cabinet';
 import { Choice, candidate } from './Choice';
@@ -14,10 +14,11 @@ import { DollDisplay, type CollectionSource } from './DollDisplay';
 import { bare, readDisplay, tidy, type Display } from './dolls';
 import { Dress, type Tab } from './Dress';
 import { Icon, type IconName } from './Icons';
+import { isTrouble, KeptNote, type Kept } from './Kept';
 import { distance, ids, loadRoom, misplaced, move, piece, position, putBack, readRoom, resize, restore, rotate, saveRoom, saveSteps, stepsKey, storageKey, storePiece, type Id, type Layout } from './layout';
 import type { Look } from './looks';
 import { trapped } from './navigation';
-import { PictureFrame, useFrame, type Gallery } from './PictureFrame';
+import { PictureFrame, useFrame, usePicture, type Gallery } from './PictureFrame';
 import { camera, homeCamera, Scene, type Draft } from './Scene';
 import { planSeat } from './seating';
 import { StockBoard, type BoardMarket } from './StockBoard';
@@ -55,7 +56,7 @@ export default function GameRoom(props: RoomProps) {
   useEffect(() => {
     if (owner === null) return;
     let active = true;
-    api.room(owner).catch(() => null).then(async state => {
+    ask(owner, lab => keyOf(owner, lab)).catch(() => null).then(async state => {
       if (!active) return;
       const key = keyOf(owner, state?.lab ?? ROOM_RULES.lab), saved = state?.saved ?? null;
       // Without an answer the room of this browser opens, and is compared the next time.
@@ -75,7 +76,7 @@ export default function GameRoom(props: RoomProps) {
       {props.onBack && <button type="button" className="mr-icon" aria-label="홈으로" onClick={props.onBack}><Icon name="back"/></button>}
       <h1>내 방</h1>
     </header>
-    {rival ? <Entrance owner={owner} roomKey={roomKey} lab={lab} saved={rival} onOther={setRival} onBack={props.onBack}
+    {rival ? <Entrance owner={owner} roomKey={roomKey} lab={lab} saved={rival} gallery={myGallery} onOther={setRival} onBack={props.onBack}
       enter={text => { setGreeting(text); setRival(null); }}/>
       : <div className="mr-notice" role="status"><span data-tone="going">방을 불러오는 중이에요.</span></div>}
   </main>;
@@ -84,31 +85,37 @@ export default function GameRoom(props: RoomProps) {
 }
 
 /** Before the room opens: this device and the account each have a room that was decorated. */
-function Entrance({ owner, roomKey, lab, saved, onOther, onBack, enter }: {
-  owner: string; roomKey: string; lab: boolean; saved: SavedRoom;
+function Entrance({ owner, roomKey, lab, saved, gallery, onOther, onBack, enter }: {
+  owner: string; roomKey: string; lab: boolean; saved: SavedRoom; gallery?: Gallery;
   onOther: (saved: SavedRoom) => void; onBack?: () => void; enter: (text: string) => void;
 }) {
-  const [mine] = useState(() => ({ layout: loadRoom(roomKey), dolls: (readDisplay(read(roomKey + ':dolls')) ?? bare).dolls, picture: null,
+  const [own] = useState(() => ({ layout: loadRoom(roomKey), dolls: (readDisplay(read(roomKey + ':dolls')) ?? bare).dolls, frame: read(roomKey + ':frame'),
     name: '이 기기의 방', from: '아직 저장 전' }));
-  const [busy, setBusy] = useState(false), [trouble, setTrouble] = useState('');
-  async function keepMine() {
+  const theirs = candidate(saved, usePicture(saved.room.frame, gallery)), mine = { ...own, picture: usePicture(own.frame, gallery) };
+  const [busy, setBusy] = useState(false), [trouble, setTrouble] = useState(''), [again, setAgain] = useState(false);
+  async function choose(over: boolean) {
     setBusy(true); setTrouble('');
-    const sent = await send({ owner, key: roomKey, lab, over: saved });
+    const sent = await (over ? send({ owner, key: roomKey, lab, over: saved }) : take(owner, roomKey, lab, saved));
+    if (sent.kind === 'other') await pictures([readRoom(sent.saved.room.layout)]);
     setBusy(false);
-    if (sent.kind === 'kept') enter('이 기기의 방을 계정에 저장했어요.');
-    else if (sent.kind === 'other') { onOther(sent.saved); setTrouble('다른 기기에서 방금 또 저장했어요. 다시 골라 주세요.'); }
-    else setTrouble(sent.kind === 'refused' ? sent.message : '저장하지 못했어요. 두 방은 그대로 있어요.');
+    if (sent.kind === 'kept') enter(over ? '이 기기의 방을 계정에 저장했어요.' : broughtIn(again));
+    else if (sent.kind === 'other') { setAgain(true); onOther(sent.saved); }
+    else setTrouble(sent.kind === 'refused' ? sent.message : over ? NOT_KEPT : NOT_FETCHED);
   }
-  return <Choice theirs={candidate(saved, null)} mine={mine} revision={saved.revision} busy={busy} trouble={trouble}
-    back="홈으로" onBack={() => onBack?.()} onMine={() => void keepMine()}
-    onTheirs={() => { adopt(roomKey, saved); enter('먼저 저장한 방을 남겼어요.'); }}>
+  return <Choice theirs={theirs} mine={mine} revision={saved.revision} again={again} busy={busy} trouble={trouble}
+    back="홈으로" onBack={() => onBack?.()} onMine={() => void choose(true)} onTheirs={() => void choose(false)}>
     계정에 저장한 방과 이 기기의 방이 달라요.<br/>고르지 않은 방은 사라져요.</Choice>;
 }
+const NOT_KEPT = '저장하지 못했어요. 두 방은 그대로 있어요.', NOT_FETCHED = '방을 불러오지 못했어요. 두 방은 그대로 있어요.';
+const broughtIn = (again: boolean) => again ? '새로 바뀐 방을 불러왔어요.' : '먼저 저장한 방을 불러왔어요.';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const TIGHT = '여긴 자리가 좁아요. 조금 옮겨 볼까요?';
 /** She turns to what she came for, and only then does its window open. */
 const ARRIVAL = 420;
+/** How long the player has to leave the dolls alone before they are sent, and how long after a
+ * failure they are sent again. */
+const PAUSE = 700, AGAIN = 30_000;
 
 /** What a look is made of. Without all of it the room would show a hole for a moment. */
 const dressed = (layout: Layout): string[] => [floorOf(layout), wallsOf(layout), layout.look.who + '-s'];
@@ -134,6 +141,8 @@ const pictures = (rooms: Layout[]) => Promise.race([
 ]);
 /** What was chosen while decorating and is not here yet. Only trials choose a size. */
 interface Wish { look: Look; size?: number }
+/** In the room itself only what went wrong is said. */
+const unkept = { saving: '', kept: '', here: '바꾼 내용을 아직 저장하지 못했어요. 이 기기에는 남아 있어요.', nowhere: '바꾼 내용을 아직 저장하지 못했어요. 새로고침하면 사라질 수 있어요.' };
 const menu: { tab: Tab | null; name: string; icon: IconName }[] = [
   { tab: null, name: '가구함', icon: 'drawers' }, { tab: 'paper', name: '방', icon: 'home' }, { tab: 'who', name: '캐릭터', icon: 'person' }];
 
@@ -234,16 +243,25 @@ function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, market, ro
     followSmall();
     return true;
   }
+  // What became of the last change to the dolls or the drawing.
+  const [kept, setKept] = useState<Kept | null>(null);
   async function sync() {
     const waiting = owner === null || now.current.edit ? null : unsent(roomKey);
     // Whatever could not be sent is tried again with the next change, or when the app is next looked at.
     if (owner === null || !waiting || waiting === tried.current) return;
     tried.current = waiting;
+    setKept({ state: 'saving' });
     const moving = isNew(roomKey), sent = await send({ owner, key: roomKey, lab });
     if (!alive.current) return;
+    // Something else was chosen meanwhile. That is on its way next, and says how it went.
+    const more = unsent(roomKey) !== null;
+    setKept(sent.kind === 'kept' ? { state: more ? 'saving' : 'kept' } : sent.kind === 'refused' ? { state: 'refused', message: sent.message }
+      : sent.kind === 'other' ? null : { state: isOnDevice(roomKey) ? 'here' : 'nowhere' });
     if (sent.kind === 'kept' && moving) say('이 기기에서 꾸민 방을 계정에 저장했어요.', 'done', 3600);
     else if (sent.kind === 'other' && meet(sent.saved)) say('다른 기기에서 꾸민 방을 불러왔어요.', 'info', 3600);
   }
+  /** What could not be sent goes out once more, with nothing changed. */
+  function retry() { tried.current = null; void sync(); }
   const now = useRef({ edit, look, meet, sync });
   now.current = { edit, look, meet, sync };
   useEffect(() => {
@@ -251,9 +269,10 @@ function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, market, ro
     const seenAgain = () => {
       now.current.look();
       if (owner === null || document.visibilityState !== 'visible') return;
-      api.room(owner).then(state => {
+      ask(owner, lab => keyOf(owner, lab)).then(state => {
+        if (!alive.current) return;
         tried.current = null;
-        if (state.lab === lab) now.current.meet(state.saved ?? null);
+        if (state?.lab === lab) now.current.meet(state.saved ?? null);
         void now.current.sync();
       }, () => { /* Without a connection the room stays as it is. */ });
     };
@@ -435,9 +454,29 @@ function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, market, ro
 
   // The layout counts as well: a paid room is widened, and kept, without decorating.
   useEffect(() => { if (resting) void sync(); }, [resting, layout, display, frame.savedId]);
+  // With the cabinet still open the dolls go out once the player has stopped choosing.
+  const choosing = ready && !edit && !!visit?.open;
+  useEffect(() => {
+    if (!choosing) return;
+    const pause = window.setTimeout(() => void sync(), PAUSE);
+    return () => window.clearTimeout(pause);
+  }, [choosing, display, frame.savedId]);
+  // What was not kept is tried again by itself: when a window closes, when the connection is
+  // back, and now and then.
+  const troubled = isTrouble(kept);
+  useEffect(() => {
+    if (!troubled || edit) return;
+    const again = () => { if (document.visibilityState === 'visible') { tried.current = null; void now.current.sync(); } };
+    const later = window.setInterval(again, AGAIN);
+    window.addEventListener('online', again);
+    return () => { window.clearInterval(later); window.removeEventListener('online', again); };
+  }, [troubled, edit]);
 
   // ---------- 꾸미기 ----------
   const [saving, setSaving] = useState(false), [rival, setRival] = useState<SavedRoom | null>(null);
+  /** The player has been shown a room of another device before, and it has changed again. */
+  const [again, setAgain] = useState(false), [trouble, setTrouble] = useState('');
+  const theirs = usePicture(rival?.room.frame ?? null, gallery);
   const over = misplaced(layout).filter(id => !before || !same(before[id], layout[id]));
   const bad = edit ? over.length ? over : misplaced(layout) : [];
   const changed = edit && !same(before, layout);
@@ -544,13 +583,14 @@ function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, market, ro
    * of another device that the player has chosen to give up for this one. */
   async function keep(over?: SavedRoom) {
     if (owner === null || saving) return;
-    setSaving(true); select(null); setTip(null); hush();
+    setSaving(true); setTrouble(''); select(null); setTip(null); hush();
     const sent = await send({ owner, key: roomKey, lab, layout, over });
     if (sent.kind === 'other') await pictures([readRoom(sent.saved.room.layout)]);
     if (!alive.current) return;
     setSaving(false);
-    if (sent.kind === 'kept') { finish(read(roomKey)!); followSmall(); }
-    else if (sent.kind === 'other') { setRival(sent.saved); setAsking('rival'); }
+    if (sent.kind === 'kept') { finish(read(roomKey)!); followSmall(); setKept(null); }
+    else if (sent.kind === 'other') { setAgain(!!over); setRival(sent.saved); setAsking('rival'); }
+    else if (over) setTrouble(sent.kind === 'refused' ? sent.message : NOT_KEPT);
     else if (sent.kind === 'refused') { setAsking(null); say(sent.message, 'blocked', 3600); }
     else setAsking('unsaved');
   }
@@ -563,15 +603,23 @@ function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, market, ro
     if (blocked && changed) say(`저장했어요. ${places[blocked]}에 앉으려면 앞쪽을 비워 주세요.`, 'info', 3600);
     else say(owner === null ? '꾸민 방을 저장했어요.' : '꾸민 방을 계정에 저장했어요.', 'done');
   }
-  function giveUp(saved: SavedRoom) {
-    adopt(roomKey, saved);
+  async function giveUp(saved: SavedRoom) {
+    if (owner === null || saving) return;
+    setSaving(true); setTrouble('');
+    const sent = await take(owner, roomKey, lab, saved);
+    if (sent.kind === 'other') await pictures([readRoom(sent.saved.room.layout)]);
+    if (!alive.current) return;
+    setSaving(false);
+    if (sent.kind === 'other') { setAgain(true); setRival(sent.saved); return; }
+    if (sent.kind !== 'kept') { setTrouble(sent.kind === 'refused' ? sent.message : NOT_FETCHED); return; }
     leave();
     put(loadRoom(roomKey));
     walk.settle(room.current);
     seen.current[roomKey] = read(roomKey);
     setStale(false);
     followSmall();
-    say('먼저 저장한 방을 남겼어요.', 'done');
+    setKept(null);
+    say(broughtIn(again), 'done', 3600);
   }
   function turn() {
     // She always looks out of the room when she stands still.
@@ -664,11 +712,11 @@ function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, market, ro
     if (saving) return;
     if (asking) setAsking(null);
     else if (cabinet) setCabinet(false);
-    else if (visit?.open) setVisit(null);
+    else if (visit?.open) closeWindow();
     else if (panel) closePanel();
     else if (edit) cancel();
   });
-  const closeWindow = () => setVisit(null);
+  const closeWindow = () => { if (isTrouble(kept)) tried.current = null; setVisit(null); };
 
   function zoom(by: number) {
     setView(camera(Math.round((view.scale + by) * 100) / 100, view.x, view.y));
@@ -715,7 +763,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, market, ro
           : <WalkStick onMove={walk.steer}/>}
       </div>
       {!edit ? <div className="mr-sheet">
-        {lab ? <div className="mr-lab">
+        {isTrouble(kept) ? <KeptNote kept={kept} words={unkept} retry={retry}/> : lab ? <div className="mr-lab">
           <strong><span>실험실</span>지금은 방 확장과 꾸미기가 무료예요.</strong>
           <p>정식 출시 후엔 꾸민 방이 초기화돼요.<br/>그때부터 골드로 가구를 사고 방을 넓힐 수 있어요.</p>
         </div> : <p>{sitting ? '다른 곳을 누르면 일어나서 걸어가요.' : '바닥을 누르면 걸어가고, 물건을 누르면 써요.'}</p>}
@@ -752,7 +800,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, market, ro
       {onBack && <button type="button" className="mr-button quiet" onClick={onBack}>홈으로</button>}
     </section>}
     {visit?.open && visit.id === 'stocks' && <StockBoard market={market} close={closeWindow}/>}
-    {visit?.open && visit.id === 'shelf' && <DollDisplay source={collection} display={example ? sample : display} show={showDolls}
+    {visit?.open && visit.id === 'shelf' && <DollDisplay source={collection} display={example ? sample : display} show={showDolls} kept={kept} retry={retry}
       example={example} onExample={setExample} close={closeWindow}
       play={() => { afterLayers(onClaw); setVisit(null); }}/>}
     {visit?.open && visit.id === 'drawing' && <PictureFrame frame={frame} close={closeWindow} hung={text => { setVisit(null); say(text, 'done'); }}/>}
@@ -763,9 +811,10 @@ function MyRoom({ gold, onSpent, onBack, onClaw, collection, gallery, market, ro
       {offer.tiles}×{offer.tiles}칸으로 넓어져요.<br/>{offer.gold.toLocaleString('ko-KR')}골드를 써요. 되돌릴 수 없어요.</Ask>}
     {asking === 'newer' && <Ask title="다른 창에서 방을 꾸몄어요" back="계속 꾸미기" go="이대로 저장" onBack={() => setAsking(null)} onGo={() => done(true)}>
       이대로 저장하면 그 창에서 꾸민 방은 사라져요.<br/>그 방을 보려면 꾸미기를 취소해 주세요.</Ask>}
-    {asking === 'rival' && rival && <Choice theirs={candidate(rival, rival.room.frame === frame.savedId ? frame.picture : null)}
-      mine={{ layout, dolls: display.dolls, picture: frame.picture, name: '지금 꾸민 방', from: '이 화면' }} revision={rival.revision} busy={saving}
-      back="계속 꾸미기" onBack={() => setAsking(null)} onTheirs={() => giveUp(rival)} onMine={() => void keep(rival)}>
+    {asking === 'rival' && rival && <Choice theirs={candidate(rival, rival.room.frame === frame.savedId ? frame.picture : theirs)}
+      mine={{ layout, dolls: display.dolls, frame: frame.savedId, picture: frame.picture, name: '지금 꾸민 방', from: '이 화면' }}
+      revision={rival.revision} again={again} busy={saving} trouble={trouble}
+      back="계속 꾸미기" onBack={() => setAsking(null)} onTheirs={() => void giveUp(rival)} onMine={() => void keep(rival)}>
       다른 기기에서 먼저 저장한 방이 있어요.<br/>고르지 않은 방은 사라져요.</Choice>}
     {asking === 'unsaved' && <Ask title="저장하지 못했어요" back="계속 꾸미기" go="다시 저장" onBack={() => setAsking(null)} onGo={() => done()}>
       방은 저장하기 전 그대로예요.<br/>지금 바꾼 배치는 이 화면에 남아 있어요.</Ask>}

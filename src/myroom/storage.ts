@@ -15,6 +15,8 @@ export function write(key: string, text: string | null): boolean {
     return true;
   } catch { return remember(key, text); }
 }
+/** Whether it will still be there after the app was closed. */
+export const isWritten = (key: string) => !unwritten.has(key);
 export function remember(key: string, text: string | null): false {
   unwritten.set(key, text);
   return false;

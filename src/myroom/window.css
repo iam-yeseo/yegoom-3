@@ -61,7 +61,11 @@
 .mr-choose .mr-rooms button:not([aria-pressed=true]) { background: var(--cream); }
 .mr-rooms strong { margin-top: 4px; font-size: 14px; font-weight: 800; line-height: 20px; }
 .mr-rooms small { color: var(--muted); font-size: 12px; line-height: 17px; }
-.mr-rooms small span { display: block; white-space: nowrap; }
+.mr-rooms small span { display: block; }
+.mr-differ { display: grid; flex: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; margin-top: 12px; padding: 10px 14px; border-radius: 16px; background: var(--cream); }
+.mr-differ strong { grid-column: 1 / 3; color: #7556c4; font-size: 12px; font-weight: 800; line-height: 18px; }
+.mr-ask .mr-differ p { min-width: 0; margin: 0; color: var(--text); font-size: 13px; line-height: 19px; text-align: left; }
+.mr-differ p > span:not(.sr-only) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The same room as on the screen, as large as the card it is on. */
 .mr-mini { --view-top: 0px; --edit-top: 0px; --room-left: 0px; --room: 100%; position: relative; display: block; width: 100%; aspect-ratio: 1; }
 .mr-mini .mr-stand-area { transition: none; }
@@ -90,6 +94,13 @@
 .mr-doll-grid span { color: var(--text); font-size: 12px; font-weight: 800; line-height: 1.3; text-align: center; }
 .mr-doll-grid b { color: var(--text); font-weight: 800; }
 .mr-doll-grid [data-collected=false] :is(span, b) { color: var(--muted); }
+
+/* What the account did not take yet, and the way to try again. */
+.mr-kept { display: flex; flex: none; align-items: center; gap: 12px; margin: 10px 0 2px; padding: 9px 14px; border-radius: 16px; background: #e3f6ee; color: #256f55; font-size: 13px; line-height: 19px; }
+.mr-kept[data-state=saving] { background: #eee8fc; color: #6a4fb8; }
+.mr-kept[data-state=failed] { min-height: 60px; background: #ffe7e1; color: var(--text); }
+.mr-kept p { flex: 1; min-width: 0; margin: 0; color: inherit; font-size: inherit; line-height: inherit; text-align: left; }
+.mr-kept button { flex: none; min-height: 44px; margin: -6px -8px -6px 0; padding: 0 8px; background: none; color: #b23f2c; font-size: 13px; font-weight: 800; }
 
 /* 캐치마인드 액자 */
 .mr-picture-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 9px; margin: 0; padding: 0; list-style: none; }
@@ -191,6 +202,8 @@
 /* A phone too narrow for the average price and the opening hours. */
 @media (max-width: 349px) {
   .mr-holdings small > span, .mr-market > span { display: none; }
+  .mr-choose .mr-rooms button { padding-right: 2px; padding-left: 2px; }
+  .mr-rooms small { letter-spacing: -.5px; }
   .mr-doll-grid { gap: 5px; }
   .mr-doll-grid span { letter-spacing: -.5px; word-spacing: -1.5px; white-space: nowrap; }
 }

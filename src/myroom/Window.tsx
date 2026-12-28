@@ -68,7 +68,7 @@ export function Message({ title, children, icon, alert = false, focus = false }:
 
 /** A question or a failure over the room, with the way back and the way on. */
 export function Ask({ title, children, back, go, onBack, onGo, kind = '', more, ready = true, busy = false }: {
-  title: string; children: ReactNode; back: string; go: string; onBack: () => void; onGo: () => void;
+  title: ReactNode; children: ReactNode; back: string; go: string; onBack: () => void; onGo: () => void;
   kind?: string;
   /** Between what is said and the two buttons. */
   more?: ReactNode;

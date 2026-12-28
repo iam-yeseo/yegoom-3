@@ -112,7 +112,7 @@ test('decorating on two devices: nothing is written over until one of the rooms 
   await press(page, '완료');
   await cards.first().tap();
   await keep.tap();
-  await expect(notice(page)).toContainText('먼저 저장한 방을 남겼어요.');
+  await expect(notice(page)).toContainText('먼저 저장한 방을 불러왔어요.');
   await expect(stage(page)).toHaveAttribute('data-size', '12');
   await expect(girl(page)).toHaveAttribute('src', /cat-s/);
   await page.reload();

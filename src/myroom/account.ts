@@ -1,8 +1,9 @@
 import { readRecord, type RoomRecord, type SavedRoom } from '../../shared/myroom';
+import type { RoomState } from '../../shared/types';
 import { api, ApiFailure, refusedByServer } from '../api';
 import { readDisplay } from './dolls';
 import { loadRoom, readRoom, stepsKey, type Layout } from './layout';
-import { read, remember, write } from './storage';
+import { isWritten, read, remember, write } from './storage';
 
 // The room of a signed-in player is kept with the account. This browser has a copy of it, so
 // that the room opens without a connection, and what it last had in common with the account:
@@ -32,6 +33,17 @@ export function unsent(key: string): string | null {
 /** Whether the account has never had a decorated room, but this browser does. */
 export const isNew = (key: string) => read(key) !== null && !common(key)?.layout;
 export const isLatest = (key: string, saved: SavedRoom) => common(key)?.revision === saved.revision;
+/** Whether what was changed here will still be here after the app was closed. */
+export const isOnDevice = (key: string) => parts.every(part => isWritten(keyOf(key, part)));
+
+/** Asks what the account has now. While the answer was on its way a newer room may have been kept
+ * from here: an answer that does not know about it yet is an old one, and there is none (null). */
+export async function ask(owner: string, keyOf: (lab: boolean) => string): Promise<RoomState | null> {
+  const before = [true, false].map(lab => read(commonKey(keyOf(lab))));
+  const state = await api.room(owner), key = keyOf(state.lab), kept = common(key);
+  const old = kept && read(commonKey(key)) !== before[state.lab ? 0 : 1] && (state.saved?.revision ?? 0) < kept.revision;
+  return old ? null : state;
+}
 
 function keep(key: string, next: Texts, base: Common) {
   const moved = next.layout !== read(key);
@@ -85,23 +97,28 @@ interface Sending {
   /** The room of the account that the player has chosen to give up for this one. */
   over?: SavedRoom;
 }
-async function deliver(what: Sending, mixed?: Pick<Texts, 'dolls' | 'frame'>): Promise<Sent> {
-  const { owner, key, lab, layout, over } = what, base = common(key);
+/** How often changes that fit into one room are put together before the player is asked after all. */
+const MERGES = 3;
+async function deliver(what: Sending, mixed?: Pick<Texts, 'dolls' | 'frame'>, latest = what.over, merges = 0): Promise<Sent> {
+  const { owner, key, lab, layout } = what, base = common(key);
   const own = { ...(layout && { layout: JSON.stringify(layout) }), ...mixed }, texts: Texts = { ...here(key), ...own };
   const room = { layout: layout ?? (texts.layout === null ? null : loadRoom(key)), dolls: readDisplay(texts.dolls), frame: texts.frame };
   try {
-    const { saved } = await api.saveRoom(owner, { lab, revision: (over ?? base)?.revision ?? 0, room });
+    const { saved } = await api.saveRoom(owner, { lab, revision: (latest ?? base)?.revision ?? 0, room });
     if (!saved) return { kind: 'failed' };
     // What was changed here meanwhile stays, and goes out the next time.
     keep(key, { ...here(key), ...own }, { revision: saved.revision, ...texts });
     return { kind: 'kept' };
   } catch (error) {
     if (error instanceof ApiFailure && error.code === 'ROOM_CONFLICT') {
-      const saved = await api.room(owner).then(state => state.saved, () => null);
+      const state = await api.room(owner).catch(() => null), saved = state?.lab === lab ? state.saved : null;
       if (!saved) return { kind: 'failed' };
-      const theirs = written(saved.room);
-      // The other device has only put up dolls or a drawing. Both changes fit into one room.
-      if (layout && base && !over && outfit(base.layout) === outfit(theirs.layout)) return deliver({ ...what, over: saved }, merge(texts, base, theirs));
+      const theirs = written(saved.room), decorated = outfit(theirs.layout);
+      // The other device has only put up dolls or a drawing. Both changes fit into one room, also
+      // when the account had none before: then what they had in common is an empty one.
+      if (layout && !what.over && merges < MERGES && (decorated === null || decorated === outfit(base?.layout ?? null) || decorated === outfit(texts.layout))) {
+        return deliver(what, merge(here(key), base, theirs), saved, merges + 1);
+      }
       return { kind: 'other', saved };
     }
     return refusedByServer(error) && error instanceof Error ? { kind: 'refused', message: error.message } : { kind: 'failed' };
@@ -109,8 +126,19 @@ async function deliver(what: Sending, mixed?: Pick<Texts, 'dolls' | 'frame'>): P
 }
 // One after the other: each is made from the room that the one before it has kept.
 let line: Promise<unknown> = Promise.resolve();
-export function send(what: Sending): Promise<Sent> {
-  const sent = line.then(() => deliver(what));
+function inLine(job: () => Promise<Sent>): Promise<Sent> {
+  const sent = line.then(job);
   line = sent.catch(() => { /* The next one goes out all the same. */ });
   return sent;
 }
+export const send = (what: Sending) => inLine(() => deliver(what));
+/** The player gives up the room here for the one of the account that they were shown. Should
+ * that one have changed meanwhile, nothing happens yet: they have not seen the other one. */
+export const take = (owner: string, key: string, lab: boolean, shown: SavedRoom) => inLine(async () => {
+  const state = await api.room(owner).catch(() => null);
+  if (!state) return { kind: 'failed' };
+  if (state.lab !== lab || !state.saved) return { kind: 'refused', message: '내 방이 새로 열렸어요. 화면을 새로고침해 주세요.' };
+  if (state.saved.revision !== shown.revision) return { kind: 'other', saved: state.saved };
+  adopt(key, state.saved);
+  return { kind: 'kept' };
+});

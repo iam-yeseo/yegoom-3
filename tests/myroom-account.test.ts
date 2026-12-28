@@ -160,4 +160,73 @@ describe('a room in this browser and in the account', () => {
     expect(load(key)).toEqual(wide);
     expect(again.unsent(key)).toBeNull();
   });
+
+  it('puts a first room and what another device put up meanwhile together, without a question', async () => {
+    elsewhere({ frame: 'round-4' });
+    expect(await push({ layout: wide })).toEqual({ kind: 'kept' });
+    expect(saved!.room).toEqual({ layout: wide, dolls: null, frame: 'round-4' });
+    expect(kept.get(key + ':frame')).toBe('round-4');
+    // Nobody has a room yet, and both have chosen something else.
+    kept.clear(); saved = null; put(key + ':frame', 'round-5');
+    elsewhere({ dolls: dolls(3) });
+    expect(await push({ layout: bare })).toEqual({ kind: 'kept' });
+    expect(saved!.room).toEqual({ layout: bare, dolls: dolls(3), frame: 'round-5' });
+    expect(account.unsent(key)).toBeNull();
+  });
+
+  it('is asked about when both are the first room of their device', async () => {
+    elsewhere({ layout: wide });
+    expect(await push({ layout: bare })).toEqual({ kind: 'other', saved });
+    expect(saved!.room.layout).toEqual(wide);
+  });
+
+  it('does not listen to an answer from before the room was kept', async () => {
+    const { api } = await import('../src/api'), keyFor = (lab: boolean) => lab ? key : key + '-live';
+    const slow = (what: SavedRoom | null) => {
+      let answer!: () => void;
+      vi.mocked(api.room).mockImplementationOnce(() => new Promise(resolve => { answer = () => resolve({ ...state(), saved: what }); }));
+      const asked = account.ask('min', keyFor);
+      return { answer: () => { answer(); return asked; } };
+    };
+    // Asked when the account had no room at all, then with an older one.
+    const empty = slow(null);
+    expect(await push({ layout: bare })).toEqual({ kind: 'kept' });
+    expect(await empty.answer()).toBeNull();
+    const older = slow(structuredClone(saved));
+    expect(await push({ layout: wide })).toEqual({ kind: 'kept' });
+    expect(await older.answer()).toBeNull();
+    // One that came from another device meanwhile is new, however long it took.
+    const newer = slow({ ...structuredClone(saved!), revision: 9 });
+    await push({ layout: bare });
+    expect((await newer.answer())?.saved?.revision).toBe(9);
+    // The account was emptied before it was asked: that is what it has now.
+    saved = null;
+    expect((await account.ask('min', keyFor))!.saved).toBeNull();
+  });
+
+  it('gives the room here up only for the one the player was shown', async () => {
+    put(key, bare); await push();
+    elsewhere({ layout: wide });
+    const shown = structuredClone(saved!), before = new Map(kept);
+    elsewhere({ layout: resize(initial, 11) });
+    expect(await account.take('min', key, true, shown)).toEqual({ kind: 'other', saved });
+    down = true;
+    expect(await account.take('min', key, true, saved!)).toEqual({ kind: 'failed' });
+    down = false;
+    expect(kept).toEqual(before);
+    expect((await account.take('min', key, false, saved!)).kind).toBe('refused');
+    expect(await account.take('min', key, true, saved!)).toEqual({ kind: 'kept' });
+    expect(loadRoom(key).size).toBe(11);
+    expect(account.unsent(key)).toBeNull();
+  });
+
+  it('knows what would be lost with the app', async () => {
+    const { write } = await import('../src/myroom/storage');
+    put(key, bare); await push();
+    write(key + ':dolls', JSON.stringify(dolls(2)));
+    expect(account.isOnDevice(key)).toBe(true);
+    full = true;
+    write(key + ':dolls', JSON.stringify(dolls(3)));
+    expect(account.isOnDevice(key)).toBe(false);
+  });
 });
