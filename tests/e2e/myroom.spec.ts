@@ -71,6 +71,28 @@ test('my room: 취소 asks only when something changed, and puts everything back
   await expect(sofa).toHaveAttribute('data-turn', '0');
 });
 
+test('my room: a window that opens while the one before is still closing does not lead out of the room', async ({ page }) => {
+  // Faster than the browser goes back in its history. Saving a room and then asking about a doll does this as well.
+  await page.evaluate(async () => {
+    const press = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('.myroom button')].find(button => button.textContent === name)!.click();
+    press('취소');
+    await Promise.resolve();
+    press('꾸미기');
+  });
+  await expect(page.locator('main.myroom')).toHaveAttribute('data-edit', 'true');
+  await page.waitForTimeout(300);
+  await page.getByRole('button', { name: '취소', exact: true }).tap();
+  await expect(page.locator('main.myroom')).toHaveAttribute('data-edit', 'false');
+  await page.waitForTimeout(300);
+  await expect(page.locator('main.myroom')).toHaveAttribute('data-edit', 'false');
+  expect(new URL(page.url()).hash).toBe('#/preview/myroom');
+  // The phone's back button still closes what is open first.
+  await page.getByRole('button', { name: '꾸미기', exact: true }).tap();
+  await expect(page.locator('main.myroom')).toHaveAttribute('data-edit', 'true');
+  await page.goBack();
+  await expect(page.locator('main.myroom')).toHaveAttribute('data-edit', 'false');
+});
+
 /** Two fingers on the glass. Playwright itself has only one. */
 async function fingers(page: Page) {
   const cdp = await page.context().newCDPSession(page);
