@@ -84,6 +84,7 @@ export function readCsv(text) {
     else if (c === ',' || c === '\n') { rows.at(-1).push(cell.replace(/\r$/, '')); cell = ''; if (c === '\n') rows.push([]); }
     else cell += c;
   }
+  if (quoted) throw new Error('시트에 닫히지 않은 큰따옴표가 있어요. CSV 파일을 확인해 주세요.');
   rows.at(-1).push(cell);
   return rows.filter(row => row.some(value => value.trim()));
 }
@@ -91,9 +92,12 @@ const quote = value => /[",\n]/.test(String(value)) ? `"${String(value).replaceA
 const numbered = id => String(id).padStart(3, '0');
 /** What the sheet says about a doll and the file name says differently. Both write a weight the same way: 100 is 1. */
 function against(dolls, text, file) {
-  const rows = readCsv(text), start = rows.findIndex(row => ['번호', '이름', '무게', '등급'].every(name => row.map(cell => cell.trim()).includes(name)));
+  const rows = readCsv(text), required = ['번호', '이름', '무게', '등급'];
+  const start = rows.findIndex(row => required.every(name => row.some(cell => cell.trim() === name)));
   if (start < 0) throw new Error('시트에서 번호·이름·무게·등급 열을 찾지 못했어요.');
-  const column = Object.fromEntries(rows[start].map((name, i) => [name.trim(), i])), sheet = new Map();
+  const header = rows[start].map(name => name.trim());
+  for (const name of required) if (header.indexOf(name) !== header.lastIndexOf(name)) throw new Error(`시트에 ‘${name}’ 열이 여러 개 있어요. 한 열만 남겨 주세요.`);
+  const column = Object.fromEntries(header.map((name, i) => [name, i])), sheet = new Map();
   for (const row of rows.slice(start + 1)) {
     const id = Number(row[column.번호]);
     if (id) sheet.set(id, [...sheet.get(id) ?? [], row]);
@@ -167,7 +171,13 @@ export async function addDolls(folder, { replace = false, write = false, sheet, 
 export const printList = dolls => `{\n  "dolls": [\n${dolls.map(doll => '    ' + JSON.stringify(doll).replaceAll('":', '": ').replaceAll(',"', ', "')).join(',\n')}\n  ]\n}\n`;
 
 async function main(args) {
-  const option = name => { const at = args.indexOf(name); return at < 0 ? undefined : args.splice(at, 2)[1]; };
+  const option = name => {
+    const at = args.indexOf(name);
+    if (at < 0) return undefined;
+    const path = args[at + 1];
+    if (!path?.trim() || path.startsWith('--')) throw new Error(`${name} 뒤에 CSV 파일 경로를 적어 주세요.`);
+    return args.splice(at, 2)[1];
+  };
   const flag = name => { const at = args.indexOf(name); return at >= 0 && !!args.splice(at, 1); };
   const sheet = option('--sheet'), report = option('--report'), replace = flag('--replace'), write = flag('--write');
   const [folder, ...rest] = args;

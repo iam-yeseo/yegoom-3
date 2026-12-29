@@ -1,5 +1,6 @@
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -135,6 +136,20 @@ describe('adding dolls', () => {
     expect(rows).toEqual([expect.objectContaining({ 번호: 3, 표시명: '새토끼', '전 표시명': '노랑하트 토끼', 등급: '희귀', '전 등급': '일반', 반경: 34 })]);
     expect(DOLL_WEIGHT[3]).toBe(1.15);
     expect(await readFile(join(out, 'doll-3.webp'))).not.toEqual(readFileSync('public/claw/dolls/doll-3.webp'));
+  });
+  it('does not silently skip a requested sheet when the path is missing', () => {
+    const run = spawnSync(process.execPath, ['scripts/add-dolls.mjs', folder, '--write', '--sheet'], { encoding: 'utf8' });
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('--sheet 뒤에 CSV 파일 경로');
+  });
+  it('does not register a doll from an ambiguous or incomplete sheet', async () => {
+    await put('016_우유곰_w100_r1.png', picture().png().toBuffer());
+    const sheet = join(root, 'sheet.csv'), before = await state();
+    await writeFile(sheet, '번호,이름,무게,등급, 무게 \n016,우유곰,090,일반,100\n');
+    await expect(add({ sheet })).rejects.toThrow('‘무게’ 열이 여러 개');
+    await writeFile(sheet, '번호,이름,무게,등급\n016,우유곰,100,"일반\n');
+    await expect(add({ sheet })).rejects.toThrow('닫히지 않은 큰따옴표');
+    expect(await state()).toEqual(before);
   });
   it('stops where the sheet says something else', async () => {
     await put('016_우유곰_w100_r1.png', picture().png().toBuffer());
