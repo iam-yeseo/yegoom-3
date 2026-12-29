@@ -3,22 +3,20 @@ import { ROOM_FORMAT, type RoomRecord, type SavedDolls, type SavedRoom, type Vis
 import { initial, point, restore, storePiece, type Layout } from '../../shared/room-layout';
 import type { ClawCollection, RoomState } from '../../shared/types';
 import { startClockServers, type ClockServers } from './clock-servers';
-import { buildGraded } from './doll-machine';
 import { workerStartupTimeout } from './fixture-timeouts';
 import { signIn } from './room-account';
 
-// 인형 진열장, 유리 진열대 and what visitors see of them (승인한 시안 D05~D07), with the names and grades of the
-// proposal. The first server is the trial, the second the game as it will be once 마이룸 is released, with a
-// price that this test has brought along: neither the grades nor the price are decided.
+// 인형 진열장, 유리 진열대 and what visitors see of them (승인한 시안 D05~D07). The first server is the trial, the
+// second the game as it will be once 마이룸 is released, with a price that this test has brought along: nobody has
+// decided the real one.
 const PORT = 8877, PRICE = 3000, NOW = '2026-10-30T00:00:00Z', base = `http://localhost:${PORT}`, live = `http://localhost:${PORT + 1}`;
-let servers: ClockServers | undefined, graded: ReturnType<typeof buildGraded> | undefined;
+let servers: ClockServers | undefined;
 test.beforeAll(async ({}, info) => {
-  info.setTimeout(3 * workerStartupTimeout);
-  graded = buildGraded();
+  info.setTimeout(2 * workerStartupTimeout);
   servers = await startClockServers('myroom-dolls', PORT, [NOW, NOW], 'doll-rooms',
-    { 0: graded.env, 1: { ...graded.env, E2E_ROOM_RELEASED: '1', E2E_DOME_PRICE: String(PRICE) } });
+    { 1: { E2E_ROOM_RELEASED: '1', E2E_DOME_PRICE: String(PRICE) } });
 });
-test.afterAll(async () => { await servers?.stop(); graded?.remove(); });
+test.afterAll(async () => { await servers?.stop(); });
 const phone = { baseURL: base, serviceWorkers: 'block', viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' } as const;
 test.use(phone);
 

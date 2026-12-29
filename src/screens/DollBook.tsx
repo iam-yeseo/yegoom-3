@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { DOLL_GRADES, type DollGrade } from "../../shared/balance";
-import { DOLLS, GRADED, GRADES, dollName, type DollKind } from "../../shared/dolls";
+import { DOLLS, GRADES, type DollKind } from "../../shared/dolls";
 import type { ClawCollection } from "../../shared/types";
 import { useClaw } from "../claw-state";
 import { COMPACT, DollPicture, GradeChip, Stars, useMedia } from "../claw/Grade";
@@ -58,25 +58,25 @@ function Book({ collection, admin, grade, onGrade, onOpen, onPlay }: {
         {compact ? <div><strong>모은 종류 {met}/{DOLLS.length}</strong><b>{share}% · 총 {all.toLocaleString("ko-KR")}개</b></div>
           : <div><p>모은 종류<strong>{met}<small>/{DOLLS.length}</small></strong></p><p><b>수집률 {share}%</b><span>총 {all.toLocaleString("ko-KR")}개</span></p></div>}
         {bar(met, DOLLS.length)}
-        {GRADED && <ul>{GRADES.map(each => {
+        <ul>{GRADES.map(each => {
           const dolls = DOLLS.filter(doll => doll.grade === each), found = dolls.filter(doll => had(doll) > 0).length;
           return <li key={each} data-grade={each}><Stars grade={each} size={9}/><span>{DOLL_GRADES[each].name} {found}/{dolls.length}</span>{!compact && bar(found, dolls.length)}</li>;
-        })}</ul>}
+        })}</ul>
         {admin ? <p className="doll-summary-say">운영자 테스트로 뽑은 인형은 도감에 남지 않아요.</p>
           : !met ? <p className="doll-summary-say">첫 인형을 만나러 가 볼까요?</p>
           : met === DOLLS.length && <p className="doll-summary-say">인형 {DOLLS.length}종을 모두 만났어요!</p>}
       </section>
       {!met && !admin && <button type="button" className="primary-button" onClick={onPlay}>인형 뽑으러 가기</button>}
-      {GRADED && <div className="doll-filter" role="group" aria-label="등급으로 골라 보기">{([null, ...GRADES] as const).map(each =>
-        <button key={each ?? 0} type="button" aria-pressed={grade === each} onClick={() => onGrade(each)}>{each ? DOLL_GRADES[each].name : "전체"}</button>)}</div>}
+      <div className="doll-filter" role="group" aria-label="등급으로 골라 보기">{([null, ...GRADES] as const).map(each =>
+        <button key={each ?? 0} type="button" aria-pressed={grade === each} onClick={() => onGrade(each)}>{each ? DOLL_GRADES[each].name : "전체"}</button>)}</div>
     </div>
     <ul className="doll-cards" aria-label="인형">{DOLLS.filter(doll => !grade || doll.grade === grade).map(doll => {
-      const count = had(doll), kind = doll.grade ? `, ${DOLL_GRADES[doll.grade].name}` : "";
-      return <li key={doll.id}><button type="button" className={count ? undefined : "is-unmet"} data-grade={doll.grade ?? undefined}
-        aria-label={count ? `${dollName(doll.id)}${kind}, ${count}개` : `${doll.id}번 인형${kind}, 아직 못 만났어요`} onClick={() => onOpen(doll)}>
+      const count = had(doll), grade = DOLL_GRADES[doll.grade].name;
+      return <li key={doll.id}><button type="button" className={count ? undefined : "is-unmet"} data-grade={doll.grade}
+        aria-label={count ? `${doll.name}, ${grade}, ${count}개` : `${doll.id}번 인형, ${grade}, 아직 못 만났어요`} onClick={() => onOpen(doll)}>
         <DollPicture id={doll.id} shade={!count}/>
-        <strong>{count ? dollName(doll.id) : number(doll.id)}</strong>
-        <span>{doll.grade && <Stars grade={doll.grade} size={10}/>}{count ? `${count.toLocaleString("ko-KR")}개` : "아직"}</span>
+        <strong>{count ? doll.name : number(doll.id)}</strong>
+        <span><Stars grade={doll.grade} size={10}/>{count ? `${count.toLocaleString("ko-KR")}개` : "아직"}</span>
       </button></li>;
     })}</ul>
   </>;
@@ -90,14 +90,14 @@ function Detail({ doll, collection, admin, onClose, onPlay, onShow }: {
   const dialog = useRef<HTMLDialogElement>(null), heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { const close = openSheet(dialog.current!); heading.current?.focus({ preventScroll: true }); return close; }, []);
   const count = collection.counts[doll.id] ?? 0, first = collection.first?.[doll.id], shown = collection.shown && Math.min(count, collection.shown[doll.id] ?? 0);
-  return <dialog ref={dialog} className="doll-detail" aria-labelledby="doll-detail-title" data-grade={doll.grade ?? undefined}
+  return <dialog ref={dialog} className="doll-detail" aria-labelledby="doll-detail-title" data-grade={doll.grade}
     onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="doll-detail-window">
       <header><span>{number(doll.id)}</span><button type="button" aria-label="닫기" onClick={onClose}><CloseIcon/></button></header>
       <div className={`doll-detail-art${count ? "" : " is-unmet"}`}><DollPicture id={doll.id} shade={!count} eager/></div>
       <div className="doll-detail-text">
-        {doll.grade && <GradeChip grade={doll.grade}/>}
-        <h2 id="doll-detail-title" ref={heading} tabIndex={-1}>{count ? dollName(doll.id) : "아직 못 만났어요"}</h2>
+        <GradeChip grade={doll.grade}/>
+        <h2 id="doll-detail-title" ref={heading} tabIndex={-1}>{count ? doll.name : "아직 못 만났어요"}</h2>
         {count ? <>
           <dl>
             <div><dt>처음 만난 날</dt><dd>{first ? formatDate(first) : "기록 없음"}</dd></div>
@@ -109,8 +109,7 @@ function Detail({ doll, collection, admin, onClose, onPlay, onShow }: {
           <button type="button" className="primary-button" onClick={() => onShow(doll.id)}>마이룸에 전시하기</button>
         </> : <>
           <p>{!doll.active ? "지금은 기계에 들어가지 않는 인형이에요."
-            : doll.grade ? <>기계에서 {SIGNS[doll.grade]}를 찾아보세요.<br/>한 자리에 들어갈 확률은 {percent(chanceOf(doll))}예요.</>
-            : "인형뽑기 기계에서 꺼내면 여기에 남아요."}</p>
+            : <>기계에서 {SIGNS[doll.grade]}를 찾아보세요.<br/>한 자리에 들어갈 확률은 {percent(chanceOf(doll))}예요.</>}</p>
           {doll.active && !admin && <button type="button" className="primary-button" onClick={onPlay}>인형 뽑으러 가기</button>}
         </>}
       </div>

@@ -8,12 +8,11 @@ import list from './doll-list.json' with { type: 'json' };
 export interface DollKind {
   /** Stays with a doll for good. It is in the receipts, the machines and the rooms of the players. */
   id: number;
-  /** null: not decided yet. */
-  name: string | null;
+  name: string;
   /** Heavier dolls slip out of a weak claw sooner. */
   weight: number;
   radius: number;
-  grade: DollGrade | null;
+  grade: DollGrade;
   image: string;
   /** Whether it still goes into new machines. A doll that no longer does stays in the collection. */
   active: boolean;
@@ -33,10 +32,10 @@ export function readDolls(value: unknown): DollKind[] {
   for (const doll of dolls as DollKind[]) {
     const { id, name, weight, radius, grade, image, active } = doll ?? {};
     const wrong = !Number.isSafeInteger(id) || id < 1 ? '번호' : seen.has(id) ? '번호(중복)'
-      : name !== null && (typeof name !== 'string' || !name.trim() || name !== name.normalize('NFC')) ? '이름'
+      : typeof name !== 'string' || !name.trim() || name !== name.normalize('NFC') ? '이름'
       : !(WEIGHTS as readonly number[]).includes(weight) ? '무게'
       : !Number.isInteger(radius) || radius < RADII.min || radius > RADII.max ? '반경'
-      : grade !== null && !(GRADES as readonly number[]).includes(grade) ? '등급'
+      : !(GRADES as readonly number[]).includes(grade) ? '등급'
       : image !== dollImage(id) ? '그림 경로' : typeof active !== 'boolean' ? '등장 여부' : null;
     if (wrong) throw new Error(`인형 목록 ${id}번의 ${wrong} 값이 올바르지 않아요.`);
     seen.add(id);
@@ -58,23 +57,17 @@ export function gradeAt(roll: number, grades: Record<number, { share: number }> 
   throw new Error(`등급 확률 범위를 벗어난 값이에요: ${roll}`);
 }
 export type DrawDoll = (random: () => number) => DollKind;
-/** Draws the doll for one place of a new machine. null while no doll has a grade yet: the machine
- * then goes on as it did before there were grades. Any other list that cannot be drawn from is
- * refused before a machine is made, and no grade ever stands in for an empty one. */
-export function drawing(dolls: readonly DollKind[] = DOLLS, grades: Record<number, { share: number }> = DOLL_GRADES): DrawDoll | null {
-  const active = dolls.filter(doll => doll.active), without = active.filter(doll => doll.grade === null);
-  if (without.length && without.length === dolls.length) return null;
-  if (without.length) throw new Error(`등급이 정해지지 않은 인형이 있어요: ${without.map(doll => doll.id).join(', ')}번`);
+/** Draws the doll for one place of a new machine. A list that cannot be drawn from is refused
+ * before a machine is made, and no grade ever stands in for an empty one. */
+export function drawing(dolls: readonly DollKind[] = DOLLS, grades: Record<number, { share: number }> = DOLL_GRADES): DrawDoll {
   const total = GRADES.reduce((sum, grade) => sum + grades[grade]!.share, 0);
   if (total !== 10_000 || GRADES.some(grade => !Number.isInteger(grades[grade]!.share) || grades[grade]!.share < 0)) {
     throw new Error(`등급 확률의 합이 10,000이 아니에요: ${total}`);
   }
-  const pools = new Map(GRADES.map(grade => [grade, active.filter(doll => doll.grade === grade)]));
+  const pools = new Map(GRADES.map(grade => [grade, dolls.filter(doll => doll.active && doll.grade === grade)]));
   for (const grade of GRADES) if (grades[grade]!.share && !pools.get(grade)!.length) throw new Error(`${DOLL_GRADES[grade].name} 등급에 나올 인형이 없어요.`);
   return random => {
     const pool = pools.get(gradeAt(Math.floor(random() * 10_000), grades))!;
     return pool[Math.floor(random() * pool.length)]!;
   };
 }
-/** Whether the dolls of this game have grades. Nothing about grades is shown before that. */
-export const GRADED = DOLLS.every(doll => doll.grade !== null);

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLAW_RULES } from '../shared/balance';
 import type { AdminClawConfig } from '../shared/admin';
+import * as boards from '../shared/claw-board';
 import * as physics from '../shared/claw-physics';
 import { createClawPreview, previewClawSummary } from '../src/claw-preview';
 
@@ -12,7 +13,7 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('offline admin claw preview', () => {
   it('clears and regenerates without rewards or coins while preserving cooldown and receipt identity', () => {
-    vi.spyOn(physics, 'createBoard').mockReturnValueOnce([{ id: '1-1', type: 1, x: .5, y: .8, radius: 32, angle: 0 }]);
+    vi.spyOn(boards, 'newBoard').mockReturnValueOnce([{ id: '1-1', type: 1, x: .5, y: .8, radius: 32, angle: 0 }]);
     const preview = createClawPreview({ admin: true });
     const state = preview.read();
     expect(state).toMatchObject({ isAdmin: true, coins: 0 });
@@ -75,7 +76,7 @@ describe('offline claw preview', () => {
   });
 
   it('reads the home wallet without creating a physical board', () => {
-    const create = vi.spyOn(physics, 'createBoard');
+    const create = vi.spyOn(boards, 'newBoard');
     const preview = createClawPreview();
     expect(previewClawSummary()).toMatchObject({ coins: 3 });
     expect(preview.summary()).toEqual(previewClawSummary());

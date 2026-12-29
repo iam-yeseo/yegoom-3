@@ -1,18 +1,8 @@
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
 import { CLAW_RULES } from '../../shared/balance';
 import { simulateAttempt, type Board } from '../../shared/claw-physics';
 import type { BootstrapResponse, ClawCollection, ClawPlayInput, ClawResponse } from '../../shared/types';
 
-/** Builds the app with the names and grades of the proposal, and says how a server gives it out. What is deployed never sees them. */
-export function buildGraded() {
-  mkdirSync('.test-build', { recursive: true });
-  const E2E_DOLL_LIST = 'tests/fixtures/doll-list.proposed.json', E2E_DIST = mkdtempSync('.test-build/graded-');
-  const built = spawnSync(process.execPath, ['scripts/build-graded.mjs', E2E_DOLL_LIST, E2E_DIST], { encoding: 'utf8' });
-  if (built.status !== 0) throw new Error(built.stderr);
-  return { env: { E2E_DOLL_LIST, E2E_DIST }, remove: () => rmSync(E2E_DIST, { recursive: true, force: true }) };
-}
 const doll = (id: string, type: number, x: number, y: number) => ({ id, type, x, y, radius: 32, weight: 1, angle: 0 });
 /** One doll under the middle of the machine. */
 export const one = (type: number): Board => [doll('1-1', type, .5, 360 / 420)];
@@ -20,7 +10,7 @@ export const one = (type: number): Board => [doll('1-1', type, .5, 360 / 420)];
 export const pair = (a: number, b: number): Board => [doll('1-1', a, .5, 360 / 420), doll('1-2', b, 130 / 600, 96 / 420)];
 /** Others that stay where they are, at the right wall. */
 export const rest = (...types: number[]): Board => types.map((type, i) => doll(`1-${30 - i}`, type, .93, (384 - i * 50) / 420));
-/** What a player of the proposal has: nine kinds, twenty-one dolls. */
+/** What a player has: nine kinds, twenty-one dolls. */
 export const some: ClawCollection = { counts: { 1: 3, 2: 1, 3: 4, 5: 2, 7: 1, 8: 5, 10: 2, 12: 1, 14: 2 },
   first: Object.fromEntries([1, 2, 5, 7, 8, 10, 12, 14].map(id => [id, '2026-10-12T15:30:00.000Z'])) };
 

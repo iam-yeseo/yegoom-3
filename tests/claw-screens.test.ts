@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { DOLL_GRADES } from '../shared/balance';
 import { DOLLS } from '../shared/dolls';
 import type { Doll } from '../shared/claw-physics';
@@ -7,9 +7,6 @@ import { withResult } from '../src/claw-state';
 import { wonKinds } from '../src/claw/ResultDialog';
 import { chanceOf, gradeOdds, percent, perMachine } from '../src/claw/odds';
 import { subject } from '../src/myroom/words';
-
-// The machine as it will be once its dolls have names and grades: these are the ones of the proposal.
-vi.mock('../shared/doll-list.json', async () => ({ default: (await import('./fixtures/doll-list.proposed.json')).default }));
 
 const doll = (type: number): Doll => ({ id: `1-${type}`, type, x: 0, y: 0, radius: 32, angle: 0 });
 const result = (types: number[], before?: Record<number, number>) => ({ prizes: types.map(doll), before }) as ClawResult;

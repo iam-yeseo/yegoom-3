@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { DOLL_GRADES, type DollGrade } from '../../shared/balance';
-import { DOLLS, dollImage, dollName, GRADED, gradeOf, GRADES } from '../../shared/dolls';
+import { DOLLS, dollImage, dollName, gradeOf, GRADES } from '../../shared/dolls';
 import { Stars } from '../claw/Grade';
 import { bare, displaced, onShow, placedText, placeDoll, placeNames, spare, tidy, type Counts, type Display } from './dolls';
 import { Icon } from './Icons';
@@ -64,7 +64,7 @@ function Shelf({ counts, display, show, kept, retry, last, takeBack, question, b
     return had >= 0 && !spare(now, brought!, counts) ? had : Math.max(0, now.dolls.indexOf(null));
   });
   const [picked, setPicked] = useState(brought);
-  const [grade, setGrade] = useState<DollGrade | null>(brought && GRADED ? gradeOf(brought) : null);
+  const [grade, setGrade] = useState<DollGrade | null>(brought ? gradeOf(brought) : null);
   const [lost, setLost] = useState(false), [chose, setChose] = useState(false), places = useRef<HTMLOListElement>(null);
   const here = display.dolls[place] ?? null, left = picked ? spare(display, picked, counts) : 0;
   const elsewhere = !!picked && display.dolls.includes(picked), locked = !!picked && here !== picked && !left && !elsewhere;
@@ -144,9 +144,9 @@ function Shelf({ counts, display, show, kept, retry, last, takeBack, question, b
         : undone && !revert && <button type="button" className="mr-text-button" onClick={() => restore(undone.before)}>되돌리기</button>}
     </div>
     {lost && !example && <p className="mr-aside" role="status">저장 공간이 부족해 바꾼 자리는 이 화면에서만 보여요.</p>}
-    {GRADED && <div className="mr-grades" role="group" aria-label="등급으로 골라 보기">
+    <div className="mr-grades" role="group" aria-label="등급으로 골라 보기">
       {([null, ...GRADES] as const).map(each => <button type="button" key={each ?? 0} aria-pressed={grade === each} onClick={() => filter(each)}>{each ? DOLL_GRADES[each].name : '전체'}</button>)}
-    </div>}
+    </div>
     <DollCards counts={counts} display={display} picked={picked} grade={grade} onPick={doll => { setPicked(doll); setReverted(false); }}/>
     <p className="mr-aside mr-counting">{picked && !left && elsewhere && here !== picked ? '남은 인형이 없어서 다른 자리와 바꿔요.'
       : picked && counts[picked]! > 1 ? '한 칸에 1개씩, 남은 수만큼 놓을 수 있어요.' : '뽑은 수에서 전시 중인 수를 뺀 만큼 놓을 수 있어요.'}</p>
@@ -162,10 +162,10 @@ export function DollCards({ counts, display, picked, grade, onPick }: {
   return <ul className="mr-doll-grid" aria-label="뽑은 인형">
     {dolls.map(({ id, grade }) => {
       const all = counts[id]!, left = spare(display, id, counts), number = (n: number) => n.toLocaleString('ko-KR');
-      return <li key={id}><button type="button" data-doll={id} data-grade={grade ?? undefined} data-placed={onShow(display, id) > 0} aria-pressed={picked === id}
-        aria-label={`${dollName(id)}${grade ? `, ${DOLL_GRADES[grade].name}` : ''}, ${number(all)}개 중 ${left ? `남은 ${number(left)}개` : '모두 전시'}`} onClick={() => onPick(id)}>
+      return <li key={id}><button type="button" data-doll={id} data-grade={grade} data-placed={onShow(display, id) > 0} aria-pressed={picked === id}
+        aria-label={`${dollName(id)}, ${DOLL_GRADES[grade].name}, ${number(all)}개 중 ${left ? `남은 ${number(left)}개` : '모두 전시'}`} onClick={() => onPick(id)}>
         <img src={dollImage(id)} alt="" draggable={false} decoding="async"/>
-        {grade && <Stars grade={grade} size={9}/>}
+        <Stars grade={grade} size={9}/>
         <span aria-hidden="true">{left ? `남은 ${number(left)}개` : '모두 전시'}</span>
       </button></li>;
     })}

@@ -1,20 +1,18 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { ClawCollection, ClawResponse } from '../../shared/types';
 import { startClockServers, type ClockServers } from './clock-servers';
-import { buildGraded, catchIt, machineWith, one, pair, rest, some } from './doll-machine';
+import { catchIt, machineWith, one, pair, rest, some } from './doll-machine';
 import { workerStartupTimeout } from './fixture-timeouts';
 
-// 인형 도감, the results and the odds (승인한 시안 D01~D04), with the names and grades of the proposal: a build of
-// its own, in the browser and in the Worker. The machine and what it brings up are fixed here; that the Worker
-// draws, counts and answers this way is in tests/claw-collection.test.ts.
+// 인형 도감, the results and the odds (승인한 시안 D01~D04). The machine and what it brings up are fixed here; that the
+// Worker draws, counts and answers this way is in tests/claw-collection.test.ts.
 const PORT = 8876, base = `http://localhost:${PORT}`;
-let servers: ClockServers | undefined, graded: ReturnType<typeof buildGraded> | undefined;
+let servers: ClockServers | undefined;
 test.beforeAll(async ({}, info) => {
-  info.setTimeout(2 * workerStartupTimeout);
-  graded = buildGraded();
-  servers = await startClockServers('doll-collection', PORT, ['2026-10-30T00:00:00Z'], 'admin-console', { 0: graded.env });
+  info.setTimeout(workerStartupTimeout);
+  servers = await startClockServers('doll-collection', PORT, ['2026-10-30T00:00:00Z'], 'admin-console');
 });
-test.afterAll(async () => { await servers?.stop(); graded?.remove(); });
+test.afterAll(async () => { await servers?.stop(); });
 test.use({ baseURL: base, serviceWorkers: 'block', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
 
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true });

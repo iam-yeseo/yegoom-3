@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ROOM_RULES } from '../../shared/balance';
-import { dollName, GRADED } from '../../shared/dolls';
+import { dollName } from '../../shared/dolls';
 import { forDome, isPhoto, type SavedRoom } from '../../shared/myroom';
 import type { RoomState } from '../../shared/types';
 import { api, ApiFailure, refusedByServer } from '../api';
@@ -813,7 +813,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
     setStale(false);
     // The room is kept as it is. She only has to be told what she cannot use in it.
     // Then to what it was put into the room for. An empty glass case that has just been put there wants a doll.
-    const then = next.current ?? (GRADED && before?.dome.stored && !display.dome ? 'dome' : null), doll = brought;
+    const then = next.current ?? (before?.dome.stored && !display.dome ? 'dome' : null), doll = brought;
     const blocked = seats.find(id => !layout[id].stored && !planSeat(layout, layout.girl, id, position(layout, id)));
     leave();
     if (then && !layout[then].stored) { setBrought(doll); setVisit({ id: then, open: true }); }

@@ -1,6 +1,6 @@
 import { CLAW_RULES } from "../../shared/balance";
 import { DOLL_COUNT, MACHINE, CLAW, FPS, moveClaw, planDescent, type Board, type SimulationFrame } from "../../shared/claw-physics";
-import { GRADED, GRADES, gradeOf } from "../../shared/dolls";
+import { GRADES, gradeOf } from "../../shared/dolls";
 import type { ClawPlayInput, ClawResult, ClawState } from "../../shared/types";
 import type { useClaw } from "../claw-state";
 import { refusedByServer } from "../api";
@@ -12,7 +12,7 @@ import { createReplayBuilder } from "./replay";
 export type ClawMode = "idle" | "ready" | "descending" | "waiting" | "playing" | "result";
 export interface MachineView {
   mode: ClawMode; status: string; timer: number; x: number; dolls: number;
-  /** How many dolls of each grade are left, from common to legendary. null while no doll has a grade. */
+  /** How many dolls of each grade are left, from common to legendary. null until the machine is known. */
   grades: number[] | null;
   now: number; flashing: boolean; insertion: number;
   result: ClawResult | null; replayMessage: string;
@@ -81,8 +81,7 @@ export class ClawController {
   get idle() { return this.mode === "idle"; }
   get serverNow() { return this.now(); }
   get position() { return this.scene.claw.x; }
-  private grades(): number[] | null {
-    if (!GRADED) return null;
+  private grades(): number[] {
     const { dolls, held } = this.scene.view, left = GRADES.map(() => 0);
     for (const doll of held ? [...dolls, held] : dolls) { const grade = gradeOf(doll.type); if (grade) left[grade - 1]!++; }
     return left;

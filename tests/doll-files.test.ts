@@ -14,7 +14,8 @@ import { DOLLS, readDolls, type DollKind } from '../shared/dolls';
 
 interface Row { [column: string]: string | number }
 interface Added { errors: { file: string; message: string }[]; rows: Row[]; list: DollKind[]; written: boolean }
-const known = new Map(DOLLS.map(doll => [doll.id, doll]));
+/** Before anything was added to them. */
+const first = DOLLS.filter(doll => doll.id <= 15), known = new Map(first.map(doll => [doll.id, doll]));
 const grades = ['', '일반', '희귀', '영웅', '전설'];
 
 describe('file names', () => {
@@ -60,16 +61,14 @@ describe('adding dolls', () => {
     root = await mkdtemp(join(tmpdir(), 'dolls-test-'));
     [folder, list, out] = [join(root, '받은 그림'), join(root, 'list.json'), join(root, 'dolls')];
     await mkdir(folder); await mkdir(out);
-    await writeFile(list, readFileSync('tests/fixtures/doll-list.proposed.json'));
+    await writeFile(list, printList(first));
     await writeFile(join(out, 'doll-3.webp'), readFileSync('public/claw/dolls/doll-3.webp'));
   });
   afterEach(() => rm(root, { recursive: true, force: true }));
 
-  it('writes the lists of this repository the way it reads them', () => {
-    for (const file of ['shared/doll-list.json', 'tests/fixtures/doll-list.proposed.json']) {
-      const text = readFileSync(file, 'utf8');
-      expect(printList(readDolls(JSON.parse(text)))).toBe(text);
-    }
+  it('writes the list of the game the way it reads it', () => {
+    const text = readFileSync('shared/doll-list.json', 'utf8');
+    expect(printList(readDolls(JSON.parse(text)))).toBe(text);
   });
   it('needs nothing but the pictures', async () => {
     await put('016_우유곰_w080_r1.png', picture().png().toBuffer());
@@ -84,7 +83,7 @@ describe('adding dolls', () => {
     const written = readDolls(JSON.parse(await readFile(list, 'utf8')));
     expect(written.map(doll => doll.id)).toEqual([...Array.from({ length: 15 }, (_, i) => i + 1), 16, 21, 30]);
     expect(written.find(doll => doll.id === 21)).toEqual({ id: 21, name: 'Mint7', weight: 1.2, radius: 32, grade: 4, image: '/claw/dolls/doll-21.webp', active: true });
-    expect(written.slice(0, 15)).toEqual(readDolls(JSON.parse(readFileSync('tests/fixtures/doll-list.proposed.json', 'utf8'))));
+    expect(written.slice(0, 15)).toEqual(first);
     expect((await readdir(out)).sort()).toEqual(['doll-16.webp', 'doll-21.webp', 'doll-3.webp', 'doll-30.webp']);
     for (const [id, ratio] of [[16, 420 / 760], [21, 900 / 400]] as const) {
       const blob = await readFile(join(out, `doll-${id}.webp`)), { width, height, format, hasAlpha } = await sharp(blob).metadata();
@@ -114,17 +113,10 @@ describe('adding dolls', () => {
     expect(errors).toEqual([{ file: expect.stringMatching(/^01[567]_/), message: expect.stringContaining(message) }]);
     expect(await state()).toEqual(before);
   });
-  it('does not begin while a grade is empty or the first dolls have none', async () => {
+  it('does not begin while a grade is empty', async () => {
     await put('016_우유곰_w100_r1.png', picture().png().toBuffer());
-    await writeFile(list, readFileSync('shared/doll-list.json'));
-    let before = await state();
-    if (DOLLS.some(doll => doll.grade === null)) {
-      expect((await add()).errors).toEqual([{ file: '인형 목록', message: expect.stringContaining('등급이 정해지지 않은 인형') }]);
-      expect(await state()).toEqual(before);
-    }
-    const few = JSON.parse(readFileSync('tests/fixtures/doll-list.proposed.json', 'utf8')) as { dolls: DollKind[] };
-    await writeFile(list, printList(few.dolls.filter(doll => doll.grade !== 4)));
-    before = await state();
+    await writeFile(list, printList(first.filter(doll => doll.grade !== 4)));
+    const before = await state();
     expect((await add()).errors).toEqual([{ file: '인형 목록', message: '전설 등급에 나올 인형이 없어요.' }]);
     expect(await state()).toEqual(before);
   });

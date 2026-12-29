@@ -1,4 +1,4 @@
-import { createBoard, DOLL_COUNT, fillBoard, type Board } from './claw-physics';
+import { DOLL_COUNT, fillBoard, type Board } from './claw-physics';
 import { DOLLS, drawing, type DollKind, type DrawDoll } from './dolls';
 
 /** A generator with a well-mixed 32-bit state. The one of the original engine is kept only for
@@ -21,9 +21,7 @@ export const drawMachine = (draw: DrawDoll, random: () => number): DollKind[] =>
  * Each doll carries its weight, so a machine is played to its end just as it was filled, even
  * when the list has changed meanwhile. */
 export function newBoard(generation: number, seed: number, dolls: readonly DollKind[] = DOLLS): Board {
-  const draw = drawing(dolls);
-  if (!draw) return createBoard(generation, seed);
-  const random = randomFrom(seed), drawn = drawMachine(draw, random).values();
+  const random = randomFrom(seed), drawn = drawMachine(drawing(dolls), random).values();
   return fillBoard(generation, random, () => {
     const { id, radius, weight } = drawn.next().value!;
     return { type: id, radius, weight };

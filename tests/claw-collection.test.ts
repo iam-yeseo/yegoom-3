@@ -1,16 +1,13 @@
 import type { Miniflare } from 'miniflare';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { CLAW_RULES } from '../shared/balance';
 import { createBoard, DOLL_WEIGHT, simulateAttempt, type Board } from '../shared/claw-physics';
-import { DOLLS, GRADED } from '../shared/dolls';
+import { DOLLS } from '../shared/dolls';
 import type { ClawResponse } from '../shared/types';
 import { simulateReplay } from '../src/claw/replay-simulation';
 import { getClawCollection, getClawState, playClaw, purchaseClawCoins } from '../worker/claw';
 import { seedPushDatabase } from './push-database';
-
-// The machine as it will be once its dolls have grades: these are the ones of the proposal.
-vi.mock('../shared/doll-list.json', async () => ({ default: (await import('./fixtures/doll-list.proposed.json')).default }));
 
 let mf: Miniflare, db: D1Database;
 const min = { id: 'min', role: 'player' as const }, admin = { id: 'admin', role: 'admin' as const };
@@ -41,7 +38,6 @@ afterEach(async () => { await mf.dispose(); });
 
 describe('machines with graded dolls', () => {
   it('fills the first machine once, and every doll carries what it falls with', async () => {
-    expect(GRADED).toBe(true);
     const { board } = await getClawState(db, min, start), kinds = new Map(DOLLS.map(doll => [doll.id, doll]));
     expect(new Set(board.map(({ id }) => id)).size).toBe(30);
     for (const { type, radius, weight } of board) expect({ radius, weight }).toEqual({ radius: kinds.get(type)!.radius, weight: kinds.get(type)!.weight });

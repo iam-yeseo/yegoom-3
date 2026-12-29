@@ -33,9 +33,9 @@ node scripts/add-dolls.mjs <그림 폴더>
 기계를 새로 채울 때 30자리마다 따로 등급을 뽑고(`shared/balance.ts`의 `DOLL_GRADES`: 75% · 20% · 4.5% · 0.5%), 그 등급에서 등장하는 인형 하나를 똑같은 확률로 뽑습니다. 등급은 점수·골드·집게에 영향을 주지 않습니다.
 
 - 등급이 비어 있거나 합계가 10,000이 아니면 판을 만들기 전에 막습니다. 다른 등급으로 대신 채우지 않습니다.
-- **`shared/doll-list.json`의 등급이 모두 `null`인 동안에는 예전처럼 15종을 똑같은 확률로 채웁니다.** 등급과 관련된 화면도 나오지 않습니다. 기존 15종의 이름과 등급이 정해지면 이 파일에 적습니다.
-- `tests/fixtures/doll-list.proposed.json`은 승인된 시안의 **제안안**입니다. 테스트에만 쓰고 배포하지 않습니다.
+- 처음부터 있던 15종의 이름과 등급은 2026년 12월 29일에 정했습니다. 일반 8 · 희귀 4 · 영웅 2 · 전설 1종이고 `tests/dolls.test.ts`가 그대로인지 확인합니다. 바꾸려면 결정을 새로 받고 `--replace`로 고칩니다.
+- 이름이나 등급이 없는 인형은 목록에 넣을 수 없습니다.
 - 등장 여부(`active`)가 `false`인 인형은 새 판에 나오지 않지만 진행 중인 판·도감·전시에서는 그대로 보입니다.
-- 새 판의 인형은 자기 무게를 함께 저장합니다. 무게가 없는 예전 판은 `shared/claw-physics.ts`의 `DOLL_WEIGHT`로 끝까지 합니다.
-- 전설(`r4`) 인형만 마이룸의 유리 진열대에 들어갑니다. 등급이 정해지지 않은 동안에는 유리 진열대도 보이지 않습니다. 전시 규칙은 `docs/plan-myroom.md`에 있습니다.
-- 분포 검사 결과: `tests/fixtures/doll-distribution.json` (10만 판 × 30자리, `tests/dolls.test.ts`)
+- 새 판의 인형은 자기 무게를 함께 저장합니다. 등급이 생기기 전에 채운 판은 그대로 두고, 무게가 없는 인형은 `shared/claw-physics.ts`의 `DOLL_WEIGHT`로 끝까지 합니다.
+- 전설(`r4`) 인형만 마이룸의 유리 진열대에 들어갑니다. 전시 규칙은 `docs/plan-myroom.md`에 있습니다.
+- 분포 검사 결과: `tests/fixtures/doll-distribution.json` (10만 판 × 30자리, `tests/dolls.test.ts`). 인형을 등록하면 종류 수가 달라지므로 `npx vitest run tests/dolls.test.ts -u`로 새로 만들고 함께 올립니다. 허용 오차는 이 명령으로도 느슨해지지 않습니다.

@@ -7,7 +7,7 @@ const WHOLE = 10_000;
 export const percent = (share: number) => `${Number((share / 100).toFixed(3))}%`;
 /** How likely one place of a new machine gets this very doll, in ten-thousandths. */
 export function chanceOf(doll: DollKind, dolls: readonly DollKind[] = DOLLS): number {
-  if (!doll.active || doll.grade === null) return 0;
+  if (!doll.active) return 0;
   return DOLL_GRADES[doll.grade].share / dolls.filter(other => other.active && other.grade === doll.grade).length;
 }
 export interface GradeOdds { grade: DollGrade; share: number; kinds: number; each: number }

@@ -1,12 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { bare, onShow, placeDoll, placedText, placeInDome, readDisplay, spare, tidy, type Display } from '../src/myroom/dolls';
 import { needed } from '../src/myroom/needs';
 import { planDome } from '../src/myroom/shelf';
 import { readRecord } from '../shared/myroom';
 import { faults, footprint, ids, initial, misplaced, move, point, resize, restore, rotate, storePiece, tile, type Layout } from '../shared/room-layout';
-
-// The grades and the names that the design proposes. Nobody has decided on them yet.
-vi.mock('../shared/doll-list.json', async () => ({ default: (await import('./fixtures/doll-list.proposed.json')).default }));
 
 const room = (dolls: Display['dolls'], dome?: number, chosen = true): Display => ({ dolls, chosen, ...(dome && { dome }) });
 

@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { GRADED } from '../../shared/dolls';
 import { openSheet } from '../motion';
 import { art, spriteSrc } from './art';
 import { priced, type CaseSale } from './DomeCase';
@@ -38,8 +37,6 @@ export function Cabinet({ layout, inside, sale, choose, close }: {
   useEffect(() => openSheet(dialog.current!), []);
   const list = (themes[theme] ?? listed).filter(id => {
     const { kind } = piece(id);
-    // Without legendary dolls there is nothing to put in it.
-    if (id === 'dome' && !GRADED && layout.dome.stored && !inside) return false;
     if (tab === '보관 중') return layout[id].stored && (id !== 'dome' || sale === 'mine');
     if (tab === '가구') return kind === 'furniture' || kind === 'rug';
     if (tab === '소품') return kind === 'prop';

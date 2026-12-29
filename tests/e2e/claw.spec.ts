@@ -1,5 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { dollName } from '../../shared/dolls';
 import type { BootstrapResponse, ClawPlayInput, ClawResponse } from '../../shared/types';
 
 const NOW = '2026-10-30T00:00:00Z';
@@ -183,7 +184,7 @@ test('real claw pointer controls replay the server catch, update rewards, and bu
   await captures(page, 'authenticated', 'prize-chute', info);
   await finishReplay(page);
   const doll = receipt.result!.prizes[0]!.type;
-  await expect(page.getByRole('dialog', { name: `${doll}번 인형, 처음 만났어요!` })).toContainText('이번에 1개 · 지금까지 1개');
+  await expect(page.getByRole('dialog', { name: `${dollName(doll)}, 처음 만났어요!` })).toContainText('이번에 1개 · 지금까지 1개');
   await expect(page.locator('.claw-result .doll-new')).toHaveCount(1);
   await expect(page.locator('.claw-result-rewards')).toHaveText('점수+1점골드+10G');
   await captures(page, 'authenticated', 'success', info);

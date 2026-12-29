@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, unlinkSync
 import { resolve } from 'node:path';
 import { pbkdf2Sync, randomBytes } from 'node:crypto';
 import { build } from 'esbuild';
-import { dollListBundle } from './doll-list-plugin.mjs';
 
 const wrangler = 'node_modules/wrangler/bin/wrangler.js';
 const env = { ...process.env, CI: 'true' };
@@ -37,9 +36,7 @@ process.once('exit', cleanup);
 const configPath = `${state}/wrangler.json`;
 const config = JSON.parse(readFileSync('wrangler.jsonc', 'utf8'));
 config.main = './worker.js';
-// E2E_DOLL_LIST and E2E_DIST: the same app with another list of dolls (scripts/build-graded.mjs).
-config.assets.directory = `../../${process.env.E2E_DIST ?? 'dist'}`;
-const dolls = process.env.E2E_DOLL_LIST ? [dollListBundle(process.env.E2E_DOLL_LIST)] : [];
+config.assets.directory = '../../dist';
 for (const database of config.d1_databases) database.migrations_dir = '../../migrations';
 // A fixed, test-only stock seed; production reads its own Worker secret.
 config.vars = { ...config.vars, STOCK_SEED_SECRET: 'e2e-only-stock-seed-secret-2026' };
@@ -53,7 +50,7 @@ const artifact = await build({
   define: { Date: 'TestDate' },
   // With a frozen clock every escape-room run takes 0 ms. The shortest accepted
   // time is covered with a moving clock in tests/escape.test.ts instead.
-  plugins: [...dolls, { name: 'frozen-escape-pace', setup(bundle) {
+  plugins: [{ name: 'frozen-escape-pace', setup(bundle) {
     bundle.onLoad({ filter: /[\\/]worker[\\/]escape-pace\.ts$/ }, () => ({ contents: 'export const shortestClear = () => 0;' }));
   } }, ...(process.env.E2E_ROOM_RELEASED === '1' ? [{ name: 'released-room', setup(bundle) {
     // 마이룸 as it will be once its trial is over: the one switch that the release turns, in this artifact only.
@@ -241,13 +238,13 @@ if (process.env.E2E_PROFILE === 'attendance-catchmind') {
 if (['myroom', 'doll-rooms'].includes(process.env.E2E_PROFILE)) {
   // What can be on show in a room: everyone has three of doll 1 and four of doll 5, min and siwon have each
   // finished two drawings, and siwon has left a third one. sleeper no longer plays.
-  // With the grades of the proposal (doll-rooms) min has eight kinds and one legendary doll, siwon two of that one and
+  // With doll-rooms min has eight kinds and one legendary doll, siwon two of that one and
   // yeseo none. min can pay for a glass case, siwon cannot.
-  const graded = process.env.E2E_PROFILE === 'doll-rooms' && { min: [1, 1, 1, 2, 3, 3, 5, 7, 8, 8, 12, 15], siwon: [1, 1, 5, 14, 15, 15], yeseo: [1, 5] };
-  if (graded) statements.push(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at) VALUES ('fixture-room-spent', 'e2e-siwon', 'gold', -10000, '브라우저 테스트 지출', 'fixture:room:siwon', '2026-10-24T00:00:00.000Z');`);
+  const more = process.env.E2E_PROFILE === 'doll-rooms' && { min: [1, 1, 1, 2, 3, 3, 5, 7, 8, 8, 12, 15], siwon: [1, 1, 5, 14, 15, 15], yeseo: [1, 5] };
+  if (more) statements.push(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at) VALUES ('fixture-room-spent', 'e2e-siwon', 'gold', -10000, '브라우저 테스트 지출', 'fixture:room:siwon', '2026-10-24T00:00:00.000Z');`);
   for (const [username, name] of [['min', '민트'], ['siwon', '달빛'], ['yeseo', '구름']]) {
     statements.push(`UPDATE users SET display_name = '${name}' WHERE username = '${username}';`);
-    const prizes = (graded ? graded[username] : [1, 1, 1, 5, 5, 5, 5]).map(type => ({ type }));
+    const prizes = (more ? more[username] : [1, 1, 1, 5, 5, 5, 5]).map(type => ({ type }));
     statements.push(`INSERT INTO claw_plays (id, user_id, request_id, generation, version, claw_x, caught, score, gold, clear_bonus, result_json, created_at)
       VALUES ('fixture-dolls-${username}', 'e2e-${username}', 'fixture-dolls', 1, -1, 0, ${prizes.length}, 7, 70, 0, '${JSON.stringify({ prizes })}', '2026-10-20T00:00:00.000Z');`);
   }

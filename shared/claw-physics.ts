@@ -246,7 +246,8 @@ export function fillBoard(generation: number, random: () => number, pick: (rando
   });
   return settleBoard(initial);
 }
-/** The original machine: 15 dolls, all alike. New machines are filled by newBoard() in claw-board.ts. */
+/** A machine from before there were grades: 15 dolls, all alike and without a weight of their own.
+ * Players still finish theirs, so the tests make them. New ones are filled by newBoard() in claw-board.ts. */
 export function createBoard(generation = 1, seed = generation) {
   // A stored seed makes layouts reproducible; the server supplies a fresh random
   // seed for each machine.

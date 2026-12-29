@@ -1,17 +1,16 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { CLAW_RULES, DOLL_GRADES } from "../../shared/balance";
-import { DOLLS, GRADED, GRADES } from "../../shared/dolls";
+import { DOLLS, GRADES } from "../../shared/dolls";
 import type { User } from "../../shared/types";
 import { useClaw } from "../claw-state";
 import { BottomBar } from "../components/BottomBar";
-import { InfoRow } from "../components/Page";
 import { SettingRow } from "../components/SettingSheet";
 import { Chevron, Toolbar } from "../components/UI";
 import { toast } from "../motion";
 import { ClawController, initialView } from "../claw/controller";
 import { COMPACT, Stars, useMedia } from "../claw/Grade";
 import { ResultDialog } from "../claw/ResultDialog";
-import { GradedRules, PlainRules } from "../claw/Rules";
+import { ClawRules } from "../claw/Rules";
 import { CLAW_MUSIC, CLAW_SOUND } from "../claw/sound";
 import { useGameMusic } from "../audio/game-music";
 import "../claw/claw.css";
@@ -157,8 +156,7 @@ export function Claw({ user, onBack, onBook, onShow }: {
           <Stars grade={compact ? 1 : grade} size={9} />{DOLL_GRADES[grade].name} {view.grades![i]}</li>)}</ul>}
       </section>
       <section className="card setting-list claw-guide" aria-label="도움말과 설정">
-        {GRADED ? <SettingRow label="게임 규칙과 확률" disabled={!idle || game.busy} onClick={() => setRules(true)} />
-          : <InfoRow label="게임 규칙과 보상"><PlainRules admin={Boolean(admin)} /></InfoRow>}
+        <SettingRow label="게임 규칙과 확률" disabled={!idle || game.busy} onClick={() => setRules(true)} />
         <SettingRow label="소리" value={sound.muted ? "꺼짐" : "켜짐"} onClick={sound.toggle} />
       </section>
     </div>
@@ -167,7 +165,7 @@ export function Claw({ user, onBack, onBook, onShow }: {
       <PrimaryButton mode={view.mode} label={primaryLabel} disabled={primaryDisabled} pending={Boolean(game.pendingPlay)} nextPlayAt={state?.nextPlayAt ?? 0} now={serverNow} onActivate={activate} />
       {arrow("right")}
     </BottomBar>
-    {rules && <GradedRules admin={Boolean(admin)} onClose={() => setRules(false)} />}
+    {rules && <ClawRules admin={Boolean(admin)} onClose={() => setRules(false)} />}
     {view.result && <ResultDialog key={view.result.requestId} result={view.result} message={view.replayMessage} admin={user.role === "admin"} quiet={Boolean(game.pendingPlay?.shown)}
       onShown={game.showPlay} onClose={() => controller.current?.finish()} onBook={() => leave(onBook)} onShow={admin ? undefined : doll => leave(() => onShow(doll))} />}
   </section>;

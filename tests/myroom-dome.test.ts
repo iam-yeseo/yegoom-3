@@ -1,5 +1,5 @@
 import type { Miniflare } from 'miniflare';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { ROOM_RULES } from '../shared/balance';
 import { ROOM_FORMAT, type RoomRecord, type SavedDolls } from '../shared/myroom';
@@ -8,8 +8,6 @@ import { buyDome, dollsOnShow, roomRoute, saveRoom } from '../worker/myroom';
 import { visitRoom } from '../worker/myroom-visits';
 import { seedPushDatabase } from './push-database';
 import { catchDolls } from './room-fixtures';
-
-vi.mock('../shared/doll-list.json', async () => ({ default: (await import('./fixtures/doll-list.proposed.json')).default }));
 
 let mf: Miniflare, db: D1Database;
 const actor = (id: string) => ({ id, role: id === 'admin' ? 'admin' as const : 'player' as const });

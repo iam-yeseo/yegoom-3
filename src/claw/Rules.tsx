@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { CLAW_RULES, DOLL_GRADES } from "../../shared/balance";
-import { DOLL_COUNT, DOLL_TYPES } from "../../shared/claw-physics";
-import { DOLLS, dollName } from "../../shared/dolls";
+import { DOLL_COUNT } from "../../shared/claw-physics";
+import { DOLLS } from "../../shared/dolls";
 import { Chevron, CloseIcon } from "../components/UI";
 import { openSheet } from "../motion";
 import { COMPACT, DollPicture, GradeChip, useMedia } from "./Grade";
@@ -9,7 +9,7 @@ import { chanceOf, gradeOdds, percent, perMachine } from "./odds";
 import "./rules.css";
 
 const packs = CLAW_RULES.packs.map(pack => `${pack.plays}회 ${pack.gold.toLocaleString("ko-KR")}G`).join(", ");
-/** How the claw is worked, whatever is in the machine. */
+/** How the claw is worked. */
 const howTo = (admin: boolean) => <>
   <li>{admin ? "테스트를 시작하면" : "뽑기 시작을 누르면"} {CLAW_RULES.controlDurationMs / 1000}초 안에 화살표 버튼으로 집게를 옮겨요. 시간이 다 되면 그 자리에서 내려가요.</li>
   <li>{admin ? "운영자 테스트에서는 횟수를 쓰지 않아요." : "집게 내리기를 누르면 1회를 써요."} 내려가는 중에 한 번 더 누르면 그 높이에서 멈춰 집어요.</li>
@@ -18,26 +18,16 @@ const howTo = (admin: boolean) => <>
 </>;
 const keyHint = <li className="claw-key-hint">키보드로는 ← →로 옮기고 스페이스로 시작하고, 내리고, 멈춰요.</li>;
 
-/** The rules of a machine that is filled without grades. */
-export const PlainRules = ({ admin }: { admin: boolean }) => <ol className="rule-list">
-  {howTo(admin)}
-  {admin ? <li>운영자 전용 기계로 무제한 테스트할 수 있어요. 보상과 당첨 소식은 생기지 않으며, 인형을 모두 뽑으면 새 기계가 준비돼요.</li> : <>
-    <li>{packs}에 살 수 있어요. 산 횟수는 쓸 때까지 남아 있어요.</li>
-    <li>인형 1개마다 {CLAW_RULES.dollScore}점과 {CLAW_RULES.dollGold}G! 한 번에 여러 개가 굴러 들어가면 모두 보상받아요.</li>
-    <li>{DOLL_TYPES}종 중 무작위로 채운 {DOLL_COUNT}개를 모두 뽑으면 추가 {CLAW_RULES.clearScore}점과 {CLAW_RULES.clearGold}G, 새 기계가 준비돼요.</li></>}
-  {keyHint}
-</ol>;
-
 const active = DOLLS.filter(doll => doll.active);
 const Odds = () => <ul className="claw-odds" style={{ "--rows": Math.ceil(active.length / 2) } as CSSProperties}>{active.map(doll => <li key={doll.id}>
   <DollPicture id={doll.id}/>
-  <p><strong>{String(doll.id).padStart(2, "0")} {dollName(doll.id)}</strong>{doll.grade && <GradeChip grade={doll.grade}/>}</p>
+  <p><strong>{String(doll.id).padStart(2, "0")} {doll.name}</strong><GradeChip grade={doll.grade}/></p>
   <span>{percent(chanceOf(doll))}</span>
 </li>)}</ul>;
 const oddsNote = <p className="claw-odds-note">한 자리를 채울 때 그 인형이 나올 확률이에요.</p>;
 
 /** 게임 규칙과 확률. On a phone the odds of every doll are a page of their own; on a small or a wide screen all of it is one page. */
-export function GradedRules({ admin, onClose }: { admin: boolean; onClose: () => void }) {
+export function ClawRules({ admin, onClose }: { admin: boolean; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null), heading = useRef<HTMLHeadingElement>(null), scroll = useRef<HTMLDivElement>(null);
   const whole = useMedia(`${COMPACT}, (min-width: 600px)`);
   const [page, setPage] = useState<"rules" | "odds">("rules");
