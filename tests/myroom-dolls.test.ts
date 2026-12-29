@@ -90,6 +90,31 @@ describe('the glass case in the room', () => {
     expect(restore(storePiece(moved, 'dome'), 'dome')!.dome.stored).toBeFalsy();
   });
 
+  it('fits every corner of all five sizes, and waits in the cabinet when its place is gone with a smaller room', () => {
+    for (const size of [8, 9, 10, 11, 12]) {
+      const room = resize(placed, size), alone = ids.reduce<Layout>((all, id) => id === 'girl' || id === 'dome' ? all : storePiece(all, id), room);
+      for (const [u, v] of [[.5, .5], [size - .5, .5], [.5, size - .5], [size - .5, size - .5]] as const) {
+        const { pose, ok } = move(alone, 'dome', point(u, v)), there = { ...alone, dome: pose };
+        expect(ok, `${size}: ${u},${v}`).toBe(true);
+        expect(tile(pose)).toMatchObject({ u: expect.closeTo(u, 1), v: expect.closeTo(v, 1) });
+        expect(faults(there), `${size}: ${u},${v}`).toEqual([]);
+        const small = resize(there, 8);
+        expect(!small.dome.stored, `${size}: ${u},${v}`).toBe(u < 8 && v < 8);
+        expect(faults(small), `${size}: ${u},${v}`).toEqual([]);
+        // Taken out again it finds a place in the small room.
+        const back = small.dome.stored ? restore(small, 'dome')! : small;
+        expect(back.dome.stored).toBeFalsy();
+        expect([...faults(back), ...misplaced(back)], `${size}: ${u},${v}`).toEqual([]);
+      }
+    }
+    // With all of the furniture around it as well.
+    const far = resize(placed, 12), corner = { ...far, dome: move(far, 'dome', point(11.5, 11.5)).pose };
+    expect(faults(corner)).toEqual([]);
+    const small = resize(corner, 8);
+    expect(small.dome.stored).toBe(true);
+    expect([...faults(small), ...faults(restore(small, 'dome')!)]).toEqual([]);
+  });
+
   it('brings the glass along with the foot, and only when it is in the room', () => {
     expect(needed(initial, {}).filter(name => name.startsWith('dome'))).toEqual([]);
     expect(needed(placed, {}).filter(name => name.startsWith('dome')).sort()).toEqual(['dome-0.shadow', 'dome-base-0', 'dome-glass-0']);
