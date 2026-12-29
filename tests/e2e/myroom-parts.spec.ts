@@ -150,6 +150,7 @@ test('the cabinet is searched by theme and by kind together', async ({ page }) =
   await press(page, '가구함');
   const items = cabinet(page).locator('.mr-items li'), choose = (name: string) => cabinet(page).getByRole('button', { name, exact: true }).tap();
   await expect(items).toHaveCount(54);
+  await expect(items.filter({ hasText: '유리 진열대' })).toContainText('보관 중');
   for (const theme of ['체리 다방', '한밤의 작업실', '유리 온실']) {
     await choose(theme);
     await expect(items).toHaveCount(6);

@@ -64,14 +64,21 @@ export async function catchIt(page: Page) {
   await page.getByRole('button', { name: '뽑기 시작', exact: true }).click();
   await expect(page.locator('.claw-cabinet')).toHaveAttribute('data-state', 'ready');
   await page.keyboard.down('ArrowRight');
-  await expect.poll(at, { intervals: [20] }).toBeGreaterThanOrEqual(44);
-  await page.keyboard.up('ArrowRight');
-  await expect(async () => {
+  try {
+    await expect.poll(at, { intervals: [20] }).toBeGreaterThanOrEqual(42);
+  } finally { await page.keyboard.up('ArrowRight'); }
+  // The arm coasts after keyup. Its label updates every 100 ms, so a single reading
+  // in the middle can still result in a drop far to the right of the doll.
+  let last = -1, since = 0;
+  await expect.poll(async () => {
     const x = await at();
-    if (x < 48) await page.keyboard.press('ArrowRight', { delay: 20 });
-    if (x > 52) await page.keyboard.press('ArrowLeft', { delay: 20 });
-    expect(x).toBeGreaterThanOrEqual(48);
-    expect(x).toBeLessThanOrEqual(52);
-  }).toPass({ intervals: [30], timeout: 6000 });
+    if (x !== last) { last = x; since = Date.now(); }
+    if (Date.now() - since < 250) return false;
+    if (x >= 48 && x <= 52) return true;
+    const delay = Math.min(140, Math.abs(50 - x) * 15);
+    await page.keyboard.press(x < 50 ? 'ArrowRight' : 'ArrowLeft', { delay });
+    last = -1;
+    return false;
+  }, { intervals: [40], timeout: 6000 }).toBe(true);
   await page.getByRole('button', { name: '집게 내리기', exact: true }).click();
 }
