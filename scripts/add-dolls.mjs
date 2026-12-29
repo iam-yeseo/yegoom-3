@@ -88,19 +88,26 @@ export function readCsv(text) {
   return rows.filter(row => row.some(value => value.trim()));
 }
 const quote = value => /[",\n]/.test(String(value)) ? `"${String(value).replaceAll('"', '""')}"` : String(value);
-/** What the sheet says about a doll and the file name says differently. */
-function against(dolls, text) {
-  const rows = readCsv(text), start = rows.findIndex(row => ['번호', '이름', '무게', '등급'].every(name => row.includes(name)));
+const numbered = id => String(id).padStart(3, '0');
+/** What the sheet says about a doll and the file name says differently. Both write a weight the same way: 100 is 1. */
+function against(dolls, text, file) {
+  const rows = readCsv(text), start = rows.findIndex(row => ['번호', '이름', '무게', '등급'].every(name => row.map(cell => cell.trim()).includes(name)));
   if (start < 0) throw new Error('시트에서 번호·이름·무게·등급 열을 찾지 못했어요.');
-  const column = Object.fromEntries(rows[start].map((name, i) => [name.trim(), i]));
-  const sheet = new Map(rows.slice(start + 1).map(row => [Number(row[column.번호]), row]));
+  const column = Object.fromEntries(rows[start].map((name, i) => [name.trim(), i])), sheet = new Map();
+  for (const row of rows.slice(start + 1)) {
+    const id = Number(row[column.번호]);
+    if (id) sheet.set(id, [...sheet.get(id) ?? [], row]);
+  }
+  // Which line of two is meant nobody can tell, also when one of them would fit.
+  const twice = [...sheet].filter(([, lines]) => lines.length > 1);
+  if (twice.length) return twice.map(([id, lines]) => ({ file, message: `${numbered(id)}번이 시트에 ${lines.length}번 있어요. 한 줄만 남겨 주세요.` }));
   return dolls.flatMap(doll => {
-    const row = sheet.get(doll.id);
-    if (!row) return [];
+    const [row] = sheet.get(doll.id) ?? [], named = doll.file.normalize('NFC');
+    if (!row) return [{ file: named, message: `시트에 ${numbered(doll.id)}번이 없어요. 시트에 먼저 적어 주세요.` }];
     const said = { 이름: row[column.이름]?.trim().normalize('NFC'), 무게: Number(row[column.무게]), 등급: row[column.등급]?.trim() };
-    const file = { 이름: doll.name, 무게: doll.weight, 등급: GRADE_NAMES[doll.grade] };
-    return Object.keys(file).filter(key => said[key] !== file[key])
-      .map(key => ({ file: doll.file.normalize('NFC'), message: `${key}이(가) 시트(${said[key]})와 파일명(${file[key]})에서 달라요. 어느 쪽이 맞는지 정한 뒤 맞춰 주세요.` }));
+    const own = { 이름: doll.name, 무게: Math.round(doll.weight * 100), 등급: GRADE_NAMES[doll.grade] };
+    return Object.keys(own).filter(key => said[key] !== own[key])
+      .map(key => ({ file: named, message: `${key}이(가) 시트(${said[key]})와 파일명(${own[key]})에서 달라요. 어느 쪽이 맞는지 정한 뒤 맞춰 주세요.` }));
   });
 }
 
@@ -117,7 +124,7 @@ export async function addDolls(folder, { replace = false, write = false, sheet, 
     const input = await readFile(join(folder, doll.file));
     return { ...doll, input, ...await measure(input, doll.extension) };
   });
-  if (sheet) errors.push(...against(dolls, await readFile(sheet, 'utf8')));
+  if (sheet) errors.push(...against(dolls, await readFile(sheet, 'utf8'), basename(sheet)));
   const after = new Map(known);
   for (const { id, name, weight, grade } of dolls) {
     const old = known.get(id);

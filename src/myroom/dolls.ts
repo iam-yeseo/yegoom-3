@@ -55,6 +55,12 @@ export function placeDoll(display: Display, place: number, doll: Doll, counts: C
   }
   return made(next, true, display.dome);
 }
+/** What putting a doll in a place does to another one. Nobody loses sight of a doll without having been asked. `out` leaves
+ * the cabinet, the doll is taken `from` another place, or both change places. null: the place is free, and one is left. */
+export function displaced(display: Display, place: number, doll: number, counts: Counts): { out: Doll; from: number | null } | null {
+  const out = display.dolls[place] ?? null, from = spare(display, doll, counts) ? null : display.dolls.indexOf(doll);
+  return out || from !== null ? { out, from } : null;
+}
 /** Puts a legendary doll into the glass case. When all of its kind stand in the cabinet, one of
  * them comes from there and leaves its place empty. null: takes out what is in the case. */
 export function placeInDome(display: Display, doll: Doll, counts: Counts): Display {

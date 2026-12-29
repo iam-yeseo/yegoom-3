@@ -45,7 +45,7 @@ export async function machineWith(page: Page, base: string, { board, collection 
   const plays: ClawPlayInput[] = [], first = { ...collection.first };
   await page.route('**/api/bootstrap', route => route.fulfill({ json: { ...bootstrap, announcements: [], claw: state } }));
   await page.route('**/api/claw', route => route.fulfill({ json: { ...state, result: undefined } }));
-  await page.route('**/api/claw/collection', route => route.fulfill({ json: { counts, first } }));
+  await page.route('**/api/claw/collection', route => route.fulfill({ json: { ...collection, counts, first } }));
   await page.route('**/api/claw/play', async route => {
     const input = route.request().postDataJSON() as ClawPlayInput, again = plays.some(play => play.requestId === input.requestId);
     plays.push(input);

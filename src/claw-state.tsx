@@ -55,7 +55,8 @@ export function withResult(collection: ClawCollection, result: ClawResult | unde
     counts[type] = Math.max(counts[type] ?? 0, now);
     if (!before) first[type] ??= at;
   }
-  return { counts, first };
+  // What is on show does not change by a catch.
+  return { ...collection, counts, first };
 }
 /** Keep request identities and the pre-play board across navigation/reloads.
  * Screen entry and visibility events own reads; there is no polling here. */

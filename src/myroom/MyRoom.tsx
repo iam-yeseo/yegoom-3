@@ -7,7 +7,7 @@ import type { RoomState } from '../../shared/types';
 import { api, ApiFailure, refusedByServer } from '../api';
 import { useCatchmind } from '../catchmind';
 import { Coin } from '../components/UI';
-import { ask, canHang, check as inquire, doubtOf, doubtsOf, hang, isLatest, isNew, isOnDevice, isPutAway, knownFrame, letHang, receive, send, take, unsent, type Hung } from './account';
+import { ask, canHang, check as inquire, doubtOf, doubtsOf, hang, isLatest, isNew, isOnDevice, isPutAway, knownDolls, knownFrame, letHang, receive, send, take, unsent, type Hung } from './account';
 import { art, everyTurn, floorOf, inRoom, isLoaded, load, loadQuietly, looksTheSame, shadow, spriteSrc, wallsOf, type Looks } from './art';
 import { Cabinet, Thumbnail } from './Cabinet';
 import { Choice, candidate, showing, Wall } from './Choice';
@@ -240,12 +240,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
   }
   function followDolls() {
     seen.current[dollKey] = read(dollKey);
-    const dolls = keptDolls(), undone = takenBack.current;
-    if (!undone || !same(dolls, undone.next)) { setDisplay(dolls); return; }
-    // It had arrived after all, and by then the player had taken it back. So the account has to hear of that as well:
-    // on this screen nothing changes any more that would send it.
-    showDolls(undone.before);
-    queueMicrotask(retry);
+    setDisplay(keptDolls());
   }
   /** The dolls and the drawing as they are kept now. */
   function followSmall() { followDolls(); frame.follow(); }
@@ -270,7 +265,6 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
       if (newer(roomKey)) setStale(true);
       followSmall();
     }
-    takenBack.current = null;
     if (cleared()) say(...standing());
     return !latest;
   }
@@ -286,20 +280,22 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
     if (!alive.current) return;
     if (cleared()) say(...standing());
     // Something else was chosen meanwhile. That is on its way next, and says how it went.
-    const more = unsent(roomKey) !== null;
+    const more = unsent(roomKey) !== null, furniture = read(roomKey);
     setKept(sent.kind === 'kept' ? { state: more ? 'saving' : 'kept' } : sent.kind === 'refused' ? { state: 'refused', message: sent.message }
       : sent.kind === 'other' ? null : { state: isOnDevice(roomKey) ? 'here' : 'nowhere' });
     if (sent.kind === 'kept' && moving) say('이 기기에서 꾸민 방을 계정에 저장했어요.', 'done', 3600);
-    else if (sent.kind === 'other' && meet(sent.saved)) say('다른 기기에서 꾸민 방을 불러왔어요.', 'info', 3600);
+    else if (sent.kind === 'other' && meet(sent.saved)) {
+      // What the account had was sent from here before. It has not heard yet what was chosen, or taken back, after that.
+      const again = unsent(roomKey) !== null;
+      if (again) void sync();
+      if (!again || read(roomKey) !== furniture) say('다른 기기에서 꾸민 방을 불러왔어요.', 'info', 3600);
+    }
   }
   // Dolls that were put somewhere, or taken out, with the window already closed. Whether they are kept is said in the room.
   const [putting, setPutting] = useState<{ before: Display; next: Display; text: string } | null>(null);
-  /** What the player has taken back while nobody knew whether the account had it. */
-  const takenBack = useRef<{ before: Display; next: Display } | null>(null);
   function putDolls(next: Display, text: string) {
     const before = example ? sample : display;
     closeWindow(); setAsking(null);
-    takenBack.current = null;
     showDolls(next);
     if (owner === null || same(before, next)) { say(text, 'done', 3600); return; }
     setKept(null);
@@ -316,20 +312,14 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
     } else if (isTrouble(kept) && !asking) { hush(); setAsking('unshown'); }
   }, [putting, kept, display, edit, asking]);
   function putAgain() { setAsking(null); say(KEEPING, 'going', 60_000); retry(); }
-  async function takeBack() {
-    if (!putting) return;
-    const { before, next } = putting;
-    setPutting(null); setAsking(null); setKept(null);
+  /** The account hears of it as well when nobody knows whether it had the change (`dollsSent` in account.ts), now or the next
+   * time that the room is opened. */
+  function takeBack(before: Display) {
+    setPutting(null); setKept(null);
+    setAsking(value => value === 'unshown' ? null : value);
     tried.current = null;
     showDolls(before);
     say('옮기기 전 자리로 되돌렸어요.', 'info');
-    if (owner === null) return;
-    takenBack.current = { before, next };
-    // It may have arrived although no answer came.
-    try {
-      const state = await ask(owner, lab => keyOf(owner, lab));
-      if (alive.current && state?.lab === lab) now.current.meet(state.saved ?? null);
-    } catch { /* The next answer about the room tells. */ }
   }
   /** What could not be sent goes out once more, with nothing changed. */
   function retry() { tried.current = null; void sync(); }
@@ -950,6 +940,8 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
   const [brought, setBrought] = useState<number | null>(null);
   /** Where it goes once the room has a place for it: decorating comes in between. */
   const next = useRef<'dome' | 'shelf' | null>(null);
+  /** Leaves the question that is being asked inside of the open window. */
+  const question = useRef<(() => void) | null>(null);
   const showcase = !!visit?.open && (visit.id === 'shelf' || visit.id === 'dome');
   const collected = useCounts(collection, example, showcase || asking === 'where' || asking === 'swap' || asking === 'away'), { counts } = collected;
   const counted = !!counts && (showcase || asking === 'where');
@@ -996,7 +988,9 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
   function stepBack() {
     if (asking === 'cased' || (asking === 'buy' && edit)) { setAsking(null); setCabinet(true); }
     else if ((asking === 'away' || asking === 'buy') && brought && forDome(brought)) setAsking('where');
-    else { if (asking === 'unshown') setPutting(null); setAsking(null); setBrought(null); }
+    // The back button of the phone answers like Esc and ‘되돌리기’: a change that nobody wanted to keep never goes out by itself.
+    else if (asking === 'unshown' && putting) takeBack(putting.before);
+    else { setAsking(null); setBrought(null); }
   }
 
   // ---------- 창과 뒤로 가기 ----------
@@ -1005,7 +999,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
     if (link) setLink(null);
     else if (asking === 'taken') noticed(); else if (asking === 'opened') told(); else if (asking) stepBack();
     else if (cabinet) setCabinet(false);
-    else if (visit?.open) closeWindow();
+    else if (visit?.open) { if (question.current) question.current(); else closeWindow(); }
     else if (panel) closePanel();
     else if (edit) cancel();
   });
@@ -1106,7 +1100,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
       {onBack && <button type="button" className="mr-button quiet" onClick={onBack}>홈으로</button>}
     </section>}
     {visit?.open && visit.id === 'stocks' && <StockBoard market={market} close={closeWindow}/>}
-    {visit?.open && visit.id === 'shelf' && <DollDisplay {...collected} display={example ? sample : display} show={shown => { takenBack.current = null; return showDolls(shown); }} kept={kept} retry={retry}
+    {visit?.open && visit.id === 'shelf' && <DollDisplay {...collected} display={example ? sample : display} show={showDolls} kept={kept} retry={retry} last={owner === null || example ? undefined : () => knownDolls(roomKey)} takeBack={takeBack} question={question}
       example={example} onExample={collection.kind === 'preview' ? setExample : undefined} brought={brought} done={putDolls} close={closeWindow} play={goPlay}/>}
     {visit?.open && visit.id === 'dome' && <DomeCase {...collected} display={example ? sample : display} brought={brought} done={putDolls} close={closeWindow}
       onMove={doll => { setVisit(null); setBrought(doll); setAsking('swap'); }} play={goPlay} book={onBook && (() => { afterLayers(onBook); closeWindow(); })}/>}
@@ -1119,7 +1113,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
       onRelease={() => { showDolls(placeInDome(display, null, {})); stepBack(); say('전시를 해제했어요. 다시 놓을 수 있어요.', 'done'); }}/>}
     {asking === 'buy' && <DomeShop gold={gold ?? 0} price={price.current} brought={brought} order={buyCase} check={askAboutCase} busy={setPaying}
       onBack={stepBack} onLater={() => { setAsking(null); setBrought(null); }} onPlace={placeCase} onCabinet={() => decorate('dome')} onShelf={brought && !edit ? toShelf : undefined}/>}
-    {asking === 'unshown' && putting && <Ask title="진열을 저장하지 못했어요" kind="mr-told" back="되돌리기" go="다시 저장" onBack={() => void takeBack()} onGo={putAgain}>
+    {asking === 'unshown' && putting && <Ask title="진열을 저장하지 못했어요" kind="mr-told" back="되돌리기" go="다시 저장" onBack={() => takeBack(putting.before)} onGo={putAgain}>
       {kept?.state === 'refused' ? kept.message : '바꾼 모습은 아직 이 화면에만 보여요.'}<br/>되돌리면 옮기기 전 자리로 돌아가요.</Ask>}
     {visit?.open && visit.id === 'drawing' && <PictureFrame frame={frame} stored={owner === null ? !!layout.drawing.stored : putAway} work={work} close={closeWindow} hung={text => { setVisit(null); say(text, 'done'); }}/>}
     {cabinet && <Cabinet layout={layout} inside={display.dome ?? null} sale={caseSale} choose={id => choose(id)} close={() => setCabinet(false)}/>}

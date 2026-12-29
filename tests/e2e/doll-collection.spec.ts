@@ -158,6 +158,24 @@ test('a hero met for the first time is new, and is in the book at once', async (
   await expect(page.locator('.claw-book')).toHaveText('도감 2/15');
 });
 
+test('the book still says how many are on show after another one was caught', async ({ page }) => {
+  await machineWith(page, base, { board: [...one(1), ...rest(2, 3)], collection: { counts: { 1: 3 }, first: {}, shown: { 1: 1 } } });
+  const says = async (caught: number, left: number) => {
+    await card(page, /^분홍하트 곰/).click();
+    await expect(dialog(page).locator('dl > div').filter({ hasText: '지금까지' })).toHaveText(`지금까지 뽑은 수${caught}개`);
+    await expect(dialog(page).locator('dl > div').filter({ hasText: '전시' })).toHaveText(['전시 중1개', `더 전시할 수 있어요${left}개`]);
+    await page.keyboard.press('Escape');
+  };
+  await page.locator('.claw-book').click();
+  await says(3, 2);
+  await page.locator('.game-toolbar').getByRole('button').first().click();
+  await catchIt(page);
+  // The answer to the play is all that it hears of: the collection does not come again.
+  await page.route('**/api/claw/collection', route => route.abort());
+  await button(page, '도감 보기').click();
+  await says(4, 3);
+});
+
 test('two dolls at once: each kind is told once, and clearing the machine adds its bonus', async ({ page }) => {
   await machineWith(page, base, { board: pair(4, 12), collection: { counts: { 12: 1 }, first: {} } });
   await catchIt(page);

@@ -335,6 +335,7 @@ test('a doll is chosen for each place in the cabinet and stands there in the roo
   await dialog.getByRole('button', { name: /^5번 인형/ }).tap();
   await expect(dialog).toContainText('남은 인형이 없어서 다른 자리와 바꿔요.');
   await dialog.getByRole('button', { name: '여기로 옮기기' }).tap();
+  await page.getByRole('alertdialog', { name: '이 자리로 옮길까요?' }).getByRole('button', { name: '옮기기', exact: true }).tap();
   await expect(dialog.getByRole('button', { name: '위 칸 가운데 자리, 비어 있음' })).toBeVisible();
   await expect(inRoom(5)).toHaveCount(1);
   await dialog.getByRole('button', { name: '위 칸 왼쪽 자리, 1번 인형' }).tap();

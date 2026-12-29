@@ -297,6 +297,113 @@ describe('a room in this browser and in the account', () => {
   });
 });
 
+describe('dolls that were put somewhere without an answer', () => {
+  /** The account has the first dolls. Then others are put up here, and nobody says what became of that. */
+  async function move(arrives: boolean) {
+    put(key + ':dolls', dolls(1, 15)); await push();
+    put(key + ':dolls', dolls(1, 7));
+    lost = arrives ? 'after' : 'before'; deaf = true;
+    expect(await push()).toEqual({ kind: 'unknown' });
+    lost = null;
+  }
+  const here = () => JSON.parse(kept.get(key + ':dolls')!);
+
+  for (const reopened of [false, true]) it(`stay taken back although the account had them${reopened ? ', also when the app was closed in between' : ''}`, async () => {
+    await move(true);
+    expect(saved!.room.dolls).toEqual(dolls(1, 7));
+    put(key + ':dolls', dolls(1, 15));
+    if (reopened) await start();
+    deaf = false;
+    expect(account.receive(key, saved)).toBe(true);
+    expect(here()).toEqual(dolls(1, 15));
+    // It is not what the account has. So it has to go there.
+    expect(account.unsent(key)).not.toBeNull();
+    expect(await push()).toEqual({ kind: 'kept' });
+    expect(saved!.room.dolls).toEqual(dolls(1, 15));
+    expect(account.unsent(key)).toBeNull();
+  });
+
+  it('are given up for good when they are taken back before they have arrived', async () => {
+    await move(false);
+    const late = sent.at(-1)!;
+    put(key + ':dolls', dolls(1, 15));
+    deaf = false;
+    // Here is nothing new, but what is on its way could still take its place.
+    expect(account.unsent(key)).not.toBeNull();
+    expect(await push()).toEqual({ kind: 'kept' });
+    expect(answer(late)).toBe('ROOM_CONFLICT');
+    expect(saved!.room.dolls).toEqual(dolls(1, 15));
+    expect(account.unsent(key)).toBeNull();
+  });
+
+  it('do not take the place of what was chosen after them', async () => {
+    await move(true);
+    put(key + ':dolls', dolls(3));
+    deaf = false;
+    expect(account.receive(key, saved)).toBe(true);
+    expect(here()).toEqual(dolls(3));
+    expect(await push()).toEqual({ kind: 'kept' });
+    expect(saved!.room.dolls).toEqual(dolls(3));
+  });
+
+  it('make room for what was chosen after them while decorating as well', async () => {
+    put(key, bare);
+    await move(true);
+    put(key + ':dolls', dolls(3));
+    deaf = false;
+    expect(await push({ layout: storePiece(bare, 'desk') })).toEqual({ kind: 'kept' });
+    expect(saved!.room).toMatchObject({ layout: storePiece(bare, 'desk'), dolls: dolls(3) });
+    expect([here(), account.unsent(key)]).toEqual([dolls(3), null]);
+  });
+
+  it('give way to what another device has chosen since', async () => {
+    await move(true);
+    put(key + ':dolls', dolls(1, 15));
+    deaf = false;
+    elsewhere({ dolls: dolls(9) });
+    expect(account.receive(key, saved)).toBe(true);
+    expect(here()).toEqual(dolls(9));
+    expect(account.unsent(key)).toBeNull();
+    // From then on the same dolls are what another device has put there.
+    put(key + ':dolls', dolls(2)); await push();
+    elsewhere({ dolls: dolls(1, 7) });
+    expect(account.receive(key, saved)).toBe(true);
+    expect(here()).toEqual(dolls(1, 7));
+  });
+
+  it('are forgotten when they never left this device or were turned away', async () => {
+    const { api, ApiFailure } = await import('../src/api');
+    put(key + ':dolls', dolls(1, 15)); await push();
+    for (const failure of [new ApiFailure(0, 'offline', 'OFFLINE'), new ApiFailure(409, 'not that many', 'ROOM_DOLLS')]) {
+      put(key + ':dolls', dolls(1, 7));
+      vi.mocked(api.saveRoom).mockRejectedValueOnce(failure);
+      expect((await push()).kind).toMatch(/failed|refused/);
+      put(key + ':dolls', dolls(1, 15));
+      expect(account.unsent(key)).toBeNull();
+    }
+  });
+
+  it('are taken back in an account that had no room yet', async () => {
+    put(key + ':dolls', dolls(1, 7));
+    lost = 'before'; deaf = true;
+    expect(await push()).toEqual({ kind: 'unknown' });
+    lost = null; deaf = false;
+    // Asked meanwhile it still has none. That says nothing about what is on its way.
+    expect(account.receive(key, null)).toBe(true);
+    const late = sent.at(-1)!;
+    put(key + ':dolls', dolls(1));
+    expect(answer(late)).toBe('kept');
+    expect(account.receive(key, saved)).toBe(true);
+    expect(here()).toEqual(dolls(1));
+  });
+
+  it('do not hold up the frame', async () => {
+    await move(false);
+    deaf = false;
+    expect(await account.check('min', key, true, 'photo-1', [null])).toEqual({ kind: 'failed' });
+  });
+});
+
 describe('the frame, which everybody can see', () => {
   /** `sent`: what went out from this window before that, without an answer. */
   const hang = (frame: string | null, seen: string | null, ...sent: (string | null)[]) => account.hang('min', key, true, frame, [seen, ...sent]);
