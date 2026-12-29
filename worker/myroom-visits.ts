@@ -1,5 +1,5 @@
 import { ROOM_RULES } from '../shared/balance';
-import { isPhoto, withinOwned, type HungPicture, type RoomRecord, type VisitAnswer, type VisitList } from '../shared/myroom';
+import { DOLL_PLACES, domeOwned, isPhoto, withinOwned, type HungPicture, type RoomRecord, type VisitAnswer, type VisitList } from '../shared/myroom';
 import { outside, visible } from '../shared/room-layout';
 import { getClawCollection } from './claw';
 import { hangs, RoomError, type RoomActor } from './myroom';
@@ -29,12 +29,15 @@ export async function visitRoom(db: D1Database, user: RoomActor, roomId: string,
   // One answer for an address that never was, one of the trial and one of a player who has left.
   if (!row?.active || row.role !== 'player') throw new RoomError(404, 'ROOM_NOT_FOUND', '지금은 들어갈 수 없는 방이에요.');
   const saved = parsed(row.room_json), layout = visible(saved?.layout ?? null), shelf = !layout.shelf.stored, frame = layout.drawing.stored ? null : saved?.frame ?? null;
-  const shown = shelf && saved?.dolls?.dolls.some(doll => doll !== null) ? saved.dolls.dolls : null;
-  const [dolls, picture] = await Promise.all([
-    shown ? getClawCollection(db, { id: row.id, role: 'player' }).then(({ counts }) => withinOwned(shown, counts)) : null,
+  const kept = saved?.dolls, inShelf = shelf && kept?.dolls.some(doll => doll !== null), inDome = !layout.dome.stored && kept?.dome;
+  const [counts, picture] = await Promise.all([
+    inShelf || inDome ? getClawCollection(db, { id: row.id, role: 'player' }).then(({ counts }) => counts) : {},
     frame ? hung(db, user, row.id, lab, frame) : null,
   ]);
-  return { room: { roomId, name: row.display_name, layout: outside(layout), dolls: shelf ? dolls ?? Array<null>(6).fill(null) : null, picture } };
+  return { room: { roomId, name: row.display_name, layout: outside(layout), picture,
+    // Only what can really be there: never more of a doll than its owner has, wherever the others stand.
+    dolls: !shelf ? null : inShelf ? withinOwned(kept!.dolls, counts, kept!.dome) : Array<null>(DOLL_PLACES).fill(null),
+    dome: inDome ? domeOwned(inDome, counts) : null } };
 }
 async function hung(db: D1Database, viewer: RoomActor, ownerId: string, lab: boolean, frame: string): Promise<HungPicture | null> {
   const picture = await hangs(db, ownerId, lab, frame);

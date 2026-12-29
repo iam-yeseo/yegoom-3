@@ -68,7 +68,7 @@ test('a room is found in the list, looked at, and left as it was', async ({ page
 
   await button(siwon, '진열한 인형 보기').tap();
   const dolls = siwon.getByRole('dialog', { name: '진열한 인형' });
-  await expect(dolls.getByRole('img', { name: '위 칸 왼쪽 자리, 1번 인형' })).toBeVisible();
+  await expect(dolls.getByRole('button', { name: '위 칸 왼쪽 자리, 분홍하트 곰' })).toBeVisible();
   await expect(dolls.getByRole('img', { name: '위 칸 가운데 자리, 비어 있음' })).toBeVisible();
   await button(siwon, '방으로 돌아가기').tap();
   await expect(dolls).toHaveCount(0);

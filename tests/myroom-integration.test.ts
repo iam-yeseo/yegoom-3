@@ -14,7 +14,7 @@ let mf: Miniflare, db: D1Database;
 const actor = (id: string) => ({ id, role: id === 'admin' ? 'admin' as const : 'player' as const });
 const now = new Date('2026-12-28T12:00:00+09:00');
 const priced: RoomLevel[] = [{ tiles: 8, gold: 0 }, { tiles: 9, gold: 1000 }, { tiles: 10, gold: 3000 }, { tiles: 11, gold: null }];
-const released = { levels: priced, lab: false };
+const released = { levels: priced, lab: false, dome: null };
 const read = (id: string) => roomRoute(db, actor(id), undefined, now, released);
 const widen = (id: string, level: number, gold: number) => roomRoute(db, actor(id), { level, gold }, now, released);
 const gold = async (id: string) => await db.prepare('SELECT gold FROM user_balances WHERE user_id = ?').bind(id).first<number>('gold') ?? 0;
@@ -32,7 +32,7 @@ describe('widening 마이룸 in D1', () => {
   it('is shut for everyone while no price is decided, however much gold there is', async () => {
     await grant('min', 1_000_000);
     const state = await roomRoute(db, actor('min'), undefined, now);
-    expect(state).toEqual({ lab: true, level: 1, levels: ROOM_RULES.levels, saved: null, roomId: expect.stringMatching(/^[0-9a-f]{32}$/), takenDown: null });
+    expect(state).toEqual({ lab: true, level: 1, levels: ROOM_RULES.levels, saved: null, roomId: expect.stringMatching(/^[0-9a-f]{32}$/), takenDown: null, dome: { gold: null, receipt: null } });
     expect(state.levels.map(({ gold }) => gold)).toEqual([0, null, null, null, null]);
     for (const input of [{ level: 2, gold: 0 }, { level: 2, gold: null }, { level: 5, gold: 0 }, {}]) {
       await expect(roomRoute(db, actor('min'), input, now)).rejects.toMatchObject({ status: 409, code: 'ROOM_NOT_READY' });
@@ -43,7 +43,7 @@ describe('widening 마이룸 in D1', () => {
 
   it('keeps trials free even if the launch prices have been filled in', async () => {
     await grant('min', 5000);
-    const rules = { lab: true, levels: priced };
+    const rules = { lab: true, levels: priced, dome: null };
     await expect(roomRoute(db, actor('min'), { level: 2, gold: 1000 }, now, rules)).rejects.toMatchObject({ code: 'ROOM_NOT_READY' });
     expect(await gold('min')).toBe(5000);
     expect((await read('min')).level).toBe(1);
@@ -83,7 +83,7 @@ describe('widening 마이룸 in D1', () => {
 });
 
 describe('the room that is kept with an account', () => {
-  const trial = { lab: true, levels: ROOM_RULES.levels };
+  const trial = { lab: true, levels: ROOM_RULES.levels, dome: null };
   const wide: RoomRecord = { layout: resize(initial, 12), dolls: { dolls: [1, null, 3, null, null, 15], chosen: true }, frame: 'round-1' };
   const small: RoomRecord = { layout: initial, dolls: null, frame: null };
   const keep = (id: string, revision: number, room: unknown, rules: typeof ROOM_RULES = trial, lab = rules.lab) =>

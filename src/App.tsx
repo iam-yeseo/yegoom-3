@@ -11,6 +11,7 @@ import type {
   KujiResponse,
   CatchmindSummary,
   ClawSummary,
+  ClawCollection,
   FreeThrowSummary,
   ArcadeSummary,
   BingoSummary,
@@ -104,6 +105,7 @@ const AdminPhotos = lazyScreen(() => import("./screens/Admin").then(module => ({
 const Notifications = lazyScreen(() => import("./screens/Notifications").then(module => ({ default: module.Notifications })));
 const Chat = lazyScreen(() => import("./screens/Chat").then(module => ({ default: module.Chat })));
 const Claw = lazyScreen(() => import("./screens/Claw").then(module => ({ default: module.Claw })));
+const DollBook = lazyScreen(() => import("./screens/DollBook").then(module => ({ default: module.DollBook })));
 const Vault = lazyScreen(() => import("./screens/Vault").then(module => ({ default: module.Vault })));
 const Quiz = lazyScreen(() => import("./screens/Quiz").then(module => ({ default: module.Quiz })));
 const BungeoGame = lazyScreen(() => import("./bungeo/BungeoGame"));
@@ -125,16 +127,18 @@ const ReportedPhotos = lazyScreen(() => import("./myroom/ReportedPhotos"));
 const Visits = lazyScreen(() => import("./myroom/Visits"));
 const VisitRoom = lazyScreen(() => import("./myroom/VisitRoom"));
 const Invited = lazyScreen(() => import("./myroom/Invited"));
-const ROOM_PATH = "/myroom", REPORTED_PATH = "/admin/photos";
+/** A doll can be brought along to be put on show: /myroom/dolls/15. The room drops that from the address again. */
+const ROOM_PATH = "/myroom", bringPath = (doll: number) => `${ROOM_PATH}/dolls/${doll}`, broughtTo = (path: string) => Number(/^\/myroom\/dolls\/(\d+)$/.exec(path)?.[1]) || undefined;
+const DOLLS_PATH = "/play/claw/dolls", REPORTED_PATH = "/admin/photos";
 
 /** Which file draws a screen. Home, the games tab and the predictions are part of the app itself. */
 const files: [RegExp, { fetch: () => Promise<unknown> }][] = [
   [/^\/achievements$/, Achievements], [/^\/ranking$/, Ranking], [/^\/shop$/, ShopMain], [/^\/profile$/, Profile],
-  [/^\/attendance$/, Attendance], [/^\/notifications/, Notifications], [/^\/chat$/, Chat], [/^\/myroom$/, MyRoom], [/^\/myroom\/visits$/, Visits], [/^\/myroom\/visit\//, VisitRoom], [/^\/admin\/photos$/, ReportedPhotos],
+  [/^\/attendance$/, Attendance], [/^\/notifications/, Notifications], [/^\/chat$/, Chat], [/^\/myroom(\/dolls\/\d+)?$/, MyRoom], [/^\/myroom\/visits$/, Visits], [/^\/myroom\/visit\//, VisitRoom], [/^\/admin\/photos$/, ReportedPhotos],
   [/^\/shop\/lotto$/, Lotto], [/^\/shop\/speetto$/, Speetto], [/^\/shop\/slot$/, Slot], [/^\/shop\/tag/, NicknameTagShop],
   [/^\/stock$/, StockMarket], [/^\/stock\/news$/, StockNews], [/^\/stock\/[A-Z]{4}$/, StockDetail],
   [/^\/(play|shop)\/kuji$/, Kuji], [/^\/play\/snack$/, SnackController], [/^\/play\/catchmind$/, Catchmind], [/^\/play\/catchmind\/gallery$/, CatchmindGallery],
-  [/^\/play\/claw$/, Claw], [/^\/play\/vault/, Vault], [/^\/play\/quiz/, Quiz], [/^\/play\/bungeo$/, BungeoGame], [/^\/play\/yacht/, Yacht], [/^\/play\/bingo$/, Bingo],
+  [/^\/play\/claw$/, Claw], [/^\/play\/claw\/dolls$/, DollBook], [/^\/play\/vault/, Vault], [/^\/play\/quiz/, Quiz], [/^\/play\/bungeo$/, BungeoGame], [/^\/play\/yacht/, Yacht], [/^\/play\/bingo$/, Bingo],
   [/^\/play\/toilet$/, Toilet], [/^\/play\/curling$/, Curling], [/^\/play\/penalty$/, Penalty], [/^\/play\/freethrow$/, FreeThrow],
   [/^\/play\/santa$/, Santa], [/^\/play\/subway$/, Subway], [/^\/play\/escape$/, EscapeGame], [/^\/play\/mystery$/, Mystery],
 ];
@@ -284,7 +288,7 @@ function homeData(data: BootstrapResponse): HomeData {
 /** Navigation depth: tab pages 0, sub-pages 1, what those open (a stock, the gallery) 2. */
 function depthOf(path: string) {
   if (path.startsWith("/myroom/visit/")) return 3;
-  if (/^\/stock\/./.test(path) || path === VISITS_PATH || path === "/play/catchmind/gallery" || path.startsWith("/play/quiz/")) return 2;
+  if (/^\/stock\/./.test(path) || path === VISITS_PATH || path === "/play/catchmind/gallery" || path === DOLLS_PATH || path.startsWith("/play/quiz/")) return 2;
   if (tabs.some((t) => t.path === path) || path === ACHIEVEMENTS_PATH) return 0;
   return path === "/login" ? 0 : 1;
 }
@@ -513,7 +517,7 @@ export default function App() {
   /** Curling and penalty previews keep the same shape as the free throw's, one entry per game. */
   const [previewArcade, setPreviewArcade] = useState<Record<ArcadeGame, { summary: ArcadeSummary; gold: number; score: number; ledger: LedgerEntry[] }>>(() =>
     Object.fromEntries(ARCADE_GAMES.map(game => [game, { summary: previewArcadeSummary(game), gold: 0, score: 0, ledger: [] }])) as never);
-  const [previewClaw, setPreviewClaw] = useState<{ summary: ClawSummary; gold: number; score: number; ledger: LedgerEntry[]; counts: Record<number, number> }>(() => ({ summary: previewClawSummary(), gold: 0, score: 0, ledger: [], counts: {} }));
+  const [previewClaw, setPreviewClaw] = useState<{ summary: ClawSummary; gold: number; score: number; ledger: LedgerEntry[]; collection: ClawCollection }>(() => ({ summary: previewClawSummary(), gold: 0, score: 0, ledger: [], collection: { counts: {} } }));
   const [previewStock, setPreviewStock] = useState<{ gold: number; ledger: LedgerEntry[] }>({ gold: 0, ledger: [] });
   const [previewAchievementGold, setPreviewAchievementGold] = useState(0);
   const previewAchievementGoldRef = useRef(0);
@@ -543,7 +547,7 @@ export default function App() {
     if (demo) {
       setPreviewAdminState(createAdminPreview());
       setPreviewShop({ gold: previewGold, score: 0, ledger: [], lottoNotice: null, tag: null });
-      setPreviewClaw({ summary: previewClawSummary(), gold: 0, score: 0, ledger: [], counts: {} });
+      setPreviewClaw({ summary: previewClawSummary(), gold: 0, score: 0, ledger: [], collection: { counts: {} } });
       setPreviewStock({ gold: 0, ledger: [] });
       setPreviewAchievementGold(0);
       setPreviewAchievements(createPreviewAchievements(delta => setPreviewAchievementGold(value => value + delta), () => previewGoldRef.current));
@@ -1147,14 +1151,15 @@ export default function App() {
     }} />;
   else if (path === "/play/catchmind/gallery") content = <CatchmindGallery key={me.id} demo={demo} gold={me.gold} userId={me.id} onBack={() => go("/play/catchmind")} />;
   else if (play === "catchmind") content = <Catchmind user={me} demo={demo} onBack={back} />;
-  else if (play === "claw") content = <Claw user={me} demo={demo} onBack={() => pathOf(cameFrom() ?? "/") === ROOM_PATH ? go(ROOM_PATH) : back()} />;
+  else if (path === DOLLS_PATH) content = <DollBook admin={me.role === "admin"} onBack={() => go(pathOf(cameFrom() ?? "/") === ROOM_PATH ? ROOM_PATH : "/play/claw")} onPlay={() => go("/play/claw")} onShow={doll => go(bringPath(doll))} />;
+  else if (play === "claw") content = <Claw user={me} onBook={() => go(DOLLS_PATH)} onShow={doll => go(bringPath(doll))} onBack={() => pathOf(cameFrom() ?? "/") === ROOM_PATH ? go(ROOM_PATH) : back()} />;
   // The rooms fill the whole window, wider than the app's column.
   else if (visitedId) content = createPortal(<VisitRoom key={`${me.id}:${visitedId}`} userId={me.id} roomId={visitedId} onList={() => go(VISITS_PATH)} onHome={() => go(ROOM_PATH)}
     onMine={() => window.location.replace(`#${ROOM_PATH}`)} onAccountChanged={() => void refresh()} />, document.body);
   else if (path === VISITS_PATH && !demo) content = createPortal(<Visits key={me.id} userId={me.id} onVisit={roomId => go(visitPath(roomId))} onHome={() => go(ROOM_PATH)}
     onAccountChanged={() => void refresh()} />, document.body);
-  else if (path === ROOM_PATH || path.startsWith(ROOM_PATH + "/")) content = createPortal(<MyRoom key={me.id} gold={me.gold} onSpent={() => void refresh()} onBack={back} market={stockClient.market} onClaw={() => go("/play/claw")} onVisits={demo ? undefined : () => go(VISITS_PATH)}
-    collection={demo ? { kind: "preview", counts: adminDemo ? {} : previewClaw.counts } : { kind: "account", userId: me.id }} />, document.body);
+  else if (path === ROOM_PATH || path.startsWith(ROOM_PATH + "/")) content = createPortal(<MyRoom key={me.id} gold={me.gold} onSpent={() => void refresh()} onBack={back} market={stockClient.market} onClaw={() => go("/play/claw")} onBook={() => go(DOLLS_PATH)} bring={broughtTo(path)} onVisits={demo ? undefined : () => go(VISITS_PATH)}
+    collection={demo ? { kind: "preview", ...previewClaw.collection } : { kind: "account", userId: me.id }} />, document.body);
   else if (play === "bungeo") content = <BungeoGame key={me.id} userId={me.id} nickname={me.displayName} preview={demo} onBack={back} />;
   else if (play === "freethrow") content = <FreeThrow key={me.id} user={me} demo={demo} onBack={back} transact={transactFreeThrow} onRevealed={() => void refresh()}
     onSummary={freethrow => setData(current => current?.user.id === me.id ? { ...current, freethrow } : current)}
@@ -1394,7 +1399,7 @@ export default function App() {
   // Sub-pages have their own back button instead of the tab bar.
   const subPage =
  !!play || kujiOpen || path.startsWith(ROOM_PATH + "/") || !!vaultReportId || quizOpen || !!gameId || !!stockId ||
-    ["/chat", ROOM_PATH, REPORTED_PATH, "/attendance", "/notifications", NOTICES_PATH, "/stock", "/stock/news", "/shop/lotto", "/shop/speetto", "/shop/slot", "/shop/tag", "/shop/tag/inventory", "/play/catchmind/gallery"].includes(path);
+    ["/chat", ROOM_PATH, REPORTED_PATH, "/attendance", "/notifications", NOTICES_PATH, "/stock", "/stock/news", "/shop/lotto", "/shop/speetto", "/shop/slot", "/shop/tag", "/shop/tag/inventory", "/play/catchmind/gallery", DOLLS_PATH].includes(path);
   const showTabs = !!view && !!me && !subPage;
   const screenRef = useRef<HTMLDivElement>(null);
   useStatusBarColor(screenRef, `${path}|${loading}|${!!data}`);
@@ -1412,7 +1417,7 @@ export default function App() {
         // or refill event, without adding a polling loop to the machine.
         if (bootError) void refresh();
       }}
-      onPreviewChange={(summary, gold, score, ledger, counts) => setPreviewClaw({ summary, gold, score, ledger, counts })}>
+      onPreviewChange={(summary, gold, score, ledger, collection) => setPreviewClaw({ summary, gold, score, ledger, collection })}>
     <CatchmindProvider key={demo ? "preview" : `${data?.user.id ?? "anonymous"}:${catchmindEpoch}`}
       preview={demo} accountKey={demo ? "preview" : data?.user.id ?? "anonymous"}
       viewer={{ id: me?.id ?? "anonymous", username: me?.username ?? "", displayName: me?.displayName ?? "", photoVersion: me?.photoVersion ?? null, character: me?.character ?? defaultCharacter(me?.username ?? "") }}

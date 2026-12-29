@@ -1,0 +1,14 @@
+/* 등급의 색 (인형 도감 시안 D01~D07). The machine paints the same lines on its canvas: GRADE_LINE in render.ts. */
+[data-grade="1"] { --grade: #a79fae; --grade-tint: #f3efea; --grade-text: #6a6272; }
+[data-grade="2"] { --grade: #5e9be6; --grade-tint: #e6f0fc; --grade-text: #2b66b0; }
+[data-grade="3"] { --grade: #9b7ae8; --grade-tint: #efe8ff; --grade-text: #6a4fb8; }
+[data-grade="4"] { --grade: #f2b632; --grade-tint: #fff1cc; --grade-text: #80560a; }
+.grade-star { display: block; flex: none; }
+.grade-stars { display: inline-flex; flex: none; gap: 1px; color: var(--grade); }
+.grade-chip { display: inline-flex; flex: none; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 12px; background: var(--grade-tint); color: var(--grade-text); font-size: 12px; font-weight: 800; line-height: 24px; white-space: nowrap; }
+.doll-new { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: 48px; height: 22px; padding: 0 8px; border-radius: 11px; background: #b5432f; color: #fff; font-size: 12px; font-weight: 800; line-height: 22px; letter-spacing: 0; }
+.doll-picture { display: block; object-fit: contain; }
+/* A doll not met yet: the same picture in one flat colour (#cdc3d8). */
+.doll-picture.is-shade { filter: brightness(0) invert(.76) sepia(.1) saturate(3.18) hue-rotate(226deg); }
+.doll-picture.is-missing { display: grid; place-items: center; container-type: size; font-size: 32px; line-height: 1; }
+@supports (font-size: 1cqmin) { .doll-picture.is-missing { font-size: 62cqmin; } }

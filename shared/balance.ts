@@ -136,6 +136,13 @@ export const CLAW_RULES = {
   dollScore: 1, dollGold: 10, clearScore: 5, clearGold: 300,
   playDurationMs: 6000, controlDurationMs: 10000, engine: 2,
 } as const;
+/** What fills the claw machine. When a new machine is filled, each of its 30 places draws a
+ * grade by `share` (ten-thousandths, 10,000 in all) and then one doll of that grade, all of
+ * them alike. A grade changes neither the points and gold nor how a doll is gripped. */
+export const DOLL_GRADES = {
+  1: { name: '일반', share: 7500 }, 2: { name: '희귀', share: 2000 }, 3: { name: '영웅', share: 450 }, 4: { name: '전설', share: 50 },
+} as const;
+export type DollGrade = keyof typeof DOLL_GRADES;
 /** Free Throw Extreme (docs/plan-freethrow.md). Practice is unlimited and pays
  * nothing. An official set opens every setIntervalMs (KST 00·03·06·…·21시, like
  * the claw's coins) and lasts durationMs from the first ball picked up: every
@@ -355,13 +362,19 @@ export function lottoRank(matches: number): number | null {
   return lottoPrize(matches) ? LOTTO_RULES.pickCount - matches + 1 : null;
 }
 /** Lab sizes are local previews. Only a released room can buy a priced level. */
-export const ROOM_RULES: { lab: boolean; levels: readonly RoomLevel[] } = {
+export const ROOM_RULES: RoomRules = {
   lab: true,
   levels: [
     { tiles: 8, gold: 0 }, { tiles: 9, gold: null }, { tiles: 10, gold: null }, { tiles: 11, gold: null }, { tiles: 12, gold: null },
   ],
+  dome: null,
 };
 export interface RoomLevel { tiles: number; gold: number | null }
+export interface RoomRules {
+  lab: boolean; levels: readonly RoomLevel[];
+  /** What the glass case for a legendary doll costs once the game is released. null: not decided, and not on sale. */
+  dome: number | null;
+}
 export const SCORE_TABLES = {
   wake: [
     { maxDifference: 0, points: 30 }, { maxDifference: 60, points: 25 },

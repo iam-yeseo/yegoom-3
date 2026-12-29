@@ -1,4 +1,6 @@
-import { MACHINE, CLAW, DOLL_TYPES, planDescent, type Board, type Doll, type SimulationFrame } from "../../shared/claw-physics";
+import type { DollGrade } from "../../shared/balance";
+import { MACHINE, CLAW, planDescent, type Board, type Doll, type SimulationFrame } from "../../shared/claw-physics";
+import { dollImage, gradeOf } from "../../shared/dolls";
 import { reduced } from "../motion";
 
 export interface ClawArm { x: number; y: number; closed: number; velocity: number; swing: number; swingVelocity: number }
@@ -9,7 +11,12 @@ export interface RenderScene {
   board: Board | null;
   prizeFlashUntil: number;
 }
-export const dollSrc = (type: number) => `/claw/dolls/doll-${type}.webp`;
+/** The same colours as in grade.css. */
+const GRADE_LINE: Record<DollGrade, string> = { 1: "#A79FAE", 2: "#5E9BE6", 3: "#9B7AE8", 4: "#F2B632" };
+/** The line around a doll that is not a common one, and the glow of a legendary one. */
+const LINE = { width: 2.8, legendary: 3.4, glow: 9 };
+/** A picture that did not arrive is asked for again after 2 and after 8 seconds. */
+const RETRIES = 2;
 
 /** Original cabinet geometry and doll layering, drawn with the app palette. */
 export function createRenderer(canvas: HTMLCanvasElement, onInvalidate: () => void = () => {}) {
@@ -31,21 +38,38 @@ export function createRenderer(canvas: HTMLCanvasElement, onInvalidate: () => vo
   const sortedDolls: Doll[] = [];
   let plannedBoard: Board | null = null;
   let plannedX = NaN, plannedBottom = 0;
-  const sprites = [null, ...Array.from({ length: DOLL_TYPES }, (_, i) => {
+  const badges = new Map<DollGrade, { surface: HTMLCanvasElement; width: number; height: number }>();
+  // Only the dolls that are in the machine are fetched, each of them once.
+  const sprites = new Map<number, HTMLImageElement>();
+  function spriteOf(type: number): HTMLImageElement {
+    const known = sprites.get(type);
+    if (known) return known;
     const image = new Image();
+    let tries = 0;
+    sprites.set(type, image);
     image.decoding = "async";
     image.onload = () => {
       if (!alive) return;
-      for (const [key, cached] of spriteCache) if (key.startsWith(`${i + 1}:`)) {
+      for (const [key, cached] of spriteCache) if (key.startsWith(`${type}:`)) {
         cached.surface.width = cached.surface.height = 0;
         spriteCache.delete(key);
       }
       onInvalidate();
     };
-    image.onerror = () => { if (alive) onInvalidate(); };
-    image.src = dollSrc(i + 1);
+    image.onerror = () => {
+      if (!alive) return;
+      onInvalidate();
+      if (tries < RETRIES) setTimeout(() => { if (alive) image.src = dollImage(type); }, 2000 * 4 ** tries++);
+    };
+    image.src = dollImage(type);
     return image;
-  })];
+  }
+  function disposeSprites() {
+    for (const cache of [spriteCache, badges]) {
+      for (const cached of cache.values()) cached.surface.width = cached.surface.height = 0;
+      cache.clear();
+    }
+  }
   function disposeLayers() {
     for (const layer of layers) layer.width = layer.height = 0;
     layers.length = 0;
@@ -130,26 +154,74 @@ export function createRenderer(canvas: HTMLCanvasElement, onInvalidate: () => vo
     if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = line; ctx.stroke(); }
   }
 
+  /** The shape of a doll in the colour of its grade, laid all around where the doll will be. */
+  function outline(target: CanvasRenderingContext2D, sprite: HTMLImageElement, dw: number, dh: number, grade: DollGrade, line: number) {
+    const shape = document.createElement("canvas");
+    shape.width = Math.ceil(dw * resolution); shape.height = Math.ceil(dh * resolution);
+    const paint = shape.getContext("2d")!;
+    paint.drawImage(sprite, 0, 0, shape.width, shape.height);
+    paint.globalCompositeOperation = "source-in";
+    paint.fillStyle = GRADE_LINE[grade]; paint.fillRect(0, 0, shape.width, shape.height);
+    target.save();
+    if (grade === 4) { target.shadowColor = "#FFD34D"; target.shadowBlur = LINE.glow * resolution; }
+    for (let i = 0; i < 20; i++) {
+      const angle = i / 20 * Math.PI * 2;
+      target.drawImage(shape, Math.cos(angle) * line - dw / 2, Math.sin(angle) * line - dh / 2, dw, dh);
+    }
+    target.restore();
+    shape.width = shape.height = 0;
+  }
+  function star(target: CanvasRenderingContext2D, x: number, y: number, radius: number) {
+    target.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const angle = -Math.PI / 2 + i * Math.PI / 5, reach = i % 2 ? radius * .5 : radius;
+      target.lineTo(x + Math.cos(angle) * reach, y + Math.sin(angle) * reach);
+    }
+    target.closePath(); target.fill(); target.lineJoin = "round"; target.lineWidth = 1.2; target.stroke();
+  }
+  /** The stars of a grade on a white pill. A doll carries it upright, however it lies. */
+  function badge(d: Doll) {
+    const grade = gradeOf(d.type);
+    if (!grade) return;
+    let cached = badges.get(grade);
+    if (!cached) {
+      const step = 9.4, w = grade === 1 ? 13.2 : grade * step + 9, h = grade === 1 ? 13.2 : 15, edge = 2;
+      const surface = document.createElement("canvas");
+      surface.width = Math.ceil((w + edge * 2) * resolution); surface.height = Math.ceil((h + edge * 2) * resolution);
+      const target = surface.getContext("2d")!;
+      target.setTransform(resolution, 0, 0, resolution, surface.width / 2, surface.height / 2);
+      roundRect(target, -w / 2, -h / 2, w, h, h / 2, "#FFFFFF", grade === 1 ? undefined : GRADE_LINE[grade], 1.8);
+      target.fillStyle = target.strokeStyle = GRADE_LINE[grade];
+      for (let i = 0; i < grade; i++) star(target, (i - (grade - 1) / 2) * step, .4, grade === 1 ? 3.9 : 4.5);
+      cached = { surface, width: surface.width / resolution, height: surface.height / resolution };
+      badges.set(grade, cached);
+    }
+    const y = Math.min(d.y + (d.radius ?? MACHINE.radius) * .98, H - 11);
+    ctx.drawImage(cached.surface, d.x - cached.width / 2, y - cached.height / 2, cached.width, cached.height);
+  }
+
   function drawDoll(d: Doll) {
     const radius = d.radius ?? MACHINE.radius;
     const key = `${d.type}:${radius}`;
     let cached = spriteCache.get(key);
     if (!cached) {
       const surface = document.createElement("canvas");
-      const sprite = sprites[d.type];
-      const ratio = sprite?.naturalWidth && sprite.naturalHeight ? sprite.naturalWidth / sprite.naturalHeight : 1;
+      const sprite = spriteOf(d.type), grade = gradeOf(d.type) ?? 1;
+      const ratio = sprite.naturalWidth && sprite.naturalHeight ? sprite.naturalWidth / sprite.naturalHeight : 1;
       const size = radius * 2.3;
       const dw = ratio >= 1 ? size : size * ratio;
       const dh = ratio >= 1 ? size / ratio : size;
       // The old five-pixel shadow is baked once at the current display scale.
       // Padding keeps its blur from clipping at every sprite's rectangle edge.
-      const padding = 14 / resolution;
+      const line = grade === 1 ? 0 : grade === 4 ? LINE.legendary : LINE.width;
+      const padding = 14 / resolution + line + (grade === 4 ? LINE.glow : 0);
       const width = dw + padding * 2, height = dh + padding * 2;
       surface.width = Math.max(1, Math.ceil(width * resolution));
       surface.height = Math.max(1, Math.ceil(height * resolution));
       const target = surface.getContext("2d")!;
       target.setTransform(resolution, 0, 0, resolution, surface.width / 2, surface.height / 2);
-      if (sprite?.complete && sprite.naturalWidth) {
+      if (sprite.complete && sprite.naturalWidth) {
+        if (line) outline(target, sprite, dw, dh, grade, line);
         target.shadowColor = 'rgba(58,51,64,.16)'; target.shadowBlur = 5; target.shadowOffsetY = 4;
         target.drawImage(sprite, -dw / 2, -dh / 2, dw, dh);
       } else {
@@ -175,6 +247,7 @@ export function createRenderer(canvas: HTMLCanvasElement, onInvalidate: () => vo
     // The divider begins at y160; two pixels leave room for its stroke.
     drawLayer(flash ? cached.flashingPanel : cached.panel, H - MACHINE.dividerHeight - 2, H);
     for (const doll of orderedDolls(view.dolls)) drawDoll(doll);
+    for (const doll of orderedDolls(view.dolls)) badge(doll);
 
     // Where the claw would land: a soft spot of light, the way a cabinet lamp casts it.
     if (mode === 'ready' && board) {
@@ -191,7 +264,7 @@ export function createRenderer(canvas: HTMLCanvasElement, onInvalidate: () => vo
     ctx.strokeStyle = '#3A3340'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(cx, 22); ctx.lineTo(cx, cy); ctx.stroke();
     ctx.strokeStyle = '#FFF9EE'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(cx - 1, 22); ctx.lineTo(cx - 1, cy); ctx.stroke();
 
-    if (view.held) drawDoll(view.held);
+    if (view.held) { drawDoll(view.held); badge(view.held); }
     // The hook rocks around its suspension while the carriage accelerates/coasts.
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(quiet ? 0 : claw.swing); ctx.translate(-cx, -cy);
     const spread = 38 - 17 * claw.closed;
@@ -220,8 +293,7 @@ export function createRenderer(canvas: HTMLCanvasElement, onInvalidate: () => vo
     const changed = canvas.width !== width || canvas.height !== height;
     if (changed) {
       canvas.width = width; canvas.height = height;
-      for (const cached of spriteCache.values()) cached.surface.width = cached.surface.height = 0;
-      spriteCache.clear();
+      disposeSprites();
       disposeLayers();
     }
     ctx.setTransform(width / W, 0, 0, height / H, 0, 0);
@@ -241,15 +313,15 @@ export function createRenderer(canvas: HTMLCanvasElement, onInvalidate: () => vo
   void document.fonts?.ready.then(() => {
     if (!alive) return;
     disposeLayers();
-    for (const cached of spriteCache.values()) cached.surface.width = cached.surface.height = 0;
-    spriteCache.clear();
+    disposeSprites();
     onInvalidate();
   });
-  return { draw, resize, destroy() {
+  /** Fetches what a machine will show before it is shown. */
+  function prepare(dolls: readonly Pick<Doll, "type">[]) { if (alive) for (const { type } of dolls) spriteOf(type); }
+  return { draw, resize, prepare, destroy() {
     alive = false;
     observer.disconnect(); window.removeEventListener("resize", resize);
-    for (const image of sprites) if (image) { image.onload = null; image.onerror = null; }
-    for (const cached of spriteCache.values()) cached.surface.width = cached.surface.height = 0;
-    spriteCache.clear(); disposeLayers();
+    for (const image of sprites.values()) { image.onload = null; image.onerror = null; }
+    disposeSprites(); disposeLayers();
   } };
 }

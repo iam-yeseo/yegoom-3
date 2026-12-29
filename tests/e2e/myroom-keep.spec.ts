@@ -273,12 +273,12 @@ test('sample dolls have places of their own', async ({ page }) => {
   await button(page, '인형 진열장 보기').press('Enter');
   const dialog = page.getByRole('dialog', { name: '인형 진열장' }), places = dialog.locator('.mr-places button');
   await dialog.getByRole('button', { name: '예시 보기' }).tap();
-  await expect(places.first()).toHaveAttribute('aria-label', /번 인형/);
+  await expect(places.first()).toHaveAttribute('aria-label', /자리, 분홍하트 곰$/);
   const before = await kept(page, KEY + ':dolls');
   await dialog.getByRole('button', { name: '비우기' }).tap();
   await expect(places.first()).toHaveAttribute('aria-label', /비어 있음/);
   await dialog.getByRole('button', { name: '내 기록 보기' }).tap();
-  await expect(dialog).toContainText('0 / 15종');
+  await expect(dialog).toContainText('아직 뽑은 인형이 없어요');
   expect(await kept(page, KEY + ':dolls')).toEqual(before);
   // The sample is still the way it was left.
   await dialog.getByRole('button', { name: '예시 보기' }).tap();

@@ -100,6 +100,11 @@ test('head and clothes stay together while walking, waving, breathing and sittin
     return { x: (head!.x - body!.x) / unit, y: (head!.y - body!.y) / unit, pose, of };
   });
   await looks(page, 'bob-glasses', 'sailor');
+  // The hair was put on later than the clothes, and still takes every breath together with them.
+  const breaths = await page.locator('[data-piece=girl] .mr-cell').evaluateAll(cells => cells.flatMap(cell => cell.getAnimations()).map(({ startTime }) => startTime));
+  expect(breaths).toHaveLength(2);
+  expect(breaths[0]).toEqual(expect.any(Number));
+  expect(breaths[1]).toBe(breaths[0]);
   const still = await apart();
   for (let i = 0; i < 8; i++) {
     await page.waitForTimeout(90);
@@ -144,7 +149,8 @@ test('the cabinet is searched by theme and by kind together', async ({ page }) =
   await press(page, '꾸미기');
   await press(page, '가구함');
   const items = cabinet(page).locator('.mr-items li'), choose = (name: string) => cabinet(page).getByRole('button', { name, exact: true }).tap();
-  await expect(items).toHaveCount(53);
+  await expect(items).toHaveCount(54);
+  await expect(items.filter({ hasText: '유리 진열대' })).toContainText('보관 중');
   for (const theme of ['체리 다방', '한밤의 작업실', '유리 온실']) {
     await choose(theme);
     await expect(items).toHaveCount(6);

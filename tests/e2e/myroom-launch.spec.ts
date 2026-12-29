@@ -32,8 +32,12 @@ test('the trial ends: rooms, photos and links begin anew, and everything that wa
       from.request.get(clocks[0]!.origin + path, { headers: { 'X-Expected-User-Id': 'e2e-' + id } });
     const played = async () => Promise.all(['/api/auth/me', '/api/claw/collection', '/api/catchmind/gallery?mine=1'].map(async path => {
       const answer = await ask(page, 'min', path);
-      return answer.ok() ? answer.json() : answer.status();
+      if (!answer.ok()) return answer.status();
+      // How many dolls are on show belongs to the room, and not to what was played.
+      const { shown: _, ...body } = await answer.json();
+      return body;
     }));
+    const shown = async () => (await (await ask(page, 'min', '/api/claw/collection')).json()).shown;
     await page.goto('/#/myroom');
     await expect(stage(page)).toHaveAttribute('data-size', '12');
     // The first visit of the day settles what the fixtures left open (rounds, prizes). After that it stands still.
@@ -52,14 +56,18 @@ test('the trial ends: rooms, photos and links begin anew, and everything that wa
     await siwon.goto('/#/myroom/visit/' + old);
     await expect(stage(siwon)).toHaveAttribute('data-size', '12');
 
+    expect(await shown()).toEqual({ 1: 1 });
+
     // The release. The app in the browser is the same one: which room there is, only the server says.
     for (const clock of clocks) await clock.moveTo(1);
     await page.reload();
     await expect(button(page, '꾸미기')).toBeVisible();
     await expect(stage(page)).toHaveAttribute('data-size', '8');
     await expect(who(page)).toHaveAttribute('src', /\/girl-s/);
-    await expect(page.locator('.mr-lab')).toHaveCount(0);
+    await expect(page.locator('.mr-lab')).toContainText('골드로 방을 넓히고 꾸며요.');
+    await expect(page.locator('.mr-lab')).not.toContainText(/실험실|무료|초기화/);
     expect(await played()).toEqual(before);
+    expect(await shown()).toEqual({});
 
     // The address, the photo and the room of the trial lead nowhere any more.
     expect((await ask(siwon, 'siwon', '/api/myroom/photos/' + photo)).status()).toBe(404);

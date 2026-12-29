@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLAW_RULES } from '../shared/balance';
 import type { AdminClawConfig } from '../shared/admin';
+import * as boards from '../shared/claw-board';
 import * as physics from '../shared/claw-physics';
 import { createClawPreview, previewClawSummary } from '../src/claw-preview';
 
@@ -12,14 +13,15 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('offline admin claw preview', () => {
   it('clears and regenerates without rewards or coins while preserving cooldown and receipt identity', () => {
-    vi.spyOn(physics, 'createBoard').mockReturnValueOnce([{ id: '1-1', type: 1, x: .5, y: .8, radius: 32, angle: 0 }]);
+    vi.spyOn(boards, 'newBoard').mockReturnValueOnce([{ id: '1-1', type: 1, x: .5, y: .8, radius: 32, angle: 0 }]);
     const preview = createClawPreview({ admin: true });
     const state = preview.read();
     expect(state).toMatchObject({ isAdmin: true, coins: 0 });
     const input = { requestId: 'admin-preview-clear-play', version: state.version, x: .5, forceStrong: true };
     const played = preview.play(input);
     expect(played.result).toMatchObject({ caught: true, cleared: true, points: 0, gold: 0, clearBonus: 0, clearGold: 0 });
-    expect(preview.counts).toEqual({});
+    expect(preview.collection).toEqual({ counts: {}, first: {} });
+    expect(played.result).not.toHaveProperty('before');
     expect(played.generation).toBe(2); expect(played.board).toHaveLength(30);
     expect(preview.play(input)).toMatchObject({ replayed: true, result: played.result });
     expect(() => preview.play({ ...input, forceStrong: false })).toThrow('다른 플레이');
@@ -61,17 +63,20 @@ describe('offline claw preview', () => {
       board: board.slice(3), frames: null,
     });
     const input = { requestId: 'preview-display-multi-win', x: .5, version: 0 };
-    expect(preview.counts).toEqual({});
+    expect(preview.collection.counts).toEqual({});
+    expect(preview.play(input).result!.before).toEqual({ 3: 0, 9: 0 });
+    vi.advanceTimersByTime(CLAW_RULES.playDurationMs);
     preview.play(input);
-    preview.play(input);
-    expect(preview.counts).toEqual({ 3: 2, 9: 1 });
-    preview.counts[3] = 15;
-    expect(preview.counts[3]).toBe(2);
-    expect(createClawPreview().counts).toEqual({});
+    // When they were first caught, and not when the receipt was read again.
+    const at = '2026-11-01T23:59:59.000Z';
+    expect(preview.collection).toEqual({ counts: { 3: 2, 9: 1 }, first: { 3: at, 9: at } });
+    preview.collection.counts[3] = 15;
+    expect(preview.collection.counts[3]).toBe(2);
+    expect(createClawPreview().collection.counts).toEqual({});
   });
 
   it('reads the home wallet without creating a physical board', () => {
-    const create = vi.spyOn(physics, 'createBoard');
+    const create = vi.spyOn(boards, 'newBoard');
     const preview = createClawPreview();
     expect(previewClawSummary()).toMatchObject({ coins: 3 });
     expect(preview.summary()).toEqual(previewClawSummary());
