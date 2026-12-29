@@ -205,7 +205,8 @@ test('lab players can save all five sizes for free, but cannot purchase one', as
   });
   await page.reload();
   await expect(page.locator('.myroom')).toHaveAttribute('data-lab', 'false');
-  await expect(note).toHaveCount(0);
+  // Nothing is said of a trial any more, only of what the gold is for.
+  await expect(note).toHaveText('골드로 방을 넓히고 꾸며요.저장한 방은 다른 플레이어도 구경할 수 있어요.');
   await expect(stage(page)).toHaveAttribute('data-size', '8');
   await expect(page.getByRole('button', { name: '꾸미기', exact: true })).toBeVisible();
   await expect(page.locator('[data-shelf-doll], .mr-picture')).toHaveCount(0);
