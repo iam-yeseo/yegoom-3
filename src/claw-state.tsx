@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { Board } from "../shared/claw-physics";
 import { CLAW_RULES } from "../shared/balance";
 import type { AdminClawConfig } from "../shared/admin";
-import type { ClawCoinInput, ClawPlayInput, ClawResponse, ClawSummary, LedgerEntry } from "../shared/types";
+import type { ClawCoinInput, ClawCollection, ClawPlayInput, ClawResponse, ClawSummary, LedgerEntry } from "../shared/types";
 import { accountChanged, api, refusedByServer } from "./api";
 import type { createClawPreview } from "./claw-preview";
 
@@ -46,7 +46,7 @@ export function ClawProvider({ children, preview, adminPreview = false, previewC
   transact: <T>(action: () => Promise<T>) => Promise<T>;
   onServerRead: (summary: ClawSummary) => void;
   onAccountChanged: () => void;
-  onPreviewChange: (summary: ClawSummary, gold: number, score: number, ledger: LedgerEntry[], counts: Record<number, number>) => void;
+  onPreviewChange: (summary: ClawSummary, gold: number, score: number, ledger: LedgerEntry[], collection: ClawCollection) => void;
 }) {
   const config = useRef(previewConfig); config.current = previewConfig;
   const engine = useRef<ReturnType<typeof createClawPreview> | null>(null);
@@ -86,7 +86,7 @@ export function ClawProvider({ children, preview, adminPreview = false, previewC
     if (!mounted.current) return;
     stateRef.current = next; setState(next);
     const local = engine.current;
-    if (local) callbacks.current.onPreviewChange(clawSummaryOf(next), local.gold, local.score, [...local.ledger], local.counts);
+    if (local) callbacks.current.onPreviewChange(clawSummaryOf(next), local.gold, local.score, [...local.ledger], local.collection);
     else callbacks.current.onServerRead(clawSummaryOf(next));
   }, []);
   const load = useCallback(async () => {

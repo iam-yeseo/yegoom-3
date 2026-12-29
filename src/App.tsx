@@ -11,6 +11,7 @@ import type {
   KujiResponse,
   CatchmindSummary,
   ClawSummary,
+  ClawCollection,
   FreeThrowSummary,
   ArcadeSummary,
   BingoSummary,
@@ -513,7 +514,7 @@ export default function App() {
   /** Curling and penalty previews keep the same shape as the free throw's, one entry per game. */
   const [previewArcade, setPreviewArcade] = useState<Record<ArcadeGame, { summary: ArcadeSummary; gold: number; score: number; ledger: LedgerEntry[] }>>(() =>
     Object.fromEntries(ARCADE_GAMES.map(game => [game, { summary: previewArcadeSummary(game), gold: 0, score: 0, ledger: [] }])) as never);
-  const [previewClaw, setPreviewClaw] = useState<{ summary: ClawSummary; gold: number; score: number; ledger: LedgerEntry[]; counts: Record<number, number> }>(() => ({ summary: previewClawSummary(), gold: 0, score: 0, ledger: [], counts: {} }));
+  const [previewClaw, setPreviewClaw] = useState<{ summary: ClawSummary; gold: number; score: number; ledger: LedgerEntry[]; collection: ClawCollection }>(() => ({ summary: previewClawSummary(), gold: 0, score: 0, ledger: [], collection: { counts: {} } }));
   const [previewStock, setPreviewStock] = useState<{ gold: number; ledger: LedgerEntry[] }>({ gold: 0, ledger: [] });
   const [previewAchievementGold, setPreviewAchievementGold] = useState(0);
   const previewAchievementGoldRef = useRef(0);
@@ -543,7 +544,7 @@ export default function App() {
     if (demo) {
       setPreviewAdminState(createAdminPreview());
       setPreviewShop({ gold: previewGold, score: 0, ledger: [], lottoNotice: null, tag: null });
-      setPreviewClaw({ summary: previewClawSummary(), gold: 0, score: 0, ledger: [], counts: {} });
+      setPreviewClaw({ summary: previewClawSummary(), gold: 0, score: 0, ledger: [], collection: { counts: {} } });
       setPreviewStock({ gold: 0, ledger: [] });
       setPreviewAchievementGold(0);
       setPreviewAchievements(createPreviewAchievements(delta => setPreviewAchievementGold(value => value + delta), () => previewGoldRef.current));
@@ -1154,7 +1155,7 @@ export default function App() {
   else if (path === VISITS_PATH && !demo) content = createPortal(<Visits key={me.id} userId={me.id} onVisit={roomId => go(visitPath(roomId))} onHome={() => go(ROOM_PATH)}
     onAccountChanged={() => void refresh()} />, document.body);
   else if (path === ROOM_PATH || path.startsWith(ROOM_PATH + "/")) content = createPortal(<MyRoom key={me.id} gold={me.gold} onSpent={() => void refresh()} onBack={back} market={stockClient.market} onClaw={() => go("/play/claw")} onVisits={demo ? undefined : () => go(VISITS_PATH)}
-    collection={demo ? { kind: "preview", counts: adminDemo ? {} : previewClaw.counts } : { kind: "account", userId: me.id }} />, document.body);
+    collection={demo ? { kind: "preview", ...previewClaw.collection } : { kind: "account", userId: me.id }} />, document.body);
   else if (play === "bungeo") content = <BungeoGame key={me.id} userId={me.id} nickname={me.displayName} preview={demo} onBack={back} />;
   else if (play === "freethrow") content = <FreeThrow key={me.id} user={me} demo={demo} onBack={back} transact={transactFreeThrow} onRevealed={() => void refresh()}
     onSummary={freethrow => setData(current => current?.user.id === me.id ? { ...current, freethrow } : current)}
@@ -1412,7 +1413,7 @@ export default function App() {
         // or refill event, without adding a polling loop to the machine.
         if (bootError) void refresh();
       }}
-      onPreviewChange={(summary, gold, score, ledger, counts) => setPreviewClaw({ summary, gold, score, ledger, counts })}>
+      onPreviewChange={(summary, gold, score, ledger, collection) => setPreviewClaw({ summary, gold, score, ledger, collection })}>
     <CatchmindProvider key={demo ? "preview" : `${data?.user.id ?? "anonymous"}:${catchmindEpoch}`}
       preview={demo} accountKey={demo ? "preview" : data?.user.id ?? "anonymous"}
       viewer={{ id: me?.id ?? "anonymous", username: me?.username ?? "", displayName: me?.displayName ?? "", photoVersion: me?.photoVersion ?? null, character: me?.character ?? defaultCharacter(me?.username ?? "") }}
