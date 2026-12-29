@@ -7,6 +7,8 @@ export interface Doll {
   y: number;
   radius: number;
   angle: number;
+  /** Boards filled from the list of dolls carry it. Older boards go by DOLL_WEIGHT. */
+  weight?: number;
   vx?: number;
   vy?: number;
 }
@@ -58,15 +60,18 @@ export interface AttemptResult {
 // bit-for-bit identical the simulation only uses + - * / and Math.sqrt, which every
 // JavaScript engine rounds exactly (Math.hypot, sin and cos may differ by engine).
 export const DOLL_COUNT = 30;
+/** The dolls of the original machine. Every doll there is now is in shared/dolls.ts. */
 export const DOLL_TYPES = 15;
 export const MACHINE = Object.freeze({ width: 600, height: 420, radius: 32, leftWall: 120, dividerHeight: 260, floor: 420, clawMin: .05, clawMax: .95, home: .1 });
 // Claw geometry (px below the carriage) and motor speeds (px/s, px/s²).
 export const CLAW = Object.freeze({ top: 48, hold: 63, tip: 80, body: 29, prong: 30, descend: 260, lift: 240, travel: 288, accel: 900 });
 // Relative weight of each sprite type (1..15). Heavier dolls slip out of a weak claw sooner.
 // Types 12..15 weigh 1, matching the original engine's default for unknown types.
+// They belong to the boards that do not carry a weight of their own, and never change.
 export const DOLL_WEIGHT = Object.freeze([1, 1, .9, 1.15, .85, 1.05, .95, 1.2, .8, 1.1, .9, 1, 1, 1, 1, 1]);
 // New machines get slightly different sizes per type, so the pile packs unevenly like plush toys.
 export const DOLL_RADIUS = Object.freeze([32, 32, 30, 34, 29, 33, 31, 35, 28, 33, 30, 32, 32, 30, 34, 29]);
+const weightOf = (doll: Doll) => doll.weight ?? DOLL_WEIGHT[doll.type] ?? 1;
 const MAX_RADIUS = 36;
 export const FPS = 60;
 const DT = 1 / FPS, GRAVITY = 1500;
@@ -229,19 +234,28 @@ export function settleBoard(board: Board, frames = 360) {
   return toBoard(bodies);
 }
 
-export function createBoard(generation = 1, seed = generation) {
-  // A stored seed makes layouts reproducible; the server supplies a fresh random
-  // seed for each machine. Rows are staggered and jittered so the pile looks tossed in.
-  let value = seed >>> 0;
-  const random = () => ((value = (Math.imul(value, 1664525) + 1013904223) >>> 0) / 0x100000000);
+/** Tosses in 30 dolls, whichever `pick` gives for each place. */
+export function fillBoard(generation: number, random: () => number, pick: (random: () => number) => Pick<Doll, 'type' | 'radius' | 'weight'>): Board {
+  // Rows are staggered and jittered so the pile looks tossed in.
   const initial = Array.from({ length: DOLL_COUNT }, (_, i) => {
-    const row = Math.floor(i / 7), type = Math.floor(random() * DOLL_TYPES) + 1;
+    const row = Math.floor(i / 7), { type, radius, weight } = pick(random);
     return { id: `${generation}-${i + 1}`, type,
       x: (164 + i % 7 * 64 + row % 2 * 30 + random() * 16 - 8) / MACHINE.width,
       y: (350 - row * 70) / MACHINE.height,
-      radius: DOLL_RADIUS[type], angle: (random() * 34 - 17) * Math.PI / 180 };
+      radius, angle: (random() * 34 - 17) * Math.PI / 180, ...(weight !== undefined && { weight }) };
   });
   return settleBoard(initial);
+}
+/** The original machine: 15 dolls, all alike. New machines are filled by newBoard() in claw-board.ts. */
+export function createBoard(generation = 1, seed = generation) {
+  // A stored seed makes layouts reproducible; the server supplies a fresh random
+  // seed for each machine.
+  let value = seed >>> 0;
+  const random = () => ((value = (Math.imul(value, 1664525) + 1013904223) >>> 0) / 0x100000000);
+  return fillBoard(generation, random, random => {
+    const type = Math.floor(random() * DOLL_TYPES) + 1;
+    return { type, radius: DOLL_RADIUS[type]! };
+  });
 }
 
 // The first circle touched by the descending claw occludes all dolls below it.
@@ -333,7 +347,7 @@ export function simulateAttempt(board: Board, { x, stop = null, pickup = 1, carr
     if (held) {
       if (held.settle > 0) { held.relX *= .9; held.relY += (CLAW.hold - held.relY) * .2; held.settle--; }
       const load = (Math.abs(claw.ay) + Math.abs(claw.ax)) / GRAVITY * .4 + Math.abs(claw.swingV) * .12;
-      const need = (DOLL_WEIGHT[held.type] ?? 1) * (1 + load + held.bump) + (bottom - claw.y < 40 ? buried : 0);
+      const need = weightOf(held) * (1 + load + held.bump) + (bottom - claw.y < 40 ? buried : 0);
       const hold = 2.5 * power * quality;
       slip = need > hold ? slip + (need - hold) * 5 * DT : Math.max(0, slip - .6 * DT);
       held.bump = 0;
@@ -376,7 +390,7 @@ export function simulateAttempt(board: Board, { x, stop = null, pickup = 1, carr
         // Dolls resting on the target's shoulders make the first pull heavier.
         for (const d of bodies) {
           const dx = d.x - target!.x, dy = d.y - target!.y, sum = d.radius + target!.radius + 2;
-          if (dy < -8 && dx * dx + dy * dy < sum * sum) buried += .35 * (DOLL_WEIGHT[d.type] ?? 1);
+          if (dy < -8 && dx * dx + dy * dy < sum * sum) buried += .35 * weightOf(d);
         }
       } else {
         // The closing prongs drag a doll under them toward the middle instead.

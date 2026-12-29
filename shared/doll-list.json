@@ -1,0 +1,19 @@
+{
+  "dolls": [
+    {"id": 1, "name": null, "weight": 1, "radius": 32, "grade": null, "image": "/claw/dolls/doll-1.webp", "active": true},
+    {"id": 2, "name": null, "weight": 0.9, "radius": 30, "grade": null, "image": "/claw/dolls/doll-2.webp", "active": true},
+    {"id": 3, "name": null, "weight": 1.15, "radius": 34, "grade": null, "image": "/claw/dolls/doll-3.webp", "active": true},
+    {"id": 4, "name": null, "weight": 0.85, "radius": 29, "grade": null, "image": "/claw/dolls/doll-4.webp", "active": true},
+    {"id": 5, "name": null, "weight": 1.05, "radius": 33, "grade": null, "image": "/claw/dolls/doll-5.webp", "active": true},
+    {"id": 6, "name": null, "weight": 0.95, "radius": 31, "grade": null, "image": "/claw/dolls/doll-6.webp", "active": true},
+    {"id": 7, "name": null, "weight": 1.2, "radius": 35, "grade": null, "image": "/claw/dolls/doll-7.webp", "active": true},
+    {"id": 8, "name": null, "weight": 0.8, "radius": 28, "grade": null, "image": "/claw/dolls/doll-8.webp", "active": true},
+    {"id": 9, "name": null, "weight": 1.1, "radius": 33, "grade": null, "image": "/claw/dolls/doll-9.webp", "active": true},
+    {"id": 10, "name": null, "weight": 0.9, "radius": 30, "grade": null, "image": "/claw/dolls/doll-10.webp", "active": true},
+    {"id": 11, "name": null, "weight": 1, "radius": 32, "grade": null, "image": "/claw/dolls/doll-11.webp", "active": true},
+    {"id": 12, "name": null, "weight": 1, "radius": 32, "grade": null, "image": "/claw/dolls/doll-12.webp", "active": true},
+    {"id": 13, "name": null, "weight": 1, "radius": 30, "grade": null, "image": "/claw/dolls/doll-13.webp", "active": true},
+    {"id": 14, "name": null, "weight": 1, "radius": 34, "grade": null, "image": "/claw/dolls/doll-14.webp", "active": true},
+    {"id": 15, "name": null, "weight": 1, "radius": 29, "grade": null, "image": "/claw/dolls/doll-15.webp", "active": true}
+  ]
+}

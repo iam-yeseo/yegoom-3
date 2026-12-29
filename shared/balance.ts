@@ -136,6 +136,13 @@ export const CLAW_RULES = {
   dollScore: 1, dollGold: 10, clearScore: 5, clearGold: 300,
   playDurationMs: 6000, controlDurationMs: 10000, engine: 2,
 } as const;
+/** What fills the claw machine. When a new machine is filled, each of its 30 places draws a
+ * grade by `share` (ten-thousandths, 10,000 in all) and then one doll of that grade, all of
+ * them alike. A grade changes neither the points and gold nor how a doll is gripped. */
+export const DOLL_GRADES = {
+  1: { name: '일반', share: 7500 }, 2: { name: '희귀', share: 2000 }, 3: { name: '영웅', share: 450 }, 4: { name: '전설', share: 50 },
+} as const;
+export type DollGrade = keyof typeof DOLL_GRADES;
 /** Free Throw Extreme (docs/plan-freethrow.md). Practice is unlimited and pays
  * nothing. An official set opens every setIntervalMs (KST 00·03·06·…·21시, like
  * the claw's coins) and lasts durationMs from the first ball picked up: every

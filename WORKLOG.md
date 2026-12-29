@@ -2,6 +2,18 @@
 
 이 저장소에서 일하는 모든 작업자(Claude, Codex, 사람)가 함께 쓰는 기록입니다. 번갈아 작업해도 빠지는 부분이 없도록, **무엇을 언제 바꿨는지**를 여기에 남깁니다. 규칙의 원본은 `CLAUDE.md`의 "작업 로그" 절입니다.
 
+## 2026-12-29 11:58 KST · Claude · claude/doll-collection
+
+**바뀐 것** — 인형 도감·진열대 작업의 첫 단계. 화면과 운영 동작은 아직 바뀌지 않는다.
+- 인형 목록을 `shared/doll-list.json` 하나로 모았다(`shared/dolls.ts`가 읽고 검사). 기존 15종은 무게·반경을 그대로 옮기고 이름과 등급은 `null`로 두었다.
+- 등급 확률(75·20·4.5·0.5%)은 `shared/balance.ts`의 `DOLL_GRADES`. 새 판은 `shared/claw-board.ts`의 `newBoard`가 채우고 인형마다 무게를 함께 저장한다. 등급이 하나도 정해지지 않은 동안에는 예전 방식(15종 균등)으로 채운다. 일부만 정해졌거나 빈 등급이 있으면 판을 만들기 전에 오류가 난다.
+- 새 인형은 파일명만으로 등록한다: `scripts/add-dolls.mjs`, 규칙은 `docs/dolls.md`. 그림 변환에 쓰는 `sharp`를 개발용 의존성으로 적었다(이미 설치돼 있던 판).
+- 시안의 이름·등급 제안은 `tests/fixtures/doll-list.proposed.json`에만 있고 배포하지 않는다.
+
+**확인** — `tsc` 통과. `tests/dolls.test.ts`·`tests/doll-files.test.ts` 70건, `tests/claw-physics.test.ts` 통과(원본 엔진 대조 포함). 나누기 전후 `createBoard` 400판이 같은 값. 분포 검사 10만 판 결과는 `tests/fixtures/doll-distribution.json`.
+
+**남은 일·주의** — 서버의 판 생성과 획득 기록, 도감, 진열대가 다음 단계다. 15종의 이름·등급이 확정되기 전에는 `shared/doll-list.json`의 `null`을 채우지 않는다.
+
 ## 2026-12-29 11:24 KST · Codex · claude/myroom-visit-style
 
 **바뀐 것** — #123. 사용자가 개방을 12월 29일로 앞당기고 Codex에게 변경 공지부터 운영 DB, 머지까지 맡겼다. 앞선 1월 1일 및 72시간 대기 조건을 대체한다. #125의 변경 안내를 함께 반영하고 출시 공지의 날짜와 요약을 수정했다. 출시 공지, 변경 안내, 최초 공지는 각각 읽음 ID를 보존했다. 앱 동작과 Worker, 0069는 검수본과 같다.
