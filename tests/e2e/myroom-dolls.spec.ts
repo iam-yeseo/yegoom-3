@@ -418,6 +418,26 @@ test('no doll leaves its place in the cabinet without a question', async ({ page
   expect(await savedDolls(page)).toEqual(dolls([null, 1, 7, null, LEGEND, null]));
 });
 
+test('a full cabinet drops its question if another device puts the only doll in the glass case', async ({ page }) => {
+  const full = places(1, 2, 3, 5, 7, 8);
+  await enter(page, kept(full));
+  const sent = saves(page);
+  await page.goto('/#/myroom');
+  await open(page, '인형 진열장');
+  await card(page, LEGEND).tap();
+  await button(dialog(page), '여기에 놓기').tap();
+  await expect(ask(page, '이 자리의 인형을 바꿀까요?')).toContainText('분홍하트 곰이 빠지고 해달 의사가 들어가요.');
+  expect(sent).toEqual([]);
+
+  expect((await save(page, kept(full, LEGEND), (await saved(page))!.revision)).status()).toBe(200);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(dialog(page, '인형 진열장')).toContainText('유리 진열대에 있어요.');
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(button(dialog(page), '여기에 놓기')).toBeDisabled();
+  expect(await inCabinet(page)).toEqual(full);
+  expect(sent).toEqual([]);
+});
+
 test('what was taken out of the cabinet is back with one touch', async ({ page }) => {
   await enter(page, kept(places(7, 3, 12)));
   await page.goto('/#/myroom');

@@ -73,12 +73,12 @@ function Shelf({ counts, display, show, kept, retry, last, takeBack, question, b
   const undone = !!emptied && emptied.place === place && same(display, emptied.after) ? emptied : null;
   const [reverted, setReverted] = useState(false);
   const back = isTrouble(kept) && last ? tidy(last() ?? bare, counts) : null, revert = !!back && !same(back, display);
-  // Another doll would be moved by it. That is asked first.
-  const [asked, setAsked] = useState(false), moved = asked && picked ? displaced(display, place, picked, counts) : null, focused = useRef<number | null>(null);
+  // A confirmation only applies to the arrangement that the player saw. Another device can change it while the question is open.
+  const [asked, setAsked] = useState<Display | null>(null), focused = useRef<number | null>(null);
+  const moved = asked && picked && same(asked, display) ? displaced(display, place, picked, counts) : null;
   useEffect(() => {
-    question.current = moved ? () => setAsked(false) : null;
-    // Another device has cleared the place meanwhile. Nothing is left to ask about.
-    if (asked && !moved) setAsked(false);
+    question.current = moved ? () => setAsked(null) : null;
+    if (asked && !moved) setAsked(null);
     return () => { question.current = null; };
   });
   // Out of the question the keyboard is at the place that it was about, or at the next one that is free.
@@ -90,7 +90,7 @@ function Shelf({ counts, display, show, kept, retry, last, takeBack, question, b
 
   function put(doll: number | null) {
     const next = placeDoll(display, place, doll, counts);
-    setAsked(false); setReverted(false);
+    setAsked(null); setReverted(false);
     if (brought && doll) { done(next, placedText(next, doll, counts, 'shelf')); return; }
     setChose(true);
     setLost(!show(next));
@@ -103,7 +103,7 @@ function Shelf({ counts, display, show, kept, retry, last, takeBack, question, b
   }
   function restore(before: Display) { setEmptied(null); setReverted(true); setLost(!show(before)); }
   function ask() {
-    if (displaced(display, place, picked!, counts)) { focused.current = place; setAsked(true); } else put(picked);
+    if (displaced(display, place, picked!, counts)) { focused.current = place; setAsked(display); } else put(picked);
   }
   function filter(next: DollGrade | null) {
     setGrade(next);
@@ -113,7 +113,7 @@ function Shelf({ counts, display, show, kept, retry, last, takeBack, question, b
   if (moved && picked) {
     const { out, from } = moved, name = dollName(picked);
     return <Ask key="ask" title={from === null ? '이 자리의 인형을 바꿀까요?' : out ? '두 인형의 자리를 바꿀까요?' : '이 자리로 옮길까요?'} kind="mr-told"
-      back="그대로 두기" go={out ? '바꾸기' : '옮기기'} onBack={() => setAsked(false)} onGo={() => put(picked)}
+      back="그대로 두기" go={out ? '바꾸기' : '옮기기'} onBack={() => setAsked(null)} onGo={() => put(picked)}
       art={<span className="mr-case mr-case-spots" aria-hidden="true"><Spot doll={from === null ? out : picked}/><Arrow/><Spot doll={from === null ? picked : out}/></span>}>
       {from === null ? <>{subject(dollName(out!))} 빠지고 {subject(name)} 들어가요.<br/>빠진 인형은 다시 놓을 수 있어요.</>
         : <>{topic(name)} 남은 인형이 없어요.<br/>{out ? `${placeNames[place]}의 ${and(dollName(out))} 자리를 바꿔요.` : `옮기면 ${placeNames[from]} 자리는 비게 돼요.`}</>}</Ask>;

@@ -402,6 +402,28 @@ describe('dolls that were put somewhere without an answer', () => {
     deaf = false;
     expect(await account.check('min', key, true, 'photo-1', [null])).toEqual({ kind: 'failed' });
   });
+
+  for (const change of ['frame', 'furniture']) it(`stay taken back while another window waits for a ${change} save`, async () => {
+    await move(false);
+    deaf = false;
+    if (change === 'furniture') elsewhere({ frame: 'drawing-1' });
+    const save = vi.mocked(api.saveRoom), real = save.getMockImplementation()!;
+    // A furniture save first conflicts with the drawing on the account, then merges it.
+    if (change === 'furniture') save.mockImplementationOnce(real);
+    save.mockImplementationOnce(async (...what) => {
+      const reply = await real(...what);
+      // The other window undoes the move before this answer arrives.
+      put(key + ':dolls', dolls(1, 15));
+      return reply;
+    });
+    const result = change === 'frame' ? await account.hang('min', key, true, 'drawing-1', [null]) : await push({ layout: wide });
+    expect(result).toEqual({ kind: 'kept' });
+    expect(saved!.room.dolls).toEqual(dolls(1, 7));
+    expect(here()).toEqual(dolls(1, 15));
+    expect(account.unsent(key)).not.toBeNull();
+    expect(await push()).toEqual({ kind: 'kept' });
+    expect(saved!.room).toMatchObject({ frame: 'drawing-1', dolls: dolls(1, 15) });
+  });
 });
 
 describe('the frame, which everybody can see', () => {

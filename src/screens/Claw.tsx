@@ -157,7 +157,7 @@ export function Claw({ user, onBack, onBook, onShow }: {
           <Stars grade={compact ? 1 : grade} size={9} />{DOLL_GRADES[grade].name} {view.grades![i]}</li>)}</ul>}
       </section>
       <section className="card setting-list claw-guide" aria-label="도움말과 설정">
-        {GRADED ? <SettingRow label="게임 규칙과 확률" onClick={() => setRules(true)} />
+        {GRADED ? <SettingRow label="게임 규칙과 확률" disabled={!idle || game.busy} onClick={() => setRules(true)} />
           : <InfoRow label="게임 규칙과 보상"><PlainRules admin={Boolean(admin)} /></InfoRow>}
         <SettingRow label="소리" value={sound.muted ? "꺼짐" : "켜짐"} onClick={sound.toggle} />
       </section>

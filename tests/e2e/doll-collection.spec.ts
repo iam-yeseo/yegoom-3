@@ -44,10 +44,12 @@ test('the machine shows the grades of what lies in it, and nothing lies over it 
   await button(page, '뽑기 시작').click();
   await expect(machine(page)).toHaveAttribute('data-state', 'ready');
   await expect(page.locator('.claw-book')).toHaveCount(0);
+  await expect(button(page, '게임 규칙과 확률')).toBeDisabled();
   await button(page, '집게 내리기').click();
   await expect(dialog(page)).toBeVisible();
   await button(page, '확인').click();
   await expect(page.locator('.claw-book')).toBeVisible();
+  await expect(button(page, '게임 규칙과 확률')).toBeEnabled();
 });
 
 test('grades that are not in the machine leave no colour behind', async ({ page }) => {

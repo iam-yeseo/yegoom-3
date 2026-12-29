@@ -178,11 +178,13 @@ const newest = (owner: string, key: string): Promise<RoomState | null> => ask(ow
 
 async function deliver(what: Sending, mixed?: Pick<Texts, 'dolls' | 'frame'>, latest = what.over, merges = 0): Promise<Sent> {
   const { owner, key, lab, layout } = what, base = common(key), revision = (latest ?? base)?.revision ?? 0;
-  const own = { ...(layout && { layout: JSON.stringify(layout) }), ...mixed }, texts: Texts = { ...here(key), ...own };
+  const local = here(key), own = { ...(layout && { layout: JSON.stringify(layout) }), ...mixed }, texts: Texts = { ...local, ...own };
   const room = { layout: layout ?? (texts.layout === null ? null : loadRoom(key)), dolls: readDisplay(texts.dolls), frame: texts.frame };
   function kept(saved: SavedRoom): Sent {
-    // What was changed here meanwhile stays, and goes out the next time.
-    keep(key, { ...here(key), ...own }, { revision: saved.revision, ...texts });
+    // A frame save or a merge also sends the dolls. Another window may have moved them or taken
+    // that move back meanwhile. Keep that choice here and only mark the sent version as received.
+    const now = here(key), dolls = now.dolls === local.dolls ? texts.dolls : now.dolls;
+    keep(key, { ...now, ...own, dolls }, { revision: saved.revision, ...texts });
     return { kind: 'kept' };
   }
   let saved: SavedRoom | null | undefined, clash = false, passed = false;
