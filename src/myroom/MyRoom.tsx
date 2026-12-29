@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ROOM_RULES } from '../../shared/balance';
-import { isPhoto, type SavedRoom } from '../../shared/myroom';
+import { dollName, GRADED } from '../../shared/dolls';
+import { forDome, isPhoto, type SavedRoom } from '../../shared/myroom';
 import type { RoomState } from '../../shared/types';
-import { api, refusedByServer } from '../api';
+import { api, ApiFailure, refusedByServer } from '../api';
 import { useCatchmind } from '../catchmind';
 import { Coin } from '../components/UI';
 import { ask, canHang, check as inquire, doubtOf, doubtsOf, hang, isLatest, isNew, isOnDevice, isPutAway, knownFrame, letHang, receive, send, take, unsent, type Hung } from './account';
 import { art, everyTurn, floorOf, inRoom, isLoaded, load, loadQuietly, looksTheSame, shadow, spriteSrc, wallsOf, type Looks } from './art';
 import { Cabinet, Thumbnail } from './Cabinet';
-import { Choice, candidate, Wall } from './Choice';
-import { DollDisplay, type CollectionSource } from './DollDisplay';
-import { bare, readDisplay, tidy, type Display } from './dolls';
+import { Choice, candidate, showing, Wall } from './Choice';
+import { DollDisplay } from './DollDisplay';
+import { bare, placedText, placeInDome, readDisplay, spare, tidy, type Display } from './dolls';
+import { CaseAway, DomeCase, DomeShop, MoveOver, ShelfAway, Where, type Bought, type CaseSale } from './DomeCase';
 import { Dress, isPerson, personTab, type Tab } from './Dress';
 import { everyPose } from './figure';
 import { Icon, type IconName } from './Icons';
@@ -28,12 +30,13 @@ import { planSeat } from './seating';
 import { StockBoard, type BoardMarket } from './StockBoard';
 import { read, write } from './storage';
 import { useBackKey } from './useBackKey';
+import { useCounts, type CollectionSource } from './useCounts';
 import { places, useWalk, type Tone, type Visit } from './useWalk';
 import { WalkStick } from './WalkStick';
 import { copy, roomLink } from './invite';
 import { LinkWindow } from './Link';
 import { Ask, Window } from './Window';
-import { object, PUT_AWAY, topic, toward } from './words';
+import { and, object, PUT_AWAY, topic, toward } from './words';
 import './myroom.css';
 
 interface RoomProps {
@@ -43,8 +46,12 @@ interface RoomProps {
   onSpent?: () => void;
   onBack?: () => void;
   onClaw: () => void;
+  /** To the collection of dolls. */
+  onBook?: () => void;
   /** To the rooms of the others, where there are any. */
   onVisits?: () => void;
+  /** A doll that the player wants to put on show here. They have come for that. */
+  bring?: number;
   collection: CollectionSource;
   market: BoardMarket;
 }
@@ -79,6 +86,13 @@ export default function GameRoom(props: RoomProps) {
     return () => { active = false; };
   }, [owner]);
   const lab = owner === null || (entry?.lab ?? ROOM_RULES.lab), roomKey = keyOf(owner, lab);
+  // Remembered here, and not in the address: coming back to this page later is not coming with a doll again.
+  const [bring, setBring] = useState(props.bring);
+  useEffect(() => {
+    if (!props.bring) return;
+    setBring(props.bring);
+    window.location.replace(window.location.hash.replace(/\/dolls\/\d+$/, ''));
+  }, [props.bring]);
   if (owner !== null && (entry === undefined || rival)) return <main className="myroom" aria-label="내 방" aria-busy={!rival}>
     <span className="mr-hill" aria-hidden="true"/>
     <header className="mr-top">
@@ -90,7 +104,7 @@ export default function GameRoom(props: RoomProps) {
       : <div className="mr-notice" role="status"><span data-tone="going">방을 불러오는 중이에요.</span></div>}
   </main>;
   return <MyRoom key={roomKey} {...props} gallery={myGallery} find={find} roomKey={roomKey} lab={lab} paid={lab ? null : entry ?? null} takenDown={entry?.takenDown ?? null} roomId={entry ? entry.roomId ?? null : undefined}
-    greeting={greeting} onRival={setRival}/>;
+    greeting={greeting} onRival={setRival} bring={bring} onBrought={() => setBring(undefined)}/>;
 }
 
 /** Before the room opens: this device and the account each have a room that was decorated. */
@@ -98,7 +112,7 @@ function Entrance({ owner, roomKey, lab, saved, find, onOther, onBack, enter }: 
   owner: string; roomKey: string; lab: boolean; saved: SavedRoom; find?: FindPicture;
   onOther: (saved: SavedRoom) => void; onBack?: () => void; enter: (text: string) => void;
 }) {
-  const [own] = useState(() => ({ layout: loadRoom(roomKey), dolls: (readDisplay(read(roomKey + ':dolls')) ?? bare).dolls, frame: read(roomKey + ':frame'),
+  const [own] = useState(() => ({ layout: loadRoom(roomKey), ...showing(readDisplay(read(roomKey + ':dolls')) ?? bare), frame: read(roomKey + ':frame'),
     name: '이 기기의 방', from: '아직 저장 전' }));
   const theirs = candidate(saved, usePicture(saved.room.frame, find)), mine = { ...own, picture: usePicture(own.frame, find) };
   const [busy, setBusy] = useState(false), [trouble, setTrouble] = useState(''), [again, setAgain] = useState(false);
@@ -120,7 +134,7 @@ const NOT_KEPT = '저장하지 못했어요. 두 방은 그대로 있어요.', N
 const broughtIn = (again: boolean) => again ? '새로 바뀐 방을 불러왔어요.' : '먼저 저장한 방을 불러왔어요.';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-const TIGHT = '여긴 자리가 좁아요. 조금 옮겨 볼까요?';
+const KEEPING = '진열을 저장하고 있어요…', TIGHT = '여긴 자리가 좁아요. 조금 옮겨 볼까요?';
 /** She turns to what she came for, and only then does its window open. */
 const ARRIVAL = 420;
 /** How long the player has to leave the dolls alone before they are sent, and how long after a
@@ -143,7 +157,7 @@ const unkept = { saving: '', kept: '', here: '바꾼 내용을 아직 저장하�
 const menu: { tab: Tab | null; name: string; icon: IconName }[] = [
   { tab: null, name: '가구함', icon: 'drawers' }, { tab: 'paper', name: '방', icon: 'home' }, { tab: 'who', name: '캐릭터', icon: 'person' }];
 
-function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, find, market, roomKey, lab, paid, takenDown, roomId, greeting, onRival }: RoomProps & {
+function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrought, collection, gallery, find, market, roomKey, lab, paid, takenDown, roomId, greeting, onRival }: RoomProps & {
   gallery?: Gallery; find?: FindPicture; roomKey: string; lab: boolean; paid: RoomState | null;
   /** The photo that an operator has taken out of the frame, if nothing hangs there since. */
   takenDown: string | null;
@@ -153,6 +167,8 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
   greeting: string;
   /** The account turned out to have another room, and the player has to choose. */
   onRival: (saved: SavedRoom) => void;
+  /** The doll that somebody came with has been asked about. */
+  onBrought: () => void;
 }) {
   const owner = collection.kind === 'account' ? collection.userId : null;
   const [layout, setLayout] = useState(() => loadRoom(roomKey));
@@ -166,7 +182,8 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
   const [draft, setDraft] = useState<Draft | null>(null);
   const [covered, setCovered] = useState(false);
   const [tip, setTip] = useState<{ text: string; bad?: boolean } | null>(null);
-  const [asking, setAsking] = useState<'undo' | 'unsaved' | 'unsure' | 'newer' | 'rival' | 'expand' | 'taken' | 'opened' | null>(null);
+  const [asking, setAsking] = useState<'undo' | 'unsaved' | 'unsure' | 'newer' | 'rival' | 'expand' | 'taken' | 'opened'
+    | 'where' | 'swap' | 'away' | 'unshown' | 'buy' | 'cased' | null>(null);
   const [cabinet, setCabinet] = useState(false);
   const [panel, setPanel] = useState<Tab | null>(null);
   const [visit, setVisit] = useState<{ id: Visit; open: boolean } | null>(null);
@@ -223,7 +240,12 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
   }
   function followDolls() {
     seen.current[dollKey] = read(dollKey);
-    setDisplay(keptDolls());
+    const dolls = keptDolls(), undone = takenBack.current;
+    if (!undone || !same(dolls, undone.next)) { setDisplay(dolls); return; }
+    // It had arrived after all, and by then the player had taken it back. So the account has to hear of that as well:
+    // on this screen nothing changes any more that would send it.
+    showDolls(undone.before);
+    queueMicrotask(retry);
   }
   /** The dolls and the drawing as they are kept now. */
   function followSmall() { followDolls(); frame.follow(); }
@@ -248,6 +270,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
       if (newer(roomKey)) setStale(true);
       followSmall();
     }
+    takenBack.current = null;
     if (cleared()) say(...standing());
     return !latest;
   }
@@ -268,6 +291,45 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
       : sent.kind === 'other' ? null : { state: isOnDevice(roomKey) ? 'here' : 'nowhere' });
     if (sent.kind === 'kept' && moving) say('이 기기에서 꾸민 방을 계정에 저장했어요.', 'done', 3600);
     else if (sent.kind === 'other' && meet(sent.saved)) say('다른 기기에서 꾸민 방을 불러왔어요.', 'info', 3600);
+  }
+  // Dolls that were put somewhere, or taken out, with the window already closed. Whether they are kept is said in the room.
+  const [putting, setPutting] = useState<{ before: Display; next: Display; text: string } | null>(null);
+  /** What the player has taken back while nobody knew whether the account had it. */
+  const takenBack = useRef<{ before: Display; next: Display } | null>(null);
+  function putDolls(next: Display, text: string) {
+    const before = example ? sample : display;
+    closeWindow(); setAsking(null);
+    takenBack.current = null;
+    showDolls(next);
+    if (owner === null || same(before, next)) { say(text, 'done', 3600); return; }
+    setKept(null);
+    setPutting({ before, next, text });
+    say(KEEPING, 'going', 60_000);
+  }
+  useEffect(() => {
+    if (!putting || edit || kept?.state === 'saving') return;
+    const settled = !same(display, putting.next) ? 'other' : unsent(roomKey) === null ? 'kept' : null;
+    if (settled) {
+      setPutting(null);
+      setAsking(value => value === 'unshown' ? null : value);
+      if (settled === 'kept') say(putting.text, 'done', 3600);
+    } else if (isTrouble(kept) && !asking) { hush(); setAsking('unshown'); }
+  }, [putting, kept, display, edit, asking]);
+  function putAgain() { setAsking(null); say(KEEPING, 'going', 60_000); retry(); }
+  async function takeBack() {
+    if (!putting) return;
+    const { before, next } = putting;
+    setPutting(null); setAsking(null); setKept(null);
+    tried.current = null;
+    showDolls(before);
+    say('옮기기 전 자리로 되돌렸어요.', 'info');
+    if (owner === null) return;
+    takenBack.current = { before, next };
+    // It may have arrived although no answer came.
+    try {
+      const state = await ask(owner, lab => keyOf(owner, lab));
+      if (alive.current && state?.lab === lab) now.current.meet(state.saved ?? null);
+    } catch { /* The next answer about the room tells. */ }
   }
   /** What could not be sent goes out once more, with nothing changed. */
   function retry() { tried.current = null; void sync(); }
@@ -333,7 +395,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
       setPutAway(isPutAway(roomKey));
       setKept(null);
     },
-    wall: picture => <Wall layout={room.current} dolls={display.dolls} frame={picture.id} picture={picture}/>,
+    wall: picture => <Wall layout={room.current} {...showing(display)} frame={picture.id} picture={picture}/>,
   } : undefined;
 
   const open = !!visit?.open, now = useRef({ edit, hanging, unsure, open, look, meet, sync });
@@ -457,10 +519,10 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
     if (lab || state.lab) return;
     const had = known.current;
     // Nothing that was paid for is ever taken back, so this answer is only an older one.
-    if (had && state.level < had.level) return;
+    if (had && (state.level < had.level || (had.dome?.receipt && !state.dome?.receipt))) return;
     known.current = state;
     setGrown(state);
-    if (had && state.level > had.level) onSpent?.();
+    if (had && (state.level > had.level || (state.dome?.receipt && !had.dome?.receipt))) onSpent?.();
   }
   /** Whether the server has answered. */
   async function check(): Promise<boolean> {
@@ -523,6 +585,34 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
     if ((known.current?.level ?? 0) >= to) say(`방이 ${tiles}×${tiles}칸으로 넓어졌어요.`, 'done', 3600);
     else if (trouble) say(trouble, 'blocked', 3600);
   }
+
+  // ---------- 유리 진열대 사기 ----------
+  const caseSale: CaseSale = lab ? 'mine' : !grown ? undefined : grown.dome?.receipt ? 'mine' : grown.dome?.gold ?? null;
+  const price = useRef(0), order = useRef<string | null>(null), [paying, setPaying] = useState(false);
+  if (typeof caseSale === 'number') price.current = caseSale;
+  /** What became of the order, as far as the server has said. */
+  function outcome(): Bought {
+    const receipt = known.current?.dome?.receipt, mine = order.current;
+    if (!receipt) return 'no';
+    order.current = null;
+    return receipt === mine ? 'bought' : 'had';
+  }
+  async function buyCase(): Promise<Bought> {
+    if (owner === null || lab) return 'no';
+    // One order has one number, however often it is sent.
+    order.current ??= crypto.randomUUID();
+    try { learn(await api.buyDome(owner, order.current, price.current)); return outcome(); }
+    catch (error) {
+      const refused = refusedByServer(error) && error instanceof ApiFailure ? error : null;
+      if (refused) onSpent?.();
+      const answered = await check(), became = outcome();
+      if (answered && became !== 'no') return became;
+      if (!refused) return 'unsure';
+      order.current = null;
+      return refused.code === 'NOT_ENOUGH_GOLD' ? 'short' : { message: refused.message };
+    }
+  }
+  const askAboutCase = async (): Promise<Bought> => await check() ? outcome() : 'unsure';
 
   // ---------- 걷기와 쓰기 ----------
   const walk = useWalk(ready && !edit && !visit?.open, layout, (p, seat) => {
@@ -678,15 +768,18 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-menu=${name}]`)?.focus({ preventScroll: true }));
   }
 
-  function start() {
-    if (stale) { say('다른 창에서 꾸민 방을 불러오고 있어요.', 'going'); return; }
+  /** Whether decorating could begin. */
+  function start(): boolean {
+    if (stale) { say('다른 창에서 꾸민 방을 불러오고 있어요.', 'going'); return false; }
     hush();
     setVisit(null);
+    setPutting(null);
     walk.enterEdit();
     setPast([]); setFuture([]); select(null); setView(homeCamera);
     setBefore(room.current);
+    return true;
   }
-  function leave() { comparison.current = null; want(null); setPanel(null); setBefore(null); setAsking(null); setCabinet(false); setDraft(null); select(null); setView(homeCamera); }
+  function leave() { next.current = null; setBrought(null); comparison.current = null; want(null); setPanel(null); setBefore(null); setAsking(null); setCabinet(false); setDraft(null); select(null); setView(homeCamera); }
   function cancel() {
     if (saving) return;
     if (changed) { setAsking('undo'); return; }
@@ -729,9 +822,12 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
     seen.current[roomKey] = text;
     setStale(false);
     // The room is kept as it is. She only has to be told what she cannot use in it.
+    // Then to what it was put into the room for. An empty glass case that has just been put there wants a doll.
+    const then = next.current ?? (GRADED && before?.dome.stored && !display.dome ? 'dome' : null), doll = brought;
     const blocked = seats.find(id => !layout[id].stored && !planSeat(layout, layout.girl, id, position(layout, id)));
     leave();
-    if (blocked && changed) say(`저장했어요. ${places[blocked]}에 앉으려면 앞쪽을 비워 주세요.`, 'info', 3600);
+    if (then && !layout[then].stored) { setBrought(doll); setVisit({ id: then, open: true }); }
+    else if (blocked && changed) say(`저장했어요. ${places[blocked]}에 앉으려면 앞쪽을 비워 주세요.`, 'info', 3600);
     else say(owner === null ? '꾸민 방을 저장했어요.' : roomId === null ? '꾸민 방을 계정에 저장했어요.' : '저장했어요. 방문한 사람도 이 방을 봐요.', 'done');
   }
   async function giveUp(saved: SavedRoom) {
@@ -773,11 +869,11 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
   }
   function store() {
     if (!selected || selected === 'girl') return;
-    const { name } = piece(selected), props = ids.filter(id => layout[id].parent === selected).length;
+    const { name } = piece(selected), doll = selected === 'dome' ? display.dome : null, props = ids.filter(id => layout[id].parent === selected).length;
     commit(storePiece(layout, selected));
     select(null);
     if (props) setTip({ text: '되돌리면 한 번에 모두 돌아와요.' });
-    say(props ? `${name}${/[가-힣]$/.test(name) && (name.charCodeAt(name.length - 1) - 0xac00) % 28 ? '과' : '와'} 위에 둔 물건 ${props}개를 넣었어요.` : `${object(name)} 가구함에 넣었어요.`, 'done');
+    say(doll ? `진열대와 ${object(dollName(doll))} 함께 넣었어요.` : props ? `${and(name)} 위에 둔 물건 ${props}개를 넣었어요.` : `${object(name)} 가구함에 넣었어요.`, 'done');
   }
   const origin = selected && before ? before[selected] : null;
   const unmoved = !origin || !!origin.stored || same(origin, layout[selected!]);
@@ -789,8 +885,13 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
     say(ids.some(id => id !== selected && piece(id).kind === 'wall' && next[id] !== layout[id]) ? '겹치는 장식과 함께 처음 자리로 돌려놨어요.'
       : '처음 자리로 돌려놨어요.', 'done');
   }
-  function choose(id: Id) {
+  function choose(id: Id, sure = false) {
     setCabinet(false);
+    if (id === 'dome' && layout.dome.stored && !sure) {
+      if (caseSale !== 'mine') { openShop(); return; }
+      if (display.dome) { setAsking('cased'); return; }
+    }
+    const inside = id === 'dome' && layout.dome.stored ? display.dome : null;
     if (layout[id].stored) {
       const next = restore(layout, id);
       if (!next) { say('빈자리가 부족해요. 다른 물건을 조금 옮겨 주세요.', 'blocked'); return; }
@@ -798,6 +899,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
       say(`${object(piece(id).name)} 빈자리에 꺼냈어요.`, 'done');
     }
     select(id);
+    if (inside) setTip({ text: `넣어 둔 ${dollName(inside)}도 함께 돌아왔어요.` });
     setView(homeCamera);
   }
   function nudge(id: Id, dx: number, dy: number) {
@@ -835,23 +937,81 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
   const help = wrong ? { text: TIGHT, bad: true } : wanted ? { text: '고른 그림을 불러오고 있어요.' } : tip ?? { text: covered ? '앞을 가리는 것은 흐리게 보여요.'
     : loaded ? `위에 둔 물건 ${loaded}개도 함께 움직여요.`
     : view.scale > 1 ? '크게 보면 칸을 더 정확히 고를 수 있어요.'
+    : selected === 'dome' && !draft ? display.dome ? `보관해도 넣어 둔 ${topic(dollName(display.dome))} 그대로 있어요.`
+      : `${before?.dome.stored ? '민트색 칸에 놓을 수 있어요.' : '비어 있어요.'} 전설 인형 하나를 넣어 둘 수 있어요.`
     : selected && selected !== 'girl' && piece(selected).turns === 4 && art(selected, 0) !== art(selected, 1) ? '끌어서 옮겨요. 회전하면 네 방향으로 돌아가요.'
     : '끌어서 옮겨요. 민트색 칸이 놓일 자리예요.' };
   const coming = wanted && { text: '고른 그림을 불러오고 있어요.', bad: false };
   const hint = saving ? { text: '꾸민 방을 저장하는 중이에요.', bad: false } : coming ? coming : bad.length ? { text: `겹쳐 놓은 ${object(piece(bad[0]!).name)} 옮겨 주세요.`, bad: true }
     : tip ?? { text: past.length ? '옮길 물건을 눌러 주세요.' : '옮길 물건을 눌러 주세요. 가린 물건은 가구함에서 골라요.' };
 
+  // ---------- 전시 ----------
+  // The doll that the player has come here with, or has chosen, to put it on show.
+  const [brought, setBrought] = useState<number | null>(null);
+  /** Where it goes once the room has a place for it: decorating comes in between. */
+  const next = useRef<'dome' | 'shelf' | null>(null);
+  const showcase = !!visit?.open && (visit.id === 'shelf' || visit.id === 'dome');
+  const collected = useCounts(collection, example, showcase || asking === 'where' || asking === 'swap' || asking === 'away'), { counts } = collected;
+  const counted = !!counts && (showcase || asking === 'where');
+  // Dolls caught since the last visit take their places before anything is chosen.
+  useEffect(() => {
+    if (!counted) return;
+    if (brought && !counts[brought]) { setAsking(null); closeWindow(); say('아직 뽑지 않은 인형이에요.', 'info', 3600); return; }
+    showDolls(tidy(example ? sample : display, counts));
+  }, [counted, example]);
+  useEffect(() => {
+    // What has to be told first is told first.
+    if (!ready || !bring || asking || (takenDown && read(takenKey) !== takenDown) || untold()) return;
+    onBrought();
+    if (edit) return;
+    setVisit(null); setBrought(bring);
+    if (forDome(bring)) { setAsking('where'); if (caseSale === undefined) void check(); } else toShelf();
+  }, [ready, bring, asking]);
+  function openWindow(id: 'dome' | 'shelf') { setAsking(null); setVisit({ id, open: true }); }
+  function toShelf() { if (layout.shelf.stored) { setVisit(null); setAsking('away'); } else openWindow('shelf'); }
+  function toCase() {
+    if (caseSale !== 'mine') openShop();
+    else if (layout.dome.stored) decorate('dome');
+    else if (brought && counts && !display.dome && !spare(display, brought, counts)) setAsking('swap');
+    else openWindow('dome');
+  }
+  function openShop() { if (typeof caseSale === 'number') setAsking('buy'); else say(caseSale === null ? '유리 진열대는 아직 살 수 없어요.' : '살 수 있는지 확인하지 못했어요. 인터넷 연결을 확인해 주세요.', 'blocked', 3600); }
+  /** Decorating begins with the cabinet open, for what is still in it. */
+  function decorate(id: 'dome' | 'shelf') {
+    setAsking(null);
+    if (!edit && !start()) { setBrought(null); return; }
+    next.current = id;
+    setCabinet(true);
+  }
+  // The case that was just bought goes straight into the room, as soon as decorating has begun.
+  const [placing, setPlacing] = useState(false);
+  useEffect(() => { if (placing && edit) { setPlacing(false); choose('dome', true); } }, [placing, edit]);
+  function placeCase() {
+    setAsking(null);
+    if (!edit && !start()) { setBrought(null); return; }
+    next.current = 'dome';
+    setPlacing(true);
+  }
+  /** Out of a question about dolls, back to where it was asked. */
+  function stepBack() {
+    if (asking === 'cased' || (asking === 'buy' && edit)) { setAsking(null); setCabinet(true); }
+    else if ((asking === 'away' || asking === 'buy') && brought && forDome(brought)) setAsking('where');
+    else { if (asking === 'unshown') setPutting(null); setAsking(null); setBrought(null); }
+  }
+
   // ---------- 창과 뒤로 가기 ----------
   const afterLayers = useBackKey((edit ? 1 : 0) + (panel ? 1 : 0) + (cabinet || asking || link || visit?.open ? 1 : 0), () => {
-    if (saving || hanging) return;
+    if (saving || hanging || paying) return;
     if (link) setLink(null);
-    else if (asking === 'taken') noticed(); else if (asking === 'opened') told(); else if (asking) setAsking(null);
+    else if (asking === 'taken') noticed(); else if (asking === 'opened') told(); else if (asking) stepBack();
     else if (cabinet) setCabinet(false);
     else if (visit?.open) closeWindow();
     else if (panel) closePanel();
     else if (edit) cancel();
   });
-  const closeWindow = () => { if (isTrouble(kept)) tried.current = null; setVisit(null); };
+  function closeWindow() { if (isTrouble(kept)) tried.current = null; setVisit(null); setBrought(null); }
+
+  const goPlay = () => { afterLayers(onClaw); closeWindow(); };
 
   function zoom(by: number) {
     setView(camera(Math.round((view.scale + by) * 100) / 100, view.x, view.y));
@@ -861,7 +1021,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
   return <main className="myroom" aria-label="내 방" data-nopress="" data-notouchfx="" data-phase={phase} data-lab={lab} data-edit={edit} data-picked={!!selected} data-dress={panel ?? undefined}>
     <span className="mr-hill" aria-hidden="true"/>
     <Scene layout={layout} selected={selected} edit={edit} still={!ready} held={saving} view={view} onView={setView}
-      walk={walk.frame} sit={walk.sit} visit={visit?.id ?? null} looks={looks} dolls={(example ? sample : display).dolls} picture={frame.picture}
+      walk={walk.frame} sit={walk.sit} visit={visit?.id ?? null} looks={looks} dolls={(example ? sample : display).dolls} dome={(example ? sample : display).dome ?? null} picture={frame.picture}
       stopWalk={walk.stand} onWalk={(point, id) => {
         if (notice?.tone !== 'going') hush();
         // Pressed again before the window has opened: she was not going there after all.
@@ -912,7 +1072,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
         </div> : <div className="mr-lab">
           <strong><span>실험실</span>방 확장과 꾸미기가 무료예요.</strong>
           <p>저장한 방은 다른 플레이어도 구경할 수 있어요.<br/>정식 출시 때 꾸민 방과 전시 사진은 초기화돼요.</p>
-        </div> : <p>{sitting ? '다른 곳을 누르면 일어나서 걸어가요.' : '바닥을 누르면 걸어가고, 물건을 누르면 써요.'}</p>}
+        </div> : sitting ? <p>다른 곳을 누르면 일어나서 걸어가요.</p> : <div className="mr-lab"><strong>골드로 방을 넓히고 꾸며요.</strong><p>저장한 방은 다른 플레이어도 구경할 수 있어요.</p></div>}
         {sitting ? <button type="button" className="mr-button" onClick={walk.stand}>일어나기</button>
           : <button type="button" className="mr-button" onClick={start}>꾸미기</button>}
       </div> : <div className="mr-sheet">
@@ -946,11 +1106,23 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
       {onBack && <button type="button" className="mr-button quiet" onClick={onBack}>홈으로</button>}
     </section>}
     {visit?.open && visit.id === 'stocks' && <StockBoard market={market} close={closeWindow}/>}
-    {visit?.open && visit.id === 'shelf' && <DollDisplay source={collection} display={example ? sample : display} show={showDolls} kept={kept} retry={retry}
-      example={example} onExample={setExample} close={closeWindow}
-      play={() => { afterLayers(onClaw); setVisit(null); }}/>}
+    {visit?.open && visit.id === 'shelf' && <DollDisplay {...collected} display={example ? sample : display} show={shown => { takenBack.current = null; return showDolls(shown); }} kept={kept} retry={retry}
+      example={example} onExample={collection.kind === 'preview' ? setExample : undefined} brought={brought} done={putDolls} close={closeWindow} play={goPlay}/>}
+    {visit?.open && visit.id === 'dome' && <DomeCase {...collected} display={example ? sample : display} brought={brought} done={putDolls} close={closeWindow}
+      onMove={doll => { setVisit(null); setBrought(doll); setAsking('swap'); }} play={goPlay} book={onBook && (() => { afterLayers(onBook); closeWindow(); })}/>}
+    {asking === 'where' && brought && <Where {...collected} doll={brought} display={display} stored={{ shelf: !!layout.shelf.stored, dome: !!layout.dome.stored }} sale={caseSale}
+      onCase={toCase} onShelf={toShelf} close={stepBack}/>}
+    {asking === 'swap' && brought && counts && <MoveOver doll={brought} counts={counts} onKeep={stepBack}
+      onMove={() => { const next = placeInDome(display, brought, counts); putDolls(next, placedText(next, brought, counts, 'dome')); }}/>}
+    {asking === 'away' && <ShelfAway dolls={display.dolls.filter(Boolean).length} onBack={stepBack} onOpen={() => decorate('shelf')}/>}
+    {asking === 'cased' && display.dome && <CaseAway doll={display.dome} close={stepBack} onTakeOut={() => { setAsking(null); choose('dome', true); }}
+      onRelease={() => { showDolls(placeInDome(display, null, {})); stepBack(); say('전시를 해제했어요. 다시 놓을 수 있어요.', 'done'); }}/>}
+    {asking === 'buy' && <DomeShop gold={gold ?? 0} price={price.current} brought={brought} order={buyCase} check={askAboutCase} busy={setPaying}
+      onBack={stepBack} onLater={() => { setAsking(null); setBrought(null); }} onPlace={placeCase} onCabinet={() => decorate('dome')} onShelf={brought && !edit ? toShelf : undefined}/>}
+    {asking === 'unshown' && putting && <Ask title="진열을 저장하지 못했어요" kind="mr-told" back="되돌리기" go="다시 저장" onBack={() => void takeBack()} onGo={putAgain}>
+      {kept?.state === 'refused' ? kept.message : '바꾼 모습은 아직 이 화면에만 보여요.'}<br/>되돌리면 옮기기 전 자리로 돌아가요.</Ask>}
     {visit?.open && visit.id === 'drawing' && <PictureFrame frame={frame} stored={owner === null ? !!layout.drawing.stored : putAway} work={work} close={closeWindow} hung={text => { setVisit(null); say(text, 'done'); }}/>}
-    {cabinet && <Cabinet layout={layout} choose={choose} close={() => setCabinet(false)}/>}
+    {cabinet && <Cabinet layout={layout} inside={display.dome ?? null} sale={caseSale} choose={id => choose(id)} close={() => setCabinet(false)}/>}
     {asking === 'undo' && <Ask title="바꾼 배치를 되돌릴까요?" back="계속 꾸미기" go="되돌리기" onBack={() => setAsking(null)}
       onGo={() => { put(before!); leave(); }}>꾸미기를 시작한 때로 돌아가요.<br/>지금 바꾼 것은 남지 않아요.</Ask>}
     {asking === 'expand' && offer && <Ask title="방을 넓힐까요?" back="그만두기" go={buying ? '넓히는 중' : '넓히기'} onBack={() => { if (!buying) setAsking(null); }} onGo={() => void expand()}>
@@ -958,7 +1130,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onVisits, collection, gallery, 
     {asking === 'newer' && <Ask title="다른 창에서 방을 꾸몄어요" back="계속 꾸미기" go="이대로 저장" onBack={() => setAsking(null)} onGo={() => done(true)}>
       이대로 저장하면 그 창에서 꾸민 방은 사라져요.<br/>그 방을 보려면 꾸미기를 취소해 주세요.</Ask>}
     {asking === 'rival' && rival && <Choice theirs={candidate(rival, rival.room.frame === frame.savedId ? frame.picture : theirs)}
-      mine={{ layout, dolls: display.dolls, frame: frame.savedId, picture: frame.picture, name: '지금 꾸민 방', from: '이 화면' }}
+      mine={{ layout, ...showing(display), frame: frame.savedId, picture: frame.picture, name: '지금 꾸민 방', from: '이 화면' }}
       revision={rival.revision} again={again} busy={saving} trouble={trouble}
       back="계속 꾸미기" onBack={() => setAsking(null)} onTheirs={() => void giveUp(rival)} onMine={() => void keep(rival)}>
       다른 기기에서 먼저 저장한 방이 있어요.<br/>고르지 않은 방은 사라져요.</Choice>}

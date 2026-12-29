@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PHOTO_REPORTS, type PhotoReport, type VisitedRoom } from '../../shared/myroom';
 import { api, ApiFailure, accountChanged as isAccountChanged } from '../api';
-import { dollImage } from '../../shared/dolls';
+import { dollImage, dollName, gradeOf, isDoll } from '../../shared/dolls';
 import { inRoom, load, spriteSrc } from './art';
 import { placeNames, type Doll } from './dolls';
+import { CasePicture, DollTitle } from './DomeCase';
 import { Icon } from './Icons';
 import { cardOf } from './invite';
 import { readOutside, type Layout } from './layout';
 import { needed } from './needs';
 import { Card, Page } from './Page';
+import { DollPicture } from '../claw/Grade';
 import { photoOf, release, type Picture } from './picture';
 import { camera, homeCamera, Scene } from './Scene';
 import { savedPose, type Tone, type Visit } from './useWalk';
@@ -37,7 +39,9 @@ export default function VisitRoom({ userId, roomId, onList, onHome, onMine, onAc
   const [card] = useState(() => cardOf(userId, roomId));
   const [seen, setSeen] = useState<Seen | null>(null), [phase, setPhase] = useState<'loading' | 'ready' | 'gone' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0), [slow, setSlow] = useState(false);
-  const [view, setView] = useState(homeCamera), [open, setOpen] = useState<'dolls' | 'picture' | 'report' | null>(null);
+  const [view, setView] = useState(homeCamera), [open, setOpen] = useState<'dolls' | 'dome' | 'doll' | 'picture' | 'report' | null>(null);
+  /** The one from the cabinet that is looked at closely. */
+  const [near, setNear] = useState<number | null>(null);
   const [notice, setNotice] = useState<{ text: string; tone: Tone } | null>(null), timer = useRef<number | undefined>(undefined);
   const say = useCallback((text: string, tone: Tone, ms = 2100) => {
     window.clearTimeout(timer.current);
@@ -98,19 +102,21 @@ export default function VisitRoom({ userId, roomId, onList, onHome, onMine, onAc
   const layout = seen?.layout, dolls = seen?.room.dolls ?? null, name = seen?.room.name ?? card?.name;
   const title = name ? `${name}의 방` : '방 구경', ready = phase === 'ready';
   const sit = useMemo(() => layout ? savedPose(layout) : null, [layout]);
-  const see: Visit[] = [...dolls?.some(doll => doll !== null) ? ['shelf' as const] : [], ...picture ? ['drawing' as const] : []];
-  useEffect(() => { if (ready && dolls) for (const doll of dolls) if (doll) void load(dollImage(doll)).catch(nothing); }, [ready, dolls]);
-  useBackKey(open ? 1 : 0, () => setOpen(open === 'report' ? 'picture' : null));
+  const dome: Doll = isDoll(seen?.room.dome) ? seen.room.dome : null, shelved = !!dolls?.some(doll => doll !== null), anyDoll = shelved || !!dome;
+  // A glass case with nothing in it can be pressed as well, and says so.
+  const see: Visit[] = [...shelved ? ['shelf' as const] : [], ...layout && !layout.dome.stored ? ['dome' as const] : [], ...picture ? ['drawing' as const] : []];
+  useEffect(() => { if (ready) for (const doll of [...dolls ?? [], dome]) if (doll) void load(dollImage(doll)).catch(nothing); }, [ready, dolls, dome]);
+  useBackKey(open ? 1 : 0, () => setOpen(open === 'report' ? 'picture' : open === 'doll' ? 'dolls' : null));
 
   if (phase === 'gone') return <Page title="방 구경" onBack={onList}><Card alert title="지금은 들어갈 수 없는 방이에요"
     actions={[{ name: '다른 방 구경하기', go: onList }, { name: '내 방으로 돌아가기', go: onHome }]}>링크가 오래됐거나 없는 방이에요. 주소를 다시 확인하거나 다른 방을 구경해 보세요.</Card></Page>;
   if (phase === 'error') return <Page title="방 구경" onBack={onList}><Card alert title="방을 불러오지 못했어요"
     actions={[{ name: '다시 들어가기', go: () => { setPhase('loading'); setAttempt(attempt + 1); } }, { name: '방 목록으로', go: onList }]}>인터넷 연결을 확인하고 다시 들어가 보세요.</Card></Page>;
-  return <main className="myroom mr-guest" aria-label={title} aria-busy={!ready || undefined} data-nopress="" data-notouchfx="" data-phase={phase} data-edit={false} data-shows={see.length > 0}>
+  return <main className="myroom mr-guest" aria-label={title} aria-busy={!ready || undefined} data-nopress="" data-notouchfx="" data-phase={phase} data-edit={false} data-shows={anyDoll || !!picture}>
     <span className="mr-hill" aria-hidden="true"/>
     {seen && layout && <Scene layout={layout} selected={null} edit={false} still={!ready} view={view} onView={setView} walk={null} sit={sit} visit={null}
-      looks={{ framed: !!picture }} dolls={(dolls ?? []) as Doll[]} picture={picture} bad={[]} guest={{ name: seen.room.name, see }}
-      onWalk={(_, id) => { if (id === 'shelf') setOpen('dolls'); else if (id === 'drawing') setOpen('picture'); }}
+      looks={{ framed: !!picture }} dolls={(dolls ?? []) as Doll[]} dome={dome} picture={picture} bad={[]} guest={{ name: seen.room.name, see }}
+      onWalk={(_, id) => { if (id === 'shelf') setOpen('dolls'); else if (id === 'dome') { if (dome) setOpen('dome'); else say('아직 비어 있는 진열대예요.', 'info'); } else if (id === 'drawing') setOpen('picture'); }}
       onGreet={() => say(`${seen.room.name} 님이 손을 흔들어요!`, 'done')}
       stopWalk={nothing} onSelect={nothing} onDraft={nothing} onCovered={nothing} onCommit={nothing} onSteps={nothing}/>}
     <header className="mr-top">
@@ -126,8 +132,8 @@ export default function VisitRoom({ userId, roomId, onList, onHome, onMine, onAc
         </div>
       </div>
       <div className="mr-sheet">
-        {see.length ? <div className="mr-pair mr-looks">
-          {see.includes('shelf') && <button type="button" onClick={() => setOpen('dolls')}>진열한 인형 보기</button>}
+        {anyDoll || picture ? <div className="mr-pair mr-looks">
+          {anyDoll && <button type="button" onClick={() => setOpen('dolls')}>진열한 인형 보기</button>}
           {picture && <button type="button" onClick={() => setOpen('picture')}>{picture.photo ? '걸어 둔 사진 보기' : '걸어 둔 그림 보기'}</button>}
         </div> : <p>방 안을 눌러 구경해 보세요. <span className="mr-tall">두 손가락으로 크게 볼 수 있어요.</span></p>}
         <button type="button" className="mr-button" onClick={onHome}>내 방으로 돌아가기</button>
@@ -136,13 +142,21 @@ export default function VisitRoom({ userId, roomId, onList, onHome, onMine, onAc
     <div className="mr-notice" role="status">
       {!ready ? slow && <span data-tone="going">{name ? title : '방'}에 들어가는 중이에요.</span> : notice && <span data-tone={notice.tone} key={notice.text}>{notice.text}</span>}
     </div>
-    {open === 'dolls' && dolls && <Window title="진열한 인형" close={() => setOpen(null)} kind="mr-look"
+    {open === 'dolls' && anyDoll && <Window title="진열한 인형" close={() => setOpen(null)} kind="mr-look"
       footer={<button type="button" className="mr-button" onClick={() => setOpen(null)}>방으로 돌아가기</button>}>
-      <ol className="mr-places" aria-label="진열장 여섯 자리">
-        {dolls.map((doll, i) => <li key={i}><span role="img" aria-label={`${placeNames[i]} 자리, ${doll ? doll + '번 인형' : '비어 있음'}`}>
-          {doll && <img src={dollImage(doll)} alt="" draggable={false}/>}</span></li>)}
-      </ol>
+      {dome && <button type="button" className="mr-cased" onClick={() => setOpen('dome')}><CasePicture doll={dome} small/><span><small>유리 진열대</small><DollTitle doll={dome}/></span></button>}
+      {shelved && <ol className="mr-places" aria-label="진열장 여섯 자리">
+        {dolls!.map((doll, i) => <li key={i}>{doll ? <button type="button" aria-label={`${placeNames[i]} 자리, ${dollName(doll)}`} onClick={() => { setNear(doll); setOpen('doll'); }}>
+          <img src={dollImage(doll)} alt="" draggable={false}/></button> : <span role="img" aria-label={`${placeNames[i]} 자리, 비어 있음`}/>}</li>)}
+      </ol>}
     </Window>}
+    {open === 'dome' && dome && <Window title={`${name}의 유리 진열대`} close={() => setOpen(null)} kind="mr-look mr-dome-window"
+      footer={<button type="button" className="mr-button" onClick={() => setOpen(null)}>방으로 돌아가기</button>}>
+      <CasePicture doll={dome}/><DollTitle doll={dome}/></Window>}
+    {open === 'doll' && near && <Window title={`${name}의 인형 진열장`} close={() => setOpen(null)} kind="mr-look mr-dome-window" footer={<div className="mr-pair">
+      <button type="button" className="mr-button lilac" onClick={() => setOpen('dolls')}>다른 인형 보기</button>
+      <button type="button" className="mr-button" onClick={() => setOpen(null)}>방으로 돌아가기</button></div>}>
+      <span className="mr-case" data-grade={gradeOf(near) ?? undefined}><DollPicture id={near} eager/></span><DollTitle doll={near}/></Window>}
     {open === 'picture' && picture && <Window title={picture.photo ? '걸어 둔 사진' : '걸어 둔 그림'} close={() => setOpen(null)} kind="mr-look" footer={<>
       <button type="button" className="mr-button" onClick={() => setOpen(null)}>방으로 돌아가기</button>
       {picture.photo && <button type="button" className="mr-text-button wide" onClick={() => setOpen('report')}>이 사진을 운영자에게 알리기</button>}</>}>

@@ -37,4 +37,5 @@ node scripts/add-dolls.mjs <그림 폴더>
 - `tests/fixtures/doll-list.proposed.json`은 승인된 시안의 **제안안**입니다. 테스트에만 쓰고 배포하지 않습니다.
 - 등장 여부(`active`)가 `false`인 인형은 새 판에 나오지 않지만 진행 중인 판·도감·전시에서는 그대로 보입니다.
 - 새 판의 인형은 자기 무게를 함께 저장합니다. 무게가 없는 예전 판은 `shared/claw-physics.ts`의 `DOLL_WEIGHT`로 끝까지 합니다.
+- 전설(`r4`) 인형만 마이룸의 유리 진열대에 들어갑니다. 등급이 정해지지 않은 동안에는 유리 진열대도 보이지 않습니다. 전시 규칙은 `docs/plan-myroom.md`에 있습니다.
 - 분포 검사 결과: `tests/fixtures/doll-distribution.json` (10만 판 × 30자리, `tests/dolls.test.ts`)

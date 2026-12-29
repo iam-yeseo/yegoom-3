@@ -1,5 +1,5 @@
 import { DOLL_GRADES, type DollGrade } from './balance';
-import list from './doll-list.json';
+import list from './doll-list.json' with { type: 'json' };
 
 // Every doll there is. The machine, the collection and the rooms all read this one list
 // (shared/doll-list.json), and scripts/add-dolls.mjs is what writes new dolls into it.

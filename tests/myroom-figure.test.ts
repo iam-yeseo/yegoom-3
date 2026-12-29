@@ -72,6 +72,6 @@ describe('the cabinet', () => {
   it('lists every piece once', () => {
     expect(new Set(listed).size).toBe(listed.length);
     expect(new Set(listed)).toEqual(new Set(ids.filter(id => id !== 'girl')));
-    expect(listed).toHaveLength(53);
+    expect(listed).toHaveLength(54);
   });
 });

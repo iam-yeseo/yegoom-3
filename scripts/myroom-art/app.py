@@ -5,7 +5,7 @@
 머리 앞을 지나는 팔이 가려지지 않는다. 틀은 소매가 가장 얇은 sailor로 해서 어느 옷에서도 사이가 뜨지 않는다."""
 import sys; J=sys.argv[1:]; sys.argv=[sys.argv[0]]
 from final import *
-import girl as gm, room as rm, furniture as fu, themes as th, people, numpy as np; CAST8=list(people.CAST); import parts
+import girl as gm, room as rm, furniture as fu, themes as th, people, numpy as np; CAST8=list(people.CAST); import parts, dome
 from PIL import Image, ImageFilter
 MADE=lambda n: getattr(th,n,None) or getattr(fu,n)
 P=gm.POSES
@@ -77,6 +77,15 @@ for job in J:
         for q in rm.doll_spots(-90*t):
             P=[art(w.y,w.x,w.z) for w in (R@x+at for x in q)]; x=[p[0] for p in P]; y=[p[1] for p in P]; spots.append([min(x)-art0()[0],min(y)-art0()[1],max(x)-min(x),max(y)-min(y)])
         json.dump(spots,open(O2+f'shelf-spots-{t}.json','w'))
+    elif k=='dome':             # 유리 진열대: 받침(dome-base), 유리(dome-glass), 둘을 합친 것(dome), 인형이 들어가는 네모
+        at=W(*C); base,glass=tree(dome.dome_base(at)),tree(dome.dome_glass(at)); reg=bounds(base+glass,8); layers=[]
+        for n,on,off,spp in (('dome-base-0',base,glass,48),('dome-glass-0',glass,base,64)):
+            for o in base+glass: o.hide_render=o in off
+            f=bounce(); shot(n,reg,SC,art0(),spp); bpy.data.objects.remove(f); layers.append(Image.open(O2+n+'.png').convert('RGBA'))
+        Image.alpha_composite(*layers).save(O2+'dome-0.png'); json.dump(json.load(open(O2+'dome-base-0.json')),open(O2+'dome-0.json','w'))
+        for o in base: o.hide_render=False
+        for o in glass: o.hide_render=True                  # 유리는 그림자를 드리우지 않는다
+        pair('dome-0',base,art0(),body=False); w,h,foot=dome.DOLL; json.dump([-w/2,foot-h,w,h],open(O2+'dome-spot.json','w'))
     elif k=='fw':               # fw:id:turn:u:v:tag   same piece next to a wall, shadow only
         n,t,u,v,tag=a[0],int(a[1]),float(a[2]),float(a[3]),a[4]; g=MADE(n)(W(u,v),-90*t)
         pair(f'{n}-{t}',tree(g),art0(u,v),'walls',ext=(26,70,190,26),body=False,tag='.'+tag)

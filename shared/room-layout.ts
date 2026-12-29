@@ -104,6 +104,8 @@ export const catalogue = {
   mister: { ...prop('분무기', 32, 54), base: 8, turns: 4 },
   ivy: wall('담쟁이 벽걸이', 112, 190),
   leafrug: { name: '잎사귀 러그', kind: 'rug', width: 260, height: 145, base: 74, size: [2.8, 2.1], turns: 4 },
+  /** One legendary doll stands in it. Round, so it looks the same whichever way it is turned. */
+  dome: { name: '유리 진열대', kind: 'furniture', width: 96, height: 173, base: 27, size: [1, 1] },
 } satisfies Record<string, Piece>;
 
 export type Id = keyof typeof catalogue;
@@ -151,6 +153,7 @@ export const initial: Layout = {
   cherrychair: kept(5.8, 4.4), cafetable: kept(5.6, 5.8), showcase: kept(.56, 4.4), cherrytart: kept(5.6, 5.8), tulip: kept(6.9, 6.9), menuboard: kept(5.2, 0, 260),
   navysofa: kept(.71, 5.4), writingdesk: kept(4.4, .63), starmap: kept(3.2, 0, 280), moonlamp: kept(7, 5.6), inkbottle: kept(4.4, .63), moonrug: kept(4.6, 5.4),
   rattanbench: kept(.65, 5.4), plantstand: kept(.61, 4.6), lemontree: kept(7, 6.9), mister: kept(4.4, .63), ivy: kept(6.2, 0, 300), leafrug: kept(4.6, 5.4),
+  dome: kept(6.9, 4.4),
   look: plain, size: SMALLEST,
 };
 

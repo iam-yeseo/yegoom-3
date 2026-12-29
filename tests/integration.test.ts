@@ -4094,7 +4094,7 @@ describe('Worker and D1 integration', () => {
       expect(played.generation).toBe(2); expect(played.board).toHaveLength(30);
       expect(played.board.every(doll => doll.id.startsWith('2-'))).toBe(true);
       expect(await db.prepare("SELECT score, gold, clear_bonus FROM claw_plays WHERE user_id = 'admin'").first()).toEqual({ score: 0, gold: 0, clear_bonus: 0 });
-      expect(await (await request('/api/claw/collection', { cookie })).json()).toEqual({ counts: {}, first: {} });
+      expect(await (await request('/api/claw/collection', { cookie })).json()).toEqual({ counts: {}, first: {}, shown: {} });
       expect(await ledgerRows()).toEqual([]);
       expect(await db.prepare('SELECT COUNT(*) AS n FROM announcements').first('n')).toBe(0);
     });
@@ -4172,7 +4172,7 @@ describe('Worker and D1 integration', () => {
       const empty = await request(path, { cookie, expectedUserId: 'min' });
       expect(empty.status).toBe(200);
       expect(empty.headers.get('Cache-Control')).toBe('no-store');
-      expect(await empty.json()).toEqual({ counts: {}, first: {} });
+      expect(await empty.json()).toEqual({ counts: {}, first: {}, shown: {} });
       expect(await db.prepare('SELECT COUNT(*) AS n FROM claw_accounts').first('n')).toBe(0);
     });
 
@@ -4194,7 +4194,7 @@ describe('Worker and D1 integration', () => {
       ]);
       const response = await request('/api/claw/collection?userId=siwon', { cookie });
       expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ counts: { 1: 2, 2: 1, [DOLL_TYPES]: 2 }, first: { 1: at(0), 2: at(1), [DOLL_TYPES]: at(0) } });
+      expect(await response.json()).toEqual({ counts: { 1: 2, 2: 1, [DOLL_TYPES]: 2 }, first: { 1: at(0), 2: at(1), [DOLL_TYPES]: at(0) }, shown: {} });
     });
 
     it('creates a private 30-doll machine and keeps bootstrap wallet summaries small and config-free', async () => {
@@ -4416,7 +4416,7 @@ describe('Worker and D1 integration', () => {
       for (const prize of played.result!.prizes) counts[prize.type] = (counts[prize.type] ?? 0) + 1;
       const at = await db.prepare('SELECT created_at FROM claw_plays WHERE id = ?').bind(played.result!.playId).first('created_at');
       const first = Object.fromEntries(Object.keys(counts).map(type => [type, at]));
-      expect(await (await request('/api/claw/collection', { cookie })).json()).toEqual({ counts, first });
+      expect(await (await request('/api/claw/collection', { cookie })).json()).toEqual({ counts, first, shown: {} });
       // What was there before is on the receipt, and stays as it was once there are more.
       expect(played.result!.before).toEqual(Object.fromEntries(Object.keys(counts).map(type => [type, 0])));
       expect(await ledgerRows()).toEqual(ledger);

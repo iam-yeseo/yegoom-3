@@ -19,7 +19,7 @@ import type {
   ArcadeFinishInput, ArcadeFinishResponse, ArcadeStartInput, ArcadeState, BingoAction, BingoCreateInput, BingoInput, BingoPollResponse, BingoResponse, ToiletAction, ToiletPollResponse, ToiletPushInput, ToiletResponse,
   SantaFinishInput, SantaFinishResponse, SantaRunInput, SantaState,
   SubwayFinishInput, SubwayFinishResponse, SubwayRunInput, SubwayState,
-  LaunchGiftResponse, LuckPhotoResponse, RoomSaveInput, RoomState, PasswordChangeInput, RankingResponse, TagDrawInput, TagEvolveInput, TagResponse, NotificationsResponse, NotificationSummary,
+  LaunchGiftResponse, LuckPhotoResponse, RoomDomeInput, RoomSaveInput, RoomState, PasswordChangeInput, RankingResponse, TagDrawInput, TagEvolveInput, TagResponse, NotificationsResponse, NotificationSummary,
   AchievementsResponse, AchievementClaimInput, AchievementEventInput } from "../shared/types";
 import type { PhotoReport, ReportedPhoto, VisitAnswer, VisitList } from "../shared/myroom";
 import type { NoticesReadResponse } from "../shared/notices";
@@ -297,6 +297,9 @@ export const api = {
   /** The level the room is widened to, for the price that was shown. */
   expandRoom: (viewerId: string, level: number, gold: number) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
     accountRequest<RoomState>(viewerId, "/myroom/expand", { method: "POST", signal, body: JSON.stringify({ level, gold }) })),
+  /** The glass case, for the price that was shown. The same request is never paid for twice. */
+  buyDome: (viewerId: string, requestId: string, gold: number) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
+    accountRequest<RoomState>(viewerId, "/myroom/dome", { method: "POST", signal, body: JSON.stringify({ requestId, gold } satisfies RoomDomeInput) })),
   snack: (viewerId: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
     accountRequest<SnackResponse>(viewerId, "/snack", { signal })),
   snackOrder: (viewerId: string, roundDate: string, cards: number[], request: number) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>

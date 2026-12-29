@@ -239,7 +239,7 @@ test('an operator tries the machine without a reward, and nothing enters a book'
   const played = await (await page.request.post('/api/claw/play', { headers, data: { requestId: 'browser-graded-admin-1', version: state.version, x: .5, stop: null, forceStrong: true } })).json() as ClawResponse;
   expect(played.result).toMatchObject({ caught: true, points: 0, gold: 0 });
   expect(played.result!.before).toBeUndefined();
-  expect(await (await page.request.get('/api/claw/collection')).json()).toEqual({ counts: {}, first: {} });
+  expect(await (await page.request.get('/api/claw/collection')).json()).toEqual({ counts: {}, first: {}, shown: {} });
   await button(page, /^인형 도감/).click();
   await expect(page.getByText('운영자 테스트로 뽑은 인형은 도감에 남지 않아요.')).toBeVisible();
   await expect(page.locator('.doll-cards .is-unmet')).toHaveCount(15);

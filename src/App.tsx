@@ -127,12 +127,14 @@ const ReportedPhotos = lazyScreen(() => import("./myroom/ReportedPhotos"));
 const Visits = lazyScreen(() => import("./myroom/Visits"));
 const VisitRoom = lazyScreen(() => import("./myroom/VisitRoom"));
 const Invited = lazyScreen(() => import("./myroom/Invited"));
-const ROOM_PATH = "/myroom", DOLLS_PATH = "/play/claw/dolls", REPORTED_PATH = "/admin/photos";
+/** A doll can be brought along to be put on show: /myroom/dolls/15. The room drops that from the address again. */
+const ROOM_PATH = "/myroom", bringPath = (doll: number) => `${ROOM_PATH}/dolls/${doll}`, broughtTo = (path: string) => Number(/^\/myroom\/dolls\/(\d+)$/.exec(path)?.[1]) || undefined;
+const DOLLS_PATH = "/play/claw/dolls", REPORTED_PATH = "/admin/photos";
 
 /** Which file draws a screen. Home, the games tab and the predictions are part of the app itself. */
 const files: [RegExp, { fetch: () => Promise<unknown> }][] = [
   [/^\/achievements$/, Achievements], [/^\/ranking$/, Ranking], [/^\/shop$/, ShopMain], [/^\/profile$/, Profile],
-  [/^\/attendance$/, Attendance], [/^\/notifications/, Notifications], [/^\/chat$/, Chat], [/^\/myroom$/, MyRoom], [/^\/myroom\/visits$/, Visits], [/^\/myroom\/visit\//, VisitRoom], [/^\/admin\/photos$/, ReportedPhotos],
+  [/^\/attendance$/, Attendance], [/^\/notifications/, Notifications], [/^\/chat$/, Chat], [/^\/myroom(\/dolls\/\d+)?$/, MyRoom], [/^\/myroom\/visits$/, Visits], [/^\/myroom\/visit\//, VisitRoom], [/^\/admin\/photos$/, ReportedPhotos],
   [/^\/shop\/lotto$/, Lotto], [/^\/shop\/speetto$/, Speetto], [/^\/shop\/slot$/, Slot], [/^\/shop\/tag/, NicknameTagShop],
   [/^\/stock$/, StockMarket], [/^\/stock\/news$/, StockNews], [/^\/stock\/[A-Z]{4}$/, StockDetail],
   [/^\/(play|shop)\/kuji$/, Kuji], [/^\/play\/snack$/, SnackController], [/^\/play\/catchmind$/, Catchmind], [/^\/play\/catchmind\/gallery$/, CatchmindGallery],
@@ -1149,14 +1151,14 @@ export default function App() {
     }} />;
   else if (path === "/play/catchmind/gallery") content = <CatchmindGallery key={me.id} demo={demo} gold={me.gold} userId={me.id} onBack={() => go("/play/catchmind")} />;
   else if (play === "catchmind") content = <Catchmind user={me} demo={demo} onBack={back} />;
-  else if (path === DOLLS_PATH) content = <DollBook admin={me.role === "admin"} onBack={() => go(pathOf(cameFrom() ?? "/") === ROOM_PATH ? ROOM_PATH : "/play/claw")} onPlay={() => go("/play/claw")} onShow={() => go(ROOM_PATH)} />;
-  else if (play === "claw") content = <Claw user={me} onBook={() => go(DOLLS_PATH)} onShow={() => go(ROOM_PATH)} onBack={() => pathOf(cameFrom() ?? "/") === ROOM_PATH ? go(ROOM_PATH) : back()} />;
+  else if (path === DOLLS_PATH) content = <DollBook admin={me.role === "admin"} onBack={() => go(pathOf(cameFrom() ?? "/") === ROOM_PATH ? ROOM_PATH : "/play/claw")} onPlay={() => go("/play/claw")} onShow={doll => go(bringPath(doll))} />;
+  else if (play === "claw") content = <Claw user={me} onBook={() => go(DOLLS_PATH)} onShow={doll => go(bringPath(doll))} onBack={() => pathOf(cameFrom() ?? "/") === ROOM_PATH ? go(ROOM_PATH) : back()} />;
   // The rooms fill the whole window, wider than the app's column.
   else if (visitedId) content = createPortal(<VisitRoom key={`${me.id}:${visitedId}`} userId={me.id} roomId={visitedId} onList={() => go(VISITS_PATH)} onHome={() => go(ROOM_PATH)}
     onMine={() => window.location.replace(`#${ROOM_PATH}`)} onAccountChanged={() => void refresh()} />, document.body);
   else if (path === VISITS_PATH && !demo) content = createPortal(<Visits key={me.id} userId={me.id} onVisit={roomId => go(visitPath(roomId))} onHome={() => go(ROOM_PATH)}
     onAccountChanged={() => void refresh()} />, document.body);
-  else if (path === ROOM_PATH || path.startsWith(ROOM_PATH + "/")) content = createPortal(<MyRoom key={me.id} gold={me.gold} onSpent={() => void refresh()} onBack={back} market={stockClient.market} onClaw={() => go("/play/claw")} onVisits={demo ? undefined : () => go(VISITS_PATH)}
+  else if (path === ROOM_PATH || path.startsWith(ROOM_PATH + "/")) content = createPortal(<MyRoom key={me.id} gold={me.gold} onSpent={() => void refresh()} onBack={back} market={stockClient.market} onClaw={() => go("/play/claw")} onBook={() => go(DOLLS_PATH)} bring={broughtTo(path)} onVisits={demo ? undefined : () => go(VISITS_PATH)}
     collection={demo ? { kind: "preview", ...previewClaw.collection } : { kind: "account", userId: me.id }} />, document.body);
   else if (play === "bungeo") content = <BungeoGame key={me.id} userId={me.id} nickname={me.displayName} preview={demo} onBack={back} />;
   else if (play === "freethrow") content = <FreeThrow key={me.id} user={me} demo={demo} onBack={back} transact={transactFreeThrow} onRevealed={() => void refresh()}

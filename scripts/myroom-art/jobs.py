@@ -15,6 +15,7 @@ NEW=dict(
     wall='menuboard starmap ivy'.split(),
     floor='herring terrazzo oak ink glazed birch'.split(), walls='cherry tile moonarch starpanel glass sage'.split())
 SETS=(OLD,NEW)
+DOME=('dome-0','dome-base-0','dome-glass-0')                 # 전설 유리 진열대(dome.py). 받침과 유리 사이에 앱이 인형을 놓는다
 RUGS=('rug','butter','daisy','moonrug','leafrug')
 SAME={'pudding':'sofa','frame':'drawing'}                    # 그림자를 빌려 쓰는 것
 SIZES=range(8,13)
@@ -61,6 +62,7 @@ def jobs(new=False):
     L+=[line(w,who) for who,w in {**HEADS,**BODIES}.items()]; over=[f'over:{n}:{t}:{s}' for n,t,s in HOLD+PUD+SEATS]
     L+=[' '.join(over[i::3]) for i in range(3)]+[' '.join(f'over:{n}:{t}:{s}:{w}' for n,t,s in SEATS) for w in LONG]+[' '.join(f's:{n}:{t}:{s}:sit' for n,t,s in SEATS)]
     L+=[' '.join(f'part:{k}:{n}' for k,n in PARTS)]
+    L+=['dome']
     if not new: L+=things(OLD,FW)+[f'f:shelf_empty:{t} d:{t}' for t in (0,1)]      # 빈 진열장은 앞이 보이는 두 방향만. d는 인형 자리를 읽는다
     return L+things(NEW,FW2)
 if __name__=='__main__': print('\n'.join(jobs('new' in sys.argv[1:])))

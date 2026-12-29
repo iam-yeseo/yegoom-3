@@ -611,7 +611,11 @@ export interface ClawState extends ClawSummary {
   board: Board; version: number; generation: number; nextPlayAt: number;
 }
 /** Only dolls that were caught are present, by their id. `first` is when the first of each was. */
-export interface ClawCollection { counts: Record<number, number>; first?: Record<number, string> }
+export interface ClawCollection {
+  counts: Record<number, number>; first?: Record<number, string>;
+  /** How many of each are on show in the room that the account has. */
+  shown?: Record<number, number>;
+}
 /** 마이룸: `level` counts from 1 and is the last one paid for. The next is `levels[level]`.
  * `saved` is the room this account has kept, null before the first time. */
 export interface RoomState {
@@ -620,7 +624,11 @@ export interface RoomState {
   roomId?: string | null;
   /** The photo that an operator has taken down, while nothing else hangs in its place. */
   takenDown?: string | null;
+  /** The glass case: its price (null while it is not on sale) and the purchase it was bought with.
+   * Nobody has to buy it in the trial. A server from before the case sends none. */
+  dome?: { gold: number | null; receipt: string | null };
 }
+export interface RoomDomeInput { requestId: string; gold: number }
 /** `revision` is the one the room was made from (0 for none). `lab` is the kind of room the screen has open. */
 export interface RoomSaveInput { lab: boolean; revision: number; format: number; room: RoomRecord }
 export interface ClawPlayInput { requestId: string; version: number; x: number; stop?: number | null; forceStrong?: boolean }

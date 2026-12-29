@@ -33,7 +33,7 @@ export function createClawPreview(options: { admin?: boolean; getConfig?: () => 
     return { coins, serverNow: now, isAdmin: admin };
   }
   // Each request owns one receipt, even after a retry or a board reset.
-  function collection(): Required<ClawCollection> {
+  function collection(): Required<Omit<ClawCollection, 'shown'>> {
     const counts: Record<number, number> = {}, first: Record<number, string> = {};
     if (!admin) for (const { result, at } of plays.values()) {
       for (const { type } of result.prizes) { counts[type] = (counts[type] ?? 0) + 1; first[type] ??= at; }

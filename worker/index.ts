@@ -31,7 +31,7 @@ import { CHAT_RULES } from '../shared/chat';
 import { ROOM_PHOTO } from '../shared/myroom';
 import { advanceVault, readVaultSummary, VaultError, vaultRoute } from './vault';
 import { advanceQuiz, quizArchive, QuizError, quizRoute, readQuizSummary } from './quiz';
-import { RoomError, roomRoute, saveRoom } from './myroom';
+import { buyDome, dollsOnShow, RoomError, roomRoute, saveRoom } from './myroom';
 import { readReportedPhotos, readRoomPhoto, reportRoomPhoto, settlePhoto, uploadRoomPhoto } from './myroom-photos';
 import { readVisits, visitRoom } from './myroom-visits';
 import { advanceSnack, readSnackSummary, SnackError, snackRoute } from './snack';
@@ -897,7 +897,8 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
   }
   if (url.pathname === '/api/claw/collection') {
     if (request.method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
-    return json(await getClawCollection(env.DB, user));
+    const [collection, shown] = await Promise.all([getClawCollection(env.DB, user), dollsOnShow(env.DB, user)]);
+    return json({ ...collection, shown });
   }
   if (url.pathname === '/api/claw') {
     if (request.method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
@@ -987,6 +988,10 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     const expand = url.pathname === '/api/myroom/expand';
     if (request.method !== (expand ? 'POST' : 'GET')) throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
     return json(await roomRoute(env.DB, user, expand ? await body(request, 1024) : undefined, now));
+  }
+  if (url.pathname === '/api/myroom/dome') {
+    if (request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+    return json(await buyDome(env.DB, user, await body(request, 1024), now));
   }
   if (url.pathname === '/api/myroom/save') {
     if (request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');

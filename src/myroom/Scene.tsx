@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type PointerEvent, type ReactNode } from 'react';
 import { dollImage } from '../../shared/dolls';
-import { boxOf, floorOf, inRoom, isLoaded, shadow, spriteSrc, wallsOf, type Box, type Looks, type ShadowArea } from './art';
+import { boxOf, floorOf, glass, inRoom, isLoaded, shadow, spriteSrc, wallsOf, type Box, type Looks, type ShadowArea } from './art';
 import type { Doll } from './dolls';
 import { floorings, wallpapers } from '../../shared/room-looks';
 import { around, isHere, seated as sitting, seatShade, standing, type Heading, type Layer } from './figure';
@@ -8,7 +8,7 @@ import { headingOf, Person, seatHeading, stepPose, useSharp, useWave } from './P
 import type { Picture } from './picture';
 import { isSeat, places, type SitFrame, type WalkFrame, type WalkAction, type Visit } from './useWalk';
 import { SIDE, board, corners, distance, footprint, ids, move, piece, point, position, rugs, slope, stacking, tile, type Layout, type Point, type Id } from './layout';
-import { dollSpots } from './sprites';
+import { dollSpots, domeSpot } from './sprites';
 
 /** Moved by x and y, where the whole picture is SIDE wide whatever the size of the room. */
 type Camera = { scale: number; x: number; y: number };
@@ -103,6 +103,19 @@ function Dolls({ dolls, at, turn, faded }: { dolls: readonly Doll[]; at: Point; 
   });
 }
 
+/** The foot of the glass case, the doll on it and the glass over both. Each layer that can be
+ * pressed has an element of its own, as the layers of a person have (`opaque`). */
+export function Dome({ doll, sharp = false }: { doll: Doll; sharp?: boolean }) {
+  const [left, top, width, height] = boxOf('dome-0');
+  const layer = ([x, y, w, h]: Box): CSSProperties => ({
+    left: 100 * (x - left) / width + '%', top: 100 * (y - top) / height + '%', width: 100 * w / width + '%', height: 100 * h / height + '%' });
+  return <>
+    <span style={layer(boxOf('dome-base-0'))}><Sprite name="dome-base-0" sharp={sharp} alt=""/></span>
+    {doll && <span className="mr-dome-doll" style={layer(domeSpot)}><img data-dome-doll={doll} src={dollImage(doll)} alt="" draggable={false}/></span>}
+    <span style={layer(boxOf(glass))}><Sprite name={glass} sharp={sharp} alt="" data-glass=""/></span>
+  </>;
+}
+
 function characterAction(greet: () => void, name: string): HTMLAttributes<HTMLDivElement> {
   return {
     role: 'button', 'aria-label': name, tabIndex: 0,
@@ -134,7 +147,8 @@ function painted(img: HTMLImageElement, u: number, v: number) {
       masks.set(img, mask);
     } catch { return true; }
   }
-  return mask.data[4 * (Math.floor(v * FINE) * mask.width + Math.floor(u * mask.width)) + 3]! > 35;
+  // Glass is there although it can be seen through.
+  return mask.data[4 * (Math.floor(v * FINE) * mask.width + Math.floor(u * mask.width)) + 3]! > (img.dataset.glass === undefined ? 35 : 8);
 }
 /** Whether one picture, or one cell of a strip, is painted at a point on the screen. */
 function hits(el: Element, img: HTMLImageElement, p: Point) {
@@ -182,6 +196,8 @@ interface SceneProps {
   looks: Looks;
   /** One for each of the six places in the cabinet. */
   dolls: readonly Doll[];
+  /** The one in the glass case. */
+  dome: Doll;
   picture: Picture | null;
   stopWalk: () => void;
   onWalk: (point: Point, id?: WalkAction) => void;
@@ -209,13 +225,14 @@ interface Grip {
 
 /** She looks at what she came for. */
 export function facing(layout: Layout, id: Visit): Heading {
-  const { turn } = layout[id];
+  const { turn } = layout[id], { girl } = layout;
+  if (id === 'dome') return headingOf({ x: layout.dome.x - girl.x, y: layout.dome.y - girl.y }, 's');
   return id === 'shelf' ? (['nw', 'ne', 'se', 'sw'] as const)[turn]! : turn ? 'nw' : 'ne';
 }
 const actions = new Set<Id>(Object.keys(places) as Id[]);
 const action = (id: Id | null) => id && actions.has(id) ? id as WalkAction : undefined;
 
-export function Scene({ layout, selected, edit, still, held, walk, sit, visit, looks, dolls, picture, stopWalk, onWalk, onGreet, view, onView,
+export function Scene({ layout, selected, edit, still, held, walk, sit, visit, looks, dolls, dome, picture, stopWalk, onWalk, onGreet, view, onView,
   bad, onSelect, onDraft, onCovered, onCommit, onSteps, guest }: SceneProps) {
   /** What pressing it does. A guest sits down nowhere. */
   const usable = (id: Id | null) => guest && !(guest.see as readonly (Id | null)[]).includes(id) ? undefined : action(id);
@@ -438,12 +455,12 @@ export function Scene({ layout, selected, edit, still, held, walk, sit, visit, l
 
   function thing(id: Exclude<Id, 'girl'>): ReactNode {
     const def = piece(id), p = active[id], pos = position(active, id), name = inRoom(id, p.turn, looks);
-    if (still && !isLoaded(spriteSrc(name))) return null;
+    if (still && ![name, ...id === 'dome' ? [glass] : []].every(part => isLoaded(spriteSrc(part)))) return null;
     const use = !edit && !still && usable(id), occupied = sit && sit.seat.id === id;
     const reach = () => onWalk(occupied ? sit.seat.hip : pos, use as WalkAction);
-    return <Sprite key={id} name={name} sharp={sharp} className="mr-piece" alt={def.name} {...state(id)}
-      data-invite={!!use && !occupied && (walk?.target ? walk.target.id === id : hover === id)}
-      {...(use ? {
+    const shared = { ...state(id),
+      'data-invite': !!use && !occupied && (walk?.target ? walk.target.id === id : hover === id),
+      ...(use ? {
         role: 'button', tabIndex: 0,
         'aria-label': occupied ? places[use] + '에서 일어나기' : isSeat(use) ? def.name + '에 앉기' : places[use] + ' 보기',
         // Pointer taps are already handled by the stage with precise hit testing.
@@ -451,7 +468,10 @@ export function Scene({ layout, selected, edit, still, held, walk, sit, visit, l
         onKeyDown: (e: React.KeyboardEvent) => {
           if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); reach(); }
         },
-      } : edit ? editing(id) : {})} style={place(pos, boxOf(name))} data-parent={p.parent}/>;
+      } : edit ? editing(id) : {}), 'data-parent': p.parent };
+    if (id === 'dome') return <div key={id} role="img" aria-label={def.name} className="mr-piece mr-dome" {...shared} data-holds={dome ?? undefined} style={place(pos, boxOf('dome-0'))}>
+      <Dome doll={still ? null : dome} sharp={sharp}/></div>;
+    return <Sprite key={id} name={name} sharp={sharp} className="mr-piece" alt={def.name} {...shared} style={place(pos, boxOf(name))}/>;
   }
 
   /** Directions arrive in the background after the room. Until then she is drawn from the front. */

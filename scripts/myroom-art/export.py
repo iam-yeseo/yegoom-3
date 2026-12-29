@@ -68,7 +68,7 @@ def layer(src,kind):
 # ---------- 이전 것: 저장소의 sprites.ts를 읽어 둔다 ----------
 NOW=open(REPO+'/src/myroom/sprites.ts').read(); block=lambda n: (re.search(rf'^export const {n}\b[^\n]*\{{\n(.*?)^\}}',NOW,re.M|re.S) or [0,''])[1]
 rows=lambda t,pad: dict(re.findall(rf"^ {{{pad}}}'?([\w.-]+)'?: ([\[{{].*[\]}}]),$",t,re.M)); groups=lambda t: {w: rows(b,4) for w,b in re.findall(r"^  '?([\w-]+)'?: \{\n(.*?)^  \},$",t,re.M|re.S)}
-old={'sprites':rows(block('sprites'),2),'seatFronts':rows(block('seatFronts'),2)}; past={k:groups(block(k)) for k in ('people','heads','wears')}; dolls=dict(re.findall(r'^  (\d): (\[.*\]),$',block('dollSpots'),re.M))
+old={'sprites':rows(block('sprites'),2),'seatFronts':rows(block('seatFronts'),2)}; past={k:groups(block(k)) for k in ('people','heads','wears')}; dolls=dict(re.findall(r'^  (\d): (\[.*\]),$',block('dollSpots'),re.M)); spot=(re.search(r'^export const domeSpot: Box = (\[.*\]);$',NOW,re.M) or [0,''])[1]
 have=lambda n: os.path.exists(RAW+n+'.png') and os.path.exists(RAW+n+'.json')
 kept=[]; lost=[]; part_=[]
 def make(name,srcs,f,before):       # 원본이 다 있으면 새로 만들고, 아니면 이전 그림을 그대로 둔다. 돌려주는 것은 sprites.ts의 한 줄
@@ -102,6 +102,8 @@ for S in SETS:
         for p in ('floor','walls'):
             for k in S[p]: add(f'{p}-{k}-{n}',layer,f'{p}-{k}-{n}',k)
 for k,n in PARTS: add(f'part-{k}-{n}',chip,f'part-{k}-{n}',dict(hair=.915,wear=.875,acc=.76)[k])
+for n in DOME: add(n,body,n)
+add('dome-0.shadow',shade,'dome-0.shadow','dome-0.shadow')
 T.append(('girl.shadow',['girl-stand-s.shadow'],lambda: shade('girl-stand-s.shadow','girl.shadow')))
 for n,t,s_ in HOLD+SEATS: k=f'girl-{n}{t}{s_}'; T.append((k+'.shadow',[k+'-sit.shadow'],lambda k=k: shade(k+'-sit.shadow',k+'.shadow',cap=80,gain=1,blur=2.2)))
 out={'sprites':keep(old['sprites'],T)}
@@ -117,6 +119,7 @@ fronts=[f'{n}-{t}.over{s_}' for n,t,s_ in HOLD+PUD+SEATS]+[f'{n}-{t}.over{s_}-{w
 out['seatFronts']=keep(old['seatFronts'],[(k,[k],lambda k=k: front(k)) for k in fronts])
 for t in '01':                      # 진열장 인형 여섯 자리의 네모
     if os.path.exists(RAW+f'shelf-spots-{t}.json'): dolls[t]='['+', '.join('['+', '.join(f'{x:.1f}' for x in b)+']' for b in json.load(open(RAW+f'shelf-spots-{t}.json')))+']'
+if os.path.exists(RAW+'dome-spot.json'): spot=box([round(x,1) for x in json.load(open(RAW+'dome-spot.json'))])
 # ---------- sprites.ts ----------
 q=lambda k: k if re.fullmatch(r'\w+',k) else f"'{k}'"
 def table(name,g,kind,note): return '' if not g else f'\n/** {note} */\nexport const {name} = {{\n'+''.join(f"  {q(w)}: {{\n"+''.join(f"    '{k}': {v},\n" for k,v in r.items())+'  },\n' for w,r in g.items())+f'}} satisfies Record<string, Record<string, {kind}>>;\n'
@@ -128,6 +131,7 @@ ts+=table('heads',out['heads'],SHEET,'머리 층(머리 모양-액세서리). �
 ts+=table('wears',out['wears'],SHEET,'몸 층(옷). 눈을 감는 자세는 없으므로 그때도 stand를 쓴다.')
 if out['seatFronts']: ts+='\n/** 의자-방향.over자리: 몸과 머리 사이에 얹는 의자 조각과, 의자 가운데에서 잰 앉는 점. 너비가 0이면 얹을 것이 없다. -cat은 긴 머리 위에 한 번 더 얹는다. */\nexport const seatFronts = {\n'+''.join(f"  '{k}': {v},\n" for k,v in out['seatFronts'].items())+'} satisfies Record<string, { box: Box; hip: readonly [x: number, y: number] }>;\n'
 ts+='\n/** 진열장 인형 여섯 자리(위 칸 셋, 아래 칸 셋). 진열장이 0도와 90도일 때. */\nexport const dollSpots: Record<0 | 1, readonly Box[]> = {\n'+''.join(f'  {t}: {v},\n' for t,v in dolls.items())+'};\n'
+if spot: ts+=f'/** 유리 진열대 안에서 인형이 들어가는 네모. 인형은 아래쪽 가운데에 선다. */\nexport const domeSpot: Box = {spot};\n'
 print(len(sizes),'files 1x',sum(v for k,v in sizes.items() if '@2x' not in k)//1024,'KB  2x',sum(v for k,v in sizes.items() if '@2x' in k)//1024,'KB')
 for k,v in sorted(sizes.items(),key=lambda t:-t[1])[:14]: print(k,v//1024)
 print('새로 만든 그림',len(meta),' 그대로 둔 그림',len(kept),' 없는 그림',len(lost))

@@ -89,7 +89,7 @@ function Detail({ doll, collection, admin, onClose, onPlay, onShow }: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null), heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { const close = openSheet(dialog.current!); heading.current?.focus({ preventScroll: true }); return close; }, []);
-  const count = collection.counts[doll.id] ?? 0, first = collection.first?.[doll.id];
+  const count = collection.counts[doll.id] ?? 0, first = collection.first?.[doll.id], shown = collection.shown && Math.min(count, collection.shown[doll.id] ?? 0);
   return <dialog ref={dialog} className="doll-detail" aria-labelledby="doll-detail-title" data-grade={doll.grade ?? undefined}
     onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="doll-detail-window">
@@ -102,6 +102,8 @@ function Detail({ doll, collection, admin, onClose, onPlay, onShow }: {
           <dl>
             <div><dt>처음 만난 날</dt><dd>{first ? formatDate(first) : "기록 없음"}</dd></div>
             <div><dt>지금까지 뽑은 수</dt><dd>{count.toLocaleString("ko-KR")}개</dd></div>
+            {shown !== undefined && <><div><dt>전시 중</dt><dd>{shown.toLocaleString("ko-KR")}개</dd></div>
+              <div><dt>더 전시할 수 있어요</dt><dd>{(count - shown).toLocaleString("ko-KR")}개</dd></div></>}
           </dl>
           {!first && <p>날짜를 남기기 전에 만난 인형이에요.</p>}
           <button type="button" className="primary-button" onClick={() => onShow(doll.id)}>마이룸에 전시하기</button>

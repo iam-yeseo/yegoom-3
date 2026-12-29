@@ -362,13 +362,19 @@ export function lottoRank(matches: number): number | null {
   return lottoPrize(matches) ? LOTTO_RULES.pickCount - matches + 1 : null;
 }
 /** Lab sizes are local previews. Only a released room can buy a priced level. */
-export const ROOM_RULES: { lab: boolean; levels: readonly RoomLevel[] } = {
+export const ROOM_RULES: RoomRules = {
   lab: true,
   levels: [
     { tiles: 8, gold: 0 }, { tiles: 9, gold: null }, { tiles: 10, gold: null }, { tiles: 11, gold: null }, { tiles: 12, gold: null },
   ],
+  dome: null,
 };
 export interface RoomLevel { tiles: number; gold: number | null }
+export interface RoomRules {
+  lab: boolean; levels: readonly RoomLevel[];
+  /** What the glass case for a legendary doll costs once the game is released. null: not decided, and not on sale. */
+  dome: number | null;
+}
 export const SCORE_TABLES = {
   wake: [
     { maxDifference: 0, points: 30 }, { maxDifference: 60, points: 25 },

@@ -128,7 +128,7 @@ describe('visiting 마이룸', () => {
     expect(seen.dolls).toEqual([1, 1, 5, null, null, null]);
     expect(seen.picture).toEqual({ kind: 'drawing', answer: '우산', image: '/api/catchmind/rounds/umbrella/image' });
     expect(seen.layout).not.toHaveProperty('sofa');
-    expect(Object.keys(seen).sort()).toEqual(['dolls', 'layout', 'name', 'picture', 'roomId']);
+    expect(Object.keys(seen).sort()).toEqual(['dolls', 'dome', 'layout', 'name', 'picture', 'roomId']);
     // The room they make of it is the one its owner sees, and what is not in it is not where rooms begin.
     const made = readOutside(seen.layout);
     for (const id of ids) expect(made[id].stored ?? false, id).toBe(storePiece(initial, 'sofa')[id].stored ?? false);

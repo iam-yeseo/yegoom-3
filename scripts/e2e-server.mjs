@@ -11,6 +11,10 @@ const env = { ...process.env, CI: 'true' };
 // These options belong only to this test harness, never the production Worker.
 const port = Number(process.env.E2E_PORT ?? 8788);
 const timestamp = Date.parse(process.env.E2E_NOW ?? '2026-10-30T00:00:00Z');
+// Everything normally happens at one instant. With E2E_FLOW=1 the clock starts there and goes on, for looking at the
+// app by hand or on a phone: a second play has to wait for the claw, as it does for a player.
+const shift = process.env.E2E_FLOW === '1' ? Date.now() - timestamp : null;
+const clock = shift === null ? String(timestamp) : `(Date.now() - ${shift})`;
 if (!Number.isInteger(port) || port < 1024 || port > 55000 || !Number.isFinite(timestamp)) throw new Error('Invalid E2E_PORT or E2E_NOW fixture');
 mkdirSync('.test-build', { recursive: true });
 // Every run gets a fresh local database. Keep the append-only ledger triggers
@@ -56,16 +60,19 @@ const artifact = await build({
     bundle.onLoad({ filter: /[\\/]shared[\\/]balance\.ts$/ }, ({ path }) => {
       const source = readFileSync(path, 'utf8'), trial = /(ROOM_RULES[^=]*= \{\s*lab: )true/;
       if (!trial.test(source)) throw new Error('ROOM_RULES.lab was not found');
-      return { contents: source.replace(trial, '$1false'), loader: 'ts' };
+      // Nobody has decided what the glass case costs. A test that buys it brings a price of its own.
+      const price = Number(process.env.E2E_DOME_PRICE) || null, open = /(\n  dome: )null/;
+      if (price && !open.test(source)) throw new Error('ROOM_RULES.dome was not found');
+      return { contents: source.replace(trial, '$1false').replace(open, `$1${price}`), loader: 'ts' };
     });
   } }] : [])],
-  banner: { js: `class TestDate extends Date { constructor(...args) { super(...(args.length ? args : [${timestamp}])); } static now() { return ${timestamp}; } }` },
+  banner: { js: `class TestDate extends Date { constructor(...args) { super(...(args.length ? args : [${clock}])); } static now() { return ${clock}; } }` },
 });
 // The Worker checks achievements after it has answered (context.waitUntil).
 // Browser tests read state right after a response, so this test artifact waits
 // for that deferred work first (the same wrapper as tests/settle-deferred.ts).
 const exported = /export\s*\{\s*(\w+)\s+as\s+default\s*\};?\s*$/;
-const compiled = artifact.outputFiles[0].text.replaceAll("unixepoch('now') * 1000", String(timestamp));
+const compiled = artifact.outputFiles[0].text.replaceAll("unixepoch('now') * 1000", shift === null ? String(timestamp) : `(unixepoch('now') * 1000 - ${shift})`);
 const entry = compiled.match(exported)?.[1];
 if (!entry) throw new Error('Worker default export was not found');
 writeFileSync(`${state}/worker.js`, `${compiled.replace(exported, '')}
@@ -80,7 +87,7 @@ const settled_default = { ...${entry}, async fetch(request, env, context) {
 // when the trigger returns.
 async scheduled(event, env, context) {
   const pending = [];
-  ${entry}.scheduled({ cron: event.cron, scheduledTime: ${timestamp}, noRetry() {} }, env, { waitUntil: promise => { pending.push(promise); }, passThroughOnException() {} });
+  ${entry}.scheduled({ cron: event.cron, scheduledTime: ${clock}, noRetry() {} }, env, { waitUntil: promise => { pending.push(promise); }, passThroughOnException() {} });
   await Promise.all(pending);
 } };
 export { settled_default as default };`);
@@ -231,12 +238,16 @@ if (process.env.E2E_PROFILE === 'attendance-catchmind') {
   }
   statements.push(`UPDATE catchmind_turn SET drawer_id = 'e2e-min', round_id = 'fixture-gallery-13' WHERE id = 1;`);
 }
-if (process.env.E2E_PROFILE === 'myroom') {
+if (['myroom', 'doll-rooms'].includes(process.env.E2E_PROFILE)) {
   // What can be on show in a room: everyone has three of doll 1 and four of doll 5, min and siwon have each
   // finished two drawings, and siwon has left a third one. sleeper no longer plays.
+  // With the grades of the proposal (doll-rooms) min has eight kinds and one legendary doll, siwon two of that one and
+  // yeseo none. min can pay for a glass case, siwon cannot.
+  const graded = process.env.E2E_PROFILE === 'doll-rooms' && { min: [1, 1, 1, 2, 3, 3, 5, 7, 8, 8, 12, 15], siwon: [1, 1, 5, 14, 15, 15], yeseo: [1, 5] };
+  if (graded) statements.push(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at) VALUES ('fixture-room-spent', 'e2e-siwon', 'gold', -10000, '브라우저 테스트 지출', 'fixture:room:siwon', '2026-10-24T00:00:00.000Z');`);
   for (const [username, name] of [['min', '민트'], ['siwon', '달빛'], ['yeseo', '구름']]) {
     statements.push(`UPDATE users SET display_name = '${name}' WHERE username = '${username}';`);
-    const prizes = [1, 1, 1, 5, 5, 5, 5].map(type => ({ type }));
+    const prizes = (graded ? graded[username] : [1, 1, 1, 5, 5, 5, 5]).map(type => ({ type }));
     statements.push(`INSERT INTO claw_plays (id, user_id, request_id, generation, version, claw_x, caught, score, gold, clear_bonus, result_json, created_at)
       VALUES ('fixture-dolls-${username}', 'e2e-${username}', 'fixture-dolls', 1, -1, 0, ${prizes.length}, 7, 70, 0, '${JSON.stringify({ prizes })}', '2026-10-20T00:00:00.000Z');`);
   }

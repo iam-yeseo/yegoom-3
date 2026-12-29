@@ -22,6 +22,7 @@ const drawn: Record<Exclude<Id, 'girl'>, 1 | 2 | 4> = {
   cherrychair: 4, cafetable: 1, showcase: 4, cherrytart: 4, tulip: 4, menuboard: 2,
   navysofa: 4, writingdesk: 4, starmap: 2, moonlamp: 2, inkbottle: 4, moonrug: 4,
   rattanbench: 4, plantstand: 4, lemontree: 4, mister: 4, ivy: 2, leafrug: 4,
+  dome: 1,
 };
 /** The picture frame has an empty copy that the player's own drawing is laid into. */
 export interface Looks { framed?: boolean }
@@ -38,9 +39,11 @@ export const looksTheSame = (before: Layout, after: Layout, id: Exclude<Id, 'gir
     && distance(position(before, id), position(after, id)) < .01 && ids.every(key => key === id || before[key] === after[key]);
 };
 /** In the room the cabinet is drawn empty wherever its front can be seen, and the player's
- * own dolls are put into it (`Dolls` in Scene.tsx). */
+ * own dolls are put into it (`Dolls` in Scene.tsx). Of the glass case it is only the foot: the
+ * doll stands on that, and `glass` goes over both. */
 export const inRoom = (id: Exclude<Id, 'girl'>, turn: number, looks: Looks): SpriteName =>
-  id === 'shelf' && turn < 2 ? `shelf-empty-${turn}` as SpriteName : art(id, turn, looks);
+  id === 'shelf' && turn < 2 ? `shelf-empty-${turn}` as SpriteName : id === 'dome' ? 'dome-base-0' : art(id, turn, looks);
+export const glass = 'dome-glass-0' satisfies SpriteName;
 
 // Furniture standing against a wall also casts its shadow up that wall. Each
 // entry is one render: which way the piece faces, how far it stands from the
@@ -114,4 +117,4 @@ export async function loadQuietly(names: Iterable<string>, live: () => boolean) 
   await Promise.all([next(), next(), next()]);
 }
 export const everyTurn = (id: Exclude<Id, 'girl'>) =>
-  Array.from({ length: drawn[id] }, (_, turn) => [inRoom(id, turn, {}), `${cast(id)}-${turn}.shadow`]).flat();
+  [...Array.from({ length: drawn[id] }, (_, turn) => [inRoom(id, turn, {}), `${cast(id)}-${turn}.shadow`]).flat(), ...id === 'dome' ? [glass] : []];

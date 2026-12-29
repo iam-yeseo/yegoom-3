@@ -1,4 +1,4 @@
-import { footprint, point, tile, type Layout, type Point } from './layout';
+import { distance, footprint, point, tile, type Layout, type Point } from './layout';
 import { walkPath } from './navigation';
 
 /** Walk to the front of the display cabinet. An empty path means it's in reach. */
@@ -28,4 +28,24 @@ export function planShelf(layout: Layout, start: Point): Point[] | null {
     if (path && inReach(path.at(-1) ?? start)) return path;
   }
   return null;
+}
+
+/** To the glass case, which can be seen from every side: to the one that is nearest on foot. */
+export function planDome(layout: Layout, start: Point): Point[] | null {
+  const { dome } = layout;
+  if (dome.stored || layout.girl.stored) return null;
+  const center = tile(dome), half = footprint('dome', 0).u / 2, radius = footprint('girl', 0).u / 2;
+  function inReach(p: Point) {
+    const t = tile(p), u = Math.abs(t.u - center.u), v = Math.abs(t.v - center.v);
+    const gap = Math.max(u, v) - half - radius;
+    return gap >= -.02001 && gap <= .12 && Math.min(u, v) <= half;
+  }
+  if (inReach(start)) return walkPath(layout, start, start);
+  const length = (path: Point[]) => path.reduce((sum, p, i) => sum + distance(p, path[i - 1] ?? start), 0);
+  let best: Point[] | null = null;
+  for (const [du, dv] of [[1, 0], [0, 1], [-1, 0], [0, -1]] as const) {
+    const path = walkPath(layout, start, point(center.u + du * half, center.v + dv * half));
+    if (path && inReach(path.at(-1) ?? start) && (!best || length(path) < length(best))) best = path;
+  }
+  return best;
 }
