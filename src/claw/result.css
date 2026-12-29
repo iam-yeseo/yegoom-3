@@ -1,0 +1,125 @@
+/* 뽑기 결과 (시안 D03). */
+.claw-result { position: relative; width: min(400px, calc(100% - 32px)); max-width: none; max-height: calc(100dvh - 32px); margin: auto; padding: 24px 20px 20px; overflow: auto; border: 0; border-radius: var(--radius-dialog); background: #fff9ee; color: var(--text); box-shadow: var(--card-shadow); text-align: center; word-break: keep-all; }
+.claw-result::backdrop { background: rgba(58,51,64,.28); }
+.claw-result h2, .claw-legend h2 { margin: 0; outline: 0; font-size: 20px; font-weight: 800; line-height: 28px; letter-spacing: -.4px; }
+.claw-result-close { position: absolute; z-index: 1; top: 4px; right: 4px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: none; color: var(--text); }
+.claw-result-eyebrow { display: block; margin-bottom: 8px; color: #b5432f; font-size: 12px; font-weight: 800; line-height: 18px; }
+.claw-result-text { margin: 8px 0 0; color: var(--muted); font-size: 13px; line-height: 21px; }
+.claw-result-art { position: relative; display: grid; place-items: center; width: 200px; height: 156px; margin: 0 auto 12px; }
+.claw-result-art::before { content: ""; position: absolute; inset: 3px 25px; border-radius: 50%; background: var(--grade-tint, #fff4cc); }
+.claw-result-art[data-grade="3"]::before { border: 3px solid var(--grade); }
+.claw-result-art > span:first-child { position: relative; }
+.claw-result-art .doll-picture { width: 140px; height: 140px; }
+.claw-result-art > .doll-new { position: absolute; top: 3px; right: 0; }
+.claw-burst { position: absolute; inset: 0; color: var(--grade); pointer-events: none; }
+.claw-burst i { position: absolute; top: calc(50% + var(--y)); left: calc(50% + var(--x)); display: block; margin: -6px 0 0 -6px; }
+.claw-result-confetti { position: absolute; inset: 0; pointer-events: none; }
+.claw-result-confetti i { position: absolute; top: 50%; left: 50%; width: 7px; height: 5px; border-radius: 2px; background: #f47c66; }
+.claw-result-confetti i:nth-child(4n+1) { background: #ffd866; }
+.claw-result-confetti i:nth-child(4n+2) { background: #8fd9c0; }
+.claw-result-confetti i:nth-child(4n+3) { background: #b9a3f0; }
+.claw-result-count { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; margin: 8px 0 0; color: var(--muted); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.claw-result-rewards { display: flex; margin: 16px 0 0; padding: 9px 14px; border-radius: 16px; background: #fff; font-variant-numeric: tabular-nums; }
+.claw-result-rewards > div { display: flex; flex: 1; align-items: center; justify-content: center; gap: 6px; }
+.claw-result-rewards dt { color: var(--muted); font-size: 13px; line-height: 24px; }
+.claw-result-rewards dd { margin: 0; font-size: 16px; font-weight: 800; line-height: 24px; }
+.claw-clear-bonus { margin: 10px 0 0; color: var(--muted); font-size: 13px; line-height: 20px; }
+.claw-admin-no-reward { margin: 16px 0 0; padding: 10px 12px; border-radius: 16px; background: #eee8fc; color: #6a4fb8; font-size: 14px; font-weight: 800; line-height: 22px; }
+.claw-result-actions { display: flex; gap: 10px; margin-top: 16px; }
+.claw-result-actions > button { flex: 1; min-width: 0; min-height: 52px; }
+.claw-result-actions > .secondary-button { font-size: 14px; }
+
+.claw-won { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; text-align: left; }
+.claw-won li { display: flex; align-items: center; gap: 10px; min-height: 86px; padding: 8px; border: 2px solid var(--grade, #e4dcd2); border-radius: 18px; background: #fff; }
+.claw-won-art { position: relative; display: grid; flex: none; place-items: center; width: 66px; height: 66px; border-radius: 14px; background: var(--grade-tint, #fff4cc); }
+.claw-won-art > .doll-picture { width: 60px; height: 60px; }
+/* On a card the stars only fly by. */
+.claw-won-art > .claw-burst i { opacity: 0; }
+.claw-won li > div { flex: 1; min-width: 0; }
+.claw-won strong { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 15px; font-weight: 800; line-height: 22px; }
+.claw-won p { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 20px; font-variant-numeric: tabular-nums; }
+
+/* 전설: 화면 전체를 쓴다. */
+.claw-legend { display: none; flex-direction: column; width: min(100%, var(--app-width)); max-width: none; height: 100dvh; max-height: none; margin: auto; padding: 0; overflow: hidden; border: 0; background: linear-gradient(180deg, #fff6d9 0, #ffe5a8 55%, #fff9ee 100%); color: var(--text); text-align: center; word-break: keep-all; }
+.claw-legend[open] { display: flex; }
+.claw-legend::backdrop { background: transparent; }
+.claw-legend-stage { position: relative; display: flex; flex: 1; flex-direction: column; align-items: center; min-height: 0; padding: env(safe-area-inset-top) 0 8px; }
+.claw-legend-rays { position: absolute; z-index: 0; top: 57%; left: 50%; width: 220vmax; height: 220vmax; margin: -110vmax; background: repeating-conic-gradient(from 5deg, rgba(255,255,255,.45) 0 11.25deg, transparent 0 22.5deg); }
+.claw-legend-halo { position: absolute; top: 57%; left: 50%; width: 330px; height: 330px; margin: -165px; border-radius: 50%; background: radial-gradient(circle, #fff 0, rgba(255,250,224,.75) 42%, rgba(255,242,191,0) 70%); }
+.claw-legend-sky { position: absolute; inset: 0; max-width: 480px; margin: auto; color: var(--grade); }
+.claw-legend-sky i { position: absolute; display: block; translate: -50% -50%; }
+.claw-legend-stars { position: relative; margin-top: min(12%, 48px); }
+.claw-legend-stars .grade-stars { gap: 10px; }
+.claw-legend-badges { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 24px; margin: 12px 0 0; }
+.claw-legend-panel > .claw-legend-badges, .claw-legend-stage .grade-chip .grade-stars { display: none; }
+.claw-legend-doll { position: relative; flex: 1 1 0; width: 230px; min-height: 0; max-height: 230px; margin: auto; }
+.claw-legend-skip { position: absolute; top: calc(8px + env(safe-area-inset-top)); right: 8px; display: grid; place-items: center; width: 99px; height: 60px; padding: 0; background: none; color: var(--text); }
+.claw-legend-skip > span { display: grid; place-items: center; width: 83px; height: 44px; border-radius: 22px; background: #fff; font-size: 13px; font-weight: 800; }
+.claw-legend-panel { position: relative; flex: none; max-height: 68%; padding: 18px 20px max(24px, env(safe-area-inset-bottom)); overflow-y: auto; border-radius: 26px 26px 0 0; background: #fff9ee; box-shadow: 0 -6px 24px rgba(120, 90, 60, .08); }
+.claw-legend-panel .claw-result-count { margin-top: 6px; }
+.claw-legend-panel .claw-result-rewards, .claw-legend-panel .claw-admin-no-reward { margin-top: 10px; }
+.claw-legend-actions { display: grid; gap: 10px; margin-top: 10px; }
+.claw-legend-actions button { min-height: 52px; }
+.claw-legend-actions > div { display: flex; gap: 10px; }
+.claw-legend-actions .secondary-button { flex: 1; min-width: 0; font-size: 14px; }
+/* On a wide screen it covers the app's column. */
+@media (min-width: 600px) {
+  .claw-legend { height: calc(100dvh - 2 * var(--column-gap)); border-radius: 28px; box-shadow: 0 8px 32px rgba(120, 90, 60, .1); }
+}
+@media (max-width: 359px), (max-height: 520px) {
+  .claw-result { padding: 18px 16px 14px; border-radius: 24px; background: #fff; }
+  .claw-result h2 { font-size: 18px; line-height: 26px; }
+  .claw-result[data-kind="one"] h2 { padding-right: 40px; text-align: left; }
+  .claw-result-close { top: 9px; }
+  .claw-result-art { width: auto; height: 136px; margin: 14px 0 8px; border-radius: 16px; background: var(--grade-tint, #fff4cc); overflow: hidden; }
+  .claw-result-art::before { content: none; }
+  .claw-result-art .doll-picture { width: 116px; height: 116px; }
+  .claw-result-art .claw-burst { scale: .82; }
+  .claw-result-doll strong { display: block; margin-top: 4px; font-size: 18px; font-weight: 800; line-height: 26px; }
+  .claw-result-doll p { margin: 0; color: var(--muted); font-size: 13px; line-height: 22px; }
+  .claw-result-rewards { justify-content: space-between; margin-top: 8px; padding: 5px 14px; background: #fff9ee; }
+  .claw-result-rewards > div { flex: none; gap: 4px; }
+  .claw-result-rewards dt, .claw-result-rewards dd { color: var(--text); font-size: 13px; font-weight: 800; }
+  .claw-result-actions { gap: 8px; margin-top: 8px; }
+  .claw-result-actions > button, .claw-legend-actions button { min-height: 48px; }
+  .claw-won li { min-height: 0; }
+  .claw-legend-stars { margin-top: 28px; }
+  .claw-legend-badges { margin-top: 8px; }
+  .claw-legend-stage .grade-chip .grade-stars { display: flex; }
+  .claw-result[data-kind="miss"] .claw-result-actions { margin-top: 14px; }
+  .claw-legend-panel { padding: 16px 16px max(16px, env(safe-area-inset-bottom)); }
+  .claw-legend-panel .claw-result-rewards { background: #fff; }
+  .claw-legend-actions { gap: 8px; margin-top: 10px; }
+  .claw-legend-actions > div { gap: 8px; }
+  .claw-legend-stars .grade-star { width: 22px; height: 22px; }
+}
+/* 눕힌 휴대폰: 그림은 왼쪽, 글과 단추는 오른쪽. */
+@media (min-width: 560px) and (max-height: 520px) {
+  .claw-result[data-kind="one"] { display: none; grid-template-columns: 250px minmax(0, 1fr); column-gap: 18px; align-content: center; width: min(620px, calc(100% - 32px)); padding: 12px 16px; text-align: left; }
+  .claw-result[data-kind="one"][open] { display: grid; }
+  .claw-result[data-kind="one"] > * { grid-column: 2; }
+  .claw-result[data-kind="one"] > .claw-result-art { grid-row: 1 / span 8; grid-column: 1; align-self: center; height: 250px; margin: 0; }
+  .claw-result[data-kind="one"] > h2 { min-height: 44px; line-height: 44px; }
+  .claw-result[data-kind="one"] .claw-result-art .doll-picture { width: 236px; height: 236px; }
+  .claw-result-doll { margin-top: 2px; }
+  .claw-legend { flex-direction: row; align-items: center; width: 100%; height: 100dvh; border-radius: 0; }
+  .claw-legend-stage { align-self: stretch; padding: 0; }
+  .claw-legend-stage > .claw-legend-stars, .claw-legend-stage > .claw-legend-badges { display: none; }
+  .claw-legend-rays, .claw-legend-halo { top: 50%; }
+  .claw-legend-panel { width: min(400px, 52%); max-height: calc(100% - 24px); margin-right: max(24px, env(safe-area-inset-right)); padding: 24px; border-radius: 24px; text-align: left; }
+  .claw-legend-panel > .claw-legend-badges { display: flex; justify-content: flex-start; margin: 0 0 8px; }
+  .claw-legend-panel .claw-result-count { justify-content: flex-start; }
+  /* Several at once: two cards side by side, and beside a legendary doll everything a little closer. */
+  .claw-result:has(.claw-won) { width: min(620px, calc(100% - 32px)); }
+  .claw-result .claw-won { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .claw-legend-panel:has(.claw-won) { padding: 14px 18px; }
+  .claw-legend-panel > .claw-won { margin-top: 8px; }
+  .claw-legend-panel .claw-won li { padding: 6px; }
+  .claw-legend-panel .claw-won-art { width: 52px; height: 52px; }
+  .claw-legend-panel .claw-won-art > .doll-picture { width: 48px; height: 48px; }
+  .claw-legend-panel > .claw-won ~ .claw-result-rewards, .claw-legend-panel > .claw-won ~ .claw-clear-bonus { margin-top: 6px; }
+  .claw-legend-panel > .claw-won ~ .claw-legend-actions { display: flex; }
+  .claw-won ~ .claw-legend-actions > * { flex: 2; }
+  .claw-won ~ .claw-legend-actions > .primary-button { flex: 1; padding-inline: 4px; font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .claw-result-confetti { display: none; } }

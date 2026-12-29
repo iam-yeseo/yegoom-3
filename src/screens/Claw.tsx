@@ -1,15 +1,17 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { CLAW_RULES } from "../../shared/balance";
-import { DOLL_COUNT, DOLL_TYPES, MACHINE } from "../../shared/claw-physics";
-import type { ClawResult, User } from "../../shared/types";
+import { CLAW_RULES, DOLL_GRADES } from "../../shared/balance";
+import { DOLLS, GRADED, GRADES } from "../../shared/dolls";
+import type { User } from "../../shared/types";
 import { useClaw } from "../claw-state";
 import { BottomBar } from "../components/BottomBar";
 import { InfoRow } from "../components/Page";
 import { SettingRow } from "../components/SettingSheet";
-import { Avatar, Chevron, Toolbar } from "../components/UI";
-import { anim, openSheet, reduced, toast } from "../motion";
+import { Chevron, Toolbar } from "../components/UI";
+import { toast } from "../motion";
 import { ClawController, initialView } from "../claw/controller";
-import { dollSrc } from "../claw/render";
+import { COMPACT, Stars, useMedia } from "../claw/Grade";
+import { ResultDialog } from "../claw/ResultDialog";
+import { GradedRules, PlainRules } from "../claw/Rules";
 import { CLAW_MUSIC, CLAW_SOUND } from "../claw/sound";
 import { useGameMusic } from "../audio/game-music";
 import "../claw/claw.css";
@@ -42,63 +44,13 @@ const PrimaryButton = memo(function PrimaryButton({ mode, label, disabled, pendi
     aria-label={label} disabled={disabled} onClick={onActivate} data-notouchfx data-nopress><span ref={text}>{words(rest(now()))}</span></button>;
 });
 
-function resultCopy(result: ClawResult, admin: boolean, demo: boolean) {
-  const won = result.prizes;
-  const cleared = result.cleared ?? Boolean(result.clearBonus);
-  const dropped = result.reason === "lift-drop" || result.reason === "travel-drop";
-  const close = result.reason === "travel-drop" && result.released && result.released.x < .35;
-  // Nothing lies under the claw left of the divider: no doll there could have been missed.
-  const chute = !won.length && !dropped && result.x * MACHINE.width < MACHINE.leftWall;
-  return {
-    eyebrow: cleared ? "ALL CLEAR!" : won.length > 1 ? "DOUBLE CATCH!" : won.length ? "GOOD CATCH!" : close ? "SO CLOSE!" : "ONE MORE TRY!",
-    title: cleared ? `${DOLL_COUNT}개 모두 뽑았어요!` : won.length > 1 ? `한 번에 ${won.length}개!` : won.length ? "인형 뽑기 성공!"
-      : result.reason === "lift-drop" ? "들어 올리다 미끄러졌어요" : result.reason === "travel-drop" ? (close ? "아깝다, 배출구 바로 앞!" : "옮기다가 떨어졌어요") : chute ? "여기는 배출구 위예요!" : "조금만 더 가까이!",
-    description: admin ? cleared ? "모든 인형을 뽑았어요! 새 기계를 준비했어요. 운영자 테스트는 보상 없이 진행해요."
-      : "운영자 테스트는 점수·골드 보상이 없고 랭킹과 내역에도 반영되지 않아요."
-      : demo && won.length ? "마이룸 인형 전시대에서 뽑은 인형을 확인해 보세요."
-      : cleared ? `마지막 인형에 클리어 보너스 ${CLAW_RULES.clearScore}점과 ${CLAW_RULES.clearGold}G까지! 새 친구들을 채워둘게요.`
-      : won.length > 1 ? "옮기던 인형과 걸쳐 있던 인형이 함께 굴러 들어갔어요. 모두 점수로 기록했어요."
-      : won.length ? "귀여운 친구를 무사히 데려왔어요. 랭킹에도 점수를 기록했어요."
-      : dropped ? "떨어진 인형은 그 자리에 그대로 남아요. 배출구 쪽으로 옮겨 놓았다면 다음 판에 노려 보세요!"
-      : chute ? "집게가 빈 배출구로 내려갔어요. 오른쪽 화살표로 인형 위까지 옮긴 다음 내려 보세요."
-      : result.stop !== null ? "집게를 너무 일찍 멈췄을지도 몰라요. 인형의 가운데를 깊숙이 감싸야 해요."
-      : "집게가 인형을 제대로 감싸지 못했어요. 옆 인형에 집게발이 걸리지 않는 자리를 노려 보세요.",
-  };
-}
-function ResultDialog({ result, message, user, demo, onClose }: { result: ClawResult; message: string; user: User; demo: boolean; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const particles = useRef<HTMLDivElement>(null);
-  const admin = user.role === "admin";
-  const copy = resultCopy(result, admin, demo);
-  const won = result.prizes.length > 0;
-  useEffect(() => {
-    const node = dialog.current!;
-    const closeSheet = openSheet(node);
-    // Particles stay inside this native dialog's top layer.
-    const effects = !reduced() ? Array.from(particles.current?.children ?? []).map((particle, i) => {
-      const angle = (Math.PI * 2 * i) / 12;
-      return anim(particle, [{ transform: "translate(0,0) scale(.4)", opacity: 1 },
-        { transform: `translate(${Math.cos(angle) * 100}px,${Math.sin(angle) * 70 - 25}px) rotate(${i * 30}deg) scale(1)`, opacity: 1, offset: .45 },
-        { transform: `translate(${Math.cos(angle) * 115}px,${Math.sin(angle) * 70 + 55}px) rotate(${i * 50}deg) scale(.8)`, opacity: 0 }], { dur: 1100 });
-    }) : [];
-    return () => { effects.forEach(effect => effect?.cancel()); closeSheet(); };
-  }, []);
-  return <dialog className="claw-result" ref={dialog} aria-labelledby="claw-result-title" aria-describedby="claw-result-description" onCancel={event => event.preventDefault()}>
-    <div className={`claw-result-art ${result.prizes.length > 1 ? "is-many" : ""}`}>
-      {won ? result.prizes.slice(0, 3).map(doll => <img key={doll.id} src={dollSrc(doll.type)} alt={`뽑은 인형 ${doll.type}번`} />)
-        : <Avatar username={user.username} artKey={demo ? undefined : user.character ?? undefined} size={116} />}
-      {won && !reduced() && <div className="claw-result-confetti" ref={particles} aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <i key={i} />)}</div>}
-    </div>
-    <small className="claw-result-eyebrow">{copy.eyebrow}</small>
-    <h2 id="claw-result-title">{copy.title}</h2>
-    <p id="claw-result-description">{copy.description}</p>
-    {admin ? <p className="claw-admin-no-reward">보상 없음 · 운영자 테스트</p> : won && <div className="claw-result-rewards"><strong>+{result.points}점</strong><strong>+{result.gold}G</strong></div>}
-    {Boolean(result.clearBonus) && <p className="claw-clear-bonus">클리어 보너스 +{result.clearBonus}점 · +{result.clearGold}G 포함</p>}
-    {message && <p role="status">{message}</p>}
-    <button className="primary-button" type="button" onClick={onClose}>확인</button>
-  </dialog>;
-}
-export function Claw({ user, onBack, demo = false }: { user: User; onBack: () => void; demo?: boolean }) {
+export function Claw({ user, onBack, onBook, onShow }: {
+  user: User; onBack: () => void;
+  /** To the collection of dolls. */
+  onBook: () => void;
+  /** To the player's room, to put a doll on show there. */
+  onShow: (doll: number) => void;
+}) {
   const game = useClaw();
   const latest = useRef(game); latest.current = game;
   // Child layout effects run before controller.sync(). Establish the clock from
@@ -116,11 +68,13 @@ export function Claw({ user, onBack, demo = false }: { user: User; onBack: () =>
   const serverNow = useCallback(() => Date.now() + clock.current.offset, []);
   const activate = useCallback(() => controller.current?.primary(), []);
   const sound = useGameMusic(CLAW_SOUND, CLAW_MUSIC);
+  const [rules, setRules] = useState(false), compact = useMedia(COMPACT);
   useEffect(() => {
     let runtime: ClawController;
     try { runtime = new ClawController(canvas.current!, () => latest.current, setView); controller.current = runtime; }
     catch (error) { setLocalError(error instanceof Error ? error.message : "기계를 표시하지 못했어요."); return; }
     void latest.current.load().catch(() => {});
+    void latest.current.loadCollection();
     const release = () => runtime.releaseAll();
     const visibility = () => { release(); if (!document.hidden && runtime.idle) void latest.current.load().catch(() => {}); };
     const keydown = (event: KeyboardEvent) => {
@@ -154,6 +108,9 @@ export function Claw({ user, onBack, demo = false }: { user: User; onBack: () =>
     const timer = window.setInterval(update, 100);
     return () => clearInterval(timer);
   }, [view.mode, view.dolls]);
+  /** The result is settled before the player goes elsewhere from it. */
+  function leave(to: () => void) { controller.current?.finish(); to(); }
+  const met = game.collection ? DOLLS.filter(doll => (game.collection!.counts[doll.id] ?? 0) > 0).length : null;
   const state = game.state;
   const admin = user.role === "admin" || state?.isAdmin;
   const idle = view.mode === "idle";
@@ -191,24 +148,17 @@ export function Claw({ user, onBack, demo = false }: { user: User; onBack: () =>
       {(game.error || localError) && <div className="claw-error"><p className="form-message error" role="alert">{localError || game.error}</p>{!game.pendingPlay && !game.pendingPurchase && <button className="text-button" disabled={game.loading || game.busy || !idle} onClick={() => void game.load().catch(() => {})}>기계 다시 확인</button>}</div>}
       <section className={`claw-cabinet ${view.flashing ? "is-celebrating" : ""}`} aria-label="캐릭터 뽑기 기계" data-state={view.mode}>
         <div className="claw-sign"><strong>예굼 인형뽑기</strong>
+          {idle && !game.busy && <button type="button" className="claw-book" onClick={onBook} aria-label={met === null ? "인형 도감" : `인형 도감, ${DOLLS.length}종 가운데 ${met}종을 모았어요`}>
+            <span>도감 {met !== null && <b>{met}/{DOLLS.length}</b>}</span></button>}
           <span className="claw-timer" role="timer" aria-label="남은 시간(초)"><b className={view.mode === "ready" && view.timer <= 5 ? "is-urgent" : ""}>{idle || view.mode === "ready" ? `${view.timer}초` : "--"}</b>
             {view.insertion > 0 && <i key={view.insertion} aria-hidden="true" />}</span></div>
         <div className="claw-glass" data-notouchfx><div className="claw-glass-meta">인형 {view.dolls}개</div><canvas ref={canvas} width={600} height={420} role="img" aria-label={`왼쪽에 배출구, 오른쪽에 인형 ${view.dolls}개가 쌓인 인형뽑기 기계. 집게 위치는 왼쪽에서 ${Math.round(view.x * 100)}퍼센트입니다.`} data-notouchfx /></div>
+        {view.grades && <ul className="claw-grades" aria-label="기계에 남은 인형">{GRADES.map((grade, i) => <li key={grade} data-grade={grade} className={view.grades![i] ? undefined : "is-out"}>
+          <Stars grade={compact ? 1 : grade} size={9} />{DOLL_GRADES[grade].name} {view.grades![i]}</li>)}</ul>}
       </section>
       <section className="card setting-list claw-guide" aria-label="도움말과 설정">
-        <InfoRow label="게임 규칙과 보상">
-          <ol className="rule-list">
-            <li>{admin ? "테스트를 시작하면" : "뽑기 시작을 누르면"} {CLAW_RULES.controlDurationMs / 1000}초 안에 화살표 버튼으로 집게를 옮겨요. 시간이 다 되면 그 자리에서 내려가요.</li>
-            <li>{admin ? "운영자 테스트에서는 횟수를 쓰지 않아요." : "집게 내리기를 누르면 1회를 써요."} 내려가는 중에 한 번 더 누르면 그 높이에서 멈춰 집어요.</li>
-            <li>인형 가운데를 깊숙이 감싸야 잘 잡혀요. 옆 인형에 집게발이 걸리지 않는 자리를 노려 보세요.</li>
-            <li>집게 힘은 판마다 달라요. 크고 무거운 인형은 더 잘 미끄러져요. 떨어진 인형은 그 자리에 남아요.</li>
-            {admin ? <li>운영자 전용 기계로 무제한 테스트할 수 있어요. 보상과 당첨 소식은 생기지 않으며, 인형을 모두 뽑으면 새 기계가 준비돼요.</li> : <>
-              <li>{CLAW_RULES.packs.map(pack => `${pack.plays}회 ${pack.gold.toLocaleString("ko-KR")}G`).join(", ")}에 살 수 있어요. 산 횟수는 쓸 때까지 남아 있어요.</li>
-              <li>인형 1개마다 {CLAW_RULES.dollScore}점과 {CLAW_RULES.dollGold}G! 한 번에 여러 개가 굴러 들어가면 모두 보상받아요.</li>
-              <li>{DOLL_TYPES}종 중 무작위로 채운 {DOLL_COUNT}개를 모두 뽑으면 추가 {CLAW_RULES.clearScore}점과 {CLAW_RULES.clearGold}G, 새 기계가 준비돼요.</li></>}
-            <li className="claw-key-hint">키보드로는 ← →로 옮기고 스페이스로 시작하고, 내리고, 멈춰요.</li>
-          </ol>
-        </InfoRow>
+        {GRADED ? <SettingRow label="게임 규칙과 확률" onClick={() => setRules(true)} />
+          : <InfoRow label="게임 규칙과 보상"><PlainRules admin={Boolean(admin)} /></InfoRow>}
         <SettingRow label="소리" value={sound.muted ? "꺼짐" : "켜짐"} onClick={sound.toggle} />
       </section>
     </div>
@@ -217,6 +167,8 @@ export function Claw({ user, onBack, demo = false }: { user: User; onBack: () =>
       <PrimaryButton mode={view.mode} label={primaryLabel} disabled={primaryDisabled} pending={Boolean(game.pendingPlay)} nextPlayAt={state?.nextPlayAt ?? 0} now={serverNow} onActivate={activate} />
       {arrow("right")}
     </BottomBar>
-    {view.result && <ResultDialog key={view.result.requestId} result={view.result} message={view.replayMessage} user={user} demo={demo} onClose={() => controller.current?.finish()} />}
+    {rules && <GradedRules admin={Boolean(admin)} onClose={() => setRules(false)} />}
+    {view.result && <ResultDialog key={view.result.requestId} result={view.result} message={view.replayMessage} admin={user.role === "admin"} quiet={Boolean(game.pendingPlay?.shown)}
+      onShown={game.showPlay} onClose={() => controller.current?.finish()} onBook={() => leave(onBook)} onShow={admin ? undefined : doll => leave(() => onShow(doll))} />}
   </section>;
 }

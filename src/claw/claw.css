@@ -10,16 +10,24 @@
 
 .claw-cabinet { padding: 17px 14px; border-radius: 28px; background: var(--coral); box-shadow: 0 10px 30px rgba(224,100,78,.18); }
 .claw-cabinet.is-celebrating { animation: claw-glow 700ms ease-in-out infinite; }
-.claw-sign { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; color: #fff; }
-.claw-sign strong { font-size: 20px; font-weight: 800; line-height: 28px; letter-spacing: -.4px; }
+.claw-sign { display: flex; align-items: center; gap: 6px; margin-bottom: 18px; color: #fff; }
+.claw-sign strong { flex: 1; min-width: 0; font-size: 20px; font-weight: 800; line-height: 28px; letter-spacing: -.4px; }
 .claw-timer { position: relative; min-width: 61px; padding: 5px 12px; border-radius: 15px; background: #fff; color: #b5432f; font-size: 14px; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
+/* 28px to look at, 44px to touch. */
+.claw-book { flex: none; margin: -8px 0; padding: 8px 0; background: none; }
+.claw-book > span { display: flex; align-items: center; gap: 4px; height: 30px; padding: 0 12px; border-radius: 15px; background: #fff; color: #b5432f; font-size: 13px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.claw-book b { color: var(--text); }
 .claw-timer .is-urgent { animation: claw-blink 500ms steps(2) infinite; }
 /* The coin that goes in. */
 .claw-timer i { position: absolute; width: 18px; height: 18px; top: 6px; left: calc(50% - 9px); border-radius: 50%; background: #ffd866; box-shadow: inset 0 0 0 2px #e9b93a; opacity: 0; pointer-events: none; animation: claw-insert 450ms ease-in; }
 .claw-glass { position: relative; border-radius: 20px; overflow: hidden; background: #e3f1fc; }
 .claw-glass::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(125deg,transparent 36%,#ffffff20 36.2%,#ffffff20 38.5%,transparent 38.7%,transparent 73%,#ffffff15 73.2%,#ffffff15 74.5%,transparent 74.7%); }
 .claw-glass canvas { display: block; width: 100%; aspect-ratio: 600 / 420; touch-action: none; }
-.claw-glass-meta { position: absolute; top: 17px; right: 10px; pointer-events: none; z-index: 1; color: #6b6272; font-size: 10px; font-weight: 800; }
+.claw-glass-meta { position: absolute; top: 17px; right: 10px; pointer-events: none; z-index: 1; color: #6b6272; font-size: 12px; font-weight: 800; }
+/* How many of each grade are left in the machine. */
+.claw-grades { display: flex; justify-content: space-between; gap: 4px; margin: 10px 0 0; padding: 0 10px; border-radius: 15px; background: #fff; list-style: none; }
+.claw-grades li { display: flex; align-items: center; gap: 3px; height: 30px; color: var(--grade-text); font-size: 12px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; transition: opacity var(--dur-s); }
+.claw-grades li.is-out { opacity: .45; }
 
 .claw-console .bottom-bar-note { min-height: 20px; word-break: keep-all; }
 .claw-console .bottom-bar-actions { align-items: center; }
@@ -31,26 +39,52 @@
 .claw-guide .rule-list { text-align: left; }
 @media (hover: none) { .claw-key-hint { display: none; } }
 
-.claw-result { width: min(360px, calc(100% - 32px)); padding: 25px; max-height: calc(100% - 32px); overflow: auto; border: 0; border-radius: var(--radius-dialog); background: #fff9ee; color: #3a3340; box-shadow: var(--card-shadow); text-align: center; }
-.claw-result::backdrop { background: rgba(58,51,64,.28); }
-.claw-result-art { position: relative; display: flex; align-items: center; justify-content: center; min-height: 150px; margin-bottom: 13px; border-radius: 23px; background: #fff4cc; }
-.claw-result-art > img { width: 128px; height: 136px; object-fit: contain; }
-.claw-result-art.is-many > img { width: 30%; max-width: 90px; height: 112px; }
-.claw-result-confetti { position: absolute; inset: -10px; overflow: hidden; pointer-events: none; }
-.claw-result-confetti i { position: absolute; top: 50%; left: 50%; width: 7px; height: 5px; border-radius: 2px; background: #f47c66; }
-.claw-result-confetti i:nth-child(4n+1) { background: #ffd866; }
-.claw-result-confetti i:nth-child(4n+2) { background: #8fd9c0; }
-.claw-result-confetti i:nth-child(4n+3) { background: #b9a3f0; }
-.claw-result-eyebrow { font-size: 11px; font-weight: 800; letter-spacing: .08em; color: #b5432f; }
-.claw-result h2 { font-size: 23px; margin: 9px 0 12px; word-break: keep-all; }
-.claw-result p { font-size: 14px; line-height: 1.7; color: var(--muted); word-break: keep-all; }
-.claw-result-rewards { display: flex; justify-content: center; gap: 18px; margin: 18px 0; color: #b5432f; font-size: 26px; }
-.claw-result .claw-clear-bonus { font-size: 12px; color: #7a5a00; margin: -6px 0 16px; }
-.claw-result .primary-button { width: 100%; margin-top: 15px; }
 /* On a short screen the machine shrinks so that all of it shows above the buttons.
    The canvas keeps its shape: its physics use 600:420 coordinates. */
 @media (max-height: 680px) {
-  .claw-glass canvas { width: min(100%, calc(max(120px, 100dvh - 450px) * 10 / 7)); margin-inline: auto; }
+  .claw-glass canvas { width: min(100%, calc(max(120px, 100dvh - var(--claw-rest, 450px)) * 10 / 7)); margin-inline: auto; }
+}
+/* 작은 화면과 PC: 횟수 카드는 낮게, 규칙과 소리는 한 줄에. */
+@media (max-width: 359px), (max-height: 520px), (min-width: 600px) and (max-height: 900px) {
+  .claw-page { --claw-rest: 448px; }
+  .claw-page > .page-body { gap: 10px; }
+  .claw-wallet { padding: 12px 14px; }
+  .claw-wallet-heading p { display: none; }
+  .claw-packs { margin-top: 8px; }
+  .claw-packs .secondary-button { gap: 0; min-height: 48px; padding: 4px; border-radius: 14px; font-size: 13px; line-height: 18px; }
+  .claw-packs small { font-weight: 800; line-height: 18px; }
+  .claw-cabinet { padding: 10px 14px 12px; }
+  .claw-sign { margin-bottom: 8px; }
+  .claw-sign strong { font-size: 16px; }
+  .claw-grades { margin-top: 8px; }
+  .claw-grades li { height: 26px; }
+  .claw-guide { display: flex; justify-content: space-between; gap: 16px; padding: 0 14px; }
+  .claw-guide .setting-row { width: auto; min-height: 46px; gap: 8px; }
+  .claw-guide .setting-row + .setting-row { gap: 4px; border: 0; }
+  .claw-guide .setting-row + .setting-row strong { color: var(--muted); font-size: 13px; font-weight: 400; }
+  .claw-guide .setting-row + .setting-row svg { display: none; }
+}
+@media (min-width: 600px) and (max-height: 900px) {
+  .claw-page .claw-glass canvas { width: min(100%, calc(max(120px, 100dvh - 496px) * 10 / 7)); margin-inline: auto; }
+}
+@media (max-width: 359px) and (max-height: 640px) {
+  .claw-page > .page-body { gap: 7px; }
+  .claw-wallet { padding-block: 10px; }
+  .bottom-bar.claw-console { padding-top: 10px; }
+}
+/* 눕힌 휴대폰: 기계는 왼쪽, 나머지는 오른쪽. The screen is used as far as it is wide. */
+@media (min-width: 700px) and (max-height: 520px) {
+  :root:has(.claw-page, .doll-book) { --app-width: 100vw; --column-gap: 0px; }
+  :root:has(.claw-page, .doll-book) .app-shell { min-height: 100dvh; border-radius: 0; box-shadow: none; }
+  .claw-page, .doll-book { padding-right: env(safe-area-inset-right); padding-left: env(safe-area-inset-left); }
+  .claw-page > .page-body { display: grid; grid-template-columns: minmax(0, 1fr) 344px; grid-template-rows: repeat(3, auto) 1fr; gap: 10px 16px; padding-bottom: 16px; }
+  .claw-page > .page-body > * { grid-column: 2; }
+  .claw-page > .page-body > .claw-cabinet { grid-row: 1 / span 4; grid-column: 1; align-self: start; }
+  .claw-page > .page-body > .claw-guide { align-self: start; margin-bottom: calc(var(--bottom-bar, 0px) - 16px); }
+  .claw-page .claw-glass canvas { width: min(100%, calc(max(110px, 100dvh - 186px) * 10 / 7)); margin-inline: auto; }
+  .bottom-bar.claw-console { right: calc(16px + env(safe-area-inset-right)); left: auto; width: 344px; margin: 0; padding: 4px 0 max(16px, env(safe-area-inset-bottom)); border-radius: 0; background: none; box-shadow: none; }
+  .bottom-bar.claw-console::before, .bottom-bar.claw-console::after { content: none; }
+  .claw-console .bottom-bar-actions > .claw-arrow { flex-basis: 56px; height: 56px; }
 }
 @keyframes claw-blink { 50% { opacity: .3; } }
 @keyframes claw-glow { 50% { box-shadow: 0 0 0 6px #ffe08a, 0 10px 30px rgba(224,100,78,.18); } }
@@ -60,9 +94,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .claw-cabinet.is-celebrating, .claw-timer .is-urgent, .claw-timer i { animation: none; }
-  .claw-result-confetti { display: none; }
   .claw-console .claw-arrow.is-held, .claw-drop:active { scale: none; }
 }
 .claw-admin-force { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 10px; font-size: 14px; font-weight: 800; }
 .claw-admin-force input { width: 19px; height: 19px; accent-color: var(--coral); }
-.claw-admin-no-reward { padding: 12px; border-radius: 16px; background: #eee8fc; color: #7556c4; font-weight: 800; }

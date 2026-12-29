@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PHOTO_REPORTS, type PhotoReport, type VisitedRoom } from '../../shared/myroom';
 import { api, ApiFailure, accountChanged as isAccountChanged } from '../api';
-import { dollSrc } from '../claw/render';
+import { dollImage } from '../../shared/dolls';
 import { inRoom, load, spriteSrc } from './art';
 import { placeNames, type Doll } from './dolls';
 import { Icon } from './Icons';
@@ -99,7 +99,7 @@ export default function VisitRoom({ userId, roomId, onList, onHome, onMine, onAc
   const title = name ? `${name}의 방` : '방 구경', ready = phase === 'ready';
   const sit = useMemo(() => layout ? savedPose(layout) : null, [layout]);
   const see: Visit[] = [...dolls?.some(doll => doll !== null) ? ['shelf' as const] : [], ...picture ? ['drawing' as const] : []];
-  useEffect(() => { if (ready && dolls) for (const doll of dolls) if (doll) void load(dollSrc(doll)).catch(nothing); }, [ready, dolls]);
+  useEffect(() => { if (ready && dolls) for (const doll of dolls) if (doll) void load(dollImage(doll)).catch(nothing); }, [ready, dolls]);
   useBackKey(open ? 1 : 0, () => setOpen(open === 'report' ? 'picture' : null));
 
   if (phase === 'gone') return <Page title="방 구경" onBack={onList}><Card alert title="지금은 들어갈 수 없는 방이에요"
@@ -140,7 +140,7 @@ export default function VisitRoom({ userId, roomId, onList, onHome, onMine, onAc
       footer={<button type="button" className="mr-button" onClick={() => setOpen(null)}>방으로 돌아가기</button>}>
       <ol className="mr-places" aria-label="진열장 여섯 자리">
         {dolls.map((doll, i) => <li key={i}><span role="img" aria-label={`${placeNames[i]} 자리, ${doll ? doll + '번 인형' : '비어 있음'}`}>
-          {doll && <img src={dollSrc(doll)} alt="" draggable={false}/>}</span></li>)}
+          {doll && <img src={dollImage(doll)} alt="" draggable={false}/>}</span></li>)}
       </ol>
     </Window>}
     {open === 'picture' && picture && <Window title={picture.photo ? '걸어 둔 사진' : '걸어 둔 그림'} close={() => setOpen(null)} kind="mr-look" footer={<>

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type PointerEvent, type ReactNode } from 'react';
-import { dollSrc } from '../claw/render';
+import { dollImage } from '../../shared/dolls';
 import { boxOf, floorOf, inRoom, isLoaded, shadow, spriteSrc, wallsOf, type Box, type Looks, type ShadowArea } from './art';
 import type { Doll } from './dolls';
 import { floorings, wallpapers } from '../../shared/room-looks';
@@ -95,7 +95,7 @@ function Dolls({ dolls, at, turn, faded }: { dolls: readonly Doll[]; at: Point; 
       style={{ ...place(at, box), clipPath: `polygon(0 ${a}%, 100% ${b}%, 100% ${100 - a}%, 0 ${100 - b}%)` }}>
       {rows[front].slice(3 * row, 3 * row + 3).map(i => {
         const doll = dolls[i], spot = dollSpots[front][i]!;
-        return doll && <img key={i} data-shelf-doll={doll} src={dollSrc(doll)} alt="" draggable={false} style={{
+        return doll && <img key={i} data-shelf-doll={doll} src={dollImage(doll)} alt="" draggable={false} style={{
           left: 100 * (spot[0] - left) / width + '%', top: 100 * (spot[1] - top) / height + '%',
           width: 100 * spot[2] / width + '%', height: 100 * spot[3] / height + '%' }}/>;
       })}

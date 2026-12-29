@@ -1,0 +1,51 @@
+/* 게임 규칙과 확률 (시안 D02). */
+.claw-rules { width: min(400px, calc(100% - 32px)); max-width: none; max-height: calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); margin: auto; padding: 0; overflow: hidden; border: 0; border-radius: var(--radius-dialog); background: #fff; color: var(--text); word-break: keep-all; }
+.claw-rules[open] { display: flex; }
+.claw-rules::backdrop { background: rgba(58, 51, 64, .28); }
+.claw-rules-window { display: flex; flex: 1; flex-direction: column; min-width: 0; max-height: inherit; padding: 14px 20px 0; }
+.claw-rules header { display: flex; flex: none; align-items: center; min-height: 44px; margin-right: -12px; }
+.claw-rules h2 { flex: 1; min-width: 0; margin: 0; outline: 0; font-size: 20px; font-weight: 800; line-height: 28px; }
+.claw-rules-back, .claw-rules-close { display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: none; color: var(--text); }
+.claw-rules-back { margin-left: -12px; }
+.claw-rules-body { flex: 1; min-height: 0; margin: 8px -20px 0; padding: 0 20px 20px; overflow-y: auto; overscroll-behavior: contain; }
+.claw-rules table { width: 100%; padding: 6px 12px 4px; border-radius: 16px; background: #fff9ee; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.claw-rules :is(th, td) { height: 38px; padding: 0; font-weight: 400; text-align: right; white-space: nowrap; }
+.claw-rules :is(th, td):first-child { text-align: left; }
+.claw-rules thead th { height: 30px; color: var(--muted); font-size: 12px; font-weight: 800; }
+.claw-rules td strong { font-weight: 800; }
+.claw-rules-note { margin: 12px 0 0; font-size: 13px; font-weight: 800; line-height: 20px; }
+.claw-rules-list { display: grid; gap: 7px; margin: 10px 0 0; padding: 0; list-style: none; }
+.claw-rules-list li { position: relative; padding-left: 14px; color: var(--muted); font-size: 13px; line-height: 20px; }
+.claw-rules-list li::before { content: ""; position: absolute; top: 8px; left: 0; width: 5px; height: 5px; border-radius: 50%; background: var(--coral); }
+.claw-rules .secondary-button { min-height: 48px; margin-top: 14px; font-size: 14px; }
+.claw-rules h3 { margin: 20px 0 0; font-size: 15px; font-weight: 800; line-height: 22px; }
+.claw-odds-note { margin: 0; color: var(--muted); font-size: 13px; line-height: 20px; }
+.claw-odds { margin: 0; padding: 4px 12px; border-radius: 16px; background: #fff9ee; list-style: none; }
+.claw-odds li { display: flex; align-items: center; gap: 8px; min-height: 46px; font-size: 13px; }
+.claw-odds .doll-picture { flex: none; width: 38px; height: 38px; }
+.claw-odds p { display: flex; flex: 1; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; min-width: 0; margin: 0; }
+.claw-odds strong { font-weight: 800; line-height: 20px; }
+.claw-odds li > span:last-child { flex: none; min-width: 50px; text-align: right; font-variant-numeric: tabular-nums; }
+/* All on one page: the odds follow the rules, with the grade under the name. */
+.claw-rules[data-whole="true"] .claw-odds { margin-top: 6px; padding: 0; background: none; }
+.claw-rules[data-whole="true"] .claw-odds p { flex-direction: column; align-items: flex-start; justify-content: center; }
+.claw-rules[data-whole="true"] .claw-odds li { min-height: 58px; }
+@media (max-width: 359px), (max-height: 520px) {
+  .claw-rules { width: calc(100% - 16px); max-height: calc(100dvh - 16px); border-radius: 24px; }
+  .claw-rules-window { padding: 10px 16px 0; }
+  .claw-rules-body { margin: 6px -16px 0; padding: 0 16px 16px; }
+}
+@media (min-width: 600px) {
+  .claw-rules { width: min(528px, calc(100% - 32px)); max-height: calc(100dvh - 64px); }
+  .claw-odds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: column; grid-template-rows: repeat(var(--rows, 8), auto); column-gap: 20px; }
+}
+/* 눕힌 휴대폰: 표와 글은 왼쪽, 인형마다의 확률은 오른쪽. */
+@media (min-width: 560px) and (max-height: 520px) {
+  .claw-rules { width: min(828px, calc(100% - 16px)); max-height: calc(100dvh - 16px); }
+  .claw-rules-window { padding: 10px 20px 0; }
+  .claw-rules-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; margin: 4px -20px 0; padding: 0 20px 16px; }
+  .claw-rules-body > div:last-child > h3 { margin-top: 0; }
+  .claw-odds { display: block; }
+  .claw-rules[data-whole="true"] .claw-odds li { min-height: 46px; }
+  .claw-rules[data-whole="true"] .claw-odds p { flex-direction: row; align-items: center; justify-content: space-between; }
+}

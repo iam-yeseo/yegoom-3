@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, unlinkSync
 import { resolve } from 'node:path';
 import { pbkdf2Sync, randomBytes } from 'node:crypto';
 import { build } from 'esbuild';
+import { dollListBundle } from './doll-list-plugin.mjs';
 
 const wrangler = 'node_modules/wrangler/bin/wrangler.js';
 const env = { ...process.env, CI: 'true' };
@@ -32,7 +33,9 @@ process.once('exit', cleanup);
 const configPath = `${state}/wrangler.json`;
 const config = JSON.parse(readFileSync('wrangler.jsonc', 'utf8'));
 config.main = './worker.js';
-config.assets.directory = '../../dist';
+// E2E_DOLL_LIST and E2E_DIST: the same app with another list of dolls (scripts/build-graded.mjs).
+config.assets.directory = `../../${process.env.E2E_DIST ?? 'dist'}`;
+const dolls = process.env.E2E_DOLL_LIST ? [dollListBundle(process.env.E2E_DOLL_LIST)] : [];
 for (const database of config.d1_databases) database.migrations_dir = '../../migrations';
 // A fixed, test-only stock seed; production reads its own Worker secret.
 config.vars = { ...config.vars, STOCK_SEED_SECRET: 'e2e-only-stock-seed-secret-2026' };
@@ -46,7 +49,7 @@ const artifact = await build({
   define: { Date: 'TestDate' },
   // With a frozen clock every escape-room run takes 0 ms. The shortest accepted
   // time is covered with a moving clock in tests/escape.test.ts instead.
-  plugins: [{ name: 'frozen-escape-pace', setup(bundle) {
+  plugins: [...dolls, { name: 'frozen-escape-pace', setup(bundle) {
     bundle.onLoad({ filter: /[\\/]worker[\\/]escape-pace\.ts$/ }, () => ({ contents: 'export const shortestClear = () => 0;' }));
   } }, ...(process.env.E2E_ROOM_RELEASED === '1' ? [{ name: 'released-room', setup(bundle) {
     // 마이룸 as it will be once its trial is over: the one switch that the release turns, in this artifact only.

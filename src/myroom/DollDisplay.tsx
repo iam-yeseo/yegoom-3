@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { DOLL_TYPES } from '../../shared/claw-physics';
 import type { ClawCollection } from '../../shared/types';
 import { api } from '../api';
-import { dollSrc } from '../claw/render';
+import { dollImage } from '../../shared/dolls';
 import { placeDoll, placeNames, tidy, type Display } from './dolls';
 import { Icon } from './Icons';
 import { isTrouble, KeptNote, type Kept } from './Kept';
@@ -72,7 +72,7 @@ export function DollDisplay({ source, display, show, kept, retry, example, onExa
         <ol className="mr-places" aria-label="진열장 여섯 자리">
           {display.dolls.map((doll, i) => <li key={i}>
             <button type="button" aria-pressed={place === i} aria-label={`${placeNames[i]} 자리, ${doll ? doll + '번 인형' : '비어 있음'}`} onClick={() => setPlace(i)}>
-              {doll ? <img src={dollSrc(doll)} alt="" draggable={false}/> : <Icon name="plus" size={20}/>}
+              {doll ? <img src={dollImage(doll)} alt="" draggable={false}/> : <Icon name="plus" size={20}/>}
             </button>
           </li>)}
         </ol>
@@ -92,7 +92,7 @@ export function DollDisplay({ source, display, show, kept, retry, example, onExa
         {types.map(type => {
           const count = counts[type] ?? 0, placed = display.dolls.includes(type);
           const inside = <>
-            <img src={dollSrc(type)} alt="" draggable={false} decoding="async"/>
+            <img src={dollImage(type)} alt="" draggable={false} decoding="async"/>
             <span aria-hidden="true"><b>{two(type)}</b> · {count ? number(count) + '개' : '아직'}</span>
           </>;
           const label = `${type}번 인형 ${count ? number(count) + '개' : '아직 없음'}`;

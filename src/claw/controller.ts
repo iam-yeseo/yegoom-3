@@ -1,5 +1,6 @@
 import { CLAW_RULES } from "../../shared/balance";
-import { MACHINE, CLAW, FPS, moveClaw, planDescent, type Board, type SimulationFrame } from "../../shared/claw-physics";
+import { DOLL_COUNT, MACHINE, CLAW, FPS, moveClaw, planDescent, type Board, type SimulationFrame } from "../../shared/claw-physics";
+import { GRADED, GRADES, gradeOf } from "../../shared/dolls";
 import type { ClawPlayInput, ClawResult, ClawState } from "../../shared/types";
 import type { useClaw } from "../claw-state";
 import { refusedByServer } from "../api";
@@ -11,15 +12,18 @@ import { createReplayBuilder } from "./replay";
 export type ClawMode = "idle" | "ready" | "descending" | "waiting" | "playing" | "result";
 export interface MachineView {
   mode: ClawMode; status: string; timer: number; x: number; dolls: number;
+  /** How many dolls of each grade are left, from common to legendary. null while no doll has a grade. */
+  grades: number[] | null;
   now: number; flashing: boolean; insertion: number;
   result: ClawResult | null; replayMessage: string;
   held: Direction[];
 }
 type Client = ReturnType<typeof useClaw>;
 type Direction = "left" | "right";
+const refilledStatus = `새 인형 ${DOLL_COUNT}개를 채웠어요`;
 const initialStatus = `시작하면 ${CLAW_RULES.controlDurationMs / 1000}초 동안 집게를 움직일 수 있어요`;
 export const initialView = (): MachineView => ({ mode: "idle", status: initialStatus, timer: CLAW_RULES.controlDurationMs / 1000,
-  x: MACHINE.home, dolls: 0, now: Date.now(), flashing: false, insertion: 0, result: null, replayMessage: "", held: [] });
+  x: MACHINE.home, dolls: 0, grades: null, now: Date.now(), flashing: false, insertion: 0, result: null, replayMessage: "", held: [] });
 
 /** The original control timing and deterministic replay, with a disposable lifecycle. */
 export class ClawController {
@@ -77,6 +81,12 @@ export class ClawController {
   get idle() { return this.mode === "idle"; }
   get serverNow() { return this.now(); }
   get position() { return this.scene.claw.x; }
+  private grades(): number[] | null {
+    if (!GRADED) return null;
+    const { dolls, held } = this.scene.view, left = GRADES.map(() => 0);
+    for (const doll of held ? [...dolls, held] : dolls) { const grade = gradeOf(doll.type); if (grade) left[grade - 1]!++; }
+    return left;
+  }
   private notify() {
     if (!this.alive) return;
     const client = this.client();
@@ -84,7 +94,7 @@ export class ClawController {
       : this.state?.isAdmin ? "운영자 테스트는 횟수 제한이 없어요. 점수와 골드 보상은 없어요."
       : this.state && this.state.coins < 1 ? "남은 횟수가 없어요. 위에서 횟수를 살 수 있어요." : this.status : this.status;
     const next: MachineView = { mode: this.mode, status, timer: this.mode === "ready" ? Math.max(0, Math.ceil((this.deadline - performance.now()) / 1000)) : CLAW_RULES.controlDurationMs / 1000,
-      x: this.scene.claw.x, dolls: this.scene.view.dolls.length + Number(Boolean(this.scene.view.held)),
+      x: this.scene.claw.x, dolls: this.scene.view.dolls.length + Number(Boolean(this.scene.view.held)), grades: this.grades(),
       now: this.now(), flashing: !reduced() && performance.now() < this.scene.prizeFlashUntil, insertion: this.insertion,
       result: this.result, replayMessage: this.replayMessage, held: [...this.held] };
     const previous = this.lastView;
@@ -92,7 +102,7 @@ export class ClawController {
     // position directly. Neither wall-clock time nor carriage motion requires a
     // React commit of the whole machine. Countdown state changes once a second.
     if (previous && previous.mode === next.mode && previous.status === next.status && previous.timer === next.timer
-      && previous.dolls === next.dolls && previous.flashing === next.flashing
+      && previous.dolls === next.dolls && previous.grades?.join() === next.grades?.join() && previous.flashing === next.flashing
       && previous.insertion === next.insertion && previous.result === next.result && previous.replayMessage === next.replayMessage
       && previous.held.length === next.held.length && previous.held.every((key, index) => key === next.held[index])) return;
     this.lastView = next;
@@ -149,6 +159,8 @@ export class ClawController {
       if (!response.result) throw new Error("뽑기 결과를 다시 확인해 주세요.");
       this.sync();
       const result = response.result;
+      // The machine that takes over afterwards can hold dolls which this one did not.
+      this.renderer.prepare(response.board);
       // A replay failure must never hide a result that the server already saved.
       try {
         const frames = await this.replayBuilder.build(board, result, response.board);
@@ -202,11 +214,12 @@ export class ClawController {
   }
   finish() {
     if (this.mode !== "result") return;
+    const refilled = this.result?.cleared;
     this.client().completePlay();
     this.result = null; this.scene.prizeFlashUntil = 0;
     this.resetArm();
     if (this.state) this.setScene(this.state.board);
-    this.replayMessage = ""; this.status = initialStatus;
+    this.replayMessage = ""; this.status = refilled ? refilledStatus : initialStatus;
     this.setMode("idle");
     void this.client().load();
   }

@@ -142,6 +142,28 @@ describe('claw renderer caches only reusable artwork and calculations', () => {
     expect(plan).toHaveBeenCalledTimes(3);
   });
 
+  it('asks once for the picture of each doll that is in the machine, and again a little later when it did not come', async () => {
+    vi.useFakeTimers();
+    try {
+      const { invalidate } = await mount(), current = scene();
+      expect(sprites).toHaveLength(0);
+      renderer!.draw(0, current);
+      renderer!.prepare(current.board!);
+      expect(sprites.map(({ src }) => src).sort()).toEqual(['/claw/dolls/doll-1.webp', '/claw/dolls/doll-2.webp']);
+      // The next machine is known before it is shown.
+      renderer!.prepare([{ type: 9 }, { type: 1 }]);
+      expect(sprites.map(({ src }) => src).slice(2)).toEqual(['/claw/dolls/doll-9.webp']);
+      const lost = sprites[2]!, asked = vi.fn();
+      Object.defineProperty(lost, 'src', { set: asked, get: () => '' });
+      for (const [wait, times] of [[2000, 1], [8000, 2], [60_000, 2]]) {
+        lost.onerror!();
+        vi.advanceTimersByTime(wait!);
+        expect(asked).toHaveBeenCalledTimes(times!);
+      }
+      expect(invalidate).toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
   it('redraws a newly loaded sprite and ignores late image/resize callbacks after destruction', async () => {
     const { invalidate } = await mount(), current = scene();
     renderer!.draw(0, current);

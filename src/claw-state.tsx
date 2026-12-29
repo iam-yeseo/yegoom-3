@@ -2,11 +2,12 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { Board } from "../shared/claw-physics";
 import { CLAW_RULES } from "../shared/balance";
 import type { AdminClawConfig } from "../shared/admin";
-import type { ClawCoinInput, ClawCollection, ClawPlayInput, ClawResponse, ClawSummary, LedgerEntry } from "../shared/types";
+import type { ClawCoinInput, ClawCollection, ClawPlayInput, ClawResponse, ClawResult, ClawSummary, LedgerEntry } from "../shared/types";
 import { accountChanged, api, refusedByServer } from "./api";
 import type { createClawPreview } from "./claw-preview";
 
-export interface PendingClawPlay { input: ClawPlayInput; board: Board; response?: ClawResponse }
+/** `shown`: its result has been on the screen, so what is played only once is not played again. */
+export interface PendingClawPlay { input: ClawPlayInput; board: Board; response?: ClawResponse; shown?: boolean }
 export interface PendingClawPurchase { input: ClawCoinInput }
 interface ClawContextValue {
   preview: boolean; state: ClawResponse | null; loading: boolean; busy: boolean; error: string;
@@ -16,7 +17,12 @@ interface ClawContextValue {
   buy(quantity: number): Promise<ClawResponse>;
   play(input: ClawPlayInput): Promise<ClawResponse>;
   retryPlay(): Promise<ClawResponse>;
+  /** The result of the pending play is on the screen now. */
+  showPlay(): void;
   completePlay(): void;
+  /** The dolls caught so far. null until they have been read. */
+  collection: ClawCollection | null; collectionFailed: boolean;
+  loadCollection(): Promise<void>;
 }
 const Context = createContext<ClawContextValue | null>(null);
 export function useClaw() {
@@ -38,6 +44,18 @@ function restore(key: string): { play: PendingClawPlay | null; purchase: Pending
 export function clawSummaryOf(state: ClawSummary): ClawSummary {
   const { coins, serverNow, isAdmin } = state;
   return { coins, serverNow, isAdmin };
+}
+/** The collection with what one play brought in. `before` says what there was until then, so a
+ * result can be added to a collection that already has it. */
+export function withResult(collection: ClawCollection, result: ClawResult | undefined, at: string): ClawCollection {
+  if (!result?.before) return collection;
+  const counts = { ...collection.counts }, first = { ...collection.first };
+  for (const [key, before] of Object.entries(result.before)) {
+    const type = Number(key), now = before + result.prizes.filter(doll => doll.type === type).length;
+    counts[type] = Math.max(counts[type] ?? 0, now);
+    if (!before) first[type] ??= at;
+  }
+  return { counts, first };
 }
 /** Keep request identities and the pre-play board across navigation/reloads.
  * Screen entry and visibility events own reads; there is no polling here. */
@@ -69,6 +87,9 @@ export function ClawProvider({ children, preview, adminPreview = false, previewC
   const [pendingPurchase, setPendingPurchase] = useState<PendingClawPurchase | null>(saved.current.purchase);
   const playRef = useRef(pendingPlay), purchaseRef = useRef(pendingPurchase);
   const [loading, setLoading] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const [collection, setCollection] = useState<ClawCollection | null>(null), [collectionFailed, setCollectionFailed] = useState(false);
+  /** Results of this visit, for a collection that was read while one of them was on its way. */
+  const results = useRef(new Map<string, [ClawResult, string]>()), collectionRead = useRef(0);
   const writing = useRef(false), mounted = useRef(true), generation = useRef(0), deferredRead = useRef(false);
   const callbacks = useRef({ gold, transact, onServerRead, onPreviewChange, onAccountChanged });
   callbacks.current = { gold, transact, onServerRead, onPreviewChange, onAccountChanged };
@@ -86,6 +107,12 @@ export function ClawProvider({ children, preview, adminPreview = false, previewC
     if (!mounted.current) return;
     stateRef.current = next; setState(next);
     const local = engine.current;
+    if (local) setCollection(local.collection);
+    else if (next.result && !results.current.has(next.result.requestId)) {
+      const at = new Date(next.serverNow).toISOString();
+      results.current.set(next.result.requestId, [next.result, at]);
+      setCollection(current => current && withResult(current, next.result, at));
+    }
     if (local) callbacks.current.onPreviewChange(clawSummaryOf(next), local.gold, local.score, [...local.ledger], local.collection);
     else callbacks.current.onServerRead(clawSummaryOf(next));
   }, []);
@@ -104,6 +131,20 @@ export function ClawProvider({ children, preview, adminPreview = false, previewC
       setError(e instanceof Error ? e.message : "기계를 불러오지 못했어요.");
     } finally { if (mounted.current && read === generation.current) setLoading(false); }
   }, [accountKey, apply, previewEngine]);
+  const loadCollection = useCallback(async () => {
+    const read = ++collectionRead.current;
+    setCollectionFailed(false);
+    try {
+      const local = await previewEngine();
+      const answer = local ? local.collection : await api.clawCollection(accountKey);
+      if (!mounted.current || read !== collectionRead.current) return;
+      setCollection([...results.current.values()].reduce((all, [result, at]) => withResult(all, result, at), answer));
+    } catch (e) {
+      if (!mounted.current || read !== collectionRead.current) return;
+      if (accountChanged(e)) callbacks.current.onAccountChanged();
+      setCollectionFailed(true);
+    }
+  }, [accountKey, previewEngine]);
   const run = useCallback(async (action: () => Promise<ClawResponse>, success: (response: ClawResponse) => void, rejected: () => void, retry: boolean) => {
     if (writing.current) throw new Error("이전 요청을 확인하고 있어요.");
     writing.current = true; generation.current++;
@@ -140,6 +181,10 @@ export function ClawProvider({ children, preview, adminPreview = false, previewC
     if (!pending) throw new Error("확인할 플레이가 없어요.");
     return play(pending.input);
   }, [play]);
+  const showPlay = useCallback(() => {
+    const pending = playRef.current;
+    if (pending && !pending.shown) remember({ ...pending, shown: true }, purchaseRef.current);
+  }, [remember]);
   const completePlay = useCallback(() => { if (!writing.current) { remember(null, purchaseRef.current); setForceStrong(false); } }, [remember]);
   const buy = useCallback(async (quantity: number) => {
     if (writing.current || playRef.current) throw new Error("진행 중인 요청 결과를 먼저 확인해 주세요.");
@@ -150,5 +195,5 @@ export function ClawProvider({ children, preview, adminPreview = false, previewC
     return run(async () => { const local = await previewEngine(); return local ? local.buy(attempt.input, callbacks.current.gold) : api.buyClawCoins(attempt.input, accountKey); },
       () => remember(null, null), () => remember(null, null), previous !== null);
   }, [accountKey, remember, run, previewEngine]);
-  return <Context.Provider value={{ preview, state, loading, busy, error, pendingPlay, pendingPurchase, forceStrong, setForceStrong, load, buy, play, retryPlay, completePlay }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ preview, state, loading, busy, error, pendingPlay, pendingPurchase, forceStrong, setForceStrong, load, buy, play, retryPlay, showPlay, completePlay, collection, collectionFailed, loadCollection }}>{children}</Context.Provider>;
 }

@@ -6,6 +6,8 @@ function ending(word: string) {
 }
 /** Said wherever it is told what became of a photo while the frame waits in the cabinet: nobody else sees it there. */
 export const PUT_AWAY = '액자를 보관했어요.\n지금은 다른 플레이어에게 사진이 보이지 않아요.';
+/** "의사가", "곰이" */
+export const subject = (word: string) => word + (ending(word) ? '이' : '가');
 /** "소파를", "책상을" */
 export const object = (word: string) => word + (ending(word) ? '을' : '를');
 /** "소파는", "책상은" */

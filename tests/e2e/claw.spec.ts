@@ -182,8 +182,10 @@ test('real claw pointer controls replay the server catch, update rewards, and bu
   await expect(page.locator('.claw-status')).toContainText('배출구로 쏙');
   await captures(page, 'authenticated', 'prize-chute', info);
   await finishReplay(page);
-  await expect(page.getByRole('dialog', { name: '인형 뽑기 성공!' })).toBeVisible();
-  await expect(page.locator('.claw-result-rewards')).toHaveText('+1점+10G');
+  const doll = receipt.result!.prizes[0]!.type;
+  await expect(page.getByRole('dialog', { name: `${doll}번 인형, 처음 만났어요!` })).toContainText('이번에 1개 · 지금까지 1개');
+  await expect(page.locator('.claw-result .doll-new')).toHaveCount(1);
+  await expect(page.locator('.claw-result-rewards')).toHaveText('점수+1점골드+10G');
   await captures(page, 'authenticated', 'success', info);
   expect(warnings.filter(message => message.includes('재생'))).toEqual([]);
   await button(page, '확인').click({ force: true });
@@ -193,6 +195,7 @@ test('real claw pointer controls replay the server catch, update rewards, and bu
   expect(after.user.weeklyScore).toBe(before.user.weeklyScore + 1);
   expect(after.ledger.filter(row => row.reason === '캐릭터 뽑기 인형 획득').map(row => [row.currency, row.amount]).sort()).toEqual([['gold', 10], ['score', 1]]);
   await expect(page.locator('.game-toolbar .gold')).toContainText(after.user.gold.toLocaleString('ko-KR'));
+  await expect(page.locator('.claw-book')).toHaveText('도감 1/15');
 
   // Commit succeeds, but the following balance refresh fails. A later read
   // must repair the header without replaying the purchase or charging twice.
@@ -264,8 +267,11 @@ test('real claw keyboard play recovers a lost response after reload and a failed
   await expect(machine(page)).toHaveAttribute('data-state', 'playing');
   await finishReplay(page);
   await expect(page.getByRole('dialog', { name: '한 번에 2개!' })).toBeVisible();
-  await expect(page.locator('.claw-result-art img')).toHaveCount(2);
-  await expect(page.locator('.claw-result-rewards')).toHaveText('+2점+20G');
+  const kinds = new Set(committed!.result!.prizes.map(doll => doll.type)).size;
+  await expect(page.locator('.claw-won img')).toHaveCount(kinds);
+  // It was shown to nobody yet, so the first meeting is still told.
+  await expect(page.locator('.claw-won .doll-new')).toHaveCount(kinds);
+  await expect(page.locator('.claw-result-rewards')).toHaveText('점수+2점골드+20G');
   const after = await bootstrap(page);
   expect(after.user.gold).toBe(before.user.gold + 20);
   expect(after.user.weeklyScore).toBe(before.user.weeklyScore + 2);
@@ -298,7 +304,7 @@ test('real claw early stop fails without a reward and reduced motion shortens re
   await expect(page.getByRole('dialog', { name: '여기는 배출구 위예요!' })).toContainText('오른쪽 화살표로');
   await expect(page.locator('.claw-result-confetti')).toHaveCount(0);
   await expect(machine(page)).not.toHaveClass(/is-celebrating/);
-  await expect(page.locator('.claw-result-art img')).not.toHaveAttribute('src', /sprites/);
+  await expect(page.locator('.claw-result img')).toHaveCount(0);
   expect(await machine(page).evaluate(node => [node, ...node.querySelectorAll('*')].every(part => getComputedStyle(part).animationName === 'none'))).toBe(true);
   await captures(page, 'authenticated', 'failure', info);
   const after = await bootstrap(page);
@@ -375,9 +381,15 @@ test('claw preview stays serverless, preserves sound preference, and auto-drops 
     const dimensions = await checkCanvasBuffer(sharp);
     expect(dimensions.dpr).toBe(4);
     await sharp.evaluate(async () => { await navigator.serviceWorker.ready; });
-    const dolls = await sharp.evaluate(async () => (await Promise.all((await caches.keys()).map(async key =>
+    // The pictures of the dolls in this machine are kept, and no others are asked for: not at installation, not here.
+    const seen = await sharp.evaluate(() => performance.getEntriesByType('resource').map(({ name }) => new URL(name).pathname).filter(path => path.startsWith('/claw/dolls/')));
+    const kept = () => sharp.evaluate(async () => (await Promise.all((await caches.keys()).map(async key =>
       (await (await caches.open(key)).keys()).map(request => new URL(request.url).pathname)))).flat().filter(path => path.startsWith('/claw/dolls/')));
-    expect(new Set(dolls).size).toBe(15);
+    expect(new Set(seen).size).toBeGreaterThan(1);
+    await expect.poll(async () => [...new Set(await kept())].sort()).toEqual([...new Set(seen)].sort());
+    const dolls = await kept();
+    const installed = (await (await sharp.request.get('/sw.js')).text()).match(/const FILES = (\[.*?\]);/)![1]!;
+    expect((JSON.parse(installed) as string[]).filter(path => path.startsWith('/claw/dolls/'))).toEqual([]);
     expect(apiRequests).toEqual([]);
     await info.attach('high-dpr-capped-canvas-and-precache', { body: JSON.stringify({ dimensions, dolls }, null, 2), contentType: 'application/json' });
   } finally { await highDpr.close(); }
