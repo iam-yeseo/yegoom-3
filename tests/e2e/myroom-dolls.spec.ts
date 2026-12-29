@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
-import { ROOM_FORMAT, type RoomRecord, type SavedDolls, type SavedRoom } from '../../shared/myroom';
+import { ROOM_FORMAT, type RoomRecord, type SavedDolls, type SavedRoom, type VisitedRoom } from '../../shared/myroom';
 import { initial, point, restore, storePiece, type Layout } from '../../shared/room-layout';
 import type { ClawCollection, RoomState } from '../../shared/types';
 import { startClockServers, type ClockServers } from './clock-servers';
@@ -595,8 +595,9 @@ test('visitors see the case and the cabinet, one doll at a time, and nothing of 
   try {
     await signIn(guest, base, '198.51.100.90', { username: 'siwon', room: null });
     const { roomId } = await get<RoomState>(page, '/api/myroom'), sent = saves(guest);
-    const seen = await get<{ room: object }>(guest, '/api/myroom/visits/' + roomId, 'siwon');
+    const seen = await get<{ room: VisitedRoom }>(guest, '/api/myroom/visits/' + roomId, 'siwon');
     expect(Object.keys(seen.room).sort()).toEqual(['dolls', 'dome', 'layout', 'name', 'picture', 'roomId']);
+    expect(seen.room.dome).toBe(LEGEND);
     await guest.goto('/#/myroom/visit/' + roomId);
     await button(guest, '진열한 인형 보기').tap();
     const list = dialog(guest, '진열한 인형');
@@ -622,7 +623,12 @@ test('visitors see the case and the cabinet, one doll at a time, and nothing of 
     await guest.reload();
     await expect(button(guest, '인형 진열장 보기')).toBeVisible();
     await expect(glass(guest)).toHaveCount(0);
-    expect(JSON.stringify(await get(guest, '/api/myroom/visits/' + roomId, 'siwon'))).not.toContain('15');
+    // A random roomId or a coordinate can also contain the digits of a doll's id.
+    const hidden = await get<{ room: VisitedRoom }>(guest, '/api/myroom/visits/' + roomId, 'siwon');
+    expect(Object.keys(hidden.room).sort()).toEqual(Object.keys(seen.room).sort());
+    expect(hidden.room.layout).not.toHaveProperty('dome');
+    expect(hidden.room.dome).toBeNull();
+    expect(hidden.room.dolls).toEqual(places(1));
     expect(sent).toEqual([]);
   } finally { await context.close(); }
 });
