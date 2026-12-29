@@ -262,6 +262,7 @@ function SubwayPlay({ course, effects, sound, onReady, onStarted, onStartError, 
   course: SubwayCourse; onStop: (result: SubwayResult, inputs: SubwayInput[]) => void; onFinish: () => void; onQuit: () => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const view = useRef<HTMLDivElement>(null);
   const controller = useRef<SubwayController | null>(null);
   const speed = useRef<HTMLElement>(null), distance = useRef<HTMLElement>(null), distanceLabel = useRef<HTMLElement>(null);
   const time = useRef<HTMLElement>(null), brake = useRef<HTMLElement>(null);
@@ -302,7 +303,7 @@ function SubwayPlay({ course, effects, sound, onReady, onStarted, onStartError, 
           document.fonts?.load("800 17px TmoneyRoundWind").catch(() => undefined),
         ]);
         if (!live) return;
-        runtime = new SubwayController(canvas.current!, course, effects, {
+        runtime = new SubwayController(canvas.current!, view.current!, course, effects, {
           onState: next => { setMode(next.mode); setNotch(next.forced ? EB_NOTCH : next.notch); setForced(next.forced); },
           onHud: hud,
           onStop: (result, inputs) => { setOutcome(result); stopRef.current(result, inputs); },
@@ -374,10 +375,7 @@ function SubwayPlay({ course, effects, sound, onReady, onStarted, onStartError, 
       onMouseDown={event => event.preventDefault()} onClick={sound.toggle}>
       <SoundIcon muted={sound.muted} />
     </button>}
-    stage={{ width: STAGE.width, height: STAGE.height, content: <>
-      <canvas ref={canvas} width={STAGE.width} height={STAGE.height} role="img" className="subway-canvas"
-        aria-label={`${areaText(course)} ${course.route.title}에서 ${course.station}역으로 진입하는 열차. 제동 핸들을 조작해 열차 앞머리를 정지선에 세워요.`} />
-      {mode === "idle" && <img className="subway-loading" src={routeImage(course.route.id)} alt="" />}
+    stage={{ width: STAGE.width, height: STAGE.height, content: <div ref={view} className="subway-view">
       {mode === "countdown" && <div className="subway-banner" aria-live="polite">
         {resumed ? <strong>다시 출발!</strong> : <><small>이번 역은</small><strong>{course.station}역</strong><span>{course.speedKmh}km/h · {gradeText(course.grade)}</span></>}
       </div>}
@@ -387,7 +385,7 @@ function SubwayPlay({ course, effects, sound, onReady, onStarted, onStartError, 
         <strong>{outcome.kind === "pass" ? "무정차 통과" : `정지위치 ${subwayErrorLabel(outcome.errorCm)}`}</strong>
       </div>}
       {mode === "idle" && <div className="subway-banner" role="status">열차 준비 중…</div>}
-    </> }}
+    </div> }}
     bottom={<div className="subway-controls">
       <div className="subway-desk card">
         <div className="subway-gauge"><small>속도</small><span><b ref={speed}>{course.speedKmh}</b> km/h</span></div>
@@ -405,6 +403,11 @@ function SubwayPlay({ course, effects, sound, onReady, onStarted, onStartError, 
         <button type="button" className="subway-step primary-button" disabled={!driving || notch === EB_NOTCH} aria-label="제동 한 단 강하게" aria-keyshortcuts="ArrowUp" {...press(at => controller.current?.stepNotch(1, at))}>제동</button>
       </div>
     </div>}>
+    <div className="subway-scenery" data-notouchfx>
+      <canvas ref={canvas} width={STAGE.width} height={STAGE.height} role="img" className="subway-canvas"
+        aria-label={`${areaText(course)} ${course.route.title}에서 ${course.station}역으로 진입하는 열차. 제동 핸들을 조작해 열차 앞머리를 정지선에 세워요.`} />
+      {mode === "idle" && <img className="subway-loading" src={routeImage(course.route.id)} alt="" />}
+    </div>
     {confirming && <QuitDialog title="운행을 그만둘까요?" detail="지금 나가면 이번 운행은 미완료로 끝나요. 골드를 받지 못하고, 같은 열차로 다시 출발할 수 없어요."
       stay="계속 운행하기" onStay={stay} onQuit={() => { setConfirming(false); onQuit(); }} />}
   </PlayShell>;

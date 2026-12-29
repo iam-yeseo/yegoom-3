@@ -125,14 +125,31 @@ test('subway preview: the cab view and the brake handle fit any screen, and the 
   for (const element of [page.locator('.subway-destination strong'), controls.locator('.subway-gauge b').first(), notch(page, 'B3'), controls.locator('.primary-button')]) {
     await expect(element).toHaveCSS('font-family', appFont);
   }
-  for (const [width, height] of [[320, 568], [390, 844], [390, 600], [568, 320], [1280, 720]] as const) {
+  const desk = controls.locator('.subway-desk');
+  await expect(desk).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.9)');
+  if (await page.evaluate(() => CSS.supports('backdrop-filter', 'blur(6px)'))) {
+    await expect(desk).toHaveCSS('backdrop-filter', 'blur(6px)');
+  }
+  // Only the desk's fill lets the tracks show through. Keep the readings and active controls solid.
+  const opaque = controls.locator('.subway-desk, .subway-gauge, .subway-pressure, button:enabled');
+  await expect(controls).toHaveCSS('opacity', '1');
+  expect(await opaque.evaluateAll(nodes => nodes.every(node => getComputedStyle(node).opacity === '1'))).toBe(true);
+  const canvas = page.locator('.subway-canvas');
+  for (const [width, height] of [[320, 568], [390, 844], [390, 600], [568, 320], [844, 390], [1280, 720]] as const) {
     await page.setViewportSize({ width, height });
-    await page.waitForTimeout(150);
-    const view = (await page.locator('.subway-canvas').boundingBox())!;
-    expect(view.width / view.height).toBeCloseTo(360 / 540, 2);
-    expect(view.y + view.height).toBeLessThanOrEqual(height);
-    const box = (await controls.boundingBox())!;
-    expect(box.y + box.height).toBeLessThanOrEqual(height);
+    // Check both the canvas bounds and clipping by ancestors after rotation.
+    await expect(canvas).toBeInViewport({ ratio: 1 });
+    // A desktop scrollbar may reserve a gutter outside the game.
+    const bounds = (await shell(page).boundingBox())!;
+    expect(await canvas.boundingBox()).toEqual(bounds);
+    await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => el.width / el.height))
+      .toBeCloseTo(bounds.width / bounds.height, 2);
+    await expect(controls).toBeInViewport({ ratio: 1 });
+    const blocked = await shell(page).locator('button:enabled').evaluateAll(buttons => buttons.filter(button => {
+      const r = button.getBoundingClientRect();
+      return !button.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    }).map(button => button.getAttribute('aria-label') || button.textContent));
+    expect(blocked, `${width}×${height}`).toEqual([]);
   }
   await page.setViewportSize({ width: 390, height: 844 });
   // Arrow keys: ↑ brakes one notch harder, ↓ eases one. Left and right do nothing.

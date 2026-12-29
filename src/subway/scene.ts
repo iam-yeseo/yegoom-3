@@ -31,7 +31,7 @@ export class SubwayScene {
   private look = new Vector3();
   onPicture: (() => void) | null = null;
 
-  constructor(private canvas: HTMLCanvasElement, private course: SubwayCourse) {
+  constructor(private canvas: HTMLCanvasElement, private view: HTMLElement, private course: SubwayCourse) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     try {
       const world = new Scenery(course, () => this.onPicture?.());
@@ -97,21 +97,34 @@ export class SubwayScene {
   }
 
   resize(): boolean {
-    const width = Math.max(1, this.canvas.clientWidth), height = Math.max(1, this.canvas.clientHeight);
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const canvas = this.canvas.getBoundingClientRect(), frame = this.view.getBoundingClientRect();
+    const width = Math.max(1, Math.round(canvas.width)), height = Math.max(1, Math.round(canvas.height));
+    // Bound the cost of a full-screen WebGL buffer on high-density displays.
+    const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(2_000_000 / (width * height)));
     const size = this.renderer.getSize(new Vector2());
-    if (size.x === width && size.y === height && this.renderer.getPixelRatio() === ratio) return false;
-    this.renderer.setPixelRatio(ratio);
-    this.renderer.setSize(width, height, false);
-    this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
+    const resized = size.x !== width || size.y !== height || this.renderer.getPixelRatio() !== ratio;
+    if (resized) {
+      this.renderer.setPixelRatio(ratio);
+      this.renderer.setSize(width, height, false);
+    }
+    // Aim through the clear part of the screen, including the left column in
+    // landscape. A shifted frustum keeps verticals straight and the HUD fixed.
+    const fullHeight = Math.max(1, Math.min(height, frame.height * 1.5));
+    const focusX = frame.left - canvas.left + frame.width / 2;
+    const focusY = Math.min(height / 2, frame.top - canvas.top + frame.height * 0.6);
+    const dx = width / 2 - focusX, dy = fullHeight / 2 - focusY;
+    const previous = this.camera.view;
+    if (!resized && previous && previous.fullHeight === fullHeight && previous.offsetX === dx && previous.offsetY === dy) return false;
+    this.camera.setViewOffset(width, fullHeight, dx, dy, width, height);
     return true;
   }
 
   drawCab(x: number, brake: number, sway: number) {
     this.train.visible = false;
     const rock = Math.sin(x * 0.22) * 0.004 * sway, bob = Math.sin(x * 0.5) * 0.0025 * sway;
-    this.camera.position.set(-0.45 + rock, 2.75 + bob, -x + 1.2);
+    // Keep the stripe above the desk even when the bumper reaches it.
+    // Use a fixed setback so apparent speed tracks the simulation throughout.
+    this.camera.position.set(-0.45 + rock, 2.75 + bob, -x + 7);
     this.camera.rotation.set(-0.05 - brake * 0.006, 0, rock * 0.25);
     this.render(x, 66);
   }
@@ -138,10 +151,13 @@ export class SubwayScene {
       // The distant skyline sits at infinity. Crop the image to the actual
       // viewport without stretching it, keeping its horizon at eye level.
       const aspect = this.sky.image.width / this.sky.image.height;
-      const height = Math.min(fov === 66 ? 0.65 : 0.49, aspect / this.camera.aspect);
-      const width = height * this.camera.aspect / aspect;
+      const view = this.camera.view!;
+      const screenAspect = view.width / view.height;
+      const height = Math.min(fov === 66 ? 0.65 : 0.49, aspect / screenAspect);
+      const width = height * screenAspect / aspect;
       const direction = this.camera.getWorldDirection(this.look);
-      const horizon = 0.5 - direction.y / (2 * Math.tan(fov * Math.PI / 360));
+      const pitch = direction.y / (2 * Math.tan(fov * Math.PI / 360));
+      const horizon = 1 - ((0.5 + pitch) * view.fullHeight - view.offsetY) / view.height;
       this.sky.repeat.set(width, height);
       const level = this.course.route.id === "coast" ? 0.4 : 0.36;
       this.sky.offset.set((1 - width) * 0.43, level - horizon * height);
