@@ -53,11 +53,11 @@ test('wallpaper and floor change at once, and 취소 brings the old ones back', 
   await press(page, '꾸미기');
   await press(page, '방');
   const panel = page.getByRole('region', { name: '방 꾸미기' });
-  await expect(panel.locator('[data-paper]')).toHaveCount(6);
+  await expect(panel.locator('[data-paper]')).toHaveCount(12);
   await panel.getByRole('button', { name: '별밤' }).tap();
   await expect(surface(page, 'walls')).toHaveAttribute('src', /walls-star-8/);
   await press(page, '바닥');
-  await expect(panel.locator('[data-floor]')).toHaveCount(6);
+  await expect(panel.locator('[data-floor]')).toHaveCount(12);
   await panel.getByRole('button', { name: '잔디' }).tap();
   await expect(surface(page, 'floor')).toHaveAttribute('src', /floor-lawn-8/);
   await expect(stage(page).getByRole('img', { name: '별밤 벽지와 잔디 바닥이 있는 내 방' })).toHaveCount(1);
@@ -156,8 +156,8 @@ test('lab players can save all five sizes for free, but cannot purchase one', as
   const note = page.locator('.mr-lab');
   await expect(note).toContainText('실험실');
   await expect(note).toContainText('무료');
-  await expect(note).toContainText('정식 출시 후엔 꾸민 방이 초기화돼요.');
-  await expect(note).toContainText('골드로 가구를 사고 방을 넓힐 수 있어요.');
+  await expect(note).toContainText('저장한 방은 다른 플레이어도 구경할 수 있어요.');
+  await expect(note).toContainText('정식 출시 때 꾸민 방과 전시 사진은 초기화돼요.');
   const key = 'yegoom:myroom:user:e2e-min';
   await page.evaluate(key => {
     // This spot also fits in the smallest room. Only the change of room should reset it.
@@ -167,6 +167,11 @@ test('lab players can save all five sizes for free, but cannot purchase one', as
   }, key);
   await page.route('**/api/catchmind/gallery*', route => route.fulfill({ json: { nextBefore: null,
     rounds: [{ id: 'trial-round', answer: '토끼', image: '/myroom/sketch-1.svg' }] } }));
+  // The Worker keeps only what this player really has. Here it is about what this browser keeps.
+  await page.route('**/api/myroom/save', route => {
+    const { lab, revision, room } = route.request().postDataJSON();
+    return route.fulfill({ json: { lab, level: 1, levels: [], saved: { revision: revision + 1, savedAt: '2026-12-27T00:00:00.000Z', room } } });
+  });
   await page.reload();
   await expect(note).toBeVisible();
   const feet = page.locator('[data-shadow=girl]');
@@ -192,6 +197,7 @@ test('lab players can save all five sizes for free, but cannot purchase one', as
   // Release must not treat a trial as a purchase, even on this same browser and account.
   await page.route('**/api/myroom', route => route.fulfill({ json: { lab: false, level: 1,
     levels: [8, 9, 10, 11, 12].map((tiles, i) => ({ tiles, gold: i === 0 ? 0 : null })) } }));
+  await page.unroute('**/api/myroom/save');
   await page.route('**/api/myroom/save', route => {
     const { lab, revision, room } = route.request().postDataJSON();
     expect(lab).toBe(false);
@@ -287,9 +293,9 @@ test('new furniture waits in the cabinet, and the player sits on the pudding sof
   const pieces = page.locator('[data-room-stage] [data-piece]'), cabinet = page.getByRole('dialog', { name: '가구함' });
   await expect(pieces).toHaveCount(18);
   await press(page, '가구함');
-  await expect(cabinet).toContainText('물건 35개');
+  await expect(cabinet).toContainText('물건 53개');
   await press(page, '보관 중');
-  await expect(cabinet.locator('.mr-items li')).toHaveCount(18);
+  await expect(cabinet.locator('.mr-items li')).toHaveCount(36);
   for (const [name, count] of [['별 가랜드', 19], ['잼병 조명', 20], ['푸딩 소파', 21]] as const) {
     if (await cabinet.count() === 0) await press(page, '가구함');
     await cabinet.getByRole('button', { name }).tap();
@@ -352,7 +358,7 @@ for (const [width, height] of [[390, 844], [375, 667], [320, 568], [844, 390], [
     expect(await lab.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await press(page, '꾸미기');
     const floor = async () => { const { x, y, width: w } = await box(stage(page)); return { x: x + 625 / 1254 * w, y: y + 1164 / 1254 * w, right: x + 1213 / 1254 * w }; };
-    for (const [open, tab] of [['캐릭터', null], ['방', '벽지'], ['방', '바닥'], ['방', '크기']] as const) {
+    for (const [open, tab] of [['캐릭터', null], ['캐릭터', '머리'], ['캐릭터', '옷'], ['캐릭터', '액세서리'], ['방', '벽지'], ['방', '바닥'], ['방', '크기']] as const) {
       await press(page, open);
       if (tab) await press(page, tab);
       await page.waitForTimeout(400);
@@ -365,10 +371,44 @@ for (const [width, height] of [[390, 844], [375, 667], [320, 568], [844, 390], [
       expect(front.y <= panel.y + 1 || front.right <= panel.x + 1, `${open} ${tab}: ${JSON.stringify([front, panel])}`).toBe(true);
       const inside = await page.locator('.mr-dress').evaluate(el => {
         const { left, right } = el.getBoundingClientRect();
-        return [...el.querySelectorAll('header button, .mr-expand')].every(b => { const r = b.getBoundingClientRect(); return r.left >= left && r.right <= right; });
+        return [...el.querySelectorAll('header button, .mr-expand, .mr-now button')].every(b => { const r = b.getBoundingClientRect(); return r.left >= left - .5 && r.right <= right + .5; });
       });
       expect(inside).toBe(true);
       await press(page, '고르기 닫기');
     }
   });
 }
+
+test('a piece that looks the same all round says so, and one that does not shows its other side', async ({ page }) => {
+  await preview(page);
+  await press(page, '꾸미기');
+  const cabinet = page.getByRole('dialog', { name: '가구함' }), piece = (id: string) => page.locator(`img[data-piece=${id}]`);
+  const take = async (name: string) => {
+    if (await cabinet.count() === 0) await press(page, '가구함');
+    await cabinet.getByRole('button', { name: new RegExp(name) }).tap();
+    await expect(cabinet).toHaveCount(0);
+  };
+  await take('크림 카페 테이블');
+  const table = piece('cafetable'), before = await table.getAttribute('src');
+  await press(page, '회전');
+  await expect(page.getByText('크림 카페 테이블은 돌려도 모습이 같아요.')).toBeVisible();
+  await expect(page.getByText('크림 카페 테이블을 돌렸어요.')).toHaveCount(0);
+  await expect(table).toHaveAttribute('data-turn', '0');
+  await expect(table).toHaveAttribute('src', before!);
+  // Nothing was done, so what is taken back is the table itself.
+  await press(page, '실행 취소');
+  await expect(table).toHaveCount(0);
+  for (const [id, name, sides] of [['tulip', '튤립 스탠드', 4], ['moonlamp', '초승달 조명', 2], ['moonrug', '달무리 러그', 4], ['lemontree', '미니 레몬나무', 4]] as const) {
+    await take(name);
+    const seen = new Set<string>(), shadows = new Set<string>();
+    for (let turn = 0; turn < sides; turn++) {
+      await expect(piece(id)).toHaveAttribute('data-turn', String(turn));
+      seen.add((await piece(id).getAttribute('src'))!);
+      shadows.add((await page.locator(`[data-shadow=${id}]`).getAttribute('src'))!);
+      await press(page, '회전');
+      await expect(page.getByText(`${name}${name === '초승달 조명' ? '을' : '를'} 돌렸어요.`).or(page.getByText('벽이나 물건에 닿지 않게 조금 옮겨서 돌렸어요.')).first()).toBeVisible();
+    }
+    expect([seen.size, shadows.size], id).toEqual([sides, sides]);
+    await press(page, '보관');
+  }
+});

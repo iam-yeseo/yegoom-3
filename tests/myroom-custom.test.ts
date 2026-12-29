@@ -5,18 +5,25 @@ import {
   board, corners, distance, ids, initial, loadRoom, misplaced, move, piece, point, position, putBack, resize, restore, rotate, storePiece, tile, turns,
   saveRoom, saveSteps, stepsKey, type Id, type Layout,
 } from '../src/myroom/layout';
-import { characters, floorings, plain, readLook, wallpapers } from '../src/myroom/looks';
+import { accs, characters, floorings, hairs, plain, readLook, wallpapers, wears } from '../shared/room-looks';
 import { stepWalk, walkPath } from '../src/myroom/navigation';
 import { planSeat, restoreSeat } from '../src/myroom/seating';
+import { art, looksTheSame, shadow } from '../src/myroom/art';
 
 const added = ids.filter(id => initial[id].stored);
+/** What came with the three themes. A room saved before them knows nothing of it. */
+const themed = ids.slice(ids.indexOf('cherrychair'));
+/** A room with nobody but the player in it. */
+const cleared = ids.reduce((room, id) => id === 'girl' || room[id].stored ? room : storePiece(room, id), initial);
 const sizes = ROOM_RULES.levels.map(({ tiles }) => tiles);
 const saved = (value: unknown) => vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(value) });
 afterEach(() => vi.unstubAllGlobals());
 
 describe('new furniture', () => {
   it('waits in the cabinet, of every kind', () => {
-    expect(added).toHaveLength(18);
+    expect(added).toHaveLength(36);
+    expect(themed).toHaveLength(18);
+    expect(themed.every(id => initial[id].stored)).toBe(true);
     expect(new Set(added.map(id => piece(id).kind))).toEqual(new Set(['furniture', 'rug', 'prop', 'wall']));
   });
 
@@ -29,8 +36,7 @@ describe('new furniture', () => {
   });
 
   it.each(added)('turns %s all the way round in an empty room', id => {
-    let layout = ids.reduce((room, other) => other === 'girl' || room[other].stored ? room : storePiece(room, other), initial);
-    layout = restore(layout, id)!;
+    let layout = restore(cleared, id)!;
     const start = layout[id];
     for (let i = 0; i < turns(id); i++) {
       layout = rotate(layout, id)!;
@@ -39,6 +45,20 @@ describe('new furniture', () => {
     }
     expect(layout[id].turn).toBe(start.turn);
     expect(distance(layout[id], start)).toBeLessThan(1);
+  });
+
+  it('shows from every side what is not the same all round, and knows when nothing was turned', () => {
+    const alone = (id: Id) => restore(cleared, id)!, same = (id: Exclude<Id, 'girl'>, layout = alone(id)) => looksTheSame(layout, rotate(layout, id)!, id);
+    const themes = ['cafetable', 'cherrytart', 'tulip', 'moonlamp', 'inkbottle', 'moonrug', 'lemontree', 'mister'] as const;
+    expect(themes.filter(id => same(id))).toEqual(['cafetable']);
+    for (const id of themes) {
+      const views = new Set(Array.from({ length: turns(id) }, (_, turn) => art(id, turn)));
+      expect(views.size, id).toBe(id === 'cafetable' ? 1 : turns(id));
+      // Each of them has the shadow that belongs to it.
+      expect(new Set([...views].map((_, turn) => shadow(id, { ...alone(id)[id], ...point(4, 4), turn }).name)).size, id).toBe(views.size);
+    }
+    // With something on it the table is not the same any more.
+    expect(same('cafetable', restore(alone('cafetable'), 'mug')!)).toBe(false);
   });
 
   it('holds all of it at once in the largest room', () => {
@@ -55,7 +75,7 @@ describe('new furniture', () => {
     expect(restore(bare, 'jam')!.jam.parent).toBeUndefined();
   });
 
-  it.each(['pudding', 'marsh'] as const)('lets the player sit on %s and finds the seat again after a reload', id => {
+  it.each(['pudding', 'marsh', 'cherrychair', 'navysofa', 'rattanbench'] as const)('lets the player sit on %s and finds the seat again after a reload', id => {
     const layout = restore(initial, id)!;
     const plan = planSeat(layout, layout.girl, id, layout[id])!;
     expect(plan).not.toBeNull();
@@ -65,17 +85,62 @@ describe('new furniture', () => {
   });
 });
 
+describe('a chair with its back to the wall', () => {
+  it.each(['cherrychair', 'navysofa', 'rattanbench'] as const)('%s is sat on only from its open side, whichever way it is turned', id => {
+    const out = restore({ ...cleared, girl: { ...initial.girl, ...point(7, 7) } }, id)!, middle = move(out, id, point(4, 4));
+    expect(middle.ok).toBe(true);
+    let layout: Layout = { ...out, [id]: middle.pose };
+    for (let turn = 0; turn < 4; turn++) {
+      const center = tile(layout[id]), { seat, path } = planSeat(layout, layout.girl, id, layout[id])!;
+      const [u, v] = [[1, 0], [0, 1], [-1, 0], [0, -1]][layout[id].turn]!, to = tile(seat.approach);
+      // The place to stand before sitting down is straight in front of it.
+      expect((to.u - center.u) * u + (to.v - center.v) * v, `turn ${turn}`).toBeGreaterThan(.8);
+      expect(path.at(-1)).toMatchObject({ x: expect.closeTo(seat.approach.x), y: expect.closeTo(seat.approach.y) });
+      layout = rotate(layout, id)!;
+    }
+  });
+  it('says no while something stands in front of it', () => {
+    const chair = restore(cleared, 'cherrychair')!, at = tile(chair.cherrychair);
+    const [u, v] = [[1, 0], [0, 1], [-1, 0], [0, -1]][chair.cherrychair.turn]!;
+    const blocked: Layout = { ...restore(chair, 'plant')!, plant: { ...point(at.u + u, at.v + v), turn: 0 } };
+    expect(misplaced(blocked)).toEqual([]);
+    expect(planSeat(blocked, blocked.girl, 'cherrychair', blocked.cherrychair)).toBeNull();
+  });
+});
+
+describe('the new tables', () => {
+  it.each([['cafetable', ['cherrytart', 'mug']], ['writingdesk', ['inkbottle', 'mister', 'books']]] as const)('%s takes what stands on it along and turns it too', (id, props) => {
+    let layout = restore(resize(cleared, 12), id)!;
+    for (const prop of props) layout = restore(layout, prop)!;
+    expect(props.map(prop => layout[prop].parent)).toEqual(props.map(() => id));
+    expect(new Set(props.map(prop => layout[prop].slot)).size).toBe(props.length);
+    const from = props.map(prop => position(layout, prop)), moved = { ...layout, [id]: move(layout, id, point(8, 8)).pose };
+    const by = { x: moved[id].x - layout[id].x, y: moved[id].y - layout[id].y };
+    props.forEach((prop, i) => expect(position(moved, prop)).toEqual({ x: expect.closeTo(from[i]!.x + by.x), y: expect.closeTo(from[i]!.y + by.y) }));
+    const turned = rotate(moved, id)!, center = tile(turned[id]);
+    props.forEach(prop => {
+      const { elevation } = piece(id).top!, was = position(moved, prop), now = position(turned, prop);
+      const a = tile({ x: was.x, y: was.y + elevation }), b = tile({ x: now.x, y: now.y + elevation }), c = tile(moved[id]);
+      expect(b.u - center.u).toBeCloseTo(-(a.v - c.v));
+      expect(b.v - center.v).toBeCloseTo(a.u - c.u);
+    });
+  });
+});
+
 describe('a look', () => {
-  it('has eight characters, six wallpapers and six floors, each with a name of its own', () => {
-    for (const [list, count] of [[characters, 8], [wallpapers, 6], [floorings, 6]] as const) {
+  it('has eight characters, twelve wallpapers and twelve floors, each with a name of its own', () => {
+    for (const [list, count] of [[characters, 8], [wallpapers, 12], [floorings, 12], [hairs, 4], [wears, 4], [accs, 4]] as const) {
       expect(new Set(Object.values(list)).size).toBe(count);
       expect(Object.keys(list)).toHaveLength(count);
     }
   });
   it('is kept, and anything unknown in it becomes what every room begins with', () => {
-    expect(readLook({ who: 'cat', paper: 'star', floor: 'lawn' })).toEqual({ who: 'cat', paper: 'star', floor: 'lawn' });
+    expect(readLook({ who: 'cat', paper: 'star', floor: 'lawn' })).toEqual({ who: 'cat', parts: null, paper: 'star', floor: 'lawn' });
     expect(readLook({ who: 'constructor', paper: 7, floor: 'lawn' })).toEqual({ ...plain, floor: 'lawn' });
     expect(readLook(undefined)).toEqual(plain);
+    // Of a character of the player's own only what is gone is put back.
+    expect(readLook({ ...plain, parts: { hair: 'pony', wear: 'cape', acc: 'glasses' } }).parts).toEqual({ hair: 'pony', wear: 'sailor', acc: 'glasses' });
+    expect(readLook({ ...plain, parts: 'pony' }).parts).toBeNull();
   });
   it('opens a room saved before there were looks and new furniture just as it was', () => {
     const before = move(storePiece(initial, 'plant'), 'stool', point(6.5, 5.5));
@@ -84,8 +149,15 @@ describe('a look', () => {
     saved(old);
     expect(loadRoom()).toEqual({ ...room, look: plain, size: 8 });
   });
+  it('opens a room saved before the themes with its furniture where it was and the new things in the cabinet', () => {
+    const room: Layout = { ...restore(resize(initial, 11), 'bed')!, look: { ...plain, who: 'cat', paper: 'star' } };
+    const old: Partial<Layout> = { ...room, look: { who: 'cat', paper: 'star', floor: 'wood' } as Layout['look'] };
+    for (const id of themed) delete old[id];
+    saved(old);
+    expect(loadRoom()).toEqual(room);
+  });
   it('comes back with the room it was chosen in', () => {
-    const room: Layout = { ...resize(initial, 10), look: { who: 'baker', paper: 'sky', floor: 'choco' } };
+    const room: Layout = { ...resize(initial, 10), look: { who: 'baker', parts: null, paper: 'sky', floor: 'choco' } };
     saved(room);
     expect(loadRoom()).toEqual(room);
     saved({ ...room, size: 30, look: null });
@@ -284,7 +356,7 @@ describe('a room that is kept', () => {
   it('keeps a smaller room and its cabinet through reload, including a desk and everything on it', () => {
     const large = resize(initial, 12);
     const before: Layout = {
-      ...large, look: { who: 'baker', paper: 'sky', floor: 'choco' },
+      ...large, look: { who: 'baker', parts: null, paper: 'sky', floor: 'choco' },
       desk: move(large, 'desk', point(10.5, 4)).pose,
       rug: move(large, 'rug', point(8.75, 4)).pose,
       drawing: move(large, 'drawing', { x: 1429, y: 650 }).pose,

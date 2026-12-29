@@ -28,9 +28,12 @@ import { ToiletError, readToiletSummary, toiletRoute } from './toilet';
 import { BungeoError, bungeoRoute } from './bungeo';
 import { ChatError, readChat, readChatPhoto, reactToChat, sendChat } from './chat';
 import { CHAT_RULES } from '../shared/chat';
+import { ROOM_PHOTO } from '../shared/myroom';
 import { advanceVault, readVaultSummary, VaultError, vaultRoute } from './vault';
 import { advanceQuiz, quizArchive, QuizError, quizRoute, readQuizSummary } from './quiz';
 import { RoomError, roomRoute, saveRoom } from './myroom';
+import { readReportedPhotos, readRoomPhoto, reportRoomPhoto, settlePhoto, uploadRoomPhoto } from './myroom-photos';
+import { readVisits, visitRoom } from './myroom-visits';
 import { advanceSnack, readSnackSummary, SnackError, snackRoute } from './snack';
 import { refillQuiz } from './quiz-ai';
 import { readAdminOperations, saveOperation } from './operation-settings';
@@ -694,7 +697,7 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
   const user = await requireUser(request, env, now.getTime());
   const expectedUserId = request.headers.get('X-Expected-User-Id');
   const needsAccount = (request.method === 'POST' && (
-    url.pathname.startsWith('/api/shop/') || url.pathname.startsWith('/api/me/nickname-tag/') || url.pathname === '/api/mystery/runs' || url.pathname === '/api/escape/arcade' || url.pathname === '/api/vault/enter' || url.pathname.startsWith('/api/quiz/') || url.pathname === '/api/snack/order' || url.pathname === '/api/myroom/expand' || url.pathname === '/api/myroom/save' || url.pathname === '/api/bungeo' || url.pathname === '/api/chat'
+    url.pathname.startsWith('/api/shop/') || url.pathname.startsWith('/api/me/nickname-tag/') || url.pathname === '/api/mystery/runs' || url.pathname === '/api/escape/arcade' || url.pathname === '/api/vault/enter' || url.pathname.startsWith('/api/quiz/') || url.pathname === '/api/snack/order' || url.pathname.startsWith('/api/myroom/') || url.pathname === '/api/bungeo' || url.pathname === '/api/chat'
   )) || (request.method === 'PUT' && (url.pathname === '/api/me/nickname-tag' || url.pathname.startsWith('/api/chat/')));
   const action = pushAction(url.pathname);
   if ((needsAccount || action || expectedUserId !== null) && expectedUserId !== user.id) {
@@ -804,6 +807,17 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
       try { newsId = decodeURIComponent(newsMatch[1]!); } catch { throw new HttpError(400, 'INVALID_SETTING', '뉴스를 확인해 주세요.'); }
       await setStockNewsHidden(env.DB, admin, newsId, input.hidden, Date.now());
       return json(await adminState(env, new Date()));
+    }
+    if (url.pathname === '/api/admin/myroom/photos') {
+      if (request.method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+      return json(await readReportedPhotos(env.DB));
+    }
+    const reportedMatch = /^\/api\/admin\/myroom\/photos\/([\w-]{1,128})$/.exec(url.pathname);
+    if (reportedMatch) {
+      if (request.method !== 'PUT') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+      const input = await body(request);
+      if (input.expectedUserId !== undefined && input.expectedUserId !== user.id) throw new HttpError(409, 'ACCOUNT_CHANGED', '로그인한 계정이 바뀌었어요. 화면을 새로고침해 주세요.');
+      return json(await settlePhoto(env.DB, admin, reportedMatch[1]!, input, new Date()));
     }
     const holidayMatch = /^\/api\/admin\/market-holidays(?:\/(\d{4}-\d{2}-\d{2}))?$/.exec(url.pathname);
     if (holidayMatch) {
@@ -978,6 +992,21 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     if (request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
     // A full room is about 5KB of text.
     return json(await saveRoom(env.DB, user, await body(request, 32_768), now));
+  }
+  if (url.pathname === '/api/myroom/photos') {
+    if (request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+    return json(await uploadRoomPhoto(env.DB, user, await body(request, Math.ceil(ROOM_PHOTO.maxBytes / 3) * 4 + 4096), now.getTime()));
+  }
+  const roomPhotoMatch = /^\/api\/myroom\/photos\/([\w-]{1,128})(\/report)?$/.exec(url.pathname);
+  if (roomPhotoMatch) {
+    if (request.method !== (roomPhotoMatch[2] ? 'POST' : 'GET')) throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+    if (roomPhotoMatch[2]) return json(await reportRoomPhoto(env.DB, user, roomPhotoMatch[1]!, await body(request, 1024), now.getTime()));
+    return readRoomPhoto(env.DB, user, roomPhotoMatch[1]!);
+  }
+  const visitMatch = /^\/api\/myroom\/visits(?:\/([\w-]{1,64}))?$/.exec(url.pathname);
+  if (visitMatch) {
+    if (request.method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+    return json(visitMatch[1] ? await visitRoom(env.DB, user, visitMatch[1]) : await readVisits(env.DB, user));
   }
   const quizMatch = /^\/api\/quiz(?:\/(start|answer))?$/.exec(url.pathname);
   if (quizMatch) {

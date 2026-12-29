@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { distance, slope, type Layout, type Point, type SeatId } from './layout';
+import { distance, seats, slope, type Layout, type Point, type SeatId } from './layout';
 import { planWallVisit } from './frame';
 import { planShelf } from './shelf';
 import { stepWalk, walkPath } from './navigation';
@@ -15,11 +15,10 @@ const keys: Record<string, Point> = {
 };
 
 /** What the character can walk up to and use. */
-export const places = { sofa: '소파', stool: '스툴', pudding: '푸딩 소파', marsh: '마시멜로 스툴',
+export const places = { sofa: '소파', stool: '스툴', pudding: '푸딩 소파', marsh: '마시멜로 스툴', cherrychair: '체리 의자', navysofa: '독서 소파', rattanbench: '라탄 벤치',
   shelf: '인형 진열장', drawing: '캐치마인드 액자', stocks: '주식 전광판' };
 export type WalkAction = keyof typeof places;
 export type Visit = Exclude<WalkAction, SeatId>;
-export const seats: readonly SeatId[] = ['sofa', 'pudding', 'stool', 'marsh'];
 export const isSeat = (id: WalkAction): id is SeatId => (seats as readonly string[]).includes(id);
 /** Shown with a dot in its colour: on the way, there, for information, not possible. */
 export type Tone = 'going' | 'done' | 'info' | 'blocked';
@@ -39,7 +38,8 @@ export interface SitFrame {
   progress: number;
 }
 
-function savedPose(room: Layout): SitFrame | null {
+/** Where she sits, if she sat down there and still can. */
+export function savedPose(room: Layout): SitFrame | null {
   const saved = room.girl.seat;
   if (!saved || !seats.includes(saved.id)) return null;
   const seat = restoreSeat(room, saved.id, saved.slot);

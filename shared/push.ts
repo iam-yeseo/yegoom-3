@@ -25,7 +25,7 @@ export function pushCategory(payload: NotificationPayload): PushCategory {
     case 'rank': case 'lotto': case 'speetto': return 'rewards';
     case 'stock': return 'stocks';
     case 'achievement': return 'achievements';
-    case 'admin': return 'admin';
+    case 'admin': case 'room': return 'admin';
   }
 }
 

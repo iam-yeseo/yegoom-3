@@ -21,6 +21,7 @@ import type {
   SubwayFinishInput, SubwayFinishResponse, SubwayRunInput, SubwayState,
   LaunchGiftResponse, LuckPhotoResponse, RoomSaveInput, RoomState, PasswordChangeInput, RankingResponse, TagDrawInput, TagEvolveInput, TagResponse, NotificationsResponse, NotificationSummary,
   AchievementsResponse, AchievementClaimInput, AchievementEventInput } from "../shared/types";
+import type { PhotoReport, ReportedPhoto, VisitAnswer, VisitList } from "../shared/myroom";
 import type { NoticesReadResponse } from "../shared/notices";
 import type { ChatReaction, ChatReceipt, ChatSendInput, ChatUpdate } from "../shared/chat";
 import { BINGO_RULES, type ArcadeGame } from "../shared/balance";
@@ -59,6 +60,10 @@ export const accountChanged = (error: unknown): boolean => error instanceof ApiF
 export const refusedByServer = (error: unknown, retry = false): boolean =>
   error instanceof ApiFailure && error.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status)
   && !accountChanged(error) && error.code !== "INVALID_RESPONSE" && !(retry && error.code === "GAME_PAUSED");
+/** Not refused, but not kept either: it never left this device, nobody is signed in any more, or somebody else
+ * is, or it was one too many. Anything else that went wrong says nothing about it. */
+export const nothingKept = (error: unknown): boolean =>
+  notSent(error) || accountChanged(error) || (error instanceof ApiFailure && (error.status === 401 || error.status === 429));
 function invalidResponse(): never {
   throw new ApiFailure(0, "응답을 확인하지 못했어요. 다시 확인해 주세요.", "INVALID_RESPONSE");
 }
@@ -164,8 +169,19 @@ async function streamBingoCreate(viewerId: string, input: BingoCreateInput, onPr
 function accountRequest<T>(expectedUserId: string, path: string, init?: RequestInit): Promise<T> {
   return request<T>(path, { ...init, headers: { "X-Expected-User-Id": expectedUserId } });
 }
+/** A photo out of a room in 마이룸. An <img> could not say on whose screen it is asked for, and it is never kept
+ * anywhere: whoever may not see it any more does not get it out of a cache either. */
+async function roomPhoto(viewerId: string, id: string, signal: AbortSignal): Promise<{ blob: Blob; at: number | null }> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/myroom/photos/${id}`, { signal, credentials: "same-origin", cache: "no-store", headers: { "X-Expected-User-Id": viewerId } });
+  } catch { throw new ApiFailure(0, "연결하지 못했어요. 잠시 후 다시 시도해 주세요."); }
+  if (!response.ok) throw failure(response.status, await response.json().catch(() => null));
+  const at = Date.parse(response.headers.get("Last-Modified") ?? "");
+  try { return { blob: await response.blob(), at: Number.isNaN(at) ? null : at }; } catch { return invalidResponse(); }
+}
 /** Fetch does not tell how much of a body has gone out. A photo does, so its wait can be shown. */
-function sendPhoto<T>(expectedUserId: string, path: string, body: string, onProgress: (part: number) => void): Promise<T> {
+function sendPhoto<T>(expectedUserId: string, path: string, body: string, onProgress: (part: number) => void, signal?: AbortSignal): Promise<T> {
   if (!navigator.onLine) return Promise.reject(new ApiFailure(0, "인터넷 연결을 확인해 주세요.", "OFFLINE"));
   return new Promise((resolve, reject) => {
     const upload = new XMLHttpRequest();
@@ -182,6 +198,8 @@ function sendPhoto<T>(expectedUserId: string, path: string, body: string, onProg
     };
     upload.onerror = () => reject(new ApiFailure(0, "연결하지 못했어요. 잠시 후 다시 시도해 주세요."));
     upload.ontimeout = () => reject(new ApiFailure(0, WRITE_LATE, "TIMEOUT"));
+    upload.onabort = () => reject(new ApiFailure(0, "보내기를 그만뒀어요.", "CANCELLED"));
+    signal?.addEventListener("abort", () => upload.abort(), { once: true });
     upload.send(body);
   });
 }
@@ -265,6 +283,17 @@ export const api = {
     accountRequest<RoomState>(viewerId, "/myroom", { signal })),
   saveRoom: (viewerId: string, input: RoomSaveInput) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
     accountRequest<RoomState>(viewerId, "/myroom/save", { method: "POST", signal, body: JSON.stringify(input) })),
+  roomPhoto: (viewerId: string, id: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal => roomPhoto(viewerId, id, signal)),
+  sendRoomPhoto: (viewerId: string, input: { requestId: string; lab: boolean; photo: string }, onProgress: (part: number) => void, signal: AbortSignal) =>
+    sendPhoto<{ id: string }>(viewerId, "/myroom/photos", JSON.stringify(input), onProgress, signal),
+  reportRoomPhoto: (viewerId: string, id: string, reason: PhotoReport) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
+    accountRequest<{ ok: true }>(viewerId, `/myroom/photos/${id}/report`, { method: "POST", signal, body: JSON.stringify({ reason }) })),
+  roomVisits: (viewerId: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal => accountRequest<VisitList>(viewerId, "/myroom/visits", { signal })),
+  visitRoom: (viewerId: string, roomId: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
+    accountRequest<VisitAnswer>(viewerId, `/myroom/visits/${encodeURIComponent(roomId)}`, { signal })),
+  reportedPhotos: (viewerId: string) => accountRequest<{ photos: ReportedPhoto[] }>(viewerId, "/admin/myroom/photos"),
+  settlePhoto: (viewerId: string, id: string, remove: boolean) =>
+    accountRequest<{ photos: ReportedPhoto[] }>(viewerId, `/admin/myroom/photos/${id}`, { method: "PUT", body: JSON.stringify({ remove, expectedUserId: viewerId }) }),
   /** The level the room is widened to, for the price that was shown. */
   expandRoom: (viewerId: string, level: number, gold: number) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
     accountRequest<RoomState>(viewerId, "/myroom/expand", { method: "POST", signal, body: JSON.stringify({ level, gold }) })),

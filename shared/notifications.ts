@@ -38,6 +38,8 @@ export type NotificationPayload =
   /** answer: the right option, 1–5. gold: the reader's share, 0 when wrong or late. */
   | { kind: 'quiz'; event: 'result'; roundId: string; answer: number; winners: number; total: number; gold: number }
   | { kind: 'snack'; roundDate: string }
+  /** An operator has taken the photo in the reader's own room down. */
+  | { kind: 'room'; event: 'photo' }
   | { kind: 'stock'; event: 'delisted' | 'whale'; ticker: string; name: string; detail: string }
   | { kind: 'admin'; title: string; body: string }
   /** Titles may change. The gold amount belongs to the original unlock. */
@@ -130,6 +132,8 @@ export function notificationText(notification: AppNotification, name: (userId: s
     }
     case 'snack':
       return { title: '예기요 · 문 앞에 야식이 도착했어요', body: '배달 봉투를 열어 보세요.', link: '#/play/snack', emoji: '🛵' };
+    case 'room':
+      return { title: '마이룸 액자의 사진을 내렸어요', body: '다른 플레이어가 불편할 수 있는 사진이라 운영자가 내렸어요. 방과 다른 전시는 그대로 보여요.', link: '#/myroom', emoji: '🖼️' };
     case 'stock':
       return payload.event === 'delisted'
         ? { title: `${payload.name}${subjectParticle(payload.name)} 상장폐지됐어요`, body: payload.detail, link: '#/stock', emoji: '📉' }

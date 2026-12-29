@@ -41,7 +41,7 @@ POSES = {
 HIP = .64
 def girl(pose='stand', facing=135, at=(0,0,0), res=.018, col=None, pitch=17, blink=False, look=0, who='girl'):
     """facing: 135 = 화면 정면, 180 = +u(오른쪽 아래), 90 = +v(왼쪽 아래), -45 = 뒷모습. who: people.py의 CAST."""
-    P = POSES[pose]; W_ = CAST[who]; C = {**BASE, **W_['col']}
+    W_ = CAST[who]; P = {**POSES[pose], **W_.get('poses', {}).get(pose, {})}; C = {**BASE, **W_['col']}      # poses: 캐릭터만의 자세
     col = col or bpy.context.scene.collection
     root = bpy.data.objects.new('girl-' + pose, None); col.objects.link(root)
     def add(n, f, lo, hi, m, r=res, sm=2, once=None):
@@ -86,7 +86,7 @@ def girl(pose='stand', facing=135, at=(0,0,0), res=.018, col=None, pitch=17, bli
         st = add('star', star((0,0,0), .17), (-.3,-.15,-.3), (.3,.15,.3), starm, .010, once='')
         n = Vector((-.55,-.62,.45)).normalized()
         st.matrix_local = head @ Matrix.Translation(s0) @ (n.to_track_quat('-Y', 'Z').to_matrix().to_4x4())
-    for o in hd: o.matrix_local = head
+    for o in hd: o.matrix_local = head; o['head'] = 1      # app.py가 머리와 몸을 나눠 그릴 때 본다
     # body: 옷은 서 있을 때와 앉을 때만 다르다
     shape = ('seat' if P.get('seat') else '') + ('up' if big else '')
     B = [add('w-' + n, f, a, b, paint(n, v, *k), res if n not in ('heart','button','cord','fish','bow') else .009, once=shape)
@@ -100,8 +100,9 @@ def girl(pose='stand', facing=135, at=(0,0,0), res=.018, col=None, pitch=17, bli
         else: armsS.append(smin([sph((s*.345,0,1.41), .185), cap(sh, tuple(A(sh)*.45 + el*.55), .17,.165)], .06))
         th = ha + A([-s*.075, -.07, .055])
         armsK.append(smin([cap(sh, el, .125,.115), cap(el, ha, .115,.10), ell(ha + d*.05, (.135,.135,.14)), sph(th, .055)], .05))
-    B.append(add('sleeve', smin(armsS, 0), (-1.95,-1.25,.6), (1.6,.8,2.45), paint('sleeve', C[W_['arm']], .42 if W_.get('gloss') else .66, .1 if W_.get('gloss') else .3, .25 if W_.get('gloss') else 0.)))
-    B.append(add('arms', smin(armsK, 0), (-1.95,-1.25,.6), (1.6,.8,2.45), skin))
+    far = min(-1.95, P['aL'][1][0] - .20) if W_.get('poses') else -1.95      # 멀리 뻗은 손끝이 깎이지 않게(완성형 8종은 그대로)
+    B.append(add('sleeve', smin(armsS, 0), (far,-1.25,.6), (1.6,.8,2.45), paint('sleeve', C[W_['arm']], .42 if W_.get('gloss') else .66, .1 if W_.get('gloss') else .3, .25 if W_.get('gloss') else 0.)))
+    B.append(add('arms', smin(armsK, 0), (far,-1.25,.6), (1.6,.8,2.45), skin))
     for o in B: o.matrix_local = body
     legs, socks, shoes, pants = [], [], [], []
     for s, k in ((-1,'lL'), (1,'lR')):

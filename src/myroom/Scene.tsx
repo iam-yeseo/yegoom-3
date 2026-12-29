@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type PointerEvent, type ReactNode } from 'react';
 import { dollSrc } from '../claw/render';
-import { boxOf, floorOf, inRoom, isLoaded, load, shadow, sheetOf, spriteSrc, wallsOf, type Box, type Looks, type ShadowArea } from './art';
+import { boxOf, floorOf, inRoom, isLoaded, shadow, spriteSrc, wallsOf, type Box, type Looks, type ShadowArea } from './art';
 import type { Doll } from './dolls';
-import { floorings, wallpapers } from './looks';
-import { drawn, headingOf, Person, seatHeading, seatSheet, stepPose, useWave, type Heading } from './Person';
-import type { Picture } from './PictureFrame';
+import { floorings, wallpapers } from '../../shared/room-looks';
+import { around, isHere, seated as sitting, seatShade, standing, type Heading, type Layer } from './figure';
+import { headingOf, Person, seatHeading, stepPose, useSharp, useWave } from './Person';
+import type { Picture } from './picture';
 import { isSeat, places, type SitFrame, type WalkFrame, type WalkAction, type Visit } from './useWalk';
 import { SIDE, board, corners, distance, footprint, ids, move, piece, point, position, rugs, slope, stacking, tile, type Layout, type Point, type Id } from './layout';
 import { dollSpots } from './sprites';
@@ -72,7 +73,7 @@ const paper = { width: 95.6, height: 79.8, out: .15, drop: 10.2 };
 function Paper({ pose, picture }: { pose: Layout['drawing']; picture: Picture }) {
   const left = pose.x < 625, side = left ? -1 : 1, slant = side * 42.5 / 73.5;
   const x = pose.x - side * paper.out * 73.5, y = pose.y + paper.out * 42.5 + paper.drop;
-  return <svg className="mr-picture" viewBox={`0 0 ${SIDE} ${SIDE}`} role="img" aria-label={'액자에 걸린 그림 ' + picture.answer}>
+  return <svg className="mr-picture" viewBox={`0 0 ${SIDE} ${SIDE}`} role="img" aria-label={picture.photo ? '액자에 걸린 사진' : '액자에 걸린 그림 ' + picture.answer}>
     <image href={picture.image} x={-paper.width / 2} y={-paper.height / 2} width={paper.width} height={paper.height}
       preserveAspectRatio="xMidYMid meet" transform={`matrix(1 ${slant} 0 1 ${x} ${y})`}/>
   </svg>;
@@ -102,9 +103,9 @@ function Dolls({ dolls, at, turn, faded }: { dolls: readonly Doll[]; at: Point; 
   });
 }
 
-function characterAction(greet: () => void): HTMLAttributes<HTMLDivElement> {
+function characterAction(greet: () => void, name: string): HTMLAttributes<HTMLDivElement> {
   return {
-    role: 'button', 'aria-label': '내 캐릭터 인사하기', tabIndex: 0,
+    role: 'button', 'aria-label': name, tabIndex: 0,
     onClick: e => { if (!e.detail) greet(); },
     onKeyDown: e => {
       if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); greet(); }
@@ -135,14 +136,22 @@ function painted(img: HTMLImageElement, u: number, v: number) {
   }
   return mask.data[4 * (Math.floor(v * FINE) * mask.width + Math.floor(u * mask.width)) + 3]! > 35;
 }
-function opaque(el: HTMLElement, p: Point) {
+/** Whether one picture, or one cell of a strip, is painted at a point on the screen. */
+function hits(el: Element, img: HTMLImageElement, p: Point) {
   const box = el.getBoundingClientRect();
   const u = (p.x - box.x) / box.width, v = (p.y - box.y) / box.height;
   if (u < 0 || v < 0 || u >= 1 || v >= 1) return false;
-  const img = el instanceof HTMLImageElement ? el : el.querySelector('img');
-  if (!img) return true;
   const cells = Number(img.dataset.cells ?? 1);
   return painted(img, (Number(img.dataset.cell ?? 0) + u) / cells, v);
+}
+function opaque(el: HTMLElement, p: Point) {
+  if (el instanceof HTMLImageElement) return hits(el, el, p);
+  // The topmost of the layers decides: the arm of a chair in front of somebody is not them.
+  for (const layer of [...el.children].reverse()) {
+    if (layer instanceof HTMLImageElement) { if (hits(layer, layer, p)) return false; }
+    else if (hits(layer, layer.querySelector('img')!, p)) return true;
+  }
+  return false;
 }
 
 /** The share of `back` that `front` is painted over. */
@@ -187,6 +196,8 @@ interface SceneProps {
   onCovered: (covered: boolean) => void;
   onCommit: (layout: Layout) => void;
   onSteps: (id: Id, dx: number, dy: number) => void;
+  /** Somebody else is looking around: whose room it is, and what in it can be seen up close. */
+  guest?: { name: string; see: readonly Visit[] };
 }
 interface Grip {
   id: Id | null;
@@ -205,7 +216,9 @@ const actions = new Set<Id>(Object.keys(places) as Id[]);
 const action = (id: Id | null) => id && actions.has(id) ? id as WalkAction : undefined;
 
 export function Scene({ layout, selected, edit, still, held, walk, sit, visit, looks, dolls, picture, stopWalk, onWalk, onGreet, view, onView,
-  bad, onSelect, onDraft, onCovered, onCommit, onSteps }: SceneProps) {
+  bad, onSelect, onDraft, onCovered, onCommit, onSteps, guest }: SceneProps) {
+  /** What pressing it does. A guest sits down nowhere. */
+  const usable = (id: Id | null) => guest && !(guest.see as readonly (Id | null)[]).includes(id) ? undefined : action(id);
   const field = useRef<HTMLDivElement>(null);
   const whole = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -330,7 +343,7 @@ export function Scene({ layout, selected, edit, still, held, walk, sit, visit, l
 
   function drag(e: PointerEvent<HTMLDivElement>) {
     if (!edit && !still && e.pointerType === 'mouse' && !e.buttons && !fingers.current.size) {
-      setHover(action(pick({ x: e.clientX, y: e.clientY })));
+      setHover(usable(pick({ x: e.clientX, y: e.clientY })));
     }
     if (!fingers.current.has(e.pointerId) || !whole.current) return;
     const p = { x: e.clientX, y: e.clientY };
@@ -382,7 +395,7 @@ export function Scene({ layout, selected, edit, still, held, walk, sit, visit, l
         if (!edit) {
           const hit = pick(g.start);
           if (hit === 'girl') greet();
-          else onWalk(dest, action(hit));
+          else onWalk(dest, usable(hit));
         } else if (selected) {
           const target = selected;
           const { pose, ok } = move(layout, target, dest);
@@ -421,12 +434,12 @@ export function Scene({ layout, selected, edit, still, held, walk, sit, visit, l
       : bad.includes(id) || bad.includes(active[id].parent!) ? false : undefined,
     'data-faded': faded.includes(id),
   });
-  const { who } = active.look;
+  const { look } = active, greetingName = guest ? `${guest.name} 님에게 인사하기` : '내 캐릭터 인사하기';
 
   function thing(id: Exclude<Id, 'girl'>): ReactNode {
     const def = piece(id), p = active[id], pos = position(active, id), name = inRoom(id, p.turn, looks);
     if (still && !isLoaded(spriteSrc(name))) return null;
-    const use = !edit && !still && action(id), occupied = sit && sit.seat.id === id;
+    const use = !edit && !still && usable(id), occupied = sit && sit.seat.id === id;
     const reach = () => onWalk(occupied ? sit.seat.hip : pos, use as WalkAction);
     return <Sprite key={id} name={name} sharp={sharp} className="mr-piece" alt={def.name} {...state(id)}
       data-invite={!!use && !occupied && (walk?.target ? walk.target.id === id : hover === id)}
@@ -441,15 +454,18 @@ export function Scene({ layout, selected, edit, still, held, walk, sit, visit, l
       } : edit ? editing(id) : {})} style={place(pos, boxOf(name))} data-parent={p.parent}/>;
   }
 
+  /** Directions arrive in the background after the room. Until then she is drawn from the front. */
+  const drawn = (layers: Layer[]) => isHere(layers) ? layers : standing(look, 's');
+  const spot = ({ seat: { id, slot } }: SitFrame) => ({ id, slot, turn: active[id].turn });
   function girl(): ReactNode {
     if (still) return null;
     if (seated) {
-      const sheet = drawn(who, seatSheet(seated)), calm = seated.phase === 'seated' && !wave;
+      const layers = drawn(sitting(look, spot(seated))), calm = seated.phase === 'seated' && !wave;
       return <div key="girl" className="mr-piece mr-person mr-seated" {...state('girl')}
-        {...(seated.phase === 'seated' ? characterAction(greet) : { role: 'img', 'aria-label': piece('girl').name })}
+        {...(seated.phase === 'seated' ? characterAction(greet, greetingName) : { role: 'img', 'aria-label': piece('girl').name })}
         data-pose={seated.phase} data-seat={seated.seat.id} data-slot={seated.seat.slot} data-greeting={!!wave}
-        style={place(active[seated.seat.id], sheetOf(who, sheet).box)}>
-        <Person who={who} sheet={sheet} pose={wave ?? 'stand'} sharp={sharp} idle={calm}/>
+        style={place(active[seated.seat.id], around(layers))}>
+        <Person layers={layers} pose={wave ?? 'stand'} sharp={sharp} idle={calm} rest={.7}/>
       </div>;
     }
     const at = position(active, 'girl');
@@ -464,12 +480,12 @@ export function Scene({ layout, selected, edit, still, held, walk, sit, visit, l
       pose = stepPose(walk);
     } else if (visit) heading.current = facing(active, visit);
     else { heading.current = 's'; pose = wave ?? 'stand'; calm = !wave; }
-    const sheet = drawn(who, heading.current);
+    const layers = drawn(standing(look, heading.current));
     return <div key="girl" className="mr-piece mr-person" {...state('girl')}
-      {...(edit ? editing('girl') : visit || sit ? { role: 'img', 'aria-label': piece('girl').name } : characterAction(greet))}
+      {...(edit ? editing('girl') : visit || sit ? { role: 'img', 'aria-label': piece('girl').name } : characterAction(greet, greetingName))}
       data-pose={sit?.phase} data-walking={walk ? true : undefined} data-heading={heading.current} data-viewing={visit ?? undefined}
-      data-seat={sit?.seat.id} data-slot={sit?.seat.slot} data-greeting={!!wave} style={place(pos, sheetOf(who, sheet).box)}>
-      <Person who={who} sheet={sheet} pose={pose} sharp={sharp} idle={calm}/>
+      data-seat={sit?.seat.id} data-slot={sit?.seat.slot} data-greeting={!!wave} style={place(pos, around(layers))}>
+      <Person layers={layers} pose={pose} sharp={sharp} idle={calm} rest={.97}/>
     </div>;
   }
 
@@ -498,7 +514,7 @@ export function Scene({ layout, selected, edit, still, held, walk, sit, visit, l
       }}><div ref={stage} data-room-stage="" data-size={active.size} className="mr-board" style={frame}>
         <span className="mr-under" aria-hidden="true" style={under}/>
         {shown(floor) && <Sprite name={floor} sharp={sharp} className="mr-room"
-          alt={`${wallpapers[active.look.paper]} 벽지와 ${floorings[active.look.floor]} 바닥이 있는 내 방`} style={place({ x: 0, y: 0 }, boxOf(floor))}/>}
+          alt={`${wallpapers[active.look.paper]} 벽지와 ${floorings[active.look.floor]} 바닥이 있는 ${guest ? guest.name + '의' : '내'} 방`} style={place({ x: 0, y: 0 }, boxOf(floor))}/>}
         {shown(walls) && <Sprite name={walls} sharp={sharp} className="mr-room" alt="" style={place({ x: 0, y: 0 }, boxOf(walls))}/>}
         {rugs.map(id => !active[id].stored && [<Shade key={id + '-shade'} id={id} name={shadow(id as 'rug', active[id]).name} at={active[id]}/>, thing(id as 'rug')])}
         {edit && <svg className="mr-grid" viewBox={`0 0 ${SIDE} ${SIDE}`} aria-hidden="true">
@@ -522,7 +538,7 @@ export function Scene({ layout, selected, edit, still, held, walk, sit, visit, l
             id === 'shelf' && !still && <Dolls key="dolls" dolls={dolls} at={active.shelf} turn={active.shelf.turn} faded={faded.includes(id)}/>,
             id === 'drawing' && looks.framed && picture && <Paper key="paper" pose={active.drawing} picture={picture}/>,
             seated && seated.seat.id === id && [
-              <Shade key="seat-shade" id="girl" name={`girl-${seatSheet(seated)}.shadow`} at={active[id]}/>, girl(),
+              <Shade key="seat-shade" id="girl" name={seatShade(spot(seated))} at={active[id]}/>, girl(),
             ],
           ];
         })}
@@ -539,15 +555,6 @@ function Shade({ id, name, at, faded }: { id: Id; name: string; at: Point; faded
 /** A shadow may still be on its way. It must not show as a broken picture. */
 function isKnown(name: string): name is Parameters<typeof boxOf>[0] { return !!boxOf(name as 'rug-0'); }
 
-/** The plain picture first; the large one takes its place once it has arrived. */
 function Sprite({ name, sharp, alt, ...rest }: { name: Parameters<typeof boxOf>[0]; sharp: boolean; alt: string } & HTMLAttributes<HTMLImageElement>) {
-  const large = spriteSrc(name, true);
-  const [, arrived] = useState(0);
-  useEffect(() => {
-    if (!sharp || isLoaded(large)) return;
-    let live = true;
-    load(large).then(() => { if (live) arrived(n => n + 1); }, () => { /* The plain picture stays. */ });
-    return () => { live = false; };
-  }, [sharp, large]);
-  return <img {...rest} src={sharp && isLoaded(large) ? large : spriteSrc(name)} alt={alt} draggable={false}/>;
+  return <img {...rest} src={useSharp(name, sharp)} alt={alt} draggable={false}/>;
 }

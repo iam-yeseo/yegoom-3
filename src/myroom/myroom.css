@@ -11,11 +11,13 @@
   --edit-top: max(calc(44px + env(safe-area-inset-top)), min(var(--view-top), calc(100dvh - 268px - var(--floor-gap) - var(--room))));
   --room-left: calc((100cqw - var(--room)) / 2);
   /* The height of the panel that a look is chosen in. */
-  --panel: calc(276px + var(--floor-gap));
+  --panel: calc(333px + var(--floor-gap));
   position: fixed;
   z-index: 12;
   inset: 0;
   overflow: hidden;
+  /* The hills are wider than the screen. Nothing may bring them into view by scrolling. */
+  overflow: clip;
   container-type: size;
   background: linear-gradient(180deg, #ddf0fb 0%, #f4f4f2 55%, #fff9ee 100%);
   color: var(--text);
@@ -59,7 +61,8 @@
 .myroom[data-edit=true] .mr-stand-area { top: var(--edit-top); }
 /* The floor ends at 93% of the picture, and that much of the room stays above the panel. */
 .myroom[data-dress] { --edit-top: max(calc(44px + env(safe-area-inset-top)), min(var(--view-top), calc(100dvh - var(--panel) - 75px - var(--room)))); }
-.myroom:is([data-dress=paper], [data-dress=floor]) { --panel: calc(146px + var(--floor-gap)); }
+.myroom:is([data-dress=hair], [data-dress=wear], [data-dress=acc]) { --panel: calc(225px + var(--floor-gap)); }
+.myroom:is([data-dress=paper], [data-dress=floor]) { --panel: calc(232px + var(--floor-gap)); }
 .myroom[data-dress=size] { --panel: calc(267px + var(--floor-gap)); }
 .mr-stand-area[data-still=true] { opacity: .32; }
 .mr-stage { position: absolute; inset: 0; transform-origin: 50% 50%; }
@@ -102,8 +105,8 @@
 /* ---------- 사람 ---------- */
 .mr-person { overflow: hidden; }
 .mr-person[data-selected=true], .mr-person[data-valid=false], .mr-person:focus-visible, .mr-person[data-faded=true] { overflow: visible; }
-.mr-cell { position: absolute; inset: 0; display: block; overflow: hidden; transform-origin: 50% 97%; }
-.mr-seated .mr-cell { transform-origin: 50% 70%; }
+.mr-cell { position: absolute; inset: 0; display: block; overflow: hidden; }
+.mr-front { position: absolute; }
 .mr-cell > img { position: absolute; top: 0; left: 0; height: 100%; }
 .mr-cell[data-breathing=true] { animation: mr-breath 3.4s ease-in-out infinite; }
 @keyframes mr-breath { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.012); } }
@@ -155,6 +158,8 @@
 .mr-sheet .mr-lab p { margin-top: 6px; }
 @media (max-width: 349px), (max-height: 520px) {
   .mr-sheet .mr-lab p { font-size: 12px; line-height: 17px; }
+  /* As high as what stands there otherwise, so that the stick stays where it is. */
+  .mr-sheet > .mr-kept[data-state=failed] { gap: 4px; min-height: 58px; padding: 8px 12px; font-size: 12px; line-height: 17px; }
   .mr-lab strong { font-size: 12px; }
 }
 
@@ -188,6 +193,8 @@
 .mr-sheet p { margin: 0; color: var(--muted); font-size: 13px; line-height: 20px; text-align: center; }
 .mr-sheet > p { margin-bottom: 8px; }
 .mr-sheet p[data-bad=true] { color: #a74031; }
+.mr-sheet > .mr-kept { margin: 0 0 8px; }
+.mr-sheet .mr-kept p { color: inherit; font-size: inherit; line-height: inherit; text-align: left; }
 .mr-button {
   display: flex;
   align-items: center;
@@ -208,8 +215,8 @@
 .mr-text-button { min-height: 44px; padding: 0 4px; background: none; color: var(--muted); font-size: 14px; font-weight: 800; }
 .mr-text-button:disabled { opacity: .5; }
 .mr-text-button.wide { display: block; width: 100%; min-height: 52px; }
-:is(.mr-button, .mr-text-button, .mr-icon, .mr-menu button, .mr-choices button, .mr-do button, .mr-tabs button, .mr-items button, .mr-close, .mr-zoom button, .mr-picture-grid button) { transition: scale var(--dur-press, 120ms) ease-out; }
-:is(.mr-button, .mr-text-button, .mr-icon, .mr-menu button, .mr-choices button, .mr-do button, .mr-tabs button, .mr-items button, .mr-close, .mr-zoom button, .mr-picture-grid button):active:not(:disabled) { scale: .97; }
+:is(.mr-button, .mr-text-button, .mr-icon, .mr-doors button, .mr-looks button, .mr-visit, .mr-menu button, .mr-choices button, .mr-do button, .mr-tabs button, .mr-items button, .mr-close, .mr-zoom button, .mr-picture-grid button) { transition: scale var(--dur-press, 120ms) ease-out; }
+:is(.mr-button, .mr-text-button, .mr-icon, .mr-doors button, .mr-looks button, .mr-visit, .mr-menu button, .mr-choices button, .mr-do button, .mr-tabs button, .mr-items button, .mr-close, .mr-zoom button, .mr-picture-grid button):active:not(:disabled) { scale: .97; }
 .mr-finish { display: flex; gap: 10px; }
 .mr-finish > .quiet { flex: 0 0 104px; width: 104px; }
 .myroom[data-edit=true] .mr-sheet > p { margin-bottom: 13px; }
@@ -226,9 +233,13 @@
 
 /* ---------- 캐릭터와 방 고르기 ---------- */
 .mr-dress { padding-top: 12px; }
-.mr-dress header { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 44px; margin: 0 -10px 8px 0; }
-.mr-dress h2 { margin: 0; font-size: 16px; font-weight: 800; }
+.mr-dress header { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 44px; margin: 0 -10px 12px 0; }
 .mr-dress .mr-tabs { flex: 1; min-width: 0; padding: 0; }
+/* Beside the room or on a narrow phone all four kinds still fit in one row. */
+@media (max-width: 349px), (max-height: 520px) {
+  .mr-dress .mr-tabs { gap: 4px; }
+  .mr-dress .mr-tabs button { padding: 0 11px; }
+}
 .mr-choices { display: grid; margin: 0; padding: 0; list-style: none; }
 .mr-choices button, .mr-choices li > div { display: flex; flex-direction: column; align-items: center; width: 100%; padding: 0; background: #fff; color: var(--text); text-align: center; }
 .mr-choices :is([aria-pressed=true], [aria-current=true]) { background: #eee8fc; box-shadow: inset 0 0 0 2.5px #b9a3f0; color: #7556c4; }
@@ -236,6 +247,11 @@
 .mr-cast { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 8.6px; }
 .mr-cast button { height: 100px; padding: 7.5px 0 0; gap: 4px; border-radius: 18px; }
 .mr-face { flex: none; width: 64px; height: 64px; border-radius: 16px; background: #f3eee8; }
+.mr-part { display: grid; place-items: center; }
+.mr-part svg { fill: none; stroke: #ada4b3; stroke-width: 3; stroke-linecap: round; }
+.mr-now { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 45px; margin: 12px 0 0; padding: 0 2px; }
+.mr-now span { min-width: 0; color: var(--muted); font-size: 13px; line-height: 19px; }
+.mr-now button { flex: none; min-height: 44px; margin-right: -2px; padding: 0 8px; border-radius: 14px; background: none; color: #6a4fb8; font-size: 13px; font-weight: 800; }
 .mr-stuff { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
 .mr-stuff button { height: 78px; padding: 6px 0 0; gap: 4px; border-radius: 16px; }
 .mr-swatch { flex: none; width: 43px; height: 43px; border-radius: 14px; }
@@ -254,6 +270,54 @@
 .mr-stick svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #ada4b3; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .mr-stick path[data-lit=true] { stroke: #7556c4; }
 .mr-stick-knob { position: absolute; top: 24px; left: 24px; width: 44px; height: 44px; border-radius: 50%; background: #eee8fc; pointer-events: none; }
+
+/* ---------- 다른 방으로 가는 두 단추와 구경하는 방 ---------- */
+.mr-doors { position: absolute; top: calc(var(--top) + 2px); left: 50%; display: flex; justify-content: space-between; width: min(100%, var(--app-width)); padding: 0 16px; pointer-events: none; transform: translateX(-50%); }
+.mr-doors button { min-height: 44px; padding: 0 16px; border-radius: 999px; background: #fff; color: var(--text); font-size: 13px; font-weight: 800; pointer-events: auto; box-shadow: 0 6px 24px rgba(120, 90, 60, .08); }
+@media (min-height: 521px), (max-width: 559px) {
+  .mr-guest[data-shows=true] {
+    --sheet: calc(124px + var(--floor-gap));
+    --room: min(97.75cqw, 496px, calc(100dvh - 248px - env(safe-area-inset-top) - var(--floor-gap)));
+  }
+}
+.mr-guest .mr-notice { bottom: calc(var(--sheet) + 72px); }
+.mr-looks { gap: 8px; margin-bottom: 8px; }
+.mr-looks button { flex: 1; min-width: 0; min-height: 46px; padding: 0 8px; border-radius: 16px; background: #eee8fc; color: #6a4fb8; font-size: 13px; font-weight: 800; }
+
+/* ---------- 방 목록과 안내 한 장 ---------- */
+.mr-page-scroll { position: absolute; inset: var(--top) 0 0; overflow-y: auto; overscroll-behavior: contain; }
+.mr-column { display: flex; flex-direction: column; width: min(100%, var(--app-width)); min-height: 100%; margin: 0 auto; padding: 0 16px var(--floor-gap); }
+.mr-count { margin: 8px 0 10px; color: var(--muted); font-size: 13px; line-height: 20px; }
+.mr-foot { margin: 12px 24px; text-align: center; }
+.mr-bad { color: #a74031; }
+.mr-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.mr-visit { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 84px; padding: 10px 16px 10px 12px; border-radius: 24px; background: #fff; color: var(--text); text-align: left; box-shadow: 0 6px 24px rgba(120, 90, 60, .06); }
+.mr-visit .mr-face { overflow: hidden; }
+.mr-visit > span:nth-child(2) { flex: 1; min-width: 0; }
+.mr-visit strong { display: block; overflow-wrap: anywhere; font-size: 16px; font-weight: 800; line-height: 22px; }
+.mr-visit small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; line-height: 19px; }
+.mr-visit svg { flex: none; }
+.mr-coming i { flex: none; width: 64px; height: 64px; border-radius: 16px; }
+.mr-coming :is(b, u) { display: block; height: 14px; border-radius: 7px; }
+.mr-coming b { width: 96px; }
+.mr-coming u { width: 152px; max-width: 80%; margin-top: 8px; }
+.mr-coming :is(i, b, u) { background: #f3eee8; }
+.mr-card { margin: auto 0; padding: 40px 20px 20px; border-radius: 28px; background: #fff; text-align: center; box-shadow: 0 10px 30px rgba(120, 90, 60, .08); }
+.mr-page .mr-card { transform: translateY(calc(var(--top) / -2)); }
+.mr-card h2 { margin: 0; font-size: 17px; font-weight: 800; line-height: 1.4; }
+.mr-card p { margin: 8px 0 28px; color: var(--muted); font-size: 13px; line-height: 19px; }
+.mr-card .mr-button { min-height: 52px; font-size: 16px; }
+.mr-card .mr-button.quiet { margin-top: 12px; font-size: 14px; }
+.mr-reported { padding: 12px; border-radius: 24px; background: #fff; box-shadow: 0 6px 24px rgba(120, 90, 60, .06); }
+.mr-reported > div:first-child { display: flex; gap: 14px; margin-bottom: 12px; }
+.mr-reported-photo { flex: none; width: 128px; height: 107px; overflow: hidden; border-radius: 14px; background: #f3eee8; }
+.mr-reported-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.mr-reported h2 { margin: 12px 0 2px; overflow-wrap: anywhere; font-size: 16px; font-weight: 800; line-height: 22px; }
+.mr-reported p { margin: 0; color: var(--muted); font-size: 13px; line-height: 19px; }
+.mr-reported p + p { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.mr-reported i { padding: 4px 10px; border-radius: 999px; background: #eee8fc; color: #6a4fb8; font-size: 12px; font-style: normal; font-weight: 800; line-height: 16px; }
+.mr-reported .mr-pair .mr-button { min-height: 46px; font-size: 15px; box-shadow: none; }
+.mr-reported .mr-pair .quiet { font-size: 14px; }
 
 /* ---------- 알림 한 줄 ---------- */
 .mr-notice {
@@ -282,6 +346,7 @@
   font-size: 13px;
   font-weight: 800;
   line-height: 1.4;
+  white-space: pre-line;
   box-shadow: 0 10px 30px rgba(120, 90, 60, .16);
   animation: mr-say 200ms var(--ease-out, ease-out) backwards;
 }
@@ -311,12 +376,16 @@
 /* ---------- 키가 작은 휴대전화: 말이 사람을 가리지 않게 방 위로 올린다 ---------- */
 @media (max-height: 640px) and (max-width: 559px) {
   .myroom[data-phase=ready] .mr-notice, .myroom[data-phase=ready][data-edit=true] .mr-notice, .myroom[data-phase=ready][data-edit=true][data-picked=true] .mr-notice { top: 58px; bottom: auto; }
+  .myroom[data-phase=ready]:has(.mr-doors) .mr-notice { top: 114px; }
 }
 
 /* ---------- 키가 작으면 판도 낮아야 방이 보인다 ---------- */
 @media (max-height: 700px) and (max-width: 559px), (max-height: 320px) {
-  .myroom[data-dress=who] { --panel: calc(168px + var(--floor-gap)); }
+  .myroom:is([data-dress=who], [data-dress=hair], [data-dress=wear], [data-dress=acc]) { --panel: calc(219px + var(--floor-gap)); }
   .myroom[data-dress=size] { --panel: calc(207px + var(--floor-gap)); }
+  .mr-dress { padding-top: 10px; }
+  .mr-dress header { margin-bottom: 10px; }
+  .mr-now { margin-top: 6px; }
   .mr-cast { display: flex; margin: 0 -16px; padding: 0 16px 4px; overflow-x: auto; scroll-padding: 16px; scrollbar-width: none; }
   .mr-cast li { flex: 0 0 83px; }
   .mr-sizes svg { display: none; }
@@ -325,10 +394,19 @@
   .mr-dress:has(.mr-sizes) header { margin-bottom: 4px; }
   .mr-expand { min-height: 44px; padding: 0 12px; }
 }
-/* Six in a row would be too narrow for their names. */
+/* A little lower still, or it would cover the front corner of the room. */
+@media (max-height: 600px) and (max-width: 559px) {
+  .myroom:is([data-dress=who], [data-dress=hair], [data-dress=wear], [data-dress=acc], [data-dress=paper], [data-dress=floor]) { --panel: calc(207px + var(--floor-gap)); }
+  .mr-dress:not(:has(.mr-sizes)) { padding-top: 8px; }
+  .mr-dress:not(:has(.mr-sizes)) header { margin-bottom: 8px; }
+  .mr-stuff { row-gap: 6px; }
+  .mr-stuff button { height: 70px; padding-top: 5px; }
+  .mr-cast button { height: 94px; padding-top: 6px; }
+  .mr-now { margin-top: 4px; }
+}
+/* Six in a row would be too narrow for their names, so both rows move sideways together. */
 @media (max-width: 349px) {
-  .mr-stuff { display: flex; margin: 0 -16px; padding: 0 16px; overflow-x: auto; scroll-padding: 16px; scrollbar-width: none; }
-  .mr-stuff li { flex: 0 0 53px; }
+  .mr-stuff { grid-template-columns: repeat(6, 53px); margin: 0 -16px; padding: 0 16px; overflow-x: auto; scroll-padding: 16px; scrollbar-width: none; }
   .mr-menu button { width: 45px; }
 }
 
@@ -343,6 +421,12 @@
     --room-left: calc((100cqw - var(--side) - var(--room)) / 2);
   }
   .mr-hill { top: 54%; }
+  .mr-doors { right: 0; left: auto; width: calc(var(--side) + env(safe-area-inset-right)); padding-right: max(16px, env(safe-area-inset-right)); transform: none; }
+  .mr-tall { display: none; }
+  .mr-page .mr-column { width: min(100%, 860px); padding: 0 max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left)); }
+  .mr-page .mr-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mr-page .mr-card { width: min(100%, 440px); margin: auto; padding-top: 24px; transform: none; }
+  .mr-page .mr-card p { margin-bottom: 16px; }
   .mr-top { width: 100%; padding-right: max(12px, env(safe-area-inset-right)); padding-left: max(12px, env(safe-area-inset-left)); }
   .myroom[data-dress] .mr-top { left: 0; width: calc(100% - var(--side) - env(safe-area-inset-right)); transform: none; padding-right: 8px; }
   .mr-bottom { right: 0; left: auto; width: calc(var(--side) + env(safe-area-inset-right)); transform: none; }
@@ -353,10 +437,18 @@
     bottom: 17px; left: 164px; width: calc(100cqw - var(--side) - 180px); padding: 0; transform: none; }
   .mr-failed { top: 72px; }
 }
-/* On short screens the stick shares a row with the balance. */
-@media (max-height: 340px) and (min-width: 560px) {
-  .myroom[data-lab=true][data-edit=false] .mr-tools { justify-content: flex-start; padding-left: 24px; padding-bottom: 8px; }
-  .myroom[data-lab=true][data-edit=false] .mr-top { grid-template-columns: 1fr auto 2fr; }
+/* Lower still, the two ways to other rooms would lie under the stick, which takes every touch around it. They
+   stand one above the other on the left of it then, and the title leaves that place to them. */
+@media (max-height: 380px) and (min-width: 560px) {
+  .mr-doors { top: calc(8px + env(safe-area-inset-top)); flex-direction: column; align-items: flex-start; gap: 6px; padding-left: 16px; }
+  .myroom:not([data-dress]) .mr-top { grid-template-columns: 1fr auto 2fr; }
+  .myroom[data-edit=false] .mr-tools { padding-bottom: 8px; }
+  .myroom[data-edit=false] .mr-sheet { padding-top: 10px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+}
+/* Safari's own bars are on the screen as well. The stick still has to stay below the balance. */
+@media (max-height: 310px) and (min-width: 560px) {
+  .myroom[data-edit=false] { --top: 44px; }
+  .myroom[data-edit=false] .mr-sheet .mr-button { min-height: 44px; }
 }
 /* Safari's own bars leave less than 300px. Over the panel the menu would then lie on
    실행 취소, so it stands beside the panel, and what is said goes over the buttons. */
@@ -377,6 +469,6 @@
   .mr-cell, .mr-blink, .mr-waypoint { animation: none !important; }
   .mr-stand-area { transition: opacity 200ms; }
   .mr-notice span { animation-name: mr-fade; }
-  :is(.mr-button, .mr-text-button, .mr-icon, .mr-menu button, .mr-choices button, .mr-do button, .mr-tabs button, .mr-items button, .mr-close, .mr-zoom button, .mr-picture-grid button):active:not(:disabled) { scale: 1; }
+  :is(.mr-button, .mr-text-button, .mr-icon, .mr-doors button, .mr-looks button, .mr-visit, .mr-menu button, .mr-choices button, .mr-do button, .mr-tabs button, .mr-items button, .mr-close, .mr-zoom button, .mr-picture-grid button):active:not(:disabled) { scale: 1; }
 }
 @keyframes mr-fade { from { opacity: 0; } }

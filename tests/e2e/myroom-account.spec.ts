@@ -14,7 +14,7 @@ const girl = (page: Page) => page.locator('[data-piece=girl] img').first();
 const notice = (page: Page) => page.locator('.mr-notice');
 const ready = (page: Page) => expect(button(page, '꾸미기')).toBeVisible();
 const choice = (page: Page) => page.getByRole('alertdialog', { name: '어느 방을 남길까요?' });
-const frog: Layout = { ...initial, look: { ...initial.look, who: 'frog' } }, wide = resize({ ...storePiece(initial, 'sofa'), look: { who: 'cat', paper: 'star', floor: 'choco' } }, 12);
+const frog: Layout = { ...initial, look: { ...initial.look, who: 'frog' } }, wide = resize({ ...storePiece(initial, 'sofa'), look: { who: 'cat', parts: null, paper: 'star', floor: 'choco' } }, 12);
 const open = async (page: Page) => { await page.goto('/#/myroom'); await ready(page); };
 const seed = (page: Page, layout: Layout) => page.addInitScript(([key, text]) => {
   if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem(key!, text!); }
@@ -38,7 +38,7 @@ test('a room that was decorated on the phone is there on the computer, and only 
   await page.locator('.mr-sizes button').last().tap();
   await expect(stage(page)).toHaveAttribute('data-size', '12');
   await press(page, '이 크기로 꾸미기', '완료');
-  await expect(notice(page)).toContainText('꾸민 방을 계정에 저장했어요.');
+  await expect(notice(page)).toContainText('저장했어요. 방문한 사람도 이 방을 봐요.');
 
   const computer = await device(browser, baseURL!, '192.0.2.222');
   await open(computer);
@@ -104,7 +104,7 @@ test('decorating on two devices: nothing is written over until one of the rooms 
   expect((await savedRoom(page, baseURL!))!.room.layout).toMatchObject({ look: { who: 'frog' } });
   await cards.last().tap();
   await keep.tap();
-  await expect(notice(page)).toContainText('꾸민 방을 계정에 저장했어요.');
+  await expect(notice(page)).toContainText('저장했어요. 방문한 사람도 이 방을 봐요.');
   expect((await savedRoom(page, baseURL!))!.room.layout).toMatchObject({ look: { who: 'bunny' } });
 
   await dress(page, '민트 후드', /mint-s/);
@@ -112,7 +112,7 @@ test('decorating on two devices: nothing is written over until one of the rooms 
   await press(page, '완료');
   await cards.first().tap();
   await keep.tap();
-  await expect(notice(page)).toContainText('먼저 저장한 방을 남겼어요.');
+  await expect(notice(page)).toContainText('먼저 저장한 방을 불러왔어요.');
   await expect(stage(page)).toHaveAttribute('data-size', '12');
   await expect(girl(page)).toHaveAttribute('src', /cat-s/);
   await page.reload();
@@ -139,7 +139,12 @@ test('a device with a room of its own asks before the room opens, and leaving ch
   await page.route('**/api/myroom/save', route => route.abort());
   await cards.last().tap();
   await keep.tap();
+  await expect(ask.getByRole('alert')).toContainText('저장됐는지 확인하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');
+  // Without a connection it does not even leave this device. Then it is certain.
+  await page.evaluate(() => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }));
+  await keep.tap();
   await expect(ask.getByRole('alert')).toContainText('저장하지 못했어요. 두 방은 그대로 있어요.');
+  await page.evaluate(() => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true }));
   await page.unroute('**/api/myroom/save');
   await keep.tap();
   await expect(notice(page)).toContainText('이 기기의 방을 계정에 저장했어요.');
@@ -164,31 +169,53 @@ test('while it is being saved nothing can be pressed, and what cannot be saved s
   await sofa.focus();
   await page.keyboard.press('ArrowRight');
   release();
-  const ask = page.getByRole('alertdialog', { name: '저장하지 못했어요' });
-  await expect(ask).toBeVisible();
+  // It was sent, and the account still has the room of before. It can be on its way.
+  const unsure = page.getByRole('alertdialog', { name: '저장됐는지 확인하지 못했어요' }), ask = page.getByRole('alertdialog', { name: '저장하지 못했어요' });
+  await expect(unsure).toBeVisible();
   await expect(sofa).toHaveAttribute('style', spot!);
-  await ask.getByRole('button', { name: '계속 꾸미기' }).tap();
+  await unsure.getByRole('button', { name: '계속 꾸미기' }).tap();
   await expect(girl(page)).toHaveAttribute('src', /bunny-s/);
   expect((await savedRoom(page, baseURL!))!.room.layout).toBeNull();
+  // Without a connection it does not even leave this device. Then it is certain.
+  await page.evaluate(() => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }));
   await press(page, '완료');
+  await expect(ask).toContainText('방은 저장하기 전 그대로예요.');
+  await page.evaluate(() => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true }));
   await page.unroute('**/api/myroom/save');
   await ask.getByRole('button', { name: '다시 저장' }).tap();
-  await expect(notice(page)).toContainText('꾸민 방을 계정에 저장했어요.');
+  await expect(notice(page)).toContainText('저장했어요. 방문한 사람도 이 방을 봐요.');
   expect((await savedRoom(page, baseURL!))!.room.layout).toMatchObject({ look: { who: 'bunny' } });
 });
 
-test('an answer that was lost on its way is not taken for another device', async ({ page, baseURL }) => {
+test('an answer that was lost on its way is looked up, and is not taken for another device', async ({ page, baseURL }) => {
   await signIn(page, baseURL!, '192.0.2.228');
   await open(page);
   await dress(page, '토끼 잠옷', /bunny-s/);
-  await page.route('**/api/myroom/save', async route => { await route.fetch(); await route.abort(); });
+  const before = (await savedRoom(page, baseURL!))!.revision;
+  let sent = 0;
+  await page.route('**/api/myroom/save', async route => { sent++; await route.fetch(); await route.abort(); });
   await press(page, '완료');
-  const ask = page.getByRole('alertdialog', { name: '저장하지 못했어요' });
+  // The account has the room, so nothing went wrong for the player.
+  await expect(notice(page)).toContainText('저장했어요. 방문한 사람도 이 방을 봐요.');
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(await savedRoom(page, baseURL!)).toMatchObject({ revision: before + 1, room: { layout: { look: { who: 'bunny' } } } });
+  expect(sent).toBe(1);
+});
+
+test('a room that is kept without an answer is not kept twice when the player tries again', async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, '192.0.2.235');
+  await open(page);
+  await dress(page, '토끼 잠옷', /bunny-s/);
+  await page.route('**/api/myroom/save', async route => { await route.fetch(); await route.abort(); });
+  // Nor can the account be asked what it has now.
+  await page.route(url => url.pathname === '/api/myroom', route => route.abort());
+  await press(page, '완료');
+  const ask = page.getByRole('alertdialog', { name: '저장됐는지 확인하지 못했어요' });
   await expect(ask).toBeVisible();
   const { revision } = (await savedRoom(page, baseURL!))!;
   await page.unroute('**/api/myroom/save');
   await ask.getByRole('button', { name: '다시 저장' }).tap();
-  await expect(notice(page)).toContainText('꾸민 방을 계정에 저장했어요.');
+  await expect(notice(page)).toContainText('저장했어요. 방문한 사람도 이 방을 봐요.');
   expect((await savedRoom(page, baseURL!))!.revision).toBe(revision);
 });
 

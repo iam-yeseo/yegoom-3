@@ -2,6 +2,7 @@
 import { NOTIFICATION_RULES } from '../shared/notifications';
 import { STOCK_RULES } from '../shared/stocks';
 import { expiredChatPhotos } from './chat';
+import { expiredRoomPhotos } from './myroom-photos';
 import { kstDate } from './rules';
 
 export const MAINTENANCE_RULES = { requestRetentionDays: 30, deleteLimit: 500, stockTickDeleteLimit: 2000 } as const;
@@ -46,6 +47,8 @@ export async function maintainDatabase(db: D1Database, now: Date): Promise<void>
     db.prepare('DELETE FROM luck_photos WHERE round_date < ?').bind(kstDate(now)),
     // A photo in 수다방 is out of reach after seven days; its message stays.
     expiredChatPhotos(db, now, MAINTENANCE_RULES.deleteLimit),
+    // Photos for the frame in 마이룸 that hang nowhere.
+    ...expiredRoomPhotos(db, now, MAINTENANCE_RULES.deleteLimit),
     // 10-minute prices are kept 30 days; daily candles stay in stock_daily.
     db.prepare(`DELETE FROM stock_ticks WHERE (ticker, at) IN (
       SELECT ticker, at FROM stock_ticks WHERE at < ? LIMIT ?

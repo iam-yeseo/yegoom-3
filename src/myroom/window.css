@@ -61,7 +61,11 @@
 .mr-choose .mr-rooms button:not([aria-pressed=true]) { background: var(--cream); }
 .mr-rooms strong { margin-top: 4px; font-size: 14px; font-weight: 800; line-height: 20px; }
 .mr-rooms small { color: var(--muted); font-size: 12px; line-height: 17px; }
-.mr-rooms small span { display: block; white-space: nowrap; }
+.mr-rooms small span { display: block; }
+.mr-differ { display: grid; flex: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; margin-top: 12px; padding: 10px 14px; border-radius: 16px; background: var(--cream); }
+.mr-differ strong { grid-column: 1 / 3; color: #7556c4; font-size: 12px; font-weight: 800; line-height: 18px; }
+.mr-ask .mr-differ p { min-width: 0; margin: 0; color: var(--text); font-size: 13px; line-height: 19px; text-align: left; }
+.mr-differ p > span:not(.sr-only) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The same room as on the screen, as large as the card it is on. */
 .mr-mini { --view-top: 0px; --edit-top: 0px; --room-left: 0px; --room: 100%; position: relative; display: block; width: 100%; aspect-ratio: 1; }
 .mr-mini .mr-stand-area { transition: none; }
@@ -91,6 +95,13 @@
 .mr-doll-grid b { color: var(--text); font-weight: 800; }
 .mr-doll-grid [data-collected=false] :is(span, b) { color: var(--muted); }
 
+/* What the account did not take yet, and the way to try again. */
+.mr-kept { display: flex; flex: none; align-items: center; gap: 12px; margin: 10px 0 2px; padding: 9px 14px; border-radius: 16px; background: #e3f6ee; color: #256f55; font-size: 13px; line-height: 19px; }
+.mr-kept[data-state=saving] { background: #eee8fc; color: #6a4fb8; }
+.mr-kept[data-state=failed] { min-height: 60px; background: #ffe7e1; color: var(--text); }
+.mr-kept p { flex: 1; min-width: 0; margin: 0; color: inherit; font-size: inherit; line-height: inherit; text-align: left; }
+.mr-kept button { flex: none; min-height: 44px; margin: -6px -8px -6px 0; padding: 0 8px; background: none; color: #b23f2c; font-size: 13px; font-weight: 800; }
+
 /* 캐치마인드 액자 */
 .mr-picture-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 9px; margin: 0; padding: 0; list-style: none; }
 .mr-picture-grid button { display: block; width: 100%; padding: 0; background: none; color: var(--text); text-align: left; }
@@ -111,6 +122,99 @@
 .drawing-in-window { margin-top: 12px; }
 .drawing-in-window > span { display: block; margin-bottom: 8px; font-size: 13px; text-align: center; }
 .drawing-in-window > .primary-button { width: 100%; }
+
+/* 내 사진 */
+.mr-switch { display: grid; flex: none; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 14px; }
+.mr-switch button { min-height: 44px; padding: 0 8px; border-radius: 999px; background: #f3eee8; color: var(--muted); font-size: 13px; font-weight: 800; }
+.mr-switch button[aria-pressed=true] { background: #eee8fc; color: #7556c4; }
+.mr-mine { flex: none; margin: 0; padding: 14px; border-radius: 20px; background: var(--cream); text-align: center; }
+.mr-mine img { display: block; width: 100%; border-radius: 14px; background: #fff; aspect-ratio: 956 / 798; object-fit: contain; }
+.mr-mine figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; margin-top: 10px; color: var(--muted); font-size: 13px; line-height: 20px; }
+.mr-mine i { padding: 2px 9px; border-radius: 999px; background: #e3f6ee; color: #256f55; font-size: 12px; font-style: normal; font-weight: 800; }
+/* It hangs there, but it could not be brought here to be looked at. That is not an empty frame. */
+.mr-missing { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; padding: 12px; border-radius: 14px; background: #f3eee8; aspect-ratio: 956 / 798; }
+.mr-missing strong { font-size: 16px; font-weight: 800; line-height: 1.4; }
+.mr-missing p { margin: 6px 0 0; color: var(--muted); font-size: 13px; line-height: 19px; }
+.mr-missing button { min-height: 44px; margin-top: 10px; padding: 0 20px; border-radius: 22px; background: #eee8fc; color: #6a4fb8; font-size: 13px; font-weight: 800; }
+.mr-mine.mr-none { display: flex; flex-direction: column; justify-content: center; min-height: 148px; }
+.mr-none strong { font-size: 16px; font-weight: 800; line-height: 1.4; }
+.mr-none p { margin: 6px 0 0; color: var(--muted); font-size: 13px; line-height: 19px; }
+.mr-photo-now footer p { margin: 12px 0 -4px; }
+.mr-photo-now .mr-window-body { overflow-y: auto; }
+.mr-photo-fit { display: block; flex: none; width: 100%; border-radius: 18px; background: var(--cream); aspect-ratio: 956 / 798; cursor: grab; touch-action: none; }
+.mr-photo-fit:active { cursor: grabbing; }
+.mr-photo-wall { flex: none; }
+.mr-wall { position: relative; display: block; overflow: hidden; border-radius: 18px; background: #dff0fb; aspect-ratio: 318 / 214; }
+.mr-wall > span { position: absolute; top: 50%; left: 50%; width: calc(100% * var(--wide)); }
+.mr-photo-side { flex: none; margin-top: 14px; }
+.mr-photo-side .mr-switch { margin-bottom: 8px; }
+.mr-photo-side .mr-aside { margin: 4px 0 0; }
+.mr-photo-side > :last-child { margin-bottom: 0; }
+.mr-photo .mr-window-body { overflow-y: auto; }
+.mr-size { display: flex; align-items: center; gap: 12px; min-height: 44px; color: var(--muted); font-size: 13px; }
+.mr-size input { flex: 1; min-width: 0; height: 28px; margin: 0; background: none; appearance: none; }
+.mr-size input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(#b9a3f0 0 0) 0 / var(--so-far, 0%) no-repeat #f3eee8; }
+.mr-size input::-moz-range-track { height: 6px; border-radius: 3px; background: #f3eee8; }
+.mr-size input::-moz-range-progress { height: 6px; border-radius: 3px; background: #b9a3f0; }
+.mr-size input::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -9px; border: 3px solid #b9a3f0; border-radius: 50%; background: #fff; appearance: none; }
+.mr-size input::-moz-range-thumb { width: 18px; height: 18px; border: 3px solid #b9a3f0; border-radius: 50%; background: #fff; }
+.mr-heed { padding: 14px 16px; border-radius: 16px; background: #fff2cc; }
+.mr-heed strong { display: block; font-size: 13px; font-weight: 800; line-height: 19px; }
+.mr-heed p { margin: 5px 0 0; color: var(--muted); font-size: 13px; line-height: 19px; }
+.mr-going { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 14px 16px; border-radius: 16px; background: #eee8fc; color: #6a4fb8; font-size: 13px; line-height: 20px; }
+.mr-going :is(strong, b) { font-weight: 800; }
+.mr-going i { grid-column: 1 / 3; overflow: hidden; height: 7px; border-radius: 4px; background: #fff; }
+.mr-going span { display: block; height: 100%; border-radius: 4px; background: #b9a3f0; transform-origin: 0 0; transition: transform 160ms linear; }
+.mr-photo-side .mr-going + .mr-aside { margin-top: 12px; }
+/* What it says stands on the left, as in the other windows. */
+.mr-told :is(h2, p) { text-align: left; }
+.mr-told p { margin: 8px 0 0; }
+.mr-told header + p { margin-top: 0; }
+.mr-ask .mr-small { margin-top: 10px; font-size: 13px; line-height: 19px; }
+.mr-ask .mr-bad { color: #a74031; }
+.mr-ask .mr-bad:empty { display: none; }
+.mr-hint { margin-top: 14px; padding: 12px 14px; border-radius: 16px; background: var(--cream); }
+.mr-hint strong { font-size: 13px; font-weight: 800; line-height: 20px; }
+.mr-ask .mr-hint p { margin: 2px 0 0; font-size: 13px; line-height: 19px; }
+.mr-window .mr-hint p { margin: 2px 0 0; color: var(--muted); font-size: 13px; line-height: 20px; }
+.mr-hint.mr-lilac { background: #eee8fc; }
+.mr-lilac strong { color: #6a4fb8; }
+
+/* ---------- 방 구경 ---------- */
+.mr-opened h2 { max-width: 200px; line-height: 1.35; }
+/* There is only one way on. */
+.mr-opened .mr-close { display: none; }
+.mr-window:is(.mr-opened, .mr-link, .mr-look) { width: min(calc(100% - 32px), 358px); }
+.mr-window:is(.mr-opened, .mr-link, .mr-report) .mr-window-body > p { margin: 0; color: var(--muted); font-size: 14px; line-height: 21px; }
+.mr-window:is(.mr-opened, .mr-look) .mr-window-body { overflow-y: auto; }
+.mr-window.mr-report .mr-window-body > p { margin-bottom: 14px; font-size: 13px; line-height: 19px; }
+.mr-window.mr-link .mr-window-body > .mr-address { margin: 14px 0 8px; padding: 14px 16px; border-radius: 16px; background: #f3eee8; color: var(--text); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; word-break: break-all; user-select: all; -webkit-user-select: all; -webkit-touch-callout: default; }
+.mr-window.mr-link .mr-window-body > .mr-small { font-size: 13px; line-height: 19px; }
+.mr-places span { display: flex; align-items: center; justify-content: center; height: 60px; border-radius: 14px; background: #fff; }
+.mr-look .mr-mine strong { flex: 0 0 100%; color: var(--text); font-size: 15px; font-weight: 800; }
+.mr-look footer .mr-text-button { margin-top: 8px; color: var(--muted); }
+.mr-reasons { display: grid; flex: none; gap: 8px; }
+.mr-reasons label { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 14px; border-radius: 16px; background: #f3eee8; font-size: 13px; font-weight: 800; line-height: 19px; cursor: pointer; }
+.mr-reasons label:has(:checked) { background: #eee8fc; color: #6a4fb8; }
+.mr-reasons label:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.mr-reasons input { flex: none; width: 18px; height: 18px; margin: 0; border: 0; border-radius: 50%; background: #fff; appearance: none; -webkit-appearance: none; }
+.mr-reasons input:checked { border: 5px solid #7556c4; }
+.mr-reasons input:focus { outline: none; }
+.mr-window.mr-report .mr-window-body > .mr-trouble { margin: 12px 0 0; color: #a74031; }
+
+.mr-clash .mr-two { flex: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.mr-clash .mr-two button { gap: 2px; height: 100%; padding: 10px 8px 12px; border-radius: 20px; }
+.mr-clash .mr-two button:not([aria-pressed=true]) { background: var(--cream); }
+.mr-two-art { display: flex; align-items: center; justify-content: center; width: 100%; overflow: hidden; margin-bottom: 6px; border-radius: 12px; background: #fff; aspect-ratio: 134 / 112; }
+.mr-two-art img { width: 100%; height: 100%; object-fit: contain; }
+.mr-two-art[data-photo=true] img { object-fit: cover; }
+.mr-two strong { font-size: 14px; font-weight: 800; line-height: 20px; }
+.mr-two small { color: var(--muted); font-size: 12px; line-height: 18px; }
+.mr-instead { display: flex; flex: none; flex-direction: column; align-items: center; margin-top: 14px; padding: 12px; border-radius: 20px; background: var(--cream); text-align: center; }
+.mr-instead .mr-two-art { width: 134px; }
+.mr-instead strong { font-size: 14px; font-weight: 800; line-height: 20px; }
+.mr-instead small { margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 18px; }
+.mr-clash .mr-window-body { overflow-y: auto; }
 
 /* 주식 전광판 */
 .mr-portfolio { display: flex; flex: 1; flex-direction: column; min-height: 0; }
@@ -170,7 +274,9 @@
 .mr-cabinet header small { color: var(--muted); font-size: 13px; }
 .mr-tabs { display: flex; flex: none; gap: 6px; padding: 8px 16px 12px; overflow-x: auto; scrollbar-width: none; }
 .mr-tabs button { flex: none; min-height: 44px; padding: 0 14px; border-radius: 999px; background: #f3eee8; color: var(--muted); font-size: 13px; font-weight: 800; }
-.mr-tabs button[aria-pressed=true] { background: #eee8fc; color: #7556c4; }
+.mr-tabs button[aria-pressed=true] { background: #eee8fc; color: #6a4fb8; }
+.mr-tabs + .mr-tabs { padding-top: 0; }
+.mr-tabs + .mr-tabs button { padding: 0 12px; }
 .mr-items { display: grid; flex: 1; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: max-content; gap: 14px; margin: 0; padding: 0 16px max(26px, env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; list-style: none; }
 .mr-items button { display: flex; flex-direction: column; align-items: center; width: 100%; height: 100%; min-height: 143px; padding: 14px 4px 12px; border-radius: 20px; background: #fff; color: var(--text); }
 .mr-items .mr-thumb { width: 60px; height: 60px; margin: 2px 0; padding: 0; border-radius: 0; background: none; }
@@ -188,9 +294,18 @@
   .mr-places ~ .mr-summary { min-height: 38px; margin-bottom: 8px; padding: 4px 16px; }
   .mr-dolls footer { margin-top: 10px; }
 }
+@media (max-height: 640px) and (max-width: 559px) {
+  .mr-more { display: none; }
+  .mr-photo .mr-window-body { padding-top: 14px; padding-bottom: 16px; }
+  .mr-photo-side { margin-top: 10px; }
+  .mr-photo footer { margin-top: 12px; }
+  .mr-photo .mr-wall { aspect-ratio: 256 / 150; }
+}
 /* A phone too narrow for the average price and the opening hours. */
 @media (max-width: 349px) {
   .mr-holdings small > span, .mr-market > span { display: none; }
+  .mr-choose .mr-rooms button { padding-right: 2px; padding-left: 2px; }
+  .mr-rooms small { letter-spacing: -.5px; }
   .mr-doll-grid { gap: 5px; }
   .mr-doll-grid span { letter-spacing: -.5px; word-spacing: -1.5px; white-space: nowrap; }
 }
@@ -239,4 +354,45 @@
   .mr-choose .mr-window-body { display: grid; grid-template-columns: minmax(0, 1fr) 318px; grid-template-rows: 1fr auto auto auto; column-gap: 20px; }
   .mr-choose h2 { align-self: end; }
   .mr-choose .mr-rooms { grid-area: 1 / 2 / 5; margin-top: 0; }
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  .mr-more { display: none; }
+  .mr-photo { width: min(calc(100% - 48px), 640px); }
+  .mr-photo .mr-window-body { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 300fr) minmax(0, 280fr); column-gap: 20px; }
+  .mr-photo .mr-window-body > :is(header, .mr-photo-side, footer) { grid-column: 2; }
+  .mr-photo .mr-window-body > :is(canvas, .mr-photo-wall) { grid-area: 1 / 1 / 4; align-self: center; }
+  .mr-photo .mr-photo-side { align-self: center; margin-top: 0; }
+  .mr-photo .mr-wall { aspect-ratio: 300 / 250; }
+  .mr-photo-now { width: min(calc(100% - 48px), 640px); }
+  .mr-photo-now .mr-window-body { display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 300fr) minmax(0, 280fr); column-gap: 20px; }
+  .mr-photo-now .mr-window-body > * { grid-column: 2; }
+  .mr-photo-now .mr-window-body > footer { align-self: end; }
+  .mr-photo-now .mr-window-body > .mr-mine { grid-area: 1 / 1 / 4; align-self: center; }
+  .mr-mine img { max-height: calc(100dvh - 160px); }
+  .mr-missing { max-height: calc(100dvh - 160px); aspect-ratio: auto; min-height: 150px; }
+  /* What another device has put there stands beside the question about it. */
+  .mr-clash:has(.mr-instead) { width: min(calc(100% - 32px), 520px); }
+  .mr-clash .mr-window-body:has(.mr-instead) { display: grid; grid-template: auto 1fr auto / minmax(0, 1fr) 158px; column-gap: 16px; }
+  .mr-clash .mr-instead { grid-area: 1 / 2 / 3; margin-top: 0; }
+  .mr-clash .mr-instead ~ :is(p, footer) { grid-column: 1 / 3; }
+  /* And the two to choose from have their words beside them: the buttons below stay in sight. */
+  .mr-clash:has(.mr-two) { width: min(calc(100% - 32px), 520px); }
+  .mr-clash .mr-two button { display: grid; grid-template: 1fr auto auto 1fr / 88px minmax(0, 1fr); column-gap: 10px; padding: 8px 10px 8px 8px; text-align: left; }
+  .mr-clash .mr-two button > .mr-two-art { grid-area: 1 / 1 / 5; margin-bottom: 0; }
+  .mr-clash .mr-two strong { grid-area: 2 / 2; }
+  .mr-clash .mr-two small { grid-area: 3 / 2; }
+  .mr-frame .mr-window-body > .mr-switch { margin-bottom: 8px; }
+  .mr-window.mr-look:has(.mr-mine) { width: min(calc(100% - 48px), 620px); }
+  .mr-look .mr-window-body:has(> .mr-mine) { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 300fr) minmax(0, 270fr); column-gap: 20px; }
+  .mr-look .mr-window-body:has(> .mr-mine) > * { grid-column: 2; }
+  .mr-look .mr-window-body:has(> .mr-mine) > footer { align-self: end; }
+  .mr-look .mr-window-body:has(> .mr-mine) > .mr-mine { grid-area: 1 / 1 / 3; align-self: center; }
+  .mr-window.mr-look:has(.mr-places) { width: min(calc(100% - 48px), 480px); }
+  .mr-look .mr-window-body:has(> .mr-places) { display: flex; }
+  .mr-look .mr-window-body:has(> .mr-places) > footer { margin-top: 12px; }
+  .mr-window.mr-opened { width: min(calc(100% - 48px), 620px); }
+  .mr-opened h2 { max-width: none; }
+  .mr-opened .mr-window-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
+  .mr-opened .mr-window-body > :not(.mr-hint) { grid-column: 1 / 3; }
+  .mr-opened .mr-hint:last-of-type:nth-of-type(1) { grid-column: 1 / 3; }
 }

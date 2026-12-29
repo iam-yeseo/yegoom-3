@@ -1,5 +1,5 @@
 import { DOLL_TYPES } from '../../shared/claw-physics';
-import { DOLL_PLACES as PLACES } from '../../shared/myroom';
+import { DOLL_PLACES as PLACES, withinOwned } from '../../shared/myroom';
 import type { ClawCollection } from '../../shared/types';
 
 /** The number of a doll, or null for an empty place. */
@@ -28,13 +28,11 @@ const shown = (dolls: readonly Doll[], doll: number) => dolls.filter(other => ot
 
 /** Never more of a doll than the player has. */
 export function tidy(display: Display, counts: Counts): Display {
+  if (display.chosen) return { dolls: withinOwned(display.dolls, counts), chosen: true };
   const dolls: Doll[] = [];
-  if (display.chosen) for (const doll of display.dolls) dolls.push(doll && shown(dolls, doll) < owned(counts, doll) ? doll : null);
-  else {
-    for (let doll = 1; doll <= DOLL_TYPES && dolls.length < PLACES; doll++) if (owned(counts, doll)) dolls.push(doll);
-    while (dolls.length < PLACES) dolls.push(null);
-  }
-  return { dolls, chosen: display.chosen };
+  for (let doll = 1; doll <= DOLL_TYPES && dolls.length < PLACES; doll++) if (owned(counts, doll)) dolls.push(doll);
+  while (dolls.length < PLACES) dolls.push(null);
+  return { dolls, chosen: false };
 }
 
 /** Puts a doll in a place. When all of its kind are on show already, one of them

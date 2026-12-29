@@ -22,7 +22,7 @@
 | 수다방 | 유형(대화·적는 칸·메뉴·반응·사진·안내)·상황·제목·내용 (2행이 헤더, 유형은 묶음의 첫 행에만) | `src/screens/Chat.tsx`, `src/chat/room.ts`, `src/image-processing.ts`의 사진 오류, `shared/chat.ts`의 `CHAT_REACTIONS`(반응 이름) (글자 수·사진 크기·보관 기간 같은 숫자는 `shared/chat.ts`의 `CHAT_RULES`) |
 | 붕어빵 타이쿤 | 유형(소·반죽·화력·단골·단골 선물·장비·꾸미기·칭호)·이름·ID·해금 레벨·가격(모의 골드)·수치·설명 (2행이 헤더, 유형은 묶음의 첫 행에만) | `shared/bungeo.ts`의 `FLAVORS`·`MIXES`·`HEATS`·`REGULARS`·`ITEMS`·`titleAt` (경험치·판매가·품질 같은 규칙·숫자도 같은 파일) |
 | 방탈출 | 편·유형(시즌·편 소개·프롤로그·살펴보기·상황·대화·수첩·장치·사건·보여 주기·틀렸을 때·힌트·결말. 2·3편에는 틀린 시각·반출증 칸·반려 사유·사진 견주기·볼 맞히기·별점·방송 채팅도 있다)·상황·말하는 이·내용 (2행이 헤더, 편과 유형은 묶음의 첫 행에만. `{si}`·`{min}`·`{ye}`는 경로마다 다른 세 이름, ` / `는 줄바꿈) | `shared/season.ts`(제목·소개·문에 뜨는 시각과 장소), 편마다 `src/escape/house/ep01.ts`~`ep10.ts`(대사·수첩), `worker/cases/101.ts`~`110.ts`(고백·힌트·보여 주기 반응·틀렸을 때. 정답이 드러나는 글은 서버에만 둔다), `src/escape/house/Episode1.tsx`~`Episode10.tsx`(결말 화면·목표·가방 물건 이름), 장치에 적힌 글은 `shared/case.ts`의 `form`(2편)과 `shared/puzzles/`(4~10편) |
-| 마이룸 | 유형(캐릭터·벽지·바닥·방 크기·가구·러그·소품·벽 장식)·이름·ID·가격(골드)·처음 상태·설명 (2행이 헤더, 유형은 묶음의 첫 행에만. 가격이 '미정'이면 아직 열리지 않은 것) | `src/myroom/looks.ts`(캐릭터·벽지·바닥), `src/myroom/layout.ts`의 `catalogue`(물건), `shared/balance.ts`의 `ROOM_RULES`(방 크기와 가격. `null`이 미정) |
+| 마이룸 | 유형(캐릭터·벽지·바닥·방 크기·가구·러그·소품·벽 장식)·이름·ID·가격(골드)·처음 상태·설명 (2행이 헤더, 유형은 묶음의 첫 행에만. 가격이 '미정'이면 아직 열리지 않은 것. #123에서 더한 머리·옷·액세서리와 새 물건·벽지·바닥은 아직 시트에 없고 `docs/myroom-sheet-draft.md`에서 검토를 기다린다) | `shared/room-looks.ts`(캐릭터·머리·옷·액세서리·벽지·바닥), `shared/room-layout.ts`의 `catalogue`(물건), `src/myroom/Cabinet.tsx`의 `themes`(테마), `shared/balance.ts`의 `ROOM_RULES`(방 크기와 가격. `null`이 미정) |
 
 운영 문구(도전과제 제목 등)는 주식 리스트의 회사 소개 말투를 따릅니다: 태연하게 황당한 설정, 살짝 비튼 패러디 이름, 끝에서 한 번 비틀기, 요즘 유행어를 섞은 가벼운 농담.
 

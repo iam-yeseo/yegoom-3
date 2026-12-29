@@ -5,10 +5,25 @@ export interface RoomRecord {
   /** The furniture, the look and the size. null until the player has decorated the room. */
   layout: SavedLayout | null;
   dolls: SavedDolls | null;
-  /** The Catchmind round whose drawing hangs in the frame. Whose drawing it is has to be
-   * checked wherever it is shown. */
+  /** What hangs in the frame: null for the picture that was there from the beginning, a photo of
+   * the player's own (`isPhoto`), or otherwise the Catchmind round of a drawing. Whose it is has
+   * to be checked wherever it is shown. */
   frame: string | null;
 }
+/** A photo for the frame: what is picked on the device, and what is made of it before it is sent. */
+export const ROOM_PHOTO = {
+  pickMaxBytes: 10 * 1024 * 1024, maxSide: 1280, maxBytes: 440 * 1024,
+  /** How many can be sent in a day, and how many that hang nowhere are kept, for how long. */
+  perDay: 30, spare: 3, spareMs: 86_400_000,
+  /** For how long its owner can be told that an operator has taken one down. */
+  toldDays: 30,
+} as const;
+export const PHOTO_REPORTS = { privacy: '허락 없이 올린 얼굴이나 개인정보가 있어요', upsetting: '보기 불편한 사진이에요', other: '다른 문제가 있어요' };
+export type PhotoReport = keyof typeof PHOTO_REPORTS;
+/** How a room is written. An app that does not send this knows neither the parts of a character
+ * nor photos, and would lose them. */
+export const ROOM_FORMAT = 2;
+export const isPhoto = (frame: string | null): frame is string => !!frame && /^photo-[\w-]{1,100}$/.test(frame);
 export type SavedLayout = Record<string, unknown> & { size: number };
 export interface SavedDolls { dolls: (number | null)[]; chosen: boolean }
 export interface SavedRoom {
@@ -40,9 +55,11 @@ function readPose(value: unknown) {
 }
 function readLayout(value: unknown): SavedLayout | null {
   if (!object(value) || !count(value.size, 99) || !object(value.look)) return null;
-  const { who, paper, floor } = value.look, pieces = Object.entries(value).filter(([key]) => key !== 'size' && key !== 'look');
+  const { who, paper, floor, parts } = value.look, pieces = Object.entries(value).filter(([key]) => key !== 'size' && key !== 'look');
   if (![who, paper, floor].every(name) || pieces.length > MOST_PIECES) return null;
-  const layout: SavedLayout = { size: value.size, look: { who, paper, floor } };
+  if (parts && !(object(parts) && [parts.hair, parts.wear, parts.acc].every(name))) return null;
+  const own = parts ? { hair: (parts as Record<string, unknown>).hair, wear: (parts as Record<string, unknown>).wear, acc: (parts as Record<string, unknown>).acc } : null;
+  const layout: SavedLayout = { size: value.size, look: { who, ...(parts !== undefined && { parts: own }), paper, floor } };
   for (const [id, saved] of pieces) {
     const pose = name(id) && readPose(saved);
     if (!pose) return null;
@@ -57,8 +74,15 @@ function readDolls(value: unknown): SavedDolls | null {
   return { dolls: dolls as SavedDolls['dolls'], chosen: value.chosen === true };
 }
 
+/** Never more of a doll than there is. */
+export function withinOwned(dolls: SavedDolls['dolls'], counts: Record<number, number>): SavedDolls['dolls'] {
+  const shown: SavedDolls['dolls'] = [];
+  for (const doll of dolls) shown.push(doll !== null && shown.filter(other => other === doll).length < (counts[doll] ?? 0) ? doll : null);
+  return shown;
+}
+
 /** A room with nothing in it but what a room is made of, or null when it is not one. Which piece
- * can stand where is not decided here: the app puts away what it cannot place when it opens a room. */
+ * can stand where is decided in room-layout.ts, and whose dolls and pictures they are by the Worker. */
 export function readRecord(value: unknown): RoomRecord | null {
   if (!object(value)) return null;
   const layout = value.layout === null ? null : readLayout(value.layout);
@@ -67,3 +91,31 @@ export function readRecord(value: unknown): RoomRecord | null {
   if (frame !== null && !(typeof frame === 'string' && /^[\w-]{1,128}$/.test(frame))) return null;
   return { layout, dolls, frame };
 }
+
+/** Somebody else's room in the list of those that can be visited. */
+export interface VisitCard {
+  roomId: string;
+  name: string;
+  /** Whose face is on the card, and null while the room has never been kept. */
+  look: SavedLayout['look'] | null;
+  size: number;
+  savedAt: string | null;
+}
+export interface VisitList { rooms: VisitCard[] }
+/** What hangs in the frame, for those who may see it. */
+export type HungPicture = { kind: 'drawing'; answer: string; image: string } | { kind: 'photo'; id: string };
+/** A room as its visitors get it. There is nothing in it that they could not see in the room. */
+export interface VisitedRoom {
+  roomId: string;
+  name: string;
+  /** Only what stands in the room (`outside` in room-layout.ts). */
+  layout: Record<string, unknown> & { size: number };
+  /** null while the cabinet does not stand in the room. */
+  dolls: (number | null)[] | null;
+  picture: HungPicture | null;
+}
+/** `mine`: the address is that of the reader's own room. */
+export type VisitAnswer = { room: VisitedRoom } | { mine: true };
+
+/** A photo that somebody has told the operators about. */
+export interface ReportedPhoto { id: string; name: string; people: number; firstAt: number; reasons: PhotoReport[] }
