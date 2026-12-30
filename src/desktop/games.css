@@ -3,7 +3,7 @@
 
 /* Game pages have their own exit and game-specific tools. Keep the same
    content edges as the desktop menu without covering the playing surface. */
-@media (min-width: 1024px) and (min-height: 640px) {
+@media (min-width: 1024px) and (min-height: 540px) {
   html:has(.pc-game) { scroll-padding-top: var(--pc-game-top); }
   .pc-game .page { background: var(--cream); }
   .pc-game .game-toolbar-slot { height: calc(var(--pc-game-top) - var(--pc-head)); }
@@ -17,12 +17,15 @@
     grid-template-columns: auto auto 1fr auto; gap: 16px; justify-content: start;
   }
   .game-toolbar:has(.pc-game-meta) h1 { font-size: 30px; line-height: 1.35; text-align: left; }
+  /* 출석 체크 is not a game and has no line beside its name; the name stands where a game's does. */
+  .pc-game[data-game="attendance"] .game-toolbar { grid-template-columns: auto 1fr; gap: 16px; }
+  .pc-game[data-game="attendance"] .game-toolbar h1 { font-size: 30px; line-height: 1.35; text-align: left; }
   .pc-game-meta { display: flex; align-items: center; gap: 16px; color: var(--muted); font-size: 15px; }
   .pc-game-meta strong {
-    border-radius: 24px; background: #eee8fc; color: #6845af; padding: 6px 14px; font-size: 13px;
+    border-radius: 24px; background: #eee8fc; color: #6a4fb8; padding: 6px 14px; font-size: 13px;
   }
   .pc-game:is([data-game="lotto"], [data-game="speetto"], [data-game="slot"], [data-game="tag"], [data-game="kuji"]) .pc-game-meta strong {
-    color: #b84027; background: #ffe6df;
+    color: #b5432f; background: #ffe6df;
   }
   .pc-game:is([data-game="wake"], [data-game="claw"], [data-game="vault"]) .pc-game-meta strong {
     color: #256f55; background: #e3f6ee;
@@ -31,7 +34,7 @@
   .pc-game .game-toolbar > .gold { display: none; }
   .pc-game .game-toolbar-left { gap: 12px; }
   .pc-game .game-toolbar .icon-button { width: 48px; height: 48px; background: white; border-radius: 16px; }
-  .pc-game .game-toolbar .icon-button:hover { background: #ffe6df; color: #b84027; }
+  .pc-game .game-toolbar .icon-button:hover { background: #ffe6df; color: #b5432f; }
   .pc-game .page-body {
     width: var(--pc-page); margin-inline: auto; padding-inline: 0; gap: var(--pc-gap);
   }
@@ -82,7 +85,9 @@
   .pc-game .kuji-page .game-columns { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
   .pc-game .kuji-page .page-hero-art { width: 80px; height: 80px; }
   .pc-game .kuji-board { padding: 18px max(18px, (100% - 514px) / 2); gap: 6px; }
-  .pc-game .kuji-board button { aspect-ratio: 1; }
+  /* A ticket is 38px in a 1024px window. Each takes half of the gap around it, so one is 44px to hit. */
+  .pc-game .kuji-board button { aspect-ratio: 1; position: relative; }
+  .pc-game .kuji-board button::after { content: ""; position: absolute; inset: -3px; }
 
   /* 주식 시장 · 종목 상세 · 주식 뉴스 */
   .pc-game .stock .stock-market { grid-template-columns: minmax(360px, 492fr) minmax(0, 732fr); grid-template-rows: auto 1fr; }

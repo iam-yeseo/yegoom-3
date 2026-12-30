@@ -144,3 +144,32 @@ test('and so it is while a game is on, and in the colour picker', async ({ page 
   await page.getByRole('button', { name: '색상 고르기' }).click();
   await check('the colours', '.color-picker-dialog');
 });
+
+// The PC layout has rules of its own for the same screens: a pointer needs the same 44px, and the text the same contrast.
+test.describe('on a PC', () => {
+  test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
+  const PC_SCREENS = ['', '/games', '/games/achievements', '/ranking', '/shop', '/profile', '/chat', '/notifications', '/notifications/notices', '/attendance',
+    '/game/wake', '/shop/lotto', '/shop/tag', '/play/kuji', '/play/snack', '/play/quiz', '/play/claw', '/play/subway', '/stock'];
+
+  // The widest layout, and the smallest window that still gets it, where the columns and their controls are at their tightest.
+  for (const [width, height] of [[1440, 900], [1024, 540]] as const) test(`at ${width} × ${height} the text is as dark, nothing is under 12px at 작게, and a control takes a pointer in 44px`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width, height });
+    for (const path of PC_SCREENS) await test.step(path || '/', async () => {
+      await page.goto(`/#/preview${path}`);
+      await expect(page.locator('.pc-shell .screen')).toHaveAttribute('data-route', `/preview${path}`);
+      await expect(page.locator('.pc-header nav')).toBeVisible();
+      await expect(page.locator('html[data-passage]')).toHaveCount(0);
+      await still(page);
+      expect.soft(await problems(page), path || '/').toEqual([]);
+    });
+  });
+
+  test('and in what opens over the page: the alerts under the bell', async ({ page }) => {
+    await page.goto('/#/preview');
+    await page.locator('.pc-bell > button').click();
+    await expect(page.locator('.pc-alerts .notification-row').first()).toBeVisible();
+    await still(page);
+    expect.soft(await problems(page, '.pc-alerts')).toEqual([]);
+  });
+});

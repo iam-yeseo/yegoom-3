@@ -58,8 +58,9 @@ test('the tab header stays over content and respects the desktop column', async 
   await expect(page.locator('.tab-header h1')).toHaveText('내 정보');
   await page.evaluate(() => document.fonts.ready);
   const bar = page.locator('.tab-header');
+  // 520px tall: a wide window under the PC layout's 540px keeps the compact column (src/desktop/viewport.ts).
   for (const width of [390, 1280]) {
-    await page.setViewportSize({ width, height: 550 });
+    await page.setViewportSize({ width, height: 520 });
     await page.evaluate(() => window.scrollTo(0, 460));
     await expect(bar).toHaveClass(/is-stuck/);
     expect((await page.locator('.profile-summary').boundingBox())!.y).toBeLessThan(-300);

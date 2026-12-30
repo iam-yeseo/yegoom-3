@@ -124,18 +124,26 @@ test('PC 홈과 랭킹, 마이룸에서 스크롤바가 생겼다 사라져도 �
     menu: await bounds('.pc-header nav'),
     content: await bounds('.pc-main-grid, .myroom'),
   });
+  // The scrollbar's track stays on a page too short to scroll, so every page is as wide as the next,
+  // and the white band of the header runs from the window's left edge to the track.
   const gutter = () => page.evaluate(() => innerWidth - document.documentElement.clientWidth);
-  expect(await gutter()).toBe(0);
+  const scrolls = () => page.evaluate(() => document.documentElement.scrollHeight > innerHeight);
+  const track = await gutter();
+  expect(track).toBeGreaterThan(0);
+  expect(await scrolls()).toBe(false);
+  expect(await bounds('.pc-header')).toEqual({ left: 0, right: 1280 - track });
   const home = await layout();
 
   await nav.getByRole('button', { name: '랭킹', exact: true }).click();
   await expect(page.locator('.pc-standings')).toBeVisible();
-  expect(await gutter()).toBeGreaterThan(0);
+  expect(await scrolls()).toBe(true);
+  expect(await gutter()).toBe(track);
   expect(await layout()).toEqual(home);
 
   await nav.getByRole('button', { name: '홈', exact: true }).click();
   await expect(page.locator('.pc-home')).toBeVisible();
-  expect(await gutter()).toBe(0);
+  expect(await scrolls()).toBe(false);
+  expect(await gutter()).toBe(track);
   expect(await layout()).toEqual(home);
 
   await page.getByRole('button', { name: '내 방 들어가기', exact: true }).click();

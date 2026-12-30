@@ -1124,8 +1124,8 @@ export default function App() {
   if (stayKey && view && !offNow) stay.current.seenOn = true;
   const pausedGame = isSwitchGame(pausedTarget) && offNow && (!stay.current.seenOn || stay.current.refused) ? pausedTarget : null;
   const wide = useDesktop();
-  // Game pages keep their own back/exit controls even in full-screen play.
-  const desktopGame = wide && me && view && !pausedGame && (gameId || (play !== "snack" && play) ||
+  // Game pages keep their own back/exit controls even in full-screen play. 출석 체크 is laid out as one of them.
+  const desktopGame = wide && me && view && !pausedGame && (gameId || (play !== "snack" && play) || (path === "/attendance" && "attendance") ||
     (vaultReportId && "vault") || (quizOpen && "quiz") || (path === DOLLS_PATH && "claw") ||
     (path === "/play/catchmind/gallery" && "catchmind") || (kujiOpen && "kuji") ||
     ((stockId || path === "/stock" || path === "/stock/news") && "stock") ||
@@ -1142,7 +1142,7 @@ export default function App() {
       path === ROOM_PATH || path === VISITS_PATH || visitedId || path.startsWith(ROOM_PATH + "/dolls/"))
     ? { data: view, demo, go, mystery: FEATURES.mystery } : undefined;
   const activeTab = tab ?? (desktopGame === "kuji" || path.startsWith("/shop/") ? "/shop" :
-    desktopGame || play === "snack" ? "/games" : undefined);
+    desktopGame === "attendance" ? undefined : desktopGame || play === "snack" ? "/games" : undefined);
   const pcSide = pc && <SideCards {...pc} section={path}/>;
   let content: React.ReactNode;
   if (!demo && loading) content = <Skeleton />;

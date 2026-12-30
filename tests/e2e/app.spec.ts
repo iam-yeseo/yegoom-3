@@ -53,17 +53,15 @@ test('mobile and desktop previews render all game screens without errors or over
       await expect(page.locator('.skeleton-page')).toHaveCount(0);
       await expect(page.locator('main')).not.toContainText('NaN');
       if (width === 1440) {
-        const desktop = route !== '/preview/attendance';
-        // Classic scrollbars reserve matching gutters on both sides. The shell
-        // fills the available body, and the 1248px menu stays centred in the viewport.
+        // Every one of them stands under the PC menu, 출석 체크 too. The shell fills the body up to
+        // the scrollbar's track, and the 1248px menu stays centred in what is left.
         const appWidth = await page.locator('.app-shell').evaluate(element => element.getBoundingClientRect().width);
-        expect(appWidth, route).toBe(desktop ? await page.locator('body').evaluate(node => node.clientWidth) : 560);
-        await expect(page.locator('.pc-header nav')).toHaveCount(desktop ? 1 : 0);
-        if (desktop) {
-          const menu = (await page.locator('.pc-header > div').boundingBox())!;
-          expect(menu.width, route).toBe(1248);
-          expect(menu.x, route).toBeCloseTo((width - menu.width) / 2);
-        }
+        const bodyWidth = await page.locator('body').evaluate(node => node.clientWidth);
+        expect(appWidth, route).toBe(bodyWidth);
+        await expect(page.locator('.pc-header nav')).toHaveCount(1);
+        const menu = (await page.locator('.pc-header > div').boundingBox())!;
+        expect(menu.width, route).toBe(1248);
+        expect(menu.x, route).toBeCloseTo((bodyWidth - menu.width) / 2);
         if (route === '/preview/play/claw') {
           const cabinet = (await page.locator('.claw-cabinet').boundingBox())!;
           const consoleBox = (await page.locator('.claw-console').boundingBox())!;

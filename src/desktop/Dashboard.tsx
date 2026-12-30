@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { PLAY_RULES } from '../../shared/balance';
 import type { ChatPage } from '../../shared/chat';
 import type { VisitCard } from '../../shared/myroom';
@@ -22,18 +22,19 @@ function More({ children, onClick }: { children: ReactNode; onClick: () => void 
   return <button type="button" className="pc-more" onClick={onClick}>{children}<Arrow/></button>;
 }
 
-function ChatPreview({ data: { userId, username }, demo, go }: DesktopProps) {
+function ChatPreview({ data: { userId, username, chatVersion }, demo, go }: DesktopProps) {
   const [page, setPage] = useState<ChatPage>();
   const [failed, setFailed] = useState(false);
   const display = useDisplayNameLookup();
+  // Read again only when the home's own poll says the room has changed (chatVersion), so the card costs no polling of its own.
   useEffect(() => {
     let active = true;
     const client = demo ? previewChat({ id: userId, username }) : serverChat(userId);
     client.read({}).then(update => {
-      if (active && 'messages' in update) setPage(update);
+      if (active && 'messages' in update) { setPage(update); setFailed(false); }
     }, () => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, [userId, username, demo]);
+  }, [userId, username, demo, chatVersion]);
   const enter = () => go('/chat');
   return <Section title="수다방" more={<More onClick={enter}>들어가기</More>}>
     <button className="pc-messages" onClick={enter}>
@@ -101,7 +102,7 @@ export function DesktopHome(props: DesktopProps) {
           <div className="pc-score"><strong>{score.toLocaleString('ko-KR')}점</strong>
             {info?.place && <button onClick={() => go('/ranking')}>{info.place}</button>}
           </div>
-          <div className="pc-meter"><i style={{ width: Math.min(100, (info?.share ?? 0) * 100) + '%' }}/></div>
+          <div className="pc-meter"><i style={{ '--fill': Math.min(1, info?.share ?? 0) } as CSSProperties}/></div>
           <p>{info?.text ?? '이번 주 랭킹을 확인해 보세요.'}</p>
           <div className="pc-doors">
             <button className="primary-button" onClick={() => go('/myroom')}>내 방 들어가기</button>

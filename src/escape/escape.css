@@ -284,18 +284,20 @@ html:has(.eg) { overflow: hidden; scrollbar-gutter: auto; }
 }
 
 /* Both the arcade and the public link render this game outside the main app shell. */
-@media (min-width: 1024px) and (min-height: 640px) {
+@media (min-width: 1024px) and (min-height: 540px) {
   /* Only the arcade lobby leaves room for the site navigation. */
   .eg:not(:has(.eg-front)) { z-index: 130; }
   .eg:has(.eg-front .pc-game-meta) { top: var(--pc-head); }
-  .eg-front { background: var(--cream); scrollbar-gutter: stable both-edges; }
+  /* A window under 580px tall is also a rotated phone to the rules above: the page itself scrolls here,
+     and the shelf keeps its two rows of five. */
+  .eg-front { background: var(--cream); scrollbar-gutter: stable both-edges; overflow-y: auto; }
   .eg-front > .desktop-brand { display: none; }
   .eg-front .app-shell {
     display: grid; align-content: start; align-items: start; gap: 20px 24px;
     grid-template-columns: minmax(0, 1fr) max(370px, 39%);
     grid-template-rows: auto auto auto auto 1fr;
     width: var(--pc-page, min(1248px, 92%)); max-width: none; margin: 0 auto;
-    border-radius: 0; box-shadow: none; padding-bottom: 28px; overflow: visible;
+    border-radius: 0; box-shadow: none; padding-bottom: 28px; overflow: visible; height: auto; min-height: 100%;
   }
   .eg-front .game-toolbar-slot { grid-column: 1 / -1; height: 80px; }
   .eg-front .game-toolbar { height: 80px; padding: 8px 0 0; }
@@ -308,7 +310,8 @@ html:has(.eg) { overflow: hidden; scrollbar-gutter: auto; }
   .eg-front .eg-ticket { grid-area: 3 / 1 / -1; }
   .eg-front .eg-cover { aspect-ratio: 738 / 405; }
   .eg-front .eg-chapters { grid-area: 2 / 2 / 4; padding: 12px 0; }
-  .eg-front .eg-shelf { gap: 12px 8px; }
+  .eg-front .eg-shelf { gap: 12px 8px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .eg-front .eg-shelf > * { height: 62px; padding: 0; }
   .eg-front .eg-shelf button:hover { box-shadow: 0 0 0 2px var(--coral); }
   .eg-front .setting-list { grid-area: 5 / 2; }
   .eg-front .bottom-bar {

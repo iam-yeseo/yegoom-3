@@ -509,7 +509,7 @@
 
 /* PC: let the live scene keep its coordinate system. The controls sit outside the
    interactive field, and zoom, hit tests and drag use the same board as on phones. */
-@media (min-width: 1024px) and (min-height: 640px) {
+@media (min-width: 1024px) and (min-height: 540px) {
   .myroom {
     --top: clamp(78px, 12dvh, 108px);
     --side: min(31%, 380px);
@@ -660,7 +660,7 @@
   .mr-book .mr-note { min-height: 112px; padding: 16px 20px; }
   .mr-window.mr-book header h2 { font-size: 24px; }
 }
-@media (min-width: 1024px) and (min-height: 640px) and (max-height: 800px) {
+@media (min-width: 1024px) and (min-height: 540px) and (max-height: 800px) {
   .myroom { --base: 16px; --top: 78px; }
   .mr-desk { gap: 8px; }
   .mr-desk section { padding: 14px 16px; gap: 6px; }
@@ -670,13 +670,13 @@
   .mr-desk dt { min-height: 28px; }
   .mr-inventory { padding: 14px; }
 }
-@media (min-width: 1024px) and (min-height: 640px) and (max-height: 720px) {
+@media (min-width: 1024px) and (min-height: 540px) and (max-height: 720px) {
   .mr-desk section { padding: 10px 14px; gap: 5px; }
   .mr-desk h2 { font-size: 17px; }
   .mr-desk .mr-intro, .mr-desk dl { font-size: 13px; }
   .mr-desk dt { min-height: 23px; }
   .mr-desk .mr-button, .mr-desk .mr-book-button { min-height: 42px; }
 }
-@media (min-width: 1024px) and (min-height: 640px) and (pointer: coarse) {
+@media (min-width: 1024px) and (min-height: 540px) and (pointer: coarse) {
   .myroom .mr-stick { position: absolute; display: block; bottom: calc(var(--base) + 20px); left: 20px; }
 }
