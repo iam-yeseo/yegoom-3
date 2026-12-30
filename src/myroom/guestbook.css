@@ -1,8 +1,6 @@
 .myroom .mr-guest-doors { justify-content: flex-end; }
-.mr-doors .mr-book-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; color: #694db0; }
-.mr-book-button span { width: 8px; height: 8px; border-radius: 50%; background: #fa7b63; }
-.mr-window.mr-book { width: min(552px, 100% - 32px); }
-.mr-book .mr-window-body { padding: 28px; }
+.mr-doors .mr-book-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; color: #6a4fb8; }
+.mr-book-button span { width: 8px; height: 8px; border-radius: 50%; background: var(--coral); }
 .mr-book .mr-example { max-width: 51%; overflow-wrap: anywhere; }
 .mr-book .mr-scroll { max-height: 52dvh; }
 .mr-book .mr-list-head { margin-bottom: 12px; }
@@ -11,44 +9,41 @@
 .mr-note { position: relative; padding: 14px 16px; border-radius: 20px; background: #eee8fc; }
 .mr-note + .mr-note { margin-top: 12px; }
 .mr-note:nth-child(3n+2) { background: #e3f6ee; }
-.mr-note:nth-child(3n) { background: #fff3cb; }
-.mr-note[data-mine=true] { background: #ffe7df; }
+.mr-note:nth-child(3n) { background: #fff4cc; }
+.mr-note[data-mine=true] { background: #ffe6df; }
 .mr-note > div { display: flex; align-items: center; gap: 8px; }
 .mr-note .mr-face { width: 40px; height: 40px; background: white; border-radius: 14px; overflow: hidden; }
-.mr-note strong { min-width: 0; overflow-wrap: anywhere; line-height: 1.35; font-size: 16px; }
+.mr-note strong { min-width: 0; overflow-wrap: anywhere; text-wrap: balance; line-height: 1.35; font-size: 16px; }
 .mr-note time { flex: 1; font-size: 12px; color: var(--muted); }
 .mr-note div button, .mr-note div > span:not(.mr-face), .mr-book-action {
   display: inline-flex; align-items: center; justify-content: center; gap: 2px;
-  padding: 0 10px; border-radius: 99px; min-height: 40px; background: white; color: #664ba8;
+  padding: 0 10px; border-radius: 99px; min-height: 44px; background: white; color: #6a4fb8;
   font-size: 13px; font-weight: 800; white-space: nowrap;
 }
-.mr-note div > span:not(.mr-face) { min-height: 24px; color: #af422f; font-size: 12px; }
+.mr-note div > span:not(.mr-face) { min-height: 24px; color: #b5432f; font-size: 12px; }
 .mr-note p { margin: 8px 0 0; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
 .mr-note:has(.mr-book-action) p { padding-right: 42px; min-height: 26px; }
-.mr-note .mr-book-action { position: absolute; bottom: 6px; right: 6px; background: transparent; color: var(--muted); min-width: 44px; }
-.mr-compose { padding: 14px 16px 10px; background: var(--cream); border-radius: 20px; border: 2px solid #ffe7df; }
+.mr-note .mr-book-action { position: absolute; bottom: 2px; right: 6px; background: transparent; color: var(--muted); min-width: 44px; }
+.mr-compose { padding: 14px 16px 10px; background: var(--cream); border-radius: 20px; border: 2px solid #ffe6df; }
 .mr-compose:focus-within { border-color: #b9a3f0; }
 .mr-compose .mr-list-head { margin: 0; }
-.mr-compose [data-over=true] { color: #aa3725; }
-.mr-compose textarea { display: block; width: 100%; padding: 6px 0; resize: none; font: inherit; font-size: 16px; line-height: 1.5; border: none; background: none; color: var(--text); }
+.mr-compose [data-over=true] { color: #b5432f; }
+.mr-compose textarea { display: block; width: 100%; padding: 6px 0; resize: none; font: inherit; font-size: var(--fs-input); line-height: 1.5; border: none; background: none; color: var(--text); }
 .mr-compose-tools { display: flex; gap: 8px; justify-content: flex-end; }
-.mr-compose-tools button:last-child { color: #ae3d2c; }
+.mr-compose-tools button:last-child { color: #b5432f; }
 .mr-book button:disabled { opacity: .48; }
 .mr-phrases { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.mr-phrases button { min-height: 46px; padding: 6px 2px; border-radius: 16px; font-size: 14px; font-weight: 800; color: #694db0; background: #eee8fc; }
-.mr-phrases button:nth-child(n+4) { color: #235694; background: #e4f1fc; }
-.mr-phrases button:nth-child(n+7) { color: #855801; background: #fff3cb; }
+.mr-phrases button { min-height: 46px; padding: 6px 2px; border-radius: 16px; font-size: 14px; font-weight: 800; color: #6a4fb8; background: #eee8fc; }
+.mr-phrases button:nth-child(n+4) { color: #2f6a99; background: #e3f1fc; }
+.mr-phrases button:nth-child(n+7) { color: #7a5a00; background: #fff4cc; }
 .mr-phrases button:nth-child(n+10) { color: #256f55; background: #e3f6ee; }
-.mr-phrases button:last-child { color: #af422f; background: #ffe7df; }
+.mr-phrases button:last-child { color: #b5432f; background: #ffe6df; }
 .mr-posted { padding: 20px 12px; margin-bottom: 14px; text-align: center; color: #256f55; background: #e3f6ee; border-radius: 20px; font-size: 14px; }
 .mr-posted strong { display: block; margin-bottom: 8px; font-size: 20px; }
 @media (hover: hover) {
   .mr-phrases button:enabled:hover, .mr-note button:enabled:hover, .mr-doors .mr-book-button:hover { box-shadow: inset 0 0 0 2px #b9a3f0; }
 }
 @media (max-width: 559px) {
-  .mr-window.mr-book { width: 100%; max-height: calc(100dvh - 16px - env(safe-area-inset-top)); margin: auto 0 0; border-radius: 26px 26px 0 0; }
-  .mr-book .mr-window-body { padding: 20px 18px max(24px, env(safe-area-inset-bottom)); }
-  .mr-book .mr-scroll { max-height: 60dvh; margin: 0 -18px; padding: 2px 18px; }
   .mr-note p { font-size: 15px; }
 }
 @media (max-width: 370px), (max-height: 520px) {
@@ -56,13 +51,21 @@
   .mr-book .mr-pair .mr-button { padding: 0 6px; font-size: 14px; }
   .mr-note > div { gap: 5px; }
   .mr-note strong { font-size: 14px; }
-  .mr-note time { font-size: 11px; }
   .mr-note .mr-face { width: 32px; height: 32px; }
 }
 @media (max-height: 520px) {
   .mr-book .mr-window-body { padding: 12px 20px; }
+  /* One column: the window is too narrow for the list beside its heading. */
+  .mr-book .mr-window-body:has(> .mr-scroll) { display: flex; }
+  .mr-book .mr-window-body:has(> .mr-scroll) > footer { align-self: stretch; }
   .mr-book .mr-window-body footer { margin-top: 8px; }
   .mr-book .mr-scroll { max-height: none; }
+}
+/* A narrow phone: ten letters of a nickname still take two lines beside 방 구경. */
+@media (max-width: 370px) {
+  .mr-book .mr-window-body { padding-inline: 16px; }
+  .mr-book .mr-scroll { margin-inline: -16px; padding-inline: 16px; }
+  .mr-note { padding-inline: 12px; }
 }
 /* Keep all three doors to the left of the stick in short landscape windows. */
 @media (max-height: 380px) and (min-width: 560px) {

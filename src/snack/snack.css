@@ -64,7 +64,7 @@
 .snack-table th, .snack-table td { padding: 5px 2px; font-size: var(--fs-body); line-height: 19px; }
 .snack-table thead tr { height: 52px; }
 .snack-table th { font-weight: 800; overflow-wrap: anywhere; }
-.snack-table thead th > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.snack-table thead th > span { display: block; }
 .snack-table thead th:first-child { color: var(--muted); }
 .snack-table thead th.is-me, .snack-table thead th.is-me small { color: #b5432f; }
 .snack-table th:first-child { text-align: left; width: 36%; }

@@ -18,11 +18,10 @@
 .yacht-players strong { font-size: 16px; font-weight: 800; line-height: 20px; white-space: nowrap; }
 .yacht-players .is-turn strong { color: #b5432f; }
 
-/* A nickname can carry a long tag: the tag gives way first. */
-.yacht-person { display: inline-flex; justify-content: center; min-width: 0; max-width: 100%; white-space: nowrap; }
-.yacht-person bdi { overflow: hidden; text-overflow: ellipsis; }
-.yacht-person .yacht-tag { flex-shrink: 1000; white-space: pre; }
-.yacht-person > span { white-space: pre; }
+/* A nickname can carry a long tag: the tag gives way, and the nickname is never cut. Where a line is too short for it, it takes two. */
+.yacht-person { display: inline-flex; justify-content: center; min-width: 0; max-width: 100%; }
+.yacht-person .yacht-tag { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.yacht-person > span { flex: none; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
 :is(.yacht-results, .yacht-leaders) .yacht-person { justify-content: flex-start; }
 
 .yacht-tray {
@@ -60,7 +59,7 @@
 .yacht-results li { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 14px; }
 .yacht-results b { padding: 4px 9px; border-radius: 12px; background: #fff3; font-size: 12px; }
 .yacht-results li:first-child b { background: #ffd866; color: #4d3a00; }
-.yacht-results strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yacht-results strong { flex: 1; min-width: 0; }
 .yacht-results li > span { font-weight: 800; }
 .yacht-results small { font-size: 13px; }
 

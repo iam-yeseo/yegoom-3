@@ -6,13 +6,14 @@ import { begin } from './mystery-steps';
 const SCREENS = ['', '/chat', '/games', '/games/achievements', '/ranking', '/shop', '/profile', '/attendance', '/notifications', '/notifications/notices', '/stock', '/stock/news', '/stock/YKHX',
   '/shop/lotto', '/shop/speetto', '/shop/slot', '/shop/tag', '/shop/tag/inventory', '/game/wake', '/game/offwork', '/game/luck', '/play/bingo', '/play/yacht', '/play/yacht-single',
   '/play/vault', '/play/vault/2026-10-30:1', '/play/quiz', '/play/quiz/2026-12-23:1320', '/play/toilet', '/play/kuji', '/play/catchmind', '/play/catchmind/gallery', '/play/claw', '/play/freethrow', '/play/santa', '/play/subway',
-  '/play/curling', '/play/penalty', ...(FEATURES.mystery ? ['/play/mystery'] : []), '/play/escape', '/play/bungeo'];
+  '/play/curling', '/play/penalty', ...(FEATURES.mystery ? ['/play/mystery'] : []), '/play/escape', '/play/bungeo', '/play/snack', '/play/claw/dolls', '/myroom'];
 
 // The words and numbers that stand on the solid coral, or one of its two neighbours: white, by choice, and below the
 // contrast asked of everything else. Any other text on that coral is a mistake, and so is a dark one here.
 const ON_CORAL = '.primary-button, .todo-action.strong, .streak-node.avail span, .calendar-day i.today, .bingo-cell.is-picked, .quiz-option.is-miss > i, .draw-balls i, .ticket-balls i,'
   + '.arcade-callout.is-made strong, .curling-sweep.is-on, .freethrow-callout.is-made strong, .hs-mark.talk.near i, .hs-plan .here, .hs-next, .eg-near, .c6-yes button, .kuji-ticket,'
-  + '.mystery-keys .is-submit, .pg-answer button';
+  + '.mystery-keys .is-submit, .pg-answer button,'
+  + '.mr-button'; // 마이룸's own CTA, the same coral and white as .primary-button
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 test.beforeEach(async ({ page }) => {
@@ -103,8 +104,8 @@ test('on every screen the text is dark enough and 12px or more at 작게, and a 
   for (const path of SCREENS) await test.step(path || '/', async () => {
     await page.goto(`/#/preview${path}`);
     await expect(page.locator('.screen')).toHaveAttribute('data-route', `/preview${path}`);
-    // The escape room is drawn over the app, in a layer of its own.
-    await expect(page.locator('.screen :is(.game-toolbar, .tab-header, .room), .eg').first()).toBeVisible();
+    // The escape room is drawn over the app, in a layer of its own, and so is 마이룸.
+    await expect(page.locator('.screen :is(.game-toolbar, .tab-header, .room), .eg, .myroom').first()).toBeVisible();
     await expect(page.locator('html[data-passage]')).toHaveCount(0);
     await still(page);
     expect.soft(await problems(page), path || '/').toEqual([]);

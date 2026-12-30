@@ -161,7 +161,6 @@
   background: #fff;
   font-size: 14px;
   font-weight: 800;
-  box-shadow: 0 6px 24px rgba(120, 90, 60, .06);
 }
 
 /* The trial notice stays visible on every visit, without covering the room. */
@@ -199,7 +198,7 @@
 .mr-zoom button:first-child, .mr-zoom button:last-child { color: var(--text); }
 .mr-zoom button:disabled { opacity: .35; }
 .mr-menu { padding: 0 4px; border-radius: 22px; }
-.mr-menu button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 50px; height: 54px; padding: 0; background: none; color: var(--text); font-size: 11px; font-weight: 800; line-height: 15px; }
+.mr-menu button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 50px; height: 54px; padding: 0; background: none; color: var(--text); font-size: 12px; font-weight: 800; line-height: 15px; }
 .mr-menu button:disabled { opacity: .35; }
 .mr-sheet {
   padding: 14px 16px var(--floor-gap);
@@ -209,7 +208,7 @@
 }
 .mr-sheet p { margin: 0; color: var(--muted); font-size: 13px; line-height: 20px; text-align: center; }
 .mr-sheet > p { margin-bottom: 8px; }
-.mr-sheet p[data-bad=true] { color: #a74031; }
+.mr-sheet p[data-bad=true] { color: #b5432f; }
 .mr-sheet > .mr-kept { margin: 0 0 8px; }
 .mr-sheet .mr-kept p { color: inherit; font-size: inherit; line-height: inherit; text-align: left; }
 .mr-button {
@@ -277,7 +276,7 @@
 .mr-sizes svg { width: 52px; height: 32px; margin-bottom: 4px; fill: #dcd3c8; }
 .mr-sizes [data-now=true] svg { fill: #b9a3f0; }
 .mr-sizes strong { font-size: 13px; font-weight: 800; line-height: 17px; }
-.mr-sizes :is(span, small), .mr-sizes button > span:last-child { color: var(--muted); font-size: 11px; font-weight: 400; line-height: 16px; }
+.mr-sizes :is(span, small), .mr-sizes button > span:last-child { color: var(--muted); font-size: 12px; font-weight: 400; line-height: 16px; }
 .mr-sizes [data-now=true] small { color: #7556c4; font-weight: 800; }
 .myroom .mr-dress > p { margin: 10px 0; }
 .mr-expand { min-height: 52px; font-size: 16px; }
@@ -306,7 +305,7 @@
 .mr-column { display: flex; flex-direction: column; width: min(100%, var(--app-width)); min-height: 100%; margin: 0 auto; padding: 0 16px var(--floor-gap); }
 .mr-count { margin: 8px 0 10px; color: var(--muted); font-size: 13px; line-height: 20px; }
 .mr-foot { margin: 12px 24px; text-align: center; }
-.mr-bad { color: #a74031; }
+.mr-bad { color: #b5432f; }
 .mr-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; padding: 0; list-style: none; }
 .mr-visit { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 84px; padding: 10px 16px 10px 12px; border-radius: 24px; background: #fff; color: var(--text); text-align: left; box-shadow: 0 6px 24px rgba(120, 90, 60, .06); }
 .mr-visit .mr-face { overflow: hidden; }
@@ -323,7 +322,7 @@
 .mr-page .mr-card { transform: translateY(calc(var(--top) / -2)); }
 .mr-card h2 { margin: 0; font-size: 17px; font-weight: 800; line-height: 1.4; }
 .mr-card p { margin: 8px 0 28px; color: var(--muted); font-size: 13px; line-height: 19px; }
-.mr-card .mr-button { min-height: 52px; font-size: 16px; }
+.mr-card .mr-button { font-size: 16px; }
 .mr-card .mr-button.quiet { margin-top: 12px; font-size: 14px; }
 .mr-reported { padding: 12px; border-radius: 24px; background: #fff; box-shadow: 0 6px 24px rgba(120, 90, 60, .06); }
 .mr-reported > div:first-child { display: flex; gap: 14px; margin-bottom: 12px; }
@@ -403,7 +402,6 @@
 }
 .mr-failed h2 { margin: 0 0 8px; font-size: 20px; font-weight: 800; line-height: 1.35; }
 .mr-failed p { margin: 0 0 16px; color: var(--muted); font-size: 14px; line-height: 21px; }
-.mr-failed .mr-button { min-height: 52px; }
 .mr-failed .mr-button + .mr-button { margin-top: 8px; }
 
 /* ---------- 키가 작은 휴대전화: 말이 사람을 가리지 않게 방 위로 올린다 ---------- */
@@ -544,9 +542,9 @@
     container-type: size;
     overflow: hidden;
     border-radius: 28px;
-    background: linear-gradient(112deg, #e3f2fd, #eee8fc);
+    background: linear-gradient(112deg, #e3f1fc, #eee8fc);
   }
-  .mr-guest > .mr-field { background: linear-gradient(112deg, #e3f6ee, #e3f2fd); }
+  .mr-guest > .mr-field { background: linear-gradient(112deg, #e3f6ee, #e3f1fc); }
   .myroom > .mr-field > .mr-stand-area {
     width: min(94cqw, 96cqh); height: auto; aspect-ratio: 1;
     top: 50%; left: 50%; translate: -50% -50%;
@@ -631,7 +629,7 @@
   }
   .mr-inventory .mr-items strong { margin: 4px 0 0; }
   .mr-inventory .mr-items span { display: none; }
-  .mr-inventory .mr-items li:first-child span { display: block; margin-top: 3px; font-size: 11px; padding: 0 5px; }
+  .mr-inventory .mr-items li:first-child span { display: block; margin-top: 3px; font-size: 12px; padding: 0 5px; }
   .myroom .mr-desk button:hover, .myroom .mr-inventory button:hover, .myroom .mr-top button:hover,
   .myroom .mr-menu button:hover, .myroom .mr-zoom button:hover { box-shadow: inset 0 0 0 2px #b9a3f0; }
 
@@ -652,7 +650,7 @@
     overflow: hidden; margin: 8px 0 12px; background: #e3f6ee; border-radius: 22px;
   }
   .mr-visit-list li:nth-child(even) .mr-room-image { background: #eee8fc; }
-  .mr-visit-list .mr-own-card .mr-room-image { background: #ffe7df; }
+  .mr-visit-list .mr-own-card .mr-room-image { background: #ffe6df; }
   .mr-visit-list .mr-room-image + strong { flex-basis: 100%; font-size: 22px; line-height: 1.25; }
   .mr-visit-list .mr-visit small { font-size: 15px; margin: -6px 0 10px; }
   .mr-enter { display: grid; place-items: center; width: 100%; min-height: 54px; border-radius: 18px; background: #eee8fc; color: #6a4fb8; font-size: 16px; font-weight: 800; }

@@ -12,6 +12,15 @@ export function monthDay(iso: string) {
 }
 const rate = (bp: number) => `${bp > 0 ? "+" : ""}${bp / 100}%`;
 const average = (cards: number[]) => Number((cards.reduce((sum, n) => sum + n, 0) / cards.length).toFixed(2));
+/** How wide a column has to be, in px, for a nickname to stand whole on two lines of the table's 14px.
+ * In the app's font Hangul takes a full em, capitals and m and w nearly one, other letters and digits two thirds. */
+function twoLines(name: string) {
+  const widths = [...name].map(letter => letter > "\u2e7f" ? .98 : /[A-Zmw]/.test(letter) ? .95 : .66);
+  const whole = widths.reduce((sum, width) => sum + width, 0);
+  let first = 0, half = whole;
+  for (const width of widths) { first += width; half = Math.min(half, Math.max(first, whole - first)); }
+  return Math.ceil(half * 14) + 6;
+}
 
 export function History({ rounds, onPick, close }: {
   rounds: SnackResult[]; onPick: (date: string) => void; close: () => void;
@@ -54,6 +63,10 @@ export function Results({ round, userId, shown, past, fresh, turning }: {
   const displayName = useDisplayNameByIdLookup();
   const me = orders.findIndex(order => order.userId === userId);
   const name = (i: number) => i === me ? "나" : orders[i].displayName;
+  // A nickname is never cut: a long one gets a column wide enough for two lines, and the table is shared out
+  // by what each column needs. Where they do not all fit, it scrolls sideways.
+  const columns = orders.map((_, i) => Math.max(44, twoLines(name(i)))), wide = columns.some(px => px > 44);
+  const needed = 88 + columns.reduce((sum, px) => sum + px, 0), share = (px: number) => wide ? { width: `${(100 * px / needed).toFixed(2)}%` } : undefined;
   const { rows, scores } = resolveSnack(menus, orders);
   const told = turning ? shown - 1 : shown, done = told === rows.length;
   const mine = rows.flatMap((row, i) => me >= 0 && row.winner === me ? [menus[i]] : []);
@@ -74,9 +87,9 @@ export function Results({ round, userId, shown, past, fresh, turning }: {
     </div>
     <section className="card snack-board">
       <div className="snack-table-wrap">
-        <table className="snack-table" aria-label="배달 내역" style={{ minWidth: 88 + orders.length * 44 }}>
-          <thead><tr><th scope="col">배달 내역</th>
-            {orders.map((order, p) => <th key={order.userId} scope="col" className={me === p ? "is-me" : ""}>
+        <table className="snack-table" aria-label="배달 내역" style={{ minWidth: needed }}>
+          <thead><tr><th scope="col" style={share(88)}>배달 내역</th>
+            {orders.map((order, p) => <th key={order.userId} scope="col" className={me === p ? "is-me" : ""} style={share(columns[p])}>
               <span title={order.displayName}>{name(p)}</span><small className={!turning && latest?.points === fresh && latest.winner === p ? "won" : undefined}>{score(p)}점</small>
             </th>)}
           </tr></thead>

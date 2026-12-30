@@ -33,8 +33,8 @@ const clock = (ms: number) => {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 };
-// A nickname can include a long equipped tag. Leave room for the action and
-// the honorific even on the narrowest cards, keeping the full name accessible.
+// A nickname can include a long equipped tag. Only the tag gives way: the nickname,
+// the honorific and the action stay whole and take a second line on the narrowest cards.
 function personLine(person: string, suffix: string) {
   const polite = person.endsWith("님");
   const name = polite ? person.slice(0, -1) : person;
@@ -42,7 +42,7 @@ function personLine(person: string, suffix: string) {
   const tagEnd = name.lastIndexOf(" ") + 1;
   return <span className="yacht-person" title={person}>
     {tagEnd > 0 && <bdi className="yacht-tag">{name.slice(0, tagEnd)}</bdi>}
-    <bdi>{name.slice(tagEnd)}</bdi><span>{polite ? "님" : ""}{suffix}</span>
+    <span><bdi>{name.slice(tagEnd)}</bdi>{polite ? "님" : ""}{suffix}</span>
   </span>;
 }
 type Action = YachtMove | { action: "start" } | { action: "restart" };
