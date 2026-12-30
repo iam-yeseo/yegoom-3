@@ -53,8 +53,10 @@ test('mobile and desktop previews render all game screens without errors or over
       await expect(page.locator('.skeleton-page')).toHaveCount(0);
       await expect(page.locator('main')).not.toContainText('NaN');
       if (width === 1440) {
+        const desktop = ['/preview', '/preview/chat', '/preview/games', '/preview/ranking', '/preview/profile', '/preview/shop'].includes(route);
         const appWidth = await page.locator('.app-shell').evaluate(element => element.getBoundingClientRect().width);
-        expect(appWidth).toBe(560);
+        expect(appWidth, route).toBe(desktop ? width : 560);
+        await expect(page.locator('.pc-header nav')).toHaveCount(desktop ? 1 : 0);
         if (route === '/preview/play/claw') {
           expect(await page.locator('.claw-cabinet').evaluate(element => element.getBoundingClientRect().width)).toBe(appWidth - 32);
         }
@@ -1912,6 +1914,11 @@ for (const mode of ['preview', 'authenticated'] as const) {
         await info.attach(`${mode}-touch-${width}px`, { path, contentType: 'image/png' });
       }
       await page.clock.runFor(400);
+      // At 1440×900 the two-column home fits without scrolling. Stay in PC mode for the scroll check.
+      if (width === 1440) {
+        await page.setViewportSize({ width, height: 640 });
+        await expect(page.locator('.pc-header nav')).toBeVisible();
+      }
       await page.evaluate(() => scrollTo(0, 500));
       expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
       await touchPointer(page, { x: point.x, y: 240 });

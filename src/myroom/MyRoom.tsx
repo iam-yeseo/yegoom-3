@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ROOM_RULES } from '../../shared/balance';
 import { dollName } from '../../shared/dolls';
@@ -6,6 +6,8 @@ import { forDome, isPhoto, type SavedRoom } from '../../shared/myroom';
 import type { RoomState } from '../../shared/types';
 import { api, ApiFailure, refusedByServer } from '../api';
 import { useCatchmind } from '../catchmind';
+import { useDesktop } from '../desktop/viewport';
+import { RoomDesk, RoomOwner, roomTheme } from './RoomDesk';
 import { Coin } from '../components/UI';
 import { Tick, type Accent, type Happening } from './accents';
 import { ask, canHang, check as inquire, doubtOf, doubtsOf, hang, isLatest, isNew, isOnDevice, isPutAway, knownDolls, knownFrame, letHang, receive, send, take, unsent, type Hung } from './account';
@@ -19,7 +21,7 @@ import { Dress, isPerson, personTab, type Tab } from './Dress';
 import { everyPose } from './figure';
 import { Icon, type IconName } from './Icons';
 import { isTrouble, KeptNote, type Kept } from './Kept';
-import { distance, ids, loadRoom, misplaced, move, piece, position, putBack, readRoom, resize, restore, rotate, saveRoom, saveSteps, seats, stepsKey, storageKey, storePiece, type Id, type Layout } from './layout';
+import { distance, ids, loadRoom, misplaced, move, piece, position, putBack, readRoom, resize, restore, rotate, saveRoom, saveSteps, seats, stepsKey, roomKeyOf as keyOf, storePiece, type Id, type Layout } from './layout';
 import { plain, type Look } from '../../shared/room-looks';
 import { trapped } from './navigation';
 import { gather, needed, pictures } from './needs';
@@ -31,6 +33,7 @@ import { planSeat } from './seating';
 import { RoomSoundButton, useRoomSound } from './sound';
 import { StockBoard, type BoardMarket } from './StockBoard';
 import { read, write } from './storage';
+import { Guestbook, GuestButton, useGuestbook } from './Guestbook';
 import { useBackKey } from './useBackKey';
 import { useCounts, type CollectionSource } from './useCounts';
 import { places, useWalk, type Tone, type Visit } from './useWalk';
@@ -42,6 +45,10 @@ import { and, object, PUT_AWAY, topic, toward } from './words';
 import './myroom.css';
 
 interface RoomProps {
+  /** The desktop header can change tabs while the furniture editor is still open. */
+  exitGuard?: React.RefObject<((navigate: () => void) => void) | null>;
+  displayName: string;
+  onChat?: () => void;
   /** Shown in the corner; the room itself never changes it. */
   gold?: number;
   /** Gold was spent here, so what the app shows has to be asked for again. */
@@ -52,15 +59,13 @@ interface RoomProps {
   onBook?: () => void;
   /** To the rooms of the others, where there are any. */
   onVisits?: () => void;
+  onVisit?: (id: string) => void;
+  onAccountChanged?: () => void;
   /** A doll that the player wants to put on show here. They have come for that. */
   bring?: number;
   collection: CollectionSource;
   market: BoardMarket;
 }
-
-/** Keep #120 rooms through the trial. The live room, steps, frame and doll choices all
- * start under a separate key without deleting any game records. */
-const keyOf = (owner: string | null, lab: boolean) => owner === null ? storageKey : (lab ? 'yegoom:myroom:user:' : 'yegoom:myroom:live:user:') + owner;
 
 export default function GameRoom(props: RoomProps) {
   const { myGallery } = useCatchmind();
@@ -163,7 +168,7 @@ const unkept = { saving: '', kept: '', here: '바꾼 내용을 아직 저장하�
 const menu: { tab: Tab | null; name: string; icon: IconName }[] = [
   { tab: null, name: '가구함', icon: 'drawers' }, { tab: 'paper', name: '방', icon: 'home' }, { tab: 'who', name: '캐릭터', icon: 'person' }];
 
-function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrought, collection, gallery, find, market, roomKey, lab, paid, takenDown, roomId, greeting, onRival, sounds, setSounds }: RoomProps & {
+function MyRoom({ exitGuard, displayName, onChat, gold, onSpent, onBack, onClaw, onBook, onVisits, onVisit, onAccountChanged, bring, onBrought, collection, gallery, find, market, roomKey, lab, paid, takenDown, roomId, greeting, onRival, sounds, setSounds }: RoomProps & {
   gallery?: Gallery; find?: FindPicture; roomKey: string; lab: boolean; paid: RoomState | null;
   /** The photo that an operator has taken out of the frame, if nothing hangs there since. */
   takenDown: string | null;
@@ -407,7 +412,9 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
     wall: picture => <Wall layout={room.current} {...showing(display)} frame={picture.id} picture={picture}/>,
   } : undefined;
 
-  const open = !!visit?.open, now = useRef({ edit, hanging, unsure, open, look, meet, sync });
+  const book = useGuestbook();
+  const desktop = useDesktop();
+  const open = !!visit?.open || !!book.page, now = useRef({ edit, hanging, unsure, open, look, meet, sync });
   now.current = { edit, hanging, unsure, open, look, meet, sync };
   // By itself this is asked again as well: when the connection is back, and now and then. It only looks. What is
   // on its way is not given up unless the player says so.
@@ -624,7 +631,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
   const askAboutCase = async (): Promise<Bought> => await check() ? outcome() : 'unsure';
 
   // ---------- 걷기와 쓰기 ----------
-  const walk = useWalk(ready && !edit && !visit?.open && !sounds, layout, (p, seat) => {
+  const walk = useWalk(ready && !edit && !open && !sounds, layout, (p, seat) => {
     const girl = { x: p.x, y: p.y, turn: room.current.girl.turn, seat: seat && { id: seat.id, slot: seat.slot } };
     put({ ...room.current, girl });
     saveSteps(roomKey, girl);
@@ -1034,7 +1041,8 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
   }
 
   // ---------- 창과 뒤로 가기 ----------
-  const afterLayers = useBackKey((edit ? 1 : 0) + (panel ? 1 : 0) + (cabinet || asking || link || visit?.open ? 1 : 0) + (sounds ? 1 : 0), () => {
+  const afterLayers = useBackKey(book.depth + (edit ? 1 : 0) + (panel ? 1 : 0) + (cabinet || asking || link || visit?.open ? 1 : 0) + (sounds ? 1 : 0), () => {
+    if (book.page) return book.back();
     if (saving || hanging || paying) return;
     if (link) setLink(null);
     else if (asking === 'taken') noticed(); else if (asking === 'opened') told(); else if (asking) stepBack();
@@ -1043,6 +1051,19 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
     else if (sounds) setSounds(false);
     else if (panel) closePanel();
     else if (edit) cancel();
+  });
+  // Finish the existing discard dialog and unwind room history before changing tabs.
+  const destination = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    if (asking !== 'undo') destination.current = null;
+    if (!exitGuard || !edit || !desktop) return;
+    exitGuard.current = navigate => {
+      if (saving || hanging || paying) return;
+      if (changed) destination.current = navigate;
+      else afterLayers(navigate);
+      cancel();
+    };
+    return () => { exitGuard.current = null; };
   });
   function closeWindow() { if (isTrouble(kept)) tried.current = null; setVisit(null); setBrought(null); }
 
@@ -1075,15 +1096,33 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
         }}/>
       </div>
       <h1>{edit ? '꾸미기' : '내 방'}</h1>
+      {desktop && <><small>{roomTheme(layout.look)}</small>{lab && <span className="mr-example">실험실</span>}</>}
+      {desktop && ready && !edit && onVisits && roomId !== null && <button type="button" className="mr-invite" onClick={() => void invite()}>초대 링크 복사</button>}
       {edit ? <div className="mr-history">
         <button type="button" className="mr-icon" aria-label="실행 취소" disabled={saving || (!past.length && !wanted)} onClick={undo}><Icon name="undo"/></button>
         <button type="button" className="mr-icon" aria-label="다시 실행" disabled={saving || !future.length || !!wanted} onClick={redo}><Icon name="redo"/></button>
       </div> : ready && gold !== undefined && <span className="mr-gold"><Coin/><span className="sr-only">보유 골드 </span>{gold.toLocaleString('ko-KR')}</span>}
     </header>
-    {ready && !edit && onVisits && <div className="mr-doors">
+    {desktop && ready && <RoomOwner name={displayName} look={layout.look}/>}
+    {desktop && ready && !edit && <RoomDesk name={displayName} look={layout.look} onChat={onChat}
+      intro={owner && onVisits ? '친구들에게 공개한 방이에요.' : '가구를 놓고 내 방을 꾸며 보세요.'}>
+      {owner && address && onAccountChanged && <GuestButton own={book.page ? undefined : { user: owner, room: address }}
+        open={() => { setVisit(null); book.show('list'); }}/>}
+      {sitting ? <button type="button" className="mr-button" onClick={walk.stand}>일어나기</button>
+        : <button type="button" aria-label="꾸미기" className="mr-button" onClick={start}>내 방 꾸미기</button>}
+      {onVisits && <button type="button" className="mr-button lilac" onClick={() => afterLayers(onVisits)}>방 구경</button>}
+      {lab && <small>꾸미기는 무료예요. 정식 출시 때 방과 전시 사진이 초기화돼요.</small>}
+    </RoomDesk>}
+    {!desktop && ready && !edit && onVisits && <div className="mr-doors">
       <button type="button" onClick={() => afterLayers(onVisits)}>방 구경</button>
+      {owner && address && onAccountChanged && <GuestButton own={book.page ? undefined : { user: owner, room: address }}
+        open={() => { setVisit(null); book.show('list'); }}/>}
       {roomId !== null && <button type="button" onClick={() => void invite()}>초대 링크 복사</button>}
     </div>}
+    {book.page && owner && address && onAccountChanged && <Guestbook book={book} user={owner} roomId={address} onAccountChanged={onAccountChanged}
+      onVisit={onVisit && (id => { afterLayers(() => onVisit(id)); book.show(null); })}/>}
+    {ready && desktop && edit && !panel && !cabinet && <Cabinet layout={layout} inside={display.dome ?? null} sale={caseSale}
+      choose={id => choose(id)} inline={{ disabled: saving, onPanel: openPanel }} close={() => setCabinet(true)}/>}
     {ready && panel && <div className="mr-bottom">
       <Dress tab={panel} look={wanted?.look ?? layout.look} tiles={wanted?.size ?? layout.size} levels={levels} level={level}
         shop={lab ? 'trial' : buying ? 'waiting' : asked ?? 'open'} pending={!!wanted}
@@ -1115,9 +1154,10 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
           <strong><span>실험실</span>방 확장과 꾸미기가 무료예요.</strong>
           <p>저장한 방은 다른 플레이어도 구경할 수 있어요.<br/>정식 출시 때 꾸민 방과 전시 사진은 초기화돼요.</p>
         </div> : sitting ? <p>다른 곳을 누르면 일어나서 걸어가요.</p> : <div className="mr-lab"><strong>골드로 방을 넓히고 꾸며요.</strong><p>저장한 방은 다른 플레이어도 구경할 수 있어요.</p></div>}
-        {sitting ? <button type="button" className="mr-button" onClick={walk.stand}>일어나기</button>
-          : <button type="button" className="mr-button" onClick={start}>꾸미기</button>}
+        {!desktop && (sitting ? <button type="button" className="mr-button" onClick={walk.stand}>일어나기</button>
+          : <button type="button" className="mr-button" onClick={start}>꾸미기</button>)}
       </div> : <div className="mr-sheet">
+        {desktop && !selected && <small className="mr-shortcuts">방향키로 이동 · R 회전 · Del 보관</small>}
         {selected ? <>
           <div className="mr-picked">
             <Thumbnail id={selected} person={layout.look}/>
@@ -1171,7 +1211,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
     }}/>}
     {cabinet && <Cabinet layout={layout} inside={display.dome ?? null} sale={caseSale} choose={id => choose(id)} close={() => setCabinet(false)}/>}
     {asking === 'undo' && <Ask title="바꾼 배치를 되돌릴까요?" back="계속 꾸미기" go="되돌리기" onBack={() => setAsking(null)}
-      onGo={() => { put(before!); leave(); }}>꾸미기를 시작한 때로 돌아가요.<br/>지금 바꾼 것은 남지 않아요.</Ask>}
+      onGo={() => { if (destination.current) afterLayers(destination.current); put(before!); leave(); }}>꾸미기를 시작한 때로 돌아가요.<br/>지금 바꾼 것은 남지 않아요.</Ask>}
     {asking === 'expand' && offer && <Ask title="방을 넓힐까요?" back="그만두기" go={buying ? '넓히는 중' : '넓히기'} onBack={() => { if (!buying) setAsking(null); }} onGo={() => void expand()}>
       {offer.tiles}×{offer.tiles}칸으로 넓어져요.<br/>{offer.gold.toLocaleString('ko-KR')}골드를 써요. 되돌릴 수 없어요.</Ask>}
     {asking === 'newer' && <Ask title="다른 창에서 방을 꾸몄어요" back="계속 꾸미기" go="이대로 저장" onBack={() => setAsking(null)} onGo={() => done(true)}>

@@ -61,7 +61,7 @@ const preserved = ['users', 'sessions', 'd1_migrations', 'claw_config', 'user_ph
   // 예기요 menus and private orders (0067).
   'snack_rounds', 'snack_orders',
   // 마이룸 rooms of the trial and of the released game (0068).
-  'myroom_rooms', 'myroom_addresses', 'myroom_photos', 'myroom_photo_reports'];
+  'myroom_rooms', 'myroom_addresses', 'myroom_photos', 'myroom_photo_reports', 'myroom_guestbook'];
 const appendOnly = ['ledger_no_update', 'ledger_no_delete', 'inventory_no_update', 'inventory_no_delete'];
 const now = Date.parse('2026-11-02T00:00:00Z');
 const token = 'ca'.repeat(32);
@@ -184,6 +184,9 @@ describe('launch reset in an isolated local D1', () => {
       db.prepare("INSERT INTO snack_rounds (round_date, closes_at, menus_json) VALUES ('2027-01-04', '2027-01-04T12:00:00.000Z', '[\"치즈 라면\",\"국물 떡볶이\",\"페퍼로니 피자\",\"바삭 민두\",\"반반 치킨\"]')"),
       db.prepare("INSERT INTO snack_orders (round_date, user_id, cards_json, request, ordered_at) VALUES ('2027-01-04', 'min', '[1,2,3,4,5]', 0, '2027-01-04T00:00:01.000Z')"),
       db.prepare("INSERT INTO myroom_rooms (user_id, lab, revision, room_json, saved_at) VALUES ('min', 1, 1, '{}', '2027-01-04T00:00:00.000Z')"),
+      db.prepare(`INSERT INTO myroom_guestbook (room_id, author_room_id, request_id, message, created_at)
+        SELECT a.room_id, b.room_id, 'one-note', '반가워!', 1 FROM myroom_addresses a JOIN myroom_addresses b ON a.lab = b.lab
+        WHERE a.user_id = 'min' AND b.user_id = 'admin' AND a.lab = 1`),
       db.prepare("INSERT INTO myroom_photos (id, user_id, lab, mime, data, created_at, used_at) VALUES ('photo-one', 'min', 1, 'image/webp', x'00', 1, 1)"),
       db.prepare("INSERT INTO myroom_photo_reports (photo_id, user_id, reason, created_at) VALUES ('photo-one', 'min', 'other', 1)"),
       db.prepare("INSERT INTO chat_messages (id, user_id, request_id, photo_width, photo_height, photo_until, version, created_at) VALUES (1, 'min', 'chat-one', 1, 1, 9, 1, 1)"),

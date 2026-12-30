@@ -1,0 +1,106 @@
+/* The desktop shell provides the grid, the header and its live right column.
+   Additional controls and histories follow the first panel in document order. */
+.pc-main-grid:is(.ranking, .profile, .shop-main) {
+  --panel-height: clamp(632px, 100dvh - var(--pc-head, 84px) - 48px, 768px);
+  background: none;
+}
+.pc-main-grid > .tab-body { min-width: 0; gap: 20px; padding: 0; }
+.pc-period h1, .pc-activity h2 { font-size: 20px; font-weight: 800; line-height: 36px; }
+.pc-rank-label {
+  display: inline-flex; align-items: center; min-height: 30px; padding: 0 12px; border-radius: 99px;
+  background: #eee8fc; color: var(--focus); font-size: var(--fs-small); font-weight: 800; white-space: nowrap;
+}
+
+/* 랭킹 */
+.pc-standings { display: flex; flex-direction: column; gap: 16px; min-height: var(--panel-height); padding: 28px 36px 32px; }
+.pc-period { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pc-period .segmented { width: 204px; }
+.pc-period .segmented button { height: 32px; }
+.pc-standings .podium {
+  grid-template-columns: repeat(3, minmax(0, 196px)); justify-content: center; gap: 20px;
+  min-height: 278px; padding: 12px 16px 0; background: var(--cream); border-radius: var(--radius-card);
+}
+.pc-standings .podium:has(.podium-place:only-child) { grid-template-columns: minmax(0, 196px); }
+.pc-standings .podium:has(.podium-place:nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 196px)); }
+.pc-standings .podium-empty { grid-column: 1 / -1; align-self: center; }
+.pc-standings .podium-place { gap: 10px; --block: 88px; --sprite: 78px; }
+.pc-standings .podium-place[data-rank="1"] { --block: 112px; --sprite: 104px; }
+.pc-standings .podium-place[data-rank="3"] { --block: 68px; }
+.pc-standings .podium-character { margin: 0; border-radius: 32%; background: #eee8fc; }
+.pc-standings [data-rank="1"] .podium-character { background: #fff4cc; }
+.pc-standings [data-rank="3"] .podium-character { background: #e3f6ee; }
+.pc-standings .podium-name { font-size: 18px; line-height: 24px; }
+.pc-standings .podium-block { justify-content: center; width: min(100%, 188px); padding: 6px; min-height: var(--block); border-radius: 20px; }
+.pc-standings .podium-rank { font-size: 16px; line-height: 20px; }
+.pc-standings .podium-block strong { font-size: 24px; line-height: 30px; }
+.pc-standings .podium-block strong::after { content: "점"; }
+.pc-standings .ranking-table { display: flex; flex: 1; flex-direction: column; justify-content: space-between; gap: 8px; padding: 0; }
+.pc-standings .place-row { min-height: clamp(68px, 9dvh, 78px); padding: 10px 20px; gap: 20px; border-radius: 18px; font-size: 18px; }
+.pc-standings .place-row[aria-current] { background: #eee8fc; }
+.pc-standings .place-row > strong { display: flex; align-items: center; gap: 8px; flex: 0 0 15%; }
+.pc-standings .place-row .person-name { min-width: 0; overflow-wrap: anywhere; }
+.pc-standings .place-row > b { min-width: 14px; }
+.pc-standings .place-row .tab-bar-track { flex: 1; height: 12px; border-radius: 99px; }
+.pc-standings .place-row > span:last-child { min-width: 90px; }
+.pc-standings .place-row .pc-rank-label, .profile-summary .pc-rank-label { background: white; }
+.pc-my-standing { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; min-height: 272px; gap: 12px; padding: 20px 24px; }
+.pc-my-standing strong { font-weight: 800; font-size: 40px; line-height: 1.2; }
+.pc-my-standing p { color: var(--muted); line-height: 1.5; }
+.pc-my-standing button { width: 100%; min-height: 54px; }
+
+/* 상점. The icon keeps its own background as the rest of the row lights up. */
+.pc-shelf { display: flex; flex-direction: column; min-height: var(--panel-height); padding: 24px 32px; gap: 17px; }
+.pc-shelf .tab-header-mark { display: none; }
+.pc-shelf .tab-header { position: static; min-height: 36px; padding: 0; background: none; }
+.pc-shelf .shop-item-list { flex: 1; justify-content: space-between; gap: 8px; }
+.pc-shelf .shop-item {
+  grid-template-columns: 82px 1fr auto 26px; gap: 0 24px; padding: 12px 22px; min-height: 116px;
+  box-shadow: none; background: transparent; transition: background-color var(--dur-press);
+}
+.pc-shelf .shop-icon { width: 82px; height: 82px; border-radius: 26px; }
+.pc-shelf .shop-item-text { gap: 8px; }
+.pc-shelf .shop-item-text strong { font-size: 20px; line-height: 1.35; }
+.pc-shelf .shop-item-text span { font-size: 16px; line-height: 1.5; }
+.pc-shelf .shop-item-meta { grid-column: 3; justify-content: end; max-width: 215px; }
+.pc-shelf .shop-item-meta b { flex-basis: 100%; text-align: right; }
+.pc-shelf [data-product="lotto"] { --shelf-hover: #fff4cc; }
+.pc-shelf [data-product="speetto"] { --shelf-hover: #e3f6ee; }
+.pc-shelf [data-product="slot"] { --shelf-hover: #eee8fc; }
+.pc-shelf [data-product="tag"] { --shelf-hover: #e3f1fc; }
+.pc-shelf [data-product="kuji"] { --shelf-hover: #ffe6df; }
+.pc-shelf .shop-item:focus-visible { background: var(--shelf-hover); }
+@media (hover: hover) {
+  .pc-shelf .shop-item:hover { background: var(--shelf-hover); box-shadow: none; }
+  .pc-activity button:hover { background: var(--cream); color: var(--focus); }
+}
+
+/* 내 정보 */
+.pc-main-grid .profile-summary {
+  display: grid; grid-template-columns: minmax(0, 1fr) 178px; align-content: center; justify-items: start;
+  min-height: 242px; padding: 24px 36px; background: linear-gradient(90deg, #eee8fc, #e3f1fc); border-radius: var(--radius-card);
+}
+.pc-main-grid .profile-character { grid-column: 2; grid-row: 1 / 4; width: 178px; height: 178px; border-radius: 32%; background: var(--tint); }
+.pc-main-grid .profile-summary .pc-rank-label { align-self: end; }
+.pc-main-grid .profile-summary .gold { align-self: start; }
+.pc-main-grid .profile-summary h1 { margin: 0; font-size: 32px; line-height: 1.35; overflow-wrap: anywhere; }
+.pc-activity { display: flex; flex-direction: column; justify-content: space-between; min-height: calc(var(--panel-height) - 262px); gap: 6px; padding: 24px 32px; }
+.pc-activity button { display: flex; align-items: center; gap: 20px; min-height: 88px; padding: 0; border-radius: 20px; background: transparent; color: var(--text); }
+.pc-activity button strong { margin-right: auto; font-size: 18px; font-weight: 800; }
+.pc-activity-icon { width: 64px; height: 64px; display: grid; place-items: center; border-radius: 20px; background: #ffe6df; }
+.pc-activity-icon .mr-mini { max-width: 58px; pointer-events: none; }
+.pc-activity-icon > svg { width: 28px; height: 28px; }
+.pc-activity button:nth-of-type(2) .pc-activity-icon { background: #fff4cc; }
+.pc-activity button:nth-of-type(3) .pc-activity-icon { background: #eee8fc; }
+.pc-activity button:nth-of-type(4) .pc-activity-icon { background: #e3f6ee; }
+.pc-activity button span:nth-last-child(2) { font-size: 16px; color: var(--muted); }
+.pc-main-grid .character-grid { grid-template-columns: repeat(6, 84px); }
+@media (max-width: 1199px) {
+  .pc-standings, .pc-shelf, .pc-activity { padding-inline: 22px; }
+  .pc-standings .place-row { gap: 12px; padding-inline: 12px; }
+  .pc-standings .place-row > strong { flex-basis: 23%; }
+  .pc-standings .place-row > span:last-child { min-width: 70px; }
+  .pc-shelf .shop-item { gap: 12px; padding-inline: 14px; }
+  .pc-shelf .shop-item-meta { max-width: 164px; }
+  .pc-shelf .shop-item-text span { font-size: 14px; }
+  .pc-main-grid .character-grid { grid-template-columns: repeat(4, 84px); }
+}

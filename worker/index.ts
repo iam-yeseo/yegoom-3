@@ -33,6 +33,7 @@ import { advanceVault, readVaultSummary, VaultError, vaultRoute } from './vault'
 import { advanceQuiz, quizArchive, QuizError, quizRoute, readQuizSummary } from './quiz';
 import { buyDome, dollsOnShow, RoomError, roomRoute, saveRoom } from './myroom';
 import { readReportedPhotos, readRoomPhoto, reportRoomPhoto, settlePhoto, uploadRoomPhoto } from './myroom-photos';
+import { guestbookBadge, leaveNote, readGuestbook, removeNote } from './guestbook';
 import { readVisits, visitRoom } from './myroom-visits';
 import { advanceSnack, readSnackSummary, SnackError, snackRoute } from './snack';
 import { refillQuiz } from './quiz-ai';
@@ -1008,6 +1009,18 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     if (roomPhotoMatch[2]) return json(await reportRoomPhoto(env.DB, user, roomPhotoMatch[1]!, await body(request, 1024), now.getTime()));
     return readRoomPhoto(env.DB, user, roomPhotoMatch[1]!);
   }
+  if (url.pathname === '/api/myroom/guestbook') {
+    if (request.method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+    return json(await guestbookBadge(env.DB, user));
+  }
+  const book = /^\/api\/myroom\/guestbook\/([\w-]{1,64})(?:\/(\d{1,15})\/remove)?$/.exec(url.pathname);
+  if (book) {
+    const [, room, entry] = book;
+    if (!entry && request.method === 'GET') return json(await readGuestbook(env.DB, user, room, url.searchParams.get('before')));
+    if (request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+    return json(entry ? await removeNote(env.DB, user, room, Number(entry))
+      : await leaveNote(env.DB, user, room, await body(request, 1024), now.getTime()));
+  }
   const visitMatch = /^\/api\/myroom\/visits(?:\/([\w-]{1,64}))?$/.exec(url.pathname);
   if (visitMatch) {
     if (request.method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
@@ -1268,7 +1281,7 @@ export default {
     }
     try { return await api(request, env, context); }
     catch (error) {
-      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof GameSwitchError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof EscapeError || error instanceof ArcadeError || error instanceof BingoError || error instanceof BungeoError || error instanceof ChatError || error instanceof YachtError || error instanceof VaultError || error instanceof QuizError || error instanceof SnackError || error instanceof RoomError || error instanceof ToiletError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': '900' } : undefined);
+      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof GameSwitchError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof EscapeError || error instanceof ArcadeError || error instanceof BingoError || error instanceof BungeoError || error instanceof ChatError || error instanceof YachtError || error instanceof VaultError || error instanceof QuizError || error instanceof SnackError || error instanceof RoomError || error instanceof ToiletError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': error.code === 'GUESTBOOK_BUSY' ? '60' : '900' } : undefined);
       console.error('API request failed', error instanceof Error ? error.name : 'UnknownError');
       return json({ error: { code: 'INTERNAL_ERROR', message: '잠시 문제가 생겼어요. 다시 시도해 주세요.' } }, 500);
     }

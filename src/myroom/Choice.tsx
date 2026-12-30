@@ -47,7 +47,7 @@ export function Wall({ layout, ...rest }: InPicture) {
 }
 
 const nothing = () => { /* A picture of a room is not a room to walk in. */ };
-function RoomPicture({ layout, dolls, dome, frame, picture }: InPicture) {
+export function RoomPicture({ layout, dolls, dome, frame, picture }: InPicture) {
   return <span className="mr-mini" inert>
     <Scene layout={layout} selected={null} edit={false} still={false} walk={null} sit={null} visit={null}
       looks={{ framed: frame !== null }} dolls={dolls} dome={dome} picture={picture} view={homeCamera} bad={[]}

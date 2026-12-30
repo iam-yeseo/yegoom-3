@@ -71,6 +71,7 @@ import {
   previewScores,
   previewViewer,
 } from "./sample";
+import { useDesktop } from "./desktop/viewport";
 import { Home, type HomeData } from "./screens/Home";
 import { PlayTab } from "./screens/PlayTab";
 import { ShopProvider } from "./shop";
@@ -89,6 +90,10 @@ const Attendance = lazyScreen(() => import("./screens/Attendance").then(module =
 const Profile = lazyScreen(() => import("./screens/Profile").then(module => ({ default: module.Profile })));
 const Ranking = lazyScreen(() => import("./screens/Ranking").then(module => ({ default: module.Ranking })));
 const Lotto = lazyScreen(() => import("./screens/Shop").then(module => ({ default: module.Lotto })));
+const DesktopHeader = lazyScreen(() => import("./desktop/Header").then(m => ({ default: m.DesktopHeader })));
+const DesktopHome = lazyScreen(() => import("./desktop/Dashboard").then(m => ({ default: m.DesktopHome })));
+const DesktopGames = lazyScreen(() => import("./desktop/Dashboard").then(m => ({ default: m.DesktopGames })));
+const SideCards = lazyScreen(() => import("./desktop/Dashboard").then(m => ({ default: m.SideCards })));
 const ShopMain = lazyScreen(() => import("./screens/Shop").then(module => ({ default: module.ShopMain })));
 const Speetto = lazyScreen(() => import("./screens/Shop").then(module => ({ default: module.Speetto })));
 const Slot = lazyScreen(() => import("./screens/Slot").then(module => ({ default: module.Slot })));
@@ -1104,6 +1109,19 @@ export default function App() {
   if (stay.current.key !== stayKey) stay.current = { key: stayKey, seenOn: false, refused: false };
   if (stayKey && view && !offNow) stay.current.seenOn = true;
   const pausedGame = isSwitchGame(pausedTarget) && offNow && (!stay.current.seenOn || stay.current.refused) ? pausedTarget : null;
+  // Only surfaces with a desktop counterpart leave the compact game shell.
+  const wide = useDesktop();
+  const roomExit = useRef<((navigate: () => void) => void) | null>(null);
+  const headerGo = (to: string) => {
+    if (to === path) window.scrollTo({ top: 0, behavior: reduced() ? "instant" : "smooth" });
+    else if (roomExit.current) roomExit.current(() => go(to));
+    else go(to);
+  };
+  const pc = wide && view && me && !pausedGame && (!adminAllowed || path !== "/games") &&
+    (tab || path === "/chat" || path === "/notifications" || path === NOTICES_PATH || play === "snack" ||
+      path === ROOM_PATH || path === VISITS_PATH || visitedId || path.startsWith(ROOM_PATH + "/dolls/"))
+    ? { data: view, demo, go, mystery: FEATURES.mystery } : undefined;
+  const pcSide = pc && <SideCards {...pc} section={path}/>;
   let content: React.ReactNode;
   if (!demo && loading) content = <Skeleton />;
   else if (!demo && !data && visitedId && invited && !bootError) content = createPortal(<Invited onLogin={() => setInvited(false)} />, document.body);
@@ -1140,7 +1158,7 @@ export default function App() {
   // Keep an existing scorecard readable even while the dice are paused.
   else if (pausedGame && me.role !== "admin" && !(pausedGame === "yacht" && view.yacht.status !== "idle")) content = <GameOff title={switchGameName(pausedGame)} gold={me.gold} onBack={back} />;
   else if (kujiOpen) content = <Kuji onBack={() => go("/shop")} />;
-  else if (play === "snack") content = <SnackController key={me.id} user={me} onBack={back} demo={demo}
+  else if (play === "snack") content = <SnackController onHome={home} key={me.id} user={me} onBack={back} demo={demo}
     preview={adminDemo ? null : previewSnack} onPreview={setPreviewSnack} onAccountChanged={accountChanged}
     onRefresh={() => void refresh()} transact={async action => {
       let receipt!: SnackResponse;
@@ -1155,11 +1173,12 @@ export default function App() {
   else if (path === DOLLS_PATH) content = <DollBook admin={me.role === "admin"} onBack={() => go(pathOf(cameFrom() ?? "/") === ROOM_PATH ? ROOM_PATH : "/play/claw")} onPlay={() => go("/play/claw")} onShow={doll => go(bringPath(doll))} />;
   else if (play === "claw") content = <Claw user={me} onBook={() => go(DOLLS_PATH)} onShow={doll => go(bringPath(doll))} onBack={() => pathOf(cameFrom() ?? "/") === ROOM_PATH ? go(ROOM_PATH) : back()} />;
   // The rooms fill the whole window, wider than the app's column. The same RoomSound stays around all three.
-  else if (visitedId) content = createPortal(<RoomSound key={me.id}><VisitRoom key={`${me.id}:${visitedId}`} userId={me.id} roomId={visitedId} onList={() => go(VISITS_PATH)} onHome={() => go(ROOM_PATH)}
+  else if (visitedId) content = createPortal(<RoomSound key={me.id}><VisitRoom displayName={me.displayName} onChat={() => go("/chat")} key={`${me.id}:${visitedId}`} userId={me.id} roomId={visitedId} canWrite={me.role === "player"} onList={() => go(VISITS_PATH)} onHome={() => go(ROOM_PATH)}
     onMine={() => window.location.replace(`#${ROOM_PATH}`)} onAccountChanged={() => void refresh()} /></RoomSound>, document.body);
-  else if (path === VISITS_PATH && !demo) content = createPortal(<RoomSound key={me.id}><Visits userId={me.id} onVisit={roomId => go(visitPath(roomId))} onHome={() => go(ROOM_PATH)}
+  else if (path === VISITS_PATH && !demo) content = createPortal(<RoomSound key={me.id}><Visits displayName={me.displayName} userId={me.id} onVisit={roomId => go(visitPath(roomId))} onHome={() => go(ROOM_PATH)}
     onAccountChanged={() => void refresh()} /></RoomSound>, document.body);
-  else if (path === ROOM_PATH || path.startsWith(ROOM_PATH + "/")) content = createPortal(<RoomSound key={me.id}><MyRoom gold={me.gold} onSpent={() => void refresh()} onBack={back} market={stockClient.market} onClaw={() => go("/play/claw")} onBook={() => go(DOLLS_PATH)} bring={broughtTo(path)} onVisits={demo ? undefined : () => go(VISITS_PATH)}
+  else if (path === ROOM_PATH || path.startsWith(ROOM_PATH + "/")) content = createPortal(<RoomSound key={me.id}><MyRoom exitGuard={roomExit} displayName={me.displayName} onChat={() => go("/chat")} gold={me.gold} onSpent={() => void refresh()} onBack={back} market={stockClient.market} onClaw={() => go("/play/claw")} onBook={() => go(DOLLS_PATH)} bring={broughtTo(path)} onVisits={demo ? undefined : () => go(VISITS_PATH)}
+    onVisit={id => go(visitPath(id))} onAccountChanged={accountChanged}
     collection={demo ? { kind: "preview", ...previewClaw.collection } : { kind: "account", userId: me.id }} /></RoomSound>, document.body);
   else if (play === "bungeo") content = <BungeoGame key={me.id} userId={me.id} nickname={me.displayName} preview={demo} onBack={back} />;
   else if (play === "freethrow") content = <FreeThrow key={me.id} user={me} demo={demo} onBack={back} transact={transactFreeThrow} onRevealed={() => void refresh()}
@@ -1276,6 +1295,8 @@ export default function App() {
         </button>
       </div>
     );
+  } else if (pc && path === "/games") {
+    content = <DesktopGames {...pc} achievements={() => go(ACHIEVEMENTS_PATH)}/>;
   } else if (path === "/games" || path === ACHIEVEMENTS_PATH) {
     const achievementsOpen = path === ACHIEVEMENTS_PATH;
     content = (
@@ -1297,7 +1318,7 @@ export default function App() {
   }
   else if (path === "/ranking")
     content = (
-      <Ranking key={demo ? "preview" : me.id}
+      <Ranking pcSide={pcSide} go={go} key={demo ? "preview" : me.id}
         me={view.displayName}
         viewerId={me.id}
         gold={me.gold}
@@ -1313,14 +1334,14 @@ export default function App() {
       admin={adminAllowed ? <>{!demo && <AdminPhotos userId={me.id} onOpen={() => go(REPORTED_PATH)} />}<AdminNotice onSend={sendNotice} /></> : undefined} />;
   else if (path === REPORTED_PATH && adminAllowed) content = createPortal(<ReportedPhotos key={me.id} userId={me.id} onBack={() => go(NOTICES_PATH)} onAccountChanged={accountChanged} />, document.body);
   else if (path === "/chat")
-    content = <Chat key={me.id} user={me} demo={demo} onBack={back} onAccountChanged={accountChanged} />;
+    content = <Chat pcSide={pcSide} key={me.id} user={me} demo={demo} onBack={back} onAccountChanged={accountChanged} />;
   else if (path === "/attendance")
     content = (
       <Attendance attendanceKey={view.attendanceKey} gold={me.gold} onBack={back} />
     );
   else if (path === "/profile")
     content = (
-      <Profile key={demo ? "preview" : me.id}
+      <Profile pcSide={pcSide} players={view.players} key={demo ? "preview" : me.id}
         pushUserId={demo ? undefined : me.id}
         username={view.username}
         displayName={view.displayName}
@@ -1385,7 +1406,7 @@ export default function App() {
   else if (stockId)
     content = <StockDetail key={`${me.id}:${stockId}`} client={stockClient} orders={demo ? previewStockOrders : stockOrders} account={demo ? "preview" : me.id} ticker={stockId} onBack={() => go("/stock")}
       onTraded={() => { if (!demo) void refresh(); }} onAccountChanged={() => { if (!demo) void refresh(); }} />;
-  else if (path === "/shop") content = <ShopMain go={go} gold={me.gold} kuji={view.kuji} serverTime={view.serverTime}
+  else if (path === "/shop") content = <ShopMain pcSide={pcSide} go={go} gold={me.gold} kuji={view.kuji} serverTime={view.serverTime}
     admin={adminAllowed ? <AdminShop key={adminDemo ? "preview-admin" : me.id} {...adminLoaded} onSaveSwitch={saveAdminSwitch} onSaveOperation={saveAdminOperation} /> : undefined} />;
   else if (path === "/shop/lotto")
     content = <Lotto gold={me.gold} onBack={() => go("/shop")} />;
@@ -1396,12 +1417,16 @@ export default function App() {
   else if (path === "/shop/tag" || path === "/shop/tag/inventory")
     content = <NicknameTagShop key={path} username={view.username} displayName={view.displayName} inventory={path === "/shop/tag/inventory"}
       onBack={() => go(path === "/shop/tag/inventory" ? "/profile" : "/shop")} />;
+  else if (pc) content = <DesktopHome {...pc}/>;
   else content = <Home data={view} go={go} unreadNotices={unreadNoticeCount(noticesRead)} mystery={FEATURES.mystery} />;
   // Sub-pages have their own back button instead of the tab bar.
   const subPage =
  !!play || kujiOpen || path.startsWith(ROOM_PATH + "/") || !!vaultReportId || quizOpen || !!gameId || !!stockId ||
     ["/chat", ROOM_PATH, REPORTED_PATH, "/attendance", "/notifications", NOTICES_PATH, "/stock", "/stock/news", "/shop/lotto", "/shop/speetto", "/shop/slot", "/shop/tag", "/shop/tag/inventory", "/play/catchmind/gallery", DOLLS_PATH].includes(path);
-  const showTabs = !!view && !!me && !subPage;
+  const showTabs = !!view && !!me && !subPage && !pc;
+  if (pc && (path === "/notifications" || path === NOTICES_PATH)) content = (
+    <div className="pc-main-grid pc-news"><div>{content}</div><aside className="pc-rail">{pcSide}</aside></div>
+  );
   const screenRef = useRef<HTMLDivElement>(null);
   useStatusBarColor(screenRef, `${path}|${loading}|${!!data}`);
   return (
@@ -1458,8 +1483,16 @@ export default function App() {
     <LaunchGiftProvider preview={demo} role={me?.role} state={data?.launchGift ?? { available: false, claimed: false }}
       serverTime={new Date(Date.now() + (demo ? 0 : serverClockOffset.current)).toISOString()}
       path={path} suspended={stockNoticeOpen || stockBlocked} claim={claimLaunchGift}>
-      <DesktopBrand />
-      <main className={`app-shell ${showTabs ? "with-tabs" : ""}`}>
+      {!pc && <DesktopBrand />}
+      <main className={`app-shell ${pc ? "pc-shell" : showTabs ? "with-tabs" : ""}`}>
+        {pc && me && <ScreenLoadBoundary route={route} online={online} onHome={home}>
+          <Suspense fallback={<div className="pc-header"/>}>
+            <DesktopHeader key={me.id} active={tab ?? (play === "snack" ? "/games" : undefined)} path={path}
+              go={headerGo}
+              username={me.username} gold={me.gold} notices={unreadNoticeCount(noticesRead)}
+              news={demo ? previewNotificationSummary(me.id) : data!.notifications}/>
+          </Suspense>
+        </ScreenLoadBoundary>}
         {!online && (
           <div className="connection-banner" role="status">
             오프라인이에요. 게임 저장은 연결 후 가능해요.
@@ -1471,7 +1504,7 @@ export default function App() {
             <button onClick={() => void refresh()}>다시 시도</button>
           </div>
         )}
-        <NotificationToast notifications={data?.notifications.recent ?? []} userId={data?.user.id ?? null} preview={demo} go={go}
+        <NotificationToast notifications={data?.notifications.recent ?? []} userId={data?.user.id ?? null} preview={demo} go={pc ? headerGo : go}
           serverTime={new Date(Date.now() + (demo ? 0 : serverClockOffset.current)).toISOString()} />
         <div className="screen" ref={screenRef} data-route={route}>
           <ScreenLoadBoundary route={route} online={online} onHome={home}>

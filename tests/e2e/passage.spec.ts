@@ -112,8 +112,8 @@ test('a press while one screen covers another reaches what is on show under the 
   await expect(html).not.toHaveAttribute('data-passage');
 });
 
-test.describe('on a computer', () => {
-  test.use({ viewport: { width: 1280, height: 800 } });
+test.describe('in a short desktop window that retains the compact column', () => {
+  test.use({ viewport: { width: 1280, height: 620 } });
   /** The moving picture's own cut, and what the picture under it is cut to. */
   const cuts = (page: Page) => page.evaluate(() => {
     const root = document.documentElement, of = (picture: string) => getComputedStyle(root, `::view-transition-${picture}(root)`).clipPath;
@@ -136,8 +136,8 @@ test.describe('on a computer', () => {
     expect(column.left).toBeGreaterThan(300);
     // Everything beside the column: the name of the arcade on the left, the bare window on the right.
     const frame = async () => [
-      await page.screenshot({ clip: { x: 0, y: 0, width: column.left - 40, height: 800 } }),
-      await page.screenshot({ clip: { x: column.right + 40, y: 0, width: 1280 - column.right - 40, height: 800 } }),
+      await page.screenshot({ clip: { x: 0, y: 0, width: column.left - 40, height: 620 } }),
+      await page.screenshot({ clip: { x: column.right + 40, y: 0, width: 1280 - column.right - 40, height: 620 } }),
     ];
     const still = await frame();
     await page.locator('.shop-item', { hasText: '데일리 로또' }).click();

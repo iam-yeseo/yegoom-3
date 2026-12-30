@@ -133,6 +133,8 @@ test('a signed-in trial follows both larger and smaller layouts without a purcha
   const calls: string[] = [];
   context.on('request', req => {
     const path = new URL(req.url()).pathname;
+    // Re-entering the room checks only the unread badge. A purchase or a full room lookup is still a failure.
+    if (path === '/api/myroom/guestbook' && req.method() === 'GET') return;
     if (path.startsWith('/api/myroom')) calls.push(path);
   });
   for (const size of [12, 8]) {

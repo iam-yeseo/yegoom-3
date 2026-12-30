@@ -1,3 +1,4 @@
+import type { GuestEntry, GuestPage } from '../shared/guestbook';
 import { readFileSync } from 'node:fs';
 import type { Miniflare } from 'miniflare';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -325,5 +326,68 @@ describe('a photo in the frame', () => {
     expect([await used(old), await used(next)]).toEqual([5, 5]);
     expect(await status('min', '/myroom/save', body)).toBe(200);
     expect([await used(old), await used(next)].every(at => at > 5)).toBe(true);
+  });
+});
+
+describe('room guestbooks', () => {
+  it('posts under the signed-in visitor, replays a lost response and leaves both rooms unchanged', async () => {
+    const mine = await address('min'), theirs = await address('siwon'), path = '/myroom/guestbook/' + theirs;
+    const before = await room('siwon');
+    const input = { requestId: 'guestbook-1', text: '  안녕!\n  또 올게 ♡  ', author: 'yeseo' };
+    const post = await get<GuestEntry>('min', path, input);
+    expect(post).toMatchObject({ author: { name: 'min', roomId: mine }, mine: true, text: '안녕! 또 올게 ♡' });
+    expect(await get('min', path, input)).toEqual(post);
+    expect(await status('min', path, { ...input, text: '다른 글' })).toBe(409);
+    expect(await get('siwon', '/myroom/guestbook')).toEqual({ latest: post.id });
+    expect(await get('min', '/myroom/guestbook')).toEqual({ latest: null });
+    const list = await get<GuestPage>('siwon', path);
+    expect(list).toEqual({ entries: [{ ...post, mine: false }], more: false });
+    expect(JSON.stringify(list)).not.toMatch(/userId|requestId|room_json|password/);
+    expect(await get('min', '/myroom/guestbook/' + mine)).toEqual({ entries: [], more: false });
+    expect(await room('siwon')).toEqual(before);
+    const remove = path + '/' + post.id + '/remove';
+    expect(await status('yeseo', remove, {})).toBe(404);
+    expect(await status('siwon', remove, {})).toBe(200);
+    expect(await status('min', path, input)).toBe(409);
+    expect(await get('siwon', '/myroom/guestbook')).toEqual({ latest: null });
+    expect(await db.prepare('SELECT message FROM myroom_guestbook WHERE id = ?').bind(post.id).first('message')).toBeNull();
+    expect((await get<GuestPage>('min', path)).entries).toHaveLength(0);
+  });
+  it('separates lab and released addresses, rejects empty notes, and excludes inactive players', async () => {
+    const path = '/myroom/guestbook/' + await address('siwon');
+    const post = { requestId: 'guestbook-2', text: '🌷'.repeat(40) };
+    expect(await status(null, path)).toBe(401);
+    expect(await status('siwon', path, post)).toBe(403);
+    expect(await status('admin', path, post)).toBe(403);
+    for (const text of [' ', '\u200b', 'ㄱ\0ㄴ', post.text + 'x']) {
+      expect(await status('min', path, { ...post, text })).toBe(400);
+    }
+    expect(await status('min', path, post)).toBe(200);
+    const other = await db.prepare("SELECT room_id FROM myroom_addresses WHERE lab = 0 AND user_id = 'siwon'").first('room_id');
+    for (const input of [undefined, post]) expect(await status('min', '/myroom/guestbook/' + other, input)).toBe(404);
+    await db.prepare("UPDATE users SET active = 0 WHERE id = 'min'").run();
+    expect((await get<GuestPage>('siwon', path)).entries).toHaveLength(0);
+    await db.prepare("UPDATE users SET active = 0 WHERE id = 'siwon'").run();
+    for (const input of [undefined, post]) expect(await status('yeseo', path, input)).toBe(404);
+  });
+  it('keeps pages stable across new arrivals and bounds rapid submissions', async () => {
+    const target = await address('min'), from = await address('siwon'), path = '/myroom/guestbook/' + target;
+    await db.batch(Array.from({ length: 21 }, (_, i) => db.prepare(
+      'INSERT INTO myroom_guestbook(room_id,author_room_id,request_id,message,created_at) VALUES(?,?,?,?,1)'
+    ).bind(target, from, 'seed-' + i, String(i))));
+    const page = await get<GuestPage>('min', path);
+    expect(page.more).toBe(true);
+    expect(page.entries[0].text).toBe('20');
+    const first = { text: '발도장', requestId: 'guestbook-0' };
+    for (let i = 0; i < 10; i++) expect(await status('siwon', path, { ...first, requestId: 'guestbook-' + i })).toBe(200);
+    const latest = await get<GuestEntry>('siwon', path, first);
+    expect(await status('siwon', path + '/' + latest.id + '/remove', {})).toBe(200);
+    const limited = await ask('siwon', path, { ...first, requestId: 'guestbook-extra' });
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get('Retry-After')).toBe('60');
+    const tail = await get<GuestPage>('min', path + '?before=' + page.entries.at(-1)!.id);
+    expect(tail.entries.map(x => x.text)).toEqual(['0']);
+    expect(tail.more).toBe(false);
+    expect(await status('siwon', path + '/' + tail.entries[0].id + '/remove', {})).toBe(200);
   });
 });

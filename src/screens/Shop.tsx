@@ -19,6 +19,7 @@ import { formatDate, formatTime } from "../format";
 import { ExpandButton, useExpanded } from "./GameTiles";
 import "../tabs.css";
 import "../lottery.css";
+import "./desktop-tabs.css";
 
 const won = (value: number) => `${value.toLocaleString("ko-KR")}G`;
 /** "2026-11-04" as "11월 4일". */
@@ -92,35 +93,43 @@ function FreeToday() {
 interface ShelfProps { go: (path: string) => void; gold: number; kuji: KujiSummary | null; serverTime: string }
 
 /** Kuji has a shared board, a price per player and no daily free tickets. */
-function KujiCard({ go, gold, kuji, serverTime }: ShelfProps) {
+function KujiCard({ go, gold, kuji, serverTime, desktop }: ShelfProps & { desktop: boolean }) {
   const shop = useShop();
   const closed = usePlayClosed();
   const now = Date.now() + useServerOffset(shop.serverTime);
   const board = kuji ?? shop.kuji ?? previewKuji(kstParts().hour >= 18);
   const offer = kujiOffer({ gold, gamesOff: shop.off, serverTime }, board,
     { now, closed, canPurchase: shop.canPurchase, pending: shop.pending?.kind });
-  return <button type="button" className={`card shop-item${shop.off.includes("kuji") ? " paused" : ""}`} onClick={() => go("/shop/kuji")}>
+  return <button type="button" data-product="kuji" className={`card shop-item${shop.off.includes("kuji") ? " paused" : ""}`} onClick={() => go("/shop/kuji")}>
     <span className="shop-icon" style={{ background: art.drop.tint }}><img src={artSrc("drop")} alt="" width={50} height={50} decoding="async" /></span>
-    <span className="shop-item-text"><strong>예굼쿠지</strong><span>다 같이 뽑는 한 판. 마지막 한 장에는 라스트원 보상도 있어요.</span></span>
+    <span className="shop-item-text"><strong>예굼쿠지</strong><span>{desktop ? "남은 경품을 보고 뽑아요." : "다 같이 뽑는 한 판. 마지막 한 장에는 라스트원 보상도 있어요."}</span></span>
     <span className="shop-item-meta">
       <span className="tab-chip lavender">{kujiStock(offer.remaining)}</span>
       <span className={`tab-chip ${offer.available ? "mint" : "grey"}`}>{offer.blocked ?? "뽑기 가능"}</span>
       <b>1장 {won(offer.nextPrice)}</b>
     </span>
+    {desktop && <Chevron direction="right" size={26} />}
   </button>;
 }
 
-function ShopCards(props: ShelfProps) {
-  const { go } = props;
+const shelfCaption = {
+  lotto: "오늘의 행운 번호를 골라요.",
+  speetto: "한 칸씩 긁어 당첨을 확인해요.",
+  slot: "같은 그림 세 개를 맞춰요.",
+  tag: "이름 옆에 나만의 태그를 달아요.",
+};
+
+function ShopCards(props: ShelfProps & { desktop: boolean }) {
+  const { go, desktop } = props;
   const shop = useShop();
   return <div className="shop-item-list">
     {ITEMS.map(({ kind, title, unit, price, desc }) => {
       const paused = shop.off.includes(kind);
       const held = shop.canPurchase && !paused ? ticketCount(kind, shop) : 0;
       const free = shop.free?.[kind] ?? 0;
-      return <button type="button" key={kind} className={`card shop-item${paused ? " paused" : ""}`} onClick={() => go(`/shop/${kind}`)}>
+      return <button type="button" key={kind} data-product={kind} className={`card shop-item${paused ? " paused" : ""}`} onClick={() => go(`/shop/${kind}`)}>
         <span className="shop-icon" style={{ background: SHOP_ART[kind].tint }}><img src={SHOP_ART[kind].src} alt="" width={50} height={50} decoding="async" /></span>
-        <span className="shop-item-text"><strong>{title}</strong><span>{desc}</span></span>
+        <span className="shop-item-text"><strong>{title}</strong><span>{desktop ? shelfCaption[kind] : desc}</span></span>
         <span className="shop-item-meta">
           {paused ? <span className="tab-chip grey">잠시 쉬는 중이에요</span> : shop.canPurchase && <>
             <span className="tab-chip lavender">보유 {held}장</span>
@@ -129,21 +138,35 @@ function ShopCards(props: ShelfProps) {
           {/* All of them, then the ones gone at midnight, then what it costs once they are used up. */}
           <b>{held > 0 ? `다 쓰면 ${won(price)}` : `${unit} ${won(price)}`}</b>
         </span>
+        {desktop && <Chevron direction="right" size={26} />}
       </button>;
     })}
     <KujiCard {...props} />
   </div>;
 }
-export function ShopMain({ admin, ...shelf }: ShelfProps & {
+export function ShopMain({ admin, pcSide, ...shelf }: ShelfProps & {
+  pcSide?: ReactNode;
   /** The operator's sales switches, shown above the shelf. */
   admin?: ReactNode }) {
   useLoadShop();
+  if (pcSide) return <div className="shop-main pc-main-grid">
+    <div className="tab-body">
+      {admin}
+      <ShopNotice />
+      <section className="card pc-shelf">
+        <TabHeader title="상점" gold={shelf.gold} />
+        <ShopCards {...shelf} desktop />
+      </section>
+      <FreeToday />
+    </div>
+    <aside className="pc-rail">{pcSide}</aside>
+  </div>;
   return <div className="shop-main">
     <TabHeader title="상점" gold={shelf.gold} />
     <div className="tab-body">
       {admin}
       <FreeToday />
-      <ShopCards {...shelf} />
+      <ShopCards {...shelf} desktop={false} />
       <ShopNotice />
     </div>
   </div>;

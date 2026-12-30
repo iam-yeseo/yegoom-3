@@ -9,6 +9,7 @@ import "./fonts.css";
 import "./styles.css";
 import "./screens.css";
 import "./pages.css";
+import "./desktop/desktop.css";
 
 // Before the first render, so the chosen size never flashes.
 applyFontSize(readFontSize());

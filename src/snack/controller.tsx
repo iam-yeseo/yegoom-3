@@ -11,7 +11,7 @@ import { advancePreview, previewDay, previewOrder, resetPreview, type SnackPrevi
 import { useSnackSound } from "./sound";
 
 interface Props {
-  user: User; demo: boolean; onBack: () => void; onAccountChanged: () => void; onRefresh: () => void;
+  user: User; demo: boolean; onBack: () => void; onHome: () => void; onAccountChanged: () => void; onRefresh: () => void;
   preview: SnackPreview | null; onPreview: (day: SnackPreview) => void;
   transact: (action: () => Promise<SnackResponse>) => Promise<SnackResponse>;
 }
@@ -88,7 +88,7 @@ export default function SnackController(props: Props) {
     };
   }, [demo, load]);
 
-  if (!data) return <section className="page" data-tone="lavender">
+  if (!data) return <section className="page snack-page" data-tone="lavender">
     <Toolbar title="예기요" onBack={onBack} left={left} gold={user.gold} />
     <div className="page-body">{error ? <div className="card tab-card" role="alert">
       <p>{error}</p><button className="small-button" onClick={() => void load()}>다시 확인</button>
@@ -96,7 +96,7 @@ export default function SnackController(props: Props) {
   </section>;
 
   const play = demo && user.role === "player";
-  return <Snack user={user} data={data} sound={sound} left={left} onBack={onBack} busy={busy} error={error}
+  return <Snack user={user} data={data} sound={sound} left={left} onBack={onBack} onHome={props.onHome} busy={busy} error={error}
     onRetry={() => void load()} onOrder={async (cards, request) => {
       if (!demo) return load({ roundDate: data.summary.roundDate, cards, request });
       onPreview(previewOrder(data, cards, request));
