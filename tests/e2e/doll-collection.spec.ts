@@ -68,8 +68,8 @@ test('the rules say the odds of every grade and every doll, on two pages of a ph
   await button(page, '인형 15종 확률 보기').click();
   const odds = dialog(page, '인형 15종 확률');
   await expect(odds.locator('li')).toHaveCount(15);
-  await expect(odds.locator('li').first()).toContainText('분홍하트 곰');
-  await expect(odds.locator('li').last()).toContainText('해달 의사');
+  await expect(odds.locator('li').first()).toContainText('간호사 치이카와');
+  await expect(odds.locator('li').last()).toContainText('의사 해달');
   // Escape goes back one page, then closes, and the button that opened it is in hand again.
   await page.keyboard.press('Escape');
   await expect(rules).toBeVisible();
@@ -88,8 +88,10 @@ test('the book counts, filters and tells of every doll, and goes back to where i
   await expect(page.getByRole('heading', { name: '인형 도감' })).toBeVisible();
   const summary = page.getByRole('region', { name: '모은 인형' });
   for (const text of ['9/15', '수집률 60%', '총 21개', '일반 5/8', '희귀 2/4', '영웅 2/2', '전설 0/1']) await expect(summary).toContainText(text);
-  await expect(page.locator('.doll-cards li')).toHaveCount(15);
-  expect(await page.locator('.doll-cards button').evaluateAll(all => all.map(node => node.getAttribute('aria-label')))).toEqual(expect.arrayContaining(['분홍하트 곰, 일반, 3개', '4번 인형, 일반, 아직 못 만났어요', '15번 인형, 전설, 아직 못 만났어요']));
+  const clinic = page.getByRole('region', { name: '치이카와 클리닉 1탄' });
+  await expect(clinic.getByRole('heading', { name: '치이카와 클리닉 1탄' })).toBeVisible();
+  await expect(clinic.locator('.doll-cards li')).toHaveCount(15);
+  expect(await page.locator('.doll-cards button').evaluateAll(all => all.map(node => node.getAttribute('aria-label')))).toEqual(expect.arrayContaining(['간호사 치이카와, 일반, 3개', '4번 인형, 일반, 아직 못 만났어요', '15번 인형, 전설, 아직 못 만났어요']));
   // Each picture is asked for once, however many places show it.
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
   await expect.poll(() => page.locator('.doll-cards img').evaluateAll(all => all.filter(node => (node as HTMLImageElement).naturalWidth).length)).toBe(15);
@@ -100,20 +102,20 @@ test('the book counts, filters and tells of every doll, and goes back to where i
   await expect(page.locator('.doll-cards button')).toHaveCount(4);
   await button(page, '전체').click();
   // Caught at half past midnight in Seoul: that is the day it says.
-  const lion = card(page, /^살구하트 사자/);
+  const lion = card(page, /^간호사 시사/);
   await lion.click();
-  await expect(dialog(page, '살구하트 사자')).toContainText('2026년 10월 13일');
+  await expect(dialog(page, '간호사 시사')).toContainText('2026년 10월 13일');
   await expect(dialog(page)).toContainText('지금까지 뽑은 수1개');
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toHaveCount(0);
   await expect(lion).toBeFocused();
-  await card(page, /^노랑하트 토끼/).click();
+  await card(page, /^간호사 토끼/).click();
   await expect(dialog(page)).toContainText('기록 없음');
   await expect(dialog(page)).toContainText('날짜를 남기기 전에 만난 인형이에요');
   await button(page, '닫기').click();
   await card(page, /^15번/).click();
   await expect(dialog(page, '아직 못 만났어요')).toContainText('금색 테두리와 별 네 개');
-  await expect(dialog(page)).not.toContainText('해달 의사');
+  await expect(dialog(page)).not.toContainText('의사 해달');
   await button(page, '닫기').click();
   await page.locator('.game-toolbar').getByRole('button').first().click();
   await expect(machine(page)).toBeVisible();
@@ -138,18 +140,22 @@ test('an empty book, a full one, and one that did not come', async ({ page }) =>
   await button(page, '다시 불러오기').click();
   await expect(page.getByRole('region', { name: '모은 인형' })).toContainText('인형 15종을 모두 만났어요!');
   await expect(page.locator('.doll-cards .is-unmet')).toHaveCount(0);
+  await expect(card(page, /^간호사 치이카와, /)).toHaveCount(1);
+  await expect(card(page, /^간호사 치이카와 \(뒷모습\), /)).toHaveCount(1);
+  await page.setViewportSize({ width: 320, height: 568 });
+  expect(await page.locator('.doll-cards strong').evaluateAll(names => names.every(name => name.scrollWidth <= name.clientWidth))).toBe(true);
 });
 
 test('a hero met for the first time is new, and is in the book at once', async ({ page }) => {
   await machineWith(page, base, { board: [...one(12), ...rest(1, 2)], collection: { counts: { 1: 3 }, first: {} } });
   await catchIt(page);
-  const won = dialog(page, '갑옷 간호사, 처음 만났어요!');
+  const won = dialog(page, '간호사 포셰트 갑옷상, 처음 만났어요!');
   await expect(won).toContainText('이번에 1개 · 지금까지 1개');
   await expect(won.locator('.doll-new')).toHaveCount(1);
   await expect(won.locator('.claw-result-rewards')).toHaveText('점수+1점골드+10G');
   await expect(button(page, '확인')).toBeFocused();
   await button(page, '도감 보기').click();
-  await expect(card(page, /^갑옷 간호사, 영웅, 1개/)).toBeVisible();
+  await expect(card(page, /^간호사 포셰트 갑옷상, 영웅, 1개/)).toBeVisible();
   await expect(page.getByRole('region', { name: '모은 인형' })).toContainText('2/15');
   await page.locator('.game-toolbar').getByRole('button').first().click();
   // It was closed by going there. The machine waits for the next play.
@@ -161,7 +167,7 @@ test('a hero met for the first time is new, and is in the book at once', async (
 test('the book still says how many are on show after another one was caught', async ({ page }) => {
   await machineWith(page, base, { board: [...one(1), ...rest(2, 3)], collection: { counts: { 1: 3 }, first: {}, shown: { 1: 1 } } });
   const says = async (caught: number, left: number) => {
-    await card(page, /^분홍하트 곰/).click();
+    await card(page, /^간호사 치이카와,/).click();
     await expect(dialog(page).locator('dl > div').filter({ hasText: '지금까지' })).toHaveText(`지금까지 뽑은 수${caught}개`);
     await expect(dialog(page).locator('dl > div').filter({ hasText: '전시' })).toHaveText(['전시 중1개', `더 전시할 수 있어요${left}개`]);
     await page.keyboard.press('Escape');
@@ -180,7 +186,7 @@ test('two dolls at once: each kind is told once, and clearing the machine adds i
   await machineWith(page, base, { board: pair(4, 12), collection: { counts: { 12: 1 }, first: {} } });
   await catchIt(page);
   const won = dialog(page, '30개 모두 꺼냈어요!');
-  await expect(won.locator('.claw-won li')).toHaveText([/갑옷 간호사.*이번 1개 · 지금까지 2개/, /뒷모습 곰NEW.*이번 1개 · 지금까지 1개/]);
+  await expect(won.locator('.claw-won li')).toHaveText([/간호사 포셰트 갑옷상.*이번 1개 · 지금까지 2개/, /간호사 치이카와 \(뒷모습\)NEW.*이번 1개 · 지금까지 1개/]);
   await expect(won.locator('.claw-result-rewards')).toHaveText('점수+7점골드+320G');
   await expect(won).toContainText('인형 2개 2점·20G + 클리어 5점·300G');
   await button(page, '새 판 보기').click();
@@ -191,7 +197,7 @@ test('two of one kind are one card, and only the first meeting is new', async ({
   await machineWith(page, base, { board: [...pair(9, 9), ...rest(1)] });
   await catchIt(page);
   const won = dialog(page, '한 번에 2개!');
-  await expect(won.locator('.claw-won li')).toHaveText([/분홍머리 친구NEW.*이번 2개 · 지금까지 2개/]);
+  await expect(won.locator('.claw-won li')).toHaveText([/간호사 헌책방NEW.*이번 2개 · 지금까지 2개/]);
   await expect(won.locator('.claw-result-rewards')).toHaveText('점수+2점골드+20G');
 });
 
@@ -206,8 +212,8 @@ test.describe('a legendary doll', () => {
     await expect(legend).toContainText('이번에 1개 · 지금까지 1개');
     await expect(legend.locator('.claw-result-rewards')).toHaveText('점수+1점골드+10G');
     await page.keyboard.press('Enter');
-    await expect(dialog(page, '해달 의사, 처음 만났어요!')).toBeVisible();
-    await expect(page.getByRole('heading', { name: '해달 의사, 처음 만났어요!' })).toBeFocused();
+    await expect(dialog(page, '의사 해달, 처음 만났어요!')).toBeVisible();
+    await expect(page.getByRole('heading', { name: '의사 해달, 처음 만났어요!' })).toBeFocused();
     await expect.poll(() => legend.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
     // A second Enter does nothing: nobody leaves the screen by a key that was meant to skip.
     await page.keyboard.press('Enter');
@@ -223,7 +229,7 @@ test.describe('a legendary doll', () => {
     await expect(button(page, '건너뛰기')).toHaveCount(0);
     // A short fade is all that is left.
     await expect.poll(() => legend.evaluate(node => node.getAnimations({ subtree: true }).filter(each => each.playState === 'running').length), { timeout: 1000 }).toBe(0);
-    await expect(legend.locator('.claw-won li')).toHaveText([/뒷모습 곰NEW/]);
+    await expect(legend.locator('.claw-won li')).toHaveText([/간호사 치이카와 \(뒷모습\)NEW/]);
     await expect(legend).toContainText('인형 2개 2점·20G + 클리어 5점·300G');
     await button(page, '전시하러 가기').click();
     await expect(page.locator('[data-room-stage]')).toBeVisible();
@@ -244,7 +250,7 @@ test.describe('a legendary doll', () => {
     await expect(button(page, '건너뛰기')).toHaveCount(0);
     expect(new Set(plays.map(({ requestId }) => requestId)).size).toBe(1);
     await button(page, '도감 보기').click();
-    await expect(card(page, /^해달 의사, 전설, 1개/)).toBeVisible();
+    await expect(card(page, /^의사 해달, 전설, 1개/)).toBeVisible();
   });
 });
 
@@ -287,13 +293,13 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390], [1280, 800]] 
       const box = (await each.boundingBox())!;
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
     }
-    await card(page, /^살구하트 사자/).click();
+    await card(page, /^간호사 시사/).click();
     await inside(page, button(page, '마이룸에 전시하기'), 'the button of a doll');
     await button(page, '닫기').click();
     await page.locator('.game-toolbar').getByRole('button').first().click();
 
     await catchIt(page);
-    await expect(dialog(page, '해달 의사, 처음 만났어요!')).toBeVisible();
+    await expect(dialog(page, '의사 해달, 처음 만났어요!')).toBeVisible();
     for (const name of ['전시하러 가기', '도감 보기', '새 판 보기']) {
       await inside(page, button(page, name), name);
       expect((await button(page, name).boundingBox())!.height).toBeGreaterThanOrEqual(44);

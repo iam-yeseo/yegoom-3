@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { DOLL_GRADES, type DollGrade } from '../shared/balance';
 import { drawMachine, newBoard, randomFrom } from '../shared/claw-board';
 import { createBoard, DOLL_COUNT, DOLL_RADIUS, DOLL_WEIGHT, MACHINE, simulateAttempt, type Board } from '../shared/claw-physics';
-import { dollImage, dollName, DOLLS, drawing, gradeAt, GRADES, readDolls, type DollKind } from '../shared/dolls';
+import { dollImage, dollName, DOLLS, DOLL_SETS, drawing, gradeAt, GRADES, readDolls, type DollKind } from '../shared/dolls';
 
 const doll = (id: number, grade: DollGrade, more: Partial<DollKind> = {}): DollKind =>
   ({ id, name: `인형${id}`, weight: 1, radius: 32, grade, image: dollImage(id), active: true, ...more });
@@ -16,12 +16,17 @@ describe('the list of dolls', () => {
       expect(readFileSync(`public/claw/dolls/doll-${id}.webp`).length).toBeLessThanOrEqual(40_000);
     }
   });
+  it('shows every doll once and keeps the first set together', () => {
+    expect(DOLL_SETS[0]!.name).toBe('치이카와 클리닉 1탄');
+    expect(DOLL_SETS[0]!.dolls.map(doll => doll.id)).toEqual(Array.from({ length: 15 }, (_, i) => i + 1));
+    expect(DOLL_SETS.flatMap(set => set.dolls).sort((a, b) => a.id - b.id)).toEqual(DOLLS);
+  });
   it('gives them the names and grades that were decided on', () => {
-    // 2026-12-29. Another name or grade for one of these is a decision of its own.
+    // 2026-12-30. Another name or grade for one of these is a decision of its own.
     expect(DOLLS.filter(one => one.id <= 15).map(one => [one.id, one.name, DOLL_GRADES[one.grade].name])).toEqual([
-      [1, '분홍하트 곰', '일반'], [2, '파란머리 고양이', '일반'], [3, '노랑하트 토끼', '일반'], [4, '뒷모습 곰', '일반'], [5, '하늘귀 날다람쥐', '일반'],
-      [6, '초록하트 밤톨이', '일반'], [7, '살구하트 사자', '희귀'], [8, '별상처 해달', '희귀'], [9, '분홍머리 친구', '일반'], [10, '민트하트 꼬마', '일반'],
-      [11, '외눈 간호사', '희귀'], [12, '갑옷 간호사', '영웅'], [13, '하얀 꼬마 용', '희귀'], [14, '토끼 의사', '영웅'], [15, '해달 의사', '전설'],
+      [1, '간호사 치이카와', '일반'], [2, '간호사 가르마', '일반'], [3, '간호사 토끼', '일반'], [4, '간호사 치이카와 (뒷모습)', '일반'], [5, '간호사 하늘다람쥐', '일반'],
+      [6, '간호사 밤만쥬', '일반'], [7, '간호사 시사', '희귀'], [8, '간호사 해달', '희귀'], [9, '간호사 헌책방', '일반'], [10, '간호사 풍뎅이', '일반'],
+      [11, '간호사 오데', '희귀'], [12, '간호사 포셰트 갑옷상', '영웅'], [13, '간호사 그 녀석', '희귀'], [14, '의사 토끼', '영웅'], [15, '의사 해달', '전설'],
     ]);
   });
   it('can fill a machine', () => {
@@ -31,7 +36,7 @@ describe('the list of dolls', () => {
   it('finds a doll by its number and not by its place', () => {
     const list = readDolls({ dolls: [doll(23, 1), doll(4, 2), doll(1000, 3)] });
     expect(list.map(one => one.id)).toEqual([4, 23, 1000]);
-    expect(dollName(1)).toBe('분홍하트 곰');
+    expect(dollName(1)).toBe('간호사 치이카와');
   });
   it.each<[string, Partial<DollKind> & { id?: number }]>([
     ['번호', { id: 0 }], ['번호', { id: 1.5 }], ['번호(중복)', { id: 16 }], ['이름', { name: ' ' }], ['이름', { name: null as unknown as string }], ['등급', { grade: null as unknown as DollGrade }], ['이름', { name: '구름콩'.normalize('NFD') }],

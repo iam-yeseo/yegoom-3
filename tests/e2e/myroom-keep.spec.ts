@@ -275,7 +275,7 @@ test('sample dolls have places of their own', async ({ page }) => {
   await button(page, '인형 진열장 보기').press('Enter');
   const dialog = page.getByRole('dialog', { name: '인형 진열장' }), places = dialog.locator('.mr-places button');
   await dialog.getByRole('button', { name: '예시 보기' }).tap();
-  await expect(places.first()).toHaveAttribute('aria-label', /자리, 분홍하트 곰$/);
+  await expect(places.first()).toHaveAttribute('aria-label', /자리, 간호사 치이카와$/);
   const before = await kept(page, KEY + ':dolls');
   await dialog.getByRole('button', { name: '비우기' }).tap();
   await expect(places.first()).toHaveAttribute('aria-label', /비어 있음/);

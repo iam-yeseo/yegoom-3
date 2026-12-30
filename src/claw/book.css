@@ -22,10 +22,12 @@
 .doll-filter button { flex: 1; min-width: 0; min-height: 44px; padding: 0 4px; border: 1.5px solid transparent; border-radius: 22px; background: #fff; color: var(--muted); font-size: 13px; font-weight: 800; }
 .doll-filter button[aria-pressed="true"] { border-color: #b9a3f0; background: #eee8fc; color: #7556c4; }
 
+.doll-sets { display: grid; gap: 20px; min-width: 0; }
+.doll-sets h2 { margin: 0 0 10px; font-size: 17px; font-weight: 800; line-height: 24px; }
 .doll-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 11px; margin: 0; padding: 0; list-style: none; }
-.doll-cards button { display: flex; flex-direction: column; align-items: center; width: 100%; min-height: 138px; padding: 10px 6px 9px; border: 2px solid var(--grade, #e4dcd2); border-radius: 18px; background: #fff; color: var(--text); }
+.doll-cards button { display: flex; flex-direction: column; align-items: center; width: 100%; height: 100%; min-height: 138px; padding: 10px 6px 9px; border: 2px solid var(--grade, #e4dcd2); border-radius: 18px; background: #fff; color: var(--text); }
 .doll-cards .doll-picture { width: 66px; height: 66px; }
-.doll-cards strong { width: 100%; margin-top: 6px; overflow: hidden; font-size: 13px; font-weight: 800; line-height: 20px; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.doll-cards strong { display: grid; align-items: center; flex: 1; width: 100%; margin-top: 6px; font-size: 13px; font-weight: 800; line-height: 18px; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
 .doll-cards button > span:last-child { display: flex; align-items: center; justify-content: center; gap: 4px; color: var(--grade-text, var(--muted)); font-size: 12px; line-height: 20px; font-variant-numeric: tabular-nums; }
 .doll-cards button.is-unmet { border: 1.5px dashed var(--grade, #cdc3d8); background: #f3eee8; }
 .doll-cards .is-unmet strong { color: var(--muted); font-size: 12px; font-weight: 400; }

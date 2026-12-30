@@ -125,7 +125,7 @@ describe('adding dolls', () => {
     expect((await add()).errors[0]!.message).toContain('처음부터 있던');
     const { errors, rows } = await add({ replace: true });
     expect(errors).toEqual([]);
-    expect(rows).toEqual([expect.objectContaining({ 번호: 3, 표시명: '새토끼', '전 표시명': '노랑하트 토끼', 등급: '희귀', '전 등급': '일반', 반경: 34 })]);
+    expect(rows).toEqual([expect.objectContaining({ 번호: 3, 표시명: '새토끼', '전 표시명': '간호사 토끼', 등급: '희귀', '전 등급': '일반', 반경: 34 })]);
     expect(DOLL_WEIGHT[3]).toBe(1.15);
     expect(await readFile(join(out, 'doll-3.webp'))).not.toEqual(readFileSync('public/claw/dolls/doll-3.webp'));
   });
@@ -146,7 +146,7 @@ describe('adding dolls', () => {
   it('stops where the sheet says something else', async () => {
     await put('016_우유곰_w100_r1.png', picture().png().toBuffer());
     const sheet = join(root, 'sheet.csv'), before = await state();
-    await writeFile(sheet, '\ufeff인형\n번호,이름,무게,등급\n001,분홍하트 곰,100,일반\n016,우유곰,110,희귀\n');
+    await writeFile(sheet, '\ufeff인형\n번호,이름,무게,등급\n001,간호사 치이카와,100,일반\n016,우유곰,110,희귀\n');
     const { errors, written } = await add({ sheet });
     expect([written, errors.length]).toEqual([false, 2]);
     expect(errors.map(error => error.message.split('이(가)')[0])).toEqual(['무게', '등급']);
@@ -166,10 +166,10 @@ describe('adding dolls', () => {
       expect(written).toBe(!errors.length);
       return errors.map(({ file, message }) => `${file}: ${message}`);
     };
-    expect(await said('001,분홍하트 곰,100,일반')).toEqual(['016_우유곰_w090_r1.png: 시트에 016번이 없어요. 시트에 먼저 적어 주세요.']);
+    expect(await said('001,간호사 치이카와,100,일반')).toEqual(['016_우유곰_w090_r1.png: 시트에 016번이 없어요. 시트에 먼저 적어 주세요.']);
     // Only the last one of them fits.
     expect(await said('016,딸기곰,090,일반', '016,우유곰,090,일반')).toEqual(['sheet.csv: 016번이 시트에 2번 있어요. 한 줄만 남겨 주세요.']);
-    expect(await said('001,분홍하트 곰,100,일반', '001,분홍하트 곰,100,일반', '016,우유곰,090,일반')).toEqual(['sheet.csv: 001번이 시트에 2번 있어요. 한 줄만 남겨 주세요.']);
+    expect(await said('001,간호사 치이카와,100,일반', '001,간호사 치이카와,100,일반', '016,우유곰,090,일반')).toEqual(['sheet.csv: 001번이 시트에 2번 있어요. 한 줄만 남겨 주세요.']);
     expect(await state()).toEqual(before);
     // A spreadsheet leaves out the zero in front of a number, and has empty lines at its end.
     expect(await said('16,우유곰,90,일반', ',,,')).toEqual([]);

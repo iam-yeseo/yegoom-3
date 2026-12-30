@@ -69,10 +69,10 @@ const enter = async (page: Page, room: RoomRecord | null, username = 'min') => {
 test('from the book of dolls into the first free place, and the errand is over then', async ({ page }) => {
   await enter(page, kept(places(1, 3)));
   await page.goto('/#/play/claw/dolls');
-  await page.locator('.doll-cards').getByRole('button', { name: /^해달 의사/ }).tap();
+  await page.locator('.doll-cards').getByRole('button', { name: /^의사 해달/ }).tap();
   await expect(dialog(page)).toContainText('더 전시할 수 있어요');
   await button(dialog(page), '마이룸에 전시하기').tap();
-  await expect(dialog(page, '어디에 전시할까요?')).toContainText('해달 의사');
+  await expect(dialog(page, '어디에 전시할까요?')).toContainText('의사 해달');
   // The doll is in the hands of this visit, and not in the address that a reload or 뒤로 would open again.
   expect(new URL(page.url()).hash).toBe('#/myroom');
   await button(dialog(page), /^인형 진열장/).tap();
@@ -80,7 +80,7 @@ test('from the book of dolls into the first free place, and the errand is over t
   await expect(slots(page).nth(2)).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.mr-doll-grid li')).toHaveCount(1);
   await button(dialog(page), '여기에 놓기').tap();
-  await expect(notice(page)).toHaveText('해달 의사를 진열장에 놓았어요.');
+  await expect(notice(page)).toHaveText('의사 해달을 진열장에 놓았어요.');
   await expect(dialog(page)).toHaveCount(0);
   expect(await savedDolls(page)).toEqual(dolls(places(1, 3, LEGEND)));
   expect(await inCabinet(page)).toEqual([1, 3, LEGEND]);
@@ -109,7 +109,7 @@ test('the glass case is placed, filled, looked at and emptied', async ({ page })
   expect(await savedDolls(page)).toEqual(dolls(places(1)));
   await expect(page.locator('.mr-legends button')).toHaveCount(1);
   await button(dialog(page), '전시하기').tap();
-  await expect(notice(page)).toHaveText('해달 의사를 전시했어요.');
+  await expect(notice(page)).toHaveText('의사 해달을 전시했어요.');
   await holds(page, LEGEND);
   expect(await savedDolls(page)).toEqual(dolls(places(1), LEGEND));
 
@@ -156,7 +156,7 @@ test('the only one is moved out of the cabinet with one save, and only when that
   await open(page, '유리 진열대');
   await button(dialog(page), '전시하기').tap();
   await button(question, '옮기기').tap();
-  await expect(notice(page)).toHaveText('해달 의사를 전시했어요.');
+  await expect(notice(page)).toHaveText('의사 해달을 전시했어요.');
   // The place next to it stays as it is, and there never was a moment with two or with none.
   expect(sent).toEqual([dolls(places(1, null, 3), LEGEND)]);
   expect(await savedDolls(page)).toEqual(sent[0]);
@@ -183,7 +183,7 @@ test('a move that could not be kept is taken back whole, or sent once more', asy
   await expect(failed).toBeVisible();
   await page.unroute('**/api/myroom/save');
   await button(failed, '다시 저장').tap();
-  await expect(notice(page)).toHaveText('해달 의사를 전시했어요.');
+  await expect(notice(page)).toHaveText('의사 해달을 전시했어요.');
   expect(await savedDolls(page)).toEqual(dolls(places(1, null, 3), LEGEND));
 });
 
@@ -246,9 +246,9 @@ test('the case is put away and taken out again together with its doll, which sti
   await page.goto('/#/myroom');
   await button(page, '꾸미기').tap();
   await glass(page).press('Enter');
-  await expect(page.locator('.mr-sheet')).toContainText('보관해도 넣어 둔 해달 의사는 그대로 있어요.');
+  await expect(page.locator('.mr-sheet')).toContainText('보관해도 넣어 둔 의사 해달은 그대로 있어요.');
   await button(page, '보관').tap();
-  await expect(notice(page)).toHaveText('진열대와 해달 의사를 함께 넣었어요.');
+  await expect(notice(page)).toHaveText('진열대와 의사 해달을 함께 넣었어요.');
   await expect(glass(page)).toHaveCount(0);
   await button(page, '실행 취소').tap();
   await holds(page, LEGEND);
@@ -264,7 +264,7 @@ test('the case is put away and taken out again together with its doll, which sti
   await open(page, '인형 진열장');
   await expect(card(page, LEGEND)).toHaveText(/모두 전시/);
   await card(page, LEGEND).tap();
-  await expect(dialog(page)).toContainText('해달 의사 1개는 유리 진열대에 있어요. 그 전시를 해제하면 여기에 놓을 수 있어요.');
+  await expect(dialog(page)).toContainText('의사 해달 1개는 유리 진열대에 있어요. 그 전시를 해제하면 여기에 놓을 수 있어요.');
   await expect(button(dialog(page), '여기에 놓기')).toBeDisabled();
   await page.keyboard.press('Escape');
 
@@ -273,10 +273,10 @@ test('the case is put away and taken out again together with its doll, which sti
   const item = page.locator('.mr-cabinet li button', { hasText: '유리 진열대' });
   await expect(item).toContainText('인형과 보관');
   await item.tap();
-  await expect(dialog(page, '유리 진열대')).toContainText('해달 의사가 들어 있어요');
+  await expect(dialog(page, '유리 진열대')).toContainText('의사 해달이 들어 있어요');
   await button(dialog(page), '다시 꺼내기').tap();
   await holds(page, LEGEND);
-  await expect(page.locator('.mr-sheet')).toContainText('넣어 둔 해달 의사도 함께 돌아왔어요.');
+  await expect(page.locator('.mr-sheet')).toContainText('넣어 둔 의사 해달도 함께 돌아왔어요.');
   await button(page, '완료').tap();
   await expect.poll(() => stands(page)).toBe(true);
   expect(await savedDolls(page)).toEqual(dolls(places(1), LEGEND));
@@ -320,7 +320,7 @@ test('with the cabinet put away a doll waits until it is back, and what stood in
   await expect(dialog(page, '인형 진열장')).toBeVisible();
   await expect(card(page, LEGEND)).toHaveAttribute('aria-pressed', 'true');
   await button(dialog(page), '여기에 놓기').tap();
-  await expect(notice(page)).toHaveText('해달 의사를 진열장에 놓았어요.');
+  await expect(notice(page)).toHaveText('의사 해달을 진열장에 놓았어요.');
   expect(await savedDolls(page)).toEqual(dolls(places(1, 3, LEGEND)));
 });
 
@@ -335,8 +335,8 @@ test('in the cabinet dolls are picked by grade, put, moved and taken out', async
     await expect(page.locator('.mr-doll-grid li')).toHaveCount(count);
   }
   // What is on show and what is left are two numbers.
-  await expect(card(page, 1)).toHaveAccessibleName('분홍하트 곰, 일반, 3개 중 남은 3개');
-  await expect(card(page, 7)).toHaveAccessibleName('살구하트 사자, 희귀, 1개 중 모두 전시');
+  await expect(card(page, 1)).toHaveAccessibleName('간호사 치이카와, 일반, 3개 중 남은 3개');
+  await expect(card(page, 7)).toHaveAccessibleName('간호사 시사, 희귀, 1개 중 모두 전시');
   await expect(slots(page).nth(1)).toHaveAttribute('aria-pressed', 'true');
   await expect(button(dialog(page), '여기에 놓기')).toBeDisabled();
   await card(page, 1).tap();
@@ -366,13 +366,13 @@ test('no doll leaves its place in the cabinet without a question', async ({ page
   // One is left, and the place is taken.
   await choose(1, 1, '여기에 놓기');
   const replace = ask(page, '이 자리의 인형을 바꿀까요?');
-  await expect(replace).toContainText('노랑하트 토끼가 빠지고 분홍하트 곰이 들어가요.');
+  await expect(replace).toContainText('간호사 토끼가 빠지고 간호사 치이카와가 들어가요.');
   await expect(replace.getByRole('heading')).toBeFocused();
   // Back closes the question, and neither the window behind it nor the room.
   await page.goBack();
   await expect(replace).toHaveCount(0);
   await expect(cabinet).toBeVisible();
-  await expect(slots(page).nth(1)).toHaveAccessibleName('위 칸 가운데 자리, 노랑하트 토끼');
+  await expect(slots(page).nth(1)).toHaveAccessibleName('위 칸 가운데 자리, 간호사 토끼');
   await expect(slots(page).nth(1)).toBeFocused();
   await expect(card(page, 1)).toHaveAttribute('aria-pressed', 'true');
   await button(cabinet, '여기에 놓기').tap();
@@ -391,7 +391,7 @@ test('no doll leaves its place in the cabinet without a question', async ({ page
   // None is left, and the place is free.
   await choose(4, 7, '여기로 옮기기');
   const move = ask(page, '이 자리로 옮길까요?');
-  await expect(move).toContainText('살구하트 사자는 남은 인형이 없어요.');
+  await expect(move).toContainText('간호사 시사는 남은 인형이 없어요.');
   await expect(move).toContainText('옮기면 위 칸 왼쪽 자리는 비게 돼요.');
   await button(move, '옮기기').tap();
   await expect.poll(() => savedDolls(page)).toEqual(dolls([null, 1, 12, null, 7, null]));
@@ -399,7 +399,7 @@ test('no doll leaves its place in the cabinet without a question', async ({ page
   // None is left, and the place is taken: they change places.
   await choose(2, 7, '여기로 옮기기');
   const swap = ask(page, '두 인형의 자리를 바꿀까요?');
-  await expect(swap).toContainText('위 칸 오른쪽의 갑옷 간호사와 자리를 바꿔요.');
+  await expect(swap).toContainText('위 칸 오른쪽의 간호사 포셰트 갑옷상과 자리를 바꿔요.');
   await button(swap, '바꾸기').tap();
   await expect.poll(() => savedDolls(page)).toEqual(dolls([null, 1, 7, null, 12, null]));
 
@@ -409,9 +409,9 @@ test('no doll leaves its place in the cabinet without a question', async ({ page
   await button(dialog(page), /^인형 진열장/).tap();
   await slots(page).nth(4).tap();
   await button(cabinet, '여기에 놓기').tap();
-  await expect(replace).toContainText('갑옷 간호사가 빠지고 해달 의사가 들어가요.');
+  await expect(replace).toContainText('간호사 포셰트 갑옷상이 빠지고 의사 해달이 들어가요.');
   await button(replace, '바꾸기').tap();
-  await expect(notice(page)).toHaveText('해달 의사를 진열장에 놓았어요.');
+  await expect(notice(page)).toHaveText('의사 해달을 진열장에 놓았어요.');
   await expect(dialog(page)).toHaveCount(0);
   expect(await savedDolls(page)).toEqual(dolls([null, 1, 7, null, LEGEND, null]));
 });
@@ -424,7 +424,7 @@ test('a full cabinet drops its question if another device puts the only doll in 
   await open(page, '인형 진열장');
   await card(page, LEGEND).tap();
   await button(dialog(page), '여기에 놓기').tap();
-  await expect(ask(page, '이 자리의 인형을 바꿀까요?')).toContainText('분홍하트 곰이 빠지고 해달 의사가 들어가요.');
+  await expect(ask(page, '이 자리의 인형을 바꿀까요?')).toContainText('간호사 치이카와가 빠지고 의사 해달이 들어가요.');
   expect(sent).toEqual([]);
 
   expect((await save(page, kept(full, LEGEND), (await saved(page))!.revision)).status()).toBe(200);
@@ -443,11 +443,11 @@ test('what was taken out of the cabinet is back with one touch', async ({ page }
   const cabinet = dialog(page), undo = button(cabinet, '되돌리기');
   await slots(page).nth(2).tap();
   await button(cabinet, '비우기').tap();
-  await expect(cabinet).toContainText('갑옷 간호사를 뺐어요.');
+  await expect(cabinet).toContainText('간호사 포셰트 갑옷상을 뺐어요.');
   await expect(button(cabinet, '비우기')).toHaveCount(0);
   await expect.poll(() => savedDolls(page)).toEqual(dolls(places(7, 3)));
   await undo.tap();
-  await expect(slots(page).nth(2)).toHaveAccessibleName('위 칸 오른쪽 자리, 갑옷 간호사');
+  await expect(slots(page).nth(2)).toHaveAccessibleName('위 칸 오른쪽 자리, 간호사 포셰트 갑옷상');
   await expect(cabinet).toContainText('전 자리로 되돌렸어요.');
   await expect(undo).toHaveCount(0);
   await expect.poll(() => savedDolls(page)).toEqual(dolls(places(7, 3, 12)));
@@ -483,7 +483,7 @@ test('a cabinet that could not be kept goes back to what the account has, or is 
   // Both changes go back, not the last one alone.
   await button(trouble, '되돌리기').tap();
   await expect(trouble).toHaveCount(0);
-  await expect(slots(page).nth(0)).toHaveAccessibleName('위 칸 왼쪽 자리, 살구하트 사자');
+  await expect(slots(page).nth(0)).toHaveAccessibleName('위 칸 왼쪽 자리, 간호사 시사');
   await expect(slots(page).nth(3)).toHaveAccessibleName('아래 칸 왼쪽 자리, 비어 있음');
   expect(await inCabinet(page)).toEqual([3, 7]);
   expect(await savedDolls(page)).toEqual(dolls(places(7, 3)));
@@ -520,7 +520,7 @@ test('two of a legendary doll stand in both places, one in each', async ({ page 
   await expect(dialog(page)).toContainText('진열대 한 곳당 1개까지 전시할 수 있어요.');
   await button(dialog(page), /^유리 진열대/).tap();
   await button(dialog(page), '전시하기').tap();
-  await expect(notice(page)).toHaveText('해달 의사를 전시했어요. 1개 남았어요.');
+  await expect(notice(page)).toHaveText('의사 해달을 전시했어요. 1개 남았어요.');
   await open(page, '유리 진열대');
   await expect(dialog(page)).toContainText('진열대 한 곳당 1개예요. 1개 남았어요.');
   await page.keyboard.press('Escape');
@@ -528,7 +528,7 @@ test('two of a legendary doll stand in both places, one in each', async ({ page 
   await expect(dialog(page)).toContainText('지금 여기에 전시하고 있어요.');
   await button(dialog(page), /^인형 진열장/).tap();
   await button(dialog(page), '여기에 놓기').tap();
-  await expect(notice(page)).toHaveText('해달 의사 2개를 모두 전시했어요.');
+  await expect(notice(page)).toHaveText('의사 해달 2개를 모두 전시했어요.');
   expect(await savedDolls(page, 'siwon')).toEqual(dolls(places(14, 5, LEGEND), LEGEND));
   await open(page, '유리 진열대');
   await expect(dialog(page)).toContainText('다른 1개는 진열장에 있어요.');
@@ -579,7 +579,7 @@ test('of two rooms the player chooses one, with the glass case of each', async (
   const choice = page.getByRole('dialog').or(page.getByRole('alertdialog'));
   await expect(choice).toContainText('진열장 인형 2개');
   await expect(choice).toContainText('진열장 인형 5개');
-  await expect(choice).toContainText('해달 의사');
+  await expect(choice).toContainText('의사 해달');
   // Every line of it can be read to its end.
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });
@@ -599,15 +599,15 @@ test('visitors see the case and the cabinet, one doll at a time, and nothing of 
     await guest.goto('/#/myroom/visit/' + roomId);
     await button(guest, '진열한 인형 보기').tap();
     const list = dialog(guest, '진열한 인형');
-    await expect(list.locator('.mr-cased')).toContainText('해달 의사');
+    await expect(list.locator('.mr-cased')).toContainText('의사 해달');
     await expect(list.locator('.mr-places button')).toHaveCount(2);
     await expect(list.locator('.mr-places [role=img]')).toHaveCount(4);
     await list.locator('.mr-places button').nth(1).tap();
-    await expect(dialog(guest, '민트의 인형 진열장')).toContainText('갑옷 간호사');
+    await expect(dialog(guest, '민트의 인형 진열장')).toContainText('간호사 포셰트 갑옷상');
     await expect(dialog(guest)).toContainText('영웅');
     await button(dialog(guest), '다른 인형 보기').tap();
     await list.locator('.mr-cased').tap();
-    await expect(dialog(guest, '민트의 유리 진열대')).toContainText('해달 의사');
+    await expect(dialog(guest, '민트의 유리 진열대')).toContainText('의사 해달');
     await expect(dialog(guest)).not.toContainText(/\d+개|전시 해제|G/);
     await button(dialog(guest), '방으로 돌아가기').tap();
     await expect(dialog(guest)).toHaveCount(0);
@@ -725,7 +725,7 @@ test.describe('once 마이룸 is released', () => {
     lost = false;
     await button(unsure, '결과 확인').tap();
     const bought = ask(page, '유리 진열대를 샀어요!');
-    await expect(bought).toContainText('지금 방에 놓고 해달 의사를 전시해 볼까요?');
+    await expect(bought).toContainText('지금 방에 놓고 의사 해달을 전시해 볼까요?');
     await fits(page, 'bought');
     expect(await gold(page, 'min')).toBe(before - PRICE);
     await expect(page.locator('.mr-top')).toContainText((before - PRICE).toLocaleString('ko-KR'));
@@ -734,7 +734,7 @@ test.describe('once 마이룸 is released', () => {
     await holds(page, null);
     await button(page, '완료').tap();
     await button(dialog(page, '유리 진열대'), '전시하기').tap();
-    await expect(notice(page)).toHaveText('해달 의사를 전시했어요.');
+    await expect(notice(page)).toHaveText('의사 해달을 전시했어요.');
     expect(await savedDolls(page, 'min', live)).toMatchObject({ dome: LEGEND });
     expect(orders).toHaveLength(1);
     // It stays bought: put away, it waits in the cabinet without a price.
@@ -755,7 +755,7 @@ test.describe('once 마이룸 is released', () => {
     await fits(page, 'short');
     await button(short, '진열장에 놓기').tap();
     await button(dialog(page, '인형 진열장'), '여기에 놓기').tap();
-    await expect(notice(page)).toContainText('해달 의사');
+    await expect(notice(page)).toContainText('의사 해달');
     expect((await savedDolls(page, 'siwon', live))!.dolls).toContain(LEGEND);
     expect(await gold(page, 'siwon')).toBe(before);
   });

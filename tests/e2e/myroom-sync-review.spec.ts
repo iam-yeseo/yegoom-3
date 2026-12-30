@@ -123,7 +123,7 @@ test('인형 전시를 기기와 계정 모두에 저장하지 못하면 실패�
   const s = await setup(p, baseURL!);
   await p.route('**/api/claw/collection*', r => r.fulfill({ json: { counts: { 1: 3, 5: 4 } } }));
   await btn(p, '인형 진열장 보기').press('Enter');
-  await expect(p.locator('.mr-places button').first()).toHaveAttribute('aria-label', /자리, 분홍하트 곰$/);
+  await expect(p.locator('.mr-places button').first()).toHaveAttribute('aria-label', /자리, 간호사 치이카와$/);
   await p.evaluate(k => {
     const set = Storage.prototype.setItem;
     Storage.prototype.setItem = function (name, value) {

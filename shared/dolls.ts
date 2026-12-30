@@ -44,6 +44,10 @@ export function readDolls(value: unknown): DollKind[] {
 }
 
 export const DOLLS: readonly DollKind[] = readDolls(list);
+/** Sets group permanent doll numbers in the book, independently of what the machine contains. */
+export const DOLL_SETS = [
+  { name: '치이카와 클리닉 1탄', dolls: DOLLS.filter(doll => doll.id <= 15) },
+];
 const byId = new Map(DOLLS.map(doll => [doll.id, doll]));
 export const dollKind = (id: unknown): DollKind | undefined => byId.get(id as number);
 export const isDoll = (id: unknown): id is number => byId.has(id as number);
