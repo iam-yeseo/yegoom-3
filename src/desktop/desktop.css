@@ -54,6 +54,13 @@
     position: absolute; top: 58px; right: 0; width: 412px;
     padding: 20px; border-radius: 24px; background: white; box-shadow: 0 12px 32px #785a3c26;
     max-height: calc(100dvh - 98px); overflow: auto; overscroll-behavior: contain;
+    transform-origin: calc(100% - 22px) top;
+    transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out);
+  }
+  /* Stop accepting input immediately, but finish folding back toward the bell. */
+  .pc-alerts[inert] {
+    opacity: 0; transform: translateY(-6px) scale(.96); visibility: hidden;
+    transition: opacity 150ms ease-in, transform 150ms ease-in, visibility 0s 150ms;
   }
   .pc-line { gap: 12px; margin-bottom: 12px; }
   .pc-line h2, .pc-shell .home-section-title h2, .pc-shell .pc-main-grid h1 { font-size: 20px; line-height: 1.35; }

@@ -164,7 +164,7 @@ export function passTo({ how }: Passage, change: () => void) {
 // The desktop columns also wrap mobile cards. Stagger the cards in DOM order,
 // leaving their layout containers still so a card never moves twice.
 const GROUPS = ".game-panel, .quiz-open";
-const PARTS = `:is(.page-body, .tab-body, .home-body, ${GROUPS}) > :not(${GROUPS})`;
+const PARTS = `:is(.page-body, .tab-body, .home-body, .pc-stack, ${GROUPS}) > :not(${GROUPS})`;
 /** What a neighbour does not bring along: the control that leads to it. */
 const KEPT = ".segmented";
 /** The new screen has just been drawn: its own part of the passage. */

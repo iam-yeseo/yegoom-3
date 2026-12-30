@@ -68,6 +68,34 @@ test('PC 홈과 5개 메뉴, 상점 호버, 알림 패널과 작은 화면 복�
   expect(errors).toEqual([]);
 });
 
+test('PC 알림창은 종 아래에서 열리고 닫히며 메뉴 위치와 키보드 초점을 유지한다', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/#/preview');
+  const bell = page.locator('.pc-bell > button'), panel = page.locator('.pc-alerts');
+  await expect(bell).toBeVisible();
+  const header = page.locator('.pc-header');
+  const position = await header.boundingBox();
+  const transitions = await panel.evaluateHandle(node => {
+    const finished: string[] = [];
+    node.addEventListener('transitionend', event => {
+      if (event instanceof TransitionEvent && event.target === node && event.propertyName === 'transform') {
+        finished.push(node.hasAttribute('inert') ? 'closed' : 'open');
+      }
+    });
+    return finished;
+  });
+  await bell.click();
+  await expect.poll(() => transitions.jsonValue()).toEqual(['open']);
+  await expect(panel).toBeVisible();
+  expect(await header.boundingBox()).toEqual(position);
+  await button(page, '알림 닫기').focus();
+  await page.keyboard.press('Escape');
+  await expect.poll(() => transitions.jsonValue()).toEqual(['open', 'closed']);
+  await expect(panel).toBeHidden();
+  await expect(bell).toBeFocused();
+  expect(await header.boundingBox()).toEqual(position);
+});
+
 test('예기요 · PC에서 카드 교환 순서가 주문서와 접수 뒤에도 유지된다', async ({ page }) => {
   await page.goto('/#/preview/games');
   await page.locator('.pc-snack-card button').click();

@@ -42,18 +42,18 @@ function Bell({ go, news, notices, path }: Alerts) {
   }, [open]);
   return <div ref={area} className="pc-bell">
     <button type="button" className="pc-round" aria-label={unread ? '알림 ' + unread + '개 안 읽음' : '알림'}
-      aria-controls={open ? 'pc-alerts' : undefined} aria-expanded={open} aria-pressed={open || path.startsWith('/notifications')}
+      aria-controls="pc-alerts" aria-expanded={open} aria-pressed={open || path.startsWith('/notifications')}
       ref={trigger} onClick={() => setOpen(!open)}>
       <PcIcon name="bell"/>{unread > 0 && <i/>}
     </button>
-    {open && <section className="pc-alerts" id="pc-alerts" aria-label="알림 미리보기">
+    <section className="pc-alerts" id="pc-alerts" aria-label="알림 미리보기" inert={!open}>
       <div className="pc-line"><h2>알림</h2>{unread > 0 && <span className="pc-chip">새 알림 {unread}개</span>}
         <button type="button" aria-label="알림 닫기" onClick={close}><CloseIcon size={18}/></button></div>
       {notices > 0 && <button className="pc-unread" onClick={() => visit(NOTICES_PATH)}>읽지 않은 공지 {notices}개<Chevron direction="right" size={15}/></button>}
       {news.recent.slice(0, 5).map(n => <NotificationRow key={n.id} notification={n} nameOf={id => honorific(display(id, ''))} now={Date.now()} go={visit}/>)}
       {!news.recent.length && !notices && <p>아직 받은 알림이 없어요.</p>}
       <button className="pc-alerts-all" onClick={() => visit('/notifications')}>알림 전체 보기<Chevron direction="right" size={16}/></button>
-    </section>}
+    </section>
   </div>;
 }
 
