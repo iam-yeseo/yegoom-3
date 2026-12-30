@@ -19,17 +19,18 @@ export const passing = () => document.documentElement.dataset.passage;
 /** A game being played and an episode of the escape room take the whole window. */
 const WHOLE = ".play-shell, .eg";
 interface Column { top: number; right: number; bottom: number; left: number; round: number; shadow: { color: string; x: number; y: number; blur: number } | null }
-/** On a computer the app is a column in the middle of the window, and the window
- * around it is a frame that stands still. Answers the column on show (the escape
- * room's front page brings its own), or nothing where the screen is the whole
- * window: a phone, a game. */
+/** Both the compact column's margins and the wide layout's header stay still.
+ * A full-screen game can supply its own column (the escape room's front page). */
 function columnOnShow() {
   const shell = (document.querySelector(WHOLE) ?? document).querySelector(".app-shell");
-  return shell && shell.getBoundingClientRect().left > 0 ? shell : null;
+  return shell && (shell.matches(".pc-shell") || shell.getBoundingClientRect().left > 0) ? shell : null;
 }
+const headerBottom = (shell: Element | null) => shell?.querySelector(".pc-header")?.getBoundingClientRect().bottom ?? 0;
 function measure(shell: Element | null): Column | null {
   if (!shell) return null;
-  const { top, right, bottom, left } = shell.getBoundingClientRect(), style = getComputedStyle(shell);
+  const { right, bottom, left, top: shellTop } = shell.getBoundingClientRect(), style = getComputedStyle(shell);
+  // Exclude even the content scrolled underneath the sticky header from the moving picture.
+  const top = headerBottom(shell) || shellTop;
   const [, color, x, y, blur] = style.boxShadow.match(/^(rgba?\(.+?\)) (-?[\d.]+)px (-?[\d.]+)px ([\d.]+)px/) ?? [];
   return { top, right, bottom, left, round: parseFloat(style.borderTopLeftRadius) || 0, shadow: color ? { color, x: +x, y: +y, blur: +blur } : null };
 }
@@ -98,9 +99,15 @@ function pressThrough(passage: ViewTransition, how: "rise" | "drop", edge: () =>
   const moved = (picture: "old" | "new") => new DOMMatrix(getComputedStyle(root, `::view-transition-${picture}(root)`).transform).f;
   const press = (down: PointerEvent) => {
     if (down.target !== root || !down.isPrimary || down.button) return;
-    // On the old screen: that one is on its way out.
-    const y = how === "rise" ? down.clientY - moved("new") : down.clientY < moved("old") + edge() ? down.clientY : -1;
-    if (y < (how === "rise" ? edge() : 0)) return;
+    // The header is already at its destination. Only correct the moving body,
+    // ignoring presses on the outgoing picture.
+    let y = down.clientY;
+    if (y >= headerBottom(columnOnShow())) {
+      if (how === "rise") {
+        y -= moved("new");
+        if (y < edge()) return;
+      } else if (y >= moved("old") + edge()) return;
+    }
     passage.skipTransition();
     const control = document.elementFromPoint(down.clientX, y)?.closest<HTMLElement>(CONTROLS);
     if (!control) return;
