@@ -14,13 +14,14 @@
 .mr-note > div { display: flex; align-items: center; gap: 8px; }
 .mr-note .mr-face { width: 40px; height: 40px; background: white; border-radius: 14px; overflow: hidden; }
 .mr-note strong { min-width: 0; overflow-wrap: anywhere; text-wrap: balance; line-height: 1.35; font-size: 16px; }
-.mr-note time { flex: 1; font-size: 12px; color: var(--muted); }
-.mr-note div button, .mr-note div > span:not(.mr-face), .mr-book-action {
+.mr-note-who { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
+.mr-note time { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.mr-note div button, .mr-note-who > span, .mr-book-action {
   display: inline-flex; align-items: center; justify-content: center; gap: 2px;
   padding: 0 10px; border-radius: 99px; min-height: 44px; background: white; color: #6a4fb8;
   font-size: 13px; font-weight: 800; white-space: nowrap;
 }
-.mr-note div > span:not(.mr-face) { min-height: 24px; color: #b5432f; font-size: 12px; }
+.mr-note-who > span { min-height: 24px; color: #b5432f; font-size: 12px; }
 .mr-note p { margin: 8px 0 0; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
 .mr-note:has(.mr-book-action) p { padding-right: 42px; min-height: 26px; }
 .mr-note .mr-book-action { position: absolute; bottom: 2px; right: 6px; background: transparent; color: var(--muted); min-width: 44px; }
