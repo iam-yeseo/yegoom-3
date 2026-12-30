@@ -3,6 +3,7 @@ import { GUESTBOOK_LIMIT, guestLength, guestText, validGuestText, type GuestEntr
 import { readLook } from '../../shared/room-looks';
 import { accountChanged, api, ApiFailure } from '../api';
 import { formatAgo } from '../format';
+import { Tick } from './accents';
 import { Portrait } from './Dress';
 import { Icon } from './Icons';
 import { read, write } from './storage';
@@ -43,6 +44,7 @@ export function GuestButton({ open, own }: { open: () => void; own?: { user: str
   return <button type="button" className="mr-book-button" aria-haspopup="dialog" aria-label="방명록"
     aria-description={unread ? '새 글이 있어요' : undefined} onClick={open}>
     <Icon name="guestbook" size={18}/>방명록{unread && <span aria-label="새 글" role="img"/>}
+    <small aria-hidden="true">{own ? '받은 글' : '글 보기'}<Icon name="next" size={16}/></small>
   </button>;
 }
 
@@ -52,13 +54,14 @@ type Props = {
   roomId: string;
   /** Omitted in my own room. */
   visiting?: string;
+  displayName?: string;
   onVisit?: (roomId: string) => void;
   onAccountChanged: () => void;
 };
 
 const words = ['안녕!', '놀러 왔어', '반가워!', '방이', '소품이', '분위기가', '너무 예뻐!', '포근해', '멋지다!', '또 올게', '우리 집도 와', '♡'];
 
-export function Guestbook({ book, user, roomId, visiting, onVisit, onAccountChanged }: Props) {
+export function Guestbook({ book, user, roomId, visiting, displayName, onVisit, onAccountChanged }: Props) {
   const { page, show, back, busy, setBusy } = book;
   const [list, setList] = useState<GuestPage | null>(null);
   const [error, setError] = useState(''), [retry, setRetry] = useState(0);
@@ -142,7 +145,7 @@ export function Guestbook({ book, user, roomId, visiting, onVisit, onAccountChan
     </div></>}>
     <div className="mr-scroll">
       <div className="mr-compose">
-        <div className="mr-list-head"><strong>나</strong><span aria-live="polite" data-over={size > GUESTBOOK_LIMIT}>{size} / {GUESTBOOK_LIMIT}</span></div>
+        <div className="mr-list-head"><strong>{displayName ?? '나'}</strong><span aria-live="polite" data-over={size > GUESTBOOK_LIMIT}>{size} / {GUESTBOOK_LIMIT}</span></div>
         <textarea aria-label="방명록 내용" rows={3} maxLength={GUESTBOOK_LIMIT * 2} placeholder="친구에게 한마디 남겨 보세요." value={draft} disabled={busy}
           onChange={e => change(e.target.value)}
           onKeyDown={e => {
@@ -172,7 +175,7 @@ export function Guestbook({ book, user, roomId, visiting, onVisit, onAccountChan
       <button type="button" className="mr-button" onClick={() => show('list')}>방명록 보기</button>
     </div>}>
     <div className="mr-scroll">
-      <div className="mr-posted" role="status"><strong>방명록에 글을 남겼어요</strong>가장 최근에 남긴 글이 맨 위에 보여요.</div>
+      <div className="mr-posted" role="status">{displayName && <Tick/>}<strong>방명록에 글을 남겼어요</strong>가장 최근에 남긴 글이 맨 위에 보여요.</div>
       <Note note={selected}/>
     </div>
   </Window>;

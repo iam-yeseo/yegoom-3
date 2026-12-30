@@ -388,8 +388,11 @@ for (const notice of [false, true]) test(`방 구경 버튼은 어느 화면에�
     while (await close.isVisible()) await close.click({ timeout: 1200 }).catch(() => {});
     const at = `${width}x${height}`, boxes = { visits: (await visits.boundingBox())!, copy: (await copy.boundingBox())!, stick: (await stick.boundingBox())!,
       zoom: (await page.locator('.mr-zoom').boundingBox())!, sheet: (await page.locator('.mr-sheet').boundingBox())!, gold: (await page.locator('.mr-gold').boundingBox())! };
-    const book = await button(page, '방명록').boundingBox();
-    const all = Object.entries({ ...boxes, ...(book && { book }) });
+    // Without an address (the failed room read above) the guestbook stays unavailable.
+    const book = button(page, '방명록');
+    if (notice) await expect(book).toHaveCount(0);
+    else await expect(book).toBeVisible();
+    const all = Object.entries(notice ? boxes : { ...boxes, book: (await book.boundingBox())! });
     all.forEach(([name, a], i) => {
       expect(a.y, `${name} ${at}`).toBeGreaterThanOrEqual(0);
       expect(a.y + a.height, `${name} ${at}`).toBeLessThanOrEqual(height + .5);

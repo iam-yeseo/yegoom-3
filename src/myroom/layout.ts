@@ -5,6 +5,10 @@ import { read } from './storage';
 export * from '../../shared/room-layout';
 
 export const storageKey = 'yegoom:myroom:preview:1';
+/** Separate the trial room and the live room without resetting either. */
+export const roomKeyOf = (owner: string | null, lab: boolean) => owner === null ? storageKey :
+  (lab ? 'yegoom:myroom:user:' : 'yegoom:myroom:live:user:') + owner;
+
 /** Where she stands or sits has a record of its own. Walking only ever writes this one, so
  * a window that shows an older room cannot put that room back over a newer one. */
 export const stepsKey = (key: string) => key + ':girl';

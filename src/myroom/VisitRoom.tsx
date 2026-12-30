@@ -8,10 +8,12 @@ import { placeNames, type Doll } from './dolls';
 import { CasePicture, DollTitle } from './DomeCase';
 import { Icon } from './Icons';
 import { cardOf } from './invite';
+import { RoomDesk, RoomOwner, roomTheme } from './RoomDesk';
 import { readOutside, type Layout } from './layout';
 import { needed } from './needs';
 import { Card, Page } from './Page';
 import { DollPicture } from '../claw/Grade';
+import { useDesktop } from '../desktop/viewport';
 import { photoOf, release, type Picture } from './picture';
 import { camera, homeCamera, Scene } from './Scene';
 import { RoomSoundButton, useRoomSound } from './sound';
@@ -32,14 +34,15 @@ async function hung(viewer: string, { picture }: VisitedRoom): Promise<Picture |
 }
 
 /** The room of another player as it was last kept. Guestbook notes are independent of that saved layout. */
-export default function VisitRoom({ userId, roomId, canWrite, onList, onHome, onMine, onAccountChanged }: {
-  userId: string; roomId: string; canWrite: boolean;
+export default function VisitRoom({ userId, displayName, onChat, roomId, canWrite, onList, onHome, onMine, onAccountChanged }: {
+  userId: string; roomId: string; canWrite: boolean; displayName: string; onChat?: () => void;
   onList: () => void; onHome: () => void;
   /** It is the reader's own room after all. */
   onMine: () => void;
   onAccountChanged: () => void;
 }) {
   const book = useGuestbook();
+  const desktop = useDesktop();
   const [card] = useState(() => cardOf(userId, roomId));
   const [seen, setSeen] = useState<Seen | null>(null), [phase, setPhase] = useState<'loading' | 'ready' | 'gone' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0), [slow, setSlow] = useState(false);
@@ -132,9 +135,19 @@ export default function VisitRoom({ userId, roomId, canWrite, onList, onHome, on
         <RoomSoundButton open={sounds} setOpen={setSounds}/>
       </div>
       <h1>{title}</h1>
+      {desktop && layout && <><small>{roomTheme(layout.look)}</small><span className="mr-example">구경 중</span></>}
     </header>
-    {ready && canWrite && <div className="mr-doors mr-guest-doors"><GuestButton open={() => book.show('list')}/></div>}
-    {book.page && seen && <Guestbook book={book} user={userId} roomId={roomId} visiting={seen.room.name} onAccountChanged={onAccountChanged}/>}
+    {desktop && ready && seen && <>
+      <RoomOwner name={seen.room.name} look={seen.layout.look}/>
+      <RoomDesk guest name={seen.room.name} look={seen.layout.look} onChat={onChat}
+        intro={canWrite ? '방명록에 인사를 남겨 보세요.' : '방 안을 눌러 구경해 보세요.'}>
+        {canWrite && <GuestButton open={() => book.show('list')}/>}
+        <button type="button" className="mr-button" onClick={onList}>다른 방 구경하기</button>
+        <button type="button" className="mr-button lilac" aria-label="내 방으로 돌아가기" onClick={onHome}>내 방으로</button>
+      </RoomDesk>
+    </>}
+    {!desktop && ready && canWrite && <div className="mr-doors mr-guest-doors"><GuestButton open={() => book.show('list')}/></div>}
+    {book.page && seen && <Guestbook book={book} user={userId} roomId={roomId} visiting={seen.room.name} displayName={desktop ? displayName : undefined} onAccountChanged={onAccountChanged}/>}
     {ready && card && <RoomName>{title}</RoomName>}
     {ready && <div className="mr-bottom">
       <div className="mr-tools">
@@ -149,7 +162,7 @@ export default function VisitRoom({ userId, roomId, canWrite, onList, onHome, on
           {anyDoll && <button type="button" onClick={() => setOpen('dolls')}>진열한 인형 보기</button>}
           {picture && <button type="button" onClick={() => setOpen('picture')}>{picture.photo ? '걸어 둔 사진 보기' : '걸어 둔 그림 보기'}</button>}
         </div> : <p>방 안을 눌러 구경해 보세요. <span className="mr-tall">두 손가락으로 크게 볼 수 있어요.</span></p>}
-        <button type="button" className="mr-button" onClick={onHome}>내 방으로 돌아가기</button>
+        {!desktop && <button type="button" className="mr-button" onClick={onHome}>내 방으로 돌아가기</button>}
       </div>
     </div>}
     <div className="mr-notice" role="status">

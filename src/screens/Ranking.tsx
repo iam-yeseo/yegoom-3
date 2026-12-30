@@ -1,11 +1,11 @@
 import { useServerOffset } from "../clock";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { plainName, Avatar, Chevron, PersonName, CharacterSprite, Segmented, TabHeader, preloadSprites, useCharacter, useDisplayNameLookup } from "../components/UI";
 import { HistoryRow } from "../components/HistoryRow";
 import { api } from "../api";
 import { formatRecent } from "../format";
 import { previewRanking } from "../ranking-preview";
-import { kstDateOf, RANKING_RULES, type RankingPeriod } from "../../shared/ranking-periods";
+import { kstDateOf, rankingRange, RANKING_RULES, type RankingPeriod } from "../../shared/ranking-periods";
 import { RANKING_REWARDS, multiplierLabel, rankingReward, type RewardPeriod } from "../../shared/ranking-rewards";
 import type { RankingHistoryEntry, RankingResponse } from "../../shared/types";
 import { kstParts } from "../sample";
@@ -13,6 +13,7 @@ import { anim, confetti, countStep, dropIn, reduced, tween } from "../motion";
 import { placeOf, standingLine, standings, type RankedPlayer, type RankingPlayer } from "../ranking";
 import { ExpandButton, useListMotion } from "./GameTiles";
 import "../tabs.css";
+import "./desktop-tabs.css";
 
 function weekOfMonth(date = new Date()) {
   const t = kstParts(date);
@@ -186,11 +187,13 @@ function ScoreHistory({ entries, nextBefore, loading, now, onMore }: {
   </section>;
 }
 
-function PlaceRow({ row }: { row: RankedPlayer<RankingPlayer> }) {
-  return <div className="place-row">
+function PlaceRow({ row, top, mine }: { row: RankedPlayer<RankingPlayer>; top?: number; mine?: boolean }) {
+  const share = top && top > 0 ? Math.max(0, row.weeklyScore) / top : 0;
+  return <div className="place-row" aria-current={mine || undefined}>
     <b style={{ color: placeOf(row.rank).ink }}>{row.rank}</b>
-    <Avatar username={row.username} size={40} radius="50%" nameFormat="plain" />
-    <strong><PersonName username={row.username} fallback={row.displayName} honorific={false} /></strong>
+    <Avatar username={row.username} size={top === undefined ? 40 : 48} radius="50%" nameFormat="plain" />
+    <strong><PersonName username={row.username} fallback={row.displayName} honorific={false} />{mine && <span className="pc-rank-label">나</span>}</strong>
+    {top !== undefined && <span className="tab-bar-track" aria-hidden="true"><i style={{ width: `${share * 100}%`, background: placeOf(row.rank).bar }} /></span>}
     <span>{row.weeklyScore.toLocaleString("ko-KR")}점</span>
   </div>;
 }
@@ -227,7 +230,11 @@ export function Ranking({
   lastWeek,
   serverTime,
   demo = false,
+  pcSide,
+  go,
 }: {
+  pcSide?: ReactNode;
+  go?: (path: string) => void;
   me: string;
   viewerId: string;
   gold: number;
@@ -274,36 +281,55 @@ export function Ranking({
   const standing = standingLine(table, viewerId, periodWords[period]);
   const subtitle = period === "day" ? `${t.month}월 ${t.day}일`
     : period === "week" ? weekOfMonth(new Date(now)) : `${t.month}월`;
-  return (
-    <div className="ranking" ref={root}>
-      <TabHeader title="랭킹" gold={gold} />
-      <div className="tab-body">
-        <Segmented label="랭킹 기간" options={periodOptions} value={period} onChange={setPeriod} />
-        <p className="ranking-week">{subtitle} · 종료까지 {periodLeft(period, now)}</p>
-        <div className="podium">
-          {podium.map(player => {
-            const rank = Math.min(player.rank, 3), { block, ink } = placeOf(player.rank);
-            return <div key={player.username} className="podium-place" data-rank={rank}>
-              <PodiumCharacter username={player.username} rank={rank} />
-              <div className="podium-block" style={{ background: block }}>
-                <span className="podium-rank" style={{ color: ink }}>{player.rank}위</span>
-                <span className="podium-name"><PersonName username={player.username} fallback={player.displayName} honorific={false} /></span>
-                <strong><CountFrom value={player.weeklyScore} delay={(3 - rank) * 160 + 500} /></strong>
-              </div>
-            </div>;
-          })}
-          {!table.length && <p className="history-empty podium-empty">{loaded || ranking.error ? "아직 참여한 플레이어가 없어요" : "순위를 불러오는 중…"}</p>}
+  const winners = <div className="podium">
+    {podium.map(player => {
+      const rank = Math.min(player.rank, 3), { block, ink } = placeOf(player.rank);
+      const name = <span className="podium-name"><PersonName username={player.username} fallback={player.displayName} honorific={false} /></span>;
+      return <div key={player.username} className="podium-place" data-rank={rank}>
+        <PodiumCharacter username={player.username} rank={rank} />
+        {pcSide && name}
+        <div className="podium-block" style={{ background: block }}>
+          <span className="podium-rank" style={{ color: ink }}>{player.rank}위</span>
+          {!pcSide && name}
+          <strong><CountFrom value={player.weeklyScore} delay={(3 - rank) * 160 + 500} /></strong>
         </div>
-        {/* The podium holds three; anyone after them stands right below it. */}
-        {table.length > 3 && <section className="card ranking-table" aria-label="나머지 순위">
-          {table.slice(3).map(row => <PlaceRow key={row.username} row={row} />)}
-        </section>}
+      </div>;
+    })}
+    {!table.length && <p className="history-empty podium-empty">{loaded || ranking.error ? "아직 참여한 플레이어가 없어요" : "순위를 불러오는 중…"}</p>}
+  </div>;
+  const periods = <Segmented label="랭킹 기간" options={periodOptions} value={period} onChange={setPeriod} />;
+  const { start, end } = rankingRange(period, day);
+  const shortDate = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일`;
+  const remaining = <p className="ranking-week">{subtitle} · 종료까지 {periodLeft(period, now)}</p>;
+  return (
+    <div className={pcSide ? "ranking pc-main-grid" : "ranking"} ref={root}>
+      {!pcSide && <TabHeader title="랭킹" gold={gold} />}
+      <div className="tab-body">
+        {pcSide ? <section className="card pc-standings">
+          <div className="pc-period">
+            <h1>{periodWords[period].now} 랭킹</h1>
+            {periods}
+            <span className="pc-rank-label">{shortDate(start)}{start !== end && " ~ " + shortDate(end)}</span>
+          </div>
+          {winners}
+          {!!table.length && <div className="ranking-table">
+            {table.map(row => <PlaceRow key={row.username} row={row} mine={row.id === viewerId} top={table[0].weeklyScore} />)}
+          </div>}
+        </section> : <>
+          {periods}
+          {remaining}
+          {winners}
+          {table.length > 3 && <section className="card ranking-table" aria-label="나머지 순위">
+            {table.slice(3).map(row => <PlaceRow key={row.username} row={row} />)}
+          </section>}
+        </>}
+        {pcSide && remaining}
         {ranking.error && <p className="form-message error" role="alert">{ranking.error}</p>}
         {/* Held in place while another period loads, so nothing below it jumps. */}
-        {!table.length && !loaded && !ranking.error && <section className="card tab-card standing-card" aria-hidden="true">
+        {!pcSide && !table.length && !loaded && !ranking.error && <section className="card tab-card standing-card" aria-hidden="true">
           <div className="tab-card-head"><strong>&nbsp;</strong></div><span className="tab-bar-track" />
         </section>}
-        {standing && <section className="card tab-card standing-card" aria-label="내 순위">
+        {!pcSide && standing && <section className="card tab-card standing-card" aria-label="내 순위">
           <div className="tab-card-head"><strong>{standing.text}</strong>{standing.place && <span className={`tab-chip ${placeOf(standing.rank).tone}`}>{standing.place}</span>}</div>
           <span className="tab-bar-track"><i style={{ width: `${standing.share * 100}%`, background: placeOf(standing.rank).bar }} /></span>
         </section>}
@@ -324,6 +350,15 @@ export function Ranking({
         </section>}
         <RankingRewards period={period} mine={myStanding} />
       </div>
+      {pcSide && <aside className="pc-rail">
+        <section className="card pc-my-standing" aria-label="내 순위">
+          <span className="pc-rank-label">{standing?.place?.replace(periodWords[period].place, periodWords[period].now) ?? periodWords[period].now}</span>
+          <strong>{viewer ? viewer.weeklyScore.toLocaleString("ko-KR") + "점" : "–"}</strong>
+          <p>{standing?.text ?? (loaded || ranking.error ? "현재 순위가 없어요." : "순위를 불러오는 중…")}</p>
+          <button className="primary-button" onClick={() => go?.("/games")}>게임하러 가기</button>
+        </section>
+        {pcSide}
+      </aside>}
     </div>
   );
 }

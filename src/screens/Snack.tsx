@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { resolveSnack, type SnackResponse } from "../../shared/snack";
 import type { User } from "../../shared/types";
+import { useDesktop } from "../desktop/viewport";
 import { BottomBar } from "../components/BottomBar";
 import { InfoRow } from "../components/Page";
 import { SettingRow } from "../components/SettingSheet";
@@ -10,9 +11,10 @@ import { Order } from "../snack/Order";
 import { History, Market, monthDay, Results } from "../snack/Results";
 import type { SnackSound } from "../snack/sound";
 import "../snack/snack.css";
+import "../snack/desktop.css";
 
 interface SnackProps {
-  user: User; onBack: () => void; data: SnackResponse; busy: boolean; error: string;
+  user: User; onBack: () => void; onHome: () => void; data: SnackResponse; busy: boolean; error: string;
   sound: SnackSound; left: ReactNode;
   onOrder: (cards: number[], request: number) => Promise<boolean>;
   onRetry: () => void; onPreviewAdvance?: () => void; onPreviewReset?: () => void;
@@ -39,7 +41,7 @@ export function Snack(props: SnackProps) {
   return <SnackDay key={`${props.user.id}:${roundDate}:${status}`} {...props} />;
 }
 
-function SnackDay({ data, user, busy, error, sound, left, onOrder, onRetry, onBack, onPreviewAdvance, onPreviewReset }: SnackProps) {
+function SnackDay({ data, user, busy, error, sound, left, onOrder, onRetry, onBack, onHome, onPreviewAdvance, onPreviewReset }: SnackProps) {
   const { summary, menus, mine, history } = data;
   const [draft, setDraft] = useState<number[] | null>(null);
   const [request, setRequest] = useState(0);
@@ -58,6 +60,8 @@ function SnackDay({ data, user, busy, error, sound, left, onOrder, onRetry, onBa
   const weekend = summary.status === "weekend";
   const ordering = summary.status === "open" && !past;
   const admin = user.role === "admin";
+  const desktop = useDesktop();
+  const sidePanel = desktop && ordering && menus.length > 0 && !admin;
   const received = !!mine && !draft;
   const cards = draft ?? mine?.cards ?? menus.map(() => 0);
   const filled = cards.filter(Boolean).length;
@@ -123,14 +127,11 @@ function SnackDay({ data, user, busy, error, sound, left, onOrder, onRetry, onBa
     </section>;
     action = previous;
   } else if (ordering) {
-    view = <Order step={step} cards={cards} request={received ? mine.request : request}
-      count={summary.players} menus={menus} demo={demo} onRequest={setRequest} busy={busy} sound={sound} saved={saved}
-      onCards={admin || busy ? undefined : setDraft} orderNo={mine?.orderNo} />;
     if (admin) {
       note = "운영자는 구경만 할 수 있어요.";
       action = previous;
     } else if (received) {
-      action = <button type="button" className="primary-button" disabled={busy}
+      action = <button type="button" className={sidePanel ? "secondary-button" : "primary-button"} disabled={busy}
         onClick={() => { setDraft(mine.cards); setRequest(mine.request); }}>주문 수정</button>;
       if (onPreviewAdvance) more = <button type="button" className="bottom-bar-more" onClick={onPreviewAdvance}>밤 9시로 건너뛰기</button>;
     } else if (review) {
@@ -143,6 +144,14 @@ function SnackDay({ data, user, busy, error, sound, left, onOrder, onRetry, onBa
       action = <button type="button" className="primary-button" disabled={filled !== 5 || busy} onClick={() => setReview(true)}>주문서 확인하기</button>;
       if (mine) more = <button type="button" className="bottom-bar-more" onClick={undo}>수정 취소</button>;
     }
+    const controls = sidePanel && <>
+      {received && <button type="button" className="primary-button" onClick={onHome}>홈으로 돌아가기</button>}
+      {action}
+      {review && <button type="button" className="secondary-button" disabled={busy} onClick={editCards}>카드 다시 고르기</button>}
+    </>;
+    view = <Order step={step} cards={cards} request={received ? mine.request : request}
+      count={summary.players} menus={menus} demo={demo} onRequest={setRequest} busy={busy} sound={sound} saved={saved}
+      onCards={admin || busy ? undefined : setDraft} orderNo={mine?.orderNo} controls={controls} />;
   } else if (round) {
     if (market) {
       view = <Market round={round} />;
@@ -179,20 +188,26 @@ function SnackDay({ data, user, busy, error, sound, left, onOrder, onRetry, onBa
     if (onPreviewAdvance) more = <button type="button" className="bottom-bar-more" onClick={onPreviewAdvance}>{weekend ? "월요일 영업 미리보기" : "다음 날 메뉴 보기"}</button>;
   }
 
-  return <section className="page" data-tone="lavender">
-    <Toolbar title="예기요" onBack={back} left={left} gold={user.gold} />
+  const tools = !market && !past && <>
+    <InfoRow label="게임 방법과 주가"><Rules /></InfoRow>
+    <SettingRow label="지난 주문서" onClick={openHistory} />
+  </>;
+  return <section className="page snack-page" data-tone="lavender">
+    <Toolbar title="예기요" onBack={back} left={left} gold={user.gold}
+      right={desktop ? <div className="snack-tools">
+        {sidePanel && <>오늘의 야식 주문 <span className="tab-chip lavender">평일 밤 9시 마감</span></>}
+        <div className="snack-links">{tools}</div>
+      </div> : undefined} />
     <div className="page-body" ref={body}>
       {error && <div className="card tab-card snack-error" role="alert">{error}
         <button type="button" className="small-button" disabled={busy} onClick={onRetry}>다시 확인</button>
       </div>}
       {view}
-      {!market && !past && <section className="card setting-list">
-        <InfoRow label="게임 방법과 주가"><Rules /></InfoRow>
-        <SettingRow label="지난 주문서" onClick={openHistory} />
-      </section>}
+      {!desktop && tools && <section className="card setting-list">{tools}</section>}
+      {sidePanel && more}
       {demo && <p className="page-note">미리보기 · {monthDay(summary.roundDate)}<br />실제 점수와 주가는 바뀌지 않아요.</p>}
     </div>
-    <BottomBar label="예기요 진행" note={note} split more={more} keep=".snack-table .opened">{action}</BottomBar>
+    {!sidePanel && <BottomBar label="예기요 진행" note={note} split more={more} keep=".snack-table .opened">{action}</BottomBar>}
     {historyOpen && <History rounds={recent} close={() => setHistoryOpen(false)}
       onPick={date => { reveal(revealed, 0); setPast(date); setHistoryOpen(false); }} />}
   </section>;

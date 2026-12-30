@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ACHIEVEMENTS_PATH } from "../../shared/achievements";
 import type { LedgerEntry } from "../../shared/types";
 import { NICKNAME_MAX, normalizeNickname } from "../../shared/profile";
 import { useAttendance } from "../attendance";
 import {
   CharacterSprite,
+  Chevron,
+  Gold,
+  tabs,
   Avatar,
   Segmented,
   TabHeader,
@@ -24,6 +27,8 @@ import { achievementSummary, knownAchieved, rememberAchieved, type AchievementCl
 import { anim, pop, reduced, toast, useOnChange } from "../motion";
 import { formatRecent } from "../format";
 import { useShop } from "../shop";
+import { standings, type RankingPlayer } from "../ranking";
+import { PcIcon } from "../desktop/Header";
 import { PhotoPicker } from "../components/PhotoPicker";
 import { PasswordSheet } from "../components/PasswordSheet";
 import { HistoryRow, reasonIcon } from "../components/HistoryRow";
@@ -33,6 +38,9 @@ import { PushSettings } from "../PushSettings";
 import { FONT_SIZES, readFontSize, saveFontSize, type FontSize } from "../font-size";
 import "../password.css";
 import "../tabs.css";
+import "./desktop-tabs.css";
+
+const MyRoomPreview = lazy(() => import("../myroom/RoomPreview").then(module => ({ default: module.MyRoomPreview })));
 
 const RECORDS_SHOWN = 5;
 type Sheet = "profile" | "font" | "password" | "logout";
@@ -58,7 +66,34 @@ function useAchievementCount(userId: string, client: AchievementClient) {
   return count;
 }
 
+function Activity({ userId, demo, players, go }: {
+  userId: string; demo: boolean; players: RankingPlayer[]; go: (path: string) => void;
+}) {
+  const me = standings(players).find(row => row.id === userId);
+  const links = [
+    { label: "내 방", path: "/myroom", detail: "꾸미고 둘러보기", art:
+      <Suspense fallback={null}><MyRoomPreview userId={userId} demo={demo} /></Suspense> },
+    { label: "이번 주 랭킹", path: "/ranking", detail: me ? `${me.rank}위 · ${me.weeklyScore.toLocaleString("ko-KR")}점` : "순위 확인", art:
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d={tabs.find(tab => tab.path === "/ranking")?.d} />
+      </svg> },
+    { label: "알림", path: "/notifications", detail: "새 소식 확인", art: <PcIcon name="bell" /> },
+    { label: "수다방", path: "/chat", detail: "친구들과 대화하기", art: <PcIcon name="chat" /> },
+  ];
+  return <section className="card pc-activity">
+    <h2>내 활동</h2>
+    {links.map(link => <button type="button" key={link.path} onClick={() => go(link.path)}>
+      <span className="pc-activity-icon" aria-hidden="true">{link.art}</span>
+      <strong>{link.label}</strong>
+      <span>{link.detail}</span>
+      <Chevron direction="right" size={22} />
+    </button>)}
+  </section>;
+}
+
 export function Profile({
+  pcSide,
+  players,
   username,
   pushUserId,
   displayName,
@@ -79,6 +114,8 @@ export function Profile({
   onPhotoDelete,
   onPasswordChange,
 }: {
+  pcSide?: ReactNode;
+  players?: RankingPlayer[];
   username: string;
   pushUserId?: string;
   displayName: string;
@@ -202,19 +239,25 @@ export function Profile({
     catch (e) { setError(e instanceof Error ? e.message : "로그아웃하지 못했어요."); }
     finally { setBusy(false); }
   };
+  const stats = <div className="card stats">
+    <button type="button" onClick={() => go("/ranking")}><span>이번 주</span><strong>{weeklyScore.toLocaleString("ko-KR")}점</strong></button>
+    <button type="button" onClick={() => go("/attendance")}><span>출석</span><strong>{monthCount}일</strong></button>
+    <button type="button" onClick={() => go(ACHIEVEMENTS_PATH)}><span>도전과제</span><strong>{earned === null ? "–" : `${earned}개`}</strong></button>
+  </div>;
   return (
-    <div className="profile" style={{ "--tint": art[mine].tint } as CSSProperties}>
-      <TabHeader title="내 정보" gold={gold} />
+    <div className={pcSide ? "profile pc-main-grid" : "profile"} style={{ "--tint": art[mine].tint } as CSSProperties}>
+      {!pcSide && <TabHeader title="내 정보" gold={gold} />}
       <div className="tab-body">
         <div className="profile-summary" ref={stage}>
           <span className="profile-character"><CharacterSprite username={username} state="idle" /></span>
-          <h1><PersonName username={username} fallback={displayName} /></h1>
-          <div className="card stats">
-            <button type="button" onClick={() => go("/ranking")}><span>이번 주</span><strong>{weeklyScore.toLocaleString("ko-KR")}점</strong></button>
-            <button type="button" onClick={() => go("/attendance")}><span>출석</span><strong>{monthCount}일</strong></button>
-            <button type="button" onClick={() => go(ACHIEVEMENTS_PATH)}><span>도전과제</span><strong>{earned === null ? "–" : `${earned}개`}</strong></button>
-          </div>
+          {pcSide && <span className="pc-rank-label">내 정보</span>}
+          <h1><PersonName username={username} fallback={displayName} honorific={!pcSide} /></h1>
+          {pcSide ? <Gold value={gold} /> : stats}
         </div>
+        {pcSide && <>
+          <Activity userId={userId} demo={!pushUserId} players={players ?? []} go={go} />
+          {stats}
+        </>}
         <section className="card tab-card character-picker" aria-label="내 캐릭터" aria-busy={characterBusy}>
           <div className="tab-card-head"><h2>내 캐릭터</h2></div>
           <div className="character-grid" ref={grid}>
@@ -266,6 +309,7 @@ export function Profile({
           </button>
         )}
       </div>
+      {pcSide && <aside className="pc-rail">{pcSide}</aside>}
       {sheet === "profile" && <SettingSheet title="프로필 사진과 닉네임" busy={profileBusy} onClose={closeSheet}>
         <div className="profile-editor">
           <div className="profile-photo-controls">

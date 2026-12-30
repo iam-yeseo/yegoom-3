@@ -1,0 +1,195 @@
+.chat-wrap { display: contents; }
+/* The same media query is used by useDesktop, including when resizing a game. */
+@media (min-width: 1024px) and (min-height: 640px) {
+  :root {
+    --pc-head: 84px;
+    --pc-page: min(1248px, calc(100% - clamp(64px, 9.375vw, 120px)));
+    --pc-gap: 20px;
+    --pc-h: clamp(270px, 20vw, 288px);
+  }
+  html:has(.pc-shell) {
+    --column-gap: 0px;
+    scroll-padding-top: calc(var(--pc-head) + 16px);
+    scrollbar-gutter: auto;
+    background: var(--cream);
+  }
+  .app-shell.pc-shell {
+    width: 100%; max-width: none; min-height: 100dvh; margin: 0; padding: 0;
+    border-radius: 0; box-shadow: none; overflow: clip;
+  }
+  .pc-shell > .screen { min-width: 0; width: 100%; padding: 0; min-height: calc(100dvh - var(--pc-head)); display: flow-root; }
+  body:has(.pc-shell) .announcement-region { top: calc(var(--pc-head) + 8px); }
+  .pc-shell .screen :focus-visible { scroll-margin-block: 10px; }
+  .pc-brand .avatar img, .pc-user .avatar img:not(.avatar-photo) { transform: scale(.8); }
+  .pc-header {
+    position: sticky; top: 0; z-index: 110; height: var(--pc-head); flex: none;
+    background: white; color: var(--text);
+  }
+  .pc-header > div, .pc-header nav, .pc-header button, .pc-actions, .pc-more, .pc-line {
+    display: flex; align-items: center;
+  }
+  .pc-header > div { height: 100%; margin-inline: auto; justify-content: space-between; width: var(--pc-page); }
+  .pc-header button, .pc-more { background: transparent; padding: 0; justify-content: center; font-weight: 800; }
+  .pc-header .pc-brand { gap: 10px; font-size: 26px; letter-spacing: -.5px; }
+  .pc-header nav { gap: 4px; padding-left: clamp(0px, 5vw, 72px); }
+  .pc-header nav button { gap: 8px; min-width: clamp(78px, 7.3vw, 104px); padding: 0 12px; height: 48px; border-radius: 16px; font-size: 16px; color: var(--muted); }
+  .pc-actions { gap: 12px; }
+  .pc-header .gold { background: transparent; color: var(--text); font-size: 15px; gap: 7px; padding: 0 12px 0 0; }
+  .pc-header .pc-round { position: relative; width: 44px; height: 44px; color: var(--muted); background: #f3eee8; border-radius: 50%; }
+  .pc-header .pc-user { border-radius: 50%; }
+  .pc-header .pc-round i { position: absolute; right: 1px; top: 1px; background: var(--coral); width: 11px; height: 11px; border: 2px solid white; border-radius: 50%; }
+  .pc-header nav button, .pc-header .pc-round, .pc-more { transition: background-color .14s, color .14s; }
+  .pc-header :is(nav button, .pc-round):is([aria-current], [aria-pressed=true], :focus-visible),
+  .pc-header :is(nav button, .pc-round):hover { background: #ffe6df; color: #b84027; }
+  .pc-bell { position: relative; }
+  .pc-alerts {
+    position: absolute; top: 58px; right: 0; width: 412px;
+    padding: 20px; border-radius: 24px; background: white; box-shadow: 0 12px 32px #785a3c26;
+    max-height: calc(100dvh - 98px); overflow: auto; overscroll-behavior: contain;
+  }
+  .pc-line { gap: 12px; margin-bottom: 12px; }
+  .pc-line h2, .pc-shell .home-section-title h2, .pc-shell .pc-main-grid h1 { font-size: 20px; line-height: 1.35; }
+  .pc-line button { margin-left: auto; width: 36px; height: 36px; background: #f3eee8; border-radius: 50%; }
+  .pc-shell .pc-alerts .notification-row { justify-content: flex-start; padding: 10px 0; border: 0; min-height: 72px; text-align: left; border-radius: 12px; }
+  .pc-alerts .notification-icon { width: 48px; height: 48px; border-radius: 16px; }
+  .pc-alerts .notification-text small { font-weight: 500; }
+  .pc-alerts .notification-text strong { font-size: 16px; }
+  .pc-alerts p { color: var(--muted); text-align: center; padding: 24px 0; }
+  .pc-header .pc-alerts-all, .pc-header .pc-unread { width: 100%; font-size: 15px; gap: 6px; height: 44px; border-radius: 16px; background: #ffe6df; color: #b84027; }
+  .pc-header .pc-alerts-all { margin-top: 12px; }
+  .pc-header .pc-unread { background: #eee8fc; color: #694db0; }
+  .pc-header .pc-alerts button.notification-row:hover, .pc-quick:hover { background: var(--cream); }
+  .pc-main-grid {
+    width: var(--pc-page); margin: 24px auto; display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 30.45%, 380px);
+    gap: 24px; align-items: start;
+  }
+  .pc-main-grid > * { min-width: 0; }
+  .pc-rail, .pc-stack { display: flex; flex-direction: column; gap: var(--pc-gap); min-width: 0; }
+  .pc-main-grid .home-section {
+    display: flex; flex-direction: column; width: 100%; padding: 18px 26px;
+    border-radius: 24px; box-shadow: var(--card-shadow); background: #fff;
+  }
+  .pc-rail > .home-section { padding: 20px 24px; }
+  .pc-main-grid .home-section-title { display: flex; align-items: center; gap: 14px; min-height: 28px; padding: 0; margin: 0; }
+  .pc-main-grid .home-section-title .home-note, .pc-chip {
+    display: inline-flex; align-items: center; border-radius: 24px; color: #b84027; background: #ffe6df;
+    font-size: 12px; padding: 5px 12px; font-weight: 800; line-height: 1.35; margin-left: 0;
+  }
+  .pc-main-grid .pc-rail .home-note, .pc-games .home-section-title .home-note { margin-left: auto; }
+  .pc-main-grid .pc-more { margin-left: auto; color: var(--muted); font-size: 14px; gap: 4px; min-height: 32px; }
+  .pc-more:hover { color: #b84027; }
+  .pc-rail > .home-section:has(.todo-card) { min-height: var(--pc-h); }
+  .pc-rail .todo-card { flex: 1; padding: 0; display: flex; flex-direction: column; justify-content: space-evenly; }
+  .pc-rail .todo-list { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; margin-top: 8px; }
+  .pc-rail .todo-card .todo-row { min-height: 60px; padding: 6px 0; }
+  .pc-rail .todo-card .todo-text strong { font-size: 16px; }
+  .pc-rail .todo-card .todo-action { min-width: 76px; border-radius: 16px; font-size: 14px; padding-inline: 12px; }
+  .pc-rail .todo-list li { border: 0; }
+  .pc-rail .todo-card .home-expand { margin: 0; min-height: 32px; }
+  .pc-rail > .home-section:has(.ranking-preview) { min-height: clamp(256px, 19vw, 272px); }
+  .pc-rail .ranking-preview { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; margin: 10px 0 0; width: 100%; padding: 0; }
+  .pc-rail .ranking-preview-row { width: 100%; min-height: 46px; padding: 2px 0; }
+  .pc-rail .ranking-preview-main .bar { display: none; }
+  .pc-rail .ranking-preview-main > span:first-child { font-size: 16px; }
+  .pc-rail .ranking-preview-main b::after { content: "점"; }
+  .pc-rail .ranking-preview-main:has(em) :is(b,strong,em) { color: #694db0; }
+  .pc-messages { margin-top: 12px; display: grid; gap: 10px; min-height: 84px; width: 100%; text-align: left; background: none; color: var(--muted); font-size: 14px; padding: 0; }
+  .pc-messages > span { display: flex; align-items: center; min-width: 0; gap: 10px; }
+  .pc-messages > span > span:last-child, .pc-messages strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pc-messages strong { color: var(--text); max-width: 35%; flex-shrink: 0; }
+  .pc-messages:hover { color: #694db0; }
+}
+@media (min-width: 1024px) and (min-height: 640px) {
+  .pc-hero {
+    position: relative; display: flex; align-items: center; min-height: var(--pc-h);
+    background: linear-gradient(110deg,#e3f1fc,#eee8fc); border-radius: 28px; padding: 24px 36px; overflow: hidden;
+  }
+  .pc-hero > div:first-child { position: relative; z-index: 1; min-width: 0; max-width: 60%; }
+  .pc-shell .pc-hero h1 { font-size: 23px; overflow-wrap: anywhere; }
+  .pc-score { display: flex; gap: 16px; align-items: center; margin: 14px 0; }
+  .pc-score strong { font-size: clamp(36px, 3.4vw, 48px); letter-spacing: -1px; line-height: 1.18; }
+  .pc-score button { font-size: 14px; font-weight: 800; padding: 8px 13px; color: #694db0; background: white; border-radius: 20px; }
+  .pc-meter { width: min(100%, 288px); height: 9px; border-radius: 8px; background: white; }
+  .pc-meter i { display: block; height: 100%; background: #b9a3f0; border-radius: inherit; transition: width .35s; }
+  .pc-hero p { font-size: 14px; color: var(--muted); margin: 10px 0 16px; }
+  .pc-doors { display: flex; gap: 12px; }
+  .pc-main-grid .pc-doors button { border-radius: 20px; font-size: 17px; font-weight: 800; min-height: 52px; width: auto; padding: 0 30px; }
+  .pc-doors .primary-button, .pc-snack-card .primary-button, .pc-friend .primary-button { box-shadow: 0 9px 18px #f47c6640; }
+  .pc-main-grid .pc-doors button + button { display: flex; align-items: center; gap: 5px; padding-inline: 20px; background: white; color: #694db0; }
+  .pc-home-room { position: absolute; height: 100%; aspect-ratio: 1; right: 9%; top: 0; pointer-events: none; }
+  .pc-main-grid .home-grid.five { gap: 12px 4px; margin: 10px 0 0; }
+  .pc-main-grid .home-tile.plain { padding: 0; gap: 0; }
+  .pc-main-grid .home-grid .home-tile .home-icon { height: 62px; width: 62px; border-radius: 20px; margin: 0 0 8px; transition: translate .18s; }
+  .pc-main-grid .home-grid .home-tile:hover .home-icon { translate: 0 -3px; }
+  .pc-main-grid .home-tile.plain strong { font-weight: 800; font-size: 14px; line-height: 20px; }
+  .pc-main-grid .home-tile .home-icon img:not(.full-bleed) { width: 80%; height: 80%; object-fit: contain; }
+  .pc-main-grid .home-tile.todo .home-icon { outline: 2px solid var(--coral); outline-offset: 2px; box-shadow: none; }
+  .pc-games .pc-stack .home-section-title:has(.pc-more) .home-note { margin-left: 0; }
+  .pc-games .pc-stack .home-section { padding: 24px 32px; }
+  .pc-games .home-grid.five { gap: 32px 8px; margin-top: 30px; }
+  .pc-games .home-grid .home-tile .home-icon { height: 82px; width: 82px; border-radius: 26px; margin-bottom: 12px; }
+  .pc-games .home-tile.plain strong { font-size: 16px; line-height: 22px; }
+  .pc-games .pc-stack > div .home-note { background: #e3f6ee; color: #256f55; }
+  .pc-snack-card, .pc-talk { border-radius: 24px; padding: 24px; }
+  .pc-snack-card { background: linear-gradient(110deg,#eee8fc,#ffe6df); text-align: center; }
+  .pc-snack-card img { width: 192px; height: 192px; object-fit: contain; display: block; margin: 12px auto; }
+  .pc-snack-card h2 { font-size: 22px; }
+  .pc-talk, .pc-quick { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; }
+  .pc-talk { background: #e3f6ee; color: #256f55; min-height: 140px; font-size: 14px; }
+  .pc-talk img { width: 68px; height: 68px; }
+  .pc-quick { padding: 12px 0; margin-top: 12px; border-radius: 12px; background: transparent; }
+  :is(.pc-talk,.pc-quick) > span:not(.home-icon) { flex: 1; min-width: 0; }
+  :is(.pc-talk,.pc-quick) strong { display: block; font-size: 17px; margin: 0 0 6px; color: var(--text); }
+  .pc-quick small { color: var(--muted); font-size: 14px; }
+  .pc-news > div { padding: 28px 32px; border-radius: 24px; background: white; box-shadow: var(--card-shadow); }
+  .pc-news .notifications.page { padding: 0; min-height: 0; background: transparent; }
+  .pc-news .game-toolbar-slot, .pc-chat .game-toolbar-slot { display: none; }
+  .pc-news .page-body { padding: 0; max-width: none; }
+  .pc-news .notification-list { padding: 0; box-shadow: none; }
+  .pc-news .notification-row { background: var(--cream); padding: 22px 24px; border-radius: 20px; gap: 18px; min-height: 100px; }
+  .pc-news .notification-row + .notification-row { margin-top: 16px; border: 0; }
+  .pc-news .notification-icon { width: 60px; height: 60px; border-radius: 20px; }
+  .pc-news .notification-text strong { font-size: 18px; }
+  .pc-news .notification-text small { font-size: 15px; }
+  .pc-chat .chat { background: white; padding: 24px 32px; border-radius: 24px; box-shadow: var(--card-shadow); height: calc(100dvh - var(--pc-head) - 48px); position: sticky; top: calc(var(--pc-head) + 24px); }
+  .pc-chat .chat-list { background: #f6f1eb; border-radius: 24px; margin: 24px 0; }
+  .pc-chat .chat-input { padding: 0; background: none; }
+  .pc-chat .chat-write { padding: 10px 12px; background: #f3eee8; border-radius: 20px; align-items: center; }
+  .pc-chat-tip { flex: none; font-size: 12px; color: var(--muted); margin: 0 12px; }
+  .pc-chat .chat-write textarea { background: none; }
+  .pc-chat .chat-day span { background: white; color: var(--muted); }
+  .pc-chat .chat-bubble.mine { background: #eee8fc; }
+  .pc-chat .mine > .chat-tail { color: #eee8fc; }
+  .pc-chat .chat-send.ready { background: #ffe6df; }
+  .pc-friend > div { aspect-ratio: 1.22; background: #e3f6ee; border-radius: 20px; margin: 20px 0; overflow: hidden; padding-inline: 9%; }
+  .pc-shell:has(.pc-chat) { display: block; height: auto; }
+  .pc-main-grid .primary-button { width: 100%; font-size: 17px; }
+  .pc-shell .games-tab { max-width: 850px; margin: 24px auto; }
+  .pc-shell .games-tab .tab-header { display: none; }
+}
+@media (min-width: 1024px) and (max-width: 1300px) and (min-height: 640px) {
+  :root { --pc-gap: 18px; }
+  .pc-hero { padding-inline: 28px; }
+  .pc-home-room { right: 5%; }
+  .pc-main-grid .home-grid.five { gap: 8px; margin-top: 8px; }
+  .pc-home .home-grid .home-tile .home-icon { width: 56px; height: 56px; margin-bottom: 6px; }
+  .pc-rail > .home-section { padding: 16px 20px; }
+  .pc-rail .todo-card .todo-row { min-height: 56px; padding: 4px 0; }
+  .pc-rail .todo-list { margin-top: 6px; }
+  .pc-rail .ranking-preview-row { min-height: 44px; }
+  .pc-rail .ranking-preview { margin-top: 7px; }
+  .pc-home .pc-stack > .home-section:nth-last-child(2) { min-height: 256px; }
+  .pc-home .pc-stack > .home-section:last-child { min-height: 160px; }
+  .pc-header nav { padding-left: 0; }
+  .pc-actions { gap: 8px; }
+  .pc-games .home-grid.five { gap: 28px 6px; margin-top: 26px; }
+}
+@media (min-width: 1024px) and (max-width: 1150px) and (min-height: 640px) {
+  :root { --pc-page: calc(100% - 64px); }
+  .pc-home-room { right: 1%; height: 90%; top: 5%; }
+  .pc-hero > div:first-child { max-width: 56%; }
+  .pc-main-grid .pc-doors button { padding-inline: 14px; font-size: 15px; }
+  .pc-header nav button { font-size: 14px; padding-inline: 8px; gap: 4px; }
+  .pc-games .home-grid .home-tile .home-icon { width: 68px; height: 68px; }
+}

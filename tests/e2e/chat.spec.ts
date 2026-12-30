@@ -31,14 +31,19 @@ test.describe('without a server', () => {
     await expect(page.locator('.tabbar')).toBeHidden();
     for (const [width, height] of [[390, 844], [320, 568], [1280, 800]] as const) {
       await page.setViewportSize({ width, height });
+      if (width === 1280) await expect(page.locator('.pc-chat .pc-rail')).toBeVisible();
       await expect.poll(() => atEnd(page), `${width}`).toBe(true);
       const input = (await page.locator('.chat-input').boundingBox())!, app = (await page.locator('.app-shell').boundingBox())!;
-      expect(input.y + input.height, `${width}`).toBeCloseTo(app.y + app.height, 0);
+      if (width === 1280) {
+        const card = (await page.locator('.chat').boundingBox())!;
+        expect(input.y + input.height).toBeCloseTo(card.y + card.height - 24, 0);
+        expect(card.x + card.width).toBeLessThan((await page.locator('.pc-rail').boundingBox())!.x);
+      } else expect(input.y + input.height, `${width}`).toBeCloseTo(app.y + app.height, 0);
       expect(input.y + input.height, `${width}`).toBeLessThanOrEqual(height);
       expect(await page.evaluate(() => [document.documentElement.scrollWidth <= innerWidth, scrollY]), `${width}`).toEqual([true, 0]);
     }
-    await button(page, '뒤로 가기').click();
-    await expect(page.locator('.home')).toBeVisible();
+    await button(page, '홈').click();
+    await expect(page.locator('.pc-home')).toBeVisible();
   });
 
   // The home indicator's room (34px) used to make the page longer than the screen, on iPhones only.

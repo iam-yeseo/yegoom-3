@@ -22,7 +22,7 @@ async function at(browser: Browser, [width, height]: Size, look: (page: Page) =>
 async function open(page: Page, path = '') {
   await page.goto(`/#/preview${path}`);
   await expect(page.locator('.screen')).toHaveAttribute('data-route', `/preview${path}`);
-  await expect(page.locator('.screen :is(.game-toolbar, .tab-header, .room)')).toBeVisible();
+  await expect(page.locator('.pc-header nav, .screen :is(.game-toolbar, .tab-header, .room):visible').first()).toBeVisible();
   await expect(page.locator('html[data-passage]')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
 }
@@ -33,6 +33,15 @@ test('the button bar and the tabs end with the app, also in a wide window', asyn
     const end = size[0] < 600 ? size[1] : size[1] - COLUMN_GAP;
     for (const [path, pinned, gap] of [['/games', '.tabbar', 16], ['/play/vault', '.bottom-bar', 0]] as const) {
       await open(page, path);
+      if (path === '/games' && size === WIDE) {
+        const header = page.locator('.pc-header');
+        await expect(page.locator('.tabbar')).toBeHidden();
+        expect((await box(header)).y).toBe(0);
+        await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+        expect((await box(header)).y).toBe(0);
+        expect((await box(header)).width).toBe(size[0]);
+        continue;
+      }
       const bottom = (selector: string) => page.locator(selector).evaluate(node => node.getBoundingClientRect().bottom);
       expect(await bottom(pinned), `${path} at the top`).toBeCloseTo(end - gap, 0);
       await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
@@ -71,12 +80,12 @@ async function walk(page: Page, key: 'Tab' | 'Shift+Tab') {
       if (node === document.body || walked.has(node)) return null;
       walked.add(node);
       const name = node.getAttribute('aria-label') ?? node.textContent!.trim().slice(0, 24);
-      if (node.closest('.game-toolbar, .tab-header, .bottom-bar, .tabbar')) return { name, short: 0 };
+      if (node.closest('.pc-header, .game-toolbar, .tab-header, .bottom-bar, .tabbar')) return { name, short: 0 };
       const style = getComputedStyle(node), line = style.outlineStyle === 'none' ? 0 : parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
       const edge = (selector: string, side: 'top' | 'bottom') => [...document.querySelectorAll(selector)]
         .filter(bar => bar.checkVisibility()).map(bar => bar.getBoundingClientRect()[side]);
       const { top, bottom } = node.getBoundingClientRect();
-      const room = [Math.max(0, ...edge('.game-toolbar, .tab-header', 'bottom')), Math.min(innerHeight, ...edge('.bottom-bar, .tabbar', 'top'))] as const;
+      const room = [Math.max(0, ...edge('.pc-header, .game-toolbar, .tab-header', 'bottom')), Math.min(innerHeight, ...edge('.bottom-bar, .tabbar', 'top'))] as const;
       return { name, short: Math.round(Math.max(room[0] - (top - line), bottom + line - room[1])) };
     });
     if (!stop) return { seen, covered };

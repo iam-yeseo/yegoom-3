@@ -91,7 +91,7 @@ function TodoText({ name, sub, urgent = false, alert = false }: { name: string; 
 const TODO_SHOWN = 3;
 /** What is waiting for the reader, most urgent first. 출석, the opening gift and
  * a finished lotto draw come before the games: each takes a single tap. */
-function TodoCard({ data, todos, tiles, go, onClaimed }: { data: HomeData; todos: Todo[]; tiles: Map<string, GameRow>; go: Go; onClaimed: () => Promise<void> }) {
+export function TodoCard({ data, todos, tiles, go, onClaimed, desktop }: { desktop?: boolean; data: HomeData; todos: Todo[]; tiles: Map<string, GameRow>; go: Go; onClaimed?: () => Promise<void> }) {
   const { today, claimed, cycleDay, reward, canClaim, claim } = useAttendance(data.attendanceKey);
   const gift = useLaunchGift();
   const lotto = useLottoNotice(data);
@@ -123,7 +123,7 @@ function TodoCard({ data, todos, tiles, go, onClaimed }: { data: HomeData; todos
         if (!mounted.current) return;
         setStep("got");
         toast(`+${attendanceRewardLabel(result.attendance.reward, result.attendance.today)} 받았어요`);
-        await onClaimed();
+        await onClaimed?.();
         await waitForAttendanceEffects(card.current?.closest(".home") ?? null);
       } else toast("오늘 출석은 이미 완료했어요");
     } catch (e) {
@@ -173,7 +173,7 @@ function TodoCard({ data, todos, tiles, go, onClaimed }: { data: HomeData; todos
   const shown = open ? items : items.slice(0, TODO_SHOWN);
   const extra = items.length - TODO_SHOWN;
   useListMotion(list, shown.map(item => item.id).join());
-  return <Section title="지금 할 일" note={items.length > 1 ? "급한 것부터" : undefined}>
+  return <Section title="지금 할 일" note={desktop ? items.length + "개" : items.length > 1 ? "급한 것부터" : undefined}>
     <div className="todo-card" ref={card} aria-busy={busy}>
       {items.length ? <ul className="todo-list" id="home-todo" ref={list}>{shown.map(item => <li key={item.id}>{item.row}</li>)}</ul>
         : <button type="button" className="todo-row todo-empty" onClick={() => go("/attendance")}>
@@ -190,7 +190,7 @@ function TodoCard({ data, todos, tiles, go, onClaimed }: { data: HomeData; todos
 }
 
 /** Names only: what each game waits for is in 지금 할 일 and in the 게임 tab. */
-function GameGrid({ title, note, more, tiles, go }: { title: string; note?: string; more?: ReactNode; tiles: GridTile[]; go: Go }) {
+export function GameGrid({ title, note, more, tiles, go }: { title: string; note?: string; more?: ReactNode; tiles: GridTile[]; go: Go }) {
   return <Section title={title} note={note} more={more}>
     <div className="home-grid five">{tiles.map(tile => <GameTile key={tile.id} tile={tile} plain go={go} />)}</div>
   </Section>;
@@ -202,7 +202,7 @@ function settleText() {
   const days = 6 - kstParts().weekday;
   return days ? `종료까지 ${days}일` : "오늘 밤 11시 50분 마감";
 }
-function RankingCard({ table, me, go }: { table: RankedPlayer<HomePlayer>[]; me: string; go: Go }) {
+export function RankingCard({ table, me, go }: { table: RankedPlayer<HomePlayer>[]; me: string; go: Go }) {
   const max = Math.max(table[0]?.weeklyScore ?? 0, 1);
   return <button type="button" className="ranking-preview" onClick={() => go("/ranking")}>
     {table.map(player => {

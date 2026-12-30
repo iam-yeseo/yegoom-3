@@ -28,7 +28,7 @@ function RowIcon({ payload }: { payload: NotificationPayload }) {
 }
 
 /** One line of the centre: who it is about, what happened, and how long ago. */
-function Row({ notification, nameOf, now, go }: {
+export function NotificationRow({ notification, nameOf, now, go }: {
   notification: AppNotification; nameOf: (userId: string) => string; now: number; go: (path: string) => void;
 }) {
   const text = notificationText(notification, nameOf);
@@ -139,7 +139,7 @@ export function Notifications({ demo, viewerId, onBack, go, tab, noticesRead, on
     days.set(day, [...(days.get(day) ?? []), item]);
   }
   const list = (rows: AppNotification[]) => <div className="card notification-list">{rows.map(notification =>
-    <Row key={notification.id} notification={notification} nameOf={nameOf} now={now} go={go} />)}</div>;
+    <NotificationRow key={notification.id} notification={notification} nameOf={nameOf} now={now} go={go} />)}</div>;
   return <div className="notifications page">
     <Toolbar title="알림" onBack={onBack} />
     <div className="page-body">

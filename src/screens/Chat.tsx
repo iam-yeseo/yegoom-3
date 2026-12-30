@@ -410,7 +410,8 @@ function boxAtRest(bubble: HTMLElement, mine: boolean) {
   return new DOMRect(mine ? box.right - width : box.left, box.top - tail * (1 - box.width / width), width, height);
 }
 
-export function Chat({ user, demo, onBack, onAccountChanged }: {
+export function Chat({ user, demo, onBack, onAccountChanged, pcSide }: {
+  pcSide?: React.ReactNode;
   user: { id: string; username: string }; demo: boolean; onBack: () => void; onAccountChanged: () => void;
 }) {
   const client = useMemo(() => demo ? previewChat(user) : serverChat(user.id), [demo, user.id, user.username]);
@@ -489,7 +490,10 @@ export function Chat({ user, demo, onBack, onAccountChanged }: {
   const stood = useRef({ width: 0, height: 0, top: 0 });
   const place = useCallback(() => {
     // The log's own height: one that is gliding up reaches further down than it is long.
-    const node = list.current!, below = log.current!.offsetHeight - node.scrollTop - node.clientHeight;
+    // The last resize/scroll event can arrive after navigating away.
+    const node = list.current;
+    if (!node || !log.current) return;
+    const below = log.current.offsetHeight - node.scrollTop - node.clientHeight;
     stood.current = { width: node.clientWidth, height: node.clientHeight, top: node.scrollTop };
     fromEnd.current = below + node.clientHeight;
     atEnd.current = below < 48;
@@ -524,9 +528,10 @@ export function Chat({ user, demo, onBack, onAccountChanged }: {
     // has put it back at its end. The reader has left the end only by going up, further than the
     // list goes by itself at any height it may have had since, which is never more than the window's.
     // Nobody goes anywhere in the moment the screen turns.
-    const node = list.current!, { width, height, top } = stood.current;
+    const node = list.current, { width, height, top } = stood.current;
+    if (!node || !log.current) return;
     if (node.clientWidth !== width || node.clientHeight !== height
-      && (node.scrollTop >= top || log.current!.offsetHeight - node.scrollTop - Math.max(window.innerHeight, height) < 48)) return;
+      && (node.scrollTop >= top || log.current.offsetHeight - node.scrollTop - Math.max(window.innerHeight, height) < 48)) return;
     place();
     if (node.scrollTop < 400) void loadOlder();
   };
@@ -628,7 +633,9 @@ export function Chat({ user, demo, onBack, onAccountChanged }: {
     setMenu({ entry, mine, bubble: boxAtRest(bubble, mine), column: screen.current!.getBoundingClientRect() });
   };
 
-  return <div className={onPhone() ? "chat on-phone" : "chat"} ref={screen} {...swipe}>
+  return <div className={pcSide ? "pc-main-grid pc-chat" : "chat-wrap"}>
+    <div className={onPhone() ? "chat on-phone" : "chat"} ref={screen} {...swipe}>
+    {pcSide && <h1>수다방</h1>}
     <Toolbar title="수다방" onBack={onBack} />
     <div className="chat-list" ref={list} onScroll={scrolled} onScrollEnd={stopJump} onPointerDown={stopJump} onWheel={stopJump} onKeyDown={stopJump}>
       <div className="chat-log" ref={log} role="log" aria-label="수다방 대화" aria-busy={!room}>
@@ -688,6 +695,7 @@ export function Chat({ user, demo, onBack, onAccountChanged }: {
           <button type="button" className="chat-key" aria-label="사진 고르기" disabled={!room} onClick={() => file.current!.click()}><Icon d="M12 6V18M6 12H18" width={2.8} /></button>
           <textarea ref={field} rows={1} value={draft} placeholder="메시지 보내기" aria-label="메시지" enterKeyHint="enter" onChange={event => setDraft(event.target.value)} onKeyDown={typed} onTouchStart={touchStarted} onTouchEnd={focusByTouch} />
           {/* Pressing it leaves the keyboard open for the next message. */}
+          {pcSide && <small className="pc-chat-tip">Shift + Enter로 줄바꿈</small>}
           <button className={`chat-send${text ? " ready" : ""}`} aria-label="보내기" disabled={!room || !text} onPointerDown={event => event.preventDefault()} onMouseDown={event => event.preventDefault()}><Icon d="M12 19V5.5M6 11.2L12 5.2L18 11.2" /></button>
         </div>
       </>}
@@ -704,5 +712,7 @@ export function Chat({ user, demo, onBack, onAccountChanged }: {
       {style => <Bubble entry={menu.entry} mine={menu.mine} nameOf={nameOf} src={srcOf(menu.entry)} now={now} style={style} />}
     </MessageMenu>}
     {viewed?.entry.photo && <PhotoViewer {...viewed} src={srcOf(viewed.entry)} name={nameOf(viewed.entry.userId)} now={now} onClose={() => setViewed(null)} />}
+    </div>
+    {pcSide && <aside className="pc-rail">{pcSide}</aside>}
   </div>;
 }
