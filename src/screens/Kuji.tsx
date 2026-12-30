@@ -211,41 +211,45 @@ export function Kuji({ onBack }: { onBack: () => void }) {
       {shop.loading || !shop.error ? <p className="card kuji-loading" role="status">쿠지판을 불러오는 중…</p>
         : <div className="card kuji-loading"><p className="kuji-error" role="alert">{shop.error}</p><button type="button" className="small-button" onClick={retry}>다시 시도</button></div>}
     </div> : <>
-      <div className="page-body">
-        <PageHero caption={`제${kuji.boardId}판 · 남은 쿠지`} art={<img src={artSrc("drop")} alt="" />}><strong>{kuji.remaining}<small>/ {KUJI_RULES.size}</small></strong></PageHero>
-        <div className="card kuji-board" role="group" aria-label={`쿠지판 ${KUJI_RULES.size}장`}>
-          {kuji.cells.map(cell => {
-            const chosen = activeSelection.includes(cell.position);
-            return <button key={cell.position} type="button" data-nopress
-              aria-label={`${cell.position + 1}번 쿠지${cell.grade ? `, 이미 뽑힌 ${cell.grade}상` : chosen ? ", 선택됨" : ""}`}
-              aria-pressed={chosen} disabled={cell.grade !== null || busy || pending !== null || !canBuy}
-              className={cell.grade ? "drawn" : chosen ? "selected" : ""}
-              onClick={event => {
-                anim(event.currentTarget, chosen ? [{ scale: ".85" }, { scale: "1" }] : [{ scale: ".6" }, { scale: "1.15", offset: 0.6 }, { scale: "1" }], { dur: chosen ? 200 : 320, ease: "out", fill: "none" });
-                setError("");
-                setSelected(previous => chosen ? previous.filter(position => position !== cell.position) : [...previous, cell.position]);
-              }}>{cell.grade ?? (chosen ? <svg viewBox="0 0 12 10" aria-hidden="true"><path d="m1.6 5.2 3 3 5.8-6.4" /></svg> : "")}</button>;
-          })}
-        </div>
-        {!shop.canPurchase && <p className="card kuji-loading">운영자 계정은 쿠지를 구매할 수 없어요.</p>}
-        <section className="card tab-card kuji-left" aria-label="등급별 남은 쿠지와 보상">
-          <div className="tab-card-head"><h2>남은 상</h2>
-            <button type="button" aria-label="라스트원 보상 보기" onClick={() => setDetail("last")}>라스트원 {kuji.rewards.lastOneGold ? won(kuji.rewards.lastOneGold) : "보너스 없음"}</button></div>
-          <div className="kuji-grades">
-            {KUJI_RULES.grades.map((rule, index) => <button type="button" key={rule.grade} data-tone={gradeTones[index]} className={kuji.remainingByGrade[rule.grade] ? "" : "gone"}
-              aria-label={`${rule.grade}상 보상 보기, ${kuji.remainingByGrade[rule.grade]}장 남음`} onClick={() => setDetail(rule.grade)}>
-              <strong>{rule.grade}상</strong><span>{kuji.remainingByGrade[rule.grade]} / {rule.count}</span>
-            </button>)}
+      <div className="page-body game-columns">
+        <div className="game-panel">
+          <PageHero caption={`제${kuji.boardId}판 · 남은 쿠지`} art={<img src={artSrc("drop")} alt="" />}><strong>{kuji.remaining}<small>/ {KUJI_RULES.size}</small></strong></PageHero>
+          <div className="card kuji-board" role="group" aria-label={`쿠지판 ${KUJI_RULES.size}장`}>
+            {kuji.cells.map(cell => {
+              const chosen = activeSelection.includes(cell.position);
+              return <button key={cell.position} type="button" data-nopress
+                aria-label={`${cell.position + 1}번 쿠지${cell.grade ? `, 이미 뽑힌 ${cell.grade}상` : chosen ? ", 선택됨" : ""}`}
+                aria-pressed={chosen} disabled={cell.grade !== null || busy || pending !== null || !canBuy}
+                className={cell.grade ? "drawn" : chosen ? "selected" : ""}
+                onClick={event => {
+                  anim(event.currentTarget, chosen ? [{ scale: ".85" }, { scale: "1" }] : [{ scale: ".6" }, { scale: "1.15", offset: 0.6 }, { scale: "1" }], { dur: chosen ? 200 : 320, ease: "out", fill: "none" });
+                  setError("");
+                  setSelected(previous => chosen ? previous.filter(position => position !== cell.position) : [...previous, cell.position]);
+                }}>{cell.grade ?? (chosen ? <svg viewBox="0 0 12 10" aria-hidden="true"><path d="m1.6 5.2 3 3 5.8-6.4" /></svg> : "")}</button>;
+            })}
           </div>
-        </section>
-        <KujiRecent draws={kuji.recent} busy={busy} onRefresh={retry} />
-        <section className="card setting-list"><InfoRow label="게임 방법과 보상"><Guide rewards={kuji.rewards} /></InfoRow></section>
+          {!shop.canPurchase && <p className="card kuji-loading">운영자 계정은 쿠지를 구매할 수 없어요.</p>}
+        </div>
+        <div className="game-panel">
+          <BottomBar desktopInline label="쿠지 뽑기" split={!error && !shop.error && !anotherPending && selected.length > 0 && !pendingPurchase} note={note}>
+            <button type="button" className="primary-button" disabled={busy || !canBuy || anotherPending || (!pendingPurchase && selected.length === 0)} onClick={() => void buy()}>
+              {busy ? "쿠지를 확인하는 중…" : pendingPurchase ? "구매 결과 다시 확인" : selected.length ? `${selected.length}장 뽑기 · ${won(cost)}` : "쿠지를 골라 주세요"}
+            </button>
+          </BottomBar>
+          <section className="card tab-card kuji-left" aria-label="등급별 남은 쿠지와 보상">
+            <div className="tab-card-head"><h2>남은 상</h2>
+              <button type="button" aria-label="라스트원 보상 보기" onClick={() => setDetail("last")}>라스트원 {kuji.rewards.lastOneGold ? won(kuji.rewards.lastOneGold) : "보너스 없음"}</button></div>
+            <div className="kuji-grades">
+              {KUJI_RULES.grades.map((rule, index) => <button type="button" key={rule.grade} data-tone={gradeTones[index]} className={kuji.remainingByGrade[rule.grade] ? "" : "gone"}
+                aria-label={`${rule.grade}상 보상 보기, ${kuji.remainingByGrade[rule.grade]}장 남음`} onClick={() => setDetail(rule.grade)}>
+                <strong>{rule.grade}상</strong><span>{kuji.remainingByGrade[rule.grade]} / {rule.count}</span>
+              </button>)}
+            </div>
+          </section>
+          <KujiRecent draws={kuji.recent} busy={busy} onRefresh={retry} />
+          <section className="card setting-list"><InfoRow label="게임 방법과 보상"><Guide rewards={kuji.rewards} /></InfoRow></section>
+        </div>
       </div>
-      <BottomBar label="쿠지 뽑기" split={!error && !shop.error && !anotherPending && selected.length > 0 && !pendingPurchase} note={note}>
-        <button type="button" className="primary-button" disabled={busy || !canBuy || anotherPending || (!pendingPurchase && selected.length === 0)} onClick={() => void buy()}>
-          {busy ? "쿠지를 확인하는 중…" : pendingPurchase ? "구매 결과 다시 확인" : selected.length ? `${selected.length}장 뽑기 · ${won(cost)}` : "쿠지를 골라 주세요"}
-        </button>
-      </BottomBar>
       {detail && <SettingSheet title={detail === "last" ? "라스트원 보상" : `${detail}상 보상`} onClose={() => setDetail(null)}>
         {detailRule ? <>
           <FactRow facts={[["남은 쿠지", `${kuji.remainingByGrade[detailRule.grade]} / ${KUJI_RULES.grades[gradeIndex(detailRule.grade)].count}장`], ["한 장 보상", rewardText(detailRule)]]} />

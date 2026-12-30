@@ -159,12 +159,14 @@ export function Claw({ user, onBack, onBook, onShow }: {
         <SettingRow label="게임 규칙과 확률" disabled={!idle || game.busy} onClick={() => setRules(true)} />
         <SettingRow label="소리" value={sound.muted ? "꺼짐" : "켜짐"} onClick={sound.toggle} />
       </section>
+      <BottomBar desktopInline label="집게 조종" className="claw-console"
+        more={<div className="claw-keys"><span><kbd>←</kbd> <kbd>→</kbd> 이동</span><span><kbd>Space</kbd> 시작 · 내리기 · 멈추기</span></div>}
+        note={<span className="claw-status" role="status" aria-live="polite">{view.status}</span>}>
+        {arrow("left")}
+        <PrimaryButton mode={view.mode} label={primaryLabel} disabled={primaryDisabled} pending={Boolean(game.pendingPlay)} nextPlayAt={state?.nextPlayAt ?? 0} now={serverNow} onActivate={activate} />
+        {arrow("right")}
+      </BottomBar>
     </div>
-    <BottomBar label="집게 조종" className="claw-console" note={<span className="claw-status" role="status" aria-live="polite">{view.status}</span>}>
-      {arrow("left")}
-      <PrimaryButton mode={view.mode} label={primaryLabel} disabled={primaryDisabled} pending={Boolean(game.pendingPlay)} nextPlayAt={state?.nextPlayAt ?? 0} now={serverNow} onActivate={activate} />
-      {arrow("right")}
-    </BottomBar>
     {rules && <ClawRules admin={Boolean(admin)} onClose={() => setRules(false)} />}
     {view.result && <ResultDialog key={view.result.requestId} result={view.result} message={view.replayMessage} admin={user.role === "admin"} quiet={Boolean(game.pendingPlay?.shown)}
       onShown={game.showPlay} onClose={() => controller.current?.finish()} onBook={() => leave(onBook)} onShow={admin ? undefined : doll => leave(() => onShow(doll))} />}

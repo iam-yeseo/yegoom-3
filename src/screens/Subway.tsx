@@ -195,29 +195,33 @@ export function Subway({ user, onBack, demo = false, transact, onSummary, onPrev
   const copy = result ? stopCopy(result.kind, result.errorCm) : null;
   return <section className="page subway-page" data-tone="sky">
     <Toolbar title="초속 0cm" onBack={onBack} gold={user.gold} />
-    <div className="page-body">
-      <RunPanel recovering={startReceipt.recoverable(state)} state={state} admin={admin} unfinished={unfinished} starting={starting} error={loadError} onStart={() => void start()} />
-      {(syncing || syncError) && <div className="subway-sync card" role={syncError ? "alert" : "status"}>
-        {syncError ? <><span>{syncError}</span>{pending.current && <button type="button" className="small-button" onClick={() => pending.current && void send(pending.current)}>다시 보내기</button>}</> : <span>운행 기록을 보내는 중…</span>}
-      </div>}
-      {state && <TodayBoard state={state} me={user.username} name={name} />}
-      {state && <RoutePreviews key={`${state.date}:${state.slot}:${state.nextSlotAt}`} state={state} />}
-      <section className="card setting-list" aria-label="도움말과 설정"><InfoRow label="게임 방법과 보상">
-        <ol className="rule-list">
-          <li>지상 3곳과 지하 3곳 중 이번 열차의 구간이 자동으로 정해져요. 구간을 미리 봐도 기회는 줄지 않아요.</li>
-          <li>[출발하기]를 누르면 열차가 역을 향해 달려요. 운전실에서 제동 핸들만 조작해요.</li>
-          <li>제동은 N(풀림) → B1 ~ B7 → EB(비상제동) 순서로 강해져요. 아래 단수를 바로 누르거나 [풀기]·[제동] 버튼으로 한 단씩 움직여요.</li>
-          <li>PC에서는 방향키로도 돼요. ↑는 제동을 한 단 강하게, ↓는 한 단 풀기, 스페이스 바는 비상제동이에요.</li>
-          <li>제동은 핸들을 움직인 뒤 조금 늦게 따라와요. 내리막에서는 덜 듣고 오르막에서는 더 잘 들어요.</li>
-          <li>열차 앞머리를 노란 정지선에 맞춰 세워요. 다시 출발할 수는 없으니, 서는 순간이 곧 기록이에요.</li>
-          <li>제한 시간이 지나면 비상제동이 자동으로 걸려요. 느릿느릿 기어가는 건 승객들이 싫어해요.</li>
-        </ol>
-        <h3>보상</h3>
-        <RewardTable />
-        <p className="rule-text">연습 모드는 없어요. {state && <>오늘은 한국 시간으로 {state.hours ? soloHoursText(state.hours) : "매시 정각"}에 새 열차가 와요. </>}열차마다 한 번씩 출발할 수 있고, 쓰지 않은 기회는 다음 열차가 오면 사라져요. 역·진입 속도·거리·경사는 열차마다 달라지고 같은 열차는 모두 같은 구간을 달려요. 이 게임은 점수 없이 골드만 받아요. <strong>중간에 나가면 그 운행은 미완료로 끝나고</strong> 골드를 받지 못해요. 다른 앱을 잠깐 봤다 오는 건 괜찮아요(멈춘 자리에서 다시 달려요). 늦게 출발했다면 출발할 때 안내된 다음 열차 시각에서 {graceMs / 60_000}분 안에 마치면 돼요. 밤 11시 50분부터 자정까지는 출발할 수 없어요.</p>
-      </InfoRow>
-        <SettingRow label="소리" value={sound.muted ? "꺼짐" : "켜짐"} onClick={sound.toggle} />
-      </section>
+    <div className="page-body game-columns">
+      <div className="game-panel">
+        <RunPanel recovering={startReceipt.recoverable(state)} state={state} admin={admin} unfinished={unfinished} starting={starting} error={loadError} onStart={() => void start()} />
+        {(syncing || syncError) && <div className="subway-sync card" role={syncError ? "alert" : "status"}>
+          {syncError ? <><span>{syncError}</span>{pending.current && <button type="button" className="small-button" onClick={() => pending.current && void send(pending.current)}>다시 보내기</button>}</> : <span>운행 기록을 보내는 중…</span>}
+        </div>}
+      </div>
+      <div className="game-panel">
+        {state && <TodayBoard state={state} me={user.username} name={name} />}
+        {state && <RoutePreviews key={`${state.date}:${state.slot}:${state.nextSlotAt}`} state={state} />}
+        <section className="card setting-list" aria-label="도움말과 설정"><InfoRow label="게임 방법과 보상">
+          <ol className="rule-list">
+            <li>지상 3곳과 지하 3곳 중 이번 열차의 구간이 자동으로 정해져요. 구간을 미리 봐도 기회는 줄지 않아요.</li>
+            <li>[출발하기]를 누르면 열차가 역을 향해 달려요. 운전실에서 제동 핸들만 조작해요.</li>
+            <li>제동은 N(풀림) → B1 ~ B7 → EB(비상제동) 순서로 강해져요. 아래 단수를 바로 누르거나 [풀기]·[제동] 버튼으로 한 단씩 움직여요.</li>
+            <li>PC에서는 방향키로도 돼요. ↑는 제동을 한 단 강하게, ↓는 한 단 풀기, 스페이스 바는 비상제동이에요.</li>
+            <li>제동은 핸들을 움직인 뒤 조금 늦게 따라와요. 내리막에서는 덜 듣고 오르막에서는 더 잘 들어요.</li>
+            <li>열차 앞머리를 노란 정지선에 맞춰 세워요. 다시 출발할 수는 없으니, 서는 순간이 곧 기록이에요.</li>
+            <li>제한 시간이 지나면 비상제동이 자동으로 걸려요. 느릿느릿 기어가는 건 승객들이 싫어해요.</li>
+          </ol>
+          <h3>보상</h3>
+          <RewardTable />
+          <p className="rule-text">연습 모드는 없어요. {state && <>오늘은 한국 시간으로 {state.hours ? soloHoursText(state.hours) : "매시 정각"}에 새 열차가 와요. </>}열차마다 한 번씩 출발할 수 있고, 쓰지 않은 기회는 다음 열차가 오면 사라져요. 역·진입 속도·거리·경사는 열차마다 달라지고 같은 열차는 모두 같은 구간을 달려요. 이 게임은 점수 없이 골드만 받아요. <strong>중간에 나가면 그 운행은 미완료로 끝나고</strong> 골드를 받지 못해요. 다른 앱을 잠깐 봤다 오는 건 괜찮아요(멈춘 자리에서 다시 달려요). 늦게 출발했다면 출발할 때 안내된 다음 열차 시각에서 {graceMs / 60_000}분 안에 마치면 돼요. 밤 11시 50분부터 자정까지는 출발할 수 없어요.</p>
+        </InfoRow>
+          <SettingRow label="소리" value={sound.muted ? "꺼짐" : "켜짐"} onClick={sound.toggle} />
+        </section>
+      </div>
     </div>
     {playing && <SubwayPlay key={playing.attempt.requestId} course={playing.course} effects={playing.effects} sound={sound}
       onReady={() => confirmStart(playing)}
@@ -493,12 +497,12 @@ function RunPanel({ recovering, state, admin, unfinished, starting, error, onSta
         <CourseStats course={course} />
         {failure}
       </Cover>
-      <BottomBar label="열차 출발" note={`열차마다 한 번 · 다음 열차 ${subwayHour(state.nextSlotAt, state.serverNow)}`}>
+      <BottomBar desktopInline label="열차 출발" note={`열차마다 한 번 · 다음 열차 ${subwayHour(state.nextSlotAt, state.serverNow)}`}>
         <button type="button" className="primary-button" onClick={onStart} disabled={starting}>{starting ? "열차 준비 중…" : recovering ? "시작한 게임 열기" : "출발하기"}</button>
       </BottomBar>
     </>;
   }
-  const next = <BottomBar label="열차 출발" note={`다음 역은 ${scheduledCourse(state, subwaySlot(state.nextSlotAt)).station}역이에요`}>
+  const next = <BottomBar desktopInline label="열차 출발" note={`다음 역은 ${scheduledCourse(state, subwaySlot(state.nextSlotAt)).station}역이에요`}>
     <button type="button" className="primary-button" disabled>다음 열차 {subwayHour(state.nextSlotAt, state.serverNow)}</button>
   </BottomBar>;
   if (run && run.completed && run.kind && run.errorCm !== null) {

@@ -605,10 +605,13 @@ export function toast(text: string, o: { hold?: number; wrap?: boolean } = {}) {
 
 /** Global press feedback for buttons and [data-press] elements. */
 export function installPressFeedback() {
+  // This runs in the arcade and standalone escape room, including their dialogs.
+  document.addEventListener("contextmenu", event => event.preventDefault(), true);
   const selector = "button,[data-press]";
   document.addEventListener(
     "pointerdown",
     (e) => {
+      if (e.button !== 0) return;
       const el = (e.target as Element | null)?.closest<HTMLElement>(selector);
       if (!el || (el as HTMLButtonElement).disabled || el.closest("[data-nopress]")) return;
       const scale = el.offsetWidth > 220 ? 0.975 : 0.96;

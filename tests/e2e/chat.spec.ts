@@ -353,30 +353,39 @@ test.describe('without a server', () => {
     const page = await context.newPage();
     await page.goto(`${ORIGIN}/#/preview/chat`);
     const line = bubble(page, '야추 이긴 사람이');
-    const box = (await line.locator('.chat-bubble').boundingBox())!;
     const touch = await context.newCDPSession(page);
-    const point = { x: box.x + 30, y: box.y + 15 };
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
-    await expect(menu(page)).toBeVisible();
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const start = async () => {
+      const box = (await line.locator('.chat-bubble').boundingBox())!;
+      const point = { x: box.x + 30, y: box.y + 15 };
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+      return point;
+    };
+    const hold = async () => {
+      await start();
+      await expect(menu(page)).toBeVisible();
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    await hold();
     // Letting go does not press anything, and nothing looks picked.
     await expect(menu(page)).toBeVisible();
     await expect(menu(page).locator('[aria-pressed=true]')).toHaveCount(0);
     await expect(menu(page)).toBeFocused();
+    await expect(menu(page).getByRole('button', { name: '답장', exact: true })).toBeVisible();
+    await expect(menu(page).getByRole('button', { name: '복사' })).toHaveCount(0);
     await menu(page).getByRole('button', { name: '웃음', exact: true }).tap();
     await expect(menu(page)).toHaveCount(0);
     const chips = line.locator('.chat-reactions button');
     await expect(chips).toHaveText(['1']);
     await expect(chips).toHaveAttribute('aria-pressed', 'true');
     // Another one takes its place, and pressing the chip takes it back.
-    await line.locator('.chat-bubble').dispatchEvent('contextmenu');
+    await hold();
     await menu(page).getByRole('button', { name: '하트', exact: true }).tap();
     await expect(chips).toHaveCount(1);
     await expect(chips).toHaveAccessibleName(/^하트 1명, yeseo/);
     await chips.tap();
     await expect(chips).toHaveCount(0);
     // A scroll is not a hold.
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    const point = await start();
     await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: point.x, y: point.y - 40 }] });
     await page.waitForTimeout(500);
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -533,7 +542,7 @@ test('a message is answered by pulling it to the left, and the answer leads back
   await expect(line.locator('.chat-bubble')).toBeInViewport({ ratio: 1 });
   await expect(line.locator('.chat-bubble')).not.toHaveAttribute('data-found');
   // A reaction flies to its place and leaves nothing behind.
-  await sent.locator('.chat-bubble').dispatchEvent('contextmenu');
+  await sent.getByRole('button', { name: '반응 남기기' }).press('Enter');
   await menu(page).getByRole('button', { name: '하트', exact: true }).tap();
   await expect(sent.locator('.chat-reactions button')).toHaveText(['1']);
   await expect(page.locator('.chat-flying')).toHaveCount(0);
@@ -641,13 +650,17 @@ test.describe('signed in', () => {
     await expect(line(siwon, '붕어빵 먹을 사람')).toBeVisible();
     await expect(siwon.getByRole('group', { name: 'min의 말' })).toBeVisible();
 
-    await line(siwon, '붕어빵 먹을 사람').locator('.chat-bubble').click({ button: 'right' });
+    const original = line(siwon, '붕어빵 먹을 사람').first();
+    await original.locator('.chat-bubble').click({ button: 'right' });
+    await expect(menu(siwon)).toHaveCount(0);
+    await original.getByRole('button', { name: '반응 남기기' }).press('Enter');
+    await expect(menu(siwon).getByRole('button', { name: '복사' })).toBeVisible();
     await menu(siwon).getByRole('button', { name: '답장', exact: true }).click();
     await expect(field(siwon)).toBeFocused();
     await say(siwon, '나 두 개');
     await expect(line(min, '나 두 개').locator('.chat-quote')).toHaveText('min에게 답장붕어빵 먹을 사람');
     await line(siwon, '나 두 개').waitFor();
-    await line(siwon, '붕어빵 먹을 사람').first().locator('.chat-bubble').click({ button: 'right' });
+    await original.getByRole('button', { name: '반응 남기기' }).click();
     await menu(siwon).getByRole('button', { name: '엄지 척', exact: true }).click();
     await expect(line(min, '붕어빵 먹을 사람').first().locator('.chat-reactions button')).toHaveAccessibleName('엄지 척 1명, siwon');
 

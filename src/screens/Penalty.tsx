@@ -120,6 +120,7 @@ function PenaltyPlay({ mode, slot, onFinish, onQuit, sound }: ArcadePlayProps) {
   const rate = stats.kicks ? Math.round((stats.goals / stats.kicks) * 100) : 0;
   const current = official ? marks.length : marks.length % tries;
   return <PlayShell label={official ? "승부차기 공식 도전" : "승부차기 연습"} theme={{ background: "#298152", text: "#fff", tone: "dark" }} onClose={askQuit}
+    desktopHint="마우스로 공을 빠르게 끌어 올릴수록 더 높이 날아가요."
     top={official ? <PlayProgress marks={marks} total={tries} current={done ? null : current} label="찬 킥" />
       : <div className="arcade-practice-stats is-dark" aria-label="연습 기록"><strong>연습</strong><span>골 <b>{stats.goals}/{stats.kicks}</b></span><span>{rate}%</span><span>골키퍼 <b>{current + 1}</b>번</span></div>}
     right={<button type="button" className="play-icon-button" aria-pressed={!sound.muted} aria-label={sound.muted ? "소리 켜기" : "소리 끄기"} onClick={sound.toggle}><SoundIcon muted={sound.muted} /></button>}

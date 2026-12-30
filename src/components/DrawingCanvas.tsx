@@ -309,7 +309,7 @@ export const DrawingCanvas = memo(function DrawingCanvas({ disabled = false, pub
         <button type="button" disabled={busy || !hasDrawing} onClick={clear}>전체 지우기</button>
       </div>
     </div>
-    {inWindow ? <div className="drawing-in-window">{said}{send}</div> : <BottomBar label="그림 올리기" note={said}>{send}</BottomBar>}
+    {inWindow ? <div className="drawing-in-window">{said}{send}</div> : <BottomBar desktopInline label="그림 올리기" note={said}>{send}</BottomBar>}
     {pickerOpen && <ColorPicker value={color} onChange={setColor} onCommit={remember} recentColors={recentColors}
       allowAlpha={tool !== "fill"} onClose={() => setPickerOpen(false)} />}
   </div>;

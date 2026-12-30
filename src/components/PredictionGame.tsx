@@ -523,54 +523,59 @@ function ActivePredictionGame({ game, user, serverTime, demo, onBack, onSave, on
     {author && <p className="page-note">{game.answer ? `${formatTimeSeconds(game.answer)}에 자동 공개돼요.` : "저장하면 그 시각에 자동 공개돼요."}</p>}
   </section>;
   return <div className={`page prediction-page ${game.id}${revealed ? " revealed" : ""}`} data-tone={TONE[game.id]}>
-    <Toolbar title={game.title} onBack={onBack} gold={user.gold} />
-    <div className="page-body">
-      <PageHero caption={caption} art={<button type="button" className="hero-character-button" aria-label={`${honorific(authorName)}의 캐릭터`} data-nopress onClick={playJump}>
-        <CharacterSprite username={game.authorUsername} state={oneShot ?? "idle"} className="hero-character" onDone={finish} />
-      </button>}>
-        <strong ref={revealed ? answerRef : countdownRef} className={revealed ? "answer-number" : urgent ? "urgent" : ""}>{!revealed ? clock(left)
-          : game.id === "luck" && answer !== null ? <>{answer}<small>점</small></> : shortLabel(game.id, answer)}</strong>
-        <span className={`tab-chip ${revealed ? "yellow" : TONE[game.id]}`}>{revealed ? "결과 공개" : closing}</span>
-      </PageHero>
-      {revealed ? <div className="prediction-results" ref={results}>
-        {mine && <MyResult id={game.id} results={game.results} result={mine} />}
-        {game.id === "luck" && photo && <LuckPhotoCard photo={photo} label="오늘의 증거" />}
-        <section className="card tab-card result-list" aria-label="오늘 순위">
-          <div className="tab-card-head"><h2>오늘 순위</h2></div>
-          <ResultRows id={game.id} results={game.results} username={user.username} today />
-        </section>
-      </div> : <form id={formId} className="prediction-form" onSubmit={submit}>
-        {author && game.id === "luck" && editable && <>
-          <AuthorSteps done={[Boolean(photo), scored || submitted, submitted || Boolean(photo) && scored && Boolean(hint.trim())]} />
-          <LuckPhotoPicker photo={photo} disabled={busy} onUpload={uploadPhoto} onBusyChange={setPhotoBusy} />
-        </>}
-        {game.id === "luck" && !author && <section className="card tab-card hint-card"><h2>{honorific(authorName)}의 힌트</h2><p>{game.hint || `${honorific(authorName)}이 오늘의 힌트를 준비하고 있어요.`}</p></section>}
-        {author && game.id === "wake" ? <section className="card tab-card wake-author">
-          <h2>오늘도 잘 잤나요?</h2>
-          <p>지금 시각</p>
-          <strong className="wake-clock">{formatTimeSeconds(new Date(now).toISOString())}</strong>
-          <p>{editable ? "버튼을 누르는 순간의 시각이 정답으로 바로 공개돼요." : "정답 입력이 마감됐어요."}</p>
-        </section> : input}
-        {author && game.id === "luck" && editable && <section className="card tab-card hint-input">
-          <div className="tab-card-head"><h2 id={hintId}>함께 볼 힌트</h2><span>{hint.length} / 200</span></div>
-          <textarea aria-labelledby={hintId} value={hint} onChange={e => setHint(e.target.value)} placeholder="오늘의 기분은 어때요?" maxLength={200} disabled={busy} />
-        </section>}
-        {game.participants.length > 0 && <section className="card tab-card submission-list" aria-label="누가 냈나요"><ul className="person-list">{[...game.participants]
+    <Toolbar title={game.title} onBack={onBack} gold={user.gold}
+      desktopInfo={revealed ? ["오늘의 결과", "정답 공개"] : author ? ["오늘은 내가 문제를 내요", "출제"] : undefined} />
+    <div className="page-body game-columns">
+      <div className="game-panel">
+        <PageHero caption={caption} art={<button type="button" className="hero-character-button" aria-label={`${honorific(authorName)}의 캐릭터`} data-nopress onClick={playJump}>
+          <CharacterSprite username={game.authorUsername} state={oneShot ?? "idle"} className="hero-character" onDone={finish} />
+        </button>}>
+          <strong ref={revealed ? answerRef : countdownRef} className={revealed ? "answer-number" : urgent ? "urgent" : ""}>{!revealed ? clock(left)
+            : game.id === "luck" && answer !== null ? <>{answer}<small>점</small></> : shortLabel(game.id, answer)}</strong>
+          <span className={`tab-chip ${revealed ? "yellow" : TONE[game.id]}`}>{revealed ? "결과 공개" : closing}</span>
+        </PageHero>
+        {revealed ? <div className="prediction-results" ref={results}>
+          {mine && <MyResult id={game.id} results={game.results} result={mine} />}
+          {game.id === "luck" && photo && <LuckPhotoCard photo={photo} label="오늘의 증거" />}
+          <section className="card tab-card result-list" aria-label="오늘 순위">
+            <div className="tab-card-head"><h2>오늘 순위</h2></div>
+            <ResultRows id={game.id} results={game.results} username={user.username} today />
+          </section>
+        </div> : <form id={formId} className="prediction-form" onSubmit={submit}>
+          {author && game.id === "luck" && editable && <>
+            <AuthorSteps done={[Boolean(photo), scored || submitted, submitted || Boolean(photo) && scored && Boolean(hint.trim())]} />
+            <LuckPhotoPicker photo={photo} disabled={busy} onUpload={uploadPhoto} onBusyChange={setPhotoBusy} />
+          </>}
+          {game.id === "luck" && !author && <section className="card tab-card hint-card"><h2>{honorific(authorName)}의 힌트</h2><p>{game.hint || `${honorific(authorName)}이 오늘의 힌트를 준비하고 있어요.`}</p></section>}
+          {author && game.id === "wake" ? <section className="card tab-card wake-author">
+            <h2>오늘도 잘 잤나요?</h2>
+            <p>지금 시각</p>
+            <strong className="wake-clock">{formatTimeSeconds(new Date(now).toISOString())}</strong>
+            <p>{editable ? "버튼을 누르는 순간의 시각이 정답으로 바로 공개돼요." : "정답 입력이 마감됐어요."}</p>
+          </section> : input}
+          {author && game.id === "luck" && editable && <section className="card tab-card hint-input">
+            <div className="tab-card-head"><h2 id={hintId}>함께 볼 힌트</h2><span>{hint.length} / 200</span></div>
+            <textarea aria-labelledby={hintId} value={hint} onChange={e => setHint(e.target.value)} placeholder="오늘의 기분은 어때요?" maxLength={200} disabled={busy} />
+          </section>}
+        </form>}
+        {!revealed && editable && <BottomBar desktopInline label={author ? "문제 내기" : "예측 내기"} note={error ? <span className="bottom-bar-error" role="alert">{error}</span>
+          : needsPhoto ? "증거 사진을 올리면 문제를 낼 수 있어요." : canReveal ? "공개하면 그때부터는 예측을 받을 수 없어요." : saved ? author ? undefined : "마감 전까지 바꿀 수 있어요." : undefined}>
+          {canReveal && <button className="secondary-button" type="button" onClick={() => void reveal()} disabled={busy || photoBusy}>지금 공개</button>}
+          {author && game.id === "wake" ? <button className="primary-button" type="button" disabled={busy} onClick={() => setConfirmationOpen(true)}>기상했어요</button>
+            : <button className={`primary-button${saved ? " saved" : ""}`} form={formId} disabled={busy || photoBusy || needsPhoto} type="submit">
+              {saved && !busy && <Check className="saved-check" />}
+              <span key={busy ? "busy" : saved ? "saved" : "idle"} className="button-label">{save}</span>
+            </button>}
+        </BottomBar>}
+      </div>
+      <div className="game-panel">
+        {!revealed && game.participants.length > 0 && <section className="card tab-card submission-list" aria-label="누가 냈나요"><ul className="person-list">{[...game.participants]
           .sort((a, b) => Number(a.username === user.username) - Number(b.username === user.username))
           .map(player => <SubmissionRow key={player.playerId} player={demo && player.username === user.username && savedValue !== null ? { ...player, submitted: true } : player} me={player.username === user.username} />)}</ul></section>}
-      </form>}
-      <GameHistory game={game} username={user.username} demo={demo} />
-      <GameHelp id={game.id} authorName={authorName} rules={rules} />
+        <GameHistory game={game} username={user.username} demo={demo} />
+        <GameHelp id={game.id} authorName={authorName} rules={rules} />
+      </div>
     </div>
-    {!revealed && editable && <BottomBar label={author ? "문제 내기" : "예측 내기"} note={error ? <span className="bottom-bar-error" role="alert">{error}</span>
-      : needsPhoto ? "증거 사진을 올리면 문제를 낼 수 있어요." : canReveal ? "공개하면 그때부터는 예측을 받을 수 없어요." : saved ? author ? undefined : "마감 전까지 바꿀 수 있어요." : undefined}>
-      {canReveal && <button className="secondary-button" type="button" onClick={() => void reveal()} disabled={busy || photoBusy}>지금 공개</button>}
-      {author && game.id === "wake" ? <button className="primary-button" type="button" disabled={busy} onClick={() => setConfirmationOpen(true)}>기상했어요</button>
-        : <button className={`primary-button${saved ? " saved" : ""}`} form={formId} disabled={busy || photoBusy || needsPhoto} type="submit">
-          {saved && !busy && <Check className="saved-check" />}
-          <span key={busy ? "busy" : saved ? "saved" : "idle"} className="button-label">{save}</span>
-        </button>}
-    </BottomBar>}
     <dialog className="wake-confirmation" ref={confirmation} onClose={event => { if (!event.currentTarget.open) setConfirmationOpen(false); }} aria-labelledby="wake-confirm-title" aria-describedby="wake-confirm-description" onClick={e => { if (e.target === e.currentTarget && !busy) e.currentTarget.close(); }} onCancel={e => { if (busy) e.preventDefault(); }}>
       <h2 id="wake-confirm-title">기상 시각을 공개할까요?</h2>
       <p id="wake-confirm-description">확인을 누른 순간의 서버 시각이 정답이 돼요. 공개 후에는 되돌릴 수 없고 예측도 마감돼요.</p>

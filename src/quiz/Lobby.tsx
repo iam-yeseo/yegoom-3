@@ -25,7 +25,7 @@ export function QuizLobby(props: Props) {
     {!open ? <Resting data={data} now={now} /> : waiting ? <Waiting data={data} left={left} /> : <Struck {...props} left={left} />}
     {!waiting && <QuizHistory {...props} history={open ? data.history : data.history.slice(1)} viewer={data.viewerId} hidden={!open && data.history.length < 2 && !props.onMore} />}
     <section className="card setting-list"><InfoRow label="게임 방법과 보상"><QuizRules /></InfoRow></section>
-    {open && !admin && !waiting && <BottomBar label="문제 풀기">
+    {open && !admin && !waiting && <BottomBar desktopInline label="문제 풀기">
       <button type="button" className="primary-button" disabled={props.busy || !left} onClick={mine === "solving" ? props.onResume : props.onStart}>
         {!left ? "문제가 닫히고 있어요" : mine === "solving" ? "이어서 풀기" : props.busy ? "문제를 여는 중…" : "문제 풀기"}</button>
     </BottomBar>}
@@ -43,7 +43,7 @@ function Struck({ data, now, left, admin }: Props & { left: number }) {
     : [`누르는 순간 ${SOLVE}초가 시작돼요`, "페이지를 나가도 시간은 계속 가요. 시간을 넘기면 이번 문제는 안 푼 걸로 남아요."];
   // What pressing the button costs has to be read before it is pressed.
   useFit(".quiz-strip", 3, `${open.id} ${mine} ${title} ${data.tried.length}`);
-  return <>
+  return <div className="quiz-open">
     <section className="card tab-card quiz-card quiz-stage" aria-label="열린 문제">
       <div className="tab-card-head"><h2>벼락이 떨어졌어요!</h2><b className="tab-chip peach" role="timer">{left ? `${span(left)} 남음` : "닫히는 중"}</b></div>
       <img className="quiz-art is-struck" src="/quiz/open.webp" alt="" width={150} height={150} fetchPriority="high" />
@@ -53,7 +53,7 @@ function Struck({ data, now, left, admin }: Props & { left: number }) {
       <QuizTried tried={data.tried} />
     </section>
     <div className="quiz-strip peach"><strong>{title}</strong><p>{body}</p></div>
-  </>;
+  </div>;
 }
 
 /** My part is over. Whether it was right is told only when the round closes. */

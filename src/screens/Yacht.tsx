@@ -413,7 +413,7 @@ function Board({ state, user, busy, act, now, closed, openLeaders, play, setting
     </section>
     {restarting && <RestartSheet filled={Object.keys(game?.seats[0]?.card ?? {}).length} onClose={() => setRestarting(false)}
       onConfirm={() => { setRestarting(false); act({ action: "restart" }); }} />}
-    {bar && <BottomBar label="야추다이스 진행" className={bar.className} note={bar.note}>{bar.buttons}</BottomBar>}
+    {bar && <BottomBar desktopInline label="야추다이스 진행" className={bar.className} note={bar.note}>{bar.buttons}</BottomBar>}
   </>;
 }
 

@@ -347,83 +347,91 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
     : tickets > 0 ? `보유 ${tickets}장${freeDraws > 0 ? ` · 오늘 무료 ${freeDraws}장` : ""}`
     : shop.gold < NICKNAME_TAG_RULES.price ? "뽑기권과 골드가 부족해요" : "뽑기권을 다 써서 골드로 뽑아요";
   return <div className="tag-shop page" data-tone="lavender">
-    <Toolbar title="별명 태그" onBack={onBack} gold={shownGold} />
-    <div className="page-body">
-      <Segmented label="별명 태그 화면" options={[{ value: "draw", label: "뽑기" }, { value: "inventory", label: `인벤토리 ${list.length}` }]} value={view}
-        onChange={next => { setView(next); setError(""); }} />
-      {view === "draw" ? <>
-        <section className="card tab-card tag-shop-hero" aria-label="내 이름에 달린 모습">
-          <Character username={username} />
-          <div className="tag-name"><NickTag tag={tags?.equipped ?? { grade: "S", text: "전설적인" }} /><strong>{name}</strong></div>
-          <p>뽑은 태그를 달면 앱 어디서든 이름 앞에 보여요.</p>
-        </section>
-        <section className="card tab-card" aria-label="등급별 확률">
-          <div className="tab-card-head"><h2>나올 확률</h2><span>오늘 {drawsToday} / {NICKNAME_TAG_RULES.dailyLimit}번</span></div>
-          <ul className="tag-shop-odds">{TAG_GRADES.map(rule => <li key={rule.grade}>
-            <NickTag tag={{ grade: rule.grade, text: SAMPLES[rule.grade] }} /><span>{gradeLabel(rule.grade)}</span><strong>{rule.chance}%</strong>
-          </li>)}</ul>
-        </section>
-      </> : <>
-        <section className="card tab-card stack-card" aria-label="지금 내 이름">
-          <div className="tab-card-head"><h2>지금 내 이름</h2></div>
-          <div className="tag-name tag-inventory-preview">{tags?.equipped ? <NickTag tag={tags.equipped} /> : <span className="tag-inventory-none">별명 없음</span>}<strong>{name}</strong></div>
-          <button type="button" className="secondary-button cancel-button tag-untag" disabled={equipping || !tags?.equipped} onClick={() => void wear(null)}>별명 떼기</button>
-        </section>
-        <section className="card tab-card stack-card" aria-label="별명 태그 진화">
-          <div className="tab-card-head"><h2>{chosen ? "진화할 수 있어요" : "별명 태그 진화"}</h2>
-            <span className={`tab-chip ${freeEvolves ? "mint" : "grey"}`}>{freeEvolves ? `무료 ${freeEvolves}번 남음` : "무료를 다 썼어요"}</span></div>
-          {chosen && <>
-            <ul className="tag-evolvable" id="tag-evolvable">{(allEvolvable ? evolvable : evolvable.slice(0, SHOWN_EVOLVABLE)).map(({ tag, materials }) => {
-              const target = nextTagGrade(tag.grade)!, only = evolvable.length === 1;
-              const plate = <><NickTag tag={tag} /><b>{materials.length + 1}개</b><Chevron direction="right" size={16} width={3.2} /><NickTag tag={{ grade: target, text: tag.text }} />
-                <strong>{evolutionChance(tag.grade, materials[0]!.grade, TAG_EVOLUTION_RULES)!.total}%</strong></>;
-              return <li key={tag.text}>{only ? <div className="tag-evolvable-plate">{plate}</div>
-                : <button type="button" className="tag-evolvable-plate" aria-pressed={tag.text === chosen.tag.text} onClick={() => setChosenText(tag.text)}>{plate}</button>}</li>;
-            })}</ul>
-            {evolvable.length > SHOWN_EVOLVABLE && <ExpandButton label={`${evolvable.length - SHOWN_EVOLVABLE}개 더 보기`} open={allEvolvable} controls="tag-evolvable" onClick={toggleEvolvable} />}
-            <button type="button" className="secondary-button" disabled={equipping} onClick={() => setEvolveId(chosen.tag.id)}>진화 도전하기</button>
-          </>}
-          <p className="tag-note">같은 별명 두 개 중 하나를 재료로 써요. 무료를 다 쓰면 1번에 {TAG_EVOLUTION_RULES.price}G예요.</p>
-        </section>
-        <section className="card tab-card stack-card" aria-label="모은 태그">
-          <div className="tab-card-head"><h2>모은 태그</h2>{tags && <span>{list.length}개</span>}</div>
-          {!tags ? <p className="list-empty" role="status">인벤토리를 불러오는 중…</p> : !list.length ? <p className="list-empty">아직 모은 별명 태그가 없어요.<br />뽑기에서 첫 별명 태그를 뽑아 보세요.</p>
-            : <ul className="tag-collection" id="tag-kinds">{(allKinds ? kinds : kinds.slice(0, SHOWN_KINDS)).map(({ key, tags: copies, worn, text, grade }) => {
-              const tag = copies[0]!;
-              return <li key={key} className={worn ? "worn" : undefined} data-count={copies.length}>
-                <button type="button" className="tag-item" aria-pressed={worn} disabled={equipping} data-tag-id={tag.id}
-                  aria-label={`${gradeLabel(grade)} ${text} ${copies.length}개${worn ? " · 달고 있음" : ""}`} onClick={() => void wear(worn ? null : tag.id)}>
-                  <NickTag tag={tag} /><span aria-hidden="true">{worn ? "달았어요" : `${copies.length}개`}</span>
-                </button>
-                <button type="button" className="tag-more" aria-label={`${gradeName(grade)} ${text} 진화하거나 버리기`} disabled={equipping} onClick={() => setOpenId(tag.id)}><i aria-hidden="true" /></button>
-              </li>;
-            })}</ul>}
-          {kinds.length > SHOWN_KINDS && <ExpandButton label={`${kinds.length - SHOWN_KINDS}개 더 보기`} open={allKinds} controls="tag-kinds" onClick={toggleKinds} />}
-        </section>
-        <section className="card setting-list"><InfoRow label="진화 확률 보기" title="별명 태그 진화" value={`C등급은 ${TAG_EVOLUTION_RULES.chance.B}%`}>
-          <dl className="rule-table">
-            <div><dt>C등급에서 B등급으로</dt><dd>{TAG_EVOLUTION_RULES.chance.B}%</dd></div>
-            <div><dt>B등급에서 A등급으로</dt><dd>{TAG_EVOLUTION_RULES.chance.A}%</dd></div>
-            <div><dt>A등급에서 S등급으로</dt><dd>{TAG_EVOLUTION_RULES.chance.S}%</dd></div>
-          </dl>
-          <ul className="rule-list">
-            <li>재료 태그와 등급이 1단계 다르면 +{TAG_EVOLUTION_RULES.bonusPerStep}%, 2단계 넘게 다르면 +{TAG_EVOLUTION_RULES.bonusPerStep * TAG_EVOLUTION_RULES.maxBonusSteps}% 보너스가 붙어요.</li>
-            <li>성공하면 재료 태그는 사라져요. 실패하면 {TAG_EVOLUTION_RULES.loseOnFailPercent}% 확률로 사라져요.</li>
-            <li>S등급은 더 진화하지 않아요.</li>
-          </ul>
-        </InfoRow></section>
-      </>}
-      {!shop.canPurchase && !shop.loading && <p className="page-note">운영자 계정은 별명 태그를 뽑지 않아요.</p>}
-      {view === "draw" && shop.off.includes("tag") && <p className="page-note" role="status">{SHOP_OFF_MESSAGE}</p>}
-      {message && <p className="form-message error" role="alert">{message}</p>}
-      {unresolved && !evolving && <button type="button" className="text-button" onClick={() => void evolve(unresolved.input, unresolved.tag)}>진화 결과 다시 확인</button>}
+    <Toolbar title="별명 태그" onBack={onBack} gold={shownGold}
+      desktopInfo={view === "inventory" ? ["모은 태그를 관리해요", "인벤토리"] : undefined} />
+    <div className={`page-body game-columns tag-${view}`}>
+      <div className="game-panel">
+        <Segmented label="별명 태그 화면" options={[{ value: "draw", label: "뽑기" }, { value: "inventory", label: `인벤토리 ${list.length}` }]} value={view}
+          onChange={next => { setView(next); setError(""); }} />
+        {view === "draw" ? <>
+          <section className="card tab-card tag-shop-hero" aria-label="내 이름에 달린 모습">
+            <Character username={username} />
+            <div className="tag-name"><NickTag tag={tags?.equipped ?? { grade: "S", text: "전설적인" }} /><strong>{name}</strong></div>
+            <p>뽑은 태그를 달면 앱 어디서든 이름 앞에 보여요.</p>
+          </section>
+          <BottomBar desktopInline label="별명 태그 뽑기" above={controls} note={drawNote}>
+            <button type="button" className="primary-button" disabled={!canDraw} onClick={() => void draw()}
+              aria-label={!busy && !pending && tickets > 0 ? `뽑기 · 뽑기권 ${quantity}장 (보유 ${tickets}장)` : undefined}>
+              {busy ? "뽑는 중…" : pending ? "뽑기 결과 다시 확인" : tickets > 0 ? `뽑기 · 뽑기권 ${quantity}장` : `뽑기 · ${NICKNAME_TAG_RULES.price.toLocaleString("ko-KR")}G`}
+            </button>
+          </BottomBar>
+        </> : <>
+          <section className="card tab-card stack-card" aria-label="지금 내 이름">
+            <div className="tab-card-head"><h2>지금 내 이름</h2></div>
+            <div className="tag-name tag-inventory-preview">{tags?.equipped ? <NickTag tag={tags.equipped} /> : <span className="tag-inventory-none">별명 없음</span>}<strong>{name}</strong></div>
+            <button type="button" className="secondary-button cancel-button tag-untag" disabled={equipping || !tags?.equipped} onClick={() => void wear(null)}>별명 떼기</button>
+          </section>
+          <section className="card tab-card stack-card" aria-label="별명 태그 진화">
+            <div className="tab-card-head"><h2>{chosen ? "진화할 수 있어요" : "별명 태그 진화"}</h2>
+              <span className={`tab-chip ${freeEvolves ? "mint" : "grey"}`}>{freeEvolves ? `무료 ${freeEvolves}번 남음` : "무료를 다 썼어요"}</span></div>
+            {chosen && <>
+              <ul className="tag-evolvable" id="tag-evolvable">{(allEvolvable ? evolvable : evolvable.slice(0, SHOWN_EVOLVABLE)).map(({ tag, materials }) => {
+                const target = nextTagGrade(tag.grade)!, only = evolvable.length === 1;
+                const plate = <><NickTag tag={tag} /><b>{materials.length + 1}개</b><Chevron direction="right" size={16} width={3.2} /><NickTag tag={{ grade: target, text: tag.text }} />
+                  <strong>{evolutionChance(tag.grade, materials[0]!.grade, TAG_EVOLUTION_RULES)!.total}%</strong></>;
+                return <li key={tag.text}>{only ? <div className="tag-evolvable-plate">{plate}</div>
+                  : <button type="button" className="tag-evolvable-plate" aria-pressed={tag.text === chosen.tag.text} onClick={() => setChosenText(tag.text)}>{plate}</button>}</li>;
+              })}</ul>
+              {evolvable.length > SHOWN_EVOLVABLE && <ExpandButton label={`${evolvable.length - SHOWN_EVOLVABLE}개 더 보기`} open={allEvolvable} controls="tag-evolvable" onClick={toggleEvolvable} />}
+              <button type="button" className="secondary-button" disabled={equipping} onClick={() => setEvolveId(chosen.tag.id)}>진화 도전하기</button>
+            </>}
+            <p className="tag-note">같은 별명 두 개 중 하나를 재료로 써요. 무료를 다 쓰면 1번에 {TAG_EVOLUTION_RULES.price}G예요.</p>
+          </section>
+        </>}
+        {!shop.canPurchase && !shop.loading && <p className="page-note">운영자 계정은 별명 태그를 뽑지 않아요.</p>}
+        {view === "draw" && shop.off.includes("tag") && <p className="page-note" role="status">{SHOP_OFF_MESSAGE}</p>}
+        {message && <p className="form-message error" role="alert">{message}</p>}
+        {unresolved && !evolving && <button type="button" className="text-button" onClick={() => void evolve(unresolved.input, unresolved.tag)}>진화 결과 다시 확인</button>}
+      </div>
+      <div className="game-panel">
+        {view === "draw" ?
+          <section className="card tab-card" aria-label="등급별 확률">
+            <div className="tab-card-head"><h2>나올 확률</h2><span>오늘 {drawsToday} / {NICKNAME_TAG_RULES.dailyLimit}번</span></div>
+            <ul className="tag-shop-odds">{TAG_GRADES.map(rule => <li key={rule.grade}>
+              <NickTag tag={{ grade: rule.grade, text: SAMPLES[rule.grade] }} /><span>{gradeLabel(rule.grade)}</span><strong>{rule.chance}%</strong>
+            </li>)}</ul>
+          </section>
+        : <>
+          <section className="card tab-card stack-card" aria-label="모은 태그">
+            <div className="tab-card-head"><h2>모은 태그</h2>{tags && <span>{list.length}개</span>}</div>
+            {!tags ? <p className="list-empty" role="status">인벤토리를 불러오는 중…</p> : !list.length ? <p className="list-empty">아직 모은 별명 태그가 없어요.<br />뽑기에서 첫 별명 태그를 뽑아 보세요.</p>
+              : <ul className="tag-collection" id="tag-kinds">{(allKinds ? kinds : kinds.slice(0, SHOWN_KINDS)).map(({ key, tags: copies, worn, text, grade }) => {
+                const tag = copies[0]!;
+                return <li key={key} className={worn ? "worn" : undefined} data-count={copies.length}>
+                  <button type="button" className="tag-item" aria-pressed={worn} disabled={equipping} data-tag-id={tag.id}
+                    aria-label={`${gradeLabel(grade)} ${text} ${copies.length}개${worn ? " · 달고 있음" : ""}`} onClick={() => void wear(worn ? null : tag.id)}>
+                    <NickTag tag={tag} /><span aria-hidden="true">{worn ? "달았어요" : `${copies.length}개`}</span>
+                  </button>
+                  <button type="button" className="tag-more" aria-label={`${gradeName(grade)} ${text} 진화하거나 버리기`} disabled={equipping} onClick={() => setOpenId(tag.id)}><i aria-hidden="true" /></button>
+                </li>;
+              })}</ul>}
+            {kinds.length > SHOWN_KINDS && <ExpandButton label={`${kinds.length - SHOWN_KINDS}개 더 보기`} open={allKinds} controls="tag-kinds" onClick={toggleKinds} />}
+          </section>
+          <section className="card setting-list"><InfoRow label="진화 확률 보기" title="별명 태그 진화" value={`C등급은 ${TAG_EVOLUTION_RULES.chance.B}%`}>
+            <dl className="rule-table">
+              <div><dt>C등급에서 B등급으로</dt><dd>{TAG_EVOLUTION_RULES.chance.B}%</dd></div>
+              <div><dt>B등급에서 A등급으로</dt><dd>{TAG_EVOLUTION_RULES.chance.A}%</dd></div>
+              <div><dt>A등급에서 S등급으로</dt><dd>{TAG_EVOLUTION_RULES.chance.S}%</dd></div>
+            </dl>
+            <ul className="rule-list">
+              <li>재료 태그와 등급이 1단계 다르면 +{TAG_EVOLUTION_RULES.bonusPerStep}%, 2단계 넘게 다르면 +{TAG_EVOLUTION_RULES.bonusPerStep * TAG_EVOLUTION_RULES.maxBonusSteps}% 보너스가 붙어요.</li>
+              <li>성공하면 재료 태그는 사라져요. 실패하면 {TAG_EVOLUTION_RULES.loseOnFailPercent}% 확률로 사라져요.</li>
+              <li>S등급은 더 진화하지 않아요.</li>
+            </ul>
+          </InfoRow></section>
+        </>}
+      </div>
     </div>
-    {view === "draw" && <BottomBar label="별명 태그 뽑기" above={controls} note={drawNote}>
-      <button type="button" className="primary-button" disabled={!canDraw} onClick={() => void draw()}
-        aria-label={!busy && !pending && tickets > 0 ? `뽑기 · 뽑기권 ${quantity}장 (보유 ${tickets}장)` : undefined}>
-        {busy ? "뽑는 중…" : pending ? "뽑기 결과 다시 확인" : tickets > 0 ? `뽑기 · 뽑기권 ${quantity}장` : `뽑기 · ${NICKNAME_TAG_RULES.price.toLocaleString("ko-KR")}G`}
-      </button>
-    </BottomBar>}
     {result && <DrawResult tag={result} name={name} drawsToday={drawsToday} busy={equipping}
       duplicate={list.some(tag => tag.id !== result.id && tag.text === result.text)}
       onEquip={() => void wear(result.id).then(done => { if (done) setDraws([{ ...result, equipped: true }]); })} onDiscard={() => discard(result)} onClose={() => setDraws([])} />}

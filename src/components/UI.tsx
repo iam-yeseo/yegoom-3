@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent, type ReactNode } from "react";
 import { ART_KEYS, defaultCharacter, isArtKey, type ArtKey } from "../../shared/characters";
 import { anim, useCountUp, useOnChange } from "../motion";
+import { DesktopGameInfo, type GameInfo } from "../desktop/gameInfo";
 import "../profile-photo.css";
 import "../nickname-tags.css";
 import { honorific, plainName } from '../names';
@@ -456,7 +457,13 @@ function useStuck(mark: { current: HTMLElement | null }) {
   const [stuck, setStuck] = useState(false);
   useEffect(() => {
     let frame = 0;
-    const measure = () => { frame = 0; const node = mark.current; if (node) setStuck(node.getBoundingClientRect().top < 0); };
+    const measure = () => {
+      frame = 0;
+      const node = mark.current;
+      if (!node) return;
+      const head = node.closest(".pc-game")?.querySelector<HTMLElement>(".pc-header");
+      setStuck(node.getBoundingClientRect().top < (head?.offsetHeight ?? 0));
+    };
     const queue = () => { if (!frame) frame = requestAnimationFrame(measure); };
     measure();
     window.addEventListener("scroll", queue, { passive: true });
@@ -476,12 +483,14 @@ export function TabHeader({ title, gold }: { title: string; gold: number }) {
   </>;
 }
 export function Toolbar({
+  desktopInfo,
   title,
   onBack,
   left,
   gold,
   right,
 }: {
+  desktopInfo?: GameInfo;
   title: ReactNode;
   onBack: () => void;
   /** Next to the way back. */
@@ -491,6 +500,8 @@ export function Toolbar({
 }) {
   const slot = useRef<HTMLDivElement>(null);
   const stuck = useStuck(slot);
+  const pageInfo = useContext(DesktopGameInfo);
+  const info = pageInfo && (desktopInfo ?? pageInfo);
   return (
     <div className="game-toolbar-slot" ref={slot}>
       <header className={`game-toolbar${stuck ? " is-stuck" : ""}`}>
@@ -505,6 +516,7 @@ export function Toolbar({
           {left}
         </div>
         <h1>{title}</h1>
+        {info && <div className="pc-game-meta"><span>{info[0]}</span><strong>{info[1]}</strong></div>}
         {right ?? (gold !== undefined ? <Gold value={gold} /> : <span />)}
       </header>
     </div>

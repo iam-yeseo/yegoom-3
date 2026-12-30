@@ -104,42 +104,46 @@ export function SetLobby({ title, tone, gold, onBack, art, phase, noun = "세트
 
   return <section className="page set-lobby" data-tone={tone}>
     <Toolbar title={title} onBack={onBack} gold={gold} />
-    <div className="page-body">
-      <section className="card tab-card stack-card set-lobby-card" data-phase={phase} aria-label={`이번 ${noun}`}>
-        <div className="set-lobby-head">
-          <span className="set-lobby-art"><img src={art} alt="" width="112" height="112" /></span>
-          <div className="set-lobby-text">
-            <span className={`tab-chip ${card.chip[0]}`}>{card.chip[1]}</span>
-            <h2>{card.heading}</h2>
-            <p role={phase === "failed" ? "alert" : undefined}>{card.text}</p>
+    <div className="page-body game-columns">
+      <div className="game-panel">
+        <section className="card tab-card stack-card set-lobby-card" data-phase={phase} aria-label={`이번 ${noun}`}>
+          <div className="set-lobby-head">
+            <span className="set-lobby-art"><img src={art} alt="" width="112" height="112" /></span>
+            <div className="set-lobby-text">
+              <span className={`tab-chip ${card.chip[0]}`}>{card.chip[1]}</span>
+              <h2>{card.heading}</h2>
+              <p role={phase === "failed" ? "alert" : undefined}>{card.text}</p>
+            </div>
           </div>
-        </div>
-        {phase === "done" && done?.marks}
-        <FactRow facts={facts} label={`${noun} 정보`} />
-      </section>
-      {closed && (phase === "done" || phase === "left" || phase === "sending" || phase === "admin") && <section className="card tab-card set-lobby-closed" role="status">
-        <strong>{closed.title}</strong><p>{closed.text}</p>
-      </section>}
-      {syncError && <p className="card set-lobby-alert" role="alert">{syncError}</p>}
-      {records !== undefined && <section className="card tab-card set-lobby-today" aria-label="오늘의 기록">
-        <div className="tab-card-head"><h2>오늘의 기록</h2>{phase !== "admin" && records && <span>{mine === undefined ? "내 기록 없음" : `내 최고 ${mine}${unit}`}</span>}</div>
-        {!records ? <p className="list-empty">오늘 기록을 불러오는 중…</p>
-          : !board.length ? <p className="list-empty">아직 오늘 기록이 없어요. 첫 기록의 주인공이 되어 보세요!</p>
-          : <ol className="person-list">{board.map(player => <PersonRow key={player.username} username={player.username} me={player.username === me}
-            place={1 + board.filter(other => other.best > player.best).length} name={name(player.username)}
-            detail={player.sets.map(entry => `${entry.when} ${entry.value}${unit}`).join(" · ")}
-            side={<b className="score">{player.best}<small>{unit}</small></b>} />)}</ol>}
-      </section>}
-      <section className="card setting-list">
-        <InfoRow label="게임 방법과 보상">{guide}</InfoRow>
-        <SettingRow label="소리" value={sound.muted ? "꺼짐" : "켜짐"} onClick={sound.toggle} />
-      </section>
+          {phase === "done" && done?.marks}
+          <FactRow facts={facts} label={`${noun} 정보`} />
+        </section>
+        {!hideBar && (primary || onPractice) && <BottomBar desktopInline label={`${title} 시작`}
+          note={error && phase !== "failed" ? <span className="set-lobby-error" role="alert">{error}</span> : note}>
+          {onPractice && <button type="button" className={primary ? "secondary-button" : "primary-button"} disabled={starting} onClick={onPractice}>{primary ? "연습" : "연습 시작하기"}</button>}
+          {primary && <button type="button" className="primary-button" disabled={starting || !primary.act} onClick={primary.act}>{primary.label}</button>}
+        </BottomBar>}
+        {closed && (phase === "done" || phase === "left" || phase === "sending" || phase === "admin") && <section className="card tab-card set-lobby-closed" role="status">
+          <strong>{closed.title}</strong><p>{closed.text}</p>
+        </section>}
+        {syncError && <p className="card set-lobby-alert" role="alert">{syncError}</p>}
+      </div>
+      <div className="game-panel">
+        {records !== undefined && <section className="card tab-card set-lobby-today" aria-label="오늘의 기록">
+          <div className="tab-card-head"><h2>오늘의 기록</h2>{phase !== "admin" && records && <span>{mine === undefined ? "내 기록 없음" : `내 최고 ${mine}${unit}`}</span>}</div>
+          {!records ? <p className="list-empty">오늘 기록을 불러오는 중…</p>
+            : !board.length ? <p className="list-empty">아직 오늘 기록이 없어요. 첫 기록의 주인공이 되어 보세요!</p>
+            : <ol className="person-list">{board.map(player => <PersonRow key={player.username} username={player.username} me={player.username === me}
+              place={1 + board.filter(other => other.best > player.best).length} name={name(player.username)}
+              detail={player.sets.map(entry => `${entry.when} ${entry.value}${unit}`).join(" · ")}
+              side={<b className="score">{player.best}<small>{unit}</small></b>} />)}</ol>}
+        </section>}
+        <section className="card setting-list">
+          <InfoRow label="게임 방법과 보상">{guide}</InfoRow>
+          <SettingRow label="소리" value={sound.muted ? "꺼짐" : "켜짐"} onClick={sound.toggle} />
+        </section>
+      </div>
     </div>
-    {!hideBar && (primary || onPractice) && <BottomBar label={`${title} 시작`}
-      note={error && phase !== "failed" ? <span className="set-lobby-error" role="alert">{error}</span> : note}>
-      {onPractice && <button type="button" className={primary ? "secondary-button" : "primary-button"} disabled={starting} onClick={onPractice}>{primary ? "연습" : "연습 시작하기"}</button>}
-      {primary && <button type="button" className="primary-button" disabled={starting || !primary.act} onClick={primary.act}>{primary.label}</button>}
-    </BottomBar>}
     {children}
   </section>;
 }

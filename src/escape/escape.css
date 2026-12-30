@@ -282,3 +282,73 @@ html:has(.eg) { overflow: hidden; scrollbar-gutter: auto; }
   .eg-shelf { grid-template-columns: repeat(10, minmax(0, 1fr)); }
   .eg-shelf > * { height: 40px; padding: 2px; }
 }
+
+/* Both the arcade and the public link render this game outside the main app shell. */
+@media (min-width: 1024px) and (min-height: 640px) {
+  /* Only the arcade lobby leaves room for the site navigation. */
+  .eg:not(:has(.eg-front)) { z-index: 130; }
+  .eg:has(.eg-front .pc-game-meta) { top: var(--pc-head); }
+  .eg-front { background: var(--cream); scrollbar-gutter: stable both-edges; }
+  .eg-front > .desktop-brand { display: none; }
+  .eg-front .app-shell {
+    display: grid; align-content: start; align-items: start; gap: 20px 24px;
+    grid-template-columns: minmax(0, 1fr) max(370px, 39%);
+    grid-template-rows: auto auto auto auto 1fr;
+    width: var(--pc-page, min(1248px, 92%)); max-width: none; margin: 0 auto;
+    border-radius: 0; box-shadow: none; padding-bottom: 28px; overflow: visible;
+  }
+  .eg-front .game-toolbar-slot { grid-column: 1 / -1; height: 80px; }
+  .eg-front .game-toolbar { height: 80px; padding: 8px 0 0; }
+  .eg-front .game-toolbar:not(:has(.pc-game-meta)) h1 { font-size: 24px; }
+  .eg-front .game-toolbar .icon-button { background: white; border-radius: 16px; width: 48px; height: 48px; }
+  .eg-front .pc-game-meta strong { color: #185f96; background: #e3f1fc; }
+  .eg-front .screen-body { display: contents; }
+  .eg-front .eg-season-head { grid-area: 2 / 1; padding: 0 24px; }
+  .eg-front .eg-season-head h2 { font-size: 16px; }
+  .eg-front .eg-ticket { grid-area: 3 / 1 / -1; }
+  .eg-front .eg-cover { aspect-ratio: 738 / 405; }
+  .eg-front .eg-chapters { grid-area: 2 / 2 / 4; padding: 12px 0; }
+  .eg-front .eg-shelf { gap: 12px 8px; }
+  .eg-front .eg-shelf button:hover { box-shadow: 0 0 0 2px var(--coral); }
+  .eg-front .setting-list { grid-area: 5 / 2; }
+  .eg-front .bottom-bar {
+    grid-area: 4 / 2; position: static; padding: 20px 24px; background: white;
+    border-radius: var(--radius-card); box-shadow: var(--card-shadow); translate: none;
+  }
+  .eg-front .bottom-bar::before, .eg-front .bottom-bar::after { content: none; }
+  @media (max-height: 700px) {
+    .eg-front .eg-chapters { padding: 4px 0; }
+    .eg-front .setting-row { min-height: 46px; }
+    .eg-front .eg-cover { max-height: 44dvh; }
+  }
+
+  /* Give the camera its own viewport so the objective and actions never cover a clue. */
+  .eg { --eg-panel: clamp(286px, 23vw, 356px); }
+  .eg .hs-play:has(.hs-view) {
+    display: grid; grid-template-columns: minmax(0, 1fr) var(--eg-panel);
+    grid-template-rows: auto auto 1fr; gap: 20px 0;
+    background: linear-gradient(to left, var(--cream) var(--eg-panel), var(--deep) var(--eg-panel));
+  }
+  .eg .hs-play > .hs-view { right: var(--eg-panel); }
+  .eg .hs-play > :is(.eg-bar, .eg-objective, .hs-controls) {
+    grid-column: 2; position: static; translate: none; width: auto; max-width: none; margin-inline: 20px;
+  }
+  .eg .hs-play > .eg-bar { grid-row: 1; padding: 24px 0 0; grid-template-columns: 1fr; gap: 14px; }
+  .eg .hs-play > .eg-bar .eg-tool { justify-self: stretch; flex: 1; min-height: 52px; }
+  .eg .hs-play > .eg-bar .eg-time { padding-block: 10px; font-size: 24px; }
+  .eg .hs-play .eg-tools { justify-self: stretch; gap: 12px; }
+  .eg .hs-play > .eg-objective { grid-row: 2; min-height: 78px; padding: 16px; word-break: keep-all; background: #fff0be; color: #694c00; }
+  .eg .hs-play > .hs-controls { grid-row: 3; flex-direction: column; align-items: stretch; justify-content: flex-end; padding: 0 0 24px; }
+  .eg .hs-controls .eg-stick { align-self: center; }
+  .eg .hs-controls .eg-key-help { flex-wrap: wrap; padding: 14px 8px; }
+  .eg .hs-controls .eg-near { width: 100%; min-height: 56px; margin: 0; }
+  .eg .hs-controls .eg-near:disabled { background: #efe8df; }
+  .eg .hs-play > .hs-keys { left: calc((100% - var(--eg-panel)) / 2); max-width: calc(100% - var(--eg-panel) - 32px); bottom: 20px; }
+  .eg .hs-play:has(.hs-view) + .hs-talk:not(.seen) { padding-right: calc(var(--eg-panel) + 12px); }
+  .eg .hs-talk.seen { flex-direction: row; justify-content: center; gap: 28px; padding-inline: 4vw; }
+  .eg .hs-talk.seen .hs-shot { width: min(55vw, 112dvh, 840px); height: auto; }
+  .eg .hs-talk.seen .hs-box { width: min(34vw, 480px); }
+  .eg .eg-finale main { display: grid; grid-template-columns: 1.3fr 1fr; width: min(92vw, 1040px); gap: 0 28px; }
+  .eg .eg-finale main > :not(img, h2) { margin-top: 14px; }
+  .eg .eg-finale main > img { grid-area: 1 / 1 / span 9; width: 100%; margin: 0; align-self: center; }
+}

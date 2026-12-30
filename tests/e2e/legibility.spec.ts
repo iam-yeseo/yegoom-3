@@ -133,7 +133,7 @@ test('and so it is while a game is on, and in the colour picker', async ({ page 
   }
 
   await page.goto('/#/preview/chat');
-  await page.locator('.chat-bubble', { hasText: '점심에' }).click({ button: 'right' });
+  await page.locator('.chat-line', { hasText: '점심에' }).getByRole('button', { name: '반응 남기기' }).press('Enter');
   await check('the menu of a message', '.chat-menu');
 
   await page.goto('/#/preview/play/catchmind');

@@ -89,6 +89,19 @@ html {
 html:has(.with-tabs) {
   scroll-padding-bottom: calc(var(--tabbar-height) + var(--tabbar-bottom) + var(--column-gap) + 8px);
 }
+/* Suppress long-press selection and image/link menus without intercepting
+   touch events used for scrolling, drawing or playing. Keep fields editable. */
+@media (pointer: coarse), (hover: none) {
+  body {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  input, textarea, [contenteditable]:not([contenteditable="false"]) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
 dialog {
   overscroll-behavior: contain;
 }

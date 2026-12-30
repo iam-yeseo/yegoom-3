@@ -269,17 +269,18 @@ test('an operator tries the machine without a reward, and nothing enters a book'
   await expect(page.locator('.doll-cards .is-unmet')).toHaveCount(15);
 });
 
-for (const [width, height] of [[320, 568], [390, 844], [844, 390], [1280, 800]] as const) {
+for (const [width, height] of [[320, 568], [390, 844], [844, 390], [1024, 640], [1280, 800]] as const) {
   test(`at ${width}×${height} the machine, the book and the results are whole and in reach`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await machineWith(page, base, { board: pair(15, 4) });
     const wide = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     expect(await wide()).toBeLessThanOrEqual(0);
-    // The whole machine can be seen over the buttons that move it.
+    // The machine stays in reach with the controls below or to its right.
     const console = (await page.locator('.claw-console').boundingBox())!;
     for (const part of [machine(page), page.locator('.claw-grades'), button(page, '뽑기 시작')]) await inside(page, part, 'the machine');
     const cabinet = (await machine(page).boundingBox())!;
-    expect(cabinet.y + cabinet.height <= console.y + 1 || cabinet.x + cabinet.width <= console.x).toBe(true);
+    if (width >= 1024 || width > height) expect(cabinet.x + cabinet.width).toBeLessThanOrEqual(console.x);
+    else expect(cabinet.y + cabinet.height).toBeLessThanOrEqual(console.y + 1);
     for (const target of [page.locator('.claw-book'), button(page, '게임 규칙과 확률'), button(page, /^소리/)]) expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
     await button(page, '게임 규칙과 확률').click();
@@ -289,6 +290,14 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390], [1280, 800]] 
     await button(page, /^인형 도감/).click();
     await expect(page.locator('.doll-cards li')).toHaveCount(15);
     expect(await wide()).toBeLessThanOrEqual(0);
+    if (width >= 1024) {
+      const summary = (await page.locator('.doll-summary').boundingBox())!;
+      const cards = (await page.locator('.doll-cards').boundingBox())!;
+      expect(cards.x + cards.width).toBeLessThan(summary.x);
+      const rows = await page.locator('.doll-cards li').evaluateAll(items => items.map(item => item.getBoundingClientRect().top));
+      expect(rows.filter(top => top === rows[0])).toHaveLength(4);
+      expect(new Set(rows).size).toBe(4);
+    }
     for (const each of await page.locator('.doll-filter button').all()) {
       const box = (await each.boundingBox())!;
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);

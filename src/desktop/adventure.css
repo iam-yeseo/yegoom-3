@@ -1,0 +1,106 @@
+@media (min-width: 1024px) and (min-height: 640px) {
+  /* 붕어빵 타이쿤 · keep the shop and today's menu beside the choices for this shift. */
+  .pc-game[data-game="bungeo"] .pc-game-meta strong { background: #fff4cc; color: #846305; }
+  .pc-game .bgl-body {
+    display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-areas: "shop prep" "special shift" "manage manage";
+  }
+  .pc-game .bgl-body .cover-card {
+    grid-area: shop; display: flex; flex-direction: column; contain: size; min-height: clamp(280px, 44dvh, 450px);
+  }
+  .pc-game .bgl-body .cover-picture { flex: 1; width: 100%; min-height: 0; }
+  .pc-game .bgl-body .cover-body { padding: 20px 24px; }
+  .pc-game .bgl-menu { grid-area: special; gap: 18px; padding: 12px 24px; font-size: 17px; }
+  .pc-game .bgl-menu img { width: 68px; height: 68px; }
+  .pc-game .bgl-prep { grid-area: prep; padding: 24px; display: grid; grid-template-rows: auto 1fr auto 2fr; }
+  .pc-game .bgl-prep h2 { font-size: 19px; }
+  .pc-game .bgl-grid { gap: 12px; margin-top: 12px; }
+  .pc-game .bgl-grid button { font-size: 16px; }
+  .pc-game .bgl-grid button:enabled:hover { box-shadow: inset 0 0 0 2px var(--coral); }
+  .pc-game .bgl-shift { grid-area: shift; }
+  .pc-game .bgl-body .setting-list { grid-area: manage; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 36px; padding: 8px 24px; }
+  .pc-game .bgl-body .setting-row:nth-child(-n+3) { border-top: 0; }
+  .pc-game .bgl-body:not(:has(.bgl-grid)) { grid-template-areas: "shop special" "shop prep" "shop shift" "manage manage"; }
+  .pc-game .bgl-prep:has(.bgl-hint) { display: block; }
+
+  /* The live counter is a portal. Orders and pans share the left, with the fillings always in reach. */
+  .play-shell:has(.bun-scene) {
+    display: grid; grid-template-columns: minmax(0, 1fr) clamp(280px, 25vw, 360px);
+    grid-template-rows: auto minmax(0, 1fr); gap: 12px 24px; padding: 12px max(32px, (100% - 1248px) / 2) 28px;
+  }
+  .play-shell:has(.bun-scene) .play-top { grid-column: 1 / -1; max-width: none; padding-inline: 0; gap: 20px; }
+  .play-shell .bun-hud { gap: 8px; }
+  .play-shell .bun-hud strong { font-size: 21px; }
+  .play-shell .bun-hud > span, .play-shell .bun-hud b { font-size: 17px; }
+  .play-shell .play-stage:has(.bun-scene) { padding: 0; }
+  .play-shell .play-frame:has(.bun-scene) { width: 100cqw; }
+  .play-shell .bun-bubble { max-width: 172px; }
+  .play-shell .bun-iron { padding: 12px; gap: 12px; }
+  .play-shell .play-bottom:has(.bun-tray) {
+    max-width: none; padding: 18px; border-radius: 22px;
+    background: #251b2780; box-shadow: inset 0 0 0 1px #ffedce2b;
+  }
+  .play-shell .bun-tray { grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
+  .play-shell .bun-guidance { display: grid; align-items: center; min-height: 48px; padding: 0; font-size: 16px; line-height: 1.45; word-break: keep-all; }
+  .play-shell .bun-tastes { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(0, 1fr)); gap: 12px; }
+  .play-shell .bun-tastes button { align-content: center; font-size: 15px; }
+  .play-shell .bun-tastes button:hover { outline: 2px solid #ffdf80; }
+  .play-shell .bun-tastes img { width: clamp(32px, 6dvh, 64px); height: clamp(32px, 6dvh, 64px); }
+  .play-shell .bun-tastes b { right: 0; font-size: 12px; padding: 3px 8px; }
+
+  /* 캐치마인드 · the paper stays put while the controls on its right change with each turn. */
+  .pc-game .catchmind-page .pc-game-meta strong { color: #185f96; background: #e3f1fc; }
+  .pc-game .catchmind-page .page-body {
+    display: grid; grid-template-columns: minmax(0, 1fr) max(390px, 38%); column-gap: 24px;
+    grid-template-rows: repeat(6, max-content) 1fr; align-items: start; row-gap: 0;
+  }
+  .pc-game .catchmind-page .page-body > *, .pc-game .catchmind-page .drawing-workspace > * {
+    grid-column: 2; min-width: 0; margin-bottom: 20px;
+  }
+  .pc-game .catchmind-page .drawing-workspace { display: contents; }
+  .pc-game .catchmind-page :is(.pg-drawing-card, .cm-waiting, .pg-canvas-card).card {
+    grid-column: 1; grid-row: 1 / -1; position: sticky; top: var(--pc-game-top);
+    padding: 20px; margin-bottom: 0;
+  }
+  .pc-game .catchmind-page .cm-waiting { min-height: 320px; justify-content: center; }
+  .pc-game .catchmind-page .pg-drawing-card.card { padding: 22px 24px; }
+  .pc-game .catchmind-page .pg-picture { max-height: min(680px, 100dvh - var(--pc-game-top) - 150px); }
+  .pc-game .catchmind-page .pg-drawing-card:has(.pg-prompt) .pg-picture { max-height: min(680px, 100dvh - var(--pc-game-top) - 188px); }
+  .pc-game .catchmind-page .pg-author strong, .pc-game .catchmind-page .cm-word label { font-size: 18px; }
+  .pc-game .catchmind-page .drawing-layers { width: min(100%, 680px, 100dvh - var(--pc-game-top) - 68px); }
+  .pc-game .catchmind-page .drawing-tools { padding: 18px; gap: 12px; }
+  .pc-game .catchmind-page .drawing-tools button { flex: 1; height: 50px; }
+  .pc-game .catchmind-page .drawing-width-row button:nth-last-child(-n+2) { flex: 1.75; }
+  .pc-game .catchmind-page .pc-game-actions:has(.pg-answer) { order: -1; padding-inline: 24px; }
+  .pc-game .catchmind-page .pg-fail-nodes { gap: 8px; }
+  .pc-game .catchmind-page .pg-fail-nodes > span { max-width: 30px; }
+  .pc-game .catchmind-page .cm-previous-round { padding-inline: 24px; }
+  .pc-game .cm-gallery .segmented { width: min(100%, 480px); align-self: center; }
+  .pc-game .cm-gallery-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 20px; }
+  .pc-game .cm-gallery-tile { padding: 14px; border-radius: var(--radius-card); }
+  .pc-game .cm-gallery-tile > span { aspect-ratio: 1.1; }
+  .pc-game .cm-gallery-tile small { margin-top: 8px; font-size: 13px; }
+  .pc-game .cm-gallery-more { display: grid; justify-items: center; align-content: center; gap: 20px; padding: 14px; }
+  .pc-game .cm-gallery-more img { width: 96px; height: 96px; padding: 5px; background: #fff4cc; border-radius: 30px; }
+  .pc-game .cm-gallery-more .home-expand { width: min(178px, 100%); margin: 0; }
+  .pc-game .cm-gallery-tile:hover { box-shadow: 0 0 0 2px #b9a3f0; }
+  .pc-game .cm-gallery-tile strong { font-size: 16px; }
+  .pc-game .cm-gallery-modal[open] {
+    display: grid; grid-template-columns: minmax(0, 1fr) 312px; grid-template-rows: auto auto 1fr auto;
+    width: min(930px, 94vw); padding: 24px; gap: 20px 28px;
+  }
+  .pc-game .cm-gallery-picture { grid-column: 1; grid-row: 1 / -1; margin: 0; }
+  .pc-game .cm-gallery-navigation { grid-row: -2 / -1; margin: 0; }
+
+  @media (max-height: 740px) {
+    .pc-game .bgl-prep { padding: 14px 18px; }
+    .pc-game .bgl-grid { gap: 8px; margin-top: 8px; }
+    .pc-game .bgl-grid + .tab-card-head { margin-top: 12px; }
+    .pc-game .bgl-grid button { min-height: 56px; padding-block: 6px; }
+    .pc-game .bgl-shift { padding-block: 12px; }
+    .pc-game .catchmind-page .drawing-tools { padding: 14px; }
+    .pc-game .catchmind-page .drawing-tools button { height: 44px; }
+    .pc-game .catchmind-page .cm-word { padding-block: 12px; }
+    .pc-game .catchmind-page .page-body > *, .pc-game .catchmind-page .drawing-workspace > * { margin-bottom: 12px; }
+  }
+}

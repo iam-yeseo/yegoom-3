@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, type TouchEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, type TouchEvent } from "react";
 import { CHAT_REACTIONS, CHAT_RULES, chatLength, chatText, type ChatMessage, type ChatReaction } from "../../shared/chat";
 import { accountChanged, ApiFailure, refusedByServer } from "../api";
 import { offsetFromAnswer } from "../clock";
@@ -223,28 +223,25 @@ function skipClickOfThisTouch() {
   window.addEventListener("pointercancel", lifted, true);
 }
 
-/** Holding a bubble opens its menu, as a right click does on a computer. */
+/** Holding a bubble offers reactions and a reply. */
 function useHold(onHold?: (bubble: HTMLElement) => void) {
-  const timer = useRef(0), start = useRef({ x: 0, y: 0 }), held = useRef(false);
+  const timer = useRef(0), start = useRef({ x: 0, y: 0 });
   const cancel = (node?: HTMLElement) => { clearTimeout(timer.current); node?.removeAttribute("data-held"); };
   useEffect(() => cancel, []);
   if (!onHold) return {};
-  const lift = (event: PointerEvent<HTMLElement>) => { cancel(event.currentTarget); held.current = false; };
-  const open = (node: HTMLElement) => { cancel(node); if (!held.current) { held.current = true; onHold(node); } };
+  const lift = (event: PointerEvent<HTMLElement>) => cancel(event.currentTarget);
   return {
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
       cancel(event.currentTarget);
-      held.current = false;
       if (event.pointerType === "mouse" || !event.isPrimary) return;
       const node = event.currentTarget;
       // It gives way under the finger until the menu opens.
       node.toggleAttribute("data-held", true);
       start.current = { x: event.clientX, y: event.clientY };
-      timer.current = window.setTimeout(() => { skipClickOfThisTouch(); buzz(); open(node); }, 380);
+      timer.current = window.setTimeout(() => { skipClickOfThisTouch(); buzz(); cancel(node); onHold(node); }, 380);
     },
     onPointerMove: (event: PointerEvent<HTMLElement>) => { if (Math.hypot(event.clientX - start.current.x, event.clientY - start.current.y) > 10) cancel(event.currentTarget); },
     onPointerUp: lift, onPointerCancel: lift,
-    onContextMenu: (event: MouseEvent<HTMLElement>) => { event.preventDefault(); open(event.currentTarget); },
   };
 }
 
@@ -299,11 +296,11 @@ function Overlay({ className, label: name, onClose, children }: { className: str
 
 const BAR = { width: 276, height: 52 }, ROW = 48, GAP = 10, EDGE = 12;
 /** The bubble stays lit where it is, unless the bar and the menu need the room. */
-function MessageMenu({ entry, mine, bubble, column, own, children, onClose, onReact, onReply, onCopy }: {
-  entry: Entry; mine: boolean; bubble: DOMRect; column: DOMRect; own?: ChatReaction; children: (style: CSSProperties) => ReactNode;
-  onClose: () => void; onReact: (kind: ChatReaction, from: DOMRect) => void; onReply: () => void; onCopy: () => void;
+function MessageMenu({ mine, bubble, column, own, children, onClose, onReact, onReply, onCopy }: {
+  mine: boolean; bubble: DOMRect; column: DOMRect; own?: ChatReaction; children: (style: CSSProperties) => ReactNode;
+  onClose: () => void; onReact: (kind: ChatReaction, from: DOMRect) => void; onReply: () => void; onCopy?: () => void;
 }) {
-  const menuHeight = 8 + ROW * (entry.text ? 2 : 1), screenHeight = window.innerHeight;
+  const menuHeight = 8 + ROW * (onCopy ? 2 : 1), screenHeight = window.innerHeight;
   const height = Math.min(bubble.height, screenHeight - BAR.height - menuHeight - 2 * GAP - 2 * EDGE);
   const top = Math.min(Math.max(bubble.top, EDGE + BAR.height + GAP), screenHeight - EDGE - menuHeight - GAP - height);
   const side = (width: number) => Math.min(Math.max(mine ? bubble.right - width : bubble.left, column.left + EDGE), column.right - EDGE - width);
@@ -316,7 +313,7 @@ function MessageMenu({ entry, mine, bubble, column, own, children, onClose, onRe
     <div className="chat-lit" inert>{children({ position: "absolute", left: bubble.left, top, width: bubble.width, height, maxWidth: "none", overflow: height < bubble.height ? "hidden" : undefined })}</div>
     <div className="chat-menu-list" style={{ left: side(180), top: top + height + GAP }}>
       <button type="button" onClick={onReply}>답장<Icon d={REPLY} size={20} /></button>
-      {entry.text && <button type="button" onClick={onCopy}>복사<Icon d={COPY} size={20} /></button>}
+      {onCopy && <button type="button" onClick={onCopy}>복사<Icon d={COPY} size={20} /></button>}
     </div>
   </>}</Overlay>;
 }
@@ -428,7 +425,7 @@ export function Chat({ user, demo, onBack, onAccountChanged, pcSide }: {
   const [reply, setReply] = useState<ChatMessage | null>(null);
   const [picked, setPicked] = useState<{ url: string; width: number; height: number } | null>(null);
   const [notice, setNotice] = useState("");
-  const [menu, setMenu] = useState<{ entry: Entry; mine: boolean; bubble: DOMRect; column: DOMRect } | null>(null);
+  const [menu, setMenu] = useState<{ entry: Entry; mine: boolean; bubble: DOMRect; column: DOMRect; onCopy?: () => void } | null>(null);
   const [viewed, setViewed] = useState<{ entry: Entry; from: DOMRect } | null>(null);
   /** Reading further up: the way back down, and who has written in the meantime. */
   const [away, setAway] = useState(false);
@@ -628,9 +625,11 @@ export function Chat({ user, demo, onBack, onAccountChanged, pcSide }: {
     const message = room?.messages.find(item => item.id === id);
     if (message) answer(message);
   });
-  const openMenu = (entry: Entry, mine: boolean, bubble: HTMLElement) => {
+  const openMenu = (via: "hold" | "tools", entry: Entry, mine: boolean, bubble: HTMLElement) => {
     release();
-    setMenu({ entry, mine, bubble: boxAtRest(bubble, mine), column: screen.current!.getBoundingClientRect() });
+    const words = entry.text;
+    setMenu({ entry, mine, bubble: boxAtRest(bubble, mine), column: screen.current!.getBoundingClientRect(),
+      onCopy: via === "tools" && words ? () => void copy(words) : undefined });
   };
 
   return <div className={pcSide ? "pc-main-grid pc-chat" : "chat-wrap"}>
@@ -653,11 +652,11 @@ export function Chat({ user, demo, onBack, onAccountChanged, pcSide }: {
                   {real && <span className="chat-pull" aria-hidden="true"><Icon d={REPLY} size={18} /></span>}
                   <div className="chat-row">
                     <Bubble entry={entry} mine={group.mine} tail={index === 0} found={found?.id === entry.id} nameOf={nameOf} src={srcOf(entry)} now={now}
-                      onHold={real ? node => openMenu(entry, group.mine, node) : undefined} onPhoto={bubble => setViewed({ entry, from: bubble.getBoundingClientRect() })}
+                      onHold={real ? node => openMenu("hold", entry, group.mine, node) : undefined} onPhoto={bubble => setViewed({ entry, from: bubble.getBoundingClientRect() })}
                       onQuote={() => find(entry.replyTo!.id)} />
                     {real && last && <time className="chat-time" dateTime={new Date(entry.createdAt).toISOString()}>{clockOf(entry.createdAt)}</time>}
                     {real && <span className="chat-tools">
-                      <button type="button" aria-label="반응 남기기" onClick={event => openMenu(entry, group.mine, event.currentTarget.closest(".chat-row")!.querySelector<HTMLElement>(".chat-bubble")!)}><img src={art("laugh")} alt="" width="20" height="20" /></button>
+                      <button type="button" aria-label="반응 남기기" onClick={event => openMenu("tools", entry, group.mine, event.currentTarget.closest(".chat-row")!.querySelector<HTMLElement>(".chat-bubble")!)}><img src={art("laugh")} alt="" width="20" height="20" /></button>
                       <button type="button" aria-label="답장하기" onClick={() => answer(entry)}><Icon d={REPLY} size={18} /></button>
                     </span>}
                     {entry.outgoing?.failed && <button type="button" className="chat-again" onClick={() => send(entry.outgoing!, setNotice)}>다시 보내기</button>}
@@ -708,7 +707,7 @@ export function Chat({ user, demo, onBack, onAccountChanged, pcSide }: {
         if (!had) flight.current = { key: entry.key, kind, from };
         void react(room!.messages.find(message => message.id === menu.entry.id) ?? entry, kind, setNotice);
       }}
-      onReply={() => answer(menu.entry)} onCopy={() => void copy(menu.entry.text!)}>
+      onReply={() => answer(menu.entry)}>
       {style => <Bubble entry={menu.entry} mine={menu.mine} nameOf={nameOf} src={srcOf(menu.entry)} now={now} style={style} />}
     </MessageMenu>}
     {viewed?.entry.photo && <PhotoViewer {...viewed} src={srcOf(viewed.entry)} name={nameOf(viewed.entry.userId)} now={now} onClose={() => setViewed(null)} />}

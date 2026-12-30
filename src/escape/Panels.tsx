@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatTime, guestName, HINT_MS, score, type EscapeState } from '../../shared/escape';
 import { chapterOf, chapters, following, numberOf, season, type Episode } from '../../shared/season';
+import { DesktopGameInfo } from '../desktop/gameInfo';
 import { DesktopBrand } from '../components/DesktopBrand';
 import type { Sounds } from './audio';
 import { Icon } from './Icon';
@@ -38,7 +39,7 @@ export function Failure({ save, onBack, recovered }: { save: Save; onBack?: () =
 
 /** Ten places. The ones still empty say so, and fill up from shared/season.ts by themselves. */
 function Shelf({ episode, state, choose, disabled }: { episode: Episode; state: EscapeState | null; choose: (id: Episode) => void; disabled: boolean }) {
-  return <div><nav className="eg-shelf" aria-label="에피소드 선택">{Array.from({ length: season.length }, (_, i) => {
+  return <div className="eg-chapters"><nav className="eg-shelf" aria-label="에피소드 선택">{Array.from({ length: season.length }, (_, i) => {
     const chapter = chapters.find(c => numberOf(c.id) === i + 1);
     if (!chapter) return <div key={i} className="eg-empty" role="img" aria-label={label(101 + i) + ' 준비 중'}><Icon name="lock" size={26} /><span>{i + 1}</span></div>;
     // The open episode's own save is newer than the summary read with it.
@@ -67,6 +68,7 @@ export function FrontPage({ episode, choose, gameTitle, state, onBack, show, ran
   /** The buttons that begin the episode, pinned to the bottom. */ actions?: ReactNode;
 }) {
   const chapter = chapterOf(episode), [stuck, setStuck] = useState(false);
+  const info = useContext(DesktopGameInfo);
   // Fires for the page and, on a phone, for the part between the bars.
   return <div className="eg-front" onScrollCapture={e => { if (e.target instanceof Element && e.target.matches('.eg-front, .screen-body')) setStuck(e.target.scrollTop > 0); }}>
     {/* In the arcade this is one more screen in the app column: the window around it stays as it was. */}
@@ -79,6 +81,7 @@ export function FrontPage({ episode, choose, gameTitle, state, onBack, show, ran
               strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
           </button> : <span />}
           <h1>{gameTitle}</h1>
+          {info && <div className="pc-game-meta"><span>{info[0]}</span><strong>{info[1]}</strong></div>}
           <span />
         </header>
       </div>

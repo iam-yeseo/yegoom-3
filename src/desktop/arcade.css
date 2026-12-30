@@ -1,0 +1,166 @@
+/* Mouse and keyboard hints appear at the desktop breakpoint only. */
+.play-panel-title, .play-panel-tip, .claw-keys { display: none; }
+
+@media (min-width: 1024px) and (min-height: 640px) {
+  /* 자유투 · 컬링 · 승부차기 · 산타. Keep the action next to the current set
+     even if the standings run for several screens. */
+  .pc-game:is([data-game="freethrow"], [data-game="santa"]) .pc-game-meta strong { background: #ffe6df; color: #b5432f; }
+  .pc-game:is([data-game="curling"], [data-game="subway"]) .pc-game-meta strong { background: #e3f1fc; color: #216397; }
+  .pc-game[data-game="penalty"] .pc-game-meta strong { background: #e3f6ee; color: #256f55; }
+  .pc-game .set-lobby .game-columns { grid-template-columns: minmax(0, 1.51fr) minmax(370px, 1fr); }
+  .pc-game .set-lobby .set-lobby-card { gap: clamp(16px, 3dvh, 28px); padding: clamp(20px, 3.5dvh, 32px); }
+  .pc-game .set-lobby-head { gap: clamp(22px, 2.25vw, 32px); }
+  .pc-game .set-lobby-art {
+    width: min(16vw, 26dvh, 230px); height: auto; aspect-ratio: 1; border-radius: 25%;
+  }
+  .pc-game .set-lobby-art img { width: 80%; height: 80%; object-fit: contain; }
+  .pc-game .set-lobby-text { gap: 12px; }
+  .pc-game .set-lobby .set-lobby-text h2 { font-size: 30px; line-height: 1.3; }
+  .pc-game .set-lobby-text p { font-size: 15px; line-height: 1.45; }
+  .pc-game .set-lobby .fact-row { padding-block: 18px; }
+  .pc-game :is(.set-lobby, .subway-page) .fact-row dd { font-size: 16px; line-height: 1.4; }
+  .pc-game :is(.set-lobby, .subway-page) .pc-game-actions { padding-inline: 24px; }
+  .pc-game :is(.set-lobby, .subway-page) .bottom-bar-note { font-size: 14px; }
+  .pc-game .set-lobby .person-row { min-height: 68px; }
+
+  /* 올해의 산타 결산 */
+  .pc-game .santa-recap:has(.santa-highlights) { grid-template-columns: 1fr 1fr; gap: var(--pc-gap); }
+  .pc-game .santa-recap .santa-ticket { grid-column: 1; grid-row: 1 / 3; }
+  .pc-game .santa-ticket header { min-height: 210px; padding-inline-start: 32px; }
+  .pc-game .santa-ticket header img { max-width: 270px; }
+  .pc-game .santa-recap :is(.santa-highlights, .santa-breakdown) { padding: 24px; }
+  .pc-game .santa-recap footer { grid-column: 1 / -1; }
+  .pc-game .santa-recap:not(:has(.santa-highlights)), .pc-game .santa-wait,
+  .pc-game :is(.santa-wait, .santa-recap) + .setting-list { width: min(100%, 660px); margin-inline: auto; }
+
+  /* 초속 0cm */
+  .pc-game .subway-page .game-columns { grid-template-columns: minmax(0, 1.37fr) minmax(390px, 1fr); }
+  .pc-game .subway-preview-button .subway-picture { aspect-ratio: 2.25; }
+  .pc-game .subway-run .cover-head h2 { font-size: 22px; }
+  .pc-game .subway-run .cover-picture {
+    width: 100%; max-height: clamp(136px, 100dvh - var(--pc-game-top) - 342px, 316px);
+  }
+  @media (max-height: 720px) {
+    .pc-game :is(.set-lobby, .subway-page) .pc-game-actions { padding-block: 12px; }
+    .pc-game .subway-run .cover-body { padding-block: 12px; }
+    .pc-game .set-lobby .fact-row { padding-block: 12px; }
+  }
+
+  /* The page behind PlayShell is locked. Its scrollbar may still be present
+     when a run starts on a narrow screen and the window is then widened. */
+  html:has(.play-shell) { scrollbar-gutter: auto; scrollbar-width: none; }
+
+  /* The tall courts keep their exact stage ratio and pointer coordinates.
+     Only games which opt into PlayShell's panel use this grid. */
+  .play-shell[data-panel] {
+    --panel-fill: #191a326b;
+    display: grid; justify-content: center; padding: 24px;
+    grid-template-columns: minmax(0, min(62dvh, 680px)) clamp(392px, 34vw, 478px);
+    grid-template-rows: 1fr auto auto 1fr;
+    column-gap: clamp(28px, 4vw, 64px);
+  }
+  .play-shell[data-panel][data-tone="light"] { --panel-fill: #ffffffab; }
+  .play-shell[data-panel] .play-stage { grid-area: 1 / 1 / -1 / 2; padding: 0; }
+  .play-shell[data-panel] .play-frame { border-radius: 28px; box-shadow: 0 14px 48px #30223f29; }
+  .play-shell[data-panel] .play-top {
+    grid-area: 2 / 2; display: grid; grid-template-columns: 44px 1fr 44px;
+    gap: 24px 8px; padding: 24px 24px 0; border-radius: 28px 28px 0 0; background: var(--panel-fill);
+  }
+  .play-shell[data-panel] :is(.play-close, .play-icon-button) { width: 44px; height: 44px; }
+  .play-shell[data-panel] .play-panel-title { display: block; text-align: center; font-size: 22px; }
+  .play-shell[data-panel] .play-top-main { grid-area: 2 / 1 / 3 / -1; }
+  .play-shell[data-panel] .play-bottom {
+    grid-area: 3 / 2; padding: 20px 24px 24px; gap: 18px; border-radius: 0 0 28px 28px; background: var(--panel-fill);
+  }
+  .play-shell[data-panel] :is(.freethrow-practice-stats, .arcade-practice-stats) {
+    justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 16px;
+  }
+  .play-shell[data-panel] :is(.freethrow-status, .arcade-status) { min-height: 3em; font-size: 16px; text-align: left; }
+  .play-shell[data-panel] :is(.freethrow-readout, .arcade-readout) { padding: 16px; }
+  .play-shell[data-panel] :is(.freethrow-readout, .arcade-readout) small { font-size: 13px; }
+  .play-shell[data-panel] .arcade-readout-row .arcade-readout { grid-template-columns: 1fr; }
+  .play-shell[data-panel] .play-panel-tip {
+    display: block; margin: 0; padding-top: 16px; border-top: 1px solid var(--play-track);
+    font-size: 14px; line-height: 1.65; word-break: keep-all;
+  }
+  .play-shell[data-panel] kbd, .pc-game .claw-keys kbd {
+    padding: 3px 7px; background: white; border-radius: 7px; box-shadow: 0 2px 0 #d7d2dd;
+    font: inherit; font-weight: 800; color: var(--text);
+  }
+
+  /* Keep the train canvas edge to edge and the sight line centered between
+     the station sign above and the instruments and brake handle below. */
+  .play-shell:has(.subway-view) { padding-block: clamp(18px, 5.4dvh - 16.5px, 32px) 40px; }
+  .play-shell .subway-scenery::after { display: none; }
+  .play-shell .play-top:has(.subway-top) {
+    width: 440px; min-height: 68px; padding: 6px 12px;
+    background: white; border-radius: var(--radius-card); box-shadow: var(--card-shadow);
+  }
+  .play-frame:has(.subway-view) { width: 100%; height: 100%; aspect-ratio: auto; }
+  .play-shell .play-bottom:has(.subway-controls) { max-width: none; padding: 0; }
+  .play-shell .subway-controls {
+    grid-template-columns: clamp(396px, 32.1vw, 462px) 408px; justify-content: center;
+    gap: 10px 16px; align-items: center;
+  }
+  .play-shell .subway-desk.card {
+    grid-row: span 2; row-gap: 8px; padding-block: clamp(9px, 2.5dvh - 7px, 15px);
+    border-radius: var(--radius-card); background: white;
+  }
+  .play-shell .subway-gauge b { font-size: clamp(26px, 2.1vw, 30px); }
+  .play-shell .subway-steps .subway-step { height: 58px; }
+
+  /* 캐릭터 뽑기. The claw's physics and glass use a 600 × 420 plane. */
+  .pc-game .claw-page, .pc-game .doll-book { --page-tone: var(--cream); background: var(--cream); }
+  .pc-game .claw-page .pc-game-meta strong { background: #ffe6df; color: #b84027; }
+  .pc-game .claw-page > .page-body {
+    display: grid; grid-template-columns: minmax(0, 1fr) max(368px, 34.8%);
+    grid-template-rows: auto auto auto 1fr; align-items: start; gap: 20px 24px;
+  }
+  .pc-game .claw-cabinet {
+    --glass-height: calc(100dvh - var(--pc-game-top) - 154px);
+    grid-area: 1 / 1 / -1 / 2; justify-self: center;
+    width: min(100%, calc(var(--glass-height) * 1.8 + 36px)); padding: 20px 18px;
+  }
+  .pc-game .claw-page .claw-glass canvas {
+    width: min(89%, calc(var(--glass-height) * 10 / 7)); margin-inline: auto;
+  }
+  .pc-game .claw-sign { margin-bottom: 16px; gap: 8px; }
+  .pc-game .claw-sign strong { font-size: 20px; }
+  .pc-game .claw-grades { margin-top: 16px; padding-inline: 24px; }
+  .pc-game .claw-grades li { height: 28px; font-size: 13px; }
+  .pc-game .claw-wallet { padding: 12px 24px; }
+  .pc-game .claw-wallet-heading p { display: none; }
+  .pc-game .claw-wallet-heading b { font-size: 20px; line-height: 26px; }
+  .pc-game .claw-packs { margin-top: 8px; }
+  .pc-game .claw-packs .secondary-button { min-height: 48px; padding: 4px; gap: 0; border-radius: 14px; }
+  .pc-game .claw-guide { order: 1; display: flex; justify-content: space-between; padding: 0 24px; }
+  .pc-game .claw-guide .setting-row { width: auto; min-height: 46px; gap: 8px; }
+  .pc-game .claw-guide .setting-row + .setting-row { border: 0; gap: 4px; }
+  .pc-game .claw-guide .setting-row + .setting-row strong { color: var(--muted); font-size: 13px; font-weight: 400; }
+  .pc-game .claw-guide .setting-row + .setting-row svg { display: none; }
+  .pc-game .claw-console .bottom-bar-note { margin-bottom: 12px; font-size: 14px; }
+  .pc-game .claw-keys {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin-top: 14px;
+    font-size: 13px; line-height: 22px; color: var(--muted);
+  }
+  .pc-game .claw-keys kbd { background: #f5f3f8; }
+
+  /* 인형 도감. A four-card row with any incomplete final row centred. */
+  .pc-game .doll-book::before { content: none; }
+  .pc-game .doll-book > .page-body, .pc-game .doll-book-opening {
+    display: grid; grid-template-columns: minmax(0, 1fr) 41%; align-items: start; gap: 24px;
+  }
+  .pc-game .doll-book > .page-body > :only-child { grid-column: 1 / -1; }
+  .pc-game .doll-book-side, .pc-game .doll-book-opening > .card { grid-area: 1 / 2; }
+  .pc-game .doll-book-side { position: sticky; top: var(--pc-game-top); gap: 20px; }
+  .pc-game .doll-summary { padding: 16px; }
+  .pc-game .doll-sets > section { padding: 20px 24px; border-radius: var(--radius-card); background: white; }
+  .pc-game .doll-sets h2 { margin-bottom: 16px; font-size: 21px; line-height: 1.4; }
+  .pc-game .doll-sets[data-single="true"] h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .pc-game .doll-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 16px; }
+  .pc-game .doll-cards > * { flex: 0 0 calc((100% - 48px) / 4); min-width: 0; }
+  .pc-game .doll-cards button { min-height: 144px; padding: 8px 6px; }
+  .pc-game .doll-cards .doll-picture { width: 76px; height: 76px; }
+  .pc-game .doll-cards strong { font-size: 14px; line-height: 1.4; margin-top: 3px; }
+  .pc-game .doll-book-failed { margin-inline: auto; width: min(460px, 100%); }
+}

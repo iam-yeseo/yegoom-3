@@ -179,7 +179,10 @@
 .mr-window:is(.mr-opened, .mr-link, .mr-report) .mr-window-body > p { margin: 0; color: var(--muted); font-size: 14px; line-height: 21px; }
 .mr-window:is(.mr-opened, .mr-look) .mr-window-body { overflow-y: auto; }
 .mr-window.mr-report .mr-window-body > p { margin-bottom: 14px; font-size: 13px; line-height: 19px; }
-.mr-window.mr-link .mr-window-body > .mr-address { margin: 14px 0 8px; padding: 14px 16px; border-radius: 16px; background: #f3eee8; color: var(--text); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; word-break: break-all; user-select: all; -webkit-user-select: all; -webkit-touch-callout: default; }
+.mr-window.mr-link .mr-window-body > .mr-address { margin: 14px 0 8px; padding: 14px 16px; border-radius: 16px; background: #f3eee8; color: var(--text); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; word-break: break-all; }
+@media (hover: hover) and (pointer: fine) {
+  .mr-address { -webkit-user-select: all; user-select: all; }
+}
 .mr-window.mr-link .mr-window-body > .mr-small { font-size: 13px; line-height: 19px; }
 .mr-places span { display: flex; align-items: center; justify-content: center; height: 60px; border-radius: 14px; background: #fff; }
 .mr-look .mr-mine strong { flex: 0 0 100%; color: var(--text); font-size: 15px; font-weight: 800; }

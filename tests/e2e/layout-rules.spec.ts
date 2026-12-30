@@ -39,7 +39,14 @@ test('the button bar and the tabs end with the app, also in a wide window', asyn
         expect((await box(header)).y).toBe(0);
         await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
         expect((await box(header)).y).toBe(0);
-        expect((await box(header)).width).toBe(size[0]);
+        expect((await box(header)).width).toBe(await page.locator('.app-shell').evaluate(node => node.clientWidth));
+        continue;
+      }
+      if (path === '/play/vault' && size === WIDE) {
+        const vault = await box(page.locator('.vault-stage')), form = await box(page.locator('.vault-form'));
+        expect(vault.x + vault.width).toBeLessThan(form.x);
+        expect(form.y).toBeCloseTo(vault.y, 0);
+        await expect(page.locator('.vault-form .pc-game-actions')).toBeInViewport({ ratio: 1 });
         continue;
       }
       const bottom = (selector: string) => page.locator(selector).evaluate(node => node.getBoundingClientRect().bottom);
@@ -56,6 +63,8 @@ test('in a wide window the bar over a scrolled screen keeps the colour of its pa
     await open(page, '/play/yacht');
     await page.getByText('게임 시작하기').click();
     const bar = page.locator('.game-toolbar');
+    // The ordinary desktop scorecard fits on one screen. Exercise scrolling with a taller card.
+    await page.locator('.yacht-card').evaluate(card => { card.style.minHeight = '1200px'; });
     for (const top of [90, 180, 270]) {
       await page.evaluate(() => scrollTo(0, 0));
       await expect(bar).not.toHaveClass(/is-stuck/);

@@ -153,15 +153,17 @@ test('free-throw sound preference survives a reload and the court fits short and
   await page.reload();
   await page.getByRole('button', { name: '연습', exact: true }).click();
   await expect(page.getByRole('button', { name: '소리 켜기' })).toHaveAttribute('aria-pressed', 'false');
-  for (const [width, height] of [[560, 980], [390, 600], [1280, 720]] as const) {
+  for (const [width, height] of [[560, 980], [390, 600], [1024, 640], [1280, 720], [1440, 900]] as const) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(150);
     const box = (await canvas(page).boundingBox())!;
     expect(box.width / box.height).toBeCloseTo(360 / 560, 2);
-    // Nothing scrolls: the court and the readout below it are on screen.
+    // The readout stays beside the court on desktop and below it on mobile.
     expect(box.y + box.height).toBeLessThanOrEqual(height);
     const readout = (await page.locator('.freethrow-readout').boundingBox())!;
     expect(readout.y + readout.height).toBeLessThanOrEqual(height);
+    if (width >= 1024) expect(readout.x).toBeGreaterThan(box.x + box.width);
+    else expect(readout.y).toBeGreaterThan(box.y + box.height);
     const size = await canvas(page).evaluate((element: HTMLCanvasElement) => ({ width: element.width, css: element.getBoundingClientRect().width }));
     expect(size.width).toBeGreaterThanOrEqual(Math.round(size.css));
   }

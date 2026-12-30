@@ -301,6 +301,7 @@ function SantaPlay({ course, sound, onFinish, onQuit }: { course: SantaHouse[]; 
   const copy = last ? dropCopy(last.index, last.result) : null;
   const running = mode === "countdown" || mode === "flying" || mode === "waiting";
   return <PlayShell label="산타 선물 배달" theme={{ background: "linear-gradient(180deg, #1c2150 0%, #3c3772 60%, #6b5c9a 100%)" }} onClose={askQuit}
+    desktopHint={<>굴뚝이 가까워지면 <kbd>Space</kbd> 또는 <kbd>Enter</kbd>를 눌러 선물을 던져요.</>}
     top={<PlayProgress marks={marks} total={houses} current={running ? index : null} label="배달한 집" />}
     right={<button type="button" className="play-icon-button" aria-pressed={!sound.muted} aria-label={sound.muted ? "소리 켜기" : "소리 끄기"} onClick={sound.toggle}>
       <SoundIcon muted={sound.muted} />

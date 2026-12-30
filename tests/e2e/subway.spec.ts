@@ -140,16 +140,32 @@ test('subway preview: the cab view and the brake handle fit any screen, and the 
   await expect(controls).toHaveCSS('opacity', '1');
   expect(await opaque.evaluateAll(nodes => nodes.every(node => getComputedStyle(node).opacity === '1'))).toBe(true);
   const canvas = page.locator('.subway-canvas');
-  for (const [width, height] of [[320, 568], [390, 844], [390, 600], [568, 320], [844, 390], [1280, 720]] as const) {
+  for (const [width, height] of [[320, 568], [390, 844], [390, 600], [568, 320], [844, 390], [1024, 640], [1280, 720], [1440, 900]] as const) {
     await page.setViewportSize({ width, height });
     // Check both the canvas bounds and clipping by ancestors after rotation.
     await expect(canvas).toBeInViewport({ ratio: 1 });
-    // A desktop scrollbar may reserve a gutter outside the game.
     const bounds = (await shell(page).boundingBox())!;
     expect(await canvas.boundingBox()).toEqual(bounds);
     await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => el.width / el.height))
       .toBeCloseTo(bounds.width / bounds.height, 2);
     await expect(controls).toBeInViewport({ ratio: 1 });
+    if (width >= 1024) {
+      expect(bounds).toEqual({ x: 0, y: 0, width, height });
+      const sign = (await shell(page).locator('.play-top').boundingBox())!;
+      const view = (await page.locator('.subway-view').boundingBox())!;
+      const gauges = (await desk.boundingBox())!;
+      const notches = (await controls.locator('.subway-notches').boundingBox())!;
+      const steps = (await controls.locator('.subway-steps').boundingBox())!;
+      for (const area of [sign, view, (await controls.boundingBox())!]) {
+        expect(area.x + area.width / 2).toBeCloseTo(bounds.x + bounds.width / 2, 0);
+      }
+      expect(sign.y + sign.height).toBeLessThanOrEqual(view.y);
+      expect(view.y + view.height).toBeLessThanOrEqual(Math.min(gauges.y, notches.y));
+      expect(gauges.x + gauges.width).toBeLessThan(notches.x);
+      expect(steps.y).toBeGreaterThan(notches.y + notches.height);
+      expect(steps.x).toBe(notches.x);
+      expect(steps.width).toBe(notches.width);
+    }
     const blocked = await shell(page).locator('button:enabled').evaluateAll(buttons => buttons.filter(button => {
       const r = button.getBoundingClientRect();
       return !button.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));

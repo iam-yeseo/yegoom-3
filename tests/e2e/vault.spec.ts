@@ -140,3 +140,16 @@ test('the amount being typed stays clear of the bar when the fine makes it talle
     await button(page, '지우기').click();
   }
 });
+
+test('a short laptop shows the vault and the overbid warning alongside each other', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await expect(page.locator('.vault-form .pc-game-actions')).toBeVisible();
+  await page.locator('#vault-input').fill('99999');
+  const vault = (await page.locator('.vault-stage').boundingBox())!;
+  const form = (await page.locator('.vault-form').boundingBox())!;
+  expect(vault.x + vault.width).toBeLessThan(form.x);
+  expect(vault.y).toBeCloseTo(form.y, 0);
+  await expect(page.locator('#vault-problem')).toContainText('벌금');
+  await expect(page.locator('.vault-form')).toBeInViewport({ ratio: 1 });
+  await expect(button(page, '99,999G 챙기기')).toBeEnabled();
+});

@@ -22,7 +22,7 @@ test('santa runs full screen: the sky and the throw button fit without scrolling
   const button = page.getByRole('button', { name: /선물 던지기/ });
   // The first house is on its way: the button turns on once the countdown ends.
   await expect(button).toBeEnabled({ timeout: 4000 });
-  for (const [width, height] of [[390, 844], [390, 600], [1280, 720]] as const) {
+  for (const [width, height] of [[390, 844], [390, 600], [1024, 640], [1280, 720], [1440, 900]] as const) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(150);
     const sky = (await page.locator('.santa-canvas').boundingBox())!;
@@ -30,6 +30,7 @@ test('santa runs full screen: the sky and the throw button fit without scrolling
     expect(sky.y + sky.height).toBeLessThanOrEqual(height);
     const box = (await button.boundingBox())!;
     expect(box.y + box.height).toBeLessThanOrEqual(height);
+    if (width >= 1024) expect(box.x).toBeGreaterThan(sky.x + sky.width);
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: 'docs/screenshots/santa-play-390.png' });

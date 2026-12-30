@@ -190,3 +190,29 @@ test('morning and evening previews retain honorific sentences, plain ranking lab
   }
   expect(requests).toEqual([]);
 });
+
+test('PC 홈의 할 일이 0개와 1개면 한 줄 높이로 줄고 3개면 아래 카드를 밀어낸다', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const snapshot = await signedInSnapshot(page);
+  let count = 0;
+  await page.route('**/api/bootstrap', route => route.fulfill({ json: {
+    ...snapshot, lottoNotice: null, launchGift: { available: false, claimed: true },
+    gamesOff: ['catchmind', 'vault', 'quiz', 'snack', 'toilet', 'yacht', 'bingo'],
+    attendance: { ...snapshot.attendance, claimed: count === 0, canClaim: count > 0, cycleDay: 3 },
+    games: snapshot.games.map((game, index) => ({
+      ...game, canPredict: false, canEditAnswer: index < count - 1, answerEntered: false,
+    })),
+  } }));
+  const card = page.getByRole('region', { name: '지금 할 일', exact: true });
+  for (count of [0, 1, 3]) {
+    await page.goto('/');
+    await expect(card.locator('.home-note')).toHaveText(count + '개');
+    await page.evaluate(() => document.fonts.ready);
+    if (!count) await expect(card.locator('.todo-empty')).toContainText('오늘 할 일을 다 했어요');
+    await expect(card.locator('.todo-list li')).toHaveCount(count);
+    const rect = (await card.boundingBox())!;
+    expect(rect.height).toBeCloseTo(count === 3 ? 276 : 140, 0);
+    const rank = (await page.locator('.pc-rail .home-section:has(.ranking-preview)').boundingBox())!;
+    expect(rank.y).toBeCloseTo(rect.y + rect.height + 20, 0);
+  }
+});

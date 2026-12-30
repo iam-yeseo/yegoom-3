@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useDesktop } from "../desktop/viewport";
 
 const TEXT_FIELD = 'textarea, input:not([type="range"], [type="checkbox"], [type="radio"], [type="file"])';
 /** Between a field and the bar: room for the focus ring, as in the page's scroll padding. */
@@ -17,8 +18,10 @@ function typingIn() {
  * as the bar takes (--bottom-bar), whatever is in it. While a field is being
  * typed in, the bar stands on the software keyboard and the field over the bar,
  * also when a longer line makes the bar taller. */
-export function BottomBar({ label, above, note, more, split = false, keep, className = "", children }: {
+export function BottomBar({ label, above, note, more, split = false, keep, desktopInline, className = "", children }: {
   label: string;
+  /** Keep the controls beside their game on wide screens. */
+  desktopInline?: boolean;
   /** Controls over the button, such as how many tickets to use. */
   above?: ReactNode;
   /** One line over the button. `split` sends its two parts to the edges. */
@@ -31,10 +34,12 @@ export function BottomBar({ label, above, note, more, split = false, keep, class
   className?: string;
   children: ReactNode;
 }) {
+  const inline = useDesktop() && desktopInline;
   const bar = useRef<HTMLDivElement>(null);
   const kept = useRef(keep);
   kept.current = keep;
   useLayoutEffect(() => {
+    if (inline) return;
     const root = document.documentElement, node = bar.current!, viewport = window.visualViewport;
     let lift = 0;
     const measure = () => root.style.setProperty("--bottom-bar", `${node.offsetHeight + lift}px`);
@@ -80,11 +85,12 @@ export function BottomBar({ label, above, note, more, split = false, keep, class
       viewport?.removeEventListener("scroll", follow);
       root.style.removeProperty("--bottom-bar");
     };
-  }, []);
-  return createPortal(<div ref={bar} className={`bottom-bar ${className}`} role="group" aria-label={label}>
+  }, [inline]);
+  const controls = <div ref={bar} className={`bottom-bar ${inline ? "pc-game-actions " : ""}${className}`} role="group" aria-label={label}>
     {above}
     {note && <div className={`bottom-bar-note${split ? " split" : ""}`}>{note}</div>}
     <div className="bottom-bar-actions">{children}</div>
     {more}
-  </div>, document.body);
+  </div>;
+  return inline ? controls : createPortal(controls, document.body);
 }

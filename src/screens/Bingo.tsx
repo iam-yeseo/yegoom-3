@@ -147,8 +147,13 @@ export function Bingo({ user, onBack, demo = false, previewConfig, onSummary, on
 
   const game = state?.game ?? null;
   const itemCount = live && game ? game.itemCount : state?.itemCount ?? 0;
+  const desktopInfo: [string, string] | undefined = !state ? undefined
+    : game?.status === "playing" ? state.canCall ? ["부를 단어를 골라요", "내 차례"] : ["차례와 빙고판을 확인해요", "진행 중"]
+    : game?.status === "filling" ? ["빙고판을 채워요", "준비 중"]
+    : game?.status === "ended" ? ["지난 판의 순위를 확인해요", "결과 공개"]
+    : state.canCreate ? ["주제와 목표를 골라요", "새 판"] : ["다음 판을 기다려요", "대기 중"];
   return <section className="page bingo-page">
-    <Toolbar title="빙고 플러스" onBack={onBack} gold={user.gold} />
+    <Toolbar title="빙고 플러스" onBack={onBack} gold={user.gold} desktopInfo={desktopInfo} />
     <div className="page-body">
     {!snapshot || !state ? <p className="page-note" role="status">{error || "빙고판을 불러오는 중…"}</p> : <>
       {error && <Problem key={error} text={error} />}
@@ -189,7 +194,7 @@ function Rules({ wordCount, itemCount }: { wordCount: number; itemCount: number 
       <li>내 차례에 단어를 부르기 전 아이템을 하나 쓸 수 있어요. 빈자리가 있으면 새로 완성한 줄마다 무작위로 하나씩 받아요. 최대 {bingoHandLimit(itemCount)}개까지 보관해요. 아이템으로 목표에 도달해도 바로 등수가 정해져요.</li>
       <li>완성한 줄은 바뀌지 않아요. 공격을 받으면 방어막으로 막았어도 내 다음 차례가 끝날 때까지 추가 공격을 받지 않아요. 엿보기는 공격에 포함되지 않아요.</li>
     </>}
-    <li>차례가 오면 내 판에서 단어 하나를 고르고 아래 <b>지우기</b> 버튼을 눌러요. 그 단어는 같은 단어가 있는 모든 사람의 판에서 지워져요.</li>
+    <li>차례가 오면 내 판에서 단어 하나를 고르고 <b>지우기</b> 버튼을 눌러요. 그 단어는 같은 단어가 있는 모든 사람의 판에서 지워져요.</li>
     <li>가로·세로·대각선 한 줄이 모두 지워지면 1줄이에요. 정해진 줄 수를 먼저 채운 순서대로 등수가 정해져요. 한 단어로 여럿이 동시에 채우면 그 단어를 지운 사람이 먼저예요.</li>
     <li>1등 {first}점, 2등 {second}점, 3등 {third}점을 등수가 정해지는 순간 바로 받아요. 판을 낸 사람만 받을 수 있어요.</li>
     <li>차례가 10분 넘게 멈춰 있으면 다른 참가자가 차례를 넘길 수 있어요. 밤 11시 50분부터 자정까지는 {plus ? "아이템을 쓰거나 단어를 지울 수 없어요." : "단어를 지울 수 없어요."}</li>
@@ -224,7 +229,7 @@ function Lead({ state, me, admin, busy, now, after, act, attempt }: {
           <p><b>{honorific(name(leader.username, leader.displayName))}</b>이 이번 리더예요. 주제를 정하면 판이 열려요.</p></div>}
         {waiting && !canSkip && Number.isFinite(skipAt) && <p>{minutesLeft(skipAt, now)}분 뒤부터 리더 차례를 넘길 수 있어요.</p>}
       </section>
-      {canSkip && <BottomBar label="리더 차례">
+      {canSkip && <BottomBar desktopInline label="리더 차례">
         <button type="button" className="secondary-button half" disabled={busy} onClick={() => attempt("skip", { gameId: null, expectedTurnId: leader.id })}>리더 차례 넘기기</button>
       </BottomBar>}
     </>;
@@ -258,7 +263,7 @@ function Lead({ state, me, admin, busy, now, after, act, attempt }: {
         <textarea value={text} rows={6} placeholder={`줄을 바꾸거나 쉼표로 나눠서 ${count}개를 적어 주세요. 단어는 ${BINGO_RULES.maxWordLength}글자까지예요.`} onChange={event => setText(event.target.value)} />
         {typed.length > 0 && wordsProblem && <small className="bingo-hint">{wordsProblem}</small>}</label>}
     </section>
-    <BottomBar label="빙고판 열기" more={!making && <button type="button" className="bottom-bar-more" disabled={busy} onClick={() => setManual(value => !value)}>{manual ? "AI에게 맡기기" : "단어를 직접 적을래요"}</button>}>
+    <BottomBar desktopInline label="빙고판 열기" more={!making && <button type="button" className="bottom-bar-more" disabled={busy} onClick={() => setManual(value => !value)}>{manual ? "AI에게 맡기기" : "단어를 직접 적을래요"}</button>}>
       {manual
         ? <button type="button" className="primary-button" disabled={busy || !topicReady || !!wordsProblem} onClick={() => void open(typed)}>{busy ? "여는 중…" : "이 단어로 빙고 열기"}</button>
         : making ? <MakingProgress making={making} />
@@ -371,7 +376,7 @@ function Filling({ game, state, me, admin, busy, now, attempt }: {
       </section>
       {game.plus && <StartingItems count={game.itemCount} items={items} disabled={busy} onChange={setChosenItems} />}
       {canStart && !ready && start}
-      <BottomBar label="빙고판 내기" note={failed ? <span className="bingo-failed" role="alert">판을 섞지 못했어요. 다시 시도해 주세요.</span>
+      <BottomBar desktopInline label="빙고판 내기" note={failed ? <span className="bingo-failed" role="alert">판을 섞지 못했어요. 다시 시도해 주세요.</span>
         : !cells ? `단어 ${game.words.length}개 중 ${CELLS}개를 무작위로 뽑아요.`
         : missing > 0 ? `시작 아이템을 ${missing}개 ${items.length ? "더 " : ""}골라 주세요.`
         : saved && dirty ? "다시 내기 전까지는 먼저 낸 판으로 시작해요."
@@ -420,7 +425,7 @@ function Playing({ game, state, version, me, busy, closed, now, attempt }: PlayP
       <div className="tab-card-head"><h2>지워진 단어</h2><span>{game.calls.length}개</span></div>
       <div className="bingo-pool is-called">{game.calls.map(call => <span key={call.word} className="bingo-word">{call.word}</span>)}</div>
     </section>}
-    {canSkip && <BottomBar label="차례 넘기기" note={`${honorific(name(turn!.username, turn!.displayName))}의 차례가 오래 멈춰 있어요.`}>
+    {canSkip && <BottomBar desktopInline label="차례 넘기기" note={`${honorific(name(turn!.username, turn!.displayName))}의 차례가 오래 멈춰 있어요.`}>
       <button type="button" className="secondary-button half" disabled={busy} onClick={() => attempt("skip", { gameId: game.id, expectedTurnId: turn!.id, expectedVersion: version })}>기다리던 차례 넘기기</button>
     </BottomBar>}
   </>;
@@ -453,7 +458,7 @@ function Move({ game, version, cells, me, busy, closed, attempt, myTurn, goal, r
     {inventory && !ranked && <ItemHand inventory={inventory} game={game} myTurn={myTurn} disabled={blocked} slot={slot} onChange={choose}>
       {item && !onBoard && item !== "box" && <TargetPicker game={game} me={me} item={item} disabled={blocked} target={target} onChange={setTarget} />}
     </ItemHand>}
-    {myTurn && <BottomBar label="내 차례" note={item && itemPrompt(item)}>
+    {myTurn && <BottomBar desktopInline label="내 차례" note={item && itemPrompt(item)}>
       {item ? <>
         <button type="button" className="secondary-button" disabled={busy} onClick={() => choose(null)}>선택 취소</button>
         <button type="button" className="primary-button" disabled={blocked || !ready}

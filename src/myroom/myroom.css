@@ -28,8 +28,9 @@
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
 }
-/* The room does not scroll, so nothing is kept free for a scrollbar beside it. */
-:root:has(> body > .myroom) { overflow: hidden; scrollbar-gutter: auto; }
+/* The desktop navigation keeps its place when the room locks scrolling. */
+:root:has(> body > .myroom) { overflow: hidden; }
+:root:has(> body > .myroom):not(:has(.pc-shell)) { scrollbar-gutter: auto; }
 .myroom button { font-family: inherit; -webkit-tap-highlight-color: transparent; }
 .myroom button:not(:disabled) { cursor: pointer; }
 .myroom :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }

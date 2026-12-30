@@ -112,7 +112,10 @@
 .mystery-tools em.is-new { background: #c93f2e; color: #fff; }
 
 /* ── Dialogs (on top of .launch-dialog) ── */
-.launch-dialog.mystery-dialog { width: min(440px, calc(100% - 24px)); max-height: calc(100% - 24px); padding: 28px 18px 18px; text-align: left; user-select: text; -webkit-user-select: text; }
+.launch-dialog.mystery-dialog { width: min(440px, calc(100% - 24px)); max-height: calc(100% - 24px); padding: 28px 18px 18px; text-align: left; }
+@media (hover: hover) and (pointer: fine) {
+  .launch-dialog.mystery-dialog { -webkit-user-select: text; user-select: text; }
+}
 .launch-dialog.mystery-dialog h2 { margin: 0 36px 12px 0; font-size: var(--fs-sheet-title); line-height: 1.4; outline: none; }
 .launch-dialog.mystery-dialog p { margin: 0; color: var(--text); font-size: 14px; line-height: 1.7; }
 /* One column that never grows wider than the dialog, however narrow (200% zoom). */
