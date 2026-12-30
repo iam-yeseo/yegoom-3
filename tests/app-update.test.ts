@@ -48,6 +48,30 @@ describe('a page left open while a new version is published', () => {
     stop();
   });
 
+  it('leaves the page alone when the browser hands over a service worker with nothing to wait for', async () => {
+    const ready = vi.fn();
+    page();
+    // What tests/e2e/push-settings.spec.ts and some in-app browsers give: a registration to ask for, but no `ready`.
+    vi.stubGlobal('navigator', { serviceWorker: { getRegistration: async () => null, register: async () => null, addEventListener() {} }, onLine: true });
+    const stop = watchAppUpdate(ready);
+    await settled();
+    expect(ready).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it('leaves the page alone when the registration never becomes ready', async () => {
+    const ready = vi.fn(), unhandled = vi.fn();
+    page();
+    vi.stubGlobal('navigator', { serviceWorker: { controller: {}, ready: Promise.reject(new Error('no worker')) }, onLine: true });
+    process.on('unhandledRejection', unhandled);
+    const stop = watchAppUpdate(ready);
+    await settled();
+    process.off('unhandledRejection', unhandled);
+    expect(ready).not.toHaveBeenCalled();
+    expect(unhandled).not.toHaveBeenCalled();
+    stop();
+  });
+
   it('stays quiet when the waiting version is the one this page already runs', async () => {
     const ready = vi.fn();
     page({ waiting: worker(true) });

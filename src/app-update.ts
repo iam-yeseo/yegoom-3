@@ -19,7 +19,9 @@ function knows(worker: ServiceWorker, path: string): Promise<boolean | null> {
 
 export function watchAppUpdate(onReady: () => void): () => void {
   const sw = navigator.serviceWorker;
-  if (!sw) return () => {};
+  // The notice is an extra: a browser whose serviceWorker is only part of the real one (no `ready` to wait for) has
+  // nothing to watch, and the screen must open all the same.
+  if (!sw || typeof sw.ready?.then !== "function") return () => {};
   let live = true, registration: ServiceWorkerRegistration | undefined, checkedAt = Date.now();
   const ask = async () => {
     const waiting = registration?.waiting, path = entryScript();
@@ -41,7 +43,7 @@ export function watchAppUpdate(onReady: () => void): () => void {
     ready.addEventListener("updatefound", found);
     follow(ready.installing);
     void ask();
-  });
+  }).catch(() => {});
   const timer = window.setInterval(check, CHECK_EVERY_MS);
   document.addEventListener("visibilitychange", check);
   return () => {
