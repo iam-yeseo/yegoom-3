@@ -68,6 +68,38 @@ test('a deeper screen rises over the old one and goes back down, with its bars s
   expect(Math.max(...turning.map(frame => frame.parts))).toBeGreaterThan(2);
 });
 
+test('all five desktop tabs slide their cards while the menu and sidebar stay still', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await page.goto('/#/preview');
+  await expect(page.locator('.pc-home')).toBeVisible();
+  const header = page.locator('.pc-header');
+  const position = await header.boundingBox();
+  // Observe the actual keyframes at creation, even if a busy runner misses a short transition.
+  const turns = await page.evaluateHandle(() => {
+    const captured: string[] = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, options) {
+      const animation = animate.call(this, frames, options);
+      if (this.matches('.pc-main-grid > * > *, .pc-rail, .pc-header')) {
+        const effect = animation.effect as KeyframeEffect;
+        const [from, to] = effect.getKeyframes();
+        const area = this.closest('.pc-stack, .tab-body') ? 'body' : 'fixed';
+        if (from?.translate) captured.push(`${area} ${from.translate} to ${to.translate} in ${effect.getTiming().duration}ms`);
+      }
+      return animation;
+    };
+    return captured;
+  });
+  for (const [name, body] of [['게임', '.pc-games'], ['랭킹', '.ranking'], ['상점', '.shop-main'], ['내 정보', '.profile'], ['홈', '.pc-home']]) {
+    await header.getByRole('button', { name, exact: true }).click();
+    await expect(page.locator(`.pc-main-grid${body}`)).toBeVisible();
+    const motion = await turns.evaluate(list => list.splice(0));
+    expect(new Set(motion), name).toEqual(new Set([`body ${name === '홈' ? -14 : 14}px to 0px in 300ms`]));
+    expect(await header.boundingBox()).toEqual(position);
+    await expect(page.locator('html')).not.toHaveAttribute('data-passage');
+  }
+});
+
 /** Stops the moving picture part of the way; answers how far down it stands. */
 const halfway = (page: Page, how: 'rise' | 'drop', time: number, column = false) => page.evaluate(async ([name, at]) => {
   for (;;) {
