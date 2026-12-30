@@ -89,7 +89,8 @@ const stockAllowance = (route: string, field: keyof typeof STOCK_HOME) => route.
 /** This week's scores come from the Worker's running totals (worker/weekly-scores.ts): one statement of their own, where
  * they used to be a subquery of the profiles read. It reads the newest row it already counted and the rows added since,
  * so a poll with nothing new reads one ledger row and not the week's score rows. The first one in a Worker sums the week. */
-const WEEKLY_SCORES = { prepares: 1, queries: 1, bindingCalls: 1 } as const;
+const WEEKLY_SCORES = { prepares: 1, queries: 1, bindingCalls: 1, rowsRead: 0, rowsWritten: 0 } as const;
+const weeklyAllowance = (route: string, field: keyof typeof WEEKLY_SCORES) => route.includes('bootstrap') ? WEEKLY_SCORES[field] : 0;
 /** Every successful player write is followed by the achievement check of that
  * write's activity: one batch that reads the player and the rows they already
  * hold (plus the limit-day watermark for a stock check), one statement with
@@ -1381,7 +1382,7 @@ describe('Worker and D1 integration', () => {
         expect(measurements.map(row => [row.clockKst, row.historicalTicketsPerKind, row.route])).toEqual(prior.after.map(row => [row.clockKst, row.historicalTicketsPerKind, row.route]));
         for (const row of measurements) {
           const limit = prior.after.find(candidate => candidate.clockKst === row.clockKst && candidate.historicalTicketsPerKind === row.historicalTicketsPerKind && candidate.route === row.route)!;
-          for (const field of ['prepares', 'queries', 'bindingCalls', 'rowsRead', 'rowsWritten'] as const) expect(row[field], `${row.clockKst} ${row.route}: ${field}`).toBeLessThanOrEqual(limit[field] + stockAllowance(row.route, field));
+          for (const field of ['prepares', 'queries', 'bindingCalls', 'rowsRead', 'rowsWritten'] as const) expect(row[field], `${row.clockKst} ${row.route}: ${field}`).toBeLessThanOrEqual(limit[field] + stockAllowance(row.route, field) + weeklyAllowance(row.route, field));
         }
       }
       if (!baseline) for (const row of measurements.filter(value => value.historicalTicketsPerKind === 5000)) {
@@ -1454,7 +1455,7 @@ describe('Worker and D1 integration', () => {
         for (const row of measurements) {
           const prior = previous.before.find(candidate => candidate.label === row.label)!;
           for (const field of ['prepares', 'queries', 'bindingCalls', 'rowsRead', 'rowsWritten'] as const) {
-            expect(row[field], `${row.label}: ${field}`).toBeLessThanOrEqual(prior[field] + stockAllowance(row.label, field) + achievementAllowance(row.label, field) + switchAllowance(row.label, field));
+            expect(row[field], `${row.label}: ${field}`).toBeLessThanOrEqual(prior[field] + stockAllowance(row.label, field) + achievementAllowance(row.label, field) + switchAllowance(row.label, field) + weeklyAllowance(row.label, field));
           }
         }
       }
@@ -6336,7 +6337,7 @@ describe('Worker and D1 integration', () => {
           [historicalSpins, recentSpins, historicalGoldLedgerRows, outcome, route])).toEqual(prior.measurements.map(row =>
           [row.historicalSpins, row.recentSpins, row.historicalGoldLedgerRows, row.outcome, row.route]));
         for (const [index, row] of measurements.entries()) for (const field of ['prepares', 'queries', 'bindingCalls', 'rowsRead', 'rowsWritten'] as const) {
-          expect(row[field], `${row.route}: ${field}`).toBeLessThanOrEqual(prior.measurements[index]![field] + stockAllowance(row.route, field) + achievementAllowance(row.route, field) + switchAllowance(row.route, field));
+          expect(row[field], `${row.route}: ${field}`).toBeLessThanOrEqual(prior.measurements[index]![field] + stockAllowance(row.route, field) + achievementAllowance(row.route, field) + switchAllowance(row.route, field) + weeklyAllowance(row.route, field));
         }
       }
       console.log(`Slot authenticated request metrics: ${JSON.stringify(measurements)}`);
