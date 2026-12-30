@@ -207,9 +207,10 @@ function Note({ note, visit, remove, busy }: { note: GuestEntry; visit?: (id: st
   return <article className="mr-note" data-mine={note.mine}>
     <div>
       <Portrait person={readLook(note.author.look)} close className="mr-face"/>
-      <strong>{note.author.name}</strong>
-      {note.mine && <span>내 글</span>}
-      <time dateTime={note.createdAt}>{formatAgo(note.createdAt)}</time>
+      {/* The name is never cut: where it leaves no room beside it, the date goes under it, whole. */}
+      <span className="mr-note-who"><strong>{note.author.name}</strong>
+        {note.mine && <span>내 글</span>}
+        <time dateTime={note.createdAt}>{formatAgo(note.createdAt)}</time></span>
       {visit && <button disabled={busy} onClick={() => visit(note.author.roomId)}>방 구경 <Icon name="next" size={14}/></button>}
     </div>
     <p>{note.text}</p>

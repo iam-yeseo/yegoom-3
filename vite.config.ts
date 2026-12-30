@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { FEATURES } from './shared/balance';
+import { NOTICES } from './shared/notices';
 
 const localWorker = 'http://127.0.0.1:8787';
 /** Text-size setting (내 정보 › 글자 크기): every pixel font size is multiplied by
@@ -25,9 +27,17 @@ function escapeFiles() {
     hash.update(file).update(readFileSync(`public/escape/${kind}/${file}`));
   return hash.digest('hex').slice(0, 10);
 }
+/** `virtual:notice-ids`: the ids of the posts, for the unread count on the first screen (src/notices-unread.ts).
+ * This file is the configuration's own dependency, so the development server starts again when a post is added. */
+const noticeIds = {
+  name: 'yegoom-notice-ids',
+  resolveId: (id: string) => id === 'virtual:notice-ids' ? '\0notice-ids' : null,
+  load: (id: string) => id === '\0notice-ids' ? `export default ${JSON.stringify(NOTICES.map(notice => notice.id))};` : null,
+};
 export default defineConfig({
-  define: { 'import.meta.env.VITE_ESCAPE_FILES': JSON.stringify(escapeFiles()) },
-  plugins: [react()],
+  // While 예굼탐정단 is closed, the file that judges it in the browser (and so holds every answer) is left out of the build.
+  define: { 'import.meta.env.VITE_ESCAPE_FILES': JSON.stringify(escapeFiles()), 'import.meta.env.VITE_MYSTERY_OPEN': JSON.stringify(FEATURES.mystery) },
+  plugins: [react(), noticeIds],
   css: { postcss: { plugins: [fontScale] } },
   server: {
     port: 5173,

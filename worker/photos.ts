@@ -170,16 +170,31 @@ export function onlyPicture({ data, mime }: Pick<ValidatedPhoto, 'data' | 'mime'
   return out;
 }
 
+/** The bytes of a binary string. A plain loop: `Uint8Array.from` with a callback took thirty times as long on a photo. */
+export function binaryBytes(raw: string): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(raw.length);
+  for (let at = 0; at < raw.length; at++) bytes[at] = raw.charCodeAt(at);
+  return bytes;
+}
+/** Whether the bits left over in the last group are zero, so that one picture has one spelling.
+ * The same answer as encoding the bytes again and comparing, without encoding the whole photo. */
+export function canonicalBase64(text: string): boolean {
+  const last = text.endsWith('==') ? text[text.length - 3]! : text.endsWith('=') ? text[text.length - 2]! : null;
+  if (last === null) return true;
+  const value = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.indexOf(last);
+  return (value & (text.endsWith('==') ? 0b1111 : 0b11)) === 0;
+}
+
 export function validatePhoto(value: unknown, options: PhotoOptions): ValidatedPhoto {
   if (typeof value !== 'string') return invalidPhoto();
   if (value.length > Math.ceil(options.maxBytes / 3) * 4 + 23) return tooLarge();
   const match = /^data:image\/(webp|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
   if (!match || match[2]!.length % 4 !== 0) return invalidPhoto();
+  if (!canonicalBase64(match[2]!)) return invalidPhoto();
   let raw: string;
   try { raw = atob(match[2]!); } catch { return invalidPhoto(); }
   if (raw.length > options.maxBytes) return tooLarge();
-  if (btoa(raw) !== match[2]) return invalidPhoto();
-  const data = Uint8Array.from(raw, character => character.charCodeAt(0));
+  const data = binaryBytes(raw);
   const [width, height] = match[1] === 'webp' ? webpDimensions(data) : jpegDimensions(data);
   if (!width || !height || Math.max(width, height) > options.maxSide
     || (options.square && width !== height) || (options.exactSide && (width !== options.exactSide || height !== options.exactSide))) {

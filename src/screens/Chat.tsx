@@ -7,6 +7,7 @@ import { clockOf, dateOf, daysOf, merge, partsOf, photoSize, reactionsOf, whenOf
 import { Avatar, Character, Toolbar, useNicknameLookup } from "../components/UI";
 import { arrived, buzz, FLIGHT_MS, fly, launch, look, newLines, useSwipe, welcome, type Look } from "../chat/lively";
 import { shrinkPhoto } from "../image-processing";
+import { onReturn, pollEvery } from "../attention";
 import { isIos } from "../input-zoom";
 import { anim, pop, popIn, reduced, shake, sparkle, toast, useOnChange } from "../motion";
 import "../chat/chat.css";
@@ -61,15 +62,19 @@ function useRoom(client: ChatClient, userId: string, onSignedOut: () => void) {
         if (signedOut(failure)) return leave.current();
         setError(reasonOf(failure, "대화를 불러오지 못했어요."));
       } finally { reading = false; }
-      timer = window.setTimeout(poll.current, Date.now() - news > CHAT_RULES.quietAfterMs ? CHAT_RULES.quietPollMs : CHAT_RULES.pollMs);
+      // A room left open with nobody at the screen asks every half minute, then every minute (src/attention.ts).
+      timer = window.setTimeout(poll.current, pollEvery(Date.now() - news > CHAT_RULES.quietAfterMs ? CHAT_RULES.quietPollMs : CHAT_RULES.pollMs,
+        CHAT_RULES.idlePollMs, CHAT_RULES.awayPollMs));
     };
     const wake = () => poll.current();
     wake();
+    const back = onReturn(wake);
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("online", wake);
     return () => {
       stopped = true;
       clearTimeout(timer);
+      back();
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("online", wake);
     };

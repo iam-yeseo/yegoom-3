@@ -1053,10 +1053,11 @@ function MyRoom({ exitGuard, displayName, onChat, gold, onSpent, onBack, onClaw,
     else if (edit) cancel();
   });
   // Finish the existing discard dialog and unwind room history before changing tabs.
+  // On a phone the tabs are hidden while decorating, but a notification that comes up can still be tapped.
   const destination = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     if (asking !== 'undo') destination.current = null;
-    if (!exitGuard || !edit || !desktop) return;
+    if (!exitGuard || !edit) return;
     exitGuard.current = navigate => {
       if (saving || hanging || paying) return;
       if (changed) destination.current = navigate;

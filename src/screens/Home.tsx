@@ -54,6 +54,8 @@ export interface HomeData {
   gamesOff: readonly string[];
   /** Unread notifications behind the bell in the top right. */
   unreadNotifications: number;
+  /** 수다방's change counter. The PC home reads the room again when it moves. */
+  chatVersion: number;
   serverTime: string;
 }
 type Go = (path: string) => void;

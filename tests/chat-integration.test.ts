@@ -3,6 +3,7 @@ import type { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { CHAT_REACTIONS, CHAT_RULES, type ChatPage, type ChatReceipt } from '../shared/chat';
+import type { BootstrapResponse } from '../shared/types';
 import worker, { type Env } from '../worker';
 import { reactToChat, readChat, readChatPhoto, sendChat } from '../worker/chat';
 import { hashToken } from '../worker/crypto';
@@ -78,7 +79,9 @@ describe('수다방', () => {
 
   it('pages back through a long conversation without a gap', async () => {
     const total = CHAT_RULES.page * 2 + 3;
-    for (let index = 1; index <= total; index++) await say(index % 2 ? min : siwon, { text: String(index) }, now + index);
+    // A few seconds apart, as two people talking: far under what one person may send in a short while.
+    const pace = 5_000, end = now + (total + 1) * pace;
+    for (let index = 1; index <= total; index++) await say(index % 2 ? min : siwon, { text: String(index) }, now + index * pace);
     const seen: string[] = [];
     let page = await read(min);
     expect(page.older).toBe(true);
@@ -89,7 +92,7 @@ describe('수다방', () => {
     }
     expect(seen).toEqual(Array.from({ length: total }, (_, index) => String(index + 1)));
     // A screen left behind for longer than the change list starts over.
-    for (let index = 0; index <= CHAT_RULES.changes - total; index++) await say(min, { text: '더' });
+    for (let index = 0; index <= CHAT_RULES.changes - total; index++) await say(min, { text: '더' }, end + index * pace);
     const back = await read(min, 'since=0');
     expect(back.reset).toBe(true);
     expect(back.messages).toHaveLength(CHAT_RULES.page);
@@ -127,6 +130,28 @@ describe('수다방', () => {
     await expect(sendChat(db, min, { requestId: 'x', text: '안녕' }, now)).rejects.toEqual(refused('INVALID_CHAT'));
     await expect(say(min, { image: 'data:image/png;base64,AAAA' })).rejects.toEqual(refused('INVALID_PHOTO'));
     for (const query of ['since=-1', 'before=abc']) await expect(read(min, query)).rejects.toEqual(refused('INVALID_CHAT'));
+  });
+
+  it('slows one person down without stopping the room, and keeps a retry from counting twice', async () => {
+    const { burst } = CHAT_RULES;
+    for (let sent = 0; sent < burst.messages; sent++) await say(min, { text: `${sent}` }, now + sent);
+    await expect(say(min, { text: '하나 더' }, now + burst.messages)).rejects.toEqual(refused('CHAT_TOO_FAST'));
+    // The last answer was lost and the same message comes again: it is already there.
+    const again = await sendChat(db, min, { requestId: `request-${requests - 1}`, text: `${burst.messages - 1}` }, now + burst.messages);
+    expect(again.message.text).toBe(`${burst.messages - 1}`);
+    await expect(say(siwon, { text: '나는 괜찮아' }, now + burst.messages)).resolves.toBeTruthy();
+    await expect(say(min, { text: '조금 뒤' }, now + burst.withinMs + burst.messages)).resolves.toBeTruthy();
+  });
+
+  it('keeps no more than forty photos of one person at a time', async () => {
+    const minute = 60_000;
+    for (let sent = 0; sent < CHAT_RULES.photosKept; sent++) await say(min, { image }, now + sent * minute);
+    const full = now + CHAT_RULES.photosKept * minute;
+    await expect(say(min, { image }, full)).rejects.toEqual(refused('CHAT_PHOTOS_FULL'));
+    await expect(say(min, { text: '말은 보낼 수 있어' }, full)).resolves.toBeTruthy();
+    await expect(say(siwon, { image }, full)).resolves.toBeTruthy();
+    // When the first photo's week is over there is room for one more.
+    await expect(say(min, { image }, now + CHAT_RULES.photoDays * DAY)).resolves.toBeTruthy();
   });
 
   it('shows a photo for seven days, then keeps only its place in the conversation', async () => {
@@ -172,5 +197,17 @@ describe('수다방', () => {
     expect((await request('/1/reaction', 'POST', { kind: 'heart' })).status).toBe(405);
     expect((await request('/x/photo')).status).toBe(404);
     expect(await db.prepare("SELECT COUNT(*) AS n FROM notifications").first('n')).toBe(0);
+  });
+
+  it('tells the home screen when the room has changed, without a request of its own', async () => {
+    const counter = async () => (await (await worker.fetch(new Request('https://example.org/api/bootstrap', { headers: { Cookie: `yegoom_session=${token}` } }),
+      { DB: db } as Env, { waitUntil() {} } as unknown as ExecutionContext)).json() as BootstrapResponse).chatVersion;
+    expect(await counter()).toBe(0);
+    const { message } = await say(siwon, { text: '홈에서도 보이나' });
+    const first = await counter();
+    expect(first).toBe((await read(min)).version);
+    await reactToChat(db, min, message.id, { kind: 'heart' });
+    expect(await counter()).toBe((await read(min)).version);
+    expect(await counter()).toBeGreaterThan(first);
   });
 });

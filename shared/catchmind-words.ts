@@ -1,5 +1,7 @@
 // Imported from iam-yeseo/yegoom/src/lib/skatch-mind-words.js.
 // Source blob: 4c4b07dc9e46e03da98434965e293d9c6c81e9d4 (400 distinct entries).
+// 2026-12-30: two words were taken out, here and in the sheet's 캐치마인드 제시어 tab (398 left here).
+// The sheet lists 100 more words after these (rows 403–502) that have not been brought into this file.
 export const CATCHMIND_WORDS = [
   "돋보기",
   "손전등",
@@ -253,7 +255,6 @@ export const CATCHMIND_WORDS = [
   "학수고대",
   "데자뷔",
   "도플갱어",
-  "트라우마",
   "스톡홀름 증후군",
   "피그말리온 효과",
   "플라시보 효과",
@@ -375,7 +376,6 @@ export const CATCHMIND_WORDS = [
   "보이지 않는 손",
   "유리천장",
   "침묵의 나선",
-  "가스라이팅",
   "젠트리피케이션",
   "인플레이션",
   "디플레이션",

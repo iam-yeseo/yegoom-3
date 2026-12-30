@@ -52,6 +52,8 @@ const artifact = await build({
   // time is covered with a moving clock in tests/escape.test.ts instead.
   plugins: [{ name: 'frozen-escape-pace', setup(bundle) {
     bundle.onLoad({ filter: /[\\/]worker[\\/]escape-pace\.ts$/ }, () => ({ contents: 'export const shortestClear = () => 0;' }));
+    // The browser tests move their own clock forward; the server's clock stays where it is.
+    bundle.onLoad({ filter: /[\\/]worker[\\/]solo-pace\.ts$/ }, () => ({ contents: 'export const coversPlay = () => true; export const arcadePlayMs = () => 0;' }));
   } }, ...(process.env.E2E_ROOM_RELEASED === '1' ? [{ name: 'released-room', setup(bundle) {
     // 마이룸 as it will be once its trial is over: the one switch that the release turns, in this artifact only.
     bundle.onLoad({ filter: /[\\/]shared[\\/]balance\.ts$/ }, ({ path }) => {

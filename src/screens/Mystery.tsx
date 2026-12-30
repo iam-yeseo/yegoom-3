@@ -66,7 +66,8 @@ export function Mystery({ ownerKey, demo, viewer, onBack, onRewarded }: {
     if (!demo) setSeason(createServerSeason({ newId: () => crypto.randomUUID(),
       api: { season: () => api.mysterySeason(ownerKey), state: id => api.mystery(id, ownerKey),
         start: input => api.startMysteryRun(input, ownerKey), act: input => api.actMystery(input, ownerKey), keep: input => api.keepMystery(input, ownerKey) } }));
-    else void import("../mystery/local-client").then(module => {
+    // Closed (FEATURES.mystery): this branch is removed when the app is built, and the file with it.
+    else if (import.meta.env.VITE_MYSTERY_OPEN) void import("../mystery/local-client").then(module => {
       let storage: Storage | null = null;
       // Private mode or blocked storage: play goes on in memory.
       try { storage = window.localStorage; } catch { /* stays null */ }

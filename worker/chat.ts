@@ -71,6 +71,18 @@ export async function sendChat(db: D1Database, user: Actor, input: Record<string
   if (text === '') throw new ChatError(400, 'EMPTY_CHAT', '보낼 말을 적어 주세요.');
   if (text && chatLength(text) > CHAT_RULES.textMax) throw new ChatError(400, 'CHAT_TOO_LONG', `한 번에 ${CHAT_RULES.textMax.toLocaleString('ko-KR')}자까지 보낼 수 있어요.`);
   const until = photo && now + CHAT_RULES.photoDays * DAY;
+  // Nothing else keeps one account from filling the room or the database. A message sent again after a lost answer is not counted twice.
+  const { burst } = CHAT_RULES;
+  const newest = (await db.prepare('SELECT user_id AS userId, request_id AS requestId, created_at AS createdAt FROM chat_messages ORDER BY id DESC LIMIT ?')
+    .bind(burst.among).all<{ userId: string; requestId: string; createdAt: number }>()).results.filter(row => row.userId === user.id);
+  if (!newest.some(row => row.requestId === requestId)) {
+    if (newest.filter(row => row.createdAt > now - burst.withinMs).length >= burst.messages)
+      throw new ChatError(429, 'CHAT_TOO_FAST', '너무 빨리 보내고 있어요. 잠시 뒤에 다시 보내 주세요.');
+    const kept = photo && await db.prepare(`SELECT COUNT(*) AS photos FROM chat_photos p JOIN chat_messages m ON m.id = p.message_id
+      WHERE m.user_id = ? AND p.expires_at > ?`).bind(user.id, now).first<{ photos: number }>();
+    if (kept && kept.photos >= CHAT_RULES.photosKept)
+      throw new ChatError(429, 'CHAT_PHOTOS_FULL', `사진은 ${CHAT_RULES.photoDays}일 동안 ${CHAT_RULES.photosKept}장까지 보낼 수 있어요. 먼저 보낸 사진이 지워지면 다시 보낼 수 있어요.`);
+  }
   const results = await db.batch([
     db.prepare(`INSERT INTO chat_messages (user_id, request_id, text, reply_to, photo_width, photo_height, photo_until, version, created_at)
       SELECT u.id, ?2, ?3, ?4, ?5, ?6, ?7, ${NEXT_VERSION}, ?8 FROM users u

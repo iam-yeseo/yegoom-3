@@ -62,7 +62,7 @@ describe('escape saves and rankings, on D1', () => {
     // The clock shown while playing stops at seconds, and does not wrap after an hour.
     expect([0, 999, 395_432, 6_001_999].map(formatClock)).toEqual(['00:00', '00:00', '06:35', '100:01']);
     expect(await member.read()).toMatchObject({ names: ['시원', '민지', '예서'], run: null, top: [], best: null });
-    expect((await member.clear(43_000)).top).toEqual([{ name: '내부이름', ms: 43_000, hints: 0, mine: true }]);
+    expect((await member.clear(143_000)).top).toEqual([{ name: '내부이름', ms: 143_000, hints: 0, mine: true }]);
     await expect(guest.finish()).rejects.toMatchObject({ code: 'STALE_RUN' });
     expect((await other.clear(300_000)).best).toEqual({ rank: 1, ms: 300_000 });
     expect((await guest.clear(420_000)).best).toEqual({ rank: 2, ms: 395_432 });
@@ -83,7 +83,7 @@ describe('escape saves and rankings, on D1', () => {
     await db.prepare("INSERT INTO escape_episode_bests VALUES (3, 'arcade', 'boss', '옛기록', 9000, 0, 0)").run();
     const boss = client('boss', 'operator');
     expect(await boss.read()).toMatchObject({ run: null, best: null, progress: {}, ranked: false });
-    const end = await boss.clear(60_000);
+    const end = await boss.clear(160_000);
     expect(end).toMatchObject({ best: null, ranked: false, progress: { 101: { active: false, best: null } } });
     expect(end.run!.finished).not.toBeNull();
     expect(end.top.some(t => t.mine || t.name === '옛기록')).toBe(false);
@@ -125,7 +125,7 @@ describe('escape saves and rankings, on D1', () => {
       await script.almost();
       const before = (await script.read()).run!;
       const shortest = shortestClear(101);
-      expect(shortest).toBe(30_000);
+      expect(shortest).toBe(90_000);
       script.wait(shortest - 1);
       await expect(script.finish()).rejects.toMatchObject({ status: 422, code: 'TOO_FAST' });
       expect(await script.read()).toMatchObject({ best: null, run: { finished: null, revision: before.revision } });
@@ -175,9 +175,9 @@ describe('escape saves and rankings, on D1', () => {
     await game.learn('K', pack(wiring((await game.read()).run!.seed)));
     await game.learn('L', [6, 0]);
     await game.learn('M');
-    game.wait(25_000);
-    await game.send({ type: 'operate', station: 'N', moves: [], total: 35_000 });
-    expect((await game.read()).best?.ms).toBe(35_000);
+    game.wait(125_000);
+    await game.send({ type: 'operate', station: 'N', moves: [], total: 135_000 });
+    expect((await game.read()).best?.ms).toBe(135_000);
   });
 
   it('checkpoints thinking time for another device without advancing, duplicating or rolling back progress', async () => {
@@ -206,16 +206,16 @@ describe('escape saves and rankings, on D1', () => {
     const game = client('older');
     await game.almost();
     const strip = () => db.prepare("UPDATE escape_episode_runs SET state = json_remove(state, '$.played') WHERE owner = 'older'").run();
-    game.wait(50_000);
+    game.wait(150_000);
     await game.send({ type: 'advice', station: 'next' });
     await strip();
     game.wait(86_400_000);
-    expect((await game.read()).run!.played).toBe(50_000);
-    expect((await game.send({ type: 'operate', station: 'N', moves: [], active: 4_000 })).played).toBe(54_000);
-    expect((await game.read()).best!.ms).toBe(54_000 + HINT_MS);
+    expect((await game.read()).run!.played).toBe(150_000);
+    expect((await game.send({ type: 'operate', station: 'N', moves: [], active: 4_000 })).played).toBe(154_000);
+    expect((await game.read()).best!.ms).toBe(154_000 + HINT_MS);
     await strip();
     // Now it can only tell when it began and ended.
-    expect((await game.read()).run!.played).toBe(50_000 + 86_400_000);
+    expect((await game.read()).run!.played).toBe(150_000 + 86_400_000);
   });
 
   it('refuses a clear after too little time played, however long the player was away', async () => {
@@ -223,9 +223,9 @@ describe('escape saves and rankings, on D1', () => {
     await game.almost();
     game.wait(3_600_000);
     const end = (active: number) => game.send({ type: 'operate', station: 'N', moves: [], active });
-    await expect(end(29_999)).rejects.toMatchObject({ code: 'TOO_FAST' });
-    expect((await end(30_000)).finished).not.toBeNull();
-    expect((await game.read()).best!.ms).toBe(30_000);
+    await expect(end(89_999)).rejects.toMatchObject({ code: 'TOO_FAST' });
+    expect((await end(90_000)).finished).not.toBeNull();
+    expect((await game.read()).best!.ms).toBe(90_000);
   });
 
   it('accepts only guest cookies it signed, and upgrades an older cookie that has a game', async () => {

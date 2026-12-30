@@ -26,7 +26,7 @@
 .claw-clear-bonus { margin: 10px 0 0; color: var(--muted); font-size: 13px; line-height: 20px; }
 .claw-admin-no-reward { margin: 16px 0 0; padding: 10px 12px; border-radius: 16px; background: #eee8fc; color: #6a4fb8; font-size: 14px; font-weight: 800; line-height: 22px; }
 .claw-result-actions { display: flex; gap: 10px; margin-top: 16px; }
-.claw-result-actions > button { flex: 1; min-width: 0; min-height: 52px; }
+.claw-result-actions > button { flex: 1; min-width: 0; }
 .claw-result-actions > .secondary-button { font-size: 14px; }
 
 .claw-won { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; text-align: left; }
@@ -59,7 +59,6 @@
 .claw-legend-panel .claw-result-count { margin-top: 6px; }
 .claw-legend-panel .claw-result-rewards, .claw-legend-panel .claw-admin-no-reward { margin-top: 10px; }
 .claw-legend-actions { display: grid; gap: 10px; margin-top: 10px; }
-.claw-legend-actions button { min-height: 52px; }
 .claw-legend-actions > div { display: flex; gap: 10px; }
 .claw-legend-actions .secondary-button { flex: 1; min-width: 0; font-size: 14px; }
 /* On a wide screen it covers the app's column. */
@@ -81,7 +80,6 @@
   .claw-result-rewards > div { flex: none; gap: 4px; }
   .claw-result-rewards dt, .claw-result-rewards dd { color: var(--text); font-size: 13px; font-weight: 800; }
   .claw-result-actions { gap: 8px; margin-top: 8px; }
-  .claw-result-actions > button, .claw-legend-actions button { min-height: 48px; }
   .claw-won li { min-height: 0; }
   .claw-legend-stars { margin-top: 28px; }
   .claw-legend-badges { margin-top: 8px; }

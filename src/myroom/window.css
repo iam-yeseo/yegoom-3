@@ -1,8 +1,8 @@
 /* 마이룸의 창: 전시창 3개, 되묻는 창, 가구함. */
 .mr-window {
-  width: min(calc(100% - 32px), 420px);
+  width: min(calc(100% - 32px), 400px);
   max-width: none;
-  max-height: calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  max-height: calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--keyboard-inset, 0px));
   margin: auto;
   padding: 0;
   overflow: hidden;
@@ -11,6 +11,8 @@
   background: #fff;
   color: var(--text);
   word-break: keep-all;
+  /* With the keyboard up it stands in the middle of what is left (motion.ts sets the inset). */
+  translate: 0 calc(var(--keyboard-inset, 0px) / -2);
 }
 .mr-window[open] { display: flex; }
 .mr-window::backdrop, .mr-cabinet::backdrop { background: rgba(58, 51, 64, .28); }
@@ -23,7 +25,6 @@
 .mr-close:disabled { opacity: .35; }
 .mr-window footer { flex: none; margin-top: 16px; }
 .mr-window footer p { margin: 0 0 10px; color: var(--muted); font-size: 13px; line-height: 20px; text-align: center; }
-.mr-window .mr-button { min-height: 52px; }
 .mr-pair { display: flex; gap: 10px; }
 .mr-pair > .mr-button { flex: 1; width: auto; }
 .mr-pair > .mr-button:not(.quiet) { font-size: 16px; }
@@ -69,7 +70,7 @@
 /* The same room as on the screen, as large as the card it is on. */
 .mr-mini { --view-top: 0px; --edit-top: 0px; --room-left: 0px; --room: 100%; position: relative; display: block; width: 100%; aspect-ratio: 1; }
 .mr-mini .mr-stand-area { transition: none; }
-.mr-ask .mr-trouble { margin: 12px 0 0; color: #a74031; font-size: 13px; line-height: 19px; }
+.mr-ask .mr-trouble { margin: 12px 0 0; color: #b5432f; font-size: 13px; line-height: 19px; }
 
 /* 인형 진열장 */
 .mr-places { display: grid; flex: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin: 0; padding: 10px; border-radius: 18px; background: #f6dcb4; list-style: none; }
@@ -83,9 +84,9 @@
 /* What the account did not take yet, and the way to try again. */
 .mr-kept { display: flex; flex: none; align-items: center; gap: 12px; margin: 10px 0 2px; padding: 9px 14px; border-radius: 16px; background: #e3f6ee; color: #256f55; font-size: 13px; line-height: 19px; }
 .mr-kept[data-state=saving] { background: #eee8fc; color: #6a4fb8; }
-.mr-kept[data-state=failed] { min-height: 60px; background: #ffe7e1; color: var(--text); }
+.mr-kept[data-state=failed] { min-height: 60px; background: #ffe6df; color: var(--text); }
 .mr-kept p { flex: 1; min-width: 0; margin: 0; color: inherit; font-size: inherit; line-height: inherit; text-align: left; }
-.mr-kept button { flex: none; min-height: 44px; margin: -6px -8px -6px 0; padding: 0 8px; background: none; color: #b23f2c; font-size: 13px; font-weight: 800; }
+.mr-kept button { flex: none; min-height: 44px; margin: -6px -8px -6px 0; padding: 0 8px; background: none; color: #b5432f; font-size: 13px; font-weight: 800; }
 /* With two answers they stand under what is said. */
 .mr-kept[data-undo] { display: block; padding-bottom: 0; }
 .mr-kept[data-undo] > div { display: flex; justify-content: flex-end; gap: 8px; }
@@ -107,7 +108,7 @@
 .mr-frame .mr-scroll { padding-top: 4px; padding-bottom: 6px; }
 .mr-frame .mr-aside .mr-text-button { display: block; margin: 0 auto; }
 .mr-sketching .mr-window-body { overflow-y: auto; }
-.mr-sketch input { width: 100%; min-height: 48px; margin-bottom: 10px; padding: 0 14px; border: 0; border-radius: var(--radius-input); background: var(--cream); color: var(--text); font-size: 16px; font-family: inherit; }
+.mr-sketch input { width: 100%; min-height: 48px; margin-bottom: 10px; padding: 0 14px; border: 0; border-radius: var(--radius-input); background: var(--cream); color: var(--text); font-size: var(--fs-input); font-family: inherit; }
 /* What the window keeps clear around itself (48px), and all that stands in it beside the canvas. */
 .mr-sketch .drawing-workspace { --drawing-side: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 424px); }
 .drawing-in-window { margin-top: 12px; }
@@ -149,7 +150,7 @@
 .mr-size input::-moz-range-progress { height: 6px; border-radius: 3px; background: #b9a3f0; }
 .mr-size input::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -9px; border: 3px solid #b9a3f0; border-radius: 50%; background: #fff; appearance: none; }
 .mr-size input::-moz-range-thumb { width: 18px; height: 18px; border: 3px solid #b9a3f0; border-radius: 50%; background: #fff; }
-.mr-heed { padding: 14px 16px; border-radius: 16px; background: #fff2cc; }
+.mr-heed { padding: 14px 16px; border-radius: 16px; background: #fff4cc; }
 .mr-heed strong { display: block; font-size: 13px; font-weight: 800; line-height: 19px; }
 .mr-heed p { margin: 5px 0 0; color: var(--muted); font-size: 13px; line-height: 19px; }
 .mr-going { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 14px 16px; border-radius: 16px; background: #eee8fc; color: #6a4fb8; font-size: 13px; line-height: 20px; }
@@ -162,7 +163,7 @@
 .mr-told p { margin: 8px 0 0; }
 .mr-told header + p { margin-top: 0; }
 .mr-ask .mr-small { margin-top: 10px; font-size: 13px; line-height: 19px; }
-.mr-ask .mr-bad { color: #a74031; }
+.mr-ask .mr-bad { color: #b5432f; }
 .mr-ask .mr-bad:empty { display: none; }
 .mr-hint { margin-top: 14px; padding: 12px 14px; border-radius: 16px; background: var(--cream); }
 .mr-hint strong { font-size: 13px; font-weight: 800; line-height: 20px; }
@@ -194,7 +195,7 @@
 .mr-reasons input { flex: none; width: 18px; height: 18px; margin: 0; border: 0; border-radius: 50%; background: #fff; appearance: none; -webkit-appearance: none; }
 .mr-reasons input:checked { border: 5px solid #7556c4; }
 .mr-reasons input:focus { outline: none; }
-.mr-window.mr-report .mr-window-body > .mr-trouble { margin: 12px 0 0; color: #a74031; }
+.mr-window.mr-report .mr-window-body > .mr-trouble { margin: 12px 0 0; color: #b5432f; }
 
 .mr-clash .mr-two { flex: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
 .mr-clash .mr-two button { gap: 2px; height: 100%; padding: 10px 8px 12px; border-radius: 20px; }
@@ -246,17 +247,17 @@
 .mr-stocks:has(.mr-saying) footer { margin-top: 16px; margin-bottom: 0; }
 .mr-as-of { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 13px; }
 
-/* 가구함 */
+/* 가구함: a window in the middle like the others, as tall as the screen lets it be. The list scrolls in it. */
 .mr-cabinet {
-  width: min(100%, var(--app-width));
+  width: min(calc(100% - 32px), 400px);
   max-width: none;
-  height: calc(100dvh - max(56px, 23.2dvh));
+  height: min(680px, calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
   max-height: none;
-  margin: auto auto 0;
+  margin: auto;
   padding: 0;
   overflow: hidden;
   border: 0;
-  border-radius: 26px 26px 0 0;
+  border-radius: var(--radius-dialog);
   background: var(--cream);
   color: var(--text);
   word-break: keep-all;
@@ -295,11 +296,11 @@
   .mr-rooms small { letter-spacing: -.5px; }
 }
 @media (max-height: 520px) and (min-width: 560px) {
-  .mr-cabinet { width: calc(424px + env(safe-area-inset-right)); height: 100dvh; margin: 0 0 0 auto; padding-right: env(safe-area-inset-right); border-radius: 26px 0 0 26px; }
+  .mr-cabinet { height: calc(100dvh - 32px); }
   .mr-stocks:has(.mr-portfolio) { width: min(calc(100% - 48px), 680px); }
   .mr-portfolio { flex-direction: row; gap: 24px; }
   .mr-portfolio > * { flex: 1; }
-  .mr-window { max-height: calc(100dvh - 32px); }
+  .mr-window { max-height: calc(100dvh - 32px - var(--keyboard-inset, 0px)); }
   /* What it says on the left, what there is to look at on the right. */
   .mr-window:has(.mr-picture-grid) { width: min(calc(100% - 48px), 680px); }
   .mr-window-body:has(> .mr-scroll) { display: grid; grid-template: auto auto auto minmax(0, 1fr) / minmax(0, 5fr) minmax(0, 8fr); column-gap: 24px; }

@@ -57,9 +57,8 @@ function Bell({ go, news, notices, path, viewerId, demo }: Alerts) {
     };
   }, [open]);
   return <div ref={area} className="pc-bell">
-    <button type="button" className="pc-round" aria-label={unread ? '알림 ' + unread + '개 안 읽음' : '알림'}
-      aria-controls="pc-alerts" aria-expanded={open} aria-pressed={open || path.startsWith('/notifications')}
-      ref={trigger} onClick={() => setOpen(!open)}>
+    <button type="button" className={open || path.startsWith('/notifications') ? 'pc-round is-on' : 'pc-round'} aria-label={unread ? '알림 ' + unread + '개 안 읽음' : '알림'}
+      aria-controls="pc-alerts" aria-expanded={open} ref={trigger} onClick={() => setOpen(!open)}>
       <PcIcon name="bell"/>{unread > 0 && <i/>}
     </button>
     <section className="pc-alerts" id="pc-alerts" aria-label="알림 미리보기" inert={!open}>

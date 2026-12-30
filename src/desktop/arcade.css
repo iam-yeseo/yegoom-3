@@ -1,11 +1,11 @@
 /* Mouse and keyboard hints appear at the desktop breakpoint only. */
 .play-panel-title, .play-panel-tip, .claw-keys { display: none; }
 
-@media (min-width: 1024px) and (min-height: 640px) {
+@media (min-width: 1024px) and (min-height: 540px) {
   /* 자유투 · 컬링 · 승부차기 · 산타. Keep the action next to the current set
      even if the standings run for several screens. */
   .pc-game:is([data-game="freethrow"], [data-game="santa"]) .pc-game-meta strong { background: #ffe6df; color: #b5432f; }
-  .pc-game:is([data-game="curling"], [data-game="subway"]) .pc-game-meta strong { background: #e3f1fc; color: #216397; }
+  .pc-game:is([data-game="curling"], [data-game="subway"]) .pc-game-meta strong { background: #e3f1fc; color: #2f6a99; }
   .pc-game[data-game="penalty"] .pc-game-meta strong { background: #e3f6ee; color: #256f55; }
   .pc-game .set-lobby .game-columns { grid-template-columns: minmax(0, 1.51fr) minmax(370px, 1fr); }
   .pc-game .set-lobby .set-lobby-card { gap: clamp(16px, 3dvh, 28px); padding: clamp(20px, 3.5dvh, 32px); }
@@ -91,6 +91,8 @@
   /* Keep the train canvas edge to edge and the sight line centered between
      the station sign above and the instruments and brake handle below. */
   .play-shell:has(.subway-view) { padding-block: clamp(18px, 5.4dvh - 16.5px, 32px) 40px; }
+  /* A window exactly 540px tall also matches the rotated phone's two columns (subway.css). */
+  .play-shell:has(.subway-view):has(.subway-canvas) { display: flex; }
   .play-shell .subway-scenery::after { display: none; }
   .play-shell .play-top:has(.subway-top) {
     width: 440px; min-height: 68px; padding: 6px 12px;
@@ -111,7 +113,7 @@
 
   /* 캐릭터 뽑기. The claw's physics and glass use a 600 × 420 plane. */
   .pc-game .claw-page, .pc-game .doll-book { --page-tone: var(--cream); background: var(--cream); }
-  .pc-game .claw-page .pc-game-meta strong { background: #ffe6df; color: #b84027; }
+  .pc-game .claw-page .pc-game-meta strong { background: #ffe6df; color: #b5432f; }
   .pc-game .claw-page > .page-body {
     display: grid; grid-template-columns: minmax(0, 1fr) max(368px, 34.8%);
     grid-template-rows: auto auto auto 1fr; align-items: start; gap: 20px 24px;

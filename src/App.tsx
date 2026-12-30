@@ -28,11 +28,13 @@ import { SWITCHES, isSwitchGame, switchGameName, type SwitchId } from "../shared
 import { GameOff } from "./components/GameOff";
 import { DesktopBrand } from "./components/DesktopBrand";
 import { NotificationToast } from "./NotificationToast";
-import { unreadNoticeCount } from "../shared/notices";
+import { unreadNoticeCount } from "./notices-unread";
 import { NOTICES_PATH } from "./screens/notices-path";
 import { previewNotificationSummary } from "./notifications-preview";
 import { FEATURES } from "../shared/balance";
 import { ANSWER_LIMIT_MS, ApiFailure, GAME_PAUSED_EVENT, api, accountChanged as isAccountChanged } from "./api";
+import { applyAppUpdate, watchAppUpdate } from "./app-update";
+import { onReturn, pollEvery } from "./attention";
 import { markLottoSeen, markViewedLottoDraw } from "./lotto-notice";
 import { reduced } from "./motion";
 import { passTo, settleIn, type Passage } from "./passage";
@@ -60,8 +62,8 @@ import type { SnackPreview } from "./snack/preview";
 import { previewSnackSummary } from "./snack/summary";
 import { previewQuizSummary } from "./quiz/summary";
 import { yachtSummary, type YachtSummary } from "../shared/yacht";
-import { previewBingoSummary } from "./bingo-preview";
-import { previewToiletSummary } from "./toilet-preview";
+import { previewBingoSummary } from "./bingo-summary";
+import { previewToiletSummary } from "./toilet-summary";
 import { ARCADE_GAMES, type ArcadeGame } from "../shared/balance";
 import {
   previewGame,
@@ -260,6 +262,7 @@ function previewHome(vault = previewVaultSummary(), quiz = previewQuizSummary(),
     lottoNotice: null,
     gamesOff: [],
     unreadNotifications: previewNotificationSummary(previewUser.id).unread,
+    chatVersion: 0,
     serverTime: new Date().toISOString(),
   };
 }
@@ -289,6 +292,7 @@ function homeData(data: BootstrapResponse): HomeData {
     stock: data.stock,
     gamesOff: data.gamesOff ?? [],
     unreadNotifications: data.notifications.unread,
+    chatVersion: data.chatVersion ?? 0,
     serverTime: data.serverTime,
   };
 }
@@ -498,6 +502,9 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [bootError, setBootError] = useState("");
   const [online, setOnline] = useState(navigator.onLine);
+  // A newer version was published while this page stayed open.
+  const [updateReady, setUpdateReady] = useState(false);
+  useEffect(() => watchAppUpdate(() => setUpdateReady(true)), []);
   const [stockNoticeOpen, setStockNoticeOpen] = useState(false);
   const [previewAdmin, setPreviewAdmin] = useState(() => route.startsWith("/preview/admin"));
   const [previewAdminState, setPreviewAdminState] = useState(createAdminPreview);
@@ -688,10 +695,16 @@ export default function App() {
     if (!data || demo || route.endsWith("/play/claw")) return;
     // A poll re-renders the whole app: never in the middle of a full-screen run.
     const poll = () => { if (!document.documentElement.dataset.playOpen) catchUp(); };
-    const timer = window.setInterval(poll, route === "/" || route === "/ranking" ? 30000 : 60000);
+    // A screen nobody has touched for a while asks less often, and catches up the moment someone is back (src/attention.ts).
+    const every = route === "/" || route === "/ranking" ? 30000 : 60000;
+    const timer = window.setInterval(() => {
+      if (Date.now() - lastBootstrapSuccessAt.current >= pollEvery(every, 2 * 60_000, 5 * 60_000) - 1000) poll();
+    }, every);
+    const back = onReturn(poll);
     document.addEventListener("visibilitychange", poll);
     return () => {
       clearInterval(timer);
+      back();
       document.removeEventListener("visibilitychange", poll);
     };
   }, [data?.user.id, catchUp, demo, route]);
@@ -1111,8 +1124,8 @@ export default function App() {
   if (stayKey && view && !offNow) stay.current.seenOn = true;
   const pausedGame = isSwitchGame(pausedTarget) && offNow && (!stay.current.seenOn || stay.current.refused) ? pausedTarget : null;
   const wide = useDesktop();
-  // Game pages keep their own back/exit controls even in full-screen play.
-  const desktopGame = wide && me && view && !pausedGame && (gameId || (play !== "snack" && play) ||
+  // Game pages keep their own back/exit controls even in full-screen play. 출석 체크 is laid out as one of them.
+  const desktopGame = wide && me && view && !pausedGame && (gameId || (play !== "snack" && play) || (path === "/attendance" && "attendance") ||
     (vaultReportId && "vault") || (quizOpen && "quiz") || (path === DOLLS_PATH && "claw") ||
     (path === "/play/catchmind/gallery" && "catchmind") || (kujiOpen && "kuji") ||
     ((stockId || path === "/stock" || path === "/stock/news") && "stock") ||
@@ -1129,7 +1142,7 @@ export default function App() {
       path === ROOM_PATH || path === VISITS_PATH || visitedId || path.startsWith(ROOM_PATH + "/dolls/"))
     ? { data: view, demo, go, mystery: FEATURES.mystery } : undefined;
   const activeTab = tab ?? (desktopGame === "kuji" || path.startsWith("/shop/") ? "/shop" :
-    desktopGame || play === "snack" ? "/games" : undefined);
+    desktopGame === "attendance" ? undefined : desktopGame || play === "snack" ? "/games" : undefined);
   const pcSide = pc && <SideCards {...pc} section={path}/>;
   let content: React.ReactNode;
   if (!demo && loading) content = <Skeleton />;
@@ -1514,7 +1527,14 @@ export default function App() {
             <button onClick={() => void refresh()}>다시 시도</button>
           </div>
         )}
-        <NotificationToast notifications={data?.notifications.recent ?? []} userId={data?.user.id ?? null} preview={demo} go={pc ? headerGo : go}
+        {/* Only between games: opening the page again in the middle of one would lose it. */}
+        {updateReady && online && !!view && !!me && !subPage && (
+          <div className="connection-banner" role="status">
+            새 버전이 나왔어요.{" "}
+            <button onClick={applyAppUpdate}>새로고침</button>
+          </div>
+        )}
+        <NotificationToast notifications={data?.notifications.recent ?? []} userId={data?.user.id ?? null} preview={demo} go={headerGo}
           serverTime={new Date(Date.now() + (demo ? 0 : serverClockOffset.current)).toISOString()} />
         <div className="screen" ref={screenRef} data-route={route}>
           <ScreenLoadBoundary route={route} online={online} onHome={home}>

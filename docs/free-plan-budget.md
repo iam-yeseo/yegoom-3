@@ -3,6 +3,47 @@
 측정일 2026-11-04. 기준 main `c873ae8`과 PR 2 코드를 같은 로컬 D1 fixture로 비교했다. 실제 운영 계정의 사용량이나 Workers CPU를 측정한 결과는 아니다. 원자료는 [D1 측정 JSON](free-plan-measurements.json), [CPU 측정 JSON](free-plan-cpu.json)이다.
 
 
+## 2026-12-30 main 점검 후속 — 주간 점수, 수다방, 자리 비움, 기록 CSV
+
+2026-12-30에 main 전체를 점검하고 고친 내용이다. 로컬 D1(Miniflare)과 통합 테스트로 확인했고, 운영 계정의 실제 사용량은 재지 않았다. 아래 숫자 가운데 요청 수는 화면 하나가 하루 10시간 켜져 있다고 본 계산값이다.
+
+**주간 점수 합계** (`worker/weekly-scores.ts`). bootstrap은 사람마다 그 주의 점수 원장을 처음부터 다시 더했다. 홈과 랭킹은 30초마다 bootstrap을 부르므로 주말로 갈수록 읽는 행이 늘었다. 이제 Worker가 한 번 더한 합계를 기억하고, 그 뒤에는 마지막으로 본 행 다음에 생긴 원장만 읽는다.
+
+- 통합 테스트의 고정 자료(현재 주 점수 45행)에서 bootstrap 한 번이 읽는 행은 처음 192행, 이어지는 요청 147행이다. 줄어든 45행이 그 주의 점수 행 수와 같다. 점수 행이 수백 개로 늘어도 이어지는 요청은 새로 생긴 행만 읽는다.
+- SQL 문장은 bootstrap마다 1개 늘었다(합계 또는 새 행 조회). `free-plan request budgets` 테스트의 상한도 그만큼만 올렸다.
+- 합계는 Worker 메모리에만 있다. 새 isolate가 뜨면 한 번 전체를 더하고, 10분마다, 주가 바뀔 때, 마지막으로 본 행이 달라졌을 때(DB 복원 등)도 전체를 다시 더한다. 다른 isolate가 쓴 점수는 다음 요청에서 새 행으로 읽힌다.
+- 남은 것: 프로필 한 사람을 읽는 `publicUser`는 예전처럼 그 사람의 주간 점수를 직접 더한다. 폴링이 아니라 화면에 들어갈 때만 부른다.
+
+**자리 비움** (`src/attention.ts`). 켜 놓고 자리를 뜬 화면이 같은 속도로 서버를 불렀다. 5분 동안 손을 대지 않으면 느려지고, 다시 손을 대면 바로 한 번 읽고 원래 속도로 돌아온다. 숨긴 탭은 예전처럼 멈춘다.
+
+| 화면 | 쓰는 중 | 5분 넘게 손을 대지 않음 | 30분 넘게 |
+| --- | ---: | ---: | ---: |
+| 홈·랭킹 bootstrap | 30초 | 2분 | 5분 |
+| 다른 화면 bootstrap | 60초 | 2분 | 5분 |
+| 수다방 | 3초(3분 동안 새 글이 없으면 10초) | 30초 | 60초 |
+
+- 수다방을 10시간 켜 두고 자리를 비우면 예전에는 약 3,600요청(10초 주기)이었고, 이제 약 700요청이다(처음 5분 약 70, 다음 25분 50, 나머지 9시간 반 570). 4명이 모두 그렇게 두면 하루 14,400요청에서 2,800요청으로 준다. 쓰는 동안의 3초 주기는 그대로이므로, 네 명이 10시간 내내 글을 주고받으면 48,000요청으로 여전히 요청 한도(100,000/일)의 절반 가까이를 쓴다.
+- 홈을 10시간 켜 두고 자리를 비우면 1,200요청에서 약 140요청으로 준다.
+
+**PC 홈의 수다방 미리보기**. 홈을 열 때 한 번만 읽어서 새 글이 와도 그대로였다. bootstrap 응답에 수다방의 변경 번호(`chatVersion`, `chat_messages`의 가장 큰 `version`)를 실었고, PC 홈은 이 번호가 바뀔 때만 수다방을 한 번 다시 읽는다. 요청과 SQL 문장은 늘지 않았다(프로필을 읽는 문장 안의 값 하나다). 번호는 `version` 인덱스의 끝 한 칸만 읽는다.
+
+**수다방 보내기 한도** (`shared/chat.ts`의 `CHAT_RULES`, `worker/chat.ts`). 한 계정이 쓰기 한도(100,000행/일)와 저장 공간(DB 하나 500MB)을 혼자 채울 수 있었다.
+
+- 글: 한 사람이 30초에 20개까지. 넘으면 429 `CHAT_TOO_FAST`. 한도를 재는 조회 1개가 보낼 때마다 늘었다(방의 최근 글 40개를 기본 키 순서로 읽는다). 사진을 보낼 때는 남아 있는 내 사진을 세는 조회가 1개 더 붙는다.
+- 사진: 한 사람이 보관 기간(7일) 안에 40장까지. 넘으면 429 `CHAT_PHOTOS_FULL`. 사진 한 장의 상한이 440KB이므로 한 계정이 채울 수 있는 크기는 약 18MB다.
+
+**벼락퀴즈 기록 CSV** (`worker/quiz.ts`의 `quizArchive`). 로그인 없이 열리는 주소인데 부를 때마다 모든 문제를 다시 읽었다. 이제 Worker가 만든 표를 기억하고, 그 뒤에는 새로 끝난 판만 읽어 덧붙인다. 새 isolate가 뜨면 한 번은 전체를 읽는다(최대 5,000행). 시트의 `IMPORTDATA`는 한 시간에 한 번쯤 부르므로 평소 부담은 작다. `=`, `+`, `-`, `@`로 시작하는 칸 앞에는 `'`를 붙여 시트가 수식으로 읽지 않게 했다.
+
+- `*.workers.dev` 주소에서는 Cache API(`caches.default`)가 동작하지 않아 쓰지 않았다([Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/)). 사용자 도메인을 붙이면 다시 볼 만하다.
+
+**사진·그림 검증 CPU** (`worker/photos.ts`의 `canonicalBase64`·`binaryBytes`). base64가 바른지 보려고 통째로 다시 인코딩하던 것을 마지막 묶음의 남는 비트만 보도록 바꿨다. 300KB 사진에서 문자열을 한 번 덜 만든다. CPU 시간은 다시 재지 않았다.
+
+**로그인** (`worker/index.ts`의 `consumeLoginLimit`). 아이디만 알면 남의 계정을 10분씩 잠글 수 있었다. 잠금을 "아이디 + 접속 주소" 묶음으로 옮겼다(10분에 10번). 아이디 전체에는 100번의 넓은 한도만 남겼다. 로그인 한 번의 쿼리 수는 그대로다. 비밀번호 확인(PBKDF2)의 CPU는 손대지 않았고, 아래 "CPU와 번들"의 미확인 항목도 그대로다.
+
+**첫 화면 묶음**. 공지 본문(약 41KB)과 빙고·화장실 미리보기 엔진을 첫 화면에서 뺐다. 종 배지는 공지 번호만으로 센다(`src/notices-unread.ts`). main JS는 466,605바이트에서 약 38만 바이트(이 PR의 마지막 빌드에서 379,770)로 줄었다(압축 전). 공지는 패치마다 늘어나므로 이 차이는 계속 커진다.
+
+**한도가 바뀐 곳**. D1 호출은 Worker 실행당 50회에서 1,000회로 늘었다(아래 표를 고쳤다). bootstrap이 30개 안팎의 문장을 쓰는 지금도 여유가 크다.
+
 
 ## 개선 PR 9 — 별명 태그
 
@@ -233,7 +274,8 @@ PR 3 최종 검증: `npm run check` **12파일/646개**(순위 단위 **19개**,
 | Worker CPU | HTTP·Cron 모두 10ms/실행 | [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) |
 | D1 읽기·쓰기 | 5,000,000 rows_read/일·100,000 rows_written/일 | [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/) |
 | D1 크기 | 계정 합계 5GB, **DB 하나는 500MB** | [D1 limits](https://developers.cloudflare.com/d1/platform/limits/) |
-| D1 호출 | Worker 실행당 50회; `batch()`는 문장 수와 별개로 1회 | [D1 limits, 2026-10-30 갱신](https://developers.cloudflare.com/d1/platform/limits/) |
+| D1 호출 | Worker 실행당 1,000회(2026-12-30 확인. 2026-11-04에는 50회였다); `batch()`는 문장 수와 별개로 1회 | [D1 limits](https://developers.cloudflare.com/d1/platform/limits/) |
+| Worker 크기 | 64MiB (2026-12-30 확인) | [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) |
 | 정적 파일 | 정적 파일 요청은 무료·무제한, Worker를 호출하면 요청 한도 적용 | [Static Assets billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/) |
 
 확인일은 2026-11-04다. 지시서의 5GB만으로 한 DB의 저장 수명을 계산하면 안 된다. 현재 `run_worker_first`는 `/api`, `/api/*`뿐이다. 문서·폰트·분리한 JS 파일은 정적 자산이지만, 프로필/행운/캐치마인드 이미지의 `/api` 요청은 인증 Worker 요청이다.

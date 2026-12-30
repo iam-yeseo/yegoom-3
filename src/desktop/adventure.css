@@ -1,4 +1,4 @@
-@media (min-width: 1024px) and (min-height: 640px) {
+@media (min-width: 1024px) and (min-height: 540px) {
   /* 붕어빵 타이쿤 · keep the shop and today's menu beside the choices for this shift. */
   .pc-game[data-game="bungeo"] .pc-game-meta strong { background: #fff4cc; color: #846305; }
   .pc-game .bgl-body {

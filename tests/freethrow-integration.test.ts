@@ -51,7 +51,8 @@ const balls = (made: number, total = Math.max(10, made), slot = freeThrowSlot(NO
   const aim = Math.round(100 * hoopMotion(t + 950, slot).x / (AIM_RATIO * COURT.rim.z));
   return { ...MAKE, aim, t };
 });
-const finish = (user: string, setId: string, shots: Shot[], now = NOON) =>
+/** Recorded when the 30 seconds are over: the server refuses a set that ends sooner than it can be played. */
+const finish = (user: string, setId: string, shots: Shot[], now = NOON + FREETHROW_RULES.durationMs) =>
   finishFreeThrowSet(db as unknown as D1Database, player(user), { setId, shots }, now);
 // The ledger is append-only, so rows are scoped to the set under test.
 const ledger = (setId: string) => db.prepare("SELECT currency, amount, reason, reference, week_start FROM ledger WHERE user_id = 'min' AND substr(reference, 1, ?) = ? ORDER BY reference")
@@ -175,6 +176,13 @@ describe('free-throw official sets', () => {
     expect((await finish('yeseo', empty.id, [])).current).toMatchObject({ made: 0, completed: true, finished: true, shots: [] });
   });
 
+  it('refuses a set recorded sooner than its balls can have been thrown', async () => {
+    const set = await start();
+    // Ten balls a second apart cannot be over five seconds after the set opened.
+    await rejects(finish('min', set.id, balls(10), NOON + 5_000), 400, 'INVALID_SET');
+    expect((await finish('min', set.id, balls(10), NOON + 9_000)).set.made).toBe(10);
+  });
+
   it('rejects incomplete sets, bad shots and other players\' sets', async () => {
     const set = await start();
     await rejects(finish('siwon', set.id, balls(3)), 404, 'SET_NOT_FOUND');
@@ -289,19 +297,19 @@ describe('free-throw official sets', () => {
     // A second qualifying set the same day earns nothing new (one per day).
     const later = SLOT_END + FREETHROW_RULES.graceMs;
     const next = await start('min', later, 'later');
-    await finish('min', next.id, balls(12, 12, next.slot), later);
+    await finish('min', next.id, balls(12, 12, next.slot), later + FREETHROW_RULES.durationMs);
     expect(await keys(later)).toEqual([]);
     // Twenty goals in one set.
     const twenty = await start('min', later + FREETHROW_RULES.setIntervalMs, 'twenty');
-    await finish('min', twenty.id, balls(20, 20, twenty.slot), later + FREETHROW_RULES.setIntervalMs);
+    await finish('min', twenty.id, balls(20, 20, twenty.slot), later + FREETHROW_RULES.setIntervalMs + FREETHROW_RULES.durationMs);
     expect(await keys(later + FREETHROW_RULES.setIntervalMs)).toEqual(['freethrow_20:2026-11-07']);
     // No goal only counts when ten or more balls were thrown: sitting a set out earns nothing.
     const idle = await start('siwon', later, 'idle');
-    await finish('siwon', idle.id, balls(0, 9), later);
+    await finish('siwon', idle.id, balls(0, 9), later + FREETHROW_RULES.durationMs);
     expect((await syncAchievements(db as unknown as D1Database, 'siwon', new Date(later))).map(item => item.key).filter(key => key.startsWith('freethrow'))).toEqual(['freethrow_join']);
     const zero = await start('min', later + 2 * FREETHROW_RULES.setIntervalMs, 'zero');
     expect(await keys(later + 2 * FREETHROW_RULES.setIntervalMs)).toEqual([]);
-    await finish('min', zero.id, balls(0), later + 2 * FREETHROW_RULES.setIntervalMs);
+    await finish('min', zero.id, balls(0), later + 2 * FREETHROW_RULES.setIntervalMs + FREETHROW_RULES.durationMs);
     expect(await keys(later + 2 * FREETHROW_RULES.setIntervalMs)).toEqual(['freethrow_zero:']);
   });
 });

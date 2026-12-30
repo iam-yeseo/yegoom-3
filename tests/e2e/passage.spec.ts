@@ -177,7 +177,8 @@ test('a press while one screen covers another reaches what is on show under the 
 });
 
 test.describe('in a short desktop window that retains the compact column', () => {
-  test.use({ viewport: { width: 1280, height: 620 } });
+  // Under the PC layout's 540px (src/desktop/viewport.ts).
+  test.use({ viewport: { width: 1280, height: 520 } });
   /** The moving picture's own cut, and what the picture under it is cut to. */
   const cuts = (page: Page) => page.evaluate(() => {
     const root = document.documentElement, of = (picture: string) => getComputedStyle(root, `::view-transition-${picture}(root)`).clipPath;
@@ -202,8 +203,8 @@ test.describe('in a short desktop window that retains the compact column', () =>
     // Its thumb changes size when the incoming page has a different height.
     const clientWidth = await page.evaluate(() => document.documentElement.clientWidth);
     const frame = async () => [
-      await page.screenshot({ clip: { x: 0, y: 0, width: column.left - 40, height: 620 } }),
-      await page.screenshot({ clip: { x: column.right + 40, y: 0, width: clientWidth - column.right - 40, height: 620 } }),
+      await page.screenshot({ clip: { x: 0, y: 0, width: column.left - 40, height: 520 } }),
+      await page.screenshot({ clip: { x: column.right + 40, y: 0, width: clientWidth - column.right - 40, height: 520 } }),
     ];
     const still = await frame();
     await page.locator('.shop-item', { hasText: '데일리 로또' }).click();

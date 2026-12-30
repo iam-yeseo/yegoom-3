@@ -3,7 +3,7 @@ import type { Miniflare } from 'miniflare';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { SUBWAY_RULES, subwayDeadline, subwaySlot, subwaySlotStart } from '../shared/balance';
-import { simulateRun, subwayCourse, type SubwayInput } from '../shared/subway-engine';
+import { SUBWAY_TICK_MS, simulateRun, subwayCourse, type SubwayInput } from '../shared/subway-engine';
 import { achievementScopesFor, syncAchievements } from '../worker/achievements';
 import { readHomeSchedule } from '../worker/solo-hours';
 import { SubwayError, finishSubwayRun, getSubwayState, getSubwaySummary, startSubwayRun } from '../worker/subway';
@@ -146,6 +146,14 @@ describe('subway runs', () => {
     expect((await finish('min', run.id, inputs, LATER + 5000)).replayed).toBe(true);
     expect(await ledger(run.id)).toHaveLength(1);
     await rejects(finish('min', run.id, [[0, 7]]), 409, 'RUN_CONFLICT');
+  });
+
+  it('refuses a run recorded sooner than its last brake move can have happened', async () => {
+    const run = await start();
+    const { inputs } = planStop(COURSE), lastMove = inputs.at(-1)![0] * SUBWAY_TICK_MS;
+    expect(lastMove).toBeGreaterThan(10_000);
+    await rejects(finish('min', run.id, inputs, START + 3_000), 400, 'INVALID_RUN');
+    expect((await finish('min', run.id, inputs, START + lastMove)).run.completed).toBe(true);
   });
 
   it('pays every tier, and 50G for a train that runs through', async () => {

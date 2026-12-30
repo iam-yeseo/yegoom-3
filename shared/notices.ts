@@ -19,6 +19,25 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: '2026-12-31-new-version',
+    date: '2026-12-31',
+    title: '새 버전이 나오면 알려 드려요',
+    summary: '켜 둔 화면에 새 버전 안내가 떠요. 방명록과 가구함은 화면 가운데에서 열리고, 낮은 노트북 창에서도 PC 화면이 보여요.',
+    items: [
+      { title: '새 버전 안내', body: '화면을 켜 둔 사이에 업데이트가 올라오면 위쪽에 ‘새 버전이 나왔어요’가 떠요. 새로고침을 누르면 바로 바뀌어요. 게임을 하는 중에는 뜨지 않고, 판을 마치고 나오면 보여요.' },
+      { title: '화면이 멈췄을 때', body: '화면을 그리다 문제가 생기면 빈 화면 대신 안내가 나와요. ‘다시 시도’나 ‘홈으로’를 누르면 돼요.' },
+      { title: '방명록과 가구함은 화면 가운데', body: '휴대폰에서 아래에 붙어 올라오던 방명록과 가구함이 다른 창처럼 화면 가운데에서 열려요.' },
+      { title: '닉네임은 끝까지', body: '예기요 결과표, 야추 순위, PC 홈의 수다방에서 긴 닉네임이 …으로 잘리던 곳을 고쳤어요.' },
+      { title: '낮은 창에서도 PC 화면', body: '노트북처럼 창이 낮아도 PC 화면으로 보여요. 출석 체크와 도전과제도 PC 메뉴 아래에 두 단으로 펼쳐져요.' },
+      { title: 'PC 메뉴와 작은 버튼', body: '메뉴에 마우스를 올린 곳과 지금 열린 곳이 다른 색으로 보여요. 작은 버튼도 누르기 쉽게 주변까지 눌려요.' },
+      { title: '글 쓰는 칸에서는 오른쪽 클릭', body: 'PC에서 수다방이나 방명록처럼 글을 쓰는 칸에서는 오른쪽 클릭 메뉴가 다시 열려요. 붙여넣기를 쓸 수 있어요. 다른 곳은 그대로예요.' },
+      { title: '수다방 숨 고르기', body: '한 사람이 30초에 20개까지 보낼 수 있어요. 사진은 7일 동안 40장까지 보낼 수 있고, 먼저 보낸 사진이 지워지면 다시 보낼 수 있어요.' },
+      { title: '자리를 비우면 천천히', body: '5분 넘게 화면을 건드리지 않으면 새 소식을 조금 천천히 확인해요. 다시 건드리면 바로 따라와요. PC 홈의 수다방 미리보기도 이제 새 글을 따라 바뀌어요.' },
+      { title: '꾸미던 방은 물어보고 나가요', body: '휴대폰에서 방을 꾸미다가 알림을 눌러도, 저장하지 않은 것이 있으면 먼저 물어봐요.' },
+      { title: '로그인 잠금', body: '다른 곳에서 누가 내 아이디로 비밀번호를 여러 번 틀려도 내 로그인이 바로 막히지 않아요.' },
+    ],
+  },
+  {
     id: '2026-12-30-subway-fullscreen',
     date: '2026-12-30',
     title: 'PC 화면이 넓어지고 방명록이 생겼어요',
@@ -597,7 +616,7 @@ export const isNoticeId = (value: unknown): value is string => typeof value === 
 export function parseNoticesRead(json: string | null | undefined): string[] {
   try { const value: unknown = JSON.parse(json ?? '[]'); return Array.isArray(value) ? value.filter(isNoticeId) : []; } catch { return []; }
 }
-export const unreadNoticeCount = (read: readonly string[]): number => NOTICES.filter(notice => !read.includes(notice.id)).length;
+// How many are unread is counted in src/notices-unread.ts, from the ids alone: the first screen does not load the posts.
 /** "2026-11-20" → "2026년 11월 20일". */
 export const noticeDateText = (date: string): string => { const [year, month, day] = date.split('-'); return `${year}년 ${Number(month)}월 ${Number(day)}일`; };
 export interface NoticesReadInput { ids: string[] }

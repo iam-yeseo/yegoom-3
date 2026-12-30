@@ -252,5 +252,3 @@ export function previewBingo(viewer: CatchmindPlayer, admin: boolean, config?: A
   if (config) engine.configure(config);
   return engine;
 }
-/** The home row before the preview has opened anything. */
-export const previewBingoSummary = (): BingoSummary => ({ status: "idle", topic: null, leader: null, turn: null, winner: null, joined: false, players: 0 });

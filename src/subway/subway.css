@@ -108,7 +108,6 @@
   .subway-top { gap: 5px; }
   .subway-top .subway-line { width: 26px; height: 26px; }
   .subway-top strong { font-size: var(--fs-body); }
-  .subway-top small { font-size: 11px; }
   .subway-notches { gap: 2px; }
   .subway-notch { font-size: var(--fs-caption); }
 }

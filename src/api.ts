@@ -148,7 +148,9 @@ async function streamBingoCreate(viewerId: string, input: BingoCreateInput, onPr
   let buffer = "", done: BingoResponse | null = null;
   const take = (line: string) => {
     if (!line.trim()) return;
-    const message = JSON.parse(line) as { progress?: number; of?: number; done?: BingoResponse; error?: { status: number; code: string; message: string } };
+    let message: { progress?: number; of?: number; done?: BingoResponse; error?: { status: number; code: string; message: string } };
+    // A line cut short by a proxy or a dropped connection is a lost answer, not a crash.
+    try { message = JSON.parse(line); } catch { throw new ApiFailure(0, "응답이 끊겼어요. 빙고판을 다시 확인해 주세요.", "NETWORK"); }
     if (message.error) throw new ApiFailure(message.error.status, message.error.message, message.error.code);
     if (message.done) done = message.done;
     else if (typeof message.progress === "number") onProgress(message.progress, message.of ?? 30);
