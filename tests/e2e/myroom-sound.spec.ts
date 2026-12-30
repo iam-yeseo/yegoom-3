@@ -16,6 +16,10 @@ async function open(page: Page) {
   await listen(page);
   await page.route('**/api/**', route => route.abort());
   await page.goto('/#/preview/myroom');
+  await arrived(page);
+}
+/** Furniture shows as its picture comes, but the room can only be touched once all of it is there. */
+async function arrived(page: Page) {
   await expect(button(page, '꾸미기')).toBeVisible();
   await expect(page.locator('[data-shadow=girl]')).toBeVisible();
 }
@@ -182,6 +186,7 @@ test('the room is the same without its sounds: files that fail, a browser that h
   await without.addInitScript(() => { for (const name of ['AudioContext', 'webkitAudioContext']) Object.defineProperty(window, name, { value: undefined }); });
   await without.route('**/api/**', route => route.abort());
   await without.goto('/#/preview/myroom');
+  await arrived(without);
   await press(without, 'sofa');
   await expect(button(without, '일어나기')).toBeVisible();
   await without.close();
