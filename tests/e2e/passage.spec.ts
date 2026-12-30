@@ -166,10 +166,12 @@ test.describe('in a short desktop window that retains the compact column', () =>
     await expect(page.locator('.desktop-brand')).toBeVisible();
     const column = await columnOf(page);
     expect(column.left).toBeGreaterThan(300);
-    // Everything beside the column: the name of the arcade on the left, the bare window on the right.
+    // Compare the logo and both margins up to the browser's scrollbar.
+    // Its thumb changes size when the incoming page has a different height.
+    const clientWidth = await page.evaluate(() => document.documentElement.clientWidth);
     const frame = async () => [
       await page.screenshot({ clip: { x: 0, y: 0, width: column.left - 40, height: 620 } }),
-      await page.screenshot({ clip: { x: column.right + 40, y: 0, width: 1280 - column.right - 40, height: 620 } }),
+      await page.screenshot({ clip: { x: column.right + 40, y: 0, width: clientWidth - column.right - 40, height: 620 } }),
     ];
     const still = await frame();
     await page.locator('.shop-item', { hasText: '데일리 로또' }).click();
@@ -178,6 +180,7 @@ test.describe('in a short desktop window that retains the compact column', () =>
     expect(lift).toBeGreaterThan(80);
     await expect(html).toHaveAttribute('data-passage-column', '');
     const rising = await cuts(page), next = await columnOf(page);
+    expect([next.left, next.right]).toEqual([column.left, column.right]);
     // Cut to the column, from its top down to where the column's lower edge stands in the window.
     const [top, right, bottom, left] = rising.new.match(/-?[\d.]+(?=px)/g)!.map(Number);
     expect(rising.new).toMatch(/ round 28px\)$/);
