@@ -53,6 +53,6 @@ describe('what came out', () => {
     expect(withResult(had, result([15], { 15: 0 }), '2026-12-29T03:00:00.000Z')).toMatchObject({ counts: { 1: 3, 15: 1 }, shown: { 1: 1 } });
   });
   it('is spoken of in Korean', () => {
-    expect(['해달 의사', '분홍하트 곰', '15번 인형'].map(subject)).toEqual(['해달 의사가', '분홍하트 곰이', '15번 인형이']);
+    expect(['의사 해달', '간호사 치이카와', '15번 인형'].map(subject)).toEqual(['의사 해달이', '간호사 치이카와가', '15번 인형이']);
   });
 });

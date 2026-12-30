@@ -58,10 +58,11 @@ describe('dolls on show in two places', () => {
 
   it('says how many are left', () => {
     const one = placeInDome(bare, 15, counts), two = { 15: 2 };
-    expect(placedText(one, 15, counts, 'dome')).toBe('해달 의사를 전시했어요.');
-    expect(placedText(placeDoll(bare, 0, 1, { 1: 1 }), 1, { 1: 1 }, 'shelf')).toBe('분홍하트 곰을 진열장에 놓았어요.');
-    expect(placedText(placeInDome(bare, 15, two), 15, two, 'dome')).toBe('해달 의사를 전시했어요. 1개 남았어요.');
-    expect(placedText(placeDoll(placeInDome(bare, 15, two), 3, 15, two), 15, two, 'shelf')).toBe('해달 의사 2개를 모두 전시했어요.');
+    expect(placedText(one, 15, counts, 'dome')).toBe('의사 해달을 전시했어요.');
+    expect(placedText(placeDoll(bare, 0, 1, { 1: 1 }), 1, { 1: 1 }, 'shelf')).toBe('간호사 치이카와를 진열장에 놓았어요.');
+    expect(placedText(placeDoll(bare, 0, 4, { 4: 1 }), 4, { 4: 1 }, 'shelf')).toBe('간호사 치이카와 (뒷모습)을 진열장에 놓았어요.');
+    expect(placedText(placeInDome(bare, 15, two), 15, two, 'dome')).toBe('의사 해달을 전시했어요. 1개 남았어요.');
+    expect(placedText(placeDoll(placeInDome(bare, 15, two), 3, 15, two), 15, two, 'shelf')).toBe('의사 해달 2개를 모두 전시했어요.');
   });
 });
 

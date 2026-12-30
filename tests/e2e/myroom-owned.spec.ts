@@ -59,7 +59,7 @@ test('the places of the dolls are kept with the account, even when this browser 
   await page.goto('/#/myroom');
   await button(page, '인형 진열장 보기').press('Enter');
   const dialog = page.getByRole('dialog', { name: '인형 진열장' }), places = dialog.locator('.mr-places button');
-  await expect(places.first()).toHaveAttribute('aria-label', /자리, 분홍하트 곰$/);
+  await expect(places.first()).toHaveAttribute('aria-label', /자리, 간호사 치이카와$/);
   await fill(page, OWN + ':dolls');
   await places.first().tap();
   await dialog.getByRole('button', { name: '비우기' }).tap();
@@ -78,7 +78,7 @@ test('the dolls are sent while the cabinet is still open, and once more when the
   await page.goto('/#/myroom');
   await button(page, '인형 진열장 보기').press('Enter');
   const dialog = page.getByRole('dialog', { name: '인형 진열장' }), places = dialog.locator('.mr-places button'), note = dialog.locator('.mr-kept');
-  await expect(places.first()).toHaveAttribute('aria-label', /자리, 분홍하트 곰$/);
+  await expect(places.first()).toHaveAttribute('aria-label', /자리, 간호사 치이카와$/);
   await expect(note).toHaveCount(0);
   await places.first().tap();
   await dialog.getByRole('button', { name: '비우기' }).tap();

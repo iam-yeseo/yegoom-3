@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { DOLL_GRADES, type DollGrade } from "../../shared/balance";
-import { DOLLS, GRADES, type DollKind } from "../../shared/dolls";
+import { DOLLS, DOLL_SETS, GRADES, type DollKind } from "../../shared/dolls";
 import type { ClawCollection } from "../../shared/types";
 import { useClaw } from "../claw-state";
 import { COMPACT, DollPicture, GradeChip, Stars, useMedia } from "../claw/Grade";
@@ -52,6 +52,15 @@ function Book({ collection, admin, grade, onGrade, onOpen, onPlay }: {
   const had = (doll: DollKind) => collection.counts[doll.id] ?? 0;
   const met = DOLLS.filter(doll => had(doll) > 0).length, share = Math.floor(met / DOLLS.length * 100), all = sum(DOLLS.map(had));
   const bar = (part: number, whole: number) => <span className="doll-bar" aria-hidden="true"><i style={{ width: `${whole ? part / whole * 100 : 0}%` }}/></span>;
+  const card = (doll: DollKind) => {
+    const count = had(doll), gradeName = DOLL_GRADES[doll.grade].name;
+    return <li key={doll.id}><button type="button" className={count ? undefined : "is-unmet"} data-grade={doll.grade}
+      aria-label={count ? `${doll.name}, ${gradeName}, ${count}개` : `${doll.id}번 인형, ${gradeName}, 아직 못 만났어요`} onClick={() => onOpen(doll)}>
+      <DollPicture id={doll.id} shade={!count}/>
+      <strong>{count ? doll.name : number(doll.id)}</strong>
+      <span><Stars grade={doll.grade} size={10}/>{count ? `${count.toLocaleString("ko-KR")}개` : "아직"}</span>
+    </button></li>;
+  };
   return <>
     <div className="doll-book-side">
       <section className="card doll-summary" aria-label="모은 인형">
@@ -70,15 +79,14 @@ function Book({ collection, admin, grade, onGrade, onOpen, onPlay }: {
       <div className="doll-filter" role="group" aria-label="등급으로 골라 보기">{([null, ...GRADES] as const).map(each =>
         <button key={each ?? 0} type="button" aria-pressed={grade === each} onClick={() => onGrade(each)}>{each ? DOLL_GRADES[each].name : "전체"}</button>)}</div>
     </div>
-    <ul className="doll-cards" aria-label="인형">{DOLLS.filter(doll => !grade || doll.grade === grade).map(doll => {
-      const count = had(doll), grade = DOLL_GRADES[doll.grade].name;
-      return <li key={doll.id}><button type="button" className={count ? undefined : "is-unmet"} data-grade={doll.grade}
-        aria-label={count ? `${doll.name}, ${grade}, ${count}개` : `${doll.id}번 인형, ${grade}, 아직 못 만났어요`} onClick={() => onOpen(doll)}>
-        <DollPicture id={doll.id} shade={!count}/>
-        <strong>{count ? doll.name : number(doll.id)}</strong>
-        <span><Stars grade={doll.grade} size={10}/>{count ? `${count.toLocaleString("ko-KR")}개` : "아직"}</span>
-      </button></li>;
-    })}</ul>
+    <div className="doll-sets">{DOLL_SETS.map(set => {
+      const visible = set.dolls.filter(doll => !grade || doll.grade === grade);
+      if (!visible.length) return null;
+      return <section key={set.name} aria-label={set.name}>
+        <h2>{set.name}</h2>
+        <ul className="doll-cards" aria-label="인형">{visible.map(card)}</ul>
+      </section>;
+    })}</div>
   </>;
 }
 

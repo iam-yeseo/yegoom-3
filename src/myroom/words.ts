@@ -1,7 +1,7 @@
 const HANGUL = 0xac00, RIEUL = 8;
 /** The final consonant of the last letter: 0 when it has none. */
 function ending(word: string) {
-  const code = word.charCodeAt(word.length - 1) - HANGUL;
+  const code = word.charCodeAt(word.length - (word.endsWith(')') ? 2 : 1)) - HANGUL;
   return code >= 0 && code < 11172 ? code % 28 : 0;
 }
 /** Said wherever it is told what became of a photo while the frame waits in the cabinet: nobody else sees it there. */

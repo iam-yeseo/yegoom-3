@@ -117,7 +117,7 @@ test('a signed-in player sees how many of each doll are left to put on show', as
   await expect(dialog).toBeVisible();
   // One of each stands in the cabinet already.
   await expect(dialog.locator('[data-doll="1"]')).toHaveText('남은 2개');
-  await expect(dialog.locator('[data-doll="1"]')).toHaveAccessibleName('분홍하트 곰, 일반, 3개 중 남은 2개');
+  await expect(dialog.locator('[data-doll="1"]')).toHaveAccessibleName('간호사 치이카와, 일반, 3개 중 남은 2개');
   await expect(dialog.locator('[data-doll="5"]')).toHaveText('남은 3개');
   await expect(dialog.locator('[data-doll]')).toHaveCount(2);
   await expect(dialog.locator('[data-placed=true]')).toHaveCount(2);
@@ -141,7 +141,7 @@ test('a failed collection keeps its counts to itself, offers a retry and asks no
   await expect(dialog.locator('[data-doll]')).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: '예시 보기' })).toHaveCount(0);
   await dialog.getByRole('button', { name: '다시 불러오기' }).tap();
-  await expect(dialog.locator('[data-doll="2"]')).toHaveAccessibleName('파란머리 고양이, 일반, 1개 중 모두 전시');
+  await expect(dialog.locator('[data-doll="2"]')).toHaveAccessibleName('간호사 가르마, 일반, 1개 중 모두 전시');
   expect(owners).toEqual(['e2e-min', 'e2e-min']);
   // The cabinet in the room is filled from now on.
   await page.keyboard.press('Escape');
@@ -154,7 +154,7 @@ test('the doll display shortcut returns to this room and never mixes examples in
   await shelf(page).press('Enter');
   await dialog.getByRole('button', { name: '예시 보기' }).tap();
   await expect(dialog.getByText('예시 기록')).toBeVisible();
-  await expect(dialog.locator('[data-doll="1"]')).toHaveAccessibleName(/^분홍하트 곰, 일반, 4개 중/);
+  await expect(dialog.locator('[data-doll="1"]')).toHaveAccessibleName(/^간호사 치이카와, 일반, 4개 중/);
   await dialog.getByRole('button', { name: '인형 뽑으러 가기' }).tap();
   await expect(page.getByRole('button', { name: '뽑기 시작' })).toBeEnabled();
   await page.getByRole('button', { name: '뒤로 가기' }).tap();

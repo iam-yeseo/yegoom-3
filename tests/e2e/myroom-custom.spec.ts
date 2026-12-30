@@ -320,29 +320,29 @@ test('a doll is chosen for each place in the cabinet and stands there in the roo
   const dialog = page.getByRole('dialog', { name: '인형 진열장' });
   const put = dialog.getByRole('button', { name: '여기에 놓기' });
   // Until something is chosen, one of each kind goes in by itself. The first place that is left free is chosen.
-  await expect(dialog.getByRole('button', { name: '위 칸 왼쪽 자리, 분홍하트 곰' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(dialog.getByRole('button', { name: '위 칸 왼쪽 자리, 간호사 치이카와', exact: true })).toHaveAttribute('aria-pressed', 'false');
   await expect(dialog.getByRole('button', { name: '아래 칸 왼쪽 자리, 비어 있음' })).toHaveAttribute('aria-pressed', 'true');
   await expect(put).toBeDisabled();
-  await expect(dialog.getByRole('button', { name: '위 칸 오른쪽 자리, 분홍머리 친구' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: '위 칸 오른쪽 자리, 간호사 헌책방' })).toBeVisible();
   await dialog.getByRole('button', { name: '아래 칸 오른쪽 자리, 비어 있음' }).tap();
-  await dialog.getByRole('button', { name: /^분홍하트 곰/ }).tap();
+  await dialog.getByRole('button', { name: /^간호사 치이카와,/ }).tap();
   await expect(inRoom(1)).toHaveCount(1);
   await put.tap();
-  await expect(dialog.getByRole('button', { name: '아래 칸 오른쪽 자리, 분홍하트 곰' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: '아래 칸 오른쪽 자리, 간호사 치이카와', exact: true })).toBeVisible();
   await expect(inRoom(1)).toHaveCount(2);
   // There is only one of these, so it moves.
   await dialog.getByRole('button', { name: '아래 칸 왼쪽 자리, 비어 있음' }).tap();
-  await dialog.getByRole('button', { name: /^하늘귀 날다람쥐/ }).tap();
+  await dialog.getByRole('button', { name: /^간호사 하늘다람쥐/ }).tap();
   await expect(dialog).toContainText('남은 인형이 없어서 다른 자리와 바꿔요.');
   await dialog.getByRole('button', { name: '여기로 옮기기' }).tap();
   await page.getByRole('alertdialog', { name: '이 자리로 옮길까요?' }).getByRole('button', { name: '옮기기', exact: true }).tap();
   await expect(dialog.getByRole('button', { name: '위 칸 가운데 자리, 비어 있음' })).toBeVisible();
   await expect(inRoom(5)).toHaveCount(1);
-  await dialog.getByRole('button', { name: '위 칸 왼쪽 자리, 분홍하트 곰' }).tap();
+  await dialog.getByRole('button', { name: '위 칸 왼쪽 자리, 간호사 치이카와', exact: true }).tap();
   await dialog.getByRole('button', { name: '비우기' }).tap();
   await expect(dialog.getByRole('button', { name: '비우기' })).toHaveCount(0);
   await expect(inRoom(1)).toHaveCount(1);
-  await expect(dialog.getByRole('button', { name: /^파란머리 고양이/ })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: /^간호사 가르마/ })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await page.reload();
   await expect(page.locator('[data-shelf-doll]')).toHaveCount(3);
