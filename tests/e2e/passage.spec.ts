@@ -20,7 +20,9 @@ const watch = (page: Page) => page.evaluate(() => {
         const { pseudoElement } = animation.effect as KeyframeEffect;
         return 'animationName' in animation && pseudoElement?.includes('(root)') ? [`${animation.animationName}`] : [];
       }),
-      parts: running.filter(animation => (animation.effect as KeyframeEffect).target?.parentElement?.matches('.page-body, .tab-body')).length,
+      // Count distinct cards, not the columns that group them or multiple effects on one card.
+      parts: new Set(running.map(animation => (animation.effect as KeyframeEffect).target)
+        .filter(target => target?.matches('.page-body > :not(.game-panel), .game-panel > *, .tab-body > *'))).size,
       bar: bar ? `${bar.x},${bar.y}` : '',
     });
     if (performance.now() < until) requestAnimationFrame(note);

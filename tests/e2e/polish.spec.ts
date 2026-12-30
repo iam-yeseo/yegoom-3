@@ -71,7 +71,15 @@ for (const [width, height] of SIZES) test(`free throw at ${width}x${height}: not
   await expect(page.locator('.freethrow-court')).not.toContainText(/슉|당겼다가/);
   const box = (await canvas.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height * 500 / 560;
   expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.tagName, [x, y])).toBe('CANVAS');
-  expect((await status.boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height);
+  await expect(status).toBeInViewport({ ratio: 1 });
+  const hint = (await status.boundingBox())!;
+  if (width >= 1024 && height >= 640) {
+    expect(hint.x).toBeGreaterThanOrEqual(box.x + box.width);
+    expect(hint.y).toBeGreaterThanOrEqual(box.y);
+    expect(hint.y + hint.height).toBeLessThanOrEqual(box.y + box.height);
+  } else {
+    expect(hint.y).toBeGreaterThanOrEqual(box.y + box.height);
+  }
   /** The lowest row the ball's orange reaches, as a share of the court. The floor under it is paler. */
   const lowest = () => canvas.evaluate(node => {
     const { width, height } = node as HTMLCanvasElement, { data } = (node as HTMLCanvasElement).getContext('2d')!.getImageData(Math.floor(width / 2) - 12, 0, 24, height);
