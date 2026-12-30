@@ -192,8 +192,15 @@ export function Quiz(props: Props) {
   // The moment my seconds are over the lobby stands here, before the address follows.
   const lobby = !resultId && (!solving || over);
   const paper = solving && mine === "solving" ? data?.paper : null;
+  const desktopInfo: [string, string] | undefined = !data ? undefined
+    : shown ? ["지난 문제와 해설", "지난 문제"]
+    : !open ? ["문제와 해설", "결과 공개"]
+    : mine === "late" ? ["시간 안에 답을 내지 못했어요", "시간 초과"]
+    : mine === "answered" ? ["내가 고른 답", "제출 완료"]
+    : mine === "solving" ? ["정답을 골라 주세요", "풀이 중"]
+    : ["문제가 열렸어요", user.role === "admin" ? "관전 중" : "참여 가능"];
   return <section className={`page quiz-page${paper ? " is-solving" : ""}`} data-tone="yellow">
-    <Toolbar title={<>벼락퀴즈<span className="quiz-wide">대회</span></>} onBack={lobby ? props.onBack : () => props.go(LOBBY)} gold={user.gold} />
+    <Toolbar title={<>벼락퀴즈<span className="quiz-wide">대회</span></>} onBack={lobby ? props.onBack : () => props.go(LOBBY)} gold={user.gold} desktopInfo={desktopInfo} />
     <div className="page-body quiz-body">
       {error && !paper && <div className="card tab-card quiz-error" role="alert"><p>{error}</p>
         <button type="button" className="small-button" onClick={() => { setError(""); setLinked(null); void load(); }}>다시 확인</button></div>}

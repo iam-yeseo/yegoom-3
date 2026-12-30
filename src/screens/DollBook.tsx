@@ -23,7 +23,8 @@ export function DollBook({ admin, onBack, onPlay, onShow }: {
   const [grade, setGrade] = useState<DollGrade | null>(null), [open, setOpen] = useState<DollKind | null>(null);
   useEffect(() => { void loadCollection(); }, [loadCollection]);
   return <section className="page doll-book" data-tone="sky">
-    <Toolbar title="인형 도감" onBack={onBack}/>
+    <Toolbar title="인형 도감" onBack={onBack}
+      desktopInfo={[DOLL_SETS.length === 1 ? DOLL_SETS[0]!.name : `총 ${DOLL_SETS.length}세트`, `${DOLLS.length}종`]}/>
     <div className="page-body">
       {collection ? <Book collection={collection} admin={admin} grade={grade} onGrade={setGrade} onOpen={setOpen} onPlay={onPlay}/>
         : collectionFailed ? <div className="card doll-book-failed" role="alert">
@@ -79,7 +80,7 @@ function Book({ collection, admin, grade, onGrade, onOpen, onPlay }: {
       <div className="doll-filter" role="group" aria-label="등급으로 골라 보기">{([null, ...GRADES] as const).map(each =>
         <button key={each ?? 0} type="button" aria-pressed={grade === each} onClick={() => onGrade(each)}>{each ? DOLL_GRADES[each].name : "전체"}</button>)}</div>
     </div>
-    <div className="doll-sets">{DOLL_SETS.map(set => {
+    <div className="doll-sets" data-single={DOLL_SETS.length === 1}>{DOLL_SETS.map(set => {
       const visible = set.dolls.filter(doll => !grade || doll.grade === grade);
       if (!visible.length) return null;
       return <section key={set.name} aria-label={set.name}>

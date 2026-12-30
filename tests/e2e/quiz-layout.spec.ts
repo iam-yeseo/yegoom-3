@@ -28,7 +28,9 @@ const places = (page: Page) => page.evaluate(() => {
       .every(([x, y]) => node.contains(document.elementFromPoint(x!, y!)));
     return { top, bottom, height, hit };
   });
-  return { scroll: scrollY, wide: document.documentElement.scrollWidth - innerWidth, bar: box('.bottom-bar')!.top, clock: box('.quiz-clock')?.bottom ?? 0,
+  const bar = box('.bottom-bar')!, clock = box('.quiz-clock');
+  return { scroll: scrollY, wide: document.documentElement.scrollWidth - innerWidth, bar: bar.top, clock: clock?.bottom ?? 0,
+    beside: Math.min(bar.left, clock?.left ?? bar.left) - (box('.quiz-options')?.right ?? 0),
     strip: box('.quiz-strip')?.bottom ?? 0, options };
 });
 const settled = async (page: Page) => {
@@ -37,18 +39,29 @@ const settled = async (page: Page) => {
   return places(page);
 };
 
-for (const [width, height] of [[320, 640], [350, 640], [351, 640], [360, 640], [375, 667], [600, 710], [390, 741], [390, 844], [1280, 850]] as const) {
+for (const [width, height] of [[320, 640], [350, 640], [351, 640], [360, 640], [375, 667], [600, 710], [390, 741], [390, 844], [1024, 640], [1280, 850]] as const) {
   test(`the time limit, five options and the button fit ${width}x${height} from the start`, async ({ page }) => {
     await open(page, width, height);
     const lobby = await settled(page);
-    expect(lobby.strip, 'what pressing the button costs').toBeLessThanOrEqual(lobby.bar - 8);
+    if (width >= 1024) {
+      const terms = (await page.locator('.quiz-strip').boundingBox())!;
+      const start = (await page.locator('.pc-game-actions').boundingBox())!;
+      expect(terms.x + terms.width).toBeLessThan(start.x);
+      await expect(page.locator('.quiz-strip')).toBeInViewport({ ratio: 1 });
+    } else expect(lobby.strip, 'what pressing the button costs').toBeLessThanOrEqual(lobby.bar - 8);
     await button(page, '문제 풀기').click();
     const before = await settled(page);
     expect(before.scroll).toBe(0);
     expect(before.wide).toBeLessThanOrEqual(0);
     expect(before.options).toHaveLength(5);
-    expect(before.options[0]!.top).toBeGreaterThanOrEqual(before.clock);
-    expect(before.options[4]!.bottom).toBeLessThanOrEqual(before.bar - 8);
+    if (width >= 1024) {
+      expect(before.beside).toBeGreaterThanOrEqual(16);
+      await expect(page.locator('.quiz-clock')).toBeInViewport({ ratio: 1 });
+      await expect(page.locator('.pc-game-actions')).toBeInViewport({ ratio: 1 });
+    } else {
+      expect(before.options[0]!.top).toBeGreaterThanOrEqual(before.clock);
+      expect(before.options[4]!.bottom).toBeLessThanOrEqual(before.bar - 8);
+    }
     for (const option of before.options) {
       expect(option.height).toBeGreaterThanOrEqual(44);
       expect(option.hit).toBe(true);

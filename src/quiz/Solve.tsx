@@ -50,7 +50,7 @@ export function QuizSolve({ paper, round, now, busy, error, onAnswer }: {
         </label>)}</div>
     </section>
     {/* The line over the button is there from the start: were it to come with the first choice, the bar would grow over the options. */}
-    <BottomBar label="정답 내기" keep=".quiz-option.is-picked" split={below > 0 || moved} note={<>
+    <BottomBar desktopInline label="정답 내기" keep=".quiz-option.is-picked" split={below > 0 || moved} note={<>
       {error ? <span className="bottom-bar-error" role="alert">{error}</span> : <span>{picked === null ? "답은 한 번만 낼 수 있어요" : "한 번 내면 바꿀 수 없어요"}</span>}
       {below > 0 ? <button type="button" onClick={() => options.current!.lastElementChild!.scrollIntoView({ block: "nearest" })}>보기 {below}개 더 ↓</button>
         : moved && <button type="button" onClick={() => window.scrollTo(0, 0)}>처음으로 ↑</button>}

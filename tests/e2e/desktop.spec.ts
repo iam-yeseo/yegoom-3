@@ -105,3 +105,57 @@ test('PC에서 꾸미다 메뉴를 누르면 변경을 버리기 전에 확인�
   await button(page, '되돌리기').click();
   await expect(page.locator('.pc-shelf')).toBeVisible();
 });
+
+test('PC 게임과 상점은 같은 메뉴 아래 게임판과 도구를 나란히 놓는다', async ({ page }) => {
+  for (const [path, current, board, rail] of [
+    ['game/wake', '게임', '.prediction-page .page-hero', '.prediction-page .game-panel:nth-child(2)'],
+    ['shop/speetto', '상점', '.scratch-area', '.pc-game-actions'],
+    ['shop/kuji', '상점', '.kuji-board', '.pc-game-actions'],
+    ['shop/tag', '상점', '.tag-shop-hero', '.tag-shop-odds'],
+    ['shop/tag/inventory', '상점', '.tag-inventory-preview', 'section[aria-label="모은 태그"]'],
+    ['stock/YKHX', '게임', '.chart-card', '.stock-bar'],
+  ]) {
+    await page.goto('/#/preview/' + path);
+    await expect(page.locator('.screen')).toHaveAttribute('data-route', '/preview/' + path);
+    await expect(nav(page, current)).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator(board)).toBeVisible();
+    await expect(page.locator(rail)).toBeVisible();
+    for (const [width, height] of [[1440, 900], [1024, 640]]) {
+      await page.setViewportSize({ width, height });
+      const header = (await page.locator('.pc-header > div').boundingBox())!;
+      const body = (await page.locator('.page-body').boundingBox())!;
+      const left = (await page.locator(board).boundingBox())!, right = (await page.locator(rail).boundingBox())!;
+      expect(body.width, path).toBeGreaterThan(880);
+      expect(body.x, path).toBeCloseTo(header.x);
+      expect(body.width, path).toBeCloseTo(header.width);
+      expect(left.x + left.width, path).toBeLessThan(right.x);
+      expect(right.x + right.width, path).toBeLessThanOrEqual(width);
+      expect(body.y, path).toBeGreaterThanOrEqual(header.height);
+    }
+  }
+  await nav(page, '홈').click();
+  await expect(page.locator('.pc-home')).toBeVisible();
+});
+
+test('PC와 터치 화면에서 기본 메뉴를 막고 모바일 입력란은 편집할 수 있다', async ({ browser }) => {
+  for (const touch of [false, true]) {
+    const page = await browser.newPage({
+      isMobile: touch, hasTouch: touch, serviceWorkers: 'block', reducedMotion: 'reduce',
+      viewport: touch ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+    });
+    await page.route('**/api/**', route => route.abort());
+    await page.goto('/#/preview/chat');
+    const input = page.getByRole('textbox', { name: '메시지' });
+    await expect(input).toBeVisible();
+    const cancelled = await page.locator('.app-shell').evaluate(node =>
+      !node.dispatchEvent(new MouseEvent('contextmenu', { button: 2, bubbles: true, cancelable: true })));
+    expect(cancelled).toBe(true);
+    if (touch) {
+      await expect(page.locator('body')).toHaveCSS('user-select', 'none');
+      await expect(input).toHaveCSS('user-select', 'text');
+      await input.fill('메시지 작성 중');
+      await expect(input).toHaveValue('메시지 작성 중');
+    }
+    await page.close();
+  }
+});

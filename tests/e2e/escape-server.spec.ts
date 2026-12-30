@@ -33,9 +33,15 @@ test('a member logs in, plays on two devices, takes a place on the board and ear
   await expect(page.locator('.eg-shelf .eg-empty')).toHaveCount(0);
   await expect(page.locator('.eg-shelf button').last()).toHaveAttribute('aria-label', /^EP.10 발인/);
 
+  await expect(page.locator('.pc-header')).toBeVisible();
+  const cover = (await page.locator('.eg-ticket').boundingBox())!;
+  expect((await page.locator('.eg-actions').boundingBox())!.x).toBeGreaterThan(cover.x + cover.width);
   await button(page, '빈소 들어가기').click();
   await expect(page.getByRole('textbox')).toHaveCount(0); // The account's own name is used.
   await prologue(page);
+  await expect(page.locator('.pc-header')).toBeHidden();
+  const room = (await page.locator('.hs-view').boundingBox())!;
+  expect((await page.locator('.hs-controls').boundingBox())!.x).toBeGreaterThan(room.x + room.width);
   await investigate(page, cast);
   await expect.poll(async () => (await state(page, arcadeApi)).run!.known.length).toBe(9);
 

@@ -8,7 +8,7 @@ import "../play-shell.css";
 /** A full-screen play view, like a small app of its own: a top bar (close,
  * progress), the game stage scaled to fit whatever space is left, and the
  * controls at the bottom. Nothing on the page scrolls while it is open. */
-export function PlayShell({ label, theme, stage, top, right, bottom, onClose, children }: {
+export function PlayShell({ label, theme, stage, top, right, bottom, desktopHint, onClose, children }: {
   label: string;
   /** Background colours around the stage. */
   theme: { background: string; text?: string; tone?: "dark" | "light" };
@@ -17,6 +17,8 @@ export function PlayShell({ label, theme, stage, top, right, bottom, onClose, ch
   top: ReactNode;
   right?: ReactNode;
   bottom: ReactNode;
+  /** Games with a tall stage can group the controls and a tip beside it on desktop. */
+  desktopHint?: ReactNode;
   onClose: () => void;
   children?: ReactNode;
 }) {
@@ -25,18 +27,22 @@ export function PlayShell({ label, theme, stage, top, right, bottom, onClose, ch
     lights();
     return () => { uncover(); release(); lights(); };
   }, []);
-  return createPortal(<section className="play-shell" role="region" aria-label={label} data-tone={theme.tone ?? "dark"}
+  return createPortal(<section className="play-shell" role="region" aria-label={label} data-tone={theme.tone ?? "dark"} data-panel={desktopHint ? true : undefined}
     style={{ "--play-bg": theme.background, "--play-text": theme.text ?? "#fff", "--stage-ratio": `${stage.width} / ${stage.height}`,
       "--stage-w": stage.width, "--stage-h": stage.height } as CSSProperties}>
     <header className="play-top">
       <button type="button" className="play-close" aria-label="나가기" onClick={onClose}>
         <CloseIcon size={22} />
       </button>
+      {desktopHint && <strong className="play-panel-title">{label}</strong>}
       <div className="play-top-main">{top}</div>
       {right && <div className="play-top-right">{right}</div>}
     </header>
     <div className="play-stage"><div className="play-frame" data-notouchfx>{stage.content}</div></div>
-    <footer className="play-bottom">{bottom}</footer>
+    <footer className="play-bottom">
+      {bottom}
+      {desktopHint && <p className="play-panel-tip">{desktopHint}</p>}
+    </footer>
     {children}
   </section>, document.body);
 }

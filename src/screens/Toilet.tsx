@@ -131,18 +131,18 @@ export function Toilet({ user, onBack, demo = false, onSummary, onPreviewChange,
       {!state ? <p className="toilet-note card">{error || "변기를 살펴보는 중…"}</p> : <>
         {error && <p className="toilet-error card" role="alert">{error}</p>}
         {round ? <Stage round={round} me={user.id} myTurn={state.canPush} scene={scene} />
-          : <section className="card tab-card stack-card" aria-label="변기 폭파">
+          : <section className="card tab-card stack-card toilet-stage" aria-label="변기 폭파">
             <div className="toilet-scene is-calm"><Art className="toilet-art" src="/toilet/calm.webp" fallback="🚽" /></div>
             <p className="toilet-status">{Date.parse(state.nextOpensAt) - now < 15 * 60_000
               ? "오늘 변기는 문을 닫았어요."
               : `플레이어가 ${TOILET_RULES.minPlayers}명은 있어야 변기가 열려요.`}</p>
           </section>}
+        <Controls round={round} state={state} me={user.id} admin={admin} busy={busy} now={now} act={act} />
         {round && <Seats round={round} me={user.id} />}
         {state.previous && <Previous round={state.previous} me={user.id} />}
         <section className="card setting-list"><InfoRow label="게임 방법과 보상"><Rules /></InfoRow></section>
       </>}
     </div>
-    {state && <Controls round={round} state={state} me={user.id} admin={admin} busy={busy} now={now} act={act} />}
   </section>;
 }
 const LOAD_ERROR = "변기 상황을 불러오지 못했어요.";
@@ -215,7 +215,7 @@ function Controls({ round, state, me, admin, busy, now, act }: {
       : waitingFor && Number.isFinite(skipAt) && skipAt - now < TOILET_RULES.skipAfterMs - 60_000 ? `${minutesLeft(skipAt, now)}분 뒤부터 대신 누를 수 있어요.` : "";
     button = <button type="button" className="primary-button" disabled>{waitingFor ? `${who(waitingFor)} 차례예요` : "차례를 확인하고 있어요"}</button>;
   }
-  return <BottomBar label="변기 폭파 진행" note={note}>{button}</BottomBar>;
+  return <BottomBar desktopInline label="변기 폭파 진행" note={note}>{button}</BottomBar>;
 }
 
 /** Turn order: whose go it is, how often each has pushed, and what the burst paid. */

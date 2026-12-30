@@ -3,14 +3,16 @@
 @media (min-width: 1024px) and (min-height: 640px) {
   :root {
     --pc-head: 84px;
+    --pc-game-top: calc(var(--pc-head) + 100px);
     --pc-page: min(1248px, calc(100% - clamp(64px, 9.375vw, 120px)));
     --pc-gap: 20px;
     --pc-h: clamp(270px, 20vw, 288px);
   }
   html:has(.pc-shell) {
+    /* Keep the 1248px canvas centred even with a classic scrollbar. */
+    scrollbar-gutter: stable both-edges;
     --column-gap: 0px;
     scroll-padding-top: calc(var(--pc-head) + 16px);
-    scrollbar-gutter: auto;
     background: var(--cream);
   }
   .app-shell.pc-shell {
@@ -79,14 +81,14 @@
   .pc-main-grid .pc-rail .home-note, .pc-games .home-section-title .home-note { margin-left: auto; }
   .pc-main-grid .pc-more { margin-left: auto; color: var(--muted); font-size: 14px; gap: 4px; min-height: 32px; }
   .pc-more:hover { color: #b84027; }
-  .pc-rail > .home-section:has(.todo-card) { min-height: var(--pc-h); }
-  .pc-rail .todo-card { flex: 1; padding: 0; display: flex; flex-direction: column; justify-content: space-evenly; }
-  .pc-rail .todo-list { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; margin-top: 8px; }
+  .pc-rail .todo-card { padding-top: 12px; }
+  .pc-rail .home-section:has(.todo-empty) .home-note { color: #256f55; background: #e3f6ee; }
   .pc-rail .todo-card .todo-row { min-height: 60px; padding: 6px 0; }
   .pc-rail .todo-card .todo-text strong { font-size: 16px; }
   .pc-rail .todo-card .todo-action { min-width: 76px; border-radius: 16px; font-size: 14px; padding-inline: 12px; }
   .pc-rail .todo-list li { border: 0; }
-  .pc-rail .todo-card .home-expand { margin: 0; min-height: 32px; }
+  .pc-rail .todo-list li + li { margin-top: 8px; }
+  .pc-rail .todo-card .home-expand { width: 100%; margin: 0; min-height: 32px; }
   .pc-rail > .home-section:has(.ranking-preview) { min-height: clamp(256px, 19vw, 272px); }
   .pc-rail .ranking-preview { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; margin: 10px 0 0; width: 100%; padding: 0; }
   .pc-rail .ranking-preview-row { width: 100%; min-height: 46px; padding: 2px 0; }
@@ -177,7 +179,7 @@
   .pc-home .home-grid .home-tile .home-icon { width: 56px; height: 56px; margin-bottom: 6px; }
   .pc-rail > .home-section { padding: 16px 20px; }
   .pc-rail .todo-card .todo-row { min-height: 56px; padding: 4px 0; }
-  .pc-rail .todo-list { margin-top: 6px; }
+  .pc-rail .todo-card { padding-top: 8px; }
   .pc-rail .ranking-preview-row { min-height: 44px; }
   .pc-rail .ranking-preview { margin-top: 7px; }
   .pc-home .pc-stack > .home-section:nth-last-child(2) { min-height: 256px; }

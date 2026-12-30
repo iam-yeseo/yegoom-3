@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState } from "react";
+import { useDesktop } from "../desktop/viewport";
 
 /** From the top of the page to the bottom of `node` as laid out, whatever is
  * sliding or popping in at the moment. */
@@ -18,7 +19,10 @@ const GAP = 8;
  * the page still has to scroll after the last step. */
 export function useFit(target: string, steps: number, key: string): boolean {
   const [scrolls, setScrolls] = useState(false);
+  const desktop = useDesktop();
   useLayoutEffect(() => {
+    // On desktop the controls sit alongside the question and never cover it.
+    if (desktop) return;
     const page = document.querySelector<HTMLElement>(".quiz-page"), bar = document.querySelector<HTMLElement>(".bottom-bar");
     if (!page || !bar) return;
     let frame = 0, done = false;
@@ -45,6 +49,6 @@ export function useFit(target: string, steps: number, key: string): boolean {
       window.removeEventListener("resize", again);
       delete page.dataset.tight;
     };
-  }, [target, steps, key]);
-  return scrolls;
+  }, [target, steps, key, desktop]);
+  return !desktop && scrolls;
 }

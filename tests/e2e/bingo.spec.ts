@@ -122,7 +122,7 @@ async function expectClear(page: Page) {
   }
 }
 
-const WIDE = [[600, 710], [1280, 720], [1280, 850], [1440, 1000]] as const;
+const WIDE = [[600, 710], [1024, 640], [1280, 720], [1280, 850], [1440, 1000]] as const;
 /** The board against the row of its title, and its cells. */
 const frame = (page: Page) => page.evaluate(() => {
   const board = document.querySelector('.bingo-board')!, head = board.previousElementSibling!.getBoundingClientRect(), box = board.getBoundingClientRect();
@@ -148,11 +148,22 @@ test.describe('on a wide window', () => {
     const wide = async () => {
       for (const [width, height] of WIDE) {
         await page.setViewportSize({ width, height });
+        await expect(page.locator('.pc-game')).toHaveCount(width >= 1024 ? 1 : 0);
         const look = await frame(page);
         expect(look.left, `${width}×${height}`).toBeLessThanOrEqual(1);
         expect(look.right, `${width}×${height}`).toBeLessThanOrEqual(1);
-        expect(look.width, `${width}×${height}: only the card decides`).toBeCloseTo(492, 0);
-        expect([look.gap, look.corner, look.inner]).toEqual(['4px', '14px', 'visible']);
+        if (width < 1024) expect(look.width).toBeCloseTo(492, 0);
+        else {
+          // The short edge of the window now bounds the board. Its controls sit to the right.
+          const surface = (await board.boundingBox())!, controls = (await page.locator('.pc-game-actions').boundingBox())!;
+          expect(look.width).toBeGreaterThanOrEqual(360);
+          expect(surface.y).toBeGreaterThanOrEqual(184);
+          expect(surface.y + surface.height).toBeLessThanOrEqual(height - 16);
+          expect(surface.x + surface.width).toBeLessThan(controls.x);
+          await expect(page.locator('.pc-game-actions .primary-button')).toBeInViewport({ ratio: 1 });
+        }
+        expect(look.gap).toBe(width < 1024 ? '4px' : height <= 740 ? '6px' : '8px');
+        expect([look.corner, look.inner]).toEqual(['14px', 'visible']);
         await expectSquare(board, `${width}×${height}`);
       }
     };
@@ -167,6 +178,7 @@ test.describe('on a wide window', () => {
     await wide();
     // One pixel less is a phone's board.
     await page.setViewportSize({ width: 599, height: 850 });
+    await expect(page.locator('body > .bottom-bar')).toBeVisible();
     expect((await frame(page)).width).toBeLessThanOrEqual(356);
     await page.setViewportSize({ width: 600, height: 850 });
     expect((await frame(page)).width).toBeCloseTo(492, 0);
@@ -175,7 +187,8 @@ test.describe('on a wide window', () => {
       await page.setViewportSize({ width, height });
       await page.evaluate(() => scrollTo(0, 0));
       await page.mouse.move(width / 2, height / 3);
-      const room = () => page.evaluate(() => document.querySelector('body > .bottom-bar')!.getBoundingClientRect().top - document.querySelector('.bingo-board')!.getBoundingClientRect().bottom);
+      const room = () => page.evaluate(() => (document.querySelector('body > .bottom-bar')?.getBoundingClientRect().top ?? innerHeight)
+        - document.querySelector('.bingo-board')!.getBoundingClientRect().bottom);
       const short = 16 - await room();
       if (short > 0) await page.mouse.wheel(0, Math.ceil(short));
       await expect.poll(room, `${width}×${height}`).toBeGreaterThanOrEqual(16);
@@ -193,7 +206,7 @@ test.describe('on a wide window', () => {
     await board.locator('.bingo-cell').nth(23).focus();
     await page.keyboard.press('Tab');
     await expect(last).toBeFocused();
-    await expect.poll(() => last.evaluate(cell => document.querySelector('body > .bottom-bar')!.getBoundingClientRect().top - cell.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(8);
+    await expect.poll(() => last.evaluate(cell => innerHeight - cell.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(8);
   });
 });
 
@@ -259,6 +272,7 @@ test.describe('on a phone', () => {
     // On a wide window the open boards share the edges of the rows above them.
     for (const [width, height] of WIDE) {
       await page.setViewportSize({ width, height });
+      await expect(page.locator('.pc-game')).toHaveCount(width >= 1024 ? 1 : 0);
       const looks = await page.locator('.bingo-finals').evaluate(list => [...list.querySelectorAll('.bingo-board')].map(open => {
         const row = open.closest('li')!.querySelector('button')!.getBoundingClientRect(), box = open.getBoundingClientRect(), cells = [...open.querySelectorAll('.bingo-cell')].map(cell => cell.getBoundingClientRect());
         return { edges: Math.max(Math.abs(row.left - box.left), Math.abs(row.right - box.right)), width: Math.round(box.width), gap: getComputedStyle(open).columnGap, corner: getComputedStyle(open.firstElementChild!).borderRadius,
@@ -266,7 +280,9 @@ test.describe('on a phone', () => {
       }));
       expect(looks).toHaveLength(2);
       for (const look of looks) {
-        expect(look, `${width}×${height}`).toMatchObject({ width: 492, gap: '3px', corner: '10px' });
+        expect(look, `${width}×${height}`).toMatchObject({ gap: '3px', corner: '10px' });
+        if (width < 1024) expect(look.width).toBe(492);
+        else expect(look.width).toBeGreaterThan(450);
         expect(look.edges).toBeLessThanOrEqual(1);
         expect(look.skew).toBeLessThanOrEqual(0.1);
       }

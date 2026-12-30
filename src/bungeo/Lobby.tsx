@@ -102,7 +102,7 @@ export default function Lobby({ view, setup, start, retry, busy, pending, nickna
       <SettingRow label="게임 방법" onClick={() => show("guide")} />
     </section>
 
-    <BottomBar label="영업" split className="bgl-shift" above={warning && <p className="bgl-warning">{warning}</p>}
+    <BottomBar desktopInline label="영업" split className="bgl-shift" above={warning && <p className="bgl-warning">{warning}</p>}
       note={<><span>{run ? "마지막으로 저장한 곳에서 이어요" : settled || closed || unsaved ? "실제 골드·점수 보상 없음" : `최대 ${DURATION / 60000}분 · 손님 ${first ? "20" : "20~40"}명`}</span><b>모의 골드 {number(gold)}G</b></>}>
       {settled ? <>
         <button type="button" className="secondary-button half" onClick={() => setReport(settled)}>정산서 {signed(settled.stats.profit)}G</button>
@@ -292,7 +292,7 @@ function Guide({ close, hours }: { close: () => void; hours: BungeoView["hours"]
     <Segmented label="게임 방법" options={[{ value: "play", label: "굽고 팔기" }, { value: "rules", label: "영업 규칙" }]}
       value={tab} onChange={choose} />
     {tab === "play" ? <ol className="bgl-guide">
-      <li><b>주문한 손님을 눌러요.</b>빈 틀에 주문한 맛이 들어가요. 미리 구울 땐 아래에서 소를 고르고 빈 틀을 눌러요.</li>
+      <li><b>주문한 손님을 눌러요.</b>빈 틀에 주문한 맛이 들어가요. 미리 구울 땐 소를 먼저 고르고 빈 틀을 눌러요.</li>
       <li><b>게이지가 가득 차면 틀을 눌러 뒤집어요.</b>두 면 모두 제때 구워야 높은 등급을 받아요. 게이지가 찬 채로 오래 두면 타요.</li>
       <li><b>뒷면도 익으면 손님을 눌러 바로 팔아요.</b>손님 대신 틀을 누르면 진열대로 옮겨요. 진열대의 빵도 눌러서 팔 수 있어요.</li>
       <li><b>손님이 떠나기 전에 건네주세요.</b>주문 아래 게이지가 다 줄면 손님이 떠나요. 두 번째 영업부터는 한 마리 더 주문하는 손님도 있어요.</li>

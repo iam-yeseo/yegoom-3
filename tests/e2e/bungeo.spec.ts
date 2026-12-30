@@ -46,14 +46,25 @@ test('prepare, flip once, reopen an interrupted counter and record a simulated s
   await expect(page.locator('.bgl-shift .primary-button')).toContainText('다음 손님');
 });
 
-for (const [width, height] of [[320, 640], [390, 844], [1280, 850]] as const) {
+for (const [width, height] of [[320, 640], [390, 844], [1024, 640], [1280, 850], [1440, 900]] as const) {
   test(`a pan pressed without a filling says so in the play view at ${width}x${height}, and nothing is left for the lobby`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.clock.install({ time: new Date('2026-12-14T03:17:00Z') });
     await page.goto('/#/preview/play/bungeo');
+    if (width >= 1024) {
+      const shop = (await page.locator('.bgl-body .cover-card').boundingBox())!;
+      const start = page.locator('.bgl-shift .primary-button');
+      await expect(start).toBeInViewport({ ratio: 1 });
+      expect((await start.boundingBox())!.x).toBeGreaterThan(shop.x + shop.width);
+    }
     await page.locator('.bgl-shift .primary-button').click();
     const guidance = page.locator('.bun-guidance'), tastes = page.locator('.bun-tastes');
     await expect(tastes.locator('button')).toHaveCount(10);
+    if (width >= 1024) {
+      const pans = (await page.locator('.bun-iron').boundingBox())!;
+      await expect(tastes).toBeInViewport({ ratio: 1 });
+      expect((await tastes.boundingBox())!.x).toBeGreaterThan(pans.x + pans.width);
+    }
     await page.locator('.bun-cell').first().click();
     await expect(page.getByRole('status').filter({ hasText: '아래에서 소를 골라 주세요.' })).toHaveCount(1);
     await expect(guidance).toBeInViewport({ ratio: 1 });

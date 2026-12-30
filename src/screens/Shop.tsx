@@ -389,38 +389,42 @@ export function Lotto({ onBack }: { gold?: number; onBack: () => void }) {
   const drawDay = !round ? "" : round.targetDrawDate === kstDate(now) ? "오늘 " : round.targetDrawDate === kstDate(now + 86_400_000) ? "내일 " : `${shortDay(round.targetDrawDate)} `;
   return <div className="lotto page" data-tone="sky">
     <Toolbar title="데일리 로또" onBack={onBack} gold={shop.gold} />
-    <div className="page-body">
-      <div className="lotto-top">
-        <PageHero caption="다음 추첨까지"><strong role="timer">{left === null ? "—" : clock(left)}</strong></PageHero>
-        <span className="tab-chip sky lotto-target">{drawDay}{formatTime(LOTTO_RULES.drawTime)} 추첨</span>
+    <div className="page-body game-columns">
+      <div className="game-panel">
+        <div className="lotto-top">
+          <PageHero caption="다음 추첨까지"><strong role="timer">{left === null ? "—" : clock(left)}</strong></PageHero>
+          <span className="tab-chip sky lotto-target">{drawDay}{formatTime(LOTTO_RULES.drawTime)} 추첨</span>
+        </div>
+        <section className="card tab-card stack-card lotto-picker" aria-label="번호 고르기">
+          <div className="tab-card-head"><h2>번호 {LOTTO_RULES.pickCount}개 고르기</h2>
+            <span className="lotto-count" aria-live="polite">{selected.length} / {LOTTO_RULES.pickCount}</span>
+            <button type="button" className="small-button" disabled={frozen || full} onClick={autoPick}>자동</button></div>
+          <div className="balls" ref={balls}>{Array.from({ length: LOTTO_RULES.maxNumber }, (_, i) => {
+            const number = i + 1, on = selected.includes(number);
+            return <button type="button" key={number} aria-label={`번호 ${number}`} aria-pressed={on} disabled={frozen} data-nopress
+              onClick={event => pickBall(event.currentTarget, number, on)}>{number}</button>;
+          })}</div>
+        </section>
       </div>
-      <section className="card tab-card stack-card lotto-picker" aria-label="번호 고르기">
-        <div className="tab-card-head"><h2>번호 {LOTTO_RULES.pickCount}개 고르기</h2>
-          <span className="lotto-count" aria-live="polite">{selected.length} / {LOTTO_RULES.pickCount}</span>
-          <button type="button" className="small-button" disabled={frozen || full} onClick={autoPick}>자동</button></div>
-        <div className="balls" ref={balls}>{Array.from({ length: LOTTO_RULES.maxNumber }, (_, i) => {
-          const number = i + 1, on = selected.includes(number);
-          return <button type="button" key={number} aria-label={`번호 ${number}`} aria-pressed={on} disabled={frozen} data-nopress
-            onClick={event => pickBall(event.currentTarget, number, on)}>{number}</button>;
-        })}</div>
-      </section>
-      <ShopNotice kind="lotto" error={error} />
-      {draw && <DrawNumbers numbers={draw.numbers} onReplay={() => setDrawOpen(true)} />}
-      <LottoHistory tickets={round?.tickets ?? []} loading={shop.loading} open={openDates} onToggle={toggleDate} />
-      <section className="card setting-list"><InfoRow label="당첨금 보기" title="데일리 로또 당첨금" value={`${LOTTO_RULES.pickCount}개 맞으면 ${won(LOTTO_RULES.prizes[LOTTO_RULES.pickCount])}`}>
-        <dl className="rule-table">{Object.entries(LOTTO_RULES.prizes).reverse().map(([matches, prize]) => <div key={matches}><dt>{matches}개 맞음</dt><dd>{won(prize)}</dd></div>)}</dl>
-        <ul className="rule-list">
-          <li>숫자 {LOTTO_RULES.maxNumber}개 가운데 {LOTTO_RULES.pickCount}개를 골라요.</li>
-          <li>매일 {formatTime(LOTTO_RULES.drawTime)}에 추첨해요. 그 뒤에 사는 표는 다음 날 추첨해요.</li>
-          <li>오늘 받은 무료 이용권부터 쓰고, 남은 무료 이용권은 자정에 사라져요.</li>
-        </ul>
-      </InfoRow></section>
+      <div className="game-panel">
+        <ShopNotice kind="lotto" error={error} />
+        <BottomBar desktopInline label="데일리 로또 구매" above={controls}
+          note={pending || quantity === 1 ? heldLine("lotto", LOTTO_RULES.price, shop) : selected.length ? "고른 번호는 첫 장에, 나머지는 자동으로 골라요" : "모두 자동으로 골라요"}>
+          <PayButton quantity={quantity} price={LOTTO_RULES.price} tickets={lottoTickets} available={available} busy={busy} pending={pending?.payment ?? null} gold={shop.gold}
+            wait={full || pending || quantity > 1 || !shop.canPurchase ? undefined : selected.length ? `${missing}개 더 골라 주세요` : `번호 ${missing}개를 골라 주세요`} onPay={payment => void purchase(payment)} />
+        </BottomBar>
+        {draw && <DrawNumbers numbers={draw.numbers} onReplay={() => setDrawOpen(true)} />}
+        <LottoHistory tickets={round?.tickets ?? []} loading={shop.loading} open={openDates} onToggle={toggleDate} />
+        <section className="card setting-list"><InfoRow label="당첨금 보기" title="데일리 로또 당첨금" value={`${LOTTO_RULES.pickCount}개 맞으면 ${won(LOTTO_RULES.prizes[LOTTO_RULES.pickCount])}`}>
+          <dl className="rule-table">{Object.entries(LOTTO_RULES.prizes).reverse().map(([matches, prize]) => <div key={matches}><dt>{matches}개 맞음</dt><dd>{won(prize)}</dd></div>)}</dl>
+          <ul className="rule-list">
+            <li>숫자 {LOTTO_RULES.maxNumber}개 가운데 {LOTTO_RULES.pickCount}개를 골라요.</li>
+            <li>매일 {formatTime(LOTTO_RULES.drawTime)}에 추첨해요. 그 뒤에 사는 표는 다음 날 추첨해요.</li>
+            <li>오늘 받은 무료 이용권부터 쓰고, 남은 무료 이용권은 자정에 사라져요.</li>
+          </ul>
+        </InfoRow></section>
+      </div>
     </div>
-    <BottomBar label="데일리 로또 구매" above={controls}
-      note={pending || quantity === 1 ? heldLine("lotto", LOTTO_RULES.price, shop) : selected.length ? "고른 번호는 첫 장에, 나머지는 자동으로 골라요" : "모두 자동으로 골라요"}>
-      <PayButton quantity={quantity} price={LOTTO_RULES.price} tickets={lottoTickets} available={available} busy={busy} pending={pending?.payment ?? null} gold={shop.gold}
-        wait={full || pending || quantity > 1 || !shop.canPurchase ? undefined : selected.length ? `${missing}개 더 골라 주세요` : `번호 ${missing}개를 골라 주세요`} onPay={payment => void purchase(payment)} />
-    </BottomBar>
     {drawOpen && draw && <DrawDialog date={draw.date} numbers={draw.numbers} tickets={round?.tickets ?? []} onClose={() => setDrawOpen(false)} />}
     {confirmSheet}
   </div>;
@@ -555,37 +559,41 @@ export function Speetto({ onBack }: { gold?: number; onBack: () => void }) {
   const shown = all ? tickets : tickets.slice(0, SHOWN_TICKETS);
   return <div className="speetto page" data-tone="peach">
     <Toolbar title="스피또" onBack={onBack} gold={shownGold} />
-    <div className="page-body">
-      <PageHero caption="같은 캐릭터 3개면"><h2>{won(SPEETTO_RULES.prize)} 당첨</h2></PageHero>
-      {ticket ? <div ref={scratchCard} className="scratch-ticket-slot" inert={revealing}><ScratchTicket key={ticket.id} ticket={ticket} revealed={ticket.revealed} onReveal={() => reveal(ticket)}>
-        {(covered.length > 1 || covered.length === 1 && ticket.revealed) &&
-          <button type="button" className="small-button" disabled={revealing || busy || shop.loading} onClick={() => void revealAll()}>
-            {revealing ? "긁는 중…" : `남은 ${covered.length}장 모두 긁기`}
-          </button>}
-      </ScratchTicket></div> : !shop.loading && <section className="card tab-card stack-card scratch-card">
-        <div className="tab-card-head"><h2>지금 긁는 표</h2></div>
-        <div className="scratch-area" aria-hidden="true"><div className="scratch-symbols empty"><span>?</span><span>?</span><span>?</span></div></div>
-        <p className="scratch-hint">표를 사면 여기에서 바로 긁을 수 있어요.</p>
-      </section>}
-      <ShopNotice kind="speetto" error={error} />
-      <section className="card tab-card speetto-history" aria-label="오늘 산 표">
-        <div className="tab-card-head"><h2>오늘 산 표</h2><span>{prize > 0 && <b className="speetto-total">+{won(prize)}</b>}{tickets.length}장</span></div>
-        <ol className="record-list" id="speetto-tickets">{shown.map(entry => {
-          const label = entry.revealed ? entry.won ? `+${won(entry.prize)}` : "꽝" : "긁기 전";
-          return <li key={entry.id}><button type="button" className="record-row speetto-ticket-row" data-ticket-id={entry.id} aria-pressed={ticket?.id === entry.id}
-            aria-label={`${formatTime(entry.createdAt)}에 산 스피또 · ${label}`} onClick={() => select(entry.id)}>
-            <span className="record-text"><time dateTime={entry.createdAt}>{formatTime(entry.createdAt)}</time><small>{entry.revealed ? symbolLine(entry.cells) : "아직 안 긁었어요"}</small></span>
-            {entry.revealed && entry.won ? <span className="tab-chip peach">{label}</span> : <span className={entry.revealed ? "record-none" : "tab-chip lavender"}>{label}</span>}
-          </button></li>;
-        })}</ol>
-        {!tickets.length && !shop.loading && <p className="list-empty">오늘 산 표가 아직 없어요.</p>}
-        {tickets.length > SHOWN_TICKETS && <ExpandButton label={`${tickets.length - SHOWN_TICKETS}장 더 보기`} open={all} controls="speetto-tickets" onClick={toggleAll} />}
-      </section>
-      <p className="page-note">당첨 확률 {SPEETTO_RULES.winPercent}%. 당첨금은 살 때 바로 들어와요.</p>
+    <div className="page-body game-columns">
+      <div className="game-panel">
+        <PageHero caption="같은 캐릭터 3개면"><h2>{won(SPEETTO_RULES.prize)} 당첨</h2></PageHero>
+        {ticket ? <div ref={scratchCard} className="scratch-ticket-slot" inert={revealing}><ScratchTicket key={ticket.id} ticket={ticket} revealed={ticket.revealed} onReveal={() => reveal(ticket)}>
+          {(covered.length > 1 || covered.length === 1 && ticket.revealed) &&
+            <button type="button" className="small-button" disabled={revealing || busy || shop.loading} onClick={() => void revealAll()}>
+              {revealing ? "긁는 중…" : `남은 ${covered.length}장 모두 긁기`}
+            </button>}
+        </ScratchTicket></div> : !shop.loading && <section className="card tab-card stack-card scratch-card">
+          <div className="tab-card-head"><h2>지금 긁는 표</h2></div>
+          <div className="scratch-area" aria-hidden="true"><div className="scratch-symbols empty"><span>?</span><span>?</span><span>?</span></div></div>
+          <p className="scratch-hint">표를 사면 여기에서 바로 긁을 수 있어요.</p>
+        </section>}
+      </div>
+      <div className="game-panel">
+        <ShopNotice kind="speetto" error={error} />
+        <BottomBar desktopInline label="스피또 구매" above={controls} note={heldLine("speetto", SPEETTO_RULES.price, shop)}>
+          <PayButton quantity={quantity} price={SPEETTO_RULES.price} tickets={speettoTickets} available={available} busy={busy} pending={pending?.payment ?? null} gold={shop.gold} onPay={payment => void purchase(payment)} />
+        </BottomBar>
+        <section className="card tab-card speetto-history" aria-label="오늘 산 표">
+          <div className="tab-card-head"><h2>오늘 산 표</h2><span>{prize > 0 && <b className="speetto-total">+{won(prize)}</b>}{tickets.length}장</span></div>
+          <ol className="record-list" id="speetto-tickets">{shown.map(entry => {
+            const label = entry.revealed ? entry.won ? `+${won(entry.prize)}` : "꽝" : "긁기 전";
+            return <li key={entry.id}><button type="button" className="record-row speetto-ticket-row" data-ticket-id={entry.id} aria-pressed={ticket?.id === entry.id}
+              aria-label={`${formatTime(entry.createdAt)}에 산 스피또 · ${label}`} onClick={() => select(entry.id)}>
+              <span className="record-text"><time dateTime={entry.createdAt}>{formatTime(entry.createdAt)}</time><small>{entry.revealed ? symbolLine(entry.cells) : "아직 안 긁었어요"}</small></span>
+              {entry.revealed && entry.won ? <span className="tab-chip peach">{label}</span> : <span className={entry.revealed ? "record-none" : "tab-chip lavender"}>{label}</span>}
+            </button></li>;
+          })}</ol>
+          {!tickets.length && !shop.loading && <p className="list-empty">오늘 산 표가 아직 없어요.</p>}
+          {tickets.length > SHOWN_TICKETS && <ExpandButton label={`${tickets.length - SHOWN_TICKETS}장 더 보기`} open={all} controls="speetto-tickets" onClick={toggleAll} />}
+        </section>
+        <p className="page-note">당첨 확률 {SPEETTO_RULES.winPercent}%. 당첨금은 살 때 바로 들어와요.</p>
+      </div>
     </div>
-    <BottomBar label="스피또 구매" above={controls} note={heldLine("speetto", SPEETTO_RULES.price, shop)}>
-      <PayButton quantity={quantity} price={SPEETTO_RULES.price} tickets={speettoTickets} available={available} busy={busy} pending={pending?.payment ?? null} gold={shop.gold} onPay={payment => void purchase(payment)} />
-    </BottomBar>
     {result && <SpeettoResultDialog tickets={result} onClose={() => setResult(null)} />}
     {confirmSheet}
   </div>;

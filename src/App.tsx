@@ -72,6 +72,7 @@ import {
   previewViewer,
 } from "./sample";
 import { useDesktop } from "./desktop/viewport";
+import { DesktopGameInfo, gameInfo } from "./desktop/gameInfo";
 import { Home, type HomeData } from "./screens/Home";
 import { PlayTab } from "./screens/PlayTab";
 import { ShopProvider } from "./shop";
@@ -1109,8 +1110,14 @@ export default function App() {
   if (stay.current.key !== stayKey) stay.current = { key: stayKey, seenOn: false, refused: false };
   if (stayKey && view && !offNow) stay.current.seenOn = true;
   const pausedGame = isSwitchGame(pausedTarget) && offNow && (!stay.current.seenOn || stay.current.refused) ? pausedTarget : null;
-  // Only surfaces with a desktop counterpart leave the compact game shell.
   const wide = useDesktop();
+  // Game pages keep their own back/exit controls even in full-screen play.
+  const desktopGame = wide && me && view && !pausedGame && (gameId || (play !== "snack" && play) ||
+    (vaultReportId && "vault") || (quizOpen && "quiz") || (path === DOLLS_PATH && "claw") ||
+    (path === "/play/catchmind/gallery" && "catchmind") || (kujiOpen && "kuji") ||
+    ((stockId || path === "/stock" || path === "/stock/news") && "stock") ||
+    ((path === "/shop/tag" || path === "/shop/tag/inventory") && "tag") ||
+    path.match(/^\/shop\/(slot|lotto|speetto)$/)?.[1]);
   const roomExit = useRef<((navigate: () => void) => void) | null>(null);
   const headerGo = (to: string) => {
     if (to === path) window.scrollTo({ top: 0, behavior: reduced() ? "instant" : "smooth" });
@@ -1121,6 +1128,8 @@ export default function App() {
     (tab || path === "/chat" || path === "/notifications" || path === NOTICES_PATH || play === "snack" ||
       path === ROOM_PATH || path === VISITS_PATH || visitedId || path.startsWith(ROOM_PATH + "/dolls/"))
     ? { data: view, demo, go, mystery: FEATURES.mystery } : undefined;
+  const activeTab = tab ?? (desktopGame === "kuji" || path.startsWith("/shop/") ? "/shop" :
+    desktopGame || play === "snack" ? "/games" : undefined);
   const pcSide = pc && <SideCards {...pc} section={path}/>;
   let content: React.ReactNode;
   if (!demo && loading) content = <Skeleton />;
@@ -1483,11 +1492,12 @@ export default function App() {
     <LaunchGiftProvider preview={demo} role={me?.role} state={data?.launchGift ?? { available: false, claimed: false }}
       serverTime={new Date(Date.now() + (demo ? 0 : serverClockOffset.current)).toISOString()}
       path={path} suspended={stockNoticeOpen || stockBlocked} claim={claimLaunchGift}>
-      {!pc && <DesktopBrand />}
-      <main className={`app-shell ${pc ? "pc-shell" : showTabs ? "with-tabs" : ""}`}>
-        {pc && me && <ScreenLoadBoundary route={route} online={online} onHome={home}>
+      {!pc && !desktopGame && <DesktopBrand />}
+      <main className={`app-shell ${pc ? "pc-shell" : desktopGame ? "pc-shell pc-game" : showTabs ? "with-tabs" : ""}`}
+        data-game={desktopGame || undefined}>
+        {(pc || desktopGame) && me && <ScreenLoadBoundary route={route} online={online} onHome={home}>
           <Suspense fallback={<div className="pc-header"/>}>
-            <DesktopHeader key={me.id} active={tab ?? (play === "snack" ? "/games" : undefined)} path={path}
+            <DesktopHeader key={me.id} active={activeTab} path={path}
               go={headerGo}
               username={me.username} gold={me.gold} notices={unreadNoticeCount(noticesRead)}
               news={demo ? previewNotificationSummary(me.id) : data!.notifications}/>
@@ -1508,7 +1518,9 @@ export default function App() {
           serverTime={new Date(Date.now() + (demo ? 0 : serverClockOffset.current)).toISOString()} />
         <div className="screen" ref={screenRef} data-route={route}>
           <ScreenLoadBoundary route={route} online={online} onHome={home}>
-            <Suspense fallback={<Skeleton />}><Arrival path={path} passage={passage} screen={screenRef}>{content}</Arrival></Suspense>
+            <DesktopGameInfo.Provider value={desktopGame ? gameInfo(desktopGame, path) : undefined}>
+              <Suspense fallback={<Skeleton />}><Arrival path={path} passage={passage} screen={screenRef}>{content}</Arrival></Suspense>
+            </DesktopGameInfo.Provider>
           </ScreenLoadBoundary>
         </div>
         {/* Stays mounted while signed in, so returning from a sub-page never

@@ -2,9 +2,10 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { CATCHMIND_RULES } from "../../shared/balance";
 import type { CatchmindGalleryResponse, CatchmindGalleryRound, CatchmindPlayer } from "../../shared/types";
 import { useCatchmind } from "../catchmind";
-import { honorific, Avatar, PersonName, Chevron, Segmented, Toolbar, useDisplayNameLookup } from "../components/UI";
+import { artSrc, honorific, Avatar, PersonName, Chevron, Segmented, Toolbar, useDisplayNameLookup } from "../components/UI";
 import { formatDateTime } from "../format";
 import { openSheet } from "../motion";
+import { useDesktop } from "../desktop/viewport";
 import { ExpandButton } from "./GameTiles";
 import "../catchmind.css";
 
@@ -136,6 +137,7 @@ type Filter = (typeof FILTERS)[number]["value"];
 const EMPTY: Record<Filter, string> = { all: emptyMessage, drawn: "아직 내가 그린 그림이 없어요.", solved: "아직 내가 맞힌 그림이 없어요." };
 const PAGE = CATCHMIND_RULES.galleryPageSize;
 export function CatchmindGallery({ demo, gold, userId, onBack }: { demo: boolean; gold: number; userId: string; onBack: () => void }) {
+  const desktop = useDesktop();
   const gallery = useGallery();
   const { rounds, nextBefore, loading, error, load } = gallery;
   const [selected, setSelected] = useState<CatchmindGalleryRound | null>(null);
@@ -149,8 +151,10 @@ export function CatchmindGallery({ demo, gold, userId, onBack }: { demo: boolean
   useEffect(() => {
     if (short && !loading && !error) void load(nextBefore!);
   }, [short, loading, error, nextBefore, load]);
+  const more = nextBefore !== null && !loading && !error &&
+    <ExpandButton label="그림 더 펼치기" open={false} controls="cm-gallery-grid" onClick={() => setWanted(shown.length + PAGE)} />;
   return <section className="page cm-gallery">
-    <Toolbar title="캐치마인드 갤러리" onBack={onBack} gold={gold} />
+    <Toolbar title={desktop ? "그림 갤러리" : "캐치마인드 갤러리"} onBack={onBack} gold={gold} />
     <div className="page-body">
       <Segmented label="그림 고르기" options={FILTERS} value={filter} onChange={next => { setFilter(next); setWanted(PAGE); }} />
       <div className="cm-gallery-grid" id="cm-gallery-grid" role="group" aria-label="완성된 그림">
@@ -159,11 +163,12 @@ export function CatchmindGallery({ demo, gold, userId, onBack }: { demo: boolean
           <strong>{round.answer}</strong>
           <small className={round.winner ? "correct" : ""}>{round.number}판 · {round.winner ? "맞힘" : "못 맞힘"}</small>
         </button>)}
+        {desktop && more && <div className="card cm-gallery-more"><img src={artSrc("cat")} alt="" />{more}</div>}
       </div>
       {error && <div className="cm-error"><p className="form-message error" role="alert">{error}</p><button className="small-button" onClick={() => void gallery.retry()}>다시 불러오기</button></div>}
       {loading && <p className="page-note" role="status">그림을 불러오는 중…</p>}
       {!loading && !error && !short && !shown.length && <p className="cm-gallery-empty" role="status">{EMPTY[filter]}</p>}
-      {nextBefore !== null && !loading && !error && <ExpandButton label="그림 더 펼치기" open={false} controls="cm-gallery-grid" onClick={() => setWanted(shown.length + PAGE)} />}
+      {!desktop && more}
     </div>
     {selected && <GalleryModal selected={selected} rounds={shown} gallery={filter === "all" ? gallery : { ...gallery, nextBefore: null }} demo={demo} onSelect={setSelected} onClose={() => setSelected(null)} />}
   </section>;

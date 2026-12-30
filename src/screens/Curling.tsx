@@ -44,7 +44,7 @@ const COPY: ArcadeCopy = {
   resultLine: (made, points) => (points >= tries * 6 ? "얼음을 읽는 눈이 생겼어요. 오늘의 기록판을 확인해 보세요!" : made ? "다음 엔드에서는 한 칸 더 가운데로! 연습 모드로 힘 조절을 다듬어 보세요." : "스톤들이 전부 산책을 나갔어요. 다음 엔드에서 만회해요!"),
   guide: hours => <>
     <ol className="rule-list">
-      <li>얼음 위를 누르거나 끌어서 <strong>방향</strong>을 먼저 정해요. 점선이 스톤이 나갈 방향이에요. 아래 ◀ ▶ 로 조금씩 옮길 수도 있어요.</li>
+      <li>얼음 위를 누르거나 끌어서 <strong>방향</strong>을 먼저 정해요. 점선이 스톤이 나갈 방향이에요. ◀ ▶ 버튼으로 조금씩 옮길 수도 있어요.</li>
       <li>스톤을 잡고 위로 쓸어 올리다가 손을 떼면 밀려 나가요. 손을 떼기 직전에 빠를수록 멀리 가요.</li>
       <li>스톤이 미끄러지는 동안 <strong>얼음을 손가락으로 문지르면</strong>(스위핑) 덜 느려져서 조금 더 멀리 가요. 약하게 밀었을 때 살리는 용도예요. 너무 세게 민 스톤은 되돌릴 수 없어요.</li>
       <li>스톤은 그대로 남아요. 먼저 놓은 스톤이 길을 막기도 하고, 부딪혀서 밀려나기도 해요.</li>
@@ -139,6 +139,7 @@ function CurlingPlay({ mode, onFinish, onQuit, sound }: ArcadePlayProps) {
   const marks = Array.from({ length: thrown }, (_, id) => sheet.some(stone => stone.id === id && inHouse(stone)));
   const waiting = sheetMode === "ready" || sheetMode === "holding";
   return <PlayShell label={official ? "컬링 공식 도전" : "컬링 연습"} theme={{ background: "#dcecf4", text: "#3a3340", tone: "light" }} onClose={askQuit}
+    desktopHint="스톤이 움직일 때 얼음 위에서 마우스를 누른 채 앞뒤로 문질러 보세요."
     top={official ? <PlayProgress marks={marks} total={tries} current={over ? null : thrown} label="민 스톤" />
       : <div className="arcade-practice-stats" aria-label="연습 기록"><strong>연습</strong><span>스톤 <b>{Math.min(thrown + 1, tries)}/{tries}</b></span><span>지금 <b>{total}점</b></span></div>}
     right={<button type="button" className="play-icon-button" aria-pressed={!sound.muted} aria-label={sound.muted ? "소리 켜기" : "소리 끄기"} onClick={sound.toggle}><SoundIcon muted={sound.muted} /></button>}

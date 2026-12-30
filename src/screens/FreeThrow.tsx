@@ -190,7 +190,7 @@ export function FreeThrow({ user, onBack, demo = false, transact, onSummary, onP
     guide={<><ol className="rule-list">
       <li>공을 누르고 아래로 살짝 당겨 준비해요. 위로 쓸어 올리다가 손을 떼면 슛!</li>
       <li>손을 떼기 직전에 빠를수록 세게 날아가요. 짧으면 더 빠르게, 길면 더 천천히.</li>
-      <li>곧게 올리면 가운데로, 비스듬히 올리면 기울인 쪽으로 날아가요. 아래에 표시되는 세기와 방향을 보고 조절해 보세요.</li>
+      <li>곧게 올리면 가운데로, 비스듬히 올리면 기울인 쪽으로 날아가요. 표시되는 세기와 방향을 보고 조절해 보세요.</li>
       <li>공을 잡고 5초가 지나면 골대가 좌우로 움직여요. 12초부터 더 넓게, 20초부터 더 빠르게 움직이다가 마지막 5초에는 속도가 바뀌어요.</li>
       <li>공이 날아가는 동안에도 골대는 움직여요. 이번 세트와 같은 움직임을 연습 모드에서 익혀 보세요.</li>
       <li>던진 공이 날아가는 동안 다음 공이 바로 손에 들어와요. 기다리지 말고 계속 던지세요!</li>
@@ -313,6 +313,7 @@ function FreeThrowPlay({ playing, sound, onFinish, onQuit }: { playing: Playing;
     : "공을 잡고 아래로 살짝 당긴 뒤, 위로 쓸어 올리면서 손을 떼요.";
   const rate = stats.shots ? Math.round((stats.made / stats.shots) * 100) : 0;
   return <PlayShell label={official ? "자유투 공식 도전" : "자유투 연습"} theme={{ background: "#eee8fc", text: "#3a3340", tone: "light" }} onClose={askQuit}
+    desktopHint="공을 드래그하다 놓기 직전의 속도로 슛의 세기를 조절해요."
     top={official ? <div className={`freethrow-clock${seconds <= 5 ? " is-ending" : ""}`} role="timer" aria-label={`남은 시간 ${seconds}초, ${stats.made}골`}>
         <span className="freethrow-clock-bar"><i ref={clockBar} /></span>
         <b className="freethrow-clock-time">{seconds}<span>초</span></b>

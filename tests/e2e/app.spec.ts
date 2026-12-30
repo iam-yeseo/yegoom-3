@@ -53,12 +53,23 @@ test('mobile and desktop previews render all game screens without errors or over
       await expect(page.locator('.skeleton-page')).toHaveCount(0);
       await expect(page.locator('main')).not.toContainText('NaN');
       if (width === 1440) {
-        const desktop = ['/preview', '/preview/chat', '/preview/games', '/preview/ranking', '/preview/profile', '/preview/shop'].includes(route);
+        const desktop = route !== '/preview/attendance';
+        // Classic scrollbars reserve matching gutters on both sides. The shell
+        // fills the available body, and the 1248px menu stays centred in the viewport.
         const appWidth = await page.locator('.app-shell').evaluate(element => element.getBoundingClientRect().width);
-        expect(appWidth, route).toBe(desktop ? width : 560);
+        expect(appWidth, route).toBe(desktop ? await page.locator('body').evaluate(node => node.clientWidth) : 560);
         await expect(page.locator('.pc-header nav')).toHaveCount(desktop ? 1 : 0);
+        if (desktop) {
+          const menu = (await page.locator('.pc-header > div').boundingBox())!;
+          expect(menu.width, route).toBe(1248);
+          expect(menu.x, route).toBeCloseTo((width - menu.width) / 2);
+        }
         if (route === '/preview/play/claw') {
-          expect(await page.locator('.claw-cabinet').evaluate(element => element.getBoundingClientRect().width)).toBe(appWidth - 32);
+          const cabinet = (await page.locator('.claw-cabinet').boundingBox())!;
+          const consoleBox = (await page.locator('.claw-console').boundingBox())!;
+          expect(cabinet.width).toBeCloseTo(790, 0);
+          expect(consoleBox.x - cabinet.x - cabinet.width).toBeCloseTo(24, 0);
+          expect(consoleBox.width).toBeCloseTo(434, 0);
         }
         if (await page.locator('.tabbar:not([hidden])').count()) {
           expect(await page.locator('.tabbar:not([hidden])').evaluate(element => element.getBoundingClientRect().width)).toBe(appWidth - 32);

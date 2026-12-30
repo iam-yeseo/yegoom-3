@@ -106,6 +106,43 @@ async function previewDrawing(page: Page) {
   await expect(page.getByLabel('그림 그리는 캔버스', { exact: true })).toBeVisible();
 }
 
+test('PC 홈과 랭킹, 마이룸에서 스크롤바가 생겼다 사라져도 메뉴와 본문이 움직이지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1100 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/#/preview');
+  const nav = page.locator('.pc-shell .pc-header nav');
+  await expect(nav).toBeVisible();
+  await expect(page.locator('.pc-home')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  const bounds = (selector: string) => page.locator(selector).evaluate(node => {
+    const { left, right } = node.getBoundingClientRect();
+    return { left, right };
+  });
+  const layout = async () => ({
+    header: await bounds('.pc-header > div'),
+    menu: await bounds('.pc-header nav'),
+    content: await bounds('.pc-main-grid, .myroom'),
+  });
+  const gutter = () => page.evaluate(() => innerWidth - document.documentElement.clientWidth);
+  expect(await gutter()).toBe(0);
+  const home = await layout();
+
+  await nav.getByRole('button', { name: '랭킹', exact: true }).click();
+  await expect(page.locator('.pc-standings')).toBeVisible();
+  expect(await gutter()).toBeGreaterThan(0);
+  expect(await layout()).toEqual(home);
+
+  await nav.getByRole('button', { name: '홈', exact: true }).click();
+  await expect(page.locator('.pc-home')).toBeVisible();
+  expect(await gutter()).toBe(0);
+  expect(await layout()).toEqual(home);
+
+  await page.getByRole('button', { name: '내 방 들어가기', exact: true }).click();
+  await expect(page.locator('.myroom')).toBeVisible();
+  expect(await layout()).toEqual(home);
+});
+
 test('desktop sheets do not create transient scrollbars or shift the page while entering', async ({ page }) => {
   await page.goto('/#/preview/play/kuji');
   const kujiTrigger = page.getByRole('button', { name: /^A상 보상 보기/ });

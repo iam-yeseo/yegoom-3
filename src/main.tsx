@@ -10,6 +10,10 @@ import "./styles.css";
 import "./screens.css";
 import "./pages.css";
 import "./desktop/desktop.css";
+import "./desktop/games.css";
+import "./desktop/arcade.css";
+import "./desktop/multiplayer.css";
+import "./desktop/adventure.css";
 
 // Before the first render, so the chosen size never flashes.
 applyFontSize(readFontSize());

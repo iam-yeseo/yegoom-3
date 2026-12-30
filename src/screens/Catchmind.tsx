@@ -278,7 +278,8 @@ export function Catchmind({ user, onBack, demo = false }: { user: User; onBack: 
   const canSkip = Boolean(user.role === "player" && round?.status === "ended" && state?.turn && state.turn.id !== user.id && (state.canSkip || skipReady));
   const drawing = round?.status === "draft" && isDrawer;
   return <section className="page catchmind-page">
-    <Toolbar title={drawing ? "그림 그리기" : "캐치마인드"} onBack={onBack} gold={user.gold} />
+    <Toolbar title={drawing ? "그림 그리기" : "캐치마인드"} onBack={onBack} gold={user.gold}
+      desktopInfo={drawing ? ["친구들이 맞힐 그림을 그려요", "같이 하기"] : undefined} />
     <div className="page-body">
       {user.role === "admin" && <p className="page-note">운영자 계정은 게임에 참여하지 않아요.</p>}
       {game.error && <div className="cm-error"><p className="form-message error" role="alert">{game.error}</p><button className="small-button" disabled={acting || game.busy} onClick={() => void game.refresh().catch(() => {})}>다시 불러오기</button></div>}
@@ -307,6 +308,20 @@ export function Catchmind({ user, onBack, demo = false }: { user: User; onBack: 
         {isDrawer && <p className="page-note">{closed ? PLAY_RULES.closedMessage : "내가 낸 그림에는 답할 수 없어요. 친구들의 답을 기다려 주세요."}</p>}
       </>}
       {state && round?.status === "ended" && <Result key={round.id} state={state} user={user} demo={demo} />}
+      {state?.canClaim && !round && <BottomBar desktopInline label="그릴 차례 맡기"><button className="primary-button" disabled={locked} onClick={() => void run("claim", mutation())}>그리기 맡기</button></BottomBar>}
+      {state && round && round.status !== "open" && !drawing && (state.canNext || canSkip) && <BottomBar desktopInline label="다음 그림"
+        note={!state.canNext && `${honorific(displayNameOf(state.turn!.username, state.turn!.displayName))}이 아직 시작하지 않았어요.`}>
+        {state.canNext ? <button className="primary-button" disabled={locked} onClick={() => void run("next", mutation())}>다음 그림 그리기</button>
+          : <button className="secondary-button half" disabled={locked} onClick={() => { if (state.turn) void run("skip", { ...mutation(), expectedTurnId: state.turn.id }); }}>차례 넘기기</button>}
+      </BottomBar>}
+      {state && round?.status === "open" && user.role === "player" && !isDrawer && <BottomBar desktopInline label="정답 적기"
+        note={closed ? PLAY_RULES.closedMessage : !fresh && `지난 날 그림이라 맞혀도 점수는 없고 ${CATCHMIND_RULES.gold}G만 받아요.`}>
+        <form className="pg-answer" onSubmit={guess} ref={form}>
+          <input aria-label="캐치마인드 정답" value={answer} onChange={event => setAnswer(event.target.value)} placeholder="정답을 적어 보세요" maxLength={CATCHMIND_RULES.maxAnswerLength}
+            disabled={locked || !state.canGuess || closed} autoComplete="off" enterKeyHint="send" />
+          <button type="submit" disabled={locked || !state.canGuess || closed || !catchmindKey(answer)}>{acting || game.busy ? "확인 중…" : "정답"}</button>
+        </form>
+      </BottomBar>}
       <PreviousCatchmindRound round={state?.previousRound ?? null} userId={user.id} demo={demo} galleryHref={galleryHref} loading={!state && game.loading} />
       <section className="card setting-list">
         <InfoRow label="게임 방법과 보상"><ul className="rule-list">
@@ -321,20 +336,6 @@ export function Catchmind({ user, onBack, demo = false }: { user: User; onBack: 
         {state?.canEnd && <SettingRow label="이번 판 끝내기" disabled={locked} onClick={() => setConfirming(true)} />}
       </section>
     </div>
-    {state?.canClaim && !round && <BottomBar label="그릴 차례 맡기"><button className="primary-button" disabled={locked} onClick={() => void run("claim", mutation())}>그리기 맡기</button></BottomBar>}
-    {state && round && round.status !== "open" && !drawing && (state.canNext || canSkip) && <BottomBar label="다음 그림"
-      note={!state.canNext && `${honorific(displayNameOf(state.turn!.username, state.turn!.displayName))}이 아직 시작하지 않았어요.`}>
-      {state.canNext ? <button className="primary-button" disabled={locked} onClick={() => void run("next", mutation())}>다음 그림 그리기</button>
-        : <button className="secondary-button half" disabled={locked} onClick={() => { if (state.turn) void run("skip", { ...mutation(), expectedTurnId: state.turn.id }); }}>차례 넘기기</button>}
-    </BottomBar>}
-    {state && round?.status === "open" && user.role === "player" && !isDrawer && <BottomBar label="정답 적기"
-      note={closed ? PLAY_RULES.closedMessage : !fresh && `지난 날 그림이라 맞혀도 점수는 없고 ${CATCHMIND_RULES.gold}G만 받아요.`}>
-      <form className="pg-answer" onSubmit={guess} ref={form}>
-        <input aria-label="캐치마인드 정답" value={answer} onChange={event => setAnswer(event.target.value)} placeholder="정답을 적어 보세요" maxLength={CATCHMIND_RULES.maxAnswerLength}
-          disabled={locked || !state.canGuess || closed} autoComplete="off" enterKeyHint="send" />
-        <button type="submit" disabled={locked || !state.canGuess || closed || !catchmindKey(answer)}>{acting || game.busy ? "확인 중…" : "정답"}</button>
-      </form>
-    </BottomBar>}
     <dialog className="cm-confirmation" ref={confirmation} aria-labelledby="cm-end-title" aria-describedby="cm-end-description" onClose={event => { if (!event.currentTarget.open) setConfirming(false); }} onClick={event => { if (event.target === event.currentTarget && !locked) event.currentTarget.close(); }}>
       <h2 id="cm-end-title">이번 판을 끝낼까요?</h2><p id="cm-end-description">정답을 공개하고 보상 없이 판을 끝내요. {state?.nextDrawer ? `다음 그리기 차례는 ${honorific(displayNameOf(state.nextDrawer.username, state.nextDrawer.displayName))}에게 넘어가요.` : "다음 출제자를 기다려요."}</p>
       <button className="primary-button" disabled={locked || !state?.canEnd} onClick={() => { confirmation.current?.close(); void run("end", mutation()); }}>판 종료</button>

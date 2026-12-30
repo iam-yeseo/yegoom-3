@@ -10,9 +10,16 @@ async function expectPlayable(page: Page) {
   await expect(page.locator('.yacht-die').first()).toBeInViewport({ ratio: 1 });
   await expect(page.locator('.yacht-die').last()).toBeInViewport({ ratio: 1 });
   await expect(page.locator('.yacht-roll')).toBeInViewport({ ratio: 1 });
+  if (await page.locator('.pc-game').count()) await expect(page.locator('.yacht-grid')).toBeInViewport({ ratio: 1 });
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  const last = (await page.locator('.page-body > :last-child').boundingBox())!;
-  expect(last.y + last.height).toBeLessThanOrEqual((await page.locator('body > .bottom-bar').boundingBox())!.y);
+  if (await page.locator('.pc-game').count()) {
+    const action = (await page.locator('.pc-game-actions').boundingBox())!, card = (await page.locator('.yacht-card').boundingBox())!;
+    expect(action.x + action.width).toBeLessThan(card.x);
+    await expect(page.locator('.yacht-cell').last()).toBeInViewport({ ratio: 1 });
+  } else {
+    const last = (await page.locator('.page-body > :last-child').boundingBox())!;
+    expect(last.y + last.height).toBeLessThanOrEqual((await page.locator('body > .bottom-bar').boundingBox())!.y);
+  }
   await page.evaluate(() => window.scrollTo(0, 0));
 }
 const adminRow = (page: Page) => page.getByRole('region', { name: '야추다이스 운영 설정', exact: true });
@@ -154,7 +161,7 @@ test('preview keeps the dice and the main button on screen through holds, a prox
   await expect(roll).toContainText('1번 남음');
   await expect(page.locator('.yacht-cell')).toHaveCount(12);
   await page.evaluate(() => document.fonts.ready);
-  for (const [width, height] of [[320, 568], [360, 740], [375, 667], [390, 844], [560, 900], [1280, 720]]) {
+  for (const [width, height] of [[320, 568], [360, 740], [375, 667], [390, 844], [560, 900], [1024, 640], [1280, 720]]) {
     await page.setViewportSize({ width, height });
     await expectPlayable(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);

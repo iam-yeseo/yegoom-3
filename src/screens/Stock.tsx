@@ -37,7 +37,7 @@ function StaleQuote({ lastUpdate, canTrade = false }: { lastUpdate: string; canT
 }
 
 function QuoteRetry({ refresh, refreshing }: { refresh: () => void; refreshing: boolean }) {
-  return <BottomBar label="시세 갱신">
+  return <BottomBar desktopInline label="시세 갱신">
     <button className="primary-button" type="button" disabled={refreshing} onClick={refresh}>
       {refreshing ? "시세를 불러오는 중…" : "시세 다시 불러오기"}
     </button>
@@ -351,44 +351,48 @@ export function StockMarket({ client, orders, account, gold, onBack, go, onTrade
   return (
     <div className="stock page" data-tone={market.open ? "mint" : "lavender"}>
       <Toolbar title="주식 시장" onBack={onBack} gold={view.gold} />
-      <div className="page-body">
-        {error && <StaleQuote lastUpdate={view.serverTime} canTrade={market.open && view.canTrade} />}
-        {pendingNotice}
-        <section className="card tab-card stock-mine" aria-label="보유 요약">
-          <div className="stock-mine-value"><span>내 주식</span><p><strong>{won(value)}</strong><small>G</small></p></div>
-          <Character artKey={market.open ? "axolotl" : "moon"} className="bob-slow" />
-          <dl>
-            <div><dt>평가손익</dt><dd className={upDown(pnl)}>{totals.count ? `${signed(pnl)}G` : "—"}</dd></div>
-            <div><dt>{tradedToday(market, view.serverTime) ? "오늘" : "지난 거래일"}</dt><dd className={upDown(today)}>{totals.count ? `${signed(today)}G` : "—"}</dd></div>
-          </dl>
-        </section>
-        {!error && <div className={`market-strip${market.open ? " open" : ""}`}>
-          <strong>{market.open && <i aria-hidden="true" />}{marketStatus(market, view.serverTime)}</strong>
-          <span>{clockText(market.opensAt)}~{clockText(market.closesAt)}</span>
-        </div>}
-        {(closing?.summary || closing?.weekly) && (
-          <section className="card tab-card stock-closing" aria-label="시황">
-            {closing.summary && <ClosingArticle label="오늘의 시황" item={closing.summary} comment={closing.comment?.body} />}
-            {closing.weekly && <ClosingArticle label="주간 실적" item={closing.weekly} />}
+      <div className="page-body game-columns stock-market">
+        <div className="game-panel">
+          {error && <StaleQuote lastUpdate={view.serverTime} canTrade={market.open && view.canTrade} />}
+          {pendingNotice}
+          <section className="card tab-card stock-mine" aria-label="보유 요약">
+            <div className="stock-mine-value"><span>내 주식</span><p><strong>{won(value)}</strong><small>G</small></p></div>
+            <Character artKey={market.open ? "axolotl" : "moon"} className="bob-slow" />
+            <dl>
+              <div><dt>평가손익</dt><dd className={upDown(pnl)}>{totals.count ? `${signed(pnl)}G` : "—"}</dd></div>
+              <div><dt>{tradedToday(market, view.serverTime) ? "오늘" : "지난 거래일"}</dt><dd className={upDown(today)}>{totals.count ? `${signed(today)}G` : "—"}</dd></div>
+            </dl>
           </section>
-        )}
-        <Segmented label="종목 보기" value={mode}
-          options={[{ value: "all", label: "전체 종목" }, { value: "mine", label: `내 주식${mine.length ? ` ${mine.length}` : ""}` }]}
-          onChange={setMode} />
-        {mode === "all" ? <StockList stocks={view.stocks} go={go} /> : (
-          <section className="card tab-card stock-list" aria-label="내 주식">
-            {mine.length ? <>
-              <div className="stock-list-head"><span>{mine.length}종목</span><span>수익률 <b className={upDown(pnl)}>{percent(totals.rate)}</b></span></div>
-              {mine.map((stock) => <HoldingRow key={stock.ticker} stock={stock} go={go} />)}
-            </> : <p className="list-empty">아직 가진 주식이 없어요.<br />전체 종목에서 골라 보세요.</p>}
-          </section>
-        )}
+          {!error && <div className={`market-strip${market.open ? " open" : ""}`}>
+            <strong>{market.open && <i aria-hidden="true" />}{marketStatus(market, view.serverTime)}</strong>
+            <span>{clockText(market.opensAt)}~{clockText(market.closesAt)}</span>
+          </div>}
+          {(closing?.summary || closing?.weekly) && (
+            <section className="card tab-card stock-closing" aria-label="시황">
+              {closing.summary && <ClosingArticle label="오늘의 시황" item={closing.summary} comment={closing.comment?.body} />}
+              {closing.weekly && <ClosingArticle label="주간 실적" item={closing.weekly} />}
+            </section>
+          )}
+          {error && <QuoteRetry {...polling} />}
+        </div>
+        <div className="game-panel stock-quotes">
+          <Segmented label="종목 보기" value={mode}
+            options={[{ value: "all", label: "전체 종목" }, { value: "mine", label: `내 주식${mine.length ? ` ${mine.length}` : ""}` }]}
+            onChange={setMode} />
+          {mode === "all" ? <StockList stocks={view.stocks} go={go} /> : (
+            <section className="card tab-card stock-list" aria-label="내 주식">
+              {mine.length ? <>
+                <div className="stock-list-head"><span>{mine.length}종목</span><span>수익률 <b className={upDown(pnl)}>{percent(totals.rate)}</b></span></div>
+                {mine.map((stock) => <HoldingRow key={stock.ticker} stock={stock} go={go} />)}
+              </> : <p className="list-empty">아직 가진 주식이 없어요.<br />전체 종목에서 골라 보세요.</p>}
+            </section>
+          )}
+        </div>
         <section className="card tab-card stock-news" aria-label="최근 뉴스">
           <div className="tab-card-head"><h2>최근 뉴스</h2><button type="button" onClick={() => go("/stock/news")}>전체 보기</button></div>
           {view.news.length ? view.news.slice(0, 3).map((item) => <NewsRow key={item.id} item={item} go={go} />) : <p className="list-empty">아직 뉴스가 없어요.</p>}
         </section>
       </div>
-      {error && <QuoteRetry {...polling} />}
     </div>
   );
 }
@@ -607,30 +611,34 @@ export function StockDetail({ client, orders, account, ticker, onBack, onTraded,
     return (
       <div className="stock page delisted-page">
         <Toolbar title={company.name} onBack={onBack} gold={detail.gold} />
-        <div className="page-body">
-          <div className="page-hero stock-hero">
-            <div className="page-hero-text">
-              <span>{company.sector}</span>
-              <p className="gone"><strong>0</strong><small>G</small></p>
-              <span className="detail-change"><Badge stock={stock} />{stock.delistedOn ? `${monthDay(stock.delistedOn)} · ` : ""}마지막 {won(stock.price)}G</span>
+        <div className="page-body game-columns">
+          <div className="game-panel">
+            <div className="page-hero stock-hero">
+              <div className="page-hero-text">
+                <span>{company.sector}</span>
+                <p className="gone"><strong>0</strong><small>G</small></p>
+                <span className="detail-change"><Badge stock={stock} />{stock.delistedOn ? `${monthDay(stock.delistedOn)} · ` : ""}마지막 {won(stock.price)}G</span>
+              </div>
+              <StockBadge stock={company} size="detail" gray />
             </div>
-            <StockBadge stock={company} size="detail" gray />
+            {error && <StaleQuote lastUpdate={detail.serverTime} />}
+            {pendingNotice}
+            {lost && (
+              <section className="card tab-card holding" aria-label="잃은 주식">
+                <div><span>보유</span><strong>{won(lost.quantity)}주</strong></div>
+                <div><span>평균가</span><strong>{won(Math.round(lost.costBasis / lost.quantity))}G</strong></div>
+                <div><span>잃은 골드</span><strong className="down">−{won(lost.costBasis)}G</strong></div>
+              </section>
+            )}
+            {stock.relistOn && <p className="stock-warning" role="note">{monthDay(stock.relistOn)} {clockText("09:00")}에 상장가 {won(company.listingPrice)}G로 다시 상장해요.</p>}
           </div>
-          {error && <StaleQuote lastUpdate={detail.serverTime} />}
-          {pendingNotice}
-          {lost && (
-            <section className="card tab-card holding" aria-label="잃은 주식">
-              <div><span>보유</span><strong>{won(lost.quantity)}주</strong></div>
-              <div><span>평균가</span><strong>{won(Math.round(lost.costBasis / lost.quantity))}G</strong></div>
-              <div><span>잃은 골드</span><strong className="down">−{won(lost.costBasis)}G</strong></div>
-            </section>
-          )}
-          {stock.relistOn && <p className="stock-warning" role="note">{monthDay(stock.relistOn)} {clockText("09:00")}에 상장가 {won(company.listingPrice)}G로 다시 상장해요.</p>}
-          <CompanyIntro company={company} note={`상장가 ${won(company.listingPrice)}G`} />
-          <CompanyNews ticker={ticker} news={detail.news} />
+          <div className="game-panel">
+            {error ? <QuoteRetry {...polling} /> :
+              <BottomBar desktopInline label="주식 거래"><button type="button" className="primary-button" disabled>거래할 수 없어요</button></BottomBar>}
+            <CompanyIntro company={company} note={`상장가 ${won(company.listingPrice)}G`} />
+            <CompanyNews ticker={ticker} news={detail.news} />
+          </div>
         </div>
-        {error ? <QuoteRetry {...polling} /> :
-          <BottomBar label="주식 거래"><button type="button" className="primary-button" disabled>거래할 수 없어요</button></BottomBar>}
       </div>
     );
   }
@@ -653,36 +661,40 @@ export function StockDetail({ client, orders, account, ticker, onBack, onTraded,
   return (
     <div className="stock page" data-tone="sky">
       <Toolbar title={company.name} onBack={onBack} right={<span className="gold"><Coin /><QuoteAmount value={detail.gold} /><span className="sr-only"> 골드</span></span>} />
-      <div className="page-body">
-        <div className="page-hero stock-hero">
-          <div className="page-hero-text">
-            <span>{company.sector}</span>
-            <p><strong><QuoteAmount value={stock.price} ms={320} /></strong><small>G</small></p>
-            <span className="detail-change">
-              <b className={upDown(change)}>{signed(stock.price - stock.prevClose)} ({percent(change)})</b>
-              <Badge stock={stock} />
-            </span>
+      <div className="page-body game-columns">
+        <div className="game-panel">
+          <div className="page-hero stock-hero">
+            <div className="page-hero-text">
+              <span>{company.sector}</span>
+              <p><strong><QuoteAmount value={stock.price} ms={320} /></strong><small>G</small></p>
+              <span className="detail-change">
+                <b className={upDown(change)}>{signed(stock.price - stock.prevClose)} ({percent(change)})</b>
+                <Badge stock={stock} />
+              </span>
+            </div>
+            <StockBadge stock={company} size="detail" />
           </div>
-          <StockBadge stock={company} size="detail" />
+          {error && <StaleQuote lastUpdate={detail.serverTime} canTrade={!blocked} />}
+          {pendingNotice}
+          {stock.status === "warning" && <p className="stock-warning" role="note">관리종목이에요. 다음 종가도 {won(Math.ceil(company.listingPrice * STOCK_RULES.delistRatio))}G 아래면 상장폐지돼요.</p>}
+          <ChartCard detail={detail} />
+          <section className="card tab-card holding" aria-label="내 보유">
+            <div><span>보유</span><strong>{won(stock.held)}주</strong></div>
+            <div><span>평균가</span><strong>{stock.held ? `${won(Math.round(stock.costBasis / stock.held))}G` : "—"}</strong></div>
+            <div><span>평가손익</span><strong className={stock.held ? upDown(pnl) : ""}>{stock.held ? `${signed(pnl)}G` : "—"}</strong></div>
+          </section>
         </div>
-        {error && <StaleQuote lastUpdate={detail.serverTime} canTrade={!blocked} />}
-        {pendingNotice}
-        {stock.status === "warning" && <p className="stock-warning" role="note">관리종목이에요. 다음 종가도 {won(Math.ceil(company.listingPrice * STOCK_RULES.delistRatio))}G 아래면 상장폐지돼요.</p>}
-        <ChartCard detail={detail} />
-        <section className="card tab-card holding" aria-label="내 보유">
-          <div><span>보유</span><strong>{won(stock.held)}주</strong></div>
-          <div><span>평균가</span><strong>{stock.held ? `${won(Math.round(stock.costBasis / stock.held))}G` : "—"}</strong></div>
-          <div><span>평가손익</span><strong className={stock.held ? upDown(pnl) : ""}>{stock.held ? `${signed(pnl)}G` : "—"}</strong></div>
-        </section>
-        <CompanyIntro company={company} note={`상장가 ${won(company.listingPrice)}G`} />
-        <CompanyNews ticker={ticker} news={detail.news} />
+        <div className="game-panel">
+          {error ? <QuoteRetry {...polling} /> : <BottomBar desktopInline label="주식 거래" className="stock-bar">
+            {blocked ? <button type="button" className="primary-button" disabled>{blocked}</button> : <>
+              <button type="button" className="secondary-button half" disabled={!stock.held} title={stock.held ? undefined : "보유한 주식이 없어요"} onClick={() => setSide("sell")}>팔기</button>
+              <button type="button" className="primary-button" onClick={() => setSide("buy")}>사기</button>
+            </>}
+          </BottomBar>}
+          <CompanyIntro company={company} note={`상장가 ${won(company.listingPrice)}G`} />
+          <CompanyNews ticker={ticker} news={detail.news} />
+        </div>
       </div>
-      {error ? <QuoteRetry {...polling} /> : <BottomBar label="주식 거래" className="stock-bar">
-        {blocked ? <button type="button" className="primary-button" disabled>{blocked}</button> : <>
-          <button type="button" className="secondary-button half" disabled={!stock.held} title={stock.held ? undefined : "보유한 주식이 없어요"} onClick={() => setSide("sell")}>팔기</button>
-          <button type="button" className="primary-button" onClick={() => setSide("buy")}>사기</button>
-        </>}
-      </BottomBar>}
       {side && <TradeSheet key={side} stock={stock} side={side} gold={detail.gold} busy={busy} blocked={busy ? null : blocked} onClose={() => setSide(null)} onTrade={(quantity) => void submit(quantity)} />}
     </div>
   );
@@ -755,7 +767,7 @@ export function StockNews({ client, onBack, go }: { client: StockClient; onBack:
   return (
     <div className="stock page">
       <Toolbar title="주식 뉴스" onBack={onBack} />
-      <div className="page-body">
+      <div className="page-body stock-bulletin">
         <Segmented label="뉴스 종류" options={NEWS_FILTERS} value={filter} onChange={(value) => { searched.current = 0; setError(""); setFilter(value); }} />
         {error && <p className="form-message error" role="alert">{error}</p>}
         {waiting && !error && <p className="list-empty" role="status">불러오는 중…</p>}

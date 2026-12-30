@@ -184,7 +184,7 @@ export function Slot({ onBack }: { onBack: () => void }) {
       setGold(response.gold);
       if (spinResult.prize > 0) {
         confetti(machine.current, { n: 32, spread: 140 });
-        coinFly(resultLine.current, machine.current?.closest(".slot")?.querySelector(".game-toolbar .gold"));
+        coinFly(resultLine.current, machine.current?.closest(".app-shell")?.querySelector(".pc-header .gold, .game-toolbar .gold"));
       } else track(shake(resultLine.current));
     } catch (cause) {
       if (!mounted.current || generation.current !== run) return;
@@ -220,37 +220,41 @@ export function Slot({ onBack }: { onBack: () => void }) {
     : ["돌리기를 눌러 행운을 만나 보세요"];
   return <div className="slot page" data-tone="yellow">
     <SlotToolbar gold={gold} onBack={onBack} />
-    <div className="page-body">
-      <section ref={machine} className="card tab-card slot-machine" data-phase={phase} data-anticipating={anticipating} aria-label="슬롯머신">
-        <div className="tab-card-head"><h2>예굼 슬롯</h2><span className="tab-chip yellow">7 · 7 · 7 = {jackpot}</span></div>
-        <div className="slot-reels" aria-label="슬롯 결과">
-          {symbols.map((symbol, index) => <div className="slot-reel" key={index} data-symbol={symbol} data-spinning={spinning[index]}
-            role="img" aria-label={`${index + 1}번째 릴: ${spinning[index] ? "회전 중" : labels[symbol]}`}>
-            <div className="slot-reel-face" ref={element => { faces.current[index] = element; }}><img src={`/slot/${symbol}.svg`} alt="" width="80" height="80" /></div>
-            <div className="slot-strip" ref={element => { strips.current[index] = element; }} aria-hidden="true">
-              {stripSymbols.map((entry, i) => <div className="slot-strip-cell" key={i}><img src={`/slot/${entry}.svg`} alt="" width="80" height="80" /></div>)}
-            </div>
-          </div>)}
-        </div>
-        <div ref={resultLine} className="slot-result" role="status" aria-live="polite" aria-atomic="true"><strong>{line}</strong>{detail && <span>{detail}</span>}</div>
-      </section>
-      {!shop.canPurchase && !shop.loading && <p className="page-note">운영자 계정은 구매에 참여하지 않아요.</p>}
-      {shop.off.includes("slot") && <p className="page-note" role="status">{SHOP_OFF_MESSAGE}</p>}
-      {shop.loading && !busy && <p className="page-note" role="status">상점 정보를 불러오는 중…</p>}
-      {message && <p className="form-message error" role="alert">{message}</p>}
-      {(!shop.slot || missingRequest) && !busy && message && <button type="button" className="text-button" onClick={() => void shop.refresh("slot").catch(() => {})}>다시 불러오기</button>}
-      {shop.pending && shop.pending.kind !== "slot" && <p className="page-note" role="status">진행 중인 구매 화면에서 구매 결과를 먼저 확인해 주세요.</p>}
-      {pending && !busy && <p className="page-note">같은 요청으로 다시 확인하면 처음 결과를 불러와요.</p>}
-      <SlotHistory spins={shownRecent} loading={shop.loading} />
-      <p className="page-note">당첨 확률 {SLOT_RULES.jackpotPercent}%.{SLOT_RULES.dailyLimit === null && " 횟수 제한은 없어요."}</p>
+    <div className="page-body game-columns">
+      <div className="game-panel">
+        <section ref={machine} className="card tab-card slot-machine" data-phase={phase} data-anticipating={anticipating} aria-label="슬롯머신">
+          <div className="tab-card-head"><h2>예굼 슬롯</h2><span className="tab-chip yellow">7 · 7 · 7 = {jackpot}</span></div>
+          <div className="slot-reels" aria-label="슬롯 결과">
+            {symbols.map((symbol, index) => <div className="slot-reel" key={index} data-symbol={symbol} data-spinning={spinning[index]}
+              role="img" aria-label={`${index + 1}번째 릴: ${spinning[index] ? "회전 중" : labels[symbol]}`}>
+              <div className="slot-reel-face" ref={element => { faces.current[index] = element; }}><img src={`/slot/${symbol}.svg`} alt="" width="80" height="80" /></div>
+              <div className="slot-strip" ref={element => { strips.current[index] = element; }} aria-hidden="true">
+                {stripSymbols.map((entry, i) => <div className="slot-strip-cell" key={i}><img src={`/slot/${entry}.svg`} alt="" width="80" height="80" /></div>)}
+              </div>
+            </div>)}
+          </div>
+          <div ref={resultLine} className="slot-result" role="status" aria-live="polite" aria-atomic="true"><strong>{line}</strong>{detail && <span>{detail}</span>}</div>
+        </section>
+        {!shop.canPurchase && !shop.loading && <p className="page-note">운영자 계정은 구매에 참여하지 않아요.</p>}
+        {shop.off.includes("slot") && <p className="page-note" role="status">{SHOP_OFF_MESSAGE}</p>}
+        {shop.loading && !busy && <p className="page-note" role="status">상점 정보를 불러오는 중…</p>}
+        {message && <p className="form-message error" role="alert">{message}</p>}
+        {(!shop.slot || missingRequest) && !busy && message && <button type="button" className="text-button" onClick={() => void shop.refresh("slot").catch(() => {})}>다시 불러오기</button>}
+        {shop.pending && shop.pending.kind !== "slot" && <p className="page-note" role="status">진행 중인 구매 화면에서 구매 결과를 먼저 확인해 주세요.</p>}
+        {pending && !busy && <p className="page-note">같은 요청으로 다시 확인하면 처음 결과를 불러와요.</p>}
+        <BottomBar desktopInline label="슬롯머신 돌리기" split={freeSpins > 0} note={!shop.canPurchase || shop.loading && !shop.slot ? null
+          : freeSpins > 0 ? <><span>오늘 무료 이용권 {freeSpins}장</span><span>다 쓰면 1회 {price}</span></>
+          : !pending && shop.gold < SLOT_RULES.price ? "이용권과 골드가 부족해요"
+          : dailySpins > 0 ? "오늘 무료 이용권을 다 썼어요" : "오늘은 무료 이용권이 없어요"}>
+          <button type="button" className="primary-button slot-spin-button" onClick={() => void spin()} disabled={disabled} aria-label={buttonLabel}>
+            {busy ? phase === "checking" ? "결과 확인 중…" : "돌아가는 중…" : !pending && freeSpins > 0 ? "돌리기 · 이용권 1장" : buttonLabel}
+          </button>
+        </BottomBar>
+      </div>
+      <div className="game-panel">
+        <SlotHistory spins={shownRecent} loading={shop.loading} />
+        <p className="page-note">당첨 확률 {SLOT_RULES.jackpotPercent}%.{SLOT_RULES.dailyLimit === null && " 횟수 제한은 없어요."}</p>
+      </div>
     </div>
-    <BottomBar label="슬롯머신 돌리기" split={freeSpins > 0} note={!shop.canPurchase || shop.loading && !shop.slot ? null
-      : freeSpins > 0 ? <><span>오늘 무료 이용권 {freeSpins}장</span><span>다 쓰면 1회 {price}</span></>
-      : !pending && shop.gold < SLOT_RULES.price ? "이용권과 골드가 부족해요"
-      : dailySpins > 0 ? "오늘 무료 이용권을 다 썼어요" : "오늘은 무료 이용권이 없어요"}>
-      <button type="button" className="primary-button slot-spin-button" onClick={() => void spin()} disabled={disabled} aria-label={buttonLabel}>
-        {busy ? phase === "checking" ? "결과 확인 중…" : "돌아가는 중…" : !pending && freeSpins > 0 ? "돌리기 · 이용권 1장" : buttonLabel}
-      </button>
-    </BottomBar>
   </div>;
 }
