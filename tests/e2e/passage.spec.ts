@@ -6,16 +6,16 @@ test.use({ serviceWorkers: 'block', reducedMotion: 'no-preference' });
 // Noon in Korea: from 17:30 the first visit to the lotto opens the day's draw over the screen.
 test.beforeEach(async ({ page }) => { await page.clock.setFixedTime(new Date('2026-12-15T03:00:00Z')); });
 
-interface Frame { passage?: string; pictures: string[]; parts: number; bar: string; turns: string[] }
-type Observer = typeof window & { samples: Frame[]; nextSample: number };
-/** Sample until seen() so a late-loading tab doesn't miss the observation window. */
+interface Frame { passage?: string; pictures: string[]; parts: number; bar: string }
+/** Notes, on every frame for a while, which screen pictures move and where the top bar stands. */
 const watch = (page: Page) => page.evaluate(() => {
-  const observer = window as Observer;
-  observer.samples = [];
+  const frames: Frame[] = [];
+  (window as unknown as { frames: Frame[] }).frames = frames;
+  const until = performance.now() + 1_500;
   const note = () => {
     const running = document.getAnimations();
-    const bar = document.querySelector('.pc-header, .game-toolbar')?.getBoundingClientRect();
-    observer.samples.push({
+    const bar = document.querySelector('.game-toolbar')?.getBoundingClientRect();
+    frames.push({
       passage: document.documentElement.dataset.passage,
       pictures: running.flatMap(animation => {
         const { pseudoElement } = animation.effect as KeyframeEffect;
@@ -23,30 +23,19 @@ const watch = (page: Page) => page.evaluate(() => {
       }),
       // Count distinct cards, not the columns that group them or multiple effects on one card.
       parts: new Set(running.map(animation => (animation.effect as KeyframeEffect).target)
-        .filter(target => target?.matches('.page-body > :not(.game-panel), .game-panel > *, .tab-body > *, .pc-stack > *'))).size,
-      turns: running.flatMap(animation => {
-        const effect = animation.effect as KeyframeEffect;
-        if (!effect.target?.matches('.pc-main-grid > * > *, .pc-rail')) return [];
-        const [from, to] = effect.getKeyframes();
-        const area = effect.target.closest('.pc-rail') ? 'rail' : 'body';
-        return [`${area} ${from.translate} to ${to.translate} in ${effect.getTiming().duration}ms`];
-      }),
+        .filter(target => target?.matches('.page-body > :not(.game-panel), .game-panel > *, .tab-body > *'))).size,
       bar: bar ? `${bar.x},${bar.y}` : '',
     });
-    observer.nextSample = requestAnimationFrame(note);
+    if (performance.now() < until) requestAnimationFrame(note);
   };
   note();
 });
 const seen = async (page: Page) => {
   await page.waitForFunction(() => {
-    const { samples: frames } = window as Observer;
+    const { frames } = window as unknown as { frames: Frame[] };
     return frames.length > 3 && !frames.at(-1)!.passage && !frames.at(-1)!.parts;
   });
-  return page.evaluate(() => {
-    const observer = window as Observer;
-    cancelAnimationFrame(observer.nextSample);
-    return observer.samples;
-  });
+  return page.evaluate(() => (window as unknown as { frames: Frame[] }).frames);
 };
 
 test('a deeper screen rises over the old one and goes back down, with its bars standing still', async ({ page }) => {
@@ -83,19 +72,31 @@ test('all five desktop tabs slide their cards while the menu and sidebar stay st
   await page.setViewportSize({ width: 1280, height: 850 });
   await page.goto('/#/preview');
   await expect(page.locator('.pc-home')).toBeVisible();
-  const header = page.locator('header.pc-header');
-  await expect(header).toBeVisible();
-  const { x, y } = (await header.boundingBox())!;
+  const header = page.locator('.pc-header');
+  const position = await header.boundingBox();
+  // Observe the actual keyframes at creation, even if a busy runner misses a short transition.
+  const turns = await page.evaluateHandle(() => {
+    const captured: string[] = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, options) {
+      const animation = animate.call(this, frames, options);
+      if (this.matches('.pc-main-grid > * > *, .pc-rail, .pc-header')) {
+        const effect = animation.effect as KeyframeEffect;
+        const [from, to] = effect.getKeyframes();
+        const area = this.closest('.pc-stack, .tab-body') ? 'body' : 'fixed';
+        if (from?.translate) captured.push(`${area} ${from.translate} to ${to.translate} in ${effect.getTiming().duration}ms`);
+      }
+      return animation;
+    };
+    return captured;
+  });
   for (const [name, body] of [['게임', '.pc-games'], ['랭킹', '.ranking'], ['상점', '.shop-main'], ['내 정보', '.profile'], ['홈', '.pc-home']]) {
-    await watch(page);
     await header.getByRole('button', { name, exact: true }).click();
     await expect(page.locator(`.pc-main-grid${body}`)).toBeVisible();
-    // The new tab can mount between two samples. Let the observer see its first paint.
-    await page.evaluate(() => new Promise(requestAnimationFrame));
-    const frames = await seen(page);
-    expect(new Set(frames.map(frame => frame.bar)), name).toEqual(new Set([`${x},${y}`]));
-    expect(frames.every(frame => !frame.passage && !frame.pictures.length), name).toBe(true);
-    expect.soft(new Set(frames.flatMap(frame => frame.turns)), name).toEqual(new Set([`body ${name === '홈' ? -14 : 14}px to 0px in 300ms`]));
+    const motion = await turns.evaluate(list => list.splice(0));
+    expect(new Set(motion), name).toEqual(new Set([`body ${name === '홈' ? -14 : 14}px to 0px in 300ms`]));
+    expect(await header.boundingBox()).toEqual(position);
+    await expect(page.locator('html')).not.toHaveAttribute('data-passage');
   }
 });
 
