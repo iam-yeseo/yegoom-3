@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { SNACK_REQUESTS, snackFood } from "../../shared/snack";
 import { PageHero } from "../components/Page";
 import { SettingSheet } from "../components/SettingSheet";
 import { Chevron } from "../components/UI";
+import { anim, dur, reduced } from "../motion";
+import type { SnackCue, SnackSound } from "./sound";
 
 const numbers = [1, 2, 3, 4, 5];
 
@@ -57,16 +59,55 @@ function CardPicker({ menu, index, cards, onPick, close }: {
   </SettingSheet>;
 }
 
+/** What becomes of the cards on the menu. One change makes one sound, however many cards it moves. */
+interface Move { cue: SnackCue; rows: number[] }
+function compare(cards: number[], next: number[], first?: number): Move | null {
+  const rows = numbers.map((_, i) => i).filter(i => next[i] !== cards[i]);
+  if (!rows.length) return null;
+  const added = next.filter(Boolean).length - cards.filter(Boolean).length;
+  // The card that was chosen leads the one that follows from it.
+  return { cue: first === undefined || added > 1 ? "fill" : added ? "card" : "swap", rows: rows.sort((a, b) => Number(b === first) - Number(a === first)) };
+}
+/** Each card that has changed, one after another. A swap marks both and changes only their numbers. */
+function show({ cue, rows }: Move, menu: HTMLElement): (Animation | null)[] {
+  const cards = [...menu.querySelectorAll(".snack-number")];
+  return rows.flatMap((row, i) => {
+    const card = cards[row];
+    if (cue === "swap") return [
+      card.animate([{ boxShadow: "inset 0 0 0 2px #f47c66" }, { boxShadow: "inset 0 0 0 2px #f47c66", offset: .7 }, { boxShadow: "inset 0 0 0 2px #f47c6600" }], 600),
+      reduced() ? null : anim(card.firstElementChild, [{ translate: "0 8px", opacity: 0 }, { translate: "0 0", opacity: 1 }], { fill: "none" }),
+    ];
+    return anim(card, [{ scale: ".88", opacity: .5 }, { scale: "1", opacity: 1 }], { dur: dur.s, delay: reduced() ? 0 : i * 45, fill: "backwards" });
+  });
+}
+
 type OrderStep = "menu" | "review" | "received";
 
-export function Order({ step, menus, cards, request, count, onCards, onRequest, demo, orderNo, busy }: {
+export function Order({ step, menus, cards, request, count, onCards, onRequest, demo, orderNo, busy, sound, saved }: {
   step: OrderStep; menus: string[]; cards: number[]; request: number; count: number;
   onCards?: (cards: number[]) => void; onRequest: (index: number) => void; demo: boolean; orderNo?: number; busy: boolean;
+  sound: SnackSound;
+  /** Whether the order has just been taken, or taken again with changes. */
+  saved: "new" | "edited" | null;
 }) {
   const [picking, setPicking] = useState<number | null>(null);
   const editable = step === "menu" && !!onCards;
   const received = step === "received";
   const complete = cards.every(Boolean);
+  const menu = useRef<HTMLElement>(null), move = useRef<Move | null>(null), moving = useRef<(Animation | null)[]>([]);
+  function put(next: number[], first?: number) {
+    move.current = compare(cards, next, first);
+    if (!move.current) return;
+    sound.hush();
+    sound.play(move.current.cue);
+    onCards!(next);
+  }
+  useLayoutEffect(() => {
+    if (!move.current || !menu.current) return;
+    for (const animation of moving.current) animation?.cancel();
+    moving.current = show(move.current, menu.current);
+    move.current = null;
+  }, [cards]);
   return <>
     <div className="snack-banner">
       <PageHero caption="예굼방으로 배달" art={<img src="/snack/rider.webp" alt="" />}>
@@ -76,10 +117,13 @@ export function Order({ step, menus, cards, request, count, onCards, onRequest, 
     </div>
     <div className="tab-card-head snack-heading">
       <h2>{received ? "주문이 접수됐어요" : step === "review" ? "주문서" : "오늘의 메뉴"}</h2>
-      {received && <span>주문번호 #{orderNo}</span>}
-      {editable && <button type="button" onClick={() => onCards(fillCards(cards, demo && !complete))}>{complete ? "다시 섞기" : "한 번에 담기"}</button>}
+      {received && <span className="snack-received">{saved === "edited" && "수정 완료 · "}주문번호 #{orderNo}
+        <svg className={saved ? "just" : undefined} aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none">
+          <circle cx="9" cy="9" r="9" fill="#256f55" /><path d="m5.2 9.2 2.6 2.6 5-5.2" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg></span>}
+      {editable && <button type="button" onClick={() => put(fillCards(cards, demo && !complete))}>{complete ? "다시 섞기" : "한 번에 담기"}</button>}
     </div>
-    <section className="card snack-menu" aria-label="메뉴 다섯 가지">
+    <section className="card snack-menu" aria-label="메뉴 다섯 가지" ref={menu}>
       {menus.map((item, i) => {
         const food = snackFood(item);
         const body = <>
@@ -87,7 +131,7 @@ export function Order({ step, menus, cards, request, count, onCards, onRequest, 
           <span className="snack-food"><strong>{food.name}</strong><Restaurant food={food} /></span>
           <span className="snack-value">{menus.length - i}점</span>
           {editable || cards[i] ? <span className={`snack-number ${cards[i] ? "peach" : "lavender"}`}>
-            {cards[i] || "＋"}
+            <span>{cards[i] || "＋"}</span>
           </span> : null}
         </>;
         return editable
@@ -98,7 +142,7 @@ export function Order({ step, menus, cards, request, count, onCards, onRequest, 
       })}
     </section>
     {picking !== null && editable && <CardPicker menu={menus[picking]} index={picking}
-      cards={cards} onPick={onCards} close={() => setPicking(null)} />}
+      cards={cards} onPick={next => put(next, picking)} close={() => setPicking(null)} />}
     {step !== "menu" && <section className="card tab-card snack-request">
       <h2>가게 요청사항</h2>
       {received ? <p>{SNACK_REQUESTS[request]}</p>

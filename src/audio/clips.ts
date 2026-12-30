@@ -58,7 +58,8 @@ export function createClips(clips: ClipSet, { eager = true } = {}) {
         decoding.set(name, fetchFile(name)
           // decodeAudioData detaches its input, so each context decodes a copy.
           // The callback form also works in older Safari, whose decodeAudioData returns nothing.
-          .then(data => new Promise<AudioBuffer>((resolve, reject) => { ac.decodeAudioData(data.slice(0), resolve, reject); }))
+          // Elsewhere it returns a promise as well, and a file that is broken fails there too.
+          .then(data => new Promise<AudioBuffer>((resolve, reject) => { ac.decodeAudioData(data.slice(0), resolve, reject)?.catch(reject); }))
           .then(buffer => { if (!closed) buffers.set(name, buffer); return buffer; })
           .catch(() => {
             // A later load, e.g. replaying a clue after reconnecting, can retry.

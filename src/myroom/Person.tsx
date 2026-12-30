@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { HAND_UP } from './accents';
 import { isLoaded, load, spriteSrc } from './art';
 import { around, headings, type Heading, type Layer } from './figure';
 import { isRound, slope, type Point } from './layout';
@@ -23,14 +24,14 @@ export function seatHeading({ seat }: SitFrame): Heading {
   return seat.back ? seat.flip ? 'nw' : 'ne' : seat.flip ? 'sw' : 'se';
 }
 
-/** Her hand goes up and down a few times while she greets. */
+/** Her hand goes up and down a few times while she greets. The first time takes it a moment (`HAND_UP`). */
 export function useWave(greeting: number, still: boolean) {
   const [up, setUp] = useState(false);
   useEffect(() => {
     if (!greeting) return;
-    setUp(true);
+    setUp(still);
     if (still) return;
-    const timer = window.setInterval(() => setUp(value => !value), 260);
+    const timer = window.setInterval(() => setUp(value => !value), HAND_UP);
     return () => window.clearInterval(timer);
   }, [greeting, still]);
   return greeting ? up ? 'wave' : 'wave2' : null;

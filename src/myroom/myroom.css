@@ -80,7 +80,9 @@
 .mr-dome-doll img { object-fit: contain; object-position: 50% 100%; }
 /* What the doll in the glass case stands on is round, and so is its shadow. */
 .mr-dome-doll::before { position: absolute; top: 88.5%; left: 12.5%; width: 75%; height: 19.2%; border-radius: 50%; background: radial-gradient(closest-side, rgb(99 62 37 / .35), rgb(99 62 37 / 0)); content: ""; }
-.mr-shadow { pointer-events: none; transition: opacity 200ms; }
+.mr-shadow { pointer-events: none; transition: opacity 200ms, filter 150ms; }
+/* The piece it belongs to is in the hand. */
+.mr-shadow[data-lifted=true] { filter: brightness(.72); }
 .mr-piece { transition: opacity 200ms; }
 .mr-piece[data-faded=true] { opacity: .35; }
 .mr-shadow[data-faded=true] { opacity: .4; }
@@ -104,8 +106,17 @@
 .mr-grid path { fill: none; stroke: #8fd9c0; stroke-width: 1px; opacity: .55; vector-effect: non-scaling-stroke; }
 .mr-spot { fill: #8fd9c0; fill-opacity: .5; stroke: #fff; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
 .mr-spot[data-ok=false] { fill: var(--coral); fill-opacity: .4; }
-.mr-waypoint { width: 7.6%; transform: translate(-50%, -50%); pointer-events: none; animation: mr-way 1s ease-in-out infinite alternate; }
+.mr-grid .mr-edge { stroke: #6fcdb0; stroke-width: 3px; stroke-linejoin: round; opacity: 0; }
+.mr-waypoint { width: 7.6%; overflow: visible; transform: translate(-50%, -50%); pointer-events: none; animation: mr-way 1s ease-in-out infinite alternate; }
 @keyframes mr-way { from { opacity: .7; } to { opacity: 1; } }
+.mr-ring { transform-box: fill-box; transform-origin: center; opacity: 0; }
+/* What is seen for a moment only, over what is there. None of it can be pressed. */
+.mr-fading { inset: 0; pointer-events: none; }
+.mr-fading > img, .mr-fading > .mr-grid, .mr-before { position: absolute; }
+.mr-shine { overflow: hidden; pointer-events: none; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; }
+.mr-shine i { position: absolute; top: -20%; left: 0; width: 26%; height: 140%; background: linear-gradient(90deg, #fff0, #ffffffe6, #fff0); rotate: 20deg; }
+.mr-rays { width: 7.3%; overflow: visible; opacity: 0; pointer-events: none; transform: translate(-50%, -50%); transform-origin: 0 0; }
+.mr-rays path { fill: none; stroke: #e0a92e; stroke-width: 2.5px; stroke-linecap: round; }
 
 /* ---------- 사람 ---------- */
 .mr-person { overflow: hidden; }
@@ -134,7 +145,7 @@
 .mr-top > *, .mr-history > * { pointer-events: auto; }
 .mr-top h1 { grid-column: 2; margin: 0; font-size: 17px; font-weight: 800; line-height: 1.3; pointer-events: none; }
 .mr-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: none; color: var(--text); }
-.mr-top > .mr-icon { grid-column: 1; }
+.mr-left { grid-column: 1; display: flex; }
 .mr-icon:disabled { opacity: .35; }
 .mr-history { grid-column: 3; display: flex; justify-self: end; }
 .mr-gold {
@@ -324,6 +335,19 @@
 .mr-reported .mr-pair .mr-button { min-height: 46px; font-size: 15px; box-shadow: none; }
 .mr-reported .mr-pair .quiet { font-size: 14px; }
 
+/* ---------- 누구의 방인지 ---------- */
+.mr-name {
+  position: absolute;
+  top: calc(var(--top) + 24px); left: 50%;
+  margin: 0; padding: 9px 18px;
+  border-radius: 999px;
+  background: #fff;
+  font-size: 16px; font-weight: 800; line-height: 24px; white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+  box-shadow: 0 6px 24px rgba(120, 90, 60, .08);
+}
+
 /* ---------- 알림 한 줄 ---------- */
 .mr-notice {
   position: absolute;
@@ -359,6 +383,9 @@
 .mr-notice [data-tone=going]::before { background: #b9a3f0; }
 .mr-notice [data-tone=done]::before { background: #8fd9c0; }
 .mr-notice [data-tone=blocked]::before { background: #f47c66; }
+.mr-notice span:has(.mr-tick)::before { display: none; }
+.mr-tick { flex: none; animation: mr-tick 200ms var(--ease-out, ease-out) backwards; }
+@keyframes mr-tick { from { opacity: 0; scale: .4; } }
 @keyframes mr-say { from { opacity: 0; translate: 0 6px; } }
 
 .mr-failed {

@@ -13,6 +13,7 @@ import { useServerOffset } from "../clock";
 import { BottomBar } from "../components/BottomBar";
 import { InfoRow, PersonRow } from "../components/Page";
 import { SettingRow, SettingSheet } from "../components/SettingSheet";
+import { soundState, SoundSwitches } from "../components/SoundSettings";
 import { Avatar, Toolbar, honorific, useDisplayNameLookup, useNicknameLookup } from "../components/UI";
 import { confetti, reduced, useOnChange } from "../motion";
 import { previewSingleYacht } from "../yacht-single-preview";
@@ -211,13 +212,7 @@ export function Yacht(props: YachtProps) {
 }
 
 function SoundRow({ sound }: { sound: ReturnType<typeof useYachtSound> }) {
-  const { music, effects } = sound;
-  return <InfoRow label="소리와 음악" value={music && effects ? "켜짐" : music ? "음악만 켜짐" : effects ? "효과음만 켜짐" : "꺼짐"}>
-    <div className="yacht-switches">
-      {([["music", "배경음악"], ["effects", "효과음"]] as const).map(([channel, label]) => <button key={channel} type="button" role="switch" aria-checked={sound[channel]}
-        onClick={() => sound.toggle(channel)}>{label}<span aria-hidden="true" /></button>)}
-    </div>
-  </InfoRow>;
+  return <InfoRow label="소리와 음악" value={soundState(sound)}><SoundSwitches sound={sound} /></InfoRow>;
 }
 
 function Leaderboard({ leaders, me, error, onClose }: {

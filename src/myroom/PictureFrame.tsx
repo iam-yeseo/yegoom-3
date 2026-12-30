@@ -100,6 +100,7 @@ export function useFrame(roomKey: string, gallery: Gallery | undefined, find: Fi
 /** What can be read under a drawing: which round it was and whether it was guessed. */
 const roundOf = ({ number, endReason }: Picture) => number === undefined ? null : `${number}판 · ${endReason === 'correct' ? '맞힘' : '못 맞힘'}`;
 
+export type SayHung = (text: string, kept?: 'account' | 'device') => void;
 export function PictureFrame({ frame, stored, work, close, hung }: {
   frame: ReturnType<typeof useFrame>;
   /** The frame itself is in the cabinet, and nobody else can see what is in it. */
@@ -107,8 +108,9 @@ export function PictureFrame({ frame, stored, work, close, hung }: {
   /** What it takes to hang a photo. The preview has only drawings. */
   work?: PhotoWork;
   close: () => void;
-  /** Called with what to say about it once the frame has changed. */
-  hung: (text: string) => void;
+  /** Called with what to say about it once the frame has changed, and where it has been kept so far:
+   * what is only on this device goes to the account later. */
+  hung: SayHung;
 }) {
   const { gallery, demo, savedId } = frame, photo = isPhoto(savedId ?? '');
   const [rows, setRows] = useState<Picture[]>([]);
@@ -170,11 +172,11 @@ export function PictureFrame({ frame, stored, work, close, hung }: {
         if (sent.kind === 'other') { work.follow(sent.saved); hung('다른 기기에서 액자를 먼저 바꿨어요.'); return; }
         if (sent.kind === 'unknown') { setHanging(null); select(null); setLost({ wanted: chosen?.id ?? null, seen: seen.current }); setTab('photo'); return; }
         if (sent.kind !== 'kept') { setHanging(sent.kind === 'full' ? 'full' : 'failed'); return; }
-        hung(chosen ? `${chosen.answer} 그림을 걸었어요.` : '사진을 내리고 기본 그림을 걸었어요.');
+        hung(chosen ? `${chosen.answer} 그림을 걸었어요.` : '사진을 내리고 기본 그림을 걸었어요.', 'account');
         return;
       }
       const kept = frame.hang(chosen);
-      hung(!kept ? '이 창에서만 그림을 걸어 둘 수 있어요.' : chosen ? `${chosen.answer} 그림을 걸었어요.` : '기본 그림으로 바꿨어요.');
+      hung(!kept ? '이 창에서만 그림을 걸어 둘 수 있어요.' : chosen ? `${chosen.answer} 그림을 걸었어요.` : '기본 그림으로 바꿨어요.', kept ? 'device' : undefined);
     } catch {
       if (live.current) setHanging('failed');
     }

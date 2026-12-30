@@ -300,6 +300,11 @@ button svg {
   text-align: center;
   white-space: nowrap;
 }
+.game-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
 .game-toolbar > :last-child {
   justify-self: end;
 }

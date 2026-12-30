@@ -1,11 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type PointerEvent, type ReactNode } from 'react';
 import { dollImage } from '../../shared/dolls';
+import { dur } from '../motion';
+import { Edge, Fading, Rays, Shine, useAccent, Waypoint, type Accent } from './accents';
 import { boxOf, floorOf, glass, inRoom, isLoaded, shadow, spriteSrc, wallsOf, type Box, type Looks, type ShadowArea } from './art';
 import type { Doll } from './dolls';
 import { floorings, wallpapers } from '../../shared/room-looks';
-import { around, isHere, seated as sitting, seatShade, standing, type Heading, type Layer } from './figure';
+import { around, handOf, isHere, seated as sitting, seatShade, standing, type Heading, type Layer } from './figure';
 import { headingOf, Person, seatHeading, stepPose, useSharp, useWave } from './Person';
 import type { Picture } from './picture';
+import { useRoomSound } from './sound';
 import { isSeat, places, type SitFrame, type WalkFrame, type WalkAction, type Visit } from './useWalk';
 import { SIDE, board, corners, distance, footprint, ids, move, piece, point, position, rugs, slope, stacking, tile, type Layout, type Point, type Id } from './layout';
 import { dollSpots, domeSpot } from './sprites';
@@ -49,7 +52,8 @@ function shell(size: number) {
   const frame: CSSProperties = { left: share(-x), top: share(-y), width: share(SIDE), height: share(SIDE) };
   /** The soft patch on the ground under the room. */
   const under: CSSProperties = { left: percent(left.x), top: percent(left.y + 41), width: percent(right.x - left.x), height: percent(.3835 * (right.x - left.x)) };
-  return { x, y, side, areas, lines, frame, under };
+  const edge = `M${left.x} ${left.y}L${front.x} ${front.y}L${right.x} ${right.y}`;
+  return { x, y, side, areas, lines, frame, under, edge };
 }
 
 /** Where the selected piece stands: its tiles on the floor, or its outline on the wall. */
@@ -210,10 +214,13 @@ interface SceneProps {
   /** Pieces that were let go on top of another. */
   bad: Id[];
   onCovered: (covered: boolean) => void;
-  onCommit: (layout: Layout) => void;
+  /** The room after this piece has been put somewhere. */
+  onCommit: (layout: Layout, id: Id) => void;
   onSteps: (id: Id, dx: number, dy: number) => void;
   /** Somebody else is looking around: whose room it is, and what in it can be seen up close. */
   guest?: { name: string; see: readonly Visit[] };
+  /** What has just happened here. */
+  accent?: Accent | null;
 }
 interface Grip {
   id: Id | null;
@@ -233,17 +240,18 @@ const actions = new Set<Id>(Object.keys(places) as Id[]);
 const action = (id: Id | null) => id && actions.has(id) ? id as WalkAction : undefined;
 
 export function Scene({ layout, selected, edit, still, held, walk, sit, visit, looks, dolls, dome, picture, stopWalk, onWalk, onGreet, view, onView,
-  bad, onSelect, onDraft, onCovered, onCommit, onSteps, guest }: SceneProps) {
+  bad, onSelect, onDraft, onCovered, onCommit, onSteps, guest, accent }: SceneProps) {
   /** What pressing it does. A guest sits down nowhere. */
   const usable = (id: Id | null) => guest && !(guest.see as readonly (Id | null)[]).includes(id) ? undefined : action(id);
   const field = useRef<HTMLDivElement>(null);
   const whole = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
-  const { x: x0, y: y0, side, areas, lines, frame, under } = useMemo(() => shell(layout.size), [layout.size]);
+  const { x: x0, y: y0, side, areas, lines, frame, under, edge } = useMemo(() => shell(layout.size), [layout.size]);
   const grip = useRef<Grip | null>(null);
   const fingers = useRef(new Map<number, Point>());
   const pinch = useRef<{ start: number; center: Point; view: Camera } | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const sound = useRoomSound(), settle = useAccent(stage, accent, layout);
   const [hover, setHover] = useState<WalkAction | undefined>();
   const [greeting, setGreeting] = useState(0);
   const [faded, setFaded] = useState<Id[]>([]);
@@ -258,7 +266,8 @@ export function Scene({ layout, selected, edit, still, held, walk, sit, visit, l
   }, [greeting, interrupted]);
   const wave = useWave(greeting, matchMedia('(prefers-reduced-motion: reduce)').matches);
   function greet() {
-    if (edit || visit || still || (sit && sit.phase !== 'seated')) return;
+    // Whoever is waving already does not begin again.
+    if (edit || visit || still || greeting || (sit && sit.phase !== 'seated')) return;
     if (walk) stopWalk();
     setGreeting(n => n + 1);
     onGreet();
@@ -342,6 +351,7 @@ export function Scene({ layout, selected, edit, still, held, walk, sit, visit, l
 
   function down(e: PointerEvent<HTMLDivElement>) {
     if (still || held || e.button !== 0 || fingers.current.size >= 2) return;
+    settle();
     setHover(undefined);
     const p = { x: e.clientX, y: e.clientY };
     fingers.current.set(e.pointerId, p);
@@ -404,7 +414,7 @@ export function Scene({ layout, selected, edit, still, held, walk, sit, visit, l
     if (g && e.type === 'pointerup') {
       const dropped = drag(e);
       // Left on top of something it stays there, marked, until it is moved again.
-      if (dropped) onCommit(dropped.layout);
+      if (dropped) onCommit(dropped.layout, dropped.id);
       else if (g.id) onSelect(g.id);
       else if (!g.moving) {
         const rect = stage.current!.getBoundingClientRect();
@@ -417,7 +427,7 @@ export function Scene({ layout, selected, edit, still, held, walk, sit, visit, l
           const target = selected;
           const { pose, ok } = move(layout, target, dest);
           if (ok && distance(position({ ...layout, [target]: pose }, target), dest) < 50) {
-            onCommit({ ...layout, [target]: pose });
+            onCommit({ ...layout, [target]: pose }, target);
           } else onSelect(null);
         }
       }
@@ -451,7 +461,13 @@ export function Scene({ layout, selected, edit, still, held, walk, sit, visit, l
       : bad.includes(id) || bad.includes(active[id].parent!) ? false : undefined,
     'data-faded': faded.includes(id),
   });
+  const floor = floorOf(active), walls = wallsOf(active);
   const { look } = active, greetingName = guest ? `${guest.name} 님에게 인사하기` : '내 캐릭터 인사하기';
+
+  /** What was there before the last accent, for as long as it is seen. */
+  const was = accent && 'from' in accent ? accent.from : null, restyled = accent?.kind === 'style' ? was : null;
+  const lifted = (id: Id) => !!draft && (id === draft.id || active[id].parent === draft.id);
+  const old = (name: typeof floor) => <Sprite name={name} sharp={sharp} alt="" style={place({ x: 0, y: 0 }, boxOf(name))}/>;
 
   function thing(id: Exclude<Id, 'girl'>): ReactNode {
     const def = piece(id), p = active[id], pos = position(active, id), name = inRoom(id, p.turn, looks);
@@ -509,17 +525,23 @@ export function Scene({ layout, selected, edit, still, held, walk, sit, visit, l
     </div>;
   }
 
+  /** Where the hand is while she greets. */
+  function hand(): Point {
+    const [x, y] = handOf(look, seated ? spot(seated) : undefined), at = seated ? active[seated.seat.id] : position(active, 'girl');
+    return { x: at.x + x, y: at.y + y };
+  }
+
   const shades: { id: Id; area: ShadowArea; el: ReactNode }[] = [];
   for (const id of order) {
     if (active[id].parent || (still && id === 'girl')) continue;
     if (id === 'girl') {
-      if (!seated) shades.push({ id, area: 'floor', el: <Shade key={id} id={id} name="girl.shadow" at={active.girl}/> });
+      if (!seated) shades.push({ id, area: 'floor', el: <Shade key={id} id={id} name="girl.shadow" at={active.girl} lifted={lifted(id)}/> });
       continue;
     }
     const { name, area } = shadow(id, active[id]);
-    shades.push({ id, area: piece(id).kind === 'wall' ? 'room' : area, el: <Shade key={id} id={id} name={name} at={active[id]} faded={faded.includes(id)}/> });
+    shades.push({ id, area: piece(id).kind === 'wall' ? 'room' : area, el: <Shade key={id} id={id} name={name} at={active[id]} faded={faded.includes(id)} lifted={lifted(id)}/> });
   }
-  const floor = floorOf(active), walls = wallsOf(active), shown = (name: typeof floor) => !still || isLoaded(spriteSrc(name));
+  const shown = (name: typeof floor) => !still || isLoaded(spriteSrc(name));
 
   return <div ref={field} className="mr-field" data-notouchfx="" onPointerDown={down} onPointerMove={drag}
     onPointerLeave={() => setHover(undefined)}
@@ -535,41 +557,51 @@ export function Scene({ layout, selected, edit, still, held, walk, sit, visit, l
         <span className="mr-under" aria-hidden="true" style={under}/>
         {shown(floor) && <Sprite name={floor} sharp={sharp} className="mr-room"
           alt={`${wallpapers[active.look.paper]} 벽지와 ${floorings[active.look.floor]} 바닥이 있는 ${guest ? guest.name + '의' : '내'} 방`} style={place({ x: 0, y: 0 }, boxOf(floor))}/>}
+        {restyled && floorOf(restyled) !== floor && <Fading key={`floor-${accent!.n}`} ms={180}>{old(floorOf(restyled))}</Fading>}
         {shown(walls) && <Sprite name={walls} sharp={sharp} className="mr-room" alt="" style={place({ x: 0, y: 0 }, boxOf(walls))}/>}
-        {rugs.map(id => !active[id].stored && [<Shade key={id + '-shade'} id={id} name={shadow(id as 'rug', active[id]).name} at={active[id]}/>, thing(id as 'rug')])}
+        {restyled && wallsOf(restyled) !== walls && <Fading key={`walls-${accent!.n}`} ms={180}>{old(wallsOf(restyled))}</Fading>}
+        {rugs.map(id => !active[id].stored && [<Shade key={id + '-shade'} id={id} name={shadow(id as 'rug', active[id]).name} at={active[id]} lifted={lifted(id)}/>, thing(id as 'rug')])}
         {edit && <svg className="mr-grid" viewBox={`0 0 ${SIDE} ${SIDE}`} aria-hidden="true">
           <path d={lines}/>
           {selected && !active[selected].stored && <Spot layout={active} id={selected} ok={draft ? draft.ok : !bad.includes(selected)}/>}
+          {accent?.kind === 'size' && <Edge key={accent.n} d={edge}/>}
         </svg>}
+        {accent?.kind === 'away' && <Fading key={accent.n} ms={dur.xs}><svg className="mr-grid" viewBox={`0 0 ${SIDE} ${SIDE}`}><Spot layout={accent.from} id={accent.id} ok/></svg></Fading>}
         {(Object.keys(areas) as ShadowArea[]).map(area => <div key={area} className="mr-shadows" style={{ clipPath: areas[area] }}>
           {shades.filter(row => row.area === area).map(row => row.el)}
         </div>)}
-        {goal && <svg className="mr-waypoint" viewBox="0 0 96 58" aria-hidden="true" style={{ left: percent(goal.x), top: percent(goal.y) }}>
-          <ellipse cx="48" cy="29" rx="42" ry="24" fill="none" stroke="#fff" strokeWidth="9"/>
-          <ellipse cx="48" cy="29" rx="42" ry="24" fill="#8fd9c04d" stroke="#8fd9c0" strokeWidth="5"/>
-        </svg>}
+        {goal && <Waypoint key={`${goal.x} ${goal.y}`} at={goal}/>}
         {order.map(id => {
           const parent = active[id].parent;
-          if (id === 'girl') return seated ? null : girl();
+          if (id === 'girl') return seated ? null : [girl(), restyled && !samePerson(restyled.look, look) &&
+            <Fading key={`person-${accent!.n}`} ms={180}><Before layers={standing(restyled.look, 's')} at={position(active, 'girl')} sharp={sharp}/></Fading>];
           return [
             parent && piece(id).kind === 'prop' && <Shade key={id + '-shade'} id={id} name={shadow(id, active[id]).name}
-              at={position(active, id)} faded={faded.includes(id)}/>,
+              at={position(active, id)} faded={faded.includes(id)} lifted={lifted(id)}/>,
             thing(id),
             id === 'shelf' && !still && <Dolls key="dolls" dolls={dolls} at={active.shelf} turn={active.shelf.turn} faded={faded.includes(id)}/>,
             id === 'drawing' && looks.framed && picture && <Paper key="paper" pose={active.drawing} picture={picture}/>,
+            accent?.kind === 'open' && accent.id === id && <Shine key={`light-${accent.n}`} src={spriteSrc(inRoom(id, active[id].turn, looks))} style={place(position(active, id), boxOf(inRoom(id, active[id].turn, looks)))}/>,
             seated && seated.seat.id === id && [
               <Shade key="seat-shade" id="girl" name={seatShade(spot(seated))} at={active[id]}/>, girl(),
             ],
           ];
         })}
+        {!!greeting && <Rays key={greeting} at={hand()} up={() => sound?.play('wave')}/>}
       </div></div>
     </div>
   </div>;
 }
 
-function Shade({ id, name, at, faded }: { id: Id; name: string; at: Point; faded?: boolean }) {
+const samePerson = (a: Layout['look'], b: Layout['look']) => a.who === b.who && JSON.stringify(a.parts) === JSON.stringify(b.parts);
+/** Who stood there in other clothes. */
+function Before({ layers, at, sharp }: { layers: Layer[]; at: Point; sharp: boolean }) {
+  return isHere(layers) ? <span className="mr-before" style={place(at, around(layers))}><Person layers={layers} pose="stand" sharp={sharp} idle={false} rest={.97}/></span> : null;
+}
+
+function Shade({ id, name, at, faded, lifted }: { id: Id; name: string; at: Point; faded?: boolean; lifted?: boolean }) {
   const [failed, setFailed] = useState<string>();
-  return isKnown(name) && failed !== name ? <img className="mr-shadow" onError={() => setFailed(name)} data-shadow={id} data-faded={faded} src={spriteSrc(name)} alt="" aria-hidden="true" draggable={false}
+  return isKnown(name) && failed !== name ? <img className="mr-shadow" onError={() => setFailed(name)} data-shadow={id} data-faded={faded} data-lifted={lifted} src={spriteSrc(name)} alt="" aria-hidden="true" draggable={false}
     data-x={at.x} data-y={at.y} style={place(at, boxOf(name))}/> : null;
 }
 /** A shadow may still be on its way. It must not show as a broken picture. */
