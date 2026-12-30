@@ -94,6 +94,8 @@ function SnackDay({ data, user, busy, error, sound, left, onOrder, onRetry, onBa
   const openAll = () => {
     reveal(5, 0);
     if (!replay) sound.play("finish");
+    // The headline says it all, also after some rows further down were opened one by one.
+    window.scrollTo({ top: 0, behavior: reduced() ? "instant" : "smooth" });
   };
   const openAgain = () => { reveal(0, 0); setReplay(true); };
   const openMarket = () => { if (!past) reveal(revealed, 0); setMarket(true); };
@@ -190,7 +192,7 @@ function SnackDay({ data, user, busy, error, sound, left, onOrder, onRetry, onBa
       </section>}
       {demo && <p className="page-note">미리보기 · {monthDay(summary.roundDate)}<br />실제 점수와 주가는 바뀌지 않아요.</p>}
     </div>
-    <BottomBar label="예기요 진행" note={note} split more={more}>{action}</BottomBar>
+    <BottomBar label="예기요 진행" note={note} split more={more} keep=".snack-table .opened">{action}</BottomBar>
     {historyOpen && <History rounds={recent} close={() => setHistoryOpen(false)}
       onPick={date => { reveal(revealed, 0); setPast(date); setHistoryOpen(false); }} />}
   </section>;

@@ -116,3 +116,62 @@ test('예기요 · weekend rest, Monday opening and card sheet on a 320px phone'
   await expect(page.locator('.snack-table')).toBeVisible();
   await fits(page);
 });
+
+/** Which rows show whole between the header and the button, from the envelope of one point up, how far down
+ * the page is and whether its headline shows. */
+const board = (page: Page) => page.evaluate(async () => {
+  // As it is drawn: the bar takes its new height, and moves the page by it, just before that.
+  await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+  const top = document.querySelector('.game-toolbar')!.getBoundingClientRect().bottom, bottom = document.querySelector('.bottom-bar')!.getBoundingClientRect().top;
+  const clear = (element: Element) => { const box = element.getBoundingClientRect(); return box.top >= top - 1 && box.bottom <= bottom + 1; };
+  return { rows: [...document.querySelectorAll('.snack-table tbody tr')].reverse().map(clear), down: Math.round(scrollY), headline: clear(document.querySelector('.snack-title h2')!) };
+});
+async function arrive(page: Page, width: number, height: number) {
+  await page.setViewportSize({ width, height });
+  await open(page);
+  for (const name of ['한 번에 담기', '주문서 확인하기', '주문하기 · 무료', '밤 9시로 건너뛰기']) await button(page, name).click();
+  await expect(page.locator('.snack-table .sealed')).toHaveCount(15);
+}
+const envelopes = ['첫 봉투 열기', '2점 봉투 열기', '3점 봉투 열기', '4점 봉투 열기', '5점 봉투 열기'];
+
+for (const [width, height, reducedMotion] of [[320, 568, 'no-preference'], [844, 390, 'no-preference'], [844, 390, 'reduce']] as const)
+  test(`예기요 · at ${width}×${height} every envelope is opened where it can be seen (${reducedMotion})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    await arrive(page, width, height);
+    const start = await board(page);
+    expect([start.rows[0], start.down]).toEqual([false, 0]);
+    for (const [row, name] of envelopes.entries()) {
+      await button(page, name).click();
+      // At once, before its cards have turned, and the next one as well before it is pressed.
+      expect((await board(page)).rows[row], name).toBe(true);
+      if (row < 4) await expect.poll(async () => (await board(page)).rows.slice(row, row + 2), name).toEqual([true, true]);
+    }
+    await page.waitForTimeout(700);
+    expect((await board(page)).rows[4]).toBe(true);
+    // All at once: the headline has it.
+    await button(page, '같은 판 다시 보기').click();
+    for (const name of envelopes.slice(0, 2)) await button(page, name).click();
+    await button(page, '결과 한 번에 보기').click();
+    await expect.poll(() => board(page)).toMatchObject({ down: 0, headline: true });
+  });
+
+test('예기요 · where only one row fits, the one just opened stays until the next is pressed', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await arrive(page, 568, 320);
+  for (const [row, name] of envelopes.entries()) {
+    await button(page, name).click();
+    expect((await board(page)).rows[row], name).toBe(true);
+    await page.waitForTimeout(700);
+    expect((await board(page)).rows, name).toEqual(envelopes.map((_, i) => i === row));
+  }
+});
+
+test('예기요 · a phone that shows all five rows does not move', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await arrive(page, 390, 844);
+  for (const name of envelopes) {
+    await button(page, name).click();
+    await page.waitForTimeout(400);
+    expect(await board(page), name).toEqual({ rows: Array(5).fill(true), down: 0, headline: true });
+  }
+});

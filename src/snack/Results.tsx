@@ -37,6 +37,20 @@ export function Results({ round, userId, shown, past, fresh, turning }: {
   useLayoutEffect(() => {
     if (fresh && reduced()) for (const card of body.current!.querySelectorAll(".opened .snack-number")) fadeIn(card, { fill: "none" });
   }, [fresh]);
+  // On a low screen the row stands clear of the button before its cards turn, and once they lie still
+  // the next one is there as well. The last one leaves room for the headline. Where all of it shows, nothing moves.
+  useLayoutEffect(() => {
+    if (!fresh) return;
+    const row = (points: number) => body.current!.children[body.current!.children.length - points];
+    const opened = row(fresh), next = row(fresh + 1), behavior = reduced() ? "instant" : "smooth";
+    if (turning || reduced()) opened.scrollIntoView({ block: "nearest", behavior: "instant" });
+    if (turning) return;
+    if (!next) { opened.scrollIntoView({ block: "end", behavior }); return; }
+    // The outcome that has just come stays: the next one waits where there is no room for both.
+    const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(document.documentElement);
+    const room = window.innerHeight - parseFloat(scrollPaddingTop) - parseFloat(scrollPaddingBottom);
+    if (opened.getBoundingClientRect().bottom - next.getBoundingClientRect().top <= room) next.scrollIntoView({ block: "nearest", behavior });
+  }, [fresh, turning]);
   const displayName = useDisplayNameByIdLookup();
   const me = orders.findIndex(order => order.userId === userId);
   const name = (i: number) => i === me ? "나" : orders[i].displayName;
