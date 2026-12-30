@@ -4,6 +4,7 @@ import {
 } from "three";
 import type { SubwayCourse } from "../../shared/subway-engine";
 import { STAGE } from "./art";
+import { CAB_FOV, cabSight, seatCab } from "./cab";
 import { buildLandscape } from "./landscape";
 import { buildPlatform } from "./platform";
 import { painted, Scenery } from "./scenery";
@@ -23,15 +24,16 @@ const LIGHTING = {
 export class SubwayScene {
   private renderer: WebGLRenderer;
   private scene = new Scene();
-  private camera = new PerspectiveCamera(66, STAGE.width / STAGE.height, 0.12, 730);
+  private camera = new PerspectiveCamera(CAB_FOV, STAGE.width / STAGE.height, 0.12, 730);
   private train = new Group();
   private headlight: SpotLight | null = null;
   private sky: Texture<HTMLImageElement> | null = null;
   private disposed = false;
   private look = new Vector3();
+  private dip = 0;
   onPicture: (() => void) | null = null;
 
-  constructor(private canvas: HTMLCanvasElement, private view: HTMLElement, private course: SubwayCourse) {
+  constructor(private canvas: HTMLCanvasElement, private view: HTMLElement, private desk: HTMLElement, private course: SubwayCourse) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     try {
       const world = new Scenery(course, () => this.onPicture?.());
@@ -97,7 +99,7 @@ export class SubwayScene {
   }
 
   resize(): boolean {
-    const canvas = this.canvas.getBoundingClientRect(), frame = this.view.getBoundingClientRect();
+    const canvas = this.canvas.getBoundingClientRect();
     const width = Math.max(1, Math.round(canvas.width)), height = Math.max(1, Math.round(canvas.height));
     // Bound the cost of a full-screen WebGL buffer on high-density displays.
     const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(2_000_000 / (width * height)));
@@ -107,26 +109,18 @@ export class SubwayScene {
       this.renderer.setPixelRatio(ratio);
       this.renderer.setSize(width, height, false);
     }
-    // Aim through the clear part of the screen, including the left column in
-    // landscape. A shifted frustum keeps verticals straight and the HUD fixed.
-    const fullHeight = Math.max(1, Math.min(height, frame.height * 1.5));
-    const focusX = frame.left - canvas.left + frame.width / 2;
-    const focusY = Math.min(height / 2, frame.top - canvas.top + frame.height * 0.6);
-    const dx = width / 2 - focusX, dy = fullHeight / 2 - focusY;
+    const { fullHeight, offsetX, offsetY, dip } = cabSight(width, height, canvas, this.view.getBoundingClientRect(), this.desk.getBoundingClientRect());
     const previous = this.camera.view;
-    if (!resized && previous && previous.fullHeight === fullHeight && previous.offsetX === dx && previous.offsetY === dy) return false;
-    this.camera.setViewOffset(width, fullHeight, dx, dy, width, height);
+    if (!resized && previous && previous.fullHeight === fullHeight && previous.offsetX === offsetX && previous.offsetY === offsetY && this.dip === dip) return false;
+    this.dip = dip;
+    this.camera.setViewOffset(width, fullHeight, offsetX, offsetY, width, height);
     return true;
   }
 
   drawCab(x: number, brake: number, sway: number) {
     this.train.visible = false;
-    const rock = Math.sin(x * 0.22) * 0.004 * sway, bob = Math.sin(x * 0.5) * 0.0025 * sway;
-    // Keep the stripe above the desk even when the bumper reaches it.
-    // Use a fixed setback so apparent speed tracks the simulation throughout.
-    this.camera.position.set(-0.45 + rock, 2.75 + bob, -x + 7);
-    this.camera.rotation.set(-0.05 - brake * 0.006, 0, rock * 0.25);
-    this.render(x, 66);
+    seatCab(this.camera, this.dip, x, brake, sway);
+    this.render(x, CAB_FOV);
   }
 
   drawStop(x: number, progress: number) {
@@ -153,7 +147,7 @@ export class SubwayScene {
       const aspect = this.sky.image.width / this.sky.image.height;
       const view = this.camera.view!;
       const screenAspect = view.width / view.height;
-      const height = Math.min(fov === 66 ? 0.65 : 0.49, aspect / screenAspect);
+      const height = Math.min(fov === CAB_FOV ? 0.65 : 0.49, aspect / screenAspect);
       const width = height * screenAspect / aspect;
       const direction = this.camera.getWorldDirection(this.look);
       const pitch = direction.y / (2 * Math.tan(fov * Math.PI / 360));

@@ -266,7 +266,7 @@ function SubwayPlay({ course, effects, sound, onReady, onStarted, onStartError, 
   course: SubwayCourse; onStop: (result: SubwayResult, inputs: SubwayInput[]) => void; onFinish: () => void; onQuit: () => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const view = useRef<HTMLDivElement>(null);
+  const view = useRef<HTMLDivElement>(null), desk = useRef<HTMLDivElement>(null);
   const controller = useRef<SubwayController | null>(null);
   const speed = useRef<HTMLElement>(null), distance = useRef<HTMLElement>(null), distanceLabel = useRef<HTMLElement>(null);
   const time = useRef<HTMLElement>(null), brake = useRef<HTMLElement>(null);
@@ -307,7 +307,7 @@ function SubwayPlay({ course, effects, sound, onReady, onStarted, onStartError, 
           document.fonts?.load("800 17px TmoneyRoundWind").catch(() => undefined),
         ]);
         if (!live) return;
-        runtime = new SubwayController(canvas.current!, view.current!, course, effects, {
+        runtime = new SubwayController(canvas.current!, view.current!, desk.current!, course, effects, {
           onState: next => { setMode(next.mode); setNotch(next.forced ? EB_NOTCH : next.notch); setForced(next.forced); },
           onHud: hud,
           onStop: (result, inputs) => { setOutcome(result); stopRef.current(result, inputs); },
@@ -390,7 +390,7 @@ function SubwayPlay({ course, effects, sound, onReady, onStarted, onStartError, 
       </div>}
       {mode === "idle" && <div className="subway-banner" role="status">열차 준비 중…</div>}
     </div> }}
-    bottom={<div className="subway-controls">
+    bottom={<div ref={desk} className="subway-controls">
       <div className="subway-desk card">
         <div className="subway-gauge"><small>속도</small><span><b ref={speed}>{course.speedKmh}</b> km/h</span></div>
         <div className="subway-gauge"><small ref={distanceLabel}>정지위치까지</small><span><b ref={distance}>{course.distance}</b> m</span></div>

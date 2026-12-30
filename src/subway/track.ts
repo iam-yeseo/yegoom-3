@@ -1,4 +1,5 @@
 import { MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial } from "three";
+import { STOP_LINE } from "./cab";
 import { painted, signFont, type Scenery } from "./scenery";
 
 // Eight 625 mm sleeper bays. Bake small fastening plates and contact shadows
@@ -62,7 +63,7 @@ export function buildTrack(world: Scenery) {
   }
 
   // The stop line is calibrated to the front bumper, above the rail head.
-  world.box(new MeshBasicMaterial({ color: 0xffdb38 }), 0, 0.177, mark, 2.72, 0.02, 0.175);
+  world.box(new MeshBasicMaterial({ color: 0xffdb38 }), 0, STOP_LINE.y, mark, 2.72, STOP_LINE.height, STOP_LINE.depth);
   for (const x of [-1.56, 1.54]) {
     for (let i = 0; i < 9; i++) world.box(i % 2 ? 0x1a1920 : 0xffcf22, x, 0.07 + i * 0.13, mark, 0.095, 0.13, 0.095);
   }

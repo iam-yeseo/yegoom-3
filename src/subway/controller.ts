@@ -54,8 +54,8 @@ export class SubwayController {
   private paused = false;
   private destroyed = false;
 
-  constructor(canvas: HTMLCanvasElement, view: HTMLElement, private course: SubwayCourse, private sound: SubwaySound, private callbacks: SubwayCallbacks) {
-    this.scene = new SubwayScene(canvas, view, course);
+  constructor(canvas: HTMLCanvasElement, view: HTMLElement, desk: HTMLElement, private course: SubwayCourse, private sound: SubwaySound, private callbacks: SubwayCallbacks) {
+    this.scene = new SubwayScene(canvas, view, desk, course);
     try {
       this.scene.onPicture = () => { if (!this.destroyed && (this.paused || this.mode === "idle" || this.mode === "done")) this.paint(performance.now()); };
       this.state = subwayStart(course);
@@ -63,6 +63,7 @@ export class SubwayController {
         this.observer = new ResizeObserver(() => { if (this.scene.resize()) this.paint(performance.now()); });
         this.observer.observe(canvas);
         this.observer.observe(view);
+        this.observer.observe(desk);
       }
       this.paint(performance.now());
     } catch (failure) {
