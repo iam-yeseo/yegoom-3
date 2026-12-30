@@ -4,6 +4,7 @@ import type { ArcadeBoardEntry, ArcadeFinishResponse, ArcadeSet, ArcadeState, Ar
 import { kstDate, weekStart } from './rules';
 import { readHomeSchedule, readSoloWindow, soloSlotStart, type SoloWindow, type SoloWindows } from './solo-hours';
 import { checkOfficialStart } from './official-start';
+import { arcadePlayMs, coversPlay } from './solo-pace';
 
 // Curling and penalty sets follow the free throw (worker/freethrow.ts): a set
 // is played on the device and recorded in one request once its last throw or
@@ -13,7 +14,7 @@ import { checkOfficialStart } from './official-start';
 interface Actor { id: string; role: 'player' | 'admin' }
 interface SetRow {
   id: string; game: ArcadeGame; request_id: string; slot: number; date: string; deadline_ms: number | null; engine: number; tries: number; made: number;
-  points: number; gold: number; inputs_json: string | null; results_json: string | null; finish_token: string | null; finished_at: string | null;
+  points: number; gold: number; inputs_json: string | null; results_json: string | null; finish_token: string | null; created_at: string; finished_at: string | null;
 }
 interface BoardRow { username: string; slot: number; made: number; results_json: string | null }
 export class ArcadeError extends Error {
@@ -25,7 +26,7 @@ const setIdValid = (value: unknown): value is string => typeof value === 'string
 // marker instead of comparing the old count with today's rules.
 const completedRow = (row: Pick<SetRow, 'finished_at'>) => row.finished_at !== null;
 const deadlineOf = (row: SetRow) => row.deadline_ms ?? arcadeDeadline(row.game, row.slot);
-const SET_COLUMNS = 'id, game, request_id, slot, date, deadline_ms, engine, tries, made, points, gold, inputs_json, results_json, finish_token, finished_at';
+const SET_COLUMNS = 'id, game, request_id, slot, date, deadline_ms, engine, tries, made, points, gold, inputs_json, results_json, finish_token, created_at, finished_at';
 
 /** Lookup by the exact opening and by the deadline promised at start,
  * including the grace period of an earlier schedule. */
@@ -126,6 +127,8 @@ export async function finishArcadeSet(db: D1Database, game: ArcadeGame, user: Ac
   if (set.engine !== rules.engine) throw new ArcadeError(409, 'ENGINE_CHANGED', '게임이 업데이트됐어요. 이 세트는 마감됐어요.');
   const deadline = deadlineOf(set);
   if (now >= deadline) throw new ArcadeError(409, 'SET_CLOSED', '이 세트의 시간이 끝나서 미완료로 기록됐어요.');
+  // Every stone and every kick takes its time on screen.
+  if (!coversPlay(set.created_at, now, arcadePlayMs(game, rules.tries))) throw new ArcadeError(400, 'INVALID_SET', '기록이 올바르지 않아요.');
   const results = definition.judge(set.slot, inputs);
   const made = results.filter(result => result.made).length;
   // A set belongs to the KST day it was started on; one recorded after that day

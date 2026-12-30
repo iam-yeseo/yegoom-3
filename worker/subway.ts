@@ -1,9 +1,10 @@
 import { PLAY_RULES, SUBWAY_RULES, playClosed, subwayDeadline, subwayGold, subwaySlot, subwaySlotStart } from '../shared/balance';
-import { cleanSubwayInputs, simulateRun, subwayCourse, subwayReason, subwayTimetable } from '../shared/subway-engine';
+import { SUBWAY_TICK_MS, cleanSubwayInputs, simulateRun, subwayCourse, subwayReason, subwayTimetable } from '../shared/subway-engine';
 import type { SubwayBoardEntry, SubwayFinishResponse, SubwayKind, SubwayRun, SubwayState, SubwaySummary } from '../shared/types';
 import { readOperationHistory } from './operation-settings';
 import { kstDate } from './rules';
 import { readSoloWindow, type SoloWindows } from './solo-hours';
+import { coversPlay } from './solo-pace';
 
 // A run is driven on the device and recorded in one request once the train
 // stands (docs/plan-subway.md §3). Starting uses the train's chance; a run that
@@ -135,6 +136,8 @@ export async function finishSubwayRun(db: D1Database, user: Actor, input: Record
   if (now >= deadline) throw new SubwayError(409, 'RUN_CLOSED', '이 운행의 시간이 끝나서 미완료로 기록됐어요.');
   // One simulation; the browser has already shown the same stop.
   const result = simulateRun(course, inputs);
+  // The last handle move cannot lie further into the run than the time since departure.
+  if (!coversPlay(run.created_at, now, (inputs.at(-1)?.[0] ?? 0) * SUBWAY_TICK_MS)) throw new SubwayError(400, 'INVALID_RUN', '운행 기록이 올바르지 않아요.');
   const gold = subwayGold(result.kind, result.errorCm);
   const finishedIso = new Date(now).toISOString(), token = crypto.randomUUID();
   await db.batch([

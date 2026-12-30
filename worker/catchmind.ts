@@ -5,6 +5,7 @@ import type { CatchmindAction, CatchmindGalleryResponse, CatchmindPlayer, Catchm
 import { hashToken } from './crypto';
 import { resumedAtSql, sinceResume } from './game-switches';
 import { kstDate, kstTimestamp, weekStart } from './rules';
+import { binaryBytes, canonicalBase64 } from './photos';
 
 interface Actor { id: string; role: 'player' | 'admin' }
 interface RoundRow {
@@ -100,13 +101,11 @@ export function validateDrawing(value: unknown): string {
   if (value.length > Math.ceil(CATCHMIND_RULES.maxImageBytes / 3) * 4 + 23) throw new CatchmindError(413, 'IMAGE_TOO_LARGE', '그림 파일이 너무 커요. 크기를 줄여 다시 올려 주세요.');
   const match = /^data:image\/(png|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
   if (!match || match[2]!.length % 4 !== 0) return invalidImage();
+  if (!canonicalBase64(match[2]!)) return invalidImage();
   let raw: string;
   try { raw = atob(match[2]!); } catch { return invalidImage(); }
   if (raw.length > CATCHMIND_RULES.maxImageBytes) throw new CatchmindError(413, 'IMAGE_TOO_LARGE', '그림 파일이 너무 커요. 크기를 줄여 다시 올려 주세요.');
-  if (btoa(raw) !== match[2]) return invalidImage();
-  // atob returns one byte per code unit; avoid a callback/iterator for every byte.
-  const bytes = new Uint8Array(raw.length);
-  for (let index = 0; index < raw.length; index++) bytes[index] = raw.charCodeAt(index);
+  const bytes = binaryBytes(raw);
   const [width, height] = match[1] === 'png' ? pngDimensions(bytes) : webpDimensions(bytes);
   if (!width || !height) return invalidImage();
   // A small file can still declare a huge picture; refuse it by what it decodes
@@ -197,7 +196,7 @@ export async function readCatchmindImage(db: D1Database, user: Actor, roundId: s
   // save endpoint. Retain those exact bytes behind the immutable round URL.
   const match = /^data:image\/(png|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(row.image);
   if (!match) throw new Error('Stored catchmind image has an invalid format');
-  const bytes = Uint8Array.from(atob(match[2]!), character => character.charCodeAt(0));
+  const bytes = binaryBytes(atob(match[2]!));
   return new Response(bytes, { headers: {
     'Content-Type': `image/${match[1]}`,
     'Content-Length': String(bytes.byteLength),

@@ -6,6 +6,7 @@ import type {
 import { kstDate, weekStart } from './rules';
 import { checkOfficialStart } from './official-start';
 import { readSoloWindow, soloSlotStart, type SoloWindow, type SoloWindows } from './solo-hours';
+import { coversPlay } from './solo-pace';
 export { cleanShots };
 
 // An official set is thrown on the device for 30 seconds and recorded in one
@@ -16,7 +17,7 @@ export { cleanShots };
 interface Actor { id: string; role: 'player' | 'admin' }
 interface SetRow {
   id: string; request_id: string; slot: number; date: string; deadline_ms: number | null; engine: number; shots: number; made: number;
-  points: number; gold: number; inputs_json: string | null; results_json: string | null; finish_token: string | null; finished_at: string | null;
+  points: number; gold: number; inputs_json: string | null; results_json: string | null; finish_token: string | null; created_at: string; finished_at: string | null;
 }
 interface BoardRow { username: string; slot: number; made: number }
 
@@ -28,7 +29,7 @@ const setIdValid = (value: unknown): value is string => typeof value === 'string
 const { goalScore, goalGold, engine, fixedEngine } = FREETHROW_RULES;
 const completedRow = (row: SetRow) => row.finished_at !== null;
 const deadlineOf = (row: SetRow) => row.deadline_ms ?? freeThrowDeadline(row.slot);
-const SET_COLUMNS = 'id, request_id, slot, date, deadline_ms, engine, shots, made, points, gold, inputs_json, results_json, finish_token, finished_at';
+const SET_COLUMNS = 'id, request_id, slot, date, deadline_ms, engine, shots, made, points, gold, inputs_json, results_json, finish_token, created_at, finished_at';
 
 /** The player's set in this window, or the most recent one still in
  * grace. Keep any deadline promised when the player started. */
@@ -126,6 +127,8 @@ export async function finishFreeThrowSet(db: D1Database, user: Actor, input: Rec
   if (set.engine < fixedEngine || set.engine > engine) throw new FreeThrowError(409, 'ENGINE_CHANGED', '게임이 업데이트됐어요. 이 세트는 마감됐어요.');
   const deadline = deadlineOf(set);
   if (now >= deadline) throw new FreeThrowError(409, 'SET_CLOSED', '이 세트의 시간이 끝나서 미완료로 기록됐어요.');
+  // The last ball cannot leave the hand later than the time since the set started.
+  if (!coversPlay(set.created_at, now, shots.at(-1)?.t ?? 0)) throw new FreeThrowError(400, 'INVALID_SET', '던진 시간이 올바르지 않아요.');
   const results = replayShots(shots, set.slot, set.engine);
   const made = results.filter(result => result.made).length;
   const points = scoreCounts(set.date, now) ? made * goalScore : 0, gold = made * goalGold;

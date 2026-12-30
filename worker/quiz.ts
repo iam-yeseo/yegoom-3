@@ -247,31 +247,40 @@ export async function quizRoute(db: D1Database, user: Actor, action: string | un
   return response(db, user, now, before);
 }
 
-const cell = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`;
-let archive: { at: number; csv: string } | null = null;
+/** A cell that starts like a formula is given a leading apostrophe: the file is also opened in spreadsheet programs
+ * that would run it. Numbers are written as they are. */
+const cell = (value: string | number) => `"${(typeof value === 'string' && /^[=+\-@\t\r]/.test(value) ? `'${value}` : String(value)).replace(/"/g, '""')}"`;
+const ARCHIVE_ROWS = 5000;
+/** Lines newest first, and the newest round among them. */
+let archive: { at: number; top: string; rows: string[] } | null = null;
 /** The questions asked so far, newest first, for the operator's spreadsheet,
  * which reads this address by itself (`IMPORTDATA`) and so cannot sign in.
  * Only closed rounds, and nobody's name: how many were right, not who. One
- * Worker reads the tables at most once every ten minutes. */
+ * Worker reads the tables at most once every ten minutes, and after the first
+ * time only the rounds closed since: a closed round never changes. A round
+ * closed ahead of an earlier one waits for it, so that none is ever skipped. */
 export async function quizArchive(db: D1Database, now: number): Promise<string> {
-  if (archive && now >= archive.at && now - archive.at < QUIZ_RULES.slotMs) return archive.csv;
-  const { results } = await db.prepare(`SELECT r.opens_at, r.prize + r.carry AS total, r.score, r.winners,
+  if (archive && now >= archive.at && now - archive.at < QUIZ_RULES.slotMs) return archive.rows.join('\n');
+  const kept = archive && now >= archive.at ? archive.rows : [];
+  const { results } = await db.prepare(`SELECT r.id, r.opens_at, r.prize + r.carry AS total, r.score, r.winners,
       (SELECT COUNT(*) FROM quiz_entries WHERE round_id = r.id) AS players,
       q.category, q.level, q.question, q.options_json, q.answer, q.explanation
     FROM quiz_rounds r JOIN quiz_questions q ON q.id = r.question_id
-    WHERE r.winners IS NOT NULL AND r.skipped = 0 ORDER BY r.id DESC LIMIT 5000`)
-    .all<{ opens_at: string; total: number; score: number; winners: number; players: number; category: string; level: string;
+    WHERE r.winners IS NOT NULL AND r.skipped = 0 AND r.id > ?1
+      AND r.id < COALESCE((SELECT MIN(id) FROM quiz_rounds WHERE winners IS NULL AND id > ?1), '~')
+    ORDER BY r.id DESC LIMIT ${ARCHIVE_ROWS}`).bind(kept.length ? archive!.top : '')
+    .all<{ id: string; opens_at: string; total: number; score: number; winners: number; players: number; category: string; level: string;
       question: string; options_json: string; answer: number; explanation: string }>();
-  const csv = results.map(row => {
+  const added = results.map(row => {
     const options = JSON.parse(row.options_json) as string[];
     const local = new Date(Date.parse(row.opens_at) + 9 * 3_600_000).toISOString();
     // Numbered, so the sheet never reads "3-4" or "1/2" as a date.
     return [`${local.slice(0, 10)} ${local.slice(11, 16)}`, row.category, row.level, row.question,
       options.map((option, i) => `${i + 1}. ${option}`).join(' / '), `${row.answer + 1}. ${options[row.answer]}`, row.explanation,
       row.total, row.score, row.players, row.winners].map(cell).join(',');
-  }).join('\n');
-  archive = { at: now, csv };
-  return csv;
+  });
+  archive = { at: now, top: results[0]?.id ?? (kept.length ? archive!.top : ''), rows: [...added, ...kept].slice(0, ARCHIVE_ROWS) };
+  return archive.rows.join('\n');
 }
 /** Tests share one module between databases. */
 export const forgetQuizArchive = () => { archive = null; };

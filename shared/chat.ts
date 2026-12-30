@@ -6,6 +6,10 @@ export const CHAT_RULES = {
   pickMaxBytes: 5 * 1024 * 1024,
   photo: { maxSide: 1280, maxBytes: 440 * 1024 },
   photoDays: 7,
+  /** One person's photos kept at once: with photoDays, the most room a single account can fill (about 18 MB). */
+  photosKept: 40,
+  /** One person's messages in a short while. Counted among the newest `among` messages of the room. */
+  burst: { messages: 20, withinMs: 30_000, among: 40 },
   /** Messages on the first screen, and on each page further back. */
   page: 40,
   /** Past this many changes at once, a screen starts over from the newest page. */
@@ -14,6 +18,9 @@ export const CHAT_RULES = {
   /** A room nobody has written in for a while is asked less often. */
   quietAfterMs: 3 * 60_000,
   quietPollMs: 10_000,
+  /** With the room open but nobody touching the screen for five minutes, and for thirty. */
+  idlePollMs: 30_000,
+  awayPollMs: 60_000,
 } as const;
 
 /** The pictures are `public/chat/<kind>.webp`; the database checks the same names. */

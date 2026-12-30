@@ -57,6 +57,7 @@ import { RankResultError, markRankResultsSeen, readRankResults, settleDueRanking
 import { StockError, addMarketHoliday, advanceStocks, readAdminStockNews, readMarketHolidays, readStockDetail, readStockHome, readStockMarket, readStockNews, removeMarketHoliday, runStockCron, setStockNewsHidden, stockCronDue, stockPricesMoved, stockSecret, tradeStock } from './stocks';
 import { aiWriters, isAiProvider, openaiWriter, readAiStatus, saveAiSettings } from './stock-ai';
 import { BINGO_RULES, FEATURES, PLAY_RULES, isArcadeGame, nextPredictionOpenAt, playClosed, predictionDayOff, scoreCounts } from '../shared/balance';
+import { weeklyScores } from './weekly-scores';
 
 export interface Env extends PushEnv { DB: D1Database; ASSETS: Fetcher; STOCK_SEED_SECRET?: string; ANTHROPIC_API_KEY?: string; OPENAI_API_KEY?: string }
 interface UserRow { id: string; username: string; display_name: string; password_hash: string; role: 'player' | 'admin'; active: number; character: ArtKey | null; photo_version: number | null; notices_read_json?: string | null }
@@ -142,7 +143,10 @@ async function publicUser(db: D1Database, user: UserRow, now: Date): Promise<Use
   return userView(user, balance);
 }
 async function consumeLoginLimit(db: D1Database, username: string, ip: string, now: number): Promise<void> {
-  const [ipBucket, userBucket] = await Promise.all([hashToken(`ip:${ip}`), hashToken(`user:${username}`)]);
+  // Wrong passwords from one address count against that address and its tries at this name. The name on its own has a far
+  // higher ceiling: at ten tries, anyone who knew a name could keep its owner out; with none, many addresses could guess forever.
+  const [ipBucket, pairBucket, userBucket] = await Promise.all([hashToken(`ip:${ip}`), hashToken(`user:${username}:ip:${ip}`), hashToken(`user:${username}`)]);
+  const limits = [30, 10, 100], admitted = 'EXISTS (SELECT 1 FROM login_attempts WHERE bucket = ? AND attempts <= 30 AND expires_at > ?)';
   const increment = (bucket: string, limit: number, admission: string, bindings: (number | string)[]) =>
     db.prepare(`INSERT INTO login_attempts (bucket, attempts, expires_at) SELECT ?, 1, ? WHERE ${admission}
       ON CONFLICT(bucket) DO UPDATE SET attempts = CASE WHEN expires_at <= ? THEN 1 ELSE attempts + 1 END,
@@ -150,18 +154,20 @@ async function consumeLoginLimit(db: D1Database, username: string, ip: string, n
       WHERE expires_at <= ? OR attempts <= ? RETURNING attempts`)
       .bind(bucket, now + 15 * 60_000, ...bindings, now, now, now, limit);
   const results = await db.batch([
-    increment(ipBucket, 30, '1', []),
-    increment(userBucket, 10, 'EXISTS (SELECT 1 FROM login_attempts WHERE bucket = ? AND attempts <= 30 AND expires_at > ?)', [ipBucket, now]),
+    increment(ipBucket, limits[0]!, '1', []),
+    increment(pairBucket, limits[1]!, admitted, [ipBucket, now]),
+    increment(userBucket, limits[2]!, admitted, [ipBucket, now]),
   ]);
   const exceeded = results.some((result, index) => !result.results.length
-    || Number((result.results[0] as { attempts: number }).attempts) > (index === 0 ? 30 : 10));
+    || Number((result.results[0] as { attempts: number }).attempts) > limits[index]!);
   if (exceeded) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', '로그인 시도가 많아요. 15분 뒤 다시 시도해 주세요.');
 }
 async function login(request: Request, env: Env, now: Date): Promise<Response> {
   const input = await body(request);
   const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
   if (!/^[a-z0-9_-]{2,32}$/.test(username) || typeof input.password !== 'string' || input.password.length < 1 || input.password.length > 128) throw new HttpError(400, 'INVALID_CREDENTIALS', '아이디와 비밀번호를 확인해 주세요.');
-  await consumeLoginLimit(env.DB, username, request.headers.get('CF-Connecting-IP') ?? 'local', now.getTime());
+  const address = request.headers.get('CF-Connecting-IP') ?? 'local';
+  await consumeLoginLimit(env.DB, username, address, now.getTime());
   const user = await env.DB.prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE AND active = 1').bind(username).first<UserRow>();
   const passwordValid = await verifyPassword(input.password, user?.password_hash ?? DUMMY_HASH);
   if (!user || !passwordValid) throw new HttpError(401, 'INVALID_CREDENTIALS', '아이디와 비밀번호를 확인해 주세요.');
@@ -170,7 +176,8 @@ async function login(request: Request, env: Env, now: Date): Promise<Response> {
   const sessionWrites = await env.DB.batch([
     // Expired records are swept in the bounded daily maintenance job.
     env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(previousToken ? await hashToken(previousToken) : ''),
-    env.DB.prepare('DELETE FROM login_attempts WHERE bucket = ?').bind(await hashToken(`user:${username}`)),
+    // The right password clears this address's count for the name. The name's own count stays: other addresses may still be guessing.
+    env.DB.prepare('DELETE FROM login_attempts WHERE bucket = ?').bind(await hashToken(`user:${username}:ip:${address}`)),
     // Recheck the verified credential snapshot atomically: a password reset, role
     // change or deactivation during the KDF must not mint a fresh session.
     env.DB.prepare(`INSERT INTO sessions (token_hash, user_id, expires_at, created_at)
@@ -505,15 +512,16 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
   const [vault, quiz, snack, { windows, gamesOff }] = await Promise.all([readVaultSummary(env.DB, user, now), readQuizSummary(env.DB, user, now), readSnackSummary(env.DB, user, now), readHomeSchedule(env.DB, now.getTime())]);
   // Keep inactive authors' names available while excluding them from current
   // participants/standings. Historical result participants are read separately.
-  const profiles = env.DB.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.active, u.character,
+  // This week's scores come from the Worker's running totals: summing the ledger here on every poll was most of the read.
+  const profiles = Promise.all([env.DB.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.active, u.character,
       CASE WHEN p.user_id IS NOT NULL THEN u.photo_version ELSE NULL END AS photo_version,
       COALESCE(b.gold, 0) AS gold, COALESCE(b.lotto_tickets, 0) AS lottoTickets, COALESCE(b.speetto_tickets, 0) AS speettoTickets,
       COALESCE(b.tag_tickets, 0) AS tagTickets,
-      COALESCE((SELECT SUM(amount) FROM ledger WHERE currency = 'score' AND week_start = ? AND user_id = u.id), 0) AS weeklyScore,
       t.grade AS tag_grade, t.text AS tag_text
     FROM users u LEFT JOIN user_photos p ON p.user_id = u.id LEFT JOIN user_balances b ON b.user_id = u.id ${EQUIPPED_TAG_JOIN}
     WHERE (u.role = 'player' AND u.active = 1) OR u.id = ? OR u.username IN (?, ?, ?) ORDER BY u.username`)
-    .bind(weekStart(now), user.id, ...GAME_IDS.map(id => GAME_RULES[id].author)).all<BootstrapProfile>().then(result => result.results);
+    .bind(user.id, ...GAME_IDS.map(id => GAME_RULES[id].author)).all<Omit<BootstrapProfile, 'weeklyScore'>>(), weeklyScores(env.DB, weekStart(now), now.getTime())])
+    .then(([result, scores]): BootstrapProfile[] => result.results.map(row => ({ ...row, weeklyScore: scores.get(row.id) ?? 0 })));
   const [roster, games, ledger, dailyScores, attendance, kuji, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, toilet, { kujiNextPrice, ...dailyFree }, launchGift, notifications, lottoNotice, rankResults, stock] = await Promise.all([
     profiles,
     readGames(env.DB, user, GAME_IDS, now, profiles),

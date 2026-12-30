@@ -40,7 +40,8 @@ const rid = (label: string) => `req-${label}-0123456789abcdef`;
 async function start(game: ArcadeGame, user = 'min', now = NOW, label = 'start') {
   return (await startArcadeSet(d1(), game, player(user), { requestId: rid(`${game}-${user}-${label}`) }, now)).current!;
 }
-const finish = (game: ArcadeGame, user: string, setId: string, inputs: unknown[], now = NOW) => finishArcadeSet(d1(), game, player(user), { setId, inputs }, now);
+/** Recorded half a minute after the start: the server refuses a set that ends sooner than it can be played. */
+const finish = (game: ArcadeGame, user: string, setId: string, inputs: unknown[], now = NOW + 30_000) => finishArcadeSet(d1(), game, player(user), { setId, inputs }, now);
 /** Five stones that all stay in the house, then variants with some thrown through the back. */
 const HOUSE = [{ power: 55, aim: 0 }, { power: 52, aim: -45 }, { power: 52, aim: 45 }, { power: 60, aim: -20 }, { power: 60, aim: 20 }];
 const stones = (made: number) => HOUSE.map((stone, i) => (i < made ? stone : { power: 100, aim: 70 * (i % 2 ? 1 : -1) }));
@@ -284,6 +285,14 @@ describe('curling and penalty official sets', () => {
     expect(JSON.parse(await db.prepare('SELECT inputs_json FROM arcade_sets WHERE id = ?').bind(set.id).first('inputs_json') as string)[0].sweep).toEqual(inputs[0]!.sweep);
     // The same throws without the sweeping are a different end.
     await rejects(finish('curling', 'min', set.id, weak), 409, 'SET_CONFLICT');
+  });
+
+  it('refuses a set recorded sooner than it can be played', async () => {
+    const curling = await start('curling'), penalty = await start('penalty');
+    await rejects(finish('curling', 'min', curling.id, stones(3), NOW + 3_000), 400, 'INVALID_SET');
+    await rejects(finish('penalty', 'min', penalty.id, kicks(penalty.slot, 3), NOW + 3_000), 400, 'INVALID_SET');
+    expect((await finish('curling', 'min', curling.id, stones(3), NOW + 8_000)).set.completed).toBe(true);
+    expect((await finish('penalty', 'min', penalty.id, kicks(penalty.slot, 3), NOW + 8_000)).set.completed).toBe(true);
   });
 
   it('pays nothing for a set without a score', async () => {

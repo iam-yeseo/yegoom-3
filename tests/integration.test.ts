@@ -86,6 +86,10 @@ const luckPhotoPath = (date: string, version: number) => `/api/games/luck/rounds
  * own order and any overdue round in one statement. */
 const STOCK_HOME = { prepares: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, queries: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, bindingCalls: 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1, rowsRead: 12 + 2 + 12 + 2 + 4 + 14 + 6 + 2 + 6 + 14 + 1 + 2 + 6, rowsWritten: 0 } as const;
 const stockAllowance = (route: string, field: keyof typeof STOCK_HOME) => route.includes('bootstrap') ? STOCK_HOME[field] : 0;
+/** This week's scores come from the Worker's running totals (worker/weekly-scores.ts): one statement of their own, where
+ * they used to be a subquery of the profiles read. It reads the newest row it already counted and the rows added since,
+ * so a poll with nothing new reads one ledger row and not the week's score rows. The first one in a Worker sums the week. */
+const WEEKLY_SCORES = { prepares: 1, queries: 1, bindingCalls: 1 } as const;
 /** Every successful player write is followed by the achievement check of that
  * write's activity: one batch that reads the player and the rows they already
  * hold (plus the limit-day watermark for a stock check), one statement with
@@ -933,7 +937,7 @@ describe('Worker and D1 integration', () => {
         expect(await database.prepare("SELECT SUM(amount) AS n FROM ledger WHERE currency = 'score'").first('n')).toBe(30 * rules.scoreTable[0]!.points);
         await expectBalanced(database);
         const retry = await request('/api/bootstrap', { cookie, instance }); expect(retry.status).toBe(200);
-        expect(Number(retry.headers.get('X-Test-D1-Queries'))).toBeLessThanOrEqual(30);
+        expect(Number(retry.headers.get('X-Test-D1-Queries'))).toBeLessThanOrEqual(30 + WEEKLY_SCORES.queries);
         expect(Number(retry.headers.get('X-Test-D1-Rows-Written'))).toBe(0);
         expect((await retry.json() as BootstrapResponse).user.gold).toBe(view.user.gold);
       } finally { await instance.dispose(); }
@@ -973,6 +977,24 @@ describe('Worker and D1 integration', () => {
           body: { currentPassword: 'wrong-password', newPassword: 'next-valid-password-42!' } });
         expect(passwordReset.status).toBe(400);
         expect(await database.prepare('SELECT attempts FROM login_attempts WHERE bucket = ?').bind(buckets[2]).first('attempts')).toBe(1);
+      } finally { await instance.dispose(); }
+    });
+
+    it('locks a name for the address that guessed wrong, not for its owner elsewhere', async () => {
+      const instance = runtime(workerWithD1Metrics(script));
+      try {
+        const database = await instance.getD1Database('DB'); await provision(database, migration, passwordHash);
+        const attempt = (username: string, password: string, address?: string) => instance.dispatchFetch(`${ORIGIN}/api/auth/login`, { method: 'POST',
+          headers: { 'content-type': 'application/json', origin: ORIGIN, ...(address ? { 'CF-Connecting-IP': address } : {}) }, body: JSON.stringify({ username, password }) });
+        for (let tries = 0; tries < 10; tries++) expect((await attempt('min', 'wrong-password')).status).toBe(401);
+        // The eleventh try from this address is refused even with the right password...
+        expect((await attempt('min', PASSWORD)).status).toBe(429);
+        // ...but the same address may still sign in as someone else, and the count for the name is far from its own ceiling.
+        expect((await attempt('siwon', PASSWORD)).status).toBe(200);
+        expect(await database.prepare('SELECT attempts FROM login_attempts WHERE bucket = ?').bind(await hashToken('user:min')).first('attempts')).toBe(11);
+        const pairs = (await database.prepare('SELECT attempts FROM login_attempts ORDER BY attempts DESC').all<{ attempts: number }>()).results.map(row => row.attempts);
+        // The address (12 tries in all), its tries at min (11, capped), min's name (11) and siwon's name (1). Siwon's pair was cleared by signing in.
+        expect(pairs).toEqual([12, 11, 11, 1]);
       } finally { await instance.dispose(); }
     });
 
@@ -1060,16 +1082,16 @@ describe('Worker and D1 integration', () => {
               // This fixture has no lottery purchases, so the empty aggregate
               // must leave billed rows unchanged and add no writes.
               const noticeAllowance = clockKst === '18:00' ? 1 : 0;
-              expect(metrics.prepares, route).toBeLessThanOrEqual(prior.prepares + noticeAllowance + stockAllowance(route, 'prepares'));
-              expect(metrics.bindingCalls, route).toBeLessThanOrEqual(prior.bindingCalls + noticeAllowance + stockAllowance(route, 'bindingCalls'));
-              expect(metrics.queries, route).toBeLessThanOrEqual(prior.queries + noticeAllowance + stockAllowance(route, 'queries'));
+              expect(metrics.prepares, route).toBeLessThanOrEqual(prior.prepares + noticeAllowance + stockAllowance(route, 'prepares') + WEEKLY_SCORES.prepares);
+              expect(metrics.bindingCalls, route).toBeLessThanOrEqual(prior.bindingCalls + noticeAllowance + stockAllowance(route, 'bindingCalls') + WEEKLY_SCORES.bindingCalls);
+              expect(metrics.queries, route).toBeLessThanOrEqual(prior.queries + noticeAllowance + stockAllowance(route, 'queries') + WEEKLY_SCORES.queries);
               expect(metrics.rowsRead, route).toBeLessThanOrEqual(prior.rowsRead + stockAllowance(route, 'rowsRead'));
             }
             await response.arrayBuffer();
           };
           // Ranking currently consumes bootstrap; PR 8 will add its own API.
-          await measure('bootstrap (home/ranking, idle catchmind)', '/api/bootstrap', 30, 200);
-          await measure('bootstrap (home/ranking, idle repeated)', '/api/bootstrap', 30, 200);
+          await measure('bootstrap (home/ranking, idle catchmind)', '/api/bootstrap', 30 + WEEKLY_SCORES.queries, 200);
+          await measure('bootstrap (home/ranking, idle repeated)', '/api/bootstrap', 30 + WEEKLY_SCORES.queries, 200);
           await measure('shop', '/api/shop', 3, 10);
           await measure('catchmind (idle)', '/api/catchmind', 3, 10);
           await database.prepare(`INSERT INTO catchmind_rounds
@@ -1078,12 +1100,17 @@ describe('Worker and D1 integration', () => {
             .bind(DRAWING_PNG, TODAY, `${TODAY}T00:00:00.000Z`, `${TODAY}T00:00:00.000Z`).run();
           await database.prepare("UPDATE catchmind_turn SET drawer_id = 'siwon', round_id = 'budget-open' WHERE id = 1").run();
           await measure('catchmind (open, no new guesses)', '/api/catchmind', 6, 15);
-          await measure('bootstrap (home/ranking, open catchmind)', '/api/bootstrap', 30, 200);
+          await measure('bootstrap (home/ranking, open catchmind)', '/api/bootstrap', 30 + WEEKLY_SCORES.queries, 200);
         } finally { await instance.dispose(); }
       }
       // An opt-in artifact captures only deterministic fixture counts, never data
       // from a remote database. The same fixture also runs against the base commit.
       if (process.env.FREE_PLAN_MEASUREMENTS) writeFileSync(process.env.FREE_PLAN_MEASUREMENTS, `${JSON.stringify(measurements, null, 2)}\n`);
+      // The 45 score rows of the week are read by the first poll of a Worker only.
+      for (const first of measurements.filter(row => row.route === 'bootstrap (home/ranking, idle catchmind)')) {
+        const repeated = measurements.find(row => row.route === 'bootstrap (home/ranking, idle repeated)' && row.clockKst === first.clockKst && row.historicalRowsPerLedger === first.historicalRowsPerLedger)!;
+        expect(repeated.rowsRead, `${first.clockKst} ${first.historicalRowsPerLedger}`).toBeLessThanOrEqual(first.rowsRead - 40);
+      }
       for (const small of measurements.filter(row => row.historicalRowsPerLedger === 100)) {
         const large = measurements.find(row => row.historicalRowsPerLedger === 10_000 && row.route === small.route && row.clockKst === small.clockKst)!;
         expect(large.queries).toBe(small.queries);

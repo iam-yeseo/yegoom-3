@@ -224,6 +224,25 @@ describe('벼락퀴즈대회 in D1', () => {
     expect(csv).toBe('"2026-12-24 14:10","과학/IT","보통","""따옴표""와 =1+1 그리고, 쉼표?","1. 가 / 2. 나 / 3. 다 / 4. 라 / 5. 마","3. 다","1번째 해설이에요.","720","12","2","1"');
     expect(csv).not.toMatch(/min|siwon/);
   });
+
+  it('reads only the rounds closed since the last time, and writes no cell a spreadsheet would run', async () => {
+    await rounds();
+    await db.prepare(`UPDATE quiz_questions SET question = '=HYPERLINK("https://example.com","눌러 봐")' WHERE id = 1`).run();
+    await tick(OPEN); await tick(CLOSE);
+    const first = await quizArchive(db, CLOSE);
+    expect(first.split('\n')).toHaveLength(1);
+    expect(first).toContain(`"'=HYPERLINK(""https://example.com"",""눌러 봐"")"`);
+    // A closed round is not read again: a change to it does not show until this Worker starts over.
+    await db.prepare(`UPDATE quiz_questions SET explanation = '고친 해설' WHERE id = 1`).run();
+    const next = at('14:30:00');
+    await tick(next); await tick(next + 10 * MINUTE);
+    const second = (await quizArchive(db, next + 10 * MINUTE)).split('\n');
+    expect(second).toHaveLength(2);
+    expect(second[1]).toBe(first);
+    expect(second[0]).toMatch(/^"2026-12-24 14:30",/);
+    forgetQuizArchive();
+    expect((await quizArchive(db, next + 10 * MINUTE)).split('\n')[1]).toContain('고친 해설');
+  });
 });
 
 describe('문제 만들기', () => {
