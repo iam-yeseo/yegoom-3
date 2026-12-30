@@ -1,16 +1,19 @@
-import { useEffect, useState, type ReactNode } from "react";
-import type { SnackResponse } from "../../shared/snack";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { resolveSnack, type SnackResponse } from "../../shared/snack";
 import type { User } from "../../shared/types";
 import { BottomBar } from "../components/BottomBar";
 import { InfoRow } from "../components/Page";
 import { SettingRow } from "../components/SettingSheet";
 import { Toolbar } from "../components/UI";
+import { dur, fadeIn, reduced } from "../motion";
 import { Order } from "../snack/Order";
 import { History, Market, monthDay, Results } from "../snack/Results";
+import type { SnackSound } from "../snack/sound";
 import "../snack/snack.css";
 
 interface SnackProps {
   user: User; onBack: () => void; data: SnackResponse; busy: boolean; error: string;
+  sound: SnackSound; left: ReactNode;
   onOrder: (cards: number[], request: number) => Promise<boolean>;
   onRetry: () => void; onPreviewAdvance?: () => void; onPreviewReset?: () => void;
 }
@@ -36,7 +39,7 @@ export function Snack(props: SnackProps) {
   return <SnackDay key={`${props.user.id}:${roundDate}:${status}`} {...props} />;
 }
 
-function SnackDay({ data, user, busy, error, onOrder, onRetry, onBack, onPreviewAdvance, onPreviewReset }: SnackProps) {
+function SnackDay({ data, user, busy, error, sound, left, onOrder, onRetry, onBack, onPreviewAdvance, onPreviewReset }: SnackProps) {
   const { summary, menus, mine, history } = data;
   const [draft, setDraft] = useState<number[] | null>(null);
   const [request, setRequest] = useState(0);
@@ -45,6 +48,11 @@ function SnackDay({ data, user, busy, error, onOrder, onRetry, onBack, onPreview
   const [past, setPast] = useState<string | null>(null);
   const [market, setMarket] = useState(false);
   const [revealed, setRevealed] = useState(0);
+  // The row that was opened last. While its cards turn, nothing else says yet who has won it.
+  const [fresh, setFresh] = useState(0), [turning, setTurning] = useState(false);
+  const [replay, setReplay] = useState(false);
+  const [saved, setSaved] = useState<"new" | "edited" | null>(null);
+  const body = useRef<HTMLDivElement>(null);
   const recent = revealed === 5 ? history : history.filter(r => r.roundDate !== summary.roundDate);
   const round = history.find(r => r.roundDate === (past ?? summary.roundDate));
   const weekend = summary.status === "weekend";
@@ -65,11 +73,45 @@ function SnackDay({ data, user, busy, error, onOrder, onRetry, onBack, onPreview
     : ordering && draft && mine ? undo : onBack;
   const openHistory = () => setHistoryOpen(true);
   const save = async () => {
-    if (!busy && filled === 5 && await onOrder(cards, request)) undo();
+    if (busy || filled !== 5 || !await onOrder(cards, request)) return;
+    undo();
+    setSaved(mine ? "edited" : "new");
+    sound.play("stamp");
   };
+  /** Opens this many envelopes. Whatever the last one still had to show or say ends here. */
+  const reveal = (count: number, row: number) => {
+    setRevealed(count); setFresh(row); setTurning(!!row && !reduced());
+    sound.hush();
+  };
+  const openNext = () => {
+    const next = shown + 1;
+    reveal(next, next);
+    sound.play("envelope");
+    if (replay || !round) return;
+    const { winner } = resolveSnack(round.menus, round.orders).rows[menus.length - next];
+    sound.play(next === 5 ? "finish" : winner < 0 ? "void" : "point", dur.m / 1000);
+  };
+  const openAll = () => {
+    reveal(5, 0);
+    if (!replay) sound.play("finish");
+    // The headline says it all, also after some rows further down were opened one by one.
+    window.scrollTo({ top: 0, behavior: reduced() ? "instant" : "smooth" });
+  };
+  const openAgain = () => { reveal(0, 0); setReplay(true); };
+  const openMarket = () => { if (!past) reveal(revealed, 0); setMarket(true); };
+  useEffect(() => {
+    if (!turning) return;
+    const settled = window.setTimeout(() => setTurning(false), dur.m);
+    return () => window.clearTimeout(settled);
+  }, [turning, revealed]);
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [step, market, past, summary.status, error]);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) fadeIn(body.current, { dur: dur.xs, fill: "none" });
+    opened.current = true;
+  }, [step, market, past]);
 
   let view: ReactNode, action: ReactNode, note: ReactNode, more: ReactNode;
   const previous = <button type="button" className="primary-button" onClick={openHistory}>지난 주문서 보기</button>;
@@ -82,7 +124,7 @@ function SnackDay({ data, user, busy, error, onOrder, onRetry, onBack, onPreview
     action = previous;
   } else if (ordering) {
     view = <Order step={step} cards={cards} request={received ? mine.request : request}
-      count={summary.players} menus={menus} demo={demo} onRequest={setRequest} busy={busy}
+      count={summary.players} menus={menus} demo={demo} onRequest={setRequest} busy={busy} sound={sound} saved={saved}
       onCards={admin || busy ? undefined : setDraft} orderNo={mine?.orderNo} />;
     if (admin) {
       note = "운영자는 구경만 할 수 있어요.";
@@ -106,21 +148,22 @@ function SnackDay({ data, user, busy, error, onOrder, onRetry, onBack, onPreview
       view = <Market round={round} />;
       action = <button type="button" className="primary-button" onClick={returnFromMarket}>결과로 돌아가기</button>;
     } else {
-      view = <Results round={round} userId={user.id} shown={shown} past={!!past} />;
+      view = <Results round={round} userId={user.id} shown={shown} past={!!past}
+        fresh={past ? 0 : fresh} turning={turning && !past} />;
       if (!finished) {
-        note = <><span>{shown} / 5 공개</span><button type="button" onClick={() => setRevealed(5)}>결과 한 번에 보기</button></>;
-        action = <button type="button" className="primary-button" onClick={() => setRevealed(shown + 1)}>
+        note = <><span>{shown} / 5 공개</span><button type="button" onClick={openAll}>결과 한 번에 보기</button></>;
+        action = <button type="button" className="primary-button" onClick={openNext}>
           {shown ? `${shown + 1}점 봉투 열기` : "첫 봉투 열기"}
         </button>;
       } else {
         if (past) {
           action = <button type="button" className="primary-button" onClick={returnFromHistory}>돌아가기</button>;
           note = <><button type="button" onClick={openHistory}>다른 주문서 보기</button>
-            <button type="button" onClick={() => setMarket(true)}>야식 증시 보기</button></>;
+            <button type="button" onClick={openMarket}>야식 증시 보기</button></>;
         } else {
-          note = <><button type="button" onClick={() => setRevealed(0)}>같은 판 다시 보기</button>
+          note = <><button type="button" onClick={openAgain}>같은 판 다시 보기</button>
             {onPreviewReset && <button type="button" onClick={onPreviewReset}>이 판 다시 주문</button>}</>;
-          action = <button type="button" className="primary-button" onClick={() => setMarket(true)}>야식 증시 보기</button>;
+          action = <button type="button" className="primary-button" onClick={openMarket}>야식 증시 보기</button>;
           if (onPreviewAdvance) more = <button type="button" className="bottom-bar-more" onClick={onPreviewAdvance}>다음 날 메뉴 보기</button>;
         }
       }
@@ -137,8 +180,8 @@ function SnackDay({ data, user, busy, error, onOrder, onRetry, onBack, onPreview
   }
 
   return <section className="page" data-tone="lavender">
-    <Toolbar title="예기요" onBack={back} gold={user.gold} />
-    <div className="page-body">
+    <Toolbar title="예기요" onBack={back} left={left} gold={user.gold} />
+    <div className="page-body" ref={body}>
       {error && <div className="card tab-card snack-error" role="alert">{error}
         <button type="button" className="small-button" disabled={busy} onClick={onRetry}>다시 확인</button>
       </div>}
@@ -149,8 +192,8 @@ function SnackDay({ data, user, busy, error, onOrder, onRetry, onBack, onPreview
       </section>}
       {demo && <p className="page-note">미리보기 · {monthDay(summary.roundDate)}<br />실제 점수와 주가는 바뀌지 않아요.</p>}
     </div>
-    <BottomBar label="예기요 진행" note={note} split more={more}>{action}</BottomBar>
+    <BottomBar label="예기요 진행" note={note} split more={more} keep=".snack-table .opened">{action}</BottomBar>
     {historyOpen && <History rounds={recent} close={() => setHistoryOpen(false)}
-      onPick={date => { setPast(date); setHistoryOpen(false); }} />}
+      onPick={date => { reveal(revealed, 0); setPast(date); setHistoryOpen(false); }} />}
   </section>;
 }

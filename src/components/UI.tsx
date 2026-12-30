@@ -478,11 +478,14 @@ export function TabHeader({ title, gold }: { title: string; gold: number }) {
 export function Toolbar({
   title,
   onBack,
+  left,
   gold,
   right,
 }: {
   title: ReactNode;
   onBack: () => void;
+  /** Next to the way back. */
+  left?: ReactNode;
   gold?: number;
   right?: ReactNode;
 }) {
@@ -491,13 +494,16 @@ export function Toolbar({
   return (
     <div className="game-toolbar-slot" ref={slot}>
       <header className={`game-toolbar${stuck ? " is-stuck" : ""}`}>
-        <button
-          className="icon-button"
-          onClick={onBack}
-          aria-label="뒤로 가기"
-        >
-          <Chevron />
-        </button>
+        <div className="game-toolbar-left">
+          <button
+            className="icon-button"
+            onClick={onBack}
+            aria-label="뒤로 가기"
+          >
+            <Chevron />
+          </button>
+          {left}
+        </div>
         <h1>{title}</h1>
         {right ?? (gold !== undefined ? <Gold value={gold} /> : <span />)}
       </header>

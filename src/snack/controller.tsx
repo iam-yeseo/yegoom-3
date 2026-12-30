@@ -4,9 +4,11 @@ import type { SnackResponse } from "../../shared/snack";
 import type { User } from "../../shared/types";
 import { accountChanged, api, ApiFailure } from "../api";
 import { offsetFromAnswer } from "../clock";
+import { SoundButton } from "../components/SoundSettings";
 import { Toolbar } from "../components/UI";
 import { Snack } from "../screens/Snack";
 import { advancePreview, previewDay, previewOrder, resetPreview, type SnackPreview } from "./preview";
+import { useSnackSound } from "./sound";
 
 interface Props {
   user: User; demo: boolean; onBack: () => void; onAccountChanged: () => void; onRefresh: () => void;
@@ -19,6 +21,8 @@ export default function SnackController(props: Props) {
   const [sample] = useState(() => demo ? preview ?? previewDay() : null);
   const [live, setLive] = useState<SnackResponse | null>(null);
   const data = demo ? preview ?? sample : live;
+  const sound = useSnackSound(), [settings, setSettings] = useState(false);
+  const left = <SoundButton sound={sound} open={settings} setOpen={setSettings} />;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const latest = useRef({ props, data });
@@ -55,7 +59,8 @@ export default function SnackController(props: Props) {
       const open = summary.status === "open";
       const change = open ? Date.parse(summary.closesAt) : kstTimestamp(nextDate(summary.roundDate), "00:00");
       delay = Math.max(1000, Math.min(open ? 60_000 : 300_000, change - Date.now() - offset.current + 100));
-      return true;
+      // An order that arrives as the round ends has nothing left to confirm.
+      return open;
     } catch (e) {
       if (ticket !== generation.current) return false;
       if (accountChanged(e) || (e instanceof ApiFailure && e.status === 401)) latest.current.props.onAccountChanged();
@@ -84,14 +89,14 @@ export default function SnackController(props: Props) {
   }, [demo, load]);
 
   if (!data) return <section className="page" data-tone="lavender">
-    <Toolbar title="예기요" onBack={onBack} gold={user.gold} />
+    <Toolbar title="예기요" onBack={onBack} left={left} gold={user.gold} />
     <div className="page-body">{error ? <div className="card tab-card" role="alert">
       <p>{error}</p><button className="small-button" onClick={() => void load()}>다시 확인</button>
     </div> : <p className="page-note" role="status">오늘의 메뉴를 가져오는 중…</p>}</div>
   </section>;
 
   const play = demo && user.role === "player";
-  return <Snack user={user} data={data} onBack={onBack} busy={busy} error={error}
+  return <Snack user={user} data={data} sound={sound} left={left} onBack={onBack} busy={busy} error={error}
     onRetry={() => void load()} onOrder={async (cards, request) => {
       if (!demo) return load({ roundDate: data.summary.roundDate, cards, request });
       onPreview(previewOrder(data, cards, request));

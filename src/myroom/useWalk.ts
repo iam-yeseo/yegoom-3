@@ -9,6 +9,8 @@ import { toward } from './words';
 const speed = 380; // projected horizontal pixels per second at the artwork's native size
 const floorLength = (v: Point) => Math.hypot(v.x, v.y / slope);
 const zero = { x: 0, y: 0 };
+/** Standing still for longer than this, in milliseconds, ends a walk. */
+const PAUSE = 400;
 const keys: Record<string, Point> = {
   KeyA: { x: -1, y: 0 }, ArrowLeft: { x: -1, y: 0 }, KeyD: { x: 1, y: 0 }, ArrowRight: { x: 1, y: 0 },
   KeyW: { x: 0, y: -1 }, ArrowUp: { x: 0, y: -1 }, KeyS: { x: 0, y: 1 }, ArrowDown: { x: 0, y: 1 },
@@ -46,13 +48,15 @@ export function savedPose(room: Layout): SitFrame | null {
   return seat ? { seat, phase: 'seated', progress: 1 } : null;
 }
 
-export function useWalk(enabled: boolean, layout: Layout, arrive: (p: Point, seat?: Seat) => void, notify: (text: string, tone: Tone) => void, visit: (id: Visit) => void) {
+export function useWalk(enabled: boolean, layout: Layout, arrive: (p: Point, seat?: Seat) => void, notify: (text: string, tone: Tone) => void, visit: (id: Visit) => void,
+  /** Called with the first step of a walk, and not again on the way. */
+  begin?: () => void) {
   const [frame, setFrame] = useState<WalkFrame | null>(null);
   const [sit, setSit] = useState(() => savedPose(layout));
   const input = useRef({ pressed: new Set<string>(), stick: zero, path: [] as Point[], target: null as Target | null });
-  const motion = useRef({ frame: 0, time: 0, travel: 0, position: null as Point | null, pose: sit });
-  const current = useRef({ layout, arrive, notify, visit });
-  current.current = { layout, arrive, notify, visit };
+  const motion = useRef({ frame: 0, time: 0, travel: 0, position: null as Point | null, pose: sit, moved: -Infinity });
+  const current = useRef({ layout, arrive, notify, visit, begin });
+  current.current = { layout, arrive, notify, visit, begin };
 
   function pose(next: SitFrame | null) {
     motion.current.pose = next;
@@ -143,6 +147,9 @@ export function useWalk(enabled: boolean, layout: Layout, arrive: (p: Point, sea
     const delta = { x: next.x - start.x, y: next.y - start.y };
     const length = floorLength(delta);
     if (length > .001) {
+      // Pressing somewhere else, or tapping the stick, is still the same walk.
+      if (!m.travel && now - m.moved > PAUSE) current.current.begin?.();
+      m.moved = now;
       m.travel += length;
       m.position = next;
       setFrame({ position: next, direction: delta, travel: m.travel, path: control.path, target: control.target });
@@ -263,7 +270,8 @@ export function useWalk(enabled: boolean, layout: Layout, arrive: (p: Point, sea
       window.removeEventListener('blur', pause);
       window.removeEventListener('pagehide', pause);
       document.removeEventListener('visibilitychange', hide);
-      stop();
+      // Halfway down onto a seat there is nobody left to finish it.
+      pause();
     };
   }, [enabled]);
 

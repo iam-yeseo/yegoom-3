@@ -7,7 +7,7 @@ import type { Hung } from './account';
 import { spriteSrc } from './art';
 import { hungName, usePicture, type FindPicture, type Picture } from './picture';
 import { ACCEPT, develop, draw, enlarge, filled, LARGEST, open, RATIO, slide, type Crop, type Point } from './photo';
-import type { useFrame } from './PictureFrame';
+import type { SayHung, useFrame } from './PictureFrame';
 import { Ask, Window } from './Window';
 import { object, PUT_AWAY, toward } from './words';
 
@@ -53,7 +53,7 @@ export function PhotoFrame({ tabs, frame, stored, work, lost, close, hung }: {
   /** A drawing was chosen just now in place of `seen`, and no answer came. */
   lost?: { wanted: string | null; seen: string | null };
   close: () => void;
-  hung: (text: string) => void;
+  hung: SayHung;
 }) {
   // Whether a photo hangs there does not depend on whether it could be brought here to be looked at.
   const { picture, savedId } = frame, up = isPhoto(savedId ?? ''), now = up ? '사진' : '그림';
@@ -123,7 +123,7 @@ export function PhotoFrame({ tabs, frame, stored, work, lost, close, hung }: {
       setPart(1); setStep('hanging');
       const { id } = sent.current!, result = await work.hang(id, { id, answer: '내 사진', image, photo: { at: Date.now() } }, seen.current);
       if (!live.current) return;
-      if (result.kind === 'kept') hung(work.putAway() ? PUT_AWAY : '사진을 걸었어요.');
+      if (result.kind === 'kept') hung(work.putAway() ? PUT_AWAY : '사진을 걸었어요.', 'account');
       else if (result.kind === 'other') clash(result.saved);
       else if (result.kind === 'unknown') unsure(id);
       else if (result.kind === 'full') full();
@@ -141,7 +141,7 @@ export function PhotoFrame({ tabs, frame, stored, work, lost, close, hung }: {
     setStep('taking');
     const result = await work.hang(null, null, was);
     if (!live.current) return;
-    if (result.kind === 'kept') hung(`${was === null || isPhoto(was) ? '사진을' : '그림을'} 내리고 기본 그림을 걸었어요.`);
+    if (result.kind === 'kept') hung(`${was === null || isPhoto(was) ? '사진을' : '그림을'} 내리고 기본 그림을 걸었어요.`, 'account');
     else if (result.kind === 'other') changed(result.saved);
     else if (result.kind === 'unknown') unsure(null);
     else { setSaid(result.kind === 'refused' ? result.message : ''); setStep('stuck'); }

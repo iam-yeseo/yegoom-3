@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PHOTO_REPORTS, type PhotoReport, type VisitedRoom } from '../../shared/myroom';
 import { api, ApiFailure, accountChanged as isAccountChanged } from '../api';
 import { dollImage, dollName, gradeOf, isDoll } from '../../shared/dolls';
+import { RoomName } from './accents';
 import { inRoom, load, spriteSrc } from './art';
 import { placeNames, type Doll } from './dolls';
 import { CasePicture, DollTitle } from './DomeCase';
@@ -13,6 +14,7 @@ import { Card, Page } from './Page';
 import { DollPicture } from '../claw/Grade';
 import { photoOf, release, type Picture } from './picture';
 import { camera, homeCamera, Scene } from './Scene';
+import { RoomSoundButton, useRoomSound } from './sound';
 import { savedPose, type Tone, type Visit } from './useWalk';
 import { useBackKey } from './useBackKey';
 import { Window } from './Window';
@@ -39,6 +41,7 @@ export default function VisitRoom({ userId, roomId, onList, onHome, onMine, onAc
   const [card] = useState(() => cardOf(userId, roomId));
   const [seen, setSeen] = useState<Seen | null>(null), [phase, setPhase] = useState<'loading' | 'ready' | 'gone' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0), [slow, setSlow] = useState(false);
+  const sound = useRoomSound(), [sounds, setSounds] = useState(false);
   const [view, setView] = useState(homeCamera), [open, setOpen] = useState<'dolls' | 'dome' | 'doll' | 'picture' | 'report' | null>(null);
   /** The one from the cabinet that is looked at closely. */
   const [near, setNear] = useState<number | null>(null);
@@ -79,11 +82,13 @@ export default function VisitRoom({ userId, roomId, onList, onHome, onMine, onAc
       setSeen({ room, layout, picture });
       if (quiet) setOpen(null);
       setPhase('ready');
+      // Chosen from the list, and here. Whoever followed a link has not been anywhere else before.
+      if (!quiet && card) sound?.play('visit');
     } catch (error) {
       if (!current()) return;
       if (signedOut(error)) onAccountChanged();
-      else if (error instanceof ApiFailure && error.status === 404) { setSeen(null); setOpen(null); setPhase('gone'); }
-      else if (!quiet) { setSeen(null); setPhase('error'); }
+      else if (error instanceof ApiFailure && error.status === 404) { setSeen(null); setOpen(null); setSounds(false); setPhase('gone'); }
+      else if (!quiet) { setSeen(null); setSounds(false); setPhase('error'); }
     }
   }
   useEffect(() => {
@@ -106,7 +111,7 @@ export default function VisitRoom({ userId, roomId, onList, onHome, onMine, onAc
   // A glass case with nothing in it can be pressed as well, and says so.
   const see: Visit[] = [...shelved ? ['shelf' as const] : [], ...layout && !layout.dome.stored ? ['dome' as const] : [], ...picture ? ['drawing' as const] : []];
   useEffect(() => { if (ready) for (const doll of [...dolls ?? [], dome]) if (doll) void load(dollImage(doll)).catch(nothing); }, [ready, dolls, dome]);
-  useBackKey(open ? 1 : 0, () => setOpen(open === 'report' ? 'picture' : open === 'doll' ? 'dolls' : null));
+  useBackKey((open ? 1 : 0) + (sounds ? 1 : 0), () => sounds ? setSounds(false) : setOpen(open === 'report' ? 'picture' : open === 'doll' ? 'dolls' : null));
 
   if (phase === 'gone') return <Page title="방 구경" onBack={onList}><Card alert title="지금은 들어갈 수 없는 방이에요"
     actions={[{ name: '다른 방 구경하기', go: onList }, { name: '내 방으로 돌아가기', go: onHome }]}>링크가 오래됐거나 없는 방이에요. 주소를 다시 확인하거나 다른 방을 구경해 보세요.</Card></Page>;
@@ -120,9 +125,13 @@ export default function VisitRoom({ userId, roomId, onList, onHome, onMine, onAc
       onGreet={() => say(`${seen.room.name} 님이 손을 흔들어요!`, 'done')}
       stopWalk={nothing} onSelect={nothing} onDraft={nothing} onCovered={nothing} onCommit={nothing} onSteps={nothing}/>}
     <header className="mr-top">
-      <button type="button" className="mr-icon" aria-label="방 목록으로" onClick={onList}><Icon name="back"/></button>
+      <div className="mr-left">
+        <button type="button" className="mr-icon" aria-label="방 목록으로" onClick={onList}><Icon name="back"/></button>
+        <RoomSoundButton open={sounds} setOpen={setSounds}/>
+      </div>
       <h1>{title}</h1>
     </header>
+    {ready && card && <RoomName>{title}</RoomName>}
     {ready && <div className="mr-bottom">
       <div className="mr-tools">
         <div className="mr-zoom" role="group" aria-label="방 크기">

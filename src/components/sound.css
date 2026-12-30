@@ -1,0 +1,12 @@
+/* 소리와 음악: the note in the top bar and the two switches behind it, the same in every game. */
+.sound-button { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: none; color: var(--text); }
+.sound-button:disabled { opacity: .35; }
+.sound-state { flex: none; color: #6b6272; font-size: 13px; line-height: 20px; }
+.sound-switches { display: grid; }
+.sound-switches button { display: flex; align-items: center; justify-content: space-between; min-height: 60px; padding: 0; background: none; color: inherit; font-size: 14px; font-weight: 800; text-align: left; }
+.sound-switches button + button { border-top: 1px solid #f3eee8; }
+.sound-switches span { flex: none; width: 48px; padding: 3px; border-radius: 999px; background: #c8bfcb; transition: background-color var(--dur-s) var(--ease-out); }
+.sound-switches span::after { content: ""; display: block; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px #392e561a; transition: transform var(--dur-s) var(--ease-out); }
+.sound-switches [aria-checked="true"] span { background: #7556c4; }
+.sound-switches [aria-checked="true"] span::after { transform: translateX(20px); }
+@media (prefers-reduced-motion: reduce) { .sound-switches span, .sound-switches span::after { transition: none; } }

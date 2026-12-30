@@ -29,6 +29,7 @@ const games = [
   ['자유투', '/preview/play/freethrow'], ['승부차기', '/preview/play/penalty'], ['컬링', '/preview/play/curling'],
   ['산타 배달', '/preview/play/santa'], ['초속 0cm', '/preview/play/subway'], ['인형뽑기', '/preview/play/claw'],
   ['금고 털기', '/preview/play/vault'], ['야추다이스', '/preview/play/yacht'], ['야추 싱글', '/preview/play/yacht-single'], ['방탈출', '/preview/play/escape'],
+  ['예기요', '/preview/play/snack'], ['마이룸', '/preview/myroom'],
 ] as const;
 
 test('every game with music plays it as its page opens, one track at a time, and stops as it is left', async ({ page }) => {

@@ -1,5 +1,7 @@
-import type { ReactNode, Ref } from 'react';
+import { useState, type ReactNode, type Ref } from 'react';
 import { Icon } from './Icons';
+import { RoomSoundButton } from './sound';
+import { useBackKey } from './useBackKey';
 import './myroom.css';
 import './window.css';
 
@@ -10,11 +12,16 @@ export function Page({ title, back = '뒤로', onBack, busy = false, scroll, sai
   said?: string;
   children: ReactNode;
 }) {
+  const [sounds, setSounds] = useState(false);
+  useBackKey(sounds ? 1 : 0, () => setSounds(false));
   return <main className="myroom mr-page" aria-label={title} aria-busy={busy || undefined}>
     <span className="mr-hill" aria-hidden="true"/>
     <div className="mr-page-scroll" ref={scroll}><div className="mr-column">{children}</div></div>
     <header className="mr-top">
-      {onBack && <button type="button" className="mr-icon" aria-label={back} onClick={onBack}><Icon name="back"/></button>}
+      <div className="mr-left">
+        {onBack && <button type="button" className="mr-icon" aria-label={back} onClick={onBack}><Icon name="back"/></button>}
+        <RoomSoundButton open={sounds} setOpen={setSounds}/>
+      </div>
       <h1>{title}</h1>
     </header>
     <div className="mr-notice" role="status">{said && <span data-tone="done">{said}</span>}</div>

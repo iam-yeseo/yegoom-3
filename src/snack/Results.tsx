@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { resolveSnack, SNACK_REQUESTS, snackFood, type SnackResult } from "../../shared/snack";
 import { InfoRow } from "../components/Page";
 import { SettingRow, SettingSheet } from "../components/SettingSheet";
 import { useDisplayNameByIdLookup } from "../components/UI";
+import { fadeIn, reduced } from "../motion";
 import { kstDateOf } from "../../shared/market-calendar";
 
 export function monthDay(iso: string) {
@@ -25,22 +26,43 @@ export function History({ rounds, onPick, close }: {
   </SettingSheet>;
 }
 
-export function Results({ round, userId, shown, past }: {
+export function Results({ round, userId, shown, past, fresh, turning }: {
   round: SnackResult; userId: string; shown: number; past: boolean;
+  /** The points of the row that was opened last. While its cards turn, the words and totals stay as they were. */
+  fresh: number; turning: boolean;
 }) {
   const { orders, menus } = round;
+  const body = useRef<HTMLTableSectionElement>(null);
+  // With less motion the whole row is there at once.
+  useLayoutEffect(() => {
+    if (fresh && reduced()) for (const card of body.current!.querySelectorAll(".opened .snack-number")) fadeIn(card, { fill: "none" });
+  }, [fresh]);
+  // On a low screen the row stands clear of the button before its cards turn, and once they lie still
+  // the next one is there as well. The last one leaves room for the headline. Where all of it shows, nothing moves.
+  useLayoutEffect(() => {
+    if (!fresh) return;
+    const row = (points: number) => body.current!.children[body.current!.children.length - points];
+    const opened = row(fresh), next = row(fresh + 1), behavior = reduced() ? "instant" : "smooth";
+    if (turning || reduced()) opened.scrollIntoView({ block: "nearest", behavior: "instant" });
+    if (turning) return;
+    if (!next) { opened.scrollIntoView({ block: "end", behavior }); return; }
+    // The outcome that has just come stays: the next one waits where there is no room for both.
+    const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(document.documentElement);
+    const room = window.innerHeight - parseFloat(scrollPaddingTop) - parseFloat(scrollPaddingBottom);
+    if (opened.getBoundingClientRect().bottom - next.getBoundingClientRect().top <= room) next.scrollIntoView({ block: "nearest", behavior });
+  }, [fresh, turning]);
   const displayName = useDisplayNameByIdLookup();
   const me = orders.findIndex(order => order.userId === userId);
   const name = (i: number) => i === me ? "나" : orders[i].displayName;
   const { rows, scores } = resolveSnack(menus, orders);
-  const done = shown === rows.length;
+  const told = turning ? shown - 1 : shown, done = told === rows.length;
   const mine = rows.flatMap((row, i) => me >= 0 && row.winner === me ? [menus[i]] : []);
   const leader = Math.max(...scores);
   const shared = scores.filter(score => score === leader).length > 1;
   const place = scores.filter(score => score > scores[me]).length + 1;
-  const current = rows.length - shown;
+  const current = rows.length - told;
   const latest = rows[current];
-  const score = (i: number) => rows.reduce((sum, row) => sum + (row.points <= shown && row.winner === i ? row.points : 0), 0);
+  const score = (i: number) => rows.reduce((sum, row) => sum + (row.points <= told && row.winner === i ? row.points : 0), 0);
   const title = !leader ? "오늘은 모두 0점이에요"
     : me < 0 ? "배달이 끝났어요"
     : `내가 ${scores[me]}점으로 ${scores.filter(s => s === scores[me]).length > 1 ? "공동 " : ""}${place}위!`;
@@ -55,22 +77,22 @@ export function Results({ round, userId, shown, past }: {
         <table className="snack-table" aria-label="배달 내역" style={{ minWidth: 88 + orders.length * 44 }}>
           <thead><tr><th scope="col">배달 내역</th>
             {orders.map((order, p) => <th key={order.userId} scope="col" className={me === p ? "is-me" : ""}>
-              <span title={order.displayName}>{name(p)}</span><small>{score(p)}점</small>
+              <span title={order.displayName}>{name(p)}</span><small className={!turning && latest?.points === fresh && latest.winner === p ? "won" : undefined}>{score(p)}점</small>
             </th>)}
           </tr></thead>
-          <tbody>{rows.map((row, i) => {
-            const open = row.points <= shown;
-            return <tr key={menus[i]}>
+          <tbody ref={body}>{rows.map((row, i) => {
+            const open = row.points <= shown, known = row.points <= told;
+            return <tr key={menus[i]} className={row.points === fresh ? "opened" : undefined}>
               <th scope="row">{menus[i]}
-                {!open ? <small>{row.points}점</small>
-                  : row.winner < 0 ? <small>배달 취소</small>
-                  : <small className="delivered">{name(row.winner)} +{row.points}점</small>}
+                {!known ? <small>{row.points}점</small>
+                  : row.winner < 0 ? <small key="told" className="told">배달 취소</small>
+                  : <small key="told" className="told delivered">{name(row.winner)} +{row.points}점</small>}
               </th>
               {row.bids.map((card, p) => {
                 const hidden = !open && p !== me;
                 const style = hidden ? "sealed" : open && row.out[p] ? "out" : open && row.winner === p ? "mint" : p === me ? "peach" : "lavender";
                 return <td key={orders[p].userId}>
-                  <span className={`snack-number ${style}${open ? " opened" : ""}`}>
+                  <span className={`snack-number ${style}`}>
                     {hidden ? <><span aria-hidden="true">✦</span><span className="sr-only">비공개</span></> : card}
                     {open && <span className="sr-only">{row.out[p] ? " 중복 탈락" : row.winner === p ? " 배달 성공" : ""}</span>}
                   </span>
@@ -81,12 +103,12 @@ export function Results({ round, userId, shown, past }: {
         </table>
       </div>
     </section>
-    {!past && <p className="snack-callout yellow" role="status">
+    {!past && <p className="snack-callout yellow" role="status"><span key={told}>
       {!latest ? "1점 메뉴부터 배달 봉투를 열어 보세요." : <>
         {menus[current]} · {latest.winner < 0 ? "모두 겹쳐서 배달 취소" : `${name(latest.winner)} +${latest.points}점`}
         {latest.ticker && ` · ${latestShop} ${rate(latest.effectBp)}`}
       </>}
-    </p>}
+    </span></p>}
     {done && <section className="card tab-card snack-recap">
       <h2 className="snack-delivery-title">{me >= 0 ? `내 야식 · ${scores[me]}점` : "오늘의 배달"}</h2>
       <p>{me >= 0 ? mine.join(" · ") || "오늘은 아쉽게도 빈손이에요."
@@ -131,7 +153,7 @@ export function Market({ round }: { round: SnackResult }) {
         <b className={stock.effectBp > 0 ? "up" : stock.effectBp < 0 ? "down" : ""}>{rate(stock.effectBp)}</b>
       </button>)}
     </section>
-    <section className="card tab-card snack-calc" aria-live="polite">
+    <section className="card tab-card" aria-live="polite"><div className="snack-calc" key={stock.ticker}>
       <strong>{food.shop} · {food.name}</strong>
       <p className="snack-equation">{row.bids.join(" · ")}　평균 {average(row.bids)}　{row.winner < 0 ? "배달 취소" : `− 3 → ${rate(stock.effectBp)}`}</p>
       {stock.headline && <p>{stock.headline}</p>}
@@ -140,6 +162,6 @@ export function Market({ round }: { round: SnackResult }) {
       {stock.basePrice !== null && stock.openPrice !== null && <p className="snack-equation">
         직전 종가 {stock.basePrice.toLocaleString("ko-KR")}G → {stock.applied ? "시가" : "야식만 반영"} {stock.openPrice.toLocaleString("ko-KR")}G
       </p>}
-    </section>
+    </div></section>
   </>;
 }

@@ -7,6 +7,7 @@ import type { RoomState } from '../../shared/types';
 import { api, ApiFailure, refusedByServer } from '../api';
 import { useCatchmind } from '../catchmind';
 import { Coin } from '../components/UI';
+import { Tick, type Accent, type Happening } from './accents';
 import { ask, canHang, check as inquire, doubtOf, doubtsOf, hang, isLatest, isNew, isOnDevice, isPutAway, knownDolls, knownFrame, letHang, receive, send, take, unsent, type Hung } from './account';
 import { art, everyTurn, floorOf, inRoom, isLoaded, load, loadQuietly, looksTheSame, shadow, spriteSrc, wallsOf, type Looks } from './art';
 import { Cabinet, Thumbnail } from './Cabinet';
@@ -27,6 +28,7 @@ import { finder, usePicture, type FindPicture, type Gallery, type Picture } from
 import { PictureFrame, useFrame } from './PictureFrame';
 import { camera, homeCamera, Scene, type Draft } from './Scene';
 import { planSeat } from './seating';
+import { RoomSoundButton, useRoomSound } from './sound';
 import { StockBoard, type BoardMarket } from './StockBoard';
 import { read, write } from './storage';
 import { useBackKey } from './useBackKey';
@@ -93,10 +95,14 @@ export default function GameRoom(props: RoomProps) {
     setBring(props.bring);
     window.location.replace(window.location.hash.replace(/\/dolls\/\d+$/, ''));
   }, [props.bring]);
+  const [sounds, setSounds] = useState(false);
   if (owner !== null && (entry === undefined || rival)) return <main className="myroom" aria-label="내 방" aria-busy={!rival}>
     <span className="mr-hill" aria-hidden="true"/>
     <header className="mr-top">
-      {props.onBack && <button type="button" className="mr-icon" aria-label="홈으로" onClick={props.onBack}><Icon name="back"/></button>}
+      <div className="mr-left">
+        {props.onBack && <button type="button" className="mr-icon" aria-label="홈으로" onClick={props.onBack}><Icon name="back"/></button>}
+        <RoomSoundButton open={sounds} setOpen={setSounds}/>
+      </div>
       <h1>내 방</h1>
     </header>
     {rival ? <Entrance owner={owner} roomKey={roomKey} lab={lab} saved={rival} find={find} onOther={setRival} onBack={props.onBack}
@@ -104,7 +110,7 @@ export default function GameRoom(props: RoomProps) {
       : <div className="mr-notice" role="status"><span data-tone="going">방을 불러오는 중이에요.</span></div>}
   </main>;
   return <MyRoom key={roomKey} {...props} gallery={myGallery} find={find} roomKey={roomKey} lab={lab} paid={lab ? null : entry ?? null} takenDown={entry?.takenDown ?? null} roomId={entry ? entry.roomId ?? null : undefined}
-    greeting={greeting} onRival={setRival} bring={bring} onBrought={() => setBring(undefined)}/>;
+    greeting={greeting} onRival={saved => { setSounds(false); setRival(saved); }} sounds={sounds} setSounds={setSounds} bring={bring} onBrought={() => setBring(undefined)}/>;
 }
 
 /** Before the room opens: this device and the account each have a room that was decorated. */
@@ -157,7 +163,7 @@ const unkept = { saving: '', kept: '', here: '바꾼 내용을 아직 저장하�
 const menu: { tab: Tab | null; name: string; icon: IconName }[] = [
   { tab: null, name: '가구함', icon: 'drawers' }, { tab: 'paper', name: '방', icon: 'home' }, { tab: 'who', name: '캐릭터', icon: 'person' }];
 
-function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrought, collection, gallery, find, market, roomKey, lab, paid, takenDown, roomId, greeting, onRival }: RoomProps & {
+function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrought, collection, gallery, find, market, roomKey, lab, paid, takenDown, roomId, greeting, onRival, sounds, setSounds }: RoomProps & {
   gallery?: Gallery; find?: FindPicture; roomKey: string; lab: boolean; paid: RoomState | null;
   /** The photo that an operator has taken out of the frame, if nothing hangs there since. */
   takenDown: string | null;
@@ -167,6 +173,9 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
   greeting: string;
   /** The account turned out to have another room, and the player has to choose. */
   onRival: (saved: SavedRoom) => void;
+  /** Whether 소리와 음악 is open. */
+  sounds: boolean;
+  setSounds: (open: boolean) => void;
   /** The doll that somebody came with has been asked about. */
   onBrought: () => void;
 }) {
@@ -188,9 +197,12 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
   const [panel, setPanel] = useState<Tab | null>(null);
   const [visit, setVisit] = useState<{ id: Visit; open: boolean } | null>(null);
   const [view, setView] = useState(homeCamera);
-  const [notice, setNotice] = useState<{ text: string; tone: Tone } | null>(null);
+  /** `kept`: what it is about has been saved, and that is ticked. */
+  const [notice, setNotice] = useState<{ text: string; tone: Tone; kept?: boolean } | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const edit = before !== null;
+  const sound = useRoomSound(), [accent, setAccent] = useState<Accent | null>(null), accents = useRef(0);
+  function show(what: Happening) { setAccent({ ...what, n: ++accents.current } as Accent); }
 
   const frame = useFrame(roomKey, gallery, find, owner === null);
   // What hangs there may still be on its way. The picture the frame began with would say that nothing does.
@@ -214,13 +226,15 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
     return kept || owner !== null;
   }
 
-  const say = useCallback((text: string, tone: Tone, ms = tone === 'blocked' ? 2600 : 2100) => {
+  const say = useCallback((text: string, tone: Tone, ms = tone === 'blocked' ? 2600 : 2100, kept = false) => {
     window.clearTimeout(timer.current);
-    setNotice({ text, tone });
+    setNotice({ text, tone, kept });
     timer.current = window.setTimeout(() => setNotice(null), ms);
   }, []);
   const hush = useCallback(() => { window.clearTimeout(timer.current); setNotice(null); }, []);
   useEffect(() => () => window.clearTimeout(timer.current), []);
+  /** Only for what the player asked to have kept, and only once it is. */
+  function sayKept(text: string, tone: Tone = 'done', ms?: number) { say(text, tone, ms, true); sound?.play('saved'); }
 
   function put(next: Layout) { room.current = next; setLayout(next); }
 
@@ -270,12 +284,16 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
   }
   // What became of the last change to the dolls or the drawing.
   const [kept, setKept] = useState<Kept | null>(null);
+  /** What was said about a drawing that has just been hung. The account has not heard of it yet. */
+  const drawingHung = useRef<string | null>(null);
   async function sync() {
     const waiting = owner === null || now.current.edit ? null : unsent(roomKey);
     // Whatever could not be sent is tried again with the next change, or when the app is next looked at.
     if (owner === null || !waiting || waiting === tried.current) return;
     tried.current = waiting;
     setKept({ state: 'saving' });
+    const drawing = drawingHung.current;
+    drawingHung.current = null;
     const moving = isNew(roomKey), sent = await send({ owner, key: roomKey, lab });
     if (!alive.current) return;
     if (cleared()) say(...standing());
@@ -284,6 +302,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
     setKept(sent.kind === 'kept' ? { state: more ? 'saving' : 'kept' } : sent.kind === 'refused' ? { state: 'refused', message: sent.message }
       : sent.kind === 'other' ? null : { state: isOnDevice(roomKey) ? 'here' : 'nowhere' });
     if (sent.kind === 'kept' && moving) say('이 기기에서 꾸민 방을 계정에 저장했어요.', 'done', 3600);
+    else if (sent.kind === 'kept' && !more && drawing) sayKept(drawing);
     else if (sent.kind === 'other' && meet(sent.saved)) {
       // What the account had was sent from here before. It has not heard yet what was chosen, or taken back, after that.
       const again = unsent(roomKey) !== null;
@@ -296,8 +315,8 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
   function putDolls(next: Display, text: string) {
     const before = example ? sample : display;
     closeWindow(); setAsking(null);
-    showDolls(next);
-    if (owner === null || same(before, next)) { say(text, 'done', 3600); return; }
+    const here = showDolls(next), changed = !same(before, next);
+    if (owner === null || !changed) { if (here && changed) sayKept(text, 'done', 3600); else say(text, 'done', 3600); return; }
     setKept(null);
     setPutting({ before, next, text });
     say(KEEPING, 'going', 60_000);
@@ -308,7 +327,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
     if (settled) {
       setPutting(null);
       setAsking(value => value === 'unshown' ? null : value);
-      if (settled === 'kept') say(putting.text, 'done', 3600);
+      if (settled === 'kept') sayKept(putting.text, 'done', 3600);
     } else if (isTrouble(kept) && !asking) { hush(); setAsking('unshown'); }
   }, [putting, kept, display, edit, asking]);
   function putAgain() { setAsking(null); say(KEEPING, 'going', 60_000); retry(); }
@@ -605,11 +624,13 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
   const askAboutCase = async (): Promise<Bought> => await check() ? outcome() : 'unsure';
 
   // ---------- 걷기와 쓰기 ----------
-  const walk = useWalk(ready && !edit && !visit?.open, layout, (p, seat) => {
+  const walk = useWalk(ready && !edit && !visit?.open && !sounds, layout, (p, seat) => {
     const girl = { x: p.x, y: p.y, turn: room.current.girl.turn, seat: seat && { id: seat.id, slot: seat.slot } };
     put({ ...room.current, girl });
     saveSteps(roomKey, girl);
-  }, say, id => { hush(); setVisit({ id, open: false }); });
+    // Only somebody who has just sat down arrives on a seat.
+    if (seat) { show({ kind: 'sat', id: seat.id }); sound?.play('sit'); }
+  }, say, id => { hush(); setVisit({ id, open: false }); }, () => sound?.play('step'));
   const moving = !!walk.frame || (!!walk.sit && walk.sit.phase !== 'seated');
   useEffect(() => {
     if (!visit || visit.open) return;
@@ -618,6 +639,8 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
       // Closing the window brings the focus back to what it was opened from.
       document.querySelector<HTMLElement>(`[data-piece="${visit.id}"]`)?.focus({ preventScroll: true });
       setVisit({ id: visit.id, open: true });
+      show({ kind: 'open', id: visit.id });
+      sound?.play('inspect');
     }, ARRIVAL);
     return () => window.clearTimeout(open);
   }, [visit, moving]);
@@ -691,17 +714,31 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
     if (id) setPanel(null);
     setSelected(id);
   }
-  function commit(next: Layout) {
+  /** Whether the room is another one now. */
+  function commit(next: Layout): boolean {
     // Whatever was still on its way when decorating ended comes too late.
-    if (!edit || saving) return;
+    if (!edit || saving) return false;
     // Read now: the updater below may only run once the room has already changed.
     const last = room.current;
-    if (same(next, last)) return;
+    if (same(next, last)) return false;
     setPast(list => [...list.slice(-49), last]);
     setFuture([]);
     setTip(null);
     if (selected && next[selected].stored) select(null);
     put(next);
+    return true;
+  }
+  const knocked = useRef(-Infinity);
+  /** Furniture that now stands somewhere else settles there. Where there is no room for it, only that place is marked. */
+  function set(id: Id, next: Layout) {
+    const last = room.current;
+    if (!commit(next) || id === 'girl' || (!last[id].stored && distance(position(last, id), position(next, id)) < .01)) return;
+    if (misplaced(next).includes(id)) { show({ kind: 'tight', id }); return; }
+    show({ kind: 'land', id });
+    // An arrow key that is held down moves it many times a second.
+    const now = performance.now();
+    if (now - knocked.current > 120) sound?.play('place');
+    knocked.current = now;
   }
   function step(from: Layout[], to: Layout[], setFrom: typeof setPast, setTo: typeof setPast, text: string) {
     const next = from.at(-1);
@@ -710,6 +747,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
     setFrom(from.slice(0, -1));
     setTip(null);
     if (selected && next[selected].stored) select(null);
+    setAccent(null);
     put(next);
     say(text, 'info');
   }
@@ -736,7 +774,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
       const now = room.current;
       const original = preview?.get(now) ?? now;
       const next = { ...resize(original, size ?? now.size), look: wish.look };
-      commit(next);
+      if (commit(next)) { show({ kind: now.size === next.size ? 'style' : 'size', from: now }); sound?.play('style'); }
       preview?.set(room.current, original);
       if (done) say(done, 'done');
       if (now.size !== next.size) {
@@ -764,6 +802,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
     hush();
     setVisit(null);
     setPutting(null);
+    drawingHung.current = null;
     walk.enterEdit();
     setPast([]); setFuture([]); select(null); setView(homeCamera);
     setBefore(room.current);
@@ -801,7 +840,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
     if (sent.kind === 'kept') {
       finish(read(roomKey)!); followSmall(); setKept(null);
       // Whatever was on its way to the frame has arrived by now or never will.
-      if (cleared()) { const [text, ...how] = standing(); say(`저장했어요. ${text}`, ...how); }
+      if (cleared()) { const [text, ...how] = standing(); say(`저장했어요. ${text}`, ...how, true); }
     }
     else if (sent.kind === 'other') { setAgain(!!over); setRival(sent.saved); setAsking('rival'); }
     else if (over) setTrouble(sent.kind === 'refused' ? sent.message : sent.kind === 'unknown' ? NOT_KNOWN : NOT_KEPT);
@@ -816,9 +855,9 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
     const then = next.current ?? (before?.dome.stored && !display.dome ? 'dome' : null), doll = brought;
     const blocked = seats.find(id => !layout[id].stored && !planSeat(layout, layout.girl, id, position(layout, id)));
     leave();
-    if (then && !layout[then].stored) { setBrought(doll); setVisit({ id: then, open: true }); }
-    else if (blocked && changed) say(`저장했어요. ${places[blocked]}에 앉으려면 앞쪽을 비워 주세요.`, 'info', 3600);
-    else say(owner === null ? '꾸민 방을 저장했어요.' : roomId === null ? '꾸민 방을 계정에 저장했어요.' : '저장했어요. 방문한 사람도 이 방을 봐요.', 'done');
+    if (then && !layout[then].stored) { setBrought(doll); setVisit({ id: then, open: true }); sound?.play('saved'); }
+    else if (blocked && changed) sayKept(`저장했어요. ${places[blocked]}에 앉으려면 앞쪽을 비워 주세요.`, 'info', 3600);
+    else sayKept(owner === null ? '꾸민 방을 저장했어요.' : roomId === null ? '꾸민 방을 계정에 저장했어요.' : '저장했어요. 방문한 사람도 이 방을 봐요.');
   }
   async function giveUp(saved: SavedRoom) {
     if (owner === null || saving) return;
@@ -850,7 +889,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
     }
     // Nothing would move, so there is nothing to keep and nothing to take back either.
     if (looksTheSame(layout, next, selected)) { say(`${topic(name)} 돌려도 모습이 같아요.`, 'info'); return; }
-    commit(next);
+    if (commit(next)) { show({ kind: 'turn', id: selected }); sound?.play('turn'); }
     if (kind === 'wall') {
       say(ids.some(id => id !== selected && next[id] !== layout[id]) ? '벽이 가득 차서 겹치는 장식과 자리를 바꿨어요.'
         : `${object(name)} 맞은편 벽에 걸었어요.`, 'done');
@@ -860,7 +899,8 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
   function store() {
     if (!selected || selected === 'girl') return;
     const { name } = piece(selected), doll = selected === 'dome' ? display.dome : null, props = ids.filter(id => layout[id].parent === selected).length;
-    commit(storePiece(layout, selected));
+    const from = room.current;
+    if (commit(storePiece(layout, selected))) show({ kind: 'away', id: selected, from });
     select(null);
     if (props) setTip({ text: '되돌리면 한 번에 모두 돌아와요.' });
     say(doll ? `진열대와 ${object(dollName(doll))} 함께 넣었어요.` : props ? `${and(name)} 위에 둔 물건 ${props}개를 넣었어요.` : `${object(name)} 가구함에 넣었어요.`, 'done');
@@ -871,7 +911,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
     if (!selected || !before || unmoved) return;
     const next = putBack(layout, before, selected);
     if (!next) { setTip({ text: '처음 자리에 다른 물건이 있어요. 그 물건부터 옮겨 주세요.', bad: true }); return; }
-    commit(next);
+    set(selected, next);
     say(ids.some(id => id !== selected && piece(id).kind === 'wall' && next[id] !== layout[id]) ? '겹치는 장식과 함께 처음 자리로 돌려놨어요.'
       : '처음 자리로 돌려놨어요.', 'done');
   }
@@ -885,7 +925,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
     if (layout[id].stored) {
       const next = restore(layout, id);
       if (!next) { say('빈자리가 부족해요. 다른 물건을 조금 옮겨 주세요.', 'blocked'); return; }
-      commit(next);
+      set(id, next);
       say(`${object(piece(id).name)} 빈자리에 꺼냈어요.`, 'done');
     }
     select(id);
@@ -896,11 +936,11 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
     select(id);
     const pos = position(layout, id), far = layout[id].parent ? 98 : 18;
     const { pose, ok } = move(layout, id, { x: pos.x + dx * far, y: pos.y + dy * far });
-    if (ok || bad.includes(id)) commit({ ...layout, [id]: pose });
+    if (ok || bad.includes(id)) set(id, { ...layout, [id]: pose });
     else setTip({ text: TIGHT, bad: true });
   }
   useEffect(() => {
-    if (!edit || cabinet || asking || saving) return;
+    if (!edit || cabinet || asking || saving || sounds) return;
     const keydown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey) {
         if (e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
@@ -994,12 +1034,13 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
   }
 
   // ---------- 창과 뒤로 가기 ----------
-  const afterLayers = useBackKey((edit ? 1 : 0) + (panel ? 1 : 0) + (cabinet || asking || link || visit?.open ? 1 : 0), () => {
+  const afterLayers = useBackKey((edit ? 1 : 0) + (panel ? 1 : 0) + (cabinet || asking || link || visit?.open ? 1 : 0) + (sounds ? 1 : 0), () => {
     if (saving || hanging || paying) return;
     if (link) setLink(null);
     else if (asking === 'taken') noticed(); else if (asking === 'opened') told(); else if (asking) stepBack();
     else if (cabinet) setCabinet(false);
     else if (visit?.open) { if (question.current) question.current(); else closeWindow(); }
+    else if (sounds) setSounds(false);
     else if (panel) closePanel();
     else if (edit) cancel();
   });
@@ -1023,9 +1064,16 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
         walk.walkTo(point, id);
       }}
       onGreet={() => say('안녕! 손을 흔들었어요.', 'info')} bad={bad}
-      onSelect={select} onDraft={setDraft} onCovered={setCovered} onCommit={commit} onSteps={nudge}/>
+      onSelect={select} onDraft={setDraft} onCovered={setCovered} onCommit={(next, id) => set(id, next)} onSteps={nudge} accent={accent}/>
     <header className="mr-top">
-      {(edit || onBack) && <button type="button" className="mr-icon" aria-label={edit ? '꾸미기 그만하기' : '홈으로'} disabled={saving} onClick={edit ? cancel : onBack}><Icon name="back"/></button>}
+      <div className="mr-left">
+        {(edit || onBack) && <button type="button" className="mr-icon" aria-label={edit ? '꾸미기 그만하기' : '홈으로'} disabled={saving} onClick={edit ? cancel : onBack}><Icon name="back"/></button>}
+        <RoomSoundButton open={sounds} setOpen={open => {
+          // She was not going there after all.
+          if (open && !visit?.open) setVisit(null);
+          setSounds(open);
+        }}/>
+      </div>
       <h1>{edit ? '꾸미기' : '내 방'}</h1>
       {edit ? <div className="mr-history">
         <button type="button" className="mr-icon" aria-label="실행 취소" disabled={saving || (!past.length && !wanted)} onClick={undo}><Icon name="undo"/></button>
@@ -1091,7 +1139,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
     </div>}
     <div className="mr-notice" role="status" data-shown={!!shown || (phase === 'loading' && slow)}>
       {phase === 'loading' && slow ? <span data-tone="going">방을 불러오는 중이에요.</span>
-        : shown && <span data-tone={shown.tone} key={shown.text}>{shown.text}</span>}
+        : shown && <span data-tone={shown.tone} key={shown.text}>{'kept' in shown && shown.kept && <Tick/>}{shown.text}</span>}
     </div>
     {phase === 'error' && <section className="mr-failed" role="alert">
       <h2>방을 불러오지 못했어요</h2>
@@ -1115,7 +1163,12 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
       onBack={stepBack} onLater={() => { setAsking(null); setBrought(null); }} onPlace={placeCase} onCabinet={() => decorate('dome')} onShelf={brought && !edit ? toShelf : undefined}/>}
     {asking === 'unshown' && putting && <Ask title="진열을 저장하지 못했어요" kind="mr-told" back="되돌리기" go="다시 저장" onBack={() => takeBack(putting.before)} onGo={putAgain}>
       {kept?.state === 'refused' ? kept.message : '바꾼 모습은 아직 이 화면에만 보여요.'}<br/>되돌리면 옮기기 전 자리로 돌아가요.</Ask>}
-    {visit?.open && visit.id === 'drawing' && <PictureFrame frame={frame} stored={owner === null ? !!layout.drawing.stored : putAway} work={work} close={closeWindow} hung={text => { setVisit(null); say(text, 'done'); }}/>}
+    {visit?.open && visit.id === 'drawing' && <PictureFrame frame={frame} stored={owner === null ? !!layout.drawing.stored : putAway} work={work} close={closeWindow} hung={(text, where) => {
+      setVisit(null);
+      if (where === 'account' || (where && owner === null)) { sayKept(text); return; }
+      if (where) drawingHung.current = text;
+      say(text, 'done');
+    }}/>}
     {cabinet && <Cabinet layout={layout} inside={display.dome ?? null} sale={caseSale} choose={id => choose(id)} close={() => setCabinet(false)}/>}
     {asking === 'undo' && <Ask title="바꾼 배치를 되돌릴까요?" back="계속 꾸미기" go="되돌리기" onBack={() => setAsking(null)}
       onGo={() => { put(before!); leave(); }}>꾸미기를 시작한 때로 돌아가요.<br/>지금 바꾼 것은 남지 않아요.</Ask>}

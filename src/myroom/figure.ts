@@ -45,6 +45,20 @@ export function seated(person: Person, { id, turn, slot }: Place): Layer[] {
     sat(strip('head', heads, 'head-', headOf(person), sheet)), ...(parts ? [] : of('back', `${front}-${who}`)),
   ];
 }
+// The middle of the hand that is up in the first picture of a wave. Whoever has clothes of their own holds it out further.
+type Raised = Record<'stand' | 'round' | 0 | 1 | 2 | 3, readonly [number, number]>;
+const raised: Record<'ready' | 'parts', Raised> = {
+  ready: { stand: [-114, -127], round: [-153, -196], 0: [-100, -112], 1: [-108, -238], 2: [100, -243], 3: [106, -117] },
+  parts: { stand: [-150, -148], round: [-156, -161], 0: [-106, -72], 1: [-111, -198], 2: [105, -203], 3: [110, -75] },
+};
+/** Where that is, measured like the layers: from between the feet, or from the middle of the seat. */
+export function handOf({ parts }: Person, place?: Place): readonly [number, number] {
+  const hands = raised[parts ? 'parts' : 'ready'];
+  if (!place) return hands.stand;
+  if (isRound(place.id)) return hands.round;
+  const [x, y] = hands[place.turn as 0], { hip } = fronts[`${place.id}-${place.turn}.over${isSingle(place.id) ? 0 : place.slot}`]!;
+  return [x + hip[0], y + hip[1]];
+}
 /** The shade under whoever sits there. The two sofas share theirs. */
 export const seatShade = ({ id, turn, slot }: Place) =>
   `girl-${isRound(id) ? 'stool00' : `${id === 'pudding' ? 'sofa' : id}${turn}${isSingle(id) ? 0 : slot}`}.shadow`;

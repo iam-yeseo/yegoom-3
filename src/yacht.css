@@ -113,13 +113,6 @@
 .yacht-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 12px 12px 18px; color: #b5432f; font-size: 14px; font-weight: 700; line-height: 1.5; word-break: keep-all; }
 .yacht-sheet-error { color: #b5432f; font-size: 14px; font-weight: 700; }
 .yacht-leaders { max-height: 46dvh; overflow-y: auto; }
-.yacht-switches { display: grid; }
-.yacht-switches button { display: flex; align-items: center; justify-content: space-between; min-height: 60px; padding: 0; background: none; color: inherit; font-size: 14px; font-weight: 800; text-align: left; }
-.yacht-switches button + button { border-top: 1px solid #f3eee8; }
-.yacht-switches span { flex: none; width: 48px; padding: 3px; border-radius: 999px; background: #c8bfcb; transition: background-color var(--dur-s) var(--ease-out); }
-.yacht-switches span::after { content: ""; display: block; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px #392e561a; transition: transform var(--dur-s) var(--ease-out); }
-.yacht-switches [aria-checked="true"] span { background: #7556c4; }
-.yacht-switches [aria-checked="true"] span::after { transform: translateX(20px); }
 
 @media (max-width: 350px) {
   .yacht-players button { min-width: 80px; column-gap: 6px; padding-inline: 4px; }
@@ -133,6 +126,6 @@
   .yacht-hint { font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .yacht-face, .yacht-meter i, .yacht-switches span::after { transition: none; animation: none; }
+  .yacht-face, .yacht-meter i { transition: none; animation: none; }
 }
 @media (max-width: 350px) { .yacht-cell-label small { font-size: 11px; letter-spacing: -.03em; } }

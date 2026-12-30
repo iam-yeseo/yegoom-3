@@ -1,6 +1,6 @@
 # 게임 음원 출처
 
-[초속 0cm](subway-sound.md), 금고 털기, 예굼탐정단, [붕어빵 타이쿤](bungeo-audio.md), 야추다이스는 ElevenLabs로 음원을 만들었습니다. 그 외 게임의 효과음은 [Freesound](https://freesound.org)에서 받은 소리를 다듬어 씁니다.
+[초속 0cm](subway-sound.md), 금고 털기, 예굼탐정단, [붕어빵 타이쿤](bungeo-audio.md), 야추다이스, 마이룸, 예기요는 ElevenLabs로 음원을 만들었습니다. 그 외 게임의 효과음은 [Freesound](https://freesound.org)에서 받은 소리를 다듬어 씁니다.
 가능하면 **CC0**(출처 표기 의무 없음) 소리를 고르고, 소리마다 아래 표에 링크·작성자·라이선스를 남깁니다.
 CC BY·CC BY-NC 소리를 쓰게 되면 출처 표기 의무가 생기므로 게임 안 크레딧도 함께 챙깁니다.
 
@@ -50,6 +50,74 @@ ElevenLabs Music v2.5(`eleven_music_v2_5`)로 만든 무보컬 곡 두 개와 So
 원본 MP3 열 개를 표의 파일 이름으로 한 폴더에 모은 뒤 저장소 루트에서 `bash scripts/prepare-yacht-audio.sh <원본 폴더>`를 실행합니다. Python, NumPy, FFmpeg가 필요합니다. 곡은 `make-music-loop.py`로 양쪽에 0.25초씩 덧대 128kbps로, 효과음은 시작점과 길이를 자르고 가장 큰 100ms 구간을 −15dBFS 근처에 맞춰 모노 96kbps로 저장합니다. 곡을 바꾸면 출력한 반복 길이를 `src/yacht-audio.ts`에 반영합니다.
 
 화면 오른쪽 위에서 배경음악과 효과음을 따로 끌 수 있고, 같이 하기와 혼자 하기가 같은 설정을 씁니다. 켜 둔 채널만 불러오고, 배경음악은 화면에 들어가면 바로 나옵니다. 보너스·야추·게임 끝에서는 배경음악이 잠시 작아집니다. 다른 사람의 굴림과 기록에는 소리가 나지 않습니다. 다른 사람이 야추를 굴렸을 때, 내 차례가 왔을 때, 판이 끝났을 때는 소리가 납니다.
+
+## 마이룸과 예기요 (`public/myroom/audio/`, `public/snack/audio/`, 2026-12-30)
+
+ElevenLabs Music v2.5(`eleven_music_v2_5`)로 만든 무보컬 곡 두 개와 Sound Effects v3(`eleven_text_to_sound_v3`)로 만든 효과음 열일곱 개입니다. 원본과 탈락한 후보는 ElevenLabs 작업 공간의 플로 `91Sl3PWdInbpKxhKc0ur`에 있고 저장소에는 넣지 않습니다. 게임은 저장소의 MP3만 재생하므로 플레이어의 기기에서 ElevenLabs를 부르지 않습니다.
+
+음악 두 곡과 가구 놓기, 봉투 열기는 후보 A·B 중에서 사용자가 골랐습니다. 나머지 효과음 열다섯 개는 종류마다 후보 네 개를 만들어, 시작이 빠르고 꼬리가 짧으며 휴대폰 스피커 대역에서도 들리는 것을 파형과 음량 측정값으로 골랐습니다.
+
+### 마이룸 (742KB)
+
+| 파일 | 언제 | 후보, generation_id | 편집 구간 | 크기 | `gain` |
+| --- | --- | --- | --- | --- | --- |
+| `music.mp3` | 내 방, 방 구경 목록, 친구 방에서 이어지는 배경음악 | B, `KZECoUwLibstf156AdSJ` | 1초부터 43.643초를 반복 | 707,231B | .17 |
+| `step.mp3` | 걷기 시작할 때 한 번 | 1, `jp3sudRlqamUCYOOLGzP` | 0.024초부터 0.11초 | 2,239B | .38 |
+| `sit.mp3` | 자리에 다 앉았을 때 | 4, `ABsiHo28zwAWXjsRrhK1` | 0.1초부터 0.26초 | 3,806B | .52 |
+| `wave.mp3` | 인사하며 손을 가장 높이 들었을 때 | 2, `QiPd6TEgrRelrcPxxFfM` | 0.086초부터 0.3초, 0.5배속 | 4,433B | .21 |
+| `place.mp3` | 가구를 빈자리에 놓았을 때 | A, `3NvMmfMu9suHhv0NA4sM` | 0.132초부터 0.2초 | 3,179B | .3 |
+| `turn.mp3` | 가구의 방향이 바뀌었을 때 | 4, `Jfnmx9MZ2YDMPjKXPqko` | 0.049초부터 0.13초, 0.75배속 | 2,239B | .22 |
+| `style.mp3` | 벽지·바닥·옷·방 크기가 바뀌었을 때 | 4, `noKjzNcP2wsYW18Qb2IB` | 0.09초부터 0.21초, 180Hz 아래 줄임 | 3,493B | .22 |
+| `inspect.mp3` | 걸어가서 물건 창이 열릴 때 | 3, `GK5H6RVBBsm1aMkcb9Hd` | 0.126초부터 0.23초 | 3,493B | .28 |
+| `saved.mp3` | 방·진열·액자 저장이 확인됐을 때 | 2, `k37w4kE9YyCgfGGUQsW8` | 0.046초부터 0.4초, 0.5배속 | 5,687B | .27 |
+| `visit.mp3` | 목록에서 고른 방이 다 그려졌을 때 | 3, `EjVTAMuwCgYYz01707nb` | 0.004초부터 0.48초, 0.8배속 | 6,627B | .25 |
+
+### 예기요 (814KB)
+
+| 파일 | 언제 | 후보, generation_id | 편집 구간 | 크기 | `gain` |
+| --- | --- | --- | --- | --- | --- |
+| `music.mp3` | 예기요 배경음악 | B, `QJlRzYZqlfbyPxDqGPW0` | 1초부터 48.013초를 반복 | 777,448B | .145 |
+| `card.mp3` | 숫자 카드를 담을 때 | 2, `9tny3qpziQvXa8abZppt` | 0.128초부터 0.14초 | 2,552B | .62 |
+| `swap.mp3` | 두 메뉴의 카드가 바뀔 때 | 4, `dpeB82SOQoZPSiLNlRs0` | 0.195초부터 0.22초 | 3,493B | .79 |
+| `fill.mp3` | 한 번에 담기, 다시 섞기 | 1, `aUEXFD85q9m2JChHscSl` | 0.075초부터 0.32초 | 4,747B | .69 |
+| `stamp.mp3` | 서버가 주문을 받았을 때 | 2, `KXOmP4swIdTTJpmF0WRj` | 0.132초부터 0.26초 | 3,806B | .81 |
+| `envelope.mp3` | 봉투를 열 때 | A, `yezCsAONQryeOapd2fsH` | 0.253초부터 0.36초 | 5,060B | .6 |
+| `point.mp3` | 연 메뉴의 배달이 성사됐을 때 | 3, `Zns4wa4GUe58LjTPlWzN` | 처음부터 0.3초, 2배속 | 4,433B | .35 |
+| `void.mp3` | 연 메뉴의 배달이 취소됐을 때 | 1, `EXgUqjltbc6VihTxDMKk` | 0.18초부터 0.22초, 0.8배속 | 3,493B | .46 |
+| `finish.mp3` | 다섯 봉투가 모두 열렸을 때 | 2, `tKQ8f2GpizbupP2Kzhb3` | 0.092초부터 0.64초, 0.6배속 | 8,508B | .43 |
+
+`point`, `void`, `finish`는 누가 이겼는지에 따라 달라지지 않습니다. 봉투를 열기 전에는 소리, 색, 길이 어느 것으로도 결과를 알 수 없게 했습니다. 주말과 취소된 판에서는 결과 소리가 나지 않고, 같은 판을 다시 볼 때는 봉투 소리만 납니다.
+
+### 재생과 파일 만들기
+
+두 게임 모두 화면 위 음표 버튼에서 배경음악과 효과음을 따로 끌 수 있고 이 기기의 선택을 기억합니다(`src/components/SoundSettings.tsx`). 둘 다 꺼 두면 음원을 받지 않습니다. 소리마다 언제 낼지는 `src/myroom/sound.tsx`와 `src/snack/sound.ts`를 쓰는 화면이 정하고, 재생은 `src/audio/game-sound.ts`가 맡습니다. 600ms 넘게 늦게 도착한 소리, 숨긴 화면의 소리, 새 동작으로 바뀐 앞 동작의 소리는 내지 않습니다.
+
+원본을 `<폴더>/myroom/`과 `<폴더>/snack/`에 표와 같은 이름으로 모은 뒤 저장소 루트에서 `python3 scripts/prepare-room-snack-audio.py <폴더>`를 실행합니다. NumPy와 FFmpeg가 필요합니다. 편집 구간과 속도, 음량은 이 스크립트에 있습니다. 곡을 바꾸면 출력한 반복 길이를 위 두 파일에 반영합니다.
+
+### 프롬프트
+
+- 마이룸 `music`: Original gentle bossa lounge, around 88 BPM. Mellow electric piano, palm-muted guitar, a light brushed snare and a soft rounded bass. Let the rhythm carry the piece, with a tiny occasional wooden mallet accent. Relaxed enough for a long decorating session.
+- 예기요 `music`: Original pocket-sized diner swing, around 100 BPM. Short nylon-string guitar chords, soft upright bass, mellow clarinet replies and crisp quiet brushes. Friendly, slightly mischievous and easy to repeat. Keep the high register open for the reveal sounds.
+- `step`: One tiny soft slipper step on a wooden floor, a padded felt tap, barely audible.
+- `sit`: A small soft cushion gently compresses under a toy with a quiet airy fabric puff. No squeak.
+- `wave`: A tiny rounded wooden bead flick with a single soft bright chime tail, like a shy hello.
+- `place`: A small wooden toy with felt underneath settles onto a smooth tabletop. One warm muted knock with a tactile low middle.
+- `turn`: One soft mechanical detent from a miniature wooden swivel clicking into position.
+- `style`: One quick, delicate swish of a cotton fabric swatch turning, light and close.
+- `inspect`: The gentle opening click of a tiny wooden cabinet latch with a soft glass overtone.
+- `saved`: A soft wooden closure with one small warm bell resonance, calm and reassuring, no fanfare.
+- `visit`: One little ceramic doorway chime touched lightly, friendly and mellow, very short decay.
+- `card`: A single thick matte menu card laid lightly on a cork counter, crisp paper edge and soft tap.
+- `swap`: Two matte paper cards sliding past one another in a single quick exchange, one compact soft swish.
+- `fill`: A small fan of cardstock swiftly squared into a neat stack, brief ruffle ending in one tidy tap.
+- `stamp`: One small rubber stamp pressed onto a paper receipt on a padded counter, satisfying soft thunk. No cash register.
+- `envelope`: A miniature kraft paper delivery envelope opens in one gentle pull. Crisp flap release, soft rustling tail, no loud ripping.
+- `point`: One warm marimba-like wooden ping, small and cheerful, clean rounded decay.
+- `void`: A small folded paper packet softly flattening with a muted pat, matter-of-fact and friendly, no buzzer.
+- `finish`: A tiny ceramic diner bell touched once, rounded and gently conclusive. Neutral, equally suitable for a win, tie or zero score.
+
+효과음 프롬프트 끝에는 모두 "One isolated close-up sound for a friendly miniature tabletop game. Immediate, soft-edged attack, short clean tail. Dry studio sound, quiet background, mono compatible. No speech, music bed, room ambience, piercing highs or unrelated extra events."를 붙였습니다.
+음악 프롬프트 끝에는 "Original instrumental music for a cozy mobile game. Start immediately in the groove and keep a steady energy through the final bar. Leave room for short tactile sound effects and spoken conversation outside the game. Clear on a small phone speaker. No voices, lyrics, whistling, intro, outro, fade, abrupt build, field recording or embedded UI sounds. Keep the opening and closing bars compatible for seamless looping."을 붙였습니다.
 
 ## 예굼탐정단 시즌 1~3 (`public/mystery/audio/`, 2026-12-14)
 
