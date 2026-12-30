@@ -1155,11 +1155,12 @@ export default function App() {
   else if (path === DOLLS_PATH) content = <DollBook admin={me.role === "admin"} onBack={() => go(pathOf(cameFrom() ?? "/") === ROOM_PATH ? ROOM_PATH : "/play/claw")} onPlay={() => go("/play/claw")} onShow={doll => go(bringPath(doll))} />;
   else if (play === "claw") content = <Claw user={me} onBook={() => go(DOLLS_PATH)} onShow={doll => go(bringPath(doll))} onBack={() => pathOf(cameFrom() ?? "/") === ROOM_PATH ? go(ROOM_PATH) : back()} />;
   // The rooms fill the whole window, wider than the app's column. The same RoomSound stays around all three.
-  else if (visitedId) content = createPortal(<RoomSound key={me.id}><VisitRoom key={`${me.id}:${visitedId}`} userId={me.id} roomId={visitedId} onList={() => go(VISITS_PATH)} onHome={() => go(ROOM_PATH)}
+  else if (visitedId) content = createPortal(<RoomSound key={me.id}><VisitRoom key={`${me.id}:${visitedId}`} userId={me.id} roomId={visitedId} canWrite={me.role === "player"} onList={() => go(VISITS_PATH)} onHome={() => go(ROOM_PATH)}
     onMine={() => window.location.replace(`#${ROOM_PATH}`)} onAccountChanged={() => void refresh()} /></RoomSound>, document.body);
   else if (path === VISITS_PATH && !demo) content = createPortal(<RoomSound key={me.id}><Visits userId={me.id} onVisit={roomId => go(visitPath(roomId))} onHome={() => go(ROOM_PATH)}
     onAccountChanged={() => void refresh()} /></RoomSound>, document.body);
   else if (path === ROOM_PATH || path.startsWith(ROOM_PATH + "/")) content = createPortal(<RoomSound key={me.id}><MyRoom gold={me.gold} onSpent={() => void refresh()} onBack={back} market={stockClient.market} onClaw={() => go("/play/claw")} onBook={() => go(DOLLS_PATH)} bring={broughtTo(path)} onVisits={demo ? undefined : () => go(VISITS_PATH)}
+    onVisit={id => go(visitPath(id))} onAccountChanged={accountChanged}
     collection={demo ? { kind: "preview", ...previewClaw.collection } : { kind: "account", userId: me.id }} /></RoomSound>, document.body);
   else if (play === "bungeo") content = <BungeoGame key={me.id} userId={me.id} nickname={me.displayName} preview={demo} onBack={back} />;
   else if (play === "freethrow") content = <FreeThrow key={me.id} user={me} demo={demo} onBack={back} transact={transactFreeThrow} onRevealed={() => void refresh()}

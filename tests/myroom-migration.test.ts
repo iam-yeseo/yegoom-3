@@ -48,7 +48,7 @@ describe('0069 over the rooms that are kept already', () => {
   beforeAll(async () => {
     db = await instance.getD1Database('DB') as unknown as D1Database;
     const files = (await readdir(new URL('../migrations/', import.meta.url))).filter(name => name.endsWith('.sql')).sort();
-    expect(files.at(-1)).toBe(NEW);
+    expect(files).toContain(NEW);
     await apply(files.filter(name => name < NEW));
     for (const [id, active] of [['min', 1], ['siwon', 1], ['gone', 0]] as const) {
       await db.prepare("INSERT INTO users (id, username, display_name, password_hash, role, active) VALUES (?1, ?1, ?1, 'x', 'player', ?2)").bind(id, active).run();
@@ -57,7 +57,7 @@ describe('0069 over the rooms that are kept already', () => {
     await catchDolls(db, 'min', 1);
     await db.prepare("INSERT INTO myroom_rooms (user_id, lab, revision, room_json, saved_at) VALUES ('min', 1, 7, ?, '2026-12-27T12:00:00.000Z')").bind(text).run();
     [tables, gold] = [await others(), await played()];
-    await apply([NEW]);
+    await apply(files.filter(name => name >= NEW));
   }, 60_000);
   afterAll(() => instance.dispose());
 

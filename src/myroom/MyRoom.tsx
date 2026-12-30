@@ -31,6 +31,7 @@ import { planSeat } from './seating';
 import { RoomSoundButton, useRoomSound } from './sound';
 import { StockBoard, type BoardMarket } from './StockBoard';
 import { read, write } from './storage';
+import { Guestbook, GuestButton, useGuestbook } from './Guestbook';
 import { useBackKey } from './useBackKey';
 import { useCounts, type CollectionSource } from './useCounts';
 import { places, useWalk, type Tone, type Visit } from './useWalk';
@@ -52,6 +53,8 @@ interface RoomProps {
   onBook?: () => void;
   /** To the rooms of the others, where there are any. */
   onVisits?: () => void;
+  onVisit?: (id: string) => void;
+  onAccountChanged?: () => void;
   /** A doll that the player wants to put on show here. They have come for that. */
   bring?: number;
   collection: CollectionSource;
@@ -163,7 +166,7 @@ const unkept = { saving: '', kept: '', here: '바꾼 내용을 아직 저장하�
 const menu: { tab: Tab | null; name: string; icon: IconName }[] = [
   { tab: null, name: '가구함', icon: 'drawers' }, { tab: 'paper', name: '방', icon: 'home' }, { tab: 'who', name: '캐릭터', icon: 'person' }];
 
-function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrought, collection, gallery, find, market, roomKey, lab, paid, takenDown, roomId, greeting, onRival, sounds, setSounds }: RoomProps & {
+function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, onVisit, onAccountChanged, bring, onBrought, collection, gallery, find, market, roomKey, lab, paid, takenDown, roomId, greeting, onRival, sounds, setSounds }: RoomProps & {
   gallery?: Gallery; find?: FindPicture; roomKey: string; lab: boolean; paid: RoomState | null;
   /** The photo that an operator has taken out of the frame, if nothing hangs there since. */
   takenDown: string | null;
@@ -407,7 +410,8 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
     wall: picture => <Wall layout={room.current} {...showing(display)} frame={picture.id} picture={picture}/>,
   } : undefined;
 
-  const open = !!visit?.open, now = useRef({ edit, hanging, unsure, open, look, meet, sync });
+  const book = useGuestbook();
+  const open = !!visit?.open || !!book.page, now = useRef({ edit, hanging, unsure, open, look, meet, sync });
   now.current = { edit, hanging, unsure, open, look, meet, sync };
   // By itself this is asked again as well: when the connection is back, and now and then. It only looks. What is
   // on its way is not given up unless the player says so.
@@ -624,7 +628,7 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
   const askAboutCase = async (): Promise<Bought> => await check() ? outcome() : 'unsure';
 
   // ---------- 걷기와 쓰기 ----------
-  const walk = useWalk(ready && !edit && !visit?.open && !sounds, layout, (p, seat) => {
+  const walk = useWalk(ready && !edit && !open && !sounds, layout, (p, seat) => {
     const girl = { x: p.x, y: p.y, turn: room.current.girl.turn, seat: seat && { id: seat.id, slot: seat.slot } };
     put({ ...room.current, girl });
     saveSteps(roomKey, girl);
@@ -1034,7 +1038,8 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
   }
 
   // ---------- 창과 뒤로 가기 ----------
-  const afterLayers = useBackKey((edit ? 1 : 0) + (panel ? 1 : 0) + (cabinet || asking || link || visit?.open ? 1 : 0) + (sounds ? 1 : 0), () => {
+  const afterLayers = useBackKey(book.depth + (edit ? 1 : 0) + (panel ? 1 : 0) + (cabinet || asking || link || visit?.open ? 1 : 0) + (sounds ? 1 : 0), () => {
+    if (book.page) return book.back();
     if (saving || hanging || paying) return;
     if (link) setLink(null);
     else if (asking === 'taken') noticed(); else if (asking === 'opened') told(); else if (asking) stepBack();
@@ -1082,8 +1087,12 @@ function MyRoom({ gold, onSpent, onBack, onClaw, onBook, onVisits, bring, onBrou
     </header>
     {ready && !edit && onVisits && <div className="mr-doors">
       <button type="button" onClick={() => afterLayers(onVisits)}>방 구경</button>
+      {owner && address && onAccountChanged && <GuestButton own={book.page ? undefined : { user: owner, room: address }}
+        open={() => { setVisit(null); book.show('list'); }}/>}
       {roomId !== null && <button type="button" onClick={() => void invite()}>초대 링크 복사</button>}
     </div>}
+    {book.page && owner && address && onAccountChanged && <Guestbook book={book} user={owner} roomId={address} onAccountChanged={onAccountChanged}
+      onVisit={onVisit && (id => { afterLayers(() => onVisit(id)); book.show(null); })}/>}
     {ready && panel && <div className="mr-bottom">
       <Dress tab={panel} look={wanted?.look ?? layout.look} tiles={wanted?.size ?? layout.size} levels={levels} level={level}
         shop={lab ? 'trial' : buying ? 'waiting' : asked ?? 'open'} pending={!!wanted}

@@ -21,6 +21,7 @@ import type {
   SubwayFinishInput, SubwayFinishResponse, SubwayRunInput, SubwayState,
   LaunchGiftResponse, LuckPhotoResponse, RoomDomeInput, RoomSaveInput, RoomState, PasswordChangeInput, RankingResponse, TagDrawInput, TagEvolveInput, TagResponse, NotificationsResponse, NotificationSummary,
   AchievementsResponse, AchievementClaimInput, AchievementEventInput } from "../shared/types";
+import type { GuestEntry, GuestPage } from "../shared/guestbook";
 import type { PhotoReport, ReportedPhoto, VisitAnswer, VisitList } from "../shared/myroom";
 import type { NoticesReadResponse } from "../shared/notices";
 import type { ChatReaction, ChatReceipt, ChatSendInput, ChatUpdate } from "../shared/chat";
@@ -288,6 +289,14 @@ export const api = {
     sendPhoto<{ id: string }>(viewerId, "/myroom/photos", JSON.stringify(input), onProgress, signal),
   reportRoomPhoto: (viewerId: string, id: string, reason: PhotoReport) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
     accountRequest<{ ok: true }>(viewerId, `/myroom/photos/${id}/report`, { method: "POST", signal, body: JSON.stringify({ reason }) })),
+  guestbookBadge: (viewerId: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
+    accountRequest<{ latest: number | null }>(viewerId, "/myroom/guestbook", { signal })),
+  guestbook: (viewerId: string, roomId: string, before?: number) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
+    accountRequest<GuestPage>(viewerId, `/myroom/guestbook/${encodeURIComponent(roomId)}${before ? '?before=' + before : ''}`, { signal })),
+  leaveNote: (viewerId: string, roomId: string, text: string, requestId: string) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
+    accountRequest<GuestEntry>(viewerId, `/myroom/guestbook/${encodeURIComponent(roomId)}`, { method: "POST", signal, body: JSON.stringify({ text, requestId }) })),
+  removeNote: (viewerId: string, roomId: string, id: number) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
+    accountRequest<{ ok: true }>(viewerId, `/myroom/guestbook/${encodeURIComponent(roomId)}/${id}/remove`, { method: "POST", signal, body: "{}" })),
   roomVisits: (viewerId: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal => accountRequest<VisitList>(viewerId, "/myroom/visits", { signal })),
   visitRoom: (viewerId: string, roomId: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
     accountRequest<VisitAnswer>(viewerId, `/myroom/visits/${encodeURIComponent(roomId)}`, { signal })),

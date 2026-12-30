@@ -16,6 +16,7 @@ import { photoOf, release, type Picture } from './picture';
 import { camera, homeCamera, Scene } from './Scene';
 import { RoomSoundButton, useRoomSound } from './sound';
 import { savedPose, type Tone, type Visit } from './useWalk';
+import { Guestbook, GuestButton, useGuestbook } from './Guestbook';
 import { useBackKey } from './useBackKey';
 import { Window } from './Window';
 import './myroom.css';
@@ -30,14 +31,15 @@ async function hung(viewer: string, { picture }: VisitedRoom): Promise<Picture |
   return picture.kind === 'drawing' ? { id: 'drawing', answer: picture.answer, image: picture.image } : photoOf(viewer, picture.id, '');
 }
 
-/** The room of another player as it was last kept. Nothing in it is moved, sent or written down, here or on the server. */
-export default function VisitRoom({ userId, roomId, onList, onHome, onMine, onAccountChanged }: {
-  userId: string; roomId: string;
+/** The room of another player as it was last kept. Guestbook notes are independent of that saved layout. */
+export default function VisitRoom({ userId, roomId, canWrite, onList, onHome, onMine, onAccountChanged }: {
+  userId: string; roomId: string; canWrite: boolean;
   onList: () => void; onHome: () => void;
   /** It is the reader's own room after all. */
   onMine: () => void;
   onAccountChanged: () => void;
 }) {
+  const book = useGuestbook();
   const [card] = useState(() => cardOf(userId, roomId));
   const [seen, setSeen] = useState<Seen | null>(null), [phase, setPhase] = useState<'loading' | 'ready' | 'gone' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0), [slow, setSlow] = useState(false);
@@ -87,7 +89,7 @@ export default function VisitRoom({ userId, roomId, onList, onHome, onMine, onAc
     } catch (error) {
       if (!current()) return;
       if (signedOut(error)) onAccountChanged();
-      else if (error instanceof ApiFailure && error.status === 404) { setSeen(null); setOpen(null); setSounds(false); setPhase('gone'); }
+      else if (error instanceof ApiFailure && error.status === 404) { setSeen(null); setOpen(null); book.show(null); setSounds(false); setPhase('gone'); }
       else if (!quiet) { setSeen(null); setSounds(false); setPhase('error'); }
     }
   }
@@ -111,7 +113,7 @@ export default function VisitRoom({ userId, roomId, onList, onHome, onMine, onAc
   // A glass case with nothing in it can be pressed as well, and says so.
   const see: Visit[] = [...shelved ? ['shelf' as const] : [], ...layout && !layout.dome.stored ? ['dome' as const] : [], ...picture ? ['drawing' as const] : []];
   useEffect(() => { if (ready) for (const doll of [...dolls ?? [], dome]) if (doll) void load(dollImage(doll)).catch(nothing); }, [ready, dolls, dome]);
-  useBackKey((open ? 1 : 0) + (sounds ? 1 : 0), () => sounds ? setSounds(false) : setOpen(open === 'report' ? 'picture' : open === 'doll' ? 'dolls' : null));
+  useBackKey(book.depth + (open ? 1 : 0) + (sounds ? 1 : 0), () => book.page ? book.back() : sounds ? setSounds(false) : setOpen(open === 'report' ? 'picture' : open === 'doll' ? 'dolls' : null));
 
   if (phase === 'gone') return <Page title="방 구경" onBack={onList}><Card alert title="지금은 들어갈 수 없는 방이에요"
     actions={[{ name: '다른 방 구경하기', go: onList }, { name: '내 방으로 돌아가기', go: onHome }]}>링크가 오래됐거나 없는 방이에요. 주소를 다시 확인하거나 다른 방을 구경해 보세요.</Card></Page>;
@@ -131,6 +133,8 @@ export default function VisitRoom({ userId, roomId, onList, onHome, onMine, onAc
       </div>
       <h1>{title}</h1>
     </header>
+    {ready && canWrite && <div className="mr-doors mr-guest-doors"><GuestButton open={() => book.show('list')}/></div>}
+    {book.page && seen && <Guestbook book={book} user={userId} roomId={roomId} visiting={seen.room.name} onAccountChanged={onAccountChanged}/>}
     {ready && card && <RoomName>{title}</RoomName>}
     {ready && <div className="mr-bottom">
       <div className="mr-tools">

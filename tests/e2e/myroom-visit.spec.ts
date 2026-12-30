@@ -388,7 +388,8 @@ for (const notice of [false, true]) test(`방 구경 버튼은 어느 화면에�
     while (await close.isVisible()) await close.click({ timeout: 1200 }).catch(() => {});
     const at = `${width}x${height}`, boxes = { visits: (await visits.boundingBox())!, copy: (await copy.boundingBox())!, stick: (await stick.boundingBox())!,
       zoom: (await page.locator('.mr-zoom').boundingBox())!, sheet: (await page.locator('.mr-sheet').boundingBox())!, gold: (await page.locator('.mr-gold').boundingBox())! };
-    const all = Object.entries(boxes);
+    const book = await button(page, '방명록').boundingBox();
+    const all = Object.entries({ ...boxes, ...(book && { book }) });
     all.forEach(([name, a], i) => {
       expect(a.y, `${name} ${at}`).toBeGreaterThanOrEqual(0);
       expect(a.y + a.height, `${name} ${at}`).toBeLessThanOrEqual(height + .5);
@@ -400,4 +401,68 @@ for (const notice of [false, true]) test(`방 구경 버튼은 어느 화면에�
     await title(page, '방 구경');
     await page.goto('/#/');
   }
+});
+
+test('방명록 · 휴대폰으로 남긴 한글을 새로고침 후 확인하고 PC에서 답방한다', async ({ page, browser }) => {
+  await enter(page, 'min', { room: null });
+  const pc = await other(browser, 'siwon');
+  await pc.setViewportSize({ width: 1440, height: 900 });
+  const target = await roomOf(pc, 'siwon');
+  const note = '달빛아, 분위기가 정말 좋다 ♡';
+  const dialog = page.getByRole('dialog');
+  const write = button(page, '글 남기기');
+  await page.goto('/#/myroom/visit/' + target);
+  await button(page, '방명록').tap();
+  await expect(dialog).toContainText('아직 남긴 글이 없어요');
+  await write.tap();
+  const input = page.getByRole('textbox', { name: '방명록 내용' });
+  const submit = button(page, '등록하기');
+  await expect(submit).toBeDisabled();
+  await button(page, '안녕!').tap();
+  await button(page, '또 올게').tap();
+  await expect(input).toHaveValue('안녕! 또 올게');
+  await button(page, '되돌리기').tap();
+  await expect(input).toHaveValue('안녕!');
+  await page.goBack();
+  await expect(write).toBeVisible();
+  await write.tap();
+  await input.fill('가'.repeat(41));
+  await expect(submit).toBeDisabled();
+  await input.fill(note);
+  await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+  await expect(input).toBeVisible();
+  await submit.tap();
+  await expect(dialog).toContainText('방명록에 글을 남겼어요');
+  await button(page, '방명록 보기').tap();
+  await expect(dialog.getByRole('article')).toContainText(note);
+  await page.reload();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await button(page, '방명록').tap();
+  await expect(dialog.getByRole('article')).toHaveCount(1);
+  await expect(dialog.getByRole('article')).toContainText(note);
+
+  await pc.goto('/#/myroom');
+  await expect(pc.getByRole('img', { name: '새 글', exact: true })).toBeVisible();
+  await button(pc, '방명록').click();
+  await expect(pc.getByRole('dialog', { name: '내 방명록' })).toContainText(note);
+  await pc.getByRole('article').getByRole('button', { name: '방 구경' }).click();
+  await title(pc, '민트의 방');
+  await button(pc, '방명록').click();
+  await button(pc, '글 남기기').click();
+  await pc.getByRole('textbox', { name: '방명록 내용' }).fill('민트야 고마워!');
+  await pc.keyboard.press('Enter');
+  await expect(pc.getByRole('dialog')).toContainText('방명록에 글을 남겼어요');
+  await pc.keyboard.press('Escape');
+  await expect(pc.getByRole('dialog')).toHaveCount(0);
+
+  await button(page, '닫기').tap();
+  await button(page, '내 방으로 돌아가기').tap();
+  await button(page, '방명록').tap();
+  await expect(dialog.getByRole('article')).toContainText('민트야 고마워!');
+  await button(page, '삭제').tap();
+  await button(page, '삭제하기').tap();
+  await expect(dialog).toContainText('아직 남긴 글이 없어요');
+  await button(page, '닫기').tap();
+  await expect(page.getByRole('img', { name: '새 글', exact: true })).toHaveCount(0);
+  await pc.context().close();
 });
