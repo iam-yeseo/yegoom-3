@@ -19,6 +19,16 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: '2026-12-30-subway-fullscreen',
+    date: '2026-12-30',
+    title: '초속 0cm 차창이 넓어졌어요',
+    summary: '이제 선로와 풍경이 화면 끝까지 이어져요.',
+    items: [
+      { title: '계기판 너머로 보이는 풍경', body: '계기판 뒤로 풍경이 살짝 비쳐요. 휴대폰을 가로로 돌려도 노란 정지선이 제동 버튼에 가리지 않아요.' },
+      { title: '손에 익은 조작은 그대로', body: '풀기와 제동 버튼은 늘 누르던 자리에 있어요. 정차 판정과 골드 보상도 그대로예요.' },
+    ],
+  },
+  {
     id: '2026-12-29-doll-book',
     date: '2026-12-29',
     title: '인형 도감과 등급이 생겼어요',

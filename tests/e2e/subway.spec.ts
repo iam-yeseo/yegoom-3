@@ -31,7 +31,8 @@ async function expectCabFrame(page: Page, area: '지상' | '지하', route: Subw
   await expect(canvas).toBeVisible();
   await expect(canvas).toHaveAccessibleName(new RegExp(`^${area} ${route.title}.*${route.station}역`));
   // Sample the track during the frame, before WebGL discards the drawing
-  // buffer. A working HUD over a blank canvas must not pass.
+  // buffer. Software WebGL can take several seconds for the first readback.
+  // A working HUD over a blank canvas must not pass.
   await expect.poll(() => canvas.evaluate(async (element: HTMLCanvasElement) => {
     await new Promise(requestAnimationFrame);
     const gl = element.getContext('webgl2');
@@ -39,7 +40,7 @@ async function expectCabFrame(page: Page, area: '지상' | '지하', route: Subw
     const row = new Uint8Array(gl.drawingBufferWidth * 4);
     gl.readPixels(0, Math.floor(gl.drawingBufferHeight / 3), gl.drawingBufferWidth, 1, gl.RGBA, gl.UNSIGNED_BYTE, row);
     return new Set(new Uint32Array(row.buffer)).size;
-  })).toBeGreaterThan(3);
+  }), { timeout: 15_000 }).toBeGreaterThan(3);
 }
 
 test('subway: preview all six routes across midnight without consuming or changing the current surface run', async ({ page }) => {
@@ -96,11 +97,10 @@ test('subway: the longest station name fits on narrow screens at the large font 
 
 test('subway preview: the cab view and the brake handle fit any screen, and the handle answers buttons and the up and down arrow keys', async ({ page }) => {
   await page.route('**/api/**', route => route.abort());
-  // The preview keeps time by the device's clock. Held at 09:20 KST, the run
-  // cannot cross into the next hour (which opens a new train) and the course is always the same.
+  // Start well inside the 09:00 slot so the preview always picks the same course.
   const now = new Date('2026-10-30T09:20:00+09:00');
   const current = subwayCourse(subwaySlot(now.getTime())).route;
-  await page.clock.setFixedTime(now);
+  await page.clock.install({ time: now });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#/preview/games');
   const tile = page.locator('.home-tile', { hasText: '초속 0cm' });
@@ -119,22 +119,45 @@ test('subway preview: the cab view and the brake handle fit any screen, and the 
   await expect(notch(page, 'N')).toBeEnabled({ timeout: 6000 });
   await expect(notch(page, 'N')).toHaveAttribute('aria-pressed', 'true');
   await expectCabFrame(page, '지하', current);
+  // Hold the same live cab frame across rotations. Otherwise a slow GPU can
+  // let the train pass the station and the result dialog cover the buttons.
+  // 09:22 is past the test's 90s deadline but in the same slot. The controller
+  // treats the single long frame as a stall, so no driving time is skipped.
+  await page.clock.pauseAt(new Date(now.getTime() + 120_000));
   const controls = page.locator('.subway-controls');
   await expect(shell(page)).toHaveAttribute('data-tone', 'light');
   const appFont = await page.locator('html').evaluate(el => getComputedStyle(el).fontFamily);
   for (const element of [page.locator('.subway-destination strong'), controls.locator('.subway-gauge b').first(), notch(page, 'B3'), controls.locator('.primary-button')]) {
     await expect(element).toHaveCSS('font-family', appFont);
   }
-  for (const [width, height] of [[320, 568], [390, 844], [390, 600], [568, 320], [1280, 720]] as const) {
+  const desk = controls.locator('.subway-desk');
+  await expect(desk).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.9)');
+  if (await page.evaluate(() => CSS.supports('backdrop-filter', 'blur(6px)'))) {
+    await expect(desk).toHaveCSS('backdrop-filter', 'blur(6px)');
+  }
+  // Only the desk's fill lets the tracks show through. Keep the readings and active controls solid.
+  const opaque = controls.locator('.subway-desk, .subway-gauge, .subway-pressure, button:enabled');
+  await expect(controls).toHaveCSS('opacity', '1');
+  expect(await opaque.evaluateAll(nodes => nodes.every(node => getComputedStyle(node).opacity === '1'))).toBe(true);
+  const canvas = page.locator('.subway-canvas');
+  for (const [width, height] of [[320, 568], [390, 844], [390, 600], [568, 320], [844, 390], [1280, 720]] as const) {
     await page.setViewportSize({ width, height });
-    await page.waitForTimeout(150);
-    const view = (await page.locator('.subway-canvas').boundingBox())!;
-    expect(view.width / view.height).toBeCloseTo(360 / 540, 2);
-    expect(view.y + view.height).toBeLessThanOrEqual(height);
-    const box = (await controls.boundingBox())!;
-    expect(box.y + box.height).toBeLessThanOrEqual(height);
+    // Check both the canvas bounds and clipping by ancestors after rotation.
+    await expect(canvas).toBeInViewport({ ratio: 1 });
+    // A desktop scrollbar may reserve a gutter outside the game.
+    const bounds = (await shell(page).boundingBox())!;
+    expect(await canvas.boundingBox()).toEqual(bounds);
+    await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => el.width / el.height))
+      .toBeCloseTo(bounds.width / bounds.height, 2);
+    await expect(controls).toBeInViewport({ ratio: 1 });
+    const blocked = await shell(page).locator('button:enabled').evaluateAll(buttons => buttons.filter(button => {
+      const r = button.getBoundingClientRect();
+      return !button.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    }).map(button => button.getAttribute('aria-label') || button.textContent));
+    expect(blocked, `${width}×${height}`).toEqual([]);
   }
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.resume();
   // Arrow keys: ↑ brakes one notch harder, ↓ eases one. Left and right do nothing.
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
