@@ -27,6 +27,12 @@
     position: sticky; top: 0; z-index: 110; height: var(--pc-head); flex: none;
     background: white; color: var(--text);
   }
+  /* Keep one stationary copy above both page pictures, with the new active tab.
+     Full-screen play and the escape room cover the entire app. */
+  :root:not(:has(.play-shell, .eg)) .pc-header { view-transition-name: pc-header; }
+  ::view-transition-group(pc-header) { animation: none; z-index: 1; }
+  ::view-transition-old(pc-header) { display: none; }
+  ::view-transition-new(pc-header) { animation: none; mix-blend-mode: normal; }
   .pc-header > div, .pc-header nav, .pc-header button, .pc-actions, .pc-more, .pc-line {
     display: flex; align-items: center;
   }

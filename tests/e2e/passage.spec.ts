@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import sharp from 'sharp';
 
 // How screens, windows and games come and go (src/passage.ts, docs/design.md 모션).
 test.use({ serviceWorkers: 'block', reducedMotion: 'no-preference' });
@@ -44,6 +45,7 @@ test('a deeper screen rises over the old one and goes back down, with its bars s
   await page.locator('.shop-item', { hasText: '데일리 로또' }).click();
   await expect(page).toHaveURL(/#\/preview\/shop\/lotto$/);
   await expect(page.locator('.lotto')).toBeVisible();
+  await expect(page.locator('.pc-header, .tabbar')).toBeHidden();
   const rising = await seen(page);
   expect(rising.some(frame => frame.passage === 'rise' && frame.pictures.includes('passage-rise'))).toBe(true);
   expect(Math.max(...rising.map(frame => frame.parts))).toBeGreaterThan(2);
@@ -53,6 +55,7 @@ test('a deeper screen rises over the old one and goes back down, with its bars s
   await watch(page);
   await page.getByRole('button', { name: '뒤로 가기' }).click();
   await expect(page.locator('.tabbar')).toBeVisible();
+  await expect(page.locator('.pc-header')).toBeHidden();
   const falling = await seen(page);
   expect(falling.some(frame => frame.passage === 'drop' && frame.pictures.includes('passage-drop'))).toBe(true);
   await expect(page).toHaveURL(/#\/preview\/shop$/);
@@ -78,6 +81,33 @@ const halfway = (page: Page, how: 'rise' | 'drop', time: number, column = false)
     await new Promise(requestAnimationFrame);
   }
 }, [`passage-${how}${column ? '-column' : ''}`, time] as const);
+
+for (const how of ['rise', 'drop'] as const) {
+  test(`the desktop menu stays in one place and accepts clicks during a ${how}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 850 });
+    await page.goto('/#/preview/shop');
+    const rank = (await page.locator('.pc-header nav button', { hasText: '랭킹' }).boundingBox())!;
+    const header = (await page.locator('.pc-header').boundingBox())!;
+    // A moving snapshot can duplicate the header even when its DOM box never moves.
+    // Mark the empty left margin and sample a single vertical line through both pictures.
+    await page.addStyleTag({ content: '.pc-header { box-shadow: inset 16px 0 black; }' });
+    await page.locator('.shop-item', { hasText: '데일리 로또' }).click();
+    await expect(page).toHaveURL(/#\/preview\/shop\/lotto$/);
+    if (how === 'drop') {
+      await expect(page.locator('.lotto')).toBeVisible();
+      await expect(page.locator('html')).not.toHaveAttribute('data-passage');
+      await page.getByRole('button', { name: '뒤로 가기' }).click();
+    }
+    expect(await halfway(page, how, how === 'rise' ? 90 : 140, true)).toBeGreaterThan(header.height);
+    const image = await page.screenshot({ clip: { x: header.x + 8, y: 0, width: 1, height: 850 } });
+    const line = await sharp(image).greyscale().raw().toBuffer();
+    expect(line.subarray(0, header.height).every(pixel => pixel === 0)).toBe(true);
+    expect.soft(line.indexOf(0, header.height)).toBe(-1);
+    await page.mouse.click(rank.x + rank.width / 2, rank.y + rank.height / 2);
+    await expect(page).toHaveURL(/#\/preview\/ranking$/);
+    await expect(page.locator('.podium')).toBeVisible();
+  });
+}
 
 test('a press while one screen covers another reaches what is on show under the finger', async ({ page }) => {
   const html = page.locator('html');
@@ -136,10 +166,12 @@ test.describe('in a short desktop window that retains the compact column', () =>
     await expect(page.locator('.desktop-brand')).toBeVisible();
     const column = await columnOf(page);
     expect(column.left).toBeGreaterThan(300);
-    // Everything beside the column: the name of the arcade on the left, the bare window on the right.
+    // Compare the logo and both margins up to the browser's scrollbar.
+    // Its thumb changes size when the incoming page has a different height.
+    const clientWidth = await page.evaluate(() => document.documentElement.clientWidth);
     const frame = async () => [
       await page.screenshot({ clip: { x: 0, y: 0, width: column.left - 40, height: 620 } }),
-      await page.screenshot({ clip: { x: column.right + 40, y: 0, width: 1280 - column.right - 40, height: 620 } }),
+      await page.screenshot({ clip: { x: column.right + 40, y: 0, width: clientWidth - column.right - 40, height: 620 } }),
     ];
     const still = await frame();
     await page.locator('.shop-item', { hasText: '데일리 로또' }).click();
@@ -148,6 +180,7 @@ test.describe('in a short desktop window that retains the compact column', () =>
     expect(lift).toBeGreaterThan(80);
     await expect(html).toHaveAttribute('data-passage-column', '');
     const rising = await cuts(page), next = await columnOf(page);
+    expect([next.left, next.right]).toEqual([column.left, column.right]);
     // Cut to the column, from its top down to where the column's lower edge stands in the window.
     const [top, right, bottom, left] = rising.new.match(/-?[\d.]+(?=px)/g)!.map(Number);
     expect(rising.new).toMatch(/ round 28px\)$/);
