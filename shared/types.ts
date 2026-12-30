@@ -123,6 +123,8 @@ export interface BootstrapResponse {
   notifications: NotificationSummary;
   /** Ids of the notices (shared/notices.ts) this reader has opened. */
   noticesRead: string[];
+  /** 수다방's change counter (shared/chat.ts): it moves with every new message and reaction. */
+  chatVersion: number;
   /** Unseen settled places for the newest finished week/month (the result dialog). */
   rankResults: RankResult[];
   /** Home tile summary; null while the stock market is not open to players. */

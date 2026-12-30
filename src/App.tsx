@@ -262,6 +262,7 @@ function previewHome(vault = previewVaultSummary(), quiz = previewQuizSummary(),
     lottoNotice: null,
     gamesOff: [],
     unreadNotifications: previewNotificationSummary(previewUser.id).unread,
+    chatVersion: 0,
     serverTime: new Date().toISOString(),
   };
 }
@@ -291,6 +292,7 @@ function homeData(data: BootstrapResponse): HomeData {
     stock: data.stock,
     gamesOff: data.gamesOff ?? [],
     unreadNotifications: data.notifications.unread,
+    chatVersion: data.chatVersion ?? 0,
     serverTime: data.serverTime,
   };
 }

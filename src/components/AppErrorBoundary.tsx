@@ -10,6 +10,8 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, { faile
   }
   componentDidCatch(error: unknown, info: ErrorInfo) {
     console.error(error, info.componentStack);
+    // The page behind the notice keeps the colour of the screen that broke (the sky of the home screen, say).
+    document.documentElement.style.removeProperty("--top-color");
   }
   render() {
     if (!this.state.failed) return this.props.children;

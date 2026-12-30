@@ -513,15 +513,17 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
   // Keep inactive authors' names available while excluding them from current
   // participants/standings. Historical result participants are read separately.
   // This week's scores come from the Worker's running totals: summing the ledger here on every poll was most of the read.
-  const profiles = Promise.all([env.DB.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.active, u.character,
+  // The room's change counter rides along as a scalar (one index read): the PC home shows the newest messages.
+  const profileRows = env.DB.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.active, u.character,
       CASE WHEN p.user_id IS NOT NULL THEN u.photo_version ELSE NULL END AS photo_version,
       COALESCE(b.gold, 0) AS gold, COALESCE(b.lotto_tickets, 0) AS lottoTickets, COALESCE(b.speetto_tickets, 0) AS speettoTickets,
       COALESCE(b.tag_tickets, 0) AS tagTickets,
-      t.grade AS tag_grade, t.text AS tag_text
+      t.grade AS tag_grade, t.text AS tag_text, (SELECT COALESCE(MAX(version), 0) FROM chat_messages) AS chatVersion
     FROM users u LEFT JOIN user_photos p ON p.user_id = u.id LEFT JOIN user_balances b ON b.user_id = u.id ${EQUIPPED_TAG_JOIN}
     WHERE (u.role = 'player' AND u.active = 1) OR u.id = ? OR u.username IN (?, ?, ?) ORDER BY u.username`)
-    .bind(user.id, ...GAME_IDS.map(id => GAME_RULES[id].author)).all<Omit<BootstrapProfile, 'weeklyScore'>>(), weeklyScores(env.DB, weekStart(now), now.getTime())])
-    .then(([result, scores]): BootstrapProfile[] => result.results.map(row => ({ ...row, weeklyScore: scores.get(row.id) ?? 0 })));
+    .bind(user.id, ...GAME_IDS.map(id => GAME_RULES[id].author)).all<Omit<BootstrapProfile, 'weeklyScore'> & { chatVersion: number }>();
+  const profiles = Promise.all([profileRows, weeklyScores(env.DB, weekStart(now), now.getTime())])
+    .then(([result, scores]): BootstrapProfile[] => result.results.map(({ chatVersion: _chatVersion, ...row }) => ({ ...row, weeklyScore: scores.get(row.id) ?? 0 })));
   const [roster, games, ledger, dailyScores, attendance, kuji, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, toilet, { kujiNextPrice, ...dailyFree }, launchGift, notifications, lottoNotice, rankResults, stock] = await Promise.all([
     profiles,
     readGames(env.DB, user, GAME_IDS, now, profiles),
@@ -554,6 +556,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
   const summary: BootstrapSummary = { user: userView(user, viewer), players, games, attendance,
     inventory: { lottoTickets: viewer?.lottoTickets ?? 0, speettoTickets: viewer?.speettoTickets ?? 0, tagTickets: viewer?.tagTickets ?? 0 }, ...dailyFree,
     kuji: { ...kuji, nextPrice: kujiNextPrice }, lottoNotice, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, vault, quiz, snack, toilet, launchGift, notifications, noticesRead: parseNoticesRead(user.notices_read_json),
+    chatVersion: (await profileRows).results[0]?.chatVersion ?? 0,
     rankResults, stock, gamesOff, serverTime: now.toISOString(), timeZone: TIME_ZONE };
   return ledger && dailyScores ? { ...summary, ledger: ledger.results, dailyScores } : summary;
 }

@@ -3,6 +3,7 @@ import type { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { CHAT_REACTIONS, CHAT_RULES, type ChatPage, type ChatReceipt } from '../shared/chat';
+import type { BootstrapResponse } from '../shared/types';
 import worker, { type Env } from '../worker';
 import { reactToChat, readChat, readChatPhoto, sendChat } from '../worker/chat';
 import { hashToken } from '../worker/crypto';
@@ -196,5 +197,17 @@ describe('수다방', () => {
     expect((await request('/1/reaction', 'POST', { kind: 'heart' })).status).toBe(405);
     expect((await request('/x/photo')).status).toBe(404);
     expect(await db.prepare("SELECT COUNT(*) AS n FROM notifications").first('n')).toBe(0);
+  });
+
+  it('tells the home screen when the room has changed, without a request of its own', async () => {
+    const counter = async () => (await (await worker.fetch(new Request('https://example.org/api/bootstrap', { headers: { Cookie: `yegoom_session=${token}` } }),
+      { DB: db } as Env, { waitUntil() {} } as unknown as ExecutionContext)).json() as BootstrapResponse).chatVersion;
+    expect(await counter()).toBe(0);
+    const { message } = await say(siwon, { text: '홈에서도 보이나' });
+    const first = await counter();
+    expect(first).toBe((await read(min)).version);
+    await reactToChat(db, min, message.id, { kind: 'heart' });
+    expect(await counter()).toBe((await read(min)).version);
+    expect(await counter()).toBeGreaterThan(first);
   });
 });
