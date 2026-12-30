@@ -1,0 +1,170 @@
+{
+  "firstSeed": 20261229,
+  "machines": 100000,
+  "places": 3000000,
+  "list": "a060e61454ae579c",
+  "grades": [
+    {
+      "grade": "일반",
+      "kinds": 8,
+      "places": {
+        "count": 2249124,
+        "expected": 2250000,
+        "deviation": -0.000292,
+        "limit": 0.00125
+      },
+      "machinesWithOne": {
+        "count": 100000,
+        "expected": 100000,
+        "deviation": 0,
+        "limit": 0
+      },
+      "dolls": {
+        "1": {
+          "count": 281303,
+          "expected": 281141,
+          "deviation": 0.000072,
+          "limit": 0.001103
+        },
+        "2": {
+          "count": 281130,
+          "expected": 281141,
+          "deviation": -0.000005,
+          "limit": 0.001103
+        },
+        "3": {
+          "count": 280812,
+          "expected": 281141,
+          "deviation": -0.000146,
+          "limit": 0.001103
+        },
+        "4": {
+          "count": 281320,
+          "expected": 281141,
+          "deviation": 0.00008,
+          "limit": 0.001103
+        },
+        "5": {
+          "count": 280280,
+          "expected": 281141,
+          "deviation": -0.000383,
+          "limit": 0.001103
+        },
+        "6": {
+          "count": 282110,
+          "expected": 281141,
+          "deviation": 0.000431,
+          "limit": 0.001103
+        },
+        "9": {
+          "count": 281312,
+          "expected": 281141,
+          "deviation": 0.000076,
+          "limit": 0.001103
+        },
+        "10": {
+          "count": 280857,
+          "expected": 281141,
+          "deviation": -0.000126,
+          "limit": 0.001103
+        }
+      }
+    },
+    {
+      "grade": "희귀",
+      "kinds": 4,
+      "places": {
+        "count": 600126,
+        "expected": 600000,
+        "deviation": 0.000042,
+        "limit": 0.001155
+      },
+      "machinesWithOne": {
+        "count": 99852,
+        "expected": 99876,
+        "deviation": -0.000242,
+        "limit": 0.000556
+      },
+      "dolls": {
+        "7": {
+          "count": 150265,
+          "expected": 150032,
+          "deviation": 0.000389,
+          "limit": 0.002795
+        },
+        "8": {
+          "count": 150185,
+          "expected": 150032,
+          "deviation": 0.000256,
+          "limit": 0.002795
+        },
+        "11": {
+          "count": 149924,
+          "expected": 150032,
+          "deviation": -0.000179,
+          "limit": 0.002795
+        },
+        "13": {
+          "count": 149752,
+          "expected": 150032,
+          "deviation": -0.000466,
+          "limit": 0.002795
+        }
+      }
+    },
+    {
+      "grade": "영웅",
+      "kinds": 2,
+      "places": {
+        "count": 135622,
+        "expected": 135000,
+        "deviation": 0.000207,
+        "limit": 0.000598
+      },
+      "machinesWithOne": {
+        "count": 74991,
+        "expected": 74875,
+        "deviation": 0.001157,
+        "limit": 0.006858
+      },
+      "dolls": {
+        "12": {
+          "count": 67900,
+          "expected": 67811,
+          "deviation": 0.000656,
+          "limit": 0.006789
+        },
+        "14": {
+          "count": 67722,
+          "expected": 67811,
+          "deviation": -0.000656,
+          "limit": 0.006789
+        }
+      }
+    },
+    {
+      "grade": "전설",
+      "kinds": 1,
+      "places": {
+        "count": 15128,
+        "expected": 15000,
+        "deviation": 0.000043,
+        "limit": 0.000204
+      },
+      "machinesWithOne": {
+        "count": 14099,
+        "expected": 13962,
+        "deviation": 0.001374,
+        "limit": 0.00548
+      },
+      "dolls": {
+        "15": {
+          "count": 15128,
+          "expected": 15128,
+          "deviation": 0,
+          "limit": 0
+        }
+      }
+    }
+  ]
+}

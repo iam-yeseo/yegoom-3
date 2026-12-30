@@ -59,8 +59,9 @@ test('the places of the dolls are kept with the account, even when this browser 
   await page.goto('/#/myroom');
   await button(page, '인형 진열장 보기').press('Enter');
   const dialog = page.getByRole('dialog', { name: '인형 진열장' }), places = dialog.locator('.mr-places button');
-  await expect(places.first()).toHaveAttribute('aria-label', /번 인형/);
+  await expect(places.first()).toHaveAttribute('aria-label', /자리, 분홍하트 곰$/);
   await fill(page, OWN + ':dolls');
+  await places.first().tap();
   await dialog.getByRole('button', { name: '비우기' }).tap();
   await expect(places.first()).toHaveAttribute('aria-label', /비어 있음/);
   await expect(dialog.getByText('저장 공간이 부족해')).toHaveCount(0);
@@ -77,8 +78,9 @@ test('the dolls are sent while the cabinet is still open, and once more when the
   await page.goto('/#/myroom');
   await button(page, '인형 진열장 보기').press('Enter');
   const dialog = page.getByRole('dialog', { name: '인형 진열장' }), places = dialog.locator('.mr-places button'), note = dialog.locator('.mr-kept');
-  await expect(places.first()).toHaveAttribute('aria-label', /1번 인형/);
+  await expect(places.first()).toHaveAttribute('aria-label', /자리, 분홍하트 곰$/);
   await expect(note).toHaveCount(0);
+  await places.first().tap();
   await dialog.getByRole('button', { name: '비우기' }).tap();
   await expect(note).toContainText('저장했어요. 방문한 사람도 이 진열장을 봐요.');
   const first = [null, 5, null, null, null, null];

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { distance, seats, slope, type Layout, type Point, type SeatId } from './layout';
 import { planWallVisit } from './frame';
-import { planShelf } from './shelf';
+import { planDome, planShelf } from './shelf';
 import { stepWalk, walkPath } from './navigation';
 import { planSeat, restoreSeat, type Seat } from './seating';
 import { toward } from './words';
@@ -16,7 +16,7 @@ const keys: Record<string, Point> = {
 
 /** What the character can walk up to and use. */
 export const places = { sofa: '소파', stool: '스툴', pudding: '푸딩 소파', marsh: '마시멜로 스툴', cherrychair: '체리 의자', navysofa: '독서 소파', rattanbench: '라탄 벤치',
-  shelf: '인형 진열장', drawing: '캐치마인드 액자', stocks: '주식 전광판' };
+  shelf: '인형 진열장', dome: '유리 진열대', drawing: '캐치마인드 액자', stocks: '주식 전광판' };
 export type WalkAction = keyof typeof places;
 export type Visit = Exclude<WalkAction, SeatId>;
 export const isSeat = (id: WalkAction): id is SeatId => (seats as readonly string[]).includes(id);
@@ -188,8 +188,8 @@ export function useWalk(enabled: boolean, layout: Layout, arrive: (p: Point, sea
     const from = m.pose?.seat.approach ?? m.position ?? room.girl;
     let path: Point[];
     let target: Target | null = null;
-    if (id === 'shelf' || id === 'drawing' || id === 'stocks') {
-      const route = id === 'shelf' ? planShelf(room, from) : planWallVisit(room, from, id);
+    if (id && !isSeat(id)) {
+      const route = id === 'shelf' ? planShelf(room, from) : id === 'dome' ? planDome(room, from) : planWallVisit(room, from, id);
       if (!route) { refuse(`${places[id]} 앞이 막혀 있어요. 앞쪽을 비워 주세요.`); return; }
       path = route;
       target = { id };

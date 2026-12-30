@@ -42,7 +42,7 @@ for (const file of (await walk(dir)).sort()) {
   if (path === '_headers' || path === 'sw.js') continue;
   const url = path === 'index.html' ? '/' : '/' + path;
   revisions[url] = createHash('sha256').update(await readFile(file)).digest('hex').slice(0, 16);
-  if (url.startsWith('/icons/') || url.startsWith('/claw/dolls/') || /^\/characters\/sprites\/[^/]+-idle\.webp$/.test(url)) shell.add(url);
+  if (url.startsWith('/icons/') || /^\/characters\/sprites\/[^/]+-idle\.webp$/.test(url)) shell.add(url);
 }
 
 const worker = `

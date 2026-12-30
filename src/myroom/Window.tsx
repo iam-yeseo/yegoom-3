@@ -68,11 +68,16 @@ export function Message({ title, children, icon, alert = false, focus = false }:
 }
 
 /** A question or a failure over the room, with the way back and the way on. */
-export function Ask({ title, children, back, go, onBack, onGo, close, kind = '', more, ready = true, busy = false }: {
-  title: ReactNode; children: ReactNode; back: string; go: string; onBack: () => void; onGo: () => void;
+export function Ask({ title, children, back, go, onBack, onGo, close, kind = '', art, more, ready = true, busy = false }: {
+  title: ReactNode; children: ReactNode;
+  /** Without a name for it there is no way back at the moment. */
+  back?: string;
+  go: string; onBack: () => void; onGo: () => void;
   /** Leaves without an answer, where going back is one that has to be carried out as well. */
   close?: () => void;
   kind?: string;
+  /** Between the title and what is said. */
+  art?: ReactNode;
   /** Between what is said and the two buttons. */
   more?: ReactNode;
   /** Something has to be chosen before it goes on. */
@@ -82,16 +87,20 @@ export function Ask({ title, children, back, go, onBack, onGo, close, kind = '',
 }) {
   const dialog = useRef<HTMLDialogElement>(null), name = useId(), text = useId();
   useEffect(() => openSheet(dialog.current!), []);
+  // Another question in the same window begins at its title.
+  const asked = useRef(title);
+  useEffect(() => { if (typeof title === 'string' && asked.current !== title) dialog.current!.querySelector<HTMLElement>('h2')!.focus(); asked.current = title; }, [title]);
   return <dialog ref={dialog} className={`mr-window mr-ask ${kind}`} role="alertdialog" aria-labelledby={name} aria-describedby={text} aria-busy={busy || undefined}
     onCancel={event => { event.preventDefault(); if (!busy) (close ?? onBack)(); }}>
     <div className="mr-window-body">
-      {close ? <header><h2 id={name}>{title}</h2>
+      {close ? <header><h2 id={name} tabIndex={-1}>{title}</h2>
         <button type="button" className="mr-close" aria-label="닫기" disabled={busy} onClick={close}><Icon name="close" size={20}/></button></header>
-        : <h2 id={name}>{title}</h2>}
+        : <h2 id={name} tabIndex={-1}>{title}</h2>}
+      {art}
       <p id={text}>{children}</p>
       {more}
-      <footer className="mr-pair">
-        <button type="button" className="mr-button quiet" disabled={busy} onClick={onBack}>{back}</button>
+      <footer className={back && 'mr-pair'}>
+        {back && <button type="button" className="mr-button quiet" disabled={busy} onClick={onBack}>{back}</button>}
         <button type="button" className="mr-button" disabled={!ready || busy} onClick={onGo}>{go}</button>
       </footer>
     </div>

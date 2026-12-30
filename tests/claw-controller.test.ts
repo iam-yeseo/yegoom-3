@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('../src/claw/render', () => ({ createRenderer: (_canvas: HTMLCanvasElement, invalidate?: () => void) => {
   mocks.invalidate = invalidate ?? null;
-  return { draw: mocks.draw, resize: vi.fn(), destroy: mocks.destroy };
+  return { draw: mocks.draw, resize: vi.fn(), prepare: vi.fn(), destroy: mocks.destroy };
 } }));
 vi.mock('../src/claw/sound', () => ({ createSound: () => mocks.sound }));
 vi.mock('../src/motion', () => ({ reduced: () => false }));
@@ -53,7 +53,8 @@ function createClient(): Client {
     version: 0, generation: 1, nextPlayAt: 0 };
   return { preview: false, state, loading: false, busy: false, error: '', pendingPlay: null, pendingPurchase: null,
     forceStrong: false, setForceStrong: vi.fn(), load: vi.fn(async () => state), buy: vi.fn(async () => state),
-    play: vi.fn(async () => state), retryPlay: vi.fn(async () => state), completePlay: vi.fn() };
+    play: vi.fn(async () => state), retryPlay: vi.fn(async () => state), showPlay: vi.fn(), completePlay: vi.fn(),
+    collection: null, collectionFailed: false, loadCollection: vi.fn(async () => {}) };
 }
 function mount(client: Client) {
   const update = vi.fn((view: MachineView) => { latest = view; });

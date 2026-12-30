@@ -1,4 +1,4 @@
-import { floorOf, inRoom, load, shadow, spriteSrc, wallsOf, type Looks } from './art';
+import { floorOf, glass, inRoom, load, shadow, spriteSrc, wallsOf, type Looks } from './art';
 import { posed, standing } from './figure';
 import { ids, type Layout } from './layout';
 
@@ -17,6 +17,7 @@ export async function gather(next: () => Layout) {
 export function needed(layout: Layout, looks: Looks) {
   const names = [...dressed(layout), ...posed(layout), 'girl.shadow'];
   for (const id of ids) if (id !== 'girl' && !layout[id].stored) names.push(inRoom(id, layout[id].turn, looks), shadow(id, layout[id]).name);
+  if (!layout.dome.stored) names.push(glass);
   return names;
 }
 /** What small pictures of these rooms need. They are shown without it too, only not whole. */

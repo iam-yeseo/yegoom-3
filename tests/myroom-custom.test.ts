@@ -12,7 +12,7 @@ import { art, looksTheSame, shadow } from '../src/myroom/art';
 
 const added = ids.filter(id => initial[id].stored);
 /** What came with the three themes. A room saved before them knows nothing of it. */
-const themed = ids.slice(ids.indexOf('cherrychair'));
+const themed = ids.slice(ids.indexOf('cherrychair'), ids.indexOf('dome'));
 /** A room with nobody but the player in it. */
 const cleared = ids.reduce((room, id) => id === 'girl' || room[id].stored ? room : storePiece(room, id), initial);
 const sizes = ROOM_RULES.levels.map(({ tiles }) => tiles);
@@ -21,7 +21,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('new furniture', () => {
   it('waits in the cabinet, of every kind', () => {
-    expect(added).toHaveLength(36);
+    expect(added).toHaveLength(37);
     expect(themed).toHaveLength(18);
     expect(themed.every(id => initial[id].stored)).toBe(true);
     expect(new Set(added.map(id => piece(id).kind))).toEqual(new Set(['furniture', 'rug', 'prop', 'wall']));

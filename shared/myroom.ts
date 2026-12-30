@@ -1,4 +1,4 @@
-import { DOLL_TYPES } from './claw-physics';
+import { gradeOf, isDoll } from './dolls';
 
 /** 마이룸: everything that is kept of a room, for the player's other devices as well. */
 export interface RoomRecord {
@@ -20,12 +20,17 @@ export const ROOM_PHOTO = {
 } as const;
 export const PHOTO_REPORTS = { privacy: '허락 없이 올린 얼굴이나 개인정보가 있어요', upsetting: '보기 불편한 사진이에요', other: '다른 문제가 있어요' };
 export type PhotoReport = keyof typeof PHOTO_REPORTS;
-/** How a room is written. An app that does not send this knows neither the parts of a character
- * nor photos, and would lose them. */
-export const ROOM_FORMAT = 2;
+/** How a room is written. 1 knows neither the parts of a character nor photos, and 2 not the glass
+ * case. An app from before would lose what it does not know, so it cannot write over a newer room. */
+export const ROOM_FORMAT = 3;
+export const roomFormat = (sent: unknown): number => sent === 2 || sent === ROOM_FORMAT ? sent : 1;
 export const isPhoto = (frame: string | null): frame is string => !!frame && /^photo-[\w-]{1,100}$/.test(frame);
 export type SavedLayout = Record<string, unknown> & { size: number };
-export interface SavedDolls { dolls: (number | null)[]; chosen: boolean }
+export interface SavedDolls {
+  dolls: (number | null)[]; chosen: boolean;
+  /** The legendary doll in the glass case, wherever the case is. It is not there while the case is empty. */
+  dome?: number;
+}
 export interface SavedRoom {
   /** Goes up by one with every save. */
   revision: number;
@@ -69,15 +74,25 @@ function readLayout(value: unknown): SavedLayout | null {
 }
 function readDolls(value: unknown): SavedDolls | null {
   if (!object(value) || !Array.isArray(value.dolls) || value.dolls.length !== DOLL_PLACES) return null;
-  const dolls = value.dolls as unknown[];
-  if (!dolls.every(doll => doll === null || (count(doll, DOLL_TYPES) && doll > 0))) return null;
-  return { dolls: dolls as SavedDolls['dolls'], chosen: value.chosen === true };
+  const dolls = value.dolls as unknown[], { dome } = value;
+  if (!dolls.every(doll => doll === null || isDoll(doll)) || !(dome === undefined || dome === null || isDoll(dome))) return null;
+  return { dolls: dolls as SavedDolls['dolls'], chosen: value.chosen === true, ...(dome && { dome: dome as number }) };
 }
 
-/** Never more of a doll than there is. */
-export function withinOwned(dolls: SavedDolls['dolls'], counts: Record<number, number>): SavedDolls['dolls'] {
-  const shown: SavedDolls['dolls'] = [];
-  for (const doll of dolls) shown.push(doll !== null && shown.filter(other => other === doll).length < (counts[doll] ?? 0) ? doll : null);
+export type Counts = Record<number, number>;
+/** Only a legendary doll goes into the glass case. */
+export const LEGENDARY = 4;
+export const forDome = (doll: number) => gradeOf(doll) === LEGENDARY;
+/** What is in the glass case, when it is one that can be there and that the player has. */
+export const domeOwned = (dome: number | null | undefined, counts: Counts): number | null =>
+  dome && forDome(dome) && (counts[dome] ?? 0) > 0 ? dome : null;
+/** Never more of a doll than there is. The one in the glass case is not there for the cabinet. */
+export function withinOwned(dolls: SavedDolls['dolls'], counts: Counts, dome?: number | null): SavedDolls['dolls'] {
+  const shown: SavedDolls['dolls'] = [], inDome = domeOwned(dome, counts);
+  for (const doll of dolls) {
+    const used = shown.filter(other => other === doll).length + Number(doll === inDome);
+    shown.push(doll !== null && used < (counts[doll] ?? 0) ? doll : null);
+  }
   return shown;
 }
 
@@ -112,6 +127,8 @@ export interface VisitedRoom {
   layout: Record<string, unknown> & { size: number };
   /** null while the cabinet does not stand in the room. */
   dolls: (number | null)[] | null;
+  /** The doll in the glass case that stands in the room (`layout` says whether one does). */
+  dome: number | null;
   picture: HungPicture | null;
 }
 /** `mine`: the address is that of the reader's own room. */

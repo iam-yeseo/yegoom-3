@@ -1,7 +1,8 @@
 import { CLAW_RULES } from '../shared/balance';
 import type { AdminClawConfig } from '../shared/admin';
-import { CLAW, MACHINE, createBoard, simulateAttempt, type Board } from '../shared/claw-physics';
-import type { ClawCoinInput, ClawPlayInput, ClawResponse, ClawResult, ClawSummary, LedgerEntry } from '../shared/types';
+import { newBoard } from '../shared/claw-board';
+import { CLAW, MACHINE, simulateAttempt, type Board } from '../shared/claw-physics';
+import type { ClawCoinInput, ClawCollection, ClawPlayInput, ClawResponse, ClawResult, ClawSummary, LedgerEntry } from '../shared/types';
 
 const randomSeed = () => typeof globalThis.crypto !== 'undefined'
   ? crypto.getRandomValues(new Uint32Array(1))[0] : Math.floor(Math.random() * 0x100000000);
@@ -25,15 +26,23 @@ export function createClawPreview(options: { admin?: boolean; getConfig?: () => 
   let gold = 0;
   let score = 0;
   const ledger: LedgerEntry[] = [];
-  const plays = new Map<string, { payload: string; result: ClawResult }>();
+  const plays = new Map<string, { payload: string; result: ClawResult; at: string }>();
   const purchases = new Map<string, NonNullable<ClawResponse['purchase']>>();
 
   function summary(now = Date.now()): ClawSummary {
     return { coins, serverNow: now, isAdmin: admin };
   }
+  // Each request owns one receipt, even after a retry or a board reset.
+  function collection(): Required<Omit<ClawCollection, 'shown'>> {
+    const counts: Record<number, number> = {}, first: Record<number, string> = {};
+    if (!admin) for (const { result, at } of plays.values()) {
+      for (const { type } of result.prizes) { counts[type] = (counts[type] ?? 0) + 1; first[type] ??= at; }
+    }
+    return { counts, first };
+  }
   function state(now: number): ClawResponse {
     const wallet = summary(now);
-    board ??= createBoard(generation, randomSeed());
+    board ??= newBoard(generation, randomSeed());
     return structuredClone({ ...wallet, board, generation, version, nextPlayAt });
   }
   function record(currency: LedgerEntry['currency'], amount: number, reason: string, reference: string, now: number) {
@@ -81,7 +90,7 @@ export function createClawPreview(options: { admin?: boolean; getConfig?: () => 
     if (input.version !== version) throw new Error('기계 상태가 바뀌었어요. 다시 확인해 주세요.');
     if (!admin && coins < 1) throw new Error('남은 횟수가 없어요. 횟수를 먼저 사 주세요.');
     if (nextPlayAt > now) throw new Error('집게가 아직 움직이고 있어요. 잠시 기다려 주세요.');
-    board ??= createBoard(generation, randomSeed());
+    board ??= newBoard(generation, randomSeed());
     // Player demos never read the private server payout cadence or config.
     const config = admin ? options.getConfig?.() : undefined;
     const strong = admin && input.forceStrong === true || (config ? powerCounter + 1 >= config.payoutEvery : randomUnit() < .5);
@@ -95,13 +104,14 @@ export function createClawPreview(options: { admin?: boolean; getConfig?: () => 
     const clearBonus = !admin && cleared ? CLAW_RULES.clearScore : 0;
     const clearGold = !admin && cleared ? CLAW_RULES.clearGold : 0;
     const nextGeneration = generation + (cleared ? 1 : 0);
-    const nextBoard = cleared ? createBoard(nextGeneration, randomSeed()) : simulation.board;
-    const playId = `preview-${input.requestId}`;
+    const nextBoard = cleared ? newBoard(nextGeneration, randomSeed()) : simulation.board;
+    const playId = `preview-${input.requestId}`, had = collection().counts;
     const result: ClawResult = {
       requestId: input.requestId, playId, engine: CLAW_RULES.engine, x: input.x, stop, grip,
       caught: count > 0, prizes: simulation.prizes, doll: simulation.prizes[0] ?? null, target: simulation.target,
       points: admin ? 0 : count * CLAW_RULES.dollScore + clearBonus, gold: admin ? 0 : count * CLAW_RULES.dollGold + clearGold,
       clearBonus, clearGold, cleared, released: simulation.released, reason: simulation.reason,
+      ...(!admin && count > 0 && { before: Object.fromEntries(simulation.prizes.map(({ type }) => [type, had[type] ?? 0])) }),
     };
     if (!admin) coins -= 1;
     powerCounter = strong || count > 0 ? 0 : powerCounter + 1;
@@ -113,19 +123,12 @@ export function createClawPreview(options: { admin?: boolean; getConfig?: () => 
     if (!admin) record('gold', count * CLAW_RULES.dollGold, '캐릭터 뽑기 인형 보상', `claw:doll:${playId}`, now);
     record('score', clearBonus, '캐릭터 뽑기 클리어 보너스', `claw:clear:${playId}`, now);
     record('gold', clearGold, '캐릭터 뽑기 클리어 보너스', `claw:clear:${playId}`, now);
-    plays.set(input.requestId, { payload, result });
+    plays.set(input.requestId, { payload, result, at: new Date(now).toISOString() });
     return { ...state(now), result: structuredClone(result), replayed: false };
   }
   return { read, buy, play, summary,
     get gold() { return gold; }, get score() { return score; },
     get ledger() { return structuredClone(ledger); },
-    // Each request owns one receipt, even after a retry or a board reset.
-    get counts() {
-      const counts: Record<number, number> = {};
-      if (!admin) for (const { result } of plays.values()) {
-        for (const { type } of result.prizes) counts[type] = (counts[type] ?? 0) + 1;
-      }
-      return counts;
-    },
+    get collection() { return collection(); },
   };
 }

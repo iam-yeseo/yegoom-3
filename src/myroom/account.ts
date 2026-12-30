@@ -19,7 +19,12 @@ interface Common extends Texts {
    * keeps a room only over the revision that it was made from. As long as it still has this one, each of these can
    * hang there at any moment; once it has a later one, whatever had not arrived by then never will. */
   doubt?: (string | null)[];
+  /** The dolls that were sent since then while no answer came, just like `doubt`. Should one of these turn out to be what
+   * the account has, then it came from here, and what the player has done since counts: also when that was to take it back. */
+  dollsSent?: (string | null)[];
 }
+/** What is still on its way. */
+type Open = Pick<Common, 'doubt' | 'dollsSent'>;
 const parts = ['layout', 'dolls', 'frame'] as const;
 const keyOf = (key: string, part: keyof Texts) => part === 'layout' ? key : `${key}:${part}`;
 const commonKey = (key: string) => key + ':account';
@@ -45,13 +50,15 @@ function here(key: string): Texts {
   common(key);
   return { layout: read(key), dolls: read(keyOf(key, 'dolls')), frame: read(keyOf(key, 'frame')) };
 }
-/** Something here has not reached the account yet. */
+/** Something here has not reached the account yet, or something that was given up here can still arrive there. */
 export function unsent(key: string): string | null {
   const now = here(key), base = common(key);
-  return parts.some(part => now[part] !== (base?.[part] ?? null)) ? JSON.stringify(now) : null;
+  return base?.dollsSent || parts.some(part => now[part] !== (base?.[part] ?? null)) ? JSON.stringify(now) : null;
 }
 /** Whether the account has never had a decorated room, but this browser does. */
 export const isNew = (key: string) => read(key) !== null && !common(key)?.layout;
+/** The dolls that are on show in the room of the account, as this browser last heard of it. null: nothing was ever chosen there. */
+export const knownDolls = (key: string) => readDisplay(common(key)?.dolls ?? null);
 export const isLatest = (key: string, saved: SavedRoom) => common(key)?.revision === saved.revision;
 /** What hung in the frame of the account when this browser last heard of it. */
 export const knownFrame = (key: string): string | null => common(key)?.frame ?? null;
@@ -67,12 +74,13 @@ const revisionOf = (key: string) => common(key)?.revision ?? 0;
 
 /** Writes down what could only be remembered so far. Whether all of it will still be here after the app was closed. */
 const store = (key: string) => { common(key); return names(key).every(name => isWritten(name) || put(name, read(name))); };
-const noted = (key: string, doubt: Common['doubt']) =>
-  JSON.stringify({ ...common(key) ?? { layout: null, dolls: null, frame: null, revision: 0 }, doubt: doubt?.length ? doubt : undefined });
+const noted = (key: string, open: Open) =>
+  JSON.stringify({ ...common(key) ?? { layout: null, dolls: null, frame: null, revision: 0 }, ...open }, (_, value) => Array.isArray(value) && !value.length ? undefined : value);
 /** Whether it could be written down. When it could not, nothing has changed. */
-const note = (key: string, doubt: Common['doubt']) => store(key) && put(commonKey(key), noted(key, doubt));
+const note = (key: string, open: Open) => store(key) && put(commonKey(key), noted(key, open));
+const setOpen = (key: string, open: Open) => { if (!note(key, open)) remember(commonKey(key), noted(key, open)); };
 function setDoubt(key: string, doubt: Common['doubt']) {
-  if ((doubt?.length || common(key)?.doubt) && !note(key, doubt)) remember(commonKey(key), noted(key, doubt));
+  if (doubt?.length || common(key)?.doubt) setOpen(key, { doubt });
 }
 /** Whether it could be written down that something is on its way to the frame. Without that nobody would ask what became
  * of it once the app was closed, so nothing is hung then. */
@@ -104,7 +112,7 @@ export async function ask(owner: string, keyOf: (lab: boolean) => string): Promi
 function keep(key: string, next: Texts, base: Common) {
   const moved = next.layout !== read(key), before = common(key);
   // Reading the same room once more says nothing about what is on its way to it.
-  if (before?.revision === base.revision) base = { ...base, doubt: before.doubt };
+  if (before?.revision === base.revision) base = { ...base, doubt: before.doubt, dollsSent: before.dollsSent };
   // Written last, and only when everything else could be: with an older one here the next
   // visit compares the rooms again, and nothing is taken for what it is not.
   const all = parts.map(part => write(keyOf(key, part), next[part])).every(Boolean);
@@ -125,11 +133,11 @@ function outfit(text: string | null): string | null {
   return JSON.stringify(rest);
 }
 /** The dolls and the drawing, each from where it was changed. Changed in both places, the
- * account keeps what it has. */
-function merge(mine: Texts, base: Common | null, theirs: Texts) {
+ * account keeps what it has, unless that is something that was sent from here before. */
+function merge(mine: Texts, base: Common | null, theirs: Texts, sent = base?.dollsSent) {
   const pick = (part: 'dolls' | 'frame') => {
-    const before = base?.[part] ?? null;
-    return mine[part] !== before && theirs[part] === before ? mine[part] : theirs[part];
+    const before = base?.[part] ?? null, ours = part === 'dolls' && !!sent?.includes(theirs.dolls);
+    return ours || (mine[part] !== before && theirs[part] === before) ? mine[part] : theirs[part];
   };
   return { dolls: pick('dolls'), frame: pick('frame') };
 }
@@ -137,7 +145,7 @@ function merge(mine: Texts, base: Common | null, theirs: Texts) {
  * is, to be sent. False when both rooms were decorated: then the player has to choose. */
 export function receive(key: string, saved: SavedRoom | null): boolean {
   const mine = here(key), base = common(key);
-  if (!saved) { if (base && !pending(key, saved)) write(commonKey(key), null); return true; }
+  if (!saved) { if (base && (base.revision || !(base.doubt || base.dollsSent))) write(commonKey(key), null); return true; }
   if (base?.revision === saved.revision && (mine.layout !== null || !saved.room.layout)) return true;
   const theirs = written(saved.room);
   if (mine.layout !== null && mine.layout !== base?.layout && theirs.layout !== null
@@ -170,23 +178,34 @@ const newest = (owner: string, key: string): Promise<RoomState | null> => ask(ow
 
 async function deliver(what: Sending, mixed?: Pick<Texts, 'dolls' | 'frame'>, latest = what.over, merges = 0): Promise<Sent> {
   const { owner, key, lab, layout } = what, base = common(key), revision = (latest ?? base)?.revision ?? 0;
-  const own = { ...(layout && { layout: JSON.stringify(layout) }), ...mixed }, texts: Texts = { ...here(key), ...own };
+  const local = here(key), own = { ...(layout && { layout: JSON.stringify(layout) }), ...mixed }, texts: Texts = { ...local, ...own };
   const room = { layout: layout ?? (texts.layout === null ? null : loadRoom(key)), dolls: readDisplay(texts.dolls), frame: texts.frame };
   function kept(saved: SavedRoom): Sent {
-    // What was changed here meanwhile stays, and goes out the next time.
-    keep(key, { ...here(key), ...own }, { revision: saved.revision, ...texts });
+    // A frame save or a merge also sends the dolls. Another window may have moved them or taken
+    // that move back meanwhile. Keep that choice here and only mark the sent version as received.
+    const now = here(key), dolls = now.dolls === local.dolls ? texts.dolls : now.dolls;
+    keep(key, { ...now, ...own, dolls }, { revision: saved.revision, ...texts });
     return { kind: 'kept' };
   }
   let saved: SavedRoom | null | undefined, clash = false, passed = false;
+  // Written down before they go out: the app can be closed before the answer comes. What another device has put up is not ours.
+  const sentBefore = base?.dollsSent ?? [], fresh = texts.dolls !== (base?.dolls ?? null) && texts.dolls === read(keyOf(key, 'dolls')) && !sentBefore.includes(texts.dolls);
+  if (fresh) setOpen(key, { dollsSent: [...sentBefore, texts.dolls] });
+  /** These never will arrive. Another window may have heard of a later room by now: with that they are forgotten already. */
+  function never() {
+    const now = common(key);
+    if (fresh && now?.dollsSent && now.revision === (base?.revision ?? 0)) setOpen(key, { dollsSent: now.dollsSent.filter(sent => sent !== texts.dolls) });
+  }
   const before = read(commonKey(key));
   try {
     ({ saved } = await api.saveRoom(owner, { lab, revision, format: ROOM_FORMAT, room }));
-    if (!saved) return { kind: 'failed' };
+    if (!saved) { never(); return { kind: 'failed' }; }
     // It was kept, and by now there is a later one that another window has heard of. That one is what everybody sees.
     passed = isOld(key, before, saved);
     if (!passed) return kept(saved);
   } catch (error) {
     clash = (error as ApiFailure).code === 'ROOM_CONFLICT';
+    if (clash || refusedByServer(error) || nothingKept(error)) never();
     if (!clash && refusedByServer(error)) return { kind: 'refused', message: (error as ApiFailure).message };
     if (!clash && nothingKept(error)) return { kind: 'failed' };
   }
@@ -210,7 +229,7 @@ async function deliver(what: Sending, mixed?: Pick<Texts, 'dolls' | 'frame'>, la
   // The other device has only put up dolls or a drawing. Both changes fit into one room, also
   // when the account had none before: then what they had in common is an empty one.
   if (layout && !what.over && merges < MERGES && (decorated === null || decorated === outfit(base?.layout ?? null) || decorated === outfit(texts.layout))) {
-    return deliver(what, merge(here(key), base, theirs), saved, merges + 1);
+    return deliver(what, merge(here(key), base, theirs, common(key)?.dollsSent), saved, merges + 1);
   }
   return { kind: 'other', saved };
 }
@@ -277,7 +296,7 @@ export const hang = (owner: string, key: string, lab: boolean, frame: string | n
     // Written down before it goes out: the app can be closed before the answer comes. Whatever cannot be written down is
     // not shown to anybody. Only to empty the frame there is always a way: it shows nobody more than they see already.
     const doubt = [...common(key)?.doubt ?? [], frame], revision = revisionOf(key);
-    if (!note(key, doubt)) { if (frame !== null) return { kind: 'full' }; setDoubt(key, doubt); }
+    if (!note(key, { doubt })) { if (frame !== null) return { kind: 'full' }; setDoubt(key, doubt); }
     const sent = await deliver({ owner, key, lab }, { dolls: here(key).dolls, frame });
     // Another window has heard of a later room meanwhile, and what was sent from here was turned away or given up there.
     // Whatever it has noted since is its own, and nothing is sent once more behind the back of the player.

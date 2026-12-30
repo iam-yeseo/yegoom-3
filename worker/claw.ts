@@ -1,7 +1,9 @@
 import { ADMIN_GRANT_SQL, grantBindings, type AdminGrant } from './admin-grant';
 import { CLAW_RULES, PLAY_RULES, playClosed } from '../shared/balance';
 import { ADMIN_LIMITS, type AdminClawConfig } from '../shared/admin';
-import { CLAW, DOLL_TYPES, MACHINE, createBoard, simulateAttempt, type Board } from '../shared/claw-physics';
+import { newBoard } from '../shared/claw-board';
+import { CLAW, MACHINE, simulateAttempt, type Board } from '../shared/claw-physics';
+import { isDoll } from '../shared/dolls';
 import type { ClawCoinInput, ClawCollection, ClawPlayInput, ClawResponse, ClawResult, ClawState, ClawSummary } from '../shared/types';
 import { weekStart } from './rules';
 
@@ -86,13 +88,13 @@ export async function getClawSummary(db: D1Database, user: Actor, now = Date.now
     : await db.prepare(`SELECT ${walletColumns} FROM claw_accounts WHERE user_id = ?`).bind(user.id).first<WalletRow>();
   return summary(user, row, now);
 }
-/** Count each saved win once without creating a machine or a wallet. */
+/** Count each saved win once, and when the first of its kind was caught, without creating a machine or a wallet. */
 export async function getClawCollection(db: D1Database, user: Actor): Promise<ClawCollection> {
-  const counts: Record<number, number> = {};
-  if (user.role !== 'player') return { counts };
+  const counts: Record<number, number> = {}, first: Record<number, string> = {};
+  if (user.role !== 'player') return { counts, first };
   // In current receipts doll duplicates prizes[0]. Only legacy wins need the fallback.
   const { results } = await db.prepare(`
-    SELECT json_extract(prize.value, '$.type') AS doll_type, COUNT(*) AS copies
+    SELECT json_extract(prize.value, '$.type') AS doll_type, COUNT(*) AS copies, MIN(p.created_at) AS first_at
     FROM claw_plays p, json_each(CASE
       WHEN NOT json_valid(p.result_json) THEN '[]'
       WHEN json_type(p.result_json, '$.prizes') = 'array' THEN json_extract(p.result_json, '$.prizes')
@@ -100,17 +102,17 @@ export async function getClawCollection(db: D1Database, user: Actor): Promise<Cl
     END) prize
     WHERE p.user_id = ? AND p.caught > 0 AND prize.type = 'object'
       AND json_type(prize.value, '$.type') = 'integer'
-    GROUP BY doll_type HAVING doll_type BETWEEN 1 AND ?`)
-    .bind(user.id, DOLL_TYPES).all<{ doll_type: number; copies: number }>();
-  for (const row of results) counts[row.doll_type] = row.copies;
-  return { counts };
+    GROUP BY doll_type ORDER BY doll_type`)
+    .bind(user.id).all<{ doll_type: number; copies: number; first_at: string }>();
+  for (const { doll_type: id, copies, first_at } of results) if (isDoll(id)) { counts[id] = copies; first[id] = first_at; }
+  return { counts, first };
 }
 async function machine(db: D1Database, user: Actor): Promise<AccountRow> {
   let row = await wallet(db, user);
   if (row.board_json === null) {
     // This is one-time pile creation, not a play simulation. Existing machines
     // are read verbatim and never re-settled by GET or bootstrap.
-    const board = createBoard(row.generation, randomSeed());
+    const board = newBoard(row.generation, randomSeed());
     await db.prepare(`UPDATE claw_accounts SET board_json = ? WHERE user_id = ? AND board_json IS NULL AND version = ?
       AND EXISTS (SELECT 1 FROM users WHERE id = ? AND role = ? AND active = 1)`)
       .bind(JSON.stringify(board), user.id, row.version, user.id, user.role).run();
@@ -218,12 +220,15 @@ export async function playClaw(db: D1Database, user: Actor, input: Record<string
   const caught = sim.prizes.length > 0; const cleared = caught && sim.board.length === 0;
   const clearBonus = !admin && cleared ? CLAW_RULES.clearScore : 0; const clearGold = !admin && cleared ? CLAW_RULES.clearGold : 0;
   const generation = account.generation + (cleared ? 1 : 0);
-  const nextBoard = cleared ? createBoard(generation, randomSeed()) : sim.board;
+  const nextBoard = cleared ? newBoard(generation, randomSeed()) : sim.board;
   const powerCounter = strong || caught ? 0 : account.power_counter + 1;
+  // Nothing is caught in between: the receipt is only written while the machine is still at this version.
+  const had = caught && !admin ? (await getClawCollection(db, user)).counts : null;
   const id = crypto.randomUUID(); const date = new Date(now); const createdAt = date.toISOString();
   const result: ClawResult = { requestId: play.requestId, playId: id, engine: CLAW_RULES.engine, x: play.x, stop, grip, caught, prizes: sim.prizes,
     doll: sim.prizes[0] ?? null, target: sim.target, points: admin ? 0 : sim.prizes.length * CLAW_RULES.dollScore + clearBonus,
-    gold: admin ? 0 : sim.prizes.length * CLAW_RULES.dollGold + clearGold, clearBonus, clearGold, cleared, released: sim.released, reason: sim.reason };
+    gold: admin ? 0 : sim.prizes.length * CLAW_RULES.dollGold + clearGold, clearBonus, clearGold, cleared, released: sim.released, reason: sim.reason,
+    ...(had && { before: Object.fromEntries(sim.prizes.map(({ type }) => [type, had[type] ?? 0])) }) };
   const writes: D1PreparedStatement[] = [
     db.prepare(`INSERT OR IGNORE INTO claw_plays (id, user_id, request_id, generation, version, claw_x, stop, caught, score, gold, clear_bonus, result_json, created_at)
       SELECT ?, a.user_id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM claw_accounts a JOIN users u ON u.id = a.user_id

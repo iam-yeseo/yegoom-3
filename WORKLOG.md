@@ -2,6 +2,29 @@
 
 이 파일은 이전 작업 기록을 보존합니다. 새 작업 내역과 최신 인계 사항은 노션 [예굼방 아케이드 3 개발 노트](https://app.notion.com/p/iamyesir/4453c0a0927380d196bafdaa2e2f4a42?v=4453c0a0927380c89481000ce9bbc72d)에서 확인합니다. 기록 방법은 [CLAUDE.md](CLAUDE.md)의 "작업 로그" 절을 따릅니다.
 
+## 2026-12-29 12:07 KST · Claude · claude/doll-collection
+
+**바뀐 것** — 인형 도감 작업 2단계: 서버와 미리보기의 새 판, 획득 기록. 마이그레이션은 없다.
+- 새 판은 처음 만들 때와 마지막 인형이 나온 뒤에만 `newBoard`로 채운다(`worker/claw.ts`, `src/claw-preview.ts`). 등급이 정해지기 전이라 지금은 전과 같은 균등 추첨이다. 진행 중인 판은 저장된 그대로 끝까지 쓴다.
+- `/api/claw/collection`에 종류별로 처음 뽑은 시각 `first`를 더했다. 개수는 전과 같고, 번호 범위 대신 목록에 있는 인형인지로 거른다.
+- 뽑은 결과의 영수증에 그 전까지 가지고 있던 수 `before`를 남긴다. 처음 만난 인형 표시는 이것으로만 정한다. 이 필드가 없는 옛 영수증에는 표시하지 않는다. 운영자 기계에는 남기지 않는다.
+
+**확인** — `tsc` 통과. 새 `tests/claw-collection.test.ts` 9건(시안의 등급 목록으로 실제 D1에서 판 생성·재시도·동시 요청·마지막 두 개·같은 인형 두 개·옛 `doll` 기록), 고친 `claw-preview`와 `integration`의 집게 관련 38건, `claw-physics`·`claw-replay`·`claw-controller`·`claw-render` 통과. 조회 비용은 로컬 D1에서 한 계정이 2,500번 뽑았을 때 7,501행·9ms여서 집계 표는 만들지 않았다.
+
+**남은 일·주의** — 도감·결과창·확률 안내 화면이 다음이다.
+
+## 2026-12-29 11:58 KST · Claude · claude/doll-collection
+
+**바뀐 것** — 인형 도감·진열대 작업의 첫 단계. 화면과 운영 동작은 아직 바뀌지 않는다.
+- 인형 목록을 `shared/doll-list.json` 하나로 모았다(`shared/dolls.ts`가 읽고 검사). 기존 15종은 무게·반경을 그대로 옮기고 이름과 등급은 `null`로 두었다.
+- 등급 확률(75·20·4.5·0.5%)은 `shared/balance.ts`의 `DOLL_GRADES`. 새 판은 `shared/claw-board.ts`의 `newBoard`가 채우고 인형마다 무게를 함께 저장한다. 등급이 하나도 정해지지 않은 동안에는 예전 방식(15종 균등)으로 채운다. 일부만 정해졌거나 빈 등급이 있으면 판을 만들기 전에 오류가 난다.
+- 새 인형은 파일명만으로 등록한다: `scripts/add-dolls.mjs`, 규칙은 `docs/dolls.md`. 그림 변환에 쓰는 `sharp`를 개발용 의존성으로 적었다(이미 설치돼 있던 판).
+- 시안의 이름·등급 제안은 `tests/fixtures/doll-list.proposed.json`에만 있고 배포하지 않는다.
+
+**확인** — `tsc` 통과. `tests/dolls.test.ts`·`tests/doll-files.test.ts` 70건, `tests/claw-physics.test.ts` 통과(원본 엔진 대조 포함). 나누기 전후 `createBoard` 400판이 같은 값. 분포 검사 10만 판 결과는 `tests/fixtures/doll-distribution.json`.
+
+**남은 일·주의** — 서버의 판 생성과 획득 기록, 도감, 진열대가 다음 단계다. 15종의 이름·등급이 확정되기 전에는 `shared/doll-list.json`의 `null`을 채우지 않는다.
+
 ## 2026-12-29 11:24 KST · Codex · claude/myroom-visit-style
 
 **바뀐 것** — #123. 사용자가 개방을 12월 29일로 앞당기고 Codex에게 변경 공지부터 운영 DB, 머지까지 맡겼다. 앞선 1월 1일 및 72시간 대기 조건을 대체한다. #125의 변경 안내를 함께 반영하고 출시 공지의 날짜와 요약을 수정했다. 출시 공지, 변경 안내, 최초 공지는 각각 읽음 ID를 보존했다. 앱 동작과 Worker, 0069는 검수본과 같다.
