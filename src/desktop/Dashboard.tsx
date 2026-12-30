@@ -134,9 +134,9 @@ export function DesktopGames({ data, go, mystery, achievements }: DesktopProps &
   return <div className="pc-main-grid pc-games">
     <div className="pc-stack">
       {closed && <p className="connection-banner">{PLAY_RULES.closedMessage}</p>}
-      <GameGrid title="같이 하기" tiles={together} go={go} note={together.length + '개'}
+      <GameGrid title="같이 하기" tiles={together} go={go} showStatus note={together.length + '개'}
         more={<More onClick={achievements}>도전과제</More>}/>
-      <div ref={solo}><GameGrid title="혼자 하기" tiles={alone} go={go} note={alone.length + '개'}/></div>
+      <div ref={solo}><GameGrid title="혼자 하기" tiles={alone} go={go} showStatus note={alone.length + '개'}/></div>
     </div>
     <aside className="pc-rail">
       {snack && <section className="pc-snack-card"><h2>오늘 야식은 뭐 먹지?</h2>

@@ -189,10 +189,10 @@ export function TodoCard({ data, todos, tiles, go, onClaimed, desktop }: { deskt
   </Section>;
 }
 
-/** Names only: what each game waits for is in 지금 할 일 and in the 게임 tab. */
-export function GameGrid({ title, note, more, tiles, go }: { title: string; note?: string; more?: ReactNode; tiles: GridTile[]; go: Go }) {
+/** Home keeps names short. The games tab includes each game's current status. */
+export function GameGrid({ title, note, more, tiles, go, showStatus = false }: { title: string; note?: string; more?: ReactNode; tiles: GridTile[]; go: Go; showStatus?: boolean }) {
   return <Section title={title} note={note} more={more}>
-    <div className="home-grid five">{tiles.map(tile => <GameTile key={tile.id} tile={tile} plain go={go} />)}</div>
+    <div className="home-grid five">{tiles.map(tile => <GameTile key={tile.id} tile={tile} plain={!showStatus} go={go} />)}</div>
   </Section>;
 }
 /** The solo games on home, one line of them; the rest are in the 게임 tab. */
