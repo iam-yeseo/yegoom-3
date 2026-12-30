@@ -121,7 +121,9 @@ test('subway preview: the cab view and the brake handle fit any screen, and the 
   await expectCabFrame(page, '지하', current);
   // Hold the same live cab frame across rotations. Otherwise a slow GPU can
   // let the train pass the station and the result dialog cover the buttons.
-  await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000);
+  // 09:22 is past the test's 90s deadline but in the same slot. The controller
+  // treats the single long frame as a stall, so no driving time is skipped.
+  await page.clock.pauseAt(new Date(now.getTime() + 120_000));
   const controls = page.locator('.subway-controls');
   await expect(shell(page)).toHaveAttribute('data-tone', 'light');
   const appFont = await page.locator('html').evaluate(el => getComputedStyle(el).fontFamily);
