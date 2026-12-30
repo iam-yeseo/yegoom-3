@@ -19,7 +19,7 @@ import type {
   ArcadeFinishInput, ArcadeFinishResponse, ArcadeStartInput, ArcadeState, BingoAction, BingoCreateInput, BingoInput, BingoPollResponse, BingoResponse, ToiletAction, ToiletPollResponse, ToiletPushInput, ToiletResponse,
   SantaFinishInput, SantaFinishResponse, SantaRunInput, SantaState,
   SubwayFinishInput, SubwayFinishResponse, SubwayRunInput, SubwayState,
-  LaunchGiftResponse, LuckPhotoResponse, RoomDomeInput, RoomSaveInput, RoomState, PasswordChangeInput, RankingResponse, TagDrawInput, TagEvolveInput, TagResponse, NotificationsResponse, NotificationSummary,
+  LaunchGiftResponse, LuckPhotoResponse, RoomDomeInput, RoomSaveInput, RoomState, PasswordChangeInput, RankingResponse, TagDrawInput, TagEvolveInput, TagResponse, NotificationPeek, NotificationsResponse, NotificationSummary,
   AchievementsResponse, AchievementClaimInput, AchievementEventInput } from "../shared/types";
 import type { GuestEntry, GuestPage } from "../shared/guestbook";
 import type { PhotoReport, ReportedPhoto, VisitAnswer, VisitList } from "../shared/myroom";
@@ -390,6 +390,7 @@ export const api = {
   readNotices: (owner: string, ids: string[]) => accountRequest<NoticesReadResponse>(owner, "/notices/read", { method: "POST", body: JSON.stringify({ ids }) }),
   notifications: (owner: string, before?: string) =>
     accountRequest<NotificationsResponse>(owner, `/notifications${before ? `?before=${encodeURIComponent(before)}` : ""}`),
+  notificationsPeek: (owner: string) => accountRequest<NotificationPeek>(owner, "/notifications?peek=1"),
   ranking: (period: RankingPeriod, owner: string) => accountRequest<RankingResponse>(owner, `/ranking?period=${period}`),
   rankingHistory: (period: RankingPeriod, before: string, owner: string) =>
     accountRequest<Pick<RankingResponse, "history" | "nextBefore">>(owner, `/ranking?period=${period}&before=${encodeURIComponent(before)}&view=history`),

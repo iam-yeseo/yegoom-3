@@ -47,7 +47,7 @@ import { ProfileError, updateProfile, uploadProfilePhoto, deleteProfilePhoto, re
 import { PhotoError } from './photos';
 import { PROFILE_PHOTO, LUCK_PHOTO } from '../shared/profile';
 import { LuckPhotoError, uploadLuckPhoto, readLuckPhoto, luckPhotoUrl } from './luck-photos';
-import { notificationsRoute, readNotificationSummary, sendAdminNotification, NotificationError, notify } from './notifications';
+import { notificationsRoute, peekNotifications, readNotificationSummary, sendAdminNotification, NotificationError, notify } from './notifications';
 import { pushAction, pushConfig, pushSettings, type PushEnv } from './push';
 import { dispatchPush } from './push-delivery';
 import { isNoticeId, parseNoticesRead } from '../shared/notices';
@@ -1113,6 +1113,8 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     return json(await readCatchmindGallery(env.DB, before, limit));
   }
   if (url.pathname === '/api/notifications') {
+    // The PC bell looks at the newest few without opening the centre.
+    if (request.method === 'GET' && url.searchParams.get('peek') === '1') return json(await peekNotifications(env.DB, user.id));
     const page = await notificationsRoute(env.DB, user, request.method, url.searchParams.get('before'), now);
     // Opening the centre (its first page) is itself an achievement.
     if (!url.searchParams.get('before') && user.role === 'player') await syncAchievements(env.DB, user.id, now, [], ['profile']).catch(() => undefined);

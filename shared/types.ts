@@ -17,7 +17,7 @@ export type Role = 'player' | 'admin';
 export interface PhotoMetadata { url: string; version: number }
 export interface ProfileMetadata { displayName: string; photoVersion: number | null }
 export interface LuckPhotoResponse { photo: PhotoMetadata; serverTime: string }
-export type { AppNotification, NotificationSummary, NotificationsResponse } from './notifications';
+export type { AppNotification, NotificationPeek, NotificationSummary, NotificationsResponse } from './notifications';
 export type { AchievementsResponse, AchievementProgress, AchievementClaimInput, AchievementEventInput } from './achievements';
 import type { NotificationSummary } from './notifications';
 import type { RankResult } from './ranking-rewards';

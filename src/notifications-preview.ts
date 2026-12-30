@@ -1,4 +1,4 @@
-import { NOTIFICATION_RULES, type AppNotification, type NotificationsResponse } from '../shared/notifications';
+import { NOTIFICATION_RULES, type AppNotification, type NotificationPeek, type NotificationsResponse } from '../shared/notifications';
 
 /** The serverless preview shows the same five kinds the server can send, with a
  * fixed seed so the screen looks the same on every visit. Nothing is stored. */
@@ -31,6 +31,10 @@ export function previewNotifications(viewerId: string, before?: string): Notific
   const more = last ? all.some(notification => notification.id < last.id) : false;
   return { notifications: page, unread: 0, serverTime: now.toISOString(),
     nextBefore: more && last ? `${last.createdAt}|${last.id}` : null };
+}
+/** The PC bell's preview of the same seed. */
+export function previewNotificationPeek(viewerId: string): NotificationPeek {
+  return { notifications: seed(viewerId, new Date()).slice(0, NOTIFICATION_RULES.peekLimit) };
 }
 /** The bell badge and the toast queue use the same seed before any API exists. */
 export function previewNotificationSummary(viewerId: string) {

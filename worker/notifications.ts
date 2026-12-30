@@ -1,5 +1,5 @@
 import { ADMIN_GRANT_SQL, grantBindings, requireAdminGrant, type AdminGrant } from './admin-grant';
-import { NOTIFICATION_RULES, type AppNotification, type NotificationKind, type NotificationPayload, type NotificationSummary, type NotificationsResponse } from '../shared/notifications';
+import { NOTIFICATION_RULES, type AppNotification, type NotificationKind, type NotificationPayload, type NotificationPeek, type NotificationSummary, type NotificationsResponse } from '../shared/notifications';
 
 export class NotificationError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
@@ -102,6 +102,16 @@ export async function readNotifications(db: D1Database, userId: string, before: 
   const last = items[items.length - 1];
   return { notifications: items, unread: cursor ? rows[0]?.unread ?? 0 : 0,
     nextBefore: hasMore && last ? `${last.createdAt}|${last.id}` : null, serverTime: now.toISOString() };
+}
+
+/** The PC bell's preview. Unlike the bootstrap summary, whose rows are only the
+ * toast queue, this is the newest few of everything the reader may see. It
+ * leaves the watermark alone, so the badge and the centre's 새 알림 stay. */
+export async function peekNotifications(db: D1Database, userId: string): Promise<NotificationPeek> {
+  const rows = (await db.prepare(`SELECT n.id, n.actor_id, n.payload_json, n.created_at, ${WATERMARK} AS seen_at
+    FROM notifications n WHERE ${VISIBLE} ORDER BY n.created_at DESC, n.id DESC LIMIT ?`)
+    .bind(userId, userId, NOTIFICATION_RULES.peekLimit).all<Row & { seen_at: string }>()).results;
+  return { notifications: rows.map(row => view(row, row.seen_at)) };
 }
 
 /** `GET /api/notifications[?before=…]` for every signed-in account. */
