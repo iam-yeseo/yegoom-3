@@ -592,6 +592,24 @@ details:not(.ticket-day) > summary::after {
   color: #a74031;
   line-height: 1.5;
 }
+/* The whole app could not be drawn (AppErrorBoundary): the notice stands alone in the middle of the page. */
+.app-error {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 24px;
+  background: var(--cream);
+}
+.app-error > .card {
+  display: grid;
+  gap: 12px;
+  width: min(100%, 400px);
+  padding: 24px;
+}
+.app-error h2 {
+  font-size: 18px;
+  color: var(--text);
+}
 /* Entry */
 /* Everything fits one phone screen: the characters give way first when it is short. */
 .login-hero > .wordmark > span {

@@ -606,7 +606,12 @@ export function toast(text: string, o: { hold?: number; wrap?: boolean } = {}) {
 /** Global press feedback for buttons and [data-press] elements. */
 export function installPressFeedback() {
   // This runs in the arcade and standalone escape room, including their dialogs.
-  document.addEventListener("contextmenu", event => event.preventDefault(), true);
+  // A field the player types in keeps the browser's own menu: paste, spelling, the keyboard's suggestions (docs/design.md).
+  document.addEventListener("contextmenu", event => {
+    const field = (event.target as Element | null)?.closest?.<HTMLElement>("input, textarea, [contenteditable]:not([contenteditable=\"false\"])");
+    const typed = field instanceof HTMLInputElement ? !["button", "checkbox", "color", "file", "image", "radio", "range", "reset", "submit"].includes(field.type) : !!field;
+    if (!typed) event.preventDefault();
+  }, true);
   const selector = "button,[data-press]";
   document.addEventListener(
     "pointerdown",

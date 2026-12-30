@@ -597,7 +597,7 @@ export const isNoticeId = (value: unknown): value is string => typeof value === 
 export function parseNoticesRead(json: string | null | undefined): string[] {
   try { const value: unknown = JSON.parse(json ?? '[]'); return Array.isArray(value) ? value.filter(isNoticeId) : []; } catch { return []; }
 }
-export const unreadNoticeCount = (read: readonly string[]): number => NOTICES.filter(notice => !read.includes(notice.id)).length;
+// How many are unread is counted in src/notices-unread.ts, from the ids alone: the first screen does not load the posts.
 /** "2026-11-20" → "2026년 11월 20일". */
 export const noticeDateText = (date: string): string => { const [year, month, day] = date.split('-'); return `${year}년 ${Number(month)}월 ${Number(day)}일`; };
 export interface NoticesReadInput { ids: string[] }

@@ -10,6 +10,11 @@ async function walk(path) {
 }
 
 const manifest = JSON.parse(await readFile(join(dir, '.vite/manifest.json'), 'utf8'));
+// 예굼탐정단 is judged by the server. The one file that can judge it in the browser holds every answer, and is
+// built only while the game is open (vite.config.ts). A closed game's answers must never be among the published files.
+const mysteryOpen = /\bmystery:\s*true\b/.test((await readFile('shared/balance.ts', 'utf8')).match(/export const FEATURES = \{[^}]*\}/)?.[0] ?? '');
+const answers = Object.keys(manifest).filter(key => /(^|\/)(src\/mystery\/local-client|shared\/mystery\/(episodes|ep\d+))\.ts$/.test(key));
+if (!mysteryOpen && answers.length) throw new Error('A closed game\'s answers are in the build: ' + answers.join(', '));
 // A screen's new entry and static dependencies are enough to reopen it. Optional dynamic imports
 // are restored separately when that code was actually loaded before the update.
 function moduleFiles(entry) {
@@ -138,6 +143,11 @@ self.addEventListener('fetch', event => {
   } else if (known(url.pathname) && url.pathname !== '/') {
     event.respondWith(asset(request, url.pathname));
   }
+});
+// A page that has stayed open asks whether this version is newer than itself, and says when to take over (src/app-update.ts).
+self.addEventListener('message', event => {
+  if (event.data?.type === 'knows' && typeof event.data.path === 'string') event.ports[0]?.postMessage(known(event.data.path));
+  if (event.data?.type === 'skip-waiting') event.waitUntil(self.skipWaiting());
 });
 // Assets requested before the first page was controlled should also work offline.
 self.addEventListener('message', event => {

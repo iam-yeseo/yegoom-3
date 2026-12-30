@@ -300,12 +300,19 @@ function SubwayPlay({ course, effects, sound, onReady, onStarted, onStartError, 
     let live = true;
     let runtime: SubwayController | undefined;
     async function prepare() {
+      let SubwayController: typeof import("../subway/controller").SubwayController;
       try {
         // Station and track signs are painted once when the 3D scene is built.
-        const [{ SubwayController }] = await Promise.all([
+        [{ SubwayController }] = await Promise.all([
           import("../subway/controller"),
           document.fonts?.load("800 17px TmoneyRoundWind").catch(() => undefined),
         ]);
+      } catch {
+        // The game's file did not arrive (a dropped connection, or a version replaced while the app stayed open): not the device's fault.
+        if (live) startCallbacks.current.onStartError("화면을 불러오지 못했어요.");
+        return;
+      }
+      try {
         if (!live) return;
         runtime = new SubwayController(canvas.current!, view.current!, desk.current!, course, effects, {
           onState: next => { setMode(next.mode); setNotch(next.forced ? EB_NOTCH : next.notch); setForced(next.forced); },
