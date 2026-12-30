@@ -7,6 +7,8 @@ export const NOTIFICATION_RULES = {
   toastMs: 10 * 60_000,
   /** Rows carried in bootstrap for the toast; the centre pages the rest. */
   recentLimit: 5,
+  /** Rows in the PC bell's preview. */
+  peekLimit: 5,
   pageSize: 20,
   /** Older notifications are deleted by the nightly housekeeping. */
   retentionDays: 30,
@@ -58,6 +60,11 @@ export interface NotificationSummary {
   unread: number;
   /** Newest first; the toast picks the ones that just arrived. */
   recent: AppNotification[];
+}
+/** The PC bell's preview: the newest few of any kind or age, as they stand.
+ * Reading it marks nothing read. */
+export interface NotificationPeek {
+  notifications: AppNotification[];
 }
 export interface NotificationsResponse {
   notifications: AppNotification[];

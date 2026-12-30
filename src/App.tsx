@@ -1500,7 +1500,7 @@ export default function App() {
             <DesktopHeader key={me.id} active={activeTab} path={path}
               go={headerGo}
               username={me.username} gold={me.gold} notices={unreadNoticeCount(noticesRead)}
-              news={demo ? previewNotificationSummary(me.id) : data!.notifications}/>
+              news={demo ? previewNotificationSummary(me.id) : data!.notifications} viewerId={me.id} demo={demo}/>
           </Suspense>
         </ScreenLoadBoundary>}
         {!online && (

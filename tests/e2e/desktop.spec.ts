@@ -31,6 +31,9 @@ test('PC 홈과 5개 메뉴, 상점 호버, 알림 패널과 작은 화면 복�
     await expect(bell).toBeFocused();
   }
   await bell.click();
+  // The newest five of every kind, not only what the toast would show.
+  await expect(panel.locator('.notification-row')).toHaveCount(5);
+  await expect(panel.locator('.notification-row').last()).toContainText('기상시간 맞히기');
   await page.locator('.pc-hero h1').click();
   await expect(panel).toBeHidden();
   await bell.click();

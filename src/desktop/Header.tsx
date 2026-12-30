@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import type { NotificationSummary } from '../../shared/notifications';
+import type { AppNotification, NotificationSummary } from '../../shared/notifications';
+import { api } from '../api';
 import { Avatar, Chevron, CloseIcon, Gold, honorific, tabs, useDisplayNameByIdLookup } from '../components/UI';
 import { NotificationRow } from '../screens/Notifications';
 import { NOTICES_PATH } from '../screens/notices-path';
 import { useCountUp } from '../motion';
+import { previewNotificationPeek } from '../notifications-preview';
 
 export function PcIcon({ name }: { name: 'chat' | 'bell' }) {
   return <svg width="22" height="22" viewBox={name === 'chat' ? '0 0 22 22' : '0 0 24 24'} fill="none"
@@ -14,10 +16,14 @@ export function PcIcon({ name }: { name: 'chat' | 'bell' }) {
 }
 
 type Go = (route: string) => void;
-type Alerts = { go: Go; news: NotificationSummary; notices: number; path: string };
+type Alerts = { go: Go; news: NotificationSummary; notices: number; path: string; viewerId: string; demo: boolean };
 
-function Bell({ go, news, notices, path }: Alerts) {
+function Bell({ go, news, notices, path, viewerId, demo }: Alerts) {
   const [open, setOpen] = useState(false);
+  // The summary's own rows are only the toast queue: a few kinds, and only for
+  // ten minutes. The preview reads the newest few of everything when it opens.
+  const [rows, setRows] = useState<AppNotification[] | null>(() => demo ? previewNotificationPeek(viewerId).notifications : null);
+  const [failed, setFailed] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const area = useRef<HTMLDivElement>(null);
   const display = useDisplayNameByIdLookup();
@@ -25,6 +31,16 @@ function Bell({ go, news, notices, path }: Alerts) {
   const close = () => { setOpen(false); trigger.current?.focus({ preventScroll: true }); };
   const visit: Go = to => { setOpen(false); go(to); };
   useEffect(() => { setOpen(false); }, [path]);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    setFailed(false);
+    (demo ? Promise.resolve(previewNotificationPeek(viewerId)) : api.notificationsPeek(viewerId)).then(peek => {
+      if (live) setRows(peek.notifications);
+    }, () => { if (live) setFailed(true); });
+    return () => { live = false; };
+    // The badge changes when something arrives or the centre has been read.
+  }, [open, demo, viewerId, news.unread]);
   useEffect(() => {
     if (!open) return;
     const outside = (e: Event) => { if (!area.current?.contains(e.target as Node)) setOpen(false); };
@@ -50,8 +66,10 @@ function Bell({ go, news, notices, path }: Alerts) {
       <div className="pc-line"><h2>알림</h2>{unread > 0 && <span className="pc-chip">새 알림 {unread}개</span>}
         <button type="button" aria-label="알림 닫기" onClick={close}><CloseIcon size={18}/></button></div>
       {notices > 0 && <button className="pc-unread" onClick={() => visit(NOTICES_PATH)}>읽지 않은 공지 {notices}개<Chevron direction="right" size={15}/></button>}
-      {news.recent.slice(0, 5).map(n => <NotificationRow key={n.id} notification={n} nameOf={id => honorific(display(id, ''))} now={Date.now()} go={visit}/>)}
-      {!news.recent.length && !notices && <p>아직 받은 알림이 없어요.</p>}
+      {/* Rows read before the centre was opened may still say unread; the badge knows better. */}
+      {rows?.map(n => <NotificationRow key={n.id} notification={news.unread ? n : { ...n, unread: false }} nameOf={id => honorific(display(id, ''))} now={Date.now()} go={visit}/>)}
+      {rows === null ? <p role={failed ? 'alert' : 'status'}>{failed ? '알림을 불러오지 못했어요.' : '알림을 불러오는 중…'}</p>
+        : !rows.length && !notices && <p>아직 받은 알림이 없어요.</p>}
       <button className="pc-alerts-all" onClick={() => visit('/notifications')}>알림 전체 보기<Chevron direction="right" size={16}/></button>
     </section>
   </div>;

@@ -34,7 +34,7 @@ import { maintainDatabase } from '../worker/maintenance';
 import { settleDueRankingRewards } from '../worker/ranking-rewards';
 import { mondayOf } from '../shared/ranking-periods';
 import { rankSummary, standings } from '../src/ranking';
-import type { CatchmindGalleryResponse, NotificationsResponse, RankingResponse, SlotResponse, TagResponse } from '../shared/types';
+import type { CatchmindGalleryResponse, NotificationPeek, NotificationsResponse, RankingResponse, SlotResponse, TagResponse } from '../shared/types';
 import { TAG_TEXTS } from '../shared/nickname-tags';
 import type { LuckPhotoResponse, LaunchGiftResponse, ClawResponse, ClawPlayInput, BootstrapResponse, GameResponse, GameId, HistoryResponse, AttendanceResponse, AttendanceClaimResponse, User, ShopState, KujiResponse, LottoResponse, SpeettoResponse, CatchmindResponse } from '../shared/types';
 
@@ -3130,6 +3130,34 @@ describe('Worker and D1 integration', () => {
       expect(after.recent.every(notice => Date.parse(notice.createdAt) <= now)).toBe(true);
       expect((await (await request('/api/notifications', { cookie: min.cookie })).json() as NotificationsResponse)
         .notifications[0]).toMatchObject({ unread: true });
+    });
+
+    it('previews the newest five of any kind and age for the PC bell without reading them', async () => {
+      const min = await login('min'); const siwon = await login('siwon');
+      const now = Date.parse(`${TODAY}T00:00:00Z`);
+      // None of these is in the toast queue: every one is older than ten minutes and the newest is min's own.
+      for (let index = 1; index <= 6; index++) await addNotice(`old-${index}`, 'siwon', now - index * 3_600_000);
+      await db.prepare(`INSERT INTO notifications (kind, audience, user_id, actor_id, payload_json, created_at, reference)
+        VALUES ('rank', 'user', 'min', 'min', '{"kind":"rank","period":"week","place":1,"gold":500}', ?, 'peek-mine')`)
+        .bind(new Date(now - 30 * 60_000).toISOString()).run();
+      expect((await bootstrap(min.cookie)).notifications).toEqual({ unread: 7, recent: [] });
+      const peek = async (cookie: string) => (await (await request('/api/notifications?peek=1', { cookie })).json() as NotificationPeek).notifications;
+      const rows = await peek(min.cookie);
+      expect(rows.map(row => row.payload.kind)).toEqual(['rank', 'speetto', 'speetto', 'speetto', 'speetto']);
+      expect(rows.map(row => Date.parse(row.createdAt))).toEqual([0.5, 1, 2, 3, 4].map(hours => now - hours * 3_600_000));
+      expect(rows.every(row => row.unread)).toBe(true);
+      // Looking is not reading: the badge stays and the centre has still never been opened.
+      expect((await bootstrap(min.cookie)).notifications.unread).toBe(7);
+      expect(await db.prepare("SELECT notifications_seen_at FROM users WHERE id = 'min'").first('notifications_seen_at')).toBeNull();
+      // Another player never sees the notice addressed to min.
+      expect((await peek(siwon.cookie)).map(row => row.payload.kind)).toEqual(Array(5).fill('speetto'));
+      // Once the centre has been opened the same rows come back read.
+      await request('/api/notifications', { cookie: min.cookie });
+      const read = await peek(min.cookie);
+      expect(read).toHaveLength(5);
+      expect(read.some(row => row.unread)).toBe(false);
+      expect((await request('/api/notifications?peek=1')).status).toBe(401);
+      expect((await request('/api/notifications?peek=1', { method: 'POST', cookie: min.cookie, body: {} })).status).toBe(405);
     });
 
     it('keeps a 공지 unread until that notice is opened, per reader and whatever the alarm list does', async () => {
