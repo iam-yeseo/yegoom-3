@@ -18,12 +18,13 @@ test('지금 할 일 lists the closest deadline first, opens in place, and drops
   // A 벼락퀴즈 closes within ten minutes, so it comes before every other game.
   expect(await names(page)).toEqual(['출석체크', '벼락퀴즈대회', '금고 털기']);
   await expect(todo.locator('.todo-vault small')).toHaveText(/^[\d,]+G · 10시 마감$/);
-  const more = todo.getByRole('button', { name: '4개 더 펼치기', exact: true });
+  const more = todo.getByRole('button', { name: '5개 더 펼치기', exact: true });
   await expect(more).toHaveAttribute('aria-expanded', 'false');
   await more.click();
   await expect(todo.getByRole('button', { name: '접기', exact: true })).toHaveAttribute('aria-expanded', 'true');
-  expect((await names(page)).slice(3)).toEqual(['기상시간 맞히기', '행운 점수 맞히기', '예기요', '캐치마인드']);
+  expect((await names(page)).slice(3)).toEqual(['기상시간 맞히기', '행운 점수 맞히기', '출근 시간 맞히기', '예기요', '캐치마인드']);
   await expect(todo.locator('.todo-wake small')).toHaveText('10시 30분 마감');
+  await expect(todo.locator('.todo-commute small')).toHaveText('17시 45분 마감');
   await expect(todo.locator('.todo-snack small')).toHaveText('21시 주문 마감');
 
   // Receiving 출석 pays on the spot and takes the row away.
@@ -44,13 +45,14 @@ test('지금 할 일 lists the closest deadline first, opens in place, and drops
 
 test('a red line marks the games left for today, and 전체 보기 leads to every solo game', async ({ page }) => {
   const together = section(page, '같이 하기'), alone = section(page, '혼자 하기');
-  await expect(together.locator('.home-tile')).toHaveCount(10);
+  await expect(together.locator('.home-tile')).toHaveCount(11);
   await expect(alone.locator('.home-tile strong')).toHaveText(['붕어빵', '산타 배달', '초속 0cm', '방탈출', '캐릭터 뽑기']);
   await expect(together).toContainText('빨간 테두리는 지금 할 수 있는 게임');
   const wake = together.locator('.home-tile', { hasText: '기상시간' }), offwork = together.locator('.home-tile', { hasText: '퇴근시간' });
   const snack = together.locator('.home-tile', { hasText: '예기요' });
   await expect(snack).toHaveAccessibleName('예기요 지금 할 수 있음');
   await expect(snack.locator('img')).toHaveAttribute('src', '/snack/rider.webp');
+  await expect(together.locator('.home-tile', { hasText: '출근시간' })).toHaveAccessibleName('출근시간 지금 할 수 있음');
   await expect(wake).toHaveAccessibleName('기상시간 지금 할 수 있음');
   await expect(offwork).toHaveAccessibleName('퇴근시간');
   await expect(wake.locator('.home-icon')).toHaveCSS('box-shadow', 'rgb(244, 124, 102) 0px 0px 0px 2.5px');
@@ -112,7 +114,7 @@ test('every title is inside its white card, and the games on home stand five in 
     }
   }
   await page.goto('/#/preview');
-  await expect(section(page, '같이 하기').locator('.home-tile')).toHaveCount(10);
+  await expect(section(page, '같이 하기').locator('.home-tile')).toHaveCount(11);
   await page.evaluate(() => document.fonts.ready);
   for (const width of [320, 360, 390, 560]) {
     await page.setViewportSize({ width, height: 844 });
@@ -124,7 +126,7 @@ test('every title is inside its white card, and the games on home stand five in 
       }
       return [...rows.values()].map(names => ({ count: names.length, oneLine: names.every(name => name.height < 20), apart: names.every((name, index) => !index || name.left >= names[index - 1]!.right) }));
     });
-    expect(lines, `${width}`).toEqual([{ count: 5, oneLine: true, apart: true }, { count: 5, oneLine: true, apart: true }]);
+    expect(lines, `${width}`).toEqual([5, 5, 1].map(count => ({ count, oneLine: true, apart: true })));
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${width}`).toBe(true);
   }
 });

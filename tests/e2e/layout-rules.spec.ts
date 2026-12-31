@@ -288,7 +288,7 @@ test('wider text spacing keeps the score, rank and every game name inside their 
     await expect(room.getByText(/주간 \d+위/)).toBeVisible();
     expect(await cut(page, '.room .home-points, .room :is(p, span, button, a):not(:has(*))')).toEqual([]);
     const names = page.locator('.home-grid.five strong');
-    await expect(names).toHaveCount(15);
+    await expect(names).toHaveCount(16);
     expect(await names.evaluateAll(labels => labels.filter(label => {
       const tile = label.parentElement!.getBoundingClientRect();
       const text = document.createRange();
