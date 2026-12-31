@@ -87,7 +87,8 @@
 .olympic-step[data-step="2"] .olympic-block { height: 86px; background: #e8dffc; color: #6a4fb8; }
 .olympic-step[data-step="3"] .olympic-block { height: 66px; background: #ffe6df; color: #b5432f; }
 .olympic-record .person-side { flex-direction: column; align-items: flex-end; gap: 3px; }
-.olympic-record { gap: 10px; }
+.olympic-record { gap: 8px; }
+.olympic-record .avatar { width: 36px !important; height: 36px !important; }
 .olympic-record .person-place { width: 24px; height: 24px; }
 .person-side > small.olympic-paid { color: #7a5a00; font-size: 12px; font-weight: 700; line-height: 17px; }
 
