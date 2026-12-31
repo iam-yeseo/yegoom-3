@@ -6,7 +6,8 @@ import { begin } from './mystery-steps';
 const SCREENS = ['', '/chat', '/games', '/games/achievements', '/ranking', '/shop', '/profile', '/attendance', '/notifications', '/notifications/notices', '/stock', '/stock/news', '/stock/YKHX',
   '/shop/lotto', '/shop/speetto', '/shop/slot', '/shop/tag', '/shop/tag/inventory', '/game/wake', '/game/offwork', '/game/luck', '/play/bingo', '/play/yacht', '/play/yacht-single',
   '/play/vault', '/play/vault/2026-10-30:1', '/play/quiz', '/play/quiz/2026-12-23:1320', '/play/toilet', '/play/kuji', '/play/catchmind', '/play/catchmind/gallery', '/play/claw', '/play/freethrow', '/play/santa', '/play/subway',
-  '/play/curling', '/play/penalty', ...(FEATURES.mystery ? ['/play/mystery'] : []), '/play/escape', '/play/bungeo', '/play/snack', '/play/claw/dolls', '/myroom'];
+  '/play/curling', '/play/penalty', ...(FEATURES.mystery ? ['/play/mystery'] : []), '/play/escape', '/play/bungeo', '/play/snack', '/play/claw/dolls', '/myroom',
+  '/olympics', '/olympics/archery', '/olympics/bowling', '/olympics/rules', '/olympics/medals', '/olympics/medals/days', '/olympics/day/2027-01-04', '/olympics/day/2027-01-04/golf'];
 
 // The words and numbers that stand on the solid coral, or one of its two neighbours: white, by choice, and below the
 // contrast asked of everything else. Any other text on that coral is a mistake, and so is a dark one here.
@@ -128,6 +129,14 @@ test('and so it is while a game is on, and in the colour picker', async ({ page 
   await expect(page.locator('.arcade-practice-stats')).toBeVisible();
   await check('the kicks', '.play-shell');
 
+  for (const sport of ['archery', 'bowling', 'golf', 'sprint', 'freethrow', 'curling']) {
+    await page.goto(`/#/preview/olympics/${sport}`);
+    await page.getByRole('button', { name: /^연습(하기)?$/ }).click();
+    await expect(page.locator('.olympic-practice')).toBeVisible();
+    await check(`olympic ${sport}`, '.play-shell');
+    await page.getByRole('button', { name: '나가기' }).click();
+  }
+
   if (FEATURES.mystery) {
     await begin(page, '/#/preview/play/mystery');
     await check('the case', '.play-shell');
@@ -149,7 +158,7 @@ test('and so it is while a game is on, and in the colour picker', async ({ page 
 test.describe('on a PC', () => {
   test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
   const PC_SCREENS = ['', '/games', '/games/achievements', '/ranking', '/shop', '/profile', '/chat', '/notifications', '/notifications/notices', '/attendance',
-    '/game/wake', '/shop/lotto', '/shop/tag', '/play/kuji', '/play/snack', '/play/quiz', '/play/claw', '/play/subway', '/stock'];
+    '/game/wake', '/shop/lotto', '/shop/tag', '/play/kuji', '/play/snack', '/play/quiz', '/play/claw', '/play/subway', '/stock', '/olympics', '/olympics/archery', '/olympics/day/2027-01-04'];
 
   // The widest layout, and the smallest window that still gets it, where the columns and their controls are at their tightest.
   for (const [width, height] of [[1440, 900], [1024, 540]] as const) test(`at ${width} × ${height} the text is as dark, nothing is under 12px at 작게, and a control takes a pointer in 44px`, async ({ page }) => {

@@ -1,0 +1,169 @@
+import { expect, test, type Page } from '@playwright/test';
+import type { OlympicsState } from '../../shared/olympics/types';
+import { ServerClock, releaseClock, startClockServers, type ClockServers } from './clock-servers';
+
+test.use({ serviceWorkers: 'block' });
+const SPORTS = ['archery', 'bowling', 'shooting', 'golf', 'sprint', 'freethrow', 'curling', 'penalty'] as const;
+const go = (page: Page, path: string) => page.evaluate(to => { location.hash = to; }, path);
+const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
+const wide = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+/** Points are in the stage's own 360 × 560. */
+async function gesture(page: Page, points: readonly (readonly [number, number])[], hold = 0) {
+  const box = (await page.locator('.play-frame canvas').boundingBox())!, at = ([x, y]: readonly [number, number]) => [box.x + x / 360 * box.width, box.y + y / 560 * box.height] as const;
+  await page.mouse.move(...at(points[0]!)); await page.mouse.down();
+  for (const point of points.slice(1)) await page.mouse.move(...at(point), { steps: 4 });
+  if (hold) await page.waitForTimeout(hold);
+  await page.mouse.up();
+}
+
+test.describe('the week in the preview', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route('**/api/**', route => route.abort());
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+  });
+
+  test('home leads to the event, and each part of the week has its own first screen', async ({ page }) => {
+    await page.goto('/#/preview');
+    const card = page.locator('.olympics-card');
+    await expect(card).toContainText('제1회 예굼 올림픽');
+    await card.click();
+    await expect(page).toHaveURL(/#\/preview\/olympics$/);
+    const hero = page.locator('.olympic-hero'), scene = (label: string) => page.locator('.olympic-scenes').getByRole('button', { name: label, exact: true }).click();
+    await scene('시작 전');
+    await expect(hero).toContainText('1월 4일');
+    // Nothing of a sport opens before the event, whatever address is typed.
+    await expect(page.locator('.olympic-sports .home-tile')).toHaveCount(8);
+    await expect(page.locator('.olympic-sports button')).toHaveCount(0);
+    await go(page, '/preview/olympics/golf');
+    await expect(hero).toContainText('1월 4일');
+    await expect(button(page, '연습하기')).toHaveCount(0);
+    await go(page, '/preview/olympics');
+    await scene('경기 중');
+    await expect(hero).toContainText('종목 남았어요');
+    await scene('다 마친 뒤');
+    await expect(hero).toContainText('22시에 시상해요');
+    await scene('22시 시상');
+    await button(page, '오늘 시상 보기').click();
+    await expect(page.locator('.olympic-result')).toHaveCount(8);
+    await page.locator('.olympic-result').first().click();
+    await expect(page.getByRole('region', { name: '시상대' })).toBeVisible();
+    await page.goBack(); await page.goBack();
+    await scene('끝난 뒤');
+    await expect(hero).toContainText('우승했어요');
+    await button(page, '최종 시상 다시 보기').click();
+    await expect(page).toHaveURL(/olympics\/final$/);
+  });
+
+  for (const [width, height] of [[320, 568], [390, 844], [1024, 640], [1440, 900]] as const) test(`every sport fits a ${width}x${height} screen without scrolling`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width, height });
+    await page.goto('/#/preview/olympics');
+    await expect(page.locator('.olympic-hero')).toBeVisible();
+    expect(await wide(page)).toBeLessThanOrEqual(0);
+    for (const sport of SPORTS) {
+      await go(page, `/preview/olympics/${sport}`);
+      await expect(page.locator('.set-lobby-card')).toBeVisible();
+      expect(await wide(page), sport).toBeLessThanOrEqual(0);
+      await button(page, /^연습(하기)?$/).click();
+      const frame = page.locator('.play-frame canvas');
+      await expect(frame).toBeVisible();
+      await page.waitForTimeout(200);
+      const box = (await frame.boundingBox())!;
+      expect(box.width / box.height, sport).toBeCloseTo(360 / 560, 1);
+      expect(box.y + box.height, sport).toBeLessThanOrEqual(height);
+      expect(box.x + box.width, sport).toBeLessThanOrEqual(width);
+      // Practice is left at once: there is nothing to lose.
+      await button(page, '나가기').click();
+      await expect(page.locator('.play-frame')).toHaveCount(0);
+    }
+  });
+
+  test('a false start costs nothing: the runner lines up again', async ({ page }) => {
+    await page.goto('/#/preview/olympics/sprint');
+    await button(page, '오전 경기 시작하기').click();
+    const run = page.locator('.sprint-button');
+    await expect(run).toBeVisible();
+    await page.waitForTimeout(600);
+    await run.dispatchEvent('pointerdown', { button: 0 });
+    await expect(page.locator('.olympic-dialog')).toContainText('너무 빨리 눌렀어요');
+    await button(page, '다시 준비하기').click();
+    await expect(page.locator('.olympic-dialog')).toHaveCount(0);
+    await expect(run).toHaveText('달리기!', { timeout: 9_000 });
+    for (let taps = 0; taps < 400 && !await page.locator('.olympic-result-dialog').count(); taps++) {
+      await run.dispatchEvent('pointerdown', { button: 0 }, { timeout: 1_000 }).catch(() => {});
+      await page.waitForTimeout(30);
+    }
+    await expect(page.locator('.olympic-result-dialog')).toContainText('초');
+    await expect(page.locator('.olympic-result-dialog')).toContainText('오전 기록으로 남겼어요');
+  });
+});
+
+test.describe('a day on the server', () => {
+  // 09:05, 12:10 and 22:05 on the first day, KST.
+  const INSTANTS = ['2027-01-04T00:05:00Z', '2027-01-04T03:10:00Z', '2027-01-04T13:05:00Z'] as const;
+  let servers: ClockServers;
+  test.beforeAll(async ({}, info) => { info.setTimeout(240_000); servers = await startClockServers('olympics', 8941, INSTANTS); });
+  test.afterAll(async () => { await servers?.stop(); });
+  test.afterEach(async ({ page }) => { await releaseClock(page); });
+
+  test('one game a session is kept, bowling waits for its player, and the medals come at 22:00', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setExtraHTTPHeaders({ 'CF-Connecting-IP': '192.0.2.89' });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const clock = await ServerClock.attach(page, servers, INSTANTS);
+    await page.goto(`${servers.origins[0]}/`);
+    await page.getByLabel('아이디', { exact: true }).fill('min');
+    await page.getByLabel('비밀번호', { exact: true }).fill('e2e-only-password-2026');
+    await button(page, '예굼방 들어가기').click();
+    await expect(page.locator('.olympics-card')).toContainText('낮 12시까지 8종목');
+    await page.locator('.olympics-card').click();
+    await expect(page.locator('.olympic-hero')).toContainText('8종목 남았어요');
+
+    // Shooting: two shots, then out. What was hit counts and the turn is used.
+    await go(page, '/olympics/shooting');
+    await button(page, '오전 경기 시작하기').click();
+    await expect(page.locator('.play-frame canvas')).toBeVisible();
+    await page.waitForTimeout(3_300);
+    for (const x of [90, 180, 270]) { await gesture(page, [[x, 170]]); await page.waitForTimeout(350); }
+    await button(page, '나가기').click();
+    await expect(page.locator('.olympic-dialog')).toContainText('이어서 할 수 없어요');
+    await page.locator('.olympic-dialog').getByRole('button', { name: '나가기' }).click();
+    await expect(page.locator('.olympic-mine')).toBeVisible();
+    await expect.poll(async () => (await clock.get<OlympicsState>('/api/olympics')).mine.find(row => row.sport === 'shooting')?.finished).toBe(true);
+    await expect(button(page, '오후 경기 대기')).toBeDisabled();
+    await expect(button(page, '오전 경기 시작하기')).toHaveCount(0);
+
+    // Bowling: one ball, out, and back in on the same game.
+    await go(page, '/olympics/bowling');
+    await button(page, '오전 경기 시작하기').click();
+    await expect(page.locator('.play-frame canvas')).toBeVisible();
+    await page.waitForTimeout(700);
+    await gesture(page, [[180, 480], [180, 440], [181, 330]]);
+    await expect.poll(async () => (await clock.get<OlympicsState>('/api/olympics')).mine.find(row => row.sport === 'bowling')?.inputs.length, { timeout: 12_000 }).toBe(1);
+    await button(page, '나가기').click();
+    await expect(page.locator('.olympic-dialog')).toContainText('여기까지 저장했어요');
+    await page.locator('.olympic-dialog').getByRole('button', { name: '나가기' }).click();
+    await expect(button(page, /이어하기$/)).toBeEnabled();
+    await page.reload();
+    await expect(button(page, /이어하기$/)).toBeEnabled();
+    await go(page, '/olympics');
+    await expect(page.locator('.olympic-hero')).toContainText('7종목 남았어요');
+
+    // Noon: all eight are open once more.
+    await clock.moveTo(1);
+    await page.reload();
+    await expect(page.locator('.olympic-hero')).toContainText('8종목 남았어요');
+
+    // 22:00: the only record of the day takes the gold medal.
+    await clock.moveTo(2);
+    await page.reload();
+    await expect(page.locator('.olympic-hero')).toContainText('금메달 1개를');
+    await button(page, '오늘 시상 보기').click();
+    await expect(page.locator('.olympic-day-hero')).toContainText('+4점');
+    await expect(page.locator('.olympic-result', { hasText: '사격' })).toContainText('내가 금메달');
+    await expect(page.locator('.olympic-result', { hasText: '볼링' })).toContainText('참가한 사람이 없어요');
+    await go(page, '/olympics/shooting');
+    await button(page, '연습하기').click();
+    await expect(page.locator('.play-frame canvas')).toBeVisible();
+  });
+});
