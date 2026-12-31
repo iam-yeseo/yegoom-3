@@ -3,6 +3,7 @@ import type { Miniflare } from 'miniflare';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { judgeOlympic, olympicSeed } from '../shared/olympics/judge';
+import { ARCHERY_TOTAL, shootArrow } from '../shared/olympics/archery';
 import { OLYMPICS, OLYMPIC_SPORTS, type OlympicHalf, type OlympicSport } from '../shared/olympics/rules';
 import { gunAt } from '../shared/olympics/sprint';
 import { finishOlympicGame, getOlympicDay, getOlympicsState, OlympicsError, readOlympicsSummary, saveOlympicGame, settleOlympics, startOlympicGame } from '../worker/olympics';
@@ -37,13 +38,12 @@ const start = (user: string, sport: OlympicSport, now: number, extra: Record<str
   startOlympicGame(d1(), player(user), { sport, requestId: `request-${String(++serial).padStart(16, '0')}`, expectedUserId: user, expectedEngine: OLYMPICS.engine, ...extra }, now);
 const finish = (user: string, attemptId: string, inputs: unknown[], now: number) => finishOlympicGame(d1(), player(user), { attemptId, inputs }, now);
 const MINUTES = 60_000;
-/** Archery: arrows aimed at the middle land about `gap` millimetres off, wind and all. */
-const arrows = (y: number) => Array.from({ length: 15 }, () => ({ x: 0, y, hold: 1_000 }));
+const arrows = (y: number) => Array.from({ length: ARCHERY_TOTAL }, (_, i) => ({ x: 0, y, hold: 1_000, elapsedMs: (i + 1) * 3_000 }));
 /** Puts a finished game straight into the table, for medal arithmetic. */
 async function put(user: string, day: number, half: OlympicHalf, sport: OlympicSport, score: number | null, tie = 0) {
   const date = `2027-01-${String(day).padStart(2, '0')}`, id = crypto.randomUUID();
-  await db.prepare('INSERT INTO olympic_attempts (id, user_id, request_id, date, half, sport, engine, detail_json, score, tie, created_at, finished_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)')
-    .bind(id, user, id, date, half, sport, JSON.stringify({ sport }), score, score === null ? null : tie, new Date(at(day, '09:00:00')).toISOString(), new Date(at(day, '09:10:00')).toISOString()).run();
+  await db.prepare('INSERT INTO olympic_attempts (id, user_id, request_id, date, half, sport, engine, detail_json, score, tie, created_at, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(id, user, id, date, half, sport, OLYMPICS.engine, JSON.stringify({ sport }), score, score === null ? null : tie, new Date(at(day, '09:00:00')).toISOString(), new Date(at(day, '09:10:00')).toISOString()).run();
 }
 const gold = async (user: string) => (await db.prepare('SELECT gold FROM user_balances WHERE user_id = ?').bind(user).first<number>('gold')) ?? 0;
 
@@ -82,9 +82,10 @@ describe('a game of the Olympics', () => {
 
   it('judges the inputs again and never takes a different record afterwards', async () => {
     const { min } = ids as { min: string };
+    await rejects(start(min, 'archery', at(4, '09:00:00'), { expectedEngine: OLYMPICS.engine - 1 }), 409, 'ENGINE_CHANGED');
     const { attempt } = await start(min, 'archery', at(4, '09:00:00'));
     const inputs = arrows(20);
-    await rejects(finish(min, attempt.id, inputs, at(4, '09:00:05')), 400, 'INVALID_GAME');
+    await rejects(finish(min, attempt.id, inputs, at(4, '09:00:40')), 400, 'INVALID_GAME');
     await rejects(finish(min, attempt.id, inputs.slice(0, 14), at(4, '09:02:00')), 400, 'NOT_FINISHED');
     const saved = await finish(min, attempt.id, inputs, at(4, '09:02:00'));
     const judged = judgeOlympic('archery', inputs, olympicSeed('archery', '2027-01-04', 'am', attempt.id));
@@ -95,13 +96,33 @@ describe('a game of the Olympics', () => {
     await rejects(finish(min, attempt.id, arrows(0), at(4, '09:03:00')), 409, 'GAME_CONFLICT');
   });
 
+  it('gives an equal score to the archer with more X10s even with a larger average distance', async () => {
+    const { min, siwon } = ids as { min: string; siwon: string };
+    for (const user of [min, siwon]) {
+      const { attempt } = await start(user, 'archery', at(4, '09:00:00'));
+      const seed = olympicSeed('archery', attempt.date, attempt.half, attempt.id);
+      const inputs = arrows(0).map((arrow, index) => {
+        const drift = shootArrow(arrow, index, seed);
+        const target = user === min ? (index === 0 ? 0 : 60) : 32;
+        return { ...arrow, x: target - drift.x, y: -drift.y };
+      });
+      await finish(user, attempt.id, inputs, at(4, '09:01:00'));
+    }
+    const day = await getOlympicDay(d1(), '2027-01-04', at(4, '22:00:00'));
+    expect(day.sports.find(row => row.sport === 'archery')!.rows).toMatchObject([
+      { userId: min, place: 1, gold: 1000, detail: { points: 150, tens: 15, x10: 1, average: 56 } },
+      { userId: siwon, place: 2, gold: 500, detail: { points: 150, tens: 15, x10: 0, average: 32 } },
+    ]);
+  });
+
   it('keeps a resumable game shot by shot, and never takes a shot back', async () => {
     const { min } = ids as { min: string };
     const { attempt } = await start(min, 'archery', at(4, '11:50:00'));
     const inputs = arrows(10);
     await saveOlympicGame(d1(), player(min), { attemptId: attempt.id, inputs: inputs.slice(0, 3) }, at(4, '11:51:00'));
-    expect((await getOlympicsState(d1(), player(min), at(4, '11:52:00'))).mine[0]!.inputs).toHaveLength(3);
-    await rejects(saveOlympicGame(d1(), player(min), { attemptId: attempt.id, inputs: [{ x: 5, y: 5, hold: 900 }, ...inputs.slice(1, 4)] }, at(4, '11:52:00')), 409, 'GAME_CONFLICT');
+    expect((await getOlympicsState(d1(), player(min), at(4, '11:52:00'))).mine[0]!.inputs).toEqual(inputs.slice(0, 3));
+    await rejects(saveOlympicGame(d1(), player(min), { attemptId: attempt.id, inputs: [{ x: 5, y: 5, hold: 900 }, ...inputs.slice(1, 4)] }, at(4, '11:52:00')), 400, 'INVALID_GAME');
+    await rejects(saveOlympicGame(d1(), player(min), { attemptId: attempt.id, inputs: [{ ...inputs[0], elapsedMs: 2_900 }, ...inputs.slice(1, 4)] }, at(4, '11:52:00')), 409, 'GAME_CONFLICT');
     // A slower request with fewer shots changes nothing.
     await rejects(saveOlympicGame(d1(), player(min), { attemptId: attempt.id, inputs: inputs.slice(0, 2) }, at(4, '11:52:00')), 409, 'GAME_CONFLICT');
     // Started in the morning: it is a morning record even when it ends after noon.

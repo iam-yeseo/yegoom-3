@@ -1,8 +1,7 @@
 import type { OlympicSport } from "../../shared/olympics/rules";
 import type { ClipSet, SoundClip } from "../audio/clips";
 
-/** 제1회 예굼 올림픽: every sound is from ElevenLabs (docs/sound-sources.md). One
- * switch covers the whole event. */
+/** One switch covers the whole event (docs/sound-sources.md). */
 export const OLYMPIC_SOUND = "yegoom3:olympics:muted";
 // Each track is a seamless loop padded by 0.25 s of wrapped audio on each side;
 // kept quiet so it stays under the effects.
@@ -16,6 +15,7 @@ export const SPORT_MUSIC: Record<OlympicSport, SoundClip> = {
 };
 
 const sfx = (name: string, gain: number): SoundClip => ({ src: `/olympics/audio/${name}.mp3`, gain });
+export const START_CALLS = { ready: sfx("start-ready", 1), set: sfx("start-set", 1), go: sfx("start-go", 1) };
 const CROWD: ClipSet = { cheer: sfx("cheer", .7), sad: sfx("sad", .5) };
 /** Named as the controllers of 자유투, 컬링 and 승부차기 ask for them; the new sports use the files' own names. */
 export const SPORT_CLIPS: Record<OlympicSport, ClipSet> = {
@@ -26,7 +26,7 @@ export const SPORT_CLIPS: Record<OlympicSport, ClipSet> = {
   archery: { ...CROWD, draw: sfx("draw", .6), release: sfx("release", .9), arrow: sfx("arrow", 1), miss: sfx("sand", .5) },
   shooting: { ...CROWD, whistle: sfx("whistle", .5), cork: sfx("cork", .95), doll: sfx("doll", 1), curtain: sfx("curtain", .5), tick: sfx("tick", .5) },
   golf: { ...CROWD, touch: sfx("tick", .45), swing: sfx("swing", .75), putt: sfx("putt", 1), land: sfx("bounce", .3), splash: sfx("splash", 1), sand: sfx("sand", .8), cup: sfx("cup", .95) },
-  sprint: { ...CROWD, gun: sfx("gun", .85), step: sfx("step", .6), megaphone: sfx("megaphone", .7), whistle: sfx("whistle", .5) },
+  sprint: { ...START_CALLS, ...CROWD, gun: sfx("gun", .3), step: sfx("step", .6), megaphone: sfx("megaphone", .7) },
 };
 /** The evening's medals. */
 export const CEREMONY_CLIPS: ClipSet = { fanfare: sfx("fanfare", .75), medal: sfx("medal", .8), cheer: sfx("cheer", .55), curtain: sfx("curtain", .5) };

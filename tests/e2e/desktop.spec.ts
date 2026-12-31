@@ -9,6 +9,33 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/**', route => route.abort());
 });
 
+test('첫 로딩부터 PC 홈과 같은 헤더와 두 열을 쓰고 작은 창에서는 모바일 표시를 유지한다', async ({ page }) => {
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/bootstrap', async route => { await pending; await route.abort(); });
+  const layout = () => page.locator('.pc-header, .pc-hero, .pc-rail, .pc-stack > .home-section').evaluateAll(nodes =>
+    nodes.map(node => { const { x, y, width, height } = node.getBoundingClientRect(); return [x, y, width, height]; }));
+  try {
+    await page.goto('/');
+    await expect(page.getByRole('status', { name: '불러오는 중' })).toBeVisible();
+    await expect(page.locator('.pc-loading .home-tile')).toHaveCount(15);
+    await expect(page.locator('.desktop-brand, .skeleton-page')).toHaveCount(0);
+    const boot = await layout();
+    expect(boot).toHaveLength(5);
+    for (const [width, height] of [[1024, 540], [1024, 539], [390, 844], [1440, 900]]) {
+      await page.setViewportSize({ width, height });
+      const desktop = width >= 1024 && height >= 540;
+      await expect(page.locator('.pc-loading')).toHaveCount(desktop ? 1 : 0);
+      await expect(page.locator('.skeleton-page')).toHaveCount(desktop ? 0 : 1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+    await page.goto('/#/preview');
+    await expect(page.locator('.pc-home')).toBeVisible();
+    await expect(nav(page, '홈')).toBeVisible();
+    expect(await layout()).toEqual(boot);
+  } finally { release(); }
+});
+
 test('PC 홈과 5개 메뉴, 상점 호버, 알림 패널과 작은 화면 복귀', async ({ page }) => {
   const errors: Error[] = [];
   page.on('pageerror', error => errors.push(error));

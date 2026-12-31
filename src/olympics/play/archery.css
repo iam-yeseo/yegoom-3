@@ -1,0 +1,46 @@
+.olympic-stage.is-archery { container-type: inline-size; }
+@media (max-width: 365px) {
+  .play-shell:has(.is-archery) .olympic-stats { justify-content: space-evenly; }
+  .play-shell:has(.is-archery) .olympic-stats > span { display: grid; justify-items: center; line-height: 17px; }
+}
+.archery-hud {
+  position: absolute; inset: 12px 12px auto; display: flex; align-items: center; justify-content: space-between;
+  gap: 4px; pointer-events: none; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+[data-practice] .archery-hud { top: 40px; }
+.archery-wind, .archery-round {
+  display: inline-flex; align-items: center; gap: 7px; padding: 5px; border-radius: 999px;
+  background: #fffdf7; color: #3a3340; line-height: 1; box-shadow: inset 0 -2px #f2efe8, 0 3px 8px #3c648224;
+}
+.archery-wind { padding-right: 12px; font-size: 16px; }
+.archery-wind b {
+  display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+  background: linear-gradient(#e5f6ff, #b8dff7); color: #1f597d; font-size: 19px;
+}
+.archery-wind small { font-size: 12px; color: #355f77; }
+.archery-marks { display: flex; align-items: center; gap: 3px; }
+.archery-marks i {
+  display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+  font-size: 13px; font-style: normal; background: #eeeae5; color: #625864;
+}
+.archery-marks i[data-hit="shot"] { background: #d7eee3; color: #256049; }
+.archery-marks i[data-hit="x10"] { background: #ffd866; color: #63400a; font-size: 11px; }
+.archery-round b { display: inline-flex; gap: 5px; align-items: center; padding: 0 7px 0 3px; color: #835116; font-size: 12px; }
+.archery-round strong { color: #49361b; font-size: 15px; }
+.olympic-stage.is-archery .arcade-callout { top: 61%; }
+.olympic-stage.is-archery.is-x10 .arcade-callout strong {
+  background: linear-gradient(#ffec9d, #ffd25f); color: #604008; box-shadow: inset 0 -3px #e9b44e, 0 4px 12px #5a381833;
+}
+@container (max-width: 280px) {
+  .archery-hud { left: 6px; right: 6px; }
+  [data-practice] .archery-hud { top: 34px; }
+  .archery-wind, .archery-round { gap: 3px; padding: 4px; }
+  .archery-wind { padding-right: 7px; font-size: 14px; }
+  .archery-wind small, .archery-round b { font-size: 11px; }
+  .archery-round b { gap: 3px; padding: 0 3px 0 1px; }
+  .archery-wind b, .archery-marks i { width: 22px; height: 22px; }
+  .archery-marks i[data-hit="x10"] { font-size: 10px; }
+}
+@container (max-width: 215px) {
+  .archery-marks { display: none; }
+}

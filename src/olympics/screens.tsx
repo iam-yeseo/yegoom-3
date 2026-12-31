@@ -1,7 +1,8 @@
 import { useState } from "react";
+import { preload } from "react-dom";
 import { HALF_NAME, OLYMPICS, OLYMPIC_SPORTS, OLYMPIC_TAGS, RESUMABLE, SPORT_MINUTES, SPORT_NAME, ceremonyAt, type OlympicHalf, type OlympicSport } from "../../shared/olympics/rules";
 import { startBowling, type BowlInput } from "../../shared/olympics/bowling";
-import { startGolf, type GolfInput } from "../../shared/olympics/golf";
+import { cleanGolf, courseFor, startGolf } from "../../shared/olympics/golf";
 import { olympicSeed } from "../../shared/olympics/judge";
 import { recordValue, tieText } from "../../shared/olympics/text";
 import type { OlympicAttempt, OlympicsState } from "../../shared/olympics/types";
@@ -11,7 +12,8 @@ import { FactRow, InfoRow, PersonRow } from "../components/Page";
 import { SettingRow } from "../components/SettingSheet";
 import { Avatar, NickTag, Toolbar } from "../components/UI";
 import { LaunchDialog } from "../launch-gift";
-import { CUP, MEDAL_ART, SPORT_ART, SPORT_TONE, TORCH } from "./art";
+import { CUP, MEDAL_ART, SPORT_ART, SPORT_TONE, SPRINT_ART, TORCH } from "./art";
+import { START_CALLS } from "./sound";
 import type { KeptGame } from "./client";
 import { GuideText, SPORT_GUIDE } from "./guide";
 import { FINAL_PATH, MEDALS_PATH, OLYMPICS_PATH, RULES_PATH, dayPath, sportPath } from "./path";
@@ -37,6 +39,7 @@ export function turnOf(state: OlympicsState, sport: OlympicSport, unsent: readon
   if (!attempt) return { kind: "open" };
   if (attempt.finished) return { kind: "done", attempt };
   if (unsent.some(game => game.attemptId === attempt.id)) return { kind: "done", attempt: null };
+  if (sport === "golf" && typeof cleanGolf(attempt.inputs) === "string") return { kind: "lost" };
   if (RESUMABLE[sport]) return { kind: "resume", attempt };
   // The answer of its start was lost: pressing start opens this very game.
   return recoverable(sport) === attempt.requestId ? { kind: "open" } : { kind: "lost" };
@@ -48,9 +51,11 @@ export function resumePoint(sport: OlympicSport, inputs: readonly unknown[], see
   if (sport === "archery") return { from: `${inputs.length + 1}번째 화살부터`, next: `${inputs.length + 1}번째 화살을 쏠 차례예요` };
   if (sport === "bowling") { const frame = bowlingSoFar(inputs, seed).frame + 1; return { from: `${frame}프레임부터`, next: `${frame}프레임을 할 차례예요` }; }
   if (sport === "golf") {
+    const shots = cleanGolf(inputs);
+    if (typeof shots === "string") return { from: "이전 경기", next: "이전 버전의 경기예요" };
     const game = startGolf(seed);
-    for (const input of inputs as GolfInput[]) game.hit(input);
-    return { from: `${game.hole + 1}번 홀부터`, next: `${game.hole + 1}번 홀을 칠 차례예요` };
+    for (const input of shots) game.hit(input);
+    return { from: `${game.hole + 1}번 홀부터`, next: `${game.course[game.hole]!.name} · ${game.strokes + 1}번째 샷` };
   }
   return { from: "멈춘 곳부터", next: "이어서 할 수 있어요" };
 }
@@ -149,6 +154,11 @@ export function SportPage({ sport, state, now, me, gold, sound, paused, unsent, 
   hideBar: boolean;
 }) {
   const [late, setLate] = useState<OlympicAttempt | null | undefined>(undefined);
+  // Start loading on the lobby screen, before the very first call.
+  if (sport === "sprint") {
+    for (const src of Object.values(SPRINT_ART)) preload(src, { as: "image" });
+    if (!sound.muted) for (const cue of Object.values(START_CALLS)) preload(cue.src, { as: "fetch", crossOrigin: "anonymous" });
+  }
   const names = useNames(me), guide = SPORT_GUIDE[sport], turn = turnOf(state, sport, unsent, recoverable), { phase, half } = state;
   const name = SPORT_NAME[sport], session = half ? `${HALF_NAME[half]} 경기` : "", art = SPORT_ART[sport];
   const point = turn.kind === "resume" ? resumePoint(sport, turn.attempt.inputs, seedOfAttempt(turn.attempt)) : null;
@@ -209,6 +219,12 @@ export function SportPage({ sport, state, now, me, gold, sound, paused, unsent, 
               <small className={am || pm ? "is-in" : ""}>{am && pm ? "모두 완료" : am ? "오전 완료" : pm ? "오후 완료" : "참가 전"}</small></li>; })}</ul></section>}
         {phase === "ceremony" && <section className="card setting-list"><SettingRow label={`오늘 ${name} 결과`} onClick={() => go(dayPath(state.date!, sport))} /></section>}
         <section className="card setting-list">
+          {sport === "golf" && state.date && <InfoRow label="오늘의 골프 코스" value="오전 3홀 · 오후 3홀">
+            {(["am", "pm"] as const).map(period => <section key={period}>
+              <h3>{HALF_NAME[period]} 경기</h3>
+              <FactRow label={`${HALF_NAME[period]} 코스`} facts={courseFor(olympicSeed("golf", state.date!, period, "")).map(h => [`파 ${h.par}`, h.name])} />
+            </section>)}
+          </InfoRow>}
           <InfoRow label="게임 방법과 동점 기준" title={`${name} 게임 방법`}><GuideText sport={sport} /></InfoRow>
           <SettingRow label="소리" value={sound.muted ? "꺼짐" : "켜짐"} onClick={sound.toggle} />
         </section>

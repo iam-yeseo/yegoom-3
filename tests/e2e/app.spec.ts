@@ -50,7 +50,7 @@ test('mobile and desktop previews render all game screens without errors or over
       // The address changes first: until the next screen is drawn, the last one is still there to be measured.
       await expect(page.locator('.screen')).toHaveAttribute('data-route', route);
       // Screens load on demand: check the screen itself, not its loading placeholder.
-      await expect(page.locator('.skeleton-page')).toHaveCount(0);
+      await expect(page.locator('.skeleton-page, .pc-loading')).toHaveCount(0);
       await expect(page.locator('main')).not.toContainText('NaN');
       if (width === 1440) {
         // Every one of them stands under the PC menu, 출석 체크 too. The shell fills the body up to

@@ -83,6 +83,7 @@ import {
   previewViewer,
 } from "./sample";
 import { useDesktop } from "./desktop/viewport";
+import { DesktopHeaderSkeleton, DesktopSkeleton } from "./desktop/Skeleton";
 import { DesktopGameInfo, gameInfo } from "./desktop/gameInfo";
 import { Home, type HomeData } from "./screens/Home";
 import { PlayTab } from "./screens/PlayTab";
@@ -1201,8 +1202,11 @@ export default function App() {
   const activeTab = tab ?? (desktopGame === "kuji" || path.startsWith("/shop/") ? "/shop" :
     desktopGame === "attendance" ? undefined : desktopGame || play === "snack" ? "/games" : undefined);
   const pcSide = pc && <SideCards {...pc} section={path}/>;
+  // Reserve the desktop frame before bootstrap tells us who signed in.
+  const desktopBoot = wide && !demo && loading;
+  const skeleton = desktopBoot || pc ? <DesktopSkeleton event={view ? !!view.olympics : undefined} /> : <Skeleton />;
   let content: React.ReactNode;
-  if (!demo && loading) content = <Skeleton />;
+  if (!demo && loading) content = skeleton;
   else if (!demo && !data && visitedId && invited && !bootError) content = createPortal(<Invited onLogin={() => setInvited(false)} />, document.body);
   else if (!demo && !data)
     content = (
@@ -1580,11 +1584,12 @@ export default function App() {
     <LaunchGiftProvider preview={demo} role={me?.role} state={data?.launchGift ?? { available: false, claimed: false }}
       serverTime={new Date(Date.now() + (demo ? 0 : serverClockOffset.current)).toISOString()}
       path={path} suspended={stockNoticeOpen || stockBlocked} claim={claimLaunchGift}>
-      {!pc && !desktopGame && <DesktopBrand />}
-      <main className={`app-shell ${pc ? "pc-shell" : desktopGame ? "pc-shell pc-game" : showTabs ? "with-tabs" : ""}`}
+      {!pc && !desktopGame && !desktopBoot && <DesktopBrand />}
+      <main className={`app-shell ${pc || desktopBoot ? "pc-shell" : desktopGame ? "pc-shell pc-game" : showTabs ? "with-tabs" : ""}`}
         data-game={desktopGame || undefined}>
+        {desktopBoot && <DesktopHeaderSkeleton />}
         {(pc || desktopGame) && me && <ScreenLoadBoundary route={route} online={online} onHome={home}>
-          <Suspense fallback={<div className="pc-header"/>}>
+          <Suspense fallback={<DesktopHeaderSkeleton />}>
             <DesktopHeader key={me.id} active={activeTab} path={path}
               go={headerGo}
               username={me.username} gold={me.gold} notices={unreadNoticeCount(noticesRead)}
@@ -1614,7 +1619,7 @@ export default function App() {
         <div className="screen" ref={screenRef} data-route={route}>
           <ScreenLoadBoundary route={route} online={online} onHome={home}>
             <DesktopGameInfo.Provider value={desktopGame ? gameInfo(desktopGame, path) : undefined}>
-              <Suspense fallback={<Skeleton />}><Arrival path={path} passage={passage} screen={screenRef}>{content}</Arrival></Suspense>
+              <Suspense fallback={skeleton}><Arrival path={path} passage={passage} screen={screenRef}>{content}</Arrival></Suspense>
             </DesktopGameInfo.Provider>
           </ScreenLoadBoundary>
         </div>

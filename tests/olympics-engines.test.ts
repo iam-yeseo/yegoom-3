@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ARCHERY, ARCHERY_TOTAL, archeryWinds, judgeArchery, ringPoints, shootArrow, swayAt } from '../shared/olympics/archery';
+import { ARCHERY, ARCHERY_TOTAL, archeryTie, archeryWindAt, archeryWinds, cleanArchery, judgeArchery, ringPoints, shootArrow, swayAt } from '../shared/olympics/archery';
 import { BOWLING, judgeBowling, scoreFrame, startBowling, type BowlInput } from '../shared/olympics/bowling';
-import { COURSE, GOLF, GREENWAY, golfAim, golfInput, judgeGolf, lieAt, startGolf, type GolfInput } from '../shared/olympics/golf';
+import { COURSE, GOLF, GREENWAY, golfInput, judgeGolf, lieAt, reachOf, startGolf, type GolfInput } from '../shared/olympics/golf';
 import { judgeOlympic, olympicSeed } from '../shared/olympics/judge';
-import { OLYMPIC_DAY_MAX, OLYMPIC_END, OLYMPIC_SPORTS, OLYMPIC_START, ceremoniesDue, olympicMoment, placesOf } from '../shared/olympics/rules';
+import { OLYMPICS, OLYMPIC_DAY_MAX, OLYMPIC_END, OLYMPIC_SPORTS, OLYMPIC_START, ceremoniesDue, olympicMoment, placesOf } from '../shared/olympics/rules';
 import { BOOTH, SHOOTING, judgeShooting, openRange, zoneOf, type GunInput } from '../shared/olympics/shooting';
 import { SPRINT, gunAt, judgeSprint, startRun } from '../shared/olympics/sprint';
 import { dayMedals, standingsOf } from '../shared/olympics/standings';
@@ -59,7 +59,7 @@ describe('the five new sports', () => {
     expect(startBowling(3).roll({ pos: 100, aim: 100, power: 75 }).gutterAt).not.toBeNull();
   });
   it('shoots arrows into rings, with the wind and a tiring arm', () => {
-    expect([0, ARCHERY.ring, ARCHERY.face, ARCHERY.face + 1].map(ringPoints)).toEqual([10, 9, 1, 0]);
+    expect([0, ARCHERY.x10Radius, ARCHERY.ring, ARCHERY.ring + .01, ARCHERY.face, ARCHERY.face + .01].map(ringPoints)).toEqual([10, 10, 10, 9, 1, 0]);
     const winds = archeryWinds(5);
     expect(winds).toHaveLength(ARCHERY.rounds);
     // The wind carries an arrow its own way.
@@ -69,6 +69,53 @@ describe('the five new sports', () => {
     const arrows = Array.from({ length: ARCHERY_TOTAL }, () => ({ x: 0, y: 0, hold: 900 }));
     expect(judgeArchery(arrows, 5)).toMatchObject({ complete: true });
     expect(judgeArchery(arrows.slice(0, 7), 5).complete).toBe(false);
+  });
+  it('replays the same changing wind at release, including across a saved round', () => {
+    const seed = 5;
+    for (const [round, base] of archeryWinds(seed).entries()) {
+      const index = round * ARCHERY.arrows;
+      const samples = Array.from({ length: 141 }, (_, i) => archeryWindAt(seed, index, i * 100));
+      expect(new Set(samples).size).toBeGreaterThan(1);
+      expect(samples.every(value => Number.isInteger(value) && Math.abs(value - base) <= 5 && Math.sign(value) === Math.sign(base))).toBe(true);
+      expect(archeryWindAt(seed, index + 2, 1_000)).toBe(samples[10]);
+    }
+    const inputs = Array.from({ length: ARCHERY_TOTAL }, (_, i) => ({ x: 0, y: 0, hold: 800, elapsedMs: (i + 1) * 3_000 }));
+    const result = judgeArchery(inputs, seed);
+    expect(result.playedMs).toBe(45_000);
+    expect(judgeArchery(inputs.slice(0, 4), seed).arrows).toEqual(result.arrows.slice(0, 4));
+    inputs.forEach((input, index) => {
+      const wind = archeryWindAt(seed, index, input.elapsedMs);
+      expect(result.arrows[index]!.x).toBe(Math.round(swayAt(seed, index, input.hold).x + wind / 10 * ARCHERY.windMm));
+    });
+  });
+  it('requires increasing release times on new records and preserves them through cleaning', () => {
+    const arrow = { x: 0, y: 0, hold: 800 }, first = { ...arrow, elapsedMs: 1_000 };
+    expect(cleanArchery([first])).toEqual([first]);
+    expect(typeof cleanArchery([arrow])).toBe('string');
+    for (const elapsedMs of [0, 1_000, 1_500.5, ARCHERY.maxElapsedMs + 1, NaN]) {
+      expect(typeof cleanArchery([first, { ...arrow, elapsedMs }])).toBe('string');
+    }
+  });
+  it('counts X10s as tens and judges the ring on the unrounded radius', () => {
+    const seed = 19;
+    const atPoint = (x: number, y: number, index: number) => {
+      const shot = { x: 0, y: 0, hold: 900, elapsedMs: 2_500 * (index + 1) };
+      const drift = shootArrow(shot, index, seed);
+      return { ...shot, x: x - drift.x, y: y - drift.y };
+    };
+    expect(shootArrow(atPoint(30, 5, 0), 0, seed)).toMatchObject({ x10: true, points: 10 });
+    expect(shootArrow(atPoint(30, 6, 0), 0, seed)).toMatchObject({ x10: false, points: 10 });
+    expect(shootArrow(atPoint(61, 1, 0), 0, seed)).toMatchObject({ gap: 61, points: 9 });
+    const arrows = Array.from({ length: ARCHERY_TOTAL }, (_, i) => atPoint(i < 5 ? 0 : 61, 0, i));
+    const result = judgeArchery(arrows, seed);
+    expect(result).toMatchObject({ points: 150, tens: 15, x10: 5 });
+    expect(judgeOlympic('archery', arrows, seed)).toMatchObject({
+      detail: { sport: 'archery', points: 150, tens: 15, x10: 5 },
+      rank: { score: 150, tie: archeryTie(15, 5, result.average) },
+    });
+    expect(archeryTie(10, 0, 1_000)).toBeGreaterThan(archeryTie(9, 9, 0));
+    expect(archeryTie(10, 2, 1_000)).toBeGreaterThan(archeryTie(10, 1, 0));
+    expect(archeryTie(10, 2, 20)).toBeGreaterThan(archeryTie(10, 2, 21));
   });
   it('hits a doll only while it stands, and its vital spots for two', () => {
     const range = openRange(21), inputs: GunInput[] = [];
@@ -85,19 +132,20 @@ describe('the five new sports', () => {
     expect(judgeShooting(inputs, 21)).toMatchObject({ complete: true, points: 20, vital: 10 });
     expect(judgeShooting([{ x: 2, y: 2, t: 4_000 }], 21)).toMatchObject({ points: 0, complete: false });
   });
-  it('plays nine holes, each with a tee on the fairway and a cup on the green', () => {
+  it('plays three holes, each with a tee on the fairway and a cup on the green', () => {
     for (const hole of COURSE) { expect(lieAt(hole, hole.tee)).toBe('fairway'); expect(lieAt(hole, hole.cup)).toBe('green'); }
     // Aiming at the cup every time gets round, within the most strokes of each hole.
     const game = startGolf(8), inputs: GolfInput[] = [];
     while (!game.over) {
-      const cup = COURSE[game.hole]!.cup, dx = cup.x - game.ball.x, dy = cup.y - game.ball.y, far = Math.hypot(dx, dy);
-      let power = 3;
-      while (power < 100) { const to = golfAim(game.ball, game.lie, golfInput(dx, dy, power)); if (Math.hypot(to.x - game.ball.x, to.y - game.ball.y) >= far * 1.04) break; power++; }
-      const input = golfInput(dx, dy, power);
+      const cup = game.course[game.hole]!.cup, dx = cup.x - game.ball.x, dy = cup.y - game.ball.y, far = Math.hypot(dx, dy);
+      const club = game.lie === 'green' ? 'putter' : far <= 135 ? 'iron' : far <= 190 ? 'wood' : 'driver';
+      const input = golfInput(dx, dy, 100 * far / reachOf(game.lie, 100, club), club);
       inputs.push(input); game.hit(input);
     }
     const judged = judgeGolf(inputs, 8);
     expect(judged).toMatchObject({ complete: true, used: inputs.length });
+    expect(judged.holes).toHaveLength(3);
+    expect(judged.holes).toEqual(game.scores);
     expect(judged.strokes).toBeLessThan(GREENWAY.holes * GOLF.maxStrokes);
     expect(judged.holes.every(hole => hole.strokes >= 1 && hole.strokes <= GOLF.maxStrokes)).toBe(true);
   });
@@ -116,7 +164,7 @@ describe('the five new sports', () => {
 
 describe('words and the preview', () => {
   it('says every kind of record', () => {
-    expect(recordText({ sport: 'golf', strokes: 34, holes: [] })).toBe('34타');
+    expect(recordText({ sport: 'golf', strokes: 12, holes: [3, 4, 5] })).toBe('12타');
     expect(recordText({ sport: 'sprint', status: 'finish', cs: 1084, warnings: 0, metres: 100 })).toBe('10.84초');
     expect(resultText({ sport: 'sprint', status: 'out', cs: null, warnings: 2, metres: 0 }).title).toBe('실격했어요');
   });
@@ -143,11 +191,11 @@ describe('words and the preview', () => {
     expect(before).toMatchObject({ phase: 'play', half: 'am', day: 3, left: 5, finals: null });
     expect(before.settled).toEqual(['2027-01-04', '2027-01-05']);
     for (const row of before.daily) expect(row.points).toBeLessThanOrEqual(OLYMPIC_DAY_MAX);
-    const input = { sport: 'archery' as const, requestId: 'request-0001', expectedUserId: 'me', expectedEngine: 1, date: before.date!, half: before.half! };
+    const input = { sport: 'archery' as const, requestId: 'request-0001', expectedUserId: 'me', expectedEngine: OLYMPICS.engine, date: before.date!, half: before.half! };
     const { attempt } = await event.start(input);
     expect((await event.start(input)).attempt.id).toBe(attempt.id);
     await expect(event.start({ ...input, requestId: 'request-0002' })).rejects.toMatchObject({ code: 'GAME_USED' });
-    const inputs = Array.from({ length: ARCHERY_TOTAL }, () => ({ x: 0, y: 0, hold: 700 }));
+    const inputs = Array.from({ length: ARCHERY_TOTAL }, (_, i) => ({ x: 0, y: 0, hold: 700, elapsedMs: (i + 1) * 2_200 }));
     const done = await event.finish(attempt.id, inputs);
     expect(done.attempt.detail).toEqual((judgeOlympic('archery', inputs, olympicSeed('archery', attempt.date, attempt.half, attempt.id)) as { detail: unknown }).detail);
     expect(done.state.left).toBe(4);

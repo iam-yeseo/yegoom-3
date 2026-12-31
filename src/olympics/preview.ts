@@ -1,3 +1,4 @@
+import { archeryTie } from "../../shared/olympics/archery";
 import { cleanOlympic, freeThrowRate, judgeOlympic, olympicSeed, type OlympicDetail } from "../../shared/olympics/judge";
 import { randomOf, seedOf } from "../../shared/olympics/math";
 import {
@@ -44,11 +45,15 @@ function sampleRecord(sport: OlympicSport, luck: number, random: () => number): 
       const points = frames.reduce((sum, frame) => sum + frame.points, 0);
       return { score: points, tie: 0, detail: { sport, points, frames, strikes: frames.filter(frame => frame.points === 30).length, spares: frames.filter(frame => frame.throws.length === 2 && frame.throws[0]! + frame.throws[1]! === 10).length } };
     }
-    case "archery": { const points = Math.round(between(104, 141)), average = Math.round((150 - points) * 6.1 / 1.5 + random() * 8); return { score: points, tie: 0 - average, detail: { sport, points, average, tens: Math.max(0, Math.round((points - 110) / 4)), arrows: 15 } }; }
+    case "archery": {
+      const points = Math.round(between(104, 141)), average = Math.round((150 - points) * 6.1 / 1.5 + random() * 8);
+      const tens = Math.max(0, Math.round((points - 110) / 4)), x10 = Math.round(tens * random() * .65);
+      return { score: points, tie: archeryTie(tens, x10, average), detail: { sport, points, average, tens, x10, arrows: 15 } };
+    }
     case "shooting": { const points = Math.round(between(9, 19)), cs = Math.round(between(3_300, 1_750) + random() * 200); return { score: points, tie: 0 - cs, detail: { sport, points, cs, vital: Math.max(0, points - 10), shots: 10 } }; }
     case "golf": {
-      const strokes = Math.round(between(41, 26)), holes = Array.from({ length: 9 }, () => Math.floor(strokes / 9));
-      for (let extra = strokes - holes.reduce((sum, hole) => sum + hole, 0); extra > 0; extra--) holes[Math.floor(random() * 9)]!++;
+      const holes = [3, 4, 5].map(par => par + Math.round(between(2, -1) + random() - .5));
+      const strokes = holes.reduce((sum, hole) => sum + hole, 0);
       return { score: 0 - strokes, tie: 0, detail: { sport, strokes, holes } };
     }
     case "sprint": { const cs = Math.round(between(1_420, 1_010) + random() * 20); return { score: 0 - cs, tie: 0, detail: { sport, status: "finish", cs, warnings: random() < .2 ? 1 : 0, metres: 100 } }; }
