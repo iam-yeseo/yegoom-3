@@ -107,9 +107,9 @@ describe("gameTodos", () => {
 });
 
 describe("optional Kuji draws", () => {
-  const user = { gold: 300, gamesOff: [], serverTime: new Date(NOW).toISOString() };
-  const board = { boardId: 3, remaining: 12, nextPrice: 300 };
-  const active = { now: NOW, closed: false, canPurchase: true };
+  const user = { gold: 500, gamesOff: [], serverTime: new Date(NOW).toISOString() };
+  const board = { boardId: 3, remaining: 12, nextPrice: 500 };
+  const active = { closed: false, canPurchase: true };
 
   it("offers a new board on entry and keeps the optional draw out of 지금 할 일", () => {
     for (const kuji of [board, { ...board, boardId: null, remaining: 100 }, { ...board, remaining: 0 }]) {
@@ -121,12 +121,11 @@ describe("optional Kuji draws", () => {
     }
   });
 
-  it("uses the next single ticket price and resets it at KST midnight", () => {
-    const higher = { ...board, nextPrice: 400 };
-    expect(kujiOffer(user, higher, active)).toMatchObject({ available: false, blocked: "골드 부족 · 400G 필요" });
-    expect(kujiOffer({ ...user, gold: 400 }, higher, active).available).toBe(true);
-    expect(kujiOffer(user, higher, { ...active, now: Date.parse("2026-12-25T00:00:00+09:00") }))
-      .toMatchObject({ available: true, nextPrice: 300 });
+  it("requires 500G even when the cached board still has a discounted price", () => {
+    const stale = { ...board, nextPrice: 300 };
+    expect(kujiOffer({ ...user, gold: 499 }, stale, active))
+      .toMatchObject({ available: false, blocked: "골드 부족 · 500G 필요", nextPrice: 500 });
+    expect(kujiOffer(user, stale, active)).toMatchObject({ available: true, nextPrice: 500 });
   });
 
   it("withholds the draw for pauses, closing time, operators and unconfirmed purchases", () => {

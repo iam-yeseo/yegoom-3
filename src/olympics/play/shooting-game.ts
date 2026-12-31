@@ -4,6 +4,7 @@ import { reduced } from "../../motion";
 import { PX, ShootingScene, type GunPose, type View } from "./shooting-scene";
 import { FingerStage, STAGE, between, mix, type Dot } from "./stage";
 
+export { ShootingScene };
 export type ShootingMode = "loading" | "count" | "live" | "change" | "over";
 /** The breath: free to be held, held now, or being caught again. */
 export type Breath = "free" | "held" | "caught";
@@ -15,8 +16,6 @@ export interface ShootingCallbacks {
   /** Whether the next pellet is in and the gun lies still again. */
   onLoaded(loaded: boolean): void;
   onBreath(breath: Breath): void;
-  /** The range did not arrive, or cannot be shown. */
-  onError(): void;
 }
 /** From the open door to "시작!" (s). */
 const COUNT = 2.6, ENTER = { from: .35, takes: 1.65 }, RAISE = { from: 1.3, takes: .8 };
@@ -62,20 +61,19 @@ export class ShootingRange extends FingerStage {
   private mouse: Dot | null = null;
   private keys = new Set<string>();
   private last = 0;
-  private readonly scene: ShootingScene;
   private readonly pose: GunPose = { x: 0, y: 0, yaw: 0, pitch: 0, up: 0, kick: 0 };
   private readonly view: View = { sheet: 0, hall: 1, x: 0, y: 0 };
 
-  constructor(canvas: HTMLCanvasElement, sound: ArcadeSound, private callbacks: ShootingCallbacks, seed: number) {
-    const scene = new ShootingScene(canvas);
+  constructor(private readonly scene: ShootingScene, sound: ArcadeSound, private callbacks: ShootingCallbacks, seed: number) {
+    const { canvas } = scene;
     super(canvas, sound);
-    this.scene = scene; this.hand = handOf(seed);
+    this.hand = handOf(seed);
     canvas.addEventListener("pointerdown", this.otherButton);
     canvas.addEventListener("pointermove", this.hover);
     canvas.addEventListener("pointerleave", this.unhover);
     window.addEventListener("keydown", this.keyDown);
     window.addEventListener("keyup", this.keyUp);
-    scene.ready.then(() => { if (!this.destroyed) this.begin(); }, () => { if (!this.destroyed) this.callbacks.onError(); });
+    queueMicrotask(() => { if (!this.destroyed) this.begin(); });
   }
   destroy() {
     this.canvas.removeEventListener("pointerdown", this.otherButton);
@@ -83,7 +81,7 @@ export class ShootingRange extends FingerStage {
     this.canvas.removeEventListener("pointerleave", this.unhover);
     window.removeEventListener("keydown", this.keyDown);
     window.removeEventListener("keyup", this.keyUp);
-    super.destroy(); this.scene.dispose();
+    super.destroy();
   }
   /** Another round on the same range. */
   restart(seed: number) { this.hand = handOf(seed); if (this.mode !== "loading") this.begin(); }

@@ -52,10 +52,14 @@ export function SprintPlay(props: OlympicPlayProps) {
         },
       }, seed);
     } catch (failure) { setError(failure instanceof Error ? failure.message : "경기장을 표시하지 못했어요."); }
-    // Space and Enter run too; a held key counts once.
+    // Leave Enter and Space to focused controls (exit, sound, practice again).
     const key = (event: KeyboardEvent) => {
-      if (event.repeat || (event.key !== " " && event.key !== "Enter") || document.querySelector("dialog[open]")) return;
-      event.preventDefault(); track.current?.tap();
+      if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key !== " " && event.key !== "Enter") return;
+      if (event.target !== document.body && event.target !== button.current && event.target !== canvas.current) return;
+      if (document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      if (!event.repeat) track.current?.tap();
     };
     window.addEventListener("keydown", key);
     return () => { clearTimeout(after); window.removeEventListener("keydown", key); track.current?.destroy(); track.current = null; audio.dispose(); effects.current = null; };

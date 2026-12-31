@@ -1665,7 +1665,7 @@ describe('Worker and D1 integration', () => {
         await closed('/api/shop/lotto', { requestId: crypto.randomUUID(), numbers: [1, 2, 3, 4, 5], payment: 'gold' });
         // The close applies to a well-formed new purchase (malformed input is refused as such, before it).
         const board = (await (await request('/api/shop/kuji', { cookie, instance })).json() as KujiResponse).kuji.boardId;
-        await closed('/api/shop/kuji', { requestId: crypto.randomUUID(), boardId: board, positions: [0] });
+        await closed('/api/shop/kuji', { requestId: crypto.randomUUID(), boardId: board, positions: [0], expectedCost: 500 });
         await closed('/api/shop/speetto', { requestId: crypto.randomUUID(), payment: 'gold' });
         await closed('/api/shop/slot', { requestId: crypto.randomUUID() });
         await closed('/api/claw/play', { requestId: crypto.randomUUID(), version: (await getClaw(cookie, instance)).version, x: .05, stop: null });
@@ -1691,7 +1691,7 @@ describe('Worker and D1 integration', () => {
         let min = (await login('min', instance)).cookie;
         const board = (await (await request('/api/shop/kuji', { cookie: min, instance })).json() as KujiResponse).kuji.boardId;
         const orders: Record<string, Record<string, unknown>> = {
-          '/api/shop/kuji': { requestId: 'before-close-kuji', boardId: board, positions: [3] },
+          '/api/shop/kuji': { requestId: 'before-close-kuji', boardId: board, positions: [3], expectedCost: 500 },
           '/api/shop/lotto': { requestId: 'before-close-lotto', numbers: [1, 2, 3, 4, 5], payment: 'gold' },
           '/api/shop/speetto': { requestId: 'before-close-speetto', payment: 'gold' },
           '/api/shop/slot': { requestId: 'before-close-slot' },
@@ -1737,7 +1737,7 @@ describe('Worker and D1 integration', () => {
           expect(await receipt('/api/shop/kuji', min, { ...orders['/api/shop/kuji'], positions: [4] }), instant).toMatchObject({ status: 409, code: 'REQUEST_CONFLICT' });
           expect(await receipt('/api/shop/lotto', min, { ...orders['/api/shop/lotto'], numbers: [6, 7, 8, 9, 10] }), instant).toMatchObject({ status: 409, code: 'REQUEST_CONFLICT' });
           expect(await receipt('/api/shop/speetto', min, { ...orders['/api/shop/speetto'], payment: 'ticket' }), instant).toMatchObject({ status: 409, code: 'REQUEST_CONFLICT' });
-          expect(await receipt('/api/shop/kuji', min, { requestId: 'before-close-kuji', count: 1 }), instant).toMatchObject({ status: 400, code: 'INVALID_KUJI_SELECTION' });
+          expect(await receipt('/api/shop/kuji', min, { requestId: 'before-close-kuji', count: 1, expectedCost: 500 }), instant).toMatchObject({ status: 400, code: 'INVALID_KUJI_SELECTION' });
           // Nothing was charged, drawn or paid again.
           expect(await stored(), instant).toEqual(saved);
         }
@@ -3627,7 +3627,7 @@ describe('Worker and D1 integration', () => {
       // A board whose first cell is the A prize.
       const grades = ['A', 'B', 'B', 'C', 'C', 'C', ...Array(6).fill('D'), ...Array(10).fill('E'), ...Array(15).fill('F'), ...Array(25).fill('G'), ...Array(38).fill('H')];
       await db.prepare('INSERT INTO kuji_boards (id, grades, created_at) VALUES (1, ?, ?)').bind(JSON.stringify(grades), `${TODAY}T00:00:00.000Z`).run();
-      const bought = await request('/api/shop/kuji', { method: 'POST', cookie: min.cookie, body: { requestId: crypto.randomUUID(), boardId: 1, positions: [0, 1] } });
+      const bought = await request('/api/shop/kuji', { method: 'POST', cookie: min.cookie, body: { requestId: crypto.randomUUID(), boardId: 1, positions: [0, 1], expectedCost: 1000 } });
       expect(bought.status).toBe(200);
       const board = (await bought.json() as KujiResponse).kuji;
       expect(board.recent).toHaveLength(1);
@@ -6061,7 +6061,7 @@ describe('Worker and D1 integration', () => {
     return (JSON.parse(raw!) as string[]).flatMap((value, position) => value === grade ? [position] : []);
   }
   async function buyKuji(cookie: string, boardId: number, positions: number[], requestId: string = crypto.randomUUID(), instance?: Miniflare) {
-    const response = await request('/api/shop/kuji', { method: 'POST', cookie, instance, body: { requestId, boardId, positions } });
+    const response = await request('/api/shop/kuji', { method: 'POST', cookie, instance, body: { requestId, boardId, positions, expectedCost: positions.length * 500 } });
     expect(response.status).toBe(200);
     return response.json() as Promise<KujiResponse>;
   }
@@ -6076,7 +6076,7 @@ describe('Worker and D1 integration', () => {
       const min = await login('min');
       const admin = await login('admin');
       const views = await Promise.all([bootstrap(min.cookie), bootstrap(admin.cookie), bootstrap(min.cookie)]);
-      for (const view of views) expect(view.kuji).toEqual({ boardId: null, remaining: 100, nextPrice: 300 });
+      for (const view of views) expect(view.kuji).toEqual({ boardId: null, remaining: 100, nextPrice: 500 });
       expect(await db.prepare('SELECT COUNT(*) AS count FROM kuji_boards').first('count')).toBe(0);
       expect(await db.prepare('SELECT COUNT(*) AS count FROM kuji_claims').first('count')).toBe(0);
     });
@@ -6087,38 +6087,38 @@ describe('Worker and D1 integration', () => {
       await fund(5000);
       await fund(5000, 'siwon');
       const { kuji } = await getKuji(min.cookie);
-      expect((await bootstrap(min.cookie)).kuji).toEqual({ boardId: kuji.boardId, remaining: 100, nextPrice: 300 });
+      expect((await bootstrap(min.cookie)).kuji).toEqual({ boardId: kuji.boardId, remaining: 100, nextPrice: 500 });
       await buyKuji(min.cookie, kuji.boardId, [0, 1]);
       await buyKuji(siwon.cookie, kuji.boardId, [2]);
       for (const cookie of [min.cookie, siwon.cookie]) {
-        expect((await bootstrap(cookie)).kuji).toEqual({ boardId: kuji.boardId, remaining: 97, nextPrice: 300 });
+        expect((await bootstrap(cookie)).kuji).toEqual({ boardId: kuji.boardId, remaining: 97, nextPrice: 500 });
       }
-      // A player's fifth ticket changes their own next price, not the other player's.
+      // The same price holds for both players across the old five-ticket threshold.
       await buyKuji(min.cookie, kuji.boardId, [3, 4]);
-      expect((await bootstrap(min.cookie)).kuji.nextPrice).toBe(300);
+      expect((await bootstrap(min.cookie)).kuji.nextPrice).toBe(500);
       await buyKuji(min.cookie, kuji.boardId, [5]);
-      expect((await bootstrap(min.cookie)).kuji.nextPrice).toBe(400);
-      expect((await bootstrap(siwon.cookie)).kuji.nextPrice).toBe(300);
+      expect((await bootstrap(min.cookie)).kuji.nextPrice).toBe(500);
+      expect((await bootstrap(siwon.cookie)).kuji.nextPrice).toBe(500);
       expect(await db.prepare('SELECT COUNT(*) AS count FROM kuji_boards').first('count')).toBe(1);
     });
 
     it('keeps a sold-out board at zero until a kuji visit creates the next board', async () => {
       const { cookie } = await login('min');
-      await fund(50000);
+      await fund(50_500);
       const { kuji } = await getKuji(cookie);
       await buyKuji(cookie, kuji.boardId, Array.from({ length: 99 }, (_, index) => index));
-      expect((await bootstrap(cookie)).kuji).toEqual({ boardId: kuji.boardId, remaining: 1, nextPrice: 400 });
+      expect((await bootstrap(cookie)).kuji).toEqual({ boardId: kuji.boardId, remaining: 1, nextPrice: 500 });
       const last = await buyKuji(cookie, kuji.boardId, [99]);
       expect(last.kuji.remaining).toBe(0);
       for (const view of await Promise.all([bootstrap(cookie), bootstrap(cookie)])) {
-        expect(view.kuji).toEqual({ boardId: kuji.boardId, remaining: 0, nextPrice: 400 });
+        expect(view.kuji).toEqual({ boardId: kuji.boardId, remaining: 0, nextPrice: 500 });
       }
       expect(await db.prepare('SELECT COUNT(*) AS count FROM kuji_boards').first('count')).toBe(1);
       const next = await getKuji(cookie);
       expect(next.kuji.boardId).toBe(kuji.boardId + 1);
-      expect((await bootstrap(cookie)).kuji).toEqual({ boardId: next.kuji.boardId, remaining: 100, nextPrice: 400 });
+      expect((await bootstrap(cookie)).kuji).toEqual({ boardId: next.kuji.boardId, remaining: 100, nextPrice: 500 });
       await buyKuji(cookie, next.kuji.boardId, [0]);
-      expect((await bootstrap(cookie)).kuji).toEqual({ boardId: next.kuji.boardId, remaining: 99, nextPrice: 400 });
+      expect((await bootstrap(cookie)).kuji).toEqual({ boardId: next.kuji.boardId, remaining: 99, nextPrice: 500 });
     });
 
     it('reports D1 rows_read and reads only current claims even with 5000 historical claims', async () => {
@@ -6526,7 +6526,7 @@ describe('Worker and D1 integration', () => {
 
     it('keeps my first lotto line and buys distinct auto lines for the same draw, spending daily uses before kuji tickets', async () => {
       const { cookie } = await login('min');
-      await fund(300);
+      await fund(500);
       const { kuji } = await getKuji(cookie);
       const reward = await buyKuji(cookie, kuji.boardId, (await positionsFor(kuji.boardId, 'E')).slice(0, 1));
       expect(reward.inventory.lottoTickets).toBe(3);
@@ -6636,7 +6636,7 @@ describe('Worker and D1 integration', () => {
     it('pins kuji payouts to each board, including legacy boards, zero bonuses and receipt retries', async () => {
       const { cookie } = await login('min');
       const admin = await login('admin');
-      await fund(130_000);
+      await fund(150_000);
       const all = Array.from({ length: 100 }, (_, i) => i);
       const { kuji: legacy } = await getKuji(cookie);
       // An in-progress board created before the rewards column was added.
@@ -6660,9 +6660,9 @@ describe('Worker and D1 integration', () => {
       expect(next.kuji.rewards).toEqual(custom);
       await configure({ ...legacy.rewards, lastOneGold: 0 });
       const won = await buyKuji(cookie, next.kuji.boardId, all, 'custom-board');
-      expect(won.purchase).toMatchObject({ lastOne: true, lastOneGold: 321, cost: 40_000,
+      expect(won.purchase).toMatchObject({ lastOne: true, lastOneGold: 321, cost: 50_000,
         reward: { score: 200, gold: 1021, lottoTickets: 100, speettoTickets: 200 } });
-      expect(won.gold).toBe(next.gold - 40_000 + 1021);
+      expect(won.gold).toBe(next.gold - 50_000 + 1021);
       expect(won.inventory.lottoTickets - next.inventory.lottoTickets).toBe(100);
       expect(won.inventory.speettoTickets - next.inventory.speettoTickets).toBe(200);
       expect((await ledgerRows()).some(row => row.currency === 'score' && row.amount === 200)).toBe(true);
@@ -6703,42 +6703,96 @@ describe('Worker and D1 integration', () => {
       expect(visible.kuji.remaining).toBe(99);
     });
 
-    it('charges 300G through the fifth ticket and 400G from the sixth in a multi-buy', async () => {
+    it('charges 500G per kuji ticket for every multi-buy regardless of prior purchases', async () => {
       const { cookie } = await login('min');
       await fund(4000);
       const { kuji } = await getKuji(cookie);
       const positions = await positionsFor(kuji.boardId, 'H');
-      expect((await buyKuji(cookie, kuji.boardId, positions.slice(0, 4))).purchase?.cost).toBe(1200);
+      expect((await buyKuji(cookie, kuji.boardId, positions.slice(0, 4))).purchase?.cost).toBe(2000);
       const crossed = await buyKuji(cookie, kuji.boardId, positions.slice(4, 7));
-      expect(crossed.purchase?.cost).toBe(1100);
-      expect(crossed.gold).toBe(1700);
-      expect(crossed.kuji).toMatchObject({ purchasedToday: 7, nextPrice: 400 });
+      expect(crossed.purchase?.cost).toBe(1500);
+      expect(crossed.gold).toBe(500);
+      expect(crossed.kuji).toMatchObject({ purchasedToday: 7, nextPrice: 500 });
       expect(crossed.inventory.speettoTickets).toBe(7);
     });
 
-    it('computes concurrent fifth and sixth kuji prices from committed daily purchases', async () => {
+    it('charges 500G each for concurrent fifth and sixth kuji tickets', async () => {
       const { cookie } = await login('min');
       await fund(3000);
       const { kuji } = await getKuji(cookie);
       const positions = await positionsFor(kuji.boardId, 'H');
       await buyKuji(cookie, kuji.boardId, positions.slice(0, 4));
       const purchases = await Promise.all(positions.slice(4, 6).map(position => buyKuji(cookie, kuji.boardId, [position])));
-      expect(purchases.map(result => result.purchase?.cost).sort()).toEqual([300, 400]);
-      expect((await shop(cookie)).gold).toBe(1100);
+      expect(purchases.map(result => result.purchase?.cost)).toEqual([500, 500]);
+      expect((await shop(cookie)).gold).toBe(0);
       expect((await getKuji(cookie)).kuji.purchasedToday).toBe(6);
+    });
+
+    it('refuses a missing or stale kuji total without charging, claiming or paying either ticket', async () => {
+      const { cookie } = await login('min');
+      await fund(2000);
+      const { kuji } = await getKuji(cookie);
+      const positions = (await positionsFor(kuji.boardId, 'H')).slice(0, 2);
+      const order = { requestId: crypto.randomUUID(), boardId: kuji.boardId, positions };
+      const before = await ledgerRows();
+      // A legacy tab omits the total, and a restored legacy order supplies zero.
+      for (const quote of [{}, { expectedCost: 0 }, { expectedCost: 600 }, { expectedCost: 800 }, { expectedCost: 1500 }]) {
+        const refused = await request('/api/shop/kuji', { method: 'POST', cookie, body: { ...order, ...quote } });
+        expect(refused.status).toBe(409);
+        expect(await refused.json()).toMatchObject({ error: { code: 'KUJI_PRICE_CHANGED' } });
+      }
+      expect(await ledgerRows()).toEqual(before);
+      expect(await db.prepare('SELECT COUNT(*) AS count FROM shop_purchases').first('count')).toBe(0);
+      expect(await db.prepare('SELECT COUNT(*) AS count FROM kuji_claims').first('count')).toBe(0);
+      expect(await getKuji(cookie)).toMatchObject({ gold: 2000, inventory: { speettoTickets: 0 },
+        kuji: { purchasedToday: 0, remaining: 100, nextPrice: 500 } });
+      const confirmed = await buyKuji(cookie, kuji.boardId, positions, order.requestId);
+      expect(confirmed).toMatchObject({ gold: 1000, purchase: { cost: 1000 }, inventory: { speettoTickets: 2 } });
+    });
+
+    it('replays a pre-update kuji receipt at its original cost even without an expected total', async () => {
+      const { cookie } = await login('min');
+      await fund(1000);
+      const { boardId } = (await getKuji(cookie)).kuji;
+      const position = (await positionsFor(boardId, 'H'))[0]!;
+      const payload = { boardId, positions: [position] };
+      const outcome = { boardId, cells: [{ position, grade: 'H' }], reward: { gold: 0, score: 0, lottoTickets: 0, speettoTickets: 1 } };
+      const created = `${TODAY}T00:00:00.000Z`;
+      // One 300G purchase already committed by the previous version of the Worker.
+      await db.batch([
+        db.prepare(`INSERT INTO shop_purchases (id, user_id, request_id, kind, request_payload, payment, cost, date, created_at, outcome)
+          VALUES ('old-kuji', 'min', 'old-order', 'kuji', ?, 'gold', 300, ?, ?, ?)`)
+          .bind(JSON.stringify(payload), TODAY, created, JSON.stringify(outcome)),
+        db.prepare("INSERT INTO kuji_claims (board_id, position, purchase_id) VALUES (?, ?, 'old-kuji')").bind(boardId, position),
+        db.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at)
+          VALUES ('old-charge', 'min', 'gold', -300, '예굼쿠지 구매', 'buy:kuji:min:old-order', ?)`).bind(created),
+        db.prepare(`INSERT INTO inventory_ledger (id, user_id, item, amount, reason, reference, created_at)
+          VALUES ('old-reward', 'min', 'speetto_ticket', 1, '예굼쿠지 등급 보상', 'kuji:speetto_ticket:old-kuji', ?)`).bind(created),
+      ]);
+      const before = await ledgerRows();
+      for (const quote of [{}, { expectedCost: 0 }, { expectedCost: 300 }, { expectedCost: 500 }]) {
+        const replay = await request('/api/shop/kuji', { method: 'POST', cookie,
+          body: { requestId: 'old-order', ...payload, ...quote } });
+        expect(replay.status).toBe(200);
+        expect(await replay.json()).toMatchObject({ purchase: { ...outcome, cost: 300, requestId: 'old-order' },
+          gold: 700, inventory: { speettoTickets: 1 }, kuji: { remaining: 99, purchasedToday: 1, nextPrice: 500 } });
+      }
+      expect(await ledgerRows()).toEqual(before);
+      expect(await db.prepare('SELECT COUNT(*) AS count FROM inventory_ledger').first('count')).toBe(1);
     });
 
     it('rejects an unaffordable kuji multi-buy without claiming or paying any selected cell', async () => {
       const { cookie } = await login('min');
-      await fund(599);
+      await fund(999);
       const { kuji } = await getKuji(cookie);
       const positions = await positionsFor(kuji.boardId, 'H');
       const response = await request('/api/shop/kuji', { method: 'POST', cookie,
-        body: { requestId: crypto.randomUUID(), boardId: kuji.boardId, positions: positions.slice(0, 2) } });
+        body: { requestId: crypto.randomUUID(), boardId: kuji.boardId, positions: positions.slice(0, 2), expectedCost: 1000 } });
       expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ error: { code: 'PURCHASE_REJECTED' } });
       expect(await db.prepare('SELECT COUNT(*) AS count FROM kuji_claims').first('count')).toBe(0);
       expect(await db.prepare('SELECT COUNT(*) AS count FROM shop_purchases').first('count')).toBe(0);
-      expect((await shop(cookie))).toMatchObject({ gold: 599, inventory: { lottoTickets: 0, speettoTickets: 0 } });
+      expect((await shop(cookie))).toMatchObject({ gold: 999, inventory: { lottoTickets: 0, speettoTickets: 0 } });
       expect(await ledgerRows()).toHaveLength(1);
     });
 
@@ -6749,35 +6803,36 @@ describe('Worker and D1 integration', () => {
       const [first, second] = await positionsFor(kuji.boardId, 'H');
       await buyKuji(cookie, kuji.boardId, [first!]);
       const response = await request('/api/shop/kuji', { method: 'POST', cookie,
-        body: { requestId: crypto.randomUUID(), boardId: kuji.boardId, positions: [first, second] } });
+        body: { requestId: crypto.randomUUID(), boardId: kuji.boardId, positions: [first, second], expectedCost: 1000 } });
       expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ error: { code: 'PURCHASE_REJECTED' } });
       expect(await db.prepare('SELECT COUNT(*) AS count FROM kuji_claims').first('count')).toBe(1);
-      expect((await shop(cookie))).toMatchObject({ gold: 1700, inventory: { speettoTickets: 1 } });
+      expect((await shop(cookie))).toMatchObject({ gold: 1500, inventory: { speettoTickets: 1 } });
     });
 
     it('serializes overlapping kuji multi-buys with one complete winner', async () => {
       const min = await login('min');
       const siwon = await login('siwon');
-      await fund(600);
-      await fund(600, 'siwon');
+      await fund(1000);
+      await fund(1000, 'siwon');
       const { kuji } = await getKuji(min.cookie);
       const positions = await positionsFor(kuji.boardId, 'H');
       const responses = await Promise.all([min.cookie, siwon.cookie].map((cookie, index) => request('/api/shop/kuji', {
-        method: 'POST', cookie, body: { requestId: crypto.randomUUID(), boardId: kuji.boardId, positions: positions.slice(index, index + 2) },
+        method: 'POST', cookie, body: { requestId: crypto.randomUUID(), boardId: kuji.boardId, positions: positions.slice(index, index + 2), expectedCost: 1000 },
       })));
       expect(responses.map(response => response.status).sort()).toEqual([200, 409]);
       expect(await db.prepare('SELECT COUNT(*) AS count FROM kuji_claims').first('count')).toBe(2);
       expect(await db.prepare('SELECT COUNT(*) AS count FROM shop_purchases').first('count')).toBe(1);
-      expect((await Promise.all([shop(min.cookie), shop(siwon.cookie)])).map(state => state.gold).sort()).toEqual([0, 600]);
+      expect((await Promise.all([shop(min.cookie), shop(siwon.cookie)])).map(state => state.gold).sort()).toEqual([0, 1000]);
     });
 
     it('prevents concurrent different-cell purchases from overspending the same gold', async () => {
       const { cookie } = await login('min');
-      await fund(300);
+      await fund(500);
       const { kuji } = await getKuji(cookie);
       const positions = await positionsFor(kuji.boardId, 'H');
       const responses = await Promise.all(positions.slice(0, 2).map(position => request('/api/shop/kuji', {
-        method: 'POST', cookie, body: { requestId: crypto.randomUUID(), boardId: kuji.boardId, positions: [position] },
+        method: 'POST', cookie, body: { requestId: crypto.randomUUID(), boardId: kuji.boardId, positions: [position], expectedCost: 500 },
       })));
       expect(responses.map(response => response.status).sort()).toEqual([200, 409]);
       expect((await shop(cookie)).gold).toBe(0);
@@ -6797,7 +6852,7 @@ describe('Worker and D1 integration', () => {
         const result = await buyKuji(cookie, kuji.boardId, [position!]);
         expect(result.purchase?.reward, grade).toEqual({ gold, score, lottoTickets, speettoTickets });
       }
-      expect((await shop(cookie))).toMatchObject({ gold: 7490, inventory: { lottoTickets: 4, speettoTickets: 4 } });
+      expect((await shop(cookie))).toMatchObject({ gold: 6190, inventory: { lottoTickets: 4, speettoTickets: 4 } });
       const view = await bootstrap(cookie);
       expect(view.user.weeklyScore).toBe(19);
       const scores = (await ledgerRows()).filter(row => row.currency === 'score');
@@ -6805,9 +6860,9 @@ describe('Worker and D1 integration', () => {
       expect(scores.every(row => row.week_start === '2026-10-26')).toBe(true);
     });
 
-    it('pays last-one once, starts the next shared board, and retains daily pricing across boards', async () => {
+    it('pays last-one once and keeps the ticket price at 500G on the next shared board', async () => {
       const { cookie } = await login('min');
-      await fund(50000);
+      await fund(50_500);
       const { kuji } = await getKuji(cookie);
       const requestId = crypto.randomUUID();
       await buyKuji(cookie, kuji.boardId, Array.from({ length: 99 }, (_, index) => index));
@@ -6816,14 +6871,14 @@ describe('Worker and D1 integration', () => {
       expect(last.purchase!.reward.gold).toBeGreaterThanOrEqual(1000);
       const after = await getKuji(cookie);
       expect(after.kuji.boardId).toBeGreaterThan(kuji.boardId);
-      expect(after.kuji).toMatchObject({ remaining: 100, purchasedToday: 100, nextPrice: 400 });
+      expect(after.kuji).toMatchObject({ remaining: 100, purchasedToday: 100, nextPrice: 500 });
       const beforeReplay = await ledgerRows();
       const replay = await buyKuji(cookie, kuji.boardId, [99], requestId);
       expect(replay.purchase).toEqual(last.purchase);
       expect(await ledgerRows()).toEqual(beforeReplay);
       expect(await db.prepare('SELECT COUNT(*) AS count FROM kuji_claims WHERE board_id = ?').bind(after.kuji.boardId).first('count')).toBe(0);
       const [position] = await positionsFor(after.kuji.boardId, 'H');
-      expect((await buyKuji(cookie, after.kuji.boardId, [position!])).purchase?.cost).toBe(400);
+      expect((await buyKuji(cookie, after.kuji.boardId, [position!])).purchase?.cost).toBe(500);
     });
 
     it('awards last-one once when the final two kuji cells sell concurrently', async () => {
@@ -6850,13 +6905,13 @@ describe('Worker and D1 integration', () => {
       const requestId = crypto.randomUUID();
       const results = await Promise.all([1, 2].map(() => buyKuji(cookie, kuji.boardId, [first!], requestId)));
       expect(results[0]!.purchase).toEqual(results[1]!.purchase);
-      expect((await shop(cookie))).toMatchObject({ gold: 700, inventory: { speettoTickets: 1 } });
+      expect((await shop(cookie))).toMatchObject({ gold: 500, inventory: { speettoTickets: 1 } });
       expect((await request('/api/shop/kuji', { method: 'POST', cookie,
-        body: { requestId, boardId: kuji.boardId, positions: [second] } })).status).toBe(409);
+        body: { requestId, boardId: kuji.boardId, positions: [second], expectedCost: 500 } })).status).toBe(409);
       expect(await db.prepare('SELECT COUNT(*) AS count FROM kuji_claims').first('count')).toBe(1);
     });
 
-    it('keeps Sunday kuji scores in their game week and resets personal prices on Monday', async () => {
+    it('keeps Sunday kuji scores in their game week and resets the count but keeps the price on Monday', async () => {
       const persistence = await mkdtemp(join(tmpdir(), 'yegoom-shop-week-'));
       let instance = runtime(await workerAt('2026-11-01T14:49:59Z'), persistence); // 23:49:59 KST, before the close
       try {
@@ -6872,7 +6927,7 @@ describe('Worker and D1 integration', () => {
         await instance.dispose();
         instance = runtime(await workerAt('2026-11-01T15:00:00Z'), persistence);
         const monday = await getKuji(cookie, instance);
-        expect(monday.kuji).toMatchObject({ purchasedToday: 0, nextPrice: 300 });
+        expect(monday.kuji).toMatchObject({ purchasedToday: 0, nextPrice: 500 });
         const response = await request('/api/bootstrap', { cookie, instance });
         expect(response.status).toBe(200);
         const view = await response.json() as BootstrapResponse;
@@ -6892,7 +6947,7 @@ describe('Worker and D1 integration', () => {
         await fund(1000, 'min', database);
         const { cookie } = await login('min', instance);
         const input = kind === 'kuji'
-          ? { boardId: (await getKuji(cookie, instance)).kuji.boardId, positions: [0] }
+          ? { boardId: (await getKuji(cookie, instance)).kuji.boardId, positions: [0], expectedCost: 500 }
           : { numbers: [1, 2, 3, 4, 5], payment: 'gold' };
         const response = await request(`/api/shop/${kind}`, { method: 'POST', cookie, instance, body: { requestId: crypto.randomUUID(), ...input } });
         expect(response.status).toBe(409);
@@ -7181,7 +7236,7 @@ describe('Worker and D1 integration', () => {
       const admin = await login('admin');
       const { kuji } = await getKuji(min.cookie);
       const inputs = {
-        kuji: { boardId: kuji.boardId, positions: [0] },
+        kuji: { boardId: kuji.boardId, positions: [0], expectedCost: 500 },
         lotto: { numbers: [1, 2, 3, 4, 5], payment: 'gold' },
         speetto: { payment: 'gold' },
       };
@@ -7201,7 +7256,7 @@ describe('Worker and D1 integration', () => {
       }
       for (const positions of [[], [0, 0], [-1], [100], [0.5], ['0']]) {
         expect((await request('/api/shop/kuji', { method: 'POST', cookie: min.cookie,
-          body: { requestId: crypto.randomUUID(), boardId: kuji.boardId, positions } })).status).toBe(400);
+          body: { requestId: crypto.randomUUID(), boardId: kuji.boardId, positions, expectedCost: positions.length * 500 } })).status).toBe(400);
       }
       for (const kind of ['lotto', 'speetto']) {
         expect((await request(`/api/shop/${kind}`, { method: 'POST', cookie: min.cookie,

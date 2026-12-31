@@ -101,10 +101,10 @@ for (const [width, height] of [[320, 640], [390, 844], [1280, 850]] as const) te
     const seen = new Map<string, string>();
     await expect(left.first()).toBeVisible();
     const count = await left.count();
-    // From both ends of what is left, within the gold of the preview.
-    await left.evaluateAll(nodes => nodes.filter((_, i) => i < 14 || i >= nodes.length - 14).forEach(node => (node as HTMLElement).click()));
-    expect(count).toBeGreaterThan(28);
-    await button(page, /^28장 뽑기/).click();
+    // The first unsold ticket is B. Twelve from each end cost 12,000G of the preview’s 12,480G.
+    await left.evaluateAll(nodes => nodes.filter((_, i) => i < 12 || i >= nodes.length - 12).forEach(node => (node as HTMLElement).click()));
+    expect(count).toBeGreaterThan(24);
+    await button(page, /^24장 뽑기 · 12,000G$/).click();
     await expect(sheet).toContainText('받은 보상');
     for (const [grade, look] of await sheet.locator('.kuji-ticket').evaluateAll(nodes => nodes.map(node => {
       const { color, backgroundColor } = getComputedStyle(node);

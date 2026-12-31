@@ -50,8 +50,8 @@ function evolvableTags(tags: readonly NicknameTag[]) {
 const SHOWN_KINDS = 8, SHOWN_EVOLVABLE = 3;
 
 /** The drawn tag, with a shortcut to wear it right away. */
-function DrawResult({ tag, name, drawsToday, busy, duplicate, onEquip, onDiscard, onClose }: {
-  tag: NicknameTag; name: string; drawsToday: number; busy: boolean; duplicate: boolean; onEquip: () => void; onDiscard: () => Promise<boolean>; onClose: () => void;
+function DrawResult({ tag, name, drawsToday, busy, error, duplicate, onEquip, onDiscard, onClose }: {
+  tag: NicknameTag; name: string; drawsToday: number; busy: boolean; error: string; duplicate: boolean; onEquip: () => void; onDiscard: () => void; onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const chip = useRef<HTMLDivElement>(null);
@@ -68,16 +68,18 @@ function DrawResult({ tag, name, drawsToday, busy, duplicate, onEquip, onDiscard
       <small className="tag-draw-grade">{gradeLabel(tag.grade)}</small>
       <div className="tag-draw-card" ref={chip}><NickTag tag={tag} /><strong>{name}</strong></div>
       <p className="tag-draw-meta">{tag.payment === "free" || tag.payment === "ticket" ? "뽑기권 1장" : `-${NICKNAME_TAG_RULES.price.toLocaleString("ko-KR")}G`} · 오늘 {drawsToday}/{NICKNAME_TAG_RULES.dailyLimit}회</p>
-      {tag.equipped ? <p className="tag-note">지금 달고 있어요.</p>
+      {error ? <p role="alert" className="form-message error">{error}</p>
+        : tag.equipped ? <p className="tag-note">지금 달고 있어요.</p>
         : duplicate ? <p className="tag-note tag-note-evolve">같은 별명이 인벤토리에 있어요! 보관하면 진화에 도전할 수 있어요.</p>
-        : <p className="tag-note">마음에 안 들면 버릴 수 있어요. 버린 태그는 인벤토리에 들어가지 않아요.</p>}
+        : <p className="tag-note">지금 달지 않아도 인벤토리에 보관돼요.</p>}
+      {/* Native dialogs focus the first enabled button. Enter again keeps the draw. */}
       <div className="tag-draw-actions">
         {tag.equipped
           ? <button type="button" className="secondary-button cancel-button" onClick={() => dialog.current?.close()}>닫기</button>
-          : <button type="button" className="secondary-button cancel-button" disabled={busy} onClick={() => void onDiscard().then(done => { if (done) dialog.current?.close(); })}>버리기</button>}
-        {!tag.equipped && <button type="button" className="secondary-button" disabled={busy} onClick={() => dialog.current?.close()}>보관하기</button>}
+          : <button type="button" className="secondary-button" disabled={busy} onClick={() => dialog.current?.close()}>보관하기</button>}
         {!tag.equipped && <button type="button" className="primary-button" disabled={busy} onClick={onEquip}>{busy ? "처리 중…" : "지금 달기"}</button>}
       </div>
+      {!tag.equipped && <button type="button" className="text-button" disabled={busy} onClick={onDiscard}>버리기</button>}
     </div>
   </dialog>;
 }
@@ -114,8 +116,8 @@ function BatchDrawResult({ draws, inventory, drawsToday, busy, error, onWear, on
 }
 
 /** One tag of the inventory: wear it, evolve it or throw it away. */
-function TagSheet({ tag, name, materials, spare, busy, onWear, onEvolve, onDiscard, onClose }: {
-  tag: NicknameTag; name: string; materials: number; busy: boolean;
+function TagSheet({ tag, name, materials, spare, busy, error, onWear, onEvolve, onDiscard, onClose }: {
+  tag: NicknameTag; name: string; materials: number; busy: boolean; error: string;
   /** A copy that is not worn, so it may be thrown away. */
   spare: boolean;
   onWear: (wear: boolean) => void; onEvolve: () => void; onDiscard: () => void; onClose: () => void;
@@ -132,6 +134,7 @@ function TagSheet({ tag, name, materials, spare, busy, onWear, onEvolve, onDisca
       <p className="tag-note">{isPrize(tag) ? "올림픽에서만 받을 수 있는 태그예요. 진화 재료로 쓰거나 버릴 수 없어요." : top ? "S등급은 가장 높은 등급이라 더 진화하지 않아요."
         : materials > 0 ? `같은 별명이 ${materials}개 더 있어요. 하나를 재료로 써서 ${gradeName(nextTagGrade(tag.grade)!)} 진화에 도전할 수 있어요.`
         : "같은 별명을 하나 더 뽑으면 진화에 도전할 수 있어요."}</p>
+      {error && <p role="alert" className="form-message error">{error}</p>}
       <div className="tag-sheet-actions">
         <button type="button" className="primary-button" disabled={busy} onClick={() => onWear(!tag.equipped)}>{tag.equipped ? "별명 떼기" : "이 별명 달기"}</button>
         {isPrize(tag) ? <button type="button" className="secondary-button cancel-button" disabled={busy} onClick={onClose}>닫기</button> : <>
@@ -242,6 +245,7 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
   const [draws, setDraws] = useState<NicknameTag[]>([]);
   const result = draws.length === 1 ? draws[0] : null;
   const [openId, setOpenId] = useState<string | null>(null);
+  const [discarding, setDiscarding] = useState<NicknameTag | null>(null);
   const [evolveId, setEvolveId] = useState<string | null>(null);
   const [evolving, setEvolving] = useState<NicknameTag | null>(null);
   const [evolution, setEvolution] = useState<TagEvolution | null>(null);
@@ -270,7 +274,7 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
   const [chosenText, setChosenText] = useState("");
   const chosen = evolvable.find(entry => entry.tag.text === chosenText) ?? evolvable[0];
   const opened = list.find(tag => tag.id === openId) ?? null;
-  const spare = opened && list.find(tag => tag.text === opened.text && tag.grade === opened.grade && !tag.equipped);
+  const spare = opened && list.find(tag => tag.text === opened.text && tag.grade === opened.grade && !tag.equipped && !isPrize(tag));
   const evolveTarget = list.find(tag => tag.id === evolveId) ?? null;
   async function draw() {
     if (!canDraw) return;
@@ -296,16 +300,28 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
       if (mounted.current && refusedByServer(cause, pending !== null)) void latest.current.refresh("tag").catch(() => {});
     } finally { setBusy(false); }
   }
-  async function discard(tag: NicknameTag): Promise<boolean> {
+  function askDiscard(tag: NicknameTag | null | undefined) {
+    if (!tag || tag.equipped || isPrize(tag)) return;
+    setError("");
+    setDiscarding(tag);
+  }
+  function cancelDiscard() {
+    if (equipping) return;
+    setError("");
+    setDiscarding(null);
+  }
+  async function discard() {
+    if (!discarding || equipping) return;
     setEquipping(true);
     setError("");
     try {
-      await shop.discardTag(tag.id);
+      await shop.discardTag(discarding.id);
+      setDiscarding(null);
+      setOpenId(null);
+      setDraws([]);
       toast("별명 태그를 버렸어요");
-      return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "별명 태그를 버리지 못했어요.");
-      return false;
     } finally { setEquipping(false); }
   }
   async function wear(tagId: string | null): Promise<boolean> {
@@ -394,7 +410,7 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
         </>}
         {!shop.canPurchase && !shop.loading && <p className="page-note">운영자 계정은 별명 태그를 뽑지 않아요.</p>}
         {view === "draw" && shop.off.includes("tag") && <p className="page-note" role="status">{SHOP_OFF_MESSAGE}</p>}
-        {message && <p className="form-message error" role="alert">{message}</p>}
+        {message && !draws.length && !opened && !discarding && <p className="form-message error" role="alert">{message}</p>}
         {unresolved && !evolving && <button type="button" className="text-button" onClick={() => void evolve(unresolved.input, unresolved.tag)}>진화 결과 다시 확인</button>}
       </div>
       <div className="game-panel">
@@ -416,7 +432,7 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
                     aria-label={`${gradeLabel(grade)} ${text} ${copies.length}개${worn ? " · 달고 있음" : ""}`} onClick={() => void wear(worn ? null : tag.id)}>
                     <NickTag tag={tag} /><span aria-hidden="true">{worn ? "달았어요" : `${copies.length}개`}</span>
                   </button>
-                  <button type="button" className="tag-more" aria-label={`${gradeName(grade)} ${text} 진화하거나 버리기`} disabled={equipping} onClick={() => setOpenId(tag.id)}><i aria-hidden="true" /></button>
+                  <button type="button" className="tag-more" aria-label={`${gradeName(grade)} ${text} 진화하거나 버리기`} disabled={equipping} onClick={() => { setError(""); setOpenId(tag.id); }}><i aria-hidden="true" /></button>
                 </li>;
               })}</ul>}
             {kinds.length > SHOWN_KINDS && <ExpandButton label={`${kinds.length - SHOWN_KINDS}개 더 보기`} open={allKinds} controls="tag-kinds" onClick={toggleKinds} />}
@@ -436,15 +452,24 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
         </>}
       </div>
     </div>
-    {result && <DrawResult tag={result} name={name} drawsToday={drawsToday} busy={equipping}
+    {result && <DrawResult tag={result} name={name} drawsToday={drawsToday} busy={equipping} error={discarding ? "" : error}
       duplicate={list.some(tag => tag.id !== result.id && tag.text === result.text)}
-      onEquip={() => void wear(result.id).then(done => { if (done) setDraws([{ ...result, equipped: true }]); })} onDiscard={() => discard(result)} onClose={() => setDraws([])} />}
+      onEquip={() => void wear(result.id).then(done => { if (done) setDraws([{ ...result, equipped: true }]); })} onDiscard={() => askDiscard(result)} onClose={() => setDraws([])} />}
     {draws.length > 1 && <BatchDrawResult draws={draws} inventory={list} drawsToday={drawsToday} busy={equipping} error={error}
       onWear={id => void wear(id)} onClose={() => setDraws([])} />}
-    {opened && !evolveTarget && <TagSheet tag={opened} name={name} materials={materialsFor(opened, list).length} spare={Boolean(spare)} busy={equipping}
+    {opened && !evolveTarget && <TagSheet tag={opened} name={name} materials={materialsFor(opened, list).length} spare={Boolean(spare)} busy={equipping} error={discarding ? "" : error}
       onWear={wearIt => void wear(wearIt ? opened.id : null).then(done => { if (done) setOpenId(null); })}
       onEvolve={() => setEvolveId(opened.id)}
-      onDiscard={() => spare && void discard(spare).then(done => { if (done) setOpenId(null); })} onClose={() => setOpenId(null)} />}
+      onDiscard={() => askDiscard(spare)} onClose={() => setOpenId(null)} />}
+    {discarding && <ResultDialog label="별명 태그 버리기" onClose={cancelDiscard}>
+      <h2>이 태그를 버릴까요?</h2>
+      <p><strong>{gradeName(discarding.grade)} · {discarding.text}</strong><br />태그 1개를 버리면 되돌릴 수 없어요.</p>
+      {error && <p className="form-message error" role="alert">{error}</p>}
+      <div className="sheet-actions">
+        <button type="button" className="secondary-button cancel-button" disabled={equipping} onClick={cancelDiscard}>취소</button>
+        <button type="button" className="primary-button" disabled={equipping} onClick={() => void discard()}>{equipping ? "처리 중…" : "태그 버리기"}</button>
+      </div>
+    </ResultDialog>}
     {evolveTarget && <EvolveSheet tag={evolveTarget} materials={materialsFor(evolveTarget, list)} freeLeft={freeEvolves} gold={shop.gold}
       onStart={(material, maxGold) => void evolve({ requestId: crypto.randomUUID(), tagId: evolveTarget.id, materialId: material.id, maxGold }, evolveTarget)} onClose={() => setEvolveId(null)} />}
     {evolving && <EvolvingOverlay tag={evolving} />}

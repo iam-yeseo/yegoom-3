@@ -147,8 +147,8 @@ export function MainPage({ state, now, me, gold, sound, paused, unsent, recovera
 }
 
 /** 종목 대기 (시안 11-07 ~ 11-10). */
-export function SportPage({ sport, state, now, me, gold, sound, paused, unsent, recoverable, sendError, onResend, go, starting, error, onStart, onPractice, hideBar }: Common & {
-  sport: OlympicSport; starting: boolean; error: string;
+export function SportPage({ sport, state, now, me, gold, sound, paused, unsent, recoverable, sendError, onResend, go, starting, rangeAction, error, onStart, onPractice, hideBar }: Common & {
+  sport: OlympicSport; starting: boolean; rangeAction: "official" | "practice" | null; error: string;
   onStart: (attempt: OlympicAttempt | null) => void; onPractice: () => void;
   /** The full-screen game is over the page. */
   hideBar: boolean;
@@ -168,11 +168,13 @@ export function SportPage({ sport, state, now, me, gold, sound, paused, unsent, 
   const minutes = SPORT_MINUTES[sport], begin = (attempt: OlympicAttempt | null) => {
     if (half === "pm" && ceremonyAt(state.date!) - now < (minutes + 5) * 60_000) setLate(attempt); else onStart(attempt);
   };
+  const practiceLabel = phase === "before" ? "훈련" : "연습";
   const primary = phase !== "play" || state.isAdmin ? null : paused ? { label: "잠시 쉬는 중" }
-    : turn.kind === "open" ? { label: starting ? "준비 중…" : `${session} 시작하기`, act: () => begin(null) }
+    : turn.kind === "open" ? { label: starting && rangeAction !== "practice" ? "준비 중…" : `${session} 시작하기`, act: () => begin(null) }
     : turn.kind === "resume" ? { label: starting ? "준비 중…" : `${point!.from} 이어하기`, act: () => begin(turn.attempt) }
     : half === "am" ? { label: "오후 경기 대기" } : { label: "오늘 경기 끝" };
-  const note = phase === "before" ? "훈련 기록은 남지 않아요. 몇 번이든 도전해 보세요."
+  const note = rangeAction && starting ? <span role="status">3D 사격장을 준비하고 있어요.</span>
+    : phase === "before" ? "훈련 기록은 남지 않아요. 몇 번이든 도전해 보세요."
     : phase === "ceremony" ? "내일 0시에 다시 열려요. 연습은 지금도 할 수 있어요." : state.isAdmin ? "운영자는 연습만 할 수 있어요."
     : paused ? "다시 열리면 알려 줄게요. 연습은 지금도 할 수 있어요."
     : turn.kind === "open" ? half === "am" ? "시작하면 오전 기회를 써요. 끝난 기록만 순위에 올라가요." : "시작하면 오후 기회를 써요. 22시 전에 끝나야 해요."
@@ -205,8 +207,12 @@ export function SportPage({ sport, state, now, me, gold, sound, paused, unsent, 
         {frames && <section className="card tab-card olympic-left"><div className="tab-card-head"><h2>{point!.from} 이어서 해요</h2><span>{closingText(half!)}</span></div>
           <FrameStrip frames={frames.scores} current={frames.frame} /></section>}
         {!hideBar && <BottomBar desktopInline label={`${name} 시작`} note={error ? <span className="set-lobby-error" role="alert">{error}</span> : note}>
-          <button type="button" className={primary ? "secondary-button" : "primary-button"} disabled={starting} onClick={onPractice}>{phase === "before" ? "훈련하기" : primary?.act ? "연습" : "연습하기"}</button>
-          {primary && <button type="button" className="primary-button" disabled={starting || !primary.act} onClick={primary.act}>{primary.label}</button>}
+          <button type="button" className={primary ? "secondary-button" : "primary-button"} disabled={starting} onClick={onPractice}>
+            {rangeAction === "practice" ? starting ? "준비 중…" : `${practiceLabel} 다시 시도` : primary?.act ? practiceLabel : `${practiceLabel}하기`}
+          </button>
+          {primary && <button type="button" className="primary-button" disabled={starting || !primary.act} onClick={primary.act}>
+            {rangeAction === "official" && error && primary.act ? `${session} 다시 시도` : primary.label}
+          </button>}
         </BottomBar>}
       </div>
       <div className="game-panel">

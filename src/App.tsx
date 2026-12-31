@@ -43,6 +43,7 @@ import { passTo, settleIn, type Passage } from "./passage";
 import { roomAt, visitPath, VISITS_PATH } from "./myroom/invite";
 import { RoomSound } from "./myroom/sound";
 import { cameFrom, moveTo, openedFrom, settleScroll, startScrollMemory } from "./scroll-memory";
+import { navigationHandled } from "./useNavigationGuard";
 import { isIos } from "./input-zoom";
 import { ProfileDirectoryProvider, CharacterProvider, CharacterSprite, TabBar, tabs, readLegacyCharacter, clearLegacyCharacter, choosePreviewCharacter } from "./components/UI";
 import { AttendanceProvider, clearLegacyAttendance, usePreviewAttendance } from "./attendance";
@@ -190,8 +191,9 @@ function useRoute() {
     /** The change still waiting for its file or for the browser's next frame. */
     let waiting: (() => void) | null = null;
     // Going back by a swipe: the phone has already slid the old screen away.
-    const popped = (event: PopStateEvent) => { swiped = event.hasUAVisualTransition === true; };
-    const changed = () => {
+    const popped = (event: PopStateEvent) => { swiped = !navigationHandled(event) && event.hasUAVisualTransition === true; };
+    const changed = (event: HashChangeEvent) => {
+      if (navigationHandled(event)) { heading = null; return; }
       // Two moves in a row: the first one's screen takes its place at once, so
       // that the position noted for it is its own.
       if (waiting) flushSync(waiting);
@@ -1507,7 +1509,7 @@ export default function App() {
   else if (stockId)
     content = <StockDetail key={`${me.id}:${stockId}`} client={stockClient} orders={demo ? previewStockOrders : stockOrders} account={demo ? "preview" : me.id} ticker={stockId} onBack={() => go("/stock")}
       onTraded={() => { if (!demo) void refresh(); }} onAccountChanged={() => { if (!demo) void refresh(); }} />;
-  else if (path === "/shop") content = <ShopMain pcSide={pcSide} go={go} gold={me.gold} kuji={view.kuji} serverTime={view.serverTime}
+  else if (path === "/shop") content = <ShopMain pcSide={pcSide} go={go} gold={me.gold} kuji={view.kuji}
     admin={adminAllowed ? <AdminShop key={adminDemo ? "preview-admin" : me.id} {...adminLoaded} onSaveSwitch={saveAdminSwitch} onSaveOperation={saveAdminOperation} /> : undefined} />;
   else if (path === "/shop/lotto")
     content = <Lotto gold={me.gold} onBack={() => go("/shop")} />;

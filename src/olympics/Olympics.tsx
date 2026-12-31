@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { judgeOlympic, olympicSeed, practiceSeed, type OlympicDetail } from "../../shared/olympics/judge";
 import { cleanGolf } from "../../shared/olympics/golf";
 import { HALF_NAME, OLYMPICS, RESUMABLE, SPORT_NAME, olympicMoment, type OlympicHalf, type OlympicSport } from "../../shared/olympics/rules";
-import { halfSport, resultText } from "../../shared/olympics/text";
+import { halfSport, nothingPlayed, resultText } from "../../shared/olympics/text";
 import type { OlympicAttempt, OlympicDayResult, OlympicsState, OlympicsSummary } from "../../shared/olympics/types";
 import type { User } from "../../shared/types";
 import { ApiFailure, refusedByServer } from "../api";
@@ -19,7 +19,7 @@ import { FreeThrowPlay } from "./play/FreeThrowPlay";
 import { GolfPlay } from "./play/GolfPlay";
 import { PenaltyPlay } from "./play/PenaltyPlay";
 import { SportTile, type OlympicPlayProps } from "./play/shell";
-import { ShootingPlay } from "./play/ShootingPlay";
+import { prepareShooting, ShootingPlay, type ReadyRange } from "./play/ShootingPlay";
 import { SprintPlay } from "./play/SprintPlay";
 import { PREVIEW_SCENES, previewOlympics } from "./preview";
 import { DayPage, FinalPage, MedalsPage, SportResultPage } from "./results";
@@ -31,7 +31,7 @@ import "../arcade/lobby.css";
 import "./olympics.css";
 
 type Transact = <T>(action: () => Promise<T>) => Promise<T>;
-type Playing = { sport: OlympicSport; half: OlympicHalf; key: string; seedOf(round: number): number; begun: readonly unknown[]; attempt: OlympicAttempt | null; training?: boolean };
+type Playing = { sport: OlympicSport; half: OlympicHalf; key: string; seedOf(round: number): number; begun: readonly unknown[]; attempt: OlympicAttempt | null; training?: boolean; shooting?: ReadyRange };
 type SendStatus = "saving" | "saved" | "retry" | "refused";
 interface Result { attemptId: string; sport: OlympicSport; half: OlympicHalf; detail: OlympicDetail; ranked: boolean; status: SendStatus; message: string }
 
@@ -66,6 +66,8 @@ export function Olympics({ user, path, demo, paused, go, onLeave, transact, onSu
   const [playing, setPlaying] = useState<Playing | null>(null);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState("");
+  const [rangeAction, setRangeAction] = useState<"practice" | "official" | null>(null);
+  const preparing = useRef<AbortController | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [unsent, setUnsent] = useState<KeptGame[]>(() => kept.all().filter(game => !game.live));
   const [sendError, setSendError] = useState("");
@@ -101,7 +103,11 @@ export function Olympics({ user, path, demo, paused, go, onLeave, transact, onSu
     try {
       const response = await client.finish(entry.attemptId, entry.inputs);
       kept.drop(entry.attemptId); apply(response.state); mark("saved");
-      if (!finished.current.has(entry.attemptId)) toast(`${halfSport(entry.half, entry.sport)} 기록을 남겼어요.`);
+      if (!finished.current.has(entry.attemptId)) {
+        const detail = response.attempt.detail;
+        const ranked = detail && !nothingPlayed(detail) && (detail.sport !== "sprint" || detail.cs !== null);
+        toast(`${halfSport(entry.half, entry.sport)} ${ranked ? "기록을 남겼어요." : "기록이 없어요."}`);
+      }
     } catch (failure) {
       if (finalRefusal(failure)) {
         const message = messageOf(failure, "기록하지 못했어요.");
@@ -174,36 +180,79 @@ export function Olympics({ user, path, demo, paused, go, onLeave, transact, onSu
     if (attempt.sport === "golf" && typeof cleanGolf(local) === "string") return attempt.inputs;
     return local.length > attempt.inputs.length ? local : attempt.inputs;
   }, [kept]);
-  function open(attempt: OlympicAttempt) {
+  useEffect(() => {
+    setStartError(""); setRangeAction(null);
+    return () => preparing.current?.abort();
+  }, [path]);
+  useEffect(() => () => playing?.shooting?.scene.dispose(), [playing]);
+
+  function open(attempt: OlympicAttempt, shooting?: ReadyRange) {
     const begun = inputsOf(attempt), seed = olympicSeed(attempt.sport, attempt.date, attempt.half, attempt.id);
     kept.keep({ attemptId: attempt.id, sport: attempt.sport, half: attempt.half, date: attempt.date, inputs: [...begun], live: true });
     // At once, not with the next render: a refresh that lands now must not take the game for one left behind.
-    game.current = { sport: attempt.sport, half: attempt.half, key: attempt.id, seedOf: () => seed, begun, attempt };
+    game.current = { sport: attempt.sport, half: attempt.half, key: attempt.id, seedOf: () => seed, begun, attempt, shooting };
     setPlaying(game.current);
   }
-  async function start(sport: OlympicSport, attempt: OlympicAttempt | null) {
-    if (starting || !state?.date || !state.half || admin) return;
-    setStartError("");
-    if (attempt) { open(attempt); return; }
-    setStarting(true);
-    const known = starts.read(sport), request = known && known.date === state.date && known.half === state.half ? known : { requestId: crypto.randomUUID(), date: state.date, half: state.half };
-    starts.keep(sport, request);
-    const ask = () => client.start({ sport, requestId: request.requestId, expectedUserId: me, expectedEngine: OLYMPICS.engine, date: request.date, half: request.half });
+  async function start(sport: OlympicSport, attempt: OlympicAttempt | null | "practice") {
+    if (starting || preparing.current || !state || (attempt !== "practice" && admin)) return;
+    setStartError(""); setStarting(true);
+    let shooting: ReadyRange | undefined;
     try {
-      // A lost answer is asked for once more on its own: the same id opens the same game.
+      if (sport === "shooting") {
+        const controller = new AbortController();
+        preparing.current = controller;
+        setRangeAction(attempt === "practice" ? "practice" : "official");
+        const timeout = window.setTimeout(() => controller.abort(), 30_000);
+        try {
+          shooting = await prepareShooting(controller.signal);
+          if (controller.signal.aborted || !alive.current || props.current.path !== sportPath(sport)) return;
+          setRangeAction(null);
+          if (document.hidden) return;
+        } catch {
+          if (alive.current && props.current.path === sportPath(sport)) {
+            setStartError(attempt === "practice" || starts.read(sport)
+              ? "사격장을 열지 못했어요. 다시 시도해 주세요."
+              : "사격장을 열지 못했어요. 아직 기회가 남아 있어요.");
+          }
+          return;
+        } finally {
+          clearTimeout(timeout);
+          preparing.current = null;
+        }
+      }
+      if (attempt === "practice") {
+        const seeds: number[] = [];
+        game.current = { sport, half: state.half ?? "pm", key: `practice-${Date.now()}`, seedOf: round => (seeds[round] ??= practiceSeed(sport, round)), begun: [], attempt: null, training: state.phase === "before", shooting };
+        setPlaying(game.current);
+        return;
+      }
+      if (!state.date || !state.half) return;
+      if (attempt) { open(attempt, shooting); return; }
+      // Only remember a request once the range is playable. A lost reply reuses the very same id.
+      const known = starts.read(sport), request = known && known.date === state.date && known.half === state.half ? known : { requestId: crypto.randomUUID(), date: state.date, half: state.half };
+      starts.keep(sport, request);
+      const ask = () => client.start({ sport, requestId: request.requestId, expectedUserId: me, expectedEngine: OLYMPICS.engine, date: request.date, half: request.half });
       const response = await ask().catch(failure => { if (refusedByServer(failure)) throw failure; return ask(); });
       apply(response.state);
       if (response.attempt.finished) { starts.drop(sport); void load(); }
-      else if (alive.current && props.current.path === sportPath(sport)) { starts.drop(sport); open(response.attempt); }
+      else if (alive.current && props.current.path === sportPath(sport)) {
+        // The device can discard a WebGL context while the start is in flight.
+        // Keep the request id so reopening the range returns the same attempt.
+        if (shooting && (!shooting.scene.available || document.hidden)) {
+          setRangeAction("official");
+          setStartError("사격장이 닫혔어요. 같은 경기를 다시 열 수 있어요.");
+          return;
+        }
+        starts.drop(sport); open(response.attempt, shooting);
+      }
       // Walked away before the answer: the same request opens this very game when they come back.
     } catch (failure) {
-      setStartError(messageOf(failure, "시작을 확인하지 못했어요. 다시 눌러 주세요."));
+      if (alive.current && props.current.path === sportPath(sport)) setStartError(messageOf(failure, "시작을 확인하지 못했어요. 다시 눌러 주세요."));
       if (refusedByServer(failure)) { starts.drop(sport); void load(); }
-    } finally { setStarting(false); }
-  }
-  function practice(sport: OlympicSport) {
-    const seeds: number[] = [];
-    setPlaying({ sport, half: state?.half ?? "pm", key: `practice-${Date.now()}`, seedOf: round => (seeds[round] ??= practiceSeed(sport, round)), begun: [], attempt: null, training: state?.phase === "before" });
+    } finally {
+      if (shooting && game.current?.shooting !== shooting) shooting.scene.dispose();
+      setStarting(false);
+    }
   }
   const record = (inputs: readonly unknown[], live: boolean) => {
     const attempt = game.current!.attempt!;
@@ -235,7 +284,7 @@ export function Olympics({ user, path, demo, paused, go, onLeave, transact, onSu
     const timer = window.setInterval(() => { const entry = kept.of(liveId); if (entry?.live) kept.keep(entry); }, ALIVE_MS);
     return () => clearInterval(timer);
   }, [liveId, kept]);
-  /** Left by the phone's own way back: as the button does it. */
+  /** Recovery if the game is unmounted outside normal navigation (e.g. a session change). */
   const leave = useRef<() => void>(() => {});
   leave.current = () => {
     const left = game.current;
@@ -266,18 +315,18 @@ export function Olympics({ user, path, demo, paused, go, onLeave, transact, onSu
       : page.page === "final" ? <FinalPage state={view} me={me} preview={demo} go={go} muted={sound.muted} />
       : page.page === "day" ? page.sport ? <SportResultPage {...shared} date={page.date} sport={page.sport} day={days[page.date] ?? null} onReload={() => void loadDay(page.date)} />
         : <DayPage {...shared} date={page.date} day={days[page.date] ?? null} onReload={() => void loadDay(page.date)} />
-      : page.page === "sport" && state.phase !== "ended" ? <SportPage key={page.sport} {...common} sport={page.sport} starting={starting} error={startError}
-        onStart={attempt => void start(page.sport, attempt)} onPractice={() => practice(page.sport)} hideBar={!!playing} />
+      : page.page === "sport" && state.phase !== "ended" ? <SportPage key={page.sport} {...common} sport={page.sport} starting={starting} rangeAction={rangeAction} error={startError}
+        onStart={attempt => void start(page.sport, attempt)} onPractice={() => void start(page.sport, "practice")} hideBar={!!playing} />
       : <MainPage {...common} onLeave={onLeave} tools={scenes} />}
-    {playing && <Game key={playing.key} playing={playing} sound={sound} onProgress={progress} onFinish={finish} onQuit={quit}
+    {playing && <Game key={playing.key} playing={playing} sound={sound} resultOpen={!!result} onProgress={progress} onFinish={finish} onQuit={quit}
       waits={() => { const moment = olympicMoment(now()); return moment.date === playing.attempt?.date && moment.half === playing.half; }} />}
     {result && <ResultDialog result={result} onRetry={resend} onClose={() => { setResult(null); setPlaying(null); void load(); }} />}
   </>;
 }
 
-function Game({ playing, sound, onProgress, onFinish, onQuit, waits }: { playing: Playing; sound: GameSound } & Pick<OlympicPlayProps, "onProgress" | "onFinish" | "onQuit" | "waits">) {
+function Game({ playing, sound, resultOpen, onProgress, onFinish, onQuit, waits }: { playing: Playing; sound: GameSound } & Pick<OlympicPlayProps, "resultOpen" | "onProgress" | "onFinish" | "onQuit" | "waits">) {
   const official = !!playing.attempt, play: OlympicPlayProps = {
-    official, training: playing.training, half: playing.half, seedOf: playing.seedOf, begun: playing.begun, sound, onQuit,
+    official, resultOpen, training: playing.training, half: playing.half, seedOf: playing.seedOf, begun: playing.begun, sound, onQuit,
     onProgress: official ? onProgress : () => {}, onFinish: official ? onFinish : onQuit, waits,
   };
   switch (playing.sport) {
@@ -286,7 +335,7 @@ function Game({ playing, sound, onProgress, onFinish, onQuit, waits }: { playing
     case "penalty": return <PenaltyPlay {...play} />;
     case "bowling": return <BowlingPlay {...play} />;
     case "archery": return <ArcheryPlay {...play} />;
-    case "shooting": return <ShootingPlay {...play} />;
+    case "shooting": return <ShootingPlay {...play} prepared={playing.shooting!} />;
     case "golf": return <GolfPlay {...play} />;
     case "sprint": return <SprintPlay {...play} />;
   }

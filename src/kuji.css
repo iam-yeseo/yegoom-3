@@ -6,12 +6,33 @@
 .kuji-error { color: #b5432f; font-weight: 700; }
 
 /* A hundred tickets: yellow ones can be drawn, the rest show what they were. */
+/* Keep the hit box still, even when tapping twice during press feedback. */
+.kuji-view { display: none; }
 .kuji-board { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; padding: 17px 14px; }
-.kuji-board button { display: flex; align-items: center; justify-content: center; min-width: 0; aspect-ratio: 1; padding: 0; border-radius: 9px; background: #fff1cc; }
-.kuji-board button.drawn { background: #f3eee8; color: var(--muted); font-size: 12px; }
-.kuji-board button.selected { background: #f47c66; }
-.kuji-board svg { width: 42%; fill: none; stroke: #3a3340; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-
+.kuji-board button { position: relative; display: grid; place-items: center; min-width: 0; aspect-ratio: 1; padding: 0; border-radius: 9px; background: #fff1cc; color: #795500; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; touch-action: manipulation; }
+.kuji-board button.drawn { background: #f3eee8; color: var(--muted); font-weight: 400; }
+.kuji-board button.selected { background: #ffe6df; color: #943322; box-shadow: inset 0 0 0 2px #db523a; }
+.kuji-board button:enabled:active { background: #ffdc8d; }
+.kuji-board span { pointer-events: none; }
+.kuji-board svg { position: absolute; top: 4px; right: 4px; width: 10px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.kuji-actions .bottom-bar-note { min-height: 22px; margin-bottom: 12px; }
+@media (max-width: 1023px), (max-height: 539px) {
+  .kuji-view { display: flex; justify-content: space-between; align-items: center; padding: 6px 12px 6px 16px; font-size: 15px; }
+  .kuji-view button { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; color: #6440ac; background: #f1ebff; border-radius: 16px; font-size: 14px; font-weight: 700; }
+  .kuji-view svg { fill: currentColor; width: 15px; height: 15px; }
+  .kuji-board { padding: 0 12px 14px; }
+  .kuji-board:not(.compact) { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+  .kuji-board:not(.compact) button { aspect-ratio: auto; min-height: 48px; height: clamp(48px, 13vw, 56px); font-size: 16px; border-radius: 14px; }
+  .kuji-board:not(.compact) svg { top: 6px; right: 6px; }
+  .kuji-board.compact button { font-size: 12px; border-radius: 7px; }
+  .kuji-board.compact button.selected span { visibility: hidden; }
+  .kuji-board.compact svg { position: static; grid-area: 1 / 1; width: 52%; }
+  .kuji-board.compact span { grid-area: 1 / 1; }
+}
+@media (max-width: 350px) {
+  .kuji-board { gap: 3px; padding-inline: 10px; }
+  .kuji-board:not(.compact) { gap: 6px; }
+}
 .kuji-left { padding-inline: 14px; }
 .kuji-left > .tab-card-head { padding: 0 4px; }
 .kuji-left > .tab-card-head > button { color: #7a5a00; }
@@ -44,8 +65,4 @@
 .kuji-reward-summary > span { padding: 8px 12px; border-radius: 14px; background: #fff4cc; color: #7a5a00; font-size: 14px; font-weight: 800; }
 .kuji-earned { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .kuji-earned > p { margin: 0; color: var(--muted); font-size: 13px; }
-@media (max-width: 350px) {
-  .kuji-board { gap: 3px; padding: 16px 10px; }
-  .kuji-board button { border-radius: 8px; }
-}
 @media (prefers-reduced-motion: reduce) { .kuji-page .page-hero-art img { animation: none; } }

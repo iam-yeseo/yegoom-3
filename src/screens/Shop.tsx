@@ -11,7 +11,6 @@ import { ScratchTicket } from "../components/ScratchTicket";
 import { anim, confetti, reduced, shake, toast, tween, useCountUp } from "../motion";
 import { ticketCount, useShop } from "../shop";
 import { SHOP_ART } from "../shop-art";
-import { useServerOffset } from "../clock";
 import { usePlayClosed } from "../play-window";
 import { kujiOffer, kujiStock, previewKuji } from "../kuji-offer";
 import { kstParts } from "../sample";
@@ -90,16 +89,15 @@ function FreeToday() {
     <span>{left ? "무료부터 먼저 쓰고, 남은 건 자정에 사라져요" : "자정이 지나면 새로 채워져요"}</span>
   </p>;
 }
-interface ShelfProps { go: (path: string) => void; gold: number; kuji: KujiSummary | null; serverTime: string }
+interface ShelfProps { go: (path: string) => void; gold: number; kuji: KujiSummary | null }
 
-/** Kuji has a shared board, a price per player and no daily free tickets. */
-function KujiCard({ go, gold, kuji, serverTime, desktop }: ShelfProps & { desktop: boolean }) {
+/** Kuji has a shared board, a fixed price and no daily free tickets. */
+function KujiCard({ go, gold, kuji, desktop }: ShelfProps & { desktop: boolean }) {
   const shop = useShop();
   const closed = usePlayClosed();
-  const now = Date.now() + useServerOffset(shop.serverTime);
   const board = kuji ?? shop.kuji ?? previewKuji(kstParts().hour >= 18);
-  const offer = kujiOffer({ gold, gamesOff: shop.off, serverTime }, board,
-    { now, closed, canPurchase: shop.canPurchase, pending: shop.pending?.kind });
+  const offer = kujiOffer({ gold, gamesOff: shop.off }, board,
+    { closed, canPurchase: shop.canPurchase, pending: shop.pending?.kind });
   return <button type="button" data-product="kuji" className={`card shop-item${shop.off.includes("kuji") ? " paused" : ""}`} onClick={() => go("/shop/kuji")}>
     <span className="shop-icon" style={{ background: art.drop.tint }}><img src={artSrc("drop")} alt="" width={50} height={50} decoding="async" /></span>
     <span className="shop-item-text"><strong>예굼쿠지</strong><span>{desktop ? "남은 경품을 보고 뽑아요." : "다 같이 뽑는 한 판. 마지막 한 장에는 라스트원 보상도 있어요."}</span></span>

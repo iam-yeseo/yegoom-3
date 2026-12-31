@@ -33,7 +33,8 @@ for (const failRefresh of [false, true]) {
     await tab(page, '상점').click();
     await expect(state(page)).toHaveText(`${remaining}칸 남음`);
     await expect(card(page).locator('.tab-chip.mint')).toHaveText('뽑기 가능');
-    await expect(card(page).locator('.shop-item-meta b')).toHaveText(`1장 ${before.kuji.nextPrice}G`);
+    expect(before.kuji.nextPrice).toBe(500);
+    await expect(card(page).locator('.shop-item-meta b')).toHaveText('1장 500G');
 
     await expect(page.locator('.shop-item').last()).toContainText('예굼쿠지');
     const loaded = page.waitForResponse(response => response.url().endsWith('/api/shop/kuji') && response.request().method() === 'GET');
@@ -45,11 +46,14 @@ for (const failRefresh of [false, true]) {
       status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'TEST_UNAVAILABLE', message: '새로고침을 잠시 사용할 수 없어요.' } }),
     }));
     const purchased = page.waitForResponse(response => response.url().endsWith('/api/shop/kuji') && response.request().method() === 'POST');
-    await page.getByRole('button', { name: /^1장 뽑기 ·/ }).click();
+    await page.getByRole('button', { name: '1장 뽑기 · 500G', exact: true }).click();
     const response = await purchased;
     expect(response.ok()).toBe(true);
     const receipt = await response.json() as KujiResponse;
+    expect(response.request().postDataJSON()).toMatchObject({ positions: [position], expectedCost: 500 });
     expect(receipt.purchase?.cells).toHaveLength(1);
+    expect(receipt.purchase?.cost).toBe(500);
+    expect(receipt.kuji.nextPrice).toBe(500);
     expect(receipt.kuji.remaining).toBe(remaining - 1);
     await page.getByRole('dialog', { name: '뽑은 쿠지', exact: true }).getByRole('button', { name: '닫기', exact: true }).click();
     await page.getByRole('button', { name: '뒤로 가기', exact: true }).click();
@@ -57,7 +61,7 @@ for (const failRefresh of [false, true]) {
     await expect(state(page)).toHaveText(`${remaining - 1}칸 남음`);
     if (failRefresh) await page.unroute('**/api/bootstrap');
     const after = await (await page.request.get('/api/bootstrap')).json() as BootstrapResponse;
-    expect(after.kuji).toEqual({ boardId: board.kuji.boardId, remaining: remaining - 1, nextPrice: receipt.kuji.nextPrice });
+    expect(after.kuji).toEqual({ boardId: board.kuji.boardId, remaining: remaining - 1, nextPrice: 500 });
     await page.reload();
     await expect(state(page)).toHaveText(`${remaining - 1}칸 남음`);
     // Real counts also survive the evening presentation branch.
@@ -72,7 +76,7 @@ for (const failRefresh of [false, true]) {
 
 test('visiting opens the first board or the one after a sold-out board', async ({ page }) => {
   await login(page);
-  for (const kuji of [{ boardId: null, remaining: 100, nextPrice: 300 }, { boardId: 42, remaining: 0, nextPrice: 400 }]) {
+  for (const kuji of [{ boardId: null, remaining: 100, nextPrice: 500 }, { boardId: 42, remaining: 0, nextPrice: 500 }]) {
     await page.route('**/api/bootstrap', async route => {
       const response = await route.fetch();
       await route.fulfill({ response, json: { ...await response.json(), kuji } });
@@ -97,6 +101,7 @@ test('serverless previews retain their daytime and evening example cards', async
     await expect(homeTile(page)).toHaveCount(0);
     await page.goto('/#/preview/shop');
     await expect(state(page)).toHaveText(`${label}칸 남음`);
+    await expect(card(page).locator('.shop-item-meta b')).toHaveText('1장 500G');
   }
   expect(requests).toEqual([]);
 });
@@ -115,7 +120,7 @@ test('the last shop card is 예굼쿠지 and its price stays above the floating 
   }
 });
 
-test('예굼쿠지 is ready but optional, and a preview draw changes the number and price together', async ({ page }) => {
+test('예굼쿠지 is ready but optional, and a preview draw changes the remaining count and keeps the price at 500G', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-24T00:20:00Z'));
   await page.goto('/#/preview');
   await expect(page.locator('.home')).toBeVisible();
@@ -127,16 +132,16 @@ test('예굼쿠지 is ready but optional, and a preview draw changes the number 
   await expect(page.locator('.shop-item').last()).toContainText('예굼쿠지');
   await expect(card(page)).toContainText('뽑기 가능');
   await expect(state(page)).toHaveText('63칸 남음');
-  await expect(card(page).locator('.shop-item-meta b')).toHaveText('1장 300G');
+  await expect(card(page).locator('.shop-item-meta b')).toHaveText('1장 500G');
   await card(page).click();
   await expect(page).toHaveURL(/#\/preview\/shop\/kuji$/);
   await page.locator('.kuji-board button:enabled').first().click();
-  await page.getByRole('button', { name: /^1장 뽑기 ·/ }).click();
+  await page.getByRole('button', { name: '1장 뽑기 · 500G', exact: true }).click();
   await page.getByRole('dialog', { name: '뽑은 쿠지' }).getByRole('button', { name: '닫기' }).click();
   await page.getByRole('button', { name: '뒤로 가기' }).click();
   await expect(page).toHaveURL(/#\/preview\/shop$/);
   await expect(state(page)).toHaveText('62칸 남음');
-  await expect(card(page).locator('.shop-item-meta b')).toHaveText('1장 400G');
+  await expect(card(page).locator('.shop-item-meta b')).toHaveText('1장 500G');
   await page.clock.setFixedTime(new Date('2026-12-24T14:55:00Z'));
   await page.reload();
   await expect(card(page)).not.toContainText('뽑기 가능');
@@ -146,20 +151,22 @@ test('예굼쿠지 is ready but optional, and a preview draw changes the number 
   await expect(homeTile(page)).toHaveCount(0);
 });
 
-test('the same balance is enough for the fifth draw but not the sixth', async ({ page }) => {
+test('kuji becomes available at exactly 500G', async ({ page }) => {
   await login(page);
   const initial = await (await page.request.get('/api/bootstrap')).json() as BootstrapResponse;
   const shop = await (await page.request.get('/api/shop')).json() as ShopState;
   // The shelf refreshes the wallet on entry. Both reads must see the same account.
-  await page.route('**/api/shop', route => route.fulfill({ json: { ...shop, gold: 300 } }));
-  for (const nextPrice of [300, 400]) {
+  for (const gold of [499, 500]) {
+    await page.route('**/api/shop', route => route.fulfill({ json: { ...shop, gold } }));
     await page.route('**/api/bootstrap', route => route.fulfill({
-      json: { ...initial, user: { ...initial.user, gold: 300 }, kuji: { ...initial.kuji, nextPrice } },
+      json: { ...initial, user: { ...initial.user, gold } },
     }));
     await page.reload();
     await expect(page.locator('.home')).toBeVisible();
     await tab(page, '상점').click();
-    await expect(card(page)).toContainText(nextPrice === 300 ? '뽑기 가능' : '골드 부족 · 400G 필요');
+    await expect(card(page).locator('.shop-item-meta b')).toHaveText('1장 500G');
+    await expect(card(page)).toContainText(gold === 500 ? '뽑기 가능' : '골드 부족 · 500G 필요');
+    await page.unroute('**/api/shop');
     await tab(page, '홈').click();
     await page.unroute('**/api/bootstrap');
   }

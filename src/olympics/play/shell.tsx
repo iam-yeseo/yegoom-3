@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { judgeOlympic } from "../../../shared/olympics/judge";
 import { HALF_NAME, RESUMABLE, SPORT_NAME, type OlympicHalf, type OlympicSport } from "../../../shared/olympics/rules";
 import { recordText, resultText } from "../../../shared/olympics/text";
@@ -7,6 +7,7 @@ import { PlayShell } from "../../components/PlayShell";
 import { SoundIcon } from "../../components/SoundIcon";
 import { LaunchDialog } from "../../launch-gift";
 import { anim, reduced } from "../../motion";
+import { useNavigationGuard } from "../../useNavigationGuard";
 import { SPORT_ART } from "../art";
 import { closingText } from "../words";
 import { STAGE } from "./stage";
@@ -16,6 +17,8 @@ import "./play.css";
 export interface OlympicPlayProps {
   /** An official game is recorded; practice goes round after round. */
   official: boolean;
+  /** No further exit confirmation once the result has been handed in. */
+  resultOpen: boolean;
   /** A round begun before opening stays in training even across midnight. */
   training?: boolean;
   half: OlympicHalf;
@@ -95,6 +98,18 @@ const LEFT_TEXT: Partial<Record<OlympicSport, (count: number) => string>> = {
   freethrow: count => `던진 ${count}개까지만`, penalty: count => `찬 ${count}번까지만`, shooting: count => `쏜 ${count}발까지만`,
 };
 
+/** Mount the same WebGL context that was tested in the lobby. */
+function PreparedCanvas({ prepared, label }: { prepared: HTMLCanvasElement; label: string }) {
+  const host = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    prepared.setAttribute("role", "img");
+    prepared.setAttribute("aria-label", label);
+    host.current!.appendChild(prepared);
+    return () => { prepared.remove(); };
+  }, [prepared, label]);
+  return <div ref={host} style={{ display: "contents" }} />;
+}
+
 /** The full screen of one game, its way out, and what stands over it. */
 export function OlympicStage({ sport, play, gate, inputs, over, seed, top, clock, canvas, stageClass = "", stageState, children, bottom, tip, practiceEnd, dialog }: {
   sport: OlympicSport; play: OlympicPlayProps; gate: PlayGate;
@@ -102,7 +117,7 @@ export function OlympicStage({ sport, play, gate, inputs, over, seed, top, clock
   inputs: RefObject<unknown[]>;
   over: boolean; seed: number;
   top: ReactNode; clock?: ReactNode;
-  canvas: { ref: RefObject<HTMLCanvasElement | null>; label: string };
+  canvas: { ref: RefObject<HTMLCanvasElement | null>; label: string } | { prepared: HTMLCanvasElement; label: string };
   stageClass?: string; stageState?: string;
   /** Over the canvas. */
   children?: ReactNode;
@@ -115,23 +130,31 @@ export function OlympicStage({ sport, play, gate, inputs, over, seed, top, clock
 }) {
   const { official, half, sound } = play, theme = THEME[sport];
   const name = SPORT_NAME[sport], practice = play.training ? "훈련" : "연습";
-  const leave = () => { if (!official || over) play.onQuit(); else gate.setConfirming(true); };
+  const leave = () => {
+    if (!official) play.onQuit();
+    else if (!over && !play.resultOpen) gate.setConfirming(true);
+  };
+  useNavigationGuard(official && !play.resultOpen, () => {
+    if (gate.confirming) gate.setConfirming(false);
+    else leave();
+  });
   const quit = () => {
-    gate.setConfirming(false);
     if (RESUMABLE[sport]) play.onQuit(); else play.onFinish(inputs.current);
   };
   return <PlayShell label={`${name} ${official ? `${HALF_NAME[half]} 경기` : practice}`} theme={theme} onClose={leave} desktopHint={tip}
     top={top}
     right={<>{clock}<button type="button" className="play-icon-button" aria-pressed={!sound.muted} aria-label={sound.muted ? "소리 켜기" : "소리 끄기"} onClick={sound.toggle}><SoundIcon muted={sound.muted} /></button></>}
     stage={{ ...STAGE, content: <div className={`arcade-stage olympic-stage ${stageClass}`} data-practice={!official || undefined} data-state={stageState}>
-      <canvas ref={canvas.ref} width={STAGE.width} height={STAGE.height} role="img" aria-label={canvas.label} />
+      {"prepared" in canvas ? <PreparedCanvas {...canvas} />
+        : <canvas ref={canvas.ref} width={STAGE.width} height={STAGE.height} role="img" aria-label={canvas.label} />}
       {!official && <p className="olympic-practice"><b>{practice}</b>기록이 남지 않아요</p>}
       {children}
       {over && !official && practiceEnd && <PracticeEnd sport={sport} inputs={inputs.current} seed={seed} again={practiceEnd} label={practice} />}
     </div> }}
     bottom={bottom}>
-    {gate.confirming && <LeaveDialog sport={sport} half={half} open={play.waits()} inputs={inputs.current} seed={seed} onStay={() => gate.setConfirming(false)} onLeave={quit} />}
-    {dialog}
+    {gate.confirming && !over && !play.resultOpen
+      ? <LeaveDialog sport={sport} half={half} open={play.waits()} inputs={inputs.current} seed={seed} onStay={() => gate.setConfirming(false)} onLeave={quit} />
+      : !play.resultOpen && dialog}
   </PlayShell>;
 }
 function PracticeEnd({ sport, inputs, seed, again, label }: { sport: OlympicSport; inputs: readonly unknown[]; seed: number; again: () => void; label: string }) {

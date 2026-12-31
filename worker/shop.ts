@@ -133,16 +133,11 @@ export async function readShopState(db: D1Database, user: ShopUser, now: Date): 
     free, freeLimits, canPurchase: player, serverTime: now.toISOString() };
 }
 
-/** Bootstrap only needs the next ticket price, so stop at today's price break
- * across all boards. The purchase and claim lookups are both indexed. */
 export async function readDailyShopState(db: D1Database, user: ShopUser, now: Date) {
   const date = kstDate(now);
-  const row = await db.prepare(`SELECT ${freeColumns}, ${freeLimitsSql} AS limits,
-      (SELECT COUNT(*) FROM (SELECT 1 FROM shop_purchases p JOIN kuji_claims c ON c.purchase_id = p.id
-        WHERE p.user_id = me.id AND p.date = ? AND p.kind = 'kuji' LIMIT ?)) AS kujiToday
-    FROM (SELECT ? AS id) me`)
-    .bind(date, date, date, date, date, date, KUJI_RULES.basePriceCount, user.id).first<FreeRow & { kujiToday: number }>();
-  return { ...freeState(row, user.role === 'player'), kujiNextPrice: kujiCost(row?.kujiToday ?? 0, 1) };
+  const row = await db.prepare(`SELECT ${freeColumns}, ${freeLimitsSql} AS limits FROM (SELECT ? AS id) me`)
+    .bind(date, date, date, date, date, user.id).first<FreeRow>();
+  return { ...freeState(row, user.role === 'player'), kujiNextPrice: KUJI_RULES.price };
 }
 
 function chargeGold(db: D1Database, attempt: string, kind: ShopKind): D1PreparedStatement {
@@ -211,7 +206,7 @@ async function readKuji(db: D1Database, user: ShopUser, now: Date, board?: Board
       cells: [{ position: claim.position, grade: grades[claim.position]! }] });
   }
   return { boardId: board.id, rewards: boardRewards(board), remaining: KUJI_RULES.size - claims.results.length, remainingByGrade,
-    purchasedToday: purchasedToday ?? 0, nextPrice: kujiCost(purchasedToday ?? 0, 1), recent,
+    purchasedToday: purchasedToday ?? 0, nextPrice: KUJI_RULES.price, recent,
     cells: grades.map((grade, position) => ({ position, grade: claimed.has(position) ? grade : null, buyerId: claimed.get(position) ?? null })) };
 }
 function kujiReceipt(row: PurchaseRow): KujiPurchase {
@@ -231,6 +226,10 @@ async function buyKuji(db: D1Database, user: ShopUser, input: Record<string, unk
   const previous = await previousPurchase(db, user, id, 'kuji', payload);
   if (previous) return previous;
   requireOpenPlay(now);
+  // Older tabs showed a lower price. Never charge a new order without the displayed total.
+  // Existing receipts above are replayed at their original price, including pre-update requests.
+  const cost = kujiCost(positions.length);
+  if (input.expectedCost !== cost) throw new ShopError(409, 'KUJI_PRICE_CHANGED', '쿠지 가격이 바뀌었어요. 새로고침 후 다시 골라 주세요.');
   const board = await ensureBoard(db, now);
   if (board.id !== input.boardId) throw new ShopError(409, 'BOARD_CHANGED', '새 쿠지판이 열렸어요. 다시 골라 주세요.');
   const grades = JSON.parse(board.grades) as KujiGrade[];
@@ -243,19 +242,16 @@ async function buyKuji(db: D1Database, user: ShopUser, input: Record<string, unk
   }
   const attempt = crypto.randomUUID();
   const window = dayWindow(now);
-  const writes = [db.prepare(`WITH bought AS (
-      SELECT COUNT(*) AS count FROM kuji_claims c JOIN shop_purchases p ON p.id = c.purchase_id WHERE p.user_id = ? AND p.date = ?
-    ), priced AS (SELECT ? * ? - MIN(?, MAX(0, ? - count)) * ? AS cost FROM bought)
+  const writes = [db.prepare(`
     INSERT OR IGNORE INTO shop_purchases (id, user_id, request_id, kind, request_payload, payment, cost, date, created_at, outcome, last_one)
-    SELECT ?, u.id, ?, 'kuji', ?, 'gold', priced.cost, ?, ?, ?,
+    SELECT ?, u.id, ?, 'kuji', ?, 'gold', ?, ?, ?, ?,
       (SELECT COUNT(*) FROM kuji_claims WHERE board_id = ?) + ? = ?
-    FROM users u, priced WHERE u.id = ? AND u.role = 'player' AND u.active = 1
+    FROM users u WHERE u.id = ? AND u.role = 'player' AND u.active = 1
       AND unixepoch('now') * 1000 >= ? AND unixepoch('now') * 1000 < ?
-      AND COALESCE((SELECT gold FROM user_balances WHERE user_id = u.id), 0) >= priced.cost
+      AND COALESCE((SELECT gold FROM user_balances WHERE user_id = u.id), 0) >= ?
       AND NOT EXISTS (SELECT 1 FROM kuji_claims WHERE board_id = ? AND position IN (SELECT value FROM json_each(?)))`)
-    .bind(user.id, window.date, positions.length, KUJI_RULES.higherPrice, positions.length, KUJI_RULES.basePriceCount, KUJI_RULES.higherPrice - KUJI_RULES.basePrice,
-      attempt, id, payload, window.date, now.toISOString(), JSON.stringify({ boardId: board.id, cells, reward, lastOneGold: rewards.lastOneGold }), board.id, positions.length, KUJI_RULES.size,
-      user.id, window.start, window.end, board.id, JSON.stringify(positions)),
+    .bind(attempt, id, payload, cost, window.date, now.toISOString(), JSON.stringify({ boardId: board.id, cells, reward, lastOneGold: rewards.lastOneGold }), board.id, positions.length, KUJI_RULES.size,
+      user.id, window.start, window.end, cost, board.id, JSON.stringify(positions)),
     chargeGold(db, attempt, 'kuji'),
     db.prepare(`INSERT INTO kuji_claims (board_id, position, purchase_id)
       SELECT ?, value, p.id FROM shop_purchases p, json_each(?) WHERE p.id = ?`).bind(board.id, JSON.stringify(positions), attempt),

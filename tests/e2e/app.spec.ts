@@ -674,6 +674,8 @@ test('shop previews run purchases and grade dialogs without API access at both t
   await page.goto('/#/preview/play/kuji');
   await expect(page.getByRole('group', { name: '쿠지판 100장' }).getByRole('button')).toHaveCount(100);
   await expect(page.locator('.kuji-page .page-hero')).toContainText('남은 쿠지');
+  await expect(page.locator('.kuji-view strong')).toHaveText('한 장 500G');
+  await expect(page.getByRole('button', { name: '쿠지를 골라 주세요', exact: true })).toBeDisabled();
   await expect(page.locator('main')).not.toContainText('남은 칸');
   await page.getByRole('button', { name: '라스트원 보상 보기', exact: true }).click();
   const last = page.getByRole('dialog', { name: '라스트원 보상', exact: true });
@@ -682,7 +684,7 @@ test('shop previews run purchases and grade dialogs without API access at both t
   await expect(last).toHaveCount(0);
   await captureWidths(page, 'preview-kuji', info, 3);
   await page.locator('.kuji-board button:not(:disabled)').first().click();
-  await page.getByRole('button', { name: /^1장 뽑기/ }).click();
+  await page.getByRole('button', { name: '1장 뽑기 · 500G', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '뽑은 쿠지', exact: true })).toContainText('받은 보상');
   await page.getByRole('dialog', { name: '뽑은 쿠지', exact: true }).getByRole('button', { name: '닫기', exact: true }).click();
   await page.goto('/#/preview/shop/lotto');
@@ -780,22 +782,25 @@ test('kuji grade modals close accessibly and a multi-purchase updates real gold,
   await expect(grade).toHaveCount(0);
   const positions = shopBefore.kuji.cells.filter(cell => cell.grade === null).slice(0, 2).map(cell => cell.position);
   for (const position of positions) await page.getByRole('button', { name: `${position + 1}번 쿠지`, exact: true }).click();
-  await expect(page.getByRole('button', { name: '2장 뽑기 · 600G', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '2장 뽑기 · 1,000G', exact: true })).toBeEnabled();
   const purchased = purchaseResponse(page, 'kuji');
-  await page.getByRole('button', { name: '2장 뽑기 · 600G', exact: true }).click();
+  await page.getByRole('button', { name: '2장 뽑기 · 1,000G', exact: true }).click();
   const response = await purchased;
   expect(response.status()).toBe(200);
   const data = await response.json() as KujiResponse;
   expect(data.purchase).toBeDefined();
-  expect(data.purchase!.cost).toBe(600);
+  expect(response.request().postDataJSON()).toMatchObject({ positions, expectedCost: 1000 });
+  expect(data.purchase!.cost).toBe(1000);
+  expect(data.kuji.nextPrice).toBe(500);
   expect(data.purchase!.reward).toEqual({ gold: 100, score: 10, lottoTickets: 3, speettoTickets: 0 });
   expect(data.purchase!.cells.map(cell => cell.position).sort()).toEqual([...positions].sort());
   const receipt = page.getByRole('dialog', { name: '뽑은 쿠지', exact: true });
   await expect(receipt.locator('.kuji-ticket')).toHaveCount(2);
+  await expect(receipt).toContainText('2장 · 1,000G 사용');
   await expect(receipt).toContainText('받은 보상');
   await receipt.getByRole('button', { name: '닫기', exact: true }).click();
   const after = await snapshot(page);
-  expect(after.user.gold).toBe(before.user.gold - 600 + data.purchase!.reward.gold);
+  expect(after.user.gold).toBe(before.user.gold - 1000 + data.purchase!.reward.gold);
   expect(after.user.weeklyScore).toBe(before.user.weeklyScore + data.purchase!.reward.score);
   expect(after.inventory.lottoTickets).toBe(before.inventory.lottoTickets + data.purchase!.reward.lottoTickets);
   expect(after.inventory.speettoTickets).toBe(before.inventory.speettoTickets + data.purchase!.reward.speettoTickets);
@@ -809,7 +814,7 @@ test('kuji grade modals close accessibly and a multi-purchase updates real gold,
   await expect(page.locator('.home-score strong').first()).toHaveText(String(after.user.weeklyScore));
   await page.goto('/#/profile');
   await openRecords(page);
-  await expect(page.locator('.history-row').filter({ hasText: '예굼쿠지 구매' }).first()).toContainText('600G');
+  await expect(page.locator('.history-row').filter({ hasText: '예굼쿠지 구매' }).first()).toContainText('1,000G');
   await page.getByRole('tab', { name: '점수', exact: true }).click();
   await openRecords(page);
   await expect(page.locator('.history-row').filter({ hasText: '예굼쿠지 등급 보상' }).first()).toContainText('+10점');
@@ -1048,7 +1053,7 @@ test('administrators cannot purchase any shop item through UI or API', async ({ 
     await expect(page.locator('main')).toContainText('운영자 계정은');
   }
   for (const [kind, input] of [
-    ['kuji', { boardId: kuji.kuji.boardId, positions: [99] }],
+    ['kuji', { boardId: kuji.kuji.boardId, positions: [99], expectedCost: 500 }],
     ['lotto', { numbers: [1, 2, 3, 4, 5], payment: 'gold' }],
     ['speetto', { payment: 'gold' }],
   ] as const) {
@@ -1080,7 +1085,7 @@ for (const outcome of ['success', 'conflict'] as const) {
     try {
       await page.getByRole('button', { name: `${position + 1}번 쿠지`, exact: true }).click();
       const completed = purchaseResponse(page, 'kuji');
-      await page.getByRole('button', { name: /^1장 뽑기/ }).click();
+      await page.getByRole('button', { name: '1장 뽑기 · 500G', exact: true }).click();
       await expect.poll(() => held).toBe(true);
       await page.goto('/#/shop/speetto');
       await expect(page.getByRole('heading', { name: '스피또', exact: true })).toBeVisible();
@@ -1090,7 +1095,7 @@ for (const outcome of ['success', 'conflict'] as const) {
         // A second HTTP client takes the selected cell while the browser's
         // original purchase is in flight. Its later response is a real 409.
         const competitor = await page.request.post('/api/shop/kuji', {
-          data: { requestId: crypto.randomUUID(), boardId: board.kuji.boardId, positions: [position] },
+          data: { requestId: crypto.randomUUID(), boardId: board.kuji.boardId, positions: [position], expectedCost: 500 },
           headers: { Origin: new URL(page.url()).origin, 'X-Expected-User-Id': 'e2e-min' },
         });
         expect(competitor.status()).toBe(200);
