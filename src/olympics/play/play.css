@@ -1,0 +1,69 @@
+/* What the eight Olympic games add to the shared play screens (arcade.css, play-shell.css). */
+.olympic-stats { gap: 9px; }
+.olympic-stats > span { font-size: 13px; }
+.olympic-stats b { font-size: 14px; }
+.olympic-clock { min-width: 58px; padding: 6px 10px; border-radius: 999px; background: #fff; color: #b5432f; font-size: 14px; font-weight: 800; line-height: 18px; font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; }
+.olympic-practice { position: absolute; z-index: 1; top: 0; left: 0; right: 0; margin: 0; padding: 7px 12px; background: #ffd866; color: #4d3a00; font-size: 12px; line-height: 18px; text-align: center; pointer-events: none; }
+.olympic-practice b { margin-right: 8px; font-size: 13px; font-weight: 800; }
+.olympic-stage .arcade-callout { top: 52%; }
+.olympic-stage.is-bowling .arcade-callout { top: 44%; }
+
+.olympic-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; overflow: hidden; }
+.olympic-tile img { width: 88%; height: 88%; object-fit: contain; }
+
+/* 나가기 전 확인, 부정출발, 결과, 늦은 시작. */
+.olympic-dialog .olympic-tile, .olympic-dialog > img { display: flex; margin: 4px auto 12px; }
+.olympic-dialog > h2 { margin: 4px 0 8px; font-size: 20px; }
+.launch-dialog.olympic-dialog { display: flex; flex-direction: column; }
+.launch-dialog.olympic-dialog:not([open]) { display: none; }
+.launch-dialog.olympic-dialog > .olympic-tile, .launch-dialog.olympic-dialog > img { order: -1; }
+.launch-dialog.olympic-dialog > p { margin-bottom: 16px; white-space: pre-line; }
+.olympic-dialog-actions { display: flex; gap: 10px; }
+.olympic-dialog-actions > button { flex: 1; min-width: 0; padding-inline: 8px; }
+.olympic-chips { display: flex; justify-content: center; gap: 8px; margin: 0 0 16px; }
+.launch-dialog.olympic-dialog > .olympic-tie { margin: 0 0 6px; color: #b5432f; font-size: 14px; font-weight: 800; }
+
+/* 볼링 점수판: over the lane, and in the lobby of a game left halfway. */
+.bowling-frames { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)) minmax(0, 1.5fr); gap: 3px; margin: 0; padding: 7px 8px; border-radius: 16px; background: #fff; list-style: none; text-align: center; font-variant-numeric: tabular-nums; }
+.bowling-frames li { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 4px 0 5px; border-radius: 8px; background: var(--cream, #fff9ee); color: var(--text); }
+.bowling-frames li[data-state="done"] { background: #e3f1fc; }
+.bowling-frames li[data-state="now"] { background: #ffe6df; }
+.bowling-frames li[data-state="now"] :is(small, b) { color: #b5432f; }
+.bowling-frames li[data-state="total"] { background: none; }
+.bowling-frames small { color: var(--muted); font-size: 10px; line-height: 14px; }
+.bowling-frames b { font-size: 12px; font-weight: 800; line-height: 17px; letter-spacing: -.3px; }
+.bowling-frames li[data-state="total"] b { font-size: 14px; }
+.olympic-stage .bowling-frames { position: absolute; top: 10px; left: 10px; right: 10px; pointer-events: none; box-shadow: 0 6px 18px rgba(58, 51, 64, .08); }
+.olympic-stage[data-practice] .bowling-frames { top: 38px; }
+
+/* Wind, distance and this round's arrows. */
+.olympic-notes { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; gap: 8px; pointer-events: none; }
+.olympic-stage[data-practice] .olympic-notes { top: 42px; }
+.olympic-note { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 999px; background: #fff; color: var(--text); font-size: 13px; font-weight: 800; white-space: nowrap; box-shadow: 0 4px 14px rgba(58, 51, 64, .08); font-variant-numeric: tabular-nums; }
+.olympic-note svg { color: #2f6a99; }
+.olympic-note i { min-width: 10px; font-style: normal; text-align: center; }
+
+.shooting-bullets { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; border-radius: 18px; padding: 12px 16px; background: #fff; color: var(--text); }
+.shooting-bullets small { color: var(--muted); font-size: 11px; }
+.shooting-bullets > span { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; align-self: center; }
+.shooting-bullets i { height: 10px; border-radius: 999px; background: #f3eee8; }
+.shooting-bullets i.is-vital { background: #f47c66; }
+.shooting-bullets i.is-body { background: #f9b3a5; }
+.shooting-bullets i.is-miss { background: #ada4b3; }
+.shooting-bullets i.is-now { background: #fff4cc; box-shadow: inset 0 0 0 2px #ffd866; }
+.shooting-bullets > b { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+.sprint-track { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 14px; border-radius: 999px; background: #fff; color: var(--text); font-size: 12px; font-weight: 800; pointer-events: none; box-shadow: 0 4px 14px rgba(58, 51, 64, .08); }
+.olympic-stage[data-practice] .sprint-track { top: 42px; }
+.sprint-track > span { position: relative; flex: 1; height: 10px; border-radius: 999px; background: #f3eee8; }
+.sprint-track i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 999px; background: #f47c66; }
+.play-bottom .sprint-button { min-height: 76px; border-radius: 24px; font-size: 22px; user-select: none; -webkit-user-select: none; touch-action: none; }
+.play-bottom .sprint-button.is-waiting { background: #f3d6cf; color: #7d5a53; }
+@media (max-width: 350px) {
+  .olympic-stats { gap: 7px; }
+  .olympic-stats > span { font-size: 12px; }
+}
+.olympic-play-title { font-size: 16px; font-weight: 800; }
+.sprint-face { position: absolute; top: 50%; left: 0; display: block; width: 24px; height: 24px; translate: -50% -50%; }
+.sprint-track .sprint-face .avatar { position: static !important; translate: none; }
+.archery-word { font-size: 14px !important; line-height: 22px; white-space: nowrap; }

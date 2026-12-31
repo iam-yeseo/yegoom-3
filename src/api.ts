@@ -34,6 +34,7 @@ import type { ArtKey } from "../shared/characters";
 import type { MysteryActInput, MysteryKeepInput, MysteryStartInput, MysteryState, MysteryWriteResponse, SeasonState } from "../shared/mystery/types";
 import type { AdminState, AdminBingoConfig, AdminClawConfig, PredictionRules } from "../shared/admin";
 import type { SwitchId } from "../shared/game-switches";
+import type { OlympicDayResult, OlympicFinishResponse, OlympicStartInput, OlympicStartResponse, OlympicsState } from "../shared/olympics/types";
 import type { PushPreferences, PushSettingsResponse, PushSubscriptionInput } from "../shared/push";
 
 export class ApiFailure extends Error {
@@ -272,6 +273,16 @@ export const api = {
   arcade: (game: ArcadeGame, owner: string) => accountRequest<ArcadeState>(owner, `/arcade/${game}`),
   startArcadeSet: (game: ArcadeGame, input: ArcadeStartInput) => accountRequest<ArcadeState>(input.expectedUserId, `/arcade/${game}/sets`, { method: "POST", body: JSON.stringify(input) }),
   finishArcadeSet: (game: ArcadeGame, input: ArcadeFinishInput, owner: string) => accountRequest<ArcadeFinishResponse>(owner, `/arcade/${game}/finish`, { method: "POST", body: JSON.stringify(input) }),
+  olympics: (owner: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal => accountRequest<OlympicsState>(owner, "/olympics", { signal })),
+  olympicDay: (owner: string, date: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
+    accountRequest<OlympicDayResult>(owner, `/olympics/day?date=${encodeURIComponent(date)}`, { signal })),
+  startOlympic: (input: OlympicStartInput) => bounded(ANSWER_LIMIT_MS, CONFIRM_LATE, signal =>
+    accountRequest<OlympicStartResponse>(input.expectedUserId, "/olympics/start", { method: "POST", signal, body: JSON.stringify(input) })),
+  /** A game left halfway goes on from here, also when the page is on its way out. */
+  saveOlympic: (owner: string, attemptId: string, inputs: readonly unknown[]) =>
+    accountRequest<{ saved: number }>(owner, "/olympics/save", { method: "POST", keepalive: true, body: JSON.stringify({ attemptId, inputs }) }),
+  finishOlympic: (owner: string, attemptId: string, inputs: readonly unknown[]) => bounded(ANSWER_LIMIT_MS, CONFIRM_LATE, signal =>
+    accountRequest<OlympicFinishResponse>(owner, "/olympics/finish", { method: "POST", signal, body: JSON.stringify({ attemptId, inputs }) })),
   santa: (owner: string) => accountRequest<SantaState>(owner, "/santa"),
   startSantaRun: (input: SantaRunInput) => accountRequest<SantaState>(input.expectedUserId, "/santa/runs", { method: "POST", body: JSON.stringify(input) }),
   finishSantaRun: (input: SantaFinishInput, owner: string) => accountRequest<SantaFinishResponse>(owner, "/santa/finish", { method: "POST", body: JSON.stringify(input) }),

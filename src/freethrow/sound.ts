@@ -12,8 +12,9 @@ export const FREE_THROW_CLIPS: ClipSet = {
 // kept quiet so it stays under the effects (docs/sound-sources.md).
 export const FREE_THROW_MUSIC: SoundClip = { ...sfx("music", .18), music: true, loop: { start: .25, end: .25 + 20.005 } };
 
-export function createFreeThrowSound(muted: boolean) {
-  const sound = createArcadeSound(muted, FREE_THROW_CLIPS), { play, vibrate } = sound;
+/** 올림픽 자유투 brings its own clips under the same names. */
+export function createFreeThrowSound(muted: boolean, clips: ClipSet = FREE_THROW_CLIPS) {
+  const sound = createArcadeSound(muted, clips), { play, vibrate } = sound;
   return {
     ...sound,
     grab() { play("grab", { vary: true }); },

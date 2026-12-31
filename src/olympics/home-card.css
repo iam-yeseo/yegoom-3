@@ -1,0 +1,14 @@
+/* 올림픽 카드 on home, over 지금 할 일 (시안 11-01, 11-06). */
+.olympics-card { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 84px; padding: 12px 16px 12px 14px; color: inherit; text-align: left; }
+.olympics-card > img { flex: none; width: 52px; height: 60px; object-fit: contain; }
+.olympics-card-text { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; word-break: keep-all; }
+.olympics-card-text strong { font-size: 16px; font-weight: 800; line-height: 22px; letter-spacing: -.3px; }
+.olympics-card-text small { color: #6b6272; font-size: 13px; line-height: 18px; }
+.olympics-card-text small[data-tone="urgent"] { color: #b5432f; font-weight: 700; }
+.olympics-card-text small[data-tone="sky"] { color: #2f6a99; font-weight: 700; }
+.olympics-card-text small[data-tone="mint"] { color: #256f55; font-weight: 700; }
+.olympics-card .todo-action.lavender { background: #eee8fc; color: #6a4fb8; }
+@media (max-width: 350px) {
+  .olympics-card { gap: 9px; padding-inline: 12px; }
+  .olympics-card > img { width: 42px; }
+}
