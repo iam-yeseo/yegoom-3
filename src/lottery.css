@@ -16,7 +16,7 @@
 .lotto .lotto-picker { padding: 14px 12px; gap: 12px; }
 .lotto-picker .tab-card-head { min-height: 44px; padding-inline: 4px; }
 .lotto-picker .tab-card-head .lotto-count { margin-left: auto; color: #6a4fb8; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
-/* The oval is printed inside the full cell. The unused half of row 3 is for corrections. */
+/* The number box sits inside the full tap target. The rest of row 3 is for corrections. */
 .lotto-sheet {
   --line: clamp(46px, 12vw, 56px);
   position: relative; padding: 5px 9px; border-block: 2px solid #e48280;
@@ -31,7 +31,7 @@
 .balls button { position: relative; display: grid; place-items: center; min-width: 0; padding: 0; background: none; touch-action: manipulation; border-radius: 7px; }
 .balls button span {
   display: grid; place-items: center; width: min(88%, 32px); height: min(74%, 40px); pointer-events: none;
-  border: 1.5px solid #d66568; border-radius: 50%; color: #99383f; font-size: clamp(13px, 3.8vw, 17px);
+  border: 1.5px solid #d66568; border-radius: 6px; color: #99383f; font-size: clamp(13px, 3.8vw, 17px);
   line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums;
 }
 .balls button[aria-pressed="true"] span { background: #393047; color: white; border-color: #393047; }
