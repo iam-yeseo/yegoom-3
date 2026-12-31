@@ -21,6 +21,8 @@ export function SprintPlay({ username, ...props }: OlympicPlayProps & { username
   const [mode, setMode] = useState<SprintMode>("set");
   const [warnings, setWarnings] = useState(0);
   const [finished, setFinished] = useState<number | null>(null);
+  /** "출발!" stands for a moment only: the runner is what to look at. */
+  const [called, setCalled] = useState(false);
   const [error, setError] = useState("");
   const seed = props.seedOf(round);
 
@@ -33,7 +35,10 @@ export function SprintPlay({ username, ...props }: OlympicPlayProps & { username
     let after = 0;
     try {
       track.current = new SprintTrack(canvas.current!, audio, {
-        onMode: next => { setMode(next); if (next === "set") { clock.current = 0; show(0); } },
+        onMode: next => {
+          setMode(next); setCalled(next === "running");
+          if (next === "set") { clock.current = 0; show(0); } else if (next === "running") after = window.setTimeout(() => setCalled(false), 900);
+        },
         onFalseStart: rounds => {
           inputs.current = [...rounds]; setWarnings(rounds.length);
           latest.current.onProgress(inputs.current);
@@ -69,7 +74,7 @@ export function SprintPlay({ username, ...props }: OlympicPlayProps & { username
   function again() { setRound(value => value + 1); setWarnings(0); setFinished(null); setMode("set"); }
 
   const out = warnings >= SPRINT.maxFalseStarts, over = mode === "done" || out && official;
-  return <OlympicStage sport="sprint" play={props} gate={gate} inputs={inputs} over={over} seed={seed} practiceEnd={again}
+  return <OlympicStage sport="sprint" stageClass="is-sprint" play={props} gate={gate} inputs={inputs} over={over} seed={seed} practiceEnd={again}
     tip="스페이스 바나 엔터 키를 빠르게 눌러도 달려요. 출발 소리가 나기 전에 누르면 경고를 받아요."
     top={official ? <strong className="olympic-play-title">100m 달리기</strong> : <Stats items={[["연습", "100m 달리기"]]} />}
     clock={warnings && mode !== "running" && mode !== "done" ? <b className="olympic-clock">경고 {warnings}번</b> : <ClockPill label="달린 시간" read={() => clock.current} />}
@@ -87,7 +92,7 @@ export function SprintPlay({ username, ...props }: OlympicPlayProps & { username
     </LaunchDialog>}>
     <div className="sprint-track" aria-hidden="true"><b>0</b><span><i ref={bar} /><span ref={face} className="sprint-face"><Avatar username={username} size={24} /></span></span><b>100m</b></div>
     {mode === "set" && !error && <div className="arcade-callout is-miss" aria-live="polite"><strong>준비…</strong></div>}
-    <Callout text={mode === "running" ? "출발!" : finished !== null ? olympicSeconds(Math.round(finished / 10)) : out ? "실격이에요" : ""} good={!out} version={mode === "running" ? 1 : mode === "done" ? 2 : 0} shown={mode !== "set" && (official || mode === "running")} />
+    <Callout text={called ? "출발!" : finished !== null ? olympicSeconds(Math.round(finished / 10)) : out ? "실격이에요" : ""} good={!out} version={mode === "running" ? 1 : mode === "done" ? 2 : 0} shown={called || mode !== "set" && mode !== "running" && official} />
     {error && <p className="arcade-play-error" role="alert">{error}</p>}
   </OlympicStage>;
 }

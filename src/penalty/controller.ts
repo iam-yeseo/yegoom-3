@@ -53,7 +53,7 @@ export class PenaltyController {
     private keepersFor: (round: number) => Keeper[], private endless = false,
     /** The Olympic shoot-out has no limit on a kick, shorter pauses, and its own board. */
     private rules: { windowMs?: number; untimed?: boolean; introMs?: number; afterMs?: number; board?: string } = {}) {
-    this.renderer = new PenaltyRenderer(canvas, rules.board);
+    this.renderer = new PenaltyRenderer(canvas, rules.board, rules.board ? 10 : 0);
     this.keepers = keepersFor(0);
     canvas.addEventListener("pointerdown", this.down);
     canvas.addEventListener("pointermove", this.move);

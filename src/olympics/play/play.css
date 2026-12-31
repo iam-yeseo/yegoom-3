@@ -7,6 +7,9 @@
 .olympic-practice b { margin-right: 8px; font-size: 13px; font-weight: 800; }
 .olympic-stage .arcade-callout { top: 52%; }
 .olympic-stage.is-bowling .arcade-callout { top: 44%; }
+.olympic-stage.is-sprint .arcade-callout { top: 47%; left: 70%; }
+/* The practice band takes the top of the stage. */
+.olympic-stage[data-practice] .curling-sweep { top: 8%; }
 
 .olympic-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; overflow: hidden; }
 .olympic-tile img { width: 88%; height: 88%; object-fit: contain; }
@@ -60,7 +63,8 @@
 .play-bottom .sprint-button { min-height: 76px; border-radius: 24px; font-size: 22px; user-select: none; -webkit-user-select: none; touch-action: none; }
 .play-bottom .sprint-button.is-waiting { background: #f3d6cf; color: #7d5a53; }
 @media (max-width: 350px) {
-  .olympic-stats { gap: 7px; }
+  .olympic-stats { gap: 5px; }
+  .olympic-stats b { font-size: 13px; }
   .olympic-stats > span { font-size: 12px; }
 }
 .olympic-play-title { font-size: 16px; font-weight: 800; }

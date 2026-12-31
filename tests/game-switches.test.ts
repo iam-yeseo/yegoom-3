@@ -6,7 +6,8 @@ describe('game on/off switches', () => {
   it('lists every game once, with the name the home screen shows', () => {
     expect(new Set(SWITCH_GAMES.map(game => game.id)).size).toBe(SWITCH_GAMES.length);
     expect(SWITCH_GAMES.map(game => game.id)).toEqual(
-      ['catchmind', 'vault', 'quiz', 'snack', 'bingo', 'yacht', 'toilet', 'bungeo', 'santa', 'subway', 'escape', 'mystery', 'claw', 'freethrow', 'curling', 'penalty', 'yacht-single']);
+      ['olympics', 'catchmind', 'vault', 'quiz', 'snack', 'bingo', 'yacht', 'toilet', 'bungeo', 'santa', 'subway', 'escape', 'mystery', 'claw', 'freethrow', 'curling', 'penalty', 'yacht-single']);
+    expect(switchGameName('olympics')).toBe('제1회 예굼 올림픽');
     expect(switchGameName('yacht-single')).toBe('야추다이스 싱글');
     expect(switchGameName('snack')).toBe('예기요');
     expect(switchGameName('quiz')).toBe('벼락퀴즈대회');
@@ -28,6 +29,7 @@ describe('game on/off switches', () => {
       ['/api/yacht/roll', 'yacht'], ['/play/yacht', 'yacht'],
       ['/api/yacht-single/roll', 'yacht-single'], ['/play/yacht-single', 'yacht-single'],
       ['/api/bungeo', 'bungeo'], ['/play/bungeo', 'bungeo'],
+      ['/api/olympics/start', 'olympics'],
     ] as const) expect(switchGameForPath(path), path).toBe(game);
     for (const path of ['/api/shop/lotto', '/api/shop', '/api/games/wake/predict', '/api/stock/trade', '/api/admin/game-switches/claw',
       '/api/me/attendance', '/api/clawx', '/play/kuji2', '/shop/slot', '/api/shop/kuji', '/play/kuji', '/']) expect(switchGameForPath(path), path).toBeNull();

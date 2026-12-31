@@ -8,7 +8,8 @@ export const SPRINT = {
   /** Taps this soon after "준비" are left over from the button before it. */
   settleMs: 500,
   gunMinMs: 1_600, gunSpreadMs: 2_600,
-  /** At most one tap counts in this long (about 16 a second), whatever presses it. */
+  /** Taps closer than this share one push between them: two thumbs lose nothing
+   * to an uneven rhythm, and nothing pushes harder than about 16 taps a second. */
   minTapGapMs: 60,
   stepMs: 10,
   /** Speed gained by a tap from a standstill, the speed no tapping can pass, and the drag per second (m/s). */
@@ -55,9 +56,10 @@ export function startRun(): Run {
     advance,
     tap(ms) {
       advance(ms);
-      if (finishedMs !== null || ms - last < SPRINT.minTapGapMs) return false;
+      const share = Math.min(1, (ms - last) / SPRINT.minTapGapMs);
+      if (finishedMs !== null || share <= 0) return false;
       last = ms; steps++;
-      v += SPRINT.kick * (1 - v / SPRINT.topSpeed);
+      v += SPRINT.kick * share * (1 - v / SPRINT.topSpeed);
       return true;
     },
   };
