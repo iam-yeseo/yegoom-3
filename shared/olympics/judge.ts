@@ -33,7 +33,7 @@ export interface OlympicRecord {
 }
 export const CURLING_STONES = 5;
 /** Tie-break of a game that was left early: behind everyone who finished. */
-const UNFINISHED = -999_999;
+const UNFINISHED = Number.MIN_SAFE_INTEGER;
 
 /** The randomness of a game: a session's own, except the starting gun, which
  * differs in every game so nobody can pass its timing on. */

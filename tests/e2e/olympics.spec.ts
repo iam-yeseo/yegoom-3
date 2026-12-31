@@ -121,6 +121,33 @@ test.describe('the week in the preview', () => {
     await expect(wind).toHaveAccessibleName(/왼쪽/);
   });
 
+  test('shooting keeps each full sheet visible until the next phase and resets on replay', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('/#/preview/olympics/shooting');
+    await button(page, /^연습(하기)?$/).click();
+    const fire = button(page, '쏘기!'), sheet = page.locator('.shooting-shots');
+    const hits = sheet.locator('li[data-state="done"], li[data-state="ten"]');
+    await expect(fire).toBeVisible({ timeout: 20_000 });
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 2_000));
+    for (let phase = 1; phase <= 3; phase++) {
+      const label = `${phase}페이즈에서 쏜 점수`;
+      await expect(sheet).toHaveAccessibleName(label);
+      await expect(hits).toHaveCount(0);
+      for (let shot = 1; shot <= 8; shot++) {
+        await fire.dispatchEvent('pointerdown', { button: 0 });
+        await expect(hits).toHaveCount(shot);
+        await page.clock.fastForward(1_100);
+      }
+      await expect(sheet).toHaveAccessibleName(label);
+      await expect(hits).toHaveCount(8);
+      await page.clock.fastForward(4_300);
+    }
+    await expect(page.locator('.arcade-again strong')).toHaveText(/^\d+\.\d점이에요!$/);
+    await button(page, '한 번 더 연습하기').click();
+    await expect(sheet).toHaveAccessibleName('1페이즈에서 쏜 점수');
+    await expect(hits).toHaveCount(0);
+  });
+
   test('a false start costs nothing: the runner lines up again', async ({ page }) => {
     await page.clock.install();
     await page.goto('/#/preview/olympics/sprint');

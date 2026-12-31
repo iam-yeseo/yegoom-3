@@ -201,6 +201,10 @@ describe('the five new sports', () => {
     const fast = rank(steady(9, 0, 1_500)), slow = rank(steady(9, 0, 2_500)), left = rank(steady(9).slice(0, 23));
     expect(fast.score).toBe(slow.score); expect(fast.tie).toBeGreaterThan(slow.tie);
     expect(left.score).toBeLessThan(fast.score); expect(left.tie).toBeLessThan(slow.tie);
+    // Even after a long break, missing the final shot beats leaving with the same score.
+    const late = rank([...steady(9).slice(0, 23), { x: 3_000, y: 0, t: 3 * 3_600_000 }]);
+    expect(late.score).toBe(left.score);
+    expect(late.tie).toBeGreaterThan(left.tie);
   });
   it('plays three holes, each with a tee on the fairway and a cup on the green', () => {
     for (const hole of COURSE) { expect(lieAt(hole, hole.tee)).toBe('fairway'); expect(lieAt(hole, hole.cup)).toBe('green'); }
@@ -233,6 +237,27 @@ describe('the five new sports', () => {
 });
 
 describe('words and the preview', () => {
+  it('shows the current records for all eight sports in both preview sessions', async () => {
+    const event = createOlympicsPreview('me');
+    event.setScene('done');
+    const { mine } = await event.state();
+    for (const half of ['am', 'pm'] as const) {
+      const games = mine.filter(game => game.half === half);
+      expect(games.map(game => game.sport)).toEqual(OLYMPIC_SPORTS);
+      for (const game of games) {
+        const detail = game.detail!;
+        expect(detail.sport).toBe(game.sport);
+        expect(recordText(detail)).not.toMatch(/NaN|undefined|기록 없음/);
+        const result = resultText(detail);
+        if (detail.sport === 'archery') expect(result.tie).toContain(`X10 ${detail.x10}발`);
+        if (detail.sport === 'shooting') {
+          expect(detail.shots).toBe(SHOOTING_TOTAL);
+          expect(recordText(detail)).toMatch(/^\d+\.\d점$/);
+        }
+        if (detail.sport === 'golf') expect(result.title).toContain('3홀');
+      }
+    }
+  });
   it('says every kind of record', () => {
     expect(recordText({ sport: 'golf', strokes: 12, holes: [3, 4, 5] })).toBe('12타');
     expect(recordText({ sport: 'sprint', status: 'finish', cs: 1084, warnings: 0, metres: 100 })).toBe('10.84초');

@@ -27,6 +27,7 @@ export function ShootingPlay(props: OlympicPlayProps) {
   const gate = usePlayGate(), running = useRef(gate.running);
   running.current = gate.running;
   const [round, setRound] = useState(0);
+  const [phase, setPhase] = useState(0);
   const [mode, setMode] = useState<ShootingMode>("loading");
   const [loaded, setLoaded] = useState(false);
   const [breath, setBreath] = useState<Breath>("free");
@@ -49,8 +50,9 @@ export function ShootingPlay(props: OlympicPlayProps) {
         range.current = new ShootingRange(canvas.current!, audio, {
           onMode: next => {
             setMode(next);
-            if (next === "count") { taken = []; inputs.current = []; startedAt.current = null; setShots([]); say(""); }
-            if (next === "live" && taken.length) say("");
+            if (next === "count") { taken = []; inputs.current = []; startedAt.current = null; setShots([]); setPhase(0); say(""); }
+            // Keep the eighth shot on screen through the recoil and the sheet change.
+            if (next === "live" && taken.length) { setPhase(taken.length / SHOOTING.shots); say(""); }
             if (next === "change") {
               const sheet = taken.slice(-SHOOTING.shots);
               say(`${taken.length / SHOOTING.shots}페이즈 ${pointsText(sumOf(sheet))}점`); audio.cheer(taken.length === SHOOTING_TOTAL ? 2 : 1);
@@ -87,8 +89,7 @@ export function ShootingPlay(props: OlympicPlayProps) {
   function again() { range.current?.restart(props.seedOf(round + 1)); setRound(value => value + 1); }
 
   const over = mode === "over", count = shots.length;
-  // A full sheet stays on the monitor until the new one hangs.
-  const phase = Math.min(SHOOTING.phases - 1, Math.floor((mode === "change" ? count - 1 : count) / SHOOTING.shots)), sheet = shots.slice(phase * SHOOTING.shots, (phase + 1) * SHOOTING.shots);
+  const sheet = shots.slice(phase * SHOOTING.shots, (phase + 1) * SHOOTING.shots);
   const elapsed = () => startedAt.current === null ? 0 : count === SHOOTING_TOTAL ? inputs.current[SHOOTING_TOTAL - 1]!.t : Math.max(0, performance.now() - startedAt.current);
   const aiming = mode === "live" && count < SHOOTING_TOTAL, mouse = matchMedia("(hover: hover) and (pointer: fine)").matches;
   return <OlympicStage sport="shooting" stageClass="is-shooting" play={props} gate={gate} inputs={inputs} over={over} seed={seed} practiceEnd={again}
