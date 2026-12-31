@@ -16,6 +16,23 @@ async function gesture(page: Page, points: readonly (readonly [number, number])[
   await page.mouse.up();
 }
 
+/** Bowling and penalties read the speed of the final flick. Sample it at fixed
+ * times, as in freethrow.spec.ts, independently of the 3D renderer's frame rate. */
+async function flick(page: Page, points: [number, number][]) {
+  await page.locator('.play-frame canvas').evaluate((canvas, path) => {
+    const box = canvas.getBoundingClientRect(), start = performance.now();
+    path.forEach(([x, y], i) => {
+      const type = i === 0 ? 'pointerdown' : i === path.length - 1 ? 'pointerup' : 'pointermove';
+      const event = new PointerEvent(type, {
+        clientX: box.left + x / 360 * box.width, clientY: box.top + y / 560 * box.height,
+        pointerId: 7, isPrimary: true, bubbles: true, button: 0, buttons: type === 'pointerup' ? 0 : 1,
+      });
+      Object.defineProperty(event, 'timeStamp', { value: start + i * 40 });
+      canvas.dispatchEvent(event);
+    });
+  }, points);
+}
+
 test.describe('the week in the preview', () => {
   test.beforeEach(async ({ page }) => {
     await page.route('**/api/**', route => route.abort());
@@ -249,7 +266,7 @@ test.describe('a day on the server', () => {
     await go(page, '/olympics/penalty');
     await button(page, '오전 경기 시작하기').click();
     await expect(page.locator('.olympic-stage[data-state="aiming"]')).toBeVisible();
-    await gesture(page, [[180, 440], [180, 500], [150, 380]]);
+    await flick(page, [[180, 440], [180, 500], [150, 380]]);
     await expect(page.locator('.arcade-practice-stats')).toContainText('2/20', { timeout: 8_000 });
     await clock.moveTo(1);
     await page.route('**/api/olympics/finish', route => route.abort());
@@ -310,7 +327,7 @@ test.describe('a day on the server', () => {
     await expect(page.locator('.olympic-stage[data-state="ready"]')).toBeVisible({ timeout: 20_000 });
     await page.waitForTimeout(700);
     await clock.moveTo(2);
-    await gesture(page, [[180, 480], [180, 440], [181, 330]]);
+    await flick(page, [[180, 480], [180, 440], [181, 330]]);
     await expect.poll(async () => (await clock.get<OlympicsState>('/api/olympics')).mine.find(row => row.sport === 'bowling')?.inputs.length, { timeout: 12_000 }).toBe(1);
     await button(page, '나가기').click();
     await expect(page.locator('.olympic-dialog')).toContainText('여기까지 저장했어요');
