@@ -150,7 +150,7 @@ export function Kuji({ onBack }: { onBack: () => void }) {
   const pause = shop.off.includes("kuji") ? SHOP_OFF_MESSAGE
     : closed && pending?.kind !== "kuji" ? "자정에 다시 뽑을 수 있어요." : "";
   const canBuy = shop.canPurchase && !pause;
-  const [compact, setCompact] = useState(false);
+  const [compact, setCompact] = useState(true);
   const [selected, setSelected] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);

@@ -15,25 +15,46 @@ for (const [width, height] of [[320, 568], [390, 844], [560, 850]]) {
     await page.goto('/#/preview/shop/kuji');
     const cells = page.locator('.kuji-board button');
     await expect(cells).toHaveCount(100);
-    const sizes = await cells.evaluateAll(nodes => nodes.map(node => {
-      const { width, height } = node.getBoundingClientRect();
-      return Math.min(width, height);
-    }));
-    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(44);
+    const checkGrid = async (columns: number, rows: number, minimum: number) => {
+      const grid = await cells.evaluateAll(nodes => {
+        const boxes = nodes.map(node => node.getBoundingClientRect());
+        return {
+          columns: new Set(boxes.map(box => box.left)).size,
+          rows: new Set(boxes.map(box => box.top)).size,
+          minimum: Math.min(...boxes.map(box => Math.min(box.width, box.height))),
+        };
+      });
+      expect(grid.columns).toBe(columns);
+      expect(grid.rows).toBe(rows);
+      expect(grid.minimum).toBeGreaterThanOrEqual(minimum);
+    };
     const left = cells.nth(98), right = cells.nth(99);
-    await left.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
-    const a = (await left.boundingBox())!, b = (await right.boundingBox())!;
-    await page.touchscreen.tap(a.x + a.width - 3, a.y + a.height / 2);
-    await page.touchscreen.tap(b.x + 3, b.y + b.height / 2);
     const bar = page.locator('.kuji-actions');
-    await expect(bar).toContainText('99·100번 선택');
-    await expect(bar.getByRole('button', { name: '2장 뽑기 · 1,000G' })).toBeEnabled();
+    const checkPair = async () => {
+      await expect(bar).toContainText('99·100번 선택');
+      await expect(bar.getByRole('button', { name: '2장 뽑기 · 1,000G' })).toBeEnabled();
+    };
+    const tapPair = async () => {
+      await left.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      const a = (await left.boundingBox())!, b = (await right.boundingBox())!;
+      await page.touchscreen.tap(a.x + a.width - 3, a.y + a.height / 2);
+      await page.touchscreen.tap(b.x + 3, b.y + b.height / 2);
+      await checkPair();
+    };
+    await checkGrid(10, 10, 24);
+    await tapPair();
+    await page.getByRole('button', { name: '크게 보기' }).tap();
+    await checkGrid(5, 20, 44);
+    await checkPair();
+    await bar.getByRole('button', { name: '전체 해제' }).tap();
+    await tapPair();
     await right.tap();
     await expect(right).toHaveAttribute('aria-pressed', 'false');
     await expect(left).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: '한눈에 보기' }).tap();
-    await expect(page.locator('.kuji-board.compact button.selected')).toHaveCount(1);
-    await page.getByRole('button', { name: '크게 보기' }).tap();
+    await checkGrid(10, 10, 24);
+    await expect(page.getByRole('button', { name: '크게 보기' })).toBeVisible();
+    await expect(right).toHaveAttribute('aria-pressed', 'false');
     await expect(left).toHaveAttribute('aria-pressed', 'true');
     await bar.getByRole('button', { name: '1장 뽑기 · 500G' }).tap();
     const receipt = page.getByRole('dialog', { name: '뽑은 쿠지' });
