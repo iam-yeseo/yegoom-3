@@ -28,7 +28,7 @@ export const ACHIEVEMENT_RULES = {
   /** A daily achievement looks back this many calendar days for a late reveal. */
   lookbackDays: 3,
   /** Rank thresholds, in seconds (time games) or points (luck). */
-  wake: { near: 600, close: 180 }, offwork: { near: 180, close: 60 }, luck: { near: 3 },
+  wake: { near: 600, close: 180 }, commute: { near: 180, close: 60 }, offwork: { near: 180, close: 60 }, luck: { near: 3 },
   attendance: { streak: 30, total: 100 },
   slot: { dailySpins: 10 },
   /** Goals in one official 30-second free-throw set; a zero needs at least
@@ -60,6 +60,10 @@ export const ACHIEVEMENTS: readonly AchievementDefinition[] = [
   daily('wake_near', 'games', '진짜 지금 일어난다고?', '기상시간 게임 정답(10분 이내)', 100),
   daily('wake_close', 'games', '진짜 지금 일어났다고?', '기상시간 게임 정답(3분 이내)', 500),
   daily('wake_exact', 'games', '어제 도대체 언제 잔 거야?', '기상시간 게임 정답(정확히 일치)', 1000),
+  once('commute_join', 'games', '출근 도장 찍으러 왔어요', '출근시간 게임 참여', 50),
+  daily('commute_near', 'games', '혹시 같은 버스 탔어?', '출근시간 게임 정답(3분 이내)', 50),
+  daily('commute_close', 'games', '엘리베이터에서 마주쳤지?', '출근시간 게임 정답(1분 이내)', 50),
+  daily('commute_exact', 'games', '너 GPS 달아놨지?', '출근시간 게임 정답(정확히 일치)', 500),
   once('offwork_join', 'games', '이 시간만을 기다리고 있었어', '퇴근시간 게임 참여', 50),
   daily('offwork_near', 'games', '일찍 온 거 아니지?', '퇴근시간 게임 정답(3분 이내)', 50),
   daily('offwork_close', 'games', '나 사실 너 봤어', '퇴근시간 게임 정답(1분 이내)', 50),

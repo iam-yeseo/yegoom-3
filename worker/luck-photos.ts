@@ -27,7 +27,7 @@ export async function uploadLuckPhoto(db: D1Database, user: Actor, input: Record
   if (!isAuthor(user)) throw new LuckPhotoError(403, 'NOT_AUTHOR', '출제자만 증거 사진을 올릴 수 있어요.');
   if (!validDate(input.roundDate)) throw new LuckPhotoError(400, 'INVALID_DATE', '사진을 올릴 날짜를 확인해 주세요.');
   if (input.roundDate !== kstDate(now)) throw new LuckPhotoError(409, 'STALE_ROUND', '오늘의 행운 점수 화면에서 다시 올려 주세요.');
-  if (predictionDayOff(input.roundDate)) throw new LuckPhotoError(409, 'GAME_OFF', '주말에는 이 게임을 쉬어요. 월요일에 다시 만나요.');
+  if (predictionDayOff(input.roundDate)) throw new LuckPhotoError(409, 'GAME_OFF', '주말과 공휴일에는 예측 게임을 쉬어요.');
   if (!(await rulesForRound(db, 'luck', input.roundDate)).enabled) throw new LuckPhotoError(409, 'GAME_OFF', '오늘은 이 게임을 쉬어요.');
   const image = validatePhoto(input.image, LUCK_PHOTO);
   const start = kstTimestamp(input.roundDate, '00:00:00');
@@ -39,7 +39,7 @@ export async function uploadLuckPhoto(db: D1Database, user: Actor, input: Record
       AND unixepoch('now') * 1000 >= ? AND unixepoch('now') * 1000 < ?
       AND json_extract(COALESCE((SELECT settings_json FROM game_rounds WHERE game_id = 'luck' AND round_date = ?), ${effectiveRulesSql}), '$.enabled') = 1
       AND NOT EXISTS (SELECT 1 FROM game_rounds r WHERE r.game_id = 'luck' AND r.round_date = ?
-        AND (r.revealed_at IS NOT NULL OR (r.answer IS NOT NULL AND r.reveal_at IS NOT NULL AND r.reveal_at <= unixepoch('now') * 1000)))
+        AND (r.leave_at IS NOT NULL OR r.revealed_at IS NOT NULL OR (r.answer IS NOT NULL AND r.reveal_at IS NOT NULL AND r.reveal_at <= unixepoch('now') * 1000)))
     ON CONFLICT(round_date) DO UPDATE SET mime = excluded.mime, data = excluded.data,
       version = luck_photos.version + 1, updated_at = excluded.updated_at
     RETURNING version`)

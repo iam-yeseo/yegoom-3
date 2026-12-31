@@ -6,6 +6,7 @@ export const DesktopGameInfo = createContext<GameInfo | undefined>(undefined);
 
 const info: Record<string, GameInfo> = {
   wake: ["기상 시각을 예측해요", "같이 하기"],
+  commute: ["출근 시각을 예측해요", "같이 하기"],
   offwork: ["퇴근 시각을 예측해요", "같이 하기"],
   luck: ["오늘의 행운 점수를 맞혀요", "같이 하기"],
   catchmind: ["그림을 보고 정답을 맞혀요", "같이 하기"],

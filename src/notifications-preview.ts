@@ -9,7 +9,7 @@ function seed(viewerId: string, now: Date): AppNotification[] {
     { id: 7, actorId: viewerId, createdAt: at(1), unread: true,
       payload: { kind: 'achievement', key: 'welcome', periodKey: '' } },
     { id: 6, actorId: null, createdAt: at(3), unread: true,
-      payload: { kind: 'admin', title: '이번 주 토요일은 쉬어요', body: '기상시간 맞히기는 일요일에 다시 열려요.' } },
+      payload: { kind: 'admin', title: '이번 주 토요일은 쉬어요', body: '시간과 행운 점수 맞히기는 주말과 공휴일에 쉬어요.' } },
     { id: 5, actorId: viewerId, createdAt: at(40), unread: true,
       payload: { kind: 'rank', period: 'week', place: 2, gold: 1360 } },
     { id: 4, actorId: 'siwon', createdAt: at(90), unread: false,

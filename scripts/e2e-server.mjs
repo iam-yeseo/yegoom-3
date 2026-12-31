@@ -100,6 +100,10 @@ const salt = randomBytes(16);
 const passwordHash = `pbkdf2-sha256$100000$${salt.toString('hex')}$${pbkdf2Sync('e2e-only-password-2026', salt, 100000, 32, 'sha256').toString('hex')}`;
 const statements = ['min', 'siwon', 'yeseo', 'admin'].map(username =>
   `INSERT INTO users (id, username, display_name, password_hash, role) VALUES ('e2e-${username}', '${username}', '${username}', '${passwordHash}', '${username === 'admin' ? 'admin' : 'player'}');`);
+if (process.env.E2E_PROFILE === 'commute') {
+  statements.push(`INSERT INTO users (id, username, display_name, password_hash, role) VALUES ('e2e-soeun', 'soeun', '소은', '${passwordHash}', 'player');`);
+  statements.push('INSERT INTO commute_location (id, latitude, longitude) VALUES (1, 0, 0);');
+}
 // A six-day streak earns the seventh-day reward today. A September record
 // verifies that changing calendar months loads server history rather than the
 // current month's bootstrap days. Legacy browser attendance is never seeded.

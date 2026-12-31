@@ -7,7 +7,7 @@ import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { hashPassword } from '../worker/crypto';
 import { kstTimestamp } from '../shared/market-calendar';
-import { advanceStocks, readStockMarket, runStockCron } from '../worker/stocks';
+import { advanceStocks, commuteBaseline, readStockDetail, readStockMarket, runStockCron } from '../worker/stocks';
 import { syncAchievements } from '../worker/achievements';
 import { writeCloseNews } from '../worker/stock-ai';
 import { marketVersion, type StockRow } from '../shared/stock-market';
@@ -19,7 +19,7 @@ import { STOCK_ORDER_UNFILLED_CODES, type StockDetailView, type StockMarketView,
 const ORIGIN = 'http://localhost';
 const PASSWORD = 'test-only-password-42!';
 const SECRET = 'test-only-stock-seed-secret-2026';
-const USERS = ['min', 'siwon', 'yeseo', 'admin'] as const;
+const USERS = ['min', 'siwon', 'yeseo', 'soeun', 'admin'] as const;
 type Database = Awaited<ReturnType<Miniflare['getD1Database']>>;
 const kst = (date: string, time: string) => kstTimestamp(date, time);
 
@@ -459,7 +459,7 @@ describe('stock market API', () => {
         .bind(game, date, answer, kst(date, '19:00'), settled ? kst(date, '19:01') : null).run();
     }
     const ROUNDS_SQL = `SELECT r.game_id, r.round_date, r.answer, COALESCE(r.revealed_at, r.reveal_at) AS published_at FROM game_rounds r
-      WHERE r.answer IS NOT NULL AND (r.revealed_at IS NOT NULL OR r.reveal_at <= ?) AND r.round_date >= ?
+      WHERE r.answer IS NOT NULL AND r.leave_at IS NULL AND (r.revealed_at IS NOT NULL OR r.reveal_at <= ?) AND r.round_date >= ?
         AND NOT EXISTS (SELECT 1 FROM stock_events e WHERE e.id = 'game:' || r.game_id || ':' || r.round_date)`;
     const lookback = '2026-11-01';
     const plan = async () => (await market.db.prepare(`EXPLAIN QUERY PLAN ${ROUNDS_SQL}`).bind(now, lookback).all<{ detail: string }>()).results.map(row => row.detail).join(' | ');
@@ -531,6 +531,67 @@ describe('stock market API', () => {
     const effects = await db.prepare("SELECT SUM(effect_bp) AS bp FROM stock_news WHERE ticker = 'YEDO' AND publish_at = ?").bind(open).first<number>('bp');
     expect(await db.prepare("SELECT prev_close, day_open FROM stock_state WHERE ticker = 'YEDO'").first())
       .toEqual({ prev_close: price, day_open: applyEffect(price!, price!, effects! / 10_000) });
+  });
+
+  it('keeps SOAR private before publication, locks both sides of an author order and carries the event over to a leave day', async () => {
+    const date = '2026-11-05', next = '2026-11-06';
+    const close = kst(date, '18:00'), open = kst(next, '09:00');
+    const market = await Market.create(kst(date, '17:40'));
+    const db = market.db as unknown as D1Database;
+    const detail = async (at: number, user = 'soeun') => (await market.request<StockDetailView>(at, user, '/api/stock/SOAR')).data;
+    const events = () => db.prepare("SELECT apply_at, applied_at, effect_bp FROM stock_events WHERE ticker = 'SOAR' AND kind = 'game'").all();
+    const before = close - 60_000;
+    expect((await detail(before)).tradeBlock).not.toBeNull();
+    await db.batch([
+      db.prepare("INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at) VALUES ('fixture-soeun', 'soeun', 'gold', 5000, '테스트 골드', 'fixture:soeun', '2026-11-01T00:00:00.000Z')"),
+      db.prepare(`INSERT INTO game_rounds (game_id, round_date, answer, reveal_at, updated_at) VALUES
+        ('commute', '2026-10-26', '08:15:00', 1, 0), ('commute', '2026-10-27', '08:40:00', 1, 0),
+        ('commute', '2026-10-28', '08:55:00', 1, 0), ('commute', ?, '08:10:00', ?, 0)`).bind(date, close),
+    ]);
+    const hidden = await detail(before);
+    expect(hidden.tradeBlock).not.toBeNull();
+    expect(hidden.news.filter(item => item.kind === 'game')).toEqual([]);
+    expect((await detail(before, 'min')).tradeBlock).toBeNull();
+    for (const side of ['buy', 'sell']) {
+      const order = await market.request<{ error: { code: string } }>(before, 'soeun', '/api/stock/trade', 'POST',
+        { requestId: `author-${side}`, ticker: 'SOAR', side, quantity: 1, expectedVersion: hidden.stock.version });
+      expect(order.data.error.code).toBe('AUTHOR_LOCKED');
+    }
+    expect((await events()).results).toEqual([]);
+    await advanceStocks(db, SECRET, close);
+    expect(await commuteBaseline(db, date, close)).toBe(8 * 3600 + 40 * 60);
+    expect((await events()).results).toEqual([{ apply_at: close, applied_at: null, effect_bp: 800 }]);
+    await db.prepare("INSERT INTO game_rounds (game_id, round_date, leave_at, updated_at) VALUES ('commute', ?, ?, 0)").bind(next, open - 120_000).run();
+    expect((await detail(open - 60_000)).tradeBlock).not.toBeNull();
+    const shown = await detail(open + 1000);
+    expect(shown.tradeBlock).toBeNull();
+    expect(shown.news.find(item => item.kind === 'game')).toMatchObject({
+      ticker: 'SOAR', headline: '[속보] soeun님 08시 10분 출근, 소니항공 들썩', effectBp: 800, publishAt: new Date(open).toISOString(),
+    });
+    const buy = await market.request<StockTradeResponse>(open + 1000, 'soeun', '/api/stock/trade', 'POST',
+      { requestId: 'after-lock', ticker: 'SOAR', side: 'buy', quantity: 1, expectedVersion: shown.stock.version });
+    expect(buy.status).toBe(200);
+    expect((await events()).results).toEqual([{ apply_at: close, applied_at: open, effect_bp: 800 }]);
+    await market.expectBalanced();
+  });
+
+  it('applies an early commute reveal immediately and creates no new author lock on a holiday or weekend', async () => {
+    const date = '2026-12-24';
+    const market = await Market.create(kst(date, '10:00'));
+    const db = market.db as unknown as D1Database;
+    const detail = (at: number) => readStockDetail(db, SECRET, { id: 'soeun', role: 'player', username: 'soeun' }, 'SOAR', at);
+    const now = kst(date, '10:04');
+    const before = await detail(now);
+    expect(before.tradeBlock).not.toBeNull();
+    await db.prepare(`INSERT INTO game_rounds (game_id, round_date, answer, reveal_at, revealed_at, updated_at)
+      VALUES ('commute', ?, '09:00:00', ?, ?, ?)`).bind(date, kst(date, '18:00'), now, now).run();
+    const after = await detail(now + 1000);
+    expect(after.tradeBlock).toBeNull();
+    expect(after.stock.price).toBe(applyEffect(before.stock.price, before.stock.prevClose, -0.08));
+    expect(after.news[0]).toMatchObject({ ticker: 'SOAR', kind: 'game', effectBp: -800, publishAt: new Date(now).toISOString() });
+    for (const closed of ['2026-12-25', '2026-12-26']) {
+      expect((await detail(kst(closed, '12:00'))).tradeBlock).toBeNull();
+    }
   });
 
   it('applies results published after the close at the next open, and locks the author until then', async () => {

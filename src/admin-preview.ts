@@ -1,7 +1,7 @@
 import { ADMIN_LIMITS, type AdminBingoConfig, type AdminChange, type AdminClawConfig, type AdminState, type PredictionRules } from "../shared/admin";
 import { defaultOperations, validateOperation, type OperationUpdate } from "../shared/operation-settings";
 import { DEFAULT_BINGO_ITEM_COUNT } from "../shared/bingo-plus";
-import { BINGO_RULES } from "../shared/balance";
+import { BINGO_RULES, PREDICTION_IDS } from "../shared/balance";
 import { SWITCHES, type GameSwitches, type SwitchId } from "../shared/game-switches";
 import { defaultPredictionRules, validatePredictionRules } from "../shared/game-settings";
 import type { GameId } from "../shared/types";
@@ -17,9 +17,10 @@ export function createAdminPreview(): AdminState {
     bingo: { wordCount: BINGO_RULES.words, itemCount: DEFAULT_BINGO_ITEM_COUNT },
     operations: defaultOperations(),
     switches: Object.fromEntries(SWITCHES.map(item => [item.id, true])) as GameSwitches,
-    games: (["wake", "offwork", "luck"] as GameId[]).map(id => ({ id, rules: defaultPredictionRules(id),
-      scheduledRules: null, canApplyToday: id !== "wake",
-      activityReason: id === "wake" ? "오늘 이미 예측이 있어요. 다음 날부터 적용할 수 있어요." : null })),
+    games: PREDICTION_IDS.map(id => ({ id, rules: defaultPredictionRules(id),
+      scheduledRules: null, canApplyToday: id !== "wake" && id !== "commute",
+      activityReason: id === "commute" ? "출근 여부를 보호하기 위해 내일부터 적용해요."
+        : id === "wake" ? "오늘 이미 예측이 있어요. 다음 날부터 적용할 수 있어요." : null })),
   };
 }
 function change(state: AdminState, target: string, before: unknown, after: unknown, effectiveFrom: string): AdminChange[] {

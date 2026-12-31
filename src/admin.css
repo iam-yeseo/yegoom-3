@@ -15,6 +15,7 @@ button.admin-row-open { cursor: pointer; }
 .admin-row-side { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 6px; }
 .admin-row-side .pill { min-height: 24px; padding: 3px 9px; font-size: 11px; }
 .admin-row-error { margin: 0 14px 12px; }
+.admin-row > .setting-row { min-height: 48px; padding: 6px 16px; border-top: 1px solid #f3eee8; }
 .admin-card-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 10px 16px; border: 0; border-top: 1px solid #f3eee8; background: #fcfaf7; color: var(--muted); font: inherit; font-size: 13px; font-weight: 700; text-align: left; cursor: pointer; }
 .admin-card-toggle > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .admin-card-toggle strong { color: var(--text); }
@@ -296,3 +297,11 @@ button.admin-row-open { cursor: pointer; }
 .operation-prizes button span:last-child { color: #7352bc; font-size: 16px; }
 .operation-prizes .operation-fields { padding: 6px 12px 14px; }
 .admin-range .bingo-item-caption { color: var(--muted); font-size: 12px; font-weight: 500; line-height: 1.65; word-break: keep-all; }
+
+.commute-location .stack-card > p:not([role]) { margin: 0; color: var(--muted); font-size: var(--fs-body); line-height: 1.6; }
+.commute-location label { display: grid; gap: 8px; font-size: var(--fs-body); font-weight: 800; }
+.commute-location input { min-width: 0; width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid #ece6e0; border-radius: 14px; background: var(--cream); color: var(--text); font-size: var(--fs-input); font-variant-numeric: tabular-nums; appearance: textfield; }
+.commute-location input::-webkit-inner-spin-button, .commute-location input::-webkit-outer-spin-button { appearance: none; }
+.commute-location input[aria-invalid="true"] { border-color: var(--coral); }
+.commute-location .commute-radius { padding-top: 14px; border-top: 1px solid #f3eee8; }
+.commute-location .commute-radius strong { font-size: var(--fs-body); }

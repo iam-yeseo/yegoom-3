@@ -4,7 +4,7 @@ import { addTradingDays, holidayName, isTradingDay, kstTimeOf, kstTimestamp, mar
 import { applyEffect, clampToLimit, effectSize, stepPrice } from '../shared/stock-engine';
 import { advanceMarket, advanceStart, dayItems, initialRows, marketSteps, NEWS_SLOTS, nextTickAt, offMarket, pendingTicks, type StockRow } from '../shared/stock-market';
 import { companyPhase, featureArticle, PHASES, type Phase } from '../shared/stock-lifecycle';
-import { gameArticle, gameEffectBp, usualScore, usualTime } from '../shared/stock-games';
+import { commuteEffectBp, gameArticle, gameEffectBp, usualScore, usualTime } from '../shared/stock-games';
 import { HAPPENINGS, limitArticle, newsArticle, NEWS_TEMPLATES, rumorArticle, subjectParticle } from '../shared/stock-news-templates';
 import { validArticle } from '../worker/stock-ai';
 import { stockCronDue } from '../worker/stocks';
@@ -403,6 +403,18 @@ describe('game linkage (PR 11)', () => {
     const luck = gameArticle('luck', '85', '예서', '95', -3000);
     expect(luck.headline).toBe('[속보] 행운 점수 85점, 예도어 떡락');
     expect(luck.body).toContain('평소(95점)보다 10점 낮다.');
+  });
+  it('compares commute times to the 08:30 fallback or published median in both SOAR and the result card', () => {
+    expect(usualTime(['08:01:00', '08:15:00'], 'commute')).toBe('08:30:00');
+    expect(usualTime(['08:42:02', '08:15:01', '08:09:00', '08:25:04'], 'commute')).toBe('08:20:03');
+    for (const [answer, bp] of [['08:00:00', 800], ['08:30:00', 0], ['09:00:00', -800], ['06:00:00', 3000], ['11:00:00', -3000]] as const) {
+      expect(gameEffectBp('commute', answer, '08:30:00')).toBe(bp);
+      expect(commuteEffectBp(answer, 30600)).toBe(bp);
+    }
+    const article = gameArticle('commute', '08:00:00', '소은', '08:30:00', 800);
+    expect(article.headline).toBe('[속보] 소은님 08시 00분 출근, 소니항공 들썩');
+    expect(article.body).toContain('평소(08시 30분)보다 30분 일찍 출근했다');
+    expect(gameArticle('commute', '08:30:10', '소은', '08:30:00', -4).body).toContain('10초 늦게 출근했다');
   });
   it('moves a stock the instant an event is published in market hours, and at the next open otherwise', () => {
     const start = at('2026-11-05', '10:00');

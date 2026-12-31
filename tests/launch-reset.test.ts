@@ -31,6 +31,7 @@ const preserved = ['users', 'sessions', 'd1_migrations', 'claw_config', 'user_ph
   'notifications', 'achievements', 'achievement_scans',
   // The stock market (0015) starts after launch; a launch reset never touches it.
   'stock_state', 'stock_ticks', 'stock_daily', 'stock_events', 'stock_news', 'stock_holdings', 'stock_trades', 'market_holidays', 'ai_usage', 'ai_reservations', 'stock_settings',
+  'commute_location', // Private office configuration is independent of the launch reset.
   // Official sets (0026) and the restored shot history (0058) both survive.
   'freethrow_sets', 'freethrow_shots',
   // Ranking result snapshots (0027) sit beside their settlement markers.
@@ -115,6 +116,7 @@ describe('launch reset in an isolated local D1', () => {
       db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)').bind(await hashToken(token), 'min', now + 86400000, now - 86400000),
       db.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES ('admin-session', 'admin', ?, ?)").bind(now + 86400000, now - 86400000),
       db.prepare("UPDATE claw_config SET payout_every = 17, weak_pickup = 39, weak_carry = 21, updated_at = '2026-10-31T07:00:00Z'"),
+      db.prepare('INSERT INTO commute_location (id, latitude, longitude) VALUES (1, 0, 0)'),
       db.prepare("INSERT INTO game_settings (game_id, effective_from, settings_json, created_at, created_by) VALUES ('luck', '2026-11-03', ?, '2026-11-02T00:00:00Z', 'admin')").bind(JSON.stringify({ ...defaultPredictionRules('luck'), participationGold: 125 })),
       db.prepare("INSERT INTO admin_changes (id, admin_id, target, before_json, after_json, effective_from, created_at) VALUES ('retained-change', 'admin', 'game:luck', ?, ?, '2026-11-03', '2026-11-02T00:00:00Z')").bind(JSON.stringify(defaultPredictionRules('luck')), JSON.stringify({ ...defaultPredictionRules('luck'), participationGold: 125 })),
       db.prepare("UPDATE users SET photo_version = 7 WHERE id = 'min'"),

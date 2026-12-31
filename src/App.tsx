@@ -4,7 +4,9 @@ import { lazyScreen, ScreenLoadBoundary } from "./components/ScreenLoadBoundary"
 import type {
   BootstrapResponse,
   AttendanceState,
+  CommutePoint,
   GameId,
+  GameResponse,
   User,
   LedgerEntry,
   ShopState,
@@ -31,7 +33,7 @@ import { NotificationToast } from "./NotificationToast";
 import { unreadNoticeCount } from "./notices-unread";
 import { NOTICES_PATH } from "./screens/notices-path";
 import { previewNotificationSummary } from "./notifications-preview";
-import { FEATURES } from "../shared/balance";
+import { FEATURES, PREDICTION_IDS, PREDICTION_REWARDS } from "../shared/balance";
 import { ANSWER_LIMIT_MS, ApiFailure, GAME_PAUSED_EVENT, api, accountChanged as isAccountChanged } from "./api";
 import { applyAppUpdate, watchAppUpdate } from "./app-update";
 import { onReturn, pollEvery } from "./attention";
@@ -67,6 +69,10 @@ import { previewToiletSummary } from "./toilet-summary";
 import { ARCADE_GAMES, type ArcadeGame } from "../shared/balance";
 import {
   previewGame,
+  previewCommuteResult,
+  previewLeave,
+  previewName,
+  type CommutePreview,
   previewGold,
   previewLastWeek,
   previewLedger,
@@ -108,6 +114,7 @@ const CatchmindGallery = lazyScreen(() => import("./screens/CatchmindGallery").t
 const Achievements = lazyScreen(() => import("./screens/Achievements").then(module => ({ default: module.Achievements })));
 // The operator's tools live on the tabs they belong to; one chunk, loaded only for an operator.
 const AdminGames = lazyScreen(() => import("./screens/Admin").then(module => ({ default: module.AdminGames })));
+const CommuteLocation = lazyScreen(() => import("./screens/CommuteLocation"));
 const AdminShop = lazyScreen(() => import("./screens/Admin").then(module => ({ default: module.AdminShop })));
 const AdminNotice = lazyScreen(() => import("./screens/Admin").then(module => ({ default: module.AdminNotice })));
 const AdminPhotos = lazyScreen(() => import("./screens/Admin").then(module => ({ default: module.AdminPhotos })));
@@ -139,9 +146,11 @@ const Invited = lazyScreen(() => import("./myroom/Invited"));
 /** A doll can be brought along to be put on show: /myroom/dolls/15. The room drops that from the address again. */
 const ROOM_PATH = "/myroom", bringPath = (doll: number) => `${ROOM_PATH}/dolls/${doll}`, broughtTo = (path: string) => Number(/^\/myroom\/dolls\/(\d+)$/.exec(path)?.[1]) || undefined;
 const DOLLS_PATH = "/play/claw/dolls", REPORTED_PATH = "/admin/photos";
+const COMMUTE_LOCATION_PATH = "/admin/commute-location";
 
 /** Which file draws a screen. Home, the games tab and the predictions are part of the app itself. */
 const files: [RegExp, { fetch: () => Promise<unknown> }][] = [
+  [/^\/admin\/commute-location$/, CommuteLocation],
   [/^\/achievements$/, Achievements], [/^\/ranking$/, Ranking], [/^\/shop$/, ShopMain], [/^\/profile$/, Profile],
   [/^\/attendance$/, Attendance], [/^\/notifications/, Notifications], [/^\/chat$/, Chat], [/^\/myroom(\/dolls\/\d+)?$/, MyRoom], [/^\/myroom\/visits$/, Visits], [/^\/myroom\/visit\//, VisitRoom], [/^\/admin\/photos$/, ReportedPhotos],
   [/^\/shop\/lotto$/, Lotto], [/^\/shop\/speetto$/, Speetto], [/^\/shop\/slot$/, Slot], [/^\/shop\/tag/, NicknameTagShop],
@@ -230,7 +239,26 @@ const previewUser: User = {
   character: null,
   tag: null,
 };
-const gameIds: GameId[] = ["wake", "offwork", "luck"];
+function PreviewPrediction({ id, scene, rules, me, back, onAchievements }: {
+  id: GameId; scene?: CommutePreview; rules?: PredictionRules; me: User; back: () => void; onAchievements: () => void;
+}) {
+  const viewer = previewViewer(id, scene);
+  const [game, setGame] = useState(() => previewGame(id, rules, scene));
+  const time = id !== "commute" ? "09:12:36" : scene === "author" ? "08:30:10" : scene === "result" ? "18:00:00" : "08:23:22";
+  const [offset] = useState(() => Date.parse(`${game.roundDate}T${time}+09:00`) - Date.now());
+  const now = () => new Date(Date.now() + offset);
+  return <PredictionGame game={game} user={{ ...me, username: viewer, displayName: viewer === me.username ? me.displayName : previewName(viewer) }}
+    serverTime={now().toISOString()} demo onBack={back} onAchievements={onAchievements}
+    onSave={async () => {}} onWake={async () => {}} onCheckLocation={async () => ({ inside: true })}
+    onCommute={async ({ method }) => {
+      const answer = new Date(now().getTime() + 9 * 3_600_000).toISOString().slice(11, 19);
+      setGame({ ...game, answer, answerEntered: true, arrivalMethod: method, canEditAnswer: false, canTakeLeave: false, canReveal: true });
+    }}
+    onLeave={async () => setGame(previewLeave(game))}
+    onReveal={async () => {
+      if (id === "commute" && game.answer) setGame({ ...previewCommuteResult(game), revealedAt: now().toISOString() });
+    }} />;
+}
 const emptyCatchmind: CatchmindSummary = { roundId: null, status: "idle", drawer: null, turn: null, wrongCount: 0, winner: null, winnerScored: false, answer: null };
 function previewHome(vault = previewVaultSummary(), quiz = previewQuizSummary(), snack = previewSnackSummary()): HomeData {
   return {
@@ -244,7 +272,7 @@ function previewHome(vault = previewVaultSummary(), quiz = previewQuizSummary(),
       displayName: username,
       weeklyScore,
     })),
-    games: gameIds.map((id) => previewGame(id)),
+    games: PREDICTION_IDS.map((id) => previewGame(id)),
     kuji: null,
     snack,
     stock: null,
@@ -508,6 +536,7 @@ export default function App() {
   const [stockNoticeOpen, setStockNoticeOpen] = useState(false);
   const [previewAdmin, setPreviewAdmin] = useState(() => route.startsWith("/preview/admin"));
   const [previewAdminState, setPreviewAdminState] = useState(createAdminPreview);
+  const [previewCompany, setPreviewCompany] = useState<CommutePoint | null>(null);
   const previewAdminStateRef = useRef(previewAdminState);
   previewAdminStateRef.current = previewAdminState;
   const [adminData, setAdminData] = useState<{ owner: string; state: AdminState } | null>(null);
@@ -549,7 +578,8 @@ export default function App() {
     },
   }));
   const demo = route.startsWith("/preview");
-  const adminDemo = demo && (previewAdmin || route.startsWith("/preview/admin"));
+  const commuteScene = route.match(/^\/preview\/game\/commute\/(author|result)$/)?.[1] as CommutePreview | undefined;
+  const adminDemo = demo && !commuteScene && (previewAdmin || route.startsWith("/preview/admin"));
   const adminAllowed = adminDemo || !demo && data?.user.role === "admin";
   const adminOwner = !demo && data?.user.role === "admin" ? data.user.id : null;
   useEffect(() => {
@@ -560,6 +590,7 @@ export default function App() {
   useLayoutEffect(() => {
     if (demo) {
       setPreviewAdminState(createAdminPreview());
+      setPreviewCompany(null);
       setPreviewShop({ gold: previewGold, score: 0, ledger: [], lottoNotice: null, tag: null });
       setPreviewClaw({ summary: previewClawSummary(), gold: 0, score: 0, ledger: [], collection: { counts: {} } });
       setPreviewStock({ gold: 0, ledger: [] });
@@ -715,7 +746,7 @@ export default function App() {
   // 예굼탐정단 is closed (2026-12-25), in the preview too. Its code stays for later.
   const mysteryBlocked = !FEATURES.mystery && requestedPath === "/play/mystery";
   // The 운영 tab is gone: its tools sit on the 게임 and 상점 tabs, so an old link lands on 게임.
-  const adminMoved = /^\/admin(?:\/|$)/.test(requestedPath) && adminAllowed && (demo || requestedPath !== REPORTED_PATH);
+  const adminMoved = /^\/admin(?:\/|$)/.test(requestedPath) && adminAllowed && requestedPath !== COMMUTE_LOCATION_PATH && (demo || requestedPath !== REPORTED_PATH);
   const path = stockBlocked || adminBlocked || mysteryBlocked ? "/" : adminMoved ? "/games" : requestedPath;
   const noticeUserId = demo ? adminDemo ? "preview-admin" : previewUser.id : data?.user.id;
   const noticeDrawDate = demo ? adminDemo ? null : previewShop.lottoNotice?.drawDate : data?.lottoNotice?.drawDate;
@@ -757,8 +788,20 @@ export default function App() {
       window.location.replace(demo ? "#/preview" : "#/");
     }
   }, [stockBlocked, demo, route]);
-  const gameId = path.match(/^\/game\/(wake|offwork|luck)$/)?.[1] as
-    GameId | undefined;
+  const gameId = commuteScene ? "commute" : PREDICTION_IDS.find(id => path === `/game/${id}`);
+  // Re-read once at the public reveal time even if the regular poll is idle.
+  // This timer depends only on the public schedule, never on a private answer.
+  useEffect(() => {
+    if (demo || !data || !gameId) return;
+    const game = data.games.find(row => row.id === gameId);
+    if (!game?.rules.enabled || !game.rules.revealTime || game.dayOff || game.phase === "revealed") return;
+    const at = Date.parse(`${game.roundDate}T${game.rules.revealTime}+09:00`);
+    if (Date.parse(data.serverTime) >= at) return;
+    const timer = window.setTimeout(() => {
+      if (document.visibilityState === "visible" && navigator.onLine) void refresh(data);
+    }, Math.max(0, at - Date.now() - serverClockOffset.current) + 150);
+    return () => window.clearTimeout(timer);
+  }, [demo, data, gameId, refresh]);
   const kujiOpen = path === "/shop/kuji" || path === "/play/kuji";
   const playId = path.match(/^\/play\/([a-z-]+)$/)?.[1];
   const play = isSwitchGame(playId) ? playId : undefined;
@@ -1053,8 +1096,9 @@ export default function App() {
       ? { ...current, notifications: { ...current.notifications, unread } } : current);
   }, []);
   const previewExtras = ARCADE_GAMES.map(game => previewArcade[game]);
+  const previewCommuteGold = commuteScene === "result" ? PREDICTION_REWARDS.participationGold + PREDICTION_REWARDS.firstGold : 0;
   const previewExtraGold = previewExtras.reduce((sum, extra) => sum + extra.gold, 0) + (previewVault?.delta ?? 0) + (previewQuiz?.delta ?? 0)
-    + previewSingleLedger.reduce((sum, entry) => sum + entry.amount, 0);
+    + previewSingleLedger.reduce((sum, entry) => sum + entry.amount, 0) + previewCommuteGold;
   const previewExtraScore = previewExtras.reduce((sum, extra) => sum + extra.score, 0) + previewBingoState.score + previewYachtState.score + previewToiletState.score + (previewQuiz?.score ?? 0);
   const previewArcadeView = { curling: previewArcade.curling.summary, penalty: previewArcade.penalty.summary };
   const view = demo ? { ...previewHome(previewVault?.summary, previewQuiz?.summary, adminDemo ? undefined : previewSnack?.summary), displayName: previewProfile.displayName, gold: previewShop.gold + previewAttendance.goldBonus + previewCatchmind.gold + previewClaw.gold + previewFreeThrow.gold + previewSanta.gold + previewSubway.gold + previewExtraGold + previewStock.gold + previewAchievementGold,
@@ -1095,7 +1139,8 @@ export default function App() {
   }, [demo, ownerId, previewStockClient, accountChanged]);
   const profileDirectory = demo
     ? Object.keys(previewScores).map(username => ({ id: username === previewUser.username ? previewUser.id : username, username,
-      displayName: username === previewUser.username ? previewProfile.displayName : username,
+      displayName: gameId === "commute" && (username !== previewUser.username || previewProfile.displayName === username)
+        ? previewName(username) : username === previewUser.username ? previewProfile.displayName : username,
       photoVersion: username === previewUser.username ? previewProfile.photoVersion : null,
       photoUrl: username === previewUser.username ? previewProfile.photoUrl : null,
       tag: username === previewUser.username ? previewShop.tag : null }))
@@ -1176,6 +1221,14 @@ export default function App() {
       </>
     );
   else if (!view || !me) content = null;
+  else if (path === COMMUTE_LOCATION_PATH && adminAllowed) content = <CommuteLocation key={me.id} owner={me.id}
+    preview={adminDemo ? previewCompany : undefined} onBack={() => go("/games")} onAccountChanged={accountChanged}
+    onSave={async point => {
+      if (adminDemo) { setPreviewCompany(point); return point; }
+      let saved!: CommutePoint;
+      await mutate(() => api.saveCommuteLocation(me.id, point), result => { saved = result.location; });
+      return saved;
+    }} />;
   // A switched-off game is closed to players; the operator can still look in.
   // Keep an existing scorecard readable even while the dice are paused.
   else if (pausedGame && me.role !== "admin" && !(pausedGame === "yacht" && view.yacht.status !== "idle")) content = <GameOff title={switchGameName(pausedGame)} gold={me.gold} onBack={back} />;
@@ -1259,22 +1312,20 @@ export default function App() {
       onPreviewChange={(summary, gold, score, ledger) => setPreviewArcade(current => ({ ...current, [game]: { summary, gold, score, ledger } }))} />;
   }
   else if (gameId && demo) {
-    const viewer = previewViewer(gameId);
-    content = (
-      <PredictionGame
-        key={`demo-${gameId}`}
-        game={previewGame(gameId, adminDemo ? previewAdminState.games.find(game => game.id === gameId)!.rules : undefined)}
-        user={{ ...me, username: viewer, displayName: viewer === me.username ? me.displayName : viewer }}
-        serverTime={new Date(`${previewGame(gameId).roundDate}T09:12:36+09:00`).toISOString()}
-        demo
-        onBack={back}
-        onSave={async () => {}}
-        onReveal={async () => {}}
-        onWake={async () => {}}
-      />
-    );
+    content = <PreviewPrediction key={path} id={gameId} scene={commuteScene} me={me} back={back}
+      onAchievements={() => go(ACHIEVEMENTS_PATH)} rules={adminDemo ? previewAdminState.games.find(game => game.id === gameId)?.rules : undefined} />;
   } else if (gameId && data) {
     const game = data.games.find((g) => g.id === gameId);
+    const owner = data.user.id;
+    // Commit the receipt immediately, even if the following balance refresh is interrupted.
+    const updateRound = async (submit: () => Promise<GameResponse>) => {
+      try {
+        await mutate(submit, ({ game: next }) => setData(current => current?.user.id === owner ? { ...current,
+          games: current.games.map(row => row.id === next.id && row.roundDate === next.roundDate ? next : row) } : current));
+      } finally {
+        if (activeUserId.current === owner) void refresh();
+      }
+    };
     content = game ? (
       <PredictionGame
         key={`${data.user.id}-${gameId}-${game.roundDate}`}
@@ -1284,6 +1335,17 @@ export default function App() {
           Date.now() + serverClockOffset.current,
         ).toISOString()}
         onBack={back}
+        onAchievements={() => go(ACHIEVEMENTS_PATH)}
+        onCheckLocation={async point => {
+          if (activeUserId.current !== owner) throw new ApiFailure(409, "로그인한 계정이 바뀌었어요. 다시 열어 주세요.");
+          try { return await api.checkLocation(game.roundDate, point, owner); }
+          catch (cause) {
+            if (isAccountChanged(cause) || cause instanceof ApiFailure && cause.status === 401) accountChanged();
+            throw cause;
+          }
+        }}
+        onCommute={input => updateRound(() => api.commute(game.roundDate, input, owner))}
+        onLeave={() => updateRound(() => api.leave(gameId, game.roundDate, owner))}
         onSave={(value, hint, author) => mutate(async () => {
           await (author ? api.answer(gameId, value, hint, game.roundDate, data.user.id) : api.predict(gameId, value, game.roundDate, data.user.id));
           return api.bootstrap();
@@ -1300,10 +1362,7 @@ export default function App() {
           await refresh();
           return receipt.photo;
         }}
-        onReveal={() => mutate(async () => {
-          await api.reveal(gameId, game.roundDate, data.user.id);
-          return api.bootstrap();
-        }, applyBootstrap)}
+        onReveal={() => updateRound(() => api.reveal(gameId, game.roundDate, owner))}
         onWake={() => mutate(async () => {
           await api.wake(game.roundDate, data.user.id);
           return api.bootstrap();
@@ -1443,7 +1502,7 @@ export default function App() {
   else content = <Home data={view} go={go} unreadNotices={unreadNoticeCount(noticesRead)} mystery={FEATURES.mystery} />;
   // Sub-pages have their own back button instead of the tab bar.
   const subPage =
- !!play || kujiOpen || path.startsWith(ROOM_PATH + "/") || !!vaultReportId || quizOpen || !!gameId || !!stockId ||
+ !!play || kujiOpen || path.startsWith(ROOM_PATH + "/") || path === COMMUTE_LOCATION_PATH || !!vaultReportId || quizOpen || !!gameId || !!stockId ||
     ["/chat", ROOM_PATH, REPORTED_PATH, "/attendance", "/notifications", NOTICES_PATH, "/stock", "/stock/news", "/shop/lotto", "/shop/speetto", "/shop/slot", "/shop/tag", "/shop/tag/inventory", "/play/catchmind/gallery", DOLLS_PATH].includes(path);
   const showTabs = !!view && !!me && !subPage && !pc;
   if (pc && (path === "/notifications" || path === NOTICES_PATH)) content = (

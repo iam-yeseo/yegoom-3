@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { previewGame } from "../src/sample";
+import { previewGame, previewLeave } from "../src/sample";
+import { createAdminPreview, savePreviewGame } from "../src/admin-preview";
 import { gameIdOf, gameTodos, soloStatus, togetherStatus, waitingText } from "../src/home-status";
 import { kujiOffer, kujiStock } from "../src/kuji-offer";
 import { gameRows, snackRow } from "../src/screens/GameLists";
@@ -139,6 +140,47 @@ describe("optional Kuji draws", () => {
 
 describe("status lines", () => {
   const together = (id: string, change: Record<string, unknown> = {}) => togetherStatus(id, data(change), nameOf, { closed: false });
+  it("prompts only the commute author to check in and never advertises their private confirmation", () => {
+    const game = prediction("commute", "17:45:00", { authorUsername: "soeun", authorDisplayName: "소은", answerEntered: undefined });
+    const author = { ...game, canPredict: false, canEditAnswer: true };
+    const own = { games: [author], username: "soeun" };
+    expect(together("commute", own)).toBe("출근 확인");
+    expect(todos(own)[0]).toMatchObject({ id: "commute", action: "출근 확인" });
+    expect(todos({ ...own, games: [{ ...author, canEditAnswer: false, answerEntered: true }] })).toEqual([]);
+    for (const answerEntered of [undefined, true]) {
+      const player = { games: [{ ...game, answerEntered }] };
+      expect(together("commute", player)).toBe("예측 가능");
+      expect(gameRows(data(player))[0]).toMatchObject({ path: "/game/commute", sub: "소은님은 몇 시에 출근할까?", right: "17시 45분" });
+      expect(todos(player)[0]).toMatchObject({ action: "예측하기" });
+      expect(todos(player, Date.parse("2026-12-24T17:45:00+09:00"))).toEqual([]);
+    }
+  });
+
+  it("shows a pending result instead of a past publication time when nobody confirmed", () => {
+    const games = [prediction("commute", "17:45:00", { phase: "closed", canPredict: false, answerEntered: undefined })];
+    expect(together("commute", { games, serverTime: "2026-12-24T17:59:59+09:00" })).toBe("18시 공개");
+    expect(together("commute", { games, serverTime: "2026-12-24T18:00:00+09:00" })).toBe("결과 대기");
+  });
+
+  it("uses the next open date even when a holiday and weekend follow leave", () => {
+    const leave = previewLeave(prediction("commute", "17:45:00"));
+    const change = { games: [leave] };
+    expect(together("commute", change)).toBe("휴무");
+    expect(todos(change)).toEqual([]);
+    expect(gameRows(data(change))[0]).toMatchObject({ chip: "rest", sub: "12월 28일에 다시 열려요" });
+  });
+
+  it("keeps preview answers private until reveal and applies admin rule changes only tomorrow", () => {
+    expect(previewGame("commute")).not.toHaveProperty("answerEntered");
+    expect(previewGame("commute")).not.toHaveProperty("arrivalMethod");
+    const result = previewGame("commute", undefined, "result");
+    expect(result).toMatchObject({ phase: "revealed", arrivalMethod: "gps", prediction: "08:30:00", answer: "08:30:12" });
+    expect(result.results[0]).toMatchObject({ score: 25, gold: 200, username: "yeseo" });
+    const admin = createAdminPreview();
+    expect(() => savePreviewGame(admin, "commute", result.rules, admin.today)).toThrow(/내일/);
+    expect(savePreviewGame(admin, "commute", result.rules, admin.tomorrow).games.find(game => game.id === "commute")?.scheduledRules).toEqual(result.rules);
+  });
+
   it("says whose turn it is and whether the player is done", () => {
     expect(together("wake", { games: [prediction("wake", "10:30")] })).toBe("예측 가능");
     expect(together("wake", { games: [prediction("wake", "10:30", { prediction: "08:30:00" })] })).toBe("예측 완료");

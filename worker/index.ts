@@ -54,14 +54,16 @@ import { isNoticeId, parseNoticesRead } from '../shared/notices';
 import { expiredLoginAttempts, maintainDatabase } from './maintenance';
 import { AchievementError, achievementScopesFor, claimAchievement, readAchievements, recordAchievementEvent, syncAchievements, syncAchievementsFor } from './achievements';
 import { RankResultError, markRankResultsSeen, readRankResults, settleDueRankingRewards } from './ranking-rewards';
-import { StockError, addMarketHoliday, advanceStocks, readAdminStockNews, readMarketHolidays, readStockDetail, readStockHome, readStockMarket, readStockNews, removeMarketHoliday, runStockCron, setStockNewsHidden, stockCronDue, stockPricesMoved, stockSecret, tradeStock } from './stocks';
+import { scoreGameDate } from '../shared/ranking-periods';
+import { CommuteError, adminCommuteLocation, checkArrival, confirmArrival } from './commute';
+import { StockError, commuteBaseline, addMarketHoliday, advanceStocks, readAdminStockNews, readMarketHolidays, readStockDetail, readStockHome, readStockMarket, readStockNews, removeMarketHoliday, runStockCron, setStockNewsHidden, stockCronDue, stockPricesMoved, stockSecret, tradeStock } from './stocks';
 import { aiWriters, isAiProvider, openaiWriter, readAiStatus, saveAiSettings } from './stock-ai';
-import { BINGO_RULES, FEATURES, PLAY_RULES, isArcadeGame, nextPredictionOpenAt, playClosed, predictionDayOff, scoreCounts } from '../shared/balance';
+import { BINGO_RULES, FEATURES, PLAY_RULES, isArcadeGame, nextPredictionOpenAt, playClosed, predictionDayOff, predictionDayOffReason, scoreCounts } from '../shared/balance';
 import { weeklyScores } from './weekly-scores';
 
 export interface Env extends PushEnv { DB: D1Database; ASSETS: Fetcher; STOCK_SEED_SECRET?: string; ANTHROPIC_API_KEY?: string; OPENAI_API_KEY?: string }
 interface UserRow { id: string; username: string; display_name: string; password_hash: string; role: 'player' | 'admin'; active: number; character: ArtKey | null; photo_version: number | null; notices_read_json?: string | null }
-interface RoundRow { answer: string | null; hint: string; reveal_at: number | null; revealed_at: number | null; settings_json: string | null }
+interface RoundRow { leave_at: number | null; arrival_method: 'gps' | 'manual' | null; answer: string | null; hint: string; reveal_at: number | null; revealed_at: number | null; settings_json: string | null }
 interface PredictionRow { player_id: string; username: string; display_name: string; value: string; character: ArtKey | null; photo_version: number | null }
 interface ProfileRow { id: string; username: string; display_name: string; role: 'player' | 'admin'; active: number; character: ArtKey | null; photo_version: number | null }
 interface BootstrapProfile extends ProfileRow { gold: number; weeklyScore: number; lottoTickets: number; speettoTickets: number; tagTickets: number; tag_grade: NicknameTagGrade | null; tag_text: string | null }
@@ -276,10 +278,10 @@ async function settlePublishedRounds(db: D1Database, now: Date): Promise<void> {
   const rounds = (await db.prepare(`SELECT r.game_id, r.round_date, r.answer, r.hint, r.reveal_at, r.revealed_at,
       COALESCE(r.settings_json, (SELECT settings_json FROM game_settings
         WHERE game_id = r.game_id AND effective_from <= r.round_date ORDER BY effective_from DESC LIMIT 1),
-        CASE r.game_id WHEN 'wake' THEN ? WHEN 'offwork' THEN ? ELSE ? END) AS settings_json
-    FROM game_rounds r WHERE r.settled_at IS NULL AND r.answer IS NOT NULL
+        CASE r.game_id ${GAME_IDS.map(id => `WHEN '${id}' THEN ?`).join(' ')} END) AS settings_json
+    FROM game_rounds r WHERE r.settled_at IS NULL AND r.leave_at IS NULL AND r.answer IS NOT NULL
     AND (r.revealed_at IS NOT NULL OR r.reveal_at <= ?) ORDER BY r.round_date, r.game_id`)
-    .bind(...(['wake', 'offwork', 'luck'] as const).map(id => JSON.stringify(defaultPredictionRules(id))), now.getTime()).all<UnsettledRound>()).results;
+    .bind(...GAME_IDS.map(id => JSON.stringify(defaultPredictionRules(id))), now.getTime()).all<UnsettledRound>()).results;
   if (!rounds.length) return;
   // JSON keys keep the captured round set stable without exceeding D1's bound
   // parameter limit after a long absence. No per-round database calls are needed.
@@ -333,15 +335,16 @@ async function settlePublishedRounds(db: D1Database, now: Date): Promise<void> {
 }
 
 async function readHistory(db: D1Database, user: UserRow, id: GameId, now: Date): Promise<GameHistoryRound[]> {
-  const rounds = (await db.prepare(`SELECT round_date, answer, settings_json, reveal_at, revealed_at FROM game_rounds
+  const rounds = (await db.prepare(`SELECT round_date, answer, settings_json, reveal_at, revealed_at, arrival_method FROM game_rounds
     WHERE game_id = ? AND round_date < ? AND answer IS NOT NULL
     AND (revealed_at IS NOT NULL OR reveal_at <= ?) ORDER BY round_date DESC LIMIT 3`)
-    .bind(id, kstDate(now), now.getTime()).all<{ round_date: string; answer: string; settings_json: string | null; reveal_at: number | null; revealed_at: number | null }>()).results;
+    .bind(id, kstDate(now), now.getTime()).all<Pick<RoundRow, 'arrival_method' | 'settings_json' | 'reveal_at' | 'revealed_at'> & { round_date: string; answer: string }>()).results;
   // Evidence photos are kept for the day only (nightly housekeeping deletes
   // older ones), so history carries no photo.
   return Promise.all(rounds.map(async round => {
     const rules = await readGameRules(db, id, round.round_date, round.settings_json);
     return { roundDate: round.round_date, answer: round.answer,
+      ...(id === 'commute' && { arrivalMethod: round.arrival_method }),
       results: await roundResults(db, id, round.round_date, round.answer, rules, answerCounts(round)) };
   }));
 }
@@ -353,7 +356,7 @@ async function readGames(db: D1Database, user: UserRow, ids: readonly GameId[], 
   const date = kstDate(now);
   const [rounds, predictions, profiles] = await Promise.all([
     db.prepare(`WITH selected(game_id, defaults) AS (VALUES ${ids.map(() => '(?, ?)').join(', ')})
-      SELECT s.game_id, r.answer, r.hint, r.reveal_at, r.revealed_at,
+      SELECT s.game_id, r.answer, r.hint, r.reveal_at, r.revealed_at, r.leave_at, r.arrival_method,
         COALESCE(r.settings_json, (SELECT settings_json FROM game_settings
           WHERE game_id = s.game_id AND effective_from <= ? ORDER BY effective_from DESC LIMIT 1), s.defaults) AS settings_json,
         CASE WHEN s.game_id = 'luck' THEN (SELECT version FROM luck_photos WHERE round_date = ?) END AS luck_photo_version
@@ -371,15 +374,16 @@ async function readGames(db: D1Database, user: UserRow, ids: readonly GameId[], 
       WHERE (u.active = 1 AND u.role = 'player') OR u.username IN (${ids.map(() => '?').join(', ')})
       ORDER BY u.username`).bind(...ids.map(id => GAME_RULES[id].author)).all<ProfileRow>().then(result => result.results),
   ]);
-  return ids.map(id => {
+  return Promise.all(ids.map(async (id): Promise<GameState> => {
     const identity = GAME_RULES[id];
     const round = rounds.results.find(row => row.game_id === id)!;
     const rules = JSON.parse(round.settings_json!) as PredictionRules;
     const revealed = round.answer != null && (round.revealed_at != null || (round.reveal_at != null && round.reveal_at <= now.getTime()));
-    // Weekends are rest days: nothing can be predicted, entered or revealed.
-    const dayOff = predictionDayOff(date);
-    const closed = dayOff || !rules.enabled || revealed || now.getTime() >= kstTimestamp(date, rules.deadline);
+    const dayOff = round.leave_at != null ? 'leave' : predictionDayOffReason(date);
     const author = user.role === 'player' && user.username === identity.author;
+    const canSetAnswer = !dayOff && rules.enabled && author && !revealed
+      && (id !== 'commute' || round.answer == null);
+    const closed = dayOff || !rules.enabled || revealed || now.getTime() >= kstTimestamp(date, rules.deadline);
     const gamePredictions = predictions.results.filter(row => row.game_id === id);
     const submitted = new Set(gamePredictions.map(row => row.player_id));
     return {
@@ -388,20 +392,26 @@ async function readGames(db: D1Database, user: UserRow, ids: readonly GameId[], 
           photoVersion: player.photo_version, submitted: submitted.has(player.id) })),
       id, title: identity.title, authorUsername: identity.author,
       authorDisplayName: profiles.find(player => player.username.toLowerCase() === identity.author)?.display_name ?? identity.author,
-      rules, photo: id === 'luck' && (revealed || author) && round.luck_photo_version != null
+      rules, photo: !dayOff && id === 'luck' && (revealed || author) && round.luck_photo_version != null
         ? { url: luckPhotoUrl(date, round.luck_photo_version), version: round.luck_photo_version } : null,
       deadline: rules.deadline, roundDate: date,
       phase: revealed ? 'revealed' : closed ? 'closed' : 'open', hint: round.hint ?? '',
       prediction: gamePredictions.find(row => row.player_id === user.id)?.value ?? null,
       answer: revealed || author ? round.answer ?? null : null,
-      answerEntered: round.answer != null,
+      ...(id !== 'commute' || author || revealed ? { answerEntered: round.answer != null } : {}),
+      ...(id === 'commute' && (author || revealed) && { arrivalMethod: round.arrival_method }),
+      ...(id === 'commute' && revealed && {
+        revealedAt: new Date((round.revealed_at ?? round.reveal_at)!).toISOString(),
+        commuteBaseline: await commuteBaseline(db, date, now.getTime()),
+      }),
       results: revealed ? calculateResults(gamePredictions.filter(row => row.role === 'player' && row.username.toLowerCase() !== identity.author), id, round.answer!, rules, answerCounts({ round_date: date, revealed_at: round.revealed_at, reveal_at: round.reveal_at })) : [],
       canPredict: !closed && !author && user.role === 'player',
-      canEditAnswer: !dayOff && rules.enabled && author && !revealed,
+      canEditAnswer: canSetAnswer,
+      canTakeLeave: id !== 'wake' && canSetAnswer,
       canReveal: !dayOff && rules.enabled && id !== 'wake' && author && !revealed && round.answer != null,
-      dayOff: dayOff ? { reason: 'weekend' as const, nextOpenAt: new Date(nextPredictionOpenAt(date)).toISOString() } : null,
+      dayOff: dayOff ? { reason: dayOff, nextOpenAt: new Date(nextPredictionOpenAt(date)).toISOString() } : null,
     };
-  });
+  }));
 }
 async function readGame(db: D1Database, user: UserRow, id: GameId, now: Date): Promise<GameState> {
   return (await readGames(db, user, [id], now))[0]!;
@@ -415,8 +425,7 @@ async function weeklyDailyScores(db: D1Database, userId: string, now: Date): Pro
     .bind(userId, monday).all<{ amount: number; reference: string; created_at: string; game_date: string | null }>()).results;
   const daily = [0, 0, 0, 0, 0, 0, 0];
   for (const row of rows) {
-    const roundDate = /^score:(?:wake|offwork|luck):(\d{4}-\d{2}-\d{2}):.+$/.exec(row.reference)?.[1];
-    const date = row.game_date ?? roundDate ?? kstDate(new Date(row.created_at));
+    const date = scoreGameDate(row.reference, row.created_at, row.game_date);
     const day = (Date.parse(`${date}T00:00:00Z`) - Date.parse(`${monday}T00:00:00Z`)) / 86_400_000;
     if (Number.isInteger(day) && day >= 0 && day < daily.length) daily[day]! += row.amount;
   }
@@ -520,7 +529,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
       COALESCE(b.tag_tickets, 0) AS tagTickets,
       t.grade AS tag_grade, t.text AS tag_text, (SELECT COALESCE(MAX(version), 0) FROM chat_messages) AS chatVersion
     FROM users u LEFT JOIN user_photos p ON p.user_id = u.id LEFT JOIN user_balances b ON b.user_id = u.id ${EQUIPPED_TAG_JOIN}
-    WHERE (u.role = 'player' AND u.active = 1) OR u.id = ? OR u.username IN (?, ?, ?) ORDER BY u.username`)
+    WHERE (u.role = 'player' AND u.active = 1) OR u.id = ? OR u.username IN (${GAME_IDS.map(() => '?').join(', ')}) ORDER BY u.username`)
     .bind(user.id, ...GAME_IDS.map(id => GAME_RULES[id].author)).all<Omit<BootstrapProfile, 'weeklyScore'> & { chatVersion: number }>();
   const profiles = Promise.all([profileRows, weeklyScores(env.DB, weekStart(now), now.getTime())])
     .then(([result, scores]): BootstrapProfile[] => result.results.map(({ chatVersion: _chatVersion, ...row }) => ({ ...row, weeklyScore: scores.get(row.id) ?? 0 })));
@@ -573,10 +582,32 @@ async function mutateGame(request: Request, env: Env, user: UserRow, id: GameId,
   const identity = GAME_RULES[id];
   const author = user.role === 'player' && user.username === identity.author;
   const rules = await rulesForRound(env.DB, id, date);
-  if (predictionDayOff(date)) throw new HttpError(409, 'GAME_OFF', '주말에는 이 게임을 쉬어요. 월요일에 다시 만나요.');
+  if (predictionDayOff(date)) throw new HttpError(409, 'GAME_OFF', '주말과 공휴일에는 예측 게임을 쉬어요.');
   if (!rules.enabled) throw new HttpError(409, 'GAME_OFF', '오늘은 이 게임을 쉬어요.');
   const start = kstTimestamp(date, '00:00:00');
-  if (action === 'prediction') {
+  if (id === 'commute' && (action === 'location' || action === 'arrive')) {
+    if (request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+    if (!author) throw new HttpError(403, 'NOT_AUTHOR', '출제자만 출근을 확인할 수 있어요.');
+    if (action === 'location') return json(await checkArrival(env.DB, date, input));
+    await confirmArrival(env.DB, date, input, now);
+  } else if (action === 'leave') {
+    if (request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+    if (!author || id === 'wake') throw new HttpError(403, 'CANNOT_LEAVE', '오늘의 휴무를 설정할 수 없어요.');
+    // Do not undo participation. Clearing a pending answer in this same write
+    // also takes it out of settlement, stock and achievement queries.
+    const writes = await env.DB.batch([
+      ...roundSnapshotWrites(env.DB, id, date, now),
+      env.DB.prepare(`UPDATE game_rounds SET leave_at = ?, updated_at = ?, answer = NULL, hint = '', reveal_at = NULL
+        WHERE game_id = ? AND round_date = ? AND leave_at IS NULL AND revealed_at IS NULL
+          AND (game_id <> 'commute' OR answer IS NULL)
+          AND (reveal_at IS NULL OR reveal_at > unixepoch('now') * 1000)
+          AND json_extract(settings_json, '$.enabled') = 1
+          AND unixepoch('now') * 1000 >= ? AND unixepoch('now') * 1000 < ?`)
+        .bind(now.getTime(), now.getTime(), id, date, start, start + 86_400_000),
+      ...(id === 'luck' ? [env.DB.prepare('DELETE FROM luck_photos WHERE round_date = ? AND changes() = 1').bind(date)] : []),
+    ]);
+    if (!writes[2]!.meta.changes) await rejectGameWrite(env.DB, id, date, 'CANNOT_LEAVE', '이미 마친 게임은 휴무로 바꿀 수 없어요.');
+  } else if (action === 'prediction') {
     if (request.method !== 'PUT') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
     if (user.role !== 'player' || author) throw new HttpError(403, 'CANNOT_PREDICT', '이 게임의 예측에 참여할 수 없어요.');
     if (!validValue(id, input.value)) throw new HttpError(400, 'INVALID_VALUE', id === 'luck' ? '0부터 100 사이의 정수를 입력해 주세요.' : '시간을 00:00:00부터 23:59:59 사이로 입력해 주세요.');
@@ -586,7 +617,7 @@ async function mutateGame(request: Request, env: Env, user: UserRow, id: GameId,
       ...roundSnapshotWrites(env.DB, id, date, now, true),
       env.DB.prepare(`INSERT INTO predictions (game_id, round_date, player_id, value, updated_at)
         SELECT ?, ?, ?, ?, ? FROM game_rounds WHERE game_id = ? AND round_date = ?
-          AND json_extract(settings_json, '$.enabled') = 1 AND revealed_at IS NULL
+          AND json_extract(settings_json, '$.enabled') = 1 AND leave_at IS NULL AND revealed_at IS NULL
           AND (reveal_at IS NULL OR reveal_at > unixepoch('now') * 1000)
           AND unixepoch('now') * 1000 >= ? AND unixepoch('now') * 1000 < ?
           AND unixepoch('now') * 1000 < unixepoch(? || 'T' || json_extract(settings_json, '$.deadline') || '+09:00') * 1000
@@ -605,6 +636,7 @@ async function mutateGame(request: Request, env: Env, user: UserRow, id: GameId,
     if (request.method !== 'PUT') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
     if (!author) throw new HttpError(403, 'NOT_AUTHOR', '출제자만 정답을 입력할 수 있어요.');
     if (id === 'wake') throw new HttpError(400, 'WAKE_ACTION_REQUIRED', '기상했어요 버튼으로 정답을 공개해 주세요.');
+    if (id === 'commute') throw new HttpError(400, 'ARRIVAL_REQUIRED', '출근 확정 버튼을 눌러 주세요.');
     if (!validValue(id, input.value)) throw new HttpError(400, 'INVALID_VALUE', '정답 값을 확인해 주세요.');
     if (input.hint !== undefined && (typeof input.hint !== 'string' || input.hint.length > 200)) throw new HttpError(400, 'INVALID_HINT', '힌트는 200자 이내로 입력해 주세요.');
     if (id === 'luck' && !await env.DB.prepare('SELECT 1 FROM luck_photos WHERE round_date = ?').bind(date).first()) {
@@ -621,7 +653,7 @@ async function mutateGame(request: Request, env: Env, user: UserRow, id: GameId,
           revealed_at = CASE WHEN unixepoch(? || 'T' || CASE WHEN game_id = 'luck' THEN json_extract(settings_json, '$.revealTime') ELSE ? END || '+09:00') * 1000 <= unixepoch('now') * 1000 THEN ? END,
           updated_at = ?
         WHERE game_id = ? AND round_date = ? AND json_extract(settings_json, '$.enabled') = 1
-          AND (? != 'luck' OR EXISTS (SELECT 1 FROM luck_photos WHERE round_date = ?))
+          AND leave_at IS NULL AND (? != 'luck' OR EXISTS (SELECT 1 FROM luck_photos WHERE round_date = ?))
           AND unixepoch('now') * 1000 >= ? AND unixepoch('now') * 1000 < ?
           AND revealed_at IS NULL AND (reveal_at IS NULL OR reveal_at > unixepoch('now') * 1000)`)
         .bind(input.value, id === 'luck' ? (input.hint ?? '') : '', date, input.value, date, input.value, now.getTime(), now.getTime(), id, date, id, date, start, start + 86_400_000),
@@ -635,7 +667,7 @@ async function mutateGame(request: Request, env: Env, user: UserRow, id: GameId,
     const writes = await env.DB.batch([
       roundSnapshotWrites(env.DB, id, date, now)[1]!,
       env.DB.prepare(`UPDATE game_rounds SET revealed_at = ?, updated_at = ?
-        WHERE game_id = ? AND round_date = ? AND answer IS NOT NULL AND revealed_at IS NULL
+        WHERE game_id = ? AND round_date = ? AND answer IS NOT NULL AND leave_at IS NULL AND revealed_at IS NULL
           AND json_extract(settings_json, '$.enabled') = 1
           AND (reveal_at IS NULL OR reveal_at > unixepoch('now') * 1000)
           AND unixepoch('now') * 1000 >= ? AND unixepoch('now') * 1000 < ?`)
@@ -726,6 +758,8 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
       action, action === 'read' ? {} : await body(request, 6144), now));
   }
   const response = await authenticatedApi(request, env, url, user, now);
+  // Location checks never represent participation or trigger reward scans.
+  if (url.pathname === '/api/games/commute/location') return response;
   // Experimental shop activity cannot unlock achievements or trigger scans.
   if (url.pathname === '/api/bungeo') return response;
   // Neither can talking, and a message sends no notification.
@@ -757,6 +791,12 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     if (user.role !== 'admin') throw new HttpError(403, 'ADMIN_ONLY', '운영자만 사용할 수 있어요.');
     if (url.pathname === '/api/admin' && request.method === 'GET') return json(await adminState(env, now));
     const admin = { id: user.id, role: user.role, sessionHash: await hashToken(sessionToken(request)!) };
+    if (url.pathname === '/api/admin/commute-location') {
+      if (!['GET', 'PUT'].includes(request.method)) throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+      const input = request.method === 'PUT' ? await body(request) : undefined;
+      if (input?.expectedUserId !== undefined && input.expectedUserId !== user.id) throw new HttpError(409, 'ACCOUNT_CHANGED', '로그인한 계정이 바뀌었어요.');
+      return json({ location: await adminCommuteLocation(env.DB, admin, input) });
+    }
     const gameSettings = /^\/api\/admin\/games\/([^/]+)$/.exec(url.pathname);
     if (gameSettings && isGameId(gameSettings[1]!)) {
       if (request.method !== 'PUT') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
@@ -1294,7 +1334,7 @@ export default {
     }
     try { return await api(request, env, context); }
     catch (error) {
-      if (error instanceof HttpError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof GameSwitchError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof EscapeError || error instanceof ArcadeError || error instanceof BingoError || error instanceof BungeoError || error instanceof ChatError || error instanceof YachtError || error instanceof VaultError || error instanceof QuizError || error instanceof SnackError || error instanceof RoomError || error instanceof ToiletError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': error.code === 'GUESTBOOK_BUSY' ? '60' : '900' } : undefined);
+      if (error instanceof HttpError || error instanceof CommuteError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof AdminSettingsError || error instanceof AdminAccessError || error instanceof GameSwitchError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof EscapeError || error instanceof ArcadeError || error instanceof BingoError || error instanceof BungeoError || error instanceof ChatError || error instanceof YachtError || error instanceof VaultError || error instanceof QuizError || error instanceof SnackError || error instanceof RoomError || error instanceof ToiletError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': error.code === 'GUESTBOOK_BUSY' ? '60' : '900' } : undefined);
       console.error('API request failed', error instanceof Error ? error.name : 'UnknownError');
       return json({ error: { code: 'INTERNAL_ERROR', message: '잠시 문제가 생겼어요. 다시 시도해 주세요.' } }, 500);
     }

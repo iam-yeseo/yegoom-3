@@ -1,4 +1,5 @@
 import { previewScores } from "./sample";
+import { GAME_RULES, SCORE_TABLES, predictionDayOff } from "../shared/balance";
 import { addDays, kstDateOf, mondayOf, rankingRange, type RankingPeriod } from "../shared/ranking-periods";
 import { summarizeRanking, type RankingCursor, type RankingPlayerRow, type RankingScoreRow } from "../shared/ranking-summary";
 import type { RankingResponse } from "../shared/types";
@@ -22,9 +23,16 @@ function dayRows(username: string, userId: string, date: string, total: number, 
     rows.push({ id: `preview-${reference}`, userId, amount, reason, reference, createdAt: at(date, time, now), catchmindRoundDate: null });
     left -= amount;
   };
-  if (username !== "min") add(Math.min(left, 5 + random(26)), `score:wake:${date}:${userId}`, "기상시간 맞히기 예측 점수", "10:31:00");
-  if (username !== "siwon") add(Math.min(left, 3 + random(26)), `score:offwork:${date}:${userId}`, "퇴근시간 맞히기 예측 점수", "18:21:00");
-  if (username !== "yeseo") add(Math.min(left, 3 + random(26)), `score:luck:${date}:${userId}`, "행운 점수 맞히기 예측 점수", "18:00:30");
+  if (!predictionDayOff(date)) {
+    if (username !== GAME_RULES.wake.author) add(Math.min(left, 5 + random(26)), `score:wake:${date}:${userId}`, "기상시간 맞히기 예측 점수", "10:31:00");
+    const commute = GAME_RULES.commute;
+    if (username !== commute.author && Date.parse(`${date}T${commute.revealTime}+09:00`) <= now.getTime()) {
+      const available = SCORE_TABLES.commute.filter(row => row.points <= left);
+      if (available.length) add(available[random(available.length)]!.points, `score:commute:${date}:${userId}`, `${commute.title} 예측 점수`, commute.revealTime);
+    }
+    if (username !== GAME_RULES.offwork.author) add(Math.min(left, 3 + random(26)), `score:offwork:${date}:${userId}`, "퇴근시간 맞히기 예측 점수", "18:21:00");
+    if (username !== GAME_RULES.luck.author) add(Math.min(left, 3 + random(26)), `score:luck:${date}:${userId}`, "행운 점수 맞히기 예측 점수", "18:00:30");
+  }
   if (left >= 3 && random(2)) add(3, `catchmind:score:preview-${date}-${userId}`, "캐치마인드 정답", "14:12:00");
   if (left > 0) add(left, `claw:doll:preview-${date}-${userId}:score`, "캐릭터 뽑기", "21:04:00");
   return rows;

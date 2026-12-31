@@ -18,7 +18,7 @@ type Person = { username: string; displayName: string } | null;
 
 /** Names that fit under a 60px icon. The full names stay on the game screens. */
 export const SHORT_NAMES: Record<string, string> = {
-  wake: "기상시간", offwork: "퇴근시간", luck: "행운 점수", catchmind: "캐치마인드", vault: "금고 털기", quiz: "벼락퀴즈", snack: "예기요", bingo: "빙고",
+  wake: "기상시간", commute: "출근시간", offwork: "퇴근시간", luck: "행운 점수", catchmind: "캐치마인드", vault: "금고 털기", quiz: "벼락퀴즈", snack: "예기요", bingo: "빙고",
   yacht: "야추다이스", toilet: "변기 폭파",
   bungeo: "붕어빵", santa: "산타 배달", subway: "초속 0cm", escape: "방탈출", mystery: "탐정단", claw: "캐릭터 뽑기",
   freethrow: "자유투", curling: "컬링", penalty: "승부차기", "yacht-single": "야추 싱글", stock: "주식 시장",
@@ -35,15 +35,24 @@ const clock = (time: string) => formatTime(time).replace(/^0/, "").replace(" 00�
 const turnOf = (person: Person, me: string, nameOf: NameOf) =>
   !person ? "진행 중" : person.username === me ? "내 차례" : `${honorific(nameOf(person.username, person.displayName))} 차례`;
 
-function predictionStatus(game: GameState, me: string): string {
+function scheduledReveal(game: GameState, serverTime: string): string {
+  const time = game.rules.revealTime;
+  if (!time || Date.parse(serverTime) >= Date.parse(`${game.roundDate}T${time}+09:00`)) return "";
+  return `${Number(time.slice(0, 2))}시 공개`;
+}
+
+function predictionStatus(game: GameState, me: string, serverTime: string): string {
   if (game.dayOff) return "휴무";
   if (!game.rules.enabled) return PAUSED;
   if (game.phase === "revealed") {
     const mine = game.results.find(result => result.username === me);
     return mine ? `+${mine.score}점` : "결과 공개";
   }
-  if (game.authorUsername === me) return game.answerEntered ? "출제 완료" : "내가 출제";
-  if (game.phase === "closed") return game.rules.revealTime ? `${Number(game.rules.revealTime.slice(0, 2))}시 공개` : "결과 대기";
+  if (game.authorUsername === me) {
+    if (game.id === "commute") return game.answerEntered ? "출근 확정" : "출근 확인";
+    return game.answerEntered ? "출제 완료" : "내가 출제";
+  }
+  if (game.phase === "closed") return scheduledReveal(game, serverTime) || "결과 대기";
   return game.prediction === null ? "예측 가능" : "예측 완료";
 }
 
@@ -56,7 +65,7 @@ function openStatus(id: string, data: HomeData, nameOf: NameOf): string {
   if (data.gamesOff.includes(id)) return PAUSED;
   const me = data.username;
   const prediction = data.games.find(game => game.id === id);
-  if (prediction) return predictionStatus(prediction, me);
+  if (prediction) return predictionStatus(prediction, me, data.serverTime);
   switch (id) {
     case "catchmind": {
       const { status, drawer, turn } = data.catchmind;
@@ -112,9 +121,12 @@ export const canStart = (status: string) => FREE.includes(status);
 export function waitingText(id: string, status: string, data: HomeData): string {
   const game = data.games.find(entry => entry.id === id);
   if (game && !game.dayOff && status !== PAUSED) {
-    const opens = game.rules.revealTime ? `${Number(game.rules.revealTime.slice(0, 2))}시 공개` : "";
+    const opens = scheduledReveal(game, data.serverTime);
     if (game.phase === "revealed") return status.startsWith("+") ? `결과 공개 · ${status}` : status;
-    if (game.authorUsername === data.username) return opens ? `내가 출제 · ${opens}` : "내가 출제";
+    if (game.authorUsername === data.username) {
+      const label = id === "commute" ? status : "내가 출제";
+      return opens ? `${label} · ${opens}` : label;
+    }
     if (game.phase === "open" && game.prediction !== null)
       return `내 예측 ${id === "luck" ? `${game.prediction}점` : formatTime(game.prediction)}`;
   }
@@ -176,10 +188,13 @@ export function gameTodos(data: HomeData, nameOf: NameOf, now: number): Todo[] {
   const waiting = now + HOUR, someday = Infinity;
 
   for (const game of data.games) {
+    if (game.dayOff || !game.rules.enabled || game.phase === "revealed") continue;
     const at = Date.parse(`${game.roundDate}T${game.rules.deadline}+09:00`);
     const minutes = Math.ceil((at - now) / 60_000);
     const closing = minutes > 60 ? `${clock(game.rules.deadline)} 마감` : `${minutes}분 뒤 마감`;
-    if (game.canEditAnswer && !game.answerEntered)
+    if (game.id === "commute" && game.authorUsername === me && game.canEditAnswer && !game.answerEntered)
+      add(game.id, "회사에 도착하면 알려 주세요", "출근 확인", now, true);
+    else if (game.canEditAnswer && !game.answerEntered)
       add(game.id, minutes > 0 ? `내가 출제 · ${closing}` : "정답을 기다리고 있어요", game.id === "wake" ? "알리기" : "출제하기", at, minutes <= 60);
     else if (game.canPredict && game.prediction === null && minutes > 0)
       add(game.id, closing, "예측하기", at, minutes <= 60);

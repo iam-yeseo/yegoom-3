@@ -1,4 +1,4 @@
-import { ATTENDANCE_RULES, CATCHMIND_RULES, GAME_RULES, PREDICTION_REWARDS, KUJI_RULES, LOTTO_RULES, SPEETTO_RULES, kujiCost, lottoPrize, lottoRank, nextPredictionOpenAt, predictionDayOff, predictionPoints } from "../shared/balance";
+import { ATTENDANCE_RULES, CATCHMIND_RULES, GAME_RULES, PREDICTION_REWARDS, KUJI_RULES, LOTTO_RULES, SPEETTO_RULES, kujiCost, lottoPrize, lottoRank, nextPredictionOpenAt, predictionDayOff, predictionDayOffReason, predictionPoints } from "../shared/balance";
 import { defaultPredictionRules, predictionPointsForRules } from "../shared/game-settings";
 import type { PredictionRules } from "../shared/admin";
 import { defaultCharacter } from "../shared/characters";
@@ -89,85 +89,107 @@ export const previewLastWeek = [
 ];
 export const previewGold = 12480;
 
-/** The preview's player also demonstrates the luck author's photo upload. */
-export const previewViewer = (_id: GameId) => "yeseo";
+export type CommutePreview = "author" | "result";
+export const previewViewer = (id: GameId, scene?: CommutePreview) => id === "commute" && scene === "author" ? GAME_RULES.commute.author : "yeseo";
+const commuteNames: Record<string, string> = { soeun: "소은", siwon: "시원", yeseo: "예서" };
+export const previewName = (username: string) => commuteNames[username] ?? username;
+const previewPlayers = (id: GameId) => id === "commute" ? ["yeseo", "siwon"] : ["yeseo", "min", "siwon"].filter(name => name !== GAME_RULES[id].author);
+const koreanDate = (ms: number) => new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10);
 /**
  * Prediction rounds shown to the logged-out preview, fixed to the design's
- * frames: 기상시간 and 행운 점수 open (2a, 2b), 퇴근시간 revealed (2c).
+ * frames. Explicit commute scenes work even on a rest day, using the next open date.
  */
-export function previewGame(id: GameId, rules: PredictionRules = defaultPredictionRules(id)): GameState {
+export function previewGame(id: GameId, rules: PredictionRules = defaultPredictionRules(id), scene?: CommutePreview): GameState {
   const { title, author: authorUsername } = GAME_RULES[id];
-  const viewer = previewViewer(id);
-  const others = ["min", "siwon", "yeseo"].filter((name) => name !== authorUsername);
+  const viewer = previewViewer(id, scene);
+  const today = koreanDate(Date.now());
+  const others = previewPlayers(id);
   const participants = viewer === authorUsername ? others : [...others.filter(name => name !== viewer), viewer];
   const base: GameState = {
     id,
     title,
     authorUsername,
-    authorDisplayName: authorUsername,
+    authorDisplayName: id === "commute" ? previewName(authorUsername) : authorUsername,
     photo: null,
     rules,
     deadline: rules.deadline,
-    roundDate: new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10),
+    roundDate: scene && predictionDayOff(today) ? koreanDate(nextPredictionOpenAt(today)) : today,
     phase: "open",
-    hint: "비 와도 기분 좋음. 점심이 맛있었다",
+    hint: id === "luck" ? "비 와도 기분 좋음. 점심이 맛있었다" : "",
     prediction: null,
     answer: null,
-    answerEntered: id !== "luck",
+    ...(id === "commute" && viewer !== authorUsername ? {} : { answerEntered: id !== "luck" && id !== "commute" }),
     results: [],
     // Others first and the viewer last, as in the design.
     participants: participants.map((username) => ({
       playerId: username,
       username,
-      displayName: username,
+      displayName: id === "commute" ? previewName(username) : username,
       photoVersion: null,
       submitted: id !== "luck" && username !== viewer,
     })),
     canPredict: viewer !== authorUsername,
     canEditAnswer: viewer === authorUsername,
+    canTakeLeave: viewer === authorUsername && id !== "wake",
     canReveal: false,
   };
-  // Weekends are rest days in the preview too.
-  if (predictionDayOff(base.roundDate)) return {
-    ...base, phase: "closed", answerEntered: false,
-    canPredict: false, canEditAnswer: false, canReveal: false,
+  const reason = predictionDayOffReason(base.roundDate);
+  if (reason || !rules.enabled) return {
+    ...base, phase: "closed",
+    canPredict: false, canEditAnswer: false, canReveal: false, canTakeLeave: false,
     participants: base.participants.map(player => ({ ...player, submitted: false })),
-    dayOff: { reason: "weekend", nextOpenAt: new Date(nextPredictionOpenAt(base.roundDate)).toISOString() },
+    dayOff: reason ? { reason, nextOpenAt: new Date(nextPredictionOpenAt(base.roundDate)).toISOString() } : null,
   };
-  if (!rules.enabled) return {
-    ...base, phase: "closed", answerEntered: false,
-    canPredict: false, canEditAnswer: false, canReveal: false,
-    participants: base.participants.map(player => ({ ...player, submitted: false })),
-  };
+  if (id === "commute" && scene === "result") return previewCommuteResult({ ...base, prediction: "08:30:00", answer: "08:30:12", arrivalMethod: "gps" });
   if (id !== "offwork") return base;
   return {
     ...base,
     phase: "revealed",
     answer: "18:12:30",
     prediction: "18:12:45",
-    canPredict: false,
+    canPredict: false, canTakeLeave: false,
     results: previewResults(id, "18:12:30", ["18:12:45", "18:13:31"], rules),
   };
 }
 
+export function previewCommuteResult(game: GameState): GameState {
+  return {
+    ...game, phase: "revealed", answerEntered: true, canPredict: false, canEditAnswer: false, canReveal: false, canTakeLeave: false,
+    revealedAt: new Date(`${game.roundDate}T18:00:00+09:00`).toISOString(), commuteBaseline: 8 * 3600 + 30 * 60,
+    results: previewResults("commute", game.answer!, [game.prediction ?? "08:30:00", "08:31:18"], game.rules),
+  };
+}
+
+export function previewLeave(game: GameState): GameState {
+  return { ...game, phase: "closed", answer: null, answerEntered: false, canPredict: false, canEditAnswer: false, canReveal: false, canTakeLeave: false,
+    dayOff: { reason: "leave", nextOpenAt: new Date(nextPredictionOpenAt(game.roundDate)).toISOString() } };
+}
+
 function previewResults(id: GameId, answer: string, values: string[], rules: PredictionRules = defaultPredictionRules(id)): GameResult[] {
-  const players = ["yeseo", "min", "siwon"].filter(name => name !== GAME_RULES[id].author);
+  const players = previewPlayers(id);
   const numeric = (value: string) => id === "luck" ? Number(value) : value.split(":").reduce((total, part) => total * 60 + Number(part), 0);
   const differences = values.map(value => Math.abs(numeric(value) - numeric(answer)));
   const minimum = Math.min(...differences);
   return values.map((value, i) => {
     const firstGold = differences[i] === minimum ? rules.firstGold : 0;
-    return { playerId: players[i], username: players[i], displayName: players[i], photoVersion: null, character: defaultCharacter(players[i]), value, difference: differences[i],
+    return { playerId: players[i], username: players[i], displayName: id === "commute" ? previewName(players[i]) : players[i], photoVersion: null, character: defaultCharacter(players[i]), value, difference: differences[i],
       score: predictionPointsForRules(rules, differences[i]), isFirst: differences[i] === minimum,
       participationGold: rules.participationGold, firstGold, gold: rules.participationGold + firstGold };
   }).sort((a, b) => a.difference - b.difference);
 }
 /** Three published rounds; the skipped day illustrates that unplayed days do not count. */
 export function previewHistory(id: GameId): GameHistoryRound[] {
-  const answer = id === "luck" ? "70" : id === "wake" ? "08:31:00" : "18:02:30";
-  const values = id === "luck" ? ["70", "77"] : id === "wake" ? ["08:31:00", "08:32:01"] : ["18:02:30", "18:03:31"];
-  return [1, 2, 4].map((days, i) => ({
-    roundDate: new Date(Date.now() + 9 * 60 * 60 * 1000 - days * 86_400_000).toISOString().slice(0, 10),
+  const morning = id === "wake" || id === "commute";
+  const answer = id === "luck" ? "70" : morning ? "08:31:00" : "18:02:30";
+  const values = id === "luck" ? ["70", "77"] : morning ? ["08:31:00", "08:32:01"] : ["18:02:30", "18:03:31"];
+  const dates: string[] = [];
+  for (let days = 1; dates.length < 4; days++) {
+    const date = koreanDate(Date.now() - days * 86_400_000);
+    if (!predictionDayOff(date)) dates.push(date);
+  }
+  return [dates[0], dates[1], dates[3]].map((roundDate, i) => ({
+    roundDate,
+    ...(id === "commute" ? { arrivalMethod: i === 1 ? "manual" as const : "gps" as const } : {}),
     answer,
     results: previewResults(id, answer, i === 1 ? [values[0], values[0]] : values),
   }));

@@ -1,9 +1,9 @@
 import type { GameId } from '../shared/types';
-import { GAME_RULES } from '../shared/balance';
+import { PREDICTION_IDS } from '../shared/balance';
 export { GAME_RULES } from '../shared/balance';
 
 export const TIME_ZONE = 'Asia/Seoul' as const;
-export const GAME_IDS = Object.keys(GAME_RULES) as GameId[];
+export const GAME_IDS = PREDICTION_IDS;
 export function isGameId(value: string): value is GameId { return GAME_IDS.includes(value as GameId); }
 export function kstDate(now: Date = new Date()): string {
   return new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
