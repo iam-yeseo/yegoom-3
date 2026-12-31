@@ -133,6 +133,11 @@ test('and so it is while a game is on, and in the colour picker', async ({ page 
     await page.goto(`/#/preview/olympics/${sport}`);
     await page.getByRole('button', { name: /^연습(하기)?$/ }).click();
     await expect(page.locator('.olympic-practice')).toBeVisible();
+    // Golf hides both controls until the 3D course is ready.
+    if (sport === 'golf') {
+      await expect(page.locator('.golf-pin')).toBeVisible({ timeout: 20_000 });
+      await expect(page.locator('.golf-view')).toBeVisible();
+    }
     await check(`olympic ${sport}`, '.play-shell');
     await page.getByRole('button', { name: '나가기' }).click();
   }

@@ -16,15 +16,19 @@
 .golf-hint { bottom: 3%; left: 4%; color: #fff; background: #24473cd9; }
 .golf-hint b { color: #ffe48a; }
 .golf-hint:empty, .golf-pin[hidden] { display: none; }
-.golf-pin { --pin-top: 13%; position: absolute; translate: -50% -112%; border: none; padding: 5px 9px; background: #d83e47; color: #fff; cursor: pointer; touch-action: manipulation; }
+.golf-pin { --pin-top: 13%; --pin-color: #cc3540; position: absolute; translate: -50% -112%; border: none; padding: 5px 9px; background: var(--pin-color); color: #fff; cursor: pointer; touch-action: manipulation; }
 [data-practice] .golf-pin { --pin-top: calc(83px + 2%); }
-.golf-pin::after { content: ""; position: absolute; top: 98%; left: 50%; translate: -50% 0; border: 5px solid transparent; border-top-color: #d83e47; }
+.golf-pin::after { content: ""; position: absolute; top: 98%; left: 50%; translate: -50% 0; border: 5px solid transparent; border-top-color: var(--pin-color); }
 .golf-pin[data-putting] { translate: 7cqw -76%; }
 .golf-pin[data-putting].is-right { translate: calc(-100% - 7cqw) -76%; }
-.golf-pin[data-putting]::after { top: 58%; left: 0; translate: -92% -50%; border-color: transparent #d83e47 transparent transparent; }
-.golf-pin[data-putting].is-right::after { left: 100%; translate: -8% -50%; border-color: transparent transparent transparent #d83e47; }
+.golf-pin[data-putting]::after { top: 58%; left: 0; translate: -92% -50%; border-color: transparent var(--pin-color) transparent transparent; }
+.golf-pin[data-putting].is-right::after { left: 100%; translate: -8% -50%; border-color: transparent transparent transparent var(--pin-color); }
+.golf-pin::before, .golf-view::before {
+  content: ""; position: absolute; top: 50%; left: 50%; translate: -50% -50%;
+  width: max(100%, 44px); height: max(100%, 44px);
+}
 .golf-map {
-  position: absolute; right: 3%; bottom: 11%; width: 20%; height: 20%; border-radius: 18px;
+  position: absolute; right: 3%; bottom: max(11%, 3% + 40px); width: 20%; height: 20%; border-radius: 18px;
   background: #499967e6; border: 2px solid #fff9; box-shadow: 0 3px 10px #31594230;
   touch-action: none; cursor: crosshair; user-select: none;
 }
@@ -70,7 +74,7 @@
   .golf-swing { min-height: 60px; }
 }
 .golf-view {
-  display: flex; align-items: center; gap: 4px; position: absolute; bottom: 3%; right: 4%;
+  display: flex; align-items: center; gap: 4px; position: absolute; bottom: max(3%, 10px); right: 4%;
   font-size: clamp(11px, 3.6cqw, 16px); line-height: 1.2; font-weight: 750; padding: 7px 11px;
   border: none; border-radius: 999px; background: #fffffff5; color: #294653; box-shadow: 0 2px 8px #172e1933;
   touch-action: manipulation; cursor: pointer;
