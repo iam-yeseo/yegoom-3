@@ -28,6 +28,21 @@ async function open(page: Page, path = '') {
 }
 const box = async (locator: Locator) => (await locator.boundingBox())!;
 
+test('wide content cannot move the page sideways or block vertical scrolling', async ({ browser }) => {
+  for (const size of [SMALL, PHONE, [768, 844] as const, WIDE]) await at(browser, size, async page => {
+    await open(page, '/game/commute');
+    // Stress the document outside the app shell, where popups and effects mount.
+    await page.addStyleTag({ content: 'body::after { content: ""; display: block; width: calc(100% + 220px); height: 120vh; }' });
+    const scroll = await page.evaluate(() => {
+      const root = document.documentElement;
+      window.scrollTo({ left: 220, top: 80, behavior: 'instant' });
+      return { overflow: root.scrollWidth > root.clientWidth, x: scrollX, y: scrollY,
+        overscroll: getComputedStyle(root).overscrollBehaviorX };
+    });
+    expect(scroll).toEqual({ overflow: false, x: 0, y: 80, overscroll: 'none' });
+  });
+});
+
 test('the button bar and the tabs end with the app, also in a wide window', async ({ browser }) => {
   for (const size of [SMALL, PHONE, WIDE]) await at(browser, size, async page => {
     const end = size[0] < 600 ? size[1] : size[1] - COLUMN_GAP;

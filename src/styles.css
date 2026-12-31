@@ -78,13 +78,13 @@
 }
 html {
   scrollbar-gutter: stable;
+  overflow-x: hidden;
   /* What is focused or scrolled to stops clear of the fixed header and of what
      is pinned to the bottom: 8px, room for the focus ring. */
   scroll-padding-top: calc(var(--bar-top) + 58px);
   scroll-padding-bottom: calc(max(var(--bottom-bar, 0px), env(safe-area-inset-bottom)) + var(--column-gap) + 8px);
-  /* Phones must not pull the hero away from the top (rubber-band) and show
-     the page colour above it; the status-bar colour covers any remaining bounce. */
-  overscroll-behavior-y: none;
+  /* Keep the viewport from bouncing sideways or pulling the hero down. */
+  overscroll-behavior: none;
 }
 html:has(.with-tabs) {
   scroll-padding-bottom: calc(var(--tabbar-height) + var(--tabbar-bottom) + var(--column-gap) + 8px);
@@ -137,6 +137,9 @@ dialog {
 }
 body {
   margin: 0;
+  /* Clip wide content without creating a scroll container around sticky headers.
+     Lists and game controls can still scroll horizontally inside their own boxes. */
+  overflow-x: clip;
 }
 button,
 input,
