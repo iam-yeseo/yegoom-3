@@ -97,6 +97,13 @@ describe('ranking summary', () => {
     expect(day.history[0]).toMatchObject({ game: 'snack', label: '예기요', gameDate: today });
     expect(summarizeRanking('day', '2026-11-05', 'u-min', [delivery], players, null, 'now').history).toEqual([]);
   });
+  it('counts a late commute settlement in the 출근 bar and on its original round date', () => {
+    const commute = row('u-min', 25, 'score:commute:2026-11-04:u-min', '2026-11-05T00:01:00.000Z');
+    const day = summarizeRanking('day', today, 'u-min', [commute], players, null, 'now');
+    expect(day.buckets).toEqual([{ key: 'commute', label: '출근', score: 25, current: false, future: false }]);
+    expect(day.history[0]).toMatchObject({ game: 'commute', label: '출근 시간 맞히기', gameDate: today });
+    expect(summarizeRanking('day', '2026-11-05', 'u-min', [commute], players, null, 'now').history).toEqual([]);
+  });
   it('lists every player’s history newest first with names, including inactive players', () => {
     const day = summarizeRanking('day', today, 'u-yeseo', rows, players, null, 'now');
     expect(day.history.map(entry => [entry.username, entry.label, entry.amount])).toEqual([

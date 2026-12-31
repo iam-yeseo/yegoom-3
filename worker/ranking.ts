@@ -1,5 +1,5 @@
 import type { ArtKey } from '../shared/characters';
-import { RANKING_RULES, isRankingPeriod, rankingRange, scoreSource, weeksOverlapping } from '../shared/ranking-periods';
+import { RANKING_RULES, ROUND_SCORE_PREFIXES, isRankingPeriod, rankingRange, scoreSource, weeksOverlapping } from '../shared/ranking-periods';
 import { summarizeRanking, type RankingCursor } from '../shared/ranking-summary';
 import type { RankingHistoryEntry, RankingResponse } from '../shared/types';
 import { kstDate } from './rules';
@@ -46,7 +46,7 @@ export async function readRanking(db: D1Database, viewer: { id: string }, period
 // Mirror scoreGameDate for the SQL cursor. Predictions and 예기요 followed by a
 // YYYY-MM-DD and another colon have a game date in its reference.
 const datePattern = '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]';
-const roundDateCases = ['score:wake:', 'score:offwork:', 'score:luck:', 'snack:'].map(prefix =>
+const roundDateCases = ROUND_SCORE_PREFIXES.map(prefix =>
   `WHEN substr(l.reference, 1, ${prefix.length}) = '${prefix}' AND substr(l.reference, ${prefix.length + 1}, 11) GLOB '${datePattern}:' THEN substr(l.reference, ${prefix.length + 1}, 10)`).join('\n');
 
 export async function readRankingHistory(db: D1Database, period: unknown, before: string | null, now: Date):

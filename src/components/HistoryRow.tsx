@@ -7,11 +7,12 @@ type Icon = ArtKey | { src: string; tint: string };
 
 /** Icons for ledger rows, shared by 내 정보 내역 and 랭킹 점수 기록. */
 export const SCORE_GAME_ICONS: Record<ScoreGame, Icon> = {
-  wake: "moon", offwork: "manta", luck: "monkey", catchmind: "bread", kuji: "drop", claw: "cat", freethrow: "bunny", curling: "manta", penalty: "monkey", bingo: "bread", toilet: "monkey", yacht: "axolotl", quiz: "moon", snack: { src: "/snack/rider.webp", tint: "#FFE6DF" }, santa: "drop", other: "axolotl",
+  wake: "moon", commute: PREDICTION_ART.commute, offwork: "manta", luck: "monkey", catchmind: "bread", kuji: "drop", claw: "cat", freethrow: "bunny", curling: "manta", penalty: "monkey", bingo: "bread", toilet: "monkey", yacht: "axolotl", quiz: "moon", snack: { src: "/snack/rider.webp", tint: "#FFE6DF" }, santa: "drop", other: "axolotl",
 };
 /** Picks an icon for a ledger reason by the game it mentions (gold rows have no game reference). */
 export function reasonIcon(reason: string): Icon {
   if (reason.includes("기상")) return PREDICTION_ART.wake;
+  if (reason.includes("출근")) return PREDICTION_ART.commute;
   if (reason.includes("퇴근")) return PREDICTION_ART.offwork;
   if (reason.includes("행운")) return PREDICTION_ART.luck;
   if (reason.includes("주식")) return "monkey";

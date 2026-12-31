@@ -6,7 +6,7 @@ import type { GameId } from './types';
 export function defaultPredictionRules(id: GameId): PredictionRules {
   return { enabled: true, scoreTable: SCORE_TABLES[id].map(row => ({ ...row })),
     ...PREDICTION_REWARDS, deadline: GAME_RULES[id].deadline,
-    revealTime: id === 'luck' ? GAME_RULES.luck.revealTime : null };
+    revealTime: id === 'luck' || id === 'commute' ? GAME_RULES[id].revealTime : null };
 }
 const integerBetween = (value: unknown, bounds: readonly [number, number]): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= bounds[0] && value <= bounds[1];
@@ -32,6 +32,7 @@ export function validatePredictionRules(id: GameId, input: unknown): { rules: Pr
   if (!integerBetween(value.firstGold, ADMIN_LIMITS.firstGold)) return { error: `1등 골드는 ${ADMIN_LIMITS.firstGold[0]}~${ADMIN_LIMITS.firstGold[1].toLocaleString('ko-KR')} 정수로 입력해 주세요.` };
   if (typeof value.deadline !== 'string' || !clock.test(value.deadline)) return { error: '마감 시각을 HH:MM:SS로 입력해 주세요.' };
   const defaults = defaultPredictionRules(id);
+  if (id === 'commute' && value.deadline !== defaults.deadline) return { error: '출근 시간 마감은 고정되어 있어요.' };
   if (id === 'wake' && value.deadline !== defaults.deadline) return { error: '기상시간 마감은 고정되어 있어요.' };
   if (value.deadline > PLAY_RULES.closeTime) return { error: '예측 마감은 게임이 닫히는 밤 11시 50분 이전이어야 해요.' };
   if (value.revealTime !== defaults.revealTime) return { error: '자동 공개 방식은 변경할 수 없어요.' };

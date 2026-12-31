@@ -1,4 +1,4 @@
-/* 기상시간 · 퇴근시간 · 행운 점수 맞히기 (시안, 2026-12-24) */
+/* 기상시간 · 출근 시간 · 퇴근시간 · 행운 점수 맞히기 (시안, 2026-12-24) */
 .prediction-form, .prediction-results { display: flex; flex-direction: column; gap: 12px; }
 .prediction-page h2, .rest-card h2 { font-size: 16px; font-weight: 800; line-height: 22px; letter-spacing: -.2px; word-break: keep-all; }
 .page-hero-text > strong.urgent { color: #b5432f; }
@@ -13,13 +13,13 @@
 .wake-confirmation p { margin-bottom: 20px; color: var(--muted); font-size: 14px; line-height: 1.7; word-break: keep-all; }
 .wake-confirmation .text-button { display: block; margin: 12px auto 0; }
 
-/* 시각 바퀴: five rows of 40px, the unit under each column. */
-.time-wheel { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 8px; }
-.wheel-selection { position: absolute; inset: 80px 0 auto; height: 40px; border-radius: 16px; background: #e3f6ee; }
-.time-column { position: relative; height: 200px; overflow: hidden; perspective: 300px; touch-action: none; cursor: grab; user-select: none; }
+/* 시각 바퀴: five rows with a 40px high selection, the unit under each column. */
+.time-wheel { --wheel-offset: calc(var(--wheel-step) * 2); position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 8px; }
+.wheel-selection { position: absolute; inset: var(--wheel-offset) 0 auto; height: 40px; border-radius: 16px; background: #e3f6ee; }
+.time-column { position: relative; height: calc(var(--wheel-offset) * 2 + 40px); overflow: hidden; perspective: 300px; touch-action: none; cursor: grab; user-select: none; }
 .time-column.dragging { cursor: grabbing; }
 .time-column.disabled { cursor: default; }
-.wheel-active, .wheel-item { position: absolute; top: 80px; right: 0; left: 0; display: flex; align-items: center; justify-content: center; height: 40px; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wheel-active, .wheel-item { position: absolute; top: var(--wheel-offset); right: 0; left: 0; display: flex; align-items: center; justify-content: center; height: 40px; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .wheel-item { color: var(--muted); pointer-events: none; }
 .wheel-active input { width: 100%; height: 40px; padding: 0; border: 0; border-radius: 16px; background: transparent; color: #256f55; font-size: 24px; font-weight: 800; line-height: 40px; text-align: center; appearance: textfield; -moz-appearance: textfield; font-variant-numeric: tabular-nums; }
 .wheel-active input::-webkit-inner-spin-button, .wheel-active input::-webkit-outer-spin-button { appearance: none; margin: 0; }
@@ -91,4 +91,76 @@
   .page-hero-text:has(.hero-days) > strong { font-size: 28px; }
   .person-row.prediction-row { gap: 8px; }
   .person-row.prediction-row .person-side { flex-direction: column; align-items: flex-end; gap: 2px; }
+}
+
+/* 출근 시간 맞히기 · 예측, 출근, 결과 */
+.commute .page-hero { min-height: 142px; padding-right: 16px; }
+.commute .page-hero-text > strong { letter-spacing: 0; }
+.commute .hero-character { scale: 1.22; }
+.commute .time-wheel { margin-top: 6px; }
+.commute .wheel-selection { background: #e3f1fc; }
+.commute .wheel-active input, .commute .wheel-item.near { color: #2f6a99; }
+.commute .wheel-item.far { font-weight: 500; font-size: 19px; }
+.commute .person-row { min-height: 68px; }
+.commute .person-row.is-me .person-text strong { color: var(--text); }
+.commute .submission-list.tab-card { padding-block: 6px; }
+.commute .my-result { padding-block: 24px; gap: 20px; }
+.commute .my-result-line > div { display: grid; gap: 2px; }
+.commute .prediction-history .tab-card-head { flex-wrap: wrap; gap: 6px; }
+.commute .prediction-history .tab-card-head button { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 500; }
+.commute .prediction-history .tab-card-head svg { transform: rotate(90deg); }
+.commute .prediction-history [aria-expanded="true"] svg { transform: rotate(-90deg); }
+.commute .setting-list { padding-block: 0; }
+.arrival-badges { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.arrival-check { display: grid; gap: 12px; }
+.arrival-check .tab-card-head h2 { margin-right: auto; }
+.arrival-check .tab-card-head img, .commute-stock img { object-fit: contain; }
+.arrival-check > p, .commute-stock p { color: var(--muted); font-size: 13px; line-height: 1.5; word-break: keep-all; }
+.arrival-check .secondary-button { min-height: 46px; }
+.arrival-status { display: grid; gap: 6px; padding: 16px; border-radius: 16px; word-break: keep-all; overflow-wrap: anywhere; }
+.arrival-status strong { font-size: 16px; line-height: 22px; font-weight: 800; }
+.arrival-status p { font-size: 14px; line-height: 21px; color: var(--text); }
+.arrival-status.sky { background: #e3f1fc; color: #2f6a99; }
+.arrival-status.mint { background: #e3f6ee; color: #256f55; }
+.arrival-status.yellow { background: #fff4cc; color: #7a5a00; }
+.arrival-status.peach { background: #ffe6df; color: #b5432f; }
+.commute-stock > div { display: flex; gap: 12px; align-items: center; }
+.commute-stock > div p { margin-top: 4px; color: #2f6a99; }
+.commute-stock details { margin-top: 10px; border-top: 1px solid #f3eee8; word-break: keep-all; }
+.commute-stock summary { padding-top: 10px; cursor: pointer; font-size: 14px; line-height: 22px; font-weight: 800; }
+.commute-stock details p { margin-top: 8px; }
+.prediction-confirmation { padding: 0; }
+.confirmation-content { padding: 24px; text-align: center; }
+.confirmation-art { width: 84px; height: 84px; margin: 0 auto 12px; }
+.confirmation-art img { width: 100%; height: 100%; object-fit: contain; }
+.confirmation-content p { text-wrap: balance; }
+.prediction-page .confirmation-content h2 { margin: 14px 0 8px; font-size: 20px; line-height: 1.4; }
+.confirmation-actions { display: grid; grid-template-columns: minmax(72px, 1fr) minmax(0, 2fr); gap: 10px; }
+.confirmation-actions button { font-size: 15px; word-break: keep-all; }
+
+@media (max-width: 370px) {
+  .commute .page-hero { min-height: 128px; padding-right: 4px; }
+  .commute .page-hero-text > strong { font-size: 34px; }
+  .commute .page-hero-text > strong:has(.hero-days) { font-size: 28px; }
+  .commute .page-hero-art { width: 84px; height: 84px; }
+  .commute .tab-chip { padding-inline: 7px; }
+  .commute .person-row { gap: 8px; }
+  .arrival-check .tab-card-head { gap: 6px; }
+  .arrival-check .tab-card-head img { width: 36px; height: 36px; }
+  .confirmation-content { padding-inline: 16px; }
+}
+@media (min-width: 1024px) and (min-height: 540px) {
+  .pc-game .commute.revealed .pc-game-meta strong { background: #e3f6ee; color: #256f55; }
+  .pc-game .commute .game-panel .page-hero { min-height: 148px; padding: 0 16px 0 4px; }
+  .pc-game .commute .game-panel .page-hero-text > strong { font-size: 40px; }
+  .pc-game .commute .game-panel .page-hero-art { width: 104px; height: 104px; }
+  .pc-game .commute .prediction-results { gap: var(--pc-gap); }
+  .pc-game .commute .prediction-results .tab-card { padding-inline: 24px; }
+  .pc-game .commute .game-panel h2 { font-size: 16px; line-height: 22px; }
+  .pc-game .commute .game-panel .my-result h2 { font-size: 20px; line-height: 28px; }
+  .pc-game .commute .game-panel .person-row { gap: 10px; }
+  .pc-game .commute .game-panel .person-text strong { font-size: 14px; }
+  .pc-game .commute .game-panel .prediction-history { padding-block: 17px; }
+  .pc-game .commute .game-panel .commute-stock { padding: 17px 18px; }
+  .pc-game .commute .setting-list { padding: 4px 24px; }
 }

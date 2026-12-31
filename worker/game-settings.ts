@@ -49,14 +49,16 @@ export async function readAdminGames(db: D1Database, now: Date): Promise<AdminGa
   const today = kstDate(now); const tomorrow = kstDate(new Date(now.getTime() + 86_400_000));
   return Promise.all(GAME_IDS.map(async id => {
     const [round, scheduled, predicted] = await Promise.all([
-      db.prepare('SELECT answer, settings_json FROM game_rounds WHERE game_id = ? AND round_date = ?').bind(id, today).first<{ answer: string | null; settings_json: string | null }>(),
+      db.prepare('SELECT answer, settings_json, leave_at FROM game_rounds WHERE game_id = ? AND round_date = ?').bind(id, today).first<{ leave_at: number | null; answer: string | null; settings_json: string | null }>(),
       db.prepare('SELECT settings_json FROM game_settings WHERE game_id = ? AND effective_from = ?').bind(id, tomorrow).first<{ settings_json: string }>(),
       db.prepare('SELECT 1 FROM predictions WHERE game_id = ? AND round_date = ? LIMIT 1').bind(id, today).first(),
     ]);
-    const canApplyToday = !predicted && round?.answer == null;
+    // Same-day edit availability would reveal whether soeun has arrived.
+    const canApplyToday = id !== 'commute' && !predicted && round?.answer == null && round?.leave_at == null;
     return { id, rules: await readGameRules(db, id, today, round?.settings_json),
       scheduledRules: scheduled ? JSON.parse(scheduled.settings_json) as PredictionRules : null,
-      canApplyToday, activityReason: canApplyToday ? null : '오늘 예측이나 정답이 있어 내일부터 적용할 수 있어요.' };
+      canApplyToday, activityReason: canApplyToday ? null : id === 'commute' ? '출근 여부를 보호하기 위해 내일부터 적용해요.'
+        : round?.leave_at != null ? '오늘은 휴무라 내일부터 적용해요.' : '오늘 예측이나 정답이 있어 내일부터 적용할 수 있어요.' };
   }));
 }
 export async function readAdminChanges(db: D1Database): Promise<AdminChange[]> {
@@ -73,6 +75,7 @@ export async function saveGameSettings(db: D1Database, admin: AdminActor, id: Ga
   if ('error' in validation) throw new AdminSettingsError(400, 'INVALID_GAME_SETTINGS', validation.error);
   const today = kstDate(now); const tomorrow = kstDate(new Date(now.getTime() + 86_400_000));
   const effectiveFrom = input.effectiveFrom === undefined ? tomorrow : input.effectiveFrom;
+  if (id === 'commute' && effectiveFrom === today) throw new AdminSettingsError(409, 'COMMUTE_TOMORROW', '출근 여부를 보호하기 위해 내일부터 적용해요.');
   if (effectiveFrom !== today && effectiveFrom !== tomorrow) throw new AdminSettingsError(400, 'INVALID_EFFECTIVE_DATE', '오늘 또는 내일부터 적용할 수 있어요.');
   const start = kstTimestamp(today, '00:00:00'); const changeId = crypto.randomUUID();
   const after = JSON.stringify(validation.rules);
@@ -85,7 +88,7 @@ export async function saveGameSettings(db: D1Database, admin: AdminActor, id: Ga
       WHERE ${ADMIN_GRANT_SQL}
         AND unixepoch('now') * 1000 >= ? AND unixepoch('now') * 1000 < ?
         AND (? != ? OR (NOT EXISTS (SELECT 1 FROM predictions WHERE game_id = ? AND round_date = ?)
-          AND NOT EXISTS (SELECT 1 FROM game_rounds WHERE game_id = ? AND round_date = ? AND answer IS NOT NULL)))`)
+          AND NOT EXISTS (SELECT 1 FROM game_rounds WHERE game_id = ? AND round_date = ? AND (answer IS NOT NULL OR leave_at IS NOT NULL))))`)
       .bind(changeId, admin.id, `game:${id}`, ...rulesBindings(id, effectiveFrom), after, effectiveFrom, now.toISOString(),
         ...grantBindings(admin), start, start + 86_400_000, effectiveFrom, today, id, today, id, today),
     db.prepare(`INSERT INTO game_settings (game_id, effective_from, settings_json, created_at, created_by)
@@ -94,7 +97,7 @@ export async function saveGameSettings(db: D1Database, admin: AdminActor, id: Ga
         created_at = excluded.created_at, created_by = excluded.created_by`)
       .bind(id, effectiveFrom, after, now.toISOString(), admin.id, changeId),
     db.prepare(`UPDATE game_rounds SET settings_json = ? WHERE game_id = ? AND round_date = ?
-      AND answer IS NULL AND NOT EXISTS (SELECT 1 FROM predictions WHERE game_id = ? AND round_date = ?)
+      AND answer IS NULL AND leave_at IS NULL AND NOT EXISTS (SELECT 1 FROM predictions WHERE game_id = ? AND round_date = ?)
       AND EXISTS (SELECT 1 FROM admin_changes WHERE id = ?) AND ? = ?`)
       .bind(after, id, effectiveFrom, id, effectiveFrom, changeId, effectiveFrom, today),
   ]);

@@ -58,6 +58,7 @@ export interface GameRow {
 }
 const icons: Record<GameState["id"], ArtKey> = {
   wake: "moon",
+  commute: "sheep",
   offwork: "manta",
   luck: "monkey",
 };
@@ -66,7 +67,8 @@ export const isEvening = () => kstParts().hour >= 18;
 
 /** Who today's answer is about, asked the way the game is played. */
 const question = (id: GameState["id"], who: string) =>
-  id === "wake" ? `${who}은 몇 시에 일어날까?` : id === "offwork" ? `${who}은 몇 시에 퇴근할까?` : `${who}의 행운 점수는 몇 점일까?`;
+  id === "wake" ? `${who}은 몇 시에 일어날까?` : id === "commute" ? `${who}은 몇 시에 출근할까?`
+    : id === "offwork" ? `${who}은 몇 시에 퇴근할까?` : `${who}의 행운 점수는 몇 점일까?`;
 function predictionRow(game: GameState, me: string, displayNameOf: DisplayNameLookup): GameRow {
   const unit = (value: string | null) =>
     value === null ? "" : game.id === "luck" ? `${value}점` : formatTimeSeconds(value);
@@ -76,7 +78,10 @@ function predictionRow(game: GameState, me: string, displayNameOf: DisplayNameLo
     icon: icons[game.id],
     image: PREDICTION_ART[game.id],
   };
-  if (game.dayOff) return { ...row, chip: "rest", sub: "월요일에 다시 열려요", right: "" };
+  if (game.dayOff) {
+    const next = kstParts(new Date(game.dayOff.nextOpenAt));
+    return { ...row, chip: "rest", sub: `${next.month}월 ${next.day}일에 다시 열려요`, right: "" };
+  }
   if (!game.rules.enabled) return { ...row, chip: "off", sub: "오늘은 이 게임을 쉬어요", right: "" };
   const author = game.authorUsername === me;
   if (game.phase === "revealed") {
@@ -98,6 +103,8 @@ function predictionRow(game: GameState, me: string, displayNameOf: DisplayNameLo
           ? game.answerEntered
             ? "정답 입력 완료"
             : "기상했어요로 바로 공개"
+          : game.id === "commute"
+            ? game.answerEntered ? "출근 시간 확정" : "도착하면 출근을 알려 주세요"
           : game.id === "offwork"
             ? "퇴근하면 자동 공개"
             : `${formatTime(game.rules.revealTime!)} 공개`,

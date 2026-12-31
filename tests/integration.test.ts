@@ -1855,6 +1855,162 @@ describe('Worker and D1 integration', () => {
     });
   });
 
+  describe('commute and prediction leave', () => {
+    async function authorLogin(database = db, instance = worker) {
+      await database.prepare("INSERT INTO users (id, username, display_name, password_hash, role) VALUES ('soeun', 'soeun', '소은', ?, 'player')")
+        .bind(passwordHash).run();
+      return (await login('soeun', instance)).cookie;
+    }
+    const play = (cookie: string, action: string, body = {}, id = 'commute', instance = worker) =>
+      request(`/api/games/${id}/${action}`, { cookie, body, method: ['prediction', 'answer', 'photo'].includes(action) ? 'PUT' : 'POST', instance });
+    const state = async (cookie: string, instance = worker) =>
+      (await (await request('/api/games/commute', { cookie, instance })).json() as GameResponse).game;
+
+    it('migrates populated 0070 rounds, predictions, rules, FK constraints and settlement markers together', async () => {
+      const instance = runtime(script);
+      try {
+        const database = await instance.getD1Database('DB');
+        const sql = await readFile(new URL('../migrations/0071_commute.sql', import.meta.url), 'utf8');
+        const start = migration.indexOf(sql);
+        expect(start).toBeGreaterThan(0);
+        await provision(database, migration.slice(0, start), passwordHash);
+        await seedRound({ database, game: 'luck', answer: '87', predictions: [['siwon', '88']], revealedAt: 123 });
+        const rules = JSON.stringify(defaultPredictionRules('luck'));
+        await database.prepare("UPDATE game_rounds SET settings_json = ?, hint = '힌트', settled_at = 456").bind(rules).run();
+        await database.prepare("INSERT INTO game_settings VALUES ('luck', ?, ?, 'then', 'admin')").bind(TODAY, rules).run();
+        await applyMigration(database, sql);
+        expect(await database.prepare('SELECT answer, hint, revealed_at, settled_at, settings_json, value FROM game_rounds JOIN predictions USING(game_id, round_date)').first())
+          .toEqual({ answer: '87', hint: '힌트', revealed_at: 123, settled_at: 456, settings_json: rules, value: '88' });
+        expect(await database.prepare('SELECT settings_json FROM game_settings').first('settings_json')).toBe(rules);
+        expect((await database.prepare('PRAGMA foreign_key_check').all()).results).toEqual([]);
+        await expect(database.prepare("DELETE FROM game_rounds WHERE game_id = 'luck'").run()).rejects.toThrow(/FOREIGN KEY/);
+      } finally { await instance.dispose(); }
+    });
+
+    it('keeps the office admin-only, rechecks 150 m at confirmation, conceals arrival and settles a tie once', async () => {
+      const author = await authorLogin();
+      const admin = (await login('admin')).cookie, a = (await login('min')).cookie, b = (await login('siwon')).cookie;
+      const path = '/api/admin/commute-location';
+      const office = { latitude: 0, longitude: 0 };
+      const inside = { latitude: 0.00134, longitude: 0 }, outside = { ...inside, latitude: 0.00136 };
+      expect((await request(path, { cookie: author })).status).toBe(403);
+      expect((await request(path, { cookie: a, method: 'PUT', body: office })).status).toBe(403);
+      expect((await play(author, 'location', inside)).status).toBe(409);
+      expect((await request(path, { cookie: admin, method: 'PUT', body: { ...office, latitude: 91 } })).status).toBe(400);
+      expect(await (await request(path, { cookie: admin, method: 'PUT', body: office })).json()).toEqual({ location: office });
+      expect(await (await request(path, { cookie: admin })).json()).toEqual({ location: office });
+      expect((await play(a, 'location', inside)).status).toBe(403);
+      expect((await play(a, 'arrive', { method: 'manual' })).status).toBe(403);
+      expect((await play(author, 'prediction', { value: '08:30:00' })).status).toBe(403);
+      expect((await play(author, 'answer', { value: '08:30:00' })).status).toBe(400);
+      expect(await (await play(author, 'location', outside)).json()).toEqual({ inside: false });
+      expect(await (await play(author, 'location', inside)).json()).toEqual({ inside: true });
+      expect((await play(author, 'arrive', { method: 'gps', ...outside })).status).toBe(409);
+      expect((await play(author, 'arrive', { method: 'manual', ...outside })).status).toBe(400);
+      const before = await state(a);
+      expect(before).not.toHaveProperty('answerEntered');
+      expect(before).not.toHaveProperty('arrivalMethod');
+      const confirmed = await play(author, 'arrive', { method: 'gps', ...inside, value: '01:23:45' });
+      expect((await confirmed.json() as GameResponse).game).toMatchObject({ answer: '09:00:00', arrivalMethod: 'gps', canReveal: true,
+        answerEntered: true, canEditAnswer: false, canTakeLeave: false });
+      expect((await play(author, 'leave')).status).toBe(409);
+      expect((await play(author, 'arrive', { method: 'manual' })).status).toBe(409);
+      expect(await state(a)).toEqual(before);
+      expect((await bootstrap(a)).games.find(g => g.id === 'commute')).toEqual(before);
+      expect(await state(admin)).not.toHaveProperty('answerEntered');
+      expect(JSON.stringify(await bootstrap(author))).not.toMatch(/latitude|longitude/);
+      for (const cookie of [a, b]) {
+        expect((await play(cookie, 'prediction', { value: '08:30:00' })).status).toBe(200);
+        expect((await play(cookie, 'prediction', { value: '09:00:00' })).status).toBe(200);
+      }
+      expect((await play(a, 'reveal')).status).toBe(403);
+      const reveal = await play(author, 'reveal');
+      expect(reveal.status).toBe(200);
+      const result = await state(a);
+      expect(result).toMatchObject({ phase: 'revealed', answer: '09:00:00', arrivalMethod: 'gps', canPredict: false, commuteBaseline: 30600 });
+      expect(result.results).toHaveLength(2);
+      for (const row of result.results) expect(row).toMatchObject({ score: 30, isFirst: true, firstGold: 100, participationGold: 100 });
+      expect((await play(a, 'prediction', { value: '09:00:01' })).status).toBe(409);
+      expect((await play(author, 'reveal')).status).toBe(409);
+      expect(await db.prepare("SELECT SUM(amount) n FROM ledger WHERE currency = 'gold' AND reference LIKE '%:commute:%'").first('n')).toBe(400);
+      expect(await db.prepare("SELECT COUNT(*) n FROM achievements WHERE key LIKE 'commute_%'").first('n')).toBe(8);
+    });
+
+    it('keeps the server time on a single manual arrival and schedules 18:00 KST', async () => {
+      const cookie = await authorLogin();
+      const attempts = await Promise.all([1, 2].map(() => play(cookie, 'arrive', { method: 'manual', value: '00:00:00' })));
+      expect(attempts.map(r => r.status).sort()).toEqual([200, 409]);
+      expect(await db.prepare("SELECT answer, arrival_method, reveal_at, revealed_at FROM game_rounds WHERE game_id = 'commute'").first())
+        .toEqual({ answer: '09:00:00', arrival_method: 'manual', reveal_at: Date.parse(TODAY + 'T18:00:00+09:00'), revealed_at: null });
+    });
+
+    it('records a late confirmation at the request time but counts publication at commit', async () => {
+      const press = TODAY + 'T23:49:59+09:00', commit = TODAY + 'T23:50:00+09:00';
+      const instance = runtime(await workerAt(press, commit));
+      try {
+        const database = await instance.getD1Database('DB');
+        await provision(database, migration, passwordHash);
+        const author = await authorLogin(database, instance);
+        await seedRound({ database, game: 'commute', predictions: [['min', '23:49:59']] });
+        const response = await play(author, 'arrive', { method: 'manual' }, 'commute', instance);
+        expect((await response.json() as GameResponse).game).toMatchObject({ answer: '23:49:59', phase: 'revealed',
+          revealedAt: new Date(commit).toISOString(), results: [{ score: 0, firstGold: 100 }] });
+      } finally { await instance.dispose(); }
+    });
+
+    it.each([['17:44:59', 'open'], ['17:45:00', 'closed'], ['18:00:00', 'revealed']])('checks the KST cutoff and automatic reveal at %s', async (time, phase) => {
+      const instance = runtime(await workerAt(`${TODAY}T${time}+09:00`));
+      try {
+        const database = await instance.getD1Database('DB');
+        await provision(database, migration, passwordHash);
+        const { cookie } = await login('min', instance);
+        const waiting = await state(cookie, instance);
+        if (time === '18:00:00') expect(waiting).toMatchObject({ phase: 'closed', answer: null, results: [] });
+        await seedRound({ database, game: 'commute', answer: '08:30:00', revealAt: Date.parse(TODAY + 'T18:00:00+09:00'), predictions: [['min', '08:30:12']] });
+        await database.prepare("UPDATE game_rounds SET arrival_method = 'manual' WHERE game_id = 'commute'").run();
+        const game = await state(cookie, instance);
+        expect(game.phase).toBe(phase);
+        if (phase === 'revealed') expect(game).toMatchObject({ answer: '08:30:00', arrivalMethod: 'manual', results: [{ score: 25 }] });
+        else expect(game).not.toHaveProperty('answerEntered');
+        expect((await play(cookie, 'prediction', { value: '08:30:00' }, 'commute', instance)).status).toBe(phase === 'open' ? 200 : 409);
+      } finally { await instance.dispose(); }
+    });
+
+    it('closes only eligible rounds, keeps participation gold and cancels pending results and photos', async () => {
+      const player = (await login('min')).cookie;
+      expect((await play(player, 'leave', {}, 'wake')).status).toBe(403);
+      for (const [id, author] of [['commute', await authorLogin()], ['offwork', (await login('siwon')).cookie], ['luck', (await login('yeseo')).cookie]] as const) {
+        const value = id === 'luck' ? '98' : '18:00:00';
+        expect((await play(player, 'leave', {}, id)).status).toBe(403);
+        expect((await play(player, 'prediction', { value }, id)).status).toBe(200);
+        if (id === 'luck') expect((await play(author, 'photo', { image: LUCK_PHOTO }, id)).status).toBe(200);
+        if (id !== 'commute') expect((await play(author, 'answer', { value, hint: 'hint' }, id)).status).toBe(200);
+        const response = await play(author, 'leave', {}, id);
+        expect((await response.json() as GameResponse).game).toMatchObject({ dayOff: { reason: 'leave' }, phase: 'closed', canTakeLeave: false,
+          canPredict: false, canEditAnswer: false, canReveal: false, answer: null, results: [], hint: '', photo: null });
+        expect((await play(author, 'leave', {}, id)).status).toBe(409);
+        expect((await play(player, 'prediction', { value }, id)).status).toBe(409);
+        if (id === 'commute') expect((await play(author, 'arrive', { method: 'manual' })).status).toBe(409);
+        if (id === 'luck') expect((await play(author, 'photo', { image: LUCK_PHOTO }, id)).status).toBe(409);
+        expect((await play(author, 'reveal', {}, id)).status).toBe(409);
+      }
+      expect(await db.prepare("SELECT SUM(amount) n FROM ledger WHERE reference LIKE 'predict:%'").first('n')).toBe(300);
+      expect(await db.prepare("SELECT COUNT(*) n FROM achievements WHERE key LIKE 'commute_%' OR key LIKE 'luck_%' OR key LIKE 'offwork_%'").first('n')).toBe(0);
+    });
+
+    it('skips substitute holidays for all four games through the next opening', async () => {
+      const instance = runtime(await workerAt('2027-02-09T08:30:00+09:00'));
+      try {
+        await provision(await instance.getD1Database('DB'), migration, passwordHash);
+        const { cookie } = await login('min', instance);
+        const { games } = await (await request('/api/bootstrap', { cookie, instance })).json() as BootstrapResponse;
+        expect(games).toHaveLength(4);
+        for (const game of games) expect(game.dayOff).toEqual({ reason: 'holiday', nextOpenAt: '2027-02-09T15:00:00.000Z' });
+        expect((await play(cookie, 'prediction', { roundDate: '2027-02-09', value: '08:30:00' }, 'commute', instance)).status).toBe(409);
+      } finally { await instance.dispose(); }
+    });
+  });
+
   describe('weekend rest for prediction games', () => {
     it('opens no round on Saturday or Sunday and says when the next one opens', async () => {
       const instance = runtime(await workerAt('2026-10-31T01:00:00Z')); // Saturday 10:00 KST
@@ -1863,7 +2019,7 @@ describe('Worker and D1 integration', () => {
         await provision(database, migration, passwordHash);
         const { cookie } = await login('yeseo', instance);
         const games = (await (await request('/api/bootstrap', { cookie, instance })).json() as BootstrapResponse).games;
-        expect(games.map(game => game.id)).toEqual(['wake', 'offwork', 'luck']);
+        expect(games.map(game => game.id)).toEqual(['wake', 'commute', 'offwork', 'luck']);
         for (const game of games) {
           expect(game).toMatchObject({ phase: 'closed', canPredict: false, canEditAnswer: false, canReveal: false,
             dayOff: { reason: 'weekend', nextOpenAt: '2026-11-01T15:00:00.000Z' } }); // Monday 00:00 KST
@@ -3811,8 +3967,13 @@ describe('Worker and D1 integration', () => {
       const admin = await login('admin'); const min = await login('min');
       const before = await readAdmin(admin.cookie);
       expect(before).toMatchObject({ today: TODAY, tomorrow, changes: [] });
-      expect(before.games.map(game => game.id).sort()).toEqual(['luck', 'offwork', 'wake']);
-      expect(before.games.every(game => game.canApplyToday && game.scheduledRules === null)).toBe(true);
+      expect(before.games.map(game => game.id).sort()).toEqual(['commute', 'luck', 'offwork', 'wake']);
+      expect(before.games.every(game => game.canApplyToday === (game.id !== 'commute') && game.scheduledRules === null)).toBe(true);
+      expect(before.games.find(game => game.id === 'commute')?.rules).toMatchObject({
+        enabled: true, deadline: '17:45:00', revealTime: '18:00:00', participationGold: 100, firstGold: 100,
+      });
+      expect((await request('/api/admin/games/commute', { method: 'PUT', cookie: admin.cookie,
+        body: { rules: defaultPredictionRules('commute'), effectiveFrom: TODAY } })).status).toBe(409);
       expect(before.games.find(game => game.id === 'wake')?.rules).toMatchObject({
         enabled: true, deadline: '10:30:00', participationGold: 100, firstGold: 100,
       });

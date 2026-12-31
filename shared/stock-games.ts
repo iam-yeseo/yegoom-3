@@ -4,7 +4,7 @@ import { STOCK_RULES, type Ticker } from './stocks';
 
 /** Game results that move stocks (docs/plan-stock.md §7). Authors come from
  * GAME_RULES, never hard-coded names. */
-export const GAME_STOCK: Record<GameId, Ticker> = { wake: 'MINJ', offwork: 'SIWN', luck: 'YEDO' };
+export const GAME_STOCK: Record<GameId, Ticker> = { wake: 'MINJ', commute: 'SOAR', offwork: 'SIWN', luck: 'YEDO' };
 export const STOCK_GAME_RULES = {
   /** Every 30 minutes earlier than usual: +8%, up to the daily limit (±30%, about 1 hour 53 minutes). */
   minutesPerStep: 30, bpPerStep: 800, maxBp: Math.round(STOCK_RULES.dailyLimit * 10_000),
@@ -13,7 +13,7 @@ export const STOCK_GAME_RULES = {
   luckDrop: 10,
   /** "Usual" = median of the last 14 published answers before today; fewer than 3 → default. */
   baselineRounds: 14, minRounds: 3,
-  defaults: { wake: '08:00:00', offwork: '18:00:00', luck: '50' } as const,
+  defaults: { wake: '08:00:00', commute: '08:30:00', offwork: '18:00:00', luck: '50' } as const,
   /** Results published within this many days still become events (weekend gap). */
   lookbackDays: 4,
   /** YEGM mosquito hunts: 0–2 per YEGM trading day, 55% success, ±10–30% (`curve`: see `effectSize`). */
@@ -27,11 +27,14 @@ export const isAuthorOf = (username: string, game: GameId) => GAME_RULES[game].a
 const seconds = (time: string) => Number(time.slice(0, 2)) * 3600 + Number(time.slice(3, 5)) * 60 + Number(time.slice(6, 8) || 0);
 const clock = (total: number) => `${String(Math.floor(total / 3600)).padStart(2, '0')}:${String(Math.floor(total / 60) % 60).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 /** Median of HH:MM:SS answers (the mean of the two middle values when even). */
-export function usualTime(answers: readonly string[], game: 'wake' | 'offwork'): string {
-  if (answers.length < STOCK_GAME_RULES.minRounds) return STOCK_GAME_RULES.defaults[game];
+export function usualTimeSeconds(answers: readonly string[], game: Exclude<GameId, 'luck'>): number {
+  if (answers.length < STOCK_GAME_RULES.minRounds) return seconds(STOCK_GAME_RULES.defaults[game]);
   const sorted = answers.map(seconds).sort((a, b) => a - b);
   const middle = sorted.length >> 1;
-  return clock(sorted.length % 2 ? sorted[middle]! : Math.round((sorted[middle - 1]! + sorted[middle]!) / 2));
+  return sorted.length % 2 ? sorted[middle]! : Math.round((sorted[middle - 1]! + sorted[middle]!) / 2);
+}
+export function usualTime(answers: readonly string[], game: Exclude<GameId, 'luck'>): string {
+  return clock(usualTimeSeconds(answers, game));
 }
 /** Median of 0–100 luck scores. */
 export function usualScore(answers: readonly string[]): string {
@@ -52,6 +55,10 @@ export function gameEffectBp(game: GameId, answer: string, usual: string): numbe
   const minutesEarlier = (seconds(usual) - seconds(answer)) / 60;
   return clamp((minutesEarlier / minutesPerStep) * bpPerStep);
 }
+/** The result card shows the same basis points as the SOAR event. */
+export function commuteEffectBp(answer: string, baselineSeconds: number): number {
+  return gameEffectBp('commute', answer, clock(baselineSeconds));
+}
 
 const hm = (time: string) => `${time.slice(0, 2)}시 ${time.slice(3, 5)}분`;
 /** The second half of a game article (`name` is the author's nickname). */
@@ -68,6 +75,20 @@ const GAME_LINES: Record<GameId, Record<'up' | 'down', readonly ((name: string) 
       () => '알람은 열두 번 울다 목이 쉬었다. 공장은 목캔디를 보냈다.',
       () => '이불과의 협상이 길어졌다. 이불 쪽은 "5분만"을 열 번 반복했다.',
       () => '침대가 놓아주지 않았다는 주장이다. 꿀잠 침대 개발팀만 조용히 뿌듯해했다.',
+    ],
+  },
+  commute: {
+    up: [
+      () => '소니항공 첫 비행기보다 빨랐다. 기장이 출근길을 물어왔다.',
+      () => '출근 도장을 찍고 나서야 모닝콜이 울렸다. 소니항공은 이 노선을 신설하기로 했다.',
+      () => '신호등이 전부 초록불이었다. 관제탑도 박수를 보냈다.',
+      () => '사무실 불을 켜자 활주로에도 불이 들어왔다. 오늘 첫 비행은 정시 출발이다.',
+    ],
+    down: [
+      () => '엘리베이터가 층마다 멈췄다. 소니항공은 경유지가 너무 많았다며 고개를 저었다.',
+      () => '눈앞에서 버스가 떠났다. 소니항공은 자사 출발 원칙과 같다며 환불을 거부했다.',
+      () => '이불이 안전벨트를 풀어 주지 않았다. 관제탑은 이륙 지연을 알렸다.',
+      () => '커피를 기다리다 탑승 마감 방송을 들었다. 얼음은 아직 녹지 않았다.',
     ],
   },
   offwork: {
@@ -99,6 +120,11 @@ const GAME_LINES: Record<GameId, Record<'up' | 'down', readonly ((name: string) 
     ],
   },
 };
+const TIME_ARTICLES = {
+  wake: ['기상', '일어났다', 'MJ일렉트로닉스', 'MJ일렉트로닉스 공장도 평소 속도로 돌아갔다.'],
+  commute: ['출근', '출근했다', '소니항공', '소니항공 첫 비행기도 제시간에 도착했다.'],
+  offwork: ['퇴근', '퇴근했다', 'SW전자', 'SW전자 휴대폰도 평소처럼 접혔다.'],
+} as const;
 /** Template article for a game result. `variant` (any non-negative integer) picks the joke. */
 export function gameArticle(game: GameId, answer: string, author: string, usual: string, effectBp: number, variant = 0): { headline: string; body: string } {
   const up = effectBp > 0, flat = effectBp === 0;
@@ -112,12 +138,14 @@ export function gameArticle(game: GameId, answer: string, author: string, usual:
       body: flat ? `${author}님의 행운이 평소만큼이라 예도어 연습생들도 평소처럼 연습했다.`
         : `평소(${usual}점)보다 ${points}점 ${up ? '높다' : '낮다'}. ${joke}` };
   }
-  const minutes = Math.round(Math.abs(seconds(usual) - seconds(answer)) / 60);
-  const versus = minutes === 0 ? '평소와 같은 시각에' : `평소(${hm(usual)})보다 ${minutes}분 ${up ? '일찍' : '늦게'}`;
-  const [verb, company, still] = game === 'wake' ? ['기상', 'MJ일렉트로닉스', 'MJ일렉트로닉스 공장도 평소 속도로 돌아갔다.']
-    : ['퇴근', 'SW전자', 'SW전자 휴대폰도 평소처럼 접혔다.'];
+  const earlier = seconds(usual) - seconds(answer);
+  const minutes = Math.round(Math.abs(earlier) / 60);
+  const versus = game === 'commute' && earlier !== 0 && Math.abs(earlier) < 60
+    ? `평소(${usual})보다 ${Math.abs(earlier)}초 ${earlier > 0 ? '일찍' : '늦게'}`
+    : minutes === 0 ? '평소와 같은 시각에' : `평소(${hm(usual)})보다 ${minutes}분 ${up ? '일찍' : '늦게'}`;
+  const [verb, action, company, still] = TIME_ARTICLES[game];
   return { headline: `[속보] ${author}님 ${hm(answer)} ${verb}, ${company} ${mood}`,
-    body: `${versus} ${game === 'wake' ? '일어났다' : '퇴근했다'}는 소식이다. ${flat ? still : joke}` };
+    body: `${versus} ${action}는 소식이다. ${flat ? still : joke}` };
 }
 
 const MOSQUITO = {

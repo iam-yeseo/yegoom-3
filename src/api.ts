@@ -8,6 +8,7 @@ import type {
   AuthResponse,
   BootstrapResponse, BootstrapSummary,
   GameId,
+  CommutePoint,
   GameResponse,
   HistoryResponse,
   AttendanceState,
@@ -222,6 +223,10 @@ export const api = {
     accountRequest<PushSettingsResponse>(id, "/push/subscribe", { method: "POST", body: JSON.stringify({ subscription }) }),
   unsubscribePush: (id: string) => accountRequest<PushSettingsResponse>(id, "/push/unsubscribe", { method: "POST", body: "{}" }),
   admin: (owner: string) => accountRequest<AdminState>(owner, "/admin"),
+  commuteLocation: (owner: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
+    accountRequest<{ location: CommutePoint | null }>(owner, "/admin/commute-location", { signal })),
+  saveCommuteLocation: (owner: string, point: CommutePoint) => bounded(ANSWER_LIMIT_MS, CONFIRM_LATE, signal =>
+    accountRequest<{ location: CommutePoint }>(owner, "/admin/commute-location", { method: "PUT", signal, body: JSON.stringify(point) })),
   saveGameSettings: (id: GameId, rules: PredictionRules, effectiveFrom: string, expectedUserId: string) => request<AdminState>(`/admin/games/${id}`, {
     method: "PUT", body: JSON.stringify({ rules, effectiveFrom, expectedUserId }),
   }),
@@ -383,6 +388,13 @@ export const api = {
     accountRequest<AdminState>(owner, `/admin/market-holidays/${date}`, { method: "DELETE", body: JSON.stringify({}) }),
   history: (id: GameId) => request<HistoryResponse>(`/games/${id}/history`),
   wake: (roundDate: string, owner: string) => accountRequest<GameResponse>(owner, "/games/wake/wake", { method: "POST", body: JSON.stringify({ roundDate }) }),
+  checkLocation: (roundDate: string, point: CommutePoint, owner: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
+    accountRequest<{ inside: boolean }>(owner, "/games/commute/location", { method: "POST", signal, body: JSON.stringify({ roundDate, latitude: point.latitude, longitude: point.longitude }) })),
+  commute: (roundDate: string, input: ({ method: "gps" } & CommutePoint) | { method: "manual" }, owner: string) => bounded(ANSWER_LIMIT_MS, CONFIRM_LATE, signal =>
+    accountRequest<GameResponse>(owner, "/games/commute/arrive", { method: "POST", signal, body: JSON.stringify(
+      input.method === "manual" ? { roundDate, method: "manual" } : { roundDate, method: "gps", latitude: input.latitude, longitude: input.longitude }) })),
+  leave: (id: GameId, roundDate: string, owner: string) => bounded(ANSWER_LIMIT_MS, CONFIRM_LATE, signal =>
+    accountRequest<GameResponse>(owner, `/games/${id}/leave`, { method: "POST", signal, body: JSON.stringify({ roundDate }) })),
   bootstrapSummary: (owner: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
     request<BootstrapSummary | BootstrapResponse>("/bootstrap", { signal, headers: { "X-Bootstrap-Summary-For": owner } })),
   bootstrap: () => bounded(ANSWER_LIMIT_MS, "연결이 늦어지고 있어요. 다시 연결해 주세요.", signal => request<BootstrapResponse>("/bootstrap", { signal })),

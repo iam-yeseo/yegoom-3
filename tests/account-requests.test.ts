@@ -17,6 +17,31 @@ describe('requests scoped to the account that opened the screen', () => {
   });
   afterEach(() => { vi.unstubAllGlobals(); });
 
+  it('keeps coordinates out of URLs, leave, and manual confirmations and pins each request to the original viewer', async () => {
+    send.mockImplementation(async () => Response.json({ error: { code: 'ACCOUNT_CHANGED' } }, { status: 409 }));
+    const point = { latitude: -1.25, longitude: 0 };
+    const reading = { ...point, accuracy: 20 };
+    const roundDate = '2026-12-31';
+    const attempts = [
+      api.commuteLocation('admin'), api.saveCommuteLocation('admin', point),
+      api.checkLocation(roundDate, reading, 'soeun'),
+      api.commute(roundDate, { ...reading, method: 'gps' }, 'soeun'),
+      api.commute(roundDate, { ...reading, method: 'manual' }, 'soeun'),
+      api.leave('commute', roundDate, 'soeun'),
+    ];
+    await Promise.all(attempts.map(attempt => expect(attempt).rejects.toMatchObject({ code: 'ACCOUNT_CHANGED' })));
+    expect(send.mock.calls.map(([path, init]) => [
+      path, init?.method ?? 'GET', new Headers(init?.headers).get('X-Expected-User-Id'), init?.body ? JSON.parse(String(init.body)) : null,
+    ])).toEqual([
+      ['/api/admin/commute-location', 'GET', 'admin', null],
+      ['/api/admin/commute-location', 'PUT', 'admin', point],
+      ['/api/games/commute/location', 'POST', 'soeun', { roundDate, ...point }],
+      ['/api/games/commute/arrive', 'POST', 'soeun', { roundDate, ...point, method: 'gps' }],
+      ['/api/games/commute/arrive', 'POST', 'soeun', { roundDate, method: 'manual' }],
+      ['/api/games/commute/leave', 'POST', 'soeun', { roundDate }],
+    ]);
+  });
+
   it('binds the machine, shop, and tag requests to the original account, including reads', async () => {
     send.mockImplementation(async () => Response.json({ error: { code: 'ACCOUNT_CHANGED' } }, { status: 409 }));
     const attempts = [

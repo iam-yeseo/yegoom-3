@@ -42,7 +42,7 @@ function asBefore() {
 
 describe('0069 over the rooms that are kept already', () => {
   const { layout, room } = asBefore(), text = JSON.stringify(room);
-  let tables: unknown[], gold: unknown;
+  let tables: unknown[], afterVisits: unknown[], gold: unknown;
   const others = async () => (await db.prepare("SELECT name, sql FROM sqlite_master WHERE name NOT LIKE 'myroom_%' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf%' ORDER BY name").all()).results;
   const played = async () => (await db.prepare('SELECT id, user_id, score, gold, result_json FROM claw_plays ORDER BY id').all()).results;
   beforeAll(async () => {
@@ -57,14 +57,17 @@ describe('0069 over the rooms that are kept already', () => {
     await catchDolls(db, 'min', 1);
     await db.prepare("INSERT INTO myroom_rooms (user_id, lab, revision, room_json, saved_at) VALUES ('min', 1, 7, ?, '2026-12-27T12:00:00.000Z')").bind(text).run();
     [tables, gold] = [await others(), await played()];
-    await apply(files.filter(name => name >= NEW));
+    // Compare the schema immediately around 0069, before later games change their own tables.
+    await apply([NEW]);
+    afterVisits = await others();
+    await apply(files.filter(name => name > NEW));
   }, 60_000);
   afterAll(() => instance.dispose());
 
   it('leaves the kept rooms and everything outside them as they were', async () => {
     expect((await db.prepare('SELECT * FROM myroom_rooms').all()).results).toEqual([
       { user_id: 'min', lab: 1, revision: 7, room_json: text, saved_at: '2026-12-27T12:00:00.000Z', format: 1 }]);
-    expect(await others()).toEqual(tables);
+    expect(afterVisits).toEqual(tables);
     expect(await played()).toEqual(gold);
     expect((await db.prepare('PRAGMA foreign_key_check').all()).results).toEqual([]);
   });

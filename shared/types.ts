@@ -12,7 +12,8 @@ import type { RankingPeriod, ScoreGame } from './ranking-periods';
 import type { NicknameTagGrade } from './nickname-tags';
 
 import type { SwitchId } from './game-switches';
-export type GameId = 'wake' | 'offwork' | 'luck';
+export type GameId = 'wake' | 'offwork' | 'luck' | 'commute';
+export interface CommutePoint { latitude: number; longitude: number }
 export type Role = 'player' | 'admin';
 export interface PhotoMetadata { url: string; version: number }
 export interface ProfileMetadata { displayName: string; photoVersion: number | null }
@@ -58,6 +59,7 @@ export interface GameResult {
   gold: number;
 }
 export interface GameHistoryRound {
+  arrivalMethod?: 'gps' | 'manual' | null;
   roundDate: string;
   answer: string;
   results: GameResult[];
@@ -75,14 +77,18 @@ export interface GameState {
   hint: string;
   prediction: string | null;
   answer: string | null;
-  answerEntered: boolean;
+  /** Omitted for other players until a commute round is public. */
+  answerEntered?: boolean;
+  arrivalMethod?: 'gps' | 'manual' | null;
+  revealedAt?: string | null;
+  commuteBaseline?: number;
+  canTakeLeave?: boolean;
   results: GameResult[];
   participants: { playerId: string; username: string; displayName: string; photoVersion: number | null; submitted: boolean }[];
   canPredict: boolean;
   canEditAnswer: boolean;
   canReveal: boolean;
-  /** Set on a rest day (weekend): no round today; the next one opens at this instant. */
-  dayOff?: { reason: 'weekend'; nextOpenAt: string } | null;
+  dayOff?: { reason: 'weekend' | 'holiday' | 'leave'; nextOpenAt: string } | null;
 }
 export interface LedgerEntry {
   id: string;

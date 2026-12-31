@@ -3,7 +3,7 @@ import type { Miniflare } from 'miniflare';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ACHIEVEMENT_RULES } from '../shared/achievements';
-import { ACHIEVEMENT_SCOPES, achievementScopesFor, readAchievements, syncAchievements, syncAchievementsFor, syncMarketAchievements, unlockedAchievements, type AchievementScope, type Facts } from '../worker/achievements';
+import { ACHIEVEMENT_SCOPES, achievementScopesFor, claimAchievement, readAchievements, syncAchievements, syncAchievementsFor, syncMarketAchievements, unlockedAchievements, type AchievementScope, type Facts } from '../worker/achievements';
 import { LEGACY_FACTS_SQL } from './fixtures/legacy-achievement-facts';
 
 type Database = Awaited<ReturnType<Miniflare['getD1Database']>>;
@@ -150,6 +150,48 @@ async function seedStocks(userId = 'min') {
 }
 
 describe('achievement checks by activity', () => {
+  it('pays the commute participation badge once and the three precision badges per published day', async () => {
+    const user = { id: 'min', role: 'player' } as const;
+    for (const date of [day(1), TODAY]) {
+      const reveal = Date.parse(`${date}T18:00:00+09:00`);
+      await run("INSERT INTO game_rounds (game_id, round_date, answer, reveal_at, updated_at) VALUES ('commute', ?, '08:30:00', ?, 0)", date, reveal);
+      await run("INSERT INTO predictions (game_id, round_date, player_id, value, updated_at) VALUES ('commute', ?, 'min', '08:30:00', 0)", date);
+      const checks = async (at: number) => (await syncAchievements(d1(), 'min', new Date(at), [], ['prediction']))
+        .filter(item => item.key.startsWith('commute_'));
+      expect(await checks(reveal - 1)).toEqual([]);
+      const claims = await checks(reveal);
+      expect(claims).toEqual([
+        ...(date === TODAY ? [] : [{ key: 'commute_join', periodKey: '' }]),
+        ...['commute_near', 'commute_close', 'commute_exact'].map(key => ({ key, periodKey: date })),
+      ]);
+      expect((await claimAchievement(d1(), user, { claims }, new Date(reveal))).claimedGold).toBe(date === TODAY ? 600 : 650);
+      expect(await checks(reveal + 1)).toEqual([]);
+    }
+    const badges = (v: string) => unlockedAchievements({ games: JSON.stringify([{ g: 'commute', d: TODAY, a: '08:30:00', v }]) }, new Set())
+      .map(item => item.key).filter(key => key.startsWith('commute_'));
+    expect(badges('08:29:00')).toEqual(['commute_near', 'commute_close']);
+    expect(badges('08:28:59')).toEqual(['commute_near']);
+    expect(badges('08:33:00')).toEqual(['commute_near']);
+    expect(badges('08:33:01')).toEqual([]);
+  });
+
+  it('never unlocks or pays participation from a canceled prediction, even if the achievements screen was opened before leave', async () => {
+    const user = { id: 'min', role: 'player' } as const;
+    const games = ['commute', 'offwork', 'luck'];
+    for (const game of games) {
+      await run('INSERT INTO game_rounds (game_id, round_date, updated_at) VALUES (?, ?, 0)', game, TODAY);
+      await run("INSERT INTO predictions (game_id, round_date, player_id, value, updated_at) VALUES (?, ?, 'min', ?, 0)",
+        game, TODAY, game === 'luck' ? '90' : '08:30:00');
+    }
+    const claims = games.map(game => ({ key: `${game}_join`, periodKey: '' }));
+    for (const at of [NOW, new Date(`${TODAY}T18:00:00+09:00`)]) {
+      if (at !== NOW) await run('UPDATE game_rounds SET leave_at = ? WHERE round_date = ?', NOW.getTime() + 1, TODAY);
+      const view = await readAchievements(d1(), user, at);
+      expect(view.progress.filter(item => games.some(game => item.key.startsWith(game)))).toEqual([]);
+      await expect(claimAchievement(d1(), user, { claims }, at)).rejects.toMatchObject({ code: 'NOT_UNLOCKED' });
+    }
+  });
+
   it('keeps the restored 5-goal amount while excluding retired achievements from the list and counts', async () => {
     await run(`INSERT INTO achievements (user_id, key, period_key, unlocked_at, claimed_at, reward_gold) VALUES
       ('min', 'freethrow_3', ?1, ?2, ?2, NULL),

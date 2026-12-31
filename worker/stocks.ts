@@ -2,15 +2,14 @@ import { ADMIN_GRANT_SQL, grantBindings, requireAdminGrant, type AdminGrant } fr
 import { STOCK_RULES, isTicker, stockInfo, type Ticker } from '../shared/stocks';
 import { isTradingDay, isWeekend, kstDateOf, kstTimestamp, marketStatus, tradesOn } from '../shared/market-calendar';
 import { advanceMarket, advanceStart, latestTickAt, marketSteps, marketVersion, pricedUntil, nextTickAt, pendingTicks, type PendingEvent, type StockRow, type StockStatus } from '../shared/stock-market';
-import { GAME_STOCK, STOCK_GAME_RULES, gameArticle, gameEffectBp, gameForTicker, isAuthorOf, usualScore, usualTime } from '../shared/stock-games';
-import { GAME_RULES } from '../shared/balance';
+import { GAME_STOCK, STOCK_GAME_RULES, gameArticle, gameEffectBp, gameForTicker, isAuthorOf, usualScore, usualTime, usualTimeSeconds } from '../shared/stock-games';
+import { AI_RULES, GAME_RULES, predictionDayOff } from '../shared/balance';
 import type { GameId } from '../shared/types';
 import { settleDueSnacks } from './snack';
 import { readGameRules } from './game-settings';
 import { notify } from './notifications';
 import { hashToken } from './crypto';
 import { syncMarketAchievements } from './achievements';
-import { AI_RULES } from '../shared/balance';
 import { applyLimitDrafts, writeCloseNews, writeMorningNews, type AiWriters } from './stock-ai';
 import { whaleBody } from '../shared/stock-news-templates';
 import type { Candle, MarketClock, MarketHoliday, StockDetailView, StockHomeSummary, StockMarketView, StockNewsItem, StockNewsKind, StockNewsPage, StockQuote, StockTradeResponse, StockTradeView, StockUnchanged } from '../shared/stock-types';
@@ -70,6 +69,17 @@ const eventOf = (row: EventRow): PendingEvent => {
   const context = JSON.parse(row.context_json || '{}') as { headline?: string; body?: string };
   return { id: row.id, ticker: row.ticker, kind: row.kind, effectBp: row.effectBp, applyAt: row.applyAt, headline: context.headline, body: context.body };
 };
+const publishedHistory = (db: D1Database, game: GameId, date: string, now: number) =>
+  db.prepare(`SELECT answer FROM game_rounds WHERE game_id = ? AND round_date < ? AND answer IS NOT NULL AND leave_at IS NULL
+    AND (revealed_at IS NOT NULL OR reveal_at <= ?) ORDER BY round_date DESC LIMIT ?`)
+    .bind(game, date, now, STOCK_GAME_RULES.baselineRounds);
+
+/** Seconds from midnight, based on the same prior rounds used by the market. */
+export async function commuteBaseline(db: D1Database, date: string, now: number): Promise<number> {
+  const history = await publishedHistory(db, 'commute', date, now).all<{ answer: string }>();
+  return usualTimeSeconds(history.results.map(row => row.answer), 'commute');
+}
+
 /** Turn newly published game results into price events (§7). The event time is
  * the publication time: during market hours the stock moves at that instant,
  * otherwise at the next open. Runs on any stock read, the Cron and right after
@@ -79,9 +89,7 @@ async function createGameEvents(db: D1Database, rounds: readonly PublishedRound[
   for (const round of rounds) {
     const author = GAME_RULES[round.game_id].author;
     const [history, person] = await db.batch([
-      db.prepare(`SELECT answer FROM game_rounds WHERE game_id = ? AND round_date < ? AND answer IS NOT NULL
-        AND (revealed_at IS NOT NULL OR reveal_at <= ?) ORDER BY round_date DESC LIMIT ?`)
-        .bind(round.game_id, round.round_date, now, STOCK_GAME_RULES.baselineRounds),
+      publishedHistory(db, round.game_id, round.round_date, now),
       db.prepare('SELECT display_name FROM users WHERE username = ? COLLATE NOCASE').bind(author),
     ]);
     const answers = (history!.results as { answer: string }[]).map(row => row.answer);
@@ -110,7 +118,7 @@ export async function advanceStocks(db: D1Database, secret: string, now: number)
     db.prepare('SELECT date, reason FROM market_holidays WHERE date >= ? ORDER BY date').bind(holidayFrom),
     // Published game results that have no stock event yet (idempotent by id).
     db.prepare(`SELECT r.game_id, r.round_date, r.answer, COALESCE(r.revealed_at, r.reveal_at) AS published_at FROM game_rounds r
-      WHERE r.answer IS NOT NULL AND (r.revealed_at IS NOT NULL OR r.reveal_at <= ?) AND r.round_date >= ?
+      WHERE r.answer IS NOT NULL AND r.leave_at IS NULL AND (r.revealed_at IS NOT NULL OR r.reveal_at <= ?) AND r.round_date >= ?
         AND NOT EXISTS (SELECT 1 FROM stock_events e WHERE e.id = 'game:' || r.game_id || ':' || r.round_date)`)
       .bind(now, kstDateOf(now - STOCK_GAME_RULES.lookbackDays * 86_400_000)),
     pendingEvents,
@@ -197,10 +205,12 @@ async function authorLocked(db: D1Database, user: StockUser, ticker: Ticker, now
   const row = (await db.prepare(`SELECT
       EXISTS (SELECT 1 FROM stock_events WHERE ticker = ? AND kind = 'game' AND applied_at IS NULL) AS pending,
       EXISTS (SELECT 1 FROM stock_events WHERE id = ? AND applied_at IS NOT NULL) AS applied,
-      (SELECT settings_json FROM game_rounds WHERE game_id = ? AND round_date = ?) AS snapshot`)
-    .bind(ticker, `game:${game}:${today}`, game, today).first<{ pending: number; applied: number; snapshot: string | null }>())!;
+      r.settings_json AS snapshot, r.leave_at
+    FROM (SELECT 1) LEFT JOIN game_rounds r ON r.game_id = ? AND r.round_date = ?`)
+    .bind(ticker, `game:${game}:${today}`, game, today).first<{ pending: number; applied: number; snapshot: string | null; leave_at: number | null }>())!;
+  // Today's break never lifts a previous day's lock before its opening price is set.
   if (row.pending) return true;
-  if (row.applied) return false;
+  if (row.applied || row.leave_at != null || predictionDayOff(today)) return false;
   return (await readGameRules(db, game, today, row.snapshot)).enabled;
 }
 

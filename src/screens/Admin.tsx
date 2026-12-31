@@ -1,11 +1,13 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api } from "../api";
 import { NOTIFICATION_RULES } from "../../shared/notifications";
+import { PREDICTION_IDS } from "../../shared/balance";
 import { ADMIN_LIMITS, type AdminBingoConfig, type AdminChange, type AdminClawConfig, type AdminGameSettings, type AdminState, type PredictionRules } from "../../shared/admin";
 import { SWITCH_GAMES, SWITCH_SHOP, isSwitchGame, isSwitchId, switchGameName, type GameSwitches, type SwitchId } from "../../shared/game-switches";
 import { scoreThresholdLabel, validatePredictionRules } from "../../shared/game-settings";
 import type { GameId } from "../../shared/types";
 import { SectionTitle, Segmented, art, artSrc, honorific, useDisplayNameLookup } from "../components/UI";
+import { SettingRow } from "../components/SettingSheet";
 import { formatDateTime, formatTime, formatTimeSeconds } from "../format";
 import { chipStyle, gameRows, useSoloRows, type ChipKind, type GameRow } from "./GameLists";
 import type { HomeData } from "./Home";
@@ -35,7 +37,7 @@ interface Loaded {
   onReload: () => void;
   preview?: boolean;
 }
-const names: Record<GameId, string> = { wake: "기상시간", offwork: "퇴근시간", luck: "행운 점수" };
+const names: Record<GameId, string> = { wake: "기상시간", commute: "출근시간", offwork: "퇴근시간", luck: "행운 점수" };
 const copyRules = (rules: PredictionRules): PredictionRules => ({ ...rules, scoreTable: rules.scoreTable.map(tier => ({ ...tier })) });
 const numericValue = (value: number) => Number.isFinite(value) ? value : "";
 const explain = (error: unknown) => error instanceof Error ? error.message : "저장하지 못했어요. 잠시 후 다시 시도해 주세요.";
@@ -162,8 +164,8 @@ function PredictionForm({ game, today, tomorrow, disabled, onSave }: {
     </fieldset>
     <fieldset className="admin-fieldset" disabled={blocked}>
       <legend>예측 마감 시각</legend>
-      {game.id === "wake" ? <p className="admin-fixed-deadline">{formatTime(rules.deadline)}<span>기상시간 마감은 고정이에요</span></p>
-        : <><ClockInput value={rules.deadline} onChange={deadline => change({ ...rules, deadline })} label={`${names[game.id]} 예측 마감`} disabled={blocked} /><p className="admin-form-note">{game.id === "luck" ? `${formatTime(rules.revealTime!)} 자동 공개 전이어야 해요.` : "한국 시간 기준으로 적용돼요."}</p></>}
+      {game.id === "wake" || game.id === "commute" ? <p className="admin-fixed-deadline">{formatTime(rules.deadline)}<span>{names[game.id]} 마감은 고정이에요</span></p>
+        : <><ClockInput value={rules.deadline} onChange={deadline => change({ ...rules, deadline })} label={`${names[game.id]} 예측 마감`} disabled={blocked} /><p className="admin-form-note">{rules.revealTime ? `${formatTime(rules.revealTime)} 자동 공개 전이어야 해요.` : "한국 시간 기준으로 적용돼요."}</p></>}
     </fieldset>
     <fieldset className="admin-fieldset admin-effective-date" disabled={blocked}>
       <legend>적용 시점</legend>
@@ -209,8 +211,8 @@ interface RowInfo extends Pick<GameRow, "name" | "icon" | "image" | "sub"> {
   art?: ReactNode;
 }
 /** One game on the operator's list: open it, switch it, and (where it has any) change its settings underneath. */
-function AdminRow({ row, label = row.name, go, side, error, summary, children }: {
-  row: RowInfo; go: Go; side?: ReactNode; error?: string; summary?: string; children?: ReactNode;
+function AdminRow({ row, label = row.name, go, side, extra, error, summary, children }: {
+  row: RowInfo; go: Go; side?: ReactNode; extra?: ReactNode; error?: string; summary?: string; children?: ReactNode;
   /** The short name its settings are known by, when the row's title is longer. */
   label?: string;
 }) {
@@ -229,6 +231,7 @@ function AdminRow({ row, label = row.name, go, side, error, summary, children }:
       {side && <div className="admin-row-side">{side}</div>}
     </div>
     {error && <p className="admin-form-error admin-row-error" role="alert">{error}</p>}
+    {extra}
     {children && <>
       <button className="admin-card-toggle" type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(value => !value)}>
         <span>{summary}</span><span className="admin-card-chevron" aria-hidden="true">{open ? "−" : "+"}</span>
@@ -320,7 +323,7 @@ function BingoPanel({ config, disabled, onSave }: { config: AdminBingoConfig; di
 
 function record(value: unknown): Record<string, unknown> { return value !== null && typeof value === "object" ? value as Record<string, unknown> : {}; }
 function gameForTarget(target: string): GameId | null {
-  return (["wake", "offwork", "luck"] as const).find(id => target === id || target === `game:${id}` || target === `game/${id}`) ?? null;
+  return PREDICTION_IDS.find(id => target === id || target === `game:${id}` || target === `game/${id}`) ?? null;
 }
 const switchOf = (target: string) => { const id = target.startsWith("switch:") ? target.slice(7) : null; return isSwitchId(id) ? id : null; };
 function changeSummary(change: AdminChange): string[] {
@@ -485,6 +488,7 @@ export function AdminGames({ view, go, mystery, state, loading, error, onReload,
         const game = state?.games.find(item => item.id === id);
         if (game && state) return <AdminRow key={row.path} row={row} label={names[game.id]} go={go}
           side={<><Chip kind={row.chip} />{game.scheduledRules && <span className="pill lavender">내일 변경 예정</span>}</>}
+          extra={game.id === "commute" && <SettingRow label="회사 위치 설정" onClick={() => go("/admin/commute-location")} />}
           summary={`규칙 · ${formatTime(game.rules.deadline)} 마감 · 참여 ${game.rules.participationGold}G`}>
           <PredictionForm game={game} today={state.today} tomorrow={state.tomorrow} disabled={loading} onSave={actions.onSaveGame} />
         </AdminRow>;

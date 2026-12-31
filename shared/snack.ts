@@ -1,4 +1,5 @@
-import { nextPredictionOpenAt, predictionDayOff } from './balance';
+import { nextWeekdayOpenAt } from './balance';
+import { isWeekend } from './holidays';
 import { kstDateOf, kstTimestamp } from './market-calendar';
 import { stockInfo } from './stocks';
 
@@ -55,7 +56,7 @@ export function snackFood(name: string) {
 /** One draw per shop, in decreasing point order. The Worker supplies a fresh seed
  * and freezes the winning draw in D1. Previews repeat the same draw for a date. */
 export function snackMenus(roundDate: string, seed = (Date.parse(roundDate) / 86400000 + 991) * 2654435761 >>> 0): string[] {
-  if (predictionDayOff(roundDate)) return [];
+  if (isWeekend(roundDate)) return [];
   const pick = (n: number) => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return Math.floor(seed / 4294967296 * n);
@@ -72,8 +73,8 @@ export function snackWindow(now: number): Pick<SnackSummary, 'roundDate' | 'clos
   const roundDate = kstDateOf(now);
   const close = kstTimestamp(roundDate, '21:00');
   return {
-    roundDate, closesAt: new Date(close).toISOString(), nextOpenAt: new Date(nextPredictionOpenAt(roundDate)).toISOString(),
-    status: predictionDayOff(roundDate) ? 'weekend' : now < close ? 'open' : 'closed',
+    roundDate, closesAt: new Date(close).toISOString(), nextOpenAt: new Date(nextWeekdayOpenAt(roundDate)).toISOString(),
+    status: isWeekend(roundDate) ? 'weekend' : now < close ? 'open' : 'closed',
   };
 }
 

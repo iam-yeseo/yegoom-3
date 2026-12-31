@@ -1,3 +1,4 @@
+import { holidayName, isWeekend } from './holidays';
 import type { GameId, Inventory } from './types';
 
 export const ANNOUNCEMENT_RULES = { recentMs: 10 * 60_000, limit: 5, displayMs: 4000, lottoRanks: [1, 2, 3] as const } as const;
@@ -78,19 +79,23 @@ export const scoreCounts = (gameDate: string, earnedAt: number): boolean => earn
 /** The published prediction rules, shared by settlement, help, and previews. */
 export const GAME_RULES = {
   wake: { title: '기상시간 맞히기', author: 'min', deadline: '10:30:00' },
+  commute: { title: '출근 시간 맞히기', author: 'soeun', deadline: '17:45:00', revealTime: '18:00:00' },
   offwork: { title: '퇴근시간 맞히기', author: 'siwon', deadline: '17:00:00' },
   luck: { title: '행운 점수 맞히기', author: 'yeseo', deadline: '17:00:00', revealTime: '18:00:00' },
 } as const satisfies Record<GameId, { title: string; author: string; deadline: string; revealTime?: string }>;
 
-/** The three prediction games rest on Saturday and Sunday (KST): no round opens
- * on those dates, whatever the administrator's ON/OFF setting says. */
-export const predictionDayOff = (date: string): boolean => [0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay());
-/** When the next round after a rest day opens: 00:00 KST of the next weekday. */
-export function nextPredictionOpenAt(date: string): number {
+export const COMMUTE_RADIUS_METERS = 150;
+export const PREDICTION_IDS = Object.keys(GAME_RULES) as GameId[];
+export const predictionDayOffReason = (date: string) => isWeekend(date) ? 'weekend' : holidayName(date) ? 'holiday' : null;
+export const predictionDayOff = (date: string) => predictionDayOffReason(date) !== null;
+
+function nextOpening(date: string, closed: (date: string) => boolean): number {
   let next = Date.parse(`${date}T00:00:00+09:00`);
-  do next += 86_400_000; while (predictionDayOff(new Date(next + 9 * 3_600_000).toISOString().slice(0, 10)));
+  do next += 86_400_000; while (closed(new Date(next + 9 * 3_600_000).toISOString().slice(0, 10)));
   return next;
 }
+export const nextPredictionOpenAt = (date: string) => nextOpening(date, predictionDayOff);
+export const nextWeekdayOpenAt = (date: string) => nextOpening(date, isWeekend);
 
 export const PREDICTION_REWARDS = { participationGold: 100, firstGold: 100 } as const;
 export const ATTENDANCE_RULES = {
@@ -375,6 +380,12 @@ export interface RoomRules {
   /** What the glass case for a legendary doll costs once the game is released. null: not decided, and not on sale. */
   dome: number | null;
 }
+const commuteScores = [
+  { maxDifference: 0, points: 30 }, { maxDifference: 15, points: 25 },
+  { maxDifference: 30, points: 20 }, { maxDifference: 60, points: 15 },
+  { maxDifference: 180, points: 10 }, { maxDifference: 300, points: 5 },
+  { maxDifference: 600, points: 1 },
+] as const;
 export const SCORE_TABLES = {
   wake: [
     { maxDifference: 0, points: 30 }, { maxDifference: 60, points: 25 },
@@ -382,12 +393,8 @@ export const SCORE_TABLES = {
     { maxDifference: 1800, points: 10 }, { maxDifference: 3600, points: 5 },
     { maxDifference: 7200, points: 3 },
   ],
-  offwork: [
-    { maxDifference: 0, points: 30 }, { maxDifference: 15, points: 25 },
-    { maxDifference: 30, points: 20 }, { maxDifference: 60, points: 15 },
-    { maxDifference: 180, points: 10 }, { maxDifference: 300, points: 5 },
-    { maxDifference: 600, points: 1 },
-  ],
+  offwork: commuteScores,
+  commute: commuteScores,
   luck: [
     { maxDifference: 0, points: 15 }, { maxDifference: 1, points: 12 },
     { maxDifference: 2, points: 10 }, { maxDifference: 3, points: 8 },

@@ -27,7 +27,7 @@ export const ACHIEVEMENT_SCOPES: readonly AchievementScope[] = ['profile', 'pred
  * nothing. Repeatable facts come back as JSON arrays of the last few days. */
 export interface Facts {
   nickname: number; photo: number; character: number; notifications: number;
-  wake_join: number; offwork_join: number; luck_join: number;
+  wake_join: number; commute_join: number; offwork_join: number; luck_join: number;
   catchmind_guess: number; catchmind_draw: number; catchmind_misses: number;
   attend_total: number; attend_streak: number | null;
   kuji_first: number; kuji_a: number; kuji_last: number;
@@ -92,20 +92,26 @@ const candleBinds = (context: FactContext) => [LISTING_PRICES, context.watermark
 
 const exists = (name: keyof Facts, scope: AchievementScope, from: string, once: readonly string[] = [name]): FactDefinition =>
   ({ name, scope, sql: `EXISTS (SELECT 1 FROM ${from})`, once });
+// A player can claim a one-time reward immediately after it unlocks. Wait for
+// publication on games the author can cancel, even for the participation badge.
+const publishedPrediction = `predictions p JOIN game_rounds r ON r.game_id = p.game_id AND r.round_date = p.round_date
+      WHERE p.player_id = u.id AND r.leave_at IS NULL AND r.answer IS NOT NULL
+        AND (r.revealed_at IS NOT NULL OR r.reveal_at <= ?)`;
+const publishedJoin = (game: Exclude<GameId, 'wake'>): FactDefinition => ({
+  ...exists(`${game}_join`, 'prediction', `${publishedPrediction} AND p.game_id = ?`),
+  binds: context => [context.nowMs, game],
+});
 const FACTS: readonly FactDefinition[] = [
   { name: 'nickname', scope: 'profile', sql: 'u.display_name != u.username COLLATE NOCASE', once: ['nickname'] },
   exists('photo', 'profile', 'user_photos WHERE user_id = u.id'),
   { name: 'character', scope: 'profile', sql: 'u.character IS NOT NULL', once: ['character'] },
   { name: 'notifications', scope: 'profile', sql: 'u.notifications_seen_at IS NOT NULL', once: ['notifications'] },
   exists('wake_join', 'prediction', "predictions WHERE player_id = u.id AND game_id = 'wake'"),
-  exists('offwork_join', 'prediction', "predictions WHERE player_id = u.id AND game_id = 'offwork'"),
-  exists('luck_join', 'prediction', "predictions WHERE player_id = u.id AND game_id = 'luck'"),
-  { name: 'games', scope: 'prediction', binds: context => [context.since, context.nowMs],
-    periodic: ['wake_near', 'wake_close', 'wake_exact', 'offwork_near', 'offwork_close', 'offwork_exact', 'luck_near', 'luck_exact'],
+  publishedJoin('commute'), publishedJoin('offwork'), publishedJoin('luck'),
+  { name: 'games', scope: 'prediction', binds: context => [context.nowMs, context.since],
+    periodic: ['wake_near', 'wake_close', 'wake_exact', 'commute_near', 'commute_close', 'commute_exact', 'offwork_near', 'offwork_close', 'offwork_exact', 'luck_near', 'luck_exact'],
     sql: `(SELECT json_group_array(json_object('g', r.game_id, 'd', r.round_date, 'a', r.answer, 'v', p.value))
-      FROM predictions p JOIN game_rounds r ON r.game_id = p.game_id AND r.round_date = p.round_date
-      WHERE p.player_id = u.id AND p.round_date >= ? AND r.answer IS NOT NULL
-        AND (r.revealed_at IS NOT NULL OR r.reveal_at <= ?))` },
+      FROM ${publishedPrediction} AND p.round_date >= ?)` },
   exists('catchmind_guess', 'catchmind', 'catchmind_guesses WHERE player_id = u.id'),
   exists('catchmind_draw', 'catchmind', "catchmind_rounds WHERE drawer_id = u.id AND status != 'draft'"),
   exists('catchmind_misses', 'catchmind', "catchmind_rounds WHERE drawer_id = u.id AND end_reason = 'misses'"),
@@ -185,7 +191,7 @@ export function unlockedAchievements(facts: Partial<Facts>, events: ReadonlySet<
     ...once('nickname', facts.nickname), ...once('photo', facts.photo), ...once('character', facts.character),
     ...once('password', events.has('password')), ...once('notifications', facts.notifications),
     ...once('font_size', events.has('font_size')),
-    ...once('wake_join', facts.wake_join), ...once('offwork_join', facts.offwork_join), ...once('luck_join', facts.luck_join),
+    ...once('wake_join', facts.wake_join), ...once('commute_join', facts.commute_join), ...once('offwork_join', facts.offwork_join), ...once('luck_join', facts.luck_join),
     ...once('catchmind_guess', facts.catchmind_guess), ...once('catchmind_draw', facts.catchmind_draw), ...once('catchmind_misses', facts.catchmind_misses),
     ...once('attend_first', (facts.attend_total ?? 0) >= 1),
     ...once('attend_streak', (facts.attend_streak ?? 0) >= ACHIEVEMENT_RULES.attendance.streak),
@@ -214,18 +220,10 @@ export function unlockedAchievements(facts: Partial<Facts>, events: ReadonlySet<
   for (const round of list<{ g: GameId; d: string; a: string; v: string }>(facts.games)) {
     const difference = valueDifference(round.g, round.v, round.a);
     const exact = difference === 0;
-    if (round.g === 'wake') {
-      if (difference <= ACHIEVEMENT_RULES.wake.near) unlocks.push({ key: 'wake_near', periodKey: round.d });
-      if (difference <= ACHIEVEMENT_RULES.wake.close) unlocks.push({ key: 'wake_close', periodKey: round.d });
-      if (exact) unlocks.push({ key: 'wake_exact', periodKey: round.d });
-    } else if (round.g === 'offwork') {
-      if (difference <= ACHIEVEMENT_RULES.offwork.near) unlocks.push({ key: 'offwork_near', periodKey: round.d });
-      if (difference <= ACHIEVEMENT_RULES.offwork.close) unlocks.push({ key: 'offwork_close', periodKey: round.d });
-      if (exact) unlocks.push({ key: 'offwork_exact', periodKey: round.d });
-    } else {
-      if (difference <= ACHIEVEMENT_RULES.luck.near) unlocks.push({ key: 'luck_near', periodKey: round.d });
-      if (exact) unlocks.push({ key: 'luck_exact', periodKey: round.d });
-    }
+    const rule = ACHIEVEMENT_RULES[round.g];
+    if (difference <= rule.near) unlocks.push({ key: `${round.g}_near`, periodKey: round.d });
+    if ('close' in rule && difference <= rule.close) unlocks.push({ key: `${round.g}_close`, periodKey: round.d });
+    if (exact) unlocks.push({ key: `${round.g}_exact`, periodKey: round.d });
   }
   for (const date of list<string>(facts.lotto_zero)) unlocks.push({ key: 'lotto_zero', periodKey: date });
   // "N골 성공" means N or more goals in one official set, once per KST day of the set.
