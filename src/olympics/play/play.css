@@ -9,6 +9,7 @@
 .olympic-stage.is-bowling .arcade-callout { top: 44%; }
 /* The ball lies just above. */
 .olympic-stage.is-golf .arcade-coach { bottom: 4px; }
+.olympic-stage.is-bowling .arcade-coach { bottom: 15%; }
 .olympic-stage.is-sprint .arcade-callout { top: 47%; left: 70%; }
 /* The practice band takes the top of the stage. */
 .olympic-stage[data-practice] .curling-sweep { top: 8%; }

@@ -195,7 +195,8 @@ test.describe('a day on the server', () => {
     // Bowling: one ball, out, and back in on the same game.
     await go(page, '/olympics/bowling');
     await button(page, '오전 경기 시작하기').click();
-    await expect(page.locator('.play-frame canvas')).toBeVisible();
+    // The 3D alley is fetched when the game opens.
+    await expect(page.locator('.olympic-stage[data-state="ready"]')).toBeVisible({ timeout: 20_000 });
     await page.waitForTimeout(700);
     await clock.moveTo(2);
     await gesture(page, [[180, 480], [180, 440], [181, 330]]);

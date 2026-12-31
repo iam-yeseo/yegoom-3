@@ -1,32 +1,47 @@
-import { BOWLING, LANE, PIN_FRAME_DT, ballSlope, ballSpeed, ballStart, startBowling, type BowlInput, type BowlResult, type BowlingGame, type PinState } from "../../../shared/olympics/bowling";
+import { Quaternion, Vector3 } from "three";
+import { BOWLING, LANE, PIN_FRAME_DT, ballSlope, ballSpeed, ballStart, type BowlInput, type BowlResult, type BowlingGame, type PinSpot } from "../../../shared/olympics/bowling";
 import type { ArcadeSound } from "../../arcade/sound";
 import { readGesture, type GestureConfig, type GesturePoint } from "../../freethrow/gesture";
-import { STAGE, StageGame, between, ease, mix, oval, rounded, type Dot } from "./stage";
+import { reduced } from "../../motion";
+import { BowlingScene, SQUEEZE, blend, depthOf, shot, type Shot } from "./bowling-scene";
+import { PIN_MIDDLE, floorAt, tumble, type PinPose, type Tumble } from "./bowling-tumble";
+import { FingerStage, STAGE, between, ease, mix, type Dot } from "./stage";
 
 /** The push along the lane: read like the other swipes, a little calmer sideways. */
 const GESTURE: GestureConfig = { windowMs: 110, minRise: .07, minSpeed: .5, fullPowerSpeed: 4.4, fullAimSlope: .55, stallMs: 60 };
-// The lane from behind the ball. Sizes shrink with distance; the pin deck is
-// tipped toward the viewer so that its four rows can be told apart.
-const FAR = 20.9, SIZE = 6115, DROP = 13398, HORIZON = -162, DECK_TILT = 15;
-const REST_Y = -1.6;
-const scaleAt = (y: number) => SIZE / (y + FAR);
-const project = (x: number, y: number) => ({ x: STAGE.width / 2 + x * scaleAt(y), y: HORIZON + DROP / (y + FAR) - Math.max(0, y - LANE.length) * DECK_TILT, scale: scaleAt(y) });
-const PIN_HEIGHT = .4, PIN_WIDTH = PIN_HEIGHT * 183 / 400;
+/** Where the ball waits, behind the foul line (m). */
+const REST_Y = -1.6, REST_Z = depthOf(REST_Y), R: number = LANE.ballRadius;
 const GRAB = 62;
-const SETTLE_MS = 650;
+const DECK = depthOf(LANE.length);
+const READY = shot([0, 1.95, 4.6], [0, -.05, -4.2], 31), CRASH = shot([0, 1.18, DECK + 2.7], [0, .14, DECK - .3], 40);
+/** The crash starts at the shortened lane's pace and comes up to full speed in this time (s). */
+const CATCH_UP = .7;
+/** After the last pin: a look at them, then the sweeper, the way back and the new pins (s). */
+const LOOK = .4, CHEER = .85, SWEEP = { down: .16, across: .42 }, BACK = { from: .5, takes: .8 }, LOWER = { from: .75, takes: .5 }, DONE = 1.3;
+const LIFT = 1.7;
 
-export type BowlingMode = "ready" | "holding" | "rolling" | "over";
+export type BowlingMode = "loading" | "ready" | "holding" | "rolling" | "over";
 export interface BowlingCallbacks {
   onMode(mode: BowlingMode): void;
   onPlace(pos: number): void;
   onRoll(input: BowlInput): void;
   onResult(result: BowlResult, game: BowlingGame, before: { frame: number; turn: number }): void;
   onCancel(): void;
+  /** The alley did not arrive, or cannot be shown. */
+  onError(): void;
 }
-interface Rolling { result: BowlResult; start: number; before: { frame: number; turn: number }; knock: number; fellAt: (number | null)[]; crashed: boolean; reported: number | null; gutter: boolean }
+interface Rolling {
+  result: BowlResult; crash: Tumble; start: number; before: { frame: number; turn: number };
+  rack: readonly PinSpot[]; crashed: boolean; gutter: boolean; reported: number | null;
+}
+const smooth = (share: number) => share * share * (3 - 2 * share);
+/** How far something that starts at `from` and takes `takes` has come. */
+const part = (at: number, { from, takes }: { from: number; takes: number }) => between((at - from) / takes, 0, 1);
 
-export class BowlingLane extends StageGame<"ball" | "pin"> {
-  private mode: BowlingMode = "ready";
+/** 볼링 in the round. The judge (shared/olympics/bowling.ts) decides every throw at
+ * once; this rolls the ball there, lets the pins fall and moves the camera. */
+export class BowlingLane extends FingerStage {
+  private mode: BowlingMode = "loading";
   private pos = 0;
   private hold: { from: Dot; points: GesturePoint[]; lift: number } | null = null;
   private placing = false;
@@ -34,34 +49,52 @@ export class BowlingLane extends StageGame<"ball" | "pin"> {
   /** The ball's way in the last throw, left as a dashed line. */
   private trail: { pos: number; aim: number; until: number } | null = null;
   private risen = 0;
+  private readonly scene: BowlingScene;
+  private readonly pose: PinPose = { x: 0, h: 0, y: 0, turn: new Quaternion() };
+  private readonly view: Shot = shot([0, 0, 0], [0, 0, 0], 30);
+  /** The ball turns by the way it has come since the last picture. */
+  private readonly ball = { x: 0, h: R, z: REST_Z, turn: new Quaternion() };
+  private readonly shaded = { x: NaN, z: NaN };
+  private lead = 0;
+  private last = 0;
 
   constructor(canvas: HTMLCanvasElement, sound: ArcadeSound, private callbacks: BowlingCallbacks, private game: BowlingGame) {
-    super(canvas, sound, { ball: "/olympics/ball.webp", pin: "/olympics/pin.webp" });
-    if (game.over) this.mode = "over";
+    const scene = new BowlingScene(canvas);
+    super(canvas, sound);
+    this.scene = scene;
+    scene.ready.then(() => {
+      if (this.destroyed) return;
+      scene.setNeighbours(this.game.rack);
+      this.begin();
+    }, () => { if (!this.destroyed) this.callbacks.onError(); });
   }
+  destroy() { super.destroy(); this.scene.dispose(); }
+  /** Another round on the same lane. */
+  restart(game: BowlingGame) {
+    this.game = game; this.roll = this.trail = this.hold = null; this.pos = 0;
+    if (this.mode !== "loading") this.begin();
+  }
+  private begin() { this.risen = performance.now(); this.setMode(this.game.over ? "over" : "ready"); this.wake(); }
   place(pos: number) {
     const next = Math.round(between(pos, -100, 100));
-    if (next === this.pos || this.mode === "rolling") return;
+    if (next === this.pos || (this.mode !== "ready" && this.mode !== "holding")) return;
     this.pos = next; this.callbacks.onPlace(next); this.wake();
   }
-  /** Rolls without a gesture: for the keyboard and the tests. */
-  throwBall(power: number, aim: number) { if (this.mode === "ready" && this.enabled) this.launch({ pos: this.pos, power, aim }); }
 
   private setMode(mode: BowlingMode) { if (this.mode !== mode) { this.mode = mode; this.callbacks.onMode(mode); } }
-  private ballAt() { const at = project(ballStart(this.pos), REST_Y); return { x: at.x, y: at.y - LANE.ballRadius * at.scale, r: LANE.ballRadius * at.scale }; }
   private gesturePoint(at: Dot, event: PointerEvent): GesturePoint { return { x: at.x / STAGE.height, y: at.y / STAGE.height, t: event.timeStamp }; }
   protected pressed(at: Dot, event: PointerEvent) {
     if (this.mode !== "ready") return false;
-    const ball = this.ballAt();
+    const ball = this.scene.onStage(ballStart(this.pos), R, REST_Z);
     this.sound.play("touch", { vary: true });
     if (Math.hypot(at.x - ball.x, at.y - ball.y) <= GRAB) { this.hold = { from: at, points: [this.gesturePoint(at, event)], lift: 0 }; this.setMode("holding"); return true; }
     if (at.y < STAGE.height * .62) return false;
-    this.placing = true; this.placeAt(at.x);
+    this.placing = true; this.placeAt(at);
     return true;
   }
-  private placeAt(x: number) { this.place((x - STAGE.width / 2) / scaleAt(REST_Y) / BOWLING.posReach * 100); }
+  private placeAt(at: Dot) { this.place(this.scene.across(at, R, REST_Z) / BOWLING.posReach * 100); }
   protected dragged(at: Dot, event: PointerEvent) {
-    if (this.placing) { this.placeAt(at.x); return; }
+    if (this.placing) { this.placeAt(at); return; }
     if (!this.hold) return;
     this.hold.points.push(this.gesturePoint(at, event));
     while (this.hold.points.length > 2 && event.timeStamp - this.hold.points[0]!.t > 400) this.hold.points.shift();
@@ -73,17 +106,17 @@ export class BowlingLane extends StageGame<"ball" | "pin"> {
     if (!hold) return;
     hold.points.push(this.gesturePoint(at, event));
     this.hold = null;
-    const { shot } = readGesture(hold.points, GESTURE);
-    if (!shot) { this.setMode("ready"); this.callbacks.onCancel(); return; }
-    this.launch({ pos: this.pos, power: shot.power, aim: shot.aim });
+    const { shot: push } = readGesture(hold.points, GESTURE);
+    if (!push) { this.setMode("ready"); this.callbacks.onCancel(); return; }
+    this.launch({ pos: this.pos, power: push.power, aim: push.aim });
   }
   protected dropped() { this.placing = false; this.hold = null; if (this.mode === "holding") this.setMode("ready"); }
 
   private launch(input: BowlInput) {
-    const before = { frame: this.game.frame, turn: this.game.turn }, standing = [...this.game.standing];
-    this.rack = this.game.rack.map((spot, pin) => ({ ...spot, up: standing[pin]! }));
+    const before = { frame: this.game.frame, turn: this.game.turn }, rack = this.game.rack;
     const result = this.game.roll(input);
-    this.roll = { result, start: performance.now(), before, knock: 0, fellAt: standing.map(() => null), crashed: false, reported: null, gutter: false };
+    this.standing = rack.map((_, pin) => result.frames[0] ? result.frames[0].pins[pin] !== null : this.game.standing[pin]!);
+    this.roll = { result, crash: tumble(result, rack), start: performance.now(), before, rack, crashed: false, gutter: false, reported: null };
     this.trail = null;
     this.sound.play("roll", { rate: mix(.85, 1.2, input.power / 100) });
     this.callbacks.onRoll(result.input);
@@ -91,151 +124,144 @@ export class BowlingLane extends StageGame<"ball" | "pin"> {
     this.wake();
   }
   /** The pins as they stood when this throw began. */
-  private rack: { x: number; y: number; up: boolean }[] = [];
+  private standing: boolean[] = [];
+  /** Seconds since the throw, and into the crash (negative before it). */
+  private times(roll: Rolling, now: number) {
+    const { input, rollS } = roll.result, vy = ballSpeed(input.power) / Math.sqrt(1 + ballSlope(input.aim) ** 2);
+    const seconds = Math.max(0, now - roll.start) / 1000, past = seconds - (-REST_Y / vy + rollS), run = between(past, 0, CATCH_UP);
+    return { vy, seconds, past, crash: past < 0 ? past : SQUEEZE * past + (1 - SQUEEZE) * (run * run / 2 / CATCH_UP + past - run) };
+  }
+  private lookFor(roll: Rolling) { return roll.result.fallen.length === 10 || (roll.before.turn === 1 && this.game.turn === 0 && this.cleared(roll)) ? CHEER : LOOK; }
+  private cleared(roll: Rolling) { return this.standing.every((up, pin) => !up || roll.result.fallen.includes(pin)); }
 
   protected advance(now: number): boolean {
-    const roll = this.roll;
-    if (!roll) return this.mode === "holding" || now - this.risen < 420 || (this.trail !== null && now < this.trail.until);
-    const { result } = roll, vy = ballSpeed(result.input.power) / Math.sqrt(1 + ballSlope(result.input.aim) ** 2);
-    const crash = (now - roll.start) / 1000 - (-REST_Y / vy + result.rollS);
+    const { roll } = this;
+    if (!roll) return this.mode !== "loading" && this.mode !== "over" || now - this.risen < 600;
+    const { result } = roll, { vy, seconds, crash } = this.times(roll, now);
     if (result.gutterAt !== null) {
-      const at = (now - roll.start) / 1000 * vy + REST_Y;
-      if (!roll.gutter && at >= result.gutterAt) { roll.gutter = true; this.sound.play("gutter"); this.sound.vibrate(20); }
-    } else if (crash >= 0) {
-      if (!roll.crashed) {
-        roll.crashed = true;
-        this.sound.play(result.fallen.length === 10 ? "strike" : result.fallen.length ? "pins" : "touch", { gain: result.fallen.length ? mix(.45, 1, result.fallen.length / 10) : .4 });
-        this.sound.vibrate(result.fallen.length > 5 ? [16, 20, 24] : 14);
-      }
-      const frame = Math.min(result.frames.length - 1, Math.floor(crash / PIN_FRAME_DT));
-      result.frames[frame]!.pins.forEach((pin, index) => { if (pin?.fallen && roll.fellAt[index] === null) roll.fellAt[index] = now; });
+      if (!roll.gutter && seconds * vy + REST_Y >= result.gutterAt) { roll.gutter = true; this.sound.play("gutter"); this.sound.vibrate(20); }
+    } else if (crash >= 0 && !roll.crashed) {
+      roll.crashed = true;
+      this.sound.play(result.fallen.length === 10 ? "strike" : result.fallen.length ? "pins" : "touch", { gain: result.fallen.length ? mix(.45, 1, result.fallen.length / 10) : .4 });
+      this.sound.vibrate(result.fallen.length > 5 ? [16, 20, 24] : 14);
     }
     const length = result.gutterAt !== null ? .55 : result.frames.length * PIN_FRAME_DT;
     if (roll.reported === null && crash >= Math.min(length, 1.5)) {
       roll.reported = now;
       this.callbacks.onResult(result, this.game, roll.before);
     }
-    if (roll.reported !== null && now - roll.reported >= SETTLE_MS) {
-      this.roll = null; this.risen = now;
+    const after = roll.reported === null ? -1 : (now - roll.reported) / 1000 - this.lookFor(roll);
+    // The last throw of a game stays in the picture.
+    if (this.game.over && after >= .3) { this.setMode("over"); return crash < roll.crash.seconds; }
+    if (after >= DONE) {
+      this.roll = null; this.risen = 0;
       this.trail = { pos: result.input.pos, aim: result.input.aim, until: now + 1_600 };
-      this.setMode(this.game.over ? "over" : "ready");
+      this.setMode("ready");
     }
     return true;
   }
 
-  protected paintBackdrop(ctx: CanvasRenderingContext2D) {
-    const { width, height } = STAGE, centre = width / 2;
-    const wall = ctx.createLinearGradient(0, 0, 0, 200);
-    wall.addColorStop(0, "#e6f1fb"); wall.addColorStop(1, "#cfe2f5");
-    ctx.fillStyle = wall; ctx.fillRect(0, 0, width, height);
-    // Side floors, the gutters, then the boards.
-    const edge = (x: number, from: number, to: number, fill: string | CanvasGradient, x2 = -x) => {
-      const a = project(x, to), b = project(x2, to), c = project(x2, from), d = project(x, from);
-      ctx.fillStyle = fill; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath(); ctx.fill();
-    };
-    const near = -3.6, end = LANE.pit;
-    ctx.fillStyle = "#d7e7f7"; ctx.fillRect(0, project(0, LANE.length).y, width, height);
-    edge(LANE.half + .24, 0, end, "#9fb4cd");
-    edge(LANE.half + .24, 0, end, "rgba(58, 51, 64, .06)", LANE.half + .06);
-    const wood = ctx.createLinearGradient(0, 180, 0, height);
-    wood.addColorStop(0, "#f3cf96"); wood.addColorStop(.55, "#f7dcae"); wood.addColorStop(1, "#fbe7c4");
-    edge(LANE.half, near, end, wood);
-    edge(LANE.half + .6, near, -.02, "#f7dcae");
-    // Boards.
-    ctx.strokeStyle = "rgba(178, 124, 60, .22)"; ctx.lineWidth = 1;
-    for (let i = -4; i <= 4; i++) { const a = project(i * LANE.half / 4.5, end), b = project(i * LANE.half / 4.5, near); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
-    const foul = project(0, 0), foulHalf = (LANE.half + .6) * foul.scale;
-    ctx.strokeStyle = "#b0703e"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(centre - foulHalf, foul.y); ctx.lineTo(centre + foulHalf, foul.y); ctx.stroke();
-    // Seven arrows to aim by.
-    ctx.fillStyle = "#c8804a";
-    for (let i = -3; i <= 3; i++) {
-      const at = project(i * .14, 4.6 - Math.abs(i) * .55), size = .03 * at.scale;
-      ctx.beginPath(); ctx.moveTo(at.x, at.y - size * 1.5); ctx.lineTo(at.x + size, at.y + size * .5); ctx.lineTo(at.x - size, at.y + size * .5); ctx.closePath(); ctx.fill();
-    }
-    // The dark pit behind the pins, under a coral board.
-    const back = project(0, end), half = (LANE.half + .24) * scaleAt(LANE.length) + 4;
-    rounded(ctx, centre - half, 92, half * 2, back.y - 92 + 6, [10, 10, 0, 0], "#3a3340");
-    rounded(ctx, centre - half - 6, 84, half * 2 + 12, 20, 10, "#f47c66");
-    rounded(ctx, centre - half - 6, 84, half * 2 + 12, 9, [10, 10, 0, 0], "#f9998a");
-    // The deck itself, over the pit.
-    edge(LANE.half, LANE.length - .3, LANE.length + 1.05, "#f3cf96");
+  protected resize() { this.scene.resize(); }
+  protected render(now: number) {
+    const passed = Math.min(.1, (now - this.last) / 1000);
+    this.last = now;
+    if (this.mode === "loading") { this.scene.setBall(null); this.scene.setArrows(null); this.scene.setLine(null); this.scene.look(READY); }
+    else if (this.roll) this.showRoll(this.roll, now, passed);
+    else this.showReady(now, passed);
+    // Shadows are drawn again only when something that throws one has moved.
+    const still = !this.roll && now - this.risen > 700 && this.ball.x === this.shaded.x && this.ball.z === this.shaded.z;
+    this.shaded.x = this.ball.x; this.shaded.z = this.ball.z;
+    this.scene.render(!still);
   }
-  private pinImage(ctx: CanvasRenderingContext2D, x: number, y: number, fallen: number, side: number, alpha = 1) {
-    const at = project(x, y), height = PIN_HEIGHT * at.scale, width = PIN_WIDTH * at.scale, picture = this.pictures.pin;
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    if (fallen < .5) oval(ctx, at.x + 3, at.y, width * .42, 3, "rgba(58, 51, 64, .18)");
-    ctx.translate(at.x, at.y);
-    if (fallen) { ctx.translate(0, -width * .32 * fallen); ctx.rotate(side * fallen * Math.PI / 2); }
-    if (picture) ctx.drawImage(picture, -width / 2, -height, width, height);
-    else rounded(ctx, -width / 3, -height, width * 2 / 3, height, width / 3, "#fffdf7");
-    ctx.restore();
+  /** The camera leans a little after the ball. */
+  private lean(x: number, passed: number) { this.lead += (x * .32 - this.lead) * (reduced() ? 1 : 1 - Math.exp(-passed * 9)); }
+  private aimCamera(share: number, push = 0, shake = 0) {
+    const { view } = this;
+    blend(view, READY, CRASH, share);
+    view.eye.x += this.lead; view.aim.x += this.lead * .4;
+    view.eye.z -= push; view.eye.y += shake; view.aim.y += shake * .6;
+    this.scene.look(view);
   }
-  private ballImage(ctx: CanvasRenderingContext2D, x: number, y: number, spin: number, sink = 0) {
-    const at = project(x, y), r = LANE.ballRadius * at.scale, cy = at.y - r + sink * r;
-    ctx.save();
-    if (!sink) oval(ctx, at.x + r * .12, at.y - 1, r * .86, r * .24, "rgba(58, 51, 64, .2)");
-    ctx.translate(at.x, cy); ctx.rotate(spin);
-    if (this.pictures.ball) ctx.drawImage(this.pictures.ball, -r, -r, r * 2, r * 2);
-    else oval(ctx, 0, 0, r, r, "#7db4ec");
-    ctx.restore();
-  }
-  private line(ctx: CanvasRenderingContext2D, pos: number, aim: number, color: string, to: number = LANE.length - .2) {
-    ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.setLineDash([8, 9]);
-    ctx.beginPath();
-    for (let y = 0; y <= to; y += to / 24) { const at = project(between(ballStart(pos) + ballSlope(aim) * y, -LANE.half, LANE.half), y); if (y) ctx.lineTo(at.x, at.y); else ctx.moveTo(at.x, at.y); }
-    ctx.stroke(); ctx.restore();
-  }
-  protected draw(ctx: CanvasRenderingContext2D, now: number) {
-    const { roll } = this;
-    if (roll) { this.drawRoll(ctx, roll, now); return; }
-    // New pins come down from above; the ones left standing stay.
-    const drop = 1 - ease(between((now - this.risen) / 380, 0, 1)), fresh = this.game.turn === 0;
-    if (this.mode !== "over") {
-      const spots = this.game.rack.map((spot, pin) => ({ ...spot, pin })).filter(spot => this.game.standing[spot.pin]).sort((a, b) => b.y - a.y);
-      ctx.save();
-      if (fresh && drop > 0) { ctx.translate(0, -46 * drop); ctx.globalAlpha = 1 - drop; }
-      for (const spot of spots) this.pinImage(ctx, spot.x, spot.y, 0, 0, fresh ? 1 - drop : 1);
-      ctx.restore();
-      if (this.trail && now < this.trail.until) this.line(ctx, this.trail.pos, this.trail.aim, `rgba(224, 90, 68, ${.75 * between((this.trail.until - now) / 500, 0, 1)})`);
-      else this.line(ctx, this.pos, 0, "rgba(255, 255, 255, .85)", 9);
-      const ball = this.ballAt();
-      if (this.mode === "ready") for (const side of [-1, 1]) {
-        ctx.save(); ctx.strokeStyle = "rgba(107, 98, 114, .75)"; ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.lineJoin = "round";
-        const x = ball.x + side * (ball.r + 20 + 3 * Math.sin(now / 260));
-        ctx.beginPath(); ctx.moveTo(x, ball.y); ctx.lineTo(x + side * 22, ball.y); ctx.moveTo(x + side * 14, ball.y - 8); ctx.lineTo(x + side * 22, ball.y); ctx.lineTo(x + side * 14, ball.y + 8); ctx.stroke(); ctx.restore();
-      }
-      ctx.save(); ctx.translate(0, this.hold?.lift ?? 0);
-      this.ballImage(ctx, ballStart(this.pos), REST_Y, 0);
-      ctx.restore();
-    }
-  }
-  private drawRoll(ctx: CanvasRenderingContext2D, roll: Rolling, now: number) {
-    const { result } = roll, slope = ballSlope(result.input.aim), start = ballStart(result.input.pos), vy = ballSpeed(result.input.power) / Math.sqrt(1 + slope * slope);
-    const seconds = Math.max(0, now - roll.start) / 1000, y = seconds * vy + REST_Y, crash = seconds - (-REST_Y / vy + result.rollS);
-    const spin = seconds * 9, x = start + slope * Math.max(0, y);
-    this.line(ctx, result.input.pos, result.input.aim, "rgba(224, 90, 68, .55)", Math.min(LANE.length - .2, result.gutterAt ?? 99));
-    const things: { y: number; draw: () => void }[] = [];
-    const index = crash / PIN_FRAME_DT, frame = crash >= 0 && result.frames.length ? result.frames[Math.min(result.frames.length - 1, Math.floor(index))]! : null;
-    const next = frame ? result.frames[Math.min(result.frames.length - 1, Math.floor(index) + 1)]! : null, share = Math.min(1, index - Math.floor(index));
-    this.rack.forEach((spot, pin) => {
-      if (!spot.up) return;
-      const at: PinState | null = frame?.pins[pin] ?? null, to = next?.pins[pin] ?? at;
-      const px = at && to ? mix(at.x, to.x, share) : spot.x, py = at && to ? mix(at.y, to.y, share) : spot.y;
-      const fell = roll.fellAt[pin] ?? null, down = fell === null ? 0 : ease(Math.min(1, (now - fell) / 260));
-      // What has fallen fades as the sweeper comes for it.
-      const gone = roll.reported === null ? 0 : between((now - roll.reported) / SETTLE_MS, 0, 1);
-      if (at?.gone) return;
-      things.push({ y: py, draw: () => this.pinImage(ctx, px, py, down, px < spot.x || (px === spot.x && pin % 2) ? -1 : 1, down ? 1 - gone : 1) });
+  private standPins(up: readonly boolean[], rack: readonly PinSpot[], lift: number) {
+    rack.forEach((spot, pin) => {
+      if (!up[pin]) { this.scene.setPin(pin, null); return; }
+      this.pose.turn.identity(); this.pose.x = spot.x; this.pose.y = spot.y; this.pose.h = PIN_MIDDLE + lift;
+      this.scene.setPin(pin, this.pose);
     });
-    if (result.gutterAt !== null && y >= result.gutterAt) {
-      const side = Math.sign(slope) || 1;
-      if (y < LANE.pit) things.push({ y, draw: () => this.ballImage(ctx, side * (LANE.half + .13), y, spin, .5) });
-    } else if (frame && next) {
-      const bx = mix(frame.ball.x, next.ball.x, share), by = mix(frame.ball.y, next.ball.y, share);
-      if (by < LANE.pit) things.push({ y: by, draw: () => this.ballImage(ctx, bx, by, spin) });
-    } else things.push({ y, draw: () => this.ballImage(ctx, x, y, spin) });
-    things.sort((a, b) => b.y - a.y).forEach(thing => thing.draw());
+  }
+  private line(pos: number, aim: number, to: number, color: number, opacity: number) {
+    // The way bends nowhere, so two places tell it; it starts just before the ball.
+    const x = (y: number) => between(ballStart(pos) + ballSlope(aim) * y, -LANE.half, LANE.half);
+    this.scene.setLine({ from: [x(0), depthOf(-.95)], to: [x(to), depthOf(to)], color, opacity });
+  }
+  private waitingBall(arrived: number) {
+    const x = ballStart(this.pos), z = REST_Z + (this.hold?.lift ?? 0) * .009, drop = (1 - arrived) ** 2;
+    Object.assign(this.ball, { x, z, h: R + .5 * drop }); this.ball.turn.identity();
+    this.scene.setBall(arrived > 0 ? this.ball : null);
+  }
+
+  private showReady(now: number, passed: number) {
+    const fresh = this.risen ? between((now - this.risen) / 480, 0, 1) : 1, over = this.mode === "over";
+    this.lean(ballStart(this.pos), passed);
+    this.aimCamera(0);
+    this.standPins(this.game.standing, this.game.rack, LIFT * (1 - ease(fresh)));
+    this.scene.setSweeper(null);
+    if (over) { this.scene.setBall(null); this.scene.setArrows(null); this.scene.setLine(null); return; }
+    this.waitingBall(1);
+    this.scene.setArrows(this.mode === "ready" ? { x: this.ball.x, z: REST_Z, gap: .25 + (reduced() ? 0 : .016 * Math.sin(now / 260)) } : null);
+    if (this.trail && now < this.trail.until) this.line(this.trail.pos, this.trail.aim, LANE.length - 1, 0xe05a44, .8 * between((this.trail.until - now) / 500, 0, 1));
+    else this.line(this.pos, 0, 9, 0xffffff, .92);
+  }
+
+  private showRoll(roll: Rolling, now: number, passed: number) {
+    const { result, crash: fall } = roll, { vy, seconds, past, crash } = this.times(roll, now), slope = ballSlope(result.input.aim), start = ballStart(result.input.pos);
+    const after = roll.reported === null ? -1 : (now - roll.reported) / 1000 - this.lookFor(roll), over = this.game.over;
+    const back = over ? 0 : part(after, BACK), still = reduced();
+    this.scene.setArrows(null); this.scene.setLine(null);
+
+    // The ball: down the lane, then through the pins as the judge has it, or along a gutter.
+    let x: number, h = R, y: number;
+    if (crash < 0 || result.gutterAt !== null) {
+      y = crash < 0 ? seconds * vy + REST_Y : Math.min(20.2, LANE.length - .35 + vy * crash);
+      x = start + slope * Math.max(0, y);
+      if (result.gutterAt !== null && y >= result.gutterAt) {
+        const since = (y - result.gutterAt) / vy, side = Math.sign(slope) || 1;
+        x = side * (LANE.half + .12 * (1 - Math.exp(-since * 9) * Math.cos(since * 13)));
+        h = Math.max(floorAt(x, y), -4.9 * since * since) + R;
+      }
+    } else ({ x, h, y } = fall.ball(crash));
+    const z = depthOf(y);
+    this.spin(x, h, z);
+
+    // The sweeper takes what has fallen into the pit; what stands is lifted out of its way.
+    const bar = after < 0 || over ? null : { down: ease(part(after, { from: 0, takes: SWEEP.down })), across: smooth(part(after, { from: SWEEP.down, takes: SWEEP.across })) };
+    const barZ = bar ? mix(DECK + .32, depthOf(19.72), bar.across) : Infinity, lower = over ? 0 : part(after, LOWER);
+    if (bar && lower < .2) this.scene.setSweeper(barZ, 1.2 * (1 - bar.down)); else this.scene.setSweeper(null);
+    if (lower > 0) this.standPins(this.game.standing, this.game.rack, LIFT * (1 - ease(lower)));
+    else roll.rack.forEach((spot, pin) => {
+      if (!this.standing[pin]) { this.scene.setPin(pin, null); return; }
+      const { pose } = this;
+      if (crash < 0 || !fall.pin(pin, crash, pose)) { pose.turn.identity(); pose.x = spot.x; pose.y = spot.y; pose.h = PIN_MIDDLE; }
+      let pinZ = depthOf(pose.y);
+      if (bar) {
+        if (!result.fallen.includes(pin)) pose.h += LIFT * ease(part(after, { from: 0, takes: .3 }));
+        else if (pinZ > barZ - .09) { pinZ = barZ - .09; if (bar.across > .85) pose.h -= .1 * (bar.across - .85) / .15; }
+      }
+      this.scene.setPin(pin, pose, pinZ);
+    });
+    if (after >= DONE - .35 && !over) this.waitingBall(part(after, { from: DONE - .35, takes: .35 })); else this.scene.setBall(bar && bar.across >= 1 ? null : this.ball);
+
+    // Behind the ball, down to the pins, and home again.
+    // The camera sets off late and arrives late, so the ball never leaves the picture.
+    const way = between(seconds / (seconds - past + CATCH_UP * .7), 0, 1);
+    const there = still ? Number(way > .5) : smooth(way), home = still ? Number(back > .4) : smooth(back);
+    this.lean(home > .5 ? ballStart(this.pos) : crash < 0 ? x : x * .5, passed);
+    const shake = still || crash < 0 ? 0 : .018 * result.fallen.length / 10 * Math.exp(-crash * 7) * Math.sin(crash * 70);
+    this.aimCamera(there * (1 - home), still || crash < 0 ? 0 : .4 * (1 - Math.exp(-crash * 1.6)) * (1 - home), shake);
+  }
+  private spin(x: number, h: number, z: number) {
+    const { ball } = this, dx = x - ball.x, dz = z - ball.z, way = Math.hypot(dx, dz);
+    if (way > 1e-5) ball.turn.premultiply(new Quaternion().setFromAxisAngle(new Vector3(dz / way, 0, -dx / way), way / R));
+    ball.x = x; ball.h = h; ball.z = z;
   }
 }
-export { startBowling };

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { BOWLING, type BowlInput, type BowlResult, type FrameScore } from "../../../shared/olympics/bowling";
+import { BOWLING, startBowling, type BowlInput, type BowlResult, type FrameScore } from "../../../shared/olympics/bowling";
 import { createArcadeSound, type ArcadeSound } from "../../arcade/sound";
 import { SPORT_CLIPS } from "../sound";
-import { BowlingLane, startBowling, type BowlingMode } from "./bowling-game";
+import type { BowlingLane, BowlingMode } from "./bowling-game";
 import { Callout, OlympicStage, PowerReadout, Stats, aimLabel, usePlayGate, type OlympicPlayProps } from "./shell";
 
 /** The ten frames and their sum, over the lane and in the lobby of a game left halfway. */
@@ -29,7 +29,8 @@ export function BowlingPlay(props: OlympicPlayProps) {
   latest.current = props;
   const [begun] = useState(() => props.begun as BowlInput[]);
   const inputs = useRef<BowlInput[]>([...begun]);
-  const gate = usePlayGate();
+  const gate = usePlayGate(), running = useRef(gate.running);
+  running.current = gate.running;
   const [round, setRound] = useState(0);
   const seed = props.seedOf(round);
   const [frames, setFrames] = useState<{ scores: FrameScore[]; frame: number; turn: number; over: boolean }>(() => {
@@ -37,40 +38,48 @@ export function BowlingPlay(props: OlympicPlayProps) {
     for (const input of begun) game.roll(input);
     return { scores: game.scores(), frame: game.frame, turn: game.turn, over: game.over };
   });
-  const [mode, setMode] = useState<BowlingMode>("ready");
+  const [mode, setMode] = useState<BowlingMode>("loading");
   const [pos, setPos] = useState(0);
   const [last, setLast] = useState<{ copy: ReturnType<typeof bowlCopy>; version: number } | null>(null);
   const [lastInput, setLastInput] = useState<BowlInput | null>(null);
   const [hint, setHint] = useState("");
   const [error, setError] = useState("");
 
+  // One alley for as long as the screen is open: another round of practice only sets it up again.
   useEffect(() => {
     const audio = createArcadeSound(latest.current.sound.muted, SPORT_CLIPS.bowling);
     effects.current = audio; audio.activate();
-    const game = startBowling(seed);
-    inputs.current = round ? [] : [...begun];
-    for (const input of inputs.current) game.roll(input);
-    let version = 0;
-    try {
-      lane.current = new BowlingLane(canvas.current!, audio, {
-        onMode: setMode, onPlace: setPos,
-        onRoll: input => { inputs.current = [...inputs.current, input]; latest.current.onProgress(inputs.current); setLastInput(input); setHint(""); },
-        onCancel: () => setHint("공을 잡고 레인 쪽으로 빠르게 밀어 올리며 놓아요."),
-        onResult: (result, state, before) => {
-          const left = before.turn === 0 && result.fallen.length < 10 ? 10 - result.fallen.length : state.scores()[before.frame]!.kind === "spare" ? 0 : 1;
-          const copy = bowlCopy(result, before.turn, left);
-          setFrames({ scores: state.scores(), frame: state.frame, turn: state.turn, over: state.over });
-          setLast({ copy, version: ++version });
-          if (copy.good) audio.cheer(result.fallen.length === 10 || before.turn ? 2 : 0); else if (!result.fallen.length) audio.sad();
-          if (state.over && latest.current.official) latest.current.onFinish(inputs.current);
-        },
-      }, game);
-    } catch (failure) { setError(failure instanceof Error ? failure.message : "레인을 표시하지 못했어요."); }
-    return () => { lane.current?.destroy(); lane.current = null; audio.dispose(); effects.current = null; };
-  }, [round, seed, begun]);
+    const game = startBowling(latest.current.seedOf(0));
+    inputs.current = [...begun];
+    for (const input of begun) game.roll(input);
+    let version = 0, live = true;
+    const failed = (message: string) => { if (live) setError(message); };
+    // Three.js comes with the game, not with the rest of the Olympics.
+    void import("./bowling-game").then(({ BowlingLane }) => {
+      if (!live) return;
+      try {
+        lane.current = new BowlingLane(canvas.current!, audio, {
+          onMode: setMode, onPlace: setPos,
+          onRoll: input => { inputs.current = [...inputs.current, input]; latest.current.onProgress(inputs.current); setLastInput(input); setHint(""); setLast(null); },
+          onCancel: () => setHint("공을 잡고 레인 쪽으로 빠르게 밀어 올리며 놓아요."),
+          onResult: (result, state, before) => {
+            const left = before.turn === 0 && result.fallen.length < 10 ? 10 - result.fallen.length : state.scores()[before.frame]!.kind === "spare" ? 0 : 1;
+            const copy = bowlCopy(result, before.turn, left);
+            setFrames({ scores: state.scores(), frame: state.frame, turn: state.turn, over: state.over });
+            setLast({ copy, version: ++version });
+            if (copy.good) audio.cheer(result.fallen.length === 10 || before.turn ? 2 : 0); else if (!result.fallen.length) audio.sad();
+            if (state.over && latest.current.official) latest.current.onFinish(inputs.current);
+          },
+          onError: () => failed("볼링장을 불러오지 못했어요. 나갔다가 다시 들어와 주세요."),
+        }, game);
+        lane.current.setEnabled(running.current);
+      } catch { failed("이 기기에서는 3D 볼링장을 표시할 수 없어요."); }
+    }, () => failed("볼링장을 불러오지 못했어요. 나갔다가 다시 들어와 주세요."));
+    return () => { live = false; lane.current?.destroy(); lane.current = null; audio.dispose(); effects.current = null; };
+  }, [begun]);
   useEffect(() => { effects.current?.setMuted(sound.muted); }, [sound.muted]);
-  useEffect(() => { lane.current?.setEnabled(gate.running); }, [gate.running, round]);
-  function again() { const game = startBowling(props.seedOf(round + 1)); setRound(value => value + 1); setFrames({ scores: game.scores(), frame: 0, turn: 0, over: false }); setLast(null); setLastInput(null); setHint(""); setPos(0); setMode("ready"); }
+  useEffect(() => { lane.current?.setEnabled(gate.running); }, [gate.running]);
+  function again() { const game = startBowling(props.seedOf(round + 1)); inputs.current = []; lane.current?.restart(game); setRound(value => value + 1); setFrames({ scores: game.scores(), frame: 0, turn: 0, over: false }); setLast(null); setLastInput(null); setHint(""); setPos(0); }
 
   const over = frames.over && mode !== "rolling", waiting = mode === "ready" || mode === "holding";
   return <OlympicStage sport="bowling" play={props} gate={gate} inputs={inputs} over={over} seed={seed} practiceEnd={again}
@@ -79,7 +88,7 @@ export function BowlingPlay(props: OlympicPlayProps) {
     stageState={mode} stageClass="is-bowling"
     canvas={{ ref: canvas, label: "볼링 레인. 화살표나 레인 아래쪽을 눌러 자리를 정하고, 공을 핀 쪽으로 쓸어 올리며 놓으면 굴러가요." }}
     bottom={<>
-      <p className="arcade-status" role="status" aria-live="polite">{hint || (last && mode !== "rolling" ? last.copy.detail : "좌우로 자리를 정하고, 레인 쪽으로 밀어서 굴려요.")}</p>
+      <p className="arcade-status" role="status" aria-live="polite">{hint || (mode === "loading" && !error ? "볼링장 문을 열고 있어요." : last && mode !== "rolling" ? last.copy.detail : "좌우로 자리를 정하고, 레인 쪽으로 밀어서 굴려요.")}</p>
       <div className="arcade-readout-row">
         <button type="button" className="arcade-nudge" aria-label="공을 왼쪽으로" disabled={!waiting || over} onClick={() => lane.current?.place(pos - 5)}>◀</button>
         <PowerReadout powerLabel="방금 세기" power={lastInput?.power ?? null} aim={lastInput ? aimLabel(lastInput.aim) : "—"} />

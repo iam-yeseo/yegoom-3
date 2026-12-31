@@ -4,31 +4,19 @@ import type { ArcadeSound } from "../../arcade/sound";
 export const STAGE = { width: 360, height: 560 } as const;
 export interface Dot { x: number; y: number }
 
-/** What the five new sports share: a canvas that keeps its shape, its pictures,
- * a painted-once backdrop, one finger, and a draw loop that rests when nothing
- * moves. */
-export abstract class StageGame<Picture extends string> {
-  protected readonly ctx: CanvasRenderingContext2D;
-  protected readonly pictures: Partial<Record<Picture, HTMLImageElement>> = {};
+/** What every new sport's canvas shares, flat (StageGame) or in the round
+ * (볼링): one finger, and a draw loop that rests when nothing moves. */
+export abstract class FingerStage {
   protected enabled = true;
   protected destroyed = false;
-  private backdrop: HTMLCanvasElement | null = null;
-  private ratio = 1;
+  /** A game with a button of its own is held with two thumbs: either may land first. */
+  protected anyFinger = false;
   private frame = 0;
   private pointer: number | null = null;
   private rect: DOMRect | null = null;
   private observer: ResizeObserver | null = null;
 
-  constructor(protected readonly canvas: HTMLCanvasElement, protected readonly sound: ArcadeSound, art: Record<Picture, string>) {
-    const ctx = canvas.getContext("2d", { alpha: false });
-    if (!ctx) throw new Error("이 브라우저에서는 경기장을 그릴 수 없어요.");
-    this.ctx = ctx;
-    for (const key of Object.keys(art) as Picture[]) {
-      const image = new Image();
-      image.decoding = "async";
-      image.onload = () => { this.pictures[key] = image; this.repaint(); };
-      image.src = art[key];
-    }
+  constructor(protected readonly canvas: HTMLCanvasElement, protected readonly sound: ArcadeSound) {
     canvas.addEventListener("pointerdown", this.pointerDown);
     canvas.addEventListener("pointermove", this.pointerMove);
     canvas.addEventListener("pointerup", this.pointerUp);
@@ -62,8 +50,6 @@ export abstract class StageGame<Picture extends string> {
     this.canvas.removeEventListener("lostpointercapture", this.pointerLost);
     this.canvas.removeEventListener("contextmenu", this.prevent);
   }
-  /** Draws the backdrop again, for a new lane or hole. */
-  protected repaint() { this.backdrop = null; this.wake(); }
   protected wake() {
     if (this.destroyed) return;
     cancelAnimationFrame(this.frame);
@@ -71,36 +57,16 @@ export abstract class StageGame<Picture extends string> {
   }
   private tick = (now: number) => {
     if (this.destroyed) return;
-    const moving = this.advance(now), { ctx } = this;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalAlpha = 1;
-    if (!this.backdrop) this.backdrop = this.paint();
-    ctx.drawImage(this.backdrop, 0, 0);
-    ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
-    this.draw(ctx, now);
+    const moving = this.advance(now);
+    this.render(now);
     if (moving) this.frame = requestAnimationFrame(this.tick);
   };
-  private paint() {
-    const layer = document.createElement("canvas");
-    layer.width = this.canvas.width; layer.height = this.canvas.height;
-    const ctx = layer.getContext("2d")!;
-    ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
-    this.paintBackdrop(ctx);
-    return layer;
-  }
-  private resize() {
-    const rect = this.canvas.getBoundingClientRect();
-    const ratio = Math.min(2, window.devicePixelRatio || 1) * (rect.width ? rect.width / STAGE.width : 1);
-    const width = Math.round(STAGE.width * ratio), height = Math.round(STAGE.height * ratio);
-    if (width === this.canvas.width && height === this.canvas.height && ratio === this.ratio) return;
-    this.canvas.width = width; this.canvas.height = height; this.ratio = ratio; this.backdrop = null;
-  }
 
+  /** Fits the drawing buffer to the canvas on the page. */
+  protected abstract resize(): void;
+  protected abstract render(now: number): void;
   /** Moves time on; whether anything will still move after this frame. */
   protected abstract advance(now: number): boolean;
-  /** What never changes until repaint(). */
-  protected abstract paintBackdrop(ctx: CanvasRenderingContext2D): void;
-  protected abstract draw(ctx: CanvasRenderingContext2D, now: number): void;
   /** A finger came down: whether this game follows it. */
   protected abstract pressed(at: Dot, event: PointerEvent): boolean;
   protected dragged(_at: Dot, _event: PointerEvent) { /* A tap game has nothing to follow. */ }
@@ -114,7 +80,7 @@ export abstract class StageGame<Picture extends string> {
     return { x: (event.clientX - rect.left) / (rect.width || STAGE.width) * STAGE.width, y: (event.clientY - rect.top) / (rect.height || STAGE.height) * STAGE.height };
   }
   private pointerDown = (event: PointerEvent) => {
-    if (!event.isPrimary || event.button > 0 || !this.enabled) return;
+    if (!event.isPrimary && !(this.anyFinger && this.pointer === null) || event.button > 0 || !this.enabled) return;
     this.rect = null;
     this.sound.activate();
     if (!this.pressed(this.dot(event), event)) return;
@@ -142,6 +108,57 @@ export abstract class StageGame<Picture extends string> {
     this.dropped();
     this.wake();
   }
+}
+
+/** The flat sports: pictures over a painted-once backdrop. */
+export abstract class StageGame<Picture extends string> extends FingerStage {
+  protected readonly ctx: CanvasRenderingContext2D;
+  protected readonly pictures: Partial<Record<Picture, HTMLImageElement>> = {};
+  private backdrop: HTMLCanvasElement | null = null;
+  private ratio = 1;
+
+  constructor(canvas: HTMLCanvasElement, sound: ArcadeSound, art: Record<Picture, string>) {
+    const ctx = canvas.getContext("2d", { alpha: false });
+    if (!ctx) throw new Error("이 브라우저에서는 경기장을 그릴 수 없어요.");
+    super(canvas, sound);
+    this.ctx = ctx;
+    for (const key of Object.keys(art) as Picture[]) {
+      const image = new Image();
+      image.decoding = "async";
+      image.onload = () => { this.pictures[key] = image; this.repaint(); };
+      image.src = art[key];
+    }
+  }
+  /** Draws the backdrop again, for a new lane or hole. */
+  protected repaint() { this.backdrop = null; this.wake(); }
+  protected render(now: number) {
+    const { ctx } = this;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    if (!this.backdrop) this.backdrop = this.paint();
+    ctx.drawImage(this.backdrop, 0, 0);
+    ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
+    this.draw(ctx, now);
+  }
+  private paint() {
+    const layer = document.createElement("canvas");
+    layer.width = this.canvas.width; layer.height = this.canvas.height;
+    const ctx = layer.getContext("2d")!;
+    ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
+    this.paintBackdrop(ctx);
+    return layer;
+  }
+  protected resize() {
+    const rect = this.canvas.getBoundingClientRect();
+    const ratio = Math.min(2, window.devicePixelRatio || 1) * (rect.width ? rect.width / STAGE.width : 1);
+    const width = Math.round(STAGE.width * ratio), height = Math.round(STAGE.height * ratio);
+    if (width === this.canvas.width && height === this.canvas.height && ratio === this.ratio) return;
+    this.canvas.width = width; this.canvas.height = height; this.ratio = ratio; this.backdrop = null;
+  }
+
+  /** What never changes until repaint(). */
+  protected abstract paintBackdrop(ctx: CanvasRenderingContext2D): void;
+  protected abstract draw(ctx: CanvasRenderingContext2D, now: number): void;
 }
 
 /** Little helpers every scene draws with. */
