@@ -42,7 +42,7 @@
   .pc-header > div { height: 100%; margin-inline: auto; justify-content: space-between; width: var(--pc-page); }
   .pc-header button, .pc-more { background: transparent; padding: 0; justify-content: center; font-weight: 800; }
   .pc-header .pc-brand { gap: 10px; font-size: 26px; letter-spacing: -.5px; }
-  .pc-header nav { gap: 4px; padding-left: clamp(0px, 5vw, 72px); }
+  .pc-header nav, .pc-menu-ghost { display: flex; gap: 4px; padding-left: clamp(0px, 5vw, 72px); }
   .pc-header nav button { gap: 8px; min-width: clamp(78px, 7.3vw, 104px); padding: 0 12px; height: 48px; border-radius: 16px; font-size: 16px; color: var(--muted); }
   .pc-actions { gap: 12px; }
   .pc-header .gold { background: transparent; color: var(--text); font-size: 15px; gap: 7px; padding: 0 12px 0 0; }
@@ -120,6 +120,32 @@
   .pc-messages > span > span:last-child { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pc-messages strong { color: var(--text); max-width: 60%; flex-shrink: 0; overflow-wrap: anywhere; }
   .pc-messages:hover { color: #6a4fb8; }
+
+  /* The loading state uses the same two columns, header and card sizes as home. */
+  :is(.pc-loading-head, .pc-loading) i { display: block; background: #f3eee8; }
+  .pc-line-ghost { width: 84px; height: 14px; border-radius: 12px; }
+  .pc-menu-ghost i { width: clamp(78px, 7.3vw, 104px); height: 18px; border-radius: 12px; scale: .64 1; }
+  .pc-loading-head .pc-actions:last-child i:not(:first-child) { width: 44px; height: 44px; border-radius: 50%; }
+  .pc-loading :is(.home-section, .olympics-card) { position: relative; overflow: hidden; }
+  .pc-loading :is(.pc-hero, .home-section, .olympics-card)::after {
+    content: ""; position: absolute; inset: 0; z-index: 1;
+    background: linear-gradient(105deg, transparent 30%, #ffffff85, transparent 70%);
+    animation: shimmer 1.4s linear infinite;
+  }
+  .pc-loading .pc-hero > div:first-child { width: 288px; display: grid; gap: 22px; }
+  .pc-loading .pc-hero i { background: #fff9; width: 72%; height: 22px; border-radius: 12px; }
+  .pc-loading .pc-hero i:nth-child(2) { width: 54%; height: 42px; }
+  .pc-loading .pc-hero i:nth-child(3) { width: 100%; height: 10px; }
+  .pc-loading .pc-hero i:last-child { width: 58%; height: 56px; border-radius: var(--radius-button); }
+  .pc-loading .pc-home-room::before { content: ""; position: absolute; inset: 13%; background: #fff7; border-radius: 30%; }
+  .pc-loading .home-section-title .pc-line-ghost { width: 100px; height: 18px; }
+  .pc-loading .pc-stack .home-section-title, .pc-loading .pc-rail .home-section:not(:first-child) .home-section-title { min-height: 32px; }
+  .pc-loading .home-tile .pc-line-ghost { width: 56px; height: 12px; margin-block: 4px; }
+  .pc-loading .pc-action-ghost { width: 76px; height: 44px; margin-left: auto; border-radius: 16px; }
+  .pc-loading .pc-line-ghost + .pc-line-ghost { width: 56px; height: 11px; margin-top: 7px; }
+  .pc-loading .ranking-preview-row i:first-child, .pc-loading .pc-messages i:first-child { width: 36px; height: 36px; border-radius: 50%; }
+  .pc-loading .ranking-preview-row i:last-child { margin: 0 0 0 auto; }
+  .pc-loading .pc-messages .pc-line-ghost { width: 66%; }
 }
 @media (min-width: 1024px) and (min-height: 540px) {
   .pc-hero {
@@ -216,15 +242,15 @@
   .pc-hero { padding-inline: 28px; }
   .pc-home-room { right: 5%; }
   .pc-main-grid .home-grid.five { gap: 8px; margin-top: 8px; }
-  .pc-home .home-grid .home-tile .home-icon { width: 56px; height: 56px; margin-bottom: 6px; }
+  :is(.pc-home, .pc-loading) .home-grid .home-tile .home-icon { width: 56px; height: 56px; margin-bottom: 6px; }
   .pc-rail > .home-section { padding: 16px 20px; }
   .pc-rail .todo-card .todo-row { min-height: 56px; padding: 4px 0; }
   .pc-rail .todo-card { padding-top: 8px; }
   .pc-rail .ranking-preview-row { min-height: 44px; }
   .pc-rail .ranking-preview { margin-top: 7px; }
-  .pc-home .pc-stack > .home-section:nth-last-child(2) { min-height: 256px; }
-  .pc-home .pc-stack > .home-section:last-child { min-height: 160px; }
-  .pc-header nav { padding-left: 0; }
+  :is(.pc-home, .pc-loading) .pc-stack > .home-section:nth-last-child(2) { min-height: 256px; }
+  :is(.pc-home, .pc-loading) .pc-stack > .home-section:last-child { min-height: 160px; }
+  .pc-header nav, .pc-menu-ghost { padding-left: 0; }
   .pc-actions { gap: 8px; }
   .pc-games .home-grid.five { gap: 20px 6px; margin-top: 22px; }
 }

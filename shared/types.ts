@@ -1,6 +1,7 @@
 import type { YachtSummary } from './yacht';
 import type { StockHomeSummary } from './stock-types';
 import type { VaultSummary } from './vault';
+import type { OlympicsSummary } from './olympics/types';
 import type { QuizSummary } from './quiz';
 import type { SnackSummary } from './snack';
 import type { ArtKey } from './characters';
@@ -122,6 +123,8 @@ export interface BootstrapResponse {
   quiz: QuizSummary;
   snack: SnackSummary;
   toilet: ToiletSummary;
+  /** 제1회 예굼 올림픽's home card; null once there is nothing more to show. */
+  olympics: OlympicsSummary | null;
   /** Today's free uses left; each item's 이용권 count adds them to owned tickets. */
   dailyFree: DailyFreeLeft;
   dailyFreeLimits?: DailyFreeLeft;
@@ -680,7 +683,9 @@ export interface RankingResponse {
   serverTime: string;
 }
 
-export interface NicknameTag { id: string; grade: NicknameTagGrade; text: string; equipped: boolean; createdAt: string; payment: ShopPayment }
+export interface NicknameTag { id: string; grade: NicknameTagGrade; text: string; equipped: boolean; createdAt: string;
+  /** `olympics`: a prize of 제1회 예굼 올림픽. It cannot be evolved, spent or thrown away. */
+  payment: ShopPayment | 'olympics' }
 export interface NicknameTagState {
   /** Equipped first, then S→C, newest first. */
   tags: NicknameTag[];

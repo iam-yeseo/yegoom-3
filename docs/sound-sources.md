@@ -1,6 +1,6 @@
 # 게임 음원 출처
 
-[초속 0cm](subway-sound.md), 금고 털기, 예굼탐정단, [붕어빵 타이쿤](bungeo-audio.md), 야추다이스, 마이룸, 예기요는 ElevenLabs로 음원을 만들었습니다. 그 외 게임의 효과음은 [Freesound](https://freesound.org)에서 받은 소리를 다듬어 씁니다.
+[초속 0cm](subway-sound.md), 금고 털기, 예굼탐정단, [붕어빵 타이쿤](bungeo-audio.md), 야추다이스, 마이룸, 예기요, [제1회 예굼 올림픽](#제1회-예굼-올림픽-2026-12-31)은 ElevenLabs로 음원을 만들었습니다. 그 외 게임의 효과음은 [Freesound](https://freesound.org)에서 받은 소리를 다듬어 씁니다.
 가능하면 **CC0**(출처 표기 의무 없음) 소리를 고르고, 소리마다 아래 표에 링크·작성자·라이선스를 남깁니다.
 CC BY·CC BY-NC 소리를 쓰게 되면 출처 표기 의무가 생기므로 게임 안 크레딧도 함께 챙깁니다.
 
@@ -244,3 +244,59 @@ ElevenLabs에서 이 게임에 맞춰 만든 오리지널 음원이다. Freesoun
 | 초속 0cm | `public/subway/sfx/music.mp3` | 0.25–19.469초 | .1 | 100BPM 밤 시티팝, 일렉 베이스·신스 패드·일렉 피아노·아르페지오 |
 
 모든 프롬프트 끝에는 "보컬 없음, 처음부터 끝까지 같은 에너지, 인트로·아웃트로·페이드 없음, 효과음 아래에 깔리는 부드러운 믹스"를 붙였습니다.
+
+## 제1회 예굼 올림픽 (2026-12-31)
+
+100m 달리기의 영어 출발 구호는 OpenAI Sound의 VoiceCaster 스포츠 아나운서 음성으로 제작했다. 같은 목소리로 녹음한 두 테이크에서 구호를 각각 잘라 시작 부분의 침묵을 제거했다. Ready의 길이와 세 구호의 음량을 조정하고 FFmpeg로 모노 44.1kHz MP3로 내보냈다. `public/olympics/audio/`의 `start-ready.mp3`(454ms), `start-set.mp3`(395ms), `start-go.mp3`(552ms)를 각 출발 자세에 맞춰 재생한다. Go는 기존 출발 총성과 동시에 들린다.
+
+ElevenLabs Music v2.5(`eleven_music_v2_5`)로 만든 무보컬 곡 세 개와 Sound Effects v3(`eleven_text_to_sound_v3`)로 만든 효과음 서른여섯 개입니다. 파일은 `public/olympics/audio/`에 있고, 원본과 탈락한 후보는 ElevenLabs 플로 `CQQJ9kfFPJI5yAwOwA8U`에 남아 있습니다.
+고른 원본을 표와 같은 이름으로 한 폴더에 모은 뒤 저장소 루트에서 `bash scripts/prepare-olympics-audio.sh <원본 폴더>`를 실행하면 게임 파일을 다시 만들 수 있습니다. 자르는 구간과 음량도 그 스크립트에 있습니다.
+
+| 배경음악 | 쓰는 곳 | 반복 구간 | 음량(`gain`) | 프롬프트 요약 | ElevenLabs generation_id |
+| --- | --- | --- | --- | --- | --- |
+| `main.mp3` | 올림픽 메인, 결과와 순위, 종목 대기 | 0.25–30.267초 | .16 | 112BPM 장난감 행진곡, 작은 금관·글로켄슈필·스네어·튜바 | `gk4LU7noJJsK23IInrLK` |
+| `focus.mp3` | 컬링, 양궁, 사격, 골프 | 0.25–30.237초 | .19 | 96BPM 피치카토, 마림바·우드블록·콘트라베이스·셰이커 | `mGAasJ6Zxs9qmb7Nlwso` |
+| `go.mp3` | 자유투, 승부차기, 볼링, 100m 달리기 | 0.25–30.72초 | .16 | 126BPM 운동회 펑크, 리듬 기타·클라비넷·신스 베이스·손뼉 | `Uz3FgNf27dsYxLCaZh7m` |
+
+효과음 프롬프트 끝에는 모두 "One isolated close-up sound for a friendly toy sports game. Immediate attack, short clean tail, dry. No speech, no music."를 붙였습니다. 게임마다 다른 음량은 `src/olympics/sound.ts`에 있습니다.
+
+| 효과음 | 쓰는 곳 | 프롬프트 요약 | ElevenLabs generation_id |
+| --- | --- | --- | --- |
+| `bounce.mp3` | 자유투에서 공을 잡고 튈 때, 승부차기 공을 잡을 때, 골프공이 땅에 떨어질 때 | 고무 농구공이 한 번 튀는 소리 | `4KaEEblApNWiNf9V9BLO` |
+| `throw.mp3` | 자유투 던지기 | 가볍게 스치는 바람 소리(비질 소리를 느리고 낮게) | `pfXfPLNYcab0xkuoq9JC` |
+| `rim.mp3` | 자유투 림 | 농구공이 림을 때리는 소리 | `3M2EN8YK5lh0sOo23JBg` |
+| `board.mp3` | 자유투 백보드 | 농구공이 백보드에 부딪는 소리 | `mQkWEYmBhn9mQj0oq2IB` |
+| `swish.mp3` | 자유투 골 | 그물을 스치는 소리 | `MhX8iNEgi4qEwyVT8BD3` |
+| `slide.mp3` | 컬링 스톤 | 화강암 스톤이 얼음 위로 미끄러지는 소리 | `uAmDIh9Z7eToTHcuWYSq` |
+| `sweep.mp3` | 컬링 비질 | 빗자루로 얼음을 빠르게 한 번 쓰는 소리 | `WyfatFzTEo5rukszD9QG` |
+| `stone.mp3` | 컬링 충돌과 아웃 | 무거운 스톤 두 개가 부딪는 소리 | `UoPPpQt9i1bArLs1CQgy` |
+| `kick.mp3` | 승부차기 킥 | 축구공을 차는 소리 | `6VUEkez65mtEyen75KL6` |
+| `goalnet.mp3` | 승부차기 골 | 공이 골망에 걸리는 소리 | `VCQBTH6bvZmUzyhbUX6H` |
+| `save.mp3` | 승부차기 선방 | 공이 장갑에 맞는 소리 | `QacnOWQykUoJUNQemefl` |
+| `post.mp3` | 승부차기 골대 | 공이 금속 골대에 맞는 소리 | `98wtmPmfcGWXFWIScEv3` |
+| `whistle.mp3` | 승부차기와 사격 시작, 달리기 준비 | 짧고 밝은 심판 호루라기 | `OKclUJl3fIk39J68RYa9` |
+| `roll.mp3` | 볼링공이 구를 때 | 무거운 공이 나무 레인을 구르는 소리 | `7YRHutRiOyo2wonPxSKE` |
+| `pins.mp3` | 볼링 핀 | 나무 핀 서너 개가 쓰러지는 소리 | `HJgxNjtzhANT0979Ia4P` |
+| `strike.mp3` | 볼링 스트라이크 | 핀 열 개가 한꺼번에 쓰러지는 소리 | `4WdbQQqMy9kgmDAojSAc` |
+| `gutter.mp3` | 볼링 거터 | 공이 옆 홈으로 빠져 구르는 소리 | `VfX2GyRWecAa58sO2dmN` |
+| `draw.mp3` | 양궁 당기기 | 나무 활이 팽팽해지는 소리 | `bZDpWmN6QQnqATVT9iyU` |
+| `release.mp3` | 양궁 놓기 | 활시위가 튕기는 소리 | `qXJ2s8NxVR1Ige2bdSYr` |
+| `arrow.mp3` | 양궁 적중 | 화살이 짚 과녁에 꽂히는 소리 | `UZMyxWhDz9wzwHv7XsAG` |
+| `cork.mp3` | 사격 발사 | 장난감 코르크 총 소리 | `XG1U3W63sOaMaII7nAAX` |
+| `doll.mp3` | 지금은 쓰지 않음(예전 사격의 인형 적중) | 봉제 인형이 넘어지는 소리 | `10h4eZpIKBa3XEN73wqe` |
+| `curtain.mp3` | 사격장에 들어갈 때, 표적지를 바꿀 때 | 작은 코르크가 천 막에 맞는 소리 | `nEOpaDERNHiKTuJqTKff` |
+| `swing.mp3` | 골프 샷 | 골프채가 공을 치는 소리 | `grNzdgGy7Asae6k69buw` |
+| `putt.mp3` | 골프 퍼팅 | 퍼터로 살살 미는 소리 | `Ua1S3hTZbuh2hl8kiFDV` |
+| `cup.mp3` | 골프 홀인 | 공이 컵에 들어가는 소리 | `9oR8emGghz0qdWg16QaV` |
+| `splash.mp3` | 골프 물 | 작은 공이 물에 빠지는 소리 | `259e7L7JIBuLP4CtWf45` |
+| `sand.mp3` | 골프 모래, 양궁 빗나감 | 작은 공이 모래에 떨어지는 소리 | `c0qqs7LVlFDqjP9dajwr` |
+| `gun.mp3` | 달리기 출발 | 육상 출발 총 소리 | `cD324lpIHmZMph6hsnZI` |
+| `megaphone.mp3` | 달리기 부정출발 | 장난감 확성기 경고음 | `wjVb71TGG5SZ2MEZmkWs` |
+| `step.mp3` | 달리기 발소리 | 가벼운 운동화 한 걸음 | `AKvcHg9gVkKyfuN60V93` |
+| `tick.mp3` | 컬링, 볼링, 골프에서 공이나 스톤을 잡을 때 | 부드러운 나무 딸깍 | `f9w27FHgXJtndJRvlLOa` |
+| `cheer.mp3` | 잘했을 때와 시상 | 작은 관중의 환호 | `G9xtrqR3vEwLhzPcetXQ` |
+| `sad.mp3` | 아쉬울 때 | 작은 관중의 탄식 | `0v5BIqvIS3XJPRx2FZZG` |
+| `fanfare.mp3` | 22시 시상과 최종 시상 | 짧고 당당한 장난감 나팔 팡파르 | `sAzaiQHlV9xAdUX0k8DL` |
+| `medal.mp3` | 메달을 받을 때 | 금메달이 부딪는 맑은 소리 | `FUdXXI05tUuhb6mjWbX8` |
+
+화면 위의 소리 버튼 하나로 올림픽 전체 소리를 끄고 켭니다. 이 기기의 선택을 기억합니다.

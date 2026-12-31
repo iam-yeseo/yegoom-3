@@ -95,17 +95,18 @@ export function keeperAt(keeper: Keeper, ms: number): { x: number; v: number } {
   };
 }
 
-export function clampKick(input: KickInput): KickInput {
+/** `windowMs` is how long after the whistle a kick still counts: the Olympics have no such limit. */
+export function clampKick(input: KickInput, windowMs: number = KICK.windowMs): KickInput {
   const round = (value: number, low: number, high: number) => Math.max(low, Math.min(high, Math.round(Number.isFinite(value) ? value : 0)));
   if (!(input.t >= 0)) return { power: 0, aim: 0, t: -1 };
-  return { power: round(input.power, 0, 100), aim: round(input.aim, -100, 100), t: round(input.t, 0, KICK.windowMs) };
+  return { power: round(input.power, 0, 100), aim: round(input.aim, -100, 100), t: round(input.t, 0, windowMs) };
 }
-export function validKick(value: unknown): value is KickInput {
+export function validKick(value: unknown, windowMs: number = KICK.windowMs): value is KickInput {
   const input = value && typeof value === 'object' ? value as Record<string, unknown> : null;
   if (!input || !Number.isInteger(input.power) || !Number.isInteger(input.aim) || !Number.isInteger(input.t)) return false;
   const { power, aim, t } = input as unknown as KickInput;
   if (t === -1) return power === 0 && aim === 0;
-  return power >= 0 && power <= 100 && aim >= -100 && aim <= 100 && t >= 0 && t <= KICK.windowMs;
+  return power >= 0 && power <= 100 && aim >= -100 && aim <= 100 && t >= 0 && t <= windowMs;
 }
 /** Where a kick crosses the goal line and how long it flies. */
 export function kickTarget(input: KickInput): { x: number; y: number; flight: number } {
@@ -116,8 +117,8 @@ export function kickTarget(input: KickInput): { x: number; y: number; flight: nu
   };
 }
 
-export function judgeKick(keeper: Keeper, raw: KickInput): KickResult {
-  const input = clampKick(raw);
+export function judgeKick(keeper: Keeper, raw: KickInput, windowMs: number = KICK.windowMs): KickResult {
+  const input = clampKick(raw, windowMs);
   if (input.t < 0) {
     const stand = keeperAt(keeper, KICK.windowMs);
     return { input, made: false, kind: 'timeout', frame: false, corner: false, target: { x: 0, y: 0 }, flight: 0,

@@ -62,7 +62,8 @@ export async function readNotificationSummary(db: D1Database, userId: string, no
         'createdAt', created_at, 'unread', json(CASE WHEN created_at > ${WATERMARK} THEN 'true' ELSE 'false' END)))
       FROM (SELECT * FROM (SELECT n.id, n.actor_id, n.payload_json, n.created_at FROM notifications n
           WHERE ${VISIBLE} AND (n.kind IN ('lotto', 'speetto', 'admin') OR n.reference GLOB 'notification:vault:*'
-            OR n.reference GLOB 'notification:quiz:*' OR n.reference GLOB 'notification:snack:*')
+            OR n.reference GLOB 'notification:quiz:*' OR n.reference GLOB 'notification:snack:*'
+            OR n.reference GLOB 'notification:olympics:*')
             AND n.created_at > ? AND n.created_at <= ? AND (n.actor_id IS NULL OR n.actor_id != ?)
           ORDER BY n.created_at DESC, n.id DESC LIMIT ?)
         UNION ALL

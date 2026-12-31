@@ -54,7 +54,10 @@ export class CurlingController {
   private enabled = true;
   private destroyed = false;
 
-  constructor(private canvas: HTMLCanvasElement, private sound: ArcadeSound, private callbacks: SheetCallbacks, private stones: number) {
+  constructor(private canvas: HTMLCanvasElement, private sound: ArcadeSound, private callbacks: SheetCallbacks, private stones: number,
+    /** An end left halfway (올림픽) goes on from the stones already played. */
+    begun?: { sheet: StonePosition[]; thrown: number }) {
+    if (begun) { this.sheet = begun.sheet; this.thrown = begun.thrown; }
     this.renderer = new CurlingRenderer(canvas, () => { if (!this.destroyed) this.paint(); });
     canvas.addEventListener("pointerdown", this.down);
     canvas.addEventListener("pointermove", this.move);
@@ -85,6 +88,13 @@ export class CurlingController {
   }
   /** Brushes (or stops brushing) without a finger: used by tests and the keyboard. */
   sweep(on: boolean) { this.brush = on ? { pointer: -1, trail: [], until: Infinity } : null; }
+  /** Lets the stone on its way come to rest at once, unswept, for a player who is leaving. */
+  settle() {
+    if (!this.slide) return;
+    const { run } = this.slide;
+    while (!run.done) run.advance(false);
+    this.finish(run);
+  }
   /** A new end: the sheet is swept clean. */
   reset() {
     this.sheet = []; this.thrown = 0; this.slide = null; this.offset = 0; this.brush = null; this.setSweeping(false);
@@ -219,12 +229,15 @@ export class CurlingController {
       }
     }
     if (!run.done) return true;
+    this.finish(run);
+    return false;
+  }
+  private finish(run: ThrowRun) {
     const result = run.result();
     this.slide = null; this.brush = null; this.setSweeping(false);
     this.sheet = result.after; this.thrown++;
     this.setMode(this.thrown >= this.stones ? "over" : "ready");
     this.callbacks.onResult(result, this.sheet);
-    return false;
   }
   private paint() {
     const waiting = this.mode === "ready" || this.mode === "holding";

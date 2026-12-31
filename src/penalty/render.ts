@@ -52,7 +52,8 @@ export class PenaltyRenderer {
   private ratio = 1;
   /** Pictures as they finish loading; anything missing is drawn with shapes instead. */
   private art: Partial<Record<keyof typeof ART, HTMLImageElement>> = {};
-  constructor(private canvas: HTMLCanvasElement) {
+  constructor(private canvas: HTMLCanvasElement, private board = "YEGOOM ARCADE  ·  예굼방 승부차기  ·  YEGOOM ARCADE",
+    /** How much higher the advertising board stands, so that its words clear the crossbar. */ private boardRise = 0) {
     const ctx = canvas.getContext("2d", { alpha: false });
     if (!ctx) throw new Error("이 브라우저에서는 경기장을 그릴 수 없어요.");
     this.ctx = ctx;
@@ -106,9 +107,9 @@ export class PenaltyRenderer {
         ctx.beginPath(); ctx.arc(x + random() * 3, 62 + row * 12 + random() * 2, 4, 0, Math.PI * 2); ctx.fill();
       }
     }
-    ctx.fillStyle = "#3a3340"; ctx.fillRect(0, BOARD_TOP, STAGE.width, STAND_HEIGHT - BOARD_TOP);
+    ctx.fillStyle = "#3a3340"; ctx.fillRect(0, BOARD_TOP - this.boardRise, STAGE.width, STAND_HEIGHT - BOARD_TOP + this.boardRise);
     ctx.fillStyle = "#ffd866"; ctx.font = "800 11px system-ui, sans-serif"; ctx.textAlign = "center";
-    ctx.fillText("YEGOOM ARCADE  ·  예굼방 승부차기  ·  YEGOOM ARCADE", CX, 160);
+    ctx.fillText(this.board, CX, 160 - this.boardRise);
     const grass = ctx.createLinearGradient(0, 166, 0, STAGE.height);
     grass.addColorStop(0, "#7ccf8a"); grass.addColorStop(1, "#58b86f");
     ctx.fillStyle = grass; ctx.fillRect(0, 166, STAGE.width, STAGE.height - 166);

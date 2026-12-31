@@ -1,5 +1,6 @@
 import { NICKNAME_TAG_RULES, TAG_EVOLUTION_RULES } from '../shared/balance';
 import { drawNicknameTag, evolutionChance, isTagGrade, nextTagGrade } from '../shared/nickname-tags';
+import { OLYMPIC_TAG_PAYMENT } from '../shared/olympics/rules';
 import { ticketRequestId } from '../shared/tickets';
 import type { NicknameTag, NicknameTagState, TagEvolution, TagResponse } from '../shared/types';
 import { readBalances } from './balances';
@@ -10,7 +11,7 @@ interface TagRow { id: string; user_id: string; request_id: string; grade: strin
 function tagView(row: TagRow): NicknameTag {
   if (!isTagGrade(row.grade)) throw new Error('Stored nickname tag has an invalid grade');
   return { id: row.id, grade: row.grade, text: row.text, equipped: row.equipped === 1,
-    createdAt: row.created_at, payment: row.payment === 'ticket' ? 'ticket' : row.payment === 'free' ? 'free' : 'gold' };
+    createdAt: row.created_at, payment: row.payment === 'ticket' || row.payment === 'free' || row.payment === OLYMPIC_TAG_PAYMENT ? row.payment : 'gold' };
 }
 const GRADE_ORDER = `CASE grade WHEN 'S' THEN 0 WHEN 'A' THEN 1 WHEN 'B' THEN 2 ELSE 3 END`;
 
@@ -161,10 +162,11 @@ export async function discardTag(db: D1Database, user: ShopUser, input: Record<s
   if (user.role !== 'player') throw new ShopError(403, 'CANNOT_EQUIP', '플레이어만 별명 태그를 버릴 수 있어요.');
   const tagId = input.tagId;
   if (typeof tagId !== 'string' || !tagId || tagId.length > 128) throw new ShopError(400, 'INVALID_TAG', '버릴 별명 태그를 골라 주세요.');
-  const row = await db.prepare('SELECT equipped FROM nickname_tags WHERE id = ? AND user_id = ?').bind(tagId, user.id).first<{ equipped: number }>();
+  const row = await db.prepare('SELECT equipped, payment FROM nickname_tags WHERE id = ? AND user_id = ?').bind(tagId, user.id).first<{ equipped: number; payment: string }>();
   if (!row) throw new ShopError(404, 'TAG_NOT_FOUND', '내가 모은 별명 태그가 아니에요.');
+  if (row.payment === OLYMPIC_TAG_PAYMENT) throw new ShopError(409, 'TAG_KEPT', '올림픽에서 받은 태그는 버릴 수 없어요.');
   if (row.equipped) throw new ShopError(409, 'TAG_EQUIPPED', '달고 있는 별명 태그는 먼저 떼고 버려 주세요.');
-  await db.prepare('UPDATE nickname_tags SET discarded = 1 WHERE id = ? AND user_id = ? AND equipped = 0').bind(tagId, user.id).run();
+  await db.prepare('UPDATE nickname_tags SET discarded = 1 WHERE id = ? AND user_id = ? AND equipped = 0 AND payment != ?').bind(tagId, user.id, OLYMPIC_TAG_PAYMENT).run();
   return tagResponse(db, user, now);
 }
 
@@ -204,6 +206,7 @@ export async function evolveTag(db: D1Database, user: ShopUser, input: Record<st
   const base = pair.find(row => row.id === tagId), material = pair.find(row => row.id === materialId);
   if (!base || !material) throw new ShopError(404, 'TAG_NOT_FOUND', '내가 모은 별명 태그가 아니에요.');
   if (!isTagGrade(base.grade) || !isTagGrade(material.grade)) throw new Error('Stored nickname tag has an invalid grade');
+  if (base.payment === OLYMPIC_TAG_PAYMENT || material.payment === OLYMPIC_TAG_PAYMENT) throw new ShopError(409, 'TAG_KEPT', '올림픽에서 받은 태그는 진화하거나 재료로 쓸 수 없어요.');
   if (base.text !== material.text) throw new ShopError(409, 'TAG_MISMATCH', '같은 별명끼리만 진화할 수 있어요.');
   if (material.equipped) throw new ShopError(409, 'TAG_EQUIPPED', '달고 있는 별명 태그는 재료로 쓸 수 없어요. 먼저 떼어 주세요.');
   const target = nextTagGrade(base.grade);
@@ -221,6 +224,7 @@ export async function evolveTag(db: D1Database, user: ShopUser, input: Record<st
       FROM users u
         JOIN nickname_tags b ON b.id = ? AND b.user_id = u.id AND b.discarded = 0 AND b.grade = ?
         JOIN nickname_tags m ON m.id = ? AND m.user_id = u.id AND m.discarded = 0 AND m.equipped = 0 AND m.grade = ? AND m.text = b.text AND m.id != b.id
+          AND b.payment != '${OLYMPIC_TAG_PAYMENT}' AND m.payment != '${OLYMPIC_TAG_PAYMENT}'
       WHERE u.id = ? AND u.role = 'player' AND u.active = 1
         AND unixepoch('now') * 1000 >= ? AND unixepoch('now') * 1000 < ?
         AND (${freeLeft} OR (? = 1 AND COALESCE((SELECT gold FROM user_balances WHERE user_id = u.id), 0) >= ?))`)

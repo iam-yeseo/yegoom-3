@@ -18,9 +18,11 @@ const gradeClass = (grade: NicknameTagGrade) => `grade-${grade.toLowerCase()}`;
 /** One phrase of each grade, for the odds. */
 const SAMPLES: Record<NicknameTagGrade, string> = { S: "전설적인", A: "반짝이는", B: "느긋한", C: "배가 고픈" };
 const gradeName = (grade: NicknameTagGrade) => `${grade}등급`;
+/** Won at the Olympics: only worn, never evolved, spent or thrown away. */
+const isPrize = (tag: NicknameTag) => tag.payment === "olympics";
 /** Tags that can pay for evolving `tag`: the same phrase, not worn, not itself. */
 const materialsFor = (tag: NicknameTag, tags: readonly NicknameTag[]) =>
-  nextTagGrade(tag.grade) ? tags.filter(other => other.id !== tag.id && other.text === tag.text && !other.equipped) : [];
+  nextTagGrade(tag.grade) && !isPrize(tag) ? tags.filter(other => other.id !== tag.id && other.text === tag.text && !other.equipped && !isPrize(other)) : [];
 
 /** The same phrase in the same grade is one line of the inventory. */
 interface TagKind { key: string; grade: NicknameTagGrade; text: string; tags: NicknameTag[]; worn: boolean }
@@ -127,13 +129,15 @@ function TagSheet({ tag, name, materials, spare, busy, onWear, onEvolve, onDisca
       <h2 id="tag-sheet-title" className="sr-only">{gradeLabel(tag.grade)} {tag.text}</h2>
       <small className="tag-draw-grade">{gradeLabel(tag.grade)}</small>
       <div className="tag-draw-card"><NickTag tag={tag} /><strong>{name}</strong></div>
-      <p className="tag-note">{top ? "S등급은 가장 높은 등급이라 더 진화하지 않아요."
+      <p className="tag-note">{isPrize(tag) ? "올림픽에서만 받을 수 있는 태그예요. 진화 재료로 쓰거나 버릴 수 없어요." : top ? "S등급은 가장 높은 등급이라 더 진화하지 않아요."
         : materials > 0 ? `같은 별명이 ${materials}개 더 있어요. 하나를 재료로 써서 ${gradeName(nextTagGrade(tag.grade)!)} 진화에 도전할 수 있어요.`
         : "같은 별명을 하나 더 뽑으면 진화에 도전할 수 있어요."}</p>
       <div className="tag-sheet-actions">
         <button type="button" className="primary-button" disabled={busy} onClick={() => onWear(!tag.equipped)}>{tag.equipped ? "별명 떼기" : "이 별명 달기"}</button>
-        <button type="button" className="secondary-button tag-evolve-button" disabled={busy || top || materials < 1} onClick={onEvolve}>진화 도전</button>
-        <button type="button" className="secondary-button cancel-button" disabled={busy || !spare} title={spare ? undefined : "달고 있는 태그는 먼저 떼어 주세요"} onClick={onDiscard}>버리기</button>
+        {isPrize(tag) ? <button type="button" className="secondary-button cancel-button" disabled={busy} onClick={onClose}>닫기</button> : <>
+          <button type="button" className="secondary-button tag-evolve-button" disabled={busy || top || materials < 1} onClick={onEvolve}>진화 도전</button>
+          <button type="button" className="secondary-button cancel-button" disabled={busy || !spare} title={spare ? undefined : "달고 있는 태그는 먼저 떼어 주세요"} onClick={onDiscard}>버리기</button>
+        </>}
       </div>
     </div>
   </dialog>;

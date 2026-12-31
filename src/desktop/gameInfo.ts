@@ -1,4 +1,5 @@
 import { createContext } from "react";
+import { OLYMPICS } from "../../shared/olympics/rules";
 
 export type GameInfo = readonly [hint: string, badge: string];
 /** The same Toolbar is also used outside the arcade and in compact dialogs. */
@@ -16,6 +17,7 @@ const info: Record<string, GameInfo> = {
   "yacht-single": ["한 판 최고 점수에 도전해요", "혼자 하기"],
   toilet: ["내 차례에 물을 내려요", "같이 하기"],
   quiz: ["오늘의 문제에 도전해요", "같이 하기"],
+  olympics: [`${OLYMPICS.dates.length}일 동안 날마다 여덟 종목을 겨뤄요`, "올림픽"],
   freethrow: ["슛을 던져 오늘의 기록에 도전해요", "혼자 하기"],
   curling: ["스톤을 밀고 빙판을 쓸어요", "혼자 하기"],
   penalty: ["골대를 향해 슛을 날려요", "혼자 하기"],

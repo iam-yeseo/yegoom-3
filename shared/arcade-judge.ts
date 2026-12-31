@@ -28,7 +28,7 @@ export const ARCADE_JUDGES: Record<ArcadeGame, ArcadeJudge> = {
   },
   penalty: {
     reason: '승부차기 골',
-    clean: inputs => inputs.every(validKick) ? (inputs as KickInput[]).map(({ power, aim, t }) => ({ power, aim, t })) : null,
+    clean: inputs => inputs.every(input => validKick(input)) ? (inputs as KickInput[]).map(({ power, aim, t }) => ({ power, aim, t })) : null,
     // Everyone in a slot faces the same keepers.
     judge: (slot, inputs) => judgeShootout(slot, inputs as KickInput[]).kicks.map((kick, index) => ({ index, made: kick.made, kind: kick.kind })),
   },

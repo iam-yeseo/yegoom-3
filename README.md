@@ -158,6 +158,7 @@ npm run dev
 
 각 계정의 비밀번호를 터미널에서 입력합니다(12–128자, 화면에 표시되지 않음). 기본 비밀번호는 없습니다. `http://localhost:5173`에서 사용합니다. 계정 생성 없이 로그인 화면의 **먼저 체험해 보기**로 디자인을 확인할 수도 있습니다.
 
+- **제1회 예굼 올림픽**은 2027년 1월 1일 0시부터 10일 22시까지(한국 시간) 날마다 여덟 종목을 겨루는 대회입니다. 개막 전에는 누구나 기록이 남지 않는 훈련을 할 수 있습니다. 홈 맨 위 카드에서 열고, `#/preview/olympics`의 `미리보기 시간`으로 시작 전, 경기 중, 22시 시상, 끝난 뒤를 볼 수 있습니다.
 - **예기요**는 평일 0시부터 밤 9시까지 주문하는 야식 카드 게임입니다. `#/preview/play/snack`에서 네 명의 주문과 식품주 네 종목의 변화를 볼 수 있습니다. 주말에는 **월요일 영업 미리보기**를 누릅니다.
 - **예굼쿠지**는 상점 맨 아래, 별명 태그 다음에 있습니다. `#/preview/shop/kuji`에서 남은 칸과 다음 한 장 가격을 볼 수 있습니다.
 - **상점 이용권**은 오늘 받은 몫부터 쓰고 쿠지 등에서 모은 이용권을 이어서 씁니다. 로또와 스피또는 한 번에 최대 50장, 별명 뽑기권은 오늘 남은 횟수까지 선택할 수 있습니다. 여러 장을 쓸 때는 골드가 들지 않습니다. 로또는 첫 장의 빈칸과 나머지 장을 자동으로 채우고, 스피또는 구매와 동시에 긁거나 오늘 산 표 중 아직 긁지 않은 표를 한꺼번에 긁을 수 있습니다. 뽑은 별명은 모두 보관되고 결과 화면에서 바로 달 수 있습니다.
@@ -254,6 +255,7 @@ npm run deploy:check             # 원격 배포 없이 Worker 패키징 검사
 | [예기요](docs/plan-snack.md) · `src/screens/Snack.tsx`, `src/snack/`, `shared/snack.ts`, `worker/snack.ts`, `migrations/0067_snack.sql` | 평일 무작위 야식 주문과 카드 대결, 다음 거래일 식품주 연동 |
 | [벼락퀴즈대회](docs/plan-quiz.md) · `src/screens/Quiz.tsx`, `src/quiz/`, `shared/quiz.ts`, `worker/quiz.ts`, `worker/quiz-ai.ts`, `migrations/0063_quiz.sql` | 하루 10~20번 예고 없이 열리는 20초 퀴즈, AI 출제·검수와 상금 이월. 배포 전 운영 D1에 0063 적용 필요 |
 | [금고 털기](docs/plan-vault.md) · `src/screens/Vault.tsx`, `src/vault/`, `shared/vault.ts`, `worker/vault.ts` | 하루 두 번 비밀 선택, 금고 잔액 이월과 사건 보고서 |
+| [제1회 예굼 올림픽](docs/plan-olympics.md) · `src/olympics/`, `shared/olympics/`, `worker/olympics.ts`, `migrations/0072_olympics.sql` | 여덟 종목 경기, 오전·오후 기록, 22시 시상과 최종 순위. 배포 전 운영 D1에 0072 적용 필요 |
 | `shared/game-switches.ts`, `worker/game-switches.ts`, `migrations/0047_game_switches.sql` | 운영 화면의 게임별 켜기·끄기: 꺼 둔 게임은 홈에 ‘쉬는 중’으로 보이고 새 판을 받지 않음 |
 | `src/screens/Bingo.tsx`, `src/bingo-preview.ts`, `shared/bingo.ts` | 빙고 화면·서버 없는 미리보기, 줄 계산·차례·등수 정산 |
 | `worker/bingo.ts`, `worker/bingo-ai.ts` | 빙고판 무작위 배치 검증·상태 변경, OpenAI 단어 25~100개 생성 |

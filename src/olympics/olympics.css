@@ -1,0 +1,161 @@
+/* 제1회 예굼 올림픽: 메인, 종목 대기, 시상과 순위 (시안 11-02 ~ 11-31). Cards, rows,
+   chips and the pinned button come from pages.css; this holds what is its own. */
+.olympics .person-list { margin: 6px 0 -8px; }
+.olympic-prize { color: #7a5a00; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.olympic-medal { display: block; flex: none; object-fit: contain; }
+.olympic-counts { display: inline-flex; align-items: center; gap: 9px; color: var(--text); font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.olympic-counts > span { display: inline-flex; align-items: center; gap: 3px; }
+.olympic-counts img { height: auto; }
+
+/* Show all ten dates in one row when the card is wide enough. */
+.olympic-hero { display: flex; flex-direction: column; gap: 14px; container-type: inline-size; }
+.olympic-hero-head { display: flex; align-items: center; gap: 12px; }
+.olympic-hero-head > img { flex: none; width: 92px; height: 118px; object-fit: contain; }
+.olympic-hero[data-phase="ended"] .olympic-hero-head > img { width: 116px; }
+.olympic-hero-head > div { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 7px; min-width: 0; word-break: keep-all; }
+.olympic-hero h2 { font-size: 20px; font-weight: 800; line-height: 27px; letter-spacing: -.4px; white-space: pre-line; }
+.olympic-hero p { color: var(--muted); font-size: 14px; line-height: 20px; white-space: pre-line; }
+.olympic-week { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; margin: 0; padding: 0; list-style: none; }
+.olympic-week li { display: flex; flex-direction: row-reverse; align-items: center; justify-content: center; gap: 4px; padding: 8px 0; border-radius: 12px; background: var(--cream); color: var(--text); }
+@container (min-width: 380px) {
+  .olympic-week { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+  .olympic-week li { flex-direction: column; }
+}
+.olympic-week small { font-size: 12px; font-weight: 700; line-height: 16px; }
+.olympic-week b { font-size: 14px; font-weight: 800; line-height: 18px; font-variant-numeric: tabular-nums; }
+.olympic-week li[data-state="done"] { background: #e3f6ee; color: #256f55; }
+.olympic-week li[data-state="now"] { background: #f47c66; color: var(--on-coral); }
+
+.olympic-sports .home-tile strong { white-space: nowrap; }
+.olympic-sports .home-tile small { margin-top: 5px; }
+.olympic-sports .home-tile.todo small { color: #b5432f; font-weight: 700; }
+.olympic-share { font-size: 14px; }
+.olympic-reward-art { flex: none; width: 34px; height: 42px; object-fit: contain; }
+.olympic-tagged { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; }
+.olympic-tagged .nick-tag { flex: none; margin: 0; }
+
+.olympic-note-card { margin: 0; padding: 13px 16px; border-radius: 16px; font-size: 13px; line-height: 1.6; word-break: keep-all; }
+.olympic-note-card.yellow { background: #fff4cc; color: #704e00; }
+.olympic-note-card.sky { background: #e3f1fc; color: #2f6a99; }
+.olympic-unsent { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.olympic-unsent p { color: var(--muted); font-size: 13px; line-height: 1.6; word-break: keep-all; }
+.olympic-unsent strong { color: #b5432f; font-size: 14px; }
+.olympic-scenes > div:last-child { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.olympic-scenes .small-button { padding: 0 13px; }
+.olympic-scenes .small-button[aria-pressed="true"] { background: #eee8fc; color: #6a4fb8; }
+
+/* 종목 대기 */
+.olympics .set-lobby-art img { width: 100px; height: 100px; object-fit: contain; }
+.olympic-mine-row { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 8px 0; font-size: 14px; line-height: 20px; }
+.olympic-mine-row + .olympic-mine-row { border-top: 1px solid #f3eee8; }
+.tab-card-head + .olympic-mine-row { margin-top: 5px; }
+.olympic-mine-row:last-child { margin-bottom: -7px; }
+.olympic-mine-row > span:not(.tab-chip) { flex: 1; min-width: 0; color: #6b6272; word-break: keep-all; }
+.olympic-mine-row b { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.olympic-mine-row b small { margin-left: 2px; color: var(--muted); font-size: 13px; font-weight: 500; }
+.olympic-today { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; margin: 12px 0 0; padding: 0; list-style: none; text-align: center; }
+.olympic-today li { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.olympic-today strong { max-width: 100%; margin-top: 9px; overflow: hidden; font-size: 13px; font-weight: 800; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.olympic-today small { margin-top: 5px; color: #6b6272; font-size: 12px; line-height: 16px; }
+.olympic-today small.is-in { color: #256f55; font-weight: 700; }
+.olympic-left .bowling-frames { margin-top: 12px; padding: 0; border-radius: 0; }
+.olympic-know { display: grid; gap: 9px; }
+.olympic-know h2 { font-size: 16px; font-weight: 800; line-height: 22px; }
+.olympic-know p { color: #6b6272; font-size: 14px; line-height: 1.6; word-break: keep-all; }
+
+/* 시상 */
+.olympic-day-hero { align-items: stretch; text-align: center; }
+.olympic-day-hero > .tab-chip { align-self: center; }
+.olympic-day-hero h2 { margin-top: -6px; font-size: 20px; font-weight: 800; line-height: 28px; letter-spacing: -.4px; word-break: keep-all; }
+.olympic-won { display: flex; justify-content: center; gap: 26px; }
+.olympic-won > span { display: flex; flex-direction: column; align-items: center; gap: 7px; }
+.olympic-won > span[data-empty] { opacity: .4; }
+.olympic-won b { font-size: 15px; font-weight: 800; }
+.olympic-results { display: flex; flex-direction: column; margin: 6px 0 -8px; }
+.olympic-result { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 0; background: none; color: inherit; text-align: left; }
+.olympic-result + .olympic-result { border-top: 1px solid #f3eee8; border-radius: 0; }
+.olympic-result > svg { flex: none; color: #6b6272; }
+.olympic-result .is-gold { color: #7a5a00; font-weight: 700; }
+.olympic-result-art { display: flex; flex: none; align-items: center; justify-content: center; width: 40px; height: 40px; overflow: hidden; border-radius: 12px; }
+.olympic-result-art img { width: 88%; height: 88%; object-fit: contain; }
+.olympic-faces { display: flex; flex: none; gap: 6px; }
+
+.olympic-podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 10px; padding: 18px 18px 0; overflow: hidden; }
+.olympic-step { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.olympic-podium-medal { margin-bottom: 6px; }
+.olympic-podium-faces { display: flex; }
+.olympic-podium-faces .avatar + .avatar { margin-left: -10px; }
+.olympic-step strong { max-width: 100%; margin: 8px 0 10px; overflow: hidden; font-size: 14px; font-weight: 800; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.olympic-step strong + strong { margin-top: -10px; }
+.olympic-block { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 100%; border-radius: 16px 16px 0 0; font-size: 13px; font-weight: 700; line-height: 17px; }
+.olympic-block b { font-size: 21px; font-weight: 800; line-height: 26px; letter-spacing: -.4px; font-variant-numeric: tabular-nums; }
+.olympic-step[data-step="1"] .olympic-block { height: 112px; background: #fff0b8; color: #6b4f00; }
+.olympic-step[data-step="2"] .olympic-block { height: 86px; background: #e8dffc; color: #6a4fb8; }
+.olympic-step[data-step="3"] .olympic-block { height: 66px; background: #ffe6df; color: #b5432f; }
+.olympic-record .person-side { flex-direction: column; align-items: flex-end; gap: 3px; }
+.olympic-record { gap: 8px; }
+.olympic-record .avatar { width: 36px !important; height: 36px !important; }
+.olympic-record .person-place { width: 24px; height: 24px; }
+.person-side > small.olympic-paid { color: #7a5a00; font-size: 12px; font-weight: 700; line-height: 17px; }
+
+.olympic-table { margin-top: 10px; overflow-x: auto; }
+.olympic-table table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.olympic-table :is(th, td) { padding: 10px 6px; text-align: center; white-space: nowrap; }
+.olympic-table th { color: #6b6272; font-size: 13px; font-weight: 500; }
+.olympic-table td { font-weight: 800; }
+.olympic-table :is(th, td):first-child { padding-left: 0; text-align: left; }
+.olympic-table thead th { max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
+.olympic-table tbody tr { border-top: 1px solid #f3eee8; }
+.olympic-two, .olympic-two > div { display: flex; flex-direction: column; gap: inherit; }
+
+.olympic-champion { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 4px 0 12px; text-align: center; }
+.olympic-champion > img { width: 200px; height: 180px; object-fit: contain; }
+.olympic-champion-faces { display: flex; gap: 10px; margin-top: 4px; }
+.olympic-champion h2 { font-size: 22px; font-weight: 800; line-height: 30px; letter-spacing: -.4px; word-break: keep-all; }
+.olympic-champion .olympic-counts { gap: 14px; font-size: 15px; }
+.olympic-champion .olympic-counts img { width: 18px; }
+.olympic-tag-plate { display: flex; order: -1; flex-direction: column; align-items: center; gap: 10px; margin: 6px 0 14px; padding: 20px 12px 18px; border-radius: 20px; background: #fff4cc; }
+.olympic-tag-plate b { font-size: 15px; font-weight: 800; }
+.launch-dialog.olympic-dialog > .olympic-tie[data-quiet] { color: var(--muted); }
+.launch-dialog.olympic-result-dialog > p:not(.olympic-tie) { margin-bottom: 12px; }
+.olympic-result-dialog .olympic-chips { align-items: center; min-height: 28px; }
+.tab-chip.olympic-refused { height: auto; padding-block: 5px; line-height: 1.5; white-space: normal; word-break: keep-all; }
+
+.olympic-pc { display: none; }
+@media (max-width: 350px) {
+  .olympic-hero-head > img { width: 76px; }
+  .olympic-hero h2 { font-size: 18px; line-height: 25px; }
+  .olympic-week { gap: 3px; }
+  .olympic-result, .olympic-record { gap: 8px; }
+  .olympic-faces { gap: 0; }
+  .olympic-faces .avatar + .avatar { margin-left: -8px; }
+  /* The podium above has the faces. */
+  .olympic-record .avatar { display: none; }
+  .olympic-won { gap: 16px; }
+}
+@media (min-width: 1024px) and (min-height: 540px) {
+  .olympic-pc { display: contents; }
+  .olympic-phone { display: none; }
+  .pc-game .olympics .game-columns { grid-template-columns: minmax(0, 1.51fr) minmax(370px, 1fr); }
+  .pc-game[data-game="olympics"] .pc-game-meta strong { background: #ffe6df; color: #b5432f; }
+  .pc-game .olympic-hero h2 { font-size: 24px; line-height: 1.35; white-space: normal; }
+  .pc-game .olympic-hero p { font-size: 15px; white-space: normal; }
+  .pc-game .olympic-hero-head { gap: 20px; }
+  .pc-game .olympic-week { gap: 8px; }
+  .pc-game .olympic-sports { gap: 8px 2px; margin: 10px 0 0; }
+  .pc-game .olympic-sports .home-icon { width: 88px; height: 88px; border-radius: 26px; }
+  .pc-game .olympic-sports .home-tile { padding: 12px 0; }
+  .pc-game .olympic-sports strong { font-size: 15px; line-height: 20px; }
+  .pc-game .olympic-sports small { font-size: 14px; line-height: 18px; }
+  .pc-game .olympic-sports button.home-tile:hover { background: var(--cream); }
+  .pc-game .olympics .set-lobby-art img { width: 86%; height: 86%; }
+  .pc-game .olympic-result:hover strong { color: #b5432f; }
+  .pc-game .olympic-podium { gap: 18px; padding: 26px 32px 0; }
+  .pc-game .olympic-step[data-step="1"] .olympic-block { height: 160px; }
+  .pc-game .olympic-step[data-step="2"] .olympic-block { height: 124px; }
+  .pc-game .olympic-step[data-step="3"] .olympic-block { height: 96px; }
+  .pc-game .olympic-two { display: grid; align-items: start; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+  .pc-game .olympic-two > div { gap: var(--pc-gap); }
+  .pc-game .olympic-champion { padding: 28px 0; }
+  .pc-game .olympics .page-body > .segmented { width: 420px; }
+}

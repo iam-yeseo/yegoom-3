@@ -18,6 +18,8 @@ export interface KickCallbacks {
   onMode?(mode: KickMode): void;
   /** The ball has been struck, or the clock ran out (input already decided). */
   onKick?(input: KickInput): void;
+  /** The whistle of a kick: its clock runs from this performance.now(). */
+  onWhistle?(at: number): void;
   /** The outcome is visible. */
   onResult(result: KickResult, index: number): void;
   /** The finger let go without a real swipe, so the ball stayed. */
@@ -48,8 +50,10 @@ export class PenaltyController {
   private destroyed = false;
 
   constructor(private canvas: HTMLCanvasElement, private sound: ArcadeSound, private callbacks: KickCallbacks,
-    private keepersFor: (round: number) => Keeper[], private endless = false) {
-    this.renderer = new PenaltyRenderer(canvas);
+    private keepersFor: (round: number) => Keeper[], private endless = false,
+    /** The Olympic shoot-out has no limit on a kick, shorter pauses, and its own board. */
+    private rules: { windowMs?: number; untimed?: boolean; introMs?: number; afterMs?: number; board?: string } = {}) {
+    this.renderer = new PenaltyRenderer(canvas, rules.board, rules.board ? 10 : 0);
     this.keepers = keepersFor(0);
     canvas.addEventListener("pointerdown", this.down);
     canvas.addEventListener("pointermove", this.move);
@@ -66,12 +70,13 @@ export class PenaltyController {
   }
   get current() { return this.mode; }
   /** Pauses the game (a dialog is open, the page is hidden…). A kick that was
-   * waiting to be taken starts again from its whistle when play resumes. */
+   * waiting to be taken starts again from its whistle when play resumes, except
+   * in the shoot-out that counts the time: there the clock has gone on. */
   setEnabled(value: boolean) {
     if (value === this.enabled) return;
     this.enabled = value;
     if (!value) { this.cancel(); cancelAnimationFrame(this.frame); return; }
-    if (this.mode === "aiming" || this.mode === "intro") this.enter("intro");
+    if ((this.mode === "aiming" && !this.rules.untimed) || this.mode === "intro") this.enter("intro");
     this.loop();
   }
   /** Kicks without a gesture: used by tests and the keyboard. */
@@ -96,7 +101,9 @@ export class PenaltyController {
     if (mode === "intro") { this.flight = null; this.offset = { x: 0, y: 0 }; this.pointer = null; }
     if (this.mode !== mode) { this.mode = mode; this.callbacks.onMode?.(mode); }
   }
-  private elapsed() { return Math.max(0, Math.min(KICK.windowMs, Math.round(performance.now() - this.whistleAt))); }
+  private get windowMs() { return this.rules.windowMs ?? KICK.windowMs; }
+  private get introMs() { return this.rules.introMs ?? INTRO_MS; }
+  private elapsed() { return Math.max(0, Math.min(this.windowMs, Math.round(performance.now() - this.whistleAt))); }
   private prevent = (event: Event) => event.preventDefault();
   private bounds() { return this.rect ??= this.canvas.getBoundingClientRect(); }
   private stagePoint(event: PointerEvent): GesturePoint {
@@ -143,7 +150,7 @@ export class PenaltyController {
     this.setMode("aiming");
   };
   private launch(input: KickInput) {
-    const result = judgeKick(this.keepers[this.index]!, input);
+    const result = judgeKick(this.keepers[this.index]!, input, this.windowMs);
     this.flight = { result, start: performance.now(), reported: false, netAt: null };
     this.sound.activate();
     if (input.t >= 0) this.sound.play("kick", { vary: true });
@@ -157,12 +164,12 @@ export class PenaltyController {
   private tick = (now: number) => {
     if (this.destroyed || !this.enabled) return;
     const since = now - this.phaseAt;
-    if (this.mode === "intro" && since >= INTRO_MS) {
-      this.whistleAt = now; this.enter("aiming");
+    if (this.mode === "intro" && since >= this.introMs) {
+      this.whistleAt = now; this.enter("aiming"); this.callbacks.onWhistle?.(now);
       this.sound.play("whistle");
-    } else if ((this.mode === "aiming" || this.mode === "holding") && now - this.whistleAt >= KICK.windowMs) {
+    } else if ((this.mode === "aiming" || this.mode === "holding") && now - this.whistleAt >= this.windowMs) {
       this.pointer = null; this.launch({ power: 0, aim: 0, t: -1 });
-    } else if (this.mode === "after" && since >= AFTER_MS) this.next();
+    } else if (this.mode === "after" && since >= (this.rules.afterMs ?? AFTER_MS)) this.next();
     this.renderer.draw(this.scene(now));
     if (this.mode !== "over") this.frame = requestAnimationFrame(this.tick);
   };
@@ -180,12 +187,12 @@ export class PenaltyController {
     const rest = { x: REST.x + this.offset.x, y: REST.y + this.offset.y, radius: BALL_REST_RADIUS, spin: 0, alpha: 1 };
     if (this.mode === "intro") {
       // The keeper walks to where their shuffle starts.
-      const share = Math.min(1, (now - this.phaseAt) / INTRO_MS);
+      const share = Math.min(1, (now - this.phaseAt) / this.introMs);
       return { keeper: this.standing(keeperAt(keeper, 0).x * share, now), ball: rest, ballBehind: false, clock: null, netAge: null, netAt: null };
     }
     if (this.mode === "aiming" || this.mode === "holding") {
       const t = now - this.whistleAt;
-      return { keeper: this.standing(keeperAt(keeper, t).x, now), ball: rest, ballBehind: false, clock: Math.max(0, 1 - t / KICK.windowMs), netAge: null, netAt: null };
+      return { keeper: this.standing(keeperAt(keeper, t).x, now), ball: rest, ballBehind: false, clock: this.rules.untimed ? null : Math.max(0, 1 - t / this.windowMs), netAge: null, netAt: null };
     }
     return this.flying(now);
   }

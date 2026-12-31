@@ -1,0 +1,131 @@
+/* What the eight Olympic games add to the shared play screens (arcade.css, play-shell.css). */
+.olympic-stats { gap: 9px; }
+.olympic-stats > span { font-size: 13px; }
+.olympic-stats b { font-size: 14px; }
+.olympic-clock { min-width: 58px; padding: 6px 10px; border-radius: 999px; background: #fff; color: #b5432f; font-size: 14px; font-weight: 800; line-height: 18px; font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; }
+/* Beside the picture the sound button has a column of its own; the clock grows to the left of it. */
+.play-top-right:has(.olympic-clock) { justify-content: flex-end; }
+.olympic-practice { position: absolute; z-index: 1; top: 0; left: 0; right: 0; margin: 0; padding: 7px 12px; background: #ffd866; color: #4d3a00; font-size: 12px; line-height: 18px; text-align: center; pointer-events: none; }
+.olympic-practice b { margin-right: 8px; font-size: 13px; font-weight: 800; }
+.olympic-stage .arcade-callout { top: 52%; }
+.olympic-stage.is-bowling .arcade-callout { top: 44%; }
+/* The ball lies just above. */
+.olympic-stage.is-golf .arcade-coach { bottom: 4px; }
+.olympic-stage.is-bowling .arcade-coach { bottom: 15%; }
+.olympic-stage.is-sprint .arcade-callout { top: 29%; left: 50%; translate: -50% -50%; }
+.olympic-stage.is-sprint .arcade-callout strong { padding: 10px 24px; font-size: 22px; }
+.olympic-stage.is-sprint { container-type: inline-size; }
+.olympic-stage.is-sprint .sprint-signal .sprint-cue {
+  display: grid; justify-items: center; gap: 6px;
+  min-width: clamp(106px, 39cqw, 176px); padding: 9px 16px 10px;
+  border-radius: 22px; background: linear-gradient(#4b4455, #342d40); color: #fff;
+  box-shadow: inset 0 2px 0 #ffffff40, 0 4px #241e30, 0 8px 14px #241e3038;
+  font-size: clamp(23px, 8.5cqw, 40px); font-weight: 900; line-height: 1; letter-spacing: .04em;
+}
+.sprint-cue > span { display: flex; gap: .38em; }
+.sprint-cue i { width: .4em; height: .4em; border-radius: 50%; background: #211c29; box-shadow: inset 0 2px 2px #11092188, 0 1px #ffffff30; }
+.sprint-cue[data-cue="ready"] { --lamp: #ff8676; }
+.sprint-cue[data-cue="set"] { --lamp: #ffd866; }
+.sprint-cue[data-cue="go"] { --lamp: #75f5ae; }
+.sprint-cue[data-cue="ready"] i:first-child, .sprint-cue[data-cue="set"] i:nth-child(2), .sprint-cue[data-cue="go"] i:last-child {
+  background: var(--lamp); box-shadow: inset 0 2px 2px #ffffffa0, 0 0 .4em var(--lamp);
+}
+.olympic-stage.is-sprint .sprint-signal .sprint-cue[data-cue="go"] { color: var(--lamp); }
+@media (prefers-reduced-motion: no-preference) {
+  .sprint-cue { animation: sprint-signal-in 200ms ease-out; }
+  @keyframes sprint-signal-in { 0% { scale: .9; } 55% { scale: 1.06; } 100% { scale: 1; } }
+}
+@container (max-width: 280px) {
+  .olympic-stage.is-sprint .sprint-signal .sprint-cue { gap: 4px; padding-block: 6px; border-radius: 16px; }
+}
+/* The practice band takes the top of the stage. */
+.olympic-stage[data-practice] .curling-sweep { top: 8%; }
+
+.olympic-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; overflow: hidden; }
+.olympic-tile img { width: 88%; height: 88%; object-fit: contain; }
+
+/* 나가기 전 확인, 부정출발, 결과, 늦은 시작. */
+.olympic-dialog .olympic-tile, .olympic-dialog > img { display: flex; margin: 4px auto 12px; }
+.olympic-dialog > h2 { margin: 4px 0 8px; font-size: 20px; }
+.launch-dialog.olympic-dialog { display: flex; flex-direction: column; }
+.launch-dialog.olympic-dialog:not([open]) { display: none; }
+.launch-dialog.olympic-dialog > .olympic-tile, .launch-dialog.olympic-dialog > img { order: -1; }
+.launch-dialog.olympic-dialog > p { margin-bottom: 16px; white-space: pre-line; }
+.olympic-dialog-actions { display: flex; gap: 10px; }
+.olympic-dialog-actions > button { flex: 1; min-width: 0; padding-inline: 8px; }
+.olympic-chips { display: flex; justify-content: center; gap: 8px; margin: 0 0 16px; }
+.launch-dialog.olympic-dialog > .olympic-tie { margin: 0 0 6px; color: #b5432f; font-size: 14px; font-weight: 800; }
+
+/* 볼링 점수판: over the lane, and in the lobby of a game left halfway. */
+.bowling-frames { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)) minmax(0, 1.5fr); gap: 3px; margin: 0; padding: 7px 8px; border-radius: 16px; background: #fff; list-style: none; text-align: center; font-variant-numeric: tabular-nums; }
+.bowling-frames li { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 4px 0 5px; border-radius: 8px; background: var(--cream, #fff9ee); color: var(--text); }
+.bowling-frames li[data-state="done"] { background: #e3f1fc; }
+.bowling-frames li[data-state="now"] { background: #ffe6df; }
+.bowling-frames li[data-state="now"] :is(small, b) { color: #b5432f; }
+.bowling-frames li[data-state="total"] { background: none; }
+.bowling-frames small { color: var(--muted); font-size: 10px; line-height: 14px; }
+.bowling-frames b { font-size: 12px; font-weight: 800; line-height: 17px; letter-spacing: -.3px; }
+.bowling-frames li[data-state="total"] b { font-size: 14px; }
+.olympic-stage .bowling-frames { position: absolute; top: 10px; left: 10px; right: 10px; pointer-events: none; box-shadow: 0 6px 18px rgba(58, 51, 64, .08); }
+.olympic-stage[data-practice] .bowling-frames { top: 38px; }
+
+/* Wind, distance and this round's arrows. */
+.olympic-notes { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; gap: 8px; pointer-events: none; }
+.olympic-stage[data-practice] .olympic-notes { top: 42px; }
+.olympic-note { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 999px; background: #fff; color: var(--text); font-size: 13px; font-weight: 800; white-space: nowrap; box-shadow: 0 4px 14px rgba(58, 51, 64, .08); font-variant-numeric: tabular-nums; }
+.olympic-note svg { color: #2f6a99; }
+.olympic-note i { min-width: 10px; font-style: normal; text-align: center; }
+
+/* 사격: this sheet's eight shots, its monitor and the trigger. */
+.shooting-shots { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 0; list-style: none; text-align: center; font-variant-numeric: tabular-nums; }
+.shooting-shots li { min-width: 0; padding: 5px 0; border-radius: 10px; background: #fff; color: #7b7184; font-size: 12px; font-weight: 800; line-height: 18px; letter-spacing: -.3px; }
+.shooting-shots li[data-state="done"] { background: #fff4cc; color: #4d3a00; }
+.shooting-shots li[data-state="ten"] { background: #ffe0d9; color: #a63c29; }
+.shooting-shots li[data-state="now"] { color: var(--text); box-shadow: inset 0 0 0 2px #f79486; }
+.shooting-buttons { display: grid; grid-template-columns: minmax(104px, 3fr) 7fr; gap: 10px; }
+.shooting-breath {
+  position: relative; overflow: hidden; min-height: 68px; padding: 0 8px; border: 0; border-radius: 24px; background: #fff; color: #5d4a9c;
+  font: inherit; font-size: 17px; font-weight: 800; white-space: nowrap; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none;
+}
+.shooting-breath > span { position: relative; }
+.shooting-breath::before { content: ""; position: absolute; inset: 0; background: #d9cbfb; transform-origin: left; scale: 0 1; }
+.shooting-breath[data-breath="held"]::before { animation: shooting-breath var(--held) linear reverse both; }
+.shooting-breath[data-breath="caught"]::before { background: #efe9fc; animation: shooting-breath var(--caught) linear both; }
+.shooting-breath:is([data-breath="caught"], [data-breath="off"]) { color: #7b7184; cursor: default; }
+.shooting-breath[data-breath="off"] { background: #f3effc; }
+@keyframes shooting-breath { from { scale: 0 1; } to { scale: 1 1; } }
+/* The eyes narrow on the target while the breath is held. */
+.shooting-focus { position: absolute; inset: 0; background: radial-gradient(circle at 50% 40%, transparent 42%, #2a1f3c80); opacity: 0; transition: opacity .4s; pointer-events: none; }
+.shooting-focus[data-on] { opacity: 1; }
+.play-bottom .shooting-trigger { min-height: 68px; border-radius: 24px; font-size: 22px; user-select: none; -webkit-user-select: none; touch-action: none; }
+.play-bottom .shooting-trigger.is-waiting { background: #f3d6cf; color: #7d5a53; }
+.shooting-monitor { position: absolute; top: 10px; left: 10px; width: 21%; border-radius: 12px; background: #fffdf8; box-shadow: 0 4px 14px rgba(58, 51, 64, .14); pointer-events: none; }
+.olympic-stage[data-practice] .shooting-monitor { top: 42px; }
+.olympic-stage.is-shooting canvas { cursor: none; }
+.olympic-stage.is-shooting[data-state="over"] canvas { cursor: auto; }
+/* Above the sheet while aiming, below it while it is looked at. */
+.olympic-stage.is-shooting .arcade-callout { top: 14%; }
+.olympic-stage.is-shooting:is([data-state="change"], [data-state="over"], [data-state="count"]) .arcade-callout { top: 74%; }
+.olympic-stage.is-shooting .arcade-coach { bottom: 4%; }
+
+.sprint-track { position: absolute; top: 12px; left: 12px; right: 12px; display: grid; grid-template-columns: 36px 1fr 36px; text-align: center; align-items: center; gap: 16px; min-height: 36px; padding: 0 10px; border-radius: 999px; background: #fff; color: var(--text); font-size: 12px; font-weight: 800; pointer-events: none; box-shadow: 0 4px 14px rgba(58, 51, 64, .08); }
+.olympic-stage[data-practice] .sprint-track { top: 42px; }
+.sprint-track > span { position: relative; height: 10px; border-radius: 999px; background: #f3eee8; }
+.sprint-track i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 999px; background: #f47c66; }
+.play-bottom .sprint-button { min-height: 76px; border-radius: 24px; font-size: 22px; user-select: none; -webkit-user-select: none; touch-action: none; }
+.play-bottom .sprint-button.is-waiting { background: #f3d6cf; color: #7d5a53; }
+@media (max-width: 350px) {
+  .olympic-stats { gap: 5px; }
+  .olympic-stats b { font-size: 13px; }
+  .olympic-stats > span { font-size: 12px; }
+}
+.olympic-play-title { font-size: 16px; font-weight: 800; }
+.sprint-face { position: absolute; top: 50%; left: 0; width: 28px; height: 28px; translate: -50% -50%; border: 2px solid #fff; border-radius: 50%; background: #ffd866 url("/olympics/runner.webp") 34.3% 0% / 870% auto no-repeat; box-shadow: 0 2px 5px #3a334033; }
+.sprint-timing { display: flex; justify-content: center; align-items: center; gap: 10px; }
+@media (min-width: 1024px) and (min-height: 540px) {
+  .sprint-timing .olympic-play-title { display: none; }
+  .sprint-timing .olympic-clock { min-width: 132px; padding: 12px 24px; font-size: 28px; line-height: 1.2; }
+  .play-shell[data-panel] .play-bottom:has(.sprint-button) :is(.arcade-status, .play-panel-tip) { text-align: center; text-wrap: balance; }
+  .play-shell[data-panel] .play-bottom:has(.sprint-button) .arcade-status { min-height: 0; }
+}
+.archery-word { font-size: 14px !important; line-height: 22px; white-space: nowrap; }
