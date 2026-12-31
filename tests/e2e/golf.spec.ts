@@ -76,12 +76,12 @@ test('golf shows the downhill grade after a bouncing approach, then switches bac
   await page.locator('.golf-swing').dispatchEvent('click');
   await page.clock.resume();
   await expect(page.locator('.golf-pin[data-putting]')).toBeVisible({ timeout: 12_000 });
-  await expect(page.locator('.golf-grade')).toContainText('2.0%');
+  await expect(page.locator('.golf-grade')).toContainText('1.7%');
   await expect(page.locator('.golf-hint')).toContainText('내리막');
   await expect(page.locator('.golf-gauge')).toContainText('평지 기준');
   await page.getByRole('button', { name: /아이언/ }).tap();
   await expect(page.locator('.golf-wind')).toContainText('m/s');
   await expect(page.locator('.golf-grade')).toHaveCount(0);
   await page.getByRole('button', { name: /퍼터/ }).tap();
-  await expect(page.locator('.golf-grade')).toContainText('2.0%');
+  await expect(page.locator('.golf-grade')).toContainText('1.7%');
 });

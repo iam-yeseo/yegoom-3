@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { HALF_NAME, MEDAL_NAME, OLYMPICS, OLYMPIC_DAY_MAX, OLYMPIC_TAGS, SPORT_NAME, type OlympicSport } from "../../shared/olympics/rules";
+import { HALF_NAME, MEDAL_NAME, OLYMPICS, OLYMPIC_DAY_MAX, OLYMPIC_LAST_DATE, OLYMPIC_TAGS, SPORT_NAME, type OlympicSport } from "../../shared/olympics/rules";
 import { TIE_RULE, olympicCm, olympicDateText, recordText, recordValue, tieText } from "../../shared/olympics/text";
 import type { OlympicDayResult, OlympicRow, OlympicsState } from "../../shared/olympics/types";
 import { createArcadeSound } from "../arcade/sound";
@@ -167,7 +167,7 @@ export function MedalsPage({ state, me, days, go }: { state: OlympicsState; me: 
     <Toolbar title="메달 순위" onBack={() => go(OLYMPICS_PATH)} />
     <div className="page-body">
       <Segmented label="순위 보기" value={tab} onChange={setTab} options={[{ value: "all", label: "종합 순위" }, { value: "days", label: "날짜별 결과" }]} />
-      {!settled.length ? <p className="card tab-card list-empty">첫 시상은 1월 4일 22시에 해요.<br />그때부터 순위와 날짜별 결과를 볼 수 있어요.</p>
+      {!settled.length ? <p className="card tab-card list-empty">첫 시상은 {olympicDateText(OLYMPICS.dates[0])} 22시에 해요.<br />그때부터 순위와 날짜별 결과를 볼 수 있어요.</p>
         : tab === "all" ? <div className="olympic-two">
           <div><section className="card tab-card"><div className="tab-card-head"><h2>종합 순위</h2><span>{open ? `${settled.length}일째까지` : "최종"}</span></div><StandingRows standings={standings} me={me} /></section>
             {note && <p className="olympic-note-card yellow">{note}</p>}</div>
@@ -187,7 +187,7 @@ export function MedalsPage({ state, me, days, go }: { state: OlympicsState; me: 
 export function FinalPage({ state, me, preview, go, muted }: { state: OlympicsState; me: string; preview: boolean; go: (path: string) => void; muted: boolean }) {
   const finals = state.finals, names = useNames(me), [tag, setTag] = useState(false);
   const mark = useCeremony(finals ? `${me}:final` : null, muted, 1);
-  if (!finals) return <section className="page olympics" data-tone="yellow"><Toolbar title="최종 시상" onBack={() => go(OLYMPICS_PATH)} /><div className="page-body"><p className="card tab-card list-empty">최종 시상은 1월 10일 22시에 해요.</p></div></section>;
+  if (!finals) return <section className="page olympics" data-tone="yellow"><Toolbar title="최종 시상" onBack={() => go(OLYMPICS_PATH)} /><div className="page-body"><p className="card tab-card list-empty">최종 시상은 {olympicDateText(OLYMPIC_LAST_DATE)} 22시에 해요.</p></div></section>;
   const champions = finals.filter(row => row.place === 1), mine = finals.find(row => row.userId === me);
   return <section className="page olympics" data-tone="yellow">
     <Toolbar title="최종 시상" onBack={() => go(OLYMPICS_PATH)} />

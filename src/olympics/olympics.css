@@ -7,16 +7,20 @@
 .olympic-counts > span { display: inline-flex; align-items: center; gap: 3px; }
 .olympic-counts img { height: auto; }
 
-/* The hero: where the day stands, over the week. */
-.olympic-hero { display: flex; flex-direction: column; gap: 14px; }
+/* Show all ten dates in one row when the card is wide enough. */
+.olympic-hero { display: flex; flex-direction: column; gap: 14px; container-type: inline-size; }
 .olympic-hero-head { display: flex; align-items: center; gap: 12px; }
 .olympic-hero-head > img { flex: none; width: 92px; height: 118px; object-fit: contain; }
 .olympic-hero[data-phase="ended"] .olympic-hero-head > img { width: 116px; }
 .olympic-hero-head > div { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 7px; min-width: 0; word-break: keep-all; }
 .olympic-hero h2 { font-size: 20px; font-weight: 800; line-height: 27px; letter-spacing: -.4px; white-space: pre-line; }
 .olympic-hero p { color: var(--muted); font-size: 14px; line-height: 20px; white-space: pre-line; }
-.olympic-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; margin: 0; padding: 0; list-style: none; }
-.olympic-week li { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0 9px; border-radius: 12px; background: var(--cream); color: var(--text); }
+.olympic-week { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; margin: 0; padding: 0; list-style: none; }
+.olympic-week li { display: flex; flex-direction: row-reverse; align-items: center; justify-content: center; gap: 4px; padding: 8px 0; border-radius: 12px; background: var(--cream); color: var(--text); }
+@container (min-width: 380px) {
+  .olympic-week { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+  .olympic-week li { flex-direction: column; }
+}
 .olympic-week small { font-size: 12px; font-weight: 700; line-height: 16px; }
 .olympic-week b { font-size: 14px; font-weight: 800; line-height: 18px; font-variant-numeric: tabular-nums; }
 .olympic-week li[data-state="done"] { background: #e3f6ee; color: #256f55; }
@@ -25,7 +29,6 @@
 .olympic-sports .home-tile strong { white-space: nowrap; }
 .olympic-sports .home-tile small { margin-top: 5px; }
 .olympic-sports .home-tile.todo small { color: #b5432f; font-weight: 700; }
-.olympic-sports div.home-tile { cursor: default; }
 .olympic-share { font-size: 14px; }
 .olympic-reward-art { flex: none; width: 34px; height: 42px; object-fit: contain; }
 .olympic-tagged { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; }

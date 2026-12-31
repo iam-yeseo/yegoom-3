@@ -33,33 +33,41 @@ async function flick(page: Page, points: [number, number][]) {
   }, points);
 }
 
-test.describe('the week in the preview', () => {
+test.describe('the ten days in the preview', () => {
   test.beforeEach(async ({ page }) => {
     await page.route('**/api/**', route => route.abort());
     await page.emulateMedia({ reducedMotion: 'reduce' });
   });
 
-  test('home leads to the event, and each part of the week has its own first screen', async ({ page }) => {
+  test('home leads to the event, and the calendar follows all ten days through the final ceremony', async ({ page }) => {
     await page.goto('/#/preview');
     const card = page.locator('.olympics-card');
     await expect(card).toContainText('제1회 예굼 올림픽');
     await card.click();
     await expect(page).toHaveURL(/#\/preview\/olympics$/);
     const hero = page.locator('.olympic-hero'), scene = (label: string) => page.locator('.olympic-scenes').getByRole('button', { name: label, exact: true }).click();
+    const calendar = hero.locator('.olympic-week');
     await scene('시작 전');
-    await expect(hero).toContainText('1월 4일');
-    // Nothing of a sport opens before the event, whatever address is typed.
-    await expect(page.locator('.olympic-sports .home-tile')).toHaveCount(8);
-    await expect(page.locator('.olympic-sports button')).toHaveCount(0);
+    await expect(hero).toContainText('1월 1일 0시');
+    await expect(hero).toContainText('훈련');
+    await expect(calendar.locator('li small')).toHaveText(['금', '토', '일', '월', '화', '수', '목', '금', '토', '일']);
+    await expect(calendar.locator('li b')).toHaveText(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
+    await expect(calendar.locator('[data-state="next"]')).toHaveCount(10);
+    // A direct link also opens the sport for training only.
+    await expect(page.locator('.olympic-sports').getByRole('button', { name: /훈련하기/ })).toHaveCount(8);
     await go(page, '/preview/olympics/golf');
-    await expect(hero).toContainText('1월 4일');
-    await expect(button(page, '연습하기')).toHaveCount(0);
+    await expect(page.locator('.set-lobby-card')).toContainText('골프');
+    await expect(button(page, '훈련하기')).toBeEnabled();
+    await expect(button(page, /경기 시작하기/)).toHaveCount(0);
     await go(page, '/preview/olympics');
     await scene('경기 중');
     await expect(hero).toContainText('종목 남았어요');
+    await expect(calendar.locator('[data-state="done"]')).toHaveCount(5);
+    await expect(calendar.locator('[data-state="now"] b')).toHaveText('6');
     await scene('다 마친 뒤');
     await expect(hero).toContainText('22시에 시상해요');
     await scene('22시 시상');
+    await expect(calendar.locator('[data-state="done"]')).toHaveCount(6);
     await button(page, '오늘 시상 보기').click();
     await expect(page.locator('.olympic-result')).toHaveCount(8);
     await page.locator('.olympic-result').first().click();
@@ -67,6 +75,8 @@ test.describe('the week in the preview', () => {
     await page.goBack(); await page.goBack();
     await scene('끝난 뒤');
     await expect(hero).toContainText('우승했어요');
+    await expect(hero).toContainText('80경기');
+    await expect(calendar.locator('[data-state="done"]')).toHaveCount(10);
     await button(page, '최종 시상 다시 보기').click();
     await expect(page).toHaveURL(/olympics\/final$/);
   });
@@ -222,13 +232,58 @@ test.describe('the week in the preview', () => {
 test.describe('a day on the server', () => {
   // 09:05, a minute and two minutes later, 12:10 and 22:05 on the first day, KST: a
   // record cannot come in sooner than its game takes to play.
-  const INSTANTS = ['2027-01-04T00:05:00Z', '2027-01-04T00:06:00Z', '2027-01-04T00:07:00Z', '2027-01-04T03:10:00Z', '2027-01-04T13:05:00Z'] as const;
+  const INSTANTS = ['2027-01-01T00:05:00Z', '2027-01-01T00:06:00Z', '2027-01-01T00:07:00Z', '2027-01-01T03:10:00Z', '2027-01-01T13:05:00Z'] as const;
+  const BEFORE = '2026-12-31T21:00:00+09:00';
   let servers: ClockServers;
-  test.beforeAll(async ({}, info) => { info.setTimeout(240_000); servers = await startClockServers('olympics', 8941, INSTANTS); });
+  test.beforeAll(async ({}, info) => { info.setTimeout(240_000); servers = await startClockServers('olympics', 8941, [...INSTANTS, BEFORE]); });
   test.afterAll(async () => { await servers?.stop(); });
   test.afterEach(async ({ page }) => { await releaseClock(page); });
 
-  // Both tests play the same January 4 on one database: the medals are given in the last one.
+  for (const username of ['admin', 'yeseo']) test(`before opening ${username} can train without recording an official attempt`, async ({ page }) => {
+    const origin = servers.origins[INSTANTS.length]!;
+    const clock = await ServerClock.attach(page, { ...servers, origins: [origin, servers.origins[0]!] }, [BEFORE, INSTANTS[0]], true);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const login = await page.request.post(`${origin}/api/auth/login`, {
+      headers: { Origin: origin, 'CF-Connecting-IP': username === 'admin' ? '192.0.2.91' : '192.0.2.92' },
+      data: { username, password: 'e2e-only-password-2026' },
+    });
+    expect(login.status()).toBe(200);
+    const writes: string[] = [];
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith('/api/olympics/') && request.method() !== 'GET') writes.push(path);
+    });
+    await page.goto(`${origin}/`);
+    const card = page.locator('.olympics-card');
+    await expect(card).toContainText('훈련하기');
+    await card.click();
+    await expect(page.locator('.olympic-hero[data-phase="before"]')).toContainText('1월 1일 0시');
+    const tiles = page.locator('.olympic-sports').getByRole('button', { name: /훈련하기/ });
+    await expect(tiles).toHaveCount(8);
+    await tiles.filter({ hasText: '양궁' }).click();
+    await expect(page).toHaveURL(/#\/olympics\/archery$/);
+    await page.reload();
+    await expect(page.locator('.set-lobby-card')).toContainText('양궁');
+    await expect(button(page, /경기 시작하기/)).toHaveCount(0);
+    await button(page, '훈련하기').click();
+    await expect(page.locator('.is-archery[data-practice] canvas')).toBeVisible();
+    await gesture(page, [[180, 265], [180, 401]]);
+    await expect(page.locator('.archery-marks i[data-hit]')).toHaveCount(1);
+    // Leave one round running past midnight. It must stay unranked until the player exits.
+    if (username === 'yeseo') {
+      await clock.advanceTo(1);
+      await expect(page.locator('.set-lobby-card')).toContainText('오전 경기');
+    }
+    await expect(page.locator('.olympic-practice')).toContainText('훈련');
+    await button(page, '나가기').click();
+    await expect(page.locator('.play-frame')).toHaveCount(0);
+    await expect(button(page, username === 'admin' ? '훈련하기' : '오전 경기 시작하기')).toBeEnabled();
+    expect(writes).toEqual([]);
+    const state = await clock.get<OlympicsState>('/api/olympics');
+    expect(state).toMatchObject({ phase: username === 'admin' ? 'before' : 'play', isAdmin: username === 'admin', mine: [], left: username === 'admin' ? 0 : 8 });
+  });
+
+  // Both tests play the same January 1 on one database: the medals are given in the last one.
   test('a start answered after its player walked away waits for them, and home knows of a record that was not sent', async ({ page }) => {
     test.setTimeout(90_000);
     await page.setExtraHTTPHeaders({ 'CF-Connecting-IP': '192.0.2.90' });
@@ -295,6 +350,7 @@ test.describe('a day on the server', () => {
     await expect(page.locator('.olympics-card')).toContainText('낮 12시까지 8종목');
     await page.locator('.olympics-card').click();
     await expect(page.locator('.olympic-hero')).toContainText('8종목 남았어요');
+    await expect(page.locator('.olympic-week [data-state="now"] b')).toHaveText('1');
 
     // Shooting: three shots, then out. What was hit counts and the turn is used.
     await go(page, '/olympics/shooting');
@@ -347,7 +403,9 @@ test.describe('a day on the server', () => {
     await clock.moveTo(4);
     await page.reload();
     await expect(page.locator('.olympic-hero')).toContainText('금메달 1개를');
+    await expect(page.locator('.olympic-week [data-state="done"]')).toHaveCount(1);
     await button(page, '오늘 시상 보기').click();
+    await expect(page).toHaveURL(/olympics\/day\/2027-01-01$/);
     await expect(page.locator('.olympic-day-hero')).toContainText('+4점');
     await expect(page.locator('.olympic-result', { hasText: '사격' })).toContainText('내가 금메달');
     await expect(page.locator('.olympic-result', { hasText: '볼링' })).toContainText('참가한 사람이 없어요');

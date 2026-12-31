@@ -4,6 +4,7 @@ import {
   ceremoniesDue, ceremonyAt, isOlympicDate, isOlympicHalf, isOlympicSport, olympicMoment, type OlympicHalf, type OlympicSport,
 } from '../shared/olympics/rules';
 import { dayMedals, finalsOf, standingsOf, type RankableAttempt } from '../shared/olympics/standings';
+import { SESSION_CLOSED_TEXT } from '../shared/olympics/text';
 import type {
   OlympicAttempt, OlympicDayResult, OlympicEntry, OlympicFinal, OlympicFinishResponse, OlympicRow, OlympicStartResponse, OlympicsState, OlympicsSummary,
 } from '../shared/olympics/types';
@@ -129,7 +130,7 @@ export async function startOlympicGame(db: D1Database, user: Actor, input: Recor
   const known = await prior();
   if (known) return respond(known);
   const moment = olympicMoment(now);
-  if (moment.phase !== 'play') throw new OlympicsError(409, 'SESSION_CLOSED', moment.phase === 'before' ? '올림픽은 1월 4일 0시에 시작해요.' : moment.phase === 'ended' ? '제1회 예굼 올림픽이 끝났어요.' : '오늘 경기는 밤 10시에 끝났어요. 자정에 다시 열려요.');
+  if (moment.phase !== 'play') throw new OlympicsError(409, 'SESSION_CLOSED', SESSION_CLOSED_TEXT[moment.phase]);
   if ((input.date !== undefined && input.date !== moment.date) || (input.half !== undefined && (!isOlympicHalf(input.half) || input.half !== moment.half))) {
     throw new OlympicsError(409, 'SESSION_CHANGED', '경기 시간이 바뀌었어요. 기회는 그대로예요. 다시 시작해 주세요.');
   }

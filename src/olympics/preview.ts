@@ -2,16 +2,16 @@ import { archeryTie } from "../../shared/olympics/archery";
 import { cleanOlympic, freeThrowRate, judgeOlympic, olympicSeed, type OlympicDetail } from "../../shared/olympics/judge";
 import { randomOf, seedOf } from "../../shared/olympics/math";
 import {
-  OLYMPICS, OLYMPIC_END, OLYMPIC_SPORTS, OLYMPIC_START, RESUMABLE, ceremoniesDue, ceremonyAt, olympicMoment, sessionOpens,
+  OLYMPICS, OLYMPIC_END, OLYMPIC_LAST_DATE, OLYMPIC_SPORTS, OLYMPIC_START, RESUMABLE, ceremoniesDue, ceremonyAt, olympicMoment, sessionOpens,
   type OlympicHalf, type OlympicSport,
 } from "../../shared/olympics/rules";
 import { dayMedals, finalsOf, standingsOf, type Medal, type RankableAttempt } from "../../shared/olympics/standings";
+import { SESSION_CLOSED_TEXT } from "../../shared/olympics/text";
 import type { OlympicAttempt, OlympicDayResult, OlympicFinishResponse, OlympicRow, OlympicStartInput, OlympicStartResponse, OlympicsState, OlympicsSummary } from "../../shared/olympics/types";
 import { ApiFailure } from "../api";
 
 // The whole event without a server, for #/preview. It follows worker/olympics.ts
-// with four sample friends, and can be looked at in every phase: the event is a
-// week long, so the preview sets its own clock.
+// with four sample friends and its own clock to visit every phase.
 
 export type PreviewScene = "before" | "play" | "done" | "ceremony" | "ended";
 export const PREVIEW_SCENES: readonly { value: PreviewScene; label: string }[] = [
@@ -19,7 +19,8 @@ export const PREVIEW_SCENES: readonly { value: PreviewScene; label: string }[] =
 ];
 const at = (text: string) => Date.parse(`${text}+09:00`);
 const SCENE_TIME: Record<PreviewScene, number> = {
-  before: at("2027-01-03T21:00:00"), play: at("2027-01-06T10:24:00"), done: at("2027-01-06T20:10:00"), ceremony: at("2027-01-06T22:05:00"), ended: at("2027-01-10T22:05:00"),
+  before: OLYMPIC_START - 3 * 3_600_000, play: at("2027-01-06T10:24:00"), done: at("2027-01-06T20:10:00"),
+  ceremony: at("2027-01-06T22:05:00"), ended: OLYMPIC_END + 5 * 60_000,
 };
 const FRIENDS = ["siwon", "min", "soeun"] as const;
 /** How well each of them plays, from 0 to 1. */
@@ -120,7 +121,7 @@ export function createOlympicsPreview(userId: string, admin = false) {
   }
   function summary(): OlympicsSummary | null {
     const time = now(), moment = olympicMoment(time);
-    const news = moment.phase === "ceremony" ? moment.date! : moment.phase === "ended" ? OLYMPICS.dates[6] : null;
+    const news = moment.phase === "ceremony" ? moment.date! : moment.phase === "ended" ? OLYMPIC_LAST_DATE : null;
     const won = news ? medalsOf(news).filter(medal => medal.userId === userId) : [], count = (place: number) => won.filter(medal => medal.place === place).length;
     return { ...moment, serverNow: time, isAdmin: admin, left: leftNow(moment.half, moment.date),
       tonight: news && !admin ? { date: news, gold: count(1), silver: count(2), bronze: count(3), reward: won.reduce((sum, medal) => sum + medal.gold, 0) } : null,
@@ -157,7 +158,7 @@ export function createOlympicsPreview(userId: string, admin = false) {
       const known = attempts.find(row => row.requestId === input.requestId);
       if (known) return { state: state(), attempt: view(known) };
       const time = now(), moment = olympicMoment(time);
-      if (moment.phase !== "play") throw closed(time < OLYMPIC_START ? "올림픽은 1월 4일 0시에 시작해요." : "오늘 경기는 밤 10시에 끝났어요. 자정에 다시 열려요.");
+      if (moment.phase !== "play") throw closed(SESSION_CLOSED_TEXT[moment.phase]);
       if (attempts.some(row => row.date === moment.date && row.half === moment.half && row.sport === input.sport)) throw closed("이번 기회는 이미 썼어요.", "GAME_USED");
       const attempt: LocalAttempt = { id: crypto.randomUUID(), requestId: input.requestId, sport: input.sport, half: moment.half!, date: moment.date!, inputs: [], startedAt: time, finishedAt: null, detail: null, rank: null };
       attempts.push(attempt);

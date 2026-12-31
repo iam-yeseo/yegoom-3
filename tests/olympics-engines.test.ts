@@ -16,14 +16,22 @@ import { olympicsDepth, olympicsPage } from '../src/olympics/path';
 const at = (text: string) => Date.parse(`${text}+09:00`);
 
 describe('the days of the Olympics', () => {
-  it('opens at midnight, changes at noon and gives the medals at 22:00', () => {
+  it('opens at midnight, changes at noon and gives the medals at 22:00 KST on January 1–10', () => {
+    const dates = Array.from({ length: 10 }, (_, i) => `2027-01-${String(i + 1).padStart(2, '0')}`);
+    expect(OLYMPICS.dates).toEqual(dates);
+    expect(OLYMPIC_START).toBe(at('2027-01-01T00:00:00'));
+    expect(OLYMPIC_END).toBe(at('2027-01-10T22:00:00'));
     expect(olympicMoment(OLYMPIC_START - 1)).toMatchObject({ phase: 'before', date: null, changesAt: OLYMPIC_START });
-    expect(olympicMoment(OLYMPIC_START)).toMatchObject({ phase: 'play', date: '2027-01-04', day: 1, half: 'am', changesAt: at('2027-01-04T12:00:00') });
-    expect(olympicMoment(at('2027-01-04T12:00:00'))).toMatchObject({ half: 'pm', changesAt: at('2027-01-04T22:00:00') });
-    expect(olympicMoment(at('2027-01-04T22:00:00'))).toMatchObject({ phase: 'ceremony', date: '2027-01-04', half: null, changesAt: at('2027-01-05T00:00:00') });
-    expect(olympicMoment(at('2027-01-10T21:59:59'))).toMatchObject({ phase: 'play', day: 7 });
+    for (const [i, date] of dates.entries()) {
+      const day = i + 1, noon = at(`${date}T12:00:00`), evening = at(`${date}T22:00:00`);
+      expect(olympicMoment(at(`${date}T00:00:00`))).toMatchObject({ phase: 'play', date, day, half: 'am', changesAt: noon });
+      expect(olympicMoment(noon)).toMatchObject({ phase: 'play', date, day, half: 'pm', changesAt: evening });
+      expect(olympicMoment(evening - 1)).toMatchObject({ phase: 'play', day, half: 'pm' });
+      expect(ceremoniesDue(evening - 1)).toEqual(dates.slice(0, i));
+      expect(ceremoniesDue(evening)).toEqual(dates.slice(0, day));
+      if (day < dates.length) expect(olympicMoment(evening)).toMatchObject({ phase: 'ceremony', date, day, half: null, changesAt: at(`${dates[day]}T00:00:00`) });
+    }
     expect(olympicMoment(OLYMPIC_END)).toMatchObject({ phase: 'ended', changesAt: null });
-    expect(ceremoniesDue(at('2027-01-05T21:00:00'))).toEqual(['2027-01-04']);
   });
   it('gives equal records the same place and skips the next one', () => {
     expect(placesOf([{ n: 5 }, { n: 7 }, { n: 7 }, { n: 1 }], (a, b) => b.n - a.n).map(row => row.place)).toEqual([1, 1, 3, 4]);
@@ -237,6 +245,19 @@ describe('the five new sports', () => {
 });
 
 describe('words and the preview', () => {
+  it('previews the countdown before January 1 and the final medals from January 10', async () => {
+    const event = createOlympicsPreview('me');
+    event.setScene('before');
+    const before = await event.state();
+    expect(before).toMatchObject({ phase: 'before', changesAt: OLYMPIC_START, settled: [], tonight: null });
+    expect(olympicsCard(before, before.serverNow, id => id)).toMatchObject({ sub: '내일 0시에 공식 개막해요', action: '훈련하기' });
+    const input = { sport: 'archery' as const, requestId: 'training', expectedUserId: 'me', expectedEngine: OLYMPICS.engine, date: '2027-01-01', half: 'am' as const };
+    await expect(event.start(input)).rejects.toMatchObject({ code: 'SESSION_CLOSED', message: expect.stringContaining('1월 1일 0시') });
+    expect(summaryAt(before, OLYMPIC_START)).toMatchObject({ phase: 'play', day: 1, half: 'am', left: 8 });
+    event.setScene('ended');
+    expect(await event.state()).toMatchObject({ phase: 'ended', settled: OLYMPICS.dates, tonight: { date: '2027-01-10' } });
+    await expect(event.start(input)).rejects.toMatchObject({ code: 'SESSION_CLOSED', message: '제1회 예굼 올림픽이 끝났어요.' });
+  });
   it('shows the current records for all eight sports in both preview sessions', async () => {
     const event = createOlympicsPreview('me');
     event.setScene('done');
@@ -283,8 +304,8 @@ describe('words and the preview', () => {
   it('plays one official game in the preview and hides friends\' records until 22:00', async () => {
     const event = createOlympicsPreview('me');
     const before = await event.state();
-    expect(before).toMatchObject({ phase: 'play', half: 'am', day: 3, left: 5, finals: null });
-    expect(before.settled).toEqual(['2027-01-04', '2027-01-05']);
+    expect(before).toMatchObject({ phase: 'play', half: 'am', day: 6, date: '2027-01-06', left: 5, finals: null });
+    expect(before.settled).toEqual(OLYMPICS.dates.slice(0, 5));
     for (const row of before.daily) expect(row.points).toBeLessThanOrEqual(OLYMPIC_DAY_MAX);
     const input = { sport: 'archery' as const, requestId: 'request-0001', expectedUserId: 'me', expectedEngine: OLYMPICS.engine, date: before.date!, half: before.half! };
     const { attempt } = await event.start(input);

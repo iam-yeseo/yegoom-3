@@ -1,14 +1,11 @@
 import { HALF_NAME, OLYMPICS, OLYMPIC_START, ceremonyAt, noonOf, type OlympicHalf, type OlympicMoment } from "../../shared/olympics/rules";
+import { OLYMPIC_OPENING } from "../../shared/olympics/text";
 import type { OlympicsSummary } from "../../shared/olympics/types";
 
 /** Pieces of text the home card and the Olympic screens share. */
 export const goldText = (value: number) => `${value.toLocaleString("ko-KR")}G`;
-/** "오늘 0시에", "내일 0시에", "1월 4일 0시에". */
-export function openingText(now: number): string {
-  const day = (time: number) => Math.floor((time + 9 * 3_600_000) / 86_400_000), left = day(OLYMPIC_START) - day(now);
-  return left === 1 ? "내일 0시에" : "1월 4일 0시에";
-}
 export const daysToOpen = (now: number): number => Math.max(0, Math.floor((OLYMPIC_START + 9 * 3_600_000) / 86_400_000) - Math.floor((now + 9 * 3_600_000) / 86_400_000));
+export const openingText = (now: number): string => daysToOpen(now) === 1 ? "내일 0시에" : `${OLYMPIC_OPENING}에`;
 /** "1시간 50분", "9분", "1분 안". */
 export function spanText(ms: number): string {
   const minutes = Math.max(0, Math.floor(ms / 60_000));
@@ -30,7 +27,7 @@ export interface OlympicsCard { art: "torch" | "gold" | "cup"; title: string; su
 /** The one card on home, from the release until a day after the last ceremony. */
 export function olympicsCard(summary: OlympicsSummary, now: number, nameOf: (userId: string) => string): OlympicsCard {
   const { phase, tonight } = summary;
-  if (phase === "before") return { art: "torch", title: OLYMPICS.title, sub: `${openingText(now)} 시작해요`, tone: "sky", action: "미리 보기", button: "lavender", to: "/olympics" };
+  if (phase === "before") return { art: "torch", title: OLYMPICS.title, sub: `${openingText(now)} 공식 개막해요`, tone: "sky", action: "훈련하기", button: "lavender", to: "/olympics" };
   if (phase === "ended") {
     const names = summary.champions.map(nameOf);
     return { art: "cup", title: names.length ? `${names.join(", ")}님이 우승!` : "올림픽이 끝났어요", sub: "최종 순위와 태그 보기", tone: "plain", action: "보러 가기", button: "yellow", to: "/olympics/final" };

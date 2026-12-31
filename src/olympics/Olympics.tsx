@@ -31,7 +31,7 @@ import "../arcade/lobby.css";
 import "./olympics.css";
 
 type Transact = <T>(action: () => Promise<T>) => Promise<T>;
-type Playing = { sport: OlympicSport; half: OlympicHalf; key: string; seedOf(round: number): number; begun: readonly unknown[]; attempt: OlympicAttempt | null };
+type Playing = { sport: OlympicSport; half: OlympicHalf; key: string; seedOf(round: number): number; begun: readonly unknown[]; attempt: OlympicAttempt | null; training?: boolean };
 type SendStatus = "saving" | "saved" | "retry" | "refused";
 interface Result { attemptId: string; sport: OlympicSport; half: OlympicHalf; detail: OlympicDetail; ranked: boolean; status: SendStatus; message: string }
 
@@ -203,7 +203,7 @@ export function Olympics({ user, path, demo, paused, go, onLeave, transact, onSu
   }
   function practice(sport: OlympicSport) {
     const seeds: number[] = [];
-    setPlaying({ sport, half: state?.half ?? "pm", key: `practice-${Date.now()}`, seedOf: round => (seeds[round] ??= practiceSeed(sport, round)), begun: [], attempt: null });
+    setPlaying({ sport, half: state?.half ?? "pm", key: `practice-${Date.now()}`, seedOf: round => (seeds[round] ??= practiceSeed(sport, round)), begun: [], attempt: null, training: state?.phase === "before" });
   }
   const record = (inputs: readonly unknown[], live: boolean) => {
     const attempt = game.current!.attempt!;
@@ -256,8 +256,6 @@ export function Olympics({ user, path, demo, paused, go, onLeave, transact, onSu
   const view: OlympicsState = { ...state, mine: state.mine.map(attempt => (attempt.finished ? attempt : { ...attempt, inputs: [...inputsOf(attempt)] })) };
   const common = { state: view, now: now(), me, gold: user.gold, sound, paused, unsent, recoverable, sendError, onResend: resend, go };
   const shared = { state: view, me, gold: user.gold, go, muted: sound.muted, error: dayError };
-  // Nothing of a sport is shown before the event, and none can be played after it.
-  const shut = page.page === "sport" && (state.phase === "before" || state.phase === "ended");
   const scenes = engine && <section className="card tab-card olympic-scenes"><div className="tab-card-head"><h2>미리보기 시간</h2><span>실제 화면에는 없어요</span></div>
     <div>{PREVIEW_SCENES.map(scene => <button key={scene.value} type="button" className="small-button grey" aria-pressed={engine.scene === scene.value} onClick={() => {
       engine.setScene(scene.value); kept.all().forEach(entry => kept.drop(entry.attemptId)); current.current = null; setDays({}); showUnsent(); void load();
@@ -268,7 +266,7 @@ export function Olympics({ user, path, demo, paused, go, onLeave, transact, onSu
       : page.page === "final" ? <FinalPage state={view} me={me} preview={demo} go={go} muted={sound.muted} />
       : page.page === "day" ? page.sport ? <SportResultPage {...shared} date={page.date} sport={page.sport} day={days[page.date] ?? null} onReload={() => void loadDay(page.date)} />
         : <DayPage {...shared} date={page.date} day={days[page.date] ?? null} onReload={() => void loadDay(page.date)} />
-      : page.page === "sport" && !shut ? <SportPage key={page.sport} {...common} sport={page.sport} starting={starting} error={startError}
+      : page.page === "sport" && state.phase !== "ended" ? <SportPage key={page.sport} {...common} sport={page.sport} starting={starting} error={startError}
         onStart={attempt => void start(page.sport, attempt)} onPractice={() => practice(page.sport)} hideBar={!!playing} />
       : <MainPage {...common} onLeave={onLeave} tools={scenes} />}
     {playing && <Game key={playing.key} playing={playing} sound={sound} onProgress={progress} onFinish={finish} onQuit={quit}
@@ -279,7 +277,7 @@ export function Olympics({ user, path, demo, paused, go, onLeave, transact, onSu
 
 function Game({ playing, sound, onProgress, onFinish, onQuit, waits }: { playing: Playing; sound: GameSound } & Pick<OlympicPlayProps, "onProgress" | "onFinish" | "onQuit" | "waits">) {
   const official = !!playing.attempt, play: OlympicPlayProps = {
-    official, half: playing.half, seedOf: playing.seedOf, begun: playing.begun, sound, onQuit,
+    official, training: playing.training, half: playing.half, seedOf: playing.seedOf, begun: playing.begun, sound, onQuit,
     onProgress: official ? onProgress : () => {}, onFinish: official ? onFinish : onQuit, waits,
   };
   switch (playing.sport) {

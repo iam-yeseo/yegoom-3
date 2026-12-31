@@ -1,5 +1,5 @@
 import type { OlympicDetail } from './judge';
-import { HALF_NAME, SPORT_NAME, type OlympicHalf, type OlympicSport } from './rules';
+import { HALF_NAME, OLYMPICS, SPORT_NAME, type OlympicHalf, type OlympicPhase, type OlympicSport } from './rules';
 import { SHOOTING_TOTAL, pointsText } from './shooting';
 
 /** How a record is said on every screen. */
@@ -63,3 +63,9 @@ export const TIE_RULE: Record<OlympicSport, string> = {
 };
 export const halfSport = (half: OlympicHalf, sport: OlympicSport): string => `${HALF_NAME[half]} ${SPORT_NAME[sport]}`;
 export const olympicDateText = (date: string): string => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
+export const OLYMPIC_OPENING = `${olympicDateText(OLYMPICS.dates[0])} 0시`;
+export const SESSION_CLOSED_TEXT: Record<Exclude<OlympicPhase, 'play'>, string> = {
+  before: `올림픽은 ${OLYMPIC_OPENING}에 공식 개막해요. 지금은 훈련할 수 있어요.`,
+  ceremony: '오늘 경기는 밤 10시에 끝났어요. 자정에 다시 열려요.',
+  ended: `${OLYMPICS.title}이 끝났어요.`,
+};

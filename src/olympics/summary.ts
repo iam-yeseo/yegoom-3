@@ -2,7 +2,7 @@ import { OLYMPICS, OLYMPIC_END, OLYMPIC_SPORTS, olympicMoment } from "../../shar
 import type { OlympicsSummary } from "../../shared/olympics/types";
 
 /** The home card before the preview's own event was opened (no engines imported):
- * the third morning with five sports to go, as src/olympics/preview.ts sets it. */
+ * the morning of January 6 with five sports to go, as src/olympics/preview.ts sets it. */
 export function previewOlympicsSummary(isAdmin = false): OlympicsSummary {
   const serverNow = Date.parse("2027-01-06T10:24:00+09:00");
   return { ...olympicMoment(serverNow), serverNow, isAdmin, left: isAdmin ? 0 : 5, tonight: null, champions: [] };

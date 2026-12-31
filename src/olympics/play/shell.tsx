@@ -16,6 +16,8 @@ import "./play.css";
 export interface OlympicPlayProps {
   /** An official game is recorded; practice goes round after round. */
   official: boolean;
+  /** A round begun before opening stays in training even across midnight. */
+  training?: boolean;
   half: OlympicHalf;
   /** The seed of an official game, and a new one for every round of practice. */
   seedOf(round: number): number;
@@ -112,30 +114,30 @@ export function OlympicStage({ sport, play, gate, inputs, over, seed, top, clock
   dialog?: ReactNode;
 }) {
   const { official, half, sound } = play, theme = THEME[sport];
-  const name = SPORT_NAME[sport];
+  const name = SPORT_NAME[sport], practice = play.training ? "훈련" : "연습";
   const leave = () => { if (!official || over) play.onQuit(); else gate.setConfirming(true); };
   const quit = () => {
     gate.setConfirming(false);
     if (RESUMABLE[sport]) play.onQuit(); else play.onFinish(inputs.current);
   };
-  return <PlayShell label={`${name} ${official ? `${HALF_NAME[half]} 경기` : "연습"}`} theme={theme} onClose={leave} desktopHint={tip}
+  return <PlayShell label={`${name} ${official ? `${HALF_NAME[half]} 경기` : practice}`} theme={theme} onClose={leave} desktopHint={tip}
     top={top}
     right={<>{clock}<button type="button" className="play-icon-button" aria-pressed={!sound.muted} aria-label={sound.muted ? "소리 켜기" : "소리 끄기"} onClick={sound.toggle}><SoundIcon muted={sound.muted} /></button></>}
     stage={{ ...STAGE, content: <div className={`arcade-stage olympic-stage ${stageClass}`} data-practice={!official || undefined} data-state={stageState}>
       <canvas ref={canvas.ref} width={STAGE.width} height={STAGE.height} role="img" aria-label={canvas.label} />
-      {!official && <p className="olympic-practice"><b>연습</b>기록이 남지 않아요</p>}
+      {!official && <p className="olympic-practice"><b>{practice}</b>기록이 남지 않아요</p>}
       {children}
-      {over && !official && practiceEnd && <PracticeEnd sport={sport} inputs={inputs.current} seed={seed} again={practiceEnd} />}
+      {over && !official && practiceEnd && <PracticeEnd sport={sport} inputs={inputs.current} seed={seed} again={practiceEnd} label={practice} />}
     </div> }}
     bottom={bottom}>
     {gate.confirming && <LeaveDialog sport={sport} half={half} open={play.waits()} inputs={inputs.current} seed={seed} onStay={() => gate.setConfirming(false)} onLeave={quit} />}
     {dialog}
   </PlayShell>;
 }
-function PracticeEnd({ sport, inputs, seed, again }: { sport: OlympicSport; inputs: readonly unknown[]; seed: number; again: () => void }) {
+function PracticeEnd({ sport, inputs, seed, again, label }: { sport: OlympicSport; inputs: readonly unknown[]; seed: number; again: () => void; label: string }) {
   const result = judgeOlympic(sport, inputs, seed);
-  return <div className="arcade-again"><strong>{typeof result === "string" ? "연습 끝!" : resultText(result.detail).title}</strong>
-    <button type="button" className="primary-button" onClick={again}>한 번 더 연습하기</button></div>;
+  return <div className="arcade-again"><strong>{typeof result === "string" ? `${label} 끝!` : resultText(result.detail).title}</strong>
+    <button type="button" className="primary-button" onClick={again}>한 번 더 {label}하기</button></div>;
 }
 /** A sport's picture on its own soft colour. */
 export function SportTile({ sport, size = 88 }: { sport: OlympicSport; size?: number }) {

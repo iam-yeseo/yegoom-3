@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { preload } from "react-dom";
-import { HALF_NAME, OLYMPICS, OLYMPIC_SPORTS, OLYMPIC_TAGS, RESUMABLE, SPORT_MINUTES, SPORT_NAME, ceremonyAt, type OlympicHalf, type OlympicSport } from "../../shared/olympics/rules";
+import { HALF_NAME, OLYMPICS, OLYMPIC_LAST_DATE, OLYMPIC_SPORTS, OLYMPIC_TAGS, RESUMABLE, SPORT_MINUTES, SPORT_NAME, ceremonyAt, type OlympicHalf, type OlympicSport } from "../../shared/olympics/rules";
 import { startBowling, type BowlInput } from "../../shared/olympics/bowling";
 import { cleanGolf, courseFor, startGolf } from "../../shared/olympics/golf";
 import { olympicSeed } from "../../shared/olympics/judge";
-import { recordValue, tieText } from "../../shared/olympics/text";
+import { OLYMPIC_OPENING, olympicDateText, recordValue, tieText } from "../../shared/olympics/text";
 import type { OlympicAttempt, OlympicsState } from "../../shared/olympics/types";
 import type { GameSound } from "../audio/game-music";
 import { BottomBar } from "../components/BottomBar";
@@ -18,10 +18,10 @@ import type { KeptGame } from "./client";
 import { GuideText, SPORT_GUIDE } from "./guide";
 import { FINAL_PATH, MEDALS_PATH, OLYMPICS_PATH, RULES_PATH, dayPath, sportPath } from "./path";
 import { FinalRows } from "./results";
-import { MedalCounts, SportGrid, StandingRows, WeekStrip, plainTiles, useNames, type SportTileView } from "./parts";
+import { MedalCounts, ScheduleStrip, SportGrid, StandingRows, useNames, type SportTileView } from "./parts";
 import { SportTile } from "./play/shell";
 import { FrameStrip } from "./play/BowlingPlay";
-import { closesAt, closingText, daysToOpen, goldText, medalText, openingText, spanText } from "./words";
+import { closesAt, closingText, goldText, medalText, spanText } from "./words";
 
 /** Where I stand with one sport in the session that is on. */
 export type Turn =
@@ -95,21 +95,21 @@ export function MainPage({ state, now, me, gold, sound, paused, unsent, recovera
   const tone = phase === "before" ? "sky" : phase === "ended" ? "peach" : phase === "ceremony" || all ? "lavender" : "yellow";
   const champions = state.champions.map(id => `${names.name(id)}님`), won = state.tonight ? medalText(state.tonight) : "";
   const untilNext = state.changesAt ? spanText(state.changesAt - now) : "";
-  const hero = phase === "before" ? { art: TORCH, chip: ["sky", daysToOpen(now) === 1 ? "내일 시작" : `${daysToOpen(now)}일 뒤 시작`], title: `${openingText(now).replace("내일", "1월 4일")}\n시작해요`, text: "일주일 동안 날마다\n여덟 종목을 겨뤄요." }
-    : phase === "ended" ? { art: CUP, chip: ["yellow", "올림픽이 끝났어요"], title: champions.length ? `${champions.join(", ")}이\n우승했어요!` : "모두 수고했어요!", text: "일주일 동안 56경기를\n함께했어요." }
+  const hero = phase === "before" ? { art: TORCH, chip: ["sky", "개막 전 훈련"], title: `${OLYMPIC_OPENING}\n공식 개막해요`, text: "지금은 기록 걱정 없이\n마음껏 훈련해요." }
+    : phase === "ended" ? { art: CUP, chip: ["yellow", "올림픽이 끝났어요"], title: champions.length ? `${champions.join(", ")}이\n우승했어요!` : "모두 수고했어요!", text: `${OLYMPICS.dates.length}일 동안 ${OLYMPICS.dates.length * OLYMPIC_SPORTS.length}경기를\n함께했어요.` }
     : phase === "ceremony" ? { art: MEDAL_ART[0], chip: ["yellow", `${day}일째 · 시상 끝`], title: won ? `${won}를\n땄어요!` : "오늘 시상이\n끝났어요", text: state.tonight?.reward ? `오늘 골드 ${goldText(state.tonight.reward)}를 받았어요.` : "여덟 종목 결과를 확인해 보세요." }
     : state.isAdmin ? { art: TORCH, chip: ["peach", `${day}일째 · ${HALF_NAME[half!]} 경기`], title: `${closingText(half!)}\n경기를 해요`, text: "운영자는 연습만 할 수 있어요." }
     : left ? { art: TORCH, chip: ["peach", `${day}일째 · ${HALF_NAME[half!]} 경기`], title: `${closingText(half!)}\n${left}종목 남았어요`, text: "오전과 오후 중 더 좋은\n기록으로 겨뤄요." }
     : half === "am" ? { art: TORCH, chip: ["lavender", `${day}일째 · 오전 끝`], title: "낮 12시에\n오후 경기가 열려요", text: `${untilNext} 뒤에 여덟 종목을\n한 번 더 할 수 있어요.` }
     : { art: TORCH, chip: ["lavender", `${day}일째 · 모두 참가`], title: "22시에 시상해요", text: `${untilNext} 뒤에 여덟 종목\n메달을 한꺼번에 공개해요.` };
   const tiles: SportTileView[] = turns.map(([sport, turn]) => ({ sport, todo: !state.isAdmin && !paused && (turn.kind === "open" || turn.kind === "resume"),
-    status: phase === "ceremony" ? undefined : state.isAdmin ? "연습하기" : turn.kind === "done" ? `${HALF_NAME[half!]} 완료` : turn.kind === "resume" ? "이어하기" : turn.kind === "lost" ? "기록 없음" : "도전하기" }));
+    status: phase === "before" ? "훈련하기" : phase === "ceremony" ? undefined : state.isAdmin ? "연습하기" : turn.kind === "done" ? `${HALF_NAME[half!]} 완료` : turn.kind === "resume" ? "이어하기" : turn.kind === "lost" ? "기록 없음" : "도전하기" }));
   const standings = state.settled.length > 0 && phase !== "ended" && <section className="card tab-card">
     <div className="tab-card-head"><h2>메달 순위</h2><span>{phase === "ceremony" ? "오늘까지" : "어제까지"}</span></div><StandingRows standings={state.standings} me={me} /></section>;
   const entries = playing && <EntryList state={state} me={me} />;
   const sports = phase !== "ended" && <section className="card tab-card">
-    <div className="tab-card-head"><h2>{phase === "before" ? "여덟 종목" : "오늘의 종목"}</h2><span>{phase === "before" ? "1월 4일 0시 공개" : phase === "ceremony" ? "연습만 할 수 있어요" : state.isAdmin ? "하루 두 번" : `${HALF_NAME[half!]} ${done}/8 완료`}</span></div>
-    <SportGrid tiles={phase === "before" ? plainTiles : tiles} open={phase === "before" ? undefined : sport => go(sportPath(sport))} /></section>;
+    <div className="tab-card-head"><h2>{phase === "before" ? "여덟 종목" : "오늘의 종목"}</h2><span>{phase === "before" ? "훈련은 횟수 제한이 없어요" : phase === "ceremony" || state.isAdmin ? "연습만 할 수 있어요" : `${HALF_NAME[half!]} ${done}/8 완료`}</span></div>
+    <SportGrid tiles={tiles} open={sport => go(sportPath(sport))} /></section>;
   const rewards = phase === "before" && <section className="card tab-card">
     <div className="tab-card-head"><h2>보상</h2><span>전용 태그는 여기서만 나와요</span></div>
     <ul className="person-list">{([[CUP, "종합 우승", `별명 태그 '${OLYMPIC_TAGS[0]!.text}'`, OLYMPICS.finalGold[0]], ...["금메달", "은메달", "동메달"].map((name, i) => [MEDAL_ART[i]!, `종목 ${name}`, `승점 ${OLYMPICS.medalPoints[i]}점`, OLYMPICS.medalGold[i]!] as const)] as const).map(([art, name, detail, value]) =>
@@ -118,15 +118,15 @@ export function MainPage({ state, now, me, gold, sound, paused, unsent, recovera
     {(state.settled.length > 0) && <SettingRow label={phase === "ended" ? "날짜별 경기 결과" : "지난 경기 결과"} onClick={() => go(`${MEDALS_PATH}/days`)} />}
     {phase === "ended" && <SettingRow label="최종 시상 다시 보기" onClick={() => go(FINAL_PATH)} />}
     <SettingRow label="올림픽 규칙과 보상" onClick={() => go(RULES_PATH)} />
-    {phase !== "before" && <SettingRow label="소리" value={sound.muted ? "꺼짐" : "켜짐"} onClick={sound.toggle} />}
+    <SettingRow label="소리" value={sound.muted ? "꺼짐" : "켜짐"} onClick={sound.toggle} />
   </section>;
   return <section className="page olympics" data-tone={tone}>
-    <Toolbar title={OLYMPICS.title} desktopInfo={["일주일 동안 날마다 여덟 종목을 겨뤄요", phase === "before" ? "곧 시작" : phase === "ended" ? "끝난 대회" : `${day}일째`]} onBack={onLeave} gold={gold} />
+    <Toolbar title={OLYMPICS.title} desktopInfo={[`${OLYMPICS.dates.length}일 동안 날마다 여덟 종목을 겨뤄요`, phase === "before" ? "훈련 중" : phase === "ended" ? "끝난 대회" : `${day}일째`]} onBack={onLeave} gold={gold} />
     <div className="page-body game-columns">
       <div className="game-panel">
         <section className="card tab-card olympic-hero" data-phase={phase}>
           <div className="olympic-hero-head"><img src={hero.art} alt="" /><div><span className={`tab-chip ${hero.chip[0]}`}>{hero.chip[1]}</span><h2>{hero.title}</h2><p>{hero.text}</p></div></div>
-          <WeekStrip moment={state} />
+          <ScheduleStrip moment={state} />
           {phase === "ceremony" && <button type="button" className="primary-button" onClick={() => go(dayPath(state.date!))}>오늘 시상 보기</button>}
         </section>
         {paused && playing && <p className="olympic-note-card yellow" role="status">지금은 올림픽 경기를 잠시 쉬고 있어요. 순위와 결과는 볼 수 있어요.</p>}
@@ -162,7 +162,7 @@ export function SportPage({ sport, state, now, me, gold, sound, paused, unsent, 
   const names = useNames(me), guide = SPORT_GUIDE[sport], turn = turnOf(state, sport, unsent, recoverable), { phase, half } = state;
   const name = SPORT_NAME[sport], session = half ? `${HALF_NAME[half]} 경기` : "", art = SPORT_ART[sport];
   const point = turn.kind === "resume" ? resumePoint(sport, turn.attempt.inputs, seedOfAttempt(turn.attempt)) : null;
-  const chip = phase !== "play" ? ["grey", "오늘 경기 끝"] : state.isAdmin ? ["grey", "운영자"] : paused ? ["grey", "잠시 쉬는 중"]
+  const chip = phase === "before" ? ["sky", "개막 전 훈련"] : phase === "ceremony" ? ["grey", "오늘 경기 끝"] : state.isAdmin ? ["grey", "운영자"] : paused ? ["grey", "잠시 쉬는 중"]
     : turn.kind === "done" ? ["mint", `${session} 완료`] : turn.kind === "resume" ? ["peach", `${session} 진행 중`] : turn.kind === "lost" ? ["grey", `${session} 기록 없음`] : ["peach", `${session} · ${closingText(half!)}`];
   // An evening start that may not end before 22:00 says so first.
   const minutes = SPORT_MINUTES[sport], begin = (attempt: OlympicAttempt | null) => {
@@ -172,7 +172,8 @@ export function SportPage({ sport, state, now, me, gold, sound, paused, unsent, 
     : turn.kind === "open" ? { label: starting ? "준비 중…" : `${session} 시작하기`, act: () => begin(null) }
     : turn.kind === "resume" ? { label: starting ? "준비 중…" : `${point!.from} 이어하기`, act: () => begin(turn.attempt) }
     : half === "am" ? { label: "오후 경기 대기" } : { label: "오늘 경기 끝" };
-  const note = phase !== "play" ? "내일 0시에 다시 열려요. 연습은 지금도 할 수 있어요." : state.isAdmin ? "운영자는 연습만 할 수 있어요."
+  const note = phase === "before" ? "훈련 기록은 남지 않아요. 몇 번이든 도전해 보세요."
+    : phase === "ceremony" ? "내일 0시에 다시 열려요. 연습은 지금도 할 수 있어요." : state.isAdmin ? "운영자는 연습만 할 수 있어요."
     : paused ? "다시 열리면 알려 줄게요. 연습은 지금도 할 수 있어요."
     : turn.kind === "open" ? half === "am" ? "시작하면 오전 기회를 써요. 끝난 기록만 순위에 올라가요." : "시작하면 오후 기회를 써요. 22시 전에 끝나야 해요."
     : turn.kind === "resume" ? half === "am" ? "오전에 시작했으면 12시를 넘겨도 오전 기록이에요." : "22시 전에 끝내야 기록이 남아요."
@@ -191,7 +192,7 @@ export function SportPage({ sport, state, now, me, gold, sound, paused, unsent, 
   };
   const frames = turn.kind === "resume" && sport === "bowling" && turn.attempt.inputs.length ? bowlingSoFar(turn.attempt.inputs, seedOfAttempt(turn.attempt)) : null;
   return <section className="page olympics set-lobby" data-tone={SPORT_TONE[sport]}>
-    <Toolbar title={name} desktopInfo={[guide.hint, `올림픽 ${state.day || 7}일째`]} onBack={() => go(OLYMPICS_PATH)} gold={gold} />
+    <Toolbar title={name} desktopInfo={[guide.hint, phase === "before" ? "개막 전 훈련" : `올림픽 ${state.day}일째`]} onBack={() => go(OLYMPICS_PATH)} gold={gold} />
     <div className="page-body game-columns">
       <div className="game-panel">
         <section className="card tab-card stack-card set-lobby-card">
@@ -204,7 +205,7 @@ export function SportPage({ sport, state, now, me, gold, sound, paused, unsent, 
         {frames && <section className="card tab-card olympic-left"><div className="tab-card-head"><h2>{point!.from} 이어서 해요</h2><span>{closingText(half!)}</span></div>
           <FrameStrip frames={frames.scores} current={frames.frame} /></section>}
         {!hideBar && <BottomBar desktopInline label={`${name} 시작`} note={error ? <span className="set-lobby-error" role="alert">{error}</span> : note}>
-          <button type="button" className={primary ? "secondary-button" : "primary-button"} disabled={starting} onClick={onPractice}>{primary?.act ? "연습" : "연습하기"}</button>
+          <button type="button" className={primary ? "secondary-button" : "primary-button"} disabled={starting} onClick={onPractice}>{phase === "before" ? "훈련하기" : primary?.act ? "연습" : "연습하기"}</button>
           {primary && <button type="button" className="primary-button" disabled={starting || !primary.act} onClick={primary.act}>{primary.label}</button>}
         </BottomBar>}
       </div>
@@ -253,11 +254,11 @@ export function RulesPage({ go }: { go: (path: string) => void }) {
             <span className="person-text"><strong>{name}</strong><small>승점 {OLYMPICS.medalPoints[i]}점</small></span><span className="person-side"><b className="olympic-prize">{goldText(OLYMPICS.medalGold[i]!)}</b></span></li>)}</ol></section>
       </div>
       <div className="game-panel">
-        <section className="card tab-card"><div className="tab-card-head"><h2>최종 순위 보상</h2><span>1월 10일 22시</span></div>
+        <section className="card tab-card"><div className="tab-card-head"><h2>최종 순위 보상</h2><span>{olympicDateText(OLYMPIC_LAST_DATE)} 22시</span></div>
           <ol className="person-list">{OLYMPIC_TAGS.map((tag, i) => <li key={tag.text} className="person-row"><span className={`person-place${i ? "" : " first"}`}>{i + 1}</span>
             <span className="person-text"><span className="olympic-tagged"><NickTag tag={tag} /><small>{tag.grade}등급</small></span></span><span className="person-side"><b className="olympic-prize">{goldText(OLYMPICS.finalGold[i]!)}</b></span></li>)}</ol></section>
         <section className="card tab-card olympic-know"><h2>알아 두기</h2>
-          <p>승점 합계가 가장 높은 사람이 우승해요. 같으면 금, 은, 동메달 수로 가려요.</p>
+          <p>{OLYMPICS.dates.length}일 동안 모은 승점이 가장 많은 사람이 우승해요. 같으면 금, 은, 동메달 수로 가려요.</p>
           <p>오전과 오후 중 더 좋은 기록 하나만 올라가요.</p>
           <p>바람과 표적은 같은 시간대에 모두 똑같이 나와요.</p>
           <p>컬링, 볼링, 양궁, 골프는 나갔다 와도 같은 시간대 안에서 이어서 할 수 있어요. 나머지 종목은 나가면 그때 기록으로 끝나요.</p>

@@ -1,6 +1,6 @@
 import type { NicknameTagGrade } from '../nickname-tags';
 
-/** 제1회 예굼 올림픽 (docs/plan-olympics.md). Seven days, eight sports a day,
+/** 제1회 예굼 올림픽 (docs/plan-olympics.md). Ten days, eight sports a day,
  * each played once in the morning and once in the afternoon. The better of the
  * two counts, and every day at 22:00 KST the medals of all eight are given. */
 export const OLYMPIC_SPORTS = ['freethrow', 'curling', 'penalty', 'bowling', 'archery', 'shooting', 'golf', 'sprint'] as const;
@@ -11,11 +11,14 @@ export const isOlympicHalf = (value: unknown): value is OlympicHalf => value ===
 
 export const OLYMPICS = {
   edition: 1, title: '제1회 예굼 올림픽',
-  dates: ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08', '2027-01-09', '2027-01-10'],
+  dates: [
+    '2027-01-01', '2027-01-02', '2027-01-03', '2027-01-04', '2027-01-05',
+    '2027-01-06', '2027-01-07', '2027-01-08', '2027-01-09', '2027-01-10',
+  ],
   noon: '12:00:00', ceremony: '22:00:00',
   /** Every recorded input is judged again by the engine it was played with. Bump
    * this when an engine changes an outcome: a set started before is refused. */
-  engine: 8,
+  engine: 9,
   /** 1st to 4th of one sport on one day. */
   medalPoints: [4, 3, 2, 1], medalGold: [1_000, 500, 300, 100],
   /** 1st to 4th of the whole event. */
@@ -68,7 +71,7 @@ export interface OlympicMoment {
   phase: OlympicPhase;
   /** The event day (also on its evening), or null before and after it. */
   date: string | null;
-  /** 1–7; 0 outside the event. */
+  /** One-based day number, or 0 outside the event. */
   day: number;
   half: OlympicHalf | null;
   /** When the phase or the session next changes; null once it is all over. */

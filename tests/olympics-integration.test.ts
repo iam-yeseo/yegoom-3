@@ -60,13 +60,28 @@ beforeEach(async () => {
 let ids: Record<string, string> = {};
 
 describe('a game of the Olympics', () => {
-  it('opens at midnight on January 4 and closes at 22:00 each day', async () => {
+  it('identifies administrators before opening without letting them start an official game', async () => {
     const { min } = ids as { min: string };
-    await rejects(start(min, 'archery', at(3, '23:59:59')), 409, 'SESSION_CLOSED');
-    expect((await start(min, 'archery', at(4, '00:00:00'))).attempt).toMatchObject({ half: 'am', date: '2027-01-04', sport: 'archery', finished: false });
-    await rejects(start(min, 'archery', at(4, '11:59:59')), 409, 'GAME_USED');
-    expect((await start(min, 'archery', at(4, '12:00:00'))).attempt.half).toBe('pm');
-    await rejects(start(min, 'golf', at(4, '22:00:00')), 409, 'SESSION_CLOSED');
+    const admin = { id: 'admin', role: 'admin' } as const;
+    const before = at(1, '00:00:00') - 1;
+    for (const user of [admin, player(min)]) {
+      const expected = { phase: 'before', isAdmin: user.role === 'admin', left: 0 };
+      expect(await readOlympicsSummary(d1(), user, before)).toMatchObject(expected);
+      expect(await getOlympicsState(d1(), user, before)).toMatchObject(expected);
+    }
+    await rejects(startOlympicGame(d1(), admin, {
+      sport: 'golf', requestId: 'admin-before-001', expectedUserId: admin.id, expectedEngine: OLYMPICS.engine,
+    }, before), 403, 'CANNOT_PLAY');
+  });
+
+  it('opens at midnight on January 1 and closes at 22:00 each day through January 10', async () => {
+    const { min } = ids as { min: string };
+    await rejects(start(min, 'archery', at(1, '00:00:00') - 1), 409, 'SESSION_CLOSED');
+    expect((await start(min, 'archery', at(1, '00:00:00'))).attempt).toMatchObject({ half: 'am', date: '2027-01-01', sport: 'archery', finished: false });
+    await rejects(start(min, 'archery', at(1, '11:59:59')), 409, 'GAME_USED');
+    expect((await start(min, 'archery', at(1, '12:00:00'))).attempt.half).toBe('pm');
+    await rejects(start(min, 'golf', at(1, '22:00:00')), 409, 'SESSION_CLOSED');
+    expect((await start(min, 'golf', at(10, '21:59:59'))).attempt).toMatchObject({ date: '2027-01-10', half: 'pm' });
     await rejects(start(min, 'golf', at(10, '22:00:00')), 409, 'SESSION_CLOSED');
     await rejects(start(min, 'golf', at(5, '13:00:00'), { half: 'am' }), 409, 'SESSION_CHANGED');
     await rejects(startOlympicGame(d1(), { id: min, role: 'admin' }, { sport: 'golf' }, at(5, '13:00:00')), 403, 'CANNOT_PLAY');
@@ -192,9 +207,9 @@ describe('the ceremony', () => {
     expect(rows('sprint')).toEqual([]);
     expect(await gold(min) - before).toBe(1500);
     const state = await getOlympicsState(d1(), player(min), at(4, '22:10:00'));
-    expect(state).toMatchObject({ phase: 'ceremony', left: 0, tonight: { gold: 1, silver: 1, bronze: 0, reward: 1500 }, settled: ['2027-01-04'] });
+    expect(state).toMatchObject({ phase: 'ceremony', left: 0, tonight: { gold: 1, silver: 1, bronze: 0, reward: 1500 }, settled: OLYMPICS.dates.slice(0, 4) });
     expect(state.standings.map(entry => [entry.userId, entry.place, entry.points])).toEqual([[min, 1, 7], [yeseo, 2, 6], [siwon, 3, 4], [soeun, 4, 1]]);
-    expect(state.daily.find(entry => entry.userId === min)).toMatchObject({ points: 7 });
+    expect(state.daily.find(entry => entry.userId === min && entry.date === '2027-01-04')).toMatchObject({ points: 7 });
     // No score rows: the weekly ranking never sees the Olympics.
     expect(await db.prepare("SELECT COUNT(*) AS n FROM ledger WHERE reference LIKE 'olympics:%' AND currency = 'score'").first('n')).toBe(0);
     const news = await readNotificationSummary(d1(), min, new Date(at(4, '22:01:00')));
@@ -204,6 +219,7 @@ describe('the ceremony', () => {
   it('counts a record that lands while the medals are being worked out', async () => {
     const { min, siwon } = ids as { min: string; siwon: string };
     await put(min, 4, 'pm', 'golf', -30);
+    await settleOlympics(d1(), at(4, '21:59:59'));
     let late = true;
     // The first write waits for one more record, as a finish sent just before 22:00 would.
     const slow = { prepare: (sql: string) => db.prepare(sql), batch: async (statements: Parameters<Database['batch']>[0]) => {
@@ -218,9 +234,28 @@ describe('the ceremony', () => {
 
   it('gives the evenings that were missed, oldest first', async () => {
     const { min } = ids as { min: string };
-    await put(min, 4, 'am', 'golf', -30); await put(min, 6, 'am', 'golf', -30);
-    await settleOlympics(d1(), at(6, '22:20:00'));
-    expect((await getOlympicsState(d1(), player(min), at(6, '22:21:00'))).settled).toEqual(['2027-01-04', '2027-01-05', '2027-01-06']);
+    await put(min, 1, 'am', 'golf', -30); await put(min, 3, 'am', 'golf', -30);
+    await settleOlympics(d1(), at(3, '22:20:00'));
+    expect((await getOlympicsState(d1(), player(min), at(3, '22:21:00'))).settled).toEqual(['2027-01-01', '2027-01-02', '2027-01-03']);
+  });
+
+  it('counts all 80 medals over ten days and pays the final prize only once', async () => {
+    const { min } = ids as { min: string };
+    const before = await gold(min);
+    for (let day = 1; day <= 10; day++) {
+      for (const sport of OLYMPIC_SPORTS) await put(min, day, 'am', sport, 1);
+    }
+    const playing = await getOlympicsState(d1(), player(min), at(10, '21:59:59'));
+    expect(playing).toMatchObject({ phase: 'play', day: 10, finals: null, settled: OLYMPICS.dates.slice(0, 9) });
+    expect(playing.standings[0]).toMatchObject({ userId: min, points: 288, gold: 72 });
+    expect(await gold(min) - before).toBe(72_000);
+
+    await settleOlympics(d1(), at(10, '22:00:00'));
+    await settleOlympics(d1(), at(10, '22:10:00'));
+    const ended = await getOlympicsState(d1(), player(min), at(11, '00:00:00'));
+    expect(ended.settled).toHaveLength(10);
+    expect(ended.finals).toMatchObject([{ userId: min, place: 1, points: 320, gold: 80, reward: 50_000, tag: '우승자' }]);
+    expect(await gold(min) - before).toBe(80_000 + 50_000);
   });
 
   it('closes the event with places, gold and tags that cannot be drawn, evolved or thrown away', async () => {
@@ -254,8 +289,9 @@ describe('the ceremony', () => {
   it('keeps a home card until a day after the end', async () => {
     const { min } = ids as { min: string };
     const read = (now: number) => readOlympicsSummary(d1(), player(min), now);
-    expect(await read(at(1, '12:00:00'))).toMatchObject({ phase: 'before', left: 0 });
-    expect(await read(at(5, '09:00:00'))).toMatchObject({ phase: 'play', half: 'am', day: 2, left: 8 });
+    expect(await read(at(1, '00:00:00') - 1)).toMatchObject({ phase: 'before', left: 0 });
+    expect(await read(at(1, '00:00:00'))).toMatchObject({ phase: 'play', half: 'am', day: 1, left: 8 });
+    expect(await read(at(5, '09:00:00'))).toMatchObject({ phase: 'play', half: 'am', day: 5, left: 8 });
     await settleOlympics(d1(), at(10, '22:00:00'));
     expect(await read(at(11, '21:00:00'))).toMatchObject({ phase: 'ended', champions: [] });
     expect(await read(at(11, '22:00:00'))).toBeNull();

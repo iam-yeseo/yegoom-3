@@ -1,16 +1,15 @@
-import { OLYMPICS, type OlympicMoment, type OlympicSport, OLYMPIC_SPORTS, SPORT_NAME, MEDAL_NAME } from "../../shared/olympics/rules";
+import { OLYMPICS, type OlympicMoment, type OlympicSport, SPORT_NAME, MEDAL_NAME } from "../../shared/olympics/rules";
 import type { OlympicStanding } from "../../shared/olympics/types";
 import { PersonRow } from "../components/Page";
 import { useDisplayNameByIdLookup, useUsernameByIdLookup } from "../components/UI";
 import { MEDAL_ART, SPORT_ART } from "./art";
 
-const WEEKDAY = ["월", "화", "수", "목", "금", "토", "일"];
-/** The seven days: done, today, still to come. */
-export function WeekStrip({ moment }: { moment: OlympicMoment }) {
-  const today = moment.phase === "before" ? 0 : moment.phase === "ended" ? 8 : moment.day;
+const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
+export function ScheduleStrip({ moment }: { moment: OlympicMoment }) {
+  const today = moment.phase === "ended" ? OLYMPICS.dates.length + 1 : moment.day;
   return <ol className="olympic-week" aria-label="올림픽 일정">{OLYMPICS.dates.map((date, i) => {
     const state = i + 1 < today || (i + 1 === today && moment.phase === "ceremony") ? "done" : i + 1 === today ? "now" : "next";
-    return <li key={date} data-state={state} aria-current={state === "now" ? "date" : undefined}><small>{WEEKDAY[i]}</small><b>{Number(date.slice(8))}</b>
+    return <li key={date} data-state={state} aria-current={state === "now" ? "date" : undefined}><small>{WEEKDAY[new Date(date).getUTCDay()]}</small><b>{Number(date.slice(8))}</b>
       <span className="sr-only">{state === "done" ? "끝남" : state === "now" ? "오늘" : ""}</span></li>;
   })}</ol>;
 }
@@ -36,13 +35,11 @@ export function StandingRows({ standings, me }: { standings: readonly OlympicSta
     name={names.listed(row.userId)} detail={<MedalCounts {...row} />} side={<b className="score">{row.points}<small>점</small></b>} />)}</ol>;
 }
 export interface SportTileView { sport: OlympicSport; status?: string; /** Can be played now. */ todo?: boolean }
-/** The eight sports, four to a line. Without `open` they are only shown. */
-export function SportGrid({ tiles, open }: { tiles: readonly SportTileView[]; open?: (sport: OlympicSport) => void }) {
+/** The eight sports, four to a line. */
+export function SportGrid({ tiles, open }: { tiles: readonly SportTileView[]; open: (sport: OlympicSport) => void }) {
   return <div className="home-grid olympic-sports">{tiles.map(({ sport, status, todo }) => {
     const { src, tint } = SPORT_ART[sport];
     const inside = <><span className="home-icon" style={{ background: tint }}><img src={src} alt="" /></span><strong>{SPORT_NAME[sport]}</strong>{status && <small>{status}</small>}</>;
-    return open ? <button key={sport} type="button" className={`home-tile${todo ? " todo" : ""}`} onClick={() => open(sport)}>{inside}{todo && <span className="sr-only">지금 할 수 있음</span>}</button>
-      : <div key={sport} className="home-tile">{inside}</div>;
+    return <button key={sport} type="button" className={`home-tile${todo ? " todo" : ""}`} onClick={() => open(sport)}>{inside}{todo && <span className="sr-only">지금 할 수 있음</span>}</button>;
   })}</div>;
 }
-export const plainTiles: readonly SportTileView[] = OLYMPIC_SPORTS.map(sport => ({ sport }));
