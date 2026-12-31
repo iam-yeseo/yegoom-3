@@ -15,7 +15,7 @@ export const OLYMPICS = {
   noon: '12:00:00', ceremony: '22:00:00',
   /** Every recorded input is judged again by the engine it was played with. Bump
    * this when an engine changes an outcome: a set started before is refused. */
-  engine: 1,
+  engine: 8,
   /** 1st to 4th of one sport on one day. */
   medalPoints: [4, 3, 2, 1], medalGold: [1_000, 500, 300, 100],
   /** 1st to 4th of the whole event. */

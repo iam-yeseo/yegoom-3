@@ -2,11 +2,11 @@ import { FREETHROW_RULES } from '../balance';
 import { SHEET, simulateEnd, validStone, type StoneInput } from '../curling-physics';
 import { cleanShots, simulateShot } from '../freethrow-physics';
 import type { FreeThrowShotInput } from '../types';
-import { ARCHERY_TOTAL, cleanArchery, judgeArchery } from './archery';
+import { archeryTie, cleanArchery, judgeArchery } from './archery';
 import { cleanBowling, judgeBowling } from './bowling';
 import { cleanGolf, judgeGolf } from './golf';
 import { seedOf } from './math';
-import { sessionSeed, type OlympicHalf, type OlympicSport } from './rules';
+import { OLYMPICS, sessionSeed, type OlympicHalf, type OlympicSport } from './rules';
 import { cleanShooting, judgeShooting } from './shooting';
 import { cleanShootout, judgeOlympicShootout } from './shootout';
 import { cleanSprint, judgeSprint } from './sprint';
@@ -18,7 +18,7 @@ export type OlympicDetail =
   | { sport: 'curling'; points: number; /** The stone nearest the middle, in millimetres; null with none in play. */ gap: number | null; stones: number }
   | { sport: 'penalty'; goals: number; kicks: number; cs: number }
   | { sport: 'bowling'; points: number; strikes: number; spares: number; frames: { throws: number[]; points: number | null }[] }
-  | { sport: 'archery'; points: number; average: number; tens: number; arrows: number }
+  | { sport: 'archery'; points: number; average: number; tens: number; x10?: number; arrows: number }
   | { sport: 'shooting'; /** The sum in tenths of a point. */ tenths: number; cs: number; /** Shots of ten points or more. */ tens: number; shots: number }
   | { sport: 'golf'; strokes: number; holes: number[] }
   | { sport: 'sprint'; status: 'finish' | 'out' | 'short'; cs: number | null; warnings: number; metres: number };
@@ -37,8 +37,13 @@ const UNFINISHED = -999_999;
 
 /** The randomness of a game: a session's own, except the starting gun, which
  * differs in every game so nobody can pass its timing on. */
-export const olympicSeed = (sport: OlympicSport, date: string, half: OlympicHalf, attemptId: string): number =>
-  seedOf(sport === 'sprint' ? `sprint:${attemptId}` : sessionSeed(date, half, sport));
+export function olympicSeed(sport: OlympicSport, date: string, half: OlympicHalf, attemptId: string): number {
+  const seed = seedOf(sport === 'sprint' ? `sprint:${attemptId}` : sessionSeed(date, half, sport));
+  if (sport !== 'golf') return seed;
+  // The low byte schedules the course. The remaining bits vary the wind by session.
+  const day = Math.max(0, OLYMPICS.dates.findIndex(value => value === date));
+  return ((seed & 0xffffff00) | (day * 2 + (half === 'pm' ? 1 : 0))) >>> 0;
+}
 /** Practice never shows the conditions of a real session. */
 export const practiceSeed = (sport: OlympicSport, round: number): number => seedOf(`practice:${sport}:${round}:${Math.floor(Math.random() * 0x100000000)}`);
 
@@ -87,8 +92,8 @@ export function judgeOlympic(sport: OlympicSport, inputs: readonly unknown[], se
     }
     case 'archery': {
       const result = judgeArchery(inputs as Parameters<typeof judgeArchery>[0], seed);
-      return { detail: { sport, points: result.points, average: result.average, tens: result.tens, arrows: inputs.length }, complete: inputs.length === ARCHERY_TOTAL,
-        rank: { score: result.points, tie: 0 - result.average }, playedMs: result.playedMs };
+      return { detail: { sport, points: result.points, average: result.average, tens: result.tens, x10: result.x10, arrows: inputs.length }, complete: result.complete,
+        rank: { score: result.points, tie: archeryTie(result.tens, result.x10, result.average) }, playedMs: result.playedMs };
     }
     case 'shooting': {
       const result = judgeShooting(inputs as Parameters<typeof judgeShooting>[0], seed);
@@ -96,7 +101,10 @@ export function judgeOlympic(sport: OlympicSport, inputs: readonly unknown[], se
         rank: inputs.length ? { score: result.tenths, tie: result.complete ? 0 - result.cs : UNFINISHED } : null, playedMs: result.playedMs };
     }
     case 'golf': {
-      const result = judgeGolf(inputs as Parameters<typeof judgeGolf>[0], seed);
+      // Resuming may read a previous version's locally stored shots without a club.
+      const shots = cleanGolf(inputs);
+      if (typeof shots === 'string') return shots;
+      const result = judgeGolf(shots, seed);
       if (result.used !== inputs.length) return '골프 기록이 올바르지 않아요.';
       return { detail: { sport, strokes: result.strokes, holes: result.holes.map(hole => hole.strokes) }, complete: result.complete,
         rank: { score: 0 - result.strokes, tie: 0 }, playedMs: result.playedMs };

@@ -19,6 +19,38 @@
 
 ## 프롬프트
 
+### 양궁 야외 경기장
+
+내장 이미지 생성 도구로 경기장 배경을 만들고 `public/olympics/range.webp`(1006×1564)로 저장했다. 과녁, 바람자루, 조준선과 활은 게임에서 별도로 그린다.
+
+```text
+Use case: stylized-concept. A production-ready vertical background plate for an original charming small 3D clay sports video game. Full bleed portrait aspect 9:14 portrait, straight-on single centered perspective from a standing archer's eye looking down an EMPTY outdoor archery tournament lane. Spectacular cheerful sunny field day in a little mountain valley. Beautifully art directed, playful premium 3D clay toy diorama, softly rounded sculpted forms, warm sunlight from upper left, soft dimensional shadows, gentle pastel colors, detailed but calm, inviting and joyful.
+COMPOSITION: upper third is a rich gradient sky-blue sky with a couple of pillowy white clay clouds drifting in from the corners, tiny distant colorful hot-air balloon well to the upper right. A few tiers of rolling soft blue-green hills and cute stylized topiary trees at the horizon 43% of frame height. Under the horizon, a tiny distant mint-green picket fence surrounding a lush neatly mown grass playing field. At far left and far right edges in the middle distance are small lively low spectator bleachers with a few tiny cute clay toy fans in pastel jerseys under striped shade awnings, red and yellow bunting, angled towards center. Keep stands to the outermost 22% left and right. Small pennants and flowers along edges, quiet unobtrusive center. Grass field covers lower 54% of image all the way to bottom, sunlit light grassy lime & mint green, gentle alternating mown stripes receding to the vanishing point in middle. Two slender white lane boundary lines in strong perspective start near left and right lower corners, recede toward a spot near the central vanishing point at the horizon. Perspective emphasizes depth into distance. Some subtle molded tufts in corners. Foreground entirely open playable space.
+Critical: leave the entire CENTRAL playing lane EMPTY, clear, visually simple, evenly lit. The game will draw its own archery target centered at 50% across and 35% down, plus its own bow at bottom center. Do not paint ANY targets, bows, arrows, athletes, bullseyes, round boards, stands for targets, signs, scoreboards, buildings in the middle, HUD, text, symbols, numbers, logos, rings or watermarks. Background ONLY. No object in the middle of the field. Keep the lower center all green. No vignette, no border.
+```
+
+### 100m 달리기 출발 자세
+
+내장 이미지 생성 도구로 `runner.webp`의 선수를 참고해 세 가지 출발 자세를 그렸다. 왼쪽부터 레디, 셋, 고 순서다. 투명 배경과 원본 크기(2172×724)를 유지해 `public/olympics/runner-start.webp`에 저장했다.
+
+```text
+Use case: stylized-concept. Edit the reference character sheet into one transparent sprite strip for the start of the race. Render exactly THREE separate poses on ONE SINGLE ROW, landscape 3:1 format, in three equally wide invisible columns. Each full figure is isolated with plenty of clear alpha on all sides and a transparent gap between columns. The reference is for identity, sculpt, outfit and light. Precisely the same original little 3D clay adult track athlete as in the reference. Short dark brown sculpted hair swept back, sunshine yellow headband, small black bead eye, rosy cheek, warm skin, determined expression, coral sleeveless singlet with a single white side stripe, navy shorts, white ankle socks and yellow running shoes. Each has exactly two arms and two legs. Strict side view parallel to the track, always facing RIGHT. Same camera, proportions, head size and ground baseline across the three. Soft studio illumination, premium clay toy.
+From left to right, show these three genuinely different phases of an explosive crouch start:
+1) ON YOUR MARKS / READY. Like the first crouch in the reference. Rear knee planted down on the track, other knee bent in front against chest. Both hands touching the ground at front on fingertips, looking forward, chest up, hips low.
+2) SET. True track sprinter four-point high crouch. Hips lifted HIGHER than head, back slanting down towards the head, rear knee now OFF the ground, both legs coiled, arms straight down, fingertips planted on the track beneath shoulders, head tucked DOWN looking at the ground. Both heels raised. Silhouette clearly rises at the hips.
+3) GO. Dynamic explosive first stride. Torso and head driving to the RIGHT with steep 45 degree forward lean, BOTH HANDS OFF GROUND. One thigh punches forward, the other leg fully extended pushing off behind. Opposite arm action, pumping bent arms, leading fist up and trailing arm stretched back behind, fierce expression looking right. Show the full shoe tips and whole hair. All three athletes should fit inside their own third with empty space between them.
+No letters or captions, no separators, no track, no objects, no blocks, no other characters, no background, no floor or ground shadows.
+```
+
+### 100m 달리기 선수 (2:1)
+
+내장 이미지 생성 도구로 투명 배경의 선수 동작 8개를 한 장에 그렸다. 원본 크기(1774×887)를 유지한 채 WebP로 변환해 `public/olympics/runner.webp`에 저장했다. 준비, 정지, 달리기 6동작의 영역과 발 위치는 `src/olympics/play/sprint-game.ts`에서 지정한다.
+
+```text
+Use case: stylized-concept. Asset: transparent game animation sprite atlas. Draw ONE polished professional character sheet, landscape ratio 2:1, EXACTLY EIGHT distinct isolated full-body poses, arranged as TWO perfectly straight rows, FOUR equally spaced square cells each row. No visible grid. Every pose fits well INSIDE its own cell, with clear transparent space all around it. The same original human short-distance track athlete, running to the RIGHT in strict side profile. Cute stylized 3D clay collectible toy with a large rounded head, chubby short proportions (about 3 heads tall), warm peach skin, short dark brown sculpted hair, sunny yellow sports headband, tiny black bead eye with blush cheeks, determined face. Coral-red sleeveless track top, little ivory side stripe, deep navy shorts, white socks and lemon-yellow running shoes. No logos, text, digits, captions, floor, ground shadows, extra objects or track. Premium gentle studio lighting, soft warm colors, slight satin sheen, rounded limbs, deliciously tactile sculpted clay, sharp silhouette. Transparent alpha background.
+Strictly the same young adult athlete, outfit, skin, camera, size and direction across all 8 frames. Four figures on top and four on bottom. Show deliberate different leg and arm positions as a real animation, natural sprint mechanics, no extra limbs. Top row, left to right: 1. deeply crouched on the track ready to start, one knee bent behind, fingertips on ground, looking right. 2. Standing upright in a relaxed ready stance looking right. 3. A long dynamic running stride with the nearest thigh reaching forward, opposite elbow forward, far leg well extended back. 4. Mid-run support stance with foot planted beneath hips and trailing heel kicking up to butt. Bottom row, left to right: 5. Sprint drive with one thigh high, knee forward bent, back leg pushing off behind. 6. Opposite long aerial stride, near leg stretching back, near fist forward, far knee in front. 7. Opposite support stance with near heel tucked up high and far foot planted beneath hips. 8. Opposite sprint drive, near knee high in front, far leg pushing off behind. Show full body including shoes and hair in every pose. Eyes strictly to the RIGHT.
+```
+
 ### 종목 마스코트와 성화 (3:2)
 
 ```text

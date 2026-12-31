@@ -1,184 +1,289 @@
-import { COURSE, GOLF, GOLF_FRAME_DT, GREENWAY, golfAim, golfInput, startGolf, type GolfGame, type GolfHole, type GolfInput, type GolfShot, type HoleScore, type Lie, type Oval } from "../../../shared/olympics/golf";
+import {
+  GOLF, GOLF_FRAME_DT, golfInput, lieAt, reachOf,
+  type Club, type GolfGame, type GolfInput, type GolfShot, type HoleScore, type Spot,
+} from "../../../shared/olympics/golf";
+import { clamp } from "../../../shared/olympics/math";
 import type { ArcadeSound } from "../../arcade/sound";
-import { STAGE, StageGame, between, ease, mix, oval, rounded, type Dot } from "./stage";
+import { GolfScene, type GolfFrame } from "./golf-scene";
+import { STAGE, mix, type Dot } from "./stage";
 
-/** The ball is hit like a slingshot: pulled away from where it should go, this far for full power. */
-const PULL = { full: 190, cancel: 14 };
-const AFTER_MS = 500, HOLE_MS = 1_500;
-export type GolfMode = "ready" | "aiming" | "moving" | "over";
-export interface GolfAimView { power: number; /** Degrees off the straight line to the cup: minus is left. */ off: number }
+export type GolfMode = "loading" | "ready" | "moving" | "result" | "over";
 export interface GolfCallbacks {
   onMode(mode: GolfMode): void;
-  onAim(view: GolfAimView | null): void;
+  onCamera(overview: boolean): void;
+  onReady(club: Club): void;
+  onMeter(power: number, metres: number): void;
+  onView(cup: Dot, yaw: number, heading: number, point: Spot, reach: number): void;
   onHit(input: GolfInput): void;
-  /** `finished` is the hole this shot ended, if it did. */
-  onResult(shot: GolfShot, game: GolfGame, finished: HoleScore | null): void;
-  onHole(hole: number): void;
+  onResult(shot: GolfShot, finished: HoleScore | null): void;
+}
+interface Run {
+  shot: GolfShot; finished: HoleScore | null; elapsed: number; arrival: number;
+  contacts: number; end: number; pause: number; fired: boolean;
 }
 
-export class GolfCourse extends StageGame<"tree"> {
-  private mode: GolfMode = "ready";
-  /** The hole on show: it changes a moment after the last one is done. */
-  private hole: number;
-  private ball: Dot;
-  private lie: Lie;
-  private pull: { from: Dot; at: Dot } | null = null;
-  private shot: { shot: GolfShot; start: number; landed: boolean; sunk: boolean; reported: number | null; finished: HoleScore | null; length: number } | null = null;
-  private holeAt = performance.now();
+const BACKSWING = 190, HALF_CYCLE = 1390, DROP_MS = 380;
+const frameMs = (putt: boolean) => GOLF_FRAME_DT * (putt ? 1480 : 1680);
+const angleOf = (from: Spot, to: Spot) => Math.atan2(to.x - from.x, from.y - to.y);
+const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+const gap = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y);
+const zoom = (d: number) => clamp(.223 + d / 110, .25, 1);
+const between = (a: Spot, b: Spot, t: number) => ({ x: mix(a.x, b.x, t), y: mix(a.y, b.y, t) });
 
-  constructor(canvas: HTMLCanvasElement, sound: ArcadeSound, private callbacks: GolfCallbacks, private game: GolfGame) {
-    super(canvas, sound, { tree: "/olympics/tree.webp" });
-    this.hole = game.hole; this.ball = { ...game.ball }; this.lie = game.lie;
-    if (game.over) this.mode = "over";
+function suggest(game: GolfGame, left: number): Club {
+  if (game.lie === "green" && left < 31) return "putter";
+  const choices: Club[] = ["iron", "wood", "driver"];
+  return choices.find(c => reachOf(game.lie, 100, c) >= left)
+    ?? choices.sort((a, b) => reachOf(game.lie, 100, b) - reachOf(game.lie, 100, a))[0]!;
+}
+
+export class GolfCourse {
+  private readonly input = new AbortController();
+  private observer?: ResizeObserver;
+  private frame = 0;
+  private enabled = false;
+  private scene: GolfScene;
+  private pose!: GolfFrame;
+  private run: Run | null = null;
+  private pointerStart: { id: number; x: number; y: number; yaw: number; onBall: boolean } | null = null;
+  private clock = 0;
+  private tickAt: number | null = null;
+  private loaded = -1;
+  private cupYaw = 0;
+
+  constructor(canvas: HTMLCanvasElement, private sound: ArcadeSound, private events: GolfCallbacks, private game: GolfGame) {
+    this.scene = new GolfScene(canvas);
+    try {
+      this.prepare();
+      this.bindAim(canvas);
+      const resize = () => {
+        this.scene.resize(canvas.clientWidth);
+        if (!this.enabled) this.render();
+      };
+      resize();
+      if (typeof ResizeObserver !== "undefined") {
+        this.observer = new ResizeObserver(resize);
+        this.observer.observe(canvas);
+      }
+    } catch (e) { this.destroy(); throw e; }
   }
-  private setMode(mode: GolfMode) { if (this.mode !== mode) { this.mode = mode; this.callbacks.onMode(mode); } }
-  private get course(): GolfHole { return COURSE[this.hole]!; }
-  private aimed(): { input: GolfInput; length: number } | null {
-    if (!this.pull) return null;
-    const dx = this.pull.from.x - this.pull.at.x, dy = this.pull.from.y - this.pull.at.y, length = Math.hypot(dx, dy);
-    if (length < PULL.cancel) return null;
-    return { input: golfInput(dx, dy, between(length / PULL.full, 0, 1) * 100), length };
+  destroy() {
+    this.setEnabled(false);
+    this.input.abort();
+    this.observer?.disconnect();
+    this.scene.dispose();
   }
-  private tell() {
-    const aimed = this.aimed();
-    if (!aimed) { this.callbacks.onAim(null); return; }
-    const { cup } = this.course, straight = Math.atan2(cup.x - this.ball.x, this.ball.y - cup.y), turn = Math.atan2(aimed.input.dx, -aimed.input.dy);
-    let off = Math.round((turn - straight) * 180 / Math.PI);
-    if (off > 180) off -= 360; if (off < -180) off += 360;
-    this.callbacks.onAim({ power: aimed.input.power, off });
+  setEnabled(value: boolean) {
+    if (this.enabled === value || this.input.signal.aborted) return;
+    this.enabled = value;
+    this.tickAt = null;
+    if (value) this.frame = requestAnimationFrame(this.tick);
+    else { cancelAnimationFrame(this.frame); this.dropped(); }
   }
-  protected pressed(at: Dot) {
-    if (this.mode !== "ready") return false;
-    this.pull = { from: at, at };
-    this.sound.play("touch", { vary: true });
-    this.setMode("aiming");
-    return true;
-  }
-  protected dragged(at: Dot) { if (this.pull) { this.pull.at = at; this.tell(); } }
-  protected released(at: Dot) {
-    if (!this.pull) return;
-    this.pull.at = at;
-    const aimed = this.aimed();
-    this.pull = null; this.callbacks.onAim(null);
-    if (!aimed) { this.setMode("ready"); return; }
-    this.hit(aimed.input);
-  }
-  protected dropped() { this.pull = null; this.callbacks.onAim(null); if (this.mode === "aiming") this.setMode("ready"); }
-  hit(input: GolfInput) {
-    if (this.mode === "moving" || this.mode === "over" || !this.enabled) return;
-    const before = this.game.scores.length, from = this.lie, shot = this.game.hit(input);
-    const flight = shot.flight?.seconds ?? 0, length = Math.max(.7, flight + (shot.roll.length - 1) * GOLF_FRAME_DT + (shot.splash ? .5 : 0));
-    this.shot = { shot, start: performance.now(), landed: !shot.flight, sunk: false, reported: null, finished: this.game.scores.length > before ? this.game.scores[before]! : null, length };
-    if (shot.putt) this.sound.play("putt", { gain: mix(.5, 1, input.power / 100) });
-    else { this.sound.play(from === "sand" ? "sand" : "swing", { vary: true }); this.sound.play("putt", { gain: .6, rate: 1.25 }); }
-    this.sound.vibrate(12);
-    this.callbacks.onHit(input);
-    this.setMode("moving");
-    this.wake();
-  }
-  /** Where the ball is, and how high, this far into the shot. */
-  private place(seconds: number) {
-    const { shot } = this.shot!, flight = shot.flight;
-    if (flight && seconds < flight.seconds) {
-      const share = seconds / flight.seconds;
-      return { x: mix(shot.from.x, flight.to.x, share), y: mix(shot.from.y, flight.to.y, share), height: flight.height * 4 * share * (1 - share), rolling: false, end: false };
-    }
-    const index = (seconds - (flight?.seconds ?? 0)) / GOLF_FRAME_DT, last = shot.roll.length - 1, at = Math.min(last, Math.floor(index));
-    const a = shot.roll[at]!, b = shot.roll[Math.min(last, at + 1)]!, share = Math.min(1, index - Math.floor(index));
-    return { x: mix(a.x, b.x, share), y: mix(a.y, b.y, share), height: 0, rolling: true, end: index >= last };
-  }
-  protected advance(now: number): boolean {
-    const run = this.shot;
-    if (!run) return this.mode === "aiming" || now - this.holeAt < 700;
-    const { shot } = run, seconds = (now - run.start) / 1000, spot = this.place(seconds);
-    if (!run.landed && spot.rolling) { run.landed = true; if (!shot.splash || shot.roll.length > 1) this.sound.play(shot.lie === "sand" && shot.roll.length < 40 ? "sand" : "land", { vary: true }); }
-    if (spot.end && !run.sunk) {
-      run.sunk = true;
-      if (shot.splash) { this.sound.play("splash"); this.sound.vibrate(24); }
-      if (shot.holed) { this.sound.play("cup"); this.sound.vibrate([12, 30, 12]); }
-    }
-    if (run.reported === null && seconds >= run.length) {
-      run.reported = now;
-      this.callbacks.onResult(shot, this.game, run.finished);
-    }
-    if (run.reported !== null && now - run.reported >= (run.finished ? HOLE_MS : AFTER_MS)) {
-      this.shot = null;
-      this.ball = { ...this.game.ball }; this.lie = this.game.lie;
-      if (this.game.over) { this.setMode("over"); return false; }
-      if (this.game.hole !== this.hole) { this.hole = this.game.hole; this.holeAt = now; this.repaint(); this.callbacks.onHole(this.hole); }
-      this.setMode("ready");
-    }
-    return true;
-  }
-  private blob(ctx: CanvasRenderingContext2D, shape: Oval, fill: string, grow = 0) { oval(ctx, shape.x, shape.y, shape.rx + grow, shape.ry + grow, fill); }
-  protected paintBackdrop(ctx: CanvasRenderingContext2D) {
-    const { width, height } = STAGE, hole = COURSE[this.hole]!;
-    ctx.fillStyle = "#93cf9d"; ctx.fillRect(0, 0, width, height);
-    ctx.fillStyle = "rgba(255, 255, 255, .09)";
-    for (let y = 0; y < height; y += 56) ctx.fillRect(0, y, width, 28);
-    // The fairway ribbon, mown lighter, with a soft edge.
-    const ribbon = (extra: number, stroke: string) => {
-      ctx.strokeStyle = stroke; ctx.lineWidth = hole.width + extra; ctx.lineCap = "round"; ctx.lineJoin = "round";
-      ctx.beginPath(); hole.path.forEach((spot, i) => { if (i) ctx.lineTo(spot.x, spot.y); else ctx.moveTo(spot.x, spot.y); });
-      ctx.stroke();
+  private tick = (now: number) => {
+    if (!this.enabled) return;
+    const moving = this.advance(now);
+    this.render();
+    if (moving && this.enabled) this.frame = requestAnimationFrame(this.tick);
+  };
+  private bindAim(canvas: HTMLCanvasElement) {
+    const options = { signal: this.input.signal };
+    const point = (event: PointerEvent) => {
+      const box = canvas.getBoundingClientRect();
+      return { x: (event.clientX - box.left) * STAGE.width / (box.width || 1),
+        y: (event.clientY - box.top) * STAGE.height / (box.height || 1) };
     };
-    ribbon(8, "rgba(74, 143, 92, .18)"); ribbon(0, "#bfe8b8");
-    for (const pond of hole.water) {
-      this.blob(ctx, pond, "#fff9ee", 5); this.blob(ctx, pond, "#8fcdf0");
-      ctx.strokeStyle = "rgba(255, 255, 255, .85)"; ctx.lineWidth = 2.5; ctx.lineCap = "round";
-      for (const [dx, dy] of [[-.32, -.18], [.1, .22]] as const) { const x = pond.x + pond.rx * dx, y = pond.y + pond.ry * dy; ctx.beginPath(); ctx.moveTo(x - 11, y); ctx.quadraticCurveTo(x - 5, y - 6, x, y); ctx.quadraticCurveTo(x + 5, y + 6, x + 11, y); ctx.stroke(); }
+    canvas.addEventListener("pointerdown", event => {
+      if (!this.enabled || !this.pose.ready || !event.isPrimary || event.button !== 0) return;
+      event.preventDefault();
+      this.sound.activate();
+      const at = point(event), ground = this.scene.overview && this.scene.ground(at);
+      this.pointerStart = { id: event.pointerId, ...at, yaw: this.pose.yawAim, onBall: !!ground && gap(ground, this.pose.point) < 23 };
+      if (canvas.hasPointerCapture(event.pointerId) === false) {
+        try { canvas.setPointerCapture(event.pointerId); } catch { /* Synthetic pointer. */ }
+      }
+    }, options);
+    canvas.addEventListener("pointermove", event => {
+      if (this.pointerStart?.id === event.pointerId) this.dragged(point(event));
+    }, options);
+    canvas.addEventListener("pointerup", event => {
+      if (this.pointerStart?.id === event.pointerId) this.released(point(event));
+    }, options);
+    const cancel = (event: PointerEvent) => { if (this.pointerStart?.id === event.pointerId) this.dropped(); };
+    canvas.addEventListener("pointercancel", cancel, options);
+    canvas.addEventListener("lostpointercapture", cancel, options);
+    canvas.addEventListener("contextmenu", event => event.preventDefault(), options);
+  }
+
+  private prepare() {
+    const { hole, course, ball, lie } = this.game;
+    if (hole !== this.loaded) {
+      this.scene.load(course[hole]!);
+      this.loaded = hole;
     }
-    this.blob(ctx, hole.green, "rgba(74, 143, 92, .2)", 7); this.blob(ctx, hole.green, "#86d391");
-    this.blob(ctx, { ...hole.green, rx: hole.green.rx * .74, ry: hole.green.ry * .74 }, "rgba(255, 255, 255, .13)");
-    for (const bunker of hole.sand) { this.blob(ctx, bunker, "#e2c58c", 3); this.blob(ctx, bunker, "#f7e2ae"); }
-    // The tee.
-    rounded(ctx, hole.tee.x - 17, hole.tee.y - 8, 34, 16, 6, "rgba(255, 255, 255, .5)");
-    for (const spot of hole.trees) {
-      const r = spot.r * 1.18;
-      oval(ctx, spot.x + 4, spot.y + 6, r, r * .9, "rgba(58, 51, 64, .12)");
-      if (this.pictures.tree) ctx.drawImage(this.pictures.tree, spot.x - r, spot.y - r, r * 2, r * 2);
-      else oval(ctx, spot.x, spot.y, r, r, "#7cc48c");
-    }
-    oval(ctx, hole.cup.x, hole.cup.y, GREENWAY.cup, GREENWAY.cup * .86, "#4a4254");
+    const cup = course[hole]!.cup, left = gap(ball, cup);
+    const club = suggest(this.game, left);
+    this.cupYaw = angleOf(ball, cup);
+    this.scene.overview = left > 36;
+    this.events.onCamera(this.scene.overview);
+    this.pose = { point: ball, from: ball, yawAim: this.cupYaw, yaw: this.cupYaw, height: 0, scale: zoom(left), range: reachOf(lie, 100, club), club,
+      ready: !this.game.over, power: 1, swing: 1, sunk: false, roll: 0, drop: 0, left, seconds: 0, tracking: false };
+    this.run = null;
+    this.clock = 0;
+    this.tickAt = null;
+    this.events.onReady(club);
+    this.meter();
+    this.events.onMode(this.game.over ? "over" : "ready");
   }
-  private flag(ctx: CanvasRenderingContext2D, now: number, out: boolean) {
-    const { cup } = this.course;
-    ctx.save(); ctx.translate(cup.x, cup.y); if (out) ctx.globalAlpha = .25;
-    ctx.strokeStyle = "#fffdf7"; ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -46); ctx.stroke();
-    const wave = Math.sin(now / 320) * 2;
-    ctx.fillStyle = "#f47c66"; ctx.beginPath(); ctx.moveTo(1, -46); ctx.quadraticCurveTo(14, -44 + wave, 26, -37 + wave); ctx.quadraticCurveTo(13, -31 - wave, 1, -29); ctx.closePath(); ctx.fill();
-    ctx.restore();
+  pick(club: Club) {
+    if (!this.enabled || !this.pose.ready) return;
+    this.sound.activate(); this.sound.play("touch", { vary: true });
+    this.pose.club = club;
+    this.pose.range = reachOf(this.game.lie, 100, club);
+    this.events.onReady(club);
+    this.meter();
   }
-  private ballAt(ctx: CanvasRenderingContext2D, x: number, y: number, height = 0, size = 1) {
-    oval(ctx, x + height * .1 + 1.5, y + 2.5, GREENWAY.ball * 1.15, GREENWAY.ball * .8, `rgba(58, 51, 64, ${height ? .16 : .24})`);
-    const r = (GREENWAY.ball + 1.2) * (1 + height / 130) * size;
-    oval(ctx, x, y - height, r, r, "#d9d3df"); oval(ctx, x - r * .1, y - height - r * .1, r * .88, r * .88, "#ffffff");
-  }
-  protected draw(ctx: CanvasRenderingContext2D, now: number) {
-    const run = this.shot;
-    if (run) {
-      const seconds = (now - run.start) / 1000, spot = this.place(seconds), { shot } = run;
-      const sunk = spot.end && (shot.holed || shot.splash), since = seconds - (shot.flight?.seconds ?? 0) - (shot.roll.length - 1) * GOLF_FRAME_DT;
-      this.flag(ctx, now, spot.rolling && Math.hypot(spot.x - this.course.cup.x, spot.y - this.course.cup.y) < 40);
-      if (!sunk) this.ballAt(ctx, spot.x, spot.y, spot.height);
-      else if (shot.holed) this.ballAt(ctx, spot.x, spot.y, 0, 1 - ease(Math.min(1, since / .2)));
-      else { ctx.save(); ctx.strokeStyle = `rgba(255, 255, 255, ${Math.max(0, 1 - since / .8)})`; ctx.lineWidth = 3; for (const lag of [0, .16]) if (since > lag) { ctx.beginPath(); ctx.ellipse(spot.x, spot.y, (since - lag) * 52, (since - lag) * 34, 0, 0, Math.PI * 2); ctx.stroke(); } ctx.restore(); }
+  private dragged(at: Dot) {
+    if (!this.pointerStart || !this.pose.ready) return;
+    if (this.pointerStart.onBall) {
+      const point = this.scene.ground(at);
+      if (point) this.aimAt(point);
       return;
     }
-    if (this.mode === "over") { this.flag(ctx, now, false); return; }
-    const aimed = this.aimed();
-    this.flag(ctx, now, !!aimed && this.lie === "green" && Math.hypot(this.ball.x - this.course.cup.x, this.ball.y - this.course.cup.y) < 40);
-    if (aimed) {
-      const to = golfAim(this.ball, this.lie, aimed.input);
-      ctx.save(); ctx.strokeStyle = "rgba(255, 255, 255, .95)"; ctx.lineWidth = 3.5; ctx.lineCap = "round"; ctx.setLineDash([1, 9]);
-      ctx.beginPath(); ctx.moveTo(this.ball.x, this.ball.y); ctx.lineTo(to.x, to.y); ctx.stroke();
-      ctx.setLineDash([]); ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(to.x, to.y, 8, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
-    } else if (this.mode === "ready") {
-      ctx.save(); ctx.strokeStyle = `rgba(255, 255, 255, ${.55 + .35 * Math.sin(now / 260)})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(this.ball.x, this.ball.y, 14, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    const dx = at.x - this.pointerStart.x;
+    // Slow near the finger for fine aiming. Larger sweeps turn the camera too.
+    this.aim(this.pointerStart.yaw + dx * (.0027 + .000021 * Math.abs(dx)));
+  }
+  private released(at: Dot) {
+    if (this.scene.overview && this.pointerStart && gap(at, this.pointerStart) < 6) {
+      const point = this.scene.ground(at);
+      if (point) this.aimAt(point);
+    } else this.dragged(at);
+    this.dropped();
+  }
+  private dropped() { this.pointerStart = null; }
+  aimAtCup() { if (this.enabled && this.pose.ready) this.aim(this.cupYaw); }
+  aimAt(point: Spot) {
+    if (this.enabled && this.pose.ready && gap(this.pose.point, point) > 1) this.aim(angleOf(this.pose.point, point));
+  }
+  toggleCamera() {
+    if (!this.enabled || !this.pose.ready) return;
+    this.dropped();
+    this.scene.overview = !this.scene.overview;
+    this.events.onCamera(this.scene.overview);
+  }
+  private aim(yaw: number) {
+    this.pose.yawAim = yaw;
+    this.pose.yaw = yaw - clamp(angleDelta(yaw, this.cupYaw), -.24, .24) * .74;
+  }
+  swing() {
+    const p = this.pose;
+    if (!this.enabled || !p.ready) return;
+    this.dropped(); this.sound.activate();
+    p.ready = false; p.swing = 0;
+    // Commit exactly the power on screen, even on a slow device.
+    const input = golfInput(Math.sin(p.yawAim), -Math.cos(p.yawAim), p.power, p.club);
+    const before = this.game.scores.length, shot = this.game.hit(input);
+    const finished = this.game.scores[before] ?? null;
+    // The last sample on a made shot is the cup centre. Animate the path
+    // from the lip to that point and down into the liner separately.
+    const last = shot.roll.length - (shot.holed ? 2 : 1);
+    const arrival = BACKSWING + 1000 * (shot.flight?.seconds ?? 0) + last * frameMs(shot.putt);
+    const end = arrival + (shot.holed ? DROP_MS : 0);
+    const pause = Math.max(GOLF.shotMs + 40 - end, finished ? 1300 : 520);
+    this.run = { shot, finished, elapsed: 0, arrival, end, pause, contacts: 0, fired: false };
+    this.tickAt = null;
+    this.events.onMode("moving");
+    this.events.onHit(input);
+  }
+
+  private meter() {
+    const p = this.pose;
+    p.power = Math.max(1, Math.round(100 * (1 - Math.abs(this.clock / HALF_CYCLE - 1))));
+    this.events.onMeter(p.power, p.range * p.power / 100);
+  }
+  private advance(now: number) {
+    if (!this.enabled || (!this.pose.ready && !this.run)) return false;
+    const dt = this.tickAt === null ? 0 : Math.min(115, now - this.tickAt);
+    this.tickAt = now;
+    if (this.run) this.animate(this.run, dt);
+    else {
+      this.pose.seconds += dt / 1000;
+      this.clock = (this.clock + dt) % (2 * HALF_CYCLE);
+      this.meter();
     }
-    this.ballAt(ctx, this.ball.x, this.ball.y);
+    return true;
+  }
+  private animate(run: Run, dt: number) {
+    const { shot, finished, arrival, end, pause } = run, p = this.pose;
+    const prev = run.elapsed;
+    run.elapsed += dt;
+    p.swing = Math.min(1, run.elapsed / BACKSWING);
+    if (run.elapsed < BACKSWING) return;
+    if (!run.fired) {
+      run.fired = true;
+      this.sound.play(shot.putt ? "putt" : "swing", { vary: true });
+      this.sound.vibrate(10);
+    }
+    const t = (run.elapsed - BACKSWING) / 1000;
+    // Cut from the course map to a low tracking shot before touchdown.
+    if (shot.flight && shot.bounces.length && t >= shot.flight.seconds * .66) {
+      if (this.scene.overview) {
+        this.scene.overview = false;
+        this.events.onCamera(false);
+      }
+      const progress = clamp((t / shot.flight.seconds - .66) / .34, 0, 1);
+      const landingZoom = .29 + .19 * shot.flight.height / 33;
+      p.scale = mix(zoom(p.left), landingZoom, progress * progress * (3 - 2 * progress));
+    }
+    if (shot.flight && t < shot.flight.seconds) {
+      const f = t / shot.flight.seconds;
+      p.point = between(shot.from, shot.flight.to, f);
+      p.height = 4 * f * (1 - f) * shot.flight.height;
+      return;
+    }
+    p.tracking = !shot.putt;
+    const index = clamp((t - (shot.flight?.seconds ?? 0)) * 1000 / frameMs(shot.putt), 0, shot.roll.length - 1);
+    while (!shot.putt && run.contacts <= shot.bounces.length) {
+      const contact = run.contacts ? shot.bounces[run.contacts - 1]!.end : 0;
+      if (index < contact) break;
+      const lie = lieAt(this.game.course[this.loaded]!, shot.roll[contact]!);
+      if (lie !== "water" && !(shot.out && contact === shot.roll.length - 1)) {
+        this.sound.play(lie === "sand" ? "sand" : "land", { vary: true, gain: [1, .65, .38, .2][run.contacts] });
+      }
+      run.contacts++;
+    }
+    p.height = 0;
+    if (shot.holed && run.elapsed >= arrival) {
+      const falling = clamp((run.elapsed - arrival) / DROP_MS, 0, 1);
+      p.point = between(shot.roll.at(-2)!, shot.to, 1 - (1 - falling) ** 3);
+      p.drop = falling * falling;
+    } else {
+      p.point = between(shot.roll[Math.floor(index)]!, shot.roll[Math.ceil(index)]!, index % 1);
+      const arc = shot.bounces[run.contacts - 1];
+      if (arc) {
+        const f = (index - arc.start) / (arc.end - arc.start);
+        p.height = 4 * f * (1 - f) * arc.height;
+      }
+    }
+    p.roll = gap(shot.roll[0]!, p.point);
+    if (run.elapsed < end) return;
+    if (prev < end) {
+      p.sunk = shot.holed || shot.splash || !!shot.out;
+      if (shot.out) this.sound.sad();
+      if (shot.splash) { this.sound.play("splash"); this.sound.sad(); }
+      if (shot.holed) { this.sound.play("cup"); this.sound.cheer(finished!.strokes < this.game.course[this.loaded]!.par ? 2 : 1); }
+      this.events.onMode("result");
+      this.events.onResult(shot, finished);
+    }
+    if (run.elapsed >= end + pause) {
+      if (this.game.over) { this.run = null; this.events.onMode("over"); }
+      else this.prepare();
+    }
+  }
+  private render() {
+    const p = this.pose;
+    const cup = this.scene.draw(p);
+    this.events.onView(cup, cup.yaw, p.yawAim, p.point, p.range * p.power / 100);
   }
 }
-/** Metres left to the cup, as the note says them. */
-export const metresLeft = (game: GolfGame): number => { const cup = COURSE[game.hole]!.cup; return Math.max(1, Math.round(Math.hypot(game.ball.x - cup.x, game.ball.y - cup.y) * GREENWAY.unitM)); };
-export { startGolf, GOLF };

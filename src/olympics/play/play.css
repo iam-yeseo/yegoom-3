@@ -12,7 +12,32 @@
 /* The ball lies just above. */
 .olympic-stage.is-golf .arcade-coach { bottom: 4px; }
 .olympic-stage.is-bowling .arcade-coach { bottom: 15%; }
-.olympic-stage.is-sprint .arcade-callout { top: 47%; left: 70%; }
+.olympic-stage.is-sprint .arcade-callout { top: 29%; left: 50%; translate: -50% -50%; }
+.olympic-stage.is-sprint .arcade-callout strong { padding: 10px 24px; font-size: 22px; }
+.olympic-stage.is-sprint { container-type: inline-size; }
+.olympic-stage.is-sprint .sprint-signal .sprint-cue {
+  display: grid; justify-items: center; gap: 6px;
+  min-width: clamp(106px, 39cqw, 176px); padding: 9px 16px 10px;
+  border-radius: 22px; background: linear-gradient(#4b4455, #342d40); color: #fff;
+  box-shadow: inset 0 2px 0 #ffffff40, 0 4px #241e30, 0 8px 14px #241e3038;
+  font-size: clamp(23px, 8.5cqw, 40px); font-weight: 900; line-height: 1; letter-spacing: .04em;
+}
+.sprint-cue > span { display: flex; gap: .38em; }
+.sprint-cue i { width: .4em; height: .4em; border-radius: 50%; background: #211c29; box-shadow: inset 0 2px 2px #11092188, 0 1px #ffffff30; }
+.sprint-cue[data-cue="ready"] { --lamp: #ff8676; }
+.sprint-cue[data-cue="set"] { --lamp: #ffd866; }
+.sprint-cue[data-cue="go"] { --lamp: #75f5ae; }
+.sprint-cue[data-cue="ready"] i:first-child, .sprint-cue[data-cue="set"] i:nth-child(2), .sprint-cue[data-cue="go"] i:last-child {
+  background: var(--lamp); box-shadow: inset 0 2px 2px #ffffffa0, 0 0 .4em var(--lamp);
+}
+.olympic-stage.is-sprint .sprint-signal .sprint-cue[data-cue="go"] { color: var(--lamp); }
+@media (prefers-reduced-motion: no-preference) {
+  .sprint-cue { animation: sprint-signal-in 200ms ease-out; }
+  @keyframes sprint-signal-in { 0% { scale: .9; } 55% { scale: 1.06; } 100% { scale: 1; } }
+}
+@container (max-width: 280px) {
+  .olympic-stage.is-sprint .sprint-signal .sprint-cue { gap: 4px; padding-block: 6px; border-radius: 16px; }
+}
 /* The practice band takes the top of the stage. */
 .olympic-stage[data-practice] .curling-sweep { top: 8%; }
 
@@ -83,9 +108,9 @@
 .olympic-stage.is-shooting:is([data-state="change"], [data-state="over"], [data-state="count"]) .arcade-callout { top: 74%; }
 .olympic-stage.is-shooting .arcade-coach { bottom: 4%; }
 
-.sprint-track { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 14px; border-radius: 999px; background: #fff; color: var(--text); font-size: 12px; font-weight: 800; pointer-events: none; box-shadow: 0 4px 14px rgba(58, 51, 64, .08); }
+.sprint-track { position: absolute; top: 12px; left: 12px; right: 12px; display: grid; grid-template-columns: 36px 1fr 36px; text-align: center; align-items: center; gap: 16px; min-height: 36px; padding: 0 10px; border-radius: 999px; background: #fff; color: var(--text); font-size: 12px; font-weight: 800; pointer-events: none; box-shadow: 0 4px 14px rgba(58, 51, 64, .08); }
 .olympic-stage[data-practice] .sprint-track { top: 42px; }
-.sprint-track > span { position: relative; flex: 1; height: 10px; border-radius: 999px; background: #f3eee8; }
+.sprint-track > span { position: relative; height: 10px; border-radius: 999px; background: #f3eee8; }
 .sprint-track i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 999px; background: #f47c66; }
 .play-bottom .sprint-button { min-height: 76px; border-radius: 24px; font-size: 22px; user-select: none; -webkit-user-select: none; touch-action: none; }
 .play-bottom .sprint-button.is-waiting { background: #f3d6cf; color: #7d5a53; }
@@ -95,6 +120,12 @@
   .olympic-stats > span { font-size: 12px; }
 }
 .olympic-play-title { font-size: 16px; font-weight: 800; }
-.sprint-face { position: absolute; top: 50%; left: 0; display: block; width: 24px; height: 24px; translate: -50% -50%; }
-.sprint-track .sprint-face .avatar { position: static !important; translate: none; }
+.sprint-face { position: absolute; top: 50%; left: 0; width: 28px; height: 28px; translate: -50% -50%; border: 2px solid #fff; border-radius: 50%; background: #ffd866 url("/olympics/runner.webp") 34.3% 0% / 870% auto no-repeat; box-shadow: 0 2px 5px #3a334033; }
+.sprint-timing { display: flex; justify-content: center; align-items: center; gap: 10px; }
+@media (min-width: 1024px) and (min-height: 540px) {
+  .sprint-timing .olympic-play-title { display: none; }
+  .sprint-timing .olympic-clock { min-width: 132px; padding: 12px 24px; font-size: 28px; line-height: 1.2; }
+  .play-shell[data-panel] .play-bottom:has(.sprint-button) :is(.arcade-status, .play-panel-tip) { text-align: center; text-wrap: balance; }
+  .play-shell[data-panel] .play-bottom:has(.sprint-button) .arcade-status { min-height: 0; }
+}
 .archery-word { font-size: 14px !important; line-height: 22px; white-space: nowrap; }

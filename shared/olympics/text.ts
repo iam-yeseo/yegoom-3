@@ -33,7 +33,7 @@ export function tieText(detail: OlympicDetail): string {
     case 'curling': return detail.gap === null ? '남은 스톤 없음' : `중앙까지 ${cm(detail.gap)}`;
     case 'penalty': return detail.kicks < 20 ? `${detail.kicks}번만 참` : seconds(detail.cs);
     case 'bowling': return `스트라이크 ${detail.strikes} · 스페어 ${detail.spares}`;
-    case 'archery': return `중앙에서 ${cm(detail.average)}`;
+    case 'archery': return detail.x10 === undefined ? `중앙에서 ${cm(detail.average)}` : `10점 ${detail.tens}발 · X10 ${detail.x10}발`;
     case 'shooting': return detail.shots < SHOOTING_TOTAL ? `${detail.shots}발만 쏨` : seconds(detail.cs);
     case 'golf': return detail.holes.length ? `가장 좋은 홀 ${Math.min(...detail.holes)}타` : '';
     case 'sprint': return detail.warnings ? `경고 ${detail.warnings}번` : '경고 없음';
@@ -48,9 +48,9 @@ export function resultText(detail: OlympicDetail): { title: string; tie: string;
     case 'curling': return { title: `${detail.points}점이에요!`, tie, line: '스톤 5개 점수를 모두 더했어요.' };
     case 'penalty': return { title: detail.goals ? `${detail.goals}골 성공!` : '골이 없어요', tie, line: detail.kicks < 20 ? '20번을 다 차지 않아 같은 골 수에서는 뒤로 가요.' : '20번을 차는 데 걸린 시간이에요.' };
     case 'bowling': return { title: `${detail.points}점이에요!`, tie: `스트라이크 ${detail.strikes}번 · 스페어 ${detail.spares}번`, line: '같은 점수면 함께 메달을 받아요.' };
-    case 'archery': return { title: `${detail.points}점이에요!`, tie: `중앙에서 평균 ${cm(detail.average)}`, line: `15발 가운데 ${detail.tens}발이 10점이에요.` };
+    case 'archery': return { title: `${detail.points}점이에요!`, tie, line: `과녁 중앙에서 평균 ${cm(detail.average)} 떨어졌어요.` };
     case 'shooting': return { title: `${pointsText(detail.tenths)}점이에요!`, tie, line: detail.shots < SHOOTING_TOTAL ? `${SHOOTING_TOTAL}발을 다 쏘지 않아 같은 점수에서는 뒤로 가요.` : detail.tens ? `${SHOOTING_TOTAL}발 가운데 ${detail.tens}발이 10점 이상이에요.` : `${SHOOTING_TOTAL}발을 모두 쐈어요.` };
-    case 'golf': return { title: `9홀을 ${detail.strokes}타에 쳤어요`, tie, line: '타수가 적을수록 순위가 높아요.' };
+    case 'golf': return { title: `${detail.holes.length}홀을 ${detail.strokes}타에 쳤어요`, tie: detail.holes.map((n, i) => `${i + 1}홀 ${n}타`).join(' · '), line: '타수가 적을수록 순위가 높아요.' };
     case 'sprint':
       return detail.status === 'out' ? { title: '실격했어요', tie: '경고 2번', line: '출발 소리 전에 두 번 눌렀어요.' }
         : detail.status === 'short' ? { title: '완주하지 못했어요', tie: detail.metres ? `${detail.metres}m까지 달렸어요` : '출발하지 않았어요', line: '결승선을 지나야 기록이 남아요.' }

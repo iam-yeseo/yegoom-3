@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { HALF_NAME, MEDAL_NAME, OLYMPICS, OLYMPIC_DAY_MAX, OLYMPIC_TAGS, SPORT_NAME, type OlympicSport } from "../../shared/olympics/rules";
-import { TIE_RULE, olympicDateText, recordText, recordValue, tieText } from "../../shared/olympics/text";
+import { TIE_RULE, olympicCm, olympicDateText, recordText, recordValue, tieText } from "../../shared/olympics/text";
 import type { OlympicDayResult, OlympicRow, OlympicsState } from "../../shared/olympics/types";
 import { createArcadeSound } from "../arcade/sound";
 import { BottomBar } from "../components/BottomBar";
@@ -99,7 +99,13 @@ function tieNotes(sport: OlympicSport, rows: readonly OlympicRow[], name: (id: s
       const who = same.map(row => `${name(row.userId)}님`), medal = MEDAL_NAME[first.place - 1]!, record = recordText(first.detail);
       const equal = `${who.slice(0, -1).join(", ")}과 ${who[who.length - 1]}이 ${record}${record.endsWith("점") ? "으로" : "로"}`;
       const shared = same.filter(row => row.place === first.place).length;
-      notes.push(shared === 1 ? `${equal} 같아요. ${TIE_RULE[sport]} ${who[0]}이 ${medal}이에요.`
+      const a = first.detail, b = same[1]!.detail;
+      let reason = TIE_RULE[sport];
+      if (a.sport === "archery" && b.sport === "archery") {
+        if (a.tens !== b.tens) reason = "10점을 더 많이 맞힌";
+        else if ((a.x10 ?? 0) !== (b.x10 ?? 0)) reason = "X10을 더 많이 맞힌";
+      }
+      notes.push(shared === 1 ? `${equal} 같아요. ${reason} ${who[0]}이 ${medal}이에요.`
         : `${equal} 같아서 ${shared === same.length ? "" : `${who.slice(0, shared).join(", ")}이 `}함께 ${medal}을 받았어요.`);
     }
     i = end;
@@ -132,8 +138,10 @@ export function SportResultPage({ date, sport, state, me, day, error, onReload, 
           <section className="card tab-card">
             <div className="tab-card-head"><h2>기록</h2><span>{olympicDateText(date)}</span></div>
             <ol className="person-list">{rows.map(row => { const { value, unit } = recordValue(row.detail), tie = tieText(row.detail);
+              const stats = row.detail.sport === "archery" && row.detail.x10 !== undefined
+                ? `${tie} · 평균 ${olympicCm(row.detail.average)}` : tie.replaceAll(" ", "\u00a0");
               return <PersonRow key={row.userId} userId={row.userId} username={names.username(row.userId)} me={row.userId === me} place={row.place} name={names.listed(row.userId)}
-                detail={`${HALF_NAME[row.half]}${tie ? ` · ${tie.replaceAll(" ", "\u00a0")}` : ""}`} className="olympic-record"
+                detail={`${HALF_NAME[row.half]}${stats ? ` · ${stats}` : ""}`} className="olympic-record"
                 side={<><b className="score">{value}<small>{unit}</small></b><small className="olympic-paid">승점 {row.points} · {goldText(row.gold)}</small></>} />; })}</ol>
           </section>
           {notes.map(note => <p key={note} className="olympic-note-card sky">{note}</p>)}

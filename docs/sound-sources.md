@@ -247,6 +247,8 @@ ElevenLabs에서 이 게임에 맞춰 만든 오리지널 음원이다. Freesoun
 
 ## 제1회 예굼 올림픽 (2026-12-31)
 
+100m 달리기의 영어 출발 구호는 OpenAI Sound의 VoiceCaster 스포츠 아나운서 음성으로 제작했다. 같은 목소리로 녹음한 두 테이크에서 구호를 각각 잘라 시작 부분의 침묵을 제거했다. Ready의 길이와 세 구호의 음량을 조정하고 FFmpeg로 모노 44.1kHz MP3로 내보냈다. `public/olympics/audio/`의 `start-ready.mp3`(454ms), `start-set.mp3`(395ms), `start-go.mp3`(552ms)를 각 출발 자세에 맞춰 재생한다. Go는 기존 출발 총성과 동시에 들린다.
+
 ElevenLabs Music v2.5(`eleven_music_v2_5`)로 만든 무보컬 곡 세 개와 Sound Effects v3(`eleven_text_to_sound_v3`)로 만든 효과음 서른여섯 개입니다. 파일은 `public/olympics/audio/`에 있고, 원본과 탈락한 후보는 ElevenLabs 플로 `CQQJ9kfFPJI5yAwOwA8U`에 남아 있습니다.
 고른 원본을 표와 같은 이름으로 한 폴더에 모은 뒤 저장소 루트에서 `bash scripts/prepare-olympics-audio.sh <원본 폴더>`를 실행하면 게임 파일을 다시 만들 수 있습니다. 자르는 구간과 음량도 그 스크립트에 있습니다.
 

@@ -72,23 +72,100 @@ test.describe('the week in the preview', () => {
       expect(box.width / box.height, sport).toBeCloseTo(360 / 560, 1);
       expect(box.y + box.height, sport).toBeLessThanOrEqual(height);
       expect(box.x + box.width, sport).toBeLessThanOrEqual(width);
+      if (sport === 'sprint' && width >= 1024) {
+        const panel = (await page.locator('.play-top').boundingBox())!;
+        const center = (rect: { x: number; width: number }) => rect.x + rect.width / 2;
+        const middle = async (selector: string) => center((await page.locator(selector).first().boundingBox())!);
+        for (const selector of ['.sprint-track', '.arcade-callout']) {
+          expect(await middle(selector)).toBeCloseTo(center(box), 0);
+        }
+        for (const selector of ['.play-panel-title', '.sprint-timing .olympic-clock', '.sprint-button']) {
+          expect(await middle(selector)).toBeCloseTo(center(panel), 0);
+        }
+        const sound = (await page.locator('.play-top-right button').boundingBox())!;
+        expect(sound.x + sound.width).toBeLessThanOrEqual(panel.x + panel.width);
+      }
       // Practice is left at once: there is nothing to lose.
       await button(page, '나가기').click();
       await expect(page.locator('.play-frame')).toHaveCount(0);
     }
   });
 
-  test('a false start costs nothing: the runner lines up again', async ({ page }) => {
-    await page.goto('/#/preview/olympics/sprint');
+  test('wind varies during a round, switches with the round and an X10 scores ten', async ({ page }) => {
+    await page.goto('/#/preview/olympics/archery');
+    // This preview morning has rightward wind in round 1, then leftward in round 2.
     await button(page, '오전 경기 시작하기').click();
+    const wind = page.locator('.archery-wind');
+    await expect(wind).toHaveAccessibleName(/초속/);
+    const initial = await wind.textContent();
+    await expect(wind).not.toHaveText(initial!, { timeout: 8_000 });
+    await expect(page.locator('.archery-marks')).toHaveAccessibleName(/없음/);
+    // Each m/s moves the arrow by 40 mm. The target radius of 610 mm now
+    // spans 66 stage pixels, and the horizontal drag follows the sight 1:1.
+    const force = await wind.evaluate(node => Number.parseFloat(node.querySelector('span')!.innerText)
+      * (node.querySelector('b')!.textContent === '←' ? -1 : 1));
+    await gesture(page, [[180, 265], [180 + force * 40 * 66 / 610, 401]]);
+    await expect(page.locator('.archery-marks i').first()).toHaveText('X10');
+    await expect(page.locator('.archery-round strong')).toHaveText('1');
+    await expect(page.locator('.olympic-stats')).toContainText('10점');
+    const ready = page.locator('.is-archery[data-state="ready"]');
+    for (let shot = 2; shot <= 3; shot++) {
+      await expect(ready).toBeVisible();
+      await gesture(page, [[180, 265], [180, 401]]);
+      await expect(page.locator('.archery-marks i[data-hit]')).toHaveCount(shot);
+    }
+    await expect(page.locator('.olympic-stats')).toContainText('1/5');
+    await expect(wind).toHaveAccessibleName(/오른쪽/);
+    await expect(ready).toBeVisible();
+    await expect(page.locator('.olympic-stats')).toContainText('2/5');
+    await expect(wind).toHaveAccessibleName(/왼쪽/);
+  });
+
+  test('a false start costs nothing: the runner lines up again', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('/#/preview/olympics/sprint');
+    const start = button(page, '오전 경기 시작하기');
+    await expect(start).toBeVisible();
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 5_000));
+    await start.click();
+    const stage = page.locator('.is-sprint');
+    const cue = stage.locator('.arcade-callout .sprint-cue');
+    const progress = stage.locator('.sprint-track i');
     const run = page.locator('.sprint-button');
+    const expectCue = async (phase: 'ready' | 'set' | 'go') => {
+      await expect(stage).toHaveAttribute('data-state', phase === 'go' ? 'running' : phase);
+      await expect(cue).toBeVisible();
+      await expect(cue).toHaveAttribute('data-cue', phase);
+      await expect(cue).toHaveText(phase === 'go' ? 'GO!' : phase.toUpperCase());
+      await expect(progress).toHaveCSS('width', '0px');
+      if (phase !== 'go') await expect(run).not.toHaveText('달리기!');
+    };
+    // The gun is random. Step through the wait without missing the brief GO! callout.
+    const advancePast = async (phase: 'ready' | 'set') => {
+      for (let ms = 0; ms < 9_000 && await stage.getAttribute('data-state') === phase; ms += 100) {
+        await page.clock.runFor(100);
+        await expect(progress).toHaveCSS('width', '0px');
+      }
+    };
     await expect(run).toBeVisible();
-    await page.waitForTimeout(600);
+    await page.clock.runFor(600);
+    await expectCue('ready');
     await run.dispatchEvent('pointerdown', { button: 0 });
     await expect(page.locator('.olympic-dialog')).toContainText('너무 빨리 눌렀어요');
+    await expect(stage).toHaveAttribute('data-state', 'false');
+    await expect(progress).toHaveCSS('width', '0px');
     await button(page, '다시 준비하기').click();
     await expect(page.locator('.olympic-dialog')).toHaveCount(0);
+    await expectCue('ready');
+    await advancePast('ready');
+    await expectCue('set');
+    await advancePast('set');
+    await expectCue('go');
     await expect(run).toHaveText('달리기!', { timeout: 9_000 });
+    await run.dispatchEvent('pointerdown', { button: 0 });
+    await page.clock.runFor(160);
+    await expect(progress).not.toHaveCSS('width', '0px');
+    await page.clock.resume();
     for (let taps = 0; taps < 400 && !await page.locator('.olympic-result-dialog').count(); taps++) {
       await run.dispatchEvent('pointerdown', { button: 0 }, { timeout: 1_000 }).catch(() => {});
       await page.waitForTimeout(30);

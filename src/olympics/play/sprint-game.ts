@@ -1,9 +1,12 @@
 import { SPRINT, gunAt, startRun, type Run, type SprintInput } from "../../../shared/olympics/sprint";
 import { OLYMPICS } from "../../../shared/olympics/rules";
+import { SPRINT_ART } from "../art";
 import type { ArcadeSound } from "../../arcade/sound";
-import { FONT, STAGE, StageGame, between, oval, type Dot } from "./stage";
+import { FONT, STAGE, StageGame, between, oval } from "./stage";
 
-export type SprintMode = "set" | "running" | "false" | "done";
+export type SprintMode = "ready" | "set" | "running" | "false" | "done";
+// SET is always the same length of time after READY. Only the gun is random.
+const READY_MS = 900;
 export interface SprintCallbacks {
   onMode(mode: SprintMode): void;
   /** A tap before the gun. */
@@ -13,31 +16,74 @@ export interface SprintCallbacks {
   /** Every frame of a run: how far and how long. */
   onFrame(metres: number, ms: number): void;
 }
-const METRE = 34, FEET = 418, RUNNER_X = 118;
+const METRE = 34, FEET = 444, RUNNER_X = STAGE.width / 2;
+// Cutouts on runner-start.webp. The last two values anchor the athlete
+// horizontally and align the lowest contact point with the track.
+const START_POSES = {
+  ready: [48, 156, 582, 524, 346, 666],
+  set: [740, 170, 665, 510, 1055, 663],
+  go: [1488, 54, 655, 620, 1817, 656],
+} as const;
+// Source rectangles on runner.webp. The anchor follows the hips as the
+// leading leg changes. Each frame keeps the same scale and track baseline.
+const POSES = [
+  // left, top, width, height, horizontal anchor, clearance above the track
+  [40, 102, 384, 330, 231, 0],  // set
+  [541, 0, 201, 437, 641, 0],   // standing
+  [889, 12, 420, 395, 1090, 36],
+  [1412, 0, 251, 438, 1538, 0],
+  [60, 449, 319, 434, 220, 0],
+  [447, 449, 424, 378, 651, 47],
+  [981, 445, 238, 441, 1091, 0],
+  [1368, 449, 324, 438, 1537, 0],
+] as const;
+// Drive, flight, contact, then the opposite leg. Use distance, not the
+// tapping rate, so runs with different frame rates have the same cadence.
+const STRIDE = [4, 2, 3, 7, 5, 6] as const;
 
-export class SprintTrack extends StageGame<"runner" | "stand"> {
-  private mode: SprintMode = "set";
+export class SprintTrack extends StageGame<"runner" | "start" | "stand"> {
+  private mode: SprintMode = "ready";
   private rounds: SprintInput[] = [];
   private taps: number[] = [];
   private run: Run | null = null;
-  private setAt = performance.now();
+  private readyAt = performance.now();
+  private voice: AudioBufferSourceNode | null = null;
   private gun: number;
   private steps = 0;
-  private stepAt = 0;
   private endedAt = 0;
 
-  constructor(canvas: HTMLCanvasElement, sound: ArcadeSound, private callbacks: SprintCallbacks, private seed: number, runner: string) {
-    super(canvas, sound, { runner, stand: "/penalty/stand.webp" });
+  constructor(canvas: HTMLCanvasElement, sound: ArcadeSound, private callbacks: SprintCallbacks, private seed: number) {
+    super(canvas, sound, SPRINT_ART);
     this.gun = gunAt(seed, 0);
-    sound.play("whistle", { gain: .8 });
+    this.announce("ready");
   }
+  private get waiting() { return this.mode === "ready" || this.mode === "set"; }
   private setMode(mode: SprintMode) { if (this.mode !== mode) { this.mode = mode; this.callbacks.onMode(mode); } }
+  private silence() { this.voice?.stop(); this.voice = null; }
+  private announce(cue: "ready" | "set" | "go") {
+    this.silence();
+    const active = this.sound.activate(), start = this.readyAt;
+    if (!active?.audio.audible) return;
+    const due = start + (cue === "go" ? this.gun : cue === "set" ? READY_MS : 0);
+    // A slow decode must never carry a call into the next phase or attempt.
+    const current = () => !this.destroyed && this.enabled && this.readyAt === start &&
+      this.mode === (cue === "go" ? "running" : cue) && active.audio.audible && this.sound.activate() === active;
+    void active.clips.ready(cue).then(buffer => {
+      if (buffer && current() && performance.now() - due < (cue === "ready" ? 300 : 150)) {
+        this.voice = active.clips.play(active.audio.ctx, active.audio.out, cue);
+      }
+    });
+    if (cue === "go") void active.clips.ready("gun").then(buffer => {
+      if (buffer && current() && performance.now() - due < 100) this.sound.play("gun");
+    });
+  }
+  destroy() { this.silence(); super.destroy(); }
   protected pressed() { this.tap(); return false; }
   tap() {
     if (!this.enabled) return;
     this.sound.activate();
-    const now = performance.now(), time = Math.round(now - this.setAt);
-    if (this.mode === "set") {
+    const now = performance.now(), time = Math.round(now - this.readyAt);
+    if (this.waiting) {
       if (time < SPRINT.settleMs) return;
       // Between the gun's moment and the frame that shows it, the tap is already a start.
       if (time < this.gun) { this.falseStart(time); return; }
@@ -45,11 +91,12 @@ export class SprintTrack extends StageGame<"runner" | "stand"> {
     }
     if (this.mode !== "running" || !this.run) return;
     if (!this.run.tap(time - this.gun) || this.taps.length >= SPRINT.maxTaps) return;
-    this.taps.push(time); this.steps++; this.stepAt = now;
+    this.taps.push(time); this.steps++;
     this.sound.play("step", { vary: true, gain: .8 });
     if (this.steps % 2) this.sound.vibrate(6);
   }
   private falseStart(time: number) {
+    this.silence();
     this.rounds = [...this.rounds, [time]];
     this.sound.play("megaphone"); this.sound.vibrate([30, 40, 30]);
     this.setMode("false");
@@ -57,22 +104,31 @@ export class SprintTrack extends StageGame<"runner" | "stand"> {
   }
   /** On your marks again, after a warning or when the page had been away. */
   again() {
-    this.taps = []; this.run = null; this.steps = 0; this.setAt = performance.now(); this.gun = gunAt(this.seed, this.rounds.length);
-    this.sound.play("whistle", { gain: .8 });
-    this.setMode("set"); this.wake();
+    this.taps = []; this.run = null; this.steps = 0; this.readyAt = performance.now(); this.gun = gunAt(this.seed, this.rounds.length);
+    this.setMode("ready"); this.announce("ready"); this.wake();
   }
   /** The gun never goes off behind a dialog: that start is simply set again. */
-  protected enabledChanged(value: boolean) { if (value && this.mode === "set") this.again(); }
+  protected enabledChanged(value: boolean) {
+    if (!value) this.silence();
+    else if (this.waiting) this.again();
+  }
   private go() {
-    if (this.mode !== "set") return;
+    if (!this.waiting) return;
     this.run = startRun(); this.taps = [];
-    this.sound.play("gun"); this.sound.vibrate(30);
-    this.setMode("running");
+    this.setMode("running"); this.announce("go"); this.sound.vibrate(30);
   }
   protected advance(now: number): boolean {
-    if (this.mode === "set") { if (this.enabled && now - this.setAt >= this.gun) this.go(); return true; }
+    if (this.waiting) {
+      if (!this.enabled) return false;
+      const elapsed = now - this.readyAt;
+      if (elapsed >= this.gun) this.go();
+      else if (this.mode === "ready" && elapsed >= READY_MS) {
+        this.setMode("set"); this.announce("set");
+      }
+      return true;
+    }
     if (this.mode === "running" && this.run) {
-      const ms = now - this.setAt - this.gun;
+      const ms = now - this.readyAt - this.gun;
       this.run.advance(Math.max(0, Math.floor(ms)));
       this.callbacks.onFrame(this.run.x, this.run.finishedMs ?? Math.max(0, ms));
       if (this.run.finishedMs !== null || ms >= SPRINT.giveUpMs) {
@@ -106,17 +162,17 @@ export class SprintTrack extends StageGame<"runner" | "stand"> {
     for (const shift of [0, width]) if (stand) ctx.drawImage(stand, 0, 0, stand.width, stand.height * .94, far + shift, 62, width + 1, 162);
     ctx.fillStyle = "#3a3340"; ctx.fillRect(0, 222, width, 40);
     ctx.fillStyle = "#ffd866"; ctx.font = `800 14px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    const board = -(x * METRE * .6) % 260;
-    for (let i = 0; i < 3; i++) ctx.fillText(`${OLYMPICS.title}  ·  100m`, board + 100 + i * 260, 243);
+    const board = this.mode === "running" && this.steps ? `결승선까지 ${Math.ceil(SPRINT.metres - x)}m` : `${OLYMPICS.title}  ·  100m`;
+    ctx.fillText(board, width / 2, 243);
     ctx.restore();
-    // Marks every ten metres run past underfoot, slanted with the lanes.
+    // Marks every five metres run past underfoot, slanted with the lanes.
     const at = (metres: number) => RUNNER_X + (metres - x) * METRE;
     ctx.strokeStyle = "rgba(255, 255, 255, .55)"; ctx.lineWidth = 3;
     for (let metre = Math.max(0, Math.floor((x - 6) / 5) * 5); metre <= SPRINT.metres && at(metre) < width + 60; metre += 5) {
-      const foot = at(metre) + 26;
+      const foot = at(metre) + 17;
       ctx.beginPath(); ctx.moveTo(foot + 22, 290); ctx.lineTo(foot - 26, 478); ctx.stroke();
     }
-    const line = at(SPRINT.metres) + 26;
+    const line = at(SPRINT.metres) + 17;
     if (line < width + 60) {
       // The finishing line, in checks, with its tape.
       ctx.save(); ctx.beginPath(); ctx.moveTo(line + 22, 289); ctx.lineTo(line + 44, 289); ctx.lineTo(line - 4, 479); ctx.lineTo(line - 26, 479); ctx.closePath(); ctx.clip();
@@ -125,23 +181,31 @@ export class SprintTrack extends StageGame<"runner" | "stand"> {
       ctx.restore();
       if (this.run?.finishedMs === null || !this.run) { ctx.strokeStyle = "#f47c66"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(line + 32, 330); ctx.lineTo(line + 4, 440); ctx.stroke(); }
     }
-    this.runner(ctx, now, speed, over);
+    this.runner(ctx, now, x, speed);
   }
-  private runner(ctx: CanvasRenderingContext2D, now: number, speed: number, over: number) {
-    const size = 122, since = (now - this.stepAt) / 1000, stride = this.mode === "running" && this.steps ? Math.max(0, Math.sin(Math.min(1, since / .19) * Math.PI)) : 0;
-    const cheer = this.mode === "done" ? Math.abs(Math.sin(over * 9)) * 22 * (1 - over / 1.6) : 0, hop = stride * 20 + cheer;
-    const crouch = this.mode === "set" ? .9 + .015 * Math.sin(now / 180) : 1;
+  private runner(ctx: CanvasRenderingContext2D, now: number, metres: number, speed: number) {
+    // The first stride is a pose only. Distance still comes entirely from taps.
+    const launching = this.mode === "running" && (this.steps ? metres < .35 : now - this.readyAt - this.gun < 900);
+    const startPose = launching ? "go" : this.mode === "set" ? "set" : this.mode === "ready" || this.mode === "false" ? "ready" : null;
+    if (startPose && this.pictures.start) {
+      const [left, top, width, height, anchor, floor] = START_POSES[startPose], scale = .23;
+      oval(ctx, RUNNER_X, FEET + 2, startPose === "go" ? 40 : 58, 7, "rgba(58, 51, 64, .2)");
+      ctx.drawImage(this.pictures.start, left, top, width, height, RUNNER_X - (anchor - left) * scale,
+        FEET - (floor - top) * scale, width * scale, height * scale);
+      return;
+    }
+    const atlas = this.pictures.runner;
+    if (!atlas) return;
+    const moving = speed > .25 || (this.mode === "done" && this.run?.finishedMs != null && now - this.endedAt < 1_200);
+    const pose = startPose === "go" ? 4 : startPose ? 0 : moving ? STRIDE[Math.floor(metres / .6) % STRIDE.length]! : 1;
+    const [left, top, width, height, anchor, lift] = POSES[pose], scale = .36;
     // Streaks behind a fast runner.
     if (speed > 6) {
       ctx.strokeStyle = `rgba(255, 255, 255, ${between((speed - 6) / 8, 0, .85)})`; ctx.lineWidth = 4; ctx.lineCap = "round";
-      for (let i = 0; i < 4; i++) { const y = FEET - 96 + i * 24, shift = (now / 3 + i * 47) % 70; ctx.beginPath(); ctx.moveTo(RUNNER_X - 66 - shift, y); ctx.lineTo(RUNNER_X - 40 - shift, y); ctx.stroke(); }
+      for (let i = 0; i < 4; i++) { const y = FEET - 96 + i * 24, shift = (now / 3 + i * 47) % 70; ctx.beginPath(); ctx.moveTo(RUNNER_X - 92 - shift, y); ctx.lineTo(RUNNER_X - 66 - shift, y); ctx.stroke(); }
     }
-    oval(ctx, RUNNER_X, FEET + 4, 40 - hop * .5, 9 - hop * .1, "rgba(58, 51, 64, .2)");
-    ctx.save(); ctx.translate(RUNNER_X, FEET - hop);
-    ctx.rotate(this.mode === "running" ? between(speed / 60, 0, .2) + (this.steps % 2 ? .05 : -.05) * Math.min(1, speed / 6) : this.mode === "set" ? .1 : 0);
-    ctx.scale(1 + (1 - crouch) * .6 - stride * .04, crouch + stride * .05);
-    if (this.pictures.runner) ctx.drawImage(this.pictures.runner, -size / 2, -size, size, size);
-    ctx.restore();
+    oval(ctx, RUNNER_X, FEET + 2, 48 - lift / 4, 7, "rgba(58, 51, 64, .2)");
+    ctx.drawImage(atlas, left, top, width, height, RUNNER_X - (anchor - left) * scale,
+      FEET - (height - 11 + lift) * scale, width * scale, height * scale);
   }
 }
-export type { Dot };

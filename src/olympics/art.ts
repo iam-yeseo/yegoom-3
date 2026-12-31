@@ -1,5 +1,7 @@
 import type { OlympicSport } from "../../shared/olympics/rules";
 
+export const SPRINT_ART = { start: "/olympics/runner-start.webp", runner: "/olympics/runner.webp", stand: "/penalty/stand.webp" };
+
 /** A sport's picture and the soft colour behind it (docs/olympics-image-prompts.md). */
 export const SPORT_ART: Record<OlympicSport, { src: string; tint: string }> = {
   freethrow: { src: "/freethrow/tile.webp", tint: "#ffe6df" },

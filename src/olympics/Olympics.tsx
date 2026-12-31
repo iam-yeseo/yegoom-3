@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { judgeOlympic, olympicSeed, practiceSeed, type OlympicDetail } from "../../shared/olympics/judge";
+import { cleanGolf } from "../../shared/olympics/golf";
 import { HALF_NAME, OLYMPICS, RESUMABLE, SPORT_NAME, olympicMoment, type OlympicHalf, type OlympicSport } from "../../shared/olympics/rules";
 import { halfSport, resultText } from "../../shared/olympics/text";
 import type { OlympicAttempt, OlympicDayResult, OlympicsState, OlympicsSummary } from "../../shared/olympics/types";
@@ -170,6 +171,7 @@ export function Olympics({ user, path, demo, paused, go, onLeave, transact, onSu
 
   const inputsOf = useCallback((attempt: OlympicAttempt) => {
     const local = kept.of(attempt.id)?.inputs ?? [];
+    if (attempt.sport === "golf" && typeof cleanGolf(local) === "string") return attempt.inputs;
     return local.length > attempt.inputs.length ? local : attempt.inputs;
   }, [kept]);
   function open(attempt: OlympicAttempt) {
@@ -269,13 +271,13 @@ export function Olympics({ user, path, demo, paused, go, onLeave, transact, onSu
       : page.page === "sport" && !shut ? <SportPage key={page.sport} {...common} sport={page.sport} starting={starting} error={startError}
         onStart={attempt => void start(page.sport, attempt)} onPractice={() => practice(page.sport)} hideBar={!!playing} />
       : <MainPage {...common} onLeave={onLeave} tools={scenes} />}
-    {playing && <Game key={playing.key} playing={playing} username={user.username} sound={sound} onProgress={progress} onFinish={finish} onQuit={quit}
+    {playing && <Game key={playing.key} playing={playing} sound={sound} onProgress={progress} onFinish={finish} onQuit={quit}
       waits={() => { const moment = olympicMoment(now()); return moment.date === playing.attempt?.date && moment.half === playing.half; }} />}
     {result && <ResultDialog result={result} onRetry={resend} onClose={() => { setResult(null); setPlaying(null); void load(); }} />}
   </>;
 }
 
-function Game({ playing, username, sound, onProgress, onFinish, onQuit, waits }: { playing: Playing; username: string; sound: GameSound } & Pick<OlympicPlayProps, "onProgress" | "onFinish" | "onQuit" | "waits">) {
+function Game({ playing, sound, onProgress, onFinish, onQuit, waits }: { playing: Playing; sound: GameSound } & Pick<OlympicPlayProps, "onProgress" | "onFinish" | "onQuit" | "waits">) {
   const official = !!playing.attempt, play: OlympicPlayProps = {
     official, half: playing.half, seedOf: playing.seedOf, begun: playing.begun, sound, onQuit,
     onProgress: official ? onProgress : () => {}, onFinish: official ? onFinish : onQuit, waits,
@@ -288,7 +290,7 @@ function Game({ playing, username, sound, onProgress, onFinish, onQuit, waits }:
     case "archery": return <ArcheryPlay {...play} />;
     case "shooting": return <ShootingPlay {...play} />;
     case "golf": return <GolfPlay {...play} />;
-    case "sprint": return <SprintPlay {...play} username={username} />;
+    case "sprint": return <SprintPlay {...play} />;
   }
 }
 /** 종목별 결과 창 (시안 11-23). */
