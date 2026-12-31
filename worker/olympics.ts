@@ -162,16 +162,14 @@ const extendsSaved = (saved: string, inputs: readonly unknown[]): boolean => {
 /** A record written after its evening's medals were given would never count. */
 const STILL_OPEN = 'finished_at IS NULL AND NOT EXISTS (SELECT 1 FROM olympic_ceremonies c WHERE c.date = olympic_attempts.date)';
 
-/** Keeps a resumable game as it stands after every shot. */
+/** Keeps a resumable game as it stands after every shot. It is only judged once,
+ * when it is finished: playing it all again after each shot would add up. */
 export async function saveOlympicGame(db: D1Database, user: Actor, input: Record<string, unknown>, now = Date.now()): Promise<{ saved: number }> {
   const { row, inputs, json, closed } = await openAttempt(db, user, input, now);
   if (!RESUMABLE[row.sport]) throw new OlympicsError(400, 'NOT_RESUMABLE', '이 종목은 이어서 할 수 없어요.');
   if (row.finished_at) throw new OlympicsError(409, 'GAME_FINISHED', '이미 기록한 경기예요. 화면을 새로고침해 주세요.');
   if (closed) throw new OlympicsError(409, 'GAME_CLOSED', '밤 10시가 지나서 이 경기는 기록되지 않아요.');
   if (!extendsSaved(row.inputs_json, inputs)) throw new OlympicsError(409, 'GAME_CONFLICT', '다른 화면에서 이어 한 경기예요. 화면을 새로고침해 주세요.');
-  const result = judgeOlympic(row.sport, inputs, olympicSeed(row.sport, row.date, row.half, row.id));
-  if (typeof result === 'string') throw new OlympicsError(400, 'INVALID_GAME', result);
-  if (!coversPlay(row.created_at, now, result.playedMs)) throw new OlympicsError(400, 'INVALID_GAME', '경기 시간이 올바르지 않아요.');
   await db.prepare(`UPDATE olympic_attempts SET inputs_json = ? WHERE id = ? AND user_id = ? AND json_array_length(inputs_json) < ? AND ${STILL_OPEN}`)
     .bind(json, row.id, user.id, inputs.length).run();
   return { saved: inputs.length };

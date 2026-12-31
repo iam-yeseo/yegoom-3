@@ -51,17 +51,17 @@ export const ballStart = (pos: number): number => BOWLING.posReach * pos / 100;
 export const ballSpeed = (power: number): number => BOWLING.speed.min + (BOWLING.speed.max - BOWLING.speed.min) * power / 100;
 export const ballSlope = (aim: number): number => BOWLING.aimSlope * aim / 100;
 
-const STEP = 1 / 480;
-const STEPS_PER_FRAME = 8;
+const STEP = 1 / 240;
+const STEPS_PER_FRAME = 4;
 /** One recorded picture of the crash every this many seconds. */
 export const PIN_FRAME_DT = STEP * STEPS_PER_FRAME;
-const MAX_STEPS = 480 * 2.2;
+const MAX_STEPS = 240 * 2.2;
 /** A pin that moved this far or fast has lost its feet. */
-const TIP = { shift: 0.028, speed: 0.75 };
+const TIP = { shift: 0.026, speed: 0.75 };
 /** A falling pin lies down, so it sweeps a wider circle than it stood on. */
-const FALLEN_RADIUS = 0.08;
+const FALLEN_RADIUS = 0.084;
 const MASS = { ball: 6.4, pin: 1.55 };
-const BOUNCE = { ball: 0.52, pin: 0.58 };
+const BOUNCE = { ball: 0.52, pin: 0.6 };
 /** Sliding drag on a loose pin (m/s²) and the little the ball loses. */
 const DRAG = { pin: 3.8, ball: 0.35 };
 
@@ -82,8 +82,9 @@ export interface BowlResult {
 }
 interface Body { x: number; y: number; vx: number; vy: number; r: number; m: number; pin: number; home: PinSpot | null; fallen: boolean; gone: boolean }
 
-/** One throw at the pins still standing. */
-export function rollBall(raw: BowlInput, rack: readonly PinSpot[], standing: readonly boolean[]): BowlResult {
+/** One throw at the pins still standing. `count` is for the judge, who only asks
+ * which pins fall: no pictures are kept, and it stops once every pin is down. */
+export function rollBall(raw: BowlInput, rack: readonly PinSpot[], standing: readonly boolean[], count = false): BowlResult {
   const input = clampBowl(raw), slope = ballSlope(input.aim), start = ballStart(input.pos), speed = ballSpeed(input.power);
   const norm = Math.sqrt(1 + slope * slope), vx = speed * slope / norm, vy = speed / norm;
   // The crash is worked out from just before the head pin.
@@ -97,12 +98,14 @@ export function rollBall(raw: BowlInput, rack: readonly PinSpot[], standing: rea
   rack.forEach((spot, pin) => { if (standing[pin]) bodies.push({ x: spot.x, y: spot.y, vx: 0, vy: 0, r: LANE.pinRadius, m: MASS.pin, pin, home: spot, fallen: false, gone: false }); });
   const ball = bodies[0]!, frames: CrashFrame[] = [], knocks: BowlResult['knocks'] = [];
   const snapshot = () => {
+    if (count) return;
     const pins: (PinState | null)[] = rack.map(() => null);
     for (const body of bodies) if (body.pin >= 0) pins[body.pin] = { x: body.x, y: body.y, fallen: body.fallen, gone: body.gone };
     frames.push({ ball: { x: ball.x, y: ball.y }, pins });
   };
   snapshot();
   const wall = edge + 0.24;
+  let up = bodies.length - 1;
   for (let step = 1; step <= MAX_STEPS; step++) {
     let moving = false;
     for (const body of bodies) {
@@ -117,7 +120,7 @@ export function rollBall(raw: BowlInput, rack: readonly PinSpot[], standing: rea
       moving = true;
       if (body.home && !body.fallen) {
         const dx = body.x - body.home.x, dy = body.y - body.home.y;
-        if (dx * dx + dy * dy > TIP.shift * TIP.shift || fast > TIP.speed) { body.fallen = true; body.r = FALLEN_RADIUS; }
+        if (dx * dx + dy * dy > TIP.shift * TIP.shift || fast > TIP.speed) { body.fallen = true; body.r = FALLEN_RADIUS; up--; }
       }
       if (body.y > LANE.pit) body.gone = true;
       // Loose pins bounce off the side boards; the ball drops into the gutter beside the pins.
@@ -129,9 +132,11 @@ export function rollBall(raw: BowlInput, rack: readonly PinSpot[], standing: rea
     for (let i = 0; i < bodies.length; i++) {
       const a = bodies[i]!;
       if (a.gone) continue;
+      const still = a.vx === 0 && a.vy === 0;
       for (let j = i + 1; j < bodies.length; j++) {
         const b = bodies[j]!;
-        if (b.gone) continue;
+        // Two bodies at rest have nothing to do with each other.
+        if (b.gone || (still && b.vx === 0 && b.vy === 0)) continue;
         const dx = b.x - a.x, dy = b.y - a.y, reach = a.r + b.r, gap2 = dx * dx + dy * dy;
         if (gap2 >= reach * reach || gap2 < 1e-12) continue;
         const gap = Math.sqrt(gap2), nx = dx / gap, ny = dy / gap, total = a.m + b.m, overlap = reach - gap;
@@ -146,6 +151,7 @@ export function rollBall(raw: BowlInput, rack: readonly PinSpot[], standing: rea
         if (closing > 0.8) knocks.push({ t: step * STEP, force: Math.min(1, closing / 9) });
       }
     }
+    if (count && !up) break;
     if (step % STEPS_PER_FRAME === 0) snapshot();
     if (!moving || bodies.every(body => body.gone || (body.vx === 0 && body.vy === 0))) break;
   }
@@ -172,7 +178,7 @@ export interface BowlingGame {
   scores(): FrameScore[];
   roll(input: BowlInput): BowlResult;
 }
-export function startBowling(seed: number): BowlingGame {
+export function startBowling(seed: number, count = false): BowlingGame {
   const frames: number[][] = [[]];
   let frame = 0, rack = rackOf(seed, 0), standing = rack.map(() => true), over = false;
   return {
@@ -180,7 +186,7 @@ export function startBowling(seed: number): BowlingGame {
     get standing() { return standing; }, get rack() { return rack; },
     scores: () => Array.from({ length: BOWLING.frames }, (_, index) => scoreFrame(frames[index] ?? [])),
     roll(input) {
-      const result = rollBall(input, rack, standing);
+      const result = rollBall(input, rack, standing, count);
       if (over) return result;
       standing = standing.map((up, pin) => up && !result.fallen.includes(pin));
       frames[frame]!.push(result.fallen.length);
@@ -194,7 +200,7 @@ export function startBowling(seed: number): BowlingGame {
 }
 export interface BowlingResult { frames: FrameScore[]; points: number; strikes: number; spares: number; complete: boolean; /** Inputs that were used; more than a game needs is a wrong record. */ used: number; playedMs: number }
 export function judgeBowling(inputs: readonly BowlInput[], seed: number): BowlingResult {
-  const game = startBowling(seed);
+  const game = startBowling(seed, true);
   let used = 0;
   for (const input of inputs) { if (game.over) break; game.roll(input); used++; }
   const frames = game.scores();
