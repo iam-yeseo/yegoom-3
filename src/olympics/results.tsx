@@ -131,7 +131,7 @@ export function SportResultPage({ date, sport, state, me, day, error, onReload, 
             <div className="tab-card-head"><h2>기록</h2><span>{olympicDateText(date)}</span></div>
             <ol className="person-list">{rows.map(row => { const { value, unit } = recordValue(row.detail), tie = tieText(row.detail);
               return <PersonRow key={row.userId} userId={row.userId} username={names.username(row.userId)} me={row.userId === me} place={row.place} name={names.listed(row.userId)}
-                detail={`${HALF_NAME[row.half]}${tie ? ` · ${tie}` : ""}`} className="olympic-record"
+                detail={`${HALF_NAME[row.half]}${tie ? ` · ${tie.replaceAll(" ", "\u00a0")}` : ""}`} className="olympic-record"
                 side={<><b className="score">{value}<small>{unit}</small></b><small className="olympic-paid">승점 {row.points} · {goldText(row.gold)}</small></>} />; })}</ol>
           </section>
           {notes.map(note => <p key={note} className="olympic-note-card sky">{note}</p>)}

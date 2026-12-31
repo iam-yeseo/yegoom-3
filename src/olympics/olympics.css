@@ -122,7 +122,8 @@
   .olympic-result, .olympic-record { gap: 8px; }
   .olympic-faces { gap: 0; }
   .olympic-faces .avatar + .avatar { margin-left: -8px; }
-  .olympic-record .avatar { width: 32px !important; height: 32px !important; }
+  /* The podium above has the faces. */
+  .olympic-record .avatar { display: none; }
   .olympic-won { gap: 16px; }
 }
 @media (min-width: 1024px) and (min-height: 540px) {

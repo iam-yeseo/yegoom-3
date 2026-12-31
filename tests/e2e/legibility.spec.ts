@@ -11,7 +11,7 @@ const SCREENS = ['', '/chat', '/games', '/games/achievements', '/ranking', '/sho
 
 // The words and numbers that stand on the solid coral, or one of its two neighbours: white, by choice, and below the
 // contrast asked of everything else. Any other text on that coral is a mistake, and so is a dark one here.
-const ON_CORAL = '.primary-button, .todo-action.strong, .streak-node.avail span, .calendar-day i.today, .bingo-cell.is-picked, .quiz-option.is-miss > i, .draw-balls i, .ticket-balls i,'
+const ON_CORAL = '.primary-button, .todo-action.strong, .streak-node.avail span, .calendar-day i.today, .olympic-week [data-state="now"], .bingo-cell.is-picked, .quiz-option.is-miss > i, .draw-balls i, .ticket-balls i,'
   + '.arcade-callout.is-made strong, .curling-sweep.is-on, .freethrow-callout.is-made strong, .hs-mark.talk.near i, .hs-plan .here, .hs-next, .eg-near, .c6-yes button, .kuji-ticket,'
   + '.mystery-keys .is-submit, .pg-answer button,'
   + '.mr-button'; // 마이룸's own CTA, the same coral and white as .primary-button

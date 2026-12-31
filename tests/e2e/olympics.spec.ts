@@ -99,8 +99,9 @@ test.describe('the week in the preview', () => {
 });
 
 test.describe('a day on the server', () => {
-  // 09:05, 12:10 and 22:05 on the first day, KST.
-  const INSTANTS = ['2027-01-04T00:05:00Z', '2027-01-04T03:10:00Z', '2027-01-04T13:05:00Z'] as const;
+  // 09:05, a minute and two minutes later, 12:10 and 22:05 on the first day, KST: a
+  // record cannot come in sooner than its game takes to play.
+  const INSTANTS = ['2027-01-04T00:05:00Z', '2027-01-04T00:06:00Z', '2027-01-04T00:07:00Z', '2027-01-04T03:10:00Z', '2027-01-04T13:05:00Z'] as const;
   let servers: ClockServers;
   test.beforeAll(async ({}, info) => { info.setTimeout(240_000); servers = await startClockServers('olympics', 8941, INSTANTS); });
   test.afterAll(async () => { await servers?.stop(); });
@@ -125,11 +126,14 @@ test.describe('a day on the server', () => {
     await expect(page.locator('.play-frame canvas')).toBeVisible();
     await page.waitForTimeout(3_300);
     for (const x of [90, 180, 270]) { await gesture(page, [[x, 170]]); await page.waitForTimeout(350); }
+    await clock.moveTo(1);
     await button(page, '나가기').click();
     await expect(page.locator('.olympic-dialog')).toContainText('이어서 할 수 없어요');
     await page.locator('.olympic-dialog').getByRole('button', { name: '나가기' }).click();
+    await expect(page.locator('.olympic-result-dialog')).toContainText('오전 기록으로 남겼어요');
+    await button(page, '확인').click();
     await expect(page.locator('.olympic-mine')).toBeVisible();
-    await expect.poll(async () => (await clock.get<OlympicsState>('/api/olympics')).mine.find(row => row.sport === 'shooting')?.finished).toBe(true);
+    expect((await clock.get<OlympicsState>('/api/olympics')).mine.find(row => row.sport === 'shooting')?.finished).toBe(true);
     await expect(button(page, '오후 경기 대기')).toBeDisabled();
     await expect(button(page, '오전 경기 시작하기')).toHaveCount(0);
 
@@ -138,6 +142,7 @@ test.describe('a day on the server', () => {
     await button(page, '오전 경기 시작하기').click();
     await expect(page.locator('.play-frame canvas')).toBeVisible();
     await page.waitForTimeout(700);
+    await clock.moveTo(2);
     await gesture(page, [[180, 480], [180, 440], [181, 330]]);
     await expect.poll(async () => (await clock.get<OlympicsState>('/api/olympics')).mine.find(row => row.sport === 'bowling')?.inputs.length, { timeout: 12_000 }).toBe(1);
     await button(page, '나가기').click();
@@ -150,12 +155,12 @@ test.describe('a day on the server', () => {
     await expect(page.locator('.olympic-hero')).toContainText('7종목 남았어요');
 
     // Noon: all eight are open once more.
-    await clock.moveTo(1);
+    await clock.moveTo(3);
     await page.reload();
     await expect(page.locator('.olympic-hero')).toContainText('8종목 남았어요');
 
     // 22:00: the only record of the day takes the gold medal.
-    await clock.moveTo(2);
+    await clock.moveTo(4);
     await page.reload();
     await expect(page.locator('.olympic-hero')).toContainText('금메달 1개를');
     await button(page, '오늘 시상 보기').click();

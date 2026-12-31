@@ -76,7 +76,7 @@ export function GolfPlay(props: OlympicPlayProps) {
   function again() { setView(viewOf(startGolf(props.seedOf(round + 1)))); setRound(value => value + 1); setLast(null); setAim(null); setLastAim(null); setMode("ready"); }
 
   const over = view.over && mode === "over", shown = aim ?? lastAim, par = COURSE[view.hole]!.par;
-  return <OlympicStage sport="golf" play={props} gate={gate} inputs={inputs} over={over} seed={seed} practiceEnd={again}
+  return <OlympicStage sport="golf" stageClass="is-golf" play={props} gate={gate} inputs={inputs} over={over} seed={seed} practiceEnd={again}
     tip="마우스를 누른 채 보내려는 곳의 반대쪽으로 당겼다가 놓아요. 길게 당길수록 멀리 가고, 물에 빠지면 1타를 더해요."
     top={<Stats items={[["홀", `${view.hole + 1}/${GREENWAY.holes}`], ["이번 홀", `${view.strokes}타`], ["합계", `${view.total}타`]]} />}
     stageState={mode}
