@@ -9,7 +9,7 @@ import { gameIdOf } from '../home-status';
 import { useCountUp } from '../motion';
 import { VISITS_PATH, visitPath } from '../myroom/invite';
 import { standings, standingLine } from '../ranking';
-import { GameGrid, RankingCard, TodoCard, type HomeData } from '../screens/Home';
+import { GameGrid, RankingCard, TodoCard, TogetherGrid, type HomeData } from '../screens/Home';
 import { Section, TileIcon, openSoloGames, takeSoloFirst, useGames } from '../screens/GameTiles';
 import { OlympicsHomeCard } from '../olympics/HomeCard';
 
@@ -94,7 +94,6 @@ export function DesktopHome(props: DesktopProps) {
   const me = table.find(p => p.username === data.username);
   const score = useCountUp(me?.weeklyScore ?? 0);
   const info = me && standingLine(table.map(p => ({ ...p, id: p.username })), me.username, { now: '이번 주', place: '이번 주' });
-  const count = together.filter(tile => tile.todo).length;
   return <div className="pc-main-grid pc-home">
     <div className="pc-stack">
       <section className="pc-hero">
@@ -114,7 +113,7 @@ export function DesktopHome(props: DesktopProps) {
       </section>
       {closed && <p className="connection-banner" role="status">{PLAY_RULES.closedMessage}</p>}
       <OlympicsHomeCard userId={data.userId} summary={data.olympics} paused={data.gamesOff.includes('olympics')} go={go}/>
-      <GameGrid title="같이 하기" tiles={together.slice(0, 10)} go={go} note={'지금 참여 가능 ' + count + '개'}
+      <TogetherGrid tiles={together} go={go} limit={10}
         more={<More onClick={() => go('/games')}>게임 전체</More>}/>
       <GameGrid title="혼자 하기" tiles={alone.slice(0, 5)} go={go}
         more={<More onClick={() => openSoloGames(go)}>전체 보기</More>}/>

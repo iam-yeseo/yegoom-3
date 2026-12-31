@@ -113,13 +113,13 @@ test('preview market lists fifteen stocks, trades with fees and shows dated news
   await today.getByRole('button', { name: '오늘 뉴스 더 펼치기', exact: true }).click();
   expect(await today.locator('.stock-news-item').count()).toBeGreaterThan(4);
   // The filters keep one kind of article, reading older pages when needed.
-  await page.getByRole('tab', { name: '공시', exact: true }).click();
+  await page.getByRole('radio', { name: '공시', exact: true }).click();
   await expect(page.locator('.stock-news-item.disclosure').first()).toBeVisible();
   await expect(page.locator('.stock-news-item:not(.disclosure)')).toHaveCount(0);
-  await page.getByRole('tab', { name: '내 주식', exact: true }).click();
+  await page.getByRole('radio', { name: '내 주식', exact: true }).click();
   await expect(page.locator('.stock-news-item').first()).toBeVisible();
   for (const name of new Set(await page.locator('.news-stock').allInnerTexts())) expect([company.name, '예도어', '예굼']).toContain(name);
-  await page.getByRole('tab', { name: '전체', exact: true }).click();
+  await page.getByRole('radio', { name: '전체', exact: true }).click();
   await shot(page, 'news', info);
 
   await page.goto('/#/preview/profile');

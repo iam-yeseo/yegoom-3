@@ -16,6 +16,9 @@
 .kuji-board span { pointer-events: none; }
 .kuji-board svg { position: absolute; top: 4px; right: 4px; width: 10px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .kuji-actions .bottom-bar-note { min-height: 22px; margin-bottom: 12px; }
+.kuji-actions .kuji-edit { display: flex; align-items: center; flex: none; gap: 16px; }
+.kuji-actions .kuji-edit button { display: inline-flex; align-items: center; gap: 3px; padding: 0; }
+.kuji-edit svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; width: 16px; }
 @media (max-width: 1023px), (max-height: 539px) {
   .kuji-view { display: flex; justify-content: space-between; align-items: center; padding: 6px 12px 6px 16px; font-size: 15px; }
   .kuji-view button { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; color: #6440ac; background: #f1ebff; border-radius: 16px; font-size: 14px; font-weight: 700; }

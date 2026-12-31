@@ -3,8 +3,6 @@
 .olympic-stats > span { font-size: 13px; }
 .olympic-stats b { font-size: 14px; }
 .olympic-clock { min-width: 58px; padding: 6px 10px; border-radius: 999px; background: #fff; color: #b5432f; font-size: 14px; font-weight: 800; line-height: 18px; font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; }
-/* Beside the picture the sound button has a column of its own; the clock grows to the left of it. */
-.play-top-right:has(.olympic-clock) { justify-content: flex-end; }
 .olympic-practice { position: absolute; z-index: 1; top: 0; left: 0; right: 0; margin: 0; padding: 7px 12px; background: #ffd866; color: #4d3a00; font-size: 12px; line-height: 18px; text-align: center; pointer-events: none; }
 .olympic-practice b { margin-right: 8px; font-size: 13px; font-weight: 800; }
 .olympic-stage .arcade-callout { top: 52%; }

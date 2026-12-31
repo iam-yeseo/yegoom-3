@@ -4,7 +4,7 @@ import { TAG_GRADES, evolutionChance, gradeLabel, nextTagGrade, type NicknameTag
 import { SHOP_OFF_MESSAGE } from "../../shared/game-switches";
 import type { NicknameTag, TagEvolution, TagEvolveInput } from "../../shared/types";
 import { refusedByServer } from "../api";
-import { Character, Chevron, NickTag, Segmented, Toolbar, honorific, useNameParts } from "../components/UI";
+import { Character, Chevron, NickTag, Segmented, Toolbar, honorific, segmentPanel, useNameParts } from "../components/UI";
 import { BottomBar } from "../components/BottomBar";
 import { ResultDialog, useTicketQuantity } from "../components/BuyBar";
 import { InfoRow } from "../components/Page";
@@ -49,6 +49,10 @@ function evolvableTags(tags: readonly NicknameTag[]) {
 /** Lines shown before the rest unfold. */
 const SHOWN_KINDS = 8, SHOWN_EVOLVABLE = 3;
 
+function WearError({ reason }: { reason: string }) {
+  return <p role="alert" className="form-message error">{reason}<br />태그는 보관했어요. 장착을 다시 시도해 주세요.</p>;
+}
+
 /** The drawn tag, with a shortcut to wear it right away. */
 function DrawResult({ tag, name, drawsToday, busy, error, duplicate, onEquip, onDiscard, onClose }: {
   tag: NicknameTag; name: string; drawsToday: number; busy: boolean; error: string; duplicate: boolean; onEquip: () => void; onDiscard: () => void; onClose: () => void;
@@ -68,7 +72,7 @@ function DrawResult({ tag, name, drawsToday, busy, error, duplicate, onEquip, on
       <small className="tag-draw-grade">{gradeLabel(tag.grade)}</small>
       <div className="tag-draw-card" ref={chip}><NickTag tag={tag} /><strong>{name}</strong></div>
       <p className="tag-draw-meta">{tag.payment === "free" || tag.payment === "ticket" ? "뽑기권 1장" : `-${NICKNAME_TAG_RULES.price.toLocaleString("ko-KR")}G`} · 오늘 {drawsToday}/{NICKNAME_TAG_RULES.dailyLimit}회</p>
-      {error ? <p role="alert" className="form-message error">{error}</p>
+      {error ? <WearError reason={error} />
         : tag.equipped ? <p className="tag-note">지금 달고 있어요.</p>
         : duplicate ? <p className="tag-note tag-note-evolve">같은 별명이 인벤토리에 있어요! 보관하면 진화에 도전할 수 있어요.</p>
         : <p className="tag-note">지금 달지 않아도 인벤토리에 보관돼요.</p>}
@@ -109,7 +113,7 @@ function BatchDrawResult({ draws, inventory, drawsToday, busy, error, onWear, on
         </li>;
       })}
     </ul>
-    {error ? <p role="alert" className="form-message error">{error}</p>
+    {error ? <WearError reason={error} />
       : <p>뽑은 별명은 인벤토리에 보관돼요.</p>}
     <button type="button" className="primary-button" autoFocus onClick={onClose}>확인</button>
   </ResultDialog>;
@@ -361,6 +365,7 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
     }
   }
   const [view, setView] = useState<"draw" | "inventory">(inventory ? "inventory" : "draw");
+  const hasAction = view === "draw" ? canDraw : !!(tags?.equipped || chosen);
   const message = error || shop.error;
   const drawNote = pending || !shop.canPurchase || !tags ? null
     : left <= 0 ? "오늘은 모두 뽑았어요. 내일 다시 뽑을 수 있어요."
@@ -371,8 +376,9 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
       desktopInfo={view === "inventory" ? ["모은 태그를 관리해요", "인벤토리"] : undefined} />
     <div className={`page-body game-columns tag-${view}`}>
       <div className="game-panel">
-        <Segmented label="별명 태그 화면" options={[{ value: "draw", label: "뽑기" }, { value: "inventory", label: `인벤토리 ${list.length}` }]} value={view}
+        <Segmented label="별명 태그 화면" panelId="tag-shop-panel" options={[{ value: "draw", label: "뽑기" }, { value: "inventory", label: `인벤토리 ${list.length}` }]} value={view}
           onChange={next => { setView(next); setError(""); }} />
+        <div className="game-panel" {...segmentPanel("tag-shop-panel", view)} tabIndex={hasAction ? undefined : 0}>
         {view === "draw" ? <>
           <section className="card tab-card tag-shop-hero" aria-label="내 이름에 달린 모습">
             <Character username={username} />
@@ -412,6 +418,7 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
         {view === "draw" && shop.off.includes("tag") && <p className="page-note" role="status">{SHOP_OFF_MESSAGE}</p>}
         {message && !draws.length && !opened && !discarding && <p className="form-message error" role="alert">{message}</p>}
         {unresolved && !evolving && <button type="button" className="text-button" onClick={() => void evolve(unresolved.input, unresolved.tag)}>진화 결과 다시 확인</button>}
+        </div>
       </div>
       <div className="game-panel">
         {view === "draw" ?

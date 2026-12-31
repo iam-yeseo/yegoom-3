@@ -2,7 +2,7 @@ import type { YachtSummary } from "../../shared/yacht";
 import type { VaultSummary } from "../../shared/vault";
 import type { QuizSummary } from "../../shared/quiz";
 import type { SnackSummary } from "../../shared/snack";
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { LAUNCH_GIFT, PLAY_RULES, attendanceRewardLabel } from "../../shared/balance";
 import { unreadLabel } from "../../shared/notifications";
 import type { StockHomeSummary } from "../../shared/stock-types";
@@ -12,7 +12,7 @@ import { Avatar, CharacterSprite, Chevron, PersonName, preloadSprites, useCharac
 import { gameIdOf, type Todo } from "../home-status";
 import { useLaunchGift, waitForAttendanceEffects } from "../launch-gift";
 import { advanceNoticeOffset, hasSeenLotto, lottoSeenKey, markLottoSeen, nextKstMidnight, noticeDate } from "../lotto-notice";
-import { coinFly, toast, useCountUp, useOnChange } from "../motion";
+import { coinFly, reduced, toast, useCountUp, useOnChange } from "../motion";
 import { placeOf, rankSummary, standings, type RankedPlayer, type RankingPlayer } from "../ranking";
 import { kstParts } from "../sample";
 import { SHOP_ART } from "../shop-art";
@@ -196,11 +196,43 @@ export function TodoCard({ data, todos, tiles, go, onClaimed, desktop }: { deskt
 }
 
 /** Home keeps names short. The games tab includes each game's current status. */
-export function GameGrid({ title, note, more, tiles, go, showStatus = false }: { title: string; note?: string; more?: ReactNode; tiles: GridTile[]; go: Go; showStatus?: boolean }) {
+export function GameGrid({ title, note, more, tiles, go, showStatus = false, id }: { title: string; note?: string; more?: ReactNode; tiles: GridTile[]; go: Go; showStatus?: boolean; id?: string }) {
   return <Section title={title} note={note} more={more}>
-    <div className="home-grid five">{tiles.map(tile => <GameTile key={tile.id} tile={tile} plain={!showStatus} go={go} />)}</div>
+    <div className="home-grid five" id={id}>{tiles.map(tile => <GameTile key={tile.id} tile={tile} plain={!showStatus} go={go} />)}</div>
   </Section>;
 }
+
+/** The desktop preview has ten places. The filter includes every playable game, even past those ten. */
+export function TogetherGrid({ tiles, go, more, limit }: { tiles: GridTile[]; go: Go; more?: ReactNode; limit?: number }) {
+  const [filtered, setFiltered] = useState(false);
+  const ready = tiles.filter(tile => tile.todo);
+  const previousTop = useRef<number | null>(null);
+  const active = filtered && ready.length > 0;
+  useLayoutEffect(() => {
+    if (!active && previousTop.current !== null) {
+      // A shorter filtered list can move the viewport up at the end of the page.
+      // Restore it on explicit toggles only. Closing time may pass while reading elsewhere.
+      if (!filtered) window.scrollTo({ top: previousTop.current, behavior: "instant" });
+      previousTop.current = null;
+      if (filtered) setFiltered(false);
+    }
+  }, [active, filtered]);
+  const toggle = <button className="home-filter" type="button" aria-pressed={active}
+    disabled={!ready.length} aria-controls="home-together" aria-describedby="home-legend"
+    onClick={() => {
+      if (!active) previousTop.current = window.scrollY;
+      setFiltered(!active);
+    }}>
+    <span>지금 참여 가능 {ready.length}개
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+        <path d={active ? "M4 4l8 8M4 12l8-8" : "M2 4h12M4 8h8M6 12h4"} />
+      </svg>
+    </span>
+  </button>;
+  return <GameGrid title="같이 하기" id="home-together" tiles={active ? ready : tiles.slice(0, limit)} go={go}
+    more={<>{toggle}<span id="home-legend" className="sr-only">{TODO_NOTE}</span>{more}</>} />;
+}
+
 /** The solo games on home, one line of them; the rest are in the 게임 tab. */
 const ALONE_SHOWN = 5;
 
@@ -252,17 +284,25 @@ function Room({ data, evening, jumpRequest, onJumpDone, go, unreadNotices, child
     setOneShot(null);
   }, [oneShot, onJumpDone]);
   useEffect(() => {
-    void preloadSprites(chosen, ["greet", "jump", "sleepy"]);
     // A server character refresh can interrupt a claim celebration. Release
     // its completion promise when this effect cancels the active jump.
     if (oneShot === "jump") onJumpDone();
     setOneShot(null);
-    if (evening) return;
-    const timer = window.setTimeout(() => setOneShot((state) => state ?? "greet"), 300);
-    return () => window.clearTimeout(timer);
-    // Reset only when the character or time-of-day scene changes.
+    // Reset only when the character changes. A jump can carry on into the evening.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chosen, evening, onJumpDone]);
+  }, [chosen, onJumpDone]);
+  useEffect(() => {
+    if (reduced()) return;
+    void preloadSprites(chosen, evening ? ["sleepy", "jump"] : ["greet", "jump"]);
+    if (evening) return;
+    const greet = window.setTimeout(() => setOneShot(state => state ?? "greet"), 300);
+    // The room turns to evening at 18:00 KST. Fetch its strip only in the final minute.
+    const now = Date.now(), dusk = nextKstMidnight(now) - 6 * 60 * 60_000;
+    const sleepy = window.setTimeout(() => {
+      if (!reduced()) void preloadSprites(chosen, ["sleepy"]);
+    }, Math.max(0, dusk - now - 60_000));
+    return () => { window.clearTimeout(greet); window.clearTimeout(sleepy); };
+  }, [chosen, evening]);
   useOnChange(jumpRequest, playJump);
   const unread = data.unreadNotifications + unreadNotices;
   return (
@@ -368,7 +408,7 @@ export function Home({ data, go, unreadNotices = 0, mystery = false }: { data: H
         {closed && <p className="connection-banner play-closed-banner" role="status">{PLAY_RULES.closedMessage}</p>}
         <OlympicsHomeCard userId={data.userId} summary={data.olympics} paused={data.gamesOff.includes("olympics")} go={go} />
         <TodoCard data={data} todos={todos} tiles={new Map(rows.map(row => [gameIdOf(row.path), row]))} go={go} onClaimed={celebrateClaim} />
-        <GameGrid title="같이 하기" note={TODO_NOTE} tiles={together} go={go} />
+        <TogetherGrid tiles={together} go={go} />
         <GameGrid title="혼자 하기" tiles={alone.slice(0, ALONE_SHOWN)} go={go}
           more={<button type="button" className="home-more" aria-label="혼자 하기 전체 보기" onClick={() => openSoloGames(go)}>전체 보기<Chevron direction="right" size={12} width={3.2} /></button>} />
         <Section title="이번 주 랭킹" note={settleText()}><RankingCard table={table} me={data.username} go={go} /></Section>

@@ -9,7 +9,7 @@ import type { BungeoHistory, BungeoView } from "../../shared/bungeo-api";
 import { BottomBar } from "../components/BottomBar";
 import { Cover } from "../components/Cover";
 import { SettingRow } from "../components/SettingSheet";
-import { Chevron, Gold, Segmented } from "../components/UI";
+import { Chevron, Gold, Segmented, segmentPanel } from "../components/UI";
 import { LaunchDialog } from "../launch-gift";
 import "./lobby.css";
 
@@ -178,7 +178,7 @@ function Prices({ mix, slot }: { mix: number; slot: number }) {
   const [grade, choose] = useState<Grade>(maxGrade(mix));
   return <>
     <p>{MIXES[mix].name} {MIXES[mix].cost}G에 소 값을 더하면 한 마리 원가예요. 지금 반죽으로는 최고 {maxGrade(mix)}등급까지 구울 수 있어요.</p>
-    <Segmented label="품질 등급" options={grades.map(value => ({ value, label: value }))} value={grade} onChange={choose} />
+    <Segmented mode="radio" label="품질 등급" options={grades.map(value => ({ value, label: value }))} value={grade} onChange={choose} />
     <table className="bgl-prices">
       <thead><tr><th>종류</th><th>소 값</th><th>원가</th><th>{grade}등급</th></tr></thead>
       <tbody>{FLAVORS.map((flavor, i) => <tr key={flavor.name} data-special={dailyMenu(slot) === i}>
@@ -198,9 +198,9 @@ function Gear({ profile, setup, busy, now }: ShopProps) {
   const purchase = items.find(item => item.id === confirm);
   return <>
     <div className="bgl-row bgl-balance"><b>보유 모의 골드</b><Gold value={gold} /></div>
-    <Segmented label="매장 관리" options={[{ value: "tools", label: "장비" }, { value: "decor", label: "꾸미기" }]}
+    <Segmented panelId="bungeo-gear" label="매장 관리" options={[{ value: "tools", label: "장비" }, { value: "decor", label: "꾸미기" }]}
       value={tab} onChange={choose} />
-    <div className="bgl-list">
+    <div {...segmentPanel("bungeo-gear", tab)} className="bgl-list">
       {items.map(item => {
         const owns = profile.owned.includes(item.id);
         const gift = !owns && item.cost === 0;
@@ -289,8 +289,9 @@ function Growth({ xp }: { xp: number }) {
 function Guide({ close, hours }: { close: () => void; hours: BungeoView["hours"] }) {
   const [tab, choose] = useState<"play" | "rules">("play");
   return <>
-    <Segmented label="게임 방법" options={[{ value: "play", label: "굽고 팔기" }, { value: "rules", label: "영업 규칙" }]}
+    <Segmented panelId="bungeo-guide" label="게임 방법" options={[{ value: "play", label: "굽고 팔기" }, { value: "rules", label: "영업 규칙" }]}
       value={tab} onChange={choose} />
+    <div {...segmentPanel("bungeo-guide", tab)} tabIndex={0}>
     {tab === "play" ? <ol className="bgl-guide">
       <li><b>주문한 손님을 눌러요.</b>빈 틀에 주문한 맛이 들어가요. 미리 구울 땐 소를 먼저 고르고 빈 틀을 눌러요.</li>
       <li><b>게이지가 가득 차면 틀을 눌러 뒤집어요.</b>두 면 모두 제때 구워야 높은 등급을 받아요. 게이지가 찬 채로 오래 두면 타요.</li>
@@ -302,6 +303,7 @@ function Guide({ close, hours }: { close: () => void; hours: BungeoView["hours"]
       <li><b>가스비는 한 번, 재료비는 마리마다</b>영업비가 부족하면 폐업해요. 다음 날이면 모의 골드를 최소 500G로 채워 드려요.</li>
       <li><b>뜨거울 때 팔면 제값을 받아요.</b>진열 후 30초, 60초, 90초가 지나면 판매가와 점수가 각각 90%, 70%, 50%로 떨어져요. 주문이 없는 빵은 두 번 누르면 버릴 수 있어요.</li>
     </ol>}
+    </div>
     <button className="primary-button" onClick={close}>확인</button>
   </>;
 }

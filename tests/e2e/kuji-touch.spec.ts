@@ -55,7 +55,10 @@ test('a kuji selection beyond the balance can be reduced or cleared before purch
   await expect(bar).toContainText('20G 부족해요');
   await available.nth(24).tap();
   await expect(bar.getByRole('button', { name: '24장 뽑기 · 12,000G' })).toBeEnabled();
-  await bar.getByRole('button', { name: '고르기 지우기' }).tap();
+  await bar.getByRole('button', { name: '마지막 선택 취소' }).tap();
+  await expect(available.nth(23)).toHaveAttribute('aria-pressed', 'false');
+  await expect(bar.getByRole('button', { name: '23장 뽑기 · 11,500G' })).toBeEnabled();
+  await bar.getByRole('button', { name: '전체 해제' }).tap();
   await expect(bar.getByRole('button', { name: '쿠지를 골라 주세요' })).toBeDisabled();
   await expect(page.locator('.kuji-board button.selected')).toHaveCount(0);
 });

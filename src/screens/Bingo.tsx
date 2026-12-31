@@ -258,7 +258,7 @@ function Lead({ state, me, admin, busy, now, after, act, attempt }: {
       <label className="bingo-field"><span>주제</span>
         <input type="text" value={topic} maxLength={BINGO_RULES.maxTopicLength} placeholder="예: 분식집 메뉴, 놀이공원" disabled={!!making} onChange={event => setTopic(event.target.value)} /></label>
       <div className="bingo-field"><span>몇 줄을 먼저 채우면 이길까요?</span>
-        <Segmented label="승리 줄 수" value={lines} options={BINGO_RULES.lineChoices.map(choice => ({ value: choice, label: `${choice}줄` }))} onChange={setLines} /></div>
+        <Segmented mode="radio" label="승리 줄 수" value={lines} options={BINGO_RULES.lineChoices.map(choice => ({ value: choice, label: `${choice}줄` }))} onChange={setLines} /></div>
       {manual && <label className="bingo-field"><span>단어 직접 적기 ({typed.length}/{count})</span>
         <textarea value={text} rows={6} placeholder={`줄을 바꾸거나 쉼표로 나눠서 ${count}개를 적어 주세요. 단어는 ${BINGO_RULES.maxWordLength}글자까지예요.`} onChange={event => setText(event.target.value)} />
         {typed.length > 0 && wordsProblem && <small className="bingo-hint">{wordsProblem}</small>}</label>}

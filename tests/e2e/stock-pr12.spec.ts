@@ -73,12 +73,15 @@ test('administrators see the stock news card and cannot trade', async ({ page })
   await expect(card).toContainText('OpenAI 키 없음 · 템플릿');
   await expect(card.getByText('오늘', { exact: true })).toBeVisible();
   // Switch the engine to Claude and back.
-  await card.getByRole('tab', { name: 'Claude' }).click();
+  const openAI = card.getByRole('button', { name: 'OpenAI', exact: true });
+  await openAI.press('ArrowRight');
+  await expect(openAI).toHaveAttribute('aria-pressed', 'true');
+  await card.getByRole('button', { name: 'Claude', exact: true }).click();
   await expect(card).toContainText('Claude 키 없음 · 템플릿');
   // The card ignores a tap while the previous change is still finishing (its
   // follow-up refresh), so tap again until the switch back is taken.
   await expect(async () => {
-    await card.getByRole('tab', { name: 'OpenAI' }).click();
+    await openAI.click();
     await expect(card).toContainText('OpenAI 키 없음 · 템플릿', { timeout: 1500 });
   }).toPass({ timeout: 15000 });
   await page.evaluate(() => { location.hash = '/stock/YEGM'; });

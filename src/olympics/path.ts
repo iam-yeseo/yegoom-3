@@ -2,10 +2,17 @@ import { isOlympicDate, isOlympicSport, type OlympicSport } from "../../shared/o
 
 /** Every Olympic screen lies under this address. */
 export const OLYMPICS_PATH = "/olympics";
-export const isOlympicsPath = (path: string) => /^\/olympics(\/|$)/.test(path);
 export const sportPath = (sport: OlympicSport) => `${OLYMPICS_PATH}/${sport}`;
 export const dayPath = (date: string, sport?: OlympicSport) => `${OLYMPICS_PATH}/day/${date}${sport ? `/${sport}` : ""}`;
 export const MEDALS_PATH = `${OLYMPICS_PATH}/medals`, FINAL_PATH = `${OLYMPICS_PATH}/final`, RULES_PATH = `${OLYMPICS_PATH}/rules`;
+/** Allow only addresses the screens can actually open, including deep links. */
+export function isOlympicsPath(path: string) {
+  if (!path.startsWith(OLYMPICS_PATH)) return false;
+  if ([OLYMPICS_PATH, RULES_PATH, FINAL_PATH, MEDALS_PATH, `${MEDALS_PATH}/days`].includes(path)) return true;
+  const page = olympicsPage(path);
+  return (page.page === "sport" && path === sportPath(page.sport)) ||
+    (page.page === "day" && path === dayPath(page.date, page.sport));
+}
 
 export type OlympicsPage =
   | { page: "main" | "rules" | "final" }

@@ -340,10 +340,17 @@ export function Lotto({ onBack }: { gold?: number; onBack: () => void }) {
   const frozen = busy || Boolean(shop.pending) || !shop.canPurchase || shop.off.includes("lotto");
   const { quantity, controls, reset } = useTicketQuantity(lottoTickets, pending, frozen || shop.loading);
   const full = selected.length === LOTTO_RULES.pickCount;
+  function showLine() {
+    const grid = balls.current;
+    const pay = document.querySelector("body > .lotto-actions");
+    if (!grid || !pay || picks.length) return;
+    const covered = grid.getBoundingClientRect().bottom + 8 - pay.getBoundingClientRect().top;
+    if (covered > 0) window.scrollBy({ top: covered, behavior: reduced() ? "instant" : "smooth" });
+  }
   function pickBall(button: HTMLElement, number: number, on: boolean) {
     if (frozen) return;
-    if (!on && picks.length >= LOTTO_RULES.pickCount) { shake(button); return; }
-    if (!on) anim(button, [{ scale: ".6" }, { scale: "1.18", offset: .6 }, { scale: "1" }], { dur: 340, fill: "none" });
+    if (!on && full) { shake(button.firstElementChild); toast("고른 번호를 하나 지우고 다시 골라 주세요."); return; }
+    showLine();
     setPicks(previous => on ? previous.filter(value => value !== number) : [...previous, number]);
     setError("");
   }
@@ -355,9 +362,11 @@ export function Lotto({ onBack }: { gold?: number; onBack: () => void }) {
   }
   function autoPick() {
     if (frozen) return;
+    showLine();
     const next = completeLine();
     setPicks(next);
-    next.slice(picks.length).forEach((number, i) => anim(balls.current?.children[number - 1], [{ scale: ".6" }, { scale: "1.18", offset: .6 }, { scale: "1" }], { dur: 340, delay: reduced() ? 0 : i * 140, fill: "none" }));
+    next.slice(picks.length).forEach((number, i) => anim(balls.current?.children[number - 1]?.firstElementChild,
+      [{ scale: ".8" }, { scale: "1.1" }, { scale: "1" }], { dur: 220, delay: reduced() ? 0 : i * 65, fill: "none" }));
     setError("");
   }
   const available = Boolean(round) && shop.canPurchase && !shop.off.includes("lotto") && !busy && !shop.loading && (full || quantity > 1)
@@ -397,16 +406,31 @@ export function Lotto({ onBack }: { gold?: number; onBack: () => void }) {
           <div className="tab-card-head"><h2>번호 {LOTTO_RULES.pickCount}개 고르기</h2>
             <span className="lotto-count" aria-live="polite">{selected.length} / {LOTTO_RULES.pickCount}</span>
             <button type="button" className="small-button" disabled={frozen || full} onClick={autoPick}>자동</button></div>
-          <div className="balls" ref={balls}>{Array.from({ length: LOTTO_RULES.maxNumber }, (_, i) => {
-            const number = i + 1, on = selected.includes(number);
-            return <button type="button" key={number} aria-label={`번호 ${number}`} aria-pressed={on} disabled={frozen} data-nopress
-              onClick={event => pickBall(event.currentTarget, number, on)}>{number}</button>;
-          })}</div>
+          <div className="lotto-sheet">
+            <div className="balls" ref={balls}>{Array.from({ length: LOTTO_RULES.maxNumber }, (_, i) => {
+              const number = i + 1, on = selected.includes(number);
+              return <button type="button" key={number} aria-label={`번호 ${number}`} aria-pressed={on} disabled={frozen} data-nopress
+                onClick={event => pickBall(event.currentTarget, number, on)}><span>{number}</span></button>;
+            })}</div>
+            <button className="lotto-reset" type="button" disabled={frozen || !selected.length} onClick={() => { setPicks([]); setError(""); }}>
+              <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 3v5h5M3 8a7 7 0 1 1 .8 5"/></svg>전체 해제
+            </button>
+          </div>
+          <div className="lotto-picks" role="group" aria-label="고른 번호">
+            {Array.from({ length: LOTTO_RULES.pickCount }, (_, i) => {
+              const number = selected[i];
+              return number === undefined ? <span key={i} aria-hidden="true" /> :
+                <button type="button" key={i} disabled={frozen} aria-label={`${number}번 선택 해제`}
+                  onClick={event => pickBall(event.currentTarget, number, true)}>{number}
+                  <svg aria-hidden="true" viewBox="0 0 12 12"><path d="m2 2 8 8M2 10l8-8" /></svg>
+                </button>;
+            })}
+          </div>
         </section>
       </div>
       <div className="game-panel">
         <ShopNotice kind="lotto" error={error} />
-        <BottomBar desktopInline label="데일리 로또 구매" above={controls}
+        <BottomBar desktopInline className="lotto-actions" label="데일리 로또 구매" above={controls}
           note={pending || quantity === 1 ? heldLine("lotto", LOTTO_RULES.price, shop) : selected.length ? "고른 번호는 첫 장에, 나머지는 자동으로 골라요" : "모두 자동으로 골라요"}>
           <PayButton quantity={quantity} price={LOTTO_RULES.price} tickets={lottoTickets} available={available} busy={busy} pending={pending?.payment ?? null} gold={shop.gold}
             wait={full || pending || quantity > 1 || !shop.canPurchase ? undefined : selected.length ? `${missing}개 더 골라 주세요` : `번호 ${missing}개를 골라 주세요`} onPay={payment => void purchase(payment)} />

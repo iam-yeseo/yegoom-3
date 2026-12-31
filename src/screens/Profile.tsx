@@ -10,6 +10,7 @@ import {
   tabs,
   Avatar,
   Segmented,
+  segmentPanel,
   TabHeader,
   art,
   artKeys,
@@ -33,6 +34,7 @@ import { PhotoPicker } from "../components/PhotoPicker";
 import { PasswordSheet } from "../components/PasswordSheet";
 import { HistoryRow, reasonIcon } from "../components/HistoryRow";
 import { SettingRow, SettingSheet } from "../components/SettingSheet";
+import { useNavigationGuard } from "../useNavigationGuard";
 import { ExpandButton, useListMotion } from "./GameTiles";
 import { PushSettings } from "../PushSettings";
 import { FONT_SIZES, readFontSize, saveFontSize, type FontSize } from "../font-size";
@@ -147,10 +149,23 @@ export function Profile({
   const [profileError, setProfileError] = useState("");
   const [profileMessage, setProfileMessage] = useState("");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [fontSize, setFontSize] = useState<FontSize>(readFontSize);
   const photoInput = useRef<HTMLInputElement>(null);
+  const choosePhoto = useRef<HTMLButtonElement>(null);
+  const cancelPhotoDelete = useRef<HTMLButtonElement>(null);
   const editing = useRef(false);
+  const cancelDelete = () => {
+    if (editing.current) return;
+    setConfirmDelete(false);
+    setDeleteError("");
+  };
+  useNavigationGuard(confirmDelete, cancelDelete);
+  useEffect(() => {
+    if (confirmDelete && !profileBusy) cancelPhotoDelete.current?.focus({ preventScroll: true });
+  }, [confirmDelete, profileBusy]);
   useEffect(() => { setNickname(displayName); }, [displayName]);
   const saveNickname = async () => {
     if (editing.current) return;
@@ -165,13 +180,20 @@ export function Profile({
     finally { editing.current = false; setProfileBusy(false); }
   };
   const deletePhoto = async () => {
-    if (editing.current) return;
+    if (!confirmDelete || editing.current) return;
     editing.current = true;
     setProfileBusy(true);
+    setDeleteError("");
     setProfileError("");
     setProfileMessage("");
-    try { await onPhotoDelete(); setProfileMessage("사진을 삭제했어요. 캐릭터로 보여요."); }
-    catch (cause) { setProfileError(cause instanceof Error ? cause.message : "사진을 삭제하지 못했어요."); }
+    try {
+      await onPhotoDelete();
+      setConfirmDelete(false);
+      setProfileMessage("사진을 삭제했어요. 캐릭터로 보여요.");
+      // The button that opened the dialog no longer exists.
+      requestAnimationFrame(() => choosePhoto.current?.focus({ preventScroll: true }));
+    }
+    catch (cause) { setDeleteError(cause instanceof Error ? cause.message : "사진을 삭제하지 못했어요."); }
     finally { editing.current = false; setProfileBusy(false); }
   };
   const mine = characterOf(username);
@@ -282,6 +304,7 @@ export function Profile({
         <section className="card ledger-card" aria-label="골드와 점수 기록">
           <Segmented
             label="내역 종류"
+            panelId="profile-records"
             options={[
               { value: "gold", label: "골드" },
               { value: "score", label: "점수" },
@@ -289,11 +312,11 @@ export function Profile({
             value={currency}
             onChange={next => { setCurrency(next); setAllRecords(false); }}
           />
-          <div id="profile-records" ref={list}>
+          <div {...segmentPanel("profile-records", currency)} tabIndex={0} ref={list}>
             {records.map(entry => <HistoryRow key={entry.id} icon={reasonIcon(entry.reason)} title={entry.reason} detail={formatRecent(entry.createdAt)}
               amount={entry.amount} unit={currency === "gold" ? "G" : "점"} />)}
+            {!rows.length && <p className="history-empty">아직 내역이 없어요</p>}
           </div>
-          {!rows.length && <p className="history-empty">아직 내역이 없어요</p>}
           {rows.length > RECORDS_SHOWN && <ExpandButton label="기록 더 펼치기" open={allRecords} controls="profile-records" onClick={() => setAllRecords(!allRecords)} />}
         </section>
         <section className="card setting-list" aria-label="설정">
@@ -316,8 +339,8 @@ export function Profile({
             <Avatar username={username} size={68} />
             <div>
               <input ref={photoInput} className="profile-photo-input" type="file" accept="image/*" aria-label="프로필 사진 선택" disabled={profileBusy} onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) { setProfileError(""); setProfileMessage(""); setPhotoFile(file); } }} />
-              <button type="button" disabled={profileBusy} onClick={() => photoInput.current?.click()}>{hasPhoto ? "사진 바꾸기" : "사진 고르기"}</button>
-              {hasPhoto && <button type="button" disabled={profileBusy} onClick={() => void deletePhoto()}>사진 삭제</button>}
+              <button ref={choosePhoto} type="button" disabled={profileBusy} onClick={() => photoInput.current?.click()}>{hasPhoto ? "사진 바꾸기" : "사진 고르기"}</button>
+              {hasPhoto && <button type="button" disabled={profileBusy} onClick={() => setConfirmDelete(true)}>사진 삭제</button>}
             </div>
           </div>
           <form onSubmit={event => { event.preventDefault(); void saveNickname(); }}>
@@ -329,8 +352,19 @@ export function Profile({
           {profileMessage && <p className="profile-edit-success" role="status">{profileMessage}</p>}
         </div>
       </SettingSheet>}
+      {confirmDelete && <SettingSheet title="프로필 사진을 삭제할까요?" busy={profileBusy} onClose={cancelDelete}
+        actions={<div className="sheet-actions">
+          <button ref={cancelPhotoDelete} type="button" className="secondary-button" disabled={profileBusy} onClick={cancelDelete}>취소</button>
+          <button type="button" className="primary-button" disabled={profileBusy} onClick={() => void deletePhoto()}>{profileBusy ? "삭제 중…" : "삭제하기"}</button>
+        </div>}>
+        <div className="profile-photo-controls">
+          <Avatar username={username} size={68} />
+          <p className="setting-note">이 사진을 삭제하면 내 캐릭터가 보여요. 삭제한 사진은 복구할 수 없어요.</p>
+        </div>
+        {deleteError && <p role="alert" className="form-message error">{deleteError}</p>}
+      </SettingSheet>}
       {sheet === "font" && <SettingSheet title="글자 크기" onClose={closeSheet}>
-        <Segmented label="글자 크기" options={FONT_SIZES.map(({ value, label }) => ({ value, label }))} value={fontSize}
+        <Segmented mode="radio" label="글자 크기" options={FONT_SIZES.map(({ value, label }) => ({ value, label }))} value={fontSize}
           onChange={next => { if (next === fontSize) return; setFontSize(next); saveFontSize(next); onFontSizeChange?.(next); }} />
         <p className="setting-note">이 기기에만 적용돼요. 글자만 작아지고 화면 배치는 그대로예요.</p>
       </SettingSheet>}

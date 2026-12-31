@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Segmented } from "../components/UI";
+import { Segmented, segmentPanel } from "../components/UI";
 import { SuspectFace } from "./art";
 import { GainList } from "./InspectDialog";
 import { gainsOf, itemName, useGuard, type Gains, type Modal, type PlayApi } from "./play-model";
@@ -9,8 +9,9 @@ export function EvidenceNotebook({ modal, api }: { modal: Extract<Modal, { kind:
   const { run, clues } = api.view;
   const heard = api.episode.suspects.map((suspect, index) => ({ suspect, index })).filter(entry => run.readStatementIds.includes(entry.suspect.id));
   return <div className="mystery-notebook">
-    <Segmented label="수첩 보기" value={modal.tab} options={[{ value: "clues", label: `기록 ${run.evidenceIds.length}` }, { value: "statements", label: `진술 ${heard.length}` }]}
+    <Segmented panelId="mystery-records" label="수첩 보기" value={modal.tab} options={[{ value: "clues", label: `기록 ${run.evidenceIds.length}` }, { value: "statements", label: `진술 ${heard.length}` }]}
       onChange={tab => api.open({ kind: "notebook", tab })} />
+    <div {...segmentPanel("mystery-records", modal.tab)} tabIndex={modal.tab === "statements" || !run.evidenceIds.length ? 0 : undefined}>
     {modal.tab === "clues" ? run.evidenceIds.length ? <ul className="mystery-records">
       {run.evidenceIds.map(id => <li key={id}><button type="button" onClick={() => api.open({ kind: "clue", clueId: id, back: modal })}>
         <span className="mystery-gain-doc" aria-hidden="true" /><strong>{clues[id]?.name ?? id}</strong>
@@ -21,6 +22,7 @@ export function EvidenceNotebook({ modal, api }: { modal: Extract<Modal, { kind:
         {heard.map(({ suspect, index }) => <li key={suspect.id}><SuspectFace id={suspect.id} index={index} />
           <div><strong>{suspect.name}</strong><small>{suspect.role}</small><q>{suspect.statement}</q></div></li>)}
       </ul> : <p className="mystery-empty">아직 들은 진술이 없어요.</p>}
+    </div>
     <button type="button" className="secondary-button cancel-button" onClick={api.close}>닫기</button>
   </div>;
 }

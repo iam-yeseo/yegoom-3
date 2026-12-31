@@ -76,8 +76,8 @@
   .pc-game .tag-shop .tag-shop-hero .character { width: 142px; height: 142px; }
   .pc-game .lotto-top { align-items: center; }
   .pc-game .lotto-target { margin-bottom: 0; }
-  .pc-game .balls { grid-template-columns: repeat(5, minmax(44px, clamp(48px, 6dvh, 64px))); gap: 10px; justify-content: space-around; }
-  .pc-game :is(.balls, .kuji-board) button:enabled:hover { box-shadow: 0 0 0 3px #b9a3f0; }
+  .pc-game .balls button:enabled:hover span { box-shadow: 0 0 0 3px #eddffc; }
+  .pc-game .kuji-board button:enabled:hover { box-shadow: 0 0 0 3px #b9a3f0; }
   .pc-game .scratch-area { max-width: 596px; margin-inline: auto; }
   .pc-game .slot-machine { gap: 24px; }
   .pc-game .slot-reels { padding: 18px; gap: 16px; }

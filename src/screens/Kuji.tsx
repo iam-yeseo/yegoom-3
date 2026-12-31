@@ -202,7 +202,13 @@ export function Kuji({ onBack }: { onBack: () => void }) {
     : !kuji || pendingPurchase || !shop.canPurchase ? ""
     : selected.length ? <><span role="status">{shortfall > 0 ? <span className="kuji-error">{won(shortfall)} 부족해요</span>
       : <>{selected.length > 3 ? "최근 " : ""}<b>{picked}</b> 선택</>}</span>
-      <button type="button" disabled={busy} onClick={() => setSelected([])}>고르기 지우기</button></>
+      <span className="kuji-edit">
+        <button type="button" disabled={busy} aria-label="마지막 선택 취소" onClick={() => setSelected(previous => previous.slice(0, -1))}>
+          <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7 3 2.5 7.5 7 12M3 7.5h9a4.5 4.5 0 0 1 0 9H9" /></svg>
+          취소
+        </button>
+        <button type="button" disabled={busy} onClick={() => setSelected([])}>전체 해제</button>
+      </span></>
     : `오늘 ${kuji.purchasedToday}장 뽑았어요 · 한 장 ${won(KUJI_RULES.price)}`;
   return <section className="page kuji-page" data-tone="peach">
     <Toolbar title="예굼쿠지" onBack={onBack} gold={shop.gold} />

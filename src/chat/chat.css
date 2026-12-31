@@ -97,8 +97,8 @@
 .chat-reactions span { font-variant-numeric: tabular-nums; }
 .chat-reactions button[aria-pressed="true"] { border-color: #ffd866; background: #fff4cc; color: #7a5a00; }
 
-/* With a mouse: beside the bubble under it. On a phone the bubble is held
-   instead, and these stay for screen readers. */
+/* A phone also accepts a keyboard. Reveal the same tools on focus and let
+   them wrap below long messages rather than squeezing the bubble. */
 .chat-tools { display: flex; flex: none; height: 36px; border-radius: 18px; background: #fff; box-shadow: 0 4px 14px rgba(58, 51, 64, .12); }
 .chat-tools button { display: flex; align-items: center; justify-content: center; width: 40px; height: 36px; background: transparent; color: var(--text); border-radius: 18px; }
 @media (hover: hover) and (pointer: fine) {
@@ -106,9 +106,11 @@
   .chat-line:hover .chat-tools, .chat-tools:focus-within { opacity: 1; }
 }
 @media not all and (hover: hover) and (pointer: fine) {
-  .chat-tools { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .chat-tools button { height: 44px; }
+  .chat-tools:not(:focus-within) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .chat-tools:focus-within { height: 44px; border-radius: 22px; }
+  .chat-tools button { width: 44px; height: 44px; scroll-margin-block: 8px 64px; }
   .chat-row { position: relative; }
+  .chat-row:has(.chat-tools:focus-within) { flex-wrap: wrap; }
   .chat-bubble { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 }
 

@@ -23,7 +23,9 @@
     border-radius: 0; box-shadow: none; overflow: clip;
   }
   .pc-shell > .screen { min-width: 0; width: 100%; padding: 0; min-height: calc(100dvh - var(--pc-head)); display: flow-root; }
-  body:has(.pc-shell) .announcement-region { top: calc(var(--pc-head) + 8px); }
+  .pc-shell .announcement-region { top: var(--pc-head); }
+  .pc-shell .announcement-banner { top: 8px; }
+  .pc-game .announcement-banner { top: calc(var(--pc-game-top) - var(--pc-head)); }
   .pc-shell .screen :focus-visible { scroll-margin-block: 10px; }
   .pc-brand .avatar img, .pc-user .avatar img:not(.avatar-photo) { transform: scale(.8); }
   .pc-header {

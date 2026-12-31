@@ -13,7 +13,7 @@ export function SettingRow({ label, value, disabled = false, onClick }: { label:
 }
 
 /** The window a settings row opens. It stays put while something is being saved. */
-export function SettingSheet({ title, side, busy = false, closeLabel = "닫기", onClose, children }: { title: string; /** Next to the title. */ side?: ReactNode; busy?: boolean; closeLabel?: string; onClose: () => void; children: ReactNode }) {
+export function SettingSheet({ title, side, busy = false, closeLabel = "닫기", actions, onClose, children }: { title: string; /** Next to the title. */ side?: ReactNode; busy?: boolean; closeLabel?: string; actions?: ReactNode; onClose: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
   useEffect(() => {
@@ -31,7 +31,7 @@ export function SettingSheet({ title, side, busy = false, closeLabel = "닫기",
     <div className="setting-sheet">
       {side ? <header><h2 id={heading} tabIndex={-1}>{title}</h2>{side}</header> : <h2 id={heading} tabIndex={-1}>{title}</h2>}
       {children}
-      <button type="button" className="text-button setting-close" disabled={busy} onClick={close}>{closeLabel}</button>
+      {actions ?? <button type="button" className="text-button setting-close" disabled={busy} onClick={close}>{closeLabel}</button>}
     </div>
   </dialog>;
 }
