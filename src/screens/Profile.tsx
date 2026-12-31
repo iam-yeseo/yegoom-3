@@ -6,7 +6,6 @@ import { useAttendance } from "../attendance";
 import {
   CharacterSprite,
   Chevron,
-  Gold,
   tabs,
   Avatar,
   Segmented,
@@ -166,7 +165,10 @@ export function Profile({
   useEffect(() => {
     if (confirmDelete && !profileBusy) cancelPhotoDelete.current?.focus({ preventScroll: true });
   }, [confirmDelete, profileBusy]);
-  useEffect(() => { setNickname(displayName); }, [displayName]);
+  // Switching to the desktop layout can resume effects while the editor is open.
+  useEffect(() => {
+    if (sheet !== "profile") setNickname(displayName);
+  }, [displayName, sheet]);
   const saveNickname = async () => {
     if (editing.current) return;
     setProfileMessage("");
@@ -274,12 +276,9 @@ export function Profile({
           <span className="profile-character"><CharacterSprite username={username} state="idle" /></span>
           {pcSide && <span className="pc-rank-label">내 정보</span>}
           <h1><PersonName username={username} fallback={displayName} honorific={!pcSide} /></h1>
-          {pcSide ? <Gold value={gold} /> : stats}
-        </div>
-        {pcSide && <>
-          <Activity userId={userId} demo={!pushUserId} players={players ?? []} go={go} />
           {stats}
-        </>}
+        </div>
+        {pcSide && <Activity userId={userId} demo={!pushUserId} players={players ?? []} go={go} />}
         <section className="card tab-card character-picker" aria-label="내 캐릭터" aria-busy={characterBusy}>
           <div className="tab-card-head"><h2>내 캐릭터</h2></div>
           <div className="character-grid" ref={grid}>
@@ -293,6 +292,7 @@ export function Profile({
                 onClick={() => void pick(key)}
               >
                 <span className="face" style={{ background: art[key].tint }}><img className="character" src={artSrc(key)} alt="" /></span>
+                {key === mine && <span className="character-current">사용 중</span>}
                 {owners.has(key) && <span className="owner">{owners.get(key)!.map(name => nicknameOf(name)).join(", ")}</span>}
               </button>
             ))}

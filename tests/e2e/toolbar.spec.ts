@@ -74,12 +74,15 @@ test('the tab header stays over content and respects the desktop column', async 
 });
 
 test('a screen shorter than the phone does not scroll by the room of the home indicator', async ({ page }) => {
+  // A six-week calendar must fit even with the home indicator inset.
+  await page.clock.setFixedTime(new Date('2027-01-01T00:00:00Z'));
   const cdp = await page.context().newCDPSession(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 34 } });
   for (const path of ['attendance', 'shop/slot', 'play/freethrow', 'play/catchmind/gallery']) {
     await page.goto(`/#/preview/${path}`);
     await expect(page.locator('.game-toolbar h1')).toBeVisible();
+    if (path === 'attendance') await expect(page.locator('.calendar-head h2')).toHaveText('2027년 1월');
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight), path).toBe(0);
   }
   // Every start button stands at the same height over it, the escape room's too.

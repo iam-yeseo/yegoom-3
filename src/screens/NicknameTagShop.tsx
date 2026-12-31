@@ -379,19 +379,14 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
         <Segmented label="별명 태그 화면" panelId="tag-shop-panel" options={[{ value: "draw", label: "뽑기" }, { value: "inventory", label: `인벤토리 ${list.length}` }]} value={view}
           onChange={next => { setView(next); setError(""); }} />
         <div className="game-panel" {...segmentPanel("tag-shop-panel", view)} tabIndex={hasAction ? undefined : 0}>
-        {view === "draw" ? <>
-          <section className="card tab-card tag-shop-hero" aria-label="내 이름에 달린 모습">
+        {view === "draw" ?
+          <section className="card tab-card tag-shop-hero" aria-labelledby="tag-preview">
+            <span className="tab-chip lavender" id="tag-preview">{tags?.equipped ? "지금 내 이름" : "착용 예시"}</span>
             <Character username={username} />
-            <div className="tag-name"><NickTag tag={tags?.equipped ?? { grade: "S", text: "전설적인" }} /><strong>{name}</strong></div>
+            <div className="tag-name"><NickTag tag={tags?.equipped ?? { grade: "S", text: SAMPLES.S }} /><strong>{name}</strong></div>
             <p>뽑은 태그를 달면 앱 어디서든 이름 앞에 보여요.</p>
           </section>
-          <BottomBar desktopInline label="별명 태그 뽑기" above={controls} note={drawNote}>
-            <button type="button" className="primary-button" disabled={!canDraw} onClick={() => void draw()}
-              aria-label={!busy && !pending && tickets > 0 ? `뽑기 · 뽑기권 ${quantity}장 (보유 ${tickets}장)` : undefined}>
-              {busy ? "뽑는 중…" : pending ? "뽑기 결과 다시 확인" : tickets > 0 ? `뽑기 · 뽑기권 ${quantity}장` : `뽑기 · ${NICKNAME_TAG_RULES.price.toLocaleString("ko-KR")}G`}
-            </button>
-          </BottomBar>
-        </> : <>
+        : <>
           <section className="card tab-card stack-card" aria-label="지금 내 이름">
             <div className="tab-card-head"><h2>지금 내 이름</h2></div>
             <div className="tag-name tag-inventory-preview">{tags?.equipped ? <NickTag tag={tags.equipped} /> : <span className="tag-inventory-none">별명 없음</span>}<strong>{name}</strong></div>
@@ -421,14 +416,20 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
         </div>
       </div>
       <div className="game-panel">
-        {view === "draw" ?
+        {view === "draw" ? <>
+          <BottomBar desktopInline label="별명 태그 뽑기" above={controls} note={drawNote}>
+            <button type="button" className="primary-button" disabled={!canDraw} onClick={() => void draw()}
+              aria-label={!busy && !pending && tickets > 0 ? `뽑기 · 뽑기권 ${quantity}장 (보유 ${tickets}장)` : undefined}>
+              {busy ? "뽑는 중…" : pending ? "뽑기 결과 다시 확인" : tickets > 0 ? `뽑기 · 뽑기권 ${quantity}장` : `뽑기 · ${NICKNAME_TAG_RULES.price.toLocaleString("ko-KR")}G`}
+            </button>
+          </BottomBar>
           <section className="card tab-card" aria-label="등급별 확률">
             <div className="tab-card-head"><h2>나올 확률</h2><span>오늘 {drawsToday} / {NICKNAME_TAG_RULES.dailyLimit}번</span></div>
             <ul className="tag-shop-odds">{TAG_GRADES.map(rule => <li key={rule.grade}>
               <NickTag tag={{ grade: rule.grade, text: SAMPLES[rule.grade] }} /><span>{gradeLabel(rule.grade)}</span><strong>{rule.chance}%</strong>
             </li>)}</ul>
           </section>
-        : <>
+        </> : <>
           <section className="card tab-card stack-card" aria-label="모은 태그">
             <div className="tab-card-head"><h2>모은 태그</h2>{tags && <span>{list.length}개</span>}</div>
             {!tags ? <p className="list-empty" role="status">인벤토리를 불러오는 중…</p> : !list.length ? <p className="list-empty">아직 모은 별명 태그가 없어요.<br />뽑기에서 첫 별명 태그를 뽑아 보세요.</p>

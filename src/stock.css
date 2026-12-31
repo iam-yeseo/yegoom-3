@@ -93,6 +93,9 @@ button.news-stock::after { content: ""; position: absolute; inset: -14px -4px -6
 .stock-stale strong { color: #b5432f; font-size: var(--fs-card-title); font-weight: 800; line-height: 22px; }
 .stock-stale b { font-weight: 800; }
 .chart-card svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart-empty { padding: 12px 0 8px; text-align: center; word-break: keep-all; }
+.chart-empty strong { display: block; font-size: var(--fs-card-title); }
+.chart-empty p { margin-top: 6px; color: var(--muted); font-size: var(--fs-body); line-height: 1.5; }
 .chart-axis { position: relative; height: 18px; margin-top: -4px; color: var(--muted); font-size: 13px; line-height: 18px; }
 .chart-axis span { position: absolute; white-space: nowrap; }
 .holding { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }

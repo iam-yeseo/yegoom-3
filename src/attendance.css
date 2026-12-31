@@ -17,6 +17,10 @@
 .calendar-head button { display: flex; background: none; color: var(--muted); }
 .calendar-head button:disabled { color: #d4ccd2; }
 .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 10px; }
+@media (max-width: 1023px) {
+  /* After the weekday labels and five weeks, keep the sixth week above the claim button. */
+  .calendar-grid:has(> .calendar-day:nth-child(43)) { row-gap: 6px; }
+}
 .dow { padding-bottom: 4px; color: var(--muted); font-size: 12px; font-weight: 700; text-align: center; }
 .dow.sun { color: #b5432f; }
 .calendar-day { display: flex; align-items: center; justify-content: center; height: 38px; }

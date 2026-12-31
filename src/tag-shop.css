@@ -2,7 +2,8 @@
 .tag-name { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 8px; max-width: 100%; font-size: 20px; }
 .tag-name .nick-tag { flex: 0 1 auto; min-width: 2.6em; max-width: 100%; font-size: 14px; padding: .3em .7em; border-radius: .7em; }
 .tag-name strong { min-width: 0; font-size: 20px; font-weight: 800; line-height: 28px; letter-spacing: -.4px; }
-.tag-shop-hero { display: flex; flex-direction: column; align-items: center; gap: 16px; padding-top: 32px; text-align: center; }
+.tag-shop-hero { position: relative; display: flex; flex-direction: column; align-items: center; gap: 16px; padding-top: 32px; text-align: center; }
+.tag-shop-hero > .tab-chip { position: absolute; top: 16px; left: 16px; }
 .tag-shop-hero .character { width: 112px; height: 112px; object-fit: contain; }
 .tag-shop-hero p { color: var(--muted); font-size: 14px; line-height: 1.6; word-break: keep-all; }
 .tag-shop-odds { display: grid; gap: 4px; margin: 12px 0 -8px; padding: 0; list-style: none; }

@@ -46,8 +46,12 @@ for (const [width, height] of [[320, 640], [350, 640], [351, 640], [360, 640], [
     if (width >= 1024) {
       const terms = (await page.locator('.quiz-strip').boundingBox())!;
       const start = (await page.locator('.pc-game-actions').boundingBox())!;
-      expect(terms.x + terms.width).toBeLessThan(start.x);
+      expect(terms.x).toBeCloseTo(start.x, 0);
+      expect(terms.width).toBeCloseTo(start.width, 0);
+      expect(terms.y + terms.height).toBeLessThanOrEqual(start.y);
+      expect(start.y - terms.y - terms.height).toBeLessThanOrEqual(24);
       await expect(page.locator('.quiz-strip')).toBeInViewport({ ratio: 1 });
+      await expect(page.locator('.pc-game-actions')).toBeInViewport({ ratio: 1 });
     } else expect(lobby.strip, 'what pressing the button costs').toBeLessThanOrEqual(lobby.bar - 8);
     await button(page, '문제 풀기').click();
     const before = await settled(page);

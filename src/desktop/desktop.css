@@ -175,8 +175,12 @@
   .pc-main-grid .home-tile .home-icon img:not(.full-bleed) { width: 80%; height: 80%; object-fit: contain; }
   .pc-main-grid .home-tile.todo .home-icon { outline: 2px solid var(--coral); outline-offset: 2px; box-shadow: none; }
   .pc-games .pc-stack .home-section-title:has(.pc-more) .home-note { margin-left: 0; }
-  .pc-games .pc-stack .home-section { padding: 24px 32px; }
+  .pc-games .pc-stack .home-section { padding: 24px 32px; container-type: inline-size; }
   .pc-games .home-grid.five { gap: 24px 8px; margin-top: 26px; }
+  /* Six 112px tiles and five 8px gaps, only in the full game catalogue. */
+  @container (min-width: 712px) {
+    .pc-games .pc-stack .home-grid.five { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  }
   .pc-games .home-grid .home-tile .home-icon { height: 76px; width: 76px; border-radius: 24px; margin-bottom: 10px; }
   .pc-games .home-tile strong { font-size: 16px; line-height: 22px; }
   .pc-games .home-tile small { margin-top: 3px; font-size: 13px; line-height: 17px; text-wrap: balance; overflow-wrap: anywhere; }

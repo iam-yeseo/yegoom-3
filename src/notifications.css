@@ -43,3 +43,18 @@
 .notice-picture.characters { display: flex; align-items: flex-end; justify-content: center; gap: 18px; padding: 0 20px; background: linear-gradient(180deg, #e8dffc, #fff4e4); }
 .notice-picture.characters .character { width: 84px; height: 84px; margin-bottom: 14px; object-fit: contain; }
 .notice-picture.characters .character:nth-child(2) { width: 112px; height: 112px; }
+/* A portrait sits beside its copy, while wide photos keep their banner. */
+.notice-post.top .notice-head[data-layout="portrait"] { flex-direction: row; align-items: center; padding: 16px 0 16px 18px; }
+.notice-head[data-layout="portrait"] .notice-picture { flex: none; width: 116px; height: 144px; object-fit: contain; }
+.notice-post.top .notice-head[data-layout="portrait"] .notice-line { gap: 8px; }
+.notice-head[data-layout="portrait"] .notice-meta { flex-wrap: wrap; }
+.notice-post.top .notice-head[data-layout="portrait"] > svg { bottom: calc(50% - 8px); }
+@media (min-width: 600px) {
+  .notice-post.top .notice-head[data-layout="portrait"] strong { font-size: 20px; }
+}
+@media (max-width: 599px) {
+  .notice-post.top .notice-head[data-layout="portrait"] { padding-left: 12px; }
+  .notice-head[data-layout="portrait"] .notice-picture { width: clamp(56px, 36vw - 60px, 116px); height: auto; aspect-ratio: 116 / 144; }
+  .notice-post.top .notice-head[data-layout="portrait"] .notice-line { padding: 0 32px 0 8px; }
+  .notice-post.top .notice-head[data-layout="portrait"] > svg { right: 10px; }
+}

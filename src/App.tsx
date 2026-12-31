@@ -470,6 +470,7 @@ function Login({
         <h1 className="wordmark">
           예굼방 아케이드<span>3</span>
         </h1>
+        <p className="login-intro">조금 더 가까워지는 우리만의 작은 놀이터.</p>
         <div className="login-characters" aria-hidden="true">
           <CharacterSprite username="min" state="idle" />
           <CharacterSprite username="yeseo" state="idle" />
@@ -1603,7 +1604,7 @@ export default function App() {
     <LaunchGiftProvider preview={demo} role={me?.role} state={data?.launchGift ?? { available: false, claimed: false }}
       serverTime={new Date(Date.now() + (demo ? 0 : serverClockOffset.current)).toISOString()}
       path={path} suspended={stockNoticeOpen || stockBlocked} claim={claimLaunchGift}>
-      {!pc && !desktopGame && !desktopBoot && <DesktopBrand />}
+      {me && !pc && !desktopGame && !desktopBoot && <DesktopBrand />}
       <main className={`app-shell ${pc || desktopBoot ? "pc-shell" : desktopGame ? "pc-shell pc-game" : showTabs ? "with-tabs" : ""}`}
         data-game={desktopGame || undefined}>
         {desktopBoot && <DesktopHeaderSkeleton />}
