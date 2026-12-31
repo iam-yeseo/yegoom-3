@@ -57,6 +57,8 @@ const preserved = ['users', 'sessions', 'd1_migrations', 'claw_config', 'user_ph
   'yacht_state', 'yacht_single_state',
   // Web push (0056) belongs to preserved users, sessions and notifications.
   'push_preferences', 'push_subscriptions', 'push_queue',
+  // 제1회 예굼 올림픽 (0072).
+  'olympic_attempts', 'olympic_ceremonies', 'olympic_medals', 'olympic_finals',
   // 수다방 messages, their photos and reactions (0066).
   'chat_messages', 'chat_photos', 'chat_reactions',
   // 예기요 menus and private orders (0067).
@@ -117,6 +119,10 @@ describe('launch reset in an isolated local D1', () => {
       db.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES ('admin-session', 'admin', ?, ?)").bind(now + 86400000, now - 86400000),
       db.prepare("UPDATE claw_config SET payout_every = 17, weak_pickup = 39, weak_carry = 21, updated_at = '2026-10-31T07:00:00Z'"),
       db.prepare('INSERT INTO commute_location (id, latitude, longitude) VALUES (1, 0, 0)'),
+      db.prepare("INSERT INTO olympic_attempts (id, user_id, request_id, date, half, sport, engine, created_at) VALUES ('olympic-game', ?, 'olympic-request', '2027-01-04', 'am', 'archery', 1, ?)").bind('min', '2027-01-04T01:00:00Z'),
+      db.prepare("INSERT INTO olympic_ceremonies (date, settled_at) VALUES ('2027-01-04', ?)").bind('2027-01-04T13:00:00Z'),
+      db.prepare("INSERT INTO olympic_medals (date, sport, user_id, place, points, gold, half, detail_json) VALUES ('2027-01-04', 'archery', ?, 1, 4, 1000, 'am', '{}')").bind('min'),
+      db.prepare("INSERT INTO olympic_finals (user_id, place, points, golds, silvers, bronzes, gold, tag, created_at) VALUES (?, 1, 4, 1, 0, 0, 50000, NULL, ?)").bind('min', '2027-01-04T01:00:00Z'),
       db.prepare("INSERT INTO game_settings (game_id, effective_from, settings_json, created_at, created_by) VALUES ('luck', '2026-11-03', ?, '2026-11-02T00:00:00Z', 'admin')").bind(JSON.stringify({ ...defaultPredictionRules('luck'), participationGold: 125 })),
       db.prepare("INSERT INTO admin_changes (id, admin_id, target, before_json, after_json, effective_from, created_at) VALUES ('retained-change', 'admin', 'game:luck', ?, ?, '2026-11-03', '2026-11-02T00:00:00Z')").bind(JSON.stringify(defaultPredictionRules('luck')), JSON.stringify({ ...defaultPredictionRules('luck'), participationGold: 125 })),
       db.prepare("UPDATE users SET photo_version = 7 WHERE id = 'min'"),
