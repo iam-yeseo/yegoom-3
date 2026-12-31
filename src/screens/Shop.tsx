@@ -70,23 +70,23 @@ function useLoadShop(kind?: ShopKind) {
   useEffect(() => { void latest.current.refresh(kind).catch(() => {}); }, [kind]);
   return shop;
 }
-/** The shelf, with the shop tab descriptions (operations update 2026-11-07). */
+/** Short descriptions keep the shelf easy to scan at phone and desktop widths. */
 const ITEMS = [
-  { kind: "lotto", title: "데일리 로또", unit: "1장", price: LOTTO_RULES.price, desc: "혹시 당첨되겠어? 라는 생각은 버리고 일단 사 보세요!" },
-  { kind: "speetto", title: "스피또", unit: "1장", price: SPEETTO_RULES.price, desc: "언제 17시 30분까지 기다립니까? 지금 바로 긁어서 당첨되세요!" },
-  { kind: "slot", title: "슬롯머신", unit: "1회", price: SLOT_RULES.price, desc: "카지노 가는 게 죄책감이 든다면 예굼방 아케이드에서." },
-  { kind: "tag", title: "별명 태그", unit: "1회", price: NICKNAME_TAG_RULES.price, desc: "나를 가장 잘 나타내는 그 한 단어를 바로 내 이름 옆에 달아 보세요." },
+  { kind: "lotto", title: "데일리 로또", unit: "1장", price: LOTTO_RULES.price, desc: "오늘의 행운 번호를 골라요." },
+  { kind: "speetto", title: "스피또", unit: "1장", price: SPEETTO_RULES.price, desc: "한 칸씩 긁어 당첨을 확인해요." },
+  { kind: "slot", title: "슬롯머신", unit: "1회", price: SLOT_RULES.price, desc: "같은 그림 세 개를 맞춰요." },
+  { kind: "tag", title: "별명 태그", unit: "1회", price: NICKNAME_TAG_RULES.price, desc: "이름 옆에 나만의 태그를 달아요." },
 ] as const;
 /** How many of today's free uses are left on the shelf, before anything else. */
-function FreeToday() {
+function FreeToday({ compact = false }: { compact?: boolean }) {
   const shop = useShop();
   const limits = shop.freeLimits ?? DAILY_FREE;
   const open = ITEMS.filter(({ kind }) => limits[kind] > 0 && !shop.off.includes(kind));
   if (!shop.canPurchase || !shop.free || !open.length) return null;
   const left = open.reduce((sum, { kind }) => sum + (shop.free?.[kind] ?? 0), 0);
   return <p className={`shop-free${left ? "" : " used"}`} role="note">
-    <strong>{left ? `오늘 무료 이용권 ${left}장이 남았어요` : "오늘 무료 이용권을 다 썼어요"}</strong>
-    <span>{left ? "무료부터 먼저 쓰고, 남은 건 자정에 사라져요" : "자정이 지나면 새로 채워져요"}</span>
+    <strong>{left ? `오늘 무료 이용권 ${left}장${compact ? "" : "이 남았어요"}` : "오늘 무료 이용권을 다 썼어요"}</strong>
+    <span>{!left ? "자정이 지나면 새로 채워져요" : compact ? "자정까지 사용" : "무료부터 먼저 쓰고, 남은 건 자정에 사라져요"}</span>
   </p>;
 }
 interface ShelfProps { go: (path: string) => void; gold: number; kuji: KujiSummary | null }
@@ -100,7 +100,7 @@ function KujiCard({ go, gold, kuji, desktop }: ShelfProps & { desktop: boolean }
     { closed, canPurchase: shop.canPurchase, pending: shop.pending?.kind });
   return <button type="button" data-product="kuji" className={`card shop-item${shop.off.includes("kuji") ? " paused" : ""}`} onClick={() => go("/shop/kuji")}>
     <span className="shop-icon" style={{ background: art.drop.tint }}><img src={artSrc("drop")} alt="" width={50} height={50} decoding="async" /></span>
-    <span className="shop-item-text"><strong>예굼쿠지</strong><span>{desktop ? "남은 경품을 보고 뽑아요." : "다 같이 뽑는 한 판. 마지막 한 장에는 라스트원 보상도 있어요."}</span></span>
+    <span className="shop-item-text"><strong>예굼쿠지</strong><span>남은 경품을 보고 뽑아요.</span></span>
     <span className="shop-item-meta">
       <span className="tab-chip lavender">{kujiStock(offer.remaining)}</span>
       <span className={`tab-chip ${offer.available ? "mint" : "grey"}`}>{offer.blocked ?? "뽑기 가능"}</span>
@@ -109,13 +109,6 @@ function KujiCard({ go, gold, kuji, desktop }: ShelfProps & { desktop: boolean }
     {desktop && <Chevron direction="right" size={26} />}
   </button>;
 }
-
-const shelfCaption = {
-  lotto: "오늘의 행운 번호를 골라요.",
-  speetto: "한 칸씩 긁어 당첨을 확인해요.",
-  slot: "같은 그림 세 개를 맞춰요.",
-  tag: "이름 옆에 나만의 태그를 달아요.",
-};
 
 function ShopCards(props: ShelfProps & { desktop: boolean }) {
   const { go, desktop } = props;
@@ -127,7 +120,7 @@ function ShopCards(props: ShelfProps & { desktop: boolean }) {
       const free = shop.free?.[kind] ?? 0;
       return <button type="button" key={kind} data-product={kind} className={`card shop-item${paused ? " paused" : ""}`} onClick={() => go(`/shop/${kind}`)}>
         <span className="shop-icon" style={{ background: SHOP_ART[kind].tint }}><img src={SHOP_ART[kind].src} alt="" width={50} height={50} decoding="async" /></span>
-        <span className="shop-item-text"><strong>{title}</strong><span>{desktop ? shelfCaption[kind] : desc}</span></span>
+        <span className="shop-item-text"><strong>{title}</strong><span>{desc}</span></span>
         <span className="shop-item-meta">
           {paused ? <span className="tab-chip grey">잠시 쉬는 중이에요</span> : shop.canPurchase && <>
             <span className="tab-chip lavender">보유 {held}장</span>
@@ -152,10 +145,9 @@ export function ShopMain({ admin, pcSide, ...shelf }: ShelfProps & {
       {admin}
       <ShopNotice />
       <section className="card pc-shelf">
-        <TabHeader title="상점" gold={shelf.gold} />
+        <header className="tab-header"><h1>상점</h1><FreeToday compact /></header>
         <ShopCards {...shelf} desktop />
       </section>
-      <FreeToday />
     </div>
     <aside className="pc-rail">{pcSide}</aside>
   </div>;

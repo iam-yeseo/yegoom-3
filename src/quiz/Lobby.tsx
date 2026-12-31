@@ -3,6 +3,7 @@ import { QUIZ_RULES } from "../../shared/balance";
 import { quizCut, quizHours, quizPeople, quizTime, type QuizResponse, type QuizResult } from "../../shared/quiz";
 import { BottomBar } from "../components/BottomBar";
 import { FactRow, InfoRow, PageHero } from "../components/Page";
+import { useDesktop } from "../desktop/viewport";
 import { ExpandButton } from "../screens/GameTiles";
 import { useFit } from "./fit";
 import { gold, missed, span, when } from "./format";
@@ -34,6 +35,7 @@ export function QuizLobby(props: Props) {
 
 /** A question is open and still unanswered. What it asks is not said yet. */
 function Struck({ data, now, left, admin }: Props & { left: number }) {
+  const desktop = useDesktop();
   const { mine, solveUntil } = data.summary, open = data.summary.open!;
   const mineLeft = solveUntil ? Math.max(0, Math.ceil((Date.parse(solveUntil) - now) / 1000)) : 0;
   const [title, body] = admin ? ["운영자는 구경만 할 수 있어요", "문제와 정답은 닫힌 뒤에 모두에게 공개돼요."]
@@ -43,9 +45,11 @@ function Struck({ data, now, left, admin }: Props & { left: number }) {
     : [`누르는 순간 ${SOLVE}초가 시작돼요`, "페이지를 나가도 시간은 계속 가요. 시간을 넘기면 이번 문제는 안 푼 걸로 남아요."];
   // What pressing the button costs has to be read before it is pressed.
   useFit(".quiz-strip", 3, `${open.id} ${mine} ${title} ${data.tried.length}`);
-  return <div className="quiz-open">
-    <section className="card tab-card quiz-card quiz-stage" aria-label="열린 문제">
-      <div className="tab-card-head"><h2>벼락이 떨어졌어요!</h2><b className="tab-chip peach" role="timer">{left ? `${span(left)} 남음` : "닫히는 중"}</b></div>
+  return <>
+    <section className="card tab-card quiz-card quiz-stage quiz-open" aria-label="열린 문제">
+      <div className="tab-card-head"><h2>벼락이 떨어졌어요!</h2>
+        <b className="tab-chip peach" role="timer">{!left ? "닫히는 중" : desktop ? `참여 마감까지 ${span(left)}` : `${span(left)} 남음`}</b>
+      </div>
       <img className="quiz-art is-struck" src="/quiz/open.webp" alt="" width={150} height={150} fetchPriority="high" />
       <QuizPrize amount={open.total} />
       {open.carry > 0 && <p className="quiz-carry">지난 문제의 {gold(open.carry)}가 넘어와 더 커졌어요</p>}
@@ -53,7 +57,7 @@ function Struck({ data, now, left, admin }: Props & { left: number }) {
       <QuizTried tried={data.tried} />
     </section>
     <div className="quiz-strip peach"><strong>{title}</strong><p>{body}</p></div>
-  </div>;
+  </>;
 }
 
 /** My part is over. Whether it was right is told only when the round closes. */

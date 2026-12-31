@@ -15,6 +15,7 @@ export interface Notice {
   items: readonly { title: string; body: string }[];
   /** Picture over the newest post (under public/). Without one the characters stand there. */
   image?: string;
+  imageLayout?: 'portrait';
 }
 
 export const NOTICES: readonly Notice[] = [
@@ -24,8 +25,12 @@ export const NOTICES: readonly Notice[] = [
     title: '제1회 예굼 올림픽이 열려요',
     summary: '1월 1일부터 10일까지 날마다 여덟 종목을 겨뤄요. 지금부터 미리 훈련할 수 있어요. 메달과 골드, 여기서만 주는 별명 태그가 있어요.',
     image: '/olympics/torch.webp',
+    imageLayout: 'portrait',
     items: [
       { title: '1월 1일 0시에 공식 개막', body: '열흘 동안 날마다 자유투, 컬링, 승부차기, 볼링, 양궁, 사격, 골프, 100m 달리기를 해요. 일정과 보상은 홈 맨 위 카드에서 미리 볼 수 있어요.' },
+      { title: '내 순위와 활동을 한눈에', body: 'PC 랭킹에서 시상대에 오른 사람은 한 번만 보여요. 내 이름 옆에는 ‘나’가 붙어요. 내 정보에서는 닉네임 바로 아래에 이번 주 점수와 출석, 도전과제가 모여요.' },
+      { title: '오늘 쓸 무료권부터 확인해요', body: '상점 위쪽에 무료권 수와 만료 시각이 보여요. PC에서는 슬롯과 별명 태그 뽑기 버튼을 가격과 함께 오른쪽에 모았어요. 작은 휴대폰에서도 쿠지 번호판을 한눈에 보기 쉬워졌어요.' },
+      { title: '게임을 시작하기 전에', body: '벼락퀴즈는 참여 마감까지 남은 시간과 문제를 풀 수 있는 시간을 따로 알려 줘요. 금고 털기에서는 실패했을 때의 벌금을 금액과 함께 확인하기 쉬워졌어요.' },
       { title: '예굼쿠지는 한 장에 500G', body: '몇 장을 뽑아도 한 장에 500G예요. 휴대폰에서도 처음엔 한 줄에 10장씩 보여요. ‘크게 보기’를 누르면 한 줄에 5장씩, ‘한눈에 보기’를 누르면 다시 10장씩 보여요. 보기를 바꿔도 고른 번호는 그대로예요.' },
       { title: '경기 기회를 지켜요', body: '경기 중 뒤로 가기를 누르면 나갈지 먼저 물어봐요. 사격은 화면이 준비돼야 기회를 쓰고, 달리기에서 소리나 나가기 버튼을 키보드로 눌러도 부정 출발로 처리되지 않아요.' },
       { title: '별명 태그를 버리기 전에 한 번 더', body: '뽑은 태그는 엔터를 누르면 보관해요. 버릴 때는 이름과 등급을 한 번 더 확인할 수 있어요.' },

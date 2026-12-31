@@ -52,7 +52,8 @@ const NOTICES_SHOWN = 4;
  * The newest one is a card with a picture, the others are lines of one card. */
 function NoticePost({ notice, unread, open, top = false, onToggle }: { notice: Notice; unread: boolean; open: boolean; top?: boolean; onToggle: () => void }) {
   return <article className={`notice-post${top ? " card top" : ""}${unread ? " unread" : ""}${open ? " open" : ""}`}>
-    <button type="button" className="notice-head" aria-expanded={open} aria-controls={`notice-${notice.id}`} onClick={onToggle}>
+    <button type="button" className="notice-head" data-layout={top && notice.image ? notice.imageLayout : undefined}
+      aria-expanded={open} aria-controls={`notice-${notice.id}`} onClick={onToggle}>
       {top && (notice.image ? <img className="notice-picture" src={notice.image} alt="" />
         : <span className="notice-picture characters" aria-hidden="true">{(["axolotl", "bunny", "cat"] as const).map(key => <Character key={key} artKey={key} large />)}</span>)}
       <span className="notice-line">

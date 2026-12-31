@@ -49,6 +49,32 @@
 .vault-warning { padding: 18px; border-radius: 20px; background: #ffe6df; color: #b5432f; word-break: keep-all; }
 .vault-warning strong { display: block; font-size: 14px; font-weight: 800; line-height: 20px; }
 .vault-warning p { margin-top: 4px; font-size: 13px; line-height: 1.6; }
+/* Leave the fine in view above the fixed action on the entry screen.
+   A locked or sealed vault still uses the full illustration. */
+@media (max-width: 1023px), (max-height: 539px) {
+  .vault-body:has(.vault-form) .vault-scene {
+    width: max(64px, 174px - 2 * var(--bar-inset)); margin-top: 10px;
+  }
+  .vault-warning { padding-block: 14px; }
+}
+@media (max-width: 1023px) and (max-height: 839px), (max-height: 539px) {
+  .vault-body:has(.vault-form) .vault-scene { display: none; }
+  .vault-form .vault-warning { grid-row: 1; }
+}
+@media (max-width: 1023px) and (max-height: 719px), (max-height: 539px) {
+  .vault-body:has(.vault-form) .tab-card { padding-block: 10px; }
+  .vault-form .vault-warning { padding: 8px 12px; }
+  .vault-form, .vault-body:has(.vault-form) { gap: 8px; }
+  .vault-form :is(.vault-input, .vault-add, .vault-picks) { margin-top: 8px; }
+}
+@media (min-width: 540px) and (max-height: 480px) {
+  .vault-body:has(.vault-form) .vault-stage {
+    display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 16px; padding-block: 6px;
+  }
+  .vault-stage:has(+ .vault-form) .tab-card-head { grid-column: 1 / -1; }
+  .vault-stage:has(+ .vault-form) .vault-number { grid-row: 2 / span 2; margin: 0; }
+  .vault-stage:has(+ .vault-form) :is(.vault-last, .vault-breakdown) { margin: 0; text-align: left; }
+}
 .vault-demo { align-self: center; }
 .vault-case { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 72px; padding: 14px 0; border-radius: 0; background: none; color: inherit; text-align: left; }
 .vault-case + .vault-case { border-top: 1px solid #f3eee8; }

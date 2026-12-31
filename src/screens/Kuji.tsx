@@ -221,7 +221,10 @@ export function Kuji({ onBack }: { onBack: () => void }) {
           <PageHero caption={`제${kuji.boardId}판 · 남은 쿠지`} art={<img src={artSrc("drop")} alt="" />}><strong>{kuji.remaining}<small>/ {KUJI_RULES.size}</small></strong></PageHero>
           <div className="card">
             <div className="kuji-view">
-              <strong>한 장 {won(KUJI_RULES.price)}</strong>
+              <div className="kuji-view-label">
+                <b>제{kuji.boardId}판 · {kuji.remaining}/{KUJI_RULES.size}장 남음</b>
+                <strong>한 장 {won(KUJI_RULES.price)}</strong>
+              </div>
               <button type="button" aria-controls="kuji-board" onClick={() => setCompact(value => !value)}>
                 <svg aria-hidden="true" viewBox="0 0 16 16">{compact
                   ? <path d="M1 1h6v6H1zM9 1h6v6H9zM1 9h6v6H1zM9 9h6v6H9z" />

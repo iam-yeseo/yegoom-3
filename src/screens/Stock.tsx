@@ -420,20 +420,17 @@ function line(values: number[], width: number, height: number, low: number, high
 }
 /** 1일: the latest trading day's 10-minute prices on the 09:00–18:00 axis with
  * the daily limit lines; 1주/1개월: daily closes, plus today's price if trading. */
-function Chart({ detail, range }: { detail: StockDetailView; range: Range }) {
-  const { stock } = detail;
+function Chart({ stock, range, all }: { stock: StockDetailView["stock"]; range: Range; all: number[] }) {
   const company = info(stock.ticker);
   const day = range === "day";
-  const values = (range === "day" ? detail.ticks : dailyCloses(detail, DAYS[range])).map(({ price }) => price);
-  const base = day ? stock.prevClose : values[0] ?? stock.price;
+  const base = day ? stock.prevClose : all[0]!;
   const limits = day ? [Math.floor(stock.prevClose * (1 + LIMIT)), Math.ceil(stock.prevClose * (1 - LIMIT))] : [];
-  const all = values.length ? values : [stock.price];
   const low = Math.min(...all, ...limits) * 0.99;
   const high = Math.max(...all, ...limits) * 1.01;
-  const slots = day ? 55 : Math.max(all.length, 2);
+  const slots = day ? 55 : all.length;
   const path = line(all, 330, 150, low, high, slots);
   const y = (v: number) => 150 - ((v - low) / (high - low || 1)) * 150;
-  const lastX = slots > 1 ? ((all.length - 1) / (slots - 1)) * 330 : 330;
+  const lastX = ((all.length - 1) / (slots - 1)) * 330;
   const rising = all[all.length - 1]! >= base;
   // The colours of the change beside it: at least 3:1 on the card and on the fill under the line.
   const color = rising ? "#B5432F" : "#2F6A99";
@@ -446,7 +443,7 @@ function Chart({ detail, range }: { detail: StockDetailView; range: Range }) {
     <svg ref={svg} viewBox="0 0 334 150" role="img" aria-label={`${label} ${company.name} 가격 흐름`}>
       {limits.map((value, i) => <path key={i} d={`M0 ${y(value).toFixed(1)}H334`} stroke={i ? "#D5E8F7" : "#FBDDD5"} strokeWidth="1.5" strokeDasharray="4 5" />)}
       {day && <path d={`M0 ${y(stock.prevClose).toFixed(1)}H334`} stroke="#EDE7E1" strokeWidth="1" />}
-      {all.length > 1 && <path className="chart-area" d={`${path} L${lastX.toFixed(1)} 150 L0 150 Z`} fill={rising ? "#FFE9E3" : "#DFF0FB"} />}
+      <path className="chart-area" d={`${path} L${lastX.toFixed(1)} 150 L0 150 Z`} fill={rising ? "#FFE9E3" : "#DFF0FB"} />
       <path className="chart-line" d={path} pathLength={1} strokeDasharray="1" fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
       <circle className="chart-end" cx={lastX} cy={y(all[all.length - 1]!)} r="5" fill={color} stroke="#fff" strokeWidth="2.5" />
     </svg>
@@ -457,14 +454,20 @@ const HOURS = [9, 11, 13, 15, 18];
 function ChartCard({ detail }: { detail: StockDetailView }) {
   const [range, setRange] = useState<Range>("day");
   const closes = range === "day" ? [] : dailyCloses(detail, DAYS[range]);
+  const prices = (range === "day" ? detail.ticks : closes).map(({ price }) => price);
   const axis = range === "day" ? HOURS.map(hour => ({ label: `${String(hour).padStart(2, "0")}시`, at: (hour - 9) / 9 }))
     : closes.filter((_, i) => i === 0 || i === closes.length - 1).map(({ date }, i) => ({ label: monthDay(date), at: i }));
   return (
     <section className="card tab-card stack-card chart-card">
       <Segmented label="차트 기간" panelId="stock-chart-panel" options={[{ value: "day", label: "1일" }, { value: "week", label: "1주" }, { value: "month", label: "1개월" }]} value={range} onChange={setRange} />
       <div className="segment-stack" {...segmentPanel("stock-chart-panel", range)} tabIndex={0}>
-        <Chart key={range} detail={detail} range={range} />
-        <div className="chart-axis">{axis.map(({ label, at }) => <span key={at} style={{ left: `${at * 100}%`, translate: `${at * -100}%` }}>{label}</span>)}</div>
+        {prices.length < 2 ? <div className="chart-empty">
+          <strong>{prices.length ? "아직 가격 기록이 하나예요" : "아직 가격 기록이 없어요"}</strong>
+          <p>기록이 쌓이면 이곳에 그래프가 보여요.</p>
+        </div> : <>
+          <Chart key={range} stock={detail.stock} range={range} all={prices} />
+          <div className="chart-axis">{axis.map(({ label, at }) => <span key={at} style={{ left: `${at * 100}%`, translate: `${at * -100}%` }}>{label}</span>)}</div>
+        </>}
       </div>
     </section>
   );

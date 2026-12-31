@@ -270,6 +270,8 @@ export function Ranking({
   }))) : null, [lastWeek, displayNameOf]);
   // Second place on the left, first in the middle, third on the right.
   const podium = [table[1], table[0], table[2]].filter(Boolean);
+  // A fourth player can share third place. Only skip the players on stage.
+  const rest = table.slice(podium.length);
   const viewer = table.find(row => row.id === viewerId);
   const myStanding = viewer ? { rank: viewer.rank, score: viewer.weeklyScore } : null;
   const buckets = loaded?.buckets ?? [];
@@ -285,9 +287,10 @@ export function Ranking({
     {podium.map(player => {
       const rank = Math.min(player.rank, 3), { block, ink } = placeOf(player.rank);
       const name = <span className="podium-name"><PersonName username={player.username} fallback={player.displayName} honorific={false} /></span>;
-      return <div key={player.username} className="podium-place" data-rank={rank}>
+      const mine = !!pcSide && player.id === viewerId;
+      return <div key={player.username} className="podium-place" data-rank={rank} aria-current={mine || undefined}>
         <PodiumCharacter username={player.username} rank={rank} />
-        {pcSide && name}
+        {pcSide && <div className="pc-podium-name">{name}{mine && <span className="pc-rank-label">나</span>}</div>}
         <div className="podium-block" style={{ background: block }}>
           <span className="podium-rank" style={{ color: ink }}>{player.rank}위</span>
           {!pcSide && name}
@@ -304,10 +307,9 @@ export function Ranking({
   const standingsPanel = <div {...segmentPanel("ranking-standings", period)} tabIndex={0} className="segment-stack">
     {!pcSide && remaining}
     {winners}
-    {pcSide ? !!table.length && <div className="ranking-table">
-      {table.map(row => <PlaceRow key={row.username} row={row} mine={row.id === viewerId} top={table[0].weeklyScore} />)}
-    </div> : table.length > 3 && <section className="card ranking-table" aria-label="나머지 순위">
-      {table.slice(3).map(row => <PlaceRow key={row.username} row={row} />)}
+    {rest.length > 0 && <section className={pcSide ? "ranking-table" : "card ranking-table"} aria-label="나머지 순위">
+      {rest.map(row => <PlaceRow key={row.username} row={row} mine={!!pcSide && row.id === viewerId}
+        top={pcSide ? table[0].weeklyScore : undefined} />)}
     </section>}
   </div>;
   return (

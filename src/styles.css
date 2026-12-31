@@ -635,6 +635,7 @@ details:not(.ticket-day) > summary::after {
   background: linear-gradient(180deg, #e8dffc 0, var(--cream) 400px) no-repeat, var(--cream);
 }
 .login-hero { text-align: center; }
+.login-intro { display: none; }
 .login-hero > .wordmark {
   gap: 12px;
   margin: 0;
@@ -754,7 +755,15 @@ details:not(.ticket-day) > summary::after {
     min-height: calc(100dvh - 64px);
   }
 }
+@media (min-width: 1180px) and (min-height: 700px) {
+  .login-intro { display: block; margin: 8px 0 0; color: var(--muted); font-size: 15px; line-height: 1.55; }
+  .login-characters { justify-content: space-evenly; height: 132px; margin-top: 6px; }
+  @media (pointer: coarse) {
+    .login-page:focus-within .login-intro { display: none; }
+  }
+}
 @media (min-width: 1180px) {
+  .login-page { padding-top: clamp(16px, 100dvh - 670px, 105px); }
   .desktop-brand {
     display: block;
     position: fixed;

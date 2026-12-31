@@ -242,6 +242,8 @@ export function Slot({ onBack }: { onBack: () => void }) {
         {(!shop.slot || missingRequest) && !busy && message && <button type="button" className="text-button" onClick={() => void shop.refresh("slot").catch(() => {})}>다시 불러오기</button>}
         {shop.pending && shop.pending.kind !== "slot" && <p className="page-note" role="status">진행 중인 구매 화면에서 구매 결과를 먼저 확인해 주세요.</p>}
         {pending && !busy && <p className="page-note">같은 요청으로 다시 확인하면 처음 결과를 불러와요.</p>}
+      </div>
+      <div className="game-panel">
         <BottomBar desktopInline label="슬롯머신 돌리기" split={freeSpins > 0} note={!shop.canPurchase || shop.loading && !shop.slot ? null
           : freeSpins > 0 ? <><span>오늘 무료 이용권 {freeSpins}장</span><span>다 쓰면 1회 {price}</span></>
           : !pending && shop.gold < SLOT_RULES.price ? "이용권과 골드가 부족해요"
@@ -250,8 +252,6 @@ export function Slot({ onBack }: { onBack: () => void }) {
             {busy ? phase === "checking" ? "결과 확인 중…" : "돌아가는 중…" : !pending && freeSpins > 0 ? "돌리기 · 이용권 1장" : buttonLabel}
           </button>
         </BottomBar>
-      </div>
-      <div className="game-panel">
         <SlotHistory spins={shownRecent} loading={shop.loading} />
         <p className="page-note">당첨 확률 {SLOT_RULES.jackpotPercent}%.{SLOT_RULES.dailyLimit === null && " 횟수 제한은 없어요."}</p>
       </div>

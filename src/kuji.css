@@ -7,7 +7,7 @@
 
 /* A hundred tickets: yellow ones can be drawn, the rest show what they were. */
 /* Keep the hit box still, even when tapping twice during press feedback. */
-.kuji-view { display: none; }
+.kuji-view, .kuji-view-label b { display: none; }
 .kuji-board { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; padding: 17px 14px; }
 .kuji-board button { position: relative; display: grid; place-items: center; min-width: 0; aspect-ratio: 1; padding: 0; border-radius: 9px; background: #fff1cc; color: #795500; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; touch-action: manipulation; }
 .kuji-board button.drawn { background: #f3eee8; color: var(--muted); font-weight: 400; }
@@ -31,6 +31,16 @@
   .kuji-board.compact button.selected span { visibility: hidden; }
   .kuji-board.compact svg { position: static; grid-area: 1 / 1; width: 52%; }
   .kuji-board.compact span { grid-area: 1 / 1; }
+}
+/* On short phones the remaining count and unit price share the switch's
+   44px row so that the last tickets stay above the purchase button. */
+@media (max-width: 767px) and (max-height: 700px) {
+  .kuji-page .page-hero { display: none; }
+  .kuji-view { padding: 10px 10px 10px 12px; gap: 6px; }
+  .kuji-view-label { display: grid; gap: 2px; line-height: 20px; word-break: keep-all; }
+  .kuji-view-label b { display: block; font-size: 14px; }
+  .kuji-view-label strong { font-size: 13px; }
+  .kuji-view button { flex: none; font-size: 13px; padding-inline: 10px; }
 }
 @media (max-width: 350px) {
   .kuji-board { gap: 3px; padding-inline: 10px; }

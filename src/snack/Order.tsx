@@ -213,6 +213,7 @@ export function Order({ step, menus, cards, request, count, onCards, onRequest, 
     {banner}
     <div className="tab-card-head snack-heading">
       <h2>{received ? "주문이 접수됐어요" : step === "review" ? "주문서" : "오늘의 메뉴"}</h2>
+      {step === "review" && <span className="snack-columns"><span>배점</span><span>내 카드</span></span>}
       {receipt}
       {editable && <button type="button" onClick={fill}>{complete ? "다시 섞기" : "한 번에 담기"}</button>}
     </div>

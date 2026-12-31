@@ -112,6 +112,31 @@ test('the home rank chip covers every tie case and share competition ranks with 
   }
 });
 
+test('PC 공동 3위가 목록에도 남고 세 명 이하일 때는 빈 목록이 없다', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 540 });
+  const snapshot = await signedInSnapshot(page);
+  const players: Person[] = [['siwon', '시원', 30], ['min', '민', 20], ['soeun', '소은', 10], ['yeseo', '예서', 10]];
+  let payload = withPlayers(snapshot, players);
+  await page.route('**/api/bootstrap', route => route.fulfill({ json: payload }));
+  await page.route('**/api/ranking?**', route => route.fulfill({ json: {
+    period: 'week', range: { start: '2026-10-26', end: '2026-11-01' },
+    standings: payload.players.map(p => ({ ...p, userId: p.id, score: p.weeklyScore })),
+    buckets: [], history: [], nextBefore: null, serverTime: MORNING,
+  } }));
+  await page.goto('/#/ranking');
+  const panel = page.locator('.pc-standings');
+  await expect(panel.locator('.podium-rank')).toHaveText(['2위', '1위', '3위']);
+  await expect(panel.locator('.place-row b')).toHaveText(['3']);
+  await expect(panel.locator('.place-row[aria-current] strong')).toHaveText('예서나');
+  for (const count of [3, 2, 1]) {
+    payload = withPlayers(snapshot, players.slice(-count));
+    await page.reload();
+    await expect(panel.locator('.podium-place')).toHaveCount(count);
+    await expect(panel.locator('.podium-place[aria-current] .podium-name')).toHaveText('예서');
+    await expect(panel.locator('.ranking-table')).toHaveCount(0);
+  }
+});
+
 test('home identity uses the current profile photo and truncates a long nickname beside the bell', async ({ page }) => {
   const snapshot = await signedInSnapshot(page);
   const photo = `data:image/webp;base64,${(await readFile('tests/fixtures/photo-square.webp')).toString('base64')}`;
