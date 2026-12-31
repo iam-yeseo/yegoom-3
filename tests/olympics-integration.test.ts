@@ -114,7 +114,7 @@ describe('a game of the Olympics', () => {
     const { min } = ids as { min: string };
     const shooting = await start(min, 'shooting', at(4, '09:00:00')), kicks = await start(min, 'penalty', at(4, '09:00:00'));
     const away = 40 * MINUTES;
-    const shots = [1_500, 2_500, away, away + 900].map(t => ({ x: 96, y: 120, t }));
+    const shots = [1_500, 2_500, away, away + 1_100].map((t, i) => ({ x: 40, y: -25, t, ...(i < 2 ? { b: 600 } : null) }));
     expect((await finish(min, shooting.attempt.id, shots, at(4, '09:50:00'))).attempt.detail).toMatchObject({ sport: 'shooting', shots: 4 });
     expect((await finish(min, kicks.attempt.id, [{ power: 60, aim: 20, t: away }], at(4, '09:50:00'))).attempt.detail).toMatchObject({ sport: 'penalty', kicks: 1 });
     const free = await start(min, 'freethrow', at(4, '10:00:00'));

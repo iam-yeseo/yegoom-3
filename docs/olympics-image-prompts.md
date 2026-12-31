@@ -15,7 +15,7 @@
 | 메달과 우승컵 | `VkvBm7sChMhupdQmb8sH` | 2048×2048 | `gold` `silver` `bronze` `cup` |
 | 경기 화면 소품 | `NePIo2rKUubzt5HrWDpO` | 2048×1360 | `ball` `pin` `doll` `bow` `tree` `horn` |
 
-사격 판정(`shared/olympics/shooting.ts`의 `DOLL`)은 `doll.webp`에서 잰 비율을 쓴다. 이 그림을 바꾸면 판정 값도 함께 고친다.
+사격은 종이 표적을 쏘는 3D 게임으로 바뀌어 `doll.webp`를 쓰지 않는다. 표적지는 `src/olympics/play/shooting-scene.ts`가 직접 그리고, 권총과 사격장은 블렌더로 만든 `public/olympics/shooting.glb`에 있다.
 
 ## 프롬프트
 

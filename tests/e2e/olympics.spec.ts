@@ -179,8 +179,15 @@ test.describe('a day on the server', () => {
     await go(page, '/olympics/shooting');
     await button(page, '오전 경기 시작하기').click();
     await expect(page.locator('.play-frame canvas')).toBeVisible();
-    await page.waitForTimeout(3_300);
-    for (const x of [90, 180, 270]) { await gesture(page, [[x, 170]]); await page.waitForTimeout(350); }
+    // The 3D range is fetched when the game opens; the gun is loaded a second after every shot.
+    const fire = button(page, '쏘기!'), breath = page.locator('.shooting-breath');
+    for (let shot = 1; shot <= 3; shot++) {
+      await expect(fire).toBeVisible({ timeout: 20_000 });
+      // The breath is held once, and has to be caught before it can be held again.
+      if (shot === 1) { await breath.click(); await expect(breath).toHaveText('참는 중'); }
+      await fire.click();
+      await expect(page.locator('.shooting-shots li[data-state="done"], .shooting-shots li[data-state="ten"]')).toHaveCount(shot);
+    }
     await clock.moveTo(1);
     await button(page, '나가기').click();
     await expect(page.locator('.olympic-dialog')).toContainText('이어서 할 수 없어요');

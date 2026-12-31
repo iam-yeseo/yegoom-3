@@ -4,7 +4,7 @@ import { BOWLING, judgeBowling, scoreFrame, startBowling, type BowlInput } from 
 import { COURSE, GOLF, GREENWAY, golfAim, golfInput, judgeGolf, lieAt, startGolf, type GolfInput } from '../shared/olympics/golf';
 import { judgeOlympic, olympicSeed } from '../shared/olympics/judge';
 import { OLYMPIC_DAY_MAX, OLYMPIC_END, OLYMPIC_SPORTS, OLYMPIC_START, ceremoniesDue, olympicMoment, placesOf } from '../shared/olympics/rules';
-import { BOOTH, SHOOTING, judgeShooting, openRange, zoneOf, type GunInput } from '../shared/olympics/shooting';
+import { HAND, HOLD, HOLD_EVERY, HOLD_FELT, SHOOTING, SHOOTING_TOTAL, clampGun, cleanShooting, handOf, judgeShooting, movementAt, pointsText, ringRadius, takenUpAt, tenthsAt, type GunInput } from '../shared/olympics/shooting';
 import { SPRINT, gunAt, judgeSprint, startRun } from '../shared/olympics/sprint';
 import { dayMedals, standingsOf } from '../shared/olympics/standings';
 import { recordText, resultText } from '../shared/olympics/text';
@@ -70,20 +70,90 @@ describe('the five new sports', () => {
     expect(judgeArchery(arrows, 5)).toMatchObject({ complete: true });
     expect(judgeArchery(arrows.slice(0, 7), 5).complete).toBe(false);
   });
-  it('hits a doll only while it stands, and its vital spots for two', () => {
-    const range = openRange(21), inputs: GunInput[] = [];
-    for (let t = SHOOTING.firstMs; inputs.length < BOOTH.bullets && t < 60_000; t += 60) {
-      const doll = range.dolls(t).find(view => view.standing);
-      if (!doll || (inputs.length && t - inputs[inputs.length - 1]!.t < SHOOTING.reloadMs)) continue;
-      const hole = BOOTH.holes[doll.hole]!, shelf = BOOTH.shelves[hole.shelf]!;
-      let spot: { x: number; y: number } | null = null;
-      for (let y = shelf.y - shelf.doll; y < shelf.y && !spot; y += 2) if (zoneOf(doll.hole, hole.x, y) === 'head') spot = { x: hole.x, y: y + 4 };
-      const input = { ...spot!, t };
-      inputs.push(input);
-      expect(range.shoot(input).points).toBe(SHOOTING.points.head);
+  it('scores a pellet to a tenth on a target of the real size', () => {
+    expect([1, 7, 10].map(points => ringRadius(points) * 2)).toEqual([155.5, SHOOTING.black, 11.5]);
+    expect([0, .8, .81, 8, 8.01, 16, 72, 80, 80.01].map(tenthsAt)).toEqual([109, 109, 108, 100, 99, 90, 20, 10, 0]);
+    // A hole that only touches a ring's line has that ring's points.
+    for (let points = 1; points <= 10; points++) {
+      expect(Math.floor(tenthsAt(ringRadius(points) + SHOOTING.pellet / 2) / 10)).toBe(points);
+      expect(Math.floor(tenthsAt(ringRadius(points) + SHOOTING.pellet / 2 + .01) / 10)).toBe(points - 1);
     }
-    expect(judgeShooting(inputs, 21)).toMatchObject({ complete: true, points: 20, vital: 10 });
-    expect(judgeShooting([{ x: 2, y: 2, t: 4_000 }], 21)).toMatchObject({ points: 0, complete: false });
+    expect(pointsText(109 * SHOOTING_TOTAL)).toBe('261.6');
+  });
+  /** Someone who undoes every movement of the hand, `off` millimetres beside the middle. */
+  const steady = (seed: number, off = 0, gap = 1_500): GunInput[] => {
+    const hand = handOf(seed), inputs: GunInput[] = [];
+    for (let i = 0; i < SHOOTING_TOTAL; i++) {
+      const up = takenUpAt(i, inputs[i - 1]?.t ?? 0), t = up + gap, sway = hand.sway(t, gap), rest = hand.rest(i);
+      inputs.push({ x: clampGun(off - sway.x - rest.x), y: clampGun(-sway.y - rest.y), t });
+    }
+    return inputs;
+  };
+  it('fires three sheets of eight, where the moving hand really pointed', () => {
+    const inputs = steady(21), result = judgeShooting(inputs, 21);
+    expect(inputs).toHaveLength(24);
+    expect(result).toMatchObject({ complete: true, tenths: 2_616, tens: 24, cs: Math.round(inputs[23]!.t / 10) });
+    expect(judgeShooting(steady(21, 16), 21).shots.every(shot => shot.tenths >= 89 && shot.tenths <= 90)).toBe(true);
+    // The same aim in another session, or a moment later, goes somewhere else.
+    expect(judgeShooting(inputs, 22).tenths).toBeLessThan(2_300);
+    expect(judgeShooting(inputs.map(input => ({ ...input, t: input.t + 400 })), 21).tenths).toBeLessThan(result.tenths);
+    expect(judgeShooting(inputs.slice(0, 5), 21)).toMatchObject({ complete: false, tenths: 545 });
+  });
+  it('moves the hand all the time, least between two breaths, and more when it tires', () => {
+    const hand = handOf(5), far = (from: number, held: number) => {
+      let sum = 0;
+      for (let t = from; t < from + 60_000; t += 20) { const { x, y } = hand.sway(t, held); sum += Math.sqrt(x * x + y * y); }
+      return sum / 3_000;
+    };
+    expect(far(0, 0)).toBeGreaterThan(4);
+    expect(far(0, 60_000) / far(0, 0)).toBeCloseTo(HAND.tired.most, 5);
+    const still: number[] = [], breathing: number[] = [];
+    for (let t = 0; t < 60_000; t += 20) { const sway = hand.sway(t, 0); (sway.breath ? breathing : still).push(sway.y); }
+    const mean = (list: number[]) => list.reduce((sum, value) => sum + value, 0) / list.length;
+    expect(still.length).toBeGreaterThan(1_000);
+    expect(mean(breathing) - mean(still)).toBeGreaterThan(8);
+    for (let i = 0; i < SHOOTING_TOTAL; i++) { const { x, y } = hand.rest(i), size = Math.sqrt(x * x + y * y); expect(size).toBeGreaterThanOrEqual(HAND.settle.least - 1e-9); expect(size).toBeLessThanOrEqual(HAND.settle.most); }
+  });
+  it('lies almost still for two seconds while the breath is held', () => {
+    const hand = handOf(8), size = (drawn: number) => {
+      let sum = 0;
+      for (let t = 0; t < 60_000; t += 20) { const { x, y } = hand.sway(t, 0, drawn); sum += Math.sqrt(x * x + y * y); }
+      return sum;
+    };
+    expect(HOLD.still).toBe(2_000);
+    for (const drawn of [HOLD.draw, HOLD.draw + HOLD.still - 1]) expect(size(drawn) / size(Infinity)).toBeCloseTo(HOLD.left, 2);
+    expect([-1, 0, HOLD_FELT, 60_000].map(movementAt)).toEqual([1, 1, 1, 1]);
+    // It comes and goes without a jump.
+    for (let t = 0; t < HOLD_FELT; t += 16) expect(Math.abs(movementAt(t + 16) - movementAt(t))).toBeLessThan(.06);
+  });
+  it('judges a shot with the breath that was held, and gives the next one time', () => {
+    const hand = handOf(4), t = 1_800, b = 900, sway = hand.sway(t, t, t - b), rest = hand.rest(0);
+    const shot = { x: clampGun(-sway.x - rest.x), y: clampGun(-sway.y - rest.y), t, b };
+    expect(cleanShooting([shot])).toEqual([shot]);
+    expect(judgeShooting([shot], 4).tenths).toBe(109);
+    expect(judgeShooting([{ x: shot.x, y: shot.y, t }], 4).tenths).toBeLessThan(109);
+    const next = (more: Partial<GunInput>) => cleanShooting([shot, { x: 0, y: 0, t: b + HOLD_EVERY + 500, ...more }]);
+    expect(next({ t: t + SHOOTING.reloadMs, b })).toBeInstanceOf(Array);
+    expect(next({ b: b + HOLD_EVERY })).toBeInstanceOf(Array);
+    for (const wrong of [b + HOLD_EVERY - 1, b + HOLD_EVERY + 501, b, 1.5, null as unknown as number]) expect(next({ b: wrong })).toBeTypeOf('string');
+    // Nobody holds a breath for a sheet that does not hang yet.
+    const full = steady(4).slice(0, 8), up = takenUpAt(8, full[7]!.t), ninth = (from: number) => cleanShooting([...full, { x: 0, y: 0, t: up + SHOOTING.reloadMs, b: from }]);
+    expect(ninth(up)).toBeInstanceOf(Array); expect(ninth(up - 1)).toBeTypeOf('string');
+  });
+  it('takes no shot before the gun is loaded or the new sheet hangs', () => {
+    const inputs = steady(3, 0, SHOOTING.reloadMs);
+    expect(cleanShooting(inputs)).toEqual(inputs);
+    expect(inputs[8]!.t - inputs[7]!.t).toBe(SHOOTING.changeMs + SHOOTING.reloadMs);
+    for (const index of [0, 3, 8]) expect(cleanShooting(inputs.map((input, i) => i === index ? { ...input, t: input.t - 1 } : input))).toBeTypeOf('string');
+    expect(cleanShooting([...inputs, { x: 0, y: 0, t: inputs[23]!.t + 5_000 }])).toBeTypeOf('string');
+    expect(cleanShooting([{ x: 3_001, y: 0, t: 2_000 }])).toBeTypeOf('string');
+    expect(cleanShooting([{ x: .5, y: 0, t: 2_000 }])).toBeTypeOf('string');
+  });
+  it('puts the faster of two equal shooters first, and one who left behind both', () => {
+    const rank = (inputs: GunInput[]) => { const judged = judgeOlympic('shooting', inputs, 9); if (typeof judged === 'string') throw new Error(judged); return judged.rank!; };
+    const fast = rank(steady(9, 0, 1_500)), slow = rank(steady(9, 0, 2_500)), left = rank(steady(9).slice(0, 23));
+    expect(fast.score).toBe(slow.score); expect(fast.tie).toBeGreaterThan(slow.tie);
+    expect(left.score).toBeLessThan(fast.score); expect(left.tie).toBeLessThan(slow.tie);
   });
   it('plays nine holes, each with a tee on the fairway and a cup on the green', () => {
     for (const hole of COURSE) { expect(lieAt(hole, hole.tee)).toBe('fairway'); expect(lieAt(hole, hole.cup)).toBe('green'); }

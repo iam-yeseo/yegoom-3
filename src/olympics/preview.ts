@@ -45,7 +45,7 @@ function sampleRecord(sport: OlympicSport, luck: number, random: () => number): 
       return { score: points, tie: 0, detail: { sport, points, frames, strikes: frames.filter(frame => frame.points === 30).length, spares: frames.filter(frame => frame.throws.length === 2 && frame.throws[0]! + frame.throws[1]! === 10).length } };
     }
     case "archery": { const points = Math.round(between(104, 141)), average = Math.round((150 - points) * 6.1 / 1.5 + random() * 8); return { score: points, tie: 0 - average, detail: { sport, points, average, tens: Math.max(0, Math.round((points - 110) / 4)), arrows: 15 } }; }
-    case "shooting": { const points = Math.round(between(9, 19)), cs = Math.round(between(3_300, 1_750) + random() * 200); return { score: points, tie: 0 - cs, detail: { sport, points, cs, vital: Math.max(0, points - 10), shots: 10 } }; }
+    case "shooting": { const tenths = Math.round(between(1_980, 2_470)), cs = Math.round(between(9_800, 6_200) + random() * 900); return { score: tenths, tie: 0 - cs, detail: { sport, tenths, cs, tens: Math.max(0, Math.round((tenths - 2_150) / 17)), shots: 24 } }; }
     case "golf": {
       const strokes = Math.round(between(41, 26)), holes = Array.from({ length: 9 }, () => Math.floor(strokes / 9));
       for (let extra = strokes - holes.reduce((sum, hole) => sum + hole, 0); extra > 0; extra--) holes[Math.floor(random() * 9)]!++;

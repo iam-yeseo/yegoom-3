@@ -281,8 +281,8 @@ ElevenLabs Music v2.5(`eleven_music_v2_5`)로 만든 무보컬 곡 세 개와 So
 | `release.mp3` | 양궁 놓기 | 활시위가 튕기는 소리 | `qXJ2s8NxVR1Ige2bdSYr` |
 | `arrow.mp3` | 양궁 적중 | 화살이 짚 과녁에 꽂히는 소리 | `UZMyxWhDz9wzwHv7XsAG` |
 | `cork.mp3` | 사격 발사 | 장난감 코르크 총 소리 | `XG1U3W63sOaMaII7nAAX` |
-| `doll.mp3` | 사격 적중 | 봉제 인형이 넘어지는 소리 | `10h4eZpIKBa3XEN73wqe` |
-| `curtain.mp3` | 사격 막이 오를 때 | 작은 코르크가 천 막에 맞는 소리 | `nEOpaDERNHiKTuJqTKff` |
+| `doll.mp3` | 지금은 쓰지 않음(예전 사격의 인형 적중) | 봉제 인형이 넘어지는 소리 | `10h4eZpIKBa3XEN73wqe` |
+| `curtain.mp3` | 사격장에 들어갈 때, 표적지를 바꿀 때 | 작은 코르크가 천 막에 맞는 소리 | `nEOpaDERNHiKTuJqTKff` |
 | `swing.mp3` | 골프 샷 | 골프채가 공을 치는 소리 | `grNzdgGy7Asae6k69buw` |
 | `putt.mp3` | 골프 퍼팅 | 퍼터로 살살 미는 소리 | `Ua1S3hTZbuh2hl8kiFDV` |
 | `cup.mp3` | 골프 홀인 | 공이 컵에 들어가는 소리 | `9oR8emGghz0qdWg16QaV` |

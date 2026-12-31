@@ -3,6 +3,8 @@
 .olympic-stats > span { font-size: 13px; }
 .olympic-stats b { font-size: 14px; }
 .olympic-clock { min-width: 58px; padding: 6px 10px; border-radius: 999px; background: #fff; color: #b5432f; font-size: 14px; font-weight: 800; line-height: 18px; font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; }
+/* Beside the picture the sound button has a column of its own; the clock grows to the left of it. */
+.play-top-right:has(.olympic-clock) { justify-content: flex-end; }
 .olympic-practice { position: absolute; z-index: 1; top: 0; left: 0; right: 0; margin: 0; padding: 7px 12px; background: #ffd866; color: #4d3a00; font-size: 12px; line-height: 18px; text-align: center; pointer-events: none; }
 .olympic-practice b { margin-right: 8px; font-size: 13px; font-weight: 800; }
 .olympic-stage .arcade-callout { top: 52%; }
@@ -49,15 +51,37 @@
 .olympic-note svg { color: #2f6a99; }
 .olympic-note i { min-width: 10px; font-style: normal; text-align: center; }
 
-.shooting-bullets { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; border-radius: 18px; padding: 12px 16px; background: #fff; color: var(--text); }
-.shooting-bullets small { color: var(--muted); font-size: 11px; }
-.shooting-bullets > span { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; align-self: center; }
-.shooting-bullets i { height: 10px; border-radius: 999px; background: #f3eee8; }
-.shooting-bullets i.is-vital { background: #f47c66; }
-.shooting-bullets i.is-body { background: #f9b3a5; }
-.shooting-bullets i.is-miss { background: #ada4b3; }
-.shooting-bullets i.is-now { background: #fff4cc; box-shadow: inset 0 0 0 2px #ffd866; }
-.shooting-bullets > b { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+/* 사격: this sheet's eight shots, its monitor and the trigger. */
+.shooting-shots { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 0; list-style: none; text-align: center; font-variant-numeric: tabular-nums; }
+.shooting-shots li { min-width: 0; padding: 5px 0; border-radius: 10px; background: #fff; color: #7b7184; font-size: 12px; font-weight: 800; line-height: 18px; letter-spacing: -.3px; }
+.shooting-shots li[data-state="done"] { background: #fff4cc; color: #4d3a00; }
+.shooting-shots li[data-state="ten"] { background: #ffe0d9; color: #a63c29; }
+.shooting-shots li[data-state="now"] { color: var(--text); box-shadow: inset 0 0 0 2px #f79486; }
+.shooting-buttons { display: grid; grid-template-columns: minmax(104px, 3fr) 7fr; gap: 10px; }
+.shooting-breath {
+  position: relative; overflow: hidden; min-height: 68px; padding: 0 8px; border: 0; border-radius: 24px; background: #fff; color: #5d4a9c;
+  font: inherit; font-size: 17px; font-weight: 800; white-space: nowrap; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none;
+}
+.shooting-breath > span { position: relative; }
+.shooting-breath::before { content: ""; position: absolute; inset: 0; background: #d9cbfb; transform-origin: left; scale: 0 1; }
+.shooting-breath[data-breath="held"]::before { animation: shooting-breath var(--held) linear reverse both; }
+.shooting-breath[data-breath="caught"]::before { background: #efe9fc; animation: shooting-breath var(--caught) linear both; }
+.shooting-breath:is([data-breath="caught"], [data-breath="off"]) { color: #7b7184; cursor: default; }
+.shooting-breath[data-breath="off"] { background: #f3effc; }
+@keyframes shooting-breath { from { scale: 0 1; } to { scale: 1 1; } }
+/* The eyes narrow on the target while the breath is held. */
+.shooting-focus { position: absolute; inset: 0; background: radial-gradient(circle at 50% 40%, transparent 42%, #2a1f3c80); opacity: 0; transition: opacity .4s; pointer-events: none; }
+.shooting-focus[data-on] { opacity: 1; }
+.play-bottom .shooting-trigger { min-height: 68px; border-radius: 24px; font-size: 22px; user-select: none; -webkit-user-select: none; touch-action: none; }
+.play-bottom .shooting-trigger.is-waiting { background: #f3d6cf; color: #7d5a53; }
+.shooting-monitor { position: absolute; top: 10px; left: 10px; width: 21%; border-radius: 12px; background: #fffdf8; box-shadow: 0 4px 14px rgba(58, 51, 64, .14); pointer-events: none; }
+.olympic-stage[data-practice] .shooting-monitor { top: 42px; }
+.olympic-stage.is-shooting canvas { cursor: none; }
+.olympic-stage.is-shooting[data-state="over"] canvas { cursor: auto; }
+/* Above the sheet while aiming, below it while it is looked at. */
+.olympic-stage.is-shooting .arcade-callout { top: 14%; }
+.olympic-stage.is-shooting:is([data-state="change"], [data-state="over"], [data-state="count"]) .arcade-callout { top: 74%; }
+.olympic-stage.is-shooting .arcade-coach { bottom: 4%; }
 
 .sprint-track { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 14px; border-radius: 999px; background: #fff; color: var(--text); font-size: 12px; font-weight: 800; pointer-events: none; box-shadow: 0 4px 14px rgba(58, 51, 64, .08); }
 .olympic-stage[data-practice] .sprint-track { top: 42px; }

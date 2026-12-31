@@ -19,7 +19,7 @@ export type OlympicDetail =
   | { sport: 'penalty'; goals: number; kicks: number; cs: number }
   | { sport: 'bowling'; points: number; strikes: number; spares: number; frames: { throws: number[]; points: number | null }[] }
   | { sport: 'archery'; points: number; average: number; tens: number; arrows: number }
-  | { sport: 'shooting'; points: number; cs: number; vital: number; shots: number }
+  | { sport: 'shooting'; /** The sum in tenths of a point. */ tenths: number; cs: number; /** Shots of ten points or more. */ tens: number; shots: number }
   | { sport: 'golf'; strokes: number; holes: number[] }
   | { sport: 'sprint'; status: 'finish' | 'out' | 'short'; cs: number | null; warnings: number; metres: number };
 export interface OlympicRecord {
@@ -92,8 +92,8 @@ export function judgeOlympic(sport: OlympicSport, inputs: readonly unknown[], se
     }
     case 'shooting': {
       const result = judgeShooting(inputs as Parameters<typeof judgeShooting>[0], seed);
-      return { detail: { sport, points: result.points, cs: result.cs, vital: result.vital, shots: inputs.length }, complete: result.complete,
-        rank: inputs.length ? { score: result.points, tie: result.complete ? 0 - result.cs : UNFINISHED } : null, playedMs: result.playedMs };
+      return { detail: { sport, tenths: result.tenths, cs: result.cs, tens: result.tens, shots: inputs.length }, complete: result.complete,
+        rank: inputs.length ? { score: result.tenths, tie: result.complete ? 0 - result.cs : UNFINISHED } : null, playedMs: result.playedMs };
     }
     case 'golf': {
       const result = judgeGolf(inputs as Parameters<typeof judgeGolf>[0], seed);

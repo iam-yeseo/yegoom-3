@@ -43,7 +43,7 @@ export const RESUMABLE: Record<OlympicSport, boolean> = {
 };
 /** Roughly how long one game takes, for the warning before a late start. */
 export const SPORT_MINUTES: Record<OlympicSport, number> = {
-  freethrow: 1, curling: 2, penalty: 3, bowling: 4, archery: 3, shooting: 1, golf: 5, sprint: 1,
+  freethrow: 1, curling: 2, penalty: 3, bowling: 4, archery: 3, shooting: 3, golf: 5, sprint: 1,
 };
 
 const at = (date: string, time: string) => Date.parse(`${date}T${time}+09:00`);

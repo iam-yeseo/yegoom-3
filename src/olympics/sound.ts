@@ -24,7 +24,7 @@ export const SPORT_CLIPS: Record<OlympicSport, ClipSet> = {
   penalty: { ...CROWD, touch: sfx("bounce", .4), kick: sfx("kick", 1), whistle: sfx("whistle", .62), net: sfx("goalnet", 1), save: sfx("save", .95), post: sfx("post", .95) },
   bowling: { ...CROWD, touch: sfx("tick", .5), roll: sfx("roll", .85), pins: sfx("pins", 1), strike: sfx("strike", 1), gutter: sfx("gutter", .8) },
   archery: { ...CROWD, draw: sfx("draw", .6), release: sfx("release", .9), arrow: sfx("arrow", 1), miss: sfx("sand", .5) },
-  shooting: { ...CROWD, whistle: sfx("whistle", .5), cork: sfx("cork", .95), doll: sfx("doll", 1), curtain: sfx("curtain", .5), tick: sfx("tick", .5) },
+  shooting: { ...CROWD, whistle: sfx("whistle", .5), cork: sfx("cork", .95), paper: sfx("arrow", .4), curtain: sfx("curtain", .5), tick: sfx("tick", .35) },
   golf: { ...CROWD, touch: sfx("tick", .45), swing: sfx("swing", .75), putt: sfx("putt", 1), land: sfx("bounce", .3), splash: sfx("splash", 1), sand: sfx("sand", .8), cup: sfx("cup", .95) },
   sprint: { ...CROWD, gun: sfx("gun", .85), step: sfx("step", .6), megaphone: sfx("megaphone", .7), whistle: sfx("whistle", .5) },
 };
