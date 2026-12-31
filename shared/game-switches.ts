@@ -1,6 +1,7 @@
 // The games an operator can switch off from the admin page. The prediction
 // games (기상·퇴근·운세) keep their own dated switch in their rules.
 export const SWITCH_GAMES = [
+  { id: 'olympics', name: '제1회 예굼 올림픽' },
   { id: 'catchmind', name: '캐치마인드' },
   { id: 'vault', name: '금고 털기' },
   { id: 'quiz', name: '벼락퀴즈대회' },
@@ -64,7 +65,7 @@ export function switchShopForPath(pathname: string): SwitchShop | null {
  */
 export function blockedWhileOff(pathname: string, method: string): SwitchId | null {
   if (method === 'GET' || method === 'HEAD' || !pathname.startsWith('/api/')) return null;
-  if (/\/finish$/.test(pathname) || pathname === '/api/mystery/actions' || pathname === '/api/mystery/keep' || pathname === '/api/quiz/answer') return null;
+  if (/\/finish$/.test(pathname) || pathname === '/api/mystery/actions' || pathname === '/api/mystery/keep' || pathname === '/api/olympics/save' || pathname === '/api/quiz/answer') return null;
   if (pathname === '/api/shop/speetto/reveal') return null;
   return switchGameForPath(pathname) ?? switchShopForPath(pathname);
 }

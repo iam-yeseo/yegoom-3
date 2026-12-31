@@ -40,6 +40,11 @@ export type NotificationPayload =
   /** answer: the right option, 1–5. gold: the reader's share, 0 when wrong or late. */
   | { kind: 'quiz'; event: 'result'; roundId: string; answer: number; winners: number; total: number; gold: number }
   | { kind: 'snack'; roundDate: string }
+  /** 제1회 예굼 올림픽. medals: the reader's gold, silver and bronze of that evening. */
+  | { kind: 'olympics'; event: 'open' }
+  | { kind: 'olympics'; event: 'ceremony'; date: string; medals: [number, number, number]; gold: number }
+  | { kind: 'olympics'; event: 'final'; champions: string[]; place: number | null; gold: number }
+  | { kind: 'olympics'; event: 'tag'; text: string }
   /** An operator has taken the photo in the reader's own room down. */
   | { kind: 'room'; event: 'photo' }
   | { kind: 'stock'; event: 'delisted' | 'whale'; ticker: string; name: string; detail: string }
@@ -139,6 +144,19 @@ export function notificationText(notification: AppNotification, name: (userId: s
     }
     case 'snack':
       return { title: '예기요 · 문 앞에 야식이 도착했어요', body: '배달 봉투를 열어 보세요.', link: '#/play/snack', emoji: '🛵' };
+    case 'olympics': {
+      const emoji = payload.event === 'open' ? '🔥' : payload.event === 'final' ? '🏆' : payload.event === 'tag' ? '🏷️' : '🏅';
+      if (payload.event === 'open') return { title: '제1회 예굼 올림픽이 시작됐어요', body: '여덟 종목을 지금 할 수 있어요.', link: '#/olympics', emoji };
+      if (payload.event === 'tag') return { title: `전용 태그 '${payload.text}'${subjectParticle(payload.text)} 왔어요`, body: '별명 태그 화면에서 달 수 있어요.', link: '#/olympics/final', emoji };
+      if (payload.event === 'final') {
+        const names = payload.champions.map(name).join(', ');
+        return { title: `${names}${subjectParticle(names)} 올림픽에서 ${payload.champions.length > 1 ? '공동 우승' : '우승'}했어요!`,
+          body: payload.place && payload.gold ? `최종 ${payload.place}위 보상 ${gold(payload.gold)}` : '최종 순위를 확인해 보세요.', link: '#/olympics/final', emoji };
+      }
+      const won = payload.medals.map((count, index) => (count ? `${['금', '은', '동'][index]} ${count}개` : '')).filter(Boolean).join(', ');
+      return { title: `${Number(payload.date.slice(5, 7))}월 ${Number(payload.date.slice(8))}일 시상 결과가 나왔어요`,
+        body: `${won || '여덟 종목 결과를 확인해 보세요'}${payload.gold ? ` · 받은 골드 ${gold(payload.gold)}` : ''}`, link: `#/olympics/day/${payload.date}`, emoji };
+    }
     case 'room':
       return { title: '마이룸 액자의 사진을 내렸어요', body: '다른 플레이어가 불편할 수 있는 사진이라 운영자가 내렸어요. 방과 다른 전시는 그대로 보여요.', link: '#/myroom', emoji: '🖼️' };
     case 'stock':
@@ -163,7 +181,7 @@ export function notificationText(notification: AppNotification, name: (userId: s
  * just won, a vault or quiz opening or result, a delivery, an administrator's notice and my own newly achieved challenge.
  * Everything else — a revealed answer, a market event, a reward or a turn that
  * is already mine — waits in the centre behind the bell. */
-const TOAST_KINDS: ReadonlySet<NotificationPayload['kind']> = new Set(['lotto', 'speetto', 'admin', 'achievement', 'vault', 'quiz', 'snack']);
+const TOAST_KINDS: ReadonlySet<NotificationPayload['kind']> = new Set(['lotto', 'speetto', 'admin', 'achievement', 'vault', 'quiz', 'snack', 'olympics']);
 export function isToastWorthy(notification: AppNotification, viewerId: string, serverNow: number): boolean {
   const age = serverNow - Date.parse(notification.createdAt);
   const kind = notification.payload.kind;

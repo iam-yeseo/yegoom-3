@@ -1,3 +1,4 @@
+import { OLYMPIC_TAG_PAYMENT } from '../shared/olympics/rules';
 import { ACHIEVEMENT_BY_KEY, ACHIEVEMENT_CLAIM_LIMIT, ACHIEVEMENT_RULES, ACHIEVEMENTS, isAchievementKey, type AchievementClientEvent, type AchievementProgress, type AchievementsResponse } from '../shared/achievements';
 import { CATCHMIND_RULES } from '../shared/balance';
 import { STOCK_RULES, STOCKS } from '../shared/stocks';
@@ -90,6 +91,8 @@ const limitMoveSql = (candle: string, live: string) => `(CASE WHEN EXISTS (SELEC
         WHERE s.ticker = h.ticker AND s.status != 'delisted' AND s.day_open IS NOT NULL AND ${live}))) ELSE 0 END)`;
 const candleBinds = (context: FactContext) => [LISTING_PRICES, context.watermark];
 
+/** A tag that was drawn or evolved. The Olympic ones are prizes: the event counts toward no achievement. */
+const DRAWN_TAG = `payment != '${OLYMPIC_TAG_PAYMENT}'`;
 const exists = (name: keyof Facts, scope: AchievementScope, from: string, once: readonly string[] = [name]): FactDefinition =>
   ({ name, scope, sql: `EXISTS (SELECT 1 FROM ${from})`, once });
 // A player can claim a one-time reward immediately after it unlocks. Wait for
@@ -136,9 +139,9 @@ const FACTS: readonly FactDefinition[] = [
   { name: 'slots', scope: 'slot', binds: context => [context.dates, ACHIEVEMENT_RULES.slot.dailySpins - 1], periodic: ['slot_ten'],
     sql: `(SELECT json_group_array(d.value) FROM json_each(?) d
       WHERE EXISTS (SELECT 1 FROM slot_spins WHERE user_id = u.id AND date = d.value LIMIT 1 OFFSET ?))` },
-  exists('tag_first', 'tag', 'nickname_tags WHERE user_id = u.id'),
-  exists('tag_s', 'tag', "nickname_tags WHERE user_id = u.id AND grade = 'S'"),
-  exists('tag_equip', 'tag', 'nickname_tags WHERE user_id = u.id AND equipped = 1'),
+  exists('tag_first', 'tag', `nickname_tags WHERE user_id = u.id AND ${DRAWN_TAG}`),
+  exists('tag_s', 'tag', `nickname_tags WHERE user_id = u.id AND grade = 'S' AND ${DRAWN_TAG}`),
+  exists('tag_equip', 'tag', `nickname_tags WHERE user_id = u.id AND equipped = 1 AND ${DRAWN_TAG}`),
   exists('tag_evolve_success', 'tag', 'nickname_tag_evolutions WHERE user_id = u.id AND success = 1'),
   exists('tag_evolve_fail', 'tag', 'nickname_tag_evolutions WHERE user_id = u.id AND success = 0'),
   exists('tag_evolve_lost', 'tag', 'nickname_tag_evolutions WHERE user_id = u.id AND success = 0 AND material_lost = 1'),
@@ -339,7 +342,7 @@ export function achievementScopesFor(pathname: string): readonly AchievementScop
   if (exact[pathname]) return exact[pathname];
   const prefixes: [string, readonly AchievementScope[]][] = [
     ['/api/games/', ['prediction']], ['/api/catchmind/', ['catchmind']], ['/api/claw/', ['claw']],
-    ['/api/freethrow/', ['freethrow']], ['/api/subway/', ['subway']], ['/api/santa/', []], ['/api/arcade/', []], ['/api/bingo', []], ['/api/toilet', []], ['/api/yacht/', []], ['/api/yacht-single/', []], ['/api/myroom/', []],
+    ['/api/freethrow/', ['freethrow']], ['/api/subway/', ['subway']], ['/api/santa/', []], ['/api/olympics/', []], ['/api/arcade/', []], ['/api/bingo', []], ['/api/toilet', []], ['/api/yacht/', []], ['/api/yacht-single/', []], ['/api/myroom/', []],
   ];
   return prefixes.find(([prefix]) => pathname.startsWith(prefix))?.[1] ?? ACHIEVEMENT_SCOPES;
 }
