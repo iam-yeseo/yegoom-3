@@ -51,6 +51,7 @@
 /* 랭킹 */
 .ranking { padding-bottom: 1px; background: linear-gradient(180deg, #ffe9a8 0, #fff9ee 420px); }
 .ranking .tab-body { padding-top: 8px; }
+.pc-standings > .segment-stack { flex: auto; }
 .ranking-week { min-height: 19px; color: #6b6272; font-size: 13px; line-height: 19px; text-align: center; }
 .podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 11px; min-height: 268px; }
 .podium:has(.nick-tag) { --tag-room: 26px; min-height: 294px; }

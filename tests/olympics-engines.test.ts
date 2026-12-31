@@ -11,7 +11,7 @@ import { recordText, resultText } from '../shared/olympics/text';
 import { olympicsCard } from '../src/olympics/words';
 import { previewOlympicsSummary, summaryAt } from '../src/olympics/summary';
 import { createOlympicsPreview } from '../src/olympics/preview';
-import { olympicsDepth, olympicsPage } from '../src/olympics/path';
+import { isOlympicsPath, olympicsDepth, olympicsPage } from '../src/olympics/path';
 
 const at = (text: string) => Date.parse(`${text}+09:00`);
 
@@ -299,6 +299,8 @@ describe('words and the preview', () => {
     expect(olympicsPage('/olympics/day/2027-01-06/golf')).toEqual({ page: 'day', date: '2027-01-06', sport: 'golf' });
     expect(olympicsPage('/olympics/day/2027-02-06')).toEqual({ page: 'main' });
     expect(olympicsPage('/olympics/medals/days')).toEqual({ page: 'medals', days: true });
+    expect(['/olympics', '/olympics/medals/days', '/olympics/day/2027-01-06/golf'].every(isOlympicsPath)).toBe(true);
+    expect(['/olympics/unknown', '/olympics/medals/other', '/olympics/day/2027-02-06', '/olympics/golf/other'].some(isOlympicsPath)).toBe(false);
     expect(['/olympics', '/olympics/golf', '/olympics/day/2027-01-06', '/olympics/day/2027-01-06/golf'].map(olympicsDepth)).toEqual([1, 2, 3, 4]);
   });
   it('plays one official game in the preview and hides friends\' records until 22:00', async () => {

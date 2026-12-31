@@ -74,7 +74,7 @@ test('a signed-in player is notified of a new achievement, opens it from the toa
   await page.goto('/#/profile');
   const event = page.waitForResponse(response => response.url().endsWith('/api/achievements/events') && response.request().method() === 'POST');
   await page.getByRole('button', { name: /^글자 크기/ }).click();
-  await page.getByRole('tab', { name: '작게', exact: true }).click();
+  await page.getByRole('radio', { name: '작게', exact: true }).click();
   expect((await event).status()).toBe(200);
   await page.getByRole('dialog', { name: '글자 크기' }).getByRole('button', { name: '닫기', exact: true }).click();
   const toast = page.locator('.announcement-banner', { hasText: '도전과제' });

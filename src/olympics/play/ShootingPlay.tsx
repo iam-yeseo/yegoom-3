@@ -2,8 +2,31 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { HOLD, HOLD_EVERY, SHOOTING, SHOOTING_TOTAL, pointsText, ringRadius, type GunInput, type GunResult } from "../../../shared/olympics/shooting";
 import { createArcadeSound, type ArcadeSound } from "../../arcade/sound";
 import { SPORT_CLIPS } from "../sound";
-import type { Breath, ShootingMode, ShootingRange } from "./shooting-game";
+import type { Breath, ShootingMode, ShootingRange, ShootingScene } from "./shooting-game";
+import { STAGE } from "./stage";
 import { Callout, ClockPill, OlympicStage, Stats, usePlayGate, type OlympicPlayProps } from "./shell";
+
+export interface ReadyRange { scene: ShootingScene; Range: typeof ShootingRange }
+
+/** Build the actual game canvas before spending a turn, including the lazy chunk and GPU work. */
+export async function prepareShooting(signal: AbortSignal): Promise<ReadyRange> {
+  let scene: ShootingScene | undefined;
+  const prepare = async () => {
+    const { ShootingScene, ShootingRange } = await import("./shooting-game");
+    signal.throwIfAborted();
+    const canvas = document.createElement("canvas");
+    canvas.width = STAGE.width; canvas.height = STAGE.height;
+    scene = new ShootingScene(canvas, signal);
+    await scene.ready;
+    return { scene, Range: ShootingRange };
+  };
+  // Neither a lazy import nor GPU compilation supports AbortSignal.
+  const cancelled = new Promise<never>((_, reject) => {
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+  });
+  try { return await Promise.race([prepare(), cancelled]); }
+  catch (error) { scene?.dispose(); throw error; }
+}
 
 const sumOf = (shots: readonly GunResult[]) => shots.reduce((sum, shot) => sum + shot.tenths, 0);
 const RINGS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -19,9 +42,9 @@ function ShotMonitor({ shots }: { shots: readonly GunResult[] }) {
 /** The breath button empties while the breath is held and fills again while it is caught. */
 const BREATH_TIMES = { "--held": `${HOLD.draw + HOLD.still}ms`, "--caught": `${HOLD_EVERY - HOLD.draw - HOLD.still}ms` } as CSSProperties;
 /** 사격: 10 m air pistol, three sheets of eight shots. The clock never rests. */
-export function ShootingPlay(props: OlympicPlayProps) {
-  const { official, sound } = props;
-  const canvas = useRef<HTMLCanvasElement>(null), trigger = useRef<HTMLButtonElement>(null), lungs = useRef<HTMLButtonElement>(null), range = useRef<ShootingRange | null>(null), effects = useRef<ArcadeSound | null>(null);
+export function ShootingPlay(props: OlympicPlayProps & { prepared: ReadyRange }) {
+  const { official, sound, prepared } = props;
+  const trigger = useRef<HTMLButtonElement>(null), lungs = useRef<HTMLButtonElement>(null), range = useRef<ShootingRange | null>(null), effects = useRef<ArcadeSound | null>(null);
   const inputs = useRef<GunInput[]>([]), latest = useRef(props), startedAt = useRef<number | null>(null);
   latest.current = props;
   const gate = usePlayGate(), running = useRef(gate.running);
@@ -33,47 +56,39 @@ export function ShootingPlay(props: OlympicPlayProps) {
   const [breath, setBreath] = useState<Breath>("free");
   const [shots, setShots] = useState<GunResult[]>([]);
   const [said, setSaid] = useState<{ text: string; good: boolean; version: number }>({ text: "", good: true, version: 0 });
-  const [error, setError] = useState("");
   const seed = props.seedOf(round);
 
   // One range for as long as the screen is open: another round of practice only hangs new sheets.
   useEffect(() => {
     const audio = createArcadeSound(latest.current.sound.muted, SPORT_CLIPS.shooting);
     effects.current = audio; audio.activate();
-    let live = true, taken: GunResult[] = [];
-    const failed = (message: string) => { if (live) setError(message); }, say = (text: string, good = true) => setSaid(before => ({ text, good, version: before.version + 1 }));
+    let taken: GunResult[] = [];
+    const say = (text: string, good = true) => setSaid(before => ({ text, good, version: before.version + 1 }));
     inputs.current = []; startedAt.current = null;
-    // Three.js comes with the game, not with the rest of the Olympics.
-    void import("./shooting-game").then(({ ShootingRange }) => {
-      if (!live) return;
-      try {
-        range.current = new ShootingRange(canvas.current!, audio, {
-          onMode: next => {
-            setMode(next);
-            if (next === "count") { taken = []; inputs.current = []; startedAt.current = null; setShots([]); setPhase(0); say(""); }
-            // Keep the eighth shot on screen through the recoil and the sheet change.
-            if (next === "live" && taken.length) { setPhase(taken.length / SHOOTING.shots); say(""); }
-            if (next === "change") {
-              const sheet = taken.slice(-SHOOTING.shots);
-              say(`${taken.length / SHOOTING.shots}페이즈 ${pointsText(sumOf(sheet))}점`); audio.cheer(taken.length === SHOOTING_TOTAL ? 2 : 1);
-            }
-            if (next === "over" && latest.current.official) latest.current.onFinish(inputs.current);
-          },
-          onStart: at => { startedAt.current = at; },
-          onLoaded: setLoaded,
-          onBreath: setBreath,
-          onShot: (input, result) => {
-            inputs.current = [...inputs.current, input]; taken = [...taken, result];
-            latest.current.onProgress(inputs.current);
-            setShots(taken); say(result.tenths ? `${pointsText(result.tenths)}점` : "빗나갔어요", result.tenths >= 90);
-          },
-          onError: () => failed("사격장을 불러오지 못했어요. 나갔다가 다시 들어와 주세요."),
-        }, latest.current.seedOf(0));
-        range.current.setEnabled(running.current);
-      } catch { failed("이 기기에서는 3D 사격장을 표시할 수 없어요."); }
-    }, () => failed("사격장을 불러오지 못했어요. 나갔다가 다시 들어와 주세요."));
-    return () => { live = false; range.current?.destroy(); range.current = null; audio.dispose(); effects.current = null; };
-  }, []);
+    range.current = new prepared.Range(prepared.scene, audio, {
+      onMode: next => {
+        setMode(next);
+        if (next === "count") { taken = []; inputs.current = []; startedAt.current = null; setShots([]); setPhase(0); say(""); }
+        // Keep the eighth shot on screen through the recoil and the sheet change.
+        if (next === "live" && taken.length) { setPhase(taken.length / SHOOTING.shots); say(""); }
+        if (next === "change") {
+          const sheet = taken.slice(-SHOOTING.shots);
+          say(`${taken.length / SHOOTING.shots}페이즈 ${pointsText(sumOf(sheet))}점`); audio.cheer(taken.length === SHOOTING_TOTAL ? 2 : 1);
+        }
+        if (next === "over" && latest.current.official) latest.current.onFinish(inputs.current);
+      },
+      onStart: at => { startedAt.current = at; },
+      onLoaded: setLoaded,
+      onBreath: setBreath,
+      onShot: (input, result) => {
+        inputs.current = [...inputs.current, input]; taken = [...taken, result];
+        latest.current.onProgress(inputs.current);
+        setShots(taken); say(result.tenths ? `${pointsText(result.tenths)}점` : "빗나갔어요", result.tenths >= 90);
+      },
+    }, latest.current.seedOf(0));
+    range.current.setEnabled(running.current);
+    return () => { range.current?.destroy(); range.current = null; audio.dispose(); effects.current = null; };
+  }, [prepared]);
   useEffect(() => { effects.current?.setMuted(sound.muted); }, [sound.muted]);
   useEffect(() => { range.current?.setEnabled(gate.running); }, [gate.running]);
   // Both buttons work the moment a thumb lands on them, while the other one still aims.
@@ -97,9 +112,9 @@ export function ShootingPlay(props: OlympicPlayProps) {
     top={<Stats items={[["페이즈", `${phase + 1}/${SHOOTING.phases}`], ["점수", pointsText(sumOf(shots))]]} />}
     clock={<ClockPill label="시작부터 걸린 시간" read={elapsed} />}
     stageState={mode}
-    canvas={{ ref: canvas, label: "10m 앞에 종이 표적지가 걸린 사격장. 권총의 가늠쇠를 표적 가운데에 맞추고 쏘기 버튼을 눌러요. 숨 참기 버튼을 누르면 2초 동안 거의 흔들리지 않아요. 가운데에 가까울수록 점수가 높고 10.9점이 가장 높아요." }}
+    canvas={{ prepared: prepared.scene.canvas, label: "10m 앞에 종이 표적지가 걸린 사격장. 권총의 가늠쇠를 표적 가운데에 맞추고 쏘기 버튼을 눌러요. 숨 참기 버튼을 누르면 2초 동안 거의 흔들리지 않아요. 가운데에 가까울수록 점수가 높고 10.9점이 가장 높아요." }}
     bottom={<>
-      <p className="arcade-status" role="status" aria-live="polite">{mode === "loading" ? error ? "" : "사격장 문을 열고 있어요." : count === SHOOTING_TOTAL ? "24발을 모두 쐈어요." : mode === "change" ? "새 표적지로 바꾸고 있어요." : breath === "held" ? "숨을 참았어요. 지금 쏘세요!" : `${mouse ? "마우스로" : "화면을 밀어"} 겨누고, 숨을 참은 다음 쏘세요.`}</p>
+      <p className="arcade-status" role="status" aria-live="polite">{mode === "loading" ? "사격장 문을 열고 있어요." : count === SHOOTING_TOTAL ? "24발을 모두 쐈어요." : mode === "change" ? "새 표적지로 바꾸고 있어요." : breath === "held" ? "숨을 참았어요. 지금 쏘세요!" : `${mouse ? "마우스로" : "화면을 밀어"} 겨누고, 숨을 참은 다음 쏘세요.`}</p>
       <ol className="shooting-shots" aria-label={`${phase + 1}페이즈에서 쏜 점수`}>
         {Array.from({ length: SHOOTING.shots }, (_, i) => <li key={i} data-state={sheet[i] ? sheet[i].tenths >= 100 ? "ten" : "done" : i === sheet.length && !over ? "now" : undefined}>{sheet[i] ? pointsText(sheet[i].tenths) : i + 1}</li>)}
       </ol>
@@ -115,6 +130,5 @@ export function ShootingPlay(props: OlympicPlayProps) {
     <Callout text={said.text} good={said.good} version={said.version} shown={!over || official} />
     {mode === "count" && <div className="arcade-callout is-miss" aria-live="polite"><strong>준비…</strong></div>}
     {mode === "live" && !count && <div className="arcade-coach" aria-hidden="true">노란 점을 가운데로!</div>}
-    {error && <p className="arcade-play-error" role="alert">{error}</p>}
   </OlympicStage>;
 }

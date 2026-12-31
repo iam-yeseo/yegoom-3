@@ -9,7 +9,7 @@ import { FactRow, InfoRow, PageHero } from "../components/Page";
 import { SettingSheet } from "../components/SettingSheet";
 import { Avatar, PersonName, Toolbar, artSrc, honorific, useDisplayNameByIdLookup, useUsernameByIdLookup } from "../components/UI";
 import { formatRecent } from "../format";
-import { anim, confetti, flipY, hop, openSheet, pop, reduced, sparkle } from "../motion";
+import { confetti, flipY, hop, openSheet, pop, reduced, sparkle } from "../motion";
 import { useShop } from "../shop";
 import { ExpandButton } from "./GameTiles";
 import "../kuji.css";
@@ -39,13 +39,6 @@ function Sheet({ title, children, onClose }: { title: string; children: ReactNod
 }
 
 const won = (value: number) => `${value.toLocaleString("ko-KR")}G`;
-const sheets = (count: number) => (count === 1 ? "한 장" : `${count}장`);
-/** "300G 두 장 + 400G 한 장": today's first tickets are cheaper. */
-function priceLine(purchasedToday: number, quantity: number) {
-  const { basePrice, higherPrice, basePriceCount } = KUJI_RULES;
-  const base = Math.min(quantity, Math.max(0, basePriceCount - purchasedToday));
-  return [base ? `${won(basePrice)} ${sheets(base)}` : "", quantity > base ? `${won(higherPrice)} ${sheets(quantity - base)}` : ""].filter(Boolean).join(" + ");
-}
 type Reward = KujiPurchase["reward"];
 function rewardText({ score, gold, lottoTickets, speettoTickets }: Reward) {
   return [score > 0 && `+${score}점`, gold > 0 && `+${won(gold)}`, lottoTickets > 0 && `데일리 로또 ${lottoTickets}장`, speettoTickets > 0 && `스피또 ${speettoTickets}장`]
@@ -136,11 +129,11 @@ function KujiRecent({ draws, busy, onRefresh }: { draws: KujiDraw[]; busy: boole
 }
 
 function Guide({ rewards }: { rewards: KujiResponse["kuji"]["rewards"] }) {
-  const { size, basePrice, higherPrice, basePriceCount } = KUJI_RULES;
+  const { size, price } = KUJI_RULES;
   return <>
     <ol className="rule-list">
       <li>한 판에 쿠지가 {size}장 있어요. 노란 칸을 골라 뽑고, 여러 장을 한 번에 뽑을 수도 있어요.</li>
-      <li>하루에 처음 {basePriceCount}장은 한 장에 {won(basePrice)}, 그다음부터는 {won(higherPrice)}예요.</li>
+      <li>한 장에 {won(price)}예요. 고른 번호를 다시 누르면 선택이 풀려요.</li>
       {rewards.lastOneGold > 0 && <li>판의 마지막 쿠지를 뽑으면 라스트원으로 {won(rewards.lastOneGold)}를 더 받아요.</li>}
       <li>모두 뽑히면 새 판이 열려요.</li>
     </ol>
@@ -157,6 +150,7 @@ export function Kuji({ onBack }: { onBack: () => void }) {
   const pause = shop.off.includes("kuji") ? SHOP_OFF_MESSAGE
     : closed && pending?.kind !== "kuji" ? "자정에 다시 뽑을 수 있어요." : "";
   const canBuy = shop.canPurchase && !pause;
+  const [compact, setCompact] = useState(true);
   const [selected, setSelected] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
@@ -176,14 +170,17 @@ export function Kuji({ onBack }: { onBack: () => void }) {
     setSelected(previous => previous.filter(position => kuji.cells.some(cell => cell.position === position && cell.grade === null)));
   }, [kuji?.cells]);
   const activeSelection = pendingPurchase && pendingPurchase.boardId === kuji?.boardId ? pendingPurchase.positions : selected;
-  const cost = kuji ? kujiCost(kuji.purchasedToday, selected.length) : 0;
+  const cost = kujiCost(selected.length);
+  const shortfall = cost - shop.gold;
+  const picked = selected.slice(-3).map(position => position + 1).join("·") + "번";
   const anotherPending = pending !== null && pending.kind !== "kuji";
+  const canSubmit = canBuy && !anotherPending && (pendingPurchase !== null || (selected.length > 0 && shortfall <= 0));
   async function buy() {
-    if (!kuji || inFlight.current || !canBuy || anotherPending || (!pendingPurchase && selected.length === 0)) return;
+    if (!kuji || inFlight.current || !canSubmit) return;
     inFlight.current = true;
     setBusy(true);
     setError("");
-    const input = pendingPurchase ?? { requestId: crypto.randomUUID(), boardId: kuji.boardId, positions: [...selected] };
+    const input = pendingPurchase ?? { requestId: crypto.randomUUID(), boardId: kuji.boardId, positions: [...selected], expectedCost: cost };
     try {
       const response = await shop.buyKuji(input);
       setDetail(null);
@@ -203,8 +200,16 @@ export function Kuji({ onBack }: { onBack: () => void }) {
     : (error || shop.error) ? <span className="kuji-error" role="alert">{error || shop.error}</span>
     : anotherPending ? "진행 중인 다른 구매 결과를 먼저 확인해 주세요."
     : !kuji || pendingPurchase || !shop.canPurchase ? ""
-    : selected.length ? <><span>{priceLine(kuji.purchasedToday, selected.length)}</span><button type="button" disabled={busy} onClick={() => setSelected([])}>고르기 지우기</button></>
-    : `오늘 ${kuji.purchasedToday}장 뽑았어요 · 다음 한 장 ${won(kuji.nextPrice)}`;
+    : selected.length ? <><span role="status">{shortfall > 0 ? <span className="kuji-error">{won(shortfall)} 부족해요</span>
+      : <>{selected.length > 3 ? "최근 " : ""}<b>{picked}</b> 선택</>}</span>
+      <span className="kuji-edit">
+        <button type="button" disabled={busy} aria-label="마지막 선택 취소" onClick={() => setSelected(previous => previous.slice(0, -1))}>
+          <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7 3 2.5 7.5 7 12M3 7.5h9a4.5 4.5 0 0 1 0 9H9" /></svg>
+          취소
+        </button>
+        <button type="button" disabled={busy} onClick={() => setSelected([])}>전체 해제</button>
+      </span></>
+    : `오늘 ${kuji.purchasedToday}장 뽑았어요 · 한 장 ${won(KUJI_RULES.price)}`;
   return <section className="page kuji-page" data-tone="peach">
     <Toolbar title="예굼쿠지" onBack={onBack} gold={shop.gold} />
     {!kuji ? <div className="page-body">
@@ -214,25 +219,39 @@ export function Kuji({ onBack }: { onBack: () => void }) {
       <div className="page-body game-columns">
         <div className="game-panel">
           <PageHero caption={`제${kuji.boardId}판 · 남은 쿠지`} art={<img src={artSrc("drop")} alt="" />}><strong>{kuji.remaining}<small>/ {KUJI_RULES.size}</small></strong></PageHero>
-          <div className="card kuji-board" role="group" aria-label={`쿠지판 ${KUJI_RULES.size}장`}>
-            {kuji.cells.map(cell => {
-              const chosen = activeSelection.includes(cell.position);
-              return <button key={cell.position} type="button" data-nopress
-                aria-label={`${cell.position + 1}번 쿠지${cell.grade ? `, 이미 뽑힌 ${cell.grade}상` : chosen ? ", 선택됨" : ""}`}
-                aria-pressed={chosen} disabled={cell.grade !== null || busy || pending !== null || !canBuy}
-                className={cell.grade ? "drawn" : chosen ? "selected" : ""}
-                onClick={event => {
-                  anim(event.currentTarget, chosen ? [{ scale: ".85" }, { scale: "1" }] : [{ scale: ".6" }, { scale: "1.15", offset: 0.6 }, { scale: "1" }], { dur: chosen ? 200 : 320, ease: "out", fill: "none" });
-                  setError("");
-                  setSelected(previous => chosen ? previous.filter(position => position !== cell.position) : [...previous, cell.position]);
-                }}>{cell.grade ?? (chosen ? <svg viewBox="0 0 12 10" aria-hidden="true"><path d="m1.6 5.2 3 3 5.8-6.4" /></svg> : "")}</button>;
-            })}
+          <div className="card">
+            <div className="kuji-view">
+              <strong>한 장 {won(KUJI_RULES.price)}</strong>
+              <button type="button" aria-controls="kuji-board" onClick={() => setCompact(value => !value)}>
+                <svg aria-hidden="true" viewBox="0 0 16 16">{compact
+                  ? <path d="M1 1h6v6H1zM9 1h6v6H9zM1 9h6v6H1zM9 9h6v6H9z" />
+                  : <path d="M1 1h4v4H1zM6 1h4v4H6zM11 1h4v4h-4zM1 6h4v4H1zM6 6h4v4H6zM11 6h4v4h-4zM1 11h4v4H1zM6 11h4v4H6zM11 11h4v4h-4z" />}</svg>
+                {compact ? "크게 보기" : "한눈에 보기"}
+              </button>
+            </div>
+            <div id="kuji-board" className={`kuji-board${compact ? " compact" : ""}`} role="group" aria-label={`쿠지판 ${KUJI_RULES.size}장`}>
+              {kuji.cells.map(cell => {
+                const chosen = activeSelection.includes(cell.position);
+                return <button key={cell.position} type="button" data-nopress
+                  aria-label={`${cell.position + 1}번 쿠지${cell.grade ? `, 이미 뽑힌 ${cell.grade}상` : chosen ? ", 선택됨" : ""}`}
+                  aria-pressed={chosen} disabled={cell.grade !== null || busy || pending !== null || !canBuy}
+                  className={cell.grade ? "drawn" : chosen ? "selected" : ""}
+                  onClick={() => {
+                    setError("");
+                    setSelected(previous => previous.includes(cell.position)
+                      ? previous.filter(position => position !== cell.position) : [...previous, cell.position]);
+                  }}>
+                  <span>{cell.grade ?? cell.position + 1}</span>
+                  {chosen && <svg aria-hidden="true" viewBox="0 0 12 10"><path d="m1.6 5.2 3 3 5.8-6.4" /></svg>}
+                </button>;
+              })}
+            </div>
           </div>
           {!shop.canPurchase && <p className="card kuji-loading">운영자 계정은 쿠지를 구매할 수 없어요.</p>}
         </div>
         <div className="game-panel">
-          <BottomBar desktopInline label="쿠지 뽑기" split={!error && !shop.error && !anotherPending && selected.length > 0 && !pendingPurchase} note={note}>
-            <button type="button" className="primary-button" disabled={busy || !canBuy || anotherPending || (!pendingPurchase && selected.length === 0)} onClick={() => void buy()}>
+          <BottomBar desktopInline className="kuji-actions" label="쿠지 뽑기" split={!error && !shop.error && !anotherPending && selected.length > 0 && !pendingPurchase} note={note}>
+            <button type="button" className="primary-button" disabled={busy || !canSubmit} onClick={() => void buy()}>
               {busy ? "쿠지를 확인하는 중…" : pendingPurchase ? "구매 결과 다시 확인" : selected.length ? `${selected.length}장 뽑기 · ${won(cost)}` : "쿠지를 골라 주세요"}
             </button>
           </BottomBar>

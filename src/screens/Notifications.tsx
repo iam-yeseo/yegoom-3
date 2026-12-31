@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { NOTIFICATION_RULES, notificationText, type AppNotification, type NotificationPayload } from "../../shared/notifications";
 import { NOTICES, noticeDateText, type Notice } from "../../shared/notices";
-import { Character, Chevron, Segmented, Toolbar, art, artSrc, honorific, useDisplayNameByIdLookup, type ArtKey } from "../components/UI";
+import { Character, Chevron, Segmented, Toolbar, art, artSrc, honorific, segmentPanel, useDisplayNameByIdLookup, type ArtKey } from "../components/UI";
 import { api } from "../api";
 import { useServerOffset } from "../clock";
 import { formatAgo, formatDay } from "../format";
@@ -93,38 +93,32 @@ export function Notifications({ demo, viewerId, onBack, go, tab, noticesRead, on
   const [nextBefore, setNextBefore] = useState<string | null>(null);
   const [serverTime, setServerTime] = useState<string>();
   const [error, setError] = useState("");
-  const [loadingMore, setLoadingMore] = useState(false);
-  // Reading the list marks the alarms read, so it waits until the 알림 side is actually showing.
+  const [loading, setLoading] = useState(false);
+  const inFlight = useRef(false);
   const showing = tab === "notifications";
-  const [wanted, setWanted] = useState(showing);
-  if (showing && !wanted) setWanted(true);
-  useEffect(() => {
-    if (!wanted) return;
-    let active = true;
-    const load = demo ? Promise.resolve(previewNotifications(viewerId)) : api.notifications(viewerId);
-    load.then(response => {
-      // The server has marked the list read even if the viewer went home in the meantime.
-      if (!demo) onRead(viewerId, response.unread, response.serverTime);
-      if (!active) return;
-      setItems(response.notifications);
+  async function load() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setLoading(true);
+    setError("");
+    const before = nextBefore ?? undefined;
+    try {
+      const response = demo ? previewNotifications(viewerId, before) : await api.notifications(viewerId, before);
+      // The server marked the first page read even if the viewer has since gone home.
+      if (!demo && !before) onRead(viewerId, response.unread, response.serverTime);
+      setItems(previous => before ? [...(previous ?? []), ...response.notifications] : response.notifications);
       setNextBefore(response.nextBefore);
       setServerTime(response.serverTime);
-    }, (cause: unknown) => {
-      if (active) setError(cause instanceof Error ? cause.message : "알림을 불러오지 못했어요.");
-    });
-    return () => { active = false; };
-  }, [demo, viewerId, wanted, onRead]);
-  async function loadMore() {
-    if (!nextBefore || loadingMore) return;
-    setLoadingMore(true);
-    try {
-      const next = demo ? previewNotifications(viewerId, nextBefore) : await api.notifications(viewerId, nextBefore);
-      setItems(previous => [...(previous ?? []), ...next.notifications]);
-      setNextBefore(next.nextBefore);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "알림을 더 불러오지 못했어요.");
-    } finally { setLoadingMore(false); }
+      setError(cause instanceof Error ? cause.message : "알림을 불러오지 못했어요.");
+    } finally {
+      inFlight.current = false;
+      setLoading(false);
+    }
   }
+  // A tab visit, not an error state change, triggers one read or retry. Notices alone never mark alarms read.
+  const visit = useEffectEvent(() => { if (items === null || error) void load(); });
+  useEffect(() => { if (showing) visit(); }, [showing]);
   const now = Date.now() + useServerOffset(serverTime);
   const [allNotices, toggleNotices] = useExpanded("notices");
   const post = (notice: Notice, top = false) => <NoticePost key={notice.id} notice={notice} top={top}
@@ -143,20 +137,20 @@ export function Notifications({ demo, viewerId, onBack, go, tab, noticesRead, on
   return <div className="notifications page">
     <Toolbar title="알림" onBack={onBack} />
     <div className="page-body">
-      <Segmented label="알림 또는 공지" value={tab}
+      <Segmented label="알림 또는 공지" value={tab} panelId="notification-panel"
         options={[{ value: "notifications", label: "알림" }, { value: "notices", label: "공지", badge: unreadNotices }]}
         onChange={next => go(next === "notices" ? NOTICES_PATH : "/notifications")} />
-      {tab === "notices" ? <div className="notification-panel" role="tabpanel" aria-label="공지">
+      {tab === "notices" ? <div className="notification-panel" {...segmentPanel("notification-panel", tab)} tabIndex={newest ? undefined : 0}>
         {newest ? post(newest, true) : <p className="history-empty">아직 올라온 공지가 없어요</p>}
         {older.length > 0 && <section className="card notice-list" aria-label="지난 공지">
           <div id="notice-older">{(allNotices ? older : older.slice(0, NOTICES_SHOWN)).map(notice => post(notice))}</div>
           {older.length > NOTICES_SHOWN && <ExpandButton label={`공지 ${older.length - NOTICES_SHOWN}개 더 펼치기`} open={allNotices} controls="notice-older" onClick={toggleNotices} />}
         </section>}
-      </div> : <div className="notification-panel" role="tabpanel" aria-label="알림">
+      </div> : <div className="notification-panel" {...segmentPanel("notification-panel", tab)}
+        tabIndex={!admin && items?.length === 0 && !nextBefore && !error ? 0 : undefined}>
         {admin}
-        {error && <p className="form-message error" role="alert">{error}</p>}
-        {items === null ? !error && <p className="history-empty" role="status">알림을 불러오는 중…</p>
-          : items.length === 0 && <p className="history-empty">아직 받은 알림이 없어요</p>}
+        {items === null && loading && <p className="history-empty" role="status">알림을 불러오는 중…</p>}
+        {items?.length === 0 && !nextBefore && <p className="history-empty">아직 받은 알림이 없어요</p>}
         {fresh.length > 0 && <section aria-label="새 알림">
           <div className="notification-day"><h2>새 알림</h2>
             <button type="button" onClick={() => setItems(rows => rows?.map(row => row.unread ? { ...row, unread: false } : row) ?? rows)}>모두 읽음</button></div>
@@ -166,7 +160,9 @@ export function Notifications({ demo, viewerId, onBack, go, tab, noticesRead, on
           <div className="notification-day"><h2>{day}</h2></div>
           {list(rows)}
         </section>)}
-        {nextBefore && <button type="button" className="home-expand" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? "불러오는 중…" : "더 보기"}</button>}
+        {error && <p className="form-message error" role="alert">{error}</p>}
+        {(error || nextBefore) && <button type="button" className={error ? "secondary-button" : "home-expand"} disabled={loading}
+          onClick={() => void load()}>{error ? "알림 다시 불러오기" : loading ? "불러오는 중…" : "더 보기"}</button>}
         <p className="page-note">알림은 {NOTIFICATION_RULES.retentionDays}일 동안 보관해요.</p>
       </div>}
     </div>

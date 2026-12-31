@@ -420,7 +420,7 @@ function StockNewsPanel({ state, disabled, onSetAi, onHide }: { state: AdminStat
     </dl>
     <p className="admin-claw-explanation">빙고와 주식 뉴스의 합계예요. 사용량을 받지 못한 호출은 예상 최대 비용으로 계산해요.</p>
     <div className="admin-ai-engine">
-      <Segmented label="AI 엔진" options={[{ value: "openai", label: "OpenAI" }, { value: "anthropic", label: "Claude" }]} value={ai.provider}
+      <Segmented mode="buttons" disabled={disabled || busy} label="AI 엔진" options={[{ value: "openai", label: "OpenAI" }, { value: "anthropic", label: "Claude" }]} value={ai.provider}
         onChange={provider => { if (!disabled && !busy && provider !== ai.provider) void run(() => onSetAi({ provider })); }} />
       <p>{(["openai", "anthropic"] as const).map(engine => `${engineName[engine]} 키 ${ai.keys[engine] ? "있음" : "없음"}`).join(" · ")}</p>
     </div>

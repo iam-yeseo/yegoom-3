@@ -27,6 +27,7 @@ import { normalizeNickname } from "../shared/profile";
 import type { AdminState, AdminBingoConfig, AdminClawConfig, PredictionRules } from "../shared/admin";
 import { createAdminPreview, savePreviewGame, savePreviewClaw, savePreviewBingo, savePreviewOperation, savePreviewSwitch } from "./admin-preview";
 import { SWITCHES, isSwitchGame, switchGameName, type SwitchId } from "../shared/game-switches";
+import { stockInfo } from "../shared/stocks";
 import { GameOff } from "./components/GameOff";
 import { DesktopBrand } from "./components/DesktopBrand";
 import { NotificationToast } from "./NotificationToast";
@@ -38,11 +39,12 @@ import { ANSWER_LIMIT_MS, ApiFailure, GAME_PAUSED_EVENT, api, accountChanged as 
 import { applyAppUpdate, watchAppUpdate } from "./app-update";
 import { onReturn, pollEvery } from "./attention";
 import { markLottoSeen, markViewedLottoDraw } from "./lotto-notice";
-import { reduced } from "./motion";
+import { reduced, toast } from "./motion";
 import { passTo, settleIn, type Passage } from "./passage";
 import { roomAt, visitPath, VISITS_PATH } from "./myroom/invite";
 import { RoomSound } from "./myroom/sound";
 import { cameFrom, moveTo, openedFrom, settleScroll, startScrollMemory } from "./scroll-memory";
+import { navigationHandled } from "./useNavigationGuard";
 import { isIos } from "./input-zoom";
 import { ProfileDirectoryProvider, CharacterProvider, CharacterSprite, TabBar, tabs, readLegacyCharacter, clearLegacyCharacter, choosePreviewCharacter } from "./components/UI";
 import { AttendanceProvider, clearLegacyAttendance, usePreviewAttendance } from "./attendance";
@@ -97,7 +99,7 @@ import { previewStockOrders, stockOrders } from "./stock-orders";
 import type { AchievementClient } from "./screens/Achievements";
 import { createPreviewAchievements } from "./achievements-preview";
 import { ACHIEVEMENTS_PATH } from "../shared/achievements";
-import { Segmented, TabHeader } from "./components/UI";
+import { Segmented, segmentPanel, TabHeader } from "./components/UI";
 
 const Attendance = lazyScreen(() => import("./screens/Attendance").then(module => ({ default: module.Attendance })));
 const Profile = lazyScreen(() => import("./screens/Profile").then(module => ({ default: module.Profile })));
@@ -156,7 +158,7 @@ const COMMUTE_LOCATION_PATH = "/admin/commute-location";
 /** Which file draws a screen. Home, the games tab and the predictions are part of the app itself. */
 const files: [RegExp, { fetch: () => Promise<unknown> }][] = [
   [/^\/admin\/commute-location$/, CommuteLocation],
-  [/^\/achievements$/, Achievements], [/^\/ranking$/, Ranking], [/^\/shop$/, ShopMain], [/^\/profile$/, Profile],
+  [/^\/games\/achievements$/, Achievements], [/^\/ranking$/, Ranking], [/^\/shop$/, ShopMain], [/^\/profile$/, Profile],
   [/^\/attendance$/, Attendance], [/^\/notifications/, Notifications], [/^\/chat$/, Chat], [/^\/myroom(\/dolls\/\d+)?$/, MyRoom], [/^\/myroom\/visits$/, Visits], [/^\/myroom\/visit\//, VisitRoom], [/^\/admin\/photos$/, ReportedPhotos],
   [/^\/shop\/lotto$/, Lotto], [/^\/shop\/speetto$/, Speetto], [/^\/shop\/slot$/, Slot], [/^\/shop\/tag/, NicknameTagShop],
   [/^\/stock$/, StockMarket], [/^\/stock\/news$/, StockNews], [/^\/stock\/[A-Z]{4}$/, StockDetail],
@@ -190,8 +192,9 @@ function useRoute() {
     /** The change still waiting for its file or for the browser's next frame. */
     let waiting: (() => void) | null = null;
     // Going back by a swipe: the phone has already slid the old screen away.
-    const popped = (event: PopStateEvent) => { swiped = event.hasUAVisualTransition === true; };
-    const changed = () => {
+    const popped = (event: PopStateEvent) => { swiped = !navigationHandled(event) && event.hasUAVisualTransition === true; };
+    const changed = (event: HashChangeEvent) => {
+      if (navigationHandled(event)) { heading = null; return; }
       // Two moves in a row: the first one's screen takes its place at once, so
       // that the position noted for it is its own.
       if (waiting) flushSync(waiting);
@@ -750,22 +753,18 @@ export default function App() {
   }, [data?.user.id, catchUp, demo, route]);
   const requestedPath = demo ? route.replace("/preview", "") || "/" : route;
   // The serverless preview can always open the market (sample seeds, no server).
-  const stockBlocked = !FEATURES.stock && !demo && /^\/stock(?:\/|$)/.test(requestedPath);
+  const stockBlocked = !FEATURES.stock && !demo && !!data && /^\/stock(?:\/|$)/.test(requestedPath);
   const adminBlocked = /^\/admin(?:\/|$)/.test(requestedPath) && !adminAllowed && !loading && !!data;
   // 예굼탐정단 is closed (2026-12-25), in the preview too. Its code stays for later.
-  const mysteryBlocked = !FEATURES.mystery && requestedPath === "/play/mystery";
+  const mysteryBlocked = !FEATURES.mystery && (demo || !!data) && requestedPath === "/play/mystery";
   // The 운영 tab is gone: its tools sit on the 게임 and 상점 tabs, so an old link lands on 게임.
-  const adminMoved = /^\/admin(?:\/|$)/.test(requestedPath) && adminAllowed && requestedPath !== COMMUTE_LOCATION_PATH && (demo || requestedPath !== REPORTED_PATH);
+  const adminMoved = adminAllowed && (requestedPath === "/admin" || (demo && requestedPath === REPORTED_PATH));
   const path = stockBlocked || adminBlocked || mysteryBlocked ? "/" : adminMoved ? "/games" : requestedPath;
   const noticeUserId = demo ? adminDemo ? "preview-admin" : previewUser.id : data?.user.id;
   const noticeDrawDate = demo ? adminDemo ? null : previewShop.lottoNotice?.drawDate : data?.lottoNotice?.drawDate;
   useEffect(() => {
     if (path === "/shop/lotto" && noticeUserId && noticeDrawDate) markLottoSeen(noticeUserId, noticeDrawDate);
   }, [path, noticeUserId, noticeDrawDate]);
-  useEffect(() => {
-    if (adminBlocked || mysteryBlocked) window.location.replace(demo ? "#/preview" : "#/");
-    else if (adminMoved) window.location.replace(demo ? "#/preview/games" : "#/games");
-  }, [adminBlocked, mysteryBlocked, adminMoved, demo]);
   const reloadAdmin = useCallback(async () => {
     if (!adminOwner || demo) return;
     const generation = ++adminGeneration.current;
@@ -813,7 +812,7 @@ export default function App() {
   }, [demo, data, gameId, refresh]);
   const kujiOpen = path === "/shop/kuji" || path === "/play/kuji";
   const playId = path.match(/^\/play\/([a-z-]+)$/)?.[1];
-  const play = isSwitchGame(playId) ? playId : undefined;
+  const play = isSwitchGame(playId) && playId !== "olympics" ? playId : undefined;
   const incident = path.startsWith("/play/vault/") ? path.slice("/play/vault/".length) : "";
   const vaultReportId = isVaultId(incident) ? incident : undefined;
   const quizPage = path.startsWith("/play/quiz/") ? path.slice("/play/quiz/".length) : "";
@@ -824,7 +823,7 @@ export default function App() {
   const visitedId = demo ? undefined : roomAt(path);
   const [invited, setInvited] = useState(true);
   useEffect(() => setInvited(true), [visitedId]);
-  const stockId = path.match(/^\/stock\/([A-Z]{4})$/)?.[1];
+  const stockId = path.startsWith("/stock/") ? stockInfo(path.slice("/stock/".length))?.ticker : undefined;
   const go = (to: string) => {
     if (!FEATURES.stock && !demo && /^\/stock(?:\/|$)/.test(to)) { setStockNoticeOpen(true); return; }
     navigate(demo ? `/preview${to === "/" ? "" : to}` : to);
@@ -857,10 +856,12 @@ export default function App() {
       } catch (e) {
         if (isAccountChanged(e)) accountChanged();
         if (e instanceof ApiFailure && e.status === 401) {
+          const hadSession = activeUserId.current !== null;
           activeUserId.current = null;
           setData(null);
           setBootError("");
-          navigate("/login");
+          // A failed sign-in must not discard the link being opened.
+          if (hadSession) navigate("/login");
         }
         throw e;
       } finally {
@@ -1181,8 +1182,25 @@ export default function App() {
   if (stayKey && view && !offNow) stay.current.seenOn = true;
   const pausedGame = isSwitchGame(pausedTarget) && offNow && (!stay.current.seenOn || stay.current.refused) ? pausedTarget : null;
   const wide = useDesktop();
-  // Game pages keep their own back/exit controls even in full-screen play. 출석 체크 is laid out as one of them.
   const olympicsOpen = isOlympicsPath(path);
+  // Sub-pages have their own back button instead of the tab bar. Validate
+  // links against the same destinations after the account and role are known.
+  const subPage = !!play || kujiOpen || olympicsOpen || !!visitedId || !!broughtTo(path) ||
+    !!vaultReportId || quizOpen || !!gameId || !!stockId || [
+      "/chat", ROOM_PATH, VISITS_PATH, COMMUTE_LOCATION_PATH, REPORTED_PATH, "/attendance",
+      "/notifications", NOTICES_PATH, "/stock", "/stock/news", "/shop/lotto", "/shop/speetto",
+      "/shop/slot", "/shop/tag", "/shop/tag/inventory", "/play/catchmind/gallery", DOLLS_PATH,
+    ].includes(path);
+  const unknownLink = !demo && !!data && !tab && !subPage && path !== "/login";
+  useEffect(() => {
+    if (route !== currentRoute()) return;
+    if (adminBlocked || mysteryBlocked || unknownLink) {
+      window.location.replace(demo ? "#/preview" : "#/");
+      toast(adminBlocked ? "접근 권한이 없어 홈으로 이동했어요." : mysteryBlocked
+        ? "종료된 게임이라 홈으로 이동했어요." : "유효하지 않은 링크라 홈으로 이동했어요.", { hold: 3500, wrap: true });
+    } else if (adminMoved) window.location.replace(demo ? "#/preview/games" : "#/games");
+  }, [adminBlocked, mysteryBlocked, unknownLink, adminMoved, demo, route]);
+  // Game pages keep their own back/exit controls even in full-screen play. 출석 체크 is laid out as one of them.
   const desktopGame = wide && me && view && !pausedGame && (gameId || (olympicsOpen && "olympics") || (play !== "snack" && play) || (path === "/attendance" && "attendance") ||
     (vaultReportId && "vault") || (quizOpen && "quiz") || (path === DOLLS_PATH && "claw") ||
     (path === "/play/catchmind/gallery" && "catchmind") || (kujiOpen && "kuji") ||
@@ -1229,7 +1247,8 @@ export default function App() {
               },
               (next) => {
                 applyBootstrap(next);
-                if (path !== "/play/escape" && path !== VISITS_PATH && !visitedId) navigate("/");
+                // Keep the original hash through sign-in, including a retry.
+                if (currentRoute() === "/" || currentRoute() === "/login") navigate("/");
               },
             )
           }
@@ -1272,7 +1291,7 @@ export default function App() {
     onMine={() => window.location.replace(`#${ROOM_PATH}`)} onAccountChanged={() => void refresh()} /></RoomSound>, document.body);
   else if (path === VISITS_PATH && !demo) content = createPortal(<RoomSound key={me.id}><Visits displayName={me.displayName} userId={me.id} onVisit={roomId => go(visitPath(roomId))} onHome={() => go(ROOM_PATH)}
     onAccountChanged={() => void refresh()} /></RoomSound>, document.body);
-  else if (path === ROOM_PATH || path.startsWith(ROOM_PATH + "/")) content = createPortal(<RoomSound key={me.id}><MyRoom exitGuard={roomExit} displayName={me.displayName} onChat={() => go("/chat")} gold={me.gold} onSpent={() => void refresh()} onBack={back} market={stockClient.market} onClaw={() => go("/play/claw")} onBook={() => go(DOLLS_PATH)} bring={broughtTo(path)} onVisits={demo ? undefined : () => go(VISITS_PATH)}
+  else if (path === ROOM_PATH || broughtTo(path)) content = createPortal(<RoomSound key={me.id}><MyRoom exitGuard={roomExit} displayName={me.displayName} onChat={() => go("/chat")} gold={me.gold} onSpent={() => void refresh()} onBack={back} market={stockClient.market} onClaw={() => go("/play/claw")} onBook={() => go(DOLLS_PATH)} bring={broughtTo(path)} onVisits={demo ? undefined : () => go(VISITS_PATH)}
     onVisit={id => go(visitPath(id))} onAccountChanged={accountChanged}
     collection={demo ? { kind: "preview", ...previewClaw.collection } : { kind: "account", userId: me.id }} /></RoomSound>, document.body);
   else if (play === "bungeo") content = <BungeoGame key={me.id} userId={me.id} nickname={me.displayName} preview={demo} onBack={back} />;
@@ -1404,16 +1423,20 @@ export default function App() {
       <div className="games-tab">
         <TabHeader title="게임" gold={me.gold} />
         <div className="games-toggle">
-          <Segmented label="게임 또는 도전과제" value={achievementsOpen ? "achievements" : "games"}
+          <Segmented panelId="games-panel" label="게임 또는 도전과제" value={achievementsOpen ? "achievements" : "games"}
             options={[{ value: "games", label: "게임" }, { value: "achievements", label: "도전과제" }]}
             onChange={next => go(next === "achievements" ? ACHIEVEMENTS_PATH : "/games")} />
         </div>
-        {achievementsOpen
-          ? <Achievements key={demo ? "preview" : me.id} viewerId={me.id} client={demo ? previewAchievements : serverAchievements} />
-          : adminAllowed ? <AdminGames key={adminDemo ? "preview-admin" : me.id} view={view} go={go} mystery={FEATURES.mystery} {...adminLoaded}
-            onSaveGame={saveAdminGame} onSaveClaw={saveAdminClaw} onSaveBingo={saveAdminBingo} onSaveSwitch={saveAdminSwitch} onSaveOperation={saveAdminOperation}
-            onSaveHoliday={saveAdminHoliday} onSetStockAi={setStockAi} onHideStockNews={hideStockNews} />
-          : <PlayTab data={view} go={go} mystery={FEATURES.mystery} />}
+        <div {...segmentPanel("games-panel", achievementsOpen ? "achievements" : "games")}>
+          {achievementsOpen
+            ? <Suspense fallback={<p className="subtle-note" role="status">도전과제를 불러오는 중…</p>}>
+                <Achievements key={demo ? "preview" : me.id} viewerId={me.id} client={demo ? previewAchievements : serverAchievements} />
+              </Suspense>
+            : adminAllowed ? <AdminGames key={adminDemo ? "preview-admin" : me.id} view={view} go={go} mystery={FEATURES.mystery} {...adminLoaded}
+              onSaveGame={saveAdminGame} onSaveClaw={saveAdminClaw} onSaveBingo={saveAdminBingo} onSaveSwitch={saveAdminSwitch} onSaveOperation={saveAdminOperation}
+              onSaveHoliday={saveAdminHoliday} onSetStockAi={setStockAi} onHideStockNews={hideStockNews} />
+            : <PlayTab data={view} go={go} mystery={FEATURES.mystery} />}
+        </div>
       </div>
     );
   }
@@ -1507,7 +1530,7 @@ export default function App() {
   else if (stockId)
     content = <StockDetail key={`${me.id}:${stockId}`} client={stockClient} orders={demo ? previewStockOrders : stockOrders} account={demo ? "preview" : me.id} ticker={stockId} onBack={() => go("/stock")}
       onTraded={() => { if (!demo) void refresh(); }} onAccountChanged={() => { if (!demo) void refresh(); }} />;
-  else if (path === "/shop") content = <ShopMain pcSide={pcSide} go={go} gold={me.gold} kuji={view.kuji} serverTime={view.serverTime}
+  else if (path === "/shop") content = <ShopMain pcSide={pcSide} go={go} gold={me.gold} kuji={view.kuji}
     admin={adminAllowed ? <AdminShop key={adminDemo ? "preview-admin" : me.id} {...adminLoaded} onSaveSwitch={saveAdminSwitch} onSaveOperation={saveAdminOperation} /> : undefined} />;
   else if (path === "/shop/lotto")
     content = <Lotto gold={me.gold} onBack={() => go("/shop")} />;
@@ -1520,10 +1543,6 @@ export default function App() {
       onBack={() => go(path === "/shop/tag/inventory" ? "/profile" : "/shop")} />;
   else if (pc) content = <DesktopHome {...pc}/>;
   else content = <Home data={view} go={go} unreadNotices={unreadNoticeCount(noticesRead)} mystery={FEATURES.mystery} />;
-  // Sub-pages have their own back button instead of the tab bar.
-  const subPage =
- !!play || kujiOpen || olympicsOpen || path.startsWith(ROOM_PATH + "/") || path === COMMUTE_LOCATION_PATH || !!vaultReportId || quizOpen || !!gameId || !!stockId ||
-    ["/chat", ROOM_PATH, REPORTED_PATH, "/attendance", "/notifications", NOTICES_PATH, "/stock", "/stock/news", "/shop/lotto", "/shop/speetto", "/shop/slot", "/shop/tag", "/shop/tag/inventory", "/play/catchmind/gallery", DOLLS_PATH].includes(path);
   const showTabs = !!view && !!me && !subPage && !pc;
   if (pc && (path === "/notifications" || path === NOTICES_PATH)) content = (
     <div className="pc-main-grid pc-news"><div>{content}</div><aside className="pc-rail">{pcSide}</aside></div>

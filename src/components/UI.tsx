@@ -297,8 +297,13 @@ function SpriteFrames({
     return () => { active = false; };
   }, [artKey, state, blocked, reducedMotion]);
   useEffect(() => {
-    if (reducedMotion || status === "failed") finish();
-  }, [reducedMotion, status, finish]);
+    if (reducedMotion || status === "failed") return finish();
+    if (status !== "loading" || spritePlayback[state].loop) return;
+    // A stalled one-shot download must not hold a completed reward on screen.
+    // A loaded strip still plays to its own animation end.
+    const timer = window.setTimeout(finish, 2_000);
+    return () => window.clearTimeout(timer);
+  }, [reducedMotion, status, state, finish]);
 
   const playing = status === "ready" && !reducedMotion && !blocked;
   const playback = spritePlayback[state];
@@ -717,12 +722,21 @@ export function SectionTitle({
     </div>
   );
 }
+/** The visible panel is named by its selected tab. Give text-only panels tabIndex={0}.
+ * In interactive panels Tab should reach the first control, not the entire list. */
+export function segmentPanel(id: string, value: string | number) {
+  return { id, role: "tabpanel", "aria-labelledby": `${id}-tab-${value}` } as const;
+}
+
 export function Segmented<T extends string | number>({
   options,
   value,
   onChange,
   colors,
   label,
+  mode = "tabs",
+  panelId,
+  disabled,
 }: {
   /** `badge` is a count shown next to the label while it is above zero (unread posts). */
   options: readonly { value: T; label: string; badge?: number }[];
@@ -730,24 +744,52 @@ export function Segmented<T extends string | number>({
   onChange: (value: T) => void;
   colors?: Partial<Record<string, string>>;
   label: string;
-}) {
+  disabled?: boolean;
+} & (
+  /** Pair with segmentPanel(panelId, value) on the controlled content. */
+  | { mode?: "tabs"; panelId: string }
+  | { mode: "radio" | "buttons"; panelId?: never }
+)) {
+  const radio = mode === "radio";
+  const tabs = mode === "tabs";
+  const current = Math.max(0, options.findIndex(option => option.value === value));
   return (
     <div
       className="segmented"
-      role="tablist"
+      role={tabs ? "tablist" : radio ? "radiogroup" : "group"}
       aria-label={label}
       style={
         {
           "--count": options.length,
-          "--index": Math.max(0, options.findIndex((o) => o.value === value)),
+          "--index": current,
         } as React.CSSProperties
       }
     >
-      {options.map((option) => (
+      {options.map((option, index) => (
         <button
           key={String(option.value)}
-          role="tab"
-          aria-selected={option.value === value}
+          type="button"
+          role={tabs ? "tab" : radio ? "radio" : undefined}
+          disabled={disabled}
+          id={panelId ? `${panelId}-tab-${option.value}` : undefined}
+          aria-controls={panelId}
+          aria-selected={tabs ? option.value === value : undefined}
+          aria-checked={radio ? option.value === value : undefined}
+          aria-pressed={mode === "buttons" ? option.value === value : undefined}
+          tabIndex={mode === "buttons" || index === current ? 0 : -1}
+          // A button can commit a server-side change. Only explicit activation should do so.
+          onKeyDown={mode === "buttons" ? undefined : event => {
+            if (event.altKey || event.ctrlKey || event.metaKey) return;
+            const { key } = event;
+            const next = key === "Home" ? 0 : key === "End" ? options.length - 1
+              : key === "ArrowRight" || (radio && key === "ArrowDown") ? (index + 1) % options.length
+              : key === "ArrowLeft" || (radio && key === "ArrowUp") ? (index + options.length - 1) % options.length
+              : null;
+            if (next === null) return;
+            event.preventDefault();
+            event.currentTarget.parentElement?.querySelectorAll("button")[next]?.focus();
+            if (options[next].value !== value) onChange(options[next].value);
+          }}
           style={
             option.value === value && colors?.[String(option.value)]
               ? { color: colors[String(option.value)] }

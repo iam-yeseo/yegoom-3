@@ -210,8 +210,18 @@
   font-size: 14px;
   font-weight: 800;
 }
-.segmented button[aria-selected="true"] {
+.segmented button:is([aria-selected="true"], [aria-checked="true"], [aria-pressed="true"]) {
   color: #3a3340;
+}
+[role="tabpanel"]:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: 12px;
+}
+.segment-stack {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
 }
 
 .game-row {

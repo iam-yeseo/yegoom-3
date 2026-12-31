@@ -9,7 +9,7 @@ async function confirmPurchase(page: Page) {
 }
 
 const MORNING = '2026-10-30T00:00:00Z';
-const ORIGIN = 'http://localhost:8788';
+const ORIGIN = `http://localhost:${process.env.E2E_PORT ?? 8788}`;
 test.use({ serviceWorkers: 'block' });
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date(MORNING));
@@ -140,6 +140,7 @@ test('preview draws a tag, wears it and shows it before the nickname without API
   await navigate(page, '/preview/shop/tag/inventory');
   await more.click();
   await tagSheet.getByRole('button', { name: '버리기', exact: true }).click();
+  await page.getByRole('dialog', { name: '별명 태그 버리기' }).getByRole('button', { name: '태그 버리기' }).click();
   await expect(tagSheet).toHaveCount(0);
   await expect(page.locator('.tag-item')).toHaveCount(0);
   await expect(page.getByRole('tab', { name: '인벤토리 0', exact: true })).toHaveAttribute('aria-selected', 'true');

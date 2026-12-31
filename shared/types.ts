@@ -200,7 +200,7 @@ export interface KujiState {
   /** The latest draws on this board (KUJI_RULES.historyLimit). */
   recent: KujiDraw[];
 }
-export interface KujiPurchaseInput { requestId: string; boardId: number; positions: number[] }
+export interface KujiPurchaseInput { requestId: string; boardId: number; positions: number[]; expectedCost: number }
 export interface KujiPurchase {
   lastOneGold: number;
   requestId: string; boardId: number; cells: { position: number; grade: KujiGrade }[]; cost: number;

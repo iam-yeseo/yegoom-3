@@ -5,7 +5,7 @@ import type { OlympicDayResult, OlympicRow, OlympicsState } from "../../shared/o
 import { createArcadeSound } from "../arcade/sound";
 import { BottomBar } from "../components/BottomBar";
 import { FactRow, PersonRow } from "../components/Page";
-import { Avatar, Chevron, NickTag, Segmented, Toolbar } from "../components/UI";
+import { Avatar, Chevron, NickTag, Segmented, segmentPanel, Toolbar } from "../components/UI";
 import { LaunchDialog } from "../launch-gift";
 import { confetti, popIn, reduced, toast } from "../motion";
 import { useShop } from "../shop";
@@ -166,7 +166,8 @@ export function MedalsPage({ state, me, days, go }: { state: OlympicsState; me: 
   return <section className="page olympics" data-tone="lavender">
     <Toolbar title="메달 순위" onBack={() => go(OLYMPICS_PATH)} />
     <div className="page-body">
-      <Segmented label="순위 보기" value={tab} onChange={setTab} options={[{ value: "all", label: "종합 순위" }, { value: "days", label: "날짜별 결과" }]} />
+      <Segmented panelId="olympic-medals" label="순위 보기" value={tab} onChange={setTab} options={[{ value: "all", label: "종합 순위" }, { value: "days", label: "날짜별 결과" }]} />
+      <div {...segmentPanel("olympic-medals", tab)} className="segment-stack" tabIndex={tab === "all" || !settled.length ? 0 : undefined}>
       {!settled.length ? <p className="card tab-card list-empty">첫 시상은 {olympicDateText(OLYMPICS.dates[0])} 22시에 해요.<br />그때부터 순위와 날짜별 결과를 볼 수 있어요.</p>
         : tab === "all" ? <div className="olympic-two">
           <div><section className="card tab-card"><div className="tab-card-head"><h2>종합 순위</h2><span>{open ? `${settled.length}일째까지` : "최종"}</span></div><StandingRows standings={standings} me={me} /></section>
@@ -179,6 +180,7 @@ export function MedalsPage({ state, me, days, go }: { state: OlympicsState; me: 
               <span className="person-text"><strong>{olympicDateText(date)}</strong><small>{best ? `${leaders.map(row => `${names.name(row.userId)}님`).join(", ")} ${best}점으로 1위` : "참가한 사람이 없어요"}</small></span>
               {mine && <span className="person-side"><b className="score">{pointsOn(date, me)}<small>점</small></b></span>}
               <Chevron direction="right" size={16} width={3.2} /></button>; })}</div></section>}
+      </div>
     </div>
   </section>;
 }

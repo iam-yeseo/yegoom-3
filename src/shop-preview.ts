@@ -167,7 +167,7 @@ export function createShopPreview(initialGold: number, initialAttendanceBonus = 
     const remainingByGrade = Object.fromEntries(KUJI_RULES.grades.map(rule => [rule.grade, 0])) as Record<KujiGrade, number>;
     for (const cell of cells) if (cell.buyerId === null) remainingByGrade[layout[cell.position]] += 1;
     return structuredClone({ ...state(now), kuji: { boardId, cells, rewards, remaining: cells.filter(cell => cell.buyerId === null).length,
-      remainingByGrade, purchasedToday, nextPrice: kujiCost(purchasedToday, 1), recent: draws_.slice(0, KUJI_RULES.historyLimit) }, ...(purchase ? { purchase } : {}) });
+      remainingByGrade, purchasedToday, nextPrice: KUJI_RULES.price, recent: draws_.slice(0, KUJI_RULES.historyLimit) }, ...(purchase ? { purchase } : {}) });
   }
   function lotto(now: Date, purchases?: LottoTicket[]): LottoResponse {
     const today = kstDate(now);
@@ -262,7 +262,8 @@ export function createShopPreview(initialGold: number, initialAttendanceBonus = 
       positions.some(position => !Number.isInteger(position) || position < 0 || position >= KUJI_RULES.size)) throw new Error('살 쿠지를 다시 골라 주세요.');
     if (input.boardId !== boardId) throw new Error('새 쿠지판이 열렸어요. 다시 골라 주세요.');
     if (positions.some(position => cells[position].buyerId !== null)) throw new Error('이미 팔린 쿠지가 포함되어 있어요. 다시 골라 주세요.');
-    const cost = kujiCost(purchasedToday, positions.length);
+    const cost = kujiCost(positions.length);
+    if (input.expectedCost !== cost) throw new Error('쿠지 가격이 바뀌었어요. 새로고침 후 다시 골라 주세요.');
     if (gold < cost) throw new Error('골드가 부족해요.');
     const reward = { gold: 0, score: 0, lottoTickets: 0, speettoTickets: 0 };
     const won = positions.map(position => {

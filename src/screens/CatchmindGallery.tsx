@@ -156,7 +156,7 @@ export function CatchmindGallery({ demo, gold, userId, onBack }: { demo: boolean
   return <section className="page cm-gallery">
     <Toolbar title={desktop ? "그림 갤러리" : "캐치마인드 갤러리"} onBack={onBack} gold={gold} />
     <div className="page-body">
-      <Segmented label="그림 고르기" options={FILTERS} value={filter} onChange={next => { setFilter(next); setWanted(PAGE); }} />
+      <Segmented mode="radio" label="그림 고르기" options={FILTERS} value={filter} onChange={next => { setFilter(next); setWanted(PAGE); }} />
       <div className="cm-gallery-grid" id="cm-gallery-grid" role="group" aria-label="완성된 그림">
         {shown.map(round => <button key={round.id} className="cm-gallery-tile" onClick={() => setSelected(round)} aria-label={`${round.answer} · ${round.number}판 · ${round.winner ? "맞힌 판" : "못 맞힌 판"} 크게 보기`}>
           <span><img src={round.image} alt="" width={160} height={160} loading="lazy" decoding="async" /></span>

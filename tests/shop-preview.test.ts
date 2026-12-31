@@ -98,11 +98,22 @@ describe('preview ticket batches', () => {
     expect(preview.lottoNotice()).toMatchObject({ tickets: input.quantity, prize: settled.gold });
   });
 
+  it('rejects stale Kuji prices and unaffordable orders without selling a ticket', () => {
+    const preview = createShopPreview(999);
+    const { boardId, cells } = preview.read('kuji').kuji;
+    const positions = cells.filter(cell => !cell.buyerId).slice(0, 2).map(cell => cell.position);
+    const input = { requestId: 'kuji-pair', boardId, positions, expectedCost: 1000 };
+    expect(() => preview.buyKuji({ ...input, expectedCost: 600 })).toThrow('가격');
+    expect(() => preview.buyKuji(input)).toThrow('골드');
+    expect(preview.read('kuji')).toMatchObject({ gold: 999, kuji: { cells, nextPrice: 500 } });
+  });
+
   it('spends kuji rewards after daily tickets, immediately scratching just the new batch and paying each win once', () => {
     const preview = createShopPreview(100000);
     const { boardId, cells } = preview.read('kuji').kuji;
     const positions = cells.filter(cell => !cell.buyerId).map(cell => cell.position);
-    const kuji = preview.buyKuji({ requestId: 'kuji-board', boardId, positions });
+    const kuji = preview.buyKuji({ requestId: 'kuji-board', boardId, positions, expectedCost: positions.length * 500 });
+    expect(kuji.purchase!.cost).toBe(positions.length * 500);
     expect(kuji.purchase!.reward.speettoTickets).toBeGreaterThan(0);
     vi.spyOn(Math, 'random').mockReturnValue(0);
     const earlier = preview.buySpeetto({ requestId: 'earlier', payment: 'ticket' });

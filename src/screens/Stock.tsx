@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Character, CloseIcon, Coin, Segmented, Toolbar } from "../components/UI";
+import { Character, CloseIcon, Coin, Segmented, segmentPanel, Toolbar } from "../components/UI";
 import { BottomBar } from "../components/BottomBar";
 import { StockBadge } from "../components/StockBadge";
 import { anim, openSheet, pop, toast, useCountUp, useMountMotion, useOnChange } from "../motion";
@@ -376,17 +376,19 @@ export function StockMarket({ client, orders, account, gold, onBack, go, onTrade
           {error && <QuoteRetry {...polling} />}
         </div>
         <div className="game-panel stock-quotes">
-          <Segmented label="종목 보기" value={mode}
+          <Segmented label="종목 보기" panelId="stock-list-panel" value={mode}
             options={[{ value: "all", label: "전체 종목" }, { value: "mine", label: `내 주식${mine.length ? ` ${mine.length}` : ""}` }]}
             onChange={setMode} />
-          {mode === "all" ? <StockList stocks={view.stocks} go={go} /> : (
-            <section className="card tab-card stock-list" aria-label="내 주식">
-              {mine.length ? <>
-                <div className="stock-list-head"><span>{mine.length}종목</span><span>수익률 <b className={upDown(pnl)}>{percent(totals.rate)}</b></span></div>
-                {mine.map((stock) => <HoldingRow key={stock.ticker} stock={stock} go={go} />)}
-              </> : <p className="list-empty">아직 가진 주식이 없어요.<br />전체 종목에서 골라 보세요.</p>}
-            </section>
-          )}
+          <div className="game-panel" {...segmentPanel("stock-list-panel", mode)} tabIndex={mode === "mine" && !mine.length ? 0 : undefined}>
+            {mode === "all" ? <StockList stocks={view.stocks} go={go} /> : (
+              <section className="card tab-card stock-list" aria-label="내 주식">
+                {mine.length ? <>
+                  <div className="stock-list-head"><span>{mine.length}종목</span><span>수익률 <b className={upDown(pnl)}>{percent(totals.rate)}</b></span></div>
+                  {mine.map((stock) => <HoldingRow key={stock.ticker} stock={stock} go={go} />)}
+                </> : <p className="list-empty">아직 가진 주식이 없어요.<br />전체 종목에서 골라 보세요.</p>}
+              </section>
+            )}
+          </div>
         </div>
         <section className="card tab-card stock-news" aria-label="최근 뉴스">
           <div className="tab-card-head"><h2>최근 뉴스</h2><button type="button" onClick={() => go("/stock/news")}>전체 보기</button></div>
@@ -459,9 +461,11 @@ function ChartCard({ detail }: { detail: StockDetailView }) {
     : closes.filter((_, i) => i === 0 || i === closes.length - 1).map(({ date }, i) => ({ label: monthDay(date), at: i }));
   return (
     <section className="card tab-card stack-card chart-card">
-      <Segmented label="차트 기간" options={[{ value: "day", label: "1일" }, { value: "week", label: "1주" }, { value: "month", label: "1개월" }]} value={range} onChange={setRange} />
-      <Chart key={range} detail={detail} range={range} />
-      <div className="chart-axis">{axis.map(({ label, at }) => <span key={at} style={{ left: `${at * 100}%`, translate: `${at * -100}%` }}>{label}</span>)}</div>
+      <Segmented label="차트 기간" panelId="stock-chart-panel" options={[{ value: "day", label: "1일" }, { value: "week", label: "1주" }, { value: "month", label: "1개월" }]} value={range} onChange={setRange} />
+      <div className="segment-stack" {...segmentPanel("stock-chart-panel", range)} tabIndex={0}>
+        <Chart key={range} detail={detail} range={range} />
+        <div className="chart-axis">{axis.map(({ label, at }) => <span key={at} style={{ left: `${at * 100}%`, translate: `${at * -100}%` }}>{label}</span>)}</div>
+      </div>
     </section>
   );
 }
@@ -727,29 +731,43 @@ export function StockNews({ client, onBack, go }: { client: StockClient; onBack:
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState<NewsFilter>("all");
   const [held, setHeld] = useState<ReadonlySet<string> | null>(null);
+  const [heldError, setHeldError] = useState("");
+  const inFlight = useRef(false);
   const searched = useRef(0);
   const more = useCallback(async (before?: string) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
+    setError("");
     try {
       const page = await client.news(before);
       setNews((current) => before ? [...(current ?? []), ...page.news] : page.news);
       setNext(page.nextBefore);
-      setError("");
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "뉴스를 불러오지 못했어요.");
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }, [client]);
-  useEffect(() => { void more(); }, [more]);
+  // A filter change clears a failed first read. Keep the cursor and any pages that already loaded.
   useEffect(() => {
-    if (filter !== "mine" || held) return;
+    if (news === null && !error) void more();
+  }, [more, news, error]);
+  const needsHeld = filter === "mine" && news !== null && !held;
+  useEffect(() => {
+    if (!needsHeld || heldError) return;
     let alive = true;
-    client.market().then(view => { if (alive && !("unchanged" in view)) setHeld(new Set(view.stocks.filter(stock => stock.held > 0).map(stock => stock.ticker))); })
-      .catch((failure: unknown) => { if (alive) setError(failure instanceof Error ? failure.message : "내 주식을 불러오지 못했어요."); });
+    client.market().then(view => {
+      if (!alive) return;
+      if ("unchanged" in view) throw new Error("내 주식을 불러오지 못했어요.");
+      setHeld(new Set(view.stocks.filter(stock => stock.held > 0).map(stock => stock.ticker)));
+    }).catch((failure: unknown) => {
+      if (alive) setHeldError(failure instanceof Error ? failure.message : "내 주식을 불러오지 못했어요.");
+    });
     return () => { alive = false; };
-  }, [client, filter, held]);
-  const waiting = news === null || (filter === "mine" && !held);
+  }, [client, needsHeld, heldError]);
+  const waiting = news === null || needsHeld;
   const shown = (news ?? []).filter(item => filter === "all" || (filter === "disclosure" ? item.kind === "disclosure" : !!item.ticker && !!held?.has(item.ticker)));
   const none = filter === "mine" && held?.size === 0;
   // A filter may match little of the page read so far: look a few pages back.
@@ -768,12 +786,23 @@ export function StockNews({ client, onBack, go }: { client: StockClient; onBack:
     <div className="stock page">
       <Toolbar title="주식 뉴스" onBack={onBack} />
       <div className="page-body stock-bulletin">
-        <Segmented label="뉴스 종류" options={NEWS_FILTERS} value={filter} onChange={(value) => { searched.current = 0; setError(""); setFilter(value); }} />
-        {error && <p className="form-message error" role="alert">{error}</p>}
-        {waiting && !error && <p className="list-empty" role="status">불러오는 중…</p>}
-        {!waiting && !shown.length && !looking && <p className="list-empty">{none ? "아직 가진 주식이 없어요." : filter === "all" ? "아직 뉴스가 없어요." : "최근 뉴스 중에는 없어요."}</p>}
+        <Segmented label="뉴스 종류" mode="radio" options={NEWS_FILTERS} value={filter} onChange={(value) => {
+          searched.current = 0;
+          setError("");
+          setHeldError("");
+          setFilter(value);
+        }} />
+        {((!news && busy) || (needsHeld && !heldError)) && <p className="list-empty" role="status">불러오는 중…</p>}
+        {!waiting && !shown.length && !looking && !busy && !error && <p className="list-empty">{none ? "아직 가진 주식이 없어요." : filter === "all" ? "아직 뉴스가 없어요." : "최근 뉴스 중에는 없어요."}</p>}
         {[...days].map(([date, items]) => <DayNews key={date} date={date} items={items} go={go} />)}
-        {next && !none && !waiting && <button className="secondary-button" disabled={busy} onClick={() => void more(next)}>{busy ? "불러오는 중…" : "지난 뉴스 더 보기"}</button>}
+        {heldError ? <>
+          <p className="form-message error" role="alert">{heldError}</p>
+          <button type="button" className="secondary-button" onClick={() => setHeldError("")}>내 주식 다시 불러오기</button>
+        </> : error && !needsHeld ? <>
+          <p className="form-message error" role="alert">{error}</p>
+          <button type="button" className="secondary-button" onClick={() => void more(next ?? undefined)}>{next ? "지난 뉴스 다시 불러오기" : "뉴스 다시 불러오기"}</button>
+        </> : next && !none && !waiting &&
+          <button type="button" className="secondary-button" disabled={busy} onClick={() => void more(next)}>{busy ? "불러오는 중…" : "지난 뉴스 더 보기"}</button>}
       </div>
     </div>
   );

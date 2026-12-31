@@ -14,15 +14,15 @@ test('내 정보 글자 크기: 크게 is the original size, smaller choices shr
   const row = page.getByRole('button', { name: /^글자 크기/ });
   await expect(row).toContainText('크게');
   await row.click();
-  const control = page.getByRole('tablist', { name: '글자 크기' });
-  await expect(control.getByRole('tab', { name: '크게' })).toHaveAttribute('aria-selected', 'true');
+  const control = page.getByRole('radiogroup', { name: '글자 크기' });
+  await expect(control.getByRole('radio', { name: '크게' })).toHaveAttribute('aria-checked', 'true');
   const titleLarge = await px(page, '.setting-sheet h2');
   expect(titleLarge).toBe(18); // the original design value
   const cardWidth = await box(page, '.setting-sheet');
 
-  await control.getByRole('tab', { name: '보통' }).click();
+  await control.getByRole('radio', { name: '보통' }).click();
   expect(await px(page, '.setting-sheet h2')).toBeCloseTo(18 * 0.93, 1);
-  await control.getByRole('tab', { name: '작게' }).click();
+  await control.getByRole('radio', { name: '작게' }).click();
   expect(await px(page, '.setting-sheet h2')).toBeCloseTo(18 * 0.86, 1);
   // Layout width is unchanged; only text scales.
   expect(await box(page, '.setting-sheet')).toBe(cardWidth);
@@ -30,7 +30,7 @@ test('내 정보 글자 크기: 크게 is the original size, smaller choices shr
   await page.reload();
   await expect(row).toContainText('작게');
   await row.click();
-  await expect(page.getByRole('tablist', { name: '글자 크기' }).getByRole('tab', { name: '작게' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('radiogroup', { name: '글자 크기' }).getByRole('radio', { name: '작게' })).toHaveAttribute('aria-checked', 'true');
   expect(await px(page, '.setting-sheet h2')).toBeCloseTo(18 * 0.86, 1);
   await page.goto('/#/preview');
   expect(await page.evaluate(() => document.documentElement.dataset.fontSize)).toBe('small');

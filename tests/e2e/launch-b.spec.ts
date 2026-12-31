@@ -226,8 +226,35 @@ test('real profile crop respects EXIF, shares nickname and photo, and deletes ba
     await noApiCache(page);
     const anonymous = await browser.newContext();
     try { expect((await anonymous.request.get(`${ORIGIN}${url}`)).status()).toBe(401); } finally { await anonymous.close(); }
-    await navigate(page, '/profile'); await openEditor(page); await page.getByRole('button', { name: '사진 삭제', exact: true }).click();
+    await navigate(page, '/profile'); await openEditor(page);
+    let deletes = 0;
+    page.on('request', request => {
+      if (request.method() === 'DELETE' && request.url().endsWith('/api/me/photo')) deletes++;
+    });
+    const remove = page.getByRole('button', { name: '사진 삭제', exact: true });
+    const confirmation = page.getByRole('dialog', { name: '프로필 사진을 삭제할까요?' });
+    const cancel = confirmation.getByRole('button', { name: '취소' });
+    const nickname = page.getByLabel('닉네임', { exact: true });
+    await nickname.fill('초안민');
+    for (const dismiss of ['cancel', 'escape', 'back']) {
+      await remove.click();
+      await expect(confirmation.locator('img.avatar-photo')).toHaveAttribute('src', url);
+      await expect(cancel).toBeFocused();
+      if (dismiss === 'cancel') await cancel.click();
+      if (dismiss === 'escape') await page.keyboard.press('Escape');
+      if (dismiss === 'back') await page.goBack();
+      await expect(confirmation).toHaveCount(0);
+      await expect(remove).toBeFocused();
+      await expect(nickname).toHaveValue('초안민');
+      await expect(avatar).toHaveAttribute('src', url);
+      expect(deletes).toBe(0);
+    }
+    await remove.click();
+    await confirmation.getByRole('button', { name: '삭제하기' }).click();
     await expect(page.locator('.profile-editor img.avatar-photo')).toHaveCount(0);
+    await expect(nickname).toHaveValue('초안민');
+    await expect(page.getByRole('button', { name: '사진 고르기' })).toBeFocused();
+    expect(deletes).toBe(1);
     await expect(page.locator('.profile-editor [data-character]')).toHaveCount(1);
     await viewer.goto(`${ORIGIN}/`); await viewer.reload(); await dismissAnnouncements(viewer);
     await expect(row.locator('img.avatar-photo')).toHaveCount(0); await expect(row.locator('[data-character]')).toHaveCount(1);
@@ -296,6 +323,10 @@ test('preview profile supports drag, pinch and keyboard zoom without API calls a
       await expect(page.locator('.result-list .person-row').filter({ hasText: '사진예서' }).locator('img.avatar-photo')).toHaveAttribute('src', url);
       await capture(page, 'preview', 'result', width, info);
       await navigate(page, '/preview/profile'); await openEditor(page); await page.getByRole('button', { name: '사진 삭제', exact: true }).click();
+      const confirmation = page.getByRole('dialog', { name: '프로필 사진을 삭제할까요?' });
+      await expect(confirmation.getByRole('button', { name: '취소' })).toBeFocused();
+      await expect(confirmation.locator('img.avatar-photo')).toHaveAttribute('src', url);
+      await confirmation.getByRole('button', { name: '삭제하기' }).click();
       await expect(page.locator('.profile-editor img.avatar-photo')).toHaveCount(0);
       await expect(page.locator('.profile-editor [data-character]')).toHaveCount(1);
       const cancelled = await beginCrop(page); await page.keyboard.press('Escape'); await expect(cancelled).toHaveCount(0);

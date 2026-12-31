@@ -97,7 +97,13 @@ test.describe('without a server', () => {
     const overflow = () => draft.evaluate(node => node.scrollHeight - node.clientHeight);
     await expect.poll(overflow).toBe(0);
     await expect(draft).toHaveCSS('touch-action', 'pinch-zoom');
-    await page.setViewportSize({ width: 390, height: 844 });
+    // Rotate through the same CDP session that dispatches the drag. After a
+    // Playwright viewport resize Chrome can reject the lower touch as out of bounds.
+    const rotate = (width: number, height: number) => finger.send('Emulation.setDeviceMetricsOverride', {
+      mobile: true, width, height, screenWidth: width, screenHeight: height, deviceScaleFactor: 1,
+      screenOrientation: width > height ? { type: 'landscapePrimary', angle: 90 } : { type: 'portraitPrimary', angle: 0 },
+    });
+    await rotate(390, 844);
     await expect.poll(overflow).toBeGreaterThan(0);
     await expect(draft).toHaveCSS('touch-action', /pan-y/);
     await draft.evaluate(node => { node.scrollTop = 0; });
@@ -107,7 +113,7 @@ test.describe('without a server', () => {
     for (let step = 1; step <= 5; step++) await finger.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(step * 18) });
     await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect.poll(() => draft.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
-    await page.setViewportSize({ width: 844, height: 390 });
+    await rotate(844, 390);
     await expect.poll(overflow).toBe(0);
     await expect(draft).toHaveCSS('touch-action', 'pinch-zoom');
     await context.close();

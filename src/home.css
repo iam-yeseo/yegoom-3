@@ -186,6 +186,18 @@
 .home-section-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
 .home-section-title h2 { font-size: 16px; font-weight: 800; line-height: 22px; letter-spacing: -.2px; }
 .home-note { margin-left: auto; color: var(--muted); font-size: 13px; text-align: right; }
+.home-filter {
+  display: flex; align-items: center; min-height: 44px; margin: -11px 0 -11px auto;
+  padding: 0; border-radius: 16px; background: none; font-size: 12px; font-weight: 800;
+}
+.pc-home .home-filter { margin: -6px 0; }
+.home-filter span {
+  display: inline-flex; align-items: center; gap: 6px; padding: 0 10px;
+  line-height: 26px; border-radius: 24px; color: #963925; background: #ffe6df;
+}
+.home-filter[aria-pressed="true"] span { box-shadow: inset 0 0 0 2px currentColor; }
+.home-filter:disabled span { color: var(--muted); background: #f3eee8; }
+.home-filter:disabled svg { display: none; }
 /* 44px to press on a 22px line. */
 .home-more {
   display: flex;

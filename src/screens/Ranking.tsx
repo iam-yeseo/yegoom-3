@@ -1,6 +1,6 @@
 import { useServerOffset } from "../clock";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { plainName, Avatar, Chevron, PersonName, CharacterSprite, Segmented, TabHeader, preloadSprites, useCharacter, useDisplayNameLookup } from "../components/UI";
+import { plainName, Avatar, Chevron, PersonName, CharacterSprite, Segmented, segmentPanel, TabHeader, preloadSprites, useCharacter, useDisplayNameLookup } from "../components/UI";
 import { HistoryRow } from "../components/HistoryRow";
 import { api } from "../api";
 import { formatRecent } from "../format";
@@ -297,10 +297,19 @@ export function Ranking({
     })}
     {!table.length && <p className="history-empty podium-empty">{loaded || ranking.error ? "아직 참여한 플레이어가 없어요" : "순위를 불러오는 중…"}</p>}
   </div>;
-  const periods = <Segmented label="랭킹 기간" options={periodOptions} value={period} onChange={setPeriod} />;
+  const periods = <Segmented label="랭킹 기간" panelId="ranking-standings" options={periodOptions} value={period} onChange={setPeriod} />;
   const { start, end } = rankingRange(period, day);
   const shortDate = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일`;
   const remaining = <p className="ranking-week">{subtitle} · 종료까지 {periodLeft(period, now)}</p>;
+  const standingsPanel = <div {...segmentPanel("ranking-standings", period)} tabIndex={0} className="segment-stack">
+    {!pcSide && remaining}
+    {winners}
+    {pcSide ? !!table.length && <div className="ranking-table">
+      {table.map(row => <PlaceRow key={row.username} row={row} mine={row.id === viewerId} top={table[0].weeklyScore} />)}
+    </div> : table.length > 3 && <section className="card ranking-table" aria-label="나머지 순위">
+      {table.slice(3).map(row => <PlaceRow key={row.username} row={row} />)}
+    </section>}
+  </div>;
   return (
     <div className={pcSide ? "ranking pc-main-grid" : "ranking"} ref={root}>
       {!pcSide && <TabHeader title="랭킹" gold={gold} />}
@@ -311,18 +320,8 @@ export function Ranking({
             {periods}
             <span className="pc-rank-label">{shortDate(start)}{start !== end && " ~ " + shortDate(end)}</span>
           </div>
-          {winners}
-          {!!table.length && <div className="ranking-table">
-            {table.map(row => <PlaceRow key={row.username} row={row} mine={row.id === viewerId} top={table[0].weeklyScore} />)}
-          </div>}
-        </section> : <>
-          {periods}
-          {remaining}
-          {winners}
-          {table.length > 3 && <section className="card ranking-table" aria-label="나머지 순위">
-            {table.slice(3).map(row => <PlaceRow key={row.username} row={row} />)}
-          </section>}
-        </>}
+          {standingsPanel}
+        </section> : <>{periods}{standingsPanel}</>}
         {pcSide && remaining}
         {ranking.error && <p className="form-message error" role="alert">{ranking.error}</p>}
         {/* Held in place while another period loads, so nothing below it jumps. */}

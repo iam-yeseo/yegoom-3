@@ -159,7 +159,7 @@ test('bingo: the leader draws and reshuffles a board, keeps the items, and confi
   const create = page.getByRole('button', { name: /AI로 단어 50개 만들기/ });
   await expect(create).toBeDisabled();
   await page.getByPlaceholder(/분식집/).fill('분식집 메뉴');
-  await page.getByRole('tab', { name: '5줄' }).click();
+  await page.getByRole('radio', { name: '5줄' }).click();
   await create.click();
   // While the words are being written the leader sees how far along it is.
   const progress = page.getByRole('progressbar', { name: '단어 만들기 진행' });

@@ -26,8 +26,9 @@
 .claw-glass-meta { position: absolute; top: 17px; right: 10px; pointer-events: none; z-index: 1; color: #6b6272; font-size: 12px; font-weight: 800; }
 /* How many of each grade are left in the machine. */
 .claw-grades { display: flex; justify-content: space-between; gap: 4px; margin: 10px 0 0; padding: 0 10px; border-radius: 15px; background: #fff; list-style: none; }
-.claw-grades li { display: flex; align-items: center; gap: 3px; height: 30px; color: var(--grade-text); font-size: 12px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; transition: opacity var(--dur-s); }
-.claw-grades li.is-out { opacity: .45; }
+.claw-grades li { display: flex; align-items: center; gap: 3px; height: 30px; color: var(--grade-text); font-size: 12px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.claw-grades .grade-stars { transition: opacity var(--dur-s); }
+.claw-grades li.is-out .grade-stars { opacity: .45; }
 
 .claw-console .bottom-bar-note { min-height: 20px; word-break: keep-all; }
 .claw-console .bottom-bar-actions { align-items: center; }

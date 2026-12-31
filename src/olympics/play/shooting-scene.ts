@@ -1,6 +1,6 @@
 import {
   CanvasTexture, DirectionalLight, Group, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, NeutralToneMapping, PCFShadowMap, PerspectiveCamera,
-  PlaneGeometry, PMREMGenerator, RingGeometry, SRGBColorSpace, Scene, Vector2, Vector3, Texture, WebGLRenderer, type BufferGeometry, type Material, type Object3D,
+  PlaneGeometry, PMREMGenerator, RingGeometry, SRGBColorSpace, Scene, Vector2, Vector3, Texture, WebGLRenderer, type BufferGeometry, type Material,
 } from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -125,7 +125,7 @@ export class ShootingScene {
   /** Resolves when the models stand; rejects when they did not arrive. */
   readonly ready: Promise<void>;
 
-  constructor(private canvas: HTMLCanvasElement) {
+  constructor(readonly canvas: HTMLCanvasElement, signal: AbortSignal) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     this.renderer.toneMapping = NeutralToneMapping;
     this.renderer.autoClear = false;
@@ -147,7 +147,7 @@ export class ShootingScene {
     this.puff = new Mesh<BufferGeometry, MeshBasicMaterial>(new PlaneGeometry(.05, .05), new MeshBasicMaterial({ map: smoke, transparent: true, depthWrite: false, toneMapped: false }));
     this.puff.position.set(0, -.012, -.05); this.puff.visible = false;
     this.gun.add(this.puff); this.near.add(this.gun);
-    this.ready = this.build();
+    this.ready = this.build(signal);
   }
   private light() {
     const maker = new PMREMGenerator(this.renderer), room = new RoomEnvironment(), shine = maker.fromScene(room, .05);
@@ -164,16 +164,26 @@ export class ShootingScene {
     const lamp = new DirectionalLight(0xfff1de, 2.9); lamp.position.set(-1.1, 1.5, .35);
     this.near.add(new HemisphereLight(0xffffff, 0xb9a6cf, .95), lamp);
   }
-  private async build() {
-    const { scene: model } = await new GLTFLoader().loadAsync(MODEL);
-    if (this.disposed) return;
-    const part = (name: string) => model.getObjectByName(name) as Object3D;
-    const room = part("Room"), rod = part("Carrier"), pistol = part("Gun");
+  private async build(signal: AbortSignal) {
+    // The range is a self-contained GLB. Cancel even a slow download when the lobby closes.
+    const response = await fetch(MODEL, { signal });
+    if (!response.ok) throw new Error("사격장을 불러오지 못했어요.");
+    const { scene: model } = await new GLTFLoader().parseAsync(await response.arrayBuffer(), "");
+    signal.throwIfAborted();
+    const room = model.getObjectByName("Room"), rod = model.getObjectByName("Carrier"), pistol = model.getObjectByName("Gun");
+    if (!room || !rod || !pistol) throw new Error("사격장에 필요한 모델이 없어요.");
     room.receiveShadow = true; rod.castShadow = true;
     this.hall.add(room); this.carrier.add(rod); this.gun.add(pistol);
     // Everything is on the graphics chip before the clock starts.
     await Promise.all([this.renderer.compileAsync(this.hall, this.camera), this.renderer.compileAsync(this.near, this.gunCamera)]);
+    signal.throwIfAborted();
+    this.look({ sheet: 0, hall: 1, x: 0, y: 0 });
+    this.setSheet(0, 0, 0);
+    this.render();
+    if (!this.available) throw new Error("사격장을 표시하지 못했어요.");
   }
+
+  get available() { return !this.disposed && !this.renderer.getContext().isContextLost(); }
 
   resize(): void {
     const box = this.canvas.getBoundingClientRect(), width = Math.max(1, Math.round(box.width)), height = Math.max(1, Math.round(box.height));
@@ -249,6 +259,7 @@ export class ShootingScene {
   }
 
   dispose() {
+    if (this.disposed) return;
     this.disposed = true;
     const used = new Set<{ dispose(): void }>([...this.owned, ...this.holeSkins, ...this.holeSkins.map(skin => skin.map!), this.holeShape, this.sun, this.face]);
     for (const scene of [this.hall, this.near]) scene.traverse(node => {

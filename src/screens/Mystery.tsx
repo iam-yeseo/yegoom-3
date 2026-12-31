@@ -6,7 +6,7 @@ import { api } from "../api";
 import { BottomBar } from "../components/BottomBar";
 import { Cover } from "../components/Cover";
 import { FactRow, InfoRow, PersonRow } from "../components/Page";
-import { Segmented, Toolbar, useDisplayNameLookup } from "../components/UI";
+import { Segmented, segmentPanel, Toolbar, useDisplayNameLookup } from "../components/UI";
 import { formatDateTime } from "../format";
 import { LaunchDialog } from "../launch-gift";
 import { CoverArt, EndingArt, HowToLine } from "../mystery/art";
@@ -107,11 +107,13 @@ export function Mystery({ ownerKey, demo, viewer, onBack, onRewarded }: {
   return <section className="page mystery-page">
     <Toolbar title="예굼탐정단" onBack={onBack} />
     <div className="page-body">
-      <Segmented label="시즌" value={shown.id} onChange={setSeasonId} options={SEASONS.map(entry => ({ value: entry.id, label: entry.title }))} />
+      <Segmented panelId="mystery-season" label="시즌" value={shown.id} onChange={setSeasonId} options={SEASONS.map(entry => ({ value: entry.id, label: entry.title }))} />
       {error && <p className="form-message error" role="alert">{error} <button type="button" className="mystery-inline-button" onClick={() => void reload()}>다시 불러오기</button></p>}
       {!state && !error && <p className="page-note" role="status">에피소드 목록을 불러오는 중…</p>}
       {state && !state.canPlay && <p className="page-note" role="status">운영자는 조사하지 않아요. 에피소드를 열어 친구들의 리더보드를 볼 수 있어요.</p>}
-      <SeasonCases key={shown.id} season={shown} current={caseOf(shown)} state={state} demo={demo} viewer={viewer} statusOf={statusOf} open={open} onOpen={setEpisodeId} />
+      <div {...segmentPanel("mystery-season", shown.id)} className="segment-stack">
+        <SeasonCases key={shown.id} season={shown} current={caseOf(shown)} state={state} demo={demo} viewer={viewer} statusOf={statusOf} open={open} onOpen={setEpisodeId} />
+      </div>
     </div>
   </section>;
 }

@@ -5,7 +5,7 @@ import type { NicknameTag, TagResponse } from '../../shared/types';
 // evolve). Whichever answer arrives first, the change's state stays and the
 // loading state ends, so the draw button works again.
 const MORNING = '2026-10-30T00:00:00Z';
-const ORIGIN = 'http://localhost:8788';
+const ORIGIN = `http://localhost:${process.env.E2E_PORT ?? 8788}`;
 test.use({ serviceWorkers: 'block' });
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date(MORNING));
@@ -120,6 +120,7 @@ test('discarding during a slow re-read keeps the tag gone, and a failed change r
   await expect.poll(() => listed(page)).toBe(before);
   await openSheet(page);
   await tagSheet(page).getByRole('button', { name: '버리기', exact: true }).click();
+  await page.getByRole('dialog', { name: '별명 태그 버리기' }).getByRole('button', { name: '태그 버리기' }).click();
   await expect(tagSheet(page)).toHaveCount(0);
   await expect.poll(() => listed(page)).toBe(before - 1);
   await expectDrawUsable(page);
@@ -135,7 +136,7 @@ test('discarding during a slow re-read keeps the tag gone, and a failed change r
   await openInventoryWithSlowRead(page, reads);
   await openSheet(page);
   await tagSheet(page).getByRole('button', { name: '이 별명 달기', exact: true }).click();
-  await expect(page.getByRole('alert').filter({ hasText: '잠시 문제가 생겼어요' })).toBeVisible();
+  await expect(tagSheet(page).getByRole('alert')).toContainText('잠시 문제가 생겼어요');
   await page.keyboard.press('Escape');
   await expect(tagSheet(page)).toHaveCount(0);
   await expect(page.locator('.tag-item[aria-pressed="true"]')).toHaveCount(0);

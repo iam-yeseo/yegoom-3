@@ -317,7 +317,7 @@ export function subwayGold(kind: 'stop' | 'late' | 'pass', errorCm: number): num
 }
 /** Shop prices, odds and rewards are shared by the Worker and every screen. */
 export const KUJI_RULES = {
-  size: 100, basePrice: 300, higherPrice: 400, basePriceCount: 5, lastOneGold: 1000, historyLimit: 20,
+  size: 100, price: 500, lastOneGold: 1000, historyLimit: 20,
   grades: [
     { grade: 'A', count: 1, score: 10, gold: 100, lottoTickets: 0, speettoTickets: 0 },
     { grade: 'B', count: 2, score: 5, gold: 50, lottoTickets: 0, speettoTickets: 0 },
@@ -356,9 +356,8 @@ export const SPEETTO_RULES = {
   price: 300, winPercent: 10, prize: 1500,
   characters: ['axolotl', 'drop', 'cat', 'bunny', 'bread', 'manta', 'moon', 'monkey'],
 } as const;
-export function kujiCost(purchasedToday: number, quantity: number): number {
-  const baseCount = Math.min(quantity, Math.max(0, KUJI_RULES.basePriceCount - purchasedToday));
-  return baseCount * KUJI_RULES.basePrice + (quantity - baseCount) * KUJI_RULES.higherPrice;
+export function kujiCost(quantity: number): number {
+  return quantity * KUJI_RULES.price;
 }
 export function lottoPrize(matches: number): number {
   return LOTTO_RULES.prizes[matches as keyof typeof LOTTO_RULES.prizes] ?? 0;

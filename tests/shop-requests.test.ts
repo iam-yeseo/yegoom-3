@@ -126,6 +126,17 @@ describe('account-bound shop recovery', () => {
   });
 
 
+  it('keeps a pending kuji total and never supplies a new price for a legacy receipt', () => {
+    const input = { requestId: 'pending-kuji', boardId: 1, positions: [2, 5] };
+    const getItem = vi.fn().mockReturnValueOnce(JSON.stringify({ kind: 'kuji', input }))
+      .mockReturnValueOnce(JSON.stringify({ kind: 'kuji', input: { ...input, expectedCost: 1000 } }));
+    vi.stubGlobal('sessionStorage', { getItem });
+    try {
+      expect(savedPending('pending-user')).toEqual({ kind: 'kuji', input: { ...input, expectedCost: 0 } });
+      expect(savedPending('pending-user')).toEqual({ kind: 'kuji', input: { ...input, expectedCost: 1000 } });
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it.each(['lotto', 'speetto'])('restores a legacy free %s purchase with its original receipt payload', kind => {
     const input = { requestId: 'legacy-free-0123456789', payment: 'free', ...(kind === 'lotto' ? { numbers: [1, 2, 3, 4, 5, 6] } : {}) };
     const stored = { kind, input };

@@ -41,11 +41,12 @@ const outline = ({ top, right, bottom, left, round }: Column) => {
   const r = Math.max(0, Math.min(round, (bottom - top) / 2));
   return `M${left + r} ${top}H${right - r}${corner(r, 1, 1)}V${bottom - r}${corner(r, -1, 1)}H${left + r}${corner(r, -1, -1)}V${top + r}${corner(r, 1, -1)}z`;
 };
+const shadowReach = (shadow: Column["shadow"]) => 3 * (shadow?.blur ?? 0);
 /** The frame's colour with the column's shadow on it, as the page draws it. */
 function ground({ top, right, bottom, left, round, shadow }: Column) {
   if (!shadow) return "none";
   // A long page's column ends far below the window: only what can be seen is drawn.
-  const reach = 3 * shadow.blur, from = Math.max(top, -reach), to = Math.min(bottom, innerHeight + reach);
+  const reach = shadowReach(shadow), from = Math.max(top, -reach), to = Math.min(bottom, innerHeight + reach);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${innerWidth}" height="${innerHeight}">`
     + `<filter id="s" filterUnits="userSpaceOnUse" x="${left - reach}" y="${from - reach}" width="${right - left + 2 * reach}" height="${to - from + 2 * reach}"><feGaussianBlur stdDeviation="${shadow.blur / 2}"/></filter>`
     + `<rect x="${left + shadow.x}" y="${from + shadow.y}" width="${right - left}" height="${to - from}" rx="${round}" fill="${shadow.color}" filter="url(#s)"/></svg>`;
@@ -78,7 +79,11 @@ function frame(how: "rise" | "drop", old: Column | null) {
       root.style.setProperty("--passage-card", shape(card.bottom));
       root.style.setProperty("--passage-away", shape(card.bottom - travel));
       root.style.setProperty("--passage-travel", `${travel}px`);
-      if (how === "rise" && old && (old.top < card.top - .5 || old.bottom > card.bottom + .5 || Math.abs(old.left - card.left) > .5)) {
+      // Different page lengths need no new frame if the shorter column's
+      // bottom corners and shadow are both below the visible window.
+      const bottomInView = card.bottom - card.round - shadowReach(card.shadow) < innerHeight;
+      if (how === "rise" && old && (old.top < card.top - .5 ||
+          (bottomInView && old.bottom > card.bottom + .5) || Math.abs(old.left - card.left) > .5)) {
         // The old column's shadow goes with it: as far as it reaches beside the column, the frame is drawn anew.
         const far = 1e5, beside = card.shadow?.blur ?? 0;
         root.style.setProperty("--passage-rest", `path(evenodd, "M${-far} ${-far}H${far}V${far}H${-far}zM${card.left - beside} ${-far}H${card.right + beside}V${far}H${card.left - beside}z${outline(card)}")`);

@@ -11,7 +11,7 @@ export const BALANCE = {
   participationGold: PREDICTION_REWARDS.participationGold,
   firstPlaceGold: PREDICTION_REWARDS.firstGold,
   catchmind: { points: CATCHMIND_RULES.score, gold: CATCHMIND_RULES.gold, hintAfter: CATCHMIND_RULES.hintAfter, endAfter: CATCHMIND_RULES.endAfter },
-  kuji: { price: KUJI_RULES.basePrice, raisedPrice: KUJI_RULES.higherPrice, raiseFrom: KUJI_RULES.basePriceCount + 1, boughtToday: 4 },
+  kuji: { price: KUJI_RULES.price, boughtToday: 4 },
   lotto: { price: LOTTO_RULES.price, picks: LOTTO_RULES.pickCount, max: LOTTO_RULES.maxNumber, drawTime: LOTTO_RULES.drawTime, drawHour: Number(LOTTO_RULES.drawTime.slice(0, 2)), drawMinute: Number(LOTTO_RULES.drawTime.slice(3, 5)) },
   speetto: { price: SPEETTO_RULES.price, prize: SPEETTO_RULES.prize },
 };
@@ -207,7 +207,7 @@ export function previewLedger(attendance: AttendanceState): LedgerEntry[] {
   const rows: [number, string, string, number, "gold" | "score"][] = [
     [yesterday, LOTTO_RULES.drawTime.slice(0, 5), `데일리 로또 ${lottoRank(4)}등`, lottoPrize(4), "gold"],
     [today, "13:06", "캐릭터 뽑기", -200, "gold"],
-    [today, "13:02", "예굼쿠지 4장", -kujiCost(0, 4), "gold"],
+    [today, "13:02", "예굼쿠지 4장", -kujiCost(4), "gold"],
     [today, "11:20", "데일리 로또 2장", -LOTTO_RULES.price * 2, "gold"],
     [yesterday, "17:48", "주식 매도 · 우파전자", 3140, "gold"],
     [today, "13:06", "캐릭터 뽑기", 30, "score"],

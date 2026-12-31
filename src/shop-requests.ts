@@ -10,7 +10,11 @@ export function savedPending(key: string): PendingPurchase | null {
   try {
     const value = JSON.parse(sessionStorage.getItem(key) ?? "null") as PendingPurchase | null;
     if (!value || typeof value.input?.requestId !== "string") return null;
-    if (value.kind === "kuji") return Number.isSafeInteger(value.input.boardId) && Array.isArray(value.input.positions) ? value : null;
+    if (value.kind === "kuji") {
+      // An old pending order may recover a receipt, never authorize a new purchase.
+      value.input.expectedCost ??= 0;
+      return Number.isSafeInteger(value.input.boardId) && Array.isArray(value.input.positions) ? value : null;
+    }
     if (value.kind === "lotto") return Array.isArray(value.input.numbers) && ["gold", "ticket", "free"].includes(value.input.payment) ? value : null;
     if (value.kind === "speetto") return ["gold", "ticket", "free"].includes(value.input.payment) ? value : null;
     if (value.kind === "slot" || value.kind === "tag") {
