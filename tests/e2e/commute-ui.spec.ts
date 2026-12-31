@@ -65,8 +65,10 @@ test('preview leave requires confirmation and keeps previous rounds accessible',
 
 test('an open commute screen fetches the result at 18:00 without a reload', async ({ page }) => {
   const user = { id: 'viewer', username: 'min', displayName: '민', role: 'player', gold: 100, weeklyScore: 0, character: 'moon' };
-  const game = previewGame('commute');
   const result = previewGame('commute', undefined, 'result');
+  // The result preview uses the next working day on weekends and holidays.
+  // Serve that same round before 18:00, too.
+  const game = { ...previewGame('commute'), roundDate: result.roundDate, dayOff: null };
   let ready = false;
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname;
