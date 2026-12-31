@@ -11,6 +11,7 @@ import { VISITS_PATH, visitPath } from '../myroom/invite';
 import { standings, standingLine } from '../ranking';
 import { GameGrid, RankingCard, TodoCard, type HomeData } from '../screens/Home';
 import { Section, TileIcon, openSoloGames, takeSoloFirst, useGames } from '../screens/GameTiles';
+import { OlympicsHomeCard } from '../olympics/HomeCard';
 
 const MyRoomPreview = lazy(() => import('../myroom/RoomPreview').then(m => ({ default: m.MyRoomPreview })));
 const RoomPreview = lazy(() => import('../myroom/RoomPreview').then(m => ({ default: m.RoomPreview })));
@@ -112,6 +113,7 @@ export function DesktopHome(props: DesktopProps) {
         <div className="pc-home-room"><Suspense fallback={null}><MyRoomPreview key={data.userId} userId={data.userId} demo={demo}/></Suspense></div>
       </section>
       {closed && <p className="connection-banner" role="status">{PLAY_RULES.closedMessage}</p>}
+      <OlympicsHomeCard summary={data.olympics} paused={data.gamesOff.includes('olympics')} go={go}/>
       <GameGrid title="같이 하기" tiles={together.slice(0, 10)} go={go} note={'지금 참여 가능 ' + count + '개'}
         more={<More onClick={() => go('/games')}>게임 전체</More>}/>
       <GameGrid title="혼자 하기" tiles={alone.slice(0, 5)} go={go}

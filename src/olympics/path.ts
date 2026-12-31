@@ -8,13 +8,17 @@ export const dayPath = (date: string, sport?: OlympicSport) => `${OLYMPICS_PATH}
 export const MEDALS_PATH = `${OLYMPICS_PATH}/medals`, FINAL_PATH = `${OLYMPICS_PATH}/final`, RULES_PATH = `${OLYMPICS_PATH}/rules`;
 
 export type OlympicsPage =
-  | { page: "main" | "rules" | "medals" | "final" }
+  | { page: "main" | "rules" | "final" }
+  | { page: "medals"; /** Opened at the results of each day. */ days: boolean }
   | { page: "sport"; sport: OlympicSport }
   | { page: "day"; date: string; sport?: OlympicSport };
+/** How far in a screen lies (App.tsx): the main one, what it opens, and one sport of a past day. */
+export const olympicsDepth = (path: string): number => { const page = olympicsPage(path); return page.page === "main" ? 1 : page.page === "day" ? page.sport ? 4 : 3 : 2; };
 /** Which screen an address opens; anything unknown is the main one. */
 export function olympicsPage(path: string): OlympicsPage {
   const [first, second, third] = path.replace(/^\/olympics\/?/, "").split("/");
-  if (first === "rules" || first === "medals" || first === "final") return { page: first };
+  if (first === "rules" || first === "final") return { page: first };
+  if (first === "medals") return { page: "medals", days: second === "days" };
   if (isOlympicSport(first)) return { page: "sport", sport: first };
   if (first === "day" && isOlympicDate(second)) return { page: "day", date: second, ...(isOlympicSport(third) ? { sport: third } : {}) };
   return { page: "main" };

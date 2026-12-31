@@ -17,6 +17,8 @@ import { placeOf, rankSummary, standings, type RankedPlayer, type RankingPlayer 
 import { kstParts } from "../sample";
 import { SHOP_ART } from "../shop-art";
 import type { GameRow } from "./GameLists";
+import type { OlympicsSummary } from "../../shared/olympics/types";
+import { OlympicsHomeCard } from "../olympics/HomeCard";
 import { ExpandButton, GameTile, Section, TODO_NOTE, TileIcon, openSoloGames, useExpanded, useGames, useListMotion, type GridTile } from "./GameTiles";
 import { NOTICES_PATH } from "./notices-path";
 import "../home-shop.css";
@@ -38,6 +40,8 @@ export interface HomeData {
   catchmind: CatchmindSummary;
   claw: ClawSummary;
   freethrow: FreeThrowSummary;
+  /** 제1회 예굼 올림픽, from its release until a day after it ends. */
+  olympics: OlympicsSummary | null;
   santa: SantaSummary;
   subway: SubwaySummary;
   arcade: { curling: ArcadeSummary; penalty: ArcadeSummary };
@@ -362,6 +366,7 @@ export function Home({ data, go, unreadNotices = 0, mystery = false }: { data: H
       </Room>
       <div className="home-body">
         {closed && <p className="connection-banner play-closed-banner" role="status">{PLAY_RULES.closedMessage}</p>}
+        <OlympicsHomeCard summary={data.olympics} paused={data.gamesOff.includes("olympics")} go={go} />
         <TodoCard data={data} todos={todos} tiles={new Map(rows.map(row => [gameIdOf(row.path), row]))} go={go} onClaimed={celebrateClaim} />
         <GameGrid title="같이 하기" note={TODO_NOTE} tiles={together} go={go} />
         <GameGrid title="혼자 하기" tiles={alone.slice(0, ALONE_SHOWN)} go={go}
