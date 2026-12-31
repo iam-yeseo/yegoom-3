@@ -113,7 +113,7 @@ export function DesktopHome(props: DesktopProps) {
         <div className="pc-home-room"><Suspense fallback={null}><MyRoomPreview key={data.userId} userId={data.userId} demo={demo}/></Suspense></div>
       </section>
       {closed && <p className="connection-banner" role="status">{PLAY_RULES.closedMessage}</p>}
-      <OlympicsHomeCard summary={data.olympics} paused={data.gamesOff.includes('olympics')} go={go}/>
+      <OlympicsHomeCard userId={data.userId} summary={data.olympics} paused={data.gamesOff.includes('olympics')} go={go}/>
       <GameGrid title="같이 하기" tiles={together.slice(0, 10)} go={go} note={'지금 참여 가능 ' + count + '개'}
         more={<More onClick={() => go('/games')}>게임 전체</More>}/>
       <GameGrid title="혼자 하기" tiles={alone.slice(0, 5)} go={go}

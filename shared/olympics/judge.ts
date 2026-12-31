@@ -26,7 +26,7 @@ export interface OlympicRecord {
   detail: OlympicDetail;
   /** Everything was played: a game that can be resumed is recorded only then. */
   complete: boolean;
-  /** Null when nothing can be ranked: disqualified, or never reached the line. */
+  /** Null when nothing can be ranked: disqualified, never reached the line, or left before the first throw, kick or shot. */
   rank: { score: number; tie: number } | null;
   /** The least time this game takes: a record cannot arrive sooner after its start. */
   playedMs: number;
@@ -65,7 +65,7 @@ export function judgeOlympic(sport: OlympicSport, inputs: readonly unknown[], se
   switch (sport) {
     case 'freethrow': {
       const shots = inputs as FreeThrowShotInput[], made = shots.filter(shot => simulateShot(shot).made).length, rate = freeThrowRate(made, shots.length);
-      return { detail: { sport, made, shots: shots.length, rate }, complete: true, rank: { score: made, tie: rate }, playedMs: shots[shots.length - 1]?.t ?? 0 };
+      return { detail: { sport, made, shots: shots.length, rate }, complete: true, rank: shots.length ? { score: made, tie: rate } : null, playedMs: shots[shots.length - 1]?.t ?? 0 };
     }
     case 'curling': {
       const end = simulateEnd(inputs as StoneInput[]), sheet = end.throws[end.throws.length - 1]?.after ?? [];
@@ -77,7 +77,7 @@ export function judgeOlympic(sport: OlympicSport, inputs: readonly unknown[], se
     case 'penalty': {
       const result = judgeOlympicShootout(inputs as Parameters<typeof judgeOlympicShootout>[0], seed);
       return { detail: { sport, goals: result.goals, kicks: inputs.length, cs: result.cs }, complete: result.complete,
-        rank: { score: result.goals, tie: result.complete ? 0 - result.cs : UNFINISHED }, playedMs: result.playedMs };
+        rank: inputs.length ? { score: result.goals, tie: result.complete ? 0 - result.cs : UNFINISHED } : null, playedMs: result.playedMs };
     }
     case 'bowling': {
       const result = judgeBowling(inputs as Parameters<typeof judgeBowling>[0], seed);
@@ -93,7 +93,7 @@ export function judgeOlympic(sport: OlympicSport, inputs: readonly unknown[], se
     case 'shooting': {
       const result = judgeShooting(inputs as Parameters<typeof judgeShooting>[0], seed);
       return { detail: { sport, points: result.points, cs: result.cs, vital: result.vital, shots: inputs.length }, complete: result.complete,
-        rank: { score: result.points, tie: result.complete ? 0 - result.cs : UNFINISHED }, playedMs: result.playedMs };
+        rank: inputs.length ? { score: result.points, tie: result.complete ? 0 - result.cs : UNFINISHED } : null, playedMs: result.playedMs };
     }
     case 'golf': {
       const result = judgeGolf(inputs as Parameters<typeof judgeGolf>[0], seed);

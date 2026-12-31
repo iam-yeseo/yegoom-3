@@ -20,7 +20,8 @@ export const SHOOTING = {
   gapMs: 300, gapSpread: 650,
   /** The next bullet is ready this long after the last. */
   reloadMs: 280,
-  maxMs: 10 * 60_000,
+  /** The clock runs on while the player is away; this only bounds what a record may say. */
+  maxMs: 24 * 60 * 60_000,
   points: { head: 2, chest: 2, body: 1, miss: 0 },
 } as const;
 /** The doll's parts as shares of its height, measured from the middle of its

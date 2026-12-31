@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { judgeOlympic, olympicSeed, practiceSeed, type OlympicDetail } from "../../shared/olympics/judge";
-import { HALF_NAME, OLYMPICS, RESUMABLE, SPORT_NAME, type OlympicHalf, type OlympicSport } from "../../shared/olympics/rules";
+import { HALF_NAME, OLYMPICS, RESUMABLE, SPORT_NAME, olympicMoment, type OlympicHalf, type OlympicSport } from "../../shared/olympics/rules";
 import { halfSport, resultText } from "../../shared/olympics/text";
 import type { OlympicAttempt, OlympicDayResult, OlympicsState, OlympicsSummary } from "../../shared/olympics/types";
 import type { User } from "../../shared/types";
@@ -24,6 +24,7 @@ import { PREVIEW_SCENES, previewOlympics } from "./preview";
 import { DayPage, FinalPage, MedalsPage, SportResultPage } from "./results";
 import { MainPage, RulesPage, SportPage } from "./screens";
 import { MAIN_MUSIC, OLYMPIC_SOUND, SPORT_MUSIC } from "./sound";
+import { LIVE_MS } from "./unsent";
 import "../home.css";
 import "../arcade/lobby.css";
 import "./olympics.css";
@@ -51,8 +52,8 @@ export function Olympics({ user, path, demo, paused, go, onLeave, transact, onSu
   onSettled: () => void;
 }) {
   const me = user.id, admin = user.role === "admin", page = olympicsPage(path);
-  const props = useRef({ transact, onSummary, onSettled });
-  props.current = { transact, onSummary, onSettled };
+  const props = useRef({ transact, onSummary, onSettled, path });
+  props.current = { transact, onSummary, onSettled, path };
   const engine = useMemo(() => (demo ? previewOlympics(me, admin) : null), [demo, me, admin]);
   const client = useMemo<OlympicsClient>(() => (engine ? localOlympics(engine) : serverOlympics(me, action => props.current.transact(action))), [engine, me]);
   const kept = useMemo(() => keptGames(me, demo), [me, demo]), starts = useMemo(() => keptStart(me, demo), [me, demo]);
@@ -69,7 +70,7 @@ export function Olympics({ user, path, demo, paused, go, onLeave, transact, onSu
   const [sendError, setSendError] = useState("");
   const [, tick] = useState(0);
   const current = useRef<OlympicsState | null>(null), game = useRef<Playing | null>(null), finished = useRef(new Set<string>()), sending = useRef(new Set<string>());
-  const offset = useRef(0), alive = useRef(true);
+  const offset = useRef(0), alive = useRef(true), later = useRef(0);
   game.current = playing;
   const now = () => (engine ? engine.now() : Date.now() + offset.current);
   const recoverable = useCallback((sport: OlympicSport) => starts.read(sport)?.requestId ?? null, [starts]);
@@ -110,11 +111,15 @@ export function Olympics({ user, path, demo, paused, go, onLeave, transact, onSu
     } finally { sending.current.delete(entry.attemptId); showUnsent(); }
   }, [client, kept, apply, showUnsent]);
 
+  const reload = useRef<() => unknown>(() => {});
   /** Games this device still holds: finished ones are sent, a game that cannot
    * wait is recorded as far as it got, and one that can is brought up to date. */
   const flush = useCallback(async (next: OlympicsState) => {
+    clearTimeout(later.current);
     for (const entry of kept.all()) {
-      if (game.current?.attempt?.id === entry.attemptId || kept.playedElsewhere(entry)) continue;
+      if (game.current?.attempt?.id === entry.attemptId) continue;
+      // Another tab, or this app just before it was closed: it is clear once the entry goes quiet.
+      if (kept.playedElsewhere(entry)) { clearTimeout(later.current); if (alive.current) later.current = window.setTimeout(() => void reload.current(), LIVE_MS + 1_000); continue; }
       const mine = next.mine.find(row => row.id === entry.attemptId);
       if (mine?.finished) { kept.drop(entry.attemptId); continue; }
       const judged = judgeOlympic(entry.sport, entry.inputs, olympicSeed(entry.sport, entry.date, entry.half, entry.attemptId));
@@ -125,14 +130,21 @@ export function Olympics({ user, path, demo, paused, go, onLeave, transact, onSu
       }
       await send(entry);
     }
+    // Every shot is with the server, but the word that it was the last one never came.
+    for (const row of next.mine) {
+      if (row.finished || !RESUMABLE[row.sport] || kept.of(row.id) || game.current?.attempt?.id === row.id) continue;
+      const judged = judgeOlympic(row.sport, row.inputs, olympicSeed(row.sport, row.date, row.half, row.id));
+      if (typeof judged !== "string" && judged.complete) await send({ attemptId: row.id, sport: row.sport, half: row.half, date: row.date, inputs: [...row.inputs] });
+    }
     showUnsent();
   }, [client, kept, send, showUnsent]);
   const load = useCallback(async () => {
     try { const next = await client.state(); apply(next); if (!game.current?.attempt) await flush(current.current ?? next); }
     catch (failure) { setLoadError(messageOf(failure, "올림픽 기록을 불러오지 못했어요.")); }
   }, [client, apply, flush]);
+  reload.current = () => (game.current?.attempt ? undefined : load());
 
-  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; clearTimeout(later.current); }; }, []);
   // At entry, on coming back, and as the session changes. No polling.
   useEffect(() => {
     void load();
@@ -163,7 +175,9 @@ export function Olympics({ user, path, demo, paused, go, onLeave, transact, onSu
   function open(attempt: OlympicAttempt) {
     const begun = inputsOf(attempt), seed = olympicSeed(attempt.sport, attempt.date, attempt.half, attempt.id);
     kept.keep({ attemptId: attempt.id, sport: attempt.sport, half: attempt.half, date: attempt.date, inputs: [...begun], live: true });
-    setPlaying({ sport: attempt.sport, half: attempt.half, key: attempt.id, seedOf: () => seed, begun, attempt });
+    // At once, not with the next render: a refresh that lands now must not take the game for one left behind.
+    game.current = { sport: attempt.sport, half: attempt.half, key: attempt.id, seedOf: () => seed, begun, attempt };
+    setPlaying(game.current);
   }
   async function start(sport: OlympicSport, attempt: OlympicAttempt | null) {
     if (starting || !state?.date || !state.half || admin) return;
@@ -176,8 +190,10 @@ export function Olympics({ user, path, demo, paused, go, onLeave, transact, onSu
     try {
       // A lost answer is asked for once more on its own: the same id opens the same game.
       const response = await ask().catch(failure => { if (refusedByServer(failure)) throw failure; return ask(); });
-      starts.drop(sport); apply(response.state);
-      if (response.attempt.finished) void load(); else open(response.attempt);
+      apply(response.state);
+      if (response.attempt.finished) { starts.drop(sport); void load(); }
+      else if (alive.current && props.current.path === sportPath(sport)) { starts.drop(sport); open(response.attempt); }
+      // Walked away before the answer: the same request opens this very game when they come back.
     } catch (failure) {
       setStartError(messageOf(failure, "시작을 확인하지 못했어요. 다시 눌러 주세요."));
       if (refusedByServer(failure)) { starts.drop(sport); void load(); }
@@ -207,6 +223,7 @@ export function Olympics({ user, path, demo, paused, go, onLeave, transact, onSu
   }
   function quit() {
     if (result) return;
+    game.current = null;
     setPlaying(null); void load();
   }
   // The tab that plays says so, so that another one does not close the game.
@@ -252,15 +269,16 @@ export function Olympics({ user, path, demo, paused, go, onLeave, transact, onSu
       : page.page === "sport" && !shut ? <SportPage key={page.sport} {...common} sport={page.sport} starting={starting} error={startError}
         onStart={attempt => void start(page.sport, attempt)} onPractice={() => practice(page.sport)} hideBar={!!playing} />
       : <MainPage {...common} onLeave={onLeave} tools={scenes} />}
-    {playing && <Game key={playing.key} playing={playing} username={user.username} sound={sound} onProgress={progress} onFinish={finish} onQuit={quit} />}
+    {playing && <Game key={playing.key} playing={playing} username={user.username} sound={sound} onProgress={progress} onFinish={finish} onQuit={quit}
+      waits={() => { const moment = olympicMoment(now()); return moment.date === playing.attempt?.date && moment.half === playing.half; }} />}
     {result && <ResultDialog result={result} onRetry={resend} onClose={() => { setResult(null); setPlaying(null); void load(); }} />}
   </>;
 }
 
-function Game({ playing, username, sound, onProgress, onFinish, onQuit }: { playing: Playing; username: string; sound: GameSound } & Pick<OlympicPlayProps, "onProgress" | "onFinish" | "onQuit">) {
+function Game({ playing, username, sound, onProgress, onFinish, onQuit, waits }: { playing: Playing; username: string; sound: GameSound } & Pick<OlympicPlayProps, "onProgress" | "onFinish" | "onQuit" | "waits">) {
   const official = !!playing.attempt, play: OlympicPlayProps = {
     official, half: playing.half, seedOf: playing.seedOf, begun: playing.begun, sound, onQuit,
-    onProgress: official ? onProgress : () => {}, onFinish: official ? onFinish : onQuit,
+    onProgress: official ? onProgress : () => {}, onFinish: official ? onFinish : onQuit, waits,
   };
   switch (playing.sport) {
     case "freethrow": return <FreeThrowPlay {...play} />;

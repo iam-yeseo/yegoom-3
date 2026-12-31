@@ -9,7 +9,11 @@ export const olympicSeconds = seconds;
 export const olympicCm = cm;
 
 /** The number a sport is ranked by, with its unit apart: 134 + 점, 34 + 타, 10.84 + 초. */
+/** Left before the first throw, kick or shot. */
+export const nothingPlayed = (detail: OlympicDetail): boolean =>
+  ((detail.sport === 'freethrow' || detail.sport === 'shooting') && !detail.shots) || (detail.sport === 'penalty' && !detail.kicks);
 export function recordValue(detail: OlympicDetail): { value: string; unit: string } {
+  if (nothingPlayed(detail)) return { value: '기록 없음', unit: '' };
   switch (detail.sport) {
     case 'freethrow': return { value: String(detail.made), unit: '골' };
     case 'penalty': return { value: String(detail.goals), unit: '골' };
@@ -21,6 +25,7 @@ export function recordValue(detail: OlympicDetail): { value: string; unit: strin
 export const recordText = (detail: OlympicDetail): string => { const { value, unit } = recordValue(detail); return value + unit; };
 /** What decides between equal records, or a word about a sport that shares its medals. */
 export function tieText(detail: OlympicDetail): string {
+  if (nothingPlayed(detail)) return '시작하자마자 나갔어요';
   switch (detail.sport) {
     case 'freethrow': return `성공률 ${rateText(detail.rate)}`;
     case 'curling': return detail.gap === null ? '남은 스톤 없음' : `중앙까지 ${cm(detail.gap)}`;
@@ -35,6 +40,7 @@ export function tieText(detail: OlympicDetail): string {
 /** The result window: heading, what breaks a tie, and one plain line. */
 export function resultText(detail: OlympicDetail): { title: string; tie: string; line: string } {
   const tie = tieText(detail);
+  if (nothingPlayed(detail)) return { title: '기록이 없어요', tie, line: '한 번이라도 해야 기록이 남아요.' };
   switch (detail.sport) {
     case 'freethrow': return { title: detail.made ? `${detail.made}골 성공!` : '골이 없어요', tie, line: `${detail.shots}개를 던져 ${detail.made}골을 넣었어요.` };
     case 'curling': return { title: `${detail.points}점이에요!`, tie, line: '스톤 5개 점수를 모두 더했어요.' };

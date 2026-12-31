@@ -55,7 +55,7 @@ export function resumePoint(sport: OlympicSport, inputs: readonly unknown[], see
   return { from: "멈춘 곳부터", next: "이어서 할 수 있어요" };
 }
 function bowlingSoFar(inputs: readonly unknown[], seed: number) {
-  const game = startBowling(seed);
+  const game = startBowling(seed, true);
   for (const input of inputs as BowlInput[]) game.roll(input);
   return { frame: Math.min(9, game.frame), scores: game.scores() };
 }
@@ -175,7 +175,7 @@ export function SportPage({ sport, state, now, me, gold, sound, paused, unsent, 
     }
     if (attempt && unsent.some(game => game.attemptId === attempt.id)) return { text: "기록을 보내는 중이에요" };
     if (attempt && turn.kind === "resume" && session === half) return { text: point!.next };
-    if (attempt && turn.kind !== "open") return { text: "끝내지 못해서 기록이 없어요" };
+    if (attempt && (turn.kind !== "open" || session !== half)) return { text: "끝내지 못해서 기록이 없어요" };
     if (phase === "play" && session === half) return { text: "아직 안 했어요" };
     return { text: session === "pm" && half === "am" ? "낮 12시부터 할 수 있어요" : "참가하지 않았어요" };
   };

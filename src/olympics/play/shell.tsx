@@ -26,6 +26,8 @@ export interface OlympicPlayProps {
   /** The game is over, or was left in a sport that cannot wait. */
   onFinish(inputs: readonly unknown[]): void;
   onQuit(): void;
+  /** Whether a game that can be taken up again still has its session. */
+  waits(): boolean;
   sound: GameSound;
 }
 
@@ -126,7 +128,7 @@ export function OlympicStage({ sport, play, gate, inputs, over, seed, top, clock
       {over && !official && practiceEnd && <PracticeEnd sport={sport} inputs={inputs.current} seed={seed} again={practiceEnd} />}
     </div> }}
     bottom={bottom}>
-    {gate.confirming && <LeaveDialog sport={sport} half={half} inputs={inputs.current} seed={seed} onStay={() => gate.setConfirming(false)} onLeave={quit} />}
+    {gate.confirming && <LeaveDialog sport={sport} half={half} open={play.waits()} inputs={inputs.current} seed={seed} onStay={() => gate.setConfirming(false)} onLeave={quit} />}
     {dialog}
   </PlayShell>;
 }
@@ -140,12 +142,16 @@ export function SportTile({ sport, size = 88 }: { sport: OlympicSport; size?: nu
   const { src, tint } = SPORT_ART[sport];
   return <span className="olympic-tile" style={{ width: size, height: size, borderRadius: size * .29, background: tint }}><img src={src} alt="" /></span>;
 }
-function LeaveDialog({ sport, half, inputs, seed, onStay, onLeave }: { sport: OlympicSport; half: OlympicHalf; inputs: readonly unknown[]; seed: number; onStay: () => void; onLeave: () => void }) {
+function LeaveDialog({ sport, half, open, inputs, seed, onStay, onLeave }: { sport: OlympicSport; half: OlympicHalf; /** The session is still on. */ open: boolean; inputs: readonly unknown[]; seed: number; onStay: () => void; onLeave: () => void }) {
   const result = judgeOlympic(sport, inputs, seed), waits = RESUMABLE[sport];
-  const title = waits ? "여기까지 저장했어요" : sport === "sprint" ? "지금 나가면 기록이 없어요" : `지금 나가면 ${typeof result === "string" ? "그대로" : recordText(result.detail)}${typeof result === "string" ? "" : result.detail.sport === "shooting" ? "으로" : "로"} 끝나요`;
+  // A morning game may be played on past noon, but not taken up again.
+  const lost = waits ? !open : sport === "sprint" || !inputs.length;
+  const title = waits && open ? "여기까지 저장했어요" : lost ? "지금 나가면 기록이 없어요" : `지금 나가면 ${typeof result === "string" ? "그대로" : recordText(result.detail)}${typeof result === "string" ? "" : result.detail.sport === "shooting" ? "으로" : "로"} 끝나요`;
   return <LaunchDialog title={title} onClose={onStay} className="olympic-dialog">
     <SportTile sport={sport} />
-    <p>{waits ? `나갔다 와도 ${closingText(half)}\n이어서 할 수 있어요.`
+    <p>{waits && open ? `나갔다 와도 ${closingText(half)}\n이어서 할 수 있어요.`
+      : waits ? half === "am" ? "낮 12시가 지나서 이어 할 수 없어요.\n끝까지 하면 오전 기록으로 남아요." : "22시가 지나서 이 경기는\n기록되지 않아요."
+      : sport !== "sprint" && lost ? `한 번이라도 해야 기록이 남아요.\n${HALF_NAME[half]} 기회는 다시 돌아오지 않아요.`
       : sport === "sprint" ? `결승선을 지나야 기록이 남아요.\n${HALF_NAME[half]} 기회는 다시 돌아오지 않아요.`
       : `${LEFT_TEXT[sport]!(inputs.length)} ${HALF_NAME[half]} 기록으로 남고\n이어서 할 수 없어요.`}</p>
     <div className="olympic-dialog-actions">

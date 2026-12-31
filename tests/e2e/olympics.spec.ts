@@ -120,7 +120,7 @@ test.describe('a day on the server', () => {
     await page.locator('.olympics-card').click();
     await expect(page.locator('.olympic-hero')).toContainText('8종목 남았어요');
 
-    // Shooting: two shots, then out. What was hit counts and the turn is used.
+    // Shooting: three shots, then out. What was hit counts and the turn is used.
     await go(page, '/olympics/shooting');
     await button(page, '오전 경기 시작하기').click();
     await expect(page.locator('.play-frame canvas')).toBeVisible();
@@ -170,5 +170,59 @@ test.describe('a day on the server', () => {
     await go(page, '/olympics/shooting');
     await button(page, '연습하기').click();
     await expect(page.locator('.play-frame canvas')).toBeVisible();
+  });
+
+  test('a start answered after its player walked away waits for them, and home knows of a record that was not sent', async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setExtraHTTPHeaders({ 'CF-Connecting-IP': '192.0.2.90' });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const clock = await ServerClock.attach(page, servers, INSTANTS);
+    await page.goto(`${servers.origins[0]}/`);
+    await page.getByLabel('아이디', { exact: true }).fill('siwon');
+    await page.getByLabel('비밀번호', { exact: true }).fill('e2e-only-password-2026');
+    await button(page, '예굼방 들어가기').click();
+    await expect(page.locator('.olympics-card')).toBeVisible();
+    let answer = () => {};
+    const held = new Promise<void>(resolve => { answer = resolve; });
+    await page.route('**/api/olympics/start', async route => { await held; await route.fallback(); }, { times: 1 });
+    await go(page, '/olympics/freethrow');
+    await button(page, '오전 경기 시작하기').click();
+    await expect(button(page, '준비 중…')).toBeDisabled();
+    await go(page, '/olympics');
+    await expect(page.locator('.olympic-hero')).toBeVisible();
+    const started = page.waitForResponse('**/api/olympics/start');
+    answer(); await started;
+    await page.waitForTimeout(400);
+    await expect(page.locator('.play-frame')).toHaveCount(0);
+    await go(page, '/olympics/freethrow');
+    await button(page, '오전 경기 시작하기').click();
+    await expect(page.locator('.play-frame canvas')).toBeVisible();
+    // Out before the first throw: the chance is gone and there is no record.
+    await button(page, '나가기').click();
+    await expect(page.locator('.olympic-dialog')).toContainText('지금 나가면 기록이 없어요');
+    await page.locator('.olympic-dialog').getByRole('button', { name: '나가기' }).click();
+    await expect(page.locator('.olympic-result-dialog')).toContainText('이번 경기는 기록이 없어요');
+    await button(page, '확인').click();
+    await expect(page.locator('.olympic-mine')).toContainText('기록 없음');
+
+    // A shot is taken and the network is gone: the record stays here, home says so, and the event sends it.
+    await go(page, '/olympics/shooting');
+    await button(page, '오전 경기 시작하기').click();
+    await expect(page.locator('.play-frame canvas')).toBeVisible();
+    await page.waitForTimeout(3_300);
+    await gesture(page, [[180, 170]]);
+    await clock.moveTo(1);
+    await page.route('**/api/olympics/finish', route => route.abort());
+    await button(page, '나가기').click();
+    await page.locator('.olympic-dialog').getByRole('button', { name: '나가기' }).click();
+    await expect(page.locator('.olympic-result-dialog')).toContainText('기록을 보내지 못했어요');
+    await button(page, '확인').click();
+    await go(page, '/');
+    await expect(page.locator('.olympics-card')).toContainText('아직 보내지 못한 기록이 있어요');
+    await page.unroute('**/api/olympics/finish');
+    await page.locator('.olympics-card').click();
+    await expect.poll(async () => (await clock.get<OlympicsState>('/api/olympics')).mine.find(row => row.sport === 'shooting')?.finished).toBe(true);
+    await go(page, '/');
+    await expect(page.locator('.olympics-card')).toContainText('6종목');
   });
 });

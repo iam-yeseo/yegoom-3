@@ -202,6 +202,8 @@ export async function finishOlympicGame(db: D1Database, user: Actor, input: Reco
 }
 
 /** A batch that lost the race for the day: its plain INSERT hit the primary key, so D1 rolled all of it back. */
+/** A game finished between reading the records and giving the medals: the count in the claim no longer matches, and D1 rolled all of it back. */
+const lateRecord = (error: unknown) => error instanceof Error && /NOT NULL constraint failed: olympic_ceremonies\.settled_at/.test(error.message);
 const lostRace = (error: unknown) => error instanceof Error && /UNIQUE constraint failed: olympic_ceremonies\.date/.test(error.message);
 const OPEN_REFERENCE = `notification:olympics:${OLYMPICS.edition}:open`;
 
@@ -221,10 +223,11 @@ export async function settleOlympics(db: D1Database, now: number): Promise<void>
   const settled = new Set(known.results.map(row => row.date));
   for (const date of due) if (!settled.has(date)) await settleDay(db, date, createdAt);
 }
-async function settleDay(db: D1Database, date: string, createdAt: string): Promise<void> {
+const RECORDS = `FROM olympic_attempts a JOIN users u ON u.id = a.user_id
+  WHERE a.date = ? AND a.finished_at IS NOT NULL AND a.score IS NOT NULL AND u.role = 'player' AND u.active = 1`;
+async function settleDay(db: D1Database, date: string, createdAt: string, tries = 3): Promise<void> {
   const [records, players, earlier] = await Promise.all([
-    db.prepare(`SELECT a.user_id, a.sport, a.half, a.score, a.tie, a.detail_json FROM olympic_attempts a JOIN users u ON u.id = a.user_id
-      WHERE a.date = ? AND a.finished_at IS NOT NULL AND a.score IS NOT NULL AND u.role = 'player' AND u.active = 1`)
+    db.prepare(`SELECT a.user_id, a.sport, a.half, a.score, a.tie, a.detail_json ${RECORDS}`)
       .bind(date).all<{ user_id: string; sport: OlympicSport; half: OlympicHalf; score: number; tie: number; detail_json: string }>(),
     db.prepare(ACTIVE_PLAYER).all<{ id: string }>(),
     date === OLYMPIC_LAST_DATE ? db.prepare('SELECT date, sport, user_id, place, points, gold FROM olympic_medals').all<MedalRow>() : null,
@@ -232,8 +235,9 @@ async function settleDay(db: D1Database, date: string, createdAt: string): Promi
   const ids = players.results.map(player => player.id);
   const medals = dayMedals(records.results.map<RankableAttempt>(row => ({ userId: row.user_id, sport: row.sport, half: row.half, score: row.score, tie: row.tie, detail: JSON.parse(row.detail_json) as OlympicDetail })));
   const writes: D1PreparedStatement[] = [
-    // First on purpose: the whole evening commits under one claim.
-    db.prepare('INSERT INTO olympic_ceremonies (date, settled_at) VALUES (?, ?)').bind(date, createdAt),
+    // First on purpose: the whole evening commits under one claim, and only for the records read above.
+    db.prepare(`INSERT INTO olympic_ceremonies (date, settled_at) VALUES (?, CASE WHEN (SELECT COUNT(*) ${RECORDS}) = ? THEN ? END)`)
+      .bind(date, date, records.results.length, createdAt),
   ];
   const pay = (userId: string, amount: number, reason: string, reference: string) => db.prepare(`INSERT OR IGNORE INTO ledger (id, user_id, currency, amount, reason, reference, created_at)
     VALUES (?, ?, 'gold', ?, ?, ?, ?)`).bind(crypto.randomUUID(), userId, amount, reason, reference, createdAt);
@@ -270,5 +274,8 @@ async function settleDay(db: D1Database, date: string, createdAt: string): Promi
     }
   }
   try { await db.batch(writes); }
-  catch (error) { if (!lostRace(error)) throw error; }
+  catch (error) {
+    if (lateRecord(error) && tries > 1) return settleDay(db, date, createdAt, tries - 1);
+    if (!lostRace(error)) throw error;
+  }
 }

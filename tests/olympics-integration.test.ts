@@ -110,6 +110,20 @@ describe('a game of the Olympics', () => {
     await rejects(saveOlympicGame(d1(), player(min), { attemptId: run.attempt.id, inputs: [] }, at(4, '12:11:00')), 400, 'NOT_RESUMABLE');
   });
 
+  it('keeps the record of a game with a long break in it, and none of one nobody played', async () => {
+    const { min } = ids as { min: string };
+    const shooting = await start(min, 'shooting', at(4, '09:00:00')), kicks = await start(min, 'penalty', at(4, '09:00:00'));
+    const away = 40 * MINUTES;
+    const shots = [1_500, 2_500, away, away + 900].map(t => ({ x: 96, y: 120, t }));
+    expect((await finish(min, shooting.attempt.id, shots, at(4, '09:50:00'))).attempt.detail).toMatchObject({ sport: 'shooting', shots: 4 });
+    expect((await finish(min, kicks.attempt.id, [{ power: 60, aim: 20, t: away }], at(4, '09:50:00'))).attempt.detail).toMatchObject({ sport: 'penalty', kicks: 1 });
+    const free = await start(min, 'freethrow', at(4, '10:00:00'));
+    await finish(min, free.attempt.id, [], at(4, '10:00:05'));
+    await settleOlympics(d1(), at(4, '22:00:00'));
+    const day = await getOlympicDay(d1(), '2027-01-04', at(4, '22:01:00'));
+    expect(['shooting', 'penalty', 'freethrow'].map(sport => day.sports.find(entry => entry.sport === sport)!.rows.length)).toEqual([1, 1, 0]);
+  });
+
   it('ends a sprint after two false starts, without a record', async () => {
     const { min } = ids as { min: string };
     const { attempt } = await start(min, 'sprint', at(4, '09:00:00'));
@@ -164,6 +178,21 @@ describe('the ceremony', () => {
     expect(await db.prepare("SELECT COUNT(*) AS n FROM ledger WHERE reference LIKE 'olympics:%' AND currency = 'score'").first('n')).toBe(0);
     const news = await readNotificationSummary(d1(), min, new Date(at(4, '22:01:00')));
     expect(news.recent.map(entry => entry.payload)).toContainEqual({ kind: 'olympics', event: 'ceremony', date: '2027-01-04', medals: [1, 1, 0], gold: 1500 });
+  });
+
+  it('counts a record that lands while the medals are being worked out', async () => {
+    const { min, siwon } = ids as { min: string; siwon: string };
+    await put(min, 4, 'pm', 'golf', -30);
+    let late = true;
+    // The first write waits for one more record, as a finish sent just before 22:00 would.
+    const slow = { prepare: (sql: string) => db.prepare(sql), batch: async (statements: Parameters<Database['batch']>[0]) => {
+      if (late) { late = false; await put(siwon, 4, 'pm', 'golf', -27); }
+      return db.batch(statements);
+    } } as unknown as D1Database;
+    await settleOlympics(slow, at(4, '22:00:00'));
+    const rows = (await getOlympicDay(d1(), '2027-01-04', at(4, '22:01:00'))).sports.find(entry => entry.sport === 'golf')!.rows;
+    expect(rows.map(row => [row.userId, row.place, row.gold])).toEqual([[siwon, 1, 1000], [min, 2, 500]]);
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM ledger WHERE reference LIKE 'olympics:medal:2027-01-04:golf:%' AND user_id IN (?, ?)").bind(min, siwon).first('n')).toBe(2);
   });
 
   it('gives the evenings that were missed, oldest first', async () => {

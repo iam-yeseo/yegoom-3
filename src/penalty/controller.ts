@@ -70,12 +70,13 @@ export class PenaltyController {
   }
   get current() { return this.mode; }
   /** Pauses the game (a dialog is open, the page is hidden…). A kick that was
-   * waiting to be taken starts again from its whistle when play resumes. */
+   * waiting to be taken starts again from its whistle when play resumes, except
+   * in the shoot-out that counts the time: there the clock has gone on. */
   setEnabled(value: boolean) {
     if (value === this.enabled) return;
     this.enabled = value;
     if (!value) { this.cancel(); cancelAnimationFrame(this.frame); return; }
-    if (this.mode === "aiming" || this.mode === "intro") this.enter("intro");
+    if ((this.mode === "aiming" && !this.rules.untimed) || this.mode === "intro") this.enter("intro");
     this.loop();
   }
   /** Kicks without a gesture: used by tests and the keyboard. */

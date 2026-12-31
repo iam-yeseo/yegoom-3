@@ -119,10 +119,12 @@ export function SportResultPage({ date, sport, state, me, day, error, onReload, 
           const row = rows[index];
           if (!row) return <span key={index} className="olympic-step" data-step={index + 1} />;
           const { value, unit } = recordValue(row.detail);
+          // Two can share the bronze: both stand on its step.
+          const step = index === 2 ? rows.slice(2).filter(other => other.place === row.place && row.place <= 3).slice(0, 2) : [row], shared = step.length > 1;
           return <span key={index} className="olympic-step" data-step={index + 1} data-place={row.place}>
             {row.place <= 3 && <span className="olympic-podium-medal"><MedalImage place={row.place} size={index ? 26 : 32} /></span>}
-            <Avatar userId={row.userId} username={names.username(row.userId)} size={index ? 48 : 60} nameFormat="plain" />
-            <strong>{names.name(row.userId)}</strong>
+            <span className="olympic-podium-faces">{(shared ? step : [row]).map(one => <Avatar key={one.userId} userId={one.userId} username={names.username(one.userId)} size={shared ? 40 : index ? 48 : 60} nameFormat="plain" />)}</span>
+            {(shared ? step : [row]).map(one => <strong key={one.userId}>{names.name(one.userId)}</strong>)}
             <span className="olympic-block"><b>{value}</b>{unit}</span>
           </span>;
         })}</section></div>

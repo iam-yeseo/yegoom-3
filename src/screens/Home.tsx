@@ -366,7 +366,7 @@ export function Home({ data, go, unreadNotices = 0, mystery = false }: { data: H
       </Room>
       <div className="home-body">
         {closed && <p className="connection-banner play-closed-banner" role="status">{PLAY_RULES.closedMessage}</p>}
-        <OlympicsHomeCard summary={data.olympics} paused={data.gamesOff.includes("olympics")} go={go} />
+        <OlympicsHomeCard userId={data.userId} summary={data.olympics} paused={data.gamesOff.includes("olympics")} go={go} />
         <TodoCard data={data} todos={todos} tiles={new Map(rows.map(row => [gameIdOf(row.path), row]))} go={go} onClaimed={celebrateClaim} />
         <GameGrid title="같이 하기" note={TODO_NOTE} tiles={together} go={go} />
         <GameGrid title="혼자 하기" tiles={alone.slice(0, ALONE_SHOWN)} go={go}

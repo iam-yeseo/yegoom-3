@@ -4,15 +4,16 @@ import { useServerOffset } from "../clock";
 import { useDisplayNameByIdLookup } from "../components/UI";
 import { CUP, MEDAL_ART, TORCH } from "./art";
 import { summaryAt } from "./summary";
+import { hasUnsent } from "./unsent";
 import { olympicsCard } from "./words";
 import "./home-card.css";
 
 const ART = { torch: TORCH, gold: MEDAL_ART[0], cup: CUP };
 /** 제1회 예굼 올림픽 on home, above everything that is waiting for the reader. */
-export function OlympicsHomeCard(props: { summary: OlympicsSummary | null; /** Switched off by the operator. */ paused: boolean; go: (path: string) => void }) {
+export function OlympicsHomeCard(props: { userId: string; summary: OlympicsSummary | null; /** Switched off by the operator. */ paused: boolean; go: (path: string) => void }) {
   return props.summary && <Card {...props} summary={props.summary} />;
 }
-function Card({ summary: read, paused, go }: { summary: OlympicsSummary; paused: boolean; go: (path: string) => void }) {
+function Card({ userId, summary: read, paused, go }: { userId: string; summary: OlympicsSummary; paused: boolean; go: (path: string) => void }) {
   const nameOf = useDisplayNameByIdLookup();
   const offset = useServerOffset(new Date(read.serverNow).toISOString()), now = Date.now() + offset;
   // Drawn again as the next session opens, and every minute for the words that count down.
@@ -25,10 +26,11 @@ function Card({ summary: read, paused, go }: { summary: OlympicsSummary; paused:
   const summary = summaryAt(read, now);
   if (!summary) return null;
   const card = olympicsCard(summary, now, id => nameOf(id, "친구"));
-  const text = paused && summary.phase === "play" ? { ...card, sub: "잠시 쉬는 중이에요", tone: "plain" as const } : card;
+  const text = summary.phase === "play" && hasUnsent(userId, summary.date) ? { ...card, sub: "아직 보내지 못한 기록이 있어요", tone: "urgent" as const, action: "보내기", button: "strong" as const }
+    : paused && summary.phase === "play" ? { ...card, sub: "잠시 쉬는 중이에요", tone: "plain" as const } : card;
   return <button type="button" className="card olympics-card" onClick={() => go(card.to)}>
     <img src={ART[card.art]} alt="" width="52" height="60" />
     <span className="olympics-card-text"><strong>{text.title}</strong><small data-tone={text.tone}>{text.sub}</small></span>
-    <span className={`todo-action ${card.button}`}>{card.action}</span>
+    <span className={`todo-action ${text.button}`}>{text.action}</span>
   </button>;
 }

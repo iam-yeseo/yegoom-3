@@ -6,7 +6,7 @@ import { randomOf } from './math';
 export const SHOOTOUT = {
   kicks: 20,
   /** There is no limit; this only bounds what a record may say. */
-  windowMs: 10 * 60_000,
+  windowMs: 24 * 60 * 60_000,
   /** The least a kick takes on screen besides the time to the kick. */
   kickMs: 1_000,
 } as const;

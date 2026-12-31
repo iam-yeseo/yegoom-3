@@ -2,6 +2,7 @@ import type { OlympicDayResult, OlympicFinishResponse, OlympicStartInput, Olympi
 import type { OlympicHalf, OlympicSport } from "../../shared/olympics/rules";
 import { api } from "../api";
 import type { OlympicsPreview } from "./preview";
+import { LIVE_MS, gamesKey } from "./unsent";
 
 /** Where the event comes from: the server, or the preview's own engine. */
 export interface OlympicsClient {
@@ -23,11 +24,10 @@ export const localOlympics = (engine: OlympicsPreview): OlympicsClient => engine
 /** A game's inputs as this device knows them. `live` is still being played;
  * otherwise it is over and waits for the server's answer. */
 export interface KeptGame { attemptId: string; sport: OlympicSport; half: OlympicHalf; date: string; inputs: unknown[]; live: boolean; /** Which tab plays it, and when it last said so. */ tab: string; at: number }
-const LIVE_MS = 20_000;
 /** Kept until the server has the record, so a reload, a lost answer or a closed
  * app re-sends it. A game of a sport that cannot wait is recorded as far as it got. */
 export function keptGames(owner: string, preview: boolean) {
-  const key = `yegoom3:olympics:games:${owner}`;
+  const key = gamesKey(owner);
   const tab = tabId();
   let memory: KeptGame[] = [];
   function read(): KeptGame[] {
@@ -67,11 +67,11 @@ export function keptStart(owner: string, preview: boolean) {
   const memory = new Map<OlympicSport, { requestId: string; date: string; half: OlympicHalf }>();
   function read(sport: OlympicSport) {
     if (memory.has(sport) || preview) return memory.get(sport) ?? null;
-    try { const value = JSON.parse(sessionStorage.getItem(key(sport)) ?? "null"); return typeof value?.requestId === "string" ? value as { requestId: string; date: string; half: OlympicHalf } : null; } catch { return null; }
+    try { const value = JSON.parse(localStorage.getItem(key(sport)) ?? "null"); return typeof value?.requestId === "string" ? value as { requestId: string; date: string; half: OlympicHalf } : null; } catch { return null; }
   }
   return {
     read,
-    keep(sport: OlympicSport, value: { requestId: string; date: string; half: OlympicHalf }) { memory.set(sport, value); if (!preview) try { sessionStorage.setItem(key(sport), JSON.stringify(value)); } catch { /* Memory holds it. */ } },
-    drop(sport: OlympicSport) { memory.delete(sport); if (!preview) try { sessionStorage.removeItem(key(sport)); } catch { /* Nothing kept. */ } },
+    keep(sport: OlympicSport, value: { requestId: string; date: string; half: OlympicHalf }) { memory.set(sport, value); if (!preview) try { localStorage.setItem(key(sport), JSON.stringify(value)); } catch { /* Memory holds it. */ } },
+    drop(sport: OlympicSport) { memory.delete(sport); if (!preview) try { localStorage.removeItem(key(sport)); } catch { /* Nothing kept. */ } },
   };
 }
