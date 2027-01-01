@@ -43,7 +43,11 @@ function accountLines({ before, after }: ConsoleChange): [name: string, from: st
 function lines(change: ConsoleChange): [name: string, from: string, to: string][] {
   if (change.target.startsWith("account:")) return accountLines(change);
   const { before, after } = change;
-  if (change.target.startsWith("report:")) return [[`${after.name}의 ${change.target === "report:chat" ? "수다방 메시지" : "방명록 글"}`, before.hidden ? "가림" : "보임", after.hidden ? "가림" : "보임"]];
+  if (change.target.startsWith("report:")) return change.target === "report:photo" ? [[`${after.name}의 마이룸 사진`, "", after.hidden ? "내림" : "그대로 둠"]]
+    : [[`${after.name}의 ${change.target === "report:chat" ? "수다방 메시지" : "방명록 글"}`, before.hidden ? "가림" : "보임", after.hidden ? "가림" : "보임"]];
+  if (change.target === "commute-location") return [["회사 위치", "", "바꿈"]];
+  if (change.target === "market-holiday") { const day = after.date ? after : before, name = `${formatDay(String(day.date))}${day.reason ? ` (${day.reason})` : ""}`; return [[name, after.date ? "" : "쉬는 날", after.date ? "쉬는 날" : "지움"]]; }
+  if (change.target === "stock-news" && typeof after.name === "string") return [[after.name, before.hidden ? "숨김" : "보임", after.hidden ? "숨김" : "보임"]];
   if (change.target.startsWith("post:")) {
     const title = String(after.title ?? before.title ?? ""), moment = (value: unknown) => typeof value === "string" ? momentText(value) : "";
     if (after.deleted) return [[title, "", "지움"]];

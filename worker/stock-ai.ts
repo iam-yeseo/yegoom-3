@@ -1,4 +1,5 @@
 import { ADMIN_GRANT_SQL, grantBindings, AdminAccessError, type AdminGrant } from './admin-grant';
+import { auditRow } from './console';
 import Anthropic from '@anthropic-ai/sdk';
 import OpenAI from 'openai';
 import { reserveAiCall, settleAiCall } from './ai-budget';
@@ -110,7 +111,11 @@ export async function saveAiSettings(db: D1Database, admin: AdminGrant, input: {
     ...(input.enabled === undefined ? [] : [write('ai_enabled', input.enabled ? '1' : '0')]),
     ...(input.provider === undefined ? [] : [write('ai_provider', input.provider)]),
   ];
-  if (statements.length && !(await db.batch(statements))[0]!.meta.changes) throw new AdminAccessError();
+  if (!statements.length) return;
+  const old = await readAiSettings(db), changed = (['enabled', 'provider'] as const).filter(key => input[key] !== undefined && input[key] !== old[key]);
+  if (changed.length) statements.push(auditRow(db, admin, { id: crypto.randomUUID(), target: 'stock-ai', now,
+    before: Object.fromEntries(changed.map(key => [key, old[key]])), after: Object.fromEntries(changed.map(key => [key, input[key]])) }));
+  if (!(await db.batch(statements))[0]!.meta.changes) throw new AdminAccessError();
 }
 
 /** Trading advice and swearing. "사라" (buy!) and "시발" are matched as words of their own:

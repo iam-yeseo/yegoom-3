@@ -84,6 +84,11 @@ class Market {
     this.workers.set(timestamp, instance);
     return instance;
   }
+  /** What the operators' record holds about one thing, oldest first. */
+  async changes(target: string) {
+    return (await this.db.prepare('SELECT before_json, after_json FROM admin_changes WHERE target = ? ORDER BY rowid').bind(target).all<{ before_json: string; after_json: string }>())
+      .results.map(row => [JSON.parse(row.before_json), JSON.parse(row.after_json)]);
+  }
   async request<T>(timestamp: number, username: string, path: string, method = 'GET', body?: unknown): Promise<{ status: number; data: T }> {
     const worker = await this.at(timestamp);
     let cookie = this.cookies.get(username);
@@ -349,6 +354,8 @@ describe('stock market API', () => {
     await market.request(kst('2026-11-05', '19:00'), 'admin', '/api/admin/market-holidays', 'POST', { date: '2026-11-10', reason: '선거' });
     const removed = await market.request<AdminState>(kst('2026-11-05', '19:00'), 'admin', '/api/admin/market-holidays/2026-11-10', 'DELETE');
     expect(removed.data.marketHolidays.map(item => item.date)).toEqual(['2026-11-06']);
+    // What was done is on the operators' record; what was refused is not.
+    expect(await market.changes('market-holiday')).toEqual([[{}, { date: '2026-11-06', reason: '임시 휴장' }], [{}, { date: '2026-11-10', reason: '선거' }], [{ date: '2026-11-10', reason: '선거' }, {}]]);
   });
 
   it('delists after a warned close, zeroes holdings with a history row and no gold, then relists', async () => {
@@ -722,6 +729,10 @@ describe('stock market API', () => {
     const claude = await market.request<AdminState>(now, 'admin', '/api/admin/stock/ai', 'PUT', { provider: 'anthropic' });
     expect(claude.data.stock.ai).toMatchObject({ enabled: false, provider: 'anthropic' });
     expect((await market.request(now, 'admin', '/api/admin/stock/ai', 'PUT', { provider: 'gemini' })).status).toBe(400);
+    // Saying the same again is no change.
+    for (const [path, input] of [['stock/ai', { enabled: false }], [`stock/news/${encodeURIComponent(target.id)}`, { hidden: true }]] as const) expect((await market.request(now, 'admin', `/api/admin/${path}`, 'PUT', input)).status).toBe(200);
+    expect(await market.changes('stock-ai')).toEqual([[{ enabled: true }, { enabled: false }], [{ provider: 'openai' }, { provider: 'anthropic' }]]);
+    expect(await market.changes('stock-news')).toEqual([[{ hidden: false }, { name: target.headline, hidden: true }]]);
   });
 
   it('unlocks the stock achievements: first buy and sell, realized gain and loss tiers, a delisting and limit moves while holding', async () => {

@@ -1,6 +1,7 @@
 import { OFFICE_RULES } from '../shared/balance';
 import type { CommutePoint } from '../shared/types';
 import { ADMIN_GRANT_SQL, grantBindings, AdminAccessError, type AdminGrant } from './admin-grant';
+import { auditRow } from './console';
 import { roundSnapshotWrites } from './game-settings';
 import { kstTime, kstTimestamp } from './rules';
 
@@ -20,11 +21,15 @@ function point({ latitude, longitude }: Record<string, unknown>): CommutePoint {
 export async function adminCommuteLocation(db: D1Database, admin: AdminGrant, input?: Record<string, unknown>) {
   if (!input) return db.prepare('SELECT latitude, longitude FROM commute_location WHERE id = 1').first<CommutePoint>();
   const location = point(input);
-  const result = await db.prepare(`INSERT INTO commute_location (id, latitude, longitude)
-    SELECT 1, ?, ? WHERE ${ADMIN_GRANT_SQL}
-    ON CONFLICT(id) DO UPDATE SET latitude = excluded.latitude, longitude = excluded.longitude, revision = revision + 1`)
-    .bind(location.latitude, location.longitude, ...grantBindings(admin)).run();
-  if (!result.meta.changes) throw new AdminAccessError();
+  const result = await db.batch([
+    db.prepare(`INSERT INTO commute_location (id, latitude, longitude)
+      SELECT 1, ?, ? WHERE ${ADMIN_GRANT_SQL}
+      ON CONFLICT(id) DO UPDATE SET latitude = excluded.latitude, longitude = excluded.longitude, revision = revision + 1`)
+      .bind(location.latitude, location.longitude, ...grantBindings(admin)),
+    // That it changed, never where to: the record is read on a screen of its own.
+    auditRow(db, admin, { id: crypto.randomUUID(), target: 'commute-location', after: { moved: true }, now: Date.now() }),
+  ]);
+  if (!result[0]!.meta.changes) throw new AdminAccessError();
   return location;
 }
 

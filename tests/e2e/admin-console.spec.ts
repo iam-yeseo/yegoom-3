@@ -337,6 +337,47 @@ test('a notice from the operator and an event are on the player\'s screens', asy
   await min.context().close();
 });
 
+test('a message told to the operators with a mouse is hidden for everybody, and the one who wrote it can be left to read only', async ({ page, browser }) => {
+  test.setTimeout(60_000);
+  const min = await player(browser, 'min'), siwon = await player(browser, 'siwon');
+  await navigate(siwon, '/chat');
+  await siwon.getByRole('textbox').fill('우리 집 주소는 비밀이에요');
+  await siwon.getByRole('button', { name: '보내기', exact: true }).click();
+  const own = siwon.locator('.chat-line').filter({ hasText: '우리 집 주소는 비밀이에요' });
+  await own.hover();
+  await expect(own.getByRole('button', { name: '답장하기', exact: true })).toBeVisible();
+  await expect(own.getByRole('button', { name: '운영자에게 알리기', exact: true })).toHaveCount(0);
+  await navigate(min, '/chat');
+  const message = min.locator('.chat-line').filter({ hasText: '우리 집 주소는 비밀이에요' });
+  await message.hover();
+  await message.getByRole('button', { name: '운영자에게 알리기', exact: true }).click();
+  const why = min.getByRole('dialog', { name: '이 메시지를 알릴까요?', exact: true });
+  // The room is still seen behind the window.
+  await expect(why).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await why.getByRole('button', { name: '알리기', exact: true }).click();
+  await expect(why).toHaveCount(0);
+
+  await operator(page, 'notices');
+  const report = page.getByRole('listitem').filter({ hasText: '우리 집 주소는 비밀이에요' });
+  await expect(report).toContainText('개인정보');
+  await expect(report).not.toContainText('min');
+  await report.getByRole('button', { name: '가리기', exact: true }).click();
+  await expect(report.getByRole('button', { name: '다시 보이기', exact: true })).toBeVisible();
+  expect(await latest(page)).toMatchObject({ target: 'report:chat', after: { hidden: true } });
+  await min.reload();
+  await expect(min.locator('.chat-line').filter({ hasText: '운영자가 가린 메시지예요' })).toBeVisible();
+  await expect(min.getByText('우리 집 주소는 비밀이에요')).toHaveCount(0);
+
+  const { accounts } = await (await page.request.get(`${ORIGIN}/api/admin/accounts`)).json() as { accounts: { id: string; username: string }[] };
+  await navigate(page, `/admin/accounts/${accounts.find(account => account.username === 'siwon')!.id}`);
+  await page.getByRole('switch', { name: '수다방 쓰기', exact: true }).click();
+  await expect(page.getByRole('switch', { name: '수다방 쓰기', exact: true })).not.toBeChecked();
+  await siwon.reload();
+  await expect(siwon.locator('.chat-read-only')).toBeVisible();
+  await expect(siwon.getByRole('textbox')).toHaveCount(0);
+  await min.context().close(); await siwon.context().close();
+});
+
 test('the practice console works without a server, from a change to its record', async ({ page }) => {
   const requests: string[] = [];
   await page.route('**/api/**', route => { requests.push(route.request().url()); return route.abort(); });

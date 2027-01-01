@@ -684,6 +684,7 @@ export function Chat({ user, demo, onBack, onAccountChanged, pcSide }: {
                     {live && <span className="chat-tools">
                       <button type="button" aria-label="반응 남기기" onClick={event => openMenu("tools", entry, group.mine, event.currentTarget.closest(".chat-row")!.querySelector<HTMLElement>(".chat-bubble")!)}><img src={art("laugh")} alt="" width="20" height="20" /></button>
                       <button type="button" aria-label="답장하기" onClick={() => answer(entry)}><Icon d={REPLY} size={18} /></button>
+                      {!group.mine && <button type="button" aria-label="운영자에게 알리기" onClick={() => setTelling(entry.id)}><Icon d={TELL} size={18} /></button>}
                     </span>}
                     {entry.outgoing?.failed && <button type="button" className="chat-again" onClick={() => send(entry.outgoing!, setNotice)}>다시 보내기</button>}
                   </div>

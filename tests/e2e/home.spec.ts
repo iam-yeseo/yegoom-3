@@ -87,7 +87,7 @@ test('예기요 stays accessible over the weekend and points to Monday in both t
   const row = section(page, '기다리는 중').locator('.game-row', { hasText: '예기요' });
   await expect(row).toContainText('휴무 · 월요일 0시 오픈');
   await row.click();
-  await page.getByRole('button', { name: '월요일 영업 미리보기' }).click();
+  await page.getByRole('button', { name: '다음 영업일 미리보기' }).click();
   await expect(page.locator('.page-note')).toContainText('12월 28일');
   await page.getByRole('button', { name: '뒤로 가기', exact: true }).click();
   await expect(section(page, '지금 할 수 있어요').locator('.game-row', { hasText: '예기요' })).toContainText('주문 가능');

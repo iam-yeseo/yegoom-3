@@ -1922,6 +1922,8 @@ describe('Worker and D1 integration', () => {
       expect((await request(path, { cookie: admin, method: 'PUT', body: { ...office, latitude: 91 } })).status).toBe(400);
       expect(await (await request(path, { cookie: admin, method: 'PUT', body: office })).json()).toEqual({ location: office });
       expect(await (await request(path, { cookie: admin })).json()).toEqual({ location: office });
+      // The record says that it moved, never where to.
+      expect((await db.prepare("SELECT before_json || after_json AS said FROM admin_changes WHERE target = 'commute-location'").all<{ said: string }>()).results).toEqual([{ said: '{}{"moved":true}' }]);
       expect((await play(a, 'location', inside)).status).toBe(403);
       expect((await play(a, 'arrive', { method: 'manual' })).status).toBe(403);
       expect((await play(author, 'prediction', { value: '08:30:00' })).status).toBe(403);

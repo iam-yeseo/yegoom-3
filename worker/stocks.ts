@@ -1,4 +1,5 @@
-import { ADMIN_GRANT_SQL, grantBindings, requireAdminGrant, type AdminGrant } from './admin-grant';
+import { requireAdminGrant, type AdminGrant } from './admin-grant';
+import { auditRow } from './console';
 import { STOCK_RULES, feeBp, isTicker, stockInfo, tradeFee, tradingStopped, type Ticker } from '../shared/stocks';
 import { isTradingDay, isWeekend, kstDateOf, kstTimestamp, marketStatus, tradesOn } from '../shared/market-calendar';
 import { advanceMarket, advanceStart, latestTickAt, marketSteps, marketVersion, pricedUntil, nextTickAt, pendingTicks, type PendingEvent, type StockRow, type StockStatus } from '../shared/stock-market';
@@ -517,19 +518,27 @@ export async function addMarketHoliday(db: D1Database, admin: AdminGrant, input:
   if (isWeekend(date)) throw new StockError(409, 'ALREADY_CLOSED', '주말은 원래 휴장이에요.');
   if (!isTradingDay(date)) throw new StockError(409, 'ALREADY_CLOSED', '이미 공휴일로 쉬는 날이에요.');
   // The SQL clock re-checks that the day's market has not opened yet.
-  const result = await db.prepare(`INSERT OR IGNORE INTO market_holidays (date, reason, created_by, created_at)
-    SELECT ?, ?, ?, ? WHERE unixepoch('now') * 1000 < ? AND ${ADMIN_GRANT_SQL}`)
-    .bind(date, reason, admin.id, new Date(now).toISOString(), kstTimestamp(date, STOCK_RULES.openTime), ...grantBindings(admin)).run();
-  if (!result.meta.changes) {
+  const change = crypto.randomUUID(), opens = kstTimestamp(date, STOCK_RULES.openTime);
+  const result = await db.batch([
+    auditRow(db, admin, { id: change, target: 'market-holiday', after: { date, reason }, now },
+      "unixepoch('now') * 1000 < ? AND NOT EXISTS (SELECT 1 FROM market_holidays WHERE date = ?)", [opens, date]),
+    db.prepare(`INSERT OR IGNORE INTO market_holidays (date, reason, created_by, created_at)
+      SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM admin_changes WHERE id = ?)`).bind(date, reason, admin.id, new Date(now).toISOString(), change),
+  ]);
+  if (!result[0]!.meta.changes) {
     await requireAdminGrant(db, admin);
     throw new StockError(409, 'HOLIDAY_EXISTS', '이미 휴장일이거나 장이 열린 날이에요.');
   }
 }
 export async function removeMarketHoliday(db: D1Database, admin: AdminGrant, date: string, now: number): Promise<void> {
   editableDate(date, now);
-  const result = await db.prepare(`DELETE FROM market_holidays WHERE date = ? AND unixepoch('now') * 1000 < ? AND ${ADMIN_GRANT_SQL}`)
-    .bind(date, kstTimestamp(date, STOCK_RULES.openTime), ...grantBindings(admin)).run();
-  if (!result.meta.changes) {
+  const change = crypto.randomUUID(), old = await db.prepare('SELECT reason FROM market_holidays WHERE date = ?').bind(date).first<{ reason: string }>();
+  const result = await db.batch([
+    auditRow(db, admin, { id: change, target: 'market-holiday', before: { date, reason: old?.reason }, after: {}, now },
+      "unixepoch('now') * 1000 < ? AND EXISTS (SELECT 1 FROM market_holidays WHERE date = ?)", [kstTimestamp(date, STOCK_RULES.openTime), date]),
+    db.prepare('DELETE FROM market_holidays WHERE date = ? AND EXISTS (SELECT 1 FROM admin_changes WHERE id = ?)').bind(date, change),
+  ]);
+  if (!result[0]!.meta.changes) {
     await requireAdminGrant(db, admin);
     throw new StockError(404, 'HOLIDAY_NOT_FOUND', '지울 수 있는 휴장일이 없어요.');
   }
@@ -577,9 +586,15 @@ export async function readAdminStockNews(db: D1Database, now: number): Promise<A
     publishAt: new Date(row.publish_at).toISOString(), source: row.source, hidden: row.hidden === 1 }));
 }
 export async function setStockNewsHidden(db: D1Database, admin: AdminGrant, id: string, hidden: boolean, now: number): Promise<void> {
-  const result = await db.prepare(`UPDATE stock_news SET hidden = ? WHERE id = ? AND publish_at <= ? AND audience_user_id IS NULL AND ${ADMIN_GRANT_SQL}`)
-    .bind(hidden ? 1 : 0, id, now, ...grantBindings(admin)).run();
-  if (!result.meta.changes) {
+  const change = crypto.randomUUID(), shown = 'publish_at <= ? AND audience_user_id IS NULL';
+  const news = await db.prepare(`SELECT headline, hidden FROM stock_news WHERE id = ? AND ${shown}`).bind(id, now).first<{ headline: string; hidden: number }>();
+  if (news && !!news.hidden === hidden) return requireAdminGrant(db, admin);
+  const result = await db.batch([
+    auditRow(db, admin, { id: change, target: 'stock-news', before: { hidden: !hidden }, after: { name: news?.headline, hidden }, now },
+      `EXISTS (SELECT 1 FROM stock_news WHERE id = ? AND ${shown})`, [id, now]),
+    db.prepare('UPDATE stock_news SET hidden = ? WHERE id = ? AND EXISTS (SELECT 1 FROM admin_changes WHERE id = ?)').bind(hidden ? 1 : 0, id, change),
+  ]);
+  if (!result[0]!.meta.changes) {
     await requireAdminGrant(db, admin);
     throw new StockError(404, 'NEWS_NOT_FOUND', '공개된 뉴스만 숨길 수 있어요.');
   }

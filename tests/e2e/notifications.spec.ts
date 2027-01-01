@@ -101,6 +101,9 @@ test('an administrator notice reaches a player and opening the centre clears the
     headers: { Origin: ORIGIN }, data: { id: 'post-saturday', title: '토요일은 쉬어요', summary: '일요일에 다시 열려요.', lines: [], at: null, pinned: false, push: true },
   });
   expect(sent.status()).toBe(200);
+  // What an operator wrote is a 공지 like the game's own, unread until it is opened.
+  const posts = POSTS + ((await (await page.request.get('/api/bootstrap')).json()) as { posts: unknown[] }).posts.length;
+  expect(posts).toBeGreaterThan(POSTS);
 
   const context = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 900 }, serviceWorkers: 'block' });
   try {
@@ -126,24 +129,24 @@ test('an administrator notice reaches a player and opening the centre clears the
     await expect(message).toContainText('일요일에 다시 열려요');
     // The visit is the read mark for alarms. The 공지 nobody opened yet keeps the badge on.
     await viewer.getByRole('button', { name: '뒤로 가기', exact: true }).click();
-    await expect(viewer.locator('.room-bell')).toHaveAttribute('aria-label', `알림 ${POSTS}개 안 읽음 (공지 ${POSTS}개 포함)`);
+    await expect(viewer.locator('.room-bell')).toHaveAttribute('aria-label', `알림 ${posts}개 안 읽음 (공지 ${posts}개 포함)`);
     // With only a notice left, the bell opens on the 공지 side.
     await viewer.locator('.room-bell').click();
     await expect(viewer).toHaveURL(/#\/notifications\/notices$/);
     await expect(viewer.getByRole('tab', { name: /공지/ })).toHaveAttribute('aria-selected', 'true');
     // Looking at the list is not reading: the post has to be opened.
     await viewer.goto('/');
-    await expect(viewer.locator('.room-bell')).toHaveAttribute('aria-label', new RegExp(`알림 ${POSTS}개 안 읽음`));
+    await expect(viewer.locator('.room-bell')).toHaveAttribute('aria-label', new RegExp(`알림 ${posts}개 안 읽음`));
     await viewer.goto('/#/notifications/notices');
     await viewer.getByRole('button', { name: /^공지 \d+개 더 펼치기$/ }).click();
-    for (let i = 0; i < POSTS; i++) {
+    for (let i = 0; i < posts; i++) {
       const post = viewer.locator('.notice-post').nth(i);
       await expect(post.locator('.notice-new')).toBeVisible();
       const saved = viewer.waitForResponse(response => response.url().endsWith('/api/notices/read') && response.status() === 200);
       await post.locator('.notice-head').click();
       await saved;
-      await expect(post.locator('.notice-body li').first()).toBeVisible();
-      if (NOTICES[i]!.id === '2026-12-15-bungeo') {
+      await expect(post.locator('.notice-body')).toBeVisible();
+      if ((await post.textContent())!.includes(NOTICES.find(notice => notice.id === '2026-12-15-bungeo')!.title)) {
         await expect(post.locator('.notice-body')).toContainText('실제 골드와 점수 보상이 없고');
       }
     }
