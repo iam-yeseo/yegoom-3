@@ -2,13 +2,12 @@ import { LOTTO_RULES } from './balance';
 import { clock, day, gold, num, points, words, type Card, type Line, type Subject } from './console';
 import { restCard } from './console-rest';
 import { ALL, type GameEvent } from './events';
-import { KUJI_GRADES, KUJI_MAX_SIZE, type KujiPrize } from './kuji';
+import { KUJI_GRADES, KUJI_MAX_SIZE, kujiCount, type KujiPrize } from './kuji';
 import { discounted } from './shop-rules';
 import type { ShopKind } from './types';
 
 type Read = (key: string) => unknown;
 const whole = (value: unknown, max: number) => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max;
-export const kujiCount = (grades: readonly KujiPrize[]) => grades.reduce((sum, prize) => sum + prize.count, 0);
 const kujiPrize = (prize: KujiPrize) => [prize.score && `${prize.score}점`, prize.gold && `${prize.gold}G`, prize.lottoTickets && `로또 ${prize.lottoTickets}장`, prize.speettoTickets && `스피또 ${prize.speettoTickets}장`, prize.tagTickets && `별명 뽑기권 ${prize.tagTickets}장`].filter(Boolean).join(' + ') || '꽝';
 const kujiTable = (key: string): Line => ({ type: 'table', key, label: '상품 구성',
   rows: value => (value as KujiPrize[]).map(prize => `${prize.grade}상 ${prize.count}장(${kujiPrize(prize)})`),

@@ -2,10 +2,9 @@ import { useServerOffset } from "../clock";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { GameHistoryRound, GameId, GameResult, GameState, PhotoMetadata, User } from "../../shared/types";
 import type { PredictionRules } from "../../shared/types";
-import { OFFICE_RULES } from "../../shared/balance";
 import { predictionPointsForRules, scoreThresholdLabel, durationLabel } from "../../shared/game-settings";
 import { api } from "../api";
-import { formatTime, formatTimeSeconds, restText } from "../format";
+import { formatTime, formatTimeSeconds } from "../format";
 import { previewHistory, rankOf } from "../sample";
 import { ExpandButton, useExpanded } from "../screens/GameTiles";
 import { BottomBar } from "./BottomBar";
@@ -38,6 +37,7 @@ import {
   type CharState,
 } from "./UI";
 import "../prediction.css";
+import { ClosedText, GuideList } from "./Guide";
 
 type Props = CommuteActions & {
   game: GameState;
@@ -325,25 +325,8 @@ function GameHistory({ game, username, demo }: { game: GameState; username: stri
   </section>;
 }
 function GameHelp({ id, authorName, rules }: { id: GameId; authorName: string; rules: PredictionRules }) {
-  const places = rules.placeGold.flatMap((gold, i) => {
-    const reward = [rules.placeScore[i] ? `${rules.placeScore[i]}점` : "", gold ? `${gold.toLocaleString("ko-KR")}G` : ""].filter(Boolean).join(" ");
-    return reward ? [`${i + 1}등은 ${reward}`] : [];
-  });
   return <section className="card setting-list"><InfoRow label="게임 방법과 보상">
-    <ul className="rule-list">
-      <li>{restText(id)} {formatTime(rules.deadline)}까지 예측할 수 있어요. 정답이 먼저 공개되면 예측도 바로 마감돼요.</li>
-      {id === "commute" ? <>
-        <li>{honorific(authorName)}이 회사에서 {OFFICE_RULES.radius}m 안에 도착해 출근을 확정한 시각을 초 단위로 맞혀요. 위치를 받을 수 없을 때만 수동으로 확정할 수 있어요.</li>
-        <li>한 번 확정한 시각은 바꿀 수 없어요. {shortTime(rules.revealTime!)}에 자동으로 공개되고, 미리 공개할 수도 있어요.</li>
-        <li>공개된 출근 시각은 소니항공 주가에 반영돼요. 출제자는 주가에 반영될 때까지 소니항공을 거래할 수 없어요.</li>
-      </> : <li>{id === "wake" ? `${honorific(authorName)}이 ‘기상했어요’를 누른 시각이 정답이 되고, 바로 공개돼요.` : id === "offwork" ? `${honorific(authorName)}이 정한 퇴근 시각에 자동으로 공개돼요. 미리 공개할 수도 있어요.` : `${honorific(authorName)}의 점수를 힌트를 보고 맞혀요. ${formatTime(rules.revealTime ?? "")}에 자동으로 공개되고, 미리 공개할 수도 있어요.`}</li>}
-      {id !== "wake" && <li>출제자가 연차를 쓰면 이 게임만 쉬어요. 이미 받은 참여 보상은 그대로예요.</li>}
-      <li>{rules.participationGold > 0 ? <>처음 예측을 내면 바로 <strong>참여 보상 {rules.participationGold}G</strong>를 받아요. 고쳐 내도 다시 주지는 않아요.</> : "이번 판은 참여 골드 보상이 없어요."}</li>
-      <li>{places.length ? <>정답과 가까운 순서대로 <strong>{places.join(", ")}</strong>를 더 받아요. {rules.tie === "all" ? "동점이면 모두 받아요." : "동점이면 그 순위들의 보상을 똑같이 나눠요."}</> : "이번 판은 순위 보상이 없어요."}
-        {places.length > 0 && rules.minPlayers > 1 && ` ${rules.minPlayers}명이 안 되면 순위 보상이 없어요.`}
-        {places.length > 0 && rules.placeWithin > 0 && ` ${id === "luck" ? `${rules.placeWithin}점` : durationLabel(rules.placeWithin)} 넘게 틀리면 순위 보상을 받지 못해요.`}</li>
-      <li>출제자는 자기 게임을 예측할 수 없어요. 정답이 없는 날은 결과를 기다리는 채로 남고, 참여 보상은 그대로예요.</li>
-    </ul>
+    <GuideList id={id} given={{ rules, name: authorName }} />
     <h3>정답과의 차이에 따른 점수</h3>
     <dl className="rule-table">
       {rules.scoreTable.map(tier => <div key={tier.maxDifference}><dt>{scoreThresholdLabel(id, tier.maxDifference)}</dt><dd>{tier.points}점</dd></div>)}
@@ -374,8 +357,8 @@ function DayOffGame({ game, user, serverTime, onBack, demo }: Props) {
         <span className="tab-chip white">{monthDay(new Date(opensAt + 9 * 3_600_000).toISOString().slice(0, 10))}에 다시 열려요</span>
       </PageHero>
       <section className="card tab-card rest-card" aria-label="휴무">
-        <h2>{leave ? `${honorific(authorName)}은 오늘 쉬어요` : "오늘은 쉬는 날이에요"}</h2>
-        <p>{leave ? "이미 받은 참여 보상은 그대로예요. 오늘은 순위와 점수, 1등 보상 없이 쉬어 가요." : "주말과 공휴일에는 맞히는 사람도, 문제 내는 사람도 쉬어요."}</p>
+        {leave ? <><h2>{honorific(authorName)}은 오늘 쉬어요</h2>
+          <p>이미 받은 참여 보상은 그대로예요. 오늘은 순위와 점수, 1등 보상 없이 쉬어 가요.</p></> : <ClosedText id={game.id} why="rest" />}
         {leave && game.id === "commute" && <p>도전과제와 소니항공 주가에도 반영되지 않아요.</p>}
       </section>
       </div>
@@ -391,8 +374,7 @@ export function PredictionGame(props: Props) {
   if (!props.game.rules.enabled) return <div className="page prediction-page" data-tone={TONE[props.game.id]}>
     <Toolbar title={props.game.title} onBack={props.onBack} gold={props.user.gold} />
     <div className="page-body"><section className="card tab-card rest-card" aria-label="오늘은 쉬어요">
-      <h2>오늘은 이 게임을 쉬어요</h2>
-      <p>다시 열리면 홈에서 바로 알 수 있어요.</p>
+      <ClosedText id={props.game.id} why="off" />
     </section></div>
   </div>;
   return <ActivePredictionGame key={`${props.user.username}-${props.game.id}-${props.game.roundDate}`} {...props} />;

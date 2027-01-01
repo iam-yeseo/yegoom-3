@@ -57,7 +57,7 @@ function postAbout(edits: Record<string, { from: unknown; to: unknown }>, wanted
   const keys = Object.keys(edits), names = [...new Set(keys.map(key => CONSOLE_FIELDS.get(key)!.subject.name))], now = Date.now();
   const at = Math.max(...keys.map(key => startsAt(CONSOLE_FIELDS.get(key)!.card.when, now, wanted ? Date.parse(wanted) : null)));
   const what = names.length > 2 ? `${names[0]} 등 ${names.length}가지` : names.join(", ");
-  const lines = keys.slice(0, POST_RULES.lines).map(key => { const [from, to] = texts(key, edits[key]!), name = names.length > 1 ? label(key) : CONSOLE_FIELDS.get(key)!.field.label; return `${name}: ${from}에서 ${attach(to, "로")} 바뀌어요.`.slice(0, POST_RULES.lineMax); });
+  const lines = keys.slice(0, POST_RULES.lines).map(key => { const [from, to] = texts(key, edits[key]!), name = names.length > 1 ? label(key) : CONSOLE_FIELDS.get(key)!.field.label; return key.startsWith("text.") ? `${attach(name, "를")} 새로 썼어요.` : `${name}: ${from}에서 ${attach(to, "로")} 바뀌어요.`.slice(0, POST_RULES.lineMax); });
   return { ...emptyPost(), title: `${attach(what, "가")} 달라져요`.slice(0, POST_RULES.titleMax), summary: at > now ? `${momentText(at)}부터 바뀌어요.` : "지금부터 바뀌었어요.", lines, when: at > now ? "date" : "now", ...(at > now && { at }) };
 }
 /** One changed value, before and after. The change history draws its rows with it too. */

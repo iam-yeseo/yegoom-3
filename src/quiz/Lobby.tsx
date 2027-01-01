@@ -3,6 +3,7 @@ import { QUIZ_RULES } from "../../shared/balance";
 import { rulesAt } from "../../shared/live";
 import { quizCut, quizHours, quizPeople, quizRulesOf, quizTime, type QuizResponse, type QuizResult } from "../../shared/quiz";
 import { BottomBar } from "../components/BottomBar";
+import { GuideList } from "../components/Guide";
 import { FactRow, InfoRow, PageHero } from "../components/Page";
 import { useDesktop } from "../desktop/viewport";
 import { ExpandButton } from "../screens/GameTiles";
@@ -25,7 +26,7 @@ export function QuizLobby(props: Props) {
   return <>
     {!open ? <Resting data={data} now={now} /> : waiting ? <Waiting data={data} left={left} /> : <Struck {...props} left={left} />}
     {!waiting && <QuizHistory {...props} history={open ? data.history : data.history.slice(1)} viewer={data.viewerId} hidden={!open && data.history.length < 2 && !props.onMore} />}
-    <section className="card setting-list"><InfoRow label="게임 방법과 보상"><QuizRules /></InfoRow></section>
+    <section className="card setting-list"><InfoRow label="게임 방법과 보상"><GuideList id="quiz" /></InfoRow></section>
     {open && !admin && !waiting && <BottomBar desktopInline label="문제 풀기">
       <button type="button" className="primary-button" disabled={props.busy || !left} onClick={mine === "solving" ? props.onResume : props.onStart}>
         {!left ? "문제가 닫히고 있어요" : mine === "solving" ? "이어서 풀기" : props.busy ? "문제를 여는 중…" : "문제 풀기"}</button>
@@ -126,16 +127,3 @@ function QuizHistory({ history, viewer, now, onOpen, onMore, loadingMore, hidden
   </section>;
 }
 
-function QuizRules() {
-  const { firstHour, lastHour, minRounds, maxRounds, minPrize, maxPrize, minScore, maxScore, unit, carry, split, shares, dayGold } = QUIZ_RULES, SOLVE = QUIZ_RULES.solveMs / 1000;
-  const scores = Array.from({ length: (maxScore - minScore) / unit + 1 }, (_, i) => minScore + unit * i).filter(Boolean).join("·");
-  return <dl className="quiz-rules">{([
-    ["언제 열려요?", `${firstHour}시부터 ${lastHour}시 사이, 하루 ${range(minRounds, maxRounds)}번 예고 없이 열려요. 한 번 열리면 ${OPEN}분 동안 풀 수 있어요.`],
-    [`문제를 연 순간부터 ${SOLVE}초`, "페이지를 나가도 시간은 계속 가요. 시간을 넘기면 안 푼 걸로 남아요."],
-    ["보기 다섯 개 중 정답은 하나", "답은 한 번만 낼 수 있고, 맞았는지는 문제가 닫히면 공개해요."],
-    [`상금 ${minPrize === maxPrize ? gold(maxPrize) : `${minPrize.toLocaleString("ko-KR")}~${gold(maxPrize)}`}${scores ? `, 점수 ${scores}점` : ""}`, `${split === "fast"
-      ? `상금은 빨리 푼 순서대로 ${shares.filter(Boolean).join(" : ")}으로 나누고, 점수는 똑같이 나눠요.` : "맞힌 사람끼리 똑같이 나눠요."} 나누고 남는 소수점 아래는 버려요.${
-      dayGold ? ` 상금은 하루에 ${gold(dayGold)}까지 받을 수 있어요.` : ""}`],
-    carry ? ["아무도 못 맞히면 이월", "상금은 다음 문제에 그대로 얹혀요. 점수는 넘어가지 않아요."] : ["아무도 못 맞히면", "상금과 점수는 사라져요. 다음 문제는 새 상금으로 열려요."],
-  ] as [string, string][]).map(([title, text]) => <div key={title}><dt>{title}</dt><dd>{text}</dd></div>)}</dl>;
-}

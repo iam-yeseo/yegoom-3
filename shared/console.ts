@@ -68,6 +68,8 @@ export interface Subject {
   id: string;
   name: string;
   cards: readonly Card[];
+  /** 설명 글: what players read about it. It has a screen of its own (src/admin/Texts.tsx). */
+  texts?: Card;
 }
 
 export const num = (key: string, label: string, unit: string, min: number, max: number, rest: Partial<Omit<NumberField, 'type' | 'key' | 'label' | 'unit' | 'min' | 'max'>> = {}): NumberField =>
@@ -168,7 +170,7 @@ export function startsAt(when: When, now: number, wanted?: number | null): numbe
 export interface FieldPlace { field: Field; card: Card; subject: Subject }
 export function indexFields(subjects: readonly Subject[]): Map<string, FieldPlace> {
   const map = new Map<string, FieldPlace>();
-  for (const subject of subjects) for (const card of subject.cards) for (const field of fieldsOf(card)) map.set(field.key, { field, card, subject });
+  for (const subject of subjects) for (const card of [...subject.cards, ...(subject.texts ? [subject.texts] : [])]) for (const field of fieldsOf(card)) map.set(field.key, { field, card, subject });
   return map;
 }
 /** The first thing wrong with a set of changes, or null. `read` gives the value in force when they start. */

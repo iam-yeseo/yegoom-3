@@ -1,6 +1,6 @@
 import { PLAY_RULES, YACHT_RULES, playClosed } from '../shared/balance';
 import { defaultCharacter, type ArtKey } from '../shared/characters';
-import { GAME_OFF_MESSAGE } from '../shared/game-switches';
+import { closedMessage } from '../shared/guides';
 import {
   moveYacht, startSingleYacht, yachtLeaders, yachtTotals, YachtRuleError,
   type YachtGame, type YachtMove, type YachtResponse, type YachtState,
@@ -63,7 +63,7 @@ export async function yachtSingleRoute(db: D1Database, user: Actor, action: stri
   if (method !== 'POST') throw new YachtError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
   if (user.role !== 'player') throw cannotPlay();
   const state = await load(db, user);
-  if (!state.enabled) throw new YachtError(409, 'GAME_PAUSED', GAME_OFF_MESSAGE);
+  if (!state.enabled) throw new YachtError(409, 'GAME_PAUSED', closedMessage('yacht-single', 'off'));
   if (playClosed(time)) throw new YachtError(409, 'PLAY_CLOSED', PLAY_RULES.closedMessage);
   if (input?.version !== state.version) throw changed();
 

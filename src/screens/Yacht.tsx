@@ -20,6 +20,7 @@ import { previewSingleYacht } from "../yacht-single-preview";
 import { previewYacht } from "../yacht-preview";
 import { useYachtSound, type YachtPlay } from "../yacht-audio";
 import "../yacht.css";
+import { GuideList } from "../components/Guide";
 
 /** " · " parts a rule from its points; the joiner keeps "3개+2개" on one line. */
 const categories: Record<YachtCategory, [string, string]> = {
@@ -192,7 +193,7 @@ export function Yacht(props: YachtProps) {
   const { state, busy, act, now, error, refresh } = useYacht(props, sound.play);
   const [showLeaders, setShowLeaders] = useState(false);
   const settings = <>
-    <InfoRow label="게임 방법과 점수"><Rules single={props.single} /></InfoRow>
+    <InfoRow label="게임 방법과 점수"><GuideList id={props.single ? "yacht-single" : "yacht"} /></InfoRow>
     <SoundRow sound={sound} />
   </>;
   return <section className="page" data-tone="lavender">
@@ -505,19 +506,3 @@ function Scorecard({ section, guide, playerName, card, playedBy, who, dice, sele
   </section>;
 }
 
-function Rules({ single }: { single: boolean }) {
-  return <ol className="rule-list">
-    {single ? <li>게임을 시작하면 첫 주사위를 굴려요. 혼자서 12라운드 동안 족보를 채워요. 중간에 나가도 이어서 할 수 있어요.</li>
-      : <li>한 명이 시작하면 활성 플레이어 모두가 참여해요. 시작한 사람부터 돌아가며 열두 번씩 플레이해요.</li>}
-    <li>내 차례에는 주사위 다섯 개를 최대 세 번까지 굴려요. 남길 주사위는 눌러서 고정하고, 다시 누르면 풀려요.</li>
-    <li>주사위를 굴리면 지금 넣을 수 있는 점수가 보여요. 체크가 있는 칸은 이미 기록했어요. +가 붙은 점수 중 하나를 고르세요. +0도 기록할 수 있어요. 한 번 적은 칸은 바꿀 수 없어요.</li>
-    <li>왼쪽 여섯 칸에는 해당하는 눈만 더해요. 이 합이 {rules.bonusThreshold}점 이상이면 보너스 {rules.bonus}점을 받아요.</li>
-    <li>초이스는 모든 눈의 합이에요. 포카드와 풀하우스도 조건을 채우면 모든 눈을 더해요. 야추는 둘 다 인정돼요.</li>
-    <li>스몰 스트레이트는 연속된 눈 네 개, 라지 스트레이트는 다섯 개예요. 순서는 상관없어요.</li>
-    {single ? <li>{rules.singleGold ? `매일 첫 굴림에만 ${rules.singleGold}G를 받아요. 한국 시간 자정에 보상이 다시 열려요. ` : ""}몇 판이든 도전할 수 있어요.</li> : <>
-      <li>{rules.skipAfterMs / 60_000}분간 굴리기나 고정·해제, 기록이 없으면 다른 참가자가 남은 기회를 이어받아요. 대신 기록한 점수는 원래 차례인 사람에게 돌아가요.</li>
-      <li>총점 순으로 {rules.rankScores.map((points, index) => `${index + 1}등 ${rewardText(points, rules.rankGold[index] ?? 0)}`).join(", ")}. 동점은 공동 순위예요.{rules.tie === "split" && " 공동 순위는 보상을 나눠 받아요."}{rules.paidPlayers > rules.minPlayers && ` 참가자가 ${rules.paidPlayers}명보다 적으면 보상이 없어요.`}</li>
-    </>}
-    {single && <li>12칸을 모두 채우면 내 최고점이 순위표에 올라가요. 전체 랭킹 점수에는 반영되지 않아요.</li>}
-  </ol>;
-}

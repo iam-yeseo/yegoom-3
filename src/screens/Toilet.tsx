@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toiletWindow } from "../../shared/toilet";
-import { TOILET_RULES, playClosed, rewardText } from "../../shared/balance";
+import { TOILET_RULES, playClosed } from "../../shared/balance";
 import type { CatchmindPlayer, LedgerEntry, ToiletAction, ToiletPollResponse, ToiletRoundView, ToiletState, ToiletSummary, User } from "../../shared/types";
 import { api, ApiFailure } from "../api";
 import { BottomBar } from "../components/BottomBar";
@@ -9,6 +9,7 @@ import { Toolbar, honorific, useDisplayNameLookup } from "../components/UI";
 import { previewToilet } from "../toilet-preview";
 import { useGameViewer } from "./use-game-viewer";
 import "../toilet.css";
+import { GuideList } from "../components/Guide";
 
 /** What the home row needs, taken from the round the screen already holds. */
 function summaryOf(state: ToiletState, me: string): ToiletSummary {
@@ -140,7 +141,7 @@ export function Toilet({ user, onBack, demo = false, onSummary, onPreviewChange,
         <Controls round={round} state={state} me={user.id} admin={admin} busy={busy} now={now} act={act} />
         {round && <Seats round={round} me={user.id} />}
         {state.previous && <Previous round={state.previous} me={user.id} />}
-        <section className="card setting-list"><InfoRow label="게임 방법과 보상"><Rules /></InfoRow></section>
+        <section className="card setting-list"><InfoRow label="게임 방법과 보상"><GuideList id="toilet" /></InfoRow></section>
       </>}
     </div>
   </section>;
@@ -250,14 +251,3 @@ function Previous({ round, me }: { round: ToiletRoundView; me: string }) {
   </section>;
 }
 
-function Rules() {
-  const { slotsPerPlayer: slots, open, loseScore, winScore, winGold, skipAfterMs } = TOILET_RULES;
-  return <ol className="rule-list">
-    <li>{open.am && open.pm ? "오전(0시~12시)과 오후(12시~밤 11시 50분)에 한 판씩 열려요." : open.am ? "오전(0시~12시)에 한 판 열려요." : "오후(12시~밤 11시 50분)에 한 판 열려요."} 활성 플레이어는 모두 자동으로 참여해요.</li>
-    <li>정해진 순서대로 한 명씩 볼일을 보고 물을 내려요. 첫 차례는 판마다 한 칸씩 돌아가요(1-2-3 → 2-3-1 → 3-1-2).</li>
-    <li>변기는 참가자 수 × {slots}번 안에 반드시 한 번 터져요. 물을 내릴수록 다음에 터질 확률이 올라가요. 누가 걸릴지는 모두 똑같이 운이에요.</li>
-    <li>{loseScore ? `터진 차례의 사람은 ${Math.abs(loseScore)}점을 잃고, ` : ""}나머지는 모두 {rewardText(winScore, winGold, "박수")}{winGold ? "를" : winScore ? "을" : "를"} 받아요.</li>
-    <li>차례가 {skipAfterMs / 60_000}분 넘게 멈춰 있으면 다른 참가자가 대신 누를 수 있어요. 대신 누르다 터지면 원래 차례인 사람이 져요.</li>
-    <li>판이 끝날 때까지 안 터지면 그 판은 무효예요. 점수는 아무도 받지 않아요.</li>
-  </ol>;
-}

@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Inventory, KujiPurchaseInput, KujiResponse, KujiState, LedgerEntry, LottoNotice, LottoPurchaseInput, LottoResponse, LottoState, ShopKind, ShopState, SpeettoPurchaseInput, SpeettoResponse, SpeettoState, SlotResponse, SlotSpinInput, SlotState, NicknameTagState, NicknameTagView, TagDrawInput, TagEvolveInput, TagResponse } from "../shared/types";
 import { MAX_TICKET_BATCH, lottoDrawAt } from "../shared/balance";
-import { SHOP_OFF_MESSAGE } from "../shared/game-switches";
+import { restsNow } from "../shared/game-switches";
+import { closedMessage } from "../shared/guides";
 import { outsideHours } from "../shared/shop-rules";
 import { useTick } from "./play-window";
 import { noticeDate } from "./lotto-notice";
@@ -282,7 +283,7 @@ export function ShopProvider({ children, preview, accountKey, off = [], initial,
   // receipt was lost can still be asked about.
   const now = useTick(30_000);
   const shut = SHOP_KINDS.filter(kind => pending?.kind !== kind && outsideHours(kind, now));
-  const closedText = (kind: ShopKind) => off.includes(kind) ? SHOP_OFF_MESSAGE : outsideHours(kind, now) ?? SHOP_OFF_MESSAGE;
+  const closedText = (kind: ShopKind) => (off.includes(kind) ? null : outsideHours(kind, now)) ?? closedMessage(kind, restsNow(kind) ? "rest" : "off");
   return <ShopContext.Provider value={{ ...state, accountKey, off: [...off, ...shut], closedText, kuji, lotto, speetto, slot, tags, loading, error, pending, refresh, buyKuji, buyLotto, buySpeetto, spinSlot, drawTag, equipTag, discardTag, evolveTag, revealSpeetto, claimPreviewLaunchGift }}>{children}</ShopContext.Provider>;
 }
 

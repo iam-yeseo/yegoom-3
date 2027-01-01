@@ -1184,7 +1184,7 @@ export default function App() {
     }} />;
   // A switched-off game is closed to players; the operator can still look in.
   // Keep an existing scorecard readable even while the dice are paused.
-  else if (pausedGame && me.role !== "admin" && !(pausedGame === "yacht" && view.yacht.status !== "idle")) content = <GameOff title={switchGameName(pausedGame)} gold={me.gold} onBack={back} />;
+  else if (pausedGame && me.role !== "admin" && !(pausedGame === "yacht" && view.yacht.status !== "idle")) content = <GameOff game={pausedGame} gold={me.gold} onBack={back} />;
   // While it is switched off the results stay open; only new games wait.
   else if (olympicsOpen) content = <Olympics key={`${demo}:${me.id}`} user={me} path={path} demo={demo} paused={view.gamesOff.includes("olympics")} go={go}
     onLeave={() => { const from = pathOf(cameFrom() ?? "/"); go(isTab(from) || adminAllowed && from.startsWith("/admin") ? from : "/"); }} transact={transactFreeThrow} onSettled={() => void refresh()}

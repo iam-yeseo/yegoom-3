@@ -1,6 +1,6 @@
 import type { Line } from '../shared/case';
 import { ESCAPE_RULES, guestName, score, type EscapeRun, type EscapeScore, type EscapeState, type Names, type Progress } from '../shared/escape';
-import { GAME_OFF_MESSAGE } from '../shared/game-switches';
+import { closedMessage } from '../shared/guides';
 import { chapters, numberOf, type Episode } from '../shared/season';
 import { earned, playCase } from './case';
 import { shortestClear } from './escape-pace';
@@ -82,7 +82,7 @@ async function store(db: D1Database, player: Player, episode: Episode, input: In
   const [written] = await db.batch(statements);
   if (!written.meta.changes) {
     if (start && await db.prepare('SELECT 1 FROM game_switches WHERE game_id = ? AND enabled = 0').bind('escape').first())
-      throw new EscapeError(409, 'GAME_PAUSED', GAME_OFF_MESSAGE);
+      throw new EscapeError(409, 'GAME_PAUSED', closedMessage('escape', 'off'));
     throw changed();
   }
 }

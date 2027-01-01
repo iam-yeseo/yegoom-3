@@ -2,7 +2,7 @@ import { useState } from "react";
 import { BINGO_RULES, CATCHMIND_RULES, CLAW_RULES, PREDICTION_RULES, SOLO_HOURS, TOILET_RULES, VAULT_RULES, YACHT_RULES, restReason, rewardText, type RestGame } from "../../shared/balance";
 import type { AdminState } from "../../shared/admin";
 import { showTime } from "./controls";
-import type { Card as CardData } from "../../shared/console";
+import type { Card as CardData, Subject } from "../../shared/console";
 import { consoleSubject } from "../../shared/console-fields";
 import type { SwitchId } from "../../shared/game-switches";
 import { useDesktop } from "../desktop/viewport";
@@ -10,6 +10,7 @@ import { Card, Chip, Icon, Row, Seg, Switch } from "./controls";
 import { useDraft } from "./draft";
 import { CardView } from "./Fields";
 import { LinkEffect } from "./LinkEffect";
+import { TextsPanel } from "./Texts";
 import type { GameId } from "../../shared/types";
 import { GAME_GROUPS, GAMES, type OpsGame } from "./catalog";
 import type { Screen } from "./Console";
@@ -65,14 +66,16 @@ function balanced(cards: readonly CardData[]): CardData[][] {
 /** Runs of cards that share the two columns; a wide card stands between them. */
 const blocks = (cards: readonly CardData[]) => cards.reduce<CardData[][]>((all, card) => { const last = all.at(-1); if (!card.wide && last && !last[0]!.wide) last.push(card); else all.push([card]); return all; }, []);
 /** A subject's cards, in two columns on a PC and under tabs on a phone. */
-export function Cards({ cards, extra }: { cards: readonly CardData[]; extra?: (card: CardData) => React.ReactNode }) {
-  const wide = useDesktop(), tabs = (["보상", "시간", "주가"] as const).filter(name => cards.some(card => (card.tab ?? "보상") === name)), [tab, setTab] = useState<typeof tabs[number]>(tabs[0] ?? "보상");
-  const shown = wide || tabs.length < 2 ? cards : cards.filter(card => (card.tab ?? "보상") === (tabs.includes(tab) ? tab : tabs[0]));
+export function Cards({ cards, texts, extra }: { cards: readonly CardData[]; /** The subject whose 설명 글 is one more tab. */ texts?: Subject; extra?: (card: CardData) => React.ReactNode }) {
+  const wide = useDesktop(), kinds = (["보상", "시간", "주가"] as const).filter(name => cards.some(card => (card.tab ?? "보상") === name)), written = !!texts?.texts;
+  const tabs: readonly string[] = [...(wide && kinds.length ? ["보상"] : kinds), ...(written ? ["설명 글"] : [])], [picked, setTab] = useState(tabs[0] ?? ""), tab = tabs.includes(picked) ? picked : tabs[0];
+  const shown = wide || kinds.length < 2 ? cards : cards.filter(card => (card.tab ?? "보상") === tab);
   const draw = (card: CardData) => <CardView key={card.title} card={card}>{extra?.(card)}</CardView>;
-  const names: Record<string, string> = tabs.length === 2 && !cards.some(card => card.tab === "보상") ? { 보상: "설정" } : {};
+  // One kind of card by itself, or all of them together on a PC, is simply 설정.
+  const names: Record<string, string> = wide || kinds.length === 1 ? Object.fromEntries(kinds.map(name => [name, "설정"])) : kinds.length === 2 && !cards.some(card => card.tab === "보상") ? { 보상: "설정" } : {};
   return <>
-    {!wide && tabs.length > 1 && <Seg full label="설정 종류" value={tabs.includes(tab) ? tab : tabs[0]!} options={tabs.map(name => [name, names[name] ?? name] as const)} onChange={setTab} />}
-    {wide ? blocks(cards).map((block, at) => block.length === 1 ? draw(block[0]!) : <div className="ops-columns" key={at}>{balanced(block).map((column, index) => <div className="ops-stack" key={index}>{column.map(draw)}</div>)}</div>)
+    {tabs.length > 1 && <Seg full={!wide} label="설정 종류" value={tab!} options={tabs.map(name => [name, names[name] ?? name] as const)} onChange={setTab} />}
+    {tab === "설명 글" && texts ? <TextsPanel key={texts.id} subject={texts} /> : wide ? blocks(cards).map((block, at) => block.length === 1 ? draw(block[0]!) : <div className="ops-columns" key={at}>{balanced(block).map((column, index) => <div className="ops-stack" key={index}>{column.map(draw)}</div>)}</div>)
       : <div className="ops-stack">{shown.map(draw)}</div>}
   </>;
 }
@@ -82,7 +85,7 @@ export function GameDetail({ id, state, go, open, ...flip }: { id: SwitchId } & 
   const rest = id === "olympics" ? null : restReason(id as RestGame, state.today);
   return <div className="ops-detail">
     <Head item={game} note={rest ? REST_TEXT[rest] : gameNote(id) || "운영하고 있어요"} state={state} {...flip} />
-    {subject && <Cards cards={subject.cards} extra={card => card.title === "쉬는 날" ? <button type="button" className="ops-text-button" onClick={() => go("rest")}>달력 열기<Icon name="right" size={14} width={2.6} /></button>
+    {subject && <Cards key={id} cards={subject.cards} texts={subject} extra={card => card.title === "쉬는 날" ? <button type="button" className="ops-text-button" onClick={() => go("rest")}>달력 열기<Icon name="right" size={14} width={2.6} /></button>
       : id === "commute" && card.title === "시간과 장소" ? <Row label="회사 위치" desc="주소는 기록에 남지 않아요"><button type="button" className="ops-button soft" onClick={() => open("/admin/commute-location")}>위치 바꾸기</button></Row>
       : card.tab === "주가" ? <LinkEffect game={id as GameId} /> : null} />}
     {id === "olympics" && <Card title="대회 규칙" right={<Chip>바꿀 수 없음</Chip>}><p className="ops-note">대회가 열리는 동안에는 모두가 같은 규칙으로 겨루도록 잠가 두었어요. 1월 10일까지 켜고 끄기만 할 수 있어요.</p></Card>}

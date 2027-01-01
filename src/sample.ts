@@ -1,4 +1,4 @@
-import { ATTENDANCE_RULES, CATCHMIND_RULES, GAME_RULES, KUJI_RULES, LOTTO_RULES, SPEETTO_RULES, lottoPrize, lottoRank, nextOpenAt, restReason } from "../shared/balance";
+import { GAME_RULES, KUJI_RULES, LOTTO_RULES, lottoPrize, lottoRank, nextOpenAt, restReason } from "../shared/balance";
 import { predictionPlaces, predictionPointsForRules, predictionRulesAt } from "../shared/game-settings";
 import { defaultCharacter } from "../shared/characters";
 import type { AttendanceState, GameHistoryRound, GameId, GameResult, GameState, LedgerEntry, PredictionRules } from "../shared/types";

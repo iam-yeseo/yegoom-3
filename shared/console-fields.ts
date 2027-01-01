@@ -7,10 +7,11 @@ import { indexFields } from './console';
 import { GAME_SUBJECTS } from './console-games';
 import { HOUSE_SUBJECTS } from './console-house';
 import { SHOP_SUBJECTS } from './console-shop';
+import { withTexts } from './console-texts';
 import type { GameEvent } from './events';
 import { liveRows, type LiveRow } from './live';
 
-export const CONSOLE_SUBJECTS = [...GAME_SUBJECTS, ...SHOP_SUBJECTS, ...HOUSE_SUBJECTS];
+export const CONSOLE_SUBJECTS = [...[...GAME_SUBJECTS, ...SHOP_SUBJECTS].map(withTexts), ...HOUSE_SUBJECTS];
 export const CONSOLE_FIELDS = indexFields(CONSOLE_SUBJECTS);
 export const consoleSubject = (id: string) => CONSOLE_SUBJECTS.find(subject => subject.id === id);
 const SOON = 2 * 86_400_000;

@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DAILY_FREE, LOTTO_RULES, SHOP_HISTORY_DAYS, SPEETTO_RULES, lottoDrawAt, lottoPrize } from "../../shared/balance";
 import { rulesAt } from "../../shared/live";
-import { limitText, priceBefore, shopPrice } from "../../shared/shop-rules";
+import { limitText, outsideHours, priceBefore, shopPrice } from "../../shared/shop-rules";
 import type { KujiSummary, LottoTicket, ShopKind, ShopPayment, SpeettoTicket } from "../../shared/types";
 import { Chevron, TabHeader, Toolbar, art, artSrc } from "../components/UI";
 import { BottomBar } from "../components/BottomBar";
@@ -21,6 +21,7 @@ import { ExpandButton, useExpanded } from "./GameTiles";
 import "../tabs.css";
 import "../lottery.css";
 import "./desktop-tabs.css";
+import { GuideList } from "../components/Guide";
 
 const won = (value: number) => `${value.toLocaleString("ko-KR")}G`;
 /** "2026-11-04" as "11월 4일". */
@@ -93,8 +94,8 @@ function FreeToday({ compact = false }: { compact?: boolean }) {
 }
 /** Hours when it opens again today; "쉬는 중" when the operator stopped it. */
 const closedChip = (kind: ShopKind, shop: ReturnType<typeof useShop>) => {
-  const text = shop.closedText(kind);
-  return text.endsWith("팔아요.") ? text.replace(" 팔아요.", " 판매") : "잠시 쉬는 중이에요";
+  const hours = outsideHours(kind, Date.now());
+  return hours && shop.closedText(kind) === hours ? hours.replace(" 팔아요.", " 판매") : "잠시 쉬는 중이에요";
 };
 interface ShelfProps { go: (path: string) => void; gold: number; kuji: KujiSummary | null }
 
@@ -434,13 +435,7 @@ export function Lotto({ onBack }: { gold?: number; onBack: () => void }) {
         <LottoHistory tickets={round?.tickets ?? []} loading={shop.loading} open={openDates} onToggle={toggleDate} />
         <section className="card setting-list"><InfoRow label="당첨금 보기" title="데일리 로또 당첨금" value={`${LOTTO_RULES.pickCount}개 맞으면 ${won(lottoPrize(LOTTO_RULES.pickCount))}`}>
           <dl className="rule-table">{Object.entries(LOTTO_RULES.prizes).reverse().map(([matches, prize]) => <div key={matches}><dt>{matches}개 맞음</dt><dd>{prize ? won(prize) : "당첨금 없음"}</dd></div>)}</dl>
-          <ul className="rule-list">
-            <li>숫자 {LOTTO_RULES.maxNumber}개 가운데 {LOTTO_RULES.pickCount}개를 골라요.</li>
-            <li>매일 {formatTime(LOTTO_RULES.drawTime)}에 추첨해요. 그 뒤에 사는 표는 다음 날 추첨해요.</li>
-            <li>당첨금은 표를 산 때의 금액으로 드려요.</li>
-            {limitText("lotto") && <li>{limitText("lotto")}</li>}
-            <li>오늘 받은 무료 이용권부터 쓰고, 남은 무료 이용권은 자정에 사라져요.</li>
-          </ul>
+          <GuideList id="lotto" />
         </InfoRow></section>
       </div>
     </div>

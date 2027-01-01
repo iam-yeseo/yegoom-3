@@ -2,9 +2,8 @@ import { DAILY_FREE, KUJI_RULES, LOTTO_RULES, NICKNAME_TAG_RULES, SLOT_RULES, SP
 import { kujiEvent, shopPrice } from "../../shared/shop-rules";
 import type { AdminState } from "../../shared/admin";
 import { consoleSubject } from "../../shared/console-fields";
-import { kujiCount } from "../../shared/console-shop";
 import type { SwitchId } from "../../shared/game-switches";
-import type { KujiPrize } from "../../shared/kuji";
+import { kujiCount, type KujiPrize } from "../../shared/kuji";
 import { Drop, Icon, Stepper, showTime } from "./controls";
 import { won } from "./dates";
 import { useDraft } from "./draft";
@@ -36,7 +35,7 @@ export function ProductDetail({ id, state, go, open, ...flip }: { id: SwitchId }
   const item = PRODUCTS.find(product => product.id === id)!;
   return <div className="ops-detail">
     <Head item={item} note={productNote(id)} state={state} shop {...flip} />
-    <Cards cards={consoleSubject(id)?.cards ?? []} extra={card => card.title === "쉬는 날" ? <button type="button" className="ops-text-button" onClick={() => go("rest")}>달력 열기<Icon name="right" size={14} width={2.6} /></button> : null} />
+    <Cards key={id} cards={consoleSubject(id)!.cards} texts={consoleSubject(id)} extra={card => card.title === "쉬는 날" ? <button type="button" className="ops-text-button" onClick={() => go("rest")}>달력 열기<Icon name="right" size={14} width={2.6} /></button> : null} />
     <p className="ops-note">꺼 두어도 이미 산 스피또는 긁을 수 있고, 이미 산 로또는 그대로 추첨해요.</p>
     <button type="button" className="ops-text-button start" onClick={() => open(item.path)}>상점에서 열어 보기<Icon name="right" size={14} width={2.6} /></button>
   </div>;

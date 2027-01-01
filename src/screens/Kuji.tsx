@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { usePlayClosed } from "../play-window";
-import { limitText, priceBefore } from "../../shared/shop-rules";
+import { priceBefore } from "../../shared/shop-rules";
 import { KUJI_GRADES } from "../../shared/kuji";
 import { KUJI_RULES } from "../../shared/balance";
 import type { KujiDraw, KujiGrade, KujiPurchase, KujiResponse } from "../../shared/types";
@@ -15,6 +15,7 @@ import { confetti, flipY, hop, openSheet, pop, reduced, sparkle } from "../motio
 import { useShop } from "../shop";
 import { ExpandButton } from "./GameTiles";
 import "../kuji.css";
+import { GuideList } from "../components/Guide";
 
 const gradeColors = ["#FFD866", "#FF8E7A", "#B9A3F0", "#8CC8F2", "#8FD9C0", "#FFE6DF", "#EEE8FC", "#E3F1FC"];
 const gradeText = ["#5C4300", "var(--on-coral)", "var(--text)", "var(--text)", "var(--text)", "#B5432F", "#7556C4", "#2f6a99"];
@@ -135,13 +136,7 @@ function KujiRecent({ draws, busy, onRefresh }: { draws: KujiDraw[]; busy: boole
 
 function Guide({ rewards, size, price }: { rewards: KujiResponse["kuji"]["rewards"]; size: number; price: number }) {
   return <>
-    <ol className="rule-list">
-      <li>한 판에 쿠지가 {size}장 있어요. 노란 칸을 골라 뽑고, 여러 장을 한 번에 뽑을 수도 있어요.</li>
-      <li>한 장에 {won(price)}예요. 고른 번호를 다시 누르면 선택이 풀려요.</li>
-      {lastOneText(rewards) && <li>판의 마지막 쿠지를 뽑으면 라스트원 보너스를 더 받아요: {lastOneText(rewards)}</li>}
-      {limitText("kuji") && <li>{limitText("kuji")}</li>}
-      <li>모두 뽑히면 새 판이 열려요.</li>
-    </ol>
+    <GuideList id="kuji" given={{ size, price, lastOne: rewards }} />
     <h3>등급별 보상</h3>
     <dl className="rule-table">{rewards.grades.filter(rule => rule.count > 0).map(rule => <div key={rule.grade}><dt>{rule.grade}상</dt><dd>{rewardText(rule)}</dd></div>)}</dl>
   </>;

@@ -1,4 +1,3 @@
-import { REST_RULES, type RestGame } from "../shared/balance";
 /** Display formatting only. Date-only and clock-only values already represent KST. */
 const kst = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit",
@@ -78,10 +77,4 @@ const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 export function openingDay(at: string, now = Date.now()): string {
   const day = new Date(Date.parse(at) + 9 * 3_600_000);
   return Date.parse(at) - now < 6 * 86_400_000 ? `${DAYS[day.getUTCDay()]}요일` : `${day.getUTCMonth() + 1}월 ${day.getUTCDate()}일`;
-}
-/** "주말과 공휴일에는 쉬어요." for the days a game rests, or nothing when it is open every day. */
-export function restText(game: RestGame): string {
-  const { weekend, holiday, extra } = REST_RULES.games[game];
-  const days = [weekend && "주말", holiday && "공휴일"].filter(Boolean).join("과 ");
-  return days ? `${days}에는 쉬어요.` : extra ? "운영자가 정한 날에는 쉬어요." : "";
 }

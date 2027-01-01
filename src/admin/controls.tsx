@@ -16,6 +16,7 @@ const ICONS = {
   rest: <><rect x="3.500" y="5" width="17" height="15.500" rx="3" /><path d="M3.500 10h17M8 3v4M16 3v4M9 15h6" /></>,
   text: <path d="M5 5h14v4M5 5v4M12 5v14M9 19h6" />,
   more: <path d="M5 12h.01M12 12h.01M19 12h.01" />, back: <path d="M15 5l-7 7 7 7" />, right: <path d="M9 5l7 7-7 7" />, down: <path d="M5 9l7 7 7-7" />, check: <path d="M5 12.500l4.500 4.500L19 7.500" />,
+  up: <path d="M6 15l6-6 6 6" />,
   plus: <path d="M12 5v14M5 12h14" />, minus: <path d="M5 12h14" />, close: <path d="M6 6l12 12M18 6L6 18" />,
   lock: <><rect x="5" y="11" width="14" height="9" rx="2.500" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>,
 };
@@ -95,13 +96,12 @@ function usePopup() {
     if (all.length) all[(all.indexOf(document.activeElement as HTMLElement) + side + all.length) % all.length]!.focus();
   };
   const shut = () => { setOpen(false); root.current?.querySelector("button")?.focus({ preventScroll: true }); };
-  return { open, setOpen, shut, props: { ref: root, onKeyDown: keys }, className: `ops-pop${up ? " up" : ""}${right ? " right" : ""}` };
+  return { open, setOpen, shut, props: { ref: root, onKeyDown: keys }, className: `ops-pop${up ? " above" : ""}${right ? " right" : ""}` };
 }
 
 /** One value out of a list. */
-export function Drop<T extends string | number>({ value, options, label, disabled, changed, full, onChange }: { value: T; options: readonly (readonly [T, string])[]; label: string; disabled?: boolean; changed?: boolean; full?: boolean; onChange: (value: T) => void }) {
+export function Drop<T extends string | number>({ value, options, label, disabled, changed, full, shown = options.find(([id]) => id === value)?.[1] ?? "고르기", onChange }: { value: T; /** What the button says, when it does not show a value. */ shown?: string; options: readonly (readonly [T, string])[]; label: string; disabled?: boolean; changed?: boolean; full?: boolean; onChange: (value: T) => void }) {
   const popup = usePopup(), list = useId();
-  const shown = options.find(([id]) => id === value)?.[1] ?? "고르기";
   return <span className={`ops-drop${full ? " full" : ""}`} {...popup.props}>
     <button type="button" className={`ops-field${changed ? " changed" : ""}`} aria-haspopup="listbox" aria-expanded={popup.open} aria-controls={popup.open ? list : undefined} aria-label={`${label}, ${shown}`} disabled={disabled} onClick={() => popup.setOpen(!popup.open)}>
       <span>{shown}</span><Icon name="down" size={16} width={2.6} /></button>

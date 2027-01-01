@@ -1,6 +1,6 @@
 import { PLAY_RULES, YACHT_RULES, playClosed } from '../shared/balance';
 import { defaultCharacter, type ArtKey } from '../shared/characters';
-import { GAME_OFF_MESSAGE } from '../shared/game-switches';
+import { closedMessage } from '../shared/guides';
 import type { CatchmindPlayer } from '../shared/types';
 import {
   moveYacht, startYacht, yachtResults, YachtRuleError, yachtSummary,
@@ -116,7 +116,7 @@ export async function yachtRoute(db: D1Database, user: Actor, action: string | u
   if (user.role !== 'player') throw cannotPlay();
   const state = await load(db);
   if (!state.players.some(player => player.id === user.id)) throw cannotPlay();
-  if (!state.enabled) throw new YachtError(409, 'GAME_PAUSED', GAME_OFF_MESSAGE);
+  if (!state.enabled) throw new YachtError(409, 'GAME_PAUSED', closedMessage('yacht', 'off'));
   if (playClosed(time)) throw new YachtError(409, 'PLAY_CLOSED', PLAY_RULES.closedMessage);
   if (input?.version !== state.version) throw changed();
 

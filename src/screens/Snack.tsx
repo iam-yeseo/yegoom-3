@@ -1,7 +1,6 @@
 import { openingDay } from "../format";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { rewardText } from "../../shared/balance";
-import { resolveSnack, SNACK_RULES, snackRulesOn, type SnackResponse } from "../../shared/snack";
+import { resolveSnack, snackRulesOn, type SnackResponse } from "../../shared/snack";
 import type { User } from "../../shared/types";
 import { useDesktop } from "../desktop/viewport";
 import { BottomBar } from "../components/BottomBar";
@@ -14,6 +13,8 @@ import { History, Market, monthDay, Results } from "../snack/Results";
 import type { SnackSound } from "../snack/sound";
 import "../snack/snack.css";
 import "../snack/desktop.css";
+import { ClosedText, GuideList } from "../components/Guide";
+import { people } from "../../shared/guides";
 
 interface SnackProps {
   user: User; onBack: () => void; onHome: () => void; data: SnackResponse; busy: boolean; error: string;
@@ -22,24 +23,6 @@ interface SnackProps {
   onRetry: () => void; onPreviewAdvance?: () => void; onPreviewReset?: () => void;
 }
 
-/** People are counted in words where the sentence reads them aloud. */
-const PEOPLE = ["", "한 명", "두 명", "세 명", "네 명", "다섯 명"];
-function Rules() {
-  const { points, gold, minPlayers, percentPerCard, maxPercent } = SNACK_RULES;
-  return <>
-    <ol className="rule-list">
-      <li>월요일부터 금요일까지 매일 새로운 메뉴 다섯 가지가 열려요. <strong>밤 9시 전</strong>까지 주문하고 수정할 수 있어요.</li>
-      <li>메뉴마다 1~5 카드를 한 장씩 담아요. 이미 쓴 카드를 고르면 두 메뉴의 카드가 바뀌어요.</li>
-      <li>밤 9시에 같은 메뉴에 <strong>겹친 숫자는 모두 탈락</strong>해요. 남은 숫자 중 가장 큰 카드를 낸 사람이 메뉴 점수를 받아요.</li>
-      <li>5 · 5 · 3 · 1이면 3이 이겨요. 5 · 5 · 3 · 3처럼 모두 겹치면 그 메뉴는 배달 취소예요.</li>
-      <li>메뉴는 위에서부터 {points.map((point, i) => rewardText(point, gold[i] ?? 0)).join(", ")}예요. 받은 점수의 합이 랭킹에 들어가요.</li>
-      <li>주문한 사람이 {PEOPLE[minPlayers] ?? `${minPlayers}명`} 미만이면 판을 취소하고 주문은 공개하지 않아요.</li>
-    </ol>
-    <h3>야식과 주가</h3>
-    <p className="rule-text">배달이 성사된 메뉴는 겹친 카드까지 모두 평균을 내요. {percentPerCard ? <><strong>평균에서 3을 뺀 값</strong>{percentPerCard === 1 ? "만큼" : `마다 ${percentPerCard}%씩`} 그 가게의 주가에 반영해요. 5 · 5 · 5 · 1이면 평균 4라서 +{Math.min(percentPerCard, maxPercent)}%예요.</> : "지금은 주가를 움직이지 않아요."} 배달 취소와 동네 맛집은 주가에 영향이 없어요.</p>
-    <p className="rule-text">다음 거래일 오전 9시에 다른 뉴스와 함께 반영해요. 평일에 주식 시장만 쉬면 그동안 쌓인 야식 효과를 합쳐요. 토요일과 일요일은 예기요도 쉬어요.</p>
-  </>;
-}
 
 /** A new day or the 9 pm cutoff retires the whole unfinished order, including an open card picker. */
 export function Snack(props: SnackProps) {
@@ -186,8 +169,8 @@ function SnackDay({ data, user, busy, error, sound, left, onOrder, onRetry, onBa
   } else {
     view = <section className="card snack-rest">
       <img src={resting ? "/characters/moon.png" : "/snack/rider.webp"} alt="" width="164" height="164" />
-      <h2>{resting ? "오늘은 쉬는 날이에요" : "오늘은 배달이 취소됐어요"}</h2>
-      <p>{resting ? "배달 기사님도 쉬어야 하니까요." : `주문한 사람이 ${PEOPLE[snackRulesOn(summary.roundDate).minPlayers] ?? `${snackRulesOn(summary.roundDate).minPlayers}명`} 미만이라 점수와 주가에 영향이 없어요.`}</p>
+      {resting ? <ClosedText id="snack" why="rest" /> : <><h2>오늘은 배달이 취소됐어요</h2>
+      <p>주문한 사람이 {people(snackRulesOn(summary.roundDate).minPlayers)} 미만이라 점수와 주가에 영향이 없어요.</p></>}
       <strong>{openingDay(summary.nextOpenAt)} 0시에 다시 열어요.</strong>
     </section>;
     action = previous;
@@ -195,7 +178,7 @@ function SnackDay({ data, user, busy, error, sound, left, onOrder, onRetry, onBa
   }
 
   const tools = !market && !past && <>
-    <InfoRow label="게임 방법과 주가"><Rules /></InfoRow>
+    <InfoRow label="게임 방법과 주가"><GuideList id="snack" /></InfoRow>
     <SettingRow label="지난 주문서" onClick={openHistory} />
   </>;
   return <section className="page snack-page" data-tone="lavender">

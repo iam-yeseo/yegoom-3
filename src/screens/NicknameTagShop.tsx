@@ -13,6 +13,7 @@ import { ticketCount, useShop } from "../shop";
 import { usePurchaseConfirm } from "../components/PurchaseConfirm";
 import { ExpandButton, useExpanded } from "./GameTiles";
 import "../tag-shop.css";
+import { GuideList } from "../components/Guide";
 
 const gradeClass = (grade: NicknameTagGrade) => `grade-${grade.toLowerCase()}`;
 /** One phrase of each grade, for the odds. */
@@ -452,11 +453,7 @@ export function NicknameTagShop({ username, displayName, onBack, inventory = fal
               <div><dt>B등급에서 A등급으로</dt><dd>{TAG_EVOLUTION_RULES.chance.A}%</dd></div>
               <div><dt>A등급에서 S등급으로</dt><dd>{TAG_EVOLUTION_RULES.chance.S}%</dd></div>
             </dl>
-            <ul className="rule-list">
-              <li>재료 태그와 등급이 1단계 다르면 +{TAG_EVOLUTION_RULES.bonusPerStep}%, 2단계 넘게 다르면 +{TAG_EVOLUTION_RULES.bonusPerStep * TAG_EVOLUTION_RULES.maxBonusSteps}% 보너스가 붙어요.</li>
-              <li>성공하면 재료 태그는 사라져요. 실패하면 {TAG_EVOLUTION_RULES.loseOnFailPercent}% 확률로 사라져요.</li>
-              <li>S등급은 더 진화하지 않아요.</li>
-            </ul>
+            <GuideList id="tag" />
           </InfoRow></section>
         </>}
       </div>

@@ -3947,6 +3947,20 @@ describe('Worker and D1 integration', () => {
       expect(await db.prepare('SELECT COUNT(*) AS n FROM console_settings').first('n')).toBe(0);
     });
 
+    it('sends the words the operator wrote to players at once, and answers with them when a game is off', async () => {
+      const admin = await login('admin'), min = await login('min');
+      const lines = ['일어나면 {마감 시각}까지 적어요.', '늦잠은 금물!'];
+      expect((await save(admin.cookie, { 'text.guide.wake': lines, 'text.off.claw': '집게가 쉬어요\n내일 봐요' })).status).toBe(200);
+      const settings = (await (await request('/api/bootstrap', { cookie: min.cookie })).json() as { settings: { key: string; value: unknown }[] }).settings;
+      expect(settings.filter(row => row.key.startsWith('text.')).map(row => [row.key, row.value]).sort()).toEqual([['text.guide.wake', lines], ['text.off.claw', '집게가 쉬어요\n내일 봐요']]);
+      expect((await readAdmin(admin.cookie)).planned).toEqual([]);
+      expect(await error(await save(admin.cookie, { 'text.guide.wake': ['{없는 값}'] }))).toEqual([400, 'INVALID_SETTING']);
+      expect((await save(admin.cookie, { 'text.guide.wake': null })).status).toBe(200);
+      expect((await request('/api/admin/game-switches/claw', { method: 'PUT', cookie: admin.cookie, body: { enabled: false } })).status).toBe(200);
+      expect(await (await request('/api/claw/play', { method: 'POST', cookie: min.cookie, body: {} })).json()).toMatchObject({ error: { code: 'GAME_PAUSED', message: '집게가 쉬어요. 내일 봐요' } });
+      expect((await history(admin.cookie)).changes[1]).toMatchObject({ before: { 'text.guide.wake': lines }, after: { 'text.guide.wake': null } });
+    });
+
     it('saves a value from tomorrow, logs it once with the reason, and refuses stale or meaningless saves', async () => {
       const admin = await login('admin'), min = await login('min');
       const before = await readAdmin(admin.cookie);

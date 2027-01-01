@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BINGO_RULES, rewardText } from "../../shared/balance";
+import { BINGO_RULES } from "../../shared/balance";
 import { CELLS, bingoMarks, bingoWordsProblem, completedLines, BINGO_LINES, randomBingoBoard, usableBingoWords } from "../../shared/bingo";
-import { BINGO_CHOICES, BINGO_ITEMS, bingoHandLimit } from "../../shared/bingo-plus";
+import { BINGO_CHOICES, BINGO_ITEMS } from "../../shared/bingo-plus";
 import type { BingoAction, BingoCreateInput, BingoGameView, BingoInput, BingoItem, BingoPollResponse, BingoResponse, BingoState, BingoSummary, CatchmindPlayer, LedgerEntry, User } from "../../shared/types";
 import { api, ApiFailure, refusedByServer } from "../api";
 import { previewBingo } from "../bingo-preview";
@@ -12,6 +12,7 @@ import { Avatar, Chevron, Segmented, Toolbar, honorific, useDisplayNameLookup, u
 import { ItemEvents, ItemGuide, ItemHand, StartingItems, TargetPicker, itemPrompt, type ItemTarget } from "./BingoItems";
 import { useListMotion } from "./GameTiles";
 import "../bingo.css";
+import { GuideList } from "../components/Guide";
 
 /** What the home row needs, taken from the board the screen already holds. */
 function summaryOf(state: BingoState, me: string): BingoSummary {
@@ -166,7 +167,7 @@ export function Bingo({ user, onBack, demo = false, onSummary, onPreviewChange, 
       </>}
       <section className="card setting-list">
         {itemCount > 0 && <InfoRow label={`아이템 ${BINGO_CHOICES.length}종 살펴보기`} title={`아이템 ${BINGO_CHOICES.length}종`}><ItemGuide /></InfoRow>}
-        <InfoRow label="게임 방법과 점수"><Rules wordCount={live && game ? game.words.length : state.wordCount} itemCount={itemCount} /></InfoRow>
+        <InfoRow label="게임 방법과 점수"><GuideList id="bingo" given={{ words: live && game ? game.words.length : state.wordCount, items: itemCount }} /></InfoRow>
       </section>
       {game?.status === "filling" && state.canCancel && <button type="button" className="text-button bingo-cancel" disabled={busy} onClick={() => attempt("cancel", { gameId: game.id })}>이번 판 취소하기</button>}
     </>}
@@ -182,23 +183,6 @@ function Problem({ text }: { text: string }) {
 }
 const LOAD_ERROR = "빙고판을 불러오지 못했어요.";
 
-function Rules({ wordCount, itemCount }: { wordCount: number; itemCount: number }) {
-  const plus = itemCount > 0;
-  const { rankScores, rankGold, paidPlayers, minPlayers, skipAfterMs } = BINGO_RULES;
-  return <ul className="rule-list">
-    <li>리더가 주제와 승리 줄 수(3줄 또는 5줄)를 정하면 AI가 주제에 맞는 단어 {wordCount}개를 만들어요. 리더는 판마다 돌아가며 맡아요.</li>
-    <li><b>랜덤 채우기</b>를 누르면 단어 {CELLS}개를 무작위로 뽑아 5×5 판을 채워요. 게임 시작 전까지 몇 번이든 다시 섞고 제출할 수 있어요.</li>
-    <li>{plus ? `시작 아이템은 ${itemCount}개예요. 엿보기로 볼 수 있는 가로 한 줄 외에는 내 판을 나만 볼 수 있어요.` : "내 판은 끝날 때까지 나만 볼 수 있어요."}</li>
-    {plus && <>
-      <li>내 차례에 단어를 부르기 전 아이템을 하나 쓸 수 있어요. 빈자리가 있으면 새로 완성한 줄마다 무작위로 하나씩 받아요. 최대 {bingoHandLimit(itemCount)}개까지 보관해요. 아이템으로 목표에 도달해도 바로 등수가 정해져요.</li>
-      <li>완성한 줄은 바뀌지 않아요. 공격을 받으면 방어막으로 막았어도 내 다음 차례가 끝날 때까지 추가 공격을 받지 않아요. 엿보기는 공격에 포함되지 않아요.</li>
-    </>}
-    <li>차례가 오면 내 판에서 단어 하나를 고르고 <b>지우기</b> 버튼을 눌러요. 그 단어는 같은 단어가 있는 모든 사람의 판에서 지워져요.</li>
-    <li>가로·세로·대각선 한 줄이 모두 지워지면 1줄이에요. 정해진 줄 수를 먼저 채운 순서대로 등수가 정해져요. 한 단어로 여럿이 동시에 채우면 그 단어를 지운 사람이 먼저예요.</li>
-    <li>{rankScores.map((score, index) => `${index + 1}등 ${rewardText(score, rankGold[index] ?? 0)}`).join(", ")}. 등수가 정해지는 순간 바로 받아요. 판을 낸 사람만 받을 수 있어요.{paidPlayers > minPlayers && ` 판을 낸 사람이 ${paidPlayers}명보다 적으면 보상이 없어요.`}</li>
-    <li>차례가 {skipAfterMs / 60_000}분 넘게 멈춰 있으면 다른 참가자가 차례를 넘길 수 있어요. 밤 11시 50분부터 자정까지는 {plus ? "아이템을 쓰거나 단어를 지울 수 없어요." : "단어를 지울 수 없어요."}</li>
-  </ul>;
-}
 
 /** Between games: the leader names a topic, or everyone waits for them. */
 function Lead({ state, me, admin, busy, now, after, act, attempt }: {

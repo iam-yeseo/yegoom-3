@@ -53,6 +53,8 @@ const preserved = ['users', 'sessions', 'd1_migrations', 'claw_config', 'user_ph
   'game_switches', 'operation_settings',
   // Every other value the operator can change (0073).
   'console_settings', 'console_version',
+  // Event bonuses and the operator's own notices (0076), and what players reported (0077).
+  'reward_sources', 'event_bonuses', 'event_bonus_days', 'posts', 'reports',
   // Lab checkpoints and per-slot reports (0048).
   'bungeo_shops', 'bungeo_runs',
   // 야추다이스 shared game (0055) and private scorecards (0057).
@@ -207,6 +209,10 @@ describe('launch reset in an isolated local D1', () => {
       db.prepare(`INSERT INTO operation_settings (target, effective_from, settings_json, updated_at, updated_by)
         VALUES ('claw', '2027-01-05', '{"startHour":7,"intervalHours":5}', '2027-01-04T00:00:00.000Z', 'admin')`),
       db.prepare("INSERT INTO console_settings (key, at, value_json, change_id) VALUES ('grip.payoutEvery', 1, '5', NULL)"),
+      db.prepare("INSERT INTO event_bonuses (id, name, currency, target, from_at, until_at, times, cap) VALUES ('retained-event', '이벤트', 'gold', 'all', 0, 1, 2, 100)"),
+      db.prepare("INSERT INTO event_bonus_days (event_id, user_id, date, amount) VALUES ('retained-event', 'min', '2027-01-04', 10)"),
+      db.prepare("INSERT INTO posts (id, title, summary, lines_json, at, created_by) VALUES ('retained-post', '제목', '요약', '[]', 1, 'admin')"),
+      db.prepare("INSERT INTO reports (kind, item_id, user_id, reason, created_at) VALUES ('chat', 1, 'min', 'other', 1)"),
       db.prepare("INSERT INTO game_switches (game_id, enabled, updated_at, updated_by) VALUES ('claw', 0, '2027-01-04T00:00:00.000Z', 'admin')"),
       db.prepare("INSERT INTO mystery_runs (user_id, episode_id, run_id, content_version, state_json, start_request_id, started_at, updated_at) VALUES ('min', 'ep01', '00000000-0000-4000-8000-000000000005', '2026-11-30.1', '{}', 'retained-mystery-request', '2026-11-30T03:00:00Z', '2026-11-30T03:00:00Z')"),
       db.prepare("INSERT INTO mystery_start_receipts (user_id, episode_id, request_id, run_id) SELECT user_id, episode_id, start_request_id, run_id FROM mystery_runs"),

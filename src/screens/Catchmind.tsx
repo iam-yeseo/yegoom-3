@@ -14,6 +14,7 @@ import { honorific, Avatar, PersonName, Toolbar, useDisplayNameLookup } from "..
 import { confetti, flipY, hop, openSheet, pop, popIn, rise, shake, toast, useMountMotion, useOnChange } from "../motion";
 import { formatTime } from "../format";
 import "../catchmind.css";
+import { GuideList } from "../components/Guide";
 
 function HintTiles({ hint }: { hint: NonNullable<CatchmindRound["hint"]> }) {
   const first = useMountMotion<HTMLSpanElement>(element => flipY(element));
@@ -325,16 +326,7 @@ export function Catchmind({ user, onBack, demo = false }: { user: User; onBack: 
       </BottomBar>}
       <PreviousCatchmindRound round={state?.previousRound ?? null} userId={user.id} demo={demo} galleryHref={galleryHref} loading={!state && game.loading} />
       <section className="card setting-list">
-        <InfoRow label="게임 방법과 보상"><ul className="rule-list">
-          <li>출제자가 정답을 직접 적고 그림을 그려요. 떠오르는 게 없으면 추천 제시어를 눌러 쓰거나 다른 제시어로 바꿀 수 있어요.</li>
-          <li>정답은 띄어쓰기를 빼고 글자만 같으면 맞아요.</li>
-          <li>{CATCHMIND_RULES.hintAfter}번째 오답에 첫 글자 힌트가 나오고, {CATCHMIND_RULES.endAfter}번째 오답이면 보상 없이 바로 끝나요.</li>
-          <li>처음 맞힌 사람은 <strong>{rewardText(CATCHMIND_RULES.score, CATCHMIND_RULES.gold, "박수")}</strong>{CATCHMIND_RULES.score && !CATCHMIND_RULES.gold ? "을" : "를"} 받아요.</li>
-          {!!(CATCHMIND_RULES.painterScore || CATCHMIND_RULES.painterGold) && <li>누군가 맞히면 그림을 그린 사람도 <strong>{rewardText(CATCHMIND_RULES.painterScore, CATCHMIND_RULES.painterGold)}</strong>{CATCHMIND_RULES.painterGold ? "를" : "을"} 받아요.</li>}
-          <li>그림 공개와 정답은 매일 밤 11시 50분에 마감해요. 그림이 공개된 날 마감 전에 맞혀야 점수가 들어가고, 그 뒤에 맞히면 골드만 받아요.</li>
-          <li>판이 끝나면 로그인 아이디 순서대로 다음 사람이 그림을 그려요.</li>
-          <li>다음 출제자가 {CATCHMIND_RULES.skipAfterMs / 60000}분 안에 시작하지 않으면 다른 사람이 차례를 넘길 수 있어요.</li>
-        </ul></InfoRow>
+        <InfoRow label="게임 방법과 보상"><GuideList id="catchmind" /></InfoRow>
         {state?.canEnd && <SettingRow label="이번 판 끝내기" disabled={locked} onClick={() => setConfirming(true)} />}
       </section>
     </div>

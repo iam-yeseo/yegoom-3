@@ -24,4 +24,5 @@ export function storedKujiTemplate(json: string | null): KujiTemplate {
   const saved = JSON.parse(json) as Partial<KujiTemplate>;
   return { ...first, ...saved, grades: (saved.grades ?? first.grades).map(prize => ({ ...first.grades.find(({ grade }) => grade === prize.grade), ...prize })) };
 }
-export const kujiSize = (template: KujiTemplate) => template.grades.reduce((sum, prize) => sum + prize.count, 0);
+export const kujiCount = (grades: readonly KujiPrize[]): number => grades.reduce((sum, prize) => sum + prize.count, 0);
+export const kujiSize = (template: KujiTemplate) => kujiCount(template.grades);

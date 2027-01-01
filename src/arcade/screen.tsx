@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ARCADE_RULES, SOLO_HOURS, type ArcadeGame } from "../../shared/balance";
-import { soloClockLabel, soloHoursText, soloRefreshDelay } from "../../shared/solo-hours";
+import { ARCADE_RULES, type ArcadeGame } from "../../shared/balance";
+import { soloClockLabel, soloRefreshDelay } from "../../shared/solo-hours";
 import type { ArcadeFinishInput, ArcadeFinishResponse, ArcadeSet, ArcadeStartInput, ArcadeState, ArcadeSummary, LedgerEntry, User } from "../../shared/types";
 import { api, ApiFailure, refusedByServer } from "../api";
 import { useOfficialStart } from "../official-start";
@@ -10,6 +10,7 @@ import { ResultDialog, type RecordStatus } from "../components/PlayShell";
 import { SetLobby, SetMarks, setPhase } from "./lobby";
 import { previewArcade } from "./preview";
 import "./arcade.css";
+import { GuideList } from "../components/Guide";
 
 /** Everything a game says about itself around the shared set rules. */
 export interface ArcadeCopy {
@@ -35,7 +36,6 @@ export interface ArcadeCopy {
   resultTitle(made: number, points: number): string;
   resultLine(made: number, points: number): string;
   art?: string;
-  guide(hours: string): ReactNode;
 }
 export interface ArcadeScreenProps {
   user: User; onBack: () => void; demo?: boolean;
@@ -202,7 +202,7 @@ export function ArcadeScreen({ game, copy, music, play, user, onBack, demo = fal
     onResend={syncError && pending.current ? () => pending.current && void send(pending.current) : undefined}
     error={loadError} syncError={syncError} me={user.username} unit={copy.rankUnit ?? copy.unit} hideBar={!!playing} sound={sound}
     records={official ? official.today.map(entry => ({ username: entry.username, when: clock(entry.slotStart), value: ranked(entry) })) : loadError ? undefined : null}
-    best={game} guide={copy.guide(soloHoursText(official?.hours ?? SOLO_HOURS[game]))}>
+    best={game} guide={<GuideList id={game} given={{ hours: official?.hours }} />}>
     {playing && play({
       mode: playing.mode, slot: playing.mode === "official" ? playing.set.slot : 0,
       onFinish: (inputs, made, points) => { if (playing.mode === "official") finished(playing.set.id, inputs, made, points); }, onQuit: quit, sound,

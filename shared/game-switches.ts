@@ -80,4 +80,6 @@ export function blockedWhileOff(pathname: string, method: string): SwitchId | nu
 }
 /** Whether a game or a shop product rests on a KST day (쉬는 날). The prediction games and 예기요 say so themselves. */
 export const restsOn = (id: SwitchId, date: string): boolean => id in REST_RULES.games && !!restReason(id as RestGame, date);
+/** Whether it rests at this moment, by the day in Korea. */
+export const restsNow = (id: SwitchId, now = Date.now()): boolean => restsOn(id, new Date(now + 9 * 3_600_000).toISOString().slice(0, 10));
 export const REST_MESSAGE = '오늘은 쉬는 날이에요. 다음에 만나요.';
