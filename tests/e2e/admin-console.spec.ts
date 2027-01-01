@@ -339,11 +339,11 @@ test('a notice from the operator and an event are on the player\'s screens', asy
 
 test('a message told to the operators with a mouse is hidden for everybody, and the one who wrote it can be left to read only', async ({ page, browser }) => {
   test.setTimeout(60_000);
-  const min = await player(browser, 'min'), siwon = await player(browser, 'siwon');
-  await navigate(siwon, '/chat');
-  await siwon.getByRole('textbox').fill('우리 집 주소는 비밀이에요');
-  await siwon.getByRole('button', { name: '보내기', exact: true }).click();
-  const own = siwon.locator('.chat-line').filter({ hasText: '우리 집 주소는 비밀이에요' });
+  const min = await player(browser, 'min'), yeseo = await player(browser, 'yeseo');
+  await navigate(yeseo, '/chat');
+  await yeseo.getByRole('textbox').fill('우리 집 주소는 비밀이에요');
+  await yeseo.getByRole('button', { name: '보내기', exact: true }).click();
+  const own = yeseo.locator('.chat-line').filter({ hasText: '우리 집 주소는 비밀이에요' });
   await own.hover();
   await expect(own.getByRole('button', { name: '답장하기', exact: true })).toBeVisible();
   await expect(own.getByRole('button', { name: '운영자에게 알리기', exact: true })).toHaveCount(0);
@@ -369,13 +369,13 @@ test('a message told to the operators with a mouse is hidden for everybody, and 
   await expect(min.getByText('우리 집 주소는 비밀이에요')).toHaveCount(0);
 
   const { accounts } = await (await page.request.get(`${ORIGIN}/api/admin/accounts`)).json() as { accounts: { id: string; username: string }[] };
-  await navigate(page, `/admin/accounts/${accounts.find(account => account.username === 'siwon')!.id}`);
+  await navigate(page, `/admin/accounts/${accounts.find(account => account.username === 'yeseo')!.id}`);
   await page.getByRole('switch', { name: '수다방 쓰기', exact: true }).click();
   await expect(page.getByRole('switch', { name: '수다방 쓰기', exact: true })).not.toBeChecked();
-  await siwon.reload();
-  await expect(siwon.locator('.chat-read-only')).toBeVisible();
-  await expect(siwon.getByRole('textbox')).toHaveCount(0);
-  await min.context().close(); await siwon.context().close();
+  await yeseo.reload();
+  await expect(yeseo.locator('.chat-read-only')).toBeVisible();
+  await expect(yeseo.getByRole('textbox')).toHaveCount(0);
+  await min.context().close(); await yeseo.context().close();
 });
 
 test('the practice console works without a server, from a change to its record', async ({ page }) => {
