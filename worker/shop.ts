@@ -1,9 +1,8 @@
-import { ANNOUNCEMENT_RULES, DAILY_FREE, PLAY_RULES, playClosed, KUJI_RULES, LOTTO_RULES, MAX_TICKET_BATCH, SHOP_HISTORY_DAYS, SPEETTO_RULES, SLOT_RULES, lottoDrawAt, lottoPrize, lottoRank } from '../shared/balance';
-import { dayLimits, kujiEvent, kujiPrice, outsideHours, shopPrice, type KujiEvent } from '../shared/shop-rules';
+import { ANNOUNCEMENT_RULES, PLAY_RULES, playClosed, KUJI_RULES, LOTTO_RULES, MAX_TICKET_BATCH, SHOP_HISTORY_DAYS, SPEETTO_RULES, SLOT_RULES, lottoDrawAt, lottoPrize, lottoRank } from '../shared/balance';
+import { dailyFree, dayLimits, kujiEvent, kujiPrice, outsideHours, shopPrice, type KujiEvent } from '../shared/shop-rules';
 import type { DailyFreeLeft, Inventory, KujiDraw, KujiGrade, KujiPurchase, KujiResponse, KujiState, KujiSummary, LottoNotice, LottoResponse, LottoTicket, ShopKind, ShopPayment, ShopState, SpeettoResponse, SpeettoSymbol, SpeettoTicket, SlotResponse, SlotSpin, SlotSymbol } from '../shared/types';
 import { lottoLines, ticketRequestId } from '../shared/tickets';
 import { slotResult } from '../shared/slot';
-import { rulesAt } from '../shared/live';
 import { KUJI_MAX_SIZE, kujiSize, nextKujiTemplate, storedKujiTemplate, type KujiTemplate } from '../shared/kuji';
 import { kstDate, kstTimestamp, weekStart } from './rules';
 import { notifyPrize } from './notifications';
@@ -70,7 +69,7 @@ export const FREE_USED_SQL = {
   tag: `(SELECT COUNT(*) FROM nickname_tags WHERE user_id = u.id AND date = ? AND payment = 'free')`,
 } as const;
 // The day's limits are those at its 0시; what was used is counted inside the conditional purchase statement.
-const freeLimits = (date: string): DailyFreeLeft => ({ ...rulesAt(DAILY_FREE, kstTimestamp(date, '00:00:00')) });
+const freeLimits = (date: string): DailyFreeLeft => dailyFree(kstTimestamp(date, '00:00:00'));
 export const freeSourceSql = 'CROSS JOIN (SELECT ? AS freeDate, ? AS limits) allowance';
 export const freeBindings = (date: string) => [date, JSON.stringify(freeLimits(date))] as const;
 export const freeRemainingSql = (kind: keyof DailyFreeLeft) =>

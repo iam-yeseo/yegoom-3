@@ -10,12 +10,14 @@ import { explain, momentText } from "./dates";
 import { Change } from "./draft";
 import { stockName } from "./stocks";
 
-const KINDS = [["", "모든 기록"], ["console", "게임과 상점 설정"], ["switch", "켜고 끄기"], ["account", "계정"]] as const;
+const KINDS = [["", "모든 기록"], ["console", "게임과 상점 설정"], ["switch", "켜고 끄기"], ["account", "계정"], ["post", "공지"], ["report", "신고"]] as const;
 type Kind = typeof KINDS[number][0];
 /** What an old record is about, in the words of the screens that exist now. */
 export function changeName(target: string, after: Record<string, unknown> = {}): string {
   const [kind, id = ""] = target.split(":");
   if (kind === "account") return id === "everyone" ? "모든 플레이어" : typeof after.name === "string" ? after.name : "계정";
+  if (kind === "post") return "공지";
+  if (kind === "report") return "신고";
   if (kind === "console") return consoleSubject(id)?.name ?? "설정";
   if ((kind === "switch" || kind === "game") && isSwitchId(id)) return switchGameName(id);
   if (kind === "operation") return consoleSubject(id)?.name ?? (id === "dailyFree" ? "하루 무료 이용" : "설정");
@@ -40,6 +42,16 @@ function accountLines({ before, after }: ConsoleChange): [name: string, from: st
 }
 function lines(change: ConsoleChange): [name: string, from: string, to: string][] {
   if (change.target.startsWith("account:")) return accountLines(change);
+  const { before, after } = change;
+  if (change.target.startsWith("report:")) return [[`${after.name}의 ${change.target === "report:chat" ? "수다방 메시지" : "방명록 글"}`, before.hidden ? "가림" : "보임", after.hidden ? "가림" : "보임"]];
+  if (change.target.startsWith("post:")) {
+    const title = String(after.title ?? before.title ?? ""), moment = (value: unknown) => typeof value === "string" ? momentText(value) : "";
+    if (after.deleted) return [[title, "", "지움"]];
+    return [before.title === undefined ? [title, "", after.at && Date.parse(String(after.at)) > Date.parse(change.createdAt) ? "예약" : "올림"] : before.title === after.title ? [title, "", "고침"] : ["제목", String(before.title), title],
+      ...(before.title !== undefined && before.at !== after.at ? [["올리는 때", moment(before.at), moment(after.at)] as [string, string, string]] : []),
+      ...(!!before.pinned !== !!after.pinned ? [["맨 위에 고정", before.pinned ? "켜기" : "", after.pinned ? "켜기" : "끄기"] as [string, string, string]] : []),
+      ...(!!before.push !== !!after.push ? [["알림", "", after.push ? "보내기" : "보내지 않기"] as [string, string, string]] : [])];
+  }
   const keys = [...new Set([...Object.keys(change.before ?? {}), ...Object.keys(change.after ?? {})])];
   return keys.filter(key => JSON.stringify(change.before?.[key]) !== JSON.stringify(change.after?.[key])).map(key => {
     const field = CONSOLE_FIELDS.get(key)?.field, from = change.before?.[key], to = change.after?.[key];

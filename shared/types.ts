@@ -3,6 +3,7 @@ import type { StockHomeSummary } from './stock-types';
 import type { VaultSummary } from './vault';
 import type { OlympicsSummary } from './olympics/types';
 import type { QuizSummary } from './quiz';
+import type { Post } from './posts';
 import type { SnackSummary } from './snack';
 import type { ArtKey } from './characters';
 import type { RoomRecord, SavedRoom } from './myroom';
@@ -158,6 +159,8 @@ export interface BootstrapResponse {
   notifications: NotificationSummary;
   /** Ids of the notices (shared/notices.ts) this reader has opened. */
   noticesRead: string[];
+  /** 공지 an operator wrote, newest first. */
+  posts: Post[];
   /** 수다방's change counter (shared/chat.ts): it moves with every new message and reaction. */
   chatVersion: number;
   /** Unseen settled places for the newest finished week/month (the result dialog). */

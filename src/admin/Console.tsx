@@ -2,21 +2,24 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { AdminState } from "../../shared/admin";
 import { CONSOLE_FIELDS } from "../../shared/console-fields";
 import { fieldText, type ConsoleSave } from "../../shared/console";
+import { isOn, type GameEvent } from "../../shared/events";
 import { holidayName, isWeekend } from "../../shared/holidays";
 import type { SwitchId } from "../../shared/game-switches";
 import type { ReportedPhoto } from "../../shared/myroom";
+import type { Report } from "../../shared/reports";
 import { useDesktop } from "../desktop/viewport";
 import { coverApp, toast } from "../motion";
 import { Accounts } from "./Accounts";
 import type { OpsClient } from "./client";
 import { Card, Icon, Window, dayText, type IconName } from "./controls";
 import { explain, momentText, nextDay } from "./dates";
+import { Events } from "./Events";
 import { DraftProvider, useDraft } from "./draft";
 import { GameDetail, GameList } from "./Games";
 import { GAMES, PRODUCTS } from "./catalog";
 import { History } from "./History";
 import { Market } from "./Market";
-import { Notices } from "./Notices";
+import { emptyPost, Notices, type PostDraft, type ReportProps } from "./Notices";
 import { Ranking } from "./Ranking";
 import { Rest } from "./Rest";
 import { ProductDetail, ShopList } from "./Shop";
@@ -34,8 +37,9 @@ const MENU: { id: string; name: string; short?: string; icon: IconName; text: (s
   { id: "rest", name: "쉬는 날", icon: "rest", text: state => { const next = Array.from({ length: 120 }, (_, i) => nextDay(state.today, i + 1)).find(date => holidayName(date) && !isWeekend(date)); return next ? `다음 공휴일은 ${dayText(next)}` : ""; } },
   { id: "market", name: "주식 시장", icon: "market", text: state => !STOCK_RULES.trading ? "거래를 멈춰 두었어요" : state.stock.ai.enabled ? "거래 규칙, 휴장일, AI 뉴스" : "AI 뉴스 꺼짐" },
   { id: "shop", name: "상점 운영", short: "상점", icon: "shop", text: () => "" },
+  { id: "events", name: "이벤트", icon: "event", text: state => { const now = Date.parse(state.serverTime), list = state.values["event.list"] as GameEvent[], on = list.filter(event => isOn(event, now)).length, soon = list.filter(event => event.from > now).length; return on || soon ? [on && `열린 이벤트 ${on}개`, soon && `예약 ${soon}개`].filter(Boolean).join(", ") : "보상 배수, 상점 할인, 무료 이용"; } },
   { id: "accounts", name: "계정 운영", short: "계정", icon: "people", text: () => "" },
-  { id: "notices", name: "공지와 신고", icon: "notice", text: (_, reports) => reports ? `알린 사진 ${reports}장` : "모두에게 알리기, 알린 사진" },
+  { id: "notices", name: "공지와 신고", icon: "notice", text: (_, reports) => reports ? `확인할 신고 ${reports}건` : "모두에게 알리기, 신고 확인" },
   { id: "history", name: "변경 기록", icon: "history", text: state => state.planned.length ? `예약한 변경 ${state.planned.length}개` : "누가 무엇을 바꿨는지" },
 ];
 const TABS = ["", "games", "shop", "accounts"];
@@ -50,7 +54,7 @@ interface Props {
 }
 export default function Console({ client, onChanged, ...props }: Props) {
   const [state, setState] = useState<AdminState | null>(null), [error, setError] = useState(""), [busy, setBusy] = useState(false), [flipping, setFlipping] = useState<string | null>(null);
-  const [photos, setPhotos] = useState<ReportedPhoto[] | null>(null), serial = useRef(0);
+  const [photos, setPhotos] = useState<ReportedPhoto[] | null>(null), [reports, setReports] = useState<Report[] | null>(null), [post, setPost] = useState(emptyPost), serial = useRef(0);
   useEffect(() => coverApp(), []);
   const load = useCallback(async () => {
     const mine = ++serial.current;
@@ -60,7 +64,9 @@ export default function Console({ client, onChanged, ...props }: Props) {
   }, [client]);
   // Read again on every screen: somebody else may be changing things too. A change being saved answers with the newest state itself.
   useEffect(() => { void load(); return () => { serial.current++; }; }, [load, props.screen]);
-  useEffect(() => { let active = true; client.photos().then(list => { if (active) setPhotos(list); }, () => { if (active) setPhotos([]); }); return () => { active = false; }; }, [client]);
+  useEffect(() => { let active = true; client.photos().then(list => { if (active) setPhotos(list); }, () => { if (active) setPhotos([]); });
+    client.reports().then(list => { if (active) setReports(list); }, () => { if (active) setReports([]); });
+    return () => { active = false; }; }, [client]);
   const changed = (next: AdminState) => { serial.current++; setState(next); onChanged(); };
   const save = async (input: ConsoleSave) => {
     setBusy(true);
@@ -74,18 +80,18 @@ export default function Console({ client, onChanged, ...props }: Props) {
   };
   if (!state) return <main className="ops ops-blank" aria-busy={!error}>{error ? <Card title="운영 화면을 불러오지 못했어요"><p className="ops-note" role="alert">{error}</p><div className="ops-pair"><button type="button" className="ops-button soft" onClick={() => props.open("/profile")}>내 계정</button><button type="button" className="ops-button main" onClick={() => void load()}>다시 불러오기</button></div></Card>
     : <p role="status">운영 화면을 불러오는 중이에요.</p>}</main>;
-  return <DraftProvider state={state} busy={busy} onSave={save} screens={<Shell {...props} state={state} client={client} error={error} photos={photos} onPhotos={setPhotos} onState={changed} onSave={save} onFlip={(id, on) => void flip(id, on)} flipping={flipping} onRetry={() => void load()} />} />;
+  return <DraftProvider state={state} busy={busy} onSave={save} onPost={next => { setPost(next); props.go("notices"); }} screens={<Shell {...props} state={state} client={client} error={error} told={{ owner: props.owner, client, photos, onPhotos: setPhotos, reports, onReports: setReports }} post={post} onPost={setPost} onState={changed} onSave={save} onFlip={(id, on) => void flip(id, on)} flipping={flipping} onRetry={() => void load()} />} />;
 }
 
-function Shell({ owner, client, screen, preview, go, open, state, error, photos, onPhotos, onState, onSave, onFlip, flipping, onRetry }: Omit<Props, "onChanged"> & { state: AdminState; error: string; photos: ReportedPhoto[] | null; onPhotos: (photos: ReportedPhoto[]) => void; onState: (state: AdminState) => void; onSave: (input: ConsoleSave) => Promise<void>; onFlip: (id: string, on: boolean) => void; flipping: string | null; onRetry: () => void }) {
+function Shell({ client, screen, preview, go, open, state, error, told, post, onPost, onState, onSave, onFlip, flipping, onRetry }: Omit<Props, "onChanged"> & { state: AdminState; error: string; told: ReportProps; post: PostDraft; onPost: (post: PostDraft) => void; onState: (state: AdminState) => void; onSave: (input: ConsoleSave) => Promise<void>; onFlip: (id: string, on: boolean) => void; flipping: string | null; onRetry: () => void }) {
   const wide = useDesktop(), draft = useDraft(), [leaving, setLeaving] = useState<string | null>(null), body = useRef<HTMLDivElement>(null);
-  const [section = "", picked] = screen.split("/"), reports = photos?.length ?? null;
+  const [section = "", picked] = screen.split("/"), reports = told.photos && told.reports && told.photos.length + told.reports.filter(item => item.hiddenAt === null).length;
   const item = MENU.find(entry => entry.id === section) ?? (section === "more" ? { id: "more", name: "더보기" } : MENU[0]!);
   const leave = (path: string) => draft.subjects.size ? setLeaving(path) : open(path);
   useEffect(() => { body.current?.scrollTo(0, 0); }, [screen]);
   const game = GAMES.find(entry => entry.id === picked), product = PRODUCTS.find(entry => entry.id === picked);
   const detail = section === "games" ? game : section === "shop" ? product : undefined;
-  const inside = !!detail || (section === "accounts" && !!picked);
+  const inside = !!detail || ((section === "accounts" || section === "events") && !!picked);
   const common = { state, go, open: leave, onFlip, flipping };
   const title = section === "" ? dayText(state.today) : !wide && detail ? detail.name : item.name;
   let page: ReactNode;
@@ -98,14 +104,15 @@ function Shell({ owner, client, screen, preview, go, open, state, error, photos,
   else if (section === "ranking") page = <Ranking />;
   else if (section === "market") page = <Market state={state} client={client} onState={onState} open={leave} />;
   else if (section === "accounts") page = <Accounts client={client} picked={picked} wide={wide} go={go} />;
-  else if (section === "notices") page = <Notices owner={owner} client={client} photos={photos} onPhotos={onPhotos} />;
+  else if (section === "events") page = <Events state={state} picked={picked} wide={wide} onSave={onSave} go={go} />;
+  else if (section === "notices") page = <Notices {...told} state={state} draft={post} onDraft={onPost} />;
   else if (section === "history") page = <History state={state} client={client} onState={onState} onSave={onSave} />;
   else if (section === "more") page = <More state={state} reports={reports} go={go} open={leave} />;
   else page = <Today state={state} reports={reports} go={go} onFlip={onFlip} flipping={flipping} />;
   const tabs = [...TABS.map(id => MENU.find(entry => entry.id === id)!), { id: "more", name: "더보기", icon: "more" as const }];
   return <div className={`ops ops-shell${draft.subjects.size ? " drafting" : ""}`}>
     {wide && <nav className="ops-side" aria-label="운영 메뉴"><strong>예굼방 운영</strong>
-      {MENU.map(entry => <button type="button" key={entry.id} aria-current={entry.id === section ? "page" : undefined} onClick={() => go(entry.id)}><Icon name={entry.icon} /><span>{entry.name}</span>{entry.id === "notices" && !!reports && <b aria-label={`확인할 사진 ${reports}장`}>{reports}</b>}</button>)}
+      {MENU.map(entry => <button type="button" key={entry.id} aria-current={entry.id === section ? "page" : undefined} onClick={() => go(entry.id)}><Icon name={entry.icon} /><span>{entry.name}</span>{entry.id === "notices" && !!reports && <b aria-label={`확인할 신고 ${reports}건`}>{reports}</b>}</button>)}
       <div><button type="button" onClick={() => leave("/ranking")}>랭킹 보기</button><button type="button" onClick={() => leave("/chat")}>수다방 보기</button><button type="button" onClick={() => leave("/profile")}>내 계정</button></div></nav>}
     <div className="ops-body" ref={body}><main aria-label={title}>
       <header className="ops-top">{!wide && (inside || !tabs.some(tab => tab.id === section)) && <button type="button" className="ops-round" aria-label="뒤로" onClick={() => go(inside ? section : "more")}><Icon name="back" width={2.4} /></button>}
@@ -124,7 +131,7 @@ function Shell({ owner, client, screen, preview, go, open, state, error, photos,
 
 /** The phone's last tab: every screen that has no tab of its own, and what changes next. */
 function More({ state, reports, go, open }: { state: AdminState; reports: number | null; go: (screen: Screen) => void; open: (path: string) => void }) {
-  const tones: Record<string, string> = { ranking: "yel", rest: "coral", market: "blue", notices: "mint", history: "lav" };
+  const tones: Record<string, string> = { ranking: "yel", rest: "coral", market: "blue", events: "coral", notices: "mint", history: "lav" };
   const planned = useMemo(() => state.planned.flatMap(plan => Object.entries(plan.values).map(([key, value]) => ({ key, value, at: plan.at }))), [state.planned]);
   return <>
     <Card>{MENU.filter(entry => !TABS.includes(entry.id)).map(entry => <button type="button" className="ops-link-row" key={entry.id} onClick={() => go(entry.id)}><span className={`ops-badge ${tones[entry.id] ?? "yel"}`}><Icon name={entry.icon} /></span><span><strong>{entry.name}</strong><small>{entry.text(state, reports)}</small></span><Icon name="right" size={16} width={2.6} /></button>)}</Card>

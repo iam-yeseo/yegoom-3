@@ -4,6 +4,8 @@ import { CONSOLE_FIELDS } from "../../shared/console-fields";
 import { SWITCHES, switchGameName, type GameSwitches } from "../../shared/game-switches";
 import { liveValue, setLiveRows, type LiveRow } from "../../shared/live";
 import { giftText, type Account, type AccountRecord, type AccountsResponse, type GiftId } from "../../shared/accounts";
+import type { OpsPost } from "../../shared/posts";
+import type { Report } from "../../shared/reports";
 import type { OpsClient } from "./client";
 import { kstDay } from "./dates";
 
@@ -21,6 +23,9 @@ export function createPreviewClient(onSwitches: (switches: GameSwitches) => void
   let switches = Object.fromEntries(SWITCHES.map(item => [item.id, true])) as GameSwitches;
   let marketHolidays: AdminState["marketHolidays"] = [];
   let ai: AdminState["stock"]["ai"] = { enabled: true, provider: "openai", keys: { anthropic: false, openai: false }, keyConfigured: false, today: { calls: 0, costMicroUsd: 0 }, month: { calls: 0, costMicroUsd: 0 } };
+  let posts: OpsPost[] = [{ id: "post-sample-1", title: "주말에 벼락퀴즈가 쉬어요", summary: "월요일 아침에 새 문제로 다시 만나요", lines: [], at: Date.now() - 3 * 86_400_000, pinned: true, push: false, by: NAME }];
+  let reports: Report[] = [{ kind: "guestbook", id: 1, name: "감자", text: "방이 이게 뭐야, 다시 꾸며", photo: false, people: 1, reasons: ["upsetting"], firstAt: Date.now() - 5 * 3_600_000, hiddenAt: null },
+    { kind: "chat", id: 2, name: "새벽", text: "보리 전화번호 아는 사람? 여기 적어 둘게", photo: false, people: 2, reasons: ["privacy"], firstAt: Date.now() - 3_600_000, hiddenAt: null }];
   let accounts = people();
   const records = new Map<string, AccountRecord[]>();
   const recordsOf = (id: string) => records.get(id) ?? sampleRecords();
@@ -79,7 +84,20 @@ export function createPreviewClient(onSwitches: (switches: GameSwitches) => void
     },
     async stockAi(setting) { ai = { ...ai, ...setting }; return state(); },
     hideNews: async () => state(),
-    sendNotice: async () => undefined,
+    posts: async () => posts,
+    async savePost({ at, id = `post-${crypto.randomUUID()}`, ...rest }) {
+      const input = { ...rest, id };
+      const old = posts.find(post => post.id === input.id);
+      posts = [{ ...input, lines: input.lines.filter(Boolean), at: old && old.at <= Date.now() ? old.at : at ? Date.parse(at) : Date.now(), by: NAME }, ...posts.filter(post => post.id !== input.id)].sort((a, b) => b.at - a.at);
+      log(`post:${input.id}`, old ? { title: old.title } : {}, { title: input.title, pinned: input.pinned }, Date.now());
+      return posts;
+    },
+    async removePost(id) {
+      const old = posts.find(post => post.id === id);
+      posts = posts.filter(post => post.id !== id);
+      log(`post:${id}`, { title: old?.title }, { title: old?.title, deleted: true }, Date.now());
+      return posts;
+    },
     accounts: async () => accounts,
     accountRecords: async (id, { currency }) => ({ records: recordsOf(id).filter(row => !currency || row.currency === currency), nextBefore: null }),
     async createAccount({ username, displayName, gold }) {
@@ -111,6 +129,11 @@ export function createPreviewClient(onSwitches: (switches: GameSwitches) => void
     },
     photos: async () => [],
     settlePhoto: async () => [],
+    reports: async () => reports,
+    async settleReport(kind, id, action) {
+      reports = reports.flatMap(item => item.kind !== kind || item.id !== id ? [item] : action === "keep" ? [] : [{ ...item, hiddenAt: action === "hide" ? Date.now() : null }]).filter(item => action !== "show" || item.kind !== kind || item.id !== id);
+      return reports;
+    },
   };
 }
 export const previewSwitchName = switchGameName;

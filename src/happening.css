@@ -1,0 +1,9 @@
+.happening { display: flex; align-items: center; gap: 12px; width: 100%; padding: 16px; background: #fff9ee; text-align: left; word-break: keep-all; }
+.happening > span { flex: 1; min-width: 0; }
+.happening i { display: inline-block; padding: 4px 9px; border-radius: 999px; background: #f9a794; color: #5a2216; font-size: 12px; font-style: normal; font-weight: 800; }
+.happening[data-kind="score"] i { background: #a9d5f5; color: #1e4a6d; }
+.happening[data-kind="sale"] i { background: #a8dfc9; color: #17503c; }
+.happening[data-kind="free"] i { background: #cfc2f3; color: #43308a; }
+.happening strong { display: block; margin-top: 8px; font-size: 17px; font-weight: 800; letter-spacing: -.3px; }
+.happening small { display: block; margin-top: 5px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.happening > svg { flex: none; color: var(--muted); }

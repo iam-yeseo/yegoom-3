@@ -1,6 +1,7 @@
 import { LOTTO_RULES } from './balance';
 import { clock, day, gold, num, points, words, type Card, type Line, type Subject } from './console';
 import { restCard } from './console-rest';
+import { ALL, type GameEvent } from './events';
 import { KUJI_GRADES, KUJI_MAX_SIZE, type KujiPrize } from './kuji';
 import { discounted } from './shop-rules';
 import type { ShopKind } from './types';
@@ -35,9 +36,15 @@ function lottoChance(hits: number): number {
   return choose(pickCount, hits) * choose(maxNumber - pickCount, pickCount - hits) / choose(maxNumber, pickCount);
 }
 const priceNow = (read: Read, kind: ShopKind) => discounted(Number(read(`${kind}.price`)), Number(read(`${kind}.salePercent`)));
+/** The lowest price it will have: a sale event that is on or still to come counts already. */
+function lowestPrice(read: Read, kind: ShopKind): number {
+  const sales = ((read('event.list') ?? []) as GameEvent[]).filter(event => event.kind === 'sale' && (event.target === ALL || event.target === kind) && event.until > Date.now());
+  return discounted(Number(read(`${kind}.price`)), Math.max(Number(read(`${kind}.salePercent`)), ...sales.map(event => event.amount)));
+}
 /** A ticket that pays more than it costs would be free gold for whoever buys the most. */
 const tooGenerous = (kind: ShopKind) => (read: Read) => {
-  const pays = PAYOUTS[kind]?.(read) ?? 0, price = priceNow(read, kind);
+  const pays = PAYOUTS[kind]?.(read) ?? 0, price = lowestPrice(read, kind);
+  if (pays > price && price < priceNow(read, kind)) return `할인 이벤트 동안 ${price.toLocaleString('ko-KR')}G에 파는데 평균 당첨금이 ${Math.round(pays).toLocaleString('ko-KR')}G라서, 살수록 골드가 늘어나요. 할인이나 당첨을 줄여 주세요.`;
   return pays > price ? `평균 당첨금 ${Math.round(pays).toLocaleString('ko-KR')}G가 파는 가격 ${price.toLocaleString('ko-KR')}G보다 커요. 살수록 골드가 늘어나니 가격을 올리거나 당첨을 줄여 주세요.` : null;
 };
 const tellPayout = (kind: ShopKind) => (read: Read) => {
@@ -59,6 +66,11 @@ const free = (id: 'lotto' | 'speetto' | 'slot' | 'tag', max: number): Card =>
   ({ title: '하루 무료 이용', when: 'tomorrow', lines: [num(`free.${id}`, '하루 무료', '번', 0, max, { zero: '없음', desc: '날마다 0시에 새로 채워지고, 남은 것은 사라져요' })] });
 const win = (label: string, chance: string, prize: string, desc?: string): Line => ({ label, desc, pair: [num(chance, `${label} 확률`, '%', 0, 100), gold(prize, `${label} 당첨금`, 50)] });
 
+/** The 이벤트 screen's own check: what a sale does to each product. */
+export function saleProblem(read: Read): string | null {
+  for (const [kind, name] of [['speetto', '스피또'], ['lotto', '데일리 로또'], ['slot', '슬롯머신']] as const) { const problem = tooGenerous(kind)(read); if (problem) return `${name}: ${problem}`; }
+  return null;
+}
 /** The shop's products. What was bought or opened before a change keeps the values of that moment. */
 export const SHOP_SUBJECTS: Subject[] = [
   { id: 'speetto', name: '스피또', cards: [

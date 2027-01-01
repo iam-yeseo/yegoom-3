@@ -32,7 +32,7 @@ export function Today({ state, reports, go, onFlip, flipping }: { state: AdminSt
   const coming = bars.filter(bar => !bar.hidden && bar.to > minute).sort((a, b) => a.to - b.to).slice(0, 5);
   const resting = GAMES.filter(game => (REST_GAMES as string[]).includes(game.id) && restReason(game.id as RestGame, state.today));
   const todo: { icon: IconName; tone: string; title: string; text: string; to: Screen }[] = [
-    ...(reports ? [{ icon: "notice" as const, tone: "coral", title: `알린 사진 ${reports}장`, text: "마이룸 액자 사진", to: "notices" as const }] : []),
+    ...(reports ? [{ icon: "notice" as const, tone: "coral", title: `확인할 신고 ${reports}건`, text: "사진, 방명록, 수다방", to: "notices" as const }] : []),
     ...(planned.length ? [{ icon: "history" as const, tone: "lav", title: `곧 바뀌는 설정 ${planned.length}개`, text: planned.slice(0, 2).map(key => CONSOLE_FIELDS.get(key)?.field.label ?? "").filter(Boolean).join(", "), to: "history" as const }] : []),
     ...(!state.stock.ai.enabled || !state.stock.ai.keyConfigured ? [{ icon: "market" as const, tone: "yel", title: "AI 뉴스를 쓰지 않는 중", text: state.stock.ai.enabled ? "고른 AI의 키가 없어요" : "준비된 뉴스만 나가요", to: "market" as const }] : []),
   ];

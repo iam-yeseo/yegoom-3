@@ -97,8 +97,8 @@ test('the preview home bell carries the badge and opens the centre without APIs'
 
 test('an administrator notice reaches a player and opening the centre clears the badge', async ({ page, browser }) => {
   await login(page, 'admin');
-  const sent = await page.request.post('/api/admin/notifications', {
-    headers: { Origin: ORIGIN }, data: { title: '토요일은 쉬어요', body: '일요일에 다시 열려요.' },
+  const sent = await page.request.post('/api/admin/posts', {
+    headers: { Origin: ORIGIN }, data: { id: 'post-saturday', title: '토요일은 쉬어요', summary: '일요일에 다시 열려요.', lines: [], at: null, pinned: false, push: true },
   });
   expect(sent.status()).toBe(200);
 

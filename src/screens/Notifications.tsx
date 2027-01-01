@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { NOTIFICATION_RULES, notificationText, type AppNotification, type NotificationPayload } from "../../shared/notifications";
 import { NOTICES, noticeDateText, type Notice } from "../../shared/notices";
+import { allNotices as mergeNotices, type Post } from "../../shared/posts";
 import { Character, Chevron, Segmented, Toolbar, art, artSrc, honorific, segmentPanel, useDisplayNameByIdLookup, type ArtKey } from "../components/UI";
 import { api } from "../api";
 import { useServerOffset } from "../clock";
@@ -57,20 +58,22 @@ function NoticePost({ notice, unread, open, top = false, onToggle }: { notice: N
       {top && (notice.image ? <img className="notice-picture" src={notice.image} alt="" />
         : <span className="notice-picture characters" aria-hidden="true">{(["axolotl", "bunny", "cat"] as const).map(key => <Character key={key} artKey={key} large />)}</span>)}
       <span className="notice-line">
-        <span className="notice-meta"><time dateTime={notice.date}>{noticeDateText(notice.date)}</time>{unread && <i className="tab-chip peach notice-new">새 글</i>}</span>
+        <span className="notice-meta"><time dateTime={notice.date}>{noticeDateText(notice.date)}</time>{notice.pinned && <i className="tab-chip notice-new">고정</i>}{unread && <i className="tab-chip peach notice-new">새 글</i>}</span>
         <strong>{notice.title}</strong>
         <span className="notice-summary">{notice.summary}</span>
       </span>
       <Chevron direction="right" size={16} width={3.2} />
     </button>
     {open && <div className="notice-body" id={`notice-${notice.id}`}>
-      <ul>{notice.items.map(item => <li key={item.title}><strong>{item.title}</strong><p>{item.body}</p></li>)}</ul>
+      <ul>{notice.items.map((item, at) => <li key={at}>{item.title && <strong>{item.title}</strong>}<p>{item.body}</p></li>)}</ul>
     </div>}
   </article>;
 }
 
 export type NotificationTab = "notifications" | "notices";
-export function Notifications({ demo, viewerId, onBack, go, tab, noticesRead, onNoticesRead, onRead }: {
+export function Notifications({ demo, viewerId, onBack, go, tab, posts, noticesRead, onNoticesRead, onRead }: {
+  /** What an operator wrote. It is shown among the posts of shared/notices.ts. */
+  posts: readonly Post[];
   onRead: (owner: string, unread: number, serverTime: string) => void;
   demo: boolean; viewerId: string; onBack: () => void; go: (path: string) => void;
   /** Which side of the 알림 | 공지 toggle is showing (the route decides). */
@@ -81,7 +84,8 @@ export function Notifications({ demo, viewerId, onBack, go, tab, noticesRead, on
   const [openNotice, setOpenNotice] = useState<string | null>(null);
   /** Read marks as they were when the screen opened, so NEW stays on a post while it is being read. */
   const [readAtOpen] = useState(() => new Set(noticesRead));
-  const unreadNotices = NOTICES.filter(notice => !noticesRead.includes(notice.id)).length;
+  const notices = useMemo(() => mergeNotices(NOTICES, posts), [posts]);
+  const unreadNotices = notices.filter(notice => !noticesRead.includes(notice.id)).length;
   function toggleNotice(id: string) {
     setOpenNotice(current => (current === id ? null : id));
     if (!noticesRead.includes(id)) onNoticesRead([id]);
@@ -123,7 +127,7 @@ export function Notifications({ demo, viewerId, onBack, go, tab, noticesRead, on
   const post = (notice: Notice, top = false) => <NoticePost key={notice.id} notice={notice} top={top}
     unread={!noticesRead.includes(notice.id) || (openNotice === notice.id && !readAtOpen.has(notice.id))}
     open={openNotice === notice.id} onToggle={() => toggleNotice(notice.id)} />;
-  const [newest, ...older] = NOTICES;
+  const [newest, ...older] = notices;
   // What is new comes first, then the rest under the day it happened.
   const fresh = items?.filter(item => item.unread) ?? [];
   const days = new Map<string, AppNotification[]>();

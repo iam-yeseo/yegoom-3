@@ -1,3 +1,5 @@
+import { isPostId } from './posts';
+
 /** 공지 (patch notes), shown in the notification centre's 공지 tab as posts.
  *
  * A post is written here with every game patch: what changed, in words a
@@ -16,6 +18,8 @@ export interface Notice {
   /** Picture over the newest post (under public/). Without one the characters stand there. */
   image?: string;
   imageLayout?: 'portrait';
+  /** Kept at the top by an operator (shared/posts.ts). */
+  pinned?: true;
 }
 
 export const NOTICES: readonly Notice[] = [
@@ -651,7 +655,7 @@ const IDS: ReadonlySet<string> = new Set(NOTICES.map(notice => notice.id));
 export const isNoticeId = (value: unknown): value is string => typeof value === 'string' && IDS.has(value);
 /** The ids a reader has opened, from what is stored for them (unknown ids dropped). */
 export function parseNoticesRead(json: string | null | undefined): string[] {
-  try { const value: unknown = JSON.parse(json ?? '[]'); return Array.isArray(value) ? value.filter(isNoticeId) : []; } catch { return []; }
+  try { const value: unknown = JSON.parse(json ?? '[]'); return Array.isArray(value) ? value.filter((id): id is string => isNoticeId(id) || isPostId(id)) : []; } catch { return []; }
 }
 // How many are unread is counted in src/notices-unread.ts, from the ids alone: the first screen does not load the posts.
 /** "2026-11-20" → "2026년 11월 20일". */

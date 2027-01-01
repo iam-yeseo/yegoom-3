@@ -5,7 +5,7 @@ interface Actor { id: string }
 interface MessageRow {
   id: number; user_id: string; request_id: string; text: string | null;
   photo_width: number | null; photo_height: number | null; photo_until: number | null;
-  created_at: number; reply_id: number | null; reply_user: string | null; reply_text: string | null; reactions: string;
+  created_at: number; hidden_at: number | null; reply_id: number | null; reply_user: string | null; reply_text: string | null; reply_hidden: number; reactions: string;
 }
 
 export class ChatError extends Error {
@@ -15,19 +15,21 @@ const DAY = 86_400_000;
 /** As much of the quoted message as its two lines can show. */
 const QUOTE_LENGTH = 120;
 
-const MESSAGE = `SELECT m.id, m.user_id, m.request_id, m.text, m.photo_width, m.photo_height, m.photo_until, m.created_at,
-    r.id AS reply_id, r.user_id AS reply_user, substr(r.text, 1, ${QUOTE_LENGTH}) AS reply_text,
+const MESSAGE = `SELECT m.id, m.user_id, m.request_id, m.text, m.photo_width, m.photo_height, m.photo_until, m.created_at, m.hidden_at,
+    r.id AS reply_id, r.user_id AS reply_user, CASE WHEN r.hidden_at IS NULL THEN substr(r.text, 1, ${QUOTE_LENGTH}) END AS reply_text, r.hidden_at IS NOT NULL AS reply_hidden,
     (SELECT json_group_array(json_object('userId', x.user_id, 'kind', x.kind))
       FROM (SELECT user_id, kind FROM chat_reactions WHERE message_id = m.id ORDER BY created_at, user_id) x) AS reactions
   FROM chat_messages m LEFT JOIN chat_messages r ON r.id = m.reply_to`;
 const NEXT_VERSION = '(SELECT COALESCE(MAX(version), 0) + 1 FROM chat_messages)';
 
 const message = (row: MessageRow, reader: string): ChatMessage => ({
-  id: row.id, userId: row.user_id, text: row.text,
+  id: row.id, userId: row.user_id, text: row.hidden_at === null ? row.text : null,
+  // What an operator has hidden leaves only its place.
+  ...(row.hidden_at === null ? {} : { hidden: true as const }),
   ...(row.user_id === reader ? { requestId: row.request_id } : {}),
-  photo: row.photo_until === null ? null : { width: row.photo_width!, height: row.photo_height!, until: row.photo_until },
-  replyTo: row.reply_id === null ? null : { id: row.reply_id, userId: row.reply_user!, text: row.reply_text },
-  reactions: JSON.parse(row.reactions), createdAt: row.created_at,
+  photo: row.photo_until === null || row.hidden_at !== null ? null : { width: row.photo_width!, height: row.photo_height!, until: row.photo_until },
+  replyTo: row.reply_id === null ? null : { id: row.reply_id, userId: row.reply_user!, text: row.reply_text, ...(row.reply_hidden ? { hidden: true as const } : {}) },
+  reactions: row.hidden_at === null ? JSON.parse(row.reactions) : [], createdAt: row.created_at,
 });
 /** Everyone who may have written, those who have left included: names only. */
 async function people(db: D1Database): Promise<ChatPerson[]> {
@@ -106,7 +108,7 @@ export async function reactToChat(db: D1Database, user: Actor, id: number, input
   const results = await db.batch([
     kind === null
       ? db.prepare('DELETE FROM chat_reactions WHERE message_id = ? AND user_id = ?').bind(id, user.id)
-      : db.prepare(`INSERT INTO chat_reactions (message_id, user_id, kind, created_at) SELECT id, ?2, ?3, ?4 FROM chat_messages WHERE id = ?1
+      : db.prepare(`INSERT INTO chat_reactions (message_id, user_id, kind, created_at) SELECT id, ?2, ?3, ?4 FROM chat_messages WHERE id = ?1 AND hidden_at IS NULL
         ON CONFLICT (message_id, user_id) DO UPDATE SET kind = excluded.kind, created_at = excluded.created_at`).bind(id, user.id, kind, now),
     // Every screen in the room asks by version, so the message counts as changed.
     db.prepare(`UPDATE chat_messages SET version = ${NEXT_VERSION} WHERE id = ?`).bind(id),
@@ -117,13 +119,14 @@ export async function reactToChat(db: D1Database, user: Actor, id: number, input
   return { message: message(row, user.id), serverNow: now };
 }
 
-/** Only for those signed in, and only until its seven days are over. */
-export async function readChatPhoto(db: D1Database, id: number, now = Date.now()): Promise<Response> {
-  const row = await db.prepare('SELECT mime, data, expires_at FROM chat_photos WHERE message_id = ? AND expires_at > ?')
-    .bind(id, now).first<{ mime: PhotoMime; data: StoredPhotoData; expires_at: number }>();
+/** Only for those signed in, and only until its seven days are over. A hidden one is for the operators alone. */
+export async function readChatPhoto(db: D1Database, id: number, now = Date.now(), hiddenToo = false): Promise<Response> {
+  const row = await db.prepare(`SELECT mime, data, expires_at FROM chat_photos WHERE message_id = ?1 AND expires_at > ?2
+    AND (?3 OR EXISTS (SELECT 1 FROM chat_messages WHERE id = ?1 AND hidden_at IS NULL))`)
+    .bind(id, now, Number(hiddenToo)).first<{ mime: PhotoMime; data: StoredPhotoData; expires_at: number }>();
   if (!row) throw new ChatError(404, 'PHOTO_NOT_FOUND', '사라진 사진이에요.');
   const response = photoResponse(row.data, row.mime);
-  response.headers.set('Cache-Control', `private, max-age=${Math.floor((row.expires_at - now) / 1000)}, immutable`);
+  response.headers.set('Cache-Control', hiddenToo ? 'private, no-store' : `private, max-age=${Math.floor((row.expires_at - now) / 1000)}, immutable`);
   return response;
 }
 

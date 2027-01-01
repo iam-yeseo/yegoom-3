@@ -1,4 +1,4 @@
-import { DAILY_FREE, KUJI_RULES, LAUNCH_GIFT, LOTTO_RULES, MAX_TICKET_BATCH, NICKNAME_TAG_RULES, SHOP_HISTORY_DAYS, TAG_EVOLUTION_RULES, SPEETTO_RULES, SLOT_RULES, attendanceTickets, lottoDrawAt, type DailyFreeKind, lottoPrize, lottoRank } from '../shared/balance';
+import { KUJI_RULES, LAUNCH_GIFT, LOTTO_RULES, MAX_TICKET_BATCH, NICKNAME_TAG_RULES, SHOP_HISTORY_DAYS, TAG_EVOLUTION_RULES, SPEETTO_RULES, SLOT_RULES, attendanceTickets, lottoDrawAt, type DailyFreeKind, lottoPrize, lottoRank } from '../shared/balance';
 import type { KujiDraw,
   Inventory, KujiCell, KujiGrade, KujiPurchase, KujiPurchaseInput, KujiResponse,
   LedgerEntry, LottoNotice, LottoPurchaseInput, LottoResponse, LottoTicket, ShopKind, ShopPayment,
@@ -9,7 +9,7 @@ import { drawNicknameTag, evolutionChance, nextTagGrade } from '../shared/nickna
 import { slotResult } from '../shared/slot';
 import { lottoLines, ticketRequestId } from '../shared/tickets';
 import { kujiSize, nextKujiTemplate } from '../shared/kuji';
-import { dayLimits, outsideHours, shopPrice } from '../shared/shop-rules';
+import { dailyFree, dayLimits, outsideHours, shopPrice } from '../shared/shop-rules';
 
 const DAY = 86_400_000;
 const kstDate = (now: Date) => new Date(now.getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
@@ -155,14 +155,15 @@ export function createShopPreview(initialGold: number, initialAttendanceBonus = 
   /** Free uses spent per item, keyed by KST date (counts reset each day). */
   const freeUsed = new Map<string, number>();
   const freeKey = (kind: DailyFreeKind, now: Date) => `${kstDate(now)}:${kind}`;
-  const freeLeft = (kind: DailyFreeKind, now: Date) => Math.max(0, DAILY_FREE[kind] - (freeUsed.get(freeKey(kind, now)) ?? 0));
+  const freeOf = (now: Date) => dailyFree(Math.floor((now.getTime() + 9 * 3_600_000) / 86_400_000) * 86_400_000 - 9 * 3_600_000);
+  const freeLeft = (kind: DailyFreeKind, now: Date) => Math.max(0, freeOf(now)[kind] - (freeUsed.get(freeKey(kind, now)) ?? 0));
   function useFree(kind: DailyFreeKind, now: Date, quantity = 1) {
     if (freeLeft(kind, now) < quantity) throw new Error('오늘 받은 이용권을 모두 썼어요.');
     freeUsed.set(freeKey(kind, now), (freeUsed.get(freeKey(kind, now)) ?? 0) + quantity);
   }
   function state(now: Date): ShopState {
     return { gold, inventory: { ...inventory }, canPurchase: true, serverTime: now.toISOString(),
-      freeLimits: { ...DAILY_FREE }, free: { lotto: freeLeft('lotto', now), speetto: freeLeft('speetto', now), slot: freeLeft('slot', now), tag: freeLeft('tag', now) } };
+      freeLimits: freeOf(now), free: { lotto: freeLeft('lotto', now), speetto: freeLeft('speetto', now), slot: freeLeft('slot', now), tag: freeLeft('tag', now) } };
   }
   function kuji(now: Date, purchase?: KujiPurchase): KujiResponse {
     const remainingByGrade = Object.fromEntries(rewards.grades.map(rule => [rule.grade, 0])) as Record<KujiGrade, number>;

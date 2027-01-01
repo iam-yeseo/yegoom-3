@@ -162,9 +162,9 @@ describe('push subscriptions and queued delivery', () => {
     expect((await request('push/subscribe', 'min', { subscription })).data).toEqual({ preferences: settings, publicKey: 'test-public', subscribed: true });
     expect((await request('push', 'other')).data).toEqual({ preferences: settings, publicKey: 'test-public', subscribed: false });
     await request('push/subscribe', 'min', { subscription });
-    await request('admin/notifications', 'admin', { title: '새 소식', body: '내용' });
+    await request('admin/posts', 'admin', { id: 'post-news-1', title: '새 소식', summary: '내용', lines: [], at: null, pinned: false, push: true });
     expect(send).toHaveBeenCalledOnce();
-    expect(JSON.parse(send.mock.calls[0]![1])).toMatchObject({ title: '새 소식', link: '#/notifications' });
+    expect(JSON.parse(send.mock.calls[0]![1])).toMatchObject({ title: '새 소식', link: '#/notifications/notices' });
     await enqueue('on logout');
     expect(await pending()).toBe(1);
     await request('auth/logout', 'min', {});

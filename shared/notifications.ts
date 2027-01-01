@@ -47,7 +47,8 @@ export type NotificationPayload =
   /** An operator has taken the photo in the reader's own room down. */
   | { kind: 'room'; event: 'photo' }
   | { kind: 'stock'; event: 'delisted' | 'whale'; ticker: string; name: string; detail: string }
-  | { kind: 'admin'; title: string; body: string }
+  /** post: the 공지 it tells about (shared/posts.ts). */
+  | { kind: 'admin'; title: string; body: string; post?: string }
   /** Titles may change. The gold amount belongs to the original unlock. */
   | { kind: 'achievement'; key: string; periodKey: string; reward?: number };
 
@@ -163,7 +164,7 @@ export function notificationText(notification: AppNotification, name: (userId: s
         ? { title: `${payload.name}${subjectParticle(payload.name)} 상장폐지됐어요`, body: payload.detail, link: '#/stock', emoji: '📉' }
         : { title: `익명의 큰손이 ${payload.name}${objectParticle(payload.name)} 움직였어요`, body: payload.detail, link: '#/stock', emoji: '🐋' };
     case 'admin':
-      return { title: payload.title, body: payload.body, link: null, emoji: '📣' };
+      return { title: payload.title, body: payload.body, link: payload.post ? '#/notifications/notices' : null, emoji: '📣' };
     case 'achievement': {
       const definition = ACHIEVEMENT_BY_KEY.get(payload.key);
       const reward = payload.reward ?? definition?.reward;

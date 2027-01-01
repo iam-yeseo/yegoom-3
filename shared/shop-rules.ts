@@ -1,6 +1,8 @@
-import { KUJI_EVENT, KUJI_RULES, LOTTO_RULES, NICKNAME_TAG_RULES, SLOT_RULES, SPEETTO_RULES } from './balance';
+import { DAILY_FREE, KUJI_EVENT, KUJI_RULES, LOTTO_RULES, NICKNAME_TAG_RULES, SLOT_RULES, SPEETTO_RULES } from './balance';
+import { eventFree, eventSale } from './events';
+import { rulesAt } from './live';
 import type { KujiTemplate } from './kuji';
-import type { ShopKind } from './types';
+import type { DailyFreeLeft, ShopKind } from './types';
 
 /** What every product of the shop has in common: its price now, when it is sold, and how many are. */
 interface Selling { price: number; salePercent: number; sellFrom: string; sellUntil: string; totalMax: number; dailyMax?: number }
@@ -11,7 +13,8 @@ const kst = (now: number) => new Date(now + 9 * 3_600_000).toISOString();
 const clockText = (time: string) => `${Number(time.slice(0, 2))}시${time.endsWith('00') ? '' : ` ${Number(time.slice(3))}분`}`;
 /** A price after `percent` off, in steps of 10G and never free. */
 export const discounted = (price: number, percent: number) => percent > 0 ? Math.max(10, Math.round(price * (100 - percent) / 1000) * 10) : price;
-export const salePercent = (kind: ShopKind): number => RULES[kind].salePercent;
+/** Percent off now: the product's own discount or an event's, whichever is more. */
+export const salePercent = (kind: ShopKind): number => Math.max(RULES[kind].salePercent, eventSale(kind, Date.now()));
 export const shopPrice = (kind: ShopKind): number => discounted(RULES[kind].price, salePercent(kind));
 /** What a product costs without today's discount, or null when there is none. */
 export const priceBefore = (kind: ShopKind): number | null => shopPrice(kind) < RULES[kind].price ? RULES[kind].price : null;
@@ -40,3 +43,8 @@ export function kujiEvent(now: number): KujiEvent | null {
 }
 /** What one ticket of a board costs: an event board keeps the price it was opened with. */
 export const kujiPrice = (template: KujiTemplate | null): number => template?.price ?? shopPrice('kuji');
+/** How many free uses of each a KST day brings, given its 0시: the day's own and an event's. */
+export function dailyFree(midnight: number): DailyFreeLeft {
+  const { lotto, speetto, slot, tag } = rulesAt(DAILY_FREE, midnight);
+  return { lotto: lotto + eventFree('lotto', midnight), speetto: speetto + eventFree('speetto', midnight), slot: slot + eventFree('slot', midnight), tag: tag + eventFree('tag', midnight) };
+}

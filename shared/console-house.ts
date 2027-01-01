@@ -1,5 +1,7 @@
 import { flag, gold, isDay, num, pick, say, type Card, type Subject } from './console';
 import type { RewardPeriod } from './ranking-rewards';
+import { saleProblem } from './console-shop';
+import { eventLine, eventsProblem, type GameEvent } from './events';
 import { STOCKS } from './stocks';
 import { holidayName, isWeekend } from './holidays';
 
@@ -28,6 +30,8 @@ export const HOUSE_SUBJECTS: Subject[] = [
         valid: value => !Array.isArray(value) || value.length > 100 || value.some(date => !isDay(date) || !holidayName(date) || isWeekend(date)) || new Set(value).size !== value.length ? '공휴일을 다시 골라 주세요.' : null },
     ] },
   ] },
+  { id: 'events', name: '이벤트', cards: [{ title: '이벤트', when: 'now', check: saleProblem,
+    lines: [{ type: 'table', key: 'event.list', label: '이벤트', rows: value => (value as GameEvent[]).map(eventLine), valid: eventsProblem }] }] },
   { id: 'rank', name: '랭킹', cards: [ranking('week', '주간', 7), ranking('month', '월간', 31)] },
   { id: 'attendance', name: '출석', cards: [
     { title: '출석 보상', when: 'tomorrow', lines: [

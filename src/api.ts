@@ -20,11 +20,13 @@ import type {
   ArcadeFinishInput, ArcadeFinishResponse, ArcadeStartInput, ArcadeState, BingoAction, BingoCreateInput, BingoInput, BingoPollResponse, BingoResponse, ToiletAction, ToiletPollResponse, ToiletPushInput, ToiletResponse,
   SantaFinishInput, SantaFinishResponse, SantaRunInput, SantaState,
   SubwayFinishInput, SubwayFinishResponse, SubwayRunInput, SubwayState,
-  LaunchGiftResponse, LuckPhotoResponse, RoomDomeInput, RoomSaveInput, RoomState, PasswordChangeInput, RankingResponse, TagDrawInput, TagEvolveInput, TagResponse, NotificationPeek, NotificationsResponse, NotificationSummary,
+  LaunchGiftResponse, LuckPhotoResponse, RoomDomeInput, RoomSaveInput, RoomState, PasswordChangeInput, RankingResponse, TagDrawInput, TagEvolveInput, TagResponse, NotificationPeek, NotificationsResponse,
   AchievementsResponse, AchievementClaimInput, AchievementEventInput } from "../shared/types";
 import type { GuestEntry, GuestPage } from "../shared/guestbook";
+import type { Report, ReportAction, ReportKind, ReportReason } from "../shared/reports";
 import type { PhotoReport, ReportedPhoto, VisitAnswer, VisitList } from "../shared/myroom";
 import type { NoticesReadResponse } from "../shared/notices";
+import type { OpsPost, PostInput } from "../shared/posts";
 import type { ChatReaction, ChatReceipt, ChatSendInput, ChatUpdate } from "../shared/chat";
 import { BINGO_RULES, type ArcadeGame } from "../shared/balance";
 import type { RankingPeriod } from "../shared/ranking-periods";
@@ -316,12 +318,17 @@ export const api = {
     accountRequest<GuestEntry>(viewerId, `/myroom/guestbook/${encodeURIComponent(roomId)}`, { method: "POST", signal, body: JSON.stringify({ text, requestId }) })),
   removeNote: (viewerId: string, roomId: string, id: number) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
     accountRequest<{ ok: true }>(viewerId, `/myroom/guestbook/${encodeURIComponent(roomId)}/${id}/remove`, { method: "POST", signal, body: "{}" })),
+  reportNote: (viewerId: string, roomId: string, id: number, reason: ReportReason) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
+    accountRequest<{ ok: true }>(viewerId, `/myroom/guestbook/${encodeURIComponent(roomId)}/${id}/report`, { method: "POST", signal, body: JSON.stringify({ reason }) })),
   roomVisits: (viewerId: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal => accountRequest<VisitList>(viewerId, "/myroom/visits", { signal })),
   visitRoom: (viewerId: string, roomId: string) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
     accountRequest<VisitAnswer>(viewerId, `/myroom/visits/${encodeURIComponent(roomId)}`, { signal })),
   reportedPhotos: (viewerId: string) => accountRequest<{ photos: ReportedPhoto[] }>(viewerId, "/admin/myroom/photos"),
   settlePhoto: (viewerId: string, id: string, remove: boolean) =>
     accountRequest<{ photos: ReportedPhoto[] }>(viewerId, `/admin/myroom/photos/${id}`, { method: "PUT", body: JSON.stringify({ remove, expectedUserId: viewerId }) }),
+  reports: (viewerId: string) => accountRequest<{ reports: Report[] }>(viewerId, "/admin/reports"),
+  settleReport: (viewerId: string, kind: ReportKind, id: number, action: ReportAction) =>
+    accountRequest<{ reports: Report[] }>(viewerId, `/admin/reports/${kind}/${id}`, { method: "PUT", body: JSON.stringify({ action, expectedUserId: viewerId }) }),
   /** The level the room is widened to, for the price that was shown. */
   expandRoom: (viewerId: string, level: number, gold: number) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
     accountRequest<RoomState>(viewerId, "/myroom/expand", { method: "POST", signal, body: JSON.stringify({ level, gold }) })),
@@ -344,6 +351,8 @@ export const api = {
     : bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal => accountRequest<ChatReceipt>(viewerId, "/chat", { method: "POST", signal, body: JSON.stringify(input) })),
   reactToChat: (viewerId: string, id: number, kind: ChatReaction | null) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
     accountRequest<ChatReceipt>(viewerId, `/chat/${id}/reaction`, { method: "PUT", signal, body: JSON.stringify({ kind }) })),
+  reportChat: (viewerId: string, id: number, reason: ReportReason) => bounded(ANSWER_LIMIT_MS, WRITE_LATE, signal =>
+    accountRequest<{ ok: true }>(viewerId, `/chat/${id}/report`, { method: "POST", signal, body: JSON.stringify({ reason }) })),
   bingo: (viewerId: string, since?: number) => bounded(ANSWER_LIMIT_MS, READ_LATE, signal =>
     accountRequest<BingoPollResponse>(viewerId, `/bingo${since === undefined ? "" : `?since=${since}`}`, { signal })),
   bingoCreate,
@@ -390,8 +399,9 @@ export const api = {
   stockNews: (owner: string, before?: string) => accountRequest<StockNewsPage>(owner, `/stock/news${before ? `?before=${encodeURIComponent(before)}` : ""}`),
   tradeStock: (input: StockTradeInput, owner: string) => accountRequest<StockTradeResponse>(owner, "/stock/trade", { method: "POST", body: JSON.stringify(input) }),
   addMarketHoliday: (date: string, reason: string, expectedUserId: string) => request<AdminState>("/admin/market-holidays", { method: "POST", body: JSON.stringify({ date, reason, expectedUserId }) }),
-  sendNotice: (notice: { title: string; body: string }, owner: string) =>
-    accountRequest<NotificationSummary>(owner, "/admin/notifications", { method: "POST", body: JSON.stringify(notice) }),
+  posts: (owner: string) => accountRequest<{ posts: OpsPost[] }>(owner, "/admin/posts"),
+  savePost: (owner: string, post: PostInput) => accountRequest<{ posts: OpsPost[] }>(owner, "/admin/posts", { method: "POST", body: JSON.stringify(post) }),
+  removePost: (owner: string, id: string) => accountRequest<{ posts: OpsPost[] }>(owner, `/admin/posts/${id}`, { method: "DELETE", body: JSON.stringify({}) }),
   setStockAi: (setting: { enabled?: boolean; provider?: "anthropic" | "openai" }, owner: string) =>
     accountRequest<AdminState>(owner, "/admin/stock/ai", { method: "PUT", body: JSON.stringify(setting) }),
   setStockNewsHidden: (id: string, hidden: boolean, owner: string) =>

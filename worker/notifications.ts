@@ -1,4 +1,3 @@
-import { ADMIN_GRANT_SQL, grantBindings, requireAdminGrant, type AdminGrant } from './admin-grant';
 import { NOTIFICATION_RULES, type AppNotification, type NotificationKind, type NotificationPayload, type NotificationPeek, type NotificationSummary, type NotificationsResponse } from '../shared/notifications';
 
 export class NotificationError extends Error {
@@ -119,22 +118,4 @@ export async function peekNotifications(db: D1Database, userId: string): Promise
 export async function notificationsRoute(db: D1Database, user: { id: string }, method: string, before: string | null, now: Date): Promise<NotificationsResponse> {
   if (method !== 'GET') throw new NotificationError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
   return readNotifications(db, user.id, before, now);
-}
-
-/** `POST /api/admin/notifications` — one notice to every player. */
-export async function sendAdminNotification(db: D1Database, admin: AdminGrant, input: Record<string, unknown>, now: Date): Promise<NotificationSummary> {
-  const title = typeof input.title === 'string' ? input.title.trim() : '';
-  const body = typeof input.body === 'string' ? input.body.trim() : '';
-  if (!title || title.length > NOTIFICATION_RULES.titleMax) {
-    throw new NotificationError(400, 'INVALID_TITLE', `제목은 1~${NOTIFICATION_RULES.titleMax}자로 써 주세요.`);
-  }
-  if (body.length > NOTIFICATION_RULES.bodyMax) {
-    throw new NotificationError(400, 'INVALID_BODY', `내용은 ${NOTIFICATION_RULES.bodyMax}자까지 쓸 수 있어요.`);
-  }
-  const createdAt = now.toISOString();
-  const result = await db.prepare(`INSERT OR IGNORE INTO notifications (kind, audience, payload_json, created_at, reference)
-    SELECT 'admin', 'all', ?, ?, ? WHERE ${ADMIN_GRANT_SQL}`).bind(JSON.stringify({ kind: 'admin', title, body }),
-      createdAt, `admin:${createdAt}`, ...grantBindings(admin)).run();
-  if (!result.meta.changes) await requireAdminGrant(db, admin);
-  return { unread: 0, recent: [] };
 }

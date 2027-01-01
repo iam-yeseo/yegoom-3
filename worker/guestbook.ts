@@ -2,6 +2,7 @@ import { ROOM_RULES } from '../shared/balance';
 import { GUESTBOOK_LIMIT, guestText, validGuestText, type GuestEntry, type GuestPage } from '../shared/guestbook';
 import { visible } from '../shared/room-layout';
 import { RoomError, type RoomActor } from './myroom';
+import { tellOperators } from './reports';
 
 const PAGE = 20;
 const missing = () => new RoomError(404, 'ROOM_NOT_FOUND', '지금은 들어갈 수 없는 방이에요.');
@@ -22,7 +23,7 @@ export async function guestbookBadge(db: D1Database, user: RoomActor) {
     JOIN myroom_guestbook g ON g.room_id = mine.room_id
     JOIN myroom_addresses a ON a.room_id = g.author_room_id AND a.lab = mine.lab
     JOIN users u ON u.id = a.user_id AND u.active = 1 AND u.role = 'player'
-    WHERE mine.user_id = ? AND mine.lab = ? AND g.message IS NOT NULL ORDER BY g.id DESC LIMIT 1`)
+    WHERE mine.user_id = ? AND mine.lab = ? AND g.message IS NOT NULL AND g.hidden_at IS NULL ORDER BY g.id DESC LIMIT 1`)
     .bind(user.id, Number(ROOM_RULES.lab)).first<number>('id');
   return { latest };
 }
@@ -47,7 +48,7 @@ export async function readGuestbook(db: D1Database, user: RoomActor, room: strin
   const viewer = await parties(db, user, room);
   if (before !== null && !/^[1-9]\d{0,14}$/.test(before)) throw new RoomError(400, 'INVALID_CURSOR', '글 위치를 확인해 주세요.');
   // A new note should not shift the next page, even when two notes arrived in the same millisecond.
-  const { results } = await db.prepare(`${NOTES} WHERE g.room_id = ? AND a.lab = ? AND g.message IS NOT NULL AND g.id < ? ORDER BY g.id DESC LIMIT ?`)
+  const { results } = await db.prepare(`${NOTES} WHERE g.room_id = ? AND a.lab = ? AND g.message IS NOT NULL AND g.hidden_at IS NULL AND g.id < ? ORDER BY g.id DESC LIMIT ?`)
     .bind(room, Number(ROOM_RULES.lab), before ? Number(before) : Number.MAX_SAFE_INTEGER, PAGE + 1).all<NoteRow>();
   return { entries: results.slice(0, PAGE).map(row => note(row, viewer)), more: results.length > PAGE };
 }
@@ -81,4 +82,11 @@ export async function removeNote(db: D1Database, user: RoomActor, room: string, 
     .bind(room, id, viewer).run();
   if (!result.meta.changes) throw new RoomError(404, 'NOTE_NOT_FOUND', '삭제할 수 없는 글이에요.');
   return { ok: true };
+}
+
+/** Only for somebody who can read the note where it is. */
+export async function reportNote(db: D1Database, user: RoomActor, room: string, id: number, input: Record<string, unknown>, now: number) {
+  await parties(db, user, room);
+  if (!await db.prepare('SELECT 1 FROM myroom_guestbook WHERE id = ? AND room_id = ?').bind(id, room).first()) throw new RoomError(404, 'REPORT_NOT_FOUND', '이미 사라진 글이에요.');
+  return tellOperators(db, user, 'guestbook', id, input, now);
 }

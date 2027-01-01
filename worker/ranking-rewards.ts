@@ -1,3 +1,4 @@
+import { CATCHMIND_ROUND } from './ledger-source';
 import { addDays, mondayOf, rankingRange, scoreGameDate, weeksOverlapping } from '../shared/ranking-periods';
 import { RANKING_REWARDS, RANKING_SETTLEMENT_CATCHUP, rankScores, rankingReward, rewardsOf, type RankResult, type RankResultKey, type RewardPeriod } from '../shared/ranking-rewards';
 import { notify } from './notifications';
@@ -58,7 +59,7 @@ export async function settleDueRankingRewards(db: D1Database, now: Date): Promis
   const [scores, players] = await Promise.all([
     db.prepare(`SELECT l.user_id, l.amount, l.reference, l.created_at, r.round_date AS game_date
       FROM ledger l LEFT JOIN catchmind_rounds r
-        ON r.id = CASE WHEN l.reference LIKE 'catchmind:score:%' THEN replace(substr(l.reference, length('catchmind:score:') + 1), '#painter', '') END
+        ON r.id = ${CATCHMIND_ROUND}
       WHERE l.currency = 'score' AND l.week_start IN (SELECT value FROM json_each(?))`)
       .bind(JSON.stringify(weeks)).all<ScoreRow>(),
     db.prepare("SELECT id, username FROM users WHERE role = 'player' AND active = 1 AND rank_hidden = 0 ORDER BY username").all<PlayerRow>(),

@@ -3411,16 +3411,17 @@ describe('Worker and D1 integration', () => {
 
     it('sends an administrator notice to every player and refuses an empty or oversized title', async () => {
       const admin = await login('admin'); const min = await login('min');
-      expect((await request('/api/admin/notifications', { method: 'POST', cookie: admin.cookie, body: { title: '  ' } })).status).toBe(400);
-      expect((await request('/api/admin/notifications', { method: 'POST', cookie: admin.cookie, body: { title: 'ㄱ'.repeat(41) } })).status).toBe(400);
-      expect((await request('/api/admin/notifications', { method: 'POST', cookie: min.cookie, body: { title: '안녕' } })).status).toBe(403);
-      const sent = await request('/api/admin/notifications', { method: 'POST', cookie: admin.cookie,
-        body: { title: '토요일은 쉬어요', body: '일요일에 다시 열려요.' } });
+      const write = (cookie: string, rest: Record<string, unknown>) => request('/api/admin/posts', { method: 'POST', cookie,
+        body: { id: 'post-saturday', title: '토요일은 쉬어요', summary: '일요일에 다시 열려요.', lines: [], at: null, pinned: false, push: true, ...rest } });
+      expect((await write(admin.cookie, { title: '  ' })).status).toBe(400);
+      expect((await write(admin.cookie, { title: 'ㄱ'.repeat(41) })).status).toBe(400);
+      expect((await write(min.cookie, {})).status).toBe(403);
+      const sent = await write(admin.cookie, {});
       expect(sent.status).toBe(200);
       const rows = await notificationRows();
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({ kind: 'admin', audience: 'all', user_id: null, actor_id: null });
-      expect(JSON.parse(rows[0]!.payload_json)).toEqual({ kind: 'admin', title: '토요일은 쉬어요', body: '일요일에 다시 열려요.' });
+      expect(JSON.parse(rows[0]!.payload_json)).toEqual({ kind: 'admin', title: '토요일은 쉬어요', body: '일요일에 다시 열려요.', post: 'post-saturday' });
       const mine = (await bootstrap(min.cookie)).notifications;
       expect(mine.unread).toBe(1);
       expect(mine.recent[0]!.payload).toMatchObject({ kind: 'admin', title: '토요일은 쉬어요' });
@@ -7569,7 +7570,9 @@ describe('Worker and D1 integration', () => {
     const { cookie } = await login('min');
     await db.prepare('UPDATE users SET active = 0 WHERE username = ?').bind('min').run();
     expect((await request('/api/auth/me', { cookie })).status).toBe(401);
-    expect((await request('/api/auth/login', { method: 'POST', body: { username: 'min', password: PASSWORD } })).status).toBe(401);
+    // Who knows the password learns that the account is closed; anybody else does not.
+    expect((await request('/api/auth/login', { method: 'POST', body: { username: 'min', password: PASSWORD } })).status).toBe(403);
+    expect((await request('/api/auth/login', { method: 'POST', body: { username: 'min', password: 'not-the-password' } })).status).toBe(401);
   });
 
   it('does not mint a session when the password is reset during an in-flight login', async () => {

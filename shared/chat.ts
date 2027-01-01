@@ -41,7 +41,9 @@ export interface ChatMessage {
   requestId?: string;
   text: string | null;
   photo: ChatPhoto | null;
-  replyTo: { id: number; userId: string; /** null for a photo. */ text: string | null } | null;
+  /** An operator has hidden it: neither its words nor its photo are sent. */
+  hidden?: true;
+  replyTo: { id: number; userId: string; /** null for a photo. */ text: string | null; hidden?: true } | null;
   /** In the order they came. */
   reactions: { userId: string; kind: ChatReaction }[];
   createdAt: number;

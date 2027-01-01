@@ -31,6 +31,7 @@ import { stockInfo } from "../shared/stocks";
 import { GameOff } from "./components/GameOff";
 import { DesktopBrand } from "./components/DesktopBrand";
 import { NotificationToast } from "./NotificationToast";
+import type { Post } from "../shared/posts";
 import { unreadNoticeCount } from "./notices-unread";
 import { NOTICES_PATH } from "./screens/notices-path";
 import { previewNotificationSummary } from "./notifications-preview";
@@ -151,6 +152,7 @@ const ROOM_PATH = "/myroom", bringPath = (doll: number) => `${ROOM_PATH}/dolls/$
 const DOLLS_PATH = "/play/claw/dolls";
 const COMMUTE_LOCATION_PATH = "/admin/commute-location";
 /** Where the operator lands instead of a player's home, 게임 and 상점. Every other screen of the app stays open to them. */
+const NO_POSTS: Post[] = [];
 const CONSOLE_HOMES: Record<string, string> = { "/": "", "/admin": "", "/games": "games", "/shop": "shop", "/admin/photos": "notices" };
 const consoleScreen = (path: string): string | null => path in CONSOLE_HOMES ? CONSOLE_HOMES[path]! : path !== COMMUTE_LOCATION_PATH && path.startsWith("/admin/") ? path.slice("/admin/".length) : null;
 
@@ -1003,6 +1005,7 @@ export default function App() {
   const [pendingReads, setPendingReads] = useState<{ owner: string; ids: string[] }[]>([]);
   const noticesRead = demo ? previewNoticesRead : [...(data?.noticesRead ?? []),
     ...pendingReads.filter(read => read.owner === ownerId).flatMap(read => read.ids)];
+  const posts = (!demo && data?.posts) || NO_POSTS;
   const markNoticesRead = useCallback((ids: string[]) => {
     if (demo) { setPreviewNoticesRead(current => [...new Set([...current, ...ids])]); return; }
     if (!ownerId) return;
@@ -1366,7 +1369,7 @@ export default function App() {
     );
   else if (path === "/notifications" || path === NOTICES_PATH)
     content = <Notifications key={me.id} onRead={markNotificationsRead} demo={demo} viewerId={me.id} onBack={back} go={go} tab={path === NOTICES_PATH ? "notices" : "notifications"}
-      noticesRead={noticesRead} onNoticesRead={markNoticesRead} />;
+      posts={posts} noticesRead={noticesRead} onNoticesRead={markNoticesRead} />;
   else if (path === "/chat")
     content = <Chat pcSide={pcSide} key={me.id} user={me} demo={demo} onBack={back} onAccountChanged={accountChanged} />;
   else if (path === "/attendance")
@@ -1451,7 +1454,7 @@ export default function App() {
     content = <NicknameTagShop key={path} username={view.username} displayName={view.displayName} inventory={path === "/shop/tag/inventory"}
       onBack={() => go(path === "/shop/tag/inventory" ? "/profile" : "/shop")} />;
   else if (pc) content = <DesktopHome {...pc}/>;
-  else content = <Home data={view} go={go} unreadNotices={unreadNoticeCount(noticesRead)} mystery={FEATURES.mystery} />;
+  else content = <Home data={view} go={go} unreadNotices={unreadNoticeCount(noticesRead, posts)} mystery={FEATURES.mystery} />;
   const showTabs = !!view && !!me && !subPage && !pc && opsScreen === null;
   if (pc && (path === "/notifications" || path === NOTICES_PATH)) content = (
     <div className="pc-main-grid pc-news"><div>{content}</div><aside className="pc-rail">{pcSide}</aside></div>
@@ -1520,7 +1523,7 @@ export default function App() {
           <Suspense fallback={<DesktopHeaderSkeleton />}>
             <DesktopHeader key={me.id} active={activeTab} path={path}
               go={headerGo}
-              username={me.username} gold={me.gold} notices={unreadNoticeCount(noticesRead)}
+              username={me.username} gold={me.gold} notices={unreadNoticeCount(noticesRead, posts)}
               news={demo ? previewNotificationSummary(me.id) : data!.notifications} viewerId={me.id} demo={demo}/>
           </Suspense>
         </ScreenLoadBoundary>}
