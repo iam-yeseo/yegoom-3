@@ -168,7 +168,7 @@ async function recent(db: D1Database, now: Date): Promise<SnackResult[]> {
 }
 
 async function receipt(db: D1Database, user: Actor, window: Window) {
-  if (window.status === 'weekend') return null;
+  if (window.status === 'rest') return null;
   const load = () => db.prepare(`SELECT r.menus_json, o.cards_json, o.request, o.order_no, o.ordered_at
     FROM snack_rounds r LEFT JOIN snack_orders o ON o.round_date = r.round_date AND o.user_id = ?
     WHERE r.round_date = ?`).bind(user.id, window.roundDate).first<{

@@ -1,11 +1,11 @@
+import { restsOn } from '../shared/game-switches';
 import { VAULT_RULES } from '../shared/balance';
 import {
-  firstVaultSchedule, isVaultId, settleVault, vaultSchedule,
+  firstVaultSchedule, isVaultId, settleVault, vaultRulesOn, vaultSchedule,
   type VaultChoice, type VaultResponse, type VaultResult, type VaultRound, type VaultStats, type VaultSummary,
 } from '../shared/vault';
 import { kstDate, kstTimestamp } from './rules';
 import { randomInt } from './shop';
-import { readOperation, readOperationHistory } from './operation-settings';
 
 interface Actor { id: string; role: 'player' | 'admin' }
 interface RoundRow {
@@ -34,21 +34,16 @@ async function schedule(db: D1Database, now: Date) {
     let rounds: VaultRound[];
     if (!last) {
       const hour = Math.ceil((now.getTime() - kstTimestamp(today, '00:00:00')) / HOUR);
-      rounds = firstVaultSchedule(today, randomInt, hour, await readOperation(db, 'vault', today));
+      rounds = firstVaultSchedule(today, randomInt, hour);
       if (!rounds.length) return;
     } else {
       rounds = [];
-      // Draw each missing day with the settings effective on that date.
-      // One range read covers even a long absence. Never split a day between
+      // Each missing day is drawn by the rules of that date. Never split a day between
       // writes, since the newest id is the compare-and-set cursor.
       const start = kstTimestamp(last.id.slice(0, 10), '00:00:00') + DAY;
       const end = Math.min(now.getTime(), start + 119 * DAY);
-      const history = await readOperationHistory(db, 'vault', kstDate(new Date(start)), kstDate(new Date(end)));
-      let current = 0;
       for (let day = start; day <= end && rounds.length < 120; day += DAY) {
-        const date = kstDate(new Date(day));
-        while (history[current + 1] && history[current + 1]!.effectiveFrom <= date) current++;
-        rounds.push(...vaultSchedule(date, randomInt, history[current]!.settings));
+        rounds.push(...vaultSchedule(kstDate(new Date(day)), randomInt));
       }
     }
     const result = await db.prepare(`INSERT INTO vault_rounds (id, opens_at, closes_at, base)
@@ -74,7 +69,7 @@ export async function advanceVault(db: D1Database, now: Date): Promise<void> {
     .bind(at, at).all<{ id: string; closes_at: string; unopened: number; off: number }>();
   const batch: D1PreparedStatement[] = [];
   for (const { id, closes_at, unopened, off } of due.results) {
-    if (off && unopened) {
+    if ((off || restsOn('vault', id.slice(0, 10))) && unopened) {
       batch.push(db.prepare(`UPDATE vault_rounds SET carry = 0, claimed = 0, token = 'off', skipped = 1
         WHERE id = ? AND carry IS NULL`).bind(id));
       continue;
@@ -209,10 +204,8 @@ interface HistoryRow extends RoundRow {
 type StatsRow = Omit<VaultStats, 'wins' | 'fines'> & { gold: number; failure_fines: number };
 
 async function response(db: D1Database, user: Actor, now: Date, before: string | null): Promise<VaultResponse> {
-  const [summary, { firstHour, lastHour, durationMinutes }] = await Promise.all([
-    readVaultSummary(db, user, now),
-    readOperation(db, 'vault', kstDate(now)),
-  ]);
+  const summary = await readVaultSummary(db, user, now);
+  const { firstHour, lastHour, durationMs } = vaultRulesOn(kstDate(now));
   const at = now.toISOString();
   const [page, personal] = await db.batch([
     // The amount would reveal another player's balance. Only look up my own receipt.
@@ -269,7 +262,7 @@ async function response(db: D1Database, user: Actor, now: Date, before: string |
   }
   const { gold, failure_fines, ...counts } = personal!.results[0] as unknown as StatsRow;
   const stats = { ...counts, wins: counts.played - counts.failures - counts.arrests, fines: counts.arrests * VAULT_RULES.fine + failure_fines };
-  return { summary, hours: { firstHour, lastHour, durationMinutes }, history, nextBefore: rounds.size > PAGE ? history[PAGE - 1]!.id : null, stats, gold, viewerId: user.id, serverTime: at };
+  return { summary, hours: { firstHour, lastHour, durationMs }, history, nextBefore: rounds.size > PAGE ? history[PAGE - 1]!.id : null, stats, gold, viewerId: user.id, serverTime: at };
 }
 
 export async function vaultRoute(db: D1Database, user: Actor, action: string | undefined, method: string,

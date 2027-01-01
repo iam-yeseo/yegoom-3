@@ -113,7 +113,7 @@ describe('예기요 in D1', () => {
       await advanceSnack(db, at(day, '00:00'));
       await expect(order(day, 'min', hands[0])).rejects.toMatchObject({ code: 'SNACK_CLOSED' });
       expect(await read(at(day, '21:00'))).toMatchObject({
-        summary: { status: 'weekend', nextOpenAt: at(MONDAY, '00:00').toISOString() }, menus: [], history: fri.history,
+        summary: { status: 'rest', nextOpenAt: at(MONDAY, '00:00').toISOString() }, menus: [], history: fri.history,
       });
     }
     expect(await count('snack_rounds')).toBe(2);

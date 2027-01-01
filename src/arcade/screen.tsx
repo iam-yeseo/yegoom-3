@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ARCADE_RULES, type ArcadeGame } from "../../shared/balance";
-import { defaultOperation } from "../../shared/operation-settings";
+import { ARCADE_RULES, SOLO_HOURS, type ArcadeGame } from "../../shared/balance";
 import { soloClockLabel, soloHoursText, soloRefreshDelay } from "../../shared/solo-hours";
 import type { ArcadeFinishInput, ArcadeFinishResponse, ArcadeSet, ArcadeStartInput, ArcadeState, ArcadeSummary, LedgerEntry, User } from "../../shared/types";
 import { api, ApiFailure, refusedByServer } from "../api";
@@ -203,7 +202,7 @@ export function ArcadeScreen({ game, copy, music, play, user, onBack, demo = fal
     onResend={syncError && pending.current ? () => pending.current && void send(pending.current) : undefined}
     error={loadError} syncError={syncError} me={user.username} unit={copy.rankUnit ?? copy.unit} hideBar={!!playing} sound={sound}
     records={official ? official.today.map(entry => ({ username: entry.username, when: clock(entry.slotStart), value: ranked(entry) })) : loadError ? undefined : null}
-    guide={copy.guide(soloHoursText(official?.hours ?? defaultOperation(game)))}>
+    guide={copy.guide(soloHoursText(official?.hours ?? SOLO_HOURS[game]))}>
     {playing && play({
       mode: playing.mode, slot: playing.mode === "official" ? playing.set.slot : 0,
       onFinish: (inputs, made, points) => { if (playing.mode === "official") finished(playing.set.id, inputs, made, points); }, onQuit: quit, sound,

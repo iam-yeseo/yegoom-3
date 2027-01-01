@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FREETHROW_RULES, freeThrowSlot } from "../../shared/balance";
-import { defaultOperation } from "../../shared/operation-settings";
+import { FREETHROW_RULES, SOLO_HOURS, freeThrowSlot } from "../../shared/balance";
 import { soloClockLabel, soloHoursText, soloRefreshDelay } from "../../shared/solo-hours";
 import type { ShotInput, ShotResult } from "../../shared/freethrow-physics";
 import type { FreeThrowFinishInput, FreeThrowFinishResponse, FreeThrowSet, FreeThrowSetInput, FreeThrowShotInput, FreeThrowState, FreeThrowSummary, LedgerEntry, User } from "../../shared/types";
@@ -196,7 +195,7 @@ export function FreeThrow({ user, onBack, demo = false, transact, onSummary, onP
       <li>던진 공이 날아가는 동안 다음 공이 바로 손에 들어와요. 기다리지 말고 계속 던지세요!</li>
       <li>PC에서는 마우스로 공을 끌어서 똑같이 던져요.</li>
     </ol>
-    <p className="rule-text">연습 모드는 횟수 제한도 보상도 없어요. 오늘은 한국 시간 {soloHoursText(official?.hours ?? defaultOperation("freethrow"))}에 새 세트가 열려요. 세트를 시작하면 그 시간의 기회를 쓴 거예요. 첫 공을 잡는 순간부터 {SECONDS}초 동안 던진 공이 모두 세어지고, 넣은 공 1개마다 {goalScore}점 + {goalGold}G를 받아요(30골이면 {30 * goalScore}점). 점수는 랭킹에도 들어가요. <strong>중간에 나가면 그 세트는 미완료로 끝나고</strong> 점수·골드를 받지 못해요. 늦게 시작했다면 시간이 끝난 뒤 {graceMs / 60_000}분 안에 마치면 돼요. 밤 11시 50분 이후 기록은 골드만 받고 점수에는 들어가지 않아요.</p></>}>
+    <p className="rule-text">연습 모드는 횟수 제한도 보상도 없어요. 오늘은 한국 시간 {soloHoursText(official?.hours ?? SOLO_HOURS.freethrow)}에 새 세트가 열려요. 세트를 시작하면 그 시간의 기회를 쓴 거예요. 첫 공을 잡는 순간부터 {SECONDS}초 동안 던진 공이 모두 세어지고, 넣은 공 1개마다 {goalScore}점 + {goalGold}G를 받아요(30골이면 {30 * goalScore}점). 점수는 랭킹에도 들어가요. <strong>중간에 나가면 그 세트는 미완료로 끝나고</strong> 점수·골드를 받지 못해요. 늦게 시작했다면 시간이 끝난 뒤 {graceMs / 60_000}분 안에 마치면 돼요. 밤 11시 50분 이후 기록은 골드만 받고 점수에는 들어가지 않아요.</p></>}>
     {playing && <FreeThrowPlay key={playing.mode === "official" ? playing.set.id : "practice"} playing={playing} sound={sound}
       onFinish={(shots, made) => { if (playing.mode === "official") finished(playing.set.id, shots, made); }} onQuit={quit} />}
     {result && <ResultDialog title={`${result.made}골 성공!`} art="/freethrow/tile.webp"

@@ -8,7 +8,7 @@ import type { KujiDraw,
 import { drawNicknameTag, evolutionChance, nextTagGrade } from '../shared/nickname-tags';
 import { slotResult } from '../shared/slot';
 import { lottoLines, ticketRequestId } from '../shared/tickets';
-import { defaultOperation } from '../shared/operation-settings';
+import { nextKujiTemplate } from '../shared/kuji';
 
 const DAY = 86_400_000;
 const kstDate = (now: Date) => new Date(now.getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
@@ -56,7 +56,7 @@ export function createShopPreview(initialGold: number, initialAttendanceBonus = 
   let launchGiftClaimed = false;
   const ledger: LedgerEntry[] = [];
   let boardId = 1;
-  const rewards = defaultOperation('kuji');
+  const rewards = nextKujiTemplate();
   let layout: KujiGrade[] = [];
   let cells: KujiCell[] = [];
   let purchaseDate = kstDate(new Date());

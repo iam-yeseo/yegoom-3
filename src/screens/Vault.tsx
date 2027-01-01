@@ -186,7 +186,7 @@ export function Vault(props: Props) {
           <InfoRow label="게임 방법과 보상"><ul className="rule-list">
             <li>{data.summary.roundsToday ? <>오늘은 총 {data.summary.roundsToday}회 열려요. {data.hours.firstHour === data.hours.lastHour
               ? `${data.hours.firstHour}시 정각` : `${data.hours.firstHour}시부터 ${data.hours.lastHour}시 사이 정각`}에 시작해요.</>
-              : "오늘은 더 열리는 금고가 없어요."} 한 번 열리면 {data.hours.durationMinutes}분 동안 참여할 수 있어요.</li>
+              : "오늘은 더 열리는 금고가 없어요."} 한 번 열리면 {data.hours.durationMs / 60_000}분 동안 참여할 수 있어요.</li>
             <li>기본 {gold(VAULT_RULES.minBase)}~{gold(VAULT_RULES.maxBase)}에 지난번에 남은 돈을 더해요. 남은 돈은 최대 {VAULT_RULES.maxCarries}번, {gold(VAULT_RULES.maxCarry)}까지 넘어가요.</li>
             <li>{VAULT_RULES.maxCarries}번째로 넘어온 금고는 황금 금고예요. 여기서도 남기면 그 돈은 사라져요.</li>
             <li>한 사람당 한 번, 1G 단위로 골라요. 냄새만 맡으면 0G예요. 확정한 뒤에는 바꿀 수 없어요.</li>

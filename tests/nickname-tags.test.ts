@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TAG_GRADES, TAG_POOLS, TAG_TEXTS, drawNicknameTag, evolutionChance, gradeLabel, nextTagGrade } from '../shared/nickname-tags';
-import { TAG_EVOLUTION_RULES, nextPredictionOpenAt, predictionDayOff } from '../shared/balance';
+import { TAG_EVOLUTION_RULES, nextOpenAt, restReason } from '../shared/balance';
 
 /** A scripted RNG: the first value is the grade roll (0–99), the second picks the phrase. */
 const scripted = (...values: number[]) => (max: number) => {
@@ -61,12 +61,12 @@ describe('nickname tags', () => {
 
 describe('prediction rest days', () => {
   it('rests on Saturday and Sunday (KST dates) only', () => {
-    expect(['2026-11-16', '2026-11-17', '2026-11-20', '2026-11-21', '2026-11-22', '2026-11-23'].map(predictionDayOff))
+    expect(['2026-11-16', '2026-11-17', '2026-11-20', '2026-11-21', '2026-11-22', '2026-11-23'].map(date => !!restReason('wake', date)))
       .toEqual([false, false, false, true, true, false]);
   });
   it('reopens at 00:00 KST on the next Monday', () => {
     const monday = Date.parse('2026-11-23T00:00:00+09:00');
-    expect(nextPredictionOpenAt('2026-11-21')).toBe(monday);
-    expect(nextPredictionOpenAt('2026-11-22')).toBe(monday);
+    expect(nextOpenAt('wake', '2026-11-21')).toBe(monday);
+    expect(nextOpenAt('wake', '2026-11-22')).toBe(monday);
   });
 });

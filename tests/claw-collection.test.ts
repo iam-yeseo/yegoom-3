@@ -1,3 +1,4 @@
+import { setSettings } from './console-settings';
 import type { Miniflare } from 'miniflare';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
@@ -32,7 +33,8 @@ beforeEach(async () => {
   await seedPushDatabase(db);
   await getClawState(db, min, start);
   await getClawState(db, admin, start);
-  await db.batch([db.prepare("UPDATE claw_accounts SET purchased_coins = 9 WHERE user_id = 'min'"), db.prepare('UPDATE claw_config SET payout_every = 1 WHERE id = 1')]);
+  await db.batch([db.prepare("UPDATE claw_accounts SET purchased_coins = 9 WHERE user_id = 'min'")]);
+  await setSettings(db, { 'grip.payoutEvery': 1 });
 });
 afterEach(async () => { await mf.dispose(); });
 

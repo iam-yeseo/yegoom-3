@@ -1,4 +1,3 @@
-import { ADMIN_LIMITS } from './admin';
 import { BINGO_RULES } from './balance';
 
 // Bingo rules shared by the Worker and the preview (docs/plan-bingo.md). Words
@@ -57,7 +56,7 @@ export function validBingoShuffleId(value: unknown): value is string {
  * shuffle ID, the game's word pool and the identity of the seated player. */
 export async function randomBingoBoard(words: readonly string[], gameId: string, userId: string, shuffleId: string): Promise<string[]> {
   if (!validBingoShuffleId(shuffleId)) throw new Error('빙고판을 다시 섞어 주세요.');
-  const [min, max] = ADMIN_LIMITS.bingoWords;
+  const [min, max] = BINGO_RULES.wordLimits;
   if (words.length < min || words.length > max) throw new Error(`빙고 단어 수는 ${min}개부터 ${max}개까지 고를 수 있어요.`);
   const problem = bingoWordsProblem(words, words.length);
   if (problem) throw new Error(problem);

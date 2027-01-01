@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { COMMUTE_RADIUS_METERS } from "../../shared/balance";
+import { OFFICE_RULES } from "../../shared/balance";
 import { marketStatus } from "../../shared/market-calendar";
 import { commuteEffectBp, gameArticle, usualTimeSeconds } from "../../shared/stock-games";
 import type { CommutePoint, GameState } from "../../shared/types";
@@ -66,9 +66,9 @@ export function LeaveControl({ game, disabled, onLeave }: { game: GameState; dis
 }
 
 const LOCATION = {
-  checking: ["sky", "확인 중", "회사와의 거리를 확인하고 있어요", `위치 사용을 허용하면 회사에서 ${COMMUTE_RADIUS_METERS}m 안에 있는지 확인해요.`],
-  inside: ["mint", "GPS 확인", "회사에 도착했어요!", `회사에서 ${COMMUTE_RADIUS_METERS}m 안에 있어요. 출근을 확정하면 지금 시각이 정답으로 기록돼요.`],
-  outside: ["yellow", `${COMMUTE_RADIUS_METERS}m 밖`, "아직 회사에서 멀어요", `회사에서 ${COMMUTE_RADIUS_METERS}m 안에 도착하면 위치를 다시 확인해 주세요.`],
+  checking: ["sky", "확인 중", "회사와의 거리를 확인하고 있어요", `위치 사용을 허용하면 회사에서 ${OFFICE_RULES.radius}m 안에 있는지 확인해요.`],
+  inside: ["mint", "GPS 확인", "회사에 도착했어요!", `회사에서 ${OFFICE_RULES.radius}m 안에 있어요. 출근을 확정하면 지금 시각이 정답으로 기록돼요.`],
+  outside: ["yellow", `${OFFICE_RULES.radius}m 밖`, "아직 회사에서 멀어요", `회사에서 ${OFFICE_RULES.radius}m 안에 도착하면 위치를 다시 확인해 주세요.`],
   unavailable: ["peach", "수신 불가", "위치를 받을 수 없어요", "위치 권한을 확인하거나 회사에 도착했다면 수동으로 출근을 확정해 주세요."],
   error: ["peach", "확인 실패", "도착 여부를 확인하지 못했어요", "잠시 후 위치를 다시 확인해 주세요."],
 };

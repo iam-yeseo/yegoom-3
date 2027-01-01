@@ -1,3 +1,4 @@
+import { openingDay } from "../format";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { resolveSnack, type SnackResponse } from "../../shared/snack";
 import type { User } from "../../shared/types";
@@ -57,7 +58,7 @@ function SnackDay({ data, user, busy, error, sound, left, onOrder, onRetry, onBa
   const body = useRef<HTMLDivElement>(null);
   const recent = revealed === 5 ? history : history.filter(r => r.roundDate !== summary.roundDate);
   const round = history.find(r => r.roundDate === (past ?? summary.roundDate));
-  const weekend = summary.status === "weekend";
+  const resting = summary.status === "rest";
   const ordering = summary.status === "open" && !past;
   const admin = user.role === "admin";
   const desktop = useDesktop();
@@ -179,13 +180,13 @@ function SnackDay({ data, user, busy, error, sound, left, onOrder, onRetry, onBa
     }
   } else {
     view = <section className="card snack-rest">
-      <img src={weekend ? "/characters/moon.png" : "/snack/rider.webp"} alt="" width="164" height="164" />
-      <h2>{weekend ? "토 · 일 정기 휴무" : "오늘은 배달이 취소됐어요"}</h2>
-      <p>{weekend ? "주말에는 배달 기사님도 쉬어요." : "주문한 사람이 두 명 미만이라 점수와 주가에 영향이 없어요."}</p>
-      <strong>{weekend ? "월요일" : monthDay(summary.nextOpenAt)} 0시에 다시 열어요.</strong>
+      <img src={resting ? "/characters/moon.png" : "/snack/rider.webp"} alt="" width="164" height="164" />
+      <h2>{resting ? "오늘은 쉬는 날이에요" : "오늘은 배달이 취소됐어요"}</h2>
+      <p>{resting ? "배달 기사님도 쉬어야 하니까요." : "주문한 사람이 두 명 미만이라 점수와 주가에 영향이 없어요."}</p>
+      <strong>{openingDay(summary.nextOpenAt)} 0시에 다시 열어요.</strong>
     </section>;
     action = previous;
-    if (onPreviewAdvance) more = <button type="button" className="bottom-bar-more" onClick={onPreviewAdvance}>{weekend ? "월요일 영업 미리보기" : "다음 날 메뉴 보기"}</button>;
+    if (onPreviewAdvance) more = <button type="button" className="bottom-bar-more" onClick={onPreviewAdvance}>{resting ? "다음 영업일 미리보기" : "다음 날 메뉴 보기"}</button>;
   }
 
   const tools = !market && !past && <>

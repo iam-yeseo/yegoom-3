@@ -65,7 +65,7 @@ function previewState(raw: string, today: string, month = today.slice(0, 7)): At
   while (days.has(new Date(cursor).toISOString().slice(0, 10))) { previous += 1; cursor -= 86_400_000; }
   const streak = previous + (claimed ? 0 : 1);
   const monthlyDays = [...days].filter(date => date.startsWith(`${month}-`)).sort();
-  return { today, claimed, streak, cycleDay: attendanceCycleDay(streak), reward: attendanceReward(streak), canClaim: !claimed, month, monthCount: monthlyDays.length, days: monthlyDays };
+  return { today, claimed, streak, cycleDay: attendanceCycleDay(streak), reward: attendanceReward(streak), canClaim: !claimed, resting: false, month, monthCount: monthlyDays.length, days: monthlyDays };
 }
 
 /** Only the logged-out preview persists attendance on this device. */

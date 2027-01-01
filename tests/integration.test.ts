@@ -11,7 +11,7 @@ import type { Miniflare } from 'miniflare';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { NOTICES } from '../shared/notices';
 import { ART_KEYS } from '../shared/characters';
-import { defaultOperation, defaultOperations } from '../shared/operation-settings';
+import type { ConsoleHistory } from '../shared/console';
 import { SHOP_OFF_MESSAGE, SWITCHES } from '../shared/game-switches';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { hashPassword, hashToken, verifyPassword } from '../worker/crypto';
@@ -20,14 +20,15 @@ import { FEATURES, CATCHMIND_RULES, CLAW_RULES, LOTTO_RULES, MAX_TICKET_BATCH, N
 import { CATCHMIND_WORDS } from '../shared/catchmind-words';
 import { catchmindRoute } from '../worker/catchmind';
 import { catchmindImageSizeProblem } from '../shared/catchmind';
-import type { AdminState, PredictionRules } from '../shared/admin';
-import { defaultPredictionRules } from '../shared/game-settings';
+import type { AdminState } from '../shared/admin';
+import { predictionRulesAt } from '../shared/game-settings';
 import { DOLL_TYPES, createBoard, simulateAttempt, type Board } from '../shared/claw-physics';
 import { getClawState, getClawSummary, playClaw } from '../worker/claw';
 import { getLaunchGiftState, claimLaunchGift } from '../worker/launch-gift';
 import { readNotificationSummary } from '../worker/notifications';
 import { isToastWorthy } from '../shared/notifications';
-import { readEffectiveRules } from '../worker/game-settings';
+import { setSettings } from './console-settings';
+import { setLiveRows } from '../shared/live';
 import { readKujiSummary } from '../worker/shop';
 import { readTagState } from '../worker/nickname-tags';
 import { maintainDatabase } from '../worker/maintenance';
@@ -139,9 +140,9 @@ async function workerAt(instant: string, sqlInstant: string = instant, speettoRo
   if (options.noDailyFree) {
     // Gold and owned-ticket economy tests predate the daily 이용권 (which are
     // spent first since the 2026-11-07 merge). Their test artifact gives none.
-    const daily = /var DAILY_FREE = \{ lotto: 3, speetto: 3, slot: 3, tag: 3 \};/;
+    const daily = /var DAILY_FREE = live\("free", \{ lotto: 3, speetto: 3, slot: 3, tag: 3 \}\);/;
     if (!daily.test(artifact)) throw new Error('Compiled DAILY_FREE constant was not found');
-    artifact = artifact.replace(daily, 'var DAILY_FREE = { lotto: 0, speetto: 0, slot: 0, tag: 0 };');
+    artifact = artifact.replace(daily, 'var DAILY_FREE = live("free", { lotto: 0, speetto: 0, slot: 0, tag: 0 });');
   }
   return settleDeferred(artifact);
 }
@@ -387,6 +388,11 @@ describe('Worker and D1 integration', () => {
     return { cookie, setCookie: setCookie!, user };
   }
 
+  /** An isolate reads the operator's settings once, on its first signed-in request. Measure after that. */
+  async function loadSettings(cookie: string, instance: Miniflare) {
+    expect((await request('/api/ranking?period=none', { cookie, instance })).status).toBe(400);
+  }
+
   async function bootstrap(cookie: string) {
     const response = await request('/api/bootstrap', { cookie });
     expect(response.status).toBe(200);
@@ -415,6 +421,7 @@ describe('Worker and D1 integration', () => {
 
   beforeEach(async () => {
     fixtureActors.clear();
+    setLiveRows([]); // Some tests call the Worker's modules in this process.
     // Use a fresh database; production ledger triggers forbid clearing payout history.
     await worker?.dispose();
     worker = runtime(script);
@@ -613,7 +620,7 @@ describe('Worker and D1 integration', () => {
     // Only an administrator, a listed game and a boolean.
     const forbidden = await flip(player.cookie, 'claw', false);
     expect([forbidden.status, await code(forbidden)]).toEqual([403, 'ADMIN_ONLY']);
-    for (const [game, enabled, status, error] of [['wake', false, 404, 'NOT_FOUND'], ['stock', false, 404, 'NOT_FOUND'], ['claw', 'off', 400, 'INVALID_SETTING']] as const) {
+    for (const [game, enabled, status, error] of [['wakes', false, 404, 'NOT_FOUND'], ['stock', false, 404, 'NOT_FOUND'], ['claw', 'off', 400, 'INVALID_SETTING']] as const) {
       const refused = await flip(admin.cookie, game, enabled);
       expect([refused.status, await code(refused)], game).toEqual([status, error]);
     }
@@ -629,7 +636,8 @@ describe('Worker and D1 integration', () => {
     expect(state.switches).toMatchObject({ claw: false, vault: true, kuji: true, bungeo: true });
     expect(Object.keys(state.switches)).toHaveLength(SWITCHES.length);
     expect(state.switches).toMatchObject({ lotto: true, speetto: true, slot: true, tag: true });
-    expect(state.changes[0]).toMatchObject({ adminId: 'admin', target: 'switch:claw', before: { enabled: true }, after: { enabled: false } });
+    const latest = async () => (await (await request('/api/admin/history', { cookie: admin.cookie })).json() as ConsoleHistory).changes[0];
+    expect(await latest()).toMatchObject({ target: 'switch:claw', before: { enabled: true }, after: { enabled: false } });
     expect((await flip(admin.cookie, 'claw', false)).status).toBe(200);
     expect(await changes()).toBe(1);
     expect((await bootstrap(player.cookie)).gamesOff).toEqual(['claw']);
@@ -662,7 +670,7 @@ describe('Worker and D1 integration', () => {
     // The shop's products switch the same way: nothing new is sold, a ticket already bought can still be scratched.
     const shopOff = await flip(admin.cookie, 'speetto', false);
     expect(shopOff.status).toBe(200);
-    expect((await shopOff.json() as AdminState).changes[0]).toMatchObject({ target: 'switch:speetto', before: { enabled: true }, after: { enabled: false } });
+    expect(await latest()).toMatchObject({ target: 'switch:speetto', before: { enabled: true }, after: { enabled: false } });
     expect((await bootstrap(player.cookie)).gamesOff).toContain('speetto');
     const unsold = await request('/api/shop/speetto', { method: 'POST', cookie: player.cookie, expectedUserId: 'min', body: {} });
     expect(unsold.status).toBe(409);
@@ -873,6 +881,7 @@ describe('Worker and D1 integration', () => {
           await database.prepare('UPDATE users SET display_name = ? WHERE id = ?').bind(name, id).run();
         }
         const { cookie } = await login('yeseo', instance);
+        await loadSettings(cookie, instance);
         let baselineQueries = 0;
         const snapshot = async () => {
           const response = await request('/api/bootstrap', { cookie, instance }); expect(response.status).toBe(200);
@@ -930,8 +939,8 @@ describe('Worker and D1 integration', () => {
         expect(Number(first.headers.get('X-Test-D1-Queries'))).toBeGreaterThan(50);
         console.log(`Thirty-round settlement: ${first.headers.get('X-Test-D1-Binding-Calls')} D1 binding calls, ${first.headers.get('X-Test-D1-Queries')} statements, ${first.headers.get('X-Test-D1-Rows-Read')} rows_read, ${first.headers.get('X-Test-D1-Rows-Written')} rows_written (authentication included)`);
         const view = await first.json() as BootstrapResponse;
-        const rules = defaultPredictionRules('wake');
-        expect(view.user.gold).toBe(30 * rules.firstGold);
+        const rules = predictionRulesAt('wake', 0);
+        expect(view.user.gold).toBe(30 * rules.placeGold[0]!);
         expect(await database.prepare('SELECT COUNT(*) AS n FROM game_rounds WHERE settled_at IS NOT NULL').first('n')).toBe(30);
         expect(await database.prepare("SELECT COUNT(*) AS n FROM ledger WHERE currency = 'gold'").first('n')).toBe(30);
         expect(await database.prepare("SELECT COUNT(*) AS n FROM ledger WHERE currency = 'score'").first('n')).toBe(30);
@@ -1005,7 +1014,7 @@ describe('Worker and D1 integration', () => {
       await seedRound({ game: 'wake', answer: '08:00:00', predictions: [['siwon', '08:01:00'], ['yeseo', '07:59:00']] });
       await seedRound({ game: 'offwork', answer: '18:05:00', predictions: [['min', '18:00:00']] });
       await seedRound({ game: 'luck', answer: '50', revealedAt: Date.parse(`${TODAY}T00:00:00Z`), predictions: [['min', '50'], ['siwon', '55']] });
-      const frozenRules = { ...defaultPredictionRules('luck'), firstGold: 29 };
+      const frozenRules = { ...predictionRulesAt('luck', 0), placeGold: [29, 0, 0, 0] };
       await db.prepare("UPDATE game_rounds SET settings_json = ? WHERE game_id = 'luck'").bind(JSON.stringify(frozenRules)).run();
       await db.prepare("UPDATE users SET active = 0, display_name = '쉬는시원' WHERE id = 'siwon'").run();
       for (const viewer of [min, yeseo]) {
@@ -1018,7 +1027,7 @@ describe('Worker and D1 integration', () => {
         expect(snapshot.games.find(game => game.id === 'offwork')!.authorDisplayName).toBe('쉬는시원');
         expect(snapshot.games.find(game => game.id === 'luck')!.results.find(result => result.playerId === 'siwon'))
           .toMatchObject({ displayName: '쉬는시원', photoVersion: 1, value: '55' });
-        expect(snapshot.games.find(game => game.id === 'luck')!.rules.firstGold).toBe(29);
+        expect(snapshot.games.find(game => game.id === 'luck')!.rules.placeGold).toEqual([29, 0, 0, 0]);
       }
       expect((await bootstrap(min.cookie)).games.find(game => game.id === 'wake')!.answer).toBe('08:00:00');
       expect((await bootstrap(yeseo.cookie)).games.find(game => game.id === 'wake')!.answer).toBeNull();
@@ -1060,6 +1069,7 @@ describe('Worker and D1 integration', () => {
             }
           }
           const { cookie } = await login('min', instance);
+          await loadSettings(cookie, instance);
           const measure = async (route: string, path: string, maxQueries: number, maxRows: number) => {
             const response = await request(path, { cookie, instance });
             expect(response.status).toBe(200);
@@ -1349,6 +1359,7 @@ describe('Worker and D1 integration', () => {
               VALUES (?, ?, '[6,7,8,9,10]', ?, 0, NULL, 0)`).bind(id, date, `${date}T09:00:00.000Z`).run();
           }
           const { cookie } = await login('min', instance);
+          await loadSettings(cookie, instance);
           for (const route of ['bootstrap', 'lotto', 'speetto']) {
             const path = route === 'bootstrap' ? '/api/bootstrap' : `/api/shop/${route}`;
             const response = await request(path, { cookie, instance }); expect(response.status).toBe(200);
@@ -1401,6 +1412,7 @@ describe('Worker and D1 integration', () => {
       try {
         const database = await instance.getD1Database('DB'); await provision(database, migration, passwordHash);
         const { cookie } = await login('min', instance);
+        await loadSettings(cookie, instance);
         const measure = async <T,>(label: string, path: string, body?: unknown): Promise<T> => {
           const response = await request(path, { cookie, instance, ...(body ? { method: 'POST', body } : {}) });
           expect(response.status, label).toBe(200);
@@ -1424,7 +1436,7 @@ describe('Worker and D1 integration', () => {
         // independent of crypto random seeds or weak-grip jitter. No rule changes.
         const board = createBoard(1, 1);
         await seedClawBoard(database, board);
-        await database.prepare('UPDATE claw_config SET payout_every = 1 WHERE id = 1').run();
+        await setSettings(database, { 'grip.payoutEvery': 1 });
         const input = { requestId: 'budget-claw-play', version: fresh.version, x: .23, stop: null };
         const played = await measure<ClawResponse>('POST rewarded play', '/api/claw/play', input);
         const expected = simulateAttempt(board, { x: input.x, stop: input.stop, pickup: 1, carry: 1 });
@@ -1875,7 +1887,7 @@ describe('Worker and D1 integration', () => {
         expect(start).toBeGreaterThan(0);
         await provision(database, migration.slice(0, start), passwordHash);
         await seedRound({ database, game: 'luck', answer: '87', predictions: [['siwon', '88']], revealedAt: 123 });
-        const rules = JSON.stringify(defaultPredictionRules('luck'));
+        const rules = JSON.stringify(predictionRulesAt('luck', 0));
         await database.prepare("UPDATE game_rounds SET settings_json = ?, hint = '힌트', settled_at = 456").bind(rules).run();
         await database.prepare("INSERT INTO game_settings VALUES ('luck', ?, ?, 'then', 'admin')").bind(TODAY, rules).run();
         await applyMigration(database, sql);
@@ -1929,7 +1941,7 @@ describe('Worker and D1 integration', () => {
       const result = await state(a);
       expect(result).toMatchObject({ phase: 'revealed', answer: '09:00:00', arrivalMethod: 'gps', canPredict: false, commuteBaseline: 30600 });
       expect(result.results).toHaveLength(2);
-      for (const row of result.results) expect(row).toMatchObject({ score: 30, isFirst: true, firstGold: 100, participationGold: 100 });
+      for (const row of result.results) expect(row).toMatchObject({ score: 30, isFirst: true, placeGold: 100, participationGold: 100 });
       expect((await play(a, 'prediction', { value: '09:00:01' })).status).toBe(409);
       expect((await play(author, 'reveal')).status).toBe(409);
       expect(await db.prepare("SELECT SUM(amount) n FROM ledger WHERE currency = 'gold' AND reference LIKE '%:commute:%'").first('n')).toBe(400);
@@ -1954,7 +1966,7 @@ describe('Worker and D1 integration', () => {
         await seedRound({ database, game: 'commute', predictions: [['min', '23:49:59']] });
         const response = await play(author, 'arrive', { method: 'manual' }, 'commute', instance);
         expect((await response.json() as GameResponse).game).toMatchObject({ answer: '23:49:59', phase: 'revealed',
-          revealedAt: new Date(commit).toISOString(), results: [{ score: 0, firstGold: 100 }] });
+          revealedAt: new Date(commit).toISOString(), results: [{ score: 0, placeGold: 100 }] });
       } finally { await instance.dispose(); }
     });
 
@@ -2118,8 +2130,7 @@ describe('Worker and D1 integration', () => {
       await giveGold(db, 'min', 1000);
       await db.prepare(`INSERT INTO tag_ticket_ledger (id, user_id, amount, reason, reference, created_at)
         VALUES ('grant-min', 'min', 1, '별명 뽑기권 지급', 'tag:grant:test:min', ?)`).bind(`${TODAY}T00:00:00.000Z`).run();
-      await db.prepare(`INSERT INTO operation_settings (target, effective_from, settings_json, updated_by, updated_at)
-        VALUES ('dailyFree', ?, ?, 'admin', ?)`).bind(TODAY, JSON.stringify({ lotto: 3, speetto: 3, slot: 3, tag: 0 }), '2026-10-29T12:00:00.000Z').run();
+      await setSettings(db, { 'free.tag': 0 }, TODAY);
       const useTicket = (requestId: string) => request('/api/shop/tag', { method: 'POST', cookie, body: { requestId, ticketOnly: true } });
       const ids = ['ticket-tab-1', 'ticket-tab-2'];
       const race = await Promise.all(ids.map(useTicket));
@@ -2137,9 +2148,7 @@ describe('Worker and D1 integration', () => {
       await fund(2000, 'min');
       await grantTicket('lotto_ticket', 1);
       const limits = { lotto: 0, speetto: 1, slot: 2, tag: 4 };
-      const save = (day: string, settings: typeof limits) => db.prepare(`INSERT INTO operation_settings
-        (target, effective_from, settings_json, updated_by, updated_at) VALUES ('dailyFree', ?, ?, 'admin', ?)`)
-        .bind(day, JSON.stringify(settings), '2026-10-29T12:00:00.000Z').run();
+      const save = (day: string, settings: typeof limits) => setSettings(db, Object.fromEntries(Object.entries(settings).map(([kind, count]) => [`free.${kind}`, count])), day);
       await save('2026-10-29', { lotto: 9, speetto: 8, slot: 7, tag: 5 });
       await save(TODAY, limits);
       await save('2026-10-31', { lotto: 1, speetto: 0, slot: 0, tag: 0 });
@@ -2659,6 +2668,7 @@ describe('Worker and D1 integration', () => {
         const database = await instance.getD1Database('DB'); await provision(database, migration, passwordHash);
         await seed(database);
         const { cookie } = await login('yeseo', instance);
+        await loadSettings(cookie, instance);
         for (const period of ['day', 'week', 'month']) {
           const response = await request(`/api/ranking?period=${period}`, { cookie, instance });
           expect(response.status).toBe(200);
@@ -3888,247 +3898,182 @@ describe('Worker and D1 integration', () => {
     });
   });
 
-  describe('admin console prediction settings', () => {
+  describe('operator console settings', () => {
     const tomorrow = '2026-10-31';
-    const customRules = (game: GameId, overrides: Partial<PredictionRules> = {}): PredictionRules => ({
-      ...defaultPredictionRules(game), ...overrides,
-    });
-    async function readAdmin(cookie: string, instance?: Miniflare): Promise<AdminState> {
+    const readAdmin = async (cookie: string, instance?: Miniflare): Promise<AdminState> => {
       const response = await request('/api/admin', { cookie, instance });
       expect(response.status).toBe(200);
       return response.json() as Promise<AdminState>;
-    }
-    const save = (cookie: string, game: GameId, rules: unknown, effectiveFrom: unknown = TODAY, instance?: Miniflare) =>
-      request(`/api/admin/games/${game}`, { method: 'PUT', cookie, instance, body: { rules, effectiveFrom } });
+    };
+    /** `values` is what the operator typed; what they saw before comes from the state they loaded. */
+    const save = async (cookie: string, values: Record<string, unknown>, extra: Record<string, unknown> = {}, instance?: Miniflare) => {
+      const seen = (await readAdmin(cookie, instance)).values;
+      return request('/api/admin/settings', { method: 'PUT', cookie, instance, body: {
+        changes: Object.fromEntries(Object.entries(values).map(([key, to]) => [key, { from: seen[key], to }])), ...extra } });
+    };
+    const history = async (cookie: string, query = '') => await (await request(`/api/admin/history${query}`, { cookie })).json() as ConsoleHistory;
     const readGame = async (cookie: string, game: GameId, instance?: Miniflare) => {
       const response = await request(`/api/games/${game}`, { cookie, instance });
       expect(response.status).toBe(200);
       return (await response.json() as GameResponse).game;
     };
+    const audits = () => db.prepare('SELECT COUNT(*) AS n FROM admin_changes').first('n');
+    const error = async (response: { status: number; json(): Promise<unknown> }) => [response.status, (await response.json() as { error: { code: string } }).error.code];
 
-    it('requires an active administrator for every settings endpoint and leaves no rejected audit', async () => {
+    it('requires an active administrator for every endpoint and leaves no rejected audit', async () => {
       const { cookie } = await login('min');
-      for (const [path, method, body] of [
-        ['/api/admin', 'GET', undefined],
-        ['/api/admin/games/wake', 'PUT', { rules: customRules('wake'), effectiveFrom: tomorrow }],
-        ['/api/admin/operations/vault', 'PUT', { settings: defaultOperation('vault') }],
-        ['/api/admin/operations/dailyFree', 'PUT', { settings: defaultOperation('dailyFree') }],
-        ['/api/admin/bingo', 'PUT', { wordCount: 40, itemCount: 4 }],
-        ['/api/admin/claw', 'PUT', { payoutEvery: 10, weakPickup: .45, weakCarry: .3 }],
-      ] as const) {
-        expect((await request(path, { method, body })).status).toBe(401);
-        const forbidden = await request(path, { method, body, cookie });
-        expect(forbidden.status).toBe(403);
-        expect(await forbidden.json()).toMatchObject({ error: { code: 'ADMIN_ONLY' } });
+      const body = { changes: { 'offwork.participationGold': { from: 100, to: 200 } } };
+      for (const [path, method, input] of [['/api/admin', 'GET', undefined], ['/api/admin/history', 'GET', undefined],
+        ['/api/admin/settings', 'PUT', body], ['/api/admin/settings/some-change', 'DELETE', {}]] as const) {
+        expect((await request(path, { method, body: input })).status, path).toBe(401);
+        expect(await error(await request(path, { method, body: input, cookie })), path).toEqual([403, 'ADMIN_ONLY']);
       }
       const admin = await login('admin');
       await db.prepare("UPDATE users SET active = 0 WHERE id = 'admin'").run();
       expect((await request('/api/admin', { cookie: admin.cookie })).status).toBe(401);
-      expect(await db.prepare('SELECT COUNT(*) AS n FROM admin_changes').first('n')).toBe(0);
-      expect(await db.prepare('SELECT COUNT(*) AS n FROM game_settings').first('n')).toBe(0);
+      expect(await audits()).toBe(0);
+      expect(await db.prepare('SELECT COUNT(*) AS n FROM console_settings').first('n')).toBe(0);
     });
 
-    it('schedules independent operating settings, rejects stale edits and audits only accepted changes', async () => {
-      const { cookie } = await login('admin');
-      const initial = await readAdmin(cookie);
-      expect(initial.operations).toEqual(defaultOperations());
-      const put = (id: string, settings: unknown, extra = {}) =>
-        request(`/api/admin/operations/${id}`, { method: 'PUT', cookie, body: { settings, ...extra } });
-      const hours = { startHour: 7, intervalHours: 5 };
-      expect((await put('claw', hours, { expectedUserId: 'min' })).status).toBe(409);
-      expect((await put('freethrow', hours, { today: tomorrow })).status).toBe(409);
-      for (const target of ['unknown', 'claw']) expect((await put(target, hours)).status).toBe(404);
-      expect((await put('freethrow', { ...hours, intervalHours: 0 })).status).toBe(400);
-      expect((await put('vault', { ...defaultOperation('vault'), rounds: 7 })).status).toBe(400);
-      expect((await put('dailyFree', { ...defaultOperation('dailyFree'), tag: 6 })).status).toBe(400);
-      expect((await put('kuji', { ...defaultOperation('kuji'), grades: [] })).status).toBe(400);
-      expect((await readAdmin(cookie)).changes).toHaveLength(0);
-      for (const id of ['freethrow', 'curling', 'penalty'] as const) {
-        const response = await put(id, hours, { today: TODAY, previous: initial.operations[id].current });
-        expect(response.status).toBe(200);
-        const result = await response.json() as AdminState;
-        expect(result.operations[id]).toEqual({ current: defaultOperation(id), scheduled: hours });
-        expect(result.changes[0]).toMatchObject({ target: `operation:${id}`, before: defaultOperation(id), after: hours, effectiveFrom: tomorrow });
-      }
-      expect((await put('freethrow', hours, { previous: initial.operations.freethrow.current })).status).toBe(200);
-      expect((await put('freethrow', { ...hours, startHour: 9 }, { previous: initial.operations.freethrow.current })).status).toBe(409);
-      const current = await readAdmin(cookie);
-      expect(current.changes).toHaveLength(3);
-      expect(current.operations.freethrow.scheduled).toEqual(hours);
-      expect((await put('freethrow', defaultOperation('freethrow'), { previous: hours })).status).toBe(200);
-      const restored = await readAdmin(cookie);
-      expect(restored.operations.freethrow).toEqual(initial.operations.freethrow);
-      expect(restored.operations.curling.scheduled).toEqual(hours);
-      expect(restored.changes[0]).toMatchObject({ before: hours, after: defaultOperation('freethrow') });
-      expect(await db.prepare('SELECT COUNT(*) FROM operation_settings WHERE effective_from < ?').bind(tomorrow).first('COUNT(*)')).toBe(0);
-    });
-
-    it('returns shared defaults and schedules omitted effectiveFrom for tomorrow without changing today', async () => {
-      const admin = await login('admin'); const min = await login('min');
+    it('saves a value from tomorrow, logs it once with the reason, and refuses stale or meaningless saves', async () => {
+      const admin = await login('admin'), min = await login('min');
       const before = await readAdmin(admin.cookie);
-      expect(before).toMatchObject({ today: TODAY, tomorrow, changes: [] });
-      expect(before.games.map(game => game.id).sort()).toEqual(['commute', 'luck', 'offwork', 'wake']);
-      expect(before.games.every(game => game.canApplyToday === (game.id !== 'commute') && game.scheduledRules === null)).toBe(true);
-      expect(before.games.find(game => game.id === 'commute')?.rules).toMatchObject({
-        enabled: true, deadline: '17:45:00', revealTime: '18:00:00', participationGold: 100, firstGold: 100,
-      });
-      expect((await request('/api/admin/games/commute', { method: 'PUT', cookie: admin.cookie,
-        body: { rules: defaultPredictionRules('commute'), effectiveFrom: TODAY } })).status).toBe(409);
-      expect(before.games.find(game => game.id === 'wake')?.rules).toMatchObject({
-        enabled: true, deadline: '10:30:00', participationGold: 100, firstGold: 100,
-      });
-      const updated = customRules('offwork', { participationGold: 321, firstGold: 654, deadline: '16:45:30' });
-      const saved = await request('/api/admin/games/offwork', { method: 'PUT', cookie: admin.cookie, body: { rules: updated } });
+      expect(before).toMatchObject({ today: TODAY, planned: [], values: { 'offwork.participationGold': 100, 'offwork.placeGold.0': 100, 'offwork.deadline': '17:00:00', 'commute.revealTime': '18:00:00' } });
+      const saved = await save(admin.cookie, { 'offwork.participationGold': 320, 'offwork.placeGold.1': 50 }, { note: '  참여가 줄어서 ' });
       expect(saved.status).toBe(200);
       const view = await saved.json() as AdminState;
-      expect(view.games.find(game => game.id === 'offwork')).toMatchObject({ rules: before.games.find(game => game.id === 'offwork')!.rules, scheduledRules: updated });
-      expect((await readGame(min.cookie, 'offwork')).rules.participationGold).toBe(100);
-      const row = await db.prepare('SELECT effective_from, settings_json FROM game_settings WHERE game_id = ?').bind('offwork').first<{ effective_from: string; settings_json: string }>();
-      expect(row?.effective_from).toBe(tomorrow);
-      expect(JSON.parse(row!.settings_json)).toEqual(updated);
-      const audit = await db.prepare('SELECT admin_id, before_json, after_json, effective_from FROM admin_changes').first<{ admin_id: string; before_json: string; after_json: string; effective_from: string }>();
-      expect(audit).toMatchObject({ admin_id: 'admin', effective_from: tomorrow });
-      expect(JSON.parse(audit!.before_json)).toEqual(customRules('offwork'));
-      expect(JSON.parse(audit!.after_json)).toEqual(updated);
+      expect(view.values).toMatchObject({ 'offwork.participationGold': 320, 'offwork.placeGold.1': 50 });
+      expect(view.version).not.toBe(before.version);
+      expect(view.planned).toMatchObject([{ at: new Date(`${tomorrow}T00:00:00+09:00`).toISOString(), values: { 'offwork.participationGold': 320, 'offwork.placeGold.1': 50 } }]);
+      // Today's players still see today's rules.
+      expect((await readGame(min.cookie, 'offwork')).rules).toMatchObject({ participationGold: 100, placeGold: [100, 0, 0, 0] });
+      expect((await history(admin.cookie)).changes).toMatchObject([{ target: 'console:offwork', note: '참여가 줄어서', canceledAt: null,
+        before: { 'offwork.participationGold': 100, 'offwork.placeGold.1': 0 }, after: { 'offwork.participationGold': 320, 'offwork.placeGold.1': 50 } }]);
+
+      // Saving what it already is changes nothing.
+      expect((await save(admin.cookie, { 'offwork.participationGold': 320 })).status).toBe(200);
+      expect(await audits()).toBe(1);
+      const put = (changes: unknown, extra = {}) => request('/api/admin/settings', { method: 'PUT', cookie: admin.cookie, body: { changes, ...extra } });
+      expect(await error(await put({ 'offwork.participationGold': { from: 100, to: 500 } }))).toEqual([409, 'SETTING_CHANGED']);
+      expect(await error(await put({ 'offwork.participationGold': { to: 500 } }, { expectedUserId: 'min' }))).toEqual([409, 'ACCOUNT_CHANGED']);
+      for (const changes of [undefined, {}, [], { 'offwork.nothing': { to: 1 } }, { 'offwork.participationGold': 5 }]) expect((await put(changes)).status).toBe(400);
+      for (const [key, to] of [['offwork.participationGold', -1], ['offwork.participationGold', '100'], ['offwork.placeScore.0', .25], ['offwork.deadline', '17:05:00'], ['offwork.deadline', '23:10:00'],
+        ['offwork.tie', 'none'], ['offwork.minPlayers', 0], ['commute.revealTime', '12:10:00'], ['rest.games.offwork.weekend', 'yes'],
+        ['offwork.scoreTable', []], ['offwork.scoreTable', [{ maxDifference: 5, points: 1 }, { maxDifference: 5, points: 0 }]], ['offwork.scoreTable', [{ maxDifference: 5, points: .3 }]]] as const)
+        expect((await put({ [key]: { to } })).status, `${key} ${JSON.stringify(to)}`).toBe(400);
+      for (const at of ['yesterday', `${TODAY}T00:00:00+09:00`, '2028-01-01T00:00:00Z']) expect(await error(await put({ 'offwork.participationGold': { to: 1 } }, { at }))).toEqual([400, 'INVALID_DATE']);
+      expect(await audits()).toBe(1);
     });
 
-    it('activates scheduled rules at KST midnight and keeps the prior day unchanged', async () => {
+    it('cancels a planned change, but never one that already counts', async () => {
+      const admin = await login('admin');
+      const later = new Date(`2026-11-03T15:00:00+09:00`).toISOString();
+      await save(admin.cookie, { 'offwork.participationGold': 320 }, { at: later });
+      let view = await readAdmin(admin.cookie);
+      // A rule of the whole day starts with the day that was chosen.
+      expect(view.planned).toMatchObject([{ at: '2026-11-02T15:00:00.000Z' }]);
+      expect(view.values['offwork.participationGold']).toBe(100);
+      const cancel = (id: string) => request(`/api/admin/settings/${id}`, { method: 'DELETE', cookie: admin.cookie, body: {} });
+      const canceled = await cancel(view.planned[0]!.id);
+      expect(canceled.status).toBe(200);
+      expect(await canceled.json()).toMatchObject({ planned: [] });
+      expect((await history(admin.cookie)).changes).toMatchObject([{ canceledAt: expect.any(String) }]);
+      expect(await error(await cancel(view.planned[0]!.id))).toEqual([409, 'NOT_PLANNED']);
+      await save(admin.cookie, { 'grip.payoutEvery': 5 });
+      view = await readAdmin(admin.cookie);
+      expect(view).toMatchObject({ planned: [], values: { 'grip.payoutEvery': 5 } });
+      const [latest] = (await history(admin.cookie)).changes;
+      expect(await error(await cancel(latest!.id))).toEqual([409, 'NOT_PLANNED']);
+      expect((await readAdmin(admin.cookie)).values['grip.payoutEvery']).toBe(5);
+    });
+
+    it('activates saved rules at KST midnight and keeps the prior day unchanged', async () => {
       const persistence = await mkdtemp(join(tmpdir(), 'yegoom-admin-midnight-'));
       let instance = runtime(await workerAt('2026-10-30T14:59:59Z'), persistence);
       try {
         const database = await instance.getD1Database('DB'); await provision(database, migration, passwordHash);
         const admin = await login('admin', instance); const min = await login('min', instance);
-        const updated = customRules('wake', { enabled: false, participationGold: 333 });
-        expect((await save(admin.cookie, 'wake', updated, tomorrow, instance)).status).toBe(200);
-        expect((await readGame(min.cookie, 'wake', instance)).rules.enabled).toBe(true);
+        expect((await save(admin.cookie, { 'luck.participationGold': 250 }, {}, instance)).status).toBe(200);
+        expect((await readGame(min.cookie, 'luck', instance)).rules.participationGold).toBe(100);
         await instance.dispose();
-        instance = runtime(await workerAt('2026-10-30T15:00:00Z'), persistence);
-        const after = await readGame(min.cookie, 'wake', instance);
-        expect(after.roundDate).toBe(tomorrow); expect(after.rules).toEqual(updated);
-        expect((await readAdmin(admin.cookie, instance)).today).toBe(tomorrow);
-        const persisted = await instance.getD1Database('DB');
-        expect(await persisted.prepare('SELECT COUNT(*) AS n FROM game_rounds').first('n')).toBe(0);
+        // Saturday: the rule counts, and the game rests. On Monday it is played with it.
+        instance = runtime(await workerAt('2026-11-01T15:00:00Z'), persistence);
+        const monday = await readGame(min.cookie, 'luck', instance);
+        expect(monday).toMatchObject({ roundDate: '2026-11-02', rules: { participationGold: 250 } });
+        expect((await readAdmin(admin.cookie, instance)).planned).toEqual([]);
       } finally { await instance.dispose(); await rm(persistence, { recursive: true, force: true }); }
     });
 
-    it('applies today when an existing round is empty and replaces only its unused snapshot', async () => {
-      const admin = await login('admin'); const min = await login('min');
-      await seedRound({ game: 'offwork' });
-      await db.prepare('UPDATE game_rounds SET settings_json = ? WHERE game_id = ? AND round_date = ?')
-        .bind(JSON.stringify(customRules('offwork')), 'offwork', TODAY).run();
-      const updated = customRules('offwork', { participationGold: 70, firstGold: 80, deadline: '16:00:00' });
-      expect((await readAdmin(admin.cookie)).games.find(game => game.id === 'offwork')?.canApplyToday).toBe(true);
-      expect((await save(admin.cookie, 'offwork', updated)).status).toBe(200);
-      expect((await readGame(min.cookie, 'offwork')).rules).toEqual(updated);
-      expect(JSON.parse((await db.prepare('SELECT settings_json FROM game_rounds WHERE game_id = ? AND round_date = ?').bind('offwork', TODAY).first<string>('settings_json'))!)).toEqual(updated);
-      const predicted = await request('/api/games/offwork/prediction', { method: 'PUT', cookie: min.cookie, body: { value: '18:00:00' } });
-      expect(predicted.status).toBe(200);
-      expect((await ledgerRows()).map(row => [row.currency, row.amount])).toEqual([['gold', 70]]);
+    it('settles a round only from the rules written into it, whatever the settings say later', async () => {
+      const min = await login('min'), siwon = await login('siwon');
+      await setSettings(db, { 'offwork.participationGold': 70, 'offwork.placeGold': [80, 0, 0, 0], 'offwork.scoreTable': [{ maxDifference: 30, points: 42 }] });
+      expect((await request('/api/games/offwork/prediction', { method: 'PUT', cookie: min.cookie, body: { value: '18:00:15' } })).status).toBe(200);
+      expect((await request('/api/games/offwork/answer', { method: 'PUT', cookie: siwon.cookie, body: { value: '18:00:00' } })).status).toBe(200);
+      await setSettings(db, { 'offwork.participationGold': 1, 'offwork.placeGold': [2, 0, 0, 0], 'offwork.scoreTable': [{ maxDifference: 30, points: 3 }] });
+      expect((await request('/api/games/offwork/reveal', { method: 'POST', cookie: siwon.cookie, body: {} })).status).toBe(200);
+      expect((await bootstrap(min.cookie)).user).toMatchObject({ gold: 150, weeklyScore: 42 });
+      const past = (await readGame(min.cookie, 'offwork'));
+      expect(past.results[0]).toMatchObject({ score: 42, place: 1, isFirst: true, participationGold: 70, placeGold: 80, gold: 150 });
+      expect(past.rules).toMatchObject({ participationGold: 70, placeGold: [80, 0, 0, 0] });
     });
 
-    it.each(['prediction', 'answer'] as const)('rejects today after a %s and keeps the next-day choice available', async activity => {
-      const admin = await login('admin'); const min = await login('min'); const siwon = await login('siwon');
-      expect((await request(`/api/games/offwork/${activity}`, { method: 'PUT', cookie: activity === 'prediction' ? min.cookie : siwon.cookie, body: { value: '18:01:00' } })).status).toBe(200);
-      const before = await readAdmin(admin.cookie);
-      const state = before.games.find(game => game.id === 'offwork')!;
-      expect(state.canApplyToday).toBe(false); expect(state.activityReason).toBeTruthy();
-      const updated = customRules('offwork', { enabled: false });
-      const response = await save(admin.cookie, 'offwork', updated);
-      expect(response.status).toBe(409);
-      expect(await response.json()).toMatchObject({ error: { code: 'TODAY_HAS_ACTIVITY' } });
-      expect(await db.prepare('SELECT COUNT(*) AS n FROM admin_changes').first('n')).toBe(0);
-      expect((await save(admin.cookie, 'offwork', updated, tomorrow)).status).toBe(200);
-      expect((await readGame(min.cookie, 'offwork')).rules.enabled).toBe(true);
-    });
-
-    it('serializes a today-OFF save racing the first prediction so exactly one operation wins', async () => {
-      const admin = await login('admin'); const min = await login('min');
-      const [setting, prediction] = await Promise.all([
-        save(admin.cookie, 'offwork', customRules('offwork', { enabled: false })),
-        request('/api/games/offwork/prediction', { method: 'PUT', cookie: min.cookie, body: { value: '18:01:00' } }),
-      ]);
-      expect([setting.status, prediction.status].sort()).toEqual([200, 409]);
-      const count = await db.prepare("SELECT COUNT(*) AS n FROM predictions WHERE game_id = 'offwork'").first('n');
-      if (setting.status === 200) {
-        expect(count).toBe(0); expect(await ledgerRows()).toEqual([]);
-        expect(await db.prepare("SELECT COUNT(*) AS n FROM game_rounds WHERE game_id = 'offwork'").first('n')).toBe(0);
-      } else {
-        expect(count).toBe(1);
-        expect((await ledgerRows()).map(row => row.amount)).toEqual([100]);
-        expect(await db.prepare('SELECT COUNT(*) AS n FROM game_settings').first('n')).toBe(0);
-      }
-    });
-
-    it('settles yesterday only from its stored rules even if the underlying settings row later changes', async () => {
-      const persistence = await mkdtemp(join(tmpdir(), 'yegoom-admin-snapshot-'));
-      let instance = runtime(script, persistence);
-      try {
-        const database = await instance.getD1Database('DB'); await provision(database, migration, passwordHash);
-        const admin = await login('admin', instance); const min = await login('min', instance); const siwon = await login('siwon', instance);
-        const original = customRules('offwork', { participationGold: 70, firstGold: 80, scoreTable: [{ maxDifference: 30, points: 42 }] });
-        expect((await save(admin.cookie, 'offwork', original, TODAY, instance)).status).toBe(200);
-        expect((await request('/api/games/offwork/prediction', { method: 'PUT', cookie: min.cookie, instance, body: { value: '18:00:15' } })).status).toBe(200);
-        expect((await request('/api/games/offwork/answer', { method: 'PUT', cookie: siwon.cookie, instance, body: { value: '18:00:00' } })).status).toBe(200);
-        const snapshot = await database.prepare("SELECT settings_json FROM game_rounds WHERE game_id = 'offwork' AND round_date = ?").bind(TODAY).first<string>('settings_json');
-        expect(JSON.parse(snapshot!)).toEqual(original);
-        const replacement = customRules('offwork', { participationGold: 1, firstGold: 2, scoreTable: [{ maxDifference: 30, points: 3 }] });
-        expect((await save(admin.cookie, 'offwork', replacement, tomorrow, instance)).status).toBe(200);
-        // Deliberately make the lookup row disagree: settlement must use the round,
-        // even if a maintenance correction ever changes historical configuration.
-        await database.prepare('UPDATE game_settings SET settings_json = ? WHERE game_id = ? AND effective_from = ?')
-          .bind(JSON.stringify(replacement), 'offwork', TODAY).run();
-        await instance.dispose(); instance = runtime(await workerAt('2026-10-31T00:00:00Z'), persistence);
-        const response = await request('/api/bootstrap', { cookie: min.cookie, instance });
-        expect(response.status).toBe(200);
-        const view = await response.json() as BootstrapResponse;
-        expect(view.user).toMatchObject({ gold: 150, weeklyScore: 42 });
-        expect(view.games.find(game => game.id === 'offwork')!.rules).toEqual(replacement);
-        const history = await request('/api/games/offwork/history', { cookie: min.cookie, instance });
-        const past = (await history.json() as HistoryResponse).history[0]!;
-        expect(past.roundDate).toBe(TODAY);
-        expect(past.results[0]).toMatchObject({ score: 42, participationGold: 70, firstGold: 80, gold: 150 });
-        const persisted = await instance.getD1Database('DB'); const paid = await ledgerRows(persisted);
-        await request('/api/bootstrap', { cookie: min.cookie, instance });
-        expect(await ledgerRows(persisted)).toEqual(paid);
-      } finally { await instance.dispose(); await rm(persistence, { recursive: true, force: true }); }
-    });
-
-    it('keeps legacy rounds without snapshots on their historical default rules', async () => {
-      const admin = await login('admin'); const min = await login('min');
+    it('keeps rounds from before the settings on their own rules: no snapshot, and a snapshot with one first prize', async () => {
+      const min = await login('min');
       await seedRound({ game: 'offwork', date: '2026-10-29', answer: '18:00:00', revealedAt: Date.parse('2026-10-29T09:00:00Z'), predictions: [['min', '18:00:15']] });
-      expect((await save(admin.cookie, 'offwork', customRules('offwork', { firstGold: 777, scoreTable: [{ maxDifference: 99, points: 99 }] }))).status).toBe(200);
-      const view = await bootstrap(min.cookie);
-      expect(view.user).toMatchObject({ gold: 100, weeklyScore: 25 });
-      const history = await request('/api/games/offwork/history', { cookie: min.cookie });
-      expect((await history.json() as HistoryResponse).history[0]!.results[0]).toMatchObject({ score: 25, firstGold: 100, participationGold: 100 });
+      await seedRound({ game: 'luck', date: '2026-10-29', answer: '50', revealedAt: Date.parse('2026-10-29T09:00:00Z'), predictions: [['min', '50']] });
+      await db.prepare("UPDATE game_rounds SET settings_json = ? WHERE game_id = 'luck'").bind(JSON.stringify({
+        enabled: true, scoreTable: [{ maxDifference: 0, points: 7 }], participationGold: 0, firstGold: 29, deadline: '17:00:00', revealTime: '18:00:00' })).run();
+      await setSettings(db, { 'offwork.placeGold': [777, 0, 0, 0], 'offwork.scoreTable': [{ maxDifference: 99, points: 99 }] }, TODAY);
+      expect((await bootstrap(min.cookie)).user).toMatchObject({ gold: 129, weeklyScore: 32 });
+      const past = async (game: GameId) => (await (await request(`/api/games/${game}/history`, { cookie: min.cookie })).json() as HistoryResponse).history[0]!.results[0];
+      expect(await past('offwork')).toMatchObject({ score: 25, placeGold: 100, participationGold: 100 });
+      expect(await past('luck')).toMatchObject({ score: 7, placeGold: 29, participationGold: 0 });
     });
 
-    it('accepts zero rewards and score without inserting forbidden zero-value ledger entries', async () => {
-      const admin = await login('admin'); const min = await login('min'); const siwon = await login('siwon');
-      expect((await save(admin.cookie, 'offwork', customRules('offwork', { participationGold: 0, firstGold: 0, scoreTable: [{ maxDifference: 0, points: 0 }] }))).status).toBe(200);
+    it('pays second to fourth place and lets a joint place share its prizes', async () => {
+      const cookies = Object.fromEntries(await Promise.all(['min', 'siwon', 'yeseo'].map(async id => [id, (await login(id)).cookie] as const)));
+      await setSettings(db, { 'commute.scoreTable': [{ maxDifference: 0, points: 1 }], 'commute.placeGold': [300, 200, 100, 50], 'commute.placeScore': [3, 1.5, .5, 0], 'commute.tie': 'split' });
+      for (const [id, value] of [['min', '09:00:10'], ['siwon', '08:59:50'], ['yeseo', '09:02:00']] as const)
+        expect((await request('/api/games/commute/prediction', { method: 'PUT', cookie: cookies[id], body: { value } })).status).toBe(200);
+      await db.prepare("UPDATE game_rounds SET answer = '09:00:00', arrival_method = 'gps', revealed_at = ? WHERE game_id = 'commute'").bind(Date.parse(`${TODAY}T00:00:00Z`)).run();
+      const me = (await bootstrap(cookies.min!));
+      const results = me.games.find(game => game.id === 'commute')!.results;
+      expect(results.map(row => [row.playerId, row.place, row.isFirst, row.placeScore, row.placeGold, row.gold]).sort()).toEqual([
+        ['min', 1, true, 2, 250, 350], ['siwon', 1, true, 2, 250, 350], ['yeseo', 3, false, .5, 100, 200]]);
+      const paid = (await db.prepare("SELECT user_id, currency, amount, reason FROM ledger WHERE reference LIKE 'first:%' OR reference LIKE 'score:%' ORDER BY user_id, currency").all<Record<string, unknown>>()).results;
+      expect(paid.map(row => Object.values(row))).toEqual([
+        ['min', 'gold', 250, '출근 시간 맞히기 1등'], ['min', 'score', 2, '출근 시간 맞히기 예측 점수'],
+        ['siwon', 'gold', 250, '출근 시간 맞히기 1등'], ['siwon', 'score', 2, '출근 시간 맞히기 예측 점수'],
+        ['yeseo', 'gold', 100, '출근 시간 맞히기 3등'], ['yeseo', 'score', .5, '출근 시간 맞히기 예측 점수']]);
+      expect(me.user).toMatchObject({ gold: 350, weeklyScore: 2 });
+    });
+
+    it('pays nothing at all when every reward is zero', async () => {
+      const min = await login('min'); const siwon = await login('siwon');
+      await setSettings(db, { 'offwork.participationGold': 0, 'offwork.placeGold.0': 0, 'offwork.scoreTable': [{ maxDifference: 0, points: 0 }] });
       expect((await request('/api/games/offwork/prediction', { method: 'PUT', cookie: min.cookie, body: { value: '18:00:00' } })).status).toBe(200);
       expect((await request('/api/games/offwork/answer', { method: 'PUT', cookie: siwon.cookie, body: { value: '18:00:00' } })).status).toBe(200);
       const reveal = await request('/api/games/offwork/reveal', { method: 'POST', cookie: siwon.cookie, body: {} });
       expect(reveal.status).toBe(200);
-      expect((await reveal.json() as GameResponse).game.results[0]).toMatchObject({ score: 0, participationGold: 0, firstGold: 0, gold: 0, isFirst: true });
+      expect((await reveal.json() as GameResponse).game.results[0]).toMatchObject({ score: 0, participationGold: 0, placeGold: 0, gold: 0, isFirst: true });
       expect(await ledgerRows()).toEqual([]);
       expect(await db.prepare("SELECT settled_at FROM game_rounds WHERE game_id = 'offwork' AND round_date = ?").bind(TODAY).first('settled_at')).not.toBeNull();
     });
 
-    it.each([{ deadline: '09:00:00', status: 409 }, { deadline: '09:00:01', status: 200 }])('uses the configured cutoff $deadline for reads and writes at exactly 09:00:00', async ({ deadline, status }) => {
-      const admin = await login('admin'); const min = await login('min');
-      expect((await save(admin.cookie, 'offwork', customRules('offwork', { deadline }))).status).toBe(200);
+    it.each([{ deadline: '09:00:00', status: 409 }, { deadline: '09:00:01', status: 200 }])('uses the saved cutoff $deadline for reads and writes at exactly 09:00:00', async ({ deadline, status }) => {
+      const min = await login('min');
+      await setSettings(db, { 'offwork.deadline': deadline });
       const game = await readGame(min.cookie, 'offwork');
       expect(game.deadline).toBe(deadline); expect(game.canPredict).toBe(status === 200);
       expect((await request('/api/games/offwork/prediction', { method: 'PUT', cookie: min.cookie, body: { value: '18:00:00' } })).status).toBe(status);
     });
 
-    it('rejects a prediction when the SQL write crosses the configured cutoff', async () => {
+    it('rejects a prediction when the SQL write crosses the saved cutoff', async () => {
       const instance = runtime(await workerAt(`${TODAY}T00:00:00Z`, `${TODAY}T00:00:01Z`));
       try {
         const database = await instance.getD1Database('DB'); await provision(database, migration, passwordHash);
-        const admin = await login('admin', instance); const min = await login('min', instance);
-        expect((await save(admin.cookie, 'offwork', customRules('offwork', { deadline: '09:00:01' }), TODAY, instance)).status).toBe(200);
+        const min = await login('min', instance);
+        await setSettings(database, { 'offwork.deadline': '09:00:01' });
         const response = await request('/api/games/offwork/prediction', { method: 'PUT', cookie: min.cookie, instance, body: { value: '18:00:00' } });
         expect(response.status).toBe(409);
         expect(await database.prepare('SELECT COUNT(*) AS n FROM predictions').first('n')).toBe(0);
@@ -4136,147 +4081,98 @@ describe('Worker and D1 integration', () => {
       } finally { await instance.dispose(); }
     });
 
-    it.each(['wake', 'offwork', 'luck'] as const)('rejects every OFF-day action without creating a %s round', async game => {
-      const admin = await login('admin'); const author = await login(game === 'wake' ? 'min' : game === 'offwork' ? 'siwon' : 'yeseo');
-      const predictor = await login(game === 'wake' ? 'siwon' : 'min');
-      expect((await save(admin.cookie, game, customRules(game, { enabled: false }))).status).toBe(200);
-      expect((await readGame(predictor.cookie, game)).rules.enabled).toBe(false);
-      const actions = [
-        { action: 'prediction', method: 'PUT', cookie: predictor.cookie, body: { value: game === 'luck' ? '77' : '18:00:00' } },
-        { action: 'answer', method: 'PUT', cookie: author.cookie, body: { value: game === 'luck' ? '77' : '18:00:00' } },
-        { action: game === 'wake' ? 'wake' : 'reveal', method: 'POST', cookie: author.cookie, body: {} },
-      ];
-      if (game === 'luck') actions.push({ action: 'photo', method: 'PUT', cookie: author.cookie, body: { image: LUCK_PHOTO } } as typeof actions[number]);
-      for (const action of actions) {
-        const response = await request(`/api/games/${game}/${action.action}`, action);
-        expect(response.status).toBe(409);
-        expect(await response.json()).toMatchObject({ error: { code: 'GAME_OFF' } });
+    it('switches a prediction game off before anybody joined, or only closes the round somebody has joined', async () => {
+      const admin = await login('admin'), min = await login('min'), yeseo = await login('yeseo'), siwon = await login('siwon');
+      const flip = (enabled: boolean) => request('/api/admin/game-switches/offwork', { method: 'PUT', cookie: admin.cookie, body: { enabled } });
+      const predict = (cookie: string) => request('/api/games/offwork/prediction', { method: 'PUT', cookie, body: { value: '18:01:00' } });
+      // Exactly one of a switch and a first prediction sent together decides the day.
+      const [off, first] = await Promise.all([flip(false), predict(min.cookie)]);
+      expect(off.status).toBe(200);
+      if (first.status !== 200) {
+        expect(await db.prepare("SELECT COUNT(*) AS n FROM game_rounds WHERE game_id = 'offwork'").first('n')).toBe(0);
+        expect(await ledgerRows()).toEqual([]);
+        expect(await readGame(min.cookie, 'offwork')).toMatchObject({ canPredict: false, rules: { enabled: false } });
+        expect((await request('/api/games/offwork/answer', { method: 'PUT', cookie: siwon.cookie, body: { value: '18:00:00' } })).status).toBe(409);
+        await flip(true);
+        expect((await predict(min.cookie)).status).toBe(200);
+        await flip(false);
       }
-      expect(await db.prepare('SELECT COUNT(*) AS n FROM game_rounds').first('n')).toBe(0);
-      expect(await db.prepare('SELECT COUNT(*) AS n FROM predictions').first('n')).toBe(0);
-      expect(await db.prepare('SELECT COUNT(*) AS n FROM luck_photos').first('n')).toBe(0);
-      expect(await ledgerRows()).toEqual([]);
+      expect((await bootstrap(min.cookie)).gamesOff).toEqual(['offwork']);
+      expect(await readGame(yeseo.cookie, 'offwork')).toMatchObject({ canPredict: false, rules: { enabled: true } });
+      expect((await predict(yeseo.cookie)).status).toBe(409);
+      // The one who joined still gets the answer and the rewards.
+      expect((await request('/api/games/offwork/answer', { method: 'PUT', cookie: siwon.cookie, body: { value: '18:01:00' } })).status).toBe(200);
+      expect((await request('/api/games/offwork/reveal', { method: 'POST', cookie: siwon.cookie, body: {} })).status).toBe(200);
+      expect((await bootstrap(min.cookie)).user.gold).toBe(200);
     });
 
-    it('rejects invalid tables, gold, fixed times and malformed rules without an audit or settings row', async () => {
+    it('rests on the days the operator chose, in the prediction games and in any other game', async () => {
+      const min = await login('min'), admin = await login('admin');
+      await setSettings(db, { 'rest.days': [{ date: TODAY, name: '예굼방 소풍' }], 'rest.games.yacht.extra': true, 'rest.games.lotto.weekend': true });
+      const view = await bootstrap(min.cookie);
+      expect(view.games.find(game => game.id === 'luck')).toMatchObject({ canPredict: false, dayOff: { reason: 'extra', nextOpenAt: '2026-11-01T15:00:00.000Z' } });
+      expect(view.gamesOff).toEqual(['yacht']);
+      const start = (cookie: string) => request('/api/yacht/start', { method: 'POST', cookie, body: {} });
+      expect(await error(await start(min.cookie))).toEqual([409, 'GAME_RESTING']);
+      expect((await (await start(admin.cookie)).json() as { error: { code: string } }).error.code).not.toBe('GAME_RESTING');
+      await setSettings(db, { 'rest.games.luck.extra': false });
+      expect((await bootstrap(min.cookie)).games.find(game => game.id === 'luck')).toMatchObject({ canPredict: true, dayOff: null });
+    });
+
+    it('rolls a save back when its audit write fails', async () => {
       const { cookie } = await login('admin');
-      const invalid: [GameId, unknown][] = [
-        ['offwork', null], ['offwork', {}], ['offwork', { ...customRules('offwork'), enabled: 'true' }],
-        ['offwork', customRules('offwork', { scoreTable: [] })],
-        ['offwork', customRules('offwork', { scoreTable: Array.from({ length: 11 }, (_, index) => ({ maxDifference: index, points: 1 })) })],
-        ['offwork', customRules('offwork', { scoreTable: [{ maxDifference: 10, points: 10 }, { maxDifference: 10, points: 5 }] })],
-        ['offwork', customRules('offwork', { scoreTable: [{ maxDifference: 10, points: 10 }, { maxDifference: 9, points: 5 }] })],
-        ['offwork', customRules('offwork', { scoreTable: [{ maxDifference: 0, points: 5 }, { maxDifference: 1, points: 6 }] })],
-        ...[-1, .5, 101].map(points => ['offwork', customRules('offwork', { scoreTable: [{ maxDifference: 0, points }] })] as [GameId, unknown]),
-        ...[-1, .5, Number.MAX_SAFE_INTEGER + 1].map(maxDifference => ['luck', customRules('luck', { scoreTable: [{ maxDifference, points: 1 }] })] as [GameId, unknown]),
-        ...[-1, .5, 1001].map(participationGold => ['offwork', customRules('offwork', { participationGold })] as [GameId, unknown]),
-        ...[-1, .5, 10001].map(firstGold => ['offwork', customRules('offwork', { firstGold })] as [GameId, unknown]),
-        ...['9:00:00', '24:00:00', '12:60:00', '12:00:60', '12:00'].map(deadline => ['offwork', customRules('offwork', { deadline })] as [GameId, unknown]),
-        ['wake', customRules('wake', { deadline: '10:29:59' })],
-        ['luck', customRules('luck', { deadline: '18:00:00' })], ['luck', customRules('luck', { deadline: '18:00:01' })],
-        ['luck', customRules('luck', { revealTime: '19:00:00' })], ['wake', customRules('wake', { revealTime: '18:00:00' })],
-      ];
-      for (const [game, rules] of invalid) {
-        const response = await save(cookie, game, rules, tomorrow);
-        expect(response.status, JSON.stringify(rules)).toBe(400);
-      }
-      expect(await db.prepare('SELECT COUNT(*) AS n FROM game_settings').first('n')).toBe(0);
-      expect(await db.prepare('SELECT COUNT(*) AS n FROM admin_changes').first('n')).toBe(0);
+      await db.prepare("CREATE TRIGGER reject_console_audit BEFORE INSERT ON admin_changes BEGIN SELECT RAISE(ABORT, 'test audit failure'); END;").run();
+      expect((await save(cookie, { 'grip.payoutEvery': 1 })).status).toBe(500);
+      expect(await db.prepare('SELECT COUNT(*) AS n FROM console_settings').first('n')).toBe(0);
+      expect((await readAdmin(cookie)).values['grip.payoutEvery']).toBe(10);
     });
 
-    it('accepts one and ten ordered rows, equal descending points and gold endpoints', async () => {
-      const { cookie } = await login('admin');
-      for (const rules of [
-        customRules('luck', { scoreTable: [{ maxDifference: 0, points: 100 }], participationGold: 1000, firstGold: 10000, deadline: '17:59:59' }),
-        customRules('luck', { scoreTable: Array.from({ length: 10 }, (_, index) => ({ maxDifference: index, points: 0 })), participationGold: 0, firstGold: 0, deadline: '00:00:00' }),
-      ]) expect((await save(cookie, 'luck', rules, tomorrow)).status).toBe(200);
-      const row = await db.prepare("SELECT settings_json FROM game_settings WHERE game_id = 'luck'").first<string>('settings_json');
-      expect(JSON.parse(row!).scoreTable).toHaveLength(10);
-      expect(await db.prepare('SELECT COUNT(*) AS n FROM admin_changes').first('n')).toBe(2);
-    });
-
-    it('rejects dates other than today and tomorrow and rolls back settings when audit insertion fails', async () => {
-      const { cookie } = await login('admin'); const rules = customRules('offwork');
-      for (const date of ['2026-10-29', '2026-11-01', '2026-02-30', 'tomorrow', '', null, 20261031]) {
-        const response = await save(cookie, 'offwork', rules, date);
-        expect(response.status).toBe(400);
-        expect(await response.json()).toMatchObject({ error: { code: 'INVALID_EFFECTIVE_DATE' } });
-      }
-      await seedRound({ game: 'offwork' });
-      await db.prepare('UPDATE game_rounds SET settings_json = ?').bind(JSON.stringify(rules)).run();
-      await db.prepare("CREATE TRIGGER reject_admin_audit BEFORE INSERT ON admin_changes BEGIN SELECT RAISE(ABORT, 'test audit failure'); END;").run();
-      expect((await save(cookie, 'offwork', customRules('offwork', { participationGold: 88 }))).status).toBe(500);
-      expect(await db.prepare('SELECT COUNT(*) AS n FROM game_settings').first('n')).toBe(0);
-      expect(await db.prepare('SELECT COUNT(*) AS n FROM admin_changes').first('n')).toBe(0);
-      expect(JSON.parse((await db.prepare('SELECT settings_json FROM game_rounds').first<string>('settings_json'))!)).toEqual(rules);
-    });
-
-    it('rejects today when the SQL clock crosses KST midnight after the request begins', async () => {
-      const instance = runtime(await workerAt('2026-10-30T14:59:59Z', '2026-10-30T15:00:00Z'));
-      try {
-        const database = await instance.getD1Database('DB'); await provision(database, migration, passwordHash);
-        const { cookie } = await login('admin', instance);
-        expect((await save(cookie, 'offwork', customRules('offwork'), TODAY, instance)).status).toBe(409);
-        expect(await database.prepare('SELECT COUNT(*) AS n FROM game_settings').first('n')).toBe(0);
-        expect(await database.prepare('SELECT COUNT(*) AS n FROM admin_changes').first('n')).toBe(0);
-      } finally { await instance.dispose(); }
-    });
-
-    it.each([false, true])('returns the newest twenty audits in append order with identical timestamps=%s', async sameTime => {
+    it('pages the whole history, newest first, and filters it by kind', async () => {
       const { cookie } = await login('admin');
       await db.prepare("UPDATE users SET display_name = '운영민' WHERE id = 'admin'").run();
-      await db.batch(Array.from({ length: 25 }, (_, index) => db.prepare(`INSERT INTO admin_changes
-        (id, admin_id, target, before_json, after_json, effective_from, created_at) VALUES (?, 'admin', 'claw', '{}', '{}', ?, ?)`)
-        .bind(`audit-${(24 - index).toString().padStart(2, '0')}`, TODAY, new Date(Date.parse(`${TODAY}T00:00:00Z`) - (sameTime ? 0 : (25 - index) * 1000)).toISOString())));
-      const changes = (await readAdmin(cookie)).changes;
-      expect(changes).toHaveLength(20);
-      expect(changes.map(change => change.id)).toEqual(Array.from({ length: 20 }, (_, index) => `audit-${index.toString().padStart(2, '0')}`));
-      expect(changes.every(change => change.adminName === '운영민')).toBe(true);
+      await db.batch(Array.from({ length: 65 }, (_, index) => db.prepare(`INSERT INTO admin_changes
+        (id, admin_id, target, before_json, after_json, effective_from, created_at) VALUES (?, 'admin', ?, '{}', '{}', ?, ?)`)
+        .bind(`audit-${index}`, index % 2 ? 'switch:claw' : 'game:wake', TODAY, `${TODAY}T00:00:00.000Z`)));
+      const seen: string[] = [];
+      for (let next: string | null = ''; next !== null;) {
+        const page: ConsoleHistory = await history(cookie, next && `?before=${next}`);
+        seen.push(...page.changes.map(change => change.id)); next = page.nextBefore;
+      }
+      expect(seen).toEqual(Array.from({ length: 65 }, (_, index) => `audit-${64 - index}`));
+      const switches = await history(cookie, '?kind=switch');
+      expect(switches.changes).toHaveLength(30);
+      expect(switches.changes.every(change => change.target === 'switch:claw' && change.adminName === '운영민')).toBe(true);
+      expect((await request('/api/admin/history?before=x', { cookie })).status).toBe(400);
     });
 
-    it('measures authenticated admin API reads and bounds configuration lookup despite old history', async () => {
+    it('reads the saved rows again only after a change, and never more than the current operator screen needs', async () => {
       const instance = runtime(workerWithD1Metrics(script));
       try {
         const database = await instance.getD1Database('DB'); await provision(database, migration, passwordHash);
-        const { cookie } = await login('admin', instance);
-        const measurements: Record<string, number> = {};
-        const measured = async (name: string, path: string, method = 'GET', body?: unknown) => {
-          const response = await request(path, { method, body, cookie, instance });
-          expect(response.status).toBe(200);
-          const count = response.headers.get('X-Test-D1-Rows-Read'); expect(count).not.toBeNull();
-          measurements[name] = Number(count); return response;
+        const admin = await login('admin', instance), min = await login('min', instance);
+        const measured = async (path: string, cookie: string) => {
+          const response = await request(path, { cookie, instance }); expect(response.status).toBe(200);
+          return { queries: Number(response.headers.get('X-Test-D1-Queries')), rows: Number(response.headers.get('X-Test-D1-Rows-Read')) };
         };
-        await measured('GET admin empty', '/api/admin');
-        await measured('PUT game today', '/api/admin/games/offwork', 'PUT', { rules: customRules('offwork', { participationGold: 200 }), effectiveFrom: TODAY });
-        await measured('PUT claw', '/api/admin/claw', 'PUT', { payoutEvery: 12, weakPickup: .5, weakCarry: .25 });
-        await measured('GET admin current', '/api/admin');
-        await database.batch(Array.from({ length: 200 }, (_, index) => {
-          const date = new Date(Date.UTC(2020, 0, index + 1)).toISOString().slice(0, 10);
-          return database.prepare(`INSERT INTO game_settings (game_id, effective_from, settings_json, created_at, created_by)
-            VALUES ('offwork', ?, ?, ?, 'admin')`).bind(date, JSON.stringify(customRules('offwork')), `${date}T00:00:00.000Z`);
-        }));
-        await measured('GET admin after 200 old settings', '/api/admin');
-        expect(measurements['GET admin after 200 old settings']).toBe(measurements['GET admin current']);
-        const observed = measuredDatabase(database, Date.parse(`${TODAY}T00:00:00Z`));
-        expect((await readEffectiveRules(observed.binding, 'offwork', TODAY)).participationGold).toBe(200);
-        expect(observed.rowsRead()).toBe(1);
-        for (const [count, prefix, date] of [[18, 'recent', '2026-10-29'], [200, 'old', '2020-01-01']] as const) {
-          await database.batch(Array.from({ length: count }, (_, index) => database.prepare(`INSERT INTO admin_changes
-            (id, admin_id, target, before_json, after_json, effective_from, created_at)
-            VALUES (?, 'admin', 'claw', '{}', '{}', ?, ?)`)
-            .bind(`metrics-${prefix}-${index}`, date, `${date}T00:00:00.000Z`)));
-          await measured(prefix === 'recent' ? 'GET admin with 20 audits' : 'GET admin after 200 old audits', '/api/admin');
-        }
-        expect(measurements['GET admin after 200 old audits']).toBe(measurements['GET admin with 20 audits']);
-        console.log(`Admin effective rules indexed lookup D1 rows_read: ${observed.rowsRead()} with 200 historical settings`);
-        console.log(`Admin full authenticated API D1 rows_read: ${JSON.stringify(measurements)} (empty game/ledger history, audit count noted by operation)`);
+        await measured('/api/games/offwork', min.cookie);
+        const quiet = await measured('/api/games/offwork', min.cookie);
+        expect((await save(admin.cookie, { 'offwork.participationGold': 200 }, {}, instance)).status).toBe(200);
+        // The isolate that saved already has the new rows, so players cost the same as before.
+        expect(await measured('/api/games/offwork', min.cookie)).toEqual(quiet);
+        await setSettings(database, { 'offwork.participationGold': 300 });
+        expect((await measured('/api/games/offwork', min.cookie)).queries).toBe(quiet.queries + 2);
+        expect(await measured('/api/games/offwork', min.cookie)).toEqual(quiet);
+        const before = await measured('/api/admin', admin.cookie);
+        await database.batch(Array.from({ length: 200 }, (_, index) => database.prepare(`INSERT INTO admin_changes
+          (id, admin_id, target, before_json, after_json, effective_from, created_at) VALUES (?, 'admin', 'claw', '{}', '{}', ?, ?)`).bind(`old-${index}`, TODAY, `${TODAY}T00:00:00.000Z`)));
+        expect(await measured('/api/admin', admin.cookie)).toEqual(before);
       } finally { await instance.dispose(); }
     });
   });
 
   describe('admin console claw operations', () => {
-    const clawConfig = { payoutEvery: 10, weakPickup: .45, weakCarry: .3 };
-    const configure = (cookie: string, config: unknown = clawConfig) => request('/api/admin/claw', { method: 'PUT', cookie, body: config });
+    const configure = (cookie: string, config: Record<string, unknown>) => request('/api/admin/settings', { method: 'PUT', cookie,
+      body: { changes: Object.fromEntries(Object.entries(config).map(([key, to]) => [`grip.${key}`, { to }])) } });
 
     it('plays more than a player wallet for free while preserving cooldown and leaving no rewards or notices', async () => {
       const { cookie } = await login('admin');
@@ -4334,31 +4230,17 @@ describe('Worker and D1 integration', () => {
       expect(await ledgerRows()).toEqual([]);
     });
 
-    it('validates claw setting boundaries and audits each accepted configuration', async () => {
+    it('validates grip boundaries and audits each accepted configuration', async () => {
       const { cookie } = await login('admin');
-      for (const invalid of [null, {}, ...[0, 51, 1.5, '10'].map(payoutEvery => ({ ...clawConfig, payoutEvery })),
-        ...[.049, 1.01, '0.5', null].map(weakPickup => ({ ...clawConfig, weakPickup })),
-        ...[.049, 1.01, '0.5', null].map(weakCarry => ({ ...clawConfig, weakCarry }))]) {
-        expect((await configure(cookie, invalid)).status).toBe(400);
-      }
+      for (const invalid of [...[0, 51, 1.5, '10'].map(payoutEvery => ({ payoutEvery })), ...[.049, 1.01, '0.5', null].flatMap(value => [{ weakPickup: value }, { weakCarry: value }])])
+        expect((await configure(cookie, invalid)).status, JSON.stringify(invalid)).toBe(400);
       expect(await db.prepare('SELECT COUNT(*) AS n FROM admin_changes').first('n')).toBe(0);
       for (const config of [{ payoutEvery: 1, weakPickup: .05, weakCarry: 1 }, { payoutEvery: 50, weakPickup: 1, weakCarry: .05 }]) {
         const response = await configure(cookie, config); expect(response.status).toBe(200);
-        expect((await response.json() as AdminState).claw).toEqual(config);
+        expect((await response.json() as AdminState).values).toMatchObject(Object.fromEntries(Object.entries(config).map(([key, value]) => [`grip.${key}`, value])));
       }
-      const audits = (await db.prepare("SELECT before_json, after_json FROM admin_changes WHERE target = 'claw' ORDER BY created_at, id").all<{ before_json: string; after_json: string }>()).results;
-      expect(audits).toHaveLength(2);
-      expect(audits.some(audit => JSON.parse(audit.before_json).payoutEvery === 10)).toBe(true);
-      expect(audits.some(audit => JSON.parse(audit.after_json).payoutEvery === 50)).toBe(true);
-    });
-
-    it('rolls back a claw config update if its audit write fails', async () => {
-      const { cookie } = await login('admin');
-      const before = await db.prepare('SELECT * FROM claw_config').first();
-      await db.prepare("CREATE TRIGGER reject_claw_config_audit BEFORE INSERT ON admin_changes BEGIN SELECT RAISE(ABORT, 'test claw audit failure'); END;").run();
-      expect((await configure(cookie, { payoutEvery: 1, weakPickup: .9, weakCarry: .8 })).status).toBe(500);
-      expect(await db.prepare('SELECT * FROM claw_config').first()).toEqual(before);
-      expect(await db.prepare('SELECT COUNT(*) AS n FROM admin_changes').first('n')).toBe(0);
+      const audits = (await db.prepare("SELECT before_json, after_json FROM admin_changes WHERE target = 'console:claw' ORDER BY rowid").all<{ before_json: string; after_json: string }>()).results;
+      expect(audits.map(audit => [JSON.parse(audit.before_json)['grip.payoutEvery'], JSON.parse(audit.after_json)['grip.payoutEvery']])).toEqual([[10, 1], [1, 50]]);
     });
 
     it('uses config changes for the next play, preserves a saved result and never exposes private config to players', async () => {
@@ -4372,8 +4254,7 @@ describe('Worker and D1 integration', () => {
       await db.prepare("UPDATE claw_accounts SET next_play_at = 0 WHERE user_id = 'min'").run();
       const next = await clawPlay(min.cookie, first.version);
       expect(next.result!.grip).toEqual({ strong: true, pickup: 1, carry: 1 });
-      const summary = (await bootstrap(min.cookie)).claw;
-      for (const payload of [next, await getClaw(min.cookie), summary]) expect(JSON.stringify(payload)).not.toMatch(/payout.?every|weak.?pickup|weak.?carry|power.?counter|forceStrong/i);
+      for (const payload of [next, await getClaw(min.cookie), await bootstrap(min.cookie)]) expect(JSON.stringify(payload)).not.toMatch(/payout.?every|weak.?pickup|weak.?carry|power.?counter|forceStrong/i);
     });
   });
 
@@ -4602,7 +4483,7 @@ describe('Worker and D1 integration', () => {
     it('makes exactly the configured coin strong and resets its counter even when it misses', async () => {
       const { cookie } = await login('min');
       let state: ClawResponse = await readyClaw(cookie);
-      await db.prepare('UPDATE claw_config SET payout_every = 3 WHERE id = 1').run();
+      await setSettings(db, { 'grip.payoutEvery': 3 });
       for (const [index, strong] of [false, false, true, false].entries()) {
         state = await clawPlay(cookie, state.version);
         expect(state.result).toMatchObject({ caught: false, grip: { strong } });
@@ -4615,7 +4496,7 @@ describe('Worker and D1 integration', () => {
     it.each([{ seed: 1, x: .23, count: 1 }, { seed: 11, x: .83, count: 2 }])('pays $count real simulated prizes once in gold and weekly score', async ({ seed, x, count }) => {
       const { cookie } = await login('min');
       const state = await readyClaw(cookie);
-      await db.prepare('UPDATE claw_config SET payout_every = 1 WHERE id = 1').run();
+      await setSettings(db, { 'grip.payoutEvery': 1 });
       await seedClawBoard(db, createBoard(1, seed));
       const body = { requestId: crypto.randomUUID(), x, stop: null };
       const played = await clawPlay(cookie, state.version, body);
@@ -4643,7 +4524,7 @@ describe('Worker and D1 integration', () => {
     it('pays the final doll plus CLEAR once and prepares the next 30-doll generation', async () => {
       const { cookie } = await login('min');
       const state = await readyClaw(cookie);
-      await db.prepare('UPDATE claw_config SET payout_every = 1 WHERE id = 1').run();
+      await setSettings(db, { 'grip.payoutEvery': 1 });
       await seedClawBoard(db, [{ id: '1-1', type: 1, x: .5, y: .8, radius: 32, angle: 0 }]);
       const body = { requestId: crypto.randomUUID(), x: .5, stop: null };
       const played = await clawPlay(cookie, state.version, body);
@@ -4662,7 +4543,7 @@ describe('Worker and D1 integration', () => {
     it('rolls back the receipt, coin, board and score if a simulated prize gold reward fails', async () => {
       const { cookie } = await login('min');
       const state = await readyClaw(cookie);
-      await db.prepare('UPDATE claw_config SET payout_every = 1 WHERE id = 1').run();
+      await setSettings(db, { 'grip.payoutEvery': 1 });
       const board = createBoard(1, 1);
       await seedClawBoard(db, board);
       await db.prepare(`CREATE TRIGGER reject_claw_reward BEFORE INSERT ON ledger
@@ -4687,7 +4568,7 @@ describe('Worker and D1 integration', () => {
           await provision(database, migration, passwordHash);
           const { cookie } = await login('min', instance);
           const state = await readyClaw(cookie, instance);
-          await database.prepare('UPDATE claw_config SET payout_every = 1 WHERE id = 1').run();
+          await setSettings(database, { 'grip.payoutEvery': 1 });
           await seedClawBoard(database, createBoard(1, 1));
           await clawPlay(cookie, state.version, { x: .23 }, instance);
           expect((await ledgerRows(database)).find(row => row.currency === 'score')).toMatchObject({ amount: 1, week_start: week });
@@ -4707,7 +4588,7 @@ describe('Worker and D1 integration', () => {
     it('resets the counter after a weak-claw prize, independently of the guaranteed strong turn', async () => {
       const { cookie } = await login('min');
       const state = await readyClaw(cookie);
-      await db.prepare('UPDATE claw_config SET payout_every = 50, weak_pickup = 100, weak_carry = 100 WHERE id = 1').run();
+      await setSettings(db, { 'grip.payoutEvery': 50, 'grip.weakPickup': 1, 'grip.weakCarry': 1 });
       await seedClawBoard(db, createBoard(1, 1), 4);
       const now = Date.parse(`${TODAY}T00:00:00Z`);
       const observed = measuredDatabase(db, now);
@@ -4758,7 +4639,7 @@ describe('Worker and D1 integration', () => {
       const summaryQueries = [...observed.queries];
       for (const queries of [machineQueries, summaryQueries]) {
         expect(queries.length).toBeGreaterThan(0);
-        expect(queries.every(query => !/SUM\(|claw_plays|claw_coin_purchases|operation_settings|FROM users/i.test(query.sql))).toBe(true);
+        expect(queries.every(query => !/SUM\(|claw_plays|claw_coin_purchases|console_settings|FROM users/i.test(query.sql))).toBe(true);
         expect(queries.every(query => /user_id\s*=\s*\?/i.test(query.sql))).toBe(true);
       }
       expect(machineRowsRead).toBeLessThanOrEqual(12);
@@ -4766,14 +4647,9 @@ describe('Worker and D1 integration', () => {
       console.log(`Claw D1 meta rows_read: GET machine=${machineRowsRead}, bootstrap claw summary=${summaryRowsRead} (authenticated module calls; existing bootstrap queries excluded)`);
     });
 
-    it('enforces config ranges and nonnegative balances at the database boundary', async () => {
+    it('enforces nonnegative balances at the database boundary', async () => {
       const { cookie } = await login('min');
       await getClaw(cookie);
-      expect(await db.prepare('SELECT payout_every, weak_pickup, weak_carry FROM claw_config WHERE id = 1').first())
-        .toEqual({ payout_every: 10, weak_pickup: 45, weak_carry: 30 });
-      for (const [column, values] of [['payout_every', [0, 51]], ['weak_pickup', [4, 101]], ['weak_carry', [4, 101]]] as const) {
-        for (const value of values) await expect(db.prepare(`UPDATE claw_config SET ${column} = ? WHERE id = 1`).bind(value).run()).rejects.toThrow();
-      }
       for (const column of ['free_coins', 'purchased_coins']) {
         await expect(db.prepare(`UPDATE claw_accounts SET ${column} = -1 WHERE user_id = ?`).bind('min').run()).rejects.toThrow();
       }
@@ -6422,6 +6298,7 @@ describe('Worker and D1 integration', () => {
           expect(plan).toContain('slot_spins_user_date_idx');
           expect(plan).not.toMatch(/TEMP B-TREE/i);
           const { cookie } = await login('min', instance);
+          await loadSettings(cookie, instance);
           const requestId = crypto.randomUUID();
           let original: SlotResponse['spin'];
           for (const route of ['bootstrap before', 'GET slot before', 'POST slot new', 'POST slot retry', 'GET slot after', 'bootstrap after']) {
@@ -6509,8 +6386,7 @@ describe('Worker and D1 integration', () => {
     it('applies the configured daily allowance to every ticket in a batch', async () => {
       const { cookie } = await login('min');
       const limits = { lotto: 1, speetto: 0, slot: 3, tag: 4 };
-      await db.prepare(`INSERT INTO operation_settings (target, effective_from, settings_json, updated_by, updated_at)
-        VALUES ('dailyFree', ?, ?, 'admin', ?)`).bind(TODAY, JSON.stringify(limits), '2026-10-29T12:00:00.000Z').run();
+      await setSettings(db, Object.fromEntries(Object.entries(limits).map(([kind, count]) => [`free.${kind}`, count])), TODAY);
       await grantTicket('lotto_ticket', 1);
       const lotto = await request('/api/shop/lotto', { method: 'POST', cookie,
         body: { requestId: 'lotto', payment: 'ticket', numbers: [1, 2, 3, 4, 5], quantity: 2 } });
@@ -6635,20 +6511,14 @@ describe('Worker and D1 integration', () => {
   describe('server shop economy', () => {
     it('pins kuji payouts to each board, including legacy boards, zero bonuses and receipt retries', async () => {
       const { cookie } = await login('min');
-      const admin = await login('admin');
       await fund(150_000);
       const all = Array.from({ length: 100 }, (_, i) => i);
       const { kuji: legacy } = await getKuji(cookie);
       // An in-progress board created before the rewards column was added.
       await db.prepare('UPDATE kuji_boards SET rewards_json = NULL WHERE id = ?').bind(legacy.boardId).run();
-      const configure = async (settings: typeof legacy.rewards) => {
-        const saved = await request('/api/admin/operations/kuji', {
-          method: 'PUT', cookie: admin.cookie, expectedUserId: 'admin', body: { settings },
-        });
-        expect(saved.status).toBe(200);
-      };
-      const custom = { lastOneGold: 321, grades: legacy.rewards.grades.map(({ grade }) =>
-        ({ grade, score: 2, gold: 7, lottoTickets: 1, speettoTickets: 2 })) };
+      const configure = (settings: typeof legacy.rewards) => setSettings(db, Object.fromEntries(Object.entries(settings).map(([key, value]) => [`kuji.${key}`, value])));
+      const custom: typeof legacy.rewards = { ...legacy.rewards, lastOneGold: 321, grades: legacy.rewards.grades.map(({ grade, count }) =>
+        ({ grade, count, score: 2, gold: 7, lottoTickets: 1, speettoTickets: 2 })) };
       await configure(custom);
       const old = await buyKuji(cookie, legacy.boardId, all, 'legacy-board');
       expect(old.kuji.rewards).toEqual(legacy.rewards);
@@ -7331,7 +7201,7 @@ describe('Worker and D1 integration', () => {
     expect((await request('/api/games/luck/reveal', { method: 'POST', cookie: yeseo.cookie, body: {} })).status).toBe(200);
     const result = (await bootstrap(min.cookie)).games.find(game => game.id === 'luck')!;
     expect(result.results).toHaveLength(2);
-    for (const row of result.results) expect(row).toMatchObject({ difference: 7, score: 2, isFirst: true, participationGold: 100, firstGold: 100, gold: 200 });
+    for (const row of result.results) expect(row).toMatchObject({ difference: 7, score: 2, isFirst: true, participationGold: 100, placeGold: 100, gold: 200 });
     expect((await ledgerRows()).filter(row => row.reference.startsWith('first:')).map(row => [row.user_id, row.amount])).toEqual([['min', 100], ['siwon', 100]]);
     expect((await bootstrap(min.cookie)).user).toMatchObject({ gold: 200, weeklyScore: 2 });
     expect((await bootstrap(siwon.cookie)).user).toMatchObject({ gold: 200, weeklyScore: 2 });

@@ -1,7 +1,6 @@
-import { ADMIN_GRANT_SQL, grantBindings, type AdminGrant } from './admin-grant';
 import { CLAW_RULES, PLAY_RULES, playClosed } from '../shared/balance';
-import { ADMIN_LIMITS, type AdminClawConfig } from '../shared/admin';
 import { newBoard } from '../shared/claw-board';
+import { CLAW_GRIP } from './claw-grip';
 import { CLAW, MACHINE, simulateAttempt, type Board } from '../shared/claw-physics';
 import { isDoll } from '../shared/dolls';
 import type { ClawCoinInput, ClawCollection, ClawPlayInput, ClawResponse, ClawResult, ClawState, ClawSummary } from '../shared/types';
@@ -12,7 +11,6 @@ interface WalletRow { purchased_coins: number }
 interface AccountRow extends WalletRow {
   board_json: string | null; generation: number; version: number; next_play_at: number; power_counter: number;
 }
-interface ConfigRow { payout_every: number; weak_pickup: number; weak_carry: number }
 interface PlayRow { id: string; version: number; claw_x: number; stop: number | null; result_json: string }
 interface PurchaseRow { id: string; quantity: number; cost: number }
 export class ClawError extends Error {
@@ -29,40 +27,6 @@ const walletColumns = 'purchased_coins';
 const readAccount = (db: D1Database, user: Actor) =>
   db.prepare(`SELECT ${walletColumns}, board_json, generation, version, next_play_at, power_counter
     FROM claw_accounts WHERE user_id = ?`).bind(user.id).first<AccountRow>();
-
-/** Only authenticated admin routes call this; regular claw responses omit it. */
-export async function readAdminClawConfig(db: D1Database): Promise<AdminClawConfig> {
-  const row = await db.prepare('SELECT payout_every, weak_pickup, weak_carry FROM claw_config WHERE id = 1').first<ConfigRow>();
-  if (!row) throw new Error('Missing claw configuration');
-  return { payoutEvery: row.payout_every, weakPickup: row.weak_pickup / 100, weakCarry: row.weak_carry / 100 };
-}
-
-export async function saveAdminClawConfig(db: D1Database, user: Actor & AdminGrant, input: Record<string, unknown>, now: Date | number = Date.now()): Promise<AdminClawConfig> {
-  if (user.role !== 'admin') throw new ClawError(403, 'ADMIN_ONLY', '운영자만 집게 힘을 바꿀 수 있어요.');
-  const { payoutEvery, weakPickup, weakCarry } = input;
-  const wholePercent = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
-    && value >= ADMIN_LIMITS.weakPowerPercent[0] / 100 && value <= ADMIN_LIMITS.weakPowerPercent[1] / 100
-    && Math.abs(value * 100 - Math.round(value * 100)) < 1e-9;
-  if (!Number.isInteger(payoutEvery) || Number(payoutEvery) < ADMIN_LIMITS.payoutEvery[0] || Number(payoutEvery) > ADMIN_LIMITS.payoutEvery[1]
-    || !wholePercent(weakPickup) || !wholePercent(weakCarry)) {
-    throw new ClawError(400, 'INVALID_CLAW_CONFIG', '강집게 주기와 약집게 힘의 범위를 확인해 주세요.');
-  }
-  const next: AdminClawConfig = { payoutEvery: payoutEvery as number, weakPickup, weakCarry };
-  const id = crypto.randomUUID(); const createdAt = (now instanceof Date ? now : new Date(now)).toISOString();
-  // Read the before value in the same transaction as the update. Concurrent
-  // settings saves each leave an accurate audit entry, and either write rolls back.
-  const result = await db.batch([
-    db.prepare(`INSERT INTO admin_changes (id, admin_id, target, before_json, after_json, effective_from, created_at)
-      SELECT ?, ?, 'claw', json_object('payoutEvery', c.payout_every, 'weakPickup', c.weak_pickup / 100.0, 'weakCarry', c.weak_carry / 100.0), ?, ?, ?
-      FROM claw_config c WHERE c.id = 1 AND ${ADMIN_GRANT_SQL}`)
-      .bind(id, user.id, JSON.stringify(next), createdAt, createdAt, ...grantBindings(user)),
-    db.prepare(`UPDATE claw_config SET payout_every = ?, weak_pickup = ?, weak_carry = ?, updated_at = ?
-      WHERE id = 1 AND EXISTS (SELECT 1 FROM admin_changes WHERE id = ?)`)
-      .bind(next.payoutEvery, Math.round(next.weakPickup * 100), Math.round(next.weakCarry * 100), createdAt, id),
-  ]);
-  if (!result[0]!.meta.changes) throw new ClawError(403, 'ADMIN_ONLY', '활성 운영자만 집게 힘을 바꿀 수 있어요.');
-  return next;
-}
 
 async function wallet(db: D1Database, user: Actor): Promise<AccountRow> {
   let row = await readAccount(db, user);
@@ -198,10 +162,7 @@ export async function playClaw(db: D1Database, user: Actor, input: Record<string
   const old = await priorPlay(db, user, play, stop);
   if (old) return replay(db, user, old, now);
   if (playClosed(now)) throw new ClawError(409, 'PLAY_CLOSED', PLAY_RULES.closedMessage);
-  const [account, config] = await Promise.all([
-    machine(db, user),
-    db.prepare('SELECT payout_every, weak_pickup, weak_carry FROM claw_config WHERE id = 1').first<ConfigRow>(),
-  ]);
+  const account = await machine(db, user);
   const blocked = account.version !== play.version ? '기계 상태가 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.'
     : !admin && account.purchased_coins < 1 ? '남은 횟수가 없어요. 횟수를 먼저 사 주세요.'
     : account.next_play_at > now ? '집게가 아직 움직이고 있어요. 잠시 기다려 주세요.' : null;
@@ -211,10 +172,9 @@ export async function playClaw(db: D1Database, user: Actor, input: Record<string
     if (raced) return replay(db, user, raced, now);
     throw new ClawError(409, 'PLAY_UNAVAILABLE', blocked);
   }
-  if (!config) throw new Error('Missing claw configuration');
-  const strong = (admin && play.forceStrong === true) || account.power_counter + 1 >= config.payout_every;
-  const jitter = (percent: number) => Number((percent / 100 * (.9 + random() * .2)).toFixed(3));
-  const grip = strong ? { pickup: 1, carry: 1, strong } : { pickup: jitter(config.weak_pickup), carry: jitter(config.weak_carry), strong };
+  const strong = (admin && play.forceStrong === true) || account.power_counter + 1 >= CLAW_GRIP.payoutEvery;
+  const jitter = (power: number) => Number((power * (.9 + random() * .2)).toFixed(3));
+  const grip = strong ? { pickup: 1, carry: 1, strong } : { pickup: jitter(CLAW_GRIP.weakPickup), carry: jitter(CLAW_GRIP.weakCarry), strong };
   // Exactly one attempt simulation per new request, and none on saved retries.
   const sim = simulateAttempt(JSON.parse(account.board_json!) as Board, { x: play.x, stop, pickup: grip.pickup, carry: grip.carry });
   const caught = sim.prizes.length > 0; const cleared = caught && sim.board.length === 0;

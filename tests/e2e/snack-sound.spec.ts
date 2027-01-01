@@ -172,7 +172,7 @@ test('예기요 · a cancelled round and a weekend have no result to be heard', 
   await expect(page.getByText('오늘은 배달이 취소됐어요')).toBeVisible();
   await quiet(page);
   await plays(page);
-  answer = { ...day('weekend'), menus: [], mine: null };
+  answer = { ...day('rest'), menus: [], mine: null };
   await page.reload();
   await expect(page.getByText('토 · 일 정기 휴무')).toBeVisible();
   await quiet(page);

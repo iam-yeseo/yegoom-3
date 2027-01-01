@@ -3,10 +3,10 @@ import { STOCK_RULES, isTicker, stockInfo, type Ticker } from '../shared/stocks'
 import { isTradingDay, isWeekend, kstDateOf, kstTimestamp, marketStatus, tradesOn } from '../shared/market-calendar';
 import { advanceMarket, advanceStart, latestTickAt, marketSteps, marketVersion, pricedUntil, nextTickAt, pendingTicks, type PendingEvent, type StockRow, type StockStatus } from '../shared/stock-market';
 import { GAME_STOCK, STOCK_GAME_RULES, gameArticle, gameEffectBp, gameForTicker, isAuthorOf, usualScore, usualTime, usualTimeSeconds } from '../shared/stock-games';
-import { AI_RULES, GAME_RULES, predictionDayOff } from '../shared/balance';
+import { AI_RULES, GAME_RULES, restReason } from '../shared/balance';
 import type { GameId } from '../shared/types';
 import { settleDueSnacks } from './snack';
-import { readGameRules } from './game-settings';
+import { rulesForRound } from './game-settings';
 import { notify } from './notifications';
 import { hashToken } from './crypto';
 import { syncMarketAchievements } from './achievements';
@@ -205,13 +205,13 @@ async function authorLocked(db: D1Database, user: StockUser, ticker: Ticker, now
   const row = (await db.prepare(`SELECT
       EXISTS (SELECT 1 FROM stock_events WHERE ticker = ? AND kind = 'game' AND applied_at IS NULL) AS pending,
       EXISTS (SELECT 1 FROM stock_events WHERE id = ? AND applied_at IS NOT NULL) AS applied,
-      r.settings_json AS snapshot, r.leave_at
+      r.leave_at
     FROM (SELECT 1) LEFT JOIN game_rounds r ON r.game_id = ? AND r.round_date = ?`)
-    .bind(ticker, `game:${game}:${today}`, game, today).first<{ pending: number; applied: number; snapshot: string | null; leave_at: number | null }>())!;
+    .bind(ticker, `game:${game}:${today}`, game, today).first<{ pending: number; applied: number; leave_at: number | null }>())!;
   // Today's break never lifts a previous day's lock before its opening price is set.
   if (row.pending) return true;
-  if (row.applied || row.leave_at != null || predictionDayOff(today)) return false;
-  return (await readGameRules(db, game, today, row.snapshot)).enabled;
+  if (row.applied || row.leave_at != null || restReason(game, today)) return false;
+  return (await rulesForRound(db, game, today)).enabled;
 }
 
 function clock(now: number, holidays: ReadonlyMap<string, string>): MarketClock {

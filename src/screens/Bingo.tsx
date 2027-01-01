@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BINGO_RULES } from "../../shared/balance";
 import { CELLS, bingoMarks, bingoWordsProblem, completedLines, BINGO_LINES, randomBingoBoard, usableBingoWords } from "../../shared/bingo";
-import type { AdminBingoConfig } from "../../shared/admin";
 import { BINGO_CHOICES, BINGO_ITEMS, bingoHandLimit } from "../../shared/bingo-plus";
 import type { BingoAction, BingoCreateInput, BingoGameView, BingoInput, BingoItem, BingoPollResponse, BingoResponse, BingoState, BingoSummary, CatchmindPlayer, LedgerEntry, User } from "../../shared/types";
 import { api, ApiFailure, refusedByServer } from "../api";
@@ -33,8 +32,8 @@ const withParticle = (word: string, closed: string, open: string) => {
 };
 const minutesLeft = (until: number, now: number) => Math.max(1, Math.ceil((until - now) / 60_000));
 
-export function Bingo({ user, onBack, demo = false, previewConfig, onSummary, onPreviewChange, onScored, onAccountChanged }: {
-  user: User; onBack: () => void; demo?: boolean; previewConfig?: AdminBingoConfig;
+export function Bingo({ user, onBack, demo = false, onSummary, onPreviewChange, onScored, onAccountChanged }: {
+  user: User; onBack: () => void; demo?: boolean;
   onAccountChanged?: () => void;
   onSummary?: (summary: BingoSummary) => void;
   onPreviewChange?: (summary: BingoSummary, score: number, ledger: LedgerEntry[]) => void;
@@ -44,7 +43,7 @@ export function Bingo({ user, onBack, demo = false, previewConfig, onSummary, on
   const admin = user.role === "admin";
   const viewer = useMemo<CatchmindPlayer>(() => ({ id: user.id, username: user.username, displayName: user.displayName, photoVersion: user.photoVersion ?? null, character: user.character ?? "axolotl" }),
     [user.id, user.username, user.displayName, user.photoVersion, user.character]);
-  const engine = useMemo(() => (demo ? previewBingo(viewer, admin, previewConfig) : null), [demo, viewer, admin, previewConfig]);
+  const engine = useMemo(() => (demo ? previewBingo(viewer, admin) : null), [demo, viewer, admin]);
   const [snapshot, setSnapshot] = useState<BingoResponse | null>(null);
   const state = snapshot?.bingo;
   const [error, setError] = useState("");
@@ -111,7 +110,7 @@ export function Bingo({ user, onBack, demo = false, previewConfig, onSummary, on
   const create = useCallback(async (input: BingoCreateInput, onProgress: (words: number, of: number) => void) => {
     if (!engine) return api.bingoCreate(user.id, input, onProgress);
     if (!input.words) {
-      const count = engine.wordCount;
+      const count = BINGO_RULES.words;
       for (let words = 0; words < count; words += 5) {
         onProgress(words, count);
         await new Promise(resolve => setTimeout(resolve, words ? 70 : 500));

@@ -1,12 +1,11 @@
-import { nextWeekdayOpenAt } from './balance';
-import { isWeekend } from './holidays';
+import { nextOpenAt, restReason } from './balance';
 import { kstDateOf, kstTimestamp } from './market-calendar';
 import { stockInfo } from './stocks';
 
 export type SnackTicker = 'GEUU' | 'EEVA' | 'PZUV' | 'MDRG';
 export interface SnackSummary {
   roundDate: string;
-  status: 'open' | 'closed' | 'cancelled' | 'weekend';
+  status: 'open' | 'closed' | 'cancelled' | 'rest';
   closesAt: string;
   nextOpenAt: string;
   ordered: boolean;
@@ -56,7 +55,7 @@ export function snackFood(name: string) {
 /** One draw per shop, in decreasing point order. The Worker supplies a fresh seed
  * and freezes the winning draw in D1. Previews repeat the same draw for a date. */
 export function snackMenus(roundDate: string, seed = (Date.parse(roundDate) / 86400000 + 991) * 2654435761 >>> 0): string[] {
-  if (isWeekend(roundDate)) return [];
+  if (restReason('snack', roundDate)) return [];
   const pick = (n: number) => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return Math.floor(seed / 4294967296 * n);
@@ -73,8 +72,8 @@ export function snackWindow(now: number): Pick<SnackSummary, 'roundDate' | 'clos
   const roundDate = kstDateOf(now);
   const close = kstTimestamp(roundDate, '21:00');
   return {
-    roundDate, closesAt: new Date(close).toISOString(), nextOpenAt: new Date(nextWeekdayOpenAt(roundDate)).toISOString(),
-    status: isWeekend(roundDate) ? 'weekend' : now < close ? 'open' : 'closed',
+    roundDate, closesAt: new Date(close).toISOString(), nextOpenAt: new Date(nextOpenAt('snack', roundDate)).toISOString(),
+    status: restReason('snack', roundDate) ? 'rest' : now < close ? 'open' : 'closed',
   };
 }
 

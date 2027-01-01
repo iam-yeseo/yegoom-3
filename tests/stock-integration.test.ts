@@ -613,8 +613,7 @@ describe('stock market API', () => {
     const trade = await market.request<{ error: { code: string } }>(kst('2026-11-06', '09:00') + 1000, 'siwon', '/api/stock/trade', 'POST',
       { requestId: 'author', ticker: 'SIWN', side: 'buy', quantity: 1, expectedVersion: open.data.stock.version });
     expect(trade.data.error.code).toBe('AUTHOR_LOCKED');
-    await market.db.prepare("INSERT INTO game_settings (game_id, effective_from, settings_json, created_at, created_by) VALUES ('offwork', '2026-11-06', ?, 'x', 'admin')")
-      .bind(JSON.stringify({ enabled: false, scoreTable: [{ maxDifference: 0, points: 1 }], participationGold: 0, firstGold: 0, deadline: '17:00:00', revealTime: null })).run();
+    await market.db.prepare("INSERT INTO game_switches (game_id, enabled, updated_at, updated_by) VALUES ('offwork', 0, 'x', 'admin')").run();
     const off = await market.request<StockDetailView>(kst('2026-11-06', '09:00') + 1000, 'siwon', '/api/stock/SIWN');
     expect(off.data.tradeBlock).toBeNull();
     await market.expectBalanced();

@@ -6,7 +6,7 @@ import { quizPeople, quizTime, type QuizSummary } from "../../shared/quiz";
 import { useRef } from "react";
 import { CATCHMIND_RULES, QUIZ_RULES, YACHT_RULES } from "../../shared/balance";
 import { usePlayClosed } from "../play-window";
-import { formatTime, formatTimeSeconds } from "../format";
+import { formatTime, formatTimeSeconds, openingDay } from "../format";
 import { arcadeTileText } from "../arcade/summary";
 import { soloClockLabel } from "../../shared/solo-hours";
 import type { ArcadeSummary, BingoSummary, CatchmindSummary, ToiletSummary, ClawSummary, FreeThrowSummary, GameState, SantaSummary, SubwaySummary } from "../../shared/types";
@@ -177,9 +177,9 @@ export function quizRow({ open, mine, players, openedToday, carry }: QuizSummary
   return { ...row, chip: "waiting", sub: carry ? `다음 문제에 ${carry.toLocaleString("ko-KR")}G가 얹혀요`
     : openedToday ? `오늘 ${openedToday}번 열렸어요` : `하루 ${QUIZ_RULES.minRounds}~${QUIZ_RULES.maxRounds}번, 예고 없이!` };
 }
-export function snackRow({ status, ordered, players, closesAt }: SnackSummary): GameRow {
+export function snackRow({ status, ordered, players, closesAt, nextOpenAt }: SnackSummary): GameRow {
   const row = { path: "/play/snack", name: switchGameName("snack"), icon: "bunny" as const, image: { src: "/snack/rider.webp", tint: "#FFE6DF" }, right: "" };
-  if (status === "weekend") return { ...row, chip: "rest", sub: "월요일 0시에 다시 열려요" };
+  if (status === "rest") return { ...row, chip: "rest", sub: `${openingDay(nextOpenAt)} 0시에 다시 열려요` };
   if (status === "cancelled") return { ...row, chip: "closed", sub: "두 명이 모이지 않아 주문이 취소됐어요" };
   if (status === "closed") return { ...row, chip: "done", sub: ordered ? "문 앞에 야식이 도착했어요" : "오늘의 배달 결과를 확인해 보세요" };
   return { ...row, chip: ordered ? "ordered" : "order", sub: players ? `${players}명 주문 완료` : "오늘의 야식에 카드를 놓아 보세요",

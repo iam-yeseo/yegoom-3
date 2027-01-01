@@ -1,4 +1,4 @@
-import type { SoloHours } from './operation-settings';
+import type { SoloHours } from './balance';
 import type { Action, Profile, Run, SetupAction, Stats } from './bungeo';
 
 export interface BungeoHistory {

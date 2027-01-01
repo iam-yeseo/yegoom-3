@@ -57,7 +57,7 @@ async function load(db: D1Database): Promise<YachtState> {
   const game = gameOf(game_json, players);
   // As in Bingo, reopening gives the current player ten uninterrupted minutes.
   // The switch never rewrites the stored roll or its actual timestamp.
-  if (game?.status === 'playing' && enabled === 1) game.lastActionAt = sinceResume(game.lastActionAt, updated_at);
+  if (game?.status === 'playing' && enabled === 1) game.lastActionAt = sinceResume('yacht', game.lastActionAt, updated_at);
   return { version, enabled: enabled !== 0, players, game };
 }
 

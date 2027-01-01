@@ -1,3 +1,4 @@
+import { restsOn } from '../shared/game-switches';
 import { QUIZ_RULES } from '../shared/balance';
 import {
   isQuizCursor, quizCut, quizHours, quizSchedule, quizShare, quizUntil,
@@ -46,7 +47,7 @@ export async function advanceQuiz(db: D1Database, now: Date): Promise<void> {
   const batch: D1PreparedStatement[] = [];
   for (const { id, closes_at, unopened, off } of due.results) {
     if (unopened) {
-      if (!off && at < closes_at) batch.push(
+      if (!off && !restsOn('quiz', id.slice(0, 10)) && at < closes_at) batch.push(
         db.prepare(`UPDATE quiz_questions SET round_id = ?1
           WHERE id = (SELECT id FROM quiz_questions WHERE round_id IS NULL ORDER BY id LIMIT 1)
             AND EXISTS (SELECT 1 FROM quiz_rounds WHERE id = ?1 AND carry IS NULL)`).bind(id),
@@ -56,7 +57,7 @@ export async function advanceQuiz(db: D1Database, now: Date): Promise<void> {
           SELECT 'game', 'all', json_object('kind','quiz','event','open','roundId',id,'total',prize + carry,'carry',carry,'score',score,'closesAt',closes_at),
             opens_at, 'notification:quiz:' || id || ':open' FROM quiz_rounds WHERE id = ? AND question_id IS NOT NULL AND winners IS NULL
           ON CONFLICT (reference) DO NOTHING`).bind(id));
-      // Switched off, past its time, or no question to ask.
+      // Switched off, resting today, past its time, or no question to ask.
       batch.push(db.prepare(`UPDATE quiz_rounds SET carry = 0, winners = 0, token = 'skipped', skipped = 1
         WHERE id = ? AND carry IS NULL`).bind(id));
       continue;

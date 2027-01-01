@@ -1,11 +1,12 @@
 import { readFile, readdir } from 'node:fs/promises';
+import { clearSettings, setSettings } from './console-settings';
 import type { Miniflare } from 'miniflare';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { SUBWAY_RULES, subwayDeadline, subwaySlot, subwaySlotStart } from '../shared/balance';
 import { SUBWAY_TICK_MS, simulateRun, subwayCourse, type SubwayInput } from '../shared/subway-engine';
 import { achievementScopesFor, syncAchievements } from '../worker/achievements';
-import { readHomeSchedule } from '../worker/solo-hours';
+import { soloWindows } from '../worker/solo-hours';
 import { SubwayError, finishSubwayRun, getSubwayState, getSubwaySummary, startSubwayRun } from '../worker/subway';
 import { findStop, planStop } from './subway-plan';
 
@@ -56,7 +57,8 @@ beforeAll(async () => {
 });
 afterAll(async () => { await mf.dispose(); });
 beforeEach(async () => {
-  for (const table of ['subway_runs', 'achievements', 'notifications', 'operation_settings']) await db.prepare(`DELETE FROM ${table}`).run();
+  for (const table of ['subway_runs', 'achievements', 'notifications']) await db.prepare(`DELETE FROM ${table}`).run();
+  await clearSettings(db);
   await db.prepare('DELETE FROM users').run().catch(() => {});
   for (const [id, role] of [['min', 'player'], ['siwon', 'player'], ['admin', 'admin']] as const) {
     await db.prepare('INSERT OR IGNORE INTO users (id, username, display_name, password_hash, role) VALUES (?, ?, ?, ?, ?)').bind(id, id, id, 'x', role).run();
@@ -66,16 +68,14 @@ beforeEach(async () => {
 describe('operator-defined subway hours', () => {
   const at = (day: number, hour: number) => Date.parse(`2026-12-0${day}T${String(hour).padStart(2, '0')}:00:00+09:00`);
   const schedule = (day: number, startHour: number, intervalHours: number) =>
-    db.prepare(`INSERT INTO operation_settings (target, effective_from, settings_json, updated_by, updated_at)
-      VALUES ('subway', ?, ?, 'admin', '2026-11-30T00:00:00Z')`)
-      .bind(`2026-12-0${day}`, JSON.stringify({ startHour, intervalHours })).run();
+    setSettings(db, { 'hours.subway.startHour': startHour, 'hours.subway.intervalHours': intervalHours }, `2026-12-0${day}`);
 
   it('shares actual openings and UTC hour IDs between bootstrap, departures and starts', async () => {
     await schedule(1, 9, 5);
     await schedule(2, 12, 24);
     const min = player('min');
     const now = at(1, 16);
-    const { windows } = await readHomeSchedule(d1(), now);
+    const windows = soloWindows(now);
     const state = await getSubwayState(d1(), min, now);
     expect(state).toMatchObject({ ...windows.subway, slot: subwaySlot(at(1, 14)), nextSlotAt: at(1, 19) });
     expect((await getSubwaySummary(d1(), min, now, windows)).nextSlotAt).toBe(state.nextSlotAt);

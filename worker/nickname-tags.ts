@@ -4,7 +4,7 @@ import { OLYMPIC_TAG_PAYMENT } from '../shared/olympics/rules';
 import { ticketRequestId } from '../shared/tickets';
 import type { NicknameTag, NicknameTagState, TagEvolution, TagResponse } from '../shared/types';
 import { readBalances } from './balances';
-import { dayWindow, freeRemainingSql, freeSourceSql, goldAllowed, randomInt, readShopState, requestId, ShopError, type ShopUser } from './shop';
+import { dayWindow, freeBindings, freeRemainingSql, freeSourceSql, goldAllowed, randomInt, readShopState, requestId, ShopError, type ShopUser } from './shop';
 
 interface TagRow { id: string; user_id: string; request_id: string; grade: string; text: string; equipped: number; date: string; created_at: string; payment: string; discarded?: number }
 
@@ -94,7 +94,7 @@ async function drawTags(db: D1Database, user: ShopUser, input: Record<string, un
         json_extract(t.value, '$.grade'), json_extract(t.value, '$.text'), 0, ?, ?,
         CASE WHEN t.key < daily THEN 'free' WHEN t.key < daily + owned THEN 'ticket' ELSE 'gold' END
       FROM wallet w, json_each(?) t WHERE ${funded}`)
-      .bind(window.date, window.date, user.id, window.start, window.end, id, window.date, quantity, NICKNAME_TAG_RULES.dailyLimit,
+      .bind(...freeBindings(window.date), user.id, window.start, window.end, id, window.date, quantity, NICKNAME_TAG_RULES.dailyLimit,
         window.date, now.toISOString(), JSON.stringify(tags), allowGold ? NICKNAME_TAG_RULES.price : quantity),
     db.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at)
       SELECT ?, user_id, 'gold', ?, '별명 태그 뽑기', 'tag:buy:' || user_id || ':' || request_id, created_at

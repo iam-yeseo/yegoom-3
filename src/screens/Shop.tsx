@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { DAILY_FREE, LOTTO_RULES, NICKNAME_TAG_RULES, SHOP_HISTORY_DAYS, SLOT_RULES, SPEETTO_RULES } from "../../shared/balance";
+import { DAILY_FREE, LOTTO_RULES, NICKNAME_TAG_RULES, SHOP_HISTORY_DAYS, SLOT_RULES, SPEETTO_RULES, lottoPrize } from "../../shared/balance";
 import { SHOP_OFF_MESSAGE } from "../../shared/game-switches";
 import type { KujiSummary, LottoTicket, ShopKind, ShopPayment, SpeettoTicket } from "../../shared/types";
 import { Chevron, TabHeader, Toolbar, art, artSrc } from "../components/UI";
@@ -429,7 +429,7 @@ export function Lotto({ onBack }: { gold?: number; onBack: () => void }) {
         </BottomBar>
         {draw && <DrawNumbers numbers={draw.numbers} onReplay={() => setDrawOpen(true)} />}
         <LottoHistory tickets={round?.tickets ?? []} loading={shop.loading} open={openDates} onToggle={toggleDate} />
-        <section className="card setting-list"><InfoRow label="당첨금 보기" title="데일리 로또 당첨금" value={`${LOTTO_RULES.pickCount}개 맞으면 ${won(LOTTO_RULES.prizes[LOTTO_RULES.pickCount])}`}>
+        <section className="card setting-list"><InfoRow label="당첨금 보기" title="데일리 로또 당첨금" value={`${LOTTO_RULES.pickCount}개 맞으면 ${won(lottoPrize(LOTTO_RULES.pickCount))}`}>
           <dl className="rule-table">{Object.entries(LOTTO_RULES.prizes).reverse().map(([matches, prize]) => <div key={matches}><dt>{matches}개 맞음</dt><dd>{won(prize)}</dd></div>)}</dl>
           <ul className="rule-list">
             <li>숫자 {LOTTO_RULES.maxNumber}개 가운데 {LOTTO_RULES.pickCount}개를 골라요.</li>

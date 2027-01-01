@@ -1,4 +1,3 @@
-import type { AdminBingoConfig } from "../shared/admin";
 import { BINGO_RULES, PLAY_RULES, playClosed, playWindow } from "../shared/balance";
 import { CELLS, bingoLines, bingoTopicProblem, bingoWordsProblem, cleanBingoTopic, cleanBingoWord, firstBingoTurn, nextBingoTurn, randomBingoBoard, validBingoShuffleId, type BingoSeat } from "../shared/bingo";
 import { BINGO_CHOICES, DEFAULT_BINGO_ITEM_COUNT, bingoMarks, bingoPlusView, endBingoTurn, newBingoPlus, playBingoPlus, validBingoItems, type BingoMove, type BingoPlus } from "../shared/bingo-plus";
@@ -33,8 +32,7 @@ export function createBingoPreview(viewer: CatchmindPlayer, admin = false) {
   const order = [...people.values()].sort((a, b) => (a.username < b.username ? -1 : 1));
   const ledger: LedgerEntry[] = [];
   let game: Game | null = null, leaderId: string | null = null, waitingSince: number | null = null, version = 1, score = 0, opened = 0;
-  let wordCount: number = BINGO_RULES.words, itemCount = DEFAULT_BINGO_ITEM_COUNT;
-  const sampleWords = () => SAMPLE_WORDS.slice(0, wordCount);
+  const sampleWords = () => SAMPLE_WORDS.slice(0, BINGO_RULES.words);
   let seed = 20261120;
   const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 0x100000000);
   const shuffled = <T,>(list: readonly T[]) => { const copy = [...list]; for (let i = copy.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [copy[i], copy[j]] = [copy[j]!, copy[i]!]; } return copy; };
@@ -47,12 +45,12 @@ export function createBingoPreview(viewer: CatchmindPlayer, admin = false) {
   }
   function open(leader: string, topic: string, lines: number, words: string[], source: "ai" | "manual", now: number) {
     game = { id: crypto.randomUUID(), number: ++opened, leaderId: leader, topic, lines, words, source, status: "filling", turnId: null, turnStartedAt: null,
-      calls: [], createdAt: now, startedAt: null, endedAt: null, boards: new Map(), plus: newBingoPlus(itemCount) };
+      calls: [], createdAt: now, startedAt: null, endedAt: null, boards: new Map(), plus: newBingoPlus(BINGO_RULES.items) };
     leaderId = leader; waitingSince = null;
     for (const friend of friends) {
       const preferred: BingoItem[] = friend.username === "min" ? ["stamp", "freeze"] : ["box", "shield"];
       const choices = [...preferred, ...BINGO_CHOICES.filter(item => !preferred.includes(item))];
-      submit(game, friend.id, shuffled(words).slice(0, CELLS), choices.slice(0, itemCount));
+      submit(game, friend.id, shuffled(words).slice(0, CELLS), choices.slice(0, BINGO_RULES.items));
     }
     version++;
   }
@@ -154,19 +152,12 @@ export function createBingoPreview(viewer: CatchmindPlayer, admin = false) {
         canCall: !admin && game?.status === "playing" && game.turnId === viewer.id,
         canSkip: !admin && skipAt !== null && now >= skipAt && (game?.status === "playing" ? !!mine && game.turnId !== viewer.id : !live() && leaderId !== viewer.id),
         canCancel: !admin && game?.status === "filling" && game.leaderId === viewer.id,
-        startAvailableAt: iso(startAt), skipAvailableAt: iso(skipAt), wordCount, itemCount,
+        startAvailableAt: iso(startAt), skipAvailableAt: iso(skipAt), wordCount: BINGO_RULES.words, itemCount: BINGO_RULES.items,
       },
     };
   }
   return {
-    get score() { return score; }, get ledger() { return ledger; }, get wordCount() { return wordCount; }, summary,
-    configure(config: AdminBingoConfig) {
-      const nextItems = config.itemCount ?? itemCount;
-      if (wordCount === config.wordCount && itemCount === nextItems) return;
-      wordCount = config.wordCount;
-      itemCount = nextItems;
-      if (!live()) version++;
-    },
+    get score() { return score; }, get ledger() { return ledger; }, summary,
     read(since?: number): BingoPollResponse {
       const now = Date.now(); advance(now);
       return since === version ? { unchanged: true, version, viewerId: viewer.id, serverTime: new Date(now).toISOString(), play: playWindow(now) } : respond(now);
@@ -178,7 +169,7 @@ export function createBingoPreview(viewer: CatchmindPlayer, admin = false) {
       if (admin) throw new ApiFailure(403, "플레이어만 빙고 플러스에 참여할 수 있어요.");
       if (action === "recover") return respond(now);
       if (action === "create") {
-        const problem = bingoTopicProblem(input.topic) ?? (input.words === undefined ? null : bingoWordsProblem(input.words, wordCount));
+        const problem = bingoTopicProblem(input.topic) ?? (input.words === undefined ? null : bingoWordsProblem(input.words, BINGO_RULES.words));
         if (problem) throw new ApiFailure(400, problem);
         if (live() || (leaderId && leaderId !== viewer.id)) throw new ApiFailure(409, "이미 진행 중인 빙고가 있어요.");
         open(viewer.id, cleanBingoTopic(input.topic as string), input.lines === 5 ? 5 : 3, input.words ? (input.words as string[]).map(cleanBingoWord) : sampleWords(), input.words ? "manual" : "ai", now);
@@ -245,10 +236,9 @@ export function createBingoPreview(viewer: CatchmindPlayer, admin = false) {
 export type BingoPreview = ReturnType<typeof createBingoPreview>;
 const engines = new Map<string, BingoPreview>();
 /** One preview table per preview identity for the page session. */
-export function previewBingo(viewer: CatchmindPlayer, admin: boolean, config?: AdminBingoConfig): BingoPreview {
+export function previewBingo(viewer: CatchmindPlayer, admin: boolean): BingoPreview {
   const key = `${admin ? "admin" : "player"}:${viewer.username}`;
   let engine = engines.get(key);
   if (!engine) { engine = createBingoPreview(viewer, admin); engines.set(key, engine); }
-  if (config) engine.configure(config);
   return engine;
 }

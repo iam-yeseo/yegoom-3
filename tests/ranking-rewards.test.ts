@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { RANKING_REWARDS, rankScores, rankingReward } from '../shared/ranking-rewards';
 import { playClosed, scoreCounts } from '../shared/balance';
-import { defaultPredictionRules, validatePredictionRules } from '../shared/game-settings';
+import { fieldProblem } from '../shared/console';
+import { CONSOLE_FIELDS } from '../shared/console-fields';
 import { duePeriods } from '../worker/ranking-rewards';
 
 describe('ranking reward amounts', () => {
@@ -77,9 +78,16 @@ describe('the 23:50 daily close', () => {
 });
 
 describe('prediction deadlines', () => {
-  it('cannot be set past the 23:50 close', () => {
-    const base = defaultPredictionRules('offwork');
-    expect(validatePredictionRules('offwork', { ...base, deadline: '23:50:00' })).toHaveProperty('rules');
-    expect(validatePredictionRules('offwork', { ...base, deadline: '23:50:01' })).toEqual({ error: '예측 마감은 게임이 닫히는 밤 11시 50분 이전이어야 해요.' });
+  it('cannot be set past the 23:50 close, and only in ten-minute steps', () => {
+    for (const id of ['wake', 'commute', 'offwork', 'luck']) {
+      const { field } = CONSOLE_FIELDS.get(`${id}.deadline`)!;
+      if (field.type !== 'time') throw new Error('Expected a time');
+      expect(field.max < '23:50:00').toBe(true);
+      expect(fieldProblem(field, field.max)).toBeNull();
+      expect(fieldProblem(field, '12:05:00')).toMatch(/10분 단위/);
+      expect(fieldProblem(field, '23:50:00')).toMatch(/까지/);
+      // A time saved before the ten-minute rule stays until it is changed.
+      expect(fieldProblem(field, '17:45:00', '17:45:00')).toBeNull();
+    }
   });
 });

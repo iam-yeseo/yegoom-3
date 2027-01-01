@@ -64,7 +64,7 @@ function roundOf(loaded: Loaded, window: ToiletWindow, now: number): Round | nul
   return {
     window, row, order, slots: row?.slots ?? toiletSlots(order.length), pushes: row ? JSON.parse(row.pushes_json) as ToiletPush[] : [],
     live: live && seat >= 0, seat,
-    turnStartedAt: live ? iso(sinceResume(row?.turn_started_at ? Date.parse(row.turn_started_at) : window.startsAt, loaded.resumedAt)) : null,
+    turnStartedAt: live ? iso(sinceResume('toilet', row?.turn_started_at ? Date.parse(row.turn_started_at) : window.startsAt, loaded.resumedAt)) : null,
   };
 }
 function roundView(loaded: Loaded, round: Round): ToiletRoundView {

@@ -1,4 +1,4 @@
-import type { SoloHours } from './operation-settings';
+import type { SoloHours } from './balance';
 
 const HOUR = 3_600_000, DAY = 24 * HOUR, KST = 9 * HOUR;
 const pad = (hour: number) => String(hour).padStart(2, '0');

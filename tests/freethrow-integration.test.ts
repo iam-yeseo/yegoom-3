@@ -1,4 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
+import { clearSettings, setSettings } from './console-settings';
 import type { Miniflare } from 'miniflare';
 import { createLocalD1 } from '../scripts/local-d1.mjs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -65,7 +66,8 @@ beforeAll(async () => {
 });
 afterAll(async () => { await mf.dispose(); });
 beforeEach(async () => {
-  for (const table of ['freethrow_sets', 'achievements', 'operation_settings']) await db.prepare(`DELETE FROM ${table}`).run();
+  for (const table of ['freethrow_sets', 'achievements']) await db.prepare(`DELETE FROM ${table}`).run();
+  await clearSettings(db);
   await db.prepare('DELETE FROM users').run().catch(() => {});
   for (const [id, role] of [['min', 'player'], ['siwon', 'player'], ['yeseo', 'player'], ['admin', 'admin']] as const) {
     await db.prepare('INSERT OR IGNORE INTO users (id, username, display_name, password_hash, role) VALUES (?, ?, ?, ?, ?)').bind(id, id, id, 'x', role).run();
@@ -327,9 +329,8 @@ describe('custom opening hours', () => {
   it('carries the last opening past midnight, rejects stale starts, and restores standard slots', async () => {
     const at = (time: string) => Date.parse(`2026-11-0${time}:00+09:00`);
     const binding = db as unknown as D1Database;
-    await db.prepare(`INSERT INTO operation_settings (target, effective_from, settings_json, updated_by, updated_at) VALUES
-      ('freethrow', '2026-11-07', '{"startHour":10,"intervalHours":5}', 'admin', '2026-11-06T00:00:00Z'),
-      ('freethrow', '2026-11-09', '{"startHour":0,"intervalHours":3}', 'admin', '2026-11-08T00:00:00Z')`).run();
+    await setSettings(db, { 'hours.freethrow.startHour': 10, 'hours.freethrow.intervalHours': 5 }, '2026-11-07');
+    await setSettings(db, { 'hours.freethrow.startHour': 0, 'hours.freethrow.intervalHours': 3 }, '2026-11-09');
     const before = await getFreeThrowState(binding, player('min'), at('7T22:00'));
     expect(before).toMatchObject({ slotStart: at('7T20:00'), nextSlotAt: at('8T10:00'), hours: { startHour: 10, intervalHours: 5 } });
     const input = { ...startInput('next-day'), expectedSlot: before.slot, expectedUserId: 'min' };

@@ -28,7 +28,7 @@ export function previewOrder(day: SnackPreview, cards: number[], request: number
 export function advancePreview(day: SnackPreview, user: Pick<User, "id" | "displayName">): SnackPreview {
   const { summary, menus, mine, history } = day;
   const { roundDate, status } = summary;
-  if (status === "weekend") return previewDay(kstDateOf(Date.parse(summary.nextOpenAt)), history);
+  if (status === "rest") return previewDay(kstDateOf(Date.parse(summary.nextOpenAt)), history);
   if (status !== "open") return previewDay(nextDate(roundDate), history);
   if (!mine) return day;
   const orders = [

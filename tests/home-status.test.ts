@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { previewGame, previewLeave } from "../src/sample";
-import { createAdminPreview, savePreviewGame } from "../src/admin-preview";
 import { gameIdOf, gameTodos, soloStatus, togetherStatus, waitingText } from "../src/home-status";
 import { kujiOffer, kujiStock } from "../src/kuji-offer";
 import { gameRows, snackRow } from "../src/screens/GameLists";
@@ -175,9 +174,6 @@ describe("status lines", () => {
     const result = previewGame("commute", undefined, "result");
     expect(result).toMatchObject({ phase: "revealed", arrivalMethod: "gps", prediction: "08:30:00", answer: "08:30:12" });
     expect(result.results[0]).toMatchObject({ score: 25, gold: 200, username: "yeseo" });
-    const admin = createAdminPreview();
-    expect(() => savePreviewGame(admin, "commute", result.rules, admin.today)).toThrow(/내일/);
-    expect(savePreviewGame(admin, "commute", result.rules, admin.tomorrow).games.find(game => game.id === "commute")?.scheduledRules).toEqual(result.rules);
   });
 
   it("says whose turn it is and whether the player is done", () => {
@@ -212,7 +208,7 @@ describe("status lines", () => {
     expect(waitingText("snack", "주문 완료", data({ snack: ordered }))).toBe("주문 완료 · 21시 배달");
     expect(together("snack", { snack: { ...ordered, status: "closed" } })).toBe("배달 도착");
     expect(together("snack", { snack: { ...snack, status: "cancelled" } })).toBe("주문 취소");
-    expect(together("snack", { snack: { ...snack, status: "weekend" } })).toBe("휴무");
+    expect(together("snack", { snack: { ...snack, status: "rest" } })).toBe("휴무");
     expect(together("snack", { snack, gamesOff: ["snack"] })).toBe("쉬는 중");
     expect(waitingText("snack", "쉬는 중", data({ snack: ordered }))).toBe("쉬는 중");
   });

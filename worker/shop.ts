@@ -2,7 +2,8 @@ import { ANNOUNCEMENT_RULES, DAILY_FREE, PLAY_RULES, playClosed, KUJI_RULES, LOT
 import type { DailyFreeLeft, Inventory, KujiDraw, KujiGrade, KujiPurchase, KujiResponse, KujiState, KujiSummary, LottoNotice, LottoResponse, LottoTicket, ShopKind, ShopPayment, ShopState, SpeettoResponse, SpeettoSymbol, SpeettoTicket, SlotResponse, SlotSpin, SlotSymbol } from '../shared/types';
 import { lottoLines, ticketRequestId } from '../shared/tickets';
 import { slotResult } from '../shared/slot';
-import { defaultOperation, type KujiOperation } from '../shared/operation-settings';
+import { rulesAt } from '../shared/live';
+import { KUJI_MAX_SIZE, kujiSize, nextKujiTemplate, storedKujiTemplate } from '../shared/kuji';
 import { kstDate, kstTimestamp, weekStart } from './rules';
 import { notifyPrize } from './notifications';
 import { syncAchievementsFor } from './achievements';
@@ -66,13 +67,12 @@ export const FREE_USED_SQL = {
   slot: `(SELECT COUNT(*) FROM slot_spins WHERE user_id = u.id AND date = ? AND free = 1)`,
   tag: `(SELECT COUNT(*) FROM nickname_tags WHERE user_id = u.id AND date = ? AND payment = 'free')`,
 } as const;
-// Lookup inside the read or conditional purchase statement so balances and
-// limits come from one snapshot, including on the first purchase at midnight.
-const freeLimitsSql = `(SELECT settings_json FROM operation_settings
-  WHERE target = 'dailyFree' AND effective_from <= ? ORDER BY effective_from DESC LIMIT 1)`;
-export const freeSourceSql = `CROSS JOIN (SELECT ? AS freeDate, ${freeLimitsSql} AS limits) allowance`;
+// The day's limits are those at its 0시; what was used is counted inside the conditional purchase statement.
+const freeLimits = (date: string): DailyFreeLeft => ({ ...rulesAt(DAILY_FREE, kstTimestamp(date, '00:00:00')) });
+export const freeSourceSql = 'CROSS JOIN (SELECT ? AS freeDate, ? AS limits) allowance';
+export const freeBindings = (date: string) => [date, JSON.stringify(freeLimits(date))] as const;
 export const freeRemainingSql = (kind: keyof DailyFreeLeft) =>
-  `MAX(0, COALESCE(json_extract(allowance.limits, '$.${kind}'), ${DAILY_FREE[kind]}) - ${FREE_USED_SQL[kind].replace('date = ?', 'date = allowance.freeDate')})`;
+  `MAX(0, json_extract(allowance.limits, '$.${kind}') - ${FREE_USED_SQL[kind].replace('date = ?', 'date = allowance.freeDate')})`;
 
 export function dayWindow(now: Date): { date: string; start: number; end: number } {
   const date = kstDate(now);
@@ -110,11 +110,11 @@ async function rejectedPurchase(db: D1Database, user: ShopUser, start: number, e
 export async function readInventory(db: D1Database, userId: string): Promise<Inventory> {
   return (await readBalances(db, userId)).inventory;
 }
-type FreeRow = DailyFreeLeft & { limits: string | null };
+type FreeRow = DailyFreeLeft;
 const freeColumns = (Object.keys(FREE_USED_SQL) as (keyof DailyFreeLeft)[])
   .map(kind => `${FREE_USED_SQL[kind].replace('u.id', 'me.id')} AS ${kind}`).join(', ');
-function freeState(row: FreeRow | null, player: boolean) {
-  const dailyFreeLimits: DailyFreeLeft = row?.limits ? JSON.parse(row.limits) : DAILY_FREE;
+function freeState(row: FreeRow | null, player: boolean, date: string) {
+  const dailyFreeLimits = freeLimits(date);
   const left = (kind: keyof DailyFreeLeft) => player ? Math.max(0, dailyFreeLimits[kind] - (row?.[kind] ?? 0)) : 0;
   return { dailyFreeLimits, dailyFree: { lotto: left('lotto'), speetto: left('speetto'), slot: left('slot'), tag: left('tag') } };
 }
@@ -124,20 +124,20 @@ export async function readShopState(db: D1Database, user: ShopUser, now: Date): 
   const date = kstDate(now);
   const row = await db.prepare(`SELECT COALESCE(b.gold, 0) AS gold, COALESCE(b.lotto_tickets, 0) AS lottoTickets,
       COALESCE(b.speetto_tickets, 0) AS speettoTickets, COALESCE(b.tag_tickets, 0) AS tagTickets,
-      ${freeColumns}, ${freeLimitsSql} AS limits
+      ${freeColumns}
     FROM (SELECT ? AS id) me LEFT JOIN user_balances b ON b.user_id = me.id`)
-    .bind(date, date, date, date, date, user.id).first<Inventory & FreeRow & { gold: number }>();
+    .bind(date, date, date, date, user.id).first<Inventory & FreeRow & { gold: number }>();
   const player = user.role === 'player';
-  const { dailyFree: free, dailyFreeLimits: freeLimits } = freeState(row, player);
+  const { dailyFree: free, dailyFreeLimits: freeLimits } = freeState(row, player, date);
   return { gold: row?.gold ?? 0, inventory: { lottoTickets: row?.lottoTickets ?? 0, speettoTickets: row?.speettoTickets ?? 0, tagTickets: row?.tagTickets ?? 0 },
     free, freeLimits, canPurchase: player, serverTime: now.toISOString() };
 }
 
 export async function readDailyShopState(db: D1Database, user: ShopUser, now: Date) {
   const date = kstDate(now);
-  const row = await db.prepare(`SELECT ${freeColumns}, ${freeLimitsSql} AS limits FROM (SELECT ? AS id) me`)
-    .bind(date, date, date, date, date, user.id).first<FreeRow>();
-  return { ...freeState(row, user.role === 'player'), kujiNextPrice: KUJI_RULES.price };
+  const row = await db.prepare(`SELECT ${freeColumns} FROM (SELECT ? AS id) me`)
+    .bind(date, date, date, date, user.id).first<FreeRow>();
+  return { ...freeState(row, user.role === 'player', date), kujiNextPrice: KUJI_RULES.price };
 }
 
 function chargeGold(db: D1Database, attempt: string, kind: ShopKind): D1PreparedStatement {
@@ -155,37 +155,34 @@ function grantGold(db: D1Database, attempt: string, amount: number, reason: stri
 /** One snapshot, bounded by the current board's indexed claims; never creates a board. */
 export async function readKujiSummary(db: D1Database): Promise<Omit<KujiSummary, 'nextPrice'>> {
   const board = await db.prepare(`SELECT b.id AS boardId,
-    (SELECT COUNT(*) FROM kuji_claims WHERE board_id = b.id) AS sold
-    FROM kuji_boards b ORDER BY b.id DESC LIMIT 1`).first<{ boardId: number; sold: number }>();
-  return { boardId: board?.boardId ?? null, remaining: KUJI_RULES.size - (board?.sold ?? 0) };
+    json_array_length(b.grades) - (SELECT COUNT(*) FROM kuji_claims WHERE board_id = b.id) AS remaining
+    FROM kuji_boards b ORDER BY b.id DESC LIMIT 1`).first<{ boardId: number; remaining: number }>();
+  return { boardId: board?.boardId ?? null, remaining: board?.remaining ?? kujiSize(nextKujiTemplate()) };
 }
 
 const latestBoard = (db: D1Database) =>
   db.prepare('SELECT id, grades, rewards_json FROM kuji_boards ORDER BY id DESC LIMIT 1').first<BoardRow>();
-const boardRewards = (board: BoardRow): KujiOperation =>
-  board.rewards_json === null ? defaultOperation('kuji') : JSON.parse(board.rewards_json);
+const boardTemplate = (board: BoardRow) => storedKujiTemplate(board.rewards_json);
 
 async function ensureBoard(db: D1Database, now: Date): Promise<BoardRow> {
   const current = await latestBoard(db);
   if (current) {
     const sold = await db.prepare('SELECT COUNT(*) AS count FROM kuji_claims WHERE board_id = ?').bind(current.id).first<number>('count');
-    if ((sold ?? 0) < KUJI_RULES.size) return current;
+    if ((sold ?? 0) < (JSON.parse(current.grades) as KujiGrade[]).length) return current;
   }
-  const grades = shuffled(KUJI_RULES.grades.flatMap(tier => Array<KujiGrade>(tier.count).fill(tier.grade)));
-  // Select the rewards inside the creation statement so a concurrent settings
-  // save and another reader opening the same board cannot split its payouts.
+  const template = nextKujiTemplate();
+  const grades = shuffled(template.grades.flatMap(tier => Array<KujiGrade>(tier.count).fill(tier.grade)));
+  // Two readers may open the next board at once. The first one's tickets and rewards stand together.
   await db.prepare(`INSERT OR IGNORE INTO kuji_boards (id, grades, created_at, rewards_json)
-    SELECT COALESCE(MAX(id), 0) + 1, ?, ?,
-      COALESCE((SELECT settings_json FROM operation_settings
-        WHERE target = 'kuji' AND effective_from <= ? ORDER BY effective_from DESC LIMIT 1), ?)
-    FROM kuji_boards
-    HAVING COUNT(*) = 0 OR (SELECT COUNT(*) FROM kuji_claims WHERE board_id = (SELECT MAX(id) FROM kuji_boards)) >= ?`)
-    .bind(JSON.stringify(grades), now.toISOString(), kstDate(now), JSON.stringify(defaultOperation('kuji')), KUJI_RULES.size).run();
+    SELECT COALESCE((SELECT MAX(id) FROM kuji_boards), 0) + 1, ?, ?, ?
+    WHERE NOT EXISTS (SELECT 1 FROM kuji_boards b WHERE b.id = (SELECT MAX(id) FROM kuji_boards)
+      AND (SELECT COUNT(*) FROM kuji_claims WHERE board_id = b.id) < json_array_length(b.grades))`)
+    .bind(JSON.stringify(grades), now.toISOString(), JSON.stringify(template)).run();
   return (await latestBoard(db))!;
 }
 async function readKuji(db: D1Database, user: ShopUser, now: Date, board?: BoardRow): Promise<KujiState> {
   board ??= await ensureBoard(db, now);
-  const grades = JSON.parse(board.grades) as KujiGrade[];
+  const grades = JSON.parse(board.grades) as KujiGrade[], rewards = boardTemplate(board);
   // The board's claims are read once with their purchase, so the recent-draw
   // list costs no extra statement: it is the same rows grouped by purchase.
   const [claims, purchasedToday] = await Promise.all([
@@ -195,7 +192,7 @@ async function readKuji(db: D1Database, user: ShopUser, now: Date, board?: Board
     db.prepare('SELECT COUNT(*) AS count FROM kuji_claims c JOIN shop_purchases p ON p.id = c.purchase_id WHERE p.user_id = ? AND p.date = ?')
       .bind(user.id, kstDate(now)).first<number>('count'),
   ]);
-  const remainingByGrade = Object.fromEntries(KUJI_RULES.grades.map(tier => [tier.grade, tier.count])) as Record<KujiGrade, number>;
+  const remainingByGrade = Object.fromEntries(rewards.grades.map(tier => [tier.grade, tier.count])) as Record<KujiGrade, number>;
   const claimed = new Map(claims.results.map(claim => [claim.position, claim.user_id]));
   for (const claim of claims.results) remainingByGrade[grades[claim.position]!]--;
   const recent: KujiDraw[] = [];
@@ -205,21 +202,21 @@ async function readKuji(db: D1Database, user: ShopUser, now: Date, board?: Board
     else if (recent.length < KUJI_RULES.historyLimit) recent.push({ id: claim.id, userId: claim.user_id, createdAt: claim.created_at, lastOne: Boolean(claim.last_one),
       cells: [{ position: claim.position, grade: grades[claim.position]! }] });
   }
-  return { boardId: board.id, rewards: boardRewards(board), remaining: KUJI_RULES.size - claims.results.length, remainingByGrade,
+  return { boardId: board.id, rewards, remaining: grades.length - claims.results.length, remainingByGrade,
     purchasedToday: purchasedToday ?? 0, nextPrice: KUJI_RULES.price, recent,
     cells: grades.map((grade, position) => ({ position, grade: claimed.has(position) ? grade : null, buyerId: claimed.get(position) ?? null })) };
 }
 function kujiReceipt(row: PurchaseRow): KujiPurchase {
   const outcome = JSON.parse(row.outcome) as Omit<KujiPurchase, 'requestId' | 'cost' | 'lastOne' | 'lastOneGold'> & { lastOneGold?: number };
   // Pre-migration receipts lack the bonus field. A configured zero must stay zero.
-  const lastOneGold = row.last_one ? outcome.lastOneGold ?? KUJI_RULES.lastOneGold : 0;
+  const lastOneGold = row.last_one ? outcome.lastOneGold ?? storedKujiTemplate(null).lastOneGold : 0;
   return { ...outcome, requestId: row.request_id, cost: row.cost, lastOne: Boolean(row.last_one), lastOneGold,
     reward: { ...outcome.reward, gold: outcome.reward.gold + lastOneGold } };
 }
 async function buyKuji(db: D1Database, user: ShopUser, input: Record<string, unknown>, now: Date): Promise<PurchaseRow> {
   const id = requestId(input);
-  if (!Number.isSafeInteger(input.boardId) || Number(input.boardId) < 1 || !Array.isArray(input.positions) || input.positions.length < 1 || input.positions.length > KUJI_RULES.size
-    || input.positions.some(position => !Number.isInteger(position) || position < 0 || position >= KUJI_RULES.size)
+  if (!Number.isSafeInteger(input.boardId) || Number(input.boardId) < 1 || !Array.isArray(input.positions) || input.positions.length < 1 || input.positions.length > KUJI_MAX_SIZE
+    || input.positions.some(position => !Number.isInteger(position) || position < 0 || position >= KUJI_MAX_SIZE)
     || new Set(input.positions).size !== input.positions.length) throw new ShopError(400, 'INVALID_KUJI_SELECTION', '구매할 쿠지를 다시 골라 주세요.');
   const positions = [...input.positions as number[]].sort((left, right) => left - right);
   const payload = JSON.stringify({ boardId: input.boardId, positions });
@@ -233,8 +230,9 @@ async function buyKuji(db: D1Database, user: ShopUser, input: Record<string, unk
   const board = await ensureBoard(db, now);
   if (board.id !== input.boardId) throw new ShopError(409, 'BOARD_CHANGED', '새 쿠지판이 열렸어요. 다시 골라 주세요.');
   const grades = JSON.parse(board.grades) as KujiGrade[];
+  if (positions.at(-1)! >= grades.length) throw new ShopError(400, 'INVALID_KUJI_SELECTION', '구매할 쿠지를 다시 골라 주세요.');
   const cells = positions.map(position => ({ position, grade: grades[position]! }));
-  const rewards = boardRewards(board);
+  const rewards = boardTemplate(board);
   const reward = { gold: 0, score: 0, lottoTickets: 0, speettoTickets: 0 };
   for (const cell of cells) {
     const tier = rewards.grades.find(value => value.grade === cell.grade)!;
@@ -250,7 +248,7 @@ async function buyKuji(db: D1Database, user: ShopUser, input: Record<string, unk
       AND unixepoch('now') * 1000 >= ? AND unixepoch('now') * 1000 < ?
       AND COALESCE((SELECT gold FROM user_balances WHERE user_id = u.id), 0) >= ?
       AND NOT EXISTS (SELECT 1 FROM kuji_claims WHERE board_id = ? AND position IN (SELECT value FROM json_each(?)))`)
-    .bind(attempt, id, payload, cost, window.date, now.toISOString(), JSON.stringify({ boardId: board.id, cells, reward, lastOneGold: rewards.lastOneGold }), board.id, positions.length, KUJI_RULES.size,
+    .bind(attempt, id, payload, cost, window.date, now.toISOString(), JSON.stringify({ boardId: board.id, cells, reward, lastOneGold: rewards.lastOneGold }), board.id, positions.length, grades.length,
       user.id, window.start, window.end, cost, board.id, JSON.stringify(positions)),
     chargeGold(db, attempt, 'kuji'),
     db.prepare(`INSERT INTO kuji_claims (board_id, position, purchase_id)
@@ -388,7 +386,7 @@ async function buyTickets(db: D1Database, user: ShopUser, kind: 'lotto' | 'speet
       CASE WHEN ? = 'ticket' AND t.key >= daily THEN 'ticket' ELSE 'gold' END, ?, ?, ?, json_extract(t.value, '$.outcome'),
       ? != 'gold' AND t.key < daily, ?
     FROM wallet w, json_each(?) t WHERE ${funded}`)
-    .bind(date, date, user.id, from, until, id, kind, payload, method, method === 'gold' ? price : 0,
+    .bind(...freeBindings(date), user.id, from, until, id, kind, payload, method, method === 'gold' ? price : 0,
       date, now.toISOString(), method, reveal ? now.toISOString() : null, JSON.stringify(rows), method === 'gold' ? price : quantity)];
 
   if (method === 'gold') writes.push(chargeGold(db, ids[0]!, kind));
@@ -505,7 +503,7 @@ async function spinSlot(db: D1Database, user: ShopUser, input: Record<string, un
         AND unixepoch('now') * 1000 >= ? AND unixepoch('now') * 1000 < ?
         AND (${freeLeft} OR (? = 1 AND COALESCE((SELECT gold FROM user_balances WHERE user_id = u.id), 0) >= ?))`)
       .bind(attempt, id, SLOT_RULES.price, JSON.stringify(result.reels), result.prize, window.date, now.toISOString(),
-        window.date, window.date, user.id, window.start, window.end, Number(allowGold), SLOT_RULES.price),
+        ...freeBindings(window.date), user.id, window.start, window.end, Number(allowGold), SLOT_RULES.price),
     db.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at)
       SELECT ?, user_id, 'gold', -cost, '슬롯머신', 'slot:buy:' || user_id || ':' || request_id, created_at
       FROM slot_spins WHERE id = ? AND free = 0`).bind(crypto.randomUUID(), attempt),

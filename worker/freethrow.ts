@@ -5,7 +5,7 @@ import type {
 } from '../shared/types';
 import { kstDate, weekStart } from './rules';
 import { checkOfficialStart } from './official-start';
-import { readSoloWindow, soloSlotStart, type SoloWindow, type SoloWindows } from './solo-hours';
+import { soloWindow, soloSlotStart, type SoloWindow, type SoloWindows } from './solo-hours';
 import { coversPlay } from './solo-pace';
 export { cleanShots };
 
@@ -57,7 +57,7 @@ function summaryOf(user: Actor, set: SetRow | null, window: SoloWindow, now: num
 
 /** Bootstrap only needs the set in the current window. */
 export async function getFreeThrowSummary(db: D1Database, user: Actor, now = Date.now(), windows?: SoloWindows): Promise<FreeThrowSummary> {
-  const window = windows?.freethrow ?? await readSoloWindow(db, 'freethrow', now);
+  const window = windows?.freethrow ?? soloWindow('freethrow', now);
   const set = user.role === 'player' ? await db.prepare(`SELECT ${SET_COLUMNS} FROM freethrow_sets WHERE user_id = ? AND slot = ?`)
     .bind(user.id, window.slot).first<SetRow>() : null;
   return summaryOf(user, set, window, now);
@@ -72,7 +72,7 @@ function setView(row: SetRow, now: number): FreeThrowSet {
 }
 
 export async function getFreeThrowState(db: D1Database, user: Actor, now = Date.now()): Promise<FreeThrowState> {
-  const window = await readSoloWindow(db, 'freethrow', now), date = kstDate(new Date(now));
+  const window = soloWindow('freethrow', now), date = kstDate(new Date(now));
   const [sets, board] = await Promise.all([
     user.role === 'player' ? recentSet(db, user, window, now) : Promise.resolve({ current: null, thisSlot: null }),
     db.prepare(`SELECT u.username, s.slot, s.made FROM freethrow_sets s JOIN users u ON u.id = s.user_id
@@ -90,7 +90,7 @@ export async function startFreeThrowSet(db: D1Database, user: Actor, input: Reco
   const prior = () => db.prepare('SELECT slot FROM freethrow_sets WHERE user_id = ? AND request_id = ?').bind(user.id, input.requestId).first<{ slot: number }>();
   // A retried start returns the same set; it never opens a second one.
   if (await prior()) return getFreeThrowState(db, user, now);
-  const { slot, nextSlotAt } = await readSoloWindow(db, 'freethrow', now);
+  const { slot, nextSlotAt } = soloWindow('freethrow', now);
   if (input.expectedSlot !== undefined && input.expectedSlot !== slot) throw new FreeThrowError(409, 'SLOT_CHANGED', '도전 시간이 바뀌었어요. 새 기록을 확인해 주세요.');
   if (playClosed(now)) throw new FreeThrowError(409, 'PLAY_CLOSED', PLAY_RULES.closedMessage);
   // An old tab would show a stationary basket for a new moving-hoop set.
