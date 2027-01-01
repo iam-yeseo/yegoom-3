@@ -64,7 +64,7 @@ async function login(page: Page, username: string, origin = LAUNCH_ORIGIN) {
   await page.getByLabel('아이디', { exact: true }).fill(username);
   await page.getByLabel('비밀번호', { exact: true }).fill('e2e-only-password-2026');
   await page.getByRole('button', { name: '예굼방 들어가기', exact: true }).click();
-  await expect(page.locator('.room-name').filter({ hasText: `${username}님` })).toBeVisible();
+  await expect(username === 'admin' ? page.locator('.ops-shell') : page.locator('.room-name').filter({ hasText: `${username}님` })).toBeVisible();
 }
 async function navigate(page: Page, path: string) {
   await page.evaluate(value => { location.hash = value; }, path);

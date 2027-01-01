@@ -259,7 +259,7 @@ test('preview loads admin and machine modules on entry, keeps its wallet, and ma
   });
   await page.goto('/#/preview');
   await expect(page.locator('.home')).toBeVisible();
-  expect(modules.some(path => /\/(Admin|Stock|Claw|claw-physics|claw-preview)-/.test(path))).toBe(false);
+  expect(modules.some(path => /\/(Ops|Stock|Claw|claw-physics|claw-preview)-/.test(path))).toBe(false);
 
   await navigate(page, '/preview/play/claw');
   await expect(page.getByRole('button', { name: '뽑기 시작', exact: true })).toBeEnabled();
@@ -275,8 +275,8 @@ test('preview loads admin and machine modules on entry, keeps its wallet, and ma
   await capture(page, 'preview-claw', info);
 
   await navigate(page, '/preview/admin');
-  await expect(page.getByText('운영 화면 미리보기', { exact: true })).toBeVisible();
-  expect(modules.some(path => /\/Admin-/.test(path))).toBe(true);
+  await expect(page.getByText(/^연습용 화면이에요/)).toBeVisible();
+  expect(modules.some(path => /\/Ops-/.test(path))).toBe(true);
   expect(modules.some(path => /\/Stock-/.test(path))).toBe(false);
   await capture(page, 'preview-admin', info);
   expect(apiRequests).toEqual([]);

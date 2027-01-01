@@ -8,6 +8,8 @@
 - 시트: [[YEGOOM] Text Database](https://docs.google.com/spreadsheets/d/17-qv3w_IR3qAKVFadRZhuKenMq0AecKKpRBF5n1EFzA/edit)
 - 스프레드시트 ID: `17-qv3w_IR3qAKVFadRZhuKenMq0AecKKpRBF5n1EFzA`
 - 읽기·쓰기는 Google Sheets 커넥터(`mcp__Google_Sheets__*`)를 사용합니다.
+- 게임 방법, 쉬는 날, 꺼졌을 때 글은 시트와 `shared/guides.ts`가 **원래 글**입니다. 운영 화면의 **설명 글**에서 운영자가 고친 글이 있으면 플레이어에게는 그 글이 먼저 보입니다. 원래 글을 바꿔도 고친 글은 그대로 남습니다.
+- 보상·가격·시각 같은 숫자는 `shared/balance.ts` 등의 값이 기본이고, 운영 화면에서 바꾼 값(`console_settings`)이 먼저입니다. 글에는 숫자를 직접 적지 말고 `{마감 시각}`처럼 이름을 넣습니다.
 
 | 탭 | 내용 | 코드에서 쓰는 곳 |
 | --- | --- | --- |
@@ -17,9 +19,9 @@
 | 주식 뉴스 | 유형(뉴스·해프닝·상한가·하한가·찌라시·게임 결과·모기 사냥·큰손·공시)·종목·방향·제목·내용 (2행이 헤더, 유형과 종목은 묶음의 첫 행에만) | `shared/stock-news-templates.ts`, `shared/stock-lifecycle.ts`의 `FEATURES`, `shared/stock-games.ts`의 `GAME_LINES`·`MOSQUITO` (AI가 기사를 못 쓴 날과 장중 게임 결과에 쓰고, `worker/stock-ai.ts`가 예시로도 씀) |
 | 도전과제 | 유형·제목·달성조건·보상(골드)·반복 (2행이 헤더, 유형은 묶음의 첫 행에만) | `shared/achievements.ts`(문구·보상·반복), `worker/achievements.ts`(달성 판정) |
 | 금고 털기 | 유형(칭호·사건 보고서·알림·홈)·달성조건/상황·제목·내용 (2행이 헤더, 유형은 묶음의 첫 행에만) | `shared/vault.ts`의 `VAULT_TITLES`·`vaultStory`, `shared/notifications.ts`, `src/screens/GameLists.tsx`의 `vaultRow`와 `src/home-status.ts`(홈과 게임 탭의 짧은 문구) (게임 규칙·숫자는 `shared/balance.ts`의 `VAULT_RULES`) |
-| 벼락퀴즈대회 | 유형(분야·난이도·첫 화면·결과·결과 창·게임 방법·알림·홈·게임 탭)·상황·제목·내용 (2행이 헤더, 유형은 묶음의 첫 행에만) | `shared/quiz.ts`의 `QUIZ_CATEGORIES`·`QUIZ_LEVELS`, `src/quiz/`(화면), `shared/notifications.ts`, `src/screens/GameLists.tsx`의 `quizRow`와 `src/home-status.ts` (게임 규칙·숫자는 `shared/balance.ts`의 `QUIZ_RULES`) |
+| 벼락퀴즈대회 | 유형(분야·난이도·첫 화면·결과·결과 창·게임 방법·알림·홈·게임 탭)·상황·제목·내용 (2행이 헤더, 유형은 묶음의 첫 행에만) | `shared/quiz.ts`의 `QUIZ_CATEGORIES`·`QUIZ_LEVELS`, `src/quiz/`(화면), `shared/guides.ts`의 `quiz`(게임 방법), `shared/notifications.ts`, `src/screens/GameLists.tsx`의 `quizRow`와 `src/home-status.ts` (게임 규칙·숫자는 `shared/balance.ts`의 `QUIZ_RULES`) |
 | 벼락퀴즈 기록 | 그동안 낸 문제·보기·정답·해설·상금·점수·정답자 수 (2행이 헤더. 3행부터는 A3의 `IMPORTDATA`가 채우므로 손으로 적지 않는다) | `worker/quiz.ts`의 `quizArchive`(`/api/quiz/archive.csv`). 열 순서를 바꾸면 시트의 헤더도 함께 바꾼다 |
-| 수다방 | 유형(대화·적는 칸·메뉴·반응·사진·안내)·상황·제목·내용 (2행이 헤더, 유형은 묶음의 첫 행에만) | `src/screens/Chat.tsx`, `src/chat/room.ts`, `src/image-processing.ts`의 사진 오류, `shared/chat.ts`의 `CHAT_REACTIONS`(반응 이름) (글자 수·사진 크기·보관 기간 같은 숫자는 `shared/chat.ts`의 `CHAT_RULES`) |
+| 수다방 | 유형(대화·적는 칸·메뉴·반응·사진·안내)·상황·제목·내용 (2행이 헤더, 유형은 묶음의 첫 행에만) | `src/screens/Chat.tsx`, `src/chat/room.ts`, `src/image-processing.ts`의 사진 오류, `shared/chat.ts`의 `CHAT_REACTIONS`(반응 이름), `shared/reports.ts`(알리기와 가린 글) (글자 수·사진 크기·보관 기간 같은 숫자는 `shared/chat.ts`의 `CHAT_RULES`) |
 | 붕어빵 타이쿤 | 유형(소·반죽·화력·단골·단골 선물·장비·꾸미기·칭호)·이름·ID·해금 레벨·가격(모의 골드)·수치·설명 (2행이 헤더, 유형은 묶음의 첫 행에만) | `shared/bungeo.ts`의 `FLAVORS`·`MIXES`·`HEATS`·`REGULARS`·`ITEMS`·`titleAt` (경험치·판매가·품질 같은 규칙·숫자도 같은 파일) |
 | 방탈출 | 편·유형(시즌·편 소개·프롤로그·살펴보기·상황·대화·수첩·장치·사건·보여 주기·틀렸을 때·힌트·결말. 2·3편에는 틀린 시각·반출증 칸·반려 사유·사진 견주기·볼 맞히기·별점·방송 채팅도 있다)·상황·말하는 이·내용 (2행이 헤더, 편과 유형은 묶음의 첫 행에만. `{si}`·`{min}`·`{ye}`는 경로마다 다른 세 이름, ` / `는 줄바꿈) | `shared/season.ts`(제목·소개·문에 뜨는 시각과 장소), 편마다 `src/escape/house/ep01.ts`~`ep10.ts`(대사·수첩), `worker/cases/101.ts`~`110.ts`(고백·힌트·보여 주기 반응·틀렸을 때. 정답이 드러나는 글은 서버에만 둔다), `src/escape/house/Episode1.tsx`~`Episode10.tsx`(결말 화면·목표·가방 물건 이름), 장치에 적힌 글은 `shared/case.ts`의 `form`(2편)과 `shared/puzzles/`(4~10편) |
 | 마이룸 | 유형(캐릭터·벽지·바닥·방 크기·가구·러그·소품·벽 장식)·이름·ID·가격(골드)·처음 상태·설명 (2행이 헤더, 유형은 묶음의 첫 행에만. 가격이 '미정'이면 아직 열리지 않은 것. #123에서 더한 머리·옷·액세서리와 새 물건·벽지·바닥은 아직 시트에 없고 `docs/myroom-sheet-draft.md`에서, 유리 진열대는 `docs/dolls-sheet-draft.md`에서 검토를 기다린다) | `shared/room-looks.ts`(캐릭터·머리·옷·액세서리·벽지·바닥), `shared/room-layout.ts`의 `catalogue`(물건), `src/myroom/Cabinet.tsx`의 `themes`(테마), `shared/balance.ts`의 `ROOM_RULES`(방 크기와 유리 진열대의 가격. `null`이 미정) |

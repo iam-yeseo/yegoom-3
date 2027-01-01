@@ -78,8 +78,8 @@ export default function Console({ client, onChanged, ...props }: Props) {
     setFlipping(id);
     try { changed(await client.flip(id as SwitchId, on)); } catch (cause) { toast(explain(cause), { wrap: true }); } finally { setFlipping(null); }
   };
-  if (!state) return <main className="ops ops-blank" aria-busy={!error}>{error ? <Card title="운영 화면을 불러오지 못했어요"><p className="ops-note" role="alert">{error}</p><div className="ops-pair"><button type="button" className="ops-button soft" onClick={() => props.open("/profile")}>내 계정</button><button type="button" className="ops-button main" onClick={() => void load()}>다시 불러오기</button></div></Card>
-    : <p role="status">운영 화면을 불러오는 중이에요.</p>}</main>;
+  if (!state) return <div className="ops ops-blank" aria-busy={!error}>{error ? <Card title="운영 화면을 불러오지 못했어요"><p className="ops-note" role="alert">{error}</p><div className="ops-pair"><button type="button" className="ops-button soft" onClick={() => props.open("/profile")}>내 계정</button><button type="button" className="ops-button main" onClick={() => void load()}>다시 불러오기</button></div></Card>
+    : <p role="status">운영 화면을 불러오는 중이에요.</p>}</div>;
   return <DraftProvider state={state} busy={busy} onSave={save} onPost={next => { setPost(next); props.go("notices"); }} screens={<Shell {...props} state={state} client={client} error={error} told={{ owner: props.owner, client, photos, onPhotos: setPhotos, reports, onReports: setReports }} post={post} onPost={setPost} onState={changed} onSave={save} onFlip={(id, on) => void flip(id, on)} flipping={flipping} onRetry={() => void load()} />} />;
 }
 
@@ -114,7 +114,7 @@ function Shell({ client, screen, preview, go, open, state, error, told, post, on
     {wide && <nav className="ops-side" aria-label="운영 메뉴"><strong>예굼방 운영</strong>
       {MENU.map(entry => <button type="button" key={entry.id} aria-current={entry.id === section ? "page" : undefined} onClick={() => go(entry.id)}><Icon name={entry.icon} /><span>{entry.name}</span>{entry.id === "notices" && !!reports && <b aria-label={`확인할 신고 ${reports}건`}>{reports}</b>}</button>)}
       <div><button type="button" onClick={() => leave("/ranking")}>랭킹 보기</button><button type="button" onClick={() => leave("/chat")}>수다방 보기</button><button type="button" onClick={() => leave("/profile")}>내 계정</button></div></nav>}
-    <div className="ops-body" ref={body}><main aria-label={title}>
+    <div className="ops-body" ref={body}><section className="ops-main" aria-label={title}>
       <header className="ops-top">{!wide && (inside || !tabs.some(tab => tab.id === section)) && <button type="button" className="ops-round" aria-label="뒤로" onClick={() => go(inside ? section : "more")}><Icon name="back" width={2.4} /></button>}
         <div><h1>{title}</h1>{section === "" && <p>{holidayName(state.today) ? `오늘은 ${holidayName(state.today)}이에요.` : isWeekend(state.today) ? "오늘은 주말이에요." : "오늘은 예측 게임과 주식이 모두 열리는 날이에요."}</p>}</div>
         {section === "games" && !detail && <button type="button" className="ops-text-button" onClick={() => go("rest")}>모든 게임의 쉬는 날<Icon name="right" size={14} width={2.6} /></button>}
@@ -122,7 +122,7 @@ function Shell({ client, screen, preview, go, open, state, error, told, post, on
       {preview && <p className="ops-preview" role="note">연습용 화면이에요. 여기에서 바꾼 값은 실제 게임에 반영되지 않아요.</p>}
       {error && <div className="ops-card ops-failed" role="alert"><p>{error}</p><button type="button" className="ops-button soft small" onClick={onRetry}>다시 불러오기</button></div>}
       {page}
-    </main></div>
+    </section></div>
     {!wide && <nav className="ops-tabs" aria-label="운영 메뉴">{tabs.map(tab => <button type="button" key={tab.id} aria-current={tab.id === section || tab.id === "more" && !tabs.some(entry => entry.id === section) ? "page" : undefined} onClick={() => go(tab.id)}><Icon name={tab.icon} /><span>{"short" in tab && tab.short || (tab.id === "notices" ? "공지" : tab.name)}</span>{tab.id === "notices" && !!reports && <i aria-label={`확인할 사진 ${reports}장`} />}</button>)}</nav>}
     {leaving && <Window title="저장하지 않은 값이 있어요" onClose={() => setLeaving(null)}><p className="ops-note">지금 나가면 바꾼 값이 사라져요.</p>
       <div className="ops-pair"><button type="button" className="ops-button soft" onClick={() => open(leaving)}>그대로 나가기</button><button type="button" className="ops-button main" onClick={() => setLeaving(null)}>계속 고치기</button></div></Window>}

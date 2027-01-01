@@ -23,7 +23,7 @@ export function changeName(target: string, after: Record<string, unknown> = {}):
   if (kind === "operation") return consoleSubject(id)?.name ?? (id === "dailyFree" ? "하루 무료 이용" : "설정");
   return { claw: "캐릭터 뽑기", bingo: "빙고 플러스", "commute-location": "회사 위치", "market-holiday": "시장이 쉬는 날", "stock-ai": "AI 뉴스", "stock-news": "주식 뉴스" }[kind!] ?? "설정";
 }
-const plain = (value: unknown): string => value === null || value === undefined ? "없음" : typeof value === "boolean" ? (value ? "켜기" : "끄기") : typeof value === "object" ? "바뀐 내용" : String(value);
+const plain = (value: unknown): string => value === null || value === undefined ? "없음" : typeof value === "boolean" ? (value ? "켜짐" : "꺼짐") : typeof value === "object" ? "바뀐 내용" : String(value);
 /** What was done to an account. A correction or a gift has no value from before. */
 function accountLines({ before, after }: ConsoleChange): [name: string, from: string, to: string][] {
   const signed = (value: unknown, unit: string) => `${Number(value) > 0 ? "+" : "−"}${Math.abs(Number(value)).toLocaleString("ko-KR")}${unit}`, yes = (value: unknown, on: string, off: string) => value ? on : off;
@@ -49,7 +49,7 @@ function lines(change: ConsoleChange): [name: string, from: string, to: string][
     if (after.deleted) return [[title, "", "지움"]];
     return [before.title === undefined ? [title, "", after.at && Date.parse(String(after.at)) > Date.parse(change.createdAt) ? "예약" : "올림"] : before.title === after.title ? [title, "", "고침"] : ["제목", String(before.title), title],
       ...(before.title !== undefined && before.at !== after.at ? [["올리는 때", moment(before.at), moment(after.at)] as [string, string, string]] : []),
-      ...(!!before.pinned !== !!after.pinned ? [["맨 위에 고정", before.pinned ? "켜기" : "", after.pinned ? "켜기" : "끄기"] as [string, string, string]] : []),
+      ...(!!before.pinned !== !!after.pinned ? [["맨 위에 고정", before.pinned ? "켜짐" : "", after.pinned ? "켜짐" : "꺼짐"] as [string, string, string]] : []),
       ...(!!before.push !== !!after.push ? [["알림", "", after.push ? "보내기" : "보내지 않기"] as [string, string, string]] : [])];
   }
   const keys = [...new Set([...Object.keys(change.before ?? {}), ...Object.keys(change.after ?? {})])];

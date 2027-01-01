@@ -394,7 +394,7 @@ describe('금고 털기 in D1', () => {
   it('settles payouts and notifications atomically, including overlapping cron ticks and history reads', async () => {
     await seed();
     await Promise.all([tick(OPEN), tick(OPEN)]);
-    const { recent } = await readNotificationSummary(d1(OPEN), 'yeseo', new Date(OPEN));
+    const { recent } = (await readNotificationSummary(d1(OPEN), 'yeseo', new Date(OPEN))).notifications;
     expect(recent).toMatchObject([{ payload: { kind: 'vault', event: 'open', total: 10_000 } }]);
     expect(isToastWorthy(recent[0]!, 'yeseo', OPEN)).toBe(true);
     await fund('min', 1_000);
@@ -408,9 +408,9 @@ describe('금고 털기 in D1', () => {
     expect(await notifications('min', CLOSE)).toHaveLength(1);
     await db.prepare('DROP TRIGGER fail_vault_notice').run();
     await Promise.all([tick(CLOSE), tick(CLOSE), read('yeseo', CLOSE)]);
-    expect((await readNotificationSummary(d1(CLOSE), 'min', new Date(CLOSE))).recent)
+    expect((await readNotificationSummary(d1(CLOSE), 'min', new Date(CLOSE))).notifications.recent)
       .toMatchObject([{ payload: { kind: 'vault', event: 'result', roundId: FIRST } }]);
-    expect((await readNotificationSummary(d1(CLOSE), 'yeseo', new Date(CLOSE))).recent).toEqual([]);
+    expect((await readNotificationSummary(d1(CLOSE), 'yeseo', new Date(CLOSE))).notifications.recent).toEqual([]);
     await tick(CLOSE + HOUR);
     expect(await payouts()).toEqual([{ user_id: 'min', amount: 4_000 }, { user_id: 'siwon', amount: 6_000 }]);
     expect(await wallet('min')).toBe(5_000);

@@ -79,7 +79,7 @@ describe('예기요 in D1', () => {
     expect(await count('stock_events')).toBe(4);
     expect(await count('stock_news')).toBe(0);
     expect(await count('notifications')).toBe(4);
-    const notices = await readNotificationSummary(db, 'siwon', close);
+    const notices = (await readNotificationSummary(db, 'siwon', close)).notifications;
     expect(notices.recent.map(item => item.payload)).toEqual([{ kind: 'snack', roundDate: EVE }]);
     expect((await db.prepare('SELECT user_id, currency, amount, week_start, created_at FROM ledger ORDER BY user_id').all()).results).toEqual([
       { user_id: 'fourth', currency: 'score', amount: 10, week_start: '2026-12-21', created_at: close.toISOString() },

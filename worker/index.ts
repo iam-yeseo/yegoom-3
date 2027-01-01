@@ -1,5 +1,5 @@
 import { CATCHMIND_ROUND } from './ledger-source';
-import { advancePosts, knownPosts, postsRoute, readPosts } from './posts';
+import { advancePosts, knownPosts, postsRoute, shownPosts } from './posts';
 import { isPostId } from '../shared/posts';
 import { AccountError, accountsRoute } from './accounts';
 import { AdminAccessError } from './admin-grant';
@@ -553,7 +553,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
     .bind(user.id, ...GAME_IDS.map(id => GAME_RULES[id].author)).all<Omit<BootstrapProfile, 'weeklyScore'> & { chatVersion: number }>();
   const profiles = Promise.all([profileRows, weeklyScores(env.DB, weekStart(now), now.getTime())])
     .then(([result, scores]): BootstrapProfile[] => result.results.map(({ chatVersion: _chatVersion, ...row }) => ({ ...row, weeklyScore: scores.get(row.id) ?? 0 })));
-  const [roster, games, ledger, dailyScores, attendance, kuji, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, toilet, { kujiNextPrice: _usualPrice, ...dailyFree }, launchGift, notifications, lottoNotice, rankResults, stock, olympics, posts] = await Promise.all([
+  const [roster, games, ledger, dailyScores, attendance, kuji, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, toilet, { kujiNextPrice: _usualPrice, ...dailyFree }, launchGift, { notifications, posts }, lottoNotice, rankResults, stock, olympics] = await Promise.all([
     profiles,
     readGames(env.DB, user, GAME_IDS, now, profiles),
     includeHistory ? env.DB.prepare('SELECT id, currency, amount, reason, created_at AS createdAt FROM ledger WHERE user_id = ? ORDER BY created_at DESC LIMIT 50').bind(user.id).all<LedgerEntry>() : null,
@@ -577,7 +577,6 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
     // Until the seed secret is configured the market cannot run; the tile says "준비 중".
     FEATURES.stock && env.STOCK_SEED_SECRET ? readStockHome(env.DB, user, now.getTime()) : null,
     readOlympicsSummary(env.DB, user, now.getTime()),
-    readPosts(env.DB, now.getTime()),
   ]);
   const viewer = roster.find(player => player.id === user.id);
   const players = roster.filter(player => player.role === 'player' && player.active === 1)
@@ -586,7 +585,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
       character: player.character ?? defaultCharacter(player.username), photoVersion: player.photo_version, weeklyScore: player.weeklyScore, tag: tagOf(player), ...(player.rank_hidden ? { rankHidden: true as const } : {}) }));
   const summary: BootstrapSummary = { user: userView(user, viewer), players, games, attendance,
     inventory: { lottoTickets: viewer?.lottoTickets ?? 0, speettoTickets: viewer?.speettoTickets ?? 0, tagTickets: viewer?.tagTickets ?? 0 }, ...dailyFree,
-    kuji, lottoNotice, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, vault, quiz, snack, toilet, olympics, launchGift, notifications, noticesRead: parseNoticesRead(user.notices_read_json), posts,
+    kuji, lottoNotice, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, vault, quiz, snack, toilet, olympics, launchGift, notifications, noticesRead: parseNoticesRead(user.notices_read_json), posts: shownPosts(posts, now.getTime()),
     chatVersion: (await profileRows).results[0]?.chatVersion ?? 0,
     rankResults, stock, gamesOff, settings: publicValues(now.getTime()), serverTime: now.toISOString(), timeZone: TIME_ZONE };
   return ledger && dailyScores ? { ...summary, ledger: ledger.results, dailyScores } : summary;

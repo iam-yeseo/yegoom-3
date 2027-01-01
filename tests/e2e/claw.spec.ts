@@ -401,7 +401,7 @@ test('claw reads on entry and visibility, never polls, and gives administrators 
   await page.getByLabel('아이디', { exact: true }).fill('admin');
   await page.getByLabel('비밀번호', { exact: true }).fill('e2e-only-password-2026');
   await button(page, '예굼방 들어가기').click({ force: true });
-  await expect(page.locator('.room-name').filter({ hasText: 'admin님' })).toBeVisible();
+  await expect(page.locator('.ops-shell')).toBeVisible();
   let reads = 0;
   page.on('request', request => { if (request.method() === 'GET' && new URL(request.url()).pathname === '/api/claw') reads++; });
   await page.evaluate(() => { location.hash = '/play/claw'; });

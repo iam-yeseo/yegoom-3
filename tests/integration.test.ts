@@ -3434,13 +3434,13 @@ describe('Worker and D1 integration', () => {
         VALUES ('speetto', 'all', NULL, 'siwon', '{"kind":"speetto","prize":1500}', ?, ?)`)
         .bind(new Date(now.getTime() - index * 1000).toISOString(), `recent-fixture:${index}`)));
       const observed = measuredDatabase(db, now.getTime());
-      expect((await readNotificationSummary(observed.binding, 'min', now)).recent).toHaveLength(5);
+      expect((await readNotificationSummary(observed.binding, 'min', now)).notifications.recent).toHaveLength(5);
       const before = observed.rowsRead(); observed.reset();
       await db.batch(Array.from({ length: 200 }, (_, index) => db.prepare(`INSERT INTO notifications
         (kind, audience, user_id, actor_id, payload_json, created_at, reference)
         VALUES ('speetto', 'all', NULL, 'siwon', '{"kind":"speetto","prize":1500}', ?, ?)`)
         .bind(new Date(now.getTime() - 600000 - index * 1000).toISOString(), `old-fixture:${index}`)));
-      const summary = await readNotificationSummary(observed.binding, 'min', now);
+      const summary = (await readNotificationSummary(observed.binding, 'min', now)).notifications;
       expect(summary.recent).toHaveLength(5);
       expect(summary.unread).toBe(99);
       expect(observed.rowsRead()).toBeLessThanOrEqual(before + 100);

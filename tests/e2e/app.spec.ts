@@ -35,7 +35,7 @@ async function login(page: Page, username: string) {
   await page.getByLabel('아이디', { exact: true }).fill(username);
   await page.getByLabel('비밀번호', { exact: true }).fill('e2e-only-password-2026');
   await page.getByRole('button', { name: '예굼방 들어가기' }).click();
-  await expect(page.locator('.room-name').filter({ hasText: `${username}님` })).toBeVisible();
+  await expect(username === 'admin' ? page.locator('.ops-shell') : page.locator('.room-name').filter({ hasText: `${username}님` })).toBeVisible();
 }
 
 test('mobile and desktop previews render all game screens without errors or overflow', async ({ page }) => {
@@ -483,8 +483,6 @@ test('administrators cannot claim attendance through the screen or the API', asy
   await login(page, 'admin');
   const before = await snapshot(page);
   expect(before.attendance.canClaim).toBe(false);
-  await expect(page.locator('.todo-card')).toBeVisible();
-  await expect(page.locator('.attendance-card')).toHaveCount(0);
   await page.goto('/#/attendance');
   await expect(page.getByRole('heading', { name: '출석 체크', exact: true })).toBeVisible();
   const claims = page.getByRole('button', { name: /^받기/ });
@@ -792,7 +790,7 @@ test('kuji grade modals close accessibly and a multi-purchase updates real gold,
   expect(response.request().postDataJSON()).toMatchObject({ positions, expectedCost: 1000 });
   expect(data.purchase!.cost).toBe(1000);
   expect(data.kuji.nextPrice).toBe(500);
-  expect(data.purchase!.reward).toEqual({ gold: 100, score: 10, lottoTickets: 3, speettoTickets: 0 });
+  expect(data.purchase!.reward).toEqual({ gold: 100, score: 10, lottoTickets: 3, speettoTickets: 0, tagTickets: 0 });
   expect(data.purchase!.cells.map(cell => cell.position).sort()).toEqual([...positions].sort());
   const receipt = page.getByRole('dialog', { name: '뽑은 쿠지', exact: true });
   await expect(receipt.locator('.kuji-ticket')).toHaveCount(2);

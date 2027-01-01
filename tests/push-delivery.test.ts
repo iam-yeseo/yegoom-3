@@ -110,7 +110,7 @@ describe('push subscriptions and queued delivery', () => {
       await notify(db, { kind: 'game', audience: 'user', userId, payload: { kind: 'snack', roundDate: '2026-12-16' },
         reference: 'notification:snack:2026-12-16:' + userId, createdAt: created.toISOString() }).run();
     }
-    const { recent } = await readNotificationSummary(db, 'min', created);
+    const { recent } = (await readNotificationSummary(db, 'min', created)).notifications;
     expect(recent).toHaveLength(1);
     expect(isToastWorthy(recent[0]!, 'min', created.getTime())).toBe(true);
     await drain(created.getTime());

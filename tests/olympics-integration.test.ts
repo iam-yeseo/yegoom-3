@@ -212,7 +212,7 @@ describe('the ceremony', () => {
     expect(state.daily.find(entry => entry.userId === min && entry.date === '2027-01-04')).toMatchObject({ points: 7 });
     // No score rows: the weekly ranking never sees the Olympics.
     expect(await db.prepare("SELECT COUNT(*) AS n FROM ledger WHERE reference LIKE 'olympics:%' AND currency = 'score'").first('n')).toBe(0);
-    const news = await readNotificationSummary(d1(), min, new Date(at(4, '22:01:00')));
+    const news = (await readNotificationSummary(d1(), min, new Date(at(4, '22:01:00')))).notifications;
     expect(news.recent.map(entry => entry.payload)).toContainEqual({ kind: 'olympics', event: 'ceremony', date: '2027-01-04', medals: [1, 1, 0], gold: 1500 });
   });
 

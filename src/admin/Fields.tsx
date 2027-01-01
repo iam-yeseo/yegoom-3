@@ -39,7 +39,11 @@ function LineView({ line }: { line: Line }) {
   const draft = useDraft();
   if (isNote(line)) return <Row label={line.note} desc={line.desc}><span className="ops-said">{line.value}</span></Row>;
   if (line.only && draft.read(line.only[0]) !== line.only[1]) return null;
-  if (isPair(line)) return <Row label={line.label} desc={line.desc} stack={line.pair[0].type === "time" || line.pair[0].type === "date"}><span className="ops-two">{line.pair.map(field => <FieldControl key={field.key} field={field} />)}</span></Row>;
+  if (isPair(line)) {
+    const span = line.pair[0].type === "time" || line.pair[0].type === "date";
+    return <Row label={line.label} desc={line.desc} stack={span}><span className={`ops-two${span ? " span" : ""}`}>{line.pair.map((field, at) => span
+      ? <span key={field.key}><FieldControl field={field} /><small>{at ? "까지" : "부터"}</small></span> : <FieldControl key={field.key} field={field} />)}</span></Row>;
+  }
   if (line.type === "text" && line.rows) return <Row stack label={line.label} desc={line.desc}><FieldControl field={line} /></Row>;
   if (line.type === "table") return <FieldControl field={line} />;
   return <Row label={line.label} desc={line.desc}><FieldControl field={line} /></Row>;

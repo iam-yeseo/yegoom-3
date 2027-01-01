@@ -22,7 +22,8 @@ async function expectPlayable(page: Page) {
   }
   await page.evaluate(() => window.scrollTo(0, 0));
 }
-const adminRow = (page: Page) => page.getByRole('region', { name: '야추다이스 운영 설정', exact: true });
+/** The card at the top of the game's own screen in the operator console. */
+const adminHead = (page: Page) => page.locator('.ops-head', { hasText: '야추다이스' });
 const gameRow = (page: Page) => page.locator('.game-row', { hasText: '야추다이스' });
 
 async function capture(page: Page, info: TestInfo, name: string) {
@@ -33,15 +34,12 @@ async function capture(page: Page, info: TestInfo, name: string) {
 }
 
 async function setAvailability(page: Page, enabled: boolean) {
-  const toggle = adminRow(page).getByRole('switch', { name: '야추다이스 운영', exact: true });
+  const toggle = adminHead(page).getByRole('switch', { name: '야추다이스 운영', exact: true });
   await expect(toggle).toBeChecked({ checked: !enabled });
   await toggle.click();
   await expect(toggle).toBeChecked({ checked: enabled });
   await expect(toggle).toBeEnabled();
-  await expect(toggle).toHaveText(enabled ? '켜짐' : '꺼짐');
-  const latest = page.getByRole('region', { name: '최근 변경 기록' }).locator('li.card').first();
-  await expect(latest).toContainText('야추다이스');
-  await expect(latest).toContainText(enabled ? '운영 꺼짐 → 켜짐' : '운영 켜짐 → 꺼짐');
+  await expect(adminHead(page)).toContainText(enabled ? '1등 5점' : '꺼 두었어요. 새로 시작할 수 없어요');
 }
 
 async function expectPaused(page: Page) {
@@ -51,25 +49,21 @@ async function expectPaused(page: Page) {
   await expect(page.getByRole('button', { name: /대신 플레이$|게임 시작하기/ })).toHaveCount(0);
 }
 
-test('the administrator preview can pause Yacht locally and inspect it from the games list', async ({ page }) => {
+test('the administrator preview can pause Yacht locally and open it from the console', async ({ page }) => {
   const requests: string[] = [];
   await page.route('**/api/**', route => { requests.push(route.request().url()); return route.abort(); });
-  await page.goto('/#/preview/admin');
-  await expect(page).toHaveURL(/#\/preview\/games$/);
+  await page.goto('/#/preview/admin/games/yacht');
   await setAvailability(page, false);
-  await expect(adminRow(page)).toContainText('잠시 쉬는 중이에요');
-  await page.getByRole('navigation', { name: '주요 메뉴' }).getByRole('button', { name: '홈', exact: true }).click();
-  await expect(page.locator('.home-tile', { hasText: '야추다이스' })).toContainText('쉬는 중');
-  await page.goto('/#/preview/games');
-  await adminRow(page).locator('.admin-row-open').click();
+  await page.getByRole('button', { name: '게임 열어 보기' }).click();
   await expectPaused(page);
-  await page.goto('/#/preview/games');
+  await page.goto('/#/preview/admin/games');
+  await expect(page.getByRole('navigation', { name: '게임 목록' }).getByRole('button', { name: /^야추다이스\s*꺼짐/ })).toBeVisible();
+  await page.goto('/#/preview/admin/games/yacht');
   await setAvailability(page, true);
-  await expect(adminRow(page)).not.toContainText('잠시 쉬는 중이에요');
   expect(requests).toEqual([]);
 });
 
-test('the games tab switch freezes a held roll, keeps the table readable and restarts the ten-minute clock', async ({ browser }, info) => {
+test('the console switch freezes a held roll, keeps the table readable and restarts the ten-minute clock', async ({ browser }, info) => {
   test.setTimeout(260_000);
   const times = ['2026-10-30T00:00:00Z', '2026-10-30T00:03:00Z', '2026-10-30T00:18:00Z'];
   const servers = await startClockServers('yacht-switch', 8823, times);
@@ -104,10 +98,8 @@ test('the games tab switch freezes a held roll, keeps the table readable and res
     // Three minutes of the current turn have elapsed before the operator pauses it.
     const clocks = [ownerClock, adminClock, friendClock];
     await Promise.all(clocks.map(clock => clock.moveTo(1)));
-    await admin.goto(origin + '/#/games');
+    await admin.goto(origin + '/#/admin/games/yacht');
     await setAvailability(admin, false);
-    await expect(adminRow(admin)).toContainText('잠시 쉬는 중이에요');
-    await adminRow(admin).evaluate(row => row.scrollIntoView({ block: 'center' }));
     await capture(admin, info, 'yacht-admin-off');
     await expectPaused(player);
     await expect(player.locator('.yacht-note')).toContainText('다시 열리면 이 차례부터 이어가고');
@@ -130,7 +122,6 @@ test('the games tab switch freezes a held roll, keeps the table readable and res
 
     await admin.reload();
     await setAvailability(admin, true);
-    await adminRow(admin).evaluate(row => row.scrollIntoView({ block: 'center' }));
     await capture(admin, info, 'yacht-admin');
     // The 15 minutes paused cannot give another player an immediate takeover.
     await expect(friend.locator('.yacht-wait')).toContainText('10:00', { timeout: 12_000 });

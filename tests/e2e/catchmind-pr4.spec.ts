@@ -286,6 +286,6 @@ test('the administrator preview stays serverless', async ({ page }) => {
   const apiCalls: string[] = [];
   await page.route('**/api/**', route => { apiCalls.push(route.request().url()); return route.abort(); });
   await page.goto('/#/preview/admin');
-  await expect(page.locator('.admin-page')).toBeVisible();
+  await expect(page.locator('.ops-shell')).toBeVisible();
   expect(apiCalls).toEqual([]);
 });

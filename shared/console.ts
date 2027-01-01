@@ -104,7 +104,7 @@ export function fieldText(field: Field, value: unknown, stockName: (ticker: stri
       const shown = shownNumber(field, value);
       return !shown && field.zero ? field.zero : `${shown.toLocaleString('ko-KR')}${field.unit}`;
     }
-    case 'switch': return value ? '켜기' : '끄기';
+    case 'switch': return value ? '켜짐' : '꺼짐';
     case 'choice': return field.options.find(([id]) => id === value)?.[1] ?? '고르지 않음';
     case 'time': return timeText(String(value));
     case 'hour': return `${value}시`;

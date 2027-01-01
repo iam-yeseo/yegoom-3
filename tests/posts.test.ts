@@ -6,9 +6,13 @@ import { NOTICES, parseNoticesRead } from '../shared/notices';
 import { notificationText } from '../shared/notifications';
 import { allNotices, type Post } from '../shared/posts';
 import { readConsoleHistory } from '../worker/console';
-import { advancePosts, knownPosts, postsRoute, readPosts } from '../worker/posts';
+import { advancePosts, knownPosts, postsRoute, shownPosts } from '../worker/posts';
+import { readNotificationSummary } from '../worker/notifications';
 import { clearSettings, setSettings } from './console-settings';
 import { seedPushDatabase } from './push-database';
+
+/** As the bootstrap reads them: along with the notifications. */
+const readPosts = async (db: D1Database, now: number) => shownPosts((await readNotificationSummary(db, 'nobody', new Date(now))).posts, now);
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 const draft = (id: string, rest: Record<string, unknown> = {}) => ({ id, title: '스피또가 250G로 내려갔어요', summary: '새해 동안 더 가볍게 긁어 보세요.', lines: [' 300G에서  250G가 됐어요. ', ''], at: null, pinned: false, push: false, ...rest });

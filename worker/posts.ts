@@ -1,19 +1,15 @@
 import type { AdminGrant } from './admin-grant';
 import { requireAdminGrant } from './admin-grant';
 import { auditRow } from './console';
-import { NotificationError, notify } from './notifications';
+import { NotificationError, notify, type PostRow } from './notifications';
 import { EVENTS, eventEffect, eventReminder } from '../shared/events';
 import { POST_RULES, eventPosts, readPost, type OpsPost, type Post } from '../shared/posts';
 
-interface Row { id: string; title: string; summary: string; lines_json: string; at: number; pinned: number; push: number; by: string }
-const view = (row: Row): Post => ({ id: row.id, title: row.title, summary: row.summary, lines: JSON.parse(row.lines_json) as string[], at: row.at, pinned: row.pinned === 1 });
+interface Row extends PostRow { push: number; by: string }
+const view = (row: PostRow): Post => ({ id: row.id, title: row.title, summary: row.summary, lines: JSON.parse(row.lines_json) as string[], at: row.at, pinned: row.pinned === 1 });
 
-/** What a reader gets with the bootstrap: the newest posts, every pinned one, and those of the events. */
-export async function readPosts(db: D1Database, now: number): Promise<Post[]> {
-  const rows = (await db.prepare(`SELECT * FROM (SELECT * FROM posts WHERE deleted_at IS NULL AND at <= ?1 ORDER BY at DESC LIMIT ?2)
-    UNION SELECT * FROM posts WHERE deleted_at IS NULL AND at <= ?1 AND pinned = 1`).bind(now, POST_RULES.shown).all<Row>()).results;
-  return [...rows.map(view), ...eventPosts(now)];
-}
+/** What a reader gets with the bootstrap: the posts read along with the notifications, and those of the events. */
+export const shownPosts = (rows: readonly PostRow[], now: number): Post[] => [...rows.map(view), ...eventPosts(now)];
 /** Of the ids a reader says they opened, those of posts that exist. */
 export async function knownPosts(db: D1Database, ids: readonly string[], now: number): Promise<string[]> {
   if (!ids.length) return [];

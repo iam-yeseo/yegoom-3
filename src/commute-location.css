@@ -1,0 +1,11 @@
+/* The company location form, for operators only. */
+.commute-location .form-error, .commute-location .form-success { margin: 0; padding: 12px 14px; font-size: 12px; line-height: 1.7; border-radius: 12px; word-break: keep-all; }
+.commute-location .form-error { color: #b5432f; background: #ffe6df; }
+.commute-location .form-success { color: #256f55; background: #e3f6ee; }
+.commute-location .stack-card > p:not([role]) { margin: 0; color: var(--muted); font-size: var(--fs-body); line-height: 1.6; }
+.commute-location label { display: grid; gap: 8px; font-size: var(--fs-body); font-weight: 800; }
+.commute-location input { min-width: 0; width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid #ece6e0; border-radius: 14px; background: var(--cream); color: var(--text); font-size: var(--fs-input); font-variant-numeric: tabular-nums; appearance: textfield; }
+.commute-location input::-webkit-inner-spin-button, .commute-location input::-webkit-outer-spin-button { appearance: none; }
+.commute-location input[aria-invalid="true"] { border-color: var(--coral); }
+.commute-location .commute-radius { padding-top: 14px; border-top: 1px solid #f3eee8; }
+.commute-location .commute-radius strong { font-size: var(--fs-body); }

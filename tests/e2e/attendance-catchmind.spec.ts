@@ -45,7 +45,7 @@ async function login(page: Page, username: string) {
   await page.getByLabel('아이디', { exact: true }).fill(username);
   await page.getByLabel('비밀번호', { exact: true }).fill('e2e-only-password-2026');
   await page.getByRole('button', { name: '예굼방 들어가기', exact: true }).click();
-  await expect(page.locator('.home')).toBeVisible();
+  await expect(page.locator(username === 'admin' ? '.ops-shell' : '.home')).toBeVisible();
 }
 async function navigate(page: Page, path: string) { await page.evaluate(value => { location.hash = value; }, path); }
 async function capture(page: Page, mode: string, state: string, width: number, info: TestInfo) {
