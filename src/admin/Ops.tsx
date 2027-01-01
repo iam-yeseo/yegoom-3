@@ -8,7 +8,7 @@ import { createPreviewClient } from "./preview";
 let previewClient: { client: ReturnType<typeof createPreviewClient>; tell: { current: (switches: GameSwitches) => void } } | null = null;
 /** The operator's screens with the client they talk to. */
 export default function Ops({ owner, preview, write, onSwitches, ...props }: {
-  owner: string; preview: boolean; screen: Screen; go: (screen: Screen) => void; open: (path: string) => void; onChanged: () => void;
+  owner: string; preview: boolean; online: boolean; onUpdate?: () => void; screen: Screen; go: (screen: Screen) => void; open: (path: string) => void; onChanged: () => void;
   write: <T>(action: () => Promise<T>) => Promise<T>; onSwitches: (switches: GameSwitches) => void;
 }) {
   const latest = useRef(write);

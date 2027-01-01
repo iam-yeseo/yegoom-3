@@ -315,6 +315,8 @@ test('a notice from the operator and an event are on the player\'s screens', asy
   await page.getByLabel('제목', { exact: true }).fill('오늘은 붕어빵 먹는 날');
   await page.getByLabel('한 줄 요약', { exact: true }).fill('따뜻할 때 드세요');
   await page.getByLabel('바뀐 점 1', { exact: true }).fill('꼬리부터 먹어도 괜찮아요.');
+  // The game's own notices are dated after this server's clock, so the post is kept on top.
+  await page.getByRole('switch', { name: '맨 위에 고정', exact: true }).click();
   await page.getByRole('button', { name: '공지 올리기', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: '올리기', exact: true }).click();
   await expect(card(page, '지난 공지와 예약')).toContainText('오늘은 붕어빵 먹는 날');
@@ -345,4 +347,9 @@ test('the practice console works without a server, from a change to its record',
   await navigate(page, '/preview/admin/history');
   await expect(page.locator('.ops-body')).toContainText('기상시간 맞히기');
   expect(requests).toEqual([]);
+  // The console lies over the app's own banner, so it says this itself.
+  await page.context().setOffline(true);
+  await expect(page.locator('.ops-main')).toContainText('오프라인이에요. 연결되면 저장할 수 있어요.');
+  await page.context().setOffline(false);
+  await expect(page.locator('.ops-main')).not.toContainText('오프라인이에요');
 });

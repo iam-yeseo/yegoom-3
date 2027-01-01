@@ -51,6 +51,8 @@ interface Props {
   open: (path: string) => void;
   /** After anything a player's screen also shows has changed. */
   onChanged: () => void;
+  /** The app's own banners lie under the console. */
+  online: boolean; onUpdate?: () => void;
 }
 export default function Console({ client, onChanged, ...props }: Props) {
   const [state, setState] = useState<AdminState | null>(null), [error, setError] = useState(""), [busy, setBusy] = useState(false), [flipping, setFlipping] = useState<string | null>(null);
@@ -83,7 +85,7 @@ export default function Console({ client, onChanged, ...props }: Props) {
   return <DraftProvider state={state} busy={busy} onSave={save} onPost={next => { setPost(next); props.go("notices"); }} screens={<Shell {...props} state={state} client={client} error={error} told={{ owner: props.owner, client, photos, onPhotos: setPhotos, reports, onReports: setReports }} post={post} onPost={setPost} onState={changed} onSave={save} onFlip={(id, on) => void flip(id, on)} flipping={flipping} onRetry={() => void load()} />} />;
 }
 
-function Shell({ client, screen, preview, go, open, state, error, told, post, onPost, onState, onSave, onFlip, flipping, onRetry }: Omit<Props, "onChanged"> & { state: AdminState; error: string; told: ReportProps; post: PostDraft; onPost: (post: PostDraft) => void; onState: (state: AdminState) => void; onSave: (input: ConsoleSave) => Promise<void>; onFlip: (id: string, on: boolean) => void; flipping: string | null; onRetry: () => void }) {
+function Shell({ client, screen, preview, online, onUpdate, go, open, state, error, told, post, onPost, onState, onSave, onFlip, flipping, onRetry }: Omit<Props, "onChanged"> & { state: AdminState; error: string; told: ReportProps; post: PostDraft; onPost: (post: PostDraft) => void; onState: (state: AdminState) => void; onSave: (input: ConsoleSave) => Promise<void>; onFlip: (id: string, on: boolean) => void; flipping: string | null; onRetry: () => void }) {
   const wide = useDesktop(), draft = useDraft(), [leaving, setLeaving] = useState<string | null>(null), body = useRef<HTMLDivElement>(null);
   const [section = "", picked] = screen.split("/"), reports = told.photos && told.reports && told.photos.length + told.reports.filter(item => item.hiddenAt === null).length;
   const item = MENU.find(entry => entry.id === section) ?? (section === "more" ? { id: "more", name: "더보기" } : MENU[0]!);
@@ -119,6 +121,9 @@ function Shell({ client, screen, preview, go, open, state, error, told, post, on
         <div><h1>{title}</h1>{section === "" && <p>{holidayName(state.today) ? `오늘은 ${holidayName(state.today)}이에요.` : isWeekend(state.today) ? "오늘은 주말이에요." : "오늘은 예측 게임과 주식이 모두 열리는 날이에요."}</p>}</div>
         {section === "games" && !detail && <button type="button" className="ops-text-button" onClick={() => go("rest")}>모든 게임의 쉬는 날<Icon name="right" size={14} width={2.6} /></button>}
         {section === "" && <button type="button" className="ops-button white" onClick={() => go("notices")}>공지 쓰기<Icon name="right" size={14} width={2.6} /></button>}</header>
+      {!online && <p className="ops-preview" role="status">오프라인이에요. 연결되면 저장할 수 있어요.</p>}
+      {/* Not while values wait to be saved: a new page would lose them. */}
+      {onUpdate && !draft.subjects.size && <p className="ops-preview" role="status">새 버전이 나왔어요. <button type="button" className="ops-text-button" onClick={onUpdate}>새로고침</button></p>}
       {preview && <p className="ops-preview" role="note">연습용 화면이에요. 여기에서 바꾼 값은 실제 게임에 반영되지 않아요.</p>}
       {error && <div className="ops-card ops-failed" role="alert"><p>{error}</p><button type="button" className="ops-button soft small" onClick={onRetry}>다시 불러오기</button></div>}
       {page}

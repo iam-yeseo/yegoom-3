@@ -1172,7 +1172,7 @@ export default function App() {
       </>
     );
   else if (!view || !me) content = null;
-  else if (opsScreen !== null) content = createPortal(<OpsConsole key={me.id} owner={me.id} preview={demo} screen={opsScreen}
+  else if (opsScreen !== null) content = createPortal(<OpsConsole key={me.id} owner={me.id} preview={demo} screen={opsScreen} online={online} onUpdate={updateReady && online ? applyAppUpdate : undefined}
     go={screen => go(screen ? `/admin/${screen}` : "/admin")} open={go} write={adminWrite} onSwitches={setPreviewSwitches} onChanged={() => { if (!demo) void refresh(); }} />, document.body);
   else if (path === COMMUTE_LOCATION_PATH && adminAllowed) content = <CommuteLocation key={me.id} owner={me.id}
     preview={adminDemo ? previewCompany : undefined} onBack={() => go("/admin/games/commute")} onAccountChanged={accountChanged}
@@ -1545,8 +1545,9 @@ export default function App() {
             <button onClick={applyAppUpdate}>새로고침</button>
           </div>
         )}
-        <NotificationToast notifications={data?.notifications.recent ?? []} userId={data?.user.id ?? null} preview={demo} go={headerGo}
-          serverTime={new Date(Date.now() + (demo ? 0 : serverClockOffset.current)).toISOString()} />
+        {/* The operator's console lies over all of this, so it shows the connection and a new version itself. */}
+        {opsScreen === null && <NotificationToast notifications={data?.notifications.recent ?? []} userId={data?.user.id ?? null} preview={demo} go={headerGo}
+          serverTime={new Date(Date.now() + (demo ? 0 : serverClockOffset.current)).toISOString()} />}
         <div className="screen" ref={screenRef} data-route={route}>
           <ScreenLoadBoundary route={route} online={online} onHome={home}>
             <DesktopGameInfo.Provider value={desktopGame ? gameInfo(desktopGame, path) : undefined}>

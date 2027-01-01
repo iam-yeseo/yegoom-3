@@ -17,6 +17,8 @@
 .ops-top p { margin-top: 4px; color: var(--muted); font-size: 14px; }
 .ops-round { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-left: -12px; border-radius: 50%; }
 .ops-preview { padding: 10px 14px; border-radius: 14px; background: #fff4cc; color: #7a5a00; font-size: 13px; }
+.ops-preview:has(button) { display: flex; align-items: center; justify-content: space-between; padding-block: 2px; }
+.ops-preview .ops-text-button { color: inherit; text-decoration: underline; }
 
 /* Side menu on a PC */
 .ops-side { display: flex; flex-direction: column; gap: 4px; flex: none; width: 209px; padding: 26px 16px; overflow-y: auto; background: #3a3340; color: #f4efe8; }
