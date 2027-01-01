@@ -32,7 +32,8 @@ import type { RankResult, RankResultKey } from "../shared/ranking-rewards";
 import type { StockDetailView, StockMarketView, StockNewsPage, StockTradeInput, StockTradeResponse, StockUnchanged } from "../shared/stock-types";
 import type { ArtKey } from "../shared/characters";
 import type { MysteryActInput, MysteryKeepInput, MysteryStartInput, MysteryState, MysteryWriteResponse, SeasonState } from "../shared/mystery/types";
-import type { AdminState, AdminBingoConfig, AdminClawConfig, PredictionRules } from "../shared/admin";
+import type { AdminState } from "../shared/admin";
+import type { ConsoleHistory, ConsoleSave } from "../shared/console";
 import type { SwitchId } from "../shared/game-switches";
 import type { OlympicDayResult, OlympicFinishResponse, OlympicStartInput, OlympicStartResponse, OlympicsState } from "../shared/olympics/types";
 import type { PushPreferences, PushSettingsResponse, PushSubscriptionInput } from "../shared/push";
@@ -228,19 +229,12 @@ export const api = {
     accountRequest<{ location: CommutePoint | null }>(owner, "/admin/commute-location", { signal })),
   saveCommuteLocation: (owner: string, point: CommutePoint) => bounded(ANSWER_LIMIT_MS, CONFIRM_LATE, signal =>
     accountRequest<{ location: CommutePoint }>(owner, "/admin/commute-location", { method: "PUT", signal, body: JSON.stringify(point) })),
-  saveGameSettings: (id: GameId, rules: PredictionRules, effectiveFrom: string, expectedUserId: string) => request<AdminState>(`/admin/games/${id}`, {
-    method: "PUT", body: JSON.stringify({ rules, effectiveFrom, expectedUserId }),
-  }),
-  saveOperation: ({ target, ...update }: import("../shared/operation-settings").OperationUpdate, expectedUserId: string) =>
-    request<AdminState>(`/admin/operations/${target}`, { method: "PUT", body: JSON.stringify({ ...update, expectedUserId }) }),
-  saveClawSettings: (config: AdminClawConfig, expectedUserId: string) => request<AdminState>("/admin/claw", {
-    method: "PUT", body: JSON.stringify({ ...config, expectedUserId }),
-  }),
+  saveSettings: (owner: string, input: ConsoleSave) => accountRequest<AdminState>(owner, "/admin/settings", { method: "PUT", body: JSON.stringify({ ...input, expectedUserId: owner }) }),
+  cancelSettings: (owner: string, changeId: string) => accountRequest<AdminState>(owner, `/admin/settings/${encodeURIComponent(changeId)}`, { method: "DELETE", body: JSON.stringify({ expectedUserId: owner }) }),
+  adminHistory: (owner: string, { before, kind }: { before?: string | null; kind?: string }) =>
+    accountRequest<ConsoleHistory>(owner, `/admin/history?${new URLSearchParams({ ...(before ? { before } : {}), ...(kind ? { kind } : {}) })}`),
   saveGameSwitch: (game: SwitchId, enabled: boolean, expectedUserId: string) => request<AdminState>(`/admin/game-switches/${game}`, {
     method: "PUT", body: JSON.stringify({ enabled, expectedUserId }) }),
-  saveBingoSettings: (config: AdminBingoConfig, expectedUserId: string, previous: AdminBingoConfig) => request<AdminState>("/admin/bingo", {
-    method: "PUT", body: JSON.stringify({ ...config, previous, expectedUserId }),
-  }),
   updateProfile: (displayName: string, expectedUserId: string) => request<AuthResponse>("/me/profile", { method: "PUT", body: JSON.stringify({ displayName, expectedUserId }) }),
   uploadProfilePhoto: (photo: string, expectedUserId: string) => request<AuthResponse>("/me/photo", { method: "PUT", body: JSON.stringify({ photo, expectedUserId }) }),
   deleteProfilePhoto: (expectedUserId: string) => request<AuthResponse>("/me/photo", { method: "DELETE", body: JSON.stringify({ expectedUserId }) }),

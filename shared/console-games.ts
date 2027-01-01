@@ -8,7 +8,7 @@ const SCORE_ROWS = 10;
 /** The rows of a prediction's score table: the widest gap that still earns each amount. */
 const scoreTable = (id: GameId) => ({
   type: 'table' as const, key: `${id}.scoreTable`, label: '차이별 점수',
-  show: (value: unknown) => (value as Row[]).map(row => `${row.maxDifference === 0 ? '정확히' : id === 'luck' ? `${row.maxDifference}점` : durationLabel(row.maxDifference)} ${row.points}점`).join(', '),
+  rows: (value: unknown) => (value as Row[]).map(row => `${row.maxDifference === 0 ? '정확히' : id === 'luck' ? `${row.maxDifference}점` : durationLabel(row.maxDifference)} ${row.points}점`),
   valid: (value: unknown) => {
     if (!Array.isArray(value) || value.length < 1 || value.length > SCORE_ROWS) return `차이별 점수는 1줄부터 ${SCORE_ROWS}줄까지 둘 수 있어요.`;
     const limit = id === 'luck' ? 100 : 86_399;
@@ -23,10 +23,11 @@ const scoreTable = (id: GameId) => ({
 });
 function prediction(id: GameId, name: string, close: readonly [string, string], open: string | null): Subject {
   return { id, name, cards: [
-    { title: '시간', when: 'tomorrow', tab: '시간', lines: [
+    { title: id === 'commute' ? '시간과 장소' : '시간', when: 'tomorrow', tab: '시간', lines: [
       clock(`${id}.deadline`, '예측 마감', ...close, id === 'wake' ? { desc: '먼저 일어나면 그때 바로 마감돼요' } : {}),
       open ? clock(`${id}.revealTime`, '결과 발표', open, '23:40:00', { desc: '마감보다 늦은 시각만 고를 수 있어요' })
         : say('결과 발표', id === 'wake' ? '기상을 기록하면 바로' : '퇴근을 기록하면 바로'),
+      ...(id === 'commute' ? [num('office.radius', '도착으로 보는 거리', 'm', 50, 500, { step: 10, desc: '회사에서 이 안에 들어오면 기록해요' })] : []),
     ], check: read => open && String(read(`${id}.revealTime`)) <= String(read(`${id}.deadline`)) ? '결과 발표는 예측 마감보다 늦어야 해요.' : null },
     { title: '차이별 점수', when: 'tomorrow', tab: '보상', lines: [scoreTable(id)] },
     { title: '순위별 보상', when: 'tomorrow', tab: '보상', lines: [

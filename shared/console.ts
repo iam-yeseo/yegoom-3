@@ -34,8 +34,8 @@ export interface TimeField extends Base { type: 'time'; min: string; max: string
 /** A whole hour, 0–23 (or 24 for an end). */
 export interface HourField extends Base { type: 'hour'; min: number; max: number }
 export interface StockField extends Base { type: 'stock' }
-/** A table the screen draws on its own; `valid` says what is wrong with a value. */
-export interface TableField extends Base { type: 'table'; valid: (value: unknown) => string | null; show: (value: unknown) => string }
+/** A table the screen draws on its own; `valid` says what is wrong with a value, `rows` reads it line by line. */
+export interface TableField extends Base { type: 'table'; valid: (value: unknown) => string | null; rows: (value: unknown) => string[] }
 export type Field = NumberField | SwitchField | ChoiceField | TimeField | HourField | StockField | TableField;
 /** Two values on one line: points and gold, from and to. */
 export interface Pair { label: string; desc?: string; pair: readonly [Field, Field]; only?: readonly [key: string, value: unknown] }
@@ -54,8 +54,8 @@ export interface Card {
   tab?: '보상' | '시간' | '주가';
   /** The whole card at once: an end before a start, shares that do not add up. */
   check?: (read: Read) => string | null;
-  /** Extra summary the screen draws under the lines. */
-  sum?: 'odds' | 'total';
+  /** Takes the whole width of a PC's screen. */
+  wide?: true;
 }
 export interface Subject {
   id: string;
@@ -98,8 +98,14 @@ export function fieldText(field: Field, value: unknown, stockName: (ticker: stri
     case 'time': return timeText(String(value));
     case 'hour': return `${value}시`;
     case 'stock': return value ? stockName(String(value)) : '고르지 않음';
-    case 'table': return field.show(value);
+    case 'table': return field.rows(value).join(', ') || '없음';
   }
+}
+/** A change in words. Of a table only the lines that differ. */
+export function changeText(field: Field, from: unknown, to: unknown, stockName?: (ticker: string) => string): [from: string, to: string] {
+  if (field.type !== 'table') return [fieldText(field, from, stockName), fieldText(field, to, stockName)];
+  const a = field.rows(from), b = field.rows(to), only = (rows: string[], other: string[]) => rows.filter(row => !other.includes(row)).join(', ') || '없음';
+  return [only(a, b), only(b, a)];
 }
 export function timeText(value: string): string {
   const [h, m] = value.split(':').map(Number);

@@ -24,9 +24,8 @@ import type {
   LaunchGiftResponse, AuthResponse, LuckPhotoResponse, TagResponse, NicknameTagView, AchievementsResponse,
 } from "../shared/types";
 import { normalizeNickname } from "../shared/profile";
-import type { AdminState, AdminBingoConfig, AdminClawConfig, PredictionRules } from "../shared/admin";
-import { createAdminPreview, savePreviewGame, savePreviewClaw, savePreviewBingo, savePreviewOperation, savePreviewSwitch } from "./admin-preview";
-import { SWITCHES, isSwitchGame, switchGameName, type SwitchId } from "../shared/game-switches";
+import { SWITCHES, isSwitchGame, switchGameName, type GameSwitches } from "../shared/game-switches";
+import { setLiveRows } from "../shared/live";
 import { stockInfo } from "../shared/stocks";
 import { GameOff } from "./components/GameOff";
 import { DesktopBrand } from "./components/DesktopBrand";
@@ -34,7 +33,7 @@ import { NotificationToast } from "./NotificationToast";
 import { unreadNoticeCount } from "./notices-unread";
 import { NOTICES_PATH } from "./screens/notices-path";
 import { previewNotificationSummary } from "./notifications-preview";
-import { FEATURES, PREDICTION_IDS, PREDICTION_REWARDS } from "../shared/balance";
+import { FEATURES, PREDICTION_IDS, PREDICTION_RULES } from "../shared/balance";
 import { ANSWER_LIMIT_MS, ApiFailure, GAME_PAUSED_EVENT, api, accountChanged as isAccountChanged } from "./api";
 import { applyAppUpdate, watchAppUpdate } from "./app-update";
 import { onReturn, pollEvery } from "./attention";
@@ -118,12 +117,9 @@ const Kuji = lazyScreen(() => import("./screens/Kuji").then(module => ({ default
 const Catchmind = lazyScreen(() => import("./screens/Catchmind").then(module => ({ default: module.Catchmind })));
 const CatchmindGallery = lazyScreen(() => import("./screens/CatchmindGallery").then(module => ({ default: module.CatchmindGallery })));
 const Achievements = lazyScreen(() => import("./screens/Achievements").then(module => ({ default: module.Achievements })));
-// The operator's tools live on the tabs they belong to; one chunk, loaded only for an operator.
-const AdminGames = lazyScreen(() => import("./screens/Admin").then(module => ({ default: module.AdminGames })));
+// The operator's own screens; one chunk, loaded only for an operator.
+const OpsConsole = lazyScreen(() => import("./admin/Ops"));
 const CommuteLocation = lazyScreen(() => import("./screens/CommuteLocation"));
-const AdminShop = lazyScreen(() => import("./screens/Admin").then(module => ({ default: module.AdminShop })));
-const AdminNotice = lazyScreen(() => import("./screens/Admin").then(module => ({ default: module.AdminNotice })));
-const AdminPhotos = lazyScreen(() => import("./screens/Admin").then(module => ({ default: module.AdminPhotos })));
 const Notifications = lazyScreen(() => import("./screens/Notifications").then(module => ({ default: module.Notifications })));
 const Chat = lazyScreen(() => import("./screens/Chat").then(module => ({ default: module.Chat })));
 const Claw = lazyScreen(() => import("./screens/Claw").then(module => ({ default: module.Claw })));
@@ -146,20 +142,22 @@ const StockMarket = lazyScreen(() => import("./screens/Stock").then(module => ({
 const StockDetail = lazyScreen(() => import("./screens/Stock").then(module => ({ default: module.StockDetail })));
 const StockNews = lazyScreen(() => import("./screens/Stock").then(module => ({ default: module.StockNews })));
 const MyRoom = lazyScreen(() => import("./myroom/MyRoom"));
-const ReportedPhotos = lazyScreen(() => import("./myroom/ReportedPhotos"));
 const Visits = lazyScreen(() => import("./myroom/Visits"));
 const VisitRoom = lazyScreen(() => import("./myroom/VisitRoom"));
 const Invited = lazyScreen(() => import("./myroom/Invited"));
 /** A doll can be brought along to be put on show: /myroom/dolls/15. The room drops that from the address again. */
 const ROOM_PATH = "/myroom", bringPath = (doll: number) => `${ROOM_PATH}/dolls/${doll}`, broughtTo = (path: string) => Number(/^\/myroom\/dolls\/(\d+)$/.exec(path)?.[1]) || undefined;
-const DOLLS_PATH = "/play/claw/dolls", REPORTED_PATH = "/admin/photos";
+const DOLLS_PATH = "/play/claw/dolls";
 const COMMUTE_LOCATION_PATH = "/admin/commute-location";
+/** Where the operator lands instead of a player's home, 게임 and 상점. Every other screen of the app stays open to them. */
+const CONSOLE_HOMES: Record<string, string> = { "/": "", "/admin": "", "/games": "games", "/shop": "shop", "/admin/photos": "notices" };
+const consoleScreen = (path: string): string | null => path in CONSOLE_HOMES ? CONSOLE_HOMES[path]! : path !== COMMUTE_LOCATION_PATH && path.startsWith("/admin/") ? path.slice("/admin/".length) : null;
 
 /** Which file draws a screen. Home, the games tab and the predictions are part of the app itself. */
 const files: [RegExp, { fetch: () => Promise<unknown> }][] = [
-  [/^\/admin\/commute-location$/, CommuteLocation],
+  [/^\/admin\/commute-location$/, CommuteLocation], [/^\/admin(\/|$)/, OpsConsole],
   [/^\/games\/achievements$/, Achievements], [/^\/ranking$/, Ranking], [/^\/shop$/, ShopMain], [/^\/profile$/, Profile],
-  [/^\/attendance$/, Attendance], [/^\/notifications/, Notifications], [/^\/chat$/, Chat], [/^\/myroom(\/dolls\/\d+)?$/, MyRoom], [/^\/myroom\/visits$/, Visits], [/^\/myroom\/visit\//, VisitRoom], [/^\/admin\/photos$/, ReportedPhotos],
+  [/^\/attendance$/, Attendance], [/^\/notifications/, Notifications], [/^\/chat$/, Chat], [/^\/myroom(\/dolls\/\d+)?$/, MyRoom], [/^\/myroom\/visits$/, Visits], [/^\/myroom\/visit\//, VisitRoom],
   [/^\/shop\/lotto$/, Lotto], [/^\/shop\/speetto$/, Speetto], [/^\/shop\/slot$/, Slot], [/^\/shop\/tag/, NicknameTagShop],
   [/^\/stock$/, StockMarket], [/^\/stock\/news$/, StockNews], [/^\/stock\/[A-Z]{4}$/, StockDetail],
   [/^\/(play|shop)\/kuji$/, Kuji], [/^\/play\/snack$/, SnackController], [/^\/play\/catchmind$/, Catchmind], [/^\/play\/catchmind\/gallery$/, CatchmindGallery],
@@ -247,11 +245,11 @@ const previewUser: User = {
   character: null,
   tag: null,
 };
-function PreviewPrediction({ id, scene, rules, me, back, onAchievements }: {
-  id: GameId; scene?: CommutePreview; rules?: PredictionRules; me: User; back: () => void; onAchievements: () => void;
+function PreviewPrediction({ id, scene, me, back, onAchievements }: {
+  id: GameId; scene?: CommutePreview; me: User; back: () => void; onAchievements: () => void;
 }) {
   const viewer = previewViewer(id, scene);
-  const [game, setGame] = useState(() => previewGame(id, rules, scene));
+  const [game, setGame] = useState(() => previewGame(id, undefined, scene));
   const time = id !== "commute" ? "09:12:36" : scene === "author" ? "08:30:10" : scene === "result" ? "18:00:00" : "08:23:22";
   const [offset] = useState(() => Date.parse(`${game.roundDate}T${time}+09:00`) - Date.now());
   const now = () => new Date(Date.now() + offset);
@@ -547,14 +545,8 @@ export default function App() {
   useEffect(() => watchAppUpdate(() => setUpdateReady(true)), []);
   const [stockNoticeOpen, setStockNoticeOpen] = useState(false);
   const [previewAdmin, setPreviewAdmin] = useState(() => route.startsWith("/preview/admin"));
-  const [previewAdminState, setPreviewAdminState] = useState(createAdminPreview);
+  const [previewSwitches, setPreviewSwitches] = useState<Partial<GameSwitches>>({});
   const [previewCompany, setPreviewCompany] = useState<CommutePoint | null>(null);
-  const previewAdminStateRef = useRef(previewAdminState);
-  previewAdminStateRef.current = previewAdminState;
-  const [adminData, setAdminData] = useState<{ owner: string; state: AdminState } | null>(null);
-  const [adminLoading, setAdminLoading] = useState(false);
-  const [adminError, setAdminError] = useState<string | null>(null);
-  const adminGeneration = useRef(0);
   const [previewProfile, setPreviewProfile] = useState<{ displayName: string; photoVersion: number | null; photoUrl: string | null }>({ displayName: previewUser.displayName, photoVersion: null, photoUrl: null });
   const previewPhotoCounter = useRef(0);
   const [previewShop, setPreviewShop] = useState<{ gold: number; score: number; ledger: LedgerEntry[]; lottoNotice: LottoNotice | null; tag: NicknameTagView | null }>({ gold: previewGold, score: 0, ledger: [], lottoNotice: null, tag: null });
@@ -602,7 +594,8 @@ export default function App() {
   const previewAttendance = usePreviewAttendance(demo);
   useLayoutEffect(() => {
     if (demo) {
-      setPreviewAdminState(createAdminPreview());
+      setLiveRows([]);
+      setPreviewSwitches({});
       setPreviewCompany(null);
       setPreviewShop({ gold: previewGold, score: 0, ledger: [], lottoNotice: null, tag: null });
       setPreviewClaw({ summary: previewClawSummary(), gold: 0, score: 0, ledger: [], collection: { counts: {} } });
@@ -626,6 +619,8 @@ export default function App() {
     // An earlier bootstrap can finish after either kind of read receipt.
     // Keep general alarms separate from the monotonic set of opened notices.
     const notifications = lastAlarmRead.current ? { ...next.notifications, unread: lastAlarmRead.current.unread } : next.notifications;
+    // The rules the operator has set come first: every screen reads them while it is drawn.
+    setLiveRows(next.settings);
     setData(current => current?.user.id === next.user.id
       ? { ...next, notifications, noticesRead: [...new Set([...current.noticesRead, ...next.noticesRead])] } : next);
   }, []);
@@ -758,39 +753,13 @@ export default function App() {
   const adminBlocked = /^\/admin(?:\/|$)/.test(requestedPath) && !adminAllowed && !loading && !!data;
   // 예굼탐정단 is closed (2026-12-25), in the preview too. Its code stays for later.
   const mysteryBlocked = !FEATURES.mystery && (demo || !!data) && requestedPath === "/play/mystery";
-  // The 운영 tab is gone: its tools sit on the 게임 and 상점 tabs, so an old link lands on 게임.
-  const adminMoved = adminAllowed && (requestedPath === "/admin" || (demo && requestedPath === REPORTED_PATH));
-  const path = stockBlocked || adminBlocked || mysteryBlocked ? "/" : adminMoved ? "/games" : requestedPath;
+  const path = stockBlocked || adminBlocked || mysteryBlocked ? "/" : requestedPath;
+  const opsScreen = adminAllowed ? consoleScreen(path) : null;
   const noticeUserId = demo ? adminDemo ? "preview-admin" : previewUser.id : data?.user.id;
   const noticeDrawDate = demo ? adminDemo ? null : previewShop.lottoNotice?.drawDate : data?.lottoNotice?.drawDate;
   useEffect(() => {
     if (path === "/shop/lotto" && noticeUserId && noticeDrawDate) markLottoSeen(noticeUserId, noticeDrawDate);
   }, [path, noticeUserId, noticeDrawDate]);
-  const reloadAdmin = useCallback(async () => {
-    if (!adminOwner || demo) return;
-    const generation = ++adminGeneration.current;
-    setAdminLoading(true);
-    setAdminError(null);
-    try {
-      const next = await api.admin(adminOwner);
-      if (generation === adminGeneration.current && activeUserId.current === adminOwner) setAdminData({ owner: adminOwner, state: next });
-    } catch (error) {
-      if (generation === adminGeneration.current) setAdminError(error instanceof Error ? error.message : "운영 설정을 불러오지 못했어요.");
-    } finally {
-      if (generation === adminGeneration.current) setAdminLoading(false);
-    }
-  }, [adminOwner, demo]);
-  useEffect(() => {
-    setAdminData(null);
-    setAdminError(null);
-    setAdminLoading(false);
-    return () => { adminGeneration.current++; };
-  }, [adminOwner, demo]);
-  // Read again each time the operator comes to a tab that holds tools; what was read stays while moving between them.
-  const adminSurface = path === "/games" || path === "/shop";
-  useEffect(() => {
-    if (adminSurface && adminOwner && !demo) void reloadAdmin();
-  }, [adminSurface, path, adminOwner, demo, reloadAdmin, data?.attendance.today]);
   useEffect(() => {
     if (stockBlocked) {
       setStockNoticeOpen(true);
@@ -833,7 +802,7 @@ export default function App() {
   /** The arrow at the top of a game: back to the tab it was opened from. */
   const back = () => {
     const from = pathOf(openedFrom() ?? "/");
-    go(isTab(from) ? from : "/");
+    go(isTab(from) || adminAllowed && from.startsWith("/admin") ? from : "/");
   };
   const accountChanged = useCallback(() => {
     if (demo) return;
@@ -993,90 +962,15 @@ export default function App() {
     await mutate(async () => { receipt = await action(); return receipt; }, () => {});
     return receipt;
   }
-  async function saveAdmin(action: (owner: string) => Promise<AdminState>) {
-    const owner = adminOwner;
-    if (!owner) throw new ApiFailure(403, "운영자만 설정을 바꿀 수 있어요.");
-    adminGeneration.current++;
-    setAdminLoading(false);
+  /** The operator's changes wait their turn with the app's other writes, and never reach an account that has changed. */
+  async function adminWrite<T>(action: () => Promise<T>): Promise<T> {
+    let receipt!: T;
     await mutate(async () => {
-      if (activeUserId.current !== owner) throw new ApiFailure(409, "로그인한 계정이 바뀌었어요. 다시 열어 주세요.");
-      return action(owner);
-    }, state => {
-      if (activeUserId.current === owner) {
-        // A read started while this write was pending must not replace its receipt.
-        adminGeneration.current++;
-        setAdminLoading(false);
-        setAdminError(null);
-        setAdminData({ owner, state });
-      }
-    }).catch(async error => {
-      if (activeUserId.current === owner) await reloadAdmin();
-      throw error;
-    });
-    await refresh();
-  }
-  async function saveAdminGame(id: GameId, rules: PredictionRules, effectiveFrom: string) {
-    if (adminDemo) {
-      const next = savePreviewGame(previewAdminStateRef.current, id, rules, effectiveFrom);
-      previewAdminStateRef.current = next;
-      setPreviewAdminState(next);
-    } else await saveAdmin(owner => api.saveGameSettings(id, rules, effectiveFrom, owner));
-  }
-  async function sendNotice(notice: { title: string; body: string }) {
-    // The preview must never reach the API; it just accepts the notice.
-    if (adminDemo) return;
-    await api.sendNotice(notice, adminOwner!);
-    await refresh();
-  }
-  async function setStockAi(setting: { enabled?: boolean; provider?: "anthropic" | "openai" }) {
-    if (adminDemo) {
-      const current = previewAdminStateRef.current;
-      const ai = { ...current.stock.ai, ...setting };
-      const next = { ...current, stock: { ...current.stock, ai: { ...ai, keyConfigured: ai.keys[ai.provider] } } };
-      previewAdminStateRef.current = next;
-      setPreviewAdminState(next);
-    } else await saveAdmin(owner => api.setStockAi(setting, owner));
-  }
-  async function hideStockNews(id: string, hidden: boolean) {
-    if (!adminDemo) await saveAdmin(owner => api.setStockNewsHidden(id, hidden, owner));
-  }
-  async function saveAdminHoliday(date: string, reason: string | null) {
-    if (adminDemo) {
-      const current = previewAdminStateRef.current;
-      const marketHolidays = reason === null ? current.marketHolidays.filter(item => item.date !== date)
-        : [...current.marketHolidays.filter(item => item.date !== date), { date, reason }].sort((a, b) => a.date.localeCompare(b.date));
-      const next = { ...current, marketHolidays };
-      previewAdminStateRef.current = next;
-      setPreviewAdminState(next);
-    } else await saveAdmin(owner => reason === null ? api.removeMarketHoliday(date, owner) : api.addMarketHoliday(date, reason, owner));
-  }
-  async function saveAdminClaw(config: AdminClawConfig) {
-    if (adminDemo) {
-      const next = savePreviewClaw(previewAdminStateRef.current, config);
-      previewAdminStateRef.current = next;
-      setPreviewAdminState(next);
-    } else await saveAdmin(owner => api.saveClawSettings(config, owner));
-  }
-  async function saveAdminOperation(update: import("../shared/operation-settings").OperationUpdate) {
-    if (adminDemo) {
-      const next = savePreviewOperation(previewAdminStateRef.current, update);
-      previewAdminStateRef.current = next;
-      setPreviewAdminState(next);
-    } else await saveAdmin(owner => api.saveOperation(update, owner));
-  }
-  async function saveAdminSwitch(game: SwitchId, enabled: boolean) {
-    if (adminDemo) {
-      const next = savePreviewSwitch(previewAdminStateRef.current, game, enabled);
-      previewAdminStateRef.current = next;
-      setPreviewAdminState(next);
-    } else await saveAdmin(owner => api.saveGameSwitch(game, enabled, owner));
-  }
-  async function saveAdminBingo(config: AdminBingoConfig, previous: AdminBingoConfig) {
-    if (adminDemo) {
-      const next = savePreviewBingo(previewAdminStateRef.current, config);
-      previewAdminStateRef.current = next;
-      setPreviewAdminState(next);
-    } else await saveAdmin(owner => api.saveBingoSettings(config, owner, previous));
+      if (!adminOwner || activeUserId.current !== adminOwner) throw new ApiFailure(409, "로그인한 계정이 바뀌었어요. 다시 열어 주세요.");
+      receipt = await action();
+      return receipt;
+    }, () => {});
+    return receipt;
   }
   const catchmindReadKey = useRef("");
   const signedIn = !demo && !loading && data !== null;
@@ -1107,7 +1001,7 @@ export default function App() {
       ? { ...current, notifications: { ...current.notifications, unread } } : current);
   }, []);
   const previewExtras = ARCADE_GAMES.map(game => previewArcade[game]);
-  const previewCommuteGold = commuteScene === "result" ? PREDICTION_REWARDS.participationGold + PREDICTION_REWARDS.firstGold : 0;
+  const previewCommuteGold = commuteScene === "result" ? PREDICTION_RULES.commute.participationGold + PREDICTION_RULES.commute.placeGold[0] : 0;
   const previewExtraGold = previewExtras.reduce((sum, extra) => sum + extra.gold, 0) + (previewVault?.delta ?? 0) + (previewQuiz?.delta ?? 0)
     + previewSingleLedger.reduce((sum, entry) => sum + entry.amount, 0) + previewCommuteGold;
   const previewExtraScore = previewExtras.reduce((sum, extra) => sum + extra.score, 0) + previewBingoState.score + previewYachtState.score + previewToiletState.score + (previewQuiz?.score ?? 0);
@@ -1115,10 +1009,9 @@ export default function App() {
   const view = demo ? { ...previewHome(previewVault?.summary, previewQuiz?.summary, adminDemo ? undefined : previewSnack?.summary), displayName: previewProfile.displayName, gold: previewShop.gold + previewAttendance.goldBonus + previewCatchmind.gold + previewClaw.gold + previewFreeThrow.gold + previewSanta.gold + previewSubway.gold + previewExtraGold + previewStock.gold + previewAchievementGold,
     catchmind: previewCatchmind.summary, claw: previewClaw.summary, freethrow: previewFreeThrow.summary, olympics: previewOlympic, santa: previewSanta.summary, subway: previewSubway.summary, arcade: previewArcadeView, bingo: previewBingoState.summary, yacht: previewYachtState.summary, toilet: previewToiletState.summary, lottoNotice: previewShop.lottoNotice, stock: previewStockHome(),
     ...(adminDemo ? { userId: "preview-admin", username: "preview-admin", displayName: "운영 미리보기", lottoNotice: null,
-      yacht: yachtSummary(null, "preview-admin", previewAdminState.switches.yacht),
+      yacht: yachtSummary(null, "preview-admin", previewSwitches.yacht),
       quiz: { ...(previewQuiz?.summary ?? previewQuizSummary()), mine: null },
-      gamesOff: SWITCHES.filter(item => !previewAdminState.switches[item.id]).map(item => item.id),
-      games: previewAdminState.games.map(game => previewGame(game.id, game.rules)),
+      gamesOff: SWITCHES.filter(item => previewSwitches[item.id] === false).map(item => item.id),
       claw: { ...previewClaw.summary, coins: 0, isAdmin: true },
       freethrow: { ...previewFreeThrow.summary, available: false, played: false, completed: false, isAdmin: true },
       olympics: { ...previewOlympic, isAdmin: true, left: 0, tonight: null },
@@ -1172,10 +1065,6 @@ export default function App() {
       return receipt;
     },
   };
-  const adminLoaded = {
-    state: adminDemo ? previewAdminState : me && adminData?.owner === me.id ? adminData.state : null,
-    loading: adminLoading, error: adminError, onReload: () => void reloadAdmin(), preview: adminDemo,
-  };
   const pausedTarget = vaultReportId ? "vault" : quizOpen ? "quiz" : play;
   const offNow = isSwitchGame(pausedTarget) && !!view?.gamesOff.includes(pausedTarget);
   const stayKey = pausedTarget && me ? `${me.id}:${pausedTarget}` : "";
@@ -1188,19 +1077,19 @@ export default function App() {
   // links against the same destinations after the account and role are known.
   const subPage = !!play || kujiOpen || olympicsOpen || !!visitedId || !!broughtTo(path) ||
     !!vaultReportId || quizOpen || !!gameId || !!stockId || [
-      "/chat", ROOM_PATH, VISITS_PATH, COMMUTE_LOCATION_PATH, REPORTED_PATH, "/attendance",
+      "/chat", ROOM_PATH, VISITS_PATH, COMMUTE_LOCATION_PATH, "/attendance",
       "/notifications", NOTICES_PATH, "/stock", "/stock/news", "/shop/lotto", "/shop/speetto",
       "/shop/slot", "/shop/tag", "/shop/tag/inventory", "/play/catchmind/gallery", DOLLS_PATH,
     ].includes(path);
-  const unknownLink = !demo && !!data && !tab && !subPage && path !== "/login";
+  const unknownLink = !demo && !!data && !tab && !subPage && opsScreen === null && path !== "/login";
   useEffect(() => {
     if (route !== currentRoute()) return;
     if (adminBlocked || mysteryBlocked || unknownLink) {
       window.location.replace(demo ? "#/preview" : "#/");
       toast(adminBlocked ? "접근 권한이 없어 홈으로 이동했어요." : mysteryBlocked
         ? "종료된 게임이라 홈으로 이동했어요." : "유효하지 않은 링크라 홈으로 이동했어요.", { hold: 3500, wrap: true });
-    } else if (adminMoved) window.location.replace(demo ? "#/preview/games" : "#/games");
-  }, [adminBlocked, mysteryBlocked, unknownLink, adminMoved, demo, route]);
+    }
+  }, [adminBlocked, mysteryBlocked, unknownLink, demo, route]);
   // Game pages keep their own back/exit controls even in full-screen play. 출석 체크 is laid out as one of them.
   const desktopGame = wide && me && view && !pausedGame && (gameId || (olympicsOpen && "olympics") || (play !== "snack" && play) || (path === "/attendance" && "attendance") ||
     (vaultReportId && "vault") || (quizOpen && "quiz") || (path === DOLLS_PATH && "claw") ||
@@ -1214,7 +1103,7 @@ export default function App() {
     else if (roomExit.current) roomExit.current(() => go(to));
     else go(to);
   };
-  const pc = wide && view && me && !pausedGame && (!adminAllowed || path !== "/games") &&
+  const pc = wide && view && me && !pausedGame && opsScreen === null &&
     (tab || path === "/chat" || path === "/notifications" || path === NOTICES_PATH || play === "snack" ||
       path === ROOM_PATH || path === VISITS_PATH || visitedId || path.startsWith(ROOM_PATH + "/dolls/"))
     ? { data: view, demo, go, mystery: FEATURES.mystery } : undefined;
@@ -1257,8 +1146,10 @@ export default function App() {
       </>
     );
   else if (!view || !me) content = null;
+  else if (opsScreen !== null) content = createPortal(<OpsConsole key={me.id} owner={me.id} preview={demo} screen={opsScreen}
+    go={screen => go(screen ? `/admin/${screen}` : "/admin")} open={go} write={adminWrite} onSwitches={setPreviewSwitches} onChanged={() => { if (!demo) void refresh(); }} />, document.body);
   else if (path === COMMUTE_LOCATION_PATH && adminAllowed) content = <CommuteLocation key={me.id} owner={me.id}
-    preview={adminDemo ? previewCompany : undefined} onBack={() => go("/games")} onAccountChanged={accountChanged}
+    preview={adminDemo ? previewCompany : undefined} onBack={() => go("/admin/games/commute")} onAccountChanged={accountChanged}
     onSave={async point => {
       if (adminDemo) { setPreviewCompany(point); return point; }
       let saved!: CommutePoint;
@@ -1270,7 +1161,7 @@ export default function App() {
   else if (pausedGame && me.role !== "admin" && !(pausedGame === "yacht" && view.yacht.status !== "idle")) content = <GameOff title={switchGameName(pausedGame)} gold={me.gold} onBack={back} />;
   // While it is switched off the results stay open; only new games wait.
   else if (olympicsOpen) content = <Olympics key={`${demo}:${me.id}`} user={me} path={path} demo={demo} paused={view.gamesOff.includes("olympics")} go={go}
-    onLeave={() => { const from = pathOf(cameFrom() ?? "/"); go(isTab(from) ? from : "/"); }} transact={transactFreeThrow} onSettled={() => void refresh()}
+    onLeave={() => { const from = pathOf(cameFrom() ?? "/"); go(isTab(from) || adminAllowed && from.startsWith("/admin") ? from : "/"); }} transact={transactFreeThrow} onSettled={() => void refresh()}
     onSummary={olympics => { if (demo) setPreviewOlympic(olympics); else setData(current => current?.user.id === me.id ? { ...current, olympics } : current); }} />;
   else if (kujiOpen) content = <Kuji onBack={() => go("/shop")} />;
   else if (play === "snack") content = <SnackController onHome={home} key={me.id} user={me} onBack={back} demo={demo}
@@ -1335,11 +1226,11 @@ export default function App() {
       });
       return receipt;
     }} />;
-  else if (play === "bingo") content = <Bingo key={me.id} user={me} onAccountChanged={accountChanged} demo={demo} previewConfig={demo ? previewAdminStateRef.current.bingo : undefined} onBack={back} onScored={() => void refresh()}
+  else if (play === "bingo") content = <Bingo key={me.id} user={me} onAccountChanged={accountChanged} demo={demo} onBack={back} onScored={() => void refresh()}
     onSummary={bingo => setData(current => current?.user.id === me.id ? { ...current, bingo } : current)}
     onPreviewChange={(summary, score, ledger) => setPreviewBingoState({ summary, score, ledger })} />;
   else if (play === "yacht" || play === "yacht-single") content = <Yacht key={`${play}:${me.id}`} single={play === "yacht-single"} user={me} demo={demo} onBack={back} onScored={() => void refresh()}
-    previewEnabled={adminDemo ? previewAdminState.switches[play] : undefined} onSinglePreviewChange={setPreviewSingleLedger}
+    previewEnabled={adminDemo ? previewSwitches[play] !== false : undefined} onSinglePreviewChange={setPreviewSingleLedger}
     onSummary={yacht => setData(current => current?.user.id === me.id ? { ...current, yacht } : current)}
     onPreviewChange={(summary, score, ledger) => { if (!adminDemo) setPreviewYachtState({ summary, score, ledger }); }} />;
   else if (play === "toilet") content = <Toilet key={me.id} user={me} onAccountChanged={accountChanged} demo={demo} onBack={back} onScored={() => void refresh()}
@@ -1353,7 +1244,7 @@ export default function App() {
   }
   else if (gameId && demo) {
     content = <PreviewPrediction key={path} id={gameId} scene={commuteScene} me={me} back={back}
-      onAchievements={() => go(ACHIEVEMENTS_PATH)} rules={adminDemo ? previewAdminState.games.find(game => game.id === gameId)?.rules : undefined} />;
+      onAchievements={() => go(ACHIEVEMENTS_PATH)} />;
   } else if (gameId && data) {
     const game = data.games.find((g) => g.id === gameId);
     const owner = data.user.id;
@@ -1433,9 +1324,6 @@ export default function App() {
             ? <Suspense fallback={<p className="subtle-note" role="status">도전과제를 불러오는 중…</p>}>
                 <Achievements key={demo ? "preview" : me.id} viewerId={me.id} client={demo ? previewAchievements : serverAchievements} />
               </Suspense>
-            : adminAllowed ? <AdminGames key={adminDemo ? "preview-admin" : me.id} view={view} go={go} mystery={FEATURES.mystery} {...adminLoaded}
-              onSaveGame={saveAdminGame} onSaveClaw={saveAdminClaw} onSaveBingo={saveAdminBingo} onSaveSwitch={saveAdminSwitch} onSaveOperation={saveAdminOperation}
-              onSaveHoliday={saveAdminHoliday} onSetStockAi={setStockAi} onHideStockNews={hideStockNews} />
             : <PlayTab data={view} go={go} mystery={FEATURES.mystery} />}
         </div>
       </div>
@@ -1455,9 +1343,7 @@ export default function App() {
     );
   else if (path === "/notifications" || path === NOTICES_PATH)
     content = <Notifications key={me.id} onRead={markNotificationsRead} demo={demo} viewerId={me.id} onBack={back} go={go} tab={path === NOTICES_PATH ? "notices" : "notifications"}
-      noticesRead={noticesRead} onNoticesRead={markNoticesRead}
-      admin={adminAllowed ? <>{!demo && <AdminPhotos userId={me.id} onOpen={() => go(REPORTED_PATH)} />}<AdminNotice onSend={sendNotice} /></> : undefined} />;
-  else if (path === REPORTED_PATH && adminAllowed) content = createPortal(<ReportedPhotos key={me.id} userId={me.id} onBack={() => go(NOTICES_PATH)} onAccountChanged={accountChanged} />, document.body);
+      noticesRead={noticesRead} onNoticesRead={markNoticesRead} />;
   else if (path === "/chat")
     content = <Chat pcSide={pcSide} key={me.id} user={me} demo={demo} onBack={back} onAccountChanged={accountChanged} />;
   else if (path === "/attendance")
@@ -1531,8 +1417,7 @@ export default function App() {
   else if (stockId)
     content = <StockDetail key={`${me.id}:${stockId}`} client={stockClient} orders={demo ? previewStockOrders : stockOrders} account={demo ? "preview" : me.id} ticker={stockId} onBack={() => go("/stock")}
       onTraded={() => { if (!demo) void refresh(); }} onAccountChanged={() => { if (!demo) void refresh(); }} />;
-  else if (path === "/shop") content = <ShopMain pcSide={pcSide} go={go} gold={me.gold} kuji={view.kuji}
-    admin={adminAllowed ? <AdminShop key={adminDemo ? "preview-admin" : me.id} {...adminLoaded} onSaveSwitch={saveAdminSwitch} onSaveOperation={saveAdminOperation} /> : undefined} />;
+  else if (path === "/shop") content = <ShopMain pcSide={pcSide} go={go} gold={me.gold} kuji={view.kuji} />;
   else if (path === "/shop/lotto")
     content = <Lotto gold={me.gold} onBack={() => go("/shop")} />;
   else if (path === "/shop/speetto")
@@ -1544,7 +1429,7 @@ export default function App() {
       onBack={() => go(path === "/shop/tag/inventory" ? "/profile" : "/shop")} />;
   else if (pc) content = <DesktopHome {...pc}/>;
   else content = <Home data={view} go={go} unreadNotices={unreadNoticeCount(noticesRead)} mystery={FEATURES.mystery} />;
-  const showTabs = !!view && !!me && !subPage && !pc;
+  const showTabs = !!view && !!me && !subPage && !pc && opsScreen === null;
   if (pc && (path === "/notifications" || path === NOTICES_PATH)) content = (
     <div className="pc-main-grid pc-news"><div>{content}</div><aside className="pc-rail">{pcSide}</aside></div>
   );
@@ -1555,7 +1440,7 @@ export default function App() {
     <CharacterProvider characters={characterMap} preview={demo}>
       <AttendanceProvider value={attendanceContext}>
     <ClawProvider onAccountChanged={accountChanged} key={demo ? adminDemo ? "preview-admin" : "preview-player" : data?.user.id ?? "anonymous"}
-      preview={demo} adminPreview={adminDemo} previewConfig={adminDemo ? previewAdminState.claw : undefined}
+      preview={demo} adminPreview={adminDemo}
       accountKey={demo ? adminDemo ? "preview-admin" : "preview-player" : data?.user.id ?? "anonymous"}
       gold={me?.gold ?? 0} transact={transactClaw}
       onServerRead={claw => {

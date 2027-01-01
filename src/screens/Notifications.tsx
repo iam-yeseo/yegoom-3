@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { NOTIFICATION_RULES, notificationText, type AppNotification, type NotificationPayload } from "../../shared/notifications";
 import { NOTICES, noticeDateText, type Notice } from "../../shared/notices";
 import { Character, Chevron, Segmented, Toolbar, art, artSrc, honorific, segmentPanel, useDisplayNameByIdLookup, type ArtKey } from "../components/UI";
@@ -70,15 +70,13 @@ function NoticePost({ notice, unread, open, top = false, onToggle }: { notice: N
 }
 
 export type NotificationTab = "notifications" | "notices";
-export function Notifications({ demo, viewerId, onBack, go, tab, noticesRead, onNoticesRead, onRead, admin }: {
+export function Notifications({ demo, viewerId, onBack, go, tab, noticesRead, onNoticesRead, onRead }: {
   onRead: (owner: string, unread: number, serverTime: string) => void;
   demo: boolean; viewerId: string; onBack: () => void; go: (path: string) => void;
   /** Which side of the 알림 | 공지 toggle is showing (the route decides). */
   tab: NotificationTab;
   /** Ids of the notices this reader has opened, and what to call when one more is. */
   noticesRead: readonly string[]; onNoticesRead: (ids: string[]) => void;
-  /** The operator's "send to everyone" form, above the list of alarms. */
-  admin?: ReactNode;
 }) {
   const [openNotice, setOpenNotice] = useState<string | null>(null);
   /** Read marks as they were when the screen opened, so NEW stays on a post while it is being read. */
@@ -148,8 +146,7 @@ export function Notifications({ demo, viewerId, onBack, go, tab, noticesRead, on
           {older.length > NOTICES_SHOWN && <ExpandButton label={`공지 ${older.length - NOTICES_SHOWN}개 더 펼치기`} open={allNotices} controls="notice-older" onClick={toggleNotices} />}
         </section>}
       </div> : <div className="notification-panel" {...segmentPanel("notification-panel", tab)}
-        tabIndex={!admin && items?.length === 0 && !nextBefore && !error ? 0 : undefined}>
-        {admin}
+        tabIndex={items?.length === 0 && !nextBefore && !error ? 0 : undefined}>
         {items === null && loading && <p className="history-empty" role="status">알림을 불러오는 중…</p>}
         {items?.length === 0 && !nextBefore && <p className="history-empty">아직 받은 알림이 없어요</p>}
         {fresh.length > 0 && <section aria-label="새 알림">

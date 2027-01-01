@@ -135,14 +135,10 @@ function ShopCards(props: ShelfProps & { desktop: boolean }) {
     <KujiCard {...props} />
   </div>;
 }
-export function ShopMain({ admin, pcSide, ...shelf }: ShelfProps & {
-  pcSide?: ReactNode;
-  /** The operator's sales switches, shown above the shelf. */
-  admin?: ReactNode }) {
+export function ShopMain({ pcSide, ...shelf }: ShelfProps & { pcSide?: ReactNode }) {
   useLoadShop();
   if (pcSide) return <div className="shop-main pc-main-grid">
     <div className="tab-body">
-      {admin}
       <ShopNotice />
       <section className="card pc-shelf">
         <header className="tab-header"><h1>상점</h1><FreeToday compact /></header>
@@ -154,7 +150,6 @@ export function ShopMain({ admin, pcSide, ...shelf }: ShelfProps & {
   return <div className="shop-main">
     <TabHeader title="상점" gold={shelf.gold} />
     <div className="tab-body">
-      {admin}
       <FreeToday />
       <ShopCards {...shelf} desktop={false} />
       <ShopNotice />
