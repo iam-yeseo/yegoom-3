@@ -82,11 +82,12 @@ async function save(db: D1Database, user: Actor, state: YachtState, game: YachtG
   ];
   if (game.status === 'ended') {
     for (const entry of yachtResults(game)) {
-      if (!entry.points) continue;
-      statements.push(db.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at, week_start)
-        SELECT ?, ?, 'score', ?, ?, ?, ?, ? WHERE ${guard}`)
-        .bind(crypto.randomUUID(), entry.userId, entry.points, `야추다이스 ${entry.rank}등`,
-          `yacht:${game.id}:${entry.userId}:score`, at, weekStart(now), token));
+      for (const [currency, amount] of [['score', entry.points], ['gold', entry.gold]] as const) {
+        if (amount) statements.push(db.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at, week_start)
+          SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ${guard}`)
+          .bind(crypto.randomUUID(), entry.userId, currency, amount, `야추다이스 ${entry.rank}등`,
+            `yacht:${game.id}:${entry.userId}:${currency}`, at, currency === 'score' ? weekStart(now) : null, token));
+      }
     }
   } else if (scored && game.turnId && game.turnId !== user.id && state.players.some(player => player.id === game.turnId)) {
     // A proxy who recorded the previous card is already here for their own turn.

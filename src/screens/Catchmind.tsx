@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { CATCHMIND_RULES, PLAY_RULES } from "../../shared/balance";
+import { CATCHMIND_RULES, PLAY_RULES, rewardText, rulesFrom } from "../../shared/balance";
 import { kstDateOf } from "../../shared/ranking-periods";
 import { todayKst } from "../play-window";
 import type { CatchmindAction, CatchmindInput, CatchmindRound, CatchmindState, User } from "../../shared/types";
@@ -32,7 +32,8 @@ function FailCount({ round, demo }: { round: CatchmindRound; demo: boolean }) {
   const nodes = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<number | null>(null);
   const ended = round.status === "ended";
-  const hinted = round.wrongCount >= CATCHMIND_RULES.hintAfter;
+  const rules = rulesFrom(CATCHMIND_RULES, round.createdAt);
+  const hinted = round.wrongCount >= rules.hintAfter;
   const wrong = round.guesses.filter(guess => !guess.correct);
   useOnChange(round.wrongCount, before => {
     if (round.wrongCount > before) pop(nodes.current?.children[round.wrongCount - 1], 1.25);
@@ -45,12 +46,12 @@ function FailCount({ round, demo }: { round: CatchmindRound; demo: boolean }) {
   }, [open]);
   return <section className="card tab-card pg-fails">
     <div className="tab-card-head"><h2>모두의 오답 {round.wrongCount}번</h2>
-      <span>{ended ? round.winner ? "정답이 나왔어요" : "판이 끝났어요" : hinted ? `${CATCHMIND_RULES.endAfter - round.wrongCount}번 더 틀리면 끝` : `${CATCHMIND_RULES.hintAfter - round.wrongCount}번 더 틀리면 힌트`}</span></div>
-    <div className="pg-fail-nodes" ref={nodes} aria-label={`오답 ${round.wrongCount}회, ${CATCHMIND_RULES.endAfter}회면 종료`}>
-      {Array.from({ length: CATCHMIND_RULES.endAfter }, (_, i) => {
+      <span>{ended ? round.winner ? "정답이 나왔어요" : "판이 끝났어요" : hinted ? `${rules.endAfter - round.wrongCount}번 더 틀리면 끝` : `${rules.hintAfter - round.wrongCount}번 더 틀리면 힌트`}</span></div>
+    <div className="pg-fail-nodes" ref={nodes} aria-label={`오답 ${round.wrongCount}회, ${rules.endAfter}회면 종료`}>
+      {Array.from({ length: rules.endAfter }, (_, i) => {
         const guess = i < round.wrongCount ? wrong[i] : undefined;
-        const edge = i < 2 ? "left" : i > CATCHMIND_RULES.endAfter - 3 ? "right" : "";
-        const className = `${i < round.wrongCount ? "hit" : ""} ${guess ? "who" : ""} ${i === CATCHMIND_RULES.hintAfter - 1 ? "hint" : ""} ${open === i ? "open" : ""} ${edge}`;
+        const edge = i < 2 ? "left" : i > rules.endAfter - 3 ? "right" : "";
+        const className = `${i < round.wrongCount ? "hit" : ""} ${guess ? "who" : ""} ${i === rules.hintAfter - 1 ? "hint" : ""} ${open === i ? "open" : ""} ${edge}`;
         if (guess) return <span key={i} className={className}>
           <button type="button" aria-label={`${i + 1}번째 오답: ${guess.answer}`} aria-expanded={open === i} onClick={() => setOpen(current => current === i ? null : i)}>
             <Avatar username={guess.player.username} userId={guess.player.id} photoVersion={guess.player.photoVersion} artKey={demo ? undefined : guess.player.character} size={30} />
@@ -58,7 +59,7 @@ function FailCount({ round, demo }: { round: CatchmindRound; demo: boolean }) {
           <em className="pg-fail-tip" role="tooltip">{guess.answer}</em>
         </span>;
         return <span key={i} className={className}>
-          {i < round.wrongCount ? "×" : i === CATCHMIND_RULES.hintAfter - 1 ? "힌트" : i === CATCHMIND_RULES.endAfter - 1 ? "끝" : i + 1}
+          {i < round.wrongCount ? "×" : i === rules.hintAfter - 1 ? "힌트" : i === rules.endAfter - 1 ? "끝" : i + 1}
         </span>;
       })}
     </div>
@@ -68,13 +69,13 @@ function FailCount({ round, demo }: { round: CatchmindRound; demo: boolean }) {
 const Picture = memo(function Picture({ round, mine = false, result = false, fresh = true, demo }: {
   round: CatchmindRound; mine?: boolean; result?: boolean; /** Published today: a right answer still scores. */ fresh?: boolean; demo: boolean;
 }) {
-  const displayNameOf = useDisplayNameLookup();
+  const displayNameOf = useDisplayNameLookup(), rules = rulesFrom(CATCHMIND_RULES, round.createdAt);
   return <section className={`card pg-drawing-card${result ? " pg-result-picture" : ""}`}>
     <div className="pg-author">
       <Avatar username={round.drawer.username} userId={round.drawer.id} photoVersion={round.drawer.photoVersion} artKey={demo ? undefined : round.drawer.character} size={32} />
       <span className="person-text"><strong>{mine ? "내가 그린 그림" : <><PersonName username={round.drawer.username} fallback={round.drawer.displayName} />의 그림</>}</strong>
         <small><span className="cm-round-label">제 {round.number}판</span>{round.publishedAt && ` · ${formatTime(round.publishedAt)}`}</small></span>
-      {result ? <span className="tab-chip yellow">정답 공개</span> : <span className="tab-chip peach">맞히면 {fresh ? `${CATCHMIND_RULES.score}점 · ` : ""}{CATCHMIND_RULES.gold}G</span>}
+      {result ? <span className="tab-chip yellow">정답 공개</span> : <span className="tab-chip peach">맞히면 {rewardText(fresh ? rules.score : 0, rules.gold, "박수", " · ")}</span>}
     </div>
     <div className="pg-picture">{round.image ? <img src={round.image} decoding="async" alt={`${honorific(displayNameOf(round.drawer.username, round.drawer.displayName))}이 그린 그림`} /> : <p className="page-note">공개된 그림이 없어요.</p>}</div>
     {(result || mine) && round.word && <p className="pg-prompt"><span>정답</span><strong>{round.word}</strong></p>}
@@ -84,7 +85,7 @@ const Picture = memo(function Picture({ round, mine = false, result = false, fre
   && before.round.word === after.round.word && before.round.publishedAt === after.round.publishedAt
   && JSON.stringify(before.round.drawer) === JSON.stringify(after.round.drawer));
 function Result({ state, user, demo }: { state: CatchmindState; user: User; demo: boolean }) {
-  const round = state.round!;
+  const round = state.round!, rules = rulesFrom(CATCHMIND_RULES, round.createdAt);
   const winner = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!round.winner) return;
@@ -97,7 +98,7 @@ function Result({ state, user, demo }: { state: CatchmindState; user: User; demo
     {round.winner ? <section className="card tab-card pg-winner" ref={winner} aria-label="맞힌 사람">
       <Avatar username={round.winner.username} userId={round.winner.id} photoVersion={round.winner.photoVersion} artKey={demo ? undefined : round.winner.character} size={46} />
       <div><h2>{round.winner.id === user.id ? "내가 맞혔어요!" : <><PersonName username={round.winner.username} fallback={round.winner.displayName} />이 맞혔어요</>}</h2>
-        <p className="pg-winner-points">{round.winnerScored && <span className="tab-chip peach">+{CATCHMIND_RULES.score}점</span>}<span className="tab-chip yellow">+{CATCHMIND_RULES.gold}G</span>
+        <p className="pg-winner-points">{round.winnerScored && !!rules.score && <span className="tab-chip peach">+{rules.score}점</span>}{!!rules.gold && <span className="tab-chip yellow">+{rules.gold}G</span>}
           {!round.winnerScored && <small>마감 뒤에 맞혀서 점수는 없어요</small>}</p></div>
     </section> : <section className="card tab-card pg-ended" role="status"><h2>{round.endReason === "manual" ? "출제자가 판을 마쳤어요" : "아무도 맞히지 못했어요"}</h2><p>보상 없이 판이 끝났어요.</p></section>}
     <FailCount round={round} demo={demo} />
@@ -315,7 +316,7 @@ export function Catchmind({ user, onBack, demo = false }: { user: User; onBack: 
           : <button className="secondary-button half" disabled={locked} onClick={() => { if (state.turn) void run("skip", { ...mutation(), expectedTurnId: state.turn.id }); }}>차례 넘기기</button>}
       </BottomBar>}
       {state && round?.status === "open" && user.role === "player" && !isDrawer && <BottomBar desktopInline label="정답 적기"
-        note={closed ? PLAY_RULES.closedMessage : !fresh && `지난 날 그림이라 맞혀도 점수는 없고 ${CATCHMIND_RULES.gold}G만 받아요.`}>
+        note={closed ? PLAY_RULES.closedMessage : !fresh && `지난 날 그림이라 맞혀도 점수는 없고 골드만 받아요.`}>
         <form className="pg-answer" onSubmit={guess} ref={form}>
           <input aria-label="캐치마인드 정답" value={answer} onChange={event => setAnswer(event.target.value)} placeholder="정답을 적어 보세요" maxLength={CATCHMIND_RULES.maxAnswerLength}
             disabled={locked || !state.canGuess || closed} autoComplete="off" enterKeyHint="send" />
@@ -328,7 +329,8 @@ export function Catchmind({ user, onBack, demo = false }: { user: User; onBack: 
           <li>출제자가 정답을 직접 적고 그림을 그려요. 떠오르는 게 없으면 추천 제시어를 눌러 쓰거나 다른 제시어로 바꿀 수 있어요.</li>
           <li>정답은 띄어쓰기를 빼고 글자만 같으면 맞아요.</li>
           <li>{CATCHMIND_RULES.hintAfter}번째 오답에 첫 글자 힌트가 나오고, {CATCHMIND_RULES.endAfter}번째 오답이면 보상 없이 바로 끝나요.</li>
-          <li>처음 맞힌 사람은 <strong>{CATCHMIND_RULES.score}점과 {CATCHMIND_RULES.gold}G</strong>를 받아요.</li>
+          <li>처음 맞힌 사람은 <strong>{rewardText(CATCHMIND_RULES.score, CATCHMIND_RULES.gold, "박수")}</strong>{CATCHMIND_RULES.score && !CATCHMIND_RULES.gold ? "을" : "를"} 받아요.</li>
+          {!!(CATCHMIND_RULES.painterScore || CATCHMIND_RULES.painterGold) && <li>누군가 맞히면 그림을 그린 사람도 <strong>{rewardText(CATCHMIND_RULES.painterScore, CATCHMIND_RULES.painterGold)}</strong>{CATCHMIND_RULES.painterGold ? "를" : "을"} 받아요.</li>}
           <li>그림 공개와 정답은 매일 밤 11시 50분에 마감해요. 그림이 공개된 날 마감 전에 맞혀야 점수가 들어가고, 그 뒤에 맞히면 골드만 받아요.</li>
           <li>판이 끝나면 로그인 아이디 순서대로 다음 사람이 그림을 그려요.</li>
           <li>다음 출제자가 {CATCHMIND_RULES.skipAfterMs / 60000}분 안에 시작하지 않으면 다른 사람이 차례를 넘길 수 있어요.</li>

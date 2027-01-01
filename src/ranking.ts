@@ -3,6 +3,8 @@ export interface RankingPlayer {
   username: string;
   displayName: string;
   weeklyScore: number;
+  /** The operator keeps this person out of the standings. */
+  rankHidden?: boolean;
 }
 export type RankedPlayer<T extends RankingPlayer = RankingPlayer> = T & { rank: number };
 
@@ -18,7 +20,7 @@ export const placeOf = (rank: number) => places[Math.min(rank, places.length) - 
 /** Competition ranking: equal scores share a rank and skip the occupied places.
  * Stable sorting preserves the incoming order within a tie. */
 export function standings<T extends RankingPlayer>(players: readonly T[]): RankedPlayer<T>[] {
-  const sorted = [...players].sort((left, right) => right.weeklyScore - left.weeklyScore);
+  const sorted = players.filter(player => !player.rankHidden).sort((left, right) => right.weeklyScore - left.weeklyScore);
   let rank = 0;
   let previousScore: number | undefined;
   return sorted.map((player, index) => {

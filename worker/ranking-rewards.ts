@@ -1,5 +1,5 @@
 import { addDays, mondayOf, rankingRange, scoreGameDate, weeksOverlapping } from '../shared/ranking-periods';
-import { RANKING_REWARDS, RANKING_SETTLEMENT_CATCHUP, rankScores, rankingReward, type RankResult, type RankResultKey, type RewardPeriod } from '../shared/ranking-rewards';
+import { RANKING_REWARDS, RANKING_SETTLEMENT_CATCHUP, rankScores, rankingReward, rewardsOf, type RankResult, type RankResultKey, type RewardPeriod } from '../shared/ranking-rewards';
 import { notify } from './notifications';
 import { syncAchievementsFor } from './achievements';
 import { kstDate } from './rules';
@@ -58,27 +58,32 @@ export async function settleDueRankingRewards(db: D1Database, now: Date): Promis
   const [scores, players] = await Promise.all([
     db.prepare(`SELECT l.user_id, l.amount, l.reference, l.created_at, r.round_date AS game_date
       FROM ledger l LEFT JOIN catchmind_rounds r
-        ON r.id = CASE WHEN l.reference LIKE 'catchmind:score:%' THEN substr(l.reference, length('catchmind:score:') + 1) END
+        ON r.id = CASE WHEN l.reference LIKE 'catchmind:score:%' THEN replace(substr(l.reference, length('catchmind:score:') + 1), '#painter', '') END
       WHERE l.currency = 'score' AND l.week_start IN (SELECT value FROM json_each(?))`)
       .bind(JSON.stringify(weeks)).all<ScoreRow>(),
-    db.prepare("SELECT id, username FROM users WHERE role = 'player' AND active = 1 ORDER BY username").all<PlayerRow>(),
+    db.prepare("SELECT id, username FROM users WHERE role = 'player' AND active = 1 AND rank_hidden = 0 ORDER BY username").all<PlayerRow>(),
   ]);
   const dated = scores.results.map(row => ({ ...row, gameDate: scoreGameDate(row.reference, row.created_at, row.game_date) }));
   const createdAt = now.toISOString();
 
   for (const period of pending) {
-    const totals = new Map(players.results.map(player => [player.id, 0]));
+    const totals = new Map(players.results.map(player => [player.id, 0])), days = new Map<string, Set<string>>();
     for (const row of dated) {
       if (row.gameDate < period.start || row.gameDate > period.end) continue;
       const total = totals.get(row.user_id);
-      if (total !== undefined) totals.set(row.user_id, total + row.amount);
+      if (total === undefined) continue;
+      totals.set(row.user_id, total + row.amount);
+      days.set(row.user_id, (days.get(row.user_id) ?? new Set()).add(row.gameDate));
     }
     // Same order as the ranking screen: score first, then login name.
     const ordered = players.results
       .map(player => ({ userId: player.id, username: player.username, score: totals.get(player.id) ?? 0 }))
       .sort((left, right) => right.score - left.score || left.username.localeCompare(right.username));
-    const ranked = rankScores(ordered)
-      .map(entry => ({ ...entry, gold: rankingReward(period.period, entry.rank, entry.score) }));
+    const rules = rewardsOf(period.period, period.start), places = rankScores(ordered), enough = days.size >= rules.minPlayers;
+    // Somebody who misses a condition keeps the place, and the others keep theirs.
+    const paid = (entry: typeof places[number]) => enough && (days.get(entry.userId)?.size ?? 0) >= rules.minDays && (!rules.minScore || entry.score >= rules.minScore);
+    const ranked = places.map(entry => ({ ...entry,
+      gold: paid(entry) ? rankingReward(period.period, entry.rank, entry.score, rules, places.filter(other => other.rank === entry.rank).length) : 0 }));
     const payouts = ranked.filter(entry => entry.gold > 0);
     try {
       await db.batch([

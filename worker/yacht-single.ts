@@ -102,7 +102,7 @@ export async function yachtSingleRoute(db: D1Database, user: Actor, action: stri
     ON CONFLICT(user_id) DO UPDATE SET version = excluded.version, game_json = excluded.game_json,
       best = excluded.best, reward_date = excluded.reward_date, token = excluded.token`)
     .bind(version, JSON.stringify(game), single.best, single.rewardDate, token, user.id, state.version)];
-  if (reward) {
+  if (reward && YACHT_RULES.singleGold) {
     statements.push(db.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at)
       SELECT ?, user_id, 'gold', ?, '야추다이스 싱글 첫 플레이', ?, ? FROM yacht_single_state
       WHERE user_id = ? AND token = ? ON CONFLICT(reference) DO NOTHING`)

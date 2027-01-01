@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, type TouchEvent } from "react";
-import { CHAT_REACTIONS, CHAT_RULES, chatLength, chatText, type ChatMessage, type ChatReaction } from "../../shared/chat";
+import { CHAT_REACTIONS, CHAT_OFF_MESSAGE, CHAT_RULES, chatLength, chatText, type ChatMessage, type ChatReaction } from "../../shared/chat";
 import { accountChanged, ApiFailure, refusedByServer } from "../api";
 import { offsetFromAnswer } from "../clock";
 import { previewChat, serverChat, type ChatClient } from "../chat/client";
@@ -414,7 +414,7 @@ function boxAtRest(bubble: HTMLElement, mine: boolean) {
 
 export function Chat({ user, demo, onBack, onAccountChanged, pcSide }: {
   pcSide?: React.ReactNode;
-  user: { id: string; username: string }; demo: boolean; onBack: () => void; onAccountChanged: () => void;
+  user: { id: string; username: string; chatOff?: true }; demo: boolean; onBack: () => void; onAccountChanged: () => void;
 }) {
   const client = useMemo(() => demo ? previewChat(user) : serverChat(user.id), [demo, user.id, user.username]);
   const { room, error, outbox, clock, loadOlder, send, react, retry } = useRoom(client, user.id, onAccountChanged);
@@ -628,7 +628,7 @@ export function Chat({ user, demo, onBack, onAccountChanged, pcSide }: {
   };
   const { release, ...swipe } = useSwipe(id => {
     const message = room?.messages.find(item => item.id === id);
-    if (message) answer(message);
+    if (message && !user.chatOff) answer(message);
   });
   const openMenu = (via: "hold" | "tools", entry: Entry, mine: boolean, bubble: HTMLElement) => {
     release();
@@ -657,10 +657,10 @@ export function Chat({ user, demo, onBack, onAccountChanged, pcSide }: {
                   {real && <span className="chat-pull" aria-hidden="true"><Icon d={REPLY} size={18} /></span>}
                   <div className="chat-row">
                     <Bubble entry={entry} mine={group.mine} tail={index === 0} found={found?.id === entry.id} nameOf={nameOf} src={srcOf(entry)} now={now}
-                      onHold={real ? node => openMenu("hold", entry, group.mine, node) : undefined} onPhoto={bubble => setViewed({ entry, from: bubble.getBoundingClientRect() })}
+                      onHold={real && !user.chatOff ? node => openMenu("hold", entry, group.mine, node) : undefined} onPhoto={bubble => setViewed({ entry, from: bubble.getBoundingClientRect() })}
                       onQuote={() => find(entry.replyTo!.id)} />
                     {real && last && <time className="chat-time" dateTime={new Date(entry.createdAt).toISOString()}>{clockOf(entry.createdAt)}</time>}
-                    {real && <span className="chat-tools">
+                    {real && !user.chatOff && <span className="chat-tools">
                       <button type="button" aria-label="반응 남기기" onClick={event => openMenu("tools", entry, group.mine, event.currentTarget.closest(".chat-row")!.querySelector<HTMLElement>(".chat-bubble")!)}><img src={art("laugh")} alt="" width="20" height="20" /></button>
                       <button type="button" aria-label="답장하기" onClick={() => answer(entry)}><Icon d={REPLY} size={18} /></button>
                     </span>}
@@ -668,7 +668,7 @@ export function Chat({ user, demo, onBack, onAccountChanged, pcSide }: {
                   </div>
                   {entry.reactions.length > 0 && <div className="chat-reactions">
                     {reactionsOf(entry).map(([kind, who]) => <Reaction key={kind} kind={kind} who={who.length} own={who.includes(user.id)} names={who.map(nameOf).join(", ")}
-                      moving={moving} landing={() => flight.current?.key === entry.key && flight.current.kind === kind} onPress={() => void react(entry, kind, setNotice)} />)}
+                      moving={moving} landing={() => flight.current?.key === entry.key && flight.current.kind === kind} onPress={() => { if (!user.chatOff) void react(entry, kind, setNotice); }} />)}
                   </div>}
                 </div>;
               })}
@@ -683,7 +683,7 @@ export function Chat({ user, demo, onBack, onAccountChanged, pcSide }: {
         <Icon d={DOWN} size={unread ? 22 : 24} width={2.4} />
       </button>
     </div>
-    <form className="chat-input" onSubmit={event => { event.preventDefault(); submit(); }}>
+    {user.chatOff ? <p className="chat-input chat-read-only">{CHAT_OFF_MESSAGE}</p> : <form className="chat-input" onSubmit={event => { event.preventDefault(); submit(); }}>
       {notice && <p className="chat-notice" role="alert">{notice}</p>}
       {picked ? <div className="chat-picked">
         <button type="button" className="chat-key" aria-label="사진 빼기" onClick={() => setPicked(null)}><Icon d={CROSS} /></button>
@@ -704,7 +704,7 @@ export function Chat({ user, demo, onBack, onAccountChanged, pcSide }: {
         </div>
       </>}
       <input ref={file} type="file" accept="image/*" hidden onChange={event => { void pick(event.target.files?.[0]); event.target.value = ""; }} />
-    </form>
+    </form>}
     {menu && <MessageMenu {...menu} own={menu.entry.reactions.find(reaction => reaction.userId === user.id)?.kind} onClose={() => setMenu(null)}
       onReact={(kind, from) => {
         const { entry } = menu, had = entry.reactions.some(reaction => reaction.userId === user.id && reaction.kind === kind);

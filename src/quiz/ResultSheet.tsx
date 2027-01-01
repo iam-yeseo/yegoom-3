@@ -1,15 +1,17 @@
 import { useEffect, useRef } from "react";
-import { quizPeople, type QuizResult } from "../../shared/quiz";
+import { rewardText } from "../../shared/balance";
+import { quizPeople, quizRulesOf, type QuizResult } from "../../shared/quiz";
 import { CloseIcon } from "../components/UI";
 import { confetti, openSheet } from "../motion";
 import { gold, missed } from "./format";
 
-function verdict({ entries, winners, total, score, answer }: QuizResult, viewer: string): { title: string; body: string; won: boolean } {
+function verdict(result: QuizResult, viewer: string): { title: string; body: string; won: boolean } {
+  const { entries, winners, total, answer } = result;
   const mine = entries.find(entry => entry.userId === viewer), number = answer + 1;
   if (mine && mine.answer === answer) return { won: true, title: "정답이에요!", body: winners === 1
-    ? `혼자 맞혀서 ${gold(total)}와 ${score}점을 통째로 받았어요.`
-    : `${quizPeople(winners)}이 ${gold(total)}를 나눠 ${gold(mine.gold)}${mine.points ? `와 ${mine.points}점을` : "를"} 받았어요.` };
-  const rest = winners ? `상금은 ${quizPeople(winners)}이 ${winners === 1 ? "가져갔어요" : "나눠 가졌어요"}.` : `${gold(total)}는 다음 문제에 얹혀요.`;
+    ? `혼자 맞혀서 ${rewardText(mine.points, mine.gold, "박수")}${mine.points && !mine.gold ? "을" : "를"} 통째로 받았어요.`
+    : `${quizPeople(winners)}이 맞혀서 나는 ${rewardText(mine.points, mine.gold, "박수")}${mine.points && !mine.gold ? "을" : "를"} 받았어요.` };
+  const rest = winners ? `상금은 ${quizPeople(winners)}이 ${winners === 1 ? "가져갔어요" : "나눠 가졌어요"}.` : quizRulesOf(result).carry ? `${gold(total)}는 다음 문제에 얹혀요.` : "상금은 사라졌어요.";
   return { won: false, title: mine?.answer === null ? missed(mine.cut) : winners ? "아쉽게 틀렸어요" : "아무도 못 맞혔어요", body: `정답은 ${number}번이에요. ${rest}` };
 }
 

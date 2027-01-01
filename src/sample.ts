@@ -1,4 +1,4 @@
-import { ATTENDANCE_RULES, CATCHMIND_RULES, GAME_RULES, KUJI_RULES, LOTTO_RULES, SPEETTO_RULES, kujiCost, lottoPrize, lottoRank, nextOpenAt, restReason } from "../shared/balance";
+import { ATTENDANCE_RULES, CATCHMIND_RULES, GAME_RULES, KUJI_RULES, LOTTO_RULES, SPEETTO_RULES, lottoPrize, lottoRank, nextOpenAt, restReason } from "../shared/balance";
 import { predictionPlaces, predictionPointsForRules, predictionRulesAt } from "../shared/game-settings";
 import { defaultCharacter } from "../shared/characters";
 import type { AttendanceState, GameHistoryRound, GameId, GameResult, GameState, LedgerEntry, PredictionRules } from "../shared/types";
@@ -196,7 +196,7 @@ export function previewLedger(attendance: AttendanceState): LedgerEntry[] {
   const rows: [number, string, string, number, "gold" | "score"][] = [
     [yesterday, LOTTO_RULES.drawTime.slice(0, 5), `데일리 로또 ${lottoRank(4)}등`, lottoPrize(4), "gold"],
     [today, "13:06", "캐릭터 뽑기", -200, "gold"],
-    [today, "13:02", "예굼쿠지 4장", -kujiCost(4), "gold"],
+    [today, "13:02", "예굼쿠지 4장", -KUJI_RULES.price * 4, "gold"],
     [today, "11:20", "데일리 로또 2장", -LOTTO_RULES.price * 2, "gold"],
     [yesterday, "17:48", "주식 매도 · 우파전자", 3140, "gold"],
     [today, "13:06", "캐릭터 뽑기", 30, "score"],

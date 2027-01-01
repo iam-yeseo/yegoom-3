@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TAG_GRADES, TAG_POOLS, TAG_TEXTS, drawNicknameTag, evolutionChance, gradeLabel, nextTagGrade } from '../shared/nickname-tags';
+import { TAG_GRADES, TAG_POOLS, TAG_TEXTS, drawNicknameTag, evolutionChance, gradeLabel, nextTagGrade, tagChance } from '../shared/nickname-tags';
 import { TAG_EVOLUTION_RULES, nextOpenAt, restReason } from '../shared/balance';
 
 /** A scripted RNG: the first value is the grade roll (0–99), the second picks the phrase. */
@@ -11,8 +11,8 @@ const scripted = (...values: number[]) => (max: number) => {
 
 describe('nickname tags', () => {
   it('keeps the original odds: S 5 · A 20 · B 30 · C 45', () => {
-    expect(TAG_GRADES.map(grade => [grade.grade, grade.chance])).toEqual([['S', 5], ['A', 20], ['B', 30], ['C', 45]]);
-    expect(TAG_GRADES.reduce((sum, grade) => sum + grade.chance, 0)).toBe(100);
+    expect(TAG_GRADES.map(grade => [grade.grade, tagChance(grade.grade)])).toEqual([['S', 5], ['A', 20], ['B', 30], ['C', 45]]);
+    expect(TAG_GRADES.reduce((sum, grade) => sum + tagChance(grade.grade), 0)).toBe(100);
     const gradeAt = (roll: number) => drawNicknameTag(scripted(roll, 0)).grade;
     expect([0, 4, 5, 24, 25, 54, 55, 99].map(gradeAt)).toEqual(['S', 'S', 'A', 'A', 'B', 'B', 'C', 'C']);
   });

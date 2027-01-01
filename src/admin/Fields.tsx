@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { fieldsOf, isNote, isPair, type Card as CardData, type Field, type Line } from "../../shared/console";
+import { fieldsOf, isNote, isPair, type Card as CardData, type Field, type Line, type TextField } from "../../shared/console";
 import { durationLabel } from "../../shared/game-settings";
-import { Card, ClockPick, Drop, Icon, Row, Seg, Stepper, Switch, WhenChip } from "./controls";
+import { Card, ClockPick, DatePick, Drop, Icon, Row, Seg, Stepper, Switch, WhenChip } from "./controls";
 import { useDraft } from "./draft";
 import { stockOptions } from "./stocks";
 
@@ -20,6 +20,8 @@ export function FieldControl({ field }: { field: Field }) {
       : <Seg value={String(value)} options={field.options} label={field.label} disabled={disabled} changed={changed} onChange={put} />;
     case "time": return <ClockPick value={String(value)} min={field.min} max={field.max} label={field.label} disabled={disabled} changed={changed} onChange={put} />;
     case "hour": return <Drop value={Number(value)} options={Array.from({ length: field.max - field.min + 1 }, (_, i) => [field.min + i, `${field.min + i}시`] as const)} label={field.label} disabled={disabled} changed={changed} onChange={put} />;
+    case "date": return <DatePick value={String(value)} label={field.label} disabled={disabled} changed={changed} onChange={put} />;
+    case "text": return <TextInput value={String(value)} field={field} disabled={disabled} changed={changed} onChange={put} />;
     case "stock": return <Drop value={String(value)} options={stockOptions} label={field.label} disabled={disabled} changed={changed} onChange={put} />;
     case "table": {
       const draw = [...editors].find(([suffix]) => field.key.endsWith(suffix))?.[1];
@@ -28,11 +30,17 @@ export function FieldControl({ field }: { field: Field }) {
   }
 }
 
+/** Players see exactly what is typed, so nothing is trimmed until it is saved. */
+export function TextInput({ field, value, disabled, changed, onChange }: { field: Pick<TextField, "label" | "max" | "rows">; value: string; disabled?: boolean; changed?: boolean; onChange: (value: string) => void }) {
+  const shared = { value, disabled, maxLength: field.max, "aria-label": field.label, className: `ops-text${changed ? " changed" : ""}` };
+  return field.rows ? <textarea {...shared} rows={field.rows} onChange={event => onChange(event.target.value)} /> : <input type="text" {...shared} onChange={event => onChange(event.target.value)} />;
+}
 function LineView({ line }: { line: Line }) {
   const draft = useDraft();
   if (isNote(line)) return <Row label={line.note} desc={line.desc}><span className="ops-said">{line.value}</span></Row>;
   if (line.only && draft.read(line.only[0]) !== line.only[1]) return null;
-  if (isPair(line)) return <Row label={line.label} desc={line.desc}><span className="ops-two">{line.pair.map(field => <FieldControl key={field.key} field={field} />)}</span></Row>;
+  if (isPair(line)) return <Row label={line.label} desc={line.desc} stack={line.pair[0].type === "time" || line.pair[0].type === "date"}><span className="ops-two">{line.pair.map(field => <FieldControl key={field.key} field={field} />)}</span></Row>;
+  if (line.type === "text" && line.rows) return <Row stack label={line.label} desc={line.desc}><FieldControl field={line} /></Row>;
   if (line.type === "table") return <FieldControl field={line} />;
   return <Row label={line.label} desc={line.desc}><FieldControl field={line} /></Row>;
 }
@@ -41,8 +49,10 @@ function LineView({ line }: { line: Line }) {
 export function CardView({ card, children }: { card: CardData; children?: ReactNode }) {
   const draft = useDraft(), on = !card.gate || !!draft.read(card.gate);
   const problem = card.check && fieldsOf(card).some(field => draft.changed(field.key)) ? card.check(draft.read) : null;
+  const told = on && card.tell?.(draft.read);
   return <Card title={card.title} desc={card.desc} right={<><WhenChip when={card.when} />{card.gate && <Switch on={on} label={`${card.title} 켜기`} disabled={draft.disabled} onChange={value => draft.set(card.gate!, value)} />}</>}>
-    {on ? <>{card.lines.map((line, index) => <LineView key={index} line={line} />)}{children}</> : card.off && <p className="ops-note">{card.off}</p>}
+    {on ? children && card.wide ? <div className="ops-beside"><div>{card.lines.map((line, index) => <LineView key={index} line={line} />)}</div>{children}</div> : <>{card.lines.map((line, index) => <LineView key={index} line={line} />)}{children}</> : card.off && <p className="ops-note">{card.off}</p>}
+    {told && !problem && <p className="ops-told" role="status">{told}</p>}
     {problem && <p className="ops-error" role="alert">{problem}</p>}
   </Card>;
 }

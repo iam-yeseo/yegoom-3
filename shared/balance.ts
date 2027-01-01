@@ -206,6 +206,17 @@ export function attendanceCycleDay(streak: number): number {
 export function attendanceReward(streak: number): number {
   return ATTENDANCE_RULES.gold[attendanceCycleDay(streak) - 1]!;
 }
+/** What a reward is in words: "3점과 5G", "5G", or `none` when there is nothing. */
+export const rewardText = (score: number, gold: number, none = '보상 없음', join = '과 '): string =>
+  [score ? `${score}점` : '', gold ? `${gold.toLocaleString('ko-KR')}G` : ''].filter(Boolean).join(join) || none;
+/** The rules something that began at `iso` keeps to its end. */
+export const rulesFrom = <T extends object>(rules: T, iso: string | null | undefined): T => rulesAt(rules, iso ? Date.parse(iso) : Date.now());
+/** Shares of a reward for places that `tied` people cover together: each takes the whole place, or all of them split the places they cover. */
+export function placeReward(rewards: readonly number[], rank: number, tied: number, tie: 'all' | 'split', step = 1): number {
+  if (tie === 'all' || tied < 2) return rewards[rank - 1] ?? 0;
+  const sum = rewards.slice(rank - 1, rank - 1 + tied).reduce((total, value) => total + value, 0);
+  return Math.floor(sum / tied / step) * step;
+}
 export const CATCHMIND_RULES = live('catchmind', {
   hintAfter: 5, endAfter: 10, score: 3, gold: 5,
   /** What the one who drew it gets when somebody guesses it. */
@@ -246,7 +257,7 @@ export type DollGrade = keyof typeof DOLL_GRADES;
 export const FREETHROW_RULES = live('freethrow', {
   durationMs: 30_000, reloadMs: 300, minGapMs: 250,
   setIntervalMs: 3 * 60 * 60 * 1000, graceMs: 10 * 60 * 1000,
-  goalScore: 0.5, goalGold: 5, engine: 4, fixedEngine: 2, officialOpen: true,
+  goalScore: 0.5, goalGold: 5, engine: 4, fixedEngine: 2,
 });
 /** The most balls one set can hold. */
 export const FREETHROW_MAX_SHOTS = Math.floor(FREETHROW_RULES.durationMs / FREETHROW_RULES.minGapMs) + 1;
@@ -296,7 +307,7 @@ export const YACHT_RULES = live('yacht', {
   bonusThreshold: 63, bonus: 35, smallStraight: 15, largeStraight: 30, yacht: 50,
   rankScores: [5, 3, 1], rankGold: [0, 0, 0], paidPlayers: 2,
   /** Joint places: everyone takes the whole reward, or they share the places they cover. */
-  tie: 'all' as 'all' | 'split', singleOpen: true,
+  tie: 'all' as 'all' | 'split',
   skipAfterMs: 10 * 60 * 1000,
   pollIntervalMs: 5000, idlePollIntervalMs: 10000,
 });
@@ -398,40 +409,58 @@ export const SUBWAY_RULES = live('subway', {
   ],
   otherGold: 50, engine: 1,
 });
+/** The best single run of the day in each solo game is paid the next morning. Nothing unless the operator sets it. */
+export const DAY_BEST_RULES = live('best', {
+  freethrow: { score: 0, gold: 0, minPlayers: 2 }, curling: { score: 0, gold: 0, minPlayers: 2 },
+  penalty: { score: 0, gold: 0, minPlayers: 2 }, subway: { score: 0, gold: 0, minPlayers: 2 },
+});
+export type DayBestGame = keyof typeof DAY_BEST_RULES;
+/** The last run of a day may end well after midnight, so the day is closed this long after it (KST 04:00). */
+export const DAY_BEST_AFTER_MS = 4 * 3_600_000;
 /** KST is a whole number of hours from UTC, so hour slots start on the KST hour. */
 export const subwaySlot = (now: number): number => Math.floor(now / SUBWAY_RULES.slotMs);
 export const subwaySlotStart = (slot: number): number => slot * SUBWAY_RULES.slotMs;
 export const subwayDeadline = (slot: number): number => subwaySlotStart(slot + 1) + SUBWAY_RULES.graceMs;
 /** Gold for a recorded run: `errorCm` is the signed distance from the stop mark. */
-export function subwayGold(kind: 'stop' | 'late' | 'pass', errorCm: number): number {
-  if (kind === 'pass') return SUBWAY_RULES.otherGold;
+export function subwayGold(kind: 'stop' | 'late' | 'pass', errorCm: number, { tiers, otherGold } = rulesFrom(SUBWAY_RULES, null)): number {
+  if (kind === 'pass') return otherGold;
   const off = Math.abs(errorCm);
-  return SUBWAY_RULES.tiers.find(tier => off <= tier.maxCm)?.gold ?? SUBWAY_RULES.otherGold;
+  return tiers.find(tier => off <= tier.maxCm)?.gold ?? otherGold;
 }
 /** Shop prices, odds and rewards are shared by the Worker and every screen. */
+/** Selling in general: `salePercent` off the price, the hours it is sold (to 23:50 means all day), and how many a
+ * person and everybody can buy with gold in a day (0: no limit). shared/shop-rules.ts reads them. */
+const SELLING = { salePercent: 0, sellFrom: '00:00' as string, sellUntil: '23:50' as string, totalMax: 0 };
+const KUJI_GRADES = [
+  { grade: 'A', count: 1, score: 10, gold: 100, lottoTickets: 0, speettoTickets: 0, tagTickets: 0 },
+  { grade: 'B', count: 2, score: 5, gold: 50, lottoTickets: 0, speettoTickets: 0, tagTickets: 0 },
+  { grade: 'C', count: 3, score: 3, gold: 30, lottoTickets: 0, speettoTickets: 0, tagTickets: 0 },
+  { grade: 'D', count: 6, score: 1, gold: 10, lottoTickets: 0, speettoTickets: 0, tagTickets: 0 },
+  { grade: 'E', count: 10, score: 0, gold: 0, lottoTickets: 3, speettoTickets: 0, tagTickets: 0 },
+  { grade: 'F', count: 15, score: 0, gold: 0, lottoTickets: 1, speettoTickets: 0, tagTickets: 0 },
+  { grade: 'G', count: 25, score: 0, gold: 0, lottoTickets: 0, speettoTickets: 3, tagTickets: 0 },
+  { grade: 'H', count: 38, score: 0, gold: 0, lottoTickets: 0, speettoTickets: 1, tagTickets: 0 },
+] as const;
 export const KUJI_RULES = live('kuji', {
-  size: 100, price: 500, lastOneGold: 1000, lastOneScore: 0, historyLimit: 20,
-  grades: [
-    { grade: 'A', count: 1, score: 10, gold: 100, lottoTickets: 0, speettoTickets: 0 },
-    { grade: 'B', count: 2, score: 5, gold: 50, lottoTickets: 0, speettoTickets: 0 },
-    { grade: 'C', count: 3, score: 3, gold: 30, lottoTickets: 0, speettoTickets: 0 },
-    { grade: 'D', count: 6, score: 1, gold: 10, lottoTickets: 0, speettoTickets: 0 },
-    { grade: 'E', count: 10, score: 0, gold: 0, lottoTickets: 3, speettoTickets: 0 },
-    { grade: 'F', count: 15, score: 0, gold: 0, lottoTickets: 1, speettoTickets: 0 },
-    { grade: 'G', count: 25, score: 0, gold: 0, lottoTickets: 0, speettoTickets: 3 },
-    { grade: 'H', count: 38, score: 0, gold: 0, lottoTickets: 0, speettoTickets: 1 },
-  ],
+  price: 500, ...SELLING, dailyMax: 0, /** How many at once; 0: as many as are left. */ orderMax: 0, lastOneGold: 1000, lastOneScore: 0, historyLimit: 20, grades: KUJI_GRADES,
+});
+/** Boards for an occasion, with a name, a price and prizes of their own. On sale from `from` through `until`. */
+export const KUJI_EVENT = live('kujiEvent', {
+  on: false, name: '이벤트판' as string, from: '2027-01-01' as string, until: '2027-01-07' as string, boards: 1, price: 500, lastOneGold: 1000, lastOneScore: 0, grades: KUJI_GRADES,
 });
 export const MAX_TICKET_BATCH = 50;
 export const LOTTO_RULES = live('lotto', {
-  price: 500, maxNumber: 25, pickCount: 5, drawTime: '17:30:00',
+  price: 500, ...SELLING, dailyMax: 0, maxNumber: 25, pickCount: 5, drawTime: '17:30:00' as string,
   prizes: { 5: 5000, 4: 3000, 3: 1000, 2: 500 },
 });
+/** When the numbers of a day are drawn. Selling for that draw ends at the same moment. */
+export const lottoDrawAt = (date: string): number => Date.parse(`${date}T${rulesAt(LOTTO_RULES, midnight(date)).drawTime}+09:00`);
 export const SHOP_HISTORY_DAYS = 7;
 /** Nickname tags: buying draws one tag immediately (grades and phrases in shared/nickname-tags.ts). */
 /** `welcomeTickets` is the one-off grant every active player received in
  * migration 0018; a draw spends a ticket first and only then gold. */
-export const NICKNAME_TAG_RULES = live('tag', { price: 300, dailyLimit: 5, welcomeTickets: 5 });
+export const NICKNAME_TAG_RULES = live('tag', { price: 300, ...SELLING, dailyLimit: 5, welcomeTickets: 5,
+  /** Percent of each grade; together 100. */ odds: { S: 5, A: 20, B: 30, C: 45 } });
 /** Evolution: two of my tags with the same phrase. The one being evolved rises a
  * grade on success; the other (the material) is always spent on success and
  * half the time on failure. `chance` is the percent to reach each grade; every
@@ -441,22 +470,24 @@ export const TAG_EVOLUTION_RULES = live('evolve', {
   dailyFree: 3, price: 100, chance: { B: 30, A: 15, S: 5 }, bonusPerStep: 3, maxBonusSteps: 2, loseOnFailPercent: 50,
 });
 export const SLOT_RULES = live('slot', {
-  price: 500, jackpotPercent: 7, jackpotPrize: 2000,
+  price: 500, ...SELLING, dailyMax: 0, jackpotPercent: 7, jackpotPrize: 2000,
+  /** Three of the same fruit. At 0 they never come up. */
+  fruitPercent: 0, fruitPrize: 500,
   symbols: ['banana', 'apple', 'strawberry', 'grape', 'watermelon', 'chamoe', 'seven'],
-  reels: 3, dailyLimit: null, historyLimit: 20,
+  reels: 3, historyLimit: 20,
 });
 export const SPEETTO_RULES = live('speetto', {
-  price: 300, winPercent: 10, prize: 1500,
+  price: 300, ...SELLING, dailyMax: 0, winPercent: 10, prize: 1500,
+  /** Two of the same character. At 0 a pair wins nothing. */
+  pairPercent: 0, pairPrize: 300,
   characters: ['axolotl', 'drop', 'cat', 'bunny', 'bread', 'manta', 'moon', 'monkey'],
 });
-export function kujiCost(quantity: number): number {
-  return quantity * KUJI_RULES.price;
+/** A ticket is paid by the prizes it was bought with (`boughtAt`), whatever they are at the draw. */
+export function lottoPrize(matches: number, boughtAt: string | null = null): number {
+  return rulesFrom(LOTTO_RULES, boughtAt).prizes[matches as keyof typeof LOTTO_RULES.prizes] ?? 0;
 }
-export function lottoPrize(matches: number): number {
-  return LOTTO_RULES.prizes[matches as keyof typeof LOTTO_RULES.prizes] ?? 0;
-}
-export function lottoRank(matches: number): number | null {
-  return lottoPrize(matches) ? LOTTO_RULES.pickCount - matches + 1 : null;
+export function lottoRank(matches: number, boughtAt: string | null = null): number | null {
+  return lottoPrize(matches, boughtAt) ? LOTTO_RULES.pickCount - matches + 1 : null;
 }
 /** Lab sizes are local previews. Only a released room can buy a priced level. */
 export const ROOM_RULES: RoomRules = {

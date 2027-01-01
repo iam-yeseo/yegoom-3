@@ -13,15 +13,33 @@ import { stockName } from "./stocks";
 const KINDS = [["", "모든 기록"], ["console", "게임과 상점 설정"], ["switch", "켜고 끄기"], ["account", "계정"]] as const;
 type Kind = typeof KINDS[number][0];
 /** What an old record is about, in the words of the screens that exist now. */
-export function changeName(target: string): string {
+export function changeName(target: string, after: Record<string, unknown> = {}): string {
   const [kind, id = ""] = target.split(":");
+  if (kind === "account") return id === "everyone" ? "모든 플레이어" : typeof after.name === "string" ? after.name : "계정";
   if (kind === "console") return consoleSubject(id)?.name ?? "설정";
   if ((kind === "switch" || kind === "game") && isSwitchId(id)) return switchGameName(id);
   if (kind === "operation") return consoleSubject(id)?.name ?? (id === "dailyFree" ? "하루 무료 이용" : "설정");
   return { claw: "캐릭터 뽑기", bingo: "빙고 플러스", "commute-location": "회사 위치", "market-holiday": "시장이 쉬는 날", "stock-ai": "AI 뉴스", "stock-news": "주식 뉴스" }[kind!] ?? "설정";
 }
 const plain = (value: unknown): string => value === null || value === undefined ? "없음" : typeof value === "boolean" ? (value ? "켜기" : "끄기") : typeof value === "object" ? "바뀐 내용" : String(value);
+/** What was done to an account. A correction or a gift has no value from before. */
+function accountLines({ before, after }: ConsoleChange): [name: string, from: string, to: string][] {
+  const signed = (value: unknown, unit: string) => `${Number(value) > 0 ? "+" : "−"}${Math.abs(Number(value)).toLocaleString("ko-KR")}${unit}`, yes = (value: unknown, on: string, off: string) => value ? on : off;
+  return Object.entries(after).flatMap(([key, value]): [string, string, string][] => {
+    if (key === "name") return before?.name !== undefined && before.name !== value ? [["이름", String(before.name), String(value)]] : [];
+    if (key === "gold") return [[after.created ? "처음 골드" : "골드 정정", "", signed(value, "G")]];
+    if (key === "score") return [["점수 정정", "", signed(value, "점")]];
+    if (key === "gift") return [["보낸 것", "", String(value)]];
+    if (key === "created") return [["새 계정", "", String(value)]];
+    if (key === "password") return [["비밀번호", "", "초기화"]];
+    if (key === "logout") return [["모든 기기", "", "로그아웃"]];
+    if (key === "suspended") return [["이용", yes(before.suspended, "정지", "이용 중"), yes(value, "정지", "이용 중")]];
+    if (key === "rankHidden") return [["랭킹", yes(before.rankHidden, "빠짐", "보임"), yes(value, "빠짐", "보임")]];
+    return key === "chatOff" ? [["수다방", yes(before.chatOff, "읽기만", "쓸 수 있음"), yes(value, "읽기만", "쓸 수 있음")]] : [];
+  });
+}
 function lines(change: ConsoleChange): [name: string, from: string, to: string][] {
+  if (change.target.startsWith("account:")) return accountLines(change);
   const keys = [...new Set([...Object.keys(change.before ?? {}), ...Object.keys(change.after ?? {})])];
   return keys.filter(key => JSON.stringify(change.before?.[key]) !== JSON.stringify(change.after?.[key])).map(key => {
     const field = CONSOLE_FIELDS.get(key)?.field, from = change.before?.[key], to = change.after?.[key];
@@ -41,7 +59,7 @@ export function History({ state, client, onState, onSave }: { state: AdminState;
   }
   useEffect(() => { setList(null); void read(null); return () => { serial.current++; }; }, [kind, state.version]);
   async function run(action: () => Promise<void>) { setBusy(true); setError(""); try { await action(); setBack(null); await read(null); } catch (cause) { setError(explain(cause)); } finally { setBusy(false); } }
-  const word = find.trim(), shown = list?.filter(change => !word || [changeName(change.target), change.adminName, change.note, ...lines(change).map(([name]) => name)].some(text => text.includes(word)));
+  const word = find.trim(), shown = list?.filter(change => !word || [changeName(change.target, change.after), change.adminName, change.note, ...lines(change).map(([name]) => name)].some(text => text.includes(word)));
   const restorable = (change: ConsoleChange) => change.target.startsWith("console:") && !change.canceledAt && Date.parse(change.effectiveFrom) <= Date.parse(state.serverTime) && Object.keys(change.before).every(key => key in state.values && JSON.stringify(state.values[key]) === JSON.stringify(change.after[key]));
   return <>
     {state.planned.length > 0 && <Card title="예약한 변경" desc="정한 때가 되면 저절로 바뀌어요. 그 전에는 취소할 수 있어요.">
@@ -53,7 +71,7 @@ export function History({ state, client, onState, onSave }: { state: AdminState;
       {error && <p className="ops-error" role="alert">{error}</p>}
       {!shown ? <p className="ops-note" role="status">불러오는 중이에요.</p> : !shown.length ? <p className="ops-note">{word ? "찾는 기록이 없어요. 아래에서 더 불러와 보세요." : "아직 바꾼 기록이 없어요."}</p>
         : <ol className="ops-log">{shown.map(change => <li key={change.id}><time dateTime={change.createdAt}>{formatDay(change.createdAt)}<b>{formatDayAndTime(change.createdAt)[1]}</b></time>
-          <div><p><strong>{changeName(change.target)}</strong>{change.canceledAt ? <Chip>취소함</Chip> : Date.parse(change.effectiveFrom) > Date.parse(state.serverTime) ? <Chip tone="tomorrow">{momentText(change.effectiveFrom)}부터</Chip> : null}<small>{change.adminName}</small></p>
+          <div><p><strong>{changeName(change.target, change.after)}</strong>{change.canceledAt ? <Chip>취소함</Chip> : Date.parse(change.effectiveFrom) > Date.parse(state.serverTime) ? <Chip tone="tomorrow">{momentText(change.effectiveFrom)}부터</Chip> : null}<small>{change.adminName}</small></p>
             <ul className="ops-changes">{lines(change).map(([name, from, to]) => <Change key={name} name={name} from={from} to={to} />)}</ul>
             {change.note && <p className="ops-note">{change.note}</p>}</div>
           {restorable(change) && <button type="button" className="ops-button soft small" disabled={busy} onClick={() => setBack(change)}>이전 값으로</button>}</li>)}</ol>}

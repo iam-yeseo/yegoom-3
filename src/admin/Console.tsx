@@ -7,6 +7,7 @@ import type { SwitchId } from "../../shared/game-switches";
 import type { ReportedPhoto } from "../../shared/myroom";
 import { useDesktop } from "../desktop/viewport";
 import { coverApp, toast } from "../motion";
+import { Accounts } from "./Accounts";
 import type { OpsClient } from "./client";
 import { Card, Icon, Window, dayText, type IconName } from "./controls";
 import { explain, momentText, nextDay } from "./dates";
@@ -16,8 +17,10 @@ import { GAMES, PRODUCTS } from "./catalog";
 import { History } from "./History";
 import { Market } from "./Market";
 import { Notices } from "./Notices";
+import { Ranking } from "./Ranking";
 import { Rest } from "./Rest";
 import { ProductDetail, ShopList } from "./Shop";
+import { STOCK_RULES } from "../../shared/stocks";
 import { stockName } from "./stocks";
 import { Today } from "./Today";
 import "./console.css";
@@ -27,13 +30,15 @@ export type Screen = string;
 const MENU: { id: string; name: string; short?: string; icon: IconName; text: (state: AdminState, reports: number | null) => string }[] = [
   { id: "", name: "오늘", icon: "today", text: () => "" },
   { id: "games", name: "게임 운영", short: "게임", icon: "games", text: () => "" },
+  { id: "ranking", name: "랭킹과 출석", icon: "rank", text: () => "주간과 월간 랭킹 보상, 출석 보상" },
   { id: "rest", name: "쉬는 날", icon: "rest", text: state => { const next = Array.from({ length: 120 }, (_, i) => nextDay(state.today, i + 1)).find(date => holidayName(date) && !isWeekend(date)); return next ? `다음 공휴일은 ${dayText(next)}` : ""; } },
-  { id: "market", name: "주식 시장", icon: "market", text: state => state.stock.ai.enabled ? "휴장일, AI 뉴스" : "AI 뉴스 꺼짐" },
+  { id: "market", name: "주식 시장", icon: "market", text: state => !STOCK_RULES.trading ? "거래를 멈춰 두었어요" : state.stock.ai.enabled ? "거래 규칙, 휴장일, AI 뉴스" : "AI 뉴스 꺼짐" },
   { id: "shop", name: "상점 운영", short: "상점", icon: "shop", text: () => "" },
+  { id: "accounts", name: "계정 운영", short: "계정", icon: "people", text: () => "" },
   { id: "notices", name: "공지와 신고", icon: "notice", text: (_, reports) => reports ? `알린 사진 ${reports}장` : "모두에게 알리기, 알린 사진" },
   { id: "history", name: "변경 기록", icon: "history", text: state => state.planned.length ? `예약한 변경 ${state.planned.length}개` : "누가 무엇을 바꿨는지" },
 ];
-const TABS = ["", "games", "shop", "notices"];
+const TABS = ["", "games", "shop", "accounts"];
 
 interface Props {
   owner: string; client: OpsClient; screen: Screen; preview?: boolean;
@@ -80,6 +85,7 @@ function Shell({ owner, client, screen, preview, go, open, state, error, photos,
   useEffect(() => { body.current?.scrollTo(0, 0); }, [screen]);
   const game = GAMES.find(entry => entry.id === picked), product = PRODUCTS.find(entry => entry.id === picked);
   const detail = section === "games" ? game : section === "shop" ? product : undefined;
+  const inside = !!detail || (section === "accounts" && !!picked);
   const common = { state, go, open: leave, onFlip, flipping };
   const title = section === "" ? dayText(state.today) : !wide && detail ? detail.name : item.name;
   let page: ReactNode;
@@ -89,7 +95,9 @@ function Shell({ owner, client, screen, preview, go, open, state, error, photos,
     const view = section === "games" ? <GameDetail key={shown.id} id={shown.id} {...common} /> : <ProductDetail key={shown.id} id={shown.id} {...common} />;
     page = wide ? <div className="ops-split">{list}{view}</div> : detail ? view : list;
   } else if (section === "rest") page = <Rest state={state} />;
+  else if (section === "ranking") page = <Ranking />;
   else if (section === "market") page = <Market state={state} client={client} onState={onState} open={leave} />;
+  else if (section === "accounts") page = <Accounts client={client} picked={picked} wide={wide} go={go} />;
   else if (section === "notices") page = <Notices owner={owner} client={client} photos={photos} onPhotos={onPhotos} />;
   else if (section === "history") page = <History state={state} client={client} onState={onState} onSave={onSave} />;
   else if (section === "more") page = <More state={state} reports={reports} go={go} open={leave} />;
@@ -100,7 +108,7 @@ function Shell({ owner, client, screen, preview, go, open, state, error, photos,
       {MENU.map(entry => <button type="button" key={entry.id} aria-current={entry.id === section ? "page" : undefined} onClick={() => go(entry.id)}><Icon name={entry.icon} /><span>{entry.name}</span>{entry.id === "notices" && !!reports && <b aria-label={`확인할 사진 ${reports}장`}>{reports}</b>}</button>)}
       <div><button type="button" onClick={() => leave("/ranking")}>랭킹 보기</button><button type="button" onClick={() => leave("/chat")}>수다방 보기</button><button type="button" onClick={() => leave("/profile")}>내 계정</button></div></nav>}
     <div className="ops-body" ref={body}><main aria-label={title}>
-      <header className="ops-top">{!wide && (detail || !tabs.some(tab => tab.id === section)) && <button type="button" className="ops-round" aria-label="뒤로" onClick={() => go(detail ? section : "more")}><Icon name="back" width={2.4} /></button>}
+      <header className="ops-top">{!wide && (inside || !tabs.some(tab => tab.id === section)) && <button type="button" className="ops-round" aria-label="뒤로" onClick={() => go(inside ? section : "more")}><Icon name="back" width={2.4} /></button>}
         <div><h1>{title}</h1>{section === "" && <p>{holidayName(state.today) ? `오늘은 ${holidayName(state.today)}이에요.` : isWeekend(state.today) ? "오늘은 주말이에요." : "오늘은 예측 게임과 주식이 모두 열리는 날이에요."}</p>}</div>
         {section === "games" && !detail && <button type="button" className="ops-text-button" onClick={() => go("rest")}>모든 게임의 쉬는 날<Icon name="right" size={14} width={2.6} /></button>}
         {section === "" && <button type="button" className="ops-button white" onClick={() => go("notices")}>공지 쓰기<Icon name="right" size={14} width={2.6} /></button>}</header>
@@ -116,7 +124,7 @@ function Shell({ owner, client, screen, preview, go, open, state, error, photos,
 
 /** The phone's last tab: every screen that has no tab of its own, and what changes next. */
 function More({ state, reports, go, open }: { state: AdminState; reports: number | null; go: (screen: Screen) => void; open: (path: string) => void }) {
-  const tones: Record<string, string> = { rest: "coral", market: "blue", history: "lav" };
+  const tones: Record<string, string> = { ranking: "yel", rest: "coral", market: "blue", notices: "mint", history: "lav" };
   const planned = useMemo(() => state.planned.flatMap(plan => Object.entries(plan.values).map(([key, value]) => ({ key, value, at: plan.at }))), [state.planned]);
   return <>
     <Card>{MENU.filter(entry => !TABS.includes(entry.id)).map(entry => <button type="button" className="ops-link-row" key={entry.id} onClick={() => go(entry.id)}><span className={`ops-badge ${tones[entry.id] ?? "yel"}`}><Icon name={entry.icon} /></span><span><strong>{entry.name}</strong><small>{entry.text(state, reports)}</small></span><Icon name="right" size={16} width={2.6} /></button>)}</Card>

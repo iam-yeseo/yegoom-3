@@ -1,9 +1,12 @@
 import type { Line } from './case';
+import { live } from './live';
 import type { Episode } from './season';
 
 /** Both entry points share episode ids. Only the server chooses the cast and judges answers. */
 export type Progress = Partial<Record<Episode, { active: boolean; best: number | null }>>;
 export const HINT_MS = 30_000;
+/** What a player gets for the first time out of an episode. Guests get nothing. */
+export const ESCAPE_RULES = live('escape', { firstScore: 0, firstGold: 0 });
 export type Names = [string, string, string];
 export interface EscapeRun {
   id: string;

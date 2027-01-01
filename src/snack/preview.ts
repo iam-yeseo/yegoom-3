@@ -1,5 +1,5 @@
 import { addTradingDays, kstDateOf, kstTimestamp, nextDate } from "../../shared/market-calendar";
-import { resolveSnack, snackArticle, snackMenus, type SnackResponse, type SnackResult } from "../../shared/snack";
+import { resolveSnack, snackArticle, snackMenus, snackRulesOn, type SnackResponse, type SnackResult } from "../../shared/snack";
 import { applyEffect } from "../../shared/stock-engine";
 import { stockInfo } from "../../shared/stocks";
 import type { User } from "../../shared/types";
@@ -38,7 +38,7 @@ export function advancePreview(day: SnackPreview, user: Pick<User, "id" | "displ
     { userId: user.id, displayName: user.displayName, cards: mine.cards, request: mine.request },
   ];
   const applyDate = addTradingDays(roundDate, 1);
-  const market = resolveSnack(menus, orders).rows.flatMap(({ ticker, effectBp, winner }, index) => {
+  const market = resolveSnack(menus, orders, snackRulesOn(roundDate)).rows.flatMap(({ ticker, effectBp, winner }, index) => {
     if (!ticker) return [];
     const last = history[0]?.market.find(item => item.ticker === ticker);
     const basePrice = (last?.applied ? last.openPrice : last?.basePrice) ?? stockInfo(ticker)!.listingPrice;

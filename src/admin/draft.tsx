@@ -51,14 +51,14 @@ const label = (key: string) => { const { field, subject } = CONSOLE_FIELDS.get(k
 const texts = (key: string, { from, to }: { from: unknown; to: unknown }) => changeText(CONSOLE_FIELDS.get(key)!.field, from, to, stockName);
 /** One changed value, before and after. The change history draws its rows with it too. */
 export function Change({ name, from, to, side }: { name: string; from: string; to: string; side?: ReactNode }) {
-  return <li className="ops-change"><span>{name}</span><span><s>{from}</s> → <b>{to}</b></span>{side}</li>;
+  return <li className="ops-change"><span>{name}</span><span>{from && <><s>{from}</s> → </>}<b>{to}</b></span>{side}</li>;
 }
 
 function SaveWindow({ edits, onClose, onSave }: { edits: Record<string, { from: unknown; to: unknown }>; onClose: () => void; onSave: (input: ConsoleSave) => Promise<void> }) {
   const [mode, setMode] = useState<"soon" | "date">("soon"), [at, setAt] = useState(() => startsAt("tomorrow", Date.now()));
   const [note, setNote] = useState(""), [saving, setSaving] = useState(false), [error, setError] = useState("");
   const keys = Object.keys(edits), whens = new Set(keys.map(key => CONSOLE_FIELDS.get(key)!.card.when));
-  const soon = [whens.has("now") && "바로 적용되는 값은 지금부터 달라져요.", whens.has("board") && "하던 판은 지금 설정으로 끝나고 다음 판부터 달라져요.", whens.has("tomorrow") && "내일 0시부터인 값은 오늘까지 지금 그대로예요."].filter(Boolean).join(" ");
+  const soon = [whens.has("now") && "바로 적용되는 값은 지금부터 달라져요.", whens.has("board") && "하던 판은 지금 설정으로 끝나고 다음 판부터 달라져요.", whens.has("tomorrow") && "내일 0시부터인 값은 오늘까지 지금 그대로예요.", whens.has("week") && "주간 랭킹 보상은 다음 주 월요일에 시작하는 랭킹부터예요.", whens.has("month") && "월간 랭킹 보상은 다음 달 1일에 시작하는 랭킹부터예요."].filter(Boolean).join(" ");
   async function save() {
     setSaving(true); setError("");
     try { await onSave({ changes: edits, at: mode === "date" ? new Date(at).toISOString() : null, note: note.trim() }); }
@@ -70,7 +70,7 @@ function SaveWindow({ edits, onClose, onSave }: { edits: Record<string, { from: 
       <strong>언제부터 바꿀까요?</strong>
       <Seg full label="언제부터" value={mode} options={[["soon", "가능한 가장 빨리"], ["date", "날짜 고르기"]]} disabled={saving} onChange={setMode} />
       {mode === "date" && <MomentPick value={at} label="바꿀 때" onChange={setAt} />}
-      <p className="ops-note">{mode === "soon" ? soon : at <= Date.now() ? "지금보다 뒤를 골라 주세요." : `${momentText(at)}부터 적용해요.${whens.has("tomorrow") ? " 하루 단위로 바뀌는 값은 그날 0시부터예요." : ""}`}</p>
+      <p className="ops-note">{mode === "soon" ? soon : at <= Date.now() ? "지금보다 뒤를 골라 주세요." : `${momentText(at)}부터 적용해요.${whens.has("tomorrow") ? " 하루 단위로 바뀌는 값은 그날 0시부터예요." : ""}${whens.has("week") || whens.has("month") ? " 랭킹 보상은 그 뒤에 처음 시작하는 랭킹부터예요." : ""}`}</p>
       <label className="ops-label">바꾸는 이유 <small>적어 두면 변경 기록에 남아요</small>
         <input value={note} maxLength={200} disabled={saving} placeholder="예: 참여가 줄어서 1등 골드를 올려요" onChange={event => setNote(event.target.value)} /></label>
     </div>

@@ -99,7 +99,7 @@ export function createToiletPreview(viewer: CatchmindPlayer, admin = false) {
         throw new ApiFailure(409, "그사이에 변기 상황이 바뀌었어요. 새로 불러올게요.", "CHANGED");
       }
       if (action === "push" && turnId !== viewer.id) throw new ApiFailure(403, "지금은 내 차례가 아니에요.");
-      if (action === "skip" && (turnId === viewer.id || now < round.turnStartedAt + TOILET_RULES.skipAfterMs)) throw new ApiFailure(409, "10분이 지나면 대신 누를 수 있어요.");
+      if (action === "skip" && (turnId === viewer.id || now < round.turnStartedAt + TOILET_RULES.skipAfterMs)) throw new ApiFailure(409, `${TOILET_RULES.skipAfterMs / 60_000}분이 지나면 대신 누를 수 있어요.`);
       push(viewer.id, now);
       return respond(now);
     },

@@ -40,6 +40,6 @@ describe('slot result generation', () => {
     expect(cases).toBe(7 ** 3 - 7);
     expect(results.size).toBe(cases);
     expect([...results].some(result => result.startsWith('seven,seven,'))).toBe(true);
-    expect(SLOT_RULES.dailyLimit).toBeNull();
+    expect(SLOT_RULES.dailyMax).toBe(0);
   });
 });

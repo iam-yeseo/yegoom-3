@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { PLAY_RULES, YACHT_RULES as rules, playClosed } from "../../shared/balance";
+import { PLAY_RULES, YACHT_RULES as rules, playClosed, rewardText } from "../../shared/balance";
 import { kstDateOf } from "../../shared/market-calendar";
 import { defaultCharacter } from "../../shared/characters";
 import type { CatchmindPlayer, LedgerEntry, User } from "../../shared/types";
@@ -326,8 +326,8 @@ function Board({ state, user, busy, act, now, closed, openLeaders, play, setting
     if (!game) return "주사위 5개를 굴려 족보 12칸을 채워요";
     if (!mine) {
       if (!canTake) return "이름을 누르면 각자의 족보를 볼 수 있어요";
-      if (owner === user.id) return "10분이 지났어요. 다시 내 차례를 이어갈 수 있어요";
-      return left ? "10분이 지났어요. 대신 굴리고 기록할 수 있어요!" : "10분이 지났어요. 대신 족보에 기록할 수 있어요!";
+      if (owner === user.id) return `${rules.skipAfterMs / 60_000}분이 지났어요. 다시 내 차례를 이어갈 수 있어요`;
+      return left ? `${rules.skipAfterMs / 60_000}분이 지났어요. 대신 굴리고 기록할 수 있어요!` : `${rules.skipAfterMs / 60_000}분이 지났어요. 대신 족보에 기록할 수 있어요!`;
     }
     if (watching) return "다른 사람의 족보를 보고 있어요";
     if (jackpot) return "야추! 다섯 개가 전부 같아요!";
@@ -340,7 +340,7 @@ function Board({ state, user, busy, act, now, closed, openLeaders, play, setting
   function notice() {
     if (single && admin) return "플레이어만 혼자 도전할 수 있어요.";
     if (!enabled) return playing
-      ? single ? "다시 열리면 여기서 이어서 할 수 있어요." : "다시 열리면 이 차례부터 이어가고, 10분을 새로 세요."
+      ? single ? "다시 열리면 여기서 이어서 할 수 있어요." : `다시 열리면 이 차례부터 이어가고, ${rules.skipAfterMs / 60_000}분을 새로 세요.`
       : over ? "잠시 쉬어요. 다시 열리면 새 판을 시작할 수 있어요." : "지금은 족보와 게임 방법을 볼 수 있어요.";
     if (admin) return "운영자는 관전만 할 수 있어요.";
     if (closed) return PLAY_RULES.closedMessage;
@@ -350,7 +350,7 @@ function Board({ state, user, busy, act, now, closed, openLeaders, play, setting
   /** The pinned bar: one main button for whatever this turn needs next. */
   function controls(): { className?: string; note?: ReactNode; buttons: ReactNode } {
     if (!playing) return { buttons: <button type="button" className="primary-button" disabled={!!busy} onClick={() => act({ action: "start" })}>{over ? "새 판 시작하기" : "게임 시작하기"}</button> };
-    if (canTake) return { note: "10분 동안 움직임이 없었어요.", buttons: <button type="button" className="primary-button" disabled={!!busy} onClick={() => act({ action: "takeover" })}
+    if (canTake) return { note: `${rules.skipAfterMs / 60_000}분 동안 움직임이 없었어요.`, buttons: <button type="button" className="primary-button" disabled={!!busy} onClick={() => act({ action: "takeover" })}
       aria-label={owner === user.id ? "내 차례 이어서 하기" : `${who(owner!)} 대신 플레이`}>
       {owner === user.id ? "내 차례 이어서 하기" : personLine(who(owner!), " 대신 플레이")}</button> };
     if (!mine) return { className: "yacht-wait", note: <span><b>{clock(remaining)}</b> 뒤 {owner === user.id ? "이어서 할 수 있어요" : "대신 플레이할 수 있어요"}</span>,
@@ -383,14 +383,14 @@ function Board({ state, user, busy, act, now, closed, openLeaders, play, setting
     <div ref={tray} className="yacht-tray">
       <div className="yacht-tray-head">
         <h2 role="status">{status()}</h2>
-        {single && !admin && (!playing || !rewarded) && <span className="tab-chip yellow">{rewarded ? `오늘 ${rules.singleGold}G 받았어요` : `오늘 첫 굴림 +${rules.singleGold}G`}</span>}
+        {single && !admin && !!rules.singleGold && (!playing || !rewarded) && <span className="tab-chip yellow">{rewarded ? `오늘 ${rules.singleGold}G 받았어요` : `오늘 첫 굴림 +${rules.singleGold}G`}</span>}
         {(playing || !single) && <span className="yacht-round">{playing ? `${game.round} / ${YACHT_CATEGORIES.length} 라운드` : over ? "게임 종료" : "12라운드"}</span>}
       </div>
       {over && single ? <div className="yacht-single-result">
         <strong>{yachtTotals(game.seats[0]!.card).total}점</strong>
         <p className="yacht-hint">{myRank ? `내 최고 기록 ${single.best}점 · 현재 ${myRank}위` : "12칸을 모두 채웠어요!"}</p>
       </div> : over ? <ol className="yacht-results">{results.map(row => <li key={row.userId}>
-        <b>{row.rank}등</b><strong>{personLine(who(row.userId), "")}</strong><span>{row.total}점</span><small>랭킹 +{row.points}점</small>
+        <b>{row.rank}등</b><strong>{personLine(who(row.userId), "")}</strong><span>{row.total}점</span><small>{rewardText(row.points, row.gold, "보상 없음", " · ")}</small>
       </li>)}</ol> : <>
         <Dice game={game} rolling={rolling} canHold={canAct && (!busy || busy === "hold") && !!left && !!dice.length}
           hold={index => { pick(undefined); act({ action: "hold", index }); }} />
@@ -514,9 +514,9 @@ function Rules({ single }: { single: boolean }) {
     <li>왼쪽 여섯 칸에는 해당하는 눈만 더해요. 이 합이 {rules.bonusThreshold}점 이상이면 보너스 {rules.bonus}점을 받아요.</li>
     <li>초이스는 모든 눈의 합이에요. 포카드와 풀하우스도 조건을 채우면 모든 눈을 더해요. 야추는 둘 다 인정돼요.</li>
     <li>스몰 스트레이트는 연속된 눈 네 개, 라지 스트레이트는 다섯 개예요. 순서는 상관없어요.</li>
-    {single ? <li>매일 첫 굴림에만 {rules.singleGold}G를 받아요. 한국 시간 자정에 보상이 다시 열려요. 몇 판이든 도전할 수 있어요.</li> : <>
-      <li>10분간 굴리기나 고정·해제, 기록이 없으면 다른 참가자가 남은 기회를 이어받아요. 대신 기록한 점수는 원래 차례인 사람에게 돌아가요.</li>
-      <li>총점 순으로 {rules.rankScores.map((points, index) => `${index + 1}등 ${points}점`).join(" · ")}을 랭킹에 더해요. 동점은 공동 순위예요.</li>
+    {single ? <li>{rules.singleGold ? `매일 첫 굴림에만 ${rules.singleGold}G를 받아요. 한국 시간 자정에 보상이 다시 열려요. ` : ""}몇 판이든 도전할 수 있어요.</li> : <>
+      <li>{rules.skipAfterMs / 60_000}분간 굴리기나 고정·해제, 기록이 없으면 다른 참가자가 남은 기회를 이어받아요. 대신 기록한 점수는 원래 차례인 사람에게 돌아가요.</li>
+      <li>총점 순으로 {rules.rankScores.map((points, index) => `${index + 1}등 ${rewardText(points, rules.rankGold[index] ?? 0)}`).join(", ")}. 동점은 공동 순위예요.{rules.tie === "split" && " 공동 순위는 보상을 나눠 받아요."}{rules.paidPlayers > rules.minPlayers && ` 참가자가 ${rules.paidPlayers}명보다 적으면 보상이 없어요.`}</li>
     </>}
     {single && <li>12칸을 모두 채우면 내 최고점이 순위표에 올라가요. 전체 랭킹 점수에는 반영되지 않아요.</li>}
   </ol>;

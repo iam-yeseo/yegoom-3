@@ -1,4 +1,5 @@
-import { YACHT_RULES } from './balance';
+import { YACHT_RULES, placeReward } from './balance';
+import { rulesAt } from './live';
 import type { CatchmindPlayer } from './types';
 
 const UPPER = ['ones', 'twos', 'threes', 'fours', 'fives', 'sixes'] as const;
@@ -17,6 +18,8 @@ export interface YachtGame {
   id: string; seats: YachtSeat[]; status: 'playing' | 'ended'; round: number;
   /** turnId owns the card. Only controllerId can roll, hold and record a score. */
   turnId: string | null; controllerId: string | null; lastActionAt: number;
+  /** The rewards are the rules of this moment. Games from before it was kept pay the written ones. */
+  startedAt?: number;
   dice: number[]; held: boolean[]; rolls: number;
   lastScore: { by: string; for: string; category: YachtCategory; score: number; dice: number[] } | null;
 }
@@ -83,10 +86,12 @@ export function yachtResults(game: YachtGame) {
   const ordered = game.seats.filter(seat => !seat.inactive)
     .map(seat => ({ userId: seat.player.id, total: yachtTotals(seat.card).total }))
     .sort((a, b) => b.total - a.total);
+  const rules = rulesAt(YACHT_RULES, game.startedAt ?? 0), paid = game.status === 'ended' && game.seats.length >= Math.max(YACHT_RULES.minPlayers, rules.paidPlayers);
   let rank = 0;
   return ordered.map((entry, index) => {
     if (entry.total !== ordered[index - 1]?.total) rank = index + 1;
-    return { ...entry, rank, points: game.status === 'ended' && game.seats.length >= YACHT_RULES.minPlayers ? YACHT_RULES.rankScores[rank - 1] ?? 0 : 0 };
+    const tied = ordered.filter(other => other.total === entry.total).length;
+    return { ...entry, rank, points: paid ? placeReward(rules.rankScores, rank, tied, rules.tie, .5) : 0, gold: paid ? placeReward(rules.rankGold, rank, tied, rules.tie) : 0 };
   });
 }
 
@@ -120,7 +125,7 @@ export function startSingleYacht(id: string, player: CatchmindPlayer, now: numbe
 function newGame(id: string, seats: YachtSeat[], starter: string, now: number): YachtGame {
   return {
     id, seats, status: 'playing', round: 1, turnId: starter, controllerId: starter,
-    lastActionAt: now, ...freshDice(), lastScore: null,
+    startedAt: now, lastActionAt: now, ...freshDice(), lastScore: null,
   };
 }
 
@@ -133,7 +138,7 @@ export function moveYacht(game: YachtGame, actor: string, move: YachtMove, now: 
   const next = { ...game, lastActionAt: now };
   if (move.action === 'takeover') {
     if (game.controllerId === actor) throw new YachtRuleError('이미 내 차례예요.');
-    if (now - game.lastActionAt < YACHT_RULES.skipAfterMs) throw new YachtRuleError('10분 동안 움직임이 없으면 대신 할 수 있어요.');
+    if (now - game.lastActionAt < YACHT_RULES.skipAfterMs) throw new YachtRuleError(`${YACHT_RULES.skipAfterMs / 60_000}분 동안 움직임이 없으면 대신 할 수 있어요.`);
     return { ...next, controllerId: actor };
   }
   if (game.controllerId !== actor) throw new YachtRuleError('지금은 내 차례가 아니에요.');

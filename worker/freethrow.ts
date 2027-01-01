@@ -1,4 +1,4 @@
-import { FREETHROW_RULES, PLAY_RULES, freeThrowDeadline, freeThrowSlot, playClosed, scoreCounts } from '../shared/balance';
+import { FREETHROW_RULES, PLAY_RULES, freeThrowDeadline, freeThrowSlot, playClosed, rulesFrom, scoreCounts } from '../shared/balance';
 import { cleanShots, replayShots } from '../shared/freethrow-physics';
 import type {
   FreeThrowBoardEntry, FreeThrowFinishResponse, FreeThrowSet, FreeThrowShotRecord, FreeThrowState, FreeThrowSummary,
@@ -26,7 +26,7 @@ export class FreeThrowError extends Error {
 }
 const requestIdValid = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9_-]{16,80}$/.test(value);
 const setIdValid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value);
-const { goalScore, goalGold, engine, fixedEngine } = FREETHROW_RULES;
+const { engine, fixedEngine } = FREETHROW_RULES;
 const completedRow = (row: SetRow) => row.finished_at !== null;
 const deadlineOf = (row: SetRow) => row.deadline_ms ?? freeThrowDeadline(row.slot);
 const SET_COLUMNS = 'id, request_id, slot, date, deadline_ms, engine, shots, made, points, gold, inputs_json, results_json, finish_token, created_at, finished_at';
@@ -131,6 +131,7 @@ export async function finishFreeThrowSet(db: D1Database, user: Actor, input: Rec
   if (!coversPlay(set.created_at, now, shots.at(-1)?.t ?? 0)) throw new FreeThrowError(400, 'INVALID_SET', '던진 시간이 올바르지 않아요.');
   const results = replayShots(shots, set.slot, set.engine);
   const made = results.filter(result => result.made).length;
+  const { goalScore, goalGold } = rulesFrom(FREETHROW_RULES, set.created_at);
   const points = scoreCounts(set.date, now) ? made * goalScore : 0, gold = made * goalGold;
   const date = new Date(now), finishedIso = date.toISOString(), token = crypto.randomUUID();
   const writes: D1PreparedStatement[] = [db.prepare(`UPDATE freethrow_sets SET shots = ?, made = ?, points = ?, gold = ?, inputs_json = ?, results_json = ?, finish_token = ?, finished_at = ?

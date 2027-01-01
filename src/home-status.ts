@@ -161,7 +161,7 @@ export function soloStatus(id: string, data: HomeData, { phase, closed }: { phas
     case "freethrow": return set(data.freethrow, "도전 가능");
     case "curling": return set(data.arcade.curling, "도전 가능");
     case "penalty": return set(data.arcade.penalty, "도전 가능");
-    case "yacht-single": return say(data.claw.isAdmin ? "리더보드" : `첫 굴림 ${YACHT_RULES.singleGold}G`);
+    case "yacht-single": return say(data.claw.isAdmin || !YACHT_RULES.singleGold ? "리더보드" : `첫 굴림 ${YACHT_RULES.singleGold}G`);
     case "stock": return say(!data.stock ? "준비 중" : data.stock.open ? "장 열림" : data.stock.holiday ? "휴장" : "장 마감");
     default: return say("");
   }

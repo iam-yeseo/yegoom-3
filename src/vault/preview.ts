@@ -8,7 +8,7 @@ import { previewVaultSummary } from "./summary";
 export interface VaultPreview extends VaultResponse { delta: number; ledger: LedgerEntry[] }
 const guest = (name: string, amount: number) => ({ userId: name, displayName: name, amount });
 const iso = (at: number) => new Date(at).toISOString();
-const hour = VAULT_RULES.durationMs;
+const hour = 3_600_000;
 
 export function createVaultPreview(user: User): VaultPreview {
   const summary = previewVaultSummary();

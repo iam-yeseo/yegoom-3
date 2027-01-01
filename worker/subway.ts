@@ -1,4 +1,4 @@
-import { PLAY_RULES, SOLO_HOURS, SUBWAY_RULES, playClosed, subwayDeadline, subwayGold, subwaySlot, subwaySlotStart } from '../shared/balance';
+import { PLAY_RULES, SOLO_HOURS, SUBWAY_RULES, playClosed, rulesFrom, subwayDeadline, subwayGold, subwaySlot, subwaySlotStart } from '../shared/balance';
 import { SUBWAY_TICK_MS, cleanSubwayInputs, simulateRun, subwayCourse, subwayReason, subwayTimetable } from '../shared/subway-engine';
 import type { SubwayBoardEntry, SubwayFinishResponse, SubwayKind, SubwayRun, SubwayState, SubwaySummary } from '../shared/types';
 import { kstDate } from './rules';
@@ -137,7 +137,7 @@ export async function finishSubwayRun(db: D1Database, user: Actor, input: Record
   const result = simulateRun(course, inputs);
   // The last handle move cannot lie further into the run than the time since departure.
   if (!coversPlay(run.created_at, now, (inputs.at(-1)?.[0] ?? 0) * SUBWAY_TICK_MS)) throw new SubwayError(400, 'INVALID_RUN', '운행 기록이 올바르지 않아요.');
-  const gold = subwayGold(result.kind, result.errorCm);
+  const gold = subwayGold(result.kind, result.errorCm, rulesFrom(SUBWAY_RULES, run.created_at));
   const finishedIso = new Date(now).toISOString(), token = crypto.randomUUID();
   await db.batch([
     db.prepare(`UPDATE subway_runs SET inputs_json = ?, kind = ?, error_cm = ?, ticks = ?, gold = ?, finish_token = ?, finished_at = ?

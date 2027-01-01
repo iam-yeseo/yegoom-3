@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BINGO_RULES, CATCHMIND_RULES, PREDICTION_RULES, SOLO_HOURS, VAULT_RULES, restReason, type RestGame } from "../../shared/balance";
+import { BINGO_RULES, CATCHMIND_RULES, CLAW_RULES, PREDICTION_RULES, SOLO_HOURS, TOILET_RULES, VAULT_RULES, YACHT_RULES, restReason, rewardText, type RestGame } from "../../shared/balance";
 import type { AdminState } from "../../shared/admin";
 import { showTime } from "./controls";
 import type { Card as CardData } from "../../shared/console";
@@ -9,6 +9,8 @@ import { useDesktop } from "../desktop/viewport";
 import { Card, Chip, Icon, Row, Seg, Switch } from "./controls";
 import { useDraft } from "./draft";
 import { CardView } from "./Fields";
+import { LinkEffect } from "./LinkEffect";
+import type { GameId } from "../../shared/types";
 import { GAME_GROUPS, GAMES, type OpsGame } from "./catalog";
 import type { Screen } from "./Console";
 import { Picture } from "./Today";
@@ -21,7 +23,11 @@ export function gameNote(id: SwitchId): string {
     case "vault": return `하루 ${VAULT_RULES.rounds}번`;
     case "quiz": return "시각은 비공개";
     case "bingo": return `낱말 ${BINGO_RULES.words}개`;
-    case "toilet": return "오전과 오후";
+    case "toilet": return TOILET_RULES.open.am && TOILET_RULES.open.pm ? "오전과 오후" : TOILET_RULES.open.am ? "오전만" : "오후만";
+    case "snack": return "21시 마감";
+    case "yacht": return `1등 ${rewardText(YACHT_RULES.rankScores[0]!, YACHT_RULES.rankGold[0]!)}`;
+    case "yacht-single": return YACHT_RULES.singleGold ? `첫 굴림 ${YACHT_RULES.singleGold}G` : "보상 없음";
+    case "claw": return `인형 ${rewardText(CLAW_RULES.dollScore, CLAW_RULES.dollGold)}`;
     case "freethrow": case "curling": case "penalty": case "subway": case "bungeo": return `${SOLO_HOURS[id].intervalHours}시간마다`;
     case "olympics": return "1월 10일까지";
     default: return "";
@@ -77,7 +83,8 @@ export function GameDetail({ id, state, go, open, ...flip }: { id: SwitchId } & 
   return <div className="ops-detail">
     <Head item={game} note={rest ? REST_TEXT[rest] : gameNote(id) || "운영하고 있어요"} state={state} {...flip} />
     {subject && <Cards cards={subject.cards} extra={card => card.title === "쉬는 날" ? <button type="button" className="ops-text-button" onClick={() => go("rest")}>달력 열기<Icon name="right" size={14} width={2.6} /></button>
-      : id === "commute" && card.title === "시간과 장소" ? <Row label="회사 위치" desc="주소는 기록에 남지 않아요"><button type="button" className="ops-button soft" onClick={() => open("/admin/commute-location")}>위치 바꾸기</button></Row> : null} />}
+      : id === "commute" && card.title === "시간과 장소" ? <Row label="회사 위치" desc="주소는 기록에 남지 않아요"><button type="button" className="ops-button soft" onClick={() => open("/admin/commute-location")}>위치 바꾸기</button></Row>
+      : card.tab === "주가" ? <LinkEffect game={id as GameId} /> : null} />}
     {id === "olympics" && <Card title="대회 규칙" right={<Chip>바꿀 수 없음</Chip>}><p className="ops-note">대회가 열리는 동안에는 모두가 같은 규칙으로 겨루도록 잠가 두었어요. 1월 10일까지 켜고 끄기만 할 수 있어요.</p></Card>}
     {!subject && id !== "olympics" && <Card title="설정"><p className="ops-note">지금은 켜고 끄기만 할 수 있어요.</p></Card>}
     <button type="button" className="ops-text-button start" onClick={() => open(game.path)}>게임 열어 보기<Icon name="right" size={14} width={2.6} /></button>

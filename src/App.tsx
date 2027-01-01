@@ -23,6 +23,7 @@ import type {
   LottoNotice,
   LaunchGiftResponse, AuthResponse, LuckPhotoResponse, TagResponse, NicknameTagView, AchievementsResponse,
 } from "../shared/types";
+import { PASSWORD_RULES, validNewPassword } from "../shared/password";
 import { normalizeNickname } from "../shared/profile";
 import { SWITCHES, isSwitchGame, switchGameName, type GameSwitches } from "../shared/game-switches";
 import { setLiveRows } from "../shared/live";
@@ -440,9 +441,12 @@ function Skeleton() {
 }
 function Login({
   onLogin,
+  onChoose,
   online,
 }: {
-  onLogin: (username: string, password: string) => Promise<void>;
+  /** True when the password was a temporary one: the next step is a new one. */
+  onLogin: (username: string, password: string) => Promise<boolean>;
+  onChoose: (temporary: string, chosen: string) => Promise<void>;
   online: boolean;
 }) {
   const [username, setUsername] = useState("");
@@ -450,12 +454,17 @@ function Login({
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [choosing, setChoosing] = useState(false), [chosen, setChosen] = useState(""), [again, setAgain] = useState("");
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    setError("");
+    const problem = !choosing ? "" : !validNewPassword(chosen) ? `새 비밀번호는 ${PASSWORD_RULES.minLength}~${PASSWORD_RULES.maxLength}자로 입력해 주세요.`
+      : chosen === password ? "임시 비밀번호와 다르게 정해 주세요." : chosen !== again ? "새 비밀번호 확인이 일치하지 않아요." : "";
+    setError(problem);
+    if (problem) return;
     setBusy(true);
     try {
-      await onLogin(username.trim(), password);
+      if (choosing) await onChoose(password, chosen);
+      else if (await onLogin(username.trim(), password)) setChoosing(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "로그인하지 못했어요.");
     } finally {
@@ -476,7 +485,14 @@ function Login({
         </div>
       </div>
       <form className="login-form" onSubmit={submit}>
-        <label className="field-label">
+        {choosing ? <>
+          <p className="login-choose">임시 비밀번호로 들어왔어요. 앞으로 쓸 비밀번호를 정해 주세요.</p>
+          <input type="text" name="username" autoComplete="username" value={username} readOnly hidden />
+          {([["새 비밀번호", "newPassword", chosen, setChosen], ["새 비밀번호 확인", "confirmation", again, setAgain]] as const).map(([label, name, value, change]) => <label className="field-label" key={name}>
+            {label}
+            <input type="password" name={name} autoComplete="new-password" value={value} autoFocus={name === "newPassword"} required minLength={PASSWORD_RULES.minLength} maxLength={PASSWORD_RULES.maxLength} placeholder={name === "newPassword" ? `${PASSWORD_RULES.minLength}자 이상` : "한 번 더 입력해 주세요"} onChange={event => change(event.target.value)} />
+          </label>)}
+        </> : <><label className="field-label">
           아이디
           <input
             autoComplete="username"
@@ -514,14 +530,14 @@ function Login({
               </button>
             )}
           </span>
-        </label>
+        </label></>}
         {error && (
           <p className="form-message error" role="alert">
             {error}
           </p>
         )}
         <button className="primary-button" disabled={busy || !online}>
-          {busy ? "들어가는 중…" : "예굼방 들어가기"}
+          {busy ? "들어가는 중…" : choosing ? "정하고 들어가기" : "예굼방 들어가기"}
         </button>
         <button
           className="text-button"
@@ -670,7 +686,8 @@ export default function App() {
       return next;
     } catch (e) {
       if (!current()) return null;
-      if (e instanceof ApiFailure && e.status === 401) {
+      // Somebody who left before choosing a password starts again from the login.
+      if (e instanceof ApiFailure && (e.status === 401 || e.code === "PASSWORD_CHANGE_REQUIRED")) {
         activeUserId.current = null;
         setData(null);
         setBootError("");
@@ -849,6 +866,12 @@ export default function App() {
     clearLegacyAttendance(next.user.username);
     completeCatchmindReauth();
     acceptBootstrap(next);
+  };
+  const enter = (next: BootstrapResponse | null) => {
+    if (!next) return;
+    applyBootstrap(next);
+    // Keep the original hash through sign-in, including a retry.
+    if (currentRoute() === "/" || currentRoute() === "/login") navigate("/");
   };
   useEffect(() => {
     if (demo || !data) return;
@@ -1129,19 +1152,19 @@ export default function App() {
         )}
         <Login
           online={online}
-          onLogin={(username, password) =>
-            mutate(
-              async () => {
-                await api.login(username, password);
-                return api.bootstrap();
-              },
-              (next) => {
-                applyBootstrap(next);
-                // Keep the original hash through sign-in, including a retry.
-                if (currentRoute() === "/" || currentRoute() === "/login") navigate("/");
-              },
-            )
-          }
+          onLogin={async (username, password) => {
+            let temporary = false;
+            await mutate(async () => {
+              const { user } = await api.login(username, password);
+              temporary = !!user.mustChangePassword;
+              return temporary ? null : api.bootstrap();
+            }, enter);
+            return temporary;
+          }}
+          onChoose={(currentPassword, newPassword) => mutate(async () => {
+            await api.changePassword({ currentPassword, newPassword });
+            return api.bootstrap();
+          }, enter)}
         />
       </>
     );

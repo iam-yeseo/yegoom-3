@@ -5,6 +5,10 @@ import { rulesAt } from './live';
 
 /** The day's rules: a change counts from the first vault of the next day. */
 export const vaultRulesOn = (date: string) => rulesAt(VAULT_RULES, Date.parse(`${date}T00:00:00+09:00`));
+/** What a vault pays, costs and passes on: the rules of the moment it opened. */
+export const vaultRulesOf = (round: Pick<VaultRound, 'opensAt'>) => rulesAt(VAULT_RULES, Date.parse(round.opensAt));
+/** The last rollover: what is left in this one is gone. */
+export const isLastVault = (round: Pick<VaultRound, 'opensAt' | 'carries'>) => round.carries > 0 && round.carries >= vaultRulesOf(round).maxCarries;
 type VaultHours = Pick<typeof VAULT_RULES, 'firstHour' | 'lastHour' | 'rounds' | 'gapHours' | 'durationMs' | 'minBase' | 'maxBase'>;
 /** The opening hours the weighted draw below was made for. */
 const USUAL = { firstHour: 9, lastHour: 22, rounds: 2, gapHours: 3 };
@@ -118,14 +122,14 @@ export function firstVaultSchedule(date: string, randomInt: RandomInt, earliestH
 
 /** What the next vault inherits. Leftovers roll over at most `maxCarries` times
  * in a row; an emptied vault starts the count again. */
-export function vaultCarry(round: Pick<VaultRound, 'total' | 'carries'>, paid: number): { carry: number; carries: number } {
-  const carry = round.carries >= VAULT_RULES.maxCarries ? 0 : Math.min(VAULT_RULES.maxCarry, round.total - paid);
+export function vaultCarry(round: Pick<VaultRound, 'total' | 'carries'>, paid: number, rules: Pick<typeof VAULT_RULES, 'maxCarry' | 'maxCarries'> = VAULT_RULES): { carry: number; carries: number } {
+  const carry = round.carries >= rules.maxCarries ? 0 : Math.min(rules.maxCarry, round.total - paid);
   return { carry, carries: carry ? round.carries + 1 : 0 };
 }
 
 /** The preview mirrors the integer arithmetic in the atomic D1 settlement. */
-export function vaultFailureFine(gold: number): number {
-  return Math.floor(Math.max(0, gold) * VAULT_RULES.failureFinePercent / 100);
+export function vaultFailureFine(gold: number, percent: number = VAULT_RULES.failureFinePercent): number {
+  return Math.floor(Math.max(0, gold) * percent / 100);
 }
 
 /** Overbids are fined separately. Neither the overbid nor the fine affects the
@@ -134,7 +138,7 @@ export function settleVault(round: VaultRound, entries: readonly VaultChoice[]):
   const claimed = entries.reduce((sum, entry) => sum + (entry.amount <= round.total ? entry.amount : 0), 0);
   const failed = claimed > round.total;
   const paid = failed ? 0 : claimed;
-  const carryOut = vaultCarry(round, paid).carry;
+  const carryOut = vaultCarry(round, paid, vaultRulesOf(round)).carry;
   return {
     ...round, claimed, failed, paid, carryOut, expired: round.total - paid - carryOut,
     entries: entries.map(entry => {
@@ -154,7 +158,8 @@ export function vaultStatsFor(history: readonly VaultResult[], userId: string): 
     soloJackpot: 0, teamPerfect: 0, greedy: 0, tinyWin: 0, missedByOne: 0, timid: 0, zeroStreak: 0,
   };
   let streak = 0;
-  for (const { entries, total, claimed, failed } of history) {
+  for (const result of history) {
+    const { entries, total, claimed, failed } = result;
     const me = entries.find(e => e.userId === userId);
     if (!me) continue;
     stats.played++;
@@ -165,7 +170,7 @@ export function vaultStatsFor(history: readonly VaultResult[], userId: string): 
     } else streak = 0;
     if (me.arrested) {
       stats.arrests++;
-      stats.fines += VAULT_RULES.fine;
+      stats.fines += vaultRulesOf(result).fine;
     } else if (failed) {
       stats.failures++;
       if (me.amount === total) stats.greedy++;
@@ -209,7 +214,7 @@ export function vaultStory(result: VaultResult): { title: string; body: string }
   const arrests = entries.length - valid.length;
   if (!valid.length) return {
     title: arrests === 1 ? '현장에서 체포!' : '털이범 전원 체포!',
-    body: `금고에 없는 돈까지 달라고 했습니다. 벌금은 한 사람당 ${gold(VAULT_RULES.fine)}이고, 영수증은 발급되지 않습니다.`,
+    body: `금고에 없는 돈까지 달라고 했습니다. ${vaultRulesOf(result).fine ? `벌금은 한 사람당 ${gold(vaultRulesOf(result).fine)}이고, 영수증은 발급되지 않습니다.` : '벌금은 없지만 훈방 기록은 남습니다.'}`,
   };
   const report = (title: string, body: string) => ({
     title, body: arrests ? `${body} 따로 ${arrests}명이 체포됐습니다.` : body,

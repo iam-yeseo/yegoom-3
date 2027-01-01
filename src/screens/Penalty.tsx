@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ARCADE_RULES } from "../../shared/balance";
+import { ARCADE_RULES, rewardText } from "../../shared/balance";
 import { KICK, penaltyKeepers, type KickInput, type KickResult } from "../../shared/penalty-engine";
 import { ArcadeScreen, type ArcadeCopy, type ArcadePlayProps, type ArcadeScreenProps } from "../arcade/screen";
 import { createArcadeSound, type ArcadeSound } from "../arcade/sound";
@@ -10,7 +10,7 @@ import { PenaltyController, type KickMode } from "../penalty/controller";
 import { STAGE } from "../penalty/render";
 import { SoundIcon } from "../components/SoundIcon";
 
-const { tries, score, gold } = ARCADE_RULES.penalty;
+const { tries } = ARCADE_RULES.penalty;
 
 /** What the player reads after each kick: what happened, then how to adjust. */
 export function kickCopy(result: KickResult): { title: string; detail: string } {
@@ -32,7 +32,7 @@ const aimLabel = (aim: number) => (aim === 0 ? "가운데" : `${aim < 0 ? "왼�
 
 const COPY: ArcadeCopy = {
   title: "승부차기", tone: "mint", unit: "골", about: "골키퍼가 뛰는 쪽을 읽고\n반대로 차요",
-  facts: [["킥", `${tries}번`], ["1골마다", `${score}점 · ${gold}G`]],
+  get facts() { return [["킥", `${tries}번`], ["1골마다", rewardText(ARCADE_RULES.penalty.score, ARCADE_RULES.penalty.gold, "박수", " · ")]] as [string, string][]; },
   untilEnd: "끝까지 차야 기록돼요.", startLabel: "승부차기 시작하기",
   art: "/penalty/result.webp",
   nothing: "이번엔 골이 없었어요.",
@@ -46,7 +46,7 @@ const COPY: ArcadeCopy = {
       <li>골키퍼는 움직이던 쪽으로 몸이 쏠려 있어요. <strong>골키퍼가 가는 반대쪽</strong>으로 차면 손이 훨씬 덜 닿아요.</li>
       <li>뒤로 갈수록 골키퍼가 더 빠르고 더 멀리 닿아요. 같은 시간대에는 모두 같은 골키퍼 {tries}명을 만나요.</li>
     </ol>
-    <p className="rule-text">연습 모드는 횟수 제한도 보상도 없어요. 오늘은 한국 시간 {hours}에 새 세트가 열려요. 시작하면 그 시간의 기회를 쓴 거예요. {tries}번을 다 차면 한 번에 기록되고, 1골마다 {score}점 + {gold}G를 받아요. 중간에 나가면 미완료로 끝나요.</p>
+    <p className="rule-text">연습 모드는 횟수 제한도 보상도 없어요. 오늘은 한국 시간 {hours}에 새 세트가 열려요. 시작하면 그 시간의 기회를 쓴 거예요. {tries}번을 다 차면 한 번에 기록되고, 1골마다 {rewardText(ARCADE_RULES.penalty.score, ARCADE_RULES.penalty.gold, "박수", " + ")}{ARCADE_RULES.penalty.score && !ARCADE_RULES.penalty.gold ? "을" : "를"} 받아요. 중간에 나가면 미완료로 끝나요.</p>
   </>,
 };
 

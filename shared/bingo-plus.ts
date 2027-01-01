@@ -1,4 +1,4 @@
-import { BINGO_LINES, CELLS, bingoLines, bingoMarks as withStamps, completedLines, settleBingoCall, type BingoSeat, type BingoSettlement } from './bingo';
+import { BINGO_LINES, CELLS, bingoLines, bingoMarks as withStamps, completedLines, settleBingoCall, type BingoPay, type BingoSeat, type BingoSettlement } from './bingo';
 import { BINGO_RULES } from './balance';
 import type { BingoInventory, BingoItem, BingoItemEvent, BingoPlusView } from './types';
 
@@ -82,7 +82,7 @@ function freeze(cells: readonly string[], marks: ReadonlySet<string>, random: Ra
  * Take a private copy so an invalid move never spends an item or changes a board.
  * Only a normal call or a winning item can pass the turn. */
 export function playBingoPlus(current: BingoPlus, seats: BingoSeat[], lines: number, called: ReadonlySet<string>,
-  userId: string, at: string, move: BingoMove, random: Random = Math.random): Result {
+  userId: string, at: string, move: BingoMove, random: Random = Math.random, pay?: BingoPay): Result {
   const mine = seats.find(seat => seat.userId === userId);
   const plus = structuredClone(current), player = plus.players[userId];
   if (!mine?.active || mine.rank !== null || !player) return { problem: '이번 판에 참여한 사람만 할 수 있어요.' };
@@ -156,7 +156,7 @@ export function playBingoPlus(current: BingoPlus, seats: BingoSeat[], lines: num
     }
     return { ...seat, cells, stamped: inventory.stamped };
   });
-  const result = settleBingoCall(updated, lines, nextCalled, userId);
+  const result = settleBingoCall(updated, lines, nextCalled, userId, pay);
   const settlement = 'word' in move || result.ranked.length ? result : null;
   if (settlement) {
     endBingoTurn(plus, userId);

@@ -1,7 +1,7 @@
-import { PLAY_RULES, TOILET_RULES, playWindow } from '../shared/balance';
+import { PLAY_RULES, TOILET_RULES, playClosed, playWindow } from '../shared/balance';
 import { defaultCharacter, type ArtKey } from '../shared/characters';
 import {
-  burstChance, bursts, nextToiletOpen, nextToiletTurn, previousToiletWindow, toiletOrder, toiletResults, toiletSlots, toiletTurn, toiletWindow, type ToiletWindow,
+  burstChance, bursts, nextToiletOpen, nextToiletTurn, previousToiletWindow, toiletOrder, toiletResults, toiletRules, toiletSlots, toiletTurn, toiletWindow, type ToiletWindow,
 } from '../shared/toilet';
 import type { CatchmindPlayer, ToiletAction, ToiletPollResponse, ToiletPush, ToiletResponse, ToiletRoundView, ToiletState, ToiletSummary } from '../shared/types';
 import { resumedAtSql, sinceResume } from './game-switches';
@@ -58,11 +58,12 @@ function roundOf(loaded: Loaded, window: ToiletWindow, now: number): Round | nul
   const active = (id: string) => playing(loaded.people.get(id));
   const order = row ? JSON.parse(row.order_json) as string[]
     : toiletOrder([...loaded.people.values()].filter(playing), window.index);
-  if (!row && order.length < TOILET_RULES.minPlayers) return null;
+  const rules = toiletRules(window);
+  if (!row && order.length < rules.minPlayers) return null;
   const live = (row?.status ?? 'playing') === 'playing' && now < window.endsAt;
   const seat = live ? toiletTurn(order, row?.turn ?? 0, active) : -1;
   return {
-    window, row, order, slots: row?.slots ?? toiletSlots(order.length), pushes: row ? JSON.parse(row.pushes_json) as ToiletPush[] : [],
+    window, row, order, slots: row?.slots ?? toiletSlots(order.length, rules.slotsPerPlayer), pushes: row ? JSON.parse(row.pushes_json) as ToiletPush[] : [],
     live: live && seat >= 0, seat,
     turnStartedAt: live ? iso(sinceResume('toilet', row?.turn_started_at ? Date.parse(row.turn_started_at) : window.startsAt, loaded.resumedAt)) : null,
   };
@@ -144,11 +145,11 @@ async function push(db: D1Database, user: Actor, action: ToiletAction, input: Re
   if (user.role !== 'player') throw new ToiletError(403, 'CANNOT_PLAY', '플레이어만 변기 폭파에 참여할 수 있어요.');
   const time = now.getTime(), at = now.toISOString();
   const window = toiletWindow(time);
-  if (!window) throw new ToiletError(409, 'PLAY_CLOSED', PLAY_RULES.closedMessage);
+  if (!window) throw new ToiletError(409, 'PLAY_CLOSED', playClosed(time) ? PLAY_RULES.closedMessage : '지금은 변기가 열리지 않는 시간이에요.');
   if (input.roundId !== window.id || typeof input.pushes !== 'number') throw changed();
   const loaded = await load(db, time);
   const round = roundOf(loaded, window, time);
-  if (!round) throw new ToiletError(409, 'NOT_ENOUGH_PLAYERS', `플레이어가 ${TOILET_RULES.minPlayers}명은 있어야 열려요.`);
+  if (!round) throw new ToiletError(409, 'NOT_ENOUGH_PLAYERS', `플레이어가 ${toiletRules(window).minPlayers}명은 있어야 열려요.`);
   if (round.row?.status === 'burst') throw new ToiletError(409, 'BURST', '이번 판 변기는 이미 터졌어요. 다음 판을 기다려 주세요.');
   if (input.expectedStamp !== undefined && input.expectedStamp !== await stampOf(loaded)) throw changed();
   if (!round.order.includes(user.id)) throw new ToiletError(403, 'NOT_SEATED', '이번 판이 시작된 뒤에 들어와서 다음 판부터 참여할 수 있어요.');
@@ -158,13 +159,13 @@ async function push(db: D1Database, user: Actor, action: ToiletAction, input: Re
   if (action === 'push' && turnId !== user.id) throw new ToiletError(403, 'NOT_YOUR_TURN', '지금은 내 차례가 아니에요.');
   if (action === 'skip') {
     if (turnId === user.id) throw new ToiletError(403, 'OWN_TURN', '내 차례예요. 직접 눌러 주세요.');
-    if (!(time >= Date.parse(round.turnStartedAt!) + TOILET_RULES.skipAfterMs)) throw new ToiletError(409, 'SKIP_NOT_READY', '10분이 지나면 대신 누를 수 있어요.');
+    if (!(time >= Date.parse(round.turnStartedAt!) + TOILET_RULES.skipAfterMs)) throw new ToiletError(409, 'SKIP_NOT_READY', `${TOILET_RULES.skipAfterMs / 60_000}분이 지나면 대신 누를 수 있어요.`);
   }
   const active = (id: string) => playing(loaded.people.get(id));
   const burst = bursts(random(), round.slots, round.pushes.length);
   const pushes: ToiletPush[] = [...round.pushes, { for: turnId, by: user.id, at }];
   const nextSeat = burst ? null : nextToiletTurn(round.order, round.seat, active);
-  const results = burst ? toiletResults(round.order, turnId, active) : null;
+  const results = burst ? toiletResults(round.order, turnId, active, toiletRules(window)) : null;
   const token = crypto.randomUUID();
   const values = [JSON.stringify(pushes), pushes.length, nextSeat, burst ? null : at, burst ? 'burst' : 'playing', burst ? turnId : null, results ? JSON.stringify(results) : null, token, burst ? at : null];
   // Check the full roster again in the write transaction. Even a change after
@@ -189,10 +190,10 @@ async function push(db: D1Database, user: Actor, action: ToiletAction, input: Re
   const [applied] = await db.batch([
     write,
     ...(results ?? []).flatMap(entry => [
-      db.prepare(`INSERT OR IGNORE INTO ledger (id, user_id, currency, amount, reason, reference, created_at, week_start)
-        SELECT ?, ?, 'score', ?, ?, ?, ?, ? WHERE ${guard}`)
-        .bind(crypto.randomUUID(), entry.userId, entry.points, entry.points < 0 ? `변기 폭파 ${window.label} · 펑!` : `변기 폭파 ${window.label} · 생존`,
-          `toilet:${window.id}:${entry.userId}:score`, at, weekStart(now), window.id, token),
+      ...([['score', entry.points], ['gold', entry.gold]] as const).flatMap(([currency, amount]) => amount ? [db.prepare(`INSERT OR IGNORE INTO ledger (id, user_id, currency, amount, reason, reference, created_at, week_start)
+        SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ${guard}`)
+        .bind(crypto.randomUUID(), entry.userId, currency, amount, entry.userId === turnId ? `변기 폭파 ${window.label} · 펑!` : `변기 폭파 ${window.label} · 생존`,
+          `toilet:${window.id}:${entry.userId}:${currency}`, at, currency === 'score' ? weekStart(now) : null, window.id, token)] : []),
       notify(entry.userId, turnId, { kind: 'toilet', half: window.half, points: entry.points }, `notification:toilet:${window.id}:${entry.userId}`),
     ]),
     ...(nextId && nextId !== user.id ? [notify(nextId, nextId, { kind: 'turn', game: 'toilet' }, `notification:toilet:turn:${window.id}:${pushes.length}`)] : []),

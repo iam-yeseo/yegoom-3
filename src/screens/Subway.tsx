@@ -3,6 +3,7 @@ import { PLAY_RULES, SUBWAY_RULES, playWindow, subwayGold, subwaySlot, subwaySlo
 import { EB_NOTCH, SUBWAY_NOTCHES, SUBWAY_TICK_MS, subwayCourse, subwayErrorLabel, subwayTimetable, type SubwayCourse, type SubwayInput, type SubwayResult } from "../../shared/subway-engine";
 import { soloHoursText } from "../../shared/solo-hours";
 import type { LedgerEntry, SubwayFinishInput, SubwayFinishResponse, SubwayKind, SubwayRunInput, SubwayState, SubwaySummary, User } from "../../shared/types";
+import { DayBest } from "../arcade/day-best";
 import { pendingStart } from "../arcade/pending-start";
 import { api, ApiFailure, refusedByServer } from "../api";
 import { PlayShell, QuitDialog, ResultDialog, type RecordStatus } from "../components/PlayShell";
@@ -21,7 +22,7 @@ import { subwayHour, subwayStopLabel } from "../subway/summary";
 import { SoundIcon } from "../components/SoundIcon";
 import "../subway/subway.css";
 
-const { tiers, otherGold, graceMs } = SUBWAY_RULES;
+const { graceMs } = SUBWAY_RULES;
 /** What the player reads when the train stands: how it went, with a small joke. */
 export function stopCopy(kind: SubwayKind, errorCm: number): { title: string; detail: string } {
   const off = Math.abs(errorCm);
@@ -217,6 +218,7 @@ export function Subway({ user, onBack, demo = false, transact, onSummary, onPrev
           </ol>
           <h3>보상</h3>
           <RewardTable />
+          <DayBest game="subway" />
           <p className="rule-text">연습 모드는 없어요. {state && <>오늘은 한국 시간으로 {state.hours ? soloHoursText(state.hours) : "매시 정각"}에 새 열차가 와요. </>}열차마다 한 번씩 출발할 수 있고, 쓰지 않은 기회는 다음 열차가 오면 사라져요. 역·진입 속도·거리·경사는 열차마다 달라지고 같은 열차는 모두 같은 구간을 달려요. 이 게임은 점수 없이 골드만 받아요. <strong>중간에 나가면 그 운행은 미완료로 끝나고</strong> 골드를 받지 못해요. 다른 앱을 잠깐 봤다 오는 건 괜찮아요(멈춘 자리에서 다시 달려요). 늦게 출발했다면 출발할 때 안내된 다음 열차 시각에서 {graceMs / 60_000}분 안에 마치면 돼요. 밤 11시 50분부터 자정까지는 출발할 수 없어요.</p>
         </InfoRow>
           <SettingRow label="소리" value={sound.muted ? "꺼짐" : "켜짐"} onClick={sound.toggle} />
@@ -244,10 +246,10 @@ export function Subway({ user, onBack, demo = false, transact, onSummary, onPrev
 
 function RewardTable() {
   return <dl className="rule-table">
-    {tiers.map((tier, index) => <div key={tier.maxCm}>
+    {SUBWAY_RULES.tiers.map((tier, index, tiers) => <div key={tier.maxCm}>
       <dt>{tier.maxCm === 0 ? "0cm" : `${(tiers[index - 1]?.maxCm ?? 0) + 1}~${tier.maxCm}cm`}</dt><dd>{tier.gold.toLocaleString("ko-KR")}G</dd>
     </div>)}
-    <div><dt>그 외 · 무정차 통과</dt><dd>{otherGold}G</dd></div>
+    <div><dt>그 외 · 무정차 통과</dt><dd>{SUBWAY_RULES.otherGold.toLocaleString("ko-KR")}G</dd></div>
   </dl>;
 }
 
@@ -500,7 +502,7 @@ function RunPanel({ recovering, state, admin, unfinished, starting, error, onSta
     const course = scheduledCourse(state, recovering && run ? run.slot : state.slot);
     return <>
       <Cover className="subway-run" label="이번 운행" src={routeImage(course.route.id)} height={190} title={`${course.station}역`} line={place(course)}
-        left={train(subwaySlotStart(course.slot))} right={<span className="tab-chip yellow right">최대 {tiers[0].gold.toLocaleString("ko-KR")}G</span>}>
+        left={train(subwaySlotStart(course.slot))} right={<span className="tab-chip yellow right">최대 {SUBWAY_RULES.tiers[0]!.gold.toLocaleString("ko-KR")}G</span>}>
         <CourseStats course={course} />
         {failure}
       </Cover>

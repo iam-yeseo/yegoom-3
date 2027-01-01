@@ -51,6 +51,10 @@ export interface User {
   character: ArtKey | null;
   /** The nickname tag the user is wearing, shown before the nickname everywhere. */
   tag: NicknameTagView | null;
+  /** The operator lets this person read the room but not write in it. */
+  chatOff?: true;
+  /** Signed in with a temporary password: nothing else opens before they choose their own. */
+  mustChangePassword?: true;
 }
 export interface Player {
   id: string;
@@ -60,6 +64,8 @@ export interface Player {
   weeklyScore: number;
   character: ArtKey;
   tag: NicknameTagView | null;
+  /** Left out of the standings by the operator. */
+  rankHidden?: true;
 }
 export interface NicknameTagView { grade: NicknameTagGrade; text: string }
 export interface GameResult {
@@ -210,7 +216,7 @@ export interface ShopState { gold: number; inventory: Inventory; canPurchase: bo
 export type KujiGrade = typeof KUJI_RULES.grades[number]['grade'];
 export interface KujiCell { position: number; grade: KujiGrade | null; buyerId: string | null }
 /** Read-only card summary. No board yet: null/100; sold out awaiting creation: id/0. */
-export interface KujiSummary { boardId: number | null; remaining: number; nextPrice: number }
+export interface KujiSummary { boardId: number | null; remaining: number; nextPrice: number; /** An event board's name. */ name?: string }
 /** One purchase on the board, newest first: who drew which grades. */
 export interface KujiDraw { id: string; userId: string; createdAt: string; cells: { position: number; grade: KujiGrade }[]; lastOne: boolean }
 export interface KujiState {
@@ -226,13 +232,13 @@ export interface KujiState {
 }
 export interface KujiPurchaseInput { requestId: string; boardId: number; positions: number[]; expectedCost: number }
 export interface KujiPurchase {
-  lastOneGold: number;
+  lastOneGold: number; lastOneScore: number;
   requestId: string; boardId: number; cells: { position: number; grade: KujiGrade }[]; cost: number;
-  reward: { gold: number; score: number; lottoTickets: number; speettoTickets: number }; lastOne: boolean;
+  reward: { gold: number; score: number; lottoTickets: number; speettoTickets: number; tagTickets?: number }; lastOne: boolean;
 }
 export interface KujiResponse extends ShopState { kuji: KujiState; purchase?: KujiPurchase }
 /** A batch spends only 이용권. The first lotto line is supplied, the rest are automatic. */
-export interface LottoPurchaseInput { requestId: string; numbers: number[]; payment: ShopPayment; quantity?: number }
+export interface LottoPurchaseInput { requestId: string; numbers: number[]; payment: ShopPayment; quantity?: number; /** The price on the button. A higher one is refused. */ maxGold?: number }
 export interface LottoTicket {
   id: string; requestId: string; purchaseDate: string; createdAt: string; drawDate: string; numbers: number[]; payment: ShopPayment; cost: number;
   winningNumbers: number[] | null; matches: number | null; rank: number | null; prize: number | null;
@@ -245,7 +251,7 @@ export interface LottoState {
 }
 export interface LottoResponse extends ShopState { lotto: LottoState; purchase?: LottoTicket; purchases?: LottoTicket[] }
 export type SpeettoSymbol = typeof SPEETTO_RULES.characters[number];
-export interface SpeettoPurchaseInput { requestId: string; payment: ShopPayment; quantity?: number; reveal?: boolean }
+export interface SpeettoPurchaseInput { requestId: string; payment: ShopPayment; quantity?: number; maxGold?: number; reveal?: boolean }
 export interface SpeettoTicket {
   id: string; requestId: string; cells: SpeettoSymbol[]; won: boolean; prize: number;
   payment: ShopPayment; cost: number; purchaseDate: string; createdAt: string;
@@ -278,6 +284,8 @@ export interface CatchmindRound {
   drawer: CatchmindPlayer; word: string | null;
   /** Authenticated image URL in API responses; offline previews may use a data URL. */
   image: string | null;
+  /** When the round was made: it keeps the rewards and limits of that moment. */
+  createdAt?: string;
   wrongCount: number; hint: { firstCharacter: string; length: number } | null;
   winner: CatchmindPlayer | null;
   /** False when the round was solved after its publication day closed (23:50): gold only. */
@@ -461,7 +469,7 @@ export interface ToiletRoundView {
   /** The chance the next push bursts (0 once it is over). */
   chance: number;
   loser: CatchmindPlayer | null;
-  results: { player: CatchmindPlayer; points: number }[];
+  results: { player: CatchmindPlayer; points: number; gold?: number }[];
   endedAt: string | null;
 }
 export interface ToiletState {

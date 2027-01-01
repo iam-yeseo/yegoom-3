@@ -30,3 +30,15 @@ export function usePlayClosed(): boolean {
 
 /** Today's KST date on this device's clock. */
 export const todayKst = () => kstDateOf(new Date().toISOString());
+
+/** The device's time, read again every `every` milliseconds and when the screen comes back. */
+export function useTick(every: number): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const update = () => setNow(Date.now());
+    const timer = window.setInterval(update, every);
+    document.addEventListener("visibilitychange", update);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", update); };
+  }, [every]);
+  return now;
+}

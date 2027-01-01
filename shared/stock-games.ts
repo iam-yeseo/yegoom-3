@@ -1,27 +1,40 @@
 import { GAME_RULES } from './balance';
+import { live, rulesAt } from './live';
 import type { GameId } from './types';
-import { STOCK_RULES, type Ticker } from './stocks';
+import { stockInfo, type Ticker } from './stocks';
 
 /** Game results that move stocks (docs/plan-stock.md §7). Authors come from
  * GAME_RULES, never hard-coded names. */
 export const GAME_STOCK: Record<GameId, Ticker> = { wake: 'MINJ', commute: 'SOAR', offwork: 'SIWN', luck: 'YEDO' };
-export const STOCK_GAME_RULES = {
-  /** Every 30 minutes earlier than usual: +8%, up to the daily limit (±30%, about 1 hour 53 minutes). */
-  minutesPerStep: 30, bpPerStep: 800, maxBp: Math.round(STOCK_RULES.dailyLimit * 10_000),
-  /** Luck against the usual score: 100 is always limit up, `luckDrop` points below the usual
+/** How a prediction's answer moves a share, by the day of its round. `better` is the side that lifts the price:
+ * for a time 'early' or 'late', for the luck score 'high' or 'low'. `max` is in percent; the market's own daily
+ * limit still applies. `rounds` is how many earlier answers "usual" is taken from. */
+interface Link { on: boolean; ticker: Ticker; max: number; rounds: number; better: 'early' | 'late' | 'high' | 'low'; /** Times: percent for every 30 minutes. */ percent: number; /** Luck: this far under the usual score is the whole way down. */ drop: number }
+const time = (ticker: Ticker): Link => ({ on: true, ticker, max: 30, rounds: 14, better: 'early', percent: 8, drop: 10 });
+export const LINK_RULES = live('link', {
+  /** Every 30 minutes earlier than usual: +8%, up to ±30% (about 1 hour 53 minutes). */
+  wake: time('MINJ'), commute: time('SOAR'), offwork: time('SIWN'),
+  /** Luck against the usual score: 100 is always limit up, `drop` points below the usual
    * is limit down. (Scores are nearly always 80–100: measured from 50, YEDO only ever rose.) */
-  luckDrop: 10,
-  /** "Usual" = median of the last 14 published answers before today; fewer than 3 → default. */
-  baselineRounds: 14, minRounds: 3,
+  luck: { ...time('YEDO'), better: 'high' } as Link,
+});
+export const LINK_MINUTES = 30;
+export type LinkRule = typeof LINK_RULES[GameId];
+/** The rules of a round's day: a change counts from the next day's rounds. */
+export const linkOn = (game: GameId, date: string): LinkRule => rulesAt(LINK_RULES, Date.parse(`${date}T00:00:00+09:00`))[game];
+export const STOCK_GAME_RULES = live('stockgame', {
+  /** "Usual" = median of the last answers published before today; fewer than 3 → default. */
+  minRounds: 3,
   defaults: { wake: '08:00:00', commute: '08:30:00', offwork: '18:00:00', luck: '50' } as const,
   /** Results published within this many days still become events (weekend gap). */
   lookbackDays: 4,
   /** YEGM mosquito hunts: 0–2 per YEGM trading day, 55% success, ±10–30% (`curve`: see `effectSize`). */
   mosquito: { maxPerDay: 2, successRate: 0.55, effect: [0.1, 0.3] as const, curve: 1.5 },
-} as const;
+});
 
-export const gameForTicker = (ticker: string): GameId | null =>
-  (Object.keys(GAME_STOCK) as GameId[]).find(game => GAME_STOCK[game] === ticker) ?? null;
+/** The games whose result of that day moves this share. */
+export const gamesForTicker = (ticker: string, date: string): GameId[] =>
+  (Object.keys(GAME_STOCK) as GameId[]).filter(game => { const link = linkOn(game, date); return link.on && link.ticker === ticker; });
 export const isAuthorOf = (username: string, game: GameId) => GAME_RULES[game].author === username.toLowerCase();
 
 const seconds = (time: string) => Number(time.slice(0, 2)) * 3600 + Number(time.slice(3, 5)) * 60 + Number(time.slice(6, 8) || 0);
@@ -43,21 +56,20 @@ export function usualScore(answers: readonly string[]): string {
   const middle = sorted.length >> 1;
   return String(sorted.length % 2 ? sorted[middle]! : Math.round((sorted[middle - 1]! + sorted[middle]!) / 2));
 }
-/** The price effect of a published answer against the usual one, in basis points.
- * Earlier, or luckier, is better. */
-export function gameEffectBp(game: GameId, answer: string, usual: string): number {
-  const { maxBp, bpPerStep, minutesPerStep, luckDrop } = STOCK_GAME_RULES;
-  const clamp = (value: number) => Math.round(Math.max(-maxBp, Math.min(maxBp, value)));
+/** The price effect of a published answer against the usual one, in basis points. */
+export function gameEffectBp(game: GameId, answer: string, usual: string, link: Pick<LinkRule, 'max' | 'percent' | 'drop' | 'better'> = LINK_RULES[game]): number {
+  const maxBp = link.max * 100, sign = link.better === 'late' || link.better === 'low' ? -1 : 1;
+  const clamp = (value: number) => Math.round(Math.max(-maxBp, Math.min(maxBp, value * sign))) || 0;
   if (game === 'luck') {
     const points = Number(answer) - Number(usual);
-    return clamp(points / (points > 0 ? 100 - Number(usual) : luckDrop) * maxBp);
+    return clamp(points / (points > 0 ? 100 - Number(usual) : link.drop) * maxBp);
   }
   const minutesEarlier = (seconds(usual) - seconds(answer)) / 60;
-  return clamp((minutesEarlier / minutesPerStep) * bpPerStep);
+  return clamp((minutesEarlier / LINK_MINUTES) * link.percent * 100);
 }
-/** The result card shows the same basis points as the SOAR event. */
-export function commuteEffectBp(answer: string, baselineSeconds: number): number {
-  return gameEffectBp('commute', answer, clock(baselineSeconds));
+/** The result card shows the same basis points as the market's event. */
+export function commuteEffectBp(answer: string, baselineSeconds: number, date: string): number {
+  return gameEffectBp('commute', answer, clock(baselineSeconds), linkOn('commute', date));
 }
 
 const hm = (time: string) => `${time.slice(0, 2)}시 ${time.slice(3, 5)}분`;
@@ -126,26 +138,34 @@ const TIME_ARTICLES = {
   offwork: ['퇴근', '퇴근했다', 'SW전자', 'SW전자 휴대폰도 평소처럼 접혔다.'],
 } as const;
 /** Template article for a game result. `variant` (any non-negative integer) picks the joke. */
-export function gameArticle(game: GameId, answer: string, author: string, usual: string, effectBp: number, variant = 0): { headline: string; body: string } {
+/** For a share that is not the game's usual one, or moves the other way round: the jokes above name the usual company. */
+const OTHER_LINES = {
+  up: ['직원들은 이유도 모른 채 하이파이브부터 나눴다.', '회사는 "우리가 한 일은 없지만 받겠다"고 밝혔다.'],
+  down: ['직원들은 "이게 왜 우리 탓이냐"며 먼 산을 바라봤다.', '회사는 "그날따라 바람이 불었다"고 해명했다.'],
+  flat: '직원들은 평소처럼 점심 메뉴를 고민했다.',
+} as const;
+export function gameArticle(game: GameId, answer: string, author: string, usual: string, effectBp: number, variant = 0, link: Pick<LinkRule, 'ticker' | 'better'> = LINK_RULES[game]): { headline: string; body: string } {
   const up = effectBp > 0, flat = effectBp === 0;
   const big = Math.abs(effectBp) >= 2000;
   const mood = flat ? '보합' : up ? big ? '떡상' : '들썩' : big ? '떡락' : '주춤';
   const lines = GAME_LINES[game][up ? 'up' : 'down'];
-  const joke = lines[variant % lines.length]!(author);
+  const own = link.ticker === GAME_STOCK[game] && (link.better === 'early' || link.better === 'high');
+  const other = OTHER_LINES[up ? 'up' : 'down'], name = own ? '' : stockInfo(link.ticker)!.name;
+  const joke = own ? lines[variant % lines.length]!(author) : `${name} ${other[variant % other.length]!}`;
   if (game === 'luck') {
     const points = Math.abs(Number(answer) - Number(usual));
-    return { headline: `[속보] 행운 점수 ${answer}점, 예도어 ${mood}`,
-      body: flat ? `${author}님의 행운이 평소만큼이라 예도어 연습생들도 평소처럼 연습했다.`
-        : `평소(${usual}점)보다 ${points}점 ${up ? '높다' : '낮다'}. ${joke}` };
+    return { headline: `[속보] 행운 점수 ${answer}점, ${own ? '예도어' : name} ${mood}`,
+      body: flat ? own ? `${author}님의 행운이 평소만큼이라 예도어 연습생들도 평소처럼 연습했다.` : `${author}님의 행운이 평소만큼이다. ${name} ${OTHER_LINES.flat}`
+        : `평소(${usual}점)보다 ${points}점 ${Number(answer) > Number(usual) ? '높다' : '낮다'}. ${joke}` };
   }
   const earlier = seconds(usual) - seconds(answer);
   const minutes = Math.round(Math.abs(earlier) / 60);
   const versus = game === 'commute' && earlier !== 0 && Math.abs(earlier) < 60
     ? `평소(${usual})보다 ${Math.abs(earlier)}초 ${earlier > 0 ? '일찍' : '늦게'}`
-    : minutes === 0 ? '평소와 같은 시각에' : `평소(${hm(usual)})보다 ${minutes}분 ${up ? '일찍' : '늦게'}`;
+    : minutes === 0 ? '평소와 같은 시각에' : `평소(${hm(usual)})보다 ${minutes}분 ${earlier > 0 ? '일찍' : '늦게'}`;
   const [verb, action, company, still] = TIME_ARTICLES[game];
-  return { headline: `[속보] ${author}님 ${hm(answer)} ${verb}, ${company} ${mood}`,
-    body: `${versus} ${action}는 소식이다. ${flat ? still : joke}` };
+  return { headline: `[속보] ${author}님 ${hm(answer)} ${verb}, ${own ? company : name} ${mood}`,
+    body: `${versus} ${action}는 소식이다. ${flat ? own ? still : `${name} ${OTHER_LINES.flat}` : joke}` };
 }
 
 const MOSQUITO = {

@@ -19,9 +19,12 @@ export interface LiveRow { key: string; at: number; value: unknown }
 
 const groups = new Map<string, { base: object; rows: LiveRow[]; made: object[] }>();
 const names = new WeakMap<object, string>();
+/** Kept whole: a screen's own rules may be loaded long after the saved values came. */
+let saved: readonly LiveRow[] = [];
+const rowsOf = (group: string) => saved.filter(row => row.key.startsWith(`${group}.`));
 
 export function live<const T extends object>(group: string, base: T): Live<T> {
-  const entry = { base, rows: [], made: [base] as object[] };
+  const entry = { base, rows: rowsOf(group), made: [base] as object[] };
   groups.set(group, entry);
   const proxy = new Proxy(base, { get: (_, key) => Reflect.get(rulesOf(group, Date.now()), key) });
   names.set(proxy, group);
@@ -30,9 +33,9 @@ export function live<const T extends object>(group: string, base: T): Live<T> {
 
 /** Replace every saved value. Sorted here, so callers may pass them in any order. */
 export function setLiveRows(rows: readonly LiveRow[]): void {
-  const sorted = [...rows].sort((a, b) => a.at - b.at);
+  saved = [...rows].sort((a, b) => a.at - b.at);
   for (const [group, entry] of groups) {
-    entry.rows = sorted.filter(row => row.key.startsWith(`${group}.`));
+    entry.rows = rowsOf(group);
     entry.made = [entry.base];
   }
 }
@@ -73,4 +76,4 @@ export function changesOf<T extends object>(rules: T): { at: number; rules: T }[
   return [{ at: 0, rules: base as T }, ...[...new Set(rows.map(row => row.at))].map(at => ({ at, rules: rulesOf(group, at) as T }))];
 }
 /** Every saved value of every group, in the order they apply. */
-export const liveRows = (): LiveRow[] => [...groups.values()].flatMap(({ rows }) => rows);
+export const liveRows = (): readonly LiveRow[] => saved;

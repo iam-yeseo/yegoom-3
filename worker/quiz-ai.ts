@@ -8,9 +8,9 @@ import { costMicroUsd, estimateMicroUsd, type AiWriter } from './stock-ai';
 /** 벼락퀴즈대회 questions. One call writes a batch and picks its categories and
  * levels, a second solves it without seeing the answers, and only a question
  * with exactly the same single answer goes into the bank. */
-const { batch: BATCH, lowWater, dayMicroUsd, recent: RECENT, writeTokens, checkTokens } = QUIZ_RULES.ai;
+const { batch: BATCH, lowWater, recent: RECENT, writeTokens, checkTokens } = QUIZ_RULES.ai;
 
-export const WRITE_SYSTEM = `너는 친구들끼리 하는 한국어 깜짝 퀴즈의 출제자다. 사람들은 문제를 보자마자 ${QUIZ_RULES.solveMs / 1000}초 안에 보기 다섯 개 중 하나를 고른다.
+export const writeSystem = () => `너는 친구들끼리 하는 한국어 깜짝 퀴즈의 출제자다. 사람들은 문제를 보자마자 ${QUIZ_RULES.solveMs / 1000}초 안에 보기 다섯 개 중 하나를 고른다.
 
 분야와 난이도
 - 분야는 ${QUIZ_CATEGORIES.join(', ')} 가운데 하나다.
@@ -118,7 +118,7 @@ export async function refillQuiz(db: D1Database, writer: AiWriter | undefined, n
   const call = async (step: 'write' | 'check', system: string, prompt: string, schema: Record<string, unknown>, maxTokens: number) => {
     // The count in the id is the lease: a second cron at this point gets the same id and stops.
     const id = `${prefix}${state.calls}:${step}`, estimate = estimateMicroUsd(system, prompt, 'openai', schema, maxTokens);
-    if (spent + estimate > dayMicroUsd || !await reserveAiCall(db, id, date, estimate)) return null;
+    if (spent + estimate > QUIZ_RULES.ai.dayMicroUsd || !await reserveAiCall(db, id, date, estimate)) return null;
     const result = await writer({ system, prompt, schema, maxTokens, timeoutMs: AI_RULES.timeoutMs });
     const cost = result.usage ? costMicroUsd(result.usage, result.fallback, 'openai') : estimate;
     spent += cost;
@@ -126,7 +126,7 @@ export async function refillQuiz(db: D1Database, writer: AiWriter | undefined, n
     return result.refused ? null : result.text;
   };
   try {
-    const written = readQuestions(await call('write', WRITE_SYSTEM, writePrompt(past), WRITE_SCHEMA, writeTokens), past);
+    const written = readQuestions(await call('write', writeSystem(), writePrompt(past), WRITE_SCHEMA, writeTokens), past);
     if (!written.length) return 0;
     const good = agreed(written, await call('check', CHECK_SYSTEM, checkPrompt(written), CHECK_SCHEMA, checkTokens));
     if (!good.length) return 0;

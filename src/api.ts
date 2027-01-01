@@ -32,6 +32,7 @@ import type { RankResult, RankResultKey } from "../shared/ranking-rewards";
 import type { StockDetailView, StockMarketView, StockNewsPage, StockTradeInput, StockTradeResponse, StockUnchanged } from "../shared/stock-types";
 import type { ArtKey } from "../shared/characters";
 import type { MysteryActInput, MysteryKeepInput, MysteryStartInput, MysteryState, MysteryWriteResponse, SeasonState } from "../shared/mystery/types";
+import type { AccountRecords, AccountsResponse } from "../shared/accounts";
 import type { AdminState } from "../shared/admin";
 import type { ConsoleHistory, ConsoleSave } from "../shared/console";
 import type { SwitchId } from "../shared/game-switches";
@@ -233,6 +234,12 @@ export const api = {
   cancelSettings: (owner: string, changeId: string) => accountRequest<AdminState>(owner, `/admin/settings/${encodeURIComponent(changeId)}`, { method: "DELETE", body: JSON.stringify({ expectedUserId: owner }) }),
   adminHistory: (owner: string, { before, kind }: { before?: string | null; kind?: string }) =>
     accountRequest<ConsoleHistory>(owner, `/admin/history?${new URLSearchParams({ ...(before ? { before } : {}), ...(kind ? { kind } : {}) })}`),
+  accounts: (owner: string) => accountRequest<AccountsResponse>(owner, "/admin/accounts"),
+  accountRecords: (owner: string, id: string, { currency, before }: { currency?: string; before?: string | null }) =>
+    accountRequest<AccountRecords>(owner, `/admin/accounts/${encodeURIComponent(id)}/records?${new URLSearchParams({ ...(currency ? { currency } : {}), ...(before ? { before } : {}) })}`),
+  /** One account, "everyone", or a new one when there is no ID yet. */
+  changeAccount: (owner: string, id: string, change: object) =>
+    accountRequest<AccountsResponse>(owner, `/admin/accounts${id && `/${encodeURIComponent(id)}`}`, { method: "POST", body: JSON.stringify({ ...change, expectedUserId: owner }) }),
   saveGameSwitch: (game: SwitchId, enabled: boolean, expectedUserId: string) => request<AdminState>(`/admin/game-switches/${game}`, {
     method: "PUT", body: JSON.stringify({ enabled, expectedUserId }) }),
   updateProfile: (displayName: string, expectedUserId: string) => request<AuthResponse>("/me/profile", { method: "PUT", body: JSON.stringify({ displayName, expectedUserId }) }),

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { QUIZ_RULES } from "../../shared/balance";
-import { quizCut, quizHours, quizPeople, quizTime, type QuizResponse, type QuizResult } from "../../shared/quiz";
+import { rulesAt } from "../../shared/live";
+import { quizCut, quizHours, quizPeople, quizRulesOf, quizTime, type QuizResponse, type QuizResult } from "../../shared/quiz";
 import { BottomBar } from "../components/BottomBar";
 import { FactRow, InfoRow, PageHero } from "../components/Page";
 import { useDesktop } from "../desktop/viewport";
@@ -9,8 +10,7 @@ import { useFit } from "./fit";
 import { gold, missed, span, when } from "./format";
 import { QuizOptions, QuizPeople, QuizPrize, QuizSolution, QuizTags, QuizTried } from "./parts";
 
-const { firstHour, lastHour, minRounds, maxRounds } = QUIZ_RULES;
-const SOLVE = QUIZ_RULES.solveMs / 1000, OPEN = QUIZ_RULES.slotMs / 60_000;
+const OPEN = QUIZ_RULES.slotMs / 60_000;
 
 type Props = {
   data: QuizResponse; now: number; admin: boolean; busy: boolean; loadingMore: boolean;
@@ -36,7 +36,7 @@ export function QuizLobby(props: Props) {
 /** A question is open and still unanswered. What it asks is not said yet. */
 function Struck({ data, now, left, admin }: Props & { left: number }) {
   const desktop = useDesktop();
-  const { mine, solveUntil } = data.summary, open = data.summary.open!;
+  const { mine, solveUntil } = data.summary, open = data.summary.open!, SOLVE = quizRulesOf(open).solveMs / 1000;
   const mineLeft = solveUntil ? Math.max(0, Math.ceil((Date.parse(solveUntil) - now) / 1000)) : 0;
   const [title, body] = admin ? ["운영자는 구경만 할 수 있어요", "문제와 정답은 닫힌 뒤에 모두에게 공개돼요."]
     : mine === "solving" ? [`${mineLeft}초 남았어요`, "나와 있는 동안에도 시간은 계속 가요. 얼른 돌아가세요."]
@@ -73,7 +73,7 @@ function Waiting({ data, left }: { data: QuizResponse; left: number }) {
         <p className="quiz-note">이번 문제는 안 푼 걸로 남아요.<br />정답은 {at}에 공개해요.</p></>
         : <><QuizPrize amount={open.total} /><QuizTried tried={tried} /></>}
     </section>
-    {!late && <div className="quiz-strip lavender"><strong>맞았는지는 {at}에 알려드려요</strong><p>맞힌 사람이 여럿이면 상금과 점수를 똑같이 나눠요.</p></div>}
+    {!late && <div className="quiz-strip lavender"><strong>맞았는지는 {at}에 알려드려요</strong><p>{quizRulesOf(open).split === "fast" ? "맞힌 사람이 여럿이면 빨리 푼 사람이 상금을 더 받아요." : "맞힌 사람이 여럿이면 상금과 점수를 똑같이 나눠요."}</p></div>}
     {paper && <section className="card tab-card quiz-card" aria-label="문제">
       <QuizTags {...open} />
       <h3 className="quiz-question">{paper.question}</h3>
@@ -85,8 +85,9 @@ function Waiting({ data, left }: { data: QuizResponse; left: number }) {
 /** Between questions: what the next one inherits, and the last one in full. */
 function Resting({ data, now }: { data: QuizResponse; now: number }) {
   const { carry, openedToday } = data.summary, last = data.history[0], hours = quizHours(now);
-  const often = `하루 ${minRounds}~${maxRounds}번 열려요. 열리면 ${OPEN}분 동안 풀 수 있어요.`;
-  const [title, body] = hours === "after" ? ["오늘 벼락은 여기까지예요", `내일 ${firstHour}시부터 다시 떨어져요. ${often}`]
+  const { firstHour, lastHour, minRounds, maxRounds } = rulesAt(QUIZ_RULES, now), tomorrow = rulesAt(QUIZ_RULES, now + 86_400_000);
+  const often = `하루 ${range(minRounds, maxRounds)}번 열려요. 열리면 ${OPEN}분 동안 풀 수 있어요.`;
+  const [title, body] = hours === "after" ? ["오늘 벼락은 여기까지예요", `내일 ${tomorrow.firstHour}시부터 다시 떨어져요. ${often}`]
     : hours === "before" ? [`벼락은 ${firstHour}시부터 떨어져요`, `${firstHour}시부터 ${lastHour}시 사이, ${often}`]
     : ["다음 벼락은 예고 없이 떨어져요", `${firstHour}시부터 ${lastHour}시 사이, ${often}`];
   return <>
@@ -102,6 +103,7 @@ function Resting({ data, now }: { data: QuizResponse; now: number }) {
   </>;
 }
 
+const range = (low: number, high: number) => low === high ? `${low}` : `${low}~${high}`;
 const SHOWN = 3;
 function QuizHistory({ history, viewer, now, onOpen, onMore, loadingMore, hidden }: Props & { history: QuizResult[]; viewer: string; hidden: boolean }) {
   const [open, setOpen] = useState(false);
@@ -111,7 +113,7 @@ function QuizHistory({ history, viewer, now, onOpen, onMore, loadingMore, hidden
     <div className="tab-card-head"><h2>지난 문제</h2></div>
     <div id="quiz-past">{history.slice(0, open ? undefined : SHOWN).map(result => {
       const mine = result.entries.find(entry => entry.userId === viewer);
-      const [tag, tone] = !result.winners ? ["이월", "yellow"] : !mine ? ["안 풀었어요", "grey"] : mine.answer === null ? [mine.cut ? "문제 마감" : "시간 초과", "grey"]
+      const [tag, tone] = !result.winners ? quizRulesOf(result).carry ? ["이월", "yellow"] : ["정답자 없음", "grey"] : !mine ? ["안 풀었어요", "grey"] : mine.answer === null ? [mine.cut ? "문제 마감" : "시간 초과", "grey"]
         : mine.answer === result.answer ? ["정답", "mint"] : ["오답", "peach"];
       return <button type="button" key={result.id} className="quiz-past" onClick={() => onOpen(result.id)}>
         <span className="person-text"><strong>{result.question}</strong>
@@ -125,12 +127,15 @@ function QuizHistory({ history, viewer, now, onOpen, onMore, loadingMore, hidden
 }
 
 function QuizRules() {
-  const { minPrize, maxPrize } = QUIZ_RULES;
+  const { firstHour, lastHour, minRounds, maxRounds, minPrize, maxPrize, minScore, maxScore, unit, carry, split, shares, dayGold } = QUIZ_RULES, SOLVE = QUIZ_RULES.solveMs / 1000;
+  const scores = Array.from({ length: (maxScore - minScore) / unit + 1 }, (_, i) => minScore + unit * i).filter(Boolean).join("·");
   return <dl className="quiz-rules">{([
-    ["언제 열려요?", `${firstHour}시부터 ${lastHour}시 사이, 하루 ${minRounds}~${maxRounds}번 예고 없이 열려요. 한 번 열리면 ${OPEN}분 동안 풀 수 있어요.`],
+    ["언제 열려요?", `${firstHour}시부터 ${lastHour}시 사이, 하루 ${range(minRounds, maxRounds)}번 예고 없이 열려요. 한 번 열리면 ${OPEN}분 동안 풀 수 있어요.`],
     [`문제를 연 순간부터 ${SOLVE}초`, "페이지를 나가도 시간은 계속 가요. 시간을 넘기면 안 푼 걸로 남아요."],
     ["보기 다섯 개 중 정답은 하나", "답은 한 번만 낼 수 있고, 맞았는지는 문제가 닫히면 공개해요."],
-    [`상금 ${minPrize}~${gold(maxPrize)}, 점수 6·12·18점`, "맞힌 사람끼리 똑같이 나눠요. 나누고 남는 소수점 아래는 버려요."],
-    ["아무도 못 맞히면 이월", "상금은 다음 문제에 그대로 얹혀요. 점수는 넘어가지 않아요."],
-  ] as const).map(([title, text]) => <div key={title}><dt>{title}</dt><dd>{text}</dd></div>)}</dl>;
+    [`상금 ${minPrize === maxPrize ? gold(maxPrize) : `${minPrize.toLocaleString("ko-KR")}~${gold(maxPrize)}`}${scores ? `, 점수 ${scores}점` : ""}`, `${split === "fast"
+      ? `상금은 빨리 푼 순서대로 ${shares.filter(Boolean).join(" : ")}으로 나누고, 점수는 똑같이 나눠요.` : "맞힌 사람끼리 똑같이 나눠요."} 나누고 남는 소수점 아래는 버려요.${
+      dayGold ? ` 상금은 하루에 ${gold(dayGold)}까지 받을 수 있어요.` : ""}`],
+    carry ? ["아무도 못 맞히면 이월", "상금은 다음 문제에 그대로 얹혀요. 점수는 넘어가지 않아요."] : ["아무도 못 맞히면", "상금과 점수는 사라져요. 다음 문제는 새 상금으로 열려요."],
+  ] as [string, string][]).map(([title, text]) => <div key={title}><dt>{title}</dt><dd>{text}</dd></div>)}</dl>;
 }

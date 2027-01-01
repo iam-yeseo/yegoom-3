@@ -1509,6 +1509,17 @@ describe('Worker and D1 integration', () => {
       expect(await settled()).toEqual([{ period: 'week', key: '2026-11-02' }]);
     });
 
+    it('pays a week by the rules it started with, and only people who met the conditions', async () => {
+      // Saved on a Wednesday: this week ends by the old rules.
+      await setSettings(db, { 'rank.week.minDays': 2, 'rank.week.minScore': 20, 'rank.week.tie': 'split', 'rank.week.multipliers.0': 10 }, '2026-11-04');
+      await giveScore('min', 100, '2026-11-03');
+      for (const [user, points, date] of [['min', 30, '2026-11-09'], ['min', 30, '2026-11-10'], ['siwon', 30, '2026-11-09'], ['siwon', 30, '2026-11-11'], ['yeseo', 50, '2026-11-09']] as const) await giveScore(user, points, date);
+      await settleDueRankingRewards(db, new Date(`2026-11-16T00:01:00${KST}`));
+      expect(await payouts('rank:week:2026-11-02:')).toEqual([{ user_id: 'min', amount: 500, reason: '주간 랭킹 보상' }, { user_id: 'siwon', amount: 200, reason: '주간 랭킹 보상' }, { user_id: 'yeseo', amount: 200, reason: '주간 랭킹 보상' }]);
+      // Joint first share 60 × 10 and 60 × 4; one day of points is not enough.
+      expect(await payouts('rank:week:2026-11-09:')).toEqual([{ user_id: 'min', amount: 420, reason: '주간 랭킹 보상' }, { user_id: 'siwon', amount: 420, reason: '주간 랭킹 보상' }]);
+    });
+
     it('gives joint first place both top multipliers and moves the next player to third', async () => {
       await giveScore('min', 60, '2026-11-03');
       await giveScore('siwon', 60, '2026-11-04');
@@ -6004,7 +6015,7 @@ describe('Worker and D1 integration', () => {
       const measurements: Record<string, number> = {};
       const measure = async (label: string, boardId: number | null, remaining: number) => {
         observed.reset();
-        expect(await readKujiSummary(observed.binding)).toEqual({ boardId, remaining });
+        expect(await readKujiSummary(observed.binding, new Date(`${TODAY}T00:00:00Z`))).toEqual({ boardId, remaining, nextPrice: 500 });
         expect(observed.queries).toHaveLength(1);
         expect(observed.queries[0]!.rowsWritten).toBe(0);
         expect(observed.rowsRead()).toBeLessThanOrEqual(102);
@@ -6518,7 +6529,7 @@ describe('Worker and D1 integration', () => {
       await db.prepare('UPDATE kuji_boards SET rewards_json = NULL WHERE id = ?').bind(legacy.boardId).run();
       const configure = (settings: typeof legacy.rewards) => setSettings(db, Object.fromEntries(Object.entries(settings).map(([key, value]) => [`kuji.${key}`, value])));
       const custom: typeof legacy.rewards = { ...legacy.rewards, lastOneGold: 321, grades: legacy.rewards.grades.map(({ grade, count }) =>
-        ({ grade, count, score: 2, gold: 7, lottoTickets: 1, speettoTickets: 2 })) };
+        ({ grade, count, score: 2, gold: 7, lottoTickets: 1, speettoTickets: 2, tagTickets: 1 })) };
       await configure(custom);
       const old = await buyKuji(cookie, legacy.boardId, all, 'legacy-board');
       expect(old.kuji.rewards).toEqual(legacy.rewards);
@@ -6531,7 +6542,7 @@ describe('Worker and D1 integration', () => {
       await configure({ ...legacy.rewards, lastOneGold: 0 });
       const won = await buyKuji(cookie, next.kuji.boardId, all, 'custom-board');
       expect(won.purchase).toMatchObject({ lastOne: true, lastOneGold: 321, cost: 50_000,
-        reward: { score: 200, gold: 1021, lottoTickets: 100, speettoTickets: 200 } });
+        reward: { score: 200, gold: 1021, lottoTickets: 100, speettoTickets: 200, tagTickets: 100 } });
       expect(won.gold).toBe(next.gold - 50_000 + 1021);
       expect(won.inventory.lottoTickets - next.inventory.lottoTickets).toBe(100);
       expect(won.inventory.speettoTickets - next.inventory.speettoTickets).toBe(200);
@@ -6720,7 +6731,7 @@ describe('Worker and D1 integration', () => {
       for (const [grade, gold, score, lottoTickets, speettoTickets] of expected) {
         const [position] = await positionsFor(kuji.boardId, grade);
         const result = await buyKuji(cookie, kuji.boardId, [position!]);
-        expect(result.purchase?.reward, grade).toEqual({ gold, score, lottoTickets, speettoTickets });
+        expect(result.purchase?.reward, grade).toEqual({ gold, score, lottoTickets, speettoTickets, tagTickets: 0 });
       }
       expect((await shop(cookie))).toMatchObject({ gold: 6190, inventory: { lottoTickets: 4, speettoTickets: 4 } });
       const view = await bootstrap(cookie);

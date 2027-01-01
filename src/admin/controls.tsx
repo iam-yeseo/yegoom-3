@@ -24,7 +24,7 @@ export function Icon({ name, size = 22, width = 2 }: { name: IconName; size?: nu
   return <svg className="ops-icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={name === "more" ? 3.5 : width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[name]}</svg>;
 }
 
-const WHEN: Record<When | "lock", string> = { now: "바로 적용", board: "다음 판부터", tomorrow: "내일 0시부터", lock: "바꿀 수 없음" };
+const WHEN: Record<When | "lock", string> = { now: "바로 적용", board: "다음 판부터", tomorrow: "내일 0시부터", week: "다음 주부터", month: "다음 달부터", lock: "바꿀 수 없음" };
 export const WhenChip = ({ when }: { when: When | "lock" }) => <span className={`ops-chip ${when}`}>{WHEN[when]}</span>;
 export const Chip = ({ tone = "plain", children }: { tone?: "plain" | "now" | "board" | "tomorrow" | "coral"; children: ReactNode }) => <span className={`ops-chip ${tone}`}>{children}</span>;
 
@@ -148,10 +148,10 @@ export function MonthGrid({ month, onMonth, day }: { month: string; onMonth: (mo
   </div>;
 }
 export const dayText = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일 ${week[new Date(`${date}T00:00:00Z`).getUTCDay()]}요일`;
-export function DatePick({ value, label, min, onChange }: { value: string; label: string; min?: string; onChange: (value: string) => void }) {
+export function DatePick({ value, label, min, disabled, changed, onChange }: { value: string; label: string; min?: string; disabled?: boolean; changed?: boolean; onChange: (value: string) => void }) {
   const popup = usePopup(), [month, setMonth] = useState(value.slice(0, 7));
   return <span className="ops-drop full" {...popup.props}>
-    <button type="button" className="ops-field" aria-haspopup="dialog" aria-expanded={popup.open} aria-label={`${label}, ${dayText(value)}`} onClick={() => { setMonth(value.slice(0, 7)); popup.setOpen(!popup.open); }}><span>{dayText(value)}</span><Icon name="rest" size={18} /></button>
+    <button type="button" className={`ops-field${changed ? " changed" : ""}`} disabled={disabled} aria-haspopup="dialog" aria-expanded={popup.open} aria-label={`${label}, ${dayText(value)}`} onClick={() => { setMonth(value.slice(0, 7)); popup.setOpen(!popup.open); }}><span>{dayText(value)}</span><Icon name="rest" size={18} /></button>
     {popup.open && <span role="dialog" aria-label={`${label} 고르기`} className={`${popup.className} ops-calendar`}>
       <MonthGrid month={month} onMonth={setMonth} day={date => ({ pressed: date === value, className: date === value ? "on" : "", disabled: !!min && date < min, onPick: () => { onChange(date); popup.shut(); } })} />
     </span>}

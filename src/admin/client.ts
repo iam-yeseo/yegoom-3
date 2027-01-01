@@ -1,9 +1,11 @@
+import type { Account, AccountAction, AccountRecords, AccountsResponse, GiftId, NewAccount } from "../../shared/accounts";
 import type { AdminState } from "../../shared/admin";
 import type { ConsoleHistory, ConsoleSave } from "../../shared/console";
 import type { SwitchId } from "../../shared/game-switches";
 import type { ReportedPhoto } from "../../shared/myroom";
 import { api } from "../api";
 
+export interface EveryoneGift { gift: GiftId; count: number; reason: string; notify: boolean; requestId: string }
 /** Everything the operator's screens ask of the server. The preview answers the same calls in the page. */
 export interface OpsClient {
   load: () => Promise<AdminState>;
@@ -17,6 +19,11 @@ export interface OpsClient {
   stockAi: (setting: { enabled?: boolean; provider?: "anthropic" | "openai" }) => Promise<AdminState>;
   hideNews: (id: string, hidden: boolean) => Promise<AdminState>;
   sendNotice: (notice: { title: string; body: string }) => Promise<unknown>;
+  accounts: () => Promise<Account[]>;
+  accountRecords: (id: string, query: { currency?: "gold" | "score"; before?: string | null }) => Promise<AccountRecords>;
+  createAccount: (account: NewAccount) => Promise<AccountsResponse>;
+  changeAccount: (id: string, action: AccountAction) => Promise<AccountsResponse>;
+  giveEveryone: (gift: EveryoneGift) => Promise<AccountsResponse>;
   photos: () => Promise<ReportedPhoto[]>;
   settlePhoto: (id: string, remove: boolean) => Promise<ReportedPhoto[]>;
 }
@@ -32,6 +39,11 @@ export function serverClient(owner: string, write: <T>(action: () => Promise<T>)
     stockAi: setting => write(() => api.setStockAi(setting, owner)),
     hideNews: (id, hidden) => write(() => api.setStockNewsHidden(id, hidden, owner)),
     sendNotice: notice => write(() => api.sendNotice(notice, owner)),
+    accounts: async () => (await api.accounts(owner)).accounts,
+    accountRecords: (id, query) => api.accountRecords(owner, id, query),
+    createAccount: account => write(() => api.changeAccount(owner, "", account)),
+    changeAccount: (id, action) => write(() => api.changeAccount(owner, id, action)),
+    giveEveryone: gift => write(() => api.changeAccount(owner, "everyone", gift)),
     photos: async () => (await api.reportedPhotos(owner)).photos,
     settlePhoto: (id, remove) => write(async () => (await api.settlePhoto(owner, id, remove)).photos),
   };

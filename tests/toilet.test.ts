@@ -59,6 +59,6 @@ describe('변기 폭파 rules', () => {
     expect(nextToiletTurn(order, 0, active)).toBe(2);
     expect(nextToiletTurn(order, 2, active)).toBe(0);
     expect(nextToiletTurn(['a', 'b'], 0, id => id === 'a')).toBe(0);
-    expect(toiletResults(order, 'c', active)).toEqual([{ userId: 'a', points: TOILET_RULES.winScore }, { userId: 'c', points: TOILET_RULES.loseScore }]);
+    expect(toiletResults(order, 'c', active)).toEqual([{ userId: 'a', points: TOILET_RULES.winScore, gold: 0 }, { userId: 'c', points: TOILET_RULES.loseScore, gold: 0 }]);
   });
 });

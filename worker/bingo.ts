@@ -1,4 +1,4 @@
-import { BINGO_RULES, PLAY_RULES, playClosed, playWindow } from '../shared/balance';
+import { BINGO_RULES, PLAY_RULES, rulesFrom, playClosed, playWindow } from '../shared/balance';
 import {
   bingoLines, bingoTopicProblem, bingoWordsProblem, cleanBingoTopic, cleanBingoWord, firstBingoTurn, nextBingoTurn,
   randomBingoBoard, settleBingoCall, validBingoShuffleId, type BingoSeat,
@@ -283,7 +283,7 @@ async function mutate(db: D1Database, user: Actor, action: BingoAction, input: R
     const leader = waitingLeader(loaded);
     if (!leader || input.expectedTurnId !== leader) throw changed();
     if (leader === user.id) throw new BingoError(403, 'OWN_TURN', '내 차례는 넘길 수 없어요. 주제를 정해 주세요.');
-    if (!(time >= after(state.waiting_since, loaded))) throw new BingoError(409, 'SKIP_NOT_READY', '10분이 지나면 리더 차례를 넘길 수 있어요.');
+    if (!(time >= after(state.waiting_since, loaded))) throw new BingoError(409, 'SKIP_NOT_READY', `${BINGO_RULES.skipAfterMs / 60_000}분이 지나면 리더 차례를 넘길 수 있어요.`);
     await commit(db, user, loaded, (guard, token) => passLead(db, guard, token, loaded, leader, `notification:bingo:lead:${state.version}`, at), null);
     return;
   }
@@ -335,7 +335,7 @@ async function mutate(db: D1Database, user: Actor, action: BingoAction, input: R
   if (action === 'start') {
     if (game.status !== 'filling') return;
     if (seats.length < BINGO_RULES.minPlayers) throw new BingoError(409, 'NOT_ENOUGH_PLAYERS', `판을 낸 사람이 ${BINGO_RULES.minPlayers}명은 있어야 시작할 수 있어요.`);
-    if (game.leader_id !== user.id && !(mine && time >= after(game.created_at, loaded))) throw new BingoError(403, 'CANNOT_START', '리더가 시작하거나, 판을 낸 사람이 10분 뒤에 시작할 수 있어요.');
+    if (game.leader_id !== user.id && !(mine && time >= after(game.created_at, loaded))) throw new BingoError(403, 'CANNOT_START', `리더가 시작하거나, 판을 낸 사람이 ${BINGO_RULES.skipAfterMs / 60_000}분 뒤에 시작할 수 있어요.`);
     await commit(db, user, loaded, (guard, token) => startStatements(db, guard, token, loaded, game, seats, at));
     return;
   }
@@ -362,7 +362,7 @@ async function mutate(db: D1Database, user: Actor, action: BingoAction, input: R
   if (action === 'skip') {
     if (!game.turn_id || input.expectedTurnId !== game.turn_id) throw changed();
     if (game.turn_id === user.id) throw new BingoError(403, 'OWN_TURN', '내 차례는 넘길 수 없어요. 단어를 골라 주세요.');
-    if (!(time >= after(game.turn_started_at, loaded))) throw new BingoError(409, 'SKIP_NOT_READY', '10분이 지나면 차례를 넘길 수 있어요.');
+    if (!(time >= after(game.turn_started_at, loaded))) throw new BingoError(409, 'SKIP_NOT_READY', `${BINGO_RULES.skipAfterMs / 60_000}분이 지나면 차례를 넘길 수 있어요.`);
     const next = nextBingoTurn(seats, loaded.people.get(game.turn_id)?.username ?? '');
     if (!next) throw changed();
     if (plus) endBingoTurn(plus, game.turn_id);
@@ -385,8 +385,8 @@ async function mutate(db: D1Database, user: Actor, action: BingoAction, input: R
   }
   const move = isItem ? { item: input.item, targetId: input.targetId, row: input.row, cells: input.cells } : { word };
   const result = plus
-    ? playBingoPlus(plus, seats, game.lines, called, user.id, at, move, randomUnit)
-    : { plus: undefined, changedBoard: undefined, settlement: settleBingoCall(seats, game.lines, called.add(word), user.id) };
+    ? playBingoPlus(plus, seats, game.lines, called, user.id, at, move, randomUnit, rulesFrom(BINGO_RULES, game.created_at))
+    : { plus: undefined, changedBoard: undefined, settlement: settleBingoCall(seats, game.lines, called.add(word), user.id, rulesFrom(BINGO_RULES, game.created_at)) };
   if ('problem' in result) throw new BingoError(400, isItem ? 'INVALID_ITEM' : 'INVALID_WORD', result.problem);
   const { settlement, changedBoard } = result;
   if (!isItem) calls.push({ word, by: user.id, at });
@@ -404,9 +404,9 @@ async function mutate(db: D1Database, user: Actor, action: BingoAction, input: R
       db.prepare(`UPDATE bingo_boards SET rank = ?, points = ?, ranked_at = ? WHERE game_id = ? AND user_id = ? AND rank IS NULL AND ${guard}`)
         .bind(place.rank, place.points, at, game.id, place.userId, token),
       // A place is paid the moment it is settled, into the week of that moment.
-      ...(place.points ? [db.prepare(`INSERT OR IGNORE INTO ledger (id, user_id, currency, amount, reason, reference, created_at, week_start)
-        SELECT ?, ?, 'score', ?, ?, ?, ?, ? WHERE ${guard}`)
-        .bind(crypto.randomUUID(), place.userId, place.points, `${plus ? '빙고 플러스' : '빙고'} ${place.rank}등`, `bingo:${game.id}:${place.userId}:score`, at, weekStart(now), token)] : []),
+      ...([['score', place.points], ['gold', place.gold]] as const).flatMap(([currency, amount]) => amount ? [db.prepare(`INSERT OR IGNORE INTO ledger (id, user_id, currency, amount, reason, reference, created_at, week_start)
+        SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ${guard}`)
+        .bind(crypto.randomUUID(), place.userId, currency, amount, `${plus ? '빙고 플러스' : '빙고'} ${place.rank}등`, `bingo:${game.id}:${place.userId}:${currency}`, at, currency === 'score' ? weekStart(now) : null, token)] : []),
     ]),
     ...(ended ? passLead(db, guard, token, loaded, game.leader_id, `notification:bingo:lead:${game.id}`, at)
       : turn && turn !== user.id ? [notify(db, guard, token, turn, 'bingo', reference, at)] : []),

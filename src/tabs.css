@@ -120,6 +120,7 @@
 .shop-item-text span { color: #6b6272; font-size: 13px; line-height: 19px; word-break: keep-all; text-wrap: pretty; }
 .shop-item-meta { display: flex; grid-column: 1 / -1; flex-wrap: wrap; align-items: center; gap: 6px; }
 .shop-item-meta b { margin-left: auto; color: #6b6272; font-size: 14px; font-weight: 800; }
+.price-before { color: #857b8c; font-weight: 600; }
 @media (max-width: 350px) {
   /* A 320px window may also reserve a scrollbar. Keep price and ticket counts together. */
   .shop-free { padding-inline: 12px; }

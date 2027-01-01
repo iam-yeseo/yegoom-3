@@ -25,7 +25,6 @@ function QuoteAmount({ value, ms }: { value: number; ms?: number }) {
 }
 const changeOf = (stock: StockQuote) => ((stock.price - stock.prevClose) / stock.prevClose) * 100;
 const info = (ticker: string) => stockInfo(ticker)!;
-const LIMIT = STOCK_RULES.dailyLimit;
 
 /** Only a successful server read advances the timestamp, even on a retry. */
 function StaleQuote({ lastUpdate, canTrade = false }: { lastUpdate: string; canTrade?: boolean }) {
@@ -424,7 +423,7 @@ function Chart({ stock, range, all }: { stock: StockDetailView["stock"]; range: 
   const company = info(stock.ticker);
   const day = range === "day";
   const base = day ? stock.prevClose : all[0]!;
-  const limits = day ? [Math.floor(stock.prevClose * (1 + LIMIT)), Math.ceil(stock.prevClose * (1 - LIMIT))] : [];
+  const limits = day ? [Math.floor(stock.prevClose * (1 + STOCK_RULES.dailyLimit)), Math.ceil(stock.prevClose * (1 - STOCK_RULES.dailyLimit))] : [];
   const low = Math.min(...all, ...limits) * 0.99;
   const high = Math.max(...all, ...limits) * 1.01;
   const slots = day ? 55 : all.length;
@@ -523,7 +522,7 @@ function TradeSheet({ stock, side, gold, busy, blocked, onClose, onTrade }: {
         </div>
         <dl className="trade-receipt">
           <div><dt>주식 값</dt><dd>{won(amount)}G</dd></div>
-          <div><dt>수수료 {STOCK_RULES.fee * 100}%</dt><dd>{buying ? "" : "−"}{won(fee)}G</dd></div>
+          <div><dt>수수료 {Math.round(STOCK_RULES.fee * 10_000) / 100}%</dt><dd>{buying ? "" : "−"}{won(fee)}G</dd></div>
           {!(buying && gold < total) && <div><dt>{buying ? "사고 나면" : "팔고 나면"}</dt><dd>{buying ? `${won(gold - total)}G 남아요` : `${won(gold + total)}G가 돼요`}</dd></div>}
         </dl>
         <button type="button" className="primary-button" disabled={busy || !!reason} onClick={() => onTrade(quantity)}>

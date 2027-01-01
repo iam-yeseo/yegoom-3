@@ -1,6 +1,7 @@
 // 벼락퀴즈대회. The Worker, the screens and the local preview share the draw,
 // the split and the wording. Texts follow the "벼락퀴즈대회" tab of the sheet.
 import { QUIZ_RULES } from './balance';
+import { rulesAt } from './live';
 
 export const QUIZ_CATEGORIES = ['시사/사회', '경제/비즈니스', '문화/예술', '역사/지리', '과학/IT', '스포츠', '라이프스타일', '음식', '여행', '넌센스'] as const;
 export const QUIZ_LEVELS = ['매우 쉬움', '쉬움', '보통', '어려움', '매우 어려움', '극악'] as const;
@@ -53,7 +54,9 @@ export interface QuizResponse {
   gold: number; viewerId: string; serverTime: string;
 }
 
-export const isQuizId = (id: string) => /^\d{4}-\d{2}-\d{2}:(?:09|1\d|2[01])[0-5]0$/.test(id);
+/** What a question pays and how long it can be solved: the rules of the moment it opened. */
+export const quizRulesOf = (round: Pick<QuizRound, 'opensAt'>) => rulesAt(QUIZ_RULES, Date.parse(round.opensAt));
+export const isQuizId = (id: string) => /^\d{4}-\d{2}-\d{2}:(?:[01]\d|2[0-3])[0-5]0$/.test(id);
 /** Exclusive history cursor that puts the requested round first. */
 export const quizCursor = (id: string) => `${id}~`;
 export const isQuizCursor = (value: string) => isQuizId(value.replace(/~$/, ''));
@@ -76,22 +79,22 @@ export const nextQuizSlot = (now: number): number => (Math.floor(now / QUIZ_RULE
 
 type RandomInt = (max: number) => number;
 export interface QuizSlot { id: string; opensAt: string; closesAt: string; prize: number; score: number }
-const between = (low: number, high: number, randomInt: RandomInt) =>
-  low + QUIZ_RULES.unit * randomInt((high - low) / QUIZ_RULES.unit + 1);
+const between = (low: number, high: number, unit: number, randomInt: RandomInt) => low + unit * randomInt((high - low) / unit + 1);
 
 /** One day's draw. Every set of slots with a gap between rounds is equally likely. */
 export function quizSchedule(date: string, randomInt: RandomInt): QuizSlot[] {
-  const { firstHour, lastHour, slotMs, minRounds, maxRounds } = QUIZ_RULES;
+  const midnight = Date.parse(`${date}T00:00:00+09:00`);
+  const { firstHour, lastHour, slotMs, minRounds, maxRounds, unit, minPrize, maxPrize, minScore, maxScore } = rulesAt(QUIZ_RULES, midnight);
   const slots = (lastHour - firstHour) * HOUR / slotMs;
   const count = minRounds + randomInt(maxRounds - minRounds + 1);
   // Draw from a day shorter by the reserved gaps, then put one gap after each.
   const choices = Array.from({ length: slots - (count - 1) }, (_, i) => i);
   const picked = Array.from({ length: count }, () => choices.splice(randomInt(choices.length), 1)[0]!).sort((a, b) => a - b);
-  const start = Date.parse(`${date}T00:00:00+09:00`) + firstHour * HOUR;
+  const start = midnight + firstHour * HOUR;
   return picked.map((slot, i) => {
     const at = start + (slot + i) * slotMs, local = new Date(at + 9 * HOUR).toISOString();
     return { id: `${date}:${local.slice(11, 13)}${local.slice(14, 16)}`, opensAt: new Date(at).toISOString(), closesAt: new Date(at + slotMs).toISOString(),
-      prize: between(QUIZ_RULES.minPrize, QUIZ_RULES.maxPrize, randomInt), score: between(QUIZ_RULES.minScore, QUIZ_RULES.maxScore, randomInt) };
+      prize: between(minPrize, maxPrize, unit, randomInt), score: between(minScore, maxScore, unit, randomInt) };
   });
 }
 const COUNTS = ['', '한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
@@ -99,12 +102,19 @@ const COUNTS = ['', '한', '두', '세', '네', '다섯', '여섯', '일곱', '�
 export const quizPeople = (count: number): string => `${COUNTS[count] || count} 명`;
 /** Equal shares. With four or more winners what does not divide is dropped. */
 export const quizShare = (amount: number, winners: number): number => winners ? Math.floor(amount / winners) : 0;
+/** The gold of the `place`-th fastest winner (0 first). The Worker does the same arithmetic where it pays. */
+export function quizPrize(total: number, winners: number, place: number, { split, shares }: Pick<typeof QUIZ_RULES, 'split' | 'shares'>): number {
+  if (split === 'even') return quizShare(total, winners);
+  const paid = shares.slice(0, winners).reduce((sum, share) => sum + share, 0);
+  return paid ? Math.floor(total * (shares[place] ?? 0) / paid) : 0;
+}
+const solveMs = (closesAt: string) => rulesAt(QUIZ_RULES, Date.parse(closesAt) - QUIZ_RULES.slotMs).solveMs;
 /** When this player's answer stops counting: their own time (`solveMs`), or the round's end. */
 export const quizUntil = (startedAt: string, closesAt: string): string =>
-  new Date(Math.min(Date.parse(startedAt) + QUIZ_RULES.solveMs, Date.parse(closesAt))).toISOString();
+  new Date(Math.min(Date.parse(startedAt) + solveMs(closesAt), Date.parse(closesAt))).toISOString();
 
 /** The round closes before this player has had the whole time. */
-export const quizCut = (startedAt: string, closesAt: string): boolean => Date.parse(startedAt) + QUIZ_RULES.solveMs > Date.parse(closesAt);
+export const quizCut = (startedAt: string, closesAt: string): boolean => Date.parse(startedAt) + solveMs(closesAt) > Date.parse(closesAt);
 /** The summary as it stands at `now`, on the server's clock. A screen left open,
  * or an answer that is a while old, still says a question can be solved: once
  * my time or the round is over it no longer can. What the next question

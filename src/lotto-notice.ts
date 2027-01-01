@@ -16,7 +16,7 @@ export function markLottoSeen(userId: string, drawDate: string): void {
 
 /** A result can reach the lotto screen before the next bootstrap notice does. */
 export function markViewedLottoDraw(userId: string, path: string, draw: LottoState["todayDraw"] | null, serverTime: string): void {
-  if (path !== "/shop/lotto" || !draw?.numbers?.length || !(Date.parse(serverTime) >= Date.parse(`${draw.date}T${LOTTO_RULES.drawTime}+09:00`))) return;
+  if (path !== "/shop/lotto" || !draw?.numbers?.length || !(Date.parse(serverTime) >= lottoDrawAt(draw.date))) return;
   markLottoSeen(userId, draw.date);
 }
 
@@ -31,5 +31,5 @@ export function advanceNoticeOffset(previous: number | null, serverTime: string,
 export function nextKstMidnight(time: number): number {
   return Date.parse(`${noticeDate(time)}T00:00:00+09:00`) + 86_400_000;
 }
-import { LOTTO_RULES } from "../shared/balance";
+import { lottoDrawAt } from "../shared/balance";
 import type { LottoState } from "../shared/types";

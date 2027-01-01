@@ -123,7 +123,7 @@ describe('vault settlement', () => {
   });
 
   it('rounds down each cash fine and never debits a non-positive wallet', () => {
-    expect([-3, 0, 9, 10, 19, 100, 12_349].map(vaultFailureFine)).toEqual([0, 0, 0, 1, 1, 10, 1_234]);
+    expect([-3, 0, 9, 10, 19, 100, 12_349].map(gold => vaultFailureFine(gold))).toEqual([0, 0, 0, 1, 1, 10, 1_234]);
   });
 
   it('settles the preview against the latest balance and preserves old failures without charges', () => {

@@ -1,6 +1,7 @@
 import { OLYMPIC_TAG_PAYMENT } from '../shared/olympics/rules';
 import { ACHIEVEMENT_BY_KEY, ACHIEVEMENT_CLAIM_LIMIT, ACHIEVEMENT_RULES, ACHIEVEMENTS, isAchievementKey, type AchievementClientEvent, type AchievementProgress, type AchievementsResponse } from '../shared/achievements';
 import { CATCHMIND_RULES } from '../shared/balance';
+import { changesOf } from '../shared/live';
 import { STOCK_RULES, STOCKS } from '../shared/stocks';
 import type { GameId } from '../shared/types';
 import { readBalances } from './balances';
@@ -58,9 +59,17 @@ interface FactDefinition {
 
 /** Limit prices in SQL, matching isLimitUp/isLimitDown in shared/stock-engine.ts:
  * floor(prev × (1 + limit)) and ceil(prev × (1 − limit)). */
-const UP = 1 + STOCK_RULES.dailyLimit, DOWN = 1 - STOCK_RULES.dailyLimit;
-const limitUpSql = (prev: string) => `CAST(${prev} * ${UP} AS INTEGER)`;
-const limitDownSql = (prev: string) => `(CAST(${prev} * ${DOWN} AS INTEGER) + (${prev} * ${DOWN} > CAST(${prev} * ${DOWN} AS INTEGER)))`;
+const UP = '@UP@', DOWN = '@DOWN@', UP_NOW = '@UP_NOW@', DOWN_NOW = '@DOWN_NOW@';
+/** The limit of each candle's own day: a plain number while the operator has never changed it. */
+const limitFactor = (sign: 1 | -1) => {
+  const [first, ...later] = changesOf(STOCK_RULES).map(({ at, rules }) => ({ from: kstDate(new Date(at)), factor: 1 + sign * rules.dailyLimit }));
+  const days = later.filter((day, index) => day.factor !== (later[index - 1] ?? first!).factor);
+  return days.length ? `(CASE ${[...days].reverse().map(day => `WHEN c.date >= '${day.from}' THEN ${day.factor}`).join(' ')} ELSE ${first!.factor} END)` : String(first!.factor);
+};
+const withLimits = (sql: string) => sql.includes('@') ? sql.replaceAll(UP, limitFactor(1)).replaceAll(DOWN, limitFactor(-1))
+  .replaceAll(UP_NOW, String(1 + STOCK_RULES.dailyLimit)).replaceAll(DOWN_NOW, String(1 - STOCK_RULES.dailyLimit)) : sql;
+const limitUpSql = (prev: string, up = UP) => `CAST(${prev} * ${up} AS INTEGER)`;
+const limitDownSql = (prev: string, down = DOWN) => `(CAST(${prev} * ${down} AS INTEGER) + (${prev} * ${down} > CAST(${prev} * ${down} AS INTEGER)))`;
 /** A limit move counts when the player held the stock that day: shares left
  * from earlier days, or a buy on the day itself. */
 const heldOnDay = `(EXISTS (SELECT 1 FROM stock_trades t WHERE t.user_id = u.id AND t.ticker = c.ticker AND t.date = c.date AND t.side = 'buy')
@@ -176,9 +185,9 @@ const FACTS: readonly FactDefinition[] = [
   // The market: what happened to stocks the player holds, whoever was looking.
   exists('stock_delisted', 'stock-market', "stock_trades WHERE user_id = u.id AND side = 'delist'"),
   { name: 'stock_limit_up', scope: 'stock-market', binds: candleBinds, once: ['stock_limit_up'],
-    sql: limitMoveSql(`c.high >= ${limitUpSql(prevClose)}`, `s.day_high >= ${limitUpSql('s.prev_close')}`) },
+    sql: limitMoveSql(`c.high >= ${limitUpSql(prevClose)}`, `s.day_high >= ${limitUpSql('s.prev_close', UP_NOW)}`) },
   { name: 'stock_limit_down', scope: 'stock-market', binds: candleBinds, once: ['stock_limit_down'],
-    sql: limitMoveSql(`c.low <= ${limitDownSql(prevClose)}`, `s.day_low <= ${limitDownSql('s.prev_close')}`) },
+    sql: limitMoveSql(`c.low <= ${limitDownSql(prevClose)}`, `s.day_low <= ${limitDownSql('s.prev_close', DOWN_NOW)}`) },
 ];
 const LIMIT_FACTS: readonly (keyof Facts)[] = ['stock_limit_up', 'stock_limit_down'];
 /** The newest finished day that has candles (trading days are shared by the
@@ -282,7 +291,7 @@ export async function syncAchievements(db: D1Database, userId: string, now: Date
   const scanning = needed.some(fact => LIMIT_FACTS.includes(fact.name));
   let facts: Partial<Facts> & { scanned_through?: string | null } = {};
   if (needed.length) {
-    const columns = needed.map(fact => `${fact.sql} AS ${fact.name}`);
+    const columns = needed.map(fact => `${withLimits(fact.sql)} AS ${fact.name}`);
     const binds = needed.flatMap(fact => fact.binds?.(context) ?? []);
     if (scanning) { columns.push(`${SCANNED_THROUGH_SQL} AS scanned_through`); binds.push(today, LISTING_PRICES); }
     facts = await db.prepare(`SELECT ${columns.join(',\n    ')}\n  FROM users u WHERE u.id = ?`).bind(...binds, userId).first<typeof facts>() ?? {};

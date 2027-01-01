@@ -30,6 +30,8 @@ export function scoreSource(reference: string, reason: string): { game: ScoreGam
   if (reference.startsWith('kuji:')) return { game: 'kuji', label: SCORE_GAME_LABELS.kuji };
   if (reference.startsWith('claw:clear:')) return { game: 'claw', label: `${SCORE_GAME_LABELS.claw} · 클리어 보너스` };
   if (reference.startsWith('claw:')) return { game: 'claw', label: SCORE_GAME_LABELS.claw };
+  const best = /^(freethrow|curling|penalty|subway):best:/.exec(reference)?.[1];
+  if (best && best !== 'subway') return { game: best as ScoreGame, label: `${SCORE_GAME_LABELS[best as ScoreGame]} · 오늘의 1등` };
   if (reference.startsWith('freethrow:')) return { game: 'freethrow', label: SCORE_GAME_LABELS.freethrow };
   if (reference.startsWith('curling:')) return { game: 'curling', label: SCORE_GAME_LABELS.curling };
   if (reference.startsWith('penalty:')) return { game: 'penalty', label: SCORE_GAME_LABELS.penalty };

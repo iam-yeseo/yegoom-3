@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { DAILY_FREE, SHOP_HISTORY_DAYS, SLOT_RULES } from "../../shared/balance";
-import { SHOP_OFF_MESSAGE } from "../../shared/game-switches";
+import { limitText, shopPrice } from "../../shared/shop-rules";
+import { Price } from "../components/Price";
 import type { SlotSpin, SlotSpinInput, SlotSymbol } from "../../shared/types";
 import { refusedByServer } from "../api";
 import { Toolbar } from "../components/UI";
@@ -115,9 +116,9 @@ export function Slot({ onBack }: { onBack: () => void }) {
       setError("이전 요청 번호를 확인할 수 없어요. 최근 기록을 다시 불러와 확인해 주세요.");
       return;
     }
-    if (!current.canPurchase || current.loading || current.pending && current.pending.kind !== "slot" || !pending && (current.free?.slot ?? 0) <= 0 && current.gold < SLOT_RULES.price) return;
+    if (!current.canPurchase || current.loading || current.pending && current.pending.kind !== "slot" || !pending && (current.free?.slot ?? 0) <= 0 && current.gold < shopPrice("slot")) return;
     // Use the price shown on the button. Keep free:true for older Workers.
-    const input = pending ?? { requestId: crypto.randomUUID(), ...(freeSpins > 0 ? { free: true, maxGold: 0 } : { maxGold: SLOT_RULES.price }) };
+    const input = pending ?? { requestId: crypto.randomUUID(), ...(freeSpins > 0 ? { free: true, maxGold: 0 } : { maxGold: shopPrice("slot") }) };
     unresolved.current = input;
     const run = ++generation.current;
     running.current = true;
@@ -207,13 +208,12 @@ export function Slot({ onBack }: { onBack: () => void }) {
   const busy = working;
   const freeSpins = shop.free?.slot ?? 0;
   const dailySpins = shop.freeLimits?.slot ?? DAILY_FREE.slot;
-  const disabled = busy || missingRequest || shop.loading || !shop.canPurchase || shop.off.includes("slot") || !shop.slot || Boolean(shop.pending && shop.pending.kind !== "slot") || !pending && freeSpins <= 0 && shop.gold < SLOT_RULES.price;
+  const disabled = busy || missingRequest || shop.loading || !shop.canPurchase || shop.off.includes("slot") || !shop.slot || Boolean(shop.pending && shop.pending.kind !== "slot") || !pending && freeSpins <= 0 && shop.gold < shopPrice("slot");
   const buttonLabel = pending && phase !== "spinning" ? "같은 요청으로 다시 확인"
-    : freeSpins > 0 ? `돌리기 · 이용권 1장 (보유 ${freeSpins}장)` : `돌리기 · ${SLOT_RULES.price.toLocaleString("ko-KR")}G`;
+    : freeSpins > 0 ? `돌리기 · 이용권 1장 (보유 ${freeSpins}장)` : `돌리기 · ${shopPrice("slot").toLocaleString("ko-KR")}G`;
   const message = error || shop.error || (missingRequest ? "이전 요청 번호를 확인할 수 없어요. 최근 기록을 다시 불러와 확인해 주세요." : "");
-  const price = `${SLOT_RULES.price.toLocaleString("ko-KR")}G`;
   const jackpot = `${SLOT_RULES.jackpotPrize.toLocaleString("ko-KR")}G`;
-  const [line, detail] = phase === "won" ? [`잭팟! +${prize.toLocaleString("ko-KR")}G`, "골드에 바로 넣었어요"]
+  const [line, detail] = phase === "won" ? [`${symbols[0] === "seven" ? "잭팟!" : "같은 과일 셋!"} +${prize.toLocaleString("ko-KR")}G`, "골드에 바로 넣었어요"]
     : phase === "lost" ? ["아쉬워요, 다음 기회에!"]
     : phase === "checking" ? ["결과 확인 중"]
     : phase === "spinning" ? [anticipating ? "마지막 한 칸, 두근두근" : "두근두근…"]
@@ -236,7 +236,7 @@ export function Slot({ onBack }: { onBack: () => void }) {
           <div ref={resultLine} className="slot-result" role="status" aria-live="polite" aria-atomic="true"><strong>{line}</strong>{detail && <span>{detail}</span>}</div>
         </section>
         {!shop.canPurchase && !shop.loading && <p className="page-note">운영자 계정은 구매에 참여하지 않아요.</p>}
-        {shop.off.includes("slot") && <p className="page-note" role="status">{SHOP_OFF_MESSAGE}</p>}
+        {shop.off.includes("slot") && <p className="page-note" role="status">{shop.closedText("slot")}</p>}
         {shop.loading && !busy && <p className="page-note" role="status">상점 정보를 불러오는 중…</p>}
         {message && <p className="form-message error" role="alert">{message}</p>}
         {(!shop.slot || missingRequest) && !busy && message && <button type="button" className="text-button" onClick={() => void shop.refresh("slot").catch(() => {})}>다시 불러오기</button>}
@@ -245,15 +245,16 @@ export function Slot({ onBack }: { onBack: () => void }) {
       </div>
       <div className="game-panel">
         <BottomBar desktopInline label="슬롯머신 돌리기" split={freeSpins > 0} note={!shop.canPurchase || shop.loading && !shop.slot ? null
-          : freeSpins > 0 ? <><span>오늘 무료 이용권 {freeSpins}장</span><span>다 쓰면 1회 {price}</span></>
-          : !pending && shop.gold < SLOT_RULES.price ? "이용권과 골드가 부족해요"
+          : freeSpins > 0 ? <><span>오늘 무료 이용권 {freeSpins}장</span><span>다 쓰면 1회 <Price kind="slot" /></span></>
+          : !pending && shop.gold < shopPrice("slot") ? "이용권과 골드가 부족해요"
           : dailySpins > 0 ? "오늘 무료 이용권을 다 썼어요" : "오늘은 무료 이용권이 없어요"}>
           <button type="button" className="primary-button slot-spin-button" onClick={() => void spin()} disabled={disabled} aria-label={buttonLabel}>
             {busy ? phase === "checking" ? "결과 확인 중…" : "돌아가는 중…" : !pending && freeSpins > 0 ? "돌리기 · 이용권 1장" : buttonLabel}
           </button>
         </BottomBar>
         <SlotHistory spins={shownRecent} loading={shop.loading} />
-        <p className="page-note">당첨 확률 {SLOT_RULES.jackpotPercent}%.{SLOT_RULES.dailyLimit === null && " 횟수 제한은 없어요."}</p>
+        <p className="page-note">{SLOT_RULES.fruitPercent > 0
+          ? <>7 · 7 · 7은 {SLOT_RULES.jackpotPercent}%, 같은 과일 셋은 {SLOT_RULES.fruitPercent}%({SLOT_RULES.fruitPrize.toLocaleString("ko-KR")}G).</> : <>당첨 확률 {SLOT_RULES.jackpotPercent}%.</>} {limitText("slot") ?? "횟수 제한은 없어요."}</p>
       </div>
     </div>
   </div>;

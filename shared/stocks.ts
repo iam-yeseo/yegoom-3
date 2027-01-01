@@ -2,6 +2,7 @@
  * 주식 리스트 tab; listing prices ×10) and the market rules shared by the Worker,
  * the screens and the preview. Volatility follows the listing price: 1,500 stable,
  * 1,000–750 normal, 500 wild. */
+import { live } from './live';
 export type Volatility = 'stable' | 'normal' | 'wild';
 export type Ticker = 'YKHX' | 'SIWN' | 'MINJ' | 'YEDO' | 'DWSC' | 'MDRG' | 'SOAR' | 'EEVA' | 'RIAN' | 'YEGM'
   | 'GEUU' | 'PZUV' | 'GURO' | 'GOOG' | 'AMAZ';
@@ -49,7 +50,9 @@ export const TICKERS = STOCKS.map(stock => stock.ticker);
 export const stockInfo = (ticker: string): StockInfo | undefined => STOCKS.find(stock => stock.ticker === ticker);
 export const isTicker = (value: unknown): value is Ticker => typeof value === 'string' && TICKERS.includes(value as Ticker);
 
-export const STOCK_RULES = {
+export const STOCK_RULES = live('stock', {
+  /** Off stops buying and selling; prices and news go on. `halts` does the same for one company. */
+  trading: true, halts: Object.fromEntries(STOCKS.map(stock => [stock.ticker, false])) as Record<Ticker, boolean>,
   openTime: '09:00', closeTime: '18:00', tickMinutes: 10,
   /** Daily move limit against the previous close. The market is meant to be a mess
    * (owner's concept, 2026-12-22: "완전 개판, 코인 같은 주식"): big news every day. */
@@ -85,7 +88,12 @@ export const STOCK_RULES = {
    * 18 news steps, so a whole day fits); a gap longer than `staleGapDays` (e.g. the
    * market was switched off) restarts from today. */
   maxCatchUpTicks: 80, staleGapDays: 3,
-} as const;
+});
 
-/** Fee in gold for a trade amount: 1%, rounded up, at least 1G. */
-export const tradeFee = (amount: number) => Math.max(1, Math.ceil(amount * STOCK_RULES.fee));
+/** The fee in hundredths of a percent, so that the Worker's SQL and the screens round alike. */
+export const feeBp = () => Math.round(STOCK_RULES.fee * 10_000);
+/** Fee in gold for a trade amount: rounded up, at least 1G unless trading is free. */
+export const tradeFee = (amount: number) => feeBp() && Math.max(1, Math.floor((amount * feeBp() + 9_999) / 10_000));
+/** What an operator's stop says, or null when the company trades. */
+export const tradingStopped = (ticker: Ticker): string | null => !STOCK_RULES.trading ? '지금은 거래를 잠시 쉬고 있어요'
+  : STOCK_RULES.halts[ticker] ? '이 종목은 거래를 잠시 쉬고 있어요' : null;

@@ -201,10 +201,13 @@ function PlaceRow({ row, top, mine }: { row: RankedPlayer<RankingPlayer>; top?: 
 /** Every number comes from the shared reward rules, so the card cannot drift
  * from what the settlement job actually pays. */
 const gold = (value: number) => `${value.toLocaleString("ko-KR")}G`;
-const rateLine = (period: RewardPeriod) =>
-  RANKING_REWARDS[period].multipliers.map((value, index) => `${index + 1}위 ×${value}`).join(" · ");
-const floorLine = (period: RewardPeriod) =>
-  RANKING_REWARDS[period].minimums.map((value, index) => `${index + 1}위 ${gold(value)}`).join(" · ");
+const rateLine = (period: RewardPeriod) => { const { multipliers, others } = RANKING_REWARDS[period];
+  return [...multipliers.map((value, index) => `${index + 1}위 ×${value}`), ...others.multiplier ? [`5위부터 ×${others.multiplier}`] : []].join(" · "); };
+const floorLine = (period: RewardPeriod) => { const { minimums, others } = RANKING_REWARDS[period];
+  return [...minimums.map((value, index) => `${index + 1}위 ${gold(value)}`), ...others.minimum ? [`5위부터 ${gold(others.minimum)}`] : []].join(" · "); };
+/** What the operator asks for before a reward is paid. Nothing by default. */
+const askLine = (period: RewardPeriod) => { const { minDays, minScore, minPlayers } = RANKING_REWARDS[period];
+  return [minDays > 0 && `${minDays}일 이상 점수를 얻고`, minScore > 0 && `${minScore}점 이상 모으고`, minPlayers > 0 && `${minPlayers}명 이상 참여해야`].filter(Boolean).join(", ").replace(/고$/, "아야").replace("얻아야", "얻어야"); };
 
 function RankingRewards({ period, mine }: { period: RankingPeriod; mine: { rank: number; score: number } | null }) {
   const reward = period !== "day" && mine ? rankingReward(period, mine.rank, mine.score) : 0;
@@ -215,7 +218,8 @@ function RankingRewards({ period, mine }: { period: RankingPeriod; mine: { rank:
       <li><strong>주간 보상은 그 주 점수 × 순위 배수({rateLine("week")})</strong>를 월요일 0시에 골드로 받아요. 점수가 적어도 {floorLine("week")}는 받아요.</li>
       <li><strong>월간 보상은 그 달 점수 × 순위 배수({rateLine("month")})</strong>를 매월 1일 0시에 받아요. 최소 {floorLine("month")}예요.</li>
       <li>모든 게임은 매일 밤 11시 50분에 마감해요. 그 뒤에 나온 결과는 볼 수 있지만 점수와 순위에는 들어가지 않아요.</li>
-      <li>점수가 같으면 공동 순위예요. 공동 1위 두 명은 둘 다 {multiplierLabel("week", 1)}를 받고, 그다음 사람은 3위가 돼요.</li>
+      {([["week", "주간"], ["month", "월간"]] as const).map(([name, label]) => askLine(name) && <li key={name}>{label} 보상은 {askLine(name)} 받을 수 있어요.</li>)}
+      <li>점수가 같으면 공동 순위예요. 공동 1위 두 명은 {RANKING_REWARDS.week.tie === "all" ? <>둘 다 {multiplierLabel("week", 1)}를 받고</> : "1위와 2위 보상을 똑같이 나눠 받고"}, 그다음 사람은 3위가 돼요.</li>
       <li>골드는 출석·게임 참여·1등 보상과 상점·주식에서 오고 가며, 점수와 따로 쌓여요. 주식 수익은 골드만 늘려요.</li>
     </ul>
     {reward > 0 && <p className="ranking-rules-projection">지금 순위 그대로면 <strong>{gold(reward)}</strong>를 받아요.</p>}

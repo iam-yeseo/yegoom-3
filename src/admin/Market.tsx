@@ -2,6 +2,8 @@ import { useState } from "react";
 import type { AdminState } from "../../shared/admin";
 import { formatDateTime } from "../format";
 import { Card, Chip, DatePick, Row, Seg, Switch, dayText } from "./controls";
+import { consoleSubject } from "../../shared/console-fields";
+import { Cards } from "./Games";
 import type { OpsClient } from "./client";
 import { dollars, explain, nextDay } from "./dates";
 
@@ -14,7 +16,7 @@ export function Market({ state, client, onState, open }: { state: AdminState; cl
     try { onState(await action()); done?.(); } catch (cause) { setError({ at, text: explain(cause) }); } finally { setBusy(false); }
   }
   const failed = (at: string) => error?.at === at && <p className="ops-error" role="alert">{error.text}</p>;
-  return <div className="ops-columns">
+  return <div className="ops-detail"><Cards cards={consoleSubject("stock")!.cards} /><div className="ops-columns">
     <Card title="시장이 쉬는 날" right={<Chip tone="now">바로 적용</Chip>} desc="주말과 공휴일에는 늘 쉬어요. 선거일처럼 더 쉬는 날만 적어 주세요.">
       {state.marketHolidays.length > 0 && <ul className="ops-rows">{state.marketHolidays.map(day => <li key={day.date}><span><strong>{dayText(day.date)}</strong><small>{day.reason}</small></span>
         <button type="button" className="ops-button soft small" disabled={busy} onClick={() => void run("day", () => client.marketDay(day.date, null))}>지우기</button></li>)}</ul>}
@@ -35,5 +37,5 @@ export function Market({ state, client, onState, open }: { state: AdminState; cl
       {news.length ? <ul className="ops-rows">{news.map(item => <li key={item.id} className={item.hidden ? "faded" : ""}><span><strong>{item.headline}</strong><small>{formatDateTime(item.publishAt).slice(6)} · {item.source === "ai" ? "AI가 씀" : "미리 써 둔 글"}{item.hidden ? " · 숨김" : ""}</small></span>
         <button type="button" className="ops-button soft small" disabled={busy} onClick={() => void run("news", () => client.hideNews(item.id, !item.hidden))}>{item.hidden ? "다시 보이기" : "숨기기"}</button></li>)}</ul> : <p className="ops-note">아직 나간 뉴스가 없어요.</p>}{failed("news")}
     </Card>
-  </div>;
+  </div></div>;
 }

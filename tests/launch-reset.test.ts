@@ -268,7 +268,7 @@ describe('launch reset in an isolated local D1', () => {
     const kujiResponse = await request('/api/shop/kuji');
     expect(kujiResponse.status).toBe(200);
     const { kuji } = await kujiResponse.json() as KujiResponse;
-    expect(kuji).toMatchObject({ boardId: 1, remaining: KUJI_RULES.size, purchasedToday: 0 });
+    expect(kuji).toMatchObject({ boardId: 1, remaining: 100, purchasedToday: 0 });
     expect(kuji.cells.every(cell => cell.grade === null && cell.buyerId === null)).toBe(true);
     const clawResponse = await request('/api/claw');
     expect(clawResponse.status).toBe(200);

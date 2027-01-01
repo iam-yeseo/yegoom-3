@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BINGO_RULES } from "../../shared/balance";
+import { BINGO_RULES, rewardText } from "../../shared/balance";
 import { CELLS, bingoMarks, bingoWordsProblem, completedLines, BINGO_LINES, randomBingoBoard, usableBingoWords } from "../../shared/bingo";
 import { BINGO_CHOICES, BINGO_ITEMS, bingoHandLimit } from "../../shared/bingo-plus";
 import type { BingoAction, BingoCreateInput, BingoGameView, BingoInput, BingoItem, BingoPollResponse, BingoResponse, BingoState, BingoSummary, CatchmindPlayer, LedgerEntry, User } from "../../shared/types";
@@ -184,7 +184,7 @@ const LOAD_ERROR = "빙고판을 불러오지 못했어요.";
 
 function Rules({ wordCount, itemCount }: { wordCount: number; itemCount: number }) {
   const plus = itemCount > 0;
-  const [first, second, third] = BINGO_RULES.rankScores;
+  const { rankScores, rankGold, paidPlayers, minPlayers, skipAfterMs } = BINGO_RULES;
   return <ul className="rule-list">
     <li>리더가 주제와 승리 줄 수(3줄 또는 5줄)를 정하면 AI가 주제에 맞는 단어 {wordCount}개를 만들어요. 리더는 판마다 돌아가며 맡아요.</li>
     <li><b>랜덤 채우기</b>를 누르면 단어 {CELLS}개를 무작위로 뽑아 5×5 판을 채워요. 게임 시작 전까지 몇 번이든 다시 섞고 제출할 수 있어요.</li>
@@ -195,8 +195,8 @@ function Rules({ wordCount, itemCount }: { wordCount: number; itemCount: number 
     </>}
     <li>차례가 오면 내 판에서 단어 하나를 고르고 <b>지우기</b> 버튼을 눌러요. 그 단어는 같은 단어가 있는 모든 사람의 판에서 지워져요.</li>
     <li>가로·세로·대각선 한 줄이 모두 지워지면 1줄이에요. 정해진 줄 수를 먼저 채운 순서대로 등수가 정해져요. 한 단어로 여럿이 동시에 채우면 그 단어를 지운 사람이 먼저예요.</li>
-    <li>1등 {first}점, 2등 {second}점, 3등 {third}점을 등수가 정해지는 순간 바로 받아요. 판을 낸 사람만 받을 수 있어요.</li>
-    <li>차례가 10분 넘게 멈춰 있으면 다른 참가자가 차례를 넘길 수 있어요. 밤 11시 50분부터 자정까지는 {plus ? "아이템을 쓰거나 단어를 지울 수 없어요." : "단어를 지울 수 없어요."}</li>
+    <li>{rankScores.map((score, index) => `${index + 1}등 ${rewardText(score, rankGold[index] ?? 0)}`).join(", ")}. 등수가 정해지는 순간 바로 받아요. 판을 낸 사람만 받을 수 있어요.{paidPlayers > minPlayers && ` 판을 낸 사람이 ${paidPlayers}명보다 적으면 보상이 없어요.`}</li>
+    <li>차례가 {skipAfterMs / 60_000}분 넘게 멈춰 있으면 다른 참가자가 차례를 넘길 수 있어요. 밤 11시 50분부터 자정까지는 {plus ? "아이템을 쓰거나 단어를 지울 수 없어요." : "단어를 지울 수 없어요."}</li>
   </ul>;
 }
 

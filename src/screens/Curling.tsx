@@ -10,7 +10,7 @@ import { STAGE } from "../curling/render";
 import { anim, reduced } from "../motion";
 import { SoundIcon } from "../components/SoundIcon";
 
-const { tries, gold } = ARCADE_RULES.curling;
+const { tries } = ARCADE_RULES.curling;
 const TOP = CURLING_ZONES[0].points;
 /** "빨간 원 안 10점 · 빨간 원에 걸침 8점 · …" */
 const ZONE_TEXT = CURLING_ZONES.map(zone => `${zone.label} ${zone.points}점`).join(" · ");
@@ -52,7 +52,7 @@ const COPY: ArcadeCopy = {
       <li>스톤 {tries}개를 다 민 뒤, 하우스(동그란 과녁)에 놓인 스톤마다 <strong>가운데에 가까울수록 높은 점수</strong>를 받아요.</li>
       <li>{ZONE_TEXT}. 스톤 한가운데가 원 안에 있으면 “안”, 가장자리만 닿아 있으면 “걸침”이에요.</li>
     </ol>
-    <p className="rule-text">연습 모드는 횟수 제한도 보상도 없어요. 오늘은 한국 시간 {hours}에 새 엔드가 열려요. 시작하면 그 시간의 기회를 쓴 거예요. 스톤 {tries}개를 다 밀면 한 번에 기록되고, 스톤이 놓인 자리의 점수를 모두 더해 받아요(한 엔드 최대 {tries * TOP}점). 골드는 하우스에 남은 스톤 1개마다 {gold}G예요. 중간에 나가면 미완료로 끝나요.</p>
+    <p className="rule-text">연습 모드는 횟수 제한도 보상도 없어요. 오늘은 한국 시간 {hours}에 새 엔드가 열려요. 시작하면 그 시간의 기회를 쓴 거예요. 스톤 {tries}개를 다 밀면 한 번에 기록되고, 스톤이 놓인 자리의 점수를 모두 더해 받아요(한 엔드 최대 {tries * TOP}점). 골드는 하우스에 남은 스톤 1개마다 {ARCADE_RULES.curling.gold}G예요. 중간에 나가면 미완료로 끝나요.</p>
   </>,
 };
 

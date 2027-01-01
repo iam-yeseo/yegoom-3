@@ -1,3 +1,8 @@
+// The rules behind the fields have to be known here, whichever screen loads them first.
+import './escape';
+import './ranking-rewards';
+import './snack';
+import './stock-games';
 import { indexFields } from './console';
 import { GAME_SUBJECTS } from './console-games';
 import { HOUSE_SUBJECTS } from './console-house';

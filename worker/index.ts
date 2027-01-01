@@ -1,3 +1,4 @@
+import { AccountError, accountsRoute } from './accounts';
 import { AdminAccessError } from './admin-grant';
 import type { AttendanceState, BootstrapResponse, BootstrapSummary, GameId, GameState, GameResult, GameHistoryRound, User, LedgerEntry, NicknameTagView } from '../shared/types';
 import { attendanceCycleDay, attendancePayout, attendanceReward, attendanceSince, attendanceTickets, CATCHMIND_RULES } from '../shared/balance';
@@ -31,9 +32,10 @@ import { YachtError, readYachtSummary, yachtRoute } from './yacht';
 import { ToiletError, readToiletSummary, toiletRoute } from './toilet';
 import { BungeoError, bungeoRoute } from './bungeo';
 import { ChatError, readChat, readChatPhoto, reactToChat, sendChat } from './chat';
-import { CHAT_RULES } from '../shared/chat';
+import { CHAT_OFF_MESSAGE, CHAT_RULES } from '../shared/chat';
 import { ROOM_PHOTO } from '../shared/myroom';
 import { advanceVault, readVaultSummary, VaultError, vaultRoute } from './vault';
+import { settleDayBest } from './day-best';
 import { advanceQuiz, quizArchive, QuizError, quizRoute, readQuizSummary } from './quiz';
 import { buyDome, dollsOnShow, RoomError, roomRoute, saveRoom } from './myroom';
 import { readReportedPhotos, readRoomPhoto, reportRoomPhoto, settlePhoto, uploadRoomPhoto } from './myroom-photos';
@@ -65,11 +67,11 @@ import { BINGO_RULES, FEATURES, PLAY_RULES, isArcadeGame, nextOpenAt, playClosed
 import { weeklyScores } from './weekly-scores';
 
 export interface Env extends PushEnv { DB: D1Database; ASSETS: Fetcher; STOCK_SEED_SECRET?: string; ANTHROPIC_API_KEY?: string; OPENAI_API_KEY?: string }
-interface UserRow { id: string; username: string; display_name: string; password_hash: string; role: 'player' | 'admin'; active: number; character: ArtKey | null; photo_version: number | null; notices_read_json?: string | null }
+interface UserRow { id: string; username: string; display_name: string; password_hash: string; role: 'player' | 'admin'; active: number; character: ArtKey | null; photo_version: number | null; notices_read_json?: string | null; rank_hidden: number; chat_off: number; temp_password_until: number | null }
 interface RoundRow { leave_at: number | null; arrival_method: 'gps' | 'manual' | null; answer: string | null; hint: string; reveal_at: number | null; revealed_at: number | null; settings_json: string | null }
 interface PredictionRow { player_id: string; username: string; display_name: string; value: string; character: ArtKey | null; photo_version: number | null }
 interface ProfileRow { id: string; username: string; display_name: string; role: 'player' | 'admin'; active: number; character: ArtKey | null; photo_version: number | null }
-interface BootstrapProfile extends ProfileRow { gold: number; weeklyScore: number; lottoTickets: number; speettoTickets: number; tagTickets: number; tag_grade: NicknameTagGrade | null; tag_text: string | null }
+interface BootstrapProfile extends ProfileRow { rank_hidden: number; gold: number; weeklyScore: number; lottoTickets: number; speettoTickets: number; tagTickets: number; tag_grade: NicknameTagGrade | null; tag_text: string | null }
 interface UnsettledRound extends RoundRow { game_id: GameId; round_date: string }
 class HttpError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
@@ -138,7 +140,8 @@ const EQUIPPED_TAG_JOIN = 'LEFT JOIN nickname_tags t ON t.user_id = u.id AND t.e
 function userView(user: UserRow, balance: { gold: number; weeklyScore: number; photo_version: number | null; tag_grade: NicknameTagGrade | null; tag_text: string | null } | null | undefined): User {
   return { id: user.id, username: user.username, displayName: user.display_name, role: user.role,
     gold: balance?.gold ?? 0, weeklyScore: balance?.weeklyScore ?? 0, character: user.character,
-    photoVersion: balance?.photo_version ?? null, tag: tagOf(balance) };
+    photoVersion: balance?.photo_version ?? null, tag: tagOf(balance),
+    ...(user.chat_off ? { chatOff: true as const } : {}), ...(user.temp_password_until != null ? { mustChangePassword: true as const } : {}) };
 }
 async function publicUser(db: D1Database, user: UserRow, now: Date): Promise<User> {
   const balance = await db.prepare(`SELECT COALESCE(b.gold, 0) AS gold,
@@ -175,9 +178,12 @@ async function login(request: Request, env: Env, now: Date): Promise<Response> {
   if (!/^[a-z0-9_-]{2,32}$/.test(username) || typeof input.password !== 'string' || input.password.length < 1 || input.password.length > 128) throw new HttpError(400, 'INVALID_CREDENTIALS', '아이디와 비밀번호를 확인해 주세요.');
   const address = request.headers.get('CF-Connecting-IP') ?? 'local';
   await consumeLoginLimit(env.DB, username, address, now.getTime());
-  const user = await env.DB.prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE AND active = 1').bind(username).first<UserRow>();
+  const user = await env.DB.prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE').bind(username).first<UserRow>();
   const passwordValid = await verifyPassword(input.password, user?.password_hash ?? DUMMY_HASH);
   if (!user || !passwordValid) throw new HttpError(401, 'INVALID_CREDENTIALS', '아이디와 비밀번호를 확인해 주세요.');
+  // Only somebody who knows the password learns why it does not open.
+  if (!user.active) throw new HttpError(403, 'ACCOUNT_SUSPENDED', '이용이 멈춘 계정이에요. 운영자에게 물어봐 주세요.');
+  if (user.temp_password_until != null && user.temp_password_until <= now.getTime()) throw new HttpError(403, 'TEMPORARY_PASSWORD_EXPIRED', '임시 비밀번호를 쓸 수 있는 시간이 지났어요. 운영자에게 다시 받아 주세요.');
   const token = randomToken();
   const previousToken = sessionToken(request);
   const sessionWrites = await env.DB.batch([
@@ -231,7 +237,7 @@ async function changePassword(request: Request, env: Env, user: UserRow): Promis
   const [tokenHash, previousTokenHash] = await Promise.all([hashToken(token), hashToken(sessionToken(request)!)]);
   const committedAt = Date.now();
   const writes = await env.DB.batch([
-    env.DB.prepare(`UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ? AND active = 1
+    env.DB.prepare(`UPDATE users SET password_hash = ?, temp_password_until = NULL WHERE id = ? AND password_hash = ? AND active = 1
       AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND user_id = users.id AND expires_at > ?) RETURNING id`)
       .bind(passwordHash, user.id, user.password_hash, previousTokenHash, committedAt),
     // users_revoke_sessions runs inside the UPDATE. changes() observes the
@@ -424,7 +430,7 @@ async function weeklyDailyScores(db: D1Database, userId: string, now: Date): Pro
   const monday = weekStart(now);
   // The profile's recent-entry limit must not truncate this week's chart.
   const rows = (await db.prepare(`SELECT l.amount, l.reference, l.created_at, r.round_date AS game_date FROM ledger l
-    LEFT JOIN catchmind_rounds r ON r.id = CASE WHEN l.reference LIKE 'catchmind:score:%' THEN substr(l.reference, length('catchmind:score:') + 1) END
+    LEFT JOIN catchmind_rounds r ON r.id = CASE WHEN l.reference LIKE 'catchmind:score:%' THEN replace(substr(l.reference, length('catchmind:score:') + 1), '#painter', '') END
     WHERE l.user_id = ? AND l.currency = 'score' AND l.week_start = ?`)
     .bind(userId, monday).all<{ amount: number; reference: string; created_at: string; game_date: string | null }>()).results;
   const daily = [0, 0, 0, 0, 0, 0, 0];
@@ -531,7 +537,7 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
   // participants/standings. Historical result participants are read separately.
   // This week's scores come from the Worker's running totals: summing the ledger here on every poll was most of the read.
   // The room's change counter rides along as a scalar (one index read): the PC home shows the newest messages.
-  const profileRows = env.DB.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.active, u.character,
+  const profileRows = env.DB.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.active, u.character, u.rank_hidden,
       CASE WHEN p.user_id IS NOT NULL THEN u.photo_version ELSE NULL END AS photo_version,
       COALESCE(b.gold, 0) AS gold, COALESCE(b.lotto_tickets, 0) AS lottoTickets, COALESCE(b.speetto_tickets, 0) AS speettoTickets,
       COALESCE(b.tag_tickets, 0) AS tagTickets,
@@ -541,13 +547,13 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
     .bind(user.id, ...GAME_IDS.map(id => GAME_RULES[id].author)).all<Omit<BootstrapProfile, 'weeklyScore'> & { chatVersion: number }>();
   const profiles = Promise.all([profileRows, weeklyScores(env.DB, weekStart(now), now.getTime())])
     .then(([result, scores]): BootstrapProfile[] => result.results.map(({ chatVersion: _chatVersion, ...row }) => ({ ...row, weeklyScore: scores.get(row.id) ?? 0 })));
-  const [roster, games, ledger, dailyScores, attendance, kuji, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, toilet, { kujiNextPrice, ...dailyFree }, launchGift, notifications, lottoNotice, rankResults, stock, olympics] = await Promise.all([
+  const [roster, games, ledger, dailyScores, attendance, kuji, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, toilet, { kujiNextPrice: _usualPrice, ...dailyFree }, launchGift, notifications, lottoNotice, rankResults, stock, olympics] = await Promise.all([
     profiles,
     readGames(env.DB, user, GAME_IDS, now, profiles),
     includeHistory ? env.DB.prepare('SELECT id, currency, amount, reason, created_at AS createdAt FROM ledger WHERE user_id = ? ORDER BY created_at DESC LIMIT 50').bind(user.id).all<LedgerEntry>() : null,
     includeHistory ? weeklyDailyScores(env.DB, user.id, now) : null,
     readAttendance(env.DB, user, now),
-    readKujiSummary(env.DB),
+    readKujiSummary(env.DB, now),
     readCatchmindSummary(env.DB),
     getClawSummary(env.DB, user, now.getTime()),
     getFreeThrowSummary(env.DB, user, now.getTime(), windows),
@@ -570,10 +576,10 @@ async function bootstrap(env: Env, user: UserRow, now: Date, includeHistory: boo
   const players = roster.filter(player => player.role === 'player' && player.active === 1)
     .sort((left, right) => right.weeklyScore - left.weeklyScore)
     .map(player => ({ id: player.id, username: player.username, displayName: player.display_name,
-      character: player.character ?? defaultCharacter(player.username), photoVersion: player.photo_version, weeklyScore: player.weeklyScore, tag: tagOf(player) }));
+      character: player.character ?? defaultCharacter(player.username), photoVersion: player.photo_version, weeklyScore: player.weeklyScore, tag: tagOf(player), ...(player.rank_hidden ? { rankHidden: true as const } : {}) }));
   const summary: BootstrapSummary = { user: userView(user, viewer), players, games, attendance,
     inventory: { lottoTickets: viewer?.lottoTickets ?? 0, speettoTickets: viewer?.speettoTickets ?? 0, tagTickets: viewer?.tagTickets ?? 0 }, ...dailyFree,
-    kuji: { ...kuji, nextPrice: kujiNextPrice }, lottoNotice, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, vault, quiz, snack, toilet, olympics, launchGift, notifications, noticesRead: parseNoticesRead(user.notices_read_json),
+    kuji, lottoNotice, catchmind, claw, freethrow, santa, subway, arcade, bingo, yacht, vault, quiz, snack, toilet, olympics, launchGift, notifications, noticesRead: parseNoticesRead(user.notices_read_json),
     chatVersion: (await profileRows).results[0]?.chatVersion ?? 0,
     rankResults, stock, gamesOff, settings: publicValues(now.getTime()), serverTime: now.toISOString(), timeZone: TIME_ZONE };
   return ledger && dailyScores ? { ...summary, ledger: ledger.results, dailyScores } : summary;
@@ -750,6 +756,9 @@ async function api(request: Request, env: Env, context: ExecutionContext): Promi
     return json({ ok: true }, 200, { 'Set-Cookie': cookie(request, '', 0) });
   }
   const user = await requireUser(request, env, now.getTime());
+  // Somebody who came in with a temporary password chooses their own before anything else.
+  if (user.temp_password_until != null && url.pathname !== '/api/me/password')
+    throw new HttpError(403, 'PASSWORD_CHANGE_REQUIRED', '새 비밀번호를 정한 뒤에 시작할 수 있어요.');
   const expectedUserId = request.headers.get('X-Expected-User-Id');
   const needsAccount = (request.method === 'POST' && (
     url.pathname.startsWith('/api/shop/') || url.pathname.startsWith('/api/me/nickname-tag/') || url.pathname === '/api/mystery/runs' || url.pathname === '/api/escape/arcade' || url.pathname === '/api/vault/enter' || url.pathname.startsWith('/api/quiz/') || url.pathname === '/api/snack/order' || url.pathname.startsWith('/api/myroom/') || url.pathname.startsWith('/api/olympics/') || url.pathname === '/api/bungeo' || url.pathname === '/api/chat'
@@ -832,6 +841,9 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
       await saveGameSwitch(env.DB, admin, switchMatch[1], await change(), new Date());
       return json(await adminState(env, new Date()));
     }
+    if (url.pathname === '/api/admin/accounts' || url.pathname.startsWith('/api/admin/accounts/')) {
+      return json(await accountsRoute(env.DB, admin, url.pathname.slice('/api/admin/accounts'.length), request.method, url.searchParams, () => change('POST'), now));
+    }
     if (url.pathname === '/api/admin/notifications') {
       if (request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
       await sendAdminNotification(env.DB, admin, await body(request), now);
@@ -890,6 +902,7 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
   if (url.pathname === '/api/chat') {
     if (request.method === 'GET') return json(await readChat(env.DB, user, url.searchParams, now.getTime()));
     if (request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
+    if (user.chat_off) throw new HttpError(403, 'CHAT_READ_ONLY', CHAT_OFF_MESSAGE);
     const input = await body(request, Math.ceil(CHAT_RULES.photo.maxBytes / 3) * 4 + 4096);
     return json(await sendChat(env.DB, user, input));
   }
@@ -897,6 +910,7 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
   if (chatMatch) {
     const id = Number(chatMatch[1]);
     if (request.method === 'GET' && chatMatch[2] === 'photo') return readChatPhoto(env.DB, id, now.getTime());
+    if (user.chat_off) throw new HttpError(403, 'CHAT_READ_ONLY', CHAT_OFF_MESSAGE);
     if (request.method === 'PUT' && chatMatch[2] === 'reaction') return json(await reactToChat(env.DB, user, id, await body(request)));
     throw new HttpError(405, 'METHOD_NOT_ALLOWED', '지원하지 않는 요청이에요.');
   }
@@ -1205,7 +1219,7 @@ async function authenticatedApi(request: Request, env: Env, url: URL, user: User
     const period = url.searchParams.get('period');
     const before = url.searchParams.get('before');
     return json(url.searchParams.get('view') === 'history'
-      ? await readRankingHistory(env.DB, period, before, now)
+      ? await readRankingHistory(env.DB, user, period, before, now)
       : await readRanking(env.DB, user, period, before, now));
   }
   const catchmindImageMatch = /^\/api\/catchmind\/rounds\/([^/]+)\/image$/.exec(url.pathname);
@@ -1312,6 +1326,7 @@ export default {
     const settlements: Promise<unknown>[] = [settleRankingsAfterGames(env.DB, at)];
     // Every whole hour falls on this cron. Later ticks repair a missed opening or payout.
     settlements.push(advanceVault(env.DB, at));
+    settlements.push(settleDayBest(env.DB, at));
     // A question opens and closes on this ten-minute mark. New ones are written after that.
     settlements.push(advanceQuiz(env.DB, at));
     // 22:00 falls on this cron too. A missed evening is given by the next run or the next visitor.
@@ -1342,7 +1357,7 @@ export default {
     }
     try { return await api(request, env, context); }
     catch (error) {
-      if (error instanceof HttpError || error instanceof CommuteError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof ConsoleError || error instanceof AdminAccessError || error instanceof GameSwitchError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof EscapeError || error instanceof ArcadeError || error instanceof OlympicsError || error instanceof BingoError || error instanceof BungeoError || error instanceof ChatError || error instanceof YachtError || error instanceof VaultError || error instanceof QuizError || error instanceof SnackError || error instanceof RoomError || error instanceof ToiletError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': error.code === 'GUESTBOOK_BUSY' ? '60' : '900' } : undefined);
+      if (error instanceof HttpError || error instanceof CommuteError || error instanceof RankingError || error instanceof NotificationError || error instanceof AchievementError || error instanceof ConsoleError || error instanceof AccountError || error instanceof AdminAccessError || error instanceof GameSwitchError || error instanceof ShopError || error instanceof CatchmindError || error instanceof ClawError || error instanceof FreeThrowError || error instanceof SantaError || error instanceof SubwayError || error instanceof MysteryError || error instanceof EscapeError || error instanceof ArcadeError || error instanceof OlympicsError || error instanceof BingoError || error instanceof BungeoError || error instanceof ChatError || error instanceof YachtError || error instanceof VaultError || error instanceof QuizError || error instanceof SnackError || error instanceof RoomError || error instanceof ToiletError || error instanceof LaunchGiftError || error instanceof RankResultError || error instanceof ProfileError || error instanceof PhotoError || error instanceof LuckPhotoError || error instanceof StockError) return json({ error: { code: error.code, message: error.message } }, error.status, error.status === 429 ? { 'Retry-After': error.code === 'GUESTBOOK_BUSY' ? '60' : '900' } : undefined);
       console.error('API request failed', error instanceof Error ? error.name : 'UnknownError');
       return json({ error: { code: 'INTERNAL_ERROR', message: '잠시 문제가 생겼어요. 다시 시도해 주세요.' } }, 500);
     }

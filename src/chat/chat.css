@@ -132,6 +132,7 @@
 .chat-down > span:not(.avatar) { overflow: hidden; color: var(--muted); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
 .chat-flying { position: fixed; z-index: 120; top: 0; left: 0; pointer-events: none; }
 
+.chat-read-only { color: var(--muted); font-size: 14px; line-height: 1.5; text-align: center; }
 .chat-input { flex: none; padding: 8px 12px max(12px, calc(env(safe-area-inset-bottom) - 8px)) 8px; background: #fff; }
 .chat-notice, .chat-replying, .chat-picked { animation: chat-up var(--dur-s) var(--ease-out); }
 @keyframes chat-up { from { opacity: 0; translate: 0 8px; } }

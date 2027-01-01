@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { OFFICE_RULES } from "../../shared/balance";
 import { marketStatus } from "../../shared/market-calendar";
-import { commuteEffectBp, gameArticle, usualTimeSeconds } from "../../shared/stock-games";
+import { stockInfo } from "../../shared/stocks";
+import { commuteEffectBp, gameArticle, linkOn, usualTimeSeconds } from "../../shared/stock-games";
 import type { CommutePoint, GameState } from "../../shared/types";
 import { openSheet, toast } from "../motion";
 import { PREDICTION_ART } from "../prediction-art";
@@ -192,11 +193,13 @@ export function CommuteStock({ game, pending = false }: { game: GameState; pendi
     : time < at.opensAt ? "오늘 오전 9시에 반영해요." : "다음 거래일 오전 9시에 반영해요.";
   const baseline = game.commuteBaseline ?? usualTimeSeconds([], "commute");
   const usual = new Date(baseline * 1000).toISOString().slice(11, 19);
-  const effect = !pending && game.answer ? commuteEffectBp(game.answer, baseline) : 0;
+  const link = linkOn("commute", game.roundDate), company = stockInfo(link.ticker)!;
+  const effect = !pending && game.answer ? commuteEffectBp(game.answer, baseline, game.roundDate) : 0;
   const article = !pending && game.answer ? gameArticle("commute", game.answer, game.authorDisplayName,
-    usual, effect, Math.floor(Date.parse(game.roundDate) / 86_400_000)) : null;
+    usual, effect, Math.floor(Date.parse(game.roundDate) / 86_400_000), link) : null;
+  if (!link.on) return null;
   return <section className="card tab-card commute-stock">
-    <div><img src="/stocks/SOAR.webp" width="46" height="46" alt="" /><div><h2>소니항공 &nbsp;SOAR</h2>
+    <div><img src={`/stocks/${company.ticker}.webp`} width="46" height="46" alt="" /><div><h2>{company.name} &nbsp;{company.ticker}</h2>
       <p>{pending ? "출근 결과가 주가에 반영될 때까지 거래할 수 없어요." : timing}</p></div></div>
     {article && <details>
       <summary>{article.headline}</summary>

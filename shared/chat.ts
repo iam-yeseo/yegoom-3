@@ -1,4 +1,6 @@
 /** 수다방, the one group room. Both sides read the limits from here. */
+/** For somebody the operator lets only read. */
+export const CHAT_OFF_MESSAGE = '지금은 읽기만 할 수 있어요. 궁금한 것은 운영자에게 물어봐 주세요.';
 export const CHAT_RULES = {
   /** Characters in one message (the database checks the same number). */
   textMax: 500,

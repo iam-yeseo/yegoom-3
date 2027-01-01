@@ -5,8 +5,9 @@ import { liveValue } from './live';
  * Worker checks. A field's `key` is a path in one of the live rule groups (shared/live.ts), so a saved
  * value needs no other wiring. The lists themselves are in console-games.ts, console-shop.ts and console-house.ts.
  */
-/** The soonest a value can count: at once, from the next board on (a running one keeps its own), or from tomorrow 0시. */
-export type When = 'now' | 'board' | 'tomorrow';
+/** The soonest a value can count: at once, from the next board on (a running one keeps its own), from tomorrow 0시,
+ * or from the next Monday or first of a month (a ranking that is already running keeps its rewards). */
+export type When = 'now' | 'board' | 'tomorrow' | 'week' | 'month';
 interface Base {
   key: string;
   label: string;
@@ -34,9 +35,13 @@ export interface TimeField extends Base { type: 'time'; min: string; max: string
 /** A whole hour, 0–23 (or 24 for an end). */
 export interface HourField extends Base { type: 'hour'; min: number; max: number }
 export interface StockField extends Base { type: 'stock' }
+/** A KST day, 'YYYY-MM-DD'. */
+export interface DateField extends Base { type: 'date' }
+/** Words players read. More than one `rows` lets it have line breaks. */
+export interface TextField extends Base { type: 'text'; max: number; rows?: number }
 /** A table the screen draws on its own; `valid` says what is wrong with a value, `rows` reads it line by line. */
 export interface TableField extends Base { type: 'table'; valid: (value: unknown) => string | null; rows: (value: unknown) => string[] }
-export type Field = NumberField | SwitchField | ChoiceField | TimeField | HourField | StockField | TableField;
+export type Field = NumberField | SwitchField | ChoiceField | TimeField | HourField | StockField | DateField | TextField | TableField;
 /** Two values on one line: points and gold, from and to. */
 export interface Pair { label: string; desc?: string; pair: readonly [Field, Field]; only?: readonly [key: string, value: unknown] }
 export interface Note { note: string; value: string; desc?: string }
@@ -54,6 +59,8 @@ export interface Card {
   tab?: '보상' | '시간' | '주가';
   /** The whole card at once: an end before a start, shares that do not add up. */
   check?: (read: Read) => string | null;
+  /** What the values come to, said under them: the average pay, the chance of nothing. */
+  tell?: (read: Read) => string;
   /** Takes the whole width of a PC's screen. */
   wide?: true;
 }
@@ -66,6 +73,8 @@ export interface Subject {
 export const num = (key: string, label: string, unit: string, min: number, max: number, rest: Partial<Omit<NumberField, 'type' | 'key' | 'label' | 'unit' | 'min' | 'max'>> = {}): NumberField =>
   ({ type: 'number', key, label, unit, min, max, step: 1, ...rest });
 export const flag = (key: string, label: string, rest: Partial<Base> = {}): SwitchField => ({ type: 'switch', key, label, ...rest });
+export const day = (key: string, label: string, rest: Partial<Base> = {}): DateField => ({ type: 'date', key, label, ...rest });
+export const words = (key: string, label: string, max: number, rest: Partial<Omit<TextField, 'type' | 'key' | 'label' | 'max'>> = {}): TextField => ({ type: 'text', key, label, max, ...rest });
 export const pick = (key: string, label: string, options: ChoiceField['options'], rest: Partial<Base> = {}): ChoiceField => ({ type: 'choice', key, label, options, ...rest });
 export const clock = (key: string, label: string, min: string, max: string, rest: Partial<Base> = {}): TimeField => ({ type: 'time', key, label, min, max, ...rest });
 export const hour = (key: string, label: string, min: number, max: number, rest: Partial<Base> = {}): HourField => ({ type: 'hour', key, label, min, max, ...rest });
@@ -98,6 +107,8 @@ export function fieldText(field: Field, value: unknown, stockName: (ticker: stri
     case 'time': return timeText(String(value));
     case 'hour': return `${value}시`;
     case 'stock': return value ? stockName(String(value)) : '고르지 않음';
+    case 'date': return dayText(String(value));
+    case 'text': return String(value).replaceAll('\n', ' / ');
     case 'table': return field.rows(value).join(', ') || '없음';
   }
 }
@@ -107,6 +118,8 @@ export function changeText(field: Field, from: unknown, to: unknown, stockName?:
   const a = field.rows(from), b = field.rows(to), only = (rows: string[], other: string[]) => rows.filter(row => !other.includes(row)).join(', ') || '없음';
   return [only(a, b), only(b, a)];
 }
+const dayText = (date: string) => `${Number(date.slice(0, 4))}년 ${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
+export const isDay = (value: unknown): value is string => typeof value === 'string' && /^20\d\d-\d\d-\d\d$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
 export function timeText(value: string): string {
   const [h, m] = value.split(':').map(Number);
   return `${h}시${m ? ` ${m}분` : ''}`;
@@ -133,6 +146,9 @@ export function fieldProblem(field: Field, value: unknown, before?: unknown): st
     case 'hour': return typeof value === 'number' && Number.isInteger(value) && value >= field.min && value <= field.max ? null
       : bad(`${field.min}시부터 ${field.max}시까지 고를 수 있어요.`);
     case 'stock': return typeof value === 'string' && /^([A-Z]{4})?$/.test(value) ? null : bad('종목을 골라 주세요.');
+    case 'date': return isDay(value) ? null : bad('날짜를 다시 골라 주세요.');
+    case 'text': return typeof value !== 'string' || !value.trim() ? bad('글을 적어 주세요.') : value.length > field.max ? bad(`${field.max}자까지 적을 수 있어요.`)
+      : (field.rows ? /[\u0000-\u0009\u000b-\u001f\u007f]/ : /[\u0000-\u001f\u007f]/).test(value) ? bad('쓸 수 없는 글자가 있어요.') : null;
     case 'table': return field.valid(value);
   }
 }
@@ -142,8 +158,11 @@ export const nextMidnight = (now: number) => (Math.floor((now + KST) / DAY) + 1)
 const midnightOf = (at: number) => Math.floor((at + KST) / DAY) * DAY - KST;
 /** When a field's new value starts to count: as soon as it may, or at the day and time the operator chose. */
 export function startsAt(when: When, now: number, wanted?: number | null): number {
-  const soonest = when === 'tomorrow' ? nextMidnight(now) : now;
-  return wanted == null ? soonest : Math.max(soonest, when === 'tomorrow' ? midnightOf(wanted) : wanted);
+  const day = when !== 'now' && when !== 'board', first = day ? nextMidnight(now) : now;
+  let at = wanted == null ? first : Math.max(first, day ? midnightOf(wanted) : wanted);
+  const off = (kst: Date) => when === 'week' ? kst.getUTCDay() !== 1 : when === 'month' && kst.getUTCDate() !== 1;
+  while (off(new Date(at + KST))) at += DAY;
+  return at;
 }
 
 export interface FieldPlace { field: Field; card: Card; subject: Subject }

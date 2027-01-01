@@ -175,7 +175,7 @@ export function quizRow({ open, mine, players, openedToday, carry }: QuizSummary
       sub: waiting ? `${quizPeople(players)}이 도전했어요` : `${open.total.toLocaleString("ko-KR")}G · ${open.score}점` };
   }
   return { ...row, chip: "waiting", sub: carry ? `다음 문제에 ${carry.toLocaleString("ko-KR")}G가 얹혀요`
-    : openedToday ? `오늘 ${openedToday}번 열렸어요` : `하루 ${QUIZ_RULES.minRounds}~${QUIZ_RULES.maxRounds}번, 예고 없이!` };
+    : openedToday ? `오늘 ${openedToday}번 열렸어요` : `하루 ${QUIZ_RULES.minRounds === QUIZ_RULES.maxRounds ? "" : `${QUIZ_RULES.minRounds}~`}${QUIZ_RULES.maxRounds}번, 예고 없이!` };
 }
 export function snackRow({ status, ordered, players, closesAt, nextOpenAt }: SnackSummary): GameRow {
   const row = { path: "/play/snack", name: switchGameName("snack"), icon: "bunny" as const, image: { src: "/snack/rider.webp", tint: "#FFE6DF" }, right: "" };
@@ -281,7 +281,7 @@ export function StockMark({ open }: { open: boolean }) {
     <path d="M2 20l7-7 6 5 8-10 9 6" />
   </svg>;
 }
-const yachtSingleTileText = (isAdmin: boolean) => isAdmin ? "플레이어 리더보드" : `매일 첫 굴림 ${YACHT_RULES.singleGold}G`;
+const yachtSingleTileText = (isAdmin: boolean) => isAdmin || !YACHT_RULES.singleGold ? "플레이어 리더보드" : `매일 첫 굴림 ${YACHT_RULES.singleGold}G`;
 
 const escapeTile = {
   id: "escape", name: switchGameName("escape"), icon: "moon", sub: `시즌 1 · ${chapters.length}편 공개`,

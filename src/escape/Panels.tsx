@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { formatTime, guestName, HINT_MS, score, type EscapeState } from '../../shared/escape';
+import { ESCAPE_RULES, formatTime, guestName, HINT_MS, score, type EscapeState } from '../../shared/escape';
 import { chapterOf, chapters, following, numberOf, season, type Episode } from '../../shared/season';
 import { DesktopGameInfo } from '../desktop/gameInfo';
 import { DesktopBrand } from '../components/DesktopBrand';
@@ -112,11 +112,13 @@ export function FrontPage({ episode, choose, gameTitle, state, onBack, show, ran
 }
 
 export function Guide({ guest }: { guest: boolean }) {
+  const { firstScore, firstGold } = ESCAPE_RULES, prize = [firstScore && `${firstScore}점`, firstGold && `${firstGold.toLocaleString('ko-KR')}G`].filter(Boolean).join('과 ');
   return <div className="eg-guide">
     <div><Icon name="c1-i-plan" size={38} /><p><b>돌아다니기</b>바닥이나 물건을 누르면 걸어가요. <span className="eg-mouse">WASD와 방향키도 돼요.</span><span className="eg-touch">조이스틱도 돼요.</span></p></div>
     <div><Icon name="c1-i-band" size={38} /><p><b>친구들과 대화</b>묻고, 가방 속 물건을 보여 줘요. 누군가는 거짓말을 하고 있어요.</p></div>
     <div><Icon name="hint" size={38} /><p><b>힌트</b>친구에게 물어볼 때마다 기록에 {HINT_MS / 1000}초가 더해져요.</p></div>
     <div><Icon name="cup" size={38} /><p><b>{guest ? '공개' : '아케이드'} 랭킹</b>{guest ? '브라우저' : '계정'}마다 편별 최고 기록 하나가 올라가요. 시간은 이 화면에 있을 때만 가요.</p></div>
+    {!guest && !!prize && <div><Icon name="cup" size={38} /><p><b>첫 탈출 보상</b>편마다 처음 탈출하면 {prize}를 받아요. 이미 탈출한 편은 빼요.</p></div>}
   </div>;
 }
 

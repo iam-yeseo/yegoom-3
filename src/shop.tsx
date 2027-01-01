@@ -1,6 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Inventory, KujiPurchaseInput, KujiResponse, KujiState, LedgerEntry, LottoNotice, LottoPurchaseInput, LottoResponse, LottoState, ShopKind, ShopState, SpeettoPurchaseInput, SpeettoResponse, SpeettoState, SlotResponse, SlotSpinInput, SlotState, NicknameTagState, NicknameTagView, TagDrawInput, TagEvolveInput, TagResponse } from "../shared/types";
-import { LOTTO_RULES, MAX_TICKET_BATCH } from "../shared/balance";
+import { MAX_TICKET_BATCH, lottoDrawAt } from "../shared/balance";
+import { SHOP_OFF_MESSAGE } from "../shared/game-switches";
+import { outsideHours } from "../shared/shop-rules";
+import { useTick } from "./play-window";
 import { noticeDate } from "./lotto-notice";
 import { accountChanged, api, refusedByServer } from "./api";
 import { createShopPreview } from "./shop-preview";
@@ -16,6 +19,8 @@ interface ShopContextValue extends ShopState {
   accountKey: string;
   /** Products the operator has stopped selling for now (`kuji`, `lotto`, `speetto`, `slot`, `tag`). */
   off: readonly string[];
+  /** Why a product in `off` is not sold, in words. */
+  closedText: (kind: ShopKind) => string;
   kuji: KujiState | null;
   lotto: LottoState | null;
   speetto: SpeettoState | null;
@@ -39,6 +44,7 @@ interface ShopContextValue extends ShopState {
   revealSpeetto: (ticketId: string | string[]) => Promise<void>;
   claimPreviewLaunchGift: () => { inventory: Inventory; awarded: boolean };
 }
+const SHOP_KINDS: readonly ShopKind[] = ["kuji", "lotto", "speetto", "slot", "tag"];
 const ShopContext = createContext<ShopContextValue | null>(null);
 export function useShop(): ShopContextValue {
   const value = useContext(ShopContext);
@@ -124,7 +130,7 @@ export function ShopProvider({ children, preview, accountKey, off = [], initial,
   useEffect(() => {
     if (!preview) return;
     const now = Date.now();
-    const todayDraw = Date.parse(`${noticeDate(now)}T${LOTTO_RULES.drawTime}+09:00`);
+    const todayDraw = lottoDrawAt(noticeDate(now));
     const nextDraw = todayDraw > now ? todayDraw : todayDraw + 86_400_000;
     const timer = window.setTimeout(() => {
       const engine = syncPreview();
@@ -272,7 +278,12 @@ export function ShopProvider({ children, preview, accountKey, off = [], initial,
     apply(result.state);
     return { inventory: result.state.inventory, awarded: result.awarded };
   }, [syncPreview, apply, gate]);
-  return <ShopContext.Provider value={{ ...state, accountKey, off, kuji, lotto, speetto, slot, tags, loading, error, pending, refresh, buyKuji, buyLotto, buySpeetto, spinSlot, drawTag, equipTag, discardTag, evolveTag, revealSpeetto, claimPreviewLaunchGift }}>{children}</ShopContext.Provider>;
+  // Outside its hours a product is closed like one the operator has turned off. A purchase whose
+  // receipt was lost can still be asked about.
+  const now = useTick(30_000);
+  const shut = SHOP_KINDS.filter(kind => pending?.kind !== kind && outsideHours(kind, now));
+  const closedText = (kind: ShopKind) => off.includes(kind) ? SHOP_OFF_MESSAGE : outsideHours(kind, now) ?? SHOP_OFF_MESSAGE;
+  return <ShopContext.Provider value={{ ...state, accountKey, off: [...off, ...shut], closedText, kuji, lotto, speetto, slot, tags, loading, error, pending, refresh, buyKuji, buyLotto, buySpeetto, spinSlot, drawTag, equipTag, discardTag, evolveTag, revealSpeetto, claimPreviewLaunchGift }}>{children}</ShopContext.Provider>;
 }
 
 /** One 이용권 count per item: today's free uses (spent first, reset at KST

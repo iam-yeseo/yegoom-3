@@ -1,6 +1,8 @@
 /** Nickname tags ported from iam-yeseo/yegoom (src/lib/nickname-tags*.js; phrases from the
  * "YEGOOM Text Database" sheet's 별명 태그 tab). A tag is a short phrase shown before a
  * player's nickname; its grade decides the look (S hologram · A gold · B silver · C outline). */
+import { NICKNAME_TAG_RULES } from './balance';
+
 export type NicknameTagGrade = 'S' | 'A' | 'B' | 'C';
 
 /** Phrases introduced at each grade. A grade draws from its pool (TAG_POOLS). */
@@ -29,12 +31,14 @@ export const TAG_TEXTS = {
 
 
 export const TAG_GRADES = [
-  { grade: 'S', chance: 5, label: 'S등급', look: '홀로그램' },
-  { grade: 'A', chance: 20, label: 'A등급', look: '금빛' },
-  { grade: 'B', chance: 30, label: 'B등급', look: '은빛' },
-  { grade: 'C', chance: 45, label: 'C등급', look: '테두리' },
-] as const satisfies readonly { grade: NicknameTagGrade; chance: number; label: string; look: string }[];
+  { grade: 'S', label: 'S등급', look: '홀로그램' },
+  { grade: 'A', label: 'A등급', look: '금빛' },
+  { grade: 'B', label: 'B등급', look: '은빛' },
+  { grade: 'C', label: 'C등급', look: '테두리' },
+] as const satisfies readonly { grade: NicknameTagGrade; label: string; look: string }[];
 
+/** The chance of a grade now, in percent. */
+export const tagChance = (grade: NicknameTagGrade): number => NICKNAME_TAG_RULES.odds[grade];
 /** S draws only S phrases, A everything except S, B draws B and C, C only C. */
 export const TAG_POOLS: Record<NicknameTagGrade, readonly string[]> = {
   S: TAG_TEXTS.S,
@@ -48,12 +52,12 @@ export const gradeLabel = (grade: NicknameTagGrade) => {
 };
 export const isTagGrade = (value: unknown): value is NicknameTagGrade => value === 'S' || value === 'A' || value === 'B' || value === 'C';
 
-/** Grade first (5/20/30/45 out of 100), then one phrase of that grade's pool with equal odds.
+/** Grade first (`tag.odds` out of 100), then one phrase of that grade's pool with equal odds.
  * `randomInt(max)` returns an integer in [0, max). The Worker passes its unbiased crypto RNG. */
 export function drawNicknameTag(randomInt: (max: number) => number): { grade: NicknameTagGrade; text: string } {
   const roll = randomInt(100);
   let cumulative = 0;
-  const grade = TAG_GRADES.find(entry => roll < (cumulative += entry.chance))?.grade ?? 'C';
+  const grade = TAG_GRADES.find(entry => roll < (cumulative += tagChance(entry.grade)))?.grade ?? 'C';
   const pool = TAG_POOLS[grade];
   return { grade, text: pool[randomInt(pool.length)]! };
 }
@@ -69,5 +73,5 @@ export function evolutionChance(base: NicknameTagGrade, material: NicknameTagGra
   if (!target) return null;
   const steps = Math.min(rules.maxBonusSteps, Math.abs(GRADE_STEPS.indexOf(base) - GRADE_STEPS.indexOf(material)));
   const bonus = steps * rules.bonusPerStep;
-  return { base: rules.chance[target], bonus, total: rules.chance[target] + bonus };
+  return { base: rules.chance[target], bonus, total: Math.min(100, rules.chance[target] + bonus) };
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { TOILET_RULES } from "../../shared/balance";
+import { toiletWindow } from "../../shared/toilet";
+import { TOILET_RULES, playClosed, rewardText } from "../../shared/balance";
 import type { CatchmindPlayer, LedgerEntry, ToiletAction, ToiletPollResponse, ToiletRoundView, ToiletState, ToiletSummary, User } from "../../shared/types";
 import { api, ApiFailure } from "../api";
 import { BottomBar } from "../components/BottomBar";
@@ -133,8 +134,7 @@ export function Toilet({ user, onBack, demo = false, onSummary, onPreviewChange,
         {round ? <Stage round={round} me={user.id} myTurn={state.canPush} scene={scene} />
           : <section className="card tab-card stack-card toilet-stage" aria-label="변기 폭파">
             <div className="toilet-scene is-calm"><Art className="toilet-art" src="/toilet/calm.webp" fallback="🚽" /></div>
-            <p className="toilet-status">{Date.parse(state.nextOpensAt) - now < 15 * 60_000
-              ? "오늘 변기는 문을 닫았어요."
+            <p className="toilet-status">{toiletWindow(now) === null ? playClosed(now) ? "오늘 변기는 문을 닫았어요." : `${TOILET_RULES.open.am ? "오전" : "오후"}에만 변기가 열려요.`
               : `플레이어가 ${TOILET_RULES.minPlayers}명은 있어야 변기가 열려요.`}</p>
           </section>}
         <Controls round={round} state={state} me={user.id} admin={admin} busy={busy} now={now} act={act} />
@@ -251,13 +251,13 @@ function Previous({ round, me }: { round: ToiletRoundView; me: string }) {
 }
 
 function Rules() {
-  const slots = TOILET_RULES.slotsPerPlayer;
+  const { slotsPerPlayer: slots, open, loseScore, winScore, winGold, skipAfterMs } = TOILET_RULES;
   return <ol className="rule-list">
-    <li>오전(0시~12시)과 오후(12시~밤 11시 50분)에 한 판씩 열려요. 활성 플레이어는 모두 자동으로 참여해요.</li>
+    <li>{open.am && open.pm ? "오전(0시~12시)과 오후(12시~밤 11시 50분)에 한 판씩 열려요." : open.am ? "오전(0시~12시)에 한 판 열려요." : "오후(12시~밤 11시 50분)에 한 판 열려요."} 활성 플레이어는 모두 자동으로 참여해요.</li>
     <li>정해진 순서대로 한 명씩 볼일을 보고 물을 내려요. 첫 차례는 판마다 한 칸씩 돌아가요(1-2-3 → 2-3-1 → 3-1-2).</li>
     <li>변기는 참가자 수 × {slots}번 안에 반드시 한 번 터져요. 물을 내릴수록 다음에 터질 확률이 올라가요. 누가 걸릴지는 모두 똑같이 운이에요.</li>
-    <li>터진 차례의 사람은 {Math.abs(TOILET_RULES.loseScore)}점을 잃고, 나머지는 모두 {TOILET_RULES.winScore}점을 받아요.</li>
-    <li>차례가 10분 넘게 멈춰 있으면 다른 참가자가 대신 누를 수 있어요. 대신 누르다 터지면 원래 차례인 사람이 져요.</li>
+    <li>{loseScore ? `터진 차례의 사람은 ${Math.abs(loseScore)}점을 잃고, ` : ""}나머지는 모두 {rewardText(winScore, winGold, "박수")}{winGold ? "를" : winScore ? "을" : "를"} 받아요.</li>
+    <li>차례가 {skipAfterMs / 60_000}분 넘게 멈춰 있으면 다른 참가자가 대신 누를 수 있어요. 대신 누르다 터지면 원래 차례인 사람이 져요.</li>
     <li>판이 끝날 때까지 안 터지면 그 판은 무효예요. 점수는 아무도 받지 않아요.</li>
   </ol>;
 }
