@@ -114,6 +114,7 @@ test('on every screen the text is dark enough and 12px or more at 작게, and a 
 });
 
 test('and so it is while a game is on, and in the colour picker', async ({ page }) => {
+  test.setTimeout(60_000);
   const check = async (what: string, within: string) => {
     await expect(page.locator(within)).toBeVisible();
     await expect(page.locator('html[data-passage]')).toHaveCount(0);
@@ -122,7 +123,13 @@ test('and so it is while a game is on, and in the colour picker', async ({ page 
   await page.goto('/#/preview/play/subway');
   await page.getByRole('button', { name: /출발하기/ }).click();
   await expect(page.locator('.subway-notch').first()).toBeVisible();
+  // The train leaves once its cab is drawn, and a run under way asks before it is left.
+  await expect(page.locator('.subway-banner')).toContainText('이번 역은', { timeout: 20_000 });
   await check('the train', '.play-shell');
+  await page.goto('/#/preview/play/penalty');
+  await check('the question before leaving', '.play-quit-dialog');
+  await page.getByRole('button', { name: '그만두기' }).click();
+  await expect(page.locator('.play-shell')).toHaveCount(0);
 
   await page.goto('/#/preview/play/penalty');
   await page.getByRole('button', { name: /연습/ }).click();
