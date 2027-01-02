@@ -22,7 +22,7 @@ import { ACHIEVEMENT_BY_KEY, ACHIEVEMENTS_PATH } from './achievements';
 import { GAME_RULES, PREDICTION_IDS } from './balance';
 import type { GameId } from './types';
 import { isLastVault, vaultClosingTime } from './vault';
-import { quizPeople, quizRulesOf, quizTime } from './quiz';
+import { quizOpensAt, quizPeople, quizRulesOf, quizTime } from './quiz';
 
 export type NotificationKind = 'lotto' | 'speetto' | 'rank' | 'game' | 'stock' | 'admin' | 'achievement';
 
@@ -142,7 +142,7 @@ export function notificationText(notification: AppNotification, name: (userId: s
       if (payload.gold) return { title: `벼락퀴즈 정답! ${gold(payload.gold)}를 받았어요`,
         body: payload.winners === 1 ? '혼자 맞혀서 상금을 통째로 가져왔어요.' : `${quizPeople(payload.winners)}이 ${gold(payload.total)}를 나눴어요.`, link, emoji: '⚡' };
       return { title: '벼락퀴즈 결과가 나왔어요', body: `정답은 ${payload.answer}번이에요. ${payload.winners ? '해설도 확인해 보세요.'
-        : `아무도 못 맞혀서 ${gold(payload.total)}가 다음 문제로 넘어갔어요.`}`, link, emoji: '⚡' };
+        : quizRulesOf({ opensAt: quizOpensAt(payload.roundId) }).carry ? `아무도 못 맞혀서 ${gold(payload.total)}가 다음 문제로 넘어갔어요.` : '아무도 못 맞혀서 상금은 사라졌어요.'}`, link, emoji: '⚡' };
     }
     case 'snack':
       return { title: '예기요 · 문 앞에 야식이 도착했어요', body: '배달 봉투를 열어 보세요.', link: '#/play/snack', emoji: '🛵' };

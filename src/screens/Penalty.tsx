@@ -5,6 +5,7 @@ import { ArcadeScreen, type ArcadeCopy, type ArcadePlayProps, type ArcadeScreenP
 import { createArcadeSound, type ArcadeSound } from "../arcade/sound";
 import { PENALTY_CLIPS, PENALTY_MUSIC, PENALTY_SOUND } from "../penalty/sound";
 import { PlayProgress, PlayShell, QuitDialog } from "../components/PlayShell";
+import { useNavigationGuard } from "../useNavigationGuard";
 import { anim, reduced } from "../motion";
 import { PenaltyController, type KickMode } from "../penalty/controller";
 import { STAGE } from "../penalty/render";
@@ -103,6 +104,7 @@ function PenaltyPlay({ mode, slot, onFinish, onQuit, sound }: ArcadePlayProps) {
     if (!official || done) { onQuit(); return; }
     setConfirming(true);
   }
+  useNavigationGuard(official && !done && !error, () => { if (confirming) setConfirming(false); else askQuit(); });
   useEffect(() => { effectsRef.current?.setMuted(sound.muted); }, [sound.muted]);
   const copy = last ? kickCopy(last) : null;
   const shown = copy && (kickMode === "after" || kickMode === "over");
@@ -132,7 +134,7 @@ function PenaltyPlay({ mode, slot, onFinish, onQuit, sound }: ArcadePlayProps) {
         <div className="arcade-aim"><small>방향</small><b>{lastInput ? aimLabel(lastInput.aim) : "—"}</b></div>
       </div>
     </>}>
-    {confirming && <QuitDialog title="승부차기를 그만둘까요?" detail="지금 나가면 이번 세트는 미완료로 끝나요. 점수와 골드를 받지 못하고, 이번 시간에는 다시 시작할 수 없어요."
+    {confirming && !done && <QuitDialog title="승부차기를 그만둘까요?" detail="지금 나가면 이번 세트는 미완료로 끝나요. 점수와 골드를 받지 못하고, 이번 시간에는 다시 시작할 수 없어요."
       stay="계속 차기" onStay={() => setConfirming(false)} onQuit={() => { setConfirming(false); onQuit(); }} />}
   </PlayShell>;
 }

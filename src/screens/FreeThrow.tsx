@@ -7,6 +7,7 @@ import type { FreeThrowFinishInput, FreeThrowFinishResponse, FreeThrowSet, FreeT
 import { api, ApiFailure, refusedByServer } from "../api";
 import { useOfficialStart } from "../official-start";
 import { PlayShell, QuitDialog, ResultDialog, type RecordStatus } from "../components/PlayShell";
+import { useNavigationGuard } from "../useNavigationGuard";
 import { SetLobby, SetMarks, setPhase } from "../arcade/lobby";
 import { previewEngine } from "../freethrow/preview";
 import { anim, reduced } from "../motion";
@@ -298,6 +299,7 @@ function FreeThrowPlay({ playing, sound, onFinish, onQuit }: { playing: Playing;
     if (!official || done) { onQuit(); return; }
     setConfirming(true);
   }
+  useNavigationGuard(official && !done && !error, () => { if (confirming) setConfirming(false); else askQuit(); });
   useEffect(() => { effectsRef.current?.setMuted(sound.muted); }, [sound.muted]);
   const copy = last ? shotCopy(last.result) : null;
   const tip = movingHoop && stage > 0 ? "공이 도착할 때 골대가 있을 곳을 미리 겨냥해 보세요."
@@ -333,7 +335,7 @@ function FreeThrowPlay({ playing, sound, onFinish, onQuit }: { playing: Playing;
         <div className="freethrow-aim"><small>방향</small><b>{lastInput ? aimLabel(lastInput.aim) : "—"}</b></div>
       </div>
     </>}>
-    {confirming && <QuitDialog title="세트를 그만둘까요?" detail="지금 나가면 이번 세트는 미완료로 끝나요. 점수와 골드를 받지 못하고, 이번 시간에는 다시 시작할 수 없어요. 고민하는 동안에도 시간은 흘러요!"
+    {confirming && !done && <QuitDialog title="세트를 그만둘까요?" detail="지금 나가면 이번 세트는 미완료로 끝나요. 점수와 골드를 받지 못하고, 이번 시간에는 다시 시작할 수 없어요. 고민하는 동안에도 시간은 흘러요!"
       stay="계속 던지기" onStay={() => setConfirming(false)} onQuit={() => { setConfirming(false); onQuit(); }} />}
   </PlayShell>;
 }

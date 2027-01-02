@@ -6,6 +6,7 @@ import { DayBest } from "../arcade/day-best";
 import { pendingStart } from "../arcade/pending-start";
 import { api, ApiFailure, refusedByServer } from "../api";
 import { PlayShell, QuitDialog, ResultDialog, type RecordStatus } from "../components/PlayShell";
+import { useNavigationGuard } from "../useNavigationGuard";
 import { BottomBar } from "../components/BottomBar";
 import { Cover } from "../components/Cover";
 import { FactRow, InfoRow, PersonRow } from "../components/Page";
@@ -355,6 +356,7 @@ function SubwayPlay({ course, effects, sound, onReady, onStarted, onStartError, 
     controller.current.pause(); setConfirming(true);
   }
   function stay() { setConfirming(false); setResumed(true); controller.current?.resume(); }
+  useNavigationGuard(mode === "countdown" || mode === "running", () => { if (confirming) stay(); else askQuit(); });
   useEffect(() => { effects.setMuted(sound.muted); }, [effects, sound.muted]);
   /** A press on the handle. Pointer presses act at once; a keyboard or assistive click follows as a click.
    * A mouse press does not take the focus, so the space bar stays the emergency brake. */
