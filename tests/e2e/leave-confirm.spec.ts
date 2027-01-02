@@ -63,3 +63,108 @@ for (const game of GAMES.filter(game => game.practice)) test(`${game.name}: prac
   await expect(page.locator('.play-shell')).toHaveCount(0);
   await expect(page.locator('.play-quit-dialog')).toHaveCount(0);
 });
+
+/** 캐치마인드 with the turn to draw, opened from the list of games. */
+async function draw(page: Page, from = '/#/preview/games') {
+  await page.route('**/api/**', route => route.abort());
+  await page.clock.setFixedTime(new Date('2026-12-15T12:10:00+09:00'));
+  await page.goto(from);
+  if (!from.endsWith('catchmind')) {
+    await expect(page.locator('.home-tile').first()).toBeVisible();
+    await page.evaluate(() => { location.hash = '/preview/play/catchmind'; });
+  }
+  await page.getByLabel('캐치마인드 정답', { exact: true }).fill('선인장');
+  await page.getByRole('button', { name: '정답', exact: true }).click();
+  await page.getByRole('button', { name: '다음 그림 그리기', exact: true }).click();
+  await expect(page.getByLabel('그림 그리는 캔버스')).toBeVisible();
+}
+async function stroke(page: Page) {
+  const canvas = page.getByLabel('그림 그리는 캔버스');
+  // Waits for the screen to stop sliding in.
+  await canvas.hover({ position: { x: 40, y: 60 } });
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.down();
+  await page.mouse.move(box.x + 200, box.y + 60, { steps: 8 });
+  await page.mouse.up();
+}
+/** Every pixel of the drawing, to tell that it is the same one. */
+const picture = (page: Page) => page.getByLabel('그림 그리는 캔버스').evaluate(node => (node as HTMLCanvasElement).toDataURL());
+const CATCHMIND = /#\/preview\/play\/catchmind$/;
+
+test('캐치마인드: every way out asks while a drawing would be lost, and then goes where it was headed', async ({ page }) => {
+  await draw(page);
+  await stroke(page);
+  const dialog = page.locator('.play-quit-dialog'), drawn = await picture(page);
+  const top = await page.evaluate(() => scrollY);
+  const stay = async () => {
+    await expect(dialog).toContainText('그리던 그림은 사라져요');
+    await expect(page).toHaveURL(CATCHMIND);
+    await dialog.getByRole('button', { name: '계속 그리기' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await picture(page)).toBe(drawn);
+    expect(await page.evaluate(() => scrollY)).toBe(top);
+  };
+  await page.goBack();
+  await stay();
+  await page.getByRole('button', { name: '뒤로 가기' }).click();
+  await stay();
+  await page.evaluate(() => { location.hash = '/preview/play/catchmind/gallery'; });
+  await stay();
+  // Back with the question open only takes it away.
+  await page.goBack();
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  expect(await picture(page)).toBe(drawn);
+  await page.evaluate(() => { location.hash = '/preview/play/catchmind/gallery'; });
+  await dialog.getByRole('button', { name: '나가기' }).click();
+  await expect(page).toHaveURL(/#\/preview\/play\/catchmind\/gallery$/);
+  // The turn is still theirs, with a blank canvas: nothing to ask about.
+  await page.goBack();
+  await expect(page).toHaveURL(CATCHMIND);
+  await expect(page.getByRole('button', { name: '한 획 되돌리기' })).toBeDisabled();
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/preview\/games$/);
+  await expect(page.locator('.home-tile').first()).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+});
+
+test('캐치마인드: a blank canvas and a sent drawing leave at once', async ({ page }) => {
+  await draw(page);
+  await stroke(page);
+  await page.getByRole('button', { name: '한 획 되돌리기' }).click();
+  await expect(page.getByRole('button', { name: '한 획 되돌리기' })).toBeDisabled();
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/preview\/games$/);
+  await expect(page.locator('.home-tile').first()).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL(CATCHMIND);
+  await stroke(page);
+  await page.getByLabel('친구들이 맞힐 정답', { exact: true }).fill('강아지');
+  await page.getByRole('button', { name: '그림 올리기', exact: true }).click();
+  await expect(page.getByText('내가 그린 그림')).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/preview\/games$/);
+  await expect(page.locator('.play-quit-dialog')).toHaveCount(0);
+});
+
+for (const older of [false, true]) test(`캐치마인드: opened by its own link${older ? ' on an older phone' : ''}, the question still comes first`, async ({ page }) => {
+  if (older) await page.addInitScript(() => Object.defineProperty(window, 'navigation', { value: undefined }));
+  await draw(page, '/#/preview/play/catchmind');
+  await stroke(page);
+  // A script can go back in the very instant the stroke ends, before the browser has the extra entry.
+  await page.waitForFunction(() => history.state?.guarded);
+  const dialog = page.locator('.play-quit-dialog'), drawn = await picture(page);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await page.goBack();
+    await expect(dialog).toBeVisible();
+    await expect(page).toHaveURL(CATCHMIND);
+    await dialog.getByRole('button', { name: '계속 그리기' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await picture(page)).toBe(drawn);
+  }
+  await page.goBack();
+  await dialog.getByRole('button', { name: '나가기' }).click();
+  await expect(page).toHaveURL(/#\/preview$/);
+  await expect(page.getByLabel('그림 그리는 캔버스')).toHaveCount(0);
+});

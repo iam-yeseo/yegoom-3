@@ -60,12 +60,12 @@ export function PlayProgress({ marks, total, current, label }: { marks: (boolean
 }
 
 /** Leaving mid-run ends it unfinished: ask first. */
-export function QuitDialog({ title, detail, stay, onStay, onQuit }: { title: string; detail: string; stay: string; onStay: () => void; onQuit: () => void }) {
+export function QuitDialog({ title, detail, stay, quit = "그만두기", onStay, onQuit }: { title: string; detail: string; stay: string; quit?: string; onStay: () => void; onQuit: () => void }) {
   return <LaunchDialog title={title} onClose={onStay} className="play-quit-dialog">
     <p>{detail}</p>
     <div className="play-quit-actions">
       <button className="primary-button" type="button" onClick={onStay}>{stay}</button>
-      <button className="text-button" type="button" onClick={onQuit}>그만두기</button>
+      <button className="text-button" type="button" onClick={onQuit}>{quit}</button>
     </div>
   </LaunchDialog>;
 }

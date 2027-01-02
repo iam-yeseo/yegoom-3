@@ -26,6 +26,8 @@ interface DrawingCanvasProps {
   /** Inside a window the button stands under the canvas: the pinned bar would be behind it. */
   inWindow?: boolean;
   onPublish: (image: string) => Promise<void>;
+  /** Told after every change whether anything is drawn. Keep it stable: the canvas is memoised. */
+  onDrawing?: (present: boolean) => void;
 }
 
 function ToolIcon({ tool }: { tool: Tool }) {
@@ -60,7 +62,7 @@ function exportImage(canvas: HTMLCanvasElement): string {
   throw new Error("그림 용량이 커서 올리지 못했어요. 조금 지운 뒤 다시 시도해 주세요.");
 }
 
-export const DrawingCanvas = memo(function DrawingCanvas({ disabled = false, publishing = false, blockedReason, notice, submitLabel = "그림 올리기", inWindow = false, onPublish }: DrawingCanvasProps) {
+export const DrawingCanvas = memo(function DrawingCanvas({ disabled = false, publishing = false, blockedReason, notice, submitLabel = "그림 올리기", inWindow = false, onPublish, onDrawing }: DrawingCanvasProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
   const fillSurface = useRef<HTMLCanvasElement | null>(null);
@@ -87,6 +89,7 @@ export const DrawingCanvas = memo(function DrawingCanvas({ disabled = false, pub
     drawingPresent.current = value;
     setHasDrawing(value);
     setHistoryLength(history.current.length);
+    onDrawing?.(value);
   }
   function point(event: { clientX: number; clientY: number }, rect: DOMRect): Point {
     const side = CATCHMIND_RULES.canvasSide;
@@ -168,6 +171,8 @@ export const DrawingCanvas = memo(function DrawingCanvas({ disabled = false, pub
       context.drawImage(layer, 0, 0);
       context.restore();
       ink.clearRect(0, 0, layer.width, layer.height);
+      // Said at once: the player may press a way out before the controls are drawn again.
+      onDrawing?.(true);
       // Keep the bitmap and history refs current immediately. Let React render
       // the controls and missing-word hint separately from the canvas composite.
       startTransition(() => {

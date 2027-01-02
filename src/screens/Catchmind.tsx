@@ -8,6 +8,7 @@ import { catchmindKey, catchmindWordProblem, cleanCatchmindWord, suggestCatchmin
 import { BottomBar } from "../components/BottomBar";
 import { DrawingCanvas } from "../components/DrawingCanvas";
 import { InfoRow, PersonRow } from "../components/Page";
+import { QuitDialog } from "../components/PlayShell";
 import { SettingRow } from "../components/SettingSheet";
 import { PreviousCatchmindRound } from "./CatchmindGallery";
 import { honorific, Avatar, PersonName, Toolbar, useDisplayNameLookup } from "../components/UI";
@@ -15,6 +16,7 @@ import { confetti, flipY, hop, openSheet, pop, popIn, rise, shake, toast, useMou
 import { formatTime } from "../format";
 import "../catchmind.css";
 import { GuideList } from "../components/Guide";
+import { useNavigationGuard } from "../useNavigationGuard";
 
 function HintTiles({ hint }: { hint: NonNullable<CatchmindRound["hint"]> }) {
   const first = useMountMotion<HTMLSpanElement>(element => flipY(element));
@@ -279,8 +281,21 @@ export function Catchmind({ user, onBack, demo = false }: { user: User; onBack: 
   const fresh = !round?.publishedAt || kstDateOf(round.publishedAt) >= todayKst();
   const canSkip = Boolean(user.role === "player" && round?.status === "ended" && state?.turn && state.turn.id !== user.id && (state.canSkip || skipReady));
   const drawing = round?.status === "draft" && isDrawer;
+  // Only the canvas has the drawing: leaving keeps the turn but loses the picture. Once a round has
+  // been drawn in, every way out is watched; with the canvas blank again there is nothing to ask.
+  const [drawnRound, setDrawnRound] = useState<string | null>(null);
+  const hasDrawing = useRef(false);
+  const onDrawing = useCallback((present: boolean) => {
+    hasDrawing.current = present;
+    if (present) setDrawnRound(round?.id ?? null);
+  }, [round?.id]);
+  const unsent = drawing && drawnRound === round.id;
+  const [leaving, setLeaving] = useState<{ to: () => void } | null>(null);
+  useEffect(() => { if (!unsent) setLeaving(null); }, [unsent]);
+  const askToLeave = (to: () => void) => { if (unsent && hasDrawing.current) setLeaving({ to }); else leave(to); };
+  const leave = useNavigationGuard(unsent, move => { if (leaving) setLeaving(null); else askToLeave(move ?? onBack); });
   return <section className="page catchmind-page">
-    <Toolbar title={drawing ? "그림 그리기" : "캐치마인드"} onBack={onBack} gold={user.gold}
+    <Toolbar title={drawing ? "그림 그리기" : "캐치마인드"} onBack={() => askToLeave(onBack)} gold={user.gold}
       desktopInfo={drawing ? ["친구들이 맞힐 그림을 그려요", "같이 하기"] : undefined} />
     <div className="page-body">
       {user.role === "admin" && <p className="page-note">운영자 계정은 게임에 참여하지 않아요.</p>}
@@ -296,7 +311,7 @@ export function Catchmind({ user, onBack, demo = false }: { user: User; onBack: 
       {state && round?.status === "draft" && (isDrawer ? <>
         <WordCard key={`word-${round.id}`} number={round.number} word={word} onWord={setWord} previous={state.previousRound?.answer} locked={locked} />
         <DrawingCanvas key={round.id} disabled={locked || !state.canPublish || closed} blockedReason={wordProblem ?? undefined} notice={closed ? PLAY_RULES.closedMessage : undefined}
-          publishing={game.busy && game.pending?.action === "publish"} onPublish={publish} />
+          publishing={game.busy && game.pending?.action === "publish"} onPublish={publish} onDrawing={onDrawing} />
       </> : <section className="card tab-card cm-waiting">
         <Avatar username={round.drawer.username} userId={round.drawer.id} photoVersion={round.drawer.photoVersion} artKey={demo ? undefined : round.drawer.character} size={64} />
         <span className="cm-round-label">제 {round.number}판</span>
@@ -330,6 +345,8 @@ export function Catchmind({ user, onBack, demo = false }: { user: User; onBack: 
         {state?.canEnd && <SettingRow label="이번 판 끝내기" disabled={locked} onClick={() => setConfirming(true)} />}
       </section>
     </div>
+    {leaving && unsent && <QuitDialog title="그리던 그림을 두고 나갈까요?" detail="지금 나가면 그리던 그림은 사라져요. 그릴 차례는 그대로라 다시 들어와서 새로 그릴 수 있어요."
+      stay="계속 그리기" quit="나가기" onStay={() => setLeaving(null)} onQuit={() => { setLeaving(null); leave(leaving.to); }} />}
     <dialog className="cm-confirmation" ref={confirmation} aria-labelledby="cm-end-title" aria-describedby="cm-end-description" onClose={event => { if (!event.currentTarget.open) setConfirming(false); }} onClick={event => { if (event.target === event.currentTarget && !locked) event.currentTarget.close(); }}>
       <h2 id="cm-end-title">이번 판을 끝낼까요?</h2><p id="cm-end-description">정답을 공개하고 보상 없이 판을 끝내요. {state?.nextDrawer ? `다음 그리기 차례는 ${honorific(displayNameOf(state.nextDrawer.username, state.nextDrawer.displayName))}에게 넘어가요.` : "다음 출제자를 기다려요."}</p>
       <button className="primary-button" disabled={locked || !state?.canEnd} onClick={() => { confirmation.current?.close(); void run("end", mutation()); }}>판 종료</button>
