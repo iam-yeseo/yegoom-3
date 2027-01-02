@@ -3,6 +3,8 @@
 .set-lobby-head { display: flex; align-items: center; gap: 14px; }
 .set-lobby-art { display: flex; align-items: center; justify-content: center; flex: none; width: 112px; height: 112px; overflow: hidden; border-radius: 28px; background: var(--page-tone); }
 .set-lobby-text { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; word-break: keep-all; }
+/* The whole column, whatever the words measure. */
+.set-lobby-text > :is(h2, p) { align-self: stretch; }
 .set-lobby-text h2 { font-size: 20px; font-weight: 800; line-height: 28px; letter-spacing: -.4px; }
 .set-lobby-text p { color: var(--muted); font-size: 14px; line-height: 21px; white-space: pre-line; }
 .set-marks { display: flex; flex-wrap: wrap; gap: 8px; }
