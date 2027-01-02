@@ -200,12 +200,12 @@ export function previewLedger(attendance: AttendanceState): LedgerEntry[] {
     [today, "11:20", "데일리 로또 2장", -LOTTO_RULES.price * 2, "gold"],
     [yesterday, "17:48", "주식 매도 · 우파전자", 3140, "gold"],
     [today, "13:06", "캐릭터 뽑기", 30, "score"],
-    [today, "08:47", "기상시간 맞히기", pointsFor("wake", 0), "score"],
-    [today, "08:47", "기상시간 1등", predictionRulesAt("wake").placeGold[0]!, "gold"],
-    [today, "08:10", "기상시간 참여", predictionRulesAt("wake").participationGold, "gold"],
+    [today, "08:47", "기상 시간 맞히기", pointsFor("wake", 0), "score"],
+    [today, "08:47", "기상 시간 1등", predictionRulesAt("wake").placeGold[0]!, "gold"],
+    [today, "08:10", "기상 시간 참여", predictionRulesAt("wake").participationGold, "gold"],
     [yesterday, "18:00", "주식 수익 1위", 40, "score"],
     [yesterday, "18:00", "행운 점수 맞히기", pointsFor("luck", 1), "score"],
-    [yesterday, "08:31", "기상시간 맞히기", pointsFor("wake", 61), "score"],
+    [yesterday, "08:31", "기상 시간 맞히기", pointsFor("wake", 61), "score"],
   ];
   const entries: LedgerEntry[] = rows.map(([base, time, reason, amount, currency], i) => ({
     id: `preview-${i}`,

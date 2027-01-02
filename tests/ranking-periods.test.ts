@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { GAME_RULES } from '../shared/balance';
+import { notificationText } from '../shared/notifications';
 import { addDays, mondayOf, monthWeek, rankingRange, scoreGameDate, scoreSource, weeksOverlapping } from '../shared/ranking-periods';
 import { summarizeRanking, type RankingPlayerRow, type RankingScoreRow } from '../shared/ranking-summary';
+import { reasonText } from '../src/components/HistoryRow';
 
 const players: RankingPlayerRow[] = [
   { id: 'u-min', username: 'min', displayName: '민', character: null, photoVersion: null, active: true, role: 'player' },
@@ -28,8 +31,15 @@ describe('ranking periods', () => {
     expect(weeksOverlapping({ start: '2026-11-01', end: '2026-11-30' })).toEqual(['2026-10-26', '2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30']);
     expect(weeksOverlapping({ start: '2026-11-04', end: '2026-11-04' })).toEqual(['2026-11-02']);
   });
+  it('spells the three time games alike, in rows and notices kept from before too', () => {
+    expect([GAME_RULES.wake.title, GAME_RULES.commute.title, GAME_RULES.offwork.title]).toEqual(['기상 시간 맞히기', '출근 시간 맞히기', '퇴근 시간 맞히기']);
+    expect(['퇴근시간 맞히기 참여', '기상시간은 처음이지?', '출근 시간 맞히기 1등'].map(reasonText)).toEqual(['퇴근 시간 맞히기 참여', '기상 시간은 처음이지?', '출근 시간 맞히기 1등']);
+    const notice = (game: string, title: string) => notificationText({ id: 1, actorId: null, payload: { kind: 'game', game, title, answer: '07:12:30' }, createdAt: '', unread: true }, () => '').title;
+    expect(notice('wake', '기상시간 맞히기')).toBe('기상 시간 맞히기 정답이 공개됐어요');
+    expect(notice('closed-game', '지난 게임')).toBe('지난 게임 정답이 공개됐어요');
+  });
   it('names the game from the reference prefix, not from the reason text', () => {
-    expect(scoreSource('score:wake:2026-11-04:u1', '아무 글')).toEqual({ game: 'wake', label: '기상시간 맞히기' });
+    expect(scoreSource('score:wake:2026-11-04:u1', '아무 글')).toEqual({ game: 'wake', label: '기상 시간 맞히기' });
     expect(scoreSource('score:offwork:2026-11-04:u1', '')).toMatchObject({ game: 'offwork' });
     expect(scoreSource('score:luck:2026-11-04:u1', '')).toMatchObject({ game: 'luck' });
     expect(scoreSource('catchmind:score:round-1', '기상')).toEqual({ game: 'catchmind', label: '캐치마인드' });
@@ -107,7 +117,7 @@ describe('ranking summary', () => {
   it('lists every player’s history newest first with names, including inactive players', () => {
     const day = summarizeRanking('day', today, 'u-yeseo', rows, players, null, 'now');
     expect(day.history.map(entry => [entry.username, entry.label, entry.amount])).toEqual([
-      ['yeseo', '퇴근시간 맞히기', 25], ['yeseo', '캐치마인드', 3], ['gone', '캐릭터 뽑기', 30], ['siwon', '기상시간 맞히기', 25]]);
+      ['yeseo', '퇴근 시간 맞히기', 25], ['yeseo', '캐치마인드', 3], ['gone', '캐릭터 뽑기', 30], ['siwon', '기상 시간 맞히기', 25]]);
     expect(day.nextBefore).toBeNull();
   });
   it('pages the history with a stable created-at and id cursor', () => {

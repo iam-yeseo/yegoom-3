@@ -31,7 +31,7 @@ import { standings, type RankingPlayer } from "../ranking";
 import { PcIcon } from "../desktop/Header";
 import { PhotoPicker } from "../components/PhotoPicker";
 import { PasswordSheet } from "../components/PasswordSheet";
-import { HistoryRow, reasonIcon } from "../components/HistoryRow";
+import { HistoryRow, reasonIcon, reasonText } from "../components/HistoryRow";
 import { SettingRow, SettingSheet } from "../components/SettingSheet";
 import { useNavigationGuard } from "../useNavigationGuard";
 import { ExpandButton, useListMotion } from "./GameTiles";
@@ -313,7 +313,7 @@ export function Profile({
             onChange={next => { setCurrency(next); setAllRecords(false); }}
           />
           <div {...segmentPanel("profile-records", currency)} tabIndex={0} ref={list}>
-            {records.map(entry => <HistoryRow key={entry.id} icon={reasonIcon(entry.reason)} title={entry.reason} detail={formatRecent(entry.createdAt)}
+            {records.map(entry => <HistoryRow key={entry.id} icon={reasonIcon(entry.reason)} title={reasonText(entry.reason)} detail={formatRecent(entry.createdAt)}
               amount={entry.amount} unit={currency === "gold" ? "G" : "점"} />)}
             {!rows.length && <p className="history-empty">아직 내역이 없어요</p>}
           </div>

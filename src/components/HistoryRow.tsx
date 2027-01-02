@@ -27,6 +27,9 @@ export function reasonIcon(reason: string): Icon {
   return "axolotl";
 }
 
+/** A ledger row keeps the words of its day, and these two games were once written without the space. */
+export const reasonText = (reason: string): string => reason.replace(/(기상|퇴근)시간/g, "$1 시간");
+
 /** One ledger line: leading icon (or avatar), title, detail and a signed amount. */
 export function HistoryRow({ icon, leading, title, detail, amount, unit }: {
   icon?: Icon; leading?: ReactNode; title: ReactNode; detail: ReactNode; amount: number; unit: "G" | "점";

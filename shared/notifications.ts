@@ -19,6 +19,8 @@ export const NOTIFICATION_RULES = {
 
 import { subjectParticle } from './stock-news-templates';
 import { ACHIEVEMENT_BY_KEY, ACHIEVEMENTS_PATH } from './achievements';
+import { GAME_RULES, PREDICTION_IDS } from './balance';
+import type { GameId } from './types';
 import { isLastVault, vaultClosingTime } from './vault';
 import { quizPeople, quizRulesOf, quizTime } from './quiz';
 
@@ -109,7 +111,7 @@ export function notificationText(notification: AppNotification, name: (userId: s
       return { title: `${payload.period === 'week' ? '주간' : '월간'} 랭킹 ${payload.place}위 보상이 들어왔어요`,
         body: `+${gold(payload.gold)}`, link: '#/ranking', emoji: '🏆' };
     case 'game':
-      return { title: `${payload.title} 정답이 공개됐어요`, body: `정답은 ${answerText(payload.game, payload.answer)}`,
+      return { title: `${PREDICTION_IDS.some(id => id === payload.game) ? GAME_RULES[payload.game as GameId].title : payload.title} 정답이 공개됐어요`, body: `정답은 ${answerText(payload.game, payload.answer)}`,
         link: `#/game/${payload.game}`, emoji: '🎯' };
     case 'turn':
       if (payload.game === 'bingo') return { title: '빙고 플러스 · 내 차례예요', body: '지울 단어를 고르고 확정해 주세요.', link: '#/play/bingo', emoji: '🎱' };

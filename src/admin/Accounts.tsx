@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ACCOUNT_RULES, GIFTS, giftText, usernameProblem, type Account, type AccountAction, type AccountRecord, type AccountsResponse, type GiftId, type TemporaryPassword } from "../../shared/accounts";
 import { normalizeNickname } from "../../shared/profile";
+import { reasonText } from "../components/HistoryRow";
 import { Avatar } from "../components/UI";
 import { formatRecent } from "../format";
 import { toast } from "../motion";
@@ -152,7 +153,7 @@ function Records({ account, client, turn }: { account: Account; client: OpsClien
   return <Card title="최근 기록" right={<Seg value={kind} options={[["", "전체"], ["gold", "골드"], ["score", "점수"]]} label="기록 종류" onChange={setKind} />}>
     {error && <p className="ops-error" role="alert">{error}</p>}
     {!list ? <p className="ops-note" role="status">불러오는 중이에요.</p> : !list.length ? !error && <p className="ops-note">아직 기록이 없어요.</p>
-      : <ul className="ops-rows ops-records">{list.map(row => <li key={row.id}><div><strong>{row.reason}</strong><small>{formatRecent(row.createdAt)}</small></div><b className={row.amount > 0 ? "plus" : ""}>{row.amount > 0 ? "+" : "−"}{(row.currency === "gold" ? won : points)(Math.abs(row.amount))}</b></li>)}</ul>}
+      : <ul className="ops-rows ops-records">{list.map(row => <li key={row.id}><div><strong>{reasonText(row.reason)}</strong><small>{formatRecent(row.createdAt)}</small></div><b className={row.amount > 0 ? "plus" : ""}>{row.amount > 0 ? "+" : "−"}{(row.currency === "gold" ? won : points)(Math.abs(row.amount))}</b></li>)}</ul>}
     {next && <button type="button" className="ops-button soft" onClick={() => void read(next)}>더 보기</button>}
   </Card>;
 }

@@ -386,7 +386,7 @@ test('the practice console works without a server, from a change to its record',
   await page.getByRole('button', { name: '참여 보상 늘리기', exact: true }).click();
   await save(page);
   await navigate(page, '/preview/admin/history');
-  await expect(page.locator('.ops-body')).toContainText('기상시간 맞히기');
+  await expect(page.locator('.ops-body')).toContainText('기상 시간 맞히기');
   expect(requests).toEqual([]);
   // The console lies over the app's own banner, so it says this itself.
   await page.context().setOffline(true);
