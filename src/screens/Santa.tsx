@@ -298,7 +298,8 @@ function SantaPlay({ course, sound, onFinish, onQuit }: { course: SantaHouse[]; 
     controller.current?.pause(); setConfirming(true);
   }
   function stay() { setConfirming(false); controller.current?.resume(); }
-  useNavigationGuard(mode !== "done", () => { if (confirming) stay(); else askQuit(); });
+  // A sky that never appeared leaves nothing to keep.
+  useNavigationGuard(mode !== "done" && !error, () => { if (confirming) stay(); else askQuit(); });
   useEffect(() => { effectsRef.current?.setMuted(sound.muted); }, [sound.muted]);
   const copy = last ? dropCopy(last.index, last.result) : null;
   const running = mode === "countdown" || mode === "flying" || mode === "waiting";

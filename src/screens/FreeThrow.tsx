@@ -299,7 +299,7 @@ function FreeThrowPlay({ playing, sound, onFinish, onQuit }: { playing: Playing;
     if (!official || done) { onQuit(); return; }
     setConfirming(true);
   }
-  useNavigationGuard(official && !done, () => { if (confirming) setConfirming(false); else askQuit(); });
+  useNavigationGuard(official && !done && !error, () => { if (confirming) setConfirming(false); else askQuit(); });
   useEffect(() => { effectsRef.current?.setMuted(sound.muted); }, [sound.muted]);
   const copy = last ? shotCopy(last.result) : null;
   const tip = movingHoop && stage > 0 ? "공이 도착할 때 골대가 있을 곳을 미리 겨냥해 보세요."

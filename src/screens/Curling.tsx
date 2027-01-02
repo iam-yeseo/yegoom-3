@@ -114,7 +114,7 @@ function CurlingPlay({ mode, onFinish, onQuit, sound }: ArcadePlayProps) {
     if (!official || over) { onQuit(); return; }
     setConfirming(true);
   }
-  useNavigationGuard(official && !over, () => { if (confirming) setConfirming(false); else askQuit(); });
+  useNavigationGuard(official && !over && !error, () => { if (confirming) setConfirming(false); else askQuit(); });
   function again() {
     inputs.current = []; setSheet([]); setThrown(0); setLast(null); setLastInput(null); setHint("");
     controller.current?.reset();

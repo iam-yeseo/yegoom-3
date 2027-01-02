@@ -104,7 +104,7 @@ function PenaltyPlay({ mode, slot, onFinish, onQuit, sound }: ArcadePlayProps) {
     if (!official || done) { onQuit(); return; }
     setConfirming(true);
   }
-  useNavigationGuard(official && !done, () => { if (confirming) setConfirming(false); else askQuit(); });
+  useNavigationGuard(official && !done && !error, () => { if (confirming) setConfirming(false); else askQuit(); });
   useEffect(() => { effectsRef.current?.setMuted(sound.muted); }, [sound.muted]);
   const copy = last ? kickCopy(last) : null;
   const shown = copy && (kickMode === "after" || kickMode === "over");

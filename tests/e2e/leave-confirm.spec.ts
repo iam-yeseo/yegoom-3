@@ -64,6 +64,22 @@ for (const game of GAMES.filter(game => game.practice)) test(`${game.name}: prac
   await expect(page.locator('.play-quit-dialog')).toHaveCount(0);
 });
 
+for (const game of GAMES.filter(game => game.path !== 'subway')) test(`${game.name}: a picture that never appeared leaves nothing to ask about`, async ({ page }) => {
+  await page.addInitScript(() => {
+    const { getContext } = HTMLCanvasElement.prototype;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: Parameters<typeof getContext>) {
+      return this.closest('.play-shell') ? null : getContext.apply(this, args);
+    } as typeof getContext;
+  });
+  await enter(page, game.path);
+  await page.getByRole('button', { name: game.start }).click();
+  await expect(page.locator('.play-shell [role=alert]')).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/preview\/games$/);
+  await expect(page.locator('.play-shell')).toHaveCount(0);
+  await expect(page.locator('.play-quit-dialog')).toHaveCount(0);
+});
+
 /** 캐치마인드 with the turn to draw, opened from the list of games. */
 async function draw(page: Page, from = '/#/preview/games') {
   await page.route('**/api/**', route => route.abort());
