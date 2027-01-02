@@ -57,6 +57,8 @@ export interface QuizResponse {
 /** What a question pays and how long it can be solved: the rules of the moment it opened. */
 export const quizRulesOf = (round: Pick<QuizRound, 'opensAt'>) => rulesAt(QUIZ_RULES, Date.parse(round.opensAt));
 export const isQuizId = (id: string) => /^\d{4}-\d{2}-\d{2}:(?:[01]\d|2[0-3])[0-5]0$/.test(id);
+/** When a round opened, read from its id. */
+export const quizOpensAt = (id: string) => `${id.slice(0, 10)}T${id.slice(11, 13)}:${id.slice(13)}:00+09:00`;
 /** Exclusive history cursor that puts the requested round first. */
 export const quizCursor = (id: string) => `${id}~`;
 export const isQuizCursor = (value: string) => isQuizId(value.replace(/~$/, ''));

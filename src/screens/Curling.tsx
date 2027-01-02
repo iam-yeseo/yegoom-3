@@ -5,6 +5,7 @@ import { ArcadeScreen, type ArcadeCopy, type ArcadePlayProps, type ArcadeScreenP
 import { createArcadeSound, type ArcadeSound } from "../arcade/sound";
 import { CURLING_CLIPS, CURLING_MUSIC, CURLING_SOUND } from "../curling/sound";
 import { PlayProgress, PlayShell, QuitDialog } from "../components/PlayShell";
+import { useNavigationGuard } from "../useNavigationGuard";
 import { CurlingController, type SheetMode } from "../curling/controller";
 import { STAGE } from "../curling/render";
 import { anim, reduced } from "../motion";
@@ -113,6 +114,7 @@ function CurlingPlay({ mode, onFinish, onQuit, sound }: ArcadePlayProps) {
     if (!official || over) { onQuit(); return; }
     setConfirming(true);
   }
+  useNavigationGuard(official && !over, () => { if (confirming) setConfirming(false); else askQuit(); });
   function again() {
     inputs.current = []; setSheet([]); setThrown(0); setLast(null); setLastInput(null); setHint("");
     controller.current?.reset();
@@ -153,7 +155,7 @@ function CurlingPlay({ mode, onFinish, onQuit, sound }: ArcadePlayProps) {
         <button type="button" className="arcade-nudge" aria-label="방향을 오른쪽으로" disabled={!waiting || over} onClick={() => nudge(3)}>▶</button>
       </div>
     </>}>
-    {confirming && <QuitDialog title="엔드를 그만둘까요?" detail="지금 나가면 이번 엔드는 미완료로 끝나요. 점수와 골드를 받지 못하고, 이번 시간에는 다시 시작할 수 없어요."
+    {confirming && !over && <QuitDialog title="엔드를 그만둘까요?" detail="지금 나가면 이번 엔드는 미완료로 끝나요. 점수와 골드를 받지 못하고, 이번 시간에는 다시 시작할 수 없어요."
       stay="계속 밀기" onStay={() => setConfirming(false)} onQuit={() => { setConfirming(false); onQuit(); }} />}
   </PlayShell>;
 }

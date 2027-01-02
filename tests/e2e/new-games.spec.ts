@@ -116,6 +116,10 @@ test('curling: an official end is recorded after the fifth stone and uses this s
   await expect(page.locator('.set-lobby-card')).toContainText('안착');
   await expect(page.getByRole('button', { name: '엔드 시작하기' })).toHaveCount(0);
   await expect(page.locator('.bottom-bar').getByRole('button', { name: /시에 열려요$/ })).toBeDisabled();
+  // The chance is used and kept: Back leaves at once again.
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/preview\/games$/);
+  await expect(page.locator('.home-tile', { hasText: '컬링' })).toBeVisible();
 });
 
 test('penalty: the whistle starts the clock, a swipe kicks, and the result is explained', async ({ page }) => {

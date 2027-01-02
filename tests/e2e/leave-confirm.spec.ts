@@ -1,0 +1,65 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// The hour's chance of a game played alone is used when it starts. Back, a swipe or a link in the
+// middle of it asks first, the same as the close button, and never ends the run on its own.
+test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
+test.setTimeout(60_000);
+
+const GAMES = [
+  { path: 'freethrow', name: '자유투', start: '세트 시작하기', stay: '계속 던지기', shell: '자유투 공식 도전', practice: '자유투 연습' },
+  { path: 'curling', name: '컬링', start: '엔드 시작하기', stay: '계속 밀기', shell: '컬링 공식 도전', practice: '컬링 연습' },
+  { path: 'penalty', name: '승부차기', start: '승부차기 시작하기', stay: '계속 차기', shell: '승부차기 공식 도전', practice: '승부차기 연습' },
+  { path: 'santa', name: '산타', start: '산타 출발!', stay: '계속 배달하기', shell: '산타 선물 배달' },
+  { path: 'subway', name: '초속 0cm', start: '출발하기', stay: '계속 운행하기', shell: '초속 0cm' },
+];
+/** From the list of games to the lobby, as a player comes in. */
+async function enter(page: Page, path: string) {
+  await page.route('**/api/**', route => route.abort());
+  // Santa's sleigh still flies, and no slot turns over during the test.
+  await page.clock.setFixedTime(new Date('2026-12-15T12:10:00+09:00'));
+  await page.goto('/#/preview/games');
+  await expect(page.locator('.home-tile').first()).toBeVisible();
+  await page.evaluate(path => { location.hash = `/preview/play/${path}`; }, path);
+}
+
+for (const game of GAMES) test(`${game.name}: Back in the middle of a run asks before its chance is lost`, async ({ page }) => {
+  await enter(page, game.path);
+  await page.getByRole('button', { name: game.start }).click();
+  const shell = page.getByRole('region', { name: game.shell, exact: true }), dialog = page.locator('.play-quit-dialog');
+  await expect(shell).toBeVisible();
+  // The train leaves once its cab is drawn; until then nothing is used.
+  if (game.path === 'subway') await expect(page.locator('.subway-banner')).toContainText('이번 역은', { timeout: 20_000 });
+  const url = new RegExp(`#/preview/play/${game.path}$`);
+  await page.goBack();
+  await expect(dialog).toContainText('미완료로 끝나요');
+  await expect(page).toHaveURL(url);
+  await dialog.getByRole('button', { name: game.stay }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(shell).toBeVisible();
+  // A link or a notification asks as well, and Back with the question open only takes it away.
+  await page.evaluate(() => { location.hash = '/preview/shop'; });
+  await expect(dialog).toContainText('미완료로 끝나요');
+  await expect(page).toHaveURL(url);
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  await expect(shell).toBeVisible();
+  await expect(page).toHaveURL(url);
+  await page.goBack();
+  await dialog.getByRole('button', { name: '그만두기' }).click();
+  await expect(shell).toHaveCount(0);
+  await expect(page.getByText('미완료로 끝났어요')).toBeVisible();
+  // With the run over, Back is an ordinary Back.
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/preview\/games$/);
+  await expect(page.locator('.home-tile').first()).toBeVisible();
+});
+
+for (const game of GAMES.filter(game => game.practice)) test(`${game.name}: practice uses no chance, so Back leaves it at once`, async ({ page }) => {
+  await enter(page, game.path);
+  await page.getByRole('button', { name: '연습', exact: true }).click();
+  await expect(page.getByRole('region', { name: game.practice, exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/preview\/games$/);
+  await expect(page.locator('.play-shell')).toHaveCount(0);
+  await expect(page.locator('.play-quit-dialog')).toHaveCount(0);
+});

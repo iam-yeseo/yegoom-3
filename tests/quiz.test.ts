@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { QUIZ_RULES } from '../shared/balance';
+import { setLiveRows } from '../shared/live';
 import { notificationText, type NotificationPayload } from '../shared/notifications';
 import { isQuizCursor, isQuizId, nextQuizSlot, quizAt, quizCursor, quizCut, quizHours, quizKey, quizPeople, quizSchedule, quizShare, quizTime, quizUntil, shuffleOptions, usableQuestion, type QuizSummary } from '../shared/quiz';
 import { agreed, readQuestions } from '../worker/quiz-ai';
@@ -90,6 +91,12 @@ describe('시각과 말', () => {
     expect(say({ ...result, winners: 1, gold: 720 }).body).toContain('통째로');
     expect(say({ ...result, winners: 2, gold: 0 }).body).toBe('정답은 2번이에요. 해설도 확인해 보세요.');
     expect(say({ ...result, winners: 0, gold: 0 }).body).toContain('720G가 다음 문제로');
+    // Whether a prize waits is a rule of the round that left it, whenever the notice is read.
+    setLiveRows([{ key: 'quiz.carry', at: Date.parse(`${DAY}T14:10:00+09:00`), value: false }]);
+    try {
+      expect(say({ ...result, winners: 0, gold: 0 }).body).toBe('정답은 2번이에요. 아무도 못 맞혀서 상금은 사라졌어요.');
+      expect(say({ ...result, roundId: `${DAY}:1400`, winners: 0, gold: 0 }).body).toContain('720G가 다음 문제로');
+    } finally { setLiveRows([]); }
   });
 });
 

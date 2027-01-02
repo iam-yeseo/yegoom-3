@@ -7,6 +7,7 @@ import type { LedgerEntry, SantaFinishInput, SantaFinishResponse, SantaRun, Sant
 import { api, ApiFailure, refusedByServer } from "../api";
 import { useOfficialStart } from "../official-start";
 import { PlayProgress, PlayShell, QuitDialog, ResultDialog, type RecordStatus } from "../components/PlayShell";
+import { useNavigationGuard } from "../useNavigationGuard";
 import { SetLobby, SetMarks, setPhase } from "../arcade/lobby";
 import { Toolbar, useDisplayNameLookup } from "../components/UI";
 import { anim, reduced } from "../motion";
@@ -297,6 +298,7 @@ function SantaPlay({ course, sound, onFinish, onQuit }: { course: SantaHouse[]; 
     controller.current?.pause(); setConfirming(true);
   }
   function stay() { setConfirming(false); controller.current?.resume(); }
+  useNavigationGuard(mode !== "done", () => { if (confirming) stay(); else askQuit(); });
   useEffect(() => { effectsRef.current?.setMuted(sound.muted); }, [sound.muted]);
   const copy = last ? dropCopy(last.index, last.result) : null;
   const running = mode === "countdown" || mode === "flying" || mode === "waiting";
