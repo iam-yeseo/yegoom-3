@@ -117,7 +117,7 @@
 .shop-item { display: grid; grid-template-columns: 46px minmax(0, 1fr); align-items: center; gap: 8px 10px; width: 100%; padding: 12px 14px; color: inherit; text-align: left; }
 .shop-item-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .shop-item-text strong { font-size: 16px; font-weight: 800; line-height: 22px; letter-spacing: -.2px; }
-.shop-item-text span { color: #6b6272; font-size: 13px; line-height: 19px; word-break: keep-all; text-wrap: pretty; }
+.shop-item-text span { color: #6b6272; font-size: 13px; line-height: 19px; word-break: keep-all; }
 .shop-item-meta { display: flex; grid-column: 1 / -1; flex-wrap: wrap; align-items: center; gap: 6px; }
 .shop-item-meta b { margin-left: auto; color: #6b6272; font-size: 14px; font-weight: 800; }
 .price-before { color: #857b8c; font-weight: 600; }

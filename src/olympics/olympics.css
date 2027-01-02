@@ -13,6 +13,7 @@
 .olympic-hero-head > img { flex: none; width: 92px; height: 118px; object-fit: contain; }
 .olympic-hero[data-phase="ended"] .olympic-hero-head > img { width: 116px; }
 .olympic-hero-head > div { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 7px; min-width: 0; word-break: keep-all; }
+.olympic-hero-head > div > :is(h2, p) { align-self: stretch; }
 .olympic-hero h2 { font-size: 20px; font-weight: 800; line-height: 27px; letter-spacing: -.4px; white-space: pre-line; }
 .olympic-hero p { color: var(--muted); font-size: 14px; line-height: 20px; white-space: pre-line; }
 .olympic-week { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; margin: 0; padding: 0; list-style: none; }

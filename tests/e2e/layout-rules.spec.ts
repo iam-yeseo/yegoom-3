@@ -368,6 +368,18 @@ test('game art is centred at 80%, except for the 104% 방탈출 grid tile', asyn
   });
 });
 
+test('the line under a game’s name has the whole column to itself, whatever its words measure', async ({ browser }) => {
+  for (const size of [SMALL, PHONE]) await at(browser, size, async page => {
+    for (const [path, selector] of [['/play/freethrow', '.set-lobby-text'], ['/play/curling', '.set-lobby-text'], ['/olympics/shooting', '.set-lobby-text'], ['/olympics', '.olympic-hero-head > div']] as const) {
+      await open(page, path);
+      const column = page.locator(selector);
+      await expect(column.locator('p')).toBeVisible();
+      const widths = await column.evaluate(node => [node, ...node.querySelectorAll(':scope > :is(h2, p)')].map(part => Math.round(part.getBoundingClientRect().width)));
+      expect(widths, path).toEqual([widths[0], widths[0], widths[0]]);
+    }
+  });
+});
+
 test('home and games grids leave exactly 8px from each icon to the game name', async ({ browser }) => {
   for (const size of [SMALL, PHONE]) await at(browser, size, async page => {
     for (const path of ['', '/games']) {

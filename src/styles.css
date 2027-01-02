@@ -73,6 +73,13 @@
   --focus: #7556c4;
   --card-pad: 18px;
 }
+/* Safari breaks a text after almost every word when it is `pretty` and its box is only as wide as its words
+   (the line under a game's name, a chat bubble). Only Safari knows hanging-punctuation. */
+@supports (hanging-punctuation: first) {
+  :root {
+    text-wrap: wrap;
+  }
+}
 * {
   box-sizing: border-box;
 }
