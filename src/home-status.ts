@@ -18,7 +18,7 @@ type Person = { username: string; displayName: string } | null;
 
 /** Names that fit under a 60px icon. The full names stay on the game screens. */
 export const SHORT_NAMES: Record<string, string> = {
-  wake: "기상시간", commute: "출근시간", offwork: "퇴근시간", luck: "행운 점수", catchmind: "캐치마인드", vault: "금고 털기", quiz: "벼락퀴즈", snack: "예기요", bingo: "빙고",
+  wake: "기상 시간", commute: "출근 시간", offwork: "퇴근 시간", luck: "행운 점수", catchmind: "캐치마인드", vault: "금고 털기", quiz: "벼락퀴즈", snack: "예기요", bingo: "빙고",
   yacht: "야추다이스", toilet: "변기 폭파",
   bungeo: "붕어빵", santa: "산타 배달", subway: "초속 0cm", escape: "방탈출", mystery: "탐정단", claw: "캐릭터 뽑기",
   freethrow: "자유투", curling: "컬링", penalty: "승부차기", "yacht-single": "야추 싱글", stock: "주식 시장",

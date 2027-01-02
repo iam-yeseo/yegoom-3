@@ -270,10 +270,10 @@ test('offwork author saves seconds privately and rewards appear in results, home
     await expect(player.locator('.tab-header .gold')).toContainText(after.user.gold.toLocaleString('ko-KR'));
     await expect(player.locator('.profile-summary .stats')).toContainText(`${after.user.weeklyScore}점`);
     await openRecords(player);
-    await expect(player.locator('.history-row').filter({ hasText: '퇴근시간 맞히기 참여' })).toContainText('+100G');
+    await expect(player.locator('.history-row').filter({ hasText: '퇴근 시간 맞히기 참여' })).toContainText('+100G');
     await player.getByRole('tab', { name: '점수', exact: true }).click();
     await openRecords(player);
-    await expect(player.locator('.history-row').filter({ hasText: '퇴근시간 맞히기 예측 점수' }).first()).toContainText('+25점');
+    await expect(player.locator('.history-row').filter({ hasText: '퇴근 시간 맞히기 예측 점수' }).first()).toContainText('+25점');
   } finally { await other.close(); }
   await page.goto('/#/profile');
   await logOut(page);

@@ -14,7 +14,7 @@ const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOSt
 /** Nobody real: the practice screen has its own people. */
 const people = (): Account[] => ([["haneul", "하늘", "bunny", 1284, 18450, 24], ["bori", "보리", "bread", 1102, 7320, 110], ["dotori", "도토리", "drop", 968, 24100, 1900], ["gamja", "감자", "axolotl", 720, 3080, 6], ["saebyeok", "새벽", "moon", 95, 1200, 18_000]] as const)
   .map(([id, displayName, character, score, gold, minutes]) => ({ id, username: id, displayName, character, photoVersion: null, score, gold, tickets: { speetto: 2, lotto: 1, tag: 0 }, lastSeen: ago(minutes), suspended: id === "saebyeok", rankHidden: false, chatOff: false, temporaryUntil: null }));
-const sampleRecords = (): AccountRecord[] => ([["출석 2일째", "gold", 100, 24], ["기상시간 맞히기 예측", "gold", 100, 25], ["데일리 로또 2개 맞힘", "gold", 500, 1500], ["컬링", "score", 3, 1700], ["스피또 구매", "gold", -300, 1820]] as const)
+const sampleRecords = (): AccountRecord[] => ([["출석 2일째", "gold", 100, 24], ["기상 시간 맞히기 예측", "gold", 100, 25], ["데일리 로또 2개 맞힘", "gold", 500, 1500], ["컬링", "score", 3, 1700], ["스피또 구매", "gold", -300, 1820]] as const)
   .map(([reason, currency, amount, minutes], index) => ({ id: `sample-${index}`, reason, currency, amount, createdAt: ago(minutes) }));
 /** The preview's own operator: saved values count in this page at once, and nothing is sent anywhere. */
 export function createPreviewClient(onSwitches: (switches: GameSwitches) => void): OpsClient {

@@ -1,4 +1,4 @@
-/* 기상시간 · 출근 시간 · 퇴근시간 · 행운 점수 맞히기 (시안, 2026-12-24) */
+/* 기상 시간 · 출근 시간 · 퇴근 시간 · 행운 점수 맞히기 (시안, 2026-12-24) */
 .prediction-form, .prediction-results { display: flex; flex-direction: column; gap: 12px; }
 .prediction-page h2, .rest-card h2 { font-size: 16px; font-weight: 800; line-height: 22px; letter-spacing: -.2px; word-break: keep-all; }
 .page-hero-text > strong.urgent { color: #b5432f; }

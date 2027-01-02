@@ -15,7 +15,7 @@ function seed(viewerId: string, now: Date): AppNotification[] {
     { id: 4, actorId: 'siwon', createdAt: at(90), unread: false,
       payload: { kind: 'lotto', rank: 3, prize: 1000 } },
     { id: 3, actorId: null, createdAt: at(180), unread: false,
-      payload: { kind: 'game', game: 'wake', title: '기상시간 맞히기', answer: '07:12:30' } },
+      payload: { kind: 'game', game: 'wake', title: '기상 시간 맞히기', answer: '07:12:30' } },
     { id: 2, actorId: null, createdAt: at(300), unread: false,
       payload: { kind: 'stock', event: 'whale', ticker: 'YKHX', name: 'YK하이커스', detail: '120주 매수 · 186,000G' } },
     { id: 1, actorId: 'min', createdAt: at(720), unread: false,

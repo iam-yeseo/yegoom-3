@@ -69,9 +69,9 @@ const hours = (id: string, late?: string): Card => ({ title: '판이 열리는 �
 ] });
 
 export const GAME_SUBJECTS: Subject[] = [
-  prediction('wake', '기상시간 맞히기', ['06:00:00', '12:00:00'], null),
+  prediction('wake', '기상 시간 맞히기', ['06:00:00', '12:00:00'], null),
   prediction('commute', '출근 시간 맞히기', ['12:00:00', '23:30:00'], '12:10:00'),
-  prediction('offwork', '퇴근시간 맞히기', ['12:00:00', '23:00:00'], null),
+  prediction('offwork', '퇴근 시간 맞히기', ['12:00:00', '23:00:00'], null),
   prediction('luck', '행운 점수 맞히기', ['12:00:00', '23:30:00'], '12:10:00'),
   { id: 'catchmind', name: '캐치마인드', cards: [
     { title: '보상', when: 'board', tab: '보상', lines: [prize('맞힌 사람', 'catchmind.score', 'catchmind.gold'), prize('그린 사람', 'catchmind.painterScore', 'catchmind.painterGold', { desc: '누군가 맞혔을 때만 받아요' })] },

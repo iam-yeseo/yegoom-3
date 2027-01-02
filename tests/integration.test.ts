@@ -1479,7 +1479,7 @@ describe('Worker and D1 integration', () => {
     const KST = '+09:00';
     async function giveScore(userId: string, amount: number, date: string) {
       await db.prepare(`INSERT INTO ledger (id, user_id, currency, amount, reason, reference, created_at, week_start)
-        VALUES (?, ?, 'score', ?, '기상시간 맞히기', ?, ?, ?)`)
+        VALUES (?, ?, 'score', ?, '기상 시간 맞히기', ?, ?, ?)`)
         .bind(`score-${userId}-${date}-${amount}`, userId, amount, `score:wake:${date}:${userId}`,
           `${date}T01:00:00.000Z`, mondayOf(date)).run();
     }
@@ -2629,7 +2629,7 @@ describe('Worker and D1 integration', () => {
       expect(day.standings.map(entry => [entry.username, entry.score])).toEqual([['yeseo', 30], ['min', 0], ['siwon', 0]]);
       expect(day.buckets.map(bucket => [bucket.key, bucket.score])).toEqual([['wake', 25], ['claw', 5]]);
       expect(day.history.map(entry => [entry.username, entry.label, entry.amount])).toEqual([
-        ['gone', '캐릭터 뽑기', 7], ['yeseo', '캐릭터 뽑기 · 클리어 보너스', 5], ['yeseo', '기상시간 맞히기', 25]]);
+        ['gone', '캐릭터 뽑기', 7], ['yeseo', '캐릭터 뽑기 · 클리어 보너스', 5], ['yeseo', '기상 시간 맞히기', 25]]);
       const week = await read('week');
       expect(week.range).toEqual({ start: '2026-10-26', end: '2026-11-01' });
       expect(week.standings.map(entry => [entry.username, entry.score])).toEqual([['yeseo', 30], ['min', 20], ['siwon', 3]]);

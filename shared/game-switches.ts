@@ -35,9 +35,9 @@ export type SwitchShop = typeof SWITCH_SHOP[number]['id'];
 // The prediction games. Off before anybody joined means no round that day; a round somebody
 // has joined takes no more predictions, but is still answered, revealed and paid.
 export const SWITCH_PREDICTIONS = [
-  { id: 'wake', name: '기상시간 맞히기' },
+  { id: 'wake', name: '기상 시간 맞히기' },
   { id: 'commute', name: '출근 시간 맞히기' },
-  { id: 'offwork', name: '퇴근시간 맞히기' },
+  { id: 'offwork', name: '퇴근 시간 맞히기' },
   { id: 'luck', name: '행운 점수 맞히기' },
 ] as const;
 export type SwitchPrediction = typeof SWITCH_PREDICTIONS[number]['id'];

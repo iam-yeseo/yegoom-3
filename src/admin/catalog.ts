@@ -6,8 +6,8 @@ import { PREDICTION_ART } from "../prediction-art";
 export interface OpsGame { id: SwitchId; name: string; image: string; tint: string; path: string }
 const game = (id: SwitchId, name: string, image: string, tint: string, path = `/play/${id}`): OpsGame => ({ id, name, image, tint, path });
 export const TOGETHER: OpsGame[] = [
-  game("wake", "기상시간 맞히기", PREDICTION_ART.wake.src, PREDICTION_ART.wake.tint, "/game/wake"), game("commute", "출근 시간 맞히기", PREDICTION_ART.commute.src, PREDICTION_ART.commute.tint, "/game/commute"),
-  game("offwork", "퇴근시간 맞히기", PREDICTION_ART.offwork.src, PREDICTION_ART.offwork.tint, "/game/offwork"), game("luck", "행운 점수 맞히기", PREDICTION_ART.luck.src, PREDICTION_ART.luck.tint, "/game/luck"),
+  game("wake", "기상 시간 맞히기", PREDICTION_ART.wake.src, PREDICTION_ART.wake.tint, "/game/wake"), game("commute", "출근 시간 맞히기", PREDICTION_ART.commute.src, PREDICTION_ART.commute.tint, "/game/commute"),
+  game("offwork", "퇴근 시간 맞히기", PREDICTION_ART.offwork.src, PREDICTION_ART.offwork.tint, "/game/offwork"), game("luck", "행운 점수 맞히기", PREDICTION_ART.luck.src, PREDICTION_ART.luck.tint, "/game/luck"),
   game("catchmind", "캐치마인드", "/characters/small/bread.webp", "#FFECCB"), game("vault", "금고 털기", "/vault/tile.webp", "#EEE8FC"), game("quiz", "벼락퀴즈대회", "/quiz/tile.webp", "#E3F1FC"),
   game("snack", "예기요", "/snack/rider.webp", "#FFE6DF"), game("bingo", "빙고 플러스", "/bingo/tile.webp", "#FFF1D6"), game("yacht", "야추다이스", "/yacht/tile.webp", "#EEE8FC"), game("toilet", "변기 폭파", "/toilet/tile.webp", "#E3F1FC"),
 ];

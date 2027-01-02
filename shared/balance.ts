@@ -82,9 +82,9 @@ export const scoreCounts = (gameDate: string, earnedAt: number): boolean => earn
 
 /** Who sets each prediction game's answer. What an operator can change is in PREDICTION_RULES. */
 export const GAME_RULES = {
-  wake: { title: '기상시간 맞히기', author: 'min' },
+  wake: { title: '기상 시간 맞히기', author: 'min' },
   commute: { title: '출근 시간 맞히기', author: 'soeun' },
-  offwork: { title: '퇴근시간 맞히기', author: 'siwon' },
+  offwork: { title: '퇴근 시간 맞히기', author: 'siwon' },
   luck: { title: '행운 점수 맞히기', author: 'yeseo' },
 } as const satisfies Record<GameId, { title: string; author: string }>;
 export const PREDICTION_IDS = Object.keys(GAME_RULES) as GameId[];

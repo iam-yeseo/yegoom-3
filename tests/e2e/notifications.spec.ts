@@ -52,7 +52,7 @@ test('the preview home bell carries the badge and opens the centre without APIs'
   // Every kind words itself from its payload, including the player's name.
   await expect(rows.nth(2)).toContainText('주간 랭킹 2위 보상이 들어왔어요');
   await expect(rows.nth(3)).toContainText('siwon님이 데일리 로또 3등에 당첨됐어요');
-  await expect(rows.nth(4)).toContainText('기상시간 맞히기 정답이 공개됐어요');
+  await expect(rows.nth(4)).toContainText('기상 시간 맞히기 정답이 공개됐어요');
   await expect(rows.nth(5)).toContainText('익명의 큰손이 YK하이커스를 움직였어요');
   await capture(page, 'preview-centre', info);
   await page.setViewportSize({ width: 390, height: 900 });
