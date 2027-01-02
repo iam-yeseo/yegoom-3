@@ -224,8 +224,9 @@ test('PC 홈의 할 일이 0개와 1개면 한 줄 높이로 줄고 3개면 아�
     ...snapshot, lottoNotice: null, launchGift: { available: false, claimed: true },
     gamesOff: ['catchmind', 'vault', 'quiz', 'snack', 'toilet', 'yacht', 'bingo'],
     attendance: { ...snapshot.attendance, claimed: count === 0, canClaim: count > 0, cycleDay: 3 },
+    // Another test may have revealed a game of the day already, and a revealed game is nothing to do.
     games: snapshot.games.map((game, index) => ({
-      ...game, canPredict: false, canEditAnswer: index < count - 1, answerEntered: false,
+      ...game, phase: 'open', dayOff: null, canPredict: false, canEditAnswer: index < count - 1, answerEntered: false,
     })),
   } }));
   const card = page.getByRole('region', { name: '지금 할 일', exact: true });
